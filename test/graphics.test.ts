@@ -524,7 +524,7 @@ for g in [histogram(data,bins=4), histogram(data,bins=[1,2,4,8]), bar_chart([1,3
     .map(m => [+m[1], +m[2]]);
   assert.deepEqual(sizes(bins), [[152.5, 458], [152.5, 152.67], [152.5, 152.67], [152.5, 152.67]]);
   assert.deepEqual(sizes(edges), [[87.14, 458], [174.29, 458], [348.57, 458]]);
-  assert.deepEqual(sizes(bars).map(r => r[1]), [152.67, 458, 305.33, 0]);
+  assert.deepEqual(sizes(bars).map(r => r[1]), [146.79, 440.38, 293.59, 0]);
   assert.equal(scatter.match(/<circle [^>]*r="4.91" fill="#fec7b8" stroke="black"/g)?.length, 3);
   assert.match(step, /d="M12 470L317 470L317 12L622 12L622 241"/);
   assert.deepEqual(gaps.match(/d="M[^"]+"/g), ['d="M12 470L317 470"', 'd="M317 12L622 12"']);
@@ -710,6 +710,135 @@ show(L,L,nrows=2)
   }
 });
 
+test("Sage tangent curves, implicit color precedence and discrete contour shades", () => {
+  const [ten, twenty, positive, empty, named, listed, levels, gray] = cli("--sage", "-c", `
+y = var("y")
+X, Y = (x,-2,2), (y,-2,2)
+for g in [implicit_plot(-x^2,X,Y,plot_points=10), implicit_plot(-x^2,X,Y,plot_points=20),
+          implicit_plot(x^2,X,Y,plot_points=10), implicit_plot(-x^2-1,X,Y,plot_points=10),
+          implicit_plot(x,X,Y,plot_points=9,color='red',cmap='gray'),
+          implicit_plot(x,X,Y,plot_points=9,color='red',cmap=['blue']),
+          contour_plot(x,X,Y,plot_points=9,contours=2,fill=False),
+          contour_plot(x,X,Y,plot_points=9,contours=2,fill=False,cmap="gray")]:
+    print(g._svg(axes=False,frame=False).replace(chr(10), ""))
+`).trim().split("\n");
+  for (const [svg, root] of [[ten, 0.330128], [twenty, 0.229264], [positive, 0.330128]] as const) {
+    const [, left, top, w, h] = /data-box="(\S+) (\S+) (\S+) ([^"]+)"/.exec(svg)!.map(Number);
+    const path = /<path d="([^"]+)" fill="none" stroke="blue"/.exec(svg);
+    assert.ok(path, "missing tangent contour");
+    const lines = path[1].split("M").slice(1);
+    assert.equal(lines.length, 2);
+    const xs = lines.map(line => {
+      const points = line.split("L").map(pt => pt.split(" ").map(Number));
+      const ys = points.map(p => p[1]);
+      assert.ok(Math.abs(Math.min(...ys) - top) < 0.02 && Math.abs(Math.max(...ys) - top - h) < 0.02);
+      return 4 * (points[0][0] - left) / w - 2;
+    }).sort((a, b) => a - b);
+    assert.ok(Math.abs(xs[0] + root) < 0.001 && Math.abs(xs[1] - root) < 0.001);
+  }
+  const strokes = (s: string) => [...s.matchAll(/<path [^>]*stroke="([^"]+)"/g)].map(m => m[1]);
+  assert.deepEqual(strokes(empty), []);
+  for (const svg of [named, listed]) assert.deepEqual(strokes(svg), ["red"]);
+  assert.deepEqual(strokes(levels), ["#000000", "#808080", "#808080"]);
+  assert.deepEqual(strokes(gray), ["#404040", "#808080", "#c0c0c0"]);
+});
+
+test("Sage log powers, nonpositive endpoints and clipped joins", () => {
+  const [decimal, binary, lower, upper, joined, across, points] = cli("--sage", "-c", `
+for g in [list_plot_semilogy([2,4,8,16]), list_plot_semilogy([5,6,7],base=2,ymin=5,ymax=7),
+          list_plot_semilogy([1,2,3],ymin=0), list_plot_semilogx([(1,1),(3,2)],xmax=-1),
+          list_plot_semilogy([1,-1,2],plotjoined=True,axes=False),
+          list_plot_semilogx([(1,1),(0,2),(2,3)],plotjoined=True,axes=False),
+          list_plot_semilogy([1,-1,2],axes=False)]:
+    print(g._svg().replace(chr(10), ""))
+`).trim().split("\n");
+  const labels = (svg: string) => [...svg.matchAll(/>(\d+)<tspan [^>]*>(\d+)<\/tspan>/g)].map(m => m.slice(1));
+  assert.deepEqual(labels(decimal), [["10", "0"], ["10", "1"]]);
+  assert.deepEqual(labels(binary), [["2", "2"], ["2", "3"]]);
+  assert.match(lower, /data-yr="0\.9465508\d* 3\.06"/);
+  assert.match(upper, /data-xr="1\.04 3\.1694019\d*"/);
+  for (const [svg, axis, edge] of [[joined, 1, 470], [across, 0, 12]] as const) {
+    const d = /<path d="([^"]+)" fill="none"/.exec(svg)![1];
+    assert.equal(d.replace(/[^ML]/g, ""), "MLML");
+    const coords = d.split(/[ML]/).slice(1).map(p => p.split(" ").map(Number));
+    assert.equal(coords[1][axis], edge);
+    assert.equal(coords[2][axis], edge);
+    assert.ok(Math.abs(coords[1][1 - axis] - coords[2][1 - axis]) > 400);
+  }
+  assert.equal(points.match(/<circle /g)?.length, 2);
+});
+
+test("Sage log histogram limits, dataset paints and bar chart viewport", () => {
+  const [equal, cum, grouped, single, rgb, bars, constant] = cli("--sage", "-c", `
+for g in [histogram([1,1,2,2],bins=2,log=True), histogram([1,2,3],bins=2,cumulative=True,log=True),
+          histogram([[1,2],[3,4]],bins=2,color=("red","blue")), histogram([1,2],bins=2,color=["red"]),
+          histogram([1,2],bins=2,color=(1,0,0)), bar_chart([2,4]), bar_chart([2,2])]:
+    print(g._svg(axes=False).replace(chr(10), ""))
+`).trim().split("\n");
+  assert.match(equal, /data-yr="0\.8912509\d* 2\.04"/);
+  assert.match(cum, /data-yr="0\.9465508\d* 2\.04"/);
+  const heights = [...equal.matchAll(/<rect [^>]*height="([\d.]+)" fill=/g)].map(m => +m[1]);
+  assert.equal(heights.length, 2);
+  assert.ok(heights.every(h => h > 445 && h < 458));
+  const fills = (s: string) => [...s.matchAll(/<rect [^>]*fill="([^"]+)"/g)].map(m => m[1]);
+  assert.match(grouped, /data-xr="0 4.0"/);
+  assert.deepEqual(fills(grouped), ["red", "red", "blue", "blue"]);
+  assert.deepEqual(fills(single), ["red", "red"]);
+  assert.deepEqual(fills(rgb), ["#ff0000", "#ff0000"]);
+  assert.match(bars, /data-xr="-0\.04 2\.04" data-yr="1\.96 4\.04".*clip-path=/);
+  assert.match(constant, /data-yr="0\.96 3\.04"/);
+  const ys = [...bars.matchAll(/<rect [^>]*y="([\d.]+)" [^>]*fill=/g)].map(m => +m[1]);
+  assert.deepEqual(ys, [461.19, 20.81]);
+});
+
+test("Sage scatter outlines and ellipse stroke width", () => {
+  const [pentagon, hexagon, plus, ellipse] = cli("--sage", "-c", `
+for m in ("p", "h", "P"):
+    g = scatter_plot([(1,1),(2,2)],marker=m,facecolor=["red","blue"],markersize=[10,20])
+    print(g._svg(axes=False).replace(chr(10), ""))
+print(ellipse((0,0),2,1,thickness=2)._svg(axes=False).replace(chr(10), ""))
+`).trim().split("\n");
+  for (const [svg, sides] of [[pentagon, 5], [hexagon, 6], [plus, 12]] as const) {
+    const shapes = [...svg.matchAll(/<path d="M([^"]+)Z" fill="([^"]+)"/g)];
+    assert.deepEqual(shapes.map(m => m[2]), ["red", "blue"]);
+    for (const shape of shapes) assert.equal(shape[1].split("L").length, sides);
+  }
+  assert.match(ellipse, /stroke="blue" stroke-width="3"/);
+});
+
+test("Sage renders reversed contours, complex phase images and styled polar curves", () => {
+  const dir = mkdtempSync(join(tmpdir(), "sbplot-"));
+  try {
+    cli("--sage", "-c", `
+z = var('z')
+g = contour_plot(x+z,(x,1,0),(z,0,1),plot_points=(3,5),contours=[1],fill=False)
+g.save('${dir}/contour.svg')
+complex_plot(arg(z),(-1,1),(-1,1),plot_points=3).save('${dir}/phase.svg')
+p = polar_plot([1,2],(x,0,pi),color=(1,0,0),legend_label="curve",linestyle=['-','--'])
+p.save('${dir}/polar.svg')
+a = polar_plot([1,2],(x,0,pi),legend_label='automatic',color='automatic',linestyle='automatic')
+a.save('${dir}/automatic.svg', axes=False)
+`);
+    const contour = readFileSync(join(dir, "contour.svg"), "utf8");
+    assert.match(contour, /data-xr="0.0 1.0" data-yr="0.0 1.0"/);
+    assert.match(contour, /<path d="M[^"]+L[^"]+" fill="none" stroke="#[0-9a-f]{6}"/);
+    const phase = readFileSync(join(dir, "phase.svg"), "utf8");
+    assert.match(phase, /<image href="data:image\/png;base64,iVBOR/);
+    const polar = readFileSync(join(dir, "polar.svg"), "utf8");
+    assert.equal(polar.match(/<path [^>]*fill="none" stroke="#ff0000"/g)?.length, 2);
+    assert.match(polar, /fill="none" stroke="#ff0000"[^>]*stroke-dasharray=/);
+    assert.equal(polar.match(/>curve<\/text>/g)?.length, 2);
+    const automatic = readFileSync(join(dir, "automatic.svg"), "utf8");
+    assert.doesNotMatch(automatic, />automatic<\/text>/);
+    assert.match(automatic, />1<\/text>/);
+    assert.match(automatic, />2<\/text>/);
+    assert.match(automatic, /fill="none" stroke="#0000cc"/);
+    assert.match(automatic, /fill="none" stroke="#3ccc00"[^>]*stroke-dasharray=/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("Sage plotting audit checks the filled area, equation stroke, vertex colors and spatial coordinates", () => {
   const out = cli("--sage", "-c", `
 y = var('y')
@@ -778,4 +907,25 @@ for f in [lambda: animate(iter([P,P,P])).graphics_array(1),
         print(type(e).__name__)
 `);
   assert.deepEqual(out.trim().split("\n"), ["SagebrushMemoryError", "SagebrushMemoryError"]);
+});
+
+test("Sage stroke scaling applies once to both the primitive and its legend", () => {
+  const svgs = cli("--sage", "-c", `
+opts = dict(color="red", thickness=2, legend_label="curve")
+for g in [polar_plot(1,(x,0,pi),**opts), ellipse((0,0),2,1,**opts), disk((0,0),1,(0,pi),**opts)]:
+    print(g._svg(axes=False).replace(chr(10), ""))
+`).trim().split("\n");
+  assert.equal(svgs.length, 3);
+  for (const svg of svgs) assert.equal(svg.match(/stroke="red" stroke-width="3"/g)?.length, 2);
+});
+
+test("Sage filled implicit plots keep the interior independent of the border", () => {
+  const [blue, green] = cli("--sage", "-c", `
+y = var("y")
+for opts in [dict(color="red", cmap="gray"), dict(cmap=["red"], fillcolor="green", linewidth=2)]:
+    g = implicit_plot(x-y, (x,1,0), (y,0,1), fill=True, plot_points=7, **opts)
+    print(g._svg(axes=False).replace(chr(10), ""))
+`).trim().split("\n");
+  assert.match(blue, /fill="blue".*fill="none" stroke="red"/);
+  assert.match(green, /fill="green".*fill="none" stroke="red" stroke-width="3"/);
 });

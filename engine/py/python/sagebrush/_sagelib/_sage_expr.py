@@ -1875,7 +1875,10 @@ class Expression:
         return self._fast[1]
 
     def _compile_numeric(self, names, env):
-        src = "lambda %s: %s" % (", ".join("_v_" + n for n in names), _call("pysrc", self._s)[0])
+        body = _call("pysrc", self._s)[0]
+        if env["_m"] is _cmath:
+            body = _complex_arithmetic(body)
+        src = "lambda %s: %s" % (", ".join("_v_" + n for n in names), body)
         return eval(src, env)
 
     def _complex_callable(self):
@@ -1884,7 +1887,32 @@ class Expression:
         names = self._names() or ["z"]
         if len(names) != 1:
             raise TypeError("complex_plot requires a function of one complex variable")
-        return self._compile_numeric(names, dict(_FAST_GLOBALS, _m=_cmath))
+        env = dict(_FAST_GLOBALS, _m=_cmath, abs=lambda z: complex(abs(z)), _ipow=_complex_ipow)
+        # The real evaluator has no phase operation. Compile each argument
+        # once and pass its phase as an extra input, inside out for nesting.
+        phases, rules = [], {}
+        for node in reversed(list(_subexpressions(self, "fun:arg"))):
+            if node in rules:
+                continue
+            operand = node.operands()[0].subs(rules)
+            phases.append(operand._compile_numeric(names, env))
+            name = "_phase%d" % len(phases)
+            while name in names:
+                name += "_"
+            rules[node] = Expression(_sym_s(name))
+            names.append(name)
+        if not phases:
+            return self._compile_numeric(names, env)
+        evaluate = self.subs(rules)._compile_numeric(names, env)
+
+        def with_phases(z):
+            values = [z]
+            for operand in phases:
+                w = operand(*values)
+                values.append(complex(_cmath.phase(w)) if w else 0j)
+            return evaluate(*values)
+
+        return with_phases
 
     # --- calculus
     def diff(self, *args):
@@ -3916,6 +3944,49 @@ def _sgn(v):
 
 def _undefined(name):
     raise ValueError("cannot evaluate %s numerically" % name)
+
+
+def _complex_ipow(z, n):
+    # Positive integer powers. Starting the product at 1+0i would lose a
+    # negative imaginary zero on the real axis, e.g. (-1+0i) squared.
+    if n == 2:
+        return z * z
+    result = z
+    for bit in bin(n)[3:]:
+        result *= result
+        if bit == "1":
+            result *= z
+    return result
+
+
+def _complex_arithmetic(src):
+    # In complex plots each real summand contributes +0i. Mixed Python
+    # arithmetic instead preserves the other summand's imaginary sign.
+    # Negation, unlike multiplication by a complex coefficient, flips both
+    # signs. These distinctions select the branch of arg, sqrt and log.
+    import ast
+
+    class ComplexOps(ast.NodeTransformer):
+        def visit_BinOp(self, node):
+            mul = isinstance(node.op, ast.Mult)
+            if mul and isinstance(node.left, ast.BinOp) and isinstance(node.left.op, ast.Mult):
+                # A coefficient of a longer product is a complex factor.
+                node.left.factor = True
+            self.generic_visit(node)
+            a, b = node.left, node.right
+            if isinstance(node.op, ast.Pow) and isinstance(b, ast.Constant) and b.value > 0 and b.value.is_integer():
+                return ast.Call(ast.Name("_ipow", ast.Load()), [a, ast.Constant(int(b.value))], [])
+            if mul and not getattr(node, "factor", False) and isinstance(a, ast.UnaryOp):
+                if isinstance(a.op, ast.USub) and isinstance(a.operand, ast.Constant) and a.operand.value == 1:
+                    return ast.UnaryOp(ast.USub(), b)
+            if mul or isinstance(node.op, ast.Add):
+                for side in ("left", "right"):
+                    term = getattr(node, side)
+                    if isinstance(term, (ast.Constant, ast.UnaryOp, ast.Attribute)):
+                        setattr(node, side, ast.Call(ast.Name("complex", ast.Load()), [term], []))
+            return node
+
+    return ast.unparse(ComplexOps().visit(ast.parse(src, mode="eval")))
 
 
 _FAST_GLOBALS = {"_m": _M, "_gamma": _gamma, "_sp": _sp, "_sgn": _sgn, "_undefined": _undefined,
@@ -6372,23 +6443,68 @@ class _Piecewise:
         self._parts = parts
         self._var = variable
 
-    def __call__(self, t):
+    def __repr__(self):
+        parts = ["%s|-->%s on (%s, %s)" % (self._var, f, a, b) for a, b, f in self._parts]
+        return "piecewise(%s; %s)" % (", ".join(parts), self._var)
+
+    def _piece(self, t):
         for a, b, f in self._parts:
             if a < t < b:
-                return f.subs({self._var: t})
+                return f
         raise ValueError("point %s is not in the domain" % t)
 
-    def fourier_series_partial_sum(self, N, L):
+    def __call__(self, t=None, /, **kw):
+        value = kw.pop(str(self._var), None)
+        if t is None:
+            t = value
+        if t is None:
+            return _Piecewise([(a, b, f.subs(**kw)) for a, b, f in self._parts], self._var)
+        return self._piece(t).subs({self._var: t}, **kw)
+
+    def integral(self, v, a, b):
+        """Definite integral between two points of the open domain."""
+        if _var_name(v) != str(self._var):
+            raise NotImplementedError("piecewise integration requires the piecewise variable")
+        self._piece(b)
+        self._piece(a)
+        if b < a:
+            return -self.integral(v, b, a)
+        return sum((integrate(f, v, max(a, lo), min(b, hi))
+                    for lo, hi, f in self._parts if a < hi and lo < b), _expr(0))
+
+    integrate = integral
+
+    def fourier_series_partial_sum(self, N, L=None):
         """The real Fourier series through harmonic N, with period 2*L."""
-        v, L = self._var, _expr(L)
-        total = _expr(0)
-        for a, b, f in self._parts:
-            total += integrate(f, v, a, b) / (2 * L)
+        v = self._var
+        width = max(b for a, b, f in self._parts) - min(a for a, b, f in self._parts)
+        L = _expr(L) if L else width / 2
+        periods = _py_number((width / (2 * L))._s)
+        if periods is None or periods <= 0 or periods != int(periods):
+            raise ValueError("the width of the domain of %s is not a multiple of the given period" % self)
+
+        def coefficient(basis):
+            total = _expr(0)
+            for a, b, f in self._parts:
+                term = f * basis
+                value = integrate(term, v, a, b)
+                if value._op()[0] == "fun:integrate":
+                    # Reduce products and powers to single harmonics.
+                    value = integrate(term.reduce_trig(), v, a, b)
+                if value._op()[0] == "fun:integrate":
+                    raise NotImplementedError("cannot evaluate this Fourier coefficient")
+                total += value
+            return total / width
+
+        # Average over the whole domain, including all complete periods.
+        total = coefficient(1)
         for k in range(1, int(N) + 1):
             angle = k * pi * v / L
-            for basis in (cos(angle), sin(angle)):
-                coeff = sum(integrate(f * basis, v, a, b) for a, b, f in self._parts)
-                total += coeff * basis / L
+            # Use the integral harmonic number for the quadrature so
+            # exact bounds stay exact even when L was given as a float.
+            harmonic = 2 * k * int(periods) * pi * v / width
+            for trig in (cos, sin):
+                total += 2 * coefficient(trig(harmonic)) * trig(angle)
         return total
 
 
@@ -6411,6 +6527,10 @@ def piecewise(function_pieces, var=None):
         if _is_symbolic_function(f):
             if var is None:
                 var = f._args[0]
+            f = f(var)
+        elif callable(f) and not isinstance(f, Expression):
+            if var is None:
+                var = x
             f = f(var)
         f = _expr(f)
         if var is None and f.variables():
@@ -8122,7 +8242,7 @@ def integrate(f, *args, **kw):
         ...
         ValueError: Integral is divergent.
     """
-    if _callable(f):
+    if _callable(f) or isinstance(f, _Piecewise):
         return f.integral(*args, **kw)
     from _sage_matrix import Vector
     if isinstance(f, Vector):
@@ -8623,8 +8743,10 @@ class _LogArc:
         if not logarc:
             return self
         rules = {}
-        for arc in _subexpressions(self._expr, "fun:arcsinh"):
-            u = arc.operands()[0]
+        # Substitute the innermost arguments first. A simultaneous
+        # substitution does not revisit the right hand sides.
+        for arc in reversed(list(_subexpressions(self._expr, "fun:arcsinh"))):
+            u = arc.operands()[0].subs(rules)
             rules[arc] = log(u + (1 + u ** 2).sqrt())
         if not rules:
             raise NotImplementedError("logarc currently supports arcsinh")

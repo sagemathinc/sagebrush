@@ -217,3 +217,38 @@ row("R17 CC", lambda: data(point(CC(1,2))))
 row("R18 border", lambda: region_plot(x<y, X, Y, borderstyle="dashed", plot_points=7)[1].options().get("linestyles"))
 row("R18 width", lambda: region_plot(x<y, X, Y, borderwidth=3, plot_points=7)[1].options().get("linewidths"))
 row("R18 filled", lambda: [p.options().get("fill") for p in implicit_plot(x+y==0, X, Y, fill=True, plot_points=7)])
+
+# Exercise indexed styles and fills together, including a constant radius.
+def indexed_styles(draw):
+    g = draw([x,2], (0,1), color=["red"], legend_label=["first"],
+             linestyle="automatic", fill={0:[-1]}, **K3)
+    return (len(g[0].xdata), g[1].options()["rgbcolor"], g[2].options()["rgbcolor"].html_color(),
+            [(g[i].options()["legend_label"], g[i].options()["linestyle"]) for i in (1,2)])
+
+row("indexed plot", lambda: indexed_styles(plot))
+row("indexed polar", lambda: indexed_styles(polar_plot))
+row("empty palette", lambda: plot([x,2], (0,1), color=[], **K3))
+row("invalid fill index", lambda: plot([x,2], (0,1), fill={0:[-3]}, **K3))
+row("list frames", lambda: list(animate([x,x]) + [x^2]))
+
+def filled_border(**opts):
+    g = implicit_plot(x-y, (x,1,0), Y, fill=True, plot_points=7, **opts)
+    border = g[1].options()
+    return (g.xmin(), g.xmax(), border["cmap"], border.get("linewidths"), border.get("linestyles"))
+
+row("default border", filled_border)
+row("palette border", lambda: filled_border(cmap=["red","blue"]))
+row("explicit border", lambda: filled_border(color="red", cmap="gray", linewidth=3, linestyle="--"))
+row("named border", lambda: filled_border(cmap="gray"))
+row("invalid border", lambda: filled_border(cmap=["nonsense"]))
+row("invalid interior", lambda: filled_border(fillcolor="nonsense"))
+
+def line_widths():
+    opts = dict(thickness=2, color="red")
+    pts = [(0,0),(1,1)]
+    curves = [plot(x, X, **opts), parametric_plot((x,x^2), X, **opts),
+              polar_plot(x, X, **opts), plot_step_function(pts, vertical_lines=False, **opts),
+              line(pts, **opts), arc((0,0), 1, **opts)]
+    return [(g[0].options()["thickness"], g[0].options()["rgbcolor"]) for g in curves]
+
+row("line widths", line_widths)

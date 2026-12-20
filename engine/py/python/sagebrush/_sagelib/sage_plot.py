@@ -374,10 +374,23 @@ class Graphics(_InlineFigure):
             p["xbase"], p["ybase"] = base if isinstance(base, (list, tuple)) else (base, base)
             if any(not math.isfinite(float(b)) or float(b) <= 1 for b in (p["xbase"], p["ybase"])):
                 raise ValueError("The base of the logarithm must be greater than 1")
-            # Bars starting at zero need a margin below the smallest
-            # positive count so the shortest bar remains visible.
-            if any(isinstance(q, _Histogram) and q.options.get("log") for q in self._primitives):
-                p["ymargin" if sc == "semilogy" else "xmargin"] = 0.05
+        # A histogram's log option sets the scale of the bars. Its
+        # reported limits still have the linear plot's 2% padding.
+        hist_log = any(isinstance(q, _Histogram) and q.options.get("log") for q in self._primitives)
+        bars = hist_log or any(isinstance(q, _BarChart) for q in self._primitives)
+        if bars or "xscale" in p or "yscale" in p:
+            bounds = self.get_minmax_data()
+            for axis in ("x", "y"):
+                if not bars and axis + "scale" not in p:
+                    continue
+                a, b = axis + "min", axis + "max"
+                lo, hi = float(p.get(a, bounds[a])), float(p.get(b, bounds[b]))
+                if bars or min(lo, hi) <= 0:
+                    pad = (hi - lo) * 0.02
+                    lo, hi = lo - pad, hi + pad
+                p[a], p[b] = lo, hi
+            if hist_log:
+                p["hist_log"] = True
         t = o.get("ticks")
         fmt = o.get("tick_formatter")
         if fmt is not None:
@@ -566,9 +579,12 @@ def _color(p, default="blue"):
 def _line_options(p, default_color="blue"):
     color = _color(p, default_color)
     thickness = p.pop("thickness", p.pop("linewidth", 1.0))
-    o = {"color": color, "rgbcolor": color, "thickness": thickness, "stroke_width": thickness * 1.5,
+    o = {"color": color, "rgbcolor": color, "thickness": thickness,
          "linestyle": p.pop("linestyle", "-"), "alpha": p.pop("alpha", None),
          "legend_label": p.pop("legend_label", None)}
+    # Keep Sage's thickness on each primitive. Only drawing requires a number.
+    if not isinstance(thickness, (list, tuple)):
+        o["stroke_width"] = thickness * 1.5
     m = p.pop("marker", None)
     if m and m != "None":
         o["marker"] = m
@@ -882,34 +898,46 @@ def _range(args, kw):
     return float(kw.pop("xmin", -1)), float(kw.pop("xmax", 1))
 
 
+def _curve_option(value, i, default=None):
+    if isinstance(value, dict):
+        return value.get(i, default)
+    if isinstance(value, (list, tuple)):
+        return value[i] if i < len(value) else default
+    if isinstance(value, str) and value == "automatic":
+        return default
+    return value
+
+
 def _plot_many(draw, functions, args, options):
-    """One set of curves per function, with its own color and legend label."""
+    """Distribute indexed options and share scalar options across curves."""
     g = Graphics()
-    colors = options.pop("color", None)
-    labels = options.pop("legend_label", None)
-    # Numeric components specify one color for every curve. Named
-    # colors and nested RGB sequences are a palette, even in a tuple.
-    palette = isinstance(colors, (list, tuple)) and (not colors or isinstance(colors[0], (str, list, tuple)))
+    colors = _color(options, None)
+    if functions and isinstance(colors, (list, tuple)) and not colors:
+        raise IndexError("%s index out of range" % type(colors).__name__)
+    # A numeric RGB(A) sequence is itself one color.
+    rgb = (isinstance(colors, (list, tuple)) and len(colors) in (3, 4)
+           and all(not isinstance(c, (str, tuple, list)) for c in colors))
+    styles = ("-", "--", "-.", ":")
     for i, fi in enumerate(functions):
         o = dict(options)
-        if palette:
+        color = colors if rgb else _curve_option(colors, i)
+        if color is None:
+            # Sage spaces successive hues by the golden ratio, starting at blue.
+            from _sage_interact import Color
             from sage_all import hue
-            if not colors:
-                raise IndexError("%s index out of range" % type(colors).__name__)
-            # Unspecified colors continue the automatic palette, stepping
-            # by the golden ratio around the hue circle from blue.
-            o["color"] = colors[i] if i < len(colors) else hue(2 / 3 + i * (math.sqrt(5) - 1) / 2, 1, 0.8)
-        else:
-            o["color"] = colors or TAB10[i % 10]
-        if isinstance(o.get("fill"), dict):
-            fill = o["fill"].get(i)
-            if isinstance(fill, list):
-                # The one-element list names another curve, whereas an
-                # integer is the height of a horizontal baseline.
-                fill = _callable(functions[fill[0]]) if fill and fill[0] < len(functions) else None
-            o["fill"] = fill
-        if isinstance(labels, (list, tuple)):
-            o["legend_label"] = labels[i]
+            color = Color(hue(0.66666666666666 + i * 0.61803398875, 1, 0.8))
+        o["color"] = color
+        if "legend_label" in o:
+            o["legend_label"] = _curve_option(o["legend_label"], i, str(fi))
+        if "linestyle" in o:
+            o["linestyle"] = _curve_option(o["linestyle"], i, styles[i % len(styles)])
+        fill = _curve_option(o.get("fill"), i)
+        if isinstance(fill, (list, tuple)):
+            # Sample an indexed curve even if it is constant. A scalar
+            # fill instead denotes the height of a horizontal baseline.
+            index = fill[0]
+            fill = _callable(functions[index]) if index < len(functions) else None
+        o["fill"] = fill
         g = g + draw(fi, *args, **o)
     return g
 
@@ -1127,16 +1155,26 @@ def polar_plot(r, *args, **options):
     # Sage's polar plots: a parametric plot's stays linear)
     good, cuts, _ = _sampled(fr, a, b, p, log=gopts.get("scale") in ("semilogx", "loglog"))
     p.pop("detect_poles", None)
-    good = [(t, rv * math.cos(th), rv * math.sin(th)) for t, th, rv in good]
+    samples = good
+    good = [(t, rv * math.cos(th), rv * math.sin(th)) for t, th, rv in samples]
     fill = p.pop("fill", None)
     fillcolor = p.pop("fillcolor", None)
     fillalpha = p.pop("fillalpha", 0.5)
     lo = _line_options(p)
     prims = []
     if fill is not None and fill is not False and good:
-        # (as Sage's polar fill: the origin, r = 0 at each sample, then the
-        # curve)
-        poly = [(0.0, 0.0)] * len(good) + [(q[1], q[2]) for q in good]
+        # Trace the other radius backwards, then the sampled curve.
+        if fill is True or (isinstance(fill, str) and fill == "axis"):
+            poly = [(0.0, 0.0)] * len(good)
+        else:
+            if isinstance(fill, str) and fill in ("min", "max"):
+                fill = (min if fill == "min" else max)(r for _, _, r in samples)
+            base = _callable(fill)
+            poly = []
+            for _, th, _ in reversed(samples):
+                radius = float(base(th))
+                poly.append((radius * math.cos(th), radius * math.sin(th)))
+        poly.extend((q[1], q[2]) for q in good)
         prims.append(Polygon([q[0] for q in poly], [q[1] for q in poly], color=fillcolor or lo["color"], alpha=fillalpha))
     prims += _piece_lines(_pieces(good, cuts), lo)
     gopts.setdefault("aspect_ratio", 1.0)
@@ -1354,15 +1392,53 @@ def _rectangular(data):
                          "after 1 dimensions. The detected shape was (%d,) + inhomogeneous part." % len(data))
 
 
-class _ScatterPlot(Points):
+class _SageBounds:
+    def get_minmax_data(self):
+        """The primitive's extent before Graphics widens a constant axis."""
+        return dict(zip(("xmin", "xmax", "ymin", "ymax"), self.bbox()))
+
+
+def _plot_colors(value):
+    """Read one RGB(A) value or a sequence of paints at draw time."""
+    import re
+    from _graphics import CSS_COLORS, to_color
+    if not _seq(value) or (len(value) and not isinstance(value[0], str) and not _seq(value[0])):
+        value = [value]
+    colors = []
+    for c in value:
+        if _seq(c):
+            if len(c) not in (3, 4) or not all(0 <= float(v) <= 1 for v in c):
+                raise ValueError("Invalid RGBA argument: %r" % (c,))
+            c = tuple(c)
+        paint = to_color(c)
+        if not paint or (paint.lower() not in CSS_COLORS and paint.lower() != "none" and
+                         not re.fullmatch("#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})", paint)):
+            raise ValueError("Invalid color: %r" % (c,))
+        colors.append(paint)
+    return colors
+
+
+class _ScatterPlot(_SageBounds, Points):
     def svg(self, P):
-        sizes, colors = self.options.get("sizes"), self.options.get("colors")
+        o = self.options
+        sizes = o.get("sizes")
+        marker = o["marker"]
+        if marker in ("", " ", "none", "None"):
+            return ""
+        if marker is not None and marker not in tuple(".,ov^<>spP*hH+xXDd|_8"):
+            if not isinstance(marker, str) or marker in ("1", "2", "3", "4") or marker.startswith("$"):
+                raise NotImplementedError("scatter_plot does not support marker %r" % (marker,))
+            raise ValueError("Unrecognized marker style %r" % (marker,))
+        colors = _plot_colors(o["facecolor"])
+        edges = _plot_colors(o["edgecolor"]) if o["edgecolor"] is not None else None
         if sizes is not None and len(sizes) != len(self.xs):
             raise ValueError("s must be a scalar, or float array-like with the same size as x and y")
-        if colors is not None and len(colors) not in (1, len(self.xs)):
+        if len(colors) not in (1, len(self.xs)):
             raise ValueError("'c' argument has %d elements, which is inconsistent with 'x' and 'y' with size %d."
                              % (len(colors), len(self.xs)))
-        return super().svg(P)
+        from _graphics import _markers
+        return _markers(P, self.xs, self.ys, marker, o.get("size"), colors, o.get("alpha"),
+                        sizes, edges, o.get("linewidth"))
 
     def __repr__(self):
         return "Scatter plot graphics primitive on %d data points" % len(self.xs)
@@ -1382,12 +1458,6 @@ def scatter_plot(datalist, **options):
     p.setdefault("marker", "o")
     p.setdefault("markersize", 50)
     p.setdefault("zorder", 5)
-    from _graphics import to_color
-    face = p["facecolor"]
-    if _seq(face) and len(face) and (isinstance(face[0], str) or _seq(face[0])):
-        p["colors"] = [to_color(c) for c in face]
-    else:
-        p["color"] = tuple(face) if _seq(face) else face
     size = p["markersize"]
     if _seq(size) and len(size) != 1:
         p["sizes"] = [math.sqrt(float(v)) * 50 / 72 for v in size]
@@ -1593,12 +1663,12 @@ def _arc(center, r, a, b, n=120):
     return [(cx + r * math.cos(a + (b - a) * i / n), cy + r * math.sin(a + (b - a) * i / n)) for i in range(n + 1)]
 
 
-class _Ellipse(Polygon):
+class _Ellipse(_SageBounds, Polygon):
     def __repr__(self):
         return "Ellipse centered at %s with radii %s and angle %s" % (self.center, self.radii, self.angle)
 
 
-class _Arc(Line):
+class _Arc(_SageBounds, Line):
     def _minmax(self):
         # The view uses parameter angles, the path uses the actual rays.
         a, b = self.sector
@@ -1652,7 +1722,8 @@ def ellipse(center, r1, r2, angle=0, **options):
     gopts, p = _split(options)
     color = _color(p, None)
     prim = _Ellipse(xs, ys, fill=p.get("fill", False), color=color or p.get("facecolor", "blue"),
-                    edgecolor=color or p.get("edgecolor", "blue"), thickness=float(p.get("thickness", 1)) * 1.5,
+                    edgecolor=color or p.get("edgecolor", "blue"), thickness=p.get("thickness", 1),
+                    stroke_width=float(p.get("thickness", 1)) * 1.5,
                     alpha=p.get("alpha"), edge_alpha=p.get("alpha"), linestyle=p.get("linestyle", "-"),
                     zorder=p.get("zorder", 5), legend_label=p.get("legend_label"))
     if color is not None:
@@ -1689,7 +1760,7 @@ def arc(center, r1, r2=None, angle=0.0, sector=(0.0, 2 * math.pi), **options):
     return _round_shape(prim, gopts)
 
 
-class _Disk(Polygon):
+class _Disk(_SageBounds, Polygon):
     def __repr__(self):
         return "Disk defined by (%s,%s) with r=%s spanning %s radians" % (self.center + (self.radius, self.angle))
 
@@ -1750,7 +1821,8 @@ def disk(center, radius, angle=(0, 2 * math.pi), **options):
         return _spatial_arc(center, pts, fill, options)
     color = _color(p)
     prim = _Disk([q[0] for q in pts], [q[1] for q in pts], color=color, edgecolor=color,
-                 fill=p.get("fill", True), thickness=float(p.get("thickness", 0)) * 1.5,
+                 fill=p.get("fill", True), thickness=p.get("thickness", 0),
+                 stroke_width=float(p.get("thickness", 0)) * 1.5,
                  alpha=p.get("alpha"), edge_alpha=p.get("alpha"), legend_label=p.get("legend_label"),
                  data_bbox=(x-abs(r), x+abs(r), y-abs(r), y+abs(r)))
     prim.center, prim.radius, prim.angle = (x, y), r, (a, b)
@@ -1788,9 +1860,11 @@ def arrow(tailpoint=None, headpoint=None, **options):
 arrow2d = arrow
 
 
-class _Histogram(Rects):
+class _Histogram(_SageBounds, Rects):
     def bbox(self):
         # The view uses the original counts even when the bars accumulate.
+        if not self.count:
+            raise IndexError("index 0 is out of bounds for axis 0 with size 0")
         if self.extent is None:
             raise ValueError("weights should have the same shape as a.")
         return self.extent
@@ -1798,7 +1872,14 @@ class _Histogram(Rects):
     def svg(self, P):
         if self.datasets and self.datasets > 1 and self.options.get("weights") is not None:
             raise ValueError("weights should have the same shape as x")
-        return super().svg(P)
+        n = self.datasets or 1
+        palette = self.options.get("color")
+        colors = _plot_colors(palette) if palette is not None else [TAB10[i % len(TAB10)] for i in range(n)]
+        if len(colors) != n:
+            raise ValueError("The 'color' keyword argument must have one color per dataset, but %d datasets and "
+                             "%d colors were provided" % (n, len(colors)))
+        fills = [c for c in colors for _ in range(len(self.rects) // n)] if self.options.get("fill", True) else ["none"]
+        return self._svg_bars(P, fills)
 
     def __repr__(self):
         if self.datasets:
@@ -1865,12 +1946,11 @@ def histogram(datalist, **options):
         raise ValueError("align must be 'left', 'mid' or 'right'")
     shift = shifts[p["align"]]
     weights = p.get("weights")
-    rects, colors = [], []
-    low = peak = 0
+    rects = []
+    left_edge = right_edge = low = peak = 0
     # Sage measures each group against the same weights. A matrix of
     # weights therefore fails when the bounds are requested.
     bad_weights = weights is not None and (len(weights) != len(groups[0]) or any(_seq(w) for w in weights))
-    from _graphics import to_color
     for i, group in enumerate(groups):
         if bad_weights:
             break
@@ -1881,10 +1961,12 @@ def histogram(datalist, **options):
         # list of datasets Sage measures each sample in its own range,
         # while the picture uses shared edges and side-by-side bars.
         if n > 1 and interval is None and not _seq(bins):
-            counts, _ = np.histogram(group, bins=count, weights=weights, density=p.get("density", False))
+            counts, boundaries = np.histogram(group, bins=count, weights=weights, density=p.get("density", False))
             group_peak = max(counts.tolist())
         else:
             group_peak = max(heights)
+        left_edge = min(left_edge, float(boundaries[0])) if nested else edges[0]
+        right_edge = max(right_edge, float(boundaries[-1])) if nested else edges[-1]
         peak = max(peak, group_peak)
         low = min(low, group_peak if nested else min(heights))
         cumulative = p.get("cumulative")
@@ -1896,9 +1978,6 @@ def histogram(datalist, **options):
             for j in (reversed(order) if cumulative < 0 else order):
                 total += heights[j]
                 heights[j] = total
-        color = p.get("color", TAB10[i % len(TAB10)])
-        if n > 1 and isinstance(color, list):
-            color = color[i]
         if _seq(bottom) and len(bottom) not in (1, len(heights)):
             raise ValueError("bottom must have one value per bin")
         for j, (a, b, h) in enumerate(zip(edges, edges[1:], heights)):
@@ -1906,18 +1985,18 @@ def histogram(datalist, **options):
             left = a + (0.5 + shift) * (b - a) + (i - n / 2) * width
             base = bottom[j % len(bottom)] if _seq(bottom) else bottom
             rects.append((base, left, h, width) if horizontal else (left, base, width, h))
-            colors.append(to_color(color) if p.get("fill", True) else "none")
     p.setdefault("edgecolor", "black")
-    prim = _Histogram(rects, colors=colors, **p)
+    prim = _Histogram(rects, **p)
     prim.datasets, prim.count = n if nested else None, len(data)
-    prim.extent = None if bad_weights else (min(0, edges[0]) if nested else edges[0],
-                                            max(0, edges[-1]) if nested else edges[-1], low, peak)
+    prim.extent = None if bad_weights else (left_edge, right_edge, low, peak)
     return _g(prim, gopts)
 
 
-class _BarChart(Rects):
+class _BarChart(_SageBounds, Rects):
     def _minmax(self):
         return (0, len(self.rects), min(self.values), max(self.values)) if self.rects else None
+
+    bbox = _minmax
 
     def __repr__(self):
         return "BarChart defined by a %d datalist" % len(self.rects)
@@ -2144,7 +2223,7 @@ class Animation:
         return [f if isinstance(f, Graphics) else plot(f, **self._kwds) for f in self._collect()]
 
     def __add__(self, other):
-        """Frame by frame: a + b draws b's frames over a's."""
+        """Add corresponding frames before rendering expressions as plots."""
         if isinstance(other, list):
             other = Animation(other)
         if not isinstance(other, Animation):

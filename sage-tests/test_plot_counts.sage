@@ -83,3 +83,106 @@ def family():
         forget(x > 0)
 
 row("family", family)
+
+def endpoints():
+    return (srange(0.1,0.4,0.1), list(xsrange(0.1,0.4,0.1)),
+            list(xsrange(0.4,0.1,-0.1)), len(srange(0,1,0.1)),
+            [len(srange(0,b,1)) for b in (3.00001,3.000011,3000001/1000000)])
+
+row("open ranges", endpoints)
+
+def reversed_grid():
+    z = var('z')
+    return [tuple(int(d[k]) for k in ('xmin','xmax','ymin','ymax'))
+            for fill in (False, True)
+            for d in [contour_plot(x+z,(x,1,0),(z,2,-1),plot_points=(3,5),
+                                   contours=[1],fill=fill).get_minmax_data()]]
+
+row("reversed grid", reversed_grid)
+
+def periods():
+    return ([piecewise([((-b,b),1)],var=x).fourier_series_partial_sum(2,1)
+             for b in (2,3)], piecewise([((-2,2),x)],var=x).fourier_series_partial_sum(1,1))
+
+row("periods", periods)
+row("default period", lambda: piecewise([((-1,1),x)],var=x).fourier_series_partial_sum(1))
+row("invalid period", lambda: piecewise([((-1,1),1)],var=x).fourier_series_partial_sum(2,2))
+
+def harmonic():
+    h = piecewise([((-pi,pi),sin(x))],var=x)
+    s = h.fourier_series_partial_sum(1,pi)
+    return s, len(plot(s,(-3,3),plot_points=11)), h.fourier_series_partial_sum(2)
+
+row("harmonic", harmonic)
+
+def definite():
+    h = piecewise([((-1,1),x^2)],var=x)
+    j = piecewise([((-1,0),1),((0,1),x)],var=x)
+    return integrate(h,x,0,1/2), h.integral(x,0,1/2), j.integral(x,1/2,-1/2)
+
+row("piece integrals", definite)
+row("open boundary", lambda: piecewise([((-1,1),x)],var=x).integral(x,0,1))
+row("callable piece", lambda: piecewise([((0,2),lambda t:t+1)])(1))
+row("named point", lambda: piecewise([((-1,1),x)],var=x)(x=1/2))
+row("nested logarc", lambda: 'arcsinh' in str(arcsinh(arcsinh(x))._maxima_().ev(logarc=True).sage()))
+
+def pixels(f):
+    data = complex_plot(f,(-1,1),(-1,1),plot_points=3)[0].rgb_data
+    return [[int(1000*t+1/2) for t in data[i,j]] for i,j in [(1,2),(2,1),(1,0)]]
+
+z = var('z')
+row("argument", lambda: pixels(arg(z)))
+row("shifted argument", lambda: pixels(arg(z+1)+1))
+row("complex callable", lambda: pixels(lambda t:t.real()))
+row("callback error", lambda: pixels(lambda t:float('invalid')))
+row("duplicate ranges", lambda: complex_plot(z,(z,-1,1),(z,-1,1),plot_points=3))
+
+def polar_styles():
+    g = polar_plot([1,2],(x,0,pi),color=(1,0,0),legend_label="curve",linestyle=['-','--'])
+    return [(p.options()['rgbcolor'], p.options()['legend_label'], p.options()['linestyle']) for p in g]
+
+row("polar styles", polar_styles)
+
+def indexed():
+    g = polar_plot([1,2],(x,0,pi),fill={0:[1]},plot_points=2,adaptive_recursion=0,randomize=False)
+    h = polar_plot([1,2],(x,0,pi),color=['red'],legend_label=['red'])
+    return len(g), list(g[0].xdata), len(h), [p.options()['legend_label'] for p in h]
+
+row("polar indices", indexed)
+row("frame sums", lambda: ((animate([x])+animate([x^2]))[0],
+                           (animate([[x]])+animate([[x^2]]))[0]))
+row("float period", lambda: piecewise([((-1,1),x)],var=x).fourier_series_partial_sum(1,0.5))
+
+def branch(f):
+    data = complex_plot(f,(0,2),(-1,1),plot_points=3)[0].rgb_data
+    return [[int(1000*t+1/2) for t in data[i,j]] for i,j in [(0,0),(1,0),(2,0),(1,1)]]
+
+row("negative magnitude", lambda: branch(arg(-abs(z))))
+row("shifted square root", lambda: branch(sqrt(z^2-1)))
+row("square phase", lambda: branch(arg(z^2)))
+row("fourth power phase", lambda: branch(arg(-z^4)))
+row("product phase", lambda: branch(arg(-z*abs(z))))
+row("negative coefficient", lambda: branch(arg(-2*abs(z))))
+row("nested phase", lambda: branch(arg(arg(-abs(z)))))
+
+def automatic_polar():
+    g = polar_plot([1,2,x,x^2,sin(x)],(x,0,pi),legend_label='automatic',
+                   color='automatic',linestyle='automatic',plot_points=3)
+    return [(p.options()['legend_label'], p.options()['rgbcolor'].html_color(),
+             p.options()['linestyle']) for p in g]
+
+row("automatic polar", automatic_polar)
+row("automatic labels", lambda: [p.options()['legend_label'] for p in
+    polar_plot([1,2],(x,0,pi),legend_label='automatic')])
+
+def polar_thickness():
+    import tempfile
+    g = polar_plot([1,2],(x,0,pi),thickness=[1,2])
+    print(len(g), [p.options()['thickness'] for p in g])
+    with tempfile.TemporaryDirectory() as d:
+        try:
+            g.save(d + '/thick.svg')
+        except TypeError as e:
+            return type(e).__name__
+
+row("polar thickness", polar_thickness)

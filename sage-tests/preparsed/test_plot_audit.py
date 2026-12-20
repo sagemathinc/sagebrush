@@ -218,3 +218,38 @@ row("R17 CC", lambda: data(point(CC(_sage_const_1 ,_sage_const_2 ))))
 row("R18 border", lambda: region_plot(x<y, X, Y, borderstyle="dashed", plot_points=_sage_const_7 )[_sage_const_1 ].options().get("linestyles"))
 row("R18 width", lambda: region_plot(x<y, X, Y, borderwidth=_sage_const_3 , plot_points=_sage_const_7 )[_sage_const_1 ].options().get("linewidths"))
 row("R18 filled", lambda: [p.options().get("fill") for p in implicit_plot(x+y==_sage_const_0 , X, Y, fill=True, plot_points=_sage_const_7 )])
+
+# Exercise indexed styles and fills together, including a constant radius.
+def indexed_styles(draw):
+    g = draw([x,_sage_const_2 ], (_sage_const_0 ,_sage_const_1 ), color=["red"], legend_label=["first"],
+             linestyle="automatic", fill={_sage_const_0 :[-_sage_const_1 ]}, **K3)
+    return (len(g[_sage_const_0 ].xdata), g[_sage_const_1 ].options()["rgbcolor"], g[_sage_const_2 ].options()["rgbcolor"].html_color(),
+            [(g[i].options()["legend_label"], g[i].options()["linestyle"]) for i in (_sage_const_1 ,_sage_const_2 )])
+
+row("indexed plot", lambda: indexed_styles(plot))
+row("indexed polar", lambda: indexed_styles(polar_plot))
+row("empty palette", lambda: plot([x,_sage_const_2 ], (_sage_const_0 ,_sage_const_1 ), color=[], **K3))
+row("invalid fill index", lambda: plot([x,_sage_const_2 ], (_sage_const_0 ,_sage_const_1 ), fill={_sage_const_0 :[-_sage_const_3 ]}, **K3))
+row("list frames", lambda: list(animate([x,x]) + [x**_sage_const_2 ]))
+
+def filled_border(**opts):
+    g = implicit_plot(x-y, (x,_sage_const_1 ,_sage_const_0 ), Y, fill=True, plot_points=_sage_const_7 , **opts)
+    border = g[_sage_const_1 ].options()
+    return (g.xmin(), g.xmax(), border["cmap"], border.get("linewidths"), border.get("linestyles"))
+
+row("default border", filled_border)
+row("palette border", lambda: filled_border(cmap=["red","blue"]))
+row("explicit border", lambda: filled_border(color="red", cmap="gray", linewidth=_sage_const_3 , linestyle="--"))
+row("named border", lambda: filled_border(cmap="gray"))
+row("invalid border", lambda: filled_border(cmap=["nonsense"]))
+row("invalid interior", lambda: filled_border(fillcolor="nonsense"))
+
+def line_widths():
+    opts = dict(thickness=_sage_const_2 , color="red")
+    pts = [(_sage_const_0 ,_sage_const_0 ),(_sage_const_1 ,_sage_const_1 )]
+    curves = [plot(x, X, **opts), parametric_plot((x,x**_sage_const_2 ), X, **opts),
+              polar_plot(x, X, **opts), plot_step_function(pts, vertical_lines=False, **opts),
+              line(pts, **opts), arc((_sage_const_0 ,_sage_const_0 ), _sage_const_1 , **opts)]
+    return [(g[_sage_const_0 ].options()["thickness"], g[_sage_const_0 ].options()["rgbcolor"]) for g in curves]
+
+row("line widths", line_widths)

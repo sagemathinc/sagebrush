@@ -95,3 +95,15 @@ R17 CC [([1.0], [2.0])]
 R18 border ['dashed']
 R18 width [3]
 R18 filled [True, False]
+indexed plot (6, 'red', '#3bcc00', [('first', '-'), ('2', '--')])
+indexed polar (6, 'red', '#3bcc00', [('first', '-'), ('2', '--')])
+empty palette IndexError
+invalid fill index IndexError
+list frames [x^2 + x]
+default border (0.0, 1.0, ['blue'], None, None)
+palette border (0.0, 1.0, ['red'], None, None)
+explicit border (0.0, 1.0, ['red'], [3], ['--'])
+named border ValueError
+invalid border ValueError
+invalid interior ValueError
+line widths [(2, 'red'), (2, 'red'), (2, 'red'), (2, 'red'), (2, 'red'), (2, 'red')]
