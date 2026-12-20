@@ -6,7 +6,8 @@ R 4.5.3 gives it (rill-tests/df/test_15.R, R as a black box and R's documentatio
   "'subset' must be logical" (in subset.data.frame's call), and its TRUE elements pick the rows (NA picks none).
   `select` is evaluated where each column's name stands for its number (the first of a repeated name), so
   c(a, c), b:c, -b and "b" all work as column indices.  The result is x[rows, columns, drop = drop], with x's row
-  names; a missing condition or select leaves that index out, so a frame of no rows or no columns keeps them.
+  names; a missing condition or select is TRUE (automatic row names become explicit, as R's do), and leaves its
+  index out only for a frame of no rows or no columns, which keeps them.
 - An atomic vector or a factor (subset.default(x, subset, ...)): `subset`, evaluated as an ordinary argument, must
   be logical; the result is x[subset & !is.na(subset)], names and a factor's levels kept.
 - The arguments after x match the method's formals as R matches them: exact names, then partial ones, then
@@ -153,6 +154,14 @@ def _frame(sess, call, x, got):
             cols = _evaluate(sess, got["select"], nl)
             del nl
         drop = _evaluate(sess, got["drop"], None) if "drop" in got else RVector("logical", [False])
+    # (a missing condition or select is R's TRUE, which makes a frame's automatic row names explicit: rowMeans()
+    # of the result is named "1", "2", ...; only an empty dimension leaves its index out, as TRUE would select a
+    # row or column that isn't there: subset(d[0]) is 3 x 0, subset(d[FALSE, ]) 0 x 2)
+    from .frames import nrow_of
+    if rows is MISSING and nrow_of(x):
+        rows = RVector("logical", [True])
+    if cols is MISSING and ncol:
+        cols = RVector("logical", [True])
     call_ = Lang(sym("["), [(None, sym("x")), (None, sym("r")), (None, sym("vars")), ("drop", sym("drop"))])
     sess.visible = True
     # (the rows' mask, subset & !is.na(subset), is held while the rows are picked: reserved over both)
