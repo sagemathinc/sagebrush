@@ -522,9 +522,7 @@ def dimension_new_cusp_forms(X, k=2, p=0):
         sage: dimension_new_cusp_forms(Gamma0(33), 2)  # sagebrush only
         1
     """
-    if p:
-        raise NotImplementedError("p-new subspaces")
-    return _gamma0(X).dimension_new_cusp_forms(k)
+    return _gamma0(X).dimension_new_cusp_forms(k, p=p)
 
 
 class Gamma0:
@@ -623,7 +621,7 @@ class Gamma0:
         return d["cusp"] + d["eisenstein"]
 
 
-    def dimension_new_cusp_forms(self, k=2):
+    def dimension_new_cusp_forms(self, k=2, p=0):
         """The dimension of the new subspace of cusp forms of weight k on Gamma0(N).
 
         EXAMPLES::
@@ -635,6 +633,12 @@ class Gamma0:
             sage: Gamma0(100).dimension_new_cusp_forms(4)
             5
         """
+        from sage_all import ZZ
+        p = int(ZZ(p))
+        if p and self._N % p == 0:
+            # Sage 10.10 subtracts two copies of the *new* dimension
+            # downstairs, even when the lower level has old forms.
+            return self.dimension_cusp_forms(k) - 2 * Gamma0(self._N // p).dimension_new_cusp_forms(k)
         return self._dims(k)["new"]
 
 
@@ -1946,6 +1950,13 @@ def _prec_arg(prec):
     return prec
 
 
+def _form_slice(f, sl):
+    # An explicit stop requests the expansion through that exponent.
+    # Apply the slice to the padded coefficients (also for negative starts).
+    prec = None if sl.stop is None else sl.stop + 1
+    return f.q_expansion(prec).padded_list()[sl]
+
+
 class ModularFormElement:
     """An element of a space of modular forms: its coordinates in the
     space's basis; its q-expansion to any precision.
@@ -2023,9 +2034,13 @@ class ModularFormElement:
     qexp = q_expansion
 
     def __getitem__(self, n):
-        from sage_all import QQ
-        n = _nonneg(n)
-        return QQ(self._coeffs(n + 1)[n])
+        if isinstance(n, slice):
+            return _form_slice(self, n)
+        return self.coefficient(n)
+
+    def coefficient(self, n):
+        """The coefficient of q^n, including the constant term."""
+        return self.coefficients([n])[0]
 
     def coefficients(self, X):
         """The coefficients a_1, ..., a_X (X an integer), or a_n for n in X (a list).
@@ -2035,10 +2050,16 @@ class ModularFormElement:
             sage: CuspForms(37, 2).basis()[1].coefficients(6)
             [0, 1, 2, -2, 1, -3]
         """
-        from sage_all import QQ
-        ns = list(range(1, int(X) + 1)) if not isinstance(X, (list, tuple)) else [int(n) for n in X]
-        c = self._coeffs((max(ns) if ns else 0) + 1)
-        return [QQ(c[n]) for n in ns]
+        from sage_all import QQ, ZZ, Integer, Rational
+        if isinstance(X, (int, Integer)):
+            X = range(1, int(X) + 1)
+        elif isinstance(X, Rational):
+            X = [X]
+        ns = [int(ZZ(n)) for n in X]
+        if not ns:
+            return []
+        c = self._coeffs(_prec_arg(max(ns) + 1))
+        return [QQ(c[n]) if n >= 0 else QQ(0) for n in ns]
 
     def is_cuspidal(self):
         """Whether the form is a cusp form.
@@ -2565,6 +2586,8 @@ class ModularForms(_QSpace):
             sage: ModularForms(11, 2).new_subspace().dimension(), ModularForms(25, 4).new_subspace().dimension()
             (2, 6)
         """
+        if self._N == 1:
+            raise NotImplementedError("level-one new subspace")
         # the new cusp forms and the new Eisenstein series (the cusp forms'
         # dimension alone was used: ModularForms(11, 2) gave 1, the second
         # review's R2-MOD-F2)
@@ -2744,6 +2767,8 @@ class _Subspace(_QSpace):
         # the second review's R2-MOD-F2)
         if self._part == "Eisenstein subspace":
             return _Subspace(self._A, "Modular Forms subspace", self._A._new_eisenstein_dim(), "Eisenstein subspace")
+        if self._A._N == 1:
+            raise NotImplementedError("level-one new subspace")
         if self._part == "Cuspidal subspace":
             return _Subspace(self._A, "Modular Forms subspace", self._A._dims()["new"], "Cuspidal subspace")
         return _Subspace(self._A, "Modular Forms subspace", self._A._dims()["new"] + self._A._new_eisenstein_dim())
@@ -5483,7 +5508,7 @@ class Newform:
         return out
 
     def __getitem__(self, n):
-        """a_n, a rational number (0 for n <= 0, as Sage's); a slice gives a list.
+        """a_n, a rational number (0 for n = 0 or -1); a slice gives a list.
 
         EXAMPLES::
 
@@ -5493,9 +5518,10 @@ class Newform:
         """
         from sage_all import QQ, ZZ
         if isinstance(n, slice):
-            return [self[i] for i in range(*n.indices(max(n.stop or 0, 0)))]
+            return _form_slice(self, n)
         n = int(ZZ(n))  # (as Sage: QQ(2) and 2.0 are 2, 5/2 is refused)
         if n <= 0:
+            _prec_arg(n + 1)
             return QQ(0)
         return QQ(self._o._known(n)[n - 1])
 
@@ -5535,6 +5561,16 @@ class Newform:
         if n > len(coeffs):
             raise ValueError("only %d coefficients are known" % len(coeffs))
         return Series(PowerSeriesRing(QQ, "q"), 1, coeffs[:n], prec)
+
+    qexp = q_expansion
+
+    def coefficient(self, n):
+        """The eigenvalue of T_n for positive n."""
+        return self.coefficients([n])[0]
+
+    def is_cuspidal(self):
+        """A newform is a cusp form."""
+        return True
 
     def hecke_eigenvalue_field(self):
         """The field generated by the Hecke eigenvalues.

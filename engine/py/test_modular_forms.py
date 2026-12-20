@@ -34,7 +34,53 @@ def coeffs(space, prec):
     return out
 
 
+
+def raises(error, call):
+    try:
+        call()
+    except error:
+        return
+    raise AssertionError("expected " + error.__name__)
+
+
+def check_indices():
+    # Sage 10.10, including the distinction between a count and a rational index.
+    from sagebrush.sage import Gamma0, Newforms, QQ
+    from _sage_modular import dimension_new_cusp_forms
+    f = CuspForms(11, 2).gen(0)
+    g = ModularForms(11, 2).gen(1)
+    assert f.coefficients([-1, 2]) == [0, -2]
+    assert str(g.coefficients([-1, 2])) == "[0, 36/5]"
+    assert f.coefficients(QQ(3)) == [-1] and f.coefficients(3) == [1, -2, -1]
+    assert str(g.coefficients(QQ(3))) == "[48/5]"
+    assert f.coefficients(range(1, 6, 2)) == [1, -1, 1]
+    assert str(g[0:5]) == "[1, 12/5, 36/5, 48/5, 84/5]"
+    assert str(g.coefficient(5)) == "72/5"
+    raises(TypeError, lambda: f.coefficients([QQ(7)/2]))
+    h = Newforms(11, names="a")[0]
+    for elt in (f, h):
+        assert elt[0:5] == [0, 1, -2, -1, 2]
+        assert elt[-1] == 0 and elt.coefficient(5) == 1
+        assert elt[-2:4] == [-1] and elt[2:] == [-2, -1, 2, 1]
+        assert elt[:5:2] == [0, -2, 2]
+        raises(ValueError, lambda: elt[-2])
+    assert str(h.qexp(9)) == "q - 2*q^2 - q^3 + 2*q^4 + q^5 + 2*q^6 - 2*q^7 + O(q^9)"
+    assert h.is_cuspidal() and f.coefficient(0) == 0
+    raises(IndexError, lambda: h.coefficient(0))
+    for n, p, k2, k4 in [(11, 11, 1, 2), (22, 2, 0, 3), (44, 2, 4, 9), (72, 3, 3, 26),
+                          (99, 11, 9, 30), (100, 5, 5, 34), (105, 7, 11, 40), (169, 13, 8, 33)]:
+        assert Gamma0(n).dimension_new_cusp_forms(2, p=p) == k2
+        assert dimension_new_cusp_forms(n, 4, p=p) == k4
+    assert dimension_new_cusp_forms(44, 4, p=3) == 3
+    # At level one Sage 10.10 refuses the subspace even though Delta exists.
+    for space in (CuspForms(1, 12), ModularForms(1, 12)):
+        raises(NotImplementedError, space.new_subspace)
+    assert ModularForms(1, 12).eisenstein_subspace().new_subspace().dimension() == 1
+    assert Newforms(1, 12, names="a")[0][2] == -24
+
+
 def main():
+    check_indices()
     checked = 0
     for r in DATA["spaces"]:
         N, k, prec = r["N"], r["k"], r["prec"]
