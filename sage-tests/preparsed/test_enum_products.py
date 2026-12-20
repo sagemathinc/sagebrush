@@ -137,3 +137,79 @@ show(lambda: [cartesian_product([DihedralGroup(i)] * _sage_const_2 ).an_element(
 show(lambda: [cartesian_product([DihedralGroup(i), [_sage_const_0 ]]).list() for i in (_sage_const_1 , _sage_const_2 , _sage_const_4 )])
 show(lambda: [x[_sage_const_0 ](_sage_const_1 ) for x in cartesian_product([DihedralGroup(_sage_const_12 ), [_sage_const_0 ]])])
 show(lambda: check(cartesian_product([DihedralGroup(_sage_const_4 ), [_sage_const_1 , _sage_const_2 ]])))
+
+
+def copies():
+    from copy import copy, deepcopy
+    import pickle
+    P = Permutations(_sage_const_3 )
+    return (copy(P).cardinality(), deepcopy(P).cardinality(),
+            pickle.loads(pickle.dumps(P)).cardinality())
+
+
+def interleaved():
+    J = IntegerRange(oo)
+    B = IntegerRange(_sage_const_5 , _sage_const_7 )
+    V = DisjointUnionEnumeratedSets([J, B], keepkey=True)
+    W = DisjointUnionEnumeratedSets([J, B, J], keepkey=True)
+    return (list(itertools.islice(V, _sage_const_4 )), V.rank((_sage_const_1 , _sage_const_5 )), V.rank((_sage_const_0 , _sage_const_4 )),
+            list(itertools.islice(W, _sage_const_8 )))
+
+
+def tagged_product():
+    U = DisjointUnionEnumeratedSets([IntegerRange(_sage_const_2 ), IntegerRange(_sage_const_5 , _sage_const_7 )], keepkey=True)
+    return cartesian_product([U, IntegerRange(_sage_const_2 )])
+
+
+def wrapped_union():
+    return DisjointUnionEnumeratedSets([IntegerRange(_sage_const_2 ), IntegerRange(_sage_const_5 , _sage_const_7 )], facade=False)
+
+
+def wrapped_pair(X, Y):
+    x = X.first()
+    return (X == Y, x == Y.first(), x in Y, Y.rank(x))
+
+
+def family_copy(F):
+    G = Family(F)
+    return (G is F, G.keys(), G.list(), G == Family({'a': _sage_const_2 , 'b': _sage_const_5 }))
+
+
+def pop_key(F):
+    keys = F.keys()
+    keys.pop()
+    return (keys, F.keys(), F.list())
+
+
+def repeated_keys(F):
+    return (F.cardinality(), len(F), F.keys(), F.list())
+
+
+def product_pair(P, Q):
+    x, y = P.first(), Q.unrank(_sage_const_1 )
+    return (P == Q, x.parent() is Q, x == Q.first(), x in Q,
+            x < y, y > x, x <= Q.first(), y >= (_sage_const_0 , _sage_const_6 ))
+
+
+show(copies)
+show(interleaved)
+show(lambda: (Family(ZZ).cardinality(), Family(ZZ)[_sage_const_3 ], list(itertools.islice(Family(ZZ), _sage_const_5 ))))
+show(lambda: tagged_product().rank(tagged_product().unrank(_sage_const_5 )))
+show(lambda: wrapped_pair(wrapped_union(), wrapped_union()))
+show(lambda: family_copy(Family({'a': _sage_const_2 , 'b': _sage_const_5 })))
+show(lambda: pop_key(Family({'a': _sage_const_2 , 'b': _sage_const_5 })))
+show(lambda: repeated_keys(Family([_sage_const_5 , _sage_const_1 , _sage_const_5 ], lambda i: i + _sage_const_4 )))
+show(lambda: (parent(IntegerRange(_sage_const_5 )(QQ(_sage_const_2 ))), parent(FiniteEnumeratedSet([_sage_const_2 ])(QQ(_sage_const_2 ))),
+              parent(FiniteEnumeratedSet([QQ(_sage_const_3 )])(_sage_const_3 ))))
+show(lambda: product_pair(cartesian_product([IntegerRange(_sage_const_2 ), IntegerRange(_sage_const_5 , _sage_const_7 )]),
+                          cartesian_product([IntegerRange(_sage_const_2 ), IntegerRange(_sage_const_5 , _sage_const_7 )])))
+show(lambda: (cartesian_product([ZZ, IntegerRange(_sage_const_2 )]).first(),
+              cartesian_product([IntegerRange(_sage_const_2 ), ZZ]).first()))
+show(lambda: (isinstance(Permutations()([_sage_const_2 , _sage_const_1 ]), Permutation), Permutations()([_sage_const_2 , _sage_const_1 ]).inverse()))
+show(lambda: Permutations()([_sage_const_1 , _sage_const_1 ]))
+show(lambda: (cartesian_product([Permutations(_sage_const_3 ), Subsets(_sage_const_3 )]) is
+              cartesian_product([Permutations(_sage_const_3 ), Subsets(_sage_const_3 )]),
+              cartesian_product([IntegerRange(_sage_const_2 )]) == cartesian_product([IntegerRange(_sage_const_3 )]),
+              wrapped_union() == DisjointUnionEnumeratedSets([IntegerRange(_sage_const_2 ), IntegerRange(_sage_const_5 , _sage_const_7 )])))
+show(lambda: list(itertools.islice(DisjointUnionEnumeratedSets(
+    Family(NonNegativeIntegers(), lambda i: IntegerRange(oo)), keepkey=True), _sage_const_6 )))
