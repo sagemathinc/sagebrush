@@ -5237,6 +5237,11 @@ class Polynomial_ff:
             return refuse_inexact(self, b, "==")
         if isinstance(b, Polynomial_ff) and b._ring._name != self._ring._name:
             return False
+        if (isinstance(b, Polynomial_ff) and b._ring is not self._ring
+                and {type(self._ring.base_ring()).__name__, type(b._ring.base_ring()).__name__}
+                <= {"_AlgebraicField", "_AlgebraicRealField"}):
+            # (AA[t] and QQbar[t]: one coerces into the other, so compare coefficients, as Sage's)
+            return len(self._c) == len(b._c) and all(x == y for x, y in zip(self._c, b._c))
         self, b = self._pair(b, "==")
         if b is None:
             return NotImplemented
