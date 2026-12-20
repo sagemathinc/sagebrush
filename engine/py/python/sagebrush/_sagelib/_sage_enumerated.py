@@ -296,7 +296,7 @@ class Family(_Enumerated):
             values = {k: _factor_key(v) for k, v in self._mapping.items()}
             return keys, values
         if self._function is not None:
-            return self._keys, self._function
+            return self._keys, self._name or _function_name(self._function)
         if isinstance(self._sequence, tuple):
             return (tuple(_factor_key(v) for v in self._sequence),)
         return (_factor_key(self._sequence),)
@@ -309,7 +309,8 @@ class Family(_Enumerated):
             keys, values = self._identity()
             return hash((tuple(keys) if keys is not None else None, frozenset(values.items())))
         if self._function is not None and isinstance(self._keys, list):
-            return hash((tuple(self._keys), self._function))
+            keys, name = self._identity()
+            return hash((tuple(keys), name))
         return hash(self._identity())
 
     def __call__(self, x):
@@ -348,9 +349,13 @@ class Family(_Enumerated):
             if key < 0:
                 raise ValueError("the rank must be greater than or equal to 0")
             return _Z((key + 1) // 2 if key % 2 else -(key // 2))
-        if self._sequence is _sa().QQ or not hasattr(self._sequence, "__getitem__"):
-            return _FiniteFamily.unrank(self._sequence, key)
-        return self._sequence[key]
+        # Parent subscripts can denote variables or one-based labels.
+        # Enumerated families use the parent's zero-based ranks instead.
+        if isinstance(self._sequence, tuple):
+            return self._sequence[key]
+        if hasattr(self._sequence, "unrank"):
+            return self._sequence.unrank(key)
+        return _FiniteFamily.unrank(self._sequence, key)
 
     def __iter__(self):
         if self._function is None and self._mapping is None:
@@ -389,11 +394,48 @@ class _Wrapped:
         return hash(self.value)
 
 
+def _cached_parent(cache, key, create):
+    # Keep only a weak reference so creating parents in a loop does not
+    # retain every factor forever.
+    from weakref import ref
+    try:
+        entry = cache.get(key)
+    except TypeError:
+        return create()
+    parent = entry() if entry is not None else None
+    if parent is None:
+        parent = create()
+
+        def discard(old):
+            if cache.get(key) is old:
+                del cache[key]
+
+        cache[key] = ref(parent, discard)
+    return parent
+
+
+_unions = {}
+
+
 class DisjointUnionEnumeratedSets(_Enumerated):
     """Enumerate summands in family order, optionally tagging each by its key."""
 
-    def __init__(self, family, facade=True, keepkey=False):
-        self._family = family if isinstance(family, Family) else Family(family)
+    def __new__(cls, family, facade=True, keepkey=False):
+        family = Family(family)
+
+        def create():
+            parent = object.__new__(cls)
+            parent._init_family(family, facade, keepkey)
+            return parent
+
+        # Equal dict families share the first live parent's iteration order.
+        return _cached_parent(_unions, (cls, family, facade, keepkey), create)
+
+    def __getnewargs__(self):
+        return self._family, self._facade, self._keepkey
+
+    def _init_family(self, family, facade, keepkey):
+        self._family = family
         self._keepkey, self._facade = keepkey, facade
         n = self._family.cardinality()
         if n is not _sa().oo and not n:
@@ -449,7 +491,9 @@ class DisjointUnionEnumeratedSets(_Enumerated):
             yield value if self._facade else _Wrapped(self, value)
 
     def __contains__(self, x):
-        if isinstance(x, _Wrapped) and x.parent() == self:
+        # Membership accepts any union wrapper. Conversion below checks
+        # the underlying value against the target summands.
+        if not self._facade and type(x) is _Wrapped:
             return True
         if self._keepkey:
             return (isinstance(x, tuple) and x[0] in self._family.keys()
@@ -457,8 +501,10 @@ class DisjointUnionEnumeratedSets(_Enumerated):
         return any(x in part for part in self._family)
 
     def __call__(self, x):
-        if isinstance(x, _Wrapped) and x.parent() == self:
-            return x
+        if not self._facade and type(x) is _Wrapped:
+            if x.parent() is self:
+                return x
+            x = x.value
         if self._facade and self._keepkey:
             raise TypeError("cannot convert a tagged pair to an element")
         value = super().__call__(x)
@@ -466,8 +512,11 @@ class DisjointUnionEnumeratedSets(_Enumerated):
 
 
 class _AllPermutations(DisjointUnionEnumeratedSets):
-    def __init__(self):
-        super().__init__(Family(NonNegativeIntegers(), _Permutations))
+    def __new__(cls):
+        return super().__new__(cls, Family(NonNegativeIntegers(), _Permutations))
+
+    def __getnewargs__(self):
+        return ()
 
     def __repr__(self):
         return "Standard permutations"
@@ -543,10 +592,15 @@ def _factor_key(f):
     if isinstance(f, _Permutations):
         return type(f), tuple(f._m), f._k
     if isinstance(f, (_Compositions, _Partitions)):
-        return type(f), f._n, frozenset(f._bounds.items())
+        bounds = f._bounds
+        if isinstance(f, _Partitions) and bounds.get("min_part") == 1:
+            bounds = bounds.copy()
+            del bounds["min_part"]
+        return type(f), f._n, frozenset(bounds.items())
     if isinstance(f, _Subsets):
         return type(f), _factor_key(f._elts), f._k
-    return type(f), f
+    # Ordinary values compare by value, including across numeric parents.
+    return (f,)
 
 
 _products = {}
@@ -566,24 +620,8 @@ def cartesian_product(sets):
         cls = _InfiniteProduct
     else:
         cls = _FiniteProduct
-    # Products are canonical parents. Keep only a weak reference so that
-    # creating products in a loop does not retain every factor forever.
-    from weakref import ref
     key = tuple(_factor_key(f) for f in factors)
-    try:
-        entry = _products.get(key)
-    except TypeError:
-        return cls(factors, sizes, key)
-    parent = entry() if entry is not None else None
-    if parent is None:
-        parent = cls(factors, sizes, key)
-
-        def discard(old):
-            if _products.get(key) is old:
-                del _products[key]
-
-        _products[key] = ref(parent, discard)
-    return parent
+    return _cached_parent(_products, key, lambda: cls(factors, sizes, key))
 
 
 class _Product:
