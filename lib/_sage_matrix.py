@@ -4775,6 +4775,20 @@ class _FloatParent:
 _PY_FLOAT_PARENTS = {float: _FloatParent("Real Double Field"), complex: _FloatParent("Complex Double Field")}
 
 
+def _float_field(P):
+    """Whether P is a floating-point field a Python float joins as itself:
+    RDF, CDF, or a real or complex field of at most 53 bits (Sage's common
+    parent with a float is P there; above 53 bits it is RDF, and intervals,
+    p-adics and polynomial rings are not fields of floats)."""
+    name = str(P)
+    if name in ("Real Double Field", "Complex Double Field"):
+        return True
+    if name.startswith(("Real Field with ", "Complex Field with ")):
+        prec = getattr(P, "precision", None) or getattr(P, "prec", None)
+        return callable(prec) and int(prec()) <= 53
+    return False
+
+
 def _entry_parent(b):
     """The parent of a block_matrix entry: a matrix's base ring, a scalar's
     parent (ZZ for a Python int, RDF or CDF by name for a Python float or
@@ -4896,16 +4910,23 @@ def block_matrix(*args, **kwds):
         [1 0|0 1]
         [0 1|1 0]
 
-    A Python float joins blocks over one floating-point field when that
-    field's entry comes first; other mixtures are refused rather than built in
-    a field that would round them (Sage builds them in its common parent)::
+    A Python float joins blocks over one floating-point field (RDF, CDF, or a
+    real or complex field of at most 53 bits) when that field's entry comes
+    first; other mixtures are refused rather than built in a ring that would
+    round them or hold the wrong entries (Sage builds them in its common
+    parent)::
 
         sage: D, R = matrix(RDF, [[1]]), matrix(RR, [[1]])
-        sage: for g in [[D, float(2), SR(9007199254740993)], [R, matrix(RealField(10), [[1]]), float(1.0001)], [float(2), R]]:  # sagebrush only
+        sage: xR = PolynomialRing(RR, 'x').gen()
+        sage: for g in [[D, float(2), SR(9007199254740993)], [R, matrix(RealField(10), [[1]]), float(1.0001)], [float(2), R],
+        ....:           [matrix(RealField(100), [[1]]), float(2)], [xR, float(0.1)], [matrix(ZZ, [[1]]), RIF(2), float(2.5)]]:  # sagebrush only
         ....:     try:
         ....:         m = block_matrix([g], subdivide=False); print(m.base_ring())
         ....:     except TypeError:
         ....:         print("refused")
+        refused
+        refused
+        refused
         refused
         refused
         refused
@@ -5075,7 +5096,7 @@ def block_matrix(*args, **kwds):
     floats = [P for P in parents if isinstance(P, _FloatParent)]
     others = [P for P in parents if not isinstance(P, _FloatParent) and P is not _sa().ZZ and P is not _sa().QQ]
     one_float_field = bool(floats) and bool(others) and all(P == others[0] for P in others) and (
-        getattr(others[0], "is_exact", lambda: True)() is False
+        _float_field(others[0])
         and next(P for P in parents if P is not _sa().ZZ and P is not _sa().QQ) == others[0]
         and (str(others[0]).startswith("Complex") or all(str(P) == "Real Double Field" for P in floats)))
     if base is None and one_float_field:
