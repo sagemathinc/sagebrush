@@ -3,7 +3,7 @@
 // files the notebook uses checked as the analysis finds them (selection.ts, deps-client.ts), each with why; at the
 // action, an immutable snapshot of the checks.  Lifted from dialog.ts, unchanged, so both dialogs pick alike.
 //
-// One open belongs to one notebook (#172 r2's review, CORR-172-ASTRA-2): its identity is taken when it opens and
+// One open belongs to one notebook (#172 r2's review, CORR-172, item 2): its identity is taken when it opens and
 // checked after every wait and at the action (take()).
 import { Selection, type Bounds } from "./selection";
 import { createFileList } from "./list-view";
@@ -135,7 +135,7 @@ export function createPicker(d: HTMLDialogElement, id: string, h: PickerHost, bu
     };
     if (!info) {
       // Without the interpreter's answer its working directory is unknown, so no name in the code can
-      // be resolved: none is guessed (CORR-172-ASTRA-1).  What ran is still pre-checked (UI-B4).
+      // be resolved: none is guessed (CORR-172, item 1).  What ran is still pre-checked (UI-B4).
       noInterpreter = true;
       return finish("not-analyzed");
     }
@@ -194,7 +194,7 @@ export function createPicker(d: HTMLDialogElement, id: string, h: PickerHost, bu
     draw,
     status,
     /** Whether the selection is this notebook's: the action's first check (never another's bytes with its files,
-     * CORR-172-ASTRA-2). */
+     * CORR-172, item 2). */
     mine: () => !!sel && selNotebook !== null && h.notebookId() === selNotebook,
     /** The action's start (after mine()): the analysis stopped and the checks frozen, with whether it was still running. */
     take(): { snap: ReturnType<Selection["snapshot"]>; stillRunning: boolean } {

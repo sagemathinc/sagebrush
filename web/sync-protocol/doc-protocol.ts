@@ -1,5 +1,5 @@
 // The sync protocol for documents' content, slice 2 (the frozen plan
-// /scratch/sagebrush-reviews/plan-sync-slice2-r9.md, §0a's contract): the
+// a review evidence folder, §0a's contract): the
 // messages slice 2 adds, their checks, and every byte encoding both sides
 // must agree on, so the client (web/workspace), the open reference server and
 // the cloud server compute the same bytes and hashes.  Pure: no I/O, no
@@ -678,12 +678,12 @@ const isPlainObject = (v: unknown): v is Record<string, unknown> =>
   v !== null && typeof v === "object" && !Array.isArray(v) && (Object.getPrototypeOf(v) === Object.prototype || Object.getPrototypeOf(v) === null);
 const lreKey = (k: string) => (k.startsWith(NUL) ? NUL + k : k);
 /** A key set as an own, enumerable data property: "__proto__" included, which `o[k] = v` would take as the
- * prototype setter, losing the key (astra's CORR-175-1).  Every object LRE makes is built this way. */
+ * prototype setter, losing the key (the correctness review's CORR-175-1).  Every object LRE makes is built this way. */
 function putOwn(o: Record<string, unknown>, k: string, v: unknown): void {
   Object.defineProperty(o, k, { value: v, enumerable: true, writable: true, configurable: true });
 }
 /** An array's items, by index: a hole (a sparse array, which no JSON value is) refused, never skipped as map
- * would skip it (daybreak3's LIMIT-2C1-2). */
+ * would skip it (the hardening review's LIMIT-2C1-2). */
 function lreItems(v: unknown[], field: string, each: (x: unknown) => unknown): unknown[] {
   const out: unknown[] = [];
   for (let i = 0; i < v.length; i++) {
@@ -836,7 +836,7 @@ const TYPES: Record<string, (v: unknown) => boolean> = {
 };
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 // (a key of the object itself, never one its prototype has: a frame's extra "constructor", "toString" or "__proto__"
-// key, or a shape naming one, is not matched by Object.prototype's (astra's item 4 review, A1))
+// key, or a shape naming one, is not matched by Object.prototype's (the correctness review's item 4 review, A1))
 const own = (o: object, k: string): boolean => Object.prototype.hasOwnProperty.call(o, k);
 /** Where `v` differs from `shape` (a path and why), or null when it matches. */
 export function shapeMismatch(v: unknown, shape: Shape, at = "$"): string | null {

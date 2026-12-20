@@ -1,0 +1,69 @@
+\documentclass[10pt]{beamer}
+\usetheme{metropolis}
+\usepackage{booktabs}
+
+\title{Data Structures}
+\subtitle{Week 6: Hash tables}
+\author{Course Staff}
+\date{}
+
+\begin{document}
+
+\maketitle
+
+\begin{frame}{Today}
+  \setbeamertemplate{section in toc}[sections numbered]
+  \tableofcontents
+\end{frame}
+
+\section{Hashing}
+
+\begin{frame}{The idea}
+  A hash table stores keys in an array, at the index given by a \alert{hash function}
+  $h\colon U \to \{0,\dots,m-1\}$.
+  \begin{itemize}
+    \item Insert, delete, look up: expected $O(1)$.
+    \item Collisions are unavoidable when $\lvert U\rvert > m$.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Resolving collisions}
+  \begin{table}
+    \begin{tabular}{lcc}
+      \toprule
+      Method & Expected lookup & Deletion \\
+      \midrule
+      Chaining & $O(1+\alpha)$ & easy \\
+      Linear probing & $O(1/(1-\alpha)^2)$ & tricky \\
+      \bottomrule
+    \end{tabular}
+    \caption{Here $\alpha = n/m$ is the load factor.}
+  \end{table}
+\end{frame}
+
+\section{Analysis}
+
+\begin{frame}{Simple uniform hashing}
+  \metroset{block=fill}
+  \begin{block}{Assumption}
+    Each key is equally likely to hash to any slot, independently of the others.
+  \end{block}
+  \begin{alertblock}{Consequence}
+    The expected chain length is $\alpha$.
+  \end{alertblock}
+\end{frame}
+
+\begin{frame}[standout]
+  Questions?
+\end{frame}
+
+\appendix
+
+\begin{frame}{Further reading}
+  \begin{itemize}
+    \item Chapter 11 of the course textbook.
+    \item The lecture notes on universal hashing.
+  \end{itemize}
+\end{frame}
+
+\end{document}
