@@ -72,6 +72,52 @@ try {
   const so = r?.switchOwner, ends = so?.events?.filter((e) => !e.on) ?? [];
   check(so?.shownB === true && ends.length === 1 && ends[0].a === true && ends[0].b === false && ends[0].shownB === true && so.afterAttach === 1 && so.end === 0, "a run started in notebook A that ends after B is attached: still counted once B is shown, and its running false comes after, while B is shown, naming A's store, never B's (#12690)", so);
   check(r?.owned === true, "each running event names the store whose document the cell is in", r?.owned);
+  // Compare the original document (not a conflict copy), the editor and its ipynb export.
+  function kept(v, i, code, n, text) {
+    const e = v.exported[i];
+    return [v.record[i], v.editor.cells[i]].every((c) => c.code === code && c.n === String(n) && c.outputs[0]?.text === text) &&
+      e.source.join("") === code && e.execution_count === n && e.outputs[0]?.text.join("") === text;
+  }
+  for (const kind of ["leaveTwice", "committing", "stay"]) {
+    const v = r.late[kind];
+    check(!v.copy && !v.writes?.includes("8") && v.before === "ok" && v.editor.states[0] === "ok" && !v.editor.parked &&
+      kept(v, 0, "x <- x + 1; x", 9, "[1] 3\n"), `${kind}: the older save cannot replace or forget the completed rerun`, v);
+  }
+  for (const kind of ["unnumbered", "oldCount", "parkPython"]) {
+    const v = r.late[kind], py = kind === "parkPython";
+    check(!v.copy && v.editor.states[0] === (py ? "ok" : "stale") && kept(v, 0, py ? "print(2)" : "1+1", 1, py ? "2\n" : "[1] 2\n"),
+      `${kind}: journal counts do not identify a reactive result`, v);
+  }
+  const q = r.late.queuedEdit;
+  check(J(q.editor.states) === J(["failed", "stale"]) && kept(q, 0, 'stop("boom")', 8, "Error: boom\n") &&
+    kept(q, 1, "43", 6, "[1] 42\n"), "queuedEdit: a skipped cell retains the previous output after an edit", q);
+  const d = r.late.downstream;
+  check(J(d.editor.states) === J(["ok", "stale"]) && [d.record, d.editor.cells].every(([c]) => c.code === "x <- 2" && c.n === "3") &&
+    d.exported[0].execution_count === 3 && kept(d, 1, "x", 2, "[1] 1\n"), "downstream: a late GNU R assignment invalidates the old value", d);
+  for (const kind of ["move", "insertAway"]) {
+    const v = r.late[kind];
+    check(!v.copy && v.editor.states[1] === (kind === "move" ? "stale" : "ok") && kept(v, 1, "1+1", 2, "[1] 2\n") &&
+      J((v.detached ?? v.exported).map((c) => c.execution_count)) === "[1,2]" &&
+      (kind !== "insertAway" || [v.detached, v.record, v.editor.cells, v.exported].every((cs) => cs[1].outputs[1]?.execution_count === 2)),
+      `${kind}: renumber the original result at its current position before reopen`, v);
+  }
+  const recovery = r.late.recover;
+  check(recovery.attempts === 2 && recovery.copy?.outputs[0].text === "[1] 2\n" &&
+    [recovery.first, recovery.editor].every((v) => !v.parked && v.states[0] !== "ok" && !v.cells[0].outputs.length) &&
+    !recovery.record[0].outputs?.length && !recovery.exported[0].outputs.length,
+    "recover: failed writes release the result and only the recovery copy shows it", recovery);
+  const { retry, discard } = r.late;
+  check(retry.attempts === 2 && !retry.copy && !retry.editor.parked && retry.editor.states[0] === "ok" &&
+    kept(retry, 0, "1+1", 8, "[1] 2\n"), "retry: a successful retry after refusal restores the result", retry);
+  check(discard.released && !discard.copy && !discard.editor.parked && discard.editor.states[0] !== "ok" &&
+    !discard.editor.cells[0].outputs.length && !discard.record[0].outputs?.length && !discard.exported[0].outputs.length,
+    "discard: release the parked result immediately and skip the queued merge", discard);
+  for (const kind of ["editDone", "modeDone"]) {
+    const v = r.late[kind], code = kind === "editDone" ? "2+2" : "1+1";
+    check(v.state === "stale" && v.mode === (kind === "editDone" ? "r" : "python") && v.editor.states[0] !== "ok" &&
+      [v.streaming, v.live, v.record[0], v.editor.cells[0]].every((c) => c.code === code && !c.outputs?.length) &&
+      !v.exported[0].outputs.length, `${kind}: completion before departure cannot restore mismatched streamed output`, v);
+  }
   for (const [kind, code] of Object.entries({ source: "2+2", language: "print(4)", mode: "1+1", stream: "2+2", python: "print(4)" })) {
     const v = r.late[kind];
     check(J(v.sent) === J(kind === "python" ? ["print(2)", "python"] : ["1+1", "r"]) &&

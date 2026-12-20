@@ -32,6 +32,8 @@ window.run = async () => {
     late[action] = await leftDuringRunAll(w, (id, doc) => new W.IdbStore(w.main, id, doc), action);
   for (const action of pendingEdits)
     late[action + "MissedTag"] = await leftDuringRunAll(w, (id, doc) => new W.IdbStore(w.main, id, doc), action, true);
+  for (const action of ["leaveTwice", "stay", "committing", "queuedEdit", "downstream", "move", "insertAway", "recover", "retry", "discard", "editDone", "modeDone"])
+    late[action] = await completeRun((id, doc) => new W.IdbStore(w.main, id, doc), action);
   await w.activateJournal();
   const hdb = await W.openHistoryDb();
   const Kit = N.journalClasses({ IdbStore: W.IdbStore, IdbPatchStore: W.IdbPatchStore });
@@ -163,6 +165,8 @@ window.run = async () => {
   root1.remove();
   out.late = late;
   const journal = (id, doc) => new Kit.JournalStore(w.main, hdb, id, doc, H);
+  for (const action of ["unnumbered", "oldCount", "parkPython"])
+    late[action] = await completeRun(journal, action);
   late.journal = await leftDuringRunAll(w, journal, "superseded");
   late.opened = await leftDuringRunAll(w, journal, "opened");
   late.refused = await leftDuringRunAll(w, journal, "refused");
@@ -536,6 +540,143 @@ async function lateCell(w, action) {
   await nb.saved();
   const out = { sent: [sent.text, sent.mode], mode: stored.mode, record: stored.cells[0], copy,
     reopened: nb.snapshot().cells[0], state: nb.graph()[0].state, exported };
+  nb.destroy();
+  root.remove();
+  return out;
+}
+
+// Drive each kernel callback and each departure explicitly. A held save can straddle
+// both the rerun and its departure, without waiting for an autosave timer.
+async function completeRun(make, action) {
+  const id = crypto.randomUUID(), root = document.body.appendChild(document.createElement("div"));
+  const rerun = ["leaveTwice", "stay", "committing"].includes(action);
+  const queued = action === "queuedEdit", downstream = action === "downstream", python = action === "parkPython";
+  const reactive = ["unnumbered", "oldCount", "parkPython", "move", "insertAway"].includes(action);
+  const mode = downstream ? "gnur" : python ? "python" : "r";
+  const code = rerun ? "x <- x + 1; x" : queued ? 'stop("boom")' : downstream ? "x <- 1" : python ? "print(2)" : "1+1";
+  const cells = [{ id: "a", code }];
+  if (action === "oldCount") cells[0].n = "7";
+  if (queued) cells.push({ id: "b", code: "42", n: "6", outputs: [{ output_type: "stream", name: "stdout", text: "[1] 42\n" }] });
+  if (downstream) cells.push({ id: "b", code: "x" });
+  const a = make(id, { name: "A", mode, seed: "0".repeat(64), cells });
+  let sent = Promise.withResolvers();
+  const second = Promise.withResolvers();
+  const k = { on() {}, execute(text, opts, sink) {
+    if (!opts.cell) return sink.done(0, {});
+    if (!queued || opts.cell === "a") sink.start();
+    if (queued && opts.cell === "b") second.resolve(sink);
+    sent.resolve(sink);
+    sent = Promise.withResolvers();
+  } };
+  const nb = createNotebook(root, { kernel: k, reactive, staleOnLoad: true, analyzer: {
+    analyze: async (text, m) => analysisToWire(analyzeCell(text, "a", { mode: m })),
+  } });
+  const out = {};
+  nb.onDetachedConflict(async (doc) => {
+    const copy = make(crypto.randomUUID(), doc);
+    await copy.load();
+    out.copy = (await copy.loadRecord()).cells[0];
+    await copy.release?.();
+  });
+  const leave = async () => {
+    const prev = nb.store;
+    nb.detach();
+    nb.setKernel({ on() {} }, { stale: false });
+    nb.load({ id: "other", mode: "python", cells: [] });
+    await prev.release?.();
+  };
+  const reopen = async () => { nb.setKernel(k, { stale: false }); await nb.attach(make(id)); };
+  const runCell = async (i, text) => {
+    const next = sent.promise, run = nb.run(nb.cells()[i]), sink = await next;
+    if (text) sink.out(text);
+    sink.done(101, {});
+    await run;
+  };
+  await nb.attach(a);
+  if (downstream) {
+    await runCell(0);
+    await runCell(1, "[1] 1\n");
+    nb.setInput(nb.cells()[0], "x <- 2");
+  } else nb.setExecCount(7);
+  const next = sent.promise, run = reactive || queued ? nb.runAll() : nb.run(nb.cells()[0]);
+  const first = await next;
+  if (queued) nb.setInput(nb.cells()[1], "43");
+  const live = action === "editDone" || action === "modeDone";
+  if (live) {
+    first.out("[1] 2\n");
+    if (action === "editDone") nb.setInput(nb.cells()[0], "2+2");
+    else nb.setMode("python");
+    await nb.saved();
+    out.streaming = (await a.loadRecord()).cells[0];
+  } else {
+    await leave();
+    await nb.saved();
+  }
+  const gate = Promise.withResolvers(), held = Promise.withResolvers();
+  if (rerun || downstream || ["unnumbered", "oldCount", "move"].includes(action)) await reopen();
+  const discard = action === "discard", retry = action === "retry";
+  if (rerun || discard) {
+    const writer = discard ? a : nb.store, method = discard || action === "leaveTwice" ? "updateExisting" : "save";
+    const write = writer[method].bind(writer);
+    writer[method] = async (...args) => { held.resolve(); await gate.promise; return write(...args); };
+  }
+  if (action === "leaveTwice") {
+    const save = nb.store.save.bind(nb.store);
+    out.writes = [];
+    nb.store.save = (doc, opts) => { out.writes.push(doc.cells[0].n); return save(doc, opts); };
+  }
+  if (action === "move") {
+    nb.addCell("3+3", { before: nb.cells()[0].el });
+    await nb.saved();
+  }
+  if (action === "insertAway") {
+    const writer = make(id), doc = await writer.load();
+    doc.cells.unshift({ id: "first", code: "3+3", n: "1" });
+    await writer.save({ ...doc, baseRev: doc.rev });
+  }
+  if (action === "recover" || retry) {
+    out.attempts = 0;
+    const save = a.save.bind(a);
+    a.save = async (...args) => {
+      out.attempts++;
+      if (retry) return out.attempts === 1 ? "not saved: storage unavailable" : save(...args);
+      throw new Error("storage failed");
+    };
+  }
+  if (queued) first.out("Error: boom\n", true);
+  else if (!live && !downstream) first.out(python ? "2\n" : "[1] 2\n");
+  if (action === "insertAway") first.display({ "text/plain": "2" }, {}, true);
+  first.done(101, queued ? { error: true } : {});
+  if (queued) (await second.promise).skipped();
+  await run;
+  if (rerun) {
+    // A direct live completion has no parked write to wait for.
+    if (k.parked?.has("a")) await held.promise;
+    await runCell(0, "[1] 3\n");
+    out.before = nb.graph()[0].state;
+    if (action !== "stay") await leave();
+    gate.resolve();
+  }
+  if (discard) {
+    await held.promise;
+    nb.discardUnsaved();
+    out.released = !k.parked?.size;
+    gate.resolve();
+  }
+  if (live) { out.live = nb.snapshot().cells[0]; out.state = nb.graph()[0].state; await leave(); }
+  if (action === "recover" || retry) await nb.saved().catch(() => {});
+  await nb.saved();
+  const capture = () => ({ cells: nb.snapshot().cells, states: nb.graph().map((c) => c.state), parked: k.parked?.size ?? 0 });
+  if (action === "insertAway") out.detached = JSON.parse(IP.toIpynb(await a.loadRecord())).cells;
+  if (!nb.store) await reopen();
+  await nb.saved();
+  if (action === "recover") { out.first = capture(); await leave(); await reopen(); }
+  out.editor = capture();
+  const record = await a.loadRecord();
+  out.mode = record.mode;
+  out.record = record.cells;
+  out.exported = JSON.parse(IP.toIpynb(record)).cells;
+  await nb.store.release?.();
   nb.destroy();
   root.remove();
   return out;
