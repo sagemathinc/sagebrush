@@ -1481,6 +1481,22 @@
   "builtin:path.expand": {
    "decision": "internal",
    "why": "string computation on R values (paths.py); `~` expands to the session's synthetic HOME (sysenv.py), never the host's, and `~user` is kept"
+  },
+  "builtin:gamma": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:factorial": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:choose": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:zapsmall": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
   }
  }
 }
