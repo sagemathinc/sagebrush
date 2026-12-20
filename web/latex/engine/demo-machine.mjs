@@ -207,9 +207,6 @@ export class Machine extends CoreMachine {
   markFormat(name, before) {
     if (!FORMAT_NAMES.test(name)) return;
     const d = this.getS("m:" + name); if (d === before) return;
-    // (the meaning it had before the document's first definition, the machine's own: kept, globally, so a group's end
-    //  that gives it back is LaTeX's default, not the machine's text for it (\theenumii is \alph in LaTeX))
-    if (this.getS("fmtbase:" + name) === undefined) this.setS("fmtbase:" + name, before ?? meaning("data", { data: "none" }), true);
     const plain = d && ((d.type === "macro" && !d.delims.length) || (d.type === "lmacro" && d.n === 0));
     this.mark({ k: "fmt", name, tpl: plain ? this.toks2str(d.body) : null });
   }
@@ -225,7 +222,9 @@ export class Machine extends CoreMachine {
     //  \renewcommand undone, a \global\let kept) the renderer's format follows)
     FORMAT_LIST.forEach((n, i) => {
       const d = this.getS("m:" + n); if (d === before[i]) return;
-      const base = this.getS("fmtbase:" + n), isBase = d === base || (d === undefined && base?.type === "data");
+      // (the class's own meaning, from \documentclass, given back: LaTeX's default for the level, not the machine's text
+      //  for it (\theenumii is \alph in LaTeX))
+      const base = this.getS("fmtbase:" + n), isBase = base !== undefined && (d === base || (d === undefined && base.type === "data"));
       const plain = d && ((d.type === "macro" && !d.delims.length) || (d.type === "lmacro" && d.n === 0));
       this.mark({ k: "fmt", name: n, tpl: !isBase && plain ? this.toks2str(d.body) : null });
     });
@@ -572,6 +571,10 @@ export class Machine extends CoreMachine {
       const book = depthOf(cls) < 3, lv = ["chapter", "section", "subsection", "subsubsection", "paragraph", "subparagraph"];
       for (let k = book ? 1 : 2; k < lv.length; k++) def(lv[k], "\\the" + lv[k - 1] + ".\\arabic{" + lv[k] + "}");
       for (let k = book ? 0 : 1; k < lv.length - 1; k++) this.setS("cl:" + lv[k], meaning("data", { data: [lv[k + 1]] }), true);
+      // (each format's meaning as the class leaves it, before any of the document's: a group's end that gives this back is
+      //  LaTeX's default for the level (markFormat, endGroup), whatever the document assigned earlier, \def or \let)
+      const none = meaning("data", { data: "none" });
+      for (const n of FORMAT_LIST) this.setS("fmtbase:" + n, this.getS("m:" + n) ?? none, true);
     });
     // \appendix as LaTeX's: a book's chapters, else the sections, counted again from 0 and lettered (\Alph), whatever
     // the document's \the was; then on to the renderer
