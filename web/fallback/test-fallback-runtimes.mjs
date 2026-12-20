@@ -1081,11 +1081,12 @@ await asyncio.Future()`, 5000);
     await ev("K.restart()");
     const setup = await R(`invisible(webr::eval_js('
       globalThis.downloads = [];
+      globalThis.blockDownload = "${block}";
       const open = XMLHttpRequest.prototype.open;
       XMLHttpRequest.prototype.open = function(method, url, ...args) {
         if (url.startsWith("https://repo.r-wasm.org/")) {
           downloads.push(url);
-          if ("${block}" && url.includes("${block}")) url = "https://blocked.invalid/";
+          if (blockDownload && url.includes(blockDownload)) url = "https://blocked.invalid/";
         }
         return open.call(this, method, url, ...args);
       }; 0'))`);
@@ -1253,6 +1254,100 @@ await asyncio.Future()`, 5000);
       stockOperators()`);
     check(settled.out === note + "[1] TRUE\n", "R: deferred lookup settled by " + install, settled);
   }
+  // A failed explicit install settles the deferred lookup too. Keep the
+  // installer's diagnostic, then the stock webR 0.6.1 error from f().
+  await freshR(".tgz");
+  await R('f <- function() cat(glue::glue("hi"))');
+  const failedInstall = await R('install.packages("glue")');
+  // Literal namespace operators would trigger preparation and mask late cleanup.
+  const primitives = 'c(is.primitive(get(strrep(":", 2))), is.primitive(get(strrep(":", 3))))';
+  const afterFailure = await R(primitives);
+  const noRetry = await R("f()");
+  const binaryUrl = await R(`cat(webr::eval_js('downloads.find(u => u.includes(".tgz"))'))`);
+  check(failedInstall.info?.error === true && failedInstall.out === note +
+    `[err]Error: URL ${binaryUrl.out.trim()}: Download failed. See the Javascript console for further information\n` &&
+    afterFailure.out === "[1] TRUE TRUE\n" && noRetry.info?.error === true && noRetry.out === nsAbsent("glue") &&
+    await requests(".tgz") === "[1] 1\n",
+    "R: failed explicit install restores both primitives without an automatic retry", [failedInstall, afterFailure, noRetry]);
+  await R(`invisible(webr::eval_js('globalThis.blockDownload = ""; 0'))`);
+  const retryInstall = await R('install.packages("glue")');
+  const afterRetry = await R("f()");
+  check(retryInstall.info?.error === false && retryInstall.out === note && afterRetry.info?.error === false && afterRetry.out === "hi\n" &&
+    await requests(".tgz") === "[1] 2\n",
+    "R: an explicit retry still installs the package", [retryInstall, afterRetry]);
+
+  await freshR(".tgz");
+  // Both names are pending, but only the dependency reaches the network.
+  await R('g <- function() evaluate::evaluate("1"); h <- function() knitr::knit()');
+  const failedDependency = await R('install.packages("knitr")');
+  const afterDependency = await R(primitives);
+  const missingDependency = await R("invisible(g())");
+  check(failedDependency.info?.error === true && failedDependency.out.startsWith("[err]Downloading webR package: evaluate\n") &&
+    afterDependency.out === "[1] TRUE TRUE\n" && missingDependency.out === nsAbsent("evaluate") &&
+    await requests(".tgz") === "[1] 1\n",
+    "R: an explicit install counts its failed dependency too", [failedDependency, afterDependency, missingDependency]);
+
+  // Stock webR 0.6.1: unblocking the network does not make g() retry evaluate.
+  // Keep the explicit installer's diagnostic even when there is no progress note.
+  for (const [install, error] of [
+    ['install.packages("knitr", quiet=TRUE)'],
+    ['suppressMessages(install.packages("knitr"))'],
+    ["suppressMessages(h())", nsAbsent("knitr")],
+  ]) {
+    await freshR(".tgz");
+    await R('g <- function() invisible(evaluate::evaluate("1")); h <- function() knitr::knit()');
+    const failed = await R(install);
+    const after = await R(primitives);
+    await R(`invisible(webr::eval_js('globalThis.blockDownload = ""; 0'))`);
+    const later = await R('g(); cat("ok")');
+    const url = await R(`cat(webr::eval_js('downloads.find(u => u.includes(".tgz"))'))`);
+    const expected = error ??
+      `[err]Error: URL ${url.out.trim()}: Download failed. See the Javascript console for further information\n`;
+    check(failed.info?.error === true && failed.out === expected && url.out.includes("/evaluate_") &&
+      after.out === "[1] TRUE TRUE\n" && later.info?.error === true && later.out === nsAbsent("evaluate") &&
+      await requests(".tgz") === "[1] 1\n",
+      "R: no dependency retry after " + install, [failed, after, later, url]);
+  }
+
+  await freshR();
+  const quietInstall = await R('install.packages("knitr", quiet=TRUE)');
+  const installed = await R('length(find.package("knitr", quiet=TRUE))');
+  check(quietInstall.info?.error === false && quietInstall.out === "" && installed.out === "[1] 1\n",
+    "R: a successful quiet install with dependencies stays silent", [quietInstall, installed]);
+  const beforeRemoval = await requests(".tgz");
+  const removed = await R('remove.packages("knitr", lib=.libPaths()[1])');
+  const afterRemoval = await R("invisible(knitr::knit())");
+  check(removed.info?.error === false && afterRemoval.info?.error === true && afterRemoval.out === nsAbsent("knitr") &&
+    await requests(".tgz") === beforeRemoval,
+    "R: no automatic reinstall after removing a quietly installed package", [removed, afterRemoval]);
+
+  // Stock webR 0.6.1 requests the values, including factor labels and list elements.
+  for (const [input, pkg] of [
+    ['factor("glue")', "glue"],
+    ['list("crayon")', "crayon"],
+    ['c(a = "glue")', "glue"],
+  ]) {
+    await freshR(".tgz");
+    await R(`f <- function() ${pkg}:::${pkg}("x")`);
+    const failed = await R(`install.packages(${input})`);
+    const after = await R(primitives);
+    const later = await R("f()");
+    check(failed.info?.error === true && failed.out.startsWith(`[err]Downloading webR package: ${pkg}\n`) &&
+      after.out === "[1] TRUE TRUE\n" && later.info?.error === true && later.out === nsAbsent(pkg) &&
+      await requests(".tgz") === "[1] 1\n",
+      "R: failed explicit install counts " + input, [failed, after, later]);
+  }
+
+  // A nested list is rejected before any attempt. The lookup can still install.
+  await freshR(".tgz");
+  await R('f <- function() glue:::glue("x")');
+  const rejected = await R('tryCatch(install.packages(list(list("glue"))), error=conditionMessage)');
+  const stillPending = await R(primitives);
+  const automatic = await R("f()");
+  check(rejected.out === `[1] "invalid subscript type 'list'"\n` && stillPending.out === "[1] FALSE FALSE\n" &&
+    automatic.out === note + nsAbsent("glue") && await requests(".tgz") === "[1] 1\n",
+    "R: rejected package input leaves the automatic attempt available", [rejected, stillPending, automatic]);
+
   await freshR();
   const missingInternal = "[err]Error: object 'noSuchInternal' not found\n";
   for (const prefix of [note, ""]) {

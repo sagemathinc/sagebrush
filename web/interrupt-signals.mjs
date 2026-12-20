@@ -47,9 +47,9 @@ export function runProc({ host, flags = [], src, schedule = [], guard_ms = G_MS,
     const marks = [], sends = [];
     let text = "", buf = "", done = false, exit = null;
     // (the first KeyboardInterrupt line after a press, on the harness clock: the prompt's caller endpoint, which has
-    // no marker of its own; magma H1 on #225)
+    // no marker of its own; the Magma agent's H1 on #225)
     let ki_text_t = null;
-    // (in the one lifecycle registry from its spawn: killed if the harness is stopped, astra CORR-168-1)
+    // (in the one lifecycle registry from its spawn: killed if the harness is stopped, the correctness review CORR-168-1)
     const known = track(p.pid);
     const remember = () => { const t = procTable(); for (const q of sessionTree(p.pid, known)) if (t.has(q)) known.set(q, t.get(q).start); };
     remember();
@@ -84,7 +84,7 @@ export function runProc({ host, flags = [], src, schedule = [], guard_ms = G_MS,
       if (done) return;
       done = true;
       // (a scheduled act the run's end cancelled is recorded as such, by the producer, never left as a lost record:
-      // astra2 #225 r3 N1.  An early, honoured exit cancels S3's press 2 this way.)
+      // the correctness review #225 r3 N1.  An early, honoured exit cancels S3's press 2 this way.)
       for (const s of schedule) if (s.armed && !s.fired) { clearTimeout(s.timer); sends.push({ act: s.act, cancelled: "the run finished before it was due", due: s.due, at: now() }); }
       clearTimeout(guard);
       clearInterval(watch);
@@ -145,7 +145,7 @@ export const pressGate = (r, k, endT, what) => {
   return stopGate(endT - s.t, what);
 };
 const lat = (x) => ({ latency_ms: Math.round(x), latency_raw_ms: x });
-// the request evidence, checked BEFORE any functional failure a baseline could pin (astra2 #225 r2 H1): every marker,
+// the request evidence, checked BEFORE any functional failure a baseline could pin (the correctness review #225 r2 H1): every marker,
 // the exit and the KeyboardInterrupt line's stamp have valid times; a press that was scheduled was sent at a valid time
 const evidenceBad = (r) => {
   for (const x of r.marks ?? []) if (!validTime(x.t)) return malformed(`the ${x.mk} marker's time ${JSON.stringify(x.t)}`);
@@ -154,7 +154,7 @@ const evidenceBad = (r) => {
   return null;
 };
 // A cancelled press (runProc's own record, written when the run's end beat its timer), validated in one place BEFORE
-// any judge consumes it (astra2 #225 r4 C1): {act: "press", a non-empty reason, valid numeric due and at}, and no t
+// any judge consumes it (the correctness review #225 r4 C1): {act: "press", a non-empty reason, valid numeric due and at}, and no t
 // or error of a press that was sent.  null when well formed, else what's wrong.  (Whether it legitimately ended the
 // trial is each early-exit path's own causal check, against the actual exit, never a RET alone.)
 const isCancel = (x) => !!x && Object.prototype.hasOwnProperty.call(x, "cancelled");
@@ -189,7 +189,7 @@ export const TRIALS = {
         // the prompt survives: KeyboardInterrupt shown, then the next input runs (the probe)
         if (!/KeyboardInterrupt/.test(r.text)) return { outcome: "FAIL", why: "no KeyboardInterrupt" };
         // (the caller endpoint is the first KeyboardInterrupt line after press 1, stamped by runProc, gated like the CLI's
-        // exit and BEFORE the probe's functional failure, astra2 #225 r3 N2: a late Stop never hides under "did not take
+        // exit and BEFORE the probe's functional failure, the correctness review #225 r3 N2: a late Stop never hides under "did not take
         // the next input"; KeyboardInterrupt text without its stamp is malformed)
         if (r.ki_text_t == null) return malformed("the KeyboardInterrupt text was seen but its line was never stamped");
         const g = pressGate(r, 0, r.ki_text_t, "the KeyboardInterrupt");
@@ -229,7 +229,7 @@ export const TRIALS = {
   },
   // S3: a second press 0.5 s after the first (1.1 s on the prompt), while the first is pending (a regex that doesn't poll): escalation, 130.
   // Two independent verdicts on every judged path, CLI and prompt: escalation, as before, and first_stop, press 1
-  // against the Stop bound (astra2/magma/daybreak2 #225 R3).  The missed first deadline is proven from the ACTUAL
+  // against the Stop bound (the correctness review, the Magma agent and the hardening review, #225 R3).  The missed first deadline is proven from the ACTUAL
   // sends, never the schedule: both presses sent at valid times more than 250 ms apart, with no endpoint for press 1
   // (the CLI's exit, the prompt's KeyboardInterrupt line) before press 2 went.  Missing, malformed or coalesced
   // sends are malformed evidence (INVALID, both verdicts INVALID), never the pinned "first Stop not honoured".  Press 1
@@ -255,7 +255,7 @@ export const TRIALS = {
       if (r.ki_text_t != null && !validTime(r.ki_text_t)) return bad(`the KeyboardInterrupt line's time ${JSON.stringify(r.ki_text_t)}`);
       const ev = evidenceBad(r);
       if (ev) return { ...ev, ...both("INVALID") };
-      // (press 2 is validated BEFORE press 1's early endpoint is believed, daybreak2 D2-R3-MISSING-PRESS2: a missing record,
+      // (press 2 is validated BEFORE press 1's early endpoint is believed, the hardening review D2-R3-MISSING-PRESS2: a missing record,
       // an unreadable time or a failed send is malformed.  The one exception, stated as an amendment for the reviewers:
       // on the CLI, press 1 ending the process makes press 2's kill fail with ESRCH, attempted after the exit; that is
       // the honoured path, and without it a fixed S3 could never pass)
@@ -284,7 +284,7 @@ export const TRIALS = {
       if (ret != null) return { outcome: "FAIL", why: "no escalation: the presses were not recognized, the regex ran to completion", escalation: "FAIL", ...missed };
       if (!r.exit || !ended130(r.exit)) return { outcome: "FAIL", why: `no escalation: exit ${JSON.stringify(r.exit)}`, escalation: "FAIL", ...missed };
       if (r.alive_at_end.length) return { outcome: "FAIL", why: "the escalation left processes running: " + r.alive_at_end.join(","), escalation: "FAIL", ...missed };
-      // (the escalation is gated too, astra2 H2: press 2's endpoint must follow it, within the bound; a late escalation is
+      // (the escalation is gated too, the correctness review H2: press 2's endpoint must follow it, within the bound; a late escalation is
       // honoured late, never the pinned first-Stop signature; first_stop stays independent)
       if (!(r.exit.t >= s1.t)) return bad(`the exit (${r.exit.t}) came before press 2 (${s1.t}) with no KeyboardInterrupt for press 1`);
       const e = r.exit.t - s1.t;
