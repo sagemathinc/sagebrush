@@ -10,8 +10,8 @@ export interface ComposerHooks {
   stop(): void;
   render(src: string): string;
   typeset(el: Element): void;
-  /** after every change of the text the person makes (not one set by the page) */
-  changed?(value: string): void;
+  /** After typing or a page assignment. The page handles persistence itself for assignments. */
+  changed?(value: string, byPage: boolean): void;
 }
 
 // (whether the thread shown has a turn running, as last rendered: then the primary action steers it where its agent
@@ -31,7 +31,7 @@ export function mountComposer(h: ComposerHooks): BlockEditor {
     typeset: h.typeset,
     placeholder: "Message Claude…",
     keepEmpty: true,
-    onChange: (v) => { keysShown(v); h.changed?.(v); },
+    onChange: (v) => { keysShown(v); h.changed?.(v, false); },
     onKey(e) {
       if (e.key !== "Enter") return false;
       if (e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey) return (e.preventDefault(), primary(), true);
@@ -44,7 +44,7 @@ export function mountComposer(h: ComposerHooks): BlockEditor {
   // (the keys row under the prompt shows once there's something to send, #1806: also when the page sets the text, a
   //  draft brought back or the box cleared after a send)
   const proto = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(editor), "value")!;
-  Object.defineProperty(editor, "value", { get: () => proto.get!.call(editor), set: (v: string) => { proto.set!.call(editor, v); keysShown(v); }, configurable: true });
+  Object.defineProperty(editor, "value", { get: () => proto.get!.call(editor), set: (v: string) => { proto.set!.call(editor, v); keysShown(v); h.changed?.(v, true); }, configurable: true });
   keysShown(editor.value);
   $("#send").onclick = primary;
   // (beside Steer, the second button queues; beside Queue, it is Send now, which interrupts)

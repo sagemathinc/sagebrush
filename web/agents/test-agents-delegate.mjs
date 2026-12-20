@@ -86,7 +86,14 @@ try {
   ok(u.tasks?.join() === "Plot it · Working,Factor the polynomial · Proposal ready", "the Tasks list, newest first, each with its chip", u.tasks);
 
   // ---- a task's view: in place of the chat, its thread and its proposal's card; back to the chats
-  await P.ev(`document.querySelector('#tasks .task[data-task="${B.task}"]').click()`);
+  // Blurring a multi-paragraph draft while pressing a task must not replace the button before mouse-up.
+  await P.draft("First paragraph\n\nSecond paragraph");
+  const at = await P.ev(`(() => {
+    const r = document.querySelector('#tasks .task[data-task="${B.task}"]').getBoundingClientRect();
+    return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+  })()`);
+  for (const type of ["mousePressed", "mouseReleased"]) await P.send("Input.dispatchMouseEvent", { type, ...at, button: "left", clickCount: 1 });
+  ok((await ui()).view, "the first click on a task opens it when a multi-paragraph draft loses focus");
   await P.until(`!!document.querySelector('#task-view .turn')`);
   u = await ui();
   const bText = await P.ev(`document.querySelector('#task-view').textContent`);
@@ -286,7 +293,24 @@ try {
   // ---- Task…: the task is the message box's text (William, Dec 10 2026); off while it's empty; a dialog with no
   //      editor says what will happen, with the documents and, folded, the options; Run in background
   await H.call("workspace.create", { path: "/work/notes.txt", content: { text: "alpha\n" } });
-  await P.draft("");
+  const available = async (enabled) => P.ev(`(() => {
+    const b = document.querySelector('#delegate');
+    return !b.hidden && b.getAttribute('aria-disabled') === ${enabled ? "null" : "'true'"} &&
+      (b.title === "Type the task in the message box first") === ${!enabled};
+  })()`);
+  await P.ev(`document.querySelector('#note').click()`);
+  await P.draft("Draft for first chat");
+  ok(await available(true), "Task enabled while typing");
+  await P.ev(`document.querySelector('#new').click()`);
+  await P.until(`document.querySelectorAll('#threads .thread').length === 2`);
+  ok((await P.composer()) === "" && await available(false), "new chat: Task immediately disabled with the empty draft hint");
+  await P.draft("   ");
+  ok(await available(false), "whitespace keeps Task disabled");
+  await P.ev(`document.querySelector('#threads .thread:not(.on)').click()`);
+  await P.until(`document.querySelectorAll('#threads .thread')[1].classList.contains('on')`);
+  ok((await P.composer()) === "Draft for first chat" && await available(true), "restored draft: Task enabled and hint updated without hover or focus");
+  await P.ev(`document.querySelector('#note').click()`);
+  ok((await P.composer()) === "" && await available(false), "Note clears the composer and disables Task immediately");
   await P.ev(`document.querySelector('#delegate').click()`);
   await sleep(200);
   ok((await P.ev(`document.querySelector('#delegate').textContent`)) === "Task…" && !(await P.ev(`!!document.querySelector('dialog.sheet[open]')`)) && /Type the task in the message box first/.test(await P.ev(`document.body.textContent`)), "Task… with an empty message box: no dialog, says to type the task first");

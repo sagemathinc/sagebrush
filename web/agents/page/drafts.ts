@@ -1,5 +1,6 @@
 // The Agents page (web/agents/page.ts): the composer's drafts.
 import type { Thread } from "../../workspace/agent-chat/events";
+import { hooks } from "./hooks";
 import { current, state } from "./session";
 import { STORE, dictation, draftOf, editor, setDraftOf } from "./state";
 
@@ -64,6 +65,10 @@ export function flushDrafts() {
     localStorage.setItem(DRAFTS, JSON.stringify(d));
     draftsPending.clear();
   } catch {} // (refused: still waiting, in draftsPending, written with the next draft's write)
+}
+export function draftChanged(value: string, byPage: boolean) {
+  if (!byPage && draftOf) putDraft(draftOf, value);
+  for (const f of hooks.draftChange) f();
 }
 export function putDraft(id: string, text: string, now = false) {
   draftsPending.set(id, text);

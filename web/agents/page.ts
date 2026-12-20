@@ -59,7 +59,7 @@ import { inGrant } from "../workspace/agent-grant";
 import "../tauri-ipc";
 import { agentUi, checkOtherTab, mountPairing, runnerBar, setConn, wireConnBar } from "./page/connection";
 import { $, setText, toast } from "./page/dom";
-import { draftsPending, flushDrafts, putDraft, readDrafts, showDraft } from "./page/drafts";
+import { draftChanged, draftsPending, flushDrafts, putDraft, readDrafts, showDraft } from "./page/drafts";
 import { LATEX_URL } from "./page/files";
 import { mountWhoPopover, renderHeader } from "./page/header";
 import { hooks } from "./page/hooks";
@@ -102,7 +102,7 @@ const editor: ReturnType<typeof mountComposer> = mountComposer({
   stop: () => interrupt(current()),
   render: md,
   typeset: (el) => typeset(el),
-  changed: (v) => { if (draftOf) putDraft(draftOf, v); for (const f of hooks.draftChange) f(); },
+  changed: draftChanged,
 });
 setEditor(editor);
 setPlaceholderTo((text) => editor.setPlaceholder(text));

@@ -222,10 +222,13 @@ export function mountDelegate(h: DelegateHost) {
   const sw = el("button", { id: "delegate-switch", className: "link", hidden: true, type: "button" });
   document.querySelector("#connect")?.before(sw);
   const btn = el("button", { id: "delegate", hidden: true, type: "button", title: DELEGATE_UI_TEXT.buttonTitle }, DELEGATE_UI_TEXT.button);
-  // (off while the message box is empty: the task is what the person typed there)
-  h.onDraft?.(() => render());
-  // (a draft the page put back, with no change event: drawn again when the pointer or focus comes to it)
-  btn.onpointerenter = btn.onfocus = () => render();
+  // Updating the draft must leave the task list in place, even during blur from a click on a task.
+  function updateButton() {
+    const empty = !h.draft().trim();
+    D.state() === "turning-off" || empty ? btn.setAttribute("aria-disabled", "true") : btn.removeAttribute("aria-disabled");
+    btn.title = empty ? T.buttonEmpty : T.buttonTitle;
+  }
+  h.onDraft?.(updateButton);
   document.querySelector("#send")?.before(btn);
   const list = el("div", { className: "list" });
   const side = el("div", { id: "tasks", hidden: true }, el("div", { className: "tasks-h" }, T.tasks), list);
@@ -283,7 +286,6 @@ export function mountDelegate(h: DelegateHost) {
 
   // ---- the sheet
   btn.onclick = async () => {
-    // (the text checked now, not the button's last drawn state: a draft put back without an input event counts)
     if (D.state() === "turning-off") return;
     if (!h.draft().trim()) { h.toast(T.buttonEmpty); return; }
     if (!(await switchOn())) return;
@@ -661,9 +663,7 @@ export function mountDelegate(h: DelegateHost) {
     missing ? sw.removeAttribute("aria-pressed") : sw.setAttribute("aria-pressed", String(s === "on"));
     sw.classList.toggle("unavailable", !!missing);
     btn.hidden = !offered;
-    const empty = !h.draft().trim();
-    s === "turning-off" || empty ? btn.setAttribute("aria-disabled", "true") : btn.removeAttribute("aria-disabled");
-    btn.title = empty ? T.buttonEmpty : T.buttonTitle;
+    updateButton();
     // (the agent not connected: its last list, marked, with nothing to open until it is back: #1622)
     const last = s === "unoffered" ? D.lastKnown() : [];
     side.hidden = (!(s === "on" || s === "turning-off") || !D.tasks.length) && !last.length;
