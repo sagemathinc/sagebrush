@@ -1990,6 +1990,16 @@
       "case": "align.dates-format-slash.column",
       "message": "pandas: reading the time '2024/01/01' (only ISO dates and times, M/D/YYYY and YYYYMMDD are read) is not in Sagebrush's pandas 0.x subset",
       "reason": "df[col] = of the Series on a DatetimeIndex, aligned on string labels like '2024/01/01': pandas parses the labels as dates (all of them or none) and finds the values; Sagebrush doesn't read this date format, so it refuses before any write rather than look the labels up as strings, which would set NaN silently (#18463 Codex round 2)"
+    },
+    {
+      "case": "c3.frame-str-na-value",
+      "message": "pandas.DataFrame.to_numpy(na_value=) of a frame mixing str and other columns or of str columns with missing values is not in Sagebrush's pandas 0.x subset",
+      "reason": "DataFrame.to_numpy(na_value=) of a frame whose values export as an object array (str columns with others, or with missing values): pandas fills the missing values after building the object array, with numpy's assignment rules (None kept, a sequence refused, numbers as given); Sagebrush's export fills them before, which would change values silently, so it refuses where master refused these frames' export"
+    },
+    {
+      "case": "c3.frame-str-missing-na-value",
+      "message": "pandas.DataFrame.to_numpy(na_value=) of a frame mixing str and other columns or of str columns with missing values is not in Sagebrush's pandas 0.x subset",
+      "reason": "DataFrame.to_numpy(na_value=) of a frame whose values export as an object array (str columns with others, or with missing values): pandas fills the missing values after building the object array, with numpy's assignment rules (None kept, a sequence refused, numbers as given); Sagebrush's export fills them before, which would change values silently, so it refuses where master refused these frames' export"
     }
   ],
   "value_divergences": [

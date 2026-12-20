@@ -881,3 +881,7 @@ dtype: int64
 !! NotImplementedError: pandas: reading the time '2024/01/01' (only ISO dates and times, M/D/YYYY and YYYYMMDD are read) is not in Sagebrush's pandas 0.x subset
 == align.dates-format-slash.column
 !! NotImplementedError: pandas: reading the time '2024/01/01' (only ISO dates and times, M/D/YYYY and YYYYMMDD are read) is not in Sagebrush's pandas 0.x subset
+== c3.frame-str-na-value
+!! NotImplementedError: pandas.DataFrame.to_numpy(na_value=) of a frame mixing str and other columns or of str columns with missing values is not in Sagebrush's pandas 0.x subset
+== c3.frame-str-missing-na-value
+!! NotImplementedError: pandas.DataFrame.to_numpy(na_value=) of a frame mixing str and other columns or of str columns with missing values is not in Sagebrush's pandas 0.x subset

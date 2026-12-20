@@ -709,6 +709,14 @@ class DataFrame(object):
         as na_value if given (without dtype, the missing values). Read-only
         where pandas' is a view of its one block (see below)."""
         filling = na_value is not RS.NO_VALUE and not (isinstance(na_value, float) and na_value != na_value)
+        if dtype is None and na_value is not RS.NO_VALUE and any(c.dtype is STR for c in self._pd_cols) and \
+                not (all(c.dtype is STR for c in self._pd_cols) and
+                     not any(is_missing(v) for c in self._pd_cols for v in c._pd_values)):
+            # (na_value= on a frame mixing str columns with others, or of str columns with missing values: pandas fills
+            # the object array's missing values after building it, with its own assignment rules; refused, as master
+            # refused these frames' export)
+            raise _unsupported("DataFrame.to_numpy(na_value=) of a frame mixing str and other columns or of str columns "
+                               "with missing values")
         if dtype is None and na_value is not RS.NO_VALUE and any(c.dtype == "object" for c in self._pd_cols) and \
                 all(c.dtype == "object" or c.dtype in INTS or c.dtype in FLOATS or c.dtype == "bool" for c in self._pd_cols):
             # (object columns, with numeric or bool ones or not: pandas' object array of them all, interleaved, then
