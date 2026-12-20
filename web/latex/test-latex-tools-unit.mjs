@@ -185,6 +185,14 @@ test("newpage-twocolumn-is-a-column-break", () => {
   assert.ok(/The Title/.test(tit) && /An Author/.test(tit) && /Body\./.test(tit), "\\twocolumn[\\maketitle]: title and author drawn");
   const sec = html("{article}", "Intro.\\twocolumn[\\section*{Wide heading}]Body.");
   assert.ok(/Wide heading/.test(sec) && n(sec) === 1, "\\twocolumn[\\section*{...}]: the heading drawn, after the page break");
+  // (its text in a group and a paragraph of its own: the declarations end with it, the body a paragraph after it)
+  const iso = html("[twocolumn]{article}", "\\twocolumn[\\centering\\Large\\bfseries Annual Report]Body text.");
+  const paras = [...iso.matchAll(/<div class="p([^"]*)">([\s\S]*?)<\/div>/g)].map((m) => [m[1], m[2].replace(/<[^>]+>/g, "")]);
+  const title = paras.find((p) => /Annual Report/.test(p[1])), body = paras.find((p) => /Body text/.test(p[1]));
+  assert.ok(title && body && title !== body, "the title and the body: two paragraphs, not 'Annual ReportBody text.'");
+  assert.ok(/al-c/.test(title[0]) && !/al-c/.test(body[0]), "\\centering: the title's paragraph only");
+  const bodyHtml = iso.slice(iso.indexOf("Body text") - 200, iso.indexOf("Body text"));
+  assert.ok(!/sz-Large|class="b"/.test(bodyHtml.slice(bodyHtml.lastIndexOf('<div class="p'))), "\\Large and \\bfseries: not on the body");
 });
 
 const only = process.argv[2];

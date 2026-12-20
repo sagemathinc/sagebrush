@@ -2007,7 +2007,14 @@ const CMDS = {
   onecolumn: function (nodes, i, ctx, flow) { if (!flow.inline) { flow.pageBreak(); this.twocol = false; this.col = 1; } return i; },
   // (\twocolumn[text]: the text drawn across the page at its top, before the columns, as a two-column paper's
   //  \twocolumn[\maketitle] gives its title and authors)
-  twocolumn: function (nodes, i, ctx, flow) { const [o, j] = this.opt(nodes, i); if (!flow.inline) { flow.pageBreak(); this.twocol = true; this.col = 1; } if (o) this.walk(o, ctx, flow); return j; },
+  //  ... in a group of its own (its \centering, \Large, \bfseries end with it) and a paragraph of its own, as TeX
+  //  typesets the argument)
+  twocolumn: function (nodes, i, ctx, flow) {
+    const [o, j] = this.opt(nodes, i);
+    if (!flow.inline) { flow.pageBreak(); this.twocol = true; this.col = 1; }
+    if (o) { const t0 = this.target; this.walk(o, Object.assign({}, ctx, { st: Object.assign({}, ctx.st) }), flow); this.groupTarget(t0); if (!flow.inline) flow.par(); }
+    return j;
+  },
   clearpage: function (nodes, i, ctx, flow) { if (!flow.inline) { flow.pageBreak(); this.col = 1; } return i; },
   cleardoublepage: function (nodes, i, ctx, flow) { if (!flow.inline) flow.pageBreak(); return i; },
   pagebreak: function (nodes, i, ctx, flow) {
