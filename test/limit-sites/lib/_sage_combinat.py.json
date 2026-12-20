@@ -224,6 +224,11 @@
   "owner": "Sage kernel",
   "reason": "Matches the exception for this operation on the corresponding Sage enumerated set."
  },
+ "lib/_sage_combinat.py :: _IntegerListsParent._parent_key :: bounds[\"min_length\"] = bounds[\"max_length\"] = bounds.pop(\"length\") #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "A fixed length sets both user-specified length bounds in the parent comparison key."
+ },
  "lib/_sage_combinat.py :: _admit_depth :: if need > limit: #0": {
   "class": "2",
   "disposition": {

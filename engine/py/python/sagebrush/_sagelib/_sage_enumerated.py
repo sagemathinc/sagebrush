@@ -411,7 +411,11 @@ class Family(_Enumerated):
             raise UnboundLocalError("empty family has no last element")
         if self._mapping is not None:
             return self[self._keys[-1]]
-        if self._function is None and hasattr(self._sequence, "last"):
+        if self._function is not None:
+            # A listed lazy family has a positional snapshot, but its
+            # endpoints still follow the live iterator.
+            return _FiniteFamily.unrank(self, n - 1)
+        if hasattr(self._sequence, "last"):
             return self._sequence.last()
         return self.unrank(n - 1)
 
@@ -645,11 +649,7 @@ def _factor_key(f):
     if isinstance(f, _Permutations):
         return type(f), tuple(f._m), f._k
     if isinstance(f, (_Compositions, _Partitions)):
-        bounds = f._bounds
-        if isinstance(f, _Partitions) and bounds.get("min_part") == 1:
-            bounds = bounds.copy()
-            del bounds["min_part"]
-        return type(f), f._n, frozenset(bounds.items())
+        return f._parent_key()
     if isinstance(f, _Subsets):
         return type(f), _factor_key(f._elts), f._k
     # Ordinary values compare by value, including across numeric parents.
@@ -726,8 +726,9 @@ class _Product:
         return _Z(n)
 
     def _rank_sizes(self):
-        # Listing a family can change its cardinality after construction.
-        return tuple(_size(f) if isinstance(f, Family) else n for f, n in zip(self._factors, self._sizes))
+        # A listed family or inner product can acquire extra positions.
+        return tuple(_size(f) if isinstance(f, (Family, _Product)) else n
+                     for f, n in zip(self._factors, self._sizes))
 
     def __contains__(self, x):
         if isinstance(x, _ProductElement):
@@ -842,12 +843,19 @@ class _FiniteProduct(_Product, _IndexedFamily):
             return f.unrank(i) if hasattr(f, "unrank") else _FiniteFamily.unrank(f, i)
         return _ProductElement(self, tuple(endpoint(f) for f in self._factors))
 
-    def list(self):
+    def _list_size(self):
         # Iteration visits repeated keys even before cardinality counts them.
         count = 1
         for f, size in zip(self._factors, self._sizes):
-            count *= len(f._keys) if isinstance(f, Family) and f._mapping is not None else size
-        return self._list(len(self._factors), count)
+            if isinstance(f, Family) and f._mapping is not None:
+                size = len(f._keys)
+            elif isinstance(f, _FiniteProduct):
+                size = f._list_size()
+            count *= size
+        return count
+
+    def list(self):
+        return self._list(len(self._factors), self._list_size())
 
     def rank(self, x):
         r = 0

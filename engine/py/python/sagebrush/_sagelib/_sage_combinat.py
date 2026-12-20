@@ -608,7 +608,10 @@ class Partition:
     def centralizer_size(self, t=0, q=0):
         from _sage_expr import Expression
         if self._p and isinstance(t, Expression) and t == q:
-            # Cancel equal symbolic factors before specializing at a root of unity.
+            # A constant may already make a denominator zero. Only cancel
+            # symbolic factors that are defined at the given specialization.
+            if t.is_constant() and any((1 - t ** part).is_zero() for part in self._p):
+                raise ZeroDivisionError("symbolic division by zero")
             return _sa().SR(self.centralizer_size())
         z = _sa().Rational(1) if t or q else _Z(1)
         for part, group in _it.groupby(self._p):
@@ -856,7 +859,33 @@ class _ParentType(type):
 _unspecified = object()
 
 
-class Partitions(_FiniteFamily, metaclass=_ParentType):
+class _IntegerListsParent(_FiniteFamily, metaclass=_ParentType):
+    # Constrained parents can compare equal without sharing a list cache.
+    def _parent_key(self):
+        bounds = self._bounds
+        if (isinstance(self, Compositions) and bounds) or getattr(self, "_slope_bounds", False):
+            # Integer list constraints identify a fixed length with equal
+            # bounds and omit the default minimum part and length.
+            bounds = bounds.copy()
+            if "length" in bounds:
+                bounds["min_length"] = bounds["max_length"] = bounds.pop("length")
+            if bounds.get("min_length") == 0:
+                del bounds["min_length"]
+            if bounds.get("min_part") == 1:
+                del bounds["min_part"]
+            return type(self), self._n, "constrained", frozenset(bounds.items())
+        return type(self), self._n, frozenset(bounds.items())
+
+    def __eq__(self, other):
+        if type(self) is not type(other):
+            return NotImplemented
+        return self._parent_key() == other._parent_key()
+
+    def __hash__(self):
+        return hash(self._parent_key())
+
+
+class Partitions(_IntegerListsParent):
     """The partitions of n, optionally bounded by length, part size and slope or by parts_in.
 
     EXAMPLES::
@@ -906,8 +935,11 @@ class Partitions(_FiniteFamily, metaclass=_ParentType):
         self._range = min_length is not None or max_length is not None
         self._plain = not self._bounds
         if self._n < 0 or self._incompatible_bounds():
-            # Impossible bounds use the same empty parent as negative sizes.
-            self._n, self._bounds, self._allowed = -1, {}, None
+            # Impossible constraints have size -1. An explicit negative
+            # size still determines the parent and its formal elements.
+            if self._bounds:
+                self._n = -1
+            self._bounds, self._allowed = {}, None
             self._length, self._plain, self._part_bounds = None, False, False
             self._min, self._max, self._slope = 1, -1, 0
             self._lo, self._hi, self._range = 0, -1, False
@@ -1030,7 +1062,7 @@ class Partitions(_FiniteFamily, metaclass=_ParentType):
 
     def an_element(self):
         if self._n < 0:
-            return self._empty_element([-2, 1])
+            return self._empty_element([self._n - 1, 1])
         if self._plain and self._n >= 2:
             return Partition([self._n - 1, 1])
         return super().an_element()
@@ -1061,7 +1093,7 @@ class Partitions(_FiniteFamily, metaclass=_ParentType):
         if self._allowed is not None:
             return next(iter(self), None)
         if self._n < 0:
-            return self._empty_element([-1])
+            return self._empty_element([self._n])
         return next(iter(self))
 
 
@@ -1302,7 +1334,7 @@ class _AllCompositions:
 _all_compositions = _AllCompositions()
 
 
-class Compositions(_FiniteFamily, metaclass=_ParentType):
+class Compositions(_IntegerListsParent):
     """The compositions (ordered partitions) of n.
 
     EXAMPLES::
@@ -1827,10 +1859,7 @@ class Subsets(_IndexedFamily):
                          else self._indices[t] for t in v]
         except KeyError as e:
             raise IndexError("%s not in self" % e.args[0])
-        r = sum(_binom(n, j) for j in range(k)) if self._k is None else 0
-        # Subtract the blocks after each chosen position from the last rank.
-        after = sum(_binom(n - 1 - pos, k - j) for j, pos in enumerate(sorted(positions)))
-        return _Z(r + _binom(n, k) - 1 - after)
+        return _Z(_combination_rank(n, self._k, sorted(positions)))
 
     def unrank(self, i):
         n, k = self._n, self._k
@@ -1842,37 +1871,8 @@ class Subsets(_IndexedFamily):
             raise IndexError("index out of range")
         else:
             raise TypeError("rank must be an integer")
-        if i < 0 or (k is None and i.bit_length() > n):
-            raise IndexError("index out of range")
-        if k is None:
-            k, count = 0, 1
-            while i >= count and k < n:
-                i -= count
-                k += 1
-                count = count * (n - k + 1) // k
-        else:
-            count = _binom(n, k)
-        if i >= count:
-            raise IndexError("index out of range")
-        # Combinatorial number system in reverse order: skip whole
-        # lexicographic blocks without visiting earlier subsets.
-        remainder = count - 1 - i
-        result = []
-        top = n
-        while k:
-            lo, hi = k - 1, top
-            while lo + 1 < hi:
-                mid = (lo + hi) // 2
-                if _binom(mid, k) <= remainder:
-                    lo = mid
-                else:
-                    hi = mid
-            pos = n - 1 - lo
-            result.append(self._elts.unrank(pos) if isinstance(self._elts, _IndexedFamily)
-                          else self._elts[pos])
-            remainder -= _binom(lo, k)
-            top = lo
-            k -= 1
+        result = [self._elts.unrank(pos) if isinstance(self._elts, _IndexedFamily) else self._elts[pos]
+                  for pos in _combination_positions(n, k, i)]
         subset = Set(result)
         # String hashes are randomized. With an explicit enumeration, use
         # its order for a reproducible display of a subset of strings.
@@ -1920,6 +1920,49 @@ def _binom(n, k):
     return r
 
 
+def _combination_rank(n, size, positions):
+    k = len(positions)
+    r = sum(_binom(n, j) for j in range(k)) if size is None else 0
+    # Subtract the blocks after each chosen position from the last rank.
+    after = sum(_binom(n - 1 - pos, k - j) for j, pos in enumerate(positions))
+    return r + _binom(n, k) - 1 - after
+
+
+def _combination_positions(n, k, i):
+    if i < 0 or (k is None and i.bit_length() > n):
+        raise IndexError("index out of range")
+    if k is None:
+        k, count = 0, 1
+        while i >= count and k < n:
+            i -= count
+            k += 1
+            count = count * (n - k + 1) // k
+    else:
+        count = _binom(n, k)
+    if i >= count:
+        raise IndexError("index out of range")
+    # Combinatorial number system in reverse order: skip whole
+    # lexicographic blocks without visiting earlier subsets.
+    remainder = count - 1 - i
+    top = n
+    while k:
+        if not remainder:
+            yield from range(n - k, n)
+            return
+        lo, hi = k - 1, top
+        while lo + 1 < hi:
+            mid = (lo + hi) // 2
+            if _binom(mid, k) <= remainder:
+                lo = mid
+            else:
+                hi = mid
+        pos = n - 1 - lo
+        yield pos
+        remainder -= _binom(lo, k)
+        top = lo
+        k -= 1
+
+
 class Combinations(_FiniteFamily):
     """The combinations of the elements of a list (or of range(n)), of a
     given length or of every length.
@@ -1953,7 +1996,42 @@ class Combinations(_FiniteFamily):
                     yield [r for r, m in zip(self._reps, x) for _ in range(m)]
 
     def list(self):
+        # Fixed-size combinations of distinct elements keep their own
+        # unrank even after listing. The other parents use listed positions.
+        if self._k is None or len(self._reps) != len(self._m):
+            return self._list(len(self._m) if self._k is None else self._k)
+        from _sage_enumerated import _admit_list
+        _admit_list(int(self.cardinality()), self._k)
         return list(self)
+
+    def rank(self, x):
+        if len(self._reps) != len(self._m):
+            return super().rank(x)
+        positions = []
+        for v in x:
+            try:
+                positions.append(self._m.index(v))
+            except ValueError:
+                raise ValueError("%r is not in list" % (v,))
+        if any(a >= b for a, b in zip(positions, positions[1:])):
+            raise ValueError("comb must be a subword of (0,1,...,n)")
+        return _combination_rank(len(self._m), self._k, positions)
+
+    def unrank(self, i):
+        if len(self._reps) != len(self._m):
+            return super().unrank(i)
+        i = _int(i)
+        if self._k == 0 or (self._k is None and i < 0):
+            return []
+        try:
+            return [self._m[j] for j in _combination_positions(len(self._m), self._k, i)]
+        except IndexError:
+            raise ValueError("r must satisfy  0 <= r < binomial(n, k)")
+
+    def last(self):
+        if self._k is not None and self._k > len(self._m):
+            raise UnboundLocalError("empty combination family")
+        return self[-1]
 
     def cardinality(self):
         if len(self._reps) == len(self._m):
