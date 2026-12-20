@@ -257,3 +257,12 @@ test("text equality: exact letters only (uu, time-only formats read today, mm:ss
     assert.match(r.stderr, msg, code);
   }
 });
+
+test("duration text arrays are read element by element by the same exact rules, or refused (Codex narrow at 29972635)", () => {
+  assert.deepEqual(lines([
+    "d = duration(0,[1 67],[34 7],[862 218],'Format','mm:ss.SSS'); disp([isequal(d,[\"1:34.862\" \"67:07.218\"]) isequal(d,{'1:34.862','67:07.218'}) isequal(d,[\"1:34.862\" \"67:07.219\"])])",
+  ].join("\n")), ["   1   1   0"]);
+  const r = run("d = duration(0,[1 67],[34 7],[862 218],'Format','mm:ss.SSS'); isequal(d,[\"1:34.862\" \"bad\"])");
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /Unable to read the text 'bad' as a duration in the format 'mm:ss.SSS'/);
+});

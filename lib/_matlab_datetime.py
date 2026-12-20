@@ -360,6 +360,15 @@ def _dur_from_text(d, v):
     unambiguous layouts; anything else raises"""
     import re as _re
     from decimal import Decimal
+    if type(v) is StrArr or type(v) is Cell:
+        # (an array of text: each element read by the same exact rules, the result of its size)
+        texts = list(v.a) if type(v) is StrArr else [_m._text(x) if _m._istext(x) else None for x in v.a]
+        vals = []
+        for x in texts:
+            if x is None:
+                raise _err("Unable to read a missing or non-text element as a duration.", "MATLAB:duration:ParseErr")
+            vals.append(_dur_from_text(d, Char(x)).a[0])
+        return Duration(np.array(vals), v.shape)
     if not _m._istext(v):
         return None
     text = _m._text(v).strip()
@@ -390,7 +399,7 @@ def equal_text(a, b):
     for x, y in ((a, b), (b, a)):
         if type(x) is Datetime and (_m._istext(y) or type(y) in (Cell, StrArr)):
             return _from_text(x, y)
-        if type(x) is Duration and _m._istext(y):
+        if type(x) is Duration and (_m._istext(y) or type(y) in (Cell, StrArr)):
             return _dur_from_text(x, y)
     return None
 
