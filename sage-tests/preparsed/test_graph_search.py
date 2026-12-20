@@ -184,3 +184,27 @@ row("path-pos", lambda: (T.get_pos(), graphs.PathGraph(_sage_const_11 ).get_pos(
 row("Moore-pos", lambda: (set(H.get_pos()) == set(H), set(H.get_pos().values()) == set(graphs.CycleGraph(_sage_const_50 ).get_pos().values())))
 row("loop-pattern", lambda: T.subgraph_search(Graph([(_sage_const_0 , _sage_const_0 )], loops=True)))
 row("loop-host", lambda: Graph([(_sage_const_0 , _sage_const_0 )], loops=True).subgraph_search(T))
+
+# A partial map also has to be injective on the vertices it leaves alone.
+G = Graph([(_sage_const_0 , _sage_const_1 , _sage_const_5 ), (_sage_const_1 , _sage_const_2 , _sage_const_7 ), (_sage_const_2 , _sage_const_3 , _sage_const_9 )])
+row("collision", lambda: G.relabel({_sage_const_0 : _sage_const_2 }))
+row("after-collision", lambda: (G.order(), G.edges(sort=True)))
+row("collision-copy", lambda: G.relabel({_sage_const_0 : _sage_const_4 , _sage_const_1 : _sage_const_4 }, inplace=False))
+row("collision-sequence", lambda: G.relabel([_sage_const_0 , _sage_const_1 , _sage_const_1 , _sage_const_3 ]))
+row("swap", lambda: G.relabel({_sage_const_0 : _sage_const_2 , _sage_const_2 : _sage_const_0 }, inplace=False).edges(sort=True))
+
+G = graphs.StarGraph(_sage_const_3 )
+G.relabel({_sage_const_1 : _sage_const_4 })
+row("relabel-bfs", lambda: list(G.breadth_first_search(_sage_const_0 )))
+row("relabel-dfs", lambda: (G.vertices(), list(G.depth_first_search(_sage_const_0 ))))
+row("relabel-copy", lambda: list(G.relabel({_sage_const_2 : _sage_const_5 }, inplace=False).breadth_first_search(_sage_const_0 )))
+
+# Mixed endpoints have no label ordering. Reversing the selector does not
+# reverse the callback, but changing vertex slots can.
+G = Graph([("root", _sage_const_0 )])
+row("mixed-predicate", lambda: G.subgraph(edges=[(_sage_const_0 , "root")], edge_property=lambda e: e[_sage_const_0 ] == _sage_const_0 ).size())
+R = Graph([(_sage_const_0 , "root")])
+row("mixed-reverse", lambda: (G == R, R.subgraph(edges=[(_sage_const_0 , "root")], edge_property=lambda e: e[_sage_const_0 ] == "root").size()))
+row("mixed-implicit", lambda: G.subgraph(edge_property=lambda e: e[_sage_const_0 ] == _sage_const_0 ).size())
+G = Graph([("root", _sage_const_0 ), ("root", _sage_const_1 ), (_sage_const_0 , _sage_const_1 )])
+row("mixed-mst", lambda: G.min_spanning_tree(weight_function=lambda e: _sage_const_10  if e[_sage_const_0 ] == "root" else (_sage_const_2  if e[:_sage_const_2 ] == (_sage_const_0 , _sage_const_1 ) else _sage_const_1 )))

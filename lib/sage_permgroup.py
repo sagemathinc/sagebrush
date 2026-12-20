@@ -210,23 +210,21 @@ class PermutationGroupElement:
             other = PermutationGroupElement(other)
         left, right = self._parent, other._parent
         if left is not right and (hasattr(left, "_labels") or hasattr(right, "_labels")):
-            if self.is_one():
-                return other
-            if other.is_one():
-                return self
             if getattr(left, "_positions", {}).keys() != getattr(right, "_positions", {}).keys():
+                if left == right:
+                    if other.is_one():
+                        return self
+                    raise KeyError(other.cycle_tuples()[0][0])
                 raise NotImplementedError("products on different permutation domains")
-            # The same subsets or graph vertices can occur in a different
-            # order. Translate the right generators into the left domain.
-            if left._gens == right._gens:
-                # Equal coordinate actions use the left parent. Check the
-                # incoming coordinates before reordering their labels.
+            # Equal graph actions check the incoming coordinates before
+            # translating vertices, which may be ordered differently.
+            if not hasattr(left, "_subset_domain") and left._gens == right._gens:
                 if not left._contains_images(other._im):
                     raise ValueError("permutation %s not in %s" % (other, left))
-                parent = left
-            else:
-                parent = left._sub(left._gens + [left(g, check=False)._im for g in right.gens()])
-            return parent(self, check=False) * parent(other, check=False)
+                return self * left(other, check=False)
+            # Even identities participate in common parent selection.
+            parent = self._product_parent(left, right, left._n)
+            return parent(self) * parent(other)
         a, b = self._common(other)
         im = [b[x] for x in a]
         if left is right and left is not None:
@@ -248,7 +246,11 @@ class PermutationGroupElement:
             return left
         if left.is_subgroup(right):
             return right
-        return PermutationGroup(list(left.gens()) + list(right.gens()), domain=range(1, n + 1))
+        if hasattr(left, "_labels") and not hasattr(left, "_subset_domain"):
+            gens = left._gens + [left(g, check=False)._im for g in right.gens()]
+            return type(left)(left._labels, gens)
+        domain = getattr(left, "_subset_domain", range(1, n + 1))
+        return PermutationGroup(list(left.gens()) + list(right.gens()), domain=domain)
 
     def __rmul__(self, other):
         return PermutationGroupElement(other) * self
@@ -295,8 +297,17 @@ class PermutationGroupElement:
             [2, 3, 1, 5, 4]
         """
         if self._parent is not None and hasattr(self._parent, "_labels"):
-            pos = self._parent._positions.get(i)
-            return i if pos is None else self._parent._labels[self._im[pos]]
+            # Integers, strings and tuples can themselves be graph vertices.
+            try:
+                pos = self._parent._positions[i]
+            except (KeyError, TypeError):
+                if isinstance(i, int):
+                    return i
+                if isinstance(i, (list, tuple, str)):
+                    values = [i[j] for j in self._im] + list(i[len(self._im):])
+                    return "".join(values) if isinstance(i, str) else type(i)(values)
+                raise ValueError("must be in the domain or a list, tuple or string")
+            return self._parent._labels[self._im[pos]]
         i = int(i)
         return _Int(self._im[i - 1] + 1) if 1 <= i <= len(self._im) else _Int(i)
 
@@ -564,8 +575,7 @@ class PermutationGroup:
         try:
             if not g or all(isinstance(c, (tuple, list)) for c in g):
                 return [tuple(self._positions[x] + 1 for x in c) for c in g]
-            if len(g) != len(self._labels):
-                raise ValueError("expected an image for every subset")
+            # _images checks the permuted prefix and pads fixed points.
             return [self._positions[x] + 1 for x in g]
         except KeyError:
             raise ValueError("image outside the permutation domain")
@@ -591,7 +601,9 @@ class PermutationGroup:
 
     def _sub(self, gens):
         domain = getattr(self, "_subset_domain", range(1, self._n + 1))
-        return PermutationGroup([self._elt(g) for g in gens], domain=domain)
+        group = PermutationGroup([self._elt(g) for g in gens], domain=domain)
+        group._ambient = self
+        return group
 
     def _contains_images(self, im):
         if all(x == i for i, x in enumerate(im)):
@@ -680,6 +692,12 @@ class PermutationGroup:
             ((1,2), (1,2,3), (1,2,3))
         """
         if hasattr(self, "_labels"):
+            # Coercing a generator from another group establishes the
+            # source's stabilizer chain at its first moved point.
+            if check and isinstance(g, PermutationGroupElement) and g.parent() is not self:
+                source = g.parent()
+                if hasattr(source, "_labels") and "orbit_base" not in source._cache:
+                    source._cache["orbit_base"] = (source._first_moved(), True)
             g = self._coordinates(g)
         return PermutationGroupElement(g, self, check=check)
 
@@ -799,7 +817,13 @@ class PermutationGroup:
         # AlternatingGroup(2), as in Sage, B71-F11)
         if not isinstance(other, PermutationGroup):
             return False
-        return self is other or (self.order() == other.order() and other.is_subgroup(self))
+        if self is other:
+            return True
+        # A subgroup on the left also compares its ambient group. Group
+        # equality itself uses coordinates, while is_subgroup uses labels.
+        if hasattr(self, "_ambient") and self._ambient != getattr(other, "_ambient", other):
+            return False
+        return self.order() == other.order() and other._subgroup_query(self, "is_subgroup")
 
     def __ne__(self, other):
         return not self == other
@@ -920,9 +944,7 @@ class PermutationGroup:
             sage: H = G.subgroup([G('(1,2,3,4)')]); H.order()
             4
         """
-        if hasattr(self, "_labels"):
-            return self._sub([self(g)._im for g in gens])
-        return PermutationGroup([PermutationGroupElement(g, self) for g in gens], domain=range(1, self._n + 1))
+        return self._sub([self(g)._im for g in gens])
 
     def random_element(self):
         """A random element.
@@ -949,6 +971,40 @@ class PermutationGroup:
         return iter(self.list())
 
     # --- orbits and blocks
+    def _first_moved(self):
+        return next((i for i in range(self._n) if any(g[i] != i for g in self._gens)), None)
+
+    def _label_orbit(self, start, inverse=False):
+        # Traverse the generators in canonical order. A stabilizer chain
+        # records a transversal in the reverse direction from its base.
+        gens = sorted(self._gens)
+        if inverse:
+            gens = [self._elt(g).inverse()._im for g in gens]
+        seen = {start}
+        orbit = [start]
+        for i in orbit:
+            for g in gens:
+                if g[i] not in seen:
+                    seen.add(g[i])
+                    orbit.append(g[i])
+        return orbit
+
+    @staticmethod
+    def _cyclic_transversal(orbit):
+        # Coercion builds a cyclic group's transversal by prime-index
+        # subgroups. Visit each coset before taking the next power.
+        n, step, prime = len(orbit), 1, 2
+        indices = [0]
+        while n > 1:
+            while n % prime:
+                prime += 1
+                if prime * prime > n:
+                    prime = n
+            indices = [i + k * step for i in indices for k in range(prime)]
+            step *= prime
+            n //= prime
+        return [orbit[i] for i in indices]
+
     def orbits(self):
         """The orbits on the points.
 
@@ -957,6 +1013,14 @@ class PermutationGroup:
             sage: PermutationGroup(['(1,2)(3,4)', '(5,6)']).orbits()
             [(1, 2), (3, 4), (5, 6)]
         """
+        if hasattr(self, "_labels"):
+            seen, result = set(), []
+            for i in range(self._n):
+                if i not in seen:
+                    orbit = self._label_orbit(i)
+                    seen.update(orbit)
+                    result.append(tuple(self._point(x) for x in orbit))
+            return tuple(result)
         return [tuple(self._point(x) for x in o) for o in self._cached("orbits", "orbits")]
 
     def orbit(self, point):
@@ -967,7 +1031,18 @@ class PermutationGroup:
             sage: PermutationGroup(['(1,2)(3,4)', '(2,3)']).orbit(1)
             (1, 2, 3, 4)
         """
-        return tuple(self._point(x) for x in self._q("orbit", point=self._index(point)))
+        i = self._index(point)
+        if hasattr(self, "_labels"):
+            # A previously queried point keeps its traversal order.
+            base, coerced = self._cache.setdefault(("orbit", i), self._cache.get("orbit_base", (None, False)))
+            if base is not None:
+                orbit = self._label_orbit(base, inverse=True)
+                if i in orbit:
+                    if coerced and len(self._gens) == 1:
+                        orbit = self._cyclic_transversal(orbit)
+                    return tuple(self._point(x) for x in orbit)
+            return tuple(self._point(x) for x in self._label_orbit(i))
+        return tuple(self._point(x) for x in self._q("orbit", point=i))
 
     def is_transitive(self, domain=None):
         """Whether the group is transitive.
@@ -1055,7 +1130,11 @@ class PermutationGroup:
             sage: SymmetricGroup(4).stabilizer(1).order()
             6
         """
-        r = self._q("stabilizer", point=self._index(point))
+        i = self._index(point)
+        r = self._q("stabilizer", point=i)
+        if hasattr(self, "_labels"):
+            if self._cache.get("orbit_base", (None, False))[0] != i:
+                self._cache["orbit_base"] = (i, False)
         H = self._sub(r["gens"])
         H._cache["order"] = r["order"]
         return H

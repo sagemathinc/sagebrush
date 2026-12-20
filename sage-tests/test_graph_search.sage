@@ -183,3 +183,27 @@ row("path-pos", lambda: (T.get_pos(), graphs.PathGraph(11).get_pos()[1], graphs.
 row("Moore-pos", lambda: (set(H.get_pos()) == set(H), set(H.get_pos().values()) == set(graphs.CycleGraph(50).get_pos().values())))
 row("loop-pattern", lambda: T.subgraph_search(Graph([(0, 0)], loops=True)))
 row("loop-host", lambda: Graph([(0, 0)], loops=True).subgraph_search(T))
+
+# A partial map also has to be injective on the vertices it leaves alone.
+G = Graph([(0, 1, 5), (1, 2, 7), (2, 3, 9)])
+row("collision", lambda: G.relabel({0: 2}))
+row("after-collision", lambda: (G.order(), G.edges(sort=True)))
+row("collision-copy", lambda: G.relabel({0: 4, 1: 4}, inplace=False))
+row("collision-sequence", lambda: G.relabel([0, 1, 1, 3]))
+row("swap", lambda: G.relabel({0: 2, 2: 0}, inplace=False).edges(sort=True))
+
+G = graphs.StarGraph(3)
+G.relabel({1: 4})
+row("relabel-bfs", lambda: list(G.breadth_first_search(0)))
+row("relabel-dfs", lambda: (G.vertices(), list(G.depth_first_search(0))))
+row("relabel-copy", lambda: list(G.relabel({2: 5}, inplace=False).breadth_first_search(0)))
+
+# Mixed endpoints have no label ordering. Reversing the selector does not
+# reverse the callback, but changing vertex slots can.
+G = Graph([("root", 0)])
+row("mixed-predicate", lambda: G.subgraph(edges=[(0, "root")], edge_property=lambda e: e[0] == 0).size())
+R = Graph([(0, "root")])
+row("mixed-reverse", lambda: (G == R, R.subgraph(edges=[(0, "root")], edge_property=lambda e: e[0] == "root").size()))
+row("mixed-implicit", lambda: G.subgraph(edge_property=lambda e: e[0] == 0).size())
+G = Graph([("root", 0), ("root", 1), (0, 1)])
+row("mixed-mst", lambda: G.min_spanning_tree(weight_function=lambda e: 10 if e[0] == "root" else (2 if e[:2] == (0, 1) else 1)))

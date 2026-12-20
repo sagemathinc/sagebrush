@@ -88,3 +88,15 @@ path-pos ({0: (0, 0), 1: (1, 0), 2: (2, 0), 3: (3, 0), 4: (4, 0)}, (-0.540640817
 Moore-pos (True, True)
 loop-pattern ValueError
 loop-host ValueError
+collision NotImplementedError
+after-collision (4, [(0, 1, 5), (1, 2, 7), (2, 3, 9)])
+collision-copy NotImplementedError
+collision-sequence NotImplementedError
+swap [(0, 1, 7), (0, 3, 9), (1, 2, 5)]
+relabel-bfs [0, 4, 2, 3]
+relabel-dfs ([0, 4, 2, 3], [0, 3, 2, 4])
+relabel-copy [0, 5, 3, 4]
+mixed-predicate 1
+mixed-reverse (True, 1)
+mixed-implicit 1
+mixed-mst [(0, 'root', None), (1, 'root', None)]

@@ -388,6 +388,15 @@ class GenericGraph:
 
     num_verts = n_vertices = order
 
+    def _edge_endpoints(self, u, v, sort_vertices=True):
+        if sort_vertices:
+            try:
+                return (v, u) if v < u else (u, v)
+            except TypeError:
+                pass
+        # Without a label ordering, the higher vertex slot comes first.
+        return (v, u) if self._mapped.get(v, v) > self._mapped.get(u, u) else (u, v)
+
     def edges(self, vertices=None, labels=True, sort=True, key=None, sort_vertices=True):
         """The edges (u, v, label), sorted by default.
 
@@ -407,13 +416,7 @@ class GenericGraph:
                     if (v, u) in seen:
                         continue
                     seen.add((u, v))
-                    a, b = (u, v)
-                    try:
-                        if b < a:
-                            a, b = b, a
-                    except TypeError:
-                        if repr(b) < repr(a):
-                            a, b = b, a
+                    a, b = self._edge_endpoints(u, v, sort_vertices)
                     out.append((a, b, l))
                 else:
                     out.append((u, v, l))
@@ -1014,8 +1017,8 @@ class GenericGraph:
         return r is not None
 
     def __eq__(self, o):
-        return isinstance(o, GenericGraph) and o._directed == self._directed and set(self._adj) == set(o._adj) and \
-            sorted(map(repr, self.edges(sort=False))) == sorted(map(repr, o.edges(sort=False)))
+        # Equal undirected graphs can present mixed endpoints in opposite orders.
+        return isinstance(o, GenericGraph) and o._directed == self._directed and self._adj == o._adj
 
     def __hash__(self):
         return hash((self._directed, len(self._adj)))
@@ -1028,37 +1031,29 @@ class GenericGraph:
             sage: G = graphs.GridGraph([2, 2]); G.relabel(); G.vertices(sort=True)
             [0, 1, 2, 3]
         """
+        if not inplace:
+            H = self.copy()
+            H.relabel(perm)
+            return H
         vs = list(self)
         if perm is None:
             perm = {v: i for i, v in enumerate(vs)}
-        elif isinstance(perm, dict):
-            perm = {**{v: v for v in vs}, **perm}
         else:
-            perm = dict(zip(sorted(vs), perm))
-        if len(set(perm.values())) != len(perm):
-            raise NotImplementedError("Non injective relabeling")
-        H = type(self)()
-        H._loops = self._loops
-        H._name = self._name
-        H._weighted = self._weighted
-        if self._pos is not None:
-            H._pos = {perm[v]: self._pos[v] for v in vs if v in self._pos}
-        for v in vs:
-            H.add_vertex(perm[v])
-        # Relabel the existing slots in vertex order. Even an integer
-        # label can now occupy a different slot from its value.
-        H._mapped = {perm[v]: self._mapped.get(v, v) for v in vs}
-        H._slots = self._slots.copy()
-        H._capacity, H._free = self._capacity, self._free
-        for u, v, l in self.edges(sort=False):
-            H.add_edge(perm[u], perm[v], l)
-        if inplace:
-            self._adj, self._in = H._adj, H._in
-            self._mapped, self._slots = H._mapped, H._slots
-            self._capacity, self._free = H._capacity, H._free
-            self._pos = H._pos
-            return None
-        return H
+            perm = dict(perm) if isinstance(perm, dict) else dict(zip(sorted(vs), perm))
+            for v in vs:
+                perm.setdefault(v, v)
+            if len(set(perm.values())) != len(perm):
+                raise NotImplementedError("Non injective relabeling")
+
+        # Rename existing slots, including those with integer labels. Adding
+        # the vertices afresh would change traversal order and fill holes.
+        def renamed(adj):
+            return {perm[v]: {perm[w]: label for w, label in adj[v].items()} for v in vs}
+
+        mapped = {perm[v]: self._mapped.get(v, v) for v in vs}
+        pos = None if self._pos is None else {perm[v]: self._pos[v] for v in vs if v in self._pos}
+        self._adj, self._in = renamed(self._adj), renamed(self._in)
+        self._mapped, self._pos = mapped, pos
 
 
 _NO_EDGE = object()  # "no such edge" (never equal to a user's label)
@@ -1478,16 +1473,6 @@ class _GraphAutomorphisms(_PermutationGroup):
             self._cache["is_transitive"] = len(orbits) <= 1
             self._orbits = tuple(tuple(part) for part in orbits)
 
-    def __eq__(self, other):
-        # Graph groups compare their actions on vertex positions, even
-        # when those positions carry different labels.
-        if isinstance(other, _GraphAutomorphisms):
-            return self is other or (self.order() == other.order()
-                                     and self._subgroup_query(other, "is_subgroup"))
-        return super().__eq__(other)
-
-    __hash__ = _PermutationGroup.__hash__
-
     def __contains__(self, g):
         # Equal actions on the same vertex set can use the coordinates
         # directly. Otherwise translate moved vertices by their labels.
@@ -1506,7 +1491,9 @@ class _GraphAutomorphisms(_PermutationGroup):
         return super().gen(i)
 
     def _sub(self, gens):
-        return _GraphAutomorphisms(self._labels, gens)
+        group = _GraphAutomorphisms(self._labels, gens)
+        group._ambient = self
+        return group
 
     def stabilizer(self, point):
         if point not in self._positions:
@@ -1738,6 +1725,23 @@ class Graph(GenericGraph):
         independent = set(self.independent_set(algorithm=algorithm))
         return self.order() - len(independent) if value_only else _sorted(set(self) - independent)
 
+    def _ordered_edges(self, by_slot=False, sort_vertices=True):
+        # Visit vertices in iteration order. Each edge is emitted at its
+        # lower slot, which need not be its earlier vertex. Neighbours
+        # are visited by sparse adjacency bucket (16 for a sparse graph).
+        rank = {v: i for i, v in enumerate(self)} if not by_slot else None
+
+        def edge_order(edge):
+            u, v, _ = edge
+            i, j = self._mapped.get(u, u), self._mapped.get(v, v)
+            if i > j:
+                u, i, j = v, j, i
+            return (i if by_slot else rank[u], j % 16)
+
+        edges = self.edges(sort=False, sort_vertices=sort_vertices)
+        edges.sort(key=edge_order)
+        return edges
+
     def _distance_search(self, by_weight, algorithm, weight_function, check_weight, operation):
         """Prepare one source search, sharing edge conversions across sources."""
         _search.guard(2048 * len(self))
@@ -1769,17 +1773,7 @@ class Graph(GenericGraph):
         first = None
         negative = False
 
-        # Visit vertices in iteration order. Each edge is emitted at its
-        # lower slot, which need not be its earlier vertex. Neighbours
-        # are visited by sparse adjacency bucket (16 for a sparse graph).
-        rank = {v: i for i, v in enumerate(self)}
-
-        def edge_order(edge):
-            u, v, _ = edge
-            i, j = self._mapped.get(u, u), self._mapped.get(v, v)
-            return (rank[u], j % 16) if i <= j else (rank[v], i % 16)
-
-        for edge in sorted(self.edges(sort=False), key=edge_order):
+        for edge in self._ordered_edges():
             x, y, label = edge
             if not weighted:
                 adj[x][y] = adj[y][x] = 1
@@ -2019,29 +2013,34 @@ class Graph(GenericGraph):
         for v in self if vertices is None else vertices:
             if v in self and (vertex_property is None or vertex_property(v)):
                 g.add_vertex(v)
-        # Visit each selected edge once in graph order, even for reversed
-        # selectors. In place, the predicate sees the whole induced graph
-        # before the edge selection takes effect.
+        # A copied induced graph visits raw endpoints in slot order.
+        # Explicit selectors and in-place edits use normal edge orientation.
         selected = set()
-        for e in self.edges(sort=False) if edges is None else edges:
-            u, v, label = _edge_spec(e, False)
-            if u not in g or v not in g or v not in self._adj[u]:
-                continue
-            actual = self._adj[u][v]
-            if len(e) == 3 and not actual == label:
-                continue
-            if edges is not None and edge_property is not None:
-                selected.add((u, v))
-            elif edge_property is None or edge_property((u, v, actual)):
-                g.add_edge(u, v, actual)
-        if edges is not None and edge_property is not None:
-            for u, v, label in self.edges(sort=False):
+        if edges is not None:
+            for e in edges:
+                u, v, label = _edge_spec(e, False)
+                if u not in g or v not in g or v not in self._adj[u]:
+                    continue
+                actual = self._adj[u][v]
+                if len(e) == 3 and not actual == label:
+                    continue
+                if edge_property is None:
+                    g.add_edge(u, v, actual)
+                else:
+                    selected.add((u, v))
+        if edges is None or edge_property is not None:
+            candidates = (self.edges(sort=False) if edge_property is None else
+                          self._ordered_edges(by_slot=not inplace, sort_vertices=inplace or edges is not None))
+            for u, v, label in candidates:
                 if u not in g or v not in g:
                     continue
-                keep = (u, v) in selected or (v, u) in selected
+                keep = edges is None or (u, v) in selected or (v, u) in selected
+                # In place the predicate sees the entire induced graph.
                 if not keep and not inplace:
                     continue
-                if edge_property((u, v, label)) and keep:
+                if edge_property is not None and not edge_property((u, v, label)):
+                    continue
+                if keep:
                     g.add_edge(u, v, label)
         if self._pos is not None:
             g._pos = {v: self._pos[v] for v in g if v in self._pos}

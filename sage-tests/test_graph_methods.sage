@@ -437,3 +437,31 @@ def disconnected_weight():
     return g.average_distance(by_weight=True, algorithm='iFUB')
 
 row("disconnected-weight", disconnected_weight)
+
+# Combining relabel, slot traversal and the graph action.
+def relabel_slots():
+    g = graphs.PathGraph(3)
+    g.relabel({0:2, 1:0, 2:1})
+    error = exception_type(lambda: g.relabel({2:1}))
+    h = g.relabel({1:4}, inplace=False)
+    return error, list(g.breadth_first_search(0)), list(h.breadth_first_search(0)), g.automorphism_group().gen()(2)
+
+row("relabel-slots", relabel_slots)
+
+def induced_calls(inplace, edges):
+    g = Graph([(2,3), (0,3), (1,2)])
+    seen = []
+    g.subgraph(inplace=inplace, edges=edges, edge_property=lambda e: seen.append(e[:2]) or True)
+    return seen
+
+row("induced-calls", lambda: [induced_calls(b, edges) for b in [False, True]
+                              for edges in [None, [(3,2), (3,0), (0,3)]]])
+
+def graph_parents():
+    group = Graph([('a','b'), ('b','c'), ('c','a')]).automorphism_group()
+    h = group.stabilizer('b')
+    return (h == letters, letters == h, (h.one() * group.one()).parent() is group,
+            (group.one() * h.one()).parent() is group, letters.gen()('a'), letters.gen()('abc'))
+
+row("graph-parents", graph_parents)
+row("tuple-point", lambda: Graph([((0,1),(0,3)),((0,3),(1,3))]).automorphism_group().gen()((0,1)))
