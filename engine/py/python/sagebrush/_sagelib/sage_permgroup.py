@@ -1710,7 +1710,9 @@ class _SymmetricClass:
     def __eq__(self, other):
         if not isinstance(other, _SymmetricClass):
             return NotImplemented
-        return self._partition == other._partition and self._group == other._group
+        # (the partition includes the fixed points, hence the degree; classes of symmetric groups on different
+        # domains of the same size compare equal, as Sage's)
+        return self._partition == other._partition
 
     def representative(self):
         images = []
