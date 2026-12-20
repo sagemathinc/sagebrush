@@ -4100,6 +4100,13 @@ class EllipticCurve_rational_field:
             ((0, 2), 0)
             sage: [EllipticCurve([-n*n, 0]).rank_bounds() for n in [33, 79]]
             [(0, 0), (1, 1)]
+
+        A known difference: 960d1 has a point of order 2 and Sha[2] of order
+        4.  Sage's full 2-descent gives (0, 2); here the analytic rank 0
+        gives (0, 0), also correct (sage-tests/test_ec_rank_ord.deviations.md)::
+
+            sage: EllipticCurve('960d1').rank_bounds()  # sagebrush only; Sage 10.10: (0, 2)
+            (0, 0)
         """
         if self.torsion_order() % 2 == 0:
             r = self._proven_analytic_rank()
