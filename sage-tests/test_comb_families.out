@@ -114,3 +114,43 @@ True
 (True, True, True)
 ({1, 3}, {1, 3})
 (True, True, {2, 3})
+(True, 0, 0)
+(1, None, None)
+(True, True, 0)
+(True, None, True)
+ValueError
+ValueError
+[0, 3]
+RuntimeError
+ValueError
+[[2, 1], [1, 2]]
+UnboundLocalError
+UnboundLocalError
+[]
+ValueError
+KeyError
+KeyError
+(False, True, 0)
+1
+2
+IndexError
+IndexError
+z0^2 + z1^2 + z2^2
+(6, 6, 6)
+(True, True)
+(True, False)
+(False, True)
+(True, True, True)
+(({1, 2}, {2, 3}, {1, 3}), (({1, 2}, {1, 3}, {2, 3}),))
+(({1, 2}, {1, 3}, {2, 3}), ({1, 3}, {2, 3}, {1, 2}), (({1, 2}, {1, 3}, {2, 3}),))
+(1, ({1, 3}, {1, 2}, {2, 3}), ({1, 2}, {1, 3}, {2, 3}))
+ValueError
+(1, 'bcad', [2, 3, 1])
+()
+({2, 3}, {1, 3})
+ValueError
+KeyError
+True
+(False, ({1}, {3}, {4}, {2}))
+(1, ({1}, {3}, {4}, {2}))
+2
