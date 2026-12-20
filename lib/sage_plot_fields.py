@@ -529,13 +529,18 @@ def implicit_plot(f, xrange, yrange, plot_points=150, contours=(0,), color="blue
         polys, cols = _bands(xs, ys, vals, [0.0], [to_color(p.pop("fillcolor", color), "blue"), None])
         prims.append(Patches(polys, cols, what="region f < 0", bbox=(xa, xb, ya, yb), alpha=0.4))
     th = float(linewidth if linewidth is not None else p.pop("thickness", 1)) * 1.5
+    # All levels share one contour primitive. _isolines already ends
+    # each path with a separator, including the last path of a level.
+    lx, ly = [], []
     for lev in contours if isinstance(contours, (list, tuple)) else (contours,):
-        lx, ly = _isolines(xs, ys, vals, float(lev))
-        if lx:
-            box = (min(xa, xb), max(xa, xb), min(ya, yb), max(ya, yb))
-            prims.append(_ImplicitCurve(lx, ly, data_box=box, color=to_color(color, "blue"),
-                                        thickness=th, linestyle=p.pop("linestyle", "-"),
-                                        legend_label=p.pop("legend_label", None)))
+        px, py = _isolines(xs, ys, vals, float(lev))
+        lx.extend(px)
+        ly.extend(py)
+    if lx:
+        box = (min(xa, xb), max(xa, xb), min(ya, yb), max(ya, yb))
+        prims.append(_ImplicitCurve(lx, ly, data_box=box, color=to_color(color, "blue"),
+                                    thickness=th, linestyle=p.pop("linestyle", "-"),
+                                    legend_label=p.pop("legend_label", None)))
     if not prims:
         prims.append(Patches([], [], what="no curve in the range", bbox=(xa, xb, ya, yb)))
     return Graphics(prims, **_frame_opts(gopts, (xa, xb, ya, yb)))

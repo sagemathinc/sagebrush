@@ -11,11 +11,7 @@
   "class": "coverage",
   "owner": "ideals/varieties"
  },
- "lib/_sage_ideal.py :: plot_ideal :: raise NotImplementedError(\"plot of an ideal is implemented over QQ and RR\") #0": {
-  "class": "coverage",
-  "owner": "ideals/varieties"
- },
- "lib/_sage_ideal.py :: plot_ideal :: raise NotImplementedError(\"plot of the zero ideal is not implemented\") #0": {
+ "lib/_sage_ideal.py :: plot_ideal :: raise NotImplementedError(\"plot of an ideal is implemented over ZZ, QQ and RR\") #0": {
   "class": "coverage",
   "owner": "ideals/varieties"
  },
