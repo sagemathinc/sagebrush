@@ -34,6 +34,11 @@
   "owner": "Sage kernel",
   "reason": "Part, slope and length constraints define the integer lists requested by the caller."
  },
+ "lib/_sage_families.py :: IntegerListsLex._eq_key :: return (IntegerListsLex, self._n, self._min, self._max, self._lo, self._hi, #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "structural equality key of an integer-list family: which parent its elements belong to; it refuses nothing"
+ },
  "lib/_sage_families.py :: IntegerListsLex._parts :: yield from _integer_lists(self._n, self._min, self._max, self._lo, #0": {
   "class": "none",
   "owner": "Sage kernel",
