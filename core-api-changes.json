@@ -311,7 +311,7 @@
    "old": "(constant)",
    "new": "(function)",
    "reason": "The existing graph generator object now accepts calls to enumerate graphs of a given order, as in Sage 10.10. Its named graph constructors remain available.",
-   "pr": 0
+   "pr": 20164
   }
  ]
 }
