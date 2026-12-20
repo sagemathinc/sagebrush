@@ -74,7 +74,7 @@ try {
   // every sagebrush-*.js and output-shell-*.js or .css the page names, KaTeX's stylesheet, the notices
   const names = [...new Set(page.match(/(?:sagebrush-[a-z0-9]+\.js|output-shell-[a-z0-9-]+\.(?:js|css))\b/g) ?? [])].filter((n) => !["sagebrush-worker.js", "sagebrush-notebook.js"].includes(n));
   // (and the files the page names only through its code, lazily: the export's chunk and its worker, whose hyphenated
-  // name the pattern above can't catch (grader's N-1 on E1); each must be served; and the terminal on your computer's
+  // name the pattern above can't catch (the test review's N-1 on E1); each must be served; and the terminal on your computer's
   // chunk, T-3, site-only below: named here so its 404 is checked; and the examples gallery's panel, the sidecar's since
   // #18145)
   for (const f of ["sagebrush-export.js", "sagebrush-export-worker.js", "sagebrush-remote-terminal.js", "sagebrush-examples-panel.js"]) if (!names.includes(f)) names.push(f);
