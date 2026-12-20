@@ -40,3 +40,7 @@ f <- function(x = c(a = "aa", b = "bb")) match.arg(x); f(); names(match.arg("b",
 match.arg(c("a", NA_character_), c("a", "NA"), TRUE); match.arg("N", c("a", NA_character_))
 tryCatch(match.arg(1, stop("oops")), error = function(e) conditionMessage(e))
 match.arg("z", c("a", NA_character_))
+#-- match-call-empty-arguments-and-do-call
+f <- function(x, y = 1) match.call(); f(, 2); g <- function(x, y, z) match.call(); g(1, , )
+h <- function(x, ...) match.call(); h(1, , 3)
+k <- function(x) match.call(); do.call(k, list(1)); do.call("k", list(2))

@@ -427,6 +427,19 @@ test("lm() of a formula from elsewhere and duplicated()/unique() of a matrix are
   }
 });
 
+test("match.call() refuses a call a builtin other than do.call() made, never shows its values", () => {
+  // (R 4.5.3 shows its own code's expressions there: lapply's FUN(x = X[[i]]), Map's dots[[1L]][[1L]])
+  for (const src of ["f <- function(x) match.call(); lapply(1:2, f)[[1]]",
+                     "f <- function(x, y) match.call(); Map(f, 1, 2)[[1]]",
+                     "Reduce(function(a, b) match.call(), 1:3)",
+                     'g <- function(x) tryCatch(stop("a"), error = function(e) match.call()); g(1)']) {
+    const r = rill(src, ROOT);
+    assert.equal(r.status, 1, src);
+    assert.equal(r.stdout, "", src);
+    assert.equal(r.stderr, "Error: Sagebrush's R doesn't support match.call() of a call made by a builtin other than do.call() yet\n", src);
+  }
+});
+
 test("all.equal() refuses a NaN or NA tolerance or scale", () => {
   for (const [opt, what] of [["tolerance = NaN", "tolerance"], ["tolerance = NA", "tolerance"], ["tol = NA_real_", "tolerance"],
                              ["scale = NaN", "scale"], ["scale = NA", "scale"]]) {

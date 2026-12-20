@@ -65,6 +65,12 @@
    "status": 1,
    "stderr": "Error in match.arg(\"z\", c(\"a\", NA_character_)) : \n  'arg' should be one of “a”, “NA”\nExecution halted\n",
    "stdout": "[1] \"ab\"\n   a \n\"aa\" \n[1] \"b\"\n[1] \"a\"  \"NA\"\n[1] NA\n[1] \"'arg' must be NULL or a character vector\"\n"
+  },
+  {
+   "id": "match-call-empty-arguments-and-do-call",
+   "status": 0,
+   "stderr": "",
+   "stdout": "f(y = 2)\ng(x = 1)\nh(x = 1, , 3)\n(function (x) \nmatch.call())(x = 1)\nk(x = 2)\n"
   }
  ],
  "file": "rill-tests/env/test_5.R",

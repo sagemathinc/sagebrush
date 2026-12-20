@@ -130,6 +130,13 @@ class _Literal:
         self.value = value
 
 
+class ValuesCall(Lang):
+    """A call a builtin makes whose values R shows as they are: do.call()'s (R 4.5.3: f <- function(x)
+    match.call(); do.call(f, list(1)) is (function(x) match.call())(x = 1)); other builtins' calls show R's own
+    code's expressions (lapply's FUN(x = X[[i]])), which Rill doesn't make."""
+    __slots__ = ()
+
+
 class _InEnvironment:
     __slots__ = ("expr", "frame", "returns")
 
@@ -160,10 +167,13 @@ class Callback:
         self.frame_names = frame_names
 
     @staticmethod
-    def call(target, args, shown=None):
-        """target applied to args; shown, the call R's own code makes instead, which names it (ShownCall)."""
+    def call(target, args, shown=None, values=False):
+        """target applied to args; shown, the call R's own code makes instead, which names it (ShownCall); values,
+        a call R shows with its values (ValuesCall, do.call's)."""
         args = [(tag, value if isinstance(value, _Promise) or value is MISSING else _Literal(value))
                 for tag, value in args]
+        if values:
+            return ValuesCall(target, args)
         return Lang(target, args) if shown is None else ShownCall(target, args, shown)
 
     @staticmethod
@@ -973,6 +983,10 @@ class Session:
         if frame is None or isinstance(frame, EnvFrame):
             raise NotSupported("match.call() outside a function")
         written = frame.call
+        if not isinstance(written, ValuesCall) and any(isinstance(a, _Literal) for _, a in written.args):
+            # (a builtin's call of the function: R shows its own code's expressions, lapply's FUN(x = X[[i]]),
+            # Map's dots[[1L]][[1L]], R 4.5.3; Rill makes no such call)
+            raise NotSupported("match.call() of a call made by a builtin other than do.call()")
         actuals = [(tag, a.expr if isinstance(a, _Promise) else a) for tag, a in written.args]
         if any(isinstance(a, Sym) and a.name == "..." for _, a in actuals) or frame.via_recall:
             raise NotSupported("match.call() of a call forwarding ...")
@@ -983,7 +997,9 @@ class Session:
             if f == "...":
                 out.extend((tag, a) for (tag, a), p in zip(actuals, plan) if p is None)
             else:
-                out.extend((f, a) for (_, a), p in zip(actuals, plan) if p == f)
+                # (an empty argument matched to a formal is left out, R 4.5.3: f <- function(x, y) match.call();
+                # f(, 2) is f(y = 2); in ... it stays, f(1, , 3) with function(x, ...) is f(x = 1, , 3))
+                out.extend((f, a) for (_, a), p in zip(actuals, plan) if p == f and a is not MISSING)
         return Lang(written.fn, out)
         yield
 
