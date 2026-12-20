@@ -6,11 +6,28 @@ import time
 from math import copysign
 import numpy as np
 from scipy import linalg
-from scipy.sparse.linalg import LinearOperator as _Product
 from scipy.optimize import (Bounds,
-                            BFGS, ScalarFunction, OptimizeResult,
+                            BFGS, ScalarFunction, LinearOperator, OptimizeResult,
                             _unsupported, _admit, _check_reduction)
 from scipy._constraints import PreparedConstraint, VectorFunction, _ZeroHessian
+
+
+# (scipy.sparse.linalg.LinearOperator's role here, until that module exists: a matrix-free product with SciPy's dtype
+# probe; scipy.sparse.linalg is another lane's, so no copy of it is made)
+class _Product(LinearOperator):
+    def __init__(self, shape, matvec, dtype=None):
+        self._matvec = matvec
+        if dtype is None:
+            try:
+                dtype = np.asarray(matvec(np.zeros(shape[1], dtype=np.int8))).dtype
+            except NotImplementedError:
+                raise
+            except (OverflowError, TypeError, RuntimeError):
+                dtype = np.int64
+        super().__init__(dtype, shape)
+
+    def _matmat(self, X):
+        return np.hstack([self.matvec(col[:, None]) for col in X.T])
 
 
 def norm(x, ord=None):

@@ -177,22 +177,17 @@ def slsqp(i, center, start):
 
 
 def guide_solvers():
-    from scipy.sparse.linalg import LinearOperator
     from scipy.optimize import rosen, rosen_der, rosen_hess
 
     def rosen_hess_p(x, p):
         return np.array([(1200*x[0]**2 - 400*x[1] + 2)*p[0] - 400*x[0]*p[1],
                          -400*x[0]*p[0] + 200*p[1]])
 
-    def rosen_hess_linop(x):
-        return LinearOperator((2, 2), matvec=lambda p: rosen_hess_p(x, p))
-
-    # sp-optimize 689, 704, 715, 729. The last constraint definition
+    # sp-optimize 689, 715, 729 (704, a scipy.sparse.linalg.LinearOperator Hessian, waits for scipy.sparse). The last constraint definition
     # before the solves uses differences and BFGS. Also test cons_J/H.
     numerical = NonlinearConstraint(cons_f, -np.inf, 1, jac='2-point', hess=BFGS())
     for constraint in (numerical, nonlinear_constraint):
         for kw in (dict(jac=rosen_der, hess=rosen_hess),
-                   dict(jac=rosen_der, hess=rosen_hess_linop),
                    dict(jac=rosen_der, hessp=rosen_hess_p),
                    dict(jac='2-point', hess=SR1())):
             r = minimize(rosen, x0, method='trust-constr', bounds=bounds,
