@@ -208,8 +208,8 @@ def _scalar_or(a):
 
 
 def _array(a, axis):
-    """a as a float64 array with the reduction axis last (axis=None: flattened), and the shape of the result"""
-    a = np.asarray(a, dtype=float)
+    """a with the reduction axis last (axis=None: flattened), and the shape of the result"""
+    a = np.asarray(a)
     if axis is None:
         return a.reshape(-1), ()
     if a.ndim == 0:
@@ -560,9 +560,163 @@ def _get_pvalue(statistic, cdf, sf, alternative, symmetric=True):
     raise ValueError("`alternative` must be 'less', 'greater', or 'two-sided'.")
 
 
+def _lanczos24(z, scaled=True):
+    """Boost.Math's float32 lanczos6m24 sum, optionally scaled by exp(-g) (see NOTICE.md)."""
+    num = (14.026143287499648, 43.74732405540314, 50.59547402616589, 26.90456680562548,
+           6.595765571169315, 0.600785401051529)
+    if not scaled:
+        num = (58.52061591769096, 182.52489625958943, 211.097109302851, 112.25265478836681,
+               27.51920151974554, 2.5066285851525696)
+    den = (0, 24, 50, 35, 10, 1)
+
+    def poly(p):
+        if z > 1:
+            p = p[::-1]
+            w, w2 = 1 / z, 1 / (z*z)
+        else:
+            w, w2 = z, z*z
+        odd = (np.float32(p[5]) * w2 + p[3]) * w2 + p[1]
+        even = (np.float32(p[4]) * w2 + p[2]) * w2 + p[0]
+        return odd * w + even
+
+    return poly(num) / poly(den)
+
+
+def _ibeta_step32(a, b, x, y):
+    """I_x(a,b) - I_x(a+20,b) by the beta recurrence (Boost's ibeta_a_step)."""
+    f = np.float32
+    g = 0.9284561350941658
+    c = a + b
+    ag, bg, cg = a + f(g), b + f(g), c + f(g)
+    r = _lanczos24(c) / (_lanczos24(a) * _lanczos24(b))
+    r *= np.sqrt(bg / f(_math.e))
+    r *= np.sqrt(ag / cg)
+    u, v = (x*b - y*a - y*f(g)) / ag, (y*a - x*b - x*f(g)) / bg
+    if min(abs(u), abs(v)) < 0.2:
+        r *= f(_math.exp(a * f(_math.log1p(u)))) if abs(u) < 0.1 else f(_math.pow(x*cg/ag, a))
+        r *= f(_math.exp(b * f(_math.log1p(v)))) if abs(v) < 0.1 else f(_math.pow(y*cg/bg, b))
+    else:
+        r *= f(_math.pow(x*cg/ag, a)) * f(_math.pow(y*cg/bg, b))
+    total = term = f(1)
+    for i in range(19):
+        term *= (c + i) * x / (a + i + 1)
+        total += term
+    return (r / a) * total
+
+
+def _ibeta_half32(a, x, y, invert):
+    """I_x(a,1/2) at x > 0.7. Shift a into the range for the large-a expansion."""
+    f = np.float32
+    b = f(0.5)
+    step = f(0)
+    if a < 15:
+        step = _ibeta_step32(a, b, x, y)
+        a += 20
+    # DiDonato and Morris BGRAT (Boost's beta_small_b_large_a_series).
+    # Add the terms to the existing sum individually, in the working precision.
+    t = a + (b - 1) / 2
+    lx = f(_math.log1p(-y))
+    u = -t * lx
+    h = f(_math.pow(u, b)) * f(_math.exp(-u)) / f(_math.gamma(b))
+    if h <= np.finfo(f).tiny:
+        return 1 - step if invert else step
+    ag = a + f(1.4284561350941658) - 0.5
+    ratio = f(_math.exp((0.5 - a) * f(_math.log1p(b / ag))))
+    ratio *= _lanczos24(a, False) / _lanczos24(a + b, False)
+    ratio *= f(_math.pow(f(_math.e) / (ag + b), b))
+    prefix = h / ratio / f(_math.pow(t, b))
+    # Q(1/2, u) = erfc(sqrt(u)). Boost evaluates z*erfcx(z) and exp(-z*z)/z separately.
+    z = np.sqrt(u)
+    j = f(_sc.erfcx(float(z)) * float(z)) * (f(_math.exp(-z*z)) / z) / h
+    total = (step - 1 if invert else step) + prefix * j
+    p = [f(1)]
+    power = f(1)
+    n = 1
+    while True:
+        z = b + 2 * (n-1)
+        j = (z * (z+1) * j + (u + z + 1) * power) / (4 * t * t)
+        coeff = sum((m*b - n) * p[n-m] / _math.factorial(2*m+1) for m in range(1, n)) / n
+        p.append(coeff + (b-1) / _math.factorial(2*n+1))
+        term = prefix * p[n] * j
+        total += term
+        if not abs(term) > abs(total) * 2**-23:
+            return -total if invert else total
+        power *= (lx/2)**2
+        n += 1
+
+
+def _ibeta32(a, b, x, invert):
+    """The float32 incomplete beta in Boost's Student and F tails. Sum the small-argument series
+    from -1 for the complement. For small b and moderate a, step a up before the remaining tail
+    (Boost.Math beta.hpp, ibeta_series and ibeta_a_step)."""
+    f = np.float32
+    y = 1 - x
+    if x == 0 or x == 1:
+        return y if invert else x
+    if a == b == 0.5:
+        return f(_math.asin(np.sqrt(y if invert else x))) / f(_math.pi/2)
+    if a == 1:
+        a, b, x, y, invert = b, a, y, x, not invert
+    if b == 1:
+        if a == 1:
+            return y if invert else x
+        if y < 0.5:
+            z = a * f(_math.log1p(-y))
+            return -f(_math.expm1(z)) if invert else f(_math.exp(z))
+        if invert and (abs(a * (x - 1)) < 0.5 or a < 0.2):
+            return -f(_math.expm1(a * f(_math.log(x))))
+        t = f(_math.pow(x, a))
+        return 1 - t if invert else t
+    if x > 0.5:
+        a, b, x, y, invert = b, a, y, x, not invert
+    g = 0.9284561350941658
+    if a < 1 and b > 1 and not (x < 0.1 and (b * x)**a <= 0.7):
+        a, b, x, y, invert = b, a, y, x, not invert
+    c = a + b
+    if b == 0.5 and x > 0.7:
+        return _ibeta_half32(a, x, y, invert)
+    if (a < 1 or b < 1) and x <= 0.7:
+        ag, bg, cg = [f(float(z) + g) for z in (a, b, c)]
+        r = _lanczos24(c) / (_lanczos24(a) * _lanczos24(b))
+        if a * b < bg * 10:
+            r *= f(_math.exp((b - 0.5) * f(_math.log1p(a / bg))))
+        else:
+            r *= f(_math.pow(cg / bg, b - 0.5))
+        r *= f(_math.pow(x * cg / ag, a))
+        r *= np.sqrt(ag / f(_math.e))
+        total = f(-1 if invert else 0)
+        if r < np.finfo(f).tiny:
+            return f(1 if invert else 0)
+        k = 0
+        while True:
+            term = r / (a + k)
+            total += term
+            if not abs(term) > abs(total) * 2**-23:
+                return -total if invert else total
+            k += 1
+            r *= (k - b) * x / k
+    if x > 0.5:
+        a, b, x, invert = b, a, y, not invert
+    fn = _sc.betaincc if invert else _sc.betainc
+    return f(fn(float(a), float(b), float(x)))
+
+
+def _stdtr32(df, t):
+    f = np.float32
+    if not _math.isfinite(t) or t == 0:
+        return f(0.5 if t == 0 else int(t > 0))
+    if df > 1 / np.finfo(f).eps:
+        return f(_sc.ndtr(float(t)))
+    t2 = t * t
+    if df > 2 * t2:
+        p = _ibeta32(f(0.5), df / 2, t2 / (df + t2), True) / 2
+    else:
+        p = _ibeta32(df / 2, f(0.5), df / (df + t2), False) / 2
+    return 1 - p if t > 0 else p
+
+
 def _stdtr(df, t):
-    """scipy.special.stdtr(df, t), t's cdf, elementwise in the result type (computed in float64, as SciPy's
-    float32 loop); NaN where df <= 0"""
+    """scipy.special.stdtr(df, t), t's cdf, elementwise in the result type; NaN where df <= 0"""
     import scipy.stats as st
     t = np.asarray(t)
     df = np.asarray(df)
@@ -572,19 +726,13 @@ def _stdtr(df, t):
     flat_t, flat_d, flat_o = tt.reshape(-1), dd.reshape(-1), out.reshape(-1)
     for k in range(flat_o.size):
         tv, dv = float(flat_t[k]), float(flat_d[k])
-        flat_o[k] = _NAN if (dv <= 0 or tv != tv or dv != dv) else float(st.t.cdf(tv, dv))
+        if dv <= 0 or tv != tv or dv != dv:
+            flat_o[k] = _NAN
+        elif dt == np.float32:
+            flat_o[k] = _stdtr32(np.float32(dv), np.float32(tv))
+        else:
+            flat_o[k] = float(st.t.cdf(tv, dv))
     return _sq(out)
-
-
-def _alt_p(st_dist, stat, alternative, *args):
-    """a test statistic's p-value under st_dist for the alternative, each tail directly"""
-    if alternative == "two-sided":
-        return 2 * st_dist.sf(abs(stat), *args)
-    if alternative == "greater":
-        return st_dist.sf(stat, *args)
-    if alternative == "less":
-        return st_dist.cdf(stat, *args)
-    raise ValueError("alternative must be 'less', 'greater' or 'two-sided'")
 
 
 def _blas_dot(a, b):
@@ -1321,12 +1469,11 @@ def ttest_ind(a, b, axis=0, equal_var=True, nan_policy="propagate", permutations
         nd = max(np.ndim(a), np.ndim(b), 1)
         if not -nd <= axis < nd:
             raise AxisError("`axis` is out of bounds for array of dimension %d" % nd)
-    if axis is None or (np.ndim(a) <= 1 and np.ndim(b) <= 1):
-        return _ttest_ind_1d(np.asarray(a, dtype=float).reshape(-1), np.asarray(b, dtype=float).reshape(-1),
-                             equal_var, nan_policy, alternative)
+    pa, pb = _promote_float(a, b)
+    if axis is None or (pa.ndim <= 1 and pb.ndim <= 1):
+        return _ttest_ind_1d(pa.reshape(-1), pb.reshape(-1), equal_var, nan_policy, alternative)
     # (n-d samples: one test a slice along axis, as SciPy's: the samples left-padded with dimensions of length 1 to
     # the same rank first, then the axis taken, then the other dimensions broadcast against each other)
-    pa, pb = np.asarray(a, dtype=float), np.asarray(b, dtype=float)
     pa = pa.reshape((1,) * (nd - pa.ndim) + pa.shape)
     pb = pb.reshape((1,) * (nd - pb.ndim) + pb.shape)
     xa, shape_a = _array(pa, axis)
@@ -1341,51 +1488,49 @@ def ttest_ind(a, b, axis=0, equal_var=True, nan_policy="propagate", permutations
     rb = xb.reshape(int(np.prod(shape)), xb.shape[-1])
     res = [_ttest_ind_1d(x, y, equal_var, nan_policy, alternative) for x, y in zip(ra, rb)]
     def field(get):
-        return np.array([float(get(r_)) for r_ in res], dtype=float).reshape(shape)
+        return np.array([get(r_) for r_ in res], dtype=pa.dtype).reshape(shape)
     return TtestResult(field(lambda r_: r_[0]), field(lambda r_: r_[1]), field(lambda r_: r_._df),
                        field(lambda r_: r_._estimate), field(lambda r_: r_._se), alternative)
 
 
 def _ttest_ind_1d(x, y, equal_var, nan_policy, alternative):
-    import scipy.stats as st
+    f = x.dtype.type
     for v in (x, y):
         if np.any(v != v) and nan_policy == "raise":
             raise ValueError("The input contains nan values")
     if nan_policy == "omit":
         x, y = x[x == x], y[y == y]
     n1, n2 = x.size, y.size
-    nan = np.float64(_NAN)
+    nan = f(_NAN)
     # (an empty sample, or a NaN under nan_policy 'propagate': every result undefined, as SciPy's)
     if n1 == 0 or n2 == 0 or (nan_policy == "propagate" and (bool(np.any(x != x)) or bool(np.any(y != y)))):
         if alternative not in ("two-sided", "less", "greater"):
             raise ValueError("alternative must be 'less', 'greater' or 'two-sided'")
         return TtestResult(nan, nan, nan, nan, nan, alternative)
-    m1, m2 = np.float64(np.mean(x)), np.float64(np.mean(y))
-    # (SciPy's: the second moment times n/(n-1), NaN for one sample; the arithmetic below IEEE's, in float64)
-    v1 = np.float64(np.var(x, ddof=1)) if n1 > 1 else nan
-    v2 = np.float64(np.var(y, ddof=1)) if n2 > 1 else nan
-    f1, f2 = np.float64(n1), np.float64(n2)
+    m1, m2 = np.mean(x), np.mean(y)
     with np.errstate(divide="ignore", invalid="ignore"):
+        v1, v2 = _var(x, 1), _var(y, 1)
+        f1, f2 = f(n1), f(n2)
         if equal_var:
             # (a sample of one adds no squared deviations: its (n - 1) v is 0, so the pooled variance is defined)
             if n1 == 1:
-                v1 = np.float64(0.0)
+                v1 = f(0.0)
             if n2 == 1:
-                v2 = np.float64(0.0)
+                v2 = f(0.0)
             df = f1 + f2 - 2.0
             svar = ((f1 - 1) * v1 + (f2 - 1) * v2) / df
-            se = np.sqrt(svar * (1.0 / f1 + 1.0 / f2))
+            se = np.sqrt(svar * (1.0 / n1 + 1.0 / n2))
         else:
             vn1, vn2 = v1 / f1, v2 / f2
             df = (vn1 + vn2) ** 2 / (vn1 ** 2 / (f1 - 1) + vn2 ** 2 / (f2 - 1))
             # (an undefined df: both variances zero, where df doesn't matter; SciPy's 1)
             if df != df:
-                df = np.float64(1.0)
+                df = f(1.0)
             se = np.sqrt(vn1 + vn2)
         d = m1 - m2
         t = d / se
-    p = np.float64(_alt_p(st.t, float(t), alternative, float(df))) if t == t else nan
-    return TtestResult(np.float64(t), p, np.float64(df), np.float64(d), np.float64(se), alternative)
+    p = _get_pvalue(t, lambda v: _stdtr(df, v), lambda v: _stdtr(df, -v), alternative)
+    return TtestResult(t, p, df, d, se, alternative)
 
 
 # ------------------------------------------------------------------ k-sample variance tests
@@ -1824,7 +1969,18 @@ def _fdtrc(dfn, dfd, x):
         out[xf == _INF] = 0.0
         fin = (xf >= 0) & (xf < _INF)
         if np.any(fin):
-            out[fin] = st.f.sf(xf[fin], n, d)
+            if x.dtype == np.float32:
+                a, b = np.float32(n), np.float32(d)
+                vals = []
+                for v in x[fin]:
+                    ax = a * v
+                    if ax > b:
+                        vals.append(_ibeta32(b / 2, a / 2, b / (b + ax), False))
+                    else:
+                        vals.append(_ibeta32(a / 2, b / 2, ax / (b + ax), True))
+                out[fin] = vals
+            else:
+                out[fin] = st.f.sf(xf[fin], n, d)
     out = out.astype(np.float32 if x.dtype == np.float32 else np.float64)
     return _sq(out)
 
@@ -2184,30 +2340,39 @@ def fisher_exact(table, alternative=None, *, method=None):
     return SignificanceResult(oddsratio, pvalue)
 
 
+def _jarque_bera(x, axis=-1):
+    x, = _promote_float(x)
+    diff = x - _xp_mean(x, axis=-1, keepdims=True)
+    s, k = _skew(diff), _kurtosis(diff)
+    n = np.asarray(x.shape[-1], dtype=x.dtype)
+    jb = n / 6 * (s**2 + k**2 / 4)
+    return _sq(jb), _chdtrc(np.asarray(2., dtype=x.dtype), jb)
+
+
 def jarque_bera(x, *, axis=None, nan_policy="propagate", keepdims=False):
-    """the Jarque-Bera statistic n/6 (S^2 + K^2/4) (the biased skewness and excess kurtosis) and its p-value,
-    chi-squared's upper tail on 2 degrees of freedom, as SciPy's"""
-    import scipy.stats as st
-    if keepdims:
-        raise NotImplementedError("scipy.stats.jarque_bera: keepdims=True is not supported in Sagebrush")
-    arr = np.asarray(x, dtype=float)
-    arr = arr.reshape(-1) if axis is None else arr
-    if axis is not None and arr.ndim > 1:
-        raise NotImplementedError("scipy.stats.jarque_bera: an axis of a 2-d array is not supported in Sagebrush")
-    r = _rows(arr.reshape(-1), (), nan_policy)[0]
-    if r.size == 0:
-        raise ValueError("At least one observation is required.")
-    n, mean, m2, m3, m4 = _moments(r)
-    s = m3 / m2 ** 1.5 if m2 > 0 else _NAN
-    kk = m4 / (m2 * m2) - 3 if m2 > 0 else _NAN
-    jb = n / 6.0 * (s * s + kk * kk / 4.0)
-    return SignificanceResult(np.float64(jb), np.float64(st.chi2.sf(jb, 2)))
+    """The Jarque-Bera statistic n/6 (S^2 + K^2/4) and its chi-squared upper tail, as SciPy's."""
+    return _axis_nan_policy(_jarque_bera, SignificanceResult, [x], {}, axis, nan_policy, keepdims)
 
 
 def describe(a, axis=0, ddof=1, bias=True, nan_policy="propagate"):
     """(nobs, (min, max), mean, variance (ddof), skewness, kurtosis (Fisher's)), as SciPy's"""
     _check_nan_policy(nan_policy)
-    x = np.asarray(a, dtype=float)
+    # The array storage may refuse int64 values not exactly representable as doubles.
+    # For a scalar reduction we can still take exact extrema before converting the moments.
+    extrema = None
+    try:
+        x = np.asarray(a)
+    except NotImplementedError:
+        raw = np.asarray(a, dtype=object)
+        if raw.ndim > 1 and axis is not None:
+            raise
+        values = raw.reshape(-1).tolist()
+        if not all(isinstance(v, (int, np.integer)) for v in values):
+            raise
+        lo, hi = min(values), max(values)
+        integer = np.uint64 if lo >= 0 and hi >= 2**63 else np.int64
+        extrema = integer(lo), integer(hi)
+        x = np.asarray(a, dtype=float)
     nan = bool(np.any(x != x))
     if nan and nan_policy == "raise":
         raise ValueError("The input contains nan values")
@@ -2221,46 +2386,105 @@ def describe(a, axis=0, ddof=1, bias=True, nan_policy="propagate"):
     arr, shape = _array(x, axis)
     if nan and nan_policy == "omit":
         return _describe_masked(arr, shape, ddof, bias)
-    rows = _rows(arr, shape, nan_policy)
-    if any(r.size == 0 for r in rows):
+    if not arr.size:
         raise ValueError("The input must not be empty.")
-    n = np.int64(rows[0].size)
-    mins = _out([float(np.min(r)) for r in rows], shape)
-    maxs = _out([float(np.max(r)) for r in rows], shape)
-    means = _out([float(np.mean(r)) for r in rows], shape)
-    vars_ = _out([_var(r, ddof) for r in rows], shape)
-    sk = skew(arr.reshape(-1) if axis is None else np.moveaxis(arr, -1, 0), axis=0, bias=bias, nan_policy=nan_policy)
-    ku = kurtosis(arr.reshape(-1) if axis is None else np.moveaxis(arr, -1, 0), axis=0, bias=bias, nan_policy=nan_policy)
+    n = np.int64(arr.shape[-1])
+    mins, maxs = extrema if extrema is not None else (np.min(arr, axis=-1), np.max(arr, axis=-1))
+    arr, = _promote_float(arr)
+    means = np.mean(arr, axis=-1)
+    vars_ = _var(arr, ddof)
+    sk, ku = _skew(arr, bias=bias), _kurtosis(arr, bias=bias)
     return DescribeResult(n, (mins, maxs), means, vars_, sk, ku)
 
 
 def _var(r, ddof):
-    """SciPy's describe variance: the second central moment times n / (n - ddof), so a ddof of n is inf (nan
-    for a constant slice) and a larger ddof is negative (-0.0 for a constant slice)"""
-    m2 = float(np.mean((r - np.mean(r)) ** 2))
-    if ddof == 0:
-        return m2
-    n = r.size
-    return m2 * (n / (n - ddof) if n != ddof else _INF)
+    """SciPy's second moment times n/(n-ddof), with both operations in the sample dtype."""
+    m2 = _moment(r, 2, np.mean(r, axis=-1, keepdims=True))
+    if ddof:
+        n = np.asarray(r.shape[-1], dtype=r.dtype)
+        m2 = m2 * (n / (n - ddof))
+    return _sq(m2)
+
+
+class MaskedArray:
+    """The masked extrema returned by describe. Keep the data (including the reduction identities)
+    separate from the mask so callers can choose a fill value or convert to an ordinary array."""
+    def __init__(self, data, mask):
+        self.data = np.asarray(data)
+        self.mask = _sq(np.asarray(mask, dtype=bool))
+        self.fill_value = np.float64(1e20)
+        self.shape, self.dtype = self.data.shape, self.data.dtype
+        self.ndim, self.size = self.data.ndim, self.data.size
+
+    def __array__(self, dtype=None, copy=None):
+        return np.asarray(self.data, dtype=dtype, copy=copy)
+
+    def astype(self, dtype):
+        return MaskedArray(self.data.astype(dtype), np.asarray(self.mask).copy())
+
+    def filled(self, fill_value=None):
+        if fill_value is None:
+            fill_value = self.fill_value
+        return np.where(self.mask, self.dtype.type(fill_value), self.data)
+
+    def tolist(self):
+        def convert(data, mask):
+            if isinstance(mask, list):
+                return [convert(v, m) for v, m in zip(data, mask)]
+            return None if mask else data
+        return convert(self.data.tolist(), self.mask.tolist())
+
+    def __getitem__(self, key):
+        v, m = self.data[key], np.asarray(self.mask)[key]
+        if isinstance(v, np.ndarray):
+            return MaskedArray(v, m)
+        return MaskedConstant() if m else v
+
+    def __float__(self):
+        return float(self.filled(np.nan))
+
+    def __str__(self):
+        if self.ndim == 0:
+            return "--" if self.mask else str(self.data[()])
+        return np.array2string(np.where(self.mask, "--", self.data.astype(str)), formatter={"all": str})
+
+    def __repr__(self):
+        if self.ndim == 0:
+            value = "--" if self.mask else np.array2string(self.data)
+            dtype = ",\n            dtype=%s" % self.dtype if self.mask or self.dtype != np.float64 else ""
+            fill = str(self.fill_value) if self.dtype == np.float64 else repr(self.fill_value)
+            return "masked_array(data=%s,\n             mask=%s,\n       fill_value=%s%s)" % (
+                value, self.mask, fill, dtype)
+        return "masked_array(data=%s, mask=%s, fill_value=%s)" % (self, self.mask, self.fill_value)
+
+
+class MaskedConstant(MaskedArray):
+    def __init__(self):
+        super().__init__(0., True)
+
+    def __str__(self):
+        return "--"
 
 
 def _describe_masked(arr, shape, ddof, bias):
     """describe of a sample with NaNs under nan_policy='omit', as SciPy's: scipy.stats.mstats.describe of the
     NaNs masked. Each slice has its own count. A constant slice (m2 at most (1e-15 mean)^2, NumPy's resolution)
     has skewness 0 and kurtosis -3, corrected (bias=False) only where it isn't constant and n > 2 (skewness) or
-    n > 3 (kurtosis). What SciPy masks (a slice with no values; a variance of count <= ddof) is nan here: Sagebrush
-    has no masked arrays. A scalar result (a 1-d sample, or axis=None) is masked only where count - ddof is 0, as
-    numpy.ma's: below it, the sum of squares divided by count - ddof."""
-    nobs, mins, maxs, means, vars_, sks, kus = [], [], [], [], [], [], []
-    for r in _rows(arr, shape, "omit"):
+    n > 3 (kurtosis). The extrema retain their masks. A masked mean, variance
+    or higher moment is represented by nan. A scalar variance (a 1-d sample, or axis=None) is masked only
+    where count - ddof is 0, as numpy.ma's: below it, the sum of squares divided by count - ddof."""
+    invalid = ~np.isfinite(arr)
+    mask = np.all(invalid, axis=-1)
+    mins = MaskedArray(np.min(np.where(invalid, np.inf, arr), axis=-1), mask)
+    maxs = MaskedArray(np.max(np.where(invalid, -np.inf, arr), axis=-1), mask)
+    nobs, means, vars_, sks, kus = [], [], [], [], []
+    for r in _rows(np.where(invalid, np.nan, arr).astype(float), shape, "omit"):
         n = r.size
         nobs.append(n)
         if n == 0:
-            for out in (mins, maxs, means, vars_, sks, kus):
+            for out in (means, vars_, sks, kus):
                 out.append(_NAN)
             continue
-        mins.append(float(np.min(r)))
-        maxs.append(float(np.max(r)))
         _, mean, m2, m3, m4 = _moments(r)
         means.append(mean)
         if n - ddof > 0:
@@ -2285,7 +2509,7 @@ def _describe_masked(arr, shape, ddof, bias):
         sks.append(sk)
         kus.append(ku - 3)
     n_out = np.array(nobs, dtype=np.int64).reshape(shape)
-    return DescribeResult(n_out[()] if n_out.ndim == 0 else n_out, (_out(mins, shape), _out(maxs, shape)),
+    return DescribeResult(n_out[()] if n_out.ndim == 0 else n_out, (mins, maxs),
                           _out(means, shape), _out(vars_, shape), _out(sks, shape), _out(kus, shape))
 
 
@@ -2405,16 +2629,22 @@ AxisError = np.exceptions.AxisError
 
 class DegenerateDataWarning(RuntimeWarning):
     """SciPy's warning for data a method can't use (scipy.stats.DegenerateDataWarning)"""
+    def __init__(self, msg=None):
+        self.args = ("Degenerate data encountered; results may not be reliable." if msg is None else msg,)
 
 
 class ConstantInputWarning(DegenerateDataWarning):
     """SciPy's warning that an input is constant, so that a correlation is not defined
     (scipy.stats.ConstantInputWarning)"""
+    def __init__(self, msg=None):
+        self.args = ("All values in data are exactly equal; results may not be reliable." if msg is None else msg,)
 
 
 class NearConstantInputWarning(DegenerateDataWarning):
     """SciPy's warning that an input is nearly constant, so that a correlation may be inaccurate
     (scipy.stats.NearConstantInputWarning)"""
+    def __init__(self, msg=None):
+        self.args = ("All values in data are nearly equal; results may not be reliable." if msg is None else msg,)
 
 
 def _vectorized(statistic):
