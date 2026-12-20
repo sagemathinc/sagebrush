@@ -1001,7 +1001,7 @@ ok(/budget: async \(\) => \(await vm\.capacity\(\)\)\.dayUsdLeft/.test(readFileS
       await p3;
       ok(trained === 0 && guards >= 2, `a train whose guard was removed while the lanes drained isn't run (${trained} runs, ${guards} guard reads)`);
     }
-    // (tests6 on #6537: the guard true at the first ask, a throw at the re-ask after the drain: the train doesn't run)
+    // (the test review on #6537: the guard true at the first ask, a throw at the re-ask after the drain: the train doesn't run)
     {
       S.resetRulesState();
       const ps = [pr(175), pr(176)];
@@ -1272,7 +1272,7 @@ ok(/budget: async \(\) => \(await vm\.capacity\(\)\)\.dayUsdLeft/.test(readFileS
       const mW = mk();
       const rW2 = await S.runReplay({ out }, mW.d, write({ ...head, usd_cap: 3 * R - 0.01 }, [1, 2, 3, 4]), { log: () => {} });
       ok(mW.most() === 2 && rW2.ran === 3, `what's left of usd_cap holds the heads in flight at their reserve: 2 at once under a cap just short of 3 (${mW.most()}, ${rW2.ran} run)`);
-      // (cx16 on #10395: a head that ends while another lane's read is pending frees its reserve, but that read may not
+      // (the replay review on #10395: a head that ends while another lane's read is pending frees its reserve, but that read may not
       //  have its spend: the lane reads again, so with one reserve's room only the first head starts, for the window cap
       //  and for the day's budget alike)
       for (const which of ["window", "day"]) {
@@ -1292,7 +1292,7 @@ ok(/budget: async \(\) => \(await vm\.capacity\(\)\)\.dayUsdLeft/.test(readFileS
         const rX = await S.runReplay({ out }, dX, fX, { log: () => {} });
         ok(events.filter((e) => e.startsWith("start")).length === 1 && spent <= R, `${which}: a head ending during another lane's read doesn't let a second head pass the cap (${events.join(" ")}, $${spent}, ${rX.stopped})`);
       }
-      // (sec2 on #10395: a spend that isn't a finite number fails closed, as a failed read: none starts, not done)
+      // (the security review on #10395: a spend that isn't a finite number fails closed, as a failed read: none starts, not done)
       for (const v of [NaN, undefined, "3", Infinity]) {
         const mNaN = mk({ d: { spentSince: async () => v } });
         const fNaN = write(head, [31, 32]);
@@ -1314,7 +1314,7 @@ ok(/budget: async \(\) => \(await vm\.capacity\(\)\)\.dayUsdLeft/.test(readFileS
       const r3 = await S.runReplay({ out }, d3, f3, { log: () => {} });
       ok(JSON.stringify([...started].sort()) === "[1,2,3]" && r3.ran === 2 && r3.failed === 1 && existsSync(join(dR, S.REPLAY_DONE(S.readReplay(f3).sha256))), `two lanes, three pins: each started once, none past the end; a failing head is counted and the list still finishes (${started})`);
       // (the window's spend is the ledger's since the list first started (spentSince), so a restart and a new day both
-      //  keep it; and a restart resumes after the heads already started (cx16 on #9917))
+      //  keep it; and a restart resumes after the heads already started (the replay review on #9917))
       const fR = write({ ...head, usd_cap: 10, max_runs: 2, lanes: 1 }, [1, 2]);
       let spentR = 0, deploy = false;
       const starts = [], sinceSeen = [];
@@ -1422,7 +1422,7 @@ ok(/budget: async \(\) => \(await vm\.capacity\(\)\)\.dayUsdLeft/.test(readFileS
       const rD2 = await S.runReplay({ out }, dD, fD, { log: () => {} });
       ok(startsD.join() === "5,6" && /deploy/.test(rD1.stopped ?? "") && /cap/.test(rD2.stopped ?? ""), `restart before the cap: the spend before it still counts, so the third head doesn't start (starts ${startsD}, ${rD2.stopped})`);
       // (a spend read that fails mid-list: no new head, the head in flight finishes before runReplay returns, not done
-      //  (cx16 on #9917))
+      //  (the replay review on #9917))
       const fE = write({ ...head, lanes: 2 }, [8, 9, 10]);
       let readsE = 0, inFlightE = 0, finishedE = 0;
       const dE = { workers: 64, budget: async () => 1000, newestImage: async () => head.image, spentSince: async () => { if (++readsE === 3) throw new Error("capacity read failed"); return 0; },
@@ -1430,7 +1430,7 @@ ok(/budget: async \(\) => \(await vm\.capacity\(\)\)\.dayUsdLeft/.test(readFileS
       const rE = await S.runReplay({ out }, dE, fE, { log: () => {} });
       ok(inFlightE === 0 && finishedE === 2 && /read failed/.test(rE.stopped ?? "") && !existsSync(join(dR, S.REPLAY_DONE(S.readReplay(fE).sha256))), `a failed spend read: no new head, the started ones finish before it returns (${finishedE} finished, ${inFlightE} in flight), not done`);
       // (the fan-out order: two lanes' first reads, the second one fails while the first is still awaiting; neither lane
-      //  starts a head after the failure (cx16 on #9917))
+      //  starts a head after the failure (the replay review on #9917))
       const fF = write({ ...head, lanes: 2 }, [11, 12, 13]);
       const events = [];
       let callsF = 0;

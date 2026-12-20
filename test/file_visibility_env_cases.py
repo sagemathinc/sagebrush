@@ -1,5 +1,5 @@
 # open(F, M).write(S) where reading a name runs user code: every lookup, in
-# order, with whether F's file exists when it happens (astra2's probe); a
+# order, with whether F's file exists when it happens (the correctness review's probe); a
 # site there declines before any read, so python3 and Sagebrush print the
 # same lines (test/file-once.test.ts).
 import builtins, os, tempfile

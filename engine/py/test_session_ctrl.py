@@ -82,7 +82,7 @@ n = len(k.calls)
 exits[0]()  # (already retired: it returns before step (0), so nothing is ignored)
 check(len(k.calls) == n, "a second removal does nothing")
 
-# astra2's failed-removal witness (CORR-WIN-EXIT-1): installation succeeds, removal returns 0. The routine
+# the correctness review's failed-removal witness (CORR-WIN-EXIT-1): installation succeeds, removal returns 0. The routine
 # stays recorded as installed, the failure is reported with its error, and a retry really retries
 fresh()
 
@@ -109,7 +109,7 @@ finally:
     signal.signal(signal.SIGINT, old)
 check(exit_now(exits[0]) is True and k.calls[-1] == (r, False) and k.calls.count((r, False)) == 2 and S._CTRL == [] and S._RETIRED == [r], "a retry really retries, and then retires it")
 
-# astra2's paused-callback/exit control (CORR-WIN-EXIT-2): a callback paused inside its conversion; exit closes,
+# the correctness review's paused-callback/exit control (CORR-WIN-EXIT-2): a callback paused inside its conversion; exit closes,
 # waits for it, and only then unregisters; a callback entering after closing converts nothing
 import threading
 import time
@@ -148,7 +148,7 @@ try:
 finally:
     S._raise_sigint = real_raise
 
-# astra2's real-conversion control (CORR-WIN-EXIT-2, grader WIN-EXIT-G1): the worker's own _HOLD handler on SIGINT,
+# the correctness review's real-conversion control (CORR-WIN-EXIT-2, the test review's WIN-EXIT-G1): the worker's own _HOLD handler on SIGINT,
 # a callback paused inside its conversion until exit has closed the routine, then released to deliver a REAL SIGINT
 # during the drain, with remove() running on the main thread as atexit does: the cleanup still completes
 fresh()
@@ -187,7 +187,7 @@ finally:
 check(escaped is None and ok is True and k.calls[-1] == (r, False) and S._CTRL == [] and S._RETIRED == [r] and reports == [],
       "a real SIGINT delivered during the drain under the worker's handler: no KeyboardInterrupt out of the exit, unregistered and retired (%r, %s, %s)" % (escaped, k.calls[-1][1], reports))
 
-# astra2's setter shim: a real SIGINT arrives just before step (0) takes effect (the setter raises KeyboardInterrupt
+# the correctness review's setter shim: a real SIGINT arrives just before step (0) takes effect (the setter raises KeyboardInterrupt
 # once): the cleanup still completes, from (0) again, and nothing escapes
 fresh()
 k, exits, reports = Kernel(), [], []
@@ -215,7 +215,7 @@ finally:
 check(escaped is None and ok is True and len(hits) == 2 and k.calls[-1] == (r, False) and S._RETIRED == [r] and exits[0].state.closing and reports == [],
       "a KeyboardInterrupt at step (0): the cleanup starts again and completes, unregistered and retired, nothing escapes (%r, %s)" % (escaped, hits))
 
-# astra2's exhaustion control: _RETRIES + 1 KeyboardInterrupts at step (0): nothing escapes, the exhaustion is reported,
+# the correctness review's exhaustion control: _RETRIES + 1 KeyboardInterrupts at step (0): nothing escapes, the exhaustion is reported,
 # and the routine is left installed (in _CTRL, so alive), not unregistered, not retired
 fresh()
 k, exits, reports = Kernel(), [], []
@@ -242,7 +242,7 @@ finally:
 check(escaped is None and ok is False and len(hits) == S._RETRIES and S._CTRL == [r] and S._RETIRED == [] and k.calls == [(r, True)]
       and len(reports) == 1 and "gave up" in reports[0], "retries exhausted (%d interruptions): nothing escapes, reported, the routine left installed and alive (%r, %s)" % (S._RETRIES + 1, escaped, reports))
 
-# grader's G-R6-1: a KeyboardInterrupt between leaving _CTRL and joining _RETIRED (a _CTRL whose remove raises once):
+# the test review's G-R6-1: a KeyboardInterrupt between leaving _CTRL and joining _RETIRED (a _CTRL whose remove raises once):
 # the retry finishes, and the routine is in _RETIRED (kept alive), never in neither list
 fresh()
 

@@ -43,11 +43,15 @@ let pinFails = 0;
 }
 
 const driver = String.raw`
-import ast, json, sys, types
+import ast, asyncio, json, sys, types
 code = types.ModuleType("pyodide.code")
 code.CodeRunner = object
+ffi = types.ModuleType("pyodide.ffi")
+ffi.can_run_sync = lambda: True
+ffi.run_sync = asyncio.run
 sys.modules["pyodide"] = types.ModuleType("pyodide")
 sys.modules["pyodide.code"] = code
+sys.modules["pyodide.ffi"] = ffi
 ns = {}
 exec(sys.stdin.read(), ns)
 
@@ -67,6 +71,42 @@ def value(src, key="k", g=None):
     exec(compile(tree, "<cell>", "exec"), g)
     return eval(compile(ast.Expression(last.value), "<cell>", "eval"), g) if last else None
 
+# Run the helper itself, including the empty sanitized key of cell "_".
+class Runner:
+    def __init__(self, code, filename, *, flags):
+        self.ast = ast.parse(code, filename)
+        self.flags = flags
+    def compile(self):
+        self.code = compile(self.ast, "<cell>", "exec", flags=self.flags)
+    async def run_async(self, g):
+        pending = eval(self.code, g)
+        if pending is not None:
+            await pending
+ns["CodeRunner"] = Runner
+ns["G"] = {}
+def reactive_run(code, key):
+    return asyncio.run(ns["run"](code, key, bool(key), [], {}, None))
+hint = "a reactive notebook has no Out[]/_N"
+assert reactive_run("import asyncio; result = await asyncio.sleep(0, result=42)", "c0")[0] == ""
+assert ns["G"]["result"] == 42
+assert reactive_run("def f(): return _i2", "c1")[0] == ""
+kind, text = reactive_run("f()", "c2")
+assert kind == "error" and "NameError: name '_i2' is not defined" in text and hint in text and "_c1_i2" not in text, text
+kind, text = reactive_run("Out[1]", "")
+assert kind == "error" and "NameError: name 'Out' is not defined" in text and hint in text, text
+for name in ("Out", "In", "_1", "_i22", "_i", "Other"):
+    try:
+        value(name)
+    except NameError as e:
+        disp = rename(name)[1]
+        for reactive in (True, False):
+            text = ns["error_text"](e, None, disp, reactive)
+            assert ("a reactive notebook has no Out[]/_N" in text) == (reactive and name not in ("_i", "Other")), text
+    else:
+        raise AssertionError(name)
+assert reactive_run('_1 = "mine"', "c3")[0] == ""
+kind, text = reactive_run("print(_1)", "c4")
+assert kind == "error" and "NameError: name '_1' is not defined" in text and hint not in text, text
 out = {}
 out["kwarg"] = value("def f(_x=0, **kw):\n    return _x\nf(_x=42)")
 out["classattr"] = value("class Limits:\n    _default = 42\ngetattr(Limits, '_default', 0)")

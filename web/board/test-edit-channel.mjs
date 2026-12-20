@@ -10,7 +10,7 @@
 //   (kept for download, with what came after it);
 // - editing ended: without keepUnsaved, dropped; with it, frozen, and the download parses back;
 // - the bound on what is held (LIMIT-9B5-1): counted exactly, Edit paused before it with nothing lost,
-//   resumed below half; a refusal's copy moves without the totals changing (daybreak2's check 1); copies count
+//   resumed below half; a refusal's copy moves without the totals changing (the hardening review's check 1); copies count
 //   until discarded.
 import { EditChannel, EDIT_BOUNDS, diff, diffWithin, utf8Length, inlinePictures, jsonBytes, sameJson } from "./edit-channel.ts";
 import { editState } from "./edit-state.ts";
@@ -325,7 +325,7 @@ const tick = () => new Promise((r) => setTimeout(r, 0));
 const B0 = { nodes: [{ id: "a", text: "a0" }, { id: "b", text: "b0" }] };
 const actOn = (v, text = "user edit") => { const d = JSON.parse(J(v)); d.images = { ...(d.images ?? {}), inew: { w: 1, h: 1 } }; d.nodes[0].text = text; d.nodes[0].image = "inew"; return d; };
 
-// 15. astra's CORR-FRAMEEDIT-1 (1): keepUnsaved while the action's picture is being read: the action kept
+// 15. the correctness review's CORR-FRAMEEDIT-1 (1): keepUnsaved while the action's picture is being read: the action kept
 {
   const p = heldPictures();
   const h = harness(B0, { manual: true, pictures: p.prep });
@@ -342,7 +342,7 @@ const actOn = (v, text = "user edit") => { const d = JSON.parse(J(v)); d.images 
   check(docc?.fields.images?.inew?.src === PNG2, "...its picture's bytes filled in once read: " + J(docc?.fields.images?.inew?.src?.slice(0, 30)));
 }
 
-// 16. astra's CORR-FRAMEEDIT-1 (2): a remote change to b while a's picture is read: only the user's changes sent,
+// 16. the correctness review's CORR-FRAMEEDIT-1 (2): a remote change to b while a's picture is read: only the user's changes sent,
 // and the host keeps both
 {
   const p = heldPictures();

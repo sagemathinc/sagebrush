@@ -73,5 +73,12 @@ const html = (r) => r.chunks.join("");
   check(/class="minipage col-b"[^>]*>.*Again.*class="minipage col-t"/.test(m), "a [t] column in a [b] row: its own class, one line of inline blocks", m.slice(m.indexOf("bcols"), m.indexOf("bcols") + 300));
 }
 
+// ---- a \cite in the title's math, the bibliography on a later frame: its number in each frame's footer (#3607)
+{
+  const h = html(deck("\\usetheme{Madrid}\\title{On $x\\cite{tr}$}\n", "\\begin{frame}Hello\\end{frame}\n\\begin{frame}\\begin{thebibliography}{9}\\bibitem{tr} T.\\end{thebibliography}\\end{frame}"));
+  const shown = h.replace(/<span class="katex-mathml">[\s\S]*?<\/span>(?=<span class="katex-html")/g, "").replace(/<[^>]+>/g, "").replace(/\s+/g, "");
+  check((shown.match(/Onx\[1\]/g) || []).length >= 2 && !shown.includes("[?]"), "a math \\cite in the title: [1] in the footers", shown.slice(0, 300));
+}
+
 console.log(fails.length ? `FAIL: ${fails.length} of ${checks}:\n  ${fails.join("\n  ")}` : `ok: a beamer deck's features, ${checks} checks`);
 process.exit(fails.length ? 1 : 0);

@@ -184,7 +184,7 @@ try {
   await P.ev(`(document.querySelector('#new').click(), true)`);
   await sleep(400);
   const m14 = await mic(P), newDraft = await draftOf(P);
-  await P.ev(`([...document.querySelectorAll('#threads .thread:not(.mirror)')].find((t) => !t.classList.contains('on'))?.click(), true)`);
+  await P.ev(`([...document.querySelectorAll('#threads .thread')].find((t) => !t.classList.contains('on'))?.click(), true)`);
   await sleep(400);
   const back = await draftOf(P);
   ok(m14.pressed === "false" && !/for the first/.test(newDraft) && back.trim() === "first chat for the first", "D14: another chat shown stops listening; what was heard goes to the chat it was spoken for, none to the new one", { m14, newDraft, back });

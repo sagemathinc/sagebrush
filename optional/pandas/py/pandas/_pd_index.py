@@ -9,13 +9,15 @@ r7).
   read_csv budget charges it when built, r7 §E 1a.)
 """
 
+import datetime as _dt
+from datetime import date, datetime
 import math
 
 import numpy as np
 
 from ._pd_errors import unsupported_name, NotInSagebrushYet, context, hint
 from ._pd_column import Column, column_from
-from ._pd_dtypes import is_missing, infer
+from ._pd_dtypes import is_missing, infer, STR, INTS, FLOATS
 from ._pd_datetime import DT, NAT_INT, as_us, is_time, Timestamp, NaT
 
 __all__ = ["Index", "RangeIndex", "DatetimeIndex", "default_index", "ensure_index"]
@@ -169,10 +171,11 @@ class Index(object):
             vals = col._pd_values
             is_list = isinstance(vals, list)
             times = col.dtype is DT
+            typed = col.dtype == "object"
             try:
                 for i in range(len(vals)):
                     v = vals[i] if is_list else (from_key(vals[i].item()) if times else vals[i].item())
-                    key = _key(v)
+                    key = _key(v, typed)
                     old = m.get(key)
                     if old is None:
                         if b is not None:
@@ -196,7 +199,7 @@ class Index(object):
                     b.release(charged)
                 raise
             self._pd_map = m
-        hit = self._pd_map.get(_key(label))
+        hit = self._pd_map.get(_key(label, self._pd_column().dtype == "object"))
         if hit is None:
             raise KeyError(label)
         return hit
@@ -216,7 +219,8 @@ class Index(object):
 
     @property
     def is_unique(self):
-        return len(set(_key(v) for v in self.tolist())) == len(self)
+        typed = self._pd_column().dtype == "object"
+        return len(set(_key(v, typed) for v in self.tolist())) == len(self)
 
     def _pd_take(self, positions):
         return Index(self._pd_column().take(positions), name=self._pd_name)
@@ -225,7 +229,44 @@ class Index(object):
         return Index(self._pd_column().copy(), name=self._pd_name if name is None else name)
 
     def equals(self, other):
-        return isinstance(other, Index) and self.tolist() == other.tolist()
+        if isinstance(other, DatetimeIndex) and not isinstance(self, DatetimeIndex):
+            # (pandas 3.1's: an object index compares as the DatetimeIndex sees it; an empty float one equals an
+            # empty DatetimeIndex, its arrays both empty; any other dtype never does)
+            d = self._pd_column().dtype
+            if d == "object":
+                return other.equals(self)
+            return d in ("float64", "float32") and len(self) == 0 and len(other) == 0
+        if not isinstance(other, Index):
+            return False
+        # (pandas' array_equivalent: label by label, None and a float NaN of any width matching each other, NaT
+        # only NaT; a list's == missed them, a NaN never equal to a NaN, so equal indexes were joined apart)
+        xs, ys = self.tolist(), other.tolist()
+        return len(xs) == len(ys) and all(_same_label(x, y) for x, y in zip(xs, ys))
+
+    def _pd_indexer(self, target):
+        """For each label of target (an Index), its positions here (an int,
+        or a list for a repeated label) or None: a reindex's lookup.  By a
+        DatetimeIndex, an object index of dates (pandas' inferred_type
+        'date': no None or NaN among them) is looked up as a DatetimeIndex,
+        as pandas 3.1 does; another one by its labels as they are, a NaT
+        only matching a NaT (not None or NaN)."""
+        if isinstance(target, DatetimeIndex):
+            times = as_join_times(self, dates_only=True)
+            if times is not None:
+                return times._pd_indexer(target)
+        out = []
+        nat = None
+        for lab in target.tolist():
+            if lab is NaT and isinstance(target, DatetimeIndex):
+                if nat is None:
+                    nat = [i for i, v in enumerate(self.tolist()) if v is NaT]
+                out.append(None if not nat else nat[0] if len(nat) == 1 else nat)
+                continue
+            try:
+                out.append(self._pd_positions(lab))
+            except KeyError:
+                out.append(None)
+        return out
 
     def __repr__(self):
         from ._pd_repr import index_repr
@@ -251,6 +292,21 @@ class Index(object):
         raise TypeError("Index does not support mutable operations")
 
     __hash__ = None
+
+
+def _same_label(x, y):
+    # (two labels at the same position of equal indexes, as array_equivalent compares them: the same object always
+    # (a Decimal or complex NaN, an array); missing ones as _na_equal pairs them (None and a float NaN of any width,
+    # None to the left of a complex NaN, NaT only NaT, a Decimal NaN another); others by ==, one that can't compare
+    # (an array, a signaling NaN) unequal)
+    if x is y:
+        return True
+    if is_missing(x) or is_missing(y):
+        return is_missing(x) and is_missing(y) and _na_equal(x, y)
+    try:
+        return bool(x == y)
+    except (TypeError, ValueError, ArithmeticError):
+        return False
 
 
 def _is_times(data, dtype):
@@ -288,6 +344,114 @@ class DatetimeIndex(Index):
         except (TypeError, ValueError, KeyError):
             # (the label as given, as pandas' KeyError has it)
             raise KeyError(label) from None
+
+    def _pd_scalar_positions(self, label):
+        """The positions of one label looked up alone, as pandas' get_loc:
+        a NaT, None or NaN finds the NaTs (one its row, several their rows),
+        else _pd_positions. Only scalar lookups (.loc[x], s[x], x in index,
+        get_loc) read a missing label as NaT; lists, alignment, drop and the
+        other label checks keep _pd_positions' miss, as pandas does."""
+        if label is None or label is NaT or (isinstance(label, (float, np.floating)) and label != label):
+            try:
+                return Index._pd_positions(self, NaT)
+            except KeyError:
+                raise KeyError(label) from None
+        return self._pd_positions(label)
+
+    def get_loc(self, key):
+        p = self._pd_scalar_positions(key)
+        if isinstance(p, list):
+            raise NotImplementedError("pandas: Index.get_loc of a repeated label is not in Sagebrush's pandas 0.x subset")
+        return p
+
+    def __contains__(self, key):
+        try:
+            self._pd_scalar_positions(key)
+            return True
+        except (KeyError, TypeError):
+            return False
+
+    def equals(self, other):
+        """pandas 3.1's DatetimeIndex.equals: the same times (NaT equal to
+        NaT); an object index is converted first when its labels are all
+        times or dates (pandas' inferred_type 'datetime' or 'date': None
+        only beside times, not dates); an index of another dtype (an empty
+        one too) never equals."""
+        if not isinstance(other, Index):
+            return False
+        if not isinstance(other, DatetimeIndex):
+            if other._pd_column().dtype != "object" or not inferred_times(other.tolist()):
+                return False
+            other = DatetimeIndex(other.tolist())
+        return _times(self) == _times(other)
+
+    def _pd_indexer(self, target):
+        """Index._pd_indexer, the labels taken as pandas 3.1's reindex takes
+        them: a DatetimeIndex's times; all strings parsed as times (none
+        matching when one isn't a time); all times or dates as times;
+        otherwise (a mix) each label as it is, only a time matching."""
+        out = []
+        for us in _target_us(target):
+            if us is None:
+                out.append(None)
+                continue
+            try:
+                out.append(Index._pd_positions(self, from_key(us)))
+            except KeyError:
+                out.append(None)
+        return out
+
+    def _pd_slice_positions(self, start, stop):
+        """The positions of .loc[start:stop], as pandas 3.1's
+        DatetimeIndex.slice_indexer gives them.  Bounds that are strings (or
+        None) on an index that isn't increasing select by value: the times
+        from start's period's first microsecond to stop's period's last, a
+        KeyError unless the index has those very times.  Otherwise each
+        bound is the position of its time (a string's period's first time
+        for start, its last for stop), found by a sorted search where the
+        index lacks it (NaT sorting after every time), on an increasing or
+        decreasing index; a missing bound on another index is a KeyError."""
+        n = len(self)
+        if start is None and stop is None:
+            return list(range(n))
+        vals = _times(self)
+        has_nat = NAT_INT in vals
+        inc = not has_nat and all(vals[i] <= vals[i + 1] for i in range(n - 1))
+        if (start is None or isinstance(start, str)) and (stop is None or isinstance(stop, str)) and not inc:
+            lo = None if start is None else _bound_us(start, "left")
+            hi = None if stop is None else _bound_us(stop, "right")
+            present = set(vals)
+            if (lo is not None and lo not in present) or (hi is not None and hi not in present):
+                raise KeyError("Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.")
+            return [i for i, v in enumerate(vals)
+                    if v != NAT_INT and (lo is None or lo <= v) and (hi is None or v <= hi)]
+        dec = not has_nat and not inc and all(vals[i] >= vals[i + 1] for i in range(n - 1))
+        lo = 0 if start is None else self._pd_slice_bound(start, "left", vals, inc, dec)
+        hi = n if stop is None else self._pd_slice_bound(stop, "right", vals, inc, dec)
+        return list(range(lo, max(lo, hi)))
+
+    def _pd_slice_bound(self, label, side, vals, inc, dec):
+        import bisect
+        us = _bound_us(label, side)
+        try:
+            p = Index._pd_positions(self, from_key(us))
+        except KeyError:
+            p = None
+        if isinstance(p, list):
+            if p != list(range(p[0], p[-1] + 1)):
+                raise KeyError("Cannot get %s slice bound for non-unique label: %r" % (side, label))
+            return p[0] if side == "left" else p[-1] + 1
+        if p is not None:
+            return p if side == "left" else p + 1
+        # (NaT, missing from the index, sorts after every time, as numpy's datetime64 does)
+        key = float("inf") if us == NAT_INT else us
+        if inc:
+            return bisect.bisect_left(vals, key) if side == "left" else bisect.bisect_right(vals, key)
+        if dec:
+            up = vals[::-1]
+            return len(vals) - (bisect.bisect_right(up, key) if side == "left" else bisect.bisect_left(up, key))
+        raise KeyError("Cannot get %s slice bound for non-monotonic index with a missing label %r. "
+                       "Either sort the index or specify an existing label." % (side, label))
 
     def _pd_field(self, f):
         import numpy as np
@@ -328,11 +492,459 @@ def _label_us(label):
     raise TypeError(label)
 
 
-def _key(v):
-    # (NaN labels compare equal to each other in lookups, as pandas')
+def _times(index):
+    # (a DatetimeIndex's microseconds, NAT_INT for NaT)
+    return [int(v) for v in index._pd_column()._pd_values]
+
+
+def inferred_times(labels):
+    """Whether pandas 3.1 infers labels (an object index's) as times, its
+    inferred_type (skipna=False) 'datetime' or 'date': each a time, a date
+    or NaT, or None (or NaN) beside times and NaT but never beside a date;
+    not all None."""
+    some = has_date = has_none = False
+    for v in labels:
+        if v is NaT or is_time(v):
+            some = True
+        elif isinstance(v, date):
+            some = has_date = True
+        elif is_missing(v):
+            has_none = True
+        else:
+            return False
+    return some and not (has_date and has_none)
+
+
+def as_join_times(index, dates_only=False):
+    """index as pandas 3.1 aligns it with a DatetimeIndex (a join, or a
+    reindex by one): itself if a DatetimeIndex; for an object index pandas
+    infers as times (inferred_times; with dates_only, one with a date among
+    them, pandas' 'date'), a DatetimeIndex of its labels, unless that
+    repeats a time where the labels were unique; else None (its labels are
+    then kept as they are)."""
+    if isinstance(index, DatetimeIndex):
+        return index
+    if index._pd_column().dtype != "object":
+        return None
+    labels = index.tolist()
+    if not inferred_times(labels):
+        return None
+    if dates_only and not any(isinstance(v, date) and not is_time(v) for v in labels):
+        return None
+    times = DatetimeIndex(labels, name=index.name)
+    if index.is_unique and not times.is_unique:
+        return None
+    return times
+
+
+_NAT_KEY, _NONE_KEY, _NAN_KEY = object(), object(), object()
+
+
+def _exact(v):
+    # (a label as an object index of pandas' keeps it: NaT, None and NaN three different labels, each a key no
+    # label can equal, so a tuple label such as ("NaT",) stays its own)
+    if v is NaT:
+        return _NAT_KEY
+    if v is None:
+        return _NONE_KEY
+    return _NAN_KEY if is_missing(v) else v
+
+
+def exact_unique(index):
+    """pandas 3.1's is_unique of index's labels: None, NaN and NaT each a
+    different label (two NaN, two None or two NaT repeat)."""
+    return len(set(_exact(v) for v in index.tolist())) == len(index)
+
+
+def _increasing(labels):
+    # (pandas' is_monotonic_increasing of object labels: never with a NaN or NaT, nor labels that don't compare)
+    if any(is_missing(v) and v is not None for v in labels):
+        return False
+    try:
+        return all(not labels[i + 1] < labels[i] for i in range(len(labels) - 1))
+    except TypeError:
+        return False
+
+
+def _safe_sorted(labels):
+    # (pandas' safe_sort of object labels: all sorted when they compare; else the others sorted, then the strings
+    # sorted, then the missing ones as they came; as they came when those don't sort)
+    try:
+        return sorted(labels)
+    except TypeError:
+        pass
+    try:
+        return (sorted(v for v in labels if not isinstance(v, str) and not is_missing(v))
+                + sorted(v for v in labels if isinstance(v, str)) + [v for v in labels if is_missing(v)])
+    except TypeError:
+        return labels
+
+
+def empty_join(a, b):
+    """pandas 3.1's outer join of two indexes when one is empty
+    (Index._join_empty): no labels of the empty one take part, so the other
+    index is the result, its type and name kept, sorted (NaT last) where it
+    isn't increasing; both empty, a.  Returns (labels, positions in a,
+    positions in b), or None when neither is empty or the labels don't sort
+    (pandas then joins them as objects)."""
+    if len(a) and len(b):
+        return None
+    if not len(a) and len(b):
+        r = empty_join(b, a)
+        return None if r is None else (r[0], r[2], r[1])
+    labels = a.tolist()
+    try:
+        order = sorted(range(len(labels)), key=lambda i: (labels[i] is NaT, 0 if labels[i] is NaT else labels[i]))
+    except TypeError:
+        return None
+    index = a.copy() if order == list(range(len(labels))) else a._pd_take(order)
+    return index, order, [None] * len(order)
+
+
+def exact_join(a, b):
+    """pandas 3.1's outer join of two unique indexes as objects (a
+    DatetimeIndex with an index it doesn't convert): the labels of both, a
+    NaT, None and NaN each its own, ordered as pandas' union orders them
+    (merged when both are increasing, else safe_sort's order); with a's and
+    b's positions of each (None where one lacks it).  Returns (labels as an
+    object Index, positions in a, positions in b)."""
+    from ._pd_combine import _common_name
+    la, lb = a.tolist(), b.tolist()
+    ka = {_exact(v): i for i, v in enumerate(la)}
+    kb = {_exact(v): i for i, v in enumerate(lb)}
+    seen = {}
+    for v in la + lb:
+        seen.setdefault(_exact(v), v)
+    labels = list(seen.values())
+    if _increasing(la) and _increasing(lb):
+        # (both increasing: merged, or as they came where they don't compare)
+        try:
+            labels = sorted(labels)
+        except TypeError:
+            pass
+    else:
+        labels = _safe_sorted(labels)
+    keys = [_exact(v) for v in labels]
+    return (Index(labels, dtype="object", name=_common_name([a, b])),
+            [ka.get(k) for k in keys], [kb.get(k) for k in keys])
+
+
+def _date_us(v):
+    return as_us(v) if is_time(v) else as_us(datetime(v.year, v.month, v.day))
+
+
+def _target_us(target):
+    """The times a DatetimeIndex looks target's labels (an Index or a list)
+    up by (None for a label that can't match), as pandas 3.1's get_indexer
+    converts them."""
+    if isinstance(target, DatetimeIndex):
+        return _times(target)
+    labels = target if isinstance(target, list) else target.tolist()
+    real = [v for v in labels if not is_missing(v)]
+    # (times and dates, or only missing labels with a NaT among them: times)
+    if (real and all(is_time(v) or isinstance(v, date) for v in real)) or (not real and NaT in labels):
+        return [NAT_INT if is_missing(v) else _date_us(v) for v in labels]
+    if real and all(isinstance(v, str) for v in real):
+        from ._pd_datetime import to_us, _parse
+        try:
+            return [to_us(None if is_missing(v) else _parse(v)) for v in labels]
+        except ValueError:
+            # (a string that isn't a time: then none is converted, and no string matches a time)
+            pass
+    # (a mix: a time matches its time and NaT a NaT, nothing else (not None or NaN) matches)
+    return [NAT_INT if v is NaT else as_us(v) if is_time(v) else None for v in labels]
+
+
+def _bound_us(label, side):
+    """A slice bound's time on a DatetimeIndex: a string's period's first
+    (side 'left') or last microsecond, a time's, a date's midnight, NaT's
+    NAT_INT; another label is pandas' TypeError."""
+    from ._pd_datetime import string_bounds
+    if isinstance(label, str):
+        try:
+            b = string_bounds(label)
+        except ValueError:
+            b = False
+        if b is None:
+            # (pandas 3.1 reads 'NaT' as a period and fails so)
+            raise AttributeError("'NaTType' object has no attribute 'start_time'")
+        if b is not False:
+            return b[0] if side == "left" else b[1]
+    elif label is NaT:
+        return NAT_INT
+    elif is_time(label) or isinstance(label, date):
+        return _date_us(label)
+    raise TypeError("cannot do slice indexing on DatetimeIndex with these indexers [%s] of type %s"
+                    % (label, type(label).__name__))
+
+
+def _key(v, typed=False):
+    # (NaN labels compare equal to each other in lookups, as pandas'; in an object index (typed), None, NaN and NaT
+    # are distinct labels, as in pandas' object hashtable)
     if is_missing(v):
-        return ("NaN",)
+        return ("NaN", float if isinstance(v, float) else type(v)) if typed else ("NaN",)
     return v
+
+
+class _Key(object):
+    # (a lookup key of Sagebrush's own: no label equals it, so no label (a tuple ("NaN",) either) collides with it)
+    __slots__ = ("_pd_name",)
+
+    def __init__(self, name):
+        self._pd_name = name
+
+    def __repr__(self):
+        return "<%s>" % self._pd_name
+
+
+_NONE, _NAN, _NAT, _CNAN, _ID, _NA = (_Key(k) for k in ("None", "NaN", "NaT", "complex NaN", "itself", "missing"))
+
+
+def label_key(v):
+    """The key pandas' object hash table finds the label v by: None only
+    None, a Python float NaN any Python float NaN, NaT only NaT, a complex
+    NaN one with the same parts (NaN alike); any other NaN (numpy's
+    float64, float32, a Decimal NaN) only itself; other labels by == (1,
+    1.0 and True alike).  A numeric index's labels are Python floats."""
+    if v is None:
+        return _NONE
+    if v is NaT:
+        return _NAT
+    if isinstance(v, (float, np.floating)):
+        if v == v:
+            return v
+        return _NAN if type(v) is float else (_ID, id(v))
+    if isinstance(v, (complex, np.complexfloating)):
+        if v == v:
+            return v
+        re, im = float(v.real), float(v.imag)
+        return (_CNAN, _NAN if re != re else re, _NAN if im != im else im)
+    if is_missing(v):
+        return (_ID, id(v))
+    try:
+        hash(v)
+    except TypeError:
+        return (_ID, id(v))
+    return v
+
+
+def unique_labels(index):
+    """pandas' is_unique: no two labels with one key (label_key)."""
+    seen = set()
+    for v in index.tolist():
+        k = label_key(v)
+        if k in seen:
+            return False
+        seen.add(k)
+    return True
+
+
+def _float_nan(v):
+    return isinstance(v, (float, np.floating)) and v != v
+
+
+def _complex_nan(v):
+    return isinstance(v, (complex, np.complexfloating)) and v != v
+
+
+def _na_equal(x, y):
+    # (two missing labels of object indexes, equal as pandas' x.equals(y) has them: None, a float NaN of any width and
+    # (None to the left alone) a complex NaN alike; a complex NaN any complex NaN; NaT, a Decimal NaN only one of their
+    # own)
+    if x is None:
+        return y is None or _float_nan(y) or _complex_nan(y)
+    if _float_nan(x):
+        return y is None or _float_nan(y)
+    if _complex_nan(x):
+        return _complex_nan(y)
+    if x is NaT:
+        return y is NaT
+    return type(x) is type(y)
+
+
+def _nat_like(v):
+    # (a missing label pandas reads as NaT where it reads an object index as times: None, a float or complex NaN,
+    # NaT; never a Decimal NaN)
+    return v is None or v is NaT or _float_nan(v) or _complex_nan(v)
+
+
+def _object_times(labels):
+    """An object index's labels as times, as pandas' equals reads them
+    against a DatetimeIndex (times, not dates nor strings, missing ones
+    as _nat_like, at least one time), or None."""
+    if not any(is_time(v) for v in labels):
+        return None
+    if not all(is_time(v) or _nat_like(v) for v in labels):
+        return None
+    return [NaT if _nat_like(v) else Timestamp(v) for v in labels]
+
+
+# (the strings pandas reads as NaT: tslibs' nat_strings, and the empty string)
+NAT_STRINGS = frozenset(['', 'NaT', 'nat', 'NAT', 'nan', 'NaN', 'NAN'])
+
+
+def inferred_index(labels):
+    """Index(labels) of a list as pandas 3.1 infers it, also where
+    Sagebrush's Index doesn't yet: labels all None, float NaN or NaT, a
+    NaT among them, a DatetimeIndex of NaTs (a Decimal or complex NaN
+    among them leaves it of objects)."""
+    if labels and all(v is None or v is NaT or _float_nan(v) for v in labels) and any(v is NaT for v in labels):
+        return DatetimeIndex(Column(DT, np.full(len(labels), NAT_INT, dtype=np.int64)))
+    return Index(labels)
+
+
+def as_times(labels):
+    """An object (or str) index's labels as pandas' DatetimeIndex.get_indexer
+    converts them, or None where it compares them as objects: every label
+    not missing (None, a float or complex NaN) a string that parses (all
+    of them), or every one a time or a date (NaT one), and at least one;
+    the missing labels NaT."""
+    rest = [v for v in labels if not (v is None or _float_nan(v) or _complex_nan(v))]
+    if not rest:
+        return None
+    if all(isinstance(v, str) for v in rest):
+        out = []
+        for v in labels:
+            if isinstance(v, str):
+                if v in NAT_STRINGS:
+                    out.append(NaT)
+                    continue
+                try:
+                    t = Timestamp(v)
+                except Exception:
+                    return None
+                if t is NaT:
+                    # (a string Sagebrush reads as NaT that pandas doesn't parse, ' ' or ' NaT ': none converted)
+                    return None
+                out.append(t)
+            else:
+                out.append(NaT)
+        return out
+    if all(v is NaT or isinstance(v, (Timestamp, _dt.date)) for v in rest):
+        try:
+            return [Timestamp(v) if isinstance(v, (Timestamp, _dt.date)) else NaT for v in labels]
+        except Exception:
+            return None
+    return None
+
+
+def same_labels(a, b):
+    """Whether index a equals index b as pandas' a.equals(b) has them:
+    the labels pairwise equal, missing ones as _na_equal (where one is a
+    DatetimeIndex and the other an object index of times, every missing
+    label NaT; a float index equals a DatetimeIndex of NaTs alone, not
+    the other way)."""
+    if len(a) != len(b):
+        return False
+    da, db = a._pd_column().dtype, b._pd_column().dtype
+    have, want = a.tolist(), b.tolist()
+    if da is DT or db is DT:
+        if da is DT and db is DT:
+            return all(x is y if x is NaT or y is NaT else x == y for x, y in zip(have, want))
+        if da in ("float64", "float32") and db is DT:
+            return all(_float_nan(x) for x in have) and all(y is NaT for y in want)
+        if (db if da is DT else da) != "object":
+            return False
+        other = _object_times(want if da is DT else have)
+        if other is None:
+            return False
+        times = have if da is DT else want
+        return all(x is y if x is NaT or y is NaT else x == y for x, y in zip(times, other))
+    for x, y in zip(have, want):
+        mx, my = is_missing(x), is_missing(y)
+        if mx != my:
+            return False
+        if mx:
+            if not _na_equal(x, y):
+                return False
+        elif isinstance(x, str) != isinstance(y, str) or not x == y:
+            return False
+    return True
+
+
+def _boolish(index, labels):
+    # (an index pandas reads as bools: of dtype bool, or of objects all bools)
+    d = index._pd_column().dtype
+    return d == "bool" or d == "object" and len(labels) > 0 and all(isinstance(v, (bool, np.bool_)) for v in labels)
+
+
+def _bools_apart(src, labels, out):
+    # (get_indexer's positions out, a bool label finding only a bool and another label only another where one index
+    # is of a numeric dtype and the other read as bools (_boolish); elsewhere True finds 1, as == has it)
+    have, want = src.tolist(), labels.tolist()
+    ds, dl = src._pd_column().dtype, labels._pd_column().dtype
+    if (ds in INTS or ds in FLOATS) and _boolish(labels, want) or (dl in INTS or dl in FLOATS) and _boolish(src, have):
+        for i, p in enumerate(out):
+            if p >= 0 and isinstance(have[p], (bool, np.bool_)) != isinstance(want[i], (bool, np.bool_)):
+                out[i] = -1
+    return out
+
+
+def get_indexer(src, labels):
+    """The position in src (an index with unique labels) of each of
+    labels, -1 where it lacks one, as pandas' src.get_indexer(labels)
+    (positions_of), bools and numbers apart as _bools_apart has them."""
+    return _bools_apart(src, labels, positions_of(src, labels))
+
+
+def reindexer(src, labels):
+    """The positions in src of labels as pandas' reindex takes them (for
+    .loc's and the constructors' alignment): None where src equals labels
+    (same_labels: the values as they are), else get_indexer's; its
+    ValueError where src repeats a label (unique_labels)."""
+    if same_labels(src, labels):
+        return None
+    if not unique_labels(src):
+        raise ValueError("cannot reindex on an axis with duplicate labels")
+    return get_indexer(src, labels)
+
+
+def join_positions(labels, src):
+    """For each of labels (the Series' index), the positions in src (the
+    value's) it finds as pandas' left join of the two finds them (the
+    alignment of s[mask] = Series): with both unique, by label_key alone
+    (a DatetimeIndex's times compared as objects, a string never one);
+    else every missing label alike, and a label repeated in src finds
+    each."""
+    have, want = src.tolist(), labels.tolist()
+    merged = not (unique_labels(labels) and unique_labels(src))
+    m = {}
+    for i, v in enumerate(have):
+        k = _NA if merged and is_missing(v) else label_key(v)
+        m.setdefault(k, []).append(i)
+    return [m.get(_NA if merged and is_missing(w) else label_key(w), []) for w in want]
+
+
+def all_tuples(index):
+    """Whether the index's labels are all tuples (pandas joins such an
+    index as a MultiIndex)."""
+    labels = index.tolist()
+    return len(labels) > 0 and all(isinstance(v, tuple) for v in labels)
+
+
+def positions_of(src, labels):
+    """The positions in src of each of labels as pandas' get_indexer finds
+    them: by label_key, except that a DatetimeIndex reads an object or str
+    index of labels as times where pandas converts them (as_times); -1
+    where src lacks the label, a list where it repeats it (no ValueError:
+    for the callers that check that themselves)."""
+    if isinstance(labels, DatetimeIndex) and not isinstance(src, DatetimeIndex):
+        # (an object index of dates looked up by a DatetimeIndex is read as times, as pandas 3.1's reindex reads it:
+        # Index._pd_indexer's rule)
+        times = as_join_times(src, dates_only=True)
+        if times is not None:
+            src = times
+    have, want = src.tolist(), labels.tolist()
+    if src._pd_column().dtype is DT and (labels._pd_column().dtype == "object" or labels._pd_column().dtype is STR):
+        want = as_times(want) or want
+    m = {}
+    for i, v in enumerate(have):
+        m.setdefault(label_key(v), []).append(i)
+    out = []
+    for w in want:
+        ps = m.get(label_key(w))
+        out.append(-1 if ps is None else ps[0] if len(ps) == 1 else ps)
+    return out
 
 
 class RangeIndex(Index):
@@ -425,6 +1037,49 @@ _OWN_HINTS = {t: hint("pandas." + n) for t, n in _OWN_CLASSES.items()}
 
 def default_index(n):
     return RangeIndex(0, n)
+
+
+def _is_number(label):
+    return isinstance(label, (int, float, np.integer, np.floating)) and not isinstance(label, (bool, np.bool_))
+
+
+def appended(index, label, how):
+    """index with label appended, as pandas 3.1 enlarges an axis (the name
+    kept). how "insert" is its Index.insert (a Series' new label, a frame's
+    new column, a frame's new row by .loc[label, columns] or with no
+    columns): a RangeIndex stays one when label is its next value (an
+    integral float too: its stop grows by the step), or when it is empty and
+    label an int; an integer index casts an integral float label to int; a
+    non-empty object index stays object. "concat" is a frame's new row,
+    concatenated as pandas appends one: the values' dtype inferred (an
+    object index of ints becomes int64), and a RangeIndex's result a
+    RangeIndex wherever its ints are equally spaced. "new" is a frame of no
+    rows: Index([label])."""
+    name = index.name
+    if how == "new":
+        return Index([label], name=name)
+    vals = index.tolist()
+    if how == "insert":
+        if isinstance(index, RangeIndex) and _is_number(label):
+            n, step = len(index), index._pd_step
+            if not n and isinstance(label, (int, np.integer)):
+                return RangeIndex(int(label), int(label) + step, step, name=name)
+            if n and label == index._pd_start + n * step:
+                return RangeIndex(index._pd_start, index._pd_stop + step, step, name=name)
+        d = "int64" if isinstance(index, RangeIndex) else index._pd_column().dtype if len(index) else None
+        if isinstance(d, str) and d.startswith(("int", "uint")) and isinstance(label, (float, np.floating)) and \
+                math.isfinite(label) and float(label).is_integer():
+            label = int(label)
+        return Index(vals + [label], dtype="object" if d == "object" else None, name=name)
+    res = Index(vals + [label], name=name)
+    if isinstance(index, RangeIndex) and res._pd_column().dtype == "int64":
+        v = res.tolist()
+        if len(v) == 1:
+            return RangeIndex(v[0], v[0] + index._pd_step, index._pd_step, name=name)
+        diff = v[1] - v[0]
+        if diff and all(v[i + 1] - v[i] == diff for i in range(len(v) - 1)):
+            return RangeIndex(v[0], v[-1] + diff, diff, name=name)
+    return res
 
 
 def ensure_index(data, n=None):
