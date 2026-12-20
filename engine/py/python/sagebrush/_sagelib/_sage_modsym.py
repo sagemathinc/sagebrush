@@ -1670,8 +1670,9 @@ class _ModularSymbolsSubspace:
         x^6 + 6*x^5 + 9*x^4 - 8*x^3 - 24*x^2 + 16
     """
 
-    def __init__(self, ambient, basis, kind):
+    def __init__(self, ambient, basis, kind, new_at=1):
         self._A, self._basis, self._kind = ambient, basis, kind
+        self._new_at = new_at  # divisibility by p records a p-new restriction
 
     @property
     def _B(self):
@@ -1757,7 +1758,7 @@ class _ModularSymbolsSubspace:
 
     def q_expansion_basis(self, prec=None):
         """Echelon q-expansions of the cuspidal forms, with each sign counted once."""
-        from _sage_modular import CuspForms, _Basis, _prec_arg
+        from _sage_modular import _Basis, _prec_arg, _qbasis, _series
         from sage_all import PowerSeriesRing
         prec = 8 if prec is None else _prec_arg(prec)
         if prec == 0:
@@ -1774,8 +1775,12 @@ class _ModularSymbolsSubspace:
             return _Basis()
         if self._A._chi is None:
             self._gamma0_cusps()
-            rows = CuspForms(self.level(), self.weight()).q_expansion_basis(prec)
-            return _Basis(f for f in rows if f)
+            rows = _qbasis(self.level(), self.weight(), "cusp", prec, new_at=self._new_at)
+            if len(rows) * (2 if self.sign() == 0 else 1) != self.dimension():
+                raise ArithmeticError("unexpected dimension of the cuspidal q-expansion basis")
+            # Sage truncates the list to prec - 1, retaining any zero
+            # series caused by gaps in the pivot exponents.
+            return _Basis(_series(r, prec) for r in rows[:prec-1])
         _reserve(_Charge("Character q-expansion basis"), 3 * prec * _phi(self._A._m()),
                  self.weight() * prec.bit_length())
         K, coeffs = self._eigenvalues(range(1, prec))
@@ -1829,11 +1834,12 @@ class _ModularSymbolsSubspace:
             return (PolynomialRing(K, var).gen() - values[0]) ** self.dimension()
         return self.hecke_matrix(n).charpoly(var)
 
-    def _meet(self, other, kind):
+    def _meet(self, other, kind, new_at=1):
         import _sage_modsym as ms
         with self._A._exact().work("The intersection of two subspaces of %r" % (self._A,),
                                    live=[sum(ms._row_bytes(r) for r in self._B + list(other))]):
-            return _ModularSymbolsSubspace(self._A, ms._intersect(self._B, other, self._A.dimension()), kind)
+            basis = ms._intersect(self._B, other, self._A.dimension())
+            return _ModularSymbolsSubspace(self._A, basis, kind, _lcm(self._new_at, new_at))
 
     def is_cuspidal(self):
         """Whether the subspace is cuspidal.
@@ -1875,17 +1881,25 @@ class _ModularSymbolsSubspace:
             sage: ModularSymbols(33).cuspidal_submodule().new_submodule().dimension()
             2
         """
-        if self._kind == "new" and p is None:
+        if self._new_at == self.level():
             return self
-        return self._meet(self._A.new_submodule(p)._B, "new")
+        new = self._A.new_submodule(p)
+        return self._meet(new._B, self._kind, new._new_at)
 
     cuspidal_subspace = cuspidal_submodule
     eisenstein_subspace = eisenstein_submodule
 
     def __eq__(self, o):
+        if self is o:
+            return True
         if isinstance(o, ModularSymbols):
-            return o is self._A and len(self._B) == o.dimension()
-        return isinstance(o, _ModularSymbolsSubspace) and o._A is self._A and o._B == self._B
+            return o == self._A and self.dimension() == o.dimension()
+        if not isinstance(o, _ModularSymbolsSubspace) or o._A != self._A:
+            return False
+        # Full cuspidal spaces can be compared without a Manin basis.
+        if self._basis is None and o._basis is None and self._kind == o._kind:
+            return True
+        return o._B == self._B
 
     def __repr__(self):
         return "Modular Symbols subspace of dimension %d of %r" % (self.dimension(), self._A)
@@ -2308,7 +2322,8 @@ class ModularSymbolsMethods:
                     for r, row in zip(cols, ms._degeneracy_rows(sp, low, t)):
                         r.extend(row)
             ncols = len(cols[0]) if cols else 0
-            return _ModularSymbolsSubspace(self, ms._left_kernel(cols, ncols), "new")
+            new_at = self._N if p is None else (qs[0] if qs else 1)
+            return _ModularSymbolsSubspace(self, ms._left_kernel(cols, ncols), "new", new_at)
 
     def old_submodule(self, p=None):
         """Not available yet (Sage's: the images of the degeneracy maps from

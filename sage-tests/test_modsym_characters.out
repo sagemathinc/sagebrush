@@ -23,3 +23,14 @@ character Modular Symbols subspace of dimension 2 of Modular Symbols space of di
 factor (x + zeta6 + 1)^2
 character basis [q + (-zeta6 - 1)*q^2 + (2*zeta6 - 2)*q^3 + zeta6*q^4 + (-2*zeta6 + 1)*q^5 + (-2*zeta6 + 4)*q^6 + (2*zeta6 - 1)*q^8 - zeta6*q^9 + (3*zeta6 - 3)*q^10 - 2*q^12 + (-3*zeta6 - 1)*q^13 + (2*zeta6 + 2)*q^15 + O(q^16)]
 conjugate basis [q + (zeta6 - 2)*q^2 - 2*zeta6*q^3 + (-zeta6 + 1)*q^4 + (2*zeta6 - 1)*q^5 + (2*zeta6 + 2)*q^6 + O(q^8)]
+optimal ([('h3', [[1, -1, 1, -1568, -4669], 1, 6])], ['h1', 'h2', 'h3', 'h4'])
+new (1, [q + q^2 + O(q^3)])
+new both signs (4, [q + q^4 - q^7 + O(q^8), q^2 - 3*q^5 + O(q^8)])
+new at 3 [(5, [q - q^5 + O(q^8), q^2 - 2*q^5 + q^7 + O(q^8), q^3 - 3*q^5 + 4*q^7 + O(q^8), q^4 + 2*q^5 - 4*q^7 + O(q^8), q^6 - 3*q^7 + O(q^8)]), (5, [q - q^5 + O(q^6), q^2 - 2*q^5 + O(q^6), q^3 - 3*q^5 + O(q^6), q^4 + 2*q^5 + O(q^6), O(q^6)])]
+new at 2 (3, [q + q^4 + q^5 + O(q^6), q^2 - 2*q^5 + O(q^6), q^3 - 3*q^5 + O(q^6)])
+cusp then new [q + q^2 - q^3 - q^4 - 2*q^5 + O(q^6)]
+same character (False, True, True, True, False)
+proper order [(True, False, True), (True, False, True)]
+Gamma1 equality (True, True, False, False)
+character equality (True, True, False, False)
+minus equality (True, True, True, True)

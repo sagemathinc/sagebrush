@@ -774,7 +774,7 @@ def _unit_gens(N):
     return gens
 
 
-def _orbit_exponents(m):
+def _orbit_exponents(m, lam):
     """Units modulo m, in the integer set traversal order seen in Sage 10.10.
 
     The JS runtime visits sets in insertion order. For these small positive
@@ -783,14 +783,11 @@ def _orbit_exponents(m):
     from _sage_modsym import _Charge, _reserve
     count = _phi(m)
     _reserve(_Charge("Dirichlet character orbit"), count * 8, m.bit_length())
-    mask = 7
-    while count * 5 >= mask * 3:
-        mask = 4 * mask + 3
-    units = [i for i in range(1, m + 1) if _gcd(i, m) == 1]
-    if m <= mask + 1:
-        return units
-    slots = {}
-    for a in units:
+    # Reduce the group's automorphisms modulo the character order.
+    # The first lift of a residue need not be the residue itself.
+    mask, slots, seen = 7, {}, set()
+
+    def insert(a):
         i, h = a & mask, a
         while i in slots:
             if i + 9 <= mask:
@@ -801,6 +798,21 @@ def _orbit_exponents(m):
             h >>= 5
             i = (5 * i + 1 + h) & mask
         slots[i] = a
+
+    for u in range(1, lam + 1):
+        a = u % m
+        if a in seen or _gcd(u, lam) != 1:
+            continue
+        seen.add(a)
+        insert(a)
+        if len(slots) * 5 >= mask * 3:
+            # Reinsert in slot order on growth, as for a CPython set.
+            old, slots = slots, {}
+            mask = (4 if len(old) <= 50000 else 2) * (mask + 1) - 1
+            for i in sorted(old):
+                insert(old[i])
+        if len(seen) == count:
+            break
     return [slots[i] for i in sorted(slots)]
 
 
@@ -967,7 +979,9 @@ class DirichletCharacter:
         return self ** -1
 
     def __eq__(self, other):
-        return isinstance(other, DirichletCharacter) and other._G == self._G and other._e == self._e
+        # The generator exponents use the unit group exponent even when
+        # decomposition retains a larger field of values.
+        return isinstance(other, DirichletCharacter) and other.modulus() == self.modulus() and other._e == self._e
 
     def __hash__(self):
         return hash(("chi", self._G._N, self._e))
@@ -975,7 +989,7 @@ class DirichletCharacter:
     def galois_orbit(self, sort=True):
         """Conjugates under the units modulo the character order."""
         m = self.order()
-        orbit = [self ** a for a in _orbit_exponents(m)]
+        orbit = [self ** a for a in _orbit_exponents(m, self._G._lam)]
         # In an imaginary quadratic field conjugate values have equal
         # real part. Compare imaginary parts on the first differing unit.
         if sort and self._G._zeta_order() in (4, 6):
@@ -1445,7 +1459,9 @@ class ModularSymbols:
         return (self._N, self._chi, self._k, self._sign, self._sagemath_basis, self._gamma1)
 
     def __eq__(self, other):
-        return isinstance(other, ModularSymbols) and other._key() == self._key()
+        if not isinstance(other, ModularSymbols):
+            return NotImplemented  # allow comparison by the subspace
+        return other._key() == self._key()
 
     def __ne__(self, other):
         return not self == other
@@ -2015,10 +2031,13 @@ def _part_dim(N, k, part):
 _QBASIS = {}
 
 
-def _qbasis(N, k, which, prec):
+def _qbasis(N, k, which, prec, new_at=1):
     """The reduced echelon basis (rows of coefficients a_0..a_(prec-1)) of a
-    part of M_k(Gamma0(N)): which is "cusp", "eis", "cusp_new" or "eis_new"."""
-    key = (N, k, which)
+    part of M_k(Gamma0(N)): which is "cusp", "eis", "cusp_new" or "eis_new".
+    For "cusp", require newness at each prime dividing new_at."""
+    if which == "cusp" and new_at == N:
+        which, new_at = "cusp_new", 1
+    key = (N, k, which, new_at)
     have = _QBASIS.get(key)
     if have is not None and have[0] >= prec:
         if which in ("cusp", "cusp_new"):
@@ -2037,9 +2056,15 @@ def _qbasis(N, k, which, prec):
             else:
                 rows = []
                 for M in _divisors(N):
+                    # A lift from level M is p-new exactly when M
+                    # contains the entire p-part of N.
+                    if _gcd(N // M, new_at) != 1:
+                        continue
                     new = _new_cusp_rows(M, k, work)
                     for t in _divisors(N // M):
                         rows += [_subs_qd(v, t, work) for v in new]
+                if new_at != 1:
+                    want = len(rows)
                 basis = _cusp_echelon(rows)
     elif which == "eis":
         basis, want = _rref_exact(_eis_rows(N, k, work)), d["eisenstein"]
@@ -2964,8 +2989,17 @@ class CremonaDatabase:
         return curves
 
     def curves(self, N):
-        """The first model of each isogeny class at conductor N."""
-        return {key: data for key, data in self.allcurves(N).items() if key.endswith("1") and key[-2].isalpha()}
+        """The optimal model of each isogeny class at conductor N."""
+        N = _exact_int(N, "conductor")
+        # Sage 10.10 curves(): 990h is the sole exception to number 1
+        # among the bundled classes. Keep allcurves() in label order.
+        optimal = {"h": "h3"} if N == 990 else {}
+        out = {}
+        for key, data in self.allcurves(N).items():
+            letter = key.rstrip("0123456789")
+            if key == optimal.get(letter, letter + "1"):
+                out[key] = data
+        return out
 
 
 # Additional complete conductors from Sage 10.10 CremonaDatabase.allcurves,

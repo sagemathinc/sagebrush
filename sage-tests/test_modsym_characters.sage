@@ -54,3 +54,39 @@ check("character", with_character)
 check("factor", lambda: with_character().T(2).charpoly().factor())
 check("character basis", lambda: list(with_character().q_expansion_basis(16)))
 check("conjugate basis", lambda: list(with_character(10).q_expansion_basis()))
+
+def optimal_model():
+    table = CremonaDatabase()
+    chosen = [(k, v) for k, v in table.curves(990).items() if k.startswith("h")]
+    return chosen, [k for k in table.allcurves(990) if k.startswith("h")]
+
+def new_cusps(n, sign, prec, p=None):
+    space = ModularSymbols(n, 2, sign).new_submodule(p).cuspidal_submodule()
+    return space.dimension(), list(space.q_expansion_basis(prec))
+
+def compare_characters():
+    H = DirichletGroup(35).decomposition()[0]
+    D = DirichletGroup(5)
+    return H == D, H.gen() == D.gen(), D.gen() == H.gen(), H.gen()(2) == D.gen()(2), H.gen() == D.gen()**3
+
+def orbit_order(sort):
+    c = DirichletGroup(211).gen()**5
+    orbit = c.galois_orbit(sort=sort)
+    powers = (1, 37, 5, 41, 11, 13, 17, 19, 23, 25, 29, 31)
+    return orbit[1] == c**37, orbit[1] == c**5, orbit == [c**a for a in powers]
+
+def compare_cusps(S):
+    A = S.ambient()
+    return S == S, S == A.cuspidal_submodule(), S == A, A == S
+
+check("optimal", optimal_model)
+check("new", lambda: new_cusps(33, 1, 3))
+check("new both signs", lambda: new_cusps(54, 0, 8))
+check("new at 3", lambda: [new_cusps(66, 1, prec, 3) for prec in (8, 6)])
+check("new at 2", lambda: new_cusps(66, 1, 6, 2))
+check("cusp then new", lambda: list(ModularSymbols(33, 2, -1).cuspidal_submodule().new_submodule().q_expansion_basis(6)))
+check("same character", compare_characters)
+check("proper order", lambda: [orbit_order(sort) for sort in (True, False)])
+check("Gamma1 equality", lambda: compare_cusps(cusps()))
+check("character equality", lambda: compare_cusps(with_character()))
+check("minus equality", lambda: compare_cusps(ModularSymbols(Gamma1(11), 2, -1).cuspidal_submodule()))
