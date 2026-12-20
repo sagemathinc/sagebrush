@@ -1,0 +1,81 @@
+// The host's state files, each with its format's version, so a host can be upgraded (and rolled back) under real data.
+// A file is JSON: {"v": N, "data": ...}. Reading one:
+//   - absent: the format's initial value (a fresh host);
+//   - older (v < N): brought up to N by the format's migrations, one version at a time, and written back at N before
+//     it's used, so a crash mid-way leaves the old file or the new one, never a mix;
+//   - newer (v > N): refused with a plain reason, never read as if it were this version (a rolled-back host must not
+//     quietly drop what a newer one wrote); the file is left as it is;
+//   - not a state file (bad JSON, no "v"): refused the same way; never overwritten.
+// Writing one: to a temporary file beside it (mode 0600), flushed to disk, then renamed over it, then the folder flushed.
+// The prototype's files had no version; a format names its unversioned form as version 0 with a migration from it.
+import { closeSync, existsSync, fsyncSync, openSync, readFileSync, renameSync, rmSync, writeSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
+import { randomBytes } from "node:crypto";
+
+export class StateFileError extends Error {
+  constructor(readonly path: string, message: string) { super(`${path}: ${message}`); }
+}
+
+export type StateFormat<T> = {
+  /** the format's name, said in errors */
+  name: string;
+  /** its current version, at least 1 */
+  version: number;
+  /** a fresh host's value */
+  initial: () => T;
+  /** migrations[k] takes version k's data to version k+1's; version 0 is a prototype file's bare JSON (no {v, data}) */
+  migrations?: Record<number, (data: unknown) => unknown>;
+  /** checks the current version's data (throw to refuse); runs after migrating too */
+  check?: (data: unknown) => T;
+};
+
+/** Read a state file at the format's current version (see the top of this file). */
+export function readState<T>(path: string, f: StateFormat<T>): T {
+  if (!Number.isSafeInteger(f.version) || f.version < 1) throw new Error(`${f.name}: version must be an integer >= 1`);
+  if (!existsSync(path)) return f.initial();
+  let raw: unknown;
+  try { raw = JSON.parse(readFileSync(path, "utf8")); } catch { throw new StateFileError(path, `not a ${f.name} file (not JSON); left as it is`); }
+  // (an object with "v" is a versioned file: exactly {v, data}, or refused; only one without "v" can be version 0)
+  const isObj = !!raw && typeof raw === "object" && !Array.isArray(raw);
+  const wrapped = isObj && Object.hasOwn(raw as object, "v");
+  if (wrapped && (!Object.hasOwn(raw as object, "data") || Object.keys(raw as object).length !== 2)) throw new StateFileError(path, `not a ${f.name} file (a version with fields other than data); left as it is`);
+  let v: number, data: unknown;
+  if (wrapped) {
+    v = (raw as { v: unknown }).v as number;
+    if (!Number.isSafeInteger(v) || v < 1) throw new StateFileError(path, `not a ${f.name} file (version ${JSON.stringify(v)}); left as it is`);
+    data = (raw as { data: unknown }).data;
+  } else if (f.migrations?.[0]) { v = 0; data = raw; }
+  else throw new StateFileError(path, `not a ${f.name} file (no version); left as it is`);
+  if (v > f.version) throw new StateFileError(path, `written by a newer host (${f.name} version ${v}; this host reads up to ${f.version}): upgrade this host, or restore an older copy; left as it is`);
+  const from = v;
+  for (; v < f.version; v++) {
+    const m = f.migrations?.[v];
+    if (!m) throw new StateFileError(path, `${f.name} version ${v} has no migration to ${v + 1}; left as it is`);
+    try { data = m(data); } catch (e) { throw new StateFileError(path, `${f.name} version ${v} couldn't be migrated: ${(e as Error).message}; left as it is`); }
+  }
+  let value: T;
+  try { value = f.check ? f.check(data) : (data as T); } catch (e) { throw new StateFileError(path, `not a valid ${f.name} (version ${f.version}): ${(e as Error).message}; left as it is`); }
+  if (from < f.version) writeState(path, f, value);
+  return value;
+}
+
+/** Write a state file at the format's current version, atomically (see the top of this file). */
+export function writeState<T>(path: string, f: StateFormat<T>, data: T): void {
+  const text = JSON.stringify({ v: f.version, data });
+  const tmp = join(dirname(path), `.${basename(path)}.${randomBytes(6).toString("hex")}.tmp`);
+  const fd = openSync(tmp, "wx", 0o600);
+  // (every byte written before the rename: a short write (a full disk, a file-size limit) fails, never installs a part)
+  const bytes = Buffer.from(text, "utf8");
+  try {
+    for (let at = 0; at < bytes.length; ) {
+      const n = writeSync(fd, bytes, at, bytes.length - at);
+      if (!(n > 0)) throw new Error(`${path}: the write stopped after ${at} of ${bytes.length} bytes`);
+      at += n;
+    }
+    fsyncSync(fd);
+  } catch (e) { closeSync(fd); rmSync(tmp, { force: true }); throw e; }
+  closeSync(fd);
+  try { renameSync(tmp, path); } catch (e) { rmSync(tmp, { force: true }); throw e; }
+  // (the folder's entry too, so the rename survives a power cut; some file systems refuse fsync on a folder)
+  try { const d = openSync(dirname(path), "r"); try { fsyncSync(d); } finally { closeSync(d); } } catch {}
+}
