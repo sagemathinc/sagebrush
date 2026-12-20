@@ -727,6 +727,38 @@ dtype: int64
 !! NotImplementedError: pandas.IntervalIndex(...) is not in Sagebrush's pandas 0.x subset
 == categorical.getitem-list
 !! NotImplementedError: pandas: Categorical[list] is not in Sagebrush's pandas 0.x subset
+== align.str-target-month-name
+!! NotImplementedError: pandas: reading the time 'Jan 1 2024' (only ISO dates and times, M/D/YYYY and YYYYMMDD are read) is not in Sagebrush's pandas 0.x subset
+== align.str-target-year-month
+!! NotImplementedError: pandas: reading the time '2024-01' (only ISO dates and times, M/D/YYYY and YYYYMMDD are read) is not in Sagebrush's pandas 0.x subset
+== align.str-target-quarter
+!! NotImplementedError: pandas: reading the time '2024Q1' (only ISO dates and times, M/D/YYYY and YYYYMMDD are read) is not in Sagebrush's pandas 0.x subset
+== align.str-target-am-pm
+!! NotImplementedError: pandas: reading the time '2024-01-01 12 a.m.' (only ISO dates and times, M/D/YYYY and YYYYMMDD are read) is not in Sagebrush's pandas 0.x subset
+== align.str-target-hour-word
+!! NotImplementedError: pandas: reading the time '2024-01-01 1hour' (only ISO dates and times, M/D/YYYY and YYYYMMDD are read) is not in Sagebrush's pandas 0.x subset
+== align.str-target-word-alone
+!! NotImplementedError: pandas: reading the time 'today' (only ISO dates and times, M/D/YYYY and YYYYMMDD are read) is not in Sagebrush's pandas 0.x subset
+== align.str-target-now
+!! NotImplementedError: pandas: reading the time 'now' (only ISO dates and times, M/D/YYYY and YYYYMMDD are read) is not in Sagebrush's pandas 0.x subset
+== align.str-target-month-alone
+!! NotImplementedError: pandas: reading the time 'Jan' (only ISO dates and times, M/D/YYYY and YYYYMMDD are read) is not in Sagebrush's pandas 0.x subset
+== align.str-target-month-year
+!! NotImplementedError: pandas: reading the time 'January 2024' (only ISO dates and times, M/D/YYYY and YYYYMMDD are read) is not in Sagebrush's pandas 0.x subset
+== align.str-target-weekday
+!! NotImplementedError: pandas: reading the time 'Monday' (only ISO dates and times, M/D/YYYY and YYYYMMDD are read) is not in Sagebrush's pandas 0.x subset
+== align.str-target-day-first-time
+!! NotImplementedError: pandas: reading the time '13/01/2024 12:00' (only ISO dates and times, M/D/YYYY and YYYYMMDD are read) is not in Sagebrush's pandas 0.x subset
+== align.str-target-day-first-dict
+!! NotImplementedError: pandas: reading the time '13/01/2024 12:00' (only ISO dates and times, M/D/YYYY and YYYYMMDD are read) is not in Sagebrush's pandas 0.x subset
+== align.str-target-day-first-frame
+!! NotImplementedError: pandas: reading the time '13/01/2024 12:00' (only ISO dates and times, M/D/YYYY and YYYYMMDD are read) is not in Sagebrush's pandas 0.x subset
+== align.str-target-date-like-word
+!! NotImplementedError: pandas: reading the time '2024-01-01 junk' (only ISO dates and times, M/D/YYYY and YYYYMMDD are read) is not in Sagebrush's pandas 0.x subset
+== align.str-target-date-like-word-dict
+!! NotImplementedError: pandas: reading the time '2024-01-01 12:00 EST' (only ISO dates and times, M/D/YYYY and YYYYMMDD are read) is not in Sagebrush's pandas 0.x subset
+== align.str-target-parser-words-refused
+(53, [])
 == setting.layout-deep-copy
 !! NotImplementedError: pandas.DataFrame.loc[...] = a Series across the columns of a frame derived from another (pandas' result depends on its internal block layout, which Sagebrush knows only for a frame as the constructor built it, then columns set by df[label] = value) is not in Sagebrush's pandas 0.x subset
 == setting.layout-head
@@ -878,7 +910,7 @@ dtype: int64
 == align.dates-format-slash.loc.state
 [[1.0, 2.0]]
 == align.dates-format-slash.ctor
-!! NotImplementedError: pandas: reading the time '2024/01/01' (only ISO dates and times, M/D/YYYY and YYYYMMDD are read) is not in Sagebrush's pandas 0.x subset
+[10, 20]
 == align.dates-format-slash.column
 !! NotImplementedError: pandas: reading the time '2024/01/01' (only ISO dates and times, M/D/YYYY and YYYYMMDD are read) is not in Sagebrush's pandas 0.x subset
 == c3.frame-str-na-value

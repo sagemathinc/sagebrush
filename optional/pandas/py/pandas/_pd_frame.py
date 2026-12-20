@@ -14,7 +14,7 @@ from ._pd_errors import unsupported_name, hint, NotInSagebrushYet, context
 from ._pd_column import Column, column_from, column_of_rows, refuse_complex_column, set_values, check_hold, enlarge_column, enlarge_empty, enlarge_warn
 from ._pd_dtypes import STR, INTS, SMALL_INTS, FLOATS, infer, is_missing, refuse_complex, resolve_dtype, listed
 from ._pd_index import Index, RangeIndex, default_index, ensure_index, appended
-from ._pd_series import Series, aligned, _hold_value, _astype, _broadcast, _head_positions, _tail_positions, _sample_positions, dtype_object, diff_column, \
+from ._pd_series import Series, aligned, _ctor_aligned, _hold_value, _astype, _broadcast, _head_positions, _tail_positions, _sample_positions, dtype_object, diff_column, \
     with_na_value, object_filled, export_as, is_int_target, take_positions, numeric_target, holds_as, NO_COPY, interleaved, common_dtype, numeric_na_value, na_kept, filled_cast, set_na, numeric_kind, numpy_into_float32
 from ._pd_datetime import DT, NAT_INT, Timestamp, NaT, to_us
 from .errors import _INPLACE, inplace_given
@@ -292,7 +292,8 @@ def _dict_series(d):
     # (a nested dict of DataFrame's data as a Series, as Series(d) makes it but without its refusal of complex values:
     # the frame refuses its column after the index selects the values, and after dtype=)
     keys = list(d.keys())
-    return Series._pd_new(column_from(list(d.values())), Index(keys) if keys else default_index(0))
+    from ._pd_series import _keys_index
+    return Series._pd_new(column_from(list(d.values())), _keys_index(keys) if keys else default_index(0))
 
 
 def _refuse_complex_columns(cols, want):
@@ -567,6 +568,8 @@ class DataFrame(object):
         if dicts:
             series = series + [_dict_series(v) for v in dicts]
             vals = dict((k, _dict_series(v) if isinstance(v, dict) and k in keys else v) for k, v in vals.items())
+        # (index= given as a list: pandas infers its dtype, _aligned_positions)
+        index_listed = index is not None and not isinstance(index, Index)
         if index is not None:
             idx = ensure_index(index)
         elif series:
@@ -594,9 +597,10 @@ class DataFrame(object):
                 # (cast, then aligned: a label it lacks is missing in the cast dtype's way, so bool becomes object,
                 # int64 float64, and an int cast to str stays '1')
                 v = Series._pd_new(_astype(v._pd_col, want), v._pd_index, v._pd_name)
-                cols.append(aligned(v, idx)._pd_col)
+                cols.append(_ctor_aligned(v, idx, listed=index_listed)._pd_col)
             elif isinstance(v, Series):
-                col = aligned(v, idx)._pd_col.copy()
+                # (a nested dict's keys only by equality: _ctor_aligned's plain)
+                col = _ctor_aligned(v, idx, k not in given, index_listed)._pd_col.copy()
                 if not want and isinstance(data.get(k), dict) and col.dtype == "object":
                     # (a nested dict's values as selected by the index, as pandas infers them)
                     pending.append(col._pd_values)
