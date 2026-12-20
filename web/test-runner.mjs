@@ -382,7 +382,7 @@ try {
   ok(listed === "True False" && ndFetches() === 0, "scipy and scipy.integrate leave ndimage unloaded: " + listed);
   const filtered = (await run("nd = scipy.ndimage\nprint(nd.maximum_filter1d([1, 4, 2, 0], 3).tolist())")).trim();
   ok(filtered === "[4, 4, 4, 2]" && ndFetches() === 1, "attribute access fetches mod-scipy-ndimage once: " + filtered);
-  const same = (await run("import scipy.ndimage\nfrom scipy import ndimage\nprint(nd is ndimage is scipy.ndimage)")).trim();
+  const same = (await run("import scipy.ndimage as direct\nfrom scipy import ndimage\nprint(nd is ndimage is direct)")).trim();
   ok(same === "True" && ndFetches() === 1, "both imports reuse scipy.ndimage: " + same);
   // (a package's submodule under a library package: scipy is lib/'s, scipy.io
   // @sagebrush/scipy-io's, found by its full name; its chunk through the frame)
