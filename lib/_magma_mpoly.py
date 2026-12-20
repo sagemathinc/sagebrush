@@ -5,12 +5,12 @@ so renaming never mutates a cached backend ring.
 
 import _magma as _m
 import _sage_mpoly as _mp
-from _magma import (MagmaError, MRange, MSeq, MTuple, _MFinField, _MPairUniverse,
+from _magma import (MRange, MSeq, MTuple, _MFinField, _MMRefusal, _MPairUniverse,
                     _QQ, _ZZ, _int, _is_ff, _num, _poly_admit, _qelt)
 
 
 def _refuse(name, what, pos=None):
-    raise MagmaError(what + " is not supported yet", "'%s'" % name, True, pos)
+    raise _MMRefusal(what + " is not supported yet", "'%s'" % name, True, pos)
 
 
 def _admit(n, terms, degree=0, bits=0):
@@ -35,7 +35,15 @@ def ring(base, n):
 _COMMON = frozenset("Type Sprint Sprintf BaseRing CoefficientRing".split())
 
 
-class _MMRing:
+class _MMValue:
+    # Sort and the extrema compare sequence entries directly.
+    def __lt__(self, other):
+        _refuse("lt", "ordering multivariate values")
+
+    __gt__ = __lt__
+
+
+class _MMRing(_MMValue):
     _intrinsics = _COMMON | {"Rank", "AssignNames"}
 
     def __init__(self, base, n):
@@ -47,7 +55,7 @@ class _MMRing:
         return self.n
 
     def _magma_names(self, names):
-        if len(names) != self.n or not all(type(s) is str for s in names):
+        if len(names) != self.n or not all(type(s) is str and s.strip() for s in names) or len(set(names)) != self.n:
             _refuse("AssignNames", "this list of variable names")
         self.names = tuple(names)
 
@@ -69,6 +77,14 @@ class _MMRing:
                 return self.base.K(x)
         _refuse("!", "this multivariate coefficient coercion")
 
+    def _magma_contains(self, x):
+        if isinstance(x, _MMPoly):
+            if x.R is not self:
+                _refuse("in", "membership of a polynomial of another ring")
+        else:
+            self.scalar(x)
+        return True
+
     def admit_items(self, items):
         # Coercing each scalar needs its own constant exponent tuple.
         _admit(self.n, sum(1 for x in items if not isinstance(x, _MMPoly)))
@@ -79,7 +95,7 @@ class _MMRing:
         return _MMPoly(self, self.P(self.scalar(x)))
 
 
-class _MMPoly:
+class _MMPoly(_MMValue):
     _intrinsics = _COMMON | frozenset((
         "Parent Degree TotalDegree Terms Monomials Coefficients LeadingTerm Evaluate "
         "Derivative Factorization Factorisation IsZero IsOne").split())
@@ -212,7 +228,7 @@ class _MMPoly:
         return _m._multi([out, _qelt(self.p.lc())], show=1)
 
 
-class _MMIdeal:
+class _MMIdeal(_MMValue):
     _intrinsics = {"GroebnerBasis", "Type"}
 
     def __init__(self, R, gens):

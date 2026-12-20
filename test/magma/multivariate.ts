@@ -120,3 +120,55 @@ Rank(P);
   assert.equal(out.match(/A multivariate polynomial computation needs/g)?.length, 3, out);
   assert.match(out, / 2 $/);
 });
+
+test("multivariate membership and equality use the same constants inside collections", () => {
+  const out = session(`P<x,y> := PolynomialRing(GF(5),2);
+x in P; 6 in P; 6 in [P!1]; x in Terms(x-x);
+[<x,P!1>] eq [<x,6>]; [P!1] eq [6]; <P!1> eq <6>;
+[<x,P!1>] eq [<y,6>];
+f := map<P -> P | t :-> t^2>; Parent(f(6)) eq P;
+`);
+  assert.equal(out, "true\ntrue\ntrue\nfalse\ntrue\ntrue\ntrue\nfalse\ntrue\n");
+});
+
+test("writes to an empty polynomial sequence reduce constants in its coefficient field", () => {
+  const out = session(`P<x,y> := PolynomialRing(GF(5),2);
+T := Terms(x-x); Append(~T,6); Insert(~T,1,7); Include(~T,8);
+[Type(t) eq RngMPolElt : t in T]; T[2]+1; &+T;
+Universe([x] cat [y]) eq P;
+`);
+  assert.equal(out, "[ true, true, true ]\n2\n1\ntrue\n");
+});
+
+test("incompatible universes, unmodelled ideal comparisons and ambiguous names are refused", () => {
+  const out = session(`P<x,y> := PolynomialRing(GF(5),2);
+Q<a,b> := PolynomialRing(Rationals(),2);
+T := [P|] cat [6];
+T := [x] cat [a];
+T := [Rationals()|a];
+T := [Integers()|x];
+I := ideal<Q|a,b>; J := ideal<Q|a,b>;
+[I] eq [J];
+I in [J];
+AssignNames(~P,["","z"]);
+AssignNames(~P,["t","t"]);
+x-y;
+`).replace(/\s+/g, " ");
+  assert.equal(out.match(/concatenating these polynomial sequences is not supported yet/g)?.length, 2, out);
+  assert.equal(out.match(/multivariate values in this universe are not supported yet/g)?.length, 2, out);
+  assert.equal(out.match(/comparison of these polynomial rings or ideals is not supported yet/g)?.length, 2, out);
+  assert.equal(out.match(/this list of variable names is not supported yet/g)?.length, 2, out);
+  assert.match(out, / x \+ 4\*y $/);
+});
+
+test("unmodelled multivariate comparisons refuse without exposing implementation types", () => {
+  const out = session(`P<x,y> := PolynomialRing(Rationals(),2);
+Sort([x,y]); Max([x,y]); Min([x,y]);
+x in "x";
+P!1 in Rationals();
+`).replace(/\s+/g, " ");
+  assert.equal(out.match(/ordering multivariate values is not supported yet/g)?.length, 3, out);
+  assert.match(out, /Bad argument types/);
+  assert.match(out, /membership of a constant polynomial in this ring is not supported yet/);
+  assert.doesNotMatch(out, /TypeError|_MM/);
+});

@@ -48,6 +48,10 @@ class MagmaError(Exception):
         self.pos = pos  # (line, col) of the failing operation, if known
 
 
+class _MMRefusal(MagmaError):
+    """A multivariate refusal must survive comparison inside a collection."""
+
+
 class _UserError(MagmaError):
     """Raised by Magma's `error` statement: reported without the source line."""
 
@@ -1373,6 +1377,8 @@ def _into_universe(items, universe, kind):
     field; a finite field's elements into the integers (those of the prime
     field) or the rationals (none), as Magma does (CORR-A6D-1).  Other
     universes keep their items as before."""
+    if _MMPoly and not isinstance(universe, _MMRing) and any(isinstance(x, (_MMPoly, _MMRing, _MMIdeal)) for x in items):
+        raise MagmaError("multivariate values in this universe are not supported yet", _UNIVERSE_FAIL[kind])
     if isinstance(universe, _MResRing) or (universe is None and any(isinstance(x, _MResElt) for x in items)):
         return _res_items(items, universe, kind)
     if isinstance(universe, (_MFFMatSpace, _MFFVecSpace)):
@@ -2600,7 +2606,7 @@ def _elt_into(x, c):
     where Sagebrush doesn't know how Magma coerces into it."""
     if _is_ff(c):
         return _coerce_struct(x, _ffwrap(c.parent()))
-    if isinstance(c, _MFFPoly):
+    if isinstance(c, (_MFFPoly, _MMPoly)):
         return _coerce_struct(x, c.R)
     if isinstance(c, _FFLIN):
         y = _ffm_like(c, x)
@@ -3481,6 +3487,8 @@ def _check_map_codomain(space, where):
 
 def _map_argument(x, space, role, where):
     # Matrix membership may reject an argument that coerces into the required parent.
+    if isinstance(space, _MMRing):
+        return space._magma_coerce(x)
     if isinstance(space, _MATRIX_SPACES):
         try:
             return _matrix_coerce(space, x)
@@ -4955,7 +4963,7 @@ def _eq(a, b, pos=None, op="eq"):
         if isinstance(x, (_MMRing, _MMIdeal)):
             if x is y:
                 return True
-            raise MagmaError("comparison of these polynomial rings or ideals is not supported yet", "'%s'" % op, True, pos)
+            raise _MMRefusal("comparison of these polynomial rings or ideals is not supported yet", "'%s'" % op, True, pos)
         if isinstance(x, _MCoeffPolyRing):
             if isinstance(y, _MCoeffPolyRing):
                 return x is y
@@ -5035,11 +5043,12 @@ def _eq(a, b, pos=None, op="eq"):
         raise MagmaError("Cannot test equality for those maps", "'%s'" % op, True, pos)
     if ka == "tup":
         # tuples of one length whose entries compare
-        if len(a) != len(b) or any(_eq_kind(x) != _eq_kind(y) for x, y in zip(a, b)):
+        if len(a) != len(b) or any(_eq_kind(x) != _eq_kind(y) and not isinstance(x, _MMPoly)
+                                   and not isinstance(y, _MMPoly) for x, y in zip(a, b)):
             raise MagmaError("Arguments are not compatible\nArgument types given: Tup, Tup", "'%s'" % op, True, pos)
         return all(_eq(x, y) for x, y in zip(a, b))
     if ka == "seq":
-        if len(a) and len(b):
+        if len(a) and len(b) and not (isinstance(a[0], _MMPoly) or isinstance(b[0], _MMPoly)):
             d, e = _desc(a[0]), _desc(b[0])
             if (d is None) != (e is None) or (d is not None and _common(d, e)) or (d is None and _eq_kind(a[0]) != _eq_kind(b[0])):
                 raise MagmaError("Incompatible sequences", "'%s'" % op, True, pos)
@@ -5143,6 +5152,8 @@ def _ge(a, b, pos=None):
 def _cmpeq(a, b):
     try:
         return _eq(a, b)
+    except _MMRefusal:
+        raise
     except Exception:
         return False
 
@@ -5242,6 +5253,8 @@ def _in(x, s, pos=None, op="in"):
         x = _cyc_value(x)  # (a cycle written in a group's context is that permutation: (1, 2) in G; in [(1, 2)] it stays a cycle)
     if isinstance(s, (_MCoeffPoly, _MMPoly, _MMIdeal)):
         raise MagmaError("membership in a polynomial is not supported yet", "'in'", True, pos)
+    if isinstance(x, _MMPoly) and (s is _ZZ or s is _QQ) and x.p.is_constant():
+        raise MagmaError("membership of a constant polynomial in this ring is not supported yet", "'in'", True, pos)
     if hasattr(s, "_magma_contains"):
         try:
             return s._magma_contains(x)
@@ -5250,7 +5263,12 @@ def _in(x, s, pos=None, op="in"):
                 e.pos = pos  # (at the in, as Magma shows it)
             raise
     if isinstance(s, str):
+        if isinstance(x, (_MMPoly, _MMRing, _MMIdeal)):
+            raise _bad_types(op, (x, s), pos)
         return x in s
+    if isinstance(s, MSeq) and isinstance(s.universe, _MMRing):
+        y = s.universe._magma_coerce(x)
+        return any(z is not _UNDEF and y == z for z in s)
     if isinstance(s, (MTuple, MList)):
         raise _bad_types(op, (x, s), pos)  # (Magma has no membership in a tuple or a list)
     if isinstance(s, (MSeq, MRange, MSet)) and isinstance(getattr(s, "universe", None), _MVectorSpace):
@@ -5808,6 +5826,15 @@ def _cat(a, b, pos=None, replacing=False):
             u = getattr(s, "universe", None)
             if isinstance(u, _MPairUniverse):
                 return u.cat(a, b, pos)
+        # A typed empty side still fixes the ring. The generic path would
+        # copy the other side unchanged, even across characteristics.
+        if _MMRing:
+            for s, other in ((a, b), (b, a)):
+                u = _fixed_universe(s)
+                if isinstance(u, _MMRing):
+                    v = _fixed_universe(other)
+                    if v is not u and (v is not None or isinstance(other, MRange) or len(other)):
+                        raise MagmaError("concatenating these polynomial sequences is not supported yet", "'cat'", True, pos)
         old = len(a) if replacing and isinstance(a, MSeq) else 0
         # S cat:= [F!i] needs no coercions or scan of S: its declared
         # universe is enforced on every write. Keep the operands intact.
@@ -12407,7 +12434,7 @@ def _lift(name, s, x, cannot="Cannot lift element into sequence"):
     Insert (the declared universe, else that of an element); Magma's
     errors if not."""
     w = _universe(s, True)
-    if isinstance(getattr(s, "universe", None), (_MFinField, _MFFPolyRing, _MResRing, _MPairUniverse)):
+    if isinstance(getattr(s, "universe", None), (_MFinField, _MFFPolyRing, _MMRing, _MResRing, _MPairUniverse)):
         # (declared, and known to _coerce_struct: Integers(5) too, so that 7
         # appended is 2, never 7, CORR-3FA-1)
         w = ("struct", s.universe)
@@ -12669,7 +12696,7 @@ def _declared(s):
     u = getattr(s, "universe", None)
     if u is None and isinstance(getattr(s, "_inf", None), (_MPolyRingZQ, _MNumberField)):
         return s._inf
-    return u if u is not None and (_is_struct(u) or isinstance(u, (_MFinField, _MResRing, _MFFPolyRing, _MVectorSpace))) else None
+    return u if u is not None and (_is_struct(u) or isinstance(u, (_MFinField, _MResRing, _MFFPolyRing, _MMRing, _MVectorSpace))) else None
 
 
 def Eltseq(x):
