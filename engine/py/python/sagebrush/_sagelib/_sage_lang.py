@@ -876,6 +876,16 @@ class RealNumber(float):
         from _sage_real import _simplest_real
         return _simplest_real(self)
 
+    def zeta(self):
+        """Riemann zeta at this real number.
+
+        EXAMPLES::
+
+            sage: (2.0).zeta()
+            1.64493406684823
+        """
+        return _rr_from_mp(_rr_operand(self).zeta())
+
     def prec(self):
         """53.
 
@@ -1076,6 +1086,10 @@ class _RealBig(RealNumber):
         # (type(B)(1): an element of RR made from x, never an _RealBig
         # without its value; _rr_from_mp makes these with float.__new__)
         return _RealField()(x)
+
+    @property
+    def _mpf_(self):
+        return self._mp._mpf_
 
     def __repr__(self):
         return repr(self._mp)

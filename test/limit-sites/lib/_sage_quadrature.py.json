@@ -1,0 +1,47 @@
+{
+ "lib/_sage_quadrature.py :: _adaptive :: def _adaptive(f, a, b, eps_abs, eps_rel, limit, rule, extrapolate=False): #0": {
+  "class": "none",
+  "owner": "Sage numerics",
+  "reason": "The subdivision count and convergence thresholds are quadrature parameters."
+ },
+ "lib/_sage_quadrature.py :: _adaptive :: if limit == 1: #0": {
+  "class": "none",
+  "owner": "Sage numerics",
+  "reason": "The subdivision count and convergence thresholds are quadrature parameters."
+ },
+ "lib/_sage_quadrature.py :: _adaptive :: if sum(p[3] for p in parts if abs(p[1] - p[0]) > threshold) <= max(eps_abs, eps_rel * abs(area)): #0": {
+  "class": "none",
+  "owner": "Sage numerics",
+  "reason": "The subdivision count and convergence thresholds are quadrature parameters."
+ },
+ "lib/_sage_quadrature.py :: _adaptive :: if use_table and len(parts) < limit: #0": {
+  "class": "none",
+  "owner": "Sage numerics",
+  "reason": "The subdivision count and convergence thresholds are quadrature parameters."
+ },
+ "lib/_sage_quadrature.py :: _adaptive :: threshold = 0.75 * width #0": {
+  "class": "none",
+  "owner": "Sage numerics",
+  "reason": "The subdivision count and convergence thresholds are quadrature parameters."
+ },
+ "lib/_sage_quadrature.py :: _adaptive :: while len(parts) < limit: #0": {
+  "class": "none",
+  "owner": "Sage numerics",
+  "reason": "The subdivision count and convergence thresholds are quadrature parameters."
+ },
+ "lib/_sage_quadrature.py :: _integrate :: def _integrate(f, a, b, eps_abs, eps_rel, limit, rule, algorithm): #0": {
+  "class": "none",
+  "owner": "Sage numerics",
+  "reason": "The subdivision count and convergence thresholds are quadrature parameters."
+ },
+ "lib/_sage_quadrature.py :: _integrate :: return _adaptive(f, a, b, eps_abs, eps_rel, limit, _RULES[rule - 1])[:2] #0": {
+  "class": "none",
+  "owner": "Sage numerics",
+  "reason": "The subdivision count and convergence thresholds are quadrature parameters."
+ },
+ "lib/_sage_quadrature.py :: _integrate :: return _adaptive(g, 0.0, 1.0, eps_abs, eps_rel, limit, _GK15, True)[:2] #0": {
+  "class": "none",
+  "owner": "Sage numerics",
+  "reason": "The subdivision count and convergence thresholds are quadrature parameters."
+ }
+}

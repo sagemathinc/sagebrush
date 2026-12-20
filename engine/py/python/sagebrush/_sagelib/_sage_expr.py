@@ -1673,7 +1673,12 @@ class Expression:
             if _nonzero_proved(Expression(pairs[i + 1])):
                 keys.add(rk._s)
                 extra.extend((rk._s, _one("pow", pairs[i + 1], _to_s(-1))._s))
-        return _one("subs", self._s, *(pairs + extra))
+        result = _one("subs", self._s, *(pairs + extra))
+        if result._s.startswith("F4:@max") and result._op()[0] == "fun:max":
+            values = [_py_number(t) for t in result._op()[1:]]
+            if values and all(v is not None for v in values):
+                return _expr(max(values))
+        return result
 
     substitute = subs
 
@@ -1718,6 +1723,13 @@ class Expression:
         """
         if self.is_relational():
             return _one("rel", _relop(self._op()[0][4:]), _expr(self.lhs().n())._s, _expr(self.rhs().n())._s)
+        if self._s.startswith("F9:integrate4{"):
+            op = self._op()
+            f, x, a, b = map(Expression, op[1:])
+            if not (set(f._names()) - {str(x)} or a._names() or b._names()):
+                if digits is not None or (prec is not None and int(prec) != 53):
+                    raise NotImplementedError("numerical quadrature is available at machine precision")
+                return _integral_value(f, x, a, b)
         if self._names():
             return self._n_partial()
         import _sage_real
@@ -1815,6 +1827,16 @@ class Expression:
         return self
 
     numerical_approx = N = n
+
+    def _mpmath_(self, prec, rounding):
+        from mpmath import mpf
+        value = _py_number(self._s)
+        if value is None:
+            raise TypeError("cannot create mpf from %s" % self)
+        if isinstance(value, _Fraction):
+            from mpmath.libmp import from_rational
+            value = from_rational(int(value.numerator), int(value.denominator), prec, rounding)
+        return mpf(value, prec=prec, rounding=rounding)
 
     def __float__(self):
         if self._names():
@@ -2127,7 +2149,19 @@ class Expression:
             return [r for r, _ in out]
         return out
 
-    def find_root(self, a, b, var=None):
+    def nintegral(self, x, a, b, desired_relative_error='1e-8', maximum_num_subintervals=200):
+        """Numerical integration with an evaluation count and status.
+
+        EXAMPLES::
+
+            sage: x.nintegral(x, 0, 1, 1e-15)
+            (0.0, 0.0, 0, 6)
+        """
+        return nintegral(self, x, a, b, desired_relative_error, maximum_num_subintervals)
+
+    nintegrate = nintegral
+
+    def find_root(self, a, b, var=None, xtol=1e-12, rtol=8.881784197001252e-16, maxiter=100, full_output=False):
         """A numerical root in [a, b] (Brent's method).
 
         EXAMPLES::
@@ -2135,7 +2169,7 @@ class Expression:
             sage: (x^2 - 2).find_root(0, 2)
             1.4142135623731364
         """
-        return find_root(self, a, b, var)
+        return find_root(self, a, b, var, xtol, maxiter, full_output, rtol)
 
     def integrate(self, *args, **kw):
         """The integral: integrate(x), or the definite integral integrate(x, a, b).
@@ -5235,6 +5269,8 @@ def _special_function(name, nargs=(1,)):
     def f(*args):
         if len(args) not in nargs:
             raise TypeError("%s() takes %s arguments (%d given)" % (name, " or ".join(map(str, nargs)), len(args)))
+        if name == "zeta" and _is_mp_real(args[0]) and not isinstance(args[0], float):
+            return args[0].zeta()
         if all(_numeric_arg(a) or isinstance(a, int) for a in args) and any(_numeric_arg(a) for a in args) \
                 and not (name == "psi" and len(args) == 2) and name != "zetaderiv":
             rr = _rr_args(args)
@@ -8157,102 +8193,192 @@ def integrate_steps(f, *args):
     return IntegrationSteps(rows, f, v)
 
 
-def numerical_integral(f, a, b, max_points=None, params=None, eps_abs=1e-6, eps_rel=1e-6, rule=6, algorithm="qag"):
-    """(value, error estimate) of the integral of f from a to b: adaptive
-    Gauss-Kronrod (7-15 points, whatever `rule`); infinite bounds through
-    x = t/(1 - t^2).  At most max_points subintervals (200 by default); params are passed to
-    a Python function f(x, *params).  When the tolerance is not met (or the
-    values are not finite) a warning says so: the estimate is then not
-    reliable.
+def max_symbolic(*args):
+    """Return the maximum, leaving comparisons with free variables symbolic.
 
     EXAMPLES::
 
-        sage: numerical_integral(x^2, 0, 1)  # abs tol 1e-12
-        (0.3333333333333333, 0.0)
-        sage: numerical_integral(exp(-x^2), 0, 1)[0]  # abs tol 1e-12
-        0.746824132812427
+        sage: max_symbolic(x, 3)
+        max(x, 3)
     """
-    if algorithm not in ("qag", "qng"):
-        raise ValueError("algorithm must be 'qag' or 'qng'")
-    if isinstance(f, Expression) or hasattr(f, "_fast_callable"):
-        names = f._names() if isinstance(f, Expression) else None
-        g = f._fast_callable(names[:1] if names else ([] if names is not None else None))
-        if names is not None and not names:
-            c = float(f)
-            g = lambda t: c
-    elif params:
-        g = lambda t, _f=f, _p=tuple(params): _f(t, *_p)
-    else:
-        g = f
+    if len(args) == 1:
+        args = tuple(args[0])
+    if not any(isinstance(v, Expression) and v._names() for v in args):
+        return max(args)
+    return _one("fun", "max", *[_expr(v)._s for v in args])
+
+
+def _integral_value(f, x, a, b):
+    """Machine evaluation of a held definite integral.
+
+    Two quadratic kernels have special-function primitives. Evaluate
+    these before the quadrature fallback, since a rapidly oscillating
+    transformed tail can require many subdivisions.
+    """
     a, b = float(a), float(b)
     if a == b:
-        return (0.0, 0.0)
+        return _real(0.0)
+    if a > b:
+        return -_integral_value(f, x, b, a)
+    if a > 0 and f._op()[0] == "mul":
+        factors = f.operands()
+        constants = [t for t in factors if not t._names()]
+        terms = [t for t in factors if t._names()]
+        if len(terms) == 2:
+            scale = 1.0
+            for c in constants:
+                scale *= float(c)
+            for term, weight in (terms, terms[::-1]):
+                op = term._op()
+                if op[:2] == ["pow", "ce"] and weight._s == log(x)._s and _m.isfinite(b):
+                    rate = -Expression(op[2]) / x**2
+                    if not rate._names() and float(rate) > 0:
+                        return _real(scale * _log_gaussian(float(rate), a, b))
+                if op[0] in ("fun:sin", "fun:cos") and weight._s == (x**-2)._s:
+                    rate = Expression(op[1]) / x**2
+                    if not rate._names() and float(rate) > 0:
+                        from sage_all import CC
+                        z = scale * _quadratic_tail(float(rate), a, b, op[0] == "fun:sin")
+                        return CC(z) if z.imag else _real(z.real)
+    return _real(numerical_integral(f, a, b)[0])
+
+
+def _quadratic_tail(rate, a, b, sine):
+    # Substitute u = rate*x^2 and split sine or cosine into exponentials.
+    # The two upper incomplete gamma terms are complex conjugates.
+    import mpmath as mp
+    root = _m.sqrt(2 * rate)
+
+    def tail(t):
+        if _m.isinf(t):
+            return 0j
+        with mp.workprec(53):
+            z = complex(mp.gammainc(-0.5, complex(0, rate*t*t)))
+        if sine:
+            return ((-1+1j) * root * z - (1+1j) * z.conjugate() * root) / 8
+        return ((1+1j) * root * z + (1-1j) * z.conjugate() * root) / 8
+
+    return tail(a) - tail(b)
+
+
+def _log_gaussian(rate, a, b):
+    # Integration by parts gives sqrt(pi)/2 erf(u) log(x) - u H(u),
+    # divided by sqrt(rate), with u = sqrt(rate)*x and H a 2F2.
+    import mpmath as mp
+    root, half_gamma = _m.sqrt(rate), _m.sqrt(_m.pi) / 2
+
+    def primitive(t):
+        u = root * t
+        erf_u = _m.erf(u)
+        if erf_u == 1:
+            # The complementary tail is below roundoff. Use the limiting
+            # logarithmic moment, psi(1/2) = -EulerGamma - 2 log(2).
+            h = (half_gamma / u) * (_m.log(u) + float(mp.euler) / 2 + _m.log(2))
+        else:
+            h = float(mp.hyper([0.5, 0.5], [1.5, 1.5], -u*u))
+        return half_gamma * erf_u * _m.log(t) - u * h
+
+    with mp.workprec(53):
+        return (primitive(b) - primitive(a)) / root
+
+
+class _IntegrationPoint(float):
+    # Integer powers in a compiled symbolic integrand use binary powering.
+    def __pow__(self, n):
+        if _m.isfinite(n) and int(n) == n:
+            from _sage_rdf import _ipow
+            return _ipow(float(self), int(n))
+        return float(self) ** n
+
+
+def _integrand(f, params):
+    if _is_symbolic_function(f):
+        f = f.expression()
+    if isinstance(f, Expression):
+        names = f._names()
+        if not names:
+            return float(f)
+        args = () if params is None or len(names) == 1 else tuple(map(float, params))
+        if len(names) != 1 + len(args):
+            raise ValueError("provide one parameter for each additional variable")
+        fast = f._fast_callable(names)
+        return lambda t: fast(_IntegrationPoint(t), *args)
+    if hasattr(f, "_fast_callable"):
+        return f._fast_callable()
+    if not callable(f):
+        return float(f)
+    if params:
+        return lambda t: f(t, params)
+    return f
+
+
+def numerical_integral(f, a, b=None, max_points=87, params=None, eps_abs=1e-6, eps_rel=1e-6, rule=6, algorithm="qag"):
+    """Return the integral and its absolute error estimate.
+
+    QAG bisects the interval of greatest estimated error, up to
+    max_points intervals. Rules 1 through 6 use 15, 21, 31, 41, 51 and
+    61 points. QNG uses successive 21, 43 and 87 point Patterson rules
+    without subdivision. Both return the final estimate even when the
+    requested tolerance is unmet.
+
+    EXAMPLES::
+
+        sage: numerical_integral(x, [0, 1])
+        (0.5, 5.551115123125783e-15)
+        sage: numerical_integral(sqrt(x), 0, 1, max_points=1)
+        (0.6666668625761593, 4.0514966681224663e-05)
+    """
+    from _sage_quadrature import _integrate
+    if b is None:
+        a, b = a[0], a[1]
+    # Also accept the algorithm as Sage's fourth positional argument.
+    if isinstance(max_points, str):
+        algorithm, max_points = max_points, 87
+    if algorithm not in ("qag", "qng"):
+        raise TypeError("invalid integration algorithm")
+    limit = 87 if max_points is None else int(max_points)
+    if limit < 1:
+        raise ValueError("max_points must be positive")
+    a, b = float(a), float(b)
+    if a == b:
+        return 0.0, 0.0
+    g = _integrand(f, params)
+    if not callable(g):
+        return g * (b - a), 0.0
     sign = 1.0
     if a > b:
         a, b, sign = b, a, -1.0
-    if _m.isinf(a) or _m.isinf(b):
-        # x = t/(1 - t^2) on (-1, 1), or x = a + t/(1 - t) on [0, 1)
-        if _m.isinf(a) and _m.isinf(b):
-            h = lambda t: g(t / (1 - t * t)) * (1 + t * t) / (1 - t * t) ** 2
-            lo, hi = -1.0, 1.0
-        elif _m.isinf(b):
-            h = lambda t: g(a + t / (1 - t)) / (1 - t) ** 2
-            lo, hi = 0.0, 1.0
-        else:
-            h = lambda t: g(b - (1 - t) / t) / t ** 2
-            lo, hi = 0.0, 1.0
-    else:
-        h, lo, hi = g, a, b
-    limit = 1 if algorithm == "qng" else 200 if max_points is None else max(1, int(max_points))
-    v, e = _gk_adaptive(h, lo, hi, max(eps_abs, 1e-14), eps_rel, limit)
-    if not (_m.isfinite(v) and _m.isfinite(e)):
-        import warnings
-        warnings.warn("numerical_integral: the integrand is not finite on the interval")
-    elif e > max(eps_abs, eps_rel * abs(v)):
-        import warnings
-        warnings.warn("numerical_integral: the requested tolerance was not met (error estimate %g after %d subintervals); the result is not reliable" % (e, limit))
-    return (sign * v, e)
-
-
-_GK_X = (0.991455371120812639, 0.949107912342758525, 0.864864423359769073, 0.741531185599394440,
-         0.586087235467691130, 0.405845151377397167, 0.207784955007898468, 0.0)
-_GK_WK = (0.022935322010529225, 0.063092092629978553, 0.104790010322250184, 0.140653259715525919,
-          0.169004726639267903, 0.190350578064785410, 0.204432940075298892, 0.209482141084727828)
-_GK_WG = (0.129484966168869693, 0.279705391489276668, 0.381830050505118945, 0.417959183673469388)
-
-
-def _gk15(h, a, b):
-    c, r = (a + b) / 2, (b - a) / 2
-    fc = h(c)
-    k, g = fc * _GK_WK[7], fc * _GK_WG[3]
-    for i in range(7):
-        x = r * _GK_X[i]
-        s = h(c - x) + h(c + x)
-        k += _GK_WK[i] * s
-        if i % 2 == 1:
-            g += _GK_WG[i // 2] * s
-    return k * r, abs((k - g) * r)
-
-
-def _gk_adaptive(h, a, b, eps_abs, eps_rel, limit=200):
-    v, e = _gk15(h, a, b)
-    parts = [(lo_hi_v_e) for lo_hi_v_e in [(a, b, v, e)]]
-    total, err = v, e
-    while err > max(eps_abs, eps_rel * abs(total)) and len(parts) < limit:
-        # split the interval with the largest error
-        k = max(range(len(parts)), key=lambda i: parts[i][3])
-        lo, hi, v0, e0 = parts.pop(k)
-        mid = (lo + hi) / 2
-        v1, e1 = _gk15(h, lo, mid)
-        v2, e2 = _gk15(h, mid, hi)
-        total += v1 + v2 - v0
-        err += e1 + e2 - e0
-        parts.append((lo, mid, v1, e1))
-        parts.append((mid, hi, v2, e2))
-    return float(total), float(abs(err))  # Sage returns Python floats
+    value, error = _integrate(g, a, b, float(eps_abs), float(eps_rel), limit, min(6, max(1, int(rule))), algorithm)
+    return sign * value, error
 
 
 integral_numerical = numerical_integral
+
+
+def nintegral(ex, x, a, b, desired_relative_error='1e-8', maximum_num_subintervals=200):
+    """Return value, absolute error, evaluation count and QUADPACK status.
+
+    EXAMPLES::
+
+        sage: from sage.calculus.calculus import nintegral
+        sage: nintegral(x, x, 0, 1, 1e-15)
+        (0.0, 0.0, 0, 6)
+    """
+    from _sage_quadrature import _adaptive, _GK21, _EPS
+    rel, limit = float(desired_relative_error), int(maximum_num_subintervals)
+    if rel < 50 * _EPS or limit < 1:
+        return 0.0, 0.0, 0, 6
+    a, b = float(a), float(b)
+    if not (_m.isfinite(a) and _m.isfinite(b)):
+        raise ValueError("Maxima (via quadpack) cannot compute the integral")
+    f = _expr(ex)
+    if set(f._names()) - {_var_name(x)}:
+        raise ValueError("Maxima (via quadpack) cannot compute the integral")
+    g = f._fast_callable([_var_name(x)])
+    return _adaptive(g, a, b, 0.0, rel, limit, _GK21, True)
+
+
+nintegrate = nintegral
 
 
 def _dvar(dvar, ivar=None):
@@ -8594,11 +8720,12 @@ def desolve_rk4(de, dvar, ics=None, ivar=None, end_points=None, step=0.1, output
     return pts
 
 
-def find_root(f, a, b, var=None, xtol=1e-12, maxiter=100):
+def find_root(f, a, b, var=None, xtol=1e-12, maxiter=100, full_output=False, rtol=8.881784197001252e-16):
     """A root of f in [a, b] (Brent's method), a Python float as in Sage.
     If f has the same sign at both ends, as in Sage a local minimum (both
     positive) or maximum (both negative) in [a, b] is found first, and the
-    root is sought between it and b.
+    root is sought between it and b. With full_output=True also return
+    the Brent solver's convergence information and evaluation counts.
 
     EXAMPLES::
 
@@ -8609,7 +8736,7 @@ def find_root(f, a, b, var=None, xtol=1e-12, maxiter=100):
         sage: find_root(x^2 - 16*sin(x), -5, 5)  # abs tol 1e-12
         2.677132750957597
     """
-    return float(_find_root(f, a, b, var, xtol, maxiter))
+    return _find_root(f, a, b, var, xtol, maxiter, full_output, rtol)
 
 
 def _fminbound(g, a, b, xtol=1.48e-8, maxfun=500):
@@ -8723,20 +8850,19 @@ def find_local_maximum(f, a, b, tol=1.48e-08, maxfun=500):
     return -float(v), float(s)
 
 
-def _find_root(f, a, b, var=None, xtol=1e-12, maxiter=100):
-    f = _expr(f)
-    if f.is_relational():
-        f = f.lhs() - f.rhs()
-    names = [_var_name(var)] if var is not None else f._names()
-    if len(names) != 1:
-        raise ValueError("find_root: give exactly one variable")
-    g = f._fast_callable(names)
+def _find_root(f, a, b, var, xtol, maxiter, full_output, rtol):
+    if isinstance(f, Expression) or _is_symbolic_function(f) or not callable(f):
+        f = _expr(f)
+        if f.is_relational():
+            f = f.lhs() - f.rhs()
+        names = [_var_name(var)] if var is not None else f._names()
+        if len(names) != 1:
+            raise ValueError("find_root: give exactly one variable")
+        g = f._fast_callable(names)
+    else:
+        g = f
     a, b = float(a), float(b)
     fa, fb = g(a), g(b)
-    if fa == 0:
-        return _real(a)
-    if fb == 0:
-        return _real(b)
     if fa * fb > 0:
         # as Sage: a point in [a, b] where f has the other sign, at a local
         # minimum (maximum), then the root between it and b (find_root on
@@ -8746,23 +8872,25 @@ def _find_root(f, a, b, var=None, xtol=1e-12, maxiter=100):
             v, s = _fminbound(g, lo, hi)
             if v > 0:
                 if v < 1e-15:
-                    return _real(s)
+                    return (float(s), "No extra data") if full_output else float(s)
                 raise RuntimeError("f appears to have no zero on the interval")
         else:
             v, s = _fminbound(lambda t: -g(t), lo, hi)
             v = -v
             if v < 0:
                 if abs(v) < 1e-15:
-                    return _real(s)
+                    return (float(s), "No extra data") if full_output else float(s)
                 raise RuntimeError("f appears to have no zero on the interval")
         a, b = s, hi
         fa, fb = g(a), g(b)
-        if fa == 0:
-            return _real(a)
-        if fb == 0:
-            return _real(b)
         if fa * fb > 0:
             raise RuntimeError("f appears to have no zero on the interval")
+    if full_output:
+        from scipy.optimize import brentq
+        return brentq(g, a, b, xtol=float(xtol), rtol=float(rtol), maxiter=int(maxiter), full_output=True)
+    xtol, rtol = float(xtol), float(rtol)
+    if fa == 0 or fb == 0:
+        return a if fa == 0 else b
     c, fc, d = a, fa, b - a
     e_ = d
     for _ in range(maxiter):
@@ -8772,10 +8900,10 @@ def _find_root(f, a, b, var=None, xtol=1e-12, maxiter=100):
         if abs(fc) < abs(fb):
             a, b, c = b, c, b
             fa, fb, fc = fb, fc, fb
-        tol = 2 * 2.2e-16 * abs(b) + xtol / 2
+        tol = (rtol * abs(b) + xtol) / 2
         m = (c - b) / 2
         if abs(m) <= tol or fb == 0:
-            return _real(b)
+            return float(b)
         if abs(e_) >= tol and abs(fa) > abs(fb):
             s = fb / fa
             if a == c:
@@ -8798,7 +8926,7 @@ def _find_root(f, a, b, var=None, xtol=1e-12, maxiter=100):
         a, fa = b, fb
         b += d if abs(d) > tol else (tol if m > 0 else -tol)
         fb = g(b)
-    return _real(b)
+    raise RuntimeError("Failed to converge after %d iterations." % maxiter)
 
 
 def _real(v):

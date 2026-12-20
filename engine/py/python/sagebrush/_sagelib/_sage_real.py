@@ -1461,6 +1461,17 @@ def _lit_of(x):
     return getattr(x, "_lit", None)
 
 
+def _from_mpf(R, raw):
+    sign, mantissa, exponent, bits = raw
+    if not mantissa:
+        if not exponent:
+            return R(0)
+        from mpmath.libmp import fnan
+        return RealNumberMP(R, 0, 0, "nan" if raw == fnan else "-inf" if sign else "+inf")
+    m, e = _round_int(-int(mantissa) if sign else int(mantissa), int(exponent), R._prec, R._rnd)
+    return RealNumberMP(R, m, e)
+
+
 def _to_real(R, x, base=10):
     prec, rnd = R._prec, R._rnd
     if isinstance(x, _RealLiteralMP):
@@ -1486,6 +1497,8 @@ def _to_real(R, x, base=10):
             return RealNumberMP(R, 0, 0, x._special, x._neg)
         m, e = _round_int(x._m, x._e, prec, rnd) if x._m else (0, 0)
         return RealNumberMP(R, m, e, None, x._neg)
+    if type(x).__name__ == "mpf" and hasattr(x, "_mpf_"):
+        return _from_mpf(R, x._mpf_)
     if isinstance(x, bool):
         x = int(x)
     if isinstance(x, int):
@@ -1679,6 +1692,32 @@ class RealNumberMP:
         if d:
             r.__dict__.update(d if memo is None else copy.deepcopy(d, memo))
         return r
+
+    @property
+    def _mpf_(self):
+        # mpmath requires an odd mantissa. Keep all bits until it rounds
+        # to the caller's requested precision.
+        from mpmath.libmp import from_man_exp, finf, fninf, fnan
+        if self._special:
+            return {"+inf": finf, "-inf": fninf, "nan": fnan}[self._special]
+        return from_man_exp(self._m, self._e)
+
+    def zeta(self):
+        """Riemann zeta at this field's precision.
+
+        EXAMPLES::
+
+            sage: RealField(80)(0).zeta()
+            -0.50000000000000000000000
+        """
+        if self == 1:
+            return self._R("+inf")
+        from mpmath.libmp import mpf_zeta
+        raw = self._mpf_
+        if self._m < 0 and raw[2] > 0:
+            # A negative even integer, possibly far too large to expand.
+            return self._R(0)
+        return _from_mpf(self._R, mpf_zeta(raw, self._R._prec + 20, "n"))
 
     def _signbit(self):
         """Whether the sign is negative, a zero's (-0) and a NaN's included."""
@@ -4359,6 +4398,13 @@ class ComplexField_(_ParentMethods):
     _numeric = True
 
 
+    def __contains__(self, x):
+        try:
+            self(x)
+            return True
+        except (TypeError, ValueError):
+            return False
+
     def __getitem__(self, names):
         """The polynomial ring over this field in the given variable(s): RR['t'].
 
@@ -5609,7 +5655,9 @@ def _ev(s, R, prec):
     if tag.startswith("fun:"):
         name = tag[4:]
         a = args[0]
-        # the special functions: gamma and log_gamma of real arguments only
+        if name == "zeta" and len(args) == 1 and isinstance(a, RealNumberMP):
+            return a.zeta()
+        # the remaining special functions: gamma and log_gamma of real arguments only
         # (the other ones are 53-bit only, from lib/_special.py)
         from _sage_expr import _SPECIAL_NAMES
         if name in _SPECIAL_NAMES and not (name in ("gamma", "log_gamma") and len(args) == 1 and not isinstance(a, ComplexNumberMP)):

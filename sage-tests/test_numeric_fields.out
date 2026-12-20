@@ -1,0 +1,18 @@
+solver (1.7320508075688112, True, 9, 10, True, 'converged')
+double 53
+complex 4.5 - 0.25*I
+member (True, False, True)
+literal 2.61237534868549
+zeta 1.0369277551433699263313654864570341680570809195019128
+pole +infinity
+norm 11.0
+column [0.0, 0.0, -9.0, 0.0, 0.0, -2.0, 0.0, 5.0, -1.0]
+mpf -0.38461538461538461538461538461538461538461541
+round trip 0.058823529411764705882352941176470588
+exact True
+piecewise 0.75
+wide exponent True
+small exponent True
+root 9
+zeta digits 25229775264726758894297191308875867
+tangent (1.0, 'No extra data')

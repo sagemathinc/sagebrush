@@ -6372,6 +6372,13 @@ class ComplexField_(_ParentMethods):
     _is_generic_field = True
     _numeric = True
 
+    def __contains__(self, x):
+        try:
+            self(x)
+            return True
+        except (TypeError, ValueError):
+            return False
+
     def __getitem__(self, names):
         """The polynomial ring over this field in the given variable(s): RR['t'].
 
