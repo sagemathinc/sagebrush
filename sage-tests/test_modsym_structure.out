@@ -1,3 +1,28 @@
+bounded -> (0, 1, 0)
+discovery -> (0, 2, 2)
+tied blocks -> (2, 2)
+cached boundary -> (0, 2, 4, 4)
+same parent -> (True, True)
+independent -> (0, 0, 0, 4)
+temporary -> (True, 4)
+descent -> (0, 1, 2)
+subspace discovery -> (0, False, 4)
+signed parts -> [(-1, -1, -1, -1, -1, 0), (1, 1, 1, 1, 1, 0)]
+signed meets -> [(-1, -1, 0, -1, -1), (1, 1, 0, 1, 1)]
+signed star -> [(-1, 0, -1, 0), (1, 0, 1, 0)]
+sums -> [(0, 1), (0, 2), (0, 1), (0, 2)]
+signed ambient -> (-1, 1)
+partial dual T6 -> [0, 0, 1]
+partial dual T2 -> [ 1 -1]
+[ 0 -3]
+partial dual T6 -> [0, 0, 0, 0, 1]
+partial dual T2 -> [-2 -1  0  1]
+[-1 -2  0 -1]
+[ 0  1  1  0]
+[ 1 -1  0  1]
+Eisenstein dual -> [0, 1]
+mixed dual -> RuntimeError
+unresolved dual -> RuntimeError
 ambient T -> Hecke operator T_2 on Modular Symbols space of dimension 2 for Gamma_0(37) of weight 2 with sign -1 over Rational Field
 ambient -> Modular Symbols space of dimension 6 for Gamma_0(33) of weight 2 with sign 1 over Rational Field
 T1 -> x^6 - 6*x^5 + 15*x^4 - 20*x^3 + 15*x^2 - 6*x + 1

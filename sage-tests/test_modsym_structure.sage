@@ -10,6 +10,54 @@ def show(label, f):
     except Exception as e:
         print(label, "->", type(e).__name__)
 
+# Discovery is local to the normalized parent, including lower levels
+# visited while factoring. An explicit bound can skip the cusp test.
+A = ModularSymbols(11)
+B = A.boundary_space()
+show("bounded", lambda: (B.rank(), len(A.decomposition(bound=1)), B.rank()))
+show("discovery", lambda: (B.rank(), len(A.decomposition()), B.rank()))
+show("tied blocks", lambda: (len(ModularSymbols(17,2,1).decomposition(bound=2)),
+                            ModularSymbols(17,2,1).boundary_space().rank()))
+A = ModularSymbols(15)
+show("cached boundary", lambda: (A.boundary_space().rank(), A.cuspidal_submodule().dimension(),
+                                A.boundary_space().rank(), ModularSymbols(15).boundary_space().rank()))
+show("same parent", lambda: (A is ModularSymbols(Gamma0(15), 2, 0, QQ),
+                            A.boundary_space() is ModularSymbols(15).boundary_space()))
+show("independent", lambda: (ModularSymbols(15, use_cache=False).boundary_space().rank(),
+                            ModularSymbols(15,2,1).boundary_space().rank(),
+                            ModularSymbols(15,4).boundary_space().rank(), ModularSymbols(15).boundary_space().rank()))
+show("temporary", lambda: (ModularSymbols(25,2,1).is_eisenstein(), ModularSymbols(25,2,1).boundary_space().rank()))
+show("descent", lambda: (ModularSymbols(2).boundary_space().rank(), len(ModularSymbols(10).simple_factors()),
+                        ModularSymbols(2).boundary_space().rank()))
+A = ModularSymbols(21)
+show("subspace discovery", lambda: (A.boundary_space().rank(), A.new_submodule().is_cuspidal(),
+                                    A.boundary_space().rank()))
+
+# Even the zero intersection remembers the selected sign. Images,
+# decompositions and sums are constructed in the ambient space.
+C = ModularSymbols(14).cuspidal_submodule()
+D, H = C.simple_factors()
+show("signed parts", lambda: [(X.sign(), X.new_submodule().sign(), X.old_submodule().sign(),
+                               X.new_subspace().cuspidal_subspace().sign(), X.eisenstein_subspace().sign(),
+                               X.old_subspace().dimension()) for X in (D, H)])
+show("signed meets", lambda: [(X.intersection(C).sign(), C.intersection(X).sign(),
+                               X.intersection(Y).dimension(), X.intersection(Y).sign(),
+                               X.intersection(C.ambient()).sign()) for X, Y in [(D,H), (H,D)]])
+show("signed star", lambda: [(X.star_involution().domain().sign(), X.star_involution().image().sign(),
+                              X.new_submodule().star_involution().matrix().trace(), X.decomposition()[0].sign())
+                             for X in (D, H)])
+show("sums", lambda: [((X+Y).sign(), (X+Y).dimension()) for X, Y in
+                      [(D,D), (D,H), (H,H.star_involution().image()), (D.star_involution().image(),H)]])
+show("signed ambient", lambda: (ModularSymbols(14,2,-1).star_involution().image().sign(),
+                                (ModularSymbols(14,2,1).old_subspace() + ModularSymbols(14,2,1).new_subspace()).sign()))
+for n in (45, 63):
+    X = ModularSymbols(n,2,-1, **options).new_submodule()
+    show("partial dual T6", lambda: X.dual_hecke_matrix(6).charpoly().list())
+    show("partial dual T2", lambda: X.dual_hecke_matrix(2))
+show("Eisenstein dual", lambda: ModularSymbols(18).new_submodule().dual_hecke_matrix(6).charpoly().list())
+show("mixed dual", lambda: ModularSymbols(45).new_submodule().dual_hecke_matrix(6))
+show("unresolved dual", lambda: ModularSymbols(70,2,1).new_submodule().dual_hecke_matrix(6))
+
 # In a fresh session both print "Hecke operator T_2 on Modular Symbols space".
 # After cusp computations Sage 10.10 can reuse an operator on the equal
 # full-dimensional subspace and print "... on Modular Symbols subspace ...".
@@ -42,8 +90,7 @@ show("noncuspidal", lambda: M.q_expansion_cuspforms(6))
 # A fresh zero subspace raises TypeError in both. After an Eisenstein
 # query on the same cached space, Sage 10.10 can instead return a
 # function with no valid indices. Sagebrush keeps raising TypeError.
-fresh = {} if hasattr(ModularSymbols, "_key") else {"use_cache": False}
-show("empty cusp", lambda: ModularSymbols(13, **fresh).cuspidal_subspace().q_expansion_cuspforms(6))
+show("empty cusp", lambda: ModularSymbols(13, use_cache=False).cuspidal_subspace().q_expansion_cuspforms(6))
 
 for n,k,s in [(1,12,0), (5,4,0), (8,6,-1), (11,2,-1), (22,2,0), (27,2,0), (33,2,1), (37,2,0), (49,2,1)]:
     X = ModularSymbols(n,k,s)

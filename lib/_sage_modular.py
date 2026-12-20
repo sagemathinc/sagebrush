@@ -652,7 +652,7 @@ _MORE_MODSYM = frozenset([
     "is_cuspidal", "is_eisenstein", "new_submodule", "old_submodule",
     "new_subspace", "old_subspace", "ambient", "ambient_module", "is_new",
     "star_involution", "dual_hecke_matrix", "q_expansion_cuspforms", "manin_symbols", "modular_symbol",
-    "boundary_space", "decomposition", "simple_factors", "is_simple",
+    "boundary_space", "intersection", "decomposition", "simple_factors", "is_simple",
 ])
 
 
@@ -1084,6 +1084,8 @@ class ModularSymbols:
     Dimensions, characteristic polynomials, decompositions and q-expansions
     agree. Pass sagemath_basis=True for Sage's basis. Other weights,
     nontrivial characters and the elimination fallback retain their bases.
+    Repeated calls share the parent and its boundary space. Pass
+    use_cache=False to construct an independent space.
 
     EXAMPLES::
 
@@ -1097,8 +1099,12 @@ class ModularSymbols:
         Modular Symbols space of dimension 4 and level 13, weight 2, character [zeta6], sign 0, over Cyclotomic Field of order 6 and degree 2
     """
 
-    def __init__(self, group=1, weight=2, sign=0, base_ring=None, *, sagemath_basis=False):
+    _parents = {}
+
+    def __new__(cls, group=1, weight=2, sign=0, base_ring=None, *, sagemath_basis=False, use_cache=True):
         from sage_all import ZZ
+        from weakref import ref
+        self = object.__new__(cls)
         self._N, self._chi = _group_and_char(group)
         self._k = int(ZZ(weight))  # (as Sage: 4.0 is 4, 4.5 is refused)
         if self._k < 2:
@@ -1112,6 +1118,30 @@ class ModularSymbols:
         self._sagemath_basis = bool(sagemath_basis)
         self._dim = None
         self._polys = {}
+        self._use_cache = use_cache
+        if not use_cache:
+            return self
+        # Validate and normalize before looking up a parent. Keep the two
+        # coordinate systems separate and let unused tables be collected.
+        key = (cls, self._key())
+        cached = cls._parents.get(key)
+        if cached is not None:
+            parent = cached()
+            if parent is not None:
+                return parent
+
+        def discard(r):
+            if cls._parents.get(key) is r:
+                del cls._parents[key]
+        cls._parents[key] = ref(self, discard)
+        return self
+
+    def __add__(self, other):
+        if isinstance(other, ModularSymbols):
+            if other != self:
+                raise ArithmeticError("sum only defined for submodules of a common ambient space")
+            return self
+        return NotImplemented
 
     def level(self):
         """The level.
