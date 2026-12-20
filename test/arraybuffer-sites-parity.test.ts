@@ -105,7 +105,7 @@ test("train-16: a tsc 7 run that was killed, crashed, cut short or printed what 
     }
     assert.throws(() => P.runTsc(join(dir, "no-such-tsc"), dir), /\(a spawn error\): status null, signal null, spawnSync .* ENOENT/);
     // a full buffer, through the seam's small one: spawnSync's ENOBUFS, with status 1 if the child had
-    // exited by then (astra2's reproduction) or killed (status null, SIGTERM) if not, a race; either is
+    // exited by then (the correctness review's reproduction) or killed (status null, SIGTERM) if not, a race; either is
     // refused.  The same output under a large enough buffer is the control
     const big = join(dir, "big");
     writeFileSync(big, `#!/bin/bash\n${say([probe, `  ${"x".repeat(4096)}`])}\nexit 1\n`, { mode: 0o755 });

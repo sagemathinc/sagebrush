@@ -150,7 +150,7 @@ if (!existsSync(join(dist, "index.html"))) {
   else console.log("site absent: the site copy of alpha-banner.js is not checked");
 }
 // a board made from the site's board page (exportHtml fetches the page beside it, /board/index.html, which
-// carries the notice), the frame, and a file exported again: assemble() takes the notice out (astra on #41)
+// carries the notice), the frame, and a file exported again: assemble() takes the notice out (the correctness review on #41)
 {
   const code = `import { assemble, unescapeInline, ALPHA_BANNER_TAG } from ${JSON.stringify(join(here, "board", "export.ts"))};
 import { readFileSync } from "node:fs";

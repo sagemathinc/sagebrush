@@ -225,7 +225,7 @@ try {
 }
 check(back.get("a/ü.txt")?.toString() === "hi" && back.get("b.bin")?.length === 0, "a UTF-8 name and an empty file come back");
 check(z1.equals(zip([{ name: "a/ü.txt", bytes: Buffer.from("hi") }, { name: "b.bin", bytes: Buffer.alloc(0) }])), "the same files, the same ZIP");
-// (and unzip() refuses what a strict reader refuses: grader's E19-E22, each one field of z1 zeroed)
+// (and unzip() refuses what a strict reader refuses: the test review's E19-E22, each one field of z1 zeroed)
 {
   const cdOff = z1.readUInt32LE(z1.length - 6), second = z1.indexOf(Buffer.from([0x50, 0x4b, 0x01, 0x02]), cdOff + 1);
   const e = z1.length - 22;
@@ -246,7 +246,7 @@ check(z1.equals(zip([{ name: "a/ü.txt", bytes: Buffer.from("hi") }, { name: "b.
   throws(() => unzip(both), /CRC-32 [0-9a-f]+, not 0/, "a ZIP whose CRCs agree but are wrong is refused by the CRC-32");
 }
 
-// ---- grader's E27: a LaTeX example's main source, escaped in its page (markup in it reaches the page only as text)
+// ---- the test review's E27: a LaTeX example's main source, escaped in its page (markup in it reaches the page only as text)
 {
   const c = join(tmp(), "examples");
   cpSync(FIX, c, { recursive: true });
@@ -258,7 +258,7 @@ check(z1.equals(zip([{ name: "a/ü.txt", bytes: Buffer.from("hi") }, { name: "b.
   check(h.includes(esc(hostile)) && !/<a href=x|<form|<iframe src=z/.test(h), "a LaTeX example's main source is text in its page: its </code></pre>, link, form and iframe escaped");
 }
 
-// ---- grader's S2: the sitemap the build writes lists the gallery (buildSitemap, into a folder of the test's own)
+// ---- the test review's S2: the sitemap the build writes lists the gallery (buildSitemap, into a folder of the test's own)
 {
   const site = tmp();
   const art = [{ url: "/", date: "2026-11-05" }, { url: "/articles/a/", date: "2026-11-05" }];
@@ -319,7 +319,7 @@ check(z1.equals(zip([{ name: "a/ü.txt", bytes: Buffer.from("hi") }, { name: "b.
   } else console.log("(the built site's docs-index.json and docs-pages.json: not built here)");
 }
 
-// ---- grader's E26: a rebuild into the same folder drops an example the corpus no longer has
+// ---- the test review's E26: a rebuild into the same folder drops an example the corpus no longer has
 {
   const c = join(tmp(), "examples");
   cpSync(FIX, c, { recursive: true });
