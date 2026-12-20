@@ -226,13 +226,26 @@ check(NAMES.COMMANDS.has("c" + "up") && NAMES.COMMANDS.has("usepackage") && NAME
   //  or url) defines its commands too, before the preamble: a document \providecommand then keeps the package's)
   packageCommands({ packages: ["hyperref"], commands: { sbhreftest: function () { this.pushList(this.str2toks("HREF")); } } });
   packageCommands({ packages: ["url"], commands: { sburltest: function () { this.pushList(this.str2toks("URL")); } } });
-  for (const cls of ["beamer", "acmart", "revtex4-2", "mnras", "aastex631"]) {
-    const o = txt(d(cls, "\\providecommand{\\sbhreftest}{DOC}\n", "X\\sbhreftest Y"));
+  // (the classes' sets are pdfLaTeX's own file lists, implied.mjs: Codex narrow 2 on #19907, revtex defines \href itself
+  //  but loads no hyperref; narrow 3, amsart loads amsmath and revtex and AASTeX natbib)
+  packageCommands({ packages: ["natbib"], commands: { sbcitetest: function () { this.pushList(this.str2toks("NATBIB")); } } });
+  packageCommands({ packages: ["amsmath"], commands: { sbamstest: function () { this.pushList(this.str2toks("AMSMATH")); } } });
+  const has = (cls, cs, pre = "") => txt(d(cls, pre, "X\\" + cs + " Y"));
+  for (const cls of ["beamer", "acmart", "mnras", "aastex631", "aastex701"]) {
+    const o = has(cls, "sbhreftest", "\\providecommand{\\sbhreftest}{DOC}\n");
     check(/HREF/.test(o) && !/DOC/.test(o), cls + " loads hyperref: its command, not the \\providecommand", o.slice(0, 80));
   }
+  for (const cls of ["revtex4-1", "revtex4-2", "achemso", "amsart", "article"]) {
+    const o = has(cls, "sbhreftest", "\\providecommand{\\sbhreftest}{DOC}\n");
+    check(/DOC/.test(o) && !/HREF/.test(o), cls + " loads no hyperref: the document's \\providecommand", o.slice(0, 80));
+  }
+  for (const cls of ["revtex4-1", "revtex4-2", "aastex631", "aastex701", "acmart", "achemso"]) check(/NATBIB/.test(has(cls, "sbcitetest")), cls + " loads natbib", "");
+  for (const cls of ["beamer", "mnras", "amsart", "article"]) check(!/NATBIB/.test(has(cls, "sbcitetest")), cls + " loads no natbib", "");
+  for (const cls of ["amsart", "amsbook", "amsproc", "beamer", "acmart"]) check(/AMSMATH/.test(has(cls, "sbamstest")), cls + " loads amsmath", "");
+  for (const cls of ["revtex4-2", "mnras", "article"]) check(!/AMSMATH/.test(has(cls, "sbamstest")), cls + " loads no amsmath", "");
+  check(/AMSMATH/.test(has("article", "sbamstest", "\\usepackage{mathtools}\n")), "mathtools loads amsmath", "");
   check(/URL/.test(txt(d("achemso", "", "X\\sburltest Y"))), "achemso loads url", "");
   check(/URL/.test(txt(d("article", "\\usepackage{xurl}\n", "X\\sburltest Y"))), "xurl loads url", "");
-  check(!/HREF/.test(txt(d("article", "\\providecommand{\\sbhreftest}{DOC}\n", "X\\sbhreftest Y"))), "article loads no hyperref", "");
   // (narrow 2: in a list, each package's commands after the earlier package's file is read, as LaTeX loads them)
   const files = new Map([["/p/edition.sty", "\\providecommand{\\sbhreftest}{EDITION}"], ["/p/after.sty", "\\providecommand{\\sbhreftest}{AFTER}"]]);
   const resolve = (n) => (files.has("/p/" + n) ? { key: "/p/" + n } : { why: "not found" });

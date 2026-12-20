@@ -4,6 +4,7 @@
 // class). Markers are plain objects; tokens are the core's integers. Each unit carries its events (unit.ev), so the D4
 // incremental layer reuses a converged suffix's events together with its units.
 // incremental-demo.mjs is core/incremental.mjs with only its two import lines changed (to this module).
+import { IMPLIED } from "./implied.mjs";
 import { isCodeEnv, utf8len } from "./sagetex.mjs";
 import { Machine as CoreMachine, Intern, BoundError, StopError, setCurrentIntern, DEFAULT_LIMITS, CAT, mkChar, isCs, catOf, codeOf, SPACE_TOK, meaning } from "../core/machine.mjs";
 import { needsSaying } from "./packages.mjs";
@@ -96,12 +97,9 @@ export function setExtKnown(f) { EXT_KNOWN = f; }
 // function (t) {...} } }): each command a primitive, called with the machine as this.
 const PKG_CMDS = [];
 export function packageCommands(spec) { PKG_CMDS.push(spec); }
-// (the packages a class or package loads itself, so their commands are defined with it, as pdflatex's \ifdefined says
-//  after loading each: beamer, acmart, revtex, mnras and AASTeX load hyperref's \url and \href; achemso, biblatex, xurl
-//  and uri url's \url; doi hyperref's)
-const IMPLIED = [["cls", /^(beamer|acmart|revtex4-[12]|mnras|aastex\d*)$/, ["hyperref"]], ["cls", /^achemso$/, ["url"]],
-  ["pkg", /^doi$/, ["hyperref"]], ["pkg", /^(biblatex|xurl|uri)$/, ["url"]]];
-export function impliedBy(kind, name) { const out = []; for (const [k, re, pk] of IMPLIED) if (k === kind && re.test(name)) out.push(...pk); return out; }
+// (the packages a class or package loads itself, so their registered commands are defined with it: implied.mjs, from
+//  pdfLaTeX's own file list for each (scripts/latex-implied-loads.mjs), each list already whole)
+export function impliedBy(kind, name) { return (IMPLIED[kind + ":" + name] || "").split(" ").filter(Boolean); }
 const owns = (spec, kind, name) => kind === "pkg" ? (spec.packages || []).includes(name) : (spec.classes || []).some((c) => (typeof c === "string" ? c === name : c.test(name)));
 export function setInputResolver(f, jobname = null) { INPUT_RESOLVE = f; INPUT_JOB = typeof jobname === "string" && jobname ? jobname : null; }
 const INPUT_NEST = 16;
