@@ -208,8 +208,11 @@ _LOGICAL = {"T": True, "TRUE": True, "true": True, "True": True, "F": False, "FA
             "False": False}
 
 
-def _quoted(lines, row, i, sep):
-    """Read a quoted field, including line breaks. Keep at most one fragment per physical line."""
+def _quoted(lines, row, i, sep, eof):
+    """Read a quoted field, including line breaks. Keep at most one fragment per physical line. With white space, a
+    backslash before the quote character escapes it and any other backslash is kept ('"a\\b"' is 'a\\b'). A quote
+    never closed takes the rest of the input, each line ended by "\\n", and eof is set so scan() warns "EOF within
+    quoted string", R 4.5.3."""
     q = lines[row][i]
     escape = q + q if sep else "\\" + q
     start = i + 1
@@ -223,17 +226,16 @@ def _quoted(lines, row, i, sep):
             elif line[j] == q:
                 parts.append(line[start:j].replace(escape, q))
                 return "\n".join(parts), row, j + 1
-            elif not sep and line[j] == "\\":
-                raise NotSupported("scan() with this quoted escape")
             else:
                 j += 1
         parts.append(line[start:].replace(escape, q))
         row += 1
         start = 0
-    raise NotSupported("scan() with an unterminated quote")
+    eof.append(True)
+    return "\n".join(parts) + "\n", len(lines) - 1, len(lines[-1])
 
 
-def _fields(lines, row, sep, character):
+def _fields(lines, row, sep, character, eof):
     """One record and its final line. With sep = "\\n" quoting is off, even for character fields.
 
     Quotes are for character input only (a number's quotes are part of its field), R 4.5.3:
@@ -253,7 +255,7 @@ def _fields(lines, row, sep, character):
             if i == len(line):
                 return out, row
             if line[i] in quotes:
-                field, row, i = _quoted(lines, row, i, sep)
+                field, row, i = _quoted(lines, row, i, sep, eof)
                 line = lines[row]
             else:
                 start = i
@@ -264,7 +266,7 @@ def _fields(lines, row, sep, character):
     cur = []
     while True:
         if i < len(line) and line[i] in quotes:
-            field, row, i = _quoted(lines, row, i, sep)
+            field, row, i = _quoted(lines, row, i, sep, eof)
             cur.append(field)
             line = lines[row]
             continue
@@ -276,7 +278,8 @@ def _fields(lines, row, sep, character):
         if i < len(line) and line[i] in quotes:
             continue
         field = "".join(cur)
-        out.append(field.strip(" \t") if not character else field)
+        # (a number's blanks are dropped, inside it too: '1 000' with sep = "," is 1000, R 4.5.3)
+        out.append(field.replace(" ", "").replace("\t", "") if not character else field)
         if i == len(line):
             return out, row
         cur = []
@@ -355,8 +358,7 @@ def scan(sess, call, args):
     sep = _arg(args, "sep")
     if sep is MISSING:
         sep = ""
-    elif isinstance(sep, RVector) and sep.type == "character" and len(sep.data) == 1 and sep.data[0] is not None \
-            and len(sep.data[0]) <= 1:
+    elif isinstance(sep, RVector) and sep.type == "character" and len(sep.data) == 1 and sep.data[0] is not None:
         sep = sep.data[0]
         if len(sep.encode("utf-8")) > 1:
             raise RError("invalid 'sep' value: must be one byte", call)
@@ -385,6 +387,7 @@ def scan(sess, call, args):
             fragments += line.count('"') + line.count("'")
     with mem.reserve(bound, kind, (bound, "character"), (fragments, "character"), extra_bytes=12 * chars):
         out = []
+        eof = []
         i = start
         while i < len(lines):
             line = lines[i]
@@ -393,7 +396,14 @@ def scan(sess, call, args):
             if line == "" or (not character and not line.strip(" \t".replace(sep, "") if sep else " \t")):
                 i += 1
                 continue
-            fields, end = _fields(lines, i, sep, character)
+            fields, end = _fields(lines, i, sep, character, eof)
+            if eof:
+                sess.warn("EOF within quoted string", call)
+                del eof[:]
+            # (a line that is only an empty quoted field, '""', is a blank line, R 4.5.3)
+            if character and fields == [""] and end == i and lines[i].strip(" \t") in ('""', "''"):
+                i = end + 1
+                continue
             for k, f in enumerate(fields):
                 try:
                     out.append(_convert(f, kind, call))
