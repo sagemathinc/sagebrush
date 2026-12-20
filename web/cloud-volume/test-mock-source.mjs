@@ -154,5 +154,38 @@ const make = () => mockCloud({ now, volumes: [{ vid: "v1", name: "Research", fil
   ok((await m.source.stat("v", "/d")).cache === "all", "#7: a folder of empty files all here: all");
 }
 
+// ---- Codex round 2 and @sagebrush's narrow on #19976
+{
+  // (Buffer inputs: Buffer.slice shares storage, so a stored generation must be a copy)
+  const buf = Buffer.from("A");
+  const m = mockCloud({ now, volumes: [{ vid: "v", name: "V", files: { "/a": buf } }] });
+  buf[0] = 66; m.commit("v", { "/a": buf }); buf[0] = 67;
+  ok(dec.decode(await readAll(m.source.read("v", "/a", { at: 0 }))) === "A" && dec.decode(await readAll(m.source.read("v", "/a"))) === "B", "r2: a Buffer given: generations keep A and B, never the Buffer's later C");
+}
+{
+  // (a read's pieces are copies: a reader changing one never changes history), Buffer- and Uint8Array-stored
+  for (const [what, given] of [["Buffer", Buffer.from("xyz")], ["Uint8Array", Uint8Array.of(120, 121, 122)]]) {
+    const m = mockCloud({ now, volumes: [{ vid: "v", name: "V", files: { "/a": given } }] });
+    const r = m.source.read("v", "/a").getReader();
+    const { value } = await r.read(); value.fill(0); await r.cancel();
+    const again = dec.decode(await readAll(m.source.read("v", "/a", { at: 0 })));
+    ok(again === "xyz" && (await m.source.versions("v", "/a"))[0].size === 3, `r2: a read's piece changed by its reader (${what} stored): history still xyz`, again);
+  }
+}
+{
+  // (a fractional credential limit rounds up to whole bytes and the read ends; one that isn't a number is refused)
+  const m = mockCloud({ now, volumes: [{ vid: "v", name: "V", files: { "/a": Buffer.from("abcdef") } }] });
+  m.expireCredential("v", 1.5, false);
+  const r = m.source.read("v", "/a").getReader();
+  const got = []; let failed = "", reads = 0;
+  try { for (;;) { const x = await r.read(); if (x.done || ++reads > 10) break; got.push(x.value.length); } } catch (e) { failed = e.code; }
+  ok(JSON.stringify(got) === "[2]" && failed === "credential_expired", "r2: expiry after 1.5 bytes: 2 bytes, then credential_expired (never empty pieces)", { got, failed });
+  m.expireCredential("v", 2.5, true);
+  ok(dec.decode(await readAll(m.source.read("v", "/a"))) === "abcdef" && m.renewals === 1, "…renewed: the read whole");
+  let refused = 0;
+  for (const bad of [NaN, Infinity, -1]) { try { m.expireCredential("v", bad); } catch (e) { if (e instanceof RangeError) refused++; } }
+  ok(refused === 3, "…NaN, Infinity and a negative refused", refused);
+}
+
 console.log(failures ? `FAIL: ${failures} of ${checks} checks` : `ok: the mock Cloud source, ${checks} checks`);
 process.exit(failures ? 1 : 0);

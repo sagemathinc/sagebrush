@@ -20,7 +20,8 @@ export const MOCK_CHUNK = 64 * 1024;
 
 const enc = new TextEncoder();
 // (bytes as given, copied: a caller's later change to its buffer never reaches a stored generation)
-const bytesOf = (v: string | Uint8Array) => (typeof v === "string" ? enc.encode(v) : v.slice());
+// (a copy into a plain Uint8Array: a Buffer's slice shares its storage, so a caller's later change would reach history)
+const bytesOf = (v: string | Uint8Array) => (typeof v === "string" ? enc.encode(v) : new Uint8Array(v));
 const norm = (p: string) => "/" + p.split("/").filter(Boolean).join("/");
 const snapId = (vid: string, g: number) => `${vid}-${String(g).padStart(8, "0")}`;
 const under = (p: string, dir: string) => (dir === "/" ? p !== "/" : p.startsWith(dir + "/"));
@@ -131,7 +132,8 @@ export function mockCloud(o: { volumes?: { vid: string; name: string; files?: Re
           const room = v?.expiry ? Math.max(0, v.expiry.afterBytes - sent) : MOCK_CHUNK;
           const piece = bytes.slice(pos, Math.min(end, pos + Math.min(MOCK_CHUNK, room || MOCK_CHUNK)));
           pos += piece.length; sent += piece.length;
-          c.enqueue(piece);
+          // (a copy: a reader's change to a piece never reaches the stored generation)
+          c.enqueue(new Uint8Array(piece));
         },
       });
     },
@@ -178,7 +180,11 @@ export function mockCloud(o: { volumes?: { vid: string; name: string; files?: Re
     /** A file damaged (its blobs fail their check) or missing (a pack gone); null: whole again. */
     damage(vid: string, path: string, kind: "corrupt" | "missing" | null) { const v = vol(vid); if (kind) v.damaged.set(norm(path), kind); else v.damaged.delete(norm(path)); },
     /** The credential runs out after `afterBytes` of the next reads: renewed inside the source (counted), or not. */
-    expireCredential(vid: string, afterBytes: number, renew = true) { vol(vid).expiry = { afterBytes, renew }; },
+    /** `afterBytes` in whole bytes (a fraction rounds up); one that isn't a finite number of 0 or more is refused. */
+    expireCredential(vid: string, afterBytes: number, renew = true) {
+      if (!Number.isFinite(afterBytes) || afterBytes < 0) throw new RangeError(`expireCredential: afterBytes must be a finite number of 0 or more, not ${afterBytes}`);
+      vol(vid).expiry = { afterBytes: Math.ceil(afterBytes), renew };
+    },
     /** How many renewals the reads made. */
     get renewals() { return renewals; },
     /** This device's space for Cloud full (keepOnDevice refuses with "quota"), or not. */
