@@ -254,18 +254,6 @@
         }
       }
     },
-    "generator-chained": {
-      "reason": "Evaluated observation differs from Sage 10.10; see the recorded golden.",
-      "observed": {
-        "id": "generator-chained",
-        "preparse": {
-          "value": "R = QQ[('u',)]; (u,) = R._first_ngens(1)\nS = R[('v',)]; (v,) = S._first_ngens(1)\nans = (u+v)**Integer(2)"
-        },
-        "result": {
-          "error": "TypeError"
-        }
-      }
-    },
     "generator-two-statements": {
       "reason": "Preparse text differs; evaluated observation matches Sage.",
       "observed": {
