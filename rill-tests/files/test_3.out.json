@@ -59,6 +59,30 @@
    "status": 0,
    "stderr": "Warning message:\nIn file(\"rill-tests/files/data/absent\", \"r\") :\n  cannot open file 'rill-tests/files/data/absent': No such file or directory\n",
    "stdout": "[1] \"cannot open the connection\"\n[1] TRUE\n[1] TRUE\n"
+  },
+  {
+   "id": "scan-sep-quotes",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a \\\"large\\\" box\" \"small\"          \n[1] \"x'y\" \"z\"  \n[1] \"\\\"\" \"x\" \n[1] \"abcd\" \"x\"   \n[1] \" a b \" \" c \"  \n[1] \"x a y\" \"z\"    \n[1] \"a \" \"b\"  \" c\" \"d\" \n"
+  },
+  {
+   "id": "readlines-n-logical",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"one\"\n[1] \"invalid 'n' argument\"\n[1] \"two\"   \"three\"\n"
+  },
+  {
+   "id": "file-implicit-reopen",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1 2\"\n[1] \"1 2\"\n[1]  1  2  3  4  5 NA\n[1] \"1 2\"\n[1] TRUE\n[1] 0\n[1] TRUE\n[1] 0\nlogical(0)\n[1] \"invalid 'file' argument\"\n"
+  },
+  {
+   "id": "scan-quotes-more",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\\\"b\" \"c\"    \"a\\nb\" \"c\"   \n[1] \"\\\"a\\\"\\\"b\\\",c\" \"\\\"a\"          \"b\\\",c\"       \n[1] \"a\\\"b\" \"c\"   \n[1] \"open\\nmore\" \"x\"         \n[1] \"ab\\\"cd\\\"\" \"x\"       \n[1] \"ab\" \"cd\" \"x\" \n[1] \"a b\" \"c\"   \"d\"  \n[1] \"a\\\"b\" \"c\\\"d\" \"e\"   \n[1] \"abc\"\n"
   }
  ],
  "file": "rill-tests/files/test_3.R",

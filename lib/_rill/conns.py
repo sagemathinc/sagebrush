@@ -345,7 +345,8 @@ def readLines(sess, call, args):
         count = -1
     else:
         x = n.data[0]
-        if x is None or x != x:
+        # (a logical n is not a count, R 4.5.3: n = TRUE and n = NA are both an invalid 'n')
+        if n.type == "logical" or x is None or x != x:
             raise RError("invalid 'n' argument", call)
         if x in (float("inf"), float("-inf")):
             raise RError("vector size cannot be infinite", call)
@@ -443,38 +444,53 @@ def _quoted(lines, row, i, sep):
 
 
 def _fields(lines, row, sep, character):
-    """One record and its final line. With sep = "\\n" quoting is off, even for character fields."""
+    """One record and its final line. With sep = "\\n" quoting is off, even for character fields.
+
+    Quotes are for character input only (a number's quotes are part of its field), R 4.5.3:
+    - with sep, a quote opens anywhere in a field and its text joins the field without the quotes, a doubled quote
+      inside being one quote: '"a ""b"" c"' is 'a "b" c', 'ab"cd"' is 'abcd', ' "a b" ' is ' a b ';
+    - with white space, a quote opens only at a field's start and its closing quote ends the field: '"ab"cd' is
+      "ab" then "cd"; a quote inside a field is a character of it ('a"b' is 'a"b').
+    A quoted field may span lines (joined with "\\n")."""
     quotes = "\"'" if character and sep != "\n" else ""
-    out, i = [], 0
-    while True:
-        line = lines[row]
-        if not sep:
+    out = []
+    i = 0
+    line = lines[row]
+    if not sep:
+        while True:
             while i < len(line) and line[i] in " \t":
                 i += 1
             if i == len(line):
-                break
-        if i < len(line) and line[i] in quotes:
-            field, row, i = _quoted(lines, row, i, sep)
-            line = lines[row]
-            if i < len(line) and line[i] not in (sep or " \t"):
-                raise NotSupported("scan() with text after a closing quote")
-        else:
-            start = i
-            if sep:
-                i = line.find(sep, i)
-                if i < 0:
-                    i = len(line)
+                return out, row
+            if line[i] in quotes:
+                field, row, i = _quoted(lines, row, i, sep)
+                line = lines[row]
             else:
+                start = i
                 while i < len(line) and line[i] not in " \t":
                     i += 1
-            field = line[start:i]
-            if sep and not character:
-                field = field.strip(" \t")
-        out.append(field)
+                field = line[start:i]
+            out.append(field)
+    cur = []
+    while True:
+        if i < len(line) and line[i] in quotes:
+            field, row, i = _quoted(lines, row, i, sep)
+            cur.append(field)
+            line = lines[row]
+            continue
+        j = i
+        while j < len(line) and line[j] != sep and line[j] not in quotes:
+            j += 1
+        cur.append(line[i:j])
+        i = j
+        if i < len(line) and line[i] in quotes:
+            continue
+        field = "".join(cur)
+        out.append(field.strip(" \t") if not character else field)
         if i == len(line):
-            break
+            return out, row
+        cur = []
         i += 1
-    return out, row
 
 
 _INTEGER = re.compile(r"[+-]?0*([0-9]{1,10})\Z")

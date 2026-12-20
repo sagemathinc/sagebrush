@@ -68,3 +68,42 @@ f <- file("rill-tests/files/data/lines.txt", "r")
 close(f)
 x <- close(file("rill-tests/files/data/lines.txt"))
 is.null(x)
+
+#-- scan-sep-quotes
+scan(text = '"a ""large"" box",small', what = "", sep = ",", quiet = TRUE)
+scan(text = "'x''y',z", what = "", sep = ",", quiet = TRUE)
+scan(text = '"""",x', what = "", sep = ",", quiet = TRUE)
+scan(text = 'ab"cd",x', what = "", sep = ",", quiet = TRUE)
+scan(text = ' "a b" , c ', what = "", sep = ",", quiet = TRUE)
+scan(text = 'x "a" y,z', what = "", sep = ",", quiet = TRUE)
+scan(text = '"a ""b"" c" d', what = "", quiet = TRUE)
+
+#-- readlines-n-logical
+tc <- textConnection(c("one", "two", "three"))
+readLines(tc, n = 1.5)
+tryCatch(readLines(tc, n = TRUE), error = function(e) conditionMessage(e))
+readLines(tc)
+
+#-- file-implicit-reopen
+p <- "rill-tests/files/data/numbers.txt"
+f <- file(p)
+readLines(f, 1)
+readLines(f, 1)
+scan(f, quiet = TRUE)
+readLines(f, 1)
+x <- close(f); is.integer(x); x
+g <- file(p, "r")
+y <- close(g); is.integer(y); y
+file.exists(character(0))
+tryCatch(file.exists(NULL), error = function(e) conditionMessage(e))
+
+#-- scan-quotes-more
+scan(text = c('"a""b",c', '"a', 'b",c'), what = "", sep = ",", quiet = TRUE)
+scan(text = c('"a""b",c', '"a', 'b",c'), what = "", sep = "\n", quiet = TRUE)
+scan(text = '"a\\"b" c', what = "", quiet = TRUE)
+scan(text = c('"open', 'more" x'), what = "", quiet = TRUE)
+scan(text = 'ab"cd" x', what = "", quiet = TRUE)
+scan(text = '"ab"cd x', what = "", quiet = TRUE)
+scan(text = '"a b"c d', what = "", quiet = TRUE)
+scan(text = 'a"b c"d e', what = "", quiet = TRUE)
+scan(text = "abc", what = "", sep = "\n", quiet = TRUE)
