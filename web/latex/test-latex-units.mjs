@@ -1350,8 +1350,16 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
     check("natbib-empty-group-notes-left-out", empty === "C: [see 1]. | D: [1, p. 5]. | E: [1].", empty);
     const els = lineOf("{elsarticle}", "", "G: \\citep[see][p.~5]{k}.", bib1);
     check("natbib-two-notes-under-elsarticle", els === "G: [see 1, p. 5].", els);
-    const acm = lineOf("[natbib=false]{acmart}", "", "A: \\cite[see][p.~5]{k}.", bib1);
-    check("natbib-false-acmart-reads-one-note", !/\[see 1, p\. 5\]/.test(acm), acm);
+    // (the class options, each line pdflatex's: acmart's last natbib= setting, braces and all, decides; other classes
+    //  ignore natbib=false; elsarticle's citations are natbib's numbers)
+    const opts = [
+      ["natbib-false-acmart-reads-one-note", "[natbib=false]{acmart}", "A: \\cite[see][p.~5]{k}.", bib1, "A: [?, see]p. 5]k."],
+      ["natbib-grouped-false-acmart-keeps-latexs-note", "[natbib={false}]{acmart}", "D: \\cite[{}]{k}.", bib1, "D: [1, ]."],
+      ["natbib-last-setting-wins-in-acmart", "[natbib=false,natbib=true]{acmart}", "E: \\cite[see][p.~5]{k}.", bib1, "E: [see 1, p. 5]."],
+      ["natbib-false-ignored-by-revtex", "[natbib=false]{revtex4-2}", "F: \\citep[see][p.~5]{k}.", bib1, "F: [see 1, p. 5]."],
+      ["natbib-numbers-under-elsarticle", "{elsarticle}", "A: \\citep[see][p.~5]{k}.\n\nB: \\citet[see][p.~5]{k,m}.", bib2, "A: [see 1, p. 5]. | B: Jones [see 1], Smith [see 2, p. 5]."],
+    ];
+    for (const [name, cls, body, bib, want] of opts) { const got = lineOf(cls, "", body, bib); check(name, got === want, got); }
   }
   // (an optional argument that isn't enumitem's (the enumerate package's [(a)] and [i] shorthands): as before, shown; a
   //  start= that isn't a number: the list starts at 1)

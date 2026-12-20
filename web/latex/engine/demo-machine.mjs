@@ -508,8 +508,13 @@ export class Machine extends CoreMachine {
       // (read as readArgString reads it, untrimmed: the name's spaces matter to the file looked for)
       const opt = this.readOptRaw(); const raw = this.toks2str(this.nextLong() ? this.readArgRaw() : this.shortArg()), cls = raw.trim();
       this.mark({ k: "cls", cls, opt: opt ? this.toks2str(opt) : "" }); this.setS("sb:cls", cls, true);
-      // (a class that loads natbib, unless told not to: acmart's natbib=false, as pdflatex's \ifdefined\citeauthor reports)
-      if (NATBIB_CLASSES.test(cls) && !/(^|,)\s*natbib\s*=\s*false\s*(,|$)/.test(opt ? this.toks2str(opt) : "")) this.setS("sb:natbib", "1", true);
+      // (a class that loads natbib, as pdflatex's \ifdefined\citeauthor reports: acmart unless its last natbib= setting is
+      //  false (natbib={false} too); other classes ignore that option. elsarticle's citations are natbib's numbers unless
+      //  [authoryear])
+      if (NATBIB_CLASSES.test(cls)) {
+        const co = opt ? this.toks2str(opt) : "", off = cls === "acmart" && lastClassOpt(co, "natbib") === "false";
+        if (!off) { this.setS("sb:natbib", "1", true); if (cls === "elsarticle" && lastClassOpt(co, "authoryear") === null) this.mark({ k: "natbib", opt: "numbers" }); }
+      }
       // (a class not TeX Live's: asked of the host by its file name, as \input asks; marked for latex check only when the
       //  host found no such file (absent), never when it couldn't look (outside the folder, too many files, not read yet).
       //  The name as pdfLaTeX looks for it: leading spaces dropped, a trailing one kept ("article .cls"); a name with a
@@ -605,6 +610,16 @@ export class Machine extends CoreMachine {
     //  loads; the same set as the generated table of classes' implied packages). It goes when that table lands: then
     //  natbib's loading is asked of it, the package and the classes in one place)
     const NATBIB_CLASSES = /^(revtex4-1|revtex4-2|acmart|aastex631|aastex701|achemso|elsarticle)$/;
+    // (a class option's last setting, key=value with the value's braces taken off ({false}); "key" alone is "true"; null if
+    //  not given. Split at the commas outside braces)
+    const lastClassOpt = (s, key) => {
+      const items = []; let d = 0, cur = "";
+      for (const ch of s) { if (ch === "{") d++; else if (ch === "}") d--; if (ch === "," && d === 0) { items.push(cur); cur = ""; } else cur += ch; }
+      items.push(cur);
+      let v = null;
+      for (const it of items) { const m = /^\s*([^=\s]+)\s*(?:=\s*([\s\S]*?))?\s*$/.exec(it); if (!m || m[1] !== key) continue; let x = m[2] ?? "true"; const g = /^\{([\s\S]*)\}$/.exec(x); if (g) x = g[1].trim(); v = x; }
+      return v;
+    };
     // (a note that is one group, [{}] or [{p.~5}]: natbib reads it without its braces, so [{}] is an empty note, left out)
     const ungroup = (ts) => {
       if (!ts || ts.length < 2 || isCs(ts[0]) || catOf(ts[0]) !== CAT.BGROUP) return ts;
