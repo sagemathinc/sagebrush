@@ -3823,6 +3823,14 @@ def _wrapreduction(a, name, axis, dtype, out, **kw):
     # is the call's)
     method = getattr(a, name, _NOMETHOD)
     if method is _NOMETHOD:
+        # A missing method falls through to the reducing ufunc. Its override
+        # sees the original operand before array conversion or wrapping.
+        if not _np._no_override(a, out, kw.get("where")):
+            uf = {"sum": add, "prod": multiply, "max": maximum, "min": minimum,
+                  "all": logical_and, "any": logical_or}[name]
+            if name in ("all", "any"):
+                dtype = _builtins.bool
+            return uf.reduce(a, axis=axis, dtype=dtype, out=out, **_given(**kw))
         return _NOMETHOD
     kw = _given(**kw)
     if dtype is not None:

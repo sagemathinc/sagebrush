@@ -200,3 +200,26 @@ check("accumulate out", lambda: count(lambda c: np.add.accumulate(c, out=np.arra
 check("special once", lambda: count(lambda c: sp.expit(c) > 0))
 check("mask out", lambda: count(lambda c: np.multiply(c, 2, where=[True], out=np.array([0]))))
 check("dtype out", lambda: count(lambda c: np.add(c, 1, dtype=float, out=np.array([0.]))))
+
+
+# Overlapping protocols: delegate first, wrap only a computed result.
+class Override(Trace):
+    def __array_ufunc__(self, func, method, *args, **kw):
+        return func.__name__, method, sorted(kw), kw.get("dtype") is bool
+
+    def sum(self, **kw):
+        return "own sum", sorted(kw)
+
+
+both = Override([1, 2])
+check("own before override", lambda: np.sum(both))
+check("override before wrap", lambda: np.max(both, keepdims=False))
+check("logical override", lambda: np.all(both))
+check("bare override", lambda: np.add(both, 1))
+check("explicit override", lambda: np.add(both, 1, where=True))
+check("reflected override", lambda: np.ndarray.__radd__(np.array(5), both))
+check("reflected wrap", lambda: np.ndarray.__radd__(np.array(5), t))
+check("direct wrap", lambda: np.array(5) + Trace([1, 2]))
+check("priority defers", lambda: np.array(5).__add__(t) is NotImplemented)
+check("priority concat", lambda: np.array(5) + t)
+check("multi-output contexts", lambda: [v[3] for v in sp.airy(t)])

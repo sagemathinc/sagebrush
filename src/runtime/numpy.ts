@@ -8302,13 +8302,19 @@ newBuiltinModule("_numpy", (m) => {
     return arrayFunctionDispatch(f, names, String(label));
   }, "array_function_dispatch");
   const fn = (name: string, f: any, s: Obj.Signature | null = null) => (m[name] = Obj.builtin(f, name, s));
-  // (numpy's ufuncs ask this first, NEP 13: true when no operand's type defines __array_ufunc__, which a Python or NumPy
-  // scalar, a list and a plain value never do; an ndarray or other object by its type's lookup)
+  // A list or tuple subclass may define either hook, unlike the exact builtins.
+  const hookType = (v: any) => {
+    if (v === null || typeof v !== "object" || pyScalar(v, true) !== null) return undefined;
+    const t = Obj.typeOf(v);
+    return t === T.list || t === T.tuple || t === A ? undefined : t;
+  };
+  const overrides = (v: any) => {
+    const t = hookType(v);
+    return t !== undefined && Obj.lookupType(t, "__array_ufunc__") !== undefined;
+  };
+  // (numpy's ufuncs ask this first, NEP 13)
   fn("_no_override", (...xs: any[]) => {
-    for (const v of xs) {
-      if (v === null || typeof v !== "object" || Array.isArray(v) || pyScalar(v, true) !== null) continue;
-      if (Obj.lookupType(Obj.typeOf(v), "__array_ufunc__") !== undefined) return false;
-    }
+    for (const v of xs) if (overrides(v)) return false;
     return true;
   });
   const opt = (x: any) => (x === undefined ? null : x);
@@ -8592,10 +8598,18 @@ newBuiltinModule("_numpy", (m) => {
   const operatorResult = (r: NDArray) => r.ndim ? (O.FRESH.v = r) : pyScalarOf(r.dt, r.data, r.offset);
   // (NumPy's binop override, NEP 13: an operand whose type defines __array_ufunc__ takes the operation through the
   // ufunc, np.add(a, o) for a + o, which asks its __array_ufunc__; __array_ufunc__ = None defers to its reflected
-  // method (NotImplemented), and an in-place operator refuses it. An ndarray, a Python or NumPy scalar or a list is
-  // never asked: a type lookup only for other objects)
-  const overrideOf = (o: any): any => (o === null || typeof o !== "object" || Array.isArray(o)
-    || (o instanceof NDArray ? Obj.typeOf(o) === A : pyScalar(o, true) !== null) ? undefined : Obj.lookupType(Obj.typeOf(o), "__array_ufunc__"));
+  // method (NotImplemented), and an in-place operator refuses it. A wrapping operand also needs the ufunc,
+  // so that its hook receives the original operands in the right order)
+  const overrideOf = (o: any, forward = false): any => {
+    const t = hookType(o);
+    if (t === undefined) return undefined;
+    const au = Obj.lookupType(t, "__array_ufunc__");
+    if (au !== undefined) return au;
+    if (Obj.lookupType(t, "__array_wrap__") == null) return undefined;
+    // A higher priority wrapper gets its reflected operator first.
+    if (forward && (pyScalar(Obj.getattr(o, "__array_priority__", 0), true)?.v ?? 0) > 0) return null;
+    return true;
+  };
   const viaUfunc = (name: string, args: any[], out?: any) => {
     const f = Obj.getattr(Obj.hooks.importModule("numpy"), name);
     const r = out === undefined ? Obj.callObj(f, args) : Obj.callKw(f, args, ["out"], [tuple([out])]);
@@ -8603,6 +8617,8 @@ newBuiltinModule("_numpy", (m) => {
     O.FRESH.v = null;
     return r;
   };
+  // If both numeric methods decline addition, ndarray's sequence slot refuses concatenation.
+  (A as any).$sqConcat = () => raise(T.TypeError, "Concatenation operation is not implemented for NumPy arrays, use np.concatenate() instead. Please do not rely on this error; it may not be given on all Python implementations.");
   const auRefuse = (o: any) => raise(T.TypeError, `operand '${typeName(o)}' does not support ufuncs (__array_ufunc__=None)`);
   for (const [py, op] of BINOPS) {
     const pick = (a: any, b: any) => {
@@ -8610,7 +8626,7 @@ newBuiltinModule("_numpy", (m) => {
       return both ? boolOp(op) : op;
     };
     M(`__${py}__`, (a: NDArray, o: any) => {
-      const au = overrideOf(o);
+      const au = overrideOf(o, true);
       if (au !== undefined) return au === null ? NotImplemented : viaUfunc(op, [a, o]);
       o = sageArray(o) ?? o;
       if (isO(a) || isO(o)) objRefuse();
@@ -9027,9 +9043,6 @@ newBuiltinModule("_numpy", (m) => {
   for (const op of Object.keys(BIN)) fn("u_" + op, (x: any, y: any) => (isO(x) ? (OBJ_CMP[op] ? objCompareOut(op, x, y) : objRefuse()) : isO(y) ? (OBJ_CMP[op] ? objCompareOut(op, y, x, true) : objRefuse()) : binary(op, x, y)));
   // (a ufunc's own call, ufunc true: NotImplemented where an operand's type defines __array_ufunc__, NEP 13, so that the
   // ufunc asks it; a Python or NumPy scalar, a list and a plain value are passed without a type lookup)
-  const overrides = (v: any) => !(v === null || typeof v !== "object" || Array.isArray(v)
-    || (v instanceof NDArray ? Obj.typeOf(v) === A : pyScalar(v, true) !== null))
-    && Obj.lookupType(Obj.typeOf(v), "__array_ufunc__") !== undefined;
   for (const op of Object.keys(UN)) fn("u_" + op, (x: any, operator: boolean = false, ufunc: boolean = false) => {
     // (an np.float64 or a Python float: unaryRaw's float64 0-d path on one-element buffers, the same kernels and
     // bits, without making the arrays, #4191)
