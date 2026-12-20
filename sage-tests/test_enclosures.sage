@@ -135,3 +135,6 @@ def implicit_ball_sum():
         return False
 
 print(implicit_ball_sum(), parent(RBF(1) + RBF(pi)) is RBF)
+
+# Outward decimal rounding leaves the stored radius unchanged.
+print(wide * 1, (wide * 1).rad().exact_rational())

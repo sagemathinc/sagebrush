@@ -55,6 +55,11 @@ def _display(mid, rad, p):
         bound = abs(value - x) + rad
         if bound <= u:
             s = ("-" if mid < 0 else "") + s
+            # A stored radius needs an outward bound even when the sum
+            # lands exactly on a three-digit decimal boundary. For an
+            # exact ball the only error is the decimal conversion itself.
+            if rad:
+                bound = _radius(bound)
             return s if not bound else "[%s +/- %s]" % (s, _decimal(bound, 3, True)[0])
         digits -= 1
     return "[+/- %s]" % _decimal(x + rad, 3, True)[0]
