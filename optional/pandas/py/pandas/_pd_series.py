@@ -365,8 +365,11 @@ class Series(object):
             if pair is not None:
                 a, b = inputs
                 return pair[0](a, b) if isinstance(a, Series) else pair[1](b, a)
-        if method == "__call__" and "out" not in kwargs:
-            series = [x for x in inputs if isinstance(x, Series)]
+        if any(isinstance(o, Series) for o in kwargs.get("out", ())):
+            return NotImplemented
+        series = [x for x in inputs if isinstance(x, Series)]
+        if method == "__call__" and series:
+            # (an ndarray out= is filled, and the result a Series on the index, as pandas')
             index, name = series[0]._pd_index, series[0]._pd_name
             values = list(inputs)
             if len(series) == 2:
@@ -382,9 +385,8 @@ class Series(object):
                     return Series(v, index=index.copy(), name=name)
                 return v
             return tuple(wrap(v) for v in r) if isinstance(r, tuple) else wrap(r)
-        if any(isinstance(o, Series) for o in kwargs.get("out", ())):
-            return NotImplemented
-        run = {"reduce": ufunc.reduce, "accumulate": ufunc.accumulate, "outer": ufunc.outer, "at": ufunc.at}.get(method)
+        run = {"__call__": ufunc, "reduce": ufunc.reduce, "accumulate": ufunc.accumulate, "outer": ufunc.outer,
+               "at": ufunc.at}.get(method)
         if run is None:
             return NotImplemented
         return run(*[np.asarray(x) if isinstance(x, Series) else x for x in inputs], **kwargs)
