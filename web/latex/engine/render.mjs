@@ -577,6 +577,7 @@ const GOBBLE = { index: [0, 1], glossary: [0, 1], addcontentsline: [0, 3], markb
 // (LaTeX's footnote symbols, \fnsymbol's order: \thanks marks)
 const FNSYM = ["\u2217", "\u2020", "\u2021", "\u00a7", "\u00b6", "\u2016", "\u2217\u2217", "\u2020\u2020", "\u2021\u2021"];
 const fnsym = (k) => FNSYM[k - 1] ?? String(k);
+const BOOKLIKE = /^(book|memoir|scrbook|amsbook)$/;
 
 class Renderer {
   constructor(opts) {
@@ -1048,10 +1049,12 @@ class Renderer {
     this.target = save;
     flow.html('<sup class="fnref"><a href="#' + id + '">' + k + "</a></sup>", ctx.st);
   }
+  // (the title's notes end the title's page: at the first page break or footnote flush after \maketitle, once)
+  titleNotesHere(flow) { if (this.titleSeen && !this.tnOut && this.cls !== "beamer") { this.tnOut = true; flow.block("\u0001TN\u0002"); } }
   flushFootnotes(flow) {
     // (the title's notes (\thanks; the AMS classes' date, subject classes and key words) ahead of the first page's
     //  footnotes: titleNotes, once the title is known)
-    if (this.titleSeen && !this.tnOut && this.cls !== "beamer") { this.tnOut = true; flow.block("\u0001TN\u0002"); }
+    this.titleNotesHere(flow);
     if (!this.fnotes.length) return;
     flow.block('<div class="footnotes">' + this.fnotes.map((x) => '<div class="fn" id="' + x.id + '"><sup>' + x.k + "</sup> " + x.html.replace(/^<div class="p[^"]*">|<\/div>$/g, "") + "</div>").join("") + "</div>");
     this.fnotes = [];
@@ -1920,10 +1923,11 @@ const CMDS = {
   keywords: function (nodes, i, ctx) { const [a, j] = this.arg(nodes, i); this.meta.keywords = this.inline(a, ctx); return j; },
   subjclass: function (nodes, i, ctx) { const [o, j0] = this.opt(nodes, i); const [a, j] = this.arg(nodes, j0); this.meta.subjclass = { year: o ? esc(this.str(o).trim()) : "2020", h: this.inline(a, ctx) }; return j; },
   date: function (nodes, i, ctx) { const [a, j] = this.arg(nodes, i); [this.meta.date, this.metaSage.date] = this.captured(() => this.inline(a, ctx)); return j; },
-  // (book's matter switches: a chapter in the front or back matter unnumbered, sec)
-  frontmatter: function (nodes, i) { this.matter = "front"; return i; },
-  mainmatter: function (nodes, i) { this.matter = "main"; return i; },
-  backmatter: function (nodes, i) { this.matter = "back"; return i; },
+  // (book's matter switches, in the classes that have them (elsewhere LaTeX has no such command: nothing): a chapter in
+  //  the front or back matter unnumbered, sec)
+  frontmatter: function (nodes, i) { if (BOOKLIKE.test(this.cls)) this.matter = "front"; return i; },
+  mainmatter: function (nodes, i) { if (BOOKLIKE.test(this.cls)) this.matter = "main"; return i; },
+  backmatter: function (nodes, i) { if (BOOKLIKE.test(this.cls)) this.matter = "back"; return i; },
   maketitle: function (nodes, i, ctx, flow) { this.titleSeen = true; flow.block("\u0001TITLE\u0002"); return i; },
   titlepage: function (nodes, i, ctx, flow) { flow.block("\u0001TITLE\u0002"); return i; },   // (beamer's title frame)
   alert: function (nodes, i, ctx, flow) { const j0 = this.spec(nodes, i); const [a, j] = this.arg(nodes, j0); flow.html('<span class="alert">' + this.inline(a, this.innerCtx(ctx, true)) + "</span>", ctx.st); return j; },
@@ -2022,9 +2026,9 @@ const CMDS = {
   // (amsthm's \qedhere in a proof's text or list: the end-of-proof symbol here, not again at the proof's end; outside a
   //  proof, nothing. In math: math())
   qedhere: function (nodes, i, ctx, flow) { if (this.qed && !this.qed.here) { this.qed.here = true; flow.html(this.qed.symbol, ctx.st); } return i; },
-  newpage: function (nodes, i, ctx, flow) { if (!flow.inline) flow.pageBreak(); return i; },
-  clearpage: function (nodes, i, ctx, flow) { if (!flow.inline) flow.pageBreak(); return i; },
-  cleardoublepage: function (nodes, i, ctx, flow) { if (!flow.inline) flow.pageBreak(); return i; },
+  newpage: function (nodes, i, ctx, flow) { if (!flow.inline) { this.titleNotesHere(flow); flow.pageBreak(); } return i; },
+  clearpage: function (nodes, i, ctx, flow) { if (!flow.inline) { this.titleNotesHere(flow); flow.pageBreak(); } return i; },
+  cleardoublepage: function (nodes, i, ctx, flow) { if (!flow.inline) { this.titleNotesHere(flow); flow.pageBreak(); } return i; },
   pagebreak: function (nodes, i, ctx, flow) {
     const [a, j] = this.opt(nodes, i);
     if ((a ? this.str(a).trim() : "4") !== "4" || flow.inline) return j;
