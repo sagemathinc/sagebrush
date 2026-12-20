@@ -22,6 +22,12 @@ A float64 number of milliseconds holds dates within a few thousand years of 1970
 microsecond. That is enough for the documented display formats (`S` up to `SSSSSS`). Larger spans lose
 sub-millisecond digits, a documented divergence.
 
+## Documented divergences
+
+| case | MATLAB | Sagebrush | why |
+|---|---|---|---|
+| fractional seconds beyond the microsecond, `datetime(2024,1,1,0,0,0.123456789,'Format','ss.SSSSSS')` | `00.123456` (truncated) | `00.123457` | A float64 number of milliseconds keeps about 0.24 µs near the present, so the display rounds to the nearest microsecond. Truncating would show `06.12344` for 6.12345 s. An exact store (whole milliseconds plus a fraction, as MATLAB's own) is a backlog item. |
+
 ## The core hook: value objects
 
 `_matlab.py` gains one small base class, `ValueObj`, and one generic branch at each place that dispatches
