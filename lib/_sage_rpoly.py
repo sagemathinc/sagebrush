@@ -1060,8 +1060,15 @@ class PolynomialInexact:
             cs = [c / (i + 1) for i, c in enumerate(self._c)]
         return PolynomialInexact(self._ring, [F(0)] + cs if cs else [])
 
+    def _coordinates(self, ring, quadratics=False):
+        from _sage_matrix import _root_coordinates
+        exact = _sa()._real_qq
+        re = [exact(c.real()) for c in self._c]
+        im = [exact(c.imag()) for c in self._c] if self._ring._complex else []
+        return _root_coordinates(re, im, ring, quadratics)
+
     def roots(self, ring=None, multiplicities=True):
-        """Roots in RR or CC, using the stored coefficients exactly.
+        """Roots at the requested precision, using the stored coefficients exactly.
 
         EXAMPLES::
 
@@ -1074,13 +1081,96 @@ class PolynomialInexact:
         sa = _sa()
         base = self.base_ring()
         R = base if ring is None else ring
-        if (base is not sa.RR and base is not sa.CC) or (R is not sa.RR and R is not sa.CC):
-            raise NotImplementedError("roots of inexact polynomials are available only over RR and CC")
-        from _sage_matrix import numeric_roots
-        re = [c.real().exact_rational() for c in self._c]
-        im = [c.imag().exact_rational() for c in self._c] if base is sa.CC else []
-        out = numeric_roots(re, R, im)
+        if not self and is_inexact_field(R):
+            from _sage_numfun import PariError
+            raise PariError("zero polynomial in roots")
+        if R is sa.QQ:
+            if self._ring._complex:
+                raise NotImplementedError(("embedding of {} into {} has no implemented section", R, base))
+            return self.change_ring(R).roots(multiplicities=multiplicities)
+        if not is_inexact_field(R):
+            raise NotImplementedError("roots in %s are not available in sagebrush yet" % R)
+        from _sage_matrix import _collect_roots
+        out = _collect_roots(self._coordinates(R), R)
         return out if multiplicities else [r for r, _ in out]
+
+    def _component(self, part):
+        double, _, p = _info(self.base_ring())
+        P = PolynomialRing_inexact(_field(double, False, p), self.variable_name())
+        return P([getattr(c, part)() for c in self._c])
+
+    def real(self):
+        """The polynomial of real parts of the coefficients.
+
+        EXAMPLES::
+
+            sage: CC['u']([CC(2, 3), CC(0, 2)]).real()  # sagebrush only
+            2.00000000000000
+        """
+        return self._component("real")
+
+    def imag(self):
+        """The polynomial of imaginary parts of the coefficients.
+
+        EXAMPLES::
+
+            sage: CC['u']([CC(2, 3), CC(0, 2)]).imag()  # sagebrush only
+            2.00000000000000*u + 3.00000000000000
+        """
+        return self._component("imag")
+
+    def factor(self):
+        """Monic factors in coefficient order, with leading coefficient as unit.
+
+        EXAMPLES::
+
+            sage: t = polygen(RealField(16), 't')
+            sage: ((t^2 + 2)*(t - 3)^2).factor()
+            (t - 3.000)^2 * (t^2 + 2.000)
+        """
+        from _sage_poly import PolyFactorization
+        if not self:
+            raise ArithmeticError("factorization of 0 is not defined")
+        B = self.base_ring()
+        P = self._ring
+        items = []
+        if P._complex:
+            for z, e in self.roots():
+                items.append((P([-z, 1]), e))
+        else:
+            roots = self._coordinates(B, quadratics=True)
+            if B is _sa().RDF and len(roots) == 2 and not any(y for x, y, e in roots) and self.degree() == 2:
+                roots = self._double_quadratic(roots)
+            for x, norm, e in roots:
+                items.append((P([norm, -2*x, 1] if norm else [-x, 1]), e))
+
+        def key(item):
+            f, _ = item
+            return (f.degree(), [(c.real(), c.imag()) for c in reversed(f._c)])
+
+        return PolyFactorization(items, self._c[-1], field=True, sort_key=key)
+
+    def _double_quadratic(self, roots):
+        """Recover the smaller RDF root by Vieta in the balanced
+        companion matrix. Scale the off-diagonal entries by reciprocal
+        powers of two until their ratio is between 1/2 and 2. Divide the
+        larger one first. Each operation rounds from exact dyadics.
+        """
+        from _sage_lang import _rr_mp
+        R = _rr_mp()
+        small, large = sorted(roots, key=lambda t: abs(t[0]))
+        if not small[0]:
+            return roots
+        exact = _sa()._real_qq
+        product = R(exact(self[0]) / exact(self[2]))
+        # If the magnitude is in [2,4) after removing a power of four,
+        # the larger balanced entry comes from 1, otherwise from product.
+        # The powers of two cancel exactly.
+        if (product._e + product._m.bit_length() - 1) % 2:
+            other = R(1 / large[0]._q()) * product
+        else:
+            other = R(product._q() / large[0]._q())
+        return [large, (other, small[1], small[2])]
 
     def change_ring(self, R):
         """The polynomial over R, coefficient by coefficient.

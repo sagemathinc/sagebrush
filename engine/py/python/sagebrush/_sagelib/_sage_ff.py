@@ -840,6 +840,27 @@ class UnitGroupElement_:
         return self._e
 
 
+_lift_type = None
+
+
+def _integer_lift(n):
+    """Reuse the package's Integer type for explicit conversion to ZZ.
+    The Sage-mode runtime normally extends int in place, losing the
+    distinct class and the exact division of a converted integer.
+    """
+    global _lift_type
+    if _lift_type is None:
+        sa = _sa()
+        if isinstance(sa.Integer, type):
+            _lift_type = sa.Integer
+        else:
+            import _sage_integer
+            from _sage_lang import _integer_class
+            _lift_type = _integer_class(sa, _sage_integer.METHODS)
+            _lift_type.__module__ = "sage.rings.integer"
+    return _lift_type(n)
+
+
 class IntegerMod:
     """An element of Z/nZ.
 

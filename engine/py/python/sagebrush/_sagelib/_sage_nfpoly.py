@@ -244,6 +244,9 @@ class PolynomialRing_nf_:
             sage: R([1, a, 2]), R(a + 1), R(x^2 - 3), R('y^2 + a')
             (2*y^2 + a*y + 1, a + 1, y^2 - 3, y^2 + a)
         """
+        if isinstance(x, _sa()._Expr):
+            from _sage_poly import _expression_coeffs
+            return Polynomial_nf(self, _expression_coeffs(self, x))
         if isinstance(x, dict):
             from _sage_poly import _dict_coeffs
             return Polynomial_nf(self, _dict_coeffs(self._base, x, indexed=True))

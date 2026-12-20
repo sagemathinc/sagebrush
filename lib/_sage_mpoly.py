@@ -1719,24 +1719,36 @@ class MPolynomial:
         return self.quo_rem(o)[1]
 
     def quo_rem(self, g):
-        """(q, r) with self = q g + r, by the division algorithm for the
-        ring's term order (no term of r divisible by the leading monomial
-        of g).
+        """Return (q, r) with self = q g + r. Over QQ and prime fields,
+        divide in inverse lexicographic order (last variable first),
+        independently of the ring's display order.
 
         EXAMPLES::
 
             sage: R.<x,y> = QQ[]; (x^2*y + x + 1).quo_rem(x*y)
             (x, x + 1)
+            sage: (y^2 + 3*x).quo_rem(x + y)
+            (-x + y, x^2 + 3*x)
         """
         g = self._coerce(g)
         if not g:
             raise ZeroDivisionError("division by zero")
-        # (over ZZ by integer division, below: the engine divides over QQ)
-        if self._ring._base is not _sa().ZZ:
-            e = _engine_try(self._ring, "divrem", self._ring._order._name, self, g)
+        R = self._ring
+        if R._base is _sa().QQ or R._dom.p is not None:
+            e = _engine_try(R, "divrem", "invlex", self, g)
             if e is not None:
                 return e[0], e[1]
+            if R._order._name != "invlex":
+                S = R.change_ring(order="invlex")
+                q, r = S(self).quo_rem(S(g))
+                return R(q), R(r)
         qs, r = _divide(self, [g])
+        if R._base is _sa().ZZ and not qs[0] and R._order._name != "invlex":
+            # When no term could be divided in the ring order, try
+            # division with the last variable first, still over ZZ.
+            S = R.change_ring(order="invlex")
+            qs, r = _divide(S(self), [S(g)])
+            return R(qs[0]), R(r)
         return qs[0], r
 
     def divides(self, other):
@@ -1832,6 +1844,8 @@ class MPolynomial:
         R = self._ring
         vals = list(R.gens())
         if fixed:
+            if not hasattr(fixed, "items"):
+                raise TypeError("keys do not match self's parent")
             for k, v in fixed.items():
                 vals[R._var_index(k)] = v
         for k, v in kwds.items():

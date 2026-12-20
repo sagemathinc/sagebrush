@@ -55,7 +55,7 @@ __all__ = [
     # the language: [a..b], 1.5, f(x) = ...
     "ellipsis_range", "ellipsis_iter", "RealNumber", "symbolic_expression",
     # symbolic expressions (the Rust engine, engine/sym)
-    "var", "x", "SR", "I", "oo", "infinity", "Infinity", "euler_gamma", "function",
+    "var", "x", "SR", "I", "i", "oo", "infinity", "Infinity", "euler_gamma", "function",
     "sin", "cos", "tan", "cot", "sec", "csc", "asin", "acos", "atan", "arcsin", "arccos", "arctan",
     "arccot", "arcsec", "arccsc", "atan2", "arctan2", "sinh", "cosh", "tanh", "coth", "sech", "csch",
     "arcsinh", "arccosh", "arctanh", "asinh", "acosh", "atanh", "exp", "log", "ln", "floor", "ceil",
@@ -102,6 +102,9 @@ from _sage_expr import (Expression as _Expr, _expr, var, x, pi, e, I, oo, infini
                         desolve_rk4, taylor, limit,
                         lim, solve, expand, simplify,
                         find_root, find_local_minimum, find_local_maximum, latex, _py_number)
+
+
+i = I
 
 
 def show(obj, *more, **options):
@@ -611,6 +614,10 @@ def _rational_cmp(name):
         # __complex__: its reflected method never sees a converted operand, as both are compared in RDF
         # or CDF in Sage; an object that only reports float or complex as its __class__ takes the exact
         # comparison below, as on master, never a rounded rational)
+        # RR and RDF compare after converting QQ into the real field.
+        # A float on the left also delegates its rational comparison here.
+        if issubclass(t, float) and _real_kind(b) in ("rr", "rdf"):
+            return cmp(b.parent()(a), b)
         if issubclass(t, float) and _real_kind(b) == "float":
             return cmp(_q_double(a), b if t is float else float.__float__(b))
         if issubclass(t, complex):

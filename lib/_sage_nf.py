@@ -1351,7 +1351,16 @@ class NumberFieldElement:
         _refuse_inexact(self, other, "-", True)
         return (-self) + other
 
+    def _gaussian_product(self, other):
+        if self._K._uf == (1, 0, 1) and self._K._emb == "1*I" and _sa()._real_kind(other) in ("rr", "rdf"):
+            from _sage_rpoly import _field, _info
+            double, _, p = _info(other.parent())
+            return _field(double, True, p)(*self._c) * other
+
     def __mul__(self, other):
+        z = self._gaussian_product(other)
+        if z is not None:
+            return z
         _refuse_inexact(self, other, "*")
         try:
             o = self._coerce(other)
@@ -1360,6 +1369,9 @@ class NumberFieldElement:
         return type(self)(self._K, _reduce(_polmul(self._c, o._c), self._K._f))
 
     def __rmul__(self, other):
+        z = self._gaussian_product(other)
+        if z is not None:
+            return z
         _refuse_inexact(self, other, "*", True)
         return self.__mul__(other)
 
