@@ -193,41 +193,79 @@ fig.canvas.draw()
 print("remapped", mapped.get_colors().tolist())
 plt.close(fig)
 
-# Editing a masked sample through get_array restores its stroke on the next draw.
 import io
 import re
+
+
+def strokes(fig):
+    svg = io.StringIO()
+    fig.savefig(svg, format="svg")
+    # Agg omits transparent strokes; Sagebrush writes them with zero opacity.
+    return [c for tag in svg.getvalue().split(">") if 'stroke-opacity="0"' not in tag
+            for c in re.findall(r'stroke(?:="|: )(#[0-9a-f]{6})', tag)]
+
+
+def needs_mask(lc):
+    # A real masked array is required. Sagebrush must refuse before exposing any data.
+    if sys.implementation.name == "cpython":
+        return bool(lc.get_array().mask.any())
+    try:
+        lc.get_array()
+    except NotImplementedError as exc:
+        return str(exc) == "LineCollection.get_array() with masked values needs numpy.ma, which Sagebrush does not have"
+    return False
+
+
 fig, ax = plt.subplots()
+ax.set_axis_off()
 lc = ax.add_collection(LineCollection(segments, array=[0, np.nan, 1], cmap="gray"))
 fig.canvas.draw()
-a = lc.get_array()
-print("readback", a.dtype, a.tolist(), a.mask.tolist(), float(a[0]))
-print("masked view", a.shape, a.ndim, a.size, len(a), list(a), a.mask.dtype)
-print("data", a.data.tolist(), np.asarray(a).tolist(), a.filled().tolist(), a.filled(-1).tolist())
+print("needs mask", needs_mask(lc), strokes(fig))
+lc.set_array([0., 0., 1.])
 lc.get_array()[1] = 0.5
 fig.canvas.draw()
 print("in place", lc.get_array().tolist(), lc.get_colors().tolist())
 lc.get_array()[0] = np.nan
 fig.canvas.draw()
 print("nan in place", lc.get_array().tolist(), lc.get_colors().tolist())
+lc.set_array([np.inf, 0.5, -np.inf])
+fig.canvas.draw()
+print("set masked", needs_mask(lc), lc.get_colors().tolist(), strokes(fig))
+lc.set_array(A=None)
+fig.canvas.draw()
+print("cleared", lc.get_array(), strokes(fig))
 plt.close(fig)
 
 fig, ax = plt.subplots()
-lc = ax.add_collection(LineCollection(segments, array=[0, np.nan, 1], cmap="gray"))
+ax.set_axis_off()
+lc = ax.add_collection(LineCollection(segments, array=[0., 0., 1.], cmap="gray"))
 lc.get_array()[1] = 0.5
 fig.canvas.draw()
 print("before draw", lc.get_array().tolist(), lc.get_colors().tolist())
-ax.set_axis_off()
-svg = io.StringIO()
-fig.savefig(svg, format="svg")
-print("svg strokes", re.findall(r'stroke(?:="|: )(#[0-9a-f]{6})', svg.getvalue()))
+print("svg strokes", strokes(fig))
+lc.get_array()[:] = [np.inf, np.nan, -np.inf]
+fig.canvas.draw()
+print("nonfinite edits", lc.get_colors().tolist(), strokes(fig))
+lc.set_clim(1, 1)
+fig.canvas.draw()
+print("constant range", lc.get_colors().tolist(), strokes(fig))
 plt.close(fig)
 
-lc = LineCollection(segments, array=[0, np.nan, 1])
-a = lc.get_array()
-a.data[1] = 0.25
-print("still masked", a[1:].tolist(), a[a.mask].tolist(), np.asarray(lc.get_array()).tolist())
-a[1:][0] = 0.75
-a.mask[0] = True
-print("slice write", lc.get_array().tolist(), a.mask.tolist())
-a[a.mask] = 0.5
-print("boolean write", lc.get_array().tolist(), a.mask.tolist())
+
+class MaskedInput:
+    mask = [True, False, False]
+
+    def __array__(self, dtype=None, copy=None):
+        return np.asarray([0., 1., 1.], dtype=dtype, copy=copy)
+
+
+values = MaskedInput()
+if sys.implementation.name == "cpython":
+    values = np.ma.array(np.asarray(values), mask=values.mask)
+fig, ax = plt.subplots()
+ax.set_axis_off()
+lc = ax.add_collection(LineCollection(segments, array=values, cmap="gray"))
+print("explicit mask", needs_mask(lc))
+fig.canvas.draw()
+print("masked constant", lc.get_colors().tolist(), strokes(fig))
+plt.close(fig)

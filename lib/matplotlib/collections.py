@@ -9,62 +9,7 @@ for no nodes).
     ax.add_collection(LineCollection([[(0, 0), (1, 1)], [(0, 1), (1, 0)]], colors="k"))
 """
 
-import math
-
 from matplotlib.pyplot import _LineCollection, _LC_PROPS, _LC_INERT
-
-
-class _Masked:
-    def __repr__(self):
-        return "masked"
-
-
-_masked = _Masked()
-
-
-class _MaskedValues:
-    """A collection's live data and mask. Basic slices share both arrays."""
-
-    def __init__(self, data, mask):
-        self.data, self.mask = data, mask
-        self.dtype, self.shape = data.dtype, data.shape
-        self.ndim, self.size = data.ndim, data.size
-
-    def __len__(self):
-        return len(self.data)
-
-    def __iter__(self):
-        for i in range(len(self)):
-            yield self[i]
-
-    def __array__(self, dtype=None, copy=None):
-        import numpy as np
-        return np.asarray(self.data, dtype=dtype, copy=copy)
-
-    def __getitem__(self, key):
-        import numpy as np
-        data, mask = self.data[key], self.mask[key]
-        if isinstance(data, np.ndarray):
-            return _MaskedValues(data, mask)
-        return _masked if mask else data
-
-    def __setitem__(self, key, value):
-        self.data[key] = value
-        self.mask[key] = False
-
-    def tolist(self):
-        out = self.data.astype(object)
-        out[self.mask] = None
-        return out.tolist()
-
-    def filled(self, fill_value=None):
-        if not self.mask.any():
-            return self.data
-        if fill_value is None:
-            fill_value = 999999 if self.dtype.kind in "iu" else 1e20
-        out = self.data.copy()
-        out[self.mask] = fill_value
-        return out
 
 
 class LineCollection(_LineCollection):
@@ -104,21 +49,31 @@ class LineCollection(_LineCollection):
         if zorder is not None:
             self.set_zorder(zorder)
         if values is not None:
-            from matplotlib.pyplot import get_cmap, _norm_for
-            self._values = np.asarray(values).copy()
-            if self._values.ndim != 1:
-                raise ValueError("Collections can only map rank 1 arrays")
-            self.set_cmap(get_cmap(self.get_cmap()))
-            norm = _norm_for(None, *self.get_clim())
-            self._mask = ~np.isfinite(self._values)
-            if hasattr(values, "mask"):
-                self._mask = self._mask | np.asarray(values.mask, dtype=bool)
-            finite = self._values[~self._mask]
-            if self._values.size:
-                norm.autoscale_None(finite if finite.size else np.array([0.]))
-            self._clim = (norm.vmin, norm.vmax)
-            self._prims[0]._on_draw = self._update_colors
+            self.set_array(values)
         self._paint()  # (drawn with its own defaults, rcParams' lines.color and linewidth, as matplotlib's)
+
+    def set_array(self, A):
+        import numpy as np
+        from matplotlib.pyplot import get_cmap, _norm_for
+        if A is None:
+            self._values = self._mask = self._mapped_colors = None
+            self._prims[0]._on_draw = None
+            self._paint()
+            return
+        data = np.asarray(A).copy()
+        if data.ndim != 1:
+            raise ValueError("Collections can only map rank 1 arrays")
+        mask = ~np.isfinite(data)
+        if hasattr(A, "mask"):
+            mask = mask | np.asarray(A.mask, dtype=bool)
+        self.set_cmap(get_cmap(self.get_cmap()))
+        norm = _norm_for(None, *self.get_clim())
+        if data.size and not norm.scaled():
+            finite = data[~mask]
+            norm.autoscale_None(finite if finite.size else np.array([0.]))
+        self._clim = (norm.vmin, norm.vmax)
+        self._values, self._mask = data, mask
+        self._prims[0]._on_draw = self._update_colors
 
     def _update_colors(self):
         # A supplied edge color takes precedence over the scalar mapping.
@@ -135,9 +90,10 @@ class LineCollection(_LineCollection):
                                  'shading option, in which a row and/or column of the data array is dropped.')
             self._alpha = self._alpha.reshape(values.shape)
         if values.size:
-            # In-place writes can introduce nonfinite values without changing the explicit mask.
+            # Only set_array masks invalid values. Later writes go through Normalize
+            # (including its zero-width range) and the colormap's bad/under/over colors.
             normalized = norm(values)
-            normalized[self._mask | ~np.isfinite(values)] = np.nan
+            normalized[self._mask] = np.nan
             self._mapped_colors = self.get_cmap()(normalized, alpha=self._alpha)
         else:
             self._mapped_colors = np.empty((0, 4))
@@ -145,9 +101,10 @@ class LineCollection(_LineCollection):
 
     def get_array(self):
         values = getattr(self, "_values", None)
-        if values is None or not self._mask.any():
-            return values
-        return _MaskedValues(values, self._mask)
+        if values is not None and self._mask.any():
+            raise NotImplementedError("LineCollection.get_array() with masked values needs numpy.ma, "
+                                      "which Sagebrush does not have")
+        return values
 
     def get_segments(self):
         """Each segment's points, those not finite left out, as matplotlib's."""
