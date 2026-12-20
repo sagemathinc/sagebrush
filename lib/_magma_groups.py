@@ -125,6 +125,26 @@ def gens_of(G):
     return [tuple(list(range(2, n + 1)) + [1]), tuple([2, 1] + list(range(3, n + 1)))]
 
 
+def generator(G, gens, i):
+    """G.i for a symmetric group or one given by generators."""
+    k = len(gens)
+    if not _m._int(i) or not -k <= i <= k:
+        raise MagmaError("Argument 2 (%s) should be in the range [%d .. %d]" % (i, -k, k), "'.'", True)
+    if i == 0:
+        return G._identity()
+    g = _MPerm(G, gens[abs(i) - 1])
+    return g if i > 0 else g._inverse()
+
+
+def generator_lines(G, gens):
+    for g in gens:
+        t = repr(_MPerm(G, g))
+        if len(t) + 4 > _m.WIDTH - 1:
+            # (Magma wraps a long generator, in a layout not modelled)
+            raise MagmaError("printing a permutation group whose generators are longer than a line is not supported yet")
+        yield "    " + t
+
+
 def order(G):
     if isinstance(G, MPermGroup):
         return G._order_value()
@@ -170,12 +190,7 @@ class MPermGroup:
         lines = ["%s %sacting on a set of cardinality %d" % (kind, name + " " if name else "", self.n)]
         if self._order is not None:
             lines.append(_order_text(self._order))
-        for g in self.gens:
-            t = repr(_MPerm(self, g))
-            if len(t) + 4 > _m.WIDTH - 1:
-                # (Magma wraps a long generator, in a layout not modelled)
-                raise MagmaError("printing a permutation group whose generators are longer than a line is not supported yet")
-            lines.append("    " + t)
+        lines.extend(generator_lines(self, self.gens))
         return "\n".join(lines)
 
     def __hash__(self):
@@ -193,13 +208,7 @@ class MPermGroup:
         return _MPerm(self, tuple(range(1, self.n + 1)))
 
     def _magma_gen(self, i):
-        k = len(self.gens)
-        if isinstance(i, bool) or not isinstance(i, int) or not -k <= i <= k:
-            raise MagmaError("Argument 2 (%s) should be in the range [%d .. %d]" % (i, -k, k), "'.'", True)
-        if i == 0:
-            return self._identity()
-        g = _MPerm(self, self.gens[abs(i) - 1])
-        return g if i > 0 else g._inverse()
+        return generator(self, self.gens, i)
 
     def _has(self, images):
         return bool(_call(["contains"], self.n, self.gens, g=[x - 1 for x in images])["contains"])
