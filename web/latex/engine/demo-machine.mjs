@@ -508,7 +508,7 @@ export class Machine extends CoreMachine {
       // (read as readArgString reads it, untrimmed: the name's spaces matter to the file looked for)
       const opt = this.readOptRaw(); const raw = this.toks2str(this.nextLong() ? this.readArgRaw() : this.shortArg()), cls = raw.trim();
       this.mark({ k: "cls", cls, opt: opt ? this.toks2str(opt) : "" }); this.setS("sb:cls", cls, true);
-      if (/^revtex/.test(cls)) this.defineUrl(["url", "href"]);
+      { const u = urlOwners(URL_CLASSES, cls); if (u) this.defineUrl(u); }
       // (a class not TeX Live's: asked of the host by its file name, as \input asks; marked for latex check only when the
       //  host found no such file (absent), never when it couldn't look (outside the folder, too many files, not read yet).
       //  The name as pdfLaTeX looks for it: leading spaces dropped, a trailing one kept ("article .cls"); a name with a
@@ -558,7 +558,7 @@ export class Machine extends CoreMachine {
       //  file) is the document's own: asked of the host as an \input's file is, and said only once the host has looked
       //  and it isn't there; "local" while it is, "pending" until then)
       const list = names.split(",").map((x) => x.trim().replace(/^(\.\/)+/, "")).filter((x) => /^[A-Za-z0-9_.@-]+$/.test(x)).slice(0, 64), where = {}, reads = [];
-      if (list.includes("hyperref")) this.defineUrl(["url", "href"]); else if (list.includes("url")) this.defineUrl(["url"]);
+      for (const n of list) { const u = urlOwners(URL_PACKAGES, n); if (u) this.defineUrl(u); }
       for (const n of list) {
         if (!needsSaying(n)) continue;
         this.mark({ k: "inref", name: n + ".sty" });
@@ -869,7 +869,7 @@ export class Machine extends CoreMachine {
     // and $ as other characters (a .bbl's doi:10.1000/a%2Fb kept, not a comment to the end of the line), read after the
     // spaces and comments before its brace (\href[page=2]% a note); hyperref's options dropped; then the command and its
     // address go on to the renderer as before. Defined only where LaTeX defines them: by \usepackage{url} (\url) or
-    // {hyperref} (both), or a revtex class (both). There a .bbl's \providecommand\url and \href (apsrev's, whose
+    // {hyperref} (both), or a class that loads them (URL_CLASSES). There a .bbl's \providecommand\url and \href (apsrev's, whose
     // \endgroup closes the bibliography's group) leaves them, as LaTeX leaves the package's, and \ifdefined and \let
     // see them; elsewhere a document's own \url is its own, and the renderer draws \url and \href as before
     const URL_CPS = [37, 35, 38, 126, 95, 94, 36];
@@ -882,6 +882,14 @@ export class Machine extends CoreMachine {
       this.emit(t); this.pushList([mkChar(CAT.BGROUP, 123), ...arg, mkChar(CAT.EGROUP, 125)]);
     };
     const URL_FNS = { url: urlPrim("url"), href: urlPrim("href") };
+    // (who defines them, as pdflatex reports \ifdefined\href and \ifdefined\url just after loading each: classes that load
+    //  hyperref themselves (beamer, acmart, revtex, mnras, AASTeX) give both; achemso loads url (llncs's own \\url reads
+    //  % as a comment, so it isn't this one); among packages,
+    //  hyperref and doi give both, and url, xurl, biblatex and uri give \url)
+    const BOTH = ["url", "href"], URL_ONLY = ["url"];
+    const URL_CLASSES = [[/^(beamer|acmart|revtex4-[12]|mnras|aastex\d*)$/, BOTH], [/^achemso$/, URL_ONLY]];
+    const URL_PACKAGES = [[/^(hyperref|doi)$/, BOTH], [/^(url|xurl|biblatex|uri)$/, URL_ONLY]];
+    const urlOwners = (table, name) => table.find(([re]) => re.test(name))?.[1] ?? null;
     // (the package's or class's: each defined once, as a global meaning, unless the document defined its own first)
     P.defineUrl = function (names) { for (const nm of names) if (this.getS("m:" + nm) === undefined) this.setS("m:" + nm, meaning("prim", { name: nm, fn: URL_FNS[nm] }), true); };
     for (const nm of ["index", "glossary"]) P.prim(nm, function (t) {
