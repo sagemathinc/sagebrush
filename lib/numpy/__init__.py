@@ -954,15 +954,31 @@ def can_cast(from_, to, casting="safe"):
 
 # ------------------------------------------------------------------ creation
 
-def array(object, dtype=None, *, copy=True, order="K", subok=False, ndmin=0, like=None):
-    return _np.array(object, dtype, copy, ndmin)
+_default_ndmax = object()
+
+
+def array(object, dtype=None, *, copy=True, order="K", subok=False, ndmin=0, ndmax=_default_ndmax, like=None):
+    if ndmax is not _default_ndmax:
+        raise NotImplementedError("array(ndmax=) is not supported")
+    if like is not None:
+        raise NotImplementedError("array(like=) is not supported")
+    return _np.array(object, dtype, copy, ndmin, order)
 
 
 def asarray(a, dtype=None, order=None, *, copy=None, like=None):
-    return _np.asarray(a, dtype)
+    if like is not None:
+        raise NotImplementedError("asarray(like=) is not supported")
+    return _np.asarray(a, dtype, copy, order)
 
 
 asanyarray = asarray
+
+
+def shares_memory(a, b, /, max_work=None):
+    """Whether two numeric arrays share bytes of storage."""
+    if max_work is not None:
+        raise NotImplementedError("shares_memory(max_work=) is not supported")
+    return _np.shares_memory(asarray(a), asarray(b))
 
 
 def _asfarray(a, dtype="float64"):
@@ -7589,10 +7605,8 @@ def _m_ravel(self, order="C"):
 
 
 def frombuffer(buffer, dtype=float, count=-1, offset=0):
-    """A 1-D array over a copy of the bytes (little-endian unless the dtype
-    string starts with '>'): read-only over bytes, writeable over a writeable
-    buffer, its base the bytes or a memoryview of the buffer, as NumPy's."""
-    if not isinstance(buffer, (bytes, memoryview)):
+    """A one-dimensional view of the buffer, in the dtype's byte order."""
+    if isinstance(buffer, bytearray):
         buffer = memoryview(buffer)
     return _np.frombuffer(buffer, dtype, count, offset)
 
@@ -7672,13 +7686,13 @@ def load(file, mmap_mode=None, allow_pickle=False, fix_imports=True, encoding="A
 
 
 def save(file, arr, allow_pickle=True, fix_imports=True):
-    """Write an array in the .npy format (version 1.0, little-endian, C order)."""
+    """Write an array in the .npy format (version 1.0, C order)."""
     a = asarray(arr)
     kinds = {v: k for k, v in _NPY_TYPES.items()}
-    kind = kinds.get(str(a.dtype))
+    kind = kinds.get(a.dtype.name)
     if kind is None:
         raise ValueError("np.save: dtype %s is not supported" % a.dtype)
-    descr = ("|" if kind in ("u1", "i1", "b1") else "<") + kind
+    descr = a.dtype.str
     shape = tuple(a.shape)
     header = "{'descr': '%s', 'fortran_order': False, 'shape': %s, }" % (descr, "(%s,)" % shape[0] if len(shape) == 1 else str(shape))
     pad = 64 - (10 + len(header) + 1) % 64

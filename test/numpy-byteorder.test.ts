@@ -1,29 +1,57 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 
-// Byte order: Sagebrush's arrays are native (little-endian). An explicit big-endian order on a multi-byte type ('>')
-// is refused where an array would claim it, never silently read as native (whose tobytes would then be
-// little-endian where NumPy's are big-endian). np.frombuffer reads big-endian data into a native array: its values
-// are NumPy's, its dtype and tobytes native, a documented deviation (NumPy's result keeps the '>' order). np.load of
-// a big-endian .npy reads through it.
 const py = (code: string) => execFileSync(process.execPath, [__dirname + "/../src/cli.js", "-c", code], { encoding: "utf8" });
 
-test("an explicit big-endian multi-byte dtype is refused, not read as native", () => {
+test("ndarray, dtype, frombuffer and the array protocols match the pinned NumPy rows", () => {
+  const stem = __dirname + "/../../test/numpy_ndarray_cases";
+  const want = readFileSync(stem + ".out", "utf8").split("\n");
+  const got = py(readFileSync(stem + ".py", "utf8")).split("\n");
+  for (let i = 0; i < Math.max(want.length, got.length); i++) assert.equal(got[i], want[i], `row ${i + 1}`);
+});
+
+test("refuse pointer and out-of-bounds interfaces before accessing storage", () => {
   const out = py(`
 import numpy as np
-for f in (lambda: np.array([1, 2], dtype='>i4'), lambda: np.zeros(2, '>f8'), lambda: np.arange(3).astype('>i8'),
-          lambda: np.dtype('>u2'), lambda: np.empty(1, '>c8'), lambda: np.ones(2, dtype='>f4')):
+class A:
+    def __array__(self, dtype=None, copy=None):
+        raise AssertionError("must not fall back")
+
+for data in ((1234, True), 1234, b'x'):
+    A.__array_interface__ = dict(shape=(2,), typestr='>i2', data=data, version=3)
+    for f in (np.array, np.asarray):
+        try:
+            f(A())
+        except NotImplementedError as e:
+            print(e)
+`);
+  assert.equal(out, "__array_interface__ integer data pointers are not supported\n".repeat(4) +
+    "__array_interface__ outside the supplied buffer is not supported\n".repeat(2));
+});
+
+test("unsupported storage and element representations are named", () => {
+  const out = py(`
+import numpy as np
+class Missing:
+    __array_interface__ = dict(shape=(1,), typestr='<i2', version=3)
+
+for f in (lambda: np.asarray(Missing()), lambda: np.ndarray(1, 'u1', bytes(4), -1),
+          lambda: np.frombuffer(b'hello world', dtype='S1', count=5, offset=6),
+          lambda: np.dtype('S2'), lambda: np.array([(1, 2), (3, 4)], dtype=[('a', '<i4'), ('b', '<i4')]),
+          lambda: np.array([(1., 2), (3., 4)], dtype='f4,i4'),
+          lambda: np.array([[1, 2], [3, 4]], dtype=np.object_, ndmax=1),
+          lambda: np.ndarray(2, 'u1', np.arange(4, dtype='i8'))):
     try:
         f()
-        print("accepted")
     except NotImplementedError as e:
         print(e)
 `);
-  assert.equal(out, [">i4", ">f8", ">i8", ">u2", ">c8", ">f4"].map((s) => `non-native byte order dtype '${s}' is not supported yet\n`).join(""));
+  assert.match(out, /^__array_interface__ without a data buffer.*\nnegative buffer offset.*\n.*S1.*\n.*S2.*\nstructured array dtypes.*\nstructured array dtypes.*\n.*ndmax.*\nreinterpreting native int64.*\n$/);
 });
 
-test("np.frombuffer reads big-endian data into a native array: NumPy's values, native dtype and tobytes (a documented deviation)", () => {
+test("the byte-order descriptor and bytes survive frombuffer and load", () => {
   const out = py(`
 import numpy as np, io
 b = bytes.fromhex('0000000100000002fffffffe')
@@ -36,7 +64,7 @@ hdr = hdr + " " * (63 - len(hdr)) + "\\n"
 f = io.BytesIO(b"\\x93NUMPY\\x01\\x00" + bytes([len(hdr), 0]) + hdr.encode() + b)
 print(np.load(f).tolist())
 `);
-  assert.equal(out, "[1, 2, -2] int32 0100000002000000feffffff\n[1.5] [1]\n[1, 2, -2]\n");
+  assert.equal(out, "[1, 2, -2] >i4 0000000100000002fffffffe\n[1.5] [1]\n[1, 2, -2]\n");
 });
 
 // Sagebrush's shapes are doubles: a dimension a double doesn't hold exactly (2**53 + 1, 2**63 - 1) is refused, never

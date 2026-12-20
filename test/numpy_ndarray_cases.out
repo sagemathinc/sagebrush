@@ -1,0 +1,124 @@
+allocated (((2, 2), (8, 16), '<f8', '=', 1286, 'NoneType', [[1.0, 2.0], [3.0, 4.0]], '000000000000f03f000000000000004000000000000008400000000000001040'), '000000000000f03f000000000000084000000000000000400000000000001040')
+skip ((2,), (8,), '<i8', '=', 1283, 'ndarray', [2, 3], '02000000000000000300000000000000')
+sharing (((2, 2), (6, 2), '>i2', '>', 1024, 'bytearray', [[258, 772], [1800, 2314]], '010203040708090a'), [[1794, 772], [-2, 2314]], [255, 254])
+sharing (((2, 2), (6, 2), '>i2', '>', 1280, 'bytearray', [[515, 1029], [2057, 2571]], '0203040508090a0b'), [[1795, 1029], [-2, 2571]], [255, 254])
+sharing (((2, 2), (6, 2), '>i2', '>', 1024, 'ndarray', [[258, 772], [1800, 2314]], '010203040708090a'), [[1794, 772], [-2, 2314]], [255, 254])
+frombuffer write (((3,), (2,), '>i2', '>', 1027, 'memoryview', [265, 258, 772], '010901020304'), '00010901020304070809')
+reinterpret ((3,), (4,), '>i2', '>', 1280, 'ndarray', [256, 512, 768], '010002000300')
+Fortran ((2, 3), (1, 2), '|u1', '|', 258, 'bytes', [[0, 2, 4], [1, 3, 5]], '000204010305')
+negative ((3,), (-3,), '>i2', '>', 0, 'bytes', [1543, 772, 1], '060703040001')
+stride zero ((2, 3), (0, 0), '>i2', '>', 256, 'bytes', [[-2, -2, -2], [-2, -2, -2]], 'fffefffefffefffefffefffe')
+scalar ((), (), '>f8', '>', 259, 'bytes', 1.5, '3ff8000000000000')
+empty ((2, 0), (2, 2), '<i2', '=', 259, 'bytes', [[], []], '')
+inferred ((2,), (2,), '>i2', '>', 3, 'bytes', [12594, 13108], '31323334')
+view ((2,), (2,), '<i2', '=', 3, 'bytes', [12849, 13363], '31323334')
+bool bytes ((3,), (1,), '|b1', '|', 1287, 'NoneType', [True, False, True], '020004')
+bool cast [1, 0, 1]
+readonly ValueError 'assignment destination is read-only'
+readonly ValueError 'assignment destination is read-only'
+readonly ValueError 'assignment destination is read-only'
+error TypeError 'buffer is too small for requested array'
+error ValueError 'negative dimensions are not allowed'
+error ValueError 'strides, if given, must be the same length as shape'
+error ValueError 'strides is incompatible with shape of requested array and size of buffer'
+error ValueError 'ndarray is not contiguous'
+error BufferError 'memoryview: underlying buffer is not contiguous'
+error ValueError "order must be one of 'C', 'F', 'A', or 'K' (got 'W')"
+error TypeError "a bytes-like object is required, not 'list'"
+error ValueError 'buffer size must be a multiple of element size'
+error ValueError 'buffer is smaller than requested size'
+error ValueError 'offset must be non-negative and no greater than buffer length (3)'
+error BufferError 'memoryview: underlying buffer is not C-contiguous'
+uint8 ((2,), (1,), '|u1', '|', 259, 'bytes', [1, 2], '0102')
+count ((3,), (1,), '|u1', '|', 259, 'bytes', [1, 2, 3], '010203')
+>i2 ((2,), (2,), '>i2', '>', 259, 'bytes', [1, 2], '00010002')
+orders [("dtype('>i2')", '>i2', '>i2', '>', False, 'int16'), ("dtype('<i2')", 'int16', '<i2', '<', True, 'int16'), ("dtype('int16')", 'int16', '<i2', '=', True, 'int16'), ("dtype('<i2')", 'int16', '<i2', '<', True, 'int16')]
+<u4 ((2,), (4,), '<u4', '=', 259, 'bytes', [1, 2], '0100000002000000')
+orders [("dtype('uint32')", 'uint32', '<u4', '=', True, 'uint32'), ("dtype('>u4')", '>u4', '>u4', '>', False, 'uint32'), ("dtype('uint32')", 'uint32', '<u4', '=', True, 'uint32'), ("dtype('<u4')", 'uint32', '<u4', '<', True, 'uint32')]
+>f8 ((2,), (8,), '>f8', '>', 259, 'bytes', [1.0, 2.0], '3ff00000000000004000000000000000')
+orders [("dtype('>f8')", '>f8', '>f8', '>', False, 'float64'), ("dtype('<f8')", 'float64', '<f8', '<', True, 'float64'), ("dtype('float64')", 'float64', '<f8', '=', True, 'float64'), ("dtype('<f8')", 'float64', '<f8', '<', True, 'float64')]
+=i4 ((2,), (4,), '<i4', '=', 259, 'bytes', [1, 2], '0100000002000000')
+orders [("dtype('int32')", 'int32', '<i4', '=', True, 'int32'), ("dtype('>i4')", '>i4', '>i4', '>', False, 'int32'), ("dtype('int32')", 'int32', '<i4', '=', True, 'int32'), ("dtype('<i4')", 'int32', '<i4', '<', True, 'int32')]
+|u1 ((2,), (1,), '|u1', '|', 259, 'bytes', [1, 2], '0102')
+orders [("dtype('uint8')", 'uint8', '|u1', '|', True, 'uint8'), ("dtype('uint8')", 'uint8', '|u1', '|', True, 'uint8'), ("dtype('uint8')", 'uint8', '|u1', '|', True, 'uint8'), ("dtype('uint8')", 'uint8', '|u1', '|', True, 'uint8')]
+>c8 ((2,), (8,), '>c8', '>', 259, 'bytes', [(1+0j), (2+0j)], '3f800000000000004000000000000000')
+orders [("dtype('>c8')", '>c8', '>c8', '>', False, 'complex64'), ("dtype('<c8')", 'complex64', '<c8', '<', True, 'complex64'), ("dtype('complex64')", 'complex64', '<c8', '=', True, 'complex64'), ("dtype('<c8')", 'complex64', '<c8', '<', True, 'complex64')]
+>i8 ((2,), (8,), '>i8', '>', 259, 'bytes', [1, 2], '00000000000000010000000000000002')
+orders [("dtype('>i8')", '>i8', '>i8', '>', False, 'int64'), ("dtype('<i8')", 'int64', '<i8', '<', True, 'int64'), ("dtype('int64')", 'int64', '<i8', '=', True, 'int64'), ("dtype('<i8')", 'int64', '<i8', '<', True, 'int64')]
+special ((3,), (8,), '>f8', '>', 259, 'bytes', [nan, inf, -inf], '7ff80000000000007ff0000000000000fff0000000000000')
+complex ((2,), (-16,), '>c16', '>', 1280, 'ndarray', [(3-4j), (1+2j)], '4008000000000000c0100000000000003ff00000000000004000000000000000')
+invalid order ValueError "byteorder not recognized (got 'x')"
+order type TypeError 'byteorder must be str, not NoneType'
+newbyteorder examples (True, True, True, True, True, True, True, True, True, True)
+array ((2, 2), (4, 2), '>i2', '>', 1285, 'NoneType', [[1, 515], [1543, 2057]], '0001020306070809')
+interface memoryview ((2, 2), (4, 2), '>i2', '>', 1285, 'NoneType', [[1, 515], [1543, 2057]], '0001020306070809')
+interface array ((2, 2), (4, 2), '>i2', '>', 1285, 'NoneType', [[1, 515], [1543, 2057]], '0001020306070809')
+interface (((2, 2), (6, 2), '>i2', '>', 1024, 'bytearray', [[258, 772], [3, 2314]], '010203040003090a'), '000102030405060003090a0b')
+method (((2,), (2,), '>i2', '>', 1287, 'NoneType', [1, 2], '00010002'), True, [(None, None)])
+interface (((2, 2), (16, 8), '<f8', '=', 1285, 'NoneType', [[258.0, 772.0], [3.0, 2314.0]], '000000000020704000000000002088400000000000000840000000000014a240'), '000102030405060708090a0b')
+method (((2,), (8,), '<f8', '=', 1287, 'NoneType', [1.0, 2.0], '000000000000f03f0000000000000040'), False, [(dtype('float64'), None)])
+interface (((2, 2), (4, 2), '>i2', '>', 1285, 'NoneType', [[258, 772], [3, 2314]], '010203040003090a'), '000102030405060708090a0b')
+method (((2,), (2,), '>i2', '>', 1287, 'NoneType', [1, 2], '00010002'), True, [(None, True)])
+interface (((2, 2), (16, 8), '<f8', '=', 1285, 'NoneType', [[258.0, 772.0], [3.0, 2314.0]], '000000000020704000000000002088400000000000000840000000000014a240'), '000102030405060708090a0b')
+method (((2,), (8,), '<f8', '=', 1287, 'NoneType', [1.0, 2.0], '000000000000f03f0000000000000040'), False, [(dtype('float64'), True)])
+interface (((2, 2), (6, 2), '>i2', '>', 1024, 'bytearray', [[258, 772], [3, 2314]], '010203040003090a'), '000102030405060003090a0b')
+method (((2,), (2,), '>i2', '>', 1287, 'NoneType', [1, 2], '00010002'), True, [(None, False)])
+interface ValueError 'Unable to avoid copy while creating an array as requested.\nIf using `np.array(obj, copy=False)` replace it with `np.asarray(obj)` to allow a copy when needed (no behavior change in NumPy 1.x).\nFor more details, see https://numpy.org/devdocs/numpy_2_0_migration_guide.html#adapting-to-changes-in-the-copy-keyword.'
+method ValueError 'Unable to avoid copy while creating an array as requested.\nIf using `np.array(obj, copy=False)` replace it with `np.asarray(obj)` to allow a copy when needed (no behavior change in NumPy 1.x).\nFor more details, see https://numpy.org/devdocs/numpy_2_0_migration_guide.html#adapting-to-changes-in-the-copy-keyword.'
+sequence ValueError 'Unable to avoid copy while creating an array as requested.\nIf using `np.array(obj, copy=False)` replace it with `np.asarray(obj)` to allow a copy when needed (no behavior change in NumPy 1.x).\nFor more details, see https://numpy.org/devdocs/numpy_2_0_migration_guide.html#adapting-to-changes-in-the-copy-keyword.'
+bad copy ValueError "strings are not allowed for 'copy' keyword. Use True/False/None instead."
+bad layout ValueError 'Unable to avoid copy while creating an array as requested.\nIf using `np.array(obj, copy=False)` replace it with `np.asarray(obj)` to allow a copy when needed (no behavior change in NumPy 1.x).\nFor more details, see https://numpy.org/devdocs/numpy_2_0_migration_guide.html#adapting-to-changes-in-the-copy-keyword.'
+asarray ((2, 2), (6, 2), '>i2', '>', 256, 'bytes', [[1, 515], [1543, 2057]], '0001020306070809')
+interface memoryview ((2, 2), (6, 2), '>i2', '>', 1280, 'memoryview', [[1, 515], [1543, 2057]], '0001020306070809')
+interface array ((2, 2), (6, 2), '>i2', '>', 1280, 'ndarray', [[1, 515], [1543, 2057]], '0001020306070809')
+interface (((2, 2), (6, 2), '>i2', '>', 1024, 'bytearray', [[258, 772], [3, 2314]], '010203040003090a'), '000102030405060003090a0b')
+method (((2,), (2,), '>i2', '>', 1287, 'NoneType', [1, 2], '00010002'), True, [(None, None)])
+interface (((2, 2), (16, 8), '<f8', '=', 1285, 'NoneType', [[258.0, 772.0], [3.0, 2314.0]], '000000000020704000000000002088400000000000000840000000000014a240'), '000102030405060708090a0b')
+method (((2,), (8,), '<f8', '=', 1287, 'NoneType', [1.0, 2.0], '000000000000f03f0000000000000040'), False, [(dtype('float64'), None)])
+interface (((2, 2), (4, 2), '>i2', '>', 1285, 'NoneType', [[258, 772], [3, 2314]], '010203040003090a'), '000102030405060708090a0b')
+method (((2,), (2,), '>i2', '>', 1287, 'NoneType', [1, 2], '00010002'), True, [(None, True)])
+interface (((2, 2), (16, 8), '<f8', '=', 1285, 'NoneType', [[258.0, 772.0], [3.0, 2314.0]], '000000000020704000000000002088400000000000000840000000000014a240'), '000102030405060708090a0b')
+method (((2,), (8,), '<f8', '=', 1287, 'NoneType', [1.0, 2.0], '000000000000f03f0000000000000040'), False, [(dtype('float64'), True)])
+interface (((2, 2), (6, 2), '>i2', '>', 1024, 'bytearray', [[258, 772], [3, 2314]], '010203040003090a'), '000102030405060003090a0b')
+method (((2,), (2,), '>i2', '>', 1287, 'NoneType', [1, 2], '00010002'), True, [(None, False)])
+interface ValueError 'Unable to avoid copy while creating an array as requested.\nIf using `np.array(obj, copy=False)` replace it with `np.asarray(obj)` to allow a copy when needed (no behavior change in NumPy 1.x).\nFor more details, see https://numpy.org/devdocs/numpy_2_0_migration_guide.html#adapting-to-changes-in-the-copy-keyword.'
+method ValueError 'Unable to avoid copy while creating an array as requested.\nIf using `np.array(obj, copy=False)` replace it with `np.asarray(obj)` to allow a copy when needed (no behavior change in NumPy 1.x).\nFor more details, see https://numpy.org/devdocs/numpy_2_0_migration_guide.html#adapting-to-changes-in-the-copy-keyword.'
+sequence ValueError 'Unable to avoid copy while creating an array as requested.\nIf using `np.array(obj, copy=False)` replace it with `np.asarray(obj)` to allow a copy when needed (no behavior change in NumPy 1.x).\nFor more details, see https://numpy.org/devdocs/numpy_2_0_migration_guide.html#adapting-to-changes-in-the-copy-keyword.'
+bad copy ValueError "strings are not allowed for 'copy' keyword. Use True/False/None instead."
+bad layout ValueError 'Unable to avoid copy while creating an array as requested.\nIf using `np.array(obj, copy=False)` replace it with `np.asarray(obj)` to allow a copy when needed (no behavior change in NumPy 1.x).\nFor more details, see https://numpy.org/devdocs/numpy_2_0_migration_guide.html#adapting-to-changes-in-the-copy-keyword.'
+nested ((2, 2, 2), (8, 4, 2), '<i2', '=', 1285, 'NoneType', [[[12594, 13108], [14136, 14640]], [[24930, 25444], [26472, 26986]]], '32313433383730396261646368676a69')
+scalar interface ((), (), '>i2', '>', 259, 'bytes', 3, '0003')
+empty interface ((0,), (2,), '>i2', '>', 259, 'bytes', [], '')
+layout ((2, 2), (2, 4), '>i2', '>', 1286, 'NoneType', [[1, 1543], [515, 2057]], '0001060702030809')
+shape type TypeError 'shape must be a tuple'
+stride mismatch ValueError 'mismatch in length of strides and shape'
+bad method ValueError 'object __array__ method not producing an array'
+integral 1.5
+example ((3,), (8,), '<i8', '=', 1287, 'NoneType', [1, 2, 3], '010000000000000002000000000000000300000000000000')
+example ((3,), (8,), '<f8', '=', 1287, 'NoneType', [1.0, 2.0, 3.0], '000000000000f03f00000000000000400000000000000840')
+example ((2, 2), (16, 8), '<i8', '=', 1285, 'NoneType', [[1, 2], [3, 4]], '0100000000000000020000000000000003000000000000000400000000000000')
+example ((1, 3), (24, 8), '<i8', '=', 1283, 'ndarray', [[1, 2, 3]], '010000000000000002000000000000000300000000000000')
+example ((3,), (16,), '<c16', '=', 1287, 'NoneType', [(1+0j), (2+0j), (3+0j)], '000000000000f03f00000000000000000000000000000040000000000000000000000000000008400000000000000000')
+example ((2,), (8,), '<i8', '=', 1287, 'NoneType', [1, 2], '01000000000000000200000000000000')
+reuse (True, True, False, False)
+byteorder examples ('=', '|', '=', True)
+direct buffer ((4,), (-2,), '|u1', '|', 1280, 'memoryview', [6, 4, 2, 0], '06040200')
+readonly copy ((2,), (2,), '>i2', '>', 1287, 'NoneType', [12337, 12851], '30313233')
+no copy cast ValueError 'Unable to avoid copy while creating an array as requested.\nIf using `np.array(obj, copy=False)` replace it with `np.asarray(obj)` to allow a copy when needed (no behavior change in NumPy 1.x).\nFor more details, see https://numpy.org/devdocs/numpy_2_0_migration_guide.html#adapting-to-changes-in-the-copy-keyword.'
+array method ((4,), (2,), '>i2', '>', 1287, 'NoneType', [0, 1, 2, 3], '0000000100020003')
+promote [(dtype('int16'), dtype('int16'), dtype('int16')), (dtype('float64'), dtype('float64'), dtype('float64'))]
+owner ([0, 1, 8, 3, 4, 5, 12, 7], [8, 4, 12], True, True)
+save load ('>i2', [1, -2], '0001fffe')
+unaligned gather ([2.0, 3.0], [4.0, 1.0, 5.0], [1.0, 4.0, 5.0], '78000080400000803f0000a040')
+unaligned gather ([2.0, 3.0], [4.0, 1.0, 5.0], [1.0, 4.0, 5.0], '780000000000001040000000000000f03f0000000000001440')
+unaligned gather ([2.0, 3.0], [4.0, 1.0, 5.0], [1.0, 4.0, 5.0], '78408000003f80000040a00000')
+unaligned gather ([2.0, 3.0], [4.0, 1.0, 5.0], [1.0, 4.0, 5.0], '7840100000000000003ff00000000000004014000000000000')
+legacy ([1, 2], ['DeprecationWarning'])
+legacy (('ValueError', 'Unable to avoid copy while creating an array as requested.\nIf using `np.array(obj, copy=False)` replace it with `np.asarray(obj)` to allow a copy when needed (no behavior change in NumPy 1.x).\nFor more details, see https://numpy.org/devdocs/numpy_2_0_migration_guide.html#adapting-to-changes-in-the-copy-keyword.'), ['DeprecationWarning'])
+legacy ([1, 2], [])
+read-only view ((2, 2), (6, 2), '>i2', '>', 256, 'memoryview', [[1, 515], [1543, 2057]], '0001020306070809')
+wrong typestr TypeError '__array_interface__ typestr must be a string'
+bad tuple TypeError 'strides must be a tuple'
+invalid offset TypeError '__array_interface__ offset must be an integer'
+wrong shape TypeError "argument for ndarray() given by name ('shape') and position (1)"
+wrong keyword TypeError "ndarray() got an unexpected keyword argument 'other'. Did you mean 'order'?"

@@ -119,11 +119,6 @@
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: isMax and the names of the complex maximum/minimum/fmax/fmin loops (NumPy's ordering of complex numbers), not a limit"
  },
- "src/runtime/numpy.ts :: conj :: if (Number(ndmin) > MAX_DIMS) raise(T.ValueError, `ndmin must be <= ndmax (${MAX_DIMS})`); #0": {
-  "class": "none",
-  "owner": "NumPy shim",
-  "reason": "matched text that refuses nothing of a cap: MAX_DIMS, NumPy's NPY_MAXDIMS (64), past which NumPy itself refuses to make an array, with these messages (ValueError, the indexing IndexError, ndmin's ValueError, nested data's ValueError); NumPy's semantics, not a Sagebrush limit"
- },
  "src/runtime/numpy.ts :: consumes :: const SAFE = BigInt(Number.MAX_SAFE_INTEGER); #0": {
   "class": "none",
   "owner": "NumPy shim",
@@ -519,11 +514,6 @@
   "owner": "NumPy shim",
   "reason": "an unsupported feature, not a cap: datetime64/timedelta64, bytes ('S') and void ('V') dtypes, which sagebrush's numpy doesn't have, are refused with NotImplementedError, never 'not understood' or computed as another dtype"
  },
- "src/runtime/numpy.ts :: toDtype :: if (n && !bigEndianOk && x.startsWith(\">\") && D[n] && D[n].itemsize > 1) raise(T.NotImplementedError, `non-native byte order dtype '${x}' is not supported yet`); #0": {
-  "class": "coverage",
-  "owner": "NumPy shim",
-  "reason": "an unsupported feature, not a cap: NotImplementedError where Sagebrush's arrays can't represent what NumPy would (a non-native byte order; a dimension or stride past 2**53 that a double doesn't hold exactly, the int64 storage project, #2637), never a wrong or rounded result"
- },
  "src/runtime/numpy.ts :: builtinClassSpec :: if (c === T.bytes || c === T.memoryview) raise(T.NotImplementedError, `dtype ${c === T.bytes ? \"bytes ('S')\" : \"memoryview ('V')\"}: ${c === T.bytes ? \"bytes\" : \"void\"} arrays are not supported by sagebrush's numpy yet`); #0": {
   "class": "coverage",
   "owner": "NumPy shim",
@@ -583,5 +573,105 @@
   "class": "none",
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: the fast kernel's expression for NumPy's maximum loop (the NaN operand itself, else the larger), not a limit"
+ },
+ "src/runtime/numpy.ts :: bufferBytes :: if (anyArray(buffer)) raise(T.NotImplementedError, \"object and string ndarray buffers are not supported yet\"); #0": {
+  "class": "coverage",
+  "owner": "NumPy shim",
+  "reason": "The option needs an unsupported buffer representation or conversion."
+ },
+ "src/runtime/numpy.ts :: convertArray :: if (!(a instanceof NDArray && b instanceof NDArray)) raise(T.NotImplementedError, \"shares_memory requires numeric arrays\"); #0": {
+  "class": "coverage",
+  "owner": "NumPy shim",
+  "reason": "Exact overlap for these inputs needs a more general stride intersection test."
+ },
+ "src/runtime/numpy.ts :: convertArray :: if (!(r instanceof NDArray)) raise(T.NotImplementedError, \"order='F' for object and string arrays is not supported\"); #0": {
+  "class": "coverage",
+  "owner": "NumPy shim",
+  "reason": "The option needs an unsupported buffer representation or conversion."
+ },
+ "src/runtime/numpy.ts :: convertArray :: if (!dt) return raise(T.NotImplementedError, `array from memoryview format '${mv.fmt}' is not supported`); #0": {
+  "class": "coverage",
+  "owner": "NumPy shim",
+  "reason": "The option needs an unsupported buffer representation or conversion."
+ },
+ "src/runtime/numpy.ts :: toDtype :: raise(T.NotImplementedError, \"structured array dtypes are not supported\"); #0": {
+  "class": "coverage",
+  "owner": "NumPy shim",
+  "reason": "The option needs an unsupported buffer representation or conversion."
+ },
+ "src/runtime/numpy.ts :: convertArray :: if (rank > MAX_DIMS) raise(T.ValueError, `ndmin must be <= ndmax (${MAX_DIMS})`); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "NumPy's ndmin check against its maximum number of dimensions."
+ },
+ "src/runtime/numpy.ts :: convertArray :: if (reorder) raise(T.NotImplementedError, \"order conversion for object and string arrays is not supported\"); #0": {
+  "class": "coverage",
+  "owner": "NumPy shim",
+  "reason": "The option needs an unsupported buffer representation or conversion."
+ },
+ "src/runtime/numpy.ts :: field :: if (Obj.isinstance(data, T.int)) raise(T.NotImplementedError, \"__array_interface__ integer data pointers are not supported\"); #0": {
+  "class": "coverage",
+  "owner": "NumPy shim",
+  "reason": "An integer address cannot identify managed storage."
+ },
+ "src/runtime/numpy.ts :: field :: if (data === undefined || data === null) raise(T.NotImplementedError, \"__array_interface__ without a data buffer is not supported\"); #0": {
+  "class": "coverage",
+  "owner": "NumPy shim",
+  "reason": "The option needs an unsupported buffer representation or conversion."
+ },
+ "src/runtime/numpy.ts :: field :: if (field(\"descr\") != null) raise(T.NotImplementedError, \"__array_interface__ descr is not supported\"); #0": {
+  "class": "coverage",
+  "owner": "NumPy shim",
+  "reason": "The option needs an unsupported buffer representation or conversion."
+ },
+ "src/runtime/numpy.ts :: field :: if (field(\"version\") !== undefined && field(\"version\") !== 3) raise(T.NotImplementedError, \"only __array_interface__ version 3 is supported\"); #0": {
+  "class": "coverage",
+  "owner": "NumPy shim",
+  "reason": "The option needs an unsupported buffer representation or conversion."
+ },
+ "src/runtime/numpy.ts :: field :: raise(T.NotImplementedError, \"__array_interface__ integer data pointers are not supported\"); #0": {
+  "class": "coverage",
+  "owner": "NumPy shim",
+  "reason": "An integer address cannot identify managed storage."
+ },
+ "src/runtime/numpy.ts :: makeArray :: if (buffer.dt.name !== dt.name || dt.order === \">\" || odd || off % width !== 0n) raise(T.NotImplementedError, \"reinterpreting native int64 or uint64 ndarray buffers is not supported yet\"); #0": {
+  "class": "coverage",
+  "owner": "NumPy shim",
+  "reason": "The option needs an unsupported buffer representation or conversion."
+ },
+ "src/runtime/numpy.ts :: makeArray :: if (iface) raise(T.NotImplementedError, \"__array_interface__ outside the supplied buffer is not supported\"); #0": {
+  "class": "coverage",
+  "owner": "NumPy shim",
+  "reason": "A view cannot address bytes beyond its storage."
+ },
+ "src/runtime/numpy.ts :: makeArray :: if (off < 0n) raise(T.NotImplementedError, \"negative buffer offset before the start of storage is not supported\"); #0": {
+  "class": "coverage",
+  "owner": "NumPy shim",
+  "reason": "A view cannot address bytes beyond its storage."
+ },
+ "src/runtime/numpy.ts :: makeArray :: if (steps && !available && bytes && dims.length && lo >= 0n && hi <= bytes) raise(T.NotImplementedError, \"strides over an empty buffer cannot address nonempty data\"); #0": {
+  "class": "coverage",
+  "owner": "NumPy shim",
+  "reason": "A view cannot address bytes beyond its storage."
+ },
+ "src/runtime/numpy.ts :: ndarrayCtor :: if (off > INTP_MAX || off < -INTP_MAX - 1n) raise(T.OverflowError, \"int too big to convert\"); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "Offset conversion checks the signed integer range accepted by NumPy."
+ },
+ "src/runtime/numpy.ts :: newByteOrder :: if (dt instanceof StrDType) raise(T.NotImplementedError, \"newbyteorder for Unicode dtypes is not supported yet\"); #0": {
+  "class": "coverage",
+  "owner": "NumPy shim",
+  "reason": "Unicode arrays store strings and have no swappable byte representation."
+ },
+ "src/runtime/numpy.ts :: spans :: if (!(c >= -9223372036854775808 && c <= 9223372036854775807)) raise(T.ValueError, \"Maximum allowed size exceeded\"); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "NumPy's arange length must fit in a signed index."
+ },
+ "src/runtime/numpy.ts :: spans :: return raise(T.NotImplementedError, \"shares_memory with possibly interleaved strides is not supported\"); #0": {
+  "class": "coverage",
+  "owner": "NumPy shim",
+  "reason": "Exact overlap for these inputs needs a more general stride intersection test."
  }
 }

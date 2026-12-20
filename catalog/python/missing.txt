@@ -193,7 +193,6 @@ numpy.float_
 numpy.float_power
 numpy.floating
 numpy.fmin
-numpy.frombuffer
 numpy.generic
 numpy.genfromtxt
 numpy.get_printoptions
@@ -254,7 +253,6 @@ numpy.nanmin
 numpy.nanprod
 numpy.nanstd
 numpy.nanvar
-numpy.ndarray
 numpy.negative
 numpy.not_equal
 numpy.number
