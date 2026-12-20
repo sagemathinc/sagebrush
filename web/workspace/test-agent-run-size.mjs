@@ -173,10 +173,14 @@ const LATEX_FIRST_USE = ["sagebrush-agent-run.js", "sagebrush-latex.js", "sagebr
 //  the sums add): 181,813 / 66,456, + 64)
 // (181,971 / 66,562: Dec 18 2026, #5837 merged with master after #18185: 181,907 / 66,498 measured by CI on the shipped
 //  build at 4ab99d6c (checks job 155517634524), + 64)
-// (182,485 / 66,710: Dec 20 2026, #19573 (a package file beside the .tex that stops the preview: said in latex_check, the
-//  localpkg warning and its \\usepackage line, in the tools chunk) merged with master 021ac9ac: 182,421 / 66,646
-//  measured by CI on the shipped build at ea2e652a (checks job 156003111941), + 64)
-const AGG_RAW = 182485, AGG_GZIP = 66710;
+// (182,191 / 66,658: Dec 20 2026, #19488 (the document's page, engine/page.mjs in the main LaTeX group; #19960 moves
+//  geometry's reader to a lazy chunk): 182,127 / 66,594 measured by CI on the shipped build of its merge with master
+//  at 2d14524e, + 64)
+// (182,705 / 66,806: Dec 20 2026, #19573 (a package file beside the .tex that stops the preview: said in latex_check, the
+//  localpkg warning and its \usepackage line, in the tools chunk) merged with master after #19488: #19488's 182,127 /
+//  66,594 plus #19573's own +514 / +148 (CI at ea2e652a: 182,421 / 66,646 over 181,907 / 66,498), + 64; to be
+//  re-pinned to CI's measurement of this merge if it differs)
+const AGG_RAW = 182705, AGG_GZIP = 66806;
 // (the reviewed inputs, relative to web/: the entry and what it imports)
 // (the review page's run line: a finished run's note in its branch, canon-doc.ts's canonical bytes and blob id, and branch-wake.ts's
 //  wake, which needs sha256-hex.ts for the branch store's name)

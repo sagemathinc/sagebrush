@@ -112,7 +112,7 @@ for name in ["NA", "merge", "crosstab", "Timedelta", "MultiIndex", "read_parquet
     case("name.pd." + name, lambda name=name: getattr(pd, name))
 for name in ["pivot", "merge", "query", "pivot_table", "nlargest", "plot", "nsmallest", "value_counts", "to_csv", "where"]:
     case("name.DataFrame." + name, lambda name=name: getattr(df, name))
-for name in ["str", "rolling", "cumsum", "mode", "map", "nlargest", "plot", "nunique", "quantile"]:
+for name in ["str", "rolling", "cummax", "mode", "map", "nlargest", "plot", "nunique", "quantile"]:
     case("name.Series." + name, lambda name=name: getattr(s, name))
 case("name.Index.sort_values", lambda: getattr(pd.Index([1]), "sort_values"))
 case("name.pd.unknown-is-AttributeError", lambda: getattr(pd, "no_such_name"))
@@ -843,3 +843,5 @@ for _aname, _alabels in [("month", ["2024-01", "2024-02"]), ("slash", ["2024/01/
     case("align.dates-format-%s.loc.state" % _aname, _astate)
     case("align.dates-format-%s.ctor" % _aname, lambda _alabels=_alabels: pd.Series(_ALIGN_DT(), index=_alabels).tolist())
     case("align.dates-format-%s.column" % _aname, _adf)
+case("c3.frame-str-na-value", lambda: pd.DataFrame({"s": ["a", None], "n": [1, 2]}).to_numpy(na_value=None))
+case("c3.frame-str-missing-na-value", lambda: pd.DataFrame({"s": ["a", None]}).to_numpy(na_value="?"))
