@@ -986,7 +986,7 @@ class Poset:
 
 # A Sage Set enumerates a set copy of its frozen members. pyjs stores
 # Python sets in insertion order. Reproduce the 64-bit CPython set slots
-# here, leaving Python's hashing, membership and equality alone. See also
+# here for both iteration and membership. See also
 # setProbe in src/runtime/types.ts.
 def _set_hash(v):
     if isinstance(v, int):
@@ -995,6 +995,8 @@ def _set_hash(v):
         # Sage 10.10: successive unit fractions have a constant hash
         # difference (mod 2^64), numerators contribute additively.
         n, d = int(v.numerator()), int(v.denominator())
+        if d == 1:
+            return hash(n)
         h = (hash(abs(n)) * (-1 if n < 0 else 1) + (hash(d) - 1) * 0x678dde6e5fd29f05) % (1 << 64)
         return -2 if h == (1 << 64) - 1 else h
     if (type(v).__name__ == "FiniteFieldElement"
@@ -1008,7 +1010,37 @@ _EMPTY = object()
 _REMOVED = object()
 
 
-def _place(slots, v, remove=False):
+def _set_equal(x, y):
+    # After the hash check, residues can agree in a common quotient
+    # even when neither modulus divides the other. A Python zero (but
+    # not a Sage real literal) also compares equal to a modular zero.
+    if x is y or x == y:
+        return True
+    if isinstance(x, int) and isinstance(y, int):
+        return False
+    from _sage_ff import IntegerMod, FiniteFieldElement
+    if isinstance(y, (IntegerMod, FiniteFieldElement)):
+        x, y = y, x
+    if not isinstance(x, (IntegerMod, FiniteFieldElement)):
+        return False
+    if type(y) in (float, complex):
+        return y == 0 and not x
+    if isinstance(x, IntegerMod):
+        x, y = y, x
+    if not isinstance(y, IntegerMod) or not isinstance(x, (IntegerMod, FiniteFieldElement)):
+        return False
+    import math
+    d = math.gcd(int(x.parent().characteristic()), int(y.parent().characteristic()))
+    if d == 1:
+        return False
+    if isinstance(x, FiniteFieldElement):
+        return x == int(y)
+    return (int(x) - int(y)) % d == 0
+
+
+def _place(slots, v, action="insert"):
+    """Probe once for lookup, insertion or deletion. During a resize the
+    keys are already distinct. Insertion returns whether fill increased."""
     mask = len(slots) - 1
     h = _set_hash(v)
     perturb = h % (1 << 64)
@@ -1018,12 +1050,17 @@ def _place(slots, v, remove=False):
         for j in range(i, i + (10 if i + 9 <= mask else 1)):
             x = slots[j]
             if x is _EMPTY:
+                if action in ("lookup", "remove"):
+                    return False
                 slots[j if free is None else free] = v
                 return free is None
             if x is _REMOVED:
                 free = j
-            elif remove and (x is v or (_set_hash(x) == h and x == v)):
-                slots[j] = _REMOVED
+            elif action != "rehash" and _set_hash(x) == h and _set_equal(x, v):
+                if action == "lookup":
+                    return True
+                if action == "remove":
+                    slots[j] = _REMOVED
                 return False
         perturb >>= 5
         i = (5 * i + 1 + perturb) & mask
@@ -1039,7 +1076,7 @@ def _resize(slots, minimum, rebuild=False):
         return slots
     result = [_EMPTY] * size
     for v in _members(slots):
-        _place(result, v)
+        _place(result, v, "rehash")
     return result
 
 
@@ -1063,7 +1100,7 @@ def _set_slots(items):
     _admit_set(len(items))
     slots = [_EMPTY] * 8
     for n, v in enumerate(items, 1):
-        _place(slots, v)
+        _place(slots, v, "rehash")
         if n * 5 >= (len(slots) - 1) * 3:
             slots = _grow(slots, n)
     return slots
@@ -1094,32 +1131,49 @@ class Set_object_enumerated:
         ({1, 2, 3, 4}, [2, 3], 3)
     """
 
-    def __init__(self, elts=(), *, _subset=False):
-        # Preserve first occurrences even where frozenset loses insertion
-        # order. A range is already unique and supports len and membership.
-        self._items = elts if isinstance(elts, range) else dict.fromkeys(elts)
-        self._subset = _subset
+    def __init__(self, elts=(), *, _subset=False, _parent=None):
+        self._parent = _parent
+        self._range = elts if isinstance(elts, range) else None
         self._slots = self._order = self._frozen = None
+        if self._range is None and _parent is None:
+            self._build(elts, _subset)
 
-    @property
-    def _s(self):
-        if self._frozen is None:
-            if isinstance(self._items, range):
-                _admit_set(len(self))
-            self._frozen = frozenset(iter(self._items))
-        return self._frozen
+    def _build(self, elts, subset=False):
+        # Deduplicate in the same table that defines iteration. A Python
+        # dict would already have merged e.g. 1/2 and a real literal 0.5.
+        slots = [_EMPTY] * 8
+        used = 0
+        # A stable sort of symbolic keys needs the original input order.
+        # Reversing a pair while unpacking a subset can change a sign.
+        ordered = []
+        for v in elts:
+            if _place(slots, v):
+                if ordered is not None:
+                    if type(v).__name__ in ("str", "Expression", "Polynomial", "MPolynomial"):
+                        ordered.append(v)
+                    else:
+                        ordered = None
+                used += 1
+                if used * 5 >= (len(slots) - 1) * 3:
+                    _admit_set(used)
+                    slots = _grow(slots, used)
+        self._size = used
+        self._slots = slots if subset else _compact(slots, used)
+        if ordered is not None:
+            self._order = _sorted_members(ordered)
 
     def _table(self):
         if self._slots is None:
-            # Subsets enumerate their frozen members directly. Set(X)
-            # enumerates a copy, which can rehash even the same keys.
-            slots = _set_slots(self._items)
-            self._slots = slots if self._subset else _compact(slots, len(self))
+            if self._range is not None:
+                self._slots = _compact(_set_slots(self._range), len(self))
+            else:
+                _admit_set(len(self))
+                self._build(self._parent)
         return self._slots
 
     def _sequence(self):
         if self._order is None:
-            r = self._items
+            r = self._range
             # When all integer hashes fit in the final table they occupy
             # their own slots. Even a large range stays indexable directly.
             if isinstance(r, range) and r:
@@ -1128,18 +1182,11 @@ class Set_object_enumerated:
                 if 0 <= ordered[0] and ordered[-1] < size:
                     self._order = ordered
                     return ordered
-            # String, symbolic and polynomial hashes depend on the session or
-            # variable names. Keep their previous deterministic order:
-            # unpacking a two-element subset can determine a sign.
-            if not isinstance(r, range) and all(
-                    type(v).__name__ in ("str", "Expression", "Polynomial", "MPolynomial") for v in r):
-                self._order = _sorted_members(r)
-            else:
-                self._order = tuple(_members(self._table()))
+            self._order = tuple(_members(self._table()))
         return self._order
 
     def __repr__(self):
-        if isinstance(self._items, range):
+        if self._range is not None:
             _admit_set(len(self))
         return "{" + ", ".join(repr(v) for v in self) + "}"
 
@@ -1150,7 +1197,11 @@ class Set_object_enumerated:
         return iter(self._sequence())
 
     def __len__(self):
-        return len(self._items)
+        if self._range is not None:
+            return len(self._range)
+        if self._parent is not None:
+            return int(self.cardinality())
+        return self._size
 
     def __getitem__(self, k):
         if isinstance(k, slice):
@@ -1168,36 +1219,82 @@ class Set_object_enumerated:
         return self._sequence()[k]
 
     def __contains__(self, v):
-        return v in self._items
+        if self._parent is not None:
+            if isinstance(self._parent, (Partitions, Compositions)):
+                return v in self._parent
+            if type(v) in (float, complex):
+                return v == 0
+            try:
+                return _set_equal(self._parent(v), v)
+            except (TypeError, ValueError, ZeroDivisionError):
+                return False
+        return self._has(v)
+
+    def _has(self, v):
+        # Set algebra uses the enumerated keys, including for parents
+        # whose own membership accepts additional representatives.
+        if self._range is not None:
+            if isinstance(v, int):
+                return v in self._range
+            h = _set_hash(v)
+            try:
+                n = int(v)
+            except (TypeError, ValueError, OverflowError):
+                return v in self._range
+            return n in self._range and hash(n) == h and _set_equal(n, v)
+        return _place(self._table(), v, "lookup")
 
     def is_finite(self):
         return True
 
     def __eq__(self, other):
-        if isinstance(other, Set_object_enumerated):
-            if len(self) != len(other):
-                return False
-            if isinstance(self._items, range) and isinstance(other._items, range):
-                return self._items == other._items or self._items == other._items[::-1]
-            return self._s == other._s
         if isinstance(other, (set, frozenset)):
-            return self._s == other
-        return NotImplemented
+            other = Set_object_enumerated(other)
+        if not isinstance(other, Set_object_enumerated):
+            return NotImplemented
+        if self is other:
+            return True
+        if len(self) != len(other):
+            return False
+        if self._range is not None and other._range is not None:
+            return self._range == other._range or self._range == other._range[::-1]
+        return self.issubset(other)
 
     def __ne__(self, other):
         r = self.__eq__(other)
         return r if r is NotImplemented else not r
 
     def __hash__(self):
-        return hash(self._s)
+        # Python's hash may collide for distinct Sage keys. Keep all
+        # members in the Sage table even in that case.
+        if self._range is not None:
+            _admit_set(len(self))
+        return hash(frozenset(self))
+
+    def _compare(self, other, equal, unequal):
+        # Sage 10.10 compares unequal enumerated sets as less in BOTH
+        # directions. A Python set only participates when it is equal.
+        if self == other:
+            return equal
+        if isinstance(other, Set_object_enumerated):
+            return unequal
+        return NotImplemented
 
     def __le__(self, other):
-        return self._s <= _set(other)._s
+        return self._compare(other, True, True)
 
     def __lt__(self, other):
-        return self._s < _set(other)._s
+        return self._compare(other, False, True)
+
+    def __ge__(self, other):
+        return self._compare(other, True, False)
+
+    def __gt__(self, other):
+        return self._compare(other, False, False)
 
     def cardinality(self):
+        if self._parent is not None:
+            return self._parent.cardinality()
         return _Z(len(self))
 
     def union(self, other):
@@ -1210,8 +1307,7 @@ class Set_object_enumerated:
         if total * 5 >= (len(slots) - 1) * 3:
             slots = _resize(slots, 2 * total)
         for v in other:
-            if v not in self:
-                _place(slots, v)
+            _place(slots, v)
         result = Set_object_enumerated(_members(slots))
         result._slots = _compact(slots, len(result))
         return result
@@ -1219,13 +1315,17 @@ class Set_object_enumerated:
     def intersection(self, other):
         _require_set(other)
         a, b = (other, self) if len(other) <= len(self) else (self, other)
-        return Set_object_enumerated(v for v in a if v in b)
+        return Set_object_enumerated(v for v in a if b._has(v))
 
     def difference(self, other):
-        other = _set(other)
+        if isinstance(other, (set, frozenset)):
+            other = Set_object_enumerated(other)
+        if not isinstance(other, Set_object_enumerated):
+            # Membership consumes a one-shot iterator up to each match.
+            return Set_object_enumerated(v for v in self if v not in other)
         if len(self) >> 2 > len(other):
             return self._toggle(other, difference=True)
-        return Set_object_enumerated(v for v in self if v not in other)
+        return Set_object_enumerated(v for v in self if not other._has(v))
 
     def symmetric_difference(self, other):
         _require_set(other)
@@ -1237,8 +1337,8 @@ class Set_object_enumerated:
         slots = self._table().copy()
         used = fill = len(self)
         for v in other:
-            if v in self:
-                _place(slots, v, remove=True)
+            if self._has(v):
+                _place(slots, v, "remove")
                 used -= 1
             elif not difference:
                 used += 1
@@ -1261,10 +1361,11 @@ class Set_object_enumerated:
         return not self
 
     def issubset(self, other):
-        return self._s <= _set(other)._s
+        other = _set(other)
+        return len(self) <= len(other) and all(other._has(v) for v in self)
 
     def issuperset(self, other):
-        return self._s >= _set(other)._s
+        return _set(other).issubset(self)
 
     def subsets(self, size=None):
         return Subsets(self, size)
@@ -1273,15 +1374,39 @@ class Set_object_enumerated:
         return self[:]
 
     def set(self):
-        if isinstance(self._items, range):
+        if self._range is not None:
             _admit_set(len(self))
-        return set(self)
+        result = set(self)
+        if len(result) != len(self):
+            raise NotImplementedError("Python set conversion would merge distinct Sage elements")
+        return result
 
     def frozenset(self):
-        return self._s
+        if self._frozen is None:
+            self._frozen = frozenset(self.set())
+        return self._frozen
+
+    def first(self):
+        return next(iter(self))
+
+    def last(self):
+        if not self:
+            raise UnboundLocalError("cannot access local variable 'i' where it is not associated with a value")
+        return self[-1]
+
+    rank = _FiniteFamily.rank
+
+    def unrank(self, i):
+        if i < 0:
+            raise ValueError("the rank must be greater than or equal to 0")
+        if i != int(i):
+            raise ValueError("r=%s must be an integer" % i)
+        return self[i]
 
     def an_element(self):
-        return self[0]
+        if self._parent is not None and hasattr(self._parent, "an_element"):
+            return self._parent.an_element()
+        return _FiniteFamily.an_element(self)
 
 
 def _set(v):
@@ -1357,7 +1482,37 @@ class _InfiniteSet:
         return self._parent.unrank(k)
 
 
-def Set(X=()):
+class _UnhashableSet:
+    """A container viewed as a set without freezing its elements."""
+
+    def __init__(self, source):
+        self._source = source
+
+    def __repr__(self):
+        return "Set of elements of %s" % (self._source,)
+
+    def __contains__(self, v):
+        return v in self._source
+
+    def __iter__(self):
+        return iter(self._source)
+
+    def cardinality(self):
+        return _Z(len(self._source))
+
+    def is_finite(self):
+        return True
+
+    def is_empty(self):
+        return len(self) == 0
+
+    def __eq__(self, other):
+        return isinstance(other, _UnhashableSet) and self._source == other._source
+
+    an_element = _FiniteFamily.an_element
+
+
+def Set(X=(), category=None):
     """The set of the elements of X, kept lazy for an infinite parent.
 
     EXAMPLES::
@@ -1367,8 +1522,15 @@ def Set(X=()):
         sage: Set([])
         {}
     """
-    if isinstance(X, (Set_object_enumerated, _InfiniteSet, _sa().Primes)):
+    if category is not None:
+        raise NotImplementedError("Set with an explicit category is not implemented")
+    if isinstance(X, (Set_object_enumerated, _InfiniteSet, _UnhashableSet, _sa().Primes)):
         return X
+    from _sage_matrix import Vector, _is_ffvector
+    if isinstance(X, Vector) or _is_ffvector(X):
+        raise TypeError("Element has no defined underlying set")
+    if isinstance(X, bool):
+        raise ValueError("underlying object cannot be an integer")
     if callable(getattr(X, "is_finite", None)) and not X.is_finite():
         return _InfiniteSet(X)
     # Enumerated families and products can be infinite even without
@@ -1379,7 +1541,15 @@ def Set(X=()):
         if n is _sa().oo:
             return _InfiniteSet(X)
         _admit_set(int(n))
-    return Set_object_enumerated(() if X is None else X)
+    from _sage_ff import IntegerModRing_, FiniteField_ext
+    if isinstance(X, (IntegerModRing_, FiniteField_ext, Partitions, Compositions)):
+        return Set_object_enumerated(_parent=X)
+    try:
+        return Set_object_enumerated(() if X is None else X)
+    except TypeError as e:
+        if "unhashable type" in str(e):
+            return _UnhashableSet(X)
+        raise
 
 
 class _IndexedFamily(_FiniteFamily):

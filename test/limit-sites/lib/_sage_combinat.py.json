@@ -154,6 +154,16 @@
   "owner": "sage",
   "reason": "Maximal elements are an order-theoretic property of the poset."
  },
+ "lib/_sage_combinat.py :: Set :: raise NotImplementedError(\"Set with an explicit category is not implemented\") #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "Only the default category is supported."
+ },
+ "lib/_sage_combinat.py :: Set_object_enumerated.set :: raise NotImplementedError(\"Python set conversion would merge distinct Sage elements\") #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "Python sets can merge keys that have distinct Sage hashes. Refuse a lossy conversion."
+ },
  "lib/_sage_combinat.py :: Subsets.__init__ :: if hasattr(sys, \"_sagebrush_heap_limit\"): #0": {
   "class": "none",
   "owner": "Sage kernel",
