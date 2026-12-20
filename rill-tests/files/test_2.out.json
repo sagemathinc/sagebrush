@@ -59,6 +59,12 @@
    "status": 0,
    "stderr": "Warning message:\nIn scan(text = \"\\\"a\\\\\\\"b\\\",c\", what = \"\", sep = \",\", quiet = TRUE) :\n  EOF within quoted string\nWarning message:\nIn scan(text = \"O'Brien,x\", what = \"\", sep = \",\", quiet = TRUE) :\n  EOF within quoted string\nWarning message:\nIn scan(text = c(\"O'Brien,x\", \"y\"), what = \"\", sep = \",\", quiet = TRUE) :\n  EOF within quoted string\nWarning message:\nIn scan(text = \"\\\"a\", what = \"\", quiet = TRUE) : EOF within quoted string\nWarning message:\nIn scan(text = \"x \\\"a b\", what = \"\", quiet = TRUE) :\n  EOF within quoted string\n",
    "stdout": "[1] \"a\\\\b\" \"c\"   \n[1] \"a\\\\\\\\b\" \"c\"     \n[1] \"a\\\"b\" \"c\"   \n[1] \"a\\\\nb\" \"c\"    \n[1] \"a\\\\b\" \"c\"   \n[1] \"a\\\\b,c\\n\"\n[1] \"a\\\\b\" \"c\"   \n[1] \"b\"\n[1] \"b\"\n[1] \"b\"\n[1] \"\"  \"\"  \"b\"\n[1] \"b\"\n[1] \"\"  \"\"  \"b\"\n[1] \"OBrien,x\\n\"\n[1] \"OBrien,x\\ny\\n\"\n[1] \"a\\n\"\n[1] \"x\"     \"a b\\n\"\n[1] 1000    2\n[1] 1000    2\n[1] 1000    2\n[1]  TRUE FALSE\n[1] 10  2\n"
+  },
+  {
+   "id": "scan-unread-lookahead",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"23 456\" \"7\"     \n[1] \"7\"\n[1] \"5\" \"7\"\n[1] \"\"  \"7\"\nNULL\n[1]  23 456\n"
   }
  ],
  "file": "rill-tests/files/test_2.R",

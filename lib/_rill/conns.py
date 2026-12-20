@@ -508,15 +508,16 @@ def _fields(lines, row, sep, character, eof):
 def _unread(state, i, k, sep):
     """After field k of line i failed to convert, leave the rest of that line to be read next, as R 4.5.3 does: with
     sep, what follows the failed field's separator ('1,x,20,30' leaves '20,30'; '1,x,' leaves ''); with white space,
-    what follows the next field, which R has already read ('1 x 9 10' leaves ' 10'). Nothing is left when the failed
-    field ends the line. (A field that fails is never quoted: only numbers and logicals fail.)"""
+    what follows the blanks after the failed field and one more character, which R has already read ('1 x 123 456'
+    leaves '23 456'). Nothing is left when only blanks follow the failed field. (A field that fails is never quoted:
+    only numbers and logicals fail.)"""
     line = state.lines[i]
     if sep:
         parts = line.split(sep)
         rest = sep.join(parts[k + 1:]) if k + 1 < len(parts) else None
     else:
-        spans = [m.end() for m in _TOKEN.finditer(line)]
-        rest = line[spans[k + 1]:] if k + 1 < len(spans) else None
+        starts = [m.start() for m in _TOKEN.finditer(line)]
+        rest = line[starts[k + 1] + 1:] if k + 1 < len(starts) else None
     if rest is None:
         state.pos = i + 1
     else:
