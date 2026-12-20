@@ -2,30 +2,6 @@
   "format": 1,
   "validated_base": "171b6294b4710cefcfddde178ea1d84e8e671223",
   "cases": {
-    "linalg-svd": {
-      "reason": "scipy.linalg.diagsvd is not in Sagebrush yet.",
-      "observed": {
-        "error": {
-          "class": "AttributeError",
-          "message": "module 'scipy.linalg' has no attribute 'diagsvd': scipy.linalg.diagsvd is not in Sagebrush yet (to find what is: sagebrush --search diagsvd --mode python, or the search box)",
-          "phase": "expression"
-        },
-        "id": "linalg-svd",
-        "warnings": []
-      }
-    },
-    "linalg-overwrite": {
-      "reason": "numpy.shares_memory is not in Sagebrush yet.",
-      "observed": {
-        "error": {
-          "class": "AttributeError",
-          "message": "module 'numpy' has no attribute 'shares_memory': numpy.shares_memory is not in Sagebrush yet (to find what is: sagebrush --search shares_memory --mode python, or the search box)",
-          "phase": "expression"
-        },
-        "id": "linalg-overwrite",
-        "warnings": []
-      }
-    },
     "optimize-root": {
       "reason": "Missing scipy.optimize.root.",
       "observed": {
