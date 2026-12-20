@@ -14,3 +14,11 @@ f = (x-1/2)*(x-17/2)
 print(f.roots(Qp(2,4)))
 try: print(f.roots(Zp(2,4)))
 except Exception as e: print(type(e).__name__)
+# Distinct factors can give equal displayed roots after division.
+for p in [2,3,5,7]:
+    for v in [-2,-1,0,1]:
+        r = QQ(p)^v
+        D = Qp(p,4)
+        for sep in [3,4]:
+            f = (x-r)*(x-r-r*p^sep)
+            print(f.roots(D), f.roots(D,multiplicities=False))

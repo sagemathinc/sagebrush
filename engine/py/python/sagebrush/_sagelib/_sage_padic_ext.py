@@ -2227,11 +2227,9 @@ def _padic_roots(parts, K, multiplicities):
         # Dividing the constant by the leading coefficient of the
         # normalized linear factor loses another -v places when v<0.
         r = K(-a, n + 2 * min(0, v))
-        # Distinct linear factors (even in different squarefree parts)
-        # can give the same root at the output precision. All parts
-        # share n, so the valuation fixes the absolute precision and
-        # the reduced unit determines the remaining digits.
-        key = r._x.cmp_key()
+        # Group by the linear factor before the precision loss in
+        # division. Distinct factors can print as identical roots.
+        key = (K(-a, n + v) if v < 0 else r)._x.cmp_key()
         roots[key] = (r, roots[key][1] + e if key in roots else e)
     out = sorted(roots.values(), key=lambda pair: (pair[1], (-pair[0])._x.cmp_key()))
     return out if multiplicities else [r for r, e in out]
