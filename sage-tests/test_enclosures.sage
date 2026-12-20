@@ -268,3 +268,5 @@ try:
 except ValueError as exc:
     print(type(exc).__name__)
 print(sinh(RBF(2,1)), cosh(RBF(0,1)), tanh(RBF(2,1)), arctan(RBF(2,1)), arctan(RBF(-infinity)))
+print(bool(RIF(0) < SR(-1+I)), bool(RBF(0) < SR(I)), error_name(lambda: bool(RIF(2) > SR(2+I))))
+print(error_name(lambda: bool(RIF(1,2) != sqrt(2))), bool(RIF(1,2) != SR(3/2)))

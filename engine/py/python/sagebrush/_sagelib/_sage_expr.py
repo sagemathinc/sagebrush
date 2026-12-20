@@ -3044,15 +3044,20 @@ class _EnclosureRelation(Expression):
         rev = not isinstance(a, _EnclosureExpression)
         atom, other = (b, a) if rev else (a, b)
         v = atom._value
-        if not isinstance(other, _EnclosureExpression) and not v._ball and not v and other._s.startswith("z"):
-            # Subtraction would simplify away the zero enclosure.
-            from _sage_balls import ComplexIntervalField
-            other = ComplexIntervalField(v.parent()._prec)(other)
-        elif (not isinstance(other, _EnclosureExpression) and not v.is_exact()
-              and not other._s.startswith("z") and not other._names() and _py_number(other._s) is None):
-            # Compare a constant by its certified bounds. The symbolic
-            # engine cannot serialize a non-point coefficient.
-            other = v.parent()(other)
+        if not isinstance(other, _EnclosureExpression):
+            if not v and other._s.startswith("z"):
+                # Against zero, the first nonzero component determines
+                # the sign of a symbolic Gaussian rational.
+                part = other.real_part() or other.imag_part()
+                left, right = (part, _expr(0)) if rev else (_expr(0), part)
+                return bool(left._rel(self._comparison, right))
+            if (not v.is_exact() and not other._s.startswith("z")
+                    and not other._names() and _py_number(other._s) is None):
+                # A symbolic constant needs certified bounds. Overlap
+                # leaves even disequality undecided.
+                other = v.parent()(other)
+                if self._comparison == "!=":
+                    return bool(_EnclosureExpression(v - other))
         d = atom._bin("sub", other, rev)
         if isinstance(d, _EnclosureFormula):
             v = d._atom._value
@@ -3079,8 +3084,6 @@ class _EnclosureRelation(Expression):
         x, y = v.real(), v.imag()
         if x > 0 or (not x and y > 0) or (not v and op in (">=", "<=")):
             return True
-        if not x and y < 0:
-            return False
         if not y and (x < 0 or (op in ("<", ">") and x <= 0)):
             return False
         if not y and x >= 0 and op in (">=", "<="):

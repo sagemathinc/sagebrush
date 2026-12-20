@@ -167,3 +167,5 @@ nan
 [-infinity .. +infinity] [.. NaN ..]
 ValueError
 [+/- 10.1] [1e+0 +/- 0.544] [+/- 0.996] [1e+0 +/- 0.250] [-1.570796326794897 +/- 5.54e-16]
+False True TypeError
+TypeError True
