@@ -12,7 +12,7 @@
 //! calibrated rate for the phase and the limb count (E4 §7).
 //!
 //! Every count is exact: u128 integers with checked arithmetic.  A count
-//! beyond u128 is None, reported as "unknown", never clamped (Astra's review
+//! beyond u128 is None, reported as "unknown", never clamped (the correctness review
 //! of PR 2a, EST-BOUND).
 //!
 //! The estimator reads only n's size in bits (no division of n), and its
@@ -757,7 +757,7 @@ mod tests {
         assert!(siqs::memory_bound(160) < siqs::memory_bound(250) && siqs::memory_bound(250) < 1 << 30);
     }
 
-    // Above 1024 bits (Astra's review of PR 2a, EST-PIPELINE): split tests
+    // Above 1024 bits (the correctness review of PR 2a, EST-PIPELINE): split tests
     // perfect powers first at any size, and trial division can leave a
     // cofactor rho and ECM work on, so the estimate states those branches
     // conditionally, with rho's and ECM's work unknown, and never claims
@@ -798,7 +798,7 @@ mod tests {
         assert_eq!(super::super::factor::factor(&n).unwrap(), vec![(BigInt::from(3u32), 700), (p1, 1), (p2, 1)]);
     }
 
-    // Every count is exact or unknown, never clamped (Astra's review of
+    // Every count is exact or unknown, never clamped (the correctness review of
     // PR 2a, EST-BOUND); the figures are CPython's, from the closed forms
     // as written in the plan (prp: (4 + 26 (bits + 1)) m_big(k); roots: the
     // sum over e of its products, term by term).

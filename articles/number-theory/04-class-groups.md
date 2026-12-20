@@ -10,8 +10,11 @@ Belabas, Diaz y Diaz and Friedman; Grenié and Molteni (arXiv:1507.00602,
 
 The fast proof uses a small bound on the generators and a separate
 analytic certificate for $hR$. Sagebrush treats the GRH dependency as
-proven (see `lib/_erh.py`). A stopping estimate or a probable prime in
-the maximal order still prevents a proof. In Sage mode,
+proven (see `lib/_erh.py`). The maximal order computation uses Miller's
+test under GRH to prove large factors of the defining polynomial's
+discriminant. The work allowance (`poly.work`) is unlimited by default.
+A stopping estimate or a factor left unproven by work or memory limits
+still prevents a proof. In Sage mode,
 `K.class_group(proof=True, unconditional=True)` selects the independent
 certificate in `nf/proof.rs`, which plays the role of PARI's `bnfcertify`.
 
