@@ -259,3 +259,21 @@ Q4 = PermutationGroup([[j, k, l, i]], domain=D4)
 row(lambda: (P4.subgroup([Q4.gen()]) == Q4, Q4.orbit(i)))
 row(lambda: (Q4.stabilizer(i).order(), Q4.orbit(j)))
 row(lambda: len({p.sum_of_terms([]), _sage_const_0 }))
+
+# A commutator compares by the group it generates, including within a series.
+S = SymmetricGroup(_sage_const_3 )
+row(lambda: (S.commutator() == U, U == S.commutator(), F.commutator() == G))
+row(lambda: (S == PermutationGroup([(_sage_const_1 , _sage_const_2 , _sage_const_3 ), (_sage_const_1 , _sage_const_2 )]), S.subgroup(S.gens()) == S))
+for K in (S, SymmetricGroup(_sage_const_4 ), AlternatingGroup(_sage_const_4 ), DihedralGroup(_sage_const_4 ), F):
+    L = K.derived_series()
+    row(lambda: [X.commutator() == Y for X, Y in zip(L, L[_sage_const_1 :])])
+
+# Equal elements from different parents occupy one set entry.
+A = PermutationGroup([(_sage_const_1 , _sage_const_3 )])
+q = S('(1,3)')
+row(lambda: (A.gen() in S, A.is_subgroup(S), q in A, S.is_subgroup(A)))
+row(lambda: (A == S.stabilizer(_sage_const_2 ), A == S.subgroup([q]), A == S.stabilizer(_sage_const_1 )))
+for K in (A, S.subgroup([q]), S.stabilizer(_sage_const_2 ), S.commutator()):
+    t = K.gen()
+    row(lambda: (t in S, K.is_subgroup(S), t == S(t), hash(t) == hash(S(t)), len({t, S(t)})))
+row(lambda: (A.gen() == q, len({A.gen(), q, SymmetricGroup(_sage_const_4 )('(1,3)')})))
