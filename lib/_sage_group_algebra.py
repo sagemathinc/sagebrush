@@ -218,6 +218,8 @@ class _Family:
     def _check_size(self):
         _guard(int(self.cardinality())*(512 + 32*self._A._G._n), "Group algebra basis list")
 
+    __sagebrush_materialize__ = _check_size
+
     def list(self):
         self._check_size()
         return list(self)

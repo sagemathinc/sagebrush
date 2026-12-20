@@ -205,8 +205,10 @@ print(list(itertools.islice(A.basis(), 4)))
 Z = SymmetricGroup(3).algebra(QQ).center()
 print((Z.basis().keys(), Z.basis(), Z.gens()))
 D = DihedralGroup(5).algebra(QQ)
+B = SymmetricGroup(4).algebra(QQ).basis()
 _capacity.heap_figure = lambda: 1024
-for f in [A.basis().list, Z.basis().keys, lambda: repr(Z.basis()), Z.gens, lambda: next(iter(D.basis()))]:
+print((len(B), next(iter(B))))
+for f in [B.list, lambda: list(B), lambda: tuple(B), A.basis().list, Z.basis().keys, lambda: repr(Z.basis()), Z.gens, lambda: next(iter(D.basis()))]:
     try:
         f()
     except MemoryError as exc:
@@ -215,7 +217,8 @@ for f in [A.basis().list, Z.basis().keys, lambda: repr(Z.basis()), Z.gens, lambd
   assert.deepEqual(out.trim().split("\n"), [
     "[(), (1,12,11,10,9,8,7,6,5,4,3,2), (1,2), (1,11,9,7,5,3)(2,12,10,8,6,4)]",
     "({0, 1, 2}, Finite family {0: B[0], 1: B[1], 2: B[2]}, (B[0], B[1], B[2]))",
-    ...Array(5).fill("SagebrushMemoryError"),
+    "(24, ())",
+    ...Array(8).fill("SagebrushMemoryError"),
   ]);
 });
 
