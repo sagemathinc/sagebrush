@@ -1,7 +1,7 @@
 """scipy.special for Sagebrush: SciPy's names and conventions over lib/_special.py,
 the special functions MATLAB, Sage and this module share.
 
-Each function here behaves as SciPy 1.18's ufunc of the same name:
+For the SciPy 1.18 ufuncs:
 - Its result type is SciPy's loop for the arguments: the first of float32,
   float64, complex64 and complex128 (the complex ones only where SciPy has
   them) that every argument casts to safely.  Python scalars are weak, as
@@ -14,10 +14,11 @@ Each function here behaves as SciPy 1.18's ufunc of the same name:
 - Where SciPy has a value that Sagebrush doesn't compute (a complex Bessel
   argument, say), it raises NotImplementedError, never a guess.
 
-The values are lib/_special.py's, whose docstrings give each method and its
-largest error against mpmath. They agree with SciPy's to a few units in the
-last place, not bit for bit: SciPy computes most of them with its own C++
-code (xsf, after Cephes), whose last bits differ.
+Scalar values come from lib/_special.py and scipy/_special_kernels.py.
+The latter ports real kernels from SciPy 1.18.1's xsf (see NOTICE.md).
+The comparison convention is in scipy-tests/_special_check.py. In
+particular the oscillatory Airy functions lose relative precision near
+zeros, and endpoint quadrature weights depend on the eigensolver.
 
 Ported from SciPy 1.18 (BSD 3-Clause, see NOTICE.md): comb, perm and
 factorial's argument handling and polygamma's formula
@@ -36,6 +37,12 @@ import cmath as _cmath
 import numpy as np
 
 import _special as _S
+from scipy import _special_kernels as _K
+try:
+    from _numpy import _admit_work
+except ImportError:  # standalone numerical probes under CPython
+    def _admit_work(nbytes, what):
+        pass
 
 __all__ = [
     "gamma", "gammaln", "loggamma", "psi", "digamma", "polygamma", "rgamma",
@@ -43,8 +50,16 @@ __all__ = [
     "betainc", "betaincc", "betaincinv", "betainccinv",
     "erf", "erfc", "erfcx", "erfi", "erfinv", "erfcinv",
     "ndtr", "log_ndtr", "ndtri", "exp1", "expi", "lambertw", "spence",
-    "ellipk", "ellipe", "jv", "yv", "j0", "j1", "y0", "y1",
-    "eval_legendre", "lpmv",
+    "airy", "airye", "fresnel", "expn", "iv", "ive", "kv", "kve", "ellipj",
+    "ellipk", "ellipe", "jv", "jn", "yv", "j0", "j1", "y0", "y1",
+    "hankel1", "hankel2", "struve", "ellipkinc", "ellipeinc",
+    "spherical_jn", "spherical_yn", "jn_zeros", "jnp_zeros", "yn_zeros",
+    "eval_legendre", "lpmv", "eval_chebyt", "eval_hermite", "eval_laguerre", "eval_jacobi",
+    "legendre_p", "assoc_legendre_p", "sph_harm_y",
+    "roots_hermite", "roots_hermitenorm", "roots_laguerre", "roots_genlaguerre",
+    "roots_jacobi", "roots_sh_jacobi", "roots_gegenbauer",
+    "roots_legendre", "roots_sh_legendre", "roots_chebyt", "roots_chebyu",
+    "roots_chebyc", "roots_chebys", "roots_sh_chebyt", "roots_sh_chebyu",
     "binom", "comb", "perm", "factorial", "poch",
     "xlogy", "xlog1py", "expit", "logit", "log_expit", "entr", "rel_entr", "kl_div",
     "exp10", "exp2", "expm1", "log1p", "cbrt",
@@ -82,8 +97,17 @@ def _loop(name, args, complex_ok):
     strong = [a for a, x in zip(arrs, args) if not _weak(x)]
     weak_complex = any(type(x) is complex for x in args)
     order = ["f", "d"] + (["F", "D"] if complex_ok else [])
+    if weak_complex and not complex_ok:
+        raise _unsupported(name)
     if weak_complex and complex_ok:
         order = ["F", "D"]
+    # A weak floating scalar with only integer arrays promotes the
+    # operation to double, even when those integers fit in a float32.
+    if strong and all(a.dtype.kind in "biu" for a in strong):
+        if weak_complex:
+            return "D", arrs
+        if any(type(x) is float for x in args):
+            return "d", arrs
     pool = strong if strong else arrs
     for c in order:
         if all(a.dtype.kind in "biufc" and np.can_cast(a.dtype, c, "safe") for a in pool):
@@ -116,22 +140,41 @@ def _admit(name, work, cols):
                                   % (name, total, count, _WORK_MAX))
 
 
-def _ufunc(name, nin, real, cplx=None, work=None):
+def _ufunc(name, nin, real, cplx=None, work=None, nout=1, integer=False, complex_output=False):
     """A SciPy-like ufunc from scalar functions real(*floats) and cplx(*complexes);
     work(*floats) -> (terms, reason) declares a real loop's variable work."""
 
     def f(*args, **kw):
         if kw:
             raise NotImplementedError("scipy.special.%s: keyword arguments (%s) are not supported in Sagebrush" % (name, ", ".join(sorted(kw))))
+        if nin < len(args) <= nin + nout:
+            raise NotImplementedError("scipy.special.%s: positional out is not supported in Sagebrush" % name)
         if len(args) != nin:
-            raise TypeError("%s() takes from %d to %d positional arguments but %d were given" % (name, nin, nin + 1, len(args)))
+            raise TypeError("%s() takes from %d to %d positional arguments but %d were given" % (name, nin, nin + nout, len(args)))
+        if integer and name != "expn":
+            if name != "eval_hermite" and np.asarray(args[-1]).dtype.kind == "c":
+                raise NotImplementedError("scipy.special.%s: complex polynomial argument" % name)
+            if not np.can_cast(np.asarray(args[0]).dtype, "l", "safe"):
+                if name == "eval_hermite" or np.asarray(args[0]).dtype.kind not in "fu":
+                    raise _unsupported(name)
+                raise NotImplementedError("scipy.special.%s: non-integer degree dtype" % name)
         c, arrs = _loop(name, args, cplx is not None)
-        b = np.broadcast_arrays(*arrs)
+        # An ld->d (or lddd->d) loop precedes the all-floating loops.
+        if integer and np.can_cast(arrs[0].dtype, "l", "safe") and c in "fd":
+            c = "d"
+        try:
+            b = np.broadcast_arrays(*arrs)
+        except ValueError:
+            shapes = " ".join(str(a.shape) for a in arrs)
+            raise ValueError("operands could not be broadcast together with shapes %s " % shapes) from None
         shape = b[0].shape
+        # Account for broadcast columns and tuple outputs before flattening.
+        if nout > 1 or integer or complex_output or work is not None:
+            _admit_work(b[0].size * (nin + nout + 1) * 16, "scipy.special." + name)
         is_c = c in "FD"
         one = cplx if is_c else real
         conv = complex if is_c else float
-        cols = [x.astype("D" if is_c else "d").ravel().tolist() for x in b]
+        cols = [x.astype(c).ravel().tolist() for x in b]
         if work is not None and not is_c:
             _admit(name, work, cols)
         out = []
@@ -139,8 +182,16 @@ def _ufunc(name, nin, real, cplx=None, work=None):
             if work is not None:
                 _work_started[0] += 1
             out.append(one(*[conv(v) for v in vals]))
-        res = np.array(out, dtype=c).reshape(shape)
-        return res[()] if shape == () else res
+        if complex_output:
+            c = "F" if c in "fF" else "D"
+
+        def result(values):
+            res = np.array(values, dtype=c).reshape(shape)
+            return res[()] if shape == () else res
+
+        if nout > 1:
+            return tuple(result([v[j] for v in out]) for j in range(nout))
+        return result(out)
 
     f.__name__ = name
     f.__qualname__ = name
@@ -715,6 +766,76 @@ def _complex_bessel(name):
     return g
 
 
+def _complex_argument(name):
+    def refuse(z):
+        raise NotImplementedError("scipy.special.%s: complex arguments are not supported in Sagebrush" % name)
+    return refuse
+
+
+airy = _ufunc("airy", 1, _K.airy, _complex_argument("airy"), nout=4)
+airye = _ufunc("airye", 1, lambda x: _K.airy(x, True), _complex_argument("airye"), nout=4)
+fresnel = _ufunc("fresnel", 1, _K.fresnel, _complex_argument("fresnel"), nout=2)
+ellipj = _ufunc("ellipj", 2, _K.ellipj, nout=4)
+expn = _ufunc("expn", 2, _K.expn, integer=True)
+
+
+def _bessel_work(v, x):
+    return (int(abs(v) + 0.5) if _math.isfinite(v) else 0), "order exceeds recurrence work budget"
+
+
+def _modified(name, second, scaled):
+    def real(v, x):
+        return _K.modified_bessel(v, x, second, scaled)
+    return _ufunc(name, 2, _guard(name, real, nan_pole=(lambda v, x: x == 0) if second else None),
+                  _complex_bessel(name), work=_bessel_work)
+
+
+iv = _modified("iv", False, False)
+ive = _modified("ive", False, True)
+kv = _modified("kv", True, False)
+kve = _modified("kve", True, True)
+
+
+def _hankel(name, second):
+    def real(v, x):
+        if not _math.isfinite(v) or not _math.isfinite(x) or x == 0:
+            return complex(_NAN, _INF if second and v == 0 and x == 0 else _NAN)
+        if abs(x) > 2 ** 30 - 1:
+            return complex(_NAN, _NAN)
+        try:
+            j, y = _S._besselj1(v, abs(x)), _S._bessely1(v, abs(x))
+        except (_S.NotCovered, OverflowError, _S.PoleError):
+            raise NotImplementedError("scipy.special.%s: Bessel recurrence outside supported range" % name) from None
+        if not _math.isfinite(y) or not _math.isfinite(j):
+            raise NotImplementedError("scipy.special.%s: overflowing components" % name)
+        if x > 0:
+            return complex(j, -y if second else y)
+        # Upper lip of the cut: H1(-x) = -exp(-i pi v) H2(x).
+        phase = complex(_S._cospi(v), _S._sinpi(v))
+        first = -phase.conjugate() * complex(j, -y)
+        return 2 * phase * j - first if second else first
+
+    return _ufunc(name, 2, real, _complex_bessel(name), work=_bessel_work, complex_output=True)
+
+
+hankel1 = _hankel("hankel1", False)
+hankel2 = _hankel("hankel2", True)
+
+
+_struve_real = _guard("struve", _K.struve)
+
+
+def _struve(v, x):
+    if x == 0 and _math.isnan(v):
+        return 0.0
+    return _struve_real(v, x)
+
+
+struve = _ufunc("struve", 2, _struve, work=_bessel_work)
+ellipkinc = _ufunc("ellipkinc", 2, _guard("ellipkinc", lambda phi, m: _K.incomplete(phi, m, False)))
+ellipeinc = _ufunc("ellipeinc", 2, _guard("ellipeinc", lambda phi, m: _K.incomplete(phi, m, True)))
+
+
 def _jv(v, x):
     if x < 0 and v != _math.floor(v):
         return _NAN
@@ -734,11 +855,177 @@ def _yv(v, x):
 
 
 jv = _ufunc("jv", 2, _guard("jv", _jv), _complex_bessel("jv"))
+jn = jv  # SciPy alias used with jn_zeros in the drumhead tutorial
 yv = _ufunc("yv", 2, _guard("yv", _yv, pole=lambda v, x: -_INF), _complex_bessel("yv"))
 j0 = _ufunc("j0", 1, _guard("j0", lambda x: _jv(0.0, abs(x))))
 j1 = _ufunc("j1", 1, _guard("j1", lambda x: _math.copysign(1.0, x) * _jv(1.0, abs(x)) if x != 0 else x))
 y0 = _ufunc("y0", 1, _guard("y0", lambda x: _yv(0.0, x), pole=lambda x: -_INF))
 y1 = _ufunc("y1", 1, _guard("y1", lambda x: _yv(1.0, x), pole=lambda x: -_INF))
+
+
+def _spherical(name, n, z, derivative, second):
+    orders, args = np.asarray(n), np.asarray(z)
+    if orders.dtype.kind not in "biuf" or args.dtype.kind not in "biufc":
+        raise NotImplementedError("scipy.special.%s: non-real orders or nonnumeric arguments" % name)
+    is_c = args.dtype.kind == "c"
+    if np.can_cast(args.dtype, "f", "safe"):
+        # The reflection wrapper promotes an already rounded float32
+        # recurrence to float64. Rounding a double result once differs.
+        raise NotImplementedError("scipy.special.%s: single precision recurrence" % name)
+    x, k = np.broadcast_arrays(args, orders)
+    _admit_work(x.size * 64, "scipy.special." + name)
+    values = x.ravel().tolist()
+    degrees = k.ravel().tolist()
+    _admit(name, _bessel_work, (degrees, values))
+
+    def value(order, arg):
+        if not _math.isfinite(order):
+            if is_c:
+                raise NotImplementedError("scipy.special.%s: complex argument with nonfinite order" % name)
+            return _NAN
+        j = int(order)
+        if is_c:
+            if j != 0 or not (arg.real and arg.imag) or not _cmath.isfinite(arg) or abs(arg.imag) > 709:
+                raise NotImplementedError("scipy.special.%s: complex arguments require order zero and finite nonzero parts" % name)
+            f, g = _cmath.sin(arg), _cmath.cos(arg)
+            if second:
+                f, g = -g, f
+            return (g - f / arg) / arg if derivative else f / arg
+        if arg != arg:
+            return _NAN
+        t = abs(float(arg))
+        if j < 0:
+            return 0.0 if derivative and not second and t == 0 else _NAN
+        if t == 0:
+            if second:
+                if not derivative:
+                    return -_INF
+                if j == 0:
+                    return _INF
+                return -_INF if _math.copysign(1, arg) < 0 else _NAN
+            if derivative:
+                return -0.0 if j == 0 else (1 / 3 if j == 1 else 0.0)
+            return 1.0 if j == 0 else 0.0
+
+        def positive(l):
+            if _math.isinf(t):
+                return 0.0
+            if not second and l > 0 and l >= t:
+                if t < 2.2250738585072014e-305:
+                    raise _S.NotCovered("subnormal argument in the AMOS underflow region")
+                return _math.sqrt((_math.pi / 2) / t) * _S._besselj1(l + 0.5, t)
+            s, c = _math.sin(t), _math.cos(t)
+            if second:
+                s, c = -c, s
+            a = s / t
+            if l == 0:
+                return a
+            b = (a - c) / t
+            for i in range(1, l):
+                a, b = b, (2 * i + 1) * b / t - a
+                if _math.isinf(b):
+                    break
+            return b
+
+        try:
+            if not derivative:
+                result = positive(j)
+            elif j == 0:
+                result = -positive(1)
+            else:
+                result = positive(j - 1) - (j + 1) * positive(j) / t
+        except _S.NotCovered as e:
+            raise NotImplementedError("scipy.special.%s: %s" % (name, e)) from None
+        if arg < 0 and (int(order % 2 != 0) + int(second) + int(bool(derivative))) % 2:
+            result = -result
+        return result
+
+    out = np.array([value(i, a) for i, a in zip(degrees, values)],
+                   dtype=args.dtype if is_c else "d").reshape(x.shape)
+    return out[()] if x.shape == () else out
+
+
+def spherical_jn(n, z, derivative=False):
+    return _spherical("spherical_jn", n, z, derivative, False)
+
+
+def spherical_yn(n, z, derivative=False):
+    return _spherical("spherical_yn", n, z, derivative, True)
+
+
+def _bessel_zeros(name, n, nt):
+    if not np.isscalar(n) or not np.isscalar(nt):
+        raise ValueError("Arguments must be scalars.")
+    if any(isinstance(v, (complex, str, bytes)) for v in (n, nt)):
+        raise _unsupported("floor")
+    if _math.isinf(n) or _math.isinf(nt):
+        raise OverflowError("cannot convert float infinity to integer")
+    if not all(_math.isfinite(v) and v == int(v) for v in (n, nt)):
+        raise ValueError("Arguments must be integers.")
+    if nt <= 0:
+        raise ValueError("nt > 0")
+    n, nt = abs(int(n)), int(nt)
+    derivative = name == "jnp_zeros"
+    if derivative and n == 0:
+        n, derivative = 1, False  # J'_0 = -J_1
+    if (n + 1) * nt > _WORK_MAX:
+        raise NotImplementedError("scipy.special.%s: order and count exceed recurrence work budget" % name)
+    _admit_work(nt * 24, "scipy.special." + name)
+    fn = _S._bessely1 if name == "yn_zeros" else _S._besselj1
+
+    def pair(x):
+        try:
+            y = fn(n, x)
+            dy = n / x * y - fn(n + 1, x)
+        except _S.NotCovered as e:
+            raise NotImplementedError("scipy.special.%s: %s" % (name, e)) from None
+        if derivative:
+            return dy, ((n / x) ** 2 - 1) * y - dy / x
+        return y, dy
+
+    # The first positive zero is beyond n (beyond 1/2 for Y_0).
+    # Consecutive positive zeros here are more than two units apart.
+    # Keep a sign-changing bracket even when Newton overshoots.
+    left = max(0.5, float(n))
+    fl = pair(left)[0]
+    roots = []
+    for _ in range(nt):
+        right = left + 2
+        fr = pair(right)[0]
+        while fr * fl > 0:
+            left, fl = right, fr
+            right += 2
+            fr = pair(right)[0]
+        x = (left + right) / 2
+        while True:
+            y, dy = pair(x)
+            if not _math.isfinite(y) or not _math.isfinite(dy):
+                raise NotImplementedError("scipy.special.%s: loss of precision bracketing a zero" % name)
+            if y * fl > 0:
+                left, fl = x, y
+            else:
+                right = x
+            step = y / dy if dy else right - left
+            if abs(step) <= 4e-16 * x or right - left <= 4e-16 * x:
+                break
+            trial = x - step
+            x = trial if left < trial < right else (left + right) / 2
+        roots.append(x)
+        left = x + 1
+        fl = pair(left)[0]
+    return np.array(roots, dtype=float)
+
+
+def jn_zeros(n, nt):
+    return _bessel_zeros("jn_zeros", n, nt)
+
+
+def jnp_zeros(n, nt):
+    return _bessel_zeros("jnp_zeros", n, nt)
+
+
+def yn_zeros(n, nt):
+    return _bessel_zeros("yn_zeros", n, nt)
 
 
 def _legendre(n, x):
@@ -808,6 +1095,434 @@ def _legendre_work(n, x):
 
 eval_legendre = _ufunc("eval_legendre", 2, _guard("eval_legendre", _legendre), work=_legendre_work)
 lpmv = _ufunc("lpmv", 3, _guard("lpmv", _lpmv))
+
+
+# Integer loops of scipy.special.orthogonal_eval. The order of the
+# recurrence operations matters near roots and for signed zeros.
+def _poly_work(n, *args):
+    return abs(int(n)), "degree exceeds recurrence work budget"
+
+
+def _chebyt(n, x):
+    a, b = -1.0, 0.0
+    for _ in range(abs(int(n)) + 1):
+        previous = a
+        a, b = b, (2 * x) * b - a
+    return (b - previous) / 2
+
+
+def _hermite(n, x):
+    if n < 0 or x != x:
+        return _NAN
+    t = _math.sqrt(2) * x
+    a, b = 0.0, 1.0
+    for k in range(int(n), 1, -1):
+        a, b = b, t * b - k * a
+    if n == 0:
+        return 1.0
+    return (t if n == 1 else t * b - a) * (2.0 ** (n / 2))
+
+
+def _laguerre(n, x):
+    if x != x:
+        return _NAN
+    if n <= 0:
+        return 1.0 if n == 0 else 0.0
+    d, p = -x, 1 - x
+    for k in range(1, int(n)):
+        d = -x / (k + 1) * p + (k / (k + 1)) * d
+        p += d
+    return p
+
+
+def _jacobi(n, alpha, beta, x):
+    if n == 0:
+        return 1.0
+    if n < 0 or alpha <= -1 or beta <= -1:
+        raise NotImplementedError("scipy.special.eval_jacobi: requires n >= 0 and alpha, beta > -1")
+    if n == 1:
+        return 0.5 * (2 * (alpha + 1) + (alpha + beta + 2) * (x - 1))
+    if not _math.isfinite(alpha) or not _math.isfinite(beta):
+        return _NAN
+    d = (alpha + beta + 2) * (x - 1) / (2 * (alpha + 1))
+    p = d + 1
+    for k in range(1, int(n)):
+        t = 2 * k + alpha + beta
+        d = (t * (t + 1) * (t + 2) * (x - 1) * p + 2 * k * (k + beta) * (t + 2) * d) / (
+            2 * (k + alpha + 1) * (k + alpha + beta + 1) * t)
+        p += d
+    return _binom(n + alpha, n) * p
+
+
+def _integer_eval(name, nin, fn):
+    def loop(*args):
+        try:
+            return fn(*args)
+        except (OverflowError, ZeroDivisionError, _S.NotCovered):
+            raise NotImplementedError("scipy.special.%s: overflowing polynomial normalization" % name) from None
+    return _ufunc(name, nin, loop, work=_poly_work, integer=True)
+
+
+eval_chebyt = _integer_eval("eval_chebyt", 2, _chebyt)
+eval_hermite = _integer_eval("eval_hermite", 2, _hermite)
+eval_laguerre = _integer_eval("eval_laguerre", 2, _laguerre)
+eval_jacobi = _integer_eval("eval_jacobi", 4, _jacobi)
+
+
+# SciPy 1.18's generalized Legendre ufuncs. Degree and order have their
+# own integer loops, independent of the precision of the argument.
+def _legendre_values(n, x, diff):
+    a, b = (1.0, 0.0, 0.0), (x, 1.0, 0.0)
+    if n == 0:
+        return a[:diff + 1]
+    for k in range(2, n + 1):
+        u, v = -(k - 1) / k, (2 * k - 1) / k
+        # Differentiate the three-term recurrence twice.
+        a, b = b, (u * a[0] + (v * x) * b[0],
+                   u * a[1] + ((v * x) * b[1] + v * b[0]),
+                   u * a[2] + ((v * x) * b[2] + (2 * v) * b[1]))
+    # xsf accumulates the recurrence into a positive zero.
+    return tuple(0.0 + v for v in b[:diff + 1]) if n >= 2 else b[:diff + 1]
+
+
+def _associated(n, m, arg, norm, spherical):
+    l = abs(m)
+    if l > n:
+        return 0.0
+    if spherical:
+        if not _math.isfinite(arg):
+            return 1 / (2 * _math.sqrt(_math.pi)) if n == 0 else _NAN
+        x, sine = _math.cos(arg), _math.sin(arg)
+        factor = sine * sine
+        a = 1 / (2 * _math.sqrt(_math.pi))
+        if l % 2:
+            a = -_math.sqrt(3) / (2 * _math.sqrt(2 * _math.pi)) * abs(sine)
+            if m < 0:
+                a = -a
+    else:
+        x = arg
+        if abs(x) == 1:
+            if m:
+                return 0.0
+            return x ** n * (_math.sqrt((2 * n + 1) / 2) if norm else 1.0)
+        factor = 1 - x * x
+        if m and factor < 0:
+            return _NAN
+        a = 1 / _math.sqrt(2) if norm else 1.0
+        if l % 2:
+            w = _math.sqrt(factor) * (1 if m < 0 else -1)
+            a = _math.sqrt(3) * w / 2 if norm else (w / 2 if m < 0 else w)
+    # Advance the diagonal P_m^m two orders at a time, then advance n.
+    for k in range(2 + l % 2, l + 1, 2):
+        if norm:
+            c = _math.sqrt((2 * k + 1) * (2 * k - 1) / (4 * k * (k - 1)))
+        elif m < 0:
+            c = 1 / (4 * k * (k - 1))
+        else:
+            c = (2 * k - 1) * (2 * k - 3)
+        a = (c * sine * sine if spherical else c * factor) * a
+    if n == l:
+        return a
+    c = _math.sqrt(2 * l + 3) if norm else (2 * l + 1) / (l + 1 - m)
+    b = c * x * a
+    for k in range(l + 2, n + 1):
+        if norm:
+            d = (2 * k - 3) * (k * k - m * m)
+            u = -_math.sqrt((2 * k + 1) * ((k - 1) ** 2 - m * m) / d)
+            v = _math.sqrt((2 * k + 1) * (4 * (k - 1) ** 2 - 1) / d)
+        else:
+            u, v = -(k + m - 1) / (k - m), (2 * k - 1) / (k - m)
+        a, b = b, u * a + (v * x) * b
+    return 0.0 + b if n >= l + 2 else b
+
+
+def _legendre_family(name, inputs, diff, norm=False):
+    plain = name == "legendre_p"
+    spherical = name == "sph_harm_y"
+    if not isinstance(diff, (int, np.integer)) or diff < 0:
+        suffix = ", received: %s." % diff if plain else ""
+        raise ValueError("diff_n must be a non-negative integer" + suffix)
+    if diff > 2:
+        msg = "diff_n is currently only implemented for orders 0, 1, and 2, received: %s." % diff
+        if plain:
+            raise NotImplementedError(msg)
+        raise ValueError(msg)
+    if diff and not plain:
+        raise NotImplementedError("scipy.special.%s: diff_n=%s" % (name, diff))
+    arrs = [np.asarray(x) for x in inputs]
+    first = 1 if plain else 2
+    if not all(np.can_cast(a.dtype, "l", "safe") for a in arrs[:first]):
+        raise _unsupported(name)
+    args = arrs[first:]
+    if name == "assoc_legendre_p" and args[0].dtype.kind == "c":
+        raise NotImplementedError("scipy.special.assoc_legendre_p: complex argument")
+    if any(a.dtype.kind not in "biuf" for a in args):
+        raise _unsupported(name)
+    try:
+        arrays = np.broadcast_arrays(*arrs)
+    except ValueError:
+        raise NotImplementedError("scipy.special.%s: incompatible broadcast shapes" % name) from None
+    shape = arrays[0].shape
+    single = all(np.can_cast(a.dtype, "f", "safe") for a in args)
+    if single and arrays[0].size:
+        raise NotImplementedError("scipy.special.%s: single precision recurrence" % name)
+    _admit_work(arrays[0].size * (len(arrays) + diff + 2) * 16, "scipy.special." + name)
+    cols = [a.ravel().tolist() for a in arrays]
+    _admit(name, _poly_work, cols)
+    out = []
+    for values in zip(*cols):
+        n = int(values[0])
+        if plain:
+            out.append(_legendre_values(n, float(values[1]), diff))
+            continue
+        m = int(values[1])
+        p = _associated(n, m, float(values[2]), norm, spherical)
+        if spherical:
+            angle = m * float(values[3])
+            if not _math.isfinite(angle):
+                out.append(complex(_NAN, _NAN))
+            else:
+                out.append(complex(p, 0) * complex(_math.cos(angle), _math.sin(angle)))
+        else:
+            out.append((p,))
+    if spherical:
+        return np.array(out, dtype="F" if single else "D").reshape(shape)
+    return np.array(out, dtype="f" if single else "d").reshape((-1, diff + 1)).T.reshape((diff + 1,) + shape)
+
+
+def legendre_p(n, z, *, diff_n=0):
+    return _legendre_family("legendre_p", (n, z), diff_n)
+
+
+def assoc_legendre_p(n, m, z, *, branch_cut=2, norm=False, diff_n=0):
+    if not np.isscalar(branch_cut) or branch_cut != 2:
+        raise NotImplementedError("scipy.special.assoc_legendre_p: only branch_cut=2 is supported")
+    return _legendre_family("assoc_legendre_p", (n, m, z), diff_n, norm)
+
+
+def sph_harm_y(n, m, theta, phi, *, diff_n=0):
+    return _legendre_family("sph_harm_y", (n, m, theta, phi), diff_n, True)
+
+
+# Gaussian quadrature. SciPy's validation, transformations and mu types.
+def _root_count(n):
+    m = int(n)
+    if n < 1 or n != m:
+        raise ValueError("n must be a positive integer.")
+    return m
+
+
+def _gauss(name, n, diagonal, offdiag, mass, symmetric, mu):
+    """Golub-Welsch quadrature. Implicit shifted QL on the Jacobi matrix,
+    accumulating only the first row of the orthogonal factor. This keeps
+    storage linear and avoids forming the dense eigenvector matrix."""
+    if n * n > _WORK_MAX:
+        raise NotImplementedError("scipy.special.%s: degree exceeds recurrence work budget" % name)
+    _admit_work(n * 96, "scipy.special." + name)
+    if not _math.isfinite(mass) or mass <= 0:
+        raise NotImplementedError("scipy.special.%s: nonfinite or underflowed weight integral" % name)
+    x = [diagonal(k) for k in range(n)]
+    e = [offdiag(k) for k in range(1, n)] + [0.0]
+    z = [1.0] + [0.0] * (n - 1)
+    work = 0
+    for left in range(n):
+        while True:
+            right = left
+            while right < n - 1 and abs(e[right]) > 2.0 ** -52 * (abs(x[right]) + abs(x[right + 1])):
+                right += 1
+            if right == left:
+                break
+            work += right - left
+            if work > _WORK_MAX:
+                raise NotImplementedError("scipy.special.%s: iteration exceeds recurrence work budget" % name)
+            shift = (x[left + 1] - x[left]) / (2 * e[left])
+            g = x[right] - x[left] + e[left] / (shift + _math.copysign(_math.hypot(shift, 1), shift))
+            s = c = 1.0
+            p = 0.0
+            for i in range(right - 1, left - 1, -1):
+                f, b = s * e[i], c * e[i]
+                r = _math.hypot(f, g)
+                if r == 0 or not _math.isfinite(r):
+                    raise NotImplementedError("scipy.special.%s: degenerate Jacobi matrix" % name)
+                e[i + 1] = r
+                s, c = f / r, g / r
+                g = x[i + 1] - p
+                t = (x[i] - g) * s + 2 * c * b
+                p = s * t
+                x[i + 1] = g + p
+                g = c * t - b
+                z[i], z[i + 1] = c * z[i] - s * z[i + 1], s * z[i] + c * z[i + 1]
+            x[left] -= p
+            e[left], e[right] = g, 0.0
+    pairs = sorted(zip(x, z))
+    roots = np.array([a for a, b in pairs], dtype=float)
+    w = np.array([mass * b * b for a, b in pairs], dtype=float)
+    if symmetric:
+        roots = (roots - roots[::-1]) / 2
+        w = (w + w[::-1]) / 2
+    return (roots, w, np.float64(mass)) if mu else (roots, w)
+
+
+def roots_hermite(n, mu=False):
+    return _gauss("roots_hermite", _root_count(n), lambda k: 0.0, lambda k: _math.sqrt(k / 2),
+                  _math.sqrt(_math.pi), True, mu)
+
+
+def roots_hermitenorm(n, mu=False):
+    return _gauss("roots_hermitenorm", _root_count(n), lambda k: 0.0, _math.sqrt,
+                  _math.sqrt(2 * _math.pi), True, mu)
+
+
+def roots_genlaguerre(n, alpha, mu=False):
+    n = _root_count(n)
+    if alpha < -1:
+        raise ValueError("alpha must be greater than -1.")
+    if alpha == -1 or not _math.isfinite(alpha):
+        raise NotImplementedError("scipy.special.roots_genlaguerre: singular alpha")
+    return _gauss("roots_genlaguerre", n, lambda k: 2 * k + alpha + 1,
+                  lambda k: _math.sqrt(k * (k + alpha)), gamma._real(alpha + 1), False, mu)
+
+
+def roots_laguerre(n, mu=False):
+    return roots_genlaguerre(n, 0.0, mu)
+
+
+def _jacobi_rule(name, n, a, b, mu):
+    # Orthonormal Jacobi recurrence. Cancel k+a+b at k=1 so that
+    # alpha+beta=-1 is regular there too.
+    ab = a + b
+    if not _math.isfinite(ab) or ab > 1000 or ab <= -2:
+        raise NotImplementedError("scipy.special.%s: parameters require logarithmic weight scaling" % name)
+    mass = 2.0 ** (ab + 1) * _beta(a + 1, b + 1)
+
+    def diagonal(k):
+        if k == 0:
+            return (b - a) / (2 + ab)
+        return (b * b - a * a) / ((2 * k + ab) * (2 * k + ab + 2))
+
+    def offdiag(k):
+        t = 2 * k + ab
+        fac = 1 if k == 1 else k * (k + ab) / (t - 1)
+        return 2 / t * _math.sqrt((k + a) * (k + b) / (t + 1) * fac)
+
+    return _gauss(name, n, diagonal, offdiag, mass, a == b, mu)
+
+
+def roots_jacobi(n, alpha, beta, mu=False):
+    n = _root_count(n)
+    if alpha <= -1 or beta <= -1:
+        raise ValueError("alpha and beta must be greater than -1.")
+    if alpha == beta == 0:
+        return roots_legendre(n, mu)
+    if alpha == beta == -0.5:
+        return roots_chebyt(n, mu)
+    return _jacobi_rule("roots_jacobi", n, alpha, beta, mu)
+
+
+def roots_gegenbauer(n, alpha, mu=False):
+    n = _root_count(n)
+    if alpha < -0.5:
+        raise ValueError("alpha must be greater than -0.5.")
+    if alpha == -0.5:
+        raise NotImplementedError("scipy.special.roots_gegenbauer: singular alpha")
+    if alpha == 0:
+        return roots_chebyt(n, mu)
+    return _jacobi_rule("roots_gegenbauer", n, alpha - 0.5, alpha - 0.5, mu)
+
+
+def roots_sh_jacobi(n, p1, q1, mu=False):
+    if p1 - q1 <= -1 or q1 <= 0:
+        raise ValueError("(p - q) must be greater than -1, and q must be greater than 0.")
+    x, w, mass = roots_jacobi(n, p1 - q1, q1 - 1, True)
+    # The shift x -> (1+x)/2 magnifies eigenvalue errors near -1.
+    # Take a Newton step there, evaluating the reflected polynomial
+    # near +1 where the recurrence in differences is most accurate.
+    a, b = q1 - 1, p1 - q1
+    degree = len(x)
+    for i, t in enumerate(x.tolist()):
+        if t >= 0:
+            break
+        y = _jacobi(degree, a, b, -t)
+        dy = 0.5 * (degree + p1) * _jacobi(degree - 1, a + 1, b + 1, -t)
+        if dy == 0 or not _math.isfinite(y) or not _math.isfinite(dy):
+            raise NotImplementedError("scipy.special.roots_sh_jacobi: ill-conditioned Newton correction")
+        x[i] = t + y / dy
+    scale = 2.0 ** p1
+    result = ((x + 1) / 2, w / scale)
+    return result + (mass / scale,) if mu else result
+
+
+def roots_legendre(n, mu=False):
+    """Gauss-Legendre nodes and weights on [-1, 1]."""
+    n = _root_count(n)
+    if n * n > _WORK_MAX:
+        raise NotImplementedError("scipy.special.roots_legendre: degree exceeds recurrence work budget")
+    _admit_work(n * 16, "scipy.special.roots_legendre")
+    x, w = np.empty(n), np.empty(n)
+    for i in range((n + 1) // 2):
+        # DLMF 18.16: start Newton at the leading cosine estimate,
+        # evaluate P_n and P'_n together, and exploit reflection symmetry.
+        t = 0.0 if 2 * i + 1 == n else _math.cos(_math.pi * (i + 0.75) / (n + 0.5))
+        previous = 2.0
+        while True:
+            a, b = 1.0, t
+            for k in range(1, n):
+                a, b = b, ((2 * k + 1) * t * b - k * a) / (k + 1)
+            d = n * (a - t * b) / (1 - t * t)
+            delta = b / d
+            if abs(delta) <= 2e-16 or t - delta == previous:
+                break
+            if abs(delta) >= abs(previous - t):
+                raise NotImplementedError("scipy.special.roots_legendre: Newton iteration lost precision")
+            previous, t = t, t - delta
+        x[i], x[n - 1 - i] = -t, t
+        w[i] = w[n - 1 - i] = 2 / ((1 - t * t) * d * d)
+    return (x, w, 2.0) if mu else (x, w)
+
+
+def roots_sh_legendre(n, mu=False):
+    x, w = roots_legendre(n)
+    result = ((x + 1) / 2, w / 2)
+    return result + (1.0,) if mu else result
+
+
+def roots_chebyt(n, mu=False):
+    n = _root_count(n)
+    _admit_work(n * 48, "scipy.special.roots_chebyt")
+    angles = np.arange(1 - n, n, 2) / (2 * n)
+    x = np.array([_S._sinpi(t) for t in angles.tolist()])
+    w = np.full(n, _math.pi / n)
+    return (x, w, _math.pi) if mu else (x, w)
+
+
+def roots_chebyu(n, mu=False):
+    n = _root_count(n)
+    _admit_work(n * 48, "scipy.special.roots_chebyu")
+    t = np.arange(n, 0, -1) * _math.pi / (n + 1)
+    x = np.cos(t)
+    w = _math.pi * np.sin(t) ** 2 / (n + 1)
+    return (x, w, _math.pi / 2) if mu else (x, w)
+
+
+def roots_chebyc(n, mu=False):
+    x, w = roots_chebyt(n)
+    return (2 * x, 2 * w, 2 * _math.pi) if mu else (2 * x, 2 * w)
+
+
+def roots_chebys(n, mu=False):
+    x, w = roots_chebyu(n)
+    return (2 * x, 2 * w, _math.pi) if mu else (2 * x, 2 * w)
+
+
+def roots_sh_chebyt(n, mu=False):
+    result = roots_chebyt(n, mu)
+    return ((result[0] + 1) / 2,) + result[1:]
+
+
+def roots_sh_chebyu(n, mu=False):
+    x, w = roots_chebyu(n)
+    result = ((x + 1) / 2, w / 4)
+    return result + (np.float64(_math.pi / 8),) if mu else result
 
 
 # ------------------------------------------------------------------ binomial coefficients, factorials

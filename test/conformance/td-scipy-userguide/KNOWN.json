@@ -261,30 +261,6 @@
         "warnings": []
       }
     },
-    "special-bessel-zero": {
-      "reason": "Missing scipy.special.jn_zeros.",
-      "observed": {
-        "error": {
-          "class": "AttributeError",
-          "message": "module 'scipy.special' has no attribute 'jn_zeros': scipy.special.jn_zeros is not in Sagebrush yet (to find what is: sagebrush --search jn_zeros --mode python, or the search box)",
-          "phase": "expression"
-        },
-        "id": "special-bessel-zero",
-        "warnings": []
-      }
-    },
-    "special-drumhead": {
-      "reason": "Missing scipy.special.jn_zeros.",
-      "observed": {
-        "error": {
-          "class": "AttributeError",
-          "message": "module 'scipy.special' has no attribute 'jn_zeros': scipy.special.jn_zeros is not in Sagebrush yet (to find what is: sagebrush --search jn_zeros --mode python, or the search box)",
-          "phase": "setup"
-        },
-        "id": "special-drumhead",
-        "warnings": []
-      }
-    },
     "special-sici": {
       "reason": "Missing scipy.special.sici.",
       "observed": {
@@ -294,18 +270,6 @@
           "phase": "expression"
         },
         "id": "special-sici",
-        "warnings": []
-      }
-    },
-    "special-hankel-kernel": {
-      "reason": "Missing scipy.special.hankel1.",
-      "observed": {
-        "error": {
-          "class": "AttributeError",
-          "message": "module 'scipy.special' has no attribute 'hankel1': scipy.special.hankel1 is not in Sagebrush yet (to find what is: sagebrush --search hankel1 --mode python, or the search box)",
-          "phase": "expression"
-        },
-        "id": "special-hankel-kernel",
         "warnings": []
       }
     }
