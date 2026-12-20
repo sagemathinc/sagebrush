@@ -9108,7 +9108,7 @@ def _find_root(f, a, b, xtol, rtol, maxiter, full_output, imaginary_tolerance):
             raise RuntimeError("f appears to have no zero on the interval")
         fa = sign * v
     if a == b and fa == 0:
-        raise ZeroDivisionError("float division by zero")
+        raise ZeroDivisionError("division by zero")
     from operator import index
     maxiter = index(maxiter)
     if xtol <= 0:
