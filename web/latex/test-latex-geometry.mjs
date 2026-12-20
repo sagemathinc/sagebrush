@@ -116,6 +116,23 @@ const LETTER = [614.295, 794.96999], A4 = [597.50787, 845.04684];
     ["a class option geometry knows (a3paper)", "article", "a3paper", "\\usepackage{geometry}", 845.04684, 1195.01575, 591.5302, 836.50737, 54.48833, 71.13336],
     ["ex at 11pt, includemp", "article", "11pt", "\\usepackage[margin=10ex,includemp]{geometry}", 614.295, 794.96999, 451.00362, 700.6786, -25.1243, -25.1243],
     ["geometry's paper, the class's marginal notes", "report", "a4paper,twoside", "\\usepackage[includemp,paper=letterpaper]{geometry}", 614.295, 794.96999, 308.00462, 556.47656, 1.44614, 23.12738],
+    // (round 2: a text dimension over a total one, whichever comes first; values on paper names; the class's options
+    //  with a value, its landscape against a paper's dimensions, the marginal notes' 144pt, ignore*, reset)
+    ["a text width over an earlier total", "article", "", "\\usepackage[a4paper,total={16cm,24cm}]{geometry}\\geometry{textwidth=14cm}", 597.50787, 845.04684, 398.33858, 682.86613, 27.31465, -7.3977],
+    ["a text width over a later total", "article", "", "\\usepackage[textwidth=14cm,total={16cm,24cm}]{geometry}", 614.295, 794.96999, 398.33858, 682.86613, 35.70822, -27.42847],
+    ["a text height over a later total", "article", "", "\\usepackage[textheight=20cm,total={16cm,24cm}]{geometry}", 614.295, 794.96999, 455.24408, 569.05511, 7.25546, 18.09595],
+    ["a4paper=true", "article", "", "\\usepackage[a4paper=true,margin=2cm]{geometry}", 597.50787, 845.04684, 483.69687, 731.23584, -15.36449, -15.36449],
+    ["a class option with a value isn't geometry's", "article", "margin=2cm", "\\usepackage{geometry}", 614.295, 794.96999, 430.00462, 556.47656, 19.8752, 23.12738],
+    ["the class's landscape, a paper by its dimensions: not turned", "article", "landscape", "\\usepackage[paperwidth=20cm,paperheight=30cm,margin=2cm]{geometry}", 569.05511, 853.58267, 455.24411, 739.77167, -15.36449, -15.36449],
+    ["the class's landscape, a named paper: turned", "article", "landscape", "\\usepackage[a4paper,margin=2cm]{geometry}", 845.04684, 597.50787, 731.23584, 483.69687, -15.36449, -15.36449],
+    ["geometry's landscape after the paper's dimensions", "article", "", "\\usepackage[paperwidth=20cm,paperheight=30cm,landscape,margin=2cm]{geometry}", 853.58267, 569.05511, 739.77167, 455.24411, -15.36449, -15.36449],
+    ["geometry's landscape before them", "article", "", "\\usepackage[landscape,paperwidth=20cm,paperheight=30cm,margin=2cm]{geometry}", 853.58267, 569.05511, 739.77167, 455.24411, -15.36449, -15.36449],
+    ["includeall in landscape a4: the marginal notes at most 144pt", "article", "landscape,a4paper", "\\usepackage[margin=1in,includeall]{geometry}", 845.04684, 597.50787, 545.50687, 385.9679, 0.0, 37.0],
+    ["includeall in landscape letter", "article", "landscape", "\\usepackage[margin=1in,includeall]{geometry}", 794.96999, 614.295, 495.43001, 402.75502, 0.0, 37.0],
+    ["ignoremp after includeall", "article", "", "\\usepackage[margin=2cm,includeall,ignoremp]{geometry}", 614.295, 794.96999, 500.484, 614.15898, -15.36449, 21.63551],
+    ["reset, then scale", "article", "", "\\usepackage[margin=2cm]{geometry}\\geometry{reset,scale=.8}", 614.295, 794.96999, 491.43787, 635.97841, -10.84143, -8.67337],
+    ["reset keeps the class's a4paper", "article", "a4paper", "\\usepackage[margin=2cm]{geometry}\\geometry{reset,scale=.8}", 597.50787, 845.04684, 478.00812, 676.04005, -12.52011, -4.6673],
+    ["reset drops geometry's own a4paper", "article", "", "\\usepackage[a4paper,margin=2cm]{geometry}\\geometry{reset,scale=.8}", 614.295, 794.96999, 491.43787, 635.97841, -10.84143, -8.67337],
   ];
   for (const [what, cls, opt, pre, pw, ph, tw, th, osm, top] of rows) {
     const p = page(pre, cls, opt);

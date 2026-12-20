@@ -58,7 +58,7 @@ export function pageOf(cls, clsOpt, geom) {
   //  margin half the rest (one-sided) or 2/5 of it (two-sided), less 1in; head and foot shared above and below; each
   //  to whole points, as TeX's values are. AMS: 360pt wide, centred.
   const cw = (w) => ams ? 360 : Math.min(base, Math.trunc(w - 2 * IN));
-  const mpw = (w, tw, s2) => ams ? 90 : Math.trunc((s2 ? 0.6 : 0.5) * (w - tw) - hf[3] - (s2 ? 0.4 : 0.8) * IN);
+  const mpw = (w, tw, s2) => ams ? 90 : Math.min(144, Math.trunc((s2 ? 0.6 : 0.5) * (w - tw) - hf[3] - (s2 ? 0.4 : 0.8) * IN));
   // (the class's marginal note width, set on its own paper: geometry's includemp counts it)
   const cpw = pw, cs2 = side2;
   let tw = cw(pw), left, th, top;
@@ -69,29 +69,35 @@ export function pageOf(cls, clsOpt, geom) {
     left = IN + Math.trunc((side2 ? 0.4 : 0.5) * (pw - tw) - IN);
     top = IN + Math.trunc((ph - 2 * IN - th - hf[0] - hf[1] - hf[2]) / 2) + hf[0] + hf[1];
   }
-  const g = geom ? keyvals(co.join(",") + "," + geom.join(",")) : null;
+  const g = geom ? keyvals(geom.join(",")) : null;
   if (g) {
-    // ---- geometry: its options in order, the class's first (a global option is geometry's too), a later one over an
-    //  earlier; a Boolean as true, =true or =false
-    const s = { L: null, R: null, T: null, B: null, W: null, H: null, TW: null, TH: null, hs: null, vs: null, hr: null, vr: null, head: false, foot: false, mp: false, pass: false, hh: hf[0], hsep: hf[1], fskip: hf[2], mpsep: hf[3], mpw: null };
-    let size = null;
+    // ---- geometry: its options in order, a later one over an earlier, a Boolean as true, =true or =false; the class's
+    //  options without a value first (a global option is geometry's too: a paper, twoside), and reset back to them. A
+    //  named paper keeps the class's landscape; one given by its dimensions doesn't; geometry's own landscape turns the
+    //  page last
     const L = (v) => (v == null ? null : len(v, pt)), on = (v) => v == null || v === "true";
-    for (const [key, v] of g) {
+    const step = (s, key, v) => {
       let m;
       switch (key) {
-        case "landscape": land = on(v); break;
-        case "portrait": land = !on(v); break;
-        case "twoside": side2 = on(v); break;
+        case "landscape": s.land = on(v); break;
+        case "portrait": s.land = !on(v); break;
+        case "twoside": s.two = on(v); break;
+        case "oneside": s.two = !on(v); break;
         case "pass": s.pass = on(v); break;
         case "includehead": s.head = on(v); break;
         case "includefoot": s.foot = on(v); break;
         case "includeheadfoot": s.head = s.foot = on(v); break;
         case "includemp": s.mp = on(v); break;
         case "includeall": s.head = s.foot = s.mp = on(v); break;
-        case "paper": case "papername": if (PAPER[String(v).replace(/paper$/, "")] && /paper$/.test(v)) size = PAPER[String(v).replace(/paper$/, "")].map((x) => x * MM); break;
-        case "paperwidth": size = [L(v) ?? (size ?? [pw])[0], (size ?? [0, ph])[1]]; break;
-        case "paperheight": size = [(size ?? [pw])[0], L(v) ?? (size ?? [0, ph])[1]]; break;
-        case "papersize": { const [w, h] = two(v).map(L); if (w && h) size = [w, h]; break; }
+        case "ignorehead": if (on(v)) s.head = false; break;
+        case "ignorefoot": if (on(v)) s.foot = false; break;
+        case "ignoreheadfoot": if (on(v)) s.head = s.foot = false; break;
+        case "ignoremp": if (on(v)) s.mp = false; break;
+        case "ignoreall": if (on(v)) s.head = s.foot = s.mp = false; break;
+        case "paper": case "papername": if ((m = /^(\w+)paper$/.exec(v ?? "")) && PAPER[m[1]]) { s.size = PAPER[m[1]].map((x) => x * MM); s.named = true; } break;
+        case "paperwidth": s.size = [L(v) ?? s.size[0], s.size[1]]; s.named = false; break;
+        case "paperheight": s.size = [s.size[0], L(v) ?? s.size[1]]; s.named = false; break;
+        case "papersize": { const [w, h] = two(v).map(L); if (w && h) { s.size = [w, h]; s.named = false; } break; }
         case "margin": [s.L, s.T] = two(v).map(L); s.R = s.L; s.B = s.T; break;
         case "hmargin": [s.L, s.R] = two(v).map(L); break;
         case "vmargin": [s.T, s.B] = two(v).map(L); break;
@@ -116,12 +122,18 @@ export function pageOf(cls, clsOpt, geom) {
         case "footskip": case "foot": s.fskip = L(v) ?? s.fskip; break;
         case "marginparwidth": case "marginpar": s.mpw = L(v); break;
         case "marginparsep": s.mpsep = L(v) ?? s.mpsep; break;
-        default: if (v == null && (m = /^(\w+)paper$/.exec(key)) && PAPER[m[1]]) size = PAPER[m[1]].map((x) => x * MM);
+        default: if (on(v) && (m = /^(\w+)paper$/.exec(key)) && PAPER[m[1]]) { s.size = PAPER[m[1]].map((x) => x * MM); s.named = true; }
       }
-    }
+    };
+    const base = { L: null, R: null, T: null, B: null, W: null, H: null, TW: null, TH: null, hs: null, vs: null, hr: null, vr: null, head: false, foot: false, mp: false, pass: false, hh: hf[0], hsep: hf[1], fskip: hf[2], mpsep: hf[3], mpw: null, size: PAPER.letter.map((x) => x * MM), named: true, land: false, two: side2 };
+    for (const o of co) if (o && !o.includes("=") && o !== "landscape" && o !== "portrait") step(base, o, null);
+    let s = { ...base };
+    for (const [key, v] of g) { if (key === "reset") { if (on(v)) s = { ...base }; } else step(s, key, v); }
+    side2 = s.two;
     if (!s.pass) {
-      if (size) [pw, ph] = size; else [pw, ph] = PAPER[paper].map((x) => x * MM);
-      if (land) [pw, ph] = [ph, pw];
+      [pw, ph] = s.size;
+      if (s.named && land) [pw, ph] = [ph, pw];
+      if (s.land) [pw, ph] = [ph, pw];
       // (one side's two margins and its total body (text, and the head and foot or the marginal notes included): both
       //  margins over a body given; a body given, or a scale, and the margins from it at the ratio; one margin alone and
       //  a ratio given, the other from it; one margin alone, the other the default scale's (0.7) margin times the
@@ -138,8 +150,8 @@ export function pageOf(cls, clsOpt, geom) {
         return [0.7 * P, 0.3 * P * r];
       };
       const mp = s.mp ? (s.mpw ?? mpw(cpw, cw(cpw), cs2)) + s.mpsep : 0, hd = s.head ? s.hh + s.hsep : 0, ft = s.foot ? s.fskip : 0;
-      const [tot, l] = side(pw, s.L, s.R, s.TW ?? (s.W != null ? s.W + mp : null), s.hs, s.hr ?? (side2 ? 0.4 : 0.5), s.hr);
-      const [totH, t] = side(ph, s.T, s.B, s.TH ?? (s.H != null ? s.H + hd + ft : null), s.vs, s.vr ?? 0.4, s.vr);
+      const [tot, l] = side(pw, s.L, s.R, s.W != null ? s.W + mp : s.TW, s.hs, s.hr ?? (side2 ? 0.4 : 0.5), s.hr);
+      const [totH, t] = side(ph, s.T, s.B, s.H != null ? s.H + hd + ft : s.TH, s.vs, s.vr ?? 0.4, s.vr);
       tw = tot - mp; left = l; th = totH - hd - ft; top = t + hd;
     }
   }
