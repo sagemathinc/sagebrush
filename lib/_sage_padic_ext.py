@@ -1479,6 +1479,67 @@ class PolynomialRing_padic_:
         return Polynomial_padic(self, [self._base(x)])
 
 
+
+class _NewtonPolygon:
+    """Lower convex hull of the valuations of a p-adic polynomial."""
+
+    def __init__(self, f):
+        hull = []
+        for i, c in enumerate(f._c):
+            if c is None or c._x.is_exact_zero():
+                continue
+            y = c.valuation()
+            # Include lower bounds for unknown coefficients. If one is a
+            # vertex, its actual height (possibly infinity) matters.
+            while len(hull) >= 2:
+                a, u = hull[-2]
+                b, v = hull[-1]
+                if (v - u) * (i - b) < (y - v) * (b - a):
+                    break
+                hull.pop()
+            hull.append((_sa().Integer(i), y))
+        if not hull:
+            raise IndexError("no finite vertex")
+        if any(f._c[i].is_zero() for i, _ in hull):
+            raise PrecisionError("the precision does not determine the lower hull")
+        self._vertices = hull
+
+    def __repr__(self):
+        n = len(self._vertices)
+        return "Finite Newton polygon with %d %s: %s" % (
+            n, "vertex" if n == 1 else "vertices", ", ".join(map(str, self._vertices)))
+
+    def __eq__(self, other):
+        return isinstance(other, _NewtonPolygon) and self._vertices == other._vertices
+
+    def vertices(self, copy=True):
+        """Vertices from left to right."""
+        return list(self._vertices)
+
+    def last_slope(self):
+        """The final ray of a finite polygon is vertical."""
+        return _sa().infinity
+
+    def slopes(self, repetition=True):
+        """Edge slopes, repeated according to their horizontal lengths."""
+        out = []
+        for (a, u), (b, v) in zip(self._vertices, self._vertices[1:]):
+            out.extend([_sa().QQ(v - u) / (b - a)] * (b - a if repetition else 1))
+        return out
+
+    def __call__(self, x):
+        """Height at a rational abscissa, infinity outside the polygon."""
+        x = _sa().QQ(x)
+        a, u = self._vertices[0]
+        if x == a:
+            return _sa().QQ(u)
+        for b, v in self._vertices[1:]:
+            if a < x <= b:
+                return u + (x - a) * (v - u) / (b - a)
+            a, u = b, v
+        return _sa().infinity
+
+
 class Polynomial_padic:
     """A polynomial over Qp or Zp: coefficients p-adic numbers, or None for
     an exact zero (a coefficient no operation produced, as Sage omits it).
@@ -1600,6 +1661,14 @@ class Polynomial_padic:
     def leading_coefficient(self):
         """The coefficient of x^degree() (0 for degree -1)."""
         return self[self._top()] if self._top() >= 0 else self._R._base(0)
+
+    def newton_polygon(self):
+        """The lower convex hull of the coefficient valuations."""
+        return _NewtonPolygon(self)
+
+    def newton_slopes(self, repetition=True):
+        """Root valuations, the negatives of the Newton polygon slopes."""
+        return [-s for s in self.newton_polygon().slopes(repetition)]
 
     def is_eisenstein(self, secure=False):
         """Whether the polynomial is Eisenstein: the leading coefficient
