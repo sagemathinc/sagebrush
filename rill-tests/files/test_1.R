@@ -21,7 +21,8 @@ endsWith(x, c(".txt", ".csv", ".txt"))
 dirname(x) == tempdir()
 dirname(tempfile("x", tmpdir = c("/a", "/b")))
 dirname(tempfile(tmpdir = ""))
-startsWith(basename(tempfile("")), "")
+startsWith(basename(tempfile("ab")), "ab")
+nchar(basename(tempfile("", tmpdir = "/q"))) > 0
 names(tempfile(c(a = "x")))
 x[1] == x[3]
 
@@ -61,3 +62,31 @@ dirname("~") == dirname(h)
 dirname("~/x") == h
 path.expand(character(0))
 names(path.expand(c(a = "~")))
+
+#-- tempfile-na-limit-order
+e <- function(expr) tryCatch(expr, error = function(e) conditionMessage(e))
+startsWith(basename(tempfile(NA_character_)), "NA")
+dirname(tempfile(tmpdir = NA_character_))
+endsWith(tempfile(fileext = NA_character_), "NA")
+x <- paste(rep("x", 4096), collapse = "")
+e(nchar(tempfile(x)))
+e(nchar(tempfile(tmpdir = x)))
+e(nchar(tempfile(fileext = x)))
+e(tempfile(character(0), 1))
+e(tempfile("s", character(0), 1))
+e(tempfile(character(0), character(0)))
+
+#-- tempdir-check
+e <- function(expr) tryCatch(expr, error = function(e) conditionMessage(e))
+e(tempdir(check = NA) == tempdir())
+e(tempdir(check = logical(0)) == tempdir())
+e(tempdir(check = c(TRUE, FALSE)) == tempdir())
+tempdir(check = "TRUE") == tempdir()
+tempdir(check = 2) == tempdir()
+
+#-- home-empty
+Sys.setenv(HOME = "")
+dirname("~")
+basename("~")
+path.expand("~/x")
+path.expand("~")

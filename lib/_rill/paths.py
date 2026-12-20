@@ -51,89 +51,144 @@ def _session_tempdir(sess):
     return d
 
 
-def _strings(v, empty, invalid, call):
-    """A character argument of tempfile(): R's message when it is empty, and when it isn't strings (NA included)."""
-    if not isinstance(v, RVector) or v.type != "character" or any(e is None for e in v.data):
+def _width(*groups):
+    """The bytes per character CPython stores the widest of these strings with (1, 2 or 4): a result built from them
+    takes at most that per character."""
+    from .base import _char_bytes
+    w = 1
+    for g in groups:
+        for s in g:
+            if s and not s.isascii():
+                w = max(w, _char_bytes(s))
+    return w
+
+
+def _reserve(n, chars, width):
+    """The reservation for n new strings of `chars` characters in all, at `width` bytes each, taken before any is
+    built (design/rill.md §8.5)."""
+    return mem.reserve(n, "character", extra_bytes=chars * width)
+
+
+def _check_type(v, invalid, call):
+    """A character argument of tempfile(): R's error when it isn't strings (a logical NA among them); an NA string
+    is the text "NA", as R makes it (R 4.5.3: tempfile(NA_character_) is "…/NA…")."""
+    if not isinstance(v, RVector) or v.type != "character":
         raise RError(invalid, call)
-    if not v.data:
-        raise RError(empty, call)
-    return v.data
+    return ["NA" if e is None else e for e in v.data]
 
 
-def _result(strings):
-    with mem.reserve(len(strings), "character", extra_bytes=sum(len(s) for s in strings if s is not None)):
-        return RVector("character", strings)
+def _flag(v, call):
+    """tempdir()'s check, coerced to one logical as R does (R 4.5.3: NA or logical(0) is "NA in coercion to
+    boolean", two values "'length = 2' in coercion to 'logical(1)'")."""
+    if not isinstance(v, RVector) or len(v.data) != 1:
+        if isinstance(v, RVector) and len(v.data) > 1:
+            raise RError("'length = %d' in coercion to 'logical(1)'" % len(v.data), call)
+        raise RError("NA in coercion to boolean", call)
+    e = v.data[0]
+    if e is None or (v.type == "double" and e != e) or \
+            (v.type == "character" and e not in ("TRUE", "FALSE", "T", "F", "true", "false", "True", "False")):
+        raise RError("NA in coercion to boolean", call)
+    if v.type not in ("logical", "integer", "double", "character"):
+        raise RError("NA in coercion to boolean", call)
 
 
 def tempdir(sess, call, args):
-    """tempdir(check = FALSE): the session's temporary directory (check is accepted, R 4.5.3: tempdir(1) is it)."""
+    """tempdir(check = FALSE): the session's temporary directory; check is coerced to one logical, as R does."""
+    check = _arg(args, "check")
+    if check is not MISSING:
+        _flag(check, call)
     return RVector("character", [_session_tempdir(sess)])
+
+
+# (R 4.5.3 refuses a name whose directory, pattern and extension come to more than this many characters: its path
+# buffer, less the random part)
+_NAME_LIMIT = 4080
 
 
 def tempfile(sess, call, args):
     """tempfile(pattern = "file", tmpdir = tempdir(), fileext = ""): a new name in tmpdir for each element of the
-    longest argument, the others recycled; nothing is created."""
+    longest argument, the others recycled; nothing is created. R checks the three arguments' types first, then that
+    none is empty."""
     pattern, tmpdir, fileext = _arg(args, "pattern"), _arg(args, "tmpdir"), _arg(args, "fileext")
-    pats = ["file"] if pattern is MISSING else _strings(pattern, "no 'pattern'", "invalid filename pattern", call)
-    dirs = [_session_tempdir(sess)] if tmpdir is MISSING else \
-        _strings(tmpdir, "no 'tempdir'", "invalid 'tempdir' value", call)
-    exts = [""] if fileext is MISSING else _strings(fileext, "no 'fileext'", "invalid file extension", call)
+    pats = ["file"] if pattern is MISSING else _check_type(pattern, "invalid filename pattern", call)
+    dirs = [_session_tempdir(sess)] if tmpdir is MISSING else _check_type(tmpdir, "invalid 'tempdir' value", call)
+    exts = [""] if fileext is MISSING else _check_type(fileext, "invalid file extension", call)
+    for got, empty in ((pats, "no 'pattern'"), (dirs, "no 'tempdir'"), (exts, "no 'fileext'")):
+        if not got:
+            raise RError(empty, call)
     n = max(len(pats), len(dirs), len(exts))
-    with mem.reserve(n, "character", extra_bytes=n * (max(map(len, dirs)) + max(map(len, pats)) +
-                                                     max(map(len, exts)) + 14)):
+    # (each name's length, summed without building it: its own pattern, directory and extension)
+    chars = 0
+    for i in range(n):
+        k = len(dirs[i % len(dirs)]) + len(pats[i % len(pats)]) + len(exts[i % len(exts)])
+        if k > _NAME_LIMIT:
+            raise RError("temporary name too long", call)
+        chars += k + 13
+    with _reserve(n, chars, _width(pats, dirs, exts)):
         out = [dirs[i % len(dirs)] + "/" + pats[i % len(pats)] + "".join(_rng.choice(_HEX) for _ in range(12)) +
                exts[i % len(exts)] for i in range(n)]
         return RVector("character", out)
 
 
-def _character_paths(v, call):
-    """basename()'s and dirname()'s argument: strings (NA kept), or R's error; names and other attributes go."""
+def _character_paths(v, call, message="a character vector argument expected"):
+    """A path argument: strings (NA kept), or R's error; names and other attributes go."""
     if not isinstance(v, RVector) or v.type != "character":
-        raise RError("a character vector argument expected", call)
+        raise RError(message, call)
     return v.data
+
+
+def _expanded(sess, paths):
+    """The reservation for paths with `~` expanded (their characters, and HOME's for each that starts with `~`),
+    taken before any string is built."""
+    home = _home(sess)
+    chars = sum(len(p) + (len(home) if p.startswith("~") else 0) for p in paths if p is not None)
+    return _reserve(len(paths), chars, _width([p for p in paths if p is not None], [home]))
 
 
 def basename(sess, call, args):
     """basename(path): the part after the last `/`, trailing slashes removed first, and `~` expanded (R 4.5.3:
     basename("a/b//c//") is "c", basename("/") is "")."""
-    out = []
-    for p in _character_paths(_arg(args, "path"), call):
-        if p is None:
-            out.append(None)
-            continue
-        p = _expand(sess, p).rstrip("/")
-        out.append(p[p.rfind("/") + 1:])
-    return _result(out)
+    paths = _character_paths(_arg(args, "path"), call)
+    with _expanded(sess, paths):
+        out = []
+        for p in paths:
+            if p is None:
+                out.append(None)
+                continue
+            p = _expand(sess, p).rstrip("/")
+            out.append(p[p.rfind("/") + 1:])
+        return RVector("character", out)
 
 
 def dirname(sess, call, args):
-    """dirname(path): the part before the last `/`, trailing slashes removed from the path and from that part, `~`
-    expanded; "." with no `/`, "/" for the root (R 4.5.3: dirname("//a//b") is "//a", dirname("///a") is "/",
-    dirname("") is "")."""
-    out = []
-    for p in _character_paths(_arg(args, "path"), call):
-        if p is None or p == "":
-            out.append(p)
-            continue
-        p = _expand(sess, p)
-        stripped = p.rstrip("/")
-        if not stripped:
-            out.append("/")
-            continue
-        k = stripped.rfind("/")
-        if k < 0:
-            out.append(".")
-            continue
-        out.append(stripped[:k].rstrip("/") or "/")
-    return _result(out)
+    """dirname(path): `~` expanded, then the part before the last `/`, trailing slashes removed from the path and
+    from that part; "." with no `/`, "/" for the root (R 4.5.3: dirname("//a//b") is "//a", dirname("///a") is "/",
+    dirname("") is "", and so is dirname("~") with HOME "")."""
+    paths = _character_paths(_arg(args, "path"), call)
+    with _expanded(sess, paths):
+        out = []
+        for p in paths:
+            if p is None:
+                out.append(None)
+                continue
+            p = _expand(sess, p)
+            if p == "":
+                out.append("")
+                continue
+            stripped = p.rstrip("/")
+            if not stripped:
+                out.append("/")
+                continue
+            k = stripped.rfind("/")
+            out.append("." if k < 0 else (stripped[:k].rstrip("/") or "/"))
+        return RVector("character", out)
 
 
 def path_expand(sess, call, args):
     """path.expand(path): a leading `~` as HOME (the session's), NA kept, names gone."""
-    v = _arg(args, "path")
-    if not isinstance(v, RVector) or v.type != "character":
-        raise RError("invalid 'path' argument", call)
-    return _result([_expand(sess, p) for p in v.data])
+    paths = _character_paths(_arg(args, "path"), call, "invalid 'path' argument")
+    with _expanded(sess, paths):
+        return RVector("character", [_expand(sess, p) for p in paths])
 
 
 ENTRIES = {"tempfile": tempfile, "tempdir": tempdir, "basename": basename, "dirname": dirname,
