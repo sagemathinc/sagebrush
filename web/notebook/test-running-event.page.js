@@ -4,6 +4,7 @@
 import { W, N, H, IP, imageFolder, saveImage, createNotebook, WorkerKernel, analyzeCell, analysisToWire } from "./all.js";
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const reopenRuns = ["rerunReopened", "rerunOpening"];
 const pendingEdits = ["blankPaste", "blankMove", "blankFigures"];
 
 window.run = async () => {
@@ -32,8 +33,8 @@ window.run = async () => {
     late[action] = await leftDuringRunAll(w, (id, doc) => new W.IdbStore(w.main, id, doc), action);
   for (const action of pendingEdits)
     late[action + "MissedTag"] = await leftDuringRunAll(w, (id, doc) => new W.IdbStore(w.main, id, doc), action, true);
-  for (const action of ["leaveTwice", "stay", "committing", "queuedEdit", "downstream", "editAssignment",
-    "editOther", "runOther", "rerunAway", "move", "insertAway", "recover", "retry", "discard", "editDone", "modeDone"])
+  for (const action of ["leaveTwice", "stay", "committing", "queuedEdit", "downstream", "editAssignment", "deleteAssignment",
+    "editOther", "runOther", "rerunAway", ...reopenRuns, "move", "insertAway", "recover", "retry", "discard", "editDone", "modeDone"])
     late[action] = await completeRun((id, doc) => new W.IdbStore(w.main, id, doc), action);
   await w.activateJournal();
   const hdb = await W.openHistoryDb();
@@ -168,6 +169,7 @@ window.run = async () => {
   const journal = (id, doc) => new Kit.JournalStore(w.main, hdb, id, doc, H);
   for (const action of ["unnumbered", "oldCount", "parkPython"])
     late[action] = await completeRun(journal, action);
+  for (const action of reopenRuns) late[action + "Journal"] = await completeRun(journal, action);
   late.journal = await leftDuringRunAll(w, journal, "superseded");
   late.opened = await leftDuringRunAll(w, journal, "opened");
   late.refused = await leftDuringRunAll(w, journal, "refused");
@@ -551,8 +553,10 @@ async function lateCell(w, action) {
 async function completeRun(make, action) {
   const id = crypto.randomUUID(), root = document.body.appendChild(document.createElement("div"));
   const rerun = ["leaveTwice", "stay", "committing"].includes(action);
-  const departure = ["editOther", "runOther", "rerunAway"].includes(action);
-  const editAssignment = action === "editAssignment", downstream = action === "downstream" || editAssignment;
+  const reopenRun = reopenRuns.includes(action);
+  const departure = reopenRun || ["editOther", "runOther", "rerunAway"].includes(action);
+  const editAssignment = action === "editAssignment", deleteAssignment = action === "deleteAssignment";
+  const downstream = action === "downstream" || editAssignment || deleteAssignment;
   const queued = action === "queuedEdit", python = action === "parkPython";
   const reactive = ["unnumbered", "oldCount", "parkPython", "move", "insertAway"].includes(action);
   const mode = downstream ? "gnur" : python ? "python" : "r";
@@ -585,14 +589,17 @@ async function completeRun(make, action) {
     out.copy = (await copy.loadRecord()).cells[0];
     await copy.release?.();
   });
-  const leave = async () => {
+  const leave = async (heldSave) => {
     const prev = nb.store;
     nb.detach();
     nb.setKernel({ on() {} }, { stale: false });
     nb.load({ id: "other", mode: "python", cells: [] });
+    // Let the held save and queued edit drain before releasing the journal writer.
+    heldSave?.resolve();
+    if (reopenRun && prev.journaled) await nb.saved();
     await prev.release?.();
   };
-  const reopen = async () => { nb.setKernel(k, { stale: false }); await nb.attach(make(id)); };
+  const reopen = async (writer = make(id)) => { nb.setKernel(k, { stale: false }); await nb.attach(writer); };
   const runCell = async (i, text) => {
     const next = sent.promise, run = nb.run(nb.cells()[i]), sink = await next;
     if (text) sink.out(text);
@@ -615,7 +622,8 @@ async function completeRun(make, action) {
   const first = await next;
   if (queued) nb.setInput(nb.cells()[1], "43");
   const live = action === "editDone" || action === "modeDone";
-  if (editAssignment) nb.setInput(nb.cells()[0], "x <- 3");
+  if (deleteAssignment) nb.cells()[0].el.querySelector('[data-a="del"]').click();
+  else if (editAssignment) nb.setInput(nb.cells()[0], "x <- 3");
   else if (live) {
     first.out("[1] 2\n");
     if (action === "editDone") nb.setInput(nb.cells()[0], "2+2");
@@ -663,7 +671,7 @@ async function completeRun(make, action) {
   first.done(101, queued ? { error: true } : {});
   if (queued) (await second.promise).skipped();
   await run;
-  if (editAssignment) {
+  if (editAssignment || deleteAssignment) {
     out.immediate = nb.graph().map((c) => c.state);
     await leave();
   }
@@ -671,14 +679,25 @@ async function completeRun(make, action) {
     // Hold the write after the revision check. A directly displayed result needs a flush.
     nb.flush();
     out.held = (await held.promise).cells[0];
-    if (action === "rerunAway") {
+    if (action === "rerunAway" || reopenRun) {
       const next = sent.promise, again = nb.run(nb.cells()[0]), sink = await next;
-      await leave();
-      gate.resolve();
+      if (reopenRun) nb.setInput(nb.cells()[1], "4+4");
+      await leave(gate);
       await nb.saved();
+      let opening;
+      const loaded = Promise.withResolvers();
+      if (action === "rerunReopened") await reopen();
+      if (action === "rerunOpening") {
+        const writer = make(id), read = writer.load.bind(writer), reading = Promise.withResolvers();
+        writer.load = async () => { const doc = await read(); reading.resolve(); await loaded.promise; return doc; };
+        opening = reopen(writer);
+        await reading.promise;
+      }
       sink.out("[1] 3\n");
       sink.done(101, {});
-      await again;
+      out.rerun = await again;
+      loaded.resolve();
+      await opening;
     } else {
       if (action === "editOther") nb.setInput(nb.cells()[1], "4+4");
       else await runCell(1, "[1] 6\n");

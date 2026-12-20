@@ -86,6 +86,16 @@ try {
       kept(v, 0, "x <- x + 1; x", again ? 9 : 8, again ? "[1] 3\n" : "[1] 2\n"),
       `${kind}: leaving during a late save preserves both cells in the original notebook`, v);
   }
+  for (const kind of ["rerunReopened", "rerunOpening", "rerunReopenedJournal", "rerunOpeningJournal"]) {
+    const v = r.late[kind];
+    check(v.held.n === "8" && v.held.outputs[0]?.text === "[1] 2\n" && !v.copy &&
+      v.rerun.ok && (!kind.startsWith("rerunReopened") || !v.rerun.stopped) && v.editor.states[0] === "ok" &&
+      kept(v, 0, "x <- x + 1; x", 9, "[1] 3\n") && [v.record, v.editor.cells].every((cs) => cs[1].code === "4+4") &&
+      v.exported[1].source.join("") === "4+4", `${kind}: reopening before completion keeps the rerun and the edit`, v);
+  }
+  const deleted = r.late.deleteAssignment;
+  check([deleted.immediate, deleted.editor.states].every((s) => s.length === 1 && s[0] === "stale") &&
+    kept(deleted, 0, "x", 2, "[1] 1\n"), "deleteAssignment: deleting the running assignment still invalidates x", deleted);
   const assignment = r.late.editAssignment;
   check([assignment.immediate, assignment.editor.states].every((s) => s[1] === "stale") &&
     kept(assignment, 1, "x", 2, "[1] 1\n"), "editAssignment: the executed assignment invalidates x even after an edit", assignment);

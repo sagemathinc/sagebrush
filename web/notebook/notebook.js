@@ -1459,9 +1459,14 @@ export function createNotebook(root, opts = {}) {
     const counted = cell, input = store?.recorder?.input;
     // Only a started run owns the output. A queued Run all cell still shows the previous run.
     const replaceOutput = () => { clear(); counted.executing = executed; };
-    let started = false;
+    let started = false, below;
     const begin = () => {
       started = true;
+      // If the running assignment is deleted, its position will be gone at completion.
+      if (runMode === "gnur" && !executed.numbered && owner === shown) {
+        const all = cells(), i = all.indexOf(cell);
+        if (i >= 0) below = new Set(all.slice(i + 1).map((c) => c.id));
+      }
       (k.lastCellRun ??= new Map()).set(cell.id, executed.token);
       k.parked?.delete(cell.id);
     };
@@ -1508,7 +1513,7 @@ export function createNotebook(root, opts = {}) {
         ms = Math.max(0, ms - waited);
         settle(cell);
         // The interpreter ran the submitted code even if its output is no longer eligible.
-        if (runMode === "gnur" && !executed.numbered) invalidateBelow(k, owner, docAtStart, cell.id);
+        if (runMode === "gnur" && !executed.numbered) invalidateBelow(k, owner, docAtStart, cell.id, below);
         if (!currentRun(k, cell.id, executed)) {
           k.execCount++;
           return resolve({ ok: false, ms, stopped: true });
@@ -1539,7 +1544,7 @@ export function createNotebook(root, opts = {}) {
         // A cell still connected in that gap has no store left to observe its output.
         if (!cell.el.isConnected || owner !== shown) {
           const elsewhere = kernel === k && docAtStart !== null && (meta.id ?? null) !== docAtStart;
-          const left = owner.left?.doc;
+          const left = owner.left && withLateResult(owner, owner.left.doc);
           const away = kernel !== k || elsewhere || (left && !store);
           const live = away ? null : cellById(cell.id);
           const before = left?.cells.find((c) => c.id === cell.id && cellType(c) === "code");
@@ -1630,12 +1635,11 @@ export function createNotebook(root, opts = {}) {
   }
   // Classic GNU R has no def/use analysis. Invalidate the cells below the run in
   // its own notebook, including when only the departure snapshot is available.
-  function invalidateBelow(k, owner, doc, id) {
+  function invalidateBelow(k, owner, doc, id, below) {
     const visible = kernel === k && (owner === shown || (doc !== null && doc === meta.id));
     const all = visible ? cells() : owner.left?.doc.cells ?? owner.synced?.doc.cells ?? [];
     const i = all.findIndex((c) => c.id === id);
-    if (i < 0) return;
-    for (const c of all.slice(i + 1)) {
+    for (const c of i < 0 ? all.filter((c) => below?.has(c.id)) : all.slice(i + 1)) {
       if (visible && (c.el.classList.contains("running") || c.el.classList.contains("queued"))) continue;
       k.ran?.delete(c.id);
       if (!visible || c.el.classList.contains("stale")) continue;
@@ -3086,8 +3090,12 @@ export function createNotebook(root, opts = {}) {
   const sameResult = (target, before, numbered = false) => sameCode(target.code, before.code) &&
     (numbered || countKey(target.n) === countKey(before.n)) &&
     outputKey(target.outputs ?? [], numbered) === outputKey(before.outputs ?? [], numbered);
+  // A rerun can leave before its predecessor commits. Compare against the
+  // same result that the queued departure save carries, even after reopening.
+  const withLateResult = (mine, doc) => mine.mergeLate?.(doc) ?? doc;
   function saveParked(mine, cell, result, k) {
-    const { st, doc } = mine.left;
+    const { st } = mine.left;
+    const doc = withLateResult(mine, mine.left.doc);
     const current = () => !discarded.has(mine) && currentRun(k, cell.id, result.executed);
     function release() {
       result.pending = false;
@@ -3129,9 +3137,8 @@ export function createNotebook(root, opts = {}) {
     const opening = attaching?.store.id === doc.id ? attaching : null;
     const destination = { async save() {
       if (opening) await opening.done;
-      // A rerun may have left before its predecessor committed. Compare
-      // against the same result that the queued departure save now carries.
-      if (mine.mergeLate) before = targetOf(mine.mergeLate(doc) ?? doc);
+      // The predecessor may have committed while this save waited in the queue.
+      before = targetOf(withLateResult(mine, doc));
       const writer = store?.id === doc.id ? store : st;
       const reopen = writer.journaled && writer.released;
       try {
@@ -3302,7 +3309,7 @@ export function createNotebook(root, opts = {}) {
       // from, never a later one (a change from elsewhere applied meanwhile is in both, or in neither))
       const start = () => {
         if (mine === shown && seen !== mine.remoteSeen) { sent = snapshot(); try { stamp = st.stamp?.() ?? stamp; } catch {} }
-        if (mine.mergeLate) sent = mine.mergeLate(sent) ?? sent;
+        sent = withLateResult(mine, sent);
         const base = mine.synced?.rev;
         // (`stamp`: where this document is in its store's one order (I1): an older one never replaces a newer one there,
         //  whichever showing of the document asked for it)
