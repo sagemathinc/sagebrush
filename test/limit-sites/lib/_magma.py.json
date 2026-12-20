@@ -174,6 +174,16 @@
   "owner": "Magma compatibility",
   "reason": "MaximalOrder is an intrinsic's name, not a cap: call-position lists, its argument dispatch and docstring"
  },
+ "lib/_magma.py :: Minors :: if count > _COLLECT_MAX: #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "Magma compatibility/runtime memory"
+ },
  "lib/_magma.py :: NthPrime :: if n > _NTHPRIME_MAX: #0": {
   "class": "none",
   "owner": "Magma compatibility/integers",
@@ -788,6 +798,21 @@
   "class": "none",
   "owner": "Magma compatibility",
   "reason": "shares the existing ff.work budget across the finite field coordinates of a product collection"
+ },
+ "lib/_magma.py :: _matrix_parent :: if isinstance(R, _MFinField) and m and n and (R.n == 1 or R.q <= _FF_POWERS_MAX): #0": {
+  "class": "coverage",
+  "owner": "Magma compatibility",
+  "reason": "The existing Matrix display restriction for extension fields without power notation also applies to these parents."
+ },
+ "lib/_magma.py :: _matrix_shape :: if max(m, n, m * n) > _COLLECT_MAX: #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "Magma compatibility/runtime memory"
  },
  "lib/_magma.py :: _memory_error :: for k in (\"what\", \"need_bytes\", \"limit_bytes\", \"allowance_for\", \"record\", \"partial\", \"checkpoint\", \"fixed\"): #0": {
   "class": "none",

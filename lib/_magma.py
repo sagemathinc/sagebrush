@@ -6740,7 +6740,7 @@ def _str1(v, indent, col, tail):
         # Sagebrush's summary (not a Python function's repr)
         import _magma_docsearch
         return _magma_docsearch.intrinsic_text(v.__name__), False
-    if isinstance(v, _smat.Matrix) and (v.nrows() == 0 or v.ncols() == 0):
+    if isinstance(v, (_smat.Matrix, _MFFMat)) and (v.nrows() == 0 or v.ncols() == 0):
         m, n = v.nrows(), v.ncols()
         return "Matrix with %d row%s and %d column%s" % (m, "" if m == 1 else "s", n, "" if n == 1 else "s"), False  # (as Magma prints one)
     if isinstance(v, _smat.Matrix) and indent:
@@ -7150,6 +7150,8 @@ def _print_line(vals):
                 out += " " if len(out) - (out.rfind("\n") + 1) < WIDTH else ""
             else:
                 out += "\n"
+            if isinstance(vals[k - 1], (_smat.Matrix, _MFFMat)) and isinstance(v, _MSubspace):
+                out += "\n"  # IsConsistent separates the solution and its kernel
             if getattr(v, "_magma_block", False) and _atomic(vals[k - 1]):
                 out += "\n"  # a group starts on its own line
         col = len(out) - (out.rfind("\n") + 1)
@@ -10756,6 +10758,8 @@ _CALL_POS_NAMES = frozenset((
     "NthPrime PrimesInInterval PrimesUpTo "
     "Index Normalise Normalize Numerator Orbit Orbits PrimeField Rank Root Roots RootsInSplittingField Solution SquarefreeFactorization "
     "Stabiliser Stabilizer Submatrix Subsets Sym Trace Vector Resultant Xgcd XGCD ExtendedGreatestCommonDivisor Valuation Determinant Factorization Factorisation Matrix Divisors "
+    "IdentityMatrix ZeroMatrix ScalarMatrix DiagonalMatrix MatrixRing MatrixAlgebra HorizontalJoin VerticalJoin "
+    "DirectSum InsertBlock BlockMatrix IsSymmetric Minors Adjoint NullspaceMatrix IsConsistent "
     "ModularSymbols Newforms Polynomial PolynomialRing RSpace DihedralGroup Evaluate NumberField"
     " MaximalOrder Signature IntegralBasis ClassNumber ClassGroup UnitGroup Regulator UnitRank Decomposition").split())
 _CALLPOS = []
@@ -14328,6 +14332,7 @@ def _solution(A, w):
 @_signature("Submatrix", "Mtrx", "RngIntElt", "RngIntElt", "RngIntElt", "RngIntElt", ret="Mtrx")
 def _submatrix(A, i, j, p, q):
     """The p by q submatrix of A whose top left entry is A[i][j]."""
+    base, M = _matrix_data("Submatrix", A)
     m, n = A.nrows(), A.ncols()
     for k, (v, lo, hi) in enumerate([(i, 1, m + 1), (j, 1, n + 1)], 2):
         if not lo <= v <= hi:
@@ -14337,7 +14342,7 @@ def _submatrix(A, i, j, p, q):
             raise _arg_error("Submatrix", "Argument %d (%d) should be in the range [0 .. %d]" % (k, v, hi))
     if p == 0 or q == 0:
         raise MagmaError("Submatrix with no rows or no columns is not supported yet", "'Submatrix'")
-    return _MMatrix(A._base, [r[j - 1:j - 1 + q] for r in A._rows[i - 1:i - 1 + p]])
+    return _matrix_rows(base, [r[j - 1:j - 1 + q] for r in M._rows[i - 1:i - 1 + p]], q)
 
 
 def _mmat(M):
@@ -14613,6 +14618,151 @@ def _matrix_coerce(s, x):
         raise MagmaError("Illegal coercion", "'!'")
     cls = _MModMat if isinstance(s, _MModSpace) else _MMatrix
     return cls(base, x._rows, n)
+
+
+# ------------------------------------------------------------------ matrix constructors and blocks
+
+def _matrix_shape(name, m, n):
+    # Check the axes too, even when the other one is zero. A matrix
+    # algebra must admit its scalar matrices before M!c can allocate one.
+    if not (_int(m) and _int(n)) or min(m, n) < 0:
+        raise MagmaError("%s with these dimensions is not supported yet" % name, "'%s'" % name)
+    if max(m, n, m * n) > _COLLECT_MAX:
+        raise _collect_refusal()
+
+
+def _matrix_parent(name, R, m, n):
+    _matrix_shape(name, m, n)
+    if R is _ZZ or R is _QQ:
+        return _smat.MatrixSpace_(_vector_base(R), m, n)
+    if isinstance(R, _MFinField) and m and n and (R.n == 1 or R.q <= _FF_POWERS_MAX):
+        return _MFFMatSpace(R, m, n)
+    raise MagmaError("%s over this ring with these dimensions is not supported yet" % name, "'%s'" % name)
+
+
+def MatrixRing(R, n):
+    return _matrix_parent("MatrixRing", R, n, n)
+
+
+def MatrixAlgebra(R, n):
+    return _matrix_parent("MatrixAlgebra", R, n, n)
+
+
+def IdentityMatrix(R, n=None):
+    if n is None:
+        R, n = _ZZ, R
+    return _matrix_coerce(_matrix_parent("IdentityMatrix", R, n, n), 1)
+
+
+def ScalarMatrix(R, n, c=None):
+    if c is None:
+        n, c = R, n
+        R = _ffwrap(c.parent()) if _is_ff(c) else _infer_from([c])
+    S = _matrix_parent("ScalarMatrix", R, n, n)
+    if _matrix_scalar(_matrix_space_data(S)[0], n, n, c) is None:
+        raise MagmaError("ScalarMatrix with this scalar is not supported yet", "'ScalarMatrix'")
+    return _matrix_coerce(S, c)
+
+
+def _matrix_rows(base, rows, n):
+    if isinstance(base, _MFinField):
+        return _MFFMat(base, _sffmat.FFMatrix(base.K, rows, n))
+    return _MMatrix(base, rows, n)
+
+
+def ZeroMatrix(R, m=None, n=None):
+    if _int(R) and n is None:
+        R, m, n = _ZZ, R, m if m is not None else R
+    elif n is None:
+        n = m
+    base, m, n = _matrix_space_data(_matrix_parent("ZeroMatrix", R, m, n))
+    return _matrix_rows(base, [[0] * n for _ in range(m)], n)
+
+
+def DiagonalMatrix(R, Q=None):
+    if Q is None:
+        Q, R = R, None
+    if not isinstance(Q, (MSeq, MRange)):
+        raise MagmaError("DiagonalMatrix of this argument is not supported yet", "'DiagonalMatrix'")
+    n = Q.size() if isinstance(Q, MRange) else len(Q)
+    _matrix_shape("DiagonalMatrix", n, n)
+    if R is None:
+        R = _coefficient_ring(Q)
+    base, _, _ = _matrix_space_data(_matrix_parent("DiagonalMatrix", R, n, n))
+    diagonal = [_matrix_scalar(base, n, n, x) for x in Q]
+    if any(x is None for x in diagonal):
+        raise MagmaError("DiagonalMatrix with these entries is not supported yet", "'DiagonalMatrix'")
+    rows = [[0] * n for _ in range(n)]
+    for i, x in enumerate(diagonal):
+        rows[i][i] = x
+    return _matrix_rows(base, rows, n)
+
+
+def _matrix_data(name, A):
+    if isinstance(A, _MFFMat):
+        return A.F, A.M
+    if isinstance(A, _smat.Matrix) and A._base in (_sa.ZZ, _sa.QQ):
+        return A._base, A
+    raise MagmaError("%s with this argument is not supported yet" % name, "'%s'" % name)
+
+
+def _same_base(name, base, A):
+    ring, M = _matrix_data(name, A)
+    if ring is not base:
+        raise MagmaError("%s over different rings is not supported yet" % name, "'%s'" % name)
+    return M
+
+
+def _blocks(name, m, n, blocks):
+    if not (_int(m) and _int(n) and m > 0 and n > 0 and isinstance(blocks, list) and len(blocks) == m * n):
+        raise MagmaError("%s with these blocks is not supported yet" % name, "'%s'" % name)
+    base, _ = _matrix_data(name, blocks[0])
+    mats = [_same_base(name, base, A) for A in blocks]
+    heights = [A.nrows() for A in mats[::n]]
+    widths = [A.ncols() for A in mats[:n]]
+    for k, A in enumerate(mats):
+        if A.nrows() != heights[k // n] or A.ncols() != widths[k % n]:
+            raise MagmaError("%s with incompatible block sizes is not supported yet" % name, "'%s'" % name)
+    width = sum(widths)
+    _matrix_shape(name, sum(heights), width)
+    rows = []
+    for i, h in enumerate(heights):
+        strip = mats[i * n:(i + 1) * n]
+        for j in range(h):
+            rows.append([x for A in strip for x in A._rows[j]])
+    return _matrix_rows(base, rows, width)
+
+
+def BlockMatrix(m, n, Q):
+    return _blocks("BlockMatrix", m, n, Q)
+
+
+def HorizontalJoin(A, B):
+    return _blocks("HorizontalJoin", 1, 2, [A, B])
+
+
+def VerticalJoin(A, B):
+    return _blocks("VerticalJoin", 2, 1, [A, B])
+
+
+def DirectSum(A, B):
+    base, M = _matrix_data("DirectSum", A)
+    N = _same_base("DirectSum", base, B)
+    n, q = M.ncols(), N.ncols()
+    _matrix_shape("DirectSum", M.nrows() + N.nrows(), n + q)
+    rows = [list(r) + [0] * q for r in M._rows] + [[0] * n + list(r) for r in N._rows]
+    return _matrix_rows(base, rows, n + q)
+
+
+def InsertBlock(A, B, i, j):
+    base, M = _matrix_data("InsertBlock", A)
+    N = _same_base("InsertBlock", base, B)
+    if not (_int(i) and _int(j) and 1 <= i <= M.nrows() - N.nrows() + 1 and 1 <= j <= M.ncols() - N.ncols() + 1):
+        raise MagmaError("InsertBlock outside the matrix is not supported yet", "'InsertBlock'")
+    rows = [list(r) for r in M._rows]
+    for k, row in enumerate(N._rows):
+        rows[i - 1 + k][j - 1:j - 1 + N.ncols()] = row
+    return _matrix_rows(base, rows, M.ncols())
 
 
 class _MFFVecSpace:
@@ -15430,6 +15580,8 @@ _P1 = lambda a: len(a) == 1 and isinstance(a[0], _MFFPoly)
 # (a vector given where a matrix goes: Magma reads it as a matrix of one
 # row, Determinant(A[1]) is "not square", not modelled: refused in words)
 _M1 = lambda a: (len(a) == 1 and isinstance(a[0], _MFFMat)) or (None if any(isinstance(x, _MFFVec) for x in a) else False)
+# Let the block and system operations diagnose different coefficient rings.
+_M2 = lambda a: (len(a) == 2 and all(isinstance(x, (_smat.Matrix, _MFFMat)) for x in a)) or None
 # Each intrinsic taught these structures, with what it takes: True if the
 # arguments are of a signature it has, False if Magma has none for them
 # ("Bad argument types"), None if Magma has one Sagebrush doesn't (refused
@@ -15447,6 +15599,12 @@ _FF_SIGS = {
     "Integral": _P1,  # (refused in Magma's words: the characteristic is not 0)
     "Evaluate": lambda a: (len(a) == 2 and isinstance(a[0], _MFFPoly) and (isinstance(a[1], (_MFFPoly, _MFFMat)) or _held(1) is None)) or None,
     "Matrix": _ff_matrix_sig,
+    "IsSymmetric": _M1, "Adjoint": _M1, "NullspaceMatrix": _M1,
+    "Submatrix": lambda a: len(a) == 5 and isinstance(a[0], _MFFMat),
+    "Minors": lambda a: len(a) == 2 and isinstance(a[0], _MFFMat),
+    "BlockMatrix": lambda a: len(a) == 3 and isinstance(a[2], MSeq) and isinstance(_held(2), _MFFMat),
+    "HorizontalJoin": _M2, "VerticalJoin": _M2, "DirectSum": _M2, "IsConsistent": _M2,
+    "InsertBlock": lambda a: len(a) == 4 and _M2(a[:2]),
     "Roots": lambda a: (1 <= len(a) <= 2 and isinstance(a[0], _MFFPoly) and (len(a) == 1 or _held(1) is None)) or None,
     "Quotrem": _ff_poly_or_scalars, "Resultant": lambda a: len(a) == 2 and _ff_poly_or_scalars(a),
     # (of a matrix, or of a sequence of them, Magma has these: refused in words)
@@ -15559,6 +15717,97 @@ def Kernel(A):
 
 
 NullSpace = Nullspace = Kernel
+
+
+def IsSymmetric(A):
+    _, M = _matrix_data("IsSymmetric", A)
+    return M.is_symmetric()
+
+
+def _minor(base, M, rows, cols):
+    if len(rows) == 1:
+        d = M._rows[rows[0]][cols[0]]
+    else:
+        d = Determinant(_matrix_rows(base, [[M._rows[i][j] for j in cols] for i in rows], len(cols)))
+    return _qelt(d) if base is _sa.QQ else d
+
+
+def Minors(A, k):
+    base, M = _matrix_data("Minors", A)
+    m, n = M.nrows(), M.ncols()
+    if not _int(k) or not 1 <= k <= min(m, n):
+        raise MagmaError("Minors of this size is not supported yet", "'Minors'")
+    count = _math.comb(m, k) * _math.comb(n, k)
+    if count > _COLLECT_MAX:
+        raise _collect_refusal()
+    if isinstance(base, _MFinField):
+        _ffm_admit(count * k ** 3, base, "Minors", "'Minors'")
+    return MSeq((_minor(base, M, rows, cols)
+                 for rows in _itertools.combinations(range(m), k)
+                 for cols in _itertools.combinations(range(n), k)), _base_ring("BaseRing", A))
+
+
+def Adjoint(A):
+    base, M = _matrix_data("Adjoint", A)
+    n = M.nrows()
+    if not n or n != M.ncols():
+        raise MagmaError("Adjoint of an empty or nonsquare matrix is not supported yet", "'Adjoint'")
+    if isinstance(base, _MFinField):
+        _ffm_admit(n ** 4, base, "Adjoint", "'Adjoint'")
+        return _MFFMat(base, M.adjugate())
+    if n == 1:
+        return _matrix_rows(base, [[1]], 1)
+    d = M.det()
+    if d:
+        return _matrix_rows(base, [[d * x for x in row] for row in M.inverse()._rows], n)
+    # Singular matrices still have an adjoint, the transposed cofactors.
+    omit = [[j for j in range(n) if j != i] for i in range(n)]
+    rows = [[(-1) ** (i + j) * _minor(base, M, omit[j], omit[i]) for j in range(n)] for i in range(n)]
+    return _matrix_rows(base, rows, n)
+
+
+def NullspaceMatrix(A):
+    base, M = _matrix_data("NullspaceMatrix", A)
+    m = M.nrows()
+    _matrix_shape("NullspaceMatrix", m, m)
+    if isinstance(base, _MFinField):
+        _ffm_elim(A, "NullspaceMatrix")
+    B = M.left_kernel().basis_matrix()
+    rows = B._rows
+    if base is _sa.QQ:
+        # Magma 2.18-5 gives [2 -1] here where Kernel's echelon
+        # basis has [1 -1/2]. Clear denominators one row at a time.
+        rows = []
+        for row in B._rows:
+            d = _coords_denominator(_Fraction(x) for x in row)
+            rows.append([d * x for x in row])
+    return _matrix_rows(base, rows, m)
+
+
+def IsConsistent(A, B):
+    """Solve X A = B. The third return value is the left kernel of A."""
+    base, M = _matrix_data("IsConsistent", A)
+    N = _same_base("IsConsistent", base, B)
+    m, n, r = M.nrows(), M.ncols(), N.nrows()
+    if n != N.ncols() or not min(m, n, r):
+        raise MagmaError("IsConsistent with these dimensions is not supported yet", "'IsConsistent'")
+    _matrix_shape("IsConsistent", r, m)
+    _matrix_shape("IsConsistent", n, m + r)
+    if isinstance(base, _MFinField):
+        _ffm_admit(n * (m + r) * min(m, n), base, "IsConsistent", "'IsConsistent'")
+    try:
+        X = M.solve_left(N)
+    except ValueError as e:
+        if str(e) == "matrix equation has no solutions":
+            return _multi([False, _NOVAL, _NOVAL])
+        raise MagmaError("IsConsistent for this system is not supported yet", "'IsConsistent'")
+    if M.rank() < m:
+        raise MagmaError("IsConsistent with nonunique solutions is not supported yet", "'IsConsistent'")
+    if base is _sa.ZZ and any(_Fraction(x).denominator != 1 for row in X._rows for x in row):
+        return _multi([False, _NOVAL, _NOVAL])
+    # Full row rank already tells us the entire kernel.
+    V = _MFFVecSpace(base, m) if isinstance(base, _MFinField) else _MVectorSpace(base, m)
+    return _multi([True, _matrix_rows(base, X._rows, m), _MSubspace(V, [])])
 
 
 def _echelon_t_refused():
