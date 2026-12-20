@@ -68,7 +68,9 @@ def _factory(p, prec, field, type, print_mode, print_pos, print_alphabet, print_
         print_max_terms = None
     if print_max_terms is not None:
         print_max_terms = int(_sa().ZZ(print_max_terms))
-        if print_max_terms < 0 or show_prec == "dots":
+        if show_prec == "dots":
+            raise ValueError("max_ram_terms must be unset when show_prec is 'dots'")
+        if print_max_terms < 0:
             raise ValueError("invalid term limit for this precision display")
     alphabet = None
     if mode == "digits":

@@ -1,0 +1,58 @@
+[(1 + 2 + O(2^4), 1), (1 + O(2^4), 1)] [1 + 2 + O(2^4), 1 + O(2^4)]
+[(1 + 2^2 + O(2^4), 1), (1 + O(2^4), 1)] [1 + 2^2 + O(2^4), 1 + O(2^4)]
+[(1 + 2^3 + O(2^4), 1), (1 + O(2^4), 1)] [1 + 2^3 + O(2^4), 1 + O(2^4)]
+[(1 + O(2^4), 2)] [1 + O(2^4)]
+[(1 + O(2^4), 3)] [(O(2^4), 2)]
+ValueError max_ram_terms must be unset when show_prec is 'dots'
+ValueError max_ram_terms must be unset when show_prec is 'dots'
+[(1 + 2 + O(2^4), 1), (1 + O(2^4), 1)] [1 + 2 + O(2^4), 1 + O(2^4)]
+[(1 + 2^2 + O(2^4), 1), (1 + O(2^4), 1)] [1 + 2^2 + O(2^4), 1 + O(2^4)]
+[(1 + 2^3 + O(2^4), 1), (1 + O(2^4), 1)] [1 + 2^3 + O(2^4), 1 + O(2^4)]
+[(1 + O(2^4), 2)] [1 + O(2^4)]
+[(1 + O(2^4), 3)] [(O(2^4), 2)]
+ValueError max_ram_terms must be unset when show_prec is 'dots'
+ValueError max_ram_terms must be unset when show_prec is 'dots'
+[(1 + 3 + O(3^4), 1), (1 + O(3^4), 1)] [1 + 3 + O(3^4), 1 + O(3^4)]
+[(1 + 3^2 + O(3^4), 1), (1 + O(3^4), 1)] [1 + 3^2 + O(3^4), 1 + O(3^4)]
+[(1 + 3^3 + O(3^4), 1), (1 + O(3^4), 1)] [1 + 3^3 + O(3^4), 1 + O(3^4)]
+[(1 + O(3^4), 2)] [1 + O(3^4)]
+[(1 + O(3^4), 3)] [(O(3^4), 2)]
+ValueError max_ram_terms must be unset when show_prec is 'dots'
+ValueError max_ram_terms must be unset when show_prec is 'dots'
+[(1 + 3 + O(3^4), 1), (1 + O(3^4), 1)] [1 + 3 + O(3^4), 1 + O(3^4)]
+[(1 + 3^2 + O(3^4), 1), (1 + O(3^4), 1)] [1 + 3^2 + O(3^4), 1 + O(3^4)]
+[(1 + 3^3 + O(3^4), 1), (1 + O(3^4), 1)] [1 + 3^3 + O(3^4), 1 + O(3^4)]
+[(1 + O(3^4), 2)] [1 + O(3^4)]
+[(1 + O(3^4), 3)] [(O(3^4), 2)]
+ValueError max_ram_terms must be unset when show_prec is 'dots'
+ValueError max_ram_terms must be unset when show_prec is 'dots'
+[(1 + 5 + O(5^4), 1), (1 + O(5^4), 1)] [1 + 5 + O(5^4), 1 + O(5^4)]
+[(1 + 5^2 + O(5^4), 1), (1 + O(5^4), 1)] [1 + 5^2 + O(5^4), 1 + O(5^4)]
+[(1 + 5^3 + O(5^4), 1), (1 + O(5^4), 1)] [1 + 5^3 + O(5^4), 1 + O(5^4)]
+[(1 + O(5^4), 2)] [1 + O(5^4)]
+[(1 + O(5^4), 3)] [(O(5^4), 2)]
+ValueError max_ram_terms must be unset when show_prec is 'dots'
+ValueError max_ram_terms must be unset when show_prec is 'dots'
+[(1 + 5 + O(5^4), 1), (1 + O(5^4), 1)] [1 + 5 + O(5^4), 1 + O(5^4)]
+[(1 + 5^2 + O(5^4), 1), (1 + O(5^4), 1)] [1 + 5^2 + O(5^4), 1 + O(5^4)]
+[(1 + 5^3 + O(5^4), 1), (1 + O(5^4), 1)] [1 + 5^3 + O(5^4), 1 + O(5^4)]
+[(1 + O(5^4), 2)] [1 + O(5^4)]
+[(1 + O(5^4), 3)] [(O(5^4), 2)]
+ValueError max_ram_terms must be unset when show_prec is 'dots'
+ValueError max_ram_terms must be unset when show_prec is 'dots'
+[(1 + 7 + O(7^4), 1), (1 + O(7^4), 1)] [1 + 7 + O(7^4), 1 + O(7^4)]
+[(1 + 7^2 + O(7^4), 1), (1 + O(7^4), 1)] [1 + 7^2 + O(7^4), 1 + O(7^4)]
+[(1 + 7^3 + O(7^4), 1), (1 + O(7^4), 1)] [1 + 7^3 + O(7^4), 1 + O(7^4)]
+[(1 + O(7^4), 2)] [1 + O(7^4)]
+[(1 + O(7^4), 3)] [(O(7^4), 2)]
+ValueError max_ram_terms must be unset when show_prec is 'dots'
+ValueError max_ram_terms must be unset when show_prec is 'dots'
+[(1 + 7 + O(7^4), 1), (1 + O(7^4), 1)] [1 + 7 + O(7^4), 1 + O(7^4)]
+[(1 + 7^2 + O(7^4), 1), (1 + O(7^4), 1)] [1 + 7^2 + O(7^4), 1 + O(7^4)]
+[(1 + 7^3 + O(7^4), 1), (1 + O(7^4), 1)] [1 + 7^3 + O(7^4), 1 + O(7^4)]
+[(1 + O(7^4), 2)] [1 + O(7^4)]
+[(1 + O(7^4), 3)] [(O(7^4), 2)]
+ValueError max_ram_terms must be unset when show_prec is 'dots'
+ValueError max_ram_terms must be unset when show_prec is 'dots'
+[(2^-1 + O(2^2), 2)]
+ValueError

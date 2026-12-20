@@ -164,7 +164,7 @@
   "owner": "p-adics",
   "reason": "Printer settings and format validation do not bound arithmetic."
  },
- "lib/_sage_padic.py :: _factory :: if print_max_terms < 0 or show_prec == \"dots\": #0": {
+ "lib/_sage_padic.py :: _factory :: if print_max_terms < 0: #0": {
   "class": "none",
   "owner": "p-adics",
   "reason": "Printer settings and format validation do not bound arithmetic."
@@ -185,6 +185,11 @@
   "reason": "Printer settings and format validation do not bound arithmetic."
  },
  "lib/_sage_padic.py :: _factory :: raise ValueError(\"invalid term limit for this precision display\") #0": {
+  "class": "none",
+  "owner": "p-adics",
+  "reason": "Printer settings and format validation do not bound arithmetic."
+ },
+ "lib/_sage_padic.py :: _factory :: raise ValueError(\"max_ram_terms must be unset when show_prec is 'dots'\") #0": {
   "class": "none",
   "owner": "p-adics",
   "reason": "Printer settings and format validation do not bound arithmetic."

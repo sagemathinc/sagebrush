@@ -2216,7 +2216,7 @@ def _admit_lift(p, n, d, height):
 
 def _padic_roots(parts, K, multiplicities):
     """Sage lists the roots in order of their linear factors x + a."""
-    out = []
+    roots = {}
     for g, e, n in parts:
         if len(g) != 2:
             continue
@@ -2227,8 +2227,13 @@ def _padic_roots(parts, K, multiplicities):
         # Dividing the constant by the leading coefficient of the
         # normalized linear factor loses another -v places when v<0.
         r = K(-a, n + 2 * min(0, v))
-        out.append((r, e))
-    out.sort(key=lambda pair: (pair[1], (-pair[0])._x.cmp_key()))
+        # Distinct linear factors (even in different squarefree parts)
+        # can give the same root at the output precision. All parts
+        # share n, so the valuation fixes the absolute precision and
+        # the reduced unit determines the remaining digits.
+        key = r._x.cmp_key()
+        roots[key] = (r, roots[key][1] + e if key in roots else e)
+    out = sorted(roots.values(), key=lambda pair: (pair[1], (-pair[0])._x.cmp_key()))
     return out if multiplicities else [r for r, e in out]
 
 
@@ -2238,6 +2243,8 @@ def exact_padic_roots(f, K, multiplicities):
     if f.degree() < 0:
         raise ZeroDivisionError("zero polynomial")
     p, n = K._p, K._prec
+    if not K._field and any(_F(a).denominator % p == 0 for a in f.list()):
+        raise ValueError("nonintegral coefficient in a p-adic integer polynomial")
     _admit_lift(p, n, f.degree(), max(abs(_vp(a, p)) for a in f.list() if a))
     parts = []
     for h, e in f.squarefree_decomposition():
