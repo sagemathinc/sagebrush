@@ -107,3 +107,86 @@ t("plain-reduce", lambda: np.add.reduce(arr()))
 t("plain-scalar", lambda: np.add(np.float64(1.5), 2))
 t("plain-list", lambda: np.add([1, 2], (3, 4)))
 t("plain-operator", lambda: arr() + np.int64(2))
+
+
+# (a review's cases: an override returning an operand's array is no temporary to reuse; exact 64-bit scalars keep
+# their loops; where= takes part; NumPy's order; object and str arrays' operators; out= and sig= as NumPy hands them;
+# invalid calls refused before any override; the hook looked up on the type; NotImplemented and None as NumPy)
+class Ret:
+    def __array_ufunc__(self, u, m, *xs, **kw):
+        return xs[0]
+
+    def __radd__(self, b):
+        return b
+
+
+class Kw:
+    def __array_ufunc__(self, u, m, *xs, **kw):
+        return sorted(kw)
+
+
+class Q:
+    __array_ufunc__ = A.__array_ufunc__
+
+
+class Static:
+    __array_ufunc__ = staticmethod(lambda *xs, **kw: len(xs))
+
+
+class GivesNoValue:
+    def __array_ufunc__(self, *a, **kw):
+        return np._NoValue
+
+
+def refused(f):
+    # (an invalid call refused before any override is asked: what is compared is that it raises, Sagebrush's own
+    # messages for these calls differing from NumPy's)
+    def run():
+        try:
+            return ("answered", f())
+        except Exception:
+            return "refused"
+    return run
+
+
+def borrowed():
+    b = arr() + 1
+    c = (b + Ret()) + 2
+    return b.tolist(), c.tolist(), b is c
+
+
+def instance_hook():
+    p = A()
+    p.__array_ufunc__ = lambda *a, **kw: "instance"
+    return np.add(p, 1)
+
+
+w = np.int64(2 ** 60 + 1)
+t("review-borrowed-array", borrowed)
+t("review-wide-add", lambda: np.add(w, 1))
+t("review-wide-negative", lambda: np.negative(w))
+t("review-wide-uint", lambda: np.subtract(np.uint64(2 ** 63 + 1), 1))
+t("review-where-reduce", lambda: np.add.reduce(arr(), where=A()))
+t("review-where-none-reduce", lambda: np.add.reduce(arr(), where=NoUfuncs()))
+t("review-where-call", lambda: np.add(arr(), arr(), where=A()))
+t("review-order-out-subclass", lambda: np.add(A(), Q(), out=B()))
+t("review-order-at", lambda: np.add.at(A(), Q(), B()))
+t("review-object-eq", lambda: np.array([1, 2], object) == A())
+t("review-str-eq", lambda: np.array(["a", "b"]) == A())
+t("review-out-positional-none", lambda: np.add(Kw(), 1, None))
+t("review-out-tuple-none", lambda: np.add(Kw(), 1, out=(None,)))
+t("review-out-ellipsis", lambda: np.add(Kw(), 1, out=...))
+t("review-reduce-out-none", lambda: np.add.reduce(Kw(), out=None))
+t("review-sig", lambda: np.add(Kw(), 1, sig="ii->i"))
+t("review-one-operand", refused(lambda: np.add(A())))
+t("review-out-twice", refused(lambda: np.add(A(), 1, arr(), out=arr())))
+t("review-sig-and-dtype", lambda: np.add(A(), 1, signature="ii->i", dtype=float))
+t("review-unary-reduce", refused(lambda: np.exp.reduce(A())))
+t("review-at-without-values", refused(lambda: np.add.at(A(), [0])))
+t("review-outer-one", refused(lambda: np.add.outer(A())))
+t("review-unknown-keyword", refused(lambda: np.add(A(), 1, unknown=True)))
+t("review-instance-hook", instance_hook)
+t("review-staticmethod-hook", lambda: np.add(Static(), 1))
+t("review-novalue-result", lambda: np.add(GivesNoValue(), 1) is np._NoValue)
+t("review-reflected-none", lambda: arr().__radd__(NoUfuncs()))
+t("review-decline-names-out", lambda: np.add(1, 2, out=Declines()))
