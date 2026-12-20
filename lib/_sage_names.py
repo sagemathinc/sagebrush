@@ -295,6 +295,7 @@ DEPS = {
     '_sage_ffmat': ('_sage_ff',),
     '_sage_graph': ('sage_plot',),
     '_sage_hmf': ('_sage_lang',),
+    '_sage_nf': ('_sage_frac',),
     '_sage_poly': ('_sage_frac',),
     'sage_plot_fields': ('sage_plot',),
 }
@@ -885,6 +886,7 @@ SHIM_NAMES = {
     'NumberFieldElement': '_sage_nf',
     'NumberFieldIdeal': '_sage_nf',
     'NumberField_absolute': '_sage_nf',
+    'NumberField_relative': '_sage_nf',
     'Order': '_sage_nf',
     'PREC': '_sage_qqbar',
     'Panel': 'sage_plot',
