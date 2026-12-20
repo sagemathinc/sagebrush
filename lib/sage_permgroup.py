@@ -228,7 +228,7 @@ class PermutationGroupElement:
             return left
         if left.is_subgroup(right):
             return right
-        return PermutationGroup(left.gens() + right.gens(), domain=range(1, n + 1))
+        return PermutationGroup(list(left.gens()) + list(right.gens()), domain=range(1, n + 1))
 
     def __rmul__(self, other):
         return PermutationGroupElement(other) * self
@@ -1206,33 +1206,407 @@ class MathieuGroup(_Named):
         pass
 
 
+def _projective_budget(what, need):
+    from _capacity import heap_figure
+    from _memguard import memory_guard
+    limit = heap_figure() // 4
+    if need > limit:
+        raise memory_guard(what, need, limit, "one permutation group")
+
+
+def _line_generators(field, q, general):
+    """Coordinates [0:1], [1:0], [1:1], [1:z], ... for a primitive z.
+
+    In extensions order the nonzero elements by smallest subfield first,
+    then by exponent. Conway generators agree on all the subfields.
+    """
+    degree = int(field.degree())
+    if degree == 1:
+        z = int(field.multiplicative_generator())
+        values = [0]
+        x = 1
+        for _ in range(q - 1):
+            values.append(x)
+            x = x * z % q
+        minus_inverse = {x: -pow(x, -1, q) % q for x in values[1:]}
+        successor = [(x + 1) % q for x in values]
+    else:
+        p = int(field.characteristic())
+        powers = [field.one()]
+        z = field.gen()
+        for _ in range(q - 2):
+            powers.append(powers[-1] * z)
+        exponents = {}
+        for d in range(1, degree + 1):
+            if degree % d == 0:
+                for k in range(0, q - 1, (q - 1) // (p**d - 1)):
+                    exponents.setdefault(k, None)
+        values = [field.zero()] + [powers[k] for k in exponents]
+        minus_inverse = {x: -powers[-i] for i, x in enumerate(powers)}
+        successor = [x + 1 for x in values]
+
+    pos = {x: i + 1 for i, x in enumerate(values)}
+    # Over F2 and for SL(2,3) the diagonal action is trivial. Use
+    # translation and inversion. Otherwise use x/z (x/z^2 for PSL)
+    # and -1/(1+x), with a pole at -1.
+    if q == 2 or (q == 3 and not general):
+        a = [0] + [pos[y] for y in successor]
+        denominator = values
+    else:
+        step = 1 if general else 2
+        if degree == 1:
+            a = [0, 1] + [2 + (k - step) % (q - 1) for k in range(q - 1)]
+        else:
+            a = [0, 1] + [pos[powers[k - step]] for k in exponents]
+        denominator = successor
+    b = [1] + [pos[minus_inverse[y]] if y else 0 for y in denominator]
+    return a, b
+
+
+def _plane_generators(q, general):
+    """Act on lines in F_2^3 or F_3^3, normalizing the first nonzero entry."""
+    points = [(0, 0, 1)] + [(0, 1, z) for z in range(q)]
+    points.extend((1, y, z) for y in range(q) for z in range(q))
+    pos = {v: i for i, v in enumerate(points)}
+
+    def label(x, y, z):
+        v = (x % q, y % q, z % q)
+        scale = pow(next(t for t in v if t), -1, q)
+        return pos[tuple(t * scale % q for t in v)]
+
+    if q == 3 and general:
+        return ([label(-x, y, z) for x, y, z in points],
+                [label(x + y, z, -x) for x, y, z in points])
+    return ([label(x, x + y, z) for x, y, z in points],
+            [label(y, z, -x) for x, y, z in points])
+
+
+class _ProjectiveDomain:
+    """The ordered set of projective point labels."""
+
+    def __init__(self, n):
+        self._points = range(1, n + 1)
+
+    def __len__(self):
+        return len(self._points)
+
+    def __iter__(self):
+        return map(_Int, self._points)
+
+    def __getitem__(self, i):
+        if isinstance(i, slice):
+            return list(map(_Int, self._points[i]))
+        return _Int(self._points[i])
+
+    def __eq__(self, other):
+        return isinstance(other, _ProjectiveDomain) and self._points == other._points
+
+    def __repr__(self):
+        return "{" + ", ".join(map(str, self._points)) + "}"
+
+    def cardinality(self):
+        return _Int(len(self))
+
+    def list(self):
+        return list(self)
+
+
+def _projective_orbit(gens, start):
+    points, seen = [start], {start}
+    for x in points:
+        for g in gens:
+            y = g[x]
+            if y not in seen:
+                seen.add(y)
+                points.append(y)
+    return tuple(_Int(x + 1) for x in points)
+
+
+# Sage reuses the named parent, including its orbit discovery order.
+# Bound retained parents by the space for their transversals too.
+_projective_parents = {}
+
+
+def _projective(n, q, general):
+    from _capacity import heap_figure
+    from _sage_ff import FiniteField_ext, IntegerModRing_
+    n = _named_degree(n)
+    field = None
+    if isinstance(q, (FiniteField_ext, IntegerModRing_)) and q.is_field():
+        if general:
+            raise TypeError("PGL expects a field size")
+        field, q = q, int(q.order())
+    else:
+        size = _named_degree(q)
+        if size != q:
+            raise ValueError("expected a finite field size")
+        q = size
+    key = (n, q, general, field)
+    if key in _projective_parents:
+        return _projective_parents[key]
+    group = _Projective(n, q, general, field)
+    cost = 1024 * group._n + 256 * group._n**2
+    limit = heap_figure() // 16
+    if cost <= limit:
+        if sum(g._cache_cost for g in _projective_parents.values()) + cost > limit:
+            _projective_parents.clear()
+        group._cache_cost = cost
+        _projective_parents[key] = group
+    return group
+
+
+class _Projective(_Named):
+    def __init__(self, n, size, general, supplied):
+        from _sage_ff import GF
+        if n != 2 and not (n == 3 and size in (2, 3)):
+            raise NotImplementedError("projective actions on lines and the planes over GF(2) and GF(3) only")
+        degree = size + 1 if n == 2 else size**2 + size + 1
+        _projective_budget("Projective points and generators", 1024 * degree)
+        field = GF(size, 'a')
+        gens = _line_generators(field, size, general) if n == 2 else _plane_generators(size, general)
+        super().__init__([PermutationGroupElement._make(g) for g in gens],
+                         domain=range(1, degree + 1), canonicalize=False)
+        self._field = field if supplied is None else supplied
+        self._fresh_orbits = set()
+        self._sifted = False
+        self._dimension = n
+        self._general = general
+        kind = "general" if general else "special"
+        self._text = "The projective %s linear group of degree %d over %s" % (kind, n, self._field)
+        self._simple = n == 3 or (size >= 4 and (not general or size % 2 == 0))
+
+    def __len__(self):
+        return int(self.order())
+
+    def base_ring(self):
+        return self._field
+
+    def matrix_degree(self):
+        return _Int(self._dimension)
+
+    def domain(self):
+        return _ProjectiveDomain(self._n)
+
+    def gens(self):
+        return tuple(super().gens())
+
+    def gen(self, i=None):
+        if i is None:
+            raise ValueError("specify a generator index")
+        return self.gens()[i]
+
+    def _contains_images(self, im):
+        if tuple(im) in self._gens:
+            return True
+        if any(i != x for i, x in enumerate(im)):
+            self._sifted = True
+        return super()._contains_images(im)
+
+    def _action_images(self, g):
+        if g is None or isinstance(g, int) and g in (0, 1):
+            return list(range(self._n))
+        # Sage drops singleton cycles supplied as tuples, but checks
+        # every label in a string. Check before allocating a large image
+        # vector. Elements of larger groups may have extra fixed points.
+        if isinstance(g, (list, tuple)):
+            cycles = _cycles_of(g)
+            if cycles is not None:
+                g = [c for c in cycles if len(c) > 1]
+        return _images(g, self._n, exact_domain=True)
+
+    def __contains__(self, g):
+        try:
+            im = self._action_images(g)
+        except (ValueError, TypeError, AssertionError):
+            return False
+        return self._contains_images(im)
+
+    def __call__(self, g, check=True):
+        try:
+            im = self._action_images(g)
+        except TypeError:
+            raise ValueError("invalid projective permutation") from None
+        if check and not self._contains_images(im):
+            raise ValueError("permutation outside the projective group")
+        return self._elt(im)
+
+    def orbit(self, point):
+        start = _pt(point) - 1
+        if not 0 <= start < self._n:
+            raise ValueError("point outside the domain")
+        # A fresh orbit follows forward edges from its argument. Once
+        # a membership sift or stabilizer has built a chain, new queries
+        # use its first transversal. Earlier queries keep their order.
+        if self._sifted and start not in self._fresh_orbits:
+            if self._n <= 4:
+                return tuple(_Int(t[0] + 1) for t in self._factors()[0])
+            return _projective_orbit([(~g)._im for g in self.gens()], 0)
+        self._fresh_orbits.add(start)
+        return _projective_orbit(self._gens, start)
+
+    def orbits(self):
+        return (_projective_orbit(self._gens, 0),)
+
+    def _chain(self):
+        if "chain" not in self._cache:
+            # Transversals and their inverses, at most three levels on
+            # the line (a projectivity fixing three points is trivial).
+            _projective_budget("Projective transversals", 256 * self._n**2)
+            levels = _projective_chain(self._gens)
+            from math import prod
+            if prod(len(t) for _, _, t in levels) != self.order():
+                raise ArithmeticError("incomplete projective stabilizer chain")
+            self._cache["chain"] = levels
+        return self._cache["chain"]
+
+    def stabilizer(self, point):
+        point = _pt(point)
+        if not 1 <= point <= self._n:
+            raise ValueError("point outside the domain")
+        if point != 1:
+            return super().stabilizer(point)
+        _, gens, trans = self._chain()[1]
+        self._sifted = True
+        group = _ProjectiveStabilizer([self._elt(g) for g in gens],
+                                      domain=range(1, self._n + 1), canonicalize=False)
+        group._orbit = tuple(_Int(i + 1) for i in trans)
+        return group
+
+    def _factors(self):
+        # The solvable actions use polycyclic order. S3 starts with
+        # its rotations. A4 and S4 start with the normal four-group,
+        # followed by the 3-cycles fixing 1, then a reflection for S4.
+        if self._n <= 4:
+            e = self.one()
+            a, b = self.gens()
+            if self._n == 3:
+                factors = [[e, a*b, b*a], [e, a]]
+            elif self._general:
+                u, v = (b*a)**2, (a*b)**2
+                c = v*b
+                factors = [[e, u*v, u, v], [e, c, c*c], [e, a]]
+            else:
+                factors = [[e, ~a*b*a, a*b*~a, b], [e, ~a, a]]
+            return [[g._im for g in factor] for factor in factors]
+        return [list(t.values()) for _, _, t in self._chain()]
+
+    def list(self):
+        return list(iter(self))
+
+    def __iter__(self):
+        # Right action: the first transversal varies fastest.
+        from itertools import product
+        # Both list(G) and G.list() come through here. Estimate before
+        # constructing transversals: divide |GL| by the scalars, then
+        # divide by the index of PSL in PGL.
+        from math import gcd
+        q = int(self._field.order())
+        order = (self._n * (q**self._dimension - q))
+        if self._dimension == 3:
+            order *= q**3 - q**2
+        if not self._general:
+            order //= gcd(self._dimension, q - 1)
+        _projective_budget("Projective group list", order * (256 + 32*self._n))
+        for factors in product(*reversed(self._factors())):
+            g = factors[0]
+            for h in factors[1:]:
+                g = tuple(h[x] for x in g)
+            yield self._elt(g)
+
+
+class _ProjectiveStabilizer(PermutationGroup):
+    def gens(self):
+        return tuple(super().gens())
+
+    def orbit(self, point):
+        if point in self._orbit:
+            return self._orbit
+        return super().orbit(point)
+
+    def orbits(self):
+        return ((_Int(1),), _projective_orbit(self._gens, 1))
+
+
+def _projective_chain(gens):
+    """Ordered Schreier-Sims transversals for projective enumeration.
+
+    The engine handles membership and order. Its randomized strong
+    generators need not give the same transversals as Sage's lists.
+    Here the base is increasing, edges follow inverse generators, and
+    Schreier generators are sifted in reverse point discovery order.
+    """
+    levels = []
+    one = tuple(range(len(gens[0])))
+
+    def inverse(g):
+        r = [0] * len(g)
+        for i, x in enumerate(g):
+            r[x] = i
+        return tuple(r)
+
+    def extend(i, new):
+        if not new:
+            return
+        first = next(j for j in one if any(g[j] != j for g in new))
+        if i == len(levels) or first < levels[i][0]:
+            # Inserting an earlier base point leaves all old generators
+            # in its stabilizer. They still act on newly reached points.
+            old = [] if i == len(levels) else list(levels[i][1])
+            levels.insert(i, (first, old, {first: one}))
+        b, strong, trans = levels[i]
+        start = len(strong)
+        strong.extend(new)
+        edges = [inverse(g) for g in strong]
+        extend(i + 1, [g for g in new if g[b] == b])
+
+        points = list(trans)
+        before = len(points)
+        for j, p in enumerate(points):
+            for g in edges[start if j < before else 0:]:
+                if g[p] not in trans:
+                    trans[g[p]] = tuple(g[x] for x in trans[p])
+                    points.append(g[p])
+
+        # u_p g u_(p^g)^(-1) fixes b. Sift through lower levels and
+        # extend only on a nonidentity residue, so each step grows the chain.
+        for j in reversed(range(len(points))):
+            p = points[j]
+            for g in edges[start if j < before else 0:]:
+                back = inverse(trans[g[p]])
+                r = tuple(back[g[x]] for x in trans[p])
+                for c, _, reps in levels[i + 1:]:
+                    if r[c] not in reps:
+                        break
+                    if r[c] != c:
+                        back = inverse(reps[r[c]])
+                        r = tuple(back[x] for x in r)
+                if r != one:
+                    extend(i + 1, [r])
+
+    extend(0, gens)
+    return levels
+
+
 def PSL(n, q):
-    """PSL(n, q) acting on the points of the projective space (n = 2: q prime).
+    """PSL(n, q) acting on projective points.
 
     EXAMPLES::
 
         sage: PSL(2, 7).order(), PSL(2, 11).is_simple()
         (168, True)
     """
-    if int(n) != 2:
-        raise NotImplementedError("PSL(n, q) for n = 2 (on the projective line) only")
-    G = _named("psl2", q, _Named, "The projective special linear group of degree 2 over Finite Field of size %d" % int(q))
-    if int(q) >= 5:
-        G._simple = True
-    return G
+    return _projective(n, q, False)
 
 
 def PGL(n, q):
-    """PGL(n, q) acting on the points of the projective space (n = 2: q prime).
+    """PGL(n, q) acting on projective points.
 
     EXAMPLES::
 
         sage: PGL(2, 5).order()
         120
     """
-    if int(n) != 2:
-        raise NotImplementedError("PGL(n, q) for n = 2 (on the projective line) only")
-    return _named("pgl2", q, _Named, "The projective general linear group of degree 2 over Finite Field of size %d" % int(q))
+    return _projective(n, q, True)
 
 
 def AGL1(p):
