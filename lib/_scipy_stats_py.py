@@ -1958,11 +1958,13 @@ Power_divergenceResult = _namedtuple("Power_divergenceResult", ["statistic", "pv
 
 def _chisquare(obs, exp=None, axis=-1, ddof=0, sum_check=True):
     from scipy.stats import chi2
+    # Include ddof in xp_promote, keeping Python scalars weak.
+    dtype = np.result_type(obs, ddof, 1.)
+    obs = np.asarray(obs, dtype=dtype)
     if exp is None:
-        obs, = _promote_float(obs)
         exp = np.mean(obs, axis=axis, keepdims=True)
     else:
-        obs, exp = _promote_float(obs, exp)
+        exp = np.asarray(exp, dtype=dtype)
         obs, exp = np.broadcast_arrays(obs, exp)
         if sum_check:
             a = np.sum(obs.astype(float), axis=axis, keepdims=True)
@@ -1972,8 +1974,9 @@ def _chisquare(obs, exp=None, axis=-1, ddof=0, sum_check=True):
             if np.any(diff > np.finfo(obs.dtype).eps**.5):
                 raise ValueError("The observed and expected frequencies must have matching sums.")
     stat = np.sum((obs - exp)**2 / exp, axis=axis)
-    df = obs.shape[axis] - 1 - np.asarray(ddof)
-    return _scalar_or(stat), chi2.sf(stat, df)
+    df = obs.shape[axis] - 1 - np.asarray(ddof, dtype=dtype)
+    p = np.asarray(chi2.sf(stat, df), dtype=dtype)
+    return _scalar_or(np.asarray(stat)), _scalar_or(p)
 
 
 def chisquare(f_obs, f_exp=None, ddof=0, axis=0, *, sum_check=True, nan_policy="propagate", keepdims=False):
