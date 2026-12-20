@@ -9076,13 +9076,18 @@ newBuiltinModule("_numpy", (m) => {
     while (r.ndim < nmin) r = rs(r, [1, ...r.shape]);
     return r;
   }));
-  fn("asarray", (obj: any, dtype: any = null) => dtypeScope(() => {
+  fn("asarray", (obj: any, dtype: any = null, order: any = null) => dtypeScope(() => {
     if (obj instanceof ObjArray) return dtype === null || objSpec(dtype) ? obj : objAstype(obj, dtype);
     if ((obj instanceof NDArray || obj instanceof StrArray) && dtype !== null && objSpec(dtype)) return toObj(obj);
     // (with a dtype, a new array, as NumPy's for a string array)
     if (obj instanceof StrArray) return dtype === null ? obj : strAstype(obj, dtype);
     if (computed64.has(obj) && (dtype === null || (strSpec(dtype) === null && toDtype(dtype) === obj.dt))) return copy(obj);
-    if (obj instanceof NDArray) return dtype !== null && strSpec(dtype) !== null ? numToStr(obj, strSpec(dtype)!) : asarray(obj, dtype);
+    if (obj instanceof NDArray) {
+      if (dtype !== null && strSpec(dtype) !== null) return numToStr(obj, strSpec(dtype)!);
+      // A numeric cast uses the same order as array (K by default). Its strides decide the next reduction's inner loop.
+      const dt = dtype === null ? obj.dt : toDtype(dtype);
+      return dt === obj.dt ? obj : copyOrder(obj, dt, orderArg(order));
+    }
     return fromPy(obj, dtype, undefined, true);
   }));
   fn("_can_cast_to_unicode", (src: NDArray | StrArray | ObjArray, dst: StrArray) => {

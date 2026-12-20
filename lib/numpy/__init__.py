@@ -960,7 +960,7 @@ def array(object, dtype=None, *, copy=True, order="K", subok=False, ndmin=0, lik
 
 
 def asarray(a, dtype=None, order=None, *, copy=None, like=None):
-    return _np.asarray(a, dtype)
+    return _np.asarray(a, dtype, order)
 
 
 asanyarray = asarray

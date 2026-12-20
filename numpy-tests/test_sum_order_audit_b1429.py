@@ -205,6 +205,27 @@ for order in ("C", "F", "A", "K"):
     show(f"astype {order} strides", lambda: strides(x3.transpose(1, 2, 0).astype(f64, order=order)))
     show(f"array {order} strides", lambda: strides(np.array(x3.transpose(1, 2, 0), order=order)))
 show("astype default strides", lambda: strides(x3[:, ::2].transpose(2, 0, 1).astype(f64)))
+
+# asarray's numeric cast keeps the source axis order by default. For the F input
+# the float64 sum then reduces a whole column pairwise, even through the cast buffer.
+moved = np.arange(24.).reshape(2, 3, 4)
+for name, src in (("move3", np.moveaxis(moved, 0, -1)), ("move4", np.moveaxis(moved.reshape(2, 3, 2, 2), 0, -1)),
+                  ("broadcast", np.broadcast_to(np.arange(4.), (2, 3, 4)))):
+    show(f"asarray {name}", lambda: np.asarray(src, dtype=f32).strides)
+cancel = np.array([[2.**54, 1., -2.**54, 1., 0., 0., 0., 0.], [0.] * 8]).T
+for order in (None, "K", "C", "F", "A"):
+    show(f"asarray {order} sum", lambda: np.sum(np.asarray(cancel, dtype=f32, order=order), axis=0, dtype=f64))
+
+# The axis-0 mean of eight nearly equal samples differs by one ulp between C and F.
+big = [1e8] * 8
+big[5] += 43 * 2.**-26
+for name, a in (("C", np.ascontiguousarray(np.array([big, [0.] * 8]).T)), ("F", np.array([big, [0.] * 8]).T)):
+    show(f"samples {name} sum", lambda: np.sum(a, axis=0))
+    show(f"samples {name} mean", lambda: np.mean(a, axis=0, keepdims=True))
+    show(f"samples {name} var", lambda: np.var(a, axis=0, dtype=f64))
+    show(f"samples {name} nansum", lambda: np.nansum(a, axis=0, where=~np.isnan(a), out=np.empty(2)))
+    show(f"samples {name} wide", lambda: np.sum(np.asarray(a, dtype=f32), axis=0, dtype=f64))
+
 show("zeros F", lambda: [strides(np.zeros((2, 3, 4), order="F")), np.zeros((2, 3), order="F").flags.owndata])
 show("full F", lambda: [strides(np.full((2, 3), 7, order="F")), np.full((2, 3), 7, order="F").tolist()])
 show("empty F", lambda: strides(np.empty((2, 3), f32, order="F")))
