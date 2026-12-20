@@ -88,7 +88,12 @@ def warning_call(sess):
             raise NotSupported("a warning inside with() while %s()'s arguments are evaluated" % name)
         # (a copy: the generic's own call, which its method's renaming of its warnings doesn't reach)
         return Lang(c.fn, c.args)
-    return TRANSFORM_EVAL_CALL if isinstance(sess.scopes[-1][0], TransformScope) else EVAL_CALL
+    scope = sess.scopes[-1][0]
+    # (subset()'s scopes name their own eval() call: subset.py)
+    own = getattr(scope, "eval_call", None)
+    if own is not None:
+        return own
+    return TRANSFORM_EVAL_CALL if isinstance(scope, TransformScope) else EVAL_CALL
 
 
 class NullScope(dict):

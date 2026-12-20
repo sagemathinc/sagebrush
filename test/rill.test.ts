@@ -1037,6 +1037,70 @@ print(json.dumps(out))
   }
 });
 
+// subset() (lib/_rill/subset.py): what it refuses rather than answer differently from R 4.5.3
+test("subset() refuses other kinds of x, extra arguments, a mismatched condition and errors inside", () => {
+  for (const [src, what] of [
+    ["subset(matrix(1:4, 2), TRUE)", "subset\\(\\) of this kind of value"],
+    ["subset(list(1, 2), TRUE)", "subset\\(\\) of this kind of value"],
+    ["subset(1:3, c(TRUE, FALSE))", "subset\\(\\) with a condition of another length than x"],
+    ["subset(1:3, TRUE, select = 1)", "subset\\(\\) of a vector with select or drop"],
+    ["subset(data.frame(a = 1), TRUE, 1, FALSE, 9)", "subset\\(\\) with further arguments"],
+    ["subset(data.frame(a = 1), stop(\"no\"))", "an error inside subset\\(\\)'s arguments"],
+    ["subset(data.frame(a = 1), select = nope)", "an error inside subset\\(\\)'s arguments"],
+    ["f <- function(d) subset(d, a > 0); f(data.frame(a = 1))", "subset\\(\\) called inside a user closure"],
+  ]) {
+    const r = rill(src, ROOT);
+    assert.equal(r.status, 1, src);
+    assert.equal(r.stdout, "", src);
+    assert.match(r.stderr, new RegExp(`^Error: Sagebrush's R doesn't support ${what} yet\n$`), src);
+  }
+});
+
+// subset(): the rows' mask and the result stay within their reservations, for a frame's rows and columns and for a
+// vector (on the host's CPython, whose tracemalloc counts every allocation)
+test("§8.5: subset() stays within its reservation (measured)", () => {
+  const src = `
+import json, sys, tracemalloc
+sys.path.insert(0, "lib")
+from _rill import mem
+from _rill.eval import Session
+from _rill.parse import parse
+s = Session(lambda t: None, lambda t: None)
+for c in ['d <- data.frame(a = 1:100000, b = as.character(1:100000), c = as.numeric(1:100000))',
+          'v <- as.numeric(1:200000)', 'm <- v > 5']:
+    s.evaluate(parse(c)[0])
+reserved = [0]
+before = [None]
+real_enter = mem.Reservation.__enter__
+def spy(self):
+    if before[0] is None:
+        before[0] = tracemalloc.get_traced_memory()[0]
+    r = real_enter(self)
+    reserved[0] = max(reserved[0], mem.open_bytes())
+    return r
+mem.Reservation.__enter__ = spy
+out = {}
+for code in ['x <- subset(d, a > 5)', 'x <- subset(d, a > 5, select = c(b, c))', 'x <- subset(d, select = -a)',
+             'x <- subset(v, m)', 'x <- subset(d, c(TRUE, FALSE))']:
+    reserved[0] = 0
+    before[0] = None
+    tracemalloc.start()
+    s.evaluate(parse(code)[0])
+    peak = tracemalloc.get_traced_memory()[1]
+    tracemalloc.stop()
+    out[code] = [peak, reserved[0], before[0]]
+print(json.dumps(out))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  for (const [code, [peak, reserved, before]] of Object.entries<any>(JSON.parse(r.stdout.trim().split("\n").pop()!))) {
+    assert.ok(peak > 1000000, `${code}: the measure saw the result (${peak})`);
+    assert.ok(peak <= reserved, `${code}: allocated ${peak} bytes, reserved ${reserved}`);
+    // (nothing sized by the rows is built before the first reservation is taken)
+    assert.ok(before !== null && before < 200000, `${code}: ${before} bytes held before the first reservation`);
+  }
+});
+
 // (#4087's review) what as.vector(x, mode) refuses rather than answer differently from R 4.5.3: a factor's mode
 // that isn't one value (its S3 method's own condition errors), and a number to character under a scipen Rill's
 // character coercion doesn't read ("100000000" for 1e8 at scipen = 99)

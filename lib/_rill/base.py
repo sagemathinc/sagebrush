@@ -1660,6 +1660,8 @@ def _lazy(module, name):
             from .readcsv import ENTRIES
         elif module == "withdata":
             from .withdata import ENTRIES
+        elif module == "subset":
+            from .subset import ENTRIES
         elif module == "rowcol":
             from .rowcol import ENTRIES
         elif module == "mathfn":
@@ -1723,6 +1725,8 @@ aggregate_ = _lazy("aggregate", "aggregate")
 # (first-hour fh-053: withdata.py, loaded at the first call)
 with_ = _lazy("withdata", "with")
 transform_ = _lazy("withdata", "transform")
+# (subset(): subset.py, loaded at the first call)
+subset_ = _lazy("subset", "subset")
 # (rowcol.py, loaded at the first call: colSums and the rest, colnames and rownames)
 col_sums_ = _lazy("rowcol", "colSums")
 col_means_ = _lazy("rowcol", "colMeans")
@@ -2053,6 +2057,7 @@ FORMALS = {
     "read.csv": Closure("file", "header", "sep", "quote", "dec", "fill", "comment.char", DOTS),
     "with": Closure("data", DOTS, required=("data",)),
     "transform": Closure("_data", DOTS, required=("_data",)),
+    "subset": Closure("x", DOTS, required=("x",)),
     "median": Closure("x", "na.rm", DOTS, required=("x",)),
     "quantile": Closure("x", "probs", "na.rm", "names", "type", "digits", "fuzz", DOTS, required=("x",)),
     "pretty": Closure("x", "n", "min.n", "shrink.sml", "high.u.bias", "u5.bias", "eps.correct", "f.min", DOTS,
@@ -2276,6 +2281,7 @@ BUILTINS["merge"] = merge_
 BUILTINS["read.csv"] = read_csv_
 BUILTINS["with"] = with_
 BUILTINS["transform"] = transform_
+BUILTINS["subset"] = subset_
 BUILTINS["colSums"] = col_sums_
 BUILTINS["colMeans"] = col_means_
 BUILTINS["rowSums"] = row_sums_

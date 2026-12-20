@@ -726,6 +726,10 @@
    "decision": "internal",
    "why": "computes on R values only: no host effect"
   },
+  "builtin:subset": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
   "builtin:substr": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"
