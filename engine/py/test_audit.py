@@ -743,7 +743,7 @@ assert _K != _M and not (_K.gen() == _M.gen()) and _K(1) == _L(1) and _K(QQ(2) /
 print("nf parents ok")
 _R, _S = PolynomialRing(QQ, "x,y"), PolynomialRing(QQ, "y,x"); _x, _y = _R.gens(); _sy, _sx = _S.gens(); _f = 2 * _x * _x * _y + 3 * _x * _x + _x * _y
 assert _f.coefficient(_sx**2) == 2 * _y + 3; raises(TypeError, _f.monomial_coefficient, _sx**2 * _sy)  # R2-MUL-F6; monomial_coefficient as Sage
-_D = PolynomialRing(QQ, names=("x", "x")); _da, _db = _D.gens(); _g = 7 * _x**5 + 11 * _x**3
+_D = PolynomialRing(QQ, names=("x", "z")); _da, _db = _D.gens()  # (a foreign ring; duplicate names now raise ValueError, as in Sage); _g = 7 * _x**5 + 11 * _x**3
 raises(TypeError, _g.coefficient, _da**2 * _db**3); raises(TypeError, _g.monomial_coefficient, _da**2 * _db**3)  # CORR-F61-1
 _h = 2 * _x**2 * _y + 3 * _x**2 + 5; raises(ValueError, _h.monomial_coefficient, _R(0))  # as Sage: mon must not be equal to 0
 assert (_h.monomial_coefficient(_R(1)), _h.monomial_coefficient(2 * _x**2), _h.monomial_coefficient(_x**2 * _y), _R(0).monomial_coefficient(_x)) == (5, 3, 2, 0)
