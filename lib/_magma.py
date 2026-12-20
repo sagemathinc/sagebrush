@@ -1263,6 +1263,8 @@ def _key(x):
     if isinstance(x, (_MFFPoly, _MFFPolyRing)):
         # (Magma lists a set of them in an order of its own, not modelled)
         raise MagmaError("a set of polynomials over a finite field (or of their rings) is not supported yet")
+    if isinstance(x, (_MMPoly, _MMRing, _MMIdeal)):
+        raise MagmaError("a set of multivariate polynomials, rings or ideals is not supported yet")
     if isinstance(x, (_MCoeffPoly, _MCoeffPolyRing)):
         # (no key for these coefficients: a set of them is refused, as above, never Python's unhashable error)
         raise MagmaError("a set of polynomials over a number field or a polynomial ring (or of their rings) is not supported yet")
@@ -1379,11 +1381,13 @@ def _into_universe(items, universe, kind):
         # (each item coerced as Magma's: [K | w] of another field's w is
         # its error, or w in K where its field is in K; the correctness review CORR-E65-1)
         return _nf_items(items, universe, kind)
-    if isinstance(universe, (_MFFPolyRing, _MVectorSpace, _MPairUniverse)):
-        # (a polynomial ring over a finite field, a full vector space or a product:
+    if isinstance(universe, (_MFFPolyRing, _MMRing, _MVectorSpace, _MPairUniverse)):
+        # (a polynomial ring, a full vector space or a product:
         # each item coerced, as R!x; Sagebrush's refusals stay refusals)
         if isinstance(universe, _MVectorSpace):
             _vspace_admit(universe, len(items), _UNIVERSE_FAIL[kind])
+        elif isinstance(universe, _MMRing):
+            universe.admit_items(items)
         coerce = universe._magma_coerce
         if isinstance(universe, _MPairUniverse):
             budget = [_ffsub.WORK]
@@ -1700,6 +1704,8 @@ def _seq(items, universe=None):
         _no_common_universe(items, "sequence")
         items = _cyc_items(items, "[ ... ]")
         items = _nested_universe(items, "sequence")
+    if universe is None and _MMPoly:
+        universe = next((x.R for x in items if isinstance(x, _MMPoly)), None)
     if universe is None and any(isinstance(x, _MResElt) for x in items):
         items = _res_items(items, None, "seq")
     if universe is None:
@@ -2560,7 +2566,7 @@ def _coerce_struct(x, u):
     if isinstance(u, _MFinField):
         y = _ff_into(u, x)
         return _NOCOERCE if y is None else y
-    if isinstance(u, (_MResRing, _MFFPolyRing, _MVectorSpace)):
+    if isinstance(u, (_MResRing, _MFFPolyRing, _MMRing, _MVectorSpace)):
         try:
             return u._magma_coerce(x)
         except MagmaError as e:
@@ -3936,6 +3942,8 @@ def _arith(op, args, pos):
             if k is not None and (k[0] in ("N", "P", "F") or (k[0] == "M" and k[1] == k[2])):
                 raise MagmaError("Argument 1 must be an integer, rational", "'*'", True, pos)
     for a in args:
+        if isinstance(a, (_MMRing, _MMIdeal)) or (isinstance(a, _MMPoly) and o in ("div", "mod")):
+            raise MagmaError("this multivariate operation is not supported yet", "'%s'" % o, True, pos)
         if isinstance(a, (_MCoeffPoly, _MCoeffPolyRing)):
             raise MagmaError("arithmetic of polynomials over this ring is not supported yet", "'%s'" % o, True, pos)
         # (a vector is a list underneath, but has arithmetic: _MVector)
@@ -4360,6 +4368,8 @@ def _add(a, b, pos=None, op="+"):
         return a + b
     if isinstance(a, _MFunRatElt) or isinstance(b, _MFunRatElt):
         return _fun_binary("+", a, b, pos)
+    if isinstance(a, _MMPoly) or isinstance(b, _MMPoly):
+        return _MMPoly.binary("+", a, b, pos)
     _arith(op, (a, b), pos)
     if isinstance(a, _MFFPoly) or isinstance(b, _MFFPoly):
         return _ffpoly_op("+", a, b, pos)
@@ -4378,6 +4388,8 @@ def _sub(a, b, pos=None, op="-"):
         return a - b
     if isinstance(a, _MFunRatElt) or isinstance(b, _MFunRatElt):
         return _fun_binary("-", a, b, pos)
+    if isinstance(a, _MMPoly) or isinstance(b, _MMPoly):
+        return _MMPoly.binary("-", a, b, pos)
     _arith(op, (a, b), pos)
     if isinstance(a, _MFFPoly) or isinstance(b, _MFFPoly):
         return _ffpoly_op("-", a, b, pos)
@@ -4399,6 +4411,8 @@ def _mul(a, b, pos=None, op="*"):
         return a + b  # Magma's * joins strings
     if isinstance(a, _MFunRatElt) or isinstance(b, _MFunRatElt):
         return _fun_binary("*", a, b, pos)
+    if isinstance(a, _MMPoly) or isinstance(b, _MMPoly):
+        return _MMPoly.binary("*", a, b, pos)
     _arith(op, (a, b), pos)
     if isinstance(a, _MFFPoly) or isinstance(b, _MFFPoly):
         return _ffpoly_op("*", a, b, pos)
@@ -4464,6 +4478,8 @@ def _div1(a, b, pos, op):
         return a * b._inverse()
     if isinstance(a, _MFunRatElt) or isinstance(b, _MFunRatElt):
         return _fun_binary("/", a, b, pos)
+    if isinstance(a, _MMPoly) or isinstance(b, _MMPoly):
+        return _MMPoly.binary("/", a, b, pos)
     _arith(op, (a, b), pos)
     if isinstance(a, _MFFPoly) or isinstance(b, _MFFPoly):
         return _ffpoly_op("/", a, b, pos)
@@ -4561,6 +4577,8 @@ def _pow(a, b, pos=None, op="^"):
         return a * b
     if isinstance(a, _MFunRatElt):
         return _fun_power(a, b, pos)
+    if isinstance(a, _MMPoly) or isinstance(b, _MMPoly):
+        return _MMPoly.binary("^", a, b, pos)
     _arith(op, (a, b), pos)
     if isinstance(a, _MFFPoly):
         return _ffpoly_op("^", a, b, pos)
@@ -4596,6 +4614,18 @@ def _pow(a, b, pos=None, op="^"):
     return _mod_result(a ** b, "^", a, b)
 
 
+def _poly_admit(need, what):
+    """Check the polynomial workspace against both collection and free heap allowances."""
+    allow = _COLLECT_MAX * _COLLECT_COST
+    if need > allow:
+        import _capacity
+        err = _memory_error(_memguard.memory_guard(what, need, allow, "one collection", fixed=_COLLECT_MAX == 10 ** 6))
+        err.capacity = _capacity.capacity()
+        raise err
+    if need >= _HEAP_CHECK_BYTES:
+        _heap_admit(need, what)
+
+
 def _zq_power(f, e, op, pos):
     """Admit f^e over the integers or rationals before the first square."""
     if not f._c:
@@ -4627,15 +4657,7 @@ def _zq_power(f, e, op, pos):
     # Node 24 (256 MiB heap), (x+1)^2048 peaked 41 MiB above load for
     # 1.5 MiB of bounded coefficients (27x), ^4095 about 49 MiB for 6.
     need = 32 * (d + 1) * (8 + (bits + 7) // 8)
-    allow = _COLLECT_MAX * _COLLECT_COST
-    what = "A polynomial power of degree %d" % d
-    if need > allow:
-        import _capacity
-        err = _memory_error(_memguard.memory_guard(what, need, allow, "one collection", fixed=_COLLECT_MAX == 10 ** 6))
-        err.capacity = _capacity.capacity()
-        raise err
-    if need >= _HEAP_CHECK_BYTES:
-        _heap_admit(need, what)
+    _poly_admit(need, "A polynomial power of degree %d" % d)
     if terms == 1:
         # No convolution (or final unused square) even for a large constant.
         return f._make([0] * d + [f._c[-1] ** e])
@@ -4673,7 +4695,7 @@ def _is_ring(x):
     """A ring Magma mode constructs: the integers, the rationals, a real field, a residue ring, a finite field,
     a number field or its order, a polynomial ring, a rational function field."""
     return isinstance(x, (_IntegerRing, _RationalField, RealField_, _MResRing, _MFinField, _snf.NumberField_absolute,
-                          _MOrder, _sp.PolynomialRing_, _MFFPolyRing, _MFunRat))
+                          _MOrder, _sp.PolynomialRing_, _MFFPolyRing, _MMRing, _MFunRat))
 
 
 def _struct_cat(x):
@@ -4928,6 +4950,12 @@ def _resolved(x):
 def _eq(a, b, pos=None, op="eq"):
     a, b = _resolved(a), _resolved(b)
     for x, y in ((a, b), (b, a)):
+        if isinstance(x, _MMPoly):
+            return x.p == x.R._magma_coerce(y).p
+        if isinstance(x, (_MMRing, _MMIdeal)):
+            if x is y:
+                return True
+            raise MagmaError("comparison of these polynomial rings or ideals is not supported yet", "'%s'" % op, True, pos)
         if isinstance(x, _MCoeffPolyRing):
             if isinstance(y, _MCoeffPolyRing):
                 return x is y
@@ -5030,7 +5058,7 @@ def _order(a, b, op, pos):
     numbers, strings, booleans, sequences lexicographically, tuples of one
     length, Integers() with itself); Magma's error where it has none.  The
     orders Magma has on polynomials and matrices are not modelled: refused."""
-    if any(isinstance(x, (_MFFPoly, _MFFPolyRing, _MCoeffPoly, _MCoeffPolyRing) + _FFLINALL) for x in (a, b)):
+    if any(isinstance(x, (_MFFPoly, _MFFPolyRing, _MCoeffPoly, _MCoeffPolyRing, _MMPoly, _MMRing, _MMIdeal) + _FFLINALL) for x in (a, b)):
         raise MagmaError("ordering of polynomials and matrices is not supported yet", "'%s'" % op, True, pos)
     if isinstance(a, _MResElt):
         return a._magma_cmp(b, op)
@@ -5212,7 +5240,7 @@ def _in(x, s, pos=None, op="in"):
         return _matrix_contains(x, s, pos)
     if _is_perm_group(s):
         x = _cyc_value(x)  # (a cycle written in a group's context is that permutation: (1, 2) in G; in [(1, 2)] it stays a cycle)
-    if isinstance(s, _MCoeffPoly):
+    if isinstance(s, (_MCoeffPoly, _MMPoly, _MMIdeal)):
         raise MagmaError("membership in a polynomial is not supported yet", "'in'", True, pos)
     if hasattr(s, "_magma_contains"):
         try:
@@ -6935,7 +6963,7 @@ def _tuple_str(v, indent, col, tail, cont=None):
 def _extra(v):
     """Continuation indent of a wrapped value: polynomials and permutations
     (and tuples holding one) indent 4 more, as Magma's printers do."""
-    if isinstance(v, (_sp.Polynomial, _MFFPoly, _MCoeffPoly, _MFunRatElt, _MPerm)):
+    if isinstance(v, (_sp.Polynomial, _MFFPoly, _MCoeffPoly, _MMPoly, _MFunRatElt, _MPerm)):
         return 4
     if isinstance(v, MTuple):
         return max([_extra(x) for x in v] + [0])
@@ -7620,7 +7648,7 @@ class _Cat(str):
 # Categories bound as names (RngIntElt, SeqEnum, ...), for Type(x) eq
 # RngIntElt and record formats such as recformat< n : RngIntElt >.
 _CATEGORIES = ("BoolElt RngIntElt FldRatElt FldReElt MonStgElt SeqEnum RngIntEltFact SetEnum SetIndx GSetIndx SetMulti Tup "
-               "List Rec RecFrmt RngUPolElt RngUPol RngInt FldRat Map FldFin FldFinElt "
+               "List Rec RecFrmt RngUPolElt RngUPol RngMPolElt RngMPol RngMPolIdeal RngInt FldRat Map FldFin FldFinElt "
                # (and those of signatures: ISA(AlgMatElt, MtrxS))
                "GrpPermElt GrpPerm RngIntResElt RngIntRes ModTupRngElt ModTupFldElt ModTupRng ModTupFld AlgMatElt ModMatRngElt ModMatFldElt MtrxS Mtrx RngElt FldElt FldAlgElt FldNumElt FldQuadElt "
                "FldNum FldQuad FldCyc FldCycElt FldAlg FldRe FldFunRat FldFunRatUElt FldFunRatElt RngOrd RngQuad Rng Fld Str Cat Any "
@@ -7675,6 +7703,12 @@ def _type_name(x):
         return x._cat()
     if isinstance(x, _MResElt):
         return "RngIntResElt"
+    if isinstance(x, _MMPoly):
+        return "RngMPolElt"
+    if isinstance(x, _MMRing):
+        return "RngMPol"
+    if isinstance(x, _MMIdeal):
+        return "RngMPolIdeal"
     if isinstance(x, (_MFFPoly, _MCoeffPoly)):
         return "RngUPolElt"
     if isinstance(x, (_MFFPolyRing, _MCoeffPolyRing)):
@@ -7822,6 +7856,8 @@ def _ext_type(x):
         return "RngUPolElt[%s]" % _ring_cat(x.parent().base_ring())
     if isinstance(x, _MOrder):
         return "%s[RngInt]" % _type_name(x)  # (RngOrd[RngInt], RngQuad[RngInt])
+    if isinstance(x, (_MMRing, _MMPoly)):
+        return "%s[%s]" % (_type_name(x), _type_name(x.base if isinstance(x, _MMRing) else x.R.base))
     if isinstance(x, _MFFPoly):
         return "RngUPolElt[FldFin]"
     if isinstance(x, _MOrder):
@@ -7944,7 +7980,7 @@ _ISA_UP = {t: frozenset(s.split()) for t, s in {
     "RngIntElt": "RngElt", "FldRatElt": "FldElt RngElt", "FldReElt": "FldElt RngElt",
     "FldFinElt": "FldElt RngElt", "FldNumElt": "FldAlgElt FldElt RngElt",
     "FldFunRatUElt": "FldFunRatElt FldElt RngElt", "FldFunRatElt": "FldElt RngElt",
-    "FldQuadElt": "FldNumElt FldAlgElt FldElt RngElt", "RngUPolElt": "RngElt",
+    "FldQuadElt": "FldNumElt FldAlgElt FldElt RngElt", "RngUPolElt": "RngElt", "RngMPolElt": "RngElt",
     "AlgMatElt": "MtrxS Mtrx RngElt", "ModMatRngElt": "MtrxS Mtrx", "ModMatFldElt": "ModMatRngElt MtrxS Mtrx",
     "ModTupRngElt": "Mtrx", "ModTupFldElt": "ModTupRngElt Mtrx",
     "RngIntResElt": "RngElt", "RngIntRes": "Rng Str",
@@ -7956,7 +7992,7 @@ _ISA_UP = {t: frozenset(s.split()) for t, s in {
     "RngInt": "Rng Str", "FldRat": "Fld Rng Str", "FldRe": "Fld Rng Str", "FldFin": "Fld Rng Str",
     "FldCyc": "FldAlg Fld Rng Str",
     "FldNum": "FldAlg Fld Rng Str", "FldQuad": "FldNum FldAlg Fld Rng Str", "FldFunRat": "Fld Rng Str",
-    "RngOrd": "Rng Str", "RngQuad": "RngOrd Rng Str", "RngCyc": "RngOrd Rng Str", "RngUPol": "Rng Str",
+    "RngOrd": "Rng Str", "RngQuad": "RngOrd Rng Str", "RngCyc": "RngOrd Rng Str", "RngUPol": "Rng Str", "RngMPol": "Rng Str",
 }.items()}
 # (every type the table names: ISA of another is not known here)
 _ISA_KNOWN = frozenset(_ISA_UP) | frozenset().union(*_ISA_UP.values()) | {"Any"}
@@ -8634,17 +8670,20 @@ _ZQ_RINGS = {}
 
 
 def PolynomialRing(R, n=1, order=None):
-    """The polynomial ring over R; its variable prints as $.1 until named.
-    Over the integers and the rationals it is the session's one ring
-    (_ZQ_RINGS); over a finite field, the field's."""
-    # (one variable only: PolynomialRing(Q, 3) is not a univariate ring)
-    if order is not None and (not isinstance(order, str) or isinstance(order, _Cat) or not _is_ring(R) or
-                              isinstance(n, bool) or not isinstance(n, int)):
+    """The polynomial ring in n variables over R, lexicographic for n > 1.
+    In one variable, the session's ring over the integers or rationals
+    (_ZQ_RINGS), or the finite field's own ring."""
+    if order is not None and not isinstance(n, (MSeq, MRange)) and (
+            not isinstance(order, str) or isinstance(order, _Cat) or not _is_ring(R) or
+            not _int(n)):
         # (an order that isn't a string, a base that isn't a ring, or a rank that isn't an integer: Magma's;
         # another ring, Integers(8), a number field, is refused in words below)
         raise _bad_types("PolynomialRing", (R, n, order), _located("PolynomialRing"))
-    if n != 1 or isinstance(n, bool) or order is not None:
-        raise MagmaError("PolynomialRing in more than one variable (or with weights) is not supported yet", "'PolynomialRing'")
+    if order is not None or not _int(n) or n < 1:
+        raise MagmaError("PolynomialRing with weights, an explicit order or an invalid rank is not supported yet", "'PolynomialRing'")
+    if n > 1:
+        import _magma_mpoly
+        return _magma_mpoly.ring(R, n)
     if isinstance(R, _MFinField):
         out = _ffpoly_ring(R)
         key = _fun_base_key(R)
@@ -8732,6 +8771,8 @@ def _coefficient_ring(Q):
 
 # Empty isinstance targets until _magma_coeffpoly registers the two classes.
 _MCoeffPoly = _MCoeffPolyRing = ()
+# Likewise for the multivariate rings and ideals in _magma_mpoly.
+_MMPoly = _MMRing = _MMIdeal = ()
 
 
 @_signature("Polynomial", "SeqEnum", ret="RngUPolElt")
@@ -8883,6 +8924,40 @@ def _poly_parts(f):
     return f
 
 
+def _mpoly_arg(name, f):
+    if not isinstance(f, _MMPoly):
+        raise MagmaError("%s with this argument is not supported yet" % name, "'%s'" % name)
+    return f
+
+
+def TotalDegree(f):
+    return _mpoly_arg("TotalDegree", f)._magma_degree()
+
+
+def Terms(f):
+    return _mpoly_arg("Terms", f).terms()
+
+
+def Monomials(f):
+    return _mpoly_arg("Monomials", f).monomials()
+
+
+def LeadingTerm(f):
+    return _mpoly_arg("LeadingTerm", f).leading_term()
+
+
+def _ideal(R, gens, pos, params=None):
+    if params or not isinstance(R, _MMRing):
+        return _unsupported("ideal", pos)
+    return _MMIdeal(R, gens)
+
+
+def GroebnerBasis(I):
+    if not isinstance(I, _MMIdeal):
+        raise MagmaError("GroebnerBasis with this argument is not supported yet", "'GroebnerBasis'")
+    return I.basis()
+
+
 def Degree(f):
     if isinstance(f, _MFunRatElt):
         if not f.v:
@@ -8925,6 +9000,8 @@ def _coefficient_list(f, where, i=None):
 
 
 def Coefficients(f):
+    if isinstance(f, _MMPoly):
+        return f.coefficients()
     if isinstance(f, _MCoeffPoly):
         return MSeq(f.cs, f.R.base)
     if _cyc_elt(f):
@@ -8966,6 +9043,8 @@ def LeadingCoefficient(f):
 
 
 def Evaluate(*args):
+    if len(args) == 2 and isinstance(args[0], _MMPoly):
+        return args[0].evaluate(args[1])
     # (fewer than two arguments, or a first one that isn't a function, a
     # map or a polynomial: Magma's "Bad argument types", said at the call)
     if len(args) > 2:
@@ -9001,7 +9080,9 @@ def Evaluate(*args):
 
 
 def Derivative(f, k=None):
-    """The k-th derivative of a polynomial (the first by default)."""
+    """A partial derivative in a variable, or a univariate derivative of order k."""
+    if isinstance(f, _MMPoly):
+        return f.derivative(k)
     if not isinstance(f, (_sp.Polynomial, _MFFPoly, _MFunRatElt)):
         raise _bad_types("Derivative", [f] if k is None else [f, k])
     if k is None:
@@ -9237,6 +9318,8 @@ def _roots(f, R=None):
 
 
 def _factorization(n):
+    if isinstance(n, _MMPoly):
+        return n.factorization()
     if isinstance(n, _MFFPoly):
         return _ffp_factorization(n)
     if isinstance(n, _sp.Polynomial):
@@ -9286,7 +9369,7 @@ def _factorization_al(name, args, Al, Proof):
     if len(args) != 1:
         raise _bad_types(name, args)
     n = args[0]
-    poly = isinstance(n, (_MFFPoly, _sp.Polynomial))
+    poly = isinstance(n, (_MFFPoly, _MMPoly, _sp.Polynomial))
     if Al is not None:
         if not poly:
             raise _param_undefined(name, "Al", (n,))
@@ -13657,9 +13740,9 @@ def _base_ring(name, x):
         r = zq(x.base_ring())
     elif isinstance(x, _sp.Polynomial):
         r = zq(x.parent().base_ring())
-    elif isinstance(x, _MCoeffPolyRing):
+    elif isinstance(x, (_MCoeffPolyRing, _MMRing)):
         r = x.base
-    elif isinstance(x, _MCoeffPoly):
+    elif isinstance(x, (_MCoeffPoly, _MMPoly)):
         r = x.R.base
     elif isinstance(x, (_MFFPolyRing, _MFFMat, _MFFMatSpace, _MFFVecSpace)):
         r = x.F
@@ -15630,6 +15713,8 @@ Nrows, Ncols = NumberOfRows, NumberOfColumns
 
 
 def Rank(x, *, Proof=None):
+    if isinstance(x, _MMRing) and Proof is not None:
+        raise _param_undefined("Rank", "Proof", (x,))
     if isinstance(x, _MFFMat):
         _ffm_elim(x, "Rank")
         return x.M.rank()
@@ -16392,7 +16477,7 @@ def _guarded(name, f):
 
     def intrinsic(*args, **kw):
         for a in args:
-            if isinstance(a, (_MCoeffPoly, _MCoeffPolyRing)) and name not in a._intrinsics:
+            if isinstance(a, (_MCoeffPoly, _MCoeffPolyRing, _MMRing, _MMPoly, _MMIdeal)) and name not in a._intrinsics:
                 raise MagmaError("%s of this polynomial or its ring is not supported yet" % name, "'%s'" % name)
         pre = _ARGS_BEFORE_PARAMS.get(name)
         if pre is not None and kw:
