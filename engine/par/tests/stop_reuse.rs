@@ -1,5 +1,5 @@
 //! One-thread worker reuse after a Stop and after a panic (no-cliffs C-2c
-//! scope r2 section 1.6; daybreak2's TEST-C2CI-3): after the unwind, the
+//! scope r2 section 1.6; the hardening review's TEST-C2CI-3): after the unwind, the
 //! caller changes its context, and the reused worker's next closures see
 //! exactly that context; no chain or exclusive flag leaks, and the worker
 //! has no asking authority (a source call off the owner is recorded and

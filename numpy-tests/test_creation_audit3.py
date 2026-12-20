@@ -412,3 +412,8 @@ for dt in ("bool", "int64", "uint8", "float64", "float32", "complex128"):
 for o in ("C", "F"):
     show("full seq-item bool order " + o, lambda: np.full((2, 3), objs([0, 1], [], (0,)), dtype=bool, order=o))
 show("full seq-item float (2, 1)", lambda: np.full((2, 1), objs((5,)), dtype=float))
+
+# Object fills honor the requested order even when cast to a numeric dtype.
+for order in ("C", "F"):
+    filled = np.full((2, 2), [Fraction(1, 2), Decimal("0.25")], dtype=float, order=order)
+    print(order, filled.tolist(), filled.strides, filled.flags.owndata)

@@ -291,7 +291,7 @@ test("errors that leaked from the implementation: the documented forms, or MATLA
     "0",
     "regexp: the option 'bogus' is not supported in Sagebrush.",
     "intmax: specify the name of an integer class, or \"like\", p.",
-    "sortrows with 4 inputs is not supported in Sagebrush (it takes at most 2 here).",
+    "sortrows with 4 inputs is not supported in Sagebrush (it takes at most 3 here).",
     "Not enough input arguments.",
     // (bar's page: x = [1 2 3] with a 2-by-3 vals is two series of three bars)
     "2 3",
@@ -398,7 +398,7 @@ test("svd, pinv and rank of an empty matrix: MATLAB's shapes, not an internal er
 
 test("NaN and Inf as real MATLAB treats them: svd and pinv give NaN, rank, null and orth refuse (astra3 batch 1: MCF-01; William's MATLAB session, Nov 4)", () => {
   // (before: pinv(NaN) and rank(NaN) were 0, null(NaN) was 1, orth(NaN) empty; svd of a 2x2 with a NaN failed to
-  // converge. Real MATLAB, /scratch/matlab-speed/matlab-nan-oracle: svd's values and U, S, V are NaN, S's
+  // converge. Real MATLAB, a review evidence folder: svd's values and U, S, V are NaN, S's
   // off-diagonal 0; pinv is NaN of the transposed shape; rank, null and orth refuse with their own identifiers; a
   // NaN or Inf imaginary part counts too)
   const out = lines(run([
@@ -414,7 +414,7 @@ test("NaN and Inf as real MATLAB treats them: svd and pinv give NaN, rank, null 
     "A = complex([1 NaN; 2 3], [4 5; 6 7]); [U, S, V] = svd(A); P = pinv(A); Q = pinv(single(A));",
     "fprintf('%d %d %d %d %d %d %s %d %s\\n', isreal(U), isreal(S), isreal(V), isreal(P), all(isnan(real(P(:)))), all(imag(P(:)) == 0), class(P), isreal(Q), class(Q));",
     "[U1, S1, V1] = svd(single(A)); fprintf('%d %d %d %s %s %s\\n', isreal(U1), isreal(S1), isreal(V1), class(U1), class(S1), class(V1));",
-    // (a non-square complex one: the transposed shape, as for real input; grader C5)
+    // (a non-square complex one: the transposed shape, as for real input; the test review C5)
     "P1 = pinv(complex([NaN 1 2], [0 1 0])); P2 = pinv(single(complex([NaN; 1], [0; 1]))); fprintf('%s %d %s %d %s\\n', mat2str(size(P1)), isreal(P1), mat2str(size(P2)), isreal(P2), class(P2));",
     "fprintf('%g %g %g %g\\n', rank(magic(4)), svd([3 0; 0 4]), pinv(2));",
   ].join("\n")));

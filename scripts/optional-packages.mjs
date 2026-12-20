@@ -297,7 +297,7 @@ export function lintPackage(pkg, api, others = []) {
   // (a declared dynamic access waives its finding and is a use of the core
   // name it reaches, "access" (else its target), in its stated call form,
   // "call": [parameter names], or else at that name's maximum parameter
-  // level: §5.3, §6.2, astra's CORR-PR68-2)
+  // level: §5.3, §6.2, the correctness review's CORR-PR68-2)
   // (a finding no declaration waives: another package's private names and changes to its modules, which a reviewed
   // exception may never reach)
   const hard = (file, line, construct, target, message) => findings.push({ file, line, construct, target, message, hard: true });
@@ -561,7 +561,7 @@ export function lintPackage(pkg, api, others = []) {
     // the exact argument nodes of a reviewed dynamic access, such as the m of a
     // declared getattr(m, "f"): they reach what the declaration says and no more,
     // so they are not escapes. Only those nodes: any other reference on the same
-    // line is judged on its own (astra's CORR-PR68-2 on 18a26195).
+    // line is judged on its own (the correctness review's CORR-PR68-2 on 18a26195).
     const declaredArgs = new Set();
     const stored = (x) => {
       if (x?.k === "Tuple" || x?.k === "List") for (const y of x.elts ?? []) stored(y);
@@ -707,7 +707,7 @@ export function unboundArgs(api, use) {
 // bound "any" one that may be called with every parameter. An escaping core
 // name (an alias, passed or stored) can be used later in ways the lint can't
 // follow, so it takes the highest level of everything reachable from it: a
-// class's members too, and a module's every name and submodule (astra's
+// class's members too, and a module's every name and submodule (the correctness review's
 // CORR-PR68-2 on c6580f48: `n = m; n.f(1, extra=True)`).
 export function useLevel(api, use) {
   if (use.bound === "any" && !use.target.startsWith("*.")) {

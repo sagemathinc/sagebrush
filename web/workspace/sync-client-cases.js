@@ -736,7 +736,7 @@ async function pace() {
 }
 
 
-// ---- daybreak3's LIMIT-PR58-1 to 3
+// ---- the hardening review's LIMIT-PR58-1 to 3
 
 async function wakesBounded() {
   // (LIMIT-PR58-1: tens of thousands of changes while ops and uploads are both backed off: at most one wake-up a
@@ -869,7 +869,7 @@ async function replayPaced() {
 }
 
 async function replayCapped() {
-  // (daybreak3's LIMIT-PR58-3, and their question 2: at most CLIENT.replayPages pages a slice; then a rest, and the
+  // (the hardening review's LIMIT-PR58-3, and their question 2: at most CLIENT.replayPages pages a slice; then a rest, and the
   // rest of the way on the same connection, never a stall)
   await account();
   const w = await fresh();
@@ -921,7 +921,7 @@ async function echoAcrossReload() {
 }
 
 
-// ---- astra's CORR-PR58-1 to 3
+// ---- the correctness review's CORR-PR58-1 to 3
 
 const signInOnly = (id) => post("/auth/dev", { token: "dev-token", account_id: id });
 const hashOf = async (id) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode("sagebrush-account\n" + id)))].map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -1152,7 +1152,7 @@ async function manyMismatches() {
 
 
 async function lateAnswer() {
-  // (astra's narrowed CORR-PR58-1: A's PUT answered late, storage_full with no end, after the client has gone on
+  // (the correctness review's narrowed CORR-PR58-1: A's PUT answered late, storage_full with no end, after the client has gone on
   // as B: it pauses nothing, sets no timer or status of B's; B uploads as usual)
   const A = await account(), B = await account();
   await signInOnly(A);
@@ -1188,7 +1188,7 @@ async function lateAnswer() {
 
 
 async function cutRead() {
-  // (daybreak3's third round on LIMIT-PR58-2: a narrow read cut short (the page killed while it held the value)
+  // (the hardening review's third round on LIMIT-PR58-2: a narrow read cut short (the page killed while it held the value)
   // leaves its mark; the next start takes the bytes as untrusted and reads wide; a read that ends clears its mark
   // in the transaction that read)
   await account();
@@ -1221,7 +1221,7 @@ async function cutRead() {
 
 
 async function restUnderAcks() {
-  // (astra's narrowed CORR-PR58-4: acks keep coming during a replay's rest; the rest still ends when it first said)
+  // (the correctness review's narrowed CORR-PR58-4: acks keep coming during a replay's rest; the rest still ends when it first said)
   await account();
   const w = await fresh();
   const keep = { ...W.CLIENT };
@@ -2003,7 +2003,7 @@ async function rebuildExclusive() {
 }
 
 async function rebuildInvalidCrash() {
-  // (astra's qualification on #104: the page dies between halt() (in memory) and its flag's write.  The server's
+  // (the correctness review's qualification on #104: the page dies between halt() (in memory) and its flag's write.  The server's
   // invalid comes only once this device's refusals are at its cap, and each refusal acked here recorded the obligation
   // "refused" with its record's removal (refusalAtomic): so the crash loses the reason (invalid), never the rebuild.
   // Here the hook records that obligation, as those refusals have, then the page dies; restarted, the client rebuilds
@@ -2037,7 +2037,7 @@ async function rebuildInvalidCrash() {
   const c2 = viewClient(w);
   try {
     check(await until(async () => (await outbox(w)) === 0 && (await settled(w, c2)), 20_000), "rebuild invalid crash: restarted, converged, the record decided " + J(c2.status));
-    // (the order the front received them in: log.sent is appended as each message arrives (astra2's CORR-PR111-1: not
+    // (the order the front received them in: log.sent is appended as each message arrives (the correctness review's CORR-PR111-1: not
     // their times, which can be equal))
     const log = await ctl("log"), sent = log.sent.map((m) => m.t);
     const iReb = sent.indexOf("rebuilt"), iOps = sent.indexOf("ops"), nReb = sent.filter((t) => t === "rebuilt").length;
@@ -2357,7 +2357,7 @@ async function rebuildKickAfterHalt() {
     // once, (1) the server's log holding exactly that one ops message, (2) the client's current connection still the
     // one that sent it, with that ops request pending (unanswered: the held refusal), and (3) the sender idle: its loop
     // not running and no further run queued (running and again both false).  The log is read first; then the client's
-    // state is read synchronously, with no await between those reads and the release's request (astra3's snapshot
+    // state is read synchronously, with no await between those reads and the release's request (the correctness review's snapshot
     // hole: state read before an await is stale after it).  No sleep gates the release: the polling only waits for
     // that state, and then the state itself is the condition)
     const conn = await (async () => { for (let i = 0; i < 400; i++) { const k = c.conn; if (k && [...k.pending.values()].some((p) => p.kind === "ops")) return k; await sleep(25); } return null; })();
@@ -2388,7 +2388,7 @@ async function rebuildKickAfterHalt() {
 }
 
 async function rebuildCapUnsupported() {
-  // (astra's CORR-PR65-IMPL-2: the server's refusal limit (its exact answer, `invalid` "too many refused ops"), then
+  // (the correctness review's CORR-PR65-IMPL-2: the server's refusal limit (its exact answer, `invalid` "too many refused ops"), then
   // the rebuild's announce to core's real server, which has no `rebuilt` ("unknown message"): no reset, so a stable,
   // said halt, never a fabricated ack; nothing sent, no rebuild again, across a reconnect too)
   await account();
@@ -2421,7 +2421,7 @@ async function rebuildCapUnsupported() {
 }
 
 async function rebuildRefusalCoreServer() {
-  // (astra: an ordinary local rebuild against core's server (no `rebuilt`): a plain refusal needs no reset, so the
+  // (the correctness review: an ordinary local rebuild against core's server (no `rebuilt`): a plain refusal needs no reset, so the
   // pass completes on "unknown message" and sending resumes, once)
   await account();
   const w = await fresh();
@@ -3186,7 +3186,7 @@ async function s5Rows() {
   owner.destroy();
 }
 
-// ---- step 5, review round 1 (#130): astra3's CORR-PR130-1/2, daybreak3's CORR-PR130-1 and TEST-PR130-2
+// ---- step 5, review round 1 (#130): the correctness review's CORR-PR130-1/2, the hardening review's CORR-PR130-1 and TEST-PR130-2
 
 /** A gate: a promise and the function that opens it. */
 function gate() { let open; const p = new Promise((ok) => (open = ok)); return { p, open }; }
@@ -3195,7 +3195,7 @@ const nsFor = (w, lead, gen = 1) => `${lead.repeat(64)}:${gen}:${w.device}`;
 const click = (el, re) => [...el.querySelectorAll("button")].find((b) => re.test(b.textContent)).click();
 
 async function s5Races() {
-  // (astra3's CORR-PR130-1: a late delete or enable answer is applied here only if this browser's lifecycle is still
+  // (the correctness review's CORR-PR130-1: a late delete or enable answer is applied here only if this browser's lifecycle is still
   // the one the action saw; another tab's newer lifecycle is never turned off or replaced)
   const status = { available: true, state: "active", generation: 3, limit_bytes: 1000, used_bytes: 10 };
   const lease = (w) => metaGet(w.ws, "sync:current");
@@ -3248,7 +3248,7 @@ async function s5Races() {
     if (change) check(l.ns === nsB && !l.off, "races: an enable answered after another tab turned on B (the panel closed): B kept: " + J(l));
     else check(l && /:9:/.test(l.ns) && !l.off, "races: an enable answered with nothing changed meanwhile: applied: " + J(l));
   }
-  // (astra3's CORR-PR130-3, their sequence: A's delete loses its answer; the follow-up status read is held after /me;
+  // (the correctness review's CORR-PR130-3, their sequence: A's delete loses its answer; the follow-up status read is held after /me;
   // another tab switches this browser to B, whose limit is 2,000; A's "off, limit 1,000" status is then released.  It
   // is never applied: not to the lease, not to the plan's limit (what the holder publishes), not to the panel; the
   // status is asked afresh and B's applied)
@@ -3295,7 +3295,7 @@ async function s5Races() {
 }
 
 async function s5DetailsGap() {
-  // (daybreak3's CORR-PR130-1-R2: the draw's generation checked after every await: a details read completing after its
+  // (the hardening review's CORR-PR130-1-R2: the draw's generation checked after every await: a details read completing after its
   // draw went stale (the panel closed, or redrawn) starts nothing more, not even the second durable read)
   const w = await fresh();
   await W.switchTo(w, nsFor(w, "d"));
@@ -3336,7 +3336,7 @@ async function s5DetailsGap() {
 }
 
 async function s5Refused() {
-  // (sync-docs' follow-up, @sagebrush's calls: a change the server refused never leaves the foot at "Synced" alone.  The
+  // (sync-docs' follow-up, the coordinator's calls: a change the server refused never leaves the foot at "Synced" alone.  The
   // foot counts the refusals nobody has looked at and points to their list; the list shows every one kept; opening it
   // marks them looked at by number (never by clock), the mark only moving on; the count goes, the list stays open)
   const now = Date.now();
@@ -3400,7 +3400,7 @@ async function s5Refused() {
 }
 
 async function s5ConfirmFetched() {
-  // (@sagebrush's ruling (b) on the backlog's item 3: turning sync on again where it was used before, the confirm says
+  // (the coordinator's ruling (b) on the backlog's item 3: turning sync on again where it was used before, the confirm says
   // the files may include ones fetched from other devices; a device that never used sync says nothing of it)
   const said = {};
   for (const [name, used, files] of [["used", true, 1], ["usedNoFiles", true, 0], ["never", false, 1]]) {
@@ -3500,7 +3500,7 @@ async function s5SidebarStale() {
 }
 
 async function s5Notebooks() {
-  // (follow-up 3, @sagebrush's (C): the foot counts notebooks with edits waiting while offline or syncing, says those
+  // (follow-up 3, the coordinator's (C): the foot counts notebooks with edits waiting while offline or syncing, says those
   // this page's document sync stopped as "can't sync", says "notebook edits" when they can't be counted, and nothing for
   // none; never "patches")
   const now = Date.now();
@@ -3554,7 +3554,7 @@ async function s5Notebooks() {
 }
 
 async function s5Takeover() {
-  // (astra3's CORR-PR130-2: the holder's connection drops and another tab takes the lock while it rediscovers; the
+  // (the correctness review's CORR-PR130-2: the holder's connection drops and another tab takes the lock while it rediscovers; the
   // former holder follows the new holder's foot and publishes nothing, even asked)
   await account();
   const nm = names();
@@ -3585,7 +3585,7 @@ async function s5Takeover() {
 }
 
 async function s5Details() {
-  // (daybreak3's CORR-PR130-1: details reads resolved out of order, across a lifecycle switch, after close: only the
+  // (the hardening review's CORR-PR130-1: details reads resolved out of order, across a lifecycle switch, after close: only the
   // newest draw's read renders, once, in its own container; nothing touches the panel after close; a failure is said)
   const w = await fresh();
   await W.switchTo(w, nsFor(w, "f"));
@@ -3640,7 +3640,7 @@ async function s5Details() {
 }
 
 async function s5Flood() {
-  // (daybreak3's TEST-PR130-2, plan r4 §4: status? at 1,000 a second for 10 s; a follower opened during it answered by
+  // (the hardening review's TEST-PR130-2, plan r4 §4: status? at 1,000 a second for 10 s; a follower opened during it answered by
   // the next slot; the holder killed during it and a waiting tab taking over; every publication within 512 UTF-8
   // bytes; at most one per STATUS_PUB.minGapMs per holder)
   await account();
@@ -3721,7 +3721,7 @@ async function s5Flood() {
 }
 
 async function s5Account() {
-  // (astra3's CORR-PR130-4: the session's account and the status read together: the local lifecycle unchanged
+  // (the correctness review's CORR-PR130-4: the session's account and the status read together: the local lifecycle unchanged
   // (namespace A's), another tab signs in as B across the panel's read, (1) after /me answered A but before the status
   // is asked, (2) while A's status is in flight.  The answer is never taken as A's: B's limit never lands under A's
   // namespace, the status is asked again and is B's, and a delete then carries B's account with B's generation)
@@ -3759,7 +3759,7 @@ async function s5Account() {
 }
 
 async function s5Echo() {
-  // (astra3's CORR-PR130-4, A, B, A: /me answers A, the status is computed for B (its echo B's), /me answers A again.
+  // (the correctness review's CORR-PR130-4, A, B, A: /me answers A, the status is computed for B (its echo B's), /me answers A again.
   // The local lifecycle unchanged (A's).  The echo doesn't match: never applied, nothing taken, and asked again only
   // after the poll's backoff (no immediate retry); a matching echo applies (the control); an old server (no echo): the
   // answer shown, its limit not taken, no delete offered)
@@ -3795,7 +3795,7 @@ async function s5Echo() {
 }
 
 async function s5Verified() {
-  // (astra3's CORR-PR130-5: a verified delete of A whose answer is lost; the fallback status has no echo (an old,
+  // (the correctness review's CORR-PR130-5: a verified delete of A whose answer is lost; the fallback status has no echo (an old,
   // mixed or rolled-back server), /me says A both times: nothing durable is done from it (A stays on, its epoch kept);
   // with A's echo it applies (the controls: off, and deleting followed); a followed deletion completes only on a
   // verified answer)
@@ -4239,7 +4239,7 @@ async function t14Large() {
   }
 }
 
-/** The committed planning allowance for a stored ledger row, bytes (daybreak3's storage ruling after the 996.2294
+/** The committed planning allowance for a stored ledger row, bytes (the hardening review's storage ruling after the 996.2294
  * observation, Oct 25): A = max(960, 64 ceil(1.25 M / 64)), M the largest comparable isolated live-invariant peak of
  * this 10,000-row fixture: 996.2294 at 233aa3b3 (the predeclared ten-run series that followed peaked at 776.6629; 822
  * at e074d3a1), so 1280.  A planning envelope for this canary, not a physical bound and not the full-cap P (303.4): a
@@ -4248,7 +4248,7 @@ const ROW_ALLOWANCE = 1280;
 
 async function t14Figures() {
   // (LIMIT-PR128-1-R2: the widest row by construction (a refusal's code is ASCII [a-z0-9_], at most CODE.max); its
-  // stored size measured in the live invariant's shape (daybreak3's ruling r3, option (i)): exactly three legal
+  // stored size measured in the live invariant's shape (the hardening review's ruling r3, option (i)): exactly three legal
   // maximum-width namespaces, each constant across its rows, every other field maximum-width and random; the peak of
   // the usage sampled right after each commit and once settled, held to the committed allowance ROW_ALLOWANCE)
   const w = await fresh();
@@ -4279,7 +4279,7 @@ async function t14Figures() {
   // (a measurement with no sample above its baseline is void: the browser compacted or freed earlier data meanwhile,
   // so it says nothing about these rows (every sample negative on #467's CI, a peak of -55 B a row). It is done again,
   // the rows cleared, after a settle, from a fresh baseline, at most 3 times; the allowance is held to the first that
-  // says something: @sagebrush, agents-ui)
+  // says something: the coordinator, agents-ui)
   let samples = [], tries = 0;
   for (; tries < 3; tries++) {
     if (tries) {
@@ -4310,7 +4310,7 @@ async function t14Figures() {
 }
 
 async function t14Review() {
-  // (regressions for astra3's review of #128)
+  // (regressions for the correctness review's review of #128)
   const w = await fresh();
   const { ns } = await localNs(w, "d1");
   const hub = W.hubOf(w.ws), epoch = (await metaGet(w.ws, "sync:epoch")) ?? 0, gen = (await metaGet(w.ws, "sync:current")).gen;
@@ -4375,7 +4375,7 @@ async function t14Review() {
 }
 
 async function t14Review2() {
-  // (daybreak3's round 2: the refusal code bounded where a row takes it; the generation fence bounded and still a fence)
+  // (the hardening review's round 2: the refusal code bounded where a row takes it; the generation fence bounded and still a fence)
   const w = await fresh();
   const { ns, ob } = await localNs(w, "e1");
   const col = [];
@@ -4443,7 +4443,7 @@ async function sentWait(w, ns, epoch, seqs) {
 }
 
 async function t14Review3() {
-  // (astra3's CORR-PR128-6: a message claiming a future epoch can't anchor the fence of a namespace it has no entry for
+  // (the correctness review's CORR-PR128-6: a message claiming a future epoch can't anchor the fence of a namespace it has no entry for
   // (a fresh hub, or after eviction), so a real wait registered at the durable epoch still takes that epoch's progress)
   const w = await fresh();
   const { ns, lease } = await localNs(w, "e3");
@@ -4494,7 +4494,7 @@ async function t14Review3() {
   check(pc.pending() && hub.fences <= W.HUB.maxNamespaces, "review3: re-anchored, an older generation's sent after a newer holder is dropped; the bound kept");
   hub.post({ t: "sent", ns, epoch, gen: lease.gen + 6, seqs: c });
   check((await pc.result())?.sync === "sent", "review3: …and the newer generation's sent counts");
-  // (astra3's CORR-PR128-6-R4: the announced holder and a future-epoch claim together, in both orders, on a fresh hub and
+  // (the correctness review's CORR-PR128-6-R4: the announced holder and a future-epoch claim together, in both orders, on a fresh hub and
   // after eviction: the claim neither erases nor hides the durable epoch's announced generation; a real wait registered
   // after both drops the older generation's sent and takes the announced one's)
   for (const evicted of [false, true])
@@ -4521,7 +4521,7 @@ async function t14Review3() {
       const r2 = await p2.result();
       check(r2?.sync === "sent" && hub2.fences <= W.HUB.maxNamespaces, `review3: ${what}: …and takes generation ${l2.gen + 5}'s: ` + J(r2?.sync ?? null));
     }
-  // (astra3's and daybreak3's CORR-PR128-6-R5: the tentative bound overflowed (the current epoch's announced holder,
+  // (the correctness review's and the hardening review's CORR-PR128-6-R5: the tentative bound overflowed (the current epoch's announced holder,
   // then HUB.maxTentative other epochs, or those first and the holder last), on a fresh hub and after eviction: no
   // overflow can let an older generation's sent resolve a real wait; the wait takes nothing until the live sender's own
   // answer to its hello, then that generation's sent)
@@ -4557,7 +4557,7 @@ async function t14Review3() {
       const r3 = await p3.result();
       check(p3.nonce !== null && !early && still && r3?.sync === "sent" && hub3.unknown(n3, e3) === false && hub3.fences <= W.HUB.maxNamespaces, `review3 R5: ${what}: nothing counted before the live sender's answer, an older generation never, the answered one's sent counted: ` + J({ settledBeforeAnswer: early, olderStillPendingAfter: still, final: r3?.sync ?? null }));
     }
-  // (astra3's CORR-PR128-6-R6: a registered unknown wait hears a newer generation (a holder, a sent or a reset of 6),
+  // (the correctness review's CORR-PR128-6-R6: a registered unknown wait hears a newer generation (a holder, a sent or a reset of 6),
   // the namespace is then evicted (or not: the control), and a delayed answer to its own hello from an older sender
   // (5, its nonce) arrives: it never counts; the newer generation's own answer does.  Every generation-bearing hint
   // raises the wait's floor even while unknown, and none confirms it)
@@ -6752,7 +6752,7 @@ export async function runControls(page) {
     const mode = await diagnosticMode();
     const out = [];
     if (page === "P7") {
-      // (r6, a NAMED DEVIATION from plan r3/r4's "one trivial case", @sagebrush's (A): the empty selection, the legacy
+      // (r6, a NAMED DEVIATION from plan r3/r4's "one trivial case", the coordinator's (A): the empty selection, the legacy
       // loop with zero iterations. No case in CASES is code-bounded in legacy (account(), :19-28, makes bare fetches);
       // with a name no case has, every entry of the pinned loop continues before f() and before ctl("reset"). The
       // runner proves from its own count that this page made no request at all while it ran.)

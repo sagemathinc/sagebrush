@@ -1304,7 +1304,7 @@ def _elt(base, x):
 def _from_array(base, a):
     import _sage_ffmat
     # (the result's size and heap, over the complex field when the array is
-    # complex, before tolist() or any element is made: daybreak2's
+    # complex, before tolist() or any element is made: the hardening review's
     # HARD-21A-1)
     cx = getattr(getattr(a, "dtype", None), "kind", "c") == "c"
     _sage_ffmat._admit_size(base if _is_complex_base(base) or not cx else (CDF if base is RDF else _sa().CC),

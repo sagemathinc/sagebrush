@@ -250,7 +250,7 @@ export const CALL_POS = new Set(("Alt ChangeRing CharacteristicPolynomial Coerci
   "NthPrime PrimesInInterval PrimesUpTo " +
   "Index Normalise Normalize Numerator Orbit Orbits PrimeField Rank Root Roots RootsInSplittingField Solution SquarefreeFactorization " +
   "Stabiliser Stabilizer Submatrix Subsets Sym Trace Vector Resultant Xgcd XGCD ExtendedGreatestCommonDivisor Valuation Determinant Factorization Factorisation Matrix Divisors " +
-  "ModularSymbols Newforms PolynomialRing RSpace DihedralGroup Evaluate NumberField" +
+  "ModularSymbols Newforms Polynomial PolynomialRing RSpace DihedralGroup Evaluate NumberField" +
   " MaximalOrder Signature IntegralBasis ClassNumber ClassGroup UnitGroup Regulator UnitRank Decomposition").split(" "));
 /** The Magma name of a Python name made by pyName. */
 const magmaName = (py: string) => (py.endsWith("_") && pyName(py.slice(0, -1)) === py ? py.slice(0, -1) : py);
@@ -687,7 +687,7 @@ class Parser {
   // "fn", defined by function or procedure.  A call through a "var" may be
   // an intrinsic's (f := ChangeRing; f(x, 5)) and is located as CALL_POS's
   // are; a call of a named function is the user's own and is emitted as
-  // before.  The binding in scope at the call decides (astra's
+  // before.  The binding in scope at the call decides (the correctness review's
   // CORR-ALIAS105-1/2): a parameter or local of another function, or an
   // optional parameter's absence, says nothing here.
   private bindings: MagmaBindings[] = [new Map()];

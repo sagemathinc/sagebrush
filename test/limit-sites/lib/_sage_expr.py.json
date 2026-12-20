@@ -54,6 +54,11 @@
   "owner": "sage kernel",
   "reason": "SR() of an irrational algebraic number (QQbar, AA): Sage keeps it as a numeric constant printed as its interval, which sagebrush's symbolic numbers can't represent yet; refused as not available, never a wrong value; not a resource cap"
  },
+ "lib/_sage_expr.py :: _algebraic_mpoly :: raise NotImplementedError(\"symbolic conversion requires quadratic algebraic coefficients\") #0": {
+  "class": "coverage",
+  "owner": "symbolic engine",
+  "reason": "Exact conversion to radicals handles quadratic algebraic coefficients, with higher degrees left unimplemented."
+ },
  "lib/_sage_expr.py :: _assume_simplify :: \"\"\"The assumptions' simplifications, applied through e (Maxima's simplify #0": {
   "class": "none",
   "owner": "Sage kernel",
@@ -292,6 +297,76 @@
   "class": "none",
   "owner": "Sage kernel",
   "reason": "catches the internal no-rule signal (or partial_fraction's refusal) to fall back to the unevaluated form or the per-term path; it refuses nothing"
+ },
+ "lib/_sage_expr.py :: solve :: - algorithm='maxima': Sage's default answer, principal solutions (the #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "matched text (Maxima, limit_denominator, algorithm='maxima') that refuses nothing"
+ },
+ "lib/_sage_expr.py :: solve :: Maxima's factoring. #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "matched text (Maxima, limit_denominator, algorithm='maxima') that refuses nothing"
+ },
+ "lib/_sage_expr.py :: solve :: algorithm='maxima' (as in Sage); to_poly_solve=True is accepted. #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "matched text (Maxima, limit_denominator, algorithm='maxima') that refuses nothing"
+ },
+ "lib/_sage_expr.py :: solve :: elif alg == \"maxima\": #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "matched text (Maxima, limit_denominator, algorithm='maxima') that refuses nothing"
+ },
+ "lib/_sage_expr.py :: solve :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "catches the complete answer's multiplicity refusal (a family) to give each final root its own proved multiplicity, or refuse; refuses nothing itself"
+ },
+ "lib/_sage_expr.py :: solve :: except NotImplementedError: #1": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "catches the complete answer's multiplicity refusal (a family) to give each final root its own proved multiplicity, or refuse; refuses nothing itself"
+ },
+ "lib/_sage_expr.py :: solve :: if alg == \"maxima\" and found and not maybe: #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "matched text (a docstring, an exception list, algorithm='maxima') that refuses nothing"
+ },
+ "lib/_sage_expr.py :: solve :: if alg not in (None, \"maxima\"): #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "matched text (Maxima, limit_denominator, algorithm='maxima') that refuses nothing"
+ },
+ "lib/_sage_expr.py :: solve :: if out and alg != \"maxima\" and not all(_plain(s) and str(s.lhs()) == str(x) for s in out) \\ #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "matched text (a docstring, an exception list, algorithm='maxima') that refuses nothing"
+ },
+ "lib/_sage_expr.py :: solve :: raise NotImplementedError(\"solve: algorithm=%r is not available in Sagebrush (None or 'maxima')\" % (alg,)) #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "an unsupported solve feature (refused, not a cap)"
+ },
+ "lib/_sage_expr.py :: solve :: raise NotImplementedError(\"solve: no explicit solution for %s (solution_dict needs one)\" % \", \".join(str(s) for s in bad)) #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "an unsupported solve feature (refused, not a cap)"
+ },
+ "lib/_sage_expr.py :: solve :: sage: assume(x > 0); solve(arctan(x) == 0, x, algorithm='maxima'), solve(arcsin(x) == 0, x, algorithm='maxima'); forget() #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "matched text (a docstring, an exception list, algorithm='maxima') that refuses nothing"
+ },
+ "lib/_sage_expr.py :: solve :: sage: assume(x, 'real'); assume(a > 0); solve(x^2 == a, x), solve(x^2 == a, x, algorithm='maxima'), solve(x == pi*a, x); forget() #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "matched text (a docstring, an exception list, algorithm='maxima') that refuses nothing"
+ },
+ "lib/_sage_expr.py :: solve :: sage: solve(sin(x) == 1/2, x, algorithm='maxima'), solve(sin(x) == cos(x), x, algorithm='maxima') #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "matched text (Maxima, limit_denominator, algorithm='maxima') that refuses nothing"
  },
  "lib/_sage_expr.py :: symbolic_sum :: NotImplementedError: the sum of an alternating series with a polynomial part is not available in sagebrush yet #0": {
   "class": "coverage",

@@ -424,8 +424,22 @@ class Polynomial:
             (x - 3) * (x^2 + x - 1)^2
             sage: ModularSymbols(37).hecke_polynomial(2).factor()
             (x - 3) * x^2 * (x + 2)^2
+
+        With a character, over its cyclotomic field::
+
+            sage: e = DirichletGroup(13).0^2
+            sage: ModularSymbols(e, 2).T(2).charpoly('x').factor()
+            (x - zeta6 - 2) * (x - 2*zeta6 - 1) * (x + zeta6 + 1)^2
         """
-        raise NotImplementedError("factoring polynomials over ZZ is not available in sagebrush yet")
+        from sage_all import ZZ, PolynomialRing
+        if self._m <= 2:
+            return PolynomialRing(ZZ, self._var)(self.list()).factor()
+        # (over the number field Q(zeta_n) itself: the coefficients' power
+        # basis coordinates are the field's own)
+        import _sage_nf
+        K = _sage_nf.CyclotomicField(self._n)
+        cs = [_sage_nf.NumberFieldElement(K, _Cyc(self._m, c).to_field(self._n).c) for c in self._c]
+        return PolynomialRing(K, self._var)(cs).factor()
 
 
 # ------------------------------------------------------------------ groups and characters
@@ -647,7 +661,7 @@ _MORE_GAMMA0 = frozenset([
     "is_even", "is_odd", "is_congruence", "sturm_bound",
 ])
 _MORE_MODSYM = frozenset([
-    "_exact", "hecke_matrix", "basis", "manin_symbols_basis", "sturm_bound", "_split",
+    "_exact", "hecke_matrix", "basis", "manin_symbols_basis", "sturm_bound", "_split", "_cuspidal_basis",
     "cuspidal_submodule", "eisenstein_submodule", "cuspidal_subspace", "eisenstein_subspace",
     "is_cuspidal", "is_eisenstein", "new_submodule", "old_submodule",
 ])
@@ -1075,6 +1089,13 @@ class ModularSymbols:
     """Modular symbols for Gamma_0(N) of weight k, possibly with a
     character, and sign 0, 1 or -1.
 
+    In weight two with trivial character the Farey engine uses its own
+    basis of Manin symbols in projective-line order. This default differs
+    from Sage's basis, so coordinates and Hecke matrices can differ.
+    Dimensions, characteristic polynomials, decompositions and q-expansions
+    agree. Pass sagemath_basis=True for Sage's basis. Other weights,
+    nontrivial characters and the elimination fallback retain their bases.
+
     EXAMPLES::
 
         sage: M = ModularSymbols(11); M
@@ -1087,7 +1108,7 @@ class ModularSymbols:
         Modular Symbols space of dimension 4 and level 13, weight 2, character [zeta6], sign 0, over Cyclotomic Field of order 6 and degree 2
     """
 
-    def __init__(self, group=1, weight=2, sign=0, base_ring=None):
+    def __init__(self, group=1, weight=2, sign=0, base_ring=None, *, sagemath_basis=False):
         from sage_all import ZZ
         self._N, self._chi = _group_and_char(group)
         self._k = int(ZZ(weight))  # (as Sage: 4.0 is 4, 4.5 is refused)
@@ -1099,6 +1120,7 @@ class ModularSymbols:
         if self._chi is not None and self._chi.order() == 1:
             self._chi = None
         _check_base_ring(base_ring, self._chi)
+        self._sagemath_basis = bool(sagemath_basis)
         self._dim = None
         self._polys = {}
 
@@ -1167,6 +1189,16 @@ class ModularSymbols:
             sage: ModularSymbols(389, sign=1).dimension()
             33
         """
+        if self._dim is None and self._chi is None and self._k == 2:
+            if getattr(self, "_space", None) is not None:
+                self._dim = self._space.dimension()
+            else:
+                from _sagebrush_lib import modsym
+                if hasattr(modsym, "farey_space"):
+                    try:
+                        self._dim = modsym.farey_space(self._N, self._sign)["dim"]
+                    except NotImplementedError:
+                        pass
         if self._dim is None:
             self._dim = len(self._hecke(2)) - 1
         return self._dim
@@ -1289,10 +1321,9 @@ class ModularSymbols:
     T = hecke_operator
 
     def _key(self):
-        return (self._N, self._chi, self._k, self._sign)
+        return (self._N, self._chi, self._k, self._sign, self._sagemath_basis)
 
     def __eq__(self, other):
-        # (spaces made apart are equal when their level, character, weight and sign are: Sage's)
         return isinstance(other, ModularSymbols) and other._key() == self._key()
 
     def __ne__(self, other):
@@ -1406,11 +1437,11 @@ class HeckeOperator:
         return _HeckeAlgebra(self._M)
 
     def matrix(self):
-        """The matrix of T_n on Sage's basis.
+        """The matrix of T_n on the module's chosen basis.
 
         EXAMPLES::
 
-            sage: ModularSymbols(11).T(2).matrix()
+            sage: ModularSymbols(11, sagemath_basis=True).T(2).matrix()  # sagebrush only
             [ 3  0 -1]
             [ 0 -2  0]
             [ 0  0 -2]
