@@ -1067,7 +1067,9 @@ from _rill.eval import Session
 from _rill.parse import parse
 s = Session(lambda t: None, lambda t: None)
 for c in ['d <- data.frame(a = 1:100000, b = as.character(1:100000), c = as.numeric(1:100000))',
-          'v <- as.numeric(1:200000)', 'm <- v > 5']:
+          'v <- as.numeric(1:200000)', 'm <- v > 5',
+          # (subset.py and with()'s module imported before measuring: their code isn't sized by the rows)
+          'invisible(subset(data.frame(a = 1), TRUE))']:
     s.evaluate(parse(c)[0])
 reserved = [0]
 before = [None]
