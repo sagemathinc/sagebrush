@@ -117,3 +117,50 @@ ValueError mode must be either 'display', 'inline', 'display_left' or 'plain'
 <html>\[X\]</html>
 ab ab ab 5
 graph True diagram
+<html>\[\begin{array}{l}
+\verb|a|\\
+\verb|b|
+\end{array}\]</html>
+<html>\[\begin{array}{l}
+\verb|a|\\
+\verb|b|\\
+\verb|c|
+\end{array}\]</html>
+<html>\[\begin{array}{l}
+\verb|a|\\
+
+\end{array}\]</html>
+<html>\[\begin{array}{l}
+\\
+\verb|a|
+\end{array}\]</html>
+<html>\[\begin{array}{l}
+\verb|a|\\
+\\
+\verb|b|
+\end{array}\]</html>
+<html>\[\left[\verb|a|\right]\]</html>
+<html>\[\left[\verb|a|\verb| |\verb|b|\right]\]</html>
+<html>\[\left[1, \verb|a|\right]\]</html>
+<html>\[\left(\verb|a|, \verb"b|"\right)\]</html>
+<html>\[\left\{\verb|a| : 1\right\}\]</html>
+<html>\[\left[\verb|a&lt;b|\right]\]</html>
+<html>\[\left[\begin{array}{l}
+\verb|a|\\
+\verb|b|
+\end{array}\right]\]</html>
+<html>\[\verb|a|\]</html>
+<html>\[x+\verb|a|\verb| |\verb|b|\]</html>
+LatexExpr \alpha x <html>\[\alpha x\]</html>
+a b a b a b LatexExpr
+a b a b a b LatexExpr
+ a  a  a LatexExpr
+a b a b a b LatexExpr
+a a a LatexExpr
+a a a LatexExpr
+a
+ b a
+ b a
+ b LatexExpr
+a 	b a 	b a 	b LatexExpr
+a 1 1 a a Rational Field str str

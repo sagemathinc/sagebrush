@@ -68,3 +68,10 @@ class _S(str):
 print(repr(mj(_S('a'))))
 print(repr(MathJaxExpr('a') + MathJaxExpr('b')), repr(MathJaxExpr('a') + 'b'), repr('a' + MathJaxExpr('b')), str(MathJaxExpr(5)))
 print(type(LatexExamples.graph()).__name__, isinstance(latex_examples.graph(), latex_examples.graph), type(latex_examples.diagram()).__name__)
+for v in ['a\nb', 'a\nb\nc', 'a\n', '\na', 'a\n\nb', ['a'], ['a b'], [1, 'a'], ('a', 'b|'), {'a': 1}, ['a<b'], ['a\nb'], latex('a'), LatexExpr(r'x+\text{\texttt{a b}}')]:
+    print(repr(mj(v)))
+s = LatexExpr(r'\alpha') + LatexExpr('x')
+print(type(s).__name__, repr(s), repr(mj(s)))
+for a, b in [('a', 'b'), ('a ', 'b'), (' ', 'a'), ('a', ' b'), ('', 'a'), ('a', ''), ('a\n', 'b'), ('a', '\tb')]:
+    print(repr(LatexExpr(a) + LatexExpr(b)), repr(LatexExpr(a) + b), repr(a + LatexExpr(b)), type(a + LatexExpr(b)).__name__)
+print(repr(LatexExpr('a') + 1), repr(1 + LatexExpr('a')), repr(LatexExpr('a') + QQ), type(LatexExpr('a') * 2).__name__, type(LatexExpr('a').upper()).__name__)
