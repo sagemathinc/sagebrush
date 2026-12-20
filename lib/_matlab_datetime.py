@@ -245,6 +245,111 @@ def _blocks_of(v, texts, right=False):
     return ["  %s %s%s" % (_m._dimstr(d), name, "" if _m._doc_layout() else " array")], ["\n".join(_grid(texts, d, right))], True
 
 
+# ------------------------------------------------------------------ text in a format (for comparisons)
+
+def _parse(fmt, text):
+    """the milliseconds of text read in format fmt (the letters d, M, y, u, H, h, m, s, S, a, and literals), or None
+    when it doesn't match; text input in general (InputFormat, other formats) comes in part 3"""
+    import re as _re
+    pat = []
+    groups = []
+    for c, n in _tokens(fmt):
+        if c is None:
+            pat.append(_re.escape(n))
+        elif c == "M" and n >= 3:
+            pat.append("([A-Za-z]+)")
+            groups.append(("Mname", n))
+        elif c in "dMyuHhms":
+            pat.append("(-?\\d+)")
+            groups.append((c, n))
+        elif c == "S":
+            pat.append("(\\d+)")
+            groups.append(("S", n))
+        elif c == "a":
+            pat.append("(AM|PM|am|pm)")
+            groups.append(("a", n))
+        elif c in "eE":
+            pat.append("[A-Za-z]+")
+        else:
+            return None
+    m = _re.fullmatch("".join(pat), text.strip())
+    if not m:
+        return None
+    y, mo, d, h, mi, s, frac, pm = 1970, 1, 1, 0, 0, 0, 0.0, None
+    for (c, n), g in zip(groups, m.groups()):
+        if c == "Mname":
+            names = [x.lower() for x in _MONTHS] if n == 4 else [x[:3].lower() for x in _MONTHS]
+            if g.lower() not in names:
+                return None
+            mo = names.index(g.lower()) + 1
+        elif c == "S":
+            frac = int(g) / 10 ** len(g)
+        elif c == "a":
+            pm = g.lower() == "pm"
+        else:
+            v = int(g)
+            if c == "d":
+                d = v
+            elif c == "M":
+                mo = v
+            elif c in "yu":
+                y = v
+            elif c in "Hh":
+                h = v
+            elif c == "m":
+                mi = v
+            elif c == "s":
+                s = v
+    if pm is not None:
+        h = h % 12 + (12 if pm else 0)
+    return float(_ms_of(np.array([y]), np.array([mo]), np.array([d]), h, mi, s + frac)[0])
+
+
+def _from_text(t, v):
+    """text compared with datetime t, read in t's format: a datetime, or None"""
+    if type(v) is Cell:
+        texts = [_m._text(x) for x in v.a]
+        shape = v.shape
+    elif type(v) is StrArr:
+        texts = list(v.a)
+        shape = v.shape
+    else:
+        texts = [_m._text(v)]
+        shape = (1, 1)
+    vals = []
+    for x in texts:
+        ms = _parse(t.format_(), x) if x is not None else None
+        if ms is None:
+            return None
+        vals.append(ms)
+    return Datetime(np.array(vals), shape, t.fmt, t.dateonly)
+
+
+def _dur_from_text(v):
+    """text compared with a duration: hh:mm:ss[.S…], mm:ss or dd:hh:mm:ss"""
+    import re as _re
+    if not _m._istext(v):
+        return None
+    m = _re.fullmatch(r"(-?)(\d+(?::\d+){1,3})(\.\d+)?", _m._text(v).strip())
+    if not m:
+        return None
+    parts = [int(x) for x in m.group(2).split(":")]
+    unit = [86400, 3600, 60, 1][4 - len(parts):] if len(parts) != 2 else [3600, 60]
+    secs = sum(p * u for p, u in zip(parts, unit)) + (float(m.group(3)) if m.group(3) else 0.0)
+    return Duration(np.array([(-1 if m.group(1) else 1) * secs * 1000.0]), (1, 1))
+
+
+def equal_text(a, b):
+    """isequal of a datetime or duration with text, as MATLAB reads the text in the value's format; None when neither
+    side is such a pair"""
+    for x, y in ((a, b), (b, a)):
+        if type(x) is Datetime and (_m._istext(y) or type(y) in (Cell, StrArr)):
+            return _from_text(x, y)
+        if type(x) is Duration and _m._istext(y):
+            return _dur_from_text(y)
+    return None
+
+
 # ------------------------------------------------------------------ the classes
 
 class Datetime(_m.ValueObj):
@@ -709,7 +814,8 @@ def _convert_from(X, opts, fmt):
     elif kind == "excel1904":
         ms = (flat - 24107.0) * _MS_DAY
     elif kind == "posixtime":
-        ms = flat * 1000.0
+        # (seconds since the epoch keep their own precision: 1/128 s stays 0.0078125, no microsecond rounding)
+        return Datetime(flat * 1000.0, shape, fmt, True)
     elif kind == "juliandate":
         ms = (flat - 2440587.5) * _MS_DAY
     elif kind == "modifiedjuliandate":
@@ -725,7 +831,7 @@ def _convert_from(X, opts, fmt):
         raise _err("Unrecognized ConvertFrom type. 'ConvertFrom' must be 'datenum', 'excel', 'excel1904', 'posixtime', "
                    "'juliandate', 'modifiedjuliandate' or 'yyyymmdd'.")
     del a
-    # (converted to the nearest microsecond, as the conversions' page says: 25569 + 1/86400 is 01.000000)
+    # (day counts converted to the nearest microsecond, as the conversions' page says: 25569 + 1/86400 is 01.000000)
     ms = np.round(ms * 1000.0) / 1000.0
     return Datetime(ms, shape, fmt, True)
 

@@ -213,3 +213,13 @@ test("empty concatenation keeps the sizes, and isequal and isequaln compare valu
     "t = datetime(2024,1,1); disp([isequal(t,t) isequal(hours(1),hours(1)) isequaln(NaT,NaT) isequal(NaT,NaT) isequal(t,hours(1))])",
   ].join("\n")), ["     0     3", "   1   1   1   0   0"]);
 });
+
+// Codex round 2 on #19783
+
+test("posixtime keeps its own precision; isequal and isequaln read text in a datetime's or duration's format", () => {
+  assert.deepEqual(lines([
+    "t = datetime(1704067200+1/128,'ConvertFrom','posixtime'); fprintf('%.7f\\n', t.Second)",
+    "disp([isequal(datetime(2024,1,1),'01-Jan-2024') isequaln(hours(1),'01:00:00') isequal(datetime(2024,1,1),'02-Jan-2024')])",
+    "disp([isequal(datetime(2024,1,1,10,5,3),'01-Jan-2024 10:05:03') isequal('01-Jan-2024',datetime(2024,1,1))])",
+  ].join("\n")), ["0.0078125", "   1   1   0", "   1   1"]);
+});

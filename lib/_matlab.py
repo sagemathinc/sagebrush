@@ -11469,7 +11469,16 @@ def _isequal2(a, b, nan_equal):
                 and _isequal2(a.stack, b.stack, nan_equal) and _isequal2(a.cause, b.cause, nan_equal))
     if isinstance(a, ValueObj) or isinstance(b, ValueObj):
         # (two datetimes, durations or calendarDurations of one size with the same values; NaT and NaN equal only
-        # for isequaln)
+        # for isequaln; text with a datetime or duration is read in its format first, as MATLAB compares them)
+        if type(a) is not type(b):
+            import _matlab_datetime
+            conv = _matlab_datetime.equal_text(a, b)
+            if conv is None:
+                return False
+            if isinstance(a, ValueObj):
+                b = conv
+            else:
+                a = conv
         if type(a) is not type(b) or _dims(a) != _dims(b):
             return False
         A, B = a.a, b.a
