@@ -344,7 +344,8 @@ export function mountDelegate(h: DelegateHost) {
       try {
         const read = await Promise.all(paths.map((p) => h.readDoc(p).catch((err) => { throw (err as { code?: string })?.code === "missing" ? new MissingDoc(T.missingDoc(p)) : err; })));
         const id = await D.start({ title: first, prompt: task, docs: read, run: run.checked });
-        h.clearDraft();
+        // Cancel releases the composer for another draft while the start may still be in flight.
+        if (dlg.open && h.draft() === task) h.clearDraft();
         dlg.close();
         show(id);
       } catch (err) {

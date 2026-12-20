@@ -477,6 +477,35 @@ try {
   const opened = await P.ev(`document.querySelector('#task-view')?.offsetParent && document.querySelector('#task-view h2')?.textContent`);
   const sent = H.got.findLast((m) => m.method === "tasks.start")?.params;
   ok(sent?.prompt === prompt && sent.title === prompt && listed === prompt && opened === prompt, "emoji at the boundary: full prompt and title sent, listed and opened", { listed, opened });
+  // A late start after Cancel must leave the person's next draft alone, even identical text in another chat.
+  for (const other of [false, true]) {
+    await P.ev(`document.querySelector('#task-view .task-head .link').click()`);
+    if (other) await P.ev(`document.querySelector('#note').click()`);
+    await P.draft("Original task");
+    H.hold.add("tasks.start");
+    await P.ev(`document.querySelector('#delegate').click()`);
+    await P.until(`!!document.querySelector('dialog.sheet[open]')`);
+    await P.ev(`(() => {
+      const d = document.querySelector('dialog.sheet[open]');
+      d.querySelector('#delegate-add').value = 'work/notes.txt';
+      d.querySelector('button[type=submit]').click();
+    })()`);
+    ok(await hostUntil(() => H.held.some((m) => m.method === "tasks.start")), "start is pending before Cancel");
+    await P.ev(`document.querySelector('dialog.sheet[open] button[value=cancel]').click()`);
+    if (other) {
+      await P.ev(`document.querySelector('#new').click()`);
+      await P.until(`!!document.querySelector('#editor textarea') && !document.querySelector('#editor textarea').value`);
+    } else {
+      await P.draft("");
+      await P.ev(`document.querySelector('#editor textarea').select()`);
+    }
+    const next = other ? "Original task" : "Unrelated unsent draft";
+    await P.draft(next);
+    H.hold.delete("tasks.start");
+    H.release();
+    await P.until(`document.querySelector('#task-view h2')?.textContent === 'Original task'`);
+    ok((await P.composer()) === next, "late start preserves the draft after Cancel in " + (other ? "another chat" : "this chat"));
+  }
   ok(P.errors.length === 0, "no page errors", P.errors);
 } catch (e) {
   ok(false, "the test ran to its end: " + (e?.stack ?? e));
