@@ -744,3 +744,29 @@ for n in [9,12]:
     "[-1, 1, -zeta3, zeta3 + 1, -zeta3 - 1, zeta3, -zeta4, zeta4, zeta12, zeta12^3 - zeta12, -zeta12^3 + zeta12, -zeta12]",
   ]);
 });
+
+test("Sage 10.10 determinants with fractional irreducible multiplicities", () => {
+  const out = cli("--sage", "-c", `
+def det(G,v):
+    try: print(G.character(v).determinant_character().values())
+    except Exception as e: print(type(e).__name__)
+S = SymmetricGroup(3)
+for v in [[2,0,0], [2,-1,0], [4,0,0], [3,1,2], [-2,0,0], [2,0,QQ(1)/2]]:
+    det(S,v)
+z = CyclotomicField(3).gen()
+det(CyclicPermutationGroup(3), [2,z,z**2])
+det(CyclicPermutationGroup(4), [2,1,2,1])
+det(CyclicPermutationGroup(6), [2,0,0,0,0,0])
+`);
+  assert.deepEqual(out.trim().split("\n"), [
+    "[1, -1, zeta3]",
+    "GAPError",
+    "[1, 1, -zeta3 - 1]",
+    "[1, -1, -zeta3 - 1]",
+    "[1, -1, -zeta3 - 1]",
+    "GAPError",
+    "[1, 1, zeta3]",
+    "[1, -zeta4, 1, -zeta4]",
+    "[1, zeta3 + 1, zeta3, -1, zeta3, zeta3 + 1]",
+  ]);
+});

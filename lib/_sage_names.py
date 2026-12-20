@@ -292,6 +292,7 @@ NAMES = {
 
 # module -> the Sage-layer modules it imports at module level
 DEPS = {
+    '_sage_characters': ('_sage_nf',),
     '_sage_crystals': ('_sage_lie',),
     '_sage_ff': ('_sage_frac',),
     '_sage_ffmat': ('_sage_ff',),

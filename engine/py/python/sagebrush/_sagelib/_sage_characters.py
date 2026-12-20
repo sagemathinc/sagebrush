@@ -3,6 +3,8 @@
 from functools import lru_cache
 from math import factorial, gcd, lcm
 
+from _sage_nf import _cyclotomic_coordinates, _prime_divisors
+
 
 def admit(what, size):
     from _capacity import heap_figure
@@ -89,18 +91,6 @@ def _symmetric_rows(n, types):
     return result[::-1]
 
 
-def _primes(n):
-    d = 2
-    while d*d <= n:
-        if n % d == 0:
-            yield d
-            while n % d == 0:
-                n //= d
-        d += 1
-    if n > 1:
-        yield n
-
-
 def _trace(m, spectrum):
     # Write the sum of roots in a smaller field whenever the spectrum
     # is invariant under the relative Galois group. For p^2 | m the
@@ -109,7 +99,7 @@ def _trace(m, spectrum):
     c = [0]*m
     for x in spectrum:
         c[x] += 1
-    for p in _primes(m):
+    for p in _prime_divisors(m):
         while m % p == 0:
             q = m//p
             if q % p == 0:
@@ -147,7 +137,7 @@ def _values(rows, n):
 
 def _linear_order(m):
     # Dual of a cyclic group: extend by one prime-order layer at a time.
-    indices, parts = [0], list(_primes(m))
+    indices, parts = [0], list(_prime_divisors(m))
     power = 0
     while len(indices) < m:
         power += 1
@@ -261,6 +251,26 @@ def character_data(group):
     return K, [rows[i] for i in table], [irr[i] for i in order]
 
 
+def _twice_trace(x, d):
+    """Twice the trace of x/(1-zeta_d) over the primitive roots."""
+    from sage_all import GAPError
+    c = _cyclotomic_coordinates(x)
+    if d % len(c):
+        raise GAPError("value outside the cyclic restriction field")
+    # Inclusion-exclusion removes the nonprimitive roots. Over all
+    # nonidentity k-th roots u, sum u^i/(1-u) starts at (k-1)/2
+    # and its first difference is 1 - k*[k divides i].
+    terms = [(d, 1)]
+    for p in _prime_divisors(d):
+        terms += [(k//p, -sign) for k, sign in terms]
+    total = 0
+    for i, a in enumerate(c):
+        if a:
+            e = i*(d//len(c))
+            total += a*sum(sign*(k-1 + 2*e - 2*k*((e+k-1)//k)) for k, sign in terms)
+    return total
+
+
 class ClassFunction:
     """A function specified by its values in conjugacy class order."""
     def __init__(self, group, values):
@@ -275,7 +285,6 @@ class ClassFunction:
             raise GAPError("boolean character value")
         # Arithmetic can lower the conductor of an entire row. Keep a
         # single field for its values, even for entries in subfields.
-        from _sage_nf import _cyclotomic_coordinates
         n = lcm(*(len(_cyclotomic_coordinates(v)) if hasattr(getattr(v, "_K", None), "_cyclotomic_order")
                   else 1 for v in values))
         self._K = next((v._K for v in values if getattr(getattr(v, "_K", None), "_cyclotomic_order", None) == n), None)
@@ -288,7 +297,6 @@ class ClassFunction:
     def _convert(values, K):
         def convert(x):
             if hasattr(x, "_K") and x._K is not K:
-                from _sage_nf import _cyclotomic_coordinates
                 c = _cyclotomic_coordinates(x)
                 return K(c[0]) if len(c) == 1 else K(_embed(c, K._cyclotomic_order))
             return K(x)
@@ -404,7 +412,6 @@ class ClassFunction:
     def decompose(self):
         pairs = [(self.scalar_product(c), c) for c in self._group.irreducible_characters()]
         # Lexicographic order in the root basis at each value's conductor.
-        from _sage_nf import _cyclotomic_coordinates
         def key(x):
             c = _cyclotomic_coordinates(x)
             return (len(c), *c)
@@ -455,12 +462,37 @@ class ClassFunction:
             return self
         # Determinants multiply on direct sums, including formal
         # differences. An exterior power of the net degree can be wrong.
-        from sage_all import GAPError, ZZ
+        from sage_all import ZZ
         result = self._group.trivial_character()
         for m, chi in self.decompose():
             try:
                 power = ZZ(m)
             except (TypeError, ValueError):
-                raise GAPError("determinant requires integral multiplicities")
+                return self._cyclic_determinant()
             result = result * (chi.determinant_character() ** power)
         return result
+
+    def _cyclic_determinant(self):
+        # A class function may have fractional multiplicities but an
+        # integral determinant exponent on every cyclic restriction.
+        # Weighting the inverse Fourier transform by -j gives the
+        # identity term -(n-1)*degree/2 and one trace per divisor d>1.
+        from sage_all import GAPError
+        try:
+            degree = self._v[0]._rational_()
+        except TypeError:
+            raise GAPError("determinant requires a rational degree") from None
+        row = []
+        for g, _ in self._group._classes():
+            n = int(g.order())
+            admit("Cyclic determinant", 128*n)
+            twice = -(n-1)*degree
+            for d in range(2, n+1):
+                if n % d == 0:
+                    twice += _twice_trace(self(g**(n//d)), d)
+            exponent = twice/2
+            if exponent.denominator != 1:
+                raise GAPError("nonintegral determinant exponent")
+            row.append(_trace(n, [int(exponent)%n]))
+        _, rows = _values([row], lcm(*(len(c) for c in row)))
+        return ClassFunction(self._group, rows[0])
