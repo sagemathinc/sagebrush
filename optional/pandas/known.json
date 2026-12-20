@@ -32,16 +32,6 @@
       "reason": "to_numpy(dtype=object): pandas gives an object array, and Sagebrush's numpy has no object dtype yet; it raises before any work"
     },
     {
-      "case": "c3.frame-str-to_numpy",
-      "message": "pandas.DataFrame.to_numpy() of a frame mixing str and other columns (pandas gives an object array; Sagebrush's numpy has no object dtype yet) is not in Sagebrush's pandas 0.x subset",
-      "reason": "a frame mixing str with other columns: pandas returns an object array, and Sagebrush's numpy has no object dtype yet; a frame of only str columns gives a '<U' array"
-    },
-    {
-      "case": "c3.frame-str-values",
-      "message": "pandas.DataFrame.values of a frame mixing str and other columns (pandas gives an object array; Sagebrush's numpy has no object dtype yet) is not in Sagebrush's pandas 0.x subset",
-      "reason": "a frame mixing str with other columns: pandas returns an object array, and Sagebrush's numpy has no object dtype yet; a frame of only str columns gives a '<U' array"
-    },
-    {
       "case": "c3.frame-numeric-to_numpy-object",
       "message": "pandas.DataFrame.to_numpy(dtype=) with dtype=object (Sagebrush's numpy has no object dtype yet) is not in Sagebrush's pandas 0.x subset",
       "reason": "to_numpy(dtype=object): pandas gives an object array, and Sagebrush's numpy has no object dtype yet; it raises before any work"
@@ -1200,11 +1190,6 @@
       "case": "d1.unique-str-missing",
       "message": "pandas.Series.unique() of a str column with missing values (pandas gives an object array; Sagebrush's numpy has no object dtype yet) is not in Sagebrush's pandas 0.x subset",
       "reason": "pandas returns a StringArray holding NaN; a '<U' array can't hold a missing value and Sagebrush's numpy has no object dtype yet, so it raises before any work"
-    },
-    {
-      "case": "d1.frame-to_numpy-str-missing",
-      "message": "pandas.DataFrame.to_numpy() of str columns with missing values (pandas gives an object array; Sagebrush's numpy has no object dtype yet) is not in Sagebrush's pandas 0.x subset",
-      "reason": "pandas returns an object array holding NaN; a '<U' array can't hold a missing value and Sagebrush's numpy has no object dtype yet, so it raises before any work"
     },
     {
       "case": "d1.rename-level",
