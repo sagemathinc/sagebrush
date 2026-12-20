@@ -5855,6 +5855,17 @@ class RealIntervalField_:
     _is_generic_field = True
     _enclosure = True
 
+    def characteristic(self):
+        """0, as Sage's (the coercion searches, block_matrix's among them, ask
+        every field base for it).
+
+        EXAMPLES::
+
+            sage: RIF.characteristic()
+            0
+        """
+        return _sa().Integer(0)
+
     def zero(self):
         return self(0)
 
