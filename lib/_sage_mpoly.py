@@ -931,9 +931,8 @@ def _coerces_into(S, R):
         return False
     if hasattr(S, "_names") and hasattr(S, "_dom"):
         snames = list(S._names)
-    # (a ring in a variable, polynomial or series, not a field whose named generator is algebraic:
-    # GF(9, 'a'), QuadraticField(2, 'a'))
-    elif hasattr(S, "_name") and callable(getattr(S, "base_ring", None)) and callable(getattr(S, "gen", None)) and _ring_kind(S) not in ("ff", "nf"):
+    # Coefficient fields (including QQ) can also have a name and a generator.
+    elif _ring_kind(S) is None and hasattr(S, "_name") and callable(getattr(S, "base_ring", None)) and callable(getattr(S, "gen", None)):
         snames = [S._name]
     else:
         return _base_coerces(S, B)
