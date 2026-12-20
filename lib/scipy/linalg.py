@@ -544,16 +544,17 @@ def solve(a, b, lower=False, overwrite_a=False, overwrite_b=False, check_finite=
         if m.dtype.kind == "c" or b1.dtype.kind == "c":
             raise NotImplementedError("scipy.linalg.solve can currently not solve a^T x = b or a^H x = b for complex matrices.")
         m = np.swapaxes(m, -1, -2)
-    single = _solve_dtype(a1, b1) in (np.float32, np.complex64)
+    dt = _solve_dtype(a1, b1)
+    single = dt in (np.float32, np.complex64)
     if not a1.size or not b2.size:
         lead = np.broadcast_shapes(a1.shape[:-2], b2.shape[:-2])
         tail = b1.shape if b1.ndim < 2 else b2.shape[-2:]
-        return np.empty(lead + tail, dtype=_solve_dtype(a1, b1))
+        return np.empty(lead + tail, dtype=dt)
     # When the input is usable as LAPACK workspace, solve from the
     # factors stored there. Diagonal and triangular solves leave a intact.
     kind = None
     if (overwrite_a and a1.ndim == b2.ndim == 2 and not np.shares_memory(a1, b2) and a1.flags.f_contiguous
-            and a1.flags.writeable and a1.dtype == _solve_dtype(a1, b1)):
+            and a1.flags.writeable and a1.dtype == dt):
         kind = _STRUCTURES.get(assume_a)
         if kind is None and np.tril(a1, -1).any() and np.triu(a1, 1).any():
             kind = "pos" if np.array_equal(a1, _adj(a1)) else "gen"
@@ -830,7 +831,7 @@ def lstsq(a, b, cond=None, overwrite_a=False, overwrite_b=False, check_finite=Tr
         return x, np.empty(0, dtype=dt), rank, s
     if cond is not None and cond < 0:
         raise ValueError("Expected rcond >= 0.")
-    single = _solve_dtype(a1, b1) in (np.float32, np.complex64)
+    single = dt in (np.float32, np.complex64)
     # (the default cutoff is the machine epsilon of the precision SciPy solves in)
     rcond = cond if cond is not None else np.finfo(np.float32 if single else np.float64).eps
     if lapack_driver == "gelsy":
@@ -1141,7 +1142,7 @@ def lu_factor(a, overwrite_a=False, check_finite=True):
     if a.ndim > 2:
         return _batch(lambda m: lu_factor(m, check_finite=False), (a, 2), wrapped="lu_factor")
     if not a.size:
-        return np.empty(a.shape, dtype=_lapack_dtype(a)), np.zeros(0, dtype=np.int32)
+        return np.empty_like(a), np.zeros(0, dtype=np.int32)
     if a.ndim < 2:
         # A vector is one column for pivoting. Keep its original rank.
         f, piv = lu_factor(a.reshape(-1, 1), check_finite=False)
@@ -1712,8 +1713,8 @@ def logm(A):
     """Principal matrix logarithm."""
     a = _validated(A)
     _square_or_raise(a, "expected a square matrix")
-    if a.dtype in (np.float32, np.complex64, np.bool_) and np.tril(a, -1).any():
-        raise _unsupported("logm requiring a single precision Schur decomposition")
+    if a.size and a.dtype in (np.float32, np.complex64, np.bool_) and (a != np.eye(a.shape[-1])).any():
+        raise _unsupported("logm with single precision intermediate results")
     return _matrix_function(a, _triangular_log)
 
 
@@ -1875,7 +1876,7 @@ def _symmetric(a, hermitian, atol, rtol):
     other = _adj(a) if hermitian else a.T
     if (atol is not None or rtol is not None) and a.dtype.kind in "fc":
         return bool(np.allclose(a, other, atol=atol or 0., rtol=rtol or 0.))
-    if hermitian and a.dtype.kind == "c" and np.diag(a).imag.any():
+    if hermitian and a.dtype.kind == "c" and not np.array_equal(np.diag(a), np.diag(other)):
         return False
     # The exact comparison skips the diagonal, even for NaNs.
     return bool(np.array_equal(np.triu(a, 1), np.triu(other, 1)))
@@ -1912,6 +1913,8 @@ def fractional_matrix_power(A, t):
         return np.linalg.matrix_power(a, int(t))
     if not ishermitian(a):
         raise _unsupported("fractional_matrix_power of a non-Hermitian matrix")
+    if a.dtype in (np.float32, np.complex64) and bandwidth(a) != (0, 0):
+        raise _unsupported("fractional_matrix_power requiring single precision Schur factors")
     w, v = eigh(_work(a))
     if w.size and (abs(w) <= len(w) * np.finfo(float).eps * abs(w).max()).any():
         raise _unsupported("fractional_matrix_power near a zero eigenvalue")
@@ -1942,6 +1945,10 @@ def _selected_eigh(a, only, select, bounds, lower):
     elif np.shape(bounds) != (2,) or bounds[0] > bounds[1]:
         raise ValueError("select_range must be a 2-element array-like in nondecreasing order")
     by_index = select in ("i", "index", 2)
+    if by_index and np.asarray(bounds).dtype.kind not in "iu":
+        dt = np.asarray(bounds).dtype
+        raise ValueError('when using select="i", select_range must contain integers, got dtype %s (%s)' %
+                         (dt, dt.char))
     if by_index and (bounds[0] < 0 or bounds[1] >= len(a)):
         raise ValueError("select_range out of bounds")
     return eigh(a, lower=lower, eigvals_only=only, driver="evd" if bounds is None else None,
@@ -2022,6 +2029,9 @@ def subspace_angles(A, B):
     a, b = _validated(A), _validated(B)
     if a.ndim > 2 or b.ndim > 2:
         return _batch(subspace_angles, (a, 2), (b, 2), wrapped="subspace_angles")
+    for x in (a, b):
+        if x.ndim != 2:
+            raise ValueError("expected 2D array, got shape %s" % (x.shape,))
     if len(a) != len(b):
         raise ValueError("A and B must have the same number of rows, got %d and %d" % (len(a), len(b)))
     u, v = orth(a), orth(b)
@@ -2030,7 +2040,11 @@ def subspace_angles(A, B):
     cross = _adj(u) @ v
     c = svdvals(cross)[::-1]
     s = svdvals(v - u @ cross)
-    return np.where(c > _math.sqrt(.5), np.arcsin(np.minimum(s, 1)), np.arccos(np.minimum(c, 1)))
+    # In mixed spectra SciPy may recover near-zero angles by arccos.
+    # A one-ulp change in the cosine can then cost sqrt(eps) radians.
+    if c.size and c[0] < _math.sqrt(.5) and s[-1] < _math.sqrt(np.finfo(s.dtype).eps):
+        raise _unsupported("subspace_angles with both large and numerically zero angles")
+    return np.where(c >= _math.sqrt(.5), np.arcsin(np.minimum(s, 1)), np.arccos(np.minimum(c, 1)))
 
 
 # ---------------------------------------------------------------- structured solvers
@@ -2110,14 +2124,17 @@ def solve_circulant(c, b, singular="raise", tol=None, caxis=-1, baxis=0, outaxis
     n = c.shape[caxis]
     if n != b.shape[baxis]:
         raise ValueError("Shapes of c %s and b %s are incompatible" % (c.shape, b.shape))
-    fc = np.fft.fft(np.moveaxis(_work(c), caxis, -1))
-    fb = np.fft.fft(np.moveaxis(_work(b), baxis, -1))
+    if not b.size:
+        dt = np.result_type(*(x.dtype if x.dtype.kind in "fc" else float for x in (c, b)))
+        return np.empty(b.shape, dtype=dt)
+    fc = np.fft.fft(np.moveaxis(c, caxis, -1))
+    fb = np.fft.fft(np.moveaxis(b, baxis, -1))
     if tol is None:
         tol = n * np.finfo(float).eps * abs(fc).max(axis=-1, keepdims=True)
     small = abs(fc) <= tol
     if small.any() and singular == "raise":
         raise LinAlgError("near singular circulant matrix.")
-    x = np.fft.ifft(np.where(small, 0, fb / np.where(small, 1, fc)))
+    x = np.fft.ifft(np.where(small, np.zeros_like(fb), fb / np.where(small, np.ones_like(fc), fc)))
     if c.dtype.kind != "c" and b.dtype.kind != "c":
         x = x.real
     return np.moveaxis(x, -1, outaxis)
@@ -2183,6 +2200,8 @@ def solve_discrete_lyapunov(a, q, method=None):
 def _diagonal_are(a, b, q, r, e, s, discrete):
     """Stabilizing root of each independent scalar Riccati equation."""
     args = [_validated(x) for x in (a, b, q, r)]
+    if any(x.dtype.kind in "bu" for x in args):
+        raise _unsupported("Riccati equations with boolean or unsigned input")
     if (e is not None or s is not None or
             any(x.ndim != 2 or x.shape != args[0].shape or len(x) != x.shape[1] or x.dtype.kind == "c"
                 or bandwidth(x) != (0, 0) for x in args)):
@@ -2352,8 +2371,10 @@ def convolution_matrix(a, n, mode="full"):
     m = len(a)
     if not m:
         raise ValueError("len(a) must be at least 1.")
-    if n < 1 or not hasattr(n, "__index__"):
+    if n < 1:
         raise ValueError("n must be a positive integer.")
+    if not hasattr(n, "__index__"):
+        raise TypeError("`pad_width` must be of integral type.")
     if mode == "full":
         start, rows = 0, n+m-1
     elif mode == "valid":
@@ -2399,6 +2420,8 @@ def _hyperbolic(A, name):
     _square_or_raise(a, "expected square array_like input")
     if a.ndim > 2:
         return _batch(lambda x: _hyperbolic(x, name), (a, 2), wrapped=name)
+    if a.dtype.kind == "u":
+        raise _unsupported(name + " with unsigned input and wrapping negation")
     plus, minus = expm(a), expm(-a)
     if name == "tanhm":
         return solve((plus + minus)/2, (plus - minus)/2)
@@ -2434,6 +2457,8 @@ def signm(A):
     cutoff = 1000 * eps * (abs(w).max() if w.size else 0)
     signs = np.where(abs(w.real) > cutoff, np.sign(w.real), 0.)
     result = (v * signs) @ _adj(v)
+    if ((abs(w.real) > 0) & (abs(w.real) <= cutoff)).any():
+        raise _unsupported("signm with unresolved eigenvalues near the imaginary axis")
     return _back(result.astype(complex) if a.dtype.kind == "c" else result, single)
 
 
@@ -2449,6 +2474,10 @@ def expm_frechet(A, E, method=None, compute_expm=True, check_finite=True):
         raise ValueError("expected A and E to be the same shape")
     if method not in (None, "SPS", "blockEnlarge"):
         raise ValueError("Unknown implementation %s" % method)
+    if a.dtype.kind in "bu" or e.dtype.kind in "bu":
+        raise _unsupported("expm_frechet with boolean or unsigned operands")
+    if a.dtype in (np.float32, np.complex64) or e.dtype in (np.float32, np.complex64):
+        raise _unsupported("expm_frechet with single precision operands")
     n = len(a)
     block = np.zeros((2*n, 2*n), dtype=np.result_type(_work(a), _work(e)))
     block[:n, :n] = block[n:, n:] = a
@@ -2464,6 +2493,8 @@ def expm_cond(A, check_finite=True):
     _square_or_raise(a, "expected a square matrix")
     if a.ndim > 2:
         return _batch(expm_cond, (a, 2), wrapped="expm_cond")
+    if not a.size or a.dtype in (np.float32, np.complex64):
+        raise _unsupported("expm_cond for empty or single precision matrices")
     a = _work(a)
     jac = np.empty((a.size, a.size), dtype=a.dtype)
     e = np.zeros_like(a)
@@ -2480,7 +2511,7 @@ def expm_cond(A, check_finite=True):
 def matrix_balance(A, permute=True, scale=True, separate=False, overwrite_a=False):
     """Isolate rows and columns, then balance by powers of two."""
     a = _validated(A)
-    _square_or_raise(a, "The matrix should be square.")
+    _square_or_raise(a, "The data matrix for balancing should be square.")
     if a.ndim > 2:
         return _batch(lambda x: matrix_balance(x, permute, scale, separate), (a, 2), wrapped="matrix_balance")
     n = len(a)
@@ -2635,7 +2666,8 @@ def _rotate_qr(q, r, i, j, a, b):
     """Apply a real Givens rotation to R and its inverse to Q."""
     if not b:
         return
-    radius = _math.copysign(_math.hypot(a, b), a if abs(a) > abs(b) else b)
+    # LAPACK's real plane rotation uses the first component's sign.
+    radius = _math.copysign(_math.hypot(a, b), a if a else 1.)
     c, s = a/radius, b/radius
     r[i], r[j] = c*r[i] + s*r[j], c*r[j] - s*r[i]
     q[:, i], q[:, j] = c*q[:, i] + s*q[:, j], c*q[:, j] - s*q[:, i]

@@ -40,19 +40,29 @@ test("scipy.linalg pivoted QR and RQ, exact factors and permutations", () => {
   want.forEach((line, i) => assert.equal(got[i], line));
 });
 
-test("scipy.linalg names unsupported precision and anomalous scalar cases", () => {
+test("scipy.linalg names the unsupported input or algorithm", () => {
   const code = `
 import numpy as np
 from scipy import linalg as la
 a = np.array([[4, 1], [1, 3]], np.float32)
+I = np.eye(2)
 for f in (lambda: la.lstsq([[1]], [2]), lambda: la.sqrtm(1.), lambda: la.sqrtm([[True]]),
-          lambda: la.logm(a), lambda: la.logm(a.astype(bool)), lambda: la.tanm(a)):
+          lambda: la.logm(a), lambda: la.logm(a.astype(bool)), lambda: la.tanm(a),
+          lambda: la.ldl([[0., 1.], [1., 0.]]), lambda: la.solve_continuous_are(a, I, I, I),
+          lambda: la.qz(a, I), lambda: la.ordqz(np.diag([1., -1.]), I),
+          lambda: la.fractional_matrix_power([[1., 1.], [0., 1.]], .2),
+          lambda: la.get_blas_funcs("gemm"), lambda: la.get_lapack_funcs("getrf")):
     try:
         f()
     except NotImplementedError as e:
         print(str(e))
+    else:
+        print("unexpected success")
 `;
   const got = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "-c", code], { encoding: "utf8" });
-  assert.deepEqual(got.trimEnd().split("\n").map(x => x.split(" ")[1]),
-    ["lstsq", "sqrtm", "sqrtm", "logm", "logm", "tanm"]);
+  const reasons = ["lstsq", "singleton", "float16", "logm", "logm", "tanm", "pivot", "Riccati",
+    "diagonal pencils", "block exchanges", "non-Hermitian", "get_blas_funcs", "get_lapack_funcs"];
+  const lines = got.trimEnd().split("\n");
+  assert.equal(lines.length, reasons.length);
+  reasons.forEach((reason, i) => assert.ok(lines[i].includes(reason), lines[i]));
 });
