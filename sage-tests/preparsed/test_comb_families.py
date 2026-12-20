@@ -1,5 +1,5 @@
 # Generated from ../test_comb_families.sage by Sage's preparser (run_cpython.py --regen).
-_sage_const_0 = Integer(0); _sage_const_4 = Integer(4); _sage_const_3 = Integer(3); _sage_const_10 = Integer(10); _sage_const_2 = Integer(2); _sage_const_1 = Integer(1); _sage_const_5 = Integer(5); _sage_const_9 = Integer(9); _sage_const_12 = Integer(12); _sage_const_6 = Integer(6); _sage_const_7 = Integer(7); _sage_const_14 = Integer(14); _sage_const_8 = Integer(8); _sage_const_20 = Integer(20)# Sage 10.10. Compare random elements by membership and round trip.
+_sage_const_0 = Integer(0); _sage_const_4 = Integer(4); _sage_const_3 = Integer(3); _sage_const_10 = Integer(10); _sage_const_2 = Integer(2); _sage_const_1 = Integer(1); _sage_const_5 = Integer(5); _sage_const_9 = Integer(9); _sage_const_12 = Integer(12); _sage_const_6 = Integer(6); _sage_const_7 = Integer(7); _sage_const_14 = Integer(14); _sage_const_8 = Integer(8); _sage_const_20 = Integer(20); _sage_const_30 = Integer(30); _sage_const_40 = Integer(40); _sage_const_2p5 = RealNumber('2.5')# Sage 10.10. Compare random elements by membership and round trip.
 import sys
 sys.tracebacklimit = int(_sage_const_0 )
 
@@ -37,6 +37,9 @@ row(lambda: IntegerVectors(_sage_const_4 , _sage_const_3 ).rank([_sage_const_1 ,
 row(lambda: IntegerVectors(_sage_const_9 , _sage_const_3 , min_part=_sage_const_1 , max_part=_sage_const_4 , inner=[_sage_const_2 , _sage_const_3 , _sage_const_1 ]).list())
 row(lambda: IntegerVectors(_sage_const_4 , _sage_const_3 , outer=[_sage_const_2 , _sage_const_1 , _sage_const_2 ]).list())
 row(lambda: IntegerVectors(_sage_const_5 , _sage_const_3 , min_part=_sage_const_2 ).list())
+# Direct indexing before the canonical parent materializes its list.
+row(lambda: IntegerVectors(_sage_const_0 , _sage_const_0 ).unrank(_sage_const_0 ))
+row(lambda: IntegerVectors(_sage_const_0 , _sage_const_0 )[_sage_const_0 ])
 row(lambda: IntegerVectors(_sage_const_0 , _sage_const_0 ).list())
 row(lambda: [(P.rank(P.unrank(_sage_const_9 )), P.unrank(_sage_const_9 )) for P in (IntegerVectors(_sage_const_0 ), IntegerVectors(_sage_const_3 ))])
 row(lambda: [list(P.first()) in P for P in (IntegerListsLex(_sage_const_4 , length=_sage_const_2 ),
@@ -92,3 +95,103 @@ def pair_action(n):
 row(qfacts)
 row(powersums)
 row(lambda: pair_action(_sage_const_5 ))
+
+
+# Construction, membership and rank need not accept the same inputs.
+P = IntegerListsLex(_sage_const_3 , min_part=_sage_const_1 )
+A = cartesian_product([P])
+row(lambda: (P.rank(P([_sage_const_1 , _sage_const_2 ])), P([_sage_const_1 , _sage_const_2 ]) == P.unrank(_sage_const_2 )))
+row(lambda: P([_sage_const_0 , _sage_const_3 ]))
+row(lambda: A == cartesian_product([IntegerListsLex(_sage_const_3 , min_part=_sage_const_1 )]))
+row(lambda: A.rank(A(([_sage_const_3 ],))))
+row(lambda: IntegerListsLex(_sage_const_2 , min_part=_sage_const_1 , length=-_sage_const_1 ).list())
+row(lambda: IntegerListsLex(_sage_const_2 , min_part=_sage_const_1 , min_length=-_sage_const_1 ).list())
+row(lambda: IntegerVectors(_sage_const_2 , max_part=_sage_const_1 ).unrank(_sage_const_3 ))
+row(lambda: IntegerVectors(_sage_const_2 , max_slope=_sage_const_0 ).cardinality())
+row(lambda: IntegerVectors(_sage_const_0 , _sage_const_0 ).unrank(_sage_const_0 ))
+row(lambda: IntegerVectors(_sage_const_0 , _sage_const_0 )[_sage_const_0 ])
+V = IntegerVectors(_sage_const_3 , _sage_const_2 , max_part=_sage_const_2 )
+W = WeightedIntegerVectors(_sage_const_2 , [_sage_const_1 , _sage_const_1 ])
+row(lambda: (V.rank(V([_sage_const_2 , _sage_const_1 ])), W.rank(W([_sage_const_2 , _sage_const_0 ]))))
+I = IntegerVectors(_sage_const_2 , _sage_const_2 )
+L = IntegerListsLex(_sage_const_2 , length=_sage_const_2 )
+row(lambda: (I.first() == L.first(), L.rank(I.first()), W.rank(I.first())))
+row(lambda: [_sage_const_2 , _sage_const_0 , _sage_const_0 ] in IntegerListsLex(_sage_const_2 , max_slope=_sage_const_0 ))
+row(lambda: IntegerListsLex(_sage_const_2 , max_part=_sage_const_0 ).list())
+row(lambda: OrderedSetPartitions([_sage_const_10 , _sage_const_20 , _sage_const_30 , _sage_const_40 ], [_sage_const_1 , _sage_const_3 ]).first()[_sage_const_0 ])
+row(lambda: BinaryTrees(_sage_const_1 )([]))
+row(lambda: SetPartitions(_sage_const_3 )([[_sage_const_3 ], [_sage_const_1 , _sage_const_2 ]]))
+row(lambda: OrderedSetPartitions(_sage_const_3 , _sage_const_2 )([[_sage_const_1 , _sage_const_2 ], [_sage_const_3 ]]))
+T = StandardTableaux([_sage_const_2 , _sage_const_1 ])
+row(lambda: T.first().parent() == T)
+row(lambda: T.rank([[_sage_const_1 , _sage_const_3 ], [_sage_const_2 ]]))
+M = AlternatingSignMatrices(_sage_const_2 )
+row(lambda: M.first().to_matrix() in M)
+row(lambda: [[_sage_const_1 , _sage_const_0 ], [_sage_const_0 , _sage_const_1 ]] in M)
+row(lambda: Poset(([_sage_const_0 , _sage_const_1 ], [(_sage_const_0 , _sage_const_1 )])) in Posets(_sage_const_2 ))
+row(lambda: len(set(Posets(_sage_const_3 ))))
+row(lambda: (BinaryTree([]).parent() == BinaryTrees(), SetPartitions(_sage_const_3 ) == SetPartitions(_sage_const_3 ),
+             IntegerVectors(_sage_const_2 , _sage_const_2 ) == IntegerVectors(_sage_const_2 , _sage_const_2 )))
+p = SymmetricFunctions(QQ).powersum()
+f = p.sum_of_terms([(Partition([_sage_const_2 ]), _sage_const_1 )])
+row(lambda: f.expand(_sage_const_2 , 'a,b')(a=_sage_const_1 , b=_sage_const_2 ))
+row(lambda: f.expand(_sage_const_2 , 'ab'))
+row(lambda: f.expand(_sage_const_1 , 'z'))
+row(lambda: (f / _sage_const_1  == f, p.sum_of_terms([]) == _sage_const_0 ))
+row(lambda: f.expand(_sage_const_2 , ['a', 'a']))
+
+row(lambda: (P([_sage_const_0 , _sage_const_3 ]) in P, P.rank([_sage_const_1 , _sage_const_2 ]), P([_sage_const_1 , _sage_const_2 ]).parent() == P))
+row(lambda: IntegerListsLex(_sage_const_2 , length=_sage_const_2 ) == IntegerListsLex(_sage_const_2 , min_length=_sage_const_2 , max_length=_sage_const_2 ))
+row(lambda: IntegerListsLex(_sage_const_2 , length=_sage_const_2 ) == IntegerListsLex(_sage_const_2 , length=_sage_const_2 , max_part=_sage_const_2 ))
+row(lambda: ([_sage_const_2 , _sage_const_0 , _sage_const_0 ] in IntegerListsLex(_sage_const_2 , max_slope=_sage_const_0 , max_length=_sage_const_2 ),
+             IntegerListsLex(_sage_const_2 , max_slope=_sage_const_0 ).list()))
+U = IntegerVectors(_sage_const_2 , max_part=_sage_const_1 )
+row(lambda: (U[:_sage_const_4 ], U.rank(U[_sage_const_3 ])))
+row(lambda: IntegerVectors(_sage_const_2 , max_slope=_sage_const_0 )[:_sage_const_4 ])
+row(lambda: IntegerVectors(_sage_const_2 , max_part=_sage_const_0 )[:_sage_const_2 ])
+row(lambda: IntegerVectors(_sage_const_0 , _sage_const_0 , max_part=_sage_const_1 )[_sage_const_0 ])
+row(lambda: (V.rank([_sage_const_2 , _sage_const_1 ]), W.rank([_sage_const_2 , _sage_const_0 ]), W([_sage_const_2 , _sage_const_0 ]).parent() == W))
+row(lambda: BinaryTrees(_sage_const_2 )([]))
+row(lambda: SetPartitions(_sage_const_3 )([[_sage_const_1 , _sage_const_2 ], [_sage_const_2 , _sage_const_3 ]]))
+row(lambda: OrderedSetPartitions([_sage_const_10 , _sage_const_20 , _sage_const_30 , _sage_const_40 ], [_sage_const_1 , _sage_const_3 ]).list())
+row(lambda: OrderedSetPartitions(_sage_const_3 , [_sage_const_1 , _sage_const_2 ])([[_sage_const_1 , _sage_const_2 ], [_sage_const_3 ]]))
+row(lambda: (T.first() == [[_sage_const_1 , _sage_const_3 ], [_sage_const_2 ]], T.rank(Tableau([[_sage_const_1 , _sage_const_3 ], [_sage_const_2 ]])),
+             StandardTableaux(_sage_const_3 ).unrank(_sage_const_1 ).parent() == T))
+row(lambda: [x in M for x in ([[_sage_const_1 , _sage_const_1 ], [_sage_const_0 , _sage_const_0 ]], [[_sage_const_1 ]], [[_sage_const_2 , -_sage_const_1 ], [-_sage_const_1 , _sage_const_2 ]], [_sage_const_1 , _sage_const_0 , _sage_const_0 , _sage_const_1 ])])
+row(lambda: all(m.to_matrix() in AlternatingSignMatrices(_sage_const_3 ) for m in AlternatingSignMatrices(_sage_const_3 )))
+row(lambda: (Poset() in Posets(_sage_const_2 ), Posets(_sage_const_3 ).first() in Posets(_sage_const_2 )))
+row(lambda: (len({P, IntegerListsLex(_sage_const_3 , min_part=_sage_const_1 )}), V == IntegerVectors(_sage_const_3 , _sage_const_2 ),
+             SetPartitions(_sage_const_3 ) == OrderedSetPartitions(_sage_const_3 )))
+row(lambda: (f.expand(_sage_const_2 , 'a, b'), f.expand(_sage_const_2 , 'aa'), f.expand(_sage_const_2 , 'xyz')))
+row(lambda: (f == _sage_const_0 , f / _sage_const_2  == f, p.sum_of_terms([(Partition([]), _sage_const_2 )]) == _sage_const_2 ))
+row(lambda: f.expand(_sage_const_2 , 'a,a'))
+
+# Coercion and membership are separate from element equality.
+row(lambda: W([_sage_const_2p5 , _sage_const_0 ]))
+row(lambda: W(['2', _sage_const_0 ]))
+row(lambda: [x in T for x in ([[_sage_const_1 , _sage_const_3 ], [_sage_const_2 ]], [(_sage_const_1 , _sage_const_3 ), (_sage_const_2 ,)], [[_sage_const_2 , _sage_const_3 ], [_sage_const_1 ]],
+                              [[_sage_const_1 , _sage_const_2 ], [_sage_const_2 ]], [[_sage_const_1 , _sage_const_2 , _sage_const_3 ]])])
+row(lambda: (T([[_sage_const_1 , _sage_const_3 ], [_sage_const_2 ]]).parent() == T, T.rank(T([[_sage_const_1 , _sage_const_3 ], [_sage_const_2 ]]))))
+row(lambda: T([[_sage_const_2 , _sage_const_1 ], [_sage_const_3 ]]))
+row(lambda: [x in OrderedSetPartitions(_sage_const_3 , _sage_const_2 ) for x in
+             ([[_sage_const_1 ], [_sage_const_2 , _sage_const_3 ]], [frozenset([_sage_const_1 ]), frozenset([_sage_const_2 , _sage_const_3 ])], [{_sage_const_1 , _sage_const_2 }, {_sage_const_2 , _sage_const_3 }])])
+
+
+# Subset labels must survive conversion to engine coordinates and back.
+D = Subsets(_sage_const_3 , _sage_const_2 )
+a, b, c = D
+G = PermutationGroup([[b, c, a]], domain=D)
+g = G.gen()
+row(lambda: (G.is_transitive(D), G.is_primitive(D), g.tuple()))
+row(lambda: G.stabilizer(a).order())
+u = SymmetricGroup(_sage_const_3 )('(1,2,3)')
+row(lambda: (g == u, u in G))
+row(lambda: G([(a, b, c)]) == g)
+row(lambda: G.subgroup([g]).gen()(a))
+row(lambda: (g * PermutationGroup([[b, a, c]], domain=D).gen())(a))
+row(lambda: (g.domain(), g.dict()[a], set(G.orbit(a)) == set(D), g(_sage_const_1 )))
+row(lambda: (g in SymmetricGroup(_sage_const_3 ), G.identity() == SymmetricGroup(_sage_const_3 ).identity()))
+row(lambda: (G((a, b, c)) == g, G([b, c, a]) == g, G.subgroup([g]) == G))
+row(lambda: (G.stabilizer(a).identity()(b), (g * g.inverse())(b)))
+H = PermutationGroup([[(a, b, c)]], domain=Subsets([_sage_const_3 , _sage_const_2 , _sage_const_1 ], _sage_const_2 ))
+row(lambda: (H.gen() == g, g in H, (g * H.gen())(a)))
