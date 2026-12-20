@@ -92,6 +92,12 @@ Where SciPy's value is wrong and the mathematical one is defined, Sagebrush give
 | `betainc` and its inverses near the ends of the unit interval | up to 1.1e-12 off (`betainc(0.5, 0.5, 1 - 1e-9)`) | mpmath's values |
 | `stats.f.logpdf(1, 2, 5e-324)` (a degree of freedom below 2^-1021, whose half rounds or is 0) | -inf | -745.1332191019412, mpmath's |
 | `stats.f.logpdf(1.001, 1e15, 1e15)`, `stats.f.pdf(0.9999999999999999, 2e35, 2e35)` (near the mean, large degrees of freedom) | -124875092.0, 0 | -124875093.62500018, 1.3276251999365848e-117 (mpmath's, within 4e-15 relative of the log's size) |
+| `logsumexp([1000, 1000, 999], b=[1, -1, 1], return_sign=True)` (the largest terms cancel, scipy#26340) | nan, nan | 999, 1: the log of the exact remaining sum |
+| `logsumexp(np.empty(0), return_sign=True)` (scipy#27140) | -inf, -1 | -inf, 0: the sign of an empty sum, 0 |
+| `softmax(np.array([0, 1], dtype="uint64"))` (the shift wraps in an unsigned dtype, scipy#27139) | nan, 0 | 0.2689414213699951, 0.7310585786300049, as for the same float64 input |
+| `comb(-1, 0, repetition=True)` (scipy#27145) | nan | 0, as SciPy's own `exact=True` |
+
+These four are checked in test/python-upstream-issues.test.ts.
 
 `poch` of an integer order is the exact product of the double argument's factors, correctly rounded, where it
 is at most 2^22 bits (`_POCH_EXACT_BITS`); past that, and for any other order, Cephes's algorithm as SciPy's,

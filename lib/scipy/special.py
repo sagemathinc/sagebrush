@@ -2113,6 +2113,9 @@ def comb(N, k, *, exact=False, repetition=False):
             vals = binom(N + k - 1, k)
             if isinstance(vals, np.ndarray):
                 vals[cond] = 1.0
+                vals[np.broadcast_to(N < 0, vals.shape)] = 0.0
+            elif N < 0:
+                vals = np.float64(0.0)
             elif cond:
                 vals = np.float64(1.0)
             return vals
@@ -2500,8 +2503,10 @@ def logsumexp(a, axis=None, b=None, keepdims=False, return_sign=False):
             sum_ = np.abs(sum_) if return_sign else sum_
             out_inf = np.log(sum_)
         with np.errstate(divide="ignore", invalid="ignore"):
-            out, sgn = _logsumexp(a, b, axis, return_sign)
-        out_finite = np.isfinite(out)
+            out, sgn, cancelled = _logsumexp(a, b, axis, return_sign)
+        # Direct exponentiation cannot recover a cancelled pair above
+        # the overflow threshold, even when the remaining sum is zero.
+        out_finite = np.isfinite(out) | cancelled
         out = np.where(out_finite, out, out_inf)
         sgn = np.where(out_finite, sgn, sgn_inf) if return_sign else sgn
     else:
@@ -2509,13 +2514,39 @@ def logsumexp(a, axis=None, b=None, keepdims=False, return_sign=False):
         for ax in (axis if isinstance(axis, tuple) else (axis,)):
             shape[ax] = 1
         out = np.full(tuple(shape), -np.inf)
-        sgn = np.sign(out)
+        sgn = np.zeros_like(out) if return_sign else None
     if not keepdims:
         out = np.squeeze(out, axis=axis)
         sgn = np.squeeze(sgn, axis=axis) if sgn is not None else sgn
     out = _scalar0(out)
     sgn = _scalar0(sgn) if sgn is not None else sgn
     return (out, sgn) if return_sign else out
+
+
+def _cancelled_tail(a, b, axis, cancelled, shift, weight):
+    from itertools import groupby
+
+    axes = axis if isinstance(axis, tuple) else (axis,)
+    dest = tuple(range(-len(axes), 0))
+    rows = np.moveaxis(a, axes, dest).reshape(cancelled.size, -1)
+    weights = np.moveaxis(b, axes, dest).reshape(cancelled.size, -1)
+    for i in np.flatnonzero(cancelled):
+        # Sum weights before exponentiating so cancelled terms cannot
+        # underflow the surviving ones. The original maxima are now -inf.
+        x, w = rows[i], weights[i]
+        order = np.argsort(x)[::-1]
+        peak, terms = None, []
+        for value, group in groupby(order, lambda k: float(x[k])):
+            if value == -_INF:
+                break
+            coeff = _math.fsum(float(w[k]) for k in group)
+            if coeff:
+                if peak is None:
+                    peak = value
+                terms.append(coeff * _math.exp(value - peak))
+        if peak is not None:
+            shift.flat[i] = peak
+            weight.flat[i] = _math.fsum(terms)
 
 
 def _logsumexp(a, b, axis, return_sign):
@@ -2530,6 +2561,12 @@ def _logsumexp(a, b, axis, return_sign):
     m = np.sum(b_i_max, axis=axis, keepdims=True)
     exp = b * np.exp(a - a_max) if b is not None else np.exp(a - a_max)
     s = np.sum(exp, axis=axis, keepdims=True)
+    cancelled = (m == 0) & np.isfinite(a_max)
+    if b is not None and np.any(cancelled):
+        # Rebase only the affected slices. More than one group of equal
+        # exponents can cancel, with an arbitrarily large gap to the next.
+        _cancelled_tail(a, b, axis, cancelled, a_max, m)
+        s = np.where(cancelled, 0, s)
     s = np.where(s == 0, s, s / m)
     sgn = np.sign(s + 1) * np.sign(m)
     s = np.where(s < -1, -s - 2, s)
@@ -2537,13 +2574,16 @@ def _logsumexp(a, b, axis, return_sign):
     out = np.log1p(s) + np.log(m) + a_max
     if not return_sign:
         out = np.where(sgn < 0, np.nan, out)
-    return out, sgn
+    return out, sgn, cancelled
 
 
 def softmax(x, axis=None):
     """exp(x) / sum(exp(x)) along axis, as SciPy's (a floating x keeps its
     dtype)."""
     x = np.asarray(x)
+    if x.dtype.kind == "u":
+        # Subtraction in an unsigned dtype would wrap the negative shifts.
+        x = x.astype(np.result_type(x, np.float32))
     x_max = np.amax(x, axis=axis, keepdims=True)
     exp_x_shifted = np.exp(x - x_max)
     return exp_x_shifted / np.sum(exp_x_shifted, axis=axis, keepdims=True)
