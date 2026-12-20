@@ -687,7 +687,7 @@ class Parser {
   // "fn", defined by function or procedure.  A call through a "var" may be
   // an intrinsic's (f := ChangeRing; f(x, 5)) and is located as CALL_POS's
   // are; a call of a named function is the user's own and is emitted as
-  // before.  The binding in scope at the call decides (astra's
+  // before.  The binding in scope at the call decides (the correctness review's
   // CORR-ALIAS105-1/2): a parameter or local of another function, or an
   // optional parameter's absence, says nothing here.
   private bindings: MagmaBindings[] = [new Map()];

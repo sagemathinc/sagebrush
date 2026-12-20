@@ -24,7 +24,7 @@ pairs = [('RR/RDF', sin(x + RR(1.5)), sin(x + RDF(1.5))),
          ('RR/exact', x + RR(1.5), x + 3/2)]
 for n, a, b in pairs:
     print(n, '|', bool(a == b), hash(a) == hash(b), len({a, b}), {a: 1}.get(b), b in {a})
-# Names of 3, 2 and 1 bytes in UTF-8 (the engine writes name lengths in bytes: daybreak3's HASH-2)
+# Names of 3, 2 and 1 bytes in UTF-8 (the engine writes name lengths in bytes: the hardening review's HASH-2)
 for vn in ['\u53d8', '\u03b1', 'w']:
     v = var(vn)
     for n, a, b in [('direct', v + RR(1.5), v + RDF(1.5)), ('nested', sin(v*RR(2.5)) + cos(v), sin(v*RDF(2.5)) + cos(v)),

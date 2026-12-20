@@ -1,5 +1,6 @@
 # Values, dtypes and exception classes, compared with the live NumPy oracle.
 import sys
+from decimal import Decimal
 from io import StringIO
 
 import numpy as np
@@ -135,3 +136,13 @@ check(28, lambda: np.loadtxt(StringIO("abc\u2028def"), dtype=str, delimiter=",")
 check(29, lambda: np.result_type(np.str_("abc")))
 check(29, lambda: np.result_type(np.str_("a\0")))
 check(29, lambda: np.result_type(np.str_("")))
+
+# Unicode discovery must keep a buffer row's shape and dtype in either order.
+check(30, lambda: np.asarray([bytearray([1, 2]), ["a", "b"]]))
+check(30, lambda: np.asarray([["a", "b"], memoryview(b"1234")[1::2]]))
+check(30, lambda: np.asarray(bytearray([1, 2]), dtype=str))
+check(31, lambda: np.asarray([np.array(["1", "2"]), memoryview(b"34")], dtype=int, order="F").strides)
+check(31, lambda: np.asarray([memoryview(b"12"), np.array(["3", "4"])], dtype=int))
+check(32, lambda: np.asarray([b"a", "xy", Decimal("2.5")]))
+check(33, lambda: np.asarray(bytearray([1, 2]), dtype=str, copy=False))
+check(33, lambda: np.array(memoryview(b"ab"), dtype=object, copy=False))

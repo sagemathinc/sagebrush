@@ -843,3 +843,5 @@ for _aname, _alabels in [("month", ["2024-01", "2024-02"]), ("slash", ["2024/01/
     case("align.dates-format-%s.loc.state" % _aname, _astate)
     case("align.dates-format-%s.ctor" % _aname, lambda _alabels=_alabels: pd.Series(_ALIGN_DT(), index=_alabels).tolist())
     case("align.dates-format-%s.column" % _aname, _adf)
+case("c3.frame-str-na-value", lambda: pd.DataFrame({"s": ["a", None], "n": [1, 2]}).to_numpy(na_value=None))
+case("c3.frame-str-missing-na-value", lambda: pd.DataFrame({"s": ["a", None]}).to_numpy(na_value="?"))
