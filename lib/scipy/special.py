@@ -357,7 +357,7 @@ def _hurwitz(x, q):
     return float(_S.hurwitz_zeta(x, q))
 
 
-_zeta_1 = _ufunc("zeta", 1, _guard("zeta", _zeta1, pole=lambda x: _INF),
+_zeta_1 = _ufunc("_riemann_zeta", 1, _guard("zeta", _zeta1, pole=lambda x: _INF),
                  _guard("zeta", lambda z: complex(_S.zeta(z)), pole=lambda z: complex(_INF, 0)))
 def _hurwitz_work(x, q):
     # (the head sum's terms, exactly as _hurwitz takes them; 0 where it
@@ -371,7 +371,7 @@ def _hurwitz_work(x, q):
     return int(_math.floor(-q)) + 1, "a q at or below -%d (its head sum's work)" % _WORK_MAX
 
 
-_zeta_2 = _ufunc("zeta", 2, _guard("zeta", _hurwitz, pole=lambda x, q: _INF), work=_hurwitz_work)
+_zeta_2 = _ufunc("_zeta", 2, _guard("zeta", _hurwitz, pole=lambda x, q: _INF), work=_hurwitz_work)
 
 
 def zeta(x, q=None, out=None):

@@ -710,7 +710,30 @@ export function ascontig(a: NDArray): NDArray {
   return copy(a);
 }
 export function copy(a: NDArray, dt: DType = a.dt): NDArray {
+  return orderedCopy(a, dt, "C");
+}
+
+// Start with a fresh C allocation. K keeps the source's axis order, including
+// zero strides, with C order breaking ties. A chooses a contiguous layout.
+function copyLayout(out: NDArray, a: NDArray, order: string) {
+  if (a.ndim < 2 || !a.size) return;
+  const o = typeof order === "string" ? order.toUpperCase() : "K";
+  if (o === "C" || (o !== "F" && cContig(a))) return;
+  const axes = a.shape.map((_, i) => i);
+  if (o !== "F" && !fContig(a)) {
+    if (o !== "K") return;
+    axes.sort((i, j) => Math.abs(a.strides[i]) - Math.abs(a.strides[j]) || j - i);
+  }
+  let step = 1;
+  for (const i of axes) {
+    out.strides[i] = step;
+    step *= a.shape[i];
+  }
+}
+
+function orderedCopy(a: NDArray, dt: DType, order: string) {
   const out = empty(a.shape, dt);
+  copyLayout(out, a, order);
   assign(out, a);
   return out;
 }
@@ -1312,13 +1335,14 @@ function holdsObjArray(x: any, depth = 0): boolean {
 // method gives there is kept in place of x, as a numeric one is, and fromPy makes the whole data an object array of
 // the converted items (objFromPy, which goes into them): NumPy's np.asarray([orow]) of an object array's row is a
 // (1, n) object array, and a list of two 2x2 SymPy matrices a (2, 2, 2) one; elsewhere it is refused)
-function viaArrayProtocol(x: any, dt: DType | StrDType | ObjDType | null, copyKw: any, objOK = false, method: any = undefined, inObjOK = false): any {
+function viaArrayProtocol(x: any, dt: DType | StrDType | ObjDType | null, copyKw: any, objOK = false, method: any = undefined, inObjOK = false, depth = 0): any {
   // (a method already found: x has the protocol, a list or tuple subclass too; not looked up again)
   if (method === undefined && isSeq(x) && !protocolSeq(x)) {
+    if (depth >= MAX_DIMS) nestedTooDeep();
     const items = seqItems(x);
     let changed = false;
     const out = items.map((it) => {
-      const v = viaArrayProtocol(it, dt, undefined, false, undefined, objOK || inObjOK);
+      const v = viaArrayProtocol(it, dt, undefined, false, undefined, objOK || inObjOK, depth + 1);
       if (v !== it) changed = true;
       return v;
     });
@@ -6792,11 +6816,10 @@ export function strEmpty(shape: number[], dt: StrDType): StrArray {
   admitArray(shape, dt as unknown as DType);
   return new StrArray(dt, new Array(prod(shape)).fill(""), shape.slice(), allocStrides(shape));
 }
-// a C-ordered copy
-export function strCopy(a: StrArray, dt: StrDType = a.dt): StrArray {
+export function strCopy(a: StrArray, dt: StrDType = a.dt, order = "C"): StrArray {
   const out = strEmpty(a.shape, dt), od = out.data, d = a.data;
-  if (dt.n >= a.dt.n) loop1(a.shape, a.strides, a.offset, (p, k) => (od[k] = d[p]));
-  else loop1(a.shape, a.strides, a.offset, (p, k) => (od[k] = strStore(d[p], dt.n)));
+  copyLayout(N(out), N(a), order);
+  loop2(a.shape, a.strides, a.offset, out.strides, 0, (p, q) => (od[q] = dt.n >= a.dt.n ? d[p] : strStore(d[p], dt.n)));
   return out;
 }
 function strReshape(a: StrArray, shape: number[]): StrArray {
@@ -7340,10 +7363,11 @@ export function objEmpty(shape: number[]): ObjArray {
   admitObjects(shape);
   return new ObjArray(OBJ_DT, objRefs(shape), shape.slice(), allocStrides(shape));
 }
-// a C-ordered copy (of the references: the objects are shared, as NumPy's)
-export function objCopy(a: ObjArray): ObjArray {
+// A copy of the references: the objects are shared, as NumPy's.
+export function objCopy(a: ObjArray, order = "C"): ObjArray {
   const out = objEmpty(a.shape), od = out.data, d = a.data;
-  loop1(a.shape, a.strides, a.offset, (p, k) => (od[k] = d[p]));
+  copyLayout(NO(out), NO(a), order);
+  loop2(a.shape, a.strides, a.offset, out.strides, 0, (p, q) => (od[q] = d[p]));
   return out;
 }
 function objReshape(a: ObjArray, shape: number[]): ObjArray {
@@ -8021,8 +8045,8 @@ newBuiltinModule("_numpy", (m) => {
   FM("__eq__", (f: FlagsObj, g: any) => (g instanceof FlagsObj ? f.num === g.num : Obj.NotImplemented));
   Ty.getset(A, "real", (a: NDArray) => (isO(a) ? objRefuse() : realPart(a)), (a: NDArray, v: any) => (isS(a) ? strRefuse() : isO(a) ? objRefuse() : assign(realPart(a), asarray(v))));
   Ty.getset(A, "imag", (a: NDArray) => imagPart(a), (a: NDArray, v: any) => assign(imagPart(a), asarray(v)));
-  // (a noncontiguous array's .flat is a copy: read-only, so that a write
-  // raises instead of being silently lost)
+  // A non-C numeric array needs index translation for write-through.
+  // String and object arrays still expose read-only copies in that case.
   Ty.getset(A, "flat", (a: NDArray) => {
     // (NumPy's flat iterator is one of its legacy iterators, which take at most 32 dimensions)
     if (a.ndim > 32) raise(T.RuntimeError, `this function only supports up to 32 dimensions but the array has ${a.ndim}.`);
@@ -8039,9 +8063,7 @@ newBuiltinModule("_numpy", (m) => {
       return c;
     }
     if (a.isC()) return ravel(a);
-    const c = ravel(copy(a));
-    c.ro = true;
-    return c;
+    return Obj.callObj(Obj.getattr(Obj.hooks.importModule("numpy"), "_StridedFlat"), [a]);
   });
   Ty.getset(A, "__array_priority__", () => 0);
   M("__len__", (a: NDArray) => (a.ndim === 0 ? raise(T.TypeError, "len() of unsized object") : intOf(a.shape[0])));
@@ -8258,13 +8280,6 @@ newBuiltinModule("_numpy", (m) => {
     if (dt === D.complex64 && like && like.ndim === a.ndim) complexLayout(a, [like.strides], { order });
     return a;
   };
-  function orderedCopy(a: NDArray, dt: DType, order: string) {
-    if (a.ndim < 2 || (dt !== D.complex64 && order !== "F")) return copy(a, dt);
-    const out = empty(a.shape, dt);
-    complexLayout(out, [bstrides(a, a.shape)], { order });
-    assign(out, a);
-    return out;
-  }
   const conj = (a: NDArray) => {
     if (!a.dt.cplx) return copy(a);
     const c = orderedCopy(a, a.dt, "K");
@@ -8275,7 +8290,11 @@ newBuiltinModule("_numpy", (m) => {
   // creation (strings in the data, a string array or a string dtype: a string array)
   fn("array", (obj: any, dtype: any = null, copyFlag: any = true, ndmin: any = 0, order = "K") => dtypeScope(() => {
     // (ndmin checked first, as NumPy's: before any conversion or protocol call)
-    if (Number(ndmin) > MAX_DIMS) raise(T.ValueError, `ndmin must be <= ndmax (${MAX_DIMS})`);
+    if (typeName(ndmin) === "float") raise(T.TypeError, "integer argument expected, got float");
+    const rank = Number(O.index(ndmin));
+    if (rank > MAX_DIMS) raise(T.ValueError, `ndmin must be <= ndmax (${MAX_DIMS})`);
+    if (typeof Obj.unbox(copyFlag) === "string") raise(T.ValueError, "strings are not allowed for 'copy' keyword. Use True/False/None instead.");
+    if (copyFlag !== null) copyFlag = O.truth(copyFlag);
     let r: any;
     // copy=False needs existing storage. Ask the protocol once and check
     // the returned array before allocating anything for a cast or re-layout.
@@ -8293,15 +8312,25 @@ newBuiltinModule("_numpy", (m) => {
       else if (copyFlag === false) raise(T.ValueError, NO_COPY_ERROR);
     }
     if (r === undefined) {
-      if (obj instanceof ObjArray) r = dtype === null ? objCopy(obj) : objAstype(obj, dtype);
+      if (obj instanceof ObjArray) r = dtype === null || objSpec(dtype) ? objCopy(obj, o) : objAstype(obj, dtype);
       else if ((obj instanceof NDArray || obj instanceof StrArray) && dtype !== null && objSpec(dtype)) r = toObj(obj);
-      else if (obj instanceof StrArray) r = dtype === null ? strCopy(obj) : strAstype(obj, dtype);
-      else if (obj instanceof NDArray && dtype !== null && strSpec(dtype) !== null) r = numToStr(obj, strSpec(dtype)!);
+      else if (obj instanceof StrArray) {
+        const sd = dtype === null ? obj.dt : strSpec(dtype);
+        r = sd ? strCopy(obj, sd.n ? sd : obj.dt, o) : strAstype(obj, dtype);
+      } else if (obj instanceof NDArray && dtype !== null && strSpec(dtype) !== null) r = numToStr(obj, strSpec(dtype)!);
       else if (obj instanceof NDArray) r = orderedCopy(obj, dtype === null ? obj.dt : toDtype(dtype), o);
       else r = fromPy(obj, dtype, copyFlag === null ? undefined : copyFlag, true);
     }
-    while (r.ndim < Number(ndmin)) r = rs(r, [1, ...r.shape]);
-    return r;
+    if (r.ndim >= rank) return r;
+    // ndmin only inserts singleton axes. Preserve the offset, strides and
+    // writeability of the existing view, even for a reversed or sliced input.
+    const pad = rank - r.ndim;
+    const first = o === "F" || (fContig(r) && !cContig(r)) || !r.ndim;
+    const st = exStrides(r);
+    const strides = st ? fromExact([...Array(pad).fill(first ? 1n : st[0] * BigInt(r.shape[0])), ...st])
+                       : [...Array(pad).fill(first ? 1 : r.strides[0] * r.shape[0]), ...r.strides];
+    const v = viewOf(new NDArray(r.dt, r.data, [...Array(pad).fill(1), ...r.shape], strides, r.offset, r.base ?? r), r);
+    return isS(r) ? strView(v) : isO(r) ? objView(v) : v;
   }));
   fn("asarray", (obj: any, dtype: any = null) => dtypeScope(() => {
     if (obj instanceof ObjArray) return dtype === null || objSpec(dtype) ? obj : objAstype(obj, dtype);
@@ -8921,24 +8950,14 @@ newBuiltinModule("_numpy", (m) => {
     }
     return concat(arrs, 0);
   });
-  fn("broadcast_to", (a: any, shape: any) => {
-    // (NumPy's limits on the exact dimensions, with the dtype's own itemsize (a str array's 4 bytes a character),
-    // before a dimension a double doesn't hold is refused)
-    if (a instanceof StrArray) {
-      const big = shapeBig(shape);
-      tooBig(big, a.dt.itemsize);
-      const sh = shapeNums(big);
-      const v = new StrArray(a.dt, a.data, sh, bstrides(N(a), sh), a.offset, a.base ?? a);
-      v.ro = true;
-      return v;
-    }
-    const x = asarray(a), big = shapeBig(shape);
+  fn("broadcast_to", (a: any, shape: any, writeable = false) => {
+    // Only broadcast_arrays allows writes, and only over a writeable source.
+    const x = anyArray(a) ? a : asarray(a), big = shapeBig(shape);
     tooBig(big, x.dt.itemsize);
     const sh = shapeNums(big);
-    // read-only, as in NumPy: a write would change every repeated element
     const v = new NDArray(x.dt, x.data, sh, bstrides(x, sh), x.offset, x.base ?? x);
-    v.ro = true;
-    return v;
+    v.ro = !writeable || x.ro;
+    return isS(x) ? strView(v) : isO(x) ? objView(v) : v;
   });
   // (a shape's dimensions as NumPy reads them, exact Python ints: lib/numpy's broadcast_to and broadcast_shapes)
   fn("shape_dims", (s: any) => tuple(shapeBig(s).map((b) => O.normBig(b))));

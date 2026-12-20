@@ -91,6 +91,25 @@ class generic:
     def ravel(self, order="C"):
         return asarray(self).ravel(order)
 
+    @property
+    def strides(self):
+        return ()
+
+    def flatten(self, order="C"):
+        return asarray(self).flatten(order)
+
+    def cumsum(self, axis=None, dtype=None, out=None):
+        return asarray(self).cumsum(axis, dtype, out)
+
+    def cumprod(self, axis=None, dtype=None, out=None):
+        return asarray(self).cumprod(axis, dtype, out)
+
+    def repeat(self, repeats, axis=None):
+        return asarray(self).repeat(repeats, axis)
+
+    def take(self, indices, axis=None, out=None, mode="raise"):
+        return asarray(self).take(indices, axis, out, mode)
+
     def reshape(self, *shape, order="C", copy=None):
         r = asarray(self).reshape(*shape, order=order, copy=copy)
         return r if r.ndim else r[()]
@@ -106,7 +125,8 @@ class generic:
 
     def __getitem__(self, key):
         items = key if isinstance(key, tuple) else (key,)
-        if not _builtins.all(k is None or k is Ellipsis for k in items):
+        if not _builtins.all(k is None or k is Ellipsis or isinstance(k, (_builtins.bool, bool_))
+                             or (isinstance(k, ndarray) and k.ndim == 0 and k.dtype.kind == "b") for k in items):
             raise IndexError("invalid index to scalar variable.")
         return asarray(self)[key]
 
@@ -1709,6 +1729,13 @@ def _high_out(out):
         raise TypeError("return arrays must be of ArrayType")
 
 
+def _positional_out(name, args, kw):
+    if args:
+        if "out" in kw:
+            raise TypeError("argument for %s() given by name ('out') and position (position 3)" % name)
+        _high_out(args[0])
+
+
 def _one_out(out):
     """A reduction's out=: an array, or a tuple of one; read-only refused"""
     if isinstance(out, tuple):
@@ -2002,6 +2029,8 @@ class ufunc:
         bare = out is dtype is where is casting is signature is _omitted and not kw
         if out is _omitted:
             out = None
+        elif len(args) == self.nin + 1:
+            raise TypeError("cannot specify 'out' as both a positional and keyword argument")
         if where is _omitted:
             where = True
         if casting is _omitted:
@@ -2020,9 +2049,10 @@ class ufunc:
         dtype = None if dtype is _omitted else dtype
         signature = None if signature is _omitted else signature
         if len(args) != self.nin:
-            if len(args) == self.nin + 1 and out is None:
+            if len(args) == self.nin + 1:
                 bare = False  # even a positional None bypasses the scalar cache
                 out = args[-1]
+                _high_out(out)
                 args = args[:-1]
             else:
                 raise TypeError("%s() takes from %d to %d positional arguments but %d were given" % (self.__name__, self.nin, self.nin + 1, len(args)))
@@ -2040,8 +2070,9 @@ class ufunc:
         if where is None:
             where = False  # (NumPy's: None computes no lane, out left as it is)
         order = kw.get("order", "K")
-        if self._op in ("square", "multiply") and isinstance(where, (list, tuple)):
-            where = asarray(where, dtype=bool_)
+        # Share a boolean mask between loop selection, the iterator and the final store.
+        if where is not True:
+            where = _where_mask(None, where, None)
         # (the loop NumPy selects from dtype= or signature=, and casting='no' or 'equiv''s check of the inputs against the
         # loop their dtypes select: numpy._ufunc_loops, imported the first time a call gives dtype= or signature= other
         # than None, or casting='no' or 'equiv'; for any other call it selects nothing, sig and loop None)
@@ -2338,7 +2369,11 @@ class ufunc:
             res[idx] = r
         return res
 
-    def reduce(self, a, axis=0, dtype=None, out=None, keepdims=False, initial=_NoValue, where=True):
+    def reduce(self, a, axis=0, dtype=None, *args, **kw):
+        _positional_out("reduce", args, kw)
+        return self._reduce_args(a, axis, dtype, *args, **kw)
+
+    def _reduce_args(self, a, axis, dtype, out=None, keepdims=False, initial=_NoValue, where=True):
         axis = _axis_ints(axis)
         # (an explicit initial=None leaves the reduction without an identity, refused as NumPy refuses it; omitted, the
         # ufunc's own identity serves)
@@ -2688,7 +2723,11 @@ class ufunc:
         _store(out, acc.reshape(out.shape), "reduce")
         return out
 
-    def accumulate(self, a, axis=0, dtype=None, out=None):
+    def accumulate(self, a, axis=0, dtype=None, *args, **kw):
+        _positional_out("accumulate", args, kw)
+        return self._accumulate_args(a, axis, dtype, *args, **kw)
+
+    def _accumulate_args(self, a, axis, dtype, out=None):
         r = self._accumulate(asarray(a), axis, dtype, None if out is Ellipsis else out)
         return _reduction_result(a, r, out)
 
@@ -3315,8 +3354,18 @@ def _where_mask(a, where, axis):
     else:
         # (a Python value, NumPy scalar, list, tuple or range: each element's own truth value, as NumPy converts it, not
         # through a common dtype first ([False, "False"] is [False, True]); None is False)
+        active = set()
+
         def truth(v):
-            return [truth(e) for e in v] if isinstance(v, (list, tuple, range)) else _builtins.bool(v)
+            if not isinstance(v, (list, tuple, range)):
+                return _builtins.bool(v)
+            if id(v) in active:
+                # Let array discovery report the usual dimension error for a cycle.
+                return array(v, dtype=bool_)
+            active.add(id(v))
+            values = [truth(e) for e in v]
+            active.remove(id(v))
+            return values
         w = array(truth(where), dtype=bool_)
     if a is None:
         return w
@@ -4114,7 +4163,8 @@ def nanvar(a, axis=None, dtype=None, out=None, ddof=0, keepdims=False, *, where=
     weak = type(avg) in (int, float, complex)
     x = asarray(arr.transpose(order) - (avg if weak else broadcast_to(avg, arr.shape).transpose(order))).astype(arr.dtype)
     x = _np.where3(isn.transpose(order), zeros((), x.dtype), x)  # (the parameter where hides the function)
-    x = ((x * x.conj()).real if x.dtype.kind == "c" else x * x).transpose(back)
+    # Keep the component dtype and axes when the product is a complex scalar.
+    x = (asarray(x * x.conj()).real if x.dtype.kind == "c" else x * x).transpose(back)
     r = add.reduce(x, axis, dtype, out, keepdims, where=where) if out is not None else \
         sum(x, axis, dtype, None, keepdims, where=where)
     if ndim(r) < n.ndim:
@@ -5354,9 +5404,7 @@ def broadcast_to(array, shape, subok=False):
 def broadcast_arrays(*args, subok=False):
     arrays = [asarray(a) for a in args]
     shape = broadcast_shapes(*[a.shape for a in arrays])
-    if _builtins.all(a.shape == shape for a in arrays):
-        return tuple(arrays)
-    return tuple(broadcast_to(a, shape) for a in arrays)
+    return tuple(a if a.shape == shape else _np.broadcast_to(a, shape, True) for a in arrays)
 
 
 def broadcast_shapes(*args):
@@ -6265,10 +6313,7 @@ def matmul(*args, out=_NoValue, **kw):
         if out is not _NoValue:
             raise TypeError("cannot specify 'out' as both a positional and keyword argument")
         out = args[2]
-        # (a tuple is out='s form only: a positional one is refused before anything is written, as NumPy's
-        # TypeError)
-        if isinstance(out, tuple):
-            raise TypeError("return arrays must be of ArrayType")
+        _high_out(out)
     elif out is _NoValue:
         out = None
     a, b = asarray(args[0]), asarray(args[1])
@@ -7648,6 +7693,8 @@ def spacing(x, *args, out=_NoValue, **kw):
 def _m_astype(self, dtype, order="K", casting="unsafe", subok=True, copy=True):
     if not copy:
         dtype = _dtype_of(dtype)
+        if dtype.kind == self.dtype.kind == "U" and dtype.itemsize == 0:
+            dtype = self.dtype
     if not copy and self.dtype == dtype:
         o = "K" if order is None else order.upper()
         if o == "K" or (o in ("A", "C") and _contiguous(self, False)) or (o in ("A", "F") and _contiguous(self, True)):
@@ -7764,6 +7811,40 @@ def _m_any(self, axis=None, out=None, keepdims=False, *, where=True):
 
 def _m_argsort(self, axis=-1, kind=None, order=None, *, stable=None):
     return argsort(self, axis, kind, stable=stable)
+
+
+class _StridedFlat:
+    """C-order indexing into a numeric array whose ravel would be a copy."""
+
+    def __init__(self, a):
+        self.base = a
+
+    def __len__(self):
+        return self.base.size
+
+    def __iter__(self):
+        return iter(self.base.ravel())
+
+    def __array__(self, dtype=None, copy=None):
+        return asarray(self.base.ravel(), dtype=dtype, copy=copy)
+
+    def _coords(self, i):
+        i = range(self.base.size)[i]
+        coords = []
+        for n in reversed(self.base.shape):
+            i, j = divmod(i, n)
+            coords.append(j)
+        return tuple(reversed(coords))
+
+    def __getitem__(self, key):
+        if isinstance(key, _builtins.int) and not isinstance(key, (_builtins.bool, bool_)):
+            return self.base[self._coords(key)]
+        return self.base.ravel()[key]
+
+    def __setitem__(self, key, value):
+        if not isinstance(key, _builtins.int) or isinstance(key, (_builtins.bool, bool_)):
+            raise NotImplementedError("non-integer flat assignment to a strided array")
+        self.base[self._coords(key)] = value
 
 
 def _m_flatten(self, order="C"):
@@ -8366,8 +8447,7 @@ def genfromtxt(fname, dtype=float, comments="#", delimiter=None, skip_header=0, 
 
 # (NumPy's scalars have the ndarray reductions and round, as a 0-d array of their value: np.int64(10).sum(),
 # x.mean(), x.round(1), and T, nbytes, itemsize; an integer's real, imag and conjugate exact; set on each concrete
-# class; a 0-d result is the scalar, as NumPy's. Here, once ndarray has all its methods. The other ndarray methods
-# (take, clip, ravel, repeat, ...) answer differently on a 0-d array here and are left out.
+# class; a 0-d result is the scalar, as NumPy's. Here, once ndarray has all its methods.
 # Each method takes the positional arguments and keywords checked against NumPy's (_SCALAR_METHODS); out= and where=
 # and the rest are refused by name rather than answered differently)
 def _errstate_raises():
@@ -8433,6 +8513,9 @@ def _scalar_via_0d(name, npos, kws):
                 kwargs["dtype"] = dt
             else:
                 args = args[:1] + (dt,) + args[2:]
+        # The complex scalar product includes the identity, even for infinities.
+        if name == "prod" and isinstance(self, complexfloating) and dt is None:
+            kwargs["initial"] = 1
         r = getattr(array(self), name)(*args, **kwargs)
         if _errstate_raises():
             # (again after the call: an argument's __index__ or __float__ may have changed the error state)
@@ -8456,7 +8539,7 @@ _SCALAR_METHODS = {
     "all": (1, ("axis", "keepdims")), "any": (1, ("axis", "keepdims")), "argmax": (1, ("axis", "keepdims")),
     "argmin": (1, ("axis", "keepdims")), "max": (1, ("axis", "keepdims")), "mean": (2, _RED),
     "min": (1, ("axis", "keepdims")), "prod": (2, _RED), "round": (1, ("decimals",)), "std": (2, _RED + ("ddof",)),
-    "sum": (2, _RED), "var": (2, _RED + ("ddof",))}
+    "sum": (2, _RED + ("initial",)), "var": (2, _RED + ("ddof",))}
 _INT_SCALARS = tuple(_g[_n] for _n in _INT_NAMES)
 _DTYPE_TYPES = (_builtins.float, _builtins.int, _builtins.complex, _builtins.bool, float64, float32, complex128,
                 complex64, bool_) + _INT_SCALARS
@@ -8466,9 +8549,8 @@ for _cls in (float64, float32, complex128, complex64, bool_) + _INT_SCALARS:
     for _m, (_npos, _kws) in _SCALAR_METHODS.items():
         if not hasattr(ndarray, _m):
             continue
-        # (left out where NumPy's result differs from a 0-d array's here: np.bool_'s round (float16), a complex prod of
-        # an infinity (NumPy multiplies by 1+0j); an integer's conj and conjugate are exact, below)
-        if (_cls is bool_ and _m == "round") or (_cls in (complex128, complex64) and _m in ("prod", "cumprod")):
+        # (np.bool_'s round gives float16; an integer's conj and conjugate are exact, below)
+        if _cls is bool_ and _m == "round":
             continue
         setattr(_cls, _m, _scalar_via_0d(_m, _npos, _kws))
     if _cls is bool_ or _cls in _INT_SCALARS:
