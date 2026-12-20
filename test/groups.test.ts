@@ -803,3 +803,35 @@ print(G.conjugacy_classes_representatives())
     "[(), (1,2), (1,2)(3,4), (1,2,3), (1,2,3,4)]",
   ]);
 });
+
+test("Sage 10.10 compares mixed conjugacy classes from the left", () => {
+  const out = cli("--sage", "-c", `
+G = SymmetricGroup(3)
+H = PermutationGroup(['(1,2)','(1,2,3)'])
+for c in G.conjugacy_classes():
+    d = H.conjugacy_class(H(c.representative()))
+    print(c == d)
+    print(d == c)
+`);
+  assert.deepEqual(out.trim().split("\n"), ["False", "True", "False", "True", "False", "True"]);
+});
+
+// Exposing Sage's generators must leave the engine's iteration order alone.
+// For S3, Sage 10.10 lists [(), (1,3,2), (1,2,3), (2,3), (1,3), (1,2)].
+// Both parents list [(), (1,2), (1,3,2), (2,3), (1,2,3), (1,3)].
+// Within the transposition class, Sage lists [(2,3), (1,2), (1,3)].
+// The conjugation orbit here starts with its representative, giving
+// [(1,2), (2,3), (1,3)]. Compare members separately from class order.
+test("Sage 10.10 symmetric generators and class members", () => {
+  const out = cli("--sage", "-c", `
+print([SymmetricGroup(n).gens() for n in range(9)])
+print([SymmetricGroup(n).an_element() for n in range(9)])
+G = SymmetricGroup(3)
+print(sorted(G.conjugacy_classes()[1].list()))
+`);
+  assert.deepEqual(out.trim().split("\n"), [
+    "[(), (), ((1,2),), ((1,2,3), (1,2)), ((1,2,3,4), (1,2)), ((1,2,3,4,5), (1,2)), ((1,2,3,4,5,6), (1,2)), ((1,2,3,4,5,6,7), (1,2)), ((1,2,3,4,5,6,7,8), (1,2))]",
+    "[(), (), (1,2), (2,3), (2,3,4), (2,3,4,5), (2,3,4,5,6), (2,3,4,5,6,7), (2,3,4,5,6,7,8)]",
+    "[(2,3), (1,2), (1,3)]",
+  ]);
+});

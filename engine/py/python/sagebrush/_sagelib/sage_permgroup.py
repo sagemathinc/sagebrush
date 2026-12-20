@@ -1257,25 +1257,11 @@ class _Subgroup(PermutationGroup):
         return self._ambient
 
 
-class _ConjugacyClass:
+class _ClassOrbit:
     def __init__(self, group, rep, index):
         self._group, self._rep, self._index = group, rep, index
         self._size = None if index is None else group._classes()[index][1]
         self._orbit = None
-
-    def __repr__(self):
-        return "Conjugacy class of %s in %s" % (self._rep, self._group)
-
-    def representative(self):
-        return self._rep
-
-    an_element = representative
-
-    def cardinality(self):
-        if self._size is None:
-            self._orbit = self._generate_orbit()
-            self._size = _Int(len(self._orbit))
-        return self._size
 
     def __len__(self):
         return int(self.cardinality())
@@ -1285,19 +1271,6 @@ class _ConjugacyClass:
         if isinstance(self._group, SymmetricGroup):
             return x.cycle_type() == self._partition
         return self._index is not None and self._group._class_index(x) == self._index
-
-    def __eq__(self, other):
-        if not isinstance(other, _ConjugacyClass):
-            return False
-        # Generic equality compares sets of elements coerced into
-        # their own groups. An external orbit cannot be so coerced.
-        if self._index is None or (other._index is None and not isinstance(other._group, SymmetricGroup)):
-            raise ValueError("representative outside its acting group")
-        if self._group == other._group:
-            return other.representative() in self
-        if self.cardinality() != other.cardinality():
-            return False
-        return set(self) == set(other)
 
     def _generate_orbit(self):
         # Enumerate only the orbit, even for a very large acting group.
@@ -1337,6 +1310,38 @@ class _ConjugacyClass:
 
     def __iter__(self):
         return iter(self.list())
+
+
+# Keep these classes as siblings. Sage compares a symmetric class by
+# cycle type and a generic class by its members. A subclass would get
+# priority even on the right side of a mixed comparison.
+class _ConjugacyClass(_ClassOrbit):
+    def __repr__(self):
+        return "Conjugacy class of %s in %s" % (self._rep, self._group)
+
+    def representative(self):
+        return self._rep
+
+    an_element = representative
+
+    def cardinality(self):
+        if self._size is None:
+            self._orbit = self._generate_orbit()
+            self._size = _Int(len(self._orbit))
+        return self._size
+
+    def __eq__(self, other):
+        if not isinstance(other, _ClassOrbit):
+            return False
+        # Generic equality compares sets of elements coerced into
+        # their own groups. An external orbit cannot be so coerced.
+        if self._index is None or (other._index is None and not isinstance(other._group, SymmetricGroup)):
+            raise ValueError("representative outside its acting group")
+        if self._group == other._group:
+            return other.representative() in self
+        if self.cardinality() != other.cardinality():
+            return False
+        return set(self) == set(other)
 
 
 class CycleTypeSample(dict):
@@ -1413,7 +1418,7 @@ class SymmetricGroup(_Named):
         return [_SymmetricClass(self, p) for p in types][::-1]
 
 
-class _SymmetricClass(_ConjugacyClass):
+class _SymmetricClass(_ClassOrbit):
     # No engine index or stored orbit. Keep classes cheap when only a
     # few representatives of a large symmetric group will be requested.
     def __init__(self, group, partition, rep=None):
@@ -1425,7 +1430,7 @@ class _SymmetricClass(_ConjugacyClass):
 
     def __eq__(self, other):
         if not isinstance(other, _SymmetricClass):
-            return NotImplemented
+            return False
         return self._partition == other._partition and self._group == other._group
 
     def representative(self):
