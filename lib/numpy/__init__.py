@@ -1935,6 +1935,16 @@ class ufunc:
         # A bare scalar square can take the cached scalar loop. Even an
         # explicit where=True takes the ordinary array loop.
         bare = out is dtype is where is casting is signature is _omitted and not kw
+        if bare and self._plain and len(args) == self.nin:
+            # (the plain call: straight to the loop, whose kernel answers NotImplemented where an operand overrides,
+            # NEP 13, so that its __array_ufunc__ answers)
+            r = self._apply(args, True)
+            if r is NotImplemented:
+                r = _call_override(self, args, _omitted, _omitted, _omitted, _omitted, _omitted, kw)
+                if r is _NOOVR:
+                    r = self._apply(args)
+            return r
+        given = (out, dtype, where, casting, signature)
         if out is _omitted:
             out = None
         if where is _omitted:
@@ -1944,7 +1954,21 @@ class ufunc:
         if (out is None and (dtype is None or dtype is _omitted) and signature is _omitted and where is True
                 and type(casting) is str and str.__eq__(casting, "same_kind") and not kw and self._plain
                 and len(args) == self.nin):
-            return self._apply(args)
+            # (defaults given explicitly, out=None and the like: the plain path, its kernel answering an override)
+            r = self._apply(args, True)
+            if r is NotImplemented:
+                r = _call_override(self, args, *given, kw)
+                if r is _NOOVR:
+                    r = self._apply(args)
+            return r
+        # (any other call: NumPy's __array_ufunc__ override (NEP 13), one native check of the operands and outputs, the
+        # arguments as given)
+        o, w = given[0], given[2]
+        if not _np._no_override(*args) or (o is not _omitted and o is not None and type(o) is not ndarray) or \
+                (w is not _omitted and type(w) is not _builtins.bool and not _np._no_override(w)):
+            r = _call_override(self, args, *given, kw)
+            if r is not _NOOVR:
+                return r
         # (signature= given, even None, with dtype= given, even None, is NumPy's TypeError; signature=None alone too)
         dtype_arg, signature_arg = dtype, signature
         if signature is not _omitted:
@@ -2238,11 +2262,12 @@ class ufunc:
                 raise
             return x
 
-    def _apply(self, args):
+    def _apply(self, args, ufunc=False):
+        # (ufunc: the call's own, NotImplemented where an operand overrides, NEP 13)
         if self.nin == 1:
-            return getattr(_np, "u_" + self._op)(args[0])
+            return getattr(_np, "u_" + self._op)(args[0], False, ufunc)
         try:
-            return _np.binary(self._op, args[0], args[1])
+            return _np.binary(self._op, args[0], args[1], False, ufunc)
         except NotImplementedError:
             r = _no_string_loop(self, args)
             if r is None:
@@ -2271,7 +2296,25 @@ class ufunc:
             res[idx] = r
         return res
 
-    def reduce(self, a, axis=0, dtype=None, out=None, keepdims=False, initial=_NoValue, where=True):
+    def reduce(self, a, axis=_omitted, dtype=_omitted, out=_omitted, keepdims=_omitted, initial=_NoValue, where=_omitted):
+        # (an overriding operand or out= takes it, given only the arguments given: NEP 13)
+        if (type(a) is not ndarray and not _np._no_override(a)) or \
+                (out is not _omitted and out is not None and type(out) is not ndarray) or \
+                (where is not _omitted and type(where) is not _builtins.bool and not _np._no_override(where)):
+            r = _method_override(self, "reduce", (a,), (("axis", axis), ("dtype", dtype), ("out", out),
+                                                         ("keepdims", keepdims), ("initial", initial), ("where", where)))
+            if r is not _NOOVR:
+                return r
+        if axis is _omitted:
+            axis = 0
+        if dtype is _omitted:
+            dtype = None
+        if out is _omitted:
+            out = None
+        if keepdims is _omitted:
+            keepdims = False
+        if where is _omitted:
+            where = True
         axis = _axis_ints(axis)
         dtype_given = dtype is not None
         # (an explicit initial=None leaves the reduction without an identity, refused as NumPy refuses it; omitted, the
@@ -2618,7 +2661,15 @@ class ufunc:
         _store(out, acc.reshape(out.shape), "reduce")
         return out
 
-    def accumulate(self, a, axis=0, dtype=None, out=None):
+    def accumulate(self, a, axis=_omitted, dtype=_omitted, out=_omitted):
+        if (type(a) is not ndarray and not _np._no_override(a)) or \
+                (out is not _omitted and out is not None and type(out) is not ndarray):
+            r = _method_override(self, "accumulate", (a,), (("axis", axis), ("dtype", dtype), ("out", out)))
+            if r is not _NOOVR:
+                return r
+        axis = 0 if axis is _omitted else axis
+        dtype = None if dtype is _omitted else dtype
+        out = None if out is _omitted else out
         if asarray(a).ndim == 0:
             raise TypeError("cannot accumulate on a scalar")
         if out is not None:
@@ -2737,6 +2788,153 @@ _REORDERABLE = frozenset(["add", "multiply", "maximum", "minimum", "fmax", "fmin
 # of [-3.] is 3.0), and an empty one gives it)
 _IDENTITY = {"add": 0, "multiply": 1, "logical_or": False, "logical_and": True, "logical_xor": False, "bitwise_or": 0,
              "bitwise_and": -1, "bitwise_xor": 0, "hypot": 0, "logaddexp": -inf}
+# NumPy's __array_ufunc__ override protocol (NEP 13), for ufunc calls and their methods: an operand or output whose type
+# defines __array_ufunc__ takes the operation, (ufunc, method, *inputs, **kwargs), the inputs positional and every other
+# argument given as a keyword (out= always a tuple). Overriding types are asked in order of appearance, inputs then
+# outputs, a subclass before its superclass; the first result not NotImplemented is the answer, and all NotImplemented
+# is NumPy's TypeError. __array_ufunc__ = None refuses ufuncs. Whether any operand overrides is one native call,
+# _np._no_override (an ndarray, a Python or NumPy scalar or a list is answered without a type lookup).
+_NDARRAY_AU = getattr(ndarray, "__array_ufunc__", None)
+
+
+_NOOVR = object()  # (no operand overrides: the call goes on, an override's own return value never mistaken for it)
+_UFUNC_KW = frozenset(["out", "where", "axes", "axis", "keepdims", "casting", "order", "dtype", "subok", "signature"])
+
+
+def _overriders(args):
+    # (the operands whose type defines __array_ufunc__, one per type, in order of appearance; None refuses ufuncs)
+    found = None
+    for x in args:
+        t = type(x)
+        if t is ndarray:
+            continue
+        au = getattr(t, "__array_ufunc__", _NoValue)
+        if au is _NoValue or (au is _NDARRAY_AU and au is not None):
+            continue
+        if au is None:
+            raise TypeError("operand '%s' does not support ufuncs (__array_ufunc__=None)" % t.__name__)
+        if found is None:
+            found = []
+        elif _builtins.any(type(y) is t for y in found):
+            continue
+        found.append(x)
+    return found
+
+
+def _dispatch(uf, method, inputs, kw, found):
+    # (NumPy's order: left to right, an operand skipped where one to its right is an instance of a subclass of its
+    # type; each asked by its type's hook, the operand first)
+    for i, x in enumerate(found):
+        t = type(x)
+        if _builtins.any(type(y) is not t and isinstance(y, t) for y in found[i + 1:]):
+            continue
+        r = getattr(t, "__array_ufunc__")(x, uf, method, *inputs, **kw)
+        if r is not NotImplemented:
+            return r
+    args = [repr(a) for a in inputs] + ["%s=%r" % (k, v) for k, v in kw.items()]
+    named = tuple(inputs) + tuple(kw.get("out") or ())
+    raise TypeError("operand type(s) all returned NotImplemented from __array_ufunc__(%r, %r, %s): %s"
+                    % (uf, method, ", ".join(args), ", ".join("'%s'" % type(a).__name__ for a in named)))
+
+
+def _outs(out):
+    # (out= as NumPy hands it to an override: a tuple, or nothing where it is None, all None or ...; _NOOVR where it
+    # is invalid, so that the call's own checks refuse it)
+    if out is _omitted or out is None or out is Ellipsis:
+        return ()
+    if type(out) is tuple:
+        if not out:
+            return _NOOVR
+        return () if _builtins.all(o is None for o in out) else out
+    return (out,)
+
+
+def _call_override(uf, args, out, dtype, where, casting, signature, kw):
+    # (__call__'s override: _NOOVR where no operand, output or where= overrides, or the call is invalid, so that the
+    # call goes on and its own checks refuse it)
+    if "sig" in kw:
+        if signature is not _omitted:
+            return _NOOVR
+        kw = dict(kw)
+        signature = kw.pop("sig")
+    if not (uf.nin <= len(args) <= uf.nin + 1) or (len(args) > uf.nin and out is not _omitted) or \
+            (dtype is not _omitted and signature is not _omitted) or not _UFUNC_KW.issuperset(kw):
+        return _NOOVR
+    inputs = args[:uf.nin]
+    outs = args[uf.nin:] if len(args) > uf.nin else _outs(out)
+    if outs is _NOOVR:
+        return _NOOVR
+    if len(args) > uf.nin and outs[0] is None:
+        outs = ()
+    found = _overriders(inputs + tuple(outs) + ((where,) if where is not _omitted else ()))
+    if not found:
+        return _NOOVR
+    kwargs = {}
+    if outs:
+        kwargs["out"] = tuple(outs)
+    for k, v in (("dtype", dtype), ("where", where), ("casting", casting), ("signature", signature)):
+        if v is not _omitted:
+            kwargs[k] = v
+    kwargs.update(kw)
+    return _dispatch(uf, "__call__", inputs, kwargs, found)
+
+
+def _method_override(uf, method, inputs, given):
+    # (a method's override: given, (name, value) pairs of its other arguments, those not omitted passed as keywords;
+    # _NOOVR where nothing overrides or the method doesn't apply (a unary ufunc's reduce, an at without its values),
+    # so that its own checks answer)
+    if (method in ("reduce", "accumulate", "outer") and uf.nin != 2) or (method == "outer" and len(inputs) != 2) or \
+            (method == "at" and len(inputs) != uf.nin + 1):
+        return _NOOVR
+    kwargs = {}
+    for k, v in given:
+        if v is not _omitted and v is not _NoValue:
+            kwargs[k] = v
+    if method == "at" and kwargs:
+        return _NOOVR
+    if "out" in kwargs:
+        outs = _outs(kwargs.pop("out"))
+        if outs is _NOOVR or len(outs) > 1:
+            return _NOOVR
+        if outs:
+            kwargs["out"] = outs
+    w = kwargs.get("where")
+    found = _overriders(tuple(inputs) + tuple(kwargs.get("out") or ()) + ((w,) if "where" in kwargs else ()))
+    if not found:
+        return _NOOVR
+    return _dispatch(uf, method, inputs, kwargs, found)
+
+
+def _with_override(impl, overridden):
+    # (outer and at keep their own signatures (the Core API's); overridden(self, ...) answers the override first)
+    f = overridden
+    f.__name__ = f.__qualname__ = impl.__name__
+    f.__doc__ = impl.__doc__
+    setattr(ufunc, impl.__name__, f)
+
+
+_ufunc_outer, _ufunc_at = ufunc.outer, ufunc.at
+
+
+def _outer(self, A, B, **kw):
+    if not (_np._no_override(A, B) and _np._no_override(*kw.values())):
+        r = _method_override(self, "outer", (A, B), tuple(kw.items()))
+        if r is not _NOOVR:
+            return r
+    return _ufunc_outer(self, A, B, **kw)
+
+
+def _at(self, a, indices, b=None, /):
+    if not _np._no_override(a, indices, b):
+        r = _method_override(self, "at", (a, indices) if b is None else (a, indices, b), ())
+        if r is not _NOOVR:
+            return r
+    return _ufunc_at(self, a, indices, b)
+
+
+_with_override(_ufunc_outer, _outer)
+_with_override(_ufunc_at, _at)
+
 for _name in _BINARY:
     _g[_name] = ufunc(_name, 2, identity=_IDENTITY.get(_name))
 for _name in _UNARY:
