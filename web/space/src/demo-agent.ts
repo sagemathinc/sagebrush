@@ -173,7 +173,7 @@ S.show()`);
     }
     const hit = INTENTS.find(([re]) => re.test(text));
     if (!hit) {
-      say(`In this demo I know how to plot an elliptic curve (any of conductor under 1000, by its label, such as 389a, 11a or 37a), draw its rational points, plot it modulo the primes up to 50, and show its complex points in 3D. Try: "${SUGGEST.find(([k]) => !done.has(k))?.[1] ?? SUGGEST[0][1]}".`);
+      say(`In this demo I know how to plot an elliptic curve (any of conductor under 10000, by its label, such as 389a, 11a or 37a), draw its rational points, plot it modulo the primes up to 50, and show its complex points in 3D. Try: "${SUGGEST.find(([k]) => !done.has(k))?.[1] ?? SUGGEST[0][1]}".`);
       return;
     }
     const previous = { curve, info, done, ids };
@@ -192,7 +192,7 @@ S.show()`);
       // A failed lookup must not change what "that curve" refers to.
       if (lab && !ids.size && lab !== previous.curve) ({ curve, info, done, ids } = previous);
       const message = String(e?.message ?? e);
-      if (lab && message.includes("Cremona label")) say(`I can't resolve the Cremona label ${lab} in this demo.`);
+      if (lab && (message.includes("Cremona label") || message.includes("no elliptic curve with label"))) say(`I can't resolve the Cremona label ${lab} in this demo.`);
       else say(`That didn't work: ${message.slice(0, 300)}`);
     } finally {
       busy = false;
