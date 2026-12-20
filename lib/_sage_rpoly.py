@@ -505,6 +505,9 @@ class PolynomialRingInexact:
             sage: _sage_poly._MAX_DENSE_COEFFS = cap  # sagebrush only
         """
         B = self._base
+        if type(x).__name__ == "MPolynomial":
+            from _sage_poly import _mpoly_coeffs
+            x = _mpoly_coeffs(x, self._name)
         if isinstance(x, dict):
             from _sage_poly import _dict_coeffs
             return PolynomialInexact(self, _dict_coeffs(B, x, indexed=True))
@@ -1090,7 +1093,8 @@ class PolynomialInexact:
         return _root_coordinates(re, im, ring, quadratics)
 
     def roots(self, ring=None, multiplicities=True):
-        """Roots at the requested precision, using the stored coefficients exactly.
+        """Roots at the requested precision, using the stored coefficients exactly
+        (CDF over CDF: numerical companion roots, as Sage).
 
         EXAMPLES::
 
@@ -1099,6 +1103,11 @@ class PolynomialInexact:
             [(-2.00000000000000, 1), (1.00000000000000, 2)]
             sage: (t^2 + 1).roots(CC, multiplicities=False)
             [-1.00000000000000*I, 1.00000000000000*I]
+            sage: u, v = QQ['u,v'].gens()
+            sage: CDF['v'](3*v^2+2).list()
+            [2.0, 0.0, 3.0]
+            sage: CDF['v'](0).roots(), [m for z,m in CDF['v']((v-1)^2).roots()]
+            ([], [1, 1])
         """
         sa = _sa()
         base = self.base_ring()
@@ -1110,6 +1119,17 @@ class PolynomialInexact:
                 return []
             from _sage_numfun import PariError
             raise PariError("zero polynomial in roots")
+        if base is sa.CDF and R is sa.CDF:
+            # CDF uses numerical companion roots. Count equal doubles,
+            # including exact zeroes, after rounding, not before solving.
+            import numpy as np
+            counts = {}
+            for z in np.roots([complex(c) for c in reversed(self._c)]).tolist():
+                z = complex(z)
+                counts[z] = counts.get(z, 0) + 1
+            order = sorted(counts, key=lambda z: (bool(z.imag), z.real, z.imag))
+            out = [(R(z.real, z.imag), sa.Integer(counts[z])) for z in order]
+            return out if multiplicities else [z for z, _ in out]
         if R is sa.QQ:
             if self._ring._complex:
                 raise NotImplementedError(("embedding of {} into {} has no implemented section", R, base))

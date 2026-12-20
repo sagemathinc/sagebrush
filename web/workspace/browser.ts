@@ -25,6 +25,10 @@ import { inApp as tauriApp } from "../tauri-ipc";
 import { spaceOffered } from "./space-gate";
 import { serialRefresh } from "./serial-refresh";
 import type { ProjectFiles } from "./project-files";
+import { locations, onLocations, registerLocation, type FileLocation, type LocationEntry } from "./locations";
+import { browserLocation } from "./location-browser";
+/** (the registry, from the browser's own module: a page and its tests register through the same one) */
+export { registerLocation, locations } from "./locations";
 // (a board copy's pictures not copied as files: kept in this browser, which the copy shows them from)
 import { keepHere } from "../board/images";
 // (built with __SB_NO_SYNC__ (the board frame and exports, web/build.ts): no sync owner, panel or client is in that
@@ -325,6 +329,29 @@ function popup(at: HTMLElement, items: Item[]) {
 export type Browser = { el: HTMLElement; refresh(): Promise<void>; destroy(): void; /** Tests: the minute's refresh, as its timer runs it (true if one started: shown, and none running); how many it started so far. */ minute(): boolean; minutes(): number; /** A message in the file browser's toast; `sticky`: kept until closed (✕), as an upload's refusals are. */ say(text: string, sticky?: boolean): void; /** The Storage panel, with its sync section (the page's account menu). */ storage(): void;
   /** "Export all current files (.zip)": the Storage panel, its export started (File ▸ Download ▸ Everything) */ exportAll(): void };
 
+// (this browser's workspace as the location "browser", while any browser on it is mounted: each mounted browser's
+//  handle held; the location registered over one of them, and when that one's browser goes while others stay, over
+//  another (separate handles on the one workspace: a page's panel and its Open… dialog))
+const ownHolds: { ws: Workspace; label: string }[] = [];
+let ownReg: { ws: Workspace; release: () => void } | null = null;
+function holdOwn(ws: Workspace, label: string): () => void {
+  const h = { ws, label };
+  ownHolds.push(h);
+  if (!ownReg && !locations().some((l) => l.id === "browser")) ownReg = { ws, release: registerLocation(browserLocation(ws, label)) };
+  let done = false;
+  return () => {
+    if (done) return;
+    done = true;
+    ownHolds.splice(ownHolds.indexOf(h), 1);
+    if (ownReg && ownReg.ws === ws && !ownHolds.some((o) => o.ws === ws)) {
+      ownReg.release();
+      ownReg = null;
+      const next = ownHolds[0];
+      if (next) ownReg = { ws: next.ws, release: registerLocation(browserLocation(next.ws, next.label)) };
+    }
+  };
+}
+
 export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser {
   // (the desktop app, #1541: "tab" opens a window of the app's own; the page says so, or the app's markers do)
   const inApp = host.windows ?? ((globalThis as any).__SB_DESKTOP_APP__ === true && tauriApp());
@@ -336,6 +363,14 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
   const remote = (w as ProjectFiles).project === true ? (w as ProjectFiles) : null;
   const ws = remote ? null : (w as Workspace);
   const writable = remote ? remote.writable : true;
+  // (the Files section's other registered locations, as last read: locations.ts)
+  type OtherLocation = { loc: FileLocation; entries: LocationEntry[] | null; error?: string; off: () => void; asked: number };
+  const others = new Map<string, OtherLocation>();
+  // (each write the browser offers: all of them on this browser's workspace; on a project's files only those its tree
+  //  says it can do (project-files.ts `can`: New folder, Rename and Move, Move to Trash), so nothing is offered that
+  //  would only be refused)
+  type Write = "mkdir" | "rename" | "trash" | "create" | "upload" | "duplicate" | "restore" | "emptyTrash";
+  const can = (v: Write) => !remote || (remote.can as ReadonlySet<string>).has(v);
   let entries: Entry[] = [], trashView = false, query = "", toast: { text: string; undo?: () => unknown; sticky?: boolean; error?: boolean; label?: string } | null = null;
   const open = new Set<string>(JSON.parse((() => { try { return localStorage.getItem(OPEN_KEY) ?? "[]"; } catch { return "[]"; } })()));
   const saveOpen = () => { try { localStorage.setItem(OPEN_KEY, JSON.stringify([...open].slice(-500))); } catch {} };
@@ -355,7 +390,8 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
   upBtn.setAttribute("aria-label", "Upload");
   moreBtn.setAttribute("aria-label", "More");
   head.append(newBtn, upBtn, moreBtn);
-  newBtn.hidden = upBtn.hidden = !writable;
+  newBtn.hidden = !can("create") && !can("mkdir");
+  upBtn.hidden = !can("upload");
   // (⋯ offers Trash and Storage (this browser's workspace), else only what the page adds: none, no button)
   moreBtn.hidden = !ws && !writable && !host.reveal && !host.exportUrl;
   // (the page's side panel: the Files | Agents switch where its ✕ was; the corner toggle hides the panel, William Nov 12.
@@ -384,6 +420,9 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
   let anchor: string | null = null;
   // (U4: the rows being dragged within the list, by path; their drag data's type, which a drop from outside never has)
   let dragging: string[] | null = null;
+  // (the rows a drag or Move to… began with, as they were then: a move acts on what the person saw, never on what a
+  //  refresh meanwhile shows at that path (a project's file replaced elsewhere is a new entry, refused))
+  let draggingSeen: Entry[] = [];
   const MOVE_TYPE = "application/x-sagebrush-paths";
   const selAll = h("input", { type: "checkbox" });
   selAll.setAttribute("aria-label", "Select all shown");
@@ -554,12 +593,13 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
       if (selected.has(e.path)) r.classList.add("picked");
       r.append(cb);
     }
-    if (selectable && writable) {
+    if (selectable && can("rename")) {
       // (U4: a row dragged onto a folder moves there; a selected row carries the whole selection)
       r.draggable = true;
       r.addEventListener("dragstart", (ev) => {
         if (renamingNow || !ev.dataTransfer) return void ev.preventDefault();
         dragging = selected.has(e.path) ? [...selected] : [e.path];
+        draggingSeen = entries.filter((x) => dragging!.includes(x.path));
         ev.dataTransfer.setData(MOVE_TYPE, JSON.stringify(dragging));
         ev.dataTransfer.effectAllowed = "move";
       });
@@ -598,13 +638,13 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
         if (!(latex && g.__sbTex?.(e, true)) && !g.__sbCode?.(e, true) && !latex) host.openFile?.(e, true);
         return;
       }
-      if (ev.button === 1 && e.kind !== "folder" && e.kind !== "file") host.open(e, "tab");
+      if (ev.button === 1 && e.kind !== "folder" && e.kind !== "file" && !trashView) host.open(e, "tab");
     };
     r.onkeydown = (ev) => {
       if (ev.target !== r) return;
       if (ev.key === "Enter") r.click();
-      else if (ev.key === "F2" && !trashView && writable) startRename(r, e);
-      else if (ev.key === "Delete" && !trashView && writable) toTrash(e);
+      else if (ev.key === "F2" && !trashView && can("rename")) startRename(r, e);
+      else if (ev.key === "Delete" && !trashView && can("trash")) toTrash(e);
       else if (ev.key === " " && selectable) { ev.preventDefault(); pick1(e.path, !selected.has(e.path), ev.shiftKey); }
       else if (ev.key === "Escape" && selected.size) clearSel();
       else if (ev.key === "ArrowRight" && e.kind === "folder" && !open.has(e.path)) toggle(e.path);
@@ -617,7 +657,7 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
     };
     r.oncontextmenu = (ev) => { ev.preventDefault(); rowMenu(r, e); };
     more.onclick = (ev) => { ev.stopPropagation(); rowMenu(more, e); };
-    if (e.kind === "folder" && !trashView && writable) dropTarget(r, e.path);
+    if (e.kind === "folder" && !trashView && (can("rename") || can("upload") || (remote && writable))) dropTarget(r, e.path);
     return r;
   }
 
@@ -741,13 +781,35 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
       walk("/", 0);
       tree.append(frag);
       if (more) tree.append(h("div", { className: "fempty", textContent: `${more} more not shown${q ? ": search for more of the name" : ": close some folders, or search"}` }));
-      if (!entries.length && !writable) tree.append(h("div", { className: "fempty", textContent: "Nothing here yet." }));
+      if (!entries.length && !can("create") && !can("upload")) tree.append(h("div", { className: "fempty", textContent: "Nothing here yet." }));
       else if (!entries.length) {
         const empty = h("div", { className: "fempty", textContent: "Nothing here yet: New makes a notebook or a board, Upload (or a drop) brings files." });
         // (on a phone, where the panel's own buttons may be out of reach: a LaTeX document and the examples here too)
         if (host.newLatex) empty.append(" ", h("button", { textContent: "New " + fileLabel("newLatex"), onclick: () => host.newLatex!("/") }));
         if (host.fromExample) empty.append(" ", h("button", { textContent: fileLabel("fromExample"), onclick: () => host.fromExample!() }));
         tree.append(empty);
+      }
+      // (the Files section's other locations (locations.ts): each a top-level node with its top folder's entries,
+      //  after this tree; none registered but this one: nothing drawn, the panel as before)
+      if (!q) for (const [id, x] of others) {
+        const head = h("div", { className: "fgrp floc", textContent: x.loc.label });
+        head.dataset.location = id;
+        tree.append(head);
+        const st = x.loc.status();
+        if (st !== "online") tree.append(h("div", { className: "fempty", textContent: st === "locked" ? `${x.loc.label}: this device can't open it yet` : `${x.loc.label} can't be reached (offline)` }));
+        else if (x.error) tree.append(h("div", { className: "fempty", textContent: x.error }));
+        else if (!x.entries) tree.append(h("div", { className: "fempty", textContent: "Loading…" }));
+        else if (!x.entries.length) tree.append(h("div", { className: "fempty", textContent: "Nothing here yet." }));
+        else for (const e of x.entries.slice(0, MAX_ROWS)) {
+          const r = h("div", { className: "frow lrow", tabIndex: 0 });
+          r.setAttribute("role", "treeitem");
+          r.dataset.location = id;
+          r.dataset.lpath = e.path;
+          r.style.paddingLeft = "8px";
+          r.append(h("span", { className: "n", textContent: nameOf(e.path) + (e.kind === "folder" ? "/" : "") }));
+          tree.append(r);
+        }
+        if (x.entries && st === "online" && !x.error && x.entries.length > MAX_ROWS) tree.append(h("div", { className: "fempty", textContent: `${x.entries.length - MAX_ROWS} more not shown` }));
       }
     }
     foot.replaceChildren();
@@ -756,7 +818,7 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
     // (Trash, where things can go to it: a read-only project's has nothing to do there)
     foot.append(...(writable ? [trashLink] : []), syncEl, h("span", { className: "sp" }));
     paintIcons();
-    if (trashView && children(TRASH).length) {
+    if (trashView && children(TRASH).length && can("emptyTrash")) {
       const empty = h("button", { className: "ib", textContent: "Empty Trash…", style: "font-size:12px;color:#b3261e" });
       empty.onclick = emptyAll;
       foot.append(empty);
@@ -792,15 +854,15 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
 
   async function rowMenu(at: HTMLElement, e: Entry) {
     if (trashView) {
-      if (!writable) return;
-      popup(at, [
-        ["Restore", () => w.restore(e.path).then((x) => say(`Restored to ${x.path}`)).catch(fail).then(refresh)],
-        "-",
-        ["Delete for good…", () => {
-          if (!confirm(`Delete "${nameOf(e.path)}" for good? This can't be undone.`)) return;
-          w.emptyTrash([e.path]).then(() => say(`"${nameOf(e.path)}" deleted for good`)).catch(fail).then(refresh);
-        }, "danger"],
-      ]);
+      // (a project's Trash: only what its tree can do (no Restore or Delete for good yet, M2b: nothing offered))
+      const items: ([string, () => void, string?] | "-")[] = [];
+      if (can("restore")) items.push(["Restore", () => w.restore(e.path).then((x) => say(`Restored to ${x.path}`)).catch(fail).then(refresh)]);
+      if (can("emptyTrash")) items.push(...(items.length ? ["-" as const] : []), ["Delete for good…", () => {
+        if (!confirm(`Delete "${nameOf(e.path)}" for good? This can't be undone.`)) return;
+        w.emptyTrash([e.path]).then(() => say(`"${nameOf(e.path)}" deleted for good`)).catch(fail).then(refresh);
+      }, "danger"]);
+      if (!writable || !items.length) return;
+      popup(at, items);
       return;
     }
     const r = tree.querySelector<HTMLElement>(`.frow[data-path="${CSS.escape(e.path)}"]`) ?? at;
@@ -811,9 +873,16 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
     const as = e.kind === "file" && host.openAs && ws ? openableAsFile(nameOf(e.path), /\.md$/i.test(e.path) ? await fileHead(ws, e.path, LIMITS.maxBoardBytes) : null) : null;
     if (as) items.push([as === "notebook" ? "Open as a notebook" : "Open as a board", () => void Promise.resolve(host.openAs!(e, as)).then((m) => { if (m) say(m); }, fail)]);
     if (e.kind === "file" && ws) items.push(["Preview and versions", () => preview(e)], "-");
-    if (e.kind === "folder" && writable) items.push(["New notebook", () => make(e.path, "notebook")], ["New board", () => make(e.path, "board")], ...(host.newLatex ? [["New LaTeX", () => host.newLatex!(e.path)] as Item] : []), ["New file here…", () => makeFile(e.path)], ["New folder here", () => make(e.path, "folder")], ["Upload here…", () => pick(e.path)], "-");
-    if (writable) items.push(["Rename", () => startRename(r, e)], ["Move to…", () => void moveTo(at, e)]);
-    if (e.kind !== "folder" && writable) items.push(["Duplicate", () => w.duplicate(e.path, undefined, { pictures: { keep: keepHere } }).then((x) => say(`Copied as ${nameOf(x.path)}` + (x.picturesLeft ? `, without ${x.picturesLeft === 1 ? "one of its pictures" : `${x.picturesLeft} of its pictures`}: they couldn't be copied, so the copy shows them as missing` : ""))).catch(fail).then(refresh)]);
+    if (e.kind === "folder") {
+      const made: Item[] = [
+        ...(can("create") ? [["New notebook", () => make(e.path, "notebook")] as Item, ["New board", () => make(e.path, "board")] as Item, ...(host.newLatex ? [["New LaTeX", () => host.newLatex!(e.path)] as Item] : []), ["New file here…", () => makeFile(e.path)] as Item] : []),
+        ...(can("mkdir") ? [["New folder here", () => make(e.path, "folder")] as Item] : []),
+        ...(can("upload") ? [["Upload here…", () => pick(e.path)] as Item] : []),
+      ];
+      if (made.length) items.push(...made, "-");
+    }
+    if (can("rename")) items.push(["Rename", () => startRename(r, e)], ["Move to…", () => void moveTo(at, e)]);
+    if (e.kind !== "folder" && can("duplicate")) items.push(["Duplicate", () => w.duplicate(e.path, undefined, { pictures: { keep: keepHere } }).then((x) => say(`Copied as ${nameOf(x.path)}` + (x.picturesLeft ? `, without ${x.picturesLeft === 1 ? "one of its pictures" : `${x.picturesLeft} of its pictures`}: they couldn't be copied, so the copy shows them as missing` : ""))).catch(fail).then(refresh)]);
     if (e.kind === "file") items.push(["Download", () => download(e)]);
     if (e.kind === "folder" && host.shareFolder) items.push(["Share folder…", () => host.shareFolder!(e)]);
     if (typeof __SB_SPACE__ !== "undefined" && __SB_SPACE__ && ws && !trashView && e.kind === "file" && /\.space\.json$/i.test(e.path) && spaceOffered())
@@ -824,7 +893,7 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
     if (host.reveal) items.push(["Show in folder", () => reveal(e.path)]);
     // (only a person deletes old versions, §2.5)
     if (e.kind === "folder" && ws && ws.actor === "person") items.push(["Delete older versions in this folder…", () => dropFolderVersions(ws, e.path, { say, fail }).then(() => meter())]);
-    if (writable) items.push("-", ["Move to Trash", () => toTrash(e), "danger"]);
+    if (can("trash")) items.push("-", ["Move to Trash", () => toTrash(e), "danger"]);
     popup(at, items);
   }
 
@@ -832,11 +901,13 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
   //  selection); the move is moveInto's, as a drop's)
   async function moveTo(at: HTMLElement, e: Entry) {
     const paths = selected.has(e.path) ? [...selected] : [e.path];
+    // (the rows as they are now, when Move to… is chosen: a refresh while the folders load never swaps them)
+    const seenNow = entries.filter((x) => paths.includes(x.path));
     let folders: string[] = [];
     try { folders = (await w.list("/", { recursive: true })).filter((x) => x.kind === "folder" && !x.trashed && x.path !== TRASH && !x.path.startsWith(TRASH + "/")).map((x) => x.path); } catch (err) { return fail(err); }
     const to = ["/", ...folders.sort((a, b) => a.localeCompare(b))].filter((f) => movableOf(paths, f).length);
     if (!to.length) return say(`There's no folder to move ${paths.length === 1 ? "it" : "them"} to`);
-    popup(at, to.map((f): Item => [f === "/" ? "Top folder" : f.slice(1), () => void moveInto(f, movableOf(paths, f))]));
+    popup(at, to.map((f): Item => [f === "/" ? "Top folder" : f.slice(1), () => void moveInto(f, movableOf(paths, f), seenNow)]));
   }
 
   async function download(e: Entry) {
@@ -874,7 +945,7 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
         dropped: (name, open) => {
           const text = `“${name}” was moved to Trash, so it wasn't opened.`;
           void w.stat(moved!.path).then((x) => {
-            if (!x || x.created !== moved!.created || x.fid !== moved!.fid) return say(text);
+            if (!can("restore") || !x || x.created !== moved!.created || x.fid !== moved!.fid) return say(text);
             say(text, async () => {
               try { await w.restore(moved!.path, moved!); } catch (err) { await refresh(); return fail(err); }
               await refresh();
@@ -909,7 +980,8 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
         if (back) host.open(back, "here");
       };
       // (Undo: back where it was, the document open again, and the focus on its row)
-      say(`"${nameOf(e.path)}" moved to Trash`, async () => {
+      if (!can("restore")) say(`"${nameOf(e.path)}" moved to Trash`);
+      else say(`"${nameOf(e.path)}" moved to Trash`, async () => {
         let back: Entry | undefined;
         try { back = await w.restore(t.path, t); await reopen(); } catch (err) { fail(err); }
         await refresh();
@@ -998,6 +1070,24 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
   // row opens it: sage's n8 walkthrough found the page left on the notebook before, and typing went there; a folder
   // stays as it is.  mode: a notebook's language, as MATLAB notebook's)
   async function make(folder: string, kind: "notebook" | "board" | "folder", mode?: string) {
+    // (on a project's files: made from Trash or while searching, shown where it's made, so it's never made unseen)
+    if (remote && (trashView || query)) { trashView = false; query = ""; search.value = ""; await refresh(); }
+    // (a project's new folder is named first, then made under that name, never made and renamed after: another
+    //  client making a folder of the same name meanwhile shares it (mkdir accepts it), and a rename then would move
+    //  their files)
+    if (remote && kind === "folder") {
+      const taken0 = new Set(entries.map((x) => x.path));
+      const name = (globalThis.prompt?.("Name of the new folder", nameOf(freePath(folder, "New folder", "", (x) => taken0.has(x)) ?? "/New folder")) ?? "").trim();
+      if (!name) return;
+      if (name.includes("/") || name === "." || name === "..") return sayError(`"${name}" can't be a folder's name`);
+      try {
+        const e = await w.mkdir(join(folder, name));
+        if (folder !== "/") { open.add(folder); saveOpen(); }
+        await refresh();
+        focusList(e.path);
+      } catch (err) { fail(err); await refresh(); }
+      return;
+    }
     const taken = new Set(entries.map((x) => x.path));
     const [base, ext] = kind === "notebook" ? ["Untitled", ".ipynb"] : kind === "board" ? ["Untitled board", ".board.json"] : ["New folder", ""];
     const p = freePath(folder, base, ext, (x) => taken.has(x));
@@ -1009,7 +1099,7 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
       await refresh();
       const opens = (now: Entry | null) => { if (now && kind !== "folder") host.open(now, "here"); };
       const r = tree.querySelector<HTMLElement>(`.frow[data-path="${CSS.escape(e.path)}"]`);
-      if (r) startRename(r, e, opens);
+      if (r && can("rename")) startRename(r, e, opens);
       else opens(e);
     } catch (err) { fail(err); }
   }
@@ -1100,17 +1190,23 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
         el.classList.remove("drop");
         const to = at(ev), paths = movable(to);
         dragging = null;
-        if (paths.length) void moveInto(to, paths);
+        if (paths.length) void moveInto(to, paths, draggingSeen);
         return;
       }
       if (!ev.dataTransfer?.files.length) return;
+      if (!can("upload")) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        el.classList.remove("drop");
+        return say("Files can't be uploaded into this project here yet: upload them in CoCalc");
+      }
       ev.preventDefault();
       ev.stopPropagation();
       el.classList.remove("drop");
       upload([...ev.dataTransfer.files], at(ev));
     });
   }
-  if (writable) dropTarget(tree, (ev) => {
+  if (can("rename") || can("upload") || (remote && writable)) dropTarget(tree, (ev) => {
     const r = (ev.target as Element | null)?.closest?.<HTMLElement>(".frow[data-path]");
     return r ? parentOf(r.dataset.path!) : "/";
   });
@@ -1124,12 +1220,12 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
   // (U4: rows moved into a folder, one at a time, each the way Rename moves one: a document found by its id wherever it
   // is now, checked holding the lock, the page told so it retitles what it has open. A name already taken there, or a
   // move that fails, is said and the rest still move; Undo moves back what moved)
-  async function moveInto(folder: string, paths: string[]) {
+  async function moveInto(folder: string, paths: string[], seenAt: Entry[] = []) {
     const where = folder === "/" ? "the top folder" : `"${nameOf(folder)}"`;
     const moved: { from: string; to: string; e: Entry }[] = [], problems: string[] = [];
     const expect = (e: Entry) => ({ kind: e.kind, ref: e.ref, fid: e.fid, created: e.created });
     for (const p of paths) {
-      const e = entries.find((x) => x.path === p);
+      const e = seenAt.find((x) => x.path === p) ?? entries.find((x) => x.path === p);
       if (!e) { problems.push(`"${nameOf(p)}" is gone`); continue; }
       try {
         const from = (e.kind === "notebook" || e.kind === "board") && e.ref ? await w.pathOf(e.kind, e.ref) : e.path;
@@ -1165,8 +1261,10 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
   // (File…: any name and extension, a plain file, before Folder: William Dec 9, "no way to create an arbitrary file
   //  like test.py". Only the file panel's New has it so far; the editors' File ▸ New keep U0's list)
   newBtn.onclick = () => popup(newBtn, NEW_ITEMS.flatMap((id): Item[] => {
+    // (on a project's files, only what its tree can make: a folder, M2)
+    if (!(id === "newFolder" ? can("mkdir") : can("create"))) return [];
     const go = id === "newNotebook" ? () => make("/", "notebook") : id === "newBoard" ? () => make("/", "board") : id === "newFolder" ? () => make("/", "folder") : id === "newLatex" ? host.newLatex && (() => host.newLatex!("/")) : host.fromExample;
-    return [...(id === "newFolder" ? [[NEW_FILE, () => makeFile("/")] as Item] : []), ...(go ? [[fileLabel(id), go] as Item] : [])];
+    return [...(id === "newFolder" && can("create") ? [[NEW_FILE, () => makeFile("/")] as Item] : []), ...(go ? [[fileLabel(id), go] as Item] : [])];
   }));
   upBtn.onclick = () => pick("/");
   // (Download everything: the Storage panel's export, offered here too, where a person looks for it)
@@ -1208,12 +1306,45 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
     showSync();
     if (!iconTimer) iconTimer = setTimeout(() => { iconTimer = null; paintIcons(); }, ROWICON.minGapMs);
   }) : () => {};
+  // (this browser's workspace registered as the Files section's first location, once, by the first browser mounted on
+  //  it; and the others followed: each read when it registers and when it says it changed, dropped when it goes)
+  // (counted per workspace: it stays registered while any browser on it is mounted)
+  const unregisterOwn = ws ? holdOwn(ws, host.heading ?? "This browser") : () => {};
+  const ownId = remote ? null : "browser";
+  async function loadLocation(id: string) {
+    const x = others.get(id);
+    if (!x) return;
+    // (each read numbered: only the newest asked is kept, so an older listing answering late never replaces it)
+    const n = ++x.asked;
+    try { const got = await x.loc.list("/"); if (others.get(id) === x && n === x.asked) { x.entries = got; x.error = undefined; } }
+    catch (e) { if (others.get(id) === x && n === x.asked) x.error = `${x.loc.label}: ${String((e as Error)?.message ?? e)}`; }
+    if (n === x.asked) render();
+  }
+  function syncLocations() {
+    const now = new Map(locations().filter((l) => l.id !== ownId && l.id !== "browser").map((l) => [l.id, l]));
+    let changed = false;
+    for (const [id, x] of others) if (now.get(id) !== x.loc) { x.off(); others.delete(id); changed = true; }
+    for (const [id, loc] of now) if (!others.has(id)) {
+      const x: OtherLocation = { loc, entries: null, off: () => {}, asked: 0 };
+      others.set(id, x);
+      // (a change drawn at once (its status: a location gone offline or locked shows so, never its last entries),
+      //  then read again)
+      x.off = loc.onChange(() => { render(); void loadLocation(id); });
+      void loadLocation(id);
+      changed = true;
+    }
+    // (drawn again only when the set changed: with none but this browser's, the panel draws exactly as before)
+    if (changed) render();
+  }
+  const offLocations = onLocations(syncLocations);
+  syncLocations();
   showSync();
   refresh();
   return {
     el: root,
     refresh,
     destroy() {
+      offLocations(); for (const x of others.values()) x.off(); others.clear(); unregisterOwn();
       unwatch(); unowner(); clearInterval(minute); seen?.disconnect(); document.removeEventListener("visibilitychange", shownAgain); if (iconTimer) clearTimeout(iconTimer);
       root.remove();
     },
