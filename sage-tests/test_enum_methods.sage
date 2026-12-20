@@ -157,39 +157,76 @@ show(lambda: [attrcall('count', 1) == f for f in
               (attrcall('index', 1), attrcall('count', 2), attrcall('count', 1, x=2))])
 show(lambda: SymmetricGroup(3).conjugacy_classes()[1] == SymmetricGroup(3).conjugacy_classes()[1])
 show(lambda: SymmetricGroup(3).conjugacy_classes()[1] == SymmetricGroup(3).conjugacy_classes()[2])
-# Keep this parent listed for the Sage 10.10 bracket row below. Fresh Sage
-# starts at [1, 1, 2]. Sagebrush always starts at [2, 1, 1], as in list().
+# list(P) traverses without populating Sage 10.10's P.list() cache.
+# For [2,1,1], after P.list(), Sage 10.10 brackets -3..2 repeat
+# [2,1,1], [1,2,1], [1,1,2]. Sagebrush repeats [1,1,2], [1,2,1], [2,1,1].
 P = Permutations([2, 1, 1])
-xs = P.list()
+xs = list(P)
 show(lambda: [Permutations([2, 1, 1])[i] for i in range(-3, 3)])
 show(lambda: Permutations([2, 1, 2], 2).unrank(1.5))
 show(lambda: Subsets(3, 2).unrank(4.0))
 show(lambda: Compositions(3)([1.0, 2]))
 show(lambda: Compositions(3, length=2)([1.0, 2]))
 
-# Multisets enumerate groups in order of first appearance. Sage 10.10
-# switches to list order after listing. Sagebrush uses it even when fresh,
-# so unrank, indexing and slicing agree regardless of previous calls.
+# After P.list() the next two rows in Sage 10.10 give
+# ([2,1,1], [2,1,1], [2,1,1]) and [1,1,2]. Sagebrush keeps the fresh
+# ([2,1,1], [1,1,2], [1,1,2]) and ValueError, independent of that cache.
 show(lambda: (xs[0], P[0], P.unrank(0)))
-# Fresh unrank(-1) raises ValueError in Sage 10.10. Sagebrush always
-# accepts valid negative positions, as Sage does after listing.
 show(lambda: P.unrank(-1))
 show(lambda: Permutations([3, 1, 1])[-2:])
-P = Permutations([2, 1, 2])
-show(lambda: P[:])
-# Fresh Permutations([2, 1, 2]).unrank(0): Sage 10.10 [1, 2, 2],
-# Sagebrush [2, 2, 1] to match list()[0]. Both give [2, 2, 1] here.
-show(lambda: Permutations([2, 1, 2]).unrank(0))
-show(lambda: (P[0], P[-1], P[::-1], P[::2]))
+# P[:] fills the same cache as P.list() in Sage 10.10. Read scalar
+# positions first. After either call the results are
+#                              Sage 10.10               Sagebrush
+# P.unrank(0), P[0]            [2,2,1]                  [1,2,2]
+# P[-1]                        [1,2,2]                  [2,2,1]
+# P.unrank(-1)                 [1,2,2]                  ValueError
+# [P.rank(x) for x in P]       [2,1,0]                  [2,1,0]
+# Keeping fresh ranks and positions preserves both inverse identities.
 
 
 def multiset_access(P):
-    xs = P.list()
-    return (list(P) == xs, P[::-2] == xs[::-2],
-            all(P[i] == P.unrank(i) == xs[i] for i in range(-len(xs), len(xs))))
+    xs = list(P)
+    n = len(xs)
+    positions = all(P[i] == P.unrank(i % n) for i in range(-n, n))
+    inverse = all(P.rank(P.unrank(i)) == i and P.unrank(P.rank(x)) == x
+                  for i, x in enumerate(xs))
+    return (P.list() == xs, P[::-2] == xs[::-2], positions and inverse)
 
 
+# A fresh parent for each constructor. With an explicit length even k=n
+# uses iteration order for rank and unrank. After P.list() the k=2 negative
+# unrank gives [1,2] in Sage 10.10 vs ValueError in Sagebrush.
+def access_rows(P):
+    show(lambda: ([P.rank(x) for x in P], [P.unrank(i) for i in range(3)]))
+    show(lambda: (P.first(), P.last(), P[-3], P[-1], P[0], P[:2]))
+    show(lambda: P[-4])
+    show(lambda: P[3])
+    show(lambda: P.unrank(-1))
+    show(lambda: P.unrank(-3))
+    show(lambda: P.unrank(3))
+    show(lambda: P.unrank(4.0))
+    show(lambda: P.unrank(float(4)))
+
+
+P = Permutations([2, 1, 2])
+access_rows(P)
+access_rows(Permutations([2, 1, 2], 2))
+show(lambda: Permutations([2, 1, 2]).unrank(0))
+show(lambda: (P[0], P[-1], P[::-1], P[::2]))
+show(lambda: P[:])
+show(lambda: (P.list(), list(P), [P.rank(x) for x in P]))
 show(lambda: multiset_access(Permutations([3, 1, 3, 2, 1])))
 show(lambda: multiset_access(Permutations([2, 1, 2], 2)))
 show(lambda: Permutations([3, 1, 3, 2, 1])[1::7])
+show(lambda: Permutations([2, 'x', 2]).unrank(0))
 show(lambda: Permutations([2, 'x', 2])[:])
+show(lambda: multiset_access(Permutations([3, 1, 3, 2, 1], 3)))
+show(lambda: multiset_access(Permutations([2, 1, 2], 3)))
+show(lambda: multiset_access(Permutations([2, 1, 2], 0)))
+show(lambda: Permutations([2, 1, 2], 4).first())
+show(lambda: Permutations([2, 1, 2], 4).last())
+show(lambda: Permutations([2, 1, 2], 4).unrank(0))
+show(lambda: Permutations(['z', 'a', 'z']).unrank(0))
+show(lambda: [(Q.first(), Q.last()) for Q in
+              (Permutations(0), Permutations(3), Permutations([3, 1, 4], 2),
+               Permutations([2, 1, 2], 0), Permutations([3, 1, 3, 2, 1], 3))])

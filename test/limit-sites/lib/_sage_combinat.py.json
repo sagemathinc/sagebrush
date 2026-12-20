@@ -327,10 +327,10 @@
   "owner": "Sage kernel",
   "reason": "The user-specified bounds define which integer lists belong to the family."
  },
- "lib/_sage_combinat.py :: _integer_lists.options :: bottom = max(minp, remaining - maxp * (slots - 1)) #0": {
+ "lib/_sage_combinat.py :: _integer_lists.options :: bottom = minp if slots is None else max(minp, remaining - maxp * (slots - 1)) #0": {
   "class": "none",
   "owner": "Sage kernel",
-  "reason": "The user-specified bounds define which integer lists belong to the family."
+  "reason": "Part, slope and length constraints define the integer lists requested by the caller."
  },
  "lib/_sage_combinat.py :: _power_of_two :: if need > limit: #0": {
   "class": "2",

@@ -558,7 +558,7 @@ class _FiniteFamily:
         if isinstance(i, slice):
             if i.stop is not None and i.stop >= 0 and (i.start or 0) >= 0 and (i.step or 1) > 0:
                 return list(_it.islice(self, i.start, i.stop, i.step))
-            return [self.unrank(j) for j in range(*i.indices(int(self.cardinality())))]
+            return [self._iteration_at(j) for j in range(*i.indices(int(self.cardinality())))]
         i = int(_Z(i))
         if i < 0:
             i += int(self.cardinality())
@@ -568,6 +568,10 @@ class _FiniteFamily:
 
     def first(self):
         return next(iter(self))
+
+    def _iteration_at(self, i):
+        # Slices use enumeration order even when scalar positions do not.
+        return self.unrank(i)
 
     def rank(self, x):
         return next((i for i, y in enumerate(self) if y == x), None)
@@ -603,11 +607,13 @@ def _integer_lists(n, minp, maxp, lo, hi, slope, floor=(), ceiling=(), min_slope
         return
 
     def options(remaining, top, depth):
-        slots = hi - depth
-        if slots <= 0:
+        # With no length bound, nonnegative vectors may be extended
+        # by arbitrarily many zeros before the next positive entry.
+        slots = None if hi is None else hi - depth
+        if slots is not None and slots <= 0:
             return iter(())
         top = min(top, remaining - minp * max(0, lo - depth - 1))
-        bottom = max(minp, remaining - maxp * (slots - 1))
+        bottom = minp if slots is None else max(minp, remaining - maxp * (slots - 1))
         if depth < len(floor):
             bottom = max(bottom, floor[depth])
         if depth < len(ceiling):
@@ -2215,6 +2221,9 @@ class Permutations(_FiniteFamily):
         else:
             self._kind = _MultisetPermutation if k is None else _MultisetArrangement
         self._parent_key = (self._m, self._k)
+        # These are operations on the enumerated parent, in iterator order.
+        self.first = self._first
+        self.last = self._last
 
     def __repr__(self):
         if self._standard:
@@ -2280,32 +2289,50 @@ class Permutations(_FiniteFamily):
         k = len(self._m) if self._k is None else self._k
         return self._element(random.sample(self._m, k))
 
+    def _first(self):
+        return next(iter(self))
+
+    def _last(self):
+        k = len(self._m) if self._k is None else self._k
+        if k > len(self._m):
+            raise UnboundLocalError("cannot access local variable 'i' where it is not associated with a value")
+        # Fill the last word from the last group first, even for a prefix.
+        values = [x for x, c in zip(reversed(self._reps), reversed(self._counts)) for _ in range(c)]
+        return self._element(values[:k])
+
+    def _iteration_at(self, i):
+        if self._kind is _MultisetPermutation:
+            pool = [x for x, c in zip(self._reps, self._counts) for _ in range(c)]
+            return self._from_pool(pool, i, int(self.cardinality()))
+        return self.unrank(i)
+
     def unrank(self, i):
-        # Multiset positions follow list order, including negative indices,
-        # whether or not this parent has already been listed.
-        if self._kind in (_MultisetPermutation, _MultisetArrangement) and hasattr(i, "__index__") and i < 0:
-            i = i.__index__() + int(self.cardinality())
+        # With an explicit k, fresh Sage uses the iterator for both rank
+        # and unrank. Only full permutations without k use sorted values.
         if self._kind is _MultisetArrangement:
+            if self._k > len(self._m) and _int(i) >= 0:
+                raise UnboundLocalError("cannot access local variable 'counter' where it is not associated with a value")
             return super().unrank(i)
         if self._kind is _MultisetPermutation:
-            if i < 0:
-                raise ValueError("rank out of range")
-            if not hasattr(i, "__index__"):
+            count = int(self.cardinality())
+            # A Sage real literal is not an index, even above the upper bound.
+            index = hasattr(i, "__index__")
+            if i < 0 or ((index or type(i) is float) and i >= count):
+                raise ValueError("r must be between 0 and %s inclusive" % (count - 1))
+            if not index:
                 raise TypeError("rank must be an integer")
-            i = i.__index__()
-            # Keep equal copies contiguous for block skipping, in the
-            # same first-occurrence order as __iter__. rank() uses values.
-            pool = [x for x, c in zip(self._reps, self._counts) for _ in range(c)]
-        else:
-            try:
-                i = _int(i)
-            except ValueError:
-                raise TypeError("rank must be an integer")
-            pool = self._m[:]
-        k = len(pool) if self._k is None else self._k
+            return self._from_pool(sorted(self._m), i.__index__(), count)
+        try:
+            i = _int(i)
+        except ValueError:
+            raise TypeError("rank must be an integer")
         count = int(self.cardinality())
         if not 0 <= i < count:
             raise ValueError("rank out of range")
+        return self._from_pool(self._m[:], i, count)
+
+    def _from_pool(self, pool, i, count):
+        k = len(pool) if self._k is None else self._k
         result = []
         for _ in range(k):
             if self._kind is _MultisetPermutation:
