@@ -258,3 +258,50 @@ row("lattice regions", lattice_regions)
 row("locate vertices", locate_vertices)
 row("explicit triangles", triangles)
 row("read-only properties", properties)
+
+
+def simplex_vertices():
+    from hashlib import sha256
+    for seed, n, d in ((44, 7, 6), (7, 10, 7), (15, 9, 8)):
+        p = np.random.default_rng(seed).random((n, d))
+        t = Delaunay(p)
+        print(d, sha256(t.transform.tobytes()).hexdigest())
+        print(t.find_simplex(p), t.find_simplex(p, bruteforce=True), tsearch(t, p))
+        print(t.find_simplex(p[0]), t.find_simplex(p[0], bruteforce=True))
+
+
+def simplex_faces():
+    from hashlib import sha256
+    rng = np.random.default_rng(19)
+    p = rng.random((11, 6))
+    t = Delaunay(p)
+    vertices = p[t.simplices[:10]]
+    print(sha256(t.transform.tobytes()).hexdigest())
+    for x in (vertices.mean(axis=1), vertices[:, :2].mean(axis=1),
+              vertices[:, 1:].mean(axis=1), rng.random((11, 6))):
+        for brute in (False, True):
+            print(t.find_simplex(x, bruteforce=brute).tolist())
+
+
+def simplex_panels():
+    from hashlib import sha256
+    # Exercise recursive LU, the 16-row solve and a short GEMM tail.
+    for d in (13, 16, 27):
+        p = np.random.default_rng(33).random((d+1, d))
+        print(d, sha256(Delaunay(p).transform.tobytes()).hexdigest())
+
+
+def simplex_condition():
+    # Straddle the reciprocal condition threshold. The first simplex
+    # passes the estimator even though the direct inverse norm rejects it.
+    for scale in (2e-12, 1e-12):
+        p = np.random.default_rng(15).random((4, 3))
+        p[:, -2:] *= scale
+        t = Delaunay(p)
+        print(np.isnan(t.transform).sum(), t.find_simplex(p), t.find_simplex(p, bruteforce=True))
+
+
+row("simplex vertices", simplex_vertices)
+row("simplex faces", simplex_faces)
+row("simplex panels", simplex_panels)
+row("simplex reciprocal condition", simplex_condition)

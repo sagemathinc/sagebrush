@@ -1,5 +1,5 @@
 {
- "src/runtime/qhull.ts ::  :: import { ARRAY_LIMITS, NDArray, empty, toDtype } from \"./numpy\"; #0": {
+ "src/runtime/qhull.ts ::  :: import { admitWork, ARRAY_LIMITS, NDArray, empty, toDtype } from \"./numpy\"; #0": {
   "class": "2",
   "disposition": {
    "2": {

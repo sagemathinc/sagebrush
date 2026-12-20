@@ -1,8 +1,7 @@
 """Qhull geometry. Adapted from SciPy 1.18.1 spatial/_qhull.pyx (NOTICE.md)."""
-import math
 import warnings
 import numpy as np
-from _spatial_qhull import compute
+from _spatial_qhull import compute, transforms, locate
 
 
 class QhullError(RuntimeError):
@@ -165,57 +164,6 @@ class Voronoi(_Points):
         return self._ridge_dict
 
 
-def _mul_add(x, y, z):
-    # Recover the product residual before the final sum. A single sumprod
-    # of x*y + z can double-round near a halfway point.
-    product = x * y
-    if not product or not z:
-        return product + z
-    residual = math.sumprod((x, 1.), (y, -product))
-    return math.fsum((product, residual, z))
-
-
-def _basis_inverse(basis):
-    # SciPy passes the contiguous rows of vertex differences to column-major
-    # GETRF/GETRS. Reproduce the small-matrix LU and solve order here. A
-    # one-ulp difference in the inverse can reject a vertex even at default tol.
-    a = basis.tolist()
-    n = len(a)
-    b = np.eye(n).tolist()
-    for k in range(n):
-        for i in range(n):
-            dot = 0.
-            for j in range(min(i, k)):
-                dot = _mul_add(a[i][j], a[j][k], dot)
-            a[i][k] -= dot
-        p = max(range(k, n), key=lambda i: abs(a[i][k]))
-        a[k], a[p] = a[p], a[k]
-        b[k], b[p] = b[p], b[k]
-        if a[k][k] == 0:
-            raise np.linalg.LinAlgError("Singular matrix")
-        scale = 1. / a[k][k]
-        for i in range(k+1, n):
-            a[i][k] *= scale
-
-    for k in range(n):
-        for i in range(k+1, n):
-            for j in range(n):
-                b[i][j] = _mul_add(-a[i][k], b[k][j], b[i][j])
-    for k in reversed(range(n)):
-        scale = 1. / a[k][k]
-        for j in range(n):
-            b[k][j] *= scale
-        for i in range(k):
-            for j in range(n):
-                # Back substitution starts with a separate scalar update
-                # for the unpaired final row in odd dimensions.
-                if k == n-1 and n % 2:
-                    b[i][j] -= a[i][k] * b[k][j]
-                else:
-                    b[i][j] = _mul_add(-a[i][k], b[k][j], b[i][j])
-    return np.array(b)
-
-
 class Delaunay(_Points):
     """A Delaunay tessellation with adjacency and barycentric coordinates."""
     def __init__(self, points, furthest_site=False, incremental=False, qhull_options=None):
@@ -265,22 +213,7 @@ class Delaunay(_Points):
     @property
     def transform(self):
         if self._transform is None:
-            d = self.ndim
-            out = np.empty((self.nsimplex, d+1, d))
-            for j, simplex in enumerate(self.simplices):
-                vertices = self.points[simplex]
-                basis = vertices[:-1] - vertices[-1]
-                try:
-                    inv = _basis_inverse(basis)
-                    cond = abs(basis).sum(axis=0).max() * abs(inv).sum(axis=0).max()
-                    if cond * (1000 * np.finfo(float).eps) <= 1:
-                        out[j, :d] = inv.T
-                        out[j, d] = vertices[-1]
-                        continue
-                except np.linalg.LinAlgError:
-                    pass
-                out[j] = np.nan
-            self._transform = out
+            self._transform = transforms(self.points, self.simplices)
         return self._transform
 
     def lift_points(self, x):
@@ -301,97 +234,15 @@ class Delaunay(_Points):
             out += z[:, k:k+1] * self.equations[:, k]
         return out.reshape(xi.shape[:-1] + (self.nsimplex,))
 
-    def _coords(self, i, x):
-        t = self.transform[i]
-        # The coordinate loop itself rounds each product before adding.
-        delta = (x - t[-1]).tolist()
-        b = []
-        last = 1.
-        for row in t[:-1].tolist():
-            c = 0.
-            for a, dx in zip(row, delta):
-                c += a * dx
-            b.append(c)
-            last -= c
-        return b + [last]
-
-    def _scan(self, x, eps, eps_broad):
-        for i in range(self.nsimplex):
-            coords = self._coords(i, x)
-            if math.isnan(coords[0]):
-                for j in self.neighbors[i].tolist():
-                    if j < 0:
-                        continue
-                    # Toward a degenerate simplex only, use the broader tolerance.
-                    if all(-(eps_broad if back == i else eps) <= c <= 1 + eps
-                           for c, back in zip(self._coords(j, x), self.neighbors[j].tolist())):
-                        return j
-            elif all(-eps <= c <= 1 + eps for c in coords):
-                return i
-        return -1
-
-    def _walk(self, x, i, eps, eps_broad):
-        # SciPy walks toward positive plane distance, then crosses the
-        # face opposite the first negative barycentric coordinate.
-        z = self.lift_points(x).tolist()
-        def distance(j):
-            row = self.equations[j].tolist()
-            value = row[-1]
-            for a, b in zip(row, z):
-                value += a * b
-            return value
-
-        best = distance(i)
-        # A negative tolerance need not give strictly increasing distances.
-        visited = set() if eps < 0 else None
-        while best <= 0:
-            if visited is not None:
-                if i in visited:
-                    break
-                visited.add(i)
-            old = i
-            for k in range(self.ndim+1):
-                j = int(self.neighbors[i, k])
-                if j >= 0:
-                    dist = distance(j)
-                    if dist > best + eps * (1 + abs(best)):
-                        i, best = j, dist
-            if old == i:
-                break
-        for _ in range(1 + self.nsimplex // 4):
-            coords = self._coords(i, x)
-            for k, value in enumerate(coords):
-                if value < -eps:
-                    j = int(self.neighbors[i, k])
-                    if j < 0:
-                        return -1, i
-                    i = j
-                    break
-            else:
-                if all(c <= 1 + eps for c in coords):
-                    return i, i
-                break
-        j = self._scan(x, eps, eps_broad)
-        return j, max(j, 0)
-
     def find_simplex(self, xi, bruteforce=False, tol=None):
         """Indices of containing simplices, or -1 outside the triangulation."""
         x = np.asarray(xi, dtype=float)
         if x.shape[-1] != self.ndim:
             raise ValueError("wrong dimensionality in xi")
-        eps = 100 * np.finfo(float).eps if tol is None else float(tol)
-        eps_broad = math.sqrt(eps) if eps >= 0 else math.nan
-        results = []
-        start = 0
-        for p in x.reshape(-1, self.ndim):
-            if (p < self.min_bound - eps).any() or (p > self.max_bound + eps).any():
-                j = -1
-            elif bruteforce:
-                j = self._scan(p, eps, eps_broad)
-            else:
-                j, start = self._walk(p, start, eps, eps_broad)
-            results.append(j)
-        return np.array(results, dtype=np.int32).reshape(x.shape[:-1])
+        eps = 100 * float(np.finfo(float).eps) if tol is None else float(tol)
+        return locate(np.ascontiguousarray(x.reshape(-1, self.ndim)), self.transform,
+                      self.neighbors, self.equations, self.min_bound, self.max_bound,
+                      self.paraboloid_scale, self.paraboloid_shift, bruteforce, eps).reshape(x.shape[:-1])
 
 
 def tsearch(tri, xi):

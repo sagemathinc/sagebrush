@@ -483,3 +483,30 @@ AttributeError property 'transform' of 'Delaunay' object has no setter
 AttributeError property 'convex_hull' of 'Delaunay' object has no setter
 AttributeError property 'vertex_to_simplex' of 'Delaunay' object has no setter
 AttributeError property 'vertex_neighbor_vertices' of 'Delaunay' object has no setter
+== simplex vertices
+6 4a2762403b4771c66e3296624c5c6ff9ba8ce1e62bbe961c8eb7f257b8feb774
+[0 0 0 0 0 0 0] [0 0 0 0 0 0 0] [0 0 0 0 0 0 0]
+0 0
+7 c016422a711499f1049059f29c6a2d0277a0eaded33a637c57e592c51676fe33
+[0 1 1 1 0 0 7 7 7 7] [0 1 0 0 0 0 1 0 3 0] [0 1 1 1 0 0 7 7 7 7]
+0 0
+8 3ba5c61c69cbd9f0fbd9800d8c91301d794814bc1471359ec867462a0e7a8732
+[0 0 0 0 0 0 0 0 0] [0 0 0 0 0 0 0 0 0] [0 0 0 0 0 0 0 0 0]
+0 0
+== simplex faces
+2852da48d8326817b91584135fe1ae7a70965e3df153b9db9b9966b52620cf48
+[0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+[0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+[0, 1, 1, 1, 15, 15, 15, 15, 15, 15]
+[0, 1, 1, 1, 4, 1, 1, 1, 4, 4]
+[0, 1, 2, 3, 4, 5, 6, 7, -1, 9]
+[0, 1, 2, 3, 4, 5, 6, 7, -1, 9]
+[-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1]
+[-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1]
+== simplex panels
+13 b7a41550af90f0b47a7586121f193cce831bf11e3ad1efd38248b4a27ae00730
+16 2f4b6bdfede0deb3c898ed3d74eea09aa3d3a9871605719db8115aa2855d5d61
+27 a1596ecd5744a455aa34604ff4a0107a6017b791c39a11263ffa6dd67be79e36
+== simplex reciprocal condition
+0 [0 0 0 0] [0 0 0 0]
+12 [-1 -1 -1 -1] [-1 -1 -1 -1]

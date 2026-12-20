@@ -13,7 +13,7 @@
     "differs": [
       "Batch mode only. Qhull options are limited to QJ, Pp, Qt, Qbb, Qc, Qz, Qx, Q12 and QG with a point index.",
       "Qhull errors report the primary diagnostic. A joggle that needs a restart fails.",
-      "Ill-conditioned transforms use a direct inverse norm test."
+      "Transform rounding follows the small-matrix OpenBLAS kernels in the Linux SciPy wheel and may differ on other backends."
     ],
     "status": "partial",
     "upstream_version": "SciPy 1.18.1"
