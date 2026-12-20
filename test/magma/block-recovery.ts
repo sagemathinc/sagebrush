@@ -125,3 +125,9 @@ test("Coefficients reports invalid arguments by Magma type at the call", () => {
   assert.equal(session(calls.join("\n")), rows.map(([, type], i) =>
     `\n>> ${calls[i]}\n               ^\nRuntime error in 'Coefficients': Bad argument types\nArgument types given: ${type}\n\n`).join(""));
 });
+
+test("the prompt's completeness check never throws: a failure that isn't a recovered syntax error means the input runs", () => {
+  for (const src of ["print \"abc;", "x := 1 $$$ 2;", "(".repeat(20000) + "1" + ")".repeat(20000) + ";", "@@@;", "print 1: if;"]) {
+    assert.doesNotThrow(() => magmaIsIncomplete(src), JSON.stringify(src.slice(0, 20)));
+  }
+});

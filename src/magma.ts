@@ -3008,12 +3008,17 @@ export function magmaToPython(src: string, filename = "<magma>", opts: { recover
  */
 export function magmaIsIncomplete(src: string): boolean {
   if (src.trim() === "") return false;
-  const toks = lex(src);
-  if (toks.length === 1) return false;
-  if (toks[toks.length - 2].v !== ";") return true;
-  const p = new Parser(toks, "<stdin>", src, "session");
-  p.program();
-  return p.incomplete;
+  // (any other failure, a lexer error or a recursion limit say, isn't "needs more": the input runs and reports it)
+  try {
+    const toks = lex(src);
+    if (toks.length === 1) return false;
+    if (toks[toks.length - 2].v !== ";") return true;
+    const p = new Parser(toks, "<stdin>", src, "session");
+    p.program();
+    return p.incomplete;
+  } catch {
+    return false;
+  }
 }
 
 /** A Magma syntax error as the command line and a prompt write it, on stdout as Magma does: the line, a caret under
