@@ -1,4 +1,9 @@
 {
+ "lib/_sage_combinat.py ::  :: _ENGINE_HRR_MAX = 50000000000 #0": {
+  "class": "none",
+  "owner": "partitions (HRR)",
+  "reason": "the HRR route's range in n (100 to 5e10; its balls keep a radius within 2^20 bits of the midpoint): the Sage layer decides from n alone and sends other n to the Euler-product route; the engine's check only types a request outside it"
+ },
  "lib/_sage_combinat.py :: DisjointUnionEnumeratedSets.__init__ :: raise NotImplementedError(\"only finite lists of enumerated sets with facade=True are supported\") #0": {
   "class": "coverage",
   "owner": "Sage kernel",
@@ -74,16 +79,6 @@
   "owner": "Sage kernel",
   "reason": "Subsets(..., submultiset=True) is not implemented yet: an unsupported feature, not a cap"
  },
- "lib/_sage_combinat.py :: _partitions :: def _partitions(n, maxp, length=None, minp=1): #0": {
-  "class": "none",
-  "owner": "Sage kernel",
-  "reason": "the max_part keyword of Partitions and its stored value: a parameter name, it refuses nothing"
- },
- "lib/_sage_combinat.py :: _partitions :: stack = [(n, length, options(n, maxp, length))] #0": {
-  "class": "none",
-  "owner": "sage",
-  "reason": "The user-specified bounds define which partitions belong to the parent."
- },
  "lib/_sage_combinat.py :: _admit_depth :: if need > limit: #0": {
   "class": "2",
   "disposition": {
@@ -119,10 +114,15 @@
   "owner": "Sage kernel",
   "reason": "the max_part keyword of Partitions and its value in the iterative enumeration: a parameter name, it refuses nothing"
  },
- "lib/_sage_combinat.py ::  :: _ENGINE_HRR_MAX = 50000000000 #0": {
+ "lib/_sage_combinat.py :: _partitions :: def _partitions(n, maxp, length=None, minp=1): #0": {
   "class": "none",
-  "owner": "partitions (HRR)",
-  "reason": "the HRR route's range in n (100 to 5e10; its balls keep a radius within 2^20 bits of the midpoint): the Sage layer decides from n alone and sends other n to the Euler-product route; the engine's check only types a request outside it"
+  "owner": "Sage kernel",
+  "reason": "the max_part keyword of Partitions and its stored value: a parameter name, it refuses nothing"
+ },
+ "lib/_sage_combinat.py :: _partitions :: stack = [(n, length, options(n, maxp, length))] #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "The user-specified bounds define which partitions belong to the parent."
  },
  "lib/_sage_combinat.py :: number_of_partitions :: if _ENGINE_HRR_MIN <= n <= _ENGINE_HRR_MAX: #0": {
   "class": "none",
