@@ -1551,7 +1551,22 @@ def _cholesky_checked(M, classify):
         if classify:
             return None
         raise ValueError("array must not contain infs or NaNs")
-    np = _np()
+    try:
+        np = _np()
+    except ImportError:
+        np = None
+    if np is None:
+        # Without NumPy (the CPython engine's minimal wheel), the same
+        # Cholesky-Crout recurrence LAPACK's unblocked potrf uses, in doubles.
+        L = _cholesky_rows(M._rows)
+        if L is None:
+            raise ValueError("matrix is not positive definite")
+        if classify:
+            return True
+        import _sage_ffmat
+        factor = _sage_ffmat.FFMatrix(M._base, [[_elt(M._base, x) for x in r] for r in L], len(L))
+        factor.set_immutable()
+        return factor
     try:
         L = np.linalg.cholesky(_array(M))
     except np.linalg.LinAlgError:
@@ -1561,6 +1576,24 @@ def _cholesky_checked(M, classify):
     factor = _from_array(M._base, L)
     factor.set_immutable()
     return factor
+
+
+def _cholesky_rows(rows):
+    n = len(rows)
+    L = [[0.0] * n for _ in range(n)]
+    for j in range(n):
+        d = float(rows[j][j])
+        for k in range(j):
+            d -= L[j][k] * L[j][k]
+        if not d > 0.0:
+            return None
+        L[j][j] = math.sqrt(d)
+        for i in range(j + 1, n):
+            t = float(rows[i][j])
+            for k in range(j):
+                t -= L[i][k] * L[j][k]
+            L[i][j] = t / L[j][j]
+    return L
 
 
 def _is_positive_definite(M):
