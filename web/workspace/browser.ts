@@ -329,6 +329,25 @@ function popup(at: HTMLElement, items: Item[]) {
 export type Browser = { el: HTMLElement; refresh(): Promise<void>; destroy(): void; /** Tests: the minute's refresh, as its timer runs it (true if one started: shown, and none running); how many it started so far. */ minute(): boolean; minutes(): number; /** A message in the file browser's toast; `sticky`: kept until closed (✕), as an upload's refusals are. */ say(text: string, sticky?: boolean): void; /** The Storage panel, with its sync section (the page's account menu). */ storage(): void;
   /** "Export all current files (.zip)": the Storage panel, its export started (File ▸ Download ▸ Everything) */ exportAll(): void };
 
+// (this browser's workspace as the location "browser": registered by the first browser mounted on it, unregistered when
+//  the last one goes; a workspace other than the one registered never replaces it)
+const ownHolds = new Map<Workspace, { count: number; release: () => void }>();
+function holdOwn(ws: Workspace, label: string): () => void {
+  let h = ownHolds.get(ws);
+  if (!h) {
+    if (locations().some((l) => l.id === "browser")) return () => {};
+    h = { count: 0, release: registerLocation(browserLocation(ws, label)) };
+    ownHolds.set(ws, h);
+  }
+  h.count++;
+  let done = false;
+  return () => {
+    if (done) return;
+    done = true;
+    if (--h!.count === 0) { h!.release(); ownHolds.delete(ws); }
+  };
+}
+
 export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser {
   // (the desktop app, #1541: "tab" opens a window of the app's own; the page says so, or the app's markers do)
   const inApp = host.windows ?? ((globalThis as any).__SB_DESKTOP_APP__ === true && tauriApp());
@@ -1238,7 +1257,8 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
   }) : () => {};
   // (this browser's workspace registered as the Files section's first location, once, by the first browser mounted on
   //  it; and the others followed: each read when it registers and when it says it changed, dropped when it goes)
-  const unregisterOwn = ws && !locations().some((l) => l.id === "browser") ? registerLocation(browserLocation(ws, host.heading ?? "This browser")) : () => {};
+  // (counted per workspace: it stays registered while any browser on it is mounted)
+  const unregisterOwn = ws ? holdOwn(ws, host.heading ?? "This browser") : () => {};
   const ownId = remote ? null : "browser";
   async function loadLocation(id: string) {
     const x = others.get(id);

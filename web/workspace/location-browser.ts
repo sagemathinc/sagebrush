@@ -38,10 +38,21 @@ export function browserLocation(ws: Workspace, label = "This browser"): FileLoca
       return Promise.all(paths.map(async (path) => { const e = await ws.stat(path); return e ? { path, version: locationEntry(e).version } : { path, missing: true as const }; }));
     },
     async writeIfUnchanged(path, bytes, baseSha): Promise<WriteResult> {
-      const now = await loc.read(path);
-      if (now.sha256 !== baseSha) return { conflict: true, current: { version: now.version, sha256: now.sha256 } };
-      const e = await ws.putFile(path, bytes);
-      return { ok: true, version: locationEntry(e).version, sha256: await sha256Hex(bytes) };
+      // (the base the caller saw, checked, then the workspace's own conditional write at the revision just read: a
+      //  write from another tab or the sync owner in between refuses it (conflict), nothing written)
+      const got = await ws.read(path).catch((e) => { if (e instanceof WorkspaceError && e.code === "missing") return null; throw e; });
+      if (!got) return { missing: true };
+      const shaNow = await sha256Hex(asBytes(got.content));
+      const current = async () => { const r = await loc.read(path).catch(() => null); return r ? { version: r.version, sha256: r.sha256 } : { version: "", sha256: "" }; };
+      if (shaNow !== baseSha) return { conflict: true, current: { version: locationEntry(got.entry).version, sha256: shaNow } };
+      try {
+        const { entry } = await ws.write(path, bytes, { base: got.rev, fid: got.entry.fid });
+        return { ok: true, version: locationEntry(entry).version, sha256: await sha256Hex(bytes) };
+      } catch (e) {
+        if (e instanceof WorkspaceError && e.code === "conflict") return { conflict: true, current: await current() };
+        if (e instanceof WorkspaceError && e.code === "missing") return { missing: true };
+        throw e;
+      }
     },
     async create(path, bytes) {
       if (await ws.stat(path)) throw new WorkspaceError("exists", `${path} is already there`);

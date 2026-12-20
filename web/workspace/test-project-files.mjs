@@ -492,7 +492,12 @@ try {
     r.gone = await until2(() => !box.querySelector('.floc[data-location="cloud:t"]') && rows().length === 0);
     r.unsubscribed = listening.size === 0;
     r.rowsAfter = [...box.querySelectorAll(".frow[data-sel]")].map((x) => x.dataset.path);
+    // (two browsers on one workspace: "browser" stays registered until the last of them goes)
+    const box3 = document.createElement("div"); document.body.append(box3);
+    const b3 = mountBrowser(box3, { ws, open: () => {} });
     b2.destroy(); box.remove();
+    r.afterFirst = locationIds();
+    b3.destroy(); box3.remove();
     r.after = locationIds();
     return r;
   })()`);
@@ -501,7 +506,8 @@ try {
   check(lr.redrawn, "its onChange draws it again");
   check(lr.offline, "its status said (offline), not an empty list");
   check(lr.gone && lr.unsubscribed, "unregister: its node gone, its onChange unsubscribed: " + JSON.stringify({ gone: lr.gone, unsubscribed: lr.unsubscribed }));
-  check(JSON.stringify(lr.rowsBefore) === JSON.stringify(lr.rowsAfter) && JSON.stringify(lr.after) === "[]", "this browser's rows the same throughout; its location unregistered with the browser: " + JSON.stringify({ before: lr.rowsBefore, after: lr.rowsAfter, ids: lr.after }));
+  check(JSON.stringify(lr.rowsBefore) === JSON.stringify(lr.rowsAfter), "this browser's rows the same throughout: " + JSON.stringify({ before: lr.rowsBefore, after: lr.rowsAfter }));
+  check(JSON.stringify(lr.afterFirst) === '["browser"]' && JSON.stringify(lr.after) === "[]", "two browsers on one workspace: 'browser' kept while one is mounted, gone with the last: " + JSON.stringify({ afterFirst: lr.afterFirst, after: lr.after }));
 
   // this browser's own workspace: a time of 0 is a time (Jan 1 1970), shown, and Recent as before
   const reg = await ev(`(async () => {

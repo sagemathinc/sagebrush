@@ -40,7 +40,18 @@ const watchers = new Set();
 const ws = {
   list: async (dir) => [...files].filter(([p]) => p.lastIndexOf("/") === (dir === "/" ? 0 : dir.length) && p.startsWith(dir === "/" ? "/" : dir + "/")).map(([p, f]) => entry(p, f)),
   stat: async (p) => (files.has(p) ? entry(p, files.get(p)) : undefined),
-  read: async (p) => ({ entry: entry(p, files.get(p)), content: files.get(p).bytes, rev: files.get(p).rev }),
+  read: async (p) => { if (!files.has(p)) throw new (await import("./api.ts")).WorkspaceError("missing", `${p} isn't there`); return { entry: entry(p, files.get(p)), content: files.get(p).bytes, rev: files.get(p).rev }; },
+  // (the workspace's conditional write: refused (conflict), nothing written, if the file's revision moved past `base`;
+  //  `race` lets another writer in between the caller's read and this write)
+  race: null,
+  write: async (p, b, o) => {
+    if (ws.race) { const r = ws.race; ws.race = null; await r(); }
+    const f = files.get(p);
+    if (!f) throw Object.assign(new Error("missing"), { code: "missing", name: "WorkspaceError" });
+    if (o.base !== undefined && f.rev !== o.base) throw new (await import("./api.ts")).WorkspaceError("conflict", "changed meanwhile");
+    files.set(p, { kind: "file", bytes: b, rev: f.rev + 1, updated: 21 });
+    return { entry: entry(p, files.get(p)), rev: f.rev + 1 };
+  },
   putFile: async (p, b) => { const f = files.get(p); files.set(p, { kind: "file", bytes: b, rev: (f?.rev ?? 0) + 1, updated: 20 }); return entry(p, files.get(p)); },
   rename: async (a, b) => { files.set(b, files.get(a)); files.delete(a); return entry(b, files.get(b)); },
   remove: async (p) => { files.get(p).trashed = { from: p, at: 30 }; return entry(p, files.get(p)); },
@@ -60,12 +71,20 @@ const ws = {
   ok(stale.conflict === true && stale.current.sha256 === r.sha256 && dec.decode(files.get("/a.txt").bytes) === "aaa", "writeIfUnchanged on a changed file: a typed conflict with what's there now, nothing written", stale);
   const w = await loc.writeIfUnchanged("/a.txt", enc.encode("new"), r.sha256);
   ok(w.ok === true && dec.decode(files.get("/a.txt").bytes) === "new" && w.version === "2", "writeIfUnchanged on the base it read: written", w);
+  // (another tab writes between this write's read and its write: the workspace's conditional write refuses it; the
+  //  other write's bytes stay, and the answer is a conflict with them)
+  const base2 = await loc.read("/a.txt");
+  ws.race = async () => { const f = files.get("/a.txt"); files.set("/a.txt", { kind: "file", bytes: enc.encode("theirs"), rev: f.rev + 1, updated: 22 }); };
+  const raced = await loc.writeIfUnchanged("/a.txt", enc.encode("mine"), base2.sha256);
+  ok(raced.conflict === true && dec.decode(files.get("/a.txt").bytes) === "theirs" && raced.current.sha256 === (await loc.read("/a.txt")).sha256, "a write from elsewhere between the read and the write: a conflict, theirs kept, never overwritten", raced);
+  const gone = await loc.writeIfUnchanged("/nope.txt", enc.encode("x"), "0".repeat(64));
+  ok(gone.missing === true && !files.has("/nope.txt"), "writeIfUnchanged on a path with no file: missing, nothing made", gone);
   let exists = "";
   try { await loc.create("/a.txt", enc.encode("x")); } catch (e) { exists = e.code; }
-  ok(exists === "exists" && dec.decode(files.get("/a.txt").bytes) === "new", "create on a taken name: refused, nothing written over");
+  ok(exists === "exists" && dec.decode(files.get("/a.txt").bytes) === "theirs", "create on a taken name: refused, nothing written over");
   ok((await loc.create("/b.txt", enc.encode("b"))).path === "/b.txt", "create a new file");
   const vs = await loc.versions(["/a.txt", "/nope"]);
-  ok(JSON.stringify(vs) === JSON.stringify([{ path: "/a.txt", version: "2" }, { path: "/nope", missing: true }]), "versions: each one's now, or missing", vs);
+  ok(JSON.stringify(vs) === JSON.stringify([{ path: "/a.txt", version: "3" }, { path: "/nope", missing: true }]), "versions: each one's now, or missing", vs);
   ok((await loc.rename("/b.txt", "/c.txt")).path === "/c.txt" && files.has("/c.txt"), "rename");
   await loc.trash("/c.txt");
   ok(!(await loc.list("/")).some((e) => e.path === "/c.txt"), "trash: gone from the list");
