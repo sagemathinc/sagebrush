@@ -1432,6 +1432,8 @@ def _into_universe(items, universe, kind):
             coerce = lambda x: universe._magma_coerce(x, budget)
         out = []
         for k, x in enumerate(items):
+            if isinstance(universe, _MFFPolyRing) and isinstance(x, _MFFPoly) and _ff_clash(universe.F, x.R.F):
+                raise _ff_refuse("coercion", x.R.F, universe.F, _UNIVERSE_FAIL[kind])()
             try:
                 out.append(x if x is _UNDEF else coerce(x))
             except MagmaError as e:
@@ -5484,7 +5486,7 @@ def _ff_slot(intern, parent, i):
     return s
 
 
-def _ff_nest_scan(xs, intern, universes=False):
+def _ff_nest_scan(xs, intern, universes=False, polys=None):
     """The preflight of nested collections (LIMIT-PR45-3/4): an iterative
     walk (an explicit stack, never recursion) over the list xs and its sets,
     sequences and tuples, allocating nothing but O(1) per node: per-slot
@@ -5498,6 +5500,11 @@ def _ff_nest_scan(xs, intern, universes=False):
     after _COLLECT_MAX + 1 nodes.  Returns (nodes, {slot: {id: field}},
     {(slot, id): number of elements}, the tallest stack)."""
     fields, counts, nodes, tallest = {}, {}, 0, 1
+    # Comparisons and cat check coefficient fields alongside scalar fields.
+    # Literal construction checks them separately: promoting a scalar must
+    # never change the coefficient ring of a polynomial.
+    if universes:
+        polys = fields
     stack = [(iter(xs), 1, 0, False)]
     while stack:
         it, d, slot, tup = stack[-1]
@@ -5517,6 +5524,9 @@ def _ff_nest_scan(xs, intern, universes=False):
             k = id(x.parent())
             fields.setdefault(here, {}).setdefault(k, _ffwrap(x.parent()))
             counts[(here, k)] = counts.get((here, k), 0) + 1
+        elif polys is not None and isinstance(x, _MFFPoly):
+            F = x.R.F
+            polys.setdefault(here, {}).setdefault(id(F.K), F)
         elif universes and isinstance(x, _FFLINALL):
             fields.setdefault(here, {}).setdefault(id(x.F.K), x.F)
         elif isinstance(x, (MSet, MSeq, MTuple)):
@@ -5527,10 +5537,14 @@ def _ff_nest_scan(xs, intern, universes=False):
                 u = u.F
             if isinstance(u, _MFinField):
                 fields.setdefault(here, {}).setdefault(id(u.K), u)
+            elif polys is not None and isinstance(u, _MFFPolyRing):
+                polys.setdefault(here, {}).setdefault(id(u.F.K), u.F)
             elif isinstance(u, _MPairUniverse):
                 for i, R in enumerate(u.rings):
                     if isinstance(R, _MFinField):
                         fields.setdefault(_ff_slot(intern, here, i), {}).setdefault(id(R.K), R)
+                    elif polys is not None and isinstance(R, _MFFPolyRing):
+                        polys.setdefault(_ff_slot(intern, here, i), {}).setdefault(id(R.F.K), R.F)
             if isinstance(x, MTuple):
                 stack.append((iter(enumerate(x)), d + 1, here, True))
             else:
@@ -5594,14 +5608,18 @@ def _ff_norm(xs, what, where, pos, message):
     cold Conway searches, and only then are elements collected, promoted and
     the collections rebuilt.  A slot holding two characteristics is
     `message`.  Declared universes count even when every sequence is empty."""
-    intern = {}
-    nodes, fields, counts, _ = _ff_nest_scan(xs, intern)
-    if not fields:
+    intern, polys = {}, {}
+    nodes, fields, counts, _ = _ff_nest_scan(xs, intern, polys=polys)
+    if not fields and not polys:
         return None
     budget = [_ffsub.WORK]
     size = lambda: MagmaError("%s of collections this large is not supported yet" % what, where, True, pos)
     if nodes > _COLLECT_MAX:
         raise size()
+    for slot in polys.values():
+        clash = _ff_conflict(slot.values())
+        if clash:
+            raise _ff_refuse(what, clash[0], clash[1], where, pos)()
     todo = {sl: list(f.values()) for sl, f in fields.items() if len(f) >= 2}
     if not todo:
         return None

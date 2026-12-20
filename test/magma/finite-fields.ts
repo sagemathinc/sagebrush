@@ -220,7 +220,7 @@ test("unsupported collection comparisons still refuse, even for equal prime-fiel
 [VectorSpace(F,2).1] eq [KSpace(K,2).1];
 Matrix(F,1,1,[1]) eq Matrix(K,1,1,[1]);
 Q<y> := PolynomialRing(F); R<t> := PolynomialRing(K);
-[y^2+1] eq [t^2+1];
+y^2+1 eq t^2+1;
 [w^2] eq [F!2]; [w] eq [w+1]; {*w,w*} eq {*w*};
 `).replace(/\s+/g, " ");
   assert.equal(out.match(/Incompatible sequences/g)?.length, 2, out);
@@ -229,6 +229,57 @@ Q<y> := PolynomialRing(F); R<t> := PolynomialRing(K);
     assert.ok(out.includes(`comparison of ${kind} over two finite fields`), out);
   }
   assert.ok(out.endsWith("true false false "), out);
+});
+
+const polynomialFields = `P<x>:=PolynomialRing(GF(3)); F<w>:=ext<GF(3)|x^2+1>; K<z>:=GF(9);
+Q<y>:=PolynomialRing(F); R<t>:=PolynomialRing(K);
+`;
+
+test("polynomial sequences reject incompatible coefficient fields at cat and cat:= (Magma 2.18-5)", () => {
+  assert.equal(run(polynomialFields + `S:=[Q|]; S cat:= [t+z];
+[y+w] cat [t+z];
+#S;
+S cat:= [y+w]; Parent(S[1]) eq Universe(S);
+`), `
+>> S:=[Q|]; S cat:= [t+z];
+              ^
+Runtime error in 'cat:=': Incompatible sequences
+
+
+>> [y+w] cat [t+z];
+         ^
+Runtime error in 'cat': Incompatible sequences
+
+0
+true
+`);
+});
+
+test("sequence universes retain coefficient fields through products, empty rows and updates", () => {
+  const out = run(polynomialFields + `[y^2+1] eq [t^2+1];
+[t] ne [y,y];
+[Q|] lt [R|];
+[<0,[y]>] eq [<1,[t]>];
+A:=Universe([<1,y>]); B:=Universe([<1,t>]); [A|] eq [B|];
+U:=[]; Append(~U,y); U cat:= [t];
+M:=[Matrix(F,1,1,[1])]; M cat:= [Matrix(K,1,1,[1])];
+V:=[KSpace(K,1).1]; V cat:= [VectorSpace(F,1).1];
+[y+w,t+z];
+[[y],[t]];
+[<1,y>,<1,t>];
+[Q|t+z];
+Append(~U,t); Insert(~U,1,t); Include(~U,t);
+<#U,#M,#V,U[1] eq y,[y] eq [y],#([<y,t>] cat [<y+w,t+z>])>;
+`).replace(/\s+/g, " ");
+  assert.deepEqual([...out.matchAll(/Runtime error in '([^']+)': Incompatible sequences/g)].map((m) => m[1]),
+    ["eq", "ne", "lt", "eq", "eq", "cat:=", "cat:=", "cat:="], out);
+  assert.equal(out.match(/a collection between these field presentations/g)?.length, 3, out);
+  assert.match(out, /coercion between these field presentations/);
+  for (const name of ["Append", "Insert"]) {
+    assert.ok(out.includes(`Runtime error in '${name}': Cannot coerce element into the universe`), out);
+  }
+  assert.match(out, /Runtime error in 'Include': Cannot lift element into sequence/);
+  assert.ok(out.endsWith("<1, 1, 1, true, true, 2> "), out);
 });
 
 test("sequence coercion shares the field work budget across a vector", (t) => {
