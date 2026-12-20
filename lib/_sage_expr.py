@@ -9366,3 +9366,7 @@ _SIGN_ERRORS = {"mul": "cannot multiply infinity by zero", "div": "cannot multip
 class _LatexExpr(str):
     def __repr__(self):
         return str(self)
+
+
+# Sage's name for a string that is LaTeX already: latex() and MathJax keep it as it is
+LatexExpr = _LatexExpr
