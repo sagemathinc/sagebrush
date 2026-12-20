@@ -158,39 +158,76 @@ show(lambda: [attrcall('count', _sage_const_1 ) == f for f in
               (attrcall('index', _sage_const_1 ), attrcall('count', _sage_const_2 ), attrcall('count', _sage_const_1 , x=_sage_const_2 ))])
 show(lambda: SymmetricGroup(_sage_const_3 ).conjugacy_classes()[_sage_const_1 ] == SymmetricGroup(_sage_const_3 ).conjugacy_classes()[_sage_const_1 ])
 show(lambda: SymmetricGroup(_sage_const_3 ).conjugacy_classes()[_sage_const_1 ] == SymmetricGroup(_sage_const_3 ).conjugacy_classes()[_sage_const_2 ])
-# Keep this parent listed for the Sage 10.10 bracket row below. Fresh Sage
-# starts at [1, 1, 2]. Sagebrush always starts at [2, 1, 1], as in list().
+# list(P) traverses without populating Sage 10.10's P.list() cache.
+# For [2,1,1], after P.list(), Sage 10.10 brackets -3..2 repeat
+# [2,1,1], [1,2,1], [1,1,2]. Sagebrush repeats [1,1,2], [1,2,1], [2,1,1].
 P = Permutations([_sage_const_2 , _sage_const_1 , _sage_const_1 ])
-xs = P.list()
+xs = list(P)
 show(lambda: [Permutations([_sage_const_2 , _sage_const_1 , _sage_const_1 ])[i] for i in range(-_sage_const_3 , _sage_const_3 )])
 show(lambda: Permutations([_sage_const_2 , _sage_const_1 , _sage_const_2 ], _sage_const_2 ).unrank(_sage_const_1p5 ))
 show(lambda: Subsets(_sage_const_3 , _sage_const_2 ).unrank(_sage_const_4p0 ))
 show(lambda: Compositions(_sage_const_3 )([_sage_const_1p0 , _sage_const_2 ]))
 show(lambda: Compositions(_sage_const_3 , length=_sage_const_2 )([_sage_const_1p0 , _sage_const_2 ]))
 
-# Multisets enumerate groups in order of first appearance. Sage 10.10
-# switches to list order after listing. Sagebrush uses it even when fresh,
-# so unrank, indexing and slicing agree regardless of previous calls.
+# After P.list() the next two rows in Sage 10.10 give
+# ([2,1,1], [2,1,1], [2,1,1]) and [1,1,2]. Sagebrush keeps the fresh
+# ([2,1,1], [1,1,2], [1,1,2]) and ValueError, independent of that cache.
 show(lambda: (xs[_sage_const_0 ], P[_sage_const_0 ], P.unrank(_sage_const_0 )))
-# Fresh unrank(-1) raises ValueError in Sage 10.10. Sagebrush always
-# accepts valid negative positions, as Sage does after listing.
 show(lambda: P.unrank(-_sage_const_1 ))
 show(lambda: Permutations([_sage_const_3 , _sage_const_1 , _sage_const_1 ])[-_sage_const_2 :])
-P = Permutations([_sage_const_2 , _sage_const_1 , _sage_const_2 ])
-show(lambda: P[:])
-# Fresh Permutations([2, 1, 2]).unrank(0): Sage 10.10 [1, 2, 2],
-# Sagebrush [2, 2, 1] to match list()[0]. Both give [2, 2, 1] here.
-show(lambda: Permutations([_sage_const_2 , _sage_const_1 , _sage_const_2 ]).unrank(_sage_const_0 ))
-show(lambda: (P[_sage_const_0 ], P[-_sage_const_1 ], P[::-_sage_const_1 ], P[::_sage_const_2 ]))
+# P[:] fills the same cache as P.list() in Sage 10.10. Read scalar
+# positions first. After either call the results are
+#                              Sage 10.10               Sagebrush
+# P.unrank(0), P[0]            [2,2,1]                  [1,2,2]
+# P[-1]                        [1,2,2]                  [2,2,1]
+# P.unrank(-1)                 [1,2,2]                  ValueError
+# [P.rank(x) for x in P]       [2,1,0]                  [2,1,0]
+# Keeping fresh ranks and positions preserves both inverse identities.
 
 
 def multiset_access(P):
-    xs = P.list()
-    return (list(P) == xs, P[::-_sage_const_2 ] == xs[::-_sage_const_2 ],
-            all(P[i] == P.unrank(i) == xs[i] for i in range(-len(xs), len(xs))))
+    xs = list(P)
+    n = len(xs)
+    positions = all(P[i] == P.unrank(i % n) for i in range(-n, n))
+    inverse = all(P.rank(P.unrank(i)) == i and P.unrank(P.rank(x)) == x
+                  for i, x in enumerate(xs))
+    return (P.list() == xs, P[::-_sage_const_2 ] == xs[::-_sage_const_2 ], positions and inverse)
 
 
+# A fresh parent for each constructor. With an explicit length even k=n
+# uses iteration order for rank and unrank. After P.list() the k=2 negative
+# unrank gives [1,2] in Sage 10.10 vs ValueError in Sagebrush.
+def access_rows(P):
+    show(lambda: ([P.rank(x) for x in P], [P.unrank(i) for i in range(_sage_const_3 )]))
+    show(lambda: (P.first(), P.last(), P[-_sage_const_3 ], P[-_sage_const_1 ], P[_sage_const_0 ], P[:_sage_const_2 ]))
+    show(lambda: P[-_sage_const_4 ])
+    show(lambda: P[_sage_const_3 ])
+    show(lambda: P.unrank(-_sage_const_1 ))
+    show(lambda: P.unrank(-_sage_const_3 ))
+    show(lambda: P.unrank(_sage_const_3 ))
+    show(lambda: P.unrank(_sage_const_4p0 ))
+    show(lambda: P.unrank(float(_sage_const_4 )))
+
+
+P = Permutations([_sage_const_2 , _sage_const_1 , _sage_const_2 ])
+access_rows(P)
+access_rows(Permutations([_sage_const_2 , _sage_const_1 , _sage_const_2 ], _sage_const_2 ))
+show(lambda: Permutations([_sage_const_2 , _sage_const_1 , _sage_const_2 ]).unrank(_sage_const_0 ))
+show(lambda: (P[_sage_const_0 ], P[-_sage_const_1 ], P[::-_sage_const_1 ], P[::_sage_const_2 ]))
+show(lambda: P[:])
+show(lambda: (P.list(), list(P), [P.rank(x) for x in P]))
 show(lambda: multiset_access(Permutations([_sage_const_3 , _sage_const_1 , _sage_const_3 , _sage_const_2 , _sage_const_1 ])))
 show(lambda: multiset_access(Permutations([_sage_const_2 , _sage_const_1 , _sage_const_2 ], _sage_const_2 )))
 show(lambda: Permutations([_sage_const_3 , _sage_const_1 , _sage_const_3 , _sage_const_2 , _sage_const_1 ])[_sage_const_1 ::_sage_const_7 ])
+show(lambda: Permutations([_sage_const_2 , 'x', _sage_const_2 ]).unrank(_sage_const_0 ))
 show(lambda: Permutations([_sage_const_2 , 'x', _sage_const_2 ])[:])
+show(lambda: multiset_access(Permutations([_sage_const_3 , _sage_const_1 , _sage_const_3 , _sage_const_2 , _sage_const_1 ], _sage_const_3 )))
+show(lambda: multiset_access(Permutations([_sage_const_2 , _sage_const_1 , _sage_const_2 ], _sage_const_3 )))
+show(lambda: multiset_access(Permutations([_sage_const_2 , _sage_const_1 , _sage_const_2 ], _sage_const_0 )))
+show(lambda: Permutations([_sage_const_2 , _sage_const_1 , _sage_const_2 ], _sage_const_4 ).first())
+show(lambda: Permutations([_sage_const_2 , _sage_const_1 , _sage_const_2 ], _sage_const_4 ).last())
+show(lambda: Permutations([_sage_const_2 , _sage_const_1 , _sage_const_2 ], _sage_const_4 ).unrank(_sage_const_0 ))
+show(lambda: Permutations(['z', 'a', 'z']).unrank(_sage_const_0 ))
+show(lambda: [(Q.first(), Q.last()) for Q in
+              (Permutations(_sage_const_0 ), Permutations(_sage_const_3 ), Permutations([_sage_const_3 , _sage_const_1 , _sage_const_4 ], _sage_const_2 ),
+               Permutations([_sage_const_2 , _sage_const_1 , _sage_const_2 ], _sage_const_0 ), Permutations([_sage_const_3 , _sage_const_1 , _sage_const_3 , _sage_const_2 , _sage_const_1 ], _sage_const_3 ))])
