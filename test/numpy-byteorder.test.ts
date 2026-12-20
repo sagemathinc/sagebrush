@@ -138,14 +138,12 @@ print(np.zeros(0, 'int8').reshape((0, d, d))[None].strides, np.zeros(0, 'int8').
   ].map((s) => s + "\n").join(""));
 });
 
-// Unlike a bytearray, array.array has no runtime export counter. NumPy
-// blocks resizing it with BufferError. Here a reallocation must keep
-// aliases live and a shrink below the view must fail before any access.
-test("array.array views follow replacement storage and reject a short buffer", () => {
+// The constructor, unlike frombuffer, does not retain a memoryview.
+test("direct array.array buffers follow replacement storage and reject a short buffer", () => {
   const out = py(`
 import array, numpy as np
 b = array.array('B', [1, 2])
-a = np.frombuffer(b, 'u1')
+a = np.ndarray(2, 'u1', b)
 b.extend(array.array('B', range(20)))
 b[1] = 6
 a[0] = 9
@@ -159,18 +157,43 @@ except BufferError as e:
   assert.equal(out, "9 [9, 6]\nbuffer has been resized below the size of the array view\n");
 });
 
-// The JS collector cannot release a bytearray export synchronously at
-// Python del. CPython would allow the append once the last reference goes.
-test("bytearray export release waits for collection", () => {
-  const out = py(`
-import numpy as np
+// JS finalizers run between turns. Keep a slice alive over collection,
+// then drop it and check that both exporters can be resized again.
+test("collection of the last ndarray view releases the retained buffer", () => {
+  const prog = `
+const { R, initParser, libDir } = require(${JSON.stringify(__dirname + "/../src/compile")});
+async function collect() {
+  for (let i = 0; i < 5; i++) {
+    global.gc();
+    await new Promise(resolve => setImmediate(resolve));
+  }
+}
+(async () => {
+  await initParser();
+  R.importModule("sys").path.push(libDir());
+  const ns = R.newModule("__main__");
+  const run = src => R.loader.exec(src, ns, "exec", "<gc>");
+  run(\`
+import array, numpy as np
 b = bytearray([1])
-a = np.frombuffer(b, 'u1')
-del a
-try:
-    b.append(2)
-except BufferError as e:
-    print(e)
-`);
-  assert.equal(out, "Existing exports of data: object cannot be re-sized\n");
+c = array.array('B', [2])
+v = [np.frombuffer(t, 'u1')[::-1] for t in (b, c)]
+\`);
+  await collect();
+  run(\`
+held = 0
+for t in (b, c):
+    try:
+        t.append(3)
+    except BufferError:
+        held += 1
+del v
+\`);
+  await collect();
+  run("b.append(2); c.append(3); result = held, list(b), list(c)");
+  console.log(JSON.stringify(ns.result));
+})();
+`;
+  const out = execFileSync(process.execPath, ["--expose-gc", "-e", prog], { encoding: "utf8" });
+  assert.deepEqual(JSON.parse(out), [2, [1, 2], [2, 3]]);
 });

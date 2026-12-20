@@ -127,14 +127,18 @@ const typeDtypes = new Map<any, DType>();
 // Keep the native singletons for the arithmetic loops. Explicit '<' from
 // newbyteorder compares equal to native, but reports '<' on the descriptor.
 const orderedTypes = new Map<string, DType>();
+function orderedDescriptor(dt: DType, order: string): DType {
+  const r = new DType(dt.name, dt.kind, dt.itemsize, dt.char, dt.ctor, dt.rank, order);
+  Object.defineProperty(r, "$cls", { value: (D[dt.name] as any).$cls });
+  return r;
+}
 function withOrder(dt: DType, order: string): DType {
   const native = D[dt.name];
   if (dt.itemsize === 1 || order === "=") return native;
   const key = order + dt.name;
   let r = orderedTypes.get(key);
   if (!r) {
-    r = new DType(dt.name, dt.kind, dt.itemsize, dt.char, dt.ctor, dt.rank, order);
-    Object.defineProperty(r, "$cls", { value: (native as any).$cls });
+    r = orderedDescriptor(dt, order);
     orderedTypes.set(key, r);
   }
   return r;
@@ -151,10 +155,14 @@ function optionText(v: any, name: string): string {
 function newByteOrder(dt: DType, order: any = "S") {
   const key = (optionText(order, "byteorder")[0] ?? "").toUpperCase();
   if (!key || !"<>|=SLBNI".includes(key)) raise(T.ValueError, `byteorder not recognized (got ${F.repr(order)})`);
-  if (key === "|" || key === "I" || (dt as any) instanceof ObjDType) return dt;
+  if ((dt as any) instanceof ObjDType || (dt instanceof StrDType && (key === "|" || key === "I"))) return dt;
   if (dt instanceof StrDType) raise(T.NotImplementedError, "newbyteorder for Unicode dtypes is not supported yet");
-  if (key === "S") return withOrder(dt, dt.order === ">" ? "<" : ">");
-  return withOrder(dt, key === "B" || key === ">" ? ">" : key === "L" || key === "<" ? "<" : "=");
+  // newbyteorder returns a fresh descriptor even for native-to-native.
+  // convertArray preserves that identity on a view of equivalent storage.
+  const next = dt.itemsize === 1 || key === "|" || key === "I" ? dt.order :
+    key === "S" ? (dt.order === ">" ? "<" : ">") :
+    key === "B" || key === ">" ? ">" : key === "L" || key === "<" ? "<" : "=";
+  return orderedDescriptor(dt, next);
 }
 
 export function toDtype(x: any, dflt: DType | null = null): DType {
@@ -828,7 +836,7 @@ function exportedStorage(owner: MutableBuffer, raw: Uint8Array, wrap: (bytes: Ui
   const start = raw.byteOffset - owner.a.byteOffset, end = start + raw.length;
   let backing = owner.a, data = wrap(raw);
   const live = { owner, current() {
-    // array.array has no resize lock. Never use a now-invalid range.
+    // Direct ndarray constructors do not retain an export. Check the range.
     if (end > owner.n * owner.a.BYTES_PER_ELEMENT) raise(T.BufferError, "buffer has been resized below the size of the array view");
     if (backing !== owner.a) {
       data = wrap(O.bufferViewOf(owner)!.subarray(start, end));
@@ -841,18 +849,65 @@ function exportedStorage(owner: MutableBuffer, raw: Uint8Array, wrap: (bytes: Ui
   return data;
 }
 
-// Pin retained bytearray exports until the last view is collected.
-// JS has no synchronous decref, so release can lag behind Python del.
-const bufferExports = new FinalizationRegistry<WeakRef<Obj.PyByteArray>>(ref => {
+// PyArray has no export counter. Lock just this instance during a
+// retained export. Growth and slice replacement reserve their new length
+// first. Deletion moves the tail before updating n, so guarding n alone
+// would raise after corrupting the buffer. In-place repeat replaces a
+// before setting n; the only legal repeat leaves the storage unchanged.
+const arrayExports = new WeakMap<PyArray, number>();
+function lockArray(owner: PyArray) {
+  const count = arrayExports.get(owner) ?? 0;
+  arrayExports.set(owner, count + 1);
+  if (count) return;
+  const { a, n } = owner;
+  const resize = () => raise(T.BufferError, "cannot resize an array that is exporting buffers");
+  const check = (size: number) => { if (size !== n) resize(); };
+  Object.defineProperties(owner, {
+    reserve: { configurable: true, value: check },
+    n: { configurable: true, get: () => n, set: check },
+    a: { configurable: true, get: () => a, set: () => {} },
+  });
+  Object.defineProperty(a, "copyWithin", { configurable: true, value: resize });
+}
+function unlockArray(owner: PyArray) {
+  const count = arrayExports.get(owner)! - 1;
+  if (count) return void arrayExports.set(owner, count);
+  arrayExports.delete(owner);
+  const { a, n } = owner;
+  Reflect.deleteProperty(a, "copyWithin");
+  Reflect.deleteProperty(owner, "reserve");
+  Object.defineProperties(owner, {
+    a: { configurable: true, writable: true, value: a },
+    n: { configurable: true, writable: true, value: n },
+  });
+}
+
+// An export belongs to the retained memoryview. A derived ndarray holds
+// the base array, but the memoryview can outlive both. Explicit release
+// is synchronous; JS collection can lag behind Python del.
+function releaseBuffer(ref: WeakRef<MutableBuffer>) {
   const b = ref.deref();
-  if (b) b.$exports--;
-});
+  if (b instanceof Obj.PyByteArray) b.$exports--;
+  else if (b) unlockArray(b);
+}
+const bufferExports = new FinalizationRegistry<WeakRef<MutableBuffer>>(releaseBuffer);
 function retainBuffer(a: NDArray) {
   const live = mutableStorage.get(a.data);
-  if (live && live.owner instanceof Obj.PyByteArray) {
+  if (live) {
     const owner = live.owner;
-    owner.$exports++;
-    bufferExports.register(live.current, new WeakRef(owner));
+    if (owner instanceof Obj.PyByteArray) owner.$exports++;
+    else lockArray(owner);
+    const mv: PyMemoryView = a.bufBase, ref = new WeakRef(owner);
+    bufferExports.register(mv, ref, mv);
+    Object.defineProperty(mv, "released", {
+      configurable: true,
+      get: () => false,
+      set(released: boolean) {
+        if (!released) return;
+        Object.defineProperty(mv, "released", { value: true, writable: true });
+        if (bufferExports.unregister(mv)) releaseBuffer(ref);
+      },
+    });
   }
   return a;
 }
@@ -2218,6 +2273,17 @@ function itemIndex(v: any, n: number, axis: number | null): number {
   if (i < -n || i >= n) raise(T.IndexError, `index ${x} is out of bounds for ${axis === null ? "" : `axis ${axis} with `}size ${n}`);
   return i < 0 ? i + n : i;
 }
+// Physical offset of a checked, non-negative C-order index.
+function flatPos(a: { shape: number[]; strides: number[]; offset: number }, i: number): number {
+  if (a.shape.length === 1) return a.offset + i * a.strides[0];
+  let p = a.offset;
+  for (let d = a.shape.length - 1; d >= 0; d--) {
+    const r = i % a.shape[d];
+    p += r * a.strides[d];
+    i = (i - r) / a.shape[d];
+  }
+  return p;
+}
 // ndarray.item's element, its position in a.data, as NumPy's: no index (a
 // size-1 array), one flat C-order index, or one index an axis (or their
 // tuple)
@@ -2228,14 +2294,7 @@ function itemPos(a: { shape: number[]; strides: number[]; offset: number; size: 
     if (!unpacked && Array.isArray(k) && (k as any).$t) return itemPos(a, k, true);
     // (one flat index: a 1-D array's own axis, else unravelled in C order)
     if (nd === 1) return a.offset + itemIndex(k, a.shape[0], 0) * a.strides[0];
-    let i = itemIndex(k, a.size, null);
-    let p = a.offset;
-    for (let d = nd - 1; d >= 0; d--) {
-      const r = i % a.shape[d];
-      p += r * a.strides[d];
-      i = (i - r) / a.shape[d];
-    }
-    return p;
+    return flatPos(a, itemIndex(k, a.size, null));
   }
   if (idx.length === 0) {
     if (a.size !== 1) raise(T.ValueError, "can only convert an array of size 1 to a Python scalar");
@@ -2329,11 +2388,6 @@ export function take1d(a: NDArray | StrArray, kd: Float64Array, shape: number[])
 }
 
 function getitem(a: NDArray, key: any): any {
-  const source = flatSource.get(a);
-  if (source) {
-    if (typeof key === "number" || typeof key === "bigint") return pyScalarOf(source.dt, source.data, itemPos(source, [key]));
-    return getitem(ravel(copy(source)), key);
-  }
   // a[i] on a 1-D array
   if (typeof key === "number" && a.ndim === 1 && Number.isInteger(key)) {
     const n = a.shape[0];
@@ -2466,16 +2520,130 @@ function admitSmallScalar(dt: DType, x: any, floats: boolean, npScalars: boolean
   if (rg && (big < BigInt(rg[0]) || big > BigInt(rg[1]))) raise(T.OverflowError, `Python integer ${big} out of bounds for ${dt.name}`);
 }
 
-const flatSource = new WeakMap<NDArray, NDArray>();
-function setitem(a: NDArray, key: any, value: any) {
-  const source = flatSource.get(a);
-  if (source && (typeof key === "number" || typeof key === "bigint")) {
-    writable(source);
-    const p = itemPos(source, [key]);
-    const cell = new NDArray(source.dt, source.data, [], [], p, source);
-    setitem(cell, tuple([]), value);
-    return;
+// A flat iterator owns a cursor, never a snapshot. Map only selected
+// C-order indices into the source, including negative and zero strides.
+class FlatIter {
+  index = 0;
+  constructor(readonly base: NDArray) {}
+
+  scalar(i: number) {
+    const a = this.base;
+    return pyScalarOf(a.dt, a.data, flatPos(a, i));
   }
+
+  array() {
+    if (this.base.isC()) return ravel(this.base);
+    const out = this.copy();
+    out.ro = true;
+    return out;
+  }
+
+  copy() {
+    return new FlatIter(this.base).select(Obj.Ellipsis);
+  }
+
+  select(key: any, write = false, value?: any): any {
+    const a = this.base, n = a.size;
+    if (write && a.ro) raise(T.ValueError, "underlying array is read-only");
+    const tooMany = (d: number) => raise(T.IndexError, `too many indices for flat iterator: flat iterator is 1-dimensional, but ${d} were indexed`);
+    if (Array.isArray(key) && (key as any).$t) {
+      if (key.length > 1) tooMany(key.length);
+      if (!key.length && write) raise(T.IndexError, "Assigning to a flat iterator with a 0-D index is not supported");
+      key = key.length ? key[0] : Obj.Ellipsis;
+    }
+    // Only an actual boolean array is a mask. A Python bool (or a
+    // zero-dimensional boolean array) selects at the current cursor.
+    const boolError = () => raise(T.IndexError, "boolean indices for iterators are not supported because of previous behavior that was confusing (valid boolean indices are expected to work in the future)");
+    const b = boolScalarIndex(key);
+    if (b !== undefined) {
+      if (typeof key !== "boolean" && !(key instanceof NDArray)) boolError();
+      if (!b) return write ? null : empty([0], a.dt);
+      key = this.index;
+    } else this.index = 0;
+
+    // Scalar packing and multi-item assignment both convert numeric
+    // literals, including strings, using the destination dtype.
+    const convert = () => {
+      if (typeof value === "string" || value instanceof Obj.PyBytes || (value === null && a.dt.isInt)) {
+        if (a.dt.isInt) return Ty.intCall(value);
+        if (a.dt.kind === "f") return Ty.floatCall(value);
+        if (a.dt.cplx) return Obj.callObj(T.complex, [value]);
+        return O.truth(value);
+      }
+      return value;
+    };
+
+    // A slice walks a range. Fancy indices walk their own strides, in
+    // order (including repeats), and a mask visits its true positions.
+    let shape: number[], visit: (take: (i: number) => void) => void;
+    if (key === Obj.Ellipsis || key instanceof O.PySlice) {
+      const [start, step, count] = key === Obj.Ellipsis ? [0, 1, n] : longSlice(key, n, 1);
+      shape = [count];
+      visit = take => loop1(shape, [step], start, take);
+    } else if (Array.isArray(key) || (key instanceof NDArray && key.ndim)) {
+      const idx = key instanceof NDArray ? key : seqIndex(key);
+      if (idx.dt.kind === "b") {
+        if (!(key instanceof NDArray)) boolError();
+        if (idx.ndim > 1) tooMany(idx.ndim);
+        if (idx.size && idx.size !== n) raise(T.IndexError, `boolean index did not match indexed flat iterator along axis 0; size of axis is ${n} but size of corresponding boolean axis is ${idx.size}`);
+        visit = take => loop1(idx.shape, idx.strides, idx.offset, (p, i) => { if (idx.data[p]) take(i); });
+        let count = 0;
+        if (!write) visit(() => count++);
+        shape = [count];
+      } else {
+        if (!idx.dt.isInt) raise(T.IndexError, "arrays used as indices must be of integer (or boolean) type");
+        shape = idx.shape;
+        visit = take => loop1(shape, idx.strides, idx.offset, p => {
+          const i = itemIndex(idx.data[p], n, null);
+          if (write) this.index = i;
+          take(i);
+        });
+      }
+    } else {
+      if (key === null) raise(T.IndexError, "only integers, slices (`:`), ellipsis (`...`) and integer or boolean arrays are valid indices");
+      const i = itemIndex(key, n, null);
+      if (!write) return this.scalar(i);
+      try {
+        if (a.dt.kind === "b") {
+          if (value instanceof NDArray && value.size !== 1) raise(T.ValueError, "setting an array element with a sequence.");
+          value = O.truth(value);
+        } else if (Array.isArray(value) || (value instanceof NDArray && value.ndim)) {
+          if (Array.isArray(value) && a.dt.isInt) Ty.intCall(value);
+          if (a.dt.cplx) raise(T.TypeError, value instanceof NDArray ?
+            "only 0-dimensional arrays can be converted to Python scalars" : `must be real number, not ${typeName(value)}`);
+          raise(T.ValueError, "setting an array element with a sequence.");
+        }
+        setitem(new NDArray(a.dt, a.data, [], [], flatPos(a, i), a), tuple([]), convert());
+      } catch (e) {
+        // Integer indexing replaces a scalar conversion failure. The
+        // legacy boolean path propagates the original exception.
+        if (b !== undefined || ![T.TypeError, T.ValueError, T.OverflowError].some(t => Obj.isinstance(e, t))) throw e;
+        raise(T.ValueError, "Error setting single item of array.");
+      }
+      return null;
+    }
+
+    // Reads always allocate an independent result. Assignment cycles
+    // through the RHS in C order, reading overlapping values as it goes.
+    const other = write ? asarray(convert(), a.dt) : empty(shape, a.dt);
+    const size = other.size;
+    if (!size) return write ? null : other;
+    const [data, words] = rawWords(a.dt, a.data), [buf] = rawWords(a.dt, other.data);
+    const width = words * (a.dt.cplx ? 2 : 1);
+    let k = 0;
+    visit(i => {
+      const p = width * flatPos(a, i);
+      const q = width * (write ? flatPos(other, k++ % size) : k++);
+      for (let j = 0; j < width; j++) {
+        if (write) data[p + j] = buf[q + j];
+        else buf[q + j] = data[p + j];
+      }
+    });
+    return write ? null : other;
+  }
+}
+
+function setitem(a: NDArray, key: any, value: any) {
   writable(a);
   // (a[i] = x on a 1-D float64 array, x a Python or NumPy float or a small Python int: one store, as the general
   // path's cast gives it)
@@ -8344,8 +8512,31 @@ newBuiltinModule("_numpy", (m) => {
   FM("__eq__", (f: FlagsObj, g: any) => (g instanceof FlagsObj ? f.num === g.num : Obj.NotImplemented));
   Ty.getset(A, "real", (a: NDArray) => (isO(a) ? objRefuse() : realPart(a)), (a: NDArray, v: any) => (isS(a) ? strRefuse() : isO(a) ? objRefuse() : assign(realPart(a), asarray(v))));
   Ty.getset(A, "imag", (a: NDArray) => imagPart(a), (a: NDArray, v: any) => assign(imagPart(a), asarray(v)));
-  // A 1-D flat iterator can use its source strides directly. For higher
-  // ranks resolve numeric indices against the live source on each access.
+  const FI = Ty.builtinTypeFor("flatiter", FlatIter, "numpy", () => raise(T.TypeError, "cannot create 'numpy.flatiter' instances"));
+  m.flatiter = FI;
+  Ty.getset(FI, "base", (f: FlatIter) => f.base);
+  Ty.getset(FI, "index", (f: FlatIter) => intOf(f.index));
+  Ty.getset(FI, "coords", (f: FlatIter) => {
+    const dims = f.base.shape, coords = dims.map(() => 0);
+    if (f.base.size) {
+      let i = f.index;
+      for (let d = dims.length - 1; d >= 0; d--) {
+        coords[d] = d ? i % dims[d] : i;
+        i = Math.floor(i / dims[d]);
+      }
+    }
+    return tuple(coords);
+  });
+  Ty.method(FI, "__len__", (f: FlatIter) => intOf(f.base.size));
+  Ty.method(FI, "__iter__", (f: FlatIter) => f);
+  Ty.method(FI, "__next__", (f: FlatIter) => {
+    if (f.index >= f.base.size) throw Obj.markRaised(T.StopIteration());
+    return f.scalar(f.index++);
+  });
+  Ty.method(FI, "__getitem__", (f: FlatIter, k: any) => f.select(k));
+  Ty.method(FI, "__setitem__", (f: FlatIter, k: any, v: any) => f.select(k, true, v));
+  Ty.method(FI, "__array__", (f: FlatIter, _dtype: any = null, _copy: any = null) => f.array(), Obj.sig(["self", "dtype", "copy"]));
+  Ty.method(FI, "copy", (f: FlatIter) => f.copy());
   Ty.getset(A, "flat", (a: NDArray) => {
     // (NumPy's flat iterator is one of its legacy iterators, which take at most 32 dimensions)
     if (a.ndim > 32) raise(T.RuntimeError, `this function only supports up to 32 dimensions but the array has ${a.ndim}.`);
@@ -8361,12 +8552,7 @@ newBuiltinModule("_numpy", (m) => {
       c.ro = true;
       return c;
     }
-    if (a.isC()) return ravel(a);
-    if (a.ndim === 1) return viewOf(new NDArray(a.dt, a.data, a.shape, a.strides, a.offset, a.base ?? a), a);
-    const c = ravel(copy(a));
-    flatSource.set(c, a);
-    c.ro = true;
-    return c;
+    return new FlatIter(a);
   });
   Ty.getset(A, "__array_priority__", () => 0);
   M("__len__", (a: NDArray) => (a.ndim === 0 ? raise(T.TypeError, "len() of unsized object") : intOf(a.shape[0])));
@@ -9157,7 +9343,7 @@ newBuiltinModule("_numpy", (m) => {
   fn("transpose", (a: any, axes: any = null) => tr(a instanceof StrArray || a instanceof ObjArray ? a : asarray(a), axes === null ? null : permArg(axes)));
   fn("diagonal_view", (a: any, i: any, j: any) => (isS(a) ? strView(diagView(N(a), Number(i), Number(j))) : isO(a) ? objView(diagView(NO(a), Number(i), Number(j))) : diagView(asarray(a), Number(i), Number(j))));
   fn("ravel", (a: any) => (a instanceof StrArray ? strReshape(a, [a.size]) : a instanceof ObjArray ? objReshape(a, [a.size]) : ravel(asarray(a))));
-  fn("copy", (a: any, order = "K") => (a instanceof StrArray ? strCopy(a) : a instanceof ObjArray ? objCopy(a) :
+  fn("copy", (a: any, order = "K") => (a instanceof FlatIter ? a.array() : a instanceof StrArray ? strCopy(a) : a instanceof ObjArray ? objCopy(a) :
     a instanceof NDArray ? orderedCopy(a, a.dt, order) : copy(asarray(a))));
   // (einsum's sums of products, NumPy's order, for float and complex dtypes: einsumSop)
   fn("einsum_sop", (ops: any, spec: any, dt: any) => {

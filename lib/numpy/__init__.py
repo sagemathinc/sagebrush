@@ -13,7 +13,7 @@ import operator as _operator
 import builtins as _builtins
 import itertools as _itertools
 import _numpy as _np
-from _numpy import ndarray, dtype
+from _numpy import ndarray, dtype, flatiter
 from _pyjs_types import stands_for_c as _stands_for_c, c_name as _c_name
 # (ndarray, a C type in NumPy: messages name it by its tp_name, 'numpy.ndarray' object has no attribute ...)
 _c_name(ndarray, "numpy.ndarray")
@@ -7686,12 +7686,12 @@ def load(file, mmap_mode=None, allow_pickle=False, fix_imports=True, encoding="A
     # frombuffer's of bytes is read-only)
     a = a.copy()
     if fortran:
-        return a.reshape(tuple(reversed(shape))).T.copy() if len(shape) > 1 else a.reshape(shape)
+        return a.reshape(tuple(reversed(shape))).T
     return a.reshape(shape)
 
 
 def save(file, arr, allow_pickle=True, fix_imports=True):
-    """Write an array in the .npy format (version 1.0, C order)."""
+    """Write an array in the .npy format (version 1.0)."""
     a = asarray(arr)
     kinds = {v: k for k, v in _NPY_TYPES.items()}
     kind = kinds.get(a.dtype.name)
@@ -7699,10 +7699,11 @@ def save(file, arr, allow_pickle=True, fix_imports=True):
         raise ValueError("np.save: dtype %s is not supported" % a.dtype)
     descr = a.dtype.str
     shape = tuple(a.shape)
-    header = "{'descr': '%s', 'fortran_order': False, 'shape': %s, }" % (descr, "(%s,)" % shape[0] if len(shape) == 1 else str(shape))
+    fortran = a.flags.fnc
+    header = "{'descr': '%s', 'fortran_order': %s, 'shape': %s, }" % (descr, fortran, "(%s,)" % shape[0] if len(shape) == 1 else str(shape))
     pad = 64 - (10 + len(header) + 1) % 64
     header = header + " " * pad + "\n"
-    out = b"\x93NUMPY\x01\x00" + bytes([len(header) & 255, len(header) >> 8]) + header.encode("latin1") + a.tobytes()
+    out = b"\x93NUMPY\x01\x00" + bytes([len(header) & 255, len(header) >> 8]) + header.encode("latin1") + a.tobytes(order="A")
     if hasattr(file, "write"):
         file.write(out)
         return

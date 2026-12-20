@@ -168,3 +168,23 @@ resize array [1, 2, 3]
 complex bytes encoding UnicodeDecodeError "'utf-8' codec can't decode byte 0xff in position 0: invalid start byte"
 shifted owner ([[258, 1286], [-2, 1800]], '000102fffe0506070809')
 matrix flat (9, 8, [[0, 3], [9, 8], [2, 5]])
+flat slice copy ([0, 1, 2, 3, 4, 5], [99, 2, 4], True)
+flat write conversion ((9, [9, 2, 1, 3], 15), (9, 2, 1, 3))
+flat transposed fill [[0, 4], [4, 4]]
+flat indices ([[7, 0], [0, 7]], 1, [30, 11], [40, 8, 11], [[13, 11, 14], [8, 4, 14]], [13, 11, 14, 8, 4, 14])
+flat indices ([[7, 0], [0, 7]], 1, [30, 11], [40, 8, 11], [[13, 11, 14], [8, 4, 14]], [13, 11, 14, 8, 4, 14])
+flat indices ([[7, 0], [0, 7]], 1, [30, 11], [40, 8, 11], [[13, 11], [14, 8], [2, 14]], [13, 11, 14, 8, 2, 14])
+flat indices ([[7, 5], [5, 7]], 1, [30, 11], [40, 8, 11], [[13, 11, 14], [8, 1, 14]], [13, 11, 14, 8, 1, 14])
+flat indices ([[7, 1], [1, 7]], 1, [30, 11], [40, 8, 11], [13, 11, 14, 8, 9, 14], [13, 11, 14, 8, 9, 14])
+flat protocol C (0, 1, (0, 1), 18, '<i8', 1283, True, 1283, [0.0, 18.0, 2.0, 3.0, 4.0, 5.0], [[0, 18, 2], [3, 4, 5]], [2, 3, 4, 5])
+flat protocol T (0, 1, (0, 1), 18, '<i8', 263, False, 263, [0.0, 18.0, 1.0, 4.0, 2.0, 5.0], [[0, 18], [1, 4], [2, 5]], [1, 4, 2, 5])
+flat bool list IndexError 'boolean indices for iterators are not supported because of previous behavior that was confusing (valid boolean indices are expected to work in the future)'
+flat mask size IndexError 'boolean index did not match indexed flat iterator along axis 0; size of axis is 3 but size of corresponding boolean axis is 2'
+flat bounds IndexError 'index -3 is out of bounds for size 2'
+flat overlap ([0, 1, 1, 0], [3, 3, 3])
+Fortran complex file (True, '000000003f800000000000004000000000000000404000000000000040800000', ((2, 2), (8, 16), '>c8', '>', 1282, 'ndarray', [[1j, 3j], [2j, 4j]], '000000003f800000000000004040000000000000400000000000000040800000'))
+native descriptor (False, True, True, True)
+array resize BufferError 'cannot resize an array that is exporting buffers'
+array lock (['cannot resize an array that is exporting buffers', 'cannot resize an array that is exporting buffers', 'cannot resize an array that is exporting buffers', 'cannot resize an array that is exporting buffers'], [1, 6, 9, 8], [6, 9, 8])
+bytearray release ('Existing exports of data: object cannot be re-sized', [1, 6])
+array release ('cannot resize an array that is exporting buffers', [2, 3, 6])

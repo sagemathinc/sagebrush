@@ -464,3 +464,147 @@ def flat_matrix():
 
 row('shifted owner', shifted)
 row('matrix flat', flat_matrix)
+
+
+def flat_slice():
+    a = np.arange(6)
+    b = a[::2].flat[:]
+    b[0] = 99
+    return a.tolist(), b.tolist(), b.flags.owndata
+
+
+def flat_write():
+    a = np.arange(4).reshape(2, 2).T
+    f = a.flat
+    f[0] = 9
+    result = int(f[0]), np.array(f).tolist(), int(np.sum(f))
+    x, y, z, w = f
+    return result, tuple(map(int, (x, y, z, w)))
+
+
+def flat_fill():
+    a = np.arange(4).reshape(2, 2).T
+    a.flat[1:] = 4
+    return a.tolist()
+
+
+row('flat slice copy', flat_slice)
+row('flat write conversion', flat_write)
+row('flat transposed fill', flat_fill)
+
+
+def flat_indices(a):
+    f = a.flat
+    f[1::2] = [7, 8]
+    ix = np.array([[0, -1], [1, 0]])[:, ::-1]
+    before = f[ix]
+    f[ix] = [11, 12, 13]
+    index = f.index
+    mask = np.array([True, False, False] * 2)[::-1]
+    b = f[mask]
+    f[mask] = 14
+    b[0] = 30
+    c = f[::-2]
+    c[0] = 40
+    return before.tolist(), index, b.tolist(), c.tolist(), a.tolist(), f.copy().tolist()
+
+
+for view in (lambda a: a, lambda a: np.array(a, order='F'), lambda a: a.T,
+             lambda a: a[::-1, ::-1], lambda a: np.arange(13)[1::2]):
+    row('flat indices', lambda: flat_indices(view(np.arange(6).reshape(2, 3))))
+
+
+def flat_protocol(a):
+    f = a.flat
+    first = int(next(f))
+    a[0, 1] = 18
+    b = f.__array__(np.dtype('f8'), copy=False)
+    c = f.copy()
+    c[0] = 22
+    return (first, f.index, f.coords, int(next(f)), b.dtype.str, b.flags.num, np.shares_memory(a, b),
+            np.copy(f).flags.num, np.asarray(f, dtype='f8').tolist(), a.tolist(), list(map(int, f)))
+
+
+row('flat protocol C', lambda: flat_protocol(np.arange(6).reshape(2, 3)))
+row('flat protocol T', lambda: flat_protocol(np.arange(6).reshape(2, 3).T))
+row('flat bool list', lambda: np.arange(2).flat[[True, False]])
+row('flat mask size', lambda: np.arange(3).flat[np.array([True, False])])
+row('flat bounds', lambda: np.arange(2).flat[-3])
+
+
+def flat_overlap():
+    a = np.arange(4)
+    a.flat[::-1] = a
+    b = np.ndarray(3, 'u1', bytearray([1]), strides=(0,))
+    b.flat[[1, 0]] = [2, 3]
+    return a.tolist(), b.tolist()
+
+
+row('flat overlap', flat_overlap)
+
+
+def fortran_file():
+    import io
+    f = io.BytesIO()
+    a = np.array([[1j, 2j], [3j, 4j]], '>c8').T
+    np.save(f, a)
+    raw = f.getvalue()
+    f.seek(0)
+    return b"'fortran_order': True" in raw, raw[-a.nbytes:].hex(), info(np.load(f))
+
+
+def native_descriptor():
+    a = np.array([1, 2], 'i2')
+    d = a.dtype.newbyteorder('=')
+    b = np.asarray(a, dtype=d)
+    return b is a, b.dtype is d, b.dtype == a.dtype, np.shares_memory(a, b)
+
+
+row('Fortran complex file', fortran_file)
+row('native descriptor', native_descriptor)
+
+
+def array_resize():
+    b = array.array('B', [2, 3])
+    a = np.frombuffer(b, 'u1')
+    b.append(4)
+    return list(b), a.tolist()
+
+
+def array_lock():
+    b = array.array('B', [1, 2, 3, 4])
+    a = np.asarray(b)[1:]
+    b[1:] = array.array('B', [6, 7, 8])
+    a[1] = 9
+    errors = []
+    for op in (lambda: b.pop(0), lambda: b.__delitem__(slice(None, None, 2)),
+               lambda: b.extend([5]), lambda: b.__imul__(2)):
+        try:
+            op()
+        except BufferError as e:
+            errors.append(str(e))
+    return errors, list(b), a.tolist()
+
+
+row('array resize', array_resize)
+row('array lock', array_lock)
+
+
+def release_exports(b):
+    a = np.frombuffer(b, 'u1')
+    m = a.base
+    second = np.frombuffer(b, 'u1')
+    del a
+    second.base.release()
+    try:
+        b.append(5)
+    except BufferError as e:
+        held = str(e)
+    m.release()
+    m.release()
+    b.append(6)
+    return held, list(b)
+
+
+row('bytearray release', lambda: release_exports(bytearray([1])))
+row('array release', lambda: release_exports(array.array('B', [2, 3])))
