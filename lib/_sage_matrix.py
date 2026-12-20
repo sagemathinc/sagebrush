@@ -2361,7 +2361,7 @@ class Matrix:
         return _sage_matrix_sr
 
     def adjugate(self):
-        """The adjugate (the transposed cofactor matrix), over SR.
+        """The adjugate (the transposed cofactor matrix).
 
         EXAMPLES::
 
@@ -2371,10 +2371,35 @@ class Matrix:
             [ y -1]
             [-1  x]
         """
+        if self._base is _sa().ZZ or self._base is _sa().QQ:
+            if not self.is_square():
+                raise ValueError("must be a square matrix")
+            # Cayley-Hamilton, also valid for singular matrices.
+            n = self.nrows()
+            I = identity_matrix(self._base, n)
+            if n < 2:
+                return I
+            c = self.charpoly().list()
+            P = I
+            for k in range(n - 1, 0, -1):
+                P = P * self + I * c[k]
+            return P if n % 2 else -P
         S = self._symbolic("adjugate")
         if not self.is_square():
             raise ValueError("self must be a square matrix")
         return S.adjugate(self)
+
+    def denominator(self):
+        """The least common denominator of the entries."""
+        if self._base is _sa().ZZ:
+            return _sa().Integer(1)
+        if self._base is not _sa().QQ:
+            raise NotImplementedError("matrix denominator requires ZZ or QQ")
+        d = 1
+        for row in self._rows:
+            for x in row:
+                d = _math.lcm(d, _F(x).denominator)
+        return _sa().Integer(d)
 
     def subs(self, *args, **kw):
         """Substitution in each entry (also substitute).
@@ -3313,7 +3338,7 @@ class FreeModule_:
             sage: matrix(QQ, [[1, 2, 3], [2, 4, 6]]).right_kernel().basis()
             [(1, 0, -1/3), (0, 1, -2/3)]
         """
-        return [Vector(_norm(x) for x in r) for r in self._basis]
+        return _Sequence(Vector(_norm(x) for x in r) for r in self._basis)
 
     gens = basis
 
@@ -5758,6 +5783,11 @@ class ComplexNumber(complex):
             (53, 53)
         """
         return 53
+
+    def multiplicative_order(self):
+        """The multiplicative order if known."""
+        from _sage_real import _complex_order
+        return _complex_order(self)
 
     def norm(self):
         """The norm, real^2 + imag^2, as Sage's: three roundings to 53 bits (each square, then their sum), in RR,

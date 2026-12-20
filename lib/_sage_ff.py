@@ -2907,6 +2907,13 @@ class FiniteFieldElement:
         self._parent = parent
         self._c = c
 
+    def __getattr__(self, name):
+        if name.startswith("_"):
+            raise AttributeError(name)
+        from _sage_ff_inexact import _sage_element_class
+        cls = _sage_element_class(self)
+        raise AttributeError("'%s' object has no attribute '%s'" % (cls, name))
+
     def parent(self):
         """The field.
 
@@ -4814,8 +4821,10 @@ class Polynomial_ff:
                 terms.append(s)
                 continue
             mon = name if i == 1 else "%s^%d" % (name, i)
-            if s == "1":
+            if s == "1" or (s == "1.0" and self._ring._base is _sa().RDF):
                 terms.append(mon)
+            elif s == "-1.0" and self._ring._base is _sa().RDF:
+                terms.append("-" + mon)
             else:
                 if " " in s:
                     s = "(" + s + ")"

@@ -1,0 +1,110 @@
+Z05 [-2, -1, 0, -1, 0, -1]
+Z09 [-1, 0, -1, -1, 0, -1]
+Z45 -742
+Z46 [0, 0, -1]
+digits [[0, 0, -1, 0, -1], [0, -2], [-4, -1], [], [], [], [1, 1, 1, 1, 1], [1, 3], [15, 1]]
+bits [[0, 0, 0, -1], [], [1], [0, 1, 0, 0, 1]]
+padding [-3, -2, 0, 0, 0]
+symbols (['7', '8'], ['b', 'a', 'b'])
+list alphabet [10, 11]
+bad base ValueError base must be >= 2
+Z17 -27
+odd [-3, 0, 1, 3, 7]
+Z37 3/7
+remove [0, -15, 1, 1/5]
+Z38 +Infinity
+orders [1, +Infinity, +Infinity]
+Z42 1
+mod [3, 4, 0, 1]
+nonunit ArithmeticError The inverse of 2 modulo 4 is not defined.
+unsigned OverflowError can't convert negative value to unsigned long
+N42 987/610
+cf [([-3; 1, 2], -7/3), ([0], 0), ([5], 5), ([0; 7], 1/7)]
+R05 -0.800000000000000
+frac [-0.000000000000000, 0.000000000000000, 0.750000000000000, 0.750000000000000]
+R17 311/99
+bounded [-22/7, 1/2, 0, 7/5]
+ties [-1, 0, 0, 1]
+error 201/64
+endpoint 1
+zero error 6004799503160661/18014398509481984
+no bound ValueError Must specify exactly one of max_error or max_denominator in nearby_rational()
+R25 '101.1000000000000000000000000000000000000'
+binary ['-1.000000000', '0.000000000', '0.1000000000', '0.00001000000000', '1.000000000e-6', '100000.0000', '1.000000000e6', '0.01010101011']
+round ['10.00', '1.111', '10.00', '1.111']
+scientific '-1.1000e0'
+short binary ['-1.1', '0.', '1e6', '1e-6', '100000.']
+R41 4
+complex [1, 2, 4, +Infinity, +Infinity]
+unknown NotImplementedError order of element not known
+P23 AttributeError 'sage.rings.polynomial.polynomial_integer_dense_flint.Polynomial_integer_dense_flint' object has no attribute 'primitive_part'
+rational polynomial AttributeError 'sage.rings.polynomial.polynomial_rational_flint.Polynomial_rational_flint' object has no attribute 'primitive_part'
+F23 AttributeError 'sage.rings.finite_rings.element_givaro.FiniteField_givaroElement' object has no attribute 'vector'
+other field AttributeError 'sage.rings.finite_rings.element_givaro.FiniteField_givaroElement' object has no attribute 'vector'
+M03 [
+(1, -2, 0)
+]
+M04 [
+(1, -1, -1)
+]
+empty basis [
+
+]
+two vectors [
+(1, 0, -1/3),
+(0, 1, -2/3)
+]
+M15 [ 3 -1]
+[-2  4]
+singular [  2  -1]
+[ -1 1/2]
+adjugates [[], [1], [0 0]
+[0 0]]
+adjugate3 [  6 -12   0]
+[ -6  12   0]
+[ -6  12   0]
+rectangular ValueError must be a square matrix
+M23 6
+denominators [1, 1, 12]
+M31 [3*z3^2 + z3 + 3, 5*z3^2 + 4*z3 + 6, 6*z3^2 + 2*z3 + 4]
+quadratics [[z2 + 1, 2*z2 + 2], [z2 + 3, 6*z2 + 4]]
+mixed [4, z2 + 3, 6*z2 + 4]
+ground field [4]
+repeated [z2 + 3, z2 + 3, 6*z2 + 4, 6*z2 + 4]
+M41 x^2 - 7.0*x + 11.0
+M43 True
+M44 [            2.0             0.0]
+[            0.5 1.6583123951777]
+unit coefficient x^2 - x
+positive [ 3.0  0.0]
+[-1.0  2.0]
+monic [1.0, x, x^2]
+definite False
+factor ValueError matrix is not Hermitian
+definite False
+factor ValueError matrix is not positive definite
+definite False
+factor ValueError matrix is not Hermitian
+definite True
+factor []
+E42 323
+extensions [19, 4864, 83011, 19]
+another curve 108
+T08 t - 1/6*t^3 + 1/120*t^5 - 1/5040*t^7 + O(t^8)
+T09 1 - 1/2*t^2 + 1/24*t^4 - 1/720*t^6 + O(t^8)
+sin 2*t^2 - 4/3*t^6 + O(t^7)
+cos 1 - 2*t^4 + O(t^7)
+sin t + t^2 - 1/6*t^3 - 1/2*t^4 - 59/120*t^5 + O(t^6)
+cos 1 - 1/2*t^2 - t^3 - 11/24*t^4 + 1/6*t^5 + O(t^6)
+sin O(t^4)
+cos 1 + O(t^4)
+sin ValueError can only apply sin to formal power series with zero constant term
+cos ValueError can only apply cos to formal power series with zero constant term
+zero TypeError unsupported operand parent(s) for //: 'The Infinity Ring' and 'The Infinity Ring'
+precision (t - 1/6*t^3 + O(t^5), 1 - 1/2*t^2 + O(t^3), 1 - 1/2*t^4 + O(t^8))
+promote (u - 1/6*u^3 + 1/120*u^5 + O(u^6), 1 - 1/2*u^2 + 1/24*u^4 + O(u^6))
+characteristic v^2 + 4*v^6 + O(v^7)
+nonunit factorial ZeroDivisionError inverse of Mod(0, 5) does not exist
+T33 4
+residues (0, -2)
+unknown coefficient IndexError coefficient not known

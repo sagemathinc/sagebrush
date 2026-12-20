@@ -2150,6 +2150,63 @@ class Series:
         c = [R._zero() if self._v + i + 1 == 0 else div(self._c[i], self._v + i + 1) for i in range(len(self._c))]
         return Series(R, self._v + 1, c, self._prec + 1 if self._prec is not None else None)
 
+    def _residue(self):
+        """The coefficient of the inverse of the Laurent generator."""
+        return self[-1]
+
+    @property
+    def residue(self):
+        if not self._R._laurent:
+            raise AttributeError("'sage.rings.power_series_poly.PowerSeries_poly' object has no attribute 'residue'")
+        return self._residue
+
+    def _trig(self, prec, sine):
+        name = "sin" if sine else "cos"
+        if not _is_zero(self[0]):
+            raise ValueError("can only apply %s to formal power series with zero constant term" % name)
+        if not self._c and self._prec is None:
+            raise TypeError("unsupported operand parent(s) for //: 'The Infinity Ring' and 'The Infinity Ring'")
+        p = self._target_prec(prec)
+        x = self.add_bigoh(p)
+        term = x if sine else self._R.one().add_bigoh(p)
+        if not x._c:
+            return term
+        # Each successive Taylor term gains twice the valuation. Include
+        # the term at the precision boundary for factorial invertibility.
+        last = p // x._v
+        first = 3 if sine else 2
+        if last < first:
+            return term
+        self._admit_terms(p, name)
+        last -= (last - first) % 2
+        self._divides_char(last + 1)
+        square = (x * x).add_bigoh(p)
+        result = term
+        for k in range(first, last + 1, 2):
+            term = -(term * square).add_bigoh(p) / (k * (k - 1))
+            result += term
+        return result
+
+    def _sin(self, prec=None):
+        """Sine of a power series with zero constant term."""
+        return self._trig(prec, True)
+
+    def _cos(self, prec=None):
+        """Cosine of a power series with zero constant term."""
+        return self._trig(prec, False)
+
+    @property
+    def sin(self):
+        if self._R._laurent:
+            raise AttributeError("'sage.rings.laurent_series_ring_element.LaurentSeries' object has no attribute 'sin'")
+        return self._sin
+
+    @property
+    def cos(self):
+        if self._R._laurent:
+            raise AttributeError("'sage.rings.laurent_series_ring_element.LaurentSeries' object has no attribute 'cos'")
+        return self._cos
+
     def _exp_impl(self, prec=None):
         """exp(self), for a series with constant term 0.
 

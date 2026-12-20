@@ -1541,8 +1541,8 @@ class EllipticCurve_finite_field:
 
     random_element = random_point
 
-    def order(self):
-        """The number of points.
+    def order(self, algorithm=None, extension_degree=1):
+        """The number of points over the specified extension.
 
         EXAMPLES::
 
@@ -1551,6 +1551,11 @@ class EllipticCurve_finite_field:
             sage: p = 2^256 - 2^32 - 977; EllipticCurve([Mod(0, p), Mod(7, p)]).order()
             115792089237316195423570985008687907852837564279074904382605163141518161494337
         """
+        degree = _exact_integer(extension_degree)
+        if degree is None:
+            raise TypeError("extension_degree must be an integer")
+        if degree > 1:
+            return self.count_points(degree)[-1]
         if self._order is None:
             self._order = _count(self._C)
         return _sa().Integer(self._order)

@@ -1534,6 +1534,28 @@ def _singular_values(M):
     return [RealDoubleElement(x) for x in np.linalg.svd(_array(M), compute_uv=False).tolist()]
 
 
+def _cholesky(M):
+    """The lower Cholesky factor of a symmetric positive definite RDF matrix."""
+    if M._base is not RDF:
+        raise NotImplementedError("Cholesky factorization requires an RDF matrix")
+    if not _is_symmetric(M):
+        raise ValueError("matrix is not Hermitian")
+    np = _np()
+    try:
+        L = np.linalg.cholesky(_array(M))
+    except np.linalg.LinAlgError:
+        raise ValueError("matrix is not positive definite")
+    return _from_array(M._base, L)
+
+
+def _is_positive_definite(M):
+    try:
+        _cholesky(M)
+    except ValueError:
+        return False
+    return True
+
+
 def _QR(M):
     np = _np()
     q, r = np.linalg.qr(_array(M), mode="complete")
@@ -1579,5 +1601,6 @@ NUMERIC = {
     "eigenvalues": _eigenvalues, "eigenvectors_right": _eigenvectors_right, "eigenvectors_left": _eigenvectors_left,
     "right_eigenvectors": _eigenvectors_right, "left_eigenvectors": _eigenvectors_left,
     "eigenmatrix_right": _eigenmatrix_right, "eigenmatrix_left": _eigenmatrix_left, "SVD": _SVD, "singular_values": _singular_values, "QR": _QR,
+    "cholesky": _cholesky, "is_positive_definite": _is_positive_definite,
     "norm": _norm, "numpy": _numpy, "is_symmetric": _is_symmetric,
 }
