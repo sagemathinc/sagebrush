@@ -2,7 +2,7 @@
 // Names a board gives that every object already has as a member
 // ("constructor", "toString", "__proto__"): a sticker's icon and a tool's
 // icon are looked up as their own entries, never the object's members
-// (astra's note on board-proto-ids: iconEmoji("constructor") returned the
+// (the correctness review's note on board-proto-ids: iconEmoji("constructor") returned the
 // inherited function, written out as a sticker's text).
 //   bun web/board/test-own-names.mjs
 import { iconEmoji } from "./stickers.ts";

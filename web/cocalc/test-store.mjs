@@ -1394,6 +1394,434 @@ for (const code of ["AUTH_LAPSED", "ARCHIVED"]) {
     await cleanAfterSave(t), `#15980 writable: late verification ${code} retries on the new session`);
   t.store.close();
 }
+// #15982: a refused edit replaces the archived snapshot. The copy must describe
+// the actual write, even if the editor changes its object before the reply.
+for (const reply of ["success", "changed snapshot", "OFFLINE", "CONFLICT"]) {
+  const { store, p, s, c, kv, drafts, offers } = await writableStore();
+  p.fail.write = [{ err: { code: "ARCHIVED" } }];
+  store.markEdited();
+  const archived = await store.save(docOf("x = 2")).catch((e) => e.code);
+  reconnect(s, false);
+  const doc = docOf("x = 3");
+  store.markEdited();
+  const refused = await store.save(doc).catch((e) => e.refused);
+  const lost = reply === "OFFLINE" || reply === "CONFLICT";
+  if (lost) p.fail.write = [{ land: true, err: { code: reply } }];
+  const release = reply === "changed snapshot" && delayReply(p, "writeIfUnchanged");
+  reconnect(s, true); await c.settle();
+  if (release) {
+    doc.cells[0].code = "x = 4";
+    release(); await c.settle();
+  }
+  if (lost) await c.advance(1000);
+  await drafts.queue;
+  const copy = await kv.get(drafts.recoveryKey), sha = (await p.files.read()).sha256;
+  const written = p.text, label = `#15982 read-only edit, ${reply}`;
+  ok(archived === "ARCHIVED" && refused && p.count("write") === 2 && p.ver === 2 &&
+    p.text.includes('"x = 3"') && store.state === "clean" && !store.unsynced() && !(await kv.get(drafts.key)) &&
+    copy?.doc.cells[0].code === "x = 3" && copy.savedSha === sha, label + ": disk and recovery both hold x = 3");
+  p.edit(nb("outside")); await store.check(); await c.settle();
+  const offered = offers.at(-1)?.recovery[0]?.entry;
+  ok(offered?.savedSha === sha && toIpynb(offered.doc) === written, label + ": mismatch offers the exact saved notebook");
+  store.close();
+}
+// #15983: reopen a saved notebook so the undo matches the disk byte for byte.
+for (const choice of ["outside", "offline", "unchanged", "Reload", "Overwrite", "Cancel"]) {
+  const poll = ["Reload", "Overwrite", "Cancel"].includes(choice);
+  for (const code of poll ? [null, "OFFLINE", "AUTH_LAPSED", "ARCHIVED", ...delays] : [null]) {
+    await archivedUndo(choice, poll, code);
+  }
+}
+async function archivedUndo(choice, poll, code) {
+  const first = await writableStore();
+  first.store.markEdited(); await first.store.save(docOf("x = 5")); first.store.close();
+  const t = await writableStore(first.p.text), { store, p, s, c, states, docs } = t;
+  const saved = await store.load();
+  p.fail.write = [{ err: { code: "ARCHIVED" } }];
+  store.markEdited();
+  const archived = await store.save(docOf("x = 6")).catch((e) => e.code);
+  store.markEdited();
+  const refused = await store.save(saved).catch((e) => e.refused);
+  const reads = p.count("read"), writes = p.count("write"), start = states.length;
+  const undo = archived === "ARCHIVED" && refused && toIpynb(saved) === p.text;
+  if (choice !== "unchanged") p.edit(nb("outside"));
+  const release = (poll || choice === "unchanged") && delayReply(p, "read", code);
+  reconnect(s, true);
+  // Verification saw the change, but a conflict re-read and the reconnect poll can both fail.
+  if (choice === "offline") p.fail.read = [{ code: "OFFLINE" }, { code: "OFFLINE" }];
+  const push = store.push().catch((e) => e.code ?? e);
+  if (poll) await c.advance(0);
+  if (choice === "unchanged") {
+    ok(await pending(c, push) === "pending" && !states.slice(start).some((x) => x.state === "clean") &&
+      store.savedGen < store.editGen, "#15983 unchanged: no clean report while verification is out");
+    release();
+  }
+  const result = await pending(c, push);
+  const checked = undo && p.count("read") > reads && p.count("write") === writes && !docs.length && !store.waiters.length;
+  if (choice === "unchanged") {
+    ok(checked && result === undefined && await cleanAfterSave(t), "#15983 unchanged: verify before reporting the undo saved");
+  } else {
+    const asked = checked && result === "CONFLICT" && store.state === "diskChanged" && store.diskSeen()?.doc?.cells[0].code === "outside" &&
+      !states.slice(start).some((x) => x.state === "clean") && store.savedGen < store.editGen;
+    let answer;
+    if (choice === "Reload") answer = store.reload();
+    if (choice === "Overwrite") answer = store.overwrite(saved).catch(() => false);
+    if (choice === "Cancel") store.hold();
+    if (poll) release();
+    await c.settle(); await c.advance(7999);
+    const waited = !delays.includes(code) || p.count("write") === writes;
+    await c.advance(1);
+    const untouched = p.count("write") === writes && p.text === nb("outside");
+    const final = choice === "Overwrite" ? await pending(c, answer) === "saved" && p.count("write") === writes + 1 &&
+        p.text === toIpynb(saved) && await cleanAfterSave(t)
+      : choice === "Reload" ? untouched && answer?.cells[0].code === "outside" && !store.unsynced()
+      : untouched && store.state === (choice === "Cancel" ? "held" : "diskChanged") && store.unsynced();
+    ok(asked && waited && final && !docs.length, `#15983 ${choice}${poll ? " during " + (code ?? "success") : ""}: ask about the outside edit before success and respect the answer`);
+  }
+  store.close();
+}
+// A verification and the reconnect poll can observe different versions.
+// Hold the reply after the fake service has read the file.
+for (const reply of [null, "OFFLINE"]) {
+  const { store, p, s, c, drafts, kv } = await writableStore();
+  p.fail.write = [{ err: { code: "ARCHIVED" } }];
+  store.markEdited();
+  const archived = await store.save(docOf("mine")).catch((e) => e.code);
+  p.edit(nb("outside"));
+  const verify = delayReply(p, "read", reply);
+  reconnect(s, true);
+  const push = store.push().catch((e) => e.code);
+  p.missing = true; await c.advance(0);
+  verify(); await c.settle();
+  const reload = store.reload();
+  await drafts.queue;
+  ok(archived === "ARCHIVED" && await pending(c, push) === "NOT_FOUND" && store.state === "missing" &&
+    reload === null && store.unsynced() && store.savedGen < store.editGen && !store.waiters.length &&
+    p.count("write") === 1 && (await kv.get(drafts.key))?.doc.cells[0].code === "mine",
+    `#15983 deletion: late ${reply ?? "success"} cannot revive a deleted file or discard the draft`);
+  store.close();
+}
+// #15983: the service takes its snapshot at issue time. Delay every reply,
+// including retries, so a slow verification always overlaps a visible poll.
+function slowReplies(p, c, method, ms) {
+  const send = p.files[method];
+  p.files[method] = async (...args) => {
+    try { return await send(...args); }
+    finally { await new Promise((resolve) => c.env.setTimeout(resolve, ms)); }
+  };
+}
+for (const [cause, ms] of [["placementChanged", 12000], ["PROJECT_NOT_RESIDENT", 12000], ["placementChanged", 8000]]) {
+  const { store, p, s, c } = await writableStore();
+  slowReplies(p, c, "versions", 100);
+  slowReplies(p, c, "read", ms);
+  store.markEdited();
+  if (cause === "placementChanged") { s.rev = "r2"; s.emit(cause); }
+  else p.fail.write = [{ err: { code: cause } }];
+  // Control: let the immediate placement check finish before the short read.
+  if (ms === 8000) await c.advance(100);
+  const save = store.save(docOf("x = 2")), push = store.push();
+  await c.settle(); await c.advance(ms - 1);
+  const waiting = p.count("versions") >= 2 && !p.writes.length && await pending(c, save) === "pending" && await pending(c, push) === "pending";
+  await c.advance(1001);
+  ok(waiting && await pending(c, save) === "saved" && await pending(c, push) === undefined &&
+    p.count("read") === 2 && p.count("write") === (cause === "placementChanged" ? 1 : 2) &&
+    p.writes.length === 1 && p.text.includes('"x = 2"') && store.diskText === p.text &&
+    store.state === "clean" && !store.unsynced() && !store.waiters.length,
+    `#15983 ${cause}: one ${ms} ms verification and one successful write settle save and push`);
+  store.close();
+}
+// The new placement can have the same version key but different bytes.
+// A later deletion or a newer full read still supersedes the delayed reply.
+for (const change of ["same key", "revision first", "deleted", "outside edit"]) {
+  const { store, p, s, c } = await writableStore();
+  slowReplies(p, c, "versions", 100);
+  store.markEdited();
+  s.rev = "r2"; s.emit(change === "revision first" ? "reconnected" : "placementChanged");
+  p.text = nb("x = 9");
+  const release = delayReply(p, "read");
+  const save = store.save(docOf("x = 2")).catch((e) => e.code), push = store.push().catch((e) => e.code);
+  c.env.setTimeout(release, 12000);
+  await c.advance(100);
+  if (change === "deleted") p.missing = true;
+  if (change === "outside edit") p.edit(nb("x = 3"));
+  await c.advance(11900);
+  const result = await pending(c, save), pushed = await pending(c, push);
+  const expected = change === "deleted" ? result === "NOT_FOUND" && pushed === "NOT_FOUND" && store.state === "missing"
+    : result?.policy === "ask" && pushed === "CONFLICT" && store.state === "diskChanged" && store.diskSeen()?.text === p.text;
+  ok(expected && store.unsynced() && !store.waiters.length && !p.count("write"),
+    `#15983 placement: slow verification respects the latest file (${change})`);
+  store.close();
+}
+// Start with a stamped file, so undo restores exactly the bytes on disk.
+async function refusedUndo() {
+  const first = await writableStore();
+  first.store.markEdited(); await first.store.save(docOf("x = 5")); first.store.close();
+  const t = await writableStore(first.p.text), { store, p } = t;
+  const saved = await store.load();
+  p.fail.write = [{ err: { code: "ARCHIVED" } }];
+  store.markEdited();
+  const archived = await store.save(docOf("x = 6")).catch((e) => e.code);
+  store.markEdited();
+  const refused = await store.save(saved).catch((e) => e.refused);
+  if (archived !== "ARCHIVED" || !refused || toIpynb(saved) !== p.text) throw new Error("expected an archived undo");
+  return { ...t, saved };
+}
+for (const sameKey of [false, true]) {
+  const t = await refusedUndo(), { store, p, s, c } = t;
+  const original = p.text, version = p.ver;
+  p.edit(nb("outside"));
+  const verify = delayReply(p, "read");
+  reconnect(s, true);
+  const push = store.push().catch((e) => e.code);
+  p.edit(original);
+  if (sameKey) p.ver = version;
+  await c.advance(0);
+  // The poll already confirmed the base. A redundant read would stall push.
+  p.fail.read = [{ code: "OFFLINE" }];
+  verify(); await c.settle();
+  const noRetry = p.fail.read.length === 1;
+  p.fail.read = [];
+  ok(noRetry && await pending(c, push) === undefined && store.reload() === null && !store.asking &&
+    store.diskText === original && p.text === original && p.count("write") === 1 && await cleanAfterSave(t),
+    `#15983 restoration: the poll found the original (${sameKey ? "same" : "new"} version) after verification`);
+  store.close();
+}
+for (const mode of ["cpython", "gnur"]) {
+  const { store, p, offers, c, drafts } = await writableStore();
+  const doc = await store.load();
+  doc.mode = mode; doc.cells[0].code = "x = 3"; store.markEdited();
+  await store.save(doc); await drafts.queue;
+  const written = p.text, sha = (await p.files.read()).sha256;
+  p.edit(nb("outside")); await store.check(); await c.settle();
+  const offered = offers.at(-1)?.recovery[0]?.entry;
+  ok(offered?.savedSha === sha && offered.doc.mode === mode && offered.doc.cells[0].code === "x = 3" &&
+    offered.doc.metadata.sagebrush.last_saved?.at === "1970-01-01T00:00:00Z" && toIpynb(offered.doc) === written,
+    `#15982 ${mode}: the offered notebook serializes to the saved bytes including the history stamp`);
+  store.close();
+}
+for (const order of ["poll first", "verification first", "late deletion"]) {
+  const { store, p, s, c } = await refusedUndo();
+  p.fail.read = [{ code: "OFFLINE" }];
+  reconnect(s, true); await c.settle();
+  p.missing = order === "late deletion";
+  if (!p.missing) p.edit(nb("outside1"));
+  const poll = delayReply(p, p.missing ? "versions" : "read"); await c.advance(0);
+  p.missing = false;
+  p.edit(nb("outside2"));
+  const verify = delayReply(p, "read"); await c.advance(1000);
+  if (order === "poll first") { poll(); await c.settle(); verify(); }
+  else { verify(); await c.settle(); poll(); }
+  await c.settle();
+  ok(store.state === "diskChanged" && store.reload()?.cells[0].code === "outside2" &&
+    store.diskText === p.text && !store.unsynced() && p.count("write") === 1,
+    `#15983 retry: verification is newer than the poll (${order})`);
+  store.close();
+}
+for (const same of [true, false]) {
+  const { store, p, s, c, saved, drafts, kv } = await refusedUndo();
+  p.edit(nb("outside"));
+  const verify = delayReply(p, "read");
+  reconnect(s, true);
+  const push = store.push().catch((e) => e.code);
+  if (!same) store.markEdited();
+  const save = store.save(same ? saved : docOf("new snapshot"));
+  p.fail.read = [{ code: "OFFLINE" }, { code: "OFFLINE" }];
+  verify(); await c.settle(); await c.advance(0);
+  const result = await pending(c, save);
+  ok(await pending(c, push) === "CONFLICT" && result?.policy === "ask" && result.conflict?.cells[0].code === "outside" &&
+    !store.waiters.length && store.state === "diskChanged" && store.diskSeen()?.text === p.text &&
+    store.savedGen < store.editGen && store.unsynced() && p.count("write") === 1 &&
+    (await kv.get(drafts.key))?.doc.cells[0].code === (same ? "x = 5" : "new snapshot"),
+    `#15983 concurrent save: answer both callers with the verified conflict (${same ? "same" : "new"} snapshot)`);
+  store.close();
+}
+// #15984: the first reconnect's verification cannot authorize a write
+// after a second reconnect or a change in write access alone.
+for (const access of ["read-only", "caps only", "writable", "read-only with poll"]) for (const code of [null, "OFFLINE", "AUTH_LAPSED", "ARCHIVED", ...delays]) {
+  const t = await writableStore(), { store, p, s, c, kv, drafts } = t;
+  p.fail.write = [{ err: { code: "ARCHIVED" } }];
+  store.markEdited();
+  const archived = await store.save(docOf("x = 2")).catch((e) => e.code);
+  const release = delayReply(p, "read", code);
+  reconnect(s, true);
+  const push = store.push().catch((e) => e);
+  const verifying = archived === "ARCHIVED" && p.count("read") === 2 && p.count("write") === 1;
+  if (access === "caps only") s.caps.write = false;
+  else reconnect(s, access === "writable");
+  if (access === "read-only with poll") await c.advance(0);
+  release(); await c.settle();
+  const writable = access === "writable";
+  const blocked = writable || ((await pending(c, push))?.refused && !store.waiters.length &&
+    store.state === "readOnly" && store.savedGen === 0 && store.unsynced() && p.count("write") === 1 &&
+    p.text === nb("x = 1") && (await kv.get(drafts.key))?.doc.cells[0].code === "x = 2");
+  if (!writable) reconnect(s, true);
+  await c.advance(7999);
+  const waited = !delays.includes(code) || p.count("write") === 1;
+  await c.advance(1);
+  ok(verifying && blocked && waited && (!writable || await pending(c, push) === undefined) &&
+    p.calls.filter((op) => op !== "versions").join() === "read,write,read,read,write" &&
+    p.text.includes('"x = 2"') && await cleanAfterSave(t), `#15984 ${access}, late ${code ?? "success"}: verify again with write access`);
+  store.close();
+}
+// #16579: the poll offers Reload while the only save is still on the wire.
+// Access may return before the old reply, even without a reconnect event.
+const lateReplies = [null, "OFFLINE", "AUTH_LAPSED", "ARCHIVED", ...delays];
+for (const access of ["after reply", "before reply", "caps only"]) {
+  for (const method of ["writeIfUnchanged", "read"]) for (const code of lateReplies) {
+    const { store, p, s, c, drafts, kv } = await writableStore();
+    if (method === "read") reconnect(s, true);
+    const release = delayReply(p, method, code);
+    store.markEdited();
+    const save = Promise.allSettled([store.save(docOf("discarded"))]);
+    if (access === "caps only") s.caps.write = false;
+    else reconnect(s, false);
+    p.edit(nb("outside")); await store.check();
+    const chosen = store.reload();
+    if (access === "before reply") reconnect(s, true);
+    if (access === "caps only") { s.caps.write = true; await store.check(); }
+    release(); await c.settle();
+    if (access === "after reply") reconnect(s, true);
+    await c.advance(60_000); await drafts.queue;
+    const sent = method === "read" ? 0 : 1;
+    ok(readOnlyRefusal((await pending(c, save))[0]) && chosen?.cells[0].code === "outside" &&
+      p.count("write") === sent && p.writes.length === (code ? 0 : sent) && p.text === nb("outside") &&
+      store.diskText === p.text && store.state === "clean" && !store.unsynced() && !store.waiters.length &&
+      !(await kv.get(drafts.key)), `#16579 Reload during ${method} ${code ?? "success"}, writable ${access}`);
+    store.close();
+  }
+}
+// #16580: a fresh push after sign-in sees the current access. A poll can
+// also observe the permission change before the failing reply arrives.
+for (const access of ["reconnect", "caps only", "poll before reply"]) {
+  const t = await writableStore(), { store, p, s, c, drafts, kv } = t;
+  const release = delayReply(p, "writeIfUnchanged", "AUTH_LAPSED");
+  store.markEdited();
+  const save = Promise.allSettled([store.save(docOf("mine"))]);
+  if (access === "poll before reply") { reconnect(s, false); await store.check(); }
+  release(); await c.settle();
+  const paused = store.paused;
+  if (access === "reconnect") reconnect(s, false);
+  if (access === "caps only") s.caps.write = false;
+  const push = await pending(c, Promise.allSettled([store.push()]));
+  await c.advance(60_000); await drafts.queue;
+  ok(paused === (access !== "poll before reply") && readOnlyRefusal((await pending(c, save))[0]) &&
+    readOnlyRefusal(push[0]) && push[0].reason.code !== "AUTH_LAPSED" && store.state === "readOnly" &&
+    !store.waiters.length && p.count("write") === 1 && !p.writes.length && (await kv.get(drafts.key))?.doc.cells[0].code === "mine",
+    `#16580 fresh push refuses read-only after AUTH_LAPSED (${access})`);
+  reconnect(s, true); await c.advance(60_000);
+  ok(p.writes.length === 1 && p.text.includes('"mine"') && await cleanAfterSave(t), `#16580 retained edit saves (${access})`);
+  store.close();
+}
+// A fresh push can also arrive during the retry, before a poll offers Reload.
+for (const method of ["read", "writeIfUnchanged"]) for (const code of lateReplies) {
+  const { store, p, s, c } = await writableStore();
+  p.fail.write = [{ err: { code: "AUTH_LAPSED" } }];
+  store.markEdited();
+  const save = Promise.allSettled([store.save(docOf("mine"))]);
+  await c.settle();
+  const release = delayReply(p, method, code);
+  reconnect(s, true); await c.settle();
+  reconnect(s, false);
+  const push = await pending(c, Promise.allSettled([store.push()]));
+  p.edit(nb("outside")); await store.check();
+  const chosen = store.reload();
+  release(); await c.settle();
+  reconnect(s, true); await c.advance(60_000);
+  ok(readOnlyRefusal((await pending(c, save))[0]) && readOnlyRefusal(push[0]) && push[0].reason.code !== "AUTH_LAPSED" &&
+    chosen?.cells[0].code === "outside" && p.text === nb("outside") && p.count("write") === (method === "read" ? 1 : 2) &&
+    !store.waiters.length && !store.unsynced(), `#16580 fresh push during retry, Reload before ${method} ${code ?? "success"}`);
+  store.close();
+}
+// #16582: B has no snapshot yet when access is lost. Only A can land.
+const retries = [["immediate"], ["poll", "read"], ["caps loss", "read"], ["Reload", "read"]];
+for (const method of ["read", "writeIfUnchanged"]) for (const code of lateReplies) retries.push(["reconnect", method, code]);
+for (const [during, method, code] of retries) {
+  const label = during === "reconnect" ? `late ${method} ${code ?? "success"}` : during;
+  const t = await writableStore(), { store, p, s, c, drafts, kv } = t;
+  p.fail.write = [{ err: { code: "AUTH_LAPSED" } }];
+  store.markEdited();
+  const a = Promise.allSettled([store.save(docOf("A"))]);
+  await c.settle();
+  store.markEdited();
+  if (during === "caps loss") { s.caps.write = false; await store.check(); }
+  else reconnect(s, false);
+  const release = method && delayReply(p, method, code);
+  reconnect(s, true);
+  const push = store.push().catch((e) => e.code);
+  const waiting = !release || await pending(c, push) === "pending";
+  if (release) {
+    if (during === "reconnect") reconnect(s, true);
+    if (during === "Reload") p.edit(nb("outside"));
+    await store.check();
+    if (during === "Reload") store.reload();
+    release(); await c.settle();
+  }
+  await c.advance(60_000); await drafts.queue;
+  const result = await pending(c, push);
+  const done = waiting && readOnlyRefusal((await pending(c, a))[0]) && !store.pending && !store.inflight && !store.waiters.length;
+  if (during === "Reload") {
+    ok(done && result === "CONFLICT" && p.count("write") === 1 && p.text === nb("outside") && !store.unsynced() &&
+      !(await kv.get(drafts.key)), "#16582 Reload during retry settles push without writing A");
+  } else {
+    ok(done && result === "UNSYNCED" && p.writes.length === 1 && p.text.includes('"A"') && store.savedGen === 1 &&
+      store.editGen === 2 && store.unsynced() && (await kv.get(drafts.key))?.editGen === 1,
+      `#16582 push settles UNSYNCED once A lands without B (${label})`);
+    const b = store.save(docOf("B")); await c.advance(MIN_GAP);
+    ok(await pending(c, b) === "saved" && p.writes.length === 2 && p.text.includes('"B"') && await cleanAfterSave(t),
+      `#16582 B can still be saved when submitted (${label})`);
+  }
+  store.close();
+}
+// #16583: access returns before the reply. No push to restart the save.
+for (const access of ["reconnect", "reconnect with poll", "caps only"]) {
+  for (const method of ["read", "writeIfUnchanged"]) for (const code of lateReplies) {
+    const t = await writableStore(), { store, p, s, c } = t;
+    const verify = method === "read";
+    if (verify) reconnect(s, true);
+    const release = delayReply(p, method, code);
+    store.markEdited();
+    const save = Promise.allSettled([store.save(docOf("mine"))]);
+    const sent = verify ? 0 : 1;
+    const started = p.count("read") === (verify ? 2 : 1) && p.count("write") === sent;
+    if (access === "caps only") {
+      s.caps.write = false; await store.check();
+      s.caps.write = true; await store.check();
+    } else {
+      reconnect(s, false);
+      reconnect(s, true);
+      if (access === "reconnect with poll") await store.check();
+    }
+    const reads = p.count("read");
+    release(); await c.settle();
+    await c.advance(7999);
+    const waited = !delays.includes(code) || (p.count("write") === sent && p.count("read") === reads);
+    await c.advance(1);
+    const retried = p.count("write") === (code ? sent + 1 : 1);
+    await c.advance(60_000);
+    ok(started && waited && retried && readOnlyRefusal((await pending(c, save))[0]) && !store.paused &&
+      (!verify || !code || p.count("read") >= 3) && p.writes.length === 1 && p.text.includes('"mine"') && await cleanAfterSave(t),
+      `#16583 late ${method} ${code ?? "success"} after ${access}`);
+    store.close();
+  }
+}
+// Losing access during verification does not excuse a new failure of the
+// subsequent write. That request started with access restored.
+{
+  const t = await writableStore(), { store, p, s, c } = t;
+  reconnect(s, true);
+  const release = delayReply(p, "read");
+  store.markEdited();
+  const save = Promise.allSettled([store.save(docOf("mine"))]);
+  s.caps.write = false; await store.check();
+  s.caps.write = true; await store.check();
+  p.fail.write = [{ err: { code: "AUTH_LAPSED" } }];
+  release(); await c.settle(); await c.advance(60_000);
+  const blocked = readOnlyRefusal((await pending(c, save))[0]) && store.paused && store.unsynced() &&
+    p.count("write") === 1 && !p.writes.length;
+  reconnect(s, true); await c.advance(60_000);
+  ok(blocked && p.writes.length === 1 && await cleanAfterSave(t), "#16583 a current lapse still waits for reconnect");
+  store.close();
+}
 // The session opens read-only and later becomes writable, without browser drafts.
 {
   const { store, p, s, c } = await open(undefined, { writes: true, write: false });

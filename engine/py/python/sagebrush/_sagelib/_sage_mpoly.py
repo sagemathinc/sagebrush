@@ -366,7 +366,8 @@ def MPolynomialRing(base, n=None, names=None, order="degrevlex"):
     return _RINGS[key]
 
 
-class MPolynomialRing_:
+from _parents import ParentMethods as _ParentMethods  # Sage's generic parent methods (defaults)
+class MPolynomialRing_(_ParentMethods):
     """A multivariate polynomial ring.
 
     EXAMPLES::
@@ -771,18 +772,33 @@ class MPolynomialRing_:
                 return x
             return _map_vars(x, self, convert=True)
         if isinstance(x, dict):
-            # exponents nonnegative integers, coefficients in the base (an
-            # exponent -1 printed as x, 3/2 became 1, 1/2 entered ZZ[x, y]:
-            # the systematic review's MUL-F1, F2)
+            from _sage_poly import _dict_coefficient, _dict_int
+            from _sage_rpoly import is_inexact_field
+            inexact = is_inexact_field(self._base)
             d = {}
             for e, c in x.items():
-                e = tuple(e) if isinstance(e, (tuple, list)) else (e,)
-                if len(e) != self._n or any(_F(t).denominator != 1 or t < 0 for t in e):
-                    raise ValueError("exponents must be %d nonnegative integers: %r" % (self._n, e))
-                c = dom._conv(c)
-                if self._base is _sa().ZZ and _F(c).denominator != 1:
-                    raise TypeError("no conversion of this rational to integer")
-                d[tuple(int(t) for t in e)] = c
+                c = _dict_coefficient(self._base, c)
+                # Exact rings discard zero terms before reading the key.
+                # Inexact rings convert every component, even beyond ngens.
+                if not inexact and not c:
+                    continue
+                if not isinstance(e, tuple) or (not inexact and len(e) != self._n):
+                    raise TypeError("tuple key must have same length as ngens")
+                e = tuple(_dict_int(t) for t in e)
+                if inexact and len(e) != self._n:
+                    if not c:
+                        continue
+                    if any(e[self._n:]):
+                        raise IndexError("tuple index out of range")
+                    e = e[:self._n] + (0,) * (self._n - len(e))
+                if c and any(t < 0 for t in e):
+                    raise OverflowError("can't convert negative value to unsigned long")
+                # In exact rings, terms coinciding after truncation drop
+                # out in pairs, irrespective of their nonzero coefficients.
+                if not inexact and e in d:
+                    del d[e]
+                else:
+                    d[e] = c if dom.generic else dom._conv(c)
             return MPolynomial(self, d)
         if isinstance(x, str):
             return _eval_string(self, x)
@@ -910,9 +926,14 @@ def _coerces_into(S, R):
     if S is B or S == B:
         return True
     names = list(R._names) if hasattr(R, "_names") else [R._name]
+    # a power or Laurent series ring: its elements are not polynomials, whatever its variable
+    if callable(getattr(S, "default_prec", None)) and hasattr(S, "_laurent"):
+        return False
     if hasattr(S, "_names") and hasattr(S, "_dom"):
         snames = list(S._names)
-    elif hasattr(S, "_name") and callable(getattr(S, "base_ring", None)) and callable(getattr(S, "gen", None)):
+    # (a ring in a variable, polynomial or series, not a field whose named generator is algebraic:
+    # GF(9, 'a'), QuadraticField(2, 'a'))
+    elif hasattr(S, "_name") and callable(getattr(S, "base_ring", None)) and callable(getattr(S, "gen", None)) and _ring_kind(S) not in ("ff", "nf"):
         snames = [S._name]
     else:
         return _base_coerces(S, B)
@@ -4243,7 +4264,7 @@ class MPolynomialIdeal:
         """
         if isinstance(base, MPolynomialRing_):
             # the target ring itself (it was taken as the coefficient ring:
-            # a nested ring in the old term order; astra's HUNT-E4A-1)
+            # a nested ring in the old term order; the correctness review's HUNT-E4A-1)
             return MPolynomialIdeal(base, [base(g) for g in self._gens])
         if "PolynomialRing" in type(base).__name__ or "olynomial" in str(base):
             raise NotImplementedError("change_ring of an ideal to %s is not available in sagebrush yet" % (base,))
@@ -4580,7 +4601,7 @@ class MPolynomialIdeal:
         if ring is not None and any("NumberField" in c.__name__ for c in type(ring).__mro__):
             # (the roots of each univariate step in a number field were not
             # found, so J.variety(QuadraticField(2)) was [], a wrong answer;
-            # astra's hunt at e4a9ce94)
+            # the correctness review's hunt at e4a9ce94)
             raise NotImplementedError("variety over %s is not available in sagebrush yet (over QQbar or AA, the points are exact)" % (ring,))
         if ring is not None and _algebraic_target(ring):
             # (numerical fields gave wrong points: the floating values of one
@@ -4643,7 +4664,7 @@ class MPolynomialIdeal:
         if R._base is not sa.QQ and R._base is not sa.ZZ:
             raise NotImplementedError("variety over %r of an ideal over %r is not available in sagebrush yet" % (ring, R._base))
         I = self if R._base is sa.QQ else MPolynomialIdeal(self._field_ring(), [self._field_ring()(g) for g in self._gens])
-        # (each cap is checked before the work it bounds: daybreak2's
+        # (each cap is checked before the work it bounds: the hardening review's
         # HARD-11A-1, where ideal([x^1000000 - 1, y]).variety(RR) took 8 s and
         # 1 GB before the point count was read)
         refuse = "variety over %r of an ideal with more than %d points is not available in sagebrush yet" % (ring, _VARIETY_MAX_POINTS)
@@ -4831,7 +4852,7 @@ def _numeric_points(g, rems, ring, kind):
     sa = _sa()
     gi = [int(x) for x in qb._primitive(g)]
     prec = int(ring.prec()) if hasattr(ring, "prec") else 53
-    # (checked before 2^-(prec+10) is built: daybreak2's HARD-11A-2)
+    # (checked before 2^-(prec+10) is built: the hardening review's HARD-11A-2)
     if prec * 30103 // 100000 + 20 > 20000:
         raise NotImplementedError("variety over %r: the points could not be evaluated to its precision within 20000 digits" % (ring,))
     eps = _F(1, 2 ** (prec + 10))
@@ -5155,7 +5176,7 @@ class QuotientRing_:
             return None
         # (a small cache on self only: at most _PUSHOUT_CACHE pairs, oldest
         # dropped first; an unbounded one on both parents kept every peer
-        # and every pushout alive, daybreak2's HARD-ACE-1)
+        # and every pushout alive, the hardening review's HARD-ACE-1)
         cache = self.__dict__.setdefault("_pushouts", {})
         hit = cache.get(id(Q))
         if hit is not None and hit[0] is Q:
@@ -5170,7 +5191,7 @@ class QuotientRing_:
             P = None
         else:
             # (with the names both quotients share: R/(x^2) and R/(y^2) named
-            # u, v meet in R/(x^2, y^2) named u, v, astra's CORR-3D3-1)
+            # u, v meet in R/(x^2, y^2) named u, v, the correctness review's CORR-3D3-1)
             P = QuotientRing_(R, J, list(self._show._names))
         while len(cache) >= _PUSHOUT_CACHE:
             del cache[next(iter(cache))]

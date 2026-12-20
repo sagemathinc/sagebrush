@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 
 // The shared finite-field core (lib/_sage_ffsub.py) under both front ends:
 // a cached Conway image is parent-neutral and rehomed per target
-// (sagebrush-astra's CORR-FFSHARED-1), Sage and Magma share ONE bounded image
+// (the correctness review's CORR-FFSHARED-1), Sage and Magma share ONE bounded image
 // LRU, every Sage hook (coercion, descent, pushout, Hom, hom, subfields)
 // calls the core's bounded functions, and refusals are in words.
 // test/ff_shared_cases.py; its .out was checked under CPython.
