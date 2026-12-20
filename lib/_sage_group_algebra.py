@@ -98,7 +98,9 @@ def _basis_keys(G):
         r = G(tuple(range(1, n+1)))
         step = n
         factors = []
-        for p, e in reversed(list(factor(n))):
+        primes = list(factor(n))
+        _guard(sum(int(p)*int(e) for p, e in primes)*(128 + 16*n), "Group basis transversals")
+        for p, e in reversed(primes):
             for _ in range(e):
                 step //= int(p)
                 factors.append([r**(-j*step) for j in range(p)])
@@ -122,12 +124,21 @@ def _basis_keys(G):
     else:
         yield from G
         return
-    from itertools import product
-    for word in product(*reversed(factors)):
-        g = word[0]
-        for h in word[1:]:
-            g = g*h
+    # pyjs itertools.product materializes every word before yielding.
+    # Advance the first transversal fastest and multiply in reverse order.
+    indices = [0]*len(factors)
+    while True:
+        g = factors[-1][indices[-1]]
+        for i in range(len(factors)-2, -1, -1):
+            g = g*factors[i][indices[i]]
         yield g
+        for i, reps in enumerate(factors):
+            indices[i] += 1
+            if indices[i] < len(reps):
+                break
+            indices[i] = 0
+        else:
+            return
 
 
 class _Family:
@@ -138,7 +149,9 @@ class _Family:
         if self._gens is not None:
             return list(range(len(self._gens)))
         if isinstance(self._A, _Center):
-            return set(range(self._A.dimension()))
+            n = int(self._A.dimension())
+            _guard(n*128, "Group algebra center basis keys")
+            return set(range(n))
         return self._A.group()
 
     def __iter__(self):
@@ -157,14 +170,18 @@ class _Family:
 
     __len__ = cardinality
 
-    def list(self):
+    def _check_size(self):
         _guard(int(self.cardinality())*(512 + 32*self._A._G._n), "Group algebra basis list")
+
+    def list(self):
+        self._check_size()
         return list(self)
 
     def __repr__(self):
         if self._gens is not None:
             return "Family " + repr(self._gens)
         if isinstance(self._A, _Center):
+            self._check_size()
             return "Finite family " + repr(dict(enumerate(self)))
         return "Lazy family (Term map from %s to %s(i))_{i in %s}" % (self.keys(), self._A, self.keys())
 
@@ -657,6 +674,7 @@ class _Center(_Algebra):
         return _CentralElement(self, d)
 
     def gens(self):
+        self.basis()._check_size()
         return tuple(self.basis())
 
     def an_element(self):

@@ -192,3 +192,29 @@ print(list(A.basis().keys()))
     "[(), (1,2), (1,3,2), (2,3), (1,2,3), (1,3)]", // current group iterator
   ].includes(keys));
 });
+
+test("a basis prefix is lazy and full families obey the heap budget (Sage 10.10)", () => {
+  const out = sage(`
+import itertools, _capacity
+A = SymmetricGroup(12).algebra(QQ)
+# Prevent an eager product regression from allocating 12! words in the test.
+def eager(*args):
+    raise AssertionError("unexpected eager product")
+itertools.product = eager
+print(list(itertools.islice(A.basis(), 4)))
+Z = SymmetricGroup(3).algebra(QQ).center()
+print((Z.basis().keys(), Z.basis(), Z.gens()))
+D = DihedralGroup(5).algebra(QQ)
+_capacity.heap_figure = lambda: 1024
+for f in [A.basis().list, Z.basis().keys, lambda: repr(Z.basis()), Z.gens, lambda: next(iter(D.basis()))]:
+    try:
+        f()
+    except MemoryError as exc:
+        print(type(exc).__name__)
+`);
+  assert.deepEqual(out.trim().split("\n"), [
+    "[(), (1,12,11,10,9,8,7,6,5,4,3,2), (1,2), (1,11,9,7,5,3)(2,12,10,8,6,4)]",
+    "({0, 1, 2}, Finite family {0: B[0], 1: B[1], 2: B[2]}, (B[0], B[1], B[2]))",
+    ...Array(5).fill("SagebrushMemoryError"),
+  ]);
+});
