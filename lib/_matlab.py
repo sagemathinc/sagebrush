@@ -14598,25 +14598,48 @@ class _MFile:
 class _ByteFile:
     """an open file as MATLAB has it: bytes (fread, fwrite), with the text functions' reads and writes (fgetl, fgets,
     fprintf) in UTF-8 over them; MATLAB opens every file in binary, its 't' changing only line endings on Windows"""
-    __slots__ = ("raw",)
+    __slots__ = ("raw", "eof")
 
     def __init__(self, raw):
         self.raw = raw
+        self.eof = False
 
     def write(self, s):
         return self.raw.write(s.encode("utf-8"))
 
-    def readline(self):
-        return self.raw.readline().decode("utf-8", "replace")
+    def readchar(self):
+        # (fgets and fread count UTF-8 characters, leaving the next byte for either kind of read)
+        b = self.raw.read(1)
+        if not b:
+            self.eof = True
+            return ""
+        lead = b[0]
+        more = 0 if lead < 0x80 else 1 if lead >> 5 == 6 else 2 if lead >> 4 == 14 else 3 if lead >> 3 == 30 else 0
+        b += self.raw.read(more)
+        if len(b) < more + 1:
+            self.eof = True
+        return b.decode("utf-8", "replace")
 
-    def read(self, n=-1):
-        return self.raw.read(n).decode("utf-8", "replace")
-
-    def tell(self):
-        return self.raw.tell()
+    def readline(self, n=None):
+        if n is None:
+            line = self.raw.readline()
+            if not line.endswith(b"\n"):
+                self.eof = True
+            return line.decode("utf-8", "replace")
+        chars = []
+        while len(chars) < n:
+            c = self.readchar()
+            if not c:
+                break
+            chars.append(c)
+            if c == "\n":
+                break
+        return "".join(chars)
 
     def seek(self, pos, whence=0):
-        return self.raw.seek(pos, whence)
+        p = self.raw.seek(pos, whence)
+        self.eof = False
+        return p
 
     def close(self):
         self.raw.close()
@@ -14715,20 +14738,21 @@ def fgetl_(fid):
 
 
 @_bs("fgets")
-def fgets_(fid, *n):
-    line = _fh(fid).readline()
+def fgets_(fid, n=None):
+    fh = _fh(fid)
+    if n is not None:
+        n = _int_arg(n, "character count")
+        if n < 0:
+            raise _err("fgets: the character count must be nonnegative.")
+        if n == 0:
+            return Char("")
+    line = fh.readline(n)
     return Char(line) if line else -1.0
 
 
 @_bs("feof")
 def feof_(fid):
-    fh = _fh(fid)
-    pos = fh.tell()
-    c = fh.read(1)
-    if not c:
-        return True
-    fh.seek(pos)
-    return False
+    return _fh(fid).eof
 
 
 @_bs("frewind")

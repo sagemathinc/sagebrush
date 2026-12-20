@@ -62,12 +62,23 @@ def fread_(nargout, fid, size=None, precision=None, skip=None, machinefmt=None):
     if h is None:
         raise _err("Invalid file identifier.  Use fopen to generate a valid file identifier.", "MATLAB:FileIO:InvalidFid")
     import struct
-    # (fread(fid, precision): the precision in sizeA's place, as fread(fid, '*char') is written)
-    if size is not None and _istext(size):
-        size, precision = None, size
+    # (sizeA and skip can each be omitted: a leading precision and a trailing machine format are text)
+    if _istext(size):
+        if machinefmt is not None:
+            raise _err("Too many input arguments.", "MATLAB:TooManyInputs")
+        size, precision, skip, machinefmt = None, size, precision, skip
+    if _istext(skip) and machinefmt is None:
+        skip, machinefmt = None, skip
     code, nbytes, cls, ocls = _precision(precision)
-    big = h.big if machinefmt is None else _text(machinefmt).lower() in ("b", "ieee-be", "ieee-be.l64")
+    big = h.big
+    if machinefmt is not None:
+        fmt = _text(machinefmt).lower()
+        big = fmt in ("b", "ieee-be", "s", "ieee-be.l64")
+        if not big and fmt not in ("n", "native", "l", "ieee-le", "a", "ieee-le.l64"):
+            raise _err("Invalid machine format.", "MATLAB:fread:InvalidMachineFormat")
     gap = 0 if skip is None or _numel(skip) == 0 else _int_arg(skip)
+    if gap < 0:
+        raise _err("fread: the number of bytes to skip must be nonnegative.")
     shape = None
     if size is None:
         want = None
@@ -89,17 +100,15 @@ def fread_(nargout, fid, size=None, precision=None, skip=None, machinefmt=None):
     if cls == "char" and not gap:
         # (characters in UTF-8: as many as asked for, each of its bytes)
         while want is None or len(vals) < want:
-            b = raw.read(1)
-            if not b:
+            c = h.fh.readchar()
+            if not c:
                 break
-            lead = b[0]
-            more = 0 if lead < 0x80 else 1 if lead >> 5 == 6 else 2 if lead >> 4 == 14 else 3 if lead >> 3 == 30 else 0
-            b += raw.read(more)
-            vals.extend(ord(c) for c in b.decode("utf-8", "replace"))
+            vals.extend(ord(ch) for ch in c)
         want = len(vals) if want is None else want
     while want is None or len(vals) < want:
         b = raw.read(nbytes)
         if len(b) < nbytes:
+            h.fh.eof = True
             break
         vals.append(struct.unpack((">" if big else "<") + code, b)[0])
         if keep32:
@@ -609,10 +618,11 @@ def readmatrix_(filename, *args):
         raise _err("readmatrix: spreadsheet files are not supported in Sagebrush; save the sheet as a .csv file.")
     try:
         with open(name, "rb") as fh:
-            text = fh.read().decode("utf-8", "replace")
+            text = fh.read().decode("utf-8-sig", "replace")
     except OSError:
         raise _err("Unable to find or open '%s'. Check the path and filename or file permissions." % name, "MATLAB:textio:textio:FileNotFound")
-    lines = [l for l in text.splitlines() if l.strip()]
+    # (NumHeaderLines counts physical lines, even blank ones, before delimiter detection)
+    lines = [l for l in text.splitlines()[header:] if l.strip()]
 
     def split(l, d):
         """the line's fields: double-quoted fields may hold the delimiter (a doubled quote is a quote in one)"""
@@ -669,7 +679,8 @@ def readmatrix_(filename, *args):
             if sum(1 for x in v if x is not None) * 2 >= len(v):
                 break
             header += 1
-    rows = [nums(l) for l in lines[header:]]
+        lines = lines[header:]
+    rows = [nums(l) for l in lines]
     width = max([0] + [len(r) for r in rows])
     M = np.full((len(rows), width), np.nan)
     for i, r in enumerate(rows):
