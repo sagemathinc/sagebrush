@@ -1,0 +1,44 @@
+ellipse (Graphics object consisting of 1 graphics primitive, Ellipse centered at (0.0, 1.0) with radii (3.0, 2.0) and angle 0.0, 1.0, (-3.0, 3.0, -1.0, 3.0))
+rotated (Graphics object consisting of 1 graphics primitive, Ellipse centered at (1.0, 2.0) with radii (3.0, 1.0) and angle 0.7853981633974483, 1.0, (-1.236068, 3.236068, -0.236068, 4.236068))
+3D ellipse NotImplementedError plotting ellipse in 3D is not implemented
+3D arc NotImplementedError
+bad ellipse ValueError both radii must be positive
+arc (Graphics object consisting of 1 graphics primitive, Arc with center (1.0,1.0) radii (2.0,2.0) angle 0.0 inside the sector (0.0,1.5707963267948966), 1.0, (1.0, 3.0, 1.0, 3.0))
+ellipse arc (Graphics object consisting of 1 graphics primitive, Arc with center (0.0,0.0) radii (3.0,2.0) angle 1.5707963267948966 inside the sector (1.5707963267948966,3.141592653589793), 1.0, (-2.0, 0.0, -3.0, 0.0))
+sector extent (1.414214, 2.0, 0.0, 0.707107)
+bad radius ValueError the radii must be positive real numbers
+bad sector ValueError the sector must consist of two angles
+bins (Graphics object consisting of 1 graphics primitive, Histogram defined by a data list of size 6, 'automatic', (1.0, 8.0, 0.0, 3.0))
+edges (Graphics object consisting of 1 graphics primitive, Histogram defined by a data list of size 6, 'automatic', (1.0, 8.0, 0.0, 2.0))
+density (1.0, 8.0, 0.0, 0.285714)
+groups Histogram defined by 2 data lists
+group bounds (0.0, 5.0, 0.0, 2.0)
+cumulative (1.0, 8.0, 0.0, 3.0)
+scatter (Graphics object consisting of 1 graphics primitive, Scatter plot graphics primitive on 3 data points, 'automatic', (1.0, 4.0, 3.0, 7.0))
+scatter empty Graphics object consisting of 0 graphics primitives
+marker 36
+step (Graphics object consisting of 1 graphics primitive, [([0.0, 1.0, 1.0, 2.0, 2.0], [1.0, 1.0, 3.0, 3.0, 2.0])])
+gaps (Graphics object consisting of 2 graphics primitives, [([0.0, 1.0], [1.0, 1.0]), ([1.0, 2.0], [3.0, 3.0])])
+short (Graphics object consisting of 0 graphics primitives, Graphics object consisting of 0 graphics primitives)
+list y (Graphics object consisting of 1 graphics primitive, 'semilogy', 10, Point set defined by 4 point(s), [0.0, 1.0, 2.0, 3.0])
+list x (Graphics object consisting of 1 graphics primitive, 'semilogx', 10, Line defined by 2 points, [1.0, 10.0])
+list xy (Graphics object consisting of 1 graphics primitive, 'loglog', 2, Point set defined by 2 point(s), [1.0, 2.0])
+xy (Graphics object consisting of 1 graphics primitive, 'loglog', 10, Line defined by 3 points, [1.0, 3.16228, 10.0])
+x (Graphics object consisting of 1 graphics primitive, 'semilogx', 10, Line defined by 3 points, [1.0, 10.0, 100.0])
+y (Graphics object consisting of 1 graphics primitive, 'semilogy', 10, Line defined by 3 points, [0.0, 2.0, 4.0])
+domain ValueError math domain error
+bars (Graphics object consisting of 1 graphics primitive, BarChart defined by a 4 datalist, 'automatic', (0.0, 4.0, 0.0, 3.0))
+disk (Graphics object consisting of 1 graphics primitive, Disk defined by (0.0,1.0) with r=2.0 spanning (0.0, 1.5707963267948966) radians, 1.0, (-2.0, 2.0, -1.0, 3.0))
+point edge red
+faceted True
+label Text 'hi' at the point (1.0,2.0)
+axis label True
+polygon 4
+fill [Polygon defined by 3 points, Line defined by 3 points]
+fill edge 0
+region [ContourPlot defined by a 9 x 11 data grid]
+border [ContourPlot defined by a 100 x 100 data grid, ContourPlot defined by a 100 x 100 data grid]
+implicit levels [ContourPlot defined by a 13 x 17 data grid]
+implicit fill [ContourPlot defined by a 15 x 15 data grid, ContourPlot defined by a 15 x 15 data grid]
+implicit curves [ContourPlot defined by a 15 x 15 data grid]
+equations TypeError unable to convert [x == 1, y == 1] to a symbolic expression

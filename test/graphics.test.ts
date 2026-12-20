@@ -494,3 +494,77 @@ g.pixel_size(u)
   // (each: the fast mapping is map()'s, the circles and the pixels are the per-point ones, and some point clamped)
   assert.deepEqual(out.trim().split("\n"), Array(4).fill("True True True True"));
 });
+
+test("Sage extras: a rotated ellipse, an open elliptical sector and a disk outline", () => {
+  const [ellipse, arc, disk] = cli("--sage", "-c", `
+for g in [ellipse((0,0),2,1,angle=pi/2,fill=True,facecolor='red',edgecolor='green'),
+          arc((0,0),2,1,sector=(0,pi/4),color='red',xmin=0,xmax=2,ymin=0,ymax=2),
+          disk((0,1),2,(0,pi/2),fill=False,thickness=2)]:
+    print(g._svg(axes=False).replace(chr(10), ""))
+`).trim().split("\n");
+  assert.match(ellipse, /data-xr="-1.0 1.0" data-yr="-2.0 2.0"/);
+  assert.match(ellipse, /Z" fill="red" stroke="green"/);
+  // The 45-degree ray intersects x^2/4 + y^2 = 1 at x = y = 2/sqrt(5).
+  const [, left, top, width, height] = /data-box="(\S+) (\S+) (\S+) ([^"]+)"/.exec(arc)!.map(Number);
+  const [, x, y] = /L([\d.]+) ([\d.]+)" fill="none" stroke="red"/.exec(arc)!.map(Number);
+  assert.ok(Math.abs(x - left - width / Math.sqrt(5)) < 0.01);
+  assert.ok(Math.abs(y - top - height * (1 - 1 / Math.sqrt(5))) < 0.01);
+  assert.match(disk, /M239.5 231L458.5 231L.*239.5 12Z" fill="none" stroke="blue" stroke-width="3"/);
+});
+
+test("Sage extras: histogram bins, bar widths, scatter markers and horizontal steps", () => {
+  const [bins, edges, bars, scatter, step, gaps] = cli("--sage", "-c", `
+data = [1,1,2,3,5,8]
+v = [(0,1),(1,3),(2,2)]
+for g in [histogram(data,bins=4), histogram(data,bins=[1,2,4,8]), bar_chart([1,3,2]),
+          scatter_plot([(1,4),(2,3),(4,7)]), plot_step_function(v), plot_step_function(v,vertical_lines=False)]:
+    print(g._svg(axes=False).replace(chr(10), ""))
+`).trim().split("\n");
+  const sizes = (svg: string) => [...svg.matchAll(/<rect [^>]*width="([\d.]+)" height="([\d.]+)" fill=/g)]
+    .map(m => [+m[1], +m[2]]);
+  assert.deepEqual(sizes(bins), [[152.5, 458], [152.5, 152.67], [152.5, 152.67], [152.5, 152.67]]);
+  assert.deepEqual(sizes(edges), [[87.14, 458], [174.29, 458], [348.57, 458]]);
+  assert.deepEqual(sizes(bars).map(r => r[1]), [152.67, 458, 305.33, 0]);
+  assert.equal(scatter.match(/<circle [^>]*r="4.91" fill="#fec7b8" stroke="black"/g)?.length, 3);
+  assert.match(step, /d="M12 470L317 470L317 12L622 12L622 241"/);
+  assert.deepEqual(gaps.match(/d="M[^"]+"/g), ['d="M12 470L317 470"', 'd="M317 12L622 12"']);
+});
+
+test("Sage extras: logarithmic axes and spacing", () => {
+  const out = cli("--sage", "-c", `
+K = dict(randomize=False,plot_points=3,adaptive_recursion=0)
+pts = [(1,1),(10,10),(100,100)]
+for g in [list_plot_semilogx(pts),list_plot_semilogy([2,4,8,16],base=2),list_plot_loglog(pts),
+          plot_semilogx(x,(x,1,100),**K),plot_semilogy(2^x,(x,0,4),**K),plot_loglog(x^3,(x,1,100),**K)]:
+    print(g._svg(axes=False).replace(chr(10), ""))
+`).trim().split("\n");
+  assert.deepEqual(out.map(s => [s.includes('data-xlog="1"'), s.includes('data-ylog="1"')]),
+    [[true, false], [false, true], [true, true], [true, false], [false, true], [true, true]]);
+  assert.deepEqual([...out[1].matchAll(/cy="([\d.]+)"/g)].map(m => +m[1]), [470, 317.33, 164.67, 12]);
+  assert.match(out[5], /d="M12 470L317 241L622 12"/);
+  const ticks = cli("--sage", "-c", "print(list_plot_semilogy([1,3,9,27],base=3)._svg())");
+  assert.match(ticks, />3<\/text>.*>9<\/text>.*>27<\/text>/s);
+  assert.match(cli("--sage", "-c", `
+try: histogram([1,2], bins=10^12)
+except MemoryError as e: print(type(e).__name__)
+`), /SagebrushMemoryError/);
+});
+
+test("Sage extras: marker edges, axes fractions, outlines, fill and contour layers", () => {
+  const [point, text, polygon, fill, curves, region] = cli("--sage", "-c", `
+y = var("y")
+for g in [point((1,1),markeredgecolor="red",marker="s"),
+          text("hi",(0.25,0.75),axis_coords=True,xmin=0,xmax=100,ymin=0,ymax=100),
+          polygon([(0,0),(1,0),(1,1)],fill=False,edgecolor='red'),
+          parametric_plot((x,x^2),(x,0,1),fill=True,plot_points=3,adaptive_recursion=0,randomize=False),
+          implicit_plot(x*y,(x,-2,2),(y,-2,2),contours=[-1,0,1],plot_points=(17,13),color="red"),
+          region_plot(x>y,(x,-2,2),(y,-2,2),bordercol="red",plot_points=7)]:
+    print(g._svg(axes=False).replace(chr(10), ""))
+`).trim().split("\n");
+  assert.match(point, /<rect [^>]*fill="blue" stroke="red"/);
+  assert.match(text, /<text x="164.5" y="126.5"/);
+  assert.match(polygon, /Z" fill="none" stroke="blue"/);
+  assert.match(fill, /Z" fill="#808080" fill-opacity="0.5".*stroke="blue"/);
+  assert.equal(curves.match(/stroke="red"/g)?.length, 3);
+  assert.match(region, /fill="blue".*stroke="red"/);
+});

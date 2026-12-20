@@ -2831,6 +2831,17 @@ class Panel:
             labs = [rich(x) for x in _strfmt_labels(strfmt, every)]
             return [(t, x) for t, x in zip(every, labs) if lo * (1 - 1e-9) <= t <= hi * (1 + 1e-9)]
         if log:
+            base = float(self.options.get(axis + "base", 10))
+            if base != 10:
+                if not math.isfinite(base) or base <= 1:
+                    raise ValueError("the logarithm base must be greater than 1")
+                a = math.ceil(math.log(lo) / math.log(base) - 1e-9)
+                b = math.floor(math.log(hi) / math.log(base) + 1e-9)
+                # Select powers at the requested tick density, even for bases near 1.
+                stride = max(1, math.ceil((b - a) / target))
+                pos = [base ** k for k in range(a, b + 1, stride)]
+                self._majors[axis] = pos
+                return [(v, _num(v)) for v in pos]
             t = _log_ticks(lo, hi)
             if len(t) >= 2:
                 # (every major tick: the decades just outside the view too, as matplotlib's LogLocator gives them)

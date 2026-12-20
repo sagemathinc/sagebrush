@@ -73,6 +73,8 @@ __all__ = [
     # graphics
     "Graphics", "plot", "parametric_plot", "polar_plot", "list_plot", "line", "line2d", "point",
     "points", "point2d", "text", "polygon", "polygon2d", "circle", "disk", "arrow", "arrow2d",
+    "ellipse", "arc", "histogram", "scatter_plot", "plot_step_function",
+    "list_plot_loglog", "list_plot_semilogx", "list_plot_semilogy", "plot_loglog", "plot_semilogx", "plot_semilogy",
     "bar_chart", "show", "graphics_array", "animate", "Animation",
     "Graphics3d", "plot3d", "parametric_plot3d", "implicit_plot3d", "spherical_plot3d",
     "cylindrical_plot3d", "revolution_plot3d", "sphere", "point3d", "line3d", "text3d", "arrow3d",

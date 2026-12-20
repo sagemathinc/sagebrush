@@ -1,0 +1,79 @@
+# Generated from ../test_plot_extras.sage by Sage's preparser (run_cpython.py --regen).
+_sage_const_0 = Integer(0); _sage_const_6 = Integer(6); _sage_const_1 = Integer(1); _sage_const_3 = Integer(3); _sage_const_2 = Integer(2); _sage_const_4 = Integer(4); _sage_const_5 = Integer(5); _sage_const_8 = Integer(8); _sage_const_7 = Integer(7); _sage_const_36 = Integer(36); _sage_const_16 = Integer(16); _sage_const_10 = Integer(10); _sage_const_100 = Integer(100); _sage_const_30 = Integer(30); _sage_const_11 = Integer(11); _sage_const_9 = Integer(9); _sage_const_17 = Integer(17); _sage_const_13 = Integer(13); _sage_const_15 = Integer(15)# Sage 10.10. Check the primitive and its data as well as the Graphics count.
+import sys
+sys.tracebacklimit = int(_sage_const_0 )
+x = var("x")
+
+def row(label, fn):
+    try:
+        print(label, fn())
+    except Exception as e:
+        print(label, (type(e).__name__ + " " + str(e)).rstrip())
+
+def shape(g):
+    return g, g[_sage_const_0 ], g.aspect_ratio(), bounds(g)
+
+def bounds(g):
+    box = g.get_minmax_data()
+    return tuple(round(float(box[k]), _sage_const_6 ) + float(_sage_const_0 ) for k in ('xmin','xmax','ymin','ymax'))
+
+def coords(g):
+    return [(list(p.xdata), list(p.ydata)) for p in g]
+
+row("ellipse", lambda: shape(ellipse((_sage_const_0 ,_sage_const_1 ),_sage_const_3 ,_sage_const_2 )))
+row("rotated", lambda: shape(ellipse((_sage_const_1 ,_sage_const_2 ),_sage_const_3 ,_sage_const_1 ,angle=pi/_sage_const_4 ,fill=True)))
+row("3D ellipse", lambda: ellipse((_sage_const_0 ,_sage_const_0 ,_sage_const_0 ),_sage_const_2 ,_sage_const_1 ))
+row("3D arc", lambda: arc((_sage_const_0 ,_sage_const_0 ,_sage_const_0 ),_sage_const_2 ))
+row("bad ellipse", lambda: ellipse((_sage_const_0 ,_sage_const_0 ),_sage_const_0 ,_sage_const_1 ))
+row("arc", lambda: shape(arc((_sage_const_1 ,_sage_const_1 ),_sage_const_2 ,sector=(_sage_const_0 ,pi/_sage_const_2 ))))
+row("ellipse arc", lambda: shape(arc((_sage_const_0 ,_sage_const_0 ),_sage_const_3 ,_sage_const_2 ,angle=pi/_sage_const_2 ,sector=(pi,pi/_sage_const_2 ))))
+row("sector extent", lambda: bounds(arc((_sage_const_0 ,_sage_const_0 ),_sage_const_2 ,_sage_const_1 ,sector=(_sage_const_0 ,pi/_sage_const_4 ))))
+row("bad radius", lambda: arc((_sage_const_0 ,_sage_const_0 ),-_sage_const_1 ))
+row("bad sector", lambda: arc((_sage_const_0 ,_sage_const_0 ),_sage_const_2 ,sector=(_sage_const_0 ,)))
+
+sample = [_sage_const_1 ,_sage_const_1 ,_sage_const_2 ,_sage_const_3 ,_sage_const_5 ,_sage_const_8 ]
+row("bins", lambda: shape(histogram(sample,bins=_sage_const_4 )))
+row("edges", lambda: shape(histogram(sample,bins=[_sage_const_1 ,_sage_const_2 ,_sage_const_4 ,_sage_const_8 ])))
+row("density", lambda: bounds(histogram(sample,bins=_sage_const_4 ,density=True)))
+row("groups", lambda: histogram([[_sage_const_1 ,_sage_const_2 ],[_sage_const_3 ,_sage_const_4 ]],bins=_sage_const_2 )[_sage_const_0 ])
+row("group bounds", lambda: bounds(histogram([[_sage_const_1 ,_sage_const_2 ,_sage_const_3 ],[_sage_const_3 ,_sage_const_4 ,_sage_const_5 ]],bins=_sage_const_2 )))
+row("cumulative", lambda: bounds(histogram(sample,bins=_sage_const_4 ,cumulative=True)))
+row("scatter", lambda: shape(scatter_plot([(_sage_const_1 ,_sage_const_4 ),(_sage_const_2 ,_sage_const_3 ),(_sage_const_4 ,_sage_const_7 )])))
+row("scatter empty", lambda: scatter_plot([]))
+row("marker", lambda: scatter_plot([(_sage_const_1 ,_sage_const_1 )],markersize=_sage_const_36 )[_sage_const_0 ].options()['markersize'])
+
+steps = [(_sage_const_2 ,_sage_const_2 ),(_sage_const_0 ,_sage_const_1 ),(_sage_const_1 ,_sage_const_3 )]
+row("step", lambda: (plot_step_function(steps), coords(plot_step_function(steps))))
+row("gaps", lambda: (plot_step_function(steps,vertical_lines=False), coords(plot_step_function(steps,vertical_lines=False))))
+row("short", lambda: (plot_step_function([]),plot_step_function([(_sage_const_1 ,_sage_const_3 )])))
+
+def scales(g):
+    return g, g._extra_kwds['scale'], g._extra_kwds['base'], g[_sage_const_0 ], [round(float(v), _sage_const_5 ) for v in g[_sage_const_0 ].xdata]
+
+K = dict(plot_points=_sage_const_3 , adaptive_recursion=_sage_const_0 , randomize=False)
+row("list y", lambda: scales(list_plot_semilogy([_sage_const_2 ,_sage_const_4 ,_sage_const_8 ,_sage_const_16 ])))
+row("list x", lambda: scales(list_plot_semilogx([(_sage_const_1 ,_sage_const_2 ),(_sage_const_10 ,_sage_const_3 )],plotjoined=True)))
+row("list xy", lambda: scales(list_plot_loglog([(_sage_const_1 ,_sage_const_2 ),(_sage_const_2 ,_sage_const_4 )],base=_sage_const_2 )))
+row("xy", lambda: scales(plot_loglog(x**_sage_const_3 ,(x,_sage_const_1 ,_sage_const_10 ),**K)))
+row("x", lambda: scales(plot_semilogx(x,(x,_sage_const_1 ,_sage_const_100 ),**K)))
+row("y", lambda: scales(plot_semilogy(_sage_const_2 **x,(x,_sage_const_0 ,_sage_const_4 ),**K)))
+row("domain", lambda: plot_semilogx(x,(x,_sage_const_0 ,_sage_const_1 )))
+
+row("bars", lambda: shape(bar_chart([_sage_const_1 ,_sage_const_3 ,_sage_const_2 ])))
+row("disk", lambda: shape(disk((_sage_const_0 ,_sage_const_1 ),_sage_const_2 ,(_sage_const_0 ,pi/_sage_const_2 ),fill=False,thickness=_sage_const_2 )))
+row("point edge", lambda: point((_sage_const_1 ,_sage_const_2 ),markeredgecolor='red')[_sage_const_0 ].options()['markeredgecolor'])
+row("faceted", lambda: point((_sage_const_1 ,_sage_const_2 ),faceted=True)[_sage_const_0 ].options()['faceted'])
+row("label", lambda: text("hi",(_sage_const_1 ,_sage_const_2 ),axis_coords=True,rotation=_sage_const_30 )[_sage_const_0 ])
+row("axis label", lambda: text("hi",(_sage_const_1 ,_sage_const_2 ),axis_coords=True)[_sage_const_0 ].options()['axis_coords'])
+row("polygon", lambda: polygon([(_sage_const_0 ,_sage_const_0 ),(_sage_const_1 ,_sage_const_0 ),(_sage_const_1 ,_sage_const_1 )],fill=False,edgecolor='red',zorder=_sage_const_4 )[_sage_const_0 ].options()['zorder'])
+row("fill", lambda: list(parametric_plot((x,x**_sage_const_2 ),(x,_sage_const_0 ,_sage_const_1 ),fill=True,**K)))
+row("fill edge", lambda: parametric_plot((x,x**_sage_const_2 ),(x,_sage_const_0 ,_sage_const_1 ),fill=True,**K)[_sage_const_0 ].options()['thickness'])
+
+y = var('y')
+X, Y = (x,-_sage_const_2 ,_sage_const_2 ), (y,-_sage_const_2 ,_sage_const_2 )
+row("region", lambda: list(region_plot([x>_sage_const_0 ,y<_sage_const_0 ],X,Y,plot_points=(_sage_const_11 ,_sage_const_9 ))))
+row("border", lambda: list(region_plot(x>_sage_const_3 ,X,Y,bordercol='red')))
+row("implicit levels", lambda: list(implicit_plot(x*y,X,Y,contours=[-_sage_const_1 ,_sage_const_0 ,_sage_const_1 ],plot_points=(_sage_const_17 ,_sage_const_13 ))))
+row("implicit fill", lambda: list(implicit_plot(x*y,X,Y,fill=True,plot_points=_sage_const_15 )))
+row("implicit curves", lambda: list(implicit_plot((x**_sage_const_2 +y**_sage_const_2 -_sage_const_1 )*(x-y),X,Y,plot_points=_sage_const_15 )))
+row("equations", lambda: implicit_plot([x==_sage_const_1 ,y==_sage_const_1 ],X,Y))

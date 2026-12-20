@@ -616,26 +616,24 @@ def density_plot(f, xrange, yrange, plot_points=25, cmap="gray", **options):
 def implicit_plot(f, xrange, yrange, plot_points=150, contours=(0,), color="blue", linewidth=None, fill=False, **options):
     """The curve f(x, y) = 0 (or lhs == rhs): implicit_plot(x^2 + y^2 == 1, (x, -2, 2), (y, -2, 2))."""
     gopts, p = _split(options)
+    if isinstance(f, (list, tuple)):
+        raise TypeError("unable to convert %s to a symbolic expression" % (f,))
     if hasattr(f, "is_relational") and f.is_relational():
         f = f.lhs() - f.rhs()
+    width = linewidth if linewidth is not None else p.pop("thickness", 1)
+    style = p.pop("linestyle", "-")
+    if not fill:
+        gopts.setdefault("axes", False)
+        g = contour_plot(f, xrange, yrange, plot_points=plot_points, fill=False, contours=contours,
+                         color=color, linewidths=float(width) * 1.5, linestyles=style, **gopts)
+        if p.get("legend_label"):
+            g[0].options.update(legend_label=p["legend_label"], color=color)
+        return g
     xn, xa, xb = _rng(xrange, "x")
     yn, ya, yb = _rng(yrange, "y")
     F = _fn(f, [xn, yn])
-    n = max(4, int(plot_points if not isinstance(plot_points, (list, tuple)) else plot_points[0]))
-    xs, ys, vals = _sample(F, xa, xb, ya, yb, n)
-    prims = []
-    if fill:
-        polys, cols = _bands(xs, ys, vals, [0.0], [to_color(p.pop("fillcolor", color), "blue"), None])
-        prims.append(Patches(polys, cols, what="region f < 0", bbox=(xa, xb, ya, yb), alpha=0.4))
-    th = float(linewidth if linewidth is not None else p.pop("thickness", 1)) * 1.5
-    for lev in contours if isinstance(contours, (list, tuple)) else (contours,):
-        lx, ly = _isolines(xs, ys, vals, float(lev))
-        if lx:
-            prims.append(Line(lx, ly, color=to_color(color, "blue"), thickness=th,
-                              linestyle=p.pop("linestyle", "-"), legend_label=p.pop("legend_label", None)))
-    if not prims:
-        prims.append(Patches([], [], what="no curve in the range", bbox=(xa, xb, ya, yb)))
-    return Graphics(prims, **_frame_opts(gopts, (xa, xb, ya, yb)))
+    return _region(lambda x, y: -F(x, y), (xa, xb, ya, yb), plot_points, gopts, "region f < 0",
+                   p.get("fillcolor", color), None, color, width, style, p.get("alpha", 1))
 
 
 def _condition(c, names):
@@ -666,15 +664,26 @@ def region_plot(f, xrange, yrange, plot_points=100, incol="blue", outcol=None, b
     xn, xa, xb = _rng(xrange, "x")
     yn, ya, yb = _rng(yrange, "y")
     G = _condition(f, [xn, yn])
-    n = max(4, int(plot_points if not isinstance(plot_points, (list, tuple)) else plot_points[0]))
-    xs, ys, vals = _sample(G, xa, xb, ya, yb, n)
-    prims = [_filled(xs, ys, vals, [0.0], [to_color(outcol) if outcol else None, to_color(incol, "blue")],
-                     "region where %s" % (f,), (xa, xb, ya, yb), alpha if alpha != 1 else None)]
-    if bordercol or borderwidth:
+    return _region(G, (xa, xb, ya, yb), plot_points, gopts, "region where %s" % (f,),
+                   incol, outcol, bordercol, borderwidth, p.get("borderstyle"), alpha)
+
+
+def _region(G, box, plot_points, gopts, what, incol, outcol, bordercol, borderwidth, borderstyle, alpha):
+    # Fill and optional boundary are separate contour primitives on the same grid,
+    # even when the boundary misses the window.
+    nx, ny = _grid_shape(plot_points, *box)
+    xs, ys, vals = _sample(G, *box, nx - 1, ny - 1)
+    layer = _filled(xs, ys, vals, [0.0], [to_color(outcol) if outcol else None, to_color(incol, "blue")],
+                    what, box, alpha if alpha != 1 else None)
+    prims = [_ContourPlot(nx, ny, box, [layer])]
+    if any(v is not None for v in (bordercol, borderwidth, borderstyle)):
         lx, ly = _isolines(xs, ys, vals, 0.0)
-        if lx:
-            prims.append(Line(lx, ly, color=to_color(bordercol, "black"), thickness=float(borderwidth or 1) * 1.5))
-    return Graphics(prims, **_frame_opts(gopts, (xa, xb, ya, yb)))
+        layers = [Line(lx, ly, color=to_color(bordercol, "black"), thickness=float(borderwidth or 1) * 1.5,
+                       linestyle=borderstyle or "-")] if lx else []
+        prims.append(_ContourPlot(nx, ny, box, layers))
+    gopts.setdefault("frame", False)
+    gopts.setdefault("axes", True)
+    return Graphics(prims, **_frame_opts(gopts, box))
 
 
 def plot_vector_field(f_g, xrange, yrange, plot_points=20, color="blue", **options):

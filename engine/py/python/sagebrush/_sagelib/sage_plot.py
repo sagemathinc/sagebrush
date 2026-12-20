@@ -13,11 +13,13 @@ from _graphics import (InlineFigure as _InlineFigure, Panel, Line, Points, Polyg
 
 __all__ = ["Graphics", "plot", "parametric_plot", "polar_plot", "list_plot", "line", "line2d",
            "point", "points", "point2d", "text", "polygon", "polygon2d", "circle", "disk",
+           "ellipse", "arc", "histogram", "scatter_plot", "plot_step_function",
+           "list_plot_loglog", "list_plot_semilogx", "list_plot_semilogy", "plot_loglog", "plot_semilogx", "plot_semilogy",
            "arrow", "arrow2d", "bar_chart", "show", "graphics_array", "animate", "Animation"]
 
 # Options of a whole picture (the rest belong to its primitives).
 GRAPHICS_OPTIONS = {"title", "axes_labels", "xmin", "xmax", "ymin", "ymax", "aspect_ratio",
-                    "gridlines", "frame", "axes", "legend_loc", "figsize", "scale", "ticks",
+                    "gridlines", "frame", "axes", "legend_loc", "figsize", "scale", "base", "ticks",
                     "tick_formatter", "fontsize", "show_legend", "dpi", "transparent", "fit_aspect"}
 
 
@@ -68,6 +70,10 @@ class Graphics(_InlineFigure):
         self._getters = {}
         self._extra = {}
         self._set(options)
+
+    @property
+    def _extra_kwds(self):
+        return self._options
 
     def _set(self, options):
         for k, v in options.items():
@@ -241,13 +247,13 @@ class Graphics(_InlineFigure):
             {'xmax': 2.0, 'xmin': 0.0, 'ymax': 3.0, 'ymin': 0.0}
         """
         bb = Panel(self._primitives).data_bbox()
-        lines = [q._minmax() for q in self._primitives if isinstance(q, Line)]
-        if any(lines):
+        if any(hasattr(q, "_minmax") for q in self._primitives):
             # (a line's extent is Sage's, its infinities and NaNs included;
             # the primitives' extents are combined in their order, as Sage's
             # min and max are)
-            boxes = [b for b in ((q._minmax() if isinstance(q, Line) else q.bbox()) for q in self._primitives) if b]
-            bb = tuple(f(v for v in (b[i] for b in boxes) if v is not None) for i, f in enumerate((min, max, min, max)))
+            boxes = [b for b in (getattr(q, "_minmax", q.bbox)() for q in self._primitives) if b]
+            if boxes:
+                bb = tuple(f(v for v in (b[i] for b in boxes) if v is not None) for i, f in enumerate((min, max, min, max)))
         if not bb:
             # (as Sage: an empty Graphics is -1..1, integers)
             return {"xmin": -1, "xmax": 1, "ymin": -1, "ymax": 1}
@@ -312,6 +318,9 @@ class Graphics(_InlineFigure):
             p["xscale"] = "log"
         if sc in ("loglog", "semilogy"):
             p["yscale"] = "log"
+        if "base" in o:
+            base = o["base"]
+            p["xbase"], p["ybase"] = base if isinstance(base, (list, tuple)) else (base, base)
         t = o.get("ticks")
         if t:
             xt, yt = (list(t) + [None, None])[:2]
@@ -729,6 +738,8 @@ def _sampled(f, a, b, p, log=False, y_of=None):
     if log:
         # (sampled in log x, the excluded points too, as Sage, which then
         # splits the curve at none of them)
+        if a <= 0 or b <= 0:
+            raise ValueError("math domain error")
         g = lambda t: f(math.exp(t))
         a, b = math.log(a), math.log(b)
         extra = [math.log(v) for v in extra if v > 0]
@@ -953,7 +964,8 @@ def parametric_plot(funcs, *args, **options):
     prims = []
     if fill is not None and fill is not False and good:
         # (the region the curve encloses)
-        prims.append(Polygon([q[1] for q in good], [q[2] for q in good], color=fillcolor or lo["color"], alpha=fillalpha))
+        prims.append(Polygon([q[1] for q in good], [q[2] for q in good], color=fillcolor or (0.5, 0.5, 0.5),
+                             alpha=fillalpha, thickness=0))
     prims += _piece_lines(_pieces(good, cuts), lo)
     # (Sage's parametric plots have aspect ratio 1.0, W42; with one log axis
     # it is 'automatic', as Sage's)
@@ -1091,6 +1103,64 @@ def list_plot(data, plotjoined=False, **options):
     return point(pts, **options)
 
 
+def list_plot_loglog(data, plotjoined=False, **kwds):
+    """Like list_plot, with both axes on a logarithmic scale."""
+    kwds.setdefault("base", 10)
+    kwds["scale"] = "loglog"
+    return list_plot(data, plotjoined, **kwds)
+
+
+def list_plot_semilogx(data, plotjoined=False, **kwds):
+    """Like list_plot, with the x axis on a logarithmic scale."""
+    kwds.setdefault("base", 10)
+    kwds["scale"] = "semilogx"
+    return list_plot(data, plotjoined, **kwds)
+
+
+def list_plot_semilogy(data, plotjoined=False, **kwds):
+    """Like list_plot, with the y axis on a logarithmic scale."""
+    kwds.setdefault("base", 10)
+    kwds["scale"] = "semilogy"
+    return list_plot(data, plotjoined, **kwds)
+
+
+def plot_loglog(funcs, *args, **kwds):
+    """Like plot, with both axes on a logarithmic scale."""
+    kwds.setdefault("base", 10)
+    kwds["scale"] = "loglog"
+    return plot(funcs, *args, **kwds)
+
+
+def plot_semilogx(funcs, *args, **kwds):
+    """Like plot, with the x axis on a logarithmic scale."""
+    kwds.setdefault("base", 10)
+    kwds["scale"] = "semilogx"
+    return plot(funcs, *args, **kwds)
+
+
+def plot_semilogy(funcs, *args, **kwds):
+    """Like plot, with the y axis on a logarithmic scale."""
+    kwds.setdefault("base", 10)
+    kwds["scale"] = "semilogy"
+    return plot(funcs, *args, **kwds)
+
+
+def plot_step_function(v, vertical_lines=True, **kwds):
+    """Draw sorted (x, y) samples, holding each value until the next x."""
+    pts = sorted(v)
+    if len(pts) < 2:
+        return Graphics()
+    if vertical_lines:
+        path = [pts[0]]
+        for x, y in pts[1:]:
+            path.extend([(x, path[-1][1]), (x, y)])
+        return line2d(path, **kwds)
+    gopts, p = _split(kwds)
+    style = _line_options(p)
+    return Graphics([Line([float(x), float(u)], [float(y), float(y)], **style)
+                     for (x, y), (u, _) in zip(pts, pts[1:])], **gopts)
+
+
 def line2d(points, **options):
     """A line through the points in the plane (their coordinates floats).
 
@@ -1140,6 +1210,34 @@ def line(points, **options):
     return line2d(pts, **options)
 
 
+class _PointSet(Points):
+    def __repr__(self):
+        return "Point set defined by %d point(s)" % len(self.xs)
+
+
+class _ScatterPlot(Points):
+    def __repr__(self):
+        return "Scatter plot graphics primitive on %d data points" % len(self.xs)
+
+
+def scatter_plot(datalist, **options):
+    """Plot the first two columns as markers with separate face and edge colors."""
+    pts = _listed(datalist)
+    gopts, p = _split(options)
+    if not pts:
+        return Graphics([], **gopts)
+    if not _seq(pts[0]):
+        raise IndexError("too many indices for array: array is 1-dimensional, but 2 were indexed")
+    p.setdefault("facecolor", "#fec7b8")
+    p.setdefault("edgecolor", "black")
+    p.setdefault("marker", "o")
+    p.setdefault("markersize", 50)
+    p.setdefault("zorder", 5)
+    p["color"] = p["facecolor"]
+    p["size"] = math.sqrt(float(p["markersize"])) * 50 / 72
+    return _g(_ScatterPlot([q[0] for q in pts], [q[1] for q in pts], **p), gopts)
+
+
 def point(points, **options):
     """point((1, 2)) or point([(0, 0), (1, 1)], size=30, color='red')
 
@@ -1171,10 +1269,19 @@ def point(points, **options):
     size = p.pop("size", p.pop("pointsize", 10))
     o = {"color": _color(p), "size": math.sqrt(float(size)) * 0.9, "marker": p.pop("marker", "o"),
          "alpha": p.pop("alpha", None), "legend_label": p.pop("legend_label", None)}
-    return Graphics([Points([q[0] for q in pts], [q[1] for q in pts], **o)], **gopts)
+    o["faceted"] = p.get("faceted", False)
+    o["markeredgecolor"] = p.get("markeredgecolor")
+    o["edgecolor"] = o["markeredgecolor"] or (o["color"] if o["faceted"] else None)
+    o["zorder"] = p.get("zorder")
+    return _g(_PointSet([q[0] for q in pts], [q[1] for q in pts], **o), gopts)
 
 
 points = point2d = point
+
+
+class _SageText(Text):
+    def __repr__(self):
+        return "Text '%s' at the point (%s,%s)" % (self.string, self.x, self.y)
 
 
 def text(string, xy, **options):
@@ -1204,7 +1311,10 @@ def text(string, xy, **options):
          "horizontal_alignment": p.pop("horizontal_alignment", "center"),
          "vertical_alignment": p.pop("vertical_alignment", "center"), "rotation": p.pop("rotation", 0),
          "background_color": p.pop("background_color", None)}
-    T = Text(_label(string), xy[0], xy[1], **o)
+    o["axis_coords"] = p.get("axis_coords", False)
+    if o["axis_coords"]:
+        o["coords"] = "axes fraction"
+    T = _SageText(_label(string), xy[0], xy[1], **o)
     # (its fontsize is in points, drawn at 100 dpi as Sage's figures are:
     # 40 was drawn 40 px high on the 640 px canvas, 72% of Sage's)
     T._px_per_size = 100 / 72
@@ -1260,7 +1370,8 @@ def polygon(points, **options):
          "legend_label": p.pop("legend_label", None)}
     if "linestyle" in p:
         o["linestyle"] = p.pop("linestyle")
-    if not o["fill"] and o["edgecolor"] is None:
+    o["zorder"] = p.get("zorder")
+    if not o["fill"]:
         # (an unfilled polygon is its outline, in its color, as in Sage: it
         # was drawn with no stroke at all, W11)
         o["edgecolor"] = o["color"]
@@ -1311,6 +1422,100 @@ def _arc(center, r, a, b, n=120):
     return [(cx + r * math.cos(a + (b - a) * i / n), cy + r * math.sin(a + (b - a) * i / n)) for i in range(n + 1)]
 
 
+class _Ellipse(Polygon):
+    def __repr__(self):
+        return "Ellipse centered at %s with radii %s and angle %s" % (self.center, self.radii, self.angle)
+
+
+class _Arc(Line):
+    def _minmax(self):
+        # Sage reports the extent in parameter angles, but draws the arc
+        # between the actual rays. Keep the renderer's box for the latter.
+        a, b = self.sector
+        if a == b or b - a >= 2 * math.pi:
+            a, b = 0, 2 * math.pi
+        xs, ys = _ellipse_points(self.center, self.radii, self.angle, a, b)
+        return min(xs), max(xs), min(ys), max(ys)
+
+    def __repr__(self):
+        return ("Arc with center (%s,%s) radii (%s,%s) angle %s inside the sector (%s,%s)"
+                % (self.center + self.radii + (self.angle,) + self.sector))
+
+
+def _ellipse_points(center, radii, angle, start, end):
+    # Include the stationary points of both rotated coordinates so the
+    # bounding box does not depend on the angular sampling step.
+    x, y = center
+    a, b = radii
+    c, s = math.cos(angle), math.sin(angle)
+    ts = [start + (end - start) * i / 120 for i in range(121)]
+    for t in (math.atan2(-b*s, a*c), math.atan2(b*c, a*s)):
+        for u in (t, t + math.pi):
+            v = start + (u - start) % (2 * math.pi)
+            if start < v < end:
+                ts.append(v)
+    xs, ys = [], []
+    for t in sorted(ts):
+        u, v = a * math.cos(t), b * math.sin(t)
+        xs.append(x + u*c - v*s)
+        ys.append(y + u*s + v*c)
+    return xs, ys
+
+
+def _round_shape(prim, gopts):
+    if gopts.get("scale") not in ("semilogx", "semilogy"):
+        gopts.setdefault("aspect_ratio", 1.0)
+    return _g(prim, gopts)
+
+
+def ellipse(center, r1, r2, angle=0, **options):
+    """An ellipse with semiaxes r1, r2, rotated counterclockwise in radians."""
+    if len(center) == 3:
+        raise NotImplementedError("plotting ellipse in 3D is not implemented")
+    center, radii = tuple(map(float, center)), (float(r1), float(r2))
+    if min(radii) <= 0:
+        raise ValueError("both radii must be positive")
+    angle = float(angle) % (2 * math.pi)
+    xs, ys = _ellipse_points(center, radii, angle, 0, 2 * math.pi)
+    gopts, p = _split(options)
+    color = _color(p, None)
+    prim = _Ellipse(xs, ys, fill=p.get("fill", False), color=color or p.get("facecolor", "blue"),
+                    edgecolor=color or p.get("edgecolor", "blue"), thickness=float(p.get("thickness", 1)) * 1.5,
+                    alpha=p.get("alpha"), edge_alpha=p.get("alpha"), linestyle=p.get("linestyle", "-"),
+                    zorder=p.get("zorder", 5), legend_label=p.get("legend_label"))
+    prim.center, prim.radii, prim.angle = center, radii, angle
+    return _round_shape(prim, gopts)
+
+
+def arc(center, r1, r2=None, angle=0.0, sector=(0.0, 2 * math.pi), **options):
+    """The open arc of a circle or rotated ellipse between two angles in radians."""
+    if len(center) == 3:
+        raise NotImplementedError
+    center = tuple(map(float, center))
+    a, b = float(r1), float(r1 if r2 is None else r2)
+    if min(a, b) <= 0:
+        raise ValueError("the radii must be positive real numbers")
+    if len(sector) != 2:
+        raise ValueError("the sector must consist of two angles")
+    start, end = sorted(map(float, sector))
+    angle = float(angle)
+    # The sector specifies rays in the ellipse's local frame. Convert
+    # their angles to the parameter of (a cos(t), b sin(t)).
+    u, v = (math.atan2(a * math.sin(t), b * math.cos(t)) for t in (start, end))
+    span = (end - start) % (2 * math.pi)
+    v = u + ((v - u) % (2 * math.pi) if span else 2 * math.pi)
+    xs, ys = _ellipse_points(center, (a, b), angle, u, v)
+    gopts, p = _split(options)
+    prim = _Arc(xs, ys, zorder=p.get("zorder", 5), **_line_options(p))
+    prim.center, prim.radii, prim.angle, prim.sector = center, (a, b), angle, (start, end)
+    return _round_shape(prim, gopts)
+
+
+class _Disk(Polygon):
+    def __repr__(self):
+        return "Disk defined by (%s,%s) with r=%s spanning %s radians" % (self.center + (self.radius, self.angle))
+
+
 def circle(center, radius, **options):
     """circle((0, 0), 1, color='red', fill=False)
 
@@ -1339,13 +1544,20 @@ def disk(center, radius, angle=(0, 2 * math.pi), **options):
         Graphics object consisting of 1 graphics primitive
     """
     gopts, p = _split(options)
-    gopts.setdefault("aspect_ratio", 1.0)
-    a, b = float(angle[0]), float(angle[1])
-    pts = _arc(center, float(radius), a, b)
-    if (b - a) < 2 * math.pi - 1e-9:
-        pts = [(float(center[0]), float(center[1]))] + pts
-    o = {"color": _color(p), "alpha": p.pop("alpha", None), "legend_label": p.pop("legend_label", None)}
-    return Graphics([Polygon([q[0] for q in pts], [q[1] for q in pts], **o)], **gopts)
+    x, y = map(float, center)
+    a, b = map(float, angle)
+    r = float(radius)
+    span = (b - a) % (2 * math.pi) or 2 * math.pi
+    pts = _arc((x, y), r, a, a + span)
+    if span < 2 * math.pi:
+        pts.insert(0, (x, y))
+    color = _color(p)
+    prim = _Disk([q[0] for q in pts], [q[1] for q in pts], color=color, edgecolor=color,
+                 fill=p.get("fill", True), thickness=float(p.get("thickness", 0)) * 1.5,
+                 alpha=p.get("alpha"), edge_alpha=p.get("alpha"), legend_label=p.get("legend_label"),
+                 data_bbox=(x-r, x+r, y-r, y+r))
+    prim.center, prim.radius, prim.angle = (x, y), r, (a, b)
+    return _round_shape(prim, gopts)
 
 
 def arrow(tailpoint, headpoint, **options):
@@ -1368,6 +1580,105 @@ def arrow(tailpoint, headpoint, **options):
 arrow2d = arrow
 
 
+class _Histogram(Rects):
+    def _minmax(self):
+        return self.extent
+
+    def __repr__(self):
+        if self.datasets:
+            return "Histogram defined by %d data lists" % self.datasets
+        return "Histogram defined by a data list of size %d" % self.count
+
+
+def histogram(datalist, **options):
+    """A histogram of one or more samples, with a bin count or explicit bin edges."""
+    import numpy as np
+    gopts, p = _split(options)
+    data = _listed(datalist)
+    nested = bool(data) and _seq(data[0])
+    groups = data if nested else [data]
+    groups = [list(map(float, group)) for group in groups]
+    n = len(groups)
+    bins = p.setdefault("bins", 10)
+    if p.get("histtype", "bar") != "bar" or p.get("stacked"):
+        raise NotImplementedError("histogram supports unstacked bars")
+    interval = None
+    if _seq(bins):
+        edges = list(map(float, bins))
+        if len(edges) < 2 or any(b < a for a, b in zip(edges, edges[1:])):
+            raise ValueError("`bins` must increase monotonically, when an array")
+        _admit_samples((len(edges) - 1) * n)
+    else:
+        import operator
+        count = operator.index(bins)
+        if count < 1:
+            raise ValueError("`bins` must be positive, when an integer")
+        _admit_samples(count * n)
+        interval = p.get("range")
+        if interval is not None:
+            interval = tuple(map(float, interval))
+            if interval[0] > interval[1]:
+                raise ValueError("max must be larger than min in range parameter.")
+        if n > 1:
+            _, edges = np.histogram([v for group in groups for v in group], bins=count, range=interval)
+            edges = edges.tolist()
+        else:
+            edges = count
+    shifts = {"mid": 0, "left": -0.5, "right": 0.5}
+    if p.setdefault("align", "mid") not in shifts:
+        raise ValueError("align must be 'left', 'mid' or 'right'")
+    shift = shifts[p["align"]]
+    weights = p.get("weights")
+    rects, colors = [], []
+    peak = 0
+    from _graphics import to_color
+    for i, group in enumerate(groups):
+        w = weights if weights is None or n == 1 else weights[i]
+        if w is not None and len(w) != len(group):
+            raise ValueError("weights should have the same shape as x")
+        heights, boundaries = np.histogram(group, bins=edges, weights=w, density=p.get("density", False),
+                                           range=interval if isinstance(edges, int) else None)
+        edges, heights = boundaries.tolist(), heights.tolist()
+        # The reported height is the peak before accumulation. For a
+        # list of datasets Sage measures each sample in its own range,
+        # while the picture uses shared edges and side-by-side bars.
+        if n > 1 and interval is None and not _seq(bins):
+            counts, _ = np.histogram(group, bins=count, weights=w, density=p.get("density", False))
+            peak = max(peak, max(counts.tolist()))
+        else:
+            peak = max(peak, max(heights))
+        cumulative = p.get("cumulative")
+        if cumulative:
+            if p.get("density"):
+                heights = [h * (b - a) for h, a, b in zip(heights, edges, edges[1:])]
+            total = 0
+            order = range(len(heights))
+            for j in (reversed(order) if cumulative < 0 else order):
+                total += heights[j]
+                heights[j] = total
+        color = p.get("color", TAB10[i % len(TAB10)])
+        if n > 1 and isinstance(color, list):
+            color = color[i]
+        for a, b, h in zip(edges, edges[1:], heights):
+            width = (b - a) * (1 if n == 1 else 0.8) / n
+            left = a + (0.5 + shift) * (b - a) + (i - n / 2) * width
+            rects.append((left, 0, width, h))
+            colors.append(to_color(color))
+    p.setdefault("edgecolor", "black")
+    prim = _Histogram(rects, colors=colors, **p)
+    prim.datasets, prim.count = n if nested else None, len(data)
+    prim.extent = (min(0, edges[0]) if nested else edges[0], edges[-1], 0, peak)
+    return _g(prim, gopts)
+
+
+class _BarChart(Rects):
+    def _minmax(self):
+        return (0, len(self.rects), min(self.values), max(self.values)) if self.rects else None
+
+    def __repr__(self):
+        return "BarChart defined by a %d datalist" % len(self.rects)
+
+
 def bar_chart(datalist, width=0.5, **options):
     """A bar chart of a list of values.
 
@@ -1377,10 +1688,16 @@ def bar_chart(datalist, width=0.5, **options):
         Graphics object consisting of 1 graphics primitive
     """
     gopts, p = _split(options)
+    # Sage adds a trailing zero to a three-element data list.
+    datalist = list(datalist)
+    if len(datalist) == 3:
+        datalist.append(0)
     rects = [(i - width / 2, 0, width, float(v)) if v >= 0 else (i - width / 2, float(v), width, -float(v))
              for i, v in enumerate(datalist)]
     o = {"color": _color(p), "legend_label": p.pop("legend_label", None)}
-    return Graphics([Rects(rects, **o)], **gopts)
+    prim = _BarChart(rects, width=width, **o)
+    prim.values = datalist
+    return _g(prim, gopts)
 
 
 class GraphicsArray(_InlineFigure):

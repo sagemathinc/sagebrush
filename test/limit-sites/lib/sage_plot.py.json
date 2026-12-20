@@ -29,6 +29,16 @@
   "owner": "plotting (graphics extent and range keywords)",
   "reason": "xmax/max as plot range keywords and Python's min/max of data, not caps"
  },
+ "lib/sage_plot.py :: Graphics.get_minmax_data :: boxes = [b for b in (getattr(q, \"_minmax\", q.bbox)() for q in self._primitives) if b] #0": {
+  "class": "none",
+  "owner": "Sage graphics",
+  "reason": "Select the data bounds reported by a primitive."
+ },
+ "lib/sage_plot.py :: Graphics.get_minmax_data :: if any(hasattr(q, \"_minmax\") for q in self._primitives): #0": {
+  "class": "none",
+  "owner": "Sage graphics",
+  "reason": "Select the data bounds reported by a primitive."
+ },
  "lib/sage_plot.py :: Graphics.get_minmax_data :: return {\"xmin\": -1, \"xmax\": 1, \"ymin\": -1, \"ymax\": 1} #0": {
   "class": "none",
   "owner": "Sage graphics",
@@ -98,6 +108,26 @@
   "class": "none",
   "owner": "Sage graphics",
   "reason": "The coordinate options set the frame bounds."
+ },
+ "lib/sage_plot.py :: arc :: raise NotImplementedError #0": {
+  "class": "coverage",
+  "owner": "Sage graphics",
+  "reason": "Sage 10.10 rejects a 3D center for this 2D primitive."
+ },
+ "lib/sage_plot.py :: ellipse :: raise NotImplementedError(\"plotting ellipse in 3D is not implemented\") #0": {
+  "class": "coverage",
+  "owner": "Sage graphics",
+  "reason": "Sage 10.10 rejects a 3D center for this 2D primitive."
+ },
+ "lib/sage_plot.py :: histogram :: raise NotImplementedError(\"histogram supports unstacked bars\") #0": {
+  "class": "coverage",
+  "owner": "Sage graphics",
+  "reason": "The histogram renderer draws unstacked bars only."
+ },
+ "lib/sage_plot.py :: histogram :: raise ValueError(\"max must be larger than min in range parameter.\") #0": {
+  "class": "none",
+  "owner": "Sage graphics",
+  "reason": "The histogram range endpoints must be in increasing order."
  },
  "lib/sage_plot.py :: line :: sage: line([(0, 1), (2, float('nan'))]).get_minmax_data() #0": {
   "class": "none",
