@@ -73,3 +73,64 @@ for K in (QQbar, AA):
     show("algebraic basis", lambda: J.groebner_basis())
     show("algebraic point", lambda: J.variety()[0][r])
     show("algebraic coefficient", lambda: S.ideal(r-K(2).sqrt(), s, t).groebner_basis()[0](K(2).sqrt(), 0, 0) == 0)
+
+# Active variables determine the coefficient field and the polynomial parent.
+R = QQ['u,v']
+u, v = R.gens()
+show("absent", lambda: ((2^53+1)*v)(u=CDF(1))(1,1)-2^53)
+show("absent parent", lambda: v.subs(u=CDF(3)).parent())
+show("present", lambda: (u*v+1)(u=CDF(3)))
+T = QQ['a,b']
+def mixed(w):
+    g = (u+v).subs(u=CDF(1), v=w)
+    return g, g.parent()
+show("mixed parent", lambda: mixed(T.gen()))
+show("univariate parent", lambda: mixed(QQ['w'].gen()))
+show("mixed product", lambda: (u*v).subs(u=CDF(2), v=T.gen(1)))
+import contextlib, io
+def point_count():
+    S = CDF['a,b']
+    a, b = S.gens()
+    # Ignore the reference's diagnostic about the choice of solver.
+    with contextlib.redirect_stdout(io.StringIO()):
+        pts = S.ideal(a^2-2, b-a).variety()
+    return len(pts), sorted([p[a].real() > 0 for p in pts]), all(p[b].parent() == CDF for p in pts)
+show("double points", point_count)
+
+for K in (ZZ, AA, QQbar):
+    a = PolynomialRing(K, 'a,b').gen()
+    show("base order", lambda: ((a^2).reduce([a+1, a^2]), a.reduce([a+1, a+2])))
+show("nonmonic", lambda: (u^2).reduce([u+1, 2*u+1]))
+show("denominators", lambda: [(u^k).reduce([2*u+1, 3*u+1]) for k in [1,2,3,4]])
+show("content", lambda: (u^2).reduce([u+1, 2*u+4]))
+show("tail priority", lambda: (v^3+u^2).reduce([u+1, 2*u+1]))
+show("sequence", lambda: u.reduce(R.ideal(u+1,u+2).gens()))
+show("foreign saturation", lambda: R.ideal(u).saturation(T.gen()))
+show("foreign ideal", lambda: R.ideal(u).saturation(T.ideal(T.gen())))
+def error_type(fn):
+    try:
+        return fn()
+    except Exception as e:
+        return type(e).__name__
+for w in (QQ['u'].gen(), SR.var('u')):
+    show("foreign variable", lambda: (error_type(lambda: (u^2+v).resultant(u+1,w)), error_type(lambda: (u^2+v).derivative(w))))
+show("leading variable", lambda: ((u^2+v).resultant(u+1,u+v), (u^2+v).derivative(v^2+u)))
+J, Z = R.ideal(u,v), R.ideal(0)
+show("zero products", lambda: ((J*Z).gens(), (Z*J).gens(), (R.ideal(0,u)*R.ideal(v,0)).gens()))
+show("ring products", lambda: ((QQ['u'].gen()*R).gens(), (GF(5)['u,v'].gen()*R).gens()))
+show("prime scalar", lambda: (GF(5)(2)*GF(5)['u,v']).gens())
+for K in (QQ, AA, QQbar):
+    S = K['a,b']
+    a,b = S.gens()
+    show("unit points", lambda: S.ideal(1).variety())
+    show("point order", lambda: [p[a] for p in S.ideal(a^2-1,b).variety()])
+    if K != QQ:
+        show("symbolic coefficient", lambda: SR(K(2).sqrt()*a))
+        show("symbolic square", lambda: bool(SR(K(2).sqrt()*a)^2 == 2*SR.var('a')^2))
+C = CDF['u']
+show("no roots", lambda: C(R(0)).roots())
+show("double roots", lambda: [m for z,m in C((u-1)^2).roots()])
+show("zero roots", lambda: [m for z,m in C(u^2*(u-1)^2).roots()])
+show("distinct doubles", lambda: len(C((u-1)^2).roots(multiplicities=False)))
+show("lift residues", lambda: ((GF(7)['v'].gen()+4)*R).gens())
+show("radical generators", lambda: R.ideal(u-v^2,v^3-1).radical().gens())

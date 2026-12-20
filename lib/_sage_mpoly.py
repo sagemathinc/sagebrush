@@ -685,6 +685,8 @@ class MPolynomialRing_(_ParentMethods):
             Ideal (x^2, y) of Multivariate Polynomial Ring in x, y over Rational Field
             sage: ((3*x + 1)*R).gens(), (R*(x, y)).gens()
             ([3*x + 1], [x, y])
+            sage: (QQ['x'].gen()*R).gens(), (R.ideal(x,y)*R.ideal(0)).gens()
+            ([x], [0])
         """
         if len(gens) == 1 and isinstance(gens[0], (list, tuple)):
             gens = gens[0]
@@ -692,7 +694,12 @@ class MPolynomialRing_(_ParentMethods):
 
     def __rmul__(self, gens):
         # f*R and (f, g)*R, on either side
-        if isinstance(gens, (MPolynomial, list, tuple, int, _F)):
+        import _sage_ff
+        import _sage_poly
+        if self._base is _sa().QQ and isinstance(gens, _sage_ff.IntegerMod):
+            return self.ideal(int(gens))
+        if isinstance(gens, (MPolynomial, _sage_poly.Polynomial, _sage_ff.Polynomial_ff,
+                             _sage_ff.IntegerMod, _sage_ff.FiniteFieldElement, list, tuple, int, _F)):
             return self.ideal(gens)
         return NotImplemented
 
@@ -829,8 +836,9 @@ class MPolynomialRing_(_ParentMethods):
                 _admit_conversion(len(cs), self)
                 i = self._names.index(name)
                 d = {}
+                lift = self._base is _sa().QQ and hasattr(x, "base_ring") and _is_prime_field(x.base_ring())
                 for k, c in enumerate(cs):
-                    c = dom._conv(c)
+                    c = dom._conv(int(c) if lift else c)
                     if (c if dom.generic else c != 0):
                         e = [0] * self._n
                         e[i] = k
@@ -994,11 +1002,14 @@ def _map_vars(f, R, convert=False):
     # list search per name was quadratic: adding zero ideals over rings of
     # 24000 variables took 11 s, the review's HARD-38C-1)
     pos = {n: i for i, n in enumerate(R._names)}
+    # An explicit conversion can lift prime-field residues to QQ. Mixed
+    # arithmetic (convert=False) must not acquire that coercion.
+    coeff = int if convert and S._dom.p is not None and R._base is _sa().QQ else S._dom._out
     if convert and not all(n in pos for n in S._names) and S._n <= R._n:
         d = {}
         for e, c in f._d.items():
             t = tuple(e) + (0,) * (R._n - S._n)
-            d[t] = R._dom._add(d.get(t, R._dom.zero), R._dom._conv(S._dom._out(c)))
+            d[t] = R._dom._add(d.get(t, R._dom.zero), R._dom._conv(coeff(c)))
         return MPolynomial(R, _integral(R, d))
     idx = []
     for k, name in enumerate(S._names):
@@ -1014,7 +1025,7 @@ def _map_vars(f, R, convert=False):
         for k, v in enumerate(e):
             if v:
                 t[idx[k]] += v
-        d[tuple(t)] = R._dom._add(d.get(tuple(t), R._dom.zero), R._dom._conv(S._dom._out(c)))
+        d[tuple(t)] = R._dom._add(d.get(tuple(t), R._dom.zero), R._dom._conv(coeff(c)))
     return MPolynomial(R, _integral(R, d))
 
 
@@ -1831,6 +1842,10 @@ class MPolynomial:
             sage: R.<x,y> = QQ[]; f = x^2 + x*y
             sage: f.subs(x=1), f.subs({y: x}), f.subs(x=y + 1)
             (y + 1, 2*x^2, 2*y^2 + 3*y + 1)
+            sage: ((2^53+1)*y)(x=CDF(1))(1,1) - 2^53
+            1
+            sage: (x+y).subs(x=CDF(1), y=QQ['s,t'].gen())
+            s + 1.0
         """
         R = self._ring
         vals = list(R.gens())
@@ -1839,12 +1854,6 @@ class MPolynomial:
                 vals[R._var_index(k)] = v
         for k, v in kwds.items():
             vals[R._var_index(k)] = v
-        # A partial substitution by a complex double leaves a polynomial
-        # over CDF in the remaining variables.
-        if (R._base is _sa().QQ or R._base is _sa().ZZ) and any(
-                type(v).__name__ == "ComplexDoubleElement" for v in vals):
-            S = R.change_ring(_sa().CDF)
-            return _evaluate(S(self), [S(v) if isinstance(v, MPolynomial) else v for v in vals])
         return _evaluate(self, vals)
 
     substitute = subs
@@ -1899,9 +1908,9 @@ class MPolynomial:
             else:
                 return self
         for v in seq:
-            if isinstance(v, MPolynomial) and v._ring != R:
+            if not isinstance(v, MPolynomial) or v._ring != R:
                 raise TypeError("provided variable is not in same ring as self")
-            f = _partial_derivative(f, R._var_index(v))
+            f = _partial_derivative(f, _leading_variable(v))
         return f
 
     diff = differentiate = derivative
@@ -2140,12 +2149,18 @@ class MPolynomial:
             x + 1
             sage: x.reduce([x+1, x+2]), x.reduce([x+2, x+1])
             (-2, -1)
+            sage: (x^2).reduce([x+1, 2*x+1]), x.reduce(R.ideal(x+1, x+2).gens())
+            (1/2, -2)
+            sage: a = ZZ['a,b'].gen(); (a^2).reduce([a+1, a^2])
+            1
         """
         if isinstance(I, MPolynomialIdeal):
             return I.reduce(self)
         G = [self._coerce(g) for g in I]
         G = [g for g in G if g._d]
-        if isinstance(I, PolynomialSequence) or len(G) < 2:
+        # Generator sequences and plain lists follow the same rules.
+        # Generic coefficient fields use the supplied order throughout.
+        if self._ring._dom.generic or len(G) < 2:
             return _divide(self, G, False)[1]
         # Sage 10.10 uses increasing leading monomials for the tail.
         # For equal leads the second divisor precedes the first. While
@@ -2157,10 +2172,20 @@ class MPolynomial:
             ranked.append((self._ring._key(e), e not in seen, g))
             seen.add(e)
         G = [g for _, _, g in sorted(ranked, key=lambda t: t[:2])]
+        if self._ring._base is _sa().ZZ:
+            return _divide(self, G, False)[1]
         head = sorted(range(len(G)), key=lambda j: len(G[j]._d))
-        if all(i == j for i, j in enumerate(head)):
+        # Over QQ a divisor whose monic form has denominators loses
+        # priority among equally short divisors after its first head use.
+        defer = set()
+        if self._ring._base is _sa().QQ:
+            for j, g in enumerate(G):
+                lc = g._leading()[1]
+                if any((c / lc).denominator != 1 for c in g._d.values()):
+                    defer.add(j)
+        if not defer and all(i == j for i, j in enumerate(head)):
             head = None
-        return _divide(self, G, False, head)[1]
+        return _divide(self, G, False, head, defer)[1]
 
     def change_ring(self, R):
         """The polynomial in another ring (a base ring, or a polynomial ring).
@@ -2236,12 +2261,16 @@ class MPolynomial:
 
             sage: R.<x,y> = QQ[]; (x^2 + y).resultant(x - y, x)
             y^2 + y
+            sage: (x^2 + y).resultant(x + 1, QQ['x'].gen())
+            Traceback (most recent call last):
+            ...
+            TypeError: second parameter needs to be an element of self.parent() or None
         """
         other = self._coerce(other)
         R = self._ring
-        if isinstance(variable, MPolynomial) and variable._ring != R:
+        if variable is not None and variable.parent() != R:
             raise TypeError("second parameter needs to be an element of self.parent() or None")
-        i = R._var_index(variable) if variable is not None else R._n - 1
+        i = _leading_variable(variable) if variable is not None else R._n - 1
         return _resultant(self, other, i)
 
     def inverse_of_unit(self):
@@ -2357,6 +2386,15 @@ def _exponents_in(R, m, msg):
     return tuple(t)
 
 
+def _leading_variable(v):
+    """The single variable in the leading monomial of a calculus argument."""
+    if v._d:
+        indices = [i for i, k in enumerate(v._leading()[0]) if k]
+        if len(indices) == 1:
+            return indices[0]
+    raise TypeError("provided variable is not univariate")
+
+
 def _var_index(R, v):
     if isinstance(v, MPolynomial):
         if len(v._d) == 1:
@@ -2409,6 +2447,20 @@ def _evaluate(f, vals):
     """f(vals): by powers, in the ring the values live in."""
     R = f._ring
     dom = R._dom
+    # Only active substitutions participate in coercion. Extend polynomial
+    # values in their own variables, leaving the input coefficients exact
+    # until a term actually meets an inexact value.
+    if R._base is _sa().QQ or R._base is _sa().ZZ:
+        doubles = [i for i, v in enumerate(vals) if type(v).__name__ == "ComplexDoubleElement"]
+        if doubles and (not f._d or any(e[i] for e in f._d for i in doubles)):
+            import _sage_poly
+            vals = [v.parent().change_ring(_sa().CDF)(v) if isinstance(v, (MPolynomial, _sage_poly.Polynomial))
+                    else v for v in vals]
+            if not f._d:
+                for v in vals:
+                    if isinstance(v, MPolynomial) or type(v).__name__ == "PolynomialInexact":
+                        return v.parent()(0)
+                return _sa().CDF(0)
     pw = [dict() for _ in vals]
 
     def power(i, k):
@@ -2433,7 +2485,7 @@ def _evaluate(f, vals):
     return total
 
 
-def _divide(f, G, quotients=True, head=None):
+def _divide(f, G, quotients=True, head=None, defer=None):
     """(quotients, remainder): the division of f by the list G (the
     largest remaining term from a heap). An optional permutation head
     sets divisor priority until the first irreducible term."""
@@ -2477,6 +2529,9 @@ def _divide(f, G, quotients=True, head=None):
             if all(x >= y for x, y in zip(e, le)) and (not zz or int(c) % int(lc) == 0):
                 m = tuple(x - y for x, y in zip(e, le))
                 q = (int(c) // int(lc)) if zz else dom._mul(c, inv[j])
+                if not r and defer and j in defer:
+                    defer.remove(j)
+                    head.sort(key=lambda i: (len(gterms[i]), i == j))
                 if quotients:
                     qs[j][m] = dom._add(qs[j].get(m, zero), q)
                 for ge, gc in gterms[j]:
@@ -4379,7 +4434,8 @@ class MPolynomialIdeal:
 
     def __mul__(self, o):
         if isinstance(o, MPolynomialIdeal):
-            return MPolynomialIdeal(self._ring, [a * b for a in self._gens for b in self._here(o)])
+            right = self._here(o)
+            return MPolynomialIdeal(self._ring, [a * b for a in self._gens if a._d for b in right if b._d])
         return NotImplemented
 
     def __pow__(self, n):
@@ -4599,7 +4655,15 @@ class MPolynomialIdeal:
             sage: R.<u,v> = QQ[]
             sage: R.ideal(u^2*(3*v + 1)).saturation(R.ideal(u))
             (Ideal (3*v + 1) of Multivariate Polynomial Ring in u, v over Rational Field, 2)
+            sage: R.ideal(u).saturation(QQ['a,b'].gen())
+            Traceback (most recent call last):
+            ...
+            ValueError: Rings do not match up.
         """
+        if isinstance(other, (MPolynomial, MPolynomialIdeal)) and other._ring != self._ring:
+            raise ValueError("Rings do not match up.")
+        if not isinstance(other, MPolynomial) and hasattr(other, "variable_name"):
+            raise TypeError("expected a multivariate polynomial or ideal")
         if not isinstance(other, MPolynomialIdeal):
             other = self._ring.ideal(other)
         # The colons form an ascending chain. Return the computed form
@@ -4647,7 +4711,14 @@ class MPolynomialIdeal:
             for g in E._gens:
                 if g._d and not g.is_constant():
                     gens.append(_sqf_part(g, R, i))
-        return self._basis_ideal(MPolynomialIdeal(R, gens)._groebner())
+        basis = MPolynomialIdeal(R, gens)._groebner()
+        # A complete intersection may have extra basis elements. Keep
+        # the smallest leads if they alone generate the whole radical.
+        if len(basis) > R._n:
+            small = basis[-R._n:]
+            if groebner_basis(small, R) == list(basis):
+                basis = small
+        return self._basis_ideal(basis)
 
     def variety(self, ring=None):
         """The points of a zero-dimensional ideal over the base field (or
@@ -4684,6 +4755,10 @@ class MPolynomialIdeal:
             sage: S = AA['u,v']; u,v = S.gens()
             sage: S.ideal(u-3, v).variety()[0][u]
             3
+            sage: [p[u] for p in S.ideal(u^2-1, v).variety()]
+            [1, -1]
+            sage: S.ideal(1).variety()
+            []
             sage: S.ideal(u-AA(2).sqrt(), v).variety()  # sagebrush only
             Traceback (most recent call last):
             ...
@@ -4697,8 +4772,20 @@ class MPolynomialIdeal:
             NotImplementedError: variety over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? is not available in sagebrush yet (over QQbar or AA, the points are exact)
         """
         R = self._ring
-        if self.dimension() != 0:
-            raise ValueError("The dimension of the ideal is %d, but it should be 0" % self.dimension())
+        if R._base is _sa().CDF:
+            # Solve over the exact binary rationals before rounding points.
+            # Intersecting rounded root sets can discard every solution.
+            S = R.change_ring(_sa().QQ)
+            if any(c.imag() for g in self._gens for c in g._d.values()):
+                raise NotImplementedError("variety with nonreal CDF coefficients is not implemented")
+            I = S.ideal([MPolynomial(S, {e: _F(float(c.real())) for e, c in g._d.items()}) for g in self._gens])
+            points = I.variety(R._base if ring is None else ring)
+            return [{R(k): v for k, v in pt.items()} for pt in points]
+        dim = self.dimension()
+        if dim == -1:
+            return []
+        if dim != 0:
+            raise ValueError("The dimension of the ideal is %d, but it should be 0" % dim)
         if ring is not None and any("NumberField" in c.__name__ for c in type(ring).__mro__):
             # (the roots of each univariate step in a number field were not
             # found, so J.variety(QuadraticField(2)) was [], a wrong answer;
@@ -4713,6 +4800,11 @@ class MPolynomialIdeal:
             S = R.change_ring(_sa().QQ)
             I = S.ideal([MPolynomial(S, {e: c._q() for e, c in g._d.items()}) for g in self._gens])
             points = I.variety(R._base if ring is None else ring)
+            if ring is None or ring is R._base:
+                # Rational roots precede the irrational ones, in decreasing
+                # order at each coordinate. Keep the other roots stable.
+                for k in S.gens():
+                    points.sort(key=lambda p: (0, -p[k]._q()) if p[k]._is_rational() else (1, 0))
             return [{R(k): v for k, v in pt.items()} for pt in points]
         if ring is not None and _algebraic_target(ring):
             # (numerical fields gave wrong points: the floating values of one

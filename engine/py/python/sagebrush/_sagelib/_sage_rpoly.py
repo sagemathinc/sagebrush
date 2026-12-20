@@ -1064,7 +1064,7 @@ class PolynomialInexact:
         return PolynomialInexact(self._ring, [F(0)] + cs if cs else [])
 
     def roots(self, ring=None, multiplicities=True):
-        """Roots in RR, CC or CDF, using the stored coefficients exactly.
+        """Roots in RR, CC or CDF. CDF uses numerical roots.
 
         EXAMPLES::
 
@@ -1076,14 +1076,22 @@ class PolynomialInexact:
             sage: u, v = QQ['u,v'].gens()
             sage: CDF['v'](3*v^2+2).list()
             [2.0, 0.0, 3.0]
+            sage: CDF['v'](0).roots(), [m for z,m in CDF['v']((v-1)^2).roots()]
+            ([], [1, 1])
         """
         sa = _sa()
         base = self.base_ring()
         R = base if ring is None else ring
         if base is sa.CDF and R is sa.CDF:
-            # CC and CDF both store 53-bit components. Reuse the exact
-            # coefficient solver, then return complex doubles.
-            out = [(R(z), m) for z, m in self.change_ring(sa.CC).roots()]
+            # CDF uses numerical companion roots. Count equal doubles,
+            # including exact zeroes, after rounding, not before solving.
+            import numpy as np
+            counts = {}
+            for z in np.roots([complex(c) for c in reversed(self._c)]).tolist():
+                z = complex(z)
+                counts[z] = counts.get(z, 0) + 1
+            order = sorted(counts, key=lambda z: (bool(z.imag), z.real, z.imag))
+            out = [(R(z.real, z.imag), sa.Integer(counts[z])) for z in order]
             return out if multiplicities else [z for z, _ in out]
         if (base is not sa.RR and base is not sa.CC) or (R is not sa.RR and R is not sa.CC):
             raise NotImplementedError("roots of inexact polynomials require RR or CC, or CDF over CDF")
