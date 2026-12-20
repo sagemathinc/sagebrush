@@ -10,7 +10,14 @@ from itertools import islice
 
 from sage_permgroup import (PermutationGroup, PermutationGroupElement, SymmetricGroup,
                             AlternatingGroup, DihedralGroup, _Int, _ParentCache, _parse_cycles)
-from sage_all import QQ, ZZ, CC, RR
+from _sage_poly import QQ, ZZ
+from _sage_matrix import CC
+
+
+def _RR():
+    # (sage_all builds RR; imported on use so this module loads only its DEPS)
+    from sage_all import RR
+    return RR
 
 
 _parents = _ParentCache()
@@ -29,7 +36,7 @@ def GroupAlgebra(G, R=ZZ):
     from _sage_ff import IntegerModRing_
     if not isinstance(G, PermutationGroup):
         raise NotImplementedError("expected a finite permutation group")
-    if R not in (ZZ, QQ, CC, RR) and not (isinstance(R, IntegerModRing_) and R.is_prime_field()):
+    if R not in (ZZ, QQ, CC, _RR()) and not (isinstance(R, IntegerModRing_) and R.is_prime_field()):
         raise NotImplementedError("unsupported coefficient ring")
     # Symmetric group algebras are distinct even when the underlying
     # permutation group is equal to an explicitly generated one.
@@ -260,7 +267,7 @@ class _Algebra:
     rank = dimension
 
     def cardinality(self):
-        if self._R in (ZZ, QQ, RR, CC):
+        if self._R in (ZZ, QQ, _RR(), CC):
             from sage_all import infinity
             return infinity
         q, d = int(self._R.order()), int(self.dimension())
@@ -338,9 +345,9 @@ class _Algebra:
 
     def _scalar(self, x):
         R = self._R
-        if isinstance(x, int) or (isinstance(x, Fraction) and R in (QQ, RR, CC)):
+        if isinstance(x, int) or (isinstance(x, Fraction) and R in (QQ, _RR(), CC)):
             return R(x)
-        if (isinstance(x, float) and R in (RR, CC)) or (isinstance(x, complex) and R is CC):
+        if (isinstance(x, float) and R in (_RR(), CC)) or (isinstance(x, complex) and R is CC):
             return R(x)
         if hasattr(x, "parent") and x.parent() == R:
             return R(x)
@@ -375,7 +382,7 @@ class _Algebra:
             if not x and isinstance(x, (float, Fraction, complex, IntegerMod)):
                 if ((self._R is ZZ and not isinstance(x, complex))
                         or (self._R is QQ and isinstance(x, float))
-                        or (self._R is RR and isinstance(x, complex))):
+                        or (self._R is _RR() and isinstance(x, complex))):
                     return self.zero()
                 return self.one()
             raise
@@ -584,7 +591,7 @@ class _Element:
         # Both factors have the same domain. Accumulate on image tuples,
         # avoiding a permutation allocation and normalization per pair.
         R = A.base_ring()
-        prime_field = R not in (ZZ, QQ, RR, CC)
+        prime_field = R not in (ZZ, QQ, _RR(), CC)
         right = [(h._im, c) for h, c in other]
         d = {}
         for g, a in self:
@@ -627,7 +634,7 @@ class _Element:
             # A rational divisor acts coefficient-wise in QQ, even
             # when the resulting coefficients are not integral.
             return A.sum_of_terms((g, QQ(x)/c) for g, x in self)
-        c = R(c) if isinstance(c, Fraction) and R not in (ZZ, QQ, RR, CC) else A._scalar(c)
+        c = R(c) if isinstance(c, Fraction) and R not in (ZZ, QQ, _RR(), CC) else A._scalar(c)
         if not c:
             raise ZeroDivisionError("division by zero")
         if A.base_ring() is ZZ:
@@ -681,8 +688,8 @@ class _Element:
                 z = complex(c)
                 c = QQ(z.real.as_integer_ratio())
                 imag = QQ(z.imag.as_integer_ratio())
-            elif R is RR:
-                c = RR(c).exact_rational()
+            elif R is _RR():
+                c = _RR()(c).exact_rational()
             elif R is ZZ and isinstance(c, Fraction):
                 c = ZZ(c)
             for j, h in enumerate(keys):
@@ -690,7 +697,7 @@ class _Element:
                 rows[i][j] = c
                 if R is CC:
                     rows[i][j+n], rows[i+n][j], rows[i+n][j+n] = -imag, imag, c
-        F = QQ if R in (ZZ, RR, CC) else R
+        F = QQ if R in (ZZ, _RR(), CC) else R
         rhs = [int(g.is_one()) for g in keys] + [0]*(m-n)
         sol = matrix(F, rows).solve_right(vector(F, rhs))
         if R is CC:

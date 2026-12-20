@@ -297,7 +297,7 @@ DEPS = {
     '_sage_ff': ('_sage_frac',),
     '_sage_ffmat': ('_sage_ff',),
     '_sage_graph': ('sage_plot',),
-    '_sage_group_algebra': ('sage_permgroup',),
+    '_sage_group_algebra': ('_sage_matrix', '_sage_poly', 'sage_permgroup'),
     '_sage_hmf': ('_sage_lang',),
     '_sage_poly': ('_sage_frac',),
     'sage_plot_fields': ('sage_plot',),
