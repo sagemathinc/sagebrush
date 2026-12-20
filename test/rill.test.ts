@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
-import { runAlone } from "./rill-corpus-run";
+import { recorded, runAlone } from "./rill-corpus-run";
 import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -300,7 +300,10 @@ const VARIANTS = ESCAPES.flatMap(effectful).concat([
   'readLines("unused", n = cat("x"))', 'scan("unused", what = cat("x"))',
 ]);
 
-test("§9: no escape, in any variant, changes the session or prints anything", () => {
+test("§9: no escape, in any variant, changes the session or files or prints anything", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "rill-variants-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  for (const name of ["x", "x.txt"]) writeFileSync(join(dir, name), "keep");
   const got = py(`
 import json, _rill
 from _rill.eval import Session, RError, NotSupported
@@ -320,8 +323,10 @@ for src in ${JSON.stringify(VARIANTS)}:
     if (sorted(s.globals), s.globals["x"].data) != before:
         results.append("changed: " + src)
 print(json.dumps({"problems": results, "printed": "".join(out), "open": mem.open_bytes(), "depth": s.depth}))
-`);
+`, dir);
   assert.deepEqual(got, { problems: [], printed: "", open: 0, depth: 0 });
+  assert.deepEqual(readdirSync(dir).sort(), ["x", "x.txt"]);
+  for (const name of ["x", "x.txt"]) assert.equal(readFileSync(join(dir, name), "utf8"), "keep");
 });
 
 // (design §9: read.csv reads its text = string only) a text naming a file is read as CSV text, never opened; a file,
@@ -1473,8 +1478,11 @@ test("§9: regular file writes and removal use the Python file layer", () => {
     assert.equal(run('writeLines(character(0), "x"); writeLines("z", file("y", "w")); writeLines("q", file("y", "a"))'), "");
     assert.equal(bytes(), "");
     assert.equal(readFileSync(join(dir, "y"), "utf8"), "z\nq\n");
-    assert.equal(run('cat("one", file = file("y", "w")); cat("two", file = file("y", "a"))'), "");
-    assert.equal(readFileSync(join(dir, "y"), "utf8"), "onetwo");
+    // Route the recorded console examples through temporary files and compare the same bytes.
+    assert.equal(run('cat("a", sep = "\\n", file = file("y", "w")); cat("b\\n", file = file("y", "a"))'), "");
+    assert.equal(readFileSync(join(dir, "y"), "utf8"), recorded("rill-tests/core/test_4.R")["cat-sep-newline-one"].stdout);
+    assert.equal(run('writeLines(c("e1", "e2"), con = file("y", "w"))'), "");
+    assert.equal(readFileSync(join(dir, "y"), "utf8"), recorded("rill-tests/files/test_2.R").writelines.stderr);
     assert.equal(run('f <- file("y", "w"); readLines("y"); writeLines("ok", f); close(f)'), "character(0)\n");
     assert.equal(readFileSync(join(dir, "y"), "utf8"), "ok\n");
     assert.equal(run('file.remove("x", "y"); print(unlink(c("x", "y")))'), "[1] TRUE TRUE\n[1] 0\n");
