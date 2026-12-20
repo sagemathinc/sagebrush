@@ -2521,8 +2521,12 @@ class MaskedArray(np._MaskedArray):
                 values.append(np.asarray(a) if scalar else a)
         with np.errstate(all="ignore"):
             data = fn(*values, **kwargs)
-        if fn in (np.divide, np.power):
+        # The power operator masks invalid results, but the power ufunc
+        # propagates NaNs. sqrt masks negative inputs, leaving NaNs alone.
+        if fn is np.divide or (scalar and fn is np.power):
             mask = np.logical_or(mask, ~np.isfinite(data))
+        elif fn is np.sqrt:
+            mask = np.logical_or(mask, values[0] < 0)
         if scalar and np.ndim(data):
             # Masked arithmetic keeps the first operand under the mask.
             fill = False if data.dtype.kind == "b" else values[0]
@@ -2543,13 +2547,47 @@ class MaskedArray(np._MaskedArray):
             return out
         return self._result(data, count == 0)
 
-    def min(self, axis=None, out=None, keepdims=False):
-        data = np.min(self.filled(np.inf), axis=axis, out=out, keepdims=keepdims)
+    def var(self, axis=None, dtype=None, out=None, ddof=0, keepdims=False, mean=None):
+        count = np.sum(~self.mask, axis=axis, keepdims=keepdims)
+        if mean is None:
+            mean = self.mean(axis, dtype, keepdims=True)
+        delta = self - mean
+        squares = (delta * delta).sum(axis=axis, keepdims=keepdims)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            data = np.asarray(squares) / (count - ddof)
+        invalid = count <= ddof if np.ndim(data) else count == ddof
+        mask = np.logical_or(count == 0, invalid)
+        if out is not None:
+            out[...] = np.where(mask, np.nan, data)
+            return out
+        return self._result(data, mask)
+
+    def std(self, axis=None, dtype=None, out=None, ddof=0, keepdims=False, mean=None):
+        v = self.var(axis, dtype, out, ddof, keepdims, mean)
+        if out is not None:
+            out[...] = np.sqrt(v)
+            return out
+        if isinstance(v, MaskedConstant) or (not np.ndim(v) and v < 0):
+            return MaskedConstant()
+        return np.sqrt(v)
+
+    def _reduce(self, fn, fill, axis, out, keepdims):
+        data = fn(self.filled(fill), axis=axis, out=out, keepdims=keepdims)
+        if out is not None:
+            return out
         return self._result(data, np.all(self.mask, axis=axis, keepdims=keepdims))
 
+    def all(self, axis=None, out=None, keepdims=False):
+        return self._reduce(np.all, True, axis, out, keepdims)
+
+    def any(self, axis=None, out=None, keepdims=False):
+        return self._reduce(np.any, False, axis, out, keepdims)
+
+    def min(self, axis=None, out=None, keepdims=False):
+        return self._reduce(np.min, True if self.dtype.kind == "b" else np.inf, axis, out, keepdims)
+
     def max(self, axis=None, out=None, keepdims=False):
-        data = np.max(self.filled(-np.inf), axis=axis, out=out, keepdims=keepdims)
-        return self._result(data, np.all(self.mask, axis=axis, keepdims=keepdims))
+        return self._reduce(np.max, False if self.dtype.kind == "b" else -np.inf, axis, out, keepdims)
 
     def __add__(self, other):
         return self._masked_ufunc(np.add, (self, other), True)

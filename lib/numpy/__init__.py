@@ -3544,6 +3544,10 @@ def var(a, axis=None, dtype=None, out=None, ddof=0, keepdims=False, *, where=Tru
         if ddof != 0:
             raise ValueError("ddof and correction can't be provided simultaneously.")
         ddof = correction
+    if isinstance(a, _MaskedArray):
+        if where is not True:
+            raise TypeError("MaskedArray.var() got an unexpected keyword argument 'where'")
+        return a.var(axis, dtype, out, ddof, keepdims, mean)
     a = asarray(a)
     _high_out(out)
     if mean is None:
@@ -3570,6 +3574,12 @@ def var(a, axis=None, dtype=None, out=None, ddof=0, keepdims=False, *, where=Tru
 
 
 def std(a, axis=None, dtype=None, out=None, ddof=0, keepdims=False, *, where=True, mean=None, correction=None):
+    if isinstance(a, _MaskedArray):
+        if where is not True:
+            raise TypeError("MaskedArray.std() got an unexpected keyword argument 'where'")
+        if correction is not None and ddof != 0:
+            raise ValueError("ddof and correction can't be provided simultaneously.")
+        return a.std(axis, dtype, out, ddof if correction is None else correction, keepdims, mean)
     if where is not True or mean is not None:
         # (as NumPy's _std, #2088: the variance (into out if given), then its root there)
         return _root(var(a, axis, dtype, out, ddof, keepdims, where=where, mean=mean, correction=correction))
@@ -3800,6 +3810,11 @@ def ptp(a, axis=None, out=None, keepdims=False):
 
 
 def _logical_where(a, axis, out, keepdims, where, fill):
+    if isinstance(a, _MaskedArray):
+        if where is not True:
+            name = "all" if fill else "any"
+            raise TypeError("MaskedArray.%s() got an unexpected keyword argument 'where'" % name)
+        return (a.all if fill else a.any)(axis, out, keepdims)
     # (all's (fill True) or any's, B74: a lane where= leaves out given the identity)
     _high_out(out)
     where = _where_once(where)

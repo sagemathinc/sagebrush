@@ -9,6 +9,11 @@
   "owner": "python",
   "reason": "matched text (DBL_MAX, np.maximum in Boost's and SciPy's arithmetic) that refuses nothing"
  },
+ "lib/_scipy_stats_py.py :: MaskedArray.max :: return self._reduce(np.max, False if self.dtype.kind == \"b\" else -np.inf, axis, out, keepdims) #0": {
+  "class": "none",
+  "owner": "scipy.stats",
+  "reason": "The reduction identity for a masked maximum imposes no limit."
+ },
  "lib/_scipy_stats_py.py :: PearsonRResult.confidence_interval :: raise NotImplementedError(\"scipy.stats.PearsonRResult.confidence_interval: a BootstrapMethod is not \" #0": {
   "class": "coverage",
   "owner": "python",

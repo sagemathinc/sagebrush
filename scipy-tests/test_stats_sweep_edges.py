@@ -53,19 +53,45 @@ check("min", lambda: np.min(lo))
 check("max", lambda: np.max(hi))
 check("masked columns", lambda: stats.describe(sample, nan_policy="omit").mean)
 
+r = stats.describe([[1, np.nan, 3], [3, np.nan, 5]], nan_policy="omit")
+lo, hi = r.minmax
+check("all nonzero", lambda: np.all(lo != 0))
+check("max negative", lambda: np.max(lo < 0))
+check("any negative", lambda: np.any(lo < 0))
+check("min positive", lambda: np.min(lo > 0))
+check("all missing", lambda: np.all(lo[1:2] != 0))
+check("max missing", lambda: np.max(lo[1:2] < 0))
+check("std means", lambda: np.std(r.mean))
+check("var widths", lambda: np.var(hi - lo))
+check("var ddof", lambda: np.var(lo, ddof=1, keepdims=True))
+check("std missing", lambda: np.std(lo[1:2]))
+sample = np.array([[[1, np.nan], [0, 2]], [[2, np.nan], [3, 4]]], f)
+lo = stats.describe(sample, nan_policy="omit").minmax[0]
+check("all rows", lambda: np.all(lo != 0, axis=1, keepdims=True))
+check("max rows", lambda: np.max(lo < 1, axis=1))
+check("var columns", lambda: np.var(lo, axis=0, ddof=1))
+lo = stats.describe([[-1, np.nan], [1, 4]], nan_policy="omit").minmax[0]
+check("power ufunc", lambda: np.sum(np.power(lo, .5)))
+check("power operator", lambda: np.sum(lo**.5))
+check("sqrt", lambda: np.sum(np.sqrt(lo)))
+check("sqrt NaN", lambda: np.sqrt(np.power(lo, .5)))
+
 a = [1, 2, 2**53 + 1]
 check("wide JB", lambda: stats.jarque_bera(a).pvalue)
 check("wide t", lambda: stats.ttest_ind(a, [1, 2, 3], axis=None).statistic)
 a = [[2**53 + 1, 2], [2**53 + 5, 3]]
-# A scalar can hold every int64. An array may explicitly decline a
-# nonrepresentable value, but may never return a rounded integer.
-try:
-    extrema = stats.describe(a).minmax
-except NotImplementedError as exc:
-    assert str(exc) == "scipy.stats.describe: extrema do not fit exact integer array storage"
-else:
-    assert all(v.dtype == np.int64 for v in extrema)
-    assert [v.tolist() for v in extrema] == [[9007199254740993, 2], [9007199254740997, 3]]
+# Pin the oracle's exact arrays and the named refusal on the runtime
+# whose integer arrays cannot represent these values.
+for sample, expected in ((a, [[9007199254740993, 2], [9007199254740997, 3]]),
+                         ([[-2**53 - 1, 2], [0, 3]], [[-9007199254740993, 2], [0, 3]])):
+    try:
+        extrema = stats.describe(sample).minmax
+    except NotImplementedError as exc:
+        assert sys.implementation.name == "pyjs"
+        assert str(exc) == "scipy.stats.describe: extrema do not fit exact integer array storage"
+    else:
+        assert all(v.dtype == np.int64 for v in extrema)
+        assert [v.tolist() for v in extrema] == expected
 for i in (0, 1):
     check("wide scalar", lambda: stats.describe(a, axis=None).minmax[i])
     check("wide interior", lambda: stats.describe([[1, 2], [2**53 + 1, 3], [2**53 + 4, 4]]).minmax[i])
