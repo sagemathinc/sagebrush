@@ -31,3 +31,8 @@ def download_all(path=None):
 def clear_cache(datasets=None):
     """Clear cached datasets."""
     _missing()
+
+try:
+    __import__("_not_yet").install(__name__)
+except ImportError:
+    pass
