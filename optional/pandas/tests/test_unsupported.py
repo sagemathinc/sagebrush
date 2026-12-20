@@ -393,16 +393,6 @@ try:
 finally:
     builtins.open = real_open
 case("csv.url-nothing-opened", lambda: opened)
-# (the smaller integers and float32 as read_csv's dtype: pandas parses into them; refused rather than mis-built)
-case("csv.dtype-uint8", lambda: rc("a,b\n1,2\n", dtype="uint8"))
-case("csv.dtype-dict-int32", lambda: rc("a,b\n1,2\n", dtype={"b": "int32"}))
-case("csv.dtype-dict-int8", lambda: rc("a,b\n1,2\n", dtype={"a": np.int8}))
-case("csv.dtype-dict-uint16", lambda: rc("a,b\n1,2\n", dtype={"a": "uint16"}))
-case("csv.dtype-int16", lambda: rc("a,b\n1,2\n", dtype="int16"))
-case("csv.dtype-dict-int16", lambda: rc("a,b\n1,2\n", dtype={"a": "int16"}))
-case("csv.dtype-uint32", lambda: rc("a,b\n1,2\n", dtype="uint32"))
-case("csv.dtype-dict-uint32", lambda: rc("a,b\n1,2\n", dtype={"b": "uint32"}))
-case("csv.dtype-float32", lambda: rc("a,b\n1,2\n", dtype={"a": "float32"}))
 
 # to_numeric's refusals: pandas gives a dtype outside the subset (uint64, complex128, an object array, a nullable
 # dtype) or a value of another kind, so these raise rather than give another dtype

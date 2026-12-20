@@ -103,14 +103,60 @@ _SUPPORTED = frozenset(["sep", "header", "names", "index_col", "usecols", "na_va
                         "keep_default_na", "dtype", "nrows", "skiprows", "quotechar", "parse_dates"])
 
 
+class _Narrowed(str):
+    """A dtype pandas parses as a wider one and then casts to (float32 as float64, a smaller integer as int64): equal
+    to the wide dtype, so the parser fills that, the requested one in .target for the cast and the messages."""
+
+    __slots__ = ("target",)
+
+    def __new__(cls, wide, target):
+        s = str.__new__(cls, wide)
+        s.target = target
+        return s
+
+
+_NARROW = {"float32": "float64", "int8": "int64", "int16": "int64", "int32": "int64", "uint8": "int64",
+           "uint16": "int64", "uint32": "int64"}
+_INT_RANGE = {"int8": (-2 ** 7, 2 ** 7 - 1), "int16": (-2 ** 15, 2 ** 15 - 1), "int32": (-2 ** 31, 2 ** 31 - 1),
+              "uint8": (0, 2 ** 8 - 1), "uint16": (0, 2 ** 16 - 1), "uint32": (0, 2 ** 32 - 1)}
+
+
+def _named(d):
+    # (the dtype as the caller asked for it, for pandas' messages)
+    return d.target if isinstance(d, _Narrowed) else d
+
+
 def _parsed_dtype(d):
-    # (the dtypes the parser fills: str, object, float64, int64 and bool; datetime64[us] is pandas' TypeError, and
-    # any other dtype (the smaller integers, float32), which pandas parses into, is refused rather than mis-built)
+    # (the dtypes the parser fills: str, object, float64, int64 and bool; float32 and the smaller integers are parsed
+    # as float64 or int64 and then cast, as pandas' parser converts them; datetime64[us] is pandas' TypeError, and any
+    # other dtype is refused rather than mis-built)
+    if d is not None and d is not STR and d in _NARROW:
+        return _Narrowed(_NARROW[d], str(d))
     if d is not None and d is not STR and d not in ("object", "float64", "int64", "bool"):
         if d is DT:
             raise TypeError("the dtype %s is not supported for parsing, pass this column using parse_dates instead" % (d,))
         raise _unsupported("dtype=%s" % (d,))
     return d
+
+
+def _narrowed(col, d, j):
+    """col, parsed as d's wide dtype, cast to the dtype asked for, as pandas' parser casts it: float32 rounded from
+    the float64 (beyond its range infinite); a smaller integer only when every value is in its range, else pandas'
+    ValueError naming the dtype and the column's position j."""
+    if not isinstance(d, _Narrowed) or col is None or not isinstance(col._pd_values, np.ndarray):
+        return col
+    t, v = d.target, col._pd_values
+    if t == "float32":
+        with np.errstate(over="ignore"):
+            return Column("float32", v.astype(np.float32))
+    lo, hi = _INT_RANGE[t]
+    if len(v) and (int(_scalar_of(v.min())) < lo or int(_scalar_of(v.max())) > hi):
+        raise ValueError("cannot safely convert passed user dtype of %s for %s dtyped data in column %d" % (t, col.dtype, j))
+    return Column(t, v.astype(t))
+
+
+def _scalar_of(x):
+    return x[()] if isinstance(x, np.ndarray) else x
 
 
 def _unsupported(what):
@@ -639,7 +685,7 @@ class _Builder(object):
                     # int64 or missing; -2**63 - 1 rounds to -2**63, in range)
                     if any(not -2.0 ** 63 <= _big_float(v) < 2.0 ** 63 for v in self.lst):
                         _invalid_cast()
-                    raise ValueError("cannot safely convert passed user dtype of int64 for float64 dtyped data in column %d" % j)
+                    raise ValueError("cannot safely convert passed user dtype of %s for float64 dtyped data in column %d" % (_named(d), j))
                 # (one beyond uint64 overflows it; negative and positive ones together, or a missing value, are
                 # numpy's refusal of the object array; negative ones alone overflow int64)
                 if self.bigs & 4:
@@ -650,7 +696,7 @@ class _Builder(object):
                     raise OverflowError("Overflow")
                 if any(isinstance(v, float) for v in self.lst):
                     raise ValueError("Cannot convert to numerical dtype")
-                raise ValueError("cannot safely convert passed user dtype of int64 for uint64 dtyped data in column %d" % j)
+                raise ValueError("cannot safely convert passed user dtype of %s for uint64 dtyped data in column %d" % (_named(d), j))
             return self._big_floats()
         raw, chunks = self.raw, self.chunks
         if d == "float64" and self.state == "int" and (max(self.nums) > _EXACT or min(self.nums) < -_EXACT):
@@ -695,13 +741,13 @@ class _Builder(object):
                     # (a missing, infinite or out-of-range value: pandas casts the floats to int64 before it compares
                     # them, numpy's invalid cast first)
                     _invalid_cast()
-                raise ValueError("cannot safely convert passed user dtype of int64 for float64 dtyped data in column %d" % j)
+                raise ValueError("cannot safely convert passed user dtype of %s for float64 dtyped data in column %d" % (_named(d), j))
             return Column("int64", arr.astype(np.int64))
         if dt == "object":
             # (bools with missing values)
             if d == "int64":
-                raise ValueError("cannot safely convert passed user dtype of int64 for <class 'numpy.bool'> dtyped "
-                                 "data in column %d due to NA values" % j)
+                raise ValueError("cannot safely convert passed user dtype of %s for <class 'numpy.bool'> dtyped "
+                                 "data in column %d due to NA values" % (_named(d), j))
             return Column("float64", np.array([x if isinstance(x, float) else float(x) for x in v], dtype=np.float64))
         # (text: each value converted as Python does, the first failure its error; values that all convert are
         # still pandas' refusal, strings not being equal to numbers)
@@ -716,7 +762,7 @@ class _Builder(object):
                 if d == "int64":
                     raise ValueError("invalid literal for int() with base 10: %r" % x) from None
                 raise ValueError("could not convert string to float: %r" % x) from None
-        raise ValueError("cannot safely convert passed user dtype of %s for object dtyped data in column %d" % (d, j))
+        raise ValueError("cannot safely convert passed user dtype of %s for object dtyped data in column %d" % (_named(d), j))
 
     def _big_floats(self):
         """A column of integers outside int64 (and floats, missing values) as float64, its output charged before
@@ -832,7 +878,7 @@ class _Builder(object):
         if d in ("float64", "int64", "bool"):
             item = 1 if d == "bool" else 8
             b.charge(2 * item * n, "a column's output")
-            col = Column(d, np.array(self.lst, dtype=d))
+            col = Column(str(d), np.array(self.lst, dtype=str(d)))
             b.release(self.lcharged + item * n)
             self.lst = None
             return col
@@ -2007,7 +2053,9 @@ def _na_floats(na):
 def _empty_column(d):
     if d is None or d is STR or d == "object":
         return Column("object" if d is None else d, [])
-    return Column(d, np.array([], dtype=d))
+    # (a narrowed dtype's empty column is already the dtype asked for: nothing to cast)
+    t = str(_named(d))
+    return Column(t, np.array([], dtype=t))
 
 
 def _f64(arr):
@@ -2431,6 +2479,10 @@ def _parse_rows(reader, header, names, index_col, usecols, na, dtype, nrows, ski
             warnings.warn("Columns (%s) have mixed types. Specify dtype option on import or set low_memory=False."
                           % ", ".join("%d" % p if lab is None else "%d: %s" % (p, lab) for p, lab in mixed),
                           DtypeWarning, stacklevel=4)
+    # (float32 and the smaller integers: cast from the parsed float64 or int64 column, in field order)
+    wanted = [forced_for(j) for j in keep] + ([idx_forced] if leading else [])
+    for i in sorted(range(len(wanted)), key=lambda i: reads[i]):
+        cols[i] = _narrowed(cols[i], wanted[i], reads[i])
     if extra:
         if not tail and count:
             tail = not _missing_or_empty(cols[-1])
@@ -2553,4 +2605,6 @@ def _parse_rows(reader, header, names, index_col, usecols, na, dtype, nrows, ski
         index = default_index(count)
     from ._pd_frame import DataFrame
     columns = Index(kept_labels) if kept_labels else Index([], dtype="object")
-    return DataFrame._pd_new(cols, columns, index)
+    # (pandas' parser builds the frame without consolidating it: each column a block of its own, which decides how its
+    # values are exported, a float32 one's strings among them)
+    return DataFrame._pd_new(cols, columns, index)._pd_set_groups(range(len(cols)))
