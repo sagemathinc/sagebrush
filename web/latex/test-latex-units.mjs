@@ -1336,6 +1336,12 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
     check("astronomy-journal-abbreviations-mnras", txt(mn) === "In ApJ, ApJ, A&A and MNRAS; Phys. Rev. D, New Astron..", txt(mn));
     check("astronomy-journal-abbreviations-aastex", txt(aas) === "In ApJ, ApJL, A&A and MNRAS; PhRvD, NewA.", txt(aas));
     check("astronomy-journal-abbreviations-undefined-in-article", ["apj", "aap", "prd"].every((n) => art.problems.some((p) => p.kind === "command" && p.name === n)), art.problems.map((p) => p.name));
+    // (Codex's final round of #19610: a note's own macros expanded, as LaTeX typesets it, and a journal's name in a note in
+    //  its class's form, each line pdflatex's)
+    const note = (cls, pre, b) => txt(new Engine().update("\\documentclass{" + cls + "}\n" + pre + "\n\\begin{document}\n" + b + "\n\\begin{thebibliography}{1}\\bibitem{test} Author, 2020.\\end{thebibliography}\n\\end{document}\n", { cold: true })).replace(/\s+/g, " ").match(/See [^.]*\./)?.[0];
+    check("cite-note-expands-the-documents-macro", note("article", "\\newcommand{\\apj}{Local}", "See \\cite[\\apj]{test}.") === "See [1, Local].", note("article", "\\newcommand{\\apj}{Local}", "See \\cite[\\apj]{test}."));
+    // (the note's text as pdflatex's "See (1, ApJ)." has it; mnras's round brackets are the class's citation style, apart)
+    check("cite-note-journal-in-the-class-form", /^See .1, ApJ.\.$/.test(note("mnras", "", "See \\cite[\\apj]{test}.") ?? ""), note("mnras", "", "See \\cite[\\apj]{test}."));
   }
   // (an optional argument that isn't enumitem's (the enumerate package's [(a)] and [i] shorthands): as before, shown; a
   //  start= that isn't a number: the list starts at 1)

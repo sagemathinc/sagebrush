@@ -602,7 +602,11 @@ export class Machine extends CoreMachine {
     for (const nm of ["ref", "eqref", "pageref", "cite", "cref", "Cref", "autoref", "citep", "citet", "nameref"]) P.prim(nm, function () {
       const s = STARRED.has(nm) ? this.nextRaw() : null, star = s !== null && !isCs(s) && codeOf(s) === 42;
       if (s !== null && !star) this.back(s);
-      const opt = this.readOptRaw(); const key = this.readArgString();
+      const opt0 = this.readOptRaw(); const key = this.readArgString();
+      // (a note's own macros expanded, as LaTeX typesets it: \cite[\apj]{k} with \newcommand{\apj}{Local} is [1, Local];
+      //  what the machine leaves, a command the renderer draws, stays as written for it)
+      let opt = opt0;
+      if (opt0) { this.pushList([mkChar(CAT.BGROUP, 123), ...opt0, mkChar(CAT.EGROUP, 125)]); opt = this.readGroupExpanded(); }
       this.mark({ k: "ref", cmd: nm, key, opt: opt ? this.toks2str(opt) : null, ...(star && !CITES.has(nm) ? { star: true } : {}) });
     });
     // \newcommand (and \newcommand*) on a name that already has a meaning: LaTeX's "already defined" error, and the old
