@@ -112,7 +112,7 @@ for name in ["NA", "merge", "crosstab", "Timedelta", "MultiIndex", "read_parquet
     case("name.pd." + name, lambda name=name: getattr(pd, name))
 for name in ["pivot", "merge", "query", "pivot_table", "nlargest", "plot", "nsmallest", "value_counts", "to_csv", "where"]:
     case("name.DataFrame." + name, lambda name=name: getattr(df, name))
-for name in ["str", "rolling", "cumsum", "mode", "map", "nlargest", "plot", "nunique", "quantile"]:
+for name in ["str", "rolling", "cummax", "mode", "map", "nlargest", "plot", "nunique", "quantile"]:
     case("name.Series." + name, lambda name=name: getattr(s, name))
 case("name.Index.sort_values", lambda: getattr(pd.Index([1]), "sort_values"))
 case("name.pd.unknown-is-AttributeError", lambda: getattr(pd, "no_such_name"))

@@ -2819,6 +2819,10 @@ def _round_scale(places):
 
 
 def around(a, decimals=0, out=None):
+    if _type(a) is not ndarray and _own(a, out):
+        r = _wrapfunc(a, "round", decimals=decimals, out=out)
+        if r is not _NOMETHOD:
+            return r
     decimals = _round_digits(decimals)
     a = asarray(a)
     if out is not None:
@@ -3318,15 +3322,80 @@ def _no_identity(a, axis, where, name):
         raise ValueError("zero-size array to reduction operation %s which has no identity" % name)
 
 
-def sum(a, axis=None, dtype=None, out=None, keepdims=False, initial=_NoValue, where=True):
-    _high_out(out)
-    where = _where_once(where)  # (the mask converted before the operand, as NumPy's, #3941)
+_NOMETHOD = object()
+
+
+_type = _builtins.type
+# (types none of whose instances has a method NumPy would hand them to: not looked up)
+_METHODLESS = frozenset((_builtins.list, _builtins.tuple, _builtins.int, _builtins.float, _builtins.complex,
+                         _builtins.bool, _builtins.str, _builtins.bytes, _builtins.dict, _builtins.range,
+                         _builtins.type(None)))
+
+
+def _own(a, out=None):
+    # (whether NumPy hands a, not exactly an ndarray (the caller's check), to its own method: a pandas Series or
+    # DataFrame, say, with a method of the name. A NumPy scalar's methods are these functions themselves, with the same
+    # answers: not asked. NEP 18's __array_function__, which NumPy asks first, isn't implemented: an operand or out=
+    # whose type defines it is refused rather than answered as a plain array would be)
+    t = _type(a)
+    if t in _METHODLESS or isinstance(a, generic):
+        return False
+    if getattr(t, "__array_function__", None) is not None or (
+            out is not None and _type(out) is not ndarray and getattr(_type(out), "__array_function__", None) is not None):
+        raise NotImplementedError("__array_function__ (NEP 18) is not supported yet")
+    return True
+
+
+def _wrapreduction(a, name, axis, dtype, out, **kw):
+    # (NumPy's _wrapreduction: a's own method of the name, if it has one, given axis= and out=, dtype= unless None, and
+    # each other keyword given (not _NoValue); whatever it raises, a TypeError for keywords it doesn't take included,
+    # is the call's)
+    method = getattr(a, name, _NOMETHOD)
+    if method is _NOMETHOD:
+        return _NOMETHOD
+    kw = _given(**kw)
+    if dtype is not None:
+        return method(axis=axis, dtype=dtype, out=out, **kw)
+    return method(axis=axis, out=out, **kw)
+
+
+def _given(**kw):
+    # (the keywords given: NumPy passes on none left as _NoValue)
+    return dict((k, v) for k, v in kw.items() if v is not _NoValue)
+
+
+def _wrapfunc(a, name, *args, **kw):
+    # (NumPy's _wrapfunc: a's own method of the name, if it has one; a TypeError from it (keywords it doesn't take, say)
+    # falls back to the array's)
+    method = getattr(a, name, None)
+    if method is None:
+        return _NOMETHOD
+    try:
+        return method(*args, **kw)
+    except TypeError:
+        return _NOMETHOD
+
+
+def sum(a, axis=None, dtype=None, out=None, keepdims=_NoValue, initial=_NoValue, where=_NoValue):
+    plain = _type(a) is ndarray
+    if not plain and _own(a, out):
+        r = _wrapreduction(a, "sum", axis, dtype, out, keepdims=keepdims, initial=initial, where=where)
+        if r is not _NOMETHOD:
+            return r
+    if keepdims is _NoValue:
+        keepdims = False
+    if out is not None:
+        _high_out(out)
+    if where is _NoValue:
+        where = True
+    elif where is not True:
+        where = _where_once(where)  # (the mask converted before the operand, as NumPy's, #3941)
     # (converted once, for out's check and the reduction alike: an array-like's __array__ called once, as by NumPy)
-    a = asarray(a)
+    if not plain:
+        a = asarray(a)
     if out is not None:
         # (NumPy's sum into out is add.reduce's (B74): a float32 sum into a float64 out adds in float64)
         return add.reduce(a, axis, dtype, out, keepdims, initial, where)
-    a = asarray(a)
     if initial is None:
         _no_identity(a, axis, where, "add")
     # (where=: the runtime's masked sum, #2088: each run of kept elements summed as NumPy's masked loop sums it)
@@ -3350,15 +3419,26 @@ def sum(a, axis=None, dtype=None, out=None, keepdims=False, initial=_NoValue, wh
     return _np.sum(a, axis, keepdims, dtype, initial is None, m)
 
 
-def prod(a, axis=None, dtype=None, out=None, keepdims=False, initial=_NoValue, where=True):
+def prod(a, axis=None, dtype=None, out=None, keepdims=_NoValue, initial=_NoValue, where=_NoValue):
+    plain = _type(a) is ndarray
+    if not plain and _own(a, out):
+        r = _wrapreduction(a, "prod", axis, dtype, out, keepdims=keepdims, initial=initial, where=where)
+        if r is not _NOMETHOD:
+            return r
+    if keepdims is _NoValue:
+        keepdims = False
     # (initial starts the product, as NumPy's reduction: not a last factor)
-    _high_out(out)
-    where = _where_once(where)  # (the mask converted before the operand, as sum's)
-    a = asarray(a)  # (converted once, as sum's)
+    if out is not None:
+        _high_out(out)
+    if where is _NoValue:
+        where = True
+    elif where is not True:
+        where = _where_once(where)  # (the mask converted before the operand, as sum's)
+    if not plain:
+        a = asarray(a)  # (converted once, as sum's)
     if out is not None:
         # (NumPy's prod into out is multiply.reduce's (B74): out's shape checked, the loop resolved from out's dtype)
         return multiply.reduce(a, axis, dtype, out, keepdims, initial, where)
-    a = asarray(a)
     if initial is None:
         _no_identity(a, axis, where, "multiply")
     if initial is _NoValue:
@@ -3470,9 +3550,21 @@ def _divided(r, n):
     return asarray(r / n).astype(r.dtype)[()]
 
 
-def mean(a, axis=None, dtype=None, out=None, keepdims=False, *, where=True):
-    _high_out(out)
-    a = asarray(a)
+def mean(a, axis=None, dtype=None, out=None, keepdims=_NoValue, *, where=_NoValue):
+    plain = _type(a) is ndarray
+    if not plain and _own(a, out):
+        # (NumPy's: a's own mean, given axis=, dtype= and out=, and keepdims= and where= if given)
+        method = getattr(a, "mean", _NOMETHOD)
+        if method is not _NOMETHOD:
+            return method(axis=axis, dtype=dtype, out=out, **_given(keepdims=keepdims, where=where))
+    if keepdims is _NoValue:
+        keepdims = False
+    if where is _NoValue:
+        where = True
+    if out is not None:
+        _high_out(out)
+    if not plain:
+        a = asarray(a)
     if where is not True:
         # (where=, #2088, as NumPy's _mean: the kept elements counted (intp), summed (into out if given), divided)
         n = _count_where(a, axis, keepdims, where)
@@ -3499,6 +3591,15 @@ def mean(a, axis=None, dtype=None, out=None, keepdims=False, *, where=True):
     return _divided(s, n)
 
 
+def _own_moment(a, name, axis, dtype, out, ddof, keepdims, where, mean):
+    # (NumPy's std and var: a's own method, given axis=, dtype=, out= and ddof= (correction's, if that was given), and
+    # keepdims=, where= and mean= if given)
+    method = getattr(a, name, _NOMETHOD)
+    if method is _NOMETHOD:
+        return _NOMETHOD
+    return method(axis=axis, dtype=dtype, out=out, ddof=ddof, **_given(keepdims=keepdims, where=where, mean=mean))
+
+
 def _var(a, axis, dtype, out, ddof, keepdims, where, arrmean):
     # (as NumPy's _var, #2088: the kept elements counted (intp), their mean (unless given) in dtype, kept dimensions,
     # divided there; every element's squared deviation from it, the kept ones summed (into out if given) and divided by
@@ -3516,13 +3617,26 @@ def _var(a, axis, dtype, out, ddof, keepdims, where, arrmean):
     return _divided(r, maximum(n - ddof, 0))
 
 
-def var(a, axis=None, dtype=None, out=None, ddof=0, keepdims=False, *, where=True, mean=None, correction=None):
-    if correction is not None:
+def var(a, axis=None, dtype=None, out=None, ddof=0, keepdims=_NoValue, *, where=_NoValue, mean=_NoValue,
+        correction=_NoValue):
+    if correction is not None and correction is not _NoValue:
         if ddof != 0:
             raise ValueError("ddof and correction can't be provided simultaneously.")
         ddof = correction
-    a = asarray(a)
-    _high_out(out)
+    if _type(a) is not ndarray and _own(a, out):
+        r = _own_moment(a, "var", axis, dtype, out, ddof, keepdims, where, mean)
+        if r is not _NOMETHOD:
+            return r
+    if keepdims is _NoValue:
+        keepdims = False
+    if where is _NoValue:
+        where = True
+    if mean is _NoValue:
+        mean = None
+    if _type(a) is not ndarray:
+        a = asarray(a)
+    if out is not None:
+        _high_out(out)
     if mean is None:
         if where is True:
             _count(a, axis)  # (the axis first, as NumPy's _var: a 0-d operand's 0 its AxisError)
@@ -3546,15 +3660,30 @@ def var(a, axis=None, dtype=None, out=None, ddof=0, keepdims=False, *, where=Tru
     return _out(r / _builtins.max(n - ddof, 0), out, "reduce")
 
 
-def std(a, axis=None, dtype=None, out=None, ddof=0, keepdims=False, *, where=True, mean=None, correction=None):
+def std(a, axis=None, dtype=None, out=None, ddof=0, keepdims=_NoValue, *, where=_NoValue, mean=_NoValue,
+        correction=_NoValue):
+    if correction is not None and correction is not _NoValue:
+        if ddof != 0:
+            raise ValueError("ddof and correction can't be provided simultaneously.")
+        ddof = correction
+    if _type(a) is not ndarray and _own(a, out):
+        r = _own_moment(a, "std", axis, dtype, out, ddof, keepdims, where, mean)
+        if r is not _NOMETHOD:
+            return r
+    if keepdims is _NoValue:
+        keepdims = False
+    if where is _NoValue:
+        where = True
+    if mean is _NoValue:
+        mean = None
     if where is not True or mean is not None:
         # (as NumPy's _std, #2088: the variance (into out if given), then its root there)
-        return _root(var(a, axis, dtype, out, ddof, keepdims, where=where, mean=mean, correction=correction))
+        return _root(var(a, axis, dtype, out, ddof, keepdims, where=where, mean=mean))
     if out is not None or dtype is not None:
         # (as NumPy's _std: the variance into out, then its root there, refused for an integer out, #2250; a scalar's
         # root in its own type, an int16 variance's int16 (B74))
-        return _root(var(a, axis, dtype, out, ddof, keepdims, correction=correction))
-    return sqrt(var(a, axis, dtype, None, ddof, keepdims, correction=correction))
+        return _root(var(a, axis, dtype, out, ddof, keepdims))
+    return sqrt(var(a, axis, dtype, None, ddof, keepdims))
 
 
 def _minmax(a, axis, keepdims, initial, mask, is_max, first=False, model=True):
@@ -3692,9 +3821,12 @@ def _into_two_steps(a, axis, out, keepdims, is_max, first, loop=None, via_loop=T
 
 def _amaxmin(a, axis, out, keepdims, initial, where, is_max):
     # (amax's and amin's)
-    where = _where_once(where)
-    _high_out(out)
-    a = asarray(a)  # (converted once, as sum's)
+    if where is not True:
+        where = _where_once(where)
+    if out is not None:
+        _high_out(out)
+    if _type(a) is not ndarray:
+        a = asarray(a)  # (converted once, as sum's)
     if out is not None and initial is not None and not _backwards(a):
         # (into out from initial: the loop resolved from out's dtype, initial converted to it, B74)
         return (maximum if is_max else minimum).reduce(a, axis, None, out, keepdims, initial, where)
@@ -3713,20 +3845,36 @@ def _amaxmin(a, axis, out, keepdims, initial, where, is_max):
                 out, "reduce")
 
 
-def amax(a, axis=None, out=None, keepdims=False, initial=None, where=True):
-    return _amaxmin(a, axis, out, keepdims, initial, where, True)
+def amax(a, axis=None, out=None, keepdims=_NoValue, initial=_NoValue, where=_NoValue):
+    if _type(a) is not ndarray and _own(a, out):
+        r = _wrapreduction(a, "max", axis, None, out, keepdims=keepdims, initial=initial, where=where)
+        if r is not _NOMETHOD:
+            return r
+    return _amaxmin(a, axis, out, False if keepdims is _NoValue else keepdims, None if initial is _NoValue else initial,
+                    True if where is _NoValue else where, True)
 
 
-def amin(a, axis=None, out=None, keepdims=False, initial=None, where=True):
-    return _amaxmin(a, axis, out, keepdims, initial, where, False)
+def amin(a, axis=None, out=None, keepdims=_NoValue, initial=_NoValue, where=_NoValue):
+    if _type(a) is not ndarray and _own(a, out):
+        r = _wrapreduction(a, "min", axis, None, out, keepdims=keepdims, initial=initial, where=where)
+        if r is not _NOMETHOD:
+            return r
+    return _amaxmin(a, axis, out, False if keepdims is _NoValue else keepdims, None if initial is _NoValue else initial,
+                    True if where is _NoValue else where, False)
 
 
 max = amax
 min = amin
 
 
-def argmax(a, axis=None, out=None, *, keepdims=False):
-    a = asarray(a)
+def argmax(a, axis=None, out=None, *, keepdims=_NoValue):
+    if _type(a) is not ndarray and _own(a, out):
+        r = _wrapfunc(a, "argmax", axis=axis, out=out, **_given(keepdims=keepdims))
+        if r is not _NOMETHOD:
+            return r
+        a = asarray(a)
+    if keepdims is _NoValue:
+        keepdims = False
     r = _np.argmax(a, axis)
     # (a 0-d array keeps no axis: NumPy's result is the scalar; the whole array's with keepdims, one of each axis)
     if keepdims and a.ndim:
@@ -3734,8 +3882,14 @@ def argmax(a, axis=None, out=None, *, keepdims=False):
     return _arg_out(r, out, "argmax")
 
 
-def argmin(a, axis=None, out=None, *, keepdims=False):
-    a = asarray(a)
+def argmin(a, axis=None, out=None, *, keepdims=_NoValue):
+    if _type(a) is not ndarray and _own(a, out):
+        r = _wrapfunc(a, "argmin", axis=axis, out=out, **_given(keepdims=keepdims))
+        if r is not _NOMETHOD:
+            return r
+        a = asarray(a)
+    if keepdims is _NoValue:
+        keepdims = False
     r = _np.argmin(a, axis)
     # (a 0-d array keeps no axis: NumPy's result is the scalar; the whole array's with keepdims, one of each axis)
     if keepdims and a.ndim:
@@ -3770,45 +3924,76 @@ def ptp(a, axis=None, out=None, keepdims=False):
 
 def _logical_where(a, axis, out, keepdims, where, fill):
     # (all's (fill True) or any's, B74: a lane where= leaves out given the identity)
-    _high_out(out)
-    where = _where_once(where)
-    a = asarray(a)  # (converted once, as sum's)
+    if out is not None:
+        _high_out(out)
+    if where is not True:
+        where = _where_once(where)
+    if _type(a) is not ndarray:
+        a = asarray(a)  # (converted once, as sum's)
     out = _reduction_out("logical_and" if fill else "logical_or", a, axis, keepdims, out, where)
-    a = asarray(a)
     if where is not True:
         a = _np.where3(_where_mask(a, where, axis), a.astype(bool_), array(fill))
     return _out((_np.all if fill else _np.any)(a, axis, keepdims), out, "reduce")
 
 
-def all(a, axis=None, out=None, keepdims=False, *, where=True):
-    return _logical_where(a, axis, out, keepdims, where, True)
+def all(a, axis=None, out=None, keepdims=_NoValue, *, where=_NoValue):
+    if _type(a) is not ndarray and _own(a, out):
+        r = _wrapreduction(a, "all", axis, None, out, keepdims=keepdims, where=where)
+        if r is not _NOMETHOD:
+            return r
+    return _logical_where(a, axis, out, False if keepdims is _NoValue else keepdims, True if where is _NoValue else where,
+                          True)
 
 
-def any(a, axis=None, out=None, keepdims=False, *, where=True):
-    return _logical_where(a, axis, out, keepdims, where, False)
+def any(a, axis=None, out=None, keepdims=_NoValue, *, where=_NoValue):
+    if _type(a) is not ndarray and _own(a, out):
+        r = _wrapreduction(a, "any", axis, None, out, keepdims=keepdims, where=where)
+        if r is not _NOMETHOD:
+            return r
+    return _logical_where(a, axis, out, False if keepdims is _NoValue else keepdims, True if where is _NoValue else where,
+                          False)
 
 
 def cumsum(a, axis=None, dtype=None, out=None):
+    if _type(a) is not ndarray:
+        if _own(a, out):
+            r = _wrapfunc(a, "cumsum", axis=axis, dtype=dtype, out=out)
+            if r is not _NOMETHOD:
+                return r
+        if out is None:
+            return _np.cumsum(asarray(a), axis, dtype)
     if out is not None:
         # (NumPy's: add.accumulate into out, flattened for axis=None; out not an array its TypeError, out untouched)
         if not isinstance(out, ndarray):
             raise TypeError("output must be an array")
         a = asarray(a)
         return add.accumulate(a.ravel() if axis is None else a, 0 if axis is None else axis, dtype, out)
-    return _out(_np.cumsum(asarray(a), axis, dtype), out, "accumulate")
+    return _np.cumsum(a, axis, dtype)
 
 
 def cumprod(a, axis=None, dtype=None, out=None):
+    if _type(a) is not ndarray:
+        if _own(a, out):
+            r = _wrapfunc(a, "cumprod", axis=axis, dtype=dtype, out=out)
+            if r is not _NOMETHOD:
+                return r
+        if out is None:
+            return _np.cumprod(asarray(a), axis, dtype)
     if out is not None:
         if not isinstance(out, ndarray):
             raise TypeError("output must be an array")  # (NumPy's, out untouched)
         a = asarray(a)
         return multiply.accumulate(a.ravel() if axis is None else a, 0 if axis is None else axis, dtype, out)
-    return _out(_np.cumprod(asarray(a), axis, dtype), out, "accumulate")
+    return _np.cumprod(a, axis, dtype)
 
 
-cumulative_sum = cumsum
-cumulative_prod = cumprod
+def cumulative_sum(a, axis=None, dtype=None, out=None):
+    # (the array's running sum: NumPy's cumulative_sum asks no operand's own method)
+    return cumsum(a if _type(a) is ndarray else asarray(a), axis, dtype, out)
+
+
+def cumulative_prod(a, axis=None, dtype=None, out=None):
+    return cumprod(a if _type(a) is ndarray else asarray(a), axis, dtype, out)
 
 
 def count_nonzero(a, axis=None, *, keepdims=False):
