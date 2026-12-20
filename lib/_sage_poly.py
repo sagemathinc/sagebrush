@@ -1928,6 +1928,9 @@ class Polynomial:
             return _sage_nfpoly.PolynomialRing_nf(R, self._ring._name)(self._c)
         if isinstance(R, _sage_nfpoly.PolynomialRing_nf_):
             return R(self._c)
+        from _sage_padic import _is_padic_ring
+        if _is_padic_ring(R):
+            return R[self._ring._name](self)
         raise NotImplementedError("change_ring to %r" % (R,))
 
     def map_coefficients(self, f, new_base_ring=None):
@@ -2438,6 +2441,10 @@ class Polynomial:
         """
         R = ring if ring is not None else self._ring._base
         sa = _sa()
+        from _sage_padic import _is_padic_ring
+        if _is_padic_ring(R) and self._ring._base in (ZZ, QQ):
+            from _sage_padic_ext import exact_padic_roots
+            return exact_padic_roots(self, R, multiplicities)
         if type(R).__name__ == "NumberField_absolute" and self._ring._base in (ZZ, QQ):
             # in a number field K: those of the polynomial over K (they were
             # always [], the rational roots' path)
