@@ -83,7 +83,9 @@ const make = () => mockCloud({ now, volumes: [{ vid: "v1", name: "Research", fil
   const m = make(), s = m.source;
   await s.keepOnDevice("v1", "/data", true);
   const x = await s.stat("v1", "/data/x.csv");
-  ok(x.pinned && x.cache === "all" && (await s.stat("v1", "/data")).pinned, "kept: the folder and what's in it, on this device", x);
+  ok(x.pinned && x.cache === "none" && (await s.stat("v1", "/data")).pinned, "kept: the folder and what's in it marked kept, but not here until fetched (cache none)", x);
+  m.setCached("v1", "/data/x.csv", "all");
+  ok((await s.stat("v1", "/data/x.csv")).cache === "all", "…and all here once fetched and checked");
   await s.keepOnDevice("v1", "/data", false);
   ok(!(await s.stat("v1", "/data/x.csv")).pinned, "no longer kept");
   m.setCached("v1", "/a.txt", "partial");
@@ -97,6 +99,59 @@ const make = () => mockCloud({ now, volumes: [{ vid: "v1", name: "Research", fil
   const t = await s.trash("v1");
   ok(t.length === 1 && t[0].from_path === "/data/x.csv" && t[0].trashed_ms === clock && t[0].path === "/x.csv", "Trash: where it was and when it went", t);
   ok((await s.stat("v1", "/data/x.csv")) === null && dec.decode(await readAll(s.read("v1", "/data/x.csv", { at: 0 }))) === "1,2\n", "gone from HEAD, still readable at its generation");
+}
+
+// ---- Codex round 1 on #19976
+{
+  // (#1: a file all here opens offline; one not here doesn't; a folder listing still needs the volume)
+  const m = make(), s = m.source;
+  m.setCached("v1", "/a.txt", "all");
+  m.setState("v1", "offline");
+  ok(dec.decode(await readAll(s.read("v1", "/a.txt"))) === "aaa", "#1: a file all on this device reads offline");
+  ok((await code(readAll(s.read("v1", "/data/x.csv")))) === "offline", "…one not here doesn't");
+  m.setState("v1", "ok");
+}
+{
+  // (#2: a stored generation keeps its bytes, whatever the caller does to its buffer after)
+  const buf = Uint8Array.of(65);
+  const m = mockCloud({ now, volumes: [{ vid: "v", name: "V", files: { "/a": buf } }] });
+  buf[0] = 66; m.commit("v", { "/a": buf }); buf[0] = 67;
+  ok(dec.decode(await readAll(m.source.read("v", "/a", { at: 0 }))) === "A" && dec.decode(await readAll(m.source.read("v", "/a"))) === "B", "#2: generations keep the bytes given then (A, B), never the buffer's later C");
+}
+{
+  // (#3: a folder's version is its last change, a removal included; it never goes back)
+  const m = mockCloud({ now, volumes: [{ vid: "v", name: "V", files: { "/d/a": "a" } }] });
+  m.commit("v", { "/d/b": "b" }); m.commit("v", { "/d/b": null });
+  ok((await m.source.stat("v", "/d")).version === 2 && (await m.source.list("v", "/")).find((e) => e.path === "/d").version === 2, "#3: a folder's version after a removal: that commit's (2), not back to 0");
+}
+{
+  // (#4: ranges in whole bytes; one that isn't a number is the file's end; the stream always ends)
+  const s = make().source;
+  ok(dec.decode(await readAll(s.read("v1", "/a.txt", { end: 1.5 }))) === "aa", "#4: a fractional end rounds up and the read ends");
+  ok(dec.decode(await readAll(s.read("v1", "/a.txt", { start: NaN }))) === "aaa" && dec.decode(await readAll(s.read("v1", "/a.txt", { start: 5 }))) === "", "…a start that isn't a number is 0; one past the end reads nothing");
+}
+{
+  // (#5: a credential that runs out after N bytes gives exactly N)
+  const m = make();
+  m.expireCredential("v1", 1, false);
+  const r = m.source.read("v1", "/data/big.bin").getReader();
+  const first = await r.read();
+  let failed = "";
+  try { await r.read(); } catch (e) { failed = e.code; }
+  ok(first.value.length === 1 && failed === "credential_expired", "#5: expiry after 1 byte: 1 byte, then credential_expired", { got: first.value?.length, failed });
+}
+{
+  // (#6: a file replaced elsewhere: what was here was the old one's: not all here)
+  const m = make(), s = m.source;
+  m.setCached("v1", "/a.txt", "all");
+  m.commit("v1", { "/a.txt": "xyz123" }, { device: "laptop" });
+  ok((await s.stat("v1", "/a.txt")).cache === "none", "#6: replaced by another device: no longer all here");
+}
+{
+  // (#7: a folder whose only file is empty and here: all here)
+  const m = mockCloud({ now, volumes: [{ vid: "v", name: "V", files: { "/d/e": "" } }] });
+  m.setCached("v", "/d/e", "all");
+  ok((await m.source.stat("v", "/d")).cache === "all", "#7: a folder of empty files all here: all");
 }
 
 console.log(failures ? `FAIL: ${failures} of ${checks} checks` : `ok: the mock Cloud source, ${checks} checks`);

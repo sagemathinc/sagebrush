@@ -19,7 +19,8 @@ type Volume = {
 export const MOCK_CHUNK = 64 * 1024;
 
 const enc = new TextEncoder();
-const bytesOf = (v: string | Uint8Array) => (typeof v === "string" ? enc.encode(v) : v);
+// (bytes as given, copied: a caller's later change to its buffer never reaches a stored generation)
+const bytesOf = (v: string | Uint8Array) => (typeof v === "string" ? enc.encode(v) : v.slice());
 const norm = (p: string) => "/" + p.split("/").filter(Boolean).join("/");
 const snapId = (vid: string, g: number) => `${vid}-${String(g).padStart(8, "0")}`;
 const under = (p: string, dir: string) => (dir === "/" ? p !== "/" : p.startsWith(dir + "/"));
@@ -49,16 +50,32 @@ export function mockCloud(o: { volumes?: { vid: string; name: string; files?: Re
   const folders = (s: Snapshot) => { const out = new Set<string>(["/"]); for (const p of s.files.keys()) for (let d = p.slice(0, p.lastIndexOf("/")) || "/"; d !== "/"; d = d.slice(0, d.lastIndexOf("/")) || "/") out.add(d); return out; };
   const fileEntry = (v: Volume, p: string, f: File): CloudEntry => {
     const transfer = v.transfers.get(p), error = v.damaged.get(p);
-    return { path: p, kind: "file", size: f.bytes.length, mtime_ms: f.mtime_ms, version: f.version, cache: v.cached.get(p) ?? (isPinned(v, p) ? "all" : "none"), pinned: isPinned(v, p), ...(transfer ? { transfer } : {}), ...(error ? { error } : {}) };
+    // (what's here is what was fetched and checked (setCached): keeping a file asks for it, it doesn't make it so)
+    return { path: p, kind: "file", size: f.bytes.length, mtime_ms: f.mtime_ms, version: f.version, cache: v.cached.get(p) ?? "none", pinned: isPinned(v, p), ...(transfer ? { transfer } : {}), ...(error ? { error } : {}) };
+  };
+  // (a folder's version: the last generation, up to `s`, whose commit changed anything under it (a file added, changed or
+  //  removed), so it never goes back when something is removed)
+  const folderVersion = (v: Volume, s: Snapshot, d: string) => {
+    let version = 0, prev: Snapshot | null = null;
+    for (const x of v.snapshots) {
+      if (x.generation > s.generation) break;
+      if (prev) {
+        const changed = [...new Set([...prev.files.keys(), ...x.files.keys()])].some((p) => under(p, d) && prev!.files.get(p) !== x.files.get(p));
+        if (changed) version = x.generation;
+      }
+      prev = x;
+    }
+    return version;
   };
   const folderEntry = (v: Volume, s: Snapshot, d: string): CloudEntry => {
-    let size = 0, mtime = 0, version = 0, all = true, any = false;
+    let size = 0, mtime = 0, n = 0, all = true, any = false;
     for (const [p, f] of s.files) if (under(p, d)) {
-      size += f.bytes.length; mtime = Math.max(mtime, f.mtime_ms); version = Math.max(version, f.version);
-      const c = v.cached.get(p) ?? (isPinned(v, p) ? "all" : "none");
+      n++; size += f.bytes.length; mtime = Math.max(mtime, f.mtime_ms);
+      const c = v.cached.get(p) ?? "none";
       if (c !== "all") all = false; if (c !== "none") any = true;
     }
-    return { path: d, kind: "folder", size, mtime_ms: mtime, version, cache: all && size > 0 ? "all" : any ? "partial" : "none", pinned: isPinned(v, d), ...(v.transfers.get(d) ? { transfer: v.transfers.get(d)! } : {}) };
+    // (all: every file under it here, empty ones too; partial: some; none: nothing here, or nothing in it)
+    return { path: d, kind: "folder", size, mtime_ms: mtime, version: folderVersion(v, s, d), cache: n > 0 && all ? "all" : any ? "partial" : "none", pinned: isPinned(v, d), ...(v.transfers.get(d) ? { transfer: v.transfers.get(d)! } : {}) };
   };
 
   const source: CloudSource = {
@@ -84,11 +101,18 @@ export function mockCloud(o: { volumes?: { vid: string; name: string; files?: Re
     read(vid, path, opts = {}) {
       let pos = 0, bytes: Uint8Array, end = 0, sent = 0, failure: CloudSourceError | null = null, v: Volume;
       try {
-        v = vol(vid); ready(v);
-        const p = norm(path), f = snap(v, opts.at).files.get(p);
+        v = vol(vid);
+        const p = norm(path);
+        // (a file all here (fetched and checked) opens offline; anything else needs the volume)
+        if (!(v.state === "offline" && opts.at === undefined && v.cached.get(p) === "all")) ready(v);
+        const f = snap(v, opts.at).files.get(p);
         if (!f) throw new CloudSourceError("missing", `${p} isn't in this volume`);
         bytes = f.bytes;
-        pos = Math.max(0, opts.start ?? 0); end = Math.min(bytes.length, opts.end ?? bytes.length);
+        // (a range in whole bytes within the file: a fractional end rounds up, a start down; one that isn't a number
+        //  is the file's own end)
+        const whole = (x: number | undefined, dflt: number, round: (n: number) => number) => (typeof x === "number" && Number.isFinite(x) ? round(x) : dflt);
+        pos = Math.min(bytes.length, Math.max(0, whole(opts.start, 0, Math.floor)));
+        end = Math.max(pos, Math.min(bytes.length, whole(opts.end, bytes.length, Math.ceil)));
         const damage = v.damaged.get(p);
         // (a damaged file: its first piece read, then the stream fails, so a reader that shows only a complete stream
         //  shows nothing of it)
@@ -103,7 +127,9 @@ export function mockCloud(o: { volumes?: { vid: string; name: string; files?: Re
             renewals++; v.expiry = null;
           }
           if (pos >= end) return failure ? c.error(failure) : c.close();
-          const piece = bytes.slice(pos, Math.min(end, pos + MOCK_CHUNK));
+          // (a credential that runs out after N bytes gives exactly N: the piece stops there)
+          const room = v?.expiry ? Math.max(0, v.expiry.afterBytes - sent) : MOCK_CHUNK;
+          const piece = bytes.slice(pos, Math.min(end, pos + Math.min(MOCK_CHUNK, room || MOCK_CHUNK)));
           pos += piece.length; sent += piece.length;
           c.enqueue(piece);
         },
@@ -139,6 +165,8 @@ export function mockCloud(o: { volumes?: { vid: string; name: string; files?: Re
           if (f && o2.trash) v.trash.push({ ...fileEntry(v, p, f), path: "/" + p.split("/").pop(), from_path: p, trashed_ms: t });
           files.delete(p);
         } else files.set(p, { bytes: bytesOf(b), mtime_ms: t, version: g });
+        // (a file changed or removed: what was here of it is the old file's, not this one's)
+        v.cached.delete(p);
       }
       const s: Snapshot = { generation: g, time_ms: t, device: o2.device ?? "mock", files };
       v.snapshots.push(s);
