@@ -1,0 +1,257 @@
+"""Magma's univariate series and complex fields. The underlying values
+belong to the shared series and multiprecision arithmetic backends."""
+
+import _magma as _m
+import _sage_ffsub as _ffsub
+import _sage_series as _ss
+from _magma import MagmaError, _int, _QQ, _ZZ
+
+
+def _refuse(what):
+    raise MagmaError(what + " is not supported yet")
+
+
+def _admit(n, bits=1):
+    """Reserve the dense span, coefficients and working copies before the
+    backend can pad an interval or form a large power. Use the same heap
+    share as _sage_series._admit_slots, including room for the host objects."""
+    import _capacity
+    need = n * (1024 + 32 * ((bits + 7) // 8))
+    available = _capacity.heap_figure() // 4
+    if need > available:
+        raise _m._memguard.memory_guard("series arithmetic", need, available, "one series")
+    if need >= _m._HEAP_CHECK_BYTES:
+        _m._heap_admit(need, "series arithmetic")
+
+
+def _height(f):
+    # Clearing all denominators costs at most the sum of their bit lengths.
+    # Allow for summing len(c) products at each convolution too.
+    bits = len(f._c).bit_length() + 1
+    top = 1
+    for c in f._c:
+        if isinstance(c, _m._Fraction):
+            if c._denominator != 1:
+                bits += int(c._denominator).bit_length()
+            c = c._numerator
+        top = max(top, abs(int(c)).bit_length())
+    return bits + top
+
+
+class SeriesRing:
+    def __init__(self, base, prec, laurent):
+        if base is _QQ or base is _ZZ:
+            B = _m._sa.QQ if base is _QQ else _m._sa.ZZ
+        elif isinstance(base, _m._MFinField) and base.n == 1:
+            B = base.K
+        else:
+            _refuse("a series over this base ring")
+        if prec is not None:
+            if not _int(prec) or prec <= 0:
+                _refuse("this series precision")
+            _admit(prec)
+        self.base, self.prec, self.laurent = base, prec, laurent
+        self.category = "RngSerLaur" if laurent else "RngSerPow"
+        self.ring = _ss.SeriesRing_(B, None, prec, laurent)
+
+    def _magma_names(self, names):
+        if len(names) != 1:
+            _refuse("a series ring with several generators")
+        self.ring._name = names[0]
+
+    def _magma_gen(self, i):
+        if not _int(i) or i != 1:
+            _refuse("this series generator")
+        return Series(self, self.ring.gen())
+
+    def __repr__(self):
+        if not self.ring._name or self.base is not _QQ or self.prec is not None:
+            _refuse("printing this series ring")
+        kind = "Laurent series field" if self.laurent else "Power series ring"
+        return "%s in %s over Rational Field" % (kind, self.ring._name)
+
+    def _magma_coerce(self, x):
+        if isinstance(x, Series) and x.R is self:
+            return x
+        if isinstance(self.base, _m._MFinField) and (_m._num(x) or (_m._is_ff(x) and x.parent() is self.base.K)):
+            x = self.base._magma_coerce(x)
+        elif not (_int(x) or (self.base is _QQ and _m._num(x))):
+            _refuse("this series coercion")
+        return Series(self, self.ring(x))
+
+    def admit(self, paid, n, f, g=None, power=1, products=None):
+        n = max(1, n)
+        _admit(n)
+        if isinstance(self.base, _m._MFinField):
+            # One ff.work allowance per operation, including the inverse
+            # and subsequent products in a quotient or negative power.
+            work = (n if products is None else 2 * products) * _ffsub.w(self.base.p)
+            _ffsub.charge(paid, work, lambda: MagmaError("series arithmetic beyond the configured field work is not supported yet"))
+            bits = self.base.p.bit_length()
+        else:
+            bits = power * (_height(f) + n.bit_length() + 1)
+            if g is not None:
+                bits += _height(g)
+        _admit(n, bits)
+
+    def inverse(self, f, paid):
+        if not f._c or (not self.laurent and f._v) or (self.base is _ZZ and abs(f._c[0]) != 1):
+            _refuse("inversion of this series")
+        if f._prec is None and len(f._c) != 1:
+            _refuse("series inversion without a precision")
+        n = 1 if f._prec is None else f._prec - f._v
+        self.admit(paid, n, f, power=n, products=n * n + n)
+        return f.inverse()
+
+    def power(self, f, e, paid):
+        if not _int(e):
+            _refuse("a nonintegral series power")
+        if e < 0:
+            f, e = self.inverse(f, paid), -e
+        if e == 1:
+            return f
+        if self.prec is not None and f._v * e >= self.prec:
+            return self.ring(0).add_bigoh(self.prec)
+        n = f._prec - f._v if f._prec is not None else 1 + e * max(0, len(f._c) - 1)
+        self.admit(paid, n, f, power=e, products=2 * n * n * e.bit_length())
+        return f ** e
+
+    def binary(self, op, a, b):
+        paid = [_ffsub.WORK]
+        f = self._magma_coerce(a).value
+        if op == "^":
+            return Series(self, self.power(f, b, paid))
+        g = self._magma_coerce(b).value
+        if op in ("+", "-", "eq"):
+            # Include the gap to an O-term, even when its list is empty.
+            n = max(f._v + len(f._c), g._v + len(g._c)) - min(f._v, g._v)
+            self.admit(paid, n, f, g)
+            if op == "eq":
+                return f == g
+            return Series(self, f + g if op == "+" else f - g)
+        if op == "/":
+            g = self.inverse(g, paid)
+        self.admit(paid, len(f._c) + len(g._c), f, g, products=len(f._c) * len(g._c))
+        return Series(self, f * g)
+
+
+class Series(_m._MAnalytic):
+    def __init__(self, R, f):
+        self.R = R
+        self.category = R.category + "Elt"
+        self.value = f if R.prec is None else f.add_bigoh(R.prec)
+
+    def __repr__(self):
+        f = self.value
+        if not self.R.ring._name or (f._prec is not None and f._prec < 2):
+            _refuse("printing this series")
+        _admit(len(f._c), 8 * len(self.R.ring._name))
+        return repr(f)
+
+    def bigoh(self):
+        f = self.value
+        if not f._c and f._prec is not None:
+            return self
+        if len(f._c) != 1 or f._c[0] != 1:
+            _refuse("O of a series other than a generator power")
+        _admit(abs(f._v))
+        return Series(self.R, self.R.ring(0).add_bigoh(f._v))
+
+    def coefficient(self, i):
+        f = self.value
+        if not _int(i) or (f._prec is not None and i >= f._prec):
+            _refuse("Coefficient at this series index")
+        c = f._coef(i)
+        return _m._qelt(c) if self.R.base is _QQ else c
+
+    def valuation(self):
+        if not self.value._c:
+            _refuse("Valuation of a series without a known nonzero term")
+        return self.value._v
+
+    def exp(self):
+        f = self.value
+        n = f._prec
+        if n is None or f._v <= 0:
+            _refuse("Exp without a series of positive valuation and finite precision")
+        self.R.admit([_ffsub.WORK], n, f, power=n, products=n * n + n)
+        try:
+            return Series(self.R, f._exp_impl())
+        except (ArithmeticError, ValueError):
+            _refuse("Exp over this coefficient ring at this precision")
+
+
+class ComplexField:
+    category = "FldCom"
+
+    def __init__(self, prec):
+        import _sage_real
+        if not _int(prec) or prec <= 0:
+            _refuse("this complex precision")
+        self.prec, self.name = prec, None
+        self.field = _sage_real._complex_mp_field(_m._bits(prec))
+
+    def __repr__(self):
+        return "Complex field of precision %d" % self.prec
+
+    def _magma_names(self, names):
+        if len(names) != 1:
+            _refuse("this complex generator list")
+        self.name = names[0]
+
+    def _magma_gen(self, i):
+        if not _int(i) or i != 1:
+            _refuse("this complex generator")
+        return Complex(self, self.field(0, 1))
+
+    def _magma_coerce(self, x):
+        if isinstance(x, Complex) and x.R is self:
+            return x
+        if not _m._real_ok(x):
+            _refuse("this complex coercion")
+        return Complex(self, self.field(_m.MReal.of(x, self.prec).frac()))
+
+    def binary(self, op, a, b):
+        z = self._magma_coerce(a).value
+        if op == "^":
+            if not _int(b):
+                _refuse("this complex power")
+            if b < 0 and not z:
+                _refuse("a negative power of complex zero")
+            return Complex(self, z ** b)
+        w = self._magma_coerce(b).value
+        if op == "eq":
+            return z == w
+        if op == "/" and not w:
+            _refuse("division by complex zero")
+        if op in ("+", "-"):
+            return Complex(self, z + w if op == "+" else z - w)
+        return Complex(self, z * w if op == "*" else z / w)
+
+
+class Complex(_m._MAnalytic):
+    category = "FldComElt"
+
+    def __init__(self, R, z):
+        self.R, self.value = R, z
+        # Backend operations keep a bounded mantissa and a separate
+        # exponent. Check the latter before MReal can expand it for display.
+        for x in (z.real(), z.imag()):
+            if x._special or abs(x._e) > _m._REAL_EXP_BITS:
+                _refuse("this complex exponent")
+
+    def part(self, x):
+        return _m.MReal(x._m, x._e, self.R.prec)
+
+    def __abs__(self):
+        return self.part(abs(self.value))
+
+    def __repr__(self):
+        a, b = self.value.real(), self.value.imag()
+        if not self.R.name or a.is_zero() or b <= 0:
+            _refuse("printing this complex value")
+        return "%s + %s*%s" % (self.part(a), self.part(b), self.R.name)
+
+
+_m._MSeries, _m._MSeriesRing = Series, SeriesRing
+_m._MComplex, _m._MComplexField = Complex, ComplexField

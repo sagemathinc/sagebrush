@@ -1,6 +1,14 @@
 {
  "about": "Magma 2.18's output for each example of lib/_magma_docsearch.py (run as a black box); made by scripts/magma-examples-table.py",
  "magma": {
+  "ComplexField": "> C<i> := ComplexField(10); C; z := 1 + 2*i; z; z^2;\nComplex field of precision 10\n1.000000000 + 2.000000000*i\n-3.000000000 + 4.000000000*i",
+  "Imaginary": "> C<i> := ComplexField(10); z := 1 + 2*i; Real(z), Imaginary(z);\n1.000000000 2.000000000",
+  "LaurentSeriesRing": "> L<t> := LaurentSeriesRing(Rationals()); L;\nLaurent series field in t over Rational Field",
+  "O": "> P<q> := PowerSeriesRing(Rationals()); f := 1 + q + O(q^5); f; f^2; 1/f;\n1 + q + O(q^5)\n1 + 2*q + q^2 + O(q^5)\n1 - q + q^2 - q^3 + q^4 + O(q^5)",
+  "PowerSeriesRing": "> P<q> := PowerSeriesRing(Rationals()); P;\nPower series ring in q over Rational Field",
+  "Precision": "> P<q> := PowerSeriesRing(Rationals());\n> f := 1 + q + O(q^5); f; f^2; 1/f; Precision(f);\n1 + q + O(q^5)\n1 + 2*q + q^2 + O(q^5)\n1 - q + q^2 - q^3 + q^4 + O(q^5)\n\n>> f := 1 + q + O(q^5); f; f^2; 1/f; Precision(f);\n                                              ^\nRuntime error in 'Precision': Bad argument types\nArgument types given: RngSerPowElt[FldRat]",
+  "Real": "> C<i> := ComplexField(10); z := 1 + 2*i; Real(z), Imaginary(z);\n1.000000000 2.000000000",
+  "SetDefaultRealField": "> SetDefaultRealField(RealField(20)); Pi(RealField());\n3.1415926535897932385",
   "Abs": "> Abs(-7/3);\n7/3",
   "Alt": "> A := Alt(4);\n> #A;\n12\n> A.1;\n(1, 2)(3, 4)",
   "Alt(RngIntElt)": "> Order(Alt(5));\n60",

@@ -76,7 +76,8 @@
       "title": "Real and complex fields",
       "catalog": {
         "files": [
-          "reals.json"
+          "reals.json",
+          "complex.json"
         ],
         "tags": []
       },
@@ -327,7 +328,9 @@
       "id": "local-fields",
       "title": "p-adic fields and power series",
       "catalog": {
-        "files": [],
+        "files": [
+          "series.json"
+        ],
         "tags": []
       },
       "suites": [],

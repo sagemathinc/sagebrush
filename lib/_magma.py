@@ -3058,6 +3058,10 @@ def _session(g):
     s = g.get("_magma_session")
     if not isinstance(s, dict):
         s = g["_magma_session"] = {}
+    # Each input selects its namespace's defaults, including after a switch
+    # between two sessions using the same interpreter.
+    global _real_default
+    _real_default = g.setdefault("_magma_real_default", [30])
     lib = _LIB_NAMES()
     for k, v in s.items():
         if k in lib:
@@ -4360,6 +4364,8 @@ def _add(a, b, pos=None, op="+"):
         return a + b
     if isinstance(a, _MFunRatElt) or isinstance(b, _MFunRatElt):
         return _fun_binary("+", a, b, pos)
+    if isinstance(a, _MAnalytic) or isinstance(b, _MAnalytic):
+        return _analytic_binary("+", a, b)
     _arith(op, (a, b), pos)
     if isinstance(a, _MFFPoly) or isinstance(b, _MFFPoly):
         return _ffpoly_op("+", a, b, pos)
@@ -4378,6 +4384,8 @@ def _sub(a, b, pos=None, op="-"):
         return a - b
     if isinstance(a, _MFunRatElt) or isinstance(b, _MFunRatElt):
         return _fun_binary("-", a, b, pos)
+    if isinstance(a, _MAnalytic) or isinstance(b, _MAnalytic):
+        return _analytic_binary("-", a, b)
     _arith(op, (a, b), pos)
     if isinstance(a, _MFFPoly) or isinstance(b, _MFFPoly):
         return _ffpoly_op("-", a, b, pos)
@@ -4399,6 +4407,8 @@ def _mul(a, b, pos=None, op="*"):
         return a + b  # Magma's * joins strings
     if isinstance(a, _MFunRatElt) or isinstance(b, _MFunRatElt):
         return _fun_binary("*", a, b, pos)
+    if isinstance(a, _MAnalytic) or isinstance(b, _MAnalytic):
+        return _analytic_binary("*", a, b)
     _arith(op, (a, b), pos)
     if isinstance(a, _MFFPoly) or isinstance(b, _MFFPoly):
         return _ffpoly_op("*", a, b, pos)
@@ -4464,6 +4474,8 @@ def _div1(a, b, pos, op):
         return a * b._inverse()
     if isinstance(a, _MFunRatElt) or isinstance(b, _MFunRatElt):
         return _fun_binary("/", a, b, pos)
+    if isinstance(a, _MAnalytic) or isinstance(b, _MAnalytic):
+        return _analytic_binary("/", a, b)
     _arith(op, (a, b), pos)
     if isinstance(a, _MFFPoly) or isinstance(b, _MFFPoly):
         return _ffpoly_op("/", a, b, pos)
@@ -4561,6 +4573,8 @@ def _pow(a, b, pos=None, op="^"):
         return a * b
     if isinstance(a, _MFunRatElt):
         return _fun_power(a, b, pos)
+    if isinstance(a, _MAnalytic) or isinstance(b, _MAnalytic):
+        return _analytic_binary("^", a, b)
     _arith(op, (a, b), pos)
     if isinstance(a, _MFFPoly):
         return _ffpoly_op("^", a, b, pos)
@@ -4927,6 +4941,8 @@ def _resolved(x):
 
 def _eq(a, b, pos=None, op="eq"):
     a, b = _resolved(a), _resolved(b)
+    if isinstance(a, _MAnalytic) or isinstance(b, _MAnalytic):
+        return _analytic_binary("eq", a, b)
     for x, y in ((a, b), (b, a)):
         if isinstance(x, _MCoeffPolyRing):
             if isinstance(y, _MCoeffPolyRing):
@@ -6507,6 +6523,65 @@ class MReal:
         return sign + d[0] + "." + d[1:] + "E" + str(e)
 
 
+# The adapters register their types on first use, as for _magma_coeffpoly.
+_MSeries = _MSeriesRing = _MComplex = _MComplexField = ()
+
+
+class _MAnalytic:
+    def _magma_parent(self):
+        return self.R
+
+    def __eq__(self, other):
+        return self.R.binary("eq", self, other)
+
+    def __neg__(self):
+        return type(self)(self.R, -self.value)
+
+
+def _analytic_binary(op, a, b):
+    R = a.R if isinstance(a, _MAnalytic) else b.R
+    return R.binary(op, a, b)
+
+
+def PowerSeriesRing(R, prec=None):
+    import _magma_series
+    return _magma_series.SeriesRing(R, prec, False)
+
+
+def LaurentSeriesRing(R):
+    import _magma_series
+    return _magma_series.SeriesRing(R, None, True)
+
+
+def O(x):
+    if not isinstance(x, _MSeries):
+        raise MagmaError("O of this argument is not supported yet", "'O'")
+    return x.bigoh()
+
+
+def Precision(x):
+    if isinstance(x, _MSeries) and not x.R.laurent:
+        raise _bad_types("Precision", (x,))
+    raise MagmaError("Precision of this argument is not supported yet", "'Precision'")
+
+
+def ComplexField(prec=30):
+    import _magma_series
+    return _magma_series.ComplexField(prec)
+
+
+def Real(z):
+    if not isinstance(z, _MComplex):
+        raise MagmaError("Real of this argument is not supported yet", "'Real'")
+    return z.part(z.value.real())
+
+
+def Imaginary(z):
+    if not isinstance(z, _MComplex):
+        raise MagmaError("Imaginary of this argument is not supported yet", "'Imaginary'")
+    return z.part(z.value.imag())
+
+
 def _real_ok(o):
     return isinstance(o, (MReal, int, _Fraction, float)) and not isinstance(o, bool)
 
@@ -6560,7 +6635,18 @@ class RealField_:
         return hash(("RR", self.prec))
 
 
-def RealField(prec=30):
+_real_default = [30]
+
+
+def SetDefaultRealField(R):
+    if not isinstance(R, RealField_):
+        raise _bad_types("SetDefaultRealField", (R,))
+    _real_default[0] = R.prec
+
+
+def RealField(prec=None):
+    if prec is None:
+        prec = _real_default[0]
     # (as Magma checks it: an integer, positive; Magma's own bound is far
     # above ours, which RealField_ applies, HARD-762-1)
     if not isinstance(prec, int) or isinstance(prec, bool):
@@ -7631,6 +7717,8 @@ for _c in _CATEGORIES:
 
 
 def _type_name(x):
+    if isinstance(x, (_MSeries, _MSeriesRing, _MComplex, _MComplexField)):
+        return x.category
     if isinstance(x, MModSym):
         return "ModSym"
     if isinstance(x, _Cat):
@@ -7818,6 +7906,8 @@ def _ext_type(x):
         if memo is not None:
             memo[id(x)] = t
         return t
+    if isinstance(x, _MSeries):
+        return "%s[%s]" % (x.category, _type_name(x.R.base))
     if isinstance(x, _sp.Polynomial):
         return "RngUPolElt[%s]" % _ring_cat(x.parent().base_ring())
     if isinstance(x, _MOrder):
@@ -8940,6 +9030,8 @@ def Coefficients(f):
 
 
 def Coefficient(f, i):
+    if isinstance(f, _MSeries):
+        return f.coefficient(i)
     if isinstance(f, _MCoeffPoly) and not _int(i):
         raise _bad_types("Coefficient", (f, i))
     if i < 0:
@@ -10753,7 +10845,7 @@ def Sqrt(x):
 _CALL_POS_NAMES = frozenset((
     "Alt ChangeRing CharacteristicPolynomial Coercion ConjugacyClasses CyclicGroup DefiningPolynomial Derivative DerivedSubgroup Embed "
     "FiniteField GF GaloisField Generator Identity Insert Integral IsAbelian IsSolvable IsSubfield IsTransitive MinimalPolynomial Ngens Norm "
-    "NthPrime PrimesInInterval PrimesUpTo "
+    "NthPrime Precision PrimesInInterval PrimesUpTo "
     "Index Normalise Normalize Numerator Orbit Orbits PrimeField Rank Root Roots RootsInSplittingField Solution SquarefreeFactorization "
     "Stabiliser Stabilizer Submatrix Subsets Sym Trace Vector Resultant Xgcd XGCD ExtendedGreatestCommonDivisor Valuation Determinant Factorization Factorisation Matrix Divisors "
     "ModularSymbols Newforms Polynomial PolynomialRing RSpace DihedralGroup Evaluate NumberField"
@@ -11314,6 +11406,8 @@ def _rsqrt(x):
 
 
 def Exp(x):
+    if isinstance(x, _MSeries):
+        return x.exp()
     x = MReal.of(x)
     p = x.prec
     f = x.frac()
@@ -11581,7 +11675,11 @@ def _poly_valuation(f, g):
         h, k = q, k + 1
 
 
-def Valuation(n, p):
+def Valuation(n, p=None):
+    if isinstance(n, _MSeries) and p is None:
+        return n.valuation()
+    if p is None or isinstance(n, _MSeries):
+        raise _bad_types("Valuation", (n,) if p is None else (n, p))
     if isinstance(n, _sp.Polynomial) and isinstance(p, _sp.Polynomial) and _zq_poly(n) and _zq_poly(p):
         return _poly_valuation(n, p)
     if isinstance(n, _sp.Polynomial) and _zq_poly(n) and not isinstance(p, _sp.Polynomial):
@@ -13651,7 +13749,11 @@ def _base_ring(name, x):
     seen; refused for anything else.  Checked against Magma 2.18."""
     zq = lambda R: _ZZ if R == _sp.ZZ else _QQ if R == _sp.QQ else None
     r = None
-    if isinstance(x, _MFunRat):
+    if isinstance(x, _MSeriesRing):
+        r = x.base
+    elif isinstance(x, _MSeries):
+        r = x.R.base
+    elif isinstance(x, _MFunRat):
         r = x._ground
     elif isinstance(x, _sp.PolynomialRing_):
         r = zq(x.base_ring())
