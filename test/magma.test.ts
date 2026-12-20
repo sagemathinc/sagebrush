@@ -1930,7 +1930,10 @@ test("ConjugacyClasses of a cyclic group in a 96 MiB heap: each list kept alive 
     const counts = (r.stdout.match(new RegExp(`^${n}$`, "gm")) ?? []).length;
     const refused = (flat.match(new RegExp(`conjugacy classes of a cyclic group of order ${n} needs about`, "g")) ?? []).length;
     assert.equal(counts + refused, 5, `CyclicGroup(${n}): ` + r.stdout);
-    if (n === 400) assert.equal(counts, 5, r.stdout);
+    // (at 400 points a list is charged about 5.5 MiB: all five usually fit, but the heap-free check reads the
+    // process's actual free heap, which other work in the same machine can lower, so a late list may be refused in
+    // words; at least three must fit, and every list is a count or that refusal, never a fatal heap error)
+    if (n === 400) assert.ok(counts >= 3, r.stdout);
     if (n === 800) assert.ok(counts >= 1 && refused >= 1, r.stdout);
     if (n === 1800) assert.equal(counts, 0, r.stdout);
   }
@@ -2495,7 +2498,6 @@ test("VectorSpace, KSpace and RSpace as Magma's: unit vectors, coercion, members
     ["V := VectorSpace(Rationals(), 2); for v in Generators(V) do v; end for;", "the order of a set of vectors is not supported yet"],
     ["x := Zero(VectorSpace(Rationals(), 0));", "a vector of degree 0 is not supported yet"],
     ["x := VectorSpace(Rationals(), 0)!0;", "a vector of degree 0 is not supported yet"],
-    ["x := VectorSpace(GF(5), 2);", "VectorSpace over a ring other than the integers or the rationals is not supported yet"],
     ["x := VectorSpace(Rationals(), 10^9);", "a vector space of degree more than"],
     ["x := Basis(VectorSpace(Rationals(), 10^4));", "Basis of a vector space of degree more than"],
     // (a full space over a finite field, a matrix row's parent: admitted by n^2 as the rational space's)

@@ -88,7 +88,7 @@ class RealDoubleField_(_ParentMethods):
             Univariate Polynomial Ring in t over Real Double Field
         """
         import _sage_poly
-        return _sage_poly.PolynomialRing(self, names)
+        return _sage_poly._bracket_ring(self, names)
 
     def __new__(cls):
         if cls._instance is None:
@@ -803,7 +803,7 @@ class ComplexDoubleField_(_ParentMethods):
             Univariate Polynomial Ring in t over Complex Double Field
         """
         import _sage_poly
-        return _sage_poly.PolynomialRing(self, names)
+        return _sage_poly._bracket_ring(self, names)
 
     def __new__(cls):
         if cls._instance is None:

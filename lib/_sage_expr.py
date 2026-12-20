@@ -3253,6 +3253,56 @@ class _SeriesExpr(Expression):
         return Expression(self._s)
 
 
+class _ObjectExpression(Expression):
+    """An SR entry whose Python object cannot round-trip through the scalar engine."""
+
+    __slots__ = ("_value",)
+
+    def __init__(self, value):
+        self._value = value
+        self._fast = self._h = None
+
+    def __getattr__(self, name):
+        # Only serialize a scalar when an engine operation needs it.
+        if name != "_s":
+            raise AttributeError(name)
+        if not isinstance(self._value, (float, complex)):
+            raise TypeError("a matrix-valued expression is not a symbolic scalar")
+        self._s = _to_s(self._value)
+        return self._s
+
+    def _bin(self, op, other, rev=False):
+        # Arithmetic on the object itself keeps (1+0j)*2 complex and
+        # multiplies a matrix by 2 without flattening it into a scalar.
+        import operator
+        a = self._value
+        b = other._value if isinstance(other, _ObjectExpression) else other
+        if not isinstance(a, float) and (isinstance(b, int) or type(b) is type(a)):
+            f = {"add": operator.add, "sub": operator.sub, "mul": operator.mul,
+                 "div": operator.truediv, "pow": operator.pow}[op]
+            return _ObjectExpression(f(b, a) if rev else f(a, b))
+        return super()._bin(op, other, rev)
+
+    def __pow__(self, other, mod=None):
+        if mod is None and isinstance(other, int):
+            return self._bin("pow", other)
+        return super().__pow__(other, mod)
+
+    def __reduce__(self):
+        return (_ObjectExpression, (self._value,))
+
+    def pyobject(self):
+        return self._value
+
+    def __repr__(self):
+        return repr(self._value)
+
+    __str__ = __repr__
+
+
+_ObjectExpression.__name__ = "Expression"
+
+
 def _algebraic_mpoly(v, xs):
     # Algebraic multiplication cannot coerce a free variable.
     # Convert the coefficients before forming symbolic terms.
@@ -3325,6 +3375,27 @@ class _SymbolicRing:
         """
         if isinstance(v, Expression) and v._gaussian:
             return Expression(v._s)
+        # A decimal literal keeps its digits for subsequent conversion to QQ.
+        if type(v) is complex or (isinstance(v, float) and type(v).__name__ == "_RealLiteral"):
+            return _ObjectExpression(v)
+        if isinstance(v, str):
+            # SR allows an implicit product before a name. Consume whole
+            # identifiers and numeric exponents so x2y and 2e3 stay intact.
+            def product(m):
+                word, space = m.groups()
+                # Only a complete i denotes the imaginary unit (2i, but 2ix).
+                if word == "i" and "i" not in _DECLARED_SYMBOLS:
+                    word = "I"
+                c = v[m.end():m.end() + 1]
+                if c == "(" and word in ("I", "pi", "e"):
+                    raise TypeError("%s is not callable" % word)
+                return word + space + ("*" if c.isalpha() or c == "_" else "")
+            token = r"([a-zA-Z_]\w*|(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d*)?|\))(\s*)"
+            s = _re.sub(token, product, v)
+            try:
+                return _expr(s)
+            except ValueError as e:
+                raise TypeError(str(e)) from None
         if type(v).__name__ == "MPolynomial":
             # Evaluate in symbolic variables, including for a constant
             # polynomial (where evaluation returns a scalar).
@@ -3358,7 +3429,18 @@ class _SymbolicRing:
             names = tuple(names[0])
         if len(names) == 1 and isinstance(names[0], str):
             names = names[0].replace(",", " ").split()
+        if kw.get("n") is not None:
+            # (var('x', n=3) is the tuple x0, x1, x2, as Sage's; x itself is not
+            # declared. Checked before anything is bound.)
+            import operator as _operator
+            if len(names) != 1:
+                raise ValueError("cannot specify n for multiple symbol names")
+            count = _operator.index(kw["n"])
+            if count <= 0:
+                raise ValueError("the number of variables should be a positive integer")
+            names = tuple("%s%d" % (names[0], k) for k in range(count))
         _check_var_names(names)
+        _DECLARED_SYMBOLS.update(names)
         vs = tuple(Expression(_sym_s(n)) for n in names)
         if kw.get("latex_name") is not None:
             for n in names:
@@ -3366,7 +3448,7 @@ class _SymbolicRing:
         if kw.get("domain") in ("positive", "integer", "real", "complex"):
             for v in vs:
                 assume(v, kw["domain"])
-        return vs[0] if len(vs) == 1 else vs
+        return vs if kw.get("n") is not None or len(vs) != 1 else vs[0]
 
     def _latex_(self):
         return "\\text{SR}"
@@ -5049,6 +5131,12 @@ def _check_var_names(names):
             raise ValueError("The name \"%s\" is not a valid Python identifier." % n)
 
 
+# (names of symbolic variables made in this session. Sage's string parser
+# reads a declared i as that variable rather than the imaginary unit, and
+# keeps doing so after reset('i'))
+_DECLARED_SYMBOLS = set()
+
+
 def var(*names, **kw):
     """var('x y') or var('x', 'y'): symbolic variables, also defined in __main__.
 
@@ -5063,7 +5151,18 @@ def var(*names, **kw):
         names = tuple(names[0])
     if len(names) == 1 and isinstance(names[0], str):
         names = names[0].replace(",", " ").split()
+    if kw.get("n") is not None:
+        # (var('x', n=3) is the tuple x0, x1, x2, as Sage's; x itself is not
+        # declared. Checked before anything is bound.)
+        import operator as _operator
+        if len(names) != 1:
+            raise ValueError("cannot specify n for multiple symbol names")
+        count = _operator.index(kw["n"])
+        if count <= 0:
+            raise ValueError("the number of variables should be a positive integer")
+        names = tuple("%s%d" % (names[0], k) for k in range(count))
     _check_var_names(names)
+    _DECLARED_SYMBOLS.update(names)
     vs = tuple(Expression(_sym_s(n)) for n in names)
     # (a symbol the user makes is not a solve family's integer, even with its
     # name: var('z1') after a solve that used z1)
@@ -5079,7 +5178,7 @@ def var(*names, **kw):
     if main is not None:
         for n, v in zip(names, vs):
             setattr(main, n, v)
-    return vs[0] if len(vs) == 1 else vs
+    return vs if kw.get("n") is not None or len(vs) != 1 else vs[0]
 
 
 def _numeric_arg(a):
