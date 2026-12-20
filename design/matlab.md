@@ -26,8 +26,9 @@ and runs on a runtime library with MATLAB's semantics:
   - **lib/_matlab_matfun.py**: sqrtm, logm and funm's work and expm's triangular
     case (the complex Schur form, the Bjorck-Hammarling square root, inverse scaling
     and squaring, Schur-Parlett), imported inside those built-ins' bodies on the first
-    call, so it is in the matlab-more chunk, not MATLAB mode's start;
-  - **lib/_matlab_data.py**: data analysis and signals (filter, conv2,
+    call, so it is in its own lazy chunk, matlab-matfun, not MATLAB mode's start;
+  - **lib/_matlab_data.py** (lazy, its own chunk matlab-data: stubs in lib/_matlab.py
+    import it on the first call): data analysis and signals (filter, conv2,
     gradient, del2, detrend, cov, corrcoef, prctile, quantile and the
     moving statistics). The moving statistics' `'Endpoints'` value or
     `'fill'` supplies the nonexisting elements, which take part in each
@@ -35,7 +36,8 @@ and runs on a runtime library with MATLAB's semantics:
     `'omitnan'`, filled NaNs are left out). For a vector and no `dim`,
     quantile and prctile return `p`'s orientation ("the same length as
     p"; only generated code follows the data's);
-  - **lib/_matlab_ode.py**: odeset, odeget, ode45, ode23 and deval:
+  - **lib/_matlab_ode.py** (lazy, its own chunk matlab-ode: stubs in lib/_matlab.py
+    import it on the first call): odeset, odeget, ode45, ode23 and deval:
     the Dormand-Prince (1980) and Bogacki-Shampine (1989) pairs, with
     Shampine's (1986) interpolant for ode45 and cubic Hermite
     interpolation for ode23; the step size control is SciPy's (BSD, from
@@ -49,7 +51,8 @@ and runs on a runtime library with MATLAB's semantics:
     cancel) and the warning when a step must be smaller, a plot after (not during) the
     integration when there is no output, and sol.idata's contents. Mass,
     NonNegative and the DAE options are refused;
-  - **lib/_matlab_funfun.py**: function functions: the optimization options
+  - **lib/_matlab_funfun.py** (lazy, its own chunk matlab-funfun: stubs in lib/_matlab.py
+    import it on the first call): function functions: the optimization options
     (optimset, optimget, from their documentation pages: the eight
     documented options, each solver's documented defaults, a default that
     depends on the problem left empty for the solver to apply) and the
@@ -67,7 +70,8 @@ and runs on a runtime library with MATLAB's semantics:
     vectorized adaptive Gauss-Kronrod quadrature (2008), with the (7, 15)
     pair computed for Sagebrush from its definition; integral2 and
     integral3 iterate it;
-  - **lib/_matlab_eigs.py**: eigs, a direct (thick) Ritz-vector
+  - **lib/_matlab_eigs.py** (lazy, its own chunk matlab-eigs: a stub in lib/_matlab.py
+    imports it on the first call): eigs, a direct (thick) Ritz-vector
     restarted Arnoldi method, the Lanczos form for a Hermitian operator,
     with the interface of its documentation page. The Arnoldi extension and
     the Ritz estimate follow Lehoucq and Sorensen (Rice CAAM TR94-13,
@@ -90,6 +94,19 @@ and runs on a runtime library with MATLAB's semantics:
     the pages leave open is refused (Not yet);
   - lib/_matlab_sparse.py, lib/_matlab_mat.py and lib/_matlab_plot.py
     (below).
+
+**Where new built-ins go (ruling, December 15, 2026).** MATLAB mode's start
+(the matlab chunk, `engine/lib/matlab.pre`) holds only what starting needs.
+A new family of MATLAB functions goes in its own lib module, which no start
+module imports at module level: its built-ins import it on the first call.
+The module gets its own lazy group in web/lib-chunks.mts (`matlab-<family>`,
+as matlab-lu and matlab-matfun are), with rows in web/test-lib-chunks.mjs
+(its files and only they, sources only, fetched by no start) and a test that
+its built-ins import it on first use (as test/matlab-matfun-lazy.test.ts
+does). Then using one family doesn't fetch the others, and growing one
+doesn't spend matlab-more's or the start's size budget. Nothing new goes in
+the start set, `_matlab.py` or matlab-more's existing modules unless starting
+needs it.
 
 ## The translator
 

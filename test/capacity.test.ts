@@ -149,7 +149,7 @@ except KeyboardInterrupt:
 
 // The engine total's certification bit (no-cliffs C r17 section 1.3): a
 // Ctrl-C that _capacity.engine_uncertified sees, on the push before a
-// dispatch, is the program's: delivered once, not lost (astra2's
+// dispatch, is the program's: delivered once, not lost (the correctness review's
 // CORR-C2A-3) and not delivered again to a later call
 test("a Ctrl-C engine_uncertified sees is delivered once, not lost or repeated", () => {
   const code = String.raw`
@@ -263,7 +263,7 @@ C._set_sources(root="/nonexistent", platform="linux", rlimits={}, runtime=lambda
 });
 
 // capacity()["domains"] on each runtime's real basis (plan-d0-domains-r2
-// §2.1, astra2's check): every row's domains as the source table says, the
+// §2.1, the correctness review's check): every row's domains as the source table says, the
 // set as the rule gives it, all six on a Linux host whose OS rows are
 // readable; in Sagebrush the engine's and the JS heap's rows come from the
 // runtime (capacity_parts), not from Python
@@ -324,7 +324,7 @@ C._set_sources()
   // is lower: a soft limit can't pass it.  Each step fails closed before
   // the exec: a ulimit that fails exits 97, so pyjs never runs on limits
   // other than the ones intended, and execFileSync throws; the intended
-  // figure is printed, WANT, and compared too: astra2's #231 hardening)
+  // figure is printed, WANT, and compared too: the correctness review's #231 hardening)
   const soft = (flag: string, kib: number) =>
     `h=$(ulimit -H ${flag}) || exit 97; if [ "$h" = unlimited ] || [ "$h" -gt ${kib} ]; then h=${kib}; fi; ulimit -S ${flag} "$h" || exit 97; echo "WANT ${flag} $h";`;
   for (const [who, runtime] of [["node", process.execPath], ["bun", bun]]) {

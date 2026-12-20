@@ -8,10 +8,10 @@ import { join } from "node:path";
 // The interrupt matrix's entry point (web/test-interrupt-matrix.mjs) against a fake launcher
 // (SB_LAUNCHER), a stubborn node program that ignores TERM, INT and HUP and starts a detached
 // child of its own, so the harness's lifecycle is tested without an engine (PR #168 review):
-// - SIGTERM during a signal trial or a calibration leaves nothing running (astra CORR-168-1);
-// - a target that exits after ENTER doesn't crash a later session (astra CORR-168-4);
+// - SIGTERM during a signal trial or a calibration leaves nothing running (the correctness review CORR-168-1);
+// - a target that exits after ENTER doesn't crash a later session (the correctness review CORR-168-4);
 // - a row begun just before the deadline ends with its budget row, the report and no children
-//   (daybreak2 LIMIT-INT168-2).
+//   (the hardening review LIMIT-INT168-2).
 const root = join(__dirname, "..", "..");
 const matrix = join(root, "web", "test-interrupt-matrix.mjs");
 const hasScript = spawnSync("sh", ["-c", "command -v script"]).status === 0;

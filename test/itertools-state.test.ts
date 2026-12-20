@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 
 // itertools' iterators keep CPython's state (test/itertools_state_cases.py,
-// astra's stateful hunt at e4a9ce94, PY-STATE-1..3): islice consumes its
+// the correctness review's stateful hunt at e4a9ce94, PY-STATE-1..3): islice consumes its
 // source up to max(start, stop), groupby compares keys by identity then ==,
 // and an exception from the source leaves an iterator as CPython's does
 // (most go on; islice, pairwise, batched and zip_longest end).
