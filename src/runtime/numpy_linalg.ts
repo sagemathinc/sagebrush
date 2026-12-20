@@ -86,7 +86,7 @@ function detLU(a: NDArray, n: number, nd: boolean, what: string): { sign: number
 // none. `divide`: every multiplier by division, as _lu_factors (rcond) and eigs' _dense_lu form them; `stop`: done
 // at the first zero pivot, as det, rcond and eigs stop there. (`diagOnly` in lu_factors: only U's diagonal back, det's)
 const SFMIN = 2.2250738585072014e-308;
-function luMatlab(a: Float64Array, m: number, n: number, divide = false, stop = false, left = false): { lu: Float64Array; perm: number[]; sign: number; info: number } {
+function luUnblocked(a: Float64Array, m: number, n: number, divide = false, stop = false, left = false): { lu: Float64Array; perm: number[]; sign: number; info: number } {
   // (in place: `a` is the caller's own copy)
   const k = Math.min(m, n);
   const perm = Array.from({ length: m }, (_, i) => i);
@@ -211,8 +211,11 @@ function lu(A: Float64Array, n: number, left = true): { lu: Float64Array; piv: n
   const w = wasmLU(A, n);
   if (w) return w;
   const a = Float64Array.from(A);
-  if (left && a.every(Number.isFinite)) {
-    const f = luMatlab(a, n, n, false, true, true);
+  if (left) for (const x of a) {
+    if (!Number.isFinite(x)) { left = false; break; }
+  }
+  if (left) {
+    const f = luUnblocked(a, n, n, false, true, true);
     return { lu: a, piv: f.perm, sign: f.sign, singular: !!f.info };
   }
   const piv = Array.from({ length: n }, (_, i) => i);
@@ -2272,15 +2275,19 @@ function svd(A: Float64Array, m: number, n: number): [Float64Array, Float64Array
     for (let e = 0; e < M; e++) {
       const col = new Float64Array(M);
       col[e] = 1;
-      // Reorthogonalize before normalizing a nearly dependent residual,
-      // just as for the extra columns in a full rectangular SVD.
-      for (let pass = 0; pass < 2; pass++) for (let k = 0; k < j; k++) {
-        let dot = 0;
-        for (let i = 0; i < M; i++) dot += Uo[i * N + k] * col[i];
-        for (let i = 0; i < M; i++) col[i] -= dot * Uo[i * N + k];
-      }
+      // Reorthogonalize if projection loses more than half the norm.
+      // Normalizing a nearly dependent residual amplifies roundoff.
       let nrm = 0;
-      for (let i = 0; i < M; i++) nrm = FD.v8hypot(nrm, col[i]);
+      for (let pass = 0; pass < 2; pass++) {
+        for (let k = 0; k < j; k++) {
+          let dot = 0;
+          for (let i = 0; i < M; i++) dot += Uo[i * N + k] * col[i];
+          for (let i = 0; i < M; i++) col[i] -= dot * Uo[i * N + k];
+        }
+        nrm = 0;
+        for (let i = 0; i < M; i++) nrm = FD.v8hypot(nrm, col[i]);
+        if (nrm >= 0.5 || nrm <= 1e-8) break;
+      }
       if (nrm > 1e-8) {
         for (let i = 0; i < M; i++) Uo[i * N + j] = col[i] / nrm;
         break;
@@ -2333,14 +2340,15 @@ newBuiltinModule("_nplinalg", (m) => {
     }
     return tuple([sign, logdet]);
   });
-  fn("solve", (a: NDArray, b: NDArray) => {
+  fn("solve", (a: NDArray, b: NDArray, anorm: any = null) => {
+    const estimate = anorm !== null;
     // (A: mat's copies, LU and WebAssembly's; B: its column copy, mat's
     // copies, the solution and the output; on engine/nd, A and B as contiguous float64, A, B and the work, up to
     // max(n^2, n r) and the scratch, in the module's memory, and X)
     const [r0, c0] = dims(a);
     if (a.ndim === 2 && r0 !== c0) linalgError("Last 2 dimensions of the array must be square");
     const nd = r0 >= LU_ND_MIN && useNd();
-    work(5 * r0 * c0 + 6 * b.size + (nd ? ndScratch() + b.size : 0), "solve");
+    work(5 * r0 * c0 + 6 * b.size + (nd ? ndScratch() + b.size : 0) + (estimate ? 2 * r0 : 0), "solve");
     const vec = b.ndim === 1;
     const bb = vec ? empty([b.shape[0], 1], F64()) : null;
     if (bb) for (let i = 0; i < b.shape[0]; i++) bb.data[i] = ascontig(b).data[i];
@@ -2348,16 +2356,19 @@ newBuiltinModule("_nplinalg", (m) => {
     if (b2.ndim !== 2) raise(T.ValueError ?? T.TypeError, `${b2.ndim}-dimensional array given. Array must be two-dimensional`);
     const n = r0, br = b2.shape[0], bc = b2.shape[1];
     if (br !== n) raise(T.ValueError, `solve: Input operand 1 has a mismatch in its core dimension 0, with gufunc signature (m,m),(m,n)->(m,n) (size ${br} is different from ${n})`);
-    const N = nd ? luNd(view(a), n, view(b2), bc, "solve") : null;
+    const N = nd && !estimate ? luNd(view(a), n, view(b2), bc, "solve") : null;
     if (N) {
       if (N.singular) linalgError("Singular matrix");
       return out(N.x, vec ? [n] : [n, bc]);
     }
     const [A] = mat(a), [B] = mat(b2);
-    const L = lu(A, n);
+    // SciPy needs the factors also for the reciprocal condition estimate.
+    const factors = nd && estimate ? ndLuFactors(A, n) : null;
+    const L = factors ? { ...factors, piv: factors.perm } : lu(A, n);
     if (L.singular) linalgError("Singular matrix");
-    const X = luSolve(L, n, B, bc);
-    return out(X, vec ? [n] : [n, bc]);
+    const X = out(luSolve(L, n, B, bc), vec ? [n] : [n, bc]);
+    if (!estimate) return X;
+    return tuple([X, gecon(L.lu, n, anorm instanceof Obj.FloatBox ? anorm.v : Number(anorm))]);
   });
   fn("upper_inverse", (a: NDArray) => {
     // U^-1 for the upper triangle of the real square U (Rill's chol2inv, lib/_rill/mat.py): column by column, rows
@@ -2513,7 +2524,7 @@ newBuiltinModule("_nplinalg", (m) => {
     return tuple([out(X, [n, bc]), rc > 0 && rc < 2.220446049250313e-16 ? 4 : 1, 0, structure, rc]);
   });
   // MATLAB's lu, det, rcond and eigs' shift-invert (lib/_matlab.py _lu_engine): the m x n real A's factors as
-  // luMatlab forms them (with `divide` and `stop` as there), (LU, perm, sign, info, blocked). With `blocked` (lu
+  // luUnblocked forms them (with `divide` and `stop` as there), (LU, perm, sign, info, blocked). With `blocked` (lu
   // itself), a finite square A from LU_ND_MIN rows on engine/nd's blocked dgetrf (the same pivot rule; the blocked
   // schedule rounds differently, within about n*eps*growth: the coordinator's ruling, Dec 8), `blocked` true in the
   // result; det, rcond and eigs keep their own elimination at every size.
@@ -2538,7 +2549,7 @@ newBuiltinModule("_nplinalg", (m) => {
     const c = ascontig(a.dt.name === "float64" ? a : npcopy(a, F64()));
     const A = c === a ? Float64Array.from(c.data.subarray(0, m * n)) : c.data.subarray(0, m * n);
     for (let i = 0; i < m * n; i++) if (!Number.isFinite(A[i])) return tuple([out([], [0]), out([], [0]), 1, -1, false]);
-    const L = luMatlab(A, m, n, !!divide, !!stop, !!left);
+    const L = luUnblocked(A, m, n, !!divide, !!stop, !!left);
     if (diagOnly) {
       const k = Math.min(m, n), d = new Float64Array(k);
       for (let i = 0; i < k; i++) d[i] = L.lu[i * n + i];

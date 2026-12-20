@@ -8,6 +8,7 @@ OPENBLAS_NUM_THREADS=1. Each examples section starts with fresh locals.
 import sys
 sys.tracebacklimit = 0
 import json
+import warnings
 import numpy as np
 from scipy import linalg as la
 
@@ -1155,7 +1156,6 @@ case("root-neg-inf", lambda: np.isposinf(la.sqrtm([[-np.inf]]).imag))
 
 # Regression cases against SciPy 1.18.1 and NumPy 2.5.1. Scale before
 # comparing so even subnormal squares cannot hide behind absolute tolerance.
-import warnings
 
 
 def warned(f):
@@ -1200,3 +1200,62 @@ for lib, prefix in ((la, "sp"), (np.linalg, "np")):
     case("08-" + prefix, lambda: float(lib.norm(tiny)) / float(tiny[0]))
 case("05-scaled", lambda: la.expm([[0, 1.e-10], [1.e10, 0]]) * [[1, 1.e10], [1.e-10, 1]])
 case("07-values", lambda: la.eigh(chain * 1.e200, eigvals_only=True) / 1.e200)
+case("09-triangular", lambda: la.solve_triangular([[2]], [4]))
+case("10-row", lambda: la.solve([[2]], [2, 4]))
+case("10-scalar", lambda: la.solve(2, 4))
+case("11-lu", lambda: warned(lambda: la.lu_factor([[0.]])))
+ill = np.diag([1., 1.e-20])
+case("12-solve", lambda: warned(lambda: la.solve(ill, [1, 1])))
+case("12-inv", lambda: warned(lambda: la.inv(ill)))
+case("13-solve", lambda: la.solve([[1]], [1j]))
+case("13-inv", lambda: la.inv([[1j]]))
+case("13-det", lambda: la.det([[1j]]))
+case("14-eigh", lambda: la.eigh([[1+0j]])[0])
+case("14-svd", lambda: la.svd([[1j]], compute_uv=False))
+case("14-norm", lambda: la.norm([[1j]], 2))
+case("14-chol", lambda: la.cholesky([[4, 1j], [-1j, 2]]))
+case("14-qr", lambda: la.qr([[1j]]))
+case("14-lu", lambda: la.lu([[1j]]))
+case("14-exp", lambda: la.expm([[0, 1j], [1j, 0]]))
+case("15-lu", lambda: la.lu_factor([[[1]]])[1])
+case("15-pos", lambda: la.solve([[[1]]], [1], assume_a="pos"))
+for structure in ("banded", "tridiagonal"):
+    case("16-" + structure, lambda: la.solve([[1]], [1], assume_a=structure))
+case("17-pivot", lambda: la.qr([[1]], pivoting=True)[-1])
+case("17-raw", lambda: la.qr([[1]], mode="raw")[1])
+case("18-pencil", lambda: la.eigvals([[1]], [[2]]))
+case("18-left", lambda: la.eig([[1]], left=True)[1])
+case("19-subset", lambda: la.eigh([[1]], subset_by_index=[0, 0])[0])
+case("19-gesvd", lambda: la.svd([[1]], lapack_driver="gesvd")[1])
+case("20-small", lambda: la.inv(np.array([[1]], np.int8)))
+nonfinite = [[np.nan, 0], [0, 1]]
+case("22-solve", lambda: nan_pattern(la.solve(nonfinite, [1, 1], check_finite=False)))
+case("22-inv", lambda: nan_pattern(la.inv(nonfinite, check_finite=False)))
+case("23-inf", lambda: la.expm([[-np.inf, 0], [0, 0]]))
+case("24-rhs", lambda: la.solve([[0]], np.empty((1, 0))))
+case("24-batch", lambda: la.solve(np.empty((2, 0, 0)), []))
+case("25-lu", lambda: la.lu(np.empty((0, 0))))
+case("25-svd", lambda: la.svd(np.empty((0, 1, 1)))[1])
+case("26-work", lambda: la.qr(np.eye(2), lwork=1))
+case("27-string", lambda: la.det([["1"]]))
+case("27-object", lambda: warned(lambda: la.norm(np.array([1], object))))
+case("28-zero", lambda: la.solve([[0]], [1]))
+case("lu-third-pivot", lambda: warned(lambda: la.lu_factor(dependent)))
+case("pivot-near", lambda: warned(lambda: la.solve([[1., 1.], [1., 1.+2.**-52]], [1., 1.])))
+case("chol-rounding", lambda: la.cholesky([[2., 2.], [2., 2.]], lower=True))
+case("exp-extreme", lambda: la.expm([[0., -1.e-200], [1.e200, 0.]]) * [[1., 1.e200], [1.e-200, 1.]])
+case("eig-triangle", lambda: np.linalg.eigvalsh([[0., 1.e200], [1.e-200, 0.]]) / 1.e-200)
+case("norm-tiny", lambda: la.norm(np.array([3.e-23, -4.e-23], np.float32)) / 1.e-23)
+case("norm-large", lambda: la.norm(np.array([3.e30, -4.e30], np.float32)) / 1.e30)
+case("complex-lu-batch", lambda: la.lu(np.array([[[1j]], [[2j]]], np.complex64)))
+case("warn-batch", lambda: warned(lambda: la.solve(np.stack((ill, ill * 2)), [1, 1])))
+case("warn-gen", lambda: warned(lambda: la.solve([[1., 1.], [0., 1.e-20]], [1, 1], assume_a="gen")))
+case("warn-triangular", lambda: warned(lambda: la.inv([[1., 1.], [0., 1.e-20]])))
+case("warn-single", lambda: warned(lambda: la.inv(np.diag(np.array([1., 1.e-9], np.float32)))))
+case("warn-threshold", lambda: warned(lambda: la.solve(np.diag([1., 2.**-52]), [1, 1])))
+case("exp-byte-matrix", lambda: la.expm(np.eye(2, dtype=np.uint8)))
+for kind in ("float32", "complex64", "complex128", "int16"):
+    matrix = np.array(dependent, dtype=kind)
+    case("dependent-lu-" + kind, lambda: warned(lambda: la.lu_factor(matrix)))
+    case("dependent-solve-" + kind, lambda: la.solve(matrix, np.ones(3, dtype=kind)))
+    case("dependent-inv-" + kind, lambda: la.inv(matrix))

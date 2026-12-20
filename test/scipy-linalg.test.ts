@@ -42,6 +42,8 @@ test("scipy.linalg pivoted QR and RQ, exact factors and permutations", () => {
 
 test("scipy.linalg names the unsupported input or algorithm", () => {
   const code = `
+import sys
+sys.tracebacklimit = 0
 import numpy as np
 from scipy import linalg as la
 a = np.array([[4, 1], [1, 3]], np.float32)
@@ -51,7 +53,8 @@ for f in (lambda: la.lstsq([[1]], [2]), lambda: la.sqrtm(1.), lambda: la.sqrtm([
           lambda: la.ldl([[0., 1.], [1., 0.]]), lambda: la.solve_continuous_are(a, I, I, I),
           lambda: la.qz(a, I), lambda: la.ordqz(np.diag([1., -1.]), I),
           lambda: la.fractional_matrix_power([[1., 1.], [0., 1.]], .2),
-          lambda: la.get_blas_funcs("gemm"), lambda: la.get_lapack_funcs("getrf")):
+          lambda: la.get_blas_funcs("gemm"), lambda: la.get_lapack_funcs("getrf"),
+          lambda: la.expm(np.array([[1]], np.int8)), lambda: la.expm(np.array([[1]], np.int16))):
     try:
         f()
     except NotImplementedError as e:
@@ -61,7 +64,8 @@ for f in (lambda: la.lstsq([[1]], [2]), lambda: la.sqrtm(1.), lambda: la.sqrtm([
 `;
   const got = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "-c", code], { encoding: "utf8" });
   const reasons = ["lstsq", "singleton", "float16", "logm", "logm", "tanm", "pivot", "Riccati",
-    "diagonal pencils", "block exchanges", "non-Hermitian", "get_blas_funcs", "get_lapack_funcs"];
+    "diagonal pencils", "block exchanges", "non-Hermitian", "get_blas_funcs", "get_lapack_funcs",
+    "expm with a float16 result", "expm with a float32 exponential of 16-bit integers"];
   const lines = got.trimEnd().split("\n");
   assert.equal(lines.length, reasons.length);
   reasons.forEach((reason, i) => assert.ok(lines[i].includes(reason), lines[i]));

@@ -1,6 +1,6 @@
 """Linear algebra with SciPy 1.18 conventions on Sagebrush's NumPy.
 
-Single precision inputs use double precision work arrays. Factorizations
+Most single precision inputs use double precision work arrays. Factorizations
 can differ from LAPACK in rounding, eigenvalue order and choice of bases.
 Overwrite flags permit storage reuse. Banded systems use dense workspace.
 """
@@ -10,6 +10,7 @@ except ImportError:  # (this file under CPython, loaded by path: the plain Attri
     def _missing(msg, name, mod):
         return AttributeError(msg)
 import math as _math
+import warnings as _warnings
 import numpy as np
 from numpy.linalg import LinAlgError
 
@@ -139,7 +140,7 @@ def _dense_solve(a, b):
         return np.linalg.solve(_work(a), _work(b))
     if a.ndim > 2 or b.ndim > 2:
         return _batch(_dense_solve, (a, 2), (b, min(b.ndim, 2)))
-    factors = lu_factor(a, check_finite=False)
+    factors = _packed_lu(a)
     if (np.diag(factors[0]) == 0).any():
         raise _singular()
     return lu_solve(factors, b, check_finite=False)
@@ -452,6 +453,65 @@ def eigvalsh(a, b=None, *, lower=True, overwrite_a=False, overwrite_b=False, typ
 
 # ---------------------------------------------------------------- inverse, solve, determinant
 
+def _checked_solve(a, b, assume_a, single):
+    """Solve each slice and collect condition warnings in one message.
+    b=None requests the inverse, including the diagonal-only fast path.
+    """
+    import _nplinalg
+    eps = np.finfo(np.float32 if single else float).eps
+    issues = []
+
+    def record(rc):
+        if single:
+            rc = np.float32(rc)
+        issues.append("slice %d has rcond = %s" % (len(issues), float(rc)))
+
+    def one(m, rhs=None):
+        m = _work(m)
+        general = assume_a in ("gen", "general")
+        diagonal = assume_a == "diagonal"
+        if assume_a is None:
+            below, above = np.tril(m, -1).any(), np.triu(m, 1).any()
+            diagonal = not (below or above)
+            general = below and above
+        if diagonal:
+            d = np.diag(m)
+            if (d == 0).any():
+                raise _singular()
+            # A diagonal solve never mixes rows, even with check_finite=False.
+            x = np.diag(1. / d) if rhs is None else _work(rhs) / d[:, None]
+            ad = abs(d)
+            ratio = float(ad.max()) / float(ad.min())
+            # SciPy labels the direct ratio as rcond for this driver.
+            if ratio > 1 / eps:
+                record(ratio)
+            return x
+        # SciPy's general driver pairs the maximum row sum of A with
+        # an estimate of the maximum column sum of its inverse.
+        anorm = norm(m, np.inf if general else 1, check_finite=False)
+        if rhs is not None and m.dtype.kind != "c" and rhs.dtype.kind != "c":
+            x, rc = _nplinalg.solve(m, _work(rhs), anorm)
+        else:
+            if m.dtype.kind == "c" or (rhs is not None and rhs.dtype.kind == "c"):
+                factors = _packed_lu(m)
+                if (np.diag(factors[0]) == 0).any():
+                    raise _singular()
+                inverse = lu_solve(factors, np.eye(len(m)), check_finite=False)
+                x = inverse if rhs is None else lu_solve(factors, _work(rhs), check_finite=False)
+            else:
+                x = inverse = np.linalg.inv(m)
+            invnorm = norm(inverse, 1, check_finite=False)
+            rc = 1. / invnorm / anorm if invnorm and anorm else 0.
+        if rc < eps:
+            record(rc)
+        return x
+
+    result = _batch(one, (a, 2)) if b is None else _batch(one, (a, 2), (b, 2))
+    if issues:
+        _warnings.warn("An ill-conditioned matrix detected: " + ",".join(issues) + ".", LinAlgWarning, stacklevel=3)
+    return result
+
+
 def inv(a, overwrite_a=False, check_finite=True, *, assume_a=None, lower=False):
     """The inverse of the square matrix a; LinAlgError if a is singular."""
     a = _validated(a, check_finite)
@@ -461,11 +521,11 @@ def inv(a, overwrite_a=False, check_finite=True, *, assume_a=None, lower=False):
         raise ValueError("Expected square matrix, got a1.shape=%s" % (a.shape,))
     if assume_a is not None and (assume_a not in _STRUCTURES or assume_a in ("tridiagonal", "banded")):
         raise KeyError(assume_a)
-    if not all(a.shape[:-2]):
+    if not a.size:
         return np.empty(a.shape, dtype=_lapack_dtype(a))
     m = _structured(a, assume_a, lower)
     try:
-        r = _dense_solve(m, np.eye(m.shape[-1])) if m.dtype.kind == "c" else np.linalg.inv(_work(m))
+        r = _checked_solve(m, None, assume_a, _single(a))
     except LinAlgError:
         raise _singular() from None
     if assume_a == "diagonal":
@@ -560,7 +620,7 @@ def solve(a, b, lower=False, overwrite_a=False, overwrite_b=False, check_finite=
             kind = "pos" if np.array_equal(a1, _adj(a1)) else "gen"
     try:
         if kind == "gen":
-            factors = lu_factor(a1, overwrite_a=True, check_finite=False)
+            factors = _packed_lu(a1, True)
             if (np.diag(factors[0]) == 0).any():
                 raise _singular()
             x = lu_solve(factors, b2, trans=int(transposed), check_finite=False)
@@ -569,14 +629,16 @@ def solve(a, b, lower=False, overwrite_a=False, overwrite_b=False, check_finite=
                 factors = cho_factor(a1, lower, overwrite_a=True, check_finite=False)
             except LinAlgError:
                 # An automatically detected Hermitian matrix may be indefinite.
-                x = _dense_solve(m, b2)
+                x = _checked_solve(m, b2, assume_a, single)
             else:
                 x = cho_solve(factors, b2, check_finite=False)
         else:
-            x = _dense_solve(m, b2)
+            x = _checked_solve(m, b2, assume_a, single)
         if b1.ndim < 2:
             x = x.reshape(x.shape[:-2] + (b1.size,))
     except LinAlgError:
+        if a1.size == 1:
+            raise LinAlgError("A singular matrix detected.") from None
         raise _singular() from None
     return _reuse(b1, _back(x, single), overwrite_b)
 
@@ -708,13 +770,26 @@ def cho_solve(c_and_lower, b, overwrite_b=False, check_finite=True):
     return _reuse(b, _back(_tri_solve(_adj(l), y, False), _single_pair(c, b)), overwrite_b)
 
 
+def _deprecated_dtype(name, a):
+    _warnings.warn("Calling %s with arguments of dtype=%s (a.dtype.char = '%s') is deprecated in SciPy 1.18.0 "
+                   "and will be removed in SciPy 1.20.0. Please cast array inputs to one of np.float{32,64} "
+                   "or np.complex{64,128} manually." % (name, a.dtype, a.dtype.char),
+                   DeprecationWarning, stacklevel=3)
+
+
 def det(a, overwrite_a=False, check_finite=True):
     """The determinant of the square matrix a (an array of them for a stack)."""
-    a = _validated(a, check_finite)
+    a = np.asarray(a)
+    if a.dtype.kind in "OUS":
+        _deprecated_dtype("linalg.det", a)
+    else:
+        a = _validated(a, check_finite)
     if a.ndim < 2:
         raise ValueError("The input array must be at least two-dimensional.")
     if a.shape[-1] != a.shape[-2]:
         raise ValueError("Last 2 dimensions of the array must be square but received shape %s." % (a.shape,))
+    if a.dtype.kind in "OUS":
+        raise TypeError("The dtype %s cannot be cast to float(32, 64) or complex(64, 128)." % a.dtype)
     if not a.size:
         r = np.ones(a.shape[:-2], dtype=np.complex128 if a.dtype.kind == "c" else np.float64)
         return r[()]
@@ -756,7 +831,13 @@ def _finite_norm(a, r):
 def norm(a, ord=None, axis=None, keepdims=False, check_finite=True):
     """A matrix or vector norm, as numpy.linalg.norm's (ord, axis and keepdims
     as there); an Inf or NaN is refused unless check_finite is False."""
-    a = _validated(a, check_finite) if check_finite else np.asarray(a)
+    a = np.asarray(a)
+    if a.dtype.kind in "OUS":
+        _deprecated_dtype("norm", a)
+        if a.dtype.kind == "O" and not all(isinstance(x, (int, float)) for x in a.ravel().tolist()):
+            raise _unsupported("norm of non-real Python objects")
+        return np.linalg.norm(a.astype(float), ord=ord, axis=axis, keepdims=keepdims)
+    a = _validated(a, check_finite)
     if a.size and a.dtype.char in "fdFD" and axis is None and not keepdims:
         # (SciPy's LAPACK and BLAS paths, which give a Python float: a vector's 2-norm, a matrix's 1- and Inf-norms)
         if a.ndim == 1 and ord in (None, 2):
@@ -1075,21 +1156,30 @@ def cholesky(a, lower=False, overwrite_a=False, check_finite=True):
 
 def _lu_one(m):
     """Packed factors and the input row now at each row."""
-    if m.dtype.kind == "c":
-        f = m.copy()
+    if m.dtype.kind == "c" or _single(m):
+        # Form the Schur complement one column and one row at a time.
+        # As in the real double kernel, subtract the complete dot product.
+        # Keep the pivot comparison in the LAPACK precision.
+        f = m.astype(_lapack_dtype(m))
         perm = list(range(len(f)))
         for i in range(min(f.shape)):
+            if i:
+                f[i:, i] -= f[i:, :i] @ f[:i, i]
             col = f[i:, i]
             j = i + int(np.argmax(abs(col.real) + abs(col.imag)))
             if i != j:
                 f[[i, j]] = f[[j, i]]
                 perm[i], perm[j] = perm[j], perm[i]
-            if f[i, i] != 0:
+            if i:
+                f[i, i+1:] -= f[i, :i] @ f[:i, i+1:]
+            if abs(f[i, i]) >= np.finfo(f.real.dtype).tiny:
+                f[i+1:, i] *= 1. / f[i, i]
+            elif f[i, i] != 0:
                 f[i+1:, i] /= f[i, i]
-                f[i+1:, i+1:] -= np.outer(f[i+1:, i], f[i, i+1:])
         return f, perm
     import _nplinalg
-    lu_, perm, _sign, info, _blocked = _nplinalg.lu_factors(np.ascontiguousarray(m, dtype=np.float64), False, True, False, False, True)
+    lu_, perm, _sign, info, _blocked = _nplinalg.lu_factors(
+        np.ascontiguousarray(m, dtype=np.float64), False, True, False, False, True)
     if info == -1:
         raise _unsupported("lu of a matrix with an Inf or NaN (check_finite=False)")
     return np.asarray(lu_), [int(p) for p in np.asarray(perm).tolist()]
@@ -1113,7 +1203,7 @@ def lu(a, permute_l=False, overwrite_a=False, check_finite=True, p_indices=False
             return _back(l, single), _back(u, single)
         p = np.empty(lead + (0,), dtype=np.int32) if p_indices else _back(np.empty(lead + (0, 0)), single)
         return p, _back(l, single), _back(u, single)
-    stack = _work(a).reshape((-1, M, N))
+    stack = a.reshape((-1, M, N))
     P, L, U = [], [], []
     for i in range(stack.shape[0]):
         f, perm = _lu_one(stack[i])
@@ -1133,7 +1223,7 @@ def lu(a, permute_l=False, overwrite_a=False, check_finite=True, p_indices=False
         p = np.argsort(perms, axis=-1).astype(np.int64 if M == N == 1 else np.int32)
         return p, _back(L, single), _back(U, single)
     # (p[perm[i], i] = 1: row i of l @ u is a's row perm[i])
-    eye = np.eye(M)
+    eye = np.eye(M, dtype=L.dtype if M == N == 1 else float)
     Pm = np.array([eye[p].T for p in P]).reshape(lead + (M, M))
     return _back(Pm, single), _back(L, single), _back(U, single)
 
@@ -1151,8 +1241,17 @@ def lu_factor(a, overwrite_a=False, check_finite=True):
         # A vector is one column for pivoting. Keep its original rank.
         f, piv = lu_factor(a.reshape(-1, 1), check_finite=False)
         return _reuse(a, f.reshape(a.shape), overwrite_a), piv
+    factors = _packed_lu(a, overwrite_a)
+    zeros = np.nonzero(np.diag(factors[0]) == 0)[0]
+    if zeros.size:
+        _warnings.warn("Diagonal number %d is exactly zero. Singular matrix." % (int(zeros[0])+1),
+                       LinAlgWarning, stacklevel=2)
+    return factors
+
+
+def _packed_lu(a, overwrite_a=False):
     M, N = a.shape
-    f, perm = _lu_one(_work(a))
+    f, perm = _lu_one(a)
     # (LAPACK's interchanges from the final row order: at step i, the row now at i came from piv[i])
     cur = list(range(M))
     where = list(range(M))
@@ -1367,12 +1466,17 @@ def _expm_one(A):
     # Avoid overscaling nonnormal matrices: ||A|| may dwarf the growth
     # of the powers in the Pade series. Use the fourth and sixth roots
     # (Al-Mohy and Higham) when their products are safe to form.
-    if _THETA13 < nrm < np.finfo(float).max ** (1/6):
-        a2 = A @ A
-        a4 = a2 @ a2
-        a6 = a4 @ a2
-        nrm = max(float(abs(a4).sum(axis=0).max()) ** .25,
-                  float(abs(a6).sum(axis=0).max()) ** (1/6))
+    if nrm > _THETA13:
+        if nrm > np.finfo(float).max / _PADE[13][0]:
+            raise _unsupported("expm with overflowing Pade coefficients")
+        with np.errstate(over="ignore", invalid="ignore"):
+            a2 = A @ A
+            a4 = a2 @ a2
+            a6 = a4 @ a2
+        if np.isfinite(a4).all() and np.isfinite(a6).all():
+            nrm = max(float(abs(a4).sum(axis=0).max()) ** .25,
+                      float(abs(a6).sum(axis=0).max()) ** (1/6))
+        del a2, a4, a6
     for m, theta in _THETA:
         if nrm <= theta:
             b = _PADE[m]
@@ -1436,6 +1540,11 @@ def expm(A):
             raise LinAlgError("The input array must be at least two-dimensional")
     if a.shape[-1] != a.shape[-2]:
         raise LinAlgError("Last 2 dimensions of the array must be square")
+    if a.size and a.shape[-1] == 1 and a.dtype.kind in "biu":
+        if a.dtype.itemsize == 1:
+            raise _unsupported("expm with a float16 result")
+        if a.dtype.itemsize == 2:
+            raise _unsupported("expm with a float32 exponential of 16-bit integers")
     single = a.dtype in (np.float32, np.float16, np.complex64)
     w = _work(a)
     n = a.shape[-1]
