@@ -256,6 +256,8 @@ cases = [
     "np.unravel_index(0,range(65))",
     "np.empty(range(0,65*2**64,2**64)).shape",
     "np.empty(Dims(4)).shape",
+    "np.unravel_index(3,Dims(4),order='F')",
+    "np.ravel_multi_index((1,1),Dims(4))",
     "np.empty(LateFailure(4)).shape",
     "np.ix_(memoryview(b'1234').cast('H'))",
     "np.ix_(memoryview(b'123')[::-1])[0].strides",

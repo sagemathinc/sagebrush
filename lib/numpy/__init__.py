@@ -1069,7 +1069,7 @@ def _creation_order(order, default="C"):
     return o
 
 
-def _fortran(order, device, like=None):
+def _fortran(order, device=None, like=None):
     o = _creation_order(order)
     # Parse the order first, but restrict it to C/F only after dispatch.
     _check_device(device)
