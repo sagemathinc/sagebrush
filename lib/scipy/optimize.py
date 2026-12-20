@@ -24,6 +24,7 @@ from warnings import warn
 from math import sqrt, fsum, nextafter, copysign, isqrt
 from itertools import chain as _lb_chain
 from operator import index as _operator_index
+from array import array as _array
 from collections import namedtuple
 import numpy as np
 from numpy import asarray
@@ -4530,26 +4531,125 @@ def ridder(f, a, b, args=(), xtol=2e-12, rtol=_ROOT_RTOL, maxiter=100, full_outp
     return _root_finish(x, it, n, flag, "ridder", full_output, disp)
 
 
+_NO_ARRAY_METHOD = object()
+
+
+def _assignment_array(value):
+    # SciPy requests doubles, but a provider can return another dtype.
+    # Keep that array for the safe-cast check (or a nested row's cast).
+    if isinstance(value, np.ndarray):
+        return value
+    if isinstance(value, memoryview) and value.ndim > 1:
+        return np.asarray(value)
+    if not isinstance(value, (np.generic, int, float, complex, str, bytes)):
+        method = getattr(value, "__array__", _NO_ARRAY_METHOD)
+        if method is not _NO_ARRAY_METHOD:
+            a = method(np.dtype(float))
+            if not isinstance(a, np.ndarray):
+                raise ValueError("object __array__ method not producing an array")
+            return a
+
+
+class _AssignmentInput:
+    # As in asarray(cost, dtype=float), discover the common shape before
+    # converting any cells. Keep arrays whole for NumPy's casts, and
+    # ranges compact until the fill. Going through an object array loses
+    # complex rows' dtype and materializes every integer in a range.
+    def __init__(self):
+        self.parts = []
+        self.retained = 0
+        self.ragged = False
+
+    def admit(self, extra):
+        # Part references with list slack, arrays returned by providers
+        # (data and headers), and fixed scratch for conversion.
+        _admit(16 * len(self.parts) + self.retained + extra + 8192, "linear_sum_assignment's input")
+
+    def discover(self, x, depth=0):
+        if depth:
+            a = _assignment_array(x)
+            if a is not None:
+                # A 0-d provider contributes the original scalar to the fill.
+                if a.ndim and a is not x:
+                    self.retained += 192 + a.nbytes
+                    self.admit(16)
+                self.parts.append(a if a.ndim else x)
+                return a.shape
+        if isinstance(x, (range, bytearray, memoryview, _array)):
+            self.parts.append(x)
+            return x.shape if isinstance(x, memoryview) else (len(x),)
+        if (isinstance(x, (str, bytes, np.generic, dict)) or
+                not hasattr(type(x), "__len__") or not hasattr(type(x), "__getitem__")):
+            self.parts.append(x)
+            return ()
+        if depth == 64:  # NumPy's maximum rank, including self-referential lists
+            raise ValueError("setting an array element with a sequence. The requested array would exceed "
+                             "the maximum number of dimension of 64.")
+        self.admit(16 * len(x))
+        shape = None
+        for item in x:
+            dims = self.discover(item, depth + 1)
+            if shape is None:
+                shape = dims
+            elif shape != dims:
+                self.ragged = True
+                while shape != dims[:len(shape)]:
+                    shape = shape[:-1]
+        return (len(x),) + (shape or ())
+
+    def values(self):
+        for part in self.parts:
+            if isinstance(part, np.ndarray):
+                yield from np.asarray(part, dtype=float).flat
+            elif isinstance(part, memoryview) and part.ndim == 0:
+                yield float(part)
+            elif isinstance(part, memoryview) and part.format == "c":
+                for b in part:
+                    try:
+                        yield float(b)
+                    except ValueError:
+                        raise ValueError("could not convert string to float: np.bytes_(%r)" % b) from None
+            elif isinstance(part, _array) and part.typecode in "uw":
+                yield from (float(np.str_(c)) for c in part)
+            elif isinstance(part, (range, bytearray, memoryview, _array)):
+                yield from map(float, part)
+            else:
+                try:
+                    value = float(part) if part is not None else float("nan")
+                except (TypeError, ValueError):
+                    if not isinstance(part, (str, bytes, dict)) and hasattr(type(part), "__getitem__"):
+                        raise ValueError("setting an array element with a sequence.") from None
+                    raise
+                yield value
+
+
 def _assignment_matrix(cost):
-    # SciPy casts ndarrays safely, but converts sequence entries directly
-    # to doubles. Keep those objects until conversion so a string in one
-    # cell cannot stringify the other cells, and large ints use float().
-    if isinstance(cost, np.ndarray):
-        if cost.dtype.kind not in "biuf" or cost.dtype.itemsize > 8:
-            raise TypeError("Cannot cast array data from %r to dtype('float64') according to the rule 'safe'" % cost.dtype)
-        return cost
-    if hasattr(cost, "__array__"):
-        return np.asarray(cost, dtype=float)
-    matrix = np.asarray(cost, dtype=object)
-    if matrix.ndim != 2:
-        # Conversion errors (including NumPy's ragged shape diagnostic)
-        # take precedence over the rank error.
-        for value in matrix.flat:
-            if isinstance(value, (list, tuple, range)):
-                return np.asarray(cost, dtype=float)
-            if value is not None:
-                float(value)
-    return matrix
+    a = _assignment_array(cost)
+    if a is not None:
+        if a.dtype.kind in "biuf" and a.dtype.itemsize <= 8:
+            if a is not cost and a.dtype != np.dtype(float):
+                _admit(a.nbytes + 8 * a.size, "linear_sum_assignment's input")
+            return np.asarray(a, dtype=float)
+        dtype, ndim = repr(a.dtype), a.ndim
+    elif isinstance(cost, memoryview) and cost.format == "c":
+        dtype, ndim = "dtype('S1')", cost.ndim
+    elif isinstance(cost, _array) and cost.typecode in "uw":
+        dtype, ndim = "dtype('<U1')", 1
+    else:
+        data = _AssignmentInput()
+        shape = data.discover(cost)
+        if data.ragged:
+            raise ValueError("setting an array element with a sequence. The requested array has an inhomogeneous shape after "
+                             "%d dimensions. The detected shape was %r + inhomogeneous part." % (len(shape), shape))
+        size = 1
+        for n in shape:
+            size *= n
+        # fromiter's floats and result, plus a row cast. Even empty
+        # rows must be cast (a complex one still gives ComplexWarning).
+        data.admit(56 * size)
+        return np.fromiter(data.values(), dtype=float, count=size or -1).reshape(shape)
+    raise TypeError("Cannot cast %s from %s to dtype('float64') according to the rule 'safe'"
+                    % ("array data" if ndim else "scalar", dtype))
 
 
 def linear_sum_assignment(*args, **kwargs):
@@ -4595,10 +4695,6 @@ def linear_sum_assignment(*args, **kwargs):
     invalid = False
     for row in costs:
         for j, value in enumerate(row):
-            if isinstance(value, (list, tuple, range)):
-                # Ragged after two dimensions. Request NumPy's shape error.
-                np.asarray(cost, dtype=float)
-            value = float(value) if value is not None else float("nan")
             if maximize:
                 value = -value
             row[j] = value
