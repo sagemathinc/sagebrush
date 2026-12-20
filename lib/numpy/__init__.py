@@ -6662,12 +6662,52 @@ trapz = _removed_alias(trapezoid, "trapz", "np.trapezoid")
 
 
 def cross(a, b, axisa=-1, axisb=-1, axisc=-1, axis=None):
+    if axis is not None:
+        axisa = axisb = axisc = axis
     a, b = asarray(a), asarray(b)
-    if a.shape[-1] == 2 and b.shape[-1] == 2:
-        return a[..., 0] * b[..., 1] - a[..., 1] * b[..., 0]
-    a0, a1, a2 = a[..., 0], a[..., 1], a[..., 2]
-    b0, b1, b2 = b[..., 0], b[..., 1], b[..., 2]
-    return stack([a1 * b2 - a2 * b1, a2 * b0 - a0 * b2, a0 * b1 - a1 * b0], axis=-1)
+    if a.ndim == 0 or b.ndim == 0:
+        raise ValueError("At least one array has zero dimension")
+    axisa = _normalize_axis_index(axisa, a.ndim, "axisa")
+    axisb = _normalize_axis_index(axisb, b.ndim, "axisb")
+    a, b = moveaxis(a, axisa, -1), moveaxis(b, axisb, -1)
+    if a.shape[-1] != 3 or b.shape[-1] != 3:
+        raise ValueError("Both input arrays must be (arrays of) 3-dimensional vectors, but they are "
+                         "%d and %d dimensional instead." % (a.shape[-1], b.shape[-1]))
+
+    # np.broadcast uses a legacy iterator on each component slice, in argument
+    # order. Its 32 dimensions exclude the vector axis.
+    for ndim in (a.ndim - 1, b.ndim - 1):
+        if ndim > 32:
+            raise RuntimeError(f"this function only supports up to 32 dimensions but the array has {ndim}.")
+    shape = broadcast_shapes(a.shape[:-1], b.shape[:-1])
+    axisc = _normalize_axis_index(axisc, len(shape) + 1, "axisc")
+    dt = promote_types(a.dtype, b.dtype)
+    if dt.kind == "O":
+        # The temporary follows the inputs' iterator order. Read their strides
+        # before a cast to object can make a transposed input C-contiguous.
+        axes = _iter_axes(*[broadcast_to(x, shape + (3,)).strides[:-1] for x in (a, b)])
+    a, b = asarray(a, dt), asarray(b, dt)
+    c = empty(shape + (3,), dtype=dt)
+    if dt.kind == "O":
+        # NumPy writes the first product and the difference into c (C order).
+        a, b = broadcast_to(a, c.shape), broadcast_to(b, c.shape)
+        order = axes + [len(shape)]
+        ta, tb = a.transpose(order), b.transpose(order)
+        tmp = empty(shape, dtype=dt)
+        out = tmp.transpose(axes)
+    for i, j, k in ((0, 1, 2), (1, 2, 0), (2, 0, 1)):
+        if dt.kind == "O":
+            # Each operation visits the whole batch. Subtract with Python's
+            # binary operator even though the result overwrites the first product.
+            for ix in ndindex(shape):
+                c[ix + (i,)] = a[ix + (j,)] * b[ix + (k,)]
+            for ix in ndindex(out.shape):
+                out[ix] = ta[ix + (k,)] * tb[ix + (j,)]
+            for ix in ndindex(shape):
+                c[ix + (i,)] = c[ix + (i,)] - tmp[ix]
+        else:
+            c[..., i] = a[..., j] * b[..., k] - a[..., k] * b[..., j]
+    return moveaxis(c, -1, axisc)
 
 
 def _interp_asarray(v, dt):

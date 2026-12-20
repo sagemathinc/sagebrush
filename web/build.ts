@@ -90,7 +90,8 @@ const STARTS: Record<string, string[]> = {
   // but a python session given limits does at its start, and the sage
   // group's fetch would cost it ~0.3 s: kept in core, plan-coldstart-limits)
   py: ["-c", "import json, re, math, fractions, collections, random, itertools, functools, _limits"],
-  sci: ["-c", "import numpy, matplotlib.pyplot, scipy.io, k3d, ipywidgets"],
+  // Leave the separate scipy.io package to compile on import, like other on-demand packages.
+  sci: ["-c", "import numpy, matplotlib.pyplot, scipy, k3d, ipywidgets"],
   sage: ["--sage", "-c", "pass"],
   matlab: ["--matlab", "-c", "1;"],
   magma: ["--magma", "-c", "1;"],
@@ -115,43 +116,10 @@ rmSync(recDir, { recursive: true, force: true });
 const { libChunks } = await import("./lib-chunks.mts");
 const { libFiles } = await import("../scripts/build-id.mjs");
 const { readPackages } = await import("../scripts/packages.mjs");
-const { manifest: libManifest, chunks: libChunkFiles } = libChunks(libFiles(join(here, "..")), recordings, buildId, readPackages(join(here, "..")));
-rmSync(join(here, "dist", "lib"), { recursive: true, force: true });
-mkdirSync(join(here, "dist", "lib"), { recursive: true });
-for (const [f, bytes] of libChunkFiles) writeFileSync(join(here, "dist", f), bytes);
 // (the pinned zone data, for the browser's time: web/tzdata-chunks.mts)
 const { tzdataChunks } = await import("./tzdata-chunks.mts");
 const tz = tzdataChunks(join(here, ".."));
-libManifest.tzdata = tz.ref;
-mkdirSync(join(here, "dist", "lib", "tzdata"), { recursive: true });
-for (const [f, bytes] of tz.files) writeFileSync(join(here, "dist", f), bytes);
-console.log(`zone data: tzdata ${tz.ref.version}, ${tz.files.size - 1} zone files (${([...tz.files.values()].reduce((n, b) => n + b.length, 0) / 1e3).toFixed(0)} kB), index ${(tz.ref.size / 1e3).toFixed(0)} kB`);
-const LIB_CHUNKS = [...libChunkFiles.keys(), ...tz.files.keys()];
-// (background loading's table, web/preload.ts: each library group's chunk files and bytes, each mode's groups, and the
-// group of each top-level module's entry file (`a/__init__.py` or `a.py`), from this manifest, so the page fetches
-// exactly the files the worker would)
-const PRELOAD = (() => {
-  // (a group: [its bytes, its src chunk's name hash, its pre chunk's], the files being lib/<group>.<kind>.<hash>.json)
-  const groups: Record<string, [number, string, string?]> = {};
-  const hash = (g: string, k: string, f: string) => {
-    const h = f.slice(`lib/${g}.${k}.`.length, -".json".length);
-    if (!f.startsWith(`lib/${g}.${k}.`) || !f.endsWith(".json") || !/^[0-9a-f]{16}$/.test(h)) throw new Error(`background loading's table: ${f} isn't lib/${g}.${k}.<hash>.json`);
-    return h;
-  };
-  for (const [g, c] of Object.entries(libManifest.chunks)) groups[g] = [c.src.size + (c.pre?.size ?? 0), hash(g, "src", c.src.file), ...(c.pre ? [hash(g, "pre", c.pre.file)] : [])] as [number, string, string?];
-  const tops: Record<string, string> = {};
-  for (const [p, g] of Object.entries(libManifest.files)) {
-    const m = /^([A-Za-z_]\w*)(?:\/__init__\.py|\.py)$/.exec(p);
-    // (a private module (`_name`) is the library's own, never a notebook's import)
-    if (m && !m[1].startsWith("_") && !(m[1] in tops)) tops[m[1]] = g;
-  }
-  // (only the groups a mode or a module names: no other is ever prefetched)
-  const used = new Set([...Object.values(libManifest.modes).flat(), ...Object.values(tops)]);
-  for (const g of Object.keys(groups)) if (!used.has(g)) delete groups[g];
-  return { groups, modes: libManifest.modes, tops };
-})();
-console.log(`background loading's table: ${Object.keys(PRELOAD.groups).length} groups, ${Object.keys(PRELOAD.tops).length} modules, ${JSON.stringify(PRELOAD).length} B`);
-console.log(`library: ${LIB_CHUNKS.length} chunks; ` + Object.entries(libManifest.chunks).map(([g, c]) => `${g} ${(c.src.size / 1e3).toFixed(0)}+${((c.pre?.size ?? 0) / 1e3).toFixed(0)} kB`).join(", "));
+let library: ReturnType<typeof libChunks>, mat: any;
 // What the runner's broker may fetch for its interpreter, exactly (G-10, web/runner-fetch.mts): every bundle is
 // built with it as __SB_RUNNER_FETCH__ (the one that uses it is web/notebook/runner-worker.js), and a bundle
 // containing runner-worker.js without it fails the build; the list is also dist/runner-fetch.json
@@ -162,8 +130,6 @@ console.log(`library: ${LIB_CHUNKS.length} chunks; ` + Object.entries(libManifes
 let outputShellScriptHashes: string[] = [];
 {
   const { runnerFetchList, checkRunnerDefine } = await import("./runner-fetch.mts");
-  const list = runnerFetchList(engineSha256, rasterSha256, ndSha256, mpSha256, skltreeSha256, libChunkFiles.keys(), tz.ref);
-  writeFileSync(join(here, "dist", "runner-fetch.json"), JSON.stringify(list) + "\n");
   // (no bundle built here may take an input from the MS-RSL directory: scripts/check-no-server-imports.mjs)
   const { assertNoCloudInputs } = await import("../scripts/check-no-server-imports.mjs");
   const bunBuild = Bun.build.bind(Bun);
@@ -176,6 +142,19 @@ let outputShellScriptHashes: string[] = [];
     }
     return r;
   };
+  // The worker needs synchronous deflate only for compressed MAT v5. Give the
+  // CommonJS entry its own library chunk so the runner, offline copies and
+  // direct workers all use the same pinned bytes (web/shims/deflate.ts).
+  mat = await build0({ entrypoints: [require.resolve("pako/lib/deflate")], target: "browser", format: "cjs", minify: true });
+  if (!mat.success || mat.outputs.length !== 1) throw new Error("building MAT deflate: " + mat.logs.join("\n"));
+  const lib = libFiles(join(here, ".."));
+  lib["_mat_deflate.js"] = `((exports) => {
+${await mat.outputs[0].text()}
+return exports.deflate;
+})({})`;
+  library = libChunks(lib, recordings, buildId, readPackages(join(here, "..")));
+  const list = runnerFetchList(engineSha256, rasterSha256, ndSha256, mpSha256, skltreeSha256, library.chunks.keys(), tz.ref);
+  writeFileSync(join(here, "dist", "runner-fetch.json"), JSON.stringify(list) + "\n");
   // (the isolated output renderer, OUT-ISO phase 1: its packaged form is every bundle's __SB_OUTPUT_SHELL__, and its
   // hosted form one directory per environment's own site, web/dist-output-shell/<env>, never this site's dist; the
   // environments' shell URLs are empty until that site exists: web/output-shell/sites.mts)
@@ -210,6 +189,40 @@ let outputShellScriptHashes: string[] = [];
     return r;
   };
 }
+const { manifest: libManifest, chunks: libChunkFiles } = library;
+rmSync(join(here, "dist", "lib"), { recursive: true, force: true });
+mkdirSync(join(here, "dist", "lib"), { recursive: true });
+for (const [f, bytes] of libChunkFiles) writeFileSync(join(here, "dist", f), bytes);
+libManifest.tzdata = tz.ref;
+mkdirSync(join(here, "dist", "lib", "tzdata"), { recursive: true });
+for (const [f, bytes] of tz.files) writeFileSync(join(here, "dist", f), bytes);
+console.log(`zone data: tzdata ${tz.ref.version}, ${tz.files.size - 1} zone files (${([...tz.files.values()].reduce((n, b) => n + b.length, 0) / 1e3).toFixed(0)} kB), index ${(tz.ref.size / 1e3).toFixed(0)} kB`);
+const LIB_CHUNKS = [...libChunkFiles.keys(), ...tz.files.keys()];
+// (background loading's table, web/preload.ts: each library group's chunk files and bytes, each mode's groups, and the
+// group of each top-level module's entry file (`a/__init__.py` or `a.py`), from this manifest, so the page fetches
+// exactly the files the worker would)
+const PRELOAD = (() => {
+  // (a group: [its bytes, its src chunk's name hash, its pre chunk's], the files being lib/<group>.<kind>.<hash>.json)
+  const groups: Record<string, [number, string, string?]> = {};
+  const hash = (g: string, k: string, f: string) => {
+    const h = f.slice(`lib/${g}.${k}.`.length, -".json".length);
+    if (!f.startsWith(`lib/${g}.${k}.`) || !f.endsWith(".json") || !/^[0-9a-f]{16}$/.test(h)) throw new Error(`background loading's table: ${f} isn't lib/${g}.${k}.<hash>.json`);
+    return h;
+  };
+  for (const [g, c] of Object.entries(libManifest.chunks)) groups[g] = [c.src.size + (c.pre?.size ?? 0), hash(g, "src", c.src.file), ...(c.pre ? [hash(g, "pre", c.pre.file)] : [])] as [number, string, string?];
+  const tops: Record<string, string> = {};
+  for (const [p, g] of Object.entries(libManifest.files)) {
+    const m = /^([A-Za-z_]\w*)(?:\/__init__\.py|\.py)$/.exec(p);
+    // (a private module (`_name`) is the library's own, never a notebook's import)
+    if (m && !m[1].startsWith("_") && !(m[1] in tops)) tops[m[1]] = g;
+  }
+  // (only the groups a mode or a module names: no other is ever prefetched)
+  const used = new Set([...Object.values(libManifest.modes).flat(), ...Object.values(tops)]);
+  for (const g of Object.keys(groups)) if (!used.has(g)) delete groups[g];
+  return { groups, modes: libManifest.modes, tops };
+})();
+console.log(`background loading's table: ${Object.keys(PRELOAD.groups).length} groups, ${Object.keys(PRELOAD.tops).length} modules, ${JSON.stringify(PRELOAD).length} B`);
+console.log(`library: ${LIB_CHUNKS.length} chunks; ` + Object.entries(libManifest.chunks).map(([g, c]) => `${g} ${(c.src.size / 1e3).toFixed(0)}+${((c.pre?.size ?? 0) / 1e3).toFixed(0)} kB`).join(", "));
 // (each group's offline item, so an import that fails offline can name what to download: web/offline-inventory.mts,
 // plan-b8-offline §2; a group no rule places fails the build here)
 {
@@ -238,6 +251,7 @@ const result = await Bun.build(<any>{
       name: "node-shims",
       setup(build) {
         build.onResolve({ filter: /^(node:)?(fs|vm|path|os|crypto)$/ }, (args) => ({ path: join(here, "shims", shims[args.path.replace(/^node:/, "")]) }));
+        build.onResolve({ filter: /^pako\/lib\/deflate$/ }, () => ({ path: join(here, "shims", "deflate.ts") }));
         build.onResolve({ filter: /unames\.gen$/ }, () => ({ path: join(here, "shims", "unames.ts") }));
       },
     },
@@ -411,6 +425,7 @@ for (const r of [result, consoleResult, mathResult, mystResult, plotlyResult, pd
     process.exit(1);
   }
 }
+builds.push(["MAT v5 compression", mat]);
 // index.html with its page script bundled (with web/notebook, the notebook
 // component, and web/markdown.ts) and minified, wrapped in a function so its
 // names stay out of the global scope.  The script is its own file,
@@ -729,6 +744,7 @@ const SHIPPED_BOARDS = JSON.stringify(Object.fromEntries(boardFiles().filter(([f
       dir = store;
     }
     const j = JSON.parse(readFileSync(join(root, dir, "package.json"), "utf8"));
+    if (what === "the worker" && j.name === "pako") throw new Error("pako belongs in the lazy MAT v5 compression chunk");
     const key = j.name + "@" + j.version;
     (pkgs.get(key) ?? pkgs.set(key, { dir, in: new Set() }).get(key)!).in.add(what);
   };
