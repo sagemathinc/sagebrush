@@ -1,5 +1,7 @@
 # Compare the public results, storage effects and exceptions with NumPy and SciPy.
 import sys
+from decimal import Decimal
+from fractions import Fraction
 import numpy as np
 from scipy import special
 
@@ -347,3 +349,32 @@ check("broadcast write", lambda: warned(broadcast_write))
 check("broadcast explicit", lambda: warned(lambda: broadcast_write(True)))
 check("product warning", lambda: warned(lambda: np.complex128(complex(float("inf"), 0)).prod().item()))
 check("product finite", lambda: warned(lambda: np.complex128(2j).prod().item()))
+
+
+def typed_broadcast(dt):
+    a = np.array(["a"], dtype=dt)
+    view = np.broadcast_to(a, (2,))
+    b, _ = np.broadcast_arrays(a, np.arange(2))
+    b[1] = "b"
+    b[0] = "c"
+    return view.flags.writeable, a.tolist(), view.tolist(), b.tolist()
+
+
+def ordered_buffer():
+    buf = bytearray([1, 2, 3])
+    a = np.asarray(memoryview(buf)[::-1], order="C", copy=True)
+    buf[1] = 7
+    return a.dtype.name, a.tolist(), a.strides
+
+
+def reflected(x):
+    result = x - np.array(2)
+    return type(result).__name__, str(result)
+
+
+check("ordered buffer", ordered_buffer)
+check("reflected int", lambda: reflected(5))
+check("reflected decimal", lambda: reflected(Decimal(5)))
+check("reflected fraction", lambda: reflected(Fraction(5, 2)))
+check("string broadcast", lambda: warned(lambda: typed_broadcast(str)))
+check("object broadcast", lambda: warned(lambda: typed_broadcast(object)))
