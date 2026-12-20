@@ -1,4 +1,4 @@
-// The DEV drive on the notebook page, loaded only for ?cloud=.
+// The DEV drive on the notebook page, loaded only for ?cloud=. (?cloud=mock: the mock Cloud in the Files section.)
 import type { Workspace } from "./api.ts";
 import { mockCore } from "./cloud-core-mock.ts";
 import { wasmCore } from "./cloud-core-wasm.ts";
@@ -6,6 +6,7 @@ import type { Core } from "./cloud-core.ts";
 import { cloudParam, mountCloud, PASSPHRASE_COPY, type MountHost } from "./cloud-mount.ts";
 import type { SyncState } from "./cloud-volume.ts";
 import { workspaceFiles } from "./cloud-volume-ws.ts";
+import { bootMockCloud } from "../cloud-volume/mock-demo.ts";
 
 export const CORE: Core = wasmCore;
 /** the stand-in core (tests only now) stores files unencrypted: the dialog would say so if it were the one in use */
@@ -123,6 +124,9 @@ export function cloudHost(ws: Workspace, o: { device: string; onState?: (s: Sync
 }
 
 export async function bootCloud(ws: Workspace, o: { search: string; device?: string; mount?: HTMLElement }) {
+  // (`?cloud=mock`: the mock Cloud's volumes as nodes of the Files section (C1); no workspace folder, no passphrase,
+  //  nothing synced)
+  if (new URLSearchParams(o.search).get("cloud") === "mock") { await bootMockCloud(); return null; }
   const param = cloudParam(o.search);
   if (param === null) return null;
   let line = o.mount;
