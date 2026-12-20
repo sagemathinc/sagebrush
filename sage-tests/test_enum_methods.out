@@ -174,3 +174,6 @@ ValueError
 [True, True, True, True]
 None
 3 True 2
+True
+[True, True, True, False, False, False, False]
+False

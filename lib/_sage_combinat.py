@@ -850,6 +850,11 @@ class _ParentType(type):
         parent = super().__call__(*args, **kwds)
         if not isinstance(parent, cls):  # Compositions() and Permutations() are infinite.
             return parent
+        # Impossible ranges already have size -1. At zero, feasible part
+        # and length ranges select the ordinary parent of the empty partition.
+        if (cls is Partitions and parent._n == 0 and not parent._slope_bounds
+                and (parent._part_bounds or parent._range)):
+            parent = super().__call__(0)
         if (cls is Permutations or
                 cls is Compositions and not parent._bounds or
                 cls is Partitions and not parent._slope_bounds):

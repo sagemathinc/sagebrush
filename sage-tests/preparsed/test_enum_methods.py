@@ -296,3 +296,11 @@ show(lambda: Permutations([_sage_const_2 , _sage_const_1 , _sage_const_2 ], _sag
 # Set partitions compare across parents: B's elements are elements of A.
 A = SetPartitions(_sage_const_3 ); B = SetPartitions(_sage_const_3 , _sage_const_2 )
 print(len(set(A) & set(B)), B.first() in A, A.rank(B.first()))
+
+# Feasible part and length ranges at zero share the unrestricted parent.
+print(Partitions(_sage_const_0 , max_length=_sage_const_2 ) == Partitions(_sage_const_0 ))
+print([P is Partitions(_sage_const_0 ) for P in (Partitions(_sage_const_0 , max_length=_sage_const_0 ), Partitions(_sage_const_0 , min_part=_sage_const_2 ),
+                                    Partitions(_sage_const_0 , length=_sage_const_0 , max_part=_sage_const_1 ), Partitions(_sage_const_0 , min_length=_sage_const_1 ),
+                                    Partitions(_sage_const_0 , length=_sage_const_0 ), Partitions(_sage_const_0 , parts_in=[_sage_const_1 ]),
+                                    Partitions(_sage_const_0 , max_length=_sage_const_2 , min_slope=-_sage_const_1 ))])
+print(Partitions(_sage_const_2 , max_length=_sage_const_2 ) == Partitions(_sage_const_2 ))

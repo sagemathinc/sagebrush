@@ -295,3 +295,11 @@ show(lambda: Permutations([2, 1, 2], 3).rank(Permutations([1, 2, 2], 3)[0]))
 # Set partitions compare across parents: B's elements are elements of A.
 A = SetPartitions(3); B = SetPartitions(3, 2)
 print(len(set(A) & set(B)), B.first() in A, A.rank(B.first()))
+
+# Feasible part and length ranges at zero share the unrestricted parent.
+print(Partitions(0, max_length=2) == Partitions(0))
+print([P is Partitions(0) for P in (Partitions(0, max_length=0), Partitions(0, min_part=2),
+                                    Partitions(0, length=0, max_part=1), Partitions(0, min_length=1),
+                                    Partitions(0, length=0), Partitions(0, parts_in=[1]),
+                                    Partitions(0, max_length=2, min_slope=-1))])
+print(Partitions(2, max_length=2) == Partitions(2))
