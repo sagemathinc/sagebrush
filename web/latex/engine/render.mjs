@@ -10,7 +10,7 @@
 let renderToString = null, renderToHTMLTree = null;
 // (renderToHTMLTree, optional: KaTeX's layout, read for the sizes of TikZ node text; without it they are estimated)
 export function setKatex(f, tree) { renderToString = f; renderToHTMLTree = tree || null; }
-import { CAT, isCs, catOf, codeOf, depthOf, setExtKnown } from "./demo-machine.mjs";
+import { Machine, CAT, mkChar, SPACE_TOK, isCs, catOf, codeOf, depthOf, setExtKnown } from "./demo-machine.mjs";
 // (a command KaTeX draws, for \let to it (core/machine.mjs extMean): asked of KaTeX once per name)
 const KATEX_KNOWN = new Map();
 setExtKnown((name) => {
@@ -20,7 +20,7 @@ setExtKnown((name) => {
   if (k === undefined) { k = ["", "{a}", "{a}{b}"].some((args) => { try { renderToString("\\" + name + args, { throwOnError: true, strict: "ignore" }); return true; } catch { return false; } }); KATEX_KNOWN.set(name, k); }
   return k;
 });
-import { needsSaying, ENV_PACKAGE, HARMLESS, STANDARD_CLASSES } from "./packages.mjs";
+import { boxPackage, needsSaying, ENV_PACKAGE, HARMLESS, STANDARD_CLASSES } from "./packages.mjs";
 import { TEXT_SYMBOLS, ACCENTS, SIZES, COLORS } from "./symbols.mjs";
 import { TikzError, isTikzError, TIKZ_LIMITS, utf8Len, designWidth } from "./tikz-shared.mjs";
 import { itemOf, isCodeEnv, UNSUPPORTED_ENVS, stateOf, savedStates, mathPart, inlineHtml, blockHtml, mathFailHtml, whyRejected, staleTitle, STALE_TITLE, isPy, isMagma, isNonSage } from "./sagetex.mjs";
@@ -102,7 +102,11 @@ export function installBeamer(m) { m.install(Renderer.prototype, CMDS, { esc, OV
 // tikzpicture is a placeholder and the render says it needs the figures (needFigures), and the host renders it again
 let figures = false;
 export function installFigures(m) { m.install(Renderer.prototype); figures = true; }
-export function installBoxes(m) { m.install(Renderer.prototype, CMDS, cssDim); }
+const boxCmds = {};
+export function installBoxes(m) {
+  Machine.prototype.boxPackage = m.definitions({ CAT, mkChar, catOf, SPACE_TOK });
+  m.install(Renderer.prototype, boxCmds, cssDim);
+}
 let exam;
 export function installExam(m) { exam = m.install({ alph, roman, cssDim, fitsBoxes }); }
 // (a preamble as LaTeX reads it: the spaces between its entries dropped (inside braces they are the entries' own),
@@ -142,9 +146,9 @@ function texCount(t) {
   const sum = () => { let v = prod(); while (tok[k] === "+" || tok[k] === "-") { const o = tok[k++], r = prod(); v = o === "+" ? v + r : v - r; } return v; };
   const v = sum(); return Number.isFinite(v) ? v : NaN;
 }
-function cssDim(s) {
+function cssDim(s, whole = false) {
   const m = /^\s*(-?(?:\d+\.?\d*|\.\d+))\s*(pt|mm|cm|in|em|ex|bp|pc|px|sp|\\textwidth|\\linewidth|\\columnwidth|\\hsize|\\textheight)?/.exec(String(s));
-  if (!m) return null;
+  if (!m || (whole && m[0] !== s)) return null;
   let v = parseFloat(m[1]); const u = m[2] || "pt";
   if (!Number.isFinite(v)) return null;
   if (u.startsWith("\\")) { if (u === "\\textheight") return Math.max(-100, Math.min(100, v * 60)).toFixed(2) + "vh"; return Math.max(-100, Math.min(100, v * 100)).toFixed(2) + "%"; }
@@ -221,7 +225,11 @@ export function buildTree(events, items = []) {
       case "doc": st.length = 1; root.kids.push({ t: "doc" }); break;
       case "cls": top().kids.push({ t: "cls", cls: e.cls, opt: e.opt }); break;
       case "natbib": top().kids.push({ t: "natbib", opt: e.opt }); break;
-      case "pkg": top().kids.push({ t: "pkg", names: e.names, tcb: e.tcb, where: e.where || {} }); break;
+      case "box":
+        if (e.cmd) top().kids.push({ ...e, t: "box" });
+        else if (top().env === e.env) top().box = true;
+        break;
+      case "pkg": top().kids.push({ t: "pkg", names: e.names, where: e.where || {} }); break;
       // (a Magma name the document defines itself: ours is off for it, said once by check and the editor)
       case "own": top().kids.push({ t: "own", name: e.name }); break;
       case "err": top().kids.push({ t: "err", code: e.code, name: e.name, text: e.text }); break;
@@ -830,6 +838,7 @@ class Renderer {
       if (n.p !== undefined) { this.lastPos = n.p; if (!flow.inline) flow.pos = n.p; }
       if (n.fp !== undefined) this.lastFile = n.fp;
       switch (n.t) {
+        case "box": i = boxCmds[n.cmd].call(this, nodes, i, ctx, flow); break;
         case "x": i = this.tok(nodes, i, ctx, flow); break;
         case "g": { const t0 = this.target; this.walk(n.kids, Object.assign({}, ctx, { st: Object.assign({}, ctx.st) }), flow); this.groupTarget(t0); break; }
         case "K": this.counterTarget(n); break;
@@ -884,8 +893,11 @@ class Renderer {
         //  (a harmless one: "quietpackage", never said, so that check knows a command may be its)
         //  (one beside the .tex, or not yet looked for by the host: "quietpackage" too: the document's own, or maybe)
         case "pkg":
-          if (n.tcb) this.prePush({ kind: "unsupported-option", name: "tcolorbox " + n.tcb, ...this.where() });
           for (const name of n.names) if ((needsSaying(name) || HARMLESS.has(name)) && !this.pkgSaid.has(name)) {
+            if (boxPackage(name, n.where)) {
+              if (!this.boxEnv) this.needBoxes = true;
+              continue;
+            }
             // (own: the document's own code, a style beside it, or maybe: it may define anything, LaTeX's names too)
             this.pkgSaid.add(name); this.prePush({ kind: needsSaying(name) && !Object.hasOwn(n.where, name) ? "package" : "quietpackage", name, ...(Object.hasOwn(n.where, name) ? { own: true } : {}), ...this.where() });
           }
@@ -940,7 +952,6 @@ class Renderer {
     if (NOOP.has(name)) return i;
     if (Object.hasOwn(GOBBLE, name)) { let j = i; const [no, nm] = GOBBLE[name]; [, j] = this.star(nodes, j); for (let k = 0; k < no; k++) [, j] = this.opt(nodes, j); for (let k = 0; k < nm; k++) [, j] = this.arg(nodes, j); return j; }
     if (Object.hasOwn(this.macros, "\\" + name)) { flow.html(this.math(this.mathStr([n]), false), st); return i; }
-    if (name === "tcbox" || name === "tcbuselibrary") this.needBoxes = true;
     this.unk(name, flow, st);
     // (\the\textwidth: the value the preview doesn't keep, \the said; the register is \the's, not an assignment, so the
     //  text after it, \the\textwidth 10pt B, stays)
@@ -1173,11 +1184,8 @@ class Renderer {
         if (this.cls === "beamer" && beamer && env === "frame") return this.frame(n.kids, c2, flow);
       // falls through
       default:
+        if (n.box) return this.boxEnv(n, c2, flow);
         if (n.user) { this.walk(n.kids, c2, flow); return; }
-        if (/^(tcolorbox|framed|shaded|snugshade|leftbar)$/.test(env)) {
-          if (this.boxEnv) return this.boxEnv(n, c2, flow);
-          this.needBoxes = true;
-        }
         // (another environment from a package the preview doesn't draw: circuitikz, forest, xy)
         if (Object.hasOwn(ENV_PACKAGE, env)) { flow.block(this.envPlaceholder(env, true)); return; }
         if (!Object.hasOwn(SIZES, env)) { this.unknown.set("env:" + env, (this.unknown.get("env:" + env) || 0) + 1); this.problem("environment", env); }

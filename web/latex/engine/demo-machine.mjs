@@ -6,7 +6,7 @@
 // incremental-demo.mjs is core/incremental.mjs with only its two import lines changed (to this module).
 import { isCodeEnv, utf8len } from "./sagetex.mjs";
 import { Machine as CoreMachine, Intern, BoundError, StopError, setCurrentIntern, DEFAULT_LIMITS, CAT, mkChar, isCs, catOf, codeOf, SPACE_TOK, meaning } from "../core/machine.mjs";
-import { needsSaying } from "./packages.mjs";
+import { boxPackage, needsSaying } from "./packages.mjs";
 
 export { Intern, BoundError, StopError, setCurrentIntern, DEFAULT_LIMITS, CAT, mkChar, isCs, catOf, codeOf, SPACE_TOK };
 
@@ -566,7 +566,9 @@ export class Machine extends CoreMachine {
         // (read, as LaTeX reads a package: in order, each once, with @ a letter: only a .sty the host has given)
         if (r.key && /\.sty$/i.test(r.key) && this.files.has(r.key)) reads.push(r.key);
       }
-      this.mark({ k: "pkg", names: list, where, tcb: opt?.length && list.includes("tcolorbox") ? this.toks2str(opt) : "" });
+      // The boxes chunk supplies package meanings only after local package resolution.
+      for (const n of list) if (boxPackage(n, where)) this.boxPackage?.(n, opt);
+      this.mark({ k: "pkg", names: list, where });
       this.pushArg(names);
       core.call(this, t);
       if (reads.length) { (this.pkgFrames ??= []).push({ keys: reads, cat: this.cat(64) }); this.setS("cat:64", CAT.LETTER, false); this.nextPkg(); }
@@ -604,16 +606,6 @@ export class Machine extends CoreMachine {
       if (s !== null && !star) this.back(s);
       const opt = this.readOptRaw(); const key = this.readArgString();
       this.mark({ k: "ref", cmd: nm, key, opt: opt ? this.toks2str(opt) : null, ...(star && !CITES.has(nm) ? { star: true } : {}) });
-    });
-    // \newtcolorbox defines a normal environment. Keep the options as tokens: the usual macro expansion
-    // supplies the arguments (including a default), scopes the definition and charges each use to the same bounds.
-    P.prim("newtcolorbox", function () {
-      const name = this.readArgRaw(), n = this.readOptRaw(), d = n && this.readOptRaw(), opts = this.readArgRaw();
-      // TeX parameter numbers are single digits.
-      if (n && !/^\d$/.test(this.toks2str(n).trim())) { this.d("E-ILLEGAL-PARAMETER"); return; }
-      const opt = (a) => a ? [mkChar(CAT.OTHER, 91)].concat(a, [mkChar(CAT.OTHER, 93)]) : [];
-      this.pushList(this.tokenizeString("\\newenvironment{").concat(name, this.tokenizeString("}"), opt(n), opt(d),
-        this.tokenizeString("{\\begin{tcolorbox}["), opts, this.tokenizeString("]}{\\end{tcolorbox}}")));
     });
     // \newcommand (and \newcommand*) on a name that already has a meaning: LaTeX's "already defined" error, and the old
     // meaning stays (the core's own prim reported E-ALREADY-DEFINED but redefined anyway); the arguments are consumed

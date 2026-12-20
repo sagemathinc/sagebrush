@@ -87,13 +87,17 @@ try {
       const early = await ask({ text: doc("\\begin{" + env + "}Early\\end{" + env + "}", "\\usepackage{" + env + "}\n") });
       check("boxes-declared-" + env, early?.ok && self.boxesLoaded && early.stats.mode === "cold" && html(early).includes('class="' + env + '"') && !probs(early).length, early);
     }
-    const text = doc("\\B{framed}\\tcbox{Inside}\\E{framed}", B);
+    // A package loaded by expansion misses the declaration hint. Its definitions need a fresh pass.
+    const late = B + "\\def\\loadboxes{\\usepackage{framed,tcolorbox}}\\loadboxes\n";
+    const text = doc("\\B{framed}\\tcbox{Inside}\\E{framed}", late);
     const rep = await ask({ text }, { fail: ["sagebrush-latex-figures.js"] });
-    check("bundled-boxes", rep?.ok && self.boxesLoaded && rep.stats.mode === "unchanged" && !probs(rep).length && /class="framed".*width:fit-content.*Inside/.test(html(rep)), rep);
-    const env = await ask({ text: doc("\\B{leftbar}Bar\\E{leftbar}", B) });
+    check("bundled-boxes", rep?.ok && self.boxesLoaded && rep.stats.mode === "cold" && !probs(rep).length && /class="framed".*width:fit-content.*Inside/.test(html(rep)), rep);
+    const env = await ask({ text: doc("\\B{leftbar}Bar\\E{leftbar}", late) });
     check("boxes-env-on-demand", env?.ok && self.boxesLoaded && html(env).includes('class="leftbar"'), env);
-    const cmd = await ask({ text: doc("\\tcbox{Tag}") });
+    const cmd = await ask({ text: doc("\\tcbox{Tag}", late) });
     check("boxes-command-on-demand", cmd?.ok && self.boxesLoaded && /width:fit-content.*Tag/.test(html(cmd)), cmd);
+    const missing = await ask({ text: doc("\\tcbox{Tag}\\B{framed}X\\E{framed}", B) });
+    check("boxes-without-package", missing?.ok && !self.boxesLoaded && !html(missing).includes("fit-content") && !html(missing).includes('class="framed"'), missing);
     const failed = await ask({ text: doc("\\B{framed}Inside\\E{framed}" + pic("\\draw (0,0) -- (1,1);"), B + pkg + "\n") }, { fail: ["sagebrush-latex-boxes.js"] });
     check("bundled-boxes-failed", failed?.ok && probs(failed).filter((p) => p.kind === "boxes").length === 1
       && /LaTeX boxes could not be loaded \(HTTP 404\).*reload/.test(html(failed)) && html(failed).includes("Inside") && html(failed).includes('class="tikz"'), failed);

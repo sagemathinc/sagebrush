@@ -40,7 +40,7 @@ function declaredClass(text) {
 }
 export const declaresBeamer = (text) => declaredClass(text) === "beamer";
 export const declaresExam = (text) => declaredClass(text) === "exam";
-// A package declaration in the first KiB is a hint. A box reached later or by expansion sets needBoxes.
+// A package declaration in the first KiB is a hint. A package reached later or by expansion sets needBoxes.
 export function declaresBoxes(text) {
   const head = text.slice(0, 1024).replace(/%[^\n]*/g, "").split("\\begin{document}")[0];
   for (const m of head.matchAll(/(?:^|\})[ \t]*\\(?:usepackage|RequirePackage)\s*(?:\[[^\]]*\]\s*)?\{([^{}]*)(?=\})/gm)) {
@@ -133,6 +133,11 @@ export class Engine {
       const key = !inputs ? "" : inputs.version !== undefined ? "v" + inputs.version : JSON.stringify([...inputs.files].map(([k, v]) => [k, v.length, hash32(v)]));
       if (key !== this.inputsKey) { this.inputsKey = key; cold = true; }
       this.inputs = inputs;
+    }
+    // A late boxes import adds package definitions. Refresh both expansions once on installation.
+    if (this.boxes !== Machine.prototype.boxPackage) {
+      this.boxes = Machine.prototype.boxPackage;
+      this.prev = this.rp = null;
     }
     const t0 = now();
     setPosEpoch(++this.epoch);

@@ -122,8 +122,8 @@ check(NAMES.COMMANDS.has("c" + "up") && NAMES.COMMANDS.has("usepackage") && NAME
   const bmsg = checkResult("b.tex", "x", { outcome: "ok", beamer: false, frames: [], sage: [], problems: [
     { kind: "unsupported-option", name: "tcolorbox enhanced", at: 0 }, { kind: "unsupported-library", name: "tcbuselibrary{skins,breakable}", at: 0 }] }, []).problems;
   check(JSON.stringify(bmsg.map((p) => [p.severity, p.message])) === JSON.stringify([
-    ["warning", 'tcolorbox: option "enhanced" is not drawn by the preview yet (the box is drawn without it)'],
-    ["warning", "\\tcbuselibrary{skins,breakable}: tcolorbox's libraries are not drawn by the preview yet (the boxes are drawn with the basic look)"]]),
+    ["warning", "The preview draws the box without tcolorbox enhanced"],
+    ["warning", "The preview draws the box without \\tcbuselibrary{skins,breakable}"]]),
     "check words unsupported tcolorbox options and libraries as warnings", bmsg);
   const r10 = render(doc("\\usepackage{mdframed}\n", "\\begin{mdframed}Boxed content.\\end{mdframed}"));
   check(r10.html.includes("Boxed content.") && !r10.html.includes("placeholder"), "R1 10: a box of text (mdframed) keeps its content in a plain box, as the differences page says", r10.html.slice(0, 300));
@@ -198,6 +198,9 @@ check(NAMES.COMMANDS.has("c" + "up") && NAMES.COMMANDS.has("usepackage") && NAME
     return { text: h.replace(/<math[\s\S]*?<\/math>/g, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim(), red: /cc0000|katex-error/.test(h), problems: r.problems };
   };
   const t = (what, got, want) => check(got.text.includes(want) && !got.red, what, got.text.slice(0, 120));
+  for (const pkg of ["framed", "tcolorbox"]) {
+    t("local " + pkg, run("\\myname", { ["/p/" + pkg + ".sty"]: "\\ProvidesPackage{" + pkg + "}\\newcommand{\\myname}{HELLO}" }, "\\usepackage{" + pkg + "}"), "HELLO");
+  }
   t("@ is other again after a package", run("\\hello@example", { "/p/mydefs.sty": "\\def\\hello@example{WRONG}" }, "\\usepackage{mydefs}\\def\\hello{Hi}"), "Hi@example");
   t("\\let\\saved\\Delta\\let\\Delta\\saved: no loop", run("$\\Delta$", {}, "\\let\\saved\\Delta\\let\\Delta\\saved"), "Δ");
   t("\\let\\Delta\\Delta: no loop", run("$\\Delta$", {}, "\\let\\Delta\\Delta"), "Δ");

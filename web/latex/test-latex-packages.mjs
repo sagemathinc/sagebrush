@@ -103,6 +103,46 @@ Before \tcbox{Short} after`);
   check("tcbox-title", /width:fit-content;border:0.00pt solid #d00.*Badge.*Word/.test(nested.html), nested.html);
 }
 
+// pdfLaTeX, article (TeX Live 2023). A macro can supply the text of a value or body,
+// but its expansion cannot introduce option delimiters.
+{
+  const tc = "\\usepackage{tcolorbox}";
+  const body = boxes("macro-body", tc + String.raw`\newcommand{\word}{[hello]}\newcommand{\other}{[title=Hello]}`,
+    String.raw`\begin{tcolorbox}\word\end{tcolorbox}\begin{tcolorbox}\other\end{tcolorbox}`);
+  check("box-bracket-body", !body.problems.length && !body.html.includes("tcb-title") && />\[hello\]<.*>\[title=Hello\]</.test(body.html), body);
+  const own = boxes("own", String.raw`\newcommand{\newtcolorbox}[2]{\newenvironment{#1}{READY}{DONE}}\newtcolorbox{res}{title=Hi}`,
+    String.raw`\begin{res}Test\end{res}`);
+  check("own-newtcolorbox", !own.problems.length && own.html.includes(">READYTestDONE<"), own);
+  const names = "newtcolorbox tcbox tcbuselibrary tcbset tcolorbox framed shaded snugshade leftbar".split(" ");
+  for (const loaded of [false, true]) {
+    const probe = names.map((n) => "\\ifdefined\\" + n + " Y\\else N\\fi ").join("");
+    const r = boxes("defined-" + loaded, loaded ? tc + "\\usepackage{framed}" : "", probe);
+    check("box-commands-defined-" + loaded, r.html.includes((loaded ? "Y" : "N").repeat(names.length)), r);
+  }
+  // Preview policy for name collisions at package load: preserve the document definitions.
+  const guarded = boxes("guard", String.raw`\newcommand{\tcbox}[1]{Own#1}\newenvironment{framed}{Start}{End}\usepackage{tcolorbox,framed}`,
+    String.raw`\tcbox{A}\begin{framed}B\end{framed}`);
+  check("box-provide", !guarded.problems.length && guarded.html.includes(">OwnAStartBEnd<"), guarded);
+  const tag = boxes("arg", tc + "\\newcommand{\\word}{YES}", "\\tcbox\\word");
+  check("tcbox-one-token", tag.chunks.length === 1 && /width:fit-content.*>YES</.test(tag.html), tag);
+  const titles = boxes("commas", tc + String.raw`\newcommand{\foo}{Foo, Bar}\newtcolorbox{res}[1][\foo]{title=#1}`,
+    String.raw`\begin{res}Body\end{res}\begin{tcolorbox}[title=\foo]Direct\end{tcolorbox}`);
+  check("box-title-commas", !titles.problems.length && /tcb-title.*>Foo, Bar<.*>Body<.*tcb-title.*>Foo, Bar<.*>Direct</.test(titles.html), titles);
+  const delimiters = boxes("delimiters", tc + "\\newcommand{\\foo}{A, B]C=D}", "\\begin{tcolorbox}[title=\\foo,colback=red]After\\end{tcolorbox}");
+  check("box-title-delimiters", !delimiters.problems.length && /background:#d00.*>A, B\]C=D<.*>After</.test(delimiters.html), delimiters);
+  const res = "\\begin{res}One\\end{res}";
+  const init = boxes("init", tc + "\\newtcolorbox[no counter]{res}{title=Result}", res);
+  const warnings = (r) => r.problems.map((p) => p.kind + ":" + p.name).join("|");
+  check("box-init", /tcb-title.*>Result<.*>One</.test(init.html) && warnings(init) === "unsupported-option:tcolorbox no counter", init);
+  // The PDF has the same inner width (139.41858pt) as width=6cm. Until sums are supported, warn and use the default.
+  const sum = boxes("width", tc, "\\begin{tcolorbox}[width=5cm+1cm]Body\\end{tcolorbox}");
+  check("box-width-sum", sum.html.includes("width:100%;") && warnings(sum) === "unsupported-option:tcolorbox width", sum);
+  const dup = boxes("duplicate", tc + String.raw`\newtcolorbox{res}{title=A}\newtcolorbox{res}{title=B}`, res);
+  check("box-redefined", /tcb-title.*>A<.*>One</.test(dup.html) && warnings(dup) === "redefined:res", dup);
+  const defaults = boxes("set", tc + "\\tcbset{title=Always,colback=red}", "\\begin{tcolorbox}Body\\end{tcolorbox}");
+  check("box-set", warnings(defaults) === "unsupported-option:tcolorbox title|unsupported-option:tcolorbox colback", defaults);
+}
+
 const failed = results.filter(([, ok]) => !ok).map(([n]) => n);
 console.log(failed.length ? `FAIL: ${failed.length} of ${results.length}: ${failed.join(", ")}` : `ok: the LaTeX package fixtures, ${results.length} checks`);
 process.exit(failed.length ? 1 : 0);

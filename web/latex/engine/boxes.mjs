@@ -1,24 +1,88 @@
 // Basic tcolorbox and framed, installed by the worker on first use. Only colorOf and cssDim supply
 // document values to CSS. Titles and font switches go through the same renderer as the box's text.
+
+// Take token helpers from the worker so this chunk carries no copy of the expander.
+export function definitions({ CAT, mkChar, catOf, SPACE_TOK }) {
+  const open = mkChar(CAT.BGROUP, 123), close = mkChar(CAT.EGROUP, 125);
+  const group = (a) => [open].concat(a, close);
+  const bracket = (a) => a ? [mkChar(CAT.OTHER, 91)].concat(a, mkChar(CAT.OTHER, 93)) : [];
+
+  // Split before expansion, once the environment has substituted its parameters. A comma
+  // or closing bracket produced by a macro in a title is text, never a delimiter.
+  function* entries(tokens) {
+    let start = 0, eq = -1, depth = 0;
+    for (let i = 0; i <= tokens.length; i++) {
+      const t = tokens[i];
+      if (i < tokens.length) {
+        if (catOf(t) === CAT.BGROUP) depth++;
+        if (catOf(t) === CAT.EGROUP) depth--;
+        if (depth) continue;
+        if (eq < 0 && t === mkChar(CAT.OTHER, 61)) eq = i;
+        if (t !== mkChar(CAT.OTHER, 44)) continue;
+      }
+      let a = eq < 0 ? i : eq + 1, b = i;
+      while (a < b && tokens[a] === SPACE_TOK) a++;
+      while (b > a && tokens[b - 1] === SPACE_TOK) b--;
+      if (i > start) yield [tokens.slice(start, eq < 0 ? i : eq), tokens.slice(a, b)];
+      start = i + 1; eq = -1;
+    }
+  }
+  function report(m, kind, name) { m.mark({ k: "box", cmd: "problem", kind, name }); }
+  function ignored(m, opts) {
+    for (const [key] of entries(opts || [])) {
+      const name = m.toks2str(key).trim();
+      if (name) report(m, "unsupported-option", "tcolorbox " + name);
+    }
+  }
+  function boxArgs(m, small) {
+    const args = [];
+    for (const [key, value] of entries(m.readOptRaw() || [])) {
+      args.push(open);
+      for (const t of key) args.push(t);
+      args.push(close, open);
+      for (const t of value) args.push(t);
+      args.push(close);
+    }
+    // Reinsert groups for the normal bounded expansion pass, including a one-token argument.
+    if (small) m.pushList(group(m.readArgRaw()));
+    m.pushList(group(args));
+  }
+  function newBox() {
+    const init = this.readOptRaw(), name = this.readArgRaw(), n = this.readOptRaw(), d = n && this.readOptRaw(), opts = this.readArgRaw();
+    ignored(this, init);
+    const env = this.toks2str(name).trim();
+    if (this.getS("m:" + env) !== undefined) { report(this, "redefined", env); return; }
+    if (n && !/^\d$/.test(this.toks2str(n).trim())) { this.d("E-ILLEGAL-PARAMETER"); return; }
+    this.pushList(this.tokenizeString("\\newenvironment{").concat(name, close, bracket(n), bracket(d),
+      this.tokenizeString("{\\begin{tcolorbox}["), opts, this.tokenizeString("]}{\\end{tcolorbox}}")));
+  }
+
+  // Like \providecommand, only at an actual package load. Only these meanings emit
+  // box markers, so a document's own commands and environments keep their normal path.
+  return function provide(pkg, opts) {
+    const add = (name, fn) => { if (this.getS("m:" + name) === undefined) this.prim(name, fn); };
+    if (pkg === "framed") {
+      for (const env of ["framed", "shaded", "snugshade", "leftbar"]) add(env, function () { this.mark({ k: "box", env }); });
+      return;
+    }
+    ignored(this, opts);
+    add("tcolorbox", function () { this.mark({ k: "box", env: "tcolorbox" }); boxArgs(this, false); });
+    add("tcbox", function () { this.mark({ k: "box", cmd: "tcbox" }); boxArgs(this, true); });
+    add("newtcolorbox", newBox);
+    add("tcbset", function () { ignored(this, this.readArgRaw()); });
+    add("tcbuselibrary", function () { report(this, "unsupported-library", "tcbuselibrary{" + this.readArgString() + "}"); });
+  };
+}
+
 const corners = ["northwest", "northeast", "southeast", "southwest"];
 
-// Split at commas and the first equals sign between sibling nodes. A braced title can contain
-// either, as well as formatting, references and math. Strip just the braces around the value.
+// Each key and value now has its own group. Strip just the braces around a value.
 function options(r, nodes, cssDim) {
   const o = { colframe: r.colorOf("black!75"), colback: r.colorOf("black!5"), coltitle: "#fff",
     boxrule: "0.5mm", arc: "1mm", left: "4mm", right: "4mm", top: "2mm", bottom: "2mm", sharp: new Set() };
-  let start = 0, eq = -1;
-  for (let i = 0; i <= nodes.length; i++) {
-    if (i < nodes.length && !r.isChar(nodes[i], 44)) {
-      if (eq < 0 && r.isChar(nodes[i], 61)) eq = i;
-      continue;
-    }
-    const key = r.str(nodes.slice(start, eq < 0 ? i : eq)).trim();
-    let a = eq < 0 ? i : eq + 1, b = i;
-    while (a < b && r.isSp(nodes[a])) a++;
-    while (b > a && r.isSp(nodes[b - 1])) b--;
-    const value = b === a + 1 && nodes[a].t === "g" ? nodes[a].kids : nodes.slice(a, b);
-    start = i + 1; eq = -1;
+  for (let i = 0; i + 1 < nodes.length; i += 2) {
+    const key = r.str(nodes[i].kids || []).trim(), v = nodes[i + 1].kids || [];
+    const value = v.length === 1 && v[0].t === "g" ? v[0].kids : v;
     if (!key) continue;
     if (key === "title" || key === "fonttitle") { o[key] = value; continue; }
     const s = r.str(value).trim();
@@ -33,7 +97,7 @@ function options(r, nodes, cssDim) {
       const color = r.colorOf(s);
       if (color) { o[key] = color; continue; }
     } else if (/^(width|height|arc|boxrule|left|right|top|bottom)$/.test(key)) {
-      const dim = cssDim(s.replace(/^\\(textwidth|linewidth|columnwidth|hsize|textheight)$/, "1$&"));
+      const dim = cssDim(s.replace(/^\\(textwidth|linewidth|columnwidth|hsize|textheight)$/, "1$&"), true);
       if (dim) { o[key] = dim; continue; }
     }
     r.problem("unsupported-option", "tcolorbox " + key);
@@ -73,8 +137,8 @@ function tcolorbox(r, o, kids, ctx, flow, small) {
 export function install(proto, cmds, cssDim) {
   proto.boxEnv = function ({ env, kids }, ctx, flow) {
     if (env === "tcolorbox") {
-      const [opt, j] = this.opt(kids, -1);
-      return tcolorbox(this, options(this, opt || [], cssDim), kids.slice(j + 1), ctx, flow, false);
+      const [opt, j] = this.arg(kids, -1);
+      return tcolorbox(this, options(this, opt, cssDim), kids.slice(j + 1), ctx, flow, false);
     }
     // A normal frame fits the line. The two backgrounds extend into the margins by their padding.
     let style;
@@ -91,13 +155,13 @@ export function install(proto, cmds, cssDim) {
     flow.close(box);
   };
   cmds.tcbox = function (nodes, i, ctx, flow) {
-    const [opt, j] = this.opt(nodes, i), [a, k] = this.arg(nodes, j);
-    tcolorbox(this, options(this, opt || [], cssDim), a, ctx, flow, true);
+    const [opt, j] = this.arg(nodes, i), [a, k] = this.arg(nodes, j);
+    tcolorbox(this, options(this, opt, cssDim), a, ctx, flow, true);
     return k;
   };
-  cmds.tcbuselibrary = function (nodes, i) {
-    const [a, j] = this.arg(nodes, i);
-    this.prePush({ kind: "unsupported-library", name: "tcbuselibrary{" + this.str(a) + "}", ...this.where() });
-    return j;
+  cmds.problem = function (nodes, i) {
+    const { kind, name } = nodes[i];
+    this.prePush({ kind, name, ...this.where() });
+    return i;
   };
 }

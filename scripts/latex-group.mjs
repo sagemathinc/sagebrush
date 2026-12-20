@@ -179,7 +179,8 @@ export const LATEX_LAZY_CAPS = {
   //  page module, to keep the LaTeX group within the +8% line (the coordinator's ruling): +1,248 / +460 measured over the
   //  pin's 21,254 / 8,788 at the same toolchain, so 22,502 / 9,252, + 64; the page module 1,070 / 304 less)
   // (22,566 / 9,306: Dec 18 2026, merged with master after the figures chunk: 22,502 / 9,242 measured, + 64)
-  TOOLS: { label: "the LaTeX agent tools' chunk", raw: 22566, gzip: 9306 },
+  // (22,691 / 9,359: tcolorbox warnings, measured 22,627 / 9,295, + 64)
+  TOOLS: { label: "the LaTeX agent tools' chunk", raw: 22691, gzip: 9359 },
   // (the presenter: web/latex/present.ts with overlay.ts, fetched only when Present is pressed)
   PRESENT: { label: "the LaTeX presenter's chunk", raw: 16 * 1024, gzip: 6 * 1024 },
   // (a published document opened read only, doc.ts: fetched only for a /?tex-doc= link, the articles';
@@ -210,8 +211,8 @@ export const LATEX_LAZY_CAPS = {
   //  53,093 / 20,207: Dec 19, the baseline option (53,029 / 20,143 measured + 64)
   //  56,790 / 21,494: Dec 19, \clip and \definecolor in a picture (56,726 / 21,430 measured + 64)
   FIGURES: { label: "the LaTeX figures chunk", raw: 56790, gzip: 21494 },
-  // Framed and tcolorbox, fetched on first use. Measured 3,192 / 1,547 bytes, plus 64.
-  BOXES: { label: "the LaTeX boxes chunk", raw: 3256, gzip: 1611 },
+  // Framed and tcolorbox, fetched on first use. Measured 4,856 / 2,220 bytes, plus 64.
+  BOXES: { label: "the LaTeX boxes chunk", raw: 4920, gzip: 2284 },
   // (PythonTeX's results pass: engine/pythontex.mjs, the worker's, fetched only when a document has a PythonTeX result to
   //  read back (a valid or stale one), never for one that only has PythonTeX items (Nov 10:
   //  its own row, not in an existing chunk; 5 KiB / 2.25 KiB, the smallest rounded cap above its first build's 4,540 / 2,008; 4,799 / 2,153 with the stale fade's code; 4,892 / 2,191 with display states made afresh on a cache hit)

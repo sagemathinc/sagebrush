@@ -65,7 +65,7 @@ self.onmessage = async (e: MessageEvent) => {
       r = got.r;
     } else r = eng.update(text, { cold: !!m.cold });
     // (beamer's, PythonTeX's, exam's, boxes' and the figures' chunks, as the result needs them, in pipeline.mjs's order; the same text
-    //  rendered again after each, not expanded again)
+    //  rendered again after each. A late boxes import adds definitions and refreshes expansion once.)
     r = await withChunks(r, { beamer: loadBeamer, exam: loadExam, boxes: loadBoxes, pythontex: loadPythontex, figures: loadFigures }, () => eng.update(text, opts));
     // (the problems made exact with the names; the first time they are needed, the reply doesn't wait for their chunk: it
     //  goes now with the problems as far as known (unclassified), and a check-only reply for the same request follows

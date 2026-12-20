@@ -37,10 +37,9 @@ const MESSAGES: Record<string, (name: string) => string> = {
   command: (n) => `\\${n} is not supported by the preview (it shows as a grey \\${n} chip)`,
   environment: (n) => `the ${n} environment is not supported by the preview (its content is shown in a plain box)`,
   "not-rendered": (n) => `${n} is not drawn by the preview (a placeholder is shown instead)`,
-  // (tcolorbox, engine/boxes.mjs: "tcolorbox <key>" for a key or package option the preview doesn't draw yet, and the
-  //  \tcbuselibrary{...} a document asks for; the box itself is drawn with the basic look either way)
-  "unsupported-option": (n) => { const [pkg, ...key] = n.split(" "); return `${pkg}: option "${key.join(" ")}" is not drawn by the preview yet (the box is drawn without it)`; },
-  "unsupported-library": (n) => `\\${n}: tcolorbox's libraries are not drawn by the preview yet (the boxes are drawn with the basic look)`,
+  // Both warnings leave the basic box visible.
+  "unsupported-option": (n) => "The preview draws the box without " + n,
+  "unsupported-library": (n) => MESSAGES["unsupported-option"]("\\" + n),
   // (packages and misspelt commands: the source's own marks too, diags.ts)
   ...SOURCE_MESSAGES,
   // (Codex W01: results whose run imported a file of the .tex's folder since changed or gone: not used)
