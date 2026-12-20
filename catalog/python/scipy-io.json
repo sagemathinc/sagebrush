@@ -2,7 +2,7 @@
   {
     "name": "scipy.io.loadmat",
     "kind": "function",
-    "signature": "(file_name, mdict=None, squeeze_me=False)",
+    "signature": "(file_name, mdict=None, appendmat=True, variable_names=None, squeeze_me=False, mat_dtype=False, **kwargs)",
     "summary": "The variables of a MATLAB .mat file, as a dict of arrays.",
     "examples": [
       {
@@ -11,15 +11,15 @@
       }
     ],
     "differs": [
-      "Not yet reviewed in full against SciPy 1.18.0: the signature shown and the examples are what is tested."
+      "Level 4 and 5 dense arrays only. Default structs use dictionaries for field access. Use struct_as_record=False for attributes. HDF5, forced non-native byte order and structured dtypes are unavailable."
     ],
     "status": "partial",
-    "upstream_version": "SciPy 1.18.0"
+    "upstream_version": "SciPy 1.18.1"
   },
   {
     "name": "scipy.io.savemat",
     "kind": "function",
-    "signature": "(file_name, mdict, oned_as='row')",
+    "signature": "(file_name, mdict, appendmat=True, format='5', do_compression=False, oned_as='row', **kwargs)",
     "summary": "Writes a dict of arrays to a MATLAB .mat file.",
     "examples": [
       {
@@ -28,9 +28,155 @@
       }
     ],
     "differs": [
-      "Not yet reviewed in full against SciPy 1.18.0: the signature shown and the examples are what is tested."
+      "Pass long_field_names by keyword. Level 4 and 5 dense arrays only. Use dictionaries for structs and object arrays for cells in Level 5."
     ],
     "status": "partial",
-    "upstream_version": "SciPy 1.18.0"
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.io.whosmat",
+    "kind": "function",
+    "signature": "(file_name, appendmat=True, **kwargs)",
+    "summary": "List MAT-file variables with their shapes and MATLAB classes.",
+    "examples": [
+      {
+        "code": "import scipy.io as sio\nsio.savemat('m.mat', {'x': np.arange(3.)})\nsio.whosmat('m.mat')",
+        "expected": "[('x', (1, 3), 'double')]\n"
+      }
+    ],
+    "differs": [
+      "Level 4 and 5 files only."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.io.mminfo",
+    "kind": "function",
+    "signature": "(source)",
+    "summary": "Read the dimensions, storage, field and symmetry of a Matrix Market file.",
+    "examples": [
+      {
+        "code": "import scipy.io as sio\nfrom io import StringIO\nsio.mminfo(StringIO('%%MatrixMarket matrix coordinate pattern general\\n3 4 2\\n'))",
+        "expected": "(3, 4, 2, 'coordinate', 'pattern', 'general')\n"
+      }
+    ],
+    "differs": [
+      "Uncompressed matrices only."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.io.mmread",
+    "kind": "function",
+    "signature": "(source, *, spmatrix=None)",
+    "summary": "Read a dense Matrix Market array.",
+    "examples": [
+      {
+        "code": "import scipy.io as sio\nfrom io import StringIO\nsio.mmread(StringIO('%%MatrixMarket matrix array integer symmetric\\n2 2\\n1\\n2\\n3\\n'))",
+        "expected": "array([[1, 2],\n       [2, 3]])\n"
+      }
+    ],
+    "differs": [
+      "Coordinate data requires scipy.sparse."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.io.mmwrite",
+    "kind": "function",
+    "signature": "(target, a, comment=None, field=None, precision=None, symmetry='AUTO')",
+    "summary": "Write a dense matrix in Matrix Market array format.",
+    "examples": [
+      {
+        "code": "import scipy.io as sio\nfrom io import BytesIO\nf = BytesIO()\nsio.mmwrite(f, np.array([[2, 3]]))\nprint(f.getvalue().decode())",
+        "expected": "%%MatrixMarket matrix array integer general\n%\n1 2\n2\n3\n\n"
+      }
+    ],
+    "differs": [
+      "Coordinate data requires scipy.sparse."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.io.wavfile.read",
+    "kind": "function",
+    "signature": "(filename, mmap=False)",
+    "summary": "Read the sample rate and samples of a WAV file.",
+    "examples": [
+      {
+        "code": "import scipy.io as sio\nsio.wavfile.write('a.wav', 8000, np.array([1, -2], dtype=np.int16))\nsio.wavfile.read('a.wav')",
+        "expected": "(8000, array([ 1, -2], dtype=int16))\n"
+      }
+    ],
+    "differs": [
+      "PCM and IEEE floating point only. Memory mapping and RF64 are unavailable."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.io.wavfile.write",
+    "kind": "function",
+    "signature": "(filename, rate, data)",
+    "summary": "Write mono or multichannel PCM or floating-point audio.",
+    "examples": [
+      {
+        "code": "import scipy.io as sio\nfrom io import BytesIO\nf = BytesIO()\nsio.wavfile.write(f, 44100, np.zeros((8, 2), dtype=np.float32))\nsio.wavfile.read(f)[1].shape",
+        "expected": "(8, 2)\n"
+      }
+    ],
+    "differs": [
+      "RIFF files only."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.io.FortranFile",
+    "kind": "class",
+    "signature": "(*args, **kwargs)",
+    "summary": "Read Fortran unformatted files.",
+    "examples": [],
+    "differs": [],
+    "status": "absent",
+    "alternative": "Convert the data to a dense MAT-file before loading it.",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.io.hb_read",
+    "kind": "function",
+    "signature": "(*args, **kwargs)",
+    "summary": "Read Harwell-Boeing files.",
+    "examples": [],
+    "differs": [],
+    "status": "absent",
+    "alternative": "Convert the data to a dense MAT-file before loading it.",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.io.netcdf_file",
+    "kind": "class",
+    "signature": "(*args, **kwargs)",
+    "summary": "Read NetCDF files.",
+    "examples": [],
+    "differs": [],
+    "status": "absent",
+    "alternative": "Convert the data to a dense MAT-file before loading it.",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.io.readsav",
+    "kind": "function",
+    "signature": "(*args, **kwargs)",
+    "summary": "Read IDL save files.",
+    "examples": [],
+    "differs": [],
+    "status": "absent",
+    "alternative": "Convert the data to a dense MAT-file before loading it.",
+    "upstream_version": "SciPy 1.18.1"
   }
 ]

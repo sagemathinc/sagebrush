@@ -703,6 +703,9 @@ class PolynomialInexact:
         return R([B(f(c)) if _nonzero(c) else B(0) for c in self._c])
 
     def __getitem__(self, i):
+        if isinstance(i, slice):
+            from _sage_poly import _polynomial_slice
+            return _polynomial_slice(self, i)
         return self._c[i] if 0 <= i < len(self._c) else self._ring._base(0)
 
     def __iter__(self):
