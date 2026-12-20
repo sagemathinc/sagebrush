@@ -8338,7 +8338,14 @@ newBuiltinModule("_numpy", (m) => {
     // (with a dtype, a new array, as NumPy's for a string array)
     if (obj instanceof StrArray) return dtype === null ? obj : strAstype(obj, dtype);
     if (computed64.has(obj) && (dtype === null || (strSpec(dtype) === null && toDtype(dtype) === obj.dt))) return copy(obj);
-    if (obj instanceof NDArray) return dtype !== null && strSpec(dtype) !== null ? numToStr(obj, strSpec(dtype)!) : asarray(obj, dtype);
+    if (obj instanceof NDArray) {
+      if (dtype === null) return obj;
+      const sd = strSpec(dtype);
+      if (sd !== null) return numToStr(obj, sd);
+      // A cast is a copy in K order even when neither copy nor order was supplied.
+      const dt = toDtype(dtype);
+      return dt === obj.dt ? obj : orderedCopy(obj, dt, "K");
+    }
     return fromPy(obj, dtype, undefined, true);
   }));
   fn("_can_cast_to_unicode", (src: NDArray | StrArray | ObjArray, dst: StrArray) => {

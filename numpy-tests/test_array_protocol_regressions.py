@@ -44,6 +44,15 @@ check("explicit C", lambda: layout(a, "C"))
 check("permuted", lambda: layout(np.arange(12).reshape(2, 2, 3).transpose(1, 2, 0)))
 
 
+def cast_layout(a):
+    b = np.asarray(a, dtype=np.float32)
+    return b.strides, b.ravel(order="K").tolist()
+
+
+check("cast permuted", lambda: cast_layout(np.arange(12).reshape(2, 2, 3).transpose(1, 2, 0)))
+check("cast broadcast", lambda: cast_layout(np.broadcast_to(np.arange(3), (2, 3))))
+
+
 def nonnumeric(dt):
     a = np.array([[1, 2], [3, 4]], dtype=dt).T
     b = np.asanyarray(a, copy=True)
