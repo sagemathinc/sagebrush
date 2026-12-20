@@ -135,3 +135,47 @@ print(json.dumps(out))
 `);
   for (const [src, refused] of Object.entries(got)) assert.equal(refused, true, src);
 });
+
+test("R graphics: matrix columns recycle the line, point and colour vectors independently", () => {
+  const got = run(SHOW + `
+import re
+svg, desc = figures('matplot(1:3, matrix(1:12, 3), type = "o", lty = c(2, 1, 3), pch = c(16, 15), col = c("red", "blue", "green"))')[0]
+paths = re.findall(r'<path [^>]*stroke="#[A-F0-9]{6}"[^>]*>', svg)
+marks = re.findall(r'<(circle|rect) [^>]*fill="#([A-F0-9]{6})"', svg)
+svg, _ = figures('plot(1:3, type = "n"); matlines(matrix(1:6, 3), lty = 2); matpoints(matrix(1:6, 3), pch = 16)')[0]
+print(json.dumps([paths, marks, svg.count('stroke-dasharray='), svg.count('<circle ')]))
+`);
+  assert.equal(got[0].length, 4);
+  assert.match(got[0][0], /stroke="#FF0000".*stroke-dasharray="4,4"/);
+  assert.doesNotMatch(got[0][1], /stroke-dasharray/);
+  assert.match(got[0][2], /stroke="#00FF00".*stroke-dasharray="1,3"/);
+  assert.match(got[0][3], /stroke="#FF0000".*stroke-dasharray="4,4"/);
+  assert.deepEqual(got[1], [["circle", "FF0000"], ["rect", "0000FF"], ["circle", "00FF00"], ["rect", "FF0000"]]
+    .flatMap(pair => [pair, pair, pair]));
+  assert.deepEqual(got.slice(2), [2, 6]);
+});
+
+test("R graphics: layout order and spans, log positions, legend keys and styled titles reach the SVG", () => {
+  const got = run(SHOW + `
+import re
+pages = figures('layout(matrix(c(2, 1, 3, 3), 2, byrow = TRUE)); plot(1:3); plot(1:3); plot(1:3); plot(1:3)')
+boxes = [list(map(float, box.split())) for box in re.findall(r'data-box="([^"]+)"', pages[0][0])]
+svg, _ = figures('plot(c(1, 10, 100), 1:3, log = "x", main = "HEAD", sub = "CAPTION", xlab = "LABEL", font.main = 4, cex.main = 2, col.main = "red", col.sub = "blue", col.lab = "green"); legend("topright", "HIDDEN", plot = FALSE); legend("bottomleft", "KEY", pch = 16, lty = 2, col = "red"); title("MORE", col.main = "blue", font.main = 1, cex.main = 1.5)')[0]
+xs = [float(x) for x in re.findall(r'<circle cx="([^"]+)"', svg)]
+print(json.dumps([len(pages), boxes, xs, svg]))
+`);
+  const [pages, [first, second, third], xs, svg] = got;
+  assert.equal(pages, 2);
+  assert.ok(first[0] > second[0] && first[1] === second[1]);
+  assert.ok(third[1] > first[1] && third[2] > first[2] + second[2]);
+  assert.equal(xs.length, 4);
+  assert.ok(Math.abs(xs[0] + xs[2] - 2 * xs[1]) < 0.05);
+  assert.match(svg, />100<\/text>/);
+  assert.match(svg, /font-weight="bold" font-style="italic"><text [^>]*font-size="24"[^>]*fill="#FF0000">HEAD/);
+  assert.match(svg, /fill="#0000FF">CAPTION/);
+  assert.match(svg, /fill="#00FF00">LABEL/);
+  assert.match(svg, /font-size="18"[^>]*fill="#0000FF">MORE/);
+  assert.doesNotMatch(svg, /HIDDEN/);
+  assert.match(svg, /stroke="#FF0000"[^>]*stroke-dasharray="4,4"/);
+  assert.match(svg, />KEY<\/text>/);
+});
