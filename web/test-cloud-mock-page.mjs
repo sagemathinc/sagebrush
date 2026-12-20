@@ -1,7 +1,8 @@
 // ci: web-browser/notebook order=157
 // `?cloud=mock` on the built page (DEV; web/cloud-volume/mock-demo.ts through the lazy sagebrush-cloud.js chunk): the
 // mock Cloud's volumes drawn in the Files panel, though the chunk is built apart from the page (the locations registry
-// is one per page). Without ?cloud=mock, no Cloud node. And ?cloud=new's passphrase dialog, with PASSPHRASE_COPY. The built page, served by web/serve.py, in headless Chrome.
+// is one per page). Without ?cloud=mock, no Cloud node. And ?cloud=new's passphrase dialog, with PASSPHRASE_COPY. The
+// built page, served by web/serve.py, in headless Chrome.
 // Run after `bun web/build.ts`:
 //   CHROME=google-chrome node web/test-cloud-mock-page.mjs
 import { spawn } from "node:child_process";
