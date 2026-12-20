@@ -620,6 +620,26 @@ class NumberField_absolute(_ParentMethods):
         """
         return self.signature()[0] == 0
 
+    def is_CM(self):
+        """Whether this is a totally imaginary quadratic extension of a totally real field."""
+        if self._n % 2:
+            return False
+        if hasattr(self, "_cyclotomic_order"):
+            return True
+        if self._n == 2:
+            return self._f[1]**2 < 4*self._f[0]
+        if not self.is_totally_imaginary():
+            return False
+        # Complex conjugation must send the generator to another root b
+        # in K. Conversely, if a+b and ab are totally real, in every
+        # embedding the quadratic with roots a,b has real coefficients
+        # and nonreal roots. Thus K is quadratic over Q(a+b, ab).
+        a = self.gen()
+        for b in a.galois_conjugates(self):
+            if a != b and (a+b)._totally_real() and (a*b)._totally_real():
+                return True
+        return False
+
     def galois_group(self, type=None, algorithm=None, names=None, proof=None):
         """The Galois group of the Galois closure (degree <= 13, or 17, 19, 23), computed by
         Sagebrush's engine/galois, as the transitive group nTk.
@@ -1193,6 +1213,9 @@ def _inexact_number(b):
     return _sage_ff._inexact(b) is not None
 
 
+_NO_BASE = object()
+
+
 class NumberFieldElement:
     """An element of a number field.
 
@@ -1254,6 +1277,22 @@ class NumberFieldElement:
             [1, 0, 3]
         """
         return [_q(x) for x in self._K._to_user(self._c)]
+
+    def __iter__(self):
+        return iter(self.list())
+
+    def vector(self):
+        """Coordinates on the defining generator's power basis, over QQ."""
+        return _sa().vector(_sa().QQ, self.list())
+
+    def denominator(self):
+        """Least common denominator of the power basis coordinates."""
+        import math
+        d = 1
+        for x in self._K._to_user(self._c):
+            b = _F(x).denominator
+            d = d // math.gcd(d, b) * b
+        return _sa().ZZ(d)
 
     def __repr__(self):
         return _repr_poly(self._K._to_user(self._c), self._K._name)
@@ -1322,6 +1361,30 @@ class NumberFieldElement:
         except TypeError:
             return False
         return o._c == self._c
+
+    def _compare(self, other):
+        if not isinstance(other, (int, _F, NumberFieldElement, _sa().Rational)):
+            raise TypeError("cannot order these elements")
+        other = self._coerce(other)
+        if self._K._n == 2:
+            from _sage_nfpoly import _element_key
+            return _element_key(self._K)(self, other)
+        # Sage's general absolute elements have no strict less-than
+        # relation. Distinct values compare greater in both directions,
+        # so sorting preserves the input order.
+        return int(self._c != other._c)
+
+    def __lt__(self, other):
+        return self._compare(other) < 0
+
+    def __le__(self, other):
+        return self._compare(other) <= 0
+
+    def __gt__(self, other):
+        return self._compare(other) > 0
+
+    def __ge__(self, other):
+        return self._compare(other) >= 0
 
     def __ne__(self, other):
         return not self == other
@@ -1538,8 +1601,27 @@ class NumberFieldElement:
             x = x * self
         return self.charpoly(var)   # (unreachable: n + 1 vectors in dimension n are dependent)
 
-    def norm(self):
-        """The norm to QQ.
+    def _totally_real(self):
+        if not any(self._c[1:]):
+            return True
+        f, _ = _monic_model(self.minpoly().list())
+        return _nf().nf_data(f)["r2"] == 0
+
+    def galois_conjugates(self, K):
+        """The distinct roots of the minimal polynomial that lie in K."""
+        f = self.minpoly()
+        if isinstance(K, NumberField_absolute):
+            return K["t"](f.list()).roots(multiplicities=False)
+        if K is _sa().QQ:
+            return [-f[0]] if f.degree() == 1 else []
+        if K is _sa().QQbar or K is _sa().AA:
+            import _sage_qqbar as q
+            roots = q._roots_of(q._primitive(f.list()))
+            return [K(z) for z in roots if K is q.QQbar or z._is_real()]
+        raise NotImplementedError("conjugates in this target field are unavailable")
+
+    def norm(self, K=None):
+        """The norm to QQ or to the field itself.
 
         EXAMPLES::
 
@@ -1548,10 +1630,14 @@ class NumberFieldElement:
             sage: (1 + a).norm()
             6
         """
+        if K is self._K:
+            return self
+        if K is not None and K is not _sa().QQ:
+            raise NotImplementedError("norm to an intermediate field is unavailable")
         m = self._matrix_rows()
         return _q(_det(m))
 
-    def trace(self):
+    def trace(self, K=_NO_BASE):
         """The trace to QQ.
 
         EXAMPLES::
@@ -1561,6 +1647,13 @@ class NumberFieldElement:
             sage: (1 + a).trace()
             2
         """
+        if K is not _NO_BASE:
+            if self._K._n == 2:
+                raise TypeError("quadratic trace takes no arguments")
+            if K is self._K:
+                return self
+            if K is not None and K is not _sa().QQ:
+                raise NotImplementedError("trace to an intermediate field is unavailable")
         m = self._matrix_rows()
         return _q(sum(m[i][i] for i in range(len(m))))
 
