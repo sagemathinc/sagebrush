@@ -179,6 +179,11 @@ for label, values, axis in (("columns", columns, 0), ("odd columns", columns[:-1
     check("shapiro " + label + " W", r.statistic, 0)
     check("shapiro " + label + " p", r.pvalue, 0)
 
+# With fewer products the rounding of each pair in strided sdot
+# remains visible after the final float32 conversion.
+short = np.random.default_rng(31).normal(size=(31, 3)).astype(np.float32)
+check("shapiro strided pairs", stats.shapiro(short, axis=0).statistic, 0)
+
 for z in (.8, 1., 1.2, 1.5, 3.):
     ks("symmetric t", stats.kstest([-z, z], "t", args=(2,)))
 ks("symmetric cauchy", stats.kstest([-.3, .3], "cauchy"))
