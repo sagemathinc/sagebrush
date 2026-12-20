@@ -2861,22 +2861,35 @@ def _method_override(uf, method, inputs, given):
     return _dispatch(uf, method, inputs, kwargs, found)
 
 
-def _with_override(method, nin):
-    # (outer and at: their operands, all positional, checked by one native call)
-    impl = getattr(ufunc, method)
-
-    def f(self, *args, **kw):
-        if _np._no_override(*args) and _np._no_override(*kw.values()):
-            return impl(self, *args, **kw)
-        r = _method_override(self, method, args[:nin(args)], tuple(kw.items()))
-        return impl(self, *args, **kw) if r is _NOOVR else r
-    f.__name__ = f.__qualname__ = method
+def _with_override(impl, overridden):
+    # (outer and at keep their own signatures (the Core API's); overridden(self, ...) answers the override first)
+    f = overridden
+    f.__name__ = f.__qualname__ = impl.__name__
     f.__doc__ = impl.__doc__
-    setattr(ufunc, method, f)
+    setattr(ufunc, impl.__name__, f)
 
 
-_with_override("outer", lambda a: 2)
-_with_override("at", lambda a: _builtins.min(len(a), 3))
+_ufunc_outer, _ufunc_at = ufunc.outer, ufunc.at
+
+
+def _outer(self, A, B, **kw):
+    if not (_np._no_override(A, B) and _np._no_override(*kw.values())):
+        r = _method_override(self, "outer", (A, B), tuple(kw.items()))
+        if r is not _NOOVR:
+            return r
+    return _ufunc_outer(self, A, B, **kw)
+
+
+def _at(self, a, indices, b=None, /):
+    if not _np._no_override(a, indices, b):
+        r = _method_override(self, "at", (a, indices) if b is None else (a, indices, b), ())
+        if r is not _NOOVR:
+            return r
+    return _ufunc_at(self, a, indices, b)
+
+
+_with_override(_ufunc_outer, _outer)
+_with_override(_ufunc_at, _at)
 
 for _name in _BINARY:
     _g[_name] = ufunc(_name, 2, identity=_IDENTITY.get(_name))
