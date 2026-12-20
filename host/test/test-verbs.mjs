@@ -34,4 +34,11 @@ const boom = await r("fs.boom", {}, ctx("host"));
 ok(boom.error?.code === ERR.INTERNAL && boom.error.message === "fs.boom failed: disk on fire" && logged.some((l) => /disk on fire/.test(l)), "a handler's own error: INTERNAL, one line to the caller, the whole of it in the log", boom);
 const den = await r("fs.denied", {});
 ok(den.error?.code === ERR.NOT_ALLOWED && den.error.message === "not in your folders", "a VerbError keeps its code and message", den);
+// boundaries and defaults (tests4's mutation sweep, Dec 20)
+ok((await r("chat.echo", { text: "a", n: 5 })).result === "aaaaa", "an integer exactly at its max is accepted");
+ok((await r("chat.echo", { text: "a", n: 0 })).result === "", "an integer exactly at its min is accepted");
+const t2 = new VerbTable();
+t2.register({ name: "chat.greet", params: (r) => { const o = obj(r); return { who: str(o, "who", { def: "you" }) }; }, handler: (p) => `hi ${p.who}` });
+ok((await t2.call("chat.greet", {}, ctx())).result === "hi you" && (await t2.call("chat.greet", { who: "me" }, ctx())).result === "hi me", "a string param's default is used only when it's missing; a given value wins");
+ok((await t2.call("chat.greet", { who: 5 }, ctx())).error?.code === ERR.BAD_PARAMS, "a given value of the wrong type is refused, not replaced by the default");
 done();

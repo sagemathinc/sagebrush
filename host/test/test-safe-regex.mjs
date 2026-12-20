@@ -22,6 +22,10 @@ for (const p of ["(a)\\1", "\\k<n>", "(?=a)", "(?!a)", "(?<=a)b", "(?<!a)b", "\\
   ok(!s.ok && typeof s.why === "string" && s.why.length > 0, `refused, with a reason: ${p}`, s.ok ? "accepted" : s.why);
 }
 
+// (one quantifier an atom; a counted one too: tests4's mutation sweep, Dec 20)
+for (const p of ["a{2}{3}", "a{2,3}{1}", "a{2}*", "a*{2}"]) { const s = safeRegex(p); ok(!s.ok, `refused: two quantifiers on one atom, ${p}`, s.ok ? "accepted" : s.why); }
+for (const [p, x, want] of [["a{2}{x", "aa{x", true], ["a{2}{", "aa{", true], ["a{2}{x", "a{x", false]]) { const s = safeRegex(p); ok(s.ok && s.value.test(x) === want && new RegExp(p).test(x) === want, `a { after a count that isn't a count is a literal: ${p} on ${x}`, s.ok ? s.value.test(x) : s.why); }
+
 // (catastrophic for a backtracking engine; here linear)
 for (const [p, x] of [["(a+)+$", "a".repeat(2000) + "!"], ["(a|aa)+$", "a".repeat(2000) + "!"], ["(\\w+\\s?)*$", "word ".repeat(400) + "!"], ["(.*a){12}", "a".repeat(2000)]]) {
   const s = safeRegex(p);

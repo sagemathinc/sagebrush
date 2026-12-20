@@ -21,10 +21,22 @@ if (process.argv[2] === "--child") {
   console.log(`PIDS ${p.pid} ${out.trim()}`);
   process.exit(0);
 }
+if (process.argv[2] === "--orphan") {
+  // (a child that leaves a process in its group and exits first, as a daemonizing launcher does (tests4's probe))
+  const p = spawnTracked("bash", ["-c", "sleep 600 & echo $!"], { stdio: ["ignore", "pipe", "ignore"] });
+  let out = ""; p.stdout.on("data", (b) => (out += b));
+  await until(() => /\d+/.test(out) && p.exitCode !== null, 5000);
+  console.log(`ORPHAN ${out.trim()} parent-exited=${p.exitCode !== null}`);
+  process.exit(0);
+}
 const inner = spawnSync(process.execPath, [new URL(import.meta.url).pathname, "--child"], { encoding: "utf8", timeout: 20_000 });
 const pids = /PIDS (\d+) (\d+)/.exec(inner.stdout)?.slice(1).map(Number) ?? [];
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
 ok(pids.length === 2, "the inner run started a child and a grandchild", inner.stdout + inner.stderr);
 ok(await until(() => pids.length === 2 && pids.every((p) => !alive(p)), 5000), "at the inner run's exit, both are gone (killed by PID, with their group)", pids);
+const orphan = spawnSync(process.execPath, [new URL(import.meta.url).pathname, "--orphan"], { encoding: "utf8", timeout: 20_000 });
+const opid = Number(/ORPHAN (\d+) parent-exited=true/.exec(orphan.stdout)?.[1]);
+ok(opid > 0, "the inner run's child exited first, leaving a process in its group", orphan.stdout + orphan.stderr);
+ok(await until(() => opid > 0 && !alive(opid), 5000), "…which is killed at the inner run's exit too (the group is remembered after the child exits)", opid);
 ok(!existsSync(home) || (cleanup(), !existsSync(home)), "the temp HOME is removed at cleanup");
 done();

@@ -3,8 +3,8 @@
 //     exits 1 if any row failed.
 //   - tempHome(): a fresh HOME for one suite (never the real one), removed at exit unless KEEP=1.
 //   - freePort(): a port nothing listens on, from the OS.
-//   - spawnTracked(): a child process the kit kills (by its PID, and its process group's) at exit, so a failed or
-//     killed suite leaves nothing running; children also get SB_EXIT_WITH_PARENT=1, the host's own "exit when my
+//   - spawnTracked(): a child process in a process group of its own, which the kit kills (by its id) at exit, even
+//     after the child itself has exited, so a failed or killed suite leaves nothing running; children also get SB_EXIT_WITH_PARENT=1, the host's own "exit when my
 //     parent dies".
 //   - until(fn, ms): wait for a condition, polling.
 // Later slices add: a host started from source in a temp HOME, the stub agents (Claude, Codex), a fake gh and a fake
@@ -46,11 +46,12 @@ export function freePort() {
   });
 }
 
-const children = new Set();
+// (each child leads its own process group (detached); the group is remembered apart from the child, so what a child
+//  left running in it (a daemon, "sleep &") is killed at cleanup even after the child itself has exited)
+const groups = new Set();
 export function spawnTracked(cmd, args, opts = {}) {
   const p = spawn(cmd, args, { ...opts, detached: true, env: { ...(opts.env ?? process.env), SB_EXIT_WITH_PARENT: "1" } });
-  children.add(p);
-  p.on("exit", () => children.delete(p));
+  if (p.pid) groups.add(p.pid);
   return p;
 }
 
@@ -68,11 +69,10 @@ let cleaned = false;
 export function cleanup() {
   if (cleaned) return;
   cleaned = true;
-  for (const p of children) {
-    // (its whole group: a child's own children too; by PID, never by a name pattern)
-    try { process.kill(-p.pid, "SIGKILL"); } catch { try { p.kill("SIGKILL"); } catch {} }
-  }
+  // (every group, by its id, never by a name pattern; ESRCH: that group is already gone)
+  for (const pgid of groups) { try { process.kill(-pgid, "SIGKILL"); } catch {} }
   if (process.env.KEEP !== "1") for (const d of homes) rmSync(d, { recursive: true, force: true });
 }
 process.on("exit", cleanup);
-for (const sig of ["SIGINT", "SIGTERM"]) process.on(sig, () => { cleanup(); process.exit(130); });
+process.on("SIGINT", () => { cleanup(); process.exit(130); });
+process.on("SIGTERM", () => { cleanup(); process.exit(143); });

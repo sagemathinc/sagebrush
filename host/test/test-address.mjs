@@ -2,7 +2,7 @@
 // spaces, colons in names, Windows drives, control characters, "..", bare and relative paths.
 //   bun host/test/test-address.mjs
 // ci: checks.1 order=54 runner=bun
-import { AddressError, format, isHostPlace, isPlace, link, normPath, parse, placeOf, tryParse } from "../src/address.ts";
+import { AddressError, format, isHostPlace, isPlace, link, normPath, parse, placeOf, resolveHome, tryParse } from "../src/address.ts";
 let failures = 0, n = 0;
 const ok = (c, m, d) => { n++; console.log((c ? "ok   " : "FAIL ") + m + (d !== undefined ? "  " + JSON.stringify(d).slice(0, 300) : "")); if (!c) failures++; };
 const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -109,6 +109,11 @@ ok(placeOf("Lite") === "lite" && placeOf("lite.local") === "lite-local" && place
 ok(isHostPlace(placeOf("Cloud")) && isHostPlace(placeOf("é")), "placeOf always gives a host's place name");
 // normPath
 ok(normPath("/a/../b") === "/b" && normPath("a") === null && normPath("/..") === null && normPath("/a\u0000") === null && normPath("/") === "/" && normPath("//a//") === "/a", "normPath");
+
+// boundaries (tests4's mutation sweep, Dec 20)
+ok(normPath("/" + "a".repeat(4095)) === "/" + "a".repeat(4095) && normPath("/" + "a".repeat(4096)) === null, "normPath: a path of exactly 4096 characters is accepted, one more is refused");
+{ let e = null; try { resolveHome({ place: "lite", path: "~/x.py" }, null); } catch (x) { e = x; } ok(e instanceof AddressError && /home folder isn't known/.test(e.message), "resolveHome: under ~ with the home unknown, refused saying why", e?.message); }
+ok(JSON.stringify(resolveHome({ place: "lite", path: "~/x.py" }, "/home/w")) === '{"place":"lite","path":"/home/w/x.py"}' && JSON.stringify(resolveHome({ place: "lite", path: "/etc/x" }, null)) === '{"place":"lite","path":"/etc/x"}', "resolveHome: ~ resolved with a known home; an absolute path needs none");
 
 console.log(`\n${n - failures}/${n} passed`);
 process.exit(failures ? 1 : 0);
