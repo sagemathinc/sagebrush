@@ -88,7 +88,7 @@ export class EditServer {
       req.on("close", () => this.drop(p.tab, res));
       res.writeHead(200, { ...this.api, "Content-Type": "text/event-stream" });
       // (the first event: the reports and alternatives the hub keeps, CORR-153-4; and, if any batch was dropped
-      // before this tab connected, `more`, so that it fetches /changes and is told it is incomplete, daybreak2's
+      // before this tab connected, `more`, so that it fetches /changes and is told it is incomplete, the hardening review's
       // CORR-153-R2-2)
       const kept = this.hub.changesAfter(0);
       this.send(p.tab, `retry: 2000\n\n` + this.boardEvent(p.tab, kept.changes, kept.complete));

@@ -1,0 +1,815 @@
+[
+  {
+    "name": "datetime",
+    "kind": "function",
+    "signature": "t = datetime(Y, M, D)\nt = datetime(Y, M, D, H, MI, S)\nt = datetime(Y, M, D, H, MI, S, MS)\nt = datetime(DateVectors)\nt = datetime('now')\nt = datetime(X, 'ConvertFrom', type)\nt = datetime(___, 'Format', fmt)",
+    "summary": "Dates and times as an array type.",
+    "doc": "- From numbers: the year, month and day (and hour, minute, second and millisecond); months past 12 and days past a month's end carry over, and fractional days, hours, minutes and seconds count.\n- From date vectors: rows of `[Y M D]` or `[Y M D H MI S]`.\n- `'now'`, `'today'`, `'tomorrow'` and `'yesterday'`: the local date and time.\n- `'ConvertFrom'`: `'datenum'`, `'excel'`, `'excel1904'`, `'posixtime'`, `'juliandate'`, `'modifiedjuliandate'` or `'yyyymmdd'`.\n- `'Format'`: the display format, in the documented letters (`yyyy`, `MMM`, `dd`, `eeee`, `HH`, `mm`, `ss`, `SSS`, `a`, ...). The default shows the date alone when no value has a time of day, else the date and time (`dd-MMM-uuuu HH:mm:ss`).\n- Properties: `Format`, `Year`, `Month`, `Day`, `Hour`, `Minute`, `Second` (read and set).\n\nA datetime here has no time zone (`TimeZone` is `''`).",
+    "examples": [
+      {
+        "code": "t = datetime(2014, 1, 31);\ndisp(t)",
+        "expected": "   31-Jan-2014\n"
+      },
+      {
+        "code": "t = datetime(2014, 1, 31, 10, 30, 0, 'Format', 'eeee, MMMM d, y HH:mm');\ndisp(t)",
+        "expected": "   Friday, January 31, 2014 10:30\n"
+      },
+      {
+        "code": "t = datetime([20140628 20140701], 'ConvertFrom', 'yyyymmdd');\ndisp(t.Month)",
+        "expected": "     6     7\n"
+      }
+    ],
+    "differs": [
+      "Arithmetic, comparisons, text input (InputFormat), time zones and locales are not supported yet: they come in later releases (design/matlab-datetime.md)."
+    ],
+    "status": "partial",
+    "see_also": [
+      "duration",
+      "calendarDuration",
+      "NaT",
+      "isdatetime",
+      "clock"
+    ],
+    "tags": [
+      "dates and times"
+    ]
+  },
+  {
+    "name": "NaT",
+    "kind": "function",
+    "signature": "t = NaT\nt = NaT(n)\nt = NaT(sz1, ..., szN)",
+    "summary": "Not-a-Time: a missing datetime value.",
+    "doc": "A datetime array of NaT, the missing datetime (as NaN is for numbers).",
+    "examples": [
+      {
+        "code": "disp(isnat([NaT datetime(2020, 1, 1)]))",
+        "expected": "   1   0\n"
+      }
+    ],
+    "differs": [
+      "Arithmetic, comparisons, text input (InputFormat), time zones and locales are not supported yet: they come in later releases (design/matlab-datetime.md)."
+    ],
+    "status": "partial",
+    "see_also": [
+      "datetime",
+      "isnat"
+    ],
+    "tags": [
+      "dates and times"
+    ]
+  },
+  {
+    "name": "isnat",
+    "kind": "function",
+    "signature": "tf = isnat(t)",
+    "summary": "Which elements of a datetime array are NaT.",
+    "doc": "A logical array of t's size.",
+    "examples": [
+      {
+        "code": "disp(isnat(NaT(1, 2)))",
+        "expected": "   1   1\n"
+      }
+    ],
+    "differs": [
+      "Arithmetic, comparisons, text input (InputFormat), time zones and locales are not supported yet: they come in later releases (design/matlab-datetime.md)."
+    ],
+    "status": "partial",
+    "see_also": [
+      "NaT",
+      "datetime"
+    ],
+    "tags": [
+      "dates and times"
+    ]
+  },
+  {
+    "name": "isdatetime",
+    "kind": "function",
+    "signature": "tf = isdatetime(t)",
+    "summary": "Whether a value is a datetime array.",
+    "doc": "",
+    "examples": [
+      {
+        "code": "disp(isdatetime(datetime(2020, 1, 1)))",
+        "expected": "   1\n"
+      }
+    ],
+    "differs": [
+      "Arithmetic, comparisons, text input (InputFormat), time zones and locales are not supported yet: they come in later releases (design/matlab-datetime.md)."
+    ],
+    "status": "partial",
+    "see_also": [
+      "datetime"
+    ],
+    "tags": [
+      "dates and times"
+    ]
+  },
+  {
+    "name": "duration",
+    "kind": "function",
+    "signature": "d = duration(H, MI, S)\nd = duration(H, MI, S, MS)\nd = duration(X)\nd = duration(___, 'Format', fmt)",
+    "summary": "Lengths of time as an array type.",
+    "doc": "- From numbers: hours, minutes and seconds (and milliseconds), or the rows `[H MI S]` of a matrix.\n- `'Format'`: `'hh:mm:ss'` (the default), `'dd:hh:mm:ss'`, `'mm:ss'`, `'hh:mm'`, with up to nine `S` for fractional seconds (`'hh:mm:ss.SSS'`), or a unit: `'s'`, `'m'`, `'h'`, `'d'` or `'y'`.\n- Numbers concatenated with durations are days.",
+    "examples": [
+      {
+        "code": "d = duration(1, 30:31, 0);\ndisp(d)",
+        "expected": "   01:30:00   01:31:00\n"
+      },
+      {
+        "code": "disp(duration(1, 30, 5.25, 'Format', 'hh:mm:ss.SS'))",
+        "expected": "   01:30:05.25\n"
+      }
+    ],
+    "differs": [
+      "Arithmetic, comparisons, text input (InputFormat), time zones and locales are not supported yet: they come in later releases (design/matlab-datetime.md)."
+    ],
+    "status": "partial",
+    "see_also": [
+      "hours",
+      "minutes",
+      "seconds",
+      "datetime"
+    ],
+    "tags": [
+      "dates and times"
+    ]
+  },
+  {
+    "name": "isduration",
+    "kind": "function",
+    "signature": "tf = isduration(d)",
+    "summary": "Whether a value is a duration array.",
+    "doc": "",
+    "examples": [
+      {
+        "code": "disp(isduration(hours(1)))",
+        "expected": "   1\n"
+      }
+    ],
+    "differs": [
+      "Arithmetic, comparisons, text input (InputFormat), time zones and locales are not supported yet: they come in later releases (design/matlab-datetime.md)."
+    ],
+    "status": "partial",
+    "see_also": [
+      "duration"
+    ],
+    "tags": [
+      "dates and times"
+    ]
+  },
+  {
+    "name": "milliseconds",
+    "kind": "function",
+    "signature": "d = milliseconds(X)",
+    "summary": "Durations of X milliseconds.",
+    "doc": "A duration array of the numbers in seconds, shown in seconds (`1.5 hr`, `2 days`) until its Format changes.",
+    "examples": [
+      {
+        "code": "disp(milliseconds(1500))",
+        "expected": "   1.5 sec\n"
+      }
+    ],
+    "differs": [
+      "Arithmetic, comparisons, text input (InputFormat), time zones and locales are not supported yet: they come in later releases (design/matlab-datetime.md)."
+    ],
+    "status": "partial",
+    "see_also": [
+      "seconds",
+      "duration"
+    ],
+    "tags": [
+      "dates and times"
+    ]
+  },
+  {
+    "name": "seconds",
+    "kind": "function",
+    "signature": "d = seconds(X)",
+    "summary": "Durations of X seconds.",
+    "doc": "A duration array of the numbers in seconds, shown in seconds (`1.5 hr`, `2 days`) until its Format changes.",
+    "examples": [
+      {
+        "code": "disp(seconds(90))",
+        "expected": "   90 sec\n"
+      }
+    ],
+    "differs": [
+      "Arithmetic, comparisons, text input (InputFormat), time zones and locales are not supported yet: they come in later releases (design/matlab-datetime.md)."
+    ],
+    "status": "partial",
+    "see_also": [
+      "minutes",
+      "duration"
+    ],
+    "tags": [
+      "dates and times"
+    ]
+  },
+  {
+    "name": "minutes",
+    "kind": "function",
+    "signature": "d = minutes(X)",
+    "summary": "Durations of X minutes.",
+    "doc": "A duration array of the numbers in minutes, shown in minutes (`1.5 hr`, `2 days`) until its Format changes.",
+    "examples": [
+      {
+        "code": "disp(minutes(90))",
+        "expected": "   90 min\n"
+      }
+    ],
+    "differs": [
+      "Arithmetic, comparisons, text input (InputFormat), time zones and locales are not supported yet: they come in later releases (design/matlab-datetime.md)."
+    ],
+    "status": "partial",
+    "see_also": [
+      "hours",
+      "duration"
+    ],
+    "tags": [
+      "dates and times"
+    ]
+  },
+  {
+    "name": "hours",
+    "kind": "function",
+    "signature": "d = hours(X)",
+    "summary": "Durations of X hours.",
+    "doc": "A duration array of the numbers in hours, shown in hours (`1.5 hr`, `2 days`) until its Format changes.",
+    "examples": [
+      {
+        "code": "disp(hours(0:2:4))",
+        "expected": "   0 hr   2 hr   4 hr\n"
+      }
+    ],
+    "differs": [
+      "Arithmetic, comparisons, text input (InputFormat), time zones and locales are not supported yet: they come in later releases (design/matlab-datetime.md)."
+    ],
+    "status": "partial",
+    "see_also": [
+      "minutes",
+      "days",
+      "duration"
+    ],
+    "tags": [
+      "dates and times"
+    ]
+  },
+  {
+    "name": "days",
+    "kind": "function",
+    "signature": "d = days(X)",
+    "summary": "Durations of X days (of 24 hours).",
+    "doc": "A duration array of the numbers in days, shown in days (`1.5 hr`, `2 days`) until its Format changes.",
+    "examples": [
+      {
+        "code": "disp(days([1 3]))",
+        "expected": "    1 day   3 days\n"
+      }
+    ],
+    "differs": [
+      "Arithmetic, comparisons, text input (InputFormat), time zones and locales are not supported yet: they come in later releases (design/matlab-datetime.md)."
+    ],
+    "status": "partial",
+    "see_also": [
+      "hours",
+      "caldays",
+      "duration"
+    ],
+    "tags": [
+      "dates and times"
+    ]
+  },
+  {
+    "name": "years",
+    "kind": "function",
+    "signature": "d = years(X)",
+    "summary": "Durations of X years (of 365.2425 days).",
+    "doc": "A duration array of the numbers in years, shown in years (`1.5 hr`, `2 days`) until its Format changes.",
+    "examples": [
+      {
+        "code": "disp(years(2))",
+        "expected": "   2 yrs\n"
+      }
+    ],
+    "differs": [
+      "Arithmetic, comparisons, text input (InputFormat), time zones and locales are not supported yet: they come in later releases (design/matlab-datetime.md)."
+    ],
+    "status": "partial",
+    "see_also": [
+      "days",
+      "calyears",
+      "duration"
+    ],
+    "tags": [
+      "dates and times"
+    ]
+  },
+  {
+    "name": "calendarDuration",
+    "kind": "function",
+    "signature": "L = calendarDuration(Y, M, D)\nL = calendarDuration(Y, M, D, H, MI, S)\nL = calendarDuration(Y, M, D, T)\nL = calendarDuration(___, 'Format', fmt)",
+    "summary": "Lengths of time in calendar units: months, days and a time.",
+    "doc": "- Years and months are whole numbers of months, days whole days, and a time (hours, minutes and seconds, or a duration T) as a duration.\n- Shown as `1y 3mo 15d 1h 14m 4.2s`, a zero as `0d`; `'Format'` letters `y`, `q`, `m`, `w`, `d` and `t` choose the units shown.",
+    "examples": [
+      {
+        "code": "disp(calendarDuration(1, 3, 15))",
+        "expected": "   1y 3mo 15d\n"
+      }
+    ],
+    "differs": [
+      "Arithmetic, comparisons, text input (InputFormat), time zones and locales are not supported yet: they come in later releases (design/matlab-datetime.md)."
+    ],
+    "status": "partial",
+    "see_also": [
+      "calmonths",
+      "caldays",
+      "duration"
+    ],
+    "tags": [
+      "dates and times"
+    ]
+  },
+  {
+    "name": "iscalendarduration",
+    "kind": "function",
+    "signature": "tf = iscalendarduration(L)",
+    "summary": "Whether a value is a calendarDuration array.",
+    "doc": "",
+    "examples": [
+      {
+        "code": "disp(iscalendarduration(caldays(1)))",
+        "expected": "   1\n"
+      }
+    ],
+    "differs": [
+      "Arithmetic, comparisons, text input (InputFormat), time zones and locales are not supported yet: they come in later releases (design/matlab-datetime.md)."
+    ],
+    "status": "partial",
+    "see_also": [
+      "calendarDuration"
+    ],
+    "tags": [
+      "dates and times"
+    ]
+  },
+  {
+    "name": "calyears",
+    "kind": "function",
+    "signature": "L = calyears(X)",
+    "summary": "Calendar durations of X years.",
+    "doc": "A calendarDuration array of whole numbers of years.",
+    "examples": [
+      {
+        "code": "disp(calyears(2))",
+        "expected": "   2y\n"
+      }
+    ],
+    "differs": [
+      "Arithmetic, comparisons, text input (InputFormat), time zones and locales are not supported yet: they come in later releases (design/matlab-datetime.md)."
+    ],
+    "status": "partial",
+    "see_also": [
+      "calmonths",
+      "calendarDuration"
+    ],
+    "tags": [
+      "dates and times"
+    ]
+  },
+  {
+    "name": "calquarters",
+    "kind": "function",
+    "signature": "L = calquarters(X)",
+    "summary": "Calendar durations of X quarters.",
+    "doc": "A calendarDuration array of whole numbers of quarters. Shown in quarters (`16q`).",
+    "examples": [
+      {
+        "code": "disp(calquarters(2))",
+        "expected": "   2q\n"
+      }
+    ],
+    "differs": [
+      "Arithmetic, comparisons, text input (InputFormat), time zones and locales are not supported yet: they come in later releases (design/matlab-datetime.md)."
+    ],
+    "status": "partial",
+    "see_also": [
+      "calmonths",
+      "calendarDuration"
+    ],
+    "tags": [
+      "dates and times"
+    ]
+  },
+  {
+    "name": "calmonths",
+    "kind": "function",
+    "signature": "L = calmonths(X)",
+    "summary": "Calendar durations of X months.",
+    "doc": "A calendarDuration array of whole numbers of months.",
+    "examples": [
+      {
+        "code": "disp(calmonths(0:2:14))",
+        "expected": "      0mo      2mo      4mo      6mo      8mo     10mo       1y   1y 2mo\n"
+      }
+    ],
+    "differs": [
+      "Arithmetic, comparisons, text input (InputFormat), time zones and locales are not supported yet: they come in later releases (design/matlab-datetime.md)."
+    ],
+    "status": "partial",
+    "see_also": [
+      "calyears",
+      "caldays",
+      "calendarDuration"
+    ],
+    "tags": [
+      "dates and times"
+    ]
+  },
+  {
+    "name": "calweeks",
+    "kind": "function",
+    "signature": "L = calweeks(X)",
+    "summary": "Calendar durations of X weeks.",
+    "doc": "A calendarDuration array of whole numbers of weeks. Shown in weeks (`16w`).",
+    "examples": [
+      {
+        "code": "disp(calweeks(3))",
+        "expected": "   3w\n"
+      }
+    ],
+    "differs": [
+      "Arithmetic, comparisons, text input (InputFormat), time zones and locales are not supported yet: they come in later releases (design/matlab-datetime.md)."
+    ],
+    "status": "partial",
+    "see_also": [
+      "caldays",
+      "calendarDuration"
+    ],
+    "tags": [
+      "dates and times"
+    ]
+  },
+  {
+    "name": "caldays",
+    "kind": "function",
+    "signature": "L = caldays(X)",
+    "summary": "Calendar durations of X days.",
+    "doc": "A calendarDuration array of whole numbers of days.",
+    "examples": [
+      {
+        "code": "disp(caldays([1 10]))",
+        "expected": "    1d   10d\n"
+      }
+    ],
+    "differs": [
+      "Arithmetic, comparisons, text input (InputFormat), time zones and locales are not supported yet: they come in later releases (design/matlab-datetime.md)."
+    ],
+    "status": "partial",
+    "see_also": [
+      "calweeks",
+      "days",
+      "calendarDuration"
+    ],
+    "tags": [
+      "dates and times"
+    ]
+  },
+  {
+    "name": "year",
+    "kind": "function",
+    "signature": "y = year(t)\ny = year(t, kind)",
+    "summary": "The year of each datetime.",
+    "doc": "`kind`: `'iso'` (the default, with a year 0) or `'gregorian'` (no year 0: 0 is 1 BCE).",
+    "examples": [
+      {
+        "code": "t = datetime(2014,8,3,10,30,15); disp(year(t))",
+        "expected": "        2014\n"
+      }
+    ],
+    "differs": [
+      "Text input in general (InputFormat), time zones and locales are not supported yet (design/matlab-datetime.md)."
+    ],
+    "status": "partial",
+    "see_also": [
+      "month",
+      "day",
+      "ymd"
+    ],
+    "tags": [
+      "dates and times"
+    ]
+  },
+  {
+    "name": "quarter",
+    "kind": "function",
+    "signature": "q = quarter(t)",
+    "summary": "The quarter (1 to 4) of each datetime.",
+    "doc": "",
+    "examples": [
+      {
+        "code": "t = datetime(2014,8,3,10,30,15); disp(quarter(t))",
+        "expected": "     3\n"
+      }
+    ],
+    "differs": [
+      "Text input in general (InputFormat), time zones and locales are not supported yet (design/matlab-datetime.md)."
+    ],
+    "status": "partial",
+    "see_also": [
+      "month",
+      "year"
+    ],
+    "tags": [
+      "dates and times"
+    ]
+  },
+  {
+    "name": "month",
+    "kind": "function",
+    "signature": "m = month(t)\nm = month(t, kind)",
+    "summary": "The month of each datetime.",
+    "doc": "`kind`: `'monthofyear'` (the default), `'name'` or `'shortname'` (a cell array of names).",
+    "examples": [
+      {
+        "code": "t = datetime(2014,8,3,10,30,15); disp(month(t))",
+        "expected": "     8\n"
+      }
+    ],
+    "differs": [
+      "Text input in general (InputFormat), time zones and locales are not supported yet (design/matlab-datetime.md)."
+    ],
+    "status": "partial",
+    "see_also": [
+      "year",
+      "day"
+    ],
+    "tags": [
+      "dates and times"
+    ]
+  },
+  {
+    "name": "week",
+    "kind": "function",
+    "signature": "w = week(t)\nw = week(t, kind)",
+    "summary": "The week number of each datetime.",
+    "doc": "`kind`: `'weekofyear'` (the default: weeks start on Sunday, the week holding 1 January is week 1), `'weekofmonth'`, `'iso-weekofyear'` or `'iso-weekofmonth'` (weeks start on Monday; ISO week 1 holds the year's first Thursday).",
+    "examples": [
+      {
+        "code": "t = datetime(2014,8,3,10,30,15); disp(week(t))",
+        "expected": "    32\n"
+      }
+    ],
+    "differs": [
+      "Text input in general (InputFormat), time zones and locales are not supported yet (design/matlab-datetime.md)."
+    ],
+    "status": "partial",
+    "see_also": [
+      "day",
+      "month"
+    ],
+    "tags": [
+      "dates and times"
+    ]
+  },
+  {
+    "name": "day",
+    "kind": "function",
+    "signature": "d = day(t)\nd = day(t, kind)",
+    "summary": "The day of each datetime.",
+    "doc": "`kind`: `'dayofmonth'` (the default), `'dayofweek'` (Sunday is 1), `'iso-dayofweek'` (Monday is 1), `'dayofyear'`, `'name'` or `'shortname'`.",
+    "examples": [
+      {
+        "code": "t = datetime(2014,8,3,10,30,15); disp([day(t) day(t,'dayofweek') day(t,'dayofyear')])",
+        "expected": "     3     1   215\n"
+      }
+    ],
+    "differs": [
+      "Text input in general (InputFormat), time zones and locales are not supported yet (design/matlab-datetime.md)."
+    ],
+    "status": "partial",
+    "see_also": [
+      "month",
+      "week"
+    ],
+    "tags": [
+      "dates and times"
+    ]
+  },
+  {
+    "name": "hour",
+    "kind": "function",
+    "signature": "h = hour(t)",
+    "summary": "The hour (0 to 23) of each datetime.",
+    "doc": "",
+    "examples": [
+      {
+        "code": "t = datetime(2014,8,3,10,30,15); disp(hour(t))",
+        "expected": "    10\n"
+      }
+    ],
+    "differs": [
+      "Text input in general (InputFormat), time zones and locales are not supported yet (design/matlab-datetime.md)."
+    ],
+    "status": "partial",
+    "see_also": [
+      "minute",
+      "second",
+      "hms"
+    ],
+    "tags": [
+      "dates and times"
+    ]
+  },
+  {
+    "name": "minute",
+    "kind": "function",
+    "signature": "m = minute(t)",
+    "summary": "The minute of each datetime.",
+    "doc": "",
+    "examples": [
+      {
+        "code": "t = datetime(2014,8,3,10,30,15); disp(minute(t))",
+        "expected": "    30\n"
+      }
+    ],
+    "differs": [
+      "Text input in general (InputFormat), time zones and locales are not supported yet (design/matlab-datetime.md)."
+    ],
+    "status": "partial",
+    "see_also": [
+      "hour",
+      "second"
+    ],
+    "tags": [
+      "dates and times"
+    ]
+  },
+  {
+    "name": "second",
+    "kind": "function",
+    "signature": "s = second(t)\ns = second(t, kind)",
+    "summary": "The seconds of each datetime, with their fraction.",
+    "doc": "`kind`: `'secondofminute'` (the default) or `'secondofday'`.",
+    "examples": [
+      {
+        "code": "t = datetime(2014,8,3,10,30,15); disp([second(t) second(t,'secondofday')])",
+        "expected": "          15       37815\n"
+      }
+    ],
+    "differs": [
+      "Text input in general (InputFormat), time zones and locales are not supported yet (design/matlab-datetime.md)."
+    ],
+    "status": "partial",
+    "see_also": [
+      "minute",
+      "hms"
+    ],
+    "tags": [
+      "dates and times"
+    ]
+  },
+  {
+    "name": "ymd",
+    "kind": "function",
+    "signature": "[y, m, d] = ymd(t)",
+    "summary": "The year, month and day of each datetime.",
+    "doc": "",
+    "examples": [
+      {
+        "code": "t = datetime(2014,8,3,10,30,15); [y, m, d] = ymd(t); disp([y m d])",
+        "expected": "        2014           8           3\n"
+      }
+    ],
+    "differs": [
+      "Text input in general (InputFormat), time zones and locales are not supported yet (design/matlab-datetime.md)."
+    ],
+    "status": "partial",
+    "see_also": [
+      "hms",
+      "year"
+    ],
+    "tags": [
+      "dates and times"
+    ]
+  },
+  {
+    "name": "hms",
+    "kind": "function",
+    "signature": "[h, m, s] = hms(t)",
+    "summary": "The hour, minute and seconds of each datetime or duration.",
+    "doc": "For a duration: its whole hours, minutes and the seconds left.",
+    "examples": [
+      {
+        "code": "[h, m, s] = hms(hours(1.5)); disp([h m s])",
+        "expected": "     1    30     0\n"
+      }
+    ],
+    "differs": [
+      "Text input in general (InputFormat), time zones and locales are not supported yet (design/matlab-datetime.md)."
+    ],
+    "status": "partial",
+    "see_also": [
+      "ymd",
+      "hour"
+    ],
+    "tags": [
+      "dates and times"
+    ]
+  },
+  {
+    "name": "timeofday",
+    "kind": "function",
+    "signature": "d = timeofday(t)",
+    "summary": "The time since midnight of each datetime, as a duration.",
+    "doc": "",
+    "examples": [
+      {
+        "code": "t = datetime(2014,8,3,10,30,15); disp(timeofday(t))",
+        "expected": "   10:30:15\n"
+      }
+    ],
+    "differs": [
+      "Text input in general (InputFormat), time zones and locales are not supported yet (design/matlab-datetime.md)."
+    ],
+    "status": "partial",
+    "see_also": [
+      "hms",
+      "dateshift"
+    ],
+    "tags": [
+      "dates and times"
+    ]
+  },
+  {
+    "name": "isweekend",
+    "kind": "function",
+    "signature": "tf = isweekend(t)",
+    "summary": "Whether each datetime falls on a Saturday or Sunday.",
+    "doc": "",
+    "examples": [
+      {
+        "code": "disp(isweekend(datetime(2024,1,5:7)))",
+        "expected": "   0   1   1\n"
+      }
+    ],
+    "differs": [
+      "Text input in general (InputFormat), time zones and locales are not supported yet (design/matlab-datetime.md)."
+    ],
+    "status": "partial",
+    "see_also": [
+      "day"
+    ],
+    "tags": [
+      "dates and times"
+    ]
+  },
+  {
+    "name": "isbetween",
+    "kind": "function",
+    "signature": "tf = isbetween(t, lower, upper)\ntf = isbetween(t, lower, upper, intervalType)",
+    "summary": "Whether each value lies between two others.",
+    "doc": "For datetimes (text read as datetimes), durations or numbers. `intervalType`: `'closed'` (the default), `'open'`, `'openleft'` (`'closedright'`) or `'openright'` (`'closedleft'`).",
+    "examples": [
+      {
+        "code": "disp(isbetween([1 3 5 7 9], 2, 7))",
+        "expected": "   0   1   1   1   0\n"
+      }
+    ],
+    "differs": [
+      "Text input in general (InputFormat), time zones and locales are not supported yet (design/matlab-datetime.md)."
+    ],
+    "status": "partial",
+    "see_also": [
+      "datetime",
+      "duration"
+    ],
+    "tags": [
+      "dates and times"
+    ]
+  },
+  {
+    "name": "dateshift",
+    "kind": "function",
+    "signature": "t2 = dateshift(t, 'start', unit)\nt2 = dateshift(t, 'end', unit)\nt2 = dateshift(t, 'dayofweek', dow)\nt2 = dateshift(___, rule)",
+    "summary": "Shifts datetimes to the start or end of a unit of time, or to a day of the week.",
+    "doc": "- `unit`: `'year'`, `'quarter'`, `'month'`, `'week'`, `'day'`, `'hour'`, `'minute'` or `'second'`. The end of a year, quarter, month or week is its last day; the end of a day, hour, minute or second is the start of the next.\n- `'dayofweek'`: a day name, a number 1 to 7 (Sunday first), `'weekend'` or `'weekday'`.\n- `rule`: `'current'` (0), `'next'`, `'previous'`, `'nearest'` (day of week only) or an integer, or an array of them.",
+    "examples": [
+      {
+        "code": "disp(dateshift(datetime(2013,1,1), 'end', 'month', 0:2))",
+        "expected": "   31-Jan-2013   28-Feb-2013   31-Mar-2013\n"
+      }
+    ],
+    "differs": [
+      "Text input in general (InputFormat), time zones and locales are not supported yet (design/matlab-datetime.md)."
+    ],
+    "status": "partial",
+    "see_also": [
+      "datetime",
+      "between"
+    ],
+    "tags": [
+      "dates and times"
+    ]
+  }
+]

@@ -136,7 +136,7 @@ test("scipy.stats: the samplers whose numpy.random method Sagebrush lacks raise 
 import scipy.stats as st
 for name, args in (("t", (3,)), ("f", (2, 5)), ("chi2", (4,)), ("cauchy", ())):
     try:
-        # (the default random_state: NumPy's global stream, daybreak3's R1)
+        # (the default random_state: NumPy's global stream, the hardening review's R1)
         getattr(st, name).rvs(*args, size=2)
         print(name, "no error")
     except NotImplementedError as e:

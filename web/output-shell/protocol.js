@@ -1,7 +1,7 @@
 // The isolated output renderer's channel (OUT-ISO plan r3, phase 1): one closed,
 // versioned schema shared by the host (web/notebook/output-frames.js) and the
 // renderer shell (web/output-shell/shell.js).  Every message is a JSON string on a
-// MessagePort, and its length is checked BEFORE it is parsed (daybreak3's ruling:
+// MessagePort, and its length is checked BEFORE it is parsed (the hardening review's ruling:
 // the message cap is on serialized size, before allocation or parse).  Unknown
 // types and fields, wrong types, oversized values and non-finite numbers are
 // refused: decode returns null, and the receiver ignores the message.
@@ -10,7 +10,7 @@
 // frame -> host:  ready {}, committed {generation, area, ids, height}, height {generation, height}, error {generation, reason}
 //
 // The limits below (in the limits census, test/limit-sites.json) are phase-1
-// measurement candidates, not approved defaults (astra, Nov 7): they are frozen,
+// measurement candidates, not approved defaults (the correctness review, Nov 7): they are frozen,
 // with their provenance, from the 50/200-area measurements before rich rendering
 // is enabled.  messageChars: one message, serialized (its UTF-16 length, checked
 // before JSON.parse); outputsPerRender: the outputs of one cell area; heightPx: a
