@@ -65,7 +65,7 @@ for (const [what, ctx] of [
   ["an unknown recipient kind", { ...base, recipient: { kind: "anyone", id: "x" } }],
   ["a missing key", { ...base, key: undefined }],
 ]) { let e = null; try { wrapAad(ctx); } catch (x) { e = x; } ok(e instanceof WrapContextError, `refused: ${what}`, e?.message); }
-// boundaries (tests4's mutation sweep, Dec 20)
+// boundaries (a mutation sweep, Dec 20)
 ok(familyOf("ping") === null && familyOf("chat") === null, "a name with no dot that isn't a family itself: none");
 { let e = null; try { await unwrapKey(wrapping, base, sealed.slice(0, 28)); } catch (x) { e = x; } ok(e instanceof WrapContextError && /too short/.test(e.message), "28 bytes: too short to be a wrap", e?.message); }
 { let e = null; try { await unwrapKey(wrapping, base, sealed.slice(0, 29)); } catch (x) { e = x; } ok(e && !(e instanceof WrapContextError), "29 bytes (format, nonce, tag): long enough to try, and then fails to open", e?.message); }

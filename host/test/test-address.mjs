@@ -110,7 +110,7 @@ ok(isHostPlace(placeOf("Cloud")) && isHostPlace(placeOf("é")), "placeOf always 
 // normPath
 ok(normPath("/a/../b") === "/b" && normPath("a") === null && normPath("/..") === null && normPath("/a\u0000") === null && normPath("/") === "/" && normPath("//a//") === "/a", "normPath");
 
-// boundaries (tests4's mutation sweep, Dec 20)
+// boundaries (a mutation sweep, Dec 20)
 ok(normPath("/" + "a".repeat(4095)) === "/" + "a".repeat(4095) && normPath("/" + "a".repeat(4096)) === null, "normPath: a path of exactly 4096 characters is accepted, one more is refused");
 { let e = null; try { resolveHome({ place: "lite", path: "~/x.py" }, null); } catch (x) { e = x; } ok(e instanceof AddressError && /home folder isn't known/.test(e.message), "resolveHome: under ~ with the home unknown, refused saying why", e?.message); }
 ok(JSON.stringify(resolveHome({ place: "lite", path: "~/x.py" }, "/home/w")) === '{"place":"lite","path":"/home/w/x.py"}' && JSON.stringify(resolveHome({ place: "lite", path: "/etc/x" }, null)) === '{"place":"lite","path":"/etc/x"}', "resolveHome: ~ resolved with a known home; an absolute path needs none");

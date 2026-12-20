@@ -40,7 +40,7 @@ const pm = join(home, "gap.json"); writeFileSync(pm, JSON.stringify({ v: 1, data
 const strict = { ...f, migrations: undefined };
 const pu = join(home, "unversioned.json"); writeFileSync(pu, "[]");
 { let e = null; try { readState(pu, strict); } catch (x) { e = x; } ok(e instanceof StateFileError && /no version/.test(e.message), "an unversioned file where the format has no version 0: refused", e?.message); }
-// boundaries (tests4's mutation sweep, Dec 20)
+// boundaries (a mutation sweep, Dec 20)
 { let e = null; try { readState(join(home, "none.json"), { ...f, version: 0 }); } catch (x) { e = x; } ok(e && /version must be an integer >= 1/.test(e?.message), "a format's version must be at least 1", e?.message); }
 const pv1 = join(home, "v1only.json"); writeFileSync(pv1, '{ "v": 1, "data": {"list": [1]} }');
 ok(JSON.stringify(readState(pv1, { ...f, version: 1, check: undefined })) === '{"list":[1]}' && readFileSync(pv1, "utf8") === '{ "v": 1, "data": {"list": [1]} }', "version 1 read at version 1: no migration, and the file isn't rewritten");

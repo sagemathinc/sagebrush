@@ -5,7 +5,7 @@ agents (Claude Code, Codex and open models) with their own subscriptions and key
 sensors, schedules, messages between agents, and memory. The Agents page connects to it over an end-to-end encrypted
 channel.
 
-This folder is landing from a working prototype (fleet2's sb-host, used daily by William in December 2026), slice by
+This folder is landing from a working prototype (the sb-host prototype, used daily by William in December 2026), slice by
 slice. The prototype at `landing-spec-2026-12-20` (host `ce8d52e`, page `10ff4155f3`) is the specification; each
 slice is cut fresh from master, not rebased from the prototype. It is licensed like the rest of Sagebrush: Apache-2.0
 OR MIT.
@@ -26,7 +26,7 @@ Nothing here runs a host yet, and nothing a person sees has changed. P0 adds:
 
 ## The slices
 
-These are from fleet2's landing plan. Each is one to three PRs, reviewed in the usual lanes, with SEC first where it
+These are from the landing plan. Each is one to three PRs, reviewed in the usual lanes, with SEC first where it
 matters.
 
 | slice | contents |

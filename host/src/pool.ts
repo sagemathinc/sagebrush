@@ -1,4 +1,4 @@
-// (from the sb-host prototype, autohost landing-spec-2026-12-20 = ce8d52e, src/pool.ts; its file is now a versioned
+// (from the sb-host prototype, tag landing-spec-2026-12-20 = ce8d52e, src/pool.ts; its file is now a versioned
 //  state file, state-file.ts: version 1, read from the prototype's unversioned form)
 // Several Claude subscriptions on one host, used in turn: CoCalc's "Auto" pool (cocalc-ai src/packages/util/ai/
 // claude-pool.ts, re-implemented here; same constants and rules). Before each turn a subscription is picked:

@@ -1,7 +1,7 @@
 // The host's wire protocol, in one place: how a browser or a peer host and this host agree on a version, the method
 // names each landing slice owns, and the bound contexts that every wrapped key is sealed under.
 // (The landing plan for the sb-host prototype: P0, "Foundations". Later slices add their methods' types in this file,
-// each in its own PR, so the protocol has one owner and one reviewer's view; fleet2 owns it.)
+// each in its own PR, so the protocol has one owner and one reviewer's view.)
 //
 // Versions:
 //   - A connection's first message is `hello`. Its params carry the client's supported range as `protocol: {min, max}`
@@ -13,9 +13,9 @@
 //   to a browser, later a share's key wrapped to a recipient) is sealed with AES-256-GCM, or HPKE, whose associated
 //   data is the canonical encoding of a WrapContext: the purpose, the format version, the account, which key is
 //   wrapped (kind and id, and its generation) and for whom (the recipient's kind and key id). A wrap made for one
-//   recipient, key, purpose or version then fails to open as another (sec2, Dec 20 2026: "purpose alone still lets a
+//   recipient, key, purpose or version then fails to open as another (the security review, Dec 20 2026: "purpose alone still lets a
 //   valid wrap be replayed into a different slot"). The Cloud drive's volume-key rows use the same fields
-//   (plans/cloud-drive-interfaces.md §7, @sagebrush-host).
+//   (the Cloud drive's interfaces, §7).
 
 /** The protocol versions this host speaks. 1: the prototype's (Dec 2026). */
 export const PROTOCOL = { min: 1, max: 1 } as const;
@@ -121,7 +121,7 @@ function field(s: string, what: string, max = 256): Uint8Array {
   return te.encode(s);
 }
 
-/** The wraps' formats: the first byte of every sealed key says which one it is (sec2, Dec 20: a stored wrap must say
+/** The wraps' formats: the first byte of every sealed key says which one it is (the security review, Dec 20: a stored wrap must say
  *  what it is, so a later algorithm (HPKE, a v2) is a new value here, not a migration). It's bound in the AAD too. */
 export const WRAP_ALGS = { AES256GCM_V1: 0x01 } as const;
 const KNOWN_ALGS = new Set<number>(Object.values(WRAP_ALGS));

@@ -1,4 +1,4 @@
-// (from the sb-host prototype, autohost landing-spec-2026-12-20 = ce8d52e, src/safe-regex.ts; unchanged below this line)
+// (from the sb-host prototype, tag landing-spec-2026-12-20 = ce8d52e, src/safe-regex.ts; unchanged below this line)
 // The regexes agents give the host's watches (a PR's comment_regex and log_regex, a file's regex, a repo's title_regex),
 // matched in linear time: they run on the host's one thread over text other people write, so a backtracking engine
 // (JS's RegExp) could be made to take seconds or forever by one pattern and one line. This compiles a restricted,

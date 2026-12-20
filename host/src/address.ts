@@ -1,4 +1,4 @@
-// (from the sb-host prototype, autohost landing-spec-2026-12-20 = ce8d52e, src/address.ts; unchanged below this line)
+// (from the sb-host prototype, tag landing-spec-2026-12-20 = ce8d52e, src/address.ts; unchanged below this line)
 // Addresses: one name per file, everywhere (notes/files-namespace-spec.md). KEEP IDENTICAL: the page has its own copy of
 // this file (made from this one); a change here is made there too, and the reverse, so the host and the page always
 // read an address the same way.

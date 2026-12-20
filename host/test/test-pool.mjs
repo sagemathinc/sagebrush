@@ -52,7 +52,7 @@ const old = join(home, "old-pool.json");
 writeFileSync(old, JSON.stringify({ members: [{ id: "work", limited_until: 123 }], samples: [0.1] }));
 const fromProto = new Pool(old, ["work"]);
 ok(fromProto.members[0].limited_until === 123 && fromProto.samples[0] === 0.1 && JSON.parse(readFileSync(old, "utf8")).v === 1, "the prototype's unversioned pool.json is read, then written back at version 1");
-// boundaries and branches (tests4's mutation sweep, Dec 20)
+// boundaries and branches (a mutation sweep, Dec 20)
 ok(eq(pick([{ id: "x" }, { id: "y" }], cost, undefined, now), { id: "x" }), "a tie in score: the earlier member");
 ok(eq(pick([{ id: "x", limited_until: now + H }, { id: "y", limited_until: now + H }], cost, undefined, now), { hold_until: now + H, next: "x" }), "a tie in when they're free: the earlier member is named");
 const q = new Pool(join(home, "q.json"), ["a"]);

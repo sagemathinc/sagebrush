@@ -22,7 +22,7 @@ if (process.argv[2] === "--child") {
   process.exit(0);
 }
 if (process.argv[2] === "--orphan") {
-  // (a child that leaves a process in its group and exits first, as a daemonizing launcher does (tests4's probe))
+  // (a child that leaves a process in its group and exits first, as a daemonizing launcher does (the review's probe))
   const p = spawnTracked("bash", ["-c", "sleep 600 & echo $!"], { stdio: ["ignore", "pipe", "ignore"] });
   let out = ""; p.stdout.on("data", (b) => (out += b));
   await until(() => /\d+/.test(out) && p.exitCode !== null, 5000);

@@ -34,7 +34,7 @@ const boom = await r("fs.boom", {}, ctx("host"));
 ok(boom.error?.code === ERR.INTERNAL && boom.error.message === "fs.boom failed: disk on fire" && logged.some((l) => /disk on fire/.test(l)), "a handler's own error: INTERNAL, one line to the caller, the whole of it in the log", boom);
 const den = await r("fs.denied", {});
 ok(den.error?.code === ERR.NOT_ALLOWED && den.error.message === "not in your folders", "a VerbError keeps its code and message", den);
-// boundaries and defaults (tests4's mutation sweep, Dec 20)
+// boundaries and defaults (a mutation sweep, Dec 20)
 ok((await r("chat.echo", { text: "a", n: 5 })).result === "aaaaa", "an integer exactly at its max is accepted");
 ok((await r("chat.echo", { text: "a", n: 0 })).result === "", "an integer exactly at its min is accepted");
 const t2 = new VerbTable();
