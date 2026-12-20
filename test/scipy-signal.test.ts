@@ -44,6 +44,7 @@ function cases(output: string) {
   });
 }
 const expected = cases(reference("review")).map(({ input, result }) => {
+  if (input.startsWith("24 ")) return { input, result: refusal("symiirorder1 with noncontiguous boundary samples") };
   if (input.startsWith("14 ")) return { input, result: refusal("Savitzky-Golay with an ill-conditioned polynomial fit") };
   if (input.startsWith("19 s.bessel(30,")) return { input, result: refusal("Bessel design with unresolved polynomial roots") };
   if (input.startsWith("4 ") && input.includes("t=[2]")) return { input, result: refusal("dlsim interpolation with a single knot") };
@@ -135,6 +136,8 @@ np.abs = unfused`);
       [[20], "../fft", "return _fft.fftshift(", "return _fft.ifftshift("],
       [[21], "_splines", "omega = float(omega)", ""],
       [[22], "_splines", "z1 = signal.dtype.type(z1 if np.iscomplexobj(signal) else np.real(z1))", ""],
+      [[23], "_splines", 'signal.ravel(order="K")', 'signal.ravel(order="C")'],
+      [[24], "_splines", "if not signal.flags.c_contiguous and (j or signal.shape[0] > 1):", "if False:"],
     ];
     for (const [numbers, file, before, after] of mutations) {
       const path = join(dir, "scipy/signal", file + ".py");

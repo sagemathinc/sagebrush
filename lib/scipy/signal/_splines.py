@@ -22,7 +22,7 @@ from numpy import (
 
 from ._arraytools import axis_reverse, axis_slice
 from ._filter import lfilter, lfiltic, sosfilt
-from ._support import xp_promote
+from ._support import _unsupported, xp_promote
 
 
 def _coeff_smooth(lam):
@@ -375,12 +375,19 @@ def symiirorder1_ic(signal, z1, precision):
     z1 = signal.dtype.type(z1 if np.iscomplexobj(signal) else np.real(z1))
     if abs(z1) >= 1:
         raise ValueError("|z1| must be less than 1.0")
+    # Only the initial sum walks consecutive storage in row-sized blocks.
+    # Fortran-contiguous arrays expose all those values in memory order.
+    if signal.flags.f_contiguous and not signal.flags.c_contiguous:
+        signal = signal.ravel(order="K").reshape(signal.shape)
     value = signal[:, :1].copy()
     weight = signal.dtype.type(1)
     for j in range(signal.shape[1] - 1):
         weight *= z1
         value += weight * signal[:, j : j + 1]
         if abs(weight) <= precision:
+            # A strided view may not contain the samples that walk needs.
+            if not signal.flags.c_contiguous and (j or signal.shape[0] > 1):
+                _unsupported("symiirorder1 with noncontiguous boundary samples")
             return value
     raise ValueError("Sum to find symmetric boundary conditions did not converge.")
 

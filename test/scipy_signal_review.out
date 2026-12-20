@@ -116,3 +116,8 @@ array([1.0001993, 0.9997902], dtype=float32)
 ValueError: |z1| must be less than 1.0
 >>> 22 s.symiirorder1(ones,1.,.9,.01)[:3]
 array([99.54059 , 99.586525, 99.62787 ], dtype=float32)
+>>> 23 s.symiirorder1(np.arange(32.).reshape(16,2).T,1.,.5,.125)[:,:2]
+array([[ 5.99975586, 10.99951172],
+       [47.33308921, 33.66617843]])
+>>> 24 s.symiirorder1(np.arange(32.)[::2],1.,.5,.125)[:2]
+array([ 5.99975586, 10.99951172])

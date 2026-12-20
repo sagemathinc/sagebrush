@@ -63,6 +63,8 @@ rows = [
     (21, 's.symiirorder2(ones,.5,freqs[-1])[-2:]'),
     (22, 's.symiirorder1(ones,1.,1.-1e-10)'),
     (22, 's.symiirorder1(ones,1.,.9,.01)[:3]'),
+    (23, 's.symiirorder1(np.arange(32.).reshape(16,2).T,1.,.5,.125)[:,:2]'),
+    (24, 's.symiirorder1(np.arange(32.)[::2],1.,.5,.125)[:2]'),
 ]
 
 for number, expression in rows:
