@@ -112,6 +112,41 @@ def check_slices():
     assert str(e[:4]) == "[1/240]" and str(e[:9:2]) == "[1/240, 0, 0]"
 
 
+def check_coefficient_requests():
+    import sys
+    from unittest.mock import patch
+    from _memguard import SagebrushMemoryError
+    from sagebrush.sage import Newforms
+    f = ModularForms(7, 2).gen(0)
+    g = Newforms(14)[0]
+    # Sage 10.10 validates a one-shot iterator before collecting coefficients.
+    assert f.coefficients((3, 1, 3)) == [16, 4, 16]
+    assert g.coefficients((3, 1, 3)) == [-2, 1, -2]
+    raises(ValueError, lambda: f.coefficients(iter([-3])))
+    raises(IndexError, lambda: g.coefficients(iter([0])))
+
+    class LargeRequest:
+        def __len__(self):
+            return 2000
+
+        def __iter__(self):
+            raise AssertionError("iterated before reserving the indices")
+
+    for h, a1 in ((f, 4), (g, 1)):
+        assert h.coefficients(iter([3, 1, 3])) == []
+        assert len(h.coefficients(range(1, 2001))) == len(h[:2000]) == 2000
+        # Sagebrush must reserve the request even with coefficients cached.
+        with patch.object(sys, "_sagebrush_heap_limit", 400000, create=True):
+            raises(SagebrushMemoryError, lambda: h.coefficients(2000))
+            raises(SagebrushMemoryError, lambda: h.coefficients(LargeRequest()))
+            raises(SagebrushMemoryError, lambda: h.coefficients(range(1, 2001)))
+            raises(SagebrushMemoryError, lambda: h.coefficients(range(10**30, 0, -2)))
+            raises(SagebrushMemoryError, lambda: h.coefficients([1] * 2000))
+            raises(SagebrushMemoryError, lambda: h.coefficients(iter(range(1, 2001))))
+            raises(SagebrushMemoryError, lambda: h[:2000])
+            assert h.coefficients([1, 1]) == [a1, a1]
+
+
 def check_series():
     from sagebrush.sage import (EisensteinForms, GF, ZZ, delta_qexp, eisenstein_series_qexp,
                                 victor_miller_basis)
@@ -208,6 +243,7 @@ def main():
     check_series()
     check_indices()
     check_slices()
+    check_coefficient_requests()
     checked = 0
     for r in DATA["spaces"]:
         N, k, prec = r["N"], r["k"], r["prec"]

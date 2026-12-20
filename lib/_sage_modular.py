@@ -2289,8 +2289,44 @@ def EisensteinForms(group=1, weight=2, base_ring=None):
 def _form_slice(f, sl):
     # Include the stop exponent when determining the last nonzero term.
     # Negative bounds and strides are relative to this unpadded list.
-    prec = None if sl.stop is None else sl.stop + 1
+    prec = 6 if sl.stop is None else _prec_arg(sl.stop + 1)
+    _series_space("Form slice", prec, 1)
     return f.q_expansion(prec).list()[sl]
+
+
+def _form_indices(X, *, newform=False):
+    """Reserve sized requests up front and charge any streamed indices as we go."""
+    import _sage_modsym as ms
+    from sage_all import Rational, ZZ
+    if isinstance(X, int) or type(X).__name__ == "Integer":
+        X = range(1, int(X) + 1)
+    elif isinstance(X, Rational):
+        X = [X]  # QQ(2) requests just a_2.
+    if isinstance(X, range):
+        # len(range(...)) can overflow before the memory check.
+        count = max(0, -((X.start - X.stop) // X.step))
+    else:
+        try:
+            count = len(X)
+        except TypeError:
+            count = 0
+    ch = ms._Charge("Newform indices" if newform else "Form coefficients")
+    ms._reserve(ch, count, 1)
+    it = iter(X)
+    indices = []
+    for i, n in enumerate(it):
+        if i >= count:
+            ms._reserve(ch, 1, 1)
+        n = int(n) if newform else int(ZZ(n))
+        if newform and n <= 0:
+            raise IndexError("n must be a positive integer")
+        indices.append(n)
+    # Sage 10.10 exhausts one-shot iterators while validating the request.
+    if it is X and indices:
+        if not newform:
+            _prec_arg(max(indices) + 1)
+        return []
+    return indices
 
 
 class ModularFormElement:
@@ -2386,13 +2422,8 @@ class ModularFormElement:
             sage: CuspForms(37, 2).basis()[1].coefficients(6)
             [0, 1, 2, -2, 1, -3]
         """
-        from sage_all import QQ, ZZ, Rational
-        if isinstance(X, int) or type(X).__name__ == "Integer":
-            _series_space("Form coefficients", max(0, int(X)), 1)
-            X = range(1, int(X) + 1)
-        elif isinstance(X, Rational):
-            X = [X]
-        ns = [int(ZZ(n)) for n in X]
+        from sage_all import QQ
+        ns = _form_indices(X)
         if not ns:
             return []
         c = self._coeffs(_prec_arg(max(ns) + 1))
@@ -5907,18 +5938,7 @@ class Newform:
             ...
             IndexError: n must be a positive integer
         """
-        if isinstance(X, int) or type(X).__name__ == "Integer":
-            _series_space("Newform indices", max(0, int(X)), 1)
-            # (the first X: f.coefficients(QQ(2)) is [a_2], not [a_1, a_2])
-            X = range(1, int(X) + 1)
-        elif type(X).__name__ == "Rational":
-            X = [X]  # (a rational number iterates as itself in Sage)
-        indices = []
-        for n in X:
-            n = int(n)
-            if n <= 0:
-                raise IndexError("n must be a positive integer")
-            indices.append(n)
+        indices = _form_indices(X, newform=True)
         values = self._known(max(indices, default=0))
         return [self._field(values[i - 1]) for i in indices]
 
