@@ -739,6 +739,8 @@ class NumberField_absolute(_ParentMethods):
         U = self.unit_group(proof=proof, unconditional=unconditional)
         if not U.rank():
             return ()
+        if self._n == 4 and U.rank() == 1:
+            return (_quartic_cyclotomic_unit(self),)
         if self._n != 2:
             raise NotImplementedError("explicit fundamental units of higher degree are not available yet")
         # log(epsilon) = R. Allow two bits per nat and room for the
@@ -915,6 +917,14 @@ class NumberField_absolute(_ParentMethods):
             for u in (a, a+1, a-1):
                 if u.norm() == -1 and u.is_integral():
                     return _AbelianGroup(orders)
+        if r == self.degree() and r > 2:
+            # If translates by consecutive integers are units and their
+            # norms alternate starting at -1, there is a root between
+            # each pair and one beyond each end. Their sign vectors
+            # together with -1 then span all signatures.
+            a = self._d * self.gen()
+            if all((a-i).norm() == (-1)**(i+1) for i in range(r-1)):
+                return _AbelianGroup(orders)
         raise NotImplementedError("narrow class group needs the unit signatures")
 
     @property
@@ -2386,6 +2396,36 @@ class _UnitElement(_AbelianElement):
         return self._group.exp(self._e)
 
 
+def _quartic_cyclotomic_unit(K):
+    """A fundamental unit in each degree-four cyclotomic presentation."""
+    # The relative norm to the real quadratic subfield has kernel the
+    # roots of unity (Kronecker) and image in the totally positive units.
+    # For Phi_5 and Phi_10 the norms below are (3 +/- sqrt(5))/2,
+    # for Phi_8 they are 3 +/- 2 sqrt(2), and for Phi_12, 2 +/- sqrt(3).
+    # Each generates the totally positive units: it or its inverse is
+    # the least such unit above 1, by the quadratic norm equation.
+    z = K._d * K.gen()
+    if K._f == _cyclotomic(5):
+        return z + 1
+    if K._f == _cyclotomic(10):
+        return 1 - z
+    if K._f == _cyclotomic(8):
+        return z*z + z + 1
+    if K._f == _cyclotomic(12):
+        return z - 1
+    raise NotImplementedError("a fundamental unit in this quartic field is unavailable")
+
+
+def _cyclotomic_real_norm(u):
+    """u times its conjugate for a cyclotomic integral model."""
+    K = u.parent()
+    zbar = ~(K._d * K.gen())
+    v = K(0)
+    for c in reversed(u._c):
+        v = v*zbar + K(c)
+    return u*v
+
+
 def _quadratic_log(u, v):
     """Write the real quadratic unit u as (-1)^s v^k, v fundamental."""
     # For n >= 1, |Tr(v^n)| is strictly increasing. With r the larger
@@ -2475,6 +2515,7 @@ class UnitGroup(_AbelianGroup):
                 return (1 + (root if K._f[1] % 2 else -root)) / 2
         # For a primitive n-th root with n odd, -a has order 2n.
         # Verify the order also for fields given by a polynomial.
+        a = K._d * a
         if a ** w == 1:
             for z in (a, -a):
                 if all(z ** (w // p) != 1 for p, _ in _sa().factor(w)):
@@ -2498,6 +2539,9 @@ class UnitGroup(_AbelianGroup):
         """Values of the generators in the number field."""
         return [self._torsion_value()] + self.fundamental_units()
 
+    def _free_value(self, i):
+        return self.fundamental_units()[i]
+
     def exp(self, exponents):
         """Evaluate a product in generator order, omitting missing powers."""
         result = self._K(1)
@@ -2508,7 +2552,7 @@ class UnitGroup(_AbelianGroup):
                 if e:
                     result = self._torsion_value() ** e
             elif e:
-                result *= _unit_power(self.fundamental_units()[i-1], e)
+                result *= _unit_power(self._free_value(i-1), e)
         return result
 
     def log(self, u):
@@ -2525,6 +2569,13 @@ class UnitGroup(_AbelianGroup):
                     return (i % w,) + (0,) * self.rank()
         if self._K.degree() == 2 and self.rank() == 1:
             return _quadratic_log(u, self.fundamental_units()[0])
+        if self._K.degree() == 4 and self.rank() == 1:
+            v = _quartic_cyclotomic_unit(self._K)
+            _, e = _quadratic_log(_cyclotomic_real_norm(u), _cyclotomic_real_norm(v))
+            torsion = u / _unit_power(v, e)
+            for i, z in enumerate(self.roots_of_unity(), 1):
+                if z == torsion:
+                    return (i % w, e)
         raise NotImplementedError("free unit coordinates in this field are unavailable")
 
     def __call__(self, u):
@@ -2640,6 +2691,10 @@ class _SUnitGroup(UnitGroup):
 
     def fundamental_units(self):
         return self._units.fundamental_units() + list(self._extra)
+
+    def _free_value(self, i):
+        r = self._units.rank()
+        return self._units._free_value(i) if i < r else self._extra[i-r]
 
     def log(self, u):
         # Each prime lies over a different rational prime. The norm
