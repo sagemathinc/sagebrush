@@ -6,6 +6,8 @@ import { execFileSync } from "node:child_process";
 // and the required Sagebrush result. Run each in a fresh interpreter.
 // scipy.special — intentional: fixed upstream bug #26340 (cancelled
 // maxima), #27140 (empty sign), #27139 (unsigned shift), #27145 (negative N).
+// scipy.integrate — intentional: fixed upstream bug #13281 (empty diagnostic
+// grid). #5399's options are refused as SciPy 1.18.1 refuses them.
 const imports = `
 import math, sys, warnings
 sys.tracebacklimit = 0
@@ -78,4 +80,49 @@ print(math.isclose(s.eval_legendre(998,0.), -0.02525026844680761, rel_tol=1e-14)
 
 row("scipy#26535", "1.053583186093897e-246", "True", `
 print(math.isclose(s.gammainc(4539.614661308867,2638.6378101262785), 1.0535831861145413e-246, rel_tol=1e-12))
+`);
+
+const refused = "dopri5.__init__() got an unexpected keyword argument 'order'";
+row("scipy#5399", refused, refused, `
+def refusal(name, **opts):
+    try:
+        i.ode(lambda t,x:x).set_integrator(name, **opts)
+    except TypeError as e:
+        return str(e)
+print(refusal("dopri5", order=4))
+got = "%s.__init__() got an unexpected keyword argument "
+assert refusal("dop853", min_step=1) == got % "dop853" + "'min_step'. Did you mean 'max_step'?"
+assert refusal("lsoda", safety=.9, order=2) == got % "lsoda" + "'safety'"
+assert refusal("vode", max_order_s=2) == got % "vode" + "'max_order_s'"
+# SciPy takes method for every integrator and reads it only in vode.
+for name in ("vode", "lsoda", "dopri5", "dop853"):
+    assert refusal(name, method="bdf", rtol=1e-6, first_step=.1) is None
+`);
+
+row("scipy#13281", "ValueError negative dimensions are not allowed", "(0, 1) 0", `
+calls = []
+out, info = i.odeint(lambda y,t:calls.append(t), [3], [], full_output=True)
+print(out.shape, len(calls))
+`);
+
+row("scipy#26794", "[0.13533568]", "True", `
+with warnings.catch_warnings():
+    warnings.simplefilter("ignore")
+    r = i.ode(lambda t,y:-y).set_integrator("lsoda").set_initial_value([1.],0.)
+    a = r.integrate(1.)
+    snapshot = a.copy()
+    r.integrate(2.)
+print(np.array_equal(a, snapshot) and np.allclose(a, [math.exp(-1)]))
+`);
+
+row("scipy#8410", "True", "True", `
+f = lambda y,t:max(0,1-t)
+a, b = [i.odeint(f,[0.],np.linspace(0,20,k),tcrit=[1.])[-1] for k in (5,21)]
+print(np.allclose(a,b) and np.allclose(a,[.5]))
+`);
+
+row("scipy#7379", "Illegal input detected (internal error).", "Integration successful. True", `
+a, info = i.odeint(lambda y,t:np.zeros_like(y)+np.floor(t), [0.], [0.,1.5],
+                   tcrit=[0.,1.,2.], full_output=True)
+print(info["message"], np.allclose(a[-1],[.5]))
 `);
