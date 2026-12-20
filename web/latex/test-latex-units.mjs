@@ -1481,6 +1481,11 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
       ["fmt-global-let-keeps-theenumi", doc("", "\\begingroup\\renewcommand\\theenumi{\\Roman{enumi}}\\global\\let\\theenumi\\theenumi\\endgroup\\begin{enumerate}\\item A\\label{x}\\end{enumerate}See \\ref{x}."), "I. A See I."],
       ["fmt-global-let-keeps-labelenumi", doc("", "\\begingroup\\renewcommand\\labelenumi{[\\theenumi]}\\global\\let\\labelenumi\\labelenumi\\endgroup\\begin{enumerate}\\item A\\end{enumerate}"), "[1] A"],
       ["fmt-theorem-within-own-subsection", doc("\\newtheorem{thm}{Theorem}[subsection]", "\\appendix\\renewcommand\\thesubsection{\\thesection.\\alph{subsection}}\\section{North}\\subsection{More}\\begin{thm}Test.\\label{x}\\end{thm}See \\ref{x}."), "A North A.a More Theorem A.a.1 Test. See A.a.1."],
+      // (the final round: a nested list's format given back at its group's end is LaTeX's default for that level, \alph,
+      //  \roman, \Alph, not the machine's \arabic; a later list at the level and its \ref)
+      ["fmt-nested-list-format-given-back-level-2", doc("", "\\begin{enumerate}\n\\item A\n\\begin{enumerate}\\renewcommand\\theenumii{\\Roman{enumii}}\\item B\\end{enumerate}\n\\item C\n\\begin{enumerate}\\item D\\label{d}\\end{enumerate}\n\\end{enumerate}See \\ref{d}."), "1. A (I) B 2. C (a) D See 2a."],
+      ["fmt-nested-list-format-given-back-level-3", doc("", "\\begin{enumerate}\\item A\\begin{enumerate}\\item B\\begin{enumerate}\\renewcommand\\theenumiii{\\Alph{enumiii}}\\item C\\end{enumerate}\\item D\\begin{enumerate}\\item E\\label{e}\\end{enumerate}\\end{enumerate}\\end{enumerate}See \\ref{e}."), "1. A (a) B A. C (b) D i. E See 1(b)i."],
+      ["fmt-nested-list-format-given-back-level-4", doc("", "\\begin{enumerate}\\item A\\begin{enumerate}\\item B\\begin{enumerate}\\item C\\begin{enumerate}\\renewcommand\\theenumiv{\\roman{enumiv}}\\item D\\end{enumerate}\\item E\\begin{enumerate}\\item F\\label{f}\\end{enumerate}\\end{enumerate}\\end{enumerate}\\end{enumerate}See \\ref{f}."), "1. A (a) B i. C i. D ii. E A. F See 1(a)iiA."],
       ["fmt-own-theenumi-in-label-and-ref", doc("", "\\renewcommand\\theenumi{\\Roman{enumi}}\\renewcommand\\labelenumi{[\\theenumi]}\\begin{enumerate}\\item A\\label{a}\\end{enumerate}See \\ref{a}."), "[I] A See I."],
     ]) { const g = T(d); check(name, g === want, g); }
   }

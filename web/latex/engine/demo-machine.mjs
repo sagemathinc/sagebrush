@@ -207,6 +207,9 @@ export class Machine extends CoreMachine {
   markFormat(name, before) {
     if (!FORMAT_NAMES.test(name)) return;
     const d = this.getS("m:" + name); if (d === before) return;
+    // (the meaning it had before the document's first definition, the machine's own: kept, globally, so a group's end
+    //  that gives it back is LaTeX's default, not the machine's text for it (\theenumii is \alph in LaTeX))
+    if (this.getS("fmtbase:" + name) === undefined) this.setS("fmtbase:" + name, before ?? meaning("data", { data: "none" }), true);
     const plain = d && ((d.type === "macro" && !d.delims.length) || (d.type === "lmacro" && d.n === 0));
     this.mark({ k: "fmt", name, tpl: plain ? this.toks2str(d.body) : null });
   }
@@ -222,8 +225,9 @@ export class Machine extends CoreMachine {
     //  \renewcommand undone, a \global\let kept) the renderer's format follows)
     FORMAT_LIST.forEach((n, i) => {
       const d = this.getS("m:" + n); if (d === before[i]) return;
+      const base = this.getS("fmtbase:" + n), isBase = d === base || (d === undefined && base?.type === "data");
       const plain = d && ((d.type === "macro" && !d.delims.length) || (d.type === "lmacro" && d.n === 0));
-      this.mark({ k: "fmt", name: n, tpl: plain ? this.toks2str(d.body) : null });
+      this.mark({ k: "fmt", name: n, tpl: !isBase && plain ? this.toks2str(d.body) : null });
     });
   }
   finishUnit(nextIndex) {
