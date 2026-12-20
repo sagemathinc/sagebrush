@@ -6827,10 +6827,24 @@ export function strEmpty(shape: number[], dt: StrDType): StrArray {
 export function strCopy(a: StrArray, dt: StrDType = a.dt): StrArray {
   return strOrderedCopy(a, dt, "C");
 }
-// The iteration order is independent of the storage type. Reuse the
-// stride planner for new arrays and traverse input and output together.
+// Single-input copies keep contiguous order, including singleton axes.
+// For a strided source, K sorts by decreasing absolute stride (stable on
+// ties). Unlike a ufunc's iterator, a broadcast stride of zero sorts last.
+function copyLayout(a: NDArray, out: NDArray, order: string) {
+  if (a.ndim < 2 || !a.size) return;
+  const keep = order === "K";
+  const fortran = order === "F" || ((keep || order === "A") && !cContig(a) && fContig(a));
+  if (!fortran && (!keep || cContig(a))) return;
+  const axes = a.shape.map((_, i) => i);
+  if (!fortran) axes.sort((i, j) => Math.abs(a.strides[j]) - Math.abs(a.strides[i])).reverse();
+  let step = 1;
+  for (const d of axes) {
+    out.strides[d] = step;
+    step *= a.shape[d];
+  }
+}
 function castLoop(a: NDArray, out: NDArray, order: string, put: (p: number, q: number, k: number) => void) {
-  complexLayout(out, [bstrides(a, a.shape)], { order });
+  copyLayout(a, out, order);
   loop2(a.shape, a.strides, a.offset, out.strides, 0, put);
 }
 function strOrderedCopy(a: StrArray, dt: StrDType, order: string): StrArray {
@@ -8428,9 +8442,8 @@ newBuiltinModule("_numpy", (m) => {
     return a;
   };
   function orderedCopy(a: NDArray, dt: DType, order: string) {
-    if (a.ndim < 2 || order === "C" || (order === "K" && a.isC())) return copy(a, dt);
     const out = empty(a.shape, dt);
-    complexLayout(out, [bstrides(a, a.shape)], { order });
+    copyLayout(a, out, order);
     assign(out, a);
     return out;
   }
