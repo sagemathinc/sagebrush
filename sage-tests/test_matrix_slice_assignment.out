@@ -103,3 +103,12 @@ TypeError [0]
 [2] 4 Symbolic Ring
 [1/3] 2/3 Symbolic Ring
 TypeError [x, 0, 0]
+('TypeError', [6, 6])
+([[8], 6], Symbolic Ring, True, [16])
+('TypeError', [6, 6])
+([(1+0j), 6], Symbolic Ring, True, (2+0j))
+('TypeError', [3, 6]) [3, 123456]
+[3, 1/10] [3, 1] [3, 1/99999999999999990439]
+[3, 0]
+[2, 3]
+[2*x, 2*x]

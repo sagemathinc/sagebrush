@@ -67,3 +67,28 @@ except TypeError as e:
     print(type(e).__name__, A.list())
 else:
     print(A.list())
+
+# A conversion error keeps earlier writes, but a bad selector writes nothing.
+def entry_result(R, key, value, check_object=False):
+    A = matrix(R, 1, 2, [6, 6])
+    try:
+        A[key] = value
+    except Exception as e:
+        return type(e).__name__, A.list()
+    if check_object:
+        z = A[0, 0]
+        return A.list(), parent(z), z.pyobject() is value, z*2
+    return A.list()
+
+all_entries = (slice(None), slice(None))
+print(entry_result(GF(7), (slice(None), vector([1, 0])), 3))
+print(entry_result(SR, (0, 0), matrix([[8]]), True))
+print(entry_result(SR, all_entries, [['', 3]]))
+print(entry_result(SR, (0, 0), complex(1, 0), True))
+print(entry_result(ZZ, all_entries, [[3, '2/2']]), entry_result(ZZ, all_entries, [[3, '123_456']]))
+print(entry_result(QQ, all_entries, matrix(SR, [[3, SR(0.1)]])),
+      entry_result(ZZ, all_entries, matrix(SR, [[3, SR(1.0)]])),
+      entry_result(QQ, all_entries, matrix(SR, [[3, SR(1e-20)]])))
+print(entry_result(GF(7), all_entries, [[3, None]]))
+print(entry_result(QQ, 0, [[2], [3]]))
+print(entry_result(SR, all_entries, [['2*x', '2x']]))

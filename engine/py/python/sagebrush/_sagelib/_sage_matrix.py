@@ -926,6 +926,9 @@ def _select(k, n, err="matrix index out of range", count=None):
     was a single index: an integer (negative from the end), a slice, or a
     list or tuple of integers."""
     import operator
+    # Vector inherits list here, but it is a value, not a list of indices.
+    if isinstance(k, Vector):
+        raise TypeError("index must be an integer")
     if isinstance(k, slice):
         return range(n)[k], False
 
@@ -1018,19 +1021,42 @@ def _set_matrix_entries(M, ij, v, entry):
         values = v
     else:
         x = entry(v)
+        if charge is not None:
+            cells = [x] * nc
+            for i in rs:
+                charge.row(cells)
         for i in rs:
             row = M._rows[i]
             for j in cs:
                 row[j] = x
         return
+    # Variable-size field elements need a second check on the actual
+    # entries. Admit the whole block (or the convertible prefix) before
+    # writing so a later row cannot leave a partially charged matrix.
+    if charge is not None:
+        pending, error = [], None
+        for a in range(nr):
+            cells = []
+            try:
+                for b in range(nc):
+                    cells.append(entry(values[a][b]))
+            except (TypeError, ValueError, ArithmeticError, SyntaxError) as e:
+                error = e
+            pending.append(charge.row(cells))
+            if error is not None:
+                break
+        for i, cells in zip(rs, pending):
+            for j, x in zip(cs, cells):
+                M._rows[i][j] = x
+        if error is not None:
+            raise error
+        return
     # With dimensions checked, convert in write order. A conversion error
     # leaves earlier entries set, as in Sage.
     for a, i in enumerate(rs):
         row, src = M._rows[i], values[a]
-        if charge is not None:
-            src = charge.row([entry(src[b]) for b in range(nc)])
         for b, j in enumerate(cs):
-            row[j] = entry(src[b]) if charge is None else src[b]
+            row[j] = entry(src[b])
 
 
 def _no_generalized(m, other):
@@ -1400,9 +1426,22 @@ class Matrix:
         and 'a' or a symbolic x raises TypeError."""
         sa = _sa()
         if self._base is sa.SR:
-            # Convert before _norm can turn an inexact real into a rational.
+            # Preserve the object itself, including a mutable matrix's identity.
+            from _sage_ffmat import FFMatrix
+            if isinstance(x, (Matrix, FFMatrix)):
+                if isinstance(x, FFMatrix) and x.base_ring().characteristic():
+                    raise TypeError("positive characteristic not allowed in symbolic computations")
+                from _sage_expr import _ObjectExpression
+                return _ObjectExpression(x)
             return sa.SR(x)
         if self._base is sa.QQ or self._base is sa.ZZ:
+            if isinstance(x, str):
+                return _norm(self._base(x))
+            if self._base is sa.QQ and type(x) is list and len(x) == 1 and x[0] is not None:
+                return self._entry(x[0])
+            if isinstance(x, sa._Expr):
+                # Recover the real before QQ chooses a rational or ZZ checks integrality.
+                x = x.pyobject()
             if any(c.__name__ == "IntegerMod" for c in type(x).__mro__):
                 x = int(x.lift())  # (GF(5)(2) is 2 here, as in Sage)
             try:

@@ -2015,7 +2015,12 @@ class FFMatrix:
 
     def __setitem__(self, ij, v):
         from _sage_matrix import _set_matrix_entries
-        _set_matrix_entries(self, ij, v, self._base)
+        _set_matrix_entries(self, ij, v, self._entry)
+
+    def _entry(self, x):
+        if x is None and isinstance(self._base, (_ff.IntegerModRing_, _ff.FiniteField_ext)):
+            return self._base(0)
+        return self._base(x)
 
     def set_immutable(self):
         """Make the matrix immutable (an entry can no longer be set), as Sage's.
