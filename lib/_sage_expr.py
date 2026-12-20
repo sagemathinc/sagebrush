@@ -2803,7 +2803,11 @@ class Typeset:
         with _display_budget.display():
             parts = []
             for o in self._objs:
-                parts.append(_repr_charged(o, ()))
+                if type(o) in (set, frozenset):
+                    from sage_all import _pretty
+                    parts.append(_charged(_pretty(o, 0)))
+                else:
+                    parts.append(_repr_charged(o, ()))
             # (the spaces between the parts)
             _charge(1, max(0, len(parts) - 1))
             return " ".join(parts)

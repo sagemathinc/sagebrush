@@ -16,11 +16,18 @@ def _Z(n):
 
 
 def _key(v):
-    # a sort key that orders mixed elements stably, as Sage's sets print
+    # a stable order for Subsets of an unordered Python collection
     try:
         return (0, v + 0, "")
     except TypeError:
         return (1, 0, repr(v))
+
+
+def _sorted_members(items):
+    try:
+        return tuple(sorted(items, key=_key))
+    except (TypeError, ArithmeticError):
+        return tuple(sorted(items, key=repr))
 
 
 def _int(v):
@@ -977,37 +984,100 @@ class Poset:
 
 # --------------------------------------------------------------- sets
 
-def _frozenset_order(values):
-    """Integer and nested sets print in frozenset iteration order. The CLI keeps
-    insertion order, so replay CPython's 64-bit set slot placement for
-    this display (distinct entries, no deletions)."""
-    import sys
-    if not hasattr(sys, "_sagebrush_heap_limit"):
-        return list(values)
+# A Sage Set enumerates a set copy of its frozen members. pyjs stores
+# Python sets in insertion order. Reproduce the 64-bit CPython set slots
+# here, leaving Python's hashing, membership and equality alone. See also
+# setProbe in src/runtime/types.ts.
+def _set_hash(v):
+    if isinstance(v, int):
+        return hash(v)
+    if isinstance(v, _sa().Rational):
+        # Sage 10.10: successive unit fractions have a constant hash
+        # difference (mod 2^64), numerators contribute additively.
+        n, d = int(v.numerator()), int(v.denominator())
+        h = (hash(abs(n)) * (-1 if n < 0 else 1) + (hash(d) - 1) * 0x678dde6e5fd29f05) % (1 << 64)
+        return -2 if h == (1 << 64) - 1 else h
+    if (type(v).__name__ == "FiniteFieldElement"
+            and isinstance(v, _sa()._sage_ff_mod().FiniteFieldElement)
+            and v.parent().order() < 2 ** 16):
+        return int(v.to_integer())
+    return hash(v)
 
-    def place(table, v):
-        mask = len(table) - 1
-        h = hash(v) & ((1 << 64) - 1)
-        i = h & mask
-        while True:
-            for j in range(i, i + (10 if i + 9 <= mask else 1)):
-                if table[j] is None:
-                    table[j] = v
-                    return
-            h >>= 5
-            i = (5 * i + 1 + h) & mask
 
-    table = [None] * 8
-    for used, v in enumerate(values, 1):
-        place(table, v)
-        if used * 5 >= (len(table) - 1) * 3:
-            old = table
-            target = used * (4 if used <= 50000 else 2)
-            table = [None] * (1 << target.bit_length())
-            for x in old:
-                if x is not None:
-                    place(table, x)
-    return [v for v in table if v is not None]
+_EMPTY = object()
+_REMOVED = object()
+
+
+def _place(slots, v, remove=False):
+    mask = len(slots) - 1
+    h = _set_hash(v)
+    perturb = h % (1 << 64)
+    i = perturb & mask
+    free = None
+    while True:
+        for j in range(i, i + (10 if i + 9 <= mask else 1)):
+            x = slots[j]
+            if x is _EMPTY:
+                slots[j if free is None else free] = v
+                return free is None
+            if x is _REMOVED:
+                free = j
+            elif remove and (x is v or (_set_hash(x) == h and x == v)):
+                slots[j] = _REMOVED
+                return False
+        perturb >>= 5
+        i = (5 * i + 1 + perturb) & mask
+
+
+def _members(slots):
+    return (v for v in slots if v is not _EMPTY and v is not _REMOVED)
+
+
+def _resize(slots, minimum, rebuild=False):
+    size = max(8, 1 << minimum.bit_length())
+    if len(slots) == size and not rebuild:
+        return slots
+    result = [_EMPTY] * size
+    for v in _members(slots):
+        _place(result, v)
+    return result
+
+
+def _copy_minimum(n):
+    return 2 * n if n * 5 >= 21 else 0
+
+
+def _compact(slots, n, rebuild=False):
+    # Copying to an empty set reserves twice its population once the
+    # smallest table would be at least three fifths full.
+    return _resize(slots, _copy_minimum(n), rebuild)
+
+
+def _grow(slots, used):
+    # CPython grows large tables by a smaller factor.
+    return _resize(slots, used * (4 if used <= 50000 else 2), True)
+
+
+def _set_slots(items):
+    """Place distinct members in first-occurrence order, before any set copy."""
+    _admit_set(len(items))
+    slots = [_EMPTY] * 8
+    for n, v in enumerate(items, 1):
+        _place(slots, v)
+        if n * 5 >= (len(slots) - 1) * 3:
+            slots = _grow(slots, n)
+    return slots
+
+
+def _admit_set(n):
+    # As for enumeration stacks, reserve at most a quarter of the heap.
+    # Up to eight pointer slots per key during table growth.
+    import _capacity
+    need = 64 * n
+    limit = _capacity.heap_figure() // 4
+    if need > limit:
+        import _memguard
+        raise _memguard.memory_guard("Enumerating a set", need, limit, "one enumeration")
 
 
 class Set_object_enumerated:
@@ -1020,37 +1090,95 @@ class Set_object_enumerated:
         ({1, 2, 3, 4}, {3}, {1, 2})
         sage: A.cardinality(), 2 in A, A.subsets().cardinality()
         (3, True, 8)
+        sage: A + B, A[1:], A[-1]
+        ({1, 2, 3, 4}, [2, 3], 3)
     """
 
-    def __init__(self, elts=()):
-        self._s = frozenset(elts)
+    def __init__(self, elts=(), *, _subset=False):
+        # Preserve first occurrences even where frozenset loses insertion
+        # order. A range is already unique and supports len and membership.
+        self._items = elts if isinstance(elts, range) else dict.fromkeys(elts)
+        self._subset = _subset
+        self._slots = self._order = self._frozen = None
 
-    def _sorted(self):
-        if hasattr(self, "_order"):
-            return list(self._order)
-        if self._s and all(isinstance(v, (int, Set_object_enumerated)) for v in self._s):
-            return _frozenset_order(self._s)
-        try:
-            return sorted(self._s, key=_key)
-        except (TypeError, ArithmeticError):
-            # Some elements (for example elements of unlike finite fields)
-            # cannot be ordered together. A set needs no ordering on them.
-            return sorted(self._s, key=repr)
+    @property
+    def _s(self):
+        if self._frozen is None:
+            if isinstance(self._items, range):
+                _admit_set(len(self))
+            self._frozen = frozenset(iter(self._items))
+        return self._frozen
+
+    def _table(self):
+        if self._slots is None:
+            # Subsets enumerate their frozen members directly. Set(X)
+            # enumerates a copy, which can rehash even the same keys.
+            slots = _set_slots(self._items)
+            self._slots = slots if self._subset else _compact(slots, len(self))
+        return self._slots
+
+    def _sequence(self):
+        if self._order is None:
+            r = self._items
+            # When all integer hashes fit in the final table they occupy
+            # their own slots. Even a large range stays indexable directly.
+            if isinstance(r, range) and r:
+                ordered = r if r.step > 0 else r[::-1]
+                size = max(8, 1 << _copy_minimum(len(r)).bit_length())
+                if 0 <= ordered[0] and ordered[-1] < size:
+                    self._order = ordered
+                    return ordered
+            # String, symbolic and polynomial hashes depend on the session or
+            # variable names. Keep their previous deterministic order:
+            # unpacking a two-element subset can determine a sign.
+            if not isinstance(r, range) and all(
+                    type(v).__name__ in ("str", "Expression", "Polynomial", "MPolynomial") for v in r):
+                self._order = _sorted_members(r)
+            else:
+                self._order = tuple(_members(self._table()))
+        return self._order
 
     def __repr__(self):
-        return "{" + ", ".join(repr(v) for v in self._sorted()) + "}"
+        if isinstance(self._items, range):
+            _admit_set(len(self))
+        return "{" + ", ".join(repr(v) for v in self) + "}"
+
+    def _latex_(self):
+        return r"\left\{" + ", ".join(_sa().latex(v) for v in self) + r"\right\}"
 
     def __iter__(self):
-        return iter(self._sorted())
+        return iter(self._sequence())
 
     def __len__(self):
-        return len(self._s)
+        return len(self._items)
+
+    def __getitem__(self, k):
+        if isinstance(k, slice):
+            part = self._sequence()[k]
+            if isinstance(part, range):
+                _admit_set(len(part))
+            return list(part)
+        k = _sa().ZZ(k)
+        if k < -len(self):
+            raise IndexError("index out of range")
+        if k >= len(self):
+            if not self:
+                raise UnboundLocalError("cannot access local variable 'counter' where it is not associated with a value")
+            raise ValueError("the rank must be in the range from 0 to %s" % (len(self) - 1))
+        return self._sequence()[k]
 
     def __contains__(self, v):
-        return v in self._s
+        return v in self._items
+
+    def is_finite(self):
+        return True
 
     def __eq__(self, other):
         if isinstance(other, Set_object_enumerated):
+            if len(self) != len(other):
+                return False
+            if isinstance(self._items, range) and isinstance(other._items, range):
+                return self._items == other._items or self._items == other._items[::-1]
             return self._s == other._s
         if isinstance(other, (set, frozenset)):
             return self._s == other
@@ -1070,27 +1198,67 @@ class Set_object_enumerated:
         return self._s < _set(other)._s
 
     def cardinality(self):
-        return _Z(len(self._s))
+        return _Z(len(self))
 
     def union(self, other):
-        return Set_object_enumerated(self._s | _set(other)._s)
+        _require_set(other)
+        if not self or not other:
+            return self if self else other
+        total = len(self) + len(other)
+        _admit_set(total)
+        slots = self._table().copy()
+        if total * 5 >= (len(slots) - 1) * 3:
+            slots = _resize(slots, 2 * total)
+        for v in other:
+            if v not in self:
+                _place(slots, v)
+        result = Set_object_enumerated(_members(slots))
+        result._slots = _compact(slots, len(result))
+        return result
 
     def intersection(self, other):
-        return Set_object_enumerated(self._s & _set(other)._s)
+        _require_set(other)
+        a, b = (other, self) if len(other) <= len(self) else (self, other)
+        return Set_object_enumerated(v for v in a if v in b)
 
     def difference(self, other):
-        return Set_object_enumerated(self._s - _set(other)._s)
+        other = _set(other)
+        if len(self) >> 2 > len(other):
+            return self._toggle(other, difference=True)
+        return Set_object_enumerated(v for v in self if v not in other)
 
     def symmetric_difference(self, other):
-        return Set_object_enumerated(self._s ^ _set(other)._s)
+        _require_set(other)
+        return other._toggle(self)
 
+    def _toggle(self, other, difference=False):
+        # A symmetric difference starts with a copy of the right table.
+        # Removing a key leaves a reusable slot until the next resize.
+        slots = self._table().copy()
+        used = fill = len(self)
+        for v in other:
+            if v in self:
+                _place(slots, v, remove=True)
+                used -= 1
+            elif not difference:
+                used += 1
+                if _place(slots, v):
+                    fill += 1
+                    if fill * 5 >= (len(slots) - 1) * 3:
+                        slots = _grow(slots, used)
+                        fill = used
+        result = Set_object_enumerated(_members(slots))
+        result._slots = _compact(slots, used, fill != used)
+        return result
+
+    __add__ = union
     __or__ = union
     __and__ = intersection
     __sub__ = difference
     __xor__ = symmetric_difference
 
     def is_empty(self):
-        return not self._s
+        return not self
 
     def issubset(self, other):
         return self._s <= _set(other)._s
@@ -1102,25 +1270,95 @@ class Set_object_enumerated:
         return Subsets(self, size)
 
     def list(self):
-        return self._sorted()
+        return self[:]
 
     def set(self):
-        return set(self._s)
+        if isinstance(self._items, range):
+            _admit_set(len(self))
+        return set(self)
 
     def frozenset(self):
         return self._s
 
     def an_element(self):
-        return self._sorted()[0]
-
+        return self[0]
 
 
 def _set(v):
-    return v if isinstance(v, Set_object_enumerated) else Set_object_enumerated(v)
+    v = Set(v)
+    if isinstance(v, (_InfiniteSet, _sa().Primes)):
+        raise NotImplementedError("set operations with infinite sets are not implemented")
+    return v
+
+
+def _require_set(v):
+    if not isinstance(v, Set_object_enumerated):
+        raise TypeError("X (=%s) must be a Set" % v)
+
+
+class _InfiniteSet:
+    """An infinite parent viewed as a set, without enumerating it."""
+
+    def __init__(self, parent):
+        self._parent = parent
+
+    def __repr__(self):
+        return "Set of elements of %s" % self._parent
+
+    def __iter__(self):
+        return iter(self._parent)
+
+    def __contains__(self, v):
+        return v in self._parent
+
+    def __eq__(self, other):
+        return isinstance(other, _InfiniteSet) and self._parent == other._parent
+
+    def __hash__(self):
+        return hash(self._parent)
+
+    def is_finite(self):
+        return False
+
+    def is_empty(self):
+        return False
+
+    def cardinality(self):
+        return _sa().Infinity
+
+    def __bool__(self):
+        return True
+
+    def __len__(self):
+        if self._parent is _sa().QQ:
+            raise TypeError("object of type 'Set_object_with_category' has no len()")
+        raise NotImplementedError("infinite set")
+
+    def list(self):
+        if self._parent is _sa().QQ:
+            raise AttributeError("set has no attribute 'list'")
+        raise NotImplementedError("cannot list an infinite set")
+
+    def __getitem__(self, k):
+        from _sage_enumerated import _IntegerRange
+        if self._parent is not _sa().ZZ and not isinstance(self._parent, _IntegerRange):
+            raise AttributeError("set has no attribute 'list'")
+        if isinstance(k, slice):
+            if k.stop is None or k.stop < 0 or (k.start is not None and k.start < 0):
+                raise NotImplementedError("cannot list an infinite set")
+            indices = range(k.start or 0, k.stop, 1 if k.step is None else k.step)
+            _admit_set(len(indices))
+            return [self[i] for i in indices]
+        k = _sa().ZZ(k)
+        if k < 0:
+            raise ValueError("infinite list")
+        if self._parent is _sa().ZZ:
+            return _Z((k + 1) // 2 if k % 2 else -(k // 2))
+        return self._parent.unrank(k)
 
 
 def Set(X=()):
-    """The finite set of the elements of X (a list, tuple, set or range).
+    """The set of the elements of X, kept lazy for an infinite parent.
 
     EXAMPLES::
 
@@ -1129,9 +1367,19 @@ def Set(X=()):
         sage: Set([])
         {}
     """
-    if isinstance(X, Set_object_enumerated):
+    if isinstance(X, (Set_object_enumerated, _InfiniteSet, _sa().Primes)):
         return X
-    return Set_object_enumerated(X)
+    if callable(getattr(X, "is_finite", None)) and not X.is_finite():
+        return _InfiniteSet(X)
+    # Enumerated families and products can be infinite even without
+    # is_finite(). Check before consuming their iterators.
+    from _sage_enumerated import _Product
+    if isinstance(X, (_IndexedFamily, _Product)):
+        n = X.cardinality()
+        if n is _sa().oo:
+            return _InfiniteSet(X)
+        _admit_set(int(n))
+    return Set_object_enumerated(() if X is None else X)
 
 
 class _IndexedFamily(_FiniteFamily):
@@ -1155,6 +1403,8 @@ class Subsets(_IndexedFamily):
     """
 
     def __init__(self, s, k=None, submultiset=False):
+        if isinstance(s, (_InfiniteSet, _sa().Primes)):
+            raise NotImplementedError("subsets of an infinite set are not implemented")
         if submultiset:
             raise NotImplementedError("Subsets(..., submultiset=True) is not implemented in sagebrush yet")
         self._k = None if k is None else _nonneg(k, "k")
@@ -1175,7 +1425,12 @@ class Subsets(_IndexedFamily):
         # An ordered input keeps first-occurrence order. Sort Python sets
         # because string hashing changes their order from run to run.
         if isinstance(s, (set, frozenset)):
-            s = _set(s)._sorted()
+            if all(isinstance(v, (int, Set_object_enumerated)) for v in s):
+                import sys
+                if hasattr(sys, "_sagebrush_heap_limit"):
+                    s = _members(_set_slots(s))
+            else:
+                s = _sorted_members(s)
         self._indices = {v: i for i, v in enumerate(dict.fromkeys(s))}
         self._elts = tuple(self._indices)
         self._n = len(self._elts)
@@ -1196,7 +1451,7 @@ class Subsets(_IndexedFamily):
         sizes = range(self._n + 1) if self._k is None else [self._k]
         for k in sizes:
             for c in _it.combinations(self._elts, k):
-                yield Set_object_enumerated(c)
+                yield Set_object_enumerated(c, _subset=True)
 
     def list(self):
         return list(self)
@@ -1218,7 +1473,7 @@ class Subsets(_IndexedFamily):
         return all(x in base for x in v)
 
     def __call__(self, v):
-        v = Set(v)
+        v = Set_object_enumerated(v, _subset=True)
         if v not in self:
             raise ValueError("%s not in %s" % (v, self))
         return v
@@ -1280,7 +1535,7 @@ class Subsets(_IndexedFamily):
             remainder -= _binom(lo, k)
             top = lo
             k -= 1
-        subset = Set(result)
+        subset = Set_object_enumerated(result, _subset=True)
         # String hashes are randomized. With an explicit enumeration, use
         # its order for a reproducible display of a subset of strings.
         if isinstance(self._elts, _IndexedFamily) and result and all(isinstance(x, str) for x in result):
@@ -1298,13 +1553,13 @@ class Subsets(_IndexedFamily):
         base = self._elts
         if isinstance(base, Subsets) and base._k is None:
             base = base._by_size()
-        return Set(_it.islice(base, start, stop))
+        return Set_object_enumerated(_it.islice(base, start, stop), _subset=True)
 
     def random_element(self):
         import random
         if self._k is None:
             _admit_depth(self._n & ~1023, "A random subset of %d elements" % self._n)
-            return Set(x for x in self._elts if random.getrandbits(1))
+            return Set_object_enumerated((x for x in self._elts if random.getrandbits(1)), _subset=True)
         if self._k > self._n:
             raise EmptySetError()
         return super().random_element()

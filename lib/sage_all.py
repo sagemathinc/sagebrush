@@ -5585,7 +5585,7 @@ def _has_sequence(v, depth=0, seen=()):
     # (a Sage sequence, one that prints one item per line, inside lists,
     # tuples and dict values: lib/_sage_ffmat_more.py's _Sequence marks
     # itself; a container inside itself is looked into once)
-    if getattr(v, "_display_as_list", False):
+    if type(v) in (set, frozenset) or getattr(v, "_display_as_list", False):
         return True
     if type(v) in (list, tuple, dict) and depth < 8 and id(v) not in seen:
         seen = seen + (id(v),)
@@ -5599,6 +5599,14 @@ def _pretty(v, indent, seen=()):
     # are one line each, else one item per line, indented by the nesting
     # depth; one inside itself as [...], (...) or {...}, as IPython shows it
     seq = getattr(v, "_display_as_list", False)
+    if type(v) in (set, frozenset) and v:
+        # Sage's prompt sorts Python sets, unlike print() and Sage Set.
+        try:
+            items = sorted(v)
+        except (TypeError, ArithmeticError):
+            items = sorted(v, key=str)
+        body = "{" + ", ".join(_pretty(x, indent + 1, seen) for x in items) + "}"
+        return "frozenset(" + body + ")" if type(v) is frozenset else body
     if seq or type(v) in (list, tuple, dict):
         o, c = ("(", ")") if type(v) is tuple else ("{", "}") if type(v) is dict else ("[", "]")
         if id(v) in seen:
