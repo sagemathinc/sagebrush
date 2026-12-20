@@ -61,13 +61,17 @@ test("signal review cases, including rank-deficient fits and the 0-D hypot diffe
 
 test("scipy.signal explicitly refuses unavailable methods and unstable coefficients", () => {
   assert.equal(py("-c", `
+import numpy as np
 from scipy import signal as s
 for call in (lambda: s.choose_conv_method([1], [1], measure=True),
              lambda: s.filtfilt([1.], [1.], [1.,2.], method="gust"),
              lambda: s.bessel(4,.2,output="zpk"),
              lambda: s.remez(31,[.05,.45],[1],type="hilbert"),
              lambda: s.savgol_filter([[0.,1.,2.],[3.,4.,5.]],3,1,axis=1),
-             lambda: s.savgol_coeffs(5,2,deriv=1,use="dot")):
+             lambda: s.savgol_coeffs(5,2,deriv=1,use="dot"),
+             # (SciPy 1.18.1's answer here depends on the BLAS build: 0.0218... or 0.0546...)
+             lambda: s.savgol_filter(np.ones(31),31,14,mode="nearest"),
+             lambda: s.savgol_coeffs(31,14)):
     try:
         call()
     except NotImplementedError as exc:
@@ -79,6 +83,8 @@ for call in (lambda: s.choose_conv_method([1], [1], measure=True),
     "remez with cancellation-sensitive taps is not in Sagebrush's scipy yet",
     "savgol_filter with cancellation at an interpolated edge is not in Sagebrush's scipy yet",
     "savgol_coeffs with a cancellation-sensitive derivative is not in Sagebrush's scipy yet",
+    "Savitzky-Golay with an ill-conditioned polynomial fit is not in Sagebrush's scipy yet",
+    "Savitzky-Golay with an ill-conditioned polynomial fit is not in Sagebrush's scipy yet",
   ].join("\n") + "\n");
 });
 

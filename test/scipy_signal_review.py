@@ -39,8 +39,6 @@ rows = [
     (12, 's.medfilt([1.,2.,3.,np.nan,5.,6.,7.],5)'),
     (13, 's.medfilt([1.,2.,3.],3.)'),
     (13, 's.medfilt([1.,2.,3.],[3,3])'),
-    (14, "s.savgol_filter(np.ones(31),31,14,mode='nearest')[0]"),
-    (14, 's.savgol_coeffs(31,14).sum()'),
     (15, 's.savgol_filter([1.,2.,4.],3,1,deriv=2)'),
     (16, 's.convolve2d([[True]],[[True]])'),
     (16, 's.correlate2d([[True]],[[True]])'),

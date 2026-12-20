@@ -60,10 +60,6 @@ array([1., 1., 2., 3., 5., 5., 5.])
 TypeError: 'numpy.float64' object cannot be interpreted as an integer
 >>> 13 s.medfilt([1.,2.,3.],[3,3])
 RuntimeError: sequence argument must have length equal to input rank
->>> 14 s.savgol_filter(np.ones(31),31,14,mode='nearest')[0]
-np.float64(0.021830676490968728)
->>> 14 s.savgol_coeffs(31,14).sum()
-np.float64(0.021830676490968728)
 >>> 15 s.savgol_filter([1.,2.,4.],3,1,deriv=2)
 array([0., 0., 0.])
 >>> 16 s.convolve2d([[True]],[[True]])
