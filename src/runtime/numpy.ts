@@ -8488,6 +8488,10 @@ newBuiltinModule("_numpy", (m) => {
   FI.$dict.set("__hash__", null);
   Ty.getset(A, "flat", (a: ArrayValue) => new FlatIter(a), (a: ArrayValue, v: any) => {
     if (a.ro) raise(T.ValueError, "array is read-only");
+    // Unlike flat[:], the property setter requests an F-contiguous source
+    // for an F-contiguous destination. Its copy matters when storage aliases.
+    if (anyArray(v) && v.dt === a.dt && fContig(a) && !fContig(v) &&
+        (v.data === a.data || (a instanceof NDArray && v.data.buffer === a.data.buffer))) v = cp(v);
     flatItems(new FlatIter(a), Obj.Ellipsis, v);
   });
   Ty.getset(A, "__array_priority__", () => 0);

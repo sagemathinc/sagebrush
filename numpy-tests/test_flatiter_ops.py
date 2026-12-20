@@ -25,6 +25,23 @@ show("array", lambda: np.array([x.flat, y.flat]))
 show("asarray", lambda: np.asarray([x.flat, y.flat]))
 
 
+def overlap(dtype):
+    a = np.arange(4).astype(dtype).reshape(2, 2)
+    a.T.flat = a
+    return a
+
+
+def reverse_rows():
+    a = np.arange(6).reshape(2, 3).T
+    a.flat = a[::-1]
+    return a
+
+
+for dtype in ("int64", "complex128", "<U3", object):
+    show("flat transpose", lambda: overlap(dtype))
+show("flat reverse rows", reverse_rows)
+
+
 def assign(a, f, k, v):
     f[k] = v
     return a.tolist(), f.index, f.coords
@@ -34,6 +51,14 @@ def store(a, f):
     out = np.empty(6, dtype=a.dtype)
     out[:] = f
     return out
+
+
+# Indexed writes and an already F-contiguous source still read live values.
+a = np.arange(4).reshape(2, 2)
+show("flat slice overlap", lambda: assign(a, a.T.flat, slice(None), a))
+a = np.arange(4).reshape(2, 2)
+a.T.flat = a[0]
+print("flat cycle overlap", a.tolist())
 
 
 def check(a, b):
