@@ -87,6 +87,9 @@ print(stats.gamma.numargs, stats.gamma.shapes)
 print(stats.gamma(1, scale=2.).stats(), stats.gamma(a=1, scale=2.).stats())
 rv = stats.gamma(1, scale=2.)
 print(rv.mean(), rv.std())
+print(stats.uniform(loc=[-1, 1], scale=[2, 4]).cdf([[0], [2]]))
+shifted = stats.gamma(a=[1, 4], loc=-1, scale=2)
+print(shifted.mean(), shifted.std(), shifted.moment(2))
 
 grid = np.arange(-10, 12)
 limits = grid - .5
@@ -114,6 +117,7 @@ check("hypergeometric pmf", hg.pmf(x), 1e-14)
 check("hypergeometric sf", hg.sf(x), 1e-14)
 for delta in (0, 1e-8, -1e-8):
     print(hg.ppf(prb + delta))
+print(stats.hypergeom(20, 7, 12, loc=2).isf([0, .25, .5, .75, 1]))
 
 # Count actual distribution instances within the implemented subset of SciPy.
 for cls, names in [(stats.rv_continuous, "cauchy chi2 expon f gamma levy norm t truncnorm uniform"),
