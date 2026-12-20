@@ -1,5 +1,5 @@
 # Generated from ../test_graph_methods.sage by Sage's preparser (run_cpython.py --regen).
-_sage_const_0 = Integer(0); _sage_const_3 = Integer(3); _sage_const_2 = Integer(2); _sage_const_5 = Integer(5); _sage_const_1 = Integer(1); _sage_const_4 = Integer(4); _sage_const_12 = Integer(12); _sage_const_9 = Integer(9); _sage_const_7 = Integer(7); _sage_const_10 = Integer(10); _sage_const_6 = Integer(6); _sage_const_0p25 = RealNumber('0.25'); _sage_const_2p0 = RealNumber('2.0')# Sage 10.10. Compare orbits as sets and check non-unique certificates.
+_sage_const_0 = Integer(0); _sage_const_3 = Integer(3); _sage_const_2 = Integer(2); _sage_const_5 = Integer(5); _sage_const_1 = Integer(1); _sage_const_4 = Integer(4); _sage_const_12 = Integer(12); _sage_const_9 = Integer(9); _sage_const_7 = Integer(7); _sage_const_10 = Integer(10); _sage_const_6 = Integer(6); _sage_const_0p25 = RealNumber('0.25'); _sage_const_2p0 = RealNumber('2.0'); _sage_const_8 = Integer(8)# Sage 10.10. Compare orbits as sets and check non-unique certificates.
 import sys
 sys.tracebacklimit = int(_sage_const_0 )
 
@@ -309,3 +309,65 @@ row("floyd-relax", lambda: W.eccentricity(algorithm='Floyd-Warshall-Python', by_
 row("partial-floyd", lambda: path3.eccentricity(_sage_const_0 , algorithm='Floyd-Warshall-Python'))
 row("cliques", lambda: path3.clique_number(cliques=[[_sage_const_0 ,_sage_const_1 ],[_sage_const_1 ,_sage_const_2 ]]))
 row("unused-cliques", lambda: path3.clique_number(cliques=[[_sage_const_0 ]]))
+
+# Loop permission and edge weights travel independently.
+wg = Graph([(_sage_const_0 ,_sage_const_1 ,_sage_const_5 )], loops=True, weighted=True)
+plain = Graph([(_sage_const_0 ,_sage_const_1 ,_sage_const_7 )], weighted=True)
+row("union-flags", lambda: [(g.laplacian_matrix()[_sage_const_0 ,_sage_const_0 ], exception_type(g.clique_number))
+                            for g in (wg + plain, plain.disjoint_union(wg), wg + T)])
+row("singleton-flags", lambda: (wg.subgraph(_sage_const_1 ).vertices(), exception_type(wg.subgraph(_sage_const_1 ).clique_number)))
+row("selected-flags", lambda: wg.subgraph(edges=[(_sage_const_1 ,_sage_const_0 )], edge_property=lambda e: e[_sage_const_0 ] == _sage_const_0 ).spanning_trees_count())
+
+def weighted_tours():
+    g = Graph([(_sage_const_0 ,_sage_const_1 ,_sage_const_2 ),(_sage_const_1 ,_sage_const_2 ,_sage_const_3 ),(_sage_const_2 ,_sage_const_0 ,_sage_const_4 )], loops=True, weighted=True)
+    h = g.hamiltonian_cycle()
+    g.add_edge(_sage_const_0 ,_sage_const_0 ,_sage_const_5 )
+    k = g.hamiltonian_cycle()
+    return h.spanning_trees_count(), exception_type(h.clique_number), k.spanning_trees_count(), k.clique_number()
+
+row("weighted-tours", weighted_tours)
+
+def tour_weights():
+    g = Graph([(_sage_const_0 ,_sage_const_1 ,_sage_const_2 ),(_sage_const_1 ,_sage_const_2 ,_sage_const_2 ),(_sage_const_2 ,_sage_const_3 ,_sage_const_2 ),(_sage_const_3 ,_sage_const_4 ,_sage_const_2 ),(_sage_const_4 ,_sage_const_0 ,_sage_const_2 ),(_sage_const_0 ,_sage_const_2 ,_sage_const_2 ),(_sage_const_0 ,_sage_const_3 ,_sage_const_2 )], weighted=True)
+    before = g.hamiltonian_cycle().laplacian_matrix()[_sage_const_0 ,_sage_const_0 ]
+    g.add_edge(_sage_const_1 ,_sage_const_3 ,_sage_const_2 )
+    return before, g.hamiltonian_cycle().laplacian_matrix()[_sage_const_0 ,_sage_const_0 ]
+
+row("tour-weights", tour_weights)
+row("generated-methods", lambda: sorted((g.size(), g.vertex_connectivity(), g.automorphism_group().order())
+                                         for g in graphs(_sage_const_3 )))
+row("filtered-methods", lambda: [g.automorphism_group().order() for g in graphs(_sage_const_4 , property=lambda g: g.size() == _sage_const_0 )])
+
+# The same labelled vertices may be enumerated in a different order.
+reordered = Graph([('b','c'),('b','a')]).automorphism_group()
+row("label-product", lambda: (letters.gen() * reordered.gen()).is_one())
+row("label-subgroup", lambda: sorted(letters.subgroup([letters.gen()]).orbit('a')))
+row("label-stabilizers", lambda: [reordered.stabilizer(v).order() for v in ['a','b','c']])
+
+def selector_calls(inplace):
+    g = Graph([(_sage_const_0 ,_sage_const_1 ,_sage_const_3 ),(_sage_const_1 ,_sage_const_2 ,_sage_const_7 ),(_sage_const_2 ,_sage_const_3 ,_sage_const_5 )], loops=True, weighted=True)
+    calls = []
+    h = g.subgraph(edges=[(_sage_const_1 ,_sage_const_0 ),(_sage_const_0 ,_sage_const_1 ,_sage_const_3 ),(_sage_const_2 ,_sage_const_1 ,_sage_const_8 )], inplace=inplace,
+                   edge_property=lambda e: calls.append(e) or True)
+    return calls, (g if inplace else h).edges(sort=True)
+
+row("selector-calls", lambda: [selector_calls(b) for b in [False,True]])
+
+def labelled_product():
+    other = Graph([('b','c'),('c','a')]).automorphism_group()
+    x, y = letters.gen(), other.gen()
+    p = x * y
+    return p.tuple(), p.parent().order(), exception_type(lambda: (y * x) * p)
+
+row("product-parent", labelled_product)
+row("point-labels", lambda: (letters.gen().cycle_string(),
+                            Graph([((_sage_const_0 ,_sage_const_1 ),(_sage_const_0 ,_sage_const_3 )),((_sage_const_0 ,_sage_const_3 ),(_sage_const_1 ,_sage_const_3 ))]).automorphism_group().gen().cycle_string()))
+
+def labelled_actions():
+    same_slots = Graph([('b','c'),('c','a')]).automorphism_group()
+    return [(letters == h, letters.is_subgroup(h), letters.gen() in h, h.gen() in letters)
+            for h in [same_slots, reordered, numeric]]
+
+row("label-actions", labelled_actions)
+row("missing-label-comparison", lambda: letters.gen() == numeric.gen())
+row("generator-choice", lambda: graphs.CompleteGraph(_sage_const_3 ).automorphism_group().gen())

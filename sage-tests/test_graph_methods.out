@@ -128,3 +128,19 @@ floyd-relax [5, 3, 5]
 partial-floyd ValueError algorithm 'Floyd-Warshall-Python' works only if all eccentricities are needed
 cliques 2
 unused-cliques 2
+union-flags [(5, 'ValueError'), (7, 'ValueError'), (1, 'ValueError')]
+singleton-flags ([1], 'ValueError')
+selected-flags 5
+weighted-tours (26, 'ValueError', 3, 3)
+tour-weights (4, 2)
+generated-methods [(0, 0, 6), (1, 0, 2), (2, 1, 2), (3, 2, 6)]
+filtered-methods [24]
+label-product True
+label-subgroup ['a', 'c']
+label-stabilizers [1, 2, 1]
+selector-calls [([(0, 1, 3)], [(0, 1, 3)]), ([(0, 1, 3), (1, 2, 7), (2, 3, 5)], [(0, 1, 3)])]
+product-parent (('c', 'a', 'b'), 2, 'ValueError')
+point-labels ("('a','c')", '((0,1),(1,3))')
+label-actions [(True, True, True, True), (False, True, True, True), (True, False, False, False)]
+missing-label-comparison KeyError 0
+generator-choice ValueError you must specify which generator you want

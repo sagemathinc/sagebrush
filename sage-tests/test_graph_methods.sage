@@ -308,3 +308,65 @@ row("floyd-relax", lambda: W.eccentricity(algorithm='Floyd-Warshall-Python', by_
 row("partial-floyd", lambda: path3.eccentricity(0, algorithm='Floyd-Warshall-Python'))
 row("cliques", lambda: path3.clique_number(cliques=[[0,1],[1,2]]))
 row("unused-cliques", lambda: path3.clique_number(cliques=[[0]]))
+
+# Loop permission and edge weights travel independently.
+wg = Graph([(0,1,5)], loops=True, weighted=True)
+plain = Graph([(0,1,7)], weighted=True)
+row("union-flags", lambda: [(g.laplacian_matrix()[0,0], exception_type(g.clique_number))
+                            for g in (wg + plain, plain.disjoint_union(wg), wg + T)])
+row("singleton-flags", lambda: (wg.subgraph(1).vertices(), exception_type(wg.subgraph(1).clique_number)))
+row("selected-flags", lambda: wg.subgraph(edges=[(1,0)], edge_property=lambda e: e[0] == 0).spanning_trees_count())
+
+def weighted_tours():
+    g = Graph([(0,1,2),(1,2,3),(2,0,4)], loops=True, weighted=True)
+    h = g.hamiltonian_cycle()
+    g.add_edge(0,0,5)
+    k = g.hamiltonian_cycle()
+    return h.spanning_trees_count(), exception_type(h.clique_number), k.spanning_trees_count(), k.clique_number()
+
+row("weighted-tours", weighted_tours)
+
+def tour_weights():
+    g = Graph([(0,1,2),(1,2,2),(2,3,2),(3,4,2),(4,0,2),(0,2,2),(0,3,2)], weighted=True)
+    before = g.hamiltonian_cycle().laplacian_matrix()[0,0]
+    g.add_edge(1,3,2)
+    return before, g.hamiltonian_cycle().laplacian_matrix()[0,0]
+
+row("tour-weights", tour_weights)
+row("generated-methods", lambda: sorted((g.size(), g.vertex_connectivity(), g.automorphism_group().order())
+                                         for g in graphs(3)))
+row("filtered-methods", lambda: [g.automorphism_group().order() for g in graphs(4, property=lambda g: g.size() == 0)])
+
+# The same labelled vertices may be enumerated in a different order.
+reordered = Graph([('b','c'),('b','a')]).automorphism_group()
+row("label-product", lambda: (letters.gen() * reordered.gen()).is_one())
+row("label-subgroup", lambda: sorted(letters.subgroup([letters.gen()]).orbit('a')))
+row("label-stabilizers", lambda: [reordered.stabilizer(v).order() for v in ['a','b','c']])
+
+def selector_calls(inplace):
+    g = Graph([(0,1,3),(1,2,7),(2,3,5)], loops=True, weighted=True)
+    calls = []
+    h = g.subgraph(edges=[(1,0),(0,1,3),(2,1,8)], inplace=inplace,
+                   edge_property=lambda e: calls.append(e) or True)
+    return calls, (g if inplace else h).edges(sort=True)
+
+row("selector-calls", lambda: [selector_calls(b) for b in [False,True]])
+
+def labelled_product():
+    other = Graph([('b','c'),('c','a')]).automorphism_group()
+    x, y = letters.gen(), other.gen()
+    p = x * y
+    return p.tuple(), p.parent().order(), exception_type(lambda: (y * x) * p)
+
+row("product-parent", labelled_product)
+row("point-labels", lambda: (letters.gen().cycle_string(),
+                            Graph([((0,1),(0,3)),((0,3),(1,3))]).automorphism_group().gen().cycle_string()))
+
+def labelled_actions():
+    same_slots = Graph([('b','c'),('c','a')]).automorphism_group()
+    return [(letters == h, letters.is_subgroup(h), letters.gen() in h, h.gen() in letters)
+            for h in [same_slots, reordered, numeric]]
+
+row("label-actions", labelled_actions)
+row("missing-label-comparison", lambda: letters.gen() == numeric.gen())
+row("generator-choice", lambda: graphs.CompleteGraph(3).automorphism_group().gen())

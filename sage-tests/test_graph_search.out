@@ -55,3 +55,36 @@ augment 2
 induced-minor ValueError
 product-edge (True, True, 1)
 empty-errors ('EmptySetError', True)
+mixed-relabel [(1, 2, 3)]
+mixed-tutte x
+mst-weighted 3
+mst-function 12
+mst-invalid ValueError
+mst-missing [(1, 2, 2), (2, 0, None)]
+weighted-unions [12, 12, 2]
+cycle-weights (3, [(0, 1, 10), (0, 2, 2), (1, 2, 1)])
+copy-weights (32, 32)
+single-string ['foo']
+single-number [1]
+single-tuple [(1, 2)]
+reversed 1
+selected-edges [(0, 1, 10)]
+prune ([0, 1], [0])
+prune-large ([0, 1], [0])
+prune-root 0
+mapped-bfs ['p', 'z', 'a']
+mapped-dfs ['p', 'a', 'z']
+negative-depth ValueError
+fractional-depth ValueError
+integral-depth [0, 1]
+repeat-start [0, 0, 1, 2, 3, 4]
+repeat-distances [(4, 0), (0, 0), (4, 0), (3, 1), (1, 1), (2, 2)]
+unused-edges []
+unused-in-list LookupError
+mixed-union TypeError
+complement-pos {0: (0.0, 1.0), 1: (-0.9510565163, 0.3090169944), 2: (-0.5877852523, -0.8090169944), 3: (0.5877852523, -0.8090169944), 4: (0.9510565163, 0.3090169944)}
+custom-pos {'p': (1, 2), 'z': (0, 0), 'a': (2, 0)}
+path-pos ({0: (0, 0), 1: (1, 0), 2: (2, 0), 3: (3, 0), 4: (4, 0)}, (-0.5406408175, 0.8412535328), (9, -1))
+Moore-pos (True, True)
+loop-pattern ValueError
+loop-host ValueError
