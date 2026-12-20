@@ -1992,7 +1992,15 @@ class ClassGroup:
         """
         return self._cyc
 
-    elementary_divisors = invariants
+    gens_orders = invariants
+
+    def elementary_divisors(self):
+        """Cyclic factors in divisibility order."""
+        return self._cyc[::-1]
+
+    def exponent(self):
+        """Least positive integer killing every class."""
+        return self._cyc[0] if self._cyc else 1
 
     def ngens(self):
         """The number of cyclic factors.
