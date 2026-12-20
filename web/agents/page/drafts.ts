@@ -1,0 +1,81 @@
+// The Agents page (web/agents/page.ts): the composer's drafts.
+import type { Thread } from "../../workspace/agent-chat/events";
+import { current, state } from "./session";
+import { STORE, dictation, draftOf, editor, setDraftOf } from "./state";
+
+// The composer's draft, by chat, in this browser (as CoCalc keeps one, #1615): kept as it is typed, back when its chat is
+// shown again (after another chat, Files or a reload), gone once sent. One localStorage record; each chat's draft is
+// written alone into the record as read then, so another tab's drafts of other chats stay. Bounded, so the chats' own
+// record has room: a draft over DRAFT_MAX isn't kept, a chat no longer stored loses its draft, and over DRAFTS_MAX in
+// all the other chats' longest drafts go first, whether written before or waiting now. Both are measured as stored
+// (JSON, its escapes counted). Best effort: storage that is full or unavailable keeps nothing new.
+const DRAFTS = "sagebrush-agents-drafts-v1";
+const DRAFT_MAX = 64 * 1024;
+const DRAFTS_MAX = 512 * 1024;
+export function readDrafts(): Record<string, string> {
+  const d: Record<string, string> = Object.create(null);
+  try {
+    const v = JSON.parse(localStorage.getItem(DRAFTS) ?? "{}");
+    if (v && typeof v === "object" && !Array.isArray(v)) for (const [k, t] of Object.entries(v)) if (typeof t === "string") d[k] = t;
+  } catch {}
+  return d;
+}
+// (drafts not written yet: a refused write keeps them here, so a chat shows its own again and the next write retries)
+export const draftsPending = new Map<string, string>();
+let draftTimer = 0;
+export function flushDrafts() {
+  clearTimeout(draftTimer);
+  draftTimer = 0;
+  if (!draftsPending.size) return;
+  const d = readDrafts();
+  for (const [id, t] of draftsPending) {
+    if (!t.trim()) delete d[id];
+    else if (JSON.stringify(t).length <= DRAFT_MAX) d[id] = t;
+    // (over the limit: the last copy within it stays)
+  }
+  // (the chats as stored (another tab's newer ones too), and this tab's)
+  let stored: Set<string> | null = null;
+  let record: { threads: Thread[] } | null = null;
+  try {
+    const v = JSON.parse(localStorage.getItem(STORE) ?? "null");
+    if (v && Array.isArray(v.threads)) record = v;
+    stored = new Set(record ? record.threads.map((t) => t?.id) : []);
+  } catch {}
+  // (a chat with a draft is stored too: a first visit's chat isn't until something happens in it, and its draft would
+  //  come back to no chat. Added to the record as stored, not this tab's chats written over it, which would undo
+  //  another tab's newer)
+  const missing = stored ? state.threads.filter((t) => draftsPending.has(t.id) && !stored!.has(t.id)) : [];
+  if (missing.length) {
+    try {
+      // (and the chat shown here as the one shown: the person is in this tab; the record's own would undo a switch
+      //  whose save comes before this write)
+      localStorage.setItem(STORE, JSON.stringify(record ? { ...record, threads: [...record.threads, ...missing], current: state.current } : state));
+      for (const t of missing) stored!.add(t.id);
+    } catch {}
+  }
+  if (stored) for (const id of Object.keys(d)) if (!stored.has(id) && !state.threads.some((t) => t.id === id)) delete d[id];
+  // (the composer's chat keeps its draft (at most DRAFT_MAX, well under DRAFTS_MAX); the others longest first, then by
+  //  id, so the same drafts always go)
+  const others = Object.keys(d)
+    .filter((id) => id !== draftOf)
+    .sort((a, b) => d[b].length - d[a].length || (a < b ? -1 : a > b ? 1 : 0));
+  while (others.length && JSON.stringify(d).length > DRAFTS_MAX) delete d[others.shift()!];
+  try {
+    localStorage.setItem(DRAFTS, JSON.stringify(d));
+    draftsPending.clear();
+  } catch {} // (refused: still waiting, in draftsPending, written with the next draft's write)
+}
+export function putDraft(id: string, text: string, now = false) {
+  draftsPending.set(id, text);
+  if (now) return flushDrafts();
+  clearTimeout(draftTimer);
+  draftTimer = window.setTimeout(flushDrafts, 300);
+}
+/** The chat shown's draft in the composer, when another chat's was there. */
+export function showDraft() {
+  const id = current().id;
+  if (draftOf === null || draftOf === id) return;
+  dictation.finish(); // (dictating belongs to the chat it started in: it stops, its words in that chat's draft)
+  setDraftOf(id);
+  editor.value = draftsPending.get(id) ?? readDrafts()[id] ?? "";
+}
