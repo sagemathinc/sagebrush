@@ -1167,7 +1167,16 @@ class AlgebraicNumber:
         return hash(tuple(self._minpoly_coeffs()))
 
     def _cmp(self, o):
-        """-1, 0, 1: by real part, then imaginary part (as Sage orders QQbar)."""
+        """-1, 0, 1: by real part, then imaginary part (as Sage orders QQbar).
+
+        EXAMPLES::
+
+            sage: bool(AA(1) >= 1^I), bool(QQbar(1) < 1^I)
+            (True, False)
+        """
+        from _sage_expr import Expression
+        if isinstance(o, Expression) and o._unit_power():
+            o = 1
         o = self._coerce(o)
         if o is None:
             raise TypeError("cannot compare")

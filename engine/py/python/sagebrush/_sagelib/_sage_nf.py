@@ -296,6 +296,8 @@ class NumberField_absolute(_ParentMethods):
         """
         if isinstance(x, NumberFieldElement):
             if x._K is not self:
+                if self._same_embedded_root(x._K):
+                    return self._from_model(x._c)
                 # (a conversion, not a coercion, as Sage: an element of another
                 # field converts when it is rational, through Q's inclusion in
                 # every field; otherwise no natural embedding is chosen.  The
@@ -322,10 +324,23 @@ class NumberField_absolute(_ParentMethods):
             return c if c._K is self else self(c._rational_())
         return self._element_class(self, [_real_to_q(x)] + [_F(0)] * (self._n - 1))
 
+    def _same_embedded_root(self, other):
+        # Real and complex targets give distinct parents, but coordinates
+        # in the same generator carry across unchanged in both directions.
+        if self._uf != other._uf or self._name != other._name or type(self) is not type(other):
+            return False
+        a, ac, symbolic = _embedding_key(self)
+        b, bc, other_symbolic = _embedding_key(other)
+        if ac == bc or symbolic or other_symbolic or not a or not b:
+            return False
+        if hasattr(self, "_embedded_gen") and hasattr(other, "_embedded_gen"):
+            return self._embedded_gen == other._embedded_gen
+        # For x^2 - D, the sign alone identifies the chosen square root.
+        return len(self._uf) == 3 and self._uf[1:] == (0, 1) and a.startswith("-") == b.startswith("-")
+
     def has_coerce_map_from(self, S):
-        """Whether there is a canonical map from S: the field itself, ZZ and QQ
-        (and their Python types); not another number field, whose elements
-        convert (K(x), when rational) but don't coerce, as in Sage.
+        """Whether S maps canonically into this field, including a copy
+        of the same embedded field with a different target.
 
         EXAMPLES::
 
@@ -337,7 +352,9 @@ class NumberField_absolute(_ParentMethods):
         sa = _sa()
         if S is self or S is sa.ZZ or S is sa.QQ or S is int:
             return True
-        if isinstance(S, NumberField_absolute) or S in (bool, float, complex, _F):
+        if isinstance(S, NumberField_absolute):
+            return self._same_embedded_root(S)
+        if S in (bool, float, complex, _F):
             return False
         # (no inexact parent, real or complex, and neither QQbar nor AA, maps
         # into a number field, embedded or not)
@@ -351,11 +368,10 @@ class NumberField_absolute(_ParentMethods):
 
     def coerce(self, x):
         """x by the canonical map into this field: an element of the field, an
-        integer or a rational; an element of another number field is refused
-        (K(x) converts it when it is rational), as in Sage."""
+        integer or a rational, or matching embedded coordinates."""
         if isinstance(x, NumberFieldElement):
-            if x._K is self:
-                return x
+            if x._K is self or self._same_embedded_root(x._K):
+                return self(x)
             raise TypeError("no canonical coercion from %s to %s" % (x._K, self))
         sa = _sa()
         par = None
@@ -401,7 +417,7 @@ class NumberField_absolute(_ParentMethods):
         return hash((self._uf, self._name, _embedding_key(self), getattr(self, "_cyclotomic_order", None)))
 
     def __contains__(self, x):
-        return isinstance(x, NumberFieldElement) and x._K is self
+        return isinstance(x, NumberFieldElement) and (x._K is self or self._same_embedded_root(x._K))
 
     def _latex_(self):
         """LaTeX, as Sage writes it.
@@ -1291,7 +1307,7 @@ class NumberFieldElement:
         # polynomial is not implicitly a field element. Explicit K(x^2)
         # conversion is allowed, but equality must preserve matching hashes.
         if isinstance(other, NumberFieldElement):
-            if other._K is self._K or other._K == self._K:
+            if other._K is self._K or other._K == self._K or self._K._same_embedded_root(other._K):
                 return other._c == self._c
             # in different fields only rational numbers compare, as the
             # rationals they are (K(1) == 1 == L(1); hashes agree)
@@ -1317,6 +1333,8 @@ class NumberFieldElement:
     def _coerce(self, other):
         if isinstance(other, NumberFieldElement):
             if other._K is not self._K:
+                if self._K._same_embedded_root(other._K):
+                    return self._K._from_model(other._c)
                 raise TypeError("no coercion between different number fields")
             return other
         if _is_nf_polynomial(other):
@@ -2126,6 +2144,10 @@ def NumberField(polynomial, name=None, names=None, **kwds):
         (-1/3, [3/2*b + 1/2, 3*b], -3)
         sage: NumberField(x^2 + 5, 'b')
         Number Field in b with defining polynomial x^2 + 5
+        sage: K = NumberField(x^2-x-1, 't', embedding=1.6)
+        sage: L = NumberField(x^2-x-1, 't', embedding=CC(1.6))
+        sage: K == L, K.gen() == L.gen(), L.gen() - K.gen()
+        (False, True, 0)
         sage: AA(0) + NumberField(x^2-x-1, 'a', embedding=1.6).gen()
         1.618033988749895?
         sage: NumberField([x^2 - 2, x^2 - 3], 'a')  # sagebrush only

@@ -223,3 +223,28 @@ for bits in (53, 80):
 check(lambda: (CC(2^1100)+CDF(1), CC(1)*ComplexField(80)(2^-1100)))
 check(lambda: (CDF(2)*RealField(20)(1), RealField(20)(1)-CDF(2)))
 check(lambda: (N(arccosh(1+2^-53)), N(arccosh(-1-2^-53))))
+
+# 21. Simplified compositions bypass the real domain check on arccosh.
+for bits in (53, 80):
+    check(lambda: (N(cosh(arccosh(1/2)), bits), N(cosh(arccosh(pi/4)) + 1, bits)))
+    check(lambda: (N(exp(arccosh(1/2)), bits), N(e^(-arccosh(2/3)), bits)))
+    check(lambda: (N(sinh(arccosh(1/2)), bits).imag(), N(tanh(arccosh(1/2)), bits).imag()))
+    check(lambda: (N(exp(2*arccosh(1/2)), bits), N(exp(arccosh(1/2)+1), bits)))
+check(lambda: N(exp(pi*arccosh(1/2)), 80))
+
+# 22. Gaussian powers of one stay symbolic but compare by value.
+check(lambda: (1^I, parent(1^I), bool(1^I == 1), bool(1^I != 1)))
+check(lambda: (bool(1 == QQ(1)^(-I)), bool(1 != (I^0)^(1+I)), bool(1^I == 1^(I/2))))
+check(lambda: (bool(1^I <= 1), bool(AA(1) >= 1^I), bool(1^I == QQbar(1)), bool(CC(1) == 1^I), bool(1^I > QQbar(I)), bool(QQbar(I) < 1^I)))
+
+# 23. One root in different embedding targets, in both orders.
+K = QuadraticField(2, 'a')
+L = QuadraticField(2, 'a', embedding=CC(sqrt(2)))
+check(lambda: (K == L, K.gen() == L.gen(), L.gen() != K.gen(), K.gen() == -L.gen()))
+check(lambda: (K.has_coerce_map_from(L), L.has_coerce_map_from(K), K(L.gen()), L.coerce(K.gen())))
+check(lambda: (K.gen()+L.gen(), L.gen()-K.gen(), K.gen()*L.gen(), L.gen()/K.gen()))
+for hint in (1.6, -0.6):
+    K = NumberField(x^2-x-1, 't', embedding=hint)
+    L = NumberField(x^2-x-1, 't', embedding=CC(hint))
+    check(lambda: (K.gen() == L.gen(), L.gen() == K.gen(), 2*K.gen()+1 != 2*L.gen()+1))
+check(lambda: NumberField(x^3-2, 'u', embedding=QQbar(1)).gen() == NumberField(x^3-2, 'u', embedding=AA(1)).gen())

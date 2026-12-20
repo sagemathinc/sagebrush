@@ -5626,6 +5626,45 @@ _X_FUNS = {"sqrt": "_x_sqrt", "exp": "_x_exp", "log": "_x_log", "sin": "_x_sin",
 _NO_X_FUNS = ("tan", "cot", "sec", "csc", "sinh", "cosh", "tanh", "coth", "sech", "csch")
 
 
+def _acosh_composition(op):
+    """Reduce inverse pairs before probing the real domain of arccosh."""
+    from _sage_expr import _bare
+    scale = None
+    if op[0] in ("fun:cosh", "fun:sinh", "fun:tanh"):
+        inner = op[1]
+    elif op[0] == "pow" and op[1] == "ce":
+        inner = op[2]
+        if inner.startswith("M"):
+            # exp(c*acosh(u)) reduces to (u + sqrt(u^2 - 1))^c.
+            factors = _bare(inner)._op()[1:]
+            roots = [t for t in factors if t.startswith("F7:arccosh1{")]
+            if len(roots) != 1:
+                return None
+            inner = roots[0]
+            scale = 1
+            for t in factors:
+                if t != inner:
+                    scale *= _bare(t)
+        elif not inner.startswith("F7:arccosh1{n"):
+            # A bare exp(acosh(u)) only simplifies for numeric u.
+            return None
+    else:
+        return None
+    if not inner.startswith("F7:arccosh1{"):
+        return None
+    u = _bare(_bare(inner)._op()[1])
+    if u._s.startswith(("n-", "n0/")):
+        # Negative rationals already denote I*pi - acosh(-u), zero I*pi/2.
+        return None
+    if op[0] == "fun:cosh":
+        return u
+    if op[0] == "pow":
+        value = u + (u**2 - 1).sqrt()
+        return value if scale is None else value ** scale
+    value = (u - 1).sqrt() * (u + 1).sqrt()
+    return value if op[0] == "fun:sinh" else value / u
+
+
 def _ev(s, R, prec, endpoints=None):
     import _sage_expr
     e = _sage_expr._bare(s)
@@ -5668,6 +5707,10 @@ def _ev(s, R, prec, endpoints=None):
             return RealNumberMP(R, 0, 0, "+inf" if name == "+" else "-inf")
         f = {"pi": "p"}.get(name)
         raise TypeError("cannot evaluate the constant %r" % name)
+    if endpoints is not None and "F7:arccosh1{" in s:
+        reduced = _acosh_composition(op)
+        if reduced is not None:
+            return _ev(reduced._s, R, prec, endpoints)
     args = []
     deferred = None
     for t in op[1:]:
@@ -5958,6 +6001,10 @@ def N(x, prec=None, digits=None):
     EXAMPLES::
 
         sage: from _sage_real import N as _N  # sagebrush only
+        sage: _N(cosh(arccosh(1/2)), 80)  # sagebrush only
+        0.50000000000000000000000
+        sage: _N(exp(arccosh(1/2)))  # sagebrush only
+        0.500000000000000 + 0.866025403784439*I
         sage: _N(pi, digits=30)  # sagebrush only
         3.14159265358979323846264338328
     """

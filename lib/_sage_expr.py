@@ -1008,6 +1008,11 @@ class Expression:
         return SR_parent
 
     # --- arithmetic
+    def _unit_power(self):
+        # An exact Gaussian exponent leaves the power unevaluated in SR.
+        # Keep its operands for display, but decide relations using one.
+        return self._s.startswith("P{n1/1;}{z")
+
     def _gaussian_parts(self):
         parts = self._s[1:-1].split(";")
         return _Fraction(parts[0]), _Fraction(parts[1]) if len(parts) == 2 else _Fraction(0)
@@ -1186,7 +1191,8 @@ class Expression:
                 return cmp(other.parent()(self), other)
             if _exp_in_own_field(other):
                 return cmp(*self._gaussian_pair(other))
-        if op not in ("==", "!=") and _algebraic(other) and (not other._is_real() or _nonreal_algebraic(self)):
+        if op not in ("==", "!=") and _algebraic(other) and not self._unit_power() and (
+                not other._is_real() or _nonreal_algebraic(self)):
             # (an order with a non-real element of QQbar, on either side, is
             # QQbar's own, as before it converted: SR(2) > QQbar(I) and
             # SR(I) < QQbar(2) are True, as in Sage)
@@ -1332,12 +1338,19 @@ class Expression:
             sage: bool(x^2 - 1 == (x - 1)*(x + 1)), bool(x < x + 1), bool(x == 1)
             (True, True, False)
 
+            sage: parent(1^I), bool(1^I == 1), bool(1 != 1^I)
+            (Symbolic Ring, True, False)
+
         A relation with an infinity: see _infinite_relation.
         """
         op = self._op()
         if op[0].startswith("rel:"):
             kind = _relop(op[0][4:])
             a, b = Expression(op[1]), Expression(op[2])
+            if a._unit_power():
+                a = Expression("n1/1;")
+            if b._unit_power():
+                b = Expression("n1/1;")
             inf = _infinite_relation(kind, a, b)
             if inf is not None:
                 return inf

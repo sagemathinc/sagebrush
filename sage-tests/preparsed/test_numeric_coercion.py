@@ -224,3 +224,28 @@ for bits in (_sage_const_53 , _sage_const_80 ):
 check(lambda: (CC(_sage_const_2 **_sage_const_1100 )+CDF(_sage_const_1 ), CC(_sage_const_1 )*ComplexField(_sage_const_80 )(_sage_const_2 **-_sage_const_1100 )))
 check(lambda: (CDF(_sage_const_2 )*RealField(_sage_const_20 )(_sage_const_1 ), RealField(_sage_const_20 )(_sage_const_1 )-CDF(_sage_const_2 )))
 check(lambda: (N(arccosh(_sage_const_1 +_sage_const_2 **-_sage_const_53 )), N(arccosh(-_sage_const_1 -_sage_const_2 **-_sage_const_53 ))))
+
+# 21. Simplified compositions bypass the real domain check on arccosh.
+for bits in (_sage_const_53 , _sage_const_80 ):
+    check(lambda: (N(cosh(arccosh(_sage_const_1 /_sage_const_2 )), bits), N(cosh(arccosh(pi/_sage_const_4 )) + _sage_const_1 , bits)))
+    check(lambda: (N(exp(arccosh(_sage_const_1 /_sage_const_2 )), bits), N(e**(-arccosh(_sage_const_2 /_sage_const_3 )), bits)))
+    check(lambda: (N(sinh(arccosh(_sage_const_1 /_sage_const_2 )), bits).imag(), N(tanh(arccosh(_sage_const_1 /_sage_const_2 )), bits).imag()))
+    check(lambda: (N(exp(_sage_const_2 *arccosh(_sage_const_1 /_sage_const_2 )), bits), N(exp(arccosh(_sage_const_1 /_sage_const_2 )+_sage_const_1 ), bits)))
+check(lambda: N(exp(pi*arccosh(_sage_const_1 /_sage_const_2 )), _sage_const_80 ))
+
+# 22. Gaussian powers of one stay symbolic but compare by value.
+check(lambda: (_sage_const_1 **I, parent(_sage_const_1 **I), bool(_sage_const_1 **I == _sage_const_1 ), bool(_sage_const_1 **I != _sage_const_1 )))
+check(lambda: (bool(_sage_const_1  == QQ(_sage_const_1 )**(-I)), bool(_sage_const_1  != (I**_sage_const_0 )**(_sage_const_1 +I)), bool(_sage_const_1 **I == _sage_const_1 **(I/_sage_const_2 ))))
+check(lambda: (bool(_sage_const_1 **I <= _sage_const_1 ), bool(AA(_sage_const_1 ) >= _sage_const_1 **I), bool(_sage_const_1 **I == QQbar(_sage_const_1 )), bool(CC(_sage_const_1 ) == _sage_const_1 **I), bool(_sage_const_1 **I > QQbar(I)), bool(QQbar(I) < _sage_const_1 **I)))
+
+# 23. One root in different embedding targets, in both orders.
+K = QuadraticField(_sage_const_2 , 'a')
+L = QuadraticField(_sage_const_2 , 'a', embedding=CC(sqrt(_sage_const_2 )))
+check(lambda: (K == L, K.gen() == L.gen(), L.gen() != K.gen(), K.gen() == -L.gen()))
+check(lambda: (K.has_coerce_map_from(L), L.has_coerce_map_from(K), K(L.gen()), L.coerce(K.gen())))
+check(lambda: (K.gen()+L.gen(), L.gen()-K.gen(), K.gen()*L.gen(), L.gen()/K.gen()))
+for hint in (_sage_const_1p6 , -_sage_const_0p6 ):
+    K = NumberField(x**_sage_const_2 -x-_sage_const_1 , 't', embedding=hint)
+    L = NumberField(x**_sage_const_2 -x-_sage_const_1 , 't', embedding=CC(hint))
+    check(lambda: (K.gen() == L.gen(), L.gen() == K.gen(), _sage_const_2 *K.gen()+_sage_const_1  != _sage_const_2 *L.gen()+_sage_const_1 ))
+check(lambda: NumberField(x**_sage_const_3 -_sage_const_2 , 'u', embedding=QQbar(_sage_const_1 )).gen() == NumberField(x**_sage_const_3 -_sage_const_2 , 'u', embedding=AA(_sage_const_1 )).gen())
