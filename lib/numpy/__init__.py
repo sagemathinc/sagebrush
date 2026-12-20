@@ -3652,27 +3652,28 @@ def _var0(a, axis=None, dtype=None, out=None, ddof=0, keepdims=_NoValue, *, wher
         a = asarray(a)
     if out is not None:
         _high_out(out)
+    n = None
     if mean is None:
         if where is True:
-            _count(a, axis)  # (the axis first, as NumPy's _var: a 0-d operand's 0 its AxisError)
-            out = _reduction_out("add", a, axis, keepdims, out)  # (a given mean's broadcast decides out's shape)
+            n = _count(a, axis)  # (the axis first, as NumPy's _var: a 0-d operand's 0 its AxisError)
+            if out is not None:
+                out = _reduction_out("add", a, axis, keepdims, out)  # (a given mean's broadcast decides out's shape)
         # (with a mask, as NumPy's _var, out is checked by the last sum only: after the count and the mean have taken
         # the mask, so an __array__ mask is called as often and its errors come in NumPy's order, #3941)
     if where is not True or mean is not None or dtype is not None or out is not None:
         # (a dtype computes in it, as NumPy's _var (B74): int16 var of [0, 2, 3] is int16(2); out holds the sum, then
         # the quotient: [0., 20.] into int8 is -56 / 2)
         return _var(a, axis, dtype, out, ddof, keepdims, where, mean)
-    n = _count(a, axis)
     if dtype is None and a.dtype.kind in "biu":
         dtype = float64
     arrmean = asarray(_np.sum(a, axis, True, dtype)) / n
     if axis is None and dtype is None and not keepdims:
         r = _np.sqdev_sum(a, arrmean.ravel()[0])  # no temporaries, the same bits
         if r is not None:
-            return _out(float64(r) / _builtins.max(n - ddof, 0), out, "reduce")
+            return float64(r) / _builtins.max(n - ddof, 0)  # (out is None here)
     x = _sq_dev(a, arrmean, False)  # (laid out as NumPy lays them out, #2088)
     r = _np.sum(x, axis, keepdims, dtype)
-    return _out(r / _builtins.max(n - ddof, 0), out, "reduce")
+    return r / _builtins.max(n - ddof, 0)
 
 
 def var(a, axis=None, dtype=None, out=None, ddof=0, keepdims=_NoValue, *, where=_NoValue, mean=_NoValue,
@@ -4063,11 +4064,24 @@ def cumprod(a, axis=None, dtype=None, out=None):
 
 
 def cumulative_sum(a, axis=None, dtype=None, out=None):
-    # (the array's running sum: NumPy's cumulative_sum asks no operand's own method)
+    # (NumPy's: the array's running sum along axis, which an array of more than one dimension needs (its ValueError);
+    # no operand's own method is asked)
+    if axis is None:
+        a = atleast_1d(a)
+        if a.ndim >= 2:
+            raise ValueError("For arrays which have more than one dimension ``axis`` argument is required.")
+        axis = 0
     return _cumsum0(a, axis, dtype, out)
 
 
 def cumulative_prod(a, axis=None, dtype=None, out=None):
+    # (NumPy's: the array's running product along axis, which an array of more than one dimension needs (its ValueError);
+    # no operand's own method is asked)
+    if axis is None:
+        a = atleast_1d(a)
+        if a.ndim >= 2:
+            raise ValueError("For arrays which have more than one dimension ``axis`` argument is required.")
+        axis = 0
     return _cumprod0(a, axis, dtype, out)
 
 
