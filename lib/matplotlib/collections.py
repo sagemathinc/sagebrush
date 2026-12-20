@@ -57,7 +57,10 @@ class LineCollection(_LineCollection):
                 raise ValueError("Collections can only map rank 1 arrays")
             self.set_cmap(get_cmap(self.get_cmap()))
             norm = _norm_for(None, *self.get_clim())
-            finite = self._values[np.isfinite(self._values)]
+            self._mask = ~np.isfinite(self._values)
+            if hasattr(values, "mask"):
+                self._mask = self._mask | np.asarray(values.mask, dtype=bool)
+            finite = self._values[~self._mask]
             if self._values.size:
                 norm.autoscale_None(finite if finite.size else np.array([0.]))
             self._clim = (norm.vmin, norm.vmax)
@@ -72,17 +75,29 @@ class LineCollection(_LineCollection):
         from matplotlib.pyplot import _norm_for
         norm = _norm_for(None, *self.get_clim())
         values = self._values
+        if isinstance(self._alpha, np.ndarray):
+            if self._alpha.size != values.size:
+                raise ValueError(f"Data array shape, {values.shape} is incompatible with alpha array shape, "
+                                 f'{self._alpha.shape}. This can occur with the deprecated behavior of the "flat" '
+                                 'shading option, in which a row and/or column of the data array is dropped.')
+            self._alpha = self._alpha.reshape(values.shape)
         if values.size:
             # Invalid samples stay masked even for a constant color range.
             normalized = norm(values)
-            normalized[~np.isfinite(values)] = np.nan
-            self._c = self.get_cmap()(normalized)
+            normalized[self._mask] = np.nan
+            self._mapped_colors = self.get_cmap()(normalized, alpha=self._alpha)
         else:
-            self._c = np.empty((0, 4))
+            self._mapped_colors = np.empty((0, 4))
         self._paint()
 
     def get_array(self):
-        return getattr(self, "_values", None)
+        values = getattr(self, "_values", None)
+        if values is None or not self._mask.any():
+            return values
+        # Match MaskedArray.tolist() without putting None in the numeric data used for mapping.
+        out = values.astype(object)
+        out[self._mask] = None
+        return out
 
     def get_segments(self):
         """Each segment's points, those not finite left out, as matplotlib's."""

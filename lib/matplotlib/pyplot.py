@@ -258,6 +258,50 @@ def _parse_fmt(fmt):
     return color, marker, ls
 
 
+def _stem_format(fmt):
+    """A whole color takes precedence over format symbols, except for the reserved digits 0 and 1."""
+    if fmt not in ("0", "1"):
+        try:
+            return _to_rgba(fmt), None, None
+        except ValueError:
+            pass
+
+    def invalid(reason):
+        raise ValueError(f"{fmt!r} is not a valid format string ({reason})")
+
+    color = marker = style = None
+    i = 0
+    while i < len(fmt):
+        ch = fmt[i]
+        if ch in "-: ":
+            if style is not None:
+                invalid("two linestyle symbols")
+            style = fmt[i:i + 2] if fmt[i:i + 2] in ("--", "-.") else ch
+            i += len(style)
+            continue
+        if ch in _MARKERS or ch in "12348":
+            if marker is not None:
+                invalid("two marker symbols")
+            marker = ch
+        elif ch in "bgrcmykw":
+            if color is not None:
+                invalid("two color symbols")
+            color = ch
+        elif ch == "C":
+            cycle = _re.match(r"C[0-9]+", fmt[i:])
+            if not cycle:
+                invalid("'C' must be followed by a number")
+            color = _to_rgba(cycle.group())
+            i += len(cycle.group())
+            continue
+        else:
+            invalid(f"unrecognized character {ch!r}")
+        i += 1
+    if style is None and marker is None:
+        style = rcParams["lines.linestyle"]
+    return color, marker or "None", style or "None"
+
+
 def _step_expand(xs, ys, where):
     """the vertices a step line is drawn through: where 'post' each value holds until the next x, 'mid' from halfway
     to the previous x to halfway to the next, else ('pre') each value holds from the previous x"""
@@ -952,14 +996,14 @@ class _StemContainer(tuple):
         self = tuple.__new__(cls, (markerline, stemlines, baseline))
         self.markerline, self.stemlines, self.baseline = self
         self._prim = markerline._prim
-        self._prim.options["legend_role"] = "container"
+        self._prim.options["legend_role"] = "both"
         return self
 
     def get_label(self):
-        return self._prim.options.get("entry_label")
+        return self._prim.options.get("stem_label")
 
     def set_label(self, label):
-        self._prim.options["entry_label"] = None if label is None else str(label)
+        self._prim.options["stem_label"] = None if label is None else str(label)
 
 
 _StemContainer.__name__ = _StemContainer.__qualname__ = "StemContainer"
@@ -973,11 +1017,18 @@ class _LineCollection:
         self._prims, self._n, self._label = prims, n, label
         self.axes = None
         self._c, self._alpha, self._lw, self._ls, self._visible = rcParams["lines.color"], None, None, ["solid"], True
+        self._mapped_colors = None
+
+    def _color_rows(self):
+        # Mapped colors already include alpha, including the colormap's transparent bad color.
+        if self._mapped_colors is not None:
+            return self._mapped_colors.tolist()
+        return _rgba_array(self._c, self._alpha)
 
     def _paint(self):
         # (each segment the colors, widths and styles in turn; a named dash pattern rcParams', scaled by the width;
         # butt caps, as matplotlib's collections)
-        rows, lws = _rgba_array(self._c, self._alpha), self.get_linewidth()
+        rows, lws = self._color_rows(), self.get_linewidth()
         for i, p in enumerate(self._prims):
             css, a = _rgba_css(rows[i % len(rows)]) if rows else ("none", 0.0)
             lw, ls = float(lws[i % len(lws)]) * PT if len(lws) else 0.0, self._ls[i % len(self._ls)]
@@ -995,13 +1046,14 @@ class _LineCollection:
 
     def get_colors(self):
         import numpy as np
-        return np.array(_rgba_array(self._c, self._alpha), dtype=float).reshape(-1, 4)
+        return np.array(self._color_rows(), dtype=float).reshape(-1, 4)
 
     get_color = get_edgecolor = get_colors
 
     def set_color(self, c):
         _rgba_array(c)
         self._explicit_color = True
+        self._mapped_colors = None
         self._c = c
         self._paint()
 
@@ -1011,7 +1063,13 @@ class _LineCollection:
         return self._alpha
 
     def set_alpha(self, a):
-        self._alpha = _alpha_checked(a)
+        import numpy as np
+        a = _alpha_checked(a)
+        # Matplotlib compares a scalar with the previous alpha (ambiguous for a multi-element array).
+        if isinstance(self._alpha, np.ndarray) and self._alpha.size > 1 and not isinstance(a, np.ndarray):
+            raise ValueError("The truth value of an array with more than one element is ambiguous. Use a.any() or a.all()")
+        self._alpha = a
+        self._mapped_colors = None
         self._paint()
 
     def get_linewidth(self):
@@ -2098,6 +2156,10 @@ def _lim_result(log, given, kept, view):
 def _handle_prim(h):
     """The primitive a legend handle (what plot, bar, axhline... returned) draws; a patch not added to an Axes the
     shape it would draw, as matplotlib's legend takes it"""
+    if isinstance(h, _StemContainer):
+        p = _snapshot(h._prim)
+        p.options["entry_label"] = h.get_label()
+        return p
     if isinstance(h, ErrorbarContainer):
         h = h[0] if h[0] is not None else (h[2][0] if h[2] else None)
         p = getattr(h, "_prim", None)
@@ -5876,7 +5938,9 @@ class Axes:
             raise TypeError("stem() takes 1-3 positional arguments but %d were given" % (2 + len(args)))
         if isinstance(y, str):
             args, y = (y,), None
-        linefmt = kw.get("linefmt", args[0] if args else None)
+        linefmt = kw.get("linefmt")
+        if linefmt is None:
+            linefmt = args[0] if args else "C0-"
         if y is None:
             x, y = list(builtin_range(len(_list(x)))), x
         xs, ys = _list(x), _list(y)
@@ -5884,26 +5948,20 @@ class Axes:
         if orientation not in ("horizontal", "vertical"):
             raise ValueError("%r is not a valid value for orientation. Supported values are 'horizontal', 'vertical'" % orientation)
         horizontal = orientation == "horizontal"
-        line_color, _, style = _parse_fmt(linefmt or "C0-")
-        color = kw.get("color") or line_color or "C0"
+        line_color, _, style = _stem_format(linefmt)
+        color = kw.get("color") or line_color
         fmt = kw.get("markerfmt")
-        mc, marker, _ = _parse_fmt(fmt or "o")
-        if fmt is not None and not fmt.strip():
-            marker = "None"
+        mc, marker, ms = _stem_format("o" if fmt is None else " " if fmt == "" else fmt)
+        base = kw.get("basefmt")
+        bc, bm, bs = _stem_format("C3-" if base is None else base)
         bottom = kw.get("bottom", 0)
         draw = self.hlines if horizontal else self.vlines
-        stems = draw(xs, bottom, ys, colors=color, linestyles=style or "solid", label="_nolegend_")
+        stems = draw(xs, bottom, ys, colors=color, linestyles=style or rcParams["lines.linestyle"], label="_nolegend_")
         ends, level = [min(xs), max(xs)], [bottom, bottom]
         if horizontal:
             xs, ys, ends, level = ys, xs, level, ends
-        markers, = self.plot(xs, ys, marker=marker or "o", color=mc or color, linestyle="None", label="_nolegend_")
-        base = kw.get("basefmt")
-        if base is None:
-            baseline, = self.plot(ends, level, color=_to_rgba("C3"), linestyle="-", label="_nolegend_")
-        elif not base.strip():
-            baseline, = self.plot(ends, level, linestyle="None", marker="None", label="_nolegend_")
-        else:
-            baseline, = self.plot(ends, level, base, label="_nolegend_")
+        markers, = self.plot(xs, ys, marker=marker or "o", color=mc or color, linestyle=ms or "None", label="_nolegend_")
+        baseline, = self.plot(ends, level, color=bc, marker=bm, linestyle=bs or rcParams["lines.linestyle"], label="_nolegend_")
         label = kw.get("label")
         if not label:
             label = "_container%d" % sum(p.options.get("legend_role") in ("container", "both") for p in self._prims)
@@ -7201,6 +7259,8 @@ class Axes:
                     # (an errorbar's container: its own entry, apart from its data line's)
                     q = _eb_entry(p)
                     containers.append((q, q.options.get("label")))
+                elif "stem_label" in p.options:
+                    containers.append((p, p.options["stem_label"]))
                 else:
                     containers.append((p, p.options.get("entry_label", label) if role == "container" else None))
         return children + containers
