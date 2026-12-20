@@ -56,19 +56,121 @@ test("membership by value, distinct primes and non-monic integral bases", () => 
     "1\nRational Field\nfalse\n[ 2, 9, 2, 2 ]\n[ 1, -6 ]\n[ true, true ]\n[ 1, 18, 12 ]\n[ true, true, true ]\n");
 });
 
-test("Decomposition refuses unverified generators and ordering", () => {
-  // Magma 2.18-5 gives [5,0], [1,2] in the order basis and, above 23,
-  // [13,1,0] with e=2 before [20,1,0] with e=1.
+test("Decomposition norms, exponents and order coordinates (Magma 2.18-5)", () => {
+  // Print each row on one line, including every generator, in iteration order.
+  assert.equal(run(
+    "for f in [x^2-2,x^2-5,x^2+1,x^2+5,x^3-x-1,x^3-2,x^2+x+1] do",
+    "  O := MaximalOrder(NumberField(f));",
+    "  for p in [2,3,5,7,11,13,23,31] do",
+    "    D := Decomposition(O,p);",
+    "    rows := [<Norm(t[1]), t[2], [Eltseq(g) : g in Generators(t[1])]> : t in D];",
+    '    printf "%o p=%o: ", f, p; sep := "[ ";',
+    "    for t in rows do",
+    '      printf "%o<%o, %o, [ %o", sep, t[1], t[2], t[3][1];',
+    '      for i in [2..#t[3]] do printf ", %o", t[3][i]; end for;',
+    '      printf " ]>"; sep := ", ";',
+    "    end for;",
+    '    print " ]";',
+    "  end for;",
+    "end for;",
+  ), `x^2 - 2 p=2: [ <2, 2, [ [ 2, 0 ], [ 0, 1 ] ]> ]
+x^2 - 2 p=3: [ <9, 1, [ [ 3, 0 ] ]> ]
+x^2 - 2 p=5: [ <25, 1, [ [ 5, 0 ] ]> ]
+x^2 - 2 p=7: [ <7, 1, [ [ 7, 0 ], [ 3, 1 ] ]>, <7, 1, [ [ 7, 0 ], [ 4, 1 ] ]> ]
+x^2 - 2 p=11: [ <121, 1, [ [ 11, 0 ] ]> ]
+x^2 - 2 p=13: [ <169, 1, [ [ 13, 0 ] ]> ]
+x^2 - 2 p=23: [ <23, 1, [ [ 23, 0 ], [ 5, 1 ] ]>, <23, 1, [ [ 23, 0 ], [ 18, 1 ] ]> ]
+x^2 - 2 p=31: [ <31, 1, [ [ 31, 0 ], [ 8, 1 ] ]>, <31, 1, [ [ 31, 0 ], [ 23, 1 ] ]> ]
+x^2 - 5 p=2: [ <4, 1, [ [ 2, 0 ] ]> ]
+x^2 - 5 p=3: [ <9, 1, [ [ 3, 0 ] ]> ]
+x^2 - 5 p=5: [ <5, 2, [ [ 5, 0 ], [ 1, 2 ] ]> ]
+x^2 - 5 p=7: [ <49, 1, [ [ 7, 0 ] ]> ]
+x^2 - 5 p=11: [ <11, 1, [ [ 11, 0 ], [ 5, 2 ] ]>, <11, 1, [ [ 11, 0 ], [ 8, 2 ] ]> ]
+x^2 - 5 p=13: [ <169, 1, [ [ 13, 0 ] ]> ]
+x^2 - 5 p=23: [ <529, 1, [ [ 23, 0 ] ]> ]
+x^2 - 5 p=31: [ <31, 1, [ [ 31, 0 ], [ 7, 2 ] ]>, <31, 1, [ [ 31, 0 ], [ 26, 2 ] ]> ]
+x^2 + 1 p=2: [ <2, 2, [ [ 2, 0 ], [ 1, 1 ] ]> ]
+x^2 + 1 p=3: [ <9, 1, [ [ 3, 0 ] ]> ]
+x^2 + 1 p=5: [ <5, 1, [ [ 5, 0 ], [ 2, 1 ] ]>, <5, 1, [ [ 5, 0 ], [ 3, 1 ] ]> ]
+x^2 + 1 p=7: [ <49, 1, [ [ 7, 0 ] ]> ]
+x^2 + 1 p=11: [ <121, 1, [ [ 11, 0 ] ]> ]
+x^2 + 1 p=13: [ <13, 1, [ [ 13, 0 ], [ 5, 1 ] ]>, <13, 1, [ [ 13, 0 ], [ 8, 1 ] ]> ]
+x^2 + 1 p=23: [ <529, 1, [ [ 23, 0 ] ]> ]
+x^2 + 1 p=31: [ <961, 1, [ [ 31, 0 ] ]> ]
+x^2 + 5 p=2: [ <2, 2, [ [ 2, 0 ], [ 1, 1 ] ]> ]
+x^2 + 5 p=3: [ <3, 1, [ [ 3, 0 ], [ 1, 1 ] ]>, <3, 1, [ [ 3, 0 ], [ 5, 1 ] ]> ]
+x^2 + 5 p=5: [ <5, 2, [ [ 5, 0 ], [ 0, 1 ] ]> ]
+x^2 + 5 p=7: [ <7, 1, [ [ 7, 0 ], [ 3, 1 ] ]>, <7, 1, [ [ 7, 0 ], [ 4, 1 ] ]> ]
+x^2 + 5 p=11: [ <121, 1, [ [ 11, 0 ] ]> ]
+x^2 + 5 p=13: [ <169, 1, [ [ 13, 0 ] ]> ]
+x^2 + 5 p=23: [ <23, 1, [ [ 23, 0 ], [ 8, 1 ] ]>, <23, 1, [ [ 23, 0 ], [ 15, 1 ] ]> ]
+x^2 + 5 p=31: [ <961, 1, [ [ 31, 0 ] ]> ]
+x^3 - x - 1 p=2: [ <8, 1, [ [ 2, 0, 0 ] ]> ]
+x^3 - x - 1 p=3: [ <27, 1, [ [ 3, 0, 0 ] ]> ]
+x^3 - x - 1 p=5: [ <5, 1, [ [ 5, 0, 0 ], [ 8, 1, 0 ] ]>, <25, 1, [ [ 5, 0, 0 ], [ 3, 2, 1 ] ]> ]
+x^3 - x - 1 p=7: [ <7, 1, [ [ 7, 0, 0 ], [ 2, 1, 0 ] ]>, <49, 1, [ [ 7, 0, 0 ], [ 3, 5, 1 ] ]> ]
+x^3 - x - 1 p=11: [ <11, 1, [ [ 11, 0, 0 ], [ 16, 1, 0 ] ]>, <121, 1, [ [ 11, 0, 0 ], [ 2, 6, 1 ] ]> ]
+x^3 - x - 1 p=13: [ <2197, 1, [ [ 13, 0, 0 ] ]> ]
+x^3 - x - 1 p=23: [ <23, 2, [ [ 23, 0, 0 ], [ 13, 1, 0 ] ]>, <23, 1, [ [ 23, 0, 0 ], [ 20, 1, 0 ] ]> ]
+x^3 - x - 1 p=31: [ <29791, 1, [ [ 31, 0, 0 ] ]> ]
+x^3 - 2 p=2: [ <2, 3, [ [ 2, 0, 0 ], [ 0, 1, 0 ] ]> ]
+x^3 - 2 p=3: [ <3, 3, [ [ 3, 0, 0 ], [ 1, 1, 0 ] ]> ]
+x^3 - 2 p=5: [ <5, 1, [ [ 5, 0, 0 ], [ 2, 1, 0 ] ]>, <25, 1, [ [ 5, 0, 0 ], [ 4, 3, 1 ] ]> ]
+x^3 - 2 p=7: [ <343, 1, [ [ 7, 0, 0 ] ]> ]
+x^3 - 2 p=11: [ <11, 1, [ [ 11, 0, 0 ], [ 4, 1, 0 ] ]>, <121, 1, [ [ 11, 0, 0 ], [ 5, 7, 1 ] ]> ]
+x^3 - 2 p=13: [ <2197, 1, [ [ 13, 0, 0 ] ]> ]
+x^3 - 2 p=23: [ <23, 1, [ [ 23, 0, 0 ], [ 7, 1, 0 ] ]>, <529, 1, [ [ 23, 0, 0 ], [ 3, 16, 1 ] ]> ]
+x^3 - 2 p=31: [ <31, 1, [ [ 31, 0, 0 ], [ 11, 1, 0 ] ]>, <31, 1, [ [ 31, 0, 0 ], [ 24, 1, 0 ] ]>, <31, 1, [ [ 31, 0, 0 ], [ 27, 1, 0 ] ]> ]
+x^2 + x + 1 p=2: [ <4, 1, [ [ 2, 0 ] ]> ]
+x^2 + x + 1 p=3: [ <3, 2, [ [ 3, 0 ], [ 2, 1 ] ]> ]
+x^2 + x + 1 p=5: [ <25, 1, [ [ 5, 0 ] ]> ]
+x^2 + x + 1 p=7: [ <7, 1, [ [ 7, 0 ], [ 3, 1 ] ]>, <7, 1, [ [ 7, 0 ], [ 5, 1 ] ]> ]
+x^2 + x + 1 p=11: [ <121, 1, [ [ 11, 0 ] ]> ]
+x^2 + x + 1 p=13: [ <13, 1, [ [ 13, 0 ], [ 4, 1 ] ]>, <13, 1, [ [ 13, 0 ], [ 10, 1 ] ]> ]
+x^2 + x + 1 p=23: [ <529, 1, [ [ 23, 0 ] ]> ]
+x^2 + x + 1 p=31: [ <31, 1, [ [ 31, 0 ], [ 6, 1 ] ]>, <31, 1, [ [ 31, 0 ], [ 26, 1 ] ]> ]
+`);
+});
+
+test("Decomposition prints prime ideals in the named orders (Magma 2.18-5)", () => {
+  assert.equal(run(
+    "O := MaximalOrder(NumberField(x^2+5)); Decomposition(O,3);",
+    "O2 := MaximalOrder(NumberField(x^3-2)); Decomposition(O2,5);",
+  ), `[
+    <Prime Ideal of O
+    Two element generators:
+        [3, 0]
+        [1, 1], 1>,
+    <Prime Ideal of O
+    Two element generators:
+        [3, 0]
+        [5, 1], 1>
+]
+[
+    <Prime Ideal of O2
+    Two element generators:
+        [5, 0, 0]
+        [2, 1, 0], 1>,
+    <Prime Ideal of O2
+    Two element generators:
+        [5, 0, 0]
+        [4, 3, 1], 1>
+]
+`);
+});
+
+test("split prime indexing, identity and ramification survive generator formatting", () => {
   const out = run(
-    "Decomposition(MaximalOrder(NumberField(x^2-5)),5)[1][1];",
-    "Decomposition(MaximalOrder(NumberField(x^3-x-1)),23);",
-    "D := Decomposition(O,7); #D;",
-    "D[1];",
-    "for v in D do v[2]; end for;",
-    "D eq Decomposition(O,7);",
-  ).replace(/\s+/g, " ");
-  assert.match(out, /Runtime error in 'Decomposition': printing prime ideal generators is not supported yet/);
-  assert.equal(out.match(/Runtime error in 'Decomposition': the order of multiple primes is not supported yet/g)?.length, 4, out);
-  assert.ok(out.includes(" 2 >> D[1];"), out);
-  assert.doesNotMatch(out, /Two element generators/);
+    "D := Decomposition(O,7); I := D[1][1]; J := D[2][1];",
+    "I eq J; D eq Decomposition(O,7); #{I,J,Decomposition(O,7)[1][1]};",
+    "L<b> := NumberField(x^2-5); G := Generators(Decomposition(MaximalOrder(L),11)[1][1]);",
+    "Eltseq(G[2]); Eltseq(L!G[2]); [Norm(g) : g in G];",
+    "T := Decomposition(MaximalOrder(NumberField(x^3-x-1)),23);",
+    "[RamificationIndex(t[1]) : t in T];",
+    "A := MaximalOrder(NumberField(x^4+1)); S := Decomposition(A,17);",
+    "[#S,Norm(S[1][1]),RamificationIndex(S[1][1]),S[1][2]];",
+    "S[1][1];",
+  );
+  assert.equal(out.split("\n\n>>")[0], "false\ntrue\n2\n[ 5, 2 ]\n[ 4, 1 ]\n[ 121, 11 ]\n[ 2, 1 ]\n[ 4, 17, 1, 1 ]");
+  assert.match(out.replace(/\s+/g, " "), /Runtime error in 'Decomposition': prime ideal generators in fields of degree above three/);
 });

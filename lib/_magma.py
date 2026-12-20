@@ -6928,7 +6928,7 @@ def _str1(v, indent, col, tail):
         raise MagmaError("printing a tuple or record holding a matrix over a finite field is not supported yet")
     if isinstance(v, MRec):
         return v._str(indent, tail), True
-    if isinstance(v, _MFFMat):
+    if isinstance(v, (_MFFMat, _MPrime)):
         # (its rows under one another, at the indentation it is printed at)
         return ("\n" + " " * indent).join(repr(v).split("\n")) + tail, True
     if isinstance(v, (MTuple, MRec)) and any(isinstance(p, _MFFMat) for p in (v if isinstance(v, MTuple) else v.vals.values())):
@@ -6953,6 +6953,8 @@ def _multiline(v, depth=0):
     structures, a record with fields, a tuple holding one."""
     if depth > _PRINT_DEPTH_MAX:
         return False
+    if isinstance(v, _MPrime):
+        return True
     if isinstance(v, MRec):
         return any(n in v.vals for n in v.fmt.names)
     if isinstance(v, (MSeq, MSet)):
@@ -7762,8 +7764,10 @@ def _type_name(x):
         return "FldCyc"
     if isinstance(x, _MNumberField):
         return "FldQuad" if x._quadratic else "FldNum"
-    if isinstance(x, _MPrime) and x.place:
-        return "PlcNumElt"
+    if isinstance(x, _MPrime):
+        return "PlcNumElt" if x.place else "RngOrdIdl"
+    if isinstance(x, _MOrderElt):
+        return "RngOrdElt"
     if isinstance(x, _MOrder):
         return "RngQuad" if x.K._quadratic else "RngCyc" if isinstance(x.K, _MCycField) else "RngOrd"
     if isinstance(x, _MNFElt):
@@ -12700,6 +12704,8 @@ def Eltseq(x):
         if F.n == 1:
             return MSeq([x])
         return MSeq(_coefficient_list(x, "'Eltseq'"))
+    if isinstance(x, _MOrderElt):
+        return MSeq(x.coords, _ZZ)
     if isinstance(x, _MNFElt):
         # (its rational coefficients on 1, a, ..., a^(d-1), in the
         # rationals as Magma's)
@@ -13339,6 +13345,8 @@ class _MNumberField(_snf.NumberField_absolute):
         return _m_num(_sp.PolynomialRing_(_sp.QQ, "x")(self._zf).discriminant())
 
     def _magma_coerce(self, x):
+        if isinstance(x, _MOrderElt) and x.parent() is self:
+            return self._from_model(x._c)
         try:
             return self(x)
         except TypeError as e:
@@ -13378,6 +13386,17 @@ def _defining_poly_str(v, col, indent, tail):
 class _MOrder:
     def __init__(self, K):
         self.K = K
+        self._basis = None
+
+    def _integral_basis(self):
+        if self._basis is None:
+            basis = IntegralBasis(self.K)
+            if self.K.degree() == 2 and basis[1]._c[0]:
+                # The order uses (a - 1)/2 for x^2 - 5, whereas IntegralBasis
+                # gives (a + 1)/2. In particular a has coordinates [1, 2].
+                basis[1] = basis[1] - 1
+            self._basis = basis
+        return self._basis
 
     def _magma_contains(self, x):
         if x not in self.K:
@@ -13866,19 +13885,21 @@ def Signature(K):
     return _multi([r1, r2])
 
 
+def _lower_hnf(rows):
+    from _sagebrush_lib import nf as _nfm
+    rev = _nfm.hermite_form([list(reversed(r)) for r in rows])
+    return [list(reversed(r)) for r in reversed(rev)]
+
+
 def IntegralBasis(K):
     """Magma's integral basis: lower triangular over 1, a, a^2, ... (the
     denominators at the high powers)."""
     F = _field(K, "IntegralBasis")
     d = F._nfdata()
-    rows = d["basis"]
-    from _sagebrush_lib import nf as _nfm
-    rev = _nfm.hermite_form([list(reversed(r)) for r in rows])
-    rev = [list(reversed(r)) for r in rev]
-    rev.reverse()
+    rows = _lower_hnf(d["basis"])
     # The rows are on powers of the integral model generator, which
     # can be a multiple of the defining root for a non-monic polynomial.
-    return MSeq(F._from_model([_Fraction(c, d["den"]) for c in r]) for r in rev)
+    return MSeq(F._from_model([_Fraction(c, d["den"]) for c in r]) for r in rows)
 
 
 def ClassNumber(K):
@@ -13931,11 +13952,76 @@ def UnitRank(K):
     return _field(K, "UnitRank").unit_rank()
 
 
+class _MOrderElt(_MNFElt):
+    """Keep the order coordinates for Eltseq, the field value for arithmetic."""
+    __slots__ = ()
+
+    @property
+    def coords(self):
+        return _order_coords(self, self._magma_parent()._integral_basis())
+
+    def _magma_parent(self):
+        return self._K._maximal_order()
+
+    def __repr__(self):
+        return "[" + ", ".join(str(x) for x in self.coords) + "]"
+
+
+def _order_coords(x, basis):
+    # Back substitution in the lower triangular integral basis.
+    c = list(x._c)
+    for i in reversed(range(len(c))):
+        b = basis[i]._c
+        q = c[i] / b[i]
+        if q.denominator != 1:
+            raise MagmaError("the element is not integral", "'Eltseq'")
+        for j in range(i):
+            c[j] -= q * b[j]
+        c[i] = int(q)
+    return c
+
+
+def _prime_generator(P):
+    """Recover the monic residue factor from the ideal (p, pi), without
+    assuming the engine's pi is that factor or even on the order basis."""
+    basis = P._K._maximal_order()._integral_basis()
+    p, n = P._p, len(basis)
+    rows = [[p if i == j else 0 for j in range(n)] for i in range(n)]
+    rows.extend(_order_coords(P._pi * b, basis) for b in basis)
+    # The first unit pivot gives the least degree relation mod P. For
+    # residue degree two this gives the entire quadratic, not just a root.
+    rels = [r for i, r in enumerate(_lower_hnf(rows)) if r[i] == 1]
+    if len(rels) == 2:
+        # At an index prime neither row alone need separate the primes.
+        rels.append([a + b for a, b in zip(*rels)])
+    for r in rels:
+        # In a quadratic order of index m, lift in the defining root
+        # (coefficient m on w), unless p divides the index.
+        if n == 2:
+            m = basis[1]._c[1].denominator
+            if m % p:
+                r = [r[0] * m % p, m]
+        g = sum((a * b for a, b in zip(r, basis)), P._K(0))
+        # v_p(N(g)) = f iff v_P(g) = 1 and no other prime over p
+        # divides g. For a simple factor at most one lift fails mod P^2.
+        for shift in (0, p):
+            value = g + shift
+            if value.norm() % (P.norm() * p):
+                return _MOrderElt(P._K, value._c)
+    return None
+
+
 class _MPrime:
     """The prime of the order or the corresponding place of its field."""
 
     def __init__(self, P, place):
         self.P, self.place = P, place
+        self._second = _UNDEF
+
+    def _second_generator(self):
+        if self._second is _UNDEF:
+            self._second = _prime_generator(self.P)
+        return self._second
 
     def __eq__(self, other):
         return isinstance(other, _MPrime) and self.place == other.place and self.P == other.P
@@ -13946,9 +14032,23 @@ class _MPrime:
     def __repr__(self):
         if self.place:
             raise MagmaError("printing a number field place is not supported yet", "'Decomposition'")
-        # P's generators are field elements. Their power coordinates
-        # need not even generate P in the maximal order's basis.
-        raise MagmaError("printing prime ideal generators is not supported yet", "'Decomposition'")
+        O = self.P._K._maximal_order()
+        gens = self._generators()
+        head = "Principal Ideal" if len(gens) == 1 else "Two element generators"
+        return "Prime Ideal of %s\n%s:\n    %s" % (
+            _global_name(O) or repr(O), head, "\n    ".join(map(repr, gens)))
+
+    def _generators(self):
+        K, p = self.P._K, self.P._p
+        if K.degree() > 3:
+            raise MagmaError("prime ideal generators in fields of degree above three are not supported yet", "'Decomposition'")
+        first = _MOrderElt(K, K(p)._c)
+        if self.P.residue_class_degree() == K.degree():
+            return MSeq([first])
+        second = self._second_generator()
+        if second is None:
+            raise MagmaError("cannot verify the second prime ideal generator", "'Decomposition'")
+        return MSeq([first, second])
 
     def _magma_norm(self):
         if self.place:
@@ -13956,18 +14056,10 @@ class _MPrime:
         return self.P.norm()
 
 
-class _MSplitDecomposition:
-    """The count is independent of the unmodelled ordering of the primes."""
-    def __init__(self, count):
-        self.count = count
-
-    def _magma_card(self):
-        return self.count
-
-    def _refuse(self, *args):
-        raise MagmaError("the order of multiple primes is not supported yet", "'Decomposition'")
-
-    __repr__ = __iter__ = __eq__ = __hash__ = _magma_index = _refuse
+def RamificationIndex(P):
+    if isinstance(P, _MPrime):
+        return P.P.ramification_index()
+    raise _bad_types("RamificationIndex", (P,))
 
 
 def Decomposition(*args):
@@ -13983,10 +14075,19 @@ def Decomposition(*args):
         primes = F.primes_above(p)
     except ValueError as e:
         raise MagmaError(str(e), "'Decomposition'", True, _located("Decomposition"))
-    if len(primes) > 1:
-        return _MSplitDecomposition(len(primes))
     place = not isinstance(O, _MOrder)
-    return MSeq(MTuple([_MPrime(P, place), P.ramification_index()]) for P in primes)
+    ideals = [_MPrime(P, place) for P in primes]
+    # Only ties need generator coordinates. Keep the numerical data
+    # accessible even where printing the generators isn't modelled.
+    norms = [P.norm() for P in primes]
+
+    def key(I):
+        norm = I.P.norm()
+        g = I._second_generator() if norms.count(norm) > 1 else None
+        return norm, g.coords if g is not None else []
+
+    ideals.sort(key=key)
+    return MSeq(MTuple([I, I.P.ramification_index()]) for I in ideals)
 
 
 def Norm(x, sub=None):
@@ -14393,8 +14494,11 @@ def _vspace_admit(V, count, where):
 
 
 def Generators(V):
-    """The unit vectors of a full vector space, as a set (Magma lists them
+    """Generators of a prime ideal, or the unit vectors of a full
+    vector space as a set (Magma lists them
     in an order of its own: a set of two or more is not printed)."""
+    if isinstance(V, _MPrime) and not V.place:
+        return V._generators()
     if isinstance(V, _MSubspace):
         if V.ff:
             # (a set of vectors over a finite field isn't modelled)
