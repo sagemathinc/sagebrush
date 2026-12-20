@@ -5876,6 +5876,8 @@ def N(x, prec=None, digits=None):
     prec = _prec_int(prec)
     s = getattr(x, "_s", None)
     if s is not None:
+        if "F9:integrate4{" in s:
+            return x.n(prec)
         v = _certified_n(x, prec)
         if v is not None:
             return v

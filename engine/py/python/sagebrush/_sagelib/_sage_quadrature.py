@@ -326,7 +326,9 @@ def _adaptive(f, a, b, eps_abs, eps_rel, limit, rule, extrapolate=False, eps=_EP
         return area, err, count, 0
     parts = [(a, b, area, err)]
     table, history = [area], []
-    width = abs(b - a)
+    width = 0.375 * abs(b - a)
+    wider_error = err
+    next_index = None
     use_table = extrapolate
     best_error = math.inf
     # A cancelling integral can be small relative to integral(abs(f)).
@@ -334,7 +336,10 @@ def _adaptive(f, a, b, eps_abs, eps_rel, limit, rule, extrapolate=False, eps=_EP
     stagnant = growing = unsuccessful = 0
     status = 1
     while len(parts) < limit:
-        i = max(range(len(parts)), key=lambda j: parts[j][3])
+        if next_index is None:
+            i = max(range(len(parts)), key=lambda j: parts[j][3])
+        else:
+            i, next_index = next_index, None
         lo, hi, old, old_err = parts[i]
         mid = 0.5 * (lo + hi)
         u, e1, _, d1 = _pair(f, lo, mid, rule, eps)
@@ -368,26 +373,48 @@ def _adaptive(f, a, b, eps_abs, eps_rel, limit, rule, extrapolate=False, eps=_EP
         if use_table and len(parts) < limit:
             # QAGS attempts extrapolation after exhausting the significant
             # errors on wider intervals, typically at an endpoint singularity.
-            threshold = 0.75 * width
-            if sum(p[3] for p in parts if abs(p[1] - p[0]) > threshold) <= max(eps_abs, eps_rel * abs(area)):
-                width *= 0.5
-                result, estimate = _extrapolate(table, history, area, eps)
-                if len(table) == 1:
-                    # The sequence is irregular. Continue by subdivision.
-                    use_table = False
-                unsuccessful += 1
-                if unsuccessful > 5 and best_error < 0.001 * err:
-                    status = 4
+            if len(parts) == 2:
+                wider_error = err
+                target = max(eps_abs, eps_rel * abs(area))
+                table.append(area)
+                continue
+            wider_error -= old_err
+            if abs(mid - lo) > width:
+                wider_error += errors
+            # A narrow interval may dominate the error even while a wider
+            # one needs splitting. QAGS keeps a decreasing prefix of the
+            # error ranking as the remaining workspace shrinks.
+            n = len(parts)
+            order = sorted(range(n), key=lambda j: -parts[j][3])
+            stop = n if n <= limit // 2 + 2 else limit + 3 - n
+            if wider_error <= target:
+                stop = 1
+            for j in order[:stop]:
+                if abs(parts[j][1] - parts[j][0]) > width:
+                    next_index = j
                     break
-                if estimate < best_error:
-                    best, best_error = result, estimate
-                    unsuccessful = 0
-                    if estimate <= max(eps_abs, eps_rel * abs(result)):
-                        status = 0
-                        if not (cancelling and max(abs(area), abs(best)) <= 0.01 * absolute):
-                            if area and (not 0.01 <= best / area <= 100 or err > abs(area)):
-                                status = 5
-                        return best, estimate, count * (2 * len(parts) - 1), status
+            if next_index is not None:
+                continue
+            width *= 0.5
+            wider_error = err
+            result, estimate = _extrapolate(table, history, area, eps)
+            if len(table) == 1:
+                # The sequence is irregular. Continue by subdivision.
+                use_table = False
+            unsuccessful += 1
+            if unsuccessful > 5 and best_error < 0.001 * err:
+                status = 4
+                break
+            if estimate < best_error:
+                best, best_error = result, estimate
+                unsuccessful = 0
+                target = max(eps_abs, eps_rel * abs(result))
+                if estimate <= target:
+                    status = 0
+                    if not (cancelling and max(abs(area), abs(best)) <= 0.01 * absolute):
+                        if area and (not 0.01 <= best / area <= 100 or err > abs(area)):
+                            status = 5
+                    return best, estimate, count * (2 * len(parts) - 1), status
     if best_error < err and best_error * abs(area) < err * abs(best):
         return best, best_error, count * (2 * len(parts) - 1), status
     value = 0.0
@@ -396,7 +423,7 @@ def _adaptive(f, a, b, eps_abs, eps_rel, limit, rule, extrapolate=False, eps=_EP
     return value, err, count * (2 * len(parts) - 1), status
 
 
-def _integrate(f, a, b, eps_abs, eps_rel, limit, rule, algorithm):
+def _integrate(f, a, b, eps_abs, eps_rel, limit, rule, algorithm, checked=False):
     if eps_abs <= 0 and eps_rel < 50 * _EPS:
         return 0.0, 0.0
     # Extrapolating rules reserve a workspace slot after the first
@@ -421,5 +448,11 @@ def _integrate(f, a, b, eps_abs, eps_rel, limit, rule, algorithm):
         else:
             def g(t):
                 return f(a + (1 - t) / t) / t / t
-        return _adaptive(g, 0.0, 1.0, eps_abs, eps_rel, limit, _GK15, True)[:2]
-    return _adaptive(f, a, b, eps_abs, eps_rel, limit, _RULES[rule - 1])[:2]
+        result = _adaptive(g, 0.0, 1.0, eps_abs, eps_rel, limit, _GK15, True)
+    else:
+        result = _adaptive(f, a, b, eps_abs, eps_rel, limit, _RULES[rule - 1])
+    if checked:
+        if result[3] or not math.isfinite(result[0]):
+            raise ValueError("numerical integration did not converge")
+        return result[0]
+    return result[:2]

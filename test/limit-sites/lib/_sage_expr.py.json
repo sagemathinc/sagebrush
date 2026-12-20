@@ -19,7 +19,17 @@
   "owner": "Sage kernel",
   "reason": "the closed-form strategy's cutoff (symbolic_sum's direct-sum bound, 2000 prefix terms of shifts in all): past it the exact unevaluated sum is returned; not an error, a truncation or a limit on what can be represented (ruling LIMIT-1, #781)"
  },
+ "lib/_sage_expr.py :: Expression._fast_callable :: if \"F4:@max\" in self._s: #0": {
+  "class": "none",
+  "owner": "Sage numerics",
+  "reason": "Symbolic maximum evaluation."
+ },
  "lib/_sage_expr.py :: Expression._fast_callable :: if self._s.startswith(\"F4:@max\") and self._op()[0] == \"fun:max\": #0": {
+  "class": "none",
+  "owner": "Sage numerics",
+  "reason": "Symbolic maximum evaluation."
+ },
+ "lib/_sage_expr.py :: Expression._fast_callable :: return _compose_fast(self, names, \"F4:@max\") #0": {
   "class": "none",
   "owner": "Sage numerics",
   "reason": "Symbolic maximum evaluation."
@@ -58,11 +68,6 @@
   "class": "none",
   "owner": "Sage numerics",
   "reason": "Symbolic maximum evaluation."
- },
- "lib/_sage_expr.py :: Expression.n :: raise NotImplementedError(\"numerical quadrature is available at machine precision\") #0": {
-  "class": "coverage",
-  "owner": "Sage numerics",
-  "reason": "The held integral evaluator only supplies machine precision."
  },
  "lib/_sage_expr.py :: Expression.n :: raise NotImplementedError(\"the value %s is past the range of CC's numbers, which are doubles in Sagebrush\" % (v,)) #0": {
   "class": "coverage",
@@ -119,6 +124,11 @@
   "owner": "sage kernel",
   "reason": "RealField(p) numbers in symbolic expressions: a case not represented yet (complex values, mixed doubles, values past 2^+-4096, other rounding modes), refused as not available, never a wrong value; not a resource cap"
  },
+ "lib/_sage_expr.py :: _compose_fast :: if marker == \"F4:@max\" and expr._op()[0] == \"fun:max\": #0": {
+  "class": "none",
+  "owner": "Sage numerics",
+  "reason": "Symbolic maximum evaluation."
+ },
  "lib/_sage_expr.py :: _exact_values :: except (ValueError, TypeError, ArithmeticError, NotImplementedError): #0": {
   "class": "none",
   "owner": "Sage-mode assumptions (implied relations)",
@@ -134,7 +144,17 @@
   "owner": "Sage numerics",
   "reason": "Brent solver arguments and validation."
  },
+ "lib/_sage_expr.py :: _find_root :: for iteration in range(1, maxiter + 1): #0": {
+  "class": "none",
+  "owner": "Sage numerics",
+  "reason": "Brent solver arguments and validation."
+ },
  "lib/_sage_expr.py :: _find_root :: if maxiter < 0: #0": {
+  "class": "none",
+  "owner": "Sage numerics",
+  "reason": "Brent solver arguments and validation."
+ },
+ "lib/_sage_expr.py :: _find_root :: if not -(1 << 31) <= maxiter < 1 << 31: #0": {
   "class": "none",
   "owner": "Sage numerics",
   "reason": "Brent solver arguments and validation."
@@ -159,10 +179,10 @@
   "owner": "Sage numerics",
   "reason": "Brent solver arguments and validation."
  },
- "lib/_sage_expr.py :: _find_root :: return brentq(g, a, b, xtol=xtol, rtol=rtol, maxiter=maxiter, full_output=True) #0": {
+ "lib/_sage_expr.py :: _find_root.finish :: raise NotImplementedError(\"Brent's method failed to find a zero for f on the interval\") #0": {
   "class": "none",
   "owner": "Sage numerics",
-  "reason": "Brent solver arguments and validation."
+  "reason": "Reject a sign change with a large residual as in Sage."
  },
  "lib/_sage_expr.py :: _finite_real :: except (ValueError, ArithmeticError, TypeError, NotImplementedError): #0": {
   "class": "none",
@@ -388,6 +408,11 @@
   "owner": "Sage-mode symbolic sums",
   "reason": "a sum from -oo is refused as Sage refuses it (Maxima asks for the summand's sign), and its doctest: an unsupported question, not a cap"
  },
+ "lib/_sage_expr.py :: find_root :: NotImplementedError: Brent's method failed to find a zero for f on the interval #0": {
+  "class": "none",
+  "owner": "Sage numerics",
+  "reason": "Reject a sign change with a large residual as in Sage."
+ },
  "lib/_sage_expr.py :: find_root :: def find_root(f, a, b, xtol=1e-12, rtol=8.881784197001252e-16, maxiter=100, full_output=False): #0": {
   "class": "none",
   "owner": "Sage numerics",
@@ -422,6 +447,11 @@
   "class": "coverage",
   "owner": "Sage numerics",
   "reason": "Unsupported symbolic argument or dimension."
+ },
+ "lib/_sage_expr.py :: max_symbolic :: sage: max_symbolic([1, 2]).diff(x) #0": {
+  "class": "none",
+  "owner": "Sage numerics",
+  "reason": "Symbolic maximum evaluation."
  },
  "lib/_sage_expr.py :: max_symbolic :: sage: max_symbolic(x, 3) #0": {
   "class": "none",

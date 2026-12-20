@@ -52,6 +52,19 @@ def check(topic, mutants):
 
 if __name__ == "__main__":
     check("quadrature", [
+        ("Fresnel", fault("expr.integrate", "8 * rate", "4 * rate")),
+        ("argument order", fault("expr._integrand", "[str(v) for v in f.arguments()]", "f.expression()._names()")),
+        ("unused argument", fault("expr._integrand", "[str(v) for v in f.arguments()]", "f.expression()._names()")),
+        ("interior", fault("quadrature._adaptive", "wider_error -= old_err", "wider_error = 0")),
+        ("two ends", fault("expr.nintegral", 'fast = _compose_fast(f, [_var_name(x)], "P{")',
+                            'fast = f._fast_callable([_var_name(x)])')),
+        ("limited qags", fault("quadrature._adaptive", "for j in order[:stop]:", "for j in order[:1]:")),
+        ("infinite singular", fault("quadrature._integrate", "limit, _GK15, True", "limit, _GK15, False")),
+        ("held precision", fault("expr.Expression.n", 'elif "F9:integrate4{" in self._s:', 'elif False:')),
+        ("nested maximum", fault("expr.Expression._fast_callable", 'if "F4:@max" in self._s:', 'if False:')),
+        ("text", fault("expr._integrand", "if isinstance(f, (str, bytes)):", "if False:")),
+        ("rational tolerance", fault("expr.nintegral", "and \"/\" in desired_relative_error:", "and False:")),
+        ("float infinity", fault("expr.numerical_integral", "float_infinite or ", "")),
         ("floor", "integral_numerical = lambda *args: (0, 0)"),
         ("split", "import _sage_quadrature as q\nq._error = lambda delta, *args: abs(delta)"),
         ("floor", "import _sage_quadrature as q\noriginal = q._error\n"
@@ -89,6 +102,15 @@ if __name__ == "__main__":
         ("variable", fault("expr.nintegral", "isinstance(x, str) or ", "")),
     ])
     check("numeric_fields", [
+        ("pole bracket", fault("expr._find_root", "if not abs(g(root)) <= 1e-6:", "if False:")),
+        ("jump", fault("expr._find_root", "if not abs(g(root)) <= 1e-6:", "if False:")),
+        ("boundary", fault("expr._find_root", "abs(v.imag) >= imaginary_tolerance", "abs(v.imag) > imaginary_tolerance")),
+        ("text tolerance", fault("expr._find_root", "if xtol <= 0:", "if float(xtol) <= 0:")),
+        ("iteration overflow", fault("expr._find_root", "if not -(1 << 31)", "if False and not -(1 << 31)")),
+        ("log endpoint", fault("expr._compose_fast", "return -_INF if value == 0 else _m.log(value)", "return _m.log(value)")),
+        ("tiny scale", fault("expr._find_root", "-fb * (b - a) / (fb - fa)", "2 * m * (fb / fa) / (1 - fb / fa)")),
+        ("iterable", fault("expr.max_symbolic", "        return _symbolic_max(", "        return max(args) or _symbolic_max(")),
+        ("column keyword", fault("matrix.Matrix.set_column", "col, v):", "col, values):")),
         ("solver", "import _sage_expr as e\ne.Expression.find_root = lambda *args, **kw: 1"),
         ("double", "import _sage_rdf as d\nd.RealDoubleElement.prec = lambda self: 52"),
         ("complex", "ComplexDoubleElement = lambda a, b: CDF(b, a)"),
@@ -114,8 +136,8 @@ if __name__ == "__main__":
         ("constant miss", fault("expr._find_root", "if f == 0:", "if True:")),
         ("relation", fault("expr._find_root", 'if f._op()[0] != "rel:Eq":', 'if False:')),
         ("dimension", fault("expr._find_root", "if len(names) > 1:", "if False:")),
-        ("imaginary", fault("expr._find_root", "abs(v.imag) > imaginary_tolerance", "v.imag != 0")),
-        ("complex miss", fault("expr._find_root", "abs(v.imag) > imaginary_tolerance", "False")),
+        ("imaginary", fault("expr._find_root", "abs(v.imag) >= imaginary_tolerance", "v.imag != 0")),
+        ("complex miss", fault("expr._find_root", "abs(v.imag) >= imaginary_tolerance", "False")),
         ("arity", fault("rdf.ComplexDoubleElement.__init__", "re, im):", "re, im=0):")),
         ("membership", fault("real._complex_contains", "(str, bytes, RealIntervalElement)", "(bytes, RealIntervalElement)")),
         ("zeta rounding", fault("real.RealNumberMP.zeta", "self > p + 3", "False")),

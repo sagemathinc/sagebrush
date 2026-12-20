@@ -88,3 +88,18 @@ row('negative', lambda: matrix(RDF, 2).set_column(-1, [1, 2]))
 row('empty column', lambda: matrix(RDF, 0).set_column(0, []))
 row('exact columns', lambda: [column_data(K) for K in (ZZ, QQ, GF(5))])
 row('incompatible', lambda: matrix(ZZ, 2).set_column(0, [1, 1/3]))
+
+def diagnostics(f, a, b):
+    r, info = find_root(f, a, b, full_output=True)
+    return r, info.iterations, info.function_calls, info.converged
+
+row('pole bracket', lambda: diagnostics(1/(x^2-2), 0, 3))
+row('jump', lambda: find_root(lambda t: -1 if t < 0.35 else 1, 0, 1))
+row('boundary', lambda: find_root(x+I*10^(-8), -1, 1))
+row('custom boundary', lambda: (x+I/100).find_root(-1, 1, imaginary_tolerance=0.01))
+row('text tolerance', lambda: find_root(x^2-2, 0, 2, xtol='1e-8'))
+row('iteration overflow', lambda: find_root(x^2-2, 0, 2, maxiter=2^31))
+row('log endpoint', lambda: diagnostics(log(x), 0, 3))
+row('tiny scale', lambda: diagnostics(lambda t: (t-1.2)*1e-200, 0, 2))
+row('iterable', lambda: (max_symbolic([1, 2]).parent(), max_symbolic([1, 2]).diff(x)))
+row('column keyword', lambda: [matrix(K, 2).set_column(0, v=[1, 2]) for K in (ZZ, QQ, GF(5), RDF)])

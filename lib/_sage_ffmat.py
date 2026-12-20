@@ -2049,16 +2049,16 @@ class FFMatrix:
         """
         return [FFVector(self._base, r) for r in self._rows]
 
-    def set_column(self, j, values):
-        """Replace column j by the given entries.
+    def set_column(self, col, v):
+        """Replace column col by the entries of v.
 
         EXAMPLES::
 
-            sage: M = matrix(RDF, 2); M.set_column(1, [-1, 3]); M.column(1)
+            sage: M = matrix(RDF, 2); M.set_column(col=1, v=[-1, 3]); M.column(1)
             (-1.0, 3.0)
         """
         from _sage_matrix import _set_column
-        _set_column(self, j, values)
+        _set_column(self, col, v)
 
     def columns(self):
         """The columns, as vectors.

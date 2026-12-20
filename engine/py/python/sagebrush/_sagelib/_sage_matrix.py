@@ -1306,15 +1306,15 @@ class Matrix:
             return self._vector(self._rows[rs[0]])
         return Matrix(self._base, [list(self._rows[i]) for i in rs], self.ncols())
 
-    def set_column(self, j, values):
-        """Replace column j by the given entries.
+    def set_column(self, col, v):
+        """Replace column col by the entries of v.
 
         EXAMPLES::
 
-            sage: M = matrix(ZZ, 2); M.set_column(0, [4, -2]); M.column(0)
+            sage: M = matrix(ZZ, 2); M.set_column(col=0, v=[4, -2]); M.column(0)
             (4, -2)
         """
-        _set_column(self, j, values)
+        _set_column(self, col, v)
 
     def __setitem__(self, ij, v):
         """M[i, j] = x, M[i] = row, and a block: rows and columns selected

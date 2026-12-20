@@ -50,3 +50,17 @@ inverse root (1.9999999999999984, 5.773159728050814e-15, 231, 0)
 fourth root (0.8000000000000003, 8.881784197001256e-16, 231, 0)
 interior pole ValueError Maxima (via quadpack) cannot compute the integral
 variable ValueError Maxima (via quadpack) cannot compute the integral
+Fresnel (0.626657068657750, 0.626657068657750)
+argument order (8.0, 8.881784197001252e-14)
+unused argument (3.0, 3.3306690738754696e-14)
+arity ValueError The function to be integrated depends on 2 variables (x, y), and so cannot be integrated in one dimension. Please fix additional variables with the 'params' argument
+interior (2.6075691455636165, 1.305622276959184e-13)
+interior count (2.6075691455636165, 1.305622276959184e-13, 441, 0)
+two ends (4.50000000000007, 5.631051180898794e-13, 567, 0)
+limited qags (4.499999999999913, 4.991562718714704e-13)
+infinite singular (1.7724538509092056, 1.57185466687082e-06)
+held precision (1.247056058244003, 1.247056058244003, 2.24705605824400)
+nested maximum (5.000000047832366, 2.0074662682481424e-06)
+text TypeError must be real number, not str
+rational tolerance (0.5, 5.551115123125784e-15, 21, 0)
+float infinity (nan, nan)
