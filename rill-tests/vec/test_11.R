@@ -29,3 +29,14 @@ m <- matrix(1, dimnames = list("r", "c"))
 lengths(m)
 lengths(m, use.names = FALSE)
 rownames(lengths(m, use.names = FALSE))
+#-- lengths-7
+x <- list(1)
+lengths(use.names = {x <- list(1:3); FALSE}, x = x)
+lengths.factor <- 1
+lengths(factor(1:2))
+length.factor <- NULL
+lengths(list(factor(1:2)))
+#-- lengths-8
+lengths.default <- function(x, ...) 42L
+lengths(1:2)
+lengths(list(a = 1:2, b = 3))

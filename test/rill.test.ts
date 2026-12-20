@@ -1042,7 +1042,17 @@ print(json.dumps(out))
 test("lengths() refuses a class with its own lengths() or length() method", () => {
   for (const [src, what] of [
     ["lengths.factor <- function(x, use.names = TRUE) nlevels(x); lengths(factor(c(\"a\", \"b\", \"a\")))",
-     "lengths\\(\\) of an object with its own lengths\\(\\) method"],
+     "lengths\\(\\) of an object with its own lengths\\(\\) or length\\(\\) method"],
+    ["length.factor <- function(x) 1L; lengths(factor(1:3))",
+     "lengths\\(\\) of an object with its own lengths\\(\\) or length\\(\\) method"],
+    ["lengths.default <- function(x, ...) 42L; lengths(factor(1:2))",
+     "lengths\\(\\) of an object with its own lengths\\(\\) or length\\(\\) method"],
+    ["lengths.formula <- function(x, ...) 42L; lengths(y ~ x)",
+     "lengths\\(\\) of an object with its own lengths\\(\\) or length\\(\\) method"],
+    ["length.default <- function(x) 42L; lengths(list(factor(1:2)))",
+     "lengths\\(\\) of a list with an element that has its own length\\(\\) method"],
+    ["length.formula <- function(x) 42L; lengths(list(y ~ x))",
+     "lengths\\(\\) of a list with an element that has its own length\\(\\) method"],
     ["length.factor <- function(x) nlevels(x); lengths(list(factor(c(\"a\", \"b\", \"a\"))))",
      "lengths\\(\\) of a list with an element that has its own length\\(\\) method"],
   ]) {

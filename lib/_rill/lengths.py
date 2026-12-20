@@ -1,8 +1,9 @@
 """lengths(x, use.names = TRUE) (R-80 family #10), as R 4.5.3 gives it (rill-tests/vec/test_11.R, R as a black
 box): each element's length, as length() gives it (a data frame's is its columns, NULL's 0), an integer vector;
 an atomic vector's elements are each of length 1.  The result keeps x's names and an array's dimnames (unless
-use.names is FALSE), and an array's dim.  NULL is integer(0).  Refused: an x of a class with its own lengths()
-method, or an element of a class with its own length() method (R dispatches to them; Rill's length() doesn't).
+use.names is FALSE), and an array's dim.  NULL is integer(0).  Refused: an x of a class with its own lengths() or
+length() method, or an element of a class with its own length() method, a .default method included (R dispatches
+to them on classed objects; Rill's length() doesn't).  Its arguments are forced in formal order (eval.FORMAL_ORDER).
 
 R's errors, in the call as written: use.names that isn't TRUE or FALSE is "invalid 'use.names' value", and an x
 that is neither a list nor an atomic vector (a function) "'x' must be a list or atomic vector".
@@ -19,13 +20,20 @@ _ATOMIC = ("logical", "integer", "double", "complex", "character")
 
 
 def _method(sess, generic, v):
-    """Whether an S3 method generic.<class> exists for v's class attribute, defined in the session or by a loaded
-    package: R's lengths() dispatches on x, and length() on each element, where Rill's length() doesn't."""
+    """Whether R would dispatch generic() on v to a method other than its internal one: v has a class attribute
+    (R dispatches lengths() and length() only on such objects, a formula's included) and a function named
+    generic.<class> or generic.default is defined in the session or by a loaded package.  A binding that isn't
+    a function (lengths.factor <- 1) is no method."""
     from .library import s3_method
-    c = v.attrs.get("class") if isinstance(v, (RVector, RList)) and v.attrs else None
+    from .values import RClosure
+    attrs = getattr(v, "attrs", None)
+    c = attrs.get("class") if attrs else None
     if c is None:
         return False
-    return any(generic + "." + k in sess.globals for k in c.data) or s3_method(sess, generic, c.data) is not None
+    names = list(c.data) + ["default"]
+    if any(isinstance(sess.globals.get(generic + "." + k), RClosure) for k in names):
+        return True
+    return s3_method(sess, generic, names) is not None
 
 
 def lengths_(sess, call, args):
@@ -39,8 +47,10 @@ def lengths_(sess, call, args):
         use_names = use.data[0]
     if x is NULL:
         return RVector("integer", [])
-    if _method(sess, "lengths", x):
-        raise NotSupported("lengths() of an object with its own lengths() method")
+    if _method(sess, "lengths", x) or _method(sess, "length", x):
+        # (R dispatches lengths() on x's class, and its default method uses length() of x: a factor with its own
+        # length() method has lengths() of that length, length.factor <- function(x) 1L; lengths(factor(1:3)) is 1)
+        raise NotSupported("lengths() of an object with its own lengths() or length() method")
     if isinstance(x, RList):
         if any(_method(sess, "length", e) for e in x.data):
             raise NotSupported("lengths() of a list with an element that has its own length() method")
