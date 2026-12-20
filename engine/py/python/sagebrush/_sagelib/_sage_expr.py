@@ -9182,12 +9182,55 @@ def _verb(s):
     return "".join("\\verb%s%s%s" % (d, run, d) for run in re.findall(r" +|[^ ]+", s.rstrip()))
 
 
+_TEXTTT = "\\text{\\texttt{"
+_CHAR_ESC = "{\\char`\\"
+
+
+def _texttt_text(body, k):
+    """The text of the \\text{\\texttt{...}} whose contents start at body[k],
+    with latex()'s escapes undone ({ }, {-}, {\\char`\\c}), and the index
+    after its closing braces; None when they don't close."""
+    chars = []
+    while k < len(body):
+        c = body[k]
+        if c == "}":
+            return ("".join(chars), k + 2) if body.startswith("}}", k) else None
+        if body.startswith(_CHAR_ESC, k) and body.startswith("}", k + 9):
+            chars.append(body[k + 8])
+            k += 10
+        elif body.startswith("{ }", k) or body.startswith("{-}", k):
+            chars.append(body[k + 1])
+            k += 3
+        else:
+            chars.append(c)
+            k += 1
+    return None
+
+
+def _verb_texts(body):
+    """body with each string latex() wrote in it (\\text{\\texttt{...}}, one
+    per line of a string, in a list, a tuple or a dict or alone) as \\verb
+    pieces, as MathJax shows strings; an empty one as nothing."""
+    out, i = [], 0
+    while True:
+        j = body.find(_TEXTTT, i)
+        if j < 0:
+            out.append(body[i:])
+            return "".join(out)
+        got = _texttt_text(body, j + len(_TEXTTT))
+        if got is None:
+            out.append(body[i:j + len(_TEXTTT)])
+            i = j + len(_TEXTTT)
+            continue
+        out.append(body[i:j])
+        out.append(_verb(got[0]) if got[0] else "")
+        i = got[1]
+
+
 def _mathjax_body(x):
-    """x as MathJax's LaTeX: a plain string (no _latex_) as \\verb pieces,
-    anything else its latex()."""
-    if isinstance(x, str) and not isinstance(x, _LatexExpr) and not hasattr(x, "_latex_"):
-        return _verb(x)
-    return str(latex(x))
+    """x as MathJax's LaTeX: its latex(), with the strings in it as \\verb
+    pieces."""
+    return _verb_texts(str(latex(x)))
 
 
 def _mathjax_macros(body):
@@ -9363,9 +9406,23 @@ _SIGN_ERRORS = {"mul": "cannot multiply infinity by zero", "div": "cannot multip
                 "add": "cannot add infinity to minus infinity", "sub": "cannot add infinity to minus infinity"}
 
 
+def _latex_join(a, b):
+    # (a LatexExpr added to anything: the two texts, a space between them
+    # unless one is empty or a space already meets the join, as Sage does)
+    if not a or not b or a.endswith(" ") or b.startswith(" "):
+        return _LatexExpr(a + b)
+    return _LatexExpr(a + " " + b)
+
+
 class _LatexExpr(str):
     def __repr__(self):
         return str(self)
+
+    def __add__(self, other):
+        return _latex_join(str(self), str(other))
+
+    def __radd__(self, other):
+        return _latex_join(str(other), str(self))
 
 
 # Sage's name for a string that is LaTeX already: latex() and MathJax keep it as it is
