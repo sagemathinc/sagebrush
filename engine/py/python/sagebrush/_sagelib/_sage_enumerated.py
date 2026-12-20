@@ -281,13 +281,23 @@ class Family(_Enumerated):
             values = {k: _factor_key(v) for k, v in self._mapping.items()}
             return keys, values
         if self._function is not None:
-            return self._keys, self._name or _function_name(self._function)
+            # A display name cannot identify a callable (in particular,
+            # every map uses a lambda). Only compare values on explicit keys.
+            if isinstance(self._keys, (list, tuple, FiniteEnumeratedSet)):
+                return self._keys, self._name
+            return self._keys, self._name, id(self._function)
         if isinstance(self._sequence, tuple):
             return (tuple(_factor_key(v) for v in self._sequence),)
         return (_factor_key(self._sequence),)
 
     def __eq__(self, other):
-        return self is other or (isinstance(other, Family) and self._identity() == other._identity())
+        if self is other:
+            return True
+        if not isinstance(other, Family) or self._identity() != other._identity():
+            return False
+        if self._function is not None and self._function is not other._function:
+            return all(_factor_key(self[k]) == _factor_key(other[k]) for k in self._keys)
+        return True
 
     def __hash__(self):
         if self._mapping is not None:
@@ -304,7 +314,8 @@ class Family(_Enumerated):
     def values(self):
         if self._mapping is None:
             raise NotImplementedError()
-        return self.list()
+        _admit_list(len(self._keys))
+        return list(self)
 
     def items(self):
         return zip(self._keys, self.values())
@@ -333,10 +344,41 @@ class Family(_Enumerated):
         for key in self._keys:
             yield self[key]
 
+    def __len__(self):
+        if self._mapping is not None:
+            return len(self._mapping)
+        return super().__len__()
+
+    def list(self):
+        if self._mapping is None:
+            return super().list()
+        values = self.values()
+        self._listed = True
+        return values
+
+    def unrank(self, i):
+        if self._mapping is None:
+            return super().unrank(i)
+        i = _int(i)
+        n = len(self._keys)
+        if i < 0 and getattr(self, "_listed", False):
+            i += n
+        if not 0 <= i < n:
+            raise ValueError("rank out of range")
+        return self[self._keys[i]]
+
+    def last(self):
+        n = _size(self)
+        if n is None:
+            raise AttributeError("infinite enumeration has no last element")
+        if not n:
+            raise UnboundLocalError("empty family has no last element")
+        return self.unrank(n - 1)
+
     def cardinality(self):
         if self._mapping is not None:
-            # Repeated eager keys still occur in iteration, but count only once.
-            return _Z(len(self._mapping))
+            # Explicit listing switches cardinality to the number of positions.
+            return _Z(len(self._keys) if getattr(self, "_listed", False) else len(self._mapping))
         if self._keys is _sa().ZZ or self._keys is _sa().QQ:
             return _sa().oo
         if hasattr(self._keys, "cardinality"):
@@ -552,6 +594,9 @@ def _factor(x):
 def _size(factor):
     if factor is _sa().QQ or factor is _sa().ZZ:
         return None
+    # A repeated key still occupies a position in the product.
+    if isinstance(factor, Family) and factor._mapping is not None:
+        return len(factor._keys)
     n = factor.cardinality()
     return None if n is _sa().oo else int(n)
 
