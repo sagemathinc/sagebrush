@@ -7,14 +7,13 @@ use image order, while the basis family follows the group's enumeration.
 import operator
 from fractions import Fraction
 from itertools import islice
-from weakref import WeakValueDictionary
 
 from sage_permgroup import (PermutationGroup, PermutationGroupElement, SymmetricGroup,
-                            AlternatingGroup, DihedralGroup, _Int)
+                            AlternatingGroup, DihedralGroup, _Int, _ParentCache)
 from sage_all import QQ, ZZ, CC, RR
 
 
-_parents = WeakValueDictionary()
+_parents = _ParentCache()
 
 
 def GroupAlgebra(G, R=ZZ):

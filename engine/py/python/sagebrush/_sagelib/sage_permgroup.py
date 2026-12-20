@@ -11,7 +11,7 @@ stabilizer chains are completed by the deterministic Schreier-Sims test.
 
 import operator
 import sys as _sys
-from weakref import WeakValueDictionary as _WeakValueDictionary
+from weakref import ref as _ref
 
 from _sagebrush_lib._engine import call as _call
 
@@ -1123,7 +1123,25 @@ def _named(name, n, cls, text):
 
 # Intern the standard actions so that a cached algebra retains its group
 # and its basis key set across repeated named constructor calls.
-_standard_groups = _WeakValueDictionary()
+# WeakValueDictionary is a plain dict in the JS runtime. Store actual
+# weak references and discard the key too (it may own a group).
+class _ParentCache:
+    def __init__(self):
+        self._refs = {}
+
+    def get(self, key):
+        ref = self._refs.get(key)
+        return ref() if ref is not None else None
+
+    def __setitem__(self, key, value):
+        def discard(ref):
+            # Collection callbacks can arrive after a replacement.
+            if self._refs.get(key) is ref:
+                del self._refs[key]
+        self._refs[key] = _ref(value, discard)
+
+
+_standard_groups = _ParentCache()
 
 
 def _standard(name, n, cls, text):

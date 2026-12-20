@@ -290,3 +290,19 @@ for f in [lambda: u/QQ(1/5), lambda: u/QQ(5), lambda: u*QQ(2)]:
     "ZeroDivisionError", "ZeroDivisionError", "TypeError",
   ]);
 });
+
+test("live parent identity and collection across commands (Sage 10.10)", () => {
+  // JS keeps weak targets alive for the current job. Collect in the next
+  // command. Sage retains some named groups and caches its algebras more
+  // strongly. Here both caches should release otherwise unreachable values.
+  const code = `
+import gc, weakref
+G=SymmetricGroup(3)
+A=G.algebra(QQ)
+refs=[weakref.ref(SymmetricGroup(i)) for i in range(3,43)]
+parents=[weakref.ref(CyclicPermutationGroup(i).algebra(QQ)) for i in range(4,9)]
+`;
+  const input = "_ = gc.collect(); print((G is SymmetricGroup(3), A is G.algebra(QQ), any(r() is None for r in refs))); print(any(r() is None for r in parents))\n";
+  const out = execFileSync(process.execPath, ["--expose-gc", __dirname + "/../src/cli.js", "--sage", "-q", "-i", "-c", code], { input, encoding: "utf8" });
+  assert.match(out, /\(True, True, True\)\nTrue/);
+});
