@@ -91,19 +91,6 @@
     ]
   },
   {
-    "name": "datetime",
-    "kind": "function",
-    "signature": "t = datetime('now')\nt = datetime(Y, M, D)",
-    "summary": "Dates and times as an array type, with arithmetic, formats and time zones.",
-    "examples": [],
-    "differs": [],
-    "status": "absent",
-    "alternative": "clock gives the date and time as [year month day hour minute seconds]; tic and toc time an interval.",
-    "tags": [
-      "dates and times"
-    ]
-  },
-  {
     "name": "digraph",
     "kind": "class",
     "signature": "G = digraph(s, t, weights)",
@@ -127,19 +114,6 @@
     "alternative": "load reads whitespace- or comma-separated numeric files.",
     "tags": [
       "files"
-    ]
-  },
-  {
-    "name": "duration",
-    "kind": "function",
-    "signature": "d = duration(H, MI, S)",
-    "summary": "Lengths of time as an array type.",
-    "examples": [],
-    "differs": [],
-    "status": "absent",
-    "alternative": "Plain numbers of seconds (tic and toc give seconds).",
-    "tags": [
-      "dates and times"
     ]
   },
   {
