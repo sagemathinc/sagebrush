@@ -255,6 +255,11 @@
   "class": "2",
   "owner": "python"
  },
+ "lib/_sage_ffmat.py :: _echelon :: raise NotImplementedError(\"echelon form with uncertain pivots\") #0": {
+  "class": "coverage",
+  "owner": "Sage interval and ball arithmetic",
+  "reason": "Unsupported enclosure domains and operations"
+ },
  "lib/_sage_ffmat.py :: _engine_echelon_prime :: if not isinstance(base, _ff.IntegerModRing_) or not (0 < nrows <= _ENGINE_ECHELON_MAX_DIM and 0 < ncols <= _ENGINE_ECHELON_MAX_DIM): #0": {
   "class": "1+3",
   "owner": "engine web + finite-field matrices",

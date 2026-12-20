@@ -307,6 +307,8 @@ class FFMatrixMethods:
         """
         if not self.is_square():
             raise ValueError("self must be a square matrix")
+        if getattr(self._base, "_enclosure", False):
+            return self.det().contains_zero()
         return not self.is_invertible()
 
     def is_triangular(self, side="lower"):
