@@ -4958,6 +4958,12 @@ class MPolynomialIdeal:
             sage: R.<a,b> = QQ[]
             sage: [J.gens() for J in R.ideal(a*b, a^2+b^2-4).triangular_decomposition()]
             [[b, a^2 - 4], [b^2 - 4, a]]
+            sage: S.<x,y,z> = QQ[]
+            sage: I = S.ideal(x^2,y^2,z^2,x*y,y*z)
+            sage: [J.gens() for J in I.triangular_decomposition('singular:triangM')]
+            [[z, y, x], [z^2, y, x^2]]
+            sage: len(S.ideal(x^2+y*z,y^2+x*z,z^2+x*y).triangular_decomposition())
+            12
         """
         from _sage_ideal import triangular
         return triangular(self, algorithm)
@@ -4970,6 +4976,11 @@ class MPolynomialIdeal:
             sage: R.<a,b> = QQ[]
             sage: R.ideal(a*b-1, a-b^2).transformed_basis()
             [b^3 - 1, -b^2 + a]
+            sage: R.ideal(a^2-b,2*a*b-b).transformed_basis()
+            [a^2 - b, a*b - 1/2*b, b^2 - 1/4*b]
+            sage: T = PolynomialRing(QQ, 'b,a', order='lex')
+            sage: R.ideal(a-1,b-2).transformed_basis('fglm', T)
+            [b - 2, a - 1]
         """
         from _sage_ideal import transformed
         return transformed(self, algorithm, other_ring)
@@ -5005,6 +5016,8 @@ class MPolynomialIdeal:
 
             sage: R.<a,b> = QQ[]
             sage: R.ideal(a^2+b^2-9).plot(plot_points=30)
+            Graphics object consisting of 1 graphics primitive
+            sage: R.ideal(0).plot((a,-5,5),(b,-2,2),plot_points=11)
             Graphics object consisting of 1 graphics primitive
         """
         from _sage_ideal import plot_ideal
