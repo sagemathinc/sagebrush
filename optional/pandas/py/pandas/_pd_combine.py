@@ -260,21 +260,6 @@ def _dtype_name(index):
     return d if isinstance(d, str) else None
 
 
-def _common_dtype(a, b):
-    # (find_common_type of two plain indexes' dtypes: one dtype itself; numbers their numpy promotion; numbers, bool,
-    # object and str together object; None to infer it)
-    if a is None or b is None:
-        return None
-    if a == b:
-        return a
-    if a in INTS + FLOATS and b in INTS + FLOATS:
-        return str(np.result_type(a, b))
-    known = INTS + FLOATS + ("object", "str", "bool")
-    if (a in ("object", "str") or b in ("object", "str")) and a in known and b in known:
-        return "object"
-    return None
-
-
 def _labels_of(labels, dtype, name):
     from ._pd_index import Index
     if dtype == "object":

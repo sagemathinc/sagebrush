@@ -247,7 +247,7 @@ try {
   ok((await ev("__leg.ins()")) === "q", "xterm's answer to the replay's query is not sent");
   ok(await ev("sessionStorage.getItem('sagebrush-rterm:r-box') === 's-1'"), "the session is remembered in this tab");
   ok(await ev("/old line/.test(document.querySelector('#rterm .xterm-rows').textContent)"), "the replay is on the screen");
-  // (room below the notebook for the panel, so its last cells stay reachable: agents-ui's n1)
+  // (room below the notebook for the panel, so its last cells stay reachable: the agents UI agent's n1)
   const pad = () => ev("[document.body.style.paddingBottom, (document.getElementById('rterm')?.offsetHeight ?? 0) + 'px', document.querySelector('#console').hidden ? 0 : document.querySelector('#console').offsetHeight]");
   { const [p, h] = await pad(); ok(p === h && h !== "0px", `the page makes room below the notebook for the panel (${p})`); }
   await out("\x1b[c");

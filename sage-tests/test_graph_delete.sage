@@ -22,7 +22,7 @@ g = G0(); show('edges iter', lambda: (g.delete_edges(e for e in [(1, 5)]), g.siz
 d = DiGraph([(1, 2), (2, 1)]); d.delete_edges([(1, 2)]); show('digraph', lambda: d.edges(sort=True))
 g = G0(); show('edge with label arg', lambda: (g.delete_edge((1, 5, None)), g.size()))
 
-# labels and malformed edges (astra's CORR-C4A-1/2 on c4a4f79)
+# labels and malformed edges (the correctness review's CORR-C4A-1/2 on c4a4f79)
 for C in (Graph, DiGraph):
     for action in ("g.delete_edges([(0,1,'blue')])", "g.delete_edges([(0,1,'red')])", "g.delete_edges([(0,1,None)])", "g.delete_edges([(0,1,'red','extra')])"):
         g=C([(0,1,'red')])
@@ -42,7 +42,7 @@ for C in (Graph, DiGraph):
     print(C.__name__, 'duplicates generator', g.vertices(sort=True), g.edges(sort=True))
 
 # a label is matched by equality, as Sage: __eq__ and __ne__ may both be True
-# (astra's CORR-CAC-1 on cac31e10)
+# (the correctness review's CORR-CAC-1 on cac31e10)
 class Label:
     def __eq__(self, other):
         return True

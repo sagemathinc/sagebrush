@@ -182,7 +182,7 @@ const STAGES = `(() => {
 // (test-only: the page's FIRST `n` opens of the workspace store each answered `ms` later: the real open is made then
 // and its events passed on; the forced form of a slow first open, A14-22..24. window.__slowWs counts the delayed opens
 // made, answered (success or error) and settled (an error, or its database closed), so a test waits for a late open
-// to be over instead of assuming it is: the grader's 0bc37cc7, K14-e's A14-24 on a loaded host)
+// to be over instead of assuming it is: the test review's 0bc37cc7, K14-e's A14-24 on a loaded host)
 const SLOW_WS_OPEN = (ms, n = 1) => `(() => {
   const open = indexedDB.open.bind(indexedDB);
   const st = (window.__slowWs = { made: 0, answered: 0, settled: 0 });
@@ -1175,7 +1175,7 @@ export async function runA14({ site, ok, want = () => true }) {
     });
   }
 
-  // A14-19 (astra S1): a record the page may not use (malformed; or exact but not removable) beside a remembered grant:
+  // A14-19 (the correctness review S1): a record the page may not use (malformed; or exact but not removable) beside a remembered grant:
   // no silent attempt with either; "unusable", [Connect], and the remembered grant only offered, used on its click
   for (const [id, kind] of [["A14-19.malformed", "malformed"], ["A14-19.remove", "remove"]]) {
     await run(id, async (B, A) => {
@@ -1214,7 +1214,7 @@ export async function runA14({ site, ok, want = () => true }) {
     });
   }
 
-  // A14-20 (astra S2): A lost (its record kept for [Reconnect]), then B connected with a remembered grant, then B lost:
+  // A14-20 (the correctness review S2): A lost (its record kept for [Reconnect]), then B connected with a remembered grant, then B lost:
   // the bar offers [Connect], never A's [Reconnect]; A is never contacted again
   await run("A14-20", async (B, A) => {
     const A2 = fakeAgent();
@@ -1240,7 +1240,7 @@ export async function runA14({ site, ok, want = () => true }) {
     }
   });
 
-  // A14-21 (astra S2, revoke): A lost; B connected (this page only), then B revoked: no bar, no [Reconnect]; A untouched
+  // A14-21 (the correctness review S2, revoke): A lost; B connected (this page only), then B revoked: no bar, no [Reconnect]; A untouched
   await run("A14-21", async (B, A) => {
     const A2 = fakeAgent();
     try {
@@ -1272,7 +1272,7 @@ export async function runA14({ site, ok, want = () => true }) {
     ok(Date.now() - t >= 4000 && !st.err && !st.connectHidden, "A14-22: a first workspace open slower than 3 s (4 s, forced) still opens: the pairing dialog comes, no storage message", { ms: Date.now() - t, ...st });
   });
 
-  // A14-23 (@sagebrush's ruling; board's r2.2 R-2, R-3): a workspace that can't be opened is said in words, with
+  // A14-23 (the coordinator's ruling; board's r2.2 R-2, R-3): a workspace that can't be opened is said in words, with
   // [Retry], never a silent demo. The first three opens answer after 16 s (past the 15 s deadline): the message; a
   // [Retry] by keyboard that fails again says so anew (the prefix: the text changes, so role=alert re-announces; focus
   // stays on [Retry]); a second failed [Retry] (the same prefixed text: cleared, then set again) re-announces too; a
