@@ -70,7 +70,10 @@ export function absPath(path: string, home: string | null | undefined): string |
   if (!isHomePath(path)) return path;
   const h = home ? normPath(home) : null;
   if (!h) return null;
-  return normPath(h + "/" + path.slice(1));
+  // (".." never above ~, as normAddrPath reads it: "~/.." is no path, not the home's parent)
+  const rel = normAddrPath(path);
+  if (rel === null) return null;
+  return rel === "~" ? h : normPath(h + rel.slice(1));
 }
 /** A path as written for a host whose home folder is `home`: "~/…" under it, absolute elsewhere. */
 export function homeRelative(path: string, home: string | null | undefined): string {
@@ -81,6 +84,7 @@ export function homeRelative(path: string, home: string | null | undefined): str
 /** The address with an absolute path (its home folder's, for "~/…"): what the place's files are asked for by. Throws
  *  AddressError if it's under ~ and the home isn't known. */
 export function resolveHome(a: Address, home: string | null | undefined): Address {
+  if (isHomePath(a.path) && normAddrPath(a.path) === null) throw new AddressError(`${a.place}:${a.path}: the path goes above the home folder`);
   const path = absPath(a.path, home);
   if (path === null) throw new AddressError(`${a.place}:${a.path}: ${a.place}'s home folder isn't known here yet`);
   return path === a.path ? a : { ...a, path };
@@ -109,7 +113,9 @@ export function parse(s: unknown): Address {
   if (typeof s !== "string") throw new AddressError("an address is text: place:/path");
   const raw = s.trim();
   if (!raw) throw new AddressError("an empty address: write place:/path");
-  if (raw.length > MAX_PATH + 100) throw new AddressError("that address is too long");
+  // (a link may percent-encode each character of the path as up to 12 characters; the decoded path is held to
+  //  MAX_PATH below, so a link this module made always reads back)
+  if (raw.length > (/^sb:\/\//i.test(raw) ? 12 * MAX_PATH : MAX_PATH) + 100) throw new AddressError("that address is too long");
   if (CONTROL_RE.test(raw)) throw new AddressError("an address can't have control characters");
   if (/^sb:\/\//i.test(raw)) {
     const rest = raw.slice(5), hash = rest.indexOf("#");

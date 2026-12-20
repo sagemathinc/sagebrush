@@ -41,4 +41,15 @@ const t2 = new VerbTable();
 t2.register({ name: "chat.greet", params: (r) => { const o = obj(r); return { who: str(o, "who", { def: "you" }) }; }, handler: (p) => `hi ${p.who}` });
 ok((await t2.call("chat.greet", {}, ctx())).result === "hi you" && (await t2.call("chat.greet", { who: "me" }, ctx())).result === "hi me", "a string param's default is used only when it's missing; a given value wins");
 ok((await t2.call("chat.greet", { who: 5 }, ctx())).error?.code === ERR.BAD_PARAMS, "a given value of the wrong type is refused, not replaced by the default");
+// (review #6, #7: a call always answers, whatever is thrown or passed; one line only)
+ok((await t.call({ toString: 0 }, {}, ctx())).error?.code === ERR.UNKNOWN_METHOD, "a method name that's an object with a bad toString: UNKNOWN_METHOD, no throw");
+const t3 = new VerbTable(() => { throw new Error("log full"); });
+t3.register({ name: "chat.a", params: () => ({}), handler: () => { throw { toString: 0 }; } });
+t3.register({ name: "chat.b", params: () => ({}), handler: () => { throw new Error("one\rtwo"); } });
+t3.register({ name: "chat.c", params: () => ({}), handler: () => { throw new Error("one\u2028two"); } });
+t3.register({ name: "chat.d", params: () => { throw { message: { toString: 0 } }; }, handler: () => 0 });
+const ra = await t3.call("chat.a", {}, ctx());
+ok(ra.error?.code === ERR.INTERNAL, "a thrown object with a bad toString, and a logger that throws: still INTERNAL", ra);
+for (const n of ["chat.b", "chat.c"]) { const rb = await t3.call(n, {}, ctx()); ok(rb.error?.message === `${n} failed: one`, `${n}: only the first line, whatever the line break`, rb); }
+ok((await t3.call("chat.d", {}, ctx())).error?.code === ERR.BAD_PARAMS, "a params check throwing an unprintable value: BAD_PARAMS");
 done();

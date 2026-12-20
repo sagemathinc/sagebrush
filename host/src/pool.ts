@@ -18,7 +18,7 @@ const HOUR_MS = 3_600_000, FIVE_HOURS_MS = 5 * HOUR_MS, WEEK_MS = 7 * 24 * HOUR_
 const DEFAULT_TURN_COST = 0.02, DEFAULT_HEAVY_TURN_COST = 0.1, MAX_TURN_COST = 0.5, MIN_SAMPLES = 5;
 
 export type Window = { utilization: number; resets_at: number }; // (resets_at in seconds)
-export type Member = { id: string; five_hour?: Window; seven_day?: Window; limited_until?: number; reserved?: number };
+export type Member = { id: string; five_hour?: Window; seven_day?: Window; limited_until?: number; limited_by?: "five_hour" | "seven_day"; reserved?: number };
 export type Cost = { typical: number; heavy: number };
 export type Pick = { id: string } | { hold_until?: number; next?: string };
 
@@ -47,7 +47,8 @@ export function availableAt(m: Member, cost: Cost, now = Date.now()): number {
   if (m.limited_until && m.limited_until > now) at = Math.max(at, m.limited_until);
   if (w.week + cost.typical >= 1) at = Math.max(at, w.weekAt ?? now + WEEK_MS);
   if (w.five + cost.heavy > 1) at = Math.max(at, w.fiveAt ?? now + FIVE_HOURS_MS);
-  else if (w.five + (m.reserved ?? 0) + cost.heavy > 1) at = Math.max(at, now + RESERVATION_MS);
+  // (turns reserved but not yet reported: wait for them, or for the window's reset if that comes first)
+  else if (w.five + (m.reserved ?? 0) + cost.heavy > 1) at = Math.max(at, Math.min(now + RESERVATION_MS, w.fiveAt ?? Infinity));
   return at;
 }
 
@@ -72,17 +73,25 @@ export function pick(members: Member[], cost: Cost, current?: string, now = Date
 
 /** The pool's state on disk (host-local, never synced): each subscription's windows, limits and turn costs. */
 type PoolData = { members: Member[]; samples: number[] };
+function poolData(d: unknown): PoolData {
+  if (!d || typeof d !== "object" || Array.isArray(d)) throw new Error("not an object");
+  const o = d as Record<string, unknown>;
+  const extra = Object.keys(o).filter((k) => k !== "members" && k !== "samples");
+  if (extra.length) throw new Error(`unknown fields: ${extra.slice(0, 3).join(", ")}`);
+  if (!Array.isArray(o.members) || !Array.isArray(o.samples)) throw new Error("members and samples must be lists");
+  if (!o.members.every((m) => m && typeof m === "object" && typeof (m as Member).id === "string")) throw new Error("every member needs an id");
+  if (!o.samples.every((x) => typeof x === "number" && Number.isFinite(x))) throw new Error("samples must be numbers");
+  return { members: o.members as Member[], samples: o.samples as number[] };
+}
 /** pool.json: the subscriptions' last usage and the turn-cost samples. v0 was the prototype's bare {members, samples}. */
 export const POOL_FORMAT: StateFormat<PoolData> = {
   name: "subscription pool",
   version: 1,
   initial: () => ({ members: [], samples: [] }),
-  migrations: { 0: (d) => d },
-  check: (d) => {
-    const o = (d ?? {}) as Partial<PoolData>;
-    if (!Array.isArray(o.members ?? []) || !Array.isArray(o.samples ?? [])) throw new Error("members and samples must be lists");
-    return { members: (o.members ?? []).filter((m) => m && typeof m.id === "string"), samples: (o.samples ?? []).filter((x) => typeof x === "number") };
-  },
+  // (the prototype's form exactly: an object of members and samples, nothing else; any other JSON is refused, never
+  //  read as an empty pool)
+  migrations: { 0: (d) => poolData(d) },
+  check: (d) => poolData(d),
 };
 
 export class Pool {
@@ -115,10 +124,11 @@ export class Pool {
     if (info.status === "rejected") {
       const until = okAt ? at * 1000 : now + FIVE_HOURS_MS;
       m.limited_until = Math.min(now + WEEK_MS, Math.max(now + 60_000, until));
+      if (key) m.limited_by = key; else delete m.limited_by;
       if (key && okAt) m[key] = { utilization: 1, resets_at: at };
-    } else if (info.status === "allowed" && m.limited_until && m.limited_until > now && key === "five_hour") {
-      // (a later "allowed" for the window that was refused clears it)
-      delete m.limited_until;
+    } else if (info.status === "allowed" && m.limited_until && m.limited_until > now && key && key === (m.limited_by ?? "five_hour")) {
+      // (a later "allowed" for the window that was refused clears it; a limit of unknown window, the five-hour one's)
+      delete m.limited_until; delete m.limited_by;
     }
     this.save();
   }

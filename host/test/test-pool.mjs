@@ -64,11 +64,25 @@ q.report("a", { status: "rejected", rateLimitType: "five_hour", resetsAt: s(now 
 q.report("a", { status: "allowed", rateLimitType: "five_hour", resetsAt: s(now + 2 * H), utilization: 0.2 }, now + 1000);
 ok(q.members[0].limited_until === undefined, "a later \"allowed\" for the five-hour window clears its limit");
 q.report("a", { status: "rejected", rateLimitType: "seven_day", resetsAt: s(now + 30 * H), utilization: 1 }, now);
-q.report("a", { status: "allowed", rateLimitType: "seven_day", resetsAt: s(now + 30 * H), utilization: 0.9 }, now + 1000);
-ok(q.members[0].limited_until === s(now + 30 * H) * 1000, "…but an \"allowed\" for the week doesn't clear a weekly limit");
+q.report("a", { status: "allowed", rateLimitType: "five_hour", resetsAt: s(now + 2 * H), utilization: 0.1 }, now + 1000);
+ok(q.members[0].limited_until === s(now + 30 * H) * 1000, "…but an \"allowed\" for the five-hour window doesn't clear a weekly limit");
+q.report("a", { status: "allowed", rateLimitType: "seven_day", resetsAt: s(now + 30 * H), utilization: 0.1 }, now + 2000);
+ok(q.members[0].limited_until === undefined, "a later \"allowed\" for the week clears the weekly limit (review #12)");
 const before = q.samples.length;
 for (const x of [-0.01, 1.01, NaN, Infinity]) q.sample(x);
 ok(q.samples.length === before, "samples outside 0..1 (and not numbers) are dropped");
 q.sample(0); q.sample(1);
 ok(q.samples.length === before + 2, "samples of exactly 0 and 1 are kept");
+// (review #11: turns reserved hold until the window's reset when that comes first)
+{
+  const A = { id: "a", five_hour: { utilization: 0.85, resets_at: s(now + 60_000) }, reserved: 0.1 }, B = { id: "b", limited_until: now + 120_000 };
+  ok(eq(pick([A, B], cost, undefined, now), { hold_until: s(now + 60_000) * 1000, next: "a" }), "the earliest is the window's reset (60 s), not the reservation's 10 minutes", pick([A, B], cost, undefined, now));
+}
+// (review #2/#3: a pool file this host doesn't know is refused and kept, never replaced by an empty pool)
+for (const [what, text] of [["unrelated JSON", '{"notes":["keep"]}'], ["null", "null"], ["a number", "123"], ["a newer version with an extra field", '{"v":2,"data":{"members":[],"samples":[0.2]},"metadata":1}'], ["a prototype pool with an unknown field", '{"members":[],"samples":[],"updated":1}']]) {
+  const f = join(home, `bad-${what.replace(/\W+/g, "-")}.json`);
+  writeFileSync(f, text);
+  let e = null; try { new Pool(f, ["a"]); } catch (x) { e = x; }
+  ok(e && readFileSync(f, "utf8") === text, `refused and left as it is: ${what}`, e?.message);
+}
 done();

@@ -2,7 +2,7 @@
 // spaces, colons in names, Windows drives, control characters, "..", bare and relative paths.
 //   bun host/test/test-address.mjs
 // ci: checks.1 order=54 runner=bun
-import { AddressError, CLOUD_PLACE as C, format, isHostPlace, isPlace, link, normPath, parse, placeOf, resolveHome, tryParse } from "../src/address.ts";
+import { AddressError, absPath, CLOUD_PLACE as C, format, isHostPlace, isPlace, link, normPath, parse, placeOf, resolveHome, tryParse } from "../src/address.ts";
 let failures = 0, n = 0;
 const ok = (c, m, d) => { n++; console.log((c ? "ok   " : "FAIL ") + m + (d !== undefined ? "  " + JSON.stringify(d).slice(0, 300) : "")); if (!c) failures++; };
 const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -114,6 +114,18 @@ ok(normPath("/a/../b") === "/b" && normPath("a") === null && normPath("/..") ===
 ok(normPath("/" + "a".repeat(4095)) === "/" + "a".repeat(4095) && normPath("/" + "a".repeat(4096)) === null, "normPath: a path of exactly 4096 characters is accepted, one more is refused");
 { let e = null; try { resolveHome({ place: "lite", path: "~/x.py" }, null); } catch (x) { e = x; } ok(e instanceof AddressError && /home folder isn't known/.test(e.message), "resolveHome: under ~ with the home unknown, refused saying why", e?.message); }
 ok(JSON.stringify(resolveHome({ place: "lite", path: "~/x.py" }, "/home/w")) === '{"place":"lite","path":"/home/w/x.py"}' && JSON.stringify(resolveHome({ place: "lite", path: "/etc/x" }, null)) === '{"place":"lite","path":"/etc/x"}', "resolveHome: ~ resolved with a known home; an absolute path needs none");
+
+// (review #9: a link this module makes always reads back, however much the path's characters encode to)
+{
+  const a = { place: "lite", path: "/" + ("漢".repeat(50) + "/").repeat(10) + "z" }, b = { place: "lite", path: "~/" + ("界".repeat(53) + "/").repeat(9) + "x" };
+  for (const x of [a, b]) { let got; try { got = parse(link(x)); } catch (e) { got = "ERR " + e.message; } ok(eq(got, x), `link round trip of a long non-ASCII path (${link(x).length} characters)`, got); }
+}
+// (review #10: ~/.. never resolves above the home folder)
+ok(absPath("~/..", "/home") === null && absPath("~/../etc", "/home/w") === null && absPath("~/a/../b", "/home/w") === "/home/w/b" && absPath("~", "/home/w") === "/home/w", "absPath: .. never above ~ (as normAddrPath reads it)");
+{ let e = null; try { resolveHome({ place: "lite", path: "~/.." }, "/home"); } catch (x) { e = x; } ok(e instanceof AddressError && /above the home folder/.test(e.message), "resolveHome: ~/.. refused, never the root", e?.message); }
+// (review #15: the reserved place's name pinned on its own, not only through the constant)
+const RESERVED_PLACE = "cloud";
+ok(C === RESERVED_PLACE && !isHostPlace(RESERVED_PLACE) && tryParse(RESERVED_PLACE + ":~") === null && tryParse(RESERVED_PLACE + ":/x")?.place === RESERVED_PLACE, "the Cloud drive's place name is reserved: no host's, no home folder");
 
 console.log(`\n${n - failures}/${n} passed`);
 process.exit(failures ? 1 : 0);

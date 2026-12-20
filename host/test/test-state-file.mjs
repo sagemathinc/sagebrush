@@ -3,6 +3,7 @@
 //   bun host/test/test-state-file.mjs
 // ci: checks.1 order=52 runner=bun
 import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { readState, StateFileError, writeState } from "../src/state-file.ts";
 import { check, tempHome } from "./kit.mjs";
@@ -47,4 +48,16 @@ ok(JSON.stringify(readState(pv1, { ...f, version: 1, check: undefined })) === '{
 const pcur = join(home, "current.json"); writeFileSync(pcur, '{"v": 3, "data": {"items": ["x"]}}');
 readState(pcur, f);
 ok(readFileSync(pcur, "utf8") === '{"v": 3, "data": {"items": ["x"]}}', "a file already at the current version is never rewritten by a read");
+// (review #2: an object with "v" and other fields is refused, never read as a prototype file)
+const px = join(home, "extra.json"); writeFileSync(px, '{"v":2,"data":{"items":[]},"metadata":1}');
+refused(px, /other than data/, "a versioned file with extra fields: refused, left as it is");
+// (review #1: a write cut short (here a 1 KB file-size limit) fails and leaves the old file whole)
+{
+  const pw = join(home, "limited.json");
+  writeState(pw, f, { items: ["old"] });
+  const before = readFileSync(pw, "utf8");
+  const script = `import { writeState } from ${JSON.stringify(new URL("../src/state-file.ts", import.meta.url).pathname)}; try { writeState(${JSON.stringify(pw)}, { name: "t", version: 3, initial: () => ({}) }, { items: ["x".repeat(4096)] }); console.log("WROTE"); } catch (e) { console.log("REFUSED " + e.code); }`;
+  const r = spawnSync("bash", ["-c", `trap '' XFSZ; ulimit -f 1; exec ${JSON.stringify(process.execPath)} -e ${JSON.stringify(script)}`], { encoding: "utf8" });
+  ok(/REFUSED/.test(r.stdout) && readFileSync(pw, "utf8") === before && readdirSync(home).every((n) => !n.includes(".tmp")), "a write over the file-size limit fails, the old file is kept and no temporary is left", r.stdout + r.stderr);
+}
 done();

@@ -118,6 +118,8 @@ export class WrapContextError extends Error {}
 function field(s: string, what: string, max = 256): Uint8Array {
   if (typeof s !== "string" || s.length === 0 || s.length > max) throw new WrapContextError(`${what}: 1 to ${max} characters`);
   if (/[\u0000-\u001f\u007f]/.test(s)) throw new WrapContextError(`${what}: no control characters`);
+  // (a lone surrogate would be encoded as U+FFFD: two different texts, one encoding)
+  if (!s.isWellFormed()) throw new WrapContextError(`${what}: not well-formed Unicode`);
   return te.encode(s);
 }
 
@@ -151,8 +153,14 @@ function u32(n: number): Uint8Array {
 
 /** Seal a key under a wrapping key, bound to its context: the format byte (AES-256-GCM v1), a random 12-byte nonce,
  *  then the ciphertext and its tag. */
+function aes256(wrapping: CryptoKey) {
+  const a = wrapping?.algorithm as AesKeyAlgorithm | undefined;
+  if (a?.name !== "AES-GCM" || a.length !== 256) throw new WrapContextError("the wrapping key must be AES-GCM with 256 bits (format 0x01)");
+}
+
 export async function wrapKey(wrapping: CryptoKey, ctx: WrapContext, key: Uint8Array): Promise<Uint8Array> {
   const alg = WRAP_ALGS.AES256GCM_V1;
+  aes256(wrapping);
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: wrapAad(ctx, alg) }, wrapping, key));
   const out = new Uint8Array(1 + 12 + ct.length);
@@ -165,5 +173,6 @@ export async function unwrapKey(wrapping: CryptoKey, ctx: WrapContext, sealed: U
   // (the format byte first: one this host doesn't know is refused before any decryption)
   if (sealed.length < 1 + 12 + 16) throw new WrapContextError("sealed: too short");
   if (sealed[0] !== WRAP_ALGS.AES256GCM_V1) throw new WrapContextError(`sealed: unknown wrap format ${sealed[0]}`);
+  aes256(wrapping);
   return new Uint8Array(await crypto.subtle.decrypt({ name: "AES-GCM", iv: sealed.slice(1, 13), additionalData: wrapAad(ctx, sealed[0]) }, wrapping, sealed.slice(13)));
 }

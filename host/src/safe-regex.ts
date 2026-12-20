@@ -6,7 +6,7 @@
 // a test costs at most O(line length × program size): at most 2,000 × 500 steps here.
 // Supported, with JS's meaning (no flags): literals; . (not a line break); [...] and [^...] with ranges and \d \w \s
 // \D \W \S inside; \d \D \w \W \s \S \b \B; \t \n \r \f \v \0 \xHH \uHHHH; escaped punctuation; ^ and $ (the line's
-// start and end); groups ( ), (?: ), (?<name> ) (a name is ignored); | ; * + ? {n} {n,} {n,m} (m at most 1000), and
+// start and end); groups ( ), (?: ), (?<name> ) (a name as JS allows one, once; otherwise ignored); | ; * + ? {n} {n,} {n,m} (m at most 1000), and
 // their lazy forms (only whether a line matches is asked, so lazy and greedy agree). A { that isn't a quantifier is a
 // literal, as in JS.
 // Refused: backreferences (\1, \k<name>), lookahead and lookbehind ((?= (?! (?<= (?<!), \p{...}, \c, any other escaped
@@ -22,7 +22,7 @@ type Node =
   | { t: "alt"; xs: Node[] }
   | { t: "rep"; x: Node; min: number; max: number }; // max -1: no limit
 
-const MAX_PROG = 500, MAX_COUNT = 1000;
+const MAX_PROG = 500, MAX_COUNT = 1000, MAX_WORK = 20_000;
 const isDigit: Pred = (c) => c >= 48 && c <= 57;
 const isWord: Pred = (c) => (c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c === 95;
 // (JS's \s: whitespace and line terminators)
@@ -35,6 +35,7 @@ const eq = (x: number): Pred & { code: number } => Object.assign((c: number) => 
 class Fail extends Error {}
 function parse(src: string): Node {
   let i = 0;
+  const names = new Set<string>();
   const fail = (why: string): never => { throw new Fail(why); };
   const peek = () => src[i];
   const hex = (n: number) => { const h = src.slice(i, i + n); if (!new RegExp(`^[0-9a-fA-F]{${n}}$`).test(h)) fail("a bad \\x or \\u escape"); i += n; return parseInt(h, 16); };
@@ -89,7 +90,7 @@ function parse(src: string): Node {
     i++;
     if (c === "(") {
       if (src.startsWith("?:", i)) i += 2;
-      else if (src.startsWith("?<", i) && !src.startsWith("?<=", i) && !src.startsWith("?<!", i)) { const end = src.indexOf(">", i); if (end < 0 || !/^\?<[A-Za-z_$][\w$]*$/.test(src.slice(i, end))) fail("a bad group name"); i = end + 1; }
+      else if (src.startsWith("?<", i) && !src.startsWith("?<=", i) && !src.startsWith("?<!", i)) { const end = src.indexOf(">", i); const name = end < 0 ? "" : src.slice(i + 2, end); if (!/^[\p{ID_Start}$_][\p{ID_Continue}$\u200c\u200d]*$/u.test(name)) fail("a bad group name"); if (names.has(name)) fail("a group name used twice"); names.add(name); i = end + 1; }
       else if (src[i] === "?") fail("lookahead and lookbehind aren't supported");
       const x = alt();
       if (src[i] !== ")") fail("an unclosed (");
@@ -139,7 +140,11 @@ function compile(n: Node): Ins[] {
   const prog: Ins[] = [];
   const emit = (x: Ins) => { if (prog.length >= MAX_PROG) throw new Fail(`the pattern is too big (more than ${MAX_PROG} steps)`); prog.push(x); return prog.length - 1; };
   // (each node's code ends by falling through to the next instruction; jumps are patched)
+  // (and a bound on the compiler's own work: repetitions of a part that emits nothing, (){1000}, cost steps here
+  //  without adding to the program)
+  let work = 0;
   const gen = (n: Node): void => {
+    if (++work > MAX_WORK) throw new Fail(`the pattern is too big (more than ${MAX_WORK} steps to compile)`);
     switch (n.t) {
       case "char": emit({ op: 0, p: n.p, next: prog.length + 1 }); return;
       case "assert": emit({ op: 3, k: n.k, next: prog.length + 1 }); return;

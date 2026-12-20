@@ -50,20 +50,24 @@ export class VerbTable {
   /** Run one call; always answers (a Reply), never throws. */
   async call(name: string, raw: unknown, ctx: CallContext): Promise<Reply> {
     const v = typeof name === "string" ? this.verbs.get(name) : undefined;
-    if (!v) return { error: { code: ERR.UNKNOWN_METHOD, message: `no method ${JSON.stringify(String(name).slice(0, 80))}` } };
+    if (!v) return { error: { code: ERR.UNKNOWN_METHOD, message: typeof name === "string" ? `no method ${JSON.stringify(name.slice(0, 80))}` : "the method name must be text" } };
     if (!(v.peers ?? ["browser"]).includes(ctx.peer.kind)) return { error: { code: ERR.NOT_ALLOWED, message: `${name} isn't for a ${ctx.peer.kind}` } };
     let params: unknown;
     try { params = v.params(raw); } catch (e) { return { error: { code: e instanceof VerbError ? e.code : ERR.BAD_PARAMS, message: short(e) } }; }
     try { return { result: await v.handler(params, ctx) }; }
     catch (e) {
       if (e instanceof VerbError) return { error: { code: e.code, message: short(e) } };
-      this.log(`${name}: ${(e as Error)?.stack ?? String(e)}`);
+      // (the log never stops the reply: a logger that throws is ignored here)
+      try { this.log(`${name}: ${text(() => (e as Error)?.stack) ?? text(() => String(e)) ?? "(an unprintable throw)"}`); } catch {}
       return { error: { code: ERR.INTERNAL, message: `${name} failed: ${short(e)}` } };
     }
   }
 }
 
-const short = (e: unknown) => String((e as Error)?.message ?? e).split("\n")[0].slice(0, 300);
+/** Text from an expression that may throw (an object whose toString isn't a function), or null. */
+const text = (f: () => unknown): string | null => { try { const v = f(); return typeof v === "string" ? v : v == null ? null : String(v); } catch { return null; } };
+/** The first line of what was thrown (any line break: \n, \r, U+2028, U+2029), at most 300 characters. */
+const short = (e: unknown) => (text(() => (e as Error)?.message) ?? text(() => String(e)) ?? "(an unprintable error)").split(/\r\n|[\n\r\u2028\u2029]/)[0].slice(0, 300);
 
 // ---- small param checks, so verbs say plainly what's wrong
 

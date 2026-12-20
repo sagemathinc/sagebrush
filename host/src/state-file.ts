@@ -35,7 +35,10 @@ export function readState<T>(path: string, f: StateFormat<T>): T {
   if (!existsSync(path)) return f.initial();
   let raw: unknown;
   try { raw = JSON.parse(readFileSync(path, "utf8")); } catch { throw new StateFileError(path, `not a ${f.name} file (not JSON); left as it is`); }
-  const wrapped = !!raw && typeof raw === "object" && !Array.isArray(raw) && "v" in raw && "data" in raw && Object.keys(raw).length === 2;
+  // (an object with "v" is a versioned file: exactly {v, data}, or refused; only one without "v" can be version 0)
+  const isObj = !!raw && typeof raw === "object" && !Array.isArray(raw);
+  const wrapped = isObj && Object.hasOwn(raw as object, "v");
+  if (wrapped && (!Object.hasOwn(raw as object, "data") || Object.keys(raw as object).length !== 2)) throw new StateFileError(path, `not a ${f.name} file (a version with fields other than data); left as it is`);
   let v: number, data: unknown;
   if (wrapped) {
     v = (raw as { v: unknown }).v as number;
@@ -61,7 +64,16 @@ export function writeState<T>(path: string, f: StateFormat<T>, data: T): void {
   const text = JSON.stringify({ v: f.version, data });
   const tmp = join(dirname(path), `.${basename(path)}.${randomBytes(6).toString("hex")}.tmp`);
   const fd = openSync(tmp, "wx", 0o600);
-  try { writeSync(fd, text); fsyncSync(fd); } catch (e) { closeSync(fd); rmSync(tmp, { force: true }); throw e; }
+  // (every byte written before the rename: a short write (a full disk, a file-size limit) fails, never installs a part)
+  const bytes = Buffer.from(text, "utf8");
+  try {
+    for (let at = 0; at < bytes.length; ) {
+      const n = writeSync(fd, bytes, at, bytes.length - at);
+      if (!(n > 0)) throw new Error(`${path}: the write stopped after ${at} of ${bytes.length} bytes`);
+      at += n;
+    }
+    fsyncSync(fd);
+  } catch (e) { closeSync(fd); rmSync(tmp, { force: true }); throw e; }
   closeSync(fd);
   try { renameSync(tmp, path); } catch (e) { rmSync(tmp, { force: true }); throw e; }
   // (the folder's entry too, so the rename survives a power cut; some file systems refuse fsync on a folder)

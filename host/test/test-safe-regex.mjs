@@ -26,6 +26,16 @@ for (const p of ["(a)\\1", "\\k<n>", "(?=a)", "(?!a)", "(?<=a)b", "(?<!a)b", "\\
 for (const p of ["a{2}{3}", "a{2,3}{1}", "a{2}*", "a*{2}"]) { const s = safeRegex(p); ok(!s.ok, `refused: two quantifiers on one atom, ${p}`, s.ok ? "accepted" : s.why); }
 for (const [p, x, want] of [["a{2}{x", "aa{x", true], ["a{2}{", "aa{", true], ["a{2}{x", "a{x", false]]) { const s = safeRegex(p); ok(s.ok && s.value.test(x) === want && new RegExp(p).test(x) === want, `a { after a count that isn't a count is a literal: ${p} on ${x}`, s.ok ? s.value.test(x) : s.why); }
 
+// (review #5: nested repetitions of parts that emit nothing are refused quickly, not expanded)
+for (const p of ["(((){1000}){1000}){1000}", "(?:(?:(?:(?:a{0}){100}){100}){100}){100}"]) {
+  const t0 = performance.now(); const s = safeRegex(p); const ms = performance.now() - t0;
+  ok(!s.ok && ms < 500, `refused quickly (${ms.toFixed(0)} ms): ${p}`, s.ok ? "accepted" : s.why);
+}
+// (review #13: group names as JavaScript has them)
+{ const s = safeRegex("(?<x>a)(?<x>b)"); ok(!s.ok && /twice/.test(s.why), "a group name used twice is refused, as JS refuses it", s.ok ? "accepted" : s.why); }
+for (const [p, x] of [["(?<π>c)", "c"], ["(?<名>a)", "a"], ["(?<$_x1>a)", "a"]]) { const s = safeRegex(p); ok(s.ok && s.value.test(x) && new RegExp(p).test(x), `a Unicode group name, as JS allows: ${p}`, s.ok ? "" : s.why); }
+for (const p of ["(?<1a>a)", "(?<>a)", "(?<a-b>a)"]) { const s = safeRegex(p); let js = true; try { new RegExp(p); } catch { js = false; } ok(!s.ok && !js, `a bad group name refused, as JS refuses it: ${p}`); }
+
 // (catastrophic for a backtracking engine; here linear)
 for (const [p, x] of [["(a+)+$", "a".repeat(2000) + "!"], ["(a|aa)+$", "a".repeat(2000) + "!"], ["(\\w+\\s?)*$", "word ".repeat(400) + "!"], ["(.*a){12}", "a".repeat(2000)]]) {
   const s = safeRegex(p);

@@ -69,4 +69,13 @@ for (const [what, ctx] of [
 ok(familyOf("ping") === null && familyOf("chat") === null, "a name with no dot that isn't a family itself: none");
 { let e = null; try { await unwrapKey(wrapping, base, sealed.slice(0, 28)); } catch (x) { e = x; } ok(e instanceof WrapContextError && /too short/.test(e.message), "28 bytes: too short to be a wrap", e?.message); }
 { let e = null; try { await unwrapKey(wrapping, base, sealed.slice(0, 29)); } catch (x) { e = x; } ok(e && !(e instanceof WrapContextError), "29 bytes (format, nonce, tag): long enough to try, and then fails to open", e?.message); }
+// (review #4: ill-formed Unicode is refused, never encoded as U+FFFD)
+{ let e = null; try { wrapAad({ ...base, account: "\ud800" }); } catch (x) { e = x; } ok(e instanceof WrapContextError && /well-formed/.test(e.message), "a lone surrogate in a field is refused", e?.message); }
+// (review #14: format 0x01 is AES-256-GCM: a 128- or 192-bit key is refused, wrapping and opening)
+for (const bits of [128, 192]) {
+  const k = await crypto.subtle.generateKey({ name: "AES-GCM", length: bits }, false, ["encrypt", "decrypt"]);
+  let e1 = null; try { await wrapKey(k, base, secret); } catch (x) { e1 = x; }
+  let e2 = null; try { await unwrapKey(k, base, sealed); } catch (x) { e2 = x; }
+  ok(e1 instanceof WrapContextError && e2 instanceof WrapContextError, `a ${bits}-bit AES-GCM key is refused for format 0x01 (wrap and unwrap)`, [e1?.message, e2?.message]);
+}
 done();
