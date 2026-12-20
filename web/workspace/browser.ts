@@ -255,6 +255,7 @@ const STYLE = `
 :root[data-theme="dark"] .sbfmenu hr { border-top-color: #39403a; }
 :root[data-theme="dark"] .sbfiles .fagents { background: #262b27; border-color: #39403a; }
 :root[data-theme="dark"] .sbfiles .fwho { color: #b3bab2; }
+:root[data-theme="dark"] .sbfiles .lerr { color: #ff8a80; }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) .sbfiles { --sbf-bg: #1d211e; --sbf-fg: #e4e6e1; }
   :root:not([data-theme="light"]) .sbfiles .fsearch { background: #161917; color: #e4e6e1; border-color: #39403a; }
