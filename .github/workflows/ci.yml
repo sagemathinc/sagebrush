@@ -526,7 +526,10 @@ jobs:
     #  'on': the PR pool, whose hook admits this job only for a batch/ head (scripts/ci-runner-jobs.json pr_head_prefix).
     #  It failed its Q7 canary on r18.9, run 46456216150; the variable is the canary's switch, William, Dec 14 2026.
     #  A fork's pull request always gets GitHub's label, never CI_RUNNER: #13154)
-    runs-on: ${{ github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_Q7_SPOT == 'on' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'batch/') && 'sagebrush-spot-pr' || (github.event_name == 'pull_request' || github.event_name == 'pull_request_target') && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-24.04' || vars.CI_RUNNER || 'ubuntu-24.04' }}
+    # (master's push runs checks on the main spot pool when SB_CI_RUNNER is set: the coordinator, Dec 20 2026, because
+    #  master's hosted queue was the bottleneck; checks is about 14-17 hosted minutes per push and uses no secrets.
+    #  Rollback: clear SB_CI_RUNNER.  Fork pull requests still run on hosted runners)
+    runs-on: ${{ github.repository == 'sagemathinc/sagebrush' && github.event_name == 'push' && github.ref == 'refs/heads/master' && vars.SB_CI_RUNNER != '' && vars.SB_CI_RUNNER || github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_Q7_SPOT == 'on' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'batch/') && 'sagebrush-spot-pr' || (github.event_name == 'pull_request' || github.event_name == 'pull_request_target') && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-24.04' || vars.CI_RUNNER || 'ubuntu-24.04' }}
     # (25: it ran 661-908 s on GitHub's runners on Dec 3 2026, and at 15 a run whose suites had all passed was cancelled,
     #  failing the size gate closed)
     timeout-minutes: 25
@@ -1609,11 +1612,11 @@ jobs:
           npm i --no-audit --no-fund "playwright@$PLAYWRIGHT_VERSION"
           # (an install that fails on the preferred mirror tries once more on the runner's own list: kernel.org's
           #  mirror answered the probe and then timed out mid-install, three trains on Dec 18)
-          if ! npx playwright install --with-deps webkit firefox; then
-            echo "::warning::the browser install failed; trying again on the runner's own apt mirrors"
-            "$GITHUB_WORKSPACE/scripts/ci-apt-mirror.sh" --restore
-            npx playwright install --with-deps webkit firefox
-          fi
+          #  A first install that hangs instead of failing (a mirror that stops answering) used the whole step, so that
+          #  retry never ran, and the step's own retry then failed on the lock the killed install held (train #19203,
+          #  twice, Dec 19): scripts/ci-browser-install.sh caps the first try at 6 minutes, stops only that install's
+          #  processes, waits for apt's and dpkg's locks, finishes interrupted package setup, and retries.
+          "$GITHUB_WORKSPACE/scripts/ci-browser-install.sh" 360 -- npx playwright install --with-deps webkit firefox
       - name: WebKit's apt packages, saved if this run downloaded one the cache lacked
         id: debs-new
         if: ${{ !cancelled() && steps.debs-key.outcome == 'success' }}

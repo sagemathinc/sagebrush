@@ -118,7 +118,7 @@ const PLOT = "import matplotlib.pyplot as plt; plt.plot([1, 2, 3]); plt.show()";
 const BUSY = "while True: pass";
 // (a flush hook that marks it was reached, flushed to the terminal, then never
 // returns (Sagebrush's os has no write); the marker is built when the hook runs, so the terminal's echo of
-// the entry can't match it, astra2)
+// the entry can't match it, the correctness review)
 const HOOK = "import _pyjs_open as f, sys; f._flush_all = lambda: (sys.stdout.write('FLUSH' + '_REACHED_%d' % 7), sys.stdout.flush(), exec('while True: pass'))";
 
 for (const mode of [[], ["--sage"]]) {

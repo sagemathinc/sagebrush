@@ -4,6 +4,7 @@ answer is never acceptable; refusing (an error, or an unevaluated result)
 is."""
 
 from fractions import Fraction
+from random import Random
 
 from sagebrush import ap, linalg, modsym, nf
 from sagebrush.sage import GF, integrate, pi, var, oo
@@ -28,6 +29,83 @@ for m in [2**64 + 1, 1000000016000000063, 600851475143, -60]:
         prod *= p**e
     assert prod == abs(m), (m, fs)
 assert [nf.is_prime(k) for k in (-7, -1, 0, 1, 2, 7)] == [False, False, False, False, True, True]
+
+
+def _enclosed_bound(n):
+    """Independent integer enclosure of the endpoint, for positive n."""
+    if n == 1:
+        return 0
+    k = n.bit_length() - 1
+    # log(n) = k log(2) + log(n / 2^k). For both logs use
+    # 2 atanh(x/y), 0 <= x/y <= 1/3, scaled by 2^p.
+    def lower(x, y, p):
+        term = (x << (p + 1)) // y
+        xx, yy = x * x, y * y
+        total = 0
+        for j in range(p):
+            total += term // (2 * j + 1)
+            term = term * xx // yy
+        return total
+
+    p = 32
+    while True:
+        lo = k * lower(1, 3, p) + lower(n - (1 << k), n + (1 << k), p)
+        # The error in term is < 1 + 1/9 + ... = 9/8. Allow 3 per
+        # summand including division, plus 1 for the scaled geometric tail.
+        hi = lo + (k + 1) * (3 * p + 1)
+        b = (2 * lo * lo) >> (2 * p)
+        if b == (2 * hi * hi) >> (2 * p):
+            return min(n - 1, b)
+        # For n > 1 the squared log is transcendental, so this terminates.
+        p *= 2
+
+
+def _check_miller_bound():
+    from sagebrush._engine import call
+
+    t = 3317044064679887385961981
+    edge = 5735810255125460509068411
+    cases = [1, 2, 3, 4, t - 1, t, t + 1, edge, edge + 1]
+    rng = Random(1213)
+    cases.extend((1 << k) | rng.getrandbits(k) for k in range(1, 400))
+    expected = [(n, _enclosed_bound(n)) for n in cases]
+    for n, want in expected:
+        assert call("miller_bound", n=hex(n)[2:]) == str(want), n
+    from _erh import miller_bound
+    for n, want in expected:
+        assert miller_bound(n) == want, n
+    for n in (0, -1):
+        raises(ValueError, miller_bound, n)
+    for token in ("0", "-1", "xyz"):
+        raises(ValueError, call, "miller_bound", n=token)
+
+
+_check_miller_bound()
+
+# Sage 10.10: is_prime, Integer.is_prime(proof=True), is_pseudoprime.
+# Random(1213), one draw n of each bit length 79..83 and 85. Each row
+# gives next_prime(n), p*q, p^2 with p and q successive searches near sqrt(n).
+from sagebrush.sage import ZZ, is_prime
+from _erh import miller_bound, unproven
+assert unproven(["GRH", "estimate"]) == ["estimate"]
+for _row in [
+    (600033064199428068028199, 600089680528869633470129, 600033064256109728019889),
+    (837950685338639334413261, 838013795753429205609779, 837950685346198594929529),
+    (2403454745644923950088793, 2403469127320421592859673, 2403454745870101661090809),
+    (3494492522056524882595987, 3494574525726847574406727, 3494492522294275617173809),
+    (8855636378122593195260819, 8855769560075565645158197, 8855636378415579286094089),
+    (28338430577545196993110159, 28338736376731542276857417, 28338430577548531245800569),
+]:
+    for _n, _want in zip(_row, (True, False, False)):
+        assert nf.is_prime(_n) == is_prime(_n, proof=True) == ZZ(_n).is_prime(proof=True) == _want
+        assert ZZ(_n).is_pseudoprime() == is_prime(_n, proof=False) == _want
+_t = 3317044064679887385961981
+for _n in (_t - 1, _t, _t + 1, 8005542184982857606184341, 8014396210134719419065061, 8018470429185052630520821):
+    assert nf.is_prime(_n) == is_prime(_n, proof=True) == ZZ(_n).is_pseudoprime() == False
+# Sage 10.10, floor(2*RealField(384)(n).log()^2) capped at n-1, including adjacent
+# inputs on opposite sides of an integer boundary.
+assert [miller_bound(_n) for _n in (1, 2, 3, 4, _t, 5735810255125460509068411, 5735810255125460509068412,
+                                    10**29 + 319, 10**49 + 9, 10**99 + 289)] == [0, 0, 2, 3, 6375, 6499, 6500, 8917, 25459, 103927]
 
 # F2: traces of Frobenius with large coefficients agree with point counting
 a = [2000000, 0, 0, 1, 0]
@@ -111,12 +189,12 @@ from math import gcd
 assert (N - 1) ** 2 > N
 for q in qs:
     assert any(pow(a, N - 1, N) == 1 and gcd(pow(a, (N - 1) // q, N) - 1, N) == 1 for a in (2, 3, 5, 7, 11, 13)), q
-# (a prime that passes BPSW and that #6665 still can't prove: n - 1 = 174 p q,
-# p and q primes of 101 and 102 bits, too large a cofactor to factor here)
+# (a prime that passes BPSW and that Pocklington can't prove: n - 1 = 174 p q, p and q primes of 101 and 102
+# bits, too large a cofactor to factor here; Miller's test under GRH, the engine's, proves it)
 n = 559214439402128615888602808274787300496943708407782643850777127
 assert ZZ(n).is_prime(proof=False)
-assert "BPSW" in raises(NotImplementedError, ZZ(n).is_prime, proof=True)
-raises(NotImplementedError, factor, n * 3, proof=True)
+assert ZZ(n).is_prime(proof=True) is True
+assert str(factor(n * 3, proof=True)) == "3 * %d" % n
 assert nf.bnf([5, 0, 1])["assumes"] == ["GRH"]
 # second review R3: a translated model of Q(i), certified roots and signature
 zz = polygen(QQ, "z")
@@ -131,11 +209,11 @@ d = nf.nf_data([-89677, 9416, -531841, 2, 72857, 1])
 assert (d["r1"], d["r2"], d["w"], d["w_proven"]) == (3, 1, 2, True)
 # second review R4: proof=True through rationals (numerator and denominator)
 from sagebrush.sage import QQ
-# (2^127 - 1 is proved prime since #6665; F6's n, a BPSW prime it can't prove, is refused)
+# (2^127 - 1 is proved prime by Pocklington; F6's n by Miller's test under GRH)
 assert str(factor(QQ(2**127 - 1) / 2, proof=True)) == "2^-1 * %d" % (2**127 - 1)
 assert str(factor(QQ(2) / (2**127 - 1), proof=True)) == "2 * %d^-1" % (2**127 - 1)
-raises(NotImplementedError, factor, QQ(n) / 2, proof=True)
-raises(NotImplementedError, factor, QQ(2) / n, proof=True)
+assert str(factor(QQ(n) / 2, proof=True)) == "2^-1 * %d" % n
+assert str(factor(QQ(2) / n, proof=True)) == "2 * %d^-1" % n
 assert str(factor(QQ(2**61 - 1) / 6, proof=True)) == "2^-1 * 3^-1 * 2305843009213693951"
 # R5: zero after reduction, composite moduli
 raises(ValueError, nf.factor_mod, [4, 8, 4], 2)
@@ -529,16 +607,13 @@ _fr = var("free_radius"); _Ef = EuclideanSpace(2, names=("x_ext", "y_ext")); _vf
 _Ef.polar_coordinates(names=("free_radius", "phi_ext"))
 assert _vf.norm().expr().subs({_fr: -2}) == 2
 from sagebrush import nf as _nfm
-assert _nfm.nf_data([-(2**127 - 1), 0, 1]).get("assumes")  # R2-NFD-F1: exponent-one probable prime
+_order = _nfm.nf_data([-(2**127 - 1), 0, 1])  # exponent-one discriminant factor
+assert _order["disc"] == 680564733841876926926749214863536422908 and _order["assumes"] == []
 _q89 = 2**89 - 1
-assert all(_d.get("assumes") for _d in _nfm.primes_above([-2 * _q89**2, 0, 1], 7))
+_above = _nfm.primes_above([-2 * _q89**2, 0, 1], 7)
+assert _above and all(not _d.get("assumes") for _d in _above)
 _K89 = NumberField(PolynomialRing(QQ, "x").gen()**2 + 1009 * _q89**2, "a")
-# (the gate itself: with Miller's discharge off, lib/_erh.py, a probable prime the order assumes refuses proof=True;
-# with it on, 2^89 - 1 is proven, as test/sage-erh-order-primes.test.ts pins)
-import _erh as _erhm
-_lim, _erhm.MILLER_DISCHARGE_LIMIT = _erhm.MILLER_DISCHARGE_LIMIT, 0
-assert len(_K89._bnfdata()["assumes"]) == 2; raises(NotImplementedError, _K89.class_number, proof=True)
-_erhm.MILLER_DISCHARGE_LIMIT = _lim
+assert _K89._bnfdata()["assumes"] == ["GRH"] and _K89.class_number(proof=True) == 20
 from fractions import Fraction as _Fr
 from sagebrush.sage import RealField
 _R100 = RealField(100); _t = _R100(_Fr(1, 2**300))  # R2-NUM-F9

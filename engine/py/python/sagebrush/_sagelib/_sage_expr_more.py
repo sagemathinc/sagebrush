@@ -899,6 +899,41 @@ def _root_mult(eq, x, s):
             raise NotImplementedError("solve: the multiplicity of %s is not determined" % s)
 
 
+def _biquadratic(eq, name):
+    """Solve an unresolved rational quadratic in x^2 with four simple roots."""
+    import math
+    x = Expression(_sym_s(name))
+    f = eq.lhs() - eq.rhs()
+    try:
+        if f.degree(x) != 4:
+            return None
+        cs = f.list(x)
+    except ValueError:
+        return None
+    if len(cs) != 5 or not all(_E._is_rational_number(t) for t in cs):
+        return None
+    c, d, b, e, a = [_Fraction(_E._py_number(t._s)) for t in cs]
+    if d or e or not a or not c:
+        return None
+    mid = -b / (2*a)
+    disc = mid*mid - c/a
+    if not disc:
+        return None
+    # Pull a common square denominator out of the outer square root.
+    q = math.isqrt(disc.denominator)
+    q = math.lcm(mid.denominator, q if q*q == disc.denominator else disc.denominator)
+    scale = math.isqrt(q)
+    if scale*scale != q:
+        q = scale = 1
+    delta = _expr(disc*q*q).sqrt()
+    roots = []
+    for y in (_expr(mid*q) + delta, _expr(mid*q) - delta):
+        z = y.sqrt() / scale
+        for value in (-z, z):
+            roots.append([Solution((x == value)._s)])
+    return roots
+
+
 def _solve_full(f, *args, **kw):
     """Sagebrush's complete solve: solve(..., conditions=True), and
     what library code solves with.
@@ -1103,6 +1138,8 @@ def _solve_full(f, *args, **kw):
         else:
             sols.append([Expression(t) for t in part])
         i += 1 + m
+    if one and len(sols) == 1 and sols[0][0].lhs().is_trivial_zero():
+        sols = _biquadratic(eqs[0], names[0]) or sols
     sols = [_rename_new_apart(sol, theirs, mine) for sol in sols]
     if ineqs:
         sols = _with_inequalities(sols, ineqs, eqs, names)

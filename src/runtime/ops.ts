@@ -480,8 +480,7 @@ export function binaryDunder(a: any, b: any, op: string): any {
   }
   // (a type's own sq_concat after both operands' numeric methods: it concatenates or refuses in its own words)
   if (op === "add" && (ta as any).$sqConcat === true) return lookupType(ta, "__add__")(a, b);
-  // (each type by its tp_name, as CPython's: a C type's with its module, 'decimal.Decimal', c_name)
-  raise(T.TypeError, `unsupported operand type(s) for ${sym}: '${(ta as any).$tpName ?? ta.$name}' and '${(tb as any).$tpName ?? tb.$name}'`);
+  raise(T.TypeError, `unsupported operand type(s) for ${sym}: '${typeName(a)}' and '${typeName(b)}'`);
 }
 // The numeric part of a binary operator: the methods, in CPython's order,
 // NotImplemented if they all decline
@@ -1233,9 +1232,7 @@ function imulSlow(a: any, b: any): any {
   if (seqRepeats(a)) return seqRepeat(a, b);
   // A heap type's inplace slot does not fall back to repeating the right sequence.
   if (seqRepeats(b) && (typeOf(a) as any).$heap !== true) return seqRepeat(b, a);
-  // (each type by its tp_name, as binaryDunder's refusal: x *= 0.5 for a Decimal x names 'decimal.Decimal')
-  const ta: any = typeOf(a), tb: any = typeOf(b);
-  raise(T.TypeError, `unsupported operand type(s) for *=: '${ta.$tpName ?? ta.$name}' and '${tb.$tpName ?? tb.$name}'`);
+  raise(T.TypeError, `unsupported operand type(s) for *=: '${typeName(a)}' and '${typeName(b)}'`);
 }
 export const itruediv = (a: any, b: any) => inplace(a, b, "truediv", "__itruediv__");
 export const ifloordiv = (a: any, b: any) => (typeof a === "number" && typeof b === "number" ? floordiv(a, b) : inplace(a, b, "floordiv", "__ifloordiv__"));
@@ -2546,6 +2543,23 @@ export function forEach(x: any, f: (v: any) => void) {
   }
 }
 
+// forEach as CPython's PyObject_GetIter loops: a list or tuple subclass's own __iter__ is called (math.fsum,
+// statistics.fmean). (forEach itself now does too, for a subclass with its own __iter__; callers that read stored
+// items as CPython's PySequence_Fast or PySequence_GetItem do, math.dist's tuples and __all__, read them directly)
+export function forEachIterated(x: any, f: (v: any) => void) {
+  if (Array.isArray(x) && (x as any).$cls !== undefined && !layoutPlain((x as any).$cls)) {
+    const it = iter(x);
+    for (let i = 1; ; i++) {
+      if ((i & 1023) === 0) pollInterrupt();
+      const v = next(it, ITER_DONE);
+      if (v === ITER_DONE) return;
+      f(v);
+    }
+  }
+  forEach(x, f);
+}
+const ITER_DONE = {};
+
 export function pollInterrupt() {
   if (takeCtrlC()) raise(T.KeyboardInterrupt);
 }
@@ -3219,7 +3233,14 @@ function byteValue(v: any): number {
 }
 
 function bytearraySetSlice(o: PyByteArray, k: PySlice, v: any) {
-  const src: Uint8Array = bufferOf(v)?.slice() ?? Uint8Array.from(toArray(v).map(byteValue));
+  // (otherwise bytearray(v), as CPython's: each item converted as the iteration yields it, so a bad item raises
+  // before the iterator's later error)
+  let src: Uint8Array | undefined = bufferOf(v)?.slice();
+  if (src === undefined) {
+    const out: number[] = [];
+    forEach(v, (x) => void out.push(byteValue(x)));
+    src = Uint8Array.from(out);
+  }
   const [start, step, n] = sliceIndices(k, o.n);
   if (step === 1) {
     if (src.length !== n) checkResizable(o);

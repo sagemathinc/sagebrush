@@ -4757,6 +4757,109 @@ def _field_base(R):
     return not isinstance(R, (list, tuple, int)) and (f._is_ff(R) or f._alg_base(R))
 
 
+class _FloatParent:
+    """The parent Sage gives a Python float or complex in a coercion (RDF or
+    CDF), by name only: it joins no field here, so a float beside a finite
+    field block is refused as Sage refuses it."""
+
+    def __init__(self, name):
+        self._name = name
+
+    def __str__(self):
+        return self._name
+
+    def characteristic(self):
+        return 0
+
+
+_PY_FLOAT_PARENTS = {float: _FloatParent("Real Double Field"), complex: _FloatParent("Complex Double Field")}
+
+
+def _float_field(P):
+    """Whether P is a floating-point field a Python float joins as itself:
+    RDF, CDF, or a real or complex field of at most 53 bits (Sage's common
+    parent with a float is P there; above 53 bits it is RDF, and intervals,
+    p-adics and polynomial rings are not fields of floats)."""
+    name = str(P)
+    if name in ("Real Double Field", "Complex Double Field"):
+        return True
+    if name.startswith(("Real Field with ", "Complex Field with ")):
+        prec = getattr(P, "precision", None) or getattr(P, "prec", None)
+        return callable(prec) and int(prec()) <= 53
+    return False
+
+
+def _entry_parent(b):
+    """The parent of a block_matrix entry: a matrix's base ring, a scalar's
+    parent (ZZ for a Python int, RDF or CDF by name for a Python float or
+    complex), or None for an entry without one."""
+    if type(b).__name__ == "FFMatrix" or isinstance(b, Matrix):
+        return b._base
+    if isinstance(b, int):
+        return _sa().ZZ
+    if type(b) in _PY_FLOAT_PARENTS:
+        return _PY_FLOAT_PARENTS[type(b)]
+    f = getattr(b, "parent", None)
+    try:
+        return f() if callable(f) else None
+    except Exception:
+        return None
+
+
+def _join_parent(P, Q):
+    """The common parent of P and Q as Sage's coercion finds it among ZZ, QQ,
+    finite fields, Z/nZ, number fields, AA and QQbar, or None when there is
+    none: ZZ goes into every ring, QQ into a field of characteristic 0, AA
+    into QQbar, GF(p) and Z/pZ into GF(p^k) (Z/pZ with GF(p) is GF(p)); two
+    extension fields of one characteristic have none (GF(5^2) with GF(5^4)),
+    nor have a number field and AA or QQbar, as in Sage."""
+    sa = _sa()
+    if P == Q:
+        return P
+    if P is sa.ZZ or Q is sa.ZZ:
+        return Q if P is sa.ZZ else P
+    if not all(R is sa.QQ or _field_base(R) for R in (P, Q)):
+        return None
+    alg = _ffmat()._alg_base
+    if alg(P) and alg(Q):
+        return P if str(P) == "Algebraic Field" else Q
+    cp, cq = int(P.characteristic()), int(Q.characteristic())
+    if P is sa.QQ or Q is sa.QQ:
+        return (Q if P is sa.QQ else P) if cp == cq == 0 else None
+    if cp != cq or cp == 0:
+        return None
+    op, oq = int(P.order()), int(Q.order())
+    if op == cp and oq == cq:
+        return P if str(P).startswith("Finite Field") else Q
+    if op == cp or oq == cq:
+        return Q if op == cp else P
+    return None
+
+
+# Sage converts a rational matrix into Z/nZ with its modn matrices up to this
+# modulus, which refuse a denominator that is not a unit with one TypeError;
+# above it, and into an extension field, the entry's conversion refuses it.
+_MODN_DENSE_MODULUS = 94906265
+
+
+def _check_denominators(b, base):
+    """Refuse a rational block whose entry has a denominator that is not a
+    unit in base (of positive characteristic), with Sage's error."""
+    n = int(base.characteristic())
+    if not n:
+        return
+    for row in b._rows:
+        for x in row:
+            d = int(_F(x).denominator)
+            if _math.gcd(d, n) == 1:
+                continue
+            if int(base.order()) != n:
+                raise ZeroDivisionError("division by zero in finite field")
+            if n <= _MODN_DENSE_MODULUS:
+                raise TypeError("matrix denominator not coprime to modulus")
+            raise ZeroDivisionError("inverse of Mod(%d, %d) does not exist" % (d % n, n))
+
+
 def _ff_block_matrix(grid, heights, row_widths, ncols, base):
     """block_matrix over a finite or number field: the blocks' rows, a scalar
     block as that multiple of the identity, as an FFMatrix (no subdivisions).
@@ -4769,6 +4872,12 @@ def _ff_block_matrix(grid, heights, row_widths, ncols, base):
             if type(b).__name__ == "FFMatrix":
                 # (a block over another field is converted into this one, as Sage converts it)
                 bs.append(b._rows if b._base == base else [[base(x) for x in row] for row in b._rows])
+            elif isinstance(b, Matrix) and (b._base is _sa().ZZ or b._base is _sa().QQ):
+                # (an integer or rational block is converted entry by entry, a denominator that is
+                # not a unit refused as Sage refuses it; a block over another ring is not converted:
+                # base(b) below refuses it)
+                _check_denominators(b, base)
+                bs.append([[base(x) for x in row] for row in b._rows])
             else:
                 c = base(b)
                 w = row_widths[i][j]
@@ -4800,6 +4909,31 @@ def block_matrix(*args, **kwds):
         [---+---]
         [1 0|0 1]
         [0 1|1 0]
+
+    A Python float joins blocks over one floating-point field (RDF, CDF, or a
+    real or complex field of at most 53 bits) when that field's entry comes
+    first; other mixtures are refused rather than built in a ring that would
+    round them or hold the wrong entries (Sage builds them in its common
+    parent)::
+
+        sage: D, R = matrix(RDF, [[1]]), matrix(RR, [[1]])
+        sage: xR, A = PolynomialRing(RR, 'x').gen(), identity_matrix(ZZ, 2)
+        sage: for g in [[D, float(2), SR(9007199254740993)], [R, matrix(RealField(10), [[1]]), float(1.0001)], [float(2), R],
+        ....:           [matrix(RealField(100), [[1]]), float(2)], [matrix(ZZ, [[1]]), RIF(2), float(2.5)]]:  # sagebrush only
+        ....:     try:
+        ....:         m = block_matrix([g], subdivide=False); print(m.base_ring())
+        ....:     except TypeError:
+        ....:         print("refused")
+        refused
+        refused
+        refused
+        refused
+        refused
+        sage: try:  # sagebrush only
+        ....:     print(block_matrix([[A, xR], [float(0.1), A]]).base_ring())
+        ....: except TypeError:
+        ....:     print("refused")
+        refused
     """
     sa = _sa()
     args = list(args)
@@ -4957,14 +5091,32 @@ def block_matrix(*args, **kwds):
         if subdivide:
             total = sum(widths)
     _shape(sum(heights), total)
-    ff = [b for r in grid for b in r if type(b).__name__ == "FFMatrix"]
-    if base is None and ff:
-        # (blocks over a finite or number field: that field, the blocks' one
-        # parent; blocks over two fields have none, as in Sage)
-        base = ff[0]._base
-        other = next((b._base for b in ff if b._base != base), None)
-        if other is not None:
-            raise TypeError("no common canonical parent for objects with parents: '%s' and '%s'" % (base, other))
+    parents = [P for P in (_entry_parent(b) for r in grid for b in r) if P is not None]
+    fields = [P for P in parents if _field_base(P)]
+    # (a Python float or complex beside blocks or scalars over one floating-point field P (RR, RDF,
+    # CC, CDF, RealField(10), ...), with only integers and rationals besides, P's entry first: Sage's
+    # common parent is P, as before #19187.  Anything else, other fields, a symbolic entry, the
+    # float first, a complex beside a real P, takes the search below, which refuses it)
+    floats = [P for P in parents if isinstance(P, _FloatParent)]
+    others = [P for P in parents if not isinstance(P, _FloatParent) and P is not _sa().ZZ and P is not _sa().QQ]
+    one_float_field = bool(floats) and bool(others) and all(P == others[0] for P in others) and (
+        _float_field(others[0])
+        and next(P for P in parents if P is not _sa().ZZ and P is not _sa().QQ) == others[0]
+        and (str(others[0]).startswith("Complex") or all(str(P) == "Real Double Field" for P in floats)))
+    if base is None and one_float_field:
+        base = others[0]
+    elif base is None and fields:
+        # (blocks or scalars over a finite or number field: the entries' common parent, found
+        # left to right as Sage's coercion finds it; none: TypeError naming the parent found
+        # so far and the one that does not fit)
+        positive = any(int(P.characteristic()) for P in fields)
+        for P in parents:
+            j = P if base is None else _join_parent(base, P)
+            if j is None:
+                if "Symbolic Ring" in (str(P), str(base)) and positive:
+                    raise TypeError("positive characteristic not allowed in symbolic computations")
+                raise TypeError("no common canonical parent for objects with parents: '%s' and '%s'" % (base, P))
+            base = j
     if base is not None and _field_base(base):
         return _ff_block_matrix(grid, heights, row_widths or [widths] * len(grid), total, base)
     if base is None:

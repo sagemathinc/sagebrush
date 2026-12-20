@@ -368,20 +368,41 @@
   "owner": "Magma compatibility",
   "reason": "shares the existing ff.work budget across finite field coercions when concatenating root sequences"
  },
- "lib/_magma.py :: _MPairUniverse.cat.pair :: y = x if x is _UNDEF else target.coerce(x, budget) #0": {
+ "lib/_magma.py :: _MPairUniverse.cat :: if entries > _COLLECT_MAX: #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "Magma compatibility/runtime memory",
+  "reason": "bounds the total entries in newly promoted matrices before tuple concatenation allocates them"
+ },
+ "lib/_magma.py :: _MPairUniverse.cat.pair :: y = x if x is _UNDEF else self.coerce(x, budget) #0": {
   "class": "none",
   "owner": "Magma compatibility",
   "reason": "shares the existing ff.work budget across the finite field coordinates of a product collection"
  },
- "lib/_magma.py :: _MPairUniverse.coerce :: a = _ff_into(self.ring, x[0], budget) if isinstance(self.ring, _MFinField) else _coerce_struct(x[0], self.ring) #0": {
+ "lib/_magma.py :: _MPairUniverse.coerce :: budget = [_ffsub.WORK] #0": {
   "class": "none",
   "owner": "Magma compatibility",
-  "reason": "shares the existing ff.work budget across finite field coercions when concatenating root sequences"
+  "reason": "shares the existing ff.work budget across the finite field coordinates of a product"
  },
  "lib/_magma.py :: _MPairUniverse.coerce :: def coerce(self, x, budget=None): #0": {
   "class": "none",
   "owner": "Magma compatibility",
-  "reason": "shares the existing ff.work budget across finite field coercions when concatenating root sequences"
+  "reason": "shares the existing ff.work budget across the finite field coordinates of a product"
+ },
+ "lib/_magma.py :: _MPairUniverse.coerce :: if budget is None: #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "shares the existing ff.work budget across the finite field coordinates of a product"
+ },
+ "lib/_magma.py :: _MPairUniverse.coerce :: y = _ff_into(R, v, budget) if isinstance(R, _MFinField) else _coerce_struct(v, R) #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "shares the existing ff.work budget across the finite field coordinates of a product"
  },
  "lib/_magma.py :: _admit_field_cat :: allow = _COLLECT_MAX * _COLLECT_COST #0": {
   "class": "2",
@@ -452,6 +473,16 @@
   },
   "owner": "Magma compatibility/runtime memory",
   "reason": "cat into a polynomial ring: count new polynomials against the collection bound before expanding ranges or coercing entries"
+ },
+ "lib/_magma.py :: _check_map_codomain :: raise MagmaError(\"a map into a maximal order is not supported yet\", where) #0": {
+  "class": "coverage",
+  "owner": "Magma compatibility",
+  "reason": "Maps into maximal orders require order elements, which Magma mode does not support."
+ },
+ "lib/_magma.py :: _check_map_domain :: raise MagmaError(\"application of a map on a maximal order is not supported yet\", where) #0": {
+  "class": "coverage",
+  "owner": "Magma compatibility",
+  "reason": "Maps on maximal orders require order elements, which Magma mode does not support."
  },
  "lib/_magma.py :: _collect :: _COLLECT_MAX of them, before the collection is built (HARD-FCC-1).\"\"\" #0": {
   "class": "1+2",

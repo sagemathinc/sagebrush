@@ -262,3 +262,57 @@ block_matrix([[A,0,A,0],[D]], subdivide=False) | ValueError | insufficient infor
 block_matrix([[A,0,0],[D]], subdivide=False) | (2, 4) [1, 0, 0, 0, 4, 5, 6, 7] | Full MatrixSpace of 2 by 4 dense matrices over Integer Ring
 block_matrix([[0,0,A],[D]], subdivide=False) | (2, 4) [0, 0, 0, 1, 4, 5, 6, 7] | Full MatrixSpace of 2 by 4 dense matrices over Integer Ring
 block_matrix([[B,0,0,0],[D]], subdivide=False) | (2, 4) [2, 3, 0, 0, 4, 5, 6, 7] | Full MatrixSpace of 2 by 4 dense matrices over Integer Ring
+-- integer and rational blocks among field blocks
+block_matrix(GF(5), [[M1]]) | (1, 1) [2] | Full MatrixSpace of 1 by 1 dense matrices over Finite Field of size 5
+block_matrix(GF(5), [[M22, 1]]) | (2, 4) [2, 2, 1, 0, 3, 4, 0, 1] | Full MatrixSpace of 2 by 4 dense matrices over Finite Field of size 5
+block_matrix(GF(5), [[Q5]]) | TypeError | matrix denominator not coprime to modulus
+block_matrix(Zmod(6), [[M8 - 1]]) | (1, 1) [1] | Full MatrixSpace of 1 by 1 dense matrices over Ring of integers modulo 6
+block_matrix(K2, [[Q1, KA]]) | (1, 2) [1/2, i] | Full MatrixSpace of 1 by 2 dense matrices over Number Field in i with defining polynomial t^2 + 1
+block_matrix([[G1, M8]]) | (1, 2) [2, 3] | Full MatrixSpace of 1 by 2 dense matrices over Finite Field of size 5
+block_matrix([[M8, G1]]) | (1, 2) [3, 2] | Full MatrixSpace of 1 by 2 dense matrices over Finite Field of size 5
+block_matrix([[G1, M8], [3, 0]]) | (2, 2) [2, 3, 3, 0] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 5
+block_matrix([[Q1, KA]]) | (1, 2) [1/2, i] | Full MatrixSpace of 1 by 2 dense matrices over Number Field in i with defining polynomial t^2 + 1
+block_matrix([[KB, M2]]) | (2, 3) [i, 1, 1, 0, i, 2] | Full MatrixSpace of 2 by 3 dense matrices over Number Field in i with defining polynomial t^2 + 1
+block_matrix([[G1, Q1]]) | TypeError | no common canonical parent for objects with parents: 'Finite Field of size 5' and 'Rational Field'
+block_matrix([[Q1, G1]]) | TypeError | no common canonical parent for objects with parents: 'Rational Field' and 'Finite Field of size 5'
+block_matrix([[M1, G7, G1]]) | TypeError | no common canonical parent for objects with parents: 'Finite Field of size 7' and 'Finite Field of size 5'
+block_matrix([[G1, M1, Q1]]) | TypeError | no common canonical parent for objects with parents: 'Finite Field of size 5' and 'Rational Field'
+-- common parents with scalars, field extensions and denominators
+block_matrix([[Z, G, 1/2]]) | TypeError | no common canonical parent for objects with parents: 'Finite Field of size 5' and 'Rational Field'
+block_matrix([[Z, G, GF(7)(3)]]) | TypeError | no common canonical parent for objects with parents: 'Finite Field of size 5' and 'Finite Field of size 7'
+block_matrix([[Z, G, E(1)]]) | (1, 3) [2, 3, 1] | Full MatrixSpace of 1 by 3 dense matrices over Finite Field in b of size 5^2
+block_matrix([[Z, GF(5)(3)]]) | (1, 2) [2, 3] | Full MatrixSpace of 1 by 2 dense matrices over Finite Field of size 5
+block_matrix([[G, 2]]) | (1, 2) [3, 2] | Full MatrixSpace of 1 by 2 dense matrices over Finite Field of size 5
+block_matrix([[Q1, E(1)]]) | TypeError | no common canonical parent for objects with parents: 'Rational Field' and 'Finite Field in b of size 5^2'
+block_matrix([[Z, G, Eb]]) | (1, 3) [2, 3, b] | Full MatrixSpace of 1 by 3 dense matrices over Finite Field in b of size 5^2
+block_matrix([[Eb, G]]) | (1, 2) [b, 3] | Full MatrixSpace of 1 by 2 dense matrices over Finite Field in b of size 5^2
+block_matrix([[G, GF(125) block]]) | (1, 2) [3, 1] | Full MatrixSpace of 1 by 2 dense matrices over Finite Field in c of size 5^3
+block_matrix([[GF(25) block, GF(125) block]]) | TypeError | no common canonical parent for objects with parents: 'Finite Field in b of size 5^2' and 'Finite Field in c of size 5^3'
+block_matrix([[GF(25) block, GF(625) block]]) | TypeError | no common canonical parent for objects with parents: 'Finite Field in b of size 5^2' and 'Finite Field in d of size 5^4'
+block_matrix([[Zmod(5) block, GF(25) block]]) | (1, 2) [1, 1] | Full MatrixSpace of 1 by 2 dense matrices over Finite Field in b of size 5^2
+block_matrix([[Zmod(5) block, G]]) | (1, 2) [1, 3] | Full MatrixSpace of 1 by 2 dense matrices over Finite Field of size 5
+block_matrix([[QQ, AA, QQbar blocks]]) | (1, 3) [1/2, 1, 1] | Full MatrixSpace of 1 by 3 dense matrices over Algebraic Field
+block_matrix([[QQbar, AA blocks]]) | (1, 2) [1, 1] | Full MatrixSpace of 1 by 2 dense matrices over Algebraic Field
+block_matrix([[K3 block, QQbar block]]) | TypeError | no common canonical parent for objects with parents: 'Number Field in j with defining polynomial t^2 + 1' and 'Algebraic Field'
+block_matrix([[K3 block, AA block]]) | TypeError | no common canonical parent for objects with parents: 'Number Field in j with defining polynomial t^2 + 1' and 'Algebraic Real Field'
+block_matrix([[Z, K3 block, j3]]) | (1, 3) [-13, j, j] | Full MatrixSpace of 1 by 3 dense matrices over Number Field in j with defining polynomial t^2 + 1
+block_matrix([[G, RDF block]]) | TypeError | no common canonical parent for objects with parents: 'Finite Field of size 5' and 'Real Double Field'
+block_matrix(Finite Field in a of size 3^2, [[matrix(QQ, [[1/3]])]]) | ZeroDivisionError | division by zero in finite field
+block_matrix(Ring of integers modulo 6, [[matrix(QQ, [[1/2]])]]) | TypeError | matrix denominator not coprime to modulus
+block_matrix(Finite Field of size 65521, [[matrix(QQ, [[1/65521]])]]) | TypeError | matrix denominator not coprime to modulus
+block_matrix(Finite Field of size 94906249, [[matrix(QQ, [[1/94906249]])]]) | TypeError | matrix denominator not coprime to modulus
+block_matrix(Finite Field of size 94906297, [[matrix(QQ, [[1/94906297]])]]) | ZeroDivisionError | inverse of Mod(0, 94906297) does not exist
+block_matrix(Finite Field of size 2147483647, [[matrix(QQ, [[1/2147483647]])]]) | ZeroDivisionError | inverse of Mod(0, 2147483647) does not exist
+block_matrix(Ring of integers modulo 1000000000000, [[matrix(QQ, [[1/1000000000000]])]]) | ZeroDivisionError | inverse of Mod(0, 1000000000000) does not exist
+block_matrix([[Z, GF(5)(2), float(2)]]) | TypeError | no common canonical parent for objects with parents: 'Finite Field of size 5' and 'Real Double Field'
+block_matrix([[G, float(2)]]) | TypeError | no common canonical parent for objects with parents: 'Finite Field of size 5' and 'Real Double Field'
+block_matrix([[G, complex(2)]]) | TypeError | no common canonical parent for objects with parents: 'Finite Field of size 5' and 'Complex Double Field'
+block_matrix([[G, int(2)]]) | (1, 2) [3, 2] | Full MatrixSpace of 1 by 2 dense matrices over Finite Field of size 5
+block_matrix([[matrix(RR, [[1]]), float(2)]]) | (1, 2) [1.00000000000000, 2.00000000000000] | Full MatrixSpace of 1 by 2 dense matrices over Real Field with 53 bits of precision
+block_matrix([[matrix(RDF, [[1]]), float(2)]]) | (1, 2) [1.0, 2.0] | Full MatrixSpace of 1 by 2 dense matrices over Real Double Field
+block_matrix([[matrix(CDF, [[1]]), complex(2)]]) | (1, 2) [1.0, 2.0] | Full MatrixSpace of 1 by 2 dense matrices over Complex Double Field
+block_matrix([[matrix(CC, [[1]]), complex(2)]]) | (1, 2) [1.00000000000000, 2.00000000000000] | Full MatrixSpace of 1 by 2 dense matrices over Complex Field with 53 bits of precision
+block_matrix([[float(2), SR.var('x'), G]]) | TypeError | positive characteristic not allowed in symbolic computations
+block_matrix([[matrix(RealField(10), [[1]]), float(1.0001)]]) | (1, 2) [1.0, 1.0] | Full MatrixSpace of 1 by 2 dense matrices over Real Field with 10 bits of precision
+block_matrix([[matrix(CDF, [[1]]), float(2.5)]]) | (1, 2) [1.0, 2.5] | Full MatrixSpace of 1 by 2 dense matrices over Complex Double Field
+block_matrix([[matrix(RR, [[1]]), 3, 1/2, float(2.5)]]) | (1, 4) [1.00000000000000, 3.00000000000000, 0.500000000000000, 2.50000000000000] | Full MatrixSpace of 1 by 4 dense matrices over Real Field with 53 bits of precision
