@@ -17,7 +17,7 @@ __all__ = ["LinAlgError", "LinAlgWarning", "eigvals", "eig", "eigh", "eigvalsh",
            "lstsq", "svd", "svdvals", "cholesky", "lu", "lu_factor", "lu_solve", "qr", "expm", "solve_triangular",
            "solve_banded", "solveh_banded", "pinv", "pinvh", "diagsvd", "cho_factor", "cho_solve", "rq", "schur",
            "rsf2csf", "hessenberg", "logm", "sqrtm", "funm", "sinm", "cosm", "tanm", "null_space", "orth",
-           "block_diag", "toeplitz", "circulant", "hankel", "hilbert", "invhilbert", "companion", "kron"]
+           "block_diag", "toeplitz", "circulant", "hankel", "hilbert", "invhilbert", "companion"]
 
 # scipy.linalg's other public names: listed by dir(), as SciPy's are, but each a miss (the _not_yet module's
 # AttributeError, which says it is not in Sagebrush yet), so hasattr() answers False rather than raising
@@ -1734,9 +1734,6 @@ def tanm(A):
 
 # ---------------------------------------------------------------- structured matrices
 
-def kron(a, b):
-    """Compatibility alias for numpy.kron (removed from SciPy)."""
-    return np.kron(a, b)
 
 
 def block_diag(*arrs):

@@ -891,26 +891,6 @@
     ]
   },
   {
-    "name": "scipy.linalg.kron",
-    "kind": "function",
-    "signature": "(a, b)",
-    "summary": "Kronecker product, using numpy.kron.",
-    "examples": [
-      {
-        "code": "from scipy import linalg\nlinalg.kron([1, 2], [3, 4]).tolist()",
-        "expected": "[3, 4, 6, 8]\n"
-      }
-    ],
-    "differs": [
-      "Compatibility alias. SciPy 1.18 no longer exports kron."
-    ],
-    "status": "partial",
-    "upstream_version": "SciPy 1.18.1",
-    "tags": [
-      "linear algebra"
-    ]
-  },
-  {
     "name": "scipy.linalg.block_diag",
     "kind": "function",
     "signature": "(*arrs)",

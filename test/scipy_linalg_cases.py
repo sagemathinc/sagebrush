@@ -817,7 +817,7 @@ case("sqrt-negative", lambda: la.sqrtm(-d))
 case("funm-error", lambda: la.funm(a, np.exp, disp=False))
 case("block-stack", lambda: la.block_diag(np.stack([a, h]), b))
 case("toeplitz-stack", lambda: la.toeplitz(a))
-case("kron", lambda: np.kron(a, b) if np.__version__ == "2.5.1" else la.kron(a, b))
+case("kron", lambda: np.kron(a, b))
 case("error-alias", lambda: la.LinAlgError is np.linalg.LinAlgError)
 case("singular-inverse", lambda: la.inv(singular))
 case("singular-solve", lambda: la.solve(singular, b))
@@ -864,8 +864,8 @@ case("complex-j0", lambda: __import__("scipy.special", fromlist=["jv"]).jv(0, 1+
 
 @run
 def examples_kron():
-    # SciPy 1.18 has removed kron. Use NumPy's examples for the alias.
-    kron = np.kron if np.__version__ == "2.5.1" else la.kron
+    # SciPy 1.18 removed scipy.linalg.kron; these are NumPy's kron examples.
+    kron = np.kron
     row("kron-2", kron([1, 10, 100], [5, 6, 7]))
     row("kron-3", kron([5, 6, 7], [1, 10, 100]))
     row("kron-4", kron(np.eye(2), np.ones((2, 2))))
@@ -1012,3 +1012,7 @@ def overwrite_general():
 
 
 case("overwrite-general", overwrite_general)
+
+
+# SciPy 1.18 removed scipy.linalg.kron
+case("no-kron", lambda: hasattr(la, "kron"))
