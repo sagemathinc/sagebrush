@@ -4917,7 +4917,7 @@ def block_matrix(*args, **kwds):
     parent)::
 
         sage: D, R = matrix(RDF, [[1]]), matrix(RR, [[1]])
-        sage: xR = PolynomialRing(RR, 'x').gen()
+        sage: xR = matrix(PolynomialRing(RR, 'x'), [[PolynomialRing(RR, 'x').gen()]])
         sage: for g in [[D, float(2), SR(9007199254740993)], [R, matrix(RealField(10), [[1]]), float(1.0001)], [float(2), R],
         ....:           [matrix(RealField(100), [[1]]), float(2)], [xR, float(0.1)], [matrix(ZZ, [[1]]), RIF(2), float(2.5)]]:  # sagebrush only
         ....:     try:
