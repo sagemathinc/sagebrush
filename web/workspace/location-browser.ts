@@ -87,7 +87,8 @@ export function browserLocation(ws: Workspace, label = "This browser"): FileLoca
         //  it (the same entry, at this write's revision); if another write came after it already, the digest given)
         const after = await readNow(path);
         const same = after && after.r.rev === rev && (after.r.entry.fid ?? after.r.entry.ref) === (e0.fid ?? e0.ref);
-        return { ok: true, version: versionOf({ ...entry, rev }), sha256: same ? after.sha256 : mineSha };
+        // (the version and digest as read gives them, so a later read of the unchanged file matches this answer)
+        return { ok: true, version: same ? after.version : versionOf({ ...entry, rev }), sha256: same ? after.sha256 : mineSha };
       } catch (e) {
         if (!(e instanceof WorkspaceError) || (e.code !== "conflict" && e.code !== "missing")) throw e;
         // (what's there now; gone meanwhile: missing)

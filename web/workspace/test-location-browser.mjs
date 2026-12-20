@@ -120,7 +120,7 @@ try {
       const w1 = await loc.writeIfUnchanged(p, enc.encode(text), sr.sha256);
       const stored = (await loc.read(p)).sha256;
       const w2 = w1.ok ? await loc.writeIfUnchanged(p, enc.encode(text), w1.sha256) : w1;
-      r.saves[p] = { first: !!w1.ok, digestIsStored: w1.sha256 === stored, second: !!w2.ok };
+      r.saves[p] = { first: !!w1.ok, digestIsStored: w1.sha256 === stored, second: !!w2.ok, versionIsRead: w2.version === (await loc.read(p)).version && w2.version === (await loc.versions([p]))[0].version && w2.version === (await loc.list("/")).find((e) => e.path === p)?.version };
     }
     // (paths with a trailing "/": as the workspace's; a document made again at a path: a new version)
     await loc.create("/copy2.ipynb/", read.bytes);
@@ -150,6 +150,7 @@ try {
   check(r.versions.v1 !== r.versions.v2, "a file made again at a path: a new version: " + JSON.stringify(r.versions));
   check(Object.values(r.replaced).every((x) => x.conflict && x.kept) && Object.keys(r.replaced).length === 2, "a notebook or board replaced between the read and the write: a conflict, the replacement kept: " + JSON.stringify(r.replaced));
   check(Object.values(r.saves).every((x) => x.first && x.digestIsStored && x.second), "a save's digest is the stored document's: the next save from it goes through (notebook, pretty-printed board): " + JSON.stringify(r.saves));
+  check(Object.values(r.saves).every((x) => x.versionIsRead), "a save's version is the one read, versions and list report for the unchanged document: " + JSON.stringify(r.saves));
   check(r.slashCopy === 1 && r.slashTrash, "a trailing '/': a copy keeps its cells, Trash lists the same: " + JSON.stringify({ copy: r.slashCopy, trash: r.slashTrash }));
   check(r.docVersions, "a document made again at a path: a new version");
   check(r.writableBefore === true && r.writableQuarantined === false, "a quarantined workspace isn't writable: " + JSON.stringify({ before: r.writableBefore, quarantined: r.writableQuarantined }));
