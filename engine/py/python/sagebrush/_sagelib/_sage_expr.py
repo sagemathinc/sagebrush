@@ -3223,9 +3223,15 @@ class _SymbolicRing:
             # SR allows an implicit product before a name. Consume whole
             # identifiers and numeric exponents so x2y and 2e3 stay intact.
             def product(m):
+                word, space = m.groups()
+                # Only a complete i denotes the imaginary unit (2i, but 2ix).
+                if word == "i":
+                    word = "I"
                 c = v[m.end():m.end() + 1]
-                return m.group() + ("*" if c.isalpha() or c == "_" else "")
-            token = r"(?:[a-zA-Z_]\w*|(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d*)?|\))\s*"
+                if c == "(" and word in ("I", "pi", "e"):
+                    raise TypeError("%s is not callable" % word)
+                return word + space + ("*" if c.isalpha() or c == "_" else "")
+            token = r"([a-zA-Z_]\w*|(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d*)?|\))(\s*)"
             s = _re.sub(token, product, v)
             try:
                 return _expr(s)

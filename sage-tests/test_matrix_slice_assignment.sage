@@ -92,3 +92,16 @@ print(entry_result(QQ, all_entries, matrix(SR, [[3, SR(0.1)]])),
 print(entry_result(GF(7), all_entries, [[3, None]]))
 print(entry_result(QQ, 0, [[2], [3]]))
 print(entry_result(SR, all_entries, [['2*x', '2x']]))
+
+# A printed coefficient alone does not distinguish a constant from a variable.
+for value in ['2i', '1+2i', '3 - 4i', '2I', '2 i', '2*i', '2e3i', '(1+i)i',
+              '2pi', '2j', '2 x', '2ix', '2i2',
+              '2e', '2(x+1)', '2i(x)', '2I (x)', '2pi(x)', 'e(2)']:
+    A = matrix(SR, 1, 1)
+    try:
+        A[:, :] = [[value]]
+    except TypeError as e:
+        print(type(e).__name__, A.list())
+    else:
+        print(A.list(), A[0, 0]^2, A[0, 0].variables())
+print([SR(s) for s in ['i', 'I', 'i^2', '2i^2', '(2i)^2', '3/2i', '2.5i', 'i*pi', '2 e', 'x2i']])
