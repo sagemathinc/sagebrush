@@ -71,3 +71,31 @@ cover-reductions [6, 6]
 matching-selector [True, True, True]
 certificates (False, 5, True, True, False, 3, True)
 preserves (2, 2, True, True)
+singleton-ecc ([0], [0], 0, {0: 0})
+empty-ecc ([], {}, [])
+repeat-ecc (4, [3, 4, 3], {0: 4})
+repeat-all ValueError parameter vertex_list is incorrect for this graph
+dist-dict [8, +Infinity, 8]
+weighted-extrema (3.0, [1], [0, 2])
+mixed-ecc TypeError cannot convert non-integral float to integer
+mixed-lengths TypeError cannot convert non-integral float to integer
+mixed-dhv (2.25, [2.25, 2.0, 2.25])
+mixed-integral [4, 2, 4]
+bad-weight ValueError the weight function cannot find the weight of (0, 1, 'red')
+unchecked-weight ValueError could not convert string to float: 'red'
+bad-function ValueError the weight function cannot find the weight of (0, 1, None)
+negative-cycle ValueError the graph contains a negative cycle
+negative-sum ValueError the graph contains a negative cycle
+fractional-mean (1.6666666666666665, 0.5555555555555555)
+fractional-ecc [1072285625564404/1286742750677285, 1/2, 1072285625564404/1286742750677285]
+integral-sum 5/3
+dhv 2
+partial-dhv ValueError algorithm 'DHV' works only if all eccentricities are needed
+custom-weight (4.0, 4.0, 1)
+custom-lengths [(0, 0), (1, 3)]
+custom-bfs ValueError the 'BFS' algorithm does not work on weighted graphs
+real-first TypeError
+float-first [2.25, 2.0, 2.25]
+unit-first [1, 1, 1]
+negative-dijkstra RuntimeError
+negative-extrema ['ValueError', 'ValueError']

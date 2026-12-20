@@ -725,9 +725,11 @@ class GenericGraph:
                 out[v] = _sorted(self._adj[v])
         return out
 
-    def _dijkstra(self, u):
+    def _dijkstra(self, u, adj=None):
         """(distance, predecessor) from u with the edge labels as weights."""
         import heapq
+        if adj is None:
+            adj = self._adj
         dist, prev, done = {u: 0}, {u: None}, set()
         heap, k = [(0, 0, u)], 0
         while heap:
@@ -735,7 +737,7 @@ class GenericGraph:
             if x in done:
                 continue
             done.add(x)
-            for y, w in self._adj[x].items():
+            for y, w in adj[x].items():
                 if w is None:
                     w = 1
                 if w < 0:
@@ -1673,20 +1675,81 @@ class Graph(GenericGraph):
         independent = set(self.independent_set(algorithm=algorithm))
         return self.order() - len(independent) if value_only else _sorted(set(self) - independent)
 
-    def shortest_path_lengths(self, u, by_weight=False, algorithm=None,
-                              weight_function=None, check_weight=True):
-        """Distances from u to the vertices reachable from it."""
+    def _distance_search(self, by_weight, algorithm, weight_function, check_weight, operation):
+        """Prepare one source search, sharing edge conversions across sources."""
+        _search.guard(2048 * len(self))
+        weighted = by_weight or weight_function is not None
+        if algorithm == "BFS" and weighted:
+            if operation == "lengths":
+                raise ValueError("the 'BFS' algorithm does not work on weighted graphs")
+            raise ValueError("algorithm 'BFS' does not work with weights")
+        if algorithm == "DHV" and operation != "eccentricity":
+            raise ValueError('unknown algorithm "DHV"')
+        if algorithm not in (None, "BFS", "Dijkstra_Boost", "DHV"):
+            raise NotImplementedError("distance algorithm %r" % algorithm)
+        if not weighted:
+            return self._bfs_lengths
+
+        _search.guard(4096 * len(self) + 1024 * sum(map(len, self._adj.values())))
+        adj = {v: {} for v in self}
+        first = None
+        negative = False
+        for edge in self.edges():
+            x, y, label = edge
+            try:
+                w = weight_function(edge) if weight_function is not None else (1 if label is None else label)
+                if check_weight and isinstance(w, (str, bytes)):
+                    raise TypeError
+                d = float(w)
+            except MemoryError:
+                raise
+            except Exception:
+                if not check_weight:
+                    raise
+                raise ValueError("the weight function cannot find the weight of %r" % (edge,)) from None
+            if first is None:
+                first = w
+                unit_default = weight_function is None and label is None
+            negative = negative or d < 0
+            adj[x][y] = adj[y][x] = d
+        if negative:
+            if algorithm == "Dijkstra_Boost":
+                raise RuntimeError("Dijkstra requires nonnegative weights")
+            if operation == "lengths":
+                raise NotImplementedError("single-source distances with negative undirected edge weights")
+            if algorithm == "DHV":
+                raise ValueError("negative edge weights are unsupported by DHV")
+            raise ValueError("the graph contains a negative cycle")
+
+        def distances(u):
+            if u not in adj:
+                raise ValueError("the starting vertex %s is not in the graph" % u)
+            dist = self._dijkstra(u, adj)[0]
+            # DHV and the Wiener sum use double distances directly. The
+            # single-source interface converts back to the first weight's type.
+            if first is None or algorithm == "DHV" or operation == "wiener":
+                return dist
+            if isinstance(first, int):
+                # An unlabeled edge supplies a Python unit weight.
+                if unit_default:
+                    return {v: int(d) for v, d in dist.items()}
+                if any(int(d) != d for d in dist.values()):
+                    raise TypeError("cannot convert non-integral float to integer")
+                return {v: _sa().Integer(d) for v, d in dist.items()}
+            if isinstance(first, _sa().Rational):
+                return {v: _sa().QQ(d) for v, d in dist.items()}
+            if _sa()._real_kind(first) == "rr":
+                raise TypeError("cannot convert a distance to the real edge label type")
+            if isinstance(first, float):
+                return {v: float(d) for v, d in dist.items()}
+            raise TypeError("cannot convert float to the edge weight type")
+
+        return distances
+
+    def _bfs_lengths(self, u):
         if u not in self._adj:
             label = "(%s)" % u if isinstance(u, int) else repr(u)
             raise LookupError("vertex %s is not a vertex of the graph" % label)
-        if algorithm == "BFS" and by_weight:
-            raise ValueError("the 'BFS' algorithm does not work on weighted graphs")
-        if weight_function is not None or algorithm not in (None, "BFS", "Dijkstra_Boost"):
-            raise NotImplementedError("custom distance algorithm or weight function")
-        _search.guard(2048 * len(self))
-        if by_weight:
-            _search.guard(2048 * len(self) + 512 * sum(map(len, self._adj.values())))
-            return self._dijkstra(u)[0]
         dist = {u: 0}
         queue = [u]
         for x in queue:
@@ -1696,23 +1759,43 @@ class Graph(GenericGraph):
                     queue.append(y)
         return dist
 
+    def shortest_path_lengths(self, u, by_weight=False, algorithm=None,
+                              weight_function=None, check_weight=True):
+        """Distances from u to the vertices reachable from it."""
+        search = self._distance_search(by_weight, algorithm, weight_function, check_weight, "lengths")
+        return search(u)
+
     def eccentricity(self, v=None, by_weight=False, algorithm=None, weight_function=None,
                      check_weight=True, dist_dict=None, with_labels=False):
         """Farthest distance from each requested vertex, one search at a time."""
         _search.guard(2048 * len(self))
-        if v is None:
-            vs = list(self)
+        vs = list(self) if v is None else (v if isinstance(v, list) else [v])
+        _search.guard(2048 * len(self) + 256 * len(vs))
+        if dist_dict is None:
+            search = self._distance_search(by_weight, algorithm, weight_function, check_weight, "eccentricity")
         else:
-            vs = v if isinstance(v, list) else [v]
-            _search.guard(2048 * len(self) + 256 * len(vs))
-        values = []
+            search = dist_dict.__getitem__
+        # The all-vertices algorithms return a list even for one vertex.
+        # A proper subset with just one distinct vertex returns a scalar.
+        full = set(vs) == set(self)
+        all_vertices = dist_dict is None and (algorithm == "DHV" or (
+            algorithm in (None, "BFS") and not by_weight and weight_function is None))
+        if all_vertices and not self:
+            return {} if with_labels else []
+        if algorithm == "DHV" and not full:
+            raise ValueError("algorithm 'DHV' works only if all eccentricities are needed")
+        if all_vertices and full and len(vs) != len(self):
+            raise ValueError("parameter vertex_list is incorrect for this graph")
+        values = {}
         for u in vs:
-            row = (self.shortest_path_lengths(u, by_weight, algorithm, weight_function, check_weight)
-                   if dist_dict is None else dist_dict[u])
-            values.append(max(row.values()) if len(row) == len(self) else _sa().infinity)
+            if u not in values:
+                row = search(u)
+                values[u] = max(row.values()) if len(row) == len(self) else _sa().infinity
         if with_labels:
-            return dict(zip(vs, values))
-        return values[0] if v is not None and len(vs) == 1 else values
+            return values
+        if len(values) == 1 and not (all_vertices and full):
+            return values[vs[0]]
+        return [values[u] for u in vs]
 
     def _extreme_distance(self, which, vertices, by_weight, algorithm, weight_function, check_weight):
         if not self:
@@ -1720,22 +1803,20 @@ class Graph(GenericGraph):
                 return []
             name = "diameter" if which is max else "radius"
             raise ValueError("%s is not defined for the empty graph" % name)
+        if not vertices and algorithm is None and (by_weight or weight_function is not None):
+            algorithm = "DHV"
         ecc = self.eccentricity(by_weight=by_weight, algorithm=algorithm,
                                 weight_function=weight_function, check_weight=check_weight,
                                 with_labels=True)
         value = which(ecc.values())
         if vertices:
             return [u for u in ecc if ecc[u] == value]
-        if value == _sa().infinity:
-            return value
-        return float(value) if by_weight else value
+        return value
 
     def diameter(self, by_weight=False, algorithm=None, weight_function=None, check_weight=True):
         return self._extreme_distance(max, False, by_weight, algorithm, weight_function, check_weight)
 
     def radius(self, by_weight=False, algorithm="DHV", weight_function=None, check_weight=True):
-        if algorithm == "DHV":
-            algorithm = None
         return self._extreme_distance(min, False, by_weight, algorithm, weight_function, check_weight)
 
     def center(self, by_weight=False, algorithm=None, weight_function=None, check_weight=True):
@@ -1748,16 +1829,18 @@ class Graph(GenericGraph):
         """Sum over unordered pairs, counting each pair once."""
         if not self:
             raise ValueError("Wiener index is not defined for the empty graph")
-        _search.guard(2048 * len(self))
+        if len(self) == 1:
+            return _sa().Integer(0)
+        search = self._distance_search(by_weight, algorithm, weight_function, check_weight, "wiener")
         seen = set()
         total = 0
         for u in self:
-            row = self.shortest_path_lengths(u, by_weight, algorithm, weight_function, check_weight)
+            row = search(u)
             if len(row) != len(self):
                 return _sa().infinity
             total += sum(row[v] for v in seen)
             seen.add(u)
-        return total
+        return _sa().Integer(total) if int(total) == total else total
 
     def average_distance(self, by_weight=False, algorithm=None, weight_function=None, check_weight=True):
         if len(self) < 2:

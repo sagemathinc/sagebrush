@@ -195,3 +195,48 @@ def preserves():
             all(g.edge_label(p(u),p(v)) == label for u,v,label in g.edges(sort=False) for p in labelled.gens()))
 
 row("preserves", preserves)
+
+row("singleton-ecc", lambda: (S.eccentricity(0), S.eccentricity([0]), S.eccentricity(by_weight=True),
+                              S.eccentricity(0, with_labels=True)))
+row("empty-ecc", lambda: (E.eccentricity(0), E.eccentricity([0], with_labels=True), T.eccentricity([])))
+row("repeat-ecc", lambda: (T.eccentricity([0,0]), T.eccentricity([1,0,1]),
+                           T.eccentricity([0,0], with_labels=True)))
+row("repeat-all", lambda: S.eccentricity([0,0]))
+row("dist-dict", lambda: T.eccentricity([1,0,1], dist_dict={1:{j:2*j for j in T}, 0:{0:0}}))
+row("weighted-extrema", lambda: (W.radius(by_weight=True), W.center(by_weight=True), W.periphery(by_weight=True)))
+M = Graph([(0,1,2),(1,2,0.25)])
+row("mixed-ecc", lambda: M.eccentricity(by_weight=True))
+row("mixed-lengths", lambda: M.shortest_path_lengths(0, by_weight=True))
+row("mixed-dhv", lambda: (M.diameter(by_weight=True), M.eccentricity(algorithm='DHV', by_weight=True)))
+row("mixed-integral", lambda: Graph([(0,1,2),(1,2,2.0)]).eccentricity(by_weight=True))
+red = Graph([(0,1,'red')])
+row("bad-weight", lambda: red.diameter(by_weight=True))
+row("unchecked-weight", lambda: red.shortest_path_lengths(0, by_weight=True, check_weight=False))
+row("bad-function", lambda: T.diameter(weight_function=lambda e: e[2]+1))
+neg = Graph([(0,1,-1),(1,2,3)])
+row("negative-cycle", lambda: neg.eccentricity(by_weight=True))
+row("negative-sum", lambda: neg.wiener_index(by_weight=True))
+fractions_graph = Graph([(0,1,1/2),(1,2,1/3)])
+row("fractional-mean", lambda: (fractions_graph.wiener_index(by_weight=True),
+                               fractions_graph.average_distance(by_weight=True)))
+row("fractional-ecc", lambda: fractions_graph.eccentricity(by_weight=True))
+row("integral-sum", lambda: Graph([(0,1,1/2),(1,2,2)]).average_distance(by_weight=True))
+row("dhv", lambda: graphs.PathGraph(3).diameter(algorithm='DHV'))
+row("partial-dhv", lambda: T.eccentricity(0, algorithm='DHV'))
+row("custom-weight", lambda: (graphs.PathGraph(3).diameter(weight_function=lambda e:2),
+                              W.radius(weight_function=lambda e:e[2]+1),
+                              T.average_distance(weight_function=lambda e:1/2)))
+row("custom-lengths", lambda: sorted(red.shortest_path_lengths(0, weight_function=lambda e:len(e[2])).items()))
+row("custom-bfs", lambda: T.shortest_path_lengths(0, algorithm='BFS', weight_function=lambda e:2))
+
+def exception_type(f):
+    try:
+        return f()
+    except Exception as e:
+        return type(e).__name__
+
+row("real-first", lambda: exception_type(lambda: Graph([(0,1,0.25),(1,2,2)]).eccentricity(by_weight=True)))
+row("float-first", lambda: Graph([(0,1,float(0.25)),(1,2,2)]).eccentricity(by_weight=True))
+row("unit-first", lambda: Graph([(0,1),(1,2,1/2)]).eccentricity(by_weight=True))
+row("negative-dijkstra", lambda: exception_type(lambda: neg.shortest_path_lengths(0, by_weight=True, algorithm='Dijkstra_Boost')))
+row("negative-extrema", lambda: [exception_type(lambda: f(by_weight=True)) for f in [neg.diameter, neg.radius]])
