@@ -2577,8 +2577,52 @@ def _box_groups(sess, call, args):
     return groups
 
 
+def _box_dots(sess, args):
+    """boxplot()'s `...` arrive unevaluated (eval.LAZY_DOTS): a formula's subset is evaluated with the data frame's
+    columns first, as the formula method's model frame does (R 4.5.3: y <- 1:4; d <- data.frame(y = y + 2, ...);
+    boxplot(y ~ g, data = d, subset = y > 2) keeps d's rows where d$y > 2); every other one in the call's order."""
+    from .eval import LazyArg, force_arg
+    from .formula import is_formula
+    x = _arg(args, "x")
+    data = _arg(args, "data")
+    forced = None
+    if is_formula(x) and data in (MISSING, NULL):
+        # (the formula method's data, given by position: forced once, before subset needs it)
+        rest = [v for n, v in args if n is None and v is not MISSING]
+        if rest and isinstance(rest[0], LazyArg):
+            forced = rest[0]
+            data = force_arg(sess, forced)
+        elif rest:
+            data = rest[0]
+    out = []
+    for name, v in args:
+        if v is forced and forced is not None:
+            v = data
+        elif isinstance(v, LazyArg):
+            if name == "subset" and is_formula(x) and isinstance(data, RList):
+                from .withdata import _scope
+                scope = _scope(data)
+                if isinstance(scope, dict):
+                    sess.note_bindings(scope)
+                sess.scopes.append((scope, len(sess.stacks)))
+                try:
+                    v = sess.evaluate(v.expr)
+                finally:
+                    sess.scopes.pop()
+            else:
+                v = force_arg(sess, v)
+        out.append((name, v))
+    return out
+
+
 def boxplot(sess, call, args):
     """boxplot(x, ...): each group's boxplot.stats(), drawn as boxes."""
+    args = _box_dots(sess, args)
+    log = _arg(args, "log")
+    if log not in (MISSING, NULL) and not (isinstance(log, RVector) and log.type == "character"
+                                           and log.data == [""]):
+        # (a log axis is not drawn yet: refused rather than drawn on a linear scale)
+        raise NotSupported("boxplot(log =)")
     rng = _arg(args, "range")
     if rng in (MISSING, NULL):
         coef = 1.5

@@ -165,3 +165,13 @@ boxplot(c(1:8, z = 100), plot = FALSE)$out
 boxplot(1:3, plot = NA)
 #-- boxplot-draws-labels-and-outliers
 boxplot(list(AAA = 1:4, BBB = c(1:8, 100)))
+#-- box-formula-subset-column-first
+y <- 1:4; d <- data.frame(y = y + 2, g = c("a", "b", "a", "b"))
+print(boxplot(y ~ g, data = d, subset = y > 2, plot = FALSE)$n)
+#-- box-formula-subset-only-in-data
+print(boxplot(len ~ supp, data = data.frame(len = 1:6, supp = rep(c("a", "b"), 3), dose = c(1, 1, 2, 2, 3, 3)),
+              subset = dose > 1, plot = FALSE)$n)
+#-- box-log-empty-linear
+boxplot(c(1, 10, 100), log = ""); print(par("ylog"))
+#-- box-dots-forced-once
+print(boxplot(1:4, main = print("M"), plot = FALSE)$n)

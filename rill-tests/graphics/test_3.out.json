@@ -293,6 +293,30 @@
    "status": 0,
    "stderr": "",
    "stdout": ""
+  },
+  {
+   "id": "box-formula-subset-column-first",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 2\n"
+  },
+  {
+   "id": "box-formula-subset-only-in-data",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 2\n"
+  },
+  {
+   "id": "box-log-empty-linear",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n"
+  },
+  {
+   "id": "box-dots-forced-once",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"M\"\n[1] 4\n"
   }
  ],
  "file": "rill-tests/graphics/test_3.R",
