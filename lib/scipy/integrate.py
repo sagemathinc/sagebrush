@@ -335,7 +335,7 @@ class _RkInterp:
         self.e, self.Qs = e, Qs
 
     def at(self, t):
-        x = (t - self.t_old) / self.h
+        x = _ivp.interp_x(t, self.t_old, self.h)
         h = self.h
         out = []
         for j, row in enumerate(self.Q):
@@ -388,7 +388,7 @@ class _Dop853Interp:
         self.t_old, self.t, self.h, self.y_old, self.F = t_old, t, t - t_old, y_old, F
 
     def at(self, t):
-        x = (t - self.t_old) / self.h
+        x = _ivp.interp_x(t, self.t_old, self.h)
         n = len(self.y_old)
         y = [0.0] * n
         for i, f in enumerate(reversed(self.F)):
@@ -610,7 +610,7 @@ class OdeSolver:
             raise ValueError("`y0` must be 1-dimensional.")
         conv = complex if is_complex else float
         self._y = [conv(v) for v in y0.tolist()]
-        if not all(math.isfinite(abs(v)) for v in self._y):
+        if not all(cmath.isfinite(v) for v in self._y):
             raise ValueError("All components of the initial state `y0` must be finite.")
         self._complex = is_complex
         self.n = len(self._y)
@@ -797,6 +797,10 @@ class _Implicit(OdeSolver):
             warnings.warn("The following arguments have no effect for a chosen solver: %s."
                           % ", ".join("`%s`" % x for x in extraneous), stacklevel=3)
         self._set_state(t0, y0, t_bound, self._support_complex)
+        # solve_ivp supplies Python floats. Standalone solvers also accept
+        # NumPy times, whose precision controls the minimum usable step.
+        self.t, self.t_bound = t0, t_bound
+        self.direction = np.sign(t_bound - t0) if t_bound != t0 else 1
         self.vectorized = vectorized
         dtype = complex if self._complex else float
 
@@ -827,21 +831,24 @@ class _Implicit(OdeSolver):
         if max_step <= 0:
             raise ValueError("`max_step` must be positive.")
         self.max_step = float(max_step)
-        self.rtol = np.asarray(rtol, dtype=float)
-        if np.any(self.rtol < 100 * _EPS):
+        r = self.rtol = np.asarray(rtol)
+        if r.dtype.kind == "U":
+            _ivp.string_comparison("Float64DType", reverse=not isinstance(rtol, np.ndarray))
+        if rtol is None:
+            raise TypeError("'>' not supported between instances of 'float' and 'NoneType'")
+        if np.any(_ivp.less(r, 100 * _EPS)):
             warnings.warn("At least one element of `rtol` is too small. Setting `rtol = np.maximum(rtol, %s)`."
                           % (100 * _EPS), stacklevel=3)
             self.rtol = np.maximum(self.rtol, 100 * _EPS)
-        self.atol = np.asarray(atol, dtype=float)
+        self.atol = np.asarray(atol)
         if self.atol.ndim > 0 and self.atol.shape != (self.n,):
             raise ValueError("`atol` has wrong shape.")
-        if np.any(self.atol < 0):
+        if self.atol.dtype.kind == "U":
+            _ivp.string_comparison("_PyLongDType")
+        if np.any(_ivp.less(self.atol, 0)):
             raise ValueError("`atol` must be positive.")
         y = self.y
         f = self.fun(self.t, y)
-        if self.rtol.size == 0:
-            raise ValueError("The truth value of an empty array is ambiguous. "
-                             "Use `array.size > 0` to check that an array is not empty.")
         if first_step is None:
             self.h_abs = _ivp.initial_step(self.fun, self.t, y, f, self.direction, self._initial_order,
                                            self.rtol, self.atol, abs(self.t_bound - self.t), self.max_step)
@@ -855,12 +862,15 @@ class _Implicit(OdeSolver):
         self.error_norm_old = None
         # SciPy uses the original argument for this scalar comparison,
         # even when validate_tol raised the relative tolerance.
-        r = np.asarray(rtol)
-        if r.size == 1 and r.item() == 0:
-            op = "divide" if isinstance(rtol, np.ndarray) else "scalar divide"
-            warnings.warn("divide by zero encountered in " + op, RuntimeWarning)
-        if r.size == 1 and r.item() < 0 and isinstance(rtol, (np.ndarray, np.floating)):
-            warnings.warn("invalid value encountered in sqrt", RuntimeWarning)
+        if self.rtol.size == 0:
+            raise ValueError("The truth value of an empty array is ambiguous. "
+                             "Use `array.size > 0` to check that an array is not empty.")
+        if np.any(r == 0):
+            op = "divide" if isinstance(rtol, (np.ndarray, list, tuple)) else "scalar divide"
+            _ivp.divide_by_zero(op)
+        if isinstance(rtol, (np.ndarray, np.generic)) and np.any(_ivp.less(r, 0)):
+            op = "sqrt" if isinstance(rtol, np.ndarray) else "scalar power"
+            np.linalg._fp_error("invalid", "power" if r.dtype.kind == "i" else op)
         root = rtol ** 0.5
         self.newton_tol = max(np.float64(10 * _EPS) / rtol, min(0.03, root))
 
@@ -928,7 +938,7 @@ class Radau(_Implicit):
         atol = self.atol
         rtol = self.rtol
 
-        min_step = 10 * abs(math.nextafter(t, self.direction * math.inf) - t)
+        min_step = 10 * abs(np.nextafter(t, self.direction * np.inf) - t)
         if self.h_abs > max_step:
             h_abs = max_step
             h_abs_old = None
@@ -1087,7 +1097,7 @@ class BDF(_Implicit):
         D = self.D
 
         max_step = self.max_step
-        min_step = 10 * abs(math.nextafter(t, self.direction * math.inf) - t)
+        min_step = 10 * abs(np.nextafter(t, self.direction * np.inf) - t)
         if self.h_abs > max_step:
             h_abs = max_step
             _ivp.change_D(D, self.order, max_step / self.h_abs)
@@ -1506,24 +1516,37 @@ def solve_ivp(fun, t_span, y0, method="RK45", t_eval=None, dense_output=False, e
     te = None
     if t_eval is not None:
         te = np.asarray(t_eval)
-        te_dtype = te.dtype
         if te.ndim != 1:
             raise ValueError("`t_eval` must be 1-dimensional.")
-        if te_dtype.kind not in "biuf":
-            _unsupported("solve_ivp", "t_eval with dtype %s" % te_dtype)
+        # Preserve the explicit solvers' float-convertible grids when
+        # native comparison fails (e.g. strings or wrapped integer diffs).
+        # DOP853 also accumulates in the state dtype in place.
+        explicit = issubclass(method, _RungeKutta)
+        legacy = (method is DOP853 and te.dtype.kind in "Oc" or
+                  explicit and te.dtype.kind == "c" and isinstance(t_eval, np.ndarray) and np.any(te.imag))
+        if not legacy:
+            try:
+                _ivp.validate_grid(te, t0, tf)
+            except (TypeError, ValueError):
+                if not explicit or te.dtype.kind not in "biuOU":
+                    raise
+                legacy = True
+        if legacy:
+            te = np.asarray(t_eval, dtype=float)
+            _ivp.validate_grid(te, t0, tf)
+        te_dtype = te.dtype
         te = te.tolist()
-        if any(v < min(t0, tf) or v > max(t0, tf) for v in te):
-            raise ValueError("Values in `t_eval` are not within `t_span`.")
-        d = [b - a for a, b in zip(te, te[1:])]
-        if (tf > t0 and any(x <= 0 for x in d)) or (tf < t0 and any(x >= 0 for x in d)):
-            raise ValueError("Values in `t_eval` are not properly sorted.")
         if tf > t0:
             te_i = 0
         else:
             te = te[::-1]
             te_i = len(te)
         # NumPy searchsorted places NaN after all finite times.
-        te_keys = [math.inf if v != v else v for v in te] if any(v != v for v in te) else te
+        te_keys = te
+        if not legacy and any(v != v for v in te):
+            te_keys = [math.inf if v != v else v for v in te]
+        if te_dtype.kind == "c":
+            te_keys = [(v.real, v.imag) for v in te_keys]
     solver = method(fun, t0, y0, tf, vectorized=vectorized, **options)
     y0l = list(solver._y)
     if te is None:
@@ -1609,17 +1632,22 @@ def solve_ivp(fun, t_span, y0, method="RK45", t_eval=None, dense_output=False, e
             elif interpolants:
                 interpolants.pop()
         else:
+            key = (t, 0) if te_dtype.kind == "c" else t
             if solver.direction > 0:
-                new_i = bisect_right(te_keys, t)
+                new_i = bisect_right(te_keys, key)
                 step_ts = te[te_i:new_i]
             else:
-                new_i = bisect_left(te_keys, t)
+                new_i = bisect_left(te_keys, key)
                 step_ts = te[new_i:te_i][::-1]
             if step_ts:
                 ip = sol._impl if sol is not None else solver._interp()
                 for v in step_ts:
                     ts.append(v)
-                    ys.append(ip.at(float(v)))
+                    # On the first interval t_old is a Python float. NumPy
+                    # subtracts it in the grid dtype before dividing by h.
+                    if t_old == t0 and te_dtype in (np.float32, np.complex64):
+                        v = te_dtype.type(v)
+                    ys.append(ip.at(v))
                 te_i = new_i
         if te is not None and dense_output:
             ti.append(t)
@@ -1629,6 +1657,8 @@ def solve_ivp(fun, t_span, y0, method="RK45", t_eval=None, dense_output=False, e
         t_events = [np.array(x, dtype=float) for x in t_events]
         y_events = [np.array([v.tolist() for v in x], dtype=dt) if x else np.zeros((0,)) for x in y_events]
     t_arr = np.array(ts, dtype=float if te is None else te_dtype)
+    if te is not None and te_dtype.kind in "Oc" and t0 != tf:
+        dt = object if te_dtype.kind == "O" else complex
     y_arr = np.array(ys, dtype=dt).reshape(len(ys), solver.n).T if ys else np.zeros((solver.n, 0), dtype=dt)
     if te is not None and not ts:
         t_arr, y_arr = [], []

@@ -127,6 +127,29 @@ print(max(calls[:info['nfe'][0]])<=1.5,float(max(calls)).hex(),len(calls),info['
     "True 0x1.07f0f688d34a2p+1 6 Integration successful.\n");
 });
 
+// The explicit solvers accepted these float-convertible grids before
+// dtype-preserving validation. SciPy rejects them, so pin the old results.
+test("solve_ivp: explicit solvers retain float-convertible grids", () => {
+  assert.equal(py(`
+import numpy as np
+from scipy.integrate import solve_ivp
+for grid in (["0","1"], [0,"1"], np.array(["0","1"],object), np.array([b"0",b"1"],object)):
+    r=solve_ivp(lambda t,y:-y,[0,1],[1.],t_eval=grid)
+    print(r.t.dtype,r.y.dtype,r.y.tolist())
+for dtype in (bool,np.uint8):
+    r=solve_ivp(lambda t,y:-y,[1,0],[1.],t_eval=np.array([1,0],dtype))
+    print(r.t.dtype,r.y.dtype,r.y.tolist())
+for dtype in (object,complex):
+    r=solve_ivp(lambda t,y:-y,[0,1],[1.],method="DOP853",t_eval=np.array([0,1],dtype))
+    print(r.t.dtype,r.y.dtype,r.y.tolist())
+r=solve_ivp(lambda t,y:-y,[0,1],[1.],t_eval=np.array([0,1+1j]))
+print(r.t.dtype,r.y.dtype,r.y.tolist())
+`), "float64 float64 [[1.0, 0.36809007647621717]]\n".repeat(4)
+    + "float64 float64 [[1.0, 2.718326999501694]]\n".repeat(2)
+    + "float64 float64 [[1.0, 0.3678794437656011]]\n".repeat(2)
+    + "float64 float64 [[1.0, 0.36809007647621717]]\n");
+});
+
 // SciPy 1.18.1 / NumPy 2.5.1. The large requested first step forces
 // rejection. Preserve the first interpolant while the solver runs on.
 test("Radau and BDF: dense stiff system, constant and numerical Jacobians", () => {

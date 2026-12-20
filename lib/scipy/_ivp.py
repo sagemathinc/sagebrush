@@ -18,8 +18,66 @@ def _dot(a, b):
     return _ivp_dot(a, b)
 
 
+def less(a, b):
+    # NumPy orders complex values lexicographically.
+    if a.dtype.kind == "c":
+        return (a.real < b) | ((a.real == b) & (a.imag < 0))
+    return a < b
+
+
+def greater(a, b):
+    if a.dtype.kind == "c":
+        return (a.real > b) | ((a.real == b) & (a.imag > 0))
+    return a > b
+
+
+def string_comparison(other, reverse=False):
+    op, left, right = ("greater", other, "StrDType") if reverse else ("less", "StrDType", other)
+    raise np._UFuncTypeError("ufunc '%s' did not contain a loop with signature matching types "
+                             "(<class 'numpy.dtypes.%s'>, <class 'numpy.dtypes.%s'>) -> None" % (op, left, right))
+
+
+def validate_grid(te, t0, tf):
+    if te.dtype.kind == "U":
+        string_comparison("_PyFloatDType")
+    if np.any(less(te, min(t0, tf))) or np.any(greater(te, max(t0, tf))):
+        raise ValueError("Values in `t_eval` are not within `t_span`.")
+    # Keep subtraction in the grid dtype (unsigned wrap, boolean XOR).
+    d = np.diff(te)
+    if (tf > t0 and np.any(less(d, 0) | (d == 0))) or (tf < t0 and np.any(greater(d, 0) | (d == 0))):
+        raise ValueError("Values in `t_eval` are not properly sorted.")
+
+
+def interp_x(t, t_old, h):
+    # A Python t_old is weakly typed: the first subtraction takes
+    # place in the grid dtype, before division by the double step.
+    if isinstance(t, np.float32):
+        return float(t - np.float32(t_old)) / h
+    if isinstance(t, np.complex64):
+        return complex(t - np.complex64(t_old)) / h
+    return (t - t_old) / h
+
+
+def divide_by_zero(op):
+    # Scalar division doesn't signal here. Use NumPy's error state, including
+    # the modes that require a callback or a log (seterrcall is unavailable).
+    mode = np.geterr()["divide"]
+    if mode == "print":
+        import sys
+        print("Warning: divide by zero encountered in " + op, file=sys.stderr)
+    elif mode == "call":
+        raise NameError("python callback specified for divide by zero (in  %s) but no function found." % op)
+    elif mode == "log":
+        raise NameError("log specified for divide by zero (in %s) but no object with write method found." % op)
+    else:
+        np.linalg._fp_error("divide", op)
+
+
 def norm(x):
-    return float(np.linalg.norm(x)) / x.size ** 0.5 if x.size else math.nan
+    if not x.size:
+        np.linalg._fp_error("invalid", "scalar divide")
+        return math.nan
+    return np.float64(np.linalg.norm(x)) / x.size ** 0.5
 
 
 def initial_step(fun, t, y, f, direction, order, rtol, atol, span, max_step):
@@ -182,6 +240,8 @@ def num_jac(fun, t, y, f, threshold, factor):
             scale[update_ind] = scale_new[update]
             max_diff[update_ind] = max_diff_new[update]
 
+    if h.dtype.kind != "c" and np.any(np.isinf(h)) and np.any(np.isinf(diff) & np.isinf(h)):
+        np.linalg._fp_error("invalid", "divide")
     diff /= h
 
     factor[max_diff < NUM_JAC_DIFF_SMALL * scale] *= NUM_JAC_FACTOR_INCREASE
@@ -308,7 +368,7 @@ class RadauInterp:
         return self.y_old[:, None] + _dot(self.Q, np.array([x, x*x, x*x*x]))
 
     def at(self, t):
-        x = (t - self.t_old) / self.h
+        x = interp_x(t, self.t_old, self.h)
         # Q already contains the step size.
         return (self.y_old + self.Q.dot(np.array([x, x*x, x*x*x]))).tolist()
 
