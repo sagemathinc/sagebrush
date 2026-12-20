@@ -274,6 +274,19 @@ class _Cyc:
         return hash(c[0] if c else 0) if len(c) <= 1 else hash((self.m, tuple(c)))
 
 
+def _ring_key(R):
+    """A coefficient ring as a space's equality key: its description and its generator names, since equal
+    cyclotomic fields with different generator names give distinct spaces, as Sage's."""
+    names = ()
+    for get in (lambda: tuple(R.variable_names()), lambda: (R.variable_name(),), lambda: (str(R.gen()),)):
+        try:
+            names = get()
+            break
+        except (AttributeError, TypeError, ValueError, NotImplementedError, IndexError):
+            continue
+    return (repr(R), names)
+
+
 def _field_order(chi):
     """The cyclotomic field of a character's spaces, as Sage's
     minimize_base_ring picks it: the group's Q(zeta_lambda) if that is
@@ -1604,7 +1617,7 @@ class ModularSymbols:
     def _key(self):
         # (the coefficient field too: equal characters with values in different cyclotomic fields give distinct
         # spaces, as Sage's)
-        return (self._N, self._chi, self._k, self._sign, self._sagemath_basis, self._gamma1, repr(self.base_ring()))
+        return (self._N, self._chi, self._k, self._sign, self._sagemath_basis, self._gamma1, _ring_key(self.base_ring()))
 
     def __eq__(self, other):
         if not isinstance(other, ModularSymbols):
@@ -2684,7 +2697,7 @@ class _QSpace:
 
     def _key(self):
         A = self._amb()
-        return (A._N, A._k, repr(A._chi), repr(A.base_ring()), tuple(self._parts()))
+        return (A._N, A._k, repr(A._chi), _ring_key(A.base_ring()), tuple(self._parts()))
 
     def __eq__(self, other):
         return isinstance(other, _QSpace) and self._key() == other._key()
@@ -2941,7 +2954,7 @@ class ModularForms(_QSpace):
 
     def _key(self):
         # (the coefficient ring too: equal characters with values in different fields give distinct spaces)
-        return (self._N, self._chi, self._k, self._gamma1, repr(self.base_ring()))
+        return (self._N, self._chi, self._k, self._gamma1, _ring_key(self.base_ring()))
 
     def __eq__(self, other):
         # (spaces made apart are equal when their level, character and weight are: Sage's)
