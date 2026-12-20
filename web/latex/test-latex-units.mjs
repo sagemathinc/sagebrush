@@ -1324,6 +1324,57 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
   const DEEP = "\\documentclass{article}\n\\usepackage{enumitem}\n\\begin{document}\n\\begin{enumerate}[label=T\\arabic*)]\n\\item\\label{t1} a\n \\begin{enumerate}\n \\item\\label{t2} b\n  \\begin{enumerate}\n  \\item\\label{t3} c\n   \\begin{enumerate}\n   \\item\\label{t4} d\n   \\end{enumerate}\n  \\end{enumerate}\n \\end{enumerate}\n\\end{enumerate}\n\\begin{enumerate}[ref=Q\\arabic*]\n\\item\\label{q1} a\n \\begin{enumerate}\n \\item\\label{q2} b\n  \\begin{enumerate}\n  \\item\\label{q3} c\n   \\begin{enumerate}\n   \\item\\label{q4} d\n   \\end{enumerate}\n  \\end{enumerate}\n \\end{enumerate}\n\\end{enumerate}\n\\begin{enumerate}[label=T\\arabic*)]\n\\item\\label{m1} a\n \\begin{enumerate}[label=S\\alph*)]\n \\item\\label{m2} b\n  \\begin{enumerate}\n  \\item\\label{m3} c\n  \\end{enumerate}\n \\end{enumerate}\n\\end{enumerate}\n\\begin{enumerate}\n\\item\\label{p1} a\n \\begin{enumerate}\n \\item\\label{p2} b\n  \\begin{enumerate}\n  \\item\\label{p3} c\n   \\begin{enumerate}\n   \\item\\label{p4} d\n   \\end{enumerate}\n  \\end{enumerate}\n \\end{enumerate}\n\\end{enumerate}\nRefs: \\ref{t1}; \\ref{t2}; \\ref{t3}; \\ref{t4}; \\ref{q1}; \\ref{q2}; \\ref{q3}; \\ref{q4}; \\ref{m1}; \\ref{m2}; \\ref{m3}; \\ref{p1}; \\ref{p2}; \\ref{p3}; \\ref{p4}.\n\\end{document}\n";
   const deep = new Engine().update(DEEP, { cold: true }).chunks.join("").replace(/<[^>]+>/g, "").match(/Refs: [^\n]*/)?.[0].replace(/\s+/g, " ").trim();
   check("enumitem-refs-deep", deep === "Refs: T1); T1)a; T1)(a)i; T1)(a)iA; Q1; Q1a; Q1(a)i; Q1(a)iA; T1); Sa); T1)(Sa))i; 1; 1a; 1(a)i; 1(a)iA.", deep);
+  // (a .bbl's own \url and \href (apsrev's, natbib-style), \providecommand'ed over the renderer's: their \endgroup closed
+  //  more than they opened, ending the bibliography's group and every \providecommand in it, so each \bibinfo,
+  //  \bibnamefont and \BibitemShut after the first \url was shown as an unknown command; the expected text is pdflatex's)
+  {
+    const r = new Engine().update("\\documentclass{article}\n\\usepackage{hyperref}\n\\begin{document}\nSee \\cite{a}.\n\\begin{thebibliography}{2}%\n\\makeatletter\n\\providecommand \\href [0]{\\begingroup \\@sanitize@url \\@href}%\n\\providecommand \\@href[1]{\\@@startlink{#1}\\@@href}%\n\\providecommand \\@@href[1]{\\endgroup#1\\@@endlink}%\n\\providecommand \\@sanitize@url [0]{\\catcode `\\\\12\\catcode `\\$12\\catcode\n  `\\&12\\catcode `\\#12\\catcode `\\^12\\catcode `\\_12\\catcode `\\%12\\relax}%\n\\providecommand \\@@startlink[1]{}%\n\\providecommand \\@@endlink[0]{}%\n\\providecommand \\url  [0]{\\begingroup\\@sanitize@url \\@url }%\n\\providecommand \\@url [1]{\\endgroup\\@href {#1}{\\urlprefix }}%\n\\providecommand \\urlprefix  [0]{URL }%\n\\providecommand \\bibinfo  [0]{\\@secondoftwo}%\n\\providecommand \\bibnamefont  [1]{#1}%\n\\providecommand \\BibitemOpen [0]{}%\n\\providecommand \\BibitemShut  [1]{}%\n\\makeatother\n\\bibitem{a}\\BibitemOpen \\bibinfo{author}{\\bibnamefont{Ada}}, \\bibinfo{howpublished}{\\url{https://example.org/x}} (\\bibinfo{year}{1843}).\\BibitemShut{NoStop}\n\\bibitem{b}\\BibitemOpen \\bibinfo{author}{\\bibnamefont{Bob}}, \\href{https://example.org/y}{\\bibinfo{title}{Notes}} (\\bibinfo{year}{1900}).\\BibitemShut{NoStop}\n\\end{thebibliography}\n\\end{document}\n", { cold: true }), t = r.chunks.join("").replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
+    check("bbl-providecommand-keeps-the-hosts-url", t === "See [1].References[1] Ada, https://example.org/x (1843).[2] Bob, Notes (1900)." && !r.problems.length, [t, r.problems.map((p) => p.kind + ":" + p.name)]);
+  }
+  // (and a document that never loads url or hyperref and provides its own \url: the renderer's is kept, an intended
+  //  divergence from LaTeX (which would use the document's), and the address is still shown, never dropped)
+  {
+    const r = new Engine().update("\\documentclass{article}\n\\providecommand{\\url}[1]{\\texttt{#1}}\n\\begin{document}\nSee \\url{https://example.org/z} now.\n\\end{document}\n", { cold: true });
+    const t = r.chunks.join("").replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
+    check("own-providecommand-url-still-shows-the-address", t === "See https://example.org/z now." && !r.problems.length, [t, r.problems.map((p) => p.kind + ":" + p.name)]);
+  }
+  // (Codex round 1 of #19527: \url and \href are the machine's, read as hyperref reads them, so \providecommand leaves
+  //  them and only them; \ifdefined, \let and an unrelated \providecommand behave as before, and a % in an address is kept;
+  //  each line is pdflatex's)
+  {
+    const rows = [
+      ["href-percent-address-in-a-provided-bbl-href", "\\usepackage{hyperref}", "\\begin{thebibliography}{2} \\providecommand{\\href}{\\begingroup\\catcode37=12\\relax\\linktext} \\providecommand{\\linktext}[2]{\\endgroup#2} \\bibitem{a}\\href{a%20b.pdf}{Read} End. \\bibitem{b}Next. \\end{thebibliography}", "References [1] Read End. [2] Next."],
+      ["provided-href-is-defined-to-ifdefined", "\\usepackage{hyperref}\\providecommand{\\href}[2]{#2}", "\\ifdefined\\href \\href{doc.pdf}{Read}\\else Missing\\fi.", "Read."],
+      ["let-to-a-provided-command-keeps-it", "\\usepackage{hyperref}\\providecommand{\\texorpdfstring}[2]{#1}\\let\\mytitle\\texorpdfstring", "A \\mytitle{word}{PDF}.", "A word."],
+      ["unrelated-providecommand-keeps-its-content", "\\providecommand{\\note}[1]{#1}", "Before \\note{important} after.", "Before important after."],
+      ["beamer-name-providecommand-in-an-article", "\\providecommand{\\alt}[2]{#2}", "A \\alt{draft}{final} B.", "A final B."],
+      ["href-options-dropped", "\\usepackage{hyperref}", "A \\href[page=2]{doc.pdf}{word} B.", "A word B."],
+      ["href-percent-address", "\\usepackage{hyperref}", "\\href{a%20b.pdf}{Read} End.", "Read End."],
+      ["own-url-without-the-package", "\\newcommand{\\url}{guide.pdf}", "See \\url{} for details.", "See guide.pdf for details."],
+      ["ifdefined-href-without-hyperref", "", "\\ifdefined\\href\\href{guide.pdf}{Guide}\\else Guide (guide.pdf)\\fi.", "Guide (guide.pdf)."],
+      ["href-options-then-a-comment", "\\usepackage{hyperref}", "A \\href[page=2]% print edition\n  {guide.pdf}{Read} B.", "A Read B."],
+    ];
+    for (const [name, pre, body, want] of rows) {
+      const r = new Engine().update("\\documentclass{article}\n" + pre + "\n\\begin{document}\n" + body + "\n\\end{document}\n", { cold: true });
+      const t = r.chunks.join("").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").replace(/ ([.,])/g, "$1").trim();
+      check(name, t === want && !r.problems.length, [t, r.problems.map((p) => p.kind + ":" + p.name)]);
+    }
+  }
+  // (the #19527 narrow: a class or package that loads hyperref or url defines \href and \url as the package does, as
+  //  pdflatex's \ifdefined reports them: beamer, achemso, the doi package; each line pdflatex's)
+  {
+    const rows = [
+      ["beamer-href-options-in-a-frame", "beamer", "", "\\begin{frame}{T}\nA \\href[page=2]{guide.pdf}{Read} B.\nNext line.\n\\end{frame}", "T A Read B. Next line."],
+      ["beamer-href-percent-in-a-fragile-frame", "beamer", "", "\\begin{frame}[fragile]{U}\nC \\href{my%20guide.pdf}{Read} D.\nNext line.\n\\end{frame}", "U C Read D. Next line."],
+      ["achemso-url-percent", "achemso", "", "See \\url{a%2Fb} after.", "See a%2Fb after."],
+      ["doi-package-href-percent", "article", "\\usepackage{doi}", "A \\href{my%20guide.pdf}{Read} B.", "A Read B."],
+    ];
+    for (const [name, cls, pre, body, want] of rows) {
+      const r = new Engine().update("\\documentclass{" + cls + "}\n" + pre + "\n\\begin{document}\n" + body + "\n\\end{document}\n", { cold: true });
+      const t = r.chunks.join("").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").replace(/ ([.,])/g, "$1").trim();
+      check(name, t.endsWith(want) && !r.problems.some((p) => /url|href/.test(p.name)), [t, r.problems.map((p) => p.kind + ":" + p.name)]);
+    }
+  }
   // (\arabic, \roman, \Roman, \alph, \Alph and \fnsymbol of a counter in the text and in a \the of the document's own: they
   //  were unknown commands (installed where the machine never read them), so \renewcommand\theqn{\arabic{qn}} printed
   //  "\arabicqn"; the expected line is pdflatex's for this source; enumitem's \arabic* stays the item's, above)
