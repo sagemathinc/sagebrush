@@ -302,11 +302,6 @@
   "owner": "sage",
   "reason": "the engine series ops' fixed limits mirrored (SERIES_MAX_REQUEST, SERIES_N_MAX, B_MAX) to choose the route from the input before a request is built: past them the exact loop answers, the same value; nothing that refuses a computation"
  },
- "lib/_sage_combinat.py :: _frozenset_order :: if not hasattr(sys, \"_sagebrush_heap_limit\"): #0": {
-  "class": "none",
-  "owner": "Sage kernel",
-  "reason": "Detect the CLI to reproduce frozenset iteration order for integer and nested sets."
- },
  "lib/_sage_combinat.py :: _integer_lists :: def _integer_lists(n, minp, maxp, lo, hi, slope, floor=(), ceiling=(), min_slope=None): #0": {
   "class": "none",
   "owner": "Sage kernel",
