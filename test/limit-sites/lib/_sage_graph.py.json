@@ -34,6 +34,11 @@
   "owner": "Sage kernel",
   "reason": "The graph diameter is the largest eccentricity."
  },
+ "lib/_sage_graph.py :: Graph.automorphism_group :: raise NotImplementedError(\"bliss automorphism backend is unavailable\") #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "The requested graph algorithm, solver or weighting option is unavailable."
+ },
  "lib/_sage_graph.py :: Graph.clique_number :: raise NotImplementedError(\"clique number algorithm or precomputed cliques\") #0": {
   "class": "coverage",
   "owner": "Sage kernel",

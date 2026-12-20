@@ -15,8 +15,8 @@ def guard(need):
 
 
 def simple(g):
-    if any(v in nb for v, nb in g._adj.items()):
-        raise ValueError("This method is not known to work on graphs with loops.")
+    if g._loops:
+        raise ValueError("This operation requires a graph with loops disabled")
 
 
 def cover(rows, count):
@@ -732,8 +732,9 @@ def automorphisms(g, partition, edge_labels, return_group):
                 if u not in g or u in cell:
                     raise ValueError("invalid vertex partition")
                 cell[u] = i
-        if len(cell) != len(vs):
-            raise ValueError("invalid vertex partition")
+        for u in vs:
+            if u not in cell:
+                raise KeyError(u)
     colour = {u: (cell.get(u), len(g._adj[u])) for u in vs}
     parent = {v: v for v in vs}
 

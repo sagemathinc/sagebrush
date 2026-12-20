@@ -85,6 +85,7 @@ class GenericGraph:
         self._free = 0
         self._name = name or ""
         self._weighted = weighted
+        self._loops = data._loops if loops is None and isinstance(data, GenericGraph) else bool(loops)
         self._pos = None
         if data is None:
             return
@@ -188,6 +189,8 @@ class GenericGraph:
         self.add_vertex(u)
         self.add_vertex(v)
         self._adj[u][v] = label
+        if u == v:
+            self._loops = True
         if self._directed:
             self._in[v][u] = label
         else:
@@ -1407,7 +1410,7 @@ class GraphPlot(_sa_plot().Graphics):
 
 
 def _union(graphs, labels, name):
-    g = Graph(name=name)
+    g = Graph(name=name, loops=any(part._loops for part in graphs))
     for i, part in enumerate(graphs):
         offset = len(g)
         image = {v: (i, v) if labels == "pairs" else offset + j for j, v in enumerate(part)}
@@ -1505,7 +1508,7 @@ class Graph(GenericGraph):
             raise NotImplementedError("vertex connectivity solver selection")
         value, cut, sides = _search.vertex_cut(self, k)
         if k is not None:
-            return value >= k
+            return k == 1 if not self else value >= k
         value = _sa().Integer(value)
         if sets:
             return value, cut, sides
@@ -1516,6 +1519,8 @@ class Graph(GenericGraph):
         """Order and vertex orbits of the partition-preserving automorphisms."""
         if algorithm not in (None, "sage", "bliss"):
             raise ValueError("'algorithm' must be equal to 'bliss', 'sage', or None")
+        if algorithm == "bliss":
+            raise NotImplementedError("bliss automorphism backend is unavailable")
         size, parts, generators = _search.automorphisms(self, partition, edge_labels, return_group)
         result = []
         if return_group:
@@ -1562,9 +1567,9 @@ class Graph(GenericGraph):
         return {v for v in self if colour[v]}, {v for v in self if not colour[v]}
 
     def is_eulerian(self, path=False):
-        """Ignore isolated vertices. An open trail has two odd ends."""
+        """Ignore singleton components. An open trail has two odd ends."""
         _search.guard(2048 * len(self))
-        if sum(bool(self._adj[c[0]]) for c in self.connected_components()) > 1:
+        if sum(len(c) > 1 for c in self.connected_components()) > 1:
             return False
         odd = tuple(v for v in self if self.degree(v) % 2)
         if path:
@@ -1594,6 +1599,8 @@ class Graph(GenericGraph):
     def is_clique(self, vertices=None, directed_clique=False, induced=True, loops=False):
         """Check every pair in the specified vertex set."""
         _search.guard(1024 * len(self))
+        if loops and not self._loops:
+            return False
         if vertices is None:
             vs = set(self)
         elif vertices in self:
@@ -1615,6 +1622,8 @@ class Graph(GenericGraph):
         _search.simple(self)
         if algorithm not in ("dense_graph", "bitset", "matrix"):
             raise ValueError("Algorithm '%s' not yet implemented. Please contribute." % algorithm)
+        if algorithm == "matrix":
+            certificate = False
         for u, row in self._adj.items():
             for v in row:
                 for w in self._adj[v]:
@@ -1652,7 +1661,7 @@ class Graph(GenericGraph):
 
     def clique_number(self, algorithm="Cliquer", cliques=None, solver=None, verbose=0,
                       *, integrality_tolerance=0.001):
-        if algorithm not in ("Cliquer", "MILP", "networkx", "mcqd") or solver is not None or cliques is not None:
+        if algorithm not in ("Cliquer", "MILP") or solver is not None or cliques is not None:
             raise NotImplementedError("clique number algorithm or precomputed cliques")
         return _sa().Integer(len(_search.independent(self, clique=True)))
 
@@ -1777,7 +1786,7 @@ class Graph(GenericGraph):
     def subgraph(self, vertices=None, edges=None, inplace=False, vertex_property=None, edge_property=None):
         """Restrict to the selected vertices and edges. A pair selects
         any label, a triple only the specified label."""
-        g = Graph(name="Subgraph of (%s)" % self._name, weighted=self._weighted)
+        g = Graph(name="Subgraph of (%s)" % self._name, weighted=self._weighted, loops=self._loops)
         for v in self if vertices is None else vertices:
             if v in self and (vertex_property is None or vertex_property(v)):
                 g.add_vertex(v)
@@ -1929,7 +1938,6 @@ class Graph(GenericGraph):
         if len(self) <= 1:
             raise ValueError("the traveling salesman problem is not defined for empty or one-element graph")
         _search.guard(2048 * len(self))
-        _search.simple(self)
         path = _search.hamiltonian(self)
         if path is None:
             raise EmptySetError("the given graph is not Hamiltonian")

@@ -52,3 +52,22 @@ missing-label LookupError vertex 'abc' is not a vertex of the graph
 generators [(True, 120, True), (True, 4, True), (True, 12, True), (True, 48, True)]
 seeded-edges ([2, 2, 2, 2, 1, 1], False, 0, (12, False, [[0, 5], [1], [2, 3, 4]]))
 spanning-cycles [False, True, False, False, False, True, True]
+loop-trail (1, 2)
+loop-components True
+empty-k [True, False, False, False]
+cut-pair (1, [1])
+disconnected-cut (0, [], [[5], [0, 1, 2, 3, 4]])
+matrix-triangle [False, True]
+empty-clique (False, False, True)
+loop-permission ['ValueError', 'ValueError', 'ValueError', 'ValueError', 'ValueError', 'ValueError']
+clique-selector ['unavailable', 'unavailable', 'unavailable', 2]
+group-selector unavailable
+solver-selector refused
+order-only 2
+orbits-only [[0, 4], [1, 3], [2]]
+incomplete-partition KeyError 1
+strong [False, False, True, True]
+cover-reductions [6, 6]
+matching-selector [True, True, True]
+certificates (False, 5, True, True, False, 3, True)
+preserves (2, 2, True, True)

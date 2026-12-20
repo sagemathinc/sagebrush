@@ -122,3 +122,76 @@ def spanning_cycles():
         cut, C+C, graphs.Grid2dGraph(5,5), graphs.Grid2dGraph(4,5), graphs.CubeGraph(4)]]
 
 row("spanning-cycles", spanning_cycles)
+row("loop-trail", lambda: Graph([(0,0),(1,2)], loops=True).is_eulerian(path=True))
+row("loop-components", lambda: Graph([(0,0),(1,1)], loops=True).is_eulerian())
+row("empty-k", lambda: [g.vertex_connectivity(k=k) for g in [E,S] for k in [1,2]])
+row("cut-pair", lambda: T.vertex_connectivity(value_only=False))
+row("disconnected-cut", lambda: F.vertex_connectivity(sets=True))
+row("matrix-triangle", lambda: [g.is_triangle_free(algorithm='matrix', certificate=True) for g in [K,T]])
+row("empty-clique", lambda: (E.is_clique(loops=True), K.is_clique([], loops=True),
+                             Graph(loops=True).is_clique(loops=True)))
+
+def loop_checks():
+    g = Graph([(0,1),(1,2)], loops=True)
+    results = []
+    for f in [g.clique_number, g.is_triangle_free, g.is_strongly_regular, g.vertex_cover,
+              g.copy().clique_number, g.subgraph([0,1]).vertex_cover]:
+        try:
+            results.append(f())
+        except ValueError:
+            results.append("ValueError")
+    return results
+
+row("loop-permission", loop_checks)
+
+def unavailable(f):
+    # A missing optional backend may have a backend-specific exception.
+    try:
+        return f()
+    except Exception as e:
+        if type(e).__name__ in ("NotImplementedError", "AttributeError", "FeatureNotPresentError"):
+            return "unavailable"
+        raise
+
+row("clique-selector", lambda: [unavailable(lambda: T.clique_number(algorithm=a))
+                                for a in ['networkx','mcqd','unknown','MILP']])
+row("group-selector", lambda: unavailable(lambda: T.automorphism_group(algorithm='bliss')))
+
+def solver_refused():
+    try:
+        return C.is_hamiltonian(solver="unknown")
+    except (ValueError, NotImplementedError):
+        return "refused"
+
+row("solver-selector", solver_refused)
+row("order-only", lambda: T.automorphism_group(algorithm='sage', return_group=False, order=True))
+row("orbits-only", lambda: sorted(sorted(p) for p in T.automorphism_group(return_group=False, orbits=True)))
+row("incomplete-partition", lambda: T.automorphism_group(partition=[[0], [2,3,4]], return_group=False, order=True))
+row("strong", lambda: [g.is_strongly_regular() for g in [K,T,C,P]])
+row("cover-reductions", lambda: [P.vertex_cover(value_only=True, reduction_rules=b) for b in [False,True]])
+row("matching-selector", lambda: [Q.has_perfect_matching(algorithm=a) for a in ['LP','LP_matching','Edmonds']])
+
+def certificates():
+    forest, vertices = C.is_forest(certificate=True)
+    _, edges = C.is_forest(certificate=True, output='edge')
+    free, triangle = K.is_triangle_free(certificate=True, algorithm='bitset')
+    def cycle(g, vs):
+        return len(set(vs)) == len(vs) and all(g.has_edge(u,v) for u,v in zip(vs,vs[1:]+vs[:1]))
+    return (forest, len(vertices), cycle(C, vertices),
+            set((frozenset([u,v]), l) for u,v,l in edges) ==
+            set((frozenset([u,v]), l) for u,v,l in C.edges(sort=False)),
+            free, len(triangle), cycle(K, triangle))
+
+row("certificates", certificates)
+
+def preserves():
+    g = graphs.CycleGraph(6)
+    g.set_edge_label(0,1,'blue')
+    cells = [[0,1,2,5],[3,4]]
+    labelled = g.automorphism_group(edge_labels=True)
+    partitioned = g.automorphism_group(partition=cells)
+    return (labelled.order(), partitioned.order(),
+            all({p(v) for v in cell} == set(cell) for cell in cells for p in partitioned.gens()),
+            all(g.edge_label(p(u),p(v)) == label for u,v,label in g.edges(sort=False) for p in labelled.gens()))
+
+row("preserves", preserves)
