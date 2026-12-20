@@ -138,3 +138,33 @@ for n in (31, 32, 50, 64):
 fit = stats.anderson([1, 1, 1]).fit_result
 print("degenerate nllf", fit.nllf(), fit.nllf((1, -1)))
 check("override scale", fit.nllf((0, 1)), 2e-14)
+
+# Include the dtype of every scalar, especially when CDF and sample differ.
+for name, a, args in (("uniform", np.arange(3, dtype=np.float32), (0, 3)),
+                      ("expon", np.array([1], dtype=np.float32), ()),
+                      ("norm", np.arange(3, dtype=np.float32), ())):
+    r = stats.kstest(a, name, args=args)
+    ks("float32 " + name, r)
+    print("types", *(type(v).__name__ for v in (r.statistic, r.pvalue, r.statistic_location, r.statistic_sign)))
+ks("symmetric", stats.kstest([-.3, .3], "norm"))
+ks("symmetric tail", stats.kstest([-1.5, 1.5], "norm"))
+ks("symmetric tie", stats.ks_1samp([-.4, .4], stats.norm.cdf))
+ks("gamma", stats.kstest([1, 2, 3], "gamma", args=(1,)))
+ks("gamma shifted", stats.kstest([0, 2, 3, 5], "gamma", args=(2., 1., 2.)))
+
+a = np.array([[0., 1.], [2., 3.]])
+for test in (stats.ks_1samp, stats.kstest):
+    ks("batch mean", test(a, lambda z: stats.norm.cdf(z, z.mean()), axis=1))
+    ks("batch loc", test(a, stats.norm.cdf, args=(np.array([[0.], [2.]]),), axis=1))
+    ks("batch transposed", test(a[:, ::-1].T, lambda z: stats.norm.cdf(z, z.mean()), axis=0,
+                                alternative="less", keepdims=True))
+    ks("batch omit", test([[0., np.nan], [2., 3.]], stats.norm.cdf, axis=1, nan_policy="omit"))
+
+# Five-point derivative in the near-flat and saturated CDF regions.
+for v, n in ((.35, 139), (.35, 140), (.4, 141), (.2, 500)):
+    check("kstwo tail pdf %d" % n, stats.kstwo.pdf(v, n), 1e-12)
+    print("kstwo tail logpdf", n, round(float(stats.kstwo.logpdf(v, n)), 10))
+check("kstwo saturated isf", stats.kstwo.isf(1e-20, [10, 100, 500]), 2e-14)
+check("kstwo near saturation", stats.kstwo.isf([1e-16, 1e-12], 100), 2e-11)
+check("kstwo Pelz-Good derivative", stats.kstwo.pdf(3.9/141**.5, 141), 1e-12)
+check("kstwo large n isf", stats.kstwo.isf([1e-16, 1e-12, 1e-10], [141, 500, 1000]), 2e-11)

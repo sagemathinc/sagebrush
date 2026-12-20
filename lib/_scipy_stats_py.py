@@ -2867,26 +2867,43 @@ def _durbin(n, t):
 
 def _pelz_good(n, z):
     """SciPy _ksstats' Pelz-Good expansion through n**(-3/2), z = sqrt(n)*x."""
-    if z < 0.04:
-        return 0.
     pi = _math.pi
-    z2, z4, z6 = z**2, z**4, z**6
-    q = _math.exp(-pi**2 / 8 / z2)
-    a = b = c = d = e = f = 0.
-    for k in range(_math.ceil(16*z/pi), 0, -1):
-        r = ((2*k-1)*pi/2)**2
+    z2, z3, z4, z6 = z**2, z**3, z**4, z**6
+    qlog = -pi**2 / 8 / z2
+    if qlog < -708:
+        return 0.
+    # Keep _kolmogn_PelzGood's evaluation order. Differences in the
+    # last bit of the CDF are magnified by both differentiation and ISF.
+    q = _math.exp(qlog)
+    b1 = pi**2 / 4
+    c0 = 6*z6 + 2*z4
+    c1 = (2*z4 - 5*z2)*pi**2 / 4
+    c2 = pi**4 * (1 - 2*z2) / 16
+    d0 = -30*z6 - 90*z**8
+    d1 = pi**2 * (135*z4 - 96*z6) / 4
+    d2 = pi**4 * (-60*z2 + 212*z4) / 16
+    d3 = pi**6 * (5 - 30*z2) / 64
+    a = b = c = d = 0.
+    terms = _math.ceil(16*z/pi)
+    for k in range(terms, 0, -1):
+        m = 2*k-1
         mult = q**(8*k)
         a = a*mult + 1
-        b = b*mult + (r - z2)
-        c = c*mult + (6*z6 + 2*z4 + (2*z4 - 5*z2)*r + (1 - 2*z2)*r**2)
-        d = d*mult + (-30*z6 - 90*z**8 + (135*z4 - 96*z6)*r
-                      + (-60*z2 + 212*z4)*r**2 + (5 - 30*z2)*r**3)
-        term = (k*pi)**2 * q**(4*k*k)
-        e += term
-        f += (3*z2 - (k*pi)**2)*term
-    return _math.sqrt(2*pi) * (q*a/z + q*b/(6*z4*_math.sqrt(n))
-                                + (q*c/(72*z**7) - e/(36*z**3))/n
-                                + (q*d/(6480*z**10) + f/(216*z6))/n**1.5)
+        b = b*mult + (-z2 + b1*m**2)
+        c = c*mult + (c0 + c1*m**2 + c2*m**4)
+        d = d*mult + (d0 + d1*m**2 + d2*m**4 + d3*m**6)
+    root = _math.sqrt(2*pi)
+    a = a*q*root/z
+    b = b*q*root/(6*z4)
+    c = c*q*root/(72*z**7)
+    d = d*q*root/(6480*z**10)
+    q = _math.exp(-pi**2 / 2 / z2)
+    k = np.arange(terms, 0, -1)
+    extra = q**(k**2)
+    t = _math.sqrt(3)*z
+    c += float(np.sum(k**2 * extra)) * (pi**2 * root / (-36*z3))
+    d += float(np.sum((t+pi*k)*(t-pi*k)*k**2 * extra)) * (pi**2 * root / (216*z6))
+    return a + b/n**0.5 + c/n + d/n**1.5
 
 
 def _ks_prob(x, n, sf):
@@ -2955,7 +2972,9 @@ def _ks_density(x, n):
     # As in _ksstats, differentiate the piecewise polynomial away from the end intervals.
     h = min(x/65536, x - 1/n, 0.5-x)
     a, b, c, d = [_ks_prob(x+i*h, n, False) for i in (-2, -1, 1, 2)]
-    return (a - 8*b + 8*c - d)/(12*h)
+    # _finite_differences._derivative applies each weight before adding.
+    # Factoring out 1/12 loses the tail when adjacent CDFs round to one.
+    return ((1/12)*a - (8/12)*b + (8/12)*c - (1/12)*d)/h
 
 
 def _ks_quantile(p, n, sf):
@@ -2975,10 +2994,20 @@ def _ks_quantile(p, n, sf):
         end = -_math.expm1((_math.log(q) - _math.log(2))/n)
         if end >= 1-1/n:
             return end
-        lo, hi, sf = 1/n, 1-1/n, False
+        # SciPy _kolmogni brackets with the limiting quantile. Brent
+        # returns the upper endpoint immediately if its CDF equals p.
+        from scipy.integrate import _brentq
+        hi = 1-1/n if p == 1 else min(_ks_quantile(p, None, False)/_math.sqrt(n), 1-1/n)
+        return _brentq(lambda x: _ks_prob(x, n, False) - p, 1/n, hi, xtol=1e-14, rtol=4*_EPS)
     while True:
         mid = (lo+hi)/2
         if mid == lo or mid == hi:
+            # One Newton correction rounds the limiting upper quantile
+            # before it is used as the finite distribution's bracket.
+            if sf:
+                density = _ks_density(mid, None)
+                if density > 0:
+                    return min(hi, max(lo, mid + (_ks_prob(mid, None, True) - p)/density))
             return mid
         if (_ks_prob(mid, n, sf) < p) != sf:
             lo = mid
@@ -3009,14 +3038,21 @@ def _ks_cdf(name):
     from scipy import stats
     if name == "norm":
         return _sc.ndtr
-    if name in ("uniform", "expon"):
-        # These standard null hypotheses do not need a full distribution object.
-        def cdf(x, loc=0, scale=1):
-            with np.errstate(all="ignore"):
-                z = (x - loc) / scale
-                p = np.clip(z, 0., 1.) if name == "uniform" else -np.expm1(-np.maximum(z, 0.))
-                return np.where(np.asarray(scale) > 0, p, np.nan)
-        return cdf
+    if name in ("uniform", "expon", "gamma"):
+        # Use rv_continuous.cdf for float64 standardization, parameter
+        # broadcasting and support masks, including invalid scales.
+        class _Null(stats.rv_continuous):
+            shapes = ("a",) if name == "gamma" else ()
+
+            def _support(self, *args):
+                return 0., 1. if name == "uniform" else _INF
+
+            def _cdf(self, z, *args):
+                if name == "gamma":
+                    return _sc.gammainc(args[0], z)
+                return z if name == "uniform" else -np.expm1(-z)
+
+        return _Null().cdf
     if name.startswith("_") or name not in stats.__all__ or not hasattr(getattr(stats, name), "cdf"):
         raise AttributeError("module 'scipy.stats.distributions' has no attribute '%s'" % name)
     return getattr(stats, name).cdf
@@ -3024,46 +3060,63 @@ def _ks_cdf(name):
 
 def _ks_slices(*samples, axis=-1, **kw):
     # Preserve the separate dtypes of the two floating results, sample locations and int8 signs.
-    fn = _ks_one if len(samples) == 1 else _ks_two
     if samples[0].ndim == 1:
-        return fn(*samples, **kw)
+        return _ks_two(*samples, **kw)
     shape = samples[0].shape[:-1]
     rows = [s.reshape(-1, s.shape[-1]) for s in samples]
-    results = [fn(*pair, **kw) for pair in zip(*rows)]
+    results = [_ks_two(*pair, **kw) for pair in zip(*rows)]
     return [np.asarray(column).reshape(shape) for column in zip(*results)]
 
 
-def _ks_one(x, cdf, args, alternative, method):
+def _ks_deviation(x, values, sign):
+    # SciPy _compute_d: empirical ranks use the sample dtype even when
+    # the CDF returns a higher precision. Keep the first maximum per row.
+    n = values.shape[-1]
+    d = (np.arange(1., n+1, dtype=x.dtype)/n - values if sign > 0 else
+         values - np.arange(0., n, dtype=x.dtype)/n)
+    idx = np.argmax(d, axis=-1, keepdims=True)
+    return (np.take_along_axis(d, idx, axis=-1)[..., 0],
+            np.take_along_axis(x, idx, axis=-1)[..., 0])
+
+
+def _ks_one(x, cdf, args, alternative, method, axis=-1):
     if method not in ("auto", "exact", "approx", "asymp"):
         raise ValueError("Invalid value for method: %r. Must be one of 'auto', 'exact', 'approx', 'asymp'." % method)
     alt = alternative.lower()[0]
     if alt not in ("t", "g", "l"):
         raise ValueError("Unexpected value alternative=%r" % alternative)
-    x = _promote_float(np.sort(x))[0]
-    n = len(x)
+    x = _promote_float(np.sort(x, axis=-1))[0]
+    n = x.shape[-1]
     values = cdf(x, *args)
-    plus = np.arange(1., n+1, dtype=x.dtype)/n - values
-    minus = values - np.arange(0., n, dtype=x.dtype)/n
-    i, j = int(np.argmax(plus)), int(np.argmax(minus))
-    if alt == "g" or (alt == "t" and plus[i] > minus[j]):
-        d, loc, sign = plus[i], x[i], 1
+    ones = np.ones(x.shape[:-1], dtype=np.int8)
+    if alt == "t":
+        plus, xp = _ks_deviation(x, values, 1)
+        minus, xm = _ks_deviation(x, values, -1)
+        pick = plus > minus
+        d = np.where(pick, plus, minus)
+        loc = np.where(pick, xp, xm)
+        sign = np.where(pick, ones, -ones)
     else:
-        d, loc, sign = minus[j], x[j], -1
-    v = float(d)
-    if _math.isnan(v):
-        p = _NAN
-    elif alt != "t" or method == "approx":
-        p = min(1., (2 if alt == "t" else 1) * _smirnov(n, v))
-    elif method == "asymp":
-        p = _ks_prob(v * _math.sqrt(n), None, True)
-    else:
-        p = _ks_prob(v, n, True)
-    return d, x.dtype.type(p), loc, np.int8(sign)
+        sign = ones if alt == "g" else -ones
+        d, loc = _ks_deviation(x, values, 1 if alt == "g" else -1)
+
+    def probability(v):
+        if _math.isnan(v):
+            return _NAN
+        if alt != "t" or method == "approx":
+            return min(1., (2 if alt == "t" else 1) * _smirnov(n, v))
+        if method == "asymp":
+            return _ks_prob(v * _math.sqrt(n), None, True)
+        return _ks_prob(v, n, True)
+
+    d = np.asarray(d)
+    p = np.asarray([probability(v) for v in d.ravel().tolist()], dtype=x.dtype).reshape(d.shape)
+    return _sq(d), _sq(p), _sq(loc), _sq(sign)
 
 
 def ks_1samp(x, cdf, args=(), alternative="two-sided", method="auto", *, axis=0, nan_policy="propagate", keepdims=False):
     kw = {"cdf": cdf, "args": args, "alternative": alternative, "method": method}
-    return _axis_nan_policy(_ks_slices, _ks_result, [x], kw, axis, nan_policy, keepdims, n_out=4)
+    return _axis_nan_policy(_ks_one, _ks_result, [x], kw, axis, nan_policy, keepdims, n_out=4)
 
 
 def _ks_paths(m, n, g, h, both):

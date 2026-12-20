@@ -44,11 +44,6 @@
   "owner": "python",
   "reason": "an unsupported feature (Boost's Lanczos hypergeometric path; r x c tables and methods), not a cap"
  },
- "lib/_scipy_stats_py.py :: _ks_cdf.cdf :: p = np.clip(z, 0., 1.) if name == \"uniform\" else -np.expm1(-np.maximum(z, 0.)) #0": {
-  "class": "none",
-  "owner": "scipy.stats",
-  "reason": "np.maximum enforces the lower support of the exponential distribution"
- },
  "lib/_scipy_stats_py.py :: _ks_prob :: \"\"\"Two-sided CDF or survival function. n=None denotes the limiting distribution.\"\"\" #0": {
   "class": "none",
   "owner": "scipy.stats",

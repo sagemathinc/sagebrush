@@ -807,11 +807,11 @@ DAMAGE.
 
 ### xsf (BSD 3-Clause, SciPy's special-function library)
 
-`lib/scipy/special.py` ports three functions of xsf
+`lib/scipy/special.py` ports functions of xsf
 (github.com/scipy/xsf, commit b6cb4259): `binom`'s algorithm
 (`include/xsf/binom.h`), the integer-degree Legendre polynomial,
-`eval_legendre_l` (`include/xsf/orthogonal_eval.h`), and Cephes's `ndtri`
-with its coefficients (`include/xsf/cephes/ndtri.h`, as SciPy 1.18.1 carries it).
+`eval_legendre_l` (`include/xsf/orthogonal_eval.h`), Cephes's `ndtr` approximation
+(`include/xsf/cephes/ndtr.h`), and `ndtri` with its coefficients (`include/xsf/cephes/ndtri.h`, as SciPy 1.18.1 carries it).
 
 `lib/_special_ibeta.py` (the incomplete beta function, its inverse and the
 incomplete gamma function's inverse): its power series and its two continued
