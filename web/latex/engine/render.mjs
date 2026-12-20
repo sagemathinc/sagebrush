@@ -1591,7 +1591,8 @@ class Renderer {
       subsubsection: "\\thesubsection.\\arabic{subsubsection}", paragraph: "\\thesubsubsection.\\arabic{paragraph}", subparagraph: "\\theparagraph.\\arabic{subparagraph}",
       enumi: "\\arabic{enumi}", enumii: "\\alph{enumii}", enumiii: "\\roman{enumiii}", enumiv: "\\Alph{enumiv}" };
     const L = { i: "\\theenumi.", ii: "(\\theenumii)", iii: "\\theenumiii.", iv: "\\theenumiv." };
-    const def = (k) => (Object.hasOwn(this.fmt, k) ? this.fmt[k] : k.startsWith("labelenum") ? L[k.slice(9)] : R[k.slice(3)]);
+    // (null, a format given back to LaTeX's own or one this can't read: LaTeX's own)
+    const def = (k) => (Object.hasOwn(this.fmt, k) && this.fmt[k] !== null ? this.fmt[k] : k.startsWith("labelenum") ? L[k.slice(9)] : R[k.slice(3)]);
     let s = def(name), bad = false;
     if (s == null) return null;
     for (let k = 0; k < 10 && /\\the[A-Za-z]/.test(s); k++) s = s.replace(/\\the([A-Za-z]+) ?/g, (m, c) => { const v = def("the" + c); if (v == null) { bad = true; return ""; } return v; });
@@ -1965,9 +1966,8 @@ const CMDS = {
     return i;
   },
   appendix: function (nodes, i) {
-    // (LaTeX's \appendix sets \thesection (\thechapter in a book) to \Alph: where the document has formats of its own,
-    //  in theirs; a format the document gives after it wins)
-    if (Object.keys(this.fmt).some((k) => /^the(chapter|section|subsection|subsubsection|paragraph|subparagraph)$/.test(k))) this.fmt = Object.assign({}, this.fmt, this.book ? { thechapter: "\\Alph{chapter}" } : { thesection: "\\Alph{section}" });
+    // (LaTeX's \appendix sets \thesection (\thechapter in a book) to \Alph: the machine marks that format, globally, so a
+    //  group's end gives it back, not the one before \appendix)
     this.appendix = true; if (this.book) this.ctr.chapter = 0; else if (this.cls !== "beamer") this.ctr.section = 0; return i; },
   url: function (nodes, i, ctx, flow) { const [a, j] = this.arg(nodes, i); const u = this.str(a).replace(/\\([#%&_~$])/g, "$1"); const s = safeUrl(u); flow.html(s ? '<a class="url" href="' + esc(s) + '" target="_blank" rel="noopener noreferrer">' + esc(u) + "</a>" : '<span class="url">' + esc(u) + "</span>", ctx.st); return j; },
   nolinkurl: function (nodes, i, ctx, flow) { const [a, j] = this.arg(nodes, i); flow.html('<span class="url">' + esc(this.str(a)) + "</span>", ctx.st); return j; },

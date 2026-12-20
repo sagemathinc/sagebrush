@@ -1470,6 +1470,11 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
       ["fmt-endgroup-ends-a-format", doc("", "\\begingroup\\renewcommand\\theenumi{\\Roman{enumi}}\\begin{enumerate}\\item A\\end{enumerate}\\endgroup\\begin{enumerate}\\item B\\label{b}\\end{enumerate}See \\ref{b}."), "I. A 1. B See 1."],
       ["fmt-appendix-letter-under-own-subsection", doc("", "\\appendix\\renewcommand\\thesubsection{\\thesection.\\arabic{subsection}}\\section{North}\\subsection{More}\\label{x}See \\ref{x}."), "A North A.1 More See A.1."],
       ["fmt-appendix-letter-under-own-alph-subsection", doc("", "\\appendix\\renewcommand\\thesubsection{\\thesection.\\alph{subsection}}\\section{North}\\subsection{More}\\label{x}See \\ref{x}."), "A North A.a More See A.a."],
+      // (the pre-review of the final round: a format given back to LaTeX's own by a group's end keeps the formats built on
+      //  it working; \appendix's \Alph is the machine's too, so a group's end after it gives \Alph back)
+      ["fmt-default-given-back-keeps-dependent-format", doc("", "\\renewcommand\\thesubsection{\\thesection.\\alph{subsection}}{\\renewcommand\\thesection{S\\arabic{section}}\\section{One}}\\section{North}\\subsection{More}\\label{x}See \\ref{x}."), "S1 One 2 North 2.a More See 2.a."],
+      ["fmt-label-given-back-uses-later-theenumi", doc("", "{\\renewcommand\\labelenumi{[\\theenumi]}\\begin{enumerate}\\item A\\end{enumerate}}\\renewcommand\\theenumi{\\Roman{enumi}}\\begin{enumerate}\\item B\\label{b}\\end{enumerate}See \\ref{b}."), "[1] A I. B See I."],
+      ["fmt-group-after-appendix-gives-alph-back", doc("", "\\renewcommand\\thesection{S\\arabic{section}}\\appendix{\\renewcommand\\thesection{T\\arabic{section}}\\section{One}}\\section{North}\\subsection{More}\\label{x}See \\ref{x}."), "T1 One B North B.1 More See B.1."],
       ["fmt-own-theenumi-in-label-and-ref", doc("", "\\renewcommand\\theenumi{\\Roman{enumi}}\\renewcommand\\labelenumi{[\\theenumi]}\\begin{enumerate}\\item A\\label{a}\\end{enumerate}See \\ref{a}."), "[I] A See I."],
     ]) { const g = T(d); check(name, g === want, g); }
   }
@@ -1482,6 +1487,13 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
     const d2 = (f) => "\\documentclass{article}\n\\begin{document}\n\\section{A}x\n\n\\begingroup\\renewcommand\\thesection{" + f + "}\\section{B}\\label{b}\\endgroup\n\n" + body + "See \\ref{b}.\n\\end{document}\n";
     const e1 = new Engine(); e1.update(d1("article")); const i1 = e1.update(d1("amsart"));
     const e2 = new Engine(); e2.update(d2("\\Roman{section}")); const i2 = e2.update(d2("\\Alph{section}"));
+    // (two edits in one engine, the second inside a group: the state hash tells strings apart, so the later units aren't
+    //  reused with the first edit's format; "See Y5." as a cold run and pdflatex)
+    {
+      const base = (x, z) => "\\documentclass{article}\n\\begin{document}\\pagestyle{empty}\n\\section{A}\n\\renewcommand\\thesection{" + x + "\\arabic{section}}\n\\section{B}\n\\section{C}\n{" + z + "\\section{D}}\n\\section{E}\\label{e}See \\ref{e}.\n\\end{document}\n";
+      const e3 = new Engine(); e3.update(base("X", "")); e3.update(base("Y", "")); const i3 = e3.update(base("Y", "\\renewcommand\\thesection{Z\\arabic{section}}"));
+      check("incremental-two-edits-format-in-a-group", /See Y5 ?\./.test(txt(i3)) && txt(i3) === txt(new Engine().update(base("Y", "\\renewcommand\\thesection{Z\\arabic{section}}"), { cold: true })), txt(i3).slice(-30));
+    }
     check("incremental-string-state-by-value", txt(i1) === txt(new Engine().update(d1("amsart"), { cold: true })) && txt(i2) === txt(new Engine().update(d2("\\Alph{section}"), { cold: true })), [txt(i2).slice(0, 80)]);
   }
   // (an optional argument that isn't enumitem's (the enumerate package's [(a)] and [i] shorthands): as before, shown; a

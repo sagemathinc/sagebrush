@@ -573,6 +573,9 @@ export class Machine extends CoreMachine {
       const c = depthOf(this.getS("sb:cls") ?? "") < 3 ? "chapter" : "section", r = this.counterReg(c);
       if (r >= 0) this.regSet(r, 0, true);
       this.setS("m:the" + c, meaning("macro", { pre: [], delims: [], body: this.tokenizeString("\\Alph{" + c + "}"), long: false, prot: false }), true);
+      // (and its format, the renderer's, marked and kept globally, so a group's end after it gives \Alph back, not the
+      //  document's format from before \appendix; beamer's appendix keeps its numbers)
+      if (this.getS("sb:cls") !== "beamer") { this.setS("fmt:the" + c, "\\Alph{" + c + "}", true); this.mark({ k: "fmt", name: "the" + c, tpl: "\\Alph{" + c + "}" }); }
       this.emit(t);
     });
     // \penalty<number>: a line-breaking hint, nothing to see in the preview (BibTeX's plainnat writes "156:\penalty0 2399");
