@@ -1,7 +1,6 @@
 // ci: web-runner order=492 runner=bun
-// The mock Cloud source (web/cloud-volume/mock-source.ts) behaves as the interface (source.ts,
-// plans/cloud-drive-interfaces.md §5) says, so the Files panel's tests against it mean something; and each of its
-// controls does what C1's fault rows need. No browser.
+// The mock Cloud source (web/cloud-volume/mock-source.ts) behaves as the interface (source.ts) says, so the Files
+// panel's tests against it mean something; and each of its controls does what the panel's fault tests need. No browser.
 //   bun web/cloud-volume/test-mock-source.mjs
 import { mockCloud, readAll, MOCK_CHUNK } from "./mock-source.ts";
 import { CLOUD_ERROR_WORDS, CloudSourceError } from "./source.ts";
@@ -101,7 +100,7 @@ const make = () => mockCloud({ now, volumes: [{ vid: "v1", name: "Research", fil
   ok((await s.stat("v1", "/data/x.csv")) === null && dec.decode(await readAll(s.read("v1", "/data/x.csv", { at: 0 }))) === "1,2\n", "gone from HEAD, still readable at its generation");
 }
 
-// ---- Codex round 1 on #19976
+// ---- edge cases: offline reads, kept bytes, folder versions, ranges, credential limits, replaced files
 {
   // (#1: a file all here opens offline; one not here doesn't; a folder listing still needs the volume)
   const m = make(), s = m.source;
@@ -154,7 +153,7 @@ const make = () => mockCloud({ now, volumes: [{ vid: "v1", name: "Research", fil
   ok((await m.source.stat("v", "/d")).cache === "all", "#7: a folder of empty files all here: all");
 }
 
-// ---- Codex round 2 and @sagebrush's narrow on #19976
+// ---- buffers: Buffer inputs copied, read pieces copied, whole-byte credential limits
 {
   // (Buffer inputs: Buffer.slice shares storage, so a stored generation must be a copy)
   const buf = Buffer.from("A");

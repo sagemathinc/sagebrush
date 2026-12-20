@@ -1,7 +1,7 @@
-// Cloud in the Files panel (plans/cloud-drive-interfaces.md §5, C1): the one interface the panel reads a Cloud volume
-// through. The real source wraps the volume's HEAD and change feed (§3) and the format crate (§4); the panel and its
+// Cloud in the Files panel: the one interface the panel reads a Cloud volume through. The real source wraps the
+// volume's HEAD and change feed and the format crate; the panel and its
 // tests use mock-source.ts until it lands. Writes (drops, saves, rm, restore) don't go through here in slice 1: they go
-// through the host's plan/execute engine (C2).
+// through the sync's plan/execute engine.
 
 /** A refusal or a failure, by kind, so the panel says it in words and never shows a part of a file as the whole of it. */
 export type CloudError = "locked" | "offline" | "corrupt" | "missing" | "credential_expired" | "quota";
