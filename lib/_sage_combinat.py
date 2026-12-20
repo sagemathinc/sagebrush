@@ -1556,6 +1556,10 @@ class Permutations(_FiniteFamily):
             return _AllPermutations()
         return object.__new__(cls)
 
+    def __getnewargs__(self):
+        # No arguments to __new__ select the infinite union instead.
+        return self._m, self._k
+
     def __init__(self, n, k=None):
         if _is_int(n):
             n = range(1, _nonneg(n) + 1)

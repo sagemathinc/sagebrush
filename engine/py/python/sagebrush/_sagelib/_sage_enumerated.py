@@ -4,7 +4,8 @@ import itertools as _it
 from _sage_combinat import (
     _FiniteFamily, _IndexedFamily, _Z, _int, _sa, _integer_lists, EmptySetError as _EmptySetError,
     Set_object_enumerated as _Set, Permutations as _Permutations,
-    Partitions as _Partitions, Compositions as _Compositions,
+    Partitions as _Partitions, Compositions as _Compositions, Permutation as _Permutation,
+    Subsets as _Subsets,
 )
 
 
@@ -86,6 +87,9 @@ class FiniteEnumeratedSet(_Enumerated):
             raise _EmptySetError()
         return super().random_element()
 
+    def __call__(self, x):
+        return self._elements[self.rank(x)]
+
     def rank(self, x):
         return self._elements.index(x)
 
@@ -149,6 +153,9 @@ class _IntegerRange(_Enumerated):
         except (TypeError, ValueError, OverflowError):
             return False
         return not rem and i >= 0 and (self._count is None or i < self._count)
+
+    def __call__(self, x):
+        return _Z(super().__call__(x))
 
     def rank(self, x):
         if x not in self:
@@ -217,13 +224,20 @@ class Family(_Enumerated):
     evaluated up front unless lazy=True. Other index sets stay lazy.
     """
 
+    def __new__(cls, indices=None, function=None, *, lazy=False, name=None):
+        if isinstance(indices, cls) and function is None and not lazy:
+            return indices
+        return object.__new__(cls)
+
     def __init__(self, indices, function=None, *, lazy=False, name=None):
+        if indices is self:
+            return
         self._name = name
         self._function = None
         self._mapping = None
         self._sort = False
         if function is not None:
-            self._keys = indices
+            self._keys = indices[:] if isinstance(indices, list) else indices
             if lazy or not isinstance(indices, (list, tuple, FiniteEnumeratedSet)):
                 self._function = function
             else:
@@ -234,10 +248,10 @@ class Family(_Enumerated):
             self._keys = list(indices)
             self._mapping = dict(indices)
             self._sort = True
-        elif hasattr(indices, "unrank"):
+        elif indices is _sa().ZZ or indices is _sa().QQ or hasattr(indices, "cardinality"):
             self._sequence = indices
-            n = indices.cardinality()
-            self._keys = NonNegativeIntegers() if n is _sa().oo else range(int(n))
+            n = _size(indices)
+            self._keys = NonNegativeIntegers() if n is None else range(n)
         else:
             self._sequence = tuple(indices)
             self._keys = list(range(len(self._sequence)))
@@ -259,8 +273,32 @@ class Family(_Enumerated):
             return "Family %r" % (self._sequence,)
         return "Family (%s)" % self._sequence
 
+    def _identity(self):
+        if self._mapping is not None:
+            # Dict families compare by mapping. Eager indexed families
+            # additionally remember the ordered keys, including repeats.
+            keys = None if self._sort else self._keys
+            values = {k: _factor_key(v) for k, v in self._mapping.items()}
+            return keys, values
+        if self._function is not None:
+            return self._keys, self._function
+        if isinstance(self._sequence, tuple):
+            return (tuple(_factor_key(v) for v in self._sequence),)
+        return (_factor_key(self._sequence),)
+
+    def __eq__(self, other):
+        return self is other or (isinstance(other, Family) and self._identity() == other._identity())
+
+    def __hash__(self):
+        if self._mapping is not None:
+            keys, values = self._identity()
+            return hash((tuple(keys) if keys is not None else None, frozenset(values.items())))
+        if self._function is not None and isinstance(self._keys, list):
+            return hash((tuple(self._keys), self._function))
+        return hash(self._identity())
+
     def keys(self):
-        return self._keys
+        return self._keys[:] if isinstance(self._keys, list) else self._keys
 
     def values(self):
         if self._mapping is None:
@@ -275,13 +313,25 @@ class Family(_Enumerated):
             return self._function(key)
         if self._mapping is not None:
             return self._mapping[key]
+        if self._sequence is _sa().ZZ:
+            if key < 0:
+                raise ValueError("the rank must be greater than or equal to 0")
+            return _Z((key + 1) // 2 if key % 2 else -(key // 2))
+        if self._sequence is _sa().QQ or not hasattr(self._sequence, "__getitem__"):
+            return _FiniteFamily.unrank(self._sequence, key)
         return self._sequence[key]
 
     def __iter__(self):
+        if self._function is None and self._mapping is None:
+            yield from self._sequence
+            return
         for key in self._keys:
             yield self[key]
 
     def cardinality(self):
+        if self._mapping is not None:
+            # Repeated eager keys still occur in iteration, but count only once.
+            return _Z(len(self._mapping))
         if self._keys is _sa().ZZ or self._keys is _sa().QQ:
             return _sa().oo
         if hasattr(self._keys, "cardinality"):
@@ -301,7 +351,7 @@ class _Wrapped:
         return repr(self.value)
 
     def __eq__(self, other):
-        return (type(self) is type(other) and self._parent is other._parent
+        return (type(self) is type(other) and self._parent == other._parent
                 and self.value == other.value)
 
     def __hash__(self):
@@ -309,7 +359,7 @@ class _Wrapped:
 
 
 class DisjointUnionEnumeratedSets(_Enumerated):
-    """Concatenate enumerations in family order, optionally tagging each by its key."""
+    """Enumerate summands in family order, optionally tagging each by its key."""
 
     def __init__(self, family, facade=True, keepkey=False):
         self._family = family if isinstance(family, Family) else Family(family)
@@ -320,31 +370,55 @@ class DisjointUnionEnumeratedSets(_Enumerated):
         if n is not _sa().oo and self._family._function is None:
             for part in self._family:
                 hash(part)
-                if not hasattr(part, "cardinality"):
+                if part is not _sa().ZZ and part is not _sa().QQ and not hasattr(part, "cardinality"):
                     raise AttributeError("the summands must have a cardinality")
 
     def __repr__(self):
         return "Disjoint union of %s" % self._family
+
+    def __eq__(self, other):
+        return (type(self) is type(other) and self._facade == other._facade
+                and self._keepkey == other._keepkey and self._family == other._family)
+
+    def __hash__(self):
+        return hash((self._family, self._facade, self._keepkey))
 
     def cardinality(self):
         if self._family.cardinality() is _sa().oo:
             return _sa().oo
         total = 0
         for part in self._family:
-            n = part.cardinality()
-            if n is _sa().oo:
-                return n
-            total += int(n)
+            n = _size(part)
+            if n is None:
+                return _sa().oo
+            total += n
         return _Z(total)
 
-    def __iter__(self):
+    def _pairs(self):
+        # Drain each finite summand, then take one step from each infinite
+        # stream introduced so far, in order of introduction.
+        streams = []
         for key in self._family.keys():
-            for x in self._family[key]:
-                value = (key, x) if self._keepkey else x
-                yield value if self._facade else _Wrapped(self, value)
+            part = self._family[key]
+            if _size(part) is None:
+                _admit_list(len(streams) + 1)
+                streams.append((key, iter(part)))
+            else:
+                for x in part:
+                    yield key, x
+            for tag, stream in streams:
+                yield tag, next(stream)
+        while streams:
+            for tag, stream in streams:
+                yield tag, next(stream)
+
+    def __iter__(self):
+        for key, x in self._pairs():
+            value = (key, x) if self._keepkey else x
+            yield value if self._facade else _Wrapped(self, value)
 
     def __contains__(self, x):
-        if isinstance(x, _Wrapped) and x.parent() is self:
+        if isinstance(x, _Wrapped) and x.parent() == self:
             return True
         if self._keepkey:
             return (isinstance(x, tuple) and len(x) == 2 and x[0] in self._family.keys()
@@ -352,7 +426,7 @@ class DisjointUnionEnumeratedSets(_Enumerated):
         return any(x in part for part in self._family)
 
     def __call__(self, x):
-        if isinstance(x, _Wrapped) and x.parent() is self:
+        if isinstance(x, _Wrapped) and x.parent() == self:
             return x
         if self._facade and self._keepkey:
             raise TypeError("cannot convert a tagged pair to an element")
@@ -366,6 +440,9 @@ class _AllPermutations(DisjointUnionEnumeratedSets):
 
     def __repr__(self):
         return "Standard permutations"
+
+    def __call__(self, p):
+        return _Permutation(p)
 
     def __contains__(self, p):
         return hasattr(p, "__len__") and p in _Permutations(len(p))
@@ -391,11 +468,28 @@ class _ProductElement(_Wrapped):
             return self.value == other
         if not isinstance(other, _ProductElement) or self.value != other.value:
             return False
-        return self._parent is other._parent or all(
-            _same_factor(a, b) for a, b in zip(self._parent.cartesian_factors(),
-                                               other._parent.cartesian_factors()))
+        return self._parent == other._parent
 
     __hash__ = _Wrapped.__hash__
+
+    def _compare(self, other, op):
+        if isinstance(other, _ProductElement) and self._parent == other._parent:
+            other = other.value
+        if isinstance(other, tuple):
+            return op(self.value, other)
+        return NotImplemented
+
+    def __lt__(self, other):
+        return self._compare(other, tuple.__lt__)
+
+    def __le__(self, other):
+        return self._compare(other, tuple.__le__)
+
+    def __gt__(self, other):
+        return self._compare(other, tuple.__gt__)
+
+    def __ge__(self, other):
+        return self._compare(other, tuple.__ge__)
 
 
 def _factor(x):
@@ -413,16 +507,18 @@ def _size(factor):
     return None if n is _sa().oo else int(n)
 
 
-def _same_factor(a, b):
-    if a is b:
-        return True
-    if type(a) is not type(b):
-        return False
-    if isinstance(a, _Permutations):
-        return a._m == b._m and a._k == b._k
-    if isinstance(a, (_Compositions, _Partitions)):
-        return a._n == b._n and a._bounds == b._bounds
-    return not isinstance(a, _Set) and a == b
+def _factor_key(f):
+    """Compare independently constructed combinatorial parents by their parameters."""
+    if isinstance(f, _Permutations):
+        return type(f), tuple(f._m), f._k
+    if isinstance(f, (_Compositions, _Partitions)):
+        return type(f), f._n, frozenset(f._bounds.items())
+    if isinstance(f, _Subsets):
+        return type(f), _factor_key(f._elts), f._k
+    return type(f), f
+
+
+_products = {}
 
 
 def cartesian_product(sets):
@@ -433,22 +529,47 @@ def cartesian_product(sets):
     """
     factors = tuple(_factor(x) for x in sets)
     sizes = tuple(_size(x) for x in factors)
-    if not factors or any(f is _sa().QQ or f is _sa().ZZ for f in factors):
-        return _Product(factors, sizes)
-    if None in sizes:
-        return _InfiniteProduct(factors, sizes)
-    return _FiniteProduct(factors, sizes)
+    if not factors or any(f is _sa().QQ for f in factors):
+        cls = _Product
+    elif None in sizes:
+        cls = _InfiniteProduct
+    else:
+        cls = _FiniteProduct
+    # Products are canonical parents. Keep only a weak reference so that
+    # creating products in a loop does not retain every factor forever.
+    from weakref import ref
+    key = tuple(_factor_key(f) for f in factors)
+    try:
+        entry = _products.get(key)
+    except TypeError:
+        return cls(factors, sizes, key)
+    parent = entry() if entry is not None else None
+    if parent is None:
+        parent = cls(factors, sizes, key)
+
+        def discard(old):
+            if _products.get(key) is old:
+                del _products[key]
+
+        _products[key] = ref(parent, discard)
+    return parent
 
 
 class _Product:
-    def __init__(self, factors, sizes):
-        self._factors, self._sizes = factors, sizes
+    def __init__(self, factors, sizes, key):
+        self._factors, self._sizes, self._key = factors, sizes, key
+
+    def __eq__(self, other):
+        return type(self) is type(other) and self._key == other._key
+
+    def __hash__(self):
+        return hash(self._key)
 
     def __repr__(self):
         factors = self._factors
         n = len(factors)
         prefix = "The Cartesian product of "
-        if n and all(_same_factor(factors[0], f) for f in factors):
+        if n and all(k == self._key[0] for k in self._key):
             return prefix + "%d %s of %s" % (n, "copy" if n == 1 else "copies", factors[0])
         return prefix + repr(factors)
 
@@ -467,14 +588,14 @@ class _Product:
 
     def __contains__(self, x):
         if isinstance(x, _ProductElement):
-            if x.parent() is self:
+            if x.parent() == self:
                 return True
             x = x.value
         return (isinstance(x, tuple) and len(x) == len(self._factors)
                 and all(v in f for f, v in zip(self._factors, x)))
 
     def __call__(self, x):
-        if isinstance(x, _ProductElement) and x.parent() is self:
+        if isinstance(x, _ProductElement) and x.parent() == self:
             return x
         values = tuple(x)
         if len(values) != len(self._factors):
