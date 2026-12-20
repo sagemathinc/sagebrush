@@ -10,7 +10,7 @@ import { browserLocation, locationEntry } from "./location-browser.ts";
 let failures = 0, checks = 0;
 const ok = (c, msg, detail) => { checks++; if (!c) { failures++; console.log("FAIL " + msg + (detail !== undefined ? "  " + JSON.stringify(detail) : "")); } };
 const enc = new TextEncoder(), dec = new TextDecoder();
-const fakeLoc = (id) => ({ id, label: id, kind: "cloud", caps: {}, writable: () => false, status: () => "online", onChange: () => () => {}, list: async () => [], read: async () => ({ bytes: new Uint8Array(), version: "", sha256: "" }), versions: async () => [], writeIfUnchanged: async () => ({ conflict: true, current: { version: "", sha256: "" } }), create: async () => { throw new Error("no"); }, rename: async () => { throw new Error("no"); }, trash: async () => {}, mkdir: async () => { throw new Error("no"); }, unlink: async () => {} });
+const fakeLoc = (id) => ({ id, label: id, kind: "machine", caps: {}, writable: () => false, status: () => "online", onChange: () => () => {}, list: async () => [], read: async () => ({ bytes: new Uint8Array(), version: "", sha256: "" }), versions: async () => [], writeIfUnchanged: async () => ({ conflict: true, current: { version: "", sha256: "" } }), create: async () => { throw new Error("no"); }, rename: async () => { throw new Error("no"); }, trash: async () => {}, mkdir: async () => { throw new Error("no"); }, unlink: async () => {} });
 
 // ---- the registry
 {
