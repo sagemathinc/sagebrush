@@ -12,6 +12,55 @@ test("ndarray, dtype, frombuffer and the array protocols match the pinned NumPy 
   for (let i = 0; i < Math.max(want.length, got.length); i++) assert.equal(got[i], want[i], `row ${i + 1}`);
 });
 
+// CPython 3.14.10, NumPy 2.5.1. A single swapped input still needs native
+// order, while folding the three dtypes pairwise would give float64.
+test("non-native arrays keep sequence promotion and object comparisons", () => {
+  const out = py(`
+import numpy as np
+from decimal import Decimal
+from fractions import Fraction
+a = np.array([1, 2], '>i2')
+f = a.flat
+next(f)
+print((a == Decimal(1)).tolist(), (f < Fraction(3, 2)).tolist())
+print(np.concatenate([a]).dtype.str, np.stack([a]).dtype.str)
+print(np.stack([np.array([1], 'i1'), np.array([2], '>u2'), np.array([3], '>f4')]).dtype.str)
+`);
+  assert.equal(out, "[True, False] [True, False]\n<i2 <i2\n<f4\n");
+});
+
+test("asarray shares live buffers, checks copies and casts wide integers once", () => {
+  const out = py(`
+import numpy as np
+b = bytearray([1, 2])
+v = np.asarray(b, copy=False)
+b[0] = 3
+r = memoryview(b'ab')
+r.release()
+print(v.tolist(), np.asarray(r).shape, np.asarray(r).dtype.str)
+m = memoryview(bytearray(16)).cast('q')
+m[1] = 2**62 + 2**38 + 1
+print(np.asarray(m[::-1], dtype='>f4').tobytes().hex())
+for a, kw in ((b, dict(dtype='>u2')), (np.arange(4).reshape(2, 2), dict(order='F'))):
+    try:
+        np.asarray(a, copy=False, **kw)
+    except ValueError as e:
+        print(type(e).__name__)
+`);
+  assert.equal(out, "[3, 2] () |O\n5e80000100000000\nValueError\nValueError\n");
+});
+
+// Sage 10.10 converts 1/2 to float64 here. Python complex objects cannot be ordered.
+test("ndarray and flat comparisons convert Sage rationals", () => {
+  const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", `
+import numpy as np
+a = np.array([1j, 2j, 1+1j])
+print(a < 1/2)
+print(a.flat < 1/2)
+`], { encoding: "utf8" });
+  assert.equal(out, "[ True  True False]\n[ True  True False]\n");
+});
+
 test("refuse pointer and out-of-bounds interfaces before accessing storage", () => {
   const out = py(`
 import numpy as np
@@ -37,7 +86,7 @@ import numpy as np
 class Missing:
     __array_interface__ = dict(shape=(1,), typestr='<i2', version=3)
 
-for f in (lambda: np.asarray(Missing()), lambda: np.ndarray(1, 'u1', bytes(4), -1),
+for f in (lambda: np.asarray([1], like=object()), lambda: np.asarray(Missing()), lambda: np.ndarray(1, 'u1', bytes(4), -1),
           lambda: np.frombuffer(b'hello world', dtype='S1', count=5, offset=6),
           lambda: np.dtype('S2'), lambda: np.array([(1, 2), (3, 4)], dtype=[('a', '<i4'), ('b', '<i4')]),
           lambda: np.array([(1., 2), (3., 4)], dtype='f4,i4'),
@@ -48,7 +97,7 @@ for f in (lambda: np.asarray(Missing()), lambda: np.ndarray(1, 'u1', bytes(4), -
     except NotImplementedError as e:
         print(e)
 `);
-  assert.match(out, /^__array_interface__ without a data buffer.*\nnegative buffer offset.*\n.*S1.*\n.*S2.*\nstructured array dtypes.*\nstructured array dtypes.*\n.*ndmax.*\nreinterpreting native int64.*\n$/);
+  assert.match(out, /^asarray\(like=\) is not supported\n__array_interface__ without a data buffer.*\nnegative buffer offset.*\n.*S1.*\n.*S2.*\nstructured array dtypes.*\nstructured array dtypes.*\n.*ndmax.*\nreinterpreting native int64.*\n$/);
 });
 
 test("the byte-order descriptor and bytes survive frombuffer and load", () => {
