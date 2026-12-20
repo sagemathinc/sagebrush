@@ -35,19 +35,6 @@ def _partitions(n):
             a.append(r)
 
 
-def symmetric_class(group, partition):
-    # Each cycle may rotate and equal-length cycles may be permuted.
-    from sage_permgroup import _Int
-    points, counts, centralizer = [], {}, 1
-    for m in partition:
-        i = len(points)
-        points.extend(range(i+1, i+m))
-        points.append(i)
-        counts[m] = counts.get(m, 0) + 1
-        centralizer *= counts[m]*m
-    return group._elt(points), _Int(factorial(group._n)//centralizer)
-
-
 def _admit_partitions(n, table):
     # Count partitions first. Stop as soon as even the partial count
     # for parts of size at most m exceeds the session's budget.
@@ -59,11 +46,6 @@ def _admit_partitions(n, table):
             admit("Character table", counts[n]**2*256)
         else:
             admit("Symmetric group classes", counts[n]*(256+40*n))
-
-
-def symmetric_classes(group):
-    _admit_partitions(group._n, False)
-    return [symmetric_class(group, part) for part in _partitions(group._n)][::-1]
 
 
 def _symmetric_rows(n, types):

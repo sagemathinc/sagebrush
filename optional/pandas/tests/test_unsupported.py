@@ -112,7 +112,7 @@ for name in ["NA", "merge", "crosstab", "Timedelta", "MultiIndex", "read_parquet
     case("name.pd." + name, lambda name=name: getattr(pd, name))
 for name in ["pivot", "merge", "query", "pivot_table", "nlargest", "plot", "nsmallest", "value_counts", "to_csv", "where"]:
     case("name.DataFrame." + name, lambda name=name: getattr(df, name))
-for name in ["str", "rolling", "cumsum", "mode", "map", "nlargest", "plot", "nunique", "quantile"]:
+for name in ["str", "rolling", "cummax", "mode", "map", "nlargest", "plot", "nunique", "quantile"]:
     case("name.Series." + name, lambda name=name: getattr(s, name))
 case("name.Index.sort_values", lambda: getattr(pd.Index([1]), "sort_values"))
 case("name.pd.unknown-is-AttributeError", lambda: getattr(pd, "no_such_name"))
@@ -393,16 +393,11 @@ try:
 finally:
     builtins.open = real_open
 case("csv.url-nothing-opened", lambda: opened)
-# (the smaller integers and float32 as read_csv's dtype: pandas parses into them; refused rather than mis-built)
-case("csv.dtype-uint8", lambda: rc("a,b\n1,2\n", dtype="uint8"))
-case("csv.dtype-dict-int32", lambda: rc("a,b\n1,2\n", dtype={"b": "int32"}))
-case("csv.dtype-dict-int8", lambda: rc("a,b\n1,2\n", dtype={"a": np.int8}))
-case("csv.dtype-dict-uint16", lambda: rc("a,b\n1,2\n", dtype={"a": "uint16"}))
-case("csv.dtype-int16", lambda: rc("a,b\n1,2\n", dtype="int16"))
-case("csv.dtype-dict-int16", lambda: rc("a,b\n1,2\n", dtype={"a": "int16"}))
-case("csv.dtype-uint32", lambda: rc("a,b\n1,2\n", dtype="uint32"))
-case("csv.dtype-dict-uint32", lambda: rc("a,b\n1,2\n", dtype={"b": "uint32"}))
-case("csv.dtype-float32", lambda: rc("a,b\n1,2\n", dtype={"a": "float32"}))
+# (float32 or a smaller integer for an index column: pandas makes that index its own way (an int64 RangeIndex for
+# consecutive integers, numeric missing markers after the cast); refused rather than mis-built)
+case("csv.dtype-narrow-index-col", lambda: rc("a,b\n1,2\n3,4\n", dtype="int8", index_col=0))
+case("csv.dtype-narrow-dict-index", lambda: rc("a,b\n1,2\n", dtype={"a": "float32"}, index_col=0))
+case("csv.dtype-narrow-position-usecols-index", lambda: rc("a,b,c\n1,2,5\n", usecols=["b", "c"], index_col=0, dtype={0: "float32"}))
 
 # to_numeric's refusals: pandas gives a dtype outside the subset (uint64, complex128, an object array, a nullable
 # dtype) or a value of another kind, so these raise rather than give another dtype
@@ -843,3 +838,5 @@ for _aname, _alabels in [("month", ["2024-01", "2024-02"]), ("slash", ["2024/01/
     case("align.dates-format-%s.loc.state" % _aname, _astate)
     case("align.dates-format-%s.ctor" % _aname, lambda _alabels=_alabels: pd.Series(_ALIGN_DT(), index=_alabels).tolist())
     case("align.dates-format-%s.column" % _aname, _adf)
+case("c3.frame-str-na-value", lambda: pd.DataFrame({"s": ["a", None], "n": [1, 2]}).to_numpy(na_value=None))
+case("c3.frame-str-missing-na-value", lambda: pd.DataFrame({"s": ["a", None]}).to_numpy(na_value="?"))

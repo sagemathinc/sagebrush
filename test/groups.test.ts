@@ -781,3 +781,25 @@ det(CyclicPermutationGroup(6), [2,0,0,0,0,0])
     "[1, zeta3 + 1, zeta3, -1, zeta3, zeta3 + 1]",
   ]);
 });
+
+test("Sage 10.10 symmetric cycle classes also supply character columns", () => {
+  const out = cli("--sage", "-c", `
+cs = SymmetricGroup(30).conjugacy_classes()
+print((len(cs), cs[0].representative(), cs[-1].representative(), cs[-1].cardinality()))
+G = SymmetricGroup([1,2,3,4])
+cs = G.conjugacy_classes()
+print([(c.representative(),c.an_element(),len(c),c.representative().order(),G.centralizer(c.representative()).order()) for c in cs])
+print([(c.an_element() in c, G.conjugacy_class(c.representative()) == c, len(c.list())) for c in cs])
+print([G.character([2,3,5,7,11])(c.representative()) for c in cs])
+print([[x(c.representative()) for c in cs] for x in G.irreducible_characters()])
+print(G.conjugacy_classes_representatives())
+`);
+  assert.deepEqual(out.trim().split("\n"), [
+    "(5604, (), (1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30), 8841761993739701954543616000000)",
+    "[((), (), 1, 1, 24), ((1,2), (1,2), 6, 2, 4), ((1,2)(3,4), (1,2)(3,4), 3, 2, 8), ((1,2,3), (1,2,3), 8, 3, 3), ((1,2,3,4), (1,2,3,4), 6, 4, 4)]",
+    "[(True, True, 1), (True, True, 6), (True, True, 3), (True, True, 8), (True, True, 6)]",
+    "[2, 3, 5, 7, 11]",
+    "[[1, -1, 1, 1, -1], [3, -1, -1, 0, 1], [2, 0, 2, -1, 0], [3, 1, -1, 0, -1], [1, 1, 1, 1, 1]]",
+    "[(), (1,2), (1,2)(3,4), (1,2,3), (1,2,3,4)]",
+  ]);
+});
