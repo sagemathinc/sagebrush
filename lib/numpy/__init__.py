@@ -6174,6 +6174,11 @@ def cross(a, b, axisa=-1, axisb=-1, axisc=-1, axis=None):
         raise ValueError("Both input arrays must be (arrays of) 3-dimensional vectors, but they are "
                          "%d and %d dimensional instead." % (a.shape[-1], b.shape[-1]))
 
+    # np.broadcast uses a legacy iterator on each component slice, in argument
+    # order. Its 32 dimensions exclude the vector axis.
+    for ndim in (a.ndim - 1, b.ndim - 1):
+        if ndim > 32:
+            raise RuntimeError(f"this function only supports up to 32 dimensions but the array has {ndim}.")
     shape = broadcast_shapes(a.shape[:-1], b.shape[:-1])
     axisc = _normalize_axis_index(axisc, len(shape) + 1, "axisc")
     dt = promote_types(a.dtype, b.dtype)
