@@ -1193,8 +1193,15 @@ def binop(name, a, b):
     if name in ("mtimes", "mrdivide"):
         if _m._numel(a) != 1 and _m._numel(b) != 1 and name == "mtimes":
             if {ka, kb} == {"d", "n"}:
-                # (a duration matrix times a numeric one: the matrix product of the milliseconds, mtimes's page)
+                # (a duration matrix times a numeric one: the matrix product of the milliseconds, mtimes's page; both
+                # 2-D, and the numbers not integers, as matrix products with integers need a scalar)
                 d, n = (a, b) if ka == "d" else (b, a)
+                if len(d.shape) > 2 or len(_m._dims(n)) > 2:
+                    raise _err("Arguments must be 2-D, or at least one argument must be scalar. Use TIMES (.*) for "
+                               "elementwise multiplication.", "MATLAB:mtimes:inputsMustBe2D")
+                if type(n) is np.ndarray and n.dtype.kind in "iu":
+                    raise _err("Integers can only be combined with integers of the same class, or scalar doubles.",
+                               "MATLAB:mixedClasses")
                 D = d.a.reshape(_m._stored(d.shape)).T
                 N = _m._arr(n).astype(np.float64).T
                 if ka == "d":
@@ -1237,7 +1244,8 @@ def binop(name, a, b):
             if kb == "c" and ka == "t":
                 return _cal_plus(a, b, ka, kb, -1.0)
             if ka == "c" and kb in "cdn":
-                return _cal_plus(a, uminus_of(b), ka, kb, 1.0)
+                # (subtracted, never negated first: -uint8(1) would saturate to 0)
+                return _cal_plus(a, b, ka, kb, -1.0)
             raise _bad(name, a, b)
         if ka == "t" and kb == "t":
             ia, ib, dims = _pair(a.shape, b.shape)
@@ -1394,10 +1402,16 @@ def _range(a, st, b):
     q = (b - a) / st
     if not np.isfinite(q):
         raise _err("Maximum variable size allowed on the device is exceeded.", "MATLAB:pmaxsize")
-    # (m = fix((k-j)/i), as the colon page gives: only a relative rounding slack, never a step's worth)
-    n = int(_math.floor(q + 1e-12 * max(1.0, abs(q)))) + 1
+    # (m = fix((k-j)/i), as the colon page gives, with a slack of the endpoints' own rounding only (a few units in
+    # the last place of the milliseconds, in steps): never a step's worth, and enough that t:d:t+2*d keeps its end)
+    tol = 4.0 * np.spacing(max(abs(a), abs(b), 1.0)) / abs(st)
+    n = int(_math.floor(q + tol)) + 1
     with _m._made((1, n), 8):
-        return a + st * np.arange(n)
+        out = a + st * np.arange(n)
+    # (the last element is the end point itself when the range reaches it within that slack)
+    if n > 1 and abs(out[-1] - b) <= tol * abs(st):
+        out[-1] = b
+    return out
 
 
 # ------------------------------------------------------------------ components (part 2)
@@ -1425,6 +1439,8 @@ def _names_out(t, names):
 
 @_bi("year")
 def year_(nargout, t, *kind):
+    if len(kind) > 1:
+        raise _err("Too many input arguments.", "MATLAB:TooManyInputs")
     _need(t, Datetime, "year")
     y = _field_array(t, 0)
     k = _m._text(kind[0]).lower() if kind else "iso"
@@ -1445,6 +1461,8 @@ def quarter_(nargout, t):
 
 @_bi("month")
 def month_(nargout, t, *kind):
+    if len(kind) > 1:
+        raise _err("Too many input arguments.", "MATLAB:TooManyInputs")
     _need(t, Datetime, "month")
     m = _field_array(t, 1)
     k = _m._text(kind[0]).lower() if kind else "monthofyear"
@@ -1458,6 +1476,8 @@ def month_(nargout, t, *kind):
 
 @_bi("day")
 def day_(nargout, t, *kind):
+    if len(kind) > 1:
+        raise _err("Too many input arguments.", "MATLAB:TooManyInputs")
     _need(t, Datetime, "day")
     k = _m._text(kind[0]).lower() if kind else "dayofmonth"
     if k == "dayofmonth":
@@ -1478,6 +1498,8 @@ def day_(nargout, t, *kind):
 
 @_bi("week")
 def week_(nargout, t, *kind):
+    if len(kind) > 1:
+        raise _err("Too many input arguments.", "MATLAB:TooManyInputs")
     """week of the year (weeks start on Sunday; the week holding 1 January is week 1) or of the month"""
     _need(t, Datetime, "week")
     k = _m._text(kind[0]).lower() if kind else "weekofyear"
@@ -1501,9 +1523,17 @@ def week_(nargout, t, *kind):
         thursday = np.where(thursday < 1, thursday + prev, np.where(thursday > cur, thursday - cur, thursday))
         return _num_out(t, np.floor((thursday - 1) / 7) + 1)
     if k == "iso-weekofmonth":
-        iso_dow = np.mod(w - 2, 7) + 1
-        first = np.mod(iso_dow - 1 - (d - 1), 7)
-        return _num_out(t, np.floor((d - 1 + first) / 7) + 1)
+        # (ISO weeks of a month: Monday to Sunday, a week belonging to the month of its Thursday, so the first week
+        # has at least four days of the month: 30-Sep-2024, a Monday, is in October's week 1)
+        out = np.full(len(t.a), np.nan)
+        ok = np.isfinite(t.a)
+        if ok.any():
+            days = np.floor(t.a[ok] / _MS_DAY)
+            iso_dow = np.mod(days + 3, 7) + 1
+            thursday = days - iso_dow + 4
+            _, _, td = _civil_from_days(thursday.astype(np.int64))
+            out[ok] = np.floor((td - 1) / 7) + 1
+        return _num_out(t, out)
     raise _err("week: the kind must be 'weekofyear', 'weekofmonth', 'iso-weekofyear' or 'iso-weekofmonth'.")
 
 
@@ -1523,6 +1553,8 @@ def minute_(nargout, t):
 
 @_bi("second")
 def second_(nargout, t, *kind):
+    if len(kind) > 1:
+        raise _err("Too many input arguments.", "MATLAB:TooManyInputs")
     _need(t, Datetime, "second")
     k = _m._text(kind[0]).lower() if kind else "secondofminute"
     if k == "secondofday":
@@ -1581,6 +1613,8 @@ def _between_vals(x, like):
             raise _err("isbetween: unable to read the text as a datetime.")
         return c.a, c.shape
     if k == "n":
+        if type(like) is Datetime:
+            raise _err("isbetween: a datetime can't be compared with numbers: give the bounds as datetimes or text.")
         if type(like) is Duration:
             return _colmajor(x) * _MS_DAY, _m._dims(x)
         return _colmajor(x), _m._dims(x)
@@ -1644,8 +1678,9 @@ def _shift_dow(t, which, rule):
             ks = _colmajor(r).tolist()
             if any(k != k or k != _math.floor(k) for k in ks):
                 raise _err("dateshift: the rule must be an integer.")
-    if len(ks) != 1 and len(t.a) != 1:
-        raise _err("dateshift: an array of rules needs one datetime.")
+    rshape = _m._dims(rule[0]) if rule and not _m._istext(rule[0]) else (1, 1)
+    if len(ks) != 1 and len(t.a) != 1 and tuple(t.shape) != tuple(rshape):
+        raise _err("dateshift: the datetimes and the rule must be the same size, or one of them a scalar.")
     order = sorted(days)
 
     def is_day(z):
@@ -1657,19 +1692,19 @@ def _shift_dow(t, which, rule):
         if k == 0:
             start = day - int((day + 4) % 7)
             return next(start + j for j in range(7) if is_day(start + j))
+        # (the k-th directly: the matching days within a week of the start, then whole weeks; never a day-by-day walk)
         step = 1 if k > 0 else -1
-        cur = day
-        found = 0
-        while True:
-            if is_day(cur):
-                found += 1
-                if found == abs(k):
-                    return cur
-            cur += step
+        offs = [j for j in range(7) if is_day(day + step * j)]
+        q, r = divmod(abs(int(k)) - 1, len(offs))
+        return day + step * (7 * q + offs[r])
 
     out = []
-    for x in t.a.tolist():
-        for k in ks:
+    if len(ks) != 1 and len(t.a) != 1:
+        pairs = list(zip(t.a.tolist(), ks))
+    else:
+        pairs = [(x, k) for x in t.a.tolist() for k in ks]
+    for x, k in pairs:
+        if True:
             if x != x:
                 out.append(float("nan"))
                 continue
@@ -1689,7 +1724,7 @@ def _shift_dow(t, which, rule):
                 got = nth(day, int(k))
             out.append(got * _MS_DAY + tod)
     del order
-    shape = t.shape if len(ks) == 1 else (1, len(ks))
+    shape = t.shape if len(ks) == 1 else (t.shape if len(t.a) != 1 else rshape)
     return Datetime(np.array(out), shape, t.fmt, t.dateonly)
 
 
@@ -1698,7 +1733,9 @@ _SHIFT_UNITS = ("year", "quarter", "month", "week", "day", "hour", "minute", "se
 
 @_bi("dateshift")
 def dateshift_(nargout, t, where, unit, *rule):
-    """dateshift(t, 'start'|'end', unit) and dateshift(t, 'dayofweek', ...) not yet: the start or end of a unit"""
+    """dateshift(t, 'start'|'end', unit[, rule]) and dateshift(t, 'dayofweek', dow[, rule])"""
+    if len(rule) > 1:
+        raise _err("Too many input arguments.", "MATLAB:TooManyInputs")
     _need(t, Datetime, "dateshift")
     w = _m._text(where).lower()
     if w == "dayofweek":
@@ -1715,6 +1752,8 @@ def dateshift_(nargout, t, where, unit, *rule):
         ks = _colmajor(rule[0])
         if np.any(~np.isfinite(ks) | (ks != np.floor(ks))):
             raise _err("dateshift: the rule must be integers.")
+        if len(t.a) != 1 and tuple(t.shape) != tuple(_m._dims(rule[0])):
+            raise _err("dateshift: the datetimes and the rule must be the same size, or one of them a scalar.")
         ia, ib, dims = _pair(t.shape, _m._dims(rule[0]))
         parts = [dateshift_(1, Datetime(t.a[i:i + 1], (1, 1), t.fmt, t.dateonly), where, unit, float(ks[j])).a[0]
                  for i, j in zip(ia.tolist(), ib.tolist())]
@@ -1722,11 +1761,23 @@ def dateshift_(nargout, t, where, unit, *rule):
     if rule:
         r = rule[0]
         if _m._istext(r):
-            n = {"current": 0.0, "next": 1.0, "previous": -1.0}.get(_m._text(r).lower())
+            n = {"current": 0.0, "next": 1.0, "previous": -1.0, "nearest": "nearest"}.get(_m._text(r).lower())
             if n is None:
-                raise _err("dateshift: the rule must be 'current', 'next', 'previous' or a number.")
+                raise _err("dateshift: the rule must be 'current', 'next', 'previous', 'nearest' or an integer.")
         else:
             n = float(_m._scalar(r))
+            if n != n or n != _math.floor(n):
+                raise _err("dateshift: the rule must be an integer.")
+    if n == "nearest":
+        # (the nearest start (or end) of the unit: the current one or the next, whichever is closer; a tie goes to
+        # the next, as rounding does)
+        cur = dateshift_(1, t, where, unit, 0.0).a
+        nxt = dateshift_(1, t, where, unit, 1.0).a
+        prev = dateshift_(1, t, where, unit, -1.0).a
+        cand = np.stack([prev, cur, nxt])
+        dist = np.abs(cand - t.a[None, :])
+        pick = np.argmin(dist[::-1], axis=0)
+        return Datetime(cand[::-1][pick, np.arange(len(t.a))], t.shape, t.fmt, t.dateonly)
     out = np.full(len(t.a), np.nan)
     ok = np.isfinite(t.a)
     if ok.any():

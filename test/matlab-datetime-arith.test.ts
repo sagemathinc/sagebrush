@@ -111,3 +111,33 @@ test("isbetween for datetimes, durations and numbers, with interval types", () =
     "t = datetime(2024,1,1:5); disp(isbetween(t, datetime(2024,1,2), datetime(2024,1,4)))",
   ].join("\n")), ["   1   1   0", "   0   1   1   1   0", "   0   1   1   1   0"]);
 });
+
+// Codex round 1 on #20595
+
+test("ranges keep their exact count and end; iso-weekofmonth by the week's Thursday; dateshift nearest, rule arrays, integer rules, direct weekday search", () => {
+  assert.deepEqual(lines([
+    "s = milliseconds(2e12); x = milliseconds(0):s:s-milliseconds(1); disp(numel(x))",
+    "t = datetime(2024,1,1); d = milliseconds(.1); x = t:d:t+2*d; disp([numel(x), x(end) == t+2*d])",
+    "disp(week(datetime(2021,1,[4 11 18 25]),'iso-weekofmonth')); disp(week(datetime(2024,9,30),'iso-weekofmonth'))",
+    "disp(dateshift(datetime(2024,1,3,19,0,0),'start','day','nearest'))",
+    "disp(dateshift(datetime(2024,1,[3 4]),'dayofweek','Friday',[1 2])); disp(size(dateshift(datetime(2024,1,3),'dayofweek','Friday',[1;2])))",
+    "t = datetime(2024,1,1); fprintf('%d\\n', days(dateshift(t,'dayofweek','Monday',1e9)-t))",
+    "disp(datetime(2024,1,1) + (caldays(1) - uint8(1)))",
+  ].join("\n")), [
+    "     1", "     3     1", "     1     2     3     4", "     1",
+    "   04-Jan-2024 00:00:00", "   05-Jan-2024   12-Jan-2024", "     2     1",
+    "6999999993", "   01-Jan-2024",
+  ]);
+});
+
+test("refused: non-integer and mismatched dateshift rules, N-D and integer matrix products, datetimes with numeric bounds, extra arguments", () => {
+  for (const [code, msg] of [
+    ["dateshift(datetime(2024,1,3),'start','day',0.5)", /the rule must be an integer/],
+    ["dateshift(datetime(2024,1,[3;4]),'start','day',[1 2])", /the same size, or one of them a scalar/],
+    ["v = hours(ones(2,2,2))*eye(2)", /Arguments must be 2-D/],
+    ["hours([1 2])*uint8([3;4])", /Integers can only be combined/],
+    ["isbetween(datetime(1970,1,1,0,0,0,1),0,1)", /can't be compared with numbers/],
+    ["year(datetime(2024,1,1),'iso','extra')", /Too many input arguments/],
+    ["dateshift(datetime(2024,1,1),'start','day',1,2)", /Too many input arguments/],
+  ] as [string, RegExp][]) refused(code, msg);
+});
