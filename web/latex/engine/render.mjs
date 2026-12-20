@@ -751,7 +751,14 @@ class Renderer {
           if (n.cmd !== "tcbox") break;
           let j = i + 1; while (j < nodes.length && nodes[j].t !== "g") j++;
           let k = j + 1; while (k < nodes.length && nodes[k].t !== "g") k++;
-          if (k < nodes.length) { s += "\\fbox{" + this.mathStr(nodes[k].kids, row) + "}"; i = k; }
+          if (k < nodes.length) {
+            // (a title, as the options group's {key}{value} pairs give it: drawn above the text, inside the box)
+            const o = nodes[j].kids.filter((x) => x.t === "g"), body = this.mathStr(nodes[k].kids, row);
+            let title = null;
+            for (let q = 0; q + 1 < o.length; q += 2) if (this.str(o[q].kids).trim() === "title") title = this.mathStr(o[q + 1].kids, row);
+            s += title === null ? "\\fbox{" + body + "}" : "\\boxed{\\begin{array}{c}\\text{" + title + "}\\\\\\hline\\text{" + body + "}\\end{array}}";
+            i = k;
+          }
           break;
         }
         case "g": s += "{" + this.mathStr(n.kids, row) + "}"; break;
