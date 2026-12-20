@@ -5017,7 +5017,7 @@ def _eq(a, b, pos=None, op="eq"):
         return all(_eq(x, y) for x, y in zip(a, b))
     if ka == "seq":
         if len(a) and len(b):
-            if isinstance(a[0], _SubgroupData) or isinstance(b[0], _SubgroupData):
+            if isinstance(a[0], (_SubgroupData, _SubgroupRecord)) or isinstance(b[0], (_SubgroupData, _SubgroupRecord)):
                 raise _Refusal("No equality algorithm for sequence elements", "'%s'" % op, True, pos)
             d, e = _desc(a[0]), _desc(b[0])
             if (d is None) != (e is None) or (d is not None and _common(d, e)) or (d is None and _eq_kind(a[0]) != _eq_kind(b[0])):
@@ -6165,6 +6165,8 @@ def _gen(R, i, pos=None):
             raise MagmaError("Argument 2 (%d) should be in the range [1 .. 1]" % i, "'.'", True, pos)
         if i != 1 and isinstance(R, _snf.NumberField_absolute):
             raise MagmaError("Value for name index (%d) should be in the range [1..1]" % i, "'.'", True, pos)
+    if isinstance(R, _MSymGroup) and _int(i) and i == 0:
+        return R._identity()
     if hasattr(R, "_magma_gen"):
         try:
             return R._magma_gen(i)
@@ -16286,10 +16288,43 @@ class _ValueNotModelled(_IsoNotModelled):
 
 
 class _SubgroupData(_ValueNotModelled):
-    """A subgroup record or a sequence of them. Neither can be hashed."""
+    """A sequence of subgroup records cannot be hashed."""
 
-    _lazy_magma_type = _lazy_ext_type = "Rec"
+    _lazy_magma_type = _lazy_ext_type = "SeqEnum"
     __hash__ = _ValueNotModelled._refuse
+    _message = "using subgroup records beyond their known fields is not supported yet"
+
+
+class _SubgroupRecord(MRec):
+    """A read-only view of the known fields. Never show a partial format."""
+
+    def __init__(self, order, subgroup, where):
+        self.vals = {"order": order, "subgroup": subgroup}
+        self.where = where
+
+    def _refuse(self):
+        raise _Refusal(_SubgroupData._message, self.where)
+
+    @property
+    def fmt(self):
+        self._refuse()
+
+    def _field(self, name, pos):
+        if not isinstance(name, str) or name not in self.vals:
+            self._refuse()
+        return name
+
+    def _get(self, name, pos=None):
+        value = super()._get(name, pos)
+        if value is None:
+            raise _Refusal("choosing a subgroup representative is not supported yet")
+        return value
+
+    def _set(self, name, v, pos=None):
+        self._refuse()
+
+    def _copy(self, depth=0):
+        return self
 
 
 def _iso_result(b):

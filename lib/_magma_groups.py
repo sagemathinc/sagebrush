@@ -4,7 +4,7 @@ PermutationGroup< n | ... >, sub< G | ... >, Alt(n), CyclicGroup(n), and the
 invariants of any permutation group (Sym(n) and DihedralGroup(n) included):
 Order, #, Ngens, G.i, membership and coercion, eq and subset, Orbits, Orbit,
 Stabilizer, IsTransitive, IsAbelian, IsSolvable, DerivedSubgroup,
-DirectProduct, Center, Normalizer, SylowSubgroup and the counts of
+DirectProduct, Center, Normalizer, SylowSubgroup and records from
 NormalSubgroups and Subgroups.
 
 lib/_magma.py's intrinsics call into this module, loaded the first time one
@@ -14,8 +14,9 @@ What is Magma's and what is Sagebrush's (checked against Magma 2.18-5):
 orders, orbits (each point's orbit in the order Magma lists it), and every
 yes/no answer are Magma's; so are the generators of PermutationGroup, sub,
 Alt(n) and CyclicGroup(n), and when a group prints its order (once Magma
-would know it). Computed subgroups use private generators for calculations;
-only the trivial subgroup's empty generating set is exposed."""
+would know it). Stabilizer and DerivedSubgroup expose the engine's
+generators. Sylow subgroups, centers, normalizers and subgroup records
+keep their generators private except for the trivial group's empty set."""
 
 import _magma as _m
 from _magma import MagmaError, MSeq, MSet, _MPerm, _MSymGroup, _MDihedralGroup, _global_name, _order_text
@@ -400,7 +401,7 @@ def stabilizer(G, x, name="Stabilizer"):
         raise MagmaError("Cannot compute stabilizer of this object", "'%s'" % name, True, _m._call_pos(name))
     _known(G)
     r = _engine_group(G, "stabilizer", point=x - 1)
-    return MPermGroup(G.n, [tuple(y + 1 for y in g) for g in r["gens"]], int(r["order"]), computed=True)
+    return MPermGroup(G.n, [tuple(y + 1 for y in g) for g in r["gens"]], int(r["order"]))
 
 
 def index(G, H):
@@ -422,7 +423,7 @@ def index(G, H):
 def derived_subgroup(G):
     _known(G)
     r = _engine_group(G, "derived_subgroup")
-    return MPermGroup(G.n, [tuple(y + 1 for y in g) for g in r["gens"]], int(r["order"]), computed=True)
+    return MPermGroup(G.n, [tuple(y + 1 for y in g) for g in r["gens"]], int(r["order"]))
 
 
 def is_abelian(G):
@@ -454,23 +455,27 @@ def direct_product(G, H):
     return MPermGroup(n, gens, order(G) * order(H), computed=computed)
 
 
-class _SubgroupCounts(_m._SubgroupData):
-    """Only the length is known. Never give opaque records identities that
-    set construction or nested comparisons could mistake for values."""
+class _SubgroupRecords(_m._SubgroupData):
+    """In increasing order of subgroup order. For a tie or a non-singleton
+    conjugacy class we know the order but not Magma's representative."""
 
-    _lazy_magma_type = _lazy_ext_type = "SeqEnum"
-
-    def __init__(self, count, name):
-        super().__init__("using subgroup records beyond the sequence count is not supported yet", "'%s'" % name)
-        self.count = count
+    def __init__(self, n, rows, name):
+        super().__init__(self._message, "'%s'" % name)
+        self.n = n
+        self.rows = sorted(rows, key=lambda row: row[0])
 
     def __len__(self):
-        return self.count
+        return len(self.rows)
 
     def _magma_index(self, i):
-        if not _m._int(i) or not 1 <= i <= self.count:
+        if not _m._int(i) or not 1 <= i <= len(self.rows):
             self._refuse()
-        return _m._SubgroupData(self.msg, self.where)
+        size, gens = self.rows[i - 1]
+        tied = (i > 1 and self.rows[i - 2][0] == size) or (i < len(self.rows) and self.rows[i][0] == size)
+        group = None
+        if gens is not None and not tied:
+            group = MPermGroup(self.n, [tuple(x + 1 for x in g) for g in gens], size, computed=True)
+        return _m._SubgroupRecord(size, group, self.where)
 
     _magma_contains = __iter__ = _m._ValueNotModelled._refuse
 
@@ -578,7 +583,9 @@ class _SmallGroup:
         _admit_points(self.cells + self.size)
         trivial = frozenset([self.one])
         seen, todo = {trivial}, [(trivial, [])]
-        count = 1
+        # Keep references to the admitted permutations. Counting needs no
+        # extra copies of their images and the records need no group table.
+        rows = [(1, [])]
         while todo:
             H, gens = todo.pop()
             # Elements in H*x give the same extension of H.
@@ -593,12 +600,11 @@ class _SmallGroup:
                 todo.append((K, more))
                 before = len(seen)
                 self.mark_conjugates(K, seen)
-                if not normal or len(seen) == before + 1:
-                    count += 1
-        # The sequence can be assigned and counted. The order and fields
-        # of Magma's records cannot be inferred from our representatives.
+                singleton = len(seen) == before + 1
+                if singleton or not normal:
+                    rows.append((len(K), [self.elements[g] for g in more] if singleton else None))
         name = "NormalSubgroups" if normal else "Subgroups"
-        return _SubgroupCounts(count, name)
+        return _SubgroupRecords(self.n, rows, name)
 
     def mark_conjugates(self, K, seen):
         # Reserve one row of membership slots per subgroup before keeping

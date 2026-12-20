@@ -37,12 +37,52 @@ test("Magma 2.18-5 group invariants, identity and product generators", () => {
   assert.equal(out, "GrpPerm 24\n8 8 true true true false\ntrue\n0 GrpPerm GrpPermElt true\n5 2 (1, 2)\n(3, 4, 5)\n1 24\nSeqEnum SeqEnum\n0 0 0\n4 2\n");
 });
 
-test("computed subgroup generators stay private, including in products and cyclic class representatives", () => {
+test("Magma 2.18-5 stabilizer and derived subgroup generators and conjugacy classes", () => {
+  const out = run([
+    "G := Sym(3); K3 := Stabilizer(G,1); H := DerivedSubgroup(G);",
+    "#ConjugacyClasses(K3); #ConjugacyClasses(H);",
+    "Ngens(K3); K3.1; Ngens(H); K3; H.1;",
+    "Stabiliser(G,1).1;",
+  ].join("\n"));
+  assert.equal(out, "2\n3\n1\n(2, 3)\n1\nPermutation group K3 acting on a set of cardinality 3\n" +
+    "Order = 2\n    (2, 3)\n(1, 2, 3)\n(2, 3)\n");
+});
+
+test("Magma 2.18-5 subgroup records expose orders and groups", () => {
+  const out = run([
+    "G1 := Sym(1); R := Subgroups(G1); N := NormalSubgroups(G1);",
+    "Type(R[1]); R[1]`order; #N[1]`subgroup;",
+    "Identity(G1) in R[1]`subgroup; N[1]`subgroup eq G1;",
+    "r := R[1]; print Type(r`subgroup), r`order eq #r`subgroup;",
+  ].join("\n"));
+  assert.equal(out, "Rec\n1\n1\ntrue\ntrue\nGrpPerm true\n");
+});
+
+test("Magma 2.18-5 symmetric group generator zero is the named identity", () => {
+  const out = run([
+    "G4 := Sym(4); G4.0;",
+    "k := 0; print G4.k eq Identity(G4), Parent(G4.k) eq G4;",
+  ].join("\n"));
+  assert.equal(out, "Id(G4)\ntrue true\n");
+});
+
+test("private generators do not block conjugacy classes or subgroup record calculations", () => {
+  const out = run([
+    "G := Sym(3); S := SylowSubgroup(G,3); N := NormalSubgroups(G); R := Subgroups(G);",
+    "H := N[2]`subgroup; K := R[3]`subgroup;",
+    "print #ConjugacyClasses(S), #ConjugacyClasses(H), #ConjugacyClasses(K);",
+    "print N[2]`order, #K, Order(H), S eq H, K eq S, G!(1,2,3) in K, G!(1,2) in H;",
+    "print R[2]`order; R[2]`subgroup;",
+  ].join("\n")).replace(/\s+/g, " ").trim();
+  assert.match(out, /^3 3 3 3 3 3 true true true false 2 /);
+  assert.match(out, /choosing a subgroup representative is not supported yet$/);
+});
+
+test("new subgroup generators stay private, including in products and subgroup records", () => {
   const refused = [
     "print Ngens(S), S.1;", "print Ngens(N), N eq S;", "S.1;", "S.k;", "Generators(S);",
     "S;", "[N];", "<S>;", "Sprint(S);", "Ngens(Center(DihedralGroup(4)));",
-    "Ngens(Stabilizer(G,1));", "Ngens(Stabiliser(G,1));", "Ngens(DerivedSubgroup(G));",
-    "ConjugacyClasses(SylowSubgroup(G,3));", "D.1;",
+    "Ngens(NormalSubgroups(G)[2]`subgroup);", "Subgroups(Sym(3))[3]`subgroup.1;", "D.1;",
   ];
   const out = run([
     "G := Sym(4); S := SylowSubgroup(G,2); N := Normalizer(G,S); k := -1;",
@@ -118,7 +158,7 @@ test("subgroup searches refuse oversized tables and unmodelled cases in words an
   ].join("\n")).replace(/\s+/g, " ").trim();
   assert.equal(out.match(/This computation is larger than Sagebrush allows|Not enough memory for this computation/g)?.length, 2, out);
   assert.match(out, /Normalizer outside the ambient group is not supported yet/);
-  assert.match(out, /subgroup records beyond the sequence count is not supported yet 4$/);
+  assert.match(out, /subgroup records beyond their known fields is not supported yet 4$/);
 });
 
 test("the subgroup search admits its growing set of conjugates against the collection allowance", () => {
@@ -154,7 +194,7 @@ test("subgroup counts cannot leak placeholder identities through hashing or nest
   assert.match(out, /^SeqEnum 1 1 /);
   assert.equal(out.match(/Invalid set universe \(no hashing algorithm\)/g)?.length, 2, out);
   assert.equal(out.match(/No equality algorithm for sequence elements/g)?.length, 3, out);
-  assert.equal(out.match(/subgroup records beyond the sequence count is not supported yet/g)?.length, 2, out);
+  assert.equal(out.match(/subgroup records beyond their known fields is not supported yet/g)?.length, 2, out);
   assert.match(out, /1 1$/);
 });
 
