@@ -52,10 +52,26 @@
   "owner": "number fields",
   "reason": "K.coerce(x) for x other than the field's own elements, integers and rationals (Sage has more maps, e.g. from an order): not available yet; another number field's element is refused with Sage's TypeError"
  },
+ "lib/_sage_nf.py :: NumberField_absolute.completion :: raise NotImplementedError(\"number field completion at this place is unavailable\") #0": {
+  "class": "coverage",
+  "owner": "number fields"
+ },
  "lib/_sage_nf.py :: NumberField_absolute.has_coerce_map_from :: raise NotImplementedError(\"has_coerce_map_from: a number field knows its maps from itself, ZZ, QQ and other number fields\") #0": {
   "class": "coverage",
   "owner": "number fields",
   "reason": "K.has_coerce_map_from(S) for S other than the field, ZZ, QQ and number fields (Sage answers for orders and more): not available yet, rather than a guessed False"
+ },
+ "lib/_sage_nf.py :: NumberField_absolute.hilbert_symbol :: raise NotImplementedError(\"a finite prime ideal is required\") #0": {
+  "class": "coverage",
+  "owner": "number fields"
+ },
+ "lib/_sage_nf.py :: NumberField_absolute.hilbert_symbol :: raise NotImplementedError(\"global number field Hilbert symbols are unavailable\") #0": {
+  "class": "coverage",
+  "owner": "number fields"
+ },
+ "lib/_sage_nf.py :: NumberField_absolute.hilbert_symbol :: raise NotImplementedError(\"local Hilbert symbols require rational entries\") #0": {
+  "class": "coverage",
+  "owner": "number fields"
  },
  "lib/_sage_nf.py :: NumberField_absolute.regulator :: raise NotImplementedError(\"regulator with proof=True needs more than ERH.\\nThe maximal order assumes %s\" % \"; \".join(order)) #0": {
   "class": "coverage",
