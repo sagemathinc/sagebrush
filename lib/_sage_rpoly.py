@@ -896,6 +896,20 @@ class PolynomialInexact:
         a, b = p
         return a.parent().fraction_field()(a, b)
 
+    def _quo_rem(self, divisor):
+        """Long division at the coefficient precision, dropping the
+        leading slot at each step even if its inverse was rounded."""
+        if not divisor:
+            raise ZeroDivisionError("polynomial division by zero")
+        r = self.list()
+        n = len(divisor._c)
+        q = [None] * (len(r) - n + 1)
+        for i in reversed(range(len(q))):
+            q[i] = r.pop() / divisor._c[-1]
+            for j in range(n - 1):
+                r[i+j] -= q[i] * divisor._c[j]
+        return PolynomialInexact(self._ring, q), PolynomialInexact(self._ring, r)
+
     def _scale(self, c):
         return PolynomialInexact(self._ring, [x * c for x in self._c])
 

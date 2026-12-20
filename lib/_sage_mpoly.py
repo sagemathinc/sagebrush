@@ -1563,7 +1563,7 @@ class MPolynomial:
     # ---- arithmetic
     def _coerce(self, o):
         R = self._ring
-        if type(o).__name__ == "_TowerPolynomial" and o.parent()._inner == R:
+        if type(o).__name__ == "_TowerPolynomial":
             # Even a constant in R[t] keeps its outer parent in arithmetic.
             return None
         if isinstance(o, MPolynomial):
@@ -2280,6 +2280,31 @@ class MPolynomial:
             raise TypeError("second parameter needs to be an element of self.parent() or None")
         i = _leading_variable(variable) if variable is not None else R._n - 1
         return _resultant(self, other, i)
+
+    def discriminant(self, variable):
+        """Discriminant in one variable, retaining the multivariate parent.
+
+        EXAMPLES::
+
+            sage: a, b = QQ['a,b'].gens()
+            sage: (a^2 + b*a + 1).discriminant(a)
+            b^2 - 4
+        """
+        R = self._ring
+        i = R._var_index(variable)
+        n = _deg(self, i)
+        if n <= 0:
+            return R.zero()
+        g = _partial_derivative(self, i)
+        if not g:
+            return R.zero()
+        d = _resultant(self, g, i)
+        lc = _content_split(self, i)[n]
+        k = n - 2 - _deg(g, i)
+        d = _exact_div(d, lc) if k < 0 else d * lc**k
+        if d is None:
+            raise ArithmeticError("inexact discriminant division")
+        return -d if n % 4 in (2, 3) else d
 
     def inverse_of_unit(self):
         """The inverse of a nonzero constant.
@@ -3613,6 +3638,26 @@ class _FractionField:
     def is_field(self, proof=True):
         return True
 
+    def ngens(self):
+        """Number of generators.
+
+        EXAMPLES::
+
+            sage: Frac(QQ['x,y']).ngens()
+            2
+        """
+        return self._R.ngens()
+
+    def characteristic(self):
+        """Characteristic of the coefficient ring.
+
+        EXAMPLES::
+
+            sage: Frac(QQ['x,y']).characteristic()
+            0
+        """
+        return self._R.characteristic()
+
     def gen(self, i=0):
         return self(self._R.gen(i))
 
@@ -3820,6 +3865,10 @@ class MFraction:
         return MFraction(self._num ** n, self._den ** n, False)
 
     def __eq__(self, o):
+        if type(o).__name__ == "FractionFieldElement" and type(o._num).__name__ in ("Polynomial", "_TowerPolynomial"):
+            return o == self
+        if type(o).__name__ == "_TowerPolynomial" and o.parent()._inner != self._num.parent():
+            return o == self
         o = self._coerce(o)
         if o is None:
             return False

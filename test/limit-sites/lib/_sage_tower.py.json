@@ -1,9 +1,4 @@
 {
- "lib/_sage_tower.py :: _TowerPolynomial.__truediv__ :: raise NotImplementedError(\"rational functions over SR\") #0": {
-  "class": "coverage",
-  "owner": "Sage polynomials",
-  "reason": "This coefficient domain or symbolic operation has no implementation."
- },
  "lib/_sage_tower.py :: _TowerPolynomial._divide :: raise NotImplementedError(\"exact division over %r\" % self.base_ring()) #0": {
   "class": "coverage",
   "owner": "Sage polynomials",
@@ -14,10 +9,10 @@
   "owner": "Sage polynomials",
   "reason": "This coefficient domain or symbolic operation has no implementation."
  },
- "lib/_sage_tower.py :: _TowerPolynomial.gcd :: raise NotImplementedError(\"polynomial gcd over SR\") #0": {
+ "lib/_sage_tower.py :: _TowerPolynomial.factor :: raise NotImplementedError(\"nonlinear factors over a number field\") #0": {
   "class": "coverage",
   "owner": "Sage polynomials",
-  "reason": "This coefficient domain or symbolic operation has no implementation."
+  "reason": "Nonlinear factors may split after extending the coefficient field."
  },
  "lib/_sage_tower.py :: _TowerPolynomial.roots :: raise NotImplementedError(\"roots over this coefficient ring\") #0": {
   "class": "coverage",

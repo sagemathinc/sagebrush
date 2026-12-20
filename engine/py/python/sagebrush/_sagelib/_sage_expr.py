@@ -3187,6 +3187,20 @@ class _SymbolicRing:
     def __repr__(self):
         return "Symbolic Ring"
 
+    def is_integral_domain(self, proof=True):
+        """Whether SR is a domain.
+
+        EXAMPLES::
+
+            sage: SR.is_integral_domain(), Frac(SR)
+            (True, Symbolic Ring)
+        """
+        return True
+
+    def __getitem__(self, names):
+        from _sage_poly import PolynomialRing
+        return PolynomialRing(self, names)
+
     def __reduce__(self):
         # (one SR: a pickle or a copy of it is SR itself, as in Sage)
         return "SR_parent"

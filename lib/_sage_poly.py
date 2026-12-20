@@ -824,7 +824,10 @@ class PolynomialRing_(_ParentMethods):
                 raise TypeError("fraction must have unit denominator")
             raise TypeError("denominator must be a unit")
         if isinstance(x, (list, tuple)):
-            return Polynomial(self, list(x))
+            f = Polynomial(self, list(x))
+            if f.parent() is not self:
+                raise TypeError("no conversion of this rational to integer")
+            return f
         if isinstance(x, str):
             # (integer literals are rationals: plain eval made '1/10' a float
             # and '3' a Python int; a rational result in ZZ['x'] is refused
@@ -832,6 +835,8 @@ class PolynomialRing_(_ParentMethods):
             import _sage_ff
             r = _sage_ff._eval_str(x, self._name, self.gen(), QQ)
             return self(r if isinstance(r, Polynomial) else self._base(r))
+        if self._base is ZZ and (isinstance(x, _F) or type(x) is _sa().Rational):
+            x = ZZ(x)
         return Polynomial(self, [x])
 
     def is_field(self):
@@ -1147,8 +1152,11 @@ def Frac(R):
         sage: Frac(QQ['s'])['t'].base_ring()
         Fraction Field of Univariate Polynomial Ring in s over Rational Field
     """
-    if R.is_field():
+    from _sage_expr import SR_parent
+    if R is SR_parent or R.is_field():
         return R
+    if not hasattr(R, "fraction_field"):
+        raise TypeError("R must be an integral domain")
     return R.fraction_field()
 
 

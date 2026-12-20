@@ -73,8 +73,18 @@ class _TowerRing(_poly.PolynomialRing_):
             (s + 1)*t + s^3
             sage: T(A.gen()).parent() is T
             True
+            sage: T('t+s'), QQ['s']['s'](s)(2)
+            (t + s, 2)
         """
         B = self._base
+        if isinstance(x, str):
+            from _sage_ff import _eval_str
+            names = {} if self._symbolic else dict(zip(self._inner.variable_names(), B.gens()))
+            return self(_eval_str(x, self._name, self.gen(), B, names))
+        if isinstance(x, _frac.FractionFieldElement) and x.parent().ring() == self:
+            if x.denominator() != 1:
+                raise TypeError("fraction must have unit denominator")
+            return x.numerator()
         if isinstance(x, _TowerPolynomial):
             if x.parent() is self:
                 return x
@@ -112,7 +122,8 @@ class _TowerRing(_poly.PolynomialRing_):
         A = self._inner
         names = f.parent().variable_names()
         inner = A.variable_names()
-        positions = [names.index(v) if v in names else None for v in inner]
+        # A name shared by two levels binds to the outer variable.
+        positions = [names.index(v) if v in names and v != self._name else None for v in inner]
         outer = names.index(self._name) if self._name in names else None
         unused = [j for j, v in enumerate(names) if v != self._name and v not in inner]
         groups = {}
@@ -168,7 +179,15 @@ class _TowerPolynomial:
     def variable_name(self):
         return self._ring._name
 
-    def degree(self):
+    def degree(self, gen=None):
+        """Degree in the outer variable.
+
+        EXAMPLES::
+
+            sage: y = QQ['x']['y'].gen()
+            sage: (y^3 + 1).degree(y)
+            3
+        """
         return _poly._sa().Integer(len(self._c) - 1)
 
     def __bool__(self):
@@ -193,6 +212,10 @@ class _TowerPolynomial:
         return {i: c for i, c in enumerate(self._c) if c}
 
     def __getitem__(self, i):
+        if isinstance(i, slice):
+            if i.start is not None or i.step is not None:
+                raise IndexError("polynomial slicing with a start or step is not defined")
+            return _TowerPolynomial(self._ring, self._c[:max(0, i.stop)] if i.stop is not None else self.list())
         return self._c[i] if 0 <= i < len(self._c) else self.base_ring()(0)
 
     def leading_coefficient(self):
@@ -222,21 +245,88 @@ class _TowerPolynomial:
         return "".join(parts) or "0"
 
     def _pair(self, other):
-        """A fraction in the inner variables promotes the coefficient ring."""
+        """Choose the common parent before converting either operand.
+
+        Explicit univariate conversion can rename generators. Arithmetic
+        requires compatible variables and a common coefficient domain.
+        """
         R = self._ring
-        if not R._symbolic and not R._field:
+        if isinstance(other, _frac.QuotientElement) and other.parent()._R == R:
+            return other.parent()(self), other
+        if isinstance(other, _frac.FractionFieldElement) and other.parent().ring() == R:
+            return other.parent()(self), other
+        if isinstance(other, _TowerPolynomial):
+            S = other.parent()
+            if S == R:
+                return self, other
+            if R._name != S._name or R._symbolic or S._symbolic:
+                raise TypeError("incompatible polynomial variables")
+            if R._inner.variable_names() != S._inner.variable_names():
+                raise TypeError("incompatible coefficient variables")
+            a, b = R._inner.base_ring(), S._inner.base_ring()
+            if a != b and a is not _poly.ZZ and b is not _poly.ZZ:
+                raise TypeError("incompatible coefficient rings")
+            A = S._inner if a is _poly.ZZ else R._inner
+            R = ring(A.fraction_field() if R._field or S._field else A, R._name)
+        elif not R._symbolic:
+            A = R._inner
+            from _sage_ff import IntegerMod, FiniteFieldElement, Polynomial_ff
+            rational = isinstance(other, _poly._F) or type(other) is _poly._sa().Rational
+            if isinstance(other, (_poly.Polynomial, Polynomial_ff, _multi.MPolynomial)):
+                base = other.base_ring()
+            elif isinstance(other, (IntegerMod, FiniteFieldElement)):
+                base = other.parent()
+            else:
+                base = _poly.QQ if rational else _poly.ZZ
+            if base is not _poly.ZZ and base.characteristic() != R.characteristic():
+                raise TypeError("incompatible characteristics")
+            if isinstance(other, _multi.MPolynomial) and other.parent() != A:
+                F = other.parent()
+                if R._name in F.variable_names():
+                    if A.base_ring() != F.base_ring() and A.base_ring() is not _poly.ZZ:
+                        raise TypeError("incompatible coefficient rings")
+                    return F(self), other
             if isinstance(other, (_frac.FractionFieldElement, _multi.MFraction)):
-                if other.parent().ring() == R._inner:
-                    R = ring(other.parent(), R._name)
-            elif isinstance(other, _TowerPolynomial) and other._ring._field and other._ring._inner == R._inner:
-                R = other._ring
-        if isinstance(other, _TowerPolynomial) and other.variable_name() != R._name:
-            raise TypeError("incompatible polynomial variables")
+                if other.parent().ring() != A:
+                    raise TypeError("incompatible fraction field")
+                R = ring(other.parent(), R._name)
+            elif not R._field and A.base_ring() is _poly.ZZ and base is _poly.QQ:
+                R = ring(A.change_ring(_poly.QQ), R._name)
         return R(self), R(other)
+
+    def _clear_denominators(self):
+        """Return a polynomial with integral coefficients and its multiplier."""
+        R = self._ring
+        den = R._inner(1)
+        if R._field:
+            for c in self:
+                d = c.denominator()
+                if d != 1:
+                    den = den.lcm(d)
+        return (self if den == 1 else self * den), den
+
+    def _flat_value(self):
+        F = self._ring._flat_ring()
+        f, d = self._clear_denominators()
+        return F(f) if d == 1 else F.fraction_field()(F(f), F(d))
+
+    def __hash__(self):
+        R = self._ring
+        if self.is_constant():
+            return hash(self[0])
+        if not R._symbolic and R._name not in R._inner.variable_names():
+            return hash(self._flat_value())
+        return _poly.poly_hash({((R._name, i),) if i else (): c for i, c in self.dict().items()})
 
     def __eq__(self, other):
         try:
+            if not self._ring._symbolic and isinstance(other, _multi.MFraction) and other.parent().ring() != self._ring._inner:
+                return self._flat_value() == other
+            if isinstance(other, _frac.FractionFieldElement) and isinstance(other.numerator(), _TowerPolynomial):
+                return other == self
             a, b = self._pair(other)
+            if not isinstance(a, _TowerPolynomial):
+                return a == b
             return a._c == b._c
         except (TypeError, ValueError):
             return False
@@ -249,6 +339,8 @@ class _TowerPolynomial:
 
     def __add__(self, other):
         a, b = self._pair(other)
+        if not isinstance(a, _TowerPolynomial):
+            return a + b
         return _TowerPolynomial(a._ring, [a[i] + b[i] for i in range(max(len(a._c), len(b._c)))])
 
     __radd__ = __add__
@@ -261,6 +353,8 @@ class _TowerPolynomial:
 
     def __mul__(self, other):
         a, b = self._pair(other)
+        if not isinstance(a, _TowerPolynomial):
+            return a * b
         if not a or not b:
             return a._ring(0)
         n = len(a._c) + len(b._c) - 1
@@ -292,7 +386,11 @@ class _TowerPolynomial:
         if args:
             x, = args
         else:
-            x = kwds.pop(self.variable_name(), self._ring.gen())
+            if self.variable_name() not in kwds and any(type(v).__name__ == "Expression" for v in kwds.values()):
+                from _sage_expr import SR_parent
+                x = SR_parent.var(self.variable_name())
+            else:
+                x = kwds.pop(self.variable_name(), self._ring.gen())
         if not self:
             return self.base_ring()(0)
         value = 0
@@ -310,19 +408,24 @@ class _TowerPolynomial:
             (t^2 + (2*s + 1)*t + s^2, 2*t + 2*s + 1)
             sage: f[0].parent() is A
             True
+            sage: (t^3).derivative(1, 1)
+            6*t
         """
         f = self
         steps = []
+        variable = False
         for a in args or (None,):
             if isinstance(a, int):
                 if a < 0:
                     raise ValueError("derivative counts must be nonnegative")
-                if steps:
+                if variable:
                     steps[-1][1] = a
                 else:
                     steps.append([None, a])
+                variable = False
             else:
                 steps.append([a, 1])
+                variable = True
         for v, count in steps:
             for _ in range(count):
                 if not f:
@@ -341,15 +444,20 @@ class _TowerPolynomial:
             return a / b
         if b == 1:
             return a
-        if not hasattr(a, "quo_rem"):
+        if type(a).__name__ == "PolynomialInexact":
+            q, r = a._quo_rem(b)
+        elif not hasattr(a, "quo_rem"):
             raise NotImplementedError("exact division over %r" % self.base_ring())
-        q, r = a.quo_rem(b)
+        else:
+            q, r = a.quo_rem(b)
         if r:
             raise ArithmeticError("inexact polynomial division")
         return q
 
     def quo_rem(self, other):
-        b = self._ring(other)
+        a, b = self._pair(other)
+        if a is not self:
+            return a.quo_rem(b)
         if not b:
             raise ZeroDivisionError("polynomial division by zero")
         r = self.list()
@@ -368,27 +476,28 @@ class _TowerPolynomial:
         return self.quo_rem(other)[0]
 
     def __truediv__(self, other):
-        if isinstance(other, _TowerPolynomial):
-            a, b = self._pair(other)
-            if a._ring._symbolic:
-                raise NotImplementedError("rational functions over SR")
-            return a._ring.fraction_field()(a, b)
-        R = self._ring
+        a, b = self._pair(other)
+        if not isinstance(a, _TowerPolynomial):
+            return a / b
+        R = a._ring
+        if isinstance(other, _TowerPolynomial) or not b.is_constant():
+            return R.fraction_field()(a, b)
         if not (R._field or R._symbolic):
-            R = ring(self.base_ring().fraction_field(), self.variable_name())
-        d = R.base_ring()(other)
+            R = ring(R._base.fraction_field(), R._name)
+        d = R.base_ring()(b[0])
         if not d:
             raise ZeroDivisionError("division by zero")
-        return R([c / d for c in R(self)])
+        return R([c / d for c in R(a)])
 
     def __rtruediv__(self, other):
-        return self._ring(other) / self
+        a, b = self._pair(other)
+        return b / a
 
     def monic(self):
         return self / self.leading_coefficient()
 
     def gcd(self, other):
-        """Monic Euclidean gcd over a fraction field.
+        """Monic Euclidean gcd over a fraction field or SR.
 
         EXAMPLES::
 
@@ -397,9 +506,9 @@ class _TowerPolynomial:
             w + 1/r
         """
         a, b = self._pair(other)
-        if a._ring._symbolic:
-            raise NotImplementedError("polynomial gcd over SR")
-        if not a._ring._field:
+        if not isinstance(a, _TowerPolynomial):
+            return a.gcd(b)
+        if not (a._ring._field or a._ring._symbolic):
             F = a._ring._flat_ring()
             return a._ring(F(a).gcd(F(b)))
         while b:
@@ -407,9 +516,11 @@ class _TowerPolynomial:
         return a.monic() if a else a
 
     def resultant(self, other):
-        b = self._ring(other)
+        a, b = self._pair(other)
+        if a is not self:
+            return a.resultant(b)
         if not self or not b:
-            if self._ring._field or (not self and not b):
+            if not self and not b:
                 return self.base_ring()(0)
             raise ValueError("The Sylvester matrix is not defined for zero polynomials")
         return _multi._sylvester(self._c[::-1], b._c[::-1], self.base_ring(), self._divide)
@@ -426,7 +537,7 @@ class _TowerPolynomial:
         n = self.degree()
         g = self.derivative()
         # The derivative may drop degree in positive characteristic.
-        if not self or (not g and self._ring._field):
+        if not self or (not n and self._ring._field):
             return self.base_ring()(0)
         d = self.resultant(g)
         if g.degree() == n - 1:
@@ -461,9 +572,26 @@ class _TowerPolynomial:
                 terms[tuple(0 if j is None else powers[j] for j in positions)] = a
         return target(terms)
 
+    def is_irreducible(self):
+        """Test irreducibility over the coefficient field by factoring.
+
+        EXAMPLES::
+
+            sage: K = Frac(QQ['a']); u = K['u'].gen()
+            sage: (u^2 - K.gen()).is_irreducible()
+            True
+        """
+        if self.is_constant():
+            if self._ring._field:
+                return False
+            return self[0].is_irreducible()
+        factors = self.factor()
+        return len(factors) == 1 and factors[0][1] == 1
+
     def factor(self, proof=None):
         """Gauss's lemma: clear denominators and factor in all variables.
-        Over a function field, move every leading coefficient to the unit.
+        Over a univariate function field the factors are made monic.
+        With several parameters retain primitive factors instead.
 
         EXAMPLES::
 
@@ -480,18 +608,23 @@ class _TowerPolynomial:
         if self.is_constant() and (R._field or A.base_ring() is not _poly.ZZ):
             return _Factorization([], self[0])
         flat = R._flat_ring()
-        f = self
-        if R._field:
-            den = A(1)
-            for c in self:
-                d = c.denominator()
-                if d != 1:
-                    den = den.lcm(d)
-            f = self * den
-        factors = f._flatten(flat).factor(proof=proof)
+        f, den = self._clear_denominators()
+        from _sage_nfpoly import is_number_field
+        if is_number_field(A.base_ring()):
+            # Rational coefficients can be factored over QQ. Only linear
+            # factors are certified irreducible after extending scalars.
+            Q = flat.change_ring(_poly.QQ)
+            factors = f._flatten(Q).factor(proof=proof)
+            if any(h.total_degree() != 1 for h, e in factors):
+                raise NotImplementedError("nonlinear factors over a number field")
+        else:
+            factors = f._flatten(flat).factor(proof=proof)
         # For towers over a field's polynomial ring the factorization
         # keeps its flat unit, so its product also belongs to that ring.
-        if R._field:
+        primitive = R._field and isinstance(A, _multi.MPolynomialRing_)
+        if primitive:
+            unit = R(R._base(factors.unit(), den))
+        elif R._field:
             unit = R(self.leading_coefficient())
         elif A.base_ring() is _poly.ZZ:
             unit = _poly.ZZ(factors.unit())
@@ -502,8 +635,11 @@ class _TowerPolynomial:
             h = R(factor)
             if R._field:
                 if h.is_constant():
+                    if primitive:
+                        unit *= h ** e
                     continue
-                h = h.monic()
+                if not primitive:
+                    h = h.monic()
             items.append((h, e))
 
         def order(pair):

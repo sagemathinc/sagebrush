@@ -264,6 +264,16 @@ class PolynomialRing_nf_:
             return Polynomial_nf(self, x.list())
         return Polynomial_nf(self, [x])
 
+    def is_integral_domain(self, proof=None):
+        """A polynomial ring over a number field is a domain.
+
+        EXAMPLES::
+
+            sage: QuadraticField(2, 'a')['s'].is_integral_domain()
+            True
+        """
+        return True
+
     def fraction_field(self):
         from _sage_frac import FractionField_
         return FractionField_(self)
