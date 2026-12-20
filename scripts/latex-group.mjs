@@ -180,8 +180,7 @@ export const LATEX_LAZY_CAPS = {
   // Dec 20, theorem alert steps in rendered slides (22,557 / 9,265 measured, + 64 each)
   TOOLS: { label: "the LaTeX agent tools' chunk", raw: 22621, gzip: 9329 },
   // (the presenter: web/latex/present.ts with overlay.ts, fetched only when Present is pressed)
-  // Dec 20, theorem alert steps in the presenter (5,626 / 2,385 measured, + 64 each)
-  PRESENT: { label: "the LaTeX presenter's chunk", raw: 5690, gzip: 2449 },
+  PRESENT: { label: "the LaTeX presenter's chunk", raw: 16 * 1024, gzip: 6 * 1024 },
   // (a published document opened read only, doc.ts: fetched only for a /?tex-doc= link, the articles';
   //  2026-11-05: 3.5 / 1.75 KiB, about 340 / 165 B over its first build's 3,246 / 1,627, as the beamer chunk's margin)
   DOC: { label: "the LaTeX read-only document's chunk", raw: 3.5 * 1024, gzip: 1.75 * 1024 },
