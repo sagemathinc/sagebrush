@@ -212,3 +212,69 @@ show(lambda: (cartesian_product([Permutations(3), Subsets(3)]) is
               wrapped_union() == DisjointUnionEnumeratedSets([IntegerRange(2), IntegerRange(5, 7)])))
 show(lambda: list(itertools.islice(DisjointUnionEnumeratedSets(
     Family(NonNegativeIntegers(), lambda i: IntegerRange(oo)), keepkey=True), 6)))
+
+
+def layers(name=None):
+    return Family([1, 2, 3], lambda i: IntegerRange(i), lazy=True, name=name)
+
+
+def wrapped(parts):
+    return DisjointUnionEnumeratedSets(parts, keepkey=True, facade=False)
+
+
+def products_equal(A, B):
+    R = IntegerRange(2)
+    return cartesian_product([A, R]) == cartesian_product([B, R])
+
+
+def dict_unions(a, b):
+    A, B = IntegerRange(2), IntegerRange(5, 7)
+    X = DisjointUnionEnumeratedSets({a: A, b: B}, keepkey=True)
+    Y = DisjointUnionEnumeratedSets({b: B, a: A}, keepkey=True)
+    return (X == Y, X is Y, Y.first(), Y.rank(X.first()), list(Y),
+            [X.rank(y) for y in Y], [Y.unrank(i) for i in range(4)])
+
+
+def convert_union():
+    X = DisjointUnionEnumeratedSets([IntegerRange(2)], facade=False)
+    Y = DisjointUnionEnumeratedSets([IntegerRange(2)], facade=False)
+    Z = DisjointUnionEnumeratedSets([IntegerRange(3)], facade=False)
+    x = X.first()
+    return (Y(x).parent() is Y, x in Z, Z(x) == Z.first(), Z.rank(x), Z.unrank(2) in X)
+
+
+def family_ranks(P):
+    F = Family(P)
+    return (F[1], [F[i] for i in F.keys()] == list(F))
+
+
+show(lambda: (layers() == layers(), hash(layers()) == hash(layers()),
+              layers("a") == layers("b"), layers() == Family([1, 2, 3], IntegerRange)))
+show(lambda: wrapped_pair(wrapped(layers()), wrapped(layers())))
+show(lambda: (Family([1, 2], ZZ) == Family([1, 2], QQ),
+              Family({'x': 1}) == Family({'x': QQ(1)}),
+              Family([1]) == Family([QQ(1)]), Family({'x': 1}) == Family({'x': QQ(2)})))
+show(lambda: (products_equal(Family([1, 2], ZZ), Family([1, 2], QQ)),
+              products_equal(Family({'x': 1}), Family({'x': QQ(1)}))))
+show(lambda: (products_equal(Subsets(3), Subsets(IntegerRange(1, 4))),
+              products_equal(Subsets(3, 2), Subsets(IntegerRange(1, 4), 2)),
+              products_equal(Subsets(3), Subsets([1, 2, 3])),
+              products_equal(Subsets(3), Subsets(3, 2))))
+show(lambda: wrapped_pair(wrapped([Subsets(3)]), wrapped([Subsets(IntegerRange(1, 4))])))
+show(lambda: dict_unions('a', 'b'))
+show(lambda: dict_unions(5, 2))
+show(lambda: [Family(P)[2] for P in (GF(5), Integers(5), Zmod(6), GF(7))])
+show(lambda: [parent(Family(P)[2]) for P in (GF(5), Integers(5), Zmod(6))])
+show(lambda: Family(GF(5))[5])
+show(lambda: family_ranks(TransitiveGroups(3)))
+show(lambda: Family(TransitiveGroups(3))[2])
+show(lambda: [family_ranks(P) for P in (Partitions(4), Permutations(3), GF(7), IntegerRange(2, 9))])
+show(lambda: Family(Partitions(4))[-1])
+show(lambda: Family(Permutations(3))[-1])
+show(lambda: (Family(IntegerRange(2, 9))[-1], Family(FiniteEnumeratedSet([1, 2]))[:2]))
+show(lambda: (family_ranks(SymmetricGroup(3)), list(Family(SymmetricGroup(3)))))
+show(lambda: products_equal(Partitions(4), Partitions(4, min_part=1)))
+show(convert_union)
+show(lambda: wrapped_pair(wrapped([Family([1, 2], Permutations)]),
+                          wrapped([Family([1, 2], Permutations)])))
+show(lambda: wrapped_union()(DisjointUnionEnumeratedSets([IntegerRange(8, 9)], facade=False).first()))
