@@ -3429,12 +3429,12 @@ class EllipticCurve_rational_field:
         return r
 
     def _proven_analytic_rank(self):
-        """The analytic rank if it is 0 or 1 (then equal to the rank, by
-        Gross-Zagier and Kolyvagin), else None."""
-        try:
-            return self.analytic_rank(proof=True)
-        except NotImplementedError:
-            return None
+        """The analytic rank if it is 0 or 1, decided on balls (then equal to
+        the rank, by Gross-Zagier and Kolyvagin), else None.  (Never through
+        analytic_rank(proof=True), which for r >= 2 asks rank(), which asks
+        this.)"""
+        import _sage_ec as _ec
+        return _ec.certified_low_rank(self._ldata())
 
     def lseries(self):
         """The L-series of E (value at s = 1 and L_ratio()).
