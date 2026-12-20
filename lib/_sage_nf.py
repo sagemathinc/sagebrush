@@ -199,6 +199,7 @@ class NumberField_absolute(_ParentMethods):
         self._n = len(self._f) - 1
         self._emb = embedding_repr
         self._data = None
+        self._residue_fields = {}
         self._bnf = None
         self._bnf_uncertified = None
 
@@ -2271,7 +2272,14 @@ class NumberFieldIdeal:
             sage: K.ideal(3,a+1).residue_field()(a)
             2
         """
-        return _ResidueField(self._prime(), names)
+        P = self._prime()
+        if isinstance(names, (tuple, list)):
+            names, = names
+        fields = self._K._residue_fields
+        key = (P, names)
+        if key not in fields:
+            fields[key] = _residue_type(P._f == 1)(P, names)
+        return fields[key]
 
     def _gauss_basis(self):
         # In imaginary quadratic fields the absolute norm is a positive
@@ -2507,6 +2515,19 @@ class PrimeIdeal(NumberFieldIdeal):
         return self._K(self._p), self._pi
 
 
+@_ft.lru_cache()
+def _residue_type(prime):
+    # Reuse the finite field arithmetic, with a distinct parent for
+    # each prime ideal (even when their residue fields are isomorphic).
+    from _sage_ff import IntegerModRing_, FiniteField_ext
+    base = IntegerModRing_ if prime else FiniteField_ext
+
+    class ResidueField(_ResidueField, base):
+        pass
+
+    return ResidueField
+
+
 class _ResidueField:
     """Identify O/P with a finite field in a power basis.
 
@@ -2528,8 +2549,13 @@ class _ResidueField:
                 if pivot is None:
                     if i == f:
                         self._root = g
-                        self._field = (_sa().GF(p) if f == 1 else
-                                       _sa().GF(p ** f, self._name, modulus=[-a % p for a in c] + [1]))
+                        if f == 1:
+                            super().__init__(p, field_repr=True)
+                            self._prime = True
+                        else:
+                            # The first dependency of the powers in O/P
+                            # gives the monic irreducible polynomial.
+                            super().__init__(p, f, self._name, [-a % p for a in c] + [1])
                         return
                     break
                 inv = pow(v[pivot], -1, p)
@@ -2591,7 +2617,7 @@ class _ResidueField:
         """
         return self._P._p
 
-    def gen(self):
+    def gen(self, i=0):
         """The chosen finite field generator.
 
         EXAMPLES::
@@ -2601,9 +2627,9 @@ class _ResidueField:
             sage: K.prime_above(11).residue_field().gen()
             abar
         """
-        return self._field.gen()
+        return super().gen(i)
 
-    def __call__(self, x):
+    def __call__(self, x=0):
         """Reduce a field element integral at this prime.
 
         EXAMPLES::
@@ -2614,8 +2640,8 @@ class _ResidueField:
             1
         """
         K = self._P._K
-        if getattr(x, "parent", lambda: None)() is self._field:
-            return x
+        if not isinstance(x, NumberFieldElement):
+            return super().__call__(x)
         x = K(x)
         if not x.is_integral():
             # Find an integral denominator outside P. A rational
@@ -2628,7 +2654,7 @@ class _ResidueField:
         v, c = self._eliminate(x)
         if any(v):
             raise ArithmeticError("element outside the computed residue basis")
-        return self._field(c[0] if self.degree() == 1 else c)
+        return super().__call__(c[0] if self.degree() == 1 else c)
 
     def reduction_map(self):
         """The map sending an element to its residue.
@@ -2655,7 +2681,7 @@ class _ResidueField:
         return self._lift
 
     def _lift(self, x):
-        y = self._field(x)
+        y = self(x)
         if self.degree() == 1:
             return self._P._K(int(y))
         return sum((int(c) * self._root ** i for i, c in enumerate(y.list())), self._P._K(0))

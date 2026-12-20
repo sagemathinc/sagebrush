@@ -138,6 +138,10 @@ test("number fields: reduction, lifting and ideal CRT", () => {
   assert.equal(sage(`
 K=NumberField(x^2+5,'a'); a=K.gen(); P=K.prime_above(2); Q,R=K.primes_above(3)
 print(P.residue_field(),K.residue_field(Q),Q.residue_field()(a),Q.residue_field()(a).lift())
+for T in [Q,K.prime_above(11)]:
+ F=T.residue_field()
+ print(F(a).parent() is F,F(a).parent()==T.residue_field(),F==GF(F.cardinality()),F(1).parent() is F,F(a)^2==F(-5))
+print(Q.residue_field()==R.residue_field())
 try: print(Q.residue_field()(1/3))
 except Exception as e: print(type(e).__name__)
 print(Q.residue_field()((a+1)/3),Q.reduce(a),P.small_residue(a+2),K.ideal(3).small_residue(14+a))
@@ -150,6 +154,9 @@ for f in [x^2-5,x^3-19,x^4-2,x^6-2]:
   F=T.residue_field()
   print(F.cardinality(),all(F.lift_map()(F(b))-b in T and F(b*b)==F(b)^2 for b in K.integral_basis()))
 `), `Residue field of Fractional ideal (2, a + 1) Residue field of Fractional ideal (3, a + 1) 2 2
+True True False True True
+True True False True True
+False
 ZeroDivisionError
 1 a -1 a - 1
 -a -1
