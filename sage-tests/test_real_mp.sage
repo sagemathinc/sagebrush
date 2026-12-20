@@ -1,5 +1,5 @@
 # RealField(prec) (lib/_sage_real.py) at extreme magnitudes, against a real
-# Sage (/scratch/sage-oracle/sage/sage): correctly rounded integer powers,
+# Sage (the local Sage oracle): correctly rounded integer powers,
 # MPFR's exponent range (overflow to infinity, underflow to 0), printing,
 # comparison and functions of huge and tiny numbers, infinities, negated
 # literals.  Exceptions print their type.

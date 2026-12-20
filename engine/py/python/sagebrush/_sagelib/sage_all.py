@@ -442,6 +442,8 @@ def sage_eval(source, locals=None, cmds="", preparse=True):
 
 __all__.append("sage_eval")
 __all__.append("implicit_multiplication")
+from _sage_expr import LatexExpr
+__all__.append("LatexExpr")
 
 
 def VectorSpace(base, n):

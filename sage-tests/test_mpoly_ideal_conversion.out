@@ -1,0 +1,31 @@
+([y - x, y], [2.00000000000000], x)
+TypeError unable to convert non-constant polynomial x to Real Field with 53 bits of precision
+(x, y)
+TypeError unable to convert non-constant polynomial x to Real Field with 53 bits of precision
+TypeError cannot convert nonconstant polynomial
+([y - x, y], [2], x)
+TypeError unable to convert non-constant polynomial x to Algebraic Real Field
+(x, y)
+TypeError unable to convert non-constant polynomial x to Algebraic Real Field
+TypeError cannot convert nonconstant polynomial
+([y - x, y], [2], x)
+TypeError unable to convert non-constant polynomial x to Algebraic Field
+(x, y)
+TypeError unable to convert non-constant polynomial x to Algebraic Field
+TypeError cannot convert nonconstant polynomial
+([5], [x])
+TypeError Could not find a mapping of the passed element to this ring.
+4
+[x - 1, x + 536870922]
+TypeError Could not find a mapping of the passed element to this ring.
+TypeError Could not find a mapping of the passed element to this ring.
+[x - 1, x + 536870922]
+TypeError Could not find a mapping of the passed element to this ring.
+TypeError Could not find a mapping of the passed element to this ring.
+[x - 1, x]
+(y, y, False)
+(-x, -x, False)
+(-x, 0, True)
+(-x, 0, True)
+1/2
+(xyz, 8)
