@@ -1896,6 +1896,11 @@ class MPolynomial:
             sage: x,y = ZZ['x,y'].gens()
             sage: parent((5*x*y+1).subs(x=GF(5)(2)))
             Multivariate Polynomial Ring in x, y over Finite Field of size 5
+            sage: (y-x).subs(x=matrix(QQ, [[1]]))[0,0].quo_rem(2)
+            (1/2*y - 1/2, 0)
+            sage: t = CC['t,u'].gen()
+            sage: (t+1).subs({t:RR['r,s'].gen()}).base_ring()
+            Complex Field with 53 bits of precision
         """
         R = self._ring
         vals = list(R.gens())
@@ -2514,6 +2519,10 @@ def _mul(a, b, dom):
     return d
 
 
+def _matrix_argument(x):
+    return callable(getattr(x, "nrows", None)) and callable(getattr(x, "ncols", None))
+
+
 def _evaluation_point(B, x, substitution=False):
     """Extend a polynomial or matrix argument to the common base.
 
@@ -2522,7 +2531,7 @@ def _evaluation_point(B, x, substitution=False):
     """
     poly = isinstance(x, MPolynomial) or type(x).__name__ in (
         "Polynomial", "Polynomial_ff", "Polynomial_nf", "PolynomialInexact")
-    matrix = callable(getattr(x, "nrows", None)) and callable(getattr(x, "ncols", None))
+    matrix = _matrix_argument(x)
     if poly or matrix:
         A = x.base_ring()
     else:
@@ -2532,9 +2541,16 @@ def _evaluation_point(B, x, substitution=False):
         A = x.parent()
     if A is B or B is _sa().ZZ or not _ring_kind(B) or not _ring_kind(A):
         return x
-    # Multivariate subs also accepts rational polynomials whose
-    # coefficients have denominators invertible in the field.
-    reduce = substitution and poly and A is _sa().QQ and _ring_kind(B) in ("mod", "ff") and B.is_field()
+    if (isinstance(x, MPolynomial) and _ring_kind(A) in ("real", "complex")
+            and _ring_kind(B) in ("real", "complex")):
+        # The coefficients of f act as scalars on the argument polynomial.
+        from _sage_rpoly import _info, _meet_scalar
+        C = _meet_scalar(A, _info(B))
+        return x if C is A else x.parent().change_ring(C)(x)
+    # Multivariate subs also accepts rational polynomials and matrices
+    # whose denominators are invertible in the field.
+    reduce = (substitution and (poly or matrix) and A is _sa().QQ
+              and _ring_kind(B) in ("mod", "ff") and B.is_field())
     if not reduce:
         try:
             if _base_coerces(B, A):
@@ -2586,7 +2602,10 @@ def _evaluate(f, vals, substitution=False):
     embed = None
     for i in used:
         v = vals[i]
-        if isinstance(v, MPolynomial) or type(v).__name__ in ("Polynomial", "Polynomial_ff"):
+        matrix = _matrix_argument(v)
+        if matrix:
+            A = v.base_ring()
+        elif isinstance(v, MPolynomial) or type(v).__name__ in ("Polynomial", "Polynomial_ff"):
             if R._base is not _sa().ZZ or v.base_ring() is R._base:
                 continue
             A = v.base_ring()
@@ -2594,10 +2613,17 @@ def _evaluate(f, vals, substitution=False):
             A = _sa().parent(v)
         if _ring_kind(A) and A is not B:
             if _ring_kind(A) in ("real", "complex") and _ring_kind(B) in ("real", "complex"):
-                from _sage_rpoly import _meet_rings
-                B = _meet_rings(B, A)
+                from _sage_rpoly import _field, _info, _meet_rings
+                if matrix:
+                    # Polynomial entries use a double field only when
+                    # both the matrix and the polynomial do.
+                    ad, ac, ap = _info(A)
+                    bd, bc, bp = _info(B)
+                    B = _field(ad and bd, ac or bc, min(ap, bp))
+                else:
+                    B = _meet_rings(B, A)
                 continue
-            if _ring_kind(A) == "nf" and _ring_kind(B) in ("real", "complex"):
+            if not matrix and _ring_kind(A) == "nf" and _ring_kind(B) in ("real", "complex"):
                 from _sage_rpoly import _quadratic_embedding
                 convert = _quadratic_embedding(A, B)
                 if convert is not None:
@@ -2628,7 +2654,7 @@ def _evaluate(f, vals, substitution=False):
     if P is not None:
         for i in used:
             v = vals[i]
-            if callable(getattr(v, "nrows", None)) and callable(getattr(v, "ncols", None)):
+            if _matrix_argument(v):
                 from _sage_ffmat import FFMatrix
                 _admit_conversion(v.nrows()*v.ncols(), P)
                 vals[i] = FFMatrix(P, v.rows(), v.ncols())

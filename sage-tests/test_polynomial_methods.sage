@@ -332,3 +332,41 @@ def incompatible_product():
     i,j = GF(5)['i,j'].gens()
     return (i*j).subs({i:QQ['i'].gen()+1})
 check("prime mixed product", lambda: error_type(incompatible_product))
+
+# Matrix entries and surviving generators share a coefficient ring.
+def matrix_quotient():
+    g = (jy-jx).subs({jx:matrix(QQ,[[1,2],[3,4]])})
+    return parent(g), g, g[0,0].quo_rem(2)
+check("rational matrix quotient", matrix_quotient)
+check("rational matrix unit", lambda: image((jy-jx).subs(jx=matrix(QQ,[[1]]))))
+check("rational scalar quotient", lambda: (jy-jx).subs(jx=QQ(1)).quo_rem(2))
+check("prime matrix", lambda: image((jy-jx)(matrix(GF(5),[[2]]),jy)))
+check("real matrix", lambda: image((jy-jx).subs(jx=matrix(RR,[[1/2]]))))
+check("complex matrix", lambda: image((jy+jx).subs({jx:matrix(CC,[[CC(0,1)]])})))
+def reduced_matrix():
+    x,y = GF(5)['x,y'].gens()
+    return image((y-x).subs(x=matrix(QQ,[[1/2]])))
+check("reduced matrix", reduced_matrix)
+def mixed_matrix():
+    x,y = RealField(100)['x,y'].gens()
+    return image((y+x)(matrix(CDF,[[1]]),y))
+check("mixed precision matrix", mixed_matrix)
+
+# Inexact coefficients act on the replacement even when they are units.
+def complex_image():
+    t = CC['t'].gen()
+    r,s = RR['r,s'].gens()
+    g = (t+1).subs({t:r+s})
+    return parent(g), g, g.parent()(CC(0,1))
+check("complex over real", complex_image)
+def inexact_image(A, B):
+    t = A['t'].gen()
+    r,s = B['r,s'].gens()
+    return image((t+1).subs(t=r+s))
+check("double complex over real", lambda: inexact_image(CDF,RDF))
+check("real over double complex", lambda: inexact_image(RR,CDF))
+check("complex over high real", lambda: inexact_image(ComplexField(100),RealField(100)))
+check("lower precision", lambda: inexact_image(RR,RealField(100)))
+check("higher precision", lambda: inexact_image(RealField(100),RR))
+check("double over high real", lambda: inexact_image(RDF,RealField(100)))
+check("real over complex", lambda: image((RR['t'].gen()+1)(CC['r,s'].gen())))
