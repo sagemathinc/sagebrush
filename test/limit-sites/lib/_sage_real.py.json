@@ -154,6 +154,11 @@
   "owner": "real/complex arithmetic",
   "reason": "Defer an unavailable real summand until the domain check has determined whether its value is needed."
  },
+ "lib/_sage_real.py :: _ev :: if name == \"max\" and not cx: #0": {
+  "class": "none",
+  "owner": "Sage numerics",
+  "reason": "Symbolic maximum evaluation."
+ },
  "lib/_sage_real.py :: _log_abs_cr :: raise NotImplementedError(\"log|z| correctly rounded to %d bits is not decided in sagebrush yet\" % R._prec) #0": {
   "class": "coverage",
   "owner": "sage kernel",
