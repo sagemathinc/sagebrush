@@ -2287,10 +2287,10 @@ def EisensteinForms(group=1, weight=2, base_ring=None):
 
 
 def _form_slice(f, sl):
-    # An explicit stop requests the expansion through that exponent.
-    # Apply the slice to the padded coefficients (also for negative starts).
+    # Include the stop exponent when determining the last nonzero term.
+    # Negative bounds and strides are relative to this unpadded list.
     prec = None if sl.stop is None else sl.stop + 1
-    return f.q_expansion(prec).padded_list()[sl]
+    return f.q_expansion(prec).list()[sl]
 
 
 class ModularFormElement:

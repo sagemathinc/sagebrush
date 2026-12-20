@@ -82,6 +82,36 @@ def check_indices():
 
 
 
+def check_slices():
+    # Sage 10.10 slices through the last nonzero term at the requested precision.
+    from sagebrush.sage import EisensteinForms, Newforms, ZZ
+    for f in (CuspForms(14, 2).gen(0), Newforms(14)[0]):
+        assert f[:] == [0, 1, -1, -2, 1]
+        assert f[3:] == f[-2:5] == [-2, 1]
+        assert f[-1:] == [1] and f[5:] == []
+        assert f[::-1] == [1, -2, -1, 1, 0]
+        assert f[::-2] == [1, -1, 0]
+        assert (f.qexp(15)[11], f[3:]) == (0, [-2, 1])
+        assert f[ZZ(-1)] == 0 and f[ZZ(5)] == 0
+        raises(ValueError, lambda: f[:-2])
+        raises(ValueError, lambda: f[1:5:0])
+    for f in (CuspForms(27, 2).gen(0), Newforms(27)[0]):
+        assert f[:3] == f[-2:3] == [0, 1]
+        assert f[:4] == [0, 1, 0, 0]
+        assert f[5:] == []
+        assert f[3:9] == [0, -2, 0, 0, -1]
+        assert f[1:9:3] == [1, -2, -1]
+    assert Newforms(ZZ(14))[ZZ(0)][-ZZ(2):ZZ(5)] == [-2, 1]
+    assert CuspForms(ZZ(27), ZZ(2)).gen(ZZ(0))[:ZZ(3)] == [0, 1]
+    for z in (ModularForms(7, 2)(0), CuspForms(14, 2)(0)):
+        assert z[:5] == z[:] == z[1:3] == z[::-1] == []
+        assert z[9] == 0
+    f = Newforms(23, names="a")[0]
+    assert str(f[::ZZ(-2)]) == "[2*a0, -2*a0 - 1, 1]"
+    e = EisensteinForms(5, 4).eisenstein_series()[1]
+    assert str(e[:4]) == "[1/240]" and str(e[:9:2]) == "[1/240, 0, 0]"
+
+
 def check_series():
     from sagebrush.sage import (EisensteinForms, GF, ZZ, delta_qexp, eisenstein_series_qexp,
                                 victor_miller_basis)
@@ -177,6 +207,7 @@ def main():
     check_eigenfields()
     check_series()
     check_indices()
+    check_slices()
     checked = 0
     for r in DATA["spaces"]:
         N, k, prec = r["N"], r["k"], r["prec"]
