@@ -116,17 +116,19 @@ def _admit(name, work, cols):
                                   % (name, total, count, _WORK_MAX))
 
 
-def _ufunc(name, nin, real, cplx=None, work=None, finish=None):
+def _ufunc(name, nin, real, cplx=None, work=None, finish=None, label=None):
     """A SciPy-like ufunc from scalar functions real(*floats) and cplx(*complexes);
-    work(*floats) -> (terms, reason) declares a real loop's variable work."""
+    work(*floats) -> (terms, reason) declares a real loop's variable work.
+    label, when given, is the public name its errors use (the ufunc's own name is SciPy's internal one)."""
+    shown = label or name
 
     def f(*args, **kw):
         subok = np._check_subok(kw.pop("subok", True))
         if kw:
-            raise NotImplementedError("scipy.special.%s: keyword arguments (%s) are not supported in Sagebrush" % (name, ", ".join(sorted(kw))))
+            raise NotImplementedError("scipy.special.%s: keyword arguments (%s) are not supported in Sagebrush" % (shown, ", ".join(sorted(kw))))
         if len(args) != nin:
-            raise TypeError("%s() takes from %d to %d positional arguments but %d were given" % (name, nin, nin + 1, len(args)))
-        c, arrs = _loop(name, args, cplx is not None)
+            raise TypeError("%s() takes from %d to %d positional arguments but %d were given" % (shown, nin, nin + 1, len(args)))
+        c, arrs = _loop(shown, args, cplx is not None)
         b = np.broadcast_arrays(*arrs)
         shape = b[0].shape
         is_c = c in "FD"
@@ -134,7 +136,7 @@ def _ufunc(name, nin, real, cplx=None, work=None, finish=None):
         conv = complex if is_c else float
         cols = [x.astype("D" if is_c else "d").ravel().tolist() for x in b]
         if work is not None and not is_c:
-            _admit(name, work, cols)
+            _admit(shown, work, cols)
         out = []
         for vals in (zip(*cols) if cols else ()):
             if work is not None:
@@ -358,7 +360,7 @@ def _hurwitz(x, q):
 
 
 _zeta_1 = _ufunc("_riemann_zeta", 1, _guard("zeta", _zeta1, pole=lambda x: _INF),
-                 _guard("zeta", lambda z: complex(_S.zeta(z)), pole=lambda z: complex(_INF, 0)))
+                 _guard("zeta", lambda z: complex(_S.zeta(z)), pole=lambda z: complex(_INF, 0)), label="zeta")
 def _hurwitz_work(x, q):
     # (the head sum's terms, exactly as _hurwitz takes them; 0 where it
     # returns without the loop.  A non-finite x or q never reaches the loop:
@@ -371,7 +373,7 @@ def _hurwitz_work(x, q):
     return int(_math.floor(-q)) + 1, "a q at or below -%d (its head sum's work)" % _WORK_MAX
 
 
-_zeta_2 = _ufunc("_zeta", 2, _guard("zeta", _hurwitz, pole=lambda x, q: _INF), work=_hurwitz_work)
+_zeta_2 = _ufunc("_zeta", 2, _guard("zeta", _hurwitz, pole=lambda x, q: _INF), work=_hurwitz_work, label="zeta")
 
 
 def zeta(x, q=None, out=None):
