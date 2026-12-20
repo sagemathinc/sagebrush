@@ -281,6 +281,14 @@ def _binop(name, rev=False):
     pyop = _PYOPS.get(name)
 
     def f(self, other):
+        # Neither operand supplies // or % here. Name both NumPy types
+        # as Python does when the reflected operator also declines.
+        if name in _NO_COMPLEX_LOOP and isinstance(other, flatiter) and type(self) in (complex64, complex128):
+            a, b = "numpy." + type(self).__name__, "numpy.flatiter"
+            if rev:
+                a, b = b, a
+            op = "//" if name == "floor_divide" else "%"
+            raise TypeError(f"unsupported operand type(s) for {op}: '{a}' and '{b}'")
         if not isinstance(other, (int, float, complex, ndarray, generic, flatiter)):
             # (a complex scalar's // and %: NumPy declines them, so Python's TypeError names the scalar's own type,
             # np.complex64(0) // None)
@@ -1910,10 +1918,11 @@ class ufunc:
         self.nout = 1
         self._op = op or name
         self.identity = identity
-        # (a call with only its operands goes straight to the loop: what __call__ does first then is a no-op for it,
-        # but for the ops _bool_loop changes, #4191)
-        self._plain = self._op not in ("square", "conjugate", "positive", "sign", "left_shift", "right_shift",
-                                       "floor_divide", "remainder")
+        # Bare calls can skip loop selection except for complex ordering
+        # and the operations whose boolean inputs need conversion.
+        self._ordering = self._op in ("less", "less_equal", "greater", "greater_equal")
+        self._plain = not self._ordering and self._op not in (
+            "square", "conjugate", "positive", "sign", "left_shift", "right_shift", "floor_divide", "remainder")
 
     def __repr__(self):
         return "<ufunc '%s'>" % self.__name__
@@ -1952,9 +1961,10 @@ class ufunc:
         # The loop selectors and masked calls need the array's shape and dtype.
         if _builtins.any(isinstance(x, flatiter) for x in args):
             args = tuple(asarray(x) if isinstance(x, flatiter) else x for x in args)
-            if dtype is None and signature is None and self._op in _LOOP_CMP and _builtins.any(
-                    isinstance(x, ndarray) and x.dtype.kind == "c" for x in args):
-                dtype = bool_
+        # Complex orderings use the loop that reports invalid only in active lanes.
+        if self._ordering and dtype is None and signature is None and _builtins.any(
+                isinstance(x, complex) or isinstance(x, ndarray) and x.dtype.kind == "c" for x in args):
+            dtype = bool_
         if casting not in _CASTINGS:
             raise ValueError("casting must be one of 'no', 'equiv', 'safe', 'same_kind', 'unsafe' (got %r)" % (casting,))
         scalars = not _builtins.any(isinstance(x, ndarray) for x in args)

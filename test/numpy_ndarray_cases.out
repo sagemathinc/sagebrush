@@ -209,3 +209,63 @@ flat unary TypeError "bad operand type for unary -: 'numpy.flatiter'"
 flat invert float TypeError "ufunc 'invert' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''"
 flat out TypeError 'return arrays must be of ArrayType'
 flat string order UFuncTypeError "ufunc 'less' did not contain a loop with signature matching types (<class 'numpy.dtypes.Int64DType'>, <class 'numpy.dtypes.StrDType'>) -> None"
+flat weak c8 0.1 ([True, False, False], '<c8', [(0.8999999761581421+0j), 0j, 0j], [0j, (0.10000000149011612+0j), (0.10000000149011612+0j)])
+flat weak c8 0.1j ([True, False, False], '<c8', [(1-0.10000000149011612j), 0j, 0j], [0j, 0.10000000149011612j, 0.10000000149011612j])
+flat weak c8 (1+0.1j) ([True, False, False], '<c8', [-0.10000000149011612j, 0j, 0j], [0j, (1+0.10000000149011612j), (1+0.10000000149011612j)])
+flat weak f4 0.1 ([True, False, False], '<f4', [0.8999999761581421, 0.0, 0.0], [0.0, 0.10000000149011612, 0.10000000149011612])
+flat weak order [[False, True], [True, False], [True, False], [True, True], [False, False], [False, True]]
+flat complex order [False, False]
+flat strong scalar ([[False, False], [True, True], [True, False], [True, False], [False, True], [False, True]], '<c16', [(0.1-0.10000000149011612j), (-1.4901161138336505e-09+0j)])
+flat strong 0d ([[False, False], [True, True], [True, False], [True, False], [False, True], [False, True]], '<c16', [(0.1-0.10000000149011612j), (-1.4901161138336505e-09+0j)])
+flat strong vector ([[False, False], [True, True], [True, False], [True, False], [False, True], [False, True]], '<c16', [(0.1-0.10000000149011612j), (-1.4901161138336505e-09+0j)])
+flat weak int ([True], [0j])
+flat compare i1 -129 [[False, False], [True, True], [False, False], [False, False], [True, True], [True, True]]
+flat add i1 -129 OverflowError 'Python integer -129 out of bounds for int8'
+flat operator i1 -129 TypeError "unsupported operand type(s) for +: 'numpy.flatiter' and 'int'"
+flat compare i1 128 [[False, False], [True, True], [True, True], [True, True], [False, False], [False, False]]
+flat add i1 128 OverflowError 'Python integer 128 out of bounds for int8'
+flat operator i1 128 TypeError "unsupported operand type(s) for +: 'numpy.flatiter' and 'int'"
+flat compare u1 -1 [[False, False], [True, True], [False, False], [False, False], [True, True], [True, True]]
+flat add u1 -1 OverflowError 'Python integer -1 out of bounds for uint8'
+flat operator u1 -1 TypeError "unsupported operand type(s) for +: 'numpy.flatiter' and 'int'"
+flat compare u1 256 [[False, False], [True, True], [True, True], [True, True], [False, False], [False, False]]
+flat add u1 256 OverflowError 'Python integer 256 out of bounds for uint8'
+flat operator u1 256 TypeError "unsupported operand type(s) for +: 'numpy.flatiter' and 'int'"
+flat swapped uint64 [[False, False], [True, True], [False, False], [False, False], [True, True], [True, True]]
+flat bool power ('<i8', [1, 0])
+flat bool square TypeError "unsupported operand type(s) for ** or pow(): 'numpy.flatiter' and 'int'"
+flat complex product [(0.29000000000000004+0.31j)]
+flat complex floor TypeError "unsupported operand type(s) for //: 'numpy.flatiter' and 'numpy.complex64'"
+flat reflected remainder TypeError "unsupported operand type(s) for %: 'numpy.complex128' and 'numpy.flatiter'"
+flat complex remainder TypeError "ufunc 'remainder' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''"
+flat zero remainder '000000000000f8ff'
+array weak c8 0.1 ([True, False, False], '<c8', [(0.8999999761581421+0j), 0j, 0j], [0j, (0.10000000149011612+0j), (0.10000000149011612+0j)])
+array weak c8 0.1j ([True, False, False], '<c8', [(1-0.10000000149011612j), 0j, 0j], [0j, 0.10000000149011612j, 0.10000000149011612j])
+array weak c8 (1+0.1j) ([True, False, False], '<c8', [-0.10000000149011612j, 0j, 0j], [0j, (1+0.10000000149011612j), (1+0.10000000149011612j)])
+array weak f4 0.1 ([True, False, False], '<f4', [0.8999999761581421, 0.0, 0.0], [0.0, 0.10000000149011612, 0.10000000149011612])
+array weak order [[False, True], [True, False], [True, False], [True, True], [False, False], [False, True]]
+array complex order [False, False]
+array strong scalar ([[False, False], [True, True], [True, False], [True, False], [False, True], [False, True]], '<c16', [(0.1-0.10000000149011612j), (-1.4901161138336505e-09+0j)])
+array strong 0d ([[False, False], [True, True], [True, False], [True, False], [False, True], [False, True]], '<c16', [(0.1-0.10000000149011612j), (-1.4901161138336505e-09+0j)])
+array strong vector ([[False, False], [True, True], [True, False], [True, False], [False, True], [False, True]], '<c16', [(0.1-0.10000000149011612j), (-1.4901161138336505e-09+0j)])
+array weak int ([True], [0j])
+array compare i1 -129 [[False, False], [True, True], [False, False], [False, False], [True, True], [True, True]]
+array add i1 -129 OverflowError 'Python integer -129 out of bounds for int8'
+array operator i1 -129 OverflowError 'Python integer -129 out of bounds for int8'
+array compare i1 128 [[False, False], [True, True], [True, True], [True, True], [False, False], [False, False]]
+array add i1 128 OverflowError 'Python integer 128 out of bounds for int8'
+array operator i1 128 OverflowError 'Python integer 128 out of bounds for int8'
+array compare u1 -1 [[False, False], [True, True], [False, False], [False, False], [True, True], [True, True]]
+array add u1 -1 OverflowError 'Python integer -1 out of bounds for uint8'
+array operator u1 -1 OverflowError 'Python integer -1 out of bounds for uint8'
+array compare u1 256 [[False, False], [True, True], [True, True], [True, True], [False, False], [False, False]]
+array add u1 256 OverflowError 'Python integer 256 out of bounds for uint8'
+array operator u1 256 OverflowError 'Python integer 256 out of bounds for uint8'
+array swapped uint64 [[False, False], [True, True], [False, False], [False, False], [True, True], [True, True]]
+array bool power ('<i8', [1, 0])
+array bool square '|i1'
+array complex product [(0.29000000000000004+0.31j)]
+array complex floor TypeError "ufunc 'floor_divide' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''"
+array reflected remainder TypeError "ufunc 'remainder' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''"
+array complex remainder TypeError "ufunc 'remainder' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''"
+array zero remainder '000000000000f8ff'

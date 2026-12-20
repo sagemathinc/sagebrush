@@ -2847,7 +2847,7 @@ type CBin = (ar: number, ai: number, br: number, bi: number) => [number, number]
 // npy_divmod).  (C's `if (mod)` is true for a nan, which JS's is not: the
 // tests are `!== 0`, so an infinite or nan operand gives nan, not 0.)
 function fdivmod(a: number, b: number): [number, number] {
-  if (b === 0) return [a / b, NaN];
+  if (b === 0) return [a / b, a % b];
   let mod = a % b;
   let div = (a - mod) / b;
   if (mod !== 0) {
@@ -2980,11 +2980,11 @@ function complexLayout(out: NDArray, strides: number[][], call: ComplexLoop) {
   return [shape, ...strides].map(st => axes.map(d => st[d]));
 }
 
-function simdComplex64(src: number[], dst: number): boolean {
+function simdComplex(dt: DType, src: number[], dst: number): boolean {
   // AVX2 loadable_stride_f32 divides the byte stride by sizeof(float)
   // (unsigned) and checks INT_MAX / 8. Negative loads fail that check.
   // Stores have no such bound. Square needs a contiguous load or store.
-  if (src.some(s => s < 0 || 2 * s > 0x7fffffff / 8)) return false;
+  if (dt === D.complex64 && src.some(s => s < 0 || 2 * s > 0x7fffffff / 8)) return false;
   return src.length === 2 ? dst !== 0 : src[0] === 1 || dst === 1;
 }
 
@@ -3026,7 +3026,7 @@ function complexOverlap(a: NDArray, b: NDArray): "same" | "copy" | "span" | "shi
   return "copy";
 }
 
-function fusedComplex64(inputs: NDArray[], call: ComplexLoop): boolean | Uint8Array {
+function fusedComplex(dt: DType, inputs: NDArray[], call: ComplexLoop): boolean | Uint8Array {
   if (call.scalar) return false;
   if (call.sources?.every(a => a instanceof NDArray)) inputs = call.sources;
   const out = call.target ?? null;
@@ -3043,7 +3043,7 @@ function fusedComplex64(inputs: NDArray[], call: ComplexLoop): boolean | Uint8Ar
     }
   }
   if (shape.includes(0)) return false;
-  const cast = ops.map(a => a.dt !== D.complex64 || a.unaligned);
+  const cast = ops.map(a => a.dt !== dt || a.unaligned);
   const overlap = out ? inputs.map(a => complexOverlap(a, out)) : [];
   // A where= mask always takes the iterator, whose COPY_IF_OVERLAP copies
   // an output sharing an element with an input, even a safe forward shift.
@@ -3070,8 +3070,8 @@ function fusedComplex64(inputs: NDArray[], call: ComplexLoop): boolean | Uint8Ar
         order = flags;
         return true;
       })) {
-    return simdComplex64(inputs.map((a, i) => a.ndim === 0 ? 0 : a.ndim === 1 && !cast[i] ? a.strides[0] : 1),
-                         out?.ndim === 1 ? out.strides[0] : 1);
+    const steps = inputs.map((a, i) => a.ndim === 0 ? 0 : a.ndim === 1 && !cast[i] ? a.strides[0] : 1);
+    return simdComplex(dt, steps, out?.ndim === 1 ? out.strides[0] : 1);
   }
 
   const strides = ops.map((a, i) => {
@@ -3132,7 +3132,7 @@ function fusedComplex64(inputs: NDArray[], call: ComplexLoop): boolean | Uint8Ar
       for (let i = 0; i < steps.length; i++) if (buffered[i]) steps[i] = 1;
     }
   }
-  const fused = simdComplex64(steps.slice(0, inputs.length), steps[inputs.length]);
+  const fused = simdComplex(dt, steps.slice(0, inputs.length), steps[inputs.length]);
   return fused && runs ? maskedRuns(inputs, overlap, out!, mask!, shape[0]) : fused;
 }
 
@@ -3146,7 +3146,7 @@ function maskedRuns(inputs: NDArray[], overlap: (string | null)[], out: NDArray,
     const p = at(x, k), q = at(x, e);
     return [Math.min(p, q), Math.max(p, q) + x.dt.itemsize - 1];
   };
-  admitWork(n, "complex64 masked runs");
+  admitWork(n, "complex masked runs");
   const lanes = new Uint8Array(n);
   for (let k = 0; k < n;) {
     if (!md[mo + k * ms]) {
@@ -3203,14 +3203,17 @@ const cmulFused32 = (ar: number, ai: number, br: number, bi: number): [number, n
   [fusedSum32(ar * br, -f32(ai * bi)), fusedSum32(ar * bi, f32(ai * br))];
 // One kernel for multiply and square, including the array ** 2 shortcut.
 // In a masked, interleaved view the choice can differ from run to run.
-function c64MultiplyKernel(inputs: NDArray[], call: ComplexLoop): CBin {
-  const fused = fusedComplex64(inputs, call);
+function complexMultiplyKernel(dt: DType, inputs: NDArray[], call: ComplexLoop): CBin {
+  const fused = fusedComplex(dt, inputs, call);
+  const plain = dt === D.complex64 ? cmul32 : cmul;
+  const simd: CBin = dt === D.complex64 ? cmulFused32
+    : (ar, ai, br, bi) => [fma64(ar, br, -(ai * bi)), fma64(ar, bi, ai * br)];
   // The 1-D loop visits every lane in logical order, including those
   // subsequently discarded by where=. Keep the cursor local to this call.
   let lane = 0;
-  const mul: CBin = typeof fused === "boolean" ? (fused ? cmulFused32 : cmul32)
-    : (ar, ai, br, bi) => (fused[lane++] ? cmulFused32 : cmul32)(ar, ai, br, bi);
-  return (ar, ai, br, bi) => mul(f32(ar), f32(ai), f32(br), f32(bi));
+  const mul: CBin = typeof fused === "boolean" ? (fused ? simd : plain)
+    : (ar, ai, br, bi) => (fused[lane++] ? simd : plain)(ar, ai, br, bi);
+  return dt === D.complex128 ? mul : (ar, ai, br, bi) => mul(f32(ar), f32(ai), f32(br), f32(bi));
 }
 // a ** b as NumPy's npy_cpow (npymath/npy_math_complex.c.src): 0 ** b is 0
 // for b with a positive real part, else NaN; an integer exponent below 100
@@ -3677,13 +3680,6 @@ function ipow(x: number, y: number): number {
   return r;
 }
 
-// A 0-d operand as float32 (its value rounded to the float32 nearest)
-function asType32(x: NDArray): NDArray {
-  const r = empty([], D.float32);
-  r.data[0] = Math.fround(Number(x.data[x.offset]));
-  return r;
-}
-
 function operand(x: any): { arr: NDArray; weak: Weak | null } {
   if (x instanceof NDArray) return { arr: x, weak: null };
   if (x instanceof ObjArray) objRefuse();
@@ -3810,8 +3806,9 @@ export function binary(op: string, x: any, y: any, out: NDArray | null = null, t
   const A = operand(x), B = operand(y);
   let ct = resultType(A, B); // type the computation runs in
   if (spec.noBool && ct.kind === "b") raise(T.TypeError, `numpy boolean ${op}, the \`-\` operator, is not supported, use the bitwise_xor, the \`^\` operator, or the logical_xor function instead.`);
-  if (op.startsWith("bitwise") || op.endsWith("_shift")) {
-    if (ct.kind === "f" || ct.kind === "c") raise(T.TypeError, `ufunc '${op}' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''`);
+  if (((op.startsWith("bitwise") || op.endsWith("_shift")) && (ct.kind === "f" || ct.cplx)) ||
+      (ct.cplx && (op === "floor_divide" || op === "remainder"))) {
+    raise(T.TypeError, `ufunc '${op}' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''`);
   }
   // (a Python int past what a double or int64 holds, against an integer
   // array: compared exactly; in arithmetic with a float, NumPy's error)
@@ -3823,7 +3820,7 @@ export function binary(op: string, x: any, y: any, out: NDArray | null = null, t
       const big = w.big ?? BigInt(w.v), dt = o.arr.dt;
       const beyond64 = big < I64MIN || big > I64MAX;
       const rg = RANGE[dt.name];
-      const outside = dt.kind !== "b" && (dt === D.uint64 ? big < 0n || big > U64MAX : rg ? big < BigInt(rg[0]) || big > BigInt(rg[1]) : beyond64);
+      const outside = dt.kind !== "b" && (dt.name === "uint64" ? big < 0n || big > U64MAX : rg ? big < BigInt(rg[0]) || big > BigInt(rg[1]) : beyond64);
       if (outside || (dt.kind === "b" && !beyond64 && w.inexact) || (dt.kind !== "b" && w.inexact)) return bigCompare(op, A, B, big);
     }
   }
@@ -3846,10 +3843,11 @@ export function binary(op: string, x: any, y: any, out: NDArray | null = null, t
   // loop, int8)
   if ((op === "power" || op === "left_shift" || op === "right_shift" || op === "floor_divide" || op === "remainder") && ct.kind === "b") ct = D.int8;
   const rt = spec.out === "bool" ? D.bool : ct;
-  // (a Python scalar takes a float32 loop's type before the loop runs, as NumPy casts it: 0.1 is the float32
-  // nearest 0.1, so a float32 array times 0.1 rounds each product of two float32 values, and a comparison
-  // with 0.1 compares float32 values)
-  if (ct === D.float32) for (const W of [A, B]) if (W.weak && W.arr.dt !== D.float32) W.arr = asType32(W.arr);
+  // Cast weak operands before computing, including both components of a
+  // complex scalar. Rounding only the result would even change equality.
+  if (ct === D.float32 || ct === D.complex64) {
+    for (const w of [A, B]) if (w.weak && w.arr.dt !== ct) w.arr = copy(w.arr, ct);
+  }
   const a = A.arr, b = B.arr;
   const kop = op === "power" ? powerExponent(ct, b) : op === "multiply" && (ct === D.int32 || ct === D.uint32) ? "multiply imul" : op; // the kernel
   const shape = broadcastShapes(a.shape, b.shape);
@@ -3884,14 +3882,14 @@ export function binary(op: string, x: any, y: any, out: NDArray | null = null, t
   const contigOut = res.isC() && oo === 0;
   if (ct.cplx) {
     if (rt === D.complex64 && !shape.length && !out) computed64.add(res);
-    // Scalar operators use step-rounded arithmetic. Explicit multiply
-    // resolves a ufunc loop even when both operands are scalars.
+    // Scalar operators use step-rounded arithmetic. Complex128 vector
+    // products use the same fused loop selection as complex64 arrays.
     // (complex64 division as NumPy's CFLOAT divide loop, in float32, each operand cast to complex64 first)
     // (and its powers as its scalar math's, C32's: an integer exponent's products and quotient each operation in
     // float, the rest cpow's single; NumPy 2.5.1's complex64 power loop and scalar power agreed bit for bit on 20,000
     // bases with |z| from 1e-41 to 1e30 and eleven integer exponents; 1e-40 to the power -1 is inf+nanj in both)
     const fc = ct === D.complex64 && op === "true_divide" ? (p: number, q: number, u: number, v: number) => cdiv32(f32(p), f32(q), f32(u), f32(v))
-      : ct === D.complex64 && op === "multiply" ? c64MultiplyKernel([a, b], {
+      : op === "multiply" && (ct === D.complex64 || shape.length === 1) ? complexMultiplyKernel(ct, [a, b], {
           ...call, scalar: !call.ufunc && !shape.length && scalar64(x) && scalar64(y),
         })
       : ct === D.complex64 && op === "power" ? (p: number, q: number, u: number, v: number) => C32.power(f32(p), f32(q), f32(u), f32(v))
@@ -4238,7 +4236,7 @@ function unaryRaw(op: string, x: any, call: ComplexLoop = {}): any {
   if (spec.out === "bool") rt = D.bool;
   else if (a.dt.cplx) rt = a.dt;
   else if (spec.float && (a.dt.isInt || a.dt.kind === "b")) rt = floatFor(op, a.dt);
-  else if (op === "reciprocal" && a.dt.kind === "b") rt = D.int8;
+  else if ((op === "reciprocal" || op === "square") && a.dt.kind === "b") rt = D.int8;
   else rt = a.dt;
   rt = D[rt.name] ?? rt;
   if (spec.float && (a.dt === D.int64 || a.dt === D.uint64 || a.dt === D.int32 || a.dt === D.uint32)) rt = D.float64;
@@ -4246,7 +4244,7 @@ function unaryRaw(op: string, x: any, call: ComplexLoop = {}): any {
   const od = out.data, ad = a.data;
   if (a.dt.cplx) {
     if (rt === D.complex64 && !a.ndim) computed64.add(out);
-    const square = a.dt === D.complex64 && op === "square" ? c64MultiplyKernel([a], call) : null;
+    const square = a.dt === D.complex64 && op === "square" ? complexMultiplyKernel(a.dt, [a], call) : null;
     const fc = square ? (re: number, im: number) => square(re, im, re, im)
       : (a.dt === D.complex64 && spec.c32) || spec.c;
     if (!fc) return raise(T.TypeError, `ufunc '${op}' not supported for complex input`);
@@ -8683,12 +8681,11 @@ newBuiltinModule("_numpy", (m) => {
   M("__divmod__", (a: NDArray, o: any) => tuple([binary("floor_divide", a, o), binary("remainder", a, o)]));
   M("__rdivmod__", (a: NDArray, o: any) => isOperand(o) ? tuple([binary("floor_divide", o, a), binary("remainder", o, a)]) : NotImplemented);
   const CMPS: [string, string][] = [["eq", "equal"], ["ne", "not_equal"], ["lt", "less"], ["le", "less_equal"], ["gt", "greater"], ["ge", "greater_equal"]];
-  // Comparisons use the full C-order array even after next(). Arithmetic
-  // instead requires a NumPy operand to supply the (reflected) operator.
-  function flatCompare(op: string, f: FlatIter, o: any, flip = false, ufunc = false) {
-    const a = f.array();
+  // Flatiter compares its full array, even after next(). Arithmetic
+  // still requires a NumPy operand to supply the (reflected) operator.
+  function arrayCompare(op: string, a: NDArray, o: any, flip = false, ufunc = false) {
     if (o instanceof FlatIter) o = o.array();
-    if (!anyArray(o) && pyScalar(o) === null) o = fromPy(o, null, undefined, true);
+    else if (!anyArray(o) && pyScalar(o) === null) o = fromPy(o, null, undefined, true);
     if (isO(o)) return objCompareOut(op, o, a, !flip);
     if (isS(o)) {
       if (!ufunc && (op === "equal" || op === "not_equal")) return strCompareOut(op, o, a);
@@ -8698,19 +8695,19 @@ newBuiltinModule("_numpy", (m) => {
         `ufunc '${op}' did not contain a loop with signature matching types (${types.join(", ")}) -> None`);
     }
     // Select the existing complex comparison loop, including its invalid
-    // signal for unordered pairs. Both arguments are now free of flatiters.
-    if (op !== "equal" && op !== "not_equal" && (a.dt.cplx || (o instanceof NDArray ? o.dt.cplx : pyScalar(o)?.kind === "c")))
+    // signal for unordered pairs.
+    if (!ufunc && op !== "equal" && op !== "not_equal" && (a.dt.cplx || (o instanceof NDArray ? o.dt.cplx : pyScalar(o)?.kind === "c")))
       return Obj.callKw(Obj.getattr(Obj.hooks.importModule("numpy"), op), flip ? [o, a] : [a, o], ["dtype"], [D.bool]);
     return flip ? binary(op, o, a) : binary(op, a, o);
   }
   for (const [py, op] of CMPS) {
-    Ty.method(FI, `__${py}__`, (f: FlatIter, o: any) => flatCompare(op, f, o));
+    Ty.method(FI, `__${py}__`, (f: FlatIter, o: any) => arrayCompare(op, f.array(), o));
     M(`__${py}__`, (a: NDArray, o: any) => {
-      if (o instanceof FlatIter) return flatCompare(op, o, a, true);
+      if (o instanceof FlatIter) return arrayCompare(op, o.array(), a, true);
       if (isO(a)) return objCompareOut(op, a, o);
       if (isO(o)) return objCompareOut(op, o, a, true);
       if (isS(a)) return strCompareOut(op, a, o);
-      return isOperand(o) ? binary(op, a, o) : py === "eq" ? false : py === "ne" ? true : NotImplemented;
+      return isOperand(o) ? arrayCompare(op, a, o) : py === "eq" ? false : py === "ne" ? true : NotImplemented;
     });
   }
   M("__neg__", (a: NDArray) => (O.FRESH.v = unary("negative", a))).$fresh = true;
@@ -9179,9 +9176,11 @@ newBuiltinModule("_numpy", (m) => {
       }
     }
     if (op === "divmod") return NotImplemented;
+    if (x instanceof FlatIter) x = x.array();
+    if (y instanceof FlatIter) y = y.array();
     if (CMP_OPS[op]) {
-      if (x instanceof FlatIter) return flatCompare(op, x, y, false, !operator);
-      if (y instanceof FlatIter) return flatCompare(op, y, x, true, !operator);
+      if (x instanceof NDArray) return arrayCompare(op, x, y, false, !operator);
+      if (y instanceof NDArray) return arrayCompare(op, y, x, true, !operator);
     }
     // (an object array: a comparison pair by pair by Python's operator; any other ufunc refused)
     if (isO(x)) return OBJ_CMP[op] ? objCompareOut(op, x, y) : objRefuse();

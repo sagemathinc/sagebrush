@@ -708,3 +708,48 @@ row('flat unary', lambda: -np.arange(3).flat)
 row('flat invert float', lambda: np.invert(np.arange(3.).flat))
 row('flat out', lambda: np.add(np.arange(3), 1, out=np.arange(3).flat))
 row('flat string order', lambda: np.arange(3).flat < 'x')
+
+
+def weak_mask(a, v, x):
+    mask = v != x
+    delta = np.subtract(v, x)
+    v[mask] = 0
+    return mask.tolist(), delta.dtype.str, delta.tolist(), a.tolist()
+
+
+def comparisons(v, x):
+    return [m.tolist() for m in (v == x, v != x, v < x, v <= x, v > x, v >= x)]
+
+
+for label, operand in (('flat', lambda a: a.flat), ('array', lambda a: np.asarray(a.flat))):
+    for dt, x in (('c8', 0.1), ('c8', 0.1j), ('c8', 1+0.1j), ('f4', 0.1)):
+        a = np.array([1, x, x], dtype=dt)
+        row(label + ' weak ' + dt + ' ' + repr(x), lambda: weak_mask(a, operand(a), x))
+
+    v = operand(np.array([0.1, 0.1j], 'c8')[::-1])
+    row(label + ' weak order', lambda: comparisons(v, 0.1))
+    row(label + ' complex order', lambda: np.less(v, 0.1j).tolist())
+    for kind, x in (('scalar', np.float64(0.1)), ('0d', np.array(0.1)), ('vector', np.array([0.1, 0.1]))):
+        row(label + ' strong ' + kind, lambda: (comparisons(v, x), (v - x).dtype.str, (x - v).tolist()))
+    v = operand(np.array([2**24], 'c8'))
+    row(label + ' weak int', lambda: ((2**24 + 1 == v).tolist(), np.subtract(2**24 + 1, v).tolist()))
+
+    for dt, x in (('i1', -129), ('i1', 128), ('u1', -1), ('u1', 256)):
+        v = operand(np.array([0, 1], dt))
+        row(label + ' compare ' + dt + ' ' + str(x), lambda: comparisons(v, x))
+        row(label + ' add ' + dt + ' ' + str(x), lambda: np.add(v, x))
+        row(label + ' operator ' + dt + ' ' + str(x), lambda: v + x)
+
+    v = operand(np.array([0, 1], '>u8'))
+    row(label + ' swapped uint64', lambda: comparisons(v, -1))
+
+    v = operand(np.array([True, False]))
+    row(label + ' bool power', lambda: (np.power(v, 2).dtype.str, np.power(v, 2).tolist()))
+    row(label + ' bool square', lambda: (v ** 2).dtype.str)
+    v = operand(np.array([3+0.1j]))
+    row(label + ' complex product', lambda: (v * np.complex128(0.1+0.1j)).tolist())
+    row(label + ' complex floor', lambda: v // np.complex64(1))
+    row(label + ' reflected remainder', lambda: np.complex128(1) % v)
+    row(label + ' complex remainder', lambda: np.remainder(v, 1))
+    with np.errstate(invalid='ignore'):
+        row(label + ' zero remainder', lambda: (operand(np.array([1.5])) % np.array([False])).tobytes().hex())
