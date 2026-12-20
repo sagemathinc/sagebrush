@@ -132,7 +132,40 @@ def check_eigenfields():
     raises(NotImplementedError, lambda: Newforms(98, names="a"))
 
 
+
+def check_eta():
+    from sagebrush.sage import EtaGroup, EtaProduct, PowerSeriesRing, ZZ
+    from _sage_modular import eta_poly_relations, qexp_eta
+    assert str(qexp_eta(ZZ["q"], 12)) == "q^7 + q^5 - q^2 - q + 1"
+    assert str(qexp_eta(PowerSeriesRing(ZZ, "q"), 12)) == "1 - q - q^2 + q^5 + q^7 + O(q^12)"
+    raises(ValueError, lambda: qexp_eta(ZZ["q"], 0))
+    f = EtaProduct(11, {1: 12, 11: -12})
+    assert repr(f) == "Eta product of level 11 : (eta_1)^12 (eta_11)^-12"
+    assert f.parent() == EtaGroup(11) and f.level() == 11 and f.r(11) == -12
+    assert str(f.qexp(8)) == "q^-5 - 12*q^-4 + 54*q^-3 - 88*q^-2 - 99*q^-1 + 540 - 418*q - 648*q^2 + O(q^3)"
+    assert str(f.qexp(8).parent()) == "Laurent Series Ring in q over Integer Ring"
+    assert f.degree() == 5 and EtaProduct(6, {1: 24, 2: -24}).degree() == 4
+    raises(ValueError, lambda: EtaProduct(11, {1: 2, 11: 2}))
+    raises(ValueError, lambda: EtaProduct(17, {1: 3, 17: -3}))
+    raises(ValueError, lambda: EtaProduct(2, {1: 1, 2: -1}))
+    raises(ValueError, lambda: EtaProduct(2, {1: 24, 3: -24}))
+    g = EtaProduct(2, {1: ZZ(-24), 2: ZZ(24)})
+    assert str(g.q_expansion(5)) == "q + 24*q^2 + 300*q^3 + 2624*q^4 + 18126*q^5 + O(q^6)"
+    assert str((g**-1).qexp(6)) == "q^-1 - 24 + 276*q - 2048*q^2 + 11202*q^3 - 49152*q^4 + O(q^5)"
+    assert g / g == g.parent().one()
+    assert str(eta_poly_relations([g, g**-1], 2)) == "[x1*x2 - 1]"
+    assert eta_poly_relations([g, g**2], 2) is None
+    assert str(eta_poly_relations([g, g**2], 3)) == "[x1^2 - x2]"
+    # Sage 10.10 distinguishes plain Python integer data at a pole from ZZ.
+    raises(TypeError, lambda: eta_poly_relations([g, EtaProduct(2, {1: 24, 2: -24})], 2))
+    h = EtaProduct(4, {2: ZZ(-24), 4: ZZ(24)})
+    assert str(h.qexp(5)) == "q^2 + 24*q^4 + O(q^6)"
+    raises(ValueError, lambda: h.qexp(1))
+    raises(TypeError, lambda: eta_poly_relations([h, h], 2))
+
+
 def main():
+    check_eta()
     check_eigenfields()
     check_series()
     check_indices()

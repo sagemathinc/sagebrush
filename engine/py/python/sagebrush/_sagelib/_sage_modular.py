@@ -2007,6 +2007,200 @@ def _eta_coeffs(prec, d=1):
     return c
 
 
+def qexp_eta(ps_ring, prec):
+    """Euler's product without the leading q^(1/24), modulo q^prec."""
+    from _sage_series import SeriesRing_
+    prec = _prec_arg(prec)
+    if not prec:
+        raise ValueError("positive precision required")
+    _series_space("Euler product", 3 * prec, 1)
+    x = ps_ring(_eta_coeffs(prec))
+    return x.add_bigoh(prec) if isinstance(ps_ring, SeriesRing_) else x
+
+
+class EtaGroup:
+    """The group of weight-zero eta products on X_0(level).
+
+    EXAMPLES::
+
+        sage: EtaGroup(11).one()
+        Eta product of level 11 : 1
+    """
+    def __init__(self, level):
+        self._N = _level(level)
+
+    def __repr__(self):
+        return "Group of eta products on X_0(%d)" % self._N
+
+    def __eq__(self, other):
+        return isinstance(other, EtaGroup) and self._N == other._N
+
+    def level(self):
+        from sage_all import ZZ
+        return ZZ(self._N)
+
+    def one(self):
+        return _EtaProduct(self._N, {})
+
+    def __call__(self, data):
+        if data == 1:
+            return self.one()
+        if not isinstance(data, dict):
+            raise TypeError("expected a dictionary of eta exponents")
+        return _EtaProduct(self._N, data)
+
+
+def EtaProduct(level, dic):
+    """A weight-zero eta quotient defining a function on X_0(level).
+
+    EXAMPLES::
+
+        sage: EtaProduct(2, {1:24, 2:-24}).qexp(4)
+        q^-1 - 24 + 276*q - 2048*q^2 + O(q^3)
+    """
+    return EtaGroup(level)(dic)
+
+
+class _EtaProduct:
+    def __init__(self, N, dic):
+        from sage_all import ZZ
+        self._N = N
+        self._r = {}
+        # In the Python interface plain integer data and ZZ data differ
+        # for the precision of a pole in eta_poly_relations.
+        self._plain = type(ZZ(1)) is not int
+        for d, r in dic.items():
+            self._plain = self._plain and type(d) is int and type(r) is int
+            d, r = int(ZZ(d)), int(ZZ(r))
+            if d <= 0 or N % d:
+                raise ValueError("expected a positive divisor of the level")
+            if r:
+                self._r[d] = r
+        if sum(self._r.values()):
+            raise ValueError("eta quotient must have weight zero")
+        order = sum(d * r for d, r in self._r.items())
+        if order % 24 or sum((N // d) * r for d, r in self._r.items()) % 24:
+            raise ValueError("nonintegral cusp order")
+        # The square class only depends on parity, even for negative powers.
+        from math import isqrt
+        a = 1
+        for d, r in self._r.items():
+            if r % 2:
+                a *= d
+        if isqrt(a) ** 2 != a:
+            raise ValueError("nontrivial eta character")
+        self._v = order // 24
+
+    def __repr__(self):
+        factors = " ".join("(eta_%d)^%d" % item for item in sorted(self._r.items()))
+        return "Eta product of level %d : %s" % (self._N, factors or "1")
+
+    def level(self):
+        from sage_all import ZZ
+        return ZZ(self._N)
+
+    def parent(self):
+        return EtaGroup(self._N)
+
+    def r(self, d):
+        return self._r.get(d, 0)
+
+    def degree(self):
+        """Degree of the pole divisor, counting all cusps of each denominator."""
+        from sage_all import QQ
+        N, total = self._N, 0
+        for c in _divisors(N):
+            # Ligozat's order times phi(gcd(c,N/c)) cusps.
+            h = _gcd(c, N // c)
+            order = sum((N // d) * _gcd(d, c)**2 * r for d, r in self._r.items()) // (24 * c * h)
+            total += _phi(h) * max(0, -order)
+        return QQ(total)
+
+    def __eq__(self, other):
+        return isinstance(other, _EtaProduct) and self._N == other._N and self._r == other._r
+
+    def __mul__(self, other):
+        if not isinstance(other, _EtaProduct) or self._N != other._N:
+            return NotImplemented
+        return EtaProduct(self._N, {d: self.r(d) + other.r(d) for d in set(self._r) | set(other._r)})
+
+    def __truediv__(self, other):
+        return self * (other ** -1)
+
+    def __pow__(self, n):
+        from sage_all import ZZ
+        n = ZZ(n)
+        return EtaProduct(self._N, {d: r * n for d, r in self._r.items()})
+
+    def q_expansion(self, n):
+        """Relative precision in multiples of the smallest eta argument."""
+        from sage_all import Rational
+        step = min(self._r, default=1)
+        if isinstance(n, Rational) and n % step:
+            raise TypeError("nonintegral eta precision")
+        n = _prec_arg(n) // step * step
+        if not n:
+            raise ValueError("positive precision required")
+        return self._expand(n)
+
+    qexp = q_expansion
+
+    def _expand(self, n):
+        from sage_all import ZZ, PowerSeriesRing, LaurentSeriesRing
+        from _sage_series import Series
+        # Majorize by (1-q)^(-n sum |r_d|) through exponent n-1.
+        size = sum(abs(r) for r in self._r.values())
+        _series_space("Eta quotient", 6 * n, n * (1 + n * (1 + size)).bit_length())
+        R = PowerSeriesRing(ZZ, "q")
+        unit = R(1, prec=n)
+        for d, r in self._r.items():
+            if d < n:
+                unit *= R(_eta_coeffs(n, d), prec=n) ** r
+        if self._v < 0:
+            R = LaurentSeriesRing(ZZ, "q")
+        return Series(R, self._v, unit.list(), self._v + n)
+
+
+def eta_poly_relations(eta_elements, degree, labels=("x1", "x2"), verbose=False):
+    """Relation of two eta functions, of degree below degree in each variable."""
+    from _sagebrush_lib import linalg
+    from sage_all import PolynomialRing, QQ, ZZ
+    f, g = eta_elements
+    if f.level() != g.level():
+        raise ValueError("eta functions must have the same level")
+    d = int(ZZ(degree))
+    if d <= 1:
+        return None
+    if any(h._plain and h._v < 0 for h in (f, g)):
+        raise TypeError("use ZZ exponents for poles in eta relations")
+    if not f._r or not g._r:
+        raise NotImplementedError("relations involving constant eta products")
+    # The relation test requires arbitrary relative precision, including
+    # consecutive orders, which a dilated eta expansion cannot supply.
+    if 1 not in f._r or 1 not in g._r:
+        raise TypeError("nonintegral eta precision")
+    # The common pole divisor has degree at most D. Vanishing through
+    # q^D at infinity proves a relation; no numerical rank decisions.
+    D = (d - 1) * int(f.degree() + g.degree())
+    _series_space("Eta relations", 4 * d * d * (2 * D + 1), (2 * D + 1) * (D + 1).bit_length())
+    powers = sorted(((i, j) for i in range(d) for j in range(d)), key=lambda ij: (sum(ij), ij[0]))
+    columns = []
+    for i, j in powers:
+        h = f ** i * g ** j
+        q = h._expand(D + 1 - h._v)
+        columns.append([q[n] for n in range(-D, D + 1)])
+    R, pivots = linalg.rref([list(r) for r in zip(*columns)])
+    # The first dependent monomial in graded order gives the monic
+    # generator of the principal ideal of relations of two functions.
+    j = next((i for i in range(len(powers)) if i not in pivots), None)
+    if j is None:
+        return None
+    P = PolynomialRing(QQ, names=labels)
+    coefficients = {powers[i]: -R[i][j] for i in range(j)}
+    coefficients[powers[j]] = 1
+    return [P(coefficients)]
+
+
 def delta_qexp(prec=10, var="q", K=None):
     """The weight twelve discriminant q times the 24th power of Euler's product.
 

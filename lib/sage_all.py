@@ -25,6 +25,7 @@ __all__ = [
     # modular forms and elliptic curves (Sagebrush's engines)
     "ModularSymbols", "ModularForms", "CuspForms", "Gamma0", "Cusp", "DirichletGroup", "EllipticCurve",
     "Newforms", "newform_orbits",
+    "EtaGroup", "EtaProduct",
     "EisensteinForms", "delta_qexp", "eisenstein_series_qexp", "victor_miller_basis",
     # Hilbert modular forms over Q(sqrt(5)) (engine/hmf; PSAGE's names)
     "HilbertModularForms",
