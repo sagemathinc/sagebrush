@@ -387,7 +387,48 @@ First=\pointsofquestion{1}, second=\pointsofquestion{2}, third=\pointsofquestion
     String.raw`\qformat{\textbf{Q\thequestion: \thequestiontitle}\dotfill\thepoints\hfill T=\totalpoints}`),
     "Q1: Stars 2 points T=2 A Q2: 2 T=3 B (a) (3 points) C 3. (1 point (bonus)) D");
   check("exam-format-fill", titles.includes("border-bottom:1px dotted") && titles.includes('style="flex:1"') && titles.includes('class="b">Q1'), titles);
-  // Right-margin 5 precedes its paragraph in the HTML. The PDF places it to the right of E.
+  // Review fixtures, exam 2.704 (pdfLaTeX twice, pdftotext -layout). Check the sanitized
+  // layout too: a label outside its piece is clipped, a fill inside a style span has no width.
+  row("article-headings", String.raw`\documentclass{article}
+\newenvironment{questions}{}{}\newenvironment{parts}{}{}
+\begin{document}\begin{questions}\begin{parts}\part{Review}\end{parts}\end{questions}\end{document}`, "Part I Review");
+  const margins = safePreviewHtml(row("margin-order", doc(String.raw`\begin{questions}
+\pointsinmargin\question[10] A\question[5] B\bonusquestion[10] C
+\pointsinrightmargin\question[10] D\bonusquestion[10] E\end{questions}`),
+    "(10) 1. A (5) 2. B (10 (bonus)) 3. C 4. D (10) 5. E (10 (bonus))"));
+  check("exam-margin-layout", !margins.includes("position:absolute") && margins.match(/display:flex;gap:/g)?.length === 5 &&
+    margins.match(/flex:1;min-width:0/g)?.length === 5 && margins.match(/flex:none/g)?.length === 5, margins);
+  for (const fill of ["dotfill", "hfill"]) {
+    const title = safePreviewHtml(row(fill, doc(String.raw`\begin{questions}\question[4] A\end{questions}`,
+      String.raw`\qformat{\textbf{Question \thequestion\FILL\thepoints}}`.replace("FILL", fill)), "Question 1 4 points A"));
+    check("exam-styled-" + fill, /display:flex;align-items:baseline"><span class="b">Question 1<\/span><span style="flex:1[^"]*"><\/span><span class="b">4 points/.test(title) &&
+      title.includes("border-bottom:1px dotted") === (fill === "dotfill"), title);
+  }
+  row("counter-boundary", doc(String.raw`\begin{questions}\question[1] A \setcounter{question}{4}2 more. \question B\end{questions}`),
+    "1. (1 point) A 2 more. 5. B");
+  row("grouped-questions", doc(String.raw`Q=\numquestions, N=\numpoints\begin{questions}{\question[3] A}\question[2] B\end{questions}`),
+    "Q=2, N=5 1. (3 points) A 2. (2 points) B");
+  row("grouped-parts", doc(String.raw`N=\numpoints\begin{questions}\question A\begin{parts}{\part[3] B}\part[1] C\end{parts}\end{questions}`),
+    "N=4 1. A (a) (3 points) B (b) (1 point) C");
+  row("grouped-nesting", doc(String.raw`Q=\numquestions, N=\numpoints\begin{questions}
+\question X{\question[3] A\begin{parts}{\part[2] C}\part D\end{parts}}\question[2] B\end{questions}`),
+    "Q=3, N=7 1. X 2. (3 points) A (a) (2 points) C (b) D 3. (2 points) B");
+  const grouped = row("grouped-style", doc(String.raw`\begin{questions}{\question[3] \bfseries A}\question[2] B\end{questions}`),
+    "1. (3 points) A 2. (2 points) B");
+  check("exam-grouped-style-scope", grouped.includes('class="b">A</span>') && grouped.match(/class="b"/g)?.length === 1, grouped);
+  row("after-list", doc(String.raw`\begin{questions}\question[4] A\end{questions}Q=\thequestion, T=\totalpoints.`),
+    "1. (4 points) A Q=1, T=4.");
+  row("text-labels", doc(String.raw`\begin{questions}\question[10\%] A \question[extra credit] B\end{questions}`, "", ""),
+    "1. (10% points) A 2. (extra credit points) B");
+  row("empty-label", doc(String.raw`N=\numpoints.\begin{questions}\question[] A\question[2] B\end{questions}`),
+    "N=2. 1. ( points) A 2. (2 points) B");
+  row("singular-labels", doc(String.raw`\begin{questions}\question[1] A\question[01] B\question[\half] C\question[0\half] D\end{questions}`,
+    String.raw`\pointpoints{mark}{marks}`), "1. (1 mark) A 2. (01 marks) B 3. (½ mark) C 4. (0½ marks) D");
+  // Default text width 469.755pt. Two dotted rows in the PDF, 34 for stretch to the page break.
+  const relative = safePreviewHtml(row("relative", doc(String.raw`\begin{questions}\question A\fillwithdottedlines{.1\textwidth}\question B\end{questions}`), "1. A 2. B"));
+  check("exam-relative-height", relative.includes("height:46.98pt;background:repeating-linear-gradient(90deg"), relative);
+  const stretch = new Engine().update(doc(String.raw`\begin{questions}\question A\fillwithdottedlines{\stretch{1}}\newpage\end{questions}`));
+  check("exam-stretch", text(stretch) === "1. A" && stretch.problems.some((p) => p.kind === "not-rendered" && p.name === "unknown exam answer-space length"), stretch.problems);
   const styles = row("styles", doc(String.raw`\begin{questions}
 \question[1] A \bracketedpoints\question[2] B
 \pointsinmargin\question[3] C
@@ -398,8 +439,8 @@ First=\pointsofquestion{1}, second=\pointsofquestion{2}, third=\pointsofquestion
 \bracketedpoints\question[7] I \droppoints
 \end{questions}`,
     String.raw`\pointpoints{pt}{pts}\bonuspointpoints{star}{stars}`),
-    "1. (1 pt) A 2. [2 pts] B [3] 3. C 4 4. D 5. 5 E 6. 6 pts F 7. 1 star G 8. 3 stars H 9. [7 pts] I [7 pts]");
-  check("exam-margins-box-and-drop", /right:100%[^>]*>\[3\]/.test(styles) && /left:100%[^>]*><span class="tex-fbox">5/.test(styles) && /float:right">\[7 pts\]/.test(styles), styles);
+    "1. (1 pt) A 2. [2 pts] B [3] 3. C 4 4. D 5. E 5 6. 6 pts F 7. 1 star G 8. 3 stars H 9. [7 pts] I [7 pts]");
+  check("exam-margins-box-and-drop", /white-space:nowrap">\[3\]/.test(styles) && /white-space:nowrap"><span class="tex-fbox">5/.test(styles) && /float:right">\[7 pts\]/.test(styles), styles);
   row("separate-lists", doc(String.raw`N=\numpoints, Q=\numquestions.
 \begin{questions}\question[2] A\end{questions}
 \begin{questions}\setcounter{question}{2}\question[3] B\end{questions}`), "N=5, Q=2. 1. (2 points) A 3. (3 points) B");

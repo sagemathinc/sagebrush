@@ -656,7 +656,7 @@ export class Machine extends CoreMachine {
       ["paragraph", "paragraph"], ["subparagraph", null], ["caption", null], ["footnote", "footnote"], ["thanks", null]]) {
       P.prim(nm, function (t) {
         // Inside parts, leave the item and its optional points for the exam renderer.
-        if (nm === "part" && this.groups.at(-1)?.env === "parts" && this.groups.some((g) => g.env === "questions")) return this.emit(t);
+        if (nm === "part" && this.getS("sb:cls") === "exam" && this.groups.findLast((g) => g.env)?.env === "parts" && this.groups.some((g) => g.env === "questions")) return this.emit(t);
         const s = this.skipSpacesRaw(); const star = s === mkChar(CAT.OTHER, 42); if (!star && s !== null) this.back(s);
         const o = this.readOptRaw(), arg = this.readArgShortRaw();
         if (ctr && !star && this.counterReg(ctr) >= 0) this.stepCounterRef(ctr);
@@ -798,8 +798,8 @@ export class Machine extends CoreMachine {
       const f = core(nm);
       P.prim(nm, function (t) {
         const name = this.readArgString();
-        if (nm === "setcounter" && name === "question" && this.groups.at(-1)?.env === "questions" && this.counterReg(name) < 0) {
-          this.pushList(this.readArgRaw()); this.mark({ k: "ctr", name, v: this.scanInt() }); return;
+        if (nm === "setcounter" && name === "question" && this.getS("sb:cls") === "exam" && this.groups.at(-1)?.env === "questions" && this.counterReg(name) < 0) {
+          this.pushList(this.readArgRaw().concat(this.csTok("relax"))); this.mark({ k: "ctr", name, v: this.scanInt() }); return;
         }
         this.pushArg(name); f.call(this, t);
         const r = this.counterReg(name); if (r >= 0) this.mark({ k: "ctr", name, v: this.regGet(r) });

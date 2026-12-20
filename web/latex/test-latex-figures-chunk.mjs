@@ -57,8 +57,8 @@ try {
   const B = "\\def\\B{\\begin}\\def\\E{\\end}\n";
   const pic = (body) => "\\B{tikzpicture}" + body + "\\E{tikzpicture}";
 
-  // ---- exam: only the class declaration preloads it. A questions environment reached
-  // by expansion loads it on demand. Neither a comment nor a lone command fetches it.
+  // ---- exam: only the class declaration preloads it. A late class declaration loads it on demand.
+  // A questions environment in another class never fetches it.
   {
     const exam = "\\documentclass[11pt,addpoints]{exam}\n\\begin{document}\\numpoints\\begin{questions}\\question[2] A\\end{questions}\\end{document}";
     const late = "%".repeat(1024) + "\n" + exam;
@@ -68,7 +68,9 @@ try {
     const early = await ask({ text: exam });
     check("exam-declared", early?.ok && self.examLoaded && early.stats.mode === "cold" && html(early).includes("(2 points)") && !probs(early).length, early);
     const hidden = await ask({ text: doc("\\B{questions}\\question A\\E{questions}", B) });
-    check("exam-on-demand", hidden?.ok && self.examLoaded && hidden.stats.mode === "unchanged" && html(hidden).includes('class="exam-question"'), hidden);
+    check("exam-article", hidden?.ok && !self.examLoaded && probs(hidden).some((p) => p.name === "question"), hidden);
+    const demand = await ask({ text: late });
+    check("exam-on-demand", demand?.ok && self.examLoaded && demand.stats.mode === "unchanged" && html(demand).includes('class="exam-question"'), demand);
     const failed = await ask({ text: late }, { fail: ["sagebrush-latex-exam.js"] });
     check("exam-notice", failed?.ok && /Exam questions could not be loaded \(HTTP 404\).*reload/.test(html(failed)) && probs(failed).filter((p) => p.kind === "exam").length === 1, failed);
   }
