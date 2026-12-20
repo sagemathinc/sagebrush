@@ -136,6 +136,39 @@ try {
   check(di === null, di ?? `a descriptor keeps its file through rename, unlink and replace; bad descriptors are EBADF: ${wantIdentity.split("\n").length - 1} lines as CPython's`);
   await stop("id");
 
+  // RILL-SEC-1 uses the same file switch as Python. Revoke between cells, with a connection still live.
+  await start("rill", "/sh", true, [["/sh/keep.txt", "kept"]]);
+  const opened = await run("rill", `import os, _rill
+from _rill.eval import Session
+s = Session(print, print)
+def attempt(src):
+    err = []
+    status = _rill._run(s, src, err.append)
+    print(status, "".join(err).splitlines()[:1])
+attempt('f <- file("held", "w"); cat("before", file = f)')`);
+  ranOk(opened, "Rill opens and writes while allowed");
+  check(opened.stdout === "0 []\n", "Rill file connection opened");
+  await log("rill");
+  await setWritable("rill", false);
+  const denied = await run("rill", `attempt('writeLines("a", "made-by-rill")')
+attempt('cat("a", file = "made-by-rill")')
+attempt('file("made-by-rill", "w")')
+attempt('file("keep.txt", "w")')
+attempt('writeLines("after", f)')
+attempt('cat("after", file = f)')
+attempt('close(f)')
+attempt('file.remove("keep.txt")')
+attempt('print(unlink("keep.txt"))')
+print(os.path.exists("made-by-rill"), open("keep.txt").read(), open("held").read())`);
+  ranOk(denied, "Rill handles the worker's permission errors");
+  check((denied.stdout.match(/cannot open the connection/g) ?? []).length === 4 &&
+    (denied.stdout.match(/error writing to connection/g) ?? []).length === 3 &&
+    denied.stdout.includes("FALSE") && denied.stdout.includes("[1] 1") &&
+    denied.stdout.endsWith("False kept before\n"), `Rill denied creation, truncation, flush, close and removal (${denied.stdout})`);
+  const deniedLog = await log("rill");
+  check(deniedLog.changed.length === 0 && deniedLog.refused.length >= 9, "each Rill attempt hit the gate without a change");
+  await stop("rill");
+
   // ---- the files permission: a held descriptor, then every change refused once it is off
   await start("perm", "/sh", true, [["/sh/keep.txt", "kept"], ["/sh/dir/x.txt", "x"]]);
   const a = await run("perm", "import os, shutil\nfrom pathlib import Path\nfd = os.open('keep.txt', os.O_WRONLY)\nprint(os.write(fd, b'K'), open('keep.txt').read())\nos.makedirs('/tmp', exist_ok=True)\nst0 = os.stat('keep.txt')");

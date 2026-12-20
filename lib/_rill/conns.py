@@ -1,4 +1,4 @@
-"""R-80 family #9: text connections, read-only files and console output.
+"""R-80 family #9: text connections, regular files and console output.
 
 A connection is an integer with class c(kind, "connection"). The session table holds the lines and a position.
 Only an explicitly opened file keeps a cursor. No host descriptor survives a call (design §9).
@@ -124,9 +124,12 @@ def _register(sess, kind, state):
     return _value(k, kind)
 
 
-# ---------------------------------------------------------------- read-only files
+# ---------------------------------------------------------------- file connections
 
 _ALLOWED = {"file": ("description", "open", "encoding"),
+            "file.remove": (None,),
+            "unlink": ("x", "recursive"),
+            "cat": (None, "file", "sep", "append"),
             "readLines": ("con", "n", "encoding", "warn"),
             "writeLines": ("text", "con", "sep"),
             "scan": ("file", "what", "sep", "quiet", "text", "fileEncoding", "encoding")}
@@ -134,25 +137,57 @@ _ALLOWED = {"file": ("description", "open", "encoding"),
 
 def preflight(call, plan):
     name = call.fn.name
+    literal_input = False
+    writing = name in ("writeLines", "cat", "file.remove", "unlink") or (
+        name == "file" and any(f == "open" and isinstance(v, RVector) and v.data in (["w"], ["a"])
+                              for f, (_, v) in zip(plan, call.args)))
     for formal, (_, value) in zip(plan, call.args):
         if formal not in _ALLOWED[name]:
             raise NotSupported("%s(%s =)" % (name, formal))
+        if name in ("cat", "writeLines") and formal in ("file", "con") and isinstance(value, Lang):
+            # Also check literal options of an inline connection before forcing the text.
+            from .args import match
+            from .base import FORMALS, _refuse_connection
+            constructor = getattr(value.fn, "name", None)
+            if constructor == "file":
+                preflight(value, match(value, FORMALS["file"], "file"))
+            elif constructor in ("url", "pipe", "fifo", "gzfile", "bzfile", "xzfile", "zstdfile", "unz", "gzcon"):
+                _refuse_connection(value, None)
         if isinstance(value, RVector):
             _option(name, formal, value)
-            if name == "writeLines" and formal == "con" and value.type == "character":
-                raise NotSupported("writeLines() to a file")
-            if formal in ("con", "file", "description") and value.type == "character" and len(value.data) == 1:
-                _check_path(value.data[0])
+            if (formal in ("con", "file", "description", "x") or name == "file.remove") and value.type == "character":
+                for path in value.data:
+                    _check_path(path)
+                    if writing and not (name == "cat" and path == ""):
+                        if name in ("cat", "writeLines", "file"):
+                            _description(path)
+                        _plain(path, literal=True)
+                    if name in ("scan", "readLines") and path:
+                        literal_input = True
+    if literal_input:
+        # A console write cannot supply a read option. Refuse before forcing any argument.
+        for _, value in call.args:
+            if isinstance(value, Lang) and getattr(value.fn, "name", None) in ("cat", "writeLines"):
+                raise NotSupported("output calls as file read options")
 
 
 def _option(name, formal, v):
+    if formal == "sep" and name in ("writeLines", "cat") and not (
+            v.type == "character" and len(v.data) == 1 and v.data[0] is not None):
+        raise NotSupported("%s(sep =) of this kind" % name)
+    if formal in ("append", "recursive"):
+        if not isinstance(v, RVector) or v.type != "logical" or len(v.data) != 1 or v.data[0] is None:
+            raise NotSupported("%s(%s =) of this kind" % (name, formal))
+        if formal == "recursive" and v.data[0]:
+            # gate: recursive unlink refused
+            raise NotSupported("unlink(recursive = TRUE)")
     if formal == "n" and not (isinstance(v, RVector) and v.type in ("integer", "double", "logical") and
                               len(v.data) == 1):
         raise NotSupported("readLines(n =) of this kind")
     if formal == "open":
-        if not isinstance(v, RVector) or v.type != "character" or v.data not in ([""], ["r"]):
-            # gate: file write and non-text modes refused
-            raise NotSupported('file(open =) other than "r"')
+        if not isinstance(v, RVector) or v.type != "character" or v.data not in ([""], ["r"], ["w"], ["a"]):
+            # gate: non-text and update modes refused
+            raise NotSupported('file(open =) other than "", "r", "w" or "a"')
     if formal in ("encoding", "fileEncoding"):
         default = "" if formal == "fileEncoding" else "native.enc" if name == "file" else "unknown"
         if not isinstance(v, RVector) or v.type != "character" or v.data != [default]:
@@ -218,15 +253,19 @@ def file_exists(sess, call, args):
         return RVector("logical", [_exists(home, p) for _, v in args if v is not NULL for p in v.data])
 
 
-def _file_path(sess, description):
-    if not isinstance(description, RVector) or description.type != "character" or len(description.data) != 1:
-        raise NotSupported("a file description other than one string")
-    path = description.data[0]
+def _description(path):
     if path in ("stdin", "clipboard", "X11_primary", "X11_secondary", "X11_clipboard"):
         # gate: standard input and clipboard connections refused
         raise NotSupported("standard input and clipboard connections")
     if not path or "\0" in path:
         raise NotSupported("an empty or invalid file description")
+
+
+def _file_path(sess, description):
+    if not isinstance(description, RVector) or description.type != "character" or len(description.data) != 1:
+        raise NotSupported("a file description other than one string")
+    path = description.data[0]
+    _description(path)
     home = _home(sess)
     with mem.reserve(1, "character", extra_bytes=12 * (len(home) + len(path))):
         return _expand(home, path)
@@ -245,8 +284,13 @@ class _FileIn:
 
 def file_(sess, call, args):
     _options("file", args)
-    state = _FileIn(_file_path(sess, _arg(args, "description")))
+    path = _file_path(sess, _arg(args, "description"))
     mode = _arg(args, "open")
+    if mode is not MISSING and mode.data in (["w"], ["a"]):
+        state = _FileOut(path, mode.data == ["a"])
+        _flush(sess, call, state, b"")
+        return _register(sess, "file", state)
+    state = _FileIn(path)
     if mode is not MISSING and mode.data == ["r"]:
         # (open = "r" opens now: a missing file is an error here, not at the first read)
         _open(sess, state, call)
@@ -330,6 +374,8 @@ def _input(sess, con, call):
     state = _connection(sess, con, call)[1]
     if isinstance(state, _TextIn):
         return state
+    if isinstance(state, _FileOut):
+        raise RError("cannot read from this connection", call)
     if not isinstance(state, _FileIn):
         raise NotSupported("%s() from the console" % call.fn.name)
     if state.lines is not None:
@@ -377,20 +423,164 @@ def readLines(sess, call, args):
         return RVector("character", rest)
 
 
+class _FileOut:
+    """Flush each call's buffer immediately. Only the destination and cursor survive the call."""
+    __slots__ = ("path", "identity", "append", "pos")
+
+    def __init__(self, path, append):
+        self.path = path
+        self.append = append
+        self.identity = None
+        self.pos = 0
+
+
+def _plain(path, literal=False):
+    # gate: globs, links and non-regular destinations refused
+    if not path or "\0" in path or any(c in path for c in "*?["):
+        raise NotSupported("empty, invalid or wildcard file names")
+    if literal and (path == "~" or path.startswith("~/")):
+        return  # expand only with the session HOME, then check again
+    with mem.reserve(1, "character", extra_bytes=12 * len(path)):
+        try:
+            # O_NOFOLLOW covers only the last component. Also reject links in the parent path.
+            for i, ch in enumerate(path):
+                if ch == "/" and i and path[i - 1] != "/" and stat.S_ISLNK(os.lstat(path[:i]).st_mode):
+                    raise NotSupported("symbolic links in output paths")
+            if not stat.S_ISREG(os.lstat(path).st_mode):
+                raise NotSupported("non-regular output files")
+        except FileNotFoundError:
+            pass  # the gated open or unlink decides
+        except OSError:
+            if not literal:
+                raise
+
+
+def _identity(info):
+    # Some hosts recycle an inode immediately after unlink. Fail closed on a changed generation
+    # (also on an intervening external change), refreshing the stamp after our own write.
+    return info.st_dev, info.st_ino, info.st_ctime_ns, info.st_size
+
+
+def _flush(sess, call, state, data):
+    with mem.reserve(1, "character", extra_bytes=12 * len(state.path)):
+        _write(sess, call, state, data)
+
+
+def _write(sess, call, state, data):
+    # gate: regular file writes gated by the Python file layer, including empty writes and close
+    first = state.identity is None
+    flags = os.O_WRONLY | os.O_NOFOLLOW | os.O_NONBLOCK
+    if first:
+        flags |= os.O_CREAT
+        if not state.append:
+            flags |= os.O_TRUNC
+    if state.append:
+        flags |= os.O_APPEND
+    try:
+        _plain(state.path)
+        fd = os.open(state.path, flags, 0o666)
+        try:
+            info = os.fstat(fd)
+            identity = _identity(info)
+            if not stat.S_ISREG(info.st_mode) or (not first and state.identity != identity):
+                raise RError("error writing to connection", call)
+            state.identity = identity
+            if not state.append and state.pos:
+                os.lseek(fd, state.pos, 0)
+            # Even an empty buffer must go through the current write gate.
+            sent = 0
+            while True:
+                count = os.write(fd, data if sent == 0 else memoryview(data)[sent:])
+                sent += count
+                state.pos += count
+                if sent == len(data):
+                    break
+                if not count:
+                    raise RError("error writing to connection", call)
+            state.identity = _identity(os.fstat(fd))
+        finally:
+            os.close(fd)
+    except NotSupported:
+        if first:
+            raise
+        raise RError("error writing to connection", call)
+    except OSError as exc:
+        if state.identity is None:
+            sess.warn("cannot open file '%s': %s" % (state.path, exc.strerror), call)
+            raise RError("cannot open the connection", call)
+        raise RError("error writing to connection", call)
+
+
+def output(sess, call, con, out, append=False):
+    if isinstance(con, RVector) and con.type == "character":
+        if call.fn.name == "cat" and con.data == [""]:
+            sess.write_out(out)
+            return
+        state = _FileOut(_file_path(sess, con), append)
+    else:
+        k, state = _connection(sess, con, call)
+        if state == "terminal":
+            (sess.write_err if k == STDERR else sess.write_out)(out)
+            return
+        if not isinstance(state, _FileOut):
+            raise NotSupported("writing to this connection")
+    # UTF-8 buffer and encoding scratch, while the caller still holds the joined text.
+    with mem.reserve(1, "character", extra_bytes=8 * len(out)):
+        _flush(sess, call, state, out.encode("utf-8"))
+
+
+def remove(sess, call, args):
+    unlink = call.fn.name == "unlink"
+    if unlink:
+        _options("unlink", args)
+    n = chars = 0
+    home = _home(sess)
+    for name, v in args:
+        if unlink and name != "x":
+            continue
+        if not isinstance(v, RVector) or v.type != "character":
+            raise RError("invalid 'file' argument", call)
+        n += len(v.data)
+        chars += sum(len(path) + len(home) for path in v.data if path)
+    # Validate the whole vector before removing its first file. Keep space for expanded names,
+    # results and warnings even if every deletion fails.
+    with mem.reserve(n, "character", (n, "logical"), (n, "character"), extra_bytes=16 * chars):
+        paths = []
+        for name, v in args:
+            if not unlink or name == "x":
+                for path in v.data:
+                    if not path:
+                        raise NotSupported("empty or missing file names")
+                    path = _expand(home, path)
+                    try:
+                        _plain(path)
+                    except OSError:
+                        # Report an inaccessible path per file, without skipping the other checks.
+                        pass
+                    paths.append(path)
+        results = []
+        for path in paths:
+            try:
+                # gate: plain file removal gated by the Python file layer
+                _plain(path)
+                os.unlink(path)
+                results.append(True)
+            except OSError as exc:
+                if not unlink:
+                    sess.warn("cannot remove file '%s', reason '%s'" % (path, exc.strerror), call)
+                results.append(unlink and isinstance(exc, FileNotFoundError))
+        if unlink:
+            sess.visible = False
+            return RVector("integer", [0 if all(results) else 1])
+        return RVector("logical", results)
+
+
 def writeLines(sess, call, args):
-    """writeLines(text, con = stdout(), sep = "\\n"): each string then sep, NA as "NA", to the console."""
+    """writeLines(text, con = stdout(), sep = "\\n"): each string then sep, NA as "NA"."""
     text = _arg(args, "text")
     if not isinstance(text, RVector) or text.type != "character":
         raise RError("can only write character objects", call)
     con, sep = _arg(args, "con"), _arg(args, "sep")
-    k = STDOUT
-    if con is not MISSING:
-        if isinstance(con, RVector) and con.type == "character":
-            raise NotSupported("writeLines() to a file")
-        k, state = _connection(sess, con, call)
-        if state != "terminal":
-            # gate: writeLines() to a file or text connection refused (a file route: the file slices, §9)
-            raise NotSupported("writeLines() to this connection")
     if sep is MISSING:
         sep = "\n"
     elif isinstance(sep, RVector) and sep.type == "character" and len(sep.data) == 1 and sep.data[0] is not None:
@@ -399,11 +589,18 @@ def writeLines(sess, call, args):
         raise NotSupported("writeLines(sep =) of this kind")
     if _arg(args, "useBytes") is not MISSING:
         raise NotSupported("writeLines(useBytes =)")
-    # (the pieces joined and the joined text, reserved before either is built)
-    with mem.reserve(len(text.data), "character", extra_bytes=sum(len(s) for s in text.data if s is not None) +
-                     len(text.data) * (len(sep) + 2)):
-        out = "".join(("NA" if s is None else s) + sep for s in text.data)
-    (sess.write_err if k == STDERR else sess.write_out)(out)
+    # Join references, avoiding a second string per line. One wide character widens the entire join.
+    n = len(text.data)
+    chars = sum(2 if s is None else len(s) for s in text.data) + n * len(sep)
+    with mem.reserve(2 * n, "list", extra_bytes=4 * chars + 4 * n):
+        pieces = [sep] * (2 * n)
+        for i, s in enumerate(text.data):
+            pieces[2 * i] = "NA" if s is None else s
+        out = "".join(pieces)
+        if con is MISSING:
+            sess.write_out(out)
+        else:
+            output(sess, call, con, out)
     sess.visible = False
     return NULL
 
@@ -413,10 +610,13 @@ def close(sess, call, args):
     k, state = _connection(sess, _arg(args, "con"), call)
     if k in (STDIN, STDOUT, STDERR):
         raise RError("cannot close standard connections", call)
+    if isinstance(state, _FileOut):
+        _flush(sess, call, state, b"")
     del _table(sess)[k]
     sess.visible = False
     # (a file connection that was ever opened closes with status 0L, R 4.5.3; others with NULL)
-    return RVector("integer", [0]) if isinstance(state, _FileIn) and state.opened else NULL
+    opened = isinstance(state, _FileOut) or (isinstance(state, _FileIn) and state.opened)
+    return RVector("integer", [0]) if opened else NULL
 
 
 # ---------------------------------------------------------------- scan
@@ -638,6 +838,6 @@ def scan(sess, call, args):
     return RVector(kind, out)
 
 
-ENTRIES = {"file": file_, "file.exists": file_exists,
+ENTRIES = {"file": file_, "file.remove": remove, "unlink": remove, "file.exists": file_exists,
            "textConnection": textConnection, "readLines": readLines, "writeLines": writeLines, "close": close,
            "stdout": stdout, "stderr": stderr, "scan": scan}

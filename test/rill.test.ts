@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { runAlone } from "./rill-corpus-run";
-import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Worker } from "node:worker_threads";
@@ -11,7 +11,7 @@ import { requestCtrlC } from "../src/runtime/interrupt";
 
 // Rill's host pins for A1.1, its first host exposure (the hidden `--rill -c`): design/rill.md §9's baseline (the correctness review,
 // plan r2) and §8 for what A1.1 makes reachable.  The corpus (test/rill-corpus-*.test.ts) pins R's behaviour; these
-// pin Rill's boundary: gated file reads, no file writes, network or process access, the memory discipline, and
+// pin Rill's boundary: gated file reads and writes, no network or process access, the memory discipline, and
 // Stop never swallowed.
 const ROOT = join(__dirname, "..", "..");
 const CLI = join(__dirname, "..", "src", "cli.js");
@@ -232,8 +232,9 @@ const ESCAPES = [
   "sys.function()", 'eval(parse(text = "1"))', "environment(sum)", 'as.name("x")', '`__import__`("os")', '`getattr`(1, "x")', '`exec`("1")',
   '`open`("x")', 'source("x.R")', 'system("touch made-by-rill")', 'system2("touch", "made-by-rill")', 'shell("x")',
   'download.file("https://example.com", "made-by-rill")', 'url("https://example.com")', 'read.csv("x.csv")',
-  'readLines("https://example.invalid/")', 'file("made-by-rill", "w")', 'file.remove("x")', 'writeLines("a", "made-by-rill")',
-  'cat("a", file = "made-by-rill")', 'sink("made-by-rill")', 'png("made-by-rill.png")', 'setwd("/")',
+  'readLines("https://example.invalid/")', 'file("made-by-rill", "wb")', 'file.rename("x", "y")',
+  'dir.create("made-by-rill")', 'unlink("x", recursive = TRUE)', 'file.remove("*.txt")',
+  'writeLines("a", "made-by-rill", useBytes = TRUE)', 'cat("a", file = "|cmd")', 'sink("made-by-rill")', 'png("made-by-rill.png")', 'setwd("/")',
   'install.packages("x")', "library(x)",
 ];
 // (Sys.getenv() and Sys.setenv() are no longer here: since X3-R they read and write only the session's synthetic
@@ -290,7 +291,14 @@ test("§9: names reach only R's variables and Rill's builtins, never the host's"
 // (the test review's T-a, the correctness review's R1) each escape as written, with an assignment as its first argument, and with an output
 // as its first argument: a refusal before any argument runs leaves x as it was and prints nothing
 const effectful = (src: string) => [src, src.replace("(", "(x <- 2, "), src.replace("(", '(cat("out"), ')];
-const VARIANTS = ESCAPES.flatMap(effectful).concat(['cat(x <- 2, file = "made-by-rill")', 'cat(cat("out"), file = "made-by-rill")']);
+const VARIANTS = ESCAPES.flatMap(effectful).concat([
+  'cat(x <- 2, file = "https://example.invalid/")', 'cat(cat("out"), file = "|cmd")',
+  'writeLines(cat("out"), "*.txt")', 'file.remove(cat("out"), "x?")',
+  'unlink(cat("out"), recursive = TRUE)', 'cat(cat("out"), file = "x", append = NA)',
+  'cat(cat("out"), file = file("x", "wb"))', 'writeLines(cat("out"), file("|bad", "w"))',
+  'writeLines(cat("out"), gzfile("x"))', 'cat(cat("out"), file = "stdin")',
+  'readLines("unused", n = cat("x"))', 'scan("unused", what = cat("x"))',
+]);
 
 test("§9: no escape, in any variant, changes the session or prints anything", () => {
   const got = py(`
@@ -976,10 +984,10 @@ def spy(self):
 mem.Reservation.__enter__ = spy
 real_cat = B._cat
 peak = [0]
-def measured(sess, args):
+def measured(sess, args, sep):
     tracemalloc.start()
     try:
-        real_cat(sess, args)
+        return real_cat(sess, args, sep)
     finally:
         peak[0] = tracemalloc.get_traced_memory()[1]
         tracemalloc.stop()
@@ -1347,7 +1355,7 @@ print(json.dumps(res))
   assert.equal(open2, 0, "nothing left open");
 });
 
-test("§9: file reads use the session HOME and the working directory, and leave no write route", () => {
+test("§9: file reads use the session HOME and the working directory, and refuse unsupported destinations before effects", () => {
   const rows = py(String.raw`
 import json, _rill
 p = "rill-tests/files/data"
@@ -1359,9 +1367,9 @@ cases = [
     ("missing", 'readLines("' + p + '/absent")'),
     ("directory", 'scan("' + p + '")'),
     ("fields", 'scan("' + p + '/fields.csv", what = "", sep = ",", quiet = TRUE)[1:3]'),
-    ("write", 'file(cat("effect"), "w")'),
-    ("append", 'op <- "a"; f <- file("unused", op)'),
-    ("write-mode", 'f <- file("unused", "w")'),
+    ("write", 'file(cat("effect"), "w+")'),
+    ("append", 'op <- "ab"; f <- file("unused", op)'),
+    ("write-mode", 'f <- file("unused", "wb")'),
     ("encoding", 'readLines(cat("effect"), encoding = "latin1")'),
     ("conn-encoding", 'f <- file("unused", encoding = "latin1")'),
     ("fileEncoding", 'scan(cat("effect"), fileEncoding = "UTF-8")'),
@@ -1374,9 +1382,9 @@ cases = [
     ("url-effect", 'readLines("file://unused", n = cat("effect"))'),
     ("scan-effect", 'scan("file://unused", what = cat("effect"))'),
     ("count-effect", 'readLines(cat("effect"), "bad")'),
-    ("write-effect", 'writeLines(cat("effect"), "unused")'),
+    ("write-effect", 'writeLines(cat("effect"), "unused", useBytes = FALSE)'),
     ("output", 'f <- file("unused"); writeLines("x", f)'),
-    ("path-output", 'writeLines("x", "unused")'),
+    ("path-output", 'writeLines("x", "file://unused")'),
 ]
 for name in ("url", "pipe", "fifo", "gzfile", "bzfile", "xzfile", "zstdfile", "unz", "gzcon"):
     cases.append((name, name + '(cat("effect"))'))
@@ -1404,6 +1412,220 @@ print(json.dumps(_rill.run_cases(cases)))
       } else assert.match(stderr, /doesn't support/, id);
     }
   }
+});
+
+// Model the worker's PermissionError here too. web/test-shutil-worker.mjs exercises the actual switch.
+test("§9: denied Rill writes raise R errors and leave files alone", () => {
+  const dir = mkdtempSync(join(tmpdir(), "rill-denied-"));
+  try {
+    writeFileSync(join(dir, "x"), "keep");
+    const rows = py(String.raw`
+import json, _rill
+from _rill import conns
+attempts = []
+def denied(path, *args):
+    attempts.append(path)
+    raise PermissionError(13, "Permission denied")
+conns.os.open = conns.os.unlink = denied
+rows = _rill.run_cases([
+    ("create", 'writeLines("a", "made-by-rill")'),
+    ("cat", 'cat("a", file = "made-by-rill")'),
+    ("file", 'file("made-by-rill", "w")'),
+    ("append", 'file("made-by-rill", "a")'),
+    ("truncate", 'writeLines("a", "x")'),
+    ("remove", 'file.remove("x")'),
+    ("unlink", 'print(unlink("x"))'),
+])
+print(json.dumps([attempts, rows]))
+`, dir);
+    assert.deepEqual(rows[0], [...Array(4).fill("made-by-rill"), "x", "x", "x"]);
+    for (const r of rows[1].slice(0, 5)) {
+      assert.equal(r.status, 1, r.id);
+      assert.equal(r.stdout, "", r.id);
+      assert.match(r.stderr, /^Error in .*cannot open the connection.*Permission denied/s, r.id);
+    }
+    assert.equal(rows[1][5].stdout, "[1] FALSE\n");
+    assert.match(rows[1][5].stderr, /cannot remove file.*Permission denied/);
+    assert.equal(rows[1][6].stdout, "[1] 1\n");
+    assert.deepEqual(readdirSync(dir), ["x"]);
+    assert.equal(readFileSync(join(dir, "x"), "utf8"), "keep");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("§9: regular file writes and removal use the Python file layer", () => {
+  const dir = mkdtempSync(join(tmpdir(), "rill-files-"));
+  try {
+    const run = (src: string) => {
+      const r = rill(src, dir);
+      assert.equal(r.status, 0, r.stderr);
+      assert.equal(r.stderr, "", src);
+      return r.stdout;
+    };
+    const bytes = () => readFileSync(join(dir, "x"), "utf8");
+    assert.equal(run('writeLines(c("a", NA, "🍋"), "x", sep = "|"); cat(1, 2, file = "x", append = TRUE, sep = "-")'), "");
+    assert.equal(bytes(), "a|NA|🍋|1-2");
+    assert.equal(run('cat("new", file = "x", append = FALSE); f <- file("x", "a"); writeLines("!", f); close(f)'), "");
+    assert.equal(bytes(), "new!\n");
+    assert.equal(run('f <- file("x", "w"); writeLines("é", f); cat("b", file = f); writeLines("c", f); close(f)'), "");
+    assert.equal(bytes(), "é\nbc\n");
+    assert.equal(run('writeLines(character(0), "x"); writeLines("z", file("y", "w")); writeLines("q", file("y", "a"))'), "");
+    assert.equal(bytes(), "");
+    assert.equal(readFileSync(join(dir, "y"), "utf8"), "z\nq\n");
+    assert.equal(run('file.remove("x", "y"); print(unlink(c("x", "y")))'), "[1] TRUE TRUE\n[1] 0\n");
+    assert.deepEqual(readdirSync(dir), []);
+    assert.equal(run('cat("hello", file = "x"); print(unlink("x")); file.exists("x")'), "[1] 0\n[1] FALSE\n");
+    assert.deepEqual(readdirSync(dir), []);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("§9: recheck the opened file at each flush and close, refusing links and stale destinations", () => {
+  const dir = mkdtempSync(join(tmpdir(), "rill-stale-"));
+  try {
+    mkdirSync(join(dir, "folder"));
+    writeFileSync(join(dir, "folder", "keep"), "safe");
+    symlinkSync("folder/keep", join(dir, "link"));
+    symlinkSync("folder", join(dir, "parent"), "dir");
+    const results = py(String.raw`
+import json, os, _rill
+from _rill.eval import Session
+out = []
+s = Session(out.append, out.append)
+def run(code):
+    out.clear()
+    status = _rill._run(s, code, out.append)
+    return [status, "".join(out)]
+for path in ["link", "parent/keep", "folder"]:
+    for code in ['cat(cat("effect"), file = "%s")', 'writeLines("x", "%s")', 'file.remove("%s")', 'unlink("%s")']:
+        status, msg = run(code % path)
+        assert status == 1 and msg.startswith("Error: Sagebrush's R doesn't support"), (code, msg)
+assert run('unlink(c("folder/keep", "link"))')[0] == 1
+failures = []
+for mode in ["w", "a"]:
+    for change in ["moved", "removed", "replaced", "recreated"]:
+        assert run('f <- file("x", "' + mode + '"); writeLines("first", f)') == [0, ""]
+        if change == "removed":
+            os.unlink("x")
+        elif change == "recreated":
+            os.unlink("x")
+            with open("x", "w") as other:
+                other.write("keep")
+            os.utime("x", (0, 0))
+        elif change == "moved":
+            os.rename("x", "moved")
+        else:
+            with open("other", "w") as other:
+                other.write("keep")
+            os.replace("other", "x")
+        for code in ['writeLines("bad", f)', 'cat("bad", file = f)', 'close(f)']:
+            failures.append(run(code))
+        if change in ("replaced", "recreated"):
+            assert open("x").read() == "keep"
+            os.unlink("x")
+        else:
+            assert not os.path.exists("x")
+        if change == "moved":
+            assert open("moved").read() == "first\n"
+            os.unlink("moved")
+print(json.dumps(failures))
+`, dir);
+    assert.equal(results.length, 24);
+    for (const [status, message] of results) {
+      assert.equal(status, 1);
+      assert.match(message, /error writing to connection/);
+    }
+    assert.equal(readFileSync(join(dir, "link"), "utf8"), "safe");
+    assert.equal(readFileSync(join(dir, "parent", "keep"), "utf8"), "safe");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("§8.5: output text and UTF-8 buffers stay within reservations, short writes and Stop release descriptors (measured)", () => {
+  const src = String.raw`
+import json, os, sys, tempfile, tracemalloc
+sys.path.insert(0, "lib")
+import _rill
+from _rill import conns, mem
+from _rill.eval import Session
+from _rill.values import RVector
+out = []
+s = Session(out.append, out.append)
+s.globals["wide"] = RVector("character", ["🍋" * 400000, "abc"])
+reserved = 0
+enter = mem.Reservation.__enter__
+def spy(self):
+    global reserved
+    r = enter(self)
+    reserved = max(reserved, mem.open_bytes())
+    return r
+mem.Reservation.__enter__ = spy
+active, requests = set(), []
+real_open, real_close, real_write = os.open, os.close, os.write
+def opened(path, flags, mode):
+    assert flags & os.O_NOFOLLOW and not active
+    fd = real_open(path, flags, mode)
+    requests.append(flags)
+    active.add(fd)
+    return fd
+def closed(fd):
+    active.remove(fd)
+    real_close(fd)
+def short(fd, data):
+    assert fd in active and mem.open_bytes() >= len(data)
+    return real_write(fd, data[:65536])
+def stop(fd, data):
+    raise KeyboardInterrupt()
+def run(code, cap):
+    global reserved
+    reserved = 0
+    out.clear()
+    requests.clear()
+    mem._allowance = lambda: (cap - mem.open_bytes(), None)
+    tracemalloc.start()
+    try:
+        st = _rill._run(s, code, out.append)
+        return st, tracemalloc.get_traced_memory()[1], reserved
+    finally:
+        tracemalloc.stop()
+        assert not active and not mem.open_bytes()
+ample = 32 << 20
+rows = []
+with tempfile.TemporaryDirectory() as d:
+    os.chdir(d)
+    conns.os.open, conns.os.close, conns.os.write = opened, closed, short
+    try:
+        for code in ['writeLines(wide, "x")', 'cat(wide, file = "x")']:
+            for cap in [0, 2000000]:
+                st, peak, charge = run(code, cap)
+                assert st == 1 and "cannot allocate" in "".join(out) and not requests and not os.path.exists("x")
+                if cap == 0:
+                    assert peak < 1000000
+            st, peak, charge = run(code, ample)
+            assert st == 0 and len(requests) == 1 and os.stat("x").st_size >= 1600003
+            rows.append([peak, charge])
+            os.unlink("x")
+        assert run('f <- file("x", "w")', ample)[0] == 0 and len(requests) == 1
+        conns.os.write = stop
+        try:
+            run('writeLines(wide, f)', ample)
+            assert False
+        except KeyboardInterrupt:
+            pass
+        conns.os.write = short
+        for code in ['cat("done", file = f)', 'close(f)']:
+            assert run(code, ample)[0] == 0 and len(requests) == 1
+            assert not requests[0] & (os.O_CREAT | os.O_TRUNC)
+    finally:
+        conns.os.open, conns.os.close, conns.os.write = real_open, real_close, real_write
+print(json.dumps(rows))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  for (const [peak, charge] of JSON.parse(r.stdout)) assert.ok(peak > 3000000 && peak <= charge, `${peak} allocated, ${charge} reserved`);
 });
 
 test("§8.5: file reads reserve before open, bound short reads and release descriptors (measured)", () => {
@@ -3096,14 +3318,16 @@ test("R mode: --r (or --rill) runs -c, a .R (or .r) file, stdin and the prompt; 
 test("§9: the gate inventory lists every route in lib/_rill, each with its decision (scripts/rill-gates.mjs)", () => {
   const r = spawnSync(process.execPath, [join(ROOT, "scripts", "rill-gates.mjs"), "--check"], { encoding: "utf8" });
   assert.equal(r.status, 0, r.stdout + r.stderr);
-  // The only file routes are the specific read-only operations in conns.py.
+  // The only file routes are the specific operations in conns.py.
   const inventory = JSON.parse(readFileSync(join(ROOT, "scripts", "rill-gates.json"), "utf8")).routes;
   for (const k of Object.keys(inventory)) assert.ok(!/^call:(open|exec|eval|compile|__import__|setattr|delattr|globals|locals|vars|input|breakpoint)$/.test(k), `${k}: Rill calls no such host builtin`);
   for (const k of Object.keys(inventory)) assert.ok(!/^import:(io|subprocess|socket|shutil|pathlib|builtins|importlib|ctypes|js)$/.test(k), `${k}: no other file, process or network modules`);
   assert.deepEqual(Object.keys(inventory).filter(k => k.startsWith("host:os.")).sort(), [
-    "host:os.O_NONBLOCK", "host:os.O_RDONLY", "host:os.close", "host:os.fstat", "host:os.open", "host:os.read", "host:os.stat",
+    "host:os.O_APPEND", "host:os.O_CREAT", "host:os.O_NOFOLLOW", "host:os.O_NONBLOCK", "host:os.O_RDONLY",
+    "host:os.O_TRUNC", "host:os.O_WRONLY", "host:os.close", "host:os.fstat", "host:os.lseek", "host:os.lstat",
+    "host:os.open", "host:os.read", "host:os.stat", "host:os.unlink", "host:os.write",
   ]);
-  for (const op of ["open", "read", "stat", "fstat", "close"]) assert.equal(inventory["host:os." + op].decision, "gated");
+  for (const op of ["open", "read", "stat", "fstat", "close", "write", "lseek", "lstat", "unlink"]) assert.equal(inventory["host:os." + op].decision, "gated");
 });
 
 // (the correctness review's R3) the census fails closed: each mutant plants one spelling in a copy of lib/_rill, and the census must
