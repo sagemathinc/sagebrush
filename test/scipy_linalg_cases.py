@@ -887,3 +887,128 @@ case("symmetric-pair", lambda: la.eigh(h))
 case("symmetric-repeat", lambda: la.eigh(np.eye(2)))
 case("generalized-vectors", lambda: la.eigh(h, d))
 case("wide-basis", lambda: la.svd(np.random.default_rng(47).standard_normal((4, 6))))
+
+
+# Regression and boundary cases. Include the container type where SciPy's
+# batch wrappers differ from the single-matrix return convention.
+from scipy.stats import ortho_group
+
+I = np.eye(2)
+signed = np.array([[-0., 1.], [1., 0.]])
+empty = np.empty((0, 2, 2))
+big = np.array([[0., 1.e20], [0., 0.]])
+spread = np.diag([1.e200, 1.e-200])
+pair = np.array([[1., 2.], [-2., -1.]])
+M = np.asmatrix([[1, 2], [3, 4]])
+B = np.stack([I, I])
+
+
+def signed_pair():
+    w, v = la.eigh(signed)
+    return w, v, np.allclose(signed @ v, v * w), la.pinvh(signed)
+
+
+case("signed-zero", signed_pair)
+case("empty-svd", lambda: la.svd(empty))
+case("empty-thin", lambda: la.svd(np.empty((3, 0, 2, 3), dtype=np.complex64), False))
+case("empty-qr", lambda: la.qr(empty))
+case("empty-eig", lambda: la.eig(empty))
+case("empty-eigvals", lambda: la.eigvals(empty))
+case("empty-pinv", lambda: la.pinv(empty, return_rank=True))
+case("transposed-rhs", lambda: la.solve(I, [1j, 2j], transposed=True))
+case("large-expm", lambda: la.expm(1j * big))
+case("large-trig", lambda: (la.sinm(big), la.cosm(big), la.tanm(big)))
+case("large-jordan", lambda: la.expm(I + big))
+case("empty-core-solve", lambda: la.solve(np.empty((3, 0, 0)), np.empty(0)))
+# Normalize tiny entries so absolute comparison tolerances cannot hide zeros.
+case("spread-schur", lambda: la.schur(spread)[0][1, 1] * 1.e200)
+case("spread-root", lambda: la.sqrtm(spread)[1, 1] * 1.e100)
+case("spread-log", lambda: la.logm(spread))
+case("spread-pinv", lambda: la.pinv(spread, rtol=0, return_rank=True))
+case("spread-null", lambda: la.null_space(spread, rcond=0))
+case("tiny-imaginary", lambda: la.sqrtm([[-1.e-26]]) * 1.e13)
+case("large-pencil", lambda: la.eigvals(1.e200 * np.array([[2., 1.], [1., 3.]]), 1.e200 * I))
+case("schur-axis", lambda: [la.schur(pair, sort=side)[2] for side in ("lhp", "rhp")])
+case("mixed-mul", lambda: (type(I * M).__name__, I * M))
+case("mixed-matmul", lambda: M @ np.array([1, 2]))
+case("complex-matrix-inv", lambda: np.asmatrix([[1j]]).I)
+case("array-no-copy", lambda: np.array(I, order="F", copy=False))
+case("asarray-no-copy", lambda: np.asarray(I, order="F", copy=False))
+case("array-no-copy-view", lambda: np.shares_memory(I, np.asarray(I.T, order="F", copy=False)))
+case("ortho-integer", lambda: ortho_group.rvs(2, random_state=0))
+
+
+def seeded():
+    np.random.seed(42)
+    q = ortho_group.rvs(2)
+    np.random.seed(42)
+    return q, np.array_equal(q, ortho_group.rvs(2))
+
+
+case("ortho-global", seeded)
+
+
+def overwrite(f, order):
+    a = np.array([[4., 0.], [0., 9.]], order=order)
+    r = f(a, overwrite_a=True)
+    return np.shares_memory(a, r[0] if isinstance(r, tuple) else r), a
+
+
+def solve_in_place(f, a):
+    b = np.array([4., 9.])
+    x = f(a, b, overwrite_b=True)
+    return np.shares_memory(b, x), b
+
+
+for order in ("C", "F"):
+    for f in (la.cholesky, la.lu_factor, la.schur):
+        case("overwrite-" + f.__name__ + order, lambda: overwrite(f, order))
+for f, arg in ((la.solve, d), (la.solve_triangular, d), (la.cho_solve, la.cho_factor(d)),
+               (la.lu_solve, la.lu_factor(d)), (la.solveh_banded, np.array([[2., 3.]]))):
+    case("overwrite-" + f.__name__, lambda: solve_in_place(f, arg))
+for driver in ("gelss", "gelsy", "gelsd"):
+    case("residues-" + driver, lambda: la.lstsq(I, [1j, 2j], lapack_driver=driver)[1])
+case("root-complex64", lambda: la.sqrtm(I.astype("complex64")))
+case("log-float32", lambda: la.logm(I.astype("float32")))
+case("batch-containers", lambda: [type(x).__name__ for x in
+     (la.schur(B), la.rq(B), la.lu_factor(B), la.pinvh(B, return_rank=True),
+      la.hessenberg(B, calc_q=True), la.funm(B, np.exp, disp=False), la.qr(B), la.svd(B))])
+case("schur-work", lambda: la.schur(I, lwork=1))
+case("rq-work", lambda: la.rq(I, lwork=1))
+case("qr-work", lambda: la.qr(I, lwork=1))
+case("negative-null", lambda: la.null_space(I, rcond=-1))
+case("negative-orth", lambda: la.orth(I, rcond=-1))
+case("unchecked-gesvd", lambda: np.isnan(la.svd([[np.nan]], check_finite=False, lapack_driver="gesvd")[1]))
+case("unchecked-gesdd", lambda: la.svd([[np.nan]], check_finite=False))
+case("unchecked-slice", lambda: la.svd(np.stack((I, I * np.nan)), check_finite=False))
+case("empty-lstsq", lambda: la.lstsq(np.empty((0, 3, 2), dtype="complex64"), np.ones(3, dtype="float32")))
+case("empty-complex-chol", lambda: la.cholesky(empty.astype("complex64")))
+case("spread-log-extreme", lambda: la.logm(np.diag([1.e250, 1.e-250])))
+case("spread-zero-cutoff", lambda: la.pinv(np.ones((3, 2)), rtol=0, return_rank=True))
+case("work-complex", lambda: la.schur(I, output="complex", lwork=1))
+case("work-rq-wide", lambda: la.rq(np.eye(2, 3), lwork=2))
+case("work-qr-boundary", lambda: la.qr(I, lwork=2))
+case("complex-residual", lambda: la.lstsq(np.eye(3, 2), [1j, 2j, 3j])[1])
+
+
+def overwrite_system():
+    a = np.array([[4., 1.], [1., 3.]], order="F")
+    b = np.array([[2., 3.], [1., 2.]], order="F")
+    x = la.solve(a, b, overwrite_a=True, overwrite_b=True)
+    return a, b, np.shares_memory(b, x)
+
+
+case("overwrite-system", overwrite_system)
+case("empty-functions", lambda: [f(empty.astype("complex64")) for f in (la.sqrtm, la.expm, la.inv, la.det)])
+case("empty-tan", lambda: la.tanm(empty))
+case("empty-batch-log", lambda: la.logm(empty))
+case("empty-sin", lambda: la.sinm(empty))
+
+
+def overwrite_general():
+    a = np.array([[1., 2.], [3., 4.]], order="F")
+    x = la.solve(a, [1., 2.], overwrite_a=True)
+    return a, x
+
+
+case("overwrite-general", overwrite_general)

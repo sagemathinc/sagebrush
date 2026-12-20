@@ -9,7 +9,7 @@
 import * as Obj from "./object";
 import { newBuiltinModule } from "./modules";
 import { NDArray, empty, toDtype, ascontig, copy as npcopy, admitWork } from "./numpy";
-import { glibcLog, glibcExp } from "./libm";
+import { glibcLog, glibcExp, fmaExact } from "./libm";
 import { gemmBuffers, wasmFusedFMA, wasmKernels, wasmLU, wasmLuSolve, wasmQR, wasmQRQtb, wasmSymEig, wasmGenEig, wasmSVD } from "./kernels";
 import * as FD from "./fdlibm";
 import { useNd, ndCholesky, ndLu, ndMatlabSolve, ndUpperInverse, ndMemoryMax, ndPath, ndProducts, ndRequestWarm, ndScratch, ndThreads, ndWarmState } from "./nd";
@@ -601,7 +601,7 @@ function lvec(a: Float64Array, iv: number, st: number, lv: number): Float64Array
 // LAPACK's dlarf from the left: C = (I - tau v v^T) C, C the rows r0..r0+lv-1 and columns c0..c1-1 of the
 // column-major c (ld rows), v = [1, a[iv + st], a[iv + 2 st], ...] (lv elements); its last nonzero row of v and last
 // nonzero column of C first (which matter only for an Inf or NaN)
-function larfLeft(a: Float64Array, iv: number, st: number, lv: number, tau: number, c: Float64Array, ld: number, r0: number, c0: number, c1: number): void {
+function larfLeft(a: Float64Array, iv: number, st: number, lv: number, tau: number, c: Float64Array, ld: number, r0: number, c0: number, c1: number, fused = false): void {
   if (tau === 0) return;
   const v = lvec(a, iv, st, lv);
   while (lv > 0 && v[lv - 1] === 0) lv--;
@@ -617,7 +617,12 @@ function larfLeft(a: Float64Array, iv: number, st: number, lv: number, tau: numb
     let w = 0;
     for (let i = 0; i < lv; i++) w += c[off + i] * v[i];
     const tw = -tau * w;
-    for (let i = 0; i < lv; i++) c[off + i] += v[i] * tw;
+    // In the scaled SciPy reduction a fused rank-one update retains
+    // the small residual of nearly dependent columns at rcond=0.
+    for (let i = 0; i < lv; i++) {
+      if (fused) c[off + i] = fmaExact(v[i], tw, c[off + i]);
+      else c[off + i] += v[i] * tw;
+    }
   }
 }
 
@@ -1136,7 +1141,7 @@ function larfRight(a: Float64Array, iv: number, st: number, lv: number, tau: num
 
 // dgebd2's upper bidiagonalization of the column-major M x N a (M >= N), in place: d (N), e (N - 1); H(i) = I -
 // tq[i] v v^T with v = [1, a[i+1.., i]] (rows i..), G(i) = I - tp[i] v v^T with v = [1, a[i, i+2..]] (rows i+1..)
-function gebd2(a: Float64Array, M: number, N: number) {
+function gebd2(a: Float64Array, M: number, N: number, fused = false) {
   const d = new Float64Array(N), e = new Float64Array(Math.max(0, N - 1));
   const tq = new Float64Array(N), tp = new Float64Array(Math.max(0, N - 1));
   for (let i = 0; i < N; i++) {
@@ -1145,7 +1150,7 @@ function gebd2(a: Float64Array, M: number, N: number) {
     tq[i] = larfg(a, ii, ii + 1, M - i - 1, 1);
     d[i] = a[ii];
     if (i < N - 1) {
-      larfLeft(a, ii, 1, M - i, tq[i], a, M, i, i + 1, N);
+      larfLeft(a, ii, 1, M - i, tq[i], a, M, i, i + 1, N, fused);
       const ij = (i + 1) * M + i;
       tp[i] = larfg(a, ij, ij + M, N - i - 2, M);
       e[i] = a[ij];
@@ -2756,7 +2761,7 @@ newBuiltinModule("_nplinalg", (m) => {
     work(6 * m * k + 6 * m * n + 32 * m, "svd");
     const [A] = mat(a), W = new Float64Array(m * n);
     for (let j = 0; j < n; j++) for (let i = 0; i < m; i++) W[j * m + i] = A[i * n + j];
-    const { d, e, tq, tp } = gebd2(W, m, n);
+    const { d, e, tq, tp } = gebd2(W, m, n, true);
     const ut = new Float64Array(k * m), vt = new Float64Array(n * n);
     for (let i = 0; i < k; i++) ut[i * m + i] = 1;
     for (let i = 0; i < n; i++) vt[i * n + i] = 1;

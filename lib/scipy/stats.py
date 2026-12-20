@@ -1508,7 +1508,9 @@ class _OrthoGroup:
     """Haar orthogonal samples by QR with a positive diagonal in R."""
 
     def rvs(self, dim, size=1, random_state=None):
-        rng = np.random.default_rng(random_state) if random_state is None or isinstance(random_state, int) else random_state
+        rng = np.random if random_state is None else random_state
+        if isinstance(rng, (int, np.integer)):
+            rng = np.random.RandomState(rng)
         shape = ((size,) if size > 1 else ()) + (dim, dim)
         q, r = np.linalg.qr(rng.standard_normal(shape))
         return q * np.sign(np.diagonal(r, axis1=-2, axis2=-1))[..., None, :]

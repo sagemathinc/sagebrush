@@ -8112,6 +8112,10 @@ newBuiltinModule("_numpy", (m) => {
     ["lshift", "left_shift"], ["rshift", "right_shift"],
   ];
   const isOperand = (o: any) => o instanceof NDArray || pyScalar(o) !== null || Array.isArray(o) || hasArrayProtocol(o);
+  // Legacy matrix products take precedence over ndarray elementwise
+  // multiplication. Let the higher-priority operand handle its reflected op.
+  const deferProduct = (o: any) => !(o instanceof NDArray) && pyScalar(o) === null &&
+    hasArrayProtocol(o) && toNum(Obj.getattr(o, "__array_priority__", 0)) > 0;
   const boolOp = (op: string) => (op === "bitwise_and" ? "logical_and" : op === "bitwise_or" ? "logical_or" : op === "bitwise_xor" ? "logical_xor" : op);
   // try_trivial_scalar_call uses two zero strides for a bare scalar
   // only after the square ufunc has resolved this dtype once.
@@ -8129,7 +8133,7 @@ newBuiltinModule("_numpy", (m) => {
     };
     M(`__${py}__`, (a: NDArray, o: any) => {
       if (isO(a) || isO(o)) objRefuse();
-      if (!isOperand(o)) return NotImplemented;
+      if (!isOperand(o) || (py === "mul" && deferProduct(o))) return NotImplemented;
       const f = py === "pow" ? fastScalarPower(a, o) : null;
       return (O.FRESH.v = f !== null ? arrayPower(f, a) : binary(pick(a, o), a, o));
     }).$fresh = true;
@@ -8157,7 +8161,7 @@ newBuiltinModule("_numpy", (m) => {
       return a;
     });
   }
-  M("__matmul__", (a: NDArray, o: any) => matmul(a, o));
+  M("__matmul__", (a: NDArray, o: any) => deferProduct(o) ? NotImplemented : matmul(a, o));
   M("__rmatmul__", (a: NDArray, o: any) => matmul(o, a));
   M("__divmod__", (a: NDArray, o: any) => tuple([binary("floor_divide", a, o), binary("remainder", a, o)]));
   const CMPS: [string, string][] = [["eq", "equal"], ["ne", "not_equal"], ["lt", "less"], ["le", "less_equal"], ["gt", "greater"], ["ge", "greater_equal"]];
@@ -8269,7 +8273,7 @@ newBuiltinModule("_numpy", (m) => {
   };
 
   // creation (strings in the data, a string array or a string dtype: a string array)
-  fn("array", (obj: any, dtype: any = null, copyFlag: any = true, ndmin: any = 0) => dtypeScope(() => {
+  fn("array", (obj: any, dtype: any = null, copyFlag: any = true, ndmin: any = 0, order: any = null) => dtypeScope(() => {
     // (ndmin checked first, as NumPy's: before any conversion or protocol call)
     if (Number(ndmin) > MAX_DIMS) raise(T.ValueError, `ndmin must be <= ndmax (${MAX_DIMS})`);
     let r: any;
@@ -8278,6 +8282,10 @@ newBuiltinModule("_numpy", (m) => {
     else if (obj instanceof StrArray) r = dtype === null ? (copyFlag === false ? obj : strCopy(obj)) : strAstype(obj, dtype);
     else if (obj instanceof NDArray && dtype !== null && strSpec(dtype) !== null) r = numToStr(obj, strSpec(dtype)!);
     else r = obj instanceof NDArray ? (copyFlag === false && (dtype === null || toDtype(dtype) === obj.dt) ? obj : copy(obj, dtype === null ? obj.dt : toDtype(dtype))) : fromPy(obj, dtype, copyFlag, true);
+    if (copyFlag === false && r instanceof NDArray &&
+        ((obj instanceof NDArray && r !== obj) || (order === "F" && !fContig(r)) || (order === "C" && !cContig(r)))) {
+      raise(T.ValueError, NO_COPY_ERROR);
+    }
     while (r.ndim < Number(ndmin)) r = rs(r, [1, ...r.shape]);
     return r;
   }));

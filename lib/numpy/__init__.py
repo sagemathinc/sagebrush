@@ -955,11 +955,13 @@ def can_cast(from_, to, casting="safe"):
 # ------------------------------------------------------------------ creation
 
 def array(object, dtype=None, *, copy=True, order="K", subok=False, ndmin=0, like=None):
-    a = _np.array(object, dtype, copy, ndmin)
+    a = _np.array(object, dtype, copy, ndmin, order)
     return asfortranarray(a) if order == "F" and a.ndim > 1 else a
 
 
 def asarray(a, dtype=None, order=None, *, copy=None, like=None):
+    if copy is not None:
+        return array(a, dtype, order=order, copy=copy)
     a = _np.asarray(a, dtype)
     return asfortranarray(a) if order == "F" and a.ndim > 1 else a
 
@@ -969,6 +971,8 @@ asanyarray = asarray
 
 class matrix:
     """Two-dimensional array adapter for legacy matrix expressions."""
+
+    __array_priority__ = 10.0
 
     def __init__(self, data, dtype=None, copy=True):
         if isinstance(data, str):
@@ -1020,7 +1024,14 @@ class matrix:
 
     @property
     def I(self):
-        return asmatrix(linalg.inv(self.A) if self.shape[0] == self.shape[1] else linalg.pinv(self.A))
+        inverse = linalg.inv if self.shape[0] == self.shape[1] else linalg.pinv
+        if self.A.dtype.kind == "c":
+            # The real representation preserves inverses and adjoints.
+            x, y = self.A.real, self.A.imag
+            r = inverse(vstack((hstack((x, -y)), hstack((y, x)))))
+            m, n = self.shape
+            return asmatrix(r[:n, :m] + 1j * r[n:, :m], self.dtype)
+        return asmatrix(inverse(self.A))
 
     def __mul__(self, other):
         return asmatrix(self.A * other if isscalar(other) else self.A @ atleast_2d(asarray(other)))
@@ -1028,7 +1039,9 @@ class matrix:
     def __rmul__(self, other):
         return asmatrix(other * self.A if isscalar(other) else asarray(other) @ self.A)
 
-    __matmul__ = __mul__
+    def __matmul__(self, other):
+        return asmatrix(self.A @ asarray(other))
+
     __rmatmul__ = __rmul__
 
     def __add__(self, other):
