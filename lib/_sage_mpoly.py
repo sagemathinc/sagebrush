@@ -990,8 +990,17 @@ def _map_vars(f, R, convert=False):
     # 24000 variables took 11 s, the review's HARD-38C-1)
     pos = {n: i for i, n in enumerate(R._names)}
     from _sage_rpoly import is_inexact_field
-    # Explicit conversion can lift prime-field residues to integers.
-    lift = convert and S._dom.p is not None and R._base in (_sa().QQ, _sa().ZZ)
+
+    def coefficient(c):
+        # Dropping variables uses the signed representative of a prime
+        # field coefficient. With room for all variables the lift is unsigned.
+        p = S._dom.p
+        if convert and p is not None and (R._dom.p is not None or R._base in (_sa().QQ, _sa().ZZ)):
+            if S._n > R._n and 2 * c > p:
+                c -= p
+            return R._dom._conv(c)
+        return R._dom._conv(S._dom._out(c))
+
     positional = convert and is_inexact_field(R._base)
     if positional and S._n > R._n and not f.is_constant():
         raise TypeError("cannot convert a polynomial with more variables")
@@ -999,7 +1008,7 @@ def _map_vars(f, R, convert=False):
         d = {}
         for e, c in f._d.items():
             t = tuple(e) + (0,) * (R._n - S._n)
-            d[t] = R._dom._add(d.get(t, R._dom.zero), R._dom._conv(c if lift else S._dom._out(c)))
+            d[t] = R._dom._add(d.get(t, R._dom.zero), coefficient(c))
         return MPolynomial(R, _integral(R, d))
     idx = []
     for k, name in enumerate(S._names):
@@ -1015,7 +1024,7 @@ def _map_vars(f, R, convert=False):
         for k, v in enumerate(e):
             if v:
                 t[idx[k]] += v
-        d[tuple(t)] = R._dom._add(d.get(tuple(t), R._dom.zero), R._dom._conv(c if lift else S._dom._out(c)))
+        d[tuple(t)] = R._dom._add(d.get(tuple(t), R._dom.zero), coefficient(c))
     return MPolynomial(R, _integral(R, d))
 
 
@@ -2419,7 +2428,7 @@ def _evaluate(f, vals):
     return total
 
 
-def _divide(f, G, quotients=True):
+def _divide(f, G, quotients=True, *, normal=False, occupied=0):
     """(quotients, remainder): the division of f by the list G (the
     largest remaining term from a heap)."""
     import heapq
@@ -2433,6 +2442,26 @@ def _divide(f, G, quotients=True):
     # it, else it goes to the remainder ((2 x).divides(x) was True with the
     # quotient 1/2 in ZZ[x, y]: the systematic review's MUL-F1)
     zz = R._base is _sa().ZZ
+    modulus = None
+    if zz and normal and not quotients:
+        # First center coefficients modulo the constant, if present.
+        # Then use the smallest applicable leading coefficient. In
+        # (2*y, 4), for instance, 3*y first becomes -y and stays there.
+        G.sort(key=lambda g: (not g.is_constant(), abs(g._leading()[1])))
+        if G and G[0].is_constant():
+            modulus = int(G.pop(0)._leading()[1])
+    if zz and not quotients:
+        import _capacity, _memguard
+        limit = _capacity.heap_figure() // 4
+        entry = 256 + 32 * R._n
+
+        def check_space(terms, bits):
+            needed = occupied + entry * terms + bits // 8
+            if needed > limit:
+                raise _memguard.memory_guard("Integer polynomial division", needed, limit, "remainder terms")
+
+        bits = sum(int(c).bit_length() for c in f._d.values())
+        check_space(len(f._d), bits)
     if not zz and G and all(isinstance(g, MPolynomial) and g._ring is R and g._d for g in G):
         # the engine (the same rule: the first divisor dividing the term)
         e = _engine_try(R, "divrem", R._order._name, f, *G)
@@ -2456,22 +2485,48 @@ def _divide(f, G, quotients=True):
         c = p.get(e)
         if c is None:
             continue
+        if modulus and 2 * abs(c) > modulus:
+            bits -= int(c).bit_length()
+            residue = int(c) % modulus
+            if not residue:
+                del p[e]
+                continue
+            c = p[e] = _F(residue - modulus if 2 * residue > modulus else residue)
+            bits += int(c).bit_length()
         for j, (le, lc) in enumerate(lead):
-            if all(x >= y for x, y in zip(e, le)) and (not zz or int(c) % int(lc) == 0):
+            if all(x >= y for x, y in zip(e, le)):
+                if zz:
+                    q, rem = divmod(int(c), int(lc))
+                    if rem:
+                        if not normal or 2 * abs(c) <= abs(lc):
+                            continue
+                        if 2 * rem > lc:
+                            q += 1
+                    if not quotients:
+                        # Charge even cancelled terms still queued in the heap.
+                        check_space(len(heap) + len(r) + len(gterms[j]), bits + q.bit_length() * len(gterms[j]))
+                else:
+                    q = dom._mul(c, inv[j])
                 m = tuple(x - y for x, y in zip(e, le))
-                q = (int(c) // int(lc)) if zz else dom._mul(c, inv[j])
                 if quotients:
                     qs[j][m] = dom._add(qs[j].get(m, zero), q)
                 for ge, gc in gterms[j]:
                     t = tuple(x + y for x, y in zip(ge, m))
                     old = p.get(t)
+                    if zz and not quotients:
+                        bits -= int(old or 0).bit_length()
+                        check_space(len(heap) + len(r) + 1, bits + max(int(old or 0).bit_length(), q.bit_length() + int(gc).bit_length()) + 1)
                     v = dom._sub(old if old is not None else zero, dom._mul(q, gc))
+                    if zz and not quotients:
+                        bits += int(v).bit_length()
                     if (v if generic else v != 0):
                         if old is None:
                             heapq.heappush(heap, (neg(t), t))
                         p[t] = v
                     elif old is not None:
                         del p[t]
+                if zz and normal and e in p:
+                    r[e] = p.pop(e)
                 break
         else:
             r[e] = c
@@ -3944,6 +3999,8 @@ def _strong_basis(F, R):
     monomial (G-polynomials). Never divide out non-unit content."""
     import _capacity, _memguard
     limit = _capacity.heap_figure() // 4
+    if any(f.is_constant() and f._d and abs(f._leading()[1]) == 1 for f in F):
+        return [R.one()]
     G = []
     size = 0
 
@@ -3951,7 +4008,7 @@ def _strong_basis(F, R):
         nonlocal size
         if not f._d:
             return
-        h = _divide(f, G, False)[1] if G else f
+        h = _divide(f, G, False, occupied=size)[1] if G else f
         if not h._d:
             return
         size += sum(256 + 32 * R._n + int(c).bit_length() // 8 for c in h._d.values())
@@ -3959,7 +4016,9 @@ def _strong_basis(F, R):
             raise _memguard.memory_guard("Integer Groebner basis", size, limit, "basis polynomials")
         G.append(_normalize_unit(h))
 
-    for f in F:
+    # Reduce small leading monomials first. For example y+1 eliminates
+    # the tail of x-y-1 before division of a high power of x can expand it.
+    for f in sorted((g for g in F if g._d), key=lambda g: R._key(g._leading()[0])):
         insert(f)
     # Visit each new pair once, without storing a quadratic pair queue.
     j = 1
@@ -3997,7 +4056,7 @@ def _strong_basis(F, R):
     modulus = int(minimal[0]._leading()[1]) if minimal and minimal[0].is_constant() else None
     out = []
     for i, g in enumerate(minimal):
-        h = _divide(g, minimal[:i] + minimal[i + 1:], False)[1]
+        h = _divide(g, minimal[:i] + minimal[i + 1:], False, normal=True, occupied=size)[1]
         if modulus and i:
             h = MPolynomial(R, {e: _F(int(c) % modulus) for e, c in h._d.items()})
         out.append(h)
@@ -4338,9 +4397,7 @@ class MPolynomialIdeal:
         """
         R = self._ring
         f = R(f)
-        self._over_field("reduce")
-        G = self._groebner()
-        return _divide(f, list(G))[1]
+        return _divide(f, self._groebner(), False, normal=True)[1]
 
     def change_ring(self, base):
         """The ideal generated by the same polynomials in another ring: a
@@ -5219,7 +5276,6 @@ class QuotientRing_:
             raise ValueError("the number of names must equal the number of generators")
         # (the elements are printed as polynomials in these names)
         self._show = MPolynomialRing_(R._base, names, R._order)
-        I._over_field("quotient ring")
         I.groebner_basis()
 
     def __repr__(self):

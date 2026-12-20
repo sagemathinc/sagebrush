@@ -53,3 +53,39 @@ x
 1 8 10
 [1, 3, 5]
 [x - y, x]
+[4*x + 1] [x + 1/4] False True
+[-x + 1] [x - 1] True False
+[4*x + 1] [4*x + 1] False True
+[-x + 1] [x - 1] True False
+[-3*x + 1] [x + 2] False True
+[-x + 1] [x - 1] True False
+[1]
+[x, y + 1]
+(0 : 1 : 0) (0 : 1 : 0)
+ZeroDivisionError
+2 (0, 0)
+(0, ybar)
+SyntaxError
+SyntaxError
+y
+x
+SyntaxError
+16
+freshq freshr
+ValueError
+TypeError
+TypeError
+Principal ideal (3) of Integer Ring Principal ideal (3) of Integer Ring
+TypeError
+ValueError
+ValueError
+3
+[x + y, 2*y]
+[x - y - 1, 4*y + 1]
+[x + 3*y, 2*y, 4] -y
+(1/4 : -9/8 : 1) (1/4 : -9/8 : 1)
+True False
+6
+306.000000000000 2x
+SyntaxError
+NameError

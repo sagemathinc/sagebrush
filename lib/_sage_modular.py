@@ -3620,7 +3620,7 @@ class EllipticCurve_rational_field:
         try:
             self(P)
             return True
-        except (TypeError, ValueError, ZeroDivisionError):
+        except (TypeError, ZeroDivisionError):
             return False
 
     def lift_x(self, x, all=False):
@@ -5009,6 +5009,9 @@ class EllipticCurvePoint:
             names = ("'%r'" % (self._group,), "'Rational Field'")
             raise TypeError("unsupported operand parent(s) for *: %s and %s" % (names if left else names[::-1]))
         from sage_all import _real_kind
+        from _sage_ff import IntegerMod
+        if isinstance(n, IntegerMod):
+            return int(n)
         if _real_kind(n) is not None:
             raise TypeError("a real scalar cannot multiply a rational point")
         return _exact_int(n, "a multiplier")
@@ -5028,7 +5031,7 @@ class EllipticCurvePoint:
         return isinstance(other, EllipticCurvePoint) and other._E == self._E and other._P == self._P
 
     def __hash__(self):
-        return hash(0) if self._P is None else hash(("pt", self._E._a, self._P))
+        return hash(("pt", self._E._a, self._P))
 
     def _compare(self, other, op):
         from _sage_ec_ff import _zero_scalar

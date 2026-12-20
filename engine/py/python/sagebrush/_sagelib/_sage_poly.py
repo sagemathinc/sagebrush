@@ -353,7 +353,14 @@ class IntegerRing_class(_Ring, _parents.Parent):
         return _parents.coercion_model.sequence_action(self, S, op, self_on_left)
 
     def __mul__(self, gens):
-        if isinstance(gens, (int, list, tuple)):
+        # A vector is a list subclass here, but is a single operand.
+        from _sage_ff import IntegerMod
+        from _sage_ffmat import _vec_base
+        if _vec_base(gens) is not None:
+            raise TypeError("cannot coerce a vector to an integer")
+        if isinstance(gens, IntegerMod):
+            gens = int(gens)
+        if type(gens) in (list, tuple) or isinstance(gens, (int, _F)) or _sa()._real_kind(gens) is not None:
             return self.ideal(gens)
         return NotImplemented
 

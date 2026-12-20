@@ -96,3 +96,57 @@ print([1..5, step=2])
 # 36. Signs of real coefficients.
 R.<x,y> = RR[]
 print(((x-y,x)*R).gens())
+
+# Follow-up 1. Equal arity keeps the unsigned lift, dropping z uses a signed lift.
+for K in [QQ, ZZ, GF(7)]:
+    R = K['x','y']
+    x,y = R.gens()
+    for S in [GF(5)['x','y'], GF(5)['x','y','z']]:
+        h = S.gen(0)
+        I = R.ideal(4*h+1)
+        print(I.gens(), I.groebner_basis(), x-1 in I, 4*x+1 in I)
+
+# 2-3. Avoid expanding powers before the simpler relations.
+R.<x,y,z,w> = ZZ[]
+print(R.ideal(x-y-z-w-1,x^120,1).groebner_basis())
+R.<x,y> = ZZ[]
+print(R.ideal(x-y-1,x^3000,y+1).groebner_basis())
+
+# 4-5. Reduction of points and quotient rings.
+print(E.change_ring(GF(3))(4*P), F(9*P))
+show(lambda: (4*P).change_ring(GF(3)))
+A = R.quotient(R.ideal(x,y))
+print(A.ngens(), A.gens())
+print(R.quotient(R.ideal(2,x)).gens())
+
+# 6-7. An index is raw syntax, a method argument is preparsed.
+for source in ['R.01', '[R.01 for R in [R]]', 'R.gen(01)', 'Bé.0', 'Bé.01', '0x10r']:
+    show(lambda: sage_eval(source, locals={'R': R, 'Bé': R}))
+
+# 8-9. Complex domains and integer ideal operands.
+print(var("freshq", domain=ComplexField(100)), SR.var("freshr", domain=ComplexField(100)))
+show(lambda: var("fresht", domain=RealField(100)))
+show(lambda: ZZ*vector([2,4]))
+show(lambda: vector([2,4])*ZZ)
+print(ZZ*QQ(3), QQ(3)*ZZ)
+show(lambda: ZZ*QQ(3/2))
+
+# 10-11. Invalid projective coordinates, identities, integer tails.
+show(lambda: [0,0,0] in E)
+show(lambda: [0,0,0] in F)
+print(len({0,E(0),F(0)}))
+print(R.ideal(x+3*y,2*y).groebner_basis())
+print(R.ideal(x+3*y,4*y+1).groebner_basis())
+print(R.ideal(x+3*y,2*y,4).groebner_basis(), R.ideal(2*y,4).reduce(3*y))
+
+# 12. Modular scalars, positive symbols and optional implicit products.
+print(P*GF(5)(2), GF(5)(2)*P)
+print(var("v",domain="positive").is_positive(), var("vu").is_positive())
+forget()
+x = ZZ(3)
+implicit_multiplication(True)
+print(sage_eval('2x',locals={'x':x}))
+print(sage_eval('2x + 3e2',locals={'x':x}), sage_eval("'2x'"))
+implicit_multiplication(False)
+show(lambda: sage_eval('2x',locals={'x':x}))
+show(lambda: sage_eval('0_1'))

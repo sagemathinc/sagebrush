@@ -1558,6 +1558,10 @@ class Expression:
         """
         return _is_real(self, sage=True)
 
+    def is_positive(self):
+        """Whether the expression is known to be strictly positive."""
+        return _is_positive(self, sage=True)
+
     def is_rational_expression(self):
         """Whether the expression is a rational function: a quotient of
         polynomials in its variables.
@@ -4914,11 +4918,12 @@ def _variables(names, kw, inject):
     n, latex, domain = kw.get("n"), kw.get("latex_name"), kw.get("domain")
     if domain is not None:
         import sage_all as sa
+        from _sage_real import ComplexField_
         if domain is sa.RR:
             domain = "real"
         elif domain is sa.ZZ:
             domain = "integer"
-        elif domain is sa.CC:
+        elif domain is sa.CC or isinstance(domain, ComplexField_):
             domain = "complex"
         if domain not in ("positive", "integer", "real", "complex"):
             raise ValueError("%r: domain must be one of 'complex', 'real', 'positive' or 'integer'" % domain)

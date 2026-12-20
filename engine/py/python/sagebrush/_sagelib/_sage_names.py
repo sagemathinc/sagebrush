@@ -559,6 +559,7 @@ ALL = (
     'identity_matrix',
     'imag',
     'imag_part',
+    'implicit_multiplication',
     'implicit_plot',
     'implicit_plot3d',
     'infinity',

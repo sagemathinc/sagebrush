@@ -118,6 +118,36 @@
   "owner": "multivariate polynomials",
   "row": "inv-11"
  },
+ "lib/_sage_mpoly.py :: _divide :: limit = _capacity.heap_figure() // 4 #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "multivariate polynomials",
+  "reason": "Charge the live division heap and remainder against the integer basis allowance before expansion."
+ },
+ "lib/_sage_mpoly.py :: _divide.check_space :: if needed > limit: #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "multivariate polynomials",
+  "reason": "Charge the live division heap and remainder against the integer basis allowance before expansion."
+ },
+ "lib/_sage_mpoly.py :: _divide.check_space :: raise _memguard.memory_guard(\"Integer polynomial division\", needed, limit, \"remainder terms\") #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "multivariate polynomials",
+  "reason": "Charge the live division heap and remainder against the integer basis allowance before expansion."
+ },
  "lib/_sage_mpoly.py :: _prime_gcd_lcm :: if \"too large to pack\" not in str(e): #0": {
   "class": "none",
   "owner": "multivariate polynomials",

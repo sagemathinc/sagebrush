@@ -194,7 +194,7 @@ def _numbers(code):
             # (a real keeps its underscores, as Sage writes it: f"{1_000.5=}" shows RealNumber('1_000.5'); one whose
             # underscores Python refuses, 1__0.5, stays, for its SyntaxError)
             return "RealNumber('%s')" % lit if _underscores_ok(lit) else m.group(0)
-        return "Integer(%s)" % re.sub(r"^0+(?=\d)", "", lit)
+        return "Integer(%s)" % re.sub(r"^0+(?=[\d_])", "", lit) if _underscores_ok(lit) else lit
 
     return _NUM.sub(num, code)
 
@@ -286,11 +286,39 @@ def _definition(stmt):
     return '%s__tmp__=var("%s"); %s = symbolic_expression(%s).function(%s)' % (indent, ",".join(vs), f, expr.strip(), ",".join(vs))
 
 
+def _implicit_products(source, level):
+    """Insert products before numeric rewriting, outside strings and comments."""
+    import keyword
+    code, lits = _strip(source)
+    number = r"(?:0[xX][\da-fA-F_]+|0[bB][01_]+|0[oO][0-7_]+|(?:\d[\d_]*(?:\.[\d_]*)?|\.\d[\d_]*)(?:[eE][+-]?\d[\d_]*)?)"
+    # Consume whole tokens, so an exponent or a digit in a name cannot
+    # itself start a product. Leave raw suffixes attached to their literal.
+    tokens = re.compile(r"\0\d+\0|(" + number + r")(?:[rR]\b)?|([^\W\d]\w*)|(\))")
+    def product(m):
+        left = m.group()
+        if m[1] is not None:
+            if left.endswith(("r", "R")):
+                return left
+        elif m[2] is not None:
+            if level < 3 or keyword.iskeyword(left):
+                return left
+        elif m[3] is None or level < 2:
+            return left
+        right = following.match(code, m.end())
+        if right and not keyword.iskeyword(right[1]):
+            return left + "*"
+        return left
+    following = re.compile(r"[ \t]*([^\W\d]\w*)")
+    code = tokens.sub(product, code)
+    return re.sub(r"\0(\d+)\0", lambda m: lits[int(m[1])], code)
+
+
 def _expression(code):
     code = _ellipsis(code)
     # R.0 -> R.gen(0), QQ['x'].0, C.0.ideal(), I.1(x=2) (a digit after a dot is not a
     # number literal); before the numbers, which would read .0 as a float
-    code = re.sub(r"(\b[A-Za-z_]\w*|[)\]])\.(\d+)\b", r"\1.gen(\2)", code)
+    # Protect the index as raw syntax. R.01 is invalid, unlike R.gen(01).
+    code = re.sub(r"(\b[^\W\d]\w*|[)\]])\.(\d+)\b", r"\1.gen(\2r)", code)
     code = _numbers(code)
     code = _powers(code)
     return code

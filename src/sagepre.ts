@@ -265,7 +265,7 @@ export function parseEllipsis(code: string): string {
 
 // A number not preceded by an identifier character (of any script: xʹ2 is a
 // name) or a dot.
-const NUM = /(?<![\p{L}\p{N}\p{Mn}_.\0])((?:\d[\d_]*\.(?:\d[\d_]*)?|\.\d[\d_]*|\d[\d_]*)(?:[eE][+-]?\d[\d_]*)?)([jJ][rR]|[rR][jJ]|[rRjJ]|)(?![\p{L}\p{N}_])/gu;
+const NUM = /(?<![\p{L}\p{N}\p{Mn}_.\0])((?:0[xXoObB][0-9a-fA-F_]+)|(?:\d[\d_]*\.(?:\d[\d_]*)?|\.\d[\d_]*|\d[\d_]*)(?:[eE][+-]?\d[\d_]*)?)([jJ][rR]|[rR][jJ]|[rRjJ]|)(?![\p{L}\p{N}_])/gu;
 
 /** Numeric literals: raw suffixes, reals as RealNumber, 12.factor(). */
 export function preparseNumbers(code: string): string {
@@ -277,12 +277,14 @@ export function preparseNumbers(code: string): string {
     // (an imaginary literal is Sage's, as its preparser makes it: not a Python complex, which rounds 1e-400j to 0 and
     // 1e400j to infj before Sage sees it)
     // (one whose underscores Python refuses, 1__2j or 1_j, stays: its SyntaxError, as Sage's)
-    if (suffix) return /__|^_|_$|_(?!\d)|(?<!\d)_/.test(num) ? all : `ComplexNumber(0, '${num}')`;
     if (/^0[xXoObB]/.test(num)) return all;
+    if (suffix) return /__|^_|_$|_(?!\d)|(?<!\d)_/.test(num) ? all : `ComplexNumber(0, '${num}')`;
     // (a real keeps its underscores, as Sage writes it: f"{1_000.5=}" shows RealNumber('1_000.5'); one whose
     // underscores Python refuses, 1__0.5, stays, for its SyntaxError)
     if (/[.eE]/.test(num)) return /__|^_|_$|_(?!\d)|(?<!\d)_/.test(num) ? all : `RealNumber('${num}')`;
-    return num.replace(/^0+(?=\d)/, "");
+    if (/__|_$/.test(num)) return num;
+    const integer = num.replace(/^0+(?=[\d_])/, "");
+    return integer.startsWith("_") ? `Integer(${integer})` : integer;
   });
 }
 
@@ -387,7 +389,8 @@ function expression(code: string): string {
   let L = parseEllipsis(code);
   // R.0 -> R.gen(0), QQ['x'].0, C.0.ideal(), I.1(x=2); before the numbers, which
   // would read .0 as a float
-  L = L.replace(/(\b[A-Za-z_]\w*|[)\]])\.(\d+)\b/g, "$1.gen($2)");
+  // Protect the index as raw syntax. R.01 is invalid, unlike R.gen(01).
+  L = L.replace(/((?<![\p{L}\p{N}_])[\p{L}_][\p{L}\p{N}_]*|[)\]])\.(\d+)(?![\p{L}\p{N}_])/gu, "$1.gen($2r)");
   return preparseNumbers(L);
 }
 

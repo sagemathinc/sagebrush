@@ -667,7 +667,7 @@ class EllipticCurvePoint_finite_field:
         return not self.__eq__(Q)
 
     def __hash__(self):
-        return hash(0) if self._P is None else hash(("ecpt", self._P))
+        return hash(("ecpt", self._P))
 
     def order(self, algorithm=None):
         """The order of the point in the group of points.
@@ -1444,7 +1444,11 @@ class EllipticCurve_finite_field:
             from _sage_modular import EllipticCurvePoint
             t = args[0]
             if isinstance(t, EllipticCurvePoint):
-                args = t._projective()
+                # Reduce primitive integral projective coordinates. An
+                # affine denominator can vanish at a prime of reduction.
+                coords = t._projective()
+                scale = _m.lcm(*(c.denominator for c in coords))
+                args = tuple(int(c * scale) for c in coords)
             elif isinstance(t, EllipticCurvePoint_finite_field):
                 if t._E == self:
                     return t
@@ -1495,7 +1499,7 @@ class EllipticCurve_finite_field:
         try:
             self(t)
             return True
-        except (TypeError, ValueError, ZeroDivisionError):
+        except (TypeError, ZeroDivisionError):
             return False
 
     def is_on_curve(self, x, y):

@@ -287,3 +287,23 @@ test("the CPython package's preparser agrees on nested f-strings, also before Py
   assert.deepEqual(run(""), NESTED.map(([, , py]) => py));
   assert.deepEqual(run("sys.version_info = (3, 11, 0)\n"), NESTED.map(([, , py, old]) => old ?? py));
 });
+
+test("both preparsers preserve raw generator indices and parse Unicode names and based literals", () => {
+  const { spawnSync } = require("node:child_process") as typeof import("node:child_process");
+  const { join } = require("node:path") as typeof import("node:path");
+  const file = join(__dirname, "..", "..", "lib", "sagebrush", "preparse.py");
+  const rows = [
+    ["R.01", "R.gen(01)"], ["[R.01 for R in [R]]", "[R.gen(01) for R in [R]]"],
+    ["R.00", "R.gen(00)"], ["R.gen(01)", "R.gen(1)", "R.gen(Integer(1))"],
+    ["Bé.0", "Bé.gen(0)"], ["Bé.01", "Bé.gen(01)"], ["é.0", "é.gen(0)"],
+    ["0x10r", "0x10"], ["0b10R", "0b10"], ["0o10r", "0o10"],
+    ["0_1", "Integer(_1)"], ["'Bé.01' # R.01", "'Bé.01' # R.01"],
+  ];
+  const input = rows.map(([s]) => s);
+  const script = "import json, runpy, sys\npp = runpy.run_path(sys.argv[1])['preparse']\n" +
+    "print(json.dumps([pp(s) for s in json.load(sys.stdin)]))";
+  const r = spawnSync("python3", ["-I", "-c", script, file], { input: JSON.stringify(input), encoding: "utf8" });
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(JSON.parse(r.stdout), rows.map(([, ts, py]) => py ?? ts));
+  assert.deepEqual(input.map((s) => preparse(s)), rows.map(([, ts]) => ts));
+});
