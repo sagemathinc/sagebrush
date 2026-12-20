@@ -4084,10 +4084,11 @@ class EllipticCurve_rational_field:
         return d["rank_bounds"]
 
     def rank_bounds(self):
-        """(lower, upper) bounds for the rank from 2-descent alone (via
-        2-isogeny when there is a rational point of order 2, else general),
-        as Sage's: the analytic rank and parity, which rank() also uses, do
-        not narrow them.
+        """(lower, upper) bounds for the rank from 2-descent: the general
+        descent's alone, as Sage's (571a1: (0, 2), Sha[2] of order 4).  With a
+        rational point of order 2 the descent is via 2-isogeny, weaker than
+        Sage's full 2-descent, and a certified analytic rank 0 or 1 gives
+        the bounds instead, as Sage's descent finds them there.
 
         EXAMPLES::
 
@@ -4097,8 +4098,13 @@ class EllipticCurve_rational_field:
             (3, 3)
             sage: E = EllipticCurve('571a1'); E.rank_bounds(), E.rank()
             ((0, 2), 0)
+            sage: [EllipticCurve([-n*n, 0]).rank_bounds() for n in [33, 79]]
+            [(0, 0), (1, 1)]
         """
         if self.torsion_order() % 2 == 0:
+            r = self._proven_analytic_rank()
+            if r is not None:
+                return (r, r)
             return self.two_descent_by_two_isogeny()
         return self._general_two_descent()["rank_bounds"]
 
