@@ -5427,9 +5427,10 @@ def _search_key(x):
     return (r_nan, i_nan, 0 if r_nan else r, 0 if i_nan else i)
 
 
-def _search_objects(a, values, left):
-    # NumPy's object comparison ties unordered pairs. Its generic search reuses the
-    # previous bound, observable for a batch containing NaNs (numpy#15499).
+def _search_generic(a, values, left):
+    # NumPy's generic search reuses the previous bound. This matters for
+    # unordered object pairs (numpy#15499) and for numeric bins whose order
+    # changes when promoted to Unicode.
     def before(x, y):
         return x < y or (not (x > y) and not left)
 
@@ -5479,8 +5480,8 @@ def searchsorted(a, v, side="left", sorter=None):
     if sorter is not None:
         a = [a[i] for i in asarray(sorter).tolist()]
     values = vv.ravel().tolist()
-    if "O" in kinds:
-        res = _search_objects(a, values, left)
+    if "O" in kinds or "U" in kinds:
+        res = _search_generic(a, values, left)
     else:
         f = bisect.bisect_left if left else bisect.bisect_right
         if "c" in kinds or "f" in kinds:

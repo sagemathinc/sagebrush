@@ -84,6 +84,15 @@ for side in ("left", "right"):
 
 show(lambda: np.digitize(["1"], []).tolist())
 show(lambda: np.digitize(["1"], [1, 2]).tolist())
+# The bins are monotone numerically, but "100" sorts before "90".
+# The second insertion point depends on the first search's lower bound.
+bins = np.arange(0, 101, 10)
+for scores, right in ((["79", "80"], False), (["80", "81"], True)):
+    show(lambda: np.digitize(scores, bins, right=right).tolist())
+    show(lambda: np.digitize(scores, bins[::-1], right=right).tolist())
+    side = "left" if right else "right"
+    show(lambda: np.searchsorted(bins[::-1], scores, side, sorter=np.arange(10, -1, -1)).tolist())
+
 for bins in (["1", "2"], [[1], [2], [1]], [["1"]], 1):
     show(lambda: np.digitize([nan], bins).tolist())
 
@@ -91,12 +100,13 @@ for bins in (["1", "2"], [[1], [2], [1]], [["1"]], 1):
 # independently of NumPy's search positions.
 for dtype in ("datetime64[D]", "timedelta64[D]"):
     if sys.implementation.name == "pyjs":
-        try:
-            np.array([1, 3, "NaT"], dtype=dtype)
-        except NotImplementedError as e:
-            assert str(e) == f"dtype '{dtype}': datetime64 and timedelta64 are not supported by sagebrush's numpy yet"
-        else:
-            raise AssertionError("expected unsupported datetime dtype")
+        for data in ([1, 3, "NaT"], ["NaT"]):
+            try:
+                np.array(data, dtype=dtype)
+            except NotImplementedError as e:
+                assert str(e) == f"dtype '{dtype}': datetime64 and timedelta64 are not supported by sagebrush's numpy yet"
+            else:
+                raise AssertionError("expected unsupported datetime dtype")
     else:
         a = np.array([1, 3, "NaT"], dtype=dtype)
         v = np.array(["NaT"], dtype=dtype)
