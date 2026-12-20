@@ -1130,6 +1130,10 @@
    "decision": "internal",
    "why": "computes on R values only: no host effect"
   },
+  "builtin:setNames": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
   "builtin:signif": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"

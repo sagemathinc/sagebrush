@@ -1037,6 +1037,63 @@ print(json.dumps(out))
   }
 });
 
+// setNames() (lib/_rill/setnames.py): what it refuses rather than answer differently from R 4.5.3
+test("setNames() refuses arrays and the names names<- refuses", () => {
+  for (const [src, what] of [
+    ["setNames(matrix(1:4, 2), letters[1:4])", "setNames\\(\\) of an array or a matrix"],
+    ["setNames(1:2, mean)", "names<- with this kind of value"],
+  ]) {
+    const r = rill(src, ROOT);
+    assert.equal(r.status, 1, src);
+    assert.equal(r.stdout, "", src);
+    assert.match(r.stderr, new RegExp(`^Error: Sagebrush's R doesn't support ${what} yet\n$`), src);
+  }
+});
+
+// setNames(): the names built stay within their reservation, object's elements shared (on the host's CPython, whose
+// tracemalloc counts every allocation)
+test("§8.5: setNames() stays within its reservation (measured)", () => {
+  const src = `
+import json, sys, tracemalloc
+sys.path.insert(0, "lib")
+from _rill import mem
+from _rill.eval import Session
+from _rill.parse import parse
+s = Session(lambda t: None, lambda t: None)
+for c in ['v <- as.numeric(1:200000)', 'nm <- paste0("n", 1:200000)', 'k <- 1:200000',
+          # (setnames.py imported before measuring: its code isn't sized by the names)
+          'invisible(setNames(1, "a"))']:
+    s.evaluate(parse(c)[0])
+reserved = [0]
+before = [None]
+real_enter = mem.Reservation.__enter__
+def spy(self):
+    if before[0] is None:
+        before[0] = tracemalloc.get_traced_memory()[0]
+    r = real_enter(self)
+    reserved[0] = max(reserved[0], mem.open_bytes())
+    return r
+mem.Reservation.__enter__ = spy
+out = {}
+for code in ['x <- setNames(v, nm)', 'x <- setNames(v, k)', 'x <- setNames(, k)']:
+    reserved[0] = 0
+    before[0] = None
+    tracemalloc.start()
+    s.evaluate(parse(code)[0])
+    peak = tracemalloc.get_traced_memory()[1]
+    tracemalloc.stop()
+    out[code] = [peak, reserved[0], before[0]]
+print(json.dumps(out))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  for (const [code, [peak, reserved, before]] of Object.entries<any>(JSON.parse(r.stdout.trim().split("\n").pop()!))) {
+    assert.ok(peak > 1000000, `${code}: the measure saw the result (${peak})`);
+    assert.ok(peak <= reserved, `${code}: allocated ${peak} bytes, reserved ${reserved}`);
+    assert.ok(before !== null && before < 200000, `${code}: ${before} bytes held before the first reservation`);
+  }
+});
+
 // (#4087's review) what as.vector(x, mode) refuses rather than answer differently from R 4.5.3: a factor's mode
 // that isn't one value (its S3 method's own condition errors), and a number to character under a scipen Rill's
 // character coercion doesn't read ("100000000" for 1e8 at scipen = 99)
