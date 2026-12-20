@@ -793,11 +793,18 @@ def det(a, overwrite_a=False, check_finite=True):
     if not a.size:
         r = np.ones(a.shape[:-2], dtype=np.complex128 if a.dtype.kind == "c" else np.float64)
         return r[()]
+    # Singleton determinants preserve the sign of zero. A singular LU
+    # returns positive zero regardless of the row permutation.
+    if a.shape[-1] == 1:
+        return _work(a)[..., 0, 0]
     if a.dtype.kind == "c":
         def complex_det(x):
             f, perm = _lu_one(_work(x))
+            d = np.diag(f)
+            if (d == 0).any():
+                return np.complex128(0j)
             swaps = sum(i > j for k, i in enumerate(perm) for j in perm[k+1:])
-            return np.prod(np.diag(f)) * (-1)**swaps
+            return np.prod(d) * (-1)**swaps
         return _batch(complex_det, (a, 2))
     # (as SciPy's: the product of U's diagonal from the LU factorization, in order, and the permutation's sign;
     # numpy.linalg.det's own product rounds otherwise, det([[2, 0], [0, 4]]) not 8.0)

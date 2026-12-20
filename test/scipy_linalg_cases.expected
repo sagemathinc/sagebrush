@@ -746,3 +746,5 @@ dependent-inv-complex128 ["LinAlgError", "A singular matrix detected: slice(s) [
 dependent-lu-int16 [[["float32", [3, 3], [3.0, 1.0, 2.0, 0.6666666865348816, -0.6666666865348816, -0.3333333730697632, 0.3333333432674408, -0.9999999403953552, 0.0]], ["int32", [3], "[2, 2, 2]"]], [["LinAlgWarning", "Diagonal number 3 is exactly zero. Singular matrix."]]]
 dependent-solve-int16 ["LinAlgError", "A singular matrix detected: slice(s) [0] are singular."]
 dependent-inv-int16 ["LinAlgError", "A singular matrix detected: slice(s) [0] are singular."]
+det-zero-complex ["bool", [], "False"]
+det-zero-singleton ["bool", [], "True"]

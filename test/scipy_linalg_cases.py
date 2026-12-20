@@ -1259,3 +1259,5 @@ for kind in ("float32", "complex64", "complex128", "int16"):
     case("dependent-lu-" + kind, lambda: warned(lambda: la.lu_factor(matrix)))
     case("dependent-solve-" + kind, lambda: la.solve(matrix, np.ones(3, dtype=kind)))
     case("dependent-inv-" + kind, lambda: la.inv(matrix))
+case("det-zero-complex", lambda: np.signbit(la.det(np.array(dependent, complex)).real))
+case("det-zero-singleton", lambda: np.signbit(la.det([[-0.]])))

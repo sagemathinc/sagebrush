@@ -54,7 +54,8 @@ for f in (lambda: la.lstsq([[1]], [2]), lambda: la.sqrtm(1.), lambda: la.sqrtm([
           lambda: la.qz(a, I), lambda: la.ordqz(np.diag([1., -1.]), I),
           lambda: la.fractional_matrix_power([[1., 1.], [0., 1.]], .2),
           lambda: la.get_blas_funcs("gemm"), lambda: la.get_lapack_funcs("getrf"),
-          lambda: la.expm(np.array([[1]], np.int8)), lambda: la.expm(np.array([[1]], np.int16))):
+          lambda: la.expm(np.array([[1]], np.int8)), lambda: la.expm(np.array([[1]], np.int16)),
+          lambda: la.expm([[0., 1.e-300], [1.e300, 0.]])):
     try:
         f()
     except NotImplementedError as e:
@@ -65,7 +66,8 @@ for f in (lambda: la.lstsq([[1]], [2]), lambda: la.sqrtm(1.), lambda: la.sqrtm([
   const got = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "-c", code], { encoding: "utf8" });
   const reasons = ["lstsq", "singleton", "float16", "logm", "logm", "tanm", "pivot", "Riccati",
     "diagonal pencils", "block exchanges", "non-Hermitian", "get_blas_funcs", "get_lapack_funcs",
-    "expm with a float16 result", "expm with a float32 exponential of 16-bit integers"];
+    "expm with a float16 result", "expm with a float32 exponential of 16-bit integers",
+    "expm with overflowing Pade coefficients"];
   const lines = got.trimEnd().split("\n");
   assert.equal(lines.length, reasons.length);
   reasons.forEach((reason, i) => assert.ok(lines[i].includes(reason), lines[i]));
