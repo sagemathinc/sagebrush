@@ -7,6 +7,17 @@ function session(input: string, flags: string[] = [], timeout = WALL(60000)) {
   return r.stdout;
 }
 
+test("Magma loads the matrix helpers on the first Adjoint call", () => {
+  const r = spawnSync(process.execPath, [CLI, "-c", `import sys, _magma as m
+A = m.Matrix(m.Rationals(), 2, 2, [1, 2, 3, 4])
+print("_magma_matrix" in sys.modules)
+print(m.Sprint(m.Adjoint(A)))
+print("_magma_matrix" in sys.modules)
+`], { encoding: "utf8", timeout: WALL(60000) });
+  assert.equal(r.status, 0, r.error?.message ?? r.stderr);
+  assert.equal(r.stdout, "False\n[ 4 -2]\n[-3  1]\nTrue\n");
+});
+
 test("matrix basics including the three values of IsConsistent (Magma 2.18-5)", () => {
   const input = `IdentityMatrix(Rationals(), 2);
 ZeroMatrix(Integers(), 2, 3);
