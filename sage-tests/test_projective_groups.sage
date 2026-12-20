@@ -60,3 +60,58 @@ for G, reference, observed in [
     partition = G.stabilizer(1).orbits()
     print(partition in (((1,), reference), ((1,), observed)),
           sorted(reference) == sorted(observed) == list(range(2, G.degree()+1)))
+
+# Sage 10.10 distinguishes combinatorial permutations, image lists,
+# cycle tuples and lists whose entries are themselves lists.
+G = PSL(2,5)
+p = Permutation([1,2,5,6,3,4])
+print(p in G, G(p), Permutation([1,2,3,4,5,6,7]) in G)
+print([x in G for x in [0.0, GF(5)(0), 1.0, (1,1), (7,7), '(1)(1)', '(7)']])
+print([(1,2,5),(3,4,6)] in G, [[1,2,5],[3,4,6]] in G)
+try:
+    print(G([[1,2,5],[3,4,6]]))
+except TypeError:
+    print("TypeError")
+print([x in G for x in ['(1)(1,2,5)(3,4,6)', '(1,2,5)(3,4,6)(1)',
+                        '(1,2,5)(3,4,6)(1,2,5)', '(1,2)(2,3)']])
+print(PGL(2,3)('(1,2)(3,4)(1,3)(2,4)'))
+print(PSL(2,Zmod(5)).base_ring(), PGL(2,"5").order())
+D = G.domain()
+print(D == SymmetricGroup(6).domain(), PermutationGroup(G.gens()).domain() == D,
+      D == G.stabilizer(1).domain(), D == G.one().domain(), D == list(D),
+      D == SymmetricGroup(7).domain())
+print(D.index(1), D.index(4), D.index(6))
+try:
+    print(D.index(7))
+except ValueError:
+    print("ValueError")
+
+# Simplicity can populate the chain before the first orbit query.
+for make in (PSL, PGL):
+    G = make(2,16)
+    print(G.is_simple(), G.orbit(3), G.order(), G.stabilizer(1).order())
+    print(G.list()[2000], G.list()[-1])
+
+# Failure on an inexact size is a cold construction issue. The earlier
+# 5.0 query above reuses the cached parent for the exact integer 5.
+for make in (PSL, PGL):
+    for q in (19.0, 6, 1, 0):
+        try:
+            print(make(2,q))
+        except Exception as e:
+            print(type(e).__name__)
+try:
+    print(PGL(2,GF(9,'w')))
+except Exception as e:
+    print(type(e).__name__)
+
+# For a different base the engine can choose different generators.
+# With a fresh PSL(2,5), H = G.stabilizer(2), the same subgroup has
+# Sage 10.10 generators ((3,5)(4,6), (1,6,5,3,4)), orbit (1,6,4,5,3)
+# and Sagebrush generators ((3,5)(4,6), (1,6)(4,5)), orbit (1,3,4,5,6).
+# Pin the types, the actual partition and both sets of generators.
+H = PSL(2,5).stabilizer(2)
+print(H.order(), H.domain(), isinstance(H.gens(), tuple), isinstance(H.orbits(), tuple))
+print([sorted(o) for o in H.orbits()], [s in H for s in ('(3,5)(4,6)', '(1,6,5,3,4)', '(1,6)(4,5)')])
+# Inversion preserves membership and order, but changes this element.
+print(PSL(2,5)('(1,2,5)(3,4,6)(1,2,5)'))
