@@ -173,9 +173,8 @@ const LATEX_FIRST_USE = ["sagebrush-agent-run.js", "sagebrush-latex.js", "sagebr
 //  the sums add): 181,813 / 66,456, + 64)
 // (181,971 / 66,562: Dec 18 2026, #5837 merged with master after #18185: 181,907 / 66,498 measured by CI on the shipped
 //  build at 4ab99d6c (checks job 155517634524), + 64)
-// (182,136 / 66,635: Dec 20 2026, #19488 (the document's page, engine/page.mjs in the main LaTeX group, size-accepted
-//  by @sagebrush; #19960 moves geometry's reader to a lazy chunk): 182,072 / 66,571 measured by CI on the shipped build
-//  at 3e1b8b23, + 64)
+// (182,136 / 66,635: Dec 20 2026, #19488 (the document's page, engine/page.mjs in the main LaTeX group; #19960 moves
+//  geometry's reader to a lazy chunk): 182,072 / 66,571 measured by CI on the shipped build at 3e1b8b23, + 64)
 const AGG_RAW = 182136, AGG_GZIP = 66635;
 // (the reviewed inputs, relative to web/: the entry and what it imports)
 // (the review page's run line: a finished run's note in its branch, canon-doc.ts's canonical bytes and blob id, and branch-wake.ts's
