@@ -3,8 +3,8 @@ import { spawnSync } from "node:child_process";
 import { magmaIsIncomplete } from "../../src/magma";
 import { test, assert, CLI, WALL, magmaToPython } from "./_shared";
 
-function session(input: string) {
-  const r = spawnSync(process.execPath, [CLI, "--magma"], { input: input + "\n", encoding: "utf8", timeout: WALL(60000) });
+function session(input: string, prompt = false) {
+  const r = spawnSync(process.execPath, [CLI, "--magma", ...(prompt ? ["-i"] : [])], { input: input + "\n", encoding: "utf8", timeout: WALL(60000) });
   assert.equal(r.status, 0, r.stderr);
   return r.stdout;
 }
@@ -23,6 +23,8 @@ test("parse refusals drop every enclosing block through its terminator", () => {
     ["if false then", "end if;"], ["for i in [1] do", "end for;"], ["while false do", "end while;"],
     ["repeat", "until true;"], ["case 0: when 1:", "end case;"], ["try", "catch e leak := 2; end try;"],
     ["case <1,2>: when <2,1>:", "end case;"], ["try (1);", "catch e leak := 2; end try;"],
+    ["time if false then", "end if;"], ["if false then else time repeat", "until true; end if;"],
+    ["case 0: when 1: if true then", "end if; end case;"], ["try 1; catch e while true do", "end while; end try;"],
     ["function f()", "end function;"], ["procedure p()", "end procedure;"],
     ["h := function() repeat if true then", "end if; until true; leak := 3; end function;"],
   ];
@@ -41,6 +43,64 @@ test("parse refusals drop every enclosing block through its terminator", () => {
     assert.doesNotMatch(py, /leak|_m\._print_line/, src);
     assert.match(py, /after = /, src);
   }
+});
+
+test("a keyword in a print level does not open a block or swallow the next line", () => {
+  const lines = ["if", "for", "while", "repeat", "case", "try", "function", "procedure"].map(w => `print 1: ${w};`);
+  for (const line of lines) assert.ok(!magmaIsIncomplete(line), line);
+  assert.equal(session([...lines, "print 42;"].join("\n")),
+    lines.map(line => `\n>> ${line}\n            ^\nUser error: bad syntax\n`).join("") + "42\n");
+});
+
+test("case expressions in until keep the refused repeat intact", () => {
+  const bad = "if false then x where x is 1;";
+  const cond = "case< 1 | 1: true, default: false >";
+  const start = `repeat\n${bad}\nx := 1;\nend if;`;
+  assert.ok(magmaIsIncomplete(start));
+  const block = start + `\nuntil ${cond};`;
+  assert.ok(!magmaIsIncomplete(block));
+  assert.equal(session("x := 0;\n" + block + "\nx;"),
+    `\n>> ${bad}\n                   ^\nUser error: where x is ... (a definition after an expression) is not supported yet\n0\n`);
+  for (const expr of [cond, `(${cond})`, `f(${cond})`, `case< ${cond} | true: true >`]) {
+    const py = magmaToPython(`${start}\nuntil ${expr}; after := 4;`, "<stdin>", { recover: "session" });
+    assert.match(py, /after = /, expr);
+    assert.doesNotMatch(py, /x = /, expr);
+  }
+});
+
+test("the prompt and stdin both finish a second block after a refused one on the same line", () => {
+  const line = "if false then x where x is 1; end if; if false then x := 1;";
+  const block = line + "\nx := 2;\nend if;";
+  assert.ok(magmaIsIncomplete(line));
+  assert.ok(!magmaIsIncomplete(block));
+  const input = "x := 0;\n" + block + "\nx;";
+  const error = `\n>> ${line}\n                   ^\nUser error: where x is ... (a definition after an expression) is not supported yet\n`;
+  assert.equal(session(input), error + "0\n");
+  assert.equal(session(input, true), "> > " + error + "> 0\n> ");
+});
+
+const iso = "b,f:=IsIsomorphic(Sym(1),Sym(2));";
+const missing = (line: string, spaces: number) =>
+  `\n>> ${line}\n${" ".repeat(spaces)}^\nUser error: Identifier 'f' has not been declared or assigned\n`;
+
+test("select checks reads inside both arms without running their operations or reading bound names", () => {
+  const lines = [iso + " b select (f) else 0;", "b select <f> else 0;", "b select (1 @ f) else 0;", "true select 0 else [f];"];
+  const ok = [
+    "b select [f : f in [1]] else 2;", "b select assigned f else 3;", "b select 1 div 0 else 4;",
+    "true select (exists(w){i:i in [5]} select w else 0) else 0;",
+  ];
+  assert.equal(session([...lines, ...ok].join("\n")),
+    missing(lines[0], 47) + missing(lines[1], 13) + missing(lines[2], 17) + missing(lines[3], 23) + "2\n3\n4\n5\n");
+});
+
+test("a later witness binding does not declare a missing map for an earlier select", () => {
+  const line = iso + " b select f else 0;";
+  assert.equal(session(line + "\nexists(f){i:i in [1]};\nb select 0 else f;"), missing(line, 46) + "true\n1\n");
+});
+
+test("the select caret points at the read, past a string containing the same name", () => {
+  const line = 'print "f", b select f else 0;';
+  assert.equal(session(iso + "\n" + line), missing(line, 23));
 });
 
 test("IsIsomorphic leaves its missing map undeclared even in an untaken select arm", () => {
