@@ -4754,15 +4754,18 @@ def _rat_pow(a, b, op, pos):
         if p < 0:
             raise MagmaError("a negative power of zero is not supported yet", "'%s'" % op, True, pos)
         return MReal.of(0)
-    # (through Exp and Log, with guard digits, then to the default precision)
-    prec = _real_default[0]
-    g = prec + 10
-    if a < 0:
-        if q % 2 == 0:
-            raise MagmaError("an even root of a negative number is not supported yet", "'%s'" % op, True, pos)
-        r = MReal.of(MReal.of(-a, g) ** MReal.of(b, g), prec)
-        return -r if p % 2 else r
-    return MReal.of(MReal.of(a, g) ** MReal.of(b, g), prec)
+    if a < 0 and q % 2 == 0:
+        raise MagmaError("an even root of a negative number is not supported yet", "'%s'" % op, True, pos)
+    # Magma rounds the base and its q-th root in the default field
+    # before the integer power, including for negative p.
+    _admit_real_parts(p, q)
+    x = MReal.of(abs(a))
+    if q == 2:
+        r = _rsqrt(x)
+    else:
+        g = x.prec + 10
+        r = MReal.of(MReal.of(x, g) ** MReal.of(_Fraction(1, q), g), x.prec)
+    return (-r if a < 0 else r) ** p
 
 
 def _is_struct(x):
@@ -6380,15 +6383,6 @@ def _apply(f, x, pos=None):
 
 # ------------------------------------------------------------------ reals
 
-def _iround(f):
-    """The rational f rounded to an integer (halves away from zero) in
-    integers only: round() of a Fraction with a big numerator or
-    denominator went through a JS number (CORR-56E-1)."""
-    n, d = int(f._numerator), int(f._denominator)
-    q = (2 * abs(n) + d) // (2 * d)
-    return q if n >= 0 else -q
-
-
 # A rational made a real has parts of at most this many bits (about 301000
 # decimal digits): decided from bit lengths, before any decimal conversion
 # (HARD-C68-1)
@@ -6459,6 +6453,11 @@ def _pow_pair(m, e, n, bits):
 # A real's binary exponent is at most this (about 10^301030): past it, the
 # number is refused rather than made (its digits would be huge)
 _REAL_EXP_BITS = 10 ** 6
+
+
+def _check_real_exponent(e):
+    if abs(e) > _REAL_EXP_BITS:
+        raise MagmaError("a real with a binary exponent of more than %d is not supported yet" % _REAL_EXP_BITS)
 
 
 def _round_bits(n, d, bits):
@@ -6595,8 +6594,7 @@ class MReal:
             else:
                 q, k = _round_bits(m, 1, bits)
                 m, e = q, e + k
-            if abs(e) > _REAL_EXP_BITS:
-                raise MagmaError("a real with a binary exponent of more than %d is not supported yet" % _REAL_EXP_BITS)
+            _check_real_exponent(e)
             r = MReal(0, 0, self.prec)
             r.m, r.e = (-m if self.m < 0 and n % 2 else m), e
             return r
@@ -11581,22 +11579,43 @@ def Exp(x):
     if isinstance(x, _MSeries):
         return x.exp()
     x = MReal.of(x)
-    p = x.prec
-    f = x.frac()
-    eps = _Fraction(1, 10 ** (p + 10))
-    # e^f = (e^(f/2^s))^(2^s)
-    s = 0
-    while abs(f) > _Fraction(1, 2):
-        f /= 2
-        s += 1
-    term, total, n = _Fraction(1), _Fraction(1), 1
-    while abs(term) > eps:
-        term = _Fraction(_iround(term * f / n * 10 ** (p + 15)), 10 ** (p + 15))
-        total += term
-        n += 1
-    for _ in range(s):
-        total = _Fraction(_iround(total * total * 10 ** (p + 15)), 10 ** (p + 15))
-    return MReal._frac(total, p)
+    bits = _bits(x.prec)
+    m = abs(x.m)
+    if not m or m.bit_length() + x.e <= -bits - 2:
+        return MReal(1, 0, x.prec)
+    # Taylor series for exp(z), z = |x| / 2^s = m/d < 1/2. Keep
+    # bounds until both round to the same field element, as for Log.
+    s = max(0, m.bit_length() + x.e + 1)
+    d = 1 << (s - x.e)
+    work = bits + 24
+    while True:
+        term = lo = 1 << work
+        n = 0
+        while term:
+            n += 1
+            term = term * m // (n * d)
+            lo += term
+        # Each term loses < 1 + 1/2 + ... = 2 units, and the tail
+        # after the first zero is smaller than that last exact term.
+        hi = lo + 2 * (n + 1)
+        e = -work
+        for _ in range(s):
+            # Square [lo, hi] * 2^e, rounding outwards and moving the
+            # binary point with the result to retain significant bits.
+            lo, hi = lo * lo, hi * hi
+            shift = lo.bit_length() - work - 1
+            lo, hi = lo >> shift, -(-hi >> shift)
+            e = 2 * e + shift
+            _check_real_exponent(e)
+        if x.m < 0:
+            a, b = _round_bits(1, hi, bits), _round_bits(1, lo, bits)
+            e = -e
+        else:
+            a, b = _round_bits(lo, 1, bits), _round_bits(hi, 1, bits)
+        if a == b:
+            _check_real_exponent(e + a[1])
+            return MReal(a[0], e + a[1], x.prec)
+        work *= 2
 
 
 def Log(x, b=None):

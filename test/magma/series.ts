@@ -316,6 +316,38 @@ SetDefaultRealField(RealField(45)); 2^(1/2) eq Sqrt(2);
 `), "2.71828183\n1.41421356\n1.41421356\n" + "Real field of precision 9\n".repeat(4) + "Real field of precision 14\ntrue\n");
 });
 
+test("Magma 2.18-5 real exponentials retain significant digits across scales", () => {
+  assert.equal(run(`SetDefaultRealField(RealField(9));
+Exp(-60); Exp(-60) eq 0; Exp(60)*Exp(-60); Exp(50)*Exp(-50);
+Exp(60)*1e-26; Exp(-300)*1e131; Sqrt(1e-50)*1e25;
+Exp(300)*Exp(-300); (Exp(-300)/Exp(-60))*1e104; (Exp(60)/Exp(-60))*1e-52;
+(10^-100)^(1/2)*1e50; (-10^150)^(-1/3)*1e50; (10^100)^(1/2)*1e-50;
+Log(RealField(15)!10,1e-50); Exp(RealField(14)!(-60))*10^27;
+`), `8.75651076E-27
+false
+1.00000000
+1.00000000
+1.14200739
+5.14820022
+1.00000000
+0.999999999
+0.587928270
+1.30418088
+1.00000000
+-1.00000000
+1.00000000
+-50.0000001
+8.7565107626965
+`);
+});
+
+test("Magma 2.18-5 rational powers round the base and root in the default field", () => {
+  assert.equal(run(`SetDefaultRealField(RealField(9)); 3^(-7/5); (-13)^(5/3);
+SetDefaultRealField(RealField(1)); (10^100)^(1/2) eq Sqrt(10^100);
+SetDefaultRealField(RealField(30)); (-10^150)^(-1/3) eq -1/(10^150)^(1/3);
+`), "0.214798004\n-71.8740726\ntrue\ntrue\n");
+});
+
 test("series catalog covers pure O terms and the session default for complex fields and literals", () => {
   function entry(file: string, name: string) {
     const path = join(__dirname, "..", "..", "..", "catalog", "magma", file);
