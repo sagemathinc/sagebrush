@@ -708,6 +708,88 @@ class NumberField_absolute(_ParentMethods):
         """
         return self._nfdata()["w"]
 
+    def zeta_order(self):
+        """The order of the group of roots of unity in this field."""
+        n = getattr(self, "_cyclotomic_order", None)
+        if n is not None:
+            return n if n % 2 == 0 else 2*n
+        if self._n % 2:
+            return 2
+        data = self._nfdata()
+        if not data["w_proven"]:
+            raise NotImplementedError("the order of the roots of unity was not certified")
+        return data["w"]
+
+    def _primitive_root(self, w):
+        if w == 2:
+            return self(-1)
+        n = getattr(self, "_cyclotomic_order", None)
+        if n is not None:
+            return self.gen() if n == w else -(self.gen() ** ((n+1)//2))
+        # The polynomial is over QQ. Its linear factors over K give
+        # precisely the primitive w-th roots in K.
+        roots = self["t"](_cyclotomic(w)).roots(multiplicities=False)
+        if not roots:
+            raise ArithmeticError("no primitive root of the certified order")
+        if w == 6 and self._n == 2 and not self._f[1]:
+            # In the pure quadratic presentation Sage takes (1-sqrt(-3))/2.
+            return next(r for r in roots if r._c[1] < 0)
+        return roots[0]
+
+    def zeta(self, n=None, all=False):
+        """A primitive n-th root, or all of them in power order."""
+        import math
+        cyclotomic = hasattr(self, "_cyclotomic_order")
+        if n is None and not cyclotomic:
+            n = 2
+        if n is not None:
+            n = _exact_int(n, "order")
+            if n == 0 and cyclotomic:
+                raise ZeroDivisionError("zero cyclotomic order")
+            if n < 1:
+                raise ValueError("order must be positive")
+        if n in (1, 2):
+            z = self(1 if n == 1 else -1)
+            return [z] if all else z
+        w = self.zeta_order()
+        if n is None:
+            n = w
+        if w % n:
+            if all and not cyclotomic:
+                return []
+            raise ValueError("no primitive root of this order")
+        z = self._primitive_root(w) ** (w // n)
+        if not all:
+            return z
+        self._check_root_list(n)
+        return [z**k for k in range(1, n+1) if math.gcd(k, n) == 1]
+
+    def _check_root_list(self, n):
+        import _capacity, _memguard
+        # Every power has a dense vector of field coordinates.
+        need = n * self._n * 8
+        allowance = _capacity.heap_figure() // 4
+        if need > allowance:
+            raise _memguard.memory_guard("A list of roots of unity", need, allowance, "one list")
+
+    def roots_of_unity(self):
+        """All roots of unity, in the order of the field presentation."""
+        w = self.zeta_order()
+        self._check_root_list(w)
+        n = getattr(self, "_cyclotomic_order", None)
+        z = self.gen() if n is not None else self._primitive_root(w)
+        t = self.one()
+        roots = []
+        for _ in range(n if n is not None else w):
+            if n is not None:
+                roots.append(t)
+            t *= z
+            if n is None:
+                roots.append(t)
+        if n is not None and n % 2:
+            roots += [-r for r in roots]
+        return roots
+
     def unit_group(self, proof=None, *, unconditional=False):
         """The unit rank and torsion order. With proof enabled, require
         both completeness of the roots of unity and the class_group
@@ -2481,6 +2563,8 @@ def _cyclotomic_disc(n):
 
 def _cyclotomic(n):
     """Phi_n, integer coefficients constant first: (x^n - 1) / prod_{d | n, d < n} Phi_d."""
+    from _sage_poly import _admit_terms
+    _admit_terms(n + 1, "Forming a cyclotomic polynomial")
     f = [_F(-1)] + [_F(0)] * (n - 1) + [_F(1)]
     for d in range(1, n):
         if n % d == 0:
