@@ -419,16 +419,6 @@
   "owner": "NumPy shim",
   "reason": "A valid NumPy dtype or constructor option that Sagebrush cannot represent raises NotImplementedError."
  },
- "src/runtime/numpy.ts :: refuseNdarray :: if (off > INTP_MAX || off < -INTP_MAX - 1n) raise(T.OverflowError, \"int too big to convert\"); #0": {
-  "class": "none",
-  "owner": "NumPy shim",
-  "reason": "NumPy converts the ndarray offset to a signed pointer-sized integer and raises OverflowError outside that range."
- },
- "src/runtime/numpy.ts :: refuseNdarray :: return raise(T.NotImplementedError, `ndarray construction with ${what} is not supported yet`); #0": {
-  "class": "coverage",
-  "owner": "NumPy shim",
-  "reason": "A valid NumPy dtype or constructor option that Sagebrush cannot represent raises NotImplementedError."
- },
  "src/runtime/numpy.ts :: resultType :: maximum: (x, y) => `(${x} !== ${x} ? ${x} : ${y} !== ${y} ? ${y} : ${x} > ${y} ? ${x} : ${y})`, #0": {
   "class": "none",
   "owner": "NumPy shim",
