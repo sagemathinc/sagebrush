@@ -985,10 +985,33 @@ def _substitution_base(B, P):
     from _sage_ffmat import _vector_pushout, _num_kind, _complexified
     if getattr(B, "_emb", None) and _num_kind(S) is not None:
         return _complexified(S) if "I" in B._emb else S
+    if getattr(S, "_emb", None) and _num_kind(B) is not None:
+        return _complexified(B) if "I" in S._emb else B
+    if type(P).__name__ == "PolynomialRingInexact" and _num_kind(B) is not None:
+        # The point is the polynomial, the original coefficients are scalars.
+        from _sage_rpoly import _meet_scalar, _info
+        return _meet_scalar(S, _info(B))
+    if (B is QQ and type(P).__name__ == "_FractionField"
+            and type(S).__name__ == "IntegerModRing_" and S.is_field()):
+        return S
+    # Two symbolic generators related by an invertible rational affine
+    # change describe the same embedded field. Evaluate in the value's base.
+    if hasattr(B, "_generator_expr") and hasattr(S, "_generator_expr"):
+        from _sage_nf import _affine_part
+        if _affine_part(B._generator_expr)[2] == _affine_part(S._generator_expr)[2]:
+            return S
     T = _vector_pushout(B, S)
     if T is None:
         raise TypeError("no common canonical parent for objects with parents: '%s' and '%s'" % (B, P))
     return T
+
+
+def _substitution_entries(v, T):
+    """Convert a matrix or polynomial using its chosen embedding, if needed."""
+    S = v.parent().base_ring()
+    if S is not T and hasattr(S, "_as_expression"):
+        return [T(S._as_expression(c)) for c in v.list()]
+    return v.list()
 
 
 def _univariate_subs(f, args, kwds):
@@ -1036,11 +1059,9 @@ def _univariate_subs(f, args, kwds):
     if matrix:
         T = _substitution_base(B, v.parent())
         if T is not v.base_ring():
-            v = _sa().matrix(T, v.nrows(), v.ncols(), v.list())
+            v = _sa().matrix(T, v.nrows(), v.ncols(), _substitution_entries(v, T))
         one = v ** 0
-        cs = f.list()
-        if B is not T and hasattr(B, "_as_expression"):
-            cs = [B._as_expression(c) for c in cs]
+        cs = _substitution_entries(f, T)
         r = one * T(cs[-1] if cs else 0)
         for c in reversed(cs[:-1]):
             r = r * v + one * T(c)
@@ -1049,19 +1070,26 @@ def _univariate_subs(f, args, kwds):
                             "Polynomial_padic", "MPolynomial", "FractionFieldElement"):
         S = v.parent()
         T = _substitution_base(B, S)
-        if T is not S.base_ring():
+        # Frac(ZZ[x]) already accepts rational coefficients. Only evaluation
+        # of a nonconstant polynomial at a reciprocal promotes to Frac(QQ[x]).
+        keep_fraction = (type(v).__name__ == "FractionFieldElement" and B is QQ and S.base_ring() is ZZ
+                         and (v.numerator() != 1 or f.degree() <= 0))
+        if T is not S.base_ring() and not keep_fraction:
             if type(v).__name__ == "MPolynomial":
                 v = v.change_ring(T)
             elif type(v).__name__ == "FractionFieldElement":
                 from _sage_frac import FractionField_
-                v = FractionField_(PolynomialRing(T, S.ring().variable_name()))(v)
+                P = S.ring()
+                L = FractionField_(PolynomialRing(T, P.variable_name(), sparse=P.is_sparse()))
+                if hasattr(P.base_ring(), "_as_expression"):
+                    v = L(_substitution_entries(v.numerator(), T), _substitution_entries(v.denominator(), T))
+                else:
+                    v = L(v)
             else:
-                v = PolynomialRing(T, S.variable_name(), sparse=S.is_sparse())(v.list())
+                v = PolynomialRing(T, S.variable_name(), sparse=S.is_sparse())(_substitution_entries(v, T))
             S = v.parent()
         r = S(0)
-        for c in reversed(f.list()):
-            if B is not T and hasattr(B, "_as_expression"):
-                c = B._as_expression(c)
+        for c in reversed(_substitution_entries(f, T)):
             r = r * v + S(T(c))
         return r
     if type(v).__name__ == "Expression":
@@ -2101,6 +2129,15 @@ class Polynomial:
 
             sage: polygen(QQ, 'u').subs(matrix([[0]]))
             u
+            sage: x = QQ['x'].gen()
+            sage: (x + 1).change_ring(RR).subs(x=1/x)
+            (x + 1.00000000000000)/x
+            sage: K = QQ[sqrt(2)]; J = QQ[1+sqrt(2)]
+            sage: (J['t'].gen() + J.gen()).subs(t=matrix(K, [[K.gen()]]))
+            [2*sqrt2 + 1]
+            sage: y = ZZ['y'].gen()
+            sage: (K['t'].gen() + K.gen()).subs(t=1/y)  # sagebrush only (Sage raises TypeError)
+            (sqrt2*y + 1)/y
         """
         return _univariate_subs(self, args, kwds)
 

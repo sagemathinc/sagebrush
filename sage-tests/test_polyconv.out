@@ -115,3 +115,37 @@ True False
 1.0*u^2 1.0*u^3 - 1.0*u + 1.0
 TypeError
 w
+(x + 1.00000000000000)/x Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision 1.50000000000000
+(4.00000000000000*x^2 + 4.00000000000000*x + 1.00000000000000)/(x^2 + 2.00000000000000*x + 1.00000000000000) 0
+(x + 1.00000000000000)/x Fraction Field of Univariate Polynomial Ring in x over Complex Field with 53 bits of precision 1.50000000000000
+(4.00000000000000*x^2 + 4.00000000000000*x + 1.00000000000000)/(x^2 + 2.00000000000000*x + 1.00000000000000) 0
+(x + 1.0)/x Fraction Field of Univariate Polynomial Ring in x over Real Double Field 1.5
+(4.0*x^2 + 4.0*x + 1.0)/(x^2 + 2.0*x + 1.0) 0
+(x + 1.0)/x Fraction Field of Univariate Polynomial Ring in x over Complex Double Field 1.5
+(4.0*x^2 + 4.0*x + 1.0)/(x^2 + 2.0*x + 1.0) 0
+(x + 1.0000000000000000000000000000)/x Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision 1.5000000000000000000000000000
+(4.0000000000000000000000000000*x^2 + 4.0000000000000000000000000000*x + 1.0000000000000000000000000000)/(x^2 + 2.0000000000000000000000000000*x + 1.0000000000000000000000000000) 0
+(x + 1.0000000000000000000000000000)/x Fraction Field of Univariate Polynomial Ring in x over Complex Field with 100 bits of precision 1.5000000000000000000000000000
+(4.0000000000000000000000000000*x^2 + 4.0000000000000000000000000000*x + 1.0000000000000000000000000000)/(x^2 + 2.0000000000000000000000000000*x + 1.0000000000000000000000000000) 0
+(1.00000000000000*p + 1.00000000000000)/(1.00000000000000*p) Fraction Field of Sparse Univariate Polynomial Ring in p over Complex Field with 53 bits of precision
+(y + 0.500000000000000)/y
+(y^2 + y + 1)/y^2 Fraction Field of Univariate Polynomial Ring in y over Rational Field
+(3*y^2 + 3*y + 1)/(y^2 + 2*y + 1) Fraction Field of Univariate Polynomial Ring in y over Integer Ring
+(1 + O(5^6))*t + 1 + O(5^6) (1 + O(5^6))*t + 1 + O(5^6) 1 + O(5^6)
+((1 + O(5^6))*x + 1 + O(5^6))/((1 + O(5^6))*x)
+((1 + O(5^6))*y + 1 + O(5^6))/((1 + O(5^6))*y)
+2*t + 1 (2*t + 1, 1, 0) True
+2*t + 1 (2*t + 1, 0, 1) True
+2*t + 1 (2*t + 1, 1, 0) True
+0 (0, 0, 1) True
+t + 4 (t + 4, 4, 0) False
+t + 4 (t + 4, 4, 0) False
+(sqrt2*y + 1)/y Fraction Field of Univariate Polynomial Ring in y over Number Field in sqrt2 with defining polynomial x^2 - 2 with sqrt2 = 1.414213562373095?
+[2*sqrt2 + 1]
+[2*a - 1]
+z + 2.00000000000000 Univariate Polynomial Ring in z over Real Field with 53 bits of precision
+z + 2.00000000000000 Univariate Polynomial Ring in z over Complex Field with 53 bits of precision
+z + 2.0 Univariate Polynomial Ring in z over Real Double Field
+z + 2.00000000000000 Univariate Polynomial Ring in z over Complex Field with 53 bits of precision
+(2.00000000000000*l + 1.00000000000000)/l Fraction Field of Univariate Polynomial Ring in l over Real Field with 53 bits of precision
+(2*d + 1)/d (3*d^2 + 3*d + 1)/(d^2 + 2*d + 1)

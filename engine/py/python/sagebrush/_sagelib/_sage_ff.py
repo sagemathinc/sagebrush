@@ -5173,12 +5173,15 @@ class Polynomial_ff:
     differentiate = derivative
 
     def gcd(self, b):
-        """The monic gcd.
+        """The monic gcd, except that the default dense implementation
+        returns the other operand unchanged when one is zero.
 
         EXAMPLES::
 
             sage: R.<x> = GF(7)[]; (x^2 - 1).gcd(x^2 + 3*x + 2)
             x + 1
+            sage: (2*x + 1).gcd(R(0))
+            2*x + 1
         """
         a, b = self, self._coerce(b)
         if b is None:
@@ -5186,6 +5189,8 @@ class Polynomial_ff:
         if b._ring is not self._ring:
             R = self._common_ring(b)
             return R(self).gcd(R(b))
+        if not self._ring._sparse and self._ring._implementation is None and (not a or not b):
+            return b if not a else a
         B = self._ring._base
         if self._ring._implementation == "NTL" and not B.is_field():
             raise NotImplementedError("gcd over a composite modulus with NTL")
@@ -5217,6 +5222,11 @@ class Polynomial_ff:
         if r1._ring is not R:
             R = self._common_ring(r1)
             return R(self).xgcd(R(r1))
+        if not R._sparse and R._implementation is None:
+            if not r0:
+                return r1, R(0), R(1)
+            if not r1:
+                return r0, R(1), R(0)
         if R._implementation == "NTL" and not R._base.is_field():
             raise NotImplementedError("xgcd over a composite modulus with NTL")
         s0, s1 = R(1), R(0)

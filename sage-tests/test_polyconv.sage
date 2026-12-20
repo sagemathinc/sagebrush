@@ -167,3 +167,53 @@ for k in (1,2):
         print(ZZ['w']((2*w^3+2*w+k)/(2*w^2+2)-k/(2*w^2+2)))
     except TypeError as exc:
         print(type(exc).__name__)
+# A rational-function argument determines the variable and sparsity.
+# Changing the coefficient field must preserve both, without an exact gcd.
+x = QQ['x'].gen()
+for F in [RR, CC, RDF, CDF, RealField(100), ComplexField(100)]:
+    f = (x+1).change_ring(F)
+    r = f.subs(x=1/x)
+    print(r, r.parent(), r(2))
+    print((f^2).subs(x=x/(x+1)), f.parent()(0).subs(x=1/x))
+p = PolynomialRing(QQ, 'p', sparse=True).gen()
+u = PolynomialRing(CC, 'u', sparse=True).gen()
+print((u+1).subs(u=1/p), (u+1).subs(u=1/p).parent())
+y = ZZ['y'].gen()
+print((u+1).subs(u=1/(2*y)))
+for v in [1/y, y/(y+1)]:
+    r = (x^2+x+1).subs(x=v)
+    print(r, r.parent())
+a = Qp(5,6)['t'].gen()
+print((a+1).subs(a.parent()(0)), (a+1).subs(a-a), (a+1).subs(t=a.parent()(0)))
+print((a+1).subs(t=1/x))
+b = Zp(5,6)['t'].gen()
+print((b+1).subs(t=1/y))
+# Zero arguments use the gcd convention of the common polynomial ring.
+d = GF(7)['t'].gen()
+s = PolynomialRing(GF(7), 't', sparse=True).gen()
+n = PolynomialRing(GF(7), 't', implementation='NTL').gen()
+for f,g in [(2*d+1,0*s), (0*s,2*d+1), (2*s+1,0*d), (0*d,0*s), (2*s+1,0*s), (2*n+1,0*s)]:
+    print(f.gcd(g), f.xgcd(g), f.gcd(g).parent() == d.parent())
+K = QQ[sqrt(2)]
+J = QQ[1+sqrt(2)]
+c = K['t'].gen()
+h = J['t'].gen()
+# Sage 10.10 raises TypeError at 1/y. Sagebrush deliberately promotes
+# the argument to K(y) automatically (also checked without a fallback
+# in the subs doctest). Use the explicit promotion for the oracle.
+try:
+    r = (c+K.gen()).subs(t=1/y)
+except TypeError:
+    r = (c+K.gen()).subs(t=1/K['y'].gen())
+print(r, r.parent())
+print((h+J.gen()).subs(t=matrix(K,[[K.gen()]])))
+print((c+K.gen()).subs(t=matrix(J,[[J.gen()]])))
+# The argument polynomial receives the coefficients as scalars.
+for F,G in [(RDF,RR), (CDF,RR), (RR,RDF), (CDF,RealField(100))]:
+    z = (F['t'].gen()+2).subs(t=G['z'].gen())
+    print(z, z.parent())
+l = K['l'].gen()
+r = (RR['t'].gen()+2).subs(t=1/l)
+print(r, r.parent())
+d = GF(7)['d'].gen()
+print((x+2).subs(x=1/d), (x^2+x+1).subs(x=d/(d+1)))

@@ -1589,6 +1589,9 @@ class Polynomial_padic:
         """
         return iter(self.list())
 
+    def __bool__(self):
+        return self._top() >= 0
+
     def _top(self):
         """The largest i with a coefficient not zero to its precision (-1)."""
         i = len(self._c) - 1
@@ -1676,6 +1679,8 @@ class Polynomial_padic:
 
             sage: t = polygen(Qp(5, 6), 't'); (t + 1).subs(t=2)
             3 + O(5^6)
+            sage: (t + 1).subs(t.parent()(0))
+            (1 + O(5^6))*t + 1 + O(5^6)
         """
         from _sage_poly import _univariate_subs
         return _univariate_subs(self, args, kwds)
