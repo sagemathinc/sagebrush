@@ -53,8 +53,11 @@ export function definitions({ CAT, mkChar, catOf, SPACE_TOK }) {
     const env = this.toks2str(name).trim();
     if (this.getS("m:" + env) !== undefined) { report(this, "redefined", env); return; }
     if (n && !/^\d$/.test(this.toks2str(n).trim())) { this.d("E-ILLEGAL-PARAMETER"); return; }
+    // Each value braced, so a bracket in it (title=Problem [#1 points]) can't end the options.
+    const braced = [];
+    for (const [key, value] of entries(opts)) braced.push(...key, ...(value.length ? [mkChar(CAT.OTHER, 61), ...group(value)] : []), mkChar(CAT.OTHER, 44));
     this.pushList(this.tokenizeString("\\newenvironment{").concat(name, close, bracket(n), bracket(d),
-      this.tokenizeString("{\\begin{tcolorbox}["), opts, this.tokenizeString("]}{\\end{tcolorbox}}")));
+      this.tokenizeString("{\\begin{tcolorbox}["), braced, this.tokenizeString("]}{\\end{tcolorbox}}")));
   }
 
   // Like \providecommand, only at an actual package load. Only these meanings emit

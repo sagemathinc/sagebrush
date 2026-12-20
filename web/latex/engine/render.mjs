@@ -746,6 +746,14 @@ class Renderer {
             if (c === CAT.SPACE) s += " "; else if (c === CAT.PARAM) s += "\\#"; else s += String.fromCodePoint(k);
           }
           break;
+        // (\tcbox in math, boxes.mjs: its options group dropped, its text boxed as \fbox; the box chunk's other markers say nothing in math)
+        case "box": {
+          if (n.cmd !== "tcbox") break;
+          let j = i + 1; while (j < nodes.length && nodes[j].t !== "g") j++;
+          let k = j + 1; while (k < nodes.length && nodes[k].t !== "g") k++;
+          if (k < nodes.length) { s += "\\fbox{" + this.mathStr(nodes[k].kids, row) + "}"; i = k; }
+          break;
+        }
         case "g": s += "{" + this.mathStr(n.kids, row) + "}"; break;
         case "e": {
           if (KATEX_ENVS.has(n.env)) { s += "\\begin{" + n.env + "}" + this.mathStr(n.kids, row) + "\\end{" + n.env + "}"; break; }

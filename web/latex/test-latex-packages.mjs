@@ -82,6 +82,16 @@ Before \tcbox{Short} after`);
   check("newtcolorbox-ninth-parameter", !nine.problems.length && />I, A<.*>Body</.test(nine.html), nine);
 }
 {
+  // pdfLaTeX: title "Problem [5 points]" and "Solve." on yellow: a bracket in a declared value doesn't end the options
+  const pts = boxes("points", String.raw`\usepackage{tcolorbox}
+\newtcolorbox{problem}[1]{title=Problem [#1 points],colback=yellow}`, String.raw`\begin{problem}{5}Solve.\end{problem}`);
+  check("newtcolorbox-bracket-in-value", !pts.problems.length && />Problem \[5 points\]</.test(pts.html) && /background:#cc0/.test(pts.html) && />Solve\.</.test(pts.html) && !/colback/.test(pts.html), pts);
+  // pdfLaTeX: "x = 42" with 42 boxed; the options are not typeset
+  // (KaTeX's own markup, so not the box-markup check: the sanitizer only normalizes its inline styles)
+  const m = { html: new Engine().update("\\documentclass{article}\n\\usepackage{tcolorbox}\n\\begin{document}\n$x=\\tcbox[on line,colback=yellow]{42}$\n\\end{document}").chunks.join("") };
+  check("tcbox-in-math", !/online|colback|yellow/.test(m.html.replace(/<[^>]*>/g, "")) && /42/.test(m.html) && /fbox/.test(m.html), m.html);
+}
+{
   const b = boxes("options", String.raw`\usepackage{tcolorbox}
 \tcbuselibrary{skins,breakable}
 \newtcolorbox{task}[1][]{colframe=blue,#1}`, String.raw`\begin{task}[title={Check, me},breakable,enhanced]Body\end{task}
