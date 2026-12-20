@@ -1371,6 +1371,10 @@ cases = [
     ("selection", 'file("X11_primary", "r")'),
     ("no-home", 'Sys.unsetenv("HOME"); file.exists("~/unused")'),
     ("empty-home", 'Sys.setenv(HOME = ""); file("~/unused")'),
+    ("url-effect", 'readLines("file://unused", n = cat("effect"))'),
+    ("scan-effect", 'scan("file://unused", what = cat("effect"))'),
+    ("count-effect", 'readLines(cat("effect"), "bad")'),
+    ("write-effect", 'writeLines(cat("effect"), "unused")'),
     ("output", 'f <- file("unused"); writeLines("x", f)'),
     ("path-output", 'writeLines("x", "unused")'),
 ]

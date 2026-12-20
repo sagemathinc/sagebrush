@@ -1506,6 +1506,10 @@
    "decision": "internal",
    "why": "checks supported arguments and literal options before evaluation. Computed options are checked before file access"
   },
+  "preflight:writeLines": {
+   "decision": "internal",
+   "why": "rejects literal file destinations before evaluating the text"
+  },
   "preflight:readLines": {
    "decision": "internal",
    "why": "checks supported arguments and literal options before evaluation. Computed options are checked before file access"

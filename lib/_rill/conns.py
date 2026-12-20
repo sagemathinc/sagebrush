@@ -123,6 +123,7 @@ def _register(sess, kind, state):
 
 _ALLOWED = {"file": ("description", "open", "encoding"),
             "readLines": ("con", "n", "encoding", "warn"),
+            "writeLines": ("text", "con", "sep"),
             "scan": ("file", "what", "sep", "quiet", "text", "fileEncoding", "encoding")}
 
 
@@ -133,9 +134,16 @@ def preflight(call, plan):
             raise NotSupported("%s(%s =)" % (name, formal))
         if isinstance(value, RVector):
             _option(name, formal, value)
+            if name == "writeLines" and formal == "con" and value.type == "character":
+                raise NotSupported("writeLines() to a file")
+            if formal in ("con", "file", "description") and value.type == "character" and len(value.data) == 1:
+                _check_path(value.data[0])
 
 
 def _option(name, formal, v):
+    if formal == "n" and not (isinstance(v, RVector) and v.type in ("integer", "double", "logical") and
+                              len(v.data) == 1):
+        raise NotSupported("readLines(n =) of this kind")
     if formal == "open":
         if not isinstance(v, RVector) or v.type != "character" or v.data not in ([""], ["r"]):
             # gate: file write and non-text modes refused
@@ -163,10 +171,14 @@ def _expand(home, path):
         if not home:
             raise NotSupported("tilde expansion without a session HOME")
         path = home + path[1:]
-    if re.match(r"^[a-zA-Z][a-zA-Z0-9+.-]*://", path) or path.startswith(("file:", "|")):
+    _check_path(path)
+    return path
+
+
+def _check_path(path):
+    if path and (re.match(r"^[a-zA-Z][a-zA-Z0-9+.-]*://", path) or path.startswith(("file:", "|"))):
         # gate: URL and pipe paths refused
         raise NotSupported("URL or pipe connections")
-    return path
 
 
 def _exists(home, path):
@@ -331,15 +343,13 @@ def readLines(sess, call, args):
     n = _arg(args, "n")
     if n is MISSING:
         count = -1
-    elif isinstance(n, RVector) and n.type in ("integer", "double", "logical") and len(n.data) == 1:
+    else:
         x = n.data[0]
         if x is None or x != x:
             raise RError("invalid 'n' argument", call)
         if x in (float("inf"), float("-inf")):
             raise RError("vector size cannot be infinite", call)
         count = int(x)
-    else:
-        raise NotSupported("readLines(n =) of this kind")
     warn = _arg(args, "warn")
     if warn is not MISSING and not (isinstance(warn, RVector) and warn.type == "logical" and
                                     len(warn.data) == 1 and warn.data[0] is not None):

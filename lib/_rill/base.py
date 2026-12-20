@@ -1591,6 +1591,7 @@ def _unsupported_connection(sess, call, args):
 PREFLIGHT = {"cat": _preflight_cat, "print": _preflight_print, "scan": _preflight_connection}
 PREFLIGHT["file"] = _preflight_connection
 PREFLIGHT["readLines"] = _preflight_connection
+PREFLIGHT["writeLines"] = _preflight_connection
 PREFLIGHT["plot"] = _preflight_plot
 PREFLIGHT["raw"] = _preflight_raw
 PREFLIGHT["as.raw"] = _preflight_raw
