@@ -53,6 +53,12 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] \"1\"                \"12\\\" bolt, steel\" \"42\"              \n[1] \"1\"             \"first\\nsecond\" \"42\"           \n[1] \"a \\\"large\\\" box\" \"small\"          \n[1] \"abcd\" \"x\"   \n[1] \"ab\" \"cd\" \"x\" \n[1]  1  2 NA NA  3  4\n[1]  1  2 NA NA  3  4\n[1] \"a\" \"b\" \"\"  \"\"  \"c\" \"d\"\n[1] 1 2 3 4\n[1]  1  2 NA NA  3  4\n[1] \"scan() expected 'a real', got 'x'\"\n[1] 20 30 40 50\n[1] \"scan() expected 'a real', got 'x'\"\n[1] \"\"      \"40,50\"\n[1] \"scan() expected 'a real', got 'x'\"\n[1] \" 10\" \"5 6\"\n[1] \"scan() expected 'a real', got 'x'\"\n[1] \"\"    \"5 6\"\n[1] \"one\"\n[1] \"invalid 'n' argument\"\n[1] \"two\"   \"three\"\n"
+  },
+  {
+   "id": "scan-review-holds-2",
+   "status": 0,
+   "stderr": "Warning message:\nIn scan(text = \"\\\"a\\\\\\\"b\\\",c\", what = \"\", sep = \",\", quiet = TRUE) :\n  EOF within quoted string\nWarning message:\nIn scan(text = \"O'Brien,x\", what = \"\", sep = \",\", quiet = TRUE) :\n  EOF within quoted string\nWarning message:\nIn scan(text = c(\"O'Brien,x\", \"y\"), what = \"\", sep = \",\", quiet = TRUE) :\n  EOF within quoted string\nWarning message:\nIn scan(text = \"\\\"a\", what = \"\", quiet = TRUE) : EOF within quoted string\nWarning message:\nIn scan(text = \"x \\\"a b\", what = \"\", quiet = TRUE) :\n  EOF within quoted string\n",
+   "stdout": "[1] \"a\\\\b\" \"c\"   \n[1] \"a\\\\\\\\b\" \"c\"     \n[1] \"a\\\"b\" \"c\"   \n[1] \"a\\\\nb\" \"c\"    \n[1] \"a\\\\b\" \"c\"   \n[1] \"a\\\\b,c\\n\"\n[1] \"a\\\\b\" \"c\"   \n[1] \"b\"\n[1] \"b\"\n[1] \"b\"\n[1] \"\"  \"\"  \"b\"\n[1] \"b\"\n[1] \"\"  \"\"  \"b\"\n[1] \"OBrien,x\\n\"\n[1] \"OBrien,x\\ny\\n\"\n[1] \"a\\n\"\n[1] \"x\"     \"a b\\n\"\n[1] 1000    2\n[1] 1000    2\n[1] 1000    2\n[1]  TRUE FALSE\n[1] 10  2\n"
   }
  ],
  "file": "rill-tests/files/test_2.R",
