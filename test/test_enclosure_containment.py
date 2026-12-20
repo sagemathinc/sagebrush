@@ -53,6 +53,43 @@ def check(v, x, err=0):
     assert v._lo <= x - err <= x + err <= v._hi, (v._lo, x, err, v._hi)
 
 
+def check_ball(b):
+    # Compare exact dyadics. Mixed-precision subtraction would first
+    # round the midpoint to the radius field (at most 30 bits).
+    lower, upper = b.lower(), b.upper()
+    lo, hi = lower._q(), upper._q()
+    assert lo == b._mid - b._rad and hi == b._mid + b._rad
+    assert lower in b and upper in b and b in b
+    assert b.contains_zero() == (lo <= 0 <= hi)
+    for x in (-2, -1, 0, 1, 2):
+        assert (x in b) == (lo <= x <= hi)
+
+
+def test_ball_endpoints():
+    for p in (8, 24, 53, 83):
+        real, cbf = RealBallField(p), ComplexBallField(p)
+        near = real(Q(1, 8), Q(1, 16))
+        for b in (real(0, 1), real(-1, 2), real(-2, 1), real(0, 20), near):
+            a = abs(b)
+            assert a._mid == abs(b._mid) and a._rad == b._rad
+            for v in (b, -b, a, -a, RealBallField(p+1)(a), b + near, b - near,
+                      b * near, b / near, b**2, b**3, b.sin(), b.cos(), b.exp(),
+                      b.sinh(), b.cosh(), b.tanh(), b.arctan(), a.sin(), a.exp()):
+                check_ball(v)
+            positive = b.exp()
+            for v in (positive.sqrt(), positive.log(), 1/positive, positive**-2):
+                check_ball(v)
+            z = cbf(b, near)
+            for v in (abs(cbf(b)), abs(cbf(0, b)), abs(z), z.arg()):
+                check_ball(v)
+            for w in (-z, z.conjugate(), z.exp(), z + z, z - z, z*z, z/z, z**2):
+                check_ball(w.real())
+                check_ball(w.imag())
+                assert w.contains_zero() == (0 in w)
+        for v in (near.sqrt(), near.log(), abs(cbf(real(2, 1), 1))):
+            check_ball(v)
+
+
 def test_containment():
     f = RealIntervalField(53)
     for n in (-1, -2, -3, -4, -6):
@@ -77,7 +114,7 @@ def test_containment():
             image = wide.exp()
             assert image._lo > 0 and (1/image)._lo > 0
             assert (image * 2)._lo > 0 and (image / 2)._lo > 0
-            assert abs(wide)._lo == 0 and abs(wide).sqrt()._lo == 0
+            assert wide in abs(wide)
             check(image.log(), Q(0))
             assert image.sqrt()._lo > 0 and wide.cosh()._lo > 0
             assert (wide**2)._lo == 0
@@ -129,7 +166,7 @@ def test_containment():
         check(square.imag(), 2*x*y)
         rbf = RealBallField(p)
         u, ball = rbf(a), rbf(b)
-        assert abs(u)._lo >= 0
+        assert abs(u)._lo == abs(u._mid) - u._rad
         check(abs(u), abs(x))
         check(u + ball, x + y)
         check(u - ball, x - y)
@@ -164,4 +201,5 @@ def test_containment():
 
 
 if __name__ == "__main__":
+    test_ball_endpoints()
     test_containment()

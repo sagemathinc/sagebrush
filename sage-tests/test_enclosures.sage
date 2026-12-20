@@ -270,3 +270,20 @@ except ValueError as exc:
 print(sinh(RBF(2,1)), cosh(RBF(0,1)), tanh(RBF(2,1)), arctan(RBF(2,1)), arctan(RBF(-infinity)))
 print(bool(RIF(0) < SR(-1+I)), bool(RBF(0) < SR(I)), error_name(lambda: bool(RIF(2) > SR(2+I))))
 print(error_name(lambda: bool(RIF(1,2) != sqrt(2))), bool(RIF(1,2) != SR(3/2)))
+
+# A ball represents its entire midpoint +/- radius, even after abs.
+b = RBF(0,1)
+a = abs(b)
+print(a, a.mid(), a.rad(), a.rad().exact_rational(), a.lower(), a.upper(), a.contains_zero())
+print(a.mid()-a.rad() in a, a.lower() in a, a.upper() in a, -1 in a, b in a, -2 in a)
+print(exp(RBF(-1)) in exp(a), sin(RBF(-1)) in sin(a), 1 in -a)
+for t in [abs(RBF(-2,1)), abs(CBF(0,1)), abs(CBF(0,b))]:
+    print(t, t.mid(), t.rad(), t.lower(), t.upper(), t.contains_zero(), t.lower() in t, t.upper() in t)
+near = RBF(1/8,1/16)
+for t in [sqrt(near), log(near), cosh(b), exp(b)]:
+    m, r = t.mid().exact_rational(), t.rad().exact_rational()
+    print(t, t.lower() in t, t.upper() in t, t.lower() > 0, t.upper() < 0, t.contains_zero(),
+          t.lower().exact_rational() == m-r, t.upper().exact_rational() == m+r)
+s = abs(RBF(-1,2))
+print(s.mid(), s.rad(), -1 in s, -2 in s, 3 in s, -1 in RealBallField(80)(s))
+print(a.sqrt(), a.log())

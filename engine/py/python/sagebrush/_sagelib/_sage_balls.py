@@ -146,11 +146,7 @@ class RealBallField_:
                 raise ValueError("expected a finite radius")
             return RealBall(self, a._mid, a._rad + _radius(abs(b._mid) + b._rad))
         if isinstance(x, RealBall):
-            if x._F_ is self:
-                return x
-            result = RealBall(self, x._mid, x._rad)
-            result._nonnegative = x._nonnegative
-            return result
+            return x if x._F_ is self else RealBall(self, x._mid, x._rad)
         if isinstance(x, ComplexEnclosure):
             if x.imag():
                 raise TypeError("unable to convert a nonreal enclosure to a real ball")
@@ -229,13 +225,9 @@ class RealBall(_RealEnclosure):
         self._F_, self._mid = field, mid
         self._rad = _round(rad, 30, "RNDU")
 
-    # abs preserves the magnitude of the stored center and its radius,
-    # even across zero. Its range also has a certified lower bound.
-    _nonnegative = False
-
     @property
     def _lo(self):
-        return _F(0) if self._nonnegative else self._mid - self._rad
+        return self._mid - self._rad
 
     def _wide(self):
         return self._rad and not isinstance(self._mid, float) and (
@@ -248,13 +240,39 @@ class RealBall(_RealEnclosure):
     def parent(self):
         return self._F_
 
-    def mid(self):
+    def _real_value(self, q, rnd):
+        # A stored midpoint or endpoint can have more bits than the
+        # working precision. Rounding an endpoint out would exclude it.
         p = self._F_._prec
-        if isinstance(self._mid, float):
-            return RealField(p)(self._mid)
-        n = abs(self._mid.numerator)
-        bits = n.bit_length() - (n & -n).bit_length() + 1
-        return RealField(max(p, bits))(self._mid)
+        if not isinstance(q, float):
+            n = abs(q.numerator)
+            p = max(p, n.bit_length() - (n & -n).bit_length() + 1)
+        return RealField(p, rnd=rnd)(q)
+
+    def mid(self):
+        return self._real_value(self._mid, "RNDN")
+
+    def lower(self):
+        """The midpoint minus the radius.
+
+        EXAMPLES::
+
+            sage: a = abs(RBF(0, 1))
+            sage: a.lower(), a.lower() in a
+            (-1.00000000186265, True)
+        """
+        return self._real_value(self._lo, "RNDD")
+
+    def upper(self):
+        """The midpoint plus the radius.
+
+        EXAMPLES::
+
+            sage: a = abs(RBF(-2, 1))
+            sage: a.upper(), a.upper() in a
+            (3.00000000186265, True)
+        """
+        return self._real_value(self._hi, "RNDU")
 
     def rad(self):
         return RealField(30)(self._rad)
@@ -277,17 +295,12 @@ class RealBall(_RealEnclosure):
         return bool(self._mid or self._rad)
 
     def __abs__(self):
-        if self._lo < 0 < self._hi:
-            result = RealBall(self._F_, abs(self._mid), self._rad)
-            result._nonnegative = True
-            return result
+        # Keep the whole radius even when the ball straddles zero.
         return -self if self._mid < 0 else self
 
     abs = __abs__
 
     def __neg__(self):
-        if self._nonnegative:
-            return self._F_._range(-self._hi, _F(0))
         return RealBall(self._F_, -self._mid, self._rad)
 
     def _add(self, a):

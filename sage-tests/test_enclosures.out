@@ -169,3 +169,15 @@ ValueError
 [+/- 10.1] [1e+0 +/- 0.544] [+/- 0.996] [1e+0 +/- 0.250] [-1.570796326794897 +/- 5.54e-16]
 False True TypeError
 TypeError True
+[+/- 1.01] 0.000000000000000 1.0000000 536870913/536870912 -1.00000000186265 1.00000000186265 True
+True True True True True False
+True True True
+[+/- 3.01] 2.00000000000000 1.0000000 0.999999998137354 3.00000000186265 False True True
+1.000000000000000 1.00000000000000 0.00000000 1.00000000000000 1.00000000000000 False True True
+[+/- 1.01] 0.000000000000000 1.0000000 -1.00000000186265 1.00000000186265 True True True
+[+/- 0.434] True True True False False True True
+[-2e+0 +/- 0.773] True True False True False True True
+[1e+0 +/- 0.544] True True True False False True True
+[+/- 2.72] True True True False False True True
+1.00000000000000 2.0000000 True False True True
+nan nan
