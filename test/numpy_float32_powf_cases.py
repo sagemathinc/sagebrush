@@ -42,3 +42,8 @@ with np.errstate(all="ignore"):
         print("rounds to a special exponent", repr(e), digest(x ** e), digest(np.power(x, e)), digest(np.power(x, e, out=o)), digest(y),
               digest(np.power(x, e, where=x > 1, out=np.zeros_like(x))))
     print("astra's case", np.power(np.array([101284440.0], dtype=np.float32), 0.500000001).tobytes().hex())
+    # B3626: a 3-point gradient samples this tie. Scalar ** calls powf
+    # even for 2, while the ufunc and array loops multiply.
+    t = f32(-0.34442138671875)
+    for e in (2, 2.0, f32(2), np.float64(2)):
+        print("scalar square", type(e).__name__, digest(t ** e), digest(np.power(t, e)), digest(np.array([t]) ** e))

@@ -8546,7 +8546,9 @@ newBuiltinModule("_numpy", (m) => {
         // Bitwise ufuncs and shifts have no float loop. The array kernel handles those errors.
         if (ct.kind === "f" && !spec.noBool && !bitwise) {
           const rt = spec.out === "bool" ? D.bool : ct;
-          const f = spec.f;
+          // Scalar float32 ** uses powf even for exponent 2. The array and ufunc
+          // loops can square by multiplication, which differs by a bit at ties.
+          const f = operator && op === "power" && ct === D.float32 ? glibcPowf : spec.f;
           // (each operand in the loop's type first: a Python float with a float32 scalar is the float32 nearest)
           const v = ct === D.float32 ? castNum(rt, f(Math.fround(wa.v), Math.fround(wb.v))) : castNum(rt, f(wa.v, wb.v));
           return pyScalarOf(rt, [v], 0);
