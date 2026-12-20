@@ -28,6 +28,11 @@
   "class": "coverage",
   "owner": "multivariate polynomials"
  },
+ "lib/_sage_mpoly.py :: MPolynomialIdeal._over_field :: raise NotImplementedError(\"%s for an ideal over ZZ (Groebner bases over ZZ are not implemented for this operation; change_ring(QQ) gives the ideal over QQ)\" % what) #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "This operation requires a basis over a field."
+ },
  "lib/_sage_mpoly.py :: MPolynomialIdeal._variety_algebraic :: B = I.normal_basis(_limit=_VARIETY_MAX_POINTS) #0": {
   "class": "2+3",
   "owner": "ideals/varieties",
@@ -126,5 +131,35 @@
  "lib/_sage_mpoly.py :: _squarefree_engine :: if m != \"bad exponent\" and \"unknown polynomial operation\" not in m and \"too large to pack\" not in m and \"no lucky\" not in m: #0": {
   "class": "none",
   "owner": "multivariate polynomials"
+ },
+ "lib/_sage_mpoly.py :: _strong_basis :: limit = _capacity.heap_figure() // 4 #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "multivariate polynomials",
+  "reason": "Charge the integer basis terms to a quarter of the heap figure."
+ },
+ "lib/_sage_mpoly.py :: _strong_basis.insert :: if size > limit: #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "multivariate polynomials",
+  "reason": "Charge the integer basis terms to a quarter of the heap figure."
+ },
+ "lib/_sage_mpoly.py :: _strong_basis.insert :: raise _memguard.memory_guard(\"Integer Groebner basis\", size, limit, \"basis polynomials\") #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "multivariate polynomials",
+  "reason": "Charge the integer basis terms to a quarter of the heap figure."
  }
 }

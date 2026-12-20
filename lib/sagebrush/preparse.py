@@ -137,7 +137,7 @@ def _containing_block(code, i):
                 break
             depth -= 1
         e += 1
-    if e >= len(code):
+    if e >= len(code) or code[e] != _CLOSE[_OPEN.index(code[s])]:
         return None
     return s, e + 1
 
@@ -156,7 +156,6 @@ def _ellipsis(code):
         args = code[s + 1:e - 1].replace("..", ",Ellipsis,")
         args = re.sub(r",\s*,", ",", args)
         args = re.sub(r",\s*$", "", args)
-        args = re.sub(r";\s*", ", step=", args, count=1)
         kind = "range" if code[s] == "[" else "iter"
         code = "%s(ellipsis_%s(%s))%s" % (code[:s], kind, args, code[e:])
         ix = code.find("..")
@@ -195,7 +194,7 @@ def _numbers(code):
             # (a real keeps its underscores, as Sage writes it: f"{1_000.5=}" shows RealNumber('1_000.5'); one whose
             # underscores Python refuses, 1__0.5, stays, for its SyntaxError)
             return "RealNumber('%s')" % lit if _underscores_ok(lit) else m.group(0)
-        return "Integer(%s)" % lit
+        return "Integer(%s)" % re.sub(r"^0+(?=\d)", "", lit)
 
     return _NUM.sub(num, code)
 
@@ -248,13 +247,15 @@ def _generator(stmt):
     if not m:
         return stmt
     indent, name, gens, rhs = m.groups()
-    names = [g.strip() for g in gens.split(",") if g.strip()]
+    names = [g.strip() for g in gens.split(",")]
+    if not all(names):
+        return stmt
     tup = "(%s,)" % ", ".join("'%s'" % g for g in names)
     if rhs.endswith("[[]]"):
         # R.<t> = QQ[[]]: power series
         rhs = rhs[:-4] + "[[%s]]" % ", ".join("'%s'" % g for g in names)
-    elif rhs.endswith("[]"):
-        rhs = rhs[:-2] + "[%s]" % tup
+    elif re.search(r"\[\s*\]$", rhs):
+        rhs = rhs[:rhs.rindex("[")] + "[%s]" % tup
     elif rhs.endswith("()"):
         rhs = rhs[:-1] + "names=%s)" % tup
     elif rhs.endswith(")"):

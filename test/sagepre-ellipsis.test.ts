@@ -4,11 +4,11 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseEllipsis, preparse, stripLiterals } from "../src/sagepre";
 
-// Sage's ellipsis ranges ([a..b], (a..b), [a,b..c; s]) in one pass: the same text as the rewrite it replaces, which
+// Sage's ellipsis ranges ([a..b], (a..b), [a,b..c]) in one pass: the same text as the rewrite it replaces, which
 // searched again from the start for each `..` and scanned across the source for each one's block, so (number of `..`)
 // x (length): minutes for a 1 MiB .sage file that a workspace preparses when its room is entered.
 
-// The rewrite as it was, the oracle: each eligible `..` (not part of `...`), left to right, rewrites the innermost (
+// Slow oracle with Sage 10.10 bracket and semicolon rules: each eligible `..` (not part of `...`), left to right, rewrites the innermost (
 // or [ around it (brackets of any kind counted; a { or an unclosed one leaves it), its whole text.
 function oldParseEllipsis(code: string): string {
   const OPEN = "([{", CLOSE = ")]}";
@@ -33,7 +33,7 @@ function oldParseEllipsis(code: string): string {
         depth--;
       }
     }
-    if (e >= code.length) return null;
+    if (e >= code.length || code[e] !== CLOSE[OPEN.indexOf(code[s])]) return null;
     return [s, e + 1];
   };
   let ix = code.indexOf("..");
@@ -48,15 +48,14 @@ function oldParseEllipsis(code: string): string {
       continue;
     }
     const [s, e] = b;
-    let args = code.slice(s + 1, e - 1).replace(/\.\./g, ",Ellipsis,").replace(/,\s*,/g, ",").replace(/,\s*$/, "");
-    args = args.replace(/;\s*/, ", step=");
+    const args = code.slice(s + 1, e - 1).replace(/\.\./g, ",Ellipsis,").replace(/,\s*,/g, ",").replace(/,\s*$/, "");
     code = `${code.slice(0, s)}(ellipsis_${code[s] === "[" ? "range" : "iter"}(${args}))${code.slice(e)}`;
     ix = code.indexOf("..");
   }
   return code;
 }
 
-test("ellipsis ranges: the same text as the old rewrite, on Sage programs and generated code", () => {
+test("ellipsis ranges: the same text as the slow rewrite, on Sage programs and generated code", () => {
   let n = 0;
   const check = (src: string, label: string) => {
     n++;
@@ -66,7 +65,8 @@ test("ellipsis ranges: the same text as the old rewrite, on Sage programs and ge
     ["[1..5]", "(ellipsis_range(1,Ellipsis,5))"],
     ["[1,3..9]", "(ellipsis_range(1,3,Ellipsis,9))"],
     ["(1..10)", "(ellipsis_iter(1,Ellipsis,10))"],
-    ["[1..10; 2]", "(ellipsis_range(1,Ellipsis,10, step=2))"],
+    ["[1..10; 2]", "(ellipsis_range(1,Ellipsis,10; 2))"],
+    ["[1..3)", "[1..3)"],
     ["[(1..2)..3]", "(ellipsis_range((ellipsis_iter(1,Ellipsis,2)),Ellipsis,3))"],
     ["[1..2, (3..4)]", "(ellipsis_range(1,Ellipsis,2, (3,Ellipsis,4)))"],
     ["{1..2}", "{1..2}"],

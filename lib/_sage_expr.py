@@ -3199,15 +3199,7 @@ class _SymbolicRing:
             else:
                 kw["latex_name"] = arg
             names = names[:1]
-        names = _variable_names(names, kw.get("n"))
-        vs = tuple(Expression(_sym_s(n)) for n in names)
-        if kw.get("latex_name") is not None:
-            for n in names:
-                _LATEX_NAMES[n] = str(kw["latex_name"])
-        if kw.get("domain") in ("positive", "integer", "real", "complex"):
-            for v in vs:
-                assume(v, kw["domain"])
-        return vs[0] if len(vs) == 1 and kw.get("n") is None else vs
+        return _variables(names, kw, inject=False)
 
     def _latex_(self):
         return "\\text{SR}"
@@ -4890,15 +4882,6 @@ def _check_var_names(names):
 
 
 def _variable_names(names, n):
-    if len(names) == 1 and isinstance(names[0], (list, tuple)):
-        names = tuple(names[0])
-    if len(names) == 1 and isinstance(names[0], str):
-        names = names[0].replace(",", " ").split()
-    _check_var_names(names)
-    if n is None:
-        return names
-    if len(names) != 1:
-        raise ValueError("cannot specify n for multiple symbol names")
     if not n > 0:
         raise ValueError("the number of variables should be a positive integer")
     import _capacity, _memguard, operator
@@ -4921,25 +4904,56 @@ def var(*names, **kw):
         sage: a + b + c
         a + b + c
     """
-    if len(names) > 1:
-        names = tuple(name.strip() for name in names)
-    names = _variable_names(names, kw.get("n"))
-    vs = tuple(Expression(_sym_s(n)) for n in names)
-    # (a symbol the user makes is not a solve family's integer, even with its
-    # name: var('z1') after a solve that used z1)
-    _FAMILY_INTEGERS.difference_update(names)
-    if kw.get("latex_name") is not None:
-        for n in names:
-            _LATEX_NAMES[n] = str(kw["latex_name"])
-    if kw.get("domain") in ("positive", "integer", "real", "complex"):
-        for v in vs:
-            assume(v, kw["domain"])
-    import sys
-    main = sys.modules.get("__main__")
-    if main is not None:
-        for n, v in zip(names, vs):
-            setattr(main, n, v)
-    return vs[0] if len(vs) == 1 and kw.get("n") is None else vs
+    return _variables(names, kw, inject=True)
+
+
+def _variables(names, kw, inject):
+    for key in kw:
+        if key not in ("n", "domain", "latex_name"):
+            raise TypeError("var() got an unexpected keyword argument %r" % key)
+    n, latex, domain = kw.get("n"), kw.get("latex_name"), kw.get("domain")
+    if domain is not None:
+        import sage_all as sa
+        if domain is sa.RR:
+            domain = "real"
+        elif domain is sa.ZZ:
+            domain = "integer"
+        elif domain is sa.CC:
+            domain = "complex"
+        if domain not in ("positive", "integer", "real", "complex"):
+            raise ValueError("%r: domain must be one of 'complex', 'real', 'positive' or 'integer'" % domain)
+
+    # A sequence or a comma requests a tuple even for a single name.
+    multiple = True
+    if len(names) == 1 and isinstance(names[0], str):
+        text = names[0]
+        if "," in text:
+            names = [part.strip() for part in text.split(",") if part.strip()]
+        else:
+            names = text.split()
+            multiple = len(names) != 1
+    elif len(names) != 1 or isinstance(names[0], (list, tuple)):
+        names = [name.strip() for name in (names[0] if len(names) == 1 else names)]
+    _check_var_names(names)
+    if multiple and (n is not None or latex is not None):
+        raise ValueError("cannot specify %s for multiple symbol names" % ("n" if n is not None else "latex_name"))
+    if n is not None:
+        names = _variable_names(names, n)
+    vs = tuple(Expression(_sym_s(name)) for name in names)
+    if inject:
+        # A user symbol is no longer a solve family's integer.
+        _FAMILY_INTEGERS.difference_update(names)
+    for i, (name, v) in enumerate(zip(names, vs)):
+        if latex is not None:
+            _LATEX_NAMES[name] = str(latex) if n is None else "{%s}_{%s}" % (latex, i)
+        if domain is not None:
+            assume(v, domain)
+    if inject:
+        main = _sys.modules.get("__main__")
+        if main is not None:
+            for name, v in zip(names, vs):
+                setattr(main, name, v)
+    return vs if multiple or n is not None else vs[0]
 
 
 def _numeric_arg(a):

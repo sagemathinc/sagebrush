@@ -573,6 +573,12 @@ class EllipticCurvePoint_finite_field:
         R = self._E._R
         return (R(self._P[0]), R(self._P[1]))
 
+    def x(self):
+        return self.xy()[0]
+
+    def y(self):
+        return self.xy()[1]
+
     def is_zero(self):
         return self._P is None
 
@@ -613,7 +619,7 @@ class EllipticCurvePoint_finite_field:
         return self
 
     def __mul__(self, n):
-        if isinstance(n, float) or isinstance(n, EllipticCurvePoint_finite_field):
+        if isinstance(n, EllipticCurvePoint_finite_field):
             return NotImplemented
         if isinstance(n, _ff().IntegerMod):
             n = n._v
@@ -627,30 +633,41 @@ class EllipticCurvePoint_finite_field:
 
     __rmul__ = __mul__
 
-    def __lt__(self, Q):
+    def _compare(self, Q):
+        if _zero_scalar(Q):
+            Q = self._E.zero()
         if not isinstance(Q, EllipticCurvePoint_finite_field) or self._E != Q._E:
             return NotImplemented
-        return (self._P is not None, self._P) < (Q._P is not None, Q._P)
+        return (self._P is not None, self._P), (Q._P is not None, Q._P)
+
+    def __lt__(self, Q):
+        keys = self._compare(Q)
+        return NotImplemented if keys is NotImplemented else keys[0] < keys[1]
+
+    def __le__(self, Q):
+        keys = self._compare(Q)
+        return NotImplemented if keys is NotImplemented else keys[0] <= keys[1]
+
+    def __gt__(self, Q):
+        keys = self._compare(Q)
+        return NotImplemented if keys is NotImplemented else keys[0] > keys[1]
+
+    def __ge__(self, Q):
+        keys = self._compare(Q)
+        return NotImplemented if keys is NotImplemented else keys[0] >= keys[1]
 
     def __eq__(self, Q):
         if isinstance(Q, EllipticCurvePoint_finite_field):
             return Q._E == self._E and Q._P == self._P
         if isinstance(Q, _EmbeddedGroupElement):
             return self == Q._pt
-        if isinstance(Q, int) and Q == 0:
-            return self._P is None
-        if isinstance(Q, (tuple, list)):
-            try:
-                return self._E(Q) == self
-            except (TypeError, ValueError):
-                return False
-        return False
+        return self._P is None and _zero_scalar(Q)
 
     def __ne__(self, Q):
         return not self.__eq__(Q)
 
     def __hash__(self):
-        return hash(("ecpt", self._P))
+        return hash(0) if self._P is None else hash(("ecpt", self._P))
 
     def order(self, algorithm=None):
         """The order of the point in the group of points.
@@ -1424,8 +1441,11 @@ class EllipticCurve_finite_field:
 
     def __call__(self, *args):
         if len(args) == 1:
+            from _sage_modular import EllipticCurvePoint
             t = args[0]
-            if isinstance(t, EllipticCurvePoint_finite_field):
+            if isinstance(t, EllipticCurvePoint):
+                args = t._projective()
+            elif isinstance(t, EllipticCurvePoint_finite_field):
                 if t._E == self:
                     return t
                 args = t._coords()
@@ -1441,6 +1461,8 @@ class EllipticCurve_finite_field:
         x, y = R(args[0]), R(args[1])
         z = R(args[2]) if len(args) == 3 else R(1)
         if not z:
+            if not x and not y:
+                raise ValueError("all projective coordinates are zero")
             if not x and y:
                 return self.zero()
             raise TypeError("Coordinates %s do not define a point on %s" % ([x, y, z], self))
@@ -1467,7 +1489,8 @@ class EllipticCurve_finite_field:
         return self(P)
 
     def __contains__(self, t):
-        if isinstance(t, EllipticCurvePoint_finite_field):
+        from _sage_modular import EllipticCurvePoint
+        if isinstance(t, (EllipticCurvePoint, EllipticCurvePoint_finite_field)):
             return t._E == self
         try:
             self(t)

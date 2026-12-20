@@ -180,7 +180,10 @@ export function parseEllipsis(code: string): string {
       stack[depth++] = i;
     } else if (c === 41 || c === 93 || c === 125) {
       // ) ] }
-      if (depth > 0) close[stack[--depth]] = i;
+      if (depth > 0) {
+        const open = stack[--depth];
+        if (code[open] === (c === 41 ? "(" : c === 93 ? "[" : "{")) close[open] = i;
+      }
     } else if (c === 46 && code.charCodeAt(i + 1) === 46) inner[i] = depth ? stack[depth - 1] + 1 : 0;
   }
   // the blocks rewritten, by their open bracket: [start, end), as the `..`
@@ -206,7 +209,7 @@ export function parseEllipsis(code: string): string {
   // inside it already made
   blocks.sort((a, b) => a[0] - b[0]);
   // (a made block's text, as parts: strings and the made blocks inside it, so a block's text is not copied into each
-  // block around it; and whether a block around it would change it: a , , or a ; left in it.  One starts with ( and
+  // block around it; and whether a block around it would change it: a , , left in it.  One starts with ( and
   // ends with ), so no .., , , or trailing , runs across its edges)
   type Made = { parts: (string | Made)[]; residue: boolean };
   const made = new Map<number, Made>();
@@ -233,34 +236,26 @@ export function parseEllipsis(code: string): string {
     out.push(code.slice(at, hi));
     return out;
   };
-  const RESIDUE = /,\s*,|;/;
+  const RESIDUE = /,\s*,/;
   for (let k = blocks.length - 1; k >= 0; k--) {
     const [s, e] = blocks[k];
     const head = `(ellipsis_${code[s] === "[" ? "range" : "iter"}(`;
     if (k + 1 >= blocks.length || blocks[k + 1][0] >= e) {
       // (no block made inside it, the common case: its own text)
-      let args = code.slice(s + 1, e - 1).replace(/\.\./g, ",Ellipsis,").replace(/,\s*,/g, ",").replace(/,\s*$/, "");
-      args = args.replace(/;\s*/, ", step=");
+      const args = code.slice(s + 1, e - 1).replace(/\.\./g, ",Ellipsis,").replace(/,\s*,/g, ",").replace(/,\s*$/, "");
       made.set(s, { parts: [head + args + "))"], residue: RESIDUE.test(args) });
       continue;
     }
     const ps = pieces(s + 1, e - 1, k + 1);
     if (ps.some((p) => typeof p !== "string" && p.residue)) {
       // (the rewrite of the whole text, a block inside included, as it was)
-      let args = ps.map((p) => (typeof p === "string" ? p : flat(p))).join("").replace(/\.\./g, ",Ellipsis,").replace(/,\s*,/g, ",").replace(/,\s*$/, "");
-      args = args.replace(/;\s*/, ", step=");
+      const args = ps.map((p) => (typeof p === "string" ? p : flat(p))).join("").replace(/\.\./g, ",Ellipsis,").replace(/,\s*,/g, ",").replace(/,\s*$/, "");
       made.set(s, { parts: [head + args + "))"], residue: RESIDUE.test(args) });
       continue;
     }
     // (the same rewrite, of the block's own text only: the made blocks in it have nothing it would change)
     const own = ps.map((p) => (typeof p === "string" ? p.replace(/\.\./g, ",Ellipsis,").replace(/,\s*,/g, ",") : p));
     own[own.length - 1] = (own[own.length - 1] as string).replace(/,\s*$/, "");
-    for (let i = 0; i < own.length; i += 2) {
-      if ((own[i] as string).includes(";")) {
-        own[i] = (own[i] as string).replace(/;\s*/, ", step=");
-        break;
-      }
-    }
     // a trailing step=... keeps working: [1..3, step=0.5]
     const residue = own.some((p, i) => (i % 2 === 0 ? RESIDUE.test(p as string) : (p as Made).residue));
     made.set(s, { parts: [head, ...own, "))"], residue });
@@ -287,7 +282,7 @@ export function preparseNumbers(code: string): string {
     // (a real keeps its underscores, as Sage writes it: f"{1_000.5=}" shows RealNumber('1_000.5'); one whose
     // underscores Python refuses, 1__0.5, stays, for its SyntaxError)
     if (/[.eE]/.test(num)) return /__|^_|_$|_(?!\d)|(?<!\d)_/.test(num) ? all : `RealNumber('${num}')`;
-    return num;
+    return num.replace(/^0+(?=\d)/, "");
   });
 }
 
@@ -310,14 +305,15 @@ function generator(stmt: string): string {
   const m = GENS.exec(stmt);
   if (!m) return stmt;
   const [, indent, name, gens, all] = m;
-  const names = gens.split(",").map((g) => g.trim()).filter(Boolean);
+  const names = gens.split(",").map((g) => g.trim());
+  if (names.includes("")) return stmt;
   // (the generators' printed names are as written: the reactive notebook's
   // page-order scoping binds aʹ2 to a generator still called a)
   const shown = (n: string) => n.replace(/ʹ\d+$/, "");
   const tuple = `(${names.map((n) => `'${shown(n)}'`).join(", ")},)`;
   let rhs = all.trimEnd();
   if (rhs.endsWith("[[]]")) rhs = rhs.slice(0, -4) + `[[${names.map((n) => `'${shown(n)}'`).join(", ")}]]`;
-  else if (rhs.endsWith("[]")) rhs = rhs.slice(0, -2) + `[${tuple}]`;
+  else if (/\[\s*\]$/.test(rhs)) rhs = rhs.slice(0, rhs.lastIndexOf("[")) + `[${tuple}]`;
   else if (rhs.endsWith("()")) rhs = rhs.slice(0, -1) + `names=${tuple})`;
   else if (rhs.endsWith(")")) rhs = rhs.slice(0, -1) + `, names=${tuple})`;
   return `${indent}${name} = ${rhs}; (${names.join(", ")},) = ${name}._first_ngens(${names.length})`;

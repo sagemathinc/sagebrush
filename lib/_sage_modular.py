@@ -3569,8 +3569,12 @@ class EllipticCurve_rational_field:
             (0 : -1 : 1)
         """
         if len(args) == 1:
+            from _sage_ec_ff import EllipticCurvePoint_finite_field
+            from _sage_matrix import Vector
             point = args[0]
-            if isinstance(point, EllipticCurvePoint):
+            if isinstance(point, EllipticCurvePoint_finite_field):
+                args = tuple(int(c) for c in point)
+            elif isinstance(point, EllipticCurvePoint):
                 if tuple(point._E._a) == tuple(self._a):
                     # (a point of this curve, a torsion subgroup's element
                     # too: the point itself on this curve)
@@ -3578,10 +3582,12 @@ class EllipticCurve_rational_field:
                 # (another curve's point by its projective coordinates,
                 # never a torsion element's group coordinates)
                 args = point._projective()
-            elif not isinstance(point, (list, tuple)) and point == 0:
+            elif point == 0:
                 return EllipticCurvePoint(self, None)
-            else:
+            elif isinstance(point, (list, tuple)) and not isinstance(point, Vector):
                 args = tuple(point)
+        if len(args) not in (2, 3):
+            raise TypeError("expected two or three coordinates")
         fr = _qfrac
         if len(args) == 3:
             x, y, z = (fr(t) for t in args)
@@ -3589,7 +3595,9 @@ class EllipticCurve_rational_field:
                 # (x : y : 0) is the identity only as (0 : y : 0), y != 0
                 # ((1 : 1 : 0) and (0 : 0 : 0) were accepted: the systematic
                 # review's EC-F3)
-                if x != 0 or y == 0:
+                if x == y == 0:
+                    raise ValueError("all projective coordinates are zero")
+                if x != 0:
                     raise TypeError("coordinates %s do not define a point on %r" % ([x, y, z], self))
                 return EllipticCurvePoint(self, None)
             args = (x / z, y / z)
@@ -3599,7 +3607,21 @@ class EllipticCurve_rational_field:
             raise TypeError("coordinates %s do not define a point on %r" % ([x, y], self))
         return EllipticCurvePoint(self, (x, y))
 
-    point = __call__
+    def point(self, P, check=True):
+        """Construct a point from coordinates or 0. Coordinates are always checked."""
+        if not check and isinstance(P, (list, tuple)) and len(P) != 3:
+            raise NotImplementedError("unchecked non-projective coordinates")
+        return self(P)
+
+    def __contains__(self, P):
+        from _sage_ec_ff import EllipticCurvePoint_finite_field
+        if isinstance(P, (EllipticCurvePoint, EllipticCurvePoint_finite_field)):
+            return P.curve() == self
+        try:
+            self(P)
+            return True
+        except (TypeError, ValueError, ZeroDivisionError):
+            return False
 
     def lift_x(self, x, all=False):
         """A point with the given x-coordinate (all=True: all of them).
@@ -4986,6 +5008,9 @@ class EllipticCurvePoint:
         if self._group is not None and isinstance(n, Fraction) and not isinstance(n, int):
             names = ("'%r'" % (self._group,), "'Rational Field'")
             raise TypeError("unsupported operand parent(s) for *: %s and %s" % (names if left else names[::-1]))
+        from sage_all import _real_kind
+        if _real_kind(n) is not None:
+            raise TypeError("a real scalar cannot multiply a rational point")
         return _exact_int(n, "a multiplier")
 
     def __mul__(self, n):
@@ -4997,19 +5022,24 @@ class EllipticCurvePoint:
         return self._new(_ec.mul(self._E._a, self._multiplier(n, False), self._P))
 
     def __eq__(self, other):
-        if isinstance(other, int) and other == 0:
+        from _sage_ec_ff import _zero_scalar
+        if _zero_scalar(other):
             return self._P is None
         return isinstance(other, EllipticCurvePoint) and other._E == self._E and other._P == self._P
 
     def __hash__(self):
-        return hash(("pt", self._E._a, self._P))
+        return hash(0) if self._P is None else hash(("pt", self._E._a, self._P))
 
-    def _same_curve(self, other, op):
+    def _compare(self, other, op):
+        from _sage_ec_ff import _zero_scalar
+        if _zero_scalar(other):
+            other = self._new(None)
+        if not isinstance(other, EllipticCurvePoint):
+            return NotImplemented
         # (points on different curves are not ordered, as in Sage: ECTORS-ENG-2)
         if tuple(self._E._a) != tuple(other._E._a):
             raise TypeError("unsupported operand parent(s) for %s: 'Abelian group of points on %r' and 'Abelian group of points on %r'" % (op, self._E, other._E))
 
-    def _keys(self, other):
         # Within one torsion subgroup use group coordinates. For curve
         # points the identity precedes affine points ordered by x then y.
         if self._group is not None and other._group == self._group:
@@ -5029,32 +5059,20 @@ class EllipticCurvePoint:
             sage: sorted(EllipticCurve('14a1').torsion_subgroup().points())
             [(0 : 1 : 0), (1 : -1 : 1), (2 : -5 : 1), (2 : 2 : 1), (9 : -33 : 1), (9 : 23 : 1)]
         """
-        if not isinstance(other, EllipticCurvePoint):
-            return NotImplemented
-        self._same_curve(other, "<")
-        a, b = self._keys(other)
-        return a < b
+        keys = self._compare(other, "<")
+        return NotImplemented if keys is NotImplemented else keys[0] < keys[1]
 
     def __le__(self, other):
-        if not isinstance(other, EllipticCurvePoint):
-            return NotImplemented
-        self._same_curve(other, "<=")
-        a, b = self._keys(other)
-        return a <= b
+        keys = self._compare(other, "<=")
+        return NotImplemented if keys is NotImplemented else keys[0] <= keys[1]
 
     def __gt__(self, other):
-        if not isinstance(other, EllipticCurvePoint):
-            return NotImplemented
-        self._same_curve(other, ">")
-        a, b = self._keys(other)
-        return a > b
+        keys = self._compare(other, ">")
+        return NotImplemented if keys is NotImplemented else keys[0] > keys[1]
 
     def __ge__(self, other):
-        if not isinstance(other, EllipticCurvePoint):
-            return NotImplemented
-        self._same_curve(other, ">=")
-        a, b = self._keys(other)
-        return a >= b
+        keys = self._compare(other, ">=")
+        return NotImplemented if keys is NotImplemented else keys[0] >= keys[1]
 
     def is_zero(self):
         """Whether this is the point at infinity.
@@ -5082,6 +5100,16 @@ class EllipticCurvePoint:
             (-1, -1)
         """
         return self._affine()
+
+    def x(self):
+        return self.xy()[0]
+
+    def y(self):
+        return self.xy()[1]
+
+    def change_ring(self, R):
+        """Map the curve and projective coordinates to R."""
+        return self._E.change_ring(R)(self._projective())
 
     def _affine(self):
         if self._P is None:

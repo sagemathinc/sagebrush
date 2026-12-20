@@ -1,0 +1,55 @@
+(q0, q1, q2) q2
+True
+True
+(a,) (a,) (a,)
+(b, c) (d, e) (f0,)
+[x, 2]
+[x*y, 2*x, 3*y]
+[2*x]
+[x + 1, 2]
+[x*y + x - y, 2*x + 1, 3*y + 1]
+[2*x^2 - y, x*y - 1, y^2 - 2*x]
+(0 : 1 : 0) (0 : 1 : 1)
+False False False
+True True False
+(0 : 1 : 0) (0 : 0 : 1)
+TypeError
+False False False False
+False False True
+4*x True
+[u, u]
+[y]
+2 1
+Principal ideal (3) of Integer Ring
+(3,) (0,)
+(t,)
+[x] [x]
+True
+False True True False
+True True True False
+0 1 1 0
+ZeroDivisionError
+ZeroDivisionError
+True True True True True
+TypeError
+(0 : 1 : 1) (4 : 2 : 1) (0 : 1 : 0) (0 : 1 : 1)
+TypeError
+(4 : 2 : 1) (4 : 2 : 1)
+TypeError
+ValueError
+ValueError
+ValueError
+ValueError
+TypeError
+ValueError
+AttributeError
+ValueError
+ValueError
+SyntaxError
+SyntaxError
+SyntaxError
+x
+[x]
+1 8 10
+[1, 3, 5]
+[x - y, x]
