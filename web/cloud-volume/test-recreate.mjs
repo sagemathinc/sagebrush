@@ -110,14 +110,16 @@ function fakeMount(o = {}) {
   ok(JSON.stringify(m.mounts) === JSON.stringify([OLD, "new"]) && !ws.calls.some((c) => c[0] === "rename"), "the passphrase cancelled: no folder renamed", ws.calls);
 }
 
-// ---- the rename refused (a file where the new folder goes): said, the files where they were
+// ---- the rename refused (the new volume's folder already there: a second tab mounted it first; the workspace refuses a
+//      rename onto a taken path, test-location-browser.mjs): said, both folders kept, nothing mounted on either
 {
   const ws = fakeWs(), m = fakeMount(), line = {};
-  ws.rename = async () => { throw new Error("/Cloud/" + NEW + " is taken"); };
+  ws.rename = async (a, b) => { ws.calls.push(["rename", a, b]); throw Object.assign(new Error("/Cloud/" + NEW + " is taken"), { code: "exists" }); };
   await bootCloud(ws, { search: "?cloud=" + OLD, device: "d", mount: line, ask: () => true, mountWith: m.mount });
   m.o.first.tell({ state: "volume-missing", status: 404 });
   await tick(10);
   ok(/couldn't sync: \/Cloud\/b+ is taken/.test(line.textContent), "a rename refused: said", line.textContent);
+  ok(!ws.calls.some((c) => c[0] === "mkdir" && c[1] === "/Cloud/" + NEW) && !m.o.second, "…nothing mounted on the folder already there (never merged into it)", ws.calls);
 }
 
 // ---- other states: never asked
