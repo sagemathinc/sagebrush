@@ -170,3 +170,12 @@ True True
 Symbolic Ring Symbolic Ring
 [(0, 2)]
 [[0], [1]]
+29/100 29
+Symbolic Ring Symbolic Ring Symbolic Ring
+Symbolic Ring Symbolic Ring -9/8 -1
+[1, t]
+[1, t, t]
+[1, 2*t]
+[1, t]
+[1, 1, t]
+[1, -1/2*t^2]

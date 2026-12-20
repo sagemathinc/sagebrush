@@ -92,7 +92,13 @@ def polynomial_divisors(M, R, n, budget=None):
                 break
         if not M[k][k]:
             break
-        out.append(M[k][k])
+        # Normalize a unit pivot before merging the trailing block. A
+        # final 1 x 1 block keeps its scalar for a nonunit predecessor's
+        # gcd step: diag(t, 2) gives (1, 2*t), diag(2, t) gives (1, t).
+        pivot = M[k][k]
+        if pivot.is_constant() and (k + 1 < m or k + 1 < n or (out and out[-1].is_constant())):
+            pivot = R(1)
+        out.append(pivot)
     # Only a nondividing pair needs a monic gcd. Keep its unit in
     # the complementary factor so the product is unchanged.
     for k in reversed(range(len(out) - 1)):

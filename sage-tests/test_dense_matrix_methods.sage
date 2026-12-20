@@ -168,3 +168,20 @@ print(matrix(ZZ,[[2]]).str(lambda x: str(x.is_prime())))
 print(matrix(ZZ,[[1]]).base_extend(SR).base_ring(), MatrixSpace(ZZ,1).base_extend(SR).base_ring())
 print([m.dimensions() for m in MatrixSpace(ZZ,0,2).list()])
 print(DisjointUnionEnumeratedSets([MatrixSpace(GF(2),1)]).list())
+
+# Exact entries after extension to SR. A floating approximation would floor to 28.
+A = matrix(ZZ,[[29,100]]).base_extend(SR)
+u,v = A[0,0],A[0,1]
+print(u/v, floor(v*(u/v)))
+print(parent(u), parent(v), parent(u/v))
+A = matrix(QQ,[[-3/4,2/3]]).change_ring(SR)
+u,v = A[0,0],A[0,1]
+print(parent(u), parent(v), u/v, floor(v*(u/v)))
+
+# A unit pivot normalizes before insertion. A final scalar can scale the complement.
+print(matrix([[2,0],[0,t]]).elementary_divisors())
+print(matrix([[t,0,0],[0,2,0],[0,0,t]]).elementary_divisors())
+print(matrix([[t,0],[0,2]]).elementary_divisors())
+print(matrix([[t,0,0],[0,-2,0]]).elementary_divisors())
+print(matrix([[t,0,0],[0,2,0],[0,0,3]]).elementary_divisors())
+print(matrix([[2,t],[t,0]]).elementary_divisors())
