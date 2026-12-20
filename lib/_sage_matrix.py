@@ -189,6 +189,15 @@ class Vector(list):
     # vector arithmetic, as in Sage (a list would concatenate); with a
     # vector over another field (an FFVector), in the ring where the two
     # meet (_sage_ffmat._vector_op); over QQ when either vector is over QQ
+    def _linear(self, entries, *others):
+        # A linear combination in a shared subspace stays in it. An
+        # ambient operand or a change of base ring loses that parent.
+        w = _over_qq(Vector(entries), self, *others)
+        if self._space is not None and w.base_ring() is self._ring:
+            if all(isinstance(t, (int, _F)) or getattr(t, "_space", None) is self._space for t in others):
+                w._space = self._space
+        return w
+
     def __radd__(self, other):
         if isinstance(other, int) and other == 0:
             return self
@@ -201,17 +210,17 @@ class Vector(list):
             return _ffmat()._vector_op(self, other, "+")
         if len(other) != len(self):
             _different_degrees(self, other, "+")
-        return _over_qq(Vector(_norm(a + b) for a, b in zip(self, other)), self, other)
+        return self._linear((_norm(a + b) for a, b in zip(self, other)), other)
 
     def __sub__(self, other):
         if _is_ffvector(other):
             return _ffmat()._vector_op(self, other, "-")
         if len(other) != len(self):
             _different_degrees(self, other, "-")
-        return _over_qq(self + (-Vector(other)), self, other)
+        return self._linear((_norm(a - b) for a, b in zip(self, other)), other)
 
     def __neg__(self):
-        return _over_qq(Vector(-a for a in self), self)
+        return self._linear(-a for a in self)
 
     def _inexact_lift(self, other):
         """self over other's field when other is an inexact number and self is over ZZ or QQ."""
@@ -246,13 +255,13 @@ class Vector(list):
             if len(other) != len(self):
                 _different_degrees(self, other, "*")
             return _qq_scalar(_norm(sum(a * b for a, b in zip(self, other))), self, other)
-        return _over_qq(Vector(_norm(a * other) for a in self), self, other)
+        return self._linear((_norm(a * other) for a in self), other)
 
     def __rmul__(self, other):
         L = self._inexact_lift(other)
         if L is not None:
             return other * L
-        return _over_qq(Vector(_norm(other * a) for a in self), self, other)
+        return self._linear((_norm(other * a) for a in self), other)
 
     def __truediv__(self, other):
         if isinstance(other, Matrix) or isinstance(other, _ffmat().FFMatrix):
@@ -3707,7 +3716,16 @@ class _AmbientZZ(FreeModule_):
             sage: vector([1, 2]).parent()([3, 4])
             (3, 4)
         """
-        return Vector(_norm(t) for t in _bounded_list(x, self._degree))
+        if isinstance(x, int) and x == 0:
+            _admit_plain_vector(self._degree)
+            return Vector([0] * self._degree)
+        if hasattr(x, "__len__") and len(x) != self._degree:
+            raise TypeError("x must be a list of the right length")
+        _admit_plain_vector(self._degree)
+        entries = _bounded_list(x, self._degree)
+        if len(entries) != self._degree:
+            raise TypeError("x must be a list of the right length")
+        return Vector(self._base(t) for t in entries)
 
 
 class _AmbientOther:

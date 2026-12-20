@@ -1081,7 +1081,10 @@ def _vector_op(u, v, op):
         w = _sage_matrix.Vector(r)
         w._ring = P
         return w
-    return FFVector(P, r)
+    w = FFVector(P, r)
+    if op in ("+", "-") and isinstance(u, FFVector) and isinstance(v, FFVector) and u._space is v._space:
+        w._space = u._space
+    return w
 
 
 def _symbolic(s):
@@ -1385,8 +1388,13 @@ class FFVector:
             return NotImplemented
         return _vector_op(o, self, "+")
 
+    def _linear(self, entries):
+        w = FFVector(self._base, entries)
+        w._space = self._space
+        return w
+
     def __neg__(self):
-        return FFVector(self._base, [-a for a in self._e])
+        return self._linear([-a for a in self._e])
 
     def __sub__(self, o):
         if _vec_base(o) is None:
@@ -1449,7 +1457,7 @@ class FFVector:
         m = self._inexact_meet(o) or self._finite_meet(o)
         if m is not None:
             K, v, c = m
-            return FFVector(K, [a * c for a in v._e])
+            return v._linear([a * c for a in v._e])
         if isinstance(o, FFMatrix):
             return o._vecmat(self)
         import _sage_matrix
@@ -1466,7 +1474,7 @@ class FFVector:
                 # (no coercion of QQ into GF(q), as Sage)
                 raise TypeError("unsupported operand parent(s) for *: '%s' and '%s'" % (self.parent(), _sa().parent(o)))
             return NotImplemented
-        return FFVector(self._base, [a * c for a in self._e])
+        return self._linear([a * c for a in self._e])
 
     def __rmul__(self, o):
         """o * self for a scalar o of the base ring (an integer).
@@ -1485,14 +1493,14 @@ class FFVector:
         m = self._inexact_meet(o) or self._finite_meet(o)
         if m is not None:
             K, v, c = m
-            return FFVector(K, [c * a for a in v._e])
+            return v._linear([c * a for a in v._e])
         c = _admit(self._base, o)
         if c is None:
             if isinstance(o, _F) or type(o).__name__ == "Rational":
                 # (no coercion of QQ into GF(q), as Sage)
                 raise TypeError("unsupported operand parent(s) for *: '%s' and '%s'" % (_sa().parent(o), self.parent()))
             return NotImplemented
-        return FFVector(self._base, [c * a for a in self._e])
+        return self._linear([c * a for a in self._e])
 
     def __truediv__(self, o):
         """self / c, as Sage: self * (1/c), the inverse in c's own ring (an
@@ -3659,6 +3667,14 @@ class FFMatrixSpace:
             [1 0 1]
             [1 1 0]
         """
+        if isinstance(entries, FFMatrix):
+            for axis, expected, actual in (("rows", self._nrows, entries.nrows()),
+                                           ("columns", self._ncols, entries.ncols())):
+                if actual != expected:
+                    raise ValueError("inconsistent number of %s: should be %d but got %d" % (axis, expected, actual))
+            if entries.base_ring() == self._base:
+                return entries
+            return matrix(self._base, entries)
         return matrix(self._base, self._nrows, self._ncols, entries)
 
     def base_ring(self):

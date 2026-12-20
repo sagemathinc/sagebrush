@@ -977,9 +977,12 @@ class Expression:
         ((x + 1)^2, 2*x + 2, 1/3*x^3 + x^2 + x, 16)
     """
 
-    __slots__ = ("_s", "_repr", "_fast", "_h", "_sides", "__weakref__")
+    __slots__ = ("_s", "_repr", "_fast", "_h", "_sides", "_gaussian", "__weakref__")
 
     def __init__(self, s):
+        # I and its field arithmetic have the same engine representation
+        # as symbolic Gaussian values, but a different coercion to RR + I.
+        self._gaussian = False
         if _SPECIAL_RE.search(s) and _FLOAT_RE.search(s):
             s = _complete_special(s)
         if _MP_RE.search(s):
@@ -987,7 +990,7 @@ class Expression:
         self._s, self._repr, self._fast, self._h = s, None, None, None
 
     def __reduce__(self):
-        return (Expression, (self._s,))
+        return (_gaussian_expr if self._gaussian else Expression, (self._s,))
 
     def parent(self):
         """The symbolic ring SR.
@@ -1015,6 +1018,8 @@ class Expression:
             if r is not None:
                 return r
         r = _one(op, o, self._s) if rev else _one(op, self._s, o)
+        if self._gaussian and r._s.startswith(("n", "z")):
+            r._gaussian = isinstance(other, (int, _Fraction)) or getattr(other, "_gaussian", False)
         if r._s == "c?" and op in _SIGN_ERRORS and ("c+" in (o, self._s) or "c-" in (o, self._s)):
             # oo*0, oo - oo: Sage's infinity raises (SignError), where the
             # engine's arithmetic gives NaN
@@ -1048,7 +1053,9 @@ class Expression:
     def __neg__(self):
         if self._s[:1] == "R":
             return _rel_arith("mul", self, Expression(_to_s(-1)), False)
-        return _one("neg", self._s)
+        r = _one("neg", self._s)
+        r._gaussian = self._gaussian
+        return r
     def __pos__(self): return self
     def __abs__(self):
         r = _one("fun", "abs", self._s)
@@ -1100,6 +1107,13 @@ class Expression:
     def __le__(self, o): return self._rel("<=", o)
     def __gt__(self, o): return self._rel(">", o)
     def __ge__(self, o): return self._rel(">=", o)
+
+    def _log2_value(self):
+        # Keep the named atom through subs and diff. For decisions and
+        # simplification substitute its exact value, even inside a relation.
+        if self._s == "cl" or "{cl}" in self._s:
+            return _one("subs", self._s, "cl", log(2)._s)
+        return self
 
     def __hash__(self):
         # an exact number hashes as that number (SR(1) == 1 with different
@@ -1208,17 +1222,11 @@ class Expression:
 
         A relation with an infinity: see _infinite_relation.
         """
+        self = self._log2_value()
         op = self._op()
         if op[0].startswith("rel:"):
             kind = _relop(op[0][4:])
             a, b = Expression(op[1]), Expression(op[2])
-            if _LOG2_TOKEN.search(a._s) or _LOG2_TOKEN.search(b._s):
-                # log2 is a distinct constant node (it keeps its name through
-                # subs and diff) whose value is exactly log(2): decide the
-                # relation on log(2), as Sage proves log2 == log(2)
-                two = log(2)
-                a, b = a.subs({log2: two}), b.subs({log2: two})
-                return bool(_RELATIONS[kind](a, b))
             inf = _infinite_relation(kind, a, b)
             if inf is not None:
                 return inf
@@ -1269,10 +1277,15 @@ class Expression:
                 return False
             # constants: only a certified sign of a - b decides (exact for
             # rationals); undecided is False, as in Sage
-            sg = _call("const_sign", (a - b)._s)[0]
+            difference = a - b
+            sg = _call("const_sign", difference._s)[0]
             if sg == "":
+                # Equality of logarithms can be exact even when the
+                # enclosure straddles zero, e.g. 2*log(2) <= log(4).
+                if kind in ("<=", ">=") and _log_form(difference) is True:
+                    return True
                 # (an algebraic constant: its sign exactly; not real: False)
-                sg = _exact_sign(a - b)
+                sg = _exact_sign(difference)
                 if sg is None or sg == "c":
                     return False
             sg = int(sg)
@@ -1513,6 +1526,9 @@ class Expression:
             sage: (x - x).is_zero(), (sin(x)^2 + cos(x)^2 - 1).is_zero()
             (True, True)
         """
+        if self.is_relational():
+            return not bool(self)
+        self = self._log2_value()
         proved = _log_form(self)
         return proved if proved is not None else _call("is_zero", self._s)[0] == "1"
 
@@ -2203,6 +2219,7 @@ class Expression:
             sage: assume(x > 0); sqrt(x^2).simplify(), sqrt(x^3).simplify(); forget()
             (x, x^(3/2))
         """
+        self = self._log2_value()
         if _log_form(self) is True:
             return _expr(0)
         # (Sage's simplify() only applies Maxima's simplification, which uses
@@ -2248,6 +2265,7 @@ class Expression:
             sage: arg(x).simplify_full()  # sagebrush only
             arg(x)
         """
+        self = self._log2_value()
         # (a relation too: its sides through the assumption pass, which
         # (sqrt(x^2) == y).simplify_full() skipped: the correctness review's REVISE 349ff797)
         if self.is_relational():
@@ -3173,6 +3191,8 @@ class _SymbolicRing:
             sage: SR(3/4), SR(pi)
             (3/4, pi)
         """
+        if isinstance(v, Expression) and v._gaussian:
+            return Expression(v._s)
         try:
             return _expr(v)
         except TypeError:
@@ -6344,17 +6364,18 @@ def function(name, *, nargs=None, latex_name=None, **kwds):
     return out[0] if len(out) == 1 else tuple(out)
 
 
+def _gaussian_expr(s):
+    r = Expression(s)
+    r._gaussian = True
+    return r
+
+
 pi = Expression("cp")
 e = Expression("ce")
-I = Expression(_call("const", "I")[0])
+I = _gaussian_expr(_call("const", "I")[0])
 oo = infinity = Infinity = Expression("c+")
 euler_gamma = Expression("cg")
 log2 = Expression("cl")
-# (the log2 constant node in an expression's encoding, for Expression.__bool__)
-_LOG2_TOKEN = _re.compile(r"(?<![A-Za-z0-9:])cl(?![A-Za-z0-9])")
-import operator as _operator
-_RELATIONS = {"==": _operator.eq, "!=": _operator.ne, "<": _operator.lt,
-              "<=": _operator.le, ">": _operator.gt, ">=": _operator.ge}
 x = Expression(_sym_s("x"))
 
 
