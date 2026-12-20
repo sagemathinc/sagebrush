@@ -98,6 +98,14 @@ def _inexact_parent(o):
     return P if type(P).__name__ in ("_RealField", "RealField_", "RealDoubleField_", "ComplexField_", "ComplexDoubleField_") else None
 
 
+def _scalar_field(o):
+    """A scalar extension of ZZ or QQ for matrix and vector operations."""
+    nf = _sys.modules.get("_sage_nf")
+    if nf is not None and isinstance(o, nf.NumberFieldElement):
+        return o.parent()
+    return _inexact_parent(o)
+
+
 class Vector(list):
     """A row of a matrix, printed as Sage prints vectors: (1, 2, 3).
 
@@ -205,15 +213,17 @@ class Vector(list):
     def __neg__(self):
         return _over_qq(Vector(-a for a in self), self)
 
-    def _inexact_lift(self, other):
-        """self over other's field when other is an inexact number and self is over ZZ or QQ."""
-        F = _inexact_parent(other)
+    def _scalar_lift(self, other):
+        """Extend a rational matrix or vector to the scalar's field."""
+        F = _scalar_field(other)
         if F is None or self.base_ring() not in (_sa().ZZ, _sa().QQ):
             return None
+        if getattr(F, "_cyclotomic_order", None) and other._pushout_scalar() is not other:
+            raise TypeError("no scalar action on this rational vector")
         return _sa().vector(F, list(self))
 
     def __mul__(self, other):
-        L = self._inexact_lift(other)
+        L = self._scalar_lift(other)
         if L is not None:
             return L * other
         if _is_ffvector(other):
@@ -241,7 +251,7 @@ class Vector(list):
         return _over_qq(Vector(_norm(a * other) for a in self), self, other)
 
     def __rmul__(self, other):
-        L = self._inexact_lift(other)
+        L = self._scalar_lift(other)
         if L is not None:
             return other * L
         return _over_qq(Vector(_norm(other * a) for a in self), self, other)
@@ -250,10 +260,10 @@ class Vector(list):
         if isinstance(other, Matrix) or isinstance(other, _ffmat().FFMatrix):
             # (by a matrix: X with X*other = self, as Sage)
             return _ffmat()._matrix_divide(self, other)
-        L = self._inexact_lift(other)
+        L = self._scalar_lift(other)
         if L is not None:
             # (by the inverse, as Sage: v/CDF(1, 2) is v times 1/CDF(1, 2))
-            return L * (_inexact_parent(other)(1) / other)
+            return L * (_scalar_field(other)(1) / other)
         if isinstance(other, (int, _F)) and not isinstance(other, bool) and other == 0:
             raise ZeroDivisionError("rational division by zero")
         try:
@@ -1651,12 +1661,15 @@ class Matrix:
             return _sage_ffmat.FFMatrix(base, self._rows, self.ncols())
         return None
 
-    def _inexact_lift(self, other):
-        """self over other's field when other is an inexact number and self is over ZZ or QQ."""
-        F = _inexact_parent(other)
+    def _scalar_lift(self, other):
+        """Extend a rational matrix or vector to the scalar's field."""
+        F = _scalar_field(other)
         if F is None or self._base not in (_sa().ZZ, _sa().QQ):
-            return None
-        return self.change_ring(F)
+            return None, other
+        if getattr(F, "_cyclotomic_order", None):
+            other = other._pushout_scalar()
+            F = other.parent()
+        return self.change_ring(F), other
 
     def _sr_number(self, other):
         """other, a Python float or complex made symbolic when self is over SR
@@ -1678,10 +1691,10 @@ class Matrix:
         if isinstance(other, Matrix) or isinstance(other, _ffmat().FFMatrix):
             # (by a matrix: X with X*other = self, as Sage's other.solve_left(self))
             return _ffmat()._matrix_divide(self, other)
-        L = self._inexact_lift(other)
+        L, other = self._scalar_lift(other)
         if L is not None:
             # (by the inverse, as Sage's M/RR(1.5))
-            return L * (_inexact_parent(other)(1) / other)
+            return L * (_scalar_field(other)(1) / other)
         if isinstance(other, bool):
             return NotImplemented
         if (type(other) is float or type(other) is complex):
@@ -1713,9 +1726,12 @@ class Matrix:
             [ 3 -1], [ 3/2*x -1/2*x]
             )
         """
+        F = _scalar_field(other)
+        if F is not None and getattr(F, "_is_generic_field", False) and self._base in (_sa().ZZ, _sa().QQ):
+            L, other = self._scalar_lift(other)
+            return other / L
         if not _is_scalar(other):
             return NotImplemented
-        F = _inexact_parent(other)
         if F is not None and type(F).__name__ == "RealDoubleField_" and self._base is not _sa().SR:
             # (solved in RDF, as Sage: numpy's solve on the transpose)
             return other / self.change_ring(F)
@@ -1784,7 +1800,7 @@ class Matrix:
             ((0, 3), (0, 3), (0, 3))
         """
         other = self._sr_number(other)
-        L = self._inexact_lift(other)
+        L, other = self._scalar_lift(other)
         if L is not None:
             return L + other
         g = self._generic(other)
@@ -1802,7 +1818,7 @@ class Matrix:
 
     def __radd__(self, other):
         other = self._sr_number(other)
-        L = self._inexact_lift(other)
+        L, other = self._scalar_lift(other)
         if L is not None:
             return other + L
         if isinstance(other, (int, _F)) or _is_sr_scalar(other):
@@ -1811,7 +1827,7 @@ class Matrix:
 
     def __sub__(self, other):
         other = self._sr_number(other)
-        L = self._inexact_lift(other)
+        L, other = self._scalar_lift(other)
         if L is not None:
             return L - other
         g = self._generic(other)
@@ -1829,7 +1845,7 @@ class Matrix:
 
     def __rsub__(self, other):
         other = self._sr_number(other)
-        L = self._inexact_lift(other)
+        L, other = self._scalar_lift(other)
         if L is not None:
             return other - L
         if isinstance(other, (int, _F)) or _is_sr_scalar(other):
@@ -1841,7 +1857,7 @@ class Matrix:
 
     def __mul__(self, other):
         other = self._sr_number(other)
-        L = self._inexact_lift(other)
+        L, other = self._scalar_lift(other)
         if L is not None:
             return L * other
         g = self._generic(other)
@@ -1899,7 +1915,7 @@ class Matrix:
 
     def __rmul__(self, other):
         other = self._sr_number(other)
-        L = self._inexact_lift(other)
+        L, other = self._scalar_lift(other)
         if L is not None:
             return other * L
         if isinstance(other, (list, tuple)):
@@ -1965,6 +1981,13 @@ class Matrix:
 
     def __pow__(self, e):
         # (an integral exponent; negative: a power of the inverse; examples in the class)
+        nf = _sys.modules.get("_sage_nf")
+        if nf is not None and isinstance(e, nf.NumberFieldElement):
+            if not self.is_square():
+                raise ArithmeticError("expected a square matrix")
+            if not e:
+                return identity_matrix(self._base, self.nrows())
+            raise NotImplementedError("non-integral exponents not supported")
         e = self._integral_exponent(e)
         self._pow_admit(e)
         if e < 0:

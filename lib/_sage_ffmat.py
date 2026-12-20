@@ -2417,6 +2417,11 @@ class FFMatrix:
         return FFVector(A._base, [v._dot(c) for c in A.columns()])
 
     def __pow__(self, e):
+        nf = _sys.modules.get("_sage_nf")
+        if nf is not None and isinstance(e, nf.NumberFieldElement):
+            if self.is_square() and e:
+                raise NotImplementedError("non-integral exponents not supported")
+            e = 0
         e = int(e)
         if not self.is_square():
             raise ArithmeticError("self must be a square matrix")

@@ -226,7 +226,9 @@ class _TowerElement(QuotientElement):
     __slots__ = ()
 
     def __hash__(self):
-        if self._p.degree() <= 0:
+        # Sage hashes rational constants as rationals, but the image
+        # of a nonrational base element in the tower as a relative element.
+        if self._p.degree() <= 0 and not any(self._p[0]._c[1:]):
             return hash(self._p[0])
         return hash((self._S, tuple(self.list())))
 

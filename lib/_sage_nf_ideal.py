@@ -24,6 +24,11 @@ class Order:
                 index *= b._c[i]
         self._index = _exact_int(index, "order index")
 
+    def __setstate__(self, state):
+        # Before generated orders, only the ambient field was stored.
+        self._basis, self._index = None, 1
+        self.__dict__.update(state)
+
     def is_maximal(self):
         """Whether this order is the full ring of integers.
 
@@ -170,6 +175,15 @@ class NumberFieldIdeal:
         self._gens = (K(n),)
         self._basis = None
 
+    def __setstate__(self, state):
+        if "_gens" in state:
+            self.__dict__.update(state)
+        elif "_p" in state:
+            # PrimeIdeal used to be independent of NumberFieldIdeal.
+            self.__init__(state["_K"], state["_p"], state["_e"], state["_f"], state["_pi"])
+        else:
+            self.__init__(state["_K"], state["_n"])
+
     @classmethod
     def _generated(cls, K, gens):
         obj = cls(K, 0)
@@ -228,7 +242,13 @@ class NumberFieldIdeal:
 
     def __eq__(self, other):
         if not isinstance(other, NumberFieldIdeal):
-            return NotImplemented
+            from _sage_nf import NumberFieldElement, _sa
+            if isinstance(other, NumberFieldElement):
+                if other.parent() is not self._K:
+                    return False
+            elif not isinstance(other, (int, _F, _sa().Rational)):
+                return NotImplemented
+            other = self._K.ideal(other)
         return self._K is other._K and self._rows() == other._rows()
 
     def __hash__(self):

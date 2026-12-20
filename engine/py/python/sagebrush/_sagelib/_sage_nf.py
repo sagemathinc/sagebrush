@@ -221,6 +221,16 @@ class NumberField_absolute(_ParentMethods):
         self._bnf = None
         self._bnf_uncertified = None
 
+    def __getstate__(self):
+        # Derived groups and residue fields can contain local classes
+        # and functions. Recompute them on demand after unpickling.
+        return {k: v for k, v in self.__dict__.items() if k not in ("_galois", "_residue_fields", "_root_cache")}
+
+    def __setstate__(self, state):
+        self._latex = self._embedding_key = self._root_cache = None
+        self._residue_fields = {}
+        self.__dict__.update(state)
+
     # ---- naming and printing
     def __repr__(self):
         n = getattr(self, "_cyclotomic_order", None)
@@ -431,7 +441,7 @@ class NumberField_absolute(_ParentMethods):
     def _field_key(self):
         # The printed approximation alone need not distinguish close roots.
         return (self._uf, self._var, self._name, self._latex, self._emb,
-                self._embedding_key, getattr(self, "_cyclotomic_order", None), id(self._source))
+                self._embedding_key, getattr(self, "_cyclotomic_order", None), self._source)
 
     def __eq__(self, other):
         return isinstance(other, NumberField_absolute) and self._field_key() == other._field_key()
@@ -1501,6 +1511,11 @@ class NumberFieldElement:
         self._K = K
         self._c = [_F(x) for x in c]
 
+    def __setstate__(self, state):
+        # The legacy slot state is (None, slots). Keep the shared parent.
+        slots = state[1] if isinstance(state, tuple) else state
+        self._K, self._c = slots["_K"], slots["_c"]
+
     def parent(self):
         """The number field.
 
@@ -1603,6 +1618,9 @@ class NumberFieldElement:
         return hash(tuple(self._c))
 
     def __eq__(self, other):
+        ideals = _sys.modules.get("_sage_nf_ideal")
+        if ideals is not None and isinstance(other, ideals.NumberFieldIdeal):
+            return NotImplemented
         if getattr(other, "_is_ffmatrix", False):
             return NotImplemented  # (the matrix compares: a == A as A == a)
         if _is_tower_element(other):
@@ -1663,9 +1681,20 @@ class NumberFieldElement:
     def __ne__(self, other):
         return not self == other
 
+    def _pushout_scalar(self):
+        # A polynomial or matrix over ZZ or QQ uses the standard
+        # cyclotomic presentation, even if the scalar has a custom name.
+        n = getattr(self._K, "_cyclotomic_order", None)
+        if n is not None and self._K._name != "zeta%d" % n:
+            return CyclotomicField(n)._from_model(self._c)
+        return self
+
     def _coerce(self, other):
-        if isinstance(other, str):
-            raise TypeError("strings require explicit conversion")
+        # K(v) reads coordinates and K(f) evaluates at the generator.
+        # Neither is a canonical map for mixed arithmetic.
+        from _sage_poly import Polynomial
+        if isinstance(other, (str, list, tuple, Polynomial)):
+            raise TypeError("explicit conversion required")
         if isinstance(other, NumberFieldElement):
             if other._K is not self._K:
                 raise TypeError("no coercion between different number fields")
@@ -1768,7 +1797,41 @@ class NumberFieldElement:
         # wrong precedence; the Sage preparser (and pyjs) make it a power
         raise RuntimeError("Use ** for exponentiation, not '^', which means xor\nin Python, and has the wrong precedence.")
 
+    def __rmod__(self, other):
+        # QQ vectors and matrices reduce entries modulo an integer,
+        # including an integer represented in a number field.
+        mat = _sys.modules.get("_sage_matrix")
+        if mat is None or not isinstance(other, (mat.Vector, mat.Matrix)):
+            return NotImplemented
+        QQ = _sa().QQ
+        if other.base_ring() is not QQ:
+            return NotImplemented
+        n = self._integer_()
+        entries = [QQ(c) % n for c in other.list()]
+        if isinstance(other, mat.Vector):
+            return _sa().vector(QQ, entries)
+        return _sa().matrix(QQ, other.nrows(), other.ncols(), entries)
+
+    def __divmod__(self, other):
+        # Unlike // and %, divmod accepts explicit power-basis coordinates.
+        if isinstance(other, (list, tuple)):
+            return self / self._K(other), self._K(0)
+        return NotImplemented
+
+    def __rpow__(self, b):
+        mat = _sys.modules.get("_sage_matrix")
+        ff = _sys.modules.get("_sage_ffmat")
+        if ((mat is not None and isinstance(b, mat.Vector)) or
+                (ff is not None and isinstance(b, ff.FFVector))):
+            raise NotImplementedError("vector exponentiation is unavailable")
+        return NotImplemented
+
     def __pow__(self, e):
+        mat = _sys.modules.get("_sage_matrix")
+        if getattr(e, "_is_ffmatrix", False) or (mat is not None and isinstance(e, mat.Matrix)):
+            if not e.is_square():
+                raise TypeError("expected a square matrix")
+            raise NotImplementedError("matrix exponents are unavailable")
         e = _exact_int(e, "an exponent")
         if e < 0:
             return (~self) ** (-e)

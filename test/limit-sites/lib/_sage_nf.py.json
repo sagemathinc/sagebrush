@@ -4,6 +4,16 @@
   "owner": "number fields",
   "row": "inv-28"
  },
+ "lib/_sage_nf.py :: NumberFieldElement.__pow__ :: raise NotImplementedError(\"matrix exponents are unavailable\") #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "An unsupported exponent type, independent of input size."
+ },
+ "lib/_sage_nf.py :: NumberFieldElement.__rpow__ :: raise NotImplementedError(\"vector exponentiation is unavailable\") #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "An unsupported exponent type, independent of input size."
+ },
  "lib/_sage_nf.py :: NumberFieldElement.galois_conjugates :: raise NotImplementedError(\"conjugates in this target field are unavailable\") #0": {
   "class": "coverage",
   "owner": "number fields",
