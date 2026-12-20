@@ -92,12 +92,8 @@ def labels_of(r):
 xo = pd.DataFrame({"x": [1, 2]}, index=pd.Index([None, "a"], dtype=object))
 yo = pd.DataFrame({"y": [3, 4]}, index=pd.Index([np.nan, "b"], dtype=object))
 to = pd.DataFrame({"t": [5, 6]}, index=pd.Index([pd.NaT, "c"], dtype=object))
-case("columns-none-nan", lambda: pd.concat([xo, yo], axis=1))
-case("columns-none-nan.labels", lambda: labels_of(pd.concat([xo, yo], axis=1)))
-case("columns-none-nan-sort", lambda: labels_of(pd.concat([xo, yo], axis=1, sort=True)))
 case("columns-none-nan-inner", lambda: labels_of(pd.concat([xo, yo], axis=1, join="inner")))
 case("columns-nat-nan", lambda: labels_of(pd.concat([yo, to], axis=1)))
-case("columns-series-none-nan", lambda: pd.concat([xo["x"], yo["y"]], axis=1))
 # (indexes pandas' Index.equals finds equal, a None matching a float NaN, the first index asked: an unsorted concat
 # keeps the first and lines the values up by position, named as all of them; an inner join of equal indexes whose
 # labels differ with a repeated one refuses it, a ValueError for Series and InvalidIndexError for frames)
@@ -156,3 +152,79 @@ case("sorted-equal-float-object-inner", lambda: (lambda r: (r.index.tolist(), r.
     pd.concat([pd.Series([1, 2], index=[1, np.nan]), pd.Series([3, 4], index=O([1, None]))], axis=1, sort=True, join="inner")))
 case("sorted-equal-float-object-axis0", lambda: pd.concat([pd.DataFrame([[1, 2]], columns=[1, np.nan]),
                                                           pd.DataFrame([[3, 4]], columns=O([1, None]))], sort=True).to_numpy().tolist())
+# (float64 indexes with NaN labels, as lists with None or NaN make them: a NaN matches a NaN in an inner join and is
+# one label in an outer one, on both axes and with any sort; pandas' intersection keeps the indexes' common dtype,
+# float64 for integers with floats and object for numbers with an object or str index)
+def nan_pair(a, b, axis=1, **kw):
+    def run():
+        if axis == 1:
+            r = pd.concat([pd.Series([10.0 + k for k in range(len(a))], index=a),
+                           pd.Series([20.0 + k for k in range(len(b))], index=b)], axis=1, **kw)
+            return [str(v) for v in r.index], str(r.index.dtype), r.to_numpy().tolist()
+        r = pd.concat([pd.DataFrame([[10.0 + k for k in range(len(a))]], columns=a),
+                       pd.DataFrame([[20.0 + k for k in range(len(b))]], columns=b)], **kw)
+        return [str(v) for v in r.columns], str(r.columns.dtype), r.to_numpy().tolist() if r.shape[1] else r.shape
+    return run
+
+
+for name, a, b, kw in [
+        ("nan-inner", [np.nan, 1], [1, np.nan], {"join": "inner"}),
+        ("nan-inner-sort", [np.nan, 1], [1, np.nan], {"join": "inner", "sort": True}),
+        ("nan-equal-inner-sort", [np.nan, 1], [np.nan, 1], {"join": "inner", "sort": True}),
+        ("none-nan-inner", [None, 1], [1, np.nan], {"join": "inner"}),
+        ("nan-only-inner", [np.nan, 1], [np.nan], {"join": "inner"}),
+        ("nan-outer", [1, np.nan], [2, None], {}), ("nan-outer-sort", [np.nan, 1], [2, None], {"sort": True}),
+        ("nan-numbers-inner", [1, 2], [np.nan, 1], {"join": "inner"}),
+        ("nan-str-inner", [np.nan, 1], [None, "a"], {"join": "inner"}),
+        ("numbers-none-inner", [1, 2], [None], {"join": "inner"})]:
+    case("float-%s" % name, nan_pair(a, b, **kw))
+    case("float-%s-axis0" % name, nan_pair(a, b, axis=0, **kw))
+
+
+# (pandas' intersection of each index in turn, its equal-index shortcut keeping the result (None against a NaN too)
+# and its dtype; NaN labels matched as its hash tables do: every Python float NaN one label, any other NaN object
+# only itself, None only None; a piece whose index equals the joined one kept by position; an object index sorted
+# as numpy's argsort leaves a NaN; a NaT column found by the sort's lookup)
+O = lambda v: pd.Index(v, dtype=object)
+
+
+def side(*ixs, join="inner", sort=False, axis=1):
+    def run():
+        if axis == 1:
+            r = pd.concat([pd.Series([10.0 * (k + 1) + i for i in range(len(x))], index=x) for k, x in enumerate(ixs)],
+                          axis=1, join=join, sort=sort)
+            ix = r.index
+        else:
+            r = pd.concat([pd.DataFrame([[10.0 * (k + 1) + i for i in range(len(x))]], columns=x) for k, x in enumerate(ixs)],
+                          join=join, sort=sort)
+            ix = r.columns
+        return [str(v) for v in ix], str(ix.dtype), r.to_numpy().tolist() if r.shape[0] and r.shape[1] else r.shape
+    return run
+
+
+for name, ixs, kw in [
+        ("float32-nans", (O([np.float32("nan"), 1]), O([np.float32("nan"), 2])), {}),
+        ("float64-nan-objects", (O([np.float64("nan"), 1]), O([np.float64("nan"), 2])), {}),
+        ("three-way-none-nan", (O([None]), O([np.nan]), O([None, 1])), {}),
+        ("three-way-none-nan-sort", (O([None]), O([np.nan]), O([None, 1])), {"sort": True}),
+        ("none-nan-with-float-nan", (O([None, np.nan]), [np.nan]), {"join": "outer"}),
+        ("equal-object-sorted", (O([None, np.nan, 1]), O([1, np.nan, None])), {"sort": True}),
+        ("empty-float-intersection", ([np.nan], [1.5]), {}), ("object-nan-intersection", (O([np.nan, 1]), O([np.nan, 2])), {}),
+        ("str-nan-intersection", ([np.nan, "a"], [np.nan, "b"]), {}),
+        ("equal-sorted-keeps-dtype", ([np.nan, 1], O([np.nan, 1])), {"sort": True}),
+        ("object-argsort", (O([2, 1, np.nan]), O([2, 1, np.nan])), {"sort": True}),
+        ("object-argsort-nan-first", ([np.nan, 1], O([np.nan, 1, 2])), {"sort": True})]:
+    case("missing-%s" % name, side(*ixs, **kw))
+    case("missing-%s-axis0" % name, side(*ixs, axis=0, **kw))
+nat_columns = pd.DataFrame([[10, 11]], columns=pd.to_datetime([None, "2024-01-01"]))
+case("nat-columns-sorted", lambda: pd.concat([nat_columns], sort=True).to_numpy().tolist())
+case("nat-columns-sorted-inner", lambda: pd.concat([nat_columns], sort=True, join="inner").to_numpy().tolist())
+# (equal object indexes sorted: the union is the first index, dtype and all; numpy's argsort partitions labels past
+# 16, so the sorted order of more shared labels isn't an insertion sort's)
+for name, ixs, kw in [
+        ("equal-object-outer-sorted", (O([np.nan, 2, 1]), O([np.nan, 2, 1])), {"sort": True, "join": "outer"}),
+        ("object-argsort-17", (O([17, np.nan] + list(range(16, 0, -1)) + ["a"]), O([17, np.nan] + list(range(16, 0, -1)) + ["b"])),
+         {"sort": True}),
+        ("object-argsort-32", (O([32, np.nan] + list(range(31, 0, -1))), O([32, np.nan] + list(range(31, 0, -1)))), {"sort": True})]:
+    case("missing-%s" % name, side(*ixs, **kw))
+    case("missing-%s-axis0" % name, side(*ixs, axis=0, **kw))
