@@ -1050,7 +1050,7 @@ def print_value(sess, v, digits=None, width=None, max_print=None, gap=1, quote=T
         from .dispatch import print_method
         if print_method(sess, v):
             return
-    if isinstance(v, (RVector, RList)) and v.attrs and _print_default_attrs(sess, v, digits, max_print):
+    if isinstance(v, (RVector, RList)) and v.attrs and _print_default_attrs(sess, v, digits, width, max_print):
         return
     atomic = isinstance(v, RVector) and (not v.attrs or set(v.attrs) == {"names"})
     if max_print is not None and not atomic and v is not NULL and not _is_table_class(v) and not (
@@ -1184,7 +1184,7 @@ def print_value(sess, v, digits=None, width=None, max_print=None, gap=1, quote=T
 SHOWN_ATTRS = ("names", "dim", "dimnames")
 
 
-def _print_default_attrs(sess, v, digits, max_print):
+def _print_default_attrs(sess, v, digits, width, max_print):
     """print.default of a value with attributes of the user's (attrs.py), or with no class and attributes beyond its
     names, dim and dimnames that no print of Rill's handles (unclass() of a factor): the value with just those, then
     each other attribute as attr(,"name") and its value, in order (R 4.5.3).  False: not such a value."""
@@ -1206,11 +1206,14 @@ def _print_default_attrs(sess, v, digits, max_print):
         a = v.attrs[k]
         if not isinstance(a, RVector) or a.attrs and set(a.attrs) - {"names"}:
             raise NotSupported("printing an attribute of this kind")
+        if fmt.escape_string(k) != k:
+            # (R escapes the name in its attr(,"...") line)
+            raise NotSupported("printing an attribute whose name needs escaping")
     shown = {k: a for k, a in v.attrs.items() if k in SHOWN_ATTRS} or None
-    print_value(sess, RList(v.data, shown) if isinstance(v, RList) else RVector(v.type, v.data, shown), digits)
+    print_value(sess, RList(v.data, shown) if isinstance(v, RList) else RVector(v.type, v.data, shown), digits, width)
     for k in extra:
         sess.write_out('attr(,"%s")\n' % k)
-        print_value(sess, v.attrs[k], digits)
+        print_value(sess, v.attrs[k], digits, width)
     return True
 
 

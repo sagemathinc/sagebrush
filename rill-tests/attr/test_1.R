@@ -29,3 +29,25 @@ y <- structure(1:3, class = "foo"); length(y); typeof(y); is.numeric(y); for (i 
 z <- structure(list(a = 1, b = "q"), class = "rec"); z$a; z[["b"]]; length(z); names(z)
 #-- oldclass-assign
 v <- 1:2; oldClass(v) <- "bar"; v; oldClass(v) <- NULL; v
+#-- attr-assign-named-arguments
+`attr<-`(1, value = "v", which = "tag")
+#-- dim-keeps-names
+names(structure(c(a = 1, b = 2), dim = c(1, 2))); x <- c(a = 1, b = 2); attr(x, "dim") <- c(1, 2); names(x); attr(x, "dim") <- NULL; names(x)
+#-- structure-aliases-dim-first
+names(attributes(structure(1:2, .Dim = c(2, 1), .Dimnames = list(c("a", "b"), "c")))); x <- 1:2; attributes(x) <- list(a = 1, dim = c(1, 2)); names(attributes(x)); names(attributes(structure(1:2, a = 1, dim = c(1, 2))))
+#-- attributes-assign-empty
+x <- structure(1, a = 1); attributes(x) <- list(); attributes(x)
+#-- dimnames-attr
+x <- matrix(1:2, 1); attr(x, "dimnames") <- list("r", NULL); dimnames(x)
+#-- class-replaced
+x <- 1; class(x) <- "a"; class(x) <- "b"; oldClass(x); attr(x, "class") <- "c"; class(x)
+#-- print-attrs-width
+print(structure(1:5, a = 1), width = 10)
+#-- class-assign-arity
+`class<-`(1, "foo", "bar")
+#-- attr-assign-empty-name
+x <- 1; attr(x, "") <- 2
+#-- attributes-assign-unnamed
+x <- structure(1, a = 1); attributes(x) <- list(a = 1, 2)
+#-- r-classes-not-users
+is.vector(Sys.getenv()); is.array(Sys.getenv())
