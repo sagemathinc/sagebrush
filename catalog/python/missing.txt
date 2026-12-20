@@ -254,6 +254,7 @@ numpy.nanmin
 numpy.nanprod
 numpy.nanstd
 numpy.nanvar
+numpy.ndarray
 numpy.negative
 numpy.not_equal
 numpy.number

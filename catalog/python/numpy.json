@@ -3525,24 +3525,6 @@
     "upstream_version": "NumPy 2.5.1"
   },
   {
-    "name": "numpy.ndarray",
-    "kind": "class",
-    "signature": "(shape, dtype=float, buffer=None, offset=0, strides=None, order=None)",
-    "summary": "An array with a given shape and data type.",
-    "examples": [
-      {
-        "code": "np.ndarray((2, 3), 'i2').shape",
-        "expected": "(2, 3)\n"
-      }
-    ],
-    "differs": [
-      "Only positional shape and an optional positional numeric dtype are supported. Keyword arguments, buffer, offset, strides and order raise NotImplementedError.",
-      "Storage is native little-endian. A non-native multi-byte dtype raises NotImplementedError."
-    ],
-    "status": "partial",
-    "upstream_version": "NumPy 2.5.1"
-  },
-  {
     "name": "numpy.finfo",
     "kind": "function",
     "signature": "(dtype)",

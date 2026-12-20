@@ -121,65 +121,20 @@ const RANGE: Record<string, [number, number]> = Obj.table({
 // Python type objects that name dtypes (float -> float64, np.float64 -> float64, ...).
 const typeDtypes = new Map<any, DType>();
 
-// NumPy's dtype and ndarray argument parsers (one required argument each).
+// NumPy's dtype() argument parser (one required argument).
 function constructorArgs(name: string, params: string[], pos: any[], names: string[], values: any[]): any[] {
   const args = pos.slice();
   if (pos.length + names.length > params.length) raise(T.TypeError, `${name}() takes at most ${params.length} arguments (${pos.length + names.length} given)`);
   if (!pos.length && !names.includes(params[0])) raise(T.TypeError, `${name}() missing required argument '${params[0]}' (pos 1)`);
   names.forEach((key, i) => {
     const k = params.indexOf(key);
-    if (k < 0) {
-      // ndarray converts its dtype before checking leftover keywords.
-      if (name === "ndarray") dtypeLayout(pos[1] ?? values[names.indexOf("dtype")] ?? null);
-      raise(T.TypeError, `${name}() got an unexpected keyword argument '${key}'`);
-    }
+    if (k < 0) raise(T.TypeError, `${name}() got an unexpected keyword argument '${key}'`);
     if (k < pos.length) raise(T.TypeError, `argument for ${name}() given by name ('${key}') and position (${k + 1})`);
     args[k] = values[i];
   });
   return args;
 }
 
-// Validate before refusing. In particular a bad dtype or a short buffer is
-// a user error even when the array would require a non-native byte order.
-function refuseNdarray(shape: any, dtype: any = null, buffer: any = null, offset: any = 0, strides: any = null, order: any = null): never {
-  const dims = shapeBig(shape);
-  const itemsize = dtypeLayout(dtype)[0];
-  let bytes: bigint | undefined;
-  if (buffer !== null) {
-    if (anyArray(buffer)) {
-      if (!cContig(buffer) && !fContig(buffer)) raise(T.ValueError, "ndarray is not contiguous");
-      bytes = BigInt(buffer.size) * BigInt(buffer.dt.itemsize);
-    } else {
-      const data = O.bufferOf(buffer);
-      if (!data) raise(T.TypeError, `a bytes-like object is required, not '${typeName(buffer)}'`);
-      bytes = BigInt(data!.length);
-    }
-  }
-  const off = BigInt(O.index(offset));
-  if (off > INTP_MAX || off < -INTP_MAX - 1n) raise(T.OverflowError, "int too big to convert");
-  const steps = strides === null ? null : shapeBig(strides);
-  if (order !== null) {
-    if (order instanceof Obj.PyBytes) order = Ty.decode(order, "latin-1");
-    if (typeof order !== "string") raise(T.TypeError, `order must be str, not ${typeName(order)}`);
-    if (!/^[CFKA]$/i.test(order)) raise(T.ValueError, `order must be one of 'C', 'F', 'A', or 'K' (got '${order}')`);
-  }
-  if (steps && steps.length !== dims.length) raise(T.ValueError, "strides, if given, must be the same length as shape");
-  const width = BigInt(itemsize);
-  if (bytes !== undefined && dims.length === 1 && dims[0] === -1n && width) dims[0] = (bytes - off) / width;
-  arrayTooBig(dims, itemsize);
-  const size = dims.reduce((a, d) => a * d, width);
-  if (steps) {
-    let lo = bytes === undefined ? 0n : off, hi = lo + width;
-    for (let i = 0; i < dims.length; i++) {
-      const delta = (dims[i] - 1n) * steps[i];
-      if (delta < 0n) lo += delta;
-      else hi += delta;
-    }
-    if (size && (lo < 0n || hi > (bytes ?? size))) raise(T.ValueError, "strides is incompatible with shape of requested array and size of buffer");
-  } else if (bytes !== undefined && off + size > bytes) raise(T.TypeError, "buffer is too small for requested array");
-  const what = buffer !== null ? "buffer and offset" : steps ? "strides" : order !== null ? "order" : "keyword arguments";
-  return raise(T.NotImplementedError, `ndarray construction with ${what} is not supported yet`);
-}
 
 // The size and alignment of valid spellings the scalar reader cannot
 // store. Use the same checks for a standalone dtype and a record field.
@@ -8077,13 +8032,7 @@ newBuiltinModule("_numpy", (m) => {
   for (const k of Object.keys(D)) m["dtype_" + k] = D[k];
 
   // ndarray
-  const makeNdarray = (pos: any[], names: string[] = [], values: any[] = []) => {
-    if (!names.length && (pos.length === 1 || pos.length === 2)) return emptyOf(shapeBig(pos[0]), toDtype(pos[1]));
-    const [shape, dtype, buffer, offset, strides, order] = constructorArgs("ndarray", ["shape", "dtype", "buffer", "offset", "strides", "order"], pos, names, values);
-    return refuseNdarray(shape, dtype, buffer, offset, strides, order);
-  };
-  const A = Ty.builtinTypeFor("ndarray", NDArray, "numpy", (...pos: any[]) => makeNdarray(pos));
-  A.$kw = makeNdarray;
+  const A = Ty.builtinTypeFor("ndarray", NDArray, "numpy", (shape: any, dtype: any = null) => emptyOf(shapeBig(shape), toDtype(dtype ?? null)));
   const M = (name: string, f: any, s: Obj.Signature | null = null) => Ty.method(A, name, f, s);
   Ty.bindClass(StrArray, A);
   Ty.bindClass(ObjArray, A);
