@@ -1,0 +1,32 @@
+{
+ "lib/_sage_characters.py :: admit :: budget = heap_figure() // 4 #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "Sage groups"
+ },
+ "lib/_sage_characters.py :: admit :: if size > budget: #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "Sage groups"
+ },
+ "lib/_sage_characters.py :: admit :: raise memory_guard(what, size, budget, \"one character calculation\") #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "Sage groups"
+ }
+}
