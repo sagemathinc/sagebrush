@@ -98,8 +98,14 @@ export function setExtKnown(f) { EXT_KNOWN = f; }
 const PKG_CMDS = [];
 export function packageCommands(spec) { PKG_CMDS.push(spec); }
 // (the packages a class or package loads itself, so their registered commands are defined with it: implied.mjs, from
-//  pdfLaTeX's own file list for each (scripts/latex-implied-loads.mjs), each list already whole)
-export function impliedBy(kind, name) { return (IMPLIED[kind + ":" + name] || "").split(" ").filter(Boolean); }
+//  pdfLaTeX's own file list for each (scripts/latex-implied-loads.mjs), each list already whole;
+//  a class's options as the document gives them change that: "cls:acmart[natbib=false]" is "-natbib")
+export function impliedBy(kind, name, opts = "") {
+  const out = new Set((IMPLIED[kind + ":" + name] || "").split(" ").filter(Boolean));
+  if (kind === "cls") for (const o of opts.split(",").map((x) => x.replace(/\s+/g, "")).filter(Boolean))
+    for (const d of (IMPLIED["cls:" + name + "[" + o + "]"] || "").split(" ").filter(Boolean)) d[0] === "+" ? out.add(d.slice(1)) : out.delete(d.slice(1));
+  return [...out];
+}
 const owns = (spec, kind, name) => kind === "pkg" ? (spec.packages || []).includes(name) : (spec.classes || []).some((c) => (typeof c === "string" ? c === name : c.test(name)));
 export function setInputResolver(f, jobname = null) { INPUT_RESOLVE = f; INPUT_JOB = typeof jobname === "string" && jobname ? jobname : null; }
 const INPUT_NEST = 16;
@@ -118,10 +124,10 @@ export class Machine extends CoreMachine {
   emit(t) { if (++this.nev > MAX_EVENTS) throw new BoundError("E-BOUND-OUTPUT", "events"); this.ev.push(t); super.emit(t); }
   // (a package or class loaded: its registered commands defined, each only where the document has no meaning of its own
   //  for the name; the load kept in the state ("ld:pkg:x", "ld:cls:x") for loaded())
-  loadOwner(kind, name) {
+  loadOwner(kind, name, opts = "") {
     if (this.getS("ld:" + kind + ":" + name)) return;
     this.setS("ld:" + kind + ":" + name, 1, true);
-    for (const p of impliedBy(kind, name)) this.loadOwner("pkg", p);
+    for (const p of impliedBy(kind, name, opts)) this.loadOwner("pkg", p);
     for (const spec of PKG_CMDS) if (owns(spec, kind, name)) for (const [cs, fn] of Object.entries(spec.commands || {}))
       if (this.getS("m:" + cs) === undefined) this.setS("m:" + cs, meaning("prim", { name: cs, fn }), true);
   }
@@ -532,7 +538,7 @@ export class Machine extends CoreMachine {
       const ev0 = this.ev, i0 = ev0.length;   // (where a missing class is said: the line \documentclass starts on)
       // (read as readArgString reads it, untrimmed: the name's spaces matter to the file looked for)
       const opt = this.readOptRaw(); const raw = this.toks2str(this.nextLong() ? this.readArgRaw() : this.shortArg()), cls = raw.trim();
-      this.mark({ k: "cls", cls, opt: opt ? this.toks2str(opt) : "" }); this.setS("sb:cls", cls, true); this.loadOwner("cls", cls);
+      this.mark({ k: "cls", cls, opt: opt ? this.toks2str(opt) : "" }); this.setS("sb:cls", cls, true); this.loadOwner("cls", cls, opt ? this.toks2str(opt) : "");
       // (a class not TeX Live's: asked of the host by its file name, as \input asks; marked for latex check only when the
       //  host found no such file (absent), never when it couldn't look (outside the folder, too many files, not read yet).
       //  The name as pdfLaTeX looks for it: leading spaces dropped, a trailing one kept ("article .cls"); a name with a

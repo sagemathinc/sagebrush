@@ -244,6 +244,18 @@ check(NAMES.COMMANDS.has("c" + "up") && NAMES.COMMANDS.has("usepackage") && NAME
   for (const cls of ["amsart", "amsbook", "amsproc", "beamer", "acmart"]) check(/AMSMATH/.test(has(cls, "sbamstest")), cls + " loads amsmath", "");
   for (const cls of ["revtex4-2", "mnras", "article"]) check(!/AMSMATH/.test(has(cls, "sbamstest")), cls + " loads no amsmath", "");
   check(/AMSMATH/.test(has("article", "sbamstest", "\\usepackage{mathtools}\n")), "mathtools loads amsmath", "");
+  // (a class's options change what it loads (Codex narrow on #19907 at 918c00b9): implied.mjs's "cls:name[option]")
+  packageCommands({ packages: ["setspace"], commands: { sbspacetest: function () { this.pushList(this.str2toks("SETSPACE")); } } });
+  const opt = (o, cls, cs) => txt("\\documentclass[" + o + "]{" + cls + "}\n\\begin{document}\nX\\" + cs + " Y\n\\end{document}\n");
+  check(!/NATBIB/.test(opt("sigconf,natbib=false", "acmart", "sbcitetest")), "acmart[sigconf,natbib=false]: no natbib", "");
+  check(/NATBIB/.test(opt("sigconf", "acmart", "sbcitetest")), "acmart[sigconf]: natbib", "");
+  check(!/SETSPACE/.test(opt("sigconf", "acmart", "sbspacetest")), "acmart[sigconf]: no setspace", "");
+  check(/SETSPACE/.test(has("acmart", "sbspacetest")), "acmart (manuscript): setspace", "");
+  check(!/AMSMATH/.test(opt("noamsthm", "beamer", "sbamstest")), "beamer[noamsthm]: no amsmath", "");
+  check(/AMSMATH/.test(opt("11pt", "beamer", "sbamstest")), "beamer[11pt]: amsmath", "");
+  check(!/AMSMATH/.test(opt("nomath", "amsart", "sbamstest")), "amsart[nomath]: no amsmath", "");
+  check(/AMSMATH/.test(opt("reprint, amsmath", "revtex4-2", "sbamstest")), "revtex4-2[reprint,amsmath]: amsmath", "");
+  check(/NATBIB/.test(opt("usenatbib", "mnras", "sbcitetest")), "mnras[usenatbib]: natbib", "");
   check(/URL/.test(txt(d("achemso", "", "X\\sburltest Y"))), "achemso loads url", "");
   check(/URL/.test(txt(d("article", "\\usepackage{xurl}\n", "X\\sburltest Y"))), "xurl loads url", "");
   // (narrow 2: in a list, each package's commands after the earlier package's file is read, as LaTeX loads them)
