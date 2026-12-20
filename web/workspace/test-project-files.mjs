@@ -536,7 +536,7 @@ try {
       let trashed = [{ path: "trash:/x.csv", kind: "file", size: 1, mtime_ms: 1, version: "1" }];
       const tells = new Set(), tell = () => { for (const f of [...tells]) f(); };
       const sub = (cb) => { tells.add(cb); return () => void tells.delete(cb); };
-      const base = { kind: "cloud", caps: {}, writable: () => false, status: () => "online", onChange: sub };
+      const base = { kind: "machine", caps: {}, writable: () => false, status: () => "online", onChange: sub };
       const unT = registerLocation({ ...base, id: "cloud:tr", label: "Trashy", trashDir: "trash:", list: async (d) => (d === "trash:" ? trashed.slice() : [{ path: "/bad.bin", kind: "file", size: 9, mtime_ms: 1, version: "1", error: words }, { path: "/ok.txt", kind: "file", size: 1, mtime_ms: 1, version: "1" }]) });
       const unN = registerLocation({ ...base, id: "cloud:nt", label: "NoTrash", list: async () => [{ path: "/Trash", kind: "folder", size: 0, mtime_ms: 1, version: "1" }] });
       const unI = registerLocation({ ...base, id: "m:in", label: "Inside", trashDir: "/Trash", list: async (d) => (d === "/Trash" ? [] : [{ path: "/Trash", kind: "folder", size: 0, mtime_ms: 1, version: "1" }, { path: "/f.txt", kind: "file", size: 1, mtime_ms: 1, version: "1" }]) });
@@ -593,11 +593,11 @@ try {
         { path: "/up.txt", kind: "file", size: 1, mtime_ms: 1, version: "1", pinned: false, cached: "none", pending: "uploading" },
         { path: "/plain.txt", kind: "file", size: 1, mtime_ms: 1, version: "1", pinned: pinned.has("/plain.txt"), cached: "none" },
       ];
-      const unP = registerLocation({ id: "cloud:pin", label: "Pins", kind: "cloud", caps: { pin: true }, trashDir: "trash:", writable: () => false, status: () => "online", onChange: (cb) => { tells.add(cb); return () => void tells.delete(cb); },
+      const unP = registerLocation({ id: "cloud:pin", label: "Pins", kind: "machine", caps: { pin: true }, trashDir: "trash:", writable: () => false, status: () => "online", onChange: (cb) => { tells.add(cb); return () => void tells.delete(cb); },
         list: async (d) => (d === "trash:" ? [{ path: "trash:/old.txt", kind: "file", size: 1, mtime_ms: 1, version: "1" }] : ents()),
         pin: async (p, on) => { asked.push([p, on]); if (refuse) throw new Error(refuse); if (on) pinned.add(p); else pinned.delete(p); } });
       // (a pin function but no caps.pin: never offered)
-      const unQ = registerLocation({ id: "cloud:nopin", label: "NoPins", kind: "cloud", caps: {}, writable: () => false, status: () => "online", onChange: () => () => {}, pin: async () => {}, list: async () => [{ path: "/k.txt", kind: "file", size: 1, mtime_ms: 1, version: "1", pinned: true, cached: "all" }] });
+      const unQ = registerLocation({ id: "cloud:nopin", label: "NoPins", kind: "machine", caps: {}, writable: () => false, status: () => "online", onChange: () => () => {}, pin: async () => {}, list: async () => [{ path: "/k.txt", kind: "file", size: 1, mtime_ms: 1, version: "1", pinned: true, cached: "all" }] });
       const prow = (p) => box.querySelector('.lrow[data-location="cloud:pin"][data-lpath="' + p + '"]');
       await until2(() => prow("/plain.txt") && box.querySelector('.lrow[data-location="cloud:nopin"]'));
       const say = (p) => ({ badge: prow(p).querySelector(".lbadge")?.textContent ?? null, label: prow(p).getAttribute("aria-label"), keep: prow(p).querySelector(".lkeep")?.textContent ?? null, pressed: prow(p).querySelector(".lkeep")?.getAttribute("aria-pressed") ?? null });

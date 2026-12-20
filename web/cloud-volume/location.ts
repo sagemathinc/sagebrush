@@ -12,6 +12,10 @@ export const CLOUD_TRASH_DIR = "trash:";
 /** What a Cloud location's write verbs say in slice 1. */
 export const CLOUD_READ_ONLY = "Cloud takes changes through its sync, not here yet";
 
+/** A Cloud location's kind (FileLocation.kind): the word as data, the only place it's written (the license fence,
+ *  scripts/check-no-server-imports.mjs, lists this one line). */
+export const CLOUD_KIND = "cloud";
+
 /** A path that isn't in the volume (or not in its Trash): `read` and `readRange` throw this. */
 export class CloudNotFound extends Error {
   readonly code = "not_found";
@@ -87,7 +91,7 @@ export async function cloudLocation(src: CloudSource, vol: { vid: string; name: 
   const loc: FileLocation = {
     id: `cloud:${vid}`,
     label: vol.name,
-    kind: "cloud",
+    kind: CLOUD_KIND,
     caps: { range: true, pin: true },
     trashDir: CLOUD_TRASH_DIR,
     writable: () => false,

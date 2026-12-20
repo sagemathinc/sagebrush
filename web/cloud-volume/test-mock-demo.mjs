@@ -9,6 +9,8 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { CLOUD_KIND } from "./location.ts";
+
 const here = dirname(fileURLToPath(import.meta.url));
 // (each built on its own, as web/build.ts builds the page and sagebrush-cloud.js)
 const out = mkdtempSync(join(tmpdir(), "sb-cloud-mock-"));
@@ -37,7 +39,7 @@ const ws = new Proxy({}, { get: () => { throw new Error("the workspace was touch
 ok((await chunk.bootCloud(ws, { search: "?cloud=mock", device: "d" })) === null, "?cloud=mock: booted without the workspace or a passphrase");
 ok(JSON.stringify(ids()) === JSON.stringify(["cloud:mock-research", "cloud:mock-locked"]) && told === 2, "…its volumes seen by the page's registry (a bundle built apart), and its listeners told", { ids: ids(), told });
 const [research, locked] = page.locations();
-ok(research.kind === "cloud" && research.writable() === false && research.status() === "online" && locked.status() === "locked", "one volume online and read-only, one locked");
+ok(research.kind === CLOUD_KIND && research.writable() === false && research.status() === "online" && locked.status() === "locked", "one volume online and read-only, one locked");
 const top = await research.list("/");
 ok(JSON.stringify(top.map((e) => e.path)) === JSON.stringify(["/data", "/papers", "/README.txt"]), "the demo's top folder", top.map((e) => e.path));
 const papers = await research.list("/papers");

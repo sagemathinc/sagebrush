@@ -5,7 +5,7 @@
 // out mid-read, a full device. No browser.
 //   bun web/cloud-volume/test-location.mjs
 import { mockCloud, MOCK_CHUNK } from "./mock-source.ts";
-import { cloudLocation, registerCloudVolumes, CLOUD_TRASH_DIR, CLOUD_READ_ONLY, CloudNotFound } from "./location.ts";
+import { cloudLocation, registerCloudVolumes, CLOUD_KIND, CLOUD_TRASH_DIR, CLOUD_READ_ONLY, CloudNotFound } from "./location.ts";
 import { CLOUD_ERROR_WORDS, CloudSourceError } from "./source.ts";
 import { locations } from "../workspace/locations.ts";
 
@@ -22,7 +22,7 @@ const make = () => mockCloud({ now, volumes: [{ vid: "v1", name: "Research", fil
 // ---- the node: id, label, kind, read-only in slice 1
 {
   const m = make(), loc = await cloudLocation(m.source, { vid: "v1", name: "Research" });
-  ok(loc.id === "cloud:v1" && loc.label === "Research" && loc.kind === "cloud" && loc.caps.range && loc.caps.pin && !loc.caps.restore, "the node: cloud:<vid>, the volume's name, range and pin", { id: loc.id, caps: loc.caps });
+  ok(loc.id === "cloud:v1" && loc.label === "Research" && loc.kind === CLOUD_KIND && loc.caps.range && loc.caps.pin && !loc.caps.restore, "the node: cloud:<vid>, the volume's name, range and pin", { id: loc.id, caps: loc.caps });
   ok(loc.status() === "online" && loc.writable() === false, "online, and read-only (slice 1's writes go through C2)");
   const refused = await Promise.all([loc.writeIfUnchanged("/a.txt", new Uint8Array(1), "x"), loc.create("/n", new Uint8Array()), loc.rename("/a.txt", "/b"), loc.trash("/a.txt"), loc.mkdir("/d"), loc.unlink("/a.txt")].map((p) => code(p)));
   ok(refused.every((r) => r === "other: " + CLOUD_READ_ONLY), "each write verb refuses, in words", refused);

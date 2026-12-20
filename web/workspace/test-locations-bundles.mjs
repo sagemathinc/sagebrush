@@ -21,7 +21,7 @@ const page = await bundle("page.mjs"), chunk = await bundle("chunk.mjs");
 
 let failures = 0, checks = 0;
 const ok = (c, msg, detail) => { checks++; if (!c) { failures++; console.log("FAIL " + msg + (detail !== undefined ? "  " + JSON.stringify(detail) : "")); } };
-const fake = (id) => ({ id, label: id, kind: "cloud", caps: {}, writable: () => false, status: () => "online", onChange: () => () => {}, list: async () => [] });
+const fake = (id) => ({ id, label: id, kind: "machine", caps: {}, writable: () => false, status: () => "online", onChange: () => () => {}, list: async () => [] });
 
 ok(page.registerLocation !== chunk.registerLocation, "two copies of the module (the test means something)");
 let told = 0;
