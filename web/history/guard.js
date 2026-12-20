@@ -158,7 +158,7 @@ export function installGuard({ inert = false, skipOpener = () => false, judgeFix
     // (G3: history's state removed outside a reset: the guard (and history) would be switched off silently)
     if (t.hmetaGone) G.violations.push({ db: db.name, ident: "hmeta", store: "hmeta", why: "history state removed outside a reset", site: t.site });
     if (s.meta.get("hactive") !== true) return;
-    // (A5, A1.1, A1-T17, astra3: every token's rev EXACTLY, by its WRITER, not its kind alone:
+    // (A5, A1.1, A1-T17, the correctness review: every token's rev EXACTLY, by its WRITER, not its kind alone:
     //   an index token (the event just before it an op its transaction added: log()): that op's own seq;
     //   a content token of a board or notebook row (boardRowWrite, a notebook save or delete): that row's rev, 0 for a
     //   delete;
@@ -236,7 +236,7 @@ export function installGuard({ inert = false, skipOpener = () => false, judgeFix
       const tx = this instanceof IDBCursor ? storeOf(this.source).transaction : this.transaction, t = tx && T.get(tx);
       if (t) f.call(this, t, tx, a);
       const r = orig.apply(this, a);
-      // (each op's seq, as the store gives it: A5's exact-rev check, op by op (astra's A1.1 binding))
+      // (each op's seq, as the store gives it: A5's exact-rev check, op by op (the correctness review's A1.1 binding))
       if (t && name === "add" && this.name === "ops") t.order.push({ op: r, of: a[0]?.fid ?? a[0]?.ref ?? (a[0]?.path ? `path:${a[0].path}` : null) });
       return r;
     };

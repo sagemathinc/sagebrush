@@ -45,7 +45,7 @@ def at(cost, label, f):
 
 
 # (the products, each a _pmul and its _pmod, that _sage_ff really does:
-# counted, not computed from the formula, astra CORR-FF2-2)
+# counted, not computed from the formula, the correctness review CORR-FF2-2)
 muls = [0]
 pmul0 = s._pmul
 
@@ -117,7 +117,7 @@ def main():
         print(lbl, "products", c, "within the charge", c * M <= cost)
 
     # Root: ONE charge, root_cost (+ the square root's for k = 2), before
-    # any power (astra CORR-FF2-3)
+    # any power (the correctness review CORR-FF2-3)
     at(S.root_cost(K, 7), "Root", lambda: m.Root(b, 7))
     at(S.root_cost(Q, 3), "sage nth_root", lambda: e.nth_root(3))
     f7, sq9 = m.GF(7).K(2), m.GF(9).K.gen() ** 2
@@ -191,7 +191,7 @@ def main():
     print("fields made", len(s._RINGS) - rings)
     s.CONWAY_WORK = work
     print("cache unchanged", (11, 6) not in s._CONWAY)
-    # (no power of p is formed for an extension refused by size, astra
+    # (no power of p is formed for an extension refused by size, the correctness review
     # CORR-FF2-1: the characteristic is an int that records its powers)
     powers = []
 
@@ -222,14 +222,14 @@ def main():
     at(S.coordinates_cost(L, MF.K), "sage over printing", lambda: repr(zx5))
     attempt("sage over past 2^20", lambda: B21.K.over(m.GF(8).K))
     # vector() over the base (a vector of its VectorSpace); over the
-    # extension itself refused, not computed over the base (astra CORR-FF2-4)
+    # extension itself refused, not computed over the base (the correctness review CORR-FF2-4)
     print("vector", repr(zx.vector()), zx.vector().parent())
     for lbl, bb in [("L", Lx), ("K", L), ("GF(2)", s.GF(2))]:
         try:
             print("vector base", lbl, zx.vector(base=bb))
         except (NotImplementedError, ValueError) as ex:
             print("vector base", lbl, type(ex).__name__, ex)
-    # the over() cache: bounded, LRU, entries checked by identity (daybreak2
+    # the over() cache: bounded, LRU, entries checked by identity (the hardening review
     # LIMIT-FF2-4)
     s._OVER.clear()
     Ks, Fs = s.GF(5 ** 4), s.GF(25)
