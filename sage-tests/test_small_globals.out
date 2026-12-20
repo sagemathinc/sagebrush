@@ -27,3 +27,21 @@ Symbolic Ring Rational Field
 <class 'sage.structure.sequence.Sequence_generic'> Vector space of dimension 2 over Rational Field True [(1, 0), (0, 1)]
 Vector space of dimension 0 over Rational Field Vector space of dimension 2 over Finite Field of size 5
 \left[1, \frac{2}{3}\right] \left[\left(1,\,0\right), \left(0,\,1\right)\right]
+[(0, 1)] True
+[(0, 2)] Rational Field
+TypeError element [1, 0] is not in free module
+[(0, 1)] True
+[(0, 2)] Rational Field
+TypeError element [1, 0] is not in free module
+True
+True
+True
+TypeError category() needs an argument
+2 True
+TypeError category() needs an argument
+2 True
+True 1 Rational Field
+True 1 Finite Field of size 5
+True 1 Rational Field
+TypeError element [1, 0] is not in free module
+[(0, 2)] True

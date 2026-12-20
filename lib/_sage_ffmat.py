@@ -4116,7 +4116,17 @@ class FFSubspace(FFVectorSpace):
             sage: V = VectorSpace(GF(2), 3); V.subspace([V([1, 1, 0])]).basis()
             [(1, 1, 0)]
         """
-        return _Basis([FFVector(self._base, r) for r in self._basis], self)
+        vectors = [FFVector(self._base, r) for r in self._basis]
+        for v in vectors:
+            v._space = self
+        return _Basis(vectors, self)
+
+    def __call__(self, x=0):
+        v = super().__call__(x)
+        if v not in self:
+            raise TypeError("element %s is not in free module" % list(v))
+        v._space = self
+        return v
 
     def basis_matrix(self):
         """The basis as the rows of a matrix.

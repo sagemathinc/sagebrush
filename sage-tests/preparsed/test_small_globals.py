@@ -44,3 +44,31 @@ B = basis(QQ**_sage_const_2 )
 print(type(B), B.universe(), B.is_immutable(), list(B))
 print(basis(QQ**_sage_const_0 ).universe(), basis(GF(_sage_const_5 )**_sage_const_2 ).universe())
 print(latex(Sequence([_sage_const_1 , _sage_const_2 /_sage_const_3 ])), latex(basis(QQ**_sage_const_2 )))
+
+# Mutable slices still coerce through the kernel or eigenspace.
+K = matrix(QQ, [[_sage_const_1 , _sage_const_0 ]]).right_kernel()
+F = matrix(GF(_sage_const_5 ), [[_sage_const_1 , _sage_const_0 ]]).right_kernel()
+A = matrix(QQ, _sage_const_2 , [_sage_const_1 , _sage_const_0 , _sage_const_0 , _sage_const_2 ])
+E = A.eigenspaces_right()[_sage_const_0 ][_sage_const_1 ]
+for space in (K, E):
+    C = space.basis()[:]
+    C[_sage_const_0 ] = C[_sage_const_0 ]
+    print(list(C), parent(C[_sage_const_0 ]) == space)
+    C[:] = [[_sage_const_0 , _sage_const_2 ]]
+    print(list(C), C[_sage_const_0 ].base_ring())
+    error(lambda: C.__setitem__(_sage_const_0 , [_sage_const_1 , _sage_const_0 ]))
+import pickle
+for B in (K.basis(), K.gens(), Sequence([_sage_const_1 , _sage_const_2 ])):
+    print(pickle.loads(pickle.dumps(B)) == B)
+def repeat_basis(B):
+    B *= (_sage_const_2 )
+    return len(B)
+for B in (basis(QQ**_sage_const_2 ), basis(GF(_sage_const_5 )**_sage_const_2 )):
+    error(lambda: repeat_basis(B))
+    print(len(B), B.is_immutable())
+for B in (K.basis(), F.basis(), A.eigenvectors_right()[_sage_const_0 ][_sage_const_1 ]):
+    print(parent(B[_sage_const_0 ]) == B.universe(), B.universe().dimension(), B[_sage_const_0 ].base_ring())
+C = F.basis()[:]
+C[_sage_const_0 ] = [_sage_const_0 , _sage_const_2 ]
+error(lambda: C.__setitem__(_sage_const_0 , vector(GF(_sage_const_5 ), [_sage_const_1 , _sage_const_0 ])))
+print(list(C), parent(C[_sage_const_0 ]) == F)

@@ -117,6 +117,7 @@ class Vector(list):
     # over QQ an integral entry stays stored as an int and is handed out
     # as an element of QQ when read (no copy of the vector)
     _ring = None
+    _space = None
 
     def __init__(self, entries=()):
         # (read boundedly: a Vector is built from any iterable)
@@ -438,6 +439,8 @@ class Vector(list):
             sage: vector(QQ, [1, 2, 3]).parent()
             Vector space of dimension 3 over Rational Field
         """
+        if self._space is not None:
+            return self._space
         sa = _sa()
         R = self.base_ring()
         if R is sa.ZZ:
@@ -2863,7 +2866,6 @@ class Matrix:
             import _sage_matrix_sr
             return _sage_matrix_sr.eigenvectors(self, side)
         import _sage_qqbar
-        import _sage_ffmat
         a = self if side == "right" else self.transpose()
         out = []
         n = self.nrows()
@@ -2873,7 +2875,7 @@ class Matrix:
                 k = _kernel(a - lam * identity_matrix(_sa().QQ, n), _sa().QQ)
                 if not extend:
                     lam = _sa().QQ(lam)  # (a Rational, over ZZ too, as Sage's eigenvectors)
-                out.append((lam, _sage_ffmat._Basis([Vector(_norm(x) for x in r) for r in k._basis]), e))
+                out.append((lam, k.basis(), e))
             elif not extend:
                 continue  # (only the eigenvalues in the base ring)
             else:
@@ -3314,7 +3316,21 @@ class FreeModule_:
             [(1, 0, -1/3), (0, 1, -2/3)]
         """
         import _sage_ffmat
-        return _sage_ffmat._Basis([Vector(_norm(x) for x in r) for r in self._basis], self)
+        return _sage_ffmat._Basis([self._element(r) for r in self._basis], self)
+
+    def _element(self, row):
+        v = Vector(_norm(t) for t in row)
+        v._ring, v._space = self._base, self
+        return v
+
+    def __call__(self, x):
+        if isinstance(x, int) and x == 0:
+            _admit_plain_vector(self._degree)
+            x = [0] * self._degree
+        v = self._element(self._base(t) for t in _bounded_list(x, self._degree))
+        if v not in self:
+            raise TypeError("element %s is not in free module" % list(v))
+        return v
 
     gens = basis
 
@@ -3461,7 +3477,22 @@ class _EigenSpace:
             [(1, 0)]
         """
         import _sage_ffmat
+        if self._base_name == "Rational Field":
+            return _sage_ffmat._Basis([self._element(r) for r in self._basis], self)
         return _sage_ffmat._Basis(self._basis, self)
+
+    def _element(self, row):
+        v = VectorSpace_QQ._qq_vector(row)
+        v._space = self
+        return v
+
+    def __call__(self, x):
+        if self._base_name != "Rational Field":
+            raise NotImplementedError("coercion into this eigenspace is not implemented")
+        space = FreeModule_(_sa().QQ, self._degree, [list(r) for r in self._basis])
+        v = space(x)
+        v._space = self
+        return v
 
     gens = basis
 

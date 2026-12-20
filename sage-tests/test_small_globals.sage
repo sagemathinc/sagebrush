@@ -43,3 +43,31 @@ B = basis(QQ^2)
 print(type(B), B.universe(), B.is_immutable(), list(B))
 print(basis(QQ^0).universe(), basis(GF(5)^2).universe())
 print(latex(Sequence([1, 2/3])), latex(basis(QQ^2)))
+
+# Mutable slices still coerce through the kernel or eigenspace.
+K = matrix(QQ, [[1, 0]]).right_kernel()
+F = matrix(GF(5), [[1, 0]]).right_kernel()
+A = matrix(QQ, 2, [1, 0, 0, 2])
+E = A.eigenspaces_right()[0][1]
+for space in (K, E):
+    C = space.basis()[:]
+    C[0] = C[0]
+    print(list(C), parent(C[0]) == space)
+    C[:] = [[0, 2]]
+    print(list(C), C[0].base_ring())
+    error(lambda: C.__setitem__(0, [1, 0]))
+import pickle
+for B in (K.basis(), K.gens(), Sequence([1, 2])):
+    print(pickle.loads(pickle.dumps(B)) == B)
+def repeat_basis(B):
+    B *= (2)
+    return len(B)
+for B in (basis(QQ^2), basis(GF(5)^2)):
+    error(lambda: repeat_basis(B))
+    print(len(B), B.is_immutable())
+for B in (K.basis(), F.basis(), A.eigenvectors_right()[0][1]):
+    print(parent(B[0]) == B.universe(), B.universe().dimension(), B[0].base_ring())
+C = F.basis()[:]
+C[0] = [0, 2]
+error(lambda: C.__setitem__(0, vector(GF(5), [1, 0])))
+print(list(C), parent(C[0]) == F)

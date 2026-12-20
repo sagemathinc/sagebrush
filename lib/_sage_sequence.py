@@ -81,6 +81,11 @@ class Sequence_generic(list):
     def set_immutable(self):
         self._immutable = True
 
+    def __reduce__(self):
+        # Reconstruct via the importable factory, without appending to an
+        # already immutable sequence or resolving the Sage display module.
+        return Sequence, (list(self), self._universe, False, self._immutable, self._cr, self._cr_str)
+
     def __copy__(self):
         return Sequence(self, self._universe, False, self._immutable, self._cr, self._cr_str)
 
@@ -115,6 +120,11 @@ class Sequence_generic(list):
     def _check(self):
         if self._immutable:
             raise ValueError("object is immutable; please change a copy instead.")
+
+    def __imul__(self, count):
+        if self._immutable:
+            raise TypeError("category() needs an argument")
+        return list.__imul__(self, count)
 
     def __setitem__(self, key, value):
         self._check()
