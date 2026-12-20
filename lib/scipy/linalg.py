@@ -24,12 +24,13 @@ __all__ = ["LinAlgError", "LinAlgWarning", "eigvals", "eig", "eigh", "eigvalsh",
            "solve_circulant", "solve_sylvester", "solve_lyapunov", "solve_continuous_lyapunov",
            "solve_discrete_lyapunov", "solve_continuous_are", "solve_discrete_are", "ldl", "hadamard", "pascal",
            "invpascal", "helmert", "leslie", "fiedler", "fiedler_companion", "convolution_matrix", "khatri_rao",
-           "clarkson_woodruff_transform", "sinhm", "coshm", "tanhm", "signm", "expm_frechet", "expm_cond"]
+           "clarkson_woodruff_transform", "sinhm", "coshm", "tanhm", "signm", "expm_frechet", "expm_cond",
+           "matrix_balance", "cdf2rdf", "qz", "ordqz", "cossin", "qr_multiply", "qr_update", "qr_insert",
+           "qr_delete", "find_best_blas_type", "get_blas_funcs", "get_lapack_funcs"]
 
 # scipy.linalg's other public names: listed by dir(), as SciPy's are, but each a miss (the _not_yet module's
 # AttributeError, which says it is not in Sagebrush yet), so hasattr() answers False rather than raising
-_NOT_YET = ("cdf2rdf", "cossin", "dft", "matrix_balance", "ordqz", "qr_delete", "qr_insert", "qr_multiply",
-            "qr_update", "qz")
+_NOT_YET = ("dft",)
 
 
 class LinAlgWarning(RuntimeWarning):
@@ -2472,6 +2473,245 @@ def expm_cond(A, check_finite=True):
         jac[:, i] = expm_frechet(a, e, compute_expm=False).ravel()
         e[index] = 0
     return svdvals(jac)[0] * norm(a) / norm(expm(a))
+
+
+# ---------------------------------------------------------------- transformations and updates
+
+def matrix_balance(A, permute=True, scale=True, separate=False, overwrite_a=False):
+    """Isolate rows and columns, then balance by powers of two."""
+    a = _validated(A)
+    _square_or_raise(a, "The matrix should be square.")
+    if a.ndim > 2:
+        return _batch(lambda x: matrix_balance(x, permute, scale, separate), (a, 2), wrapped="matrix_balance")
+    n = len(a)
+    b = _work(a)
+    p, d = np.arange(n), np.ones(n)
+    lo, hi = 0, n
+
+    def swap(i, j):
+        if i != j:
+            b[[i, j]] = b[[j, i]]
+            b[:, [i, j]] = b[:, [j, i]]
+            p[[i, j]] = p[[j, i]]
+
+    if permute:
+        while hi > lo+1:
+            for i in reversed(range(lo, hi)):
+                if not b[i, lo:i].any() and not b[i, i+1:hi].any():
+                    hi -= 1
+                    swap(i, hi)
+                    break
+            else:
+                break
+        while hi > lo+1:
+            for i in range(lo, hi):
+                if not b[lo:i, i].any() and not b[i+1:hi, i].any():
+                    swap(i, lo)
+                    lo += 1
+                    break
+            else:
+                break
+    changed = scale
+    while changed:
+        changed = False
+        for i in range(lo, hi):
+            c, r = norm(b[lo:hi, i]), norm(b[i, lo:hi])
+            if not c or not r:
+                continue
+            total, f = c+r, 1.
+            if not _math.isfinite(total):
+                raise _unsupported("matrix_balance with overflowing norms")
+            while c < r/2:
+                c, r, f = c*2, r/2, f*2
+            while r <= c/2:
+                c, r, f = c/2, r*2, f/2
+            if c+r < .95*total:
+                if not f or not _math.isfinite(f) or not d[i]*f or not _math.isfinite(d[i]*f):
+                    raise _unsupported("matrix_balance with extreme scales")
+                changed = True
+                d[i] *= f
+                b[i, :] /= f
+                b[:, i] *= f
+    transform = (d, p) if separate else np.eye(n)[:, p] * d
+    return _back(b, _single(a)), transform
+
+
+def cdf2rdf(w, v):
+    """Replace conjugate eigenpairs with real two-column blocks."""
+    w, v = np.asarray(w), np.asarray(v)
+    if w.ndim != 1 or v.ndim != 2:
+        raise _unsupported("cdf2rdf of stacked eigenpairs")
+    if v.shape != (len(w), len(w)):
+        raise ValueError("expected the same number of eigenvalues as eigenvectors")
+    wr, vr = np.diag(w.real), v.real.astype(float)
+    indices = np.nonzero(w.imag)[0]
+    if len(indices) % 2:
+        raise ValueError("expected complex-conjugate pairs of eigenvalues")
+    for j, k in zip(indices[::2], indices[1::2]):
+        wr[j, k], wr[k, j] = w[j].imag, w[k].imag
+        vr[:, j] = (v[:, k].imag - v[:, j].imag)/2
+        vr[:, k] = (v[:, j].real + v[:, k].real)/2
+    return wr, vr
+
+
+def qz(A, B, output="real", lwork=None, sort=None, overwrite_a=False, overwrite_b=False, check_finite=True):
+    """Generalized Schur form of a real diagonal pencil."""
+    if sort is not None:
+        raise ValueError("The 'sort' input of qz() has to be None and will be removed in a future release. "
+                         "Use ordqz instead.")
+    a, b = _validated(A, check_finite), _validated(B, check_finite)
+    if (output != "real" or lwork is not None or a.shape != b.shape or a.ndim != 2 or len(a) != a.shape[1]
+            or any(x.dtype.kind == "c" or bandwidth(x) != (0, 0) for x in (a, b))):
+        raise _unsupported("qz outside real diagonal pencils with default workspace")
+    dtype = _lapack_dtype(a, b)
+    z = np.where(np.diag(b) < 0, -1., 1.).astype(dtype)
+    return a.astype(dtype) * z, b.astype(dtype) * z, np.eye(len(a), dtype=dtype), np.diag(z)
+
+
+def ordqz(A, B, sort="lhp", output="real", overwrite_a=False, overwrite_b=False, check_finite=True):
+    aa, bb, q, z = qz(A, B, output, check_finite=check_finite)
+    alpha, beta = np.diag(aa).astype(_lapack_dtype(aa, force_complex=True)), np.diag(bb)
+    if callable(sort):
+        selected = sort(alpha, beta)
+    elif sort in ("lhp", "rhp"):
+        selected = (beta != 0) & ((alpha.real < 0) if sort == "lhp" else (alpha.real > 0))
+    elif sort in ("iuc", "ouc"):
+        selected = abs(alpha) < beta if sort == "iuc" else abs(alpha) > beta
+    else:
+        raise _unsupported("ordqz with unknown sort selector")
+    if any(selected[i] and not selected[i-1] for i in range(1, len(alpha))):
+        raise _unsupported("ordqz requiring Schur block exchanges")
+    return aa, bb, alpha, beta, q, z
+
+
+def cossin(X, p=None, q=None, separate=False, swap_sign=False, compute_u=True, compute_vh=True):
+    """Cosine-sine decomposition of real plane rotations and reflections."""
+    a = _validated(X)
+    if (a.shape != (2, 2) or p != 1 or q != 1 or swap_sign or not compute_u or not compute_vh
+            or a.dtype.kind == "c" or not np.allclose(_work(a).T @ _work(a), np.eye(2), rtol=0., atol=1.e-14)):
+        raise _unsupported("cossin outside real plane orthogonal matrices with both factors")
+    c, s = abs(float(a[0, 0])), abs(float(a[1, 0]))
+    u1 = -1. if a[0, 0] < 0 else 1.
+    u2 = -1. if a[1, 0] < 0 else 1.
+    v2 = u1 * u2 * (1. if det(a) > 0 else -1.)
+    dtype = _lapack_dtype(a)
+    if separate:
+        one = np.ones((1, 1), dtype=dtype)
+        return (one*u1, one*u2), np.array([_math.atan2(s, c)], dtype=dtype), (one, one*v2)
+    return (np.diag(np.array([u1, u2], dtype=dtype)), np.array([[c, -s], [s, c]], dtype=dtype),
+            np.diag(np.array([1., v2], dtype=dtype)))
+
+
+def qr_multiply(a, c, mode="right", pivoting=False, conjugate=False, overwrite_a=False, overwrite_c=False):
+    if mode not in ("left", "right"):
+        raise ValueError("Mode argument can only be 'left' or 'right' but not '%s'" % mode)
+    a, c = np.atleast_2d(a), np.asarray(c)
+    if a.ndim != 2 or c.ndim not in (1, 2) or (overwrite_c and mode == "left"):
+        raise _unsupported("qr_multiply with batches or padded left operand")
+    factors = qr(a, mode="economic", pivoting=pivoting)
+    q = factors[0].conj() if conjugate else factors[0]
+    if mode == "left":
+        if c.shape[0] != q.shape[1]:
+            raise ValueError("Array shapes are not compatible for Q @ c operation: %s vs %s" %
+                             (a.shape, c.shape if c.ndim == 2 else (c.size, 1)))
+        result = q @ c
+    else:
+        if c.shape[-1] != q.shape[0]:
+            raise ValueError("Array shapes are not compatible for c @ Q operation: %s vs %s" %
+                             (np.atleast_2d(c).shape, a.shape))
+        result = c @ q
+    return (result,) + factors[1:]
+
+
+def _qr_inputs(q, r, check_finite, name):
+    q, r = _validated(q, check_finite), _validated(r, check_finite)
+    if (q.ndim != 2 or r.ndim != 2 or q.shape != (len(r), len(r)) or q.dtype.kind != "f"
+            or r.dtype != q.dtype):
+        raise _unsupported(name + " outside full real QR factors of matching dtype")
+    return q.copy(), r.copy()
+
+
+def _rotate_qr(q, r, i, j, a, b):
+    """Apply a real Givens rotation to R and its inverse to Q."""
+    if not b:
+        return
+    radius = _math.copysign(_math.hypot(a, b), a if abs(a) > abs(b) else b)
+    c, s = a/radius, b/radius
+    r[i], r[j] = c*r[i] + s*r[j], c*r[j] - s*r[i]
+    q[:, i], q[:, j] = c*q[:, i] + s*q[:, j], c*q[:, j] - s*q[:, i]
+
+
+def _restore_qr(q, r, start):
+    for i in range(start, min(len(q)-1, r.shape[1])):
+        _rotate_qr(q, r, i, i+1, r[i, i], r[i+1, i])
+        r[i+1, i] = 0
+    return q, r
+
+
+def qr_update(Q, R, u, v, overwrite_qruv=False, check_finite=True):
+    q, r = _qr_inputs(Q, R, check_finite, "qr_update")
+    u, v = _validated(u, check_finite), _validated(v, check_finite)
+    if u.shape != (len(q),) or v.shape != (r.shape[1],) or u.dtype != q.dtype or v.dtype != q.dtype:
+        raise _unsupported("qr_update outside matching real rank-one updates")
+    # Rotate Q.T u into the first coordinate, leaving R Hessenberg.
+    for j in reversed(range(1, len(q))):
+        _rotate_qr(q, r, j-1, j, q[:, j-1] @ u, q[:, j] @ u)
+    r[0] += (q[:, 0] @ u) * v
+    return _restore_qr(q, r, 0)
+
+
+def qr_insert(Q, R, u, k, which="row", rcond=None, overwrite_qru=False, check_finite=True):
+    q, r = _qr_inputs(Q, R, check_finite, "qr_insert")
+    u = _validated(u, check_finite)
+    m, n = r.shape
+    if rcond is not None or u.dtype != q.dtype or u.ndim != 1:
+        raise _unsupported("qr_insert outside a single real vector with default rcond")
+    if which == "row" and len(u) == n and 0 <= k <= m:
+        q = block_diag(q, np.eye(1, dtype=q.dtype))
+        r = np.vstack((r, u))
+        for i in range(min(m, n)):
+            _rotate_qr(q, r, i, m, r[i, i], r[m, i])
+            r[m, i] = 0
+        return np.concatenate((q[:k], q[m:], q[k:m])), r
+    if which == "col" and len(u) == m and 0 <= k <= n:
+        r = np.column_stack((r[:, :k], q.T @ u, r[:, k:]))
+        for j in reversed(range(k+1, m)):
+            _rotate_qr(q, r, j-1, j, r[j-1, k], r[j, k])
+            r[j, k] = 0
+        return q, r
+    raise _unsupported("qr_insert with incompatible vector, axis or position")
+
+
+def qr_delete(Q, R, k, p=1, which="row", overwrite_qr=False, check_finite=True):
+    q, r = _qr_inputs(Q, R, check_finite, "qr_delete")
+    if p == 1 and which == "col" and 0 <= k < r.shape[1]:
+        return _restore_qr(q, np.column_stack((r[:, :k], r[:, k+1:])), k)
+    if p == 1 and which == "row" and 0 <= k < len(q):
+        for j in reversed(range(1, len(q))):
+            _rotate_qr(q, r, j-1, j, q[k, j-1], q[k, j])
+        return np.vstack((q[:k, 1:], q[k+1:, 1:])), r[1:]
+    raise _unsupported("qr_delete outside one in-range row or column")
+
+
+def find_best_blas_type(arrays=(), dtype=None):
+    """BLAS prefix, promoted dtype and layout preference."""
+    if not arrays:
+        sample = np.empty(0, dtype=float if dtype is None else dtype)
+        return _lapack_prefix(sample), np.dtype(_lapack_dtype(sample)), False
+    prefixes = [_lapack_prefix(a) for a in arrays]
+    best = max(prefixes, key="sdcz".index)
+    prefer = arrays[prefixes.index(best)].flags.f_contiguous
+    if best == "c" and "d" in prefixes:
+        best = "z"
+    return best, np.dtype({"s": np.float32, "d": float, "c": np.complex64, "z": complex}[best]), prefer
+
+
+def get_blas_funcs(names, arrays=(), dtype=None, ilp64="preferred"):
+    raise _unsupported("get_blas_funcs low-level BLAS wrappers")
+
+
+def get_lapack_funcs(names, arrays=(), dtype=None, ilp64="preferred"):
+    raise _unsupported("get_lapack_funcs low-level LAPACK wrappers")
 
 
 try:

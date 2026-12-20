@@ -355,6 +355,11 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ### SciPy (BSD 3-Clause)
 
+The dtype selection, least-squares and banded solve edge cases, special
+matrices, signed sketch, real eigenpair conversion and BLAS type selection
+in `lib/scipy/linalg.py` follow SciPy 1.18.1's `scipy.linalg` under the
+BSD license below.
+
 The linear algebra tutorial and docstring examples in
 `test/scipy_linalg_cases.py` are adapted from SciPy 1.18.1 and the NumPy
 2.5.1 `matrix_rank`, `kron` and `LinAlgError` examples (see the NumPy notice above).
