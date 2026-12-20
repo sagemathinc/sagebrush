@@ -141,3 +141,8 @@ test("refused: non-integer and mismatched dateshift rules, N-D and integer matri
     ["dateshift(datetime(2024,1,1),'start','day',1,2)", /Too many input arguments/],
   ] as [string, RegExp][]) refused(code, msg);
 });
+
+test("Codex round 2 on #20595: an infinite datetime plus a calendar duration stays infinite; a non-scalar weekday is refused", () => {
+  assert.deepEqual(lines("t = datetime(Inf,1,1) + caldays(0); disp(isnat(t)); disp(t)\nt = datetime(2024,1,1); disp(hours((t+(caldays(3)-uint8(1)))-t))"), ["   0", "   Inf", "    48"]);
+  refused("dateshift(datetime(2024,1,1),'dayofweek',[2 3])", /the day of the week must be a scalar/);
+});

@@ -1139,7 +1139,8 @@ def _vals(v):
 def _add_cal(ms, cal, sign=1.0):
     """datetimes ms plus (or minus) calendar durations cal (rows months, days, ms): months first, the day kept or
     moved back to the month's last day (31-Jan plus a month is 28-Feb), then days, then the time"""
-    out = np.full(len(ms), np.nan)
+    # (an infinite datetime stays infinite under calendar arithmetic, as under a duration's; NaN steps give NaT)
+    out = np.where(np.isinf(ms) & np.isfinite(cal).all(axis=1), ms, np.nan)
     ok = np.isfinite(ms) & np.isfinite(cal).all(axis=1)
     if not ok.any():
         return out
@@ -1662,6 +1663,8 @@ def _shift_dow(t, which, rule):
                 raise _err("dateshift: unrecognized day of the week '%s'." % _m._text(which))
             days = set(match)
     else:
+        if _m._numel(which) != 1:
+            raise _err("dateshift: the day of the week must be a scalar: one name or one number from 1 to 7.")
         v = _m._scalar(which)
         if not (v == v and v == _math.floor(v) and 1 <= v <= 7):
             raise _err("dateshift: the day of the week must be an integer between 1 and 7, or its name.")
