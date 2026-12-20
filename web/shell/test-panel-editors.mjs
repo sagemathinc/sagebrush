@@ -123,7 +123,7 @@ try {
 } catch (e) {
   fails.push("threw: " + (e?.stack ?? e));
 } finally {
-  // (its whole process group: the renderer and GPU processes too, not only the main one)
+  // (Chrome with its renderer and GPU processes, and its profile: launchChrome)
   server?.kill("SIGKILL");
   await chrome?.close();
 }

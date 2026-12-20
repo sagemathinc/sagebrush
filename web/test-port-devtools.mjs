@@ -326,16 +326,18 @@ try {
   }
   // launchChrome: a Chrome ends with its test on every way out.  A harness's SIGTERM runs no `finally`, and the Chromes
   // it left, re-parented to init, held their memory and their profiles for days.  The fake Chrome (a shell script
-  // running node) starts a helper in its own process group, as Chrome's renderers are, and notes both PIDs and its
-  // profile; a driver process launches it, then is signalled, exits without close(), or closes it (twice).
+  // running node) starts a helper that, like Chrome's renderers, outlives its parent for a moment, writing to the
+  // profile, and then exits; it notes both PIDs and its profile.  A driver process launches it, then is signalled, exits without close(), closes it (three times), is
+  // signalled during close(), has its close() fail, or has its whole process group killed (a supervisor's SIGKILL, which
+  // no handler sees: Chrome must not have left that group).
   {
     const fakeSource = join(dir, "launch-fake.mjs");
     writeFileSync(fakeSource, [
       `import { spawn } from "node:child_process";`,
       `import { writeFileSync } from "node:fs";`,
       `import { join } from "node:path";`,
-      `const helper = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore" });`,
       `const profile = process.argv.find((a) => a.startsWith("--user-data-dir=")).slice("--user-data-dir=".length);`,
+      `const helper = spawn(process.execPath, ["-e", "const p = process.ppid; setInterval(() => { if (process.ppid !== p) { setTimeout(() => { try { require('fs').mkdirSync(process.argv[1] + '/late', { recursive: true }); } catch {} process.exit(0); }, 150); } }, 50)", profile], { stdio: "ignore" });`,
       `writeFileSync(join(process.env.SB_LAUNCH_NOTES, "fake.json"), JSON.stringify({ pid: process.pid, helper: helper.pid, profile }));`,
       `setInterval(() => {}, 1000);`,
     ].join("\n"));
@@ -343,24 +345,40 @@ try {
     writeFileSync(fakeChrome, `#!/bin/sh\nexec ${JSON.stringify(process.execPath)} ${JSON.stringify(fakeSource)} "$@"\n`, { mode: 0o755 });
     const driver = join(dir, "launch-driver.mjs");
     writeFileSync(driver, [
-      `import { existsSync } from "node:fs";`,
+      `import { chmodSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";`,
+      `import { tmpdir } from "node:os";`,
       `import { join } from "node:path";`,
       `const { launchChrome } = await import(${JSON.stringify(pathToFileURL(join(dirname(fileURLToPath(import.meta.url)), "test-port.mjs")).href)});`,
+      `const notes = process.env.SB_LAUNCH_NOTES, mode = process.argv[2];`,
+      `if (mode === "badchrome") {`,
+      `  const prefix = "sb-launch-bad-" + process.pid + "-", made = () => readdirSync(tmpdir()).filter((f) => f.startsWith(prefix));`,
+      `  try { launchChrome(prefix, ["about:blank"]); console.log("LAUNCHED"); } catch (e) { console.log("THREW", e.code, JSON.stringify(made())); }`,
+      `  for (const f of made()) rmSync(join(tmpdir(), f), { recursive: true, force: true });`,
+      `  process.exit(0);`,
+      `}`,
       `const c = launchChrome("sb-launch-", ["--headless", "about:blank"]);`,
-      `for (const t = Date.now(); !existsSync(join(process.env.SB_LAUNCH_NOTES, "fake.json")) && Date.now() - t < 20000; ) await new Promise((r) => setTimeout(r, 20));`,
+      `for (const t = Date.now(); !existsSync(join(notes, "fake.json")) && Date.now() - t < 20000; ) await new Promise((r) => setTimeout(r, 20));`,
       `await new Promise((r) => setTimeout(r, 100));`,
       `console.log("READY");`,
-      `if (process.argv[2] === "exit") process.exit(3);`,
-      `if (process.argv[2] === "close") { await Promise.all([c.close(), c.close()]); await c.close(); console.log("CLOSED"); }`,
+      `if (mode === "exit") process.exit(3);`,
+      `if (mode === "close") { await Promise.all([c.close(), c.close()]); await c.close(); console.log("CLOSED"); }`,
+      `else if (mode === "closing") { c.close(); process.kill(process.pid, "SIGTERM"); setInterval(() => {}, 1000); }`,
+      `else if (mode === "rmfail") {`,
+      `  const locked = join(c.profile, "locked");`,
+      `  mkdirSync(locked); writeFileSync(join(locked, "f"), "x"); chmodSync(locked, 0o500);`,
+      `  const r = await c.close().then(() => "resolved", (e) => "rejected " + e.code);`,
+      `  console.log("CLOSE", r, existsSync(c.profile));`,
+      `  chmodSync(locked, 0o700);`,
+      `}`,
       `else setInterval(() => {}, 1000);`,
     ].join("\n"));
     const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
     const pause = (ms) => new Promise((r) => setTimeout(r, ms));
-    /** @param {string} mode @param {NodeJS.Signals} [signal] */
-    const launchRun = async (mode, signal) => {
-      const notes = join(dir, `launch-${mode}-${signal ?? ""}`);
+    /** @param {string} mode @param {{ signal?: NodeJS.Signals, group?: boolean, env?: Record<string, string> }} [o] */
+    const launchRun = async (mode, { signal, group = false, env = {} } = {}) => {
+      const notes = join(dir, `launch-${mode}-${signal ?? ""}${group ? "-group" : ""}`);
       mkdirSync(notes);
-      const child = spawn(process.execPath, [driver, mode], { stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, CHROME: fakeChrome, TMPDIR: notes, SB_LAUNCH_NOTES: notes } });
+      const child = spawn(process.execPath, [driver, mode], { detached: group, stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, CHROME: fakeChrome, SB_LAUNCH_NOTES: notes, ...env } });
       let out = "";
       child.stdout.on("data", (d) => { out += d; });
       child.stderr.on("data", (d) => { out += d; });
@@ -368,25 +386,45 @@ try {
       for (const t = Date.now(); !out.includes("READY") && child.exitCode === null && Date.now() - t < 20000; ) await pause(20);
       let info = null;
       try { info = JSON.parse(readFileSync(join(notes, "fake.json"), "utf8")); } catch {}
-      if (signal) child.kill(signal);
+      if (group && child.pid) try { process.kill(-child.pid, "SIGKILL"); } catch {}
+      else if (signal) child.kill(signal);
       const end = await Promise.race([exited, pause(20000).then(() => { child.kill("SIGKILL"); return "timeout"; })]);
       const pids = info ? [info.pid, info.helper] : [];
       for (const t = Date.now(); pids.some(alive) && Date.now() - t < 3000; ) await pause(50);
       const left = pids.filter(alive);
       for (const pid of left) try { process.kill(pid, "SIGKILL"); } catch {}
-      return { end, out: out.slice(-400), started: Boolean(info), left, profileLeft: info ? existsSync(info.profile) : null };
+      const profileLeft = info ? existsSync(info.profile) : null;
+      // (a profile left behind, as the group SIGKILL leaves one: removed here, never kept)
+      if (profileLeft) rmSync(info.profile, { recursive: true, force: true });
+      return { end, out: out.slice(-400), started: Boolean(info), left, profileLeft };
     };
+    /** @param {unknown} end @param {number} code */
+    const exitedWith = (end, code) => typeof end === "object" && end !== null && /** @type {{ code: number }} */ (end).code === code;
     for (const [signal, code] of /** @type {const} */ ([["SIGTERM", 143], ["SIGINT", 130], ["SIGHUP", 129]])) {
-      const r = await launchRun("signal", signal);
-      check(r.started && typeof r.end === "object" && r.end.code === code && r.left.length === 0 && r.profileLeft === false,
-        `launchChrome: on ${signal} its Chrome and that Chrome's process group end, the profile is removed, and the test exits ${code}`, r);
+      const r = await launchRun("signal", { signal });
+      check(r.started && exitedWith(r.end, code) && r.left.length === 0 && r.profileLeft === false,
+        `launchChrome: on ${signal} its Chrome and that Chrome's helpers end, the profile is removed, and the test exits ${code}`, r);
     }
     const ex = await launchRun("exit");
-    check(ex.started && typeof ex.end === "object" && ex.end.code === 3 && ex.left.length === 0 && ex.profileLeft === false,
+    check(ex.started && exitedWith(ex.end, 3) && ex.left.length === 0 && ex.profileLeft === false,
       "launchChrome: a test that exits without close() still ends its Chrome and removes the profile", ex);
     const cl = await launchRun("close");
-    check(cl.started && typeof cl.end === "object" && cl.end.code === 0 && cl.out.includes("CLOSED") && cl.left.length === 0 && cl.profileLeft === false,
-      "launchChrome: close() (called three times) ends the process group and removes the profile", cl);
+    check(cl.started && exitedWith(cl.end, 0) && cl.out.includes("CLOSED") && cl.left.length === 0 && cl.profileLeft === false,
+      "launchChrome: close() (called three times) ends Chrome and its helpers and removes the profile", cl);
+    const during = await launchRun("closing");
+    check(during.started && exitedWith(during.end, 143) && during.left.length === 0 && during.profileLeft === false,
+      "launchChrome: a SIGTERM while close() is still running ends Chrome and removes the profile (exit 143)", during);
+    const grp = await launchRun("signal", { group: true });
+    check(grp.started && typeof grp.end === "object" && grp.left.length === 0,
+      "launchChrome: a SIGKILL to the test's whole process group (no handler runs) ends its Chrome too: Chrome stays in that group", grp);
+    const bad = await launchRun("badchrome", { env: { CHROME: "" } });
+    check(/THREW ERR_INVALID_ARG_VALUE \[\]/.test(bad.out),
+      "launchChrome: a launch that throws at once (CHROME empty) removes the profile it made", bad);
+    if (process.getuid?.() !== 0) {
+      const rm = await launchRun("rmfail");
+      check(rm.started && exitedWith(rm.end, 0) && /CLOSE rejected EACCES true/.test(rm.out) && rm.left.length === 0 && rm.profileLeft === false,
+        "launchChrome: close() rejects when the profile can't be removed (EACCES), and the exit still ends Chrome and removes it", rm);
+    }
   }
 } finally {
   rmSync(dir, { recursive: true, force: true });
