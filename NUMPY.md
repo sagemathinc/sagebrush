@@ -41,11 +41,12 @@ pass, and CI runs them.
   NumPy's iterator visits the array, so they agree to the last bit for a
   transposed, F-ordered, strided or reversed array too
   (`numpy-tests/test_reduce_order.py`). `mean`, `var` and `std` follow
-  NumPy's formulas. One gap remains: an operation's result (`a + 1`,
-  `astype`) is laid out in C order, where NumPy keeps an F-ordered or
-  transposed input's layout, so a reduction of such a result (a sum, a
-  mean, or `var` and `std` of it) can differ from NumPy's in the last bits;
-  `var` and `std` of the input itself agree.
+  NumPy's formulas. On ndarray inputs, `np.copy`, `np.array`, `np.asarray`
+  and `astype` keep memory order by default. Arithmetic such as `a + 1` can
+  still produce a C-ordered result where NumPy keeps an F-ordered or
+  transposed input's layout. A reduction of that result (a sum, mean, `var`
+  or `std`) can then differ from NumPy's in the last bits. `var` and `std` of
+  the input itself agree.
 - **Random:** NumPy's exact streams.
   - `np.random.seed` and `RandomState`: MT19937 with NumPy's legacy seeding,
     53-bit doubles, polar-method normals, masked-rejection integers, and

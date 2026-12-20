@@ -173,6 +173,56 @@ check("signed overflow", lambda: np.full(1, 2**63, dtype="q").tolist())
 check("unsigned overflow", lambda: np.full(1, 2**64, dtype="Q").tolist())
 
 
+# A write distinguishes a genuine copy from a view even when values agree.
+def clipped(make, flag):
+    a = np.array([-1, 2])
+    b = make(a, copy=flag(a))
+    b[b < 0] = 0
+    return a.tolist(), b.tolist()
+
+
+def written(a, b):
+    before = b.ravel(order="K").tolist()
+    b[(0,) * b.ndim] = 9
+    return before, b is a, b.dtype.char, b.strides, b.flags.c_contiguous, b.tolist(), a.tolist()
+
+
+def contiguous(make):
+    a = np.arange(6)
+    return written(a, make(a[::2], copy=None, order="C"))
+
+
+for make in (np.array, np.asarray):
+    for label, flag in (("any", lambda a: np.any(a < 0)), ("bool", lambda a: np.bool_(True)),
+                        ("one", lambda a: 1), ("truthy", lambda a: [1]), ("false", lambda a: np.bool_(False))):
+        check((make.__name__, label), lambda: clipped(make, flag))
+    check((make.__name__, "contiguous"), lambda: contiguous(make))
+    for dt in (int, "U1", object):
+        a = np.arange(6).astype(dt).reshape(2, 3).T
+        check((make.__name__, "transpose"), lambda: written(a, make(a, copy=True)))
+        check((make.__name__, "F"), lambda: written(a.T, make(a.T, copy=True, order="F")))
+        check((make.__name__, "no copy C"), lambda: written(a, make(a, copy=False, order="C")))
+    a = np.arange(24).reshape(2, 3, 4).transpose(1, 2, 0)[:, ::-2]
+    check((make.__name__, "strided K"), lambda: written(a, make(a, copy=True)))
+    check((make.__name__, "no copy cast"), lambda: written(a, make(a, dtype=float, copy=False)))
+
+a = np.arange(6).reshape(2, 3).T
+check("copy K", lambda: written(a, np.copy(a, order="k")))
+for dt in (object, int, "U2", np.int32):
+    a = np.array(["1", "2"], dt)
+    check("astype class", lambda: written(a, a.astype(np.dtypes.Int32DType, copy=False)))
+    a = np.array(["1", "2"], dt)
+    check("constructor class", lambda: written(a, np.asarray(a, dtype=np.dtypes.Int32DType)))
+for dt in ("U1", object):
+    a = np.ones(3, dt)
+    check("same dtype view", lambda: written(a, a.view(a.dtype)))
+a = np.ones(3, "U1")
+check("unsized str", lambda: written(a, a.astype(str, copy=False)))
+for op in (np.fmax, np.fmin):
+    a = np.array([1, -3, 2**60], "q")
+    check(op.__name__, lambda: written(a, op(a, a[::-1], dtype=np.int64)))
+
+
 class Failed:
     def __getitem__(self, i):
         raise ValueError("no items")

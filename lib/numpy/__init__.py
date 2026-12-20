@@ -962,12 +962,22 @@ def can_cast(from_, to, casting="safe"):
 
 # ------------------------------------------------------------------ creation
 
+def _array_dtype(dt):
+    # A DType class requests its descriptor, not np.dtype(cls) (object).
+    # For conversions the string width comes from the data.
+    if isinstance(dt, type) and issubclass(dt, _dtype_of):
+        return _dtype_of("U") if dt is type(_dtype_of("U")) else _creation_dtype(dt)
+    return dt
+
+
 def array(object, dtype=None, *, copy=True, order="K", subok=False, ndmin=0, like=None):
-    return _np.array(object, dtype, copy, ndmin)
+    return _np.array(object, _array_dtype(dtype), copy, ndmin, _creation_order(order, "K"))
 
 
 def asarray(a, dtype=None, order=None, *, copy=None, like=None):
-    return _np.asarray(a, dtype, copy)
+    if dtype is None and order is None:
+        return _np.asarray(a, None, copy)
+    return _np.asarray(a, _array_dtype(dtype), copy, _creation_order(order, "K"))
 
 
 asanyarray = asarray
@@ -1032,7 +1042,7 @@ def asfortranarray(a, dtype=None, *, like=None):
 
 
 def copy(a, order="K", subok=False):
-    return _np.copy(a, order)
+    return _np.copy(a, _creation_order(order, "K"))
 
 
 def _shape(shape):
@@ -7682,11 +7692,14 @@ def spacing(x, *args, out=_NoValue, **kw):
 # ------------------------------------------------------------------ ndarray methods with keyword arguments
 
 def _m_astype(self, dtype, order="K", casting="unsafe", subok=True, copy=True):
-    if not copy and self.dtype == _dtype_of(dtype):
-        o = _creation_order(order, "K")
-        if o == "K" or (o in ("A", "C") and self.flags.c_contiguous) or (o in ("A", "F") and self.flags.f_contiguous):
-            return self
-    return _np.astype(self, dtype, order)
+    dtype = _array_dtype(dtype)
+    o = _creation_order(order, "K")
+    if not copy:
+        dtype = _dtype_of(dtype)
+        if self.dtype == dtype or (self.dtype.kind == dtype.kind == "U" and not dtype.itemsize):
+            if o == "K" or (o in ("A", "C") and self.flags.c_contiguous) or (o in ("A", "F") and self.flags.f_contiguous):
+                return self
+    return _np.astype(self, dtype, o)
 
 
 def _m_sort(self, axis=-1, kind=None, order=None, *, stable=None):
