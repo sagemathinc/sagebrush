@@ -218,3 +218,47 @@ for f in [A.basis().list, Z.basis().keys, lambda: repr(Z.basis()), Z.gens, lambd
     ...Array(5).fill("SagebrushMemoryError"),
   ]);
 });
+
+test("distinct symmetric actions, center generators and permutation coercion (Sage 10.10)", () => {
+  const out = sage(`
+G = SymmetricGroup(0)
+H = SymmetricGroup(1)
+A = G.algebra(QQ)
+B = H.algebra(QQ)
+print((A is B, A, B, A.group() is G, B.group() is H))
+G = CyclicPermutationGroup(3)
+H = SymmetricGroup(3)
+A = G.algebra(QQ)
+x = A.gen()
+h = H('(1,2,3)')
+print((A(h), A(h)==x, x==h, h==x))
+for f in [lambda: x*h, lambda: h*x, lambda: h+x, lambda: x-h]:
+    try:
+        print(f())
+    except TypeError as exc:
+        print(type(exc).__name__)
+A = H.algebra(QQ)
+x = A.gen()
+h = G('(1,2,3)')
+print((x==h, x*h))
+Z = A.center()
+print((Z.algebra_generators(), Z.algebra_generators() is Z.basis()))
+print((A([2,1,3]), A([(1,2)]), A.gen(1).coefficient([2,1])))
+for f in [lambda: A.monomial([2,1,3]), lambda: A.sum_of_terms([([2,1,3],2)]),
+          lambda: A([[1,2]]), lambda: A([2,1,3,4]), lambda: A(SymmetricGroup(4)('(1,2)')),
+          lambda: A.one().coefficient([[1,2]])]:
+    try:
+        print(f())
+    except (TypeError, AssertionError) as exc:
+        print(type(exc).__name__)
+`);
+  assert.deepEqual(out.trim().split("\n"), [
+    "(False, Symmetric group algebra of order 0 over Rational Field, Symmetric group algebra of order 1 over Rational Field, True, True)",
+    "((1,2,3), True, False, False)",
+    "TypeError", "TypeError", "TypeError", "TypeError",
+    "(True, (1,3,2))",
+    "(Finite family {0: B[0], 1: B[1], 2: B[2]}, True)",
+    "((1,2), (1,2), 1)",
+    "TypeError", "TypeError", "TypeError", "TypeError", "AssertionError", "AssertionError",
+  ]);
+});

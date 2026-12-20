@@ -34,7 +34,8 @@ def GroupAlgebra(G, R=ZZ):
         raise NotImplementedError("unsupported coefficient ring")
     # Symmetric group algebras are distinct even when the underlying
     # permutation group is equal to an explicitly generated one.
-    key = (isinstance(G, SymmetricGroup), G, R)
+    # Equality of permutation groups also ignores fixed points (S0 == S1).
+    key = (G._n if isinstance(G, SymmetricGroup) else None, G, R)
     A = _parents.get(key)
     if A is None:
         A = _Algebra(G, R)
@@ -265,8 +266,19 @@ class _Algebra:
         return self.sum_of_terms([(g, 1)] + [(h, i+1) for i, h in enumerate(keys)])
 
     def _key(self, x):
-        if isinstance(x, PermutationGroupElement) and x.parent() is self._G:
-            return x
+        if not isinstance(x, PermutationGroupElement):
+            raise TypeError("expected a group element as basis key")
+        return self._permutation(x)
+
+    def _permutation(self, x):
+        if isinstance(x, PermutationGroupElement):
+            if x.parent() is self._G:
+                return x
+        elif isinstance(x, (list, tuple)) and x:
+            if isinstance(x[0], list):
+                raise TypeError("use tuples for cycles")
+            if isinstance(x, list) and not isinstance(x[0], tuple) and len(x) > self._G._n:
+                raise TypeError("too many permutation images")
         try:
             return self._G(x)
         except (AssertionError, ValueError, TypeError) as e:
@@ -294,7 +306,9 @@ class _Algebra:
             self._scalar(A.base_ring()(1))
             return self.sum_of_terms(x)
         if isinstance(x, (PermutationGroupElement, list, tuple, str)):
-            return self.monomial(x)
+            if isinstance(x, PermutationGroupElement) and len(x._im) > self._G._n:
+                raise AssertionError("permutation domain exceeds the group domain")
+            return self.monomial(self._permutation(x))
         if x is None or isinstance(x, dict) and not x:
             return self.one()
         try:
@@ -403,10 +417,12 @@ class _Element:
         return self._data.get(g, self._A.base_ring()(0))
 
     def coefficient(self, g):
-        if (g is None or isinstance(g, int) and g in (0, 1)) and not isinstance(self._A, _Center):
-            g = self._A.one_basis()
         try:
-            return self[self._A._key(g)]
+            if isinstance(self._A, _Center):
+                return self[self._A._key(g)]
+            if g is None or isinstance(g, int) and g in (0, 1):
+                g = self._A.one_basis()
+            return self[self._A._permutation(g)]
         except TypeError as e:
             raise AssertionError("invalid basis key") from e
 
@@ -442,6 +458,9 @@ class _Element:
         if isinstance(other, PermutationGroupElement):
             if isinstance(self._A, _Center):
                 return self.lift()._pair(other)
+            H = other.parent()
+            if H is not None and H is not self._A.group() and not H.is_subgroup(self._A.group()):
+                raise TypeError("no canonical coercion from this permutation group")
             return self, self._A.monomial(other)
         if not isinstance(other, _Element):
             if isinstance(self._A, _Center):
@@ -690,7 +709,7 @@ class _Center(_Algebra):
         return self.gens()
 
     def algebra_generators(self):
-        return _Family(self, self.gens())
+        return self.basis()
 
     def retract(self, x):
         x = self._ambient(x)

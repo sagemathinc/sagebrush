@@ -9,6 +9,11 @@
   "owner": "permutation groups",
   "reason": "Only finite permutation groups over integers, rationals, prime fields and the default real and complex fields"
  },
+ "lib/_sage_group_algebra.py :: _Algebra.__call__ :: raise AssertionError(\"permutation domain exceeds the group domain\") #0": {
+  "class": "none",
+  "owner": "permutation groups",
+  "reason": "Checks compatibility of permutation domains for an explicit symmetric group algebra conversion, independent of input size or resource budgets."
+ },
  "lib/_sage_group_algebra.py :: _guard :: if need > limit: #0": {
   "class": "2",
   "disposition": {
