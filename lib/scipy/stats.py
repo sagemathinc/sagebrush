@@ -68,7 +68,8 @@ def _ibeta_root(a, b, p):
 
 def _flat(*arrays, first_dtype=float):
     """Broadcast and flatten for the computation's masks, keeping complex observations."""
-    b = np.broadcast_arrays(*[np.asarray(a, dtype=float if i else first_dtype) for i, a in enumerate(arrays)])
+    b = np.broadcast_arrays(*[np.asarray(float(a) if isinstance(a, np.integer) else a, dtype=float if i else first_dtype)
+                              for i, a in enumerate(arrays)])
     return b[0].shape, [np.array(x).reshape(-1) for x in b]
 
 

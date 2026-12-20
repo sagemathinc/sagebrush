@@ -55,7 +55,12 @@ def scalar_arithmetic(op, *args):
     indices = np.broadcast_arrays(*[np.arange(a.size).reshape(a.shape) for a in arrays])
     out = np.empty(indices[0].shape)
     for i, row in enumerate(zip(*(idx.flat for idx in indices))):
-        out.flat[i] = float(op(*(scalar(a.flat[j]) for a, j in zip(arrays, row))))
+        values = [scalar(a.flat[j]) for a, j in zip(arrays, row)]
+        # Mixed real arithmetic promotes the integers first. Convert directly
+        # without materializing the wide integer in a native array.
+        if any(isinstance(v, (float, np.floating)) for v in values):
+            values = [float(v) for v in values]
+        out.flat[i] = float(op(*values))
     return out
 
 

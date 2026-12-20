@@ -398,6 +398,8 @@ print("integer endpoint", int(u.ppf(1, loc=big + 1)) - big)
 check("center integers", logistic.cdf(big + 1, loc=big), 1e-15)
 check("center scalars", logistic.cdf(np.int64(big + 2), loc=np.int64(big + 1)), 1e-15)
 error(lambda: logistic.cdf(2**64))
+print("mixed centering", logistic.cdf(big + 1, loc=float(big)), logistic.cdf(float(big), loc=big + 1))
+print("wide normal location", stats.norm.ppf(.5, loc=np.int64(big + 1)), stats.norm.ppf([0, 1], loc=big + 1))
 check("center broadcast", stats.norm.pdf([[big + 1], [big + 3]], loc=[big, big + 1]), 1e-14)
 check("center discrete", stats.binom.pmf(big + 1, 2, .25, loc=big), 1e-14)
 logistic.badvalue = -1
