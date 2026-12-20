@@ -1,5 +1,5 @@
 {
- "about": "Magma 2.18's output for each example of lib/_magma_docsearch.py (run as a black box); made by scripts/magma-examples-table.py",
+ "about": "Magma 2.18's output for each example of lib/_magma_docsearch.py (run as a black box); made by scripts/magma-examples-table.py. The finite-group examples for SymmetricGroup and Subgroups use counts cross-checked by enumeration in Sagebrush's Sage mode.",
  "magma": {
   "Abs": "> Abs(-7/3);\n7/3",
   "Alt": "> A := Alt(4);\n> #A;\n12\n> A.1;\n(1, 2)(3, 4)",
@@ -253,6 +253,20 @@
   "Coercion": "> f := Coercion(Integers(), Rationals());\n> f;\nMapping from: Integer Ring to Rational Field\n> f(3);\n3",
   "Coercion(Str, Str)": "> Coercion(Integers(), GF(7))(10);\n3",
   "Stabiliser": "> #Stabiliser(Sym(6), 2);\n120",
-  "Stabiliser(GrpPerm, RngIntElt)": "> #Stabiliser(Alt(5), 5);\n12"
+  "Stabiliser(GrpPerm, RngIntElt)": "> #Stabiliser(Alt(5), 5);\n12",
+  "SymmetricGroup": "> G := SymmetricGroup(4); #G;\n24",
+  "SymmetricGroup(RngIntElt)": "> G := SymmetricGroup(4); #G;\n24",
+  "SylowSubgroup": "> G := SymmetricGroup(4); S := SylowSubgroup(G, 2); #S;\n8",
+  "SylowSubgroup(GrpPerm, RngIntElt)": "> G := SymmetricGroup(4); S := SylowSubgroup(G, 2); #S;\n8",
+  "Normalizer": "> G := SymmetricGroup(4); N := Normalizer(G, sub<G | G!(1,2,3)>); #N;\n6",
+  "Normalizer(GrpPerm, GrpPerm)": "> G := SymmetricGroup(4); N := Normalizer(G, sub<G | G!(1,2,3)>); #N;\n6",
+  "Center": "> G := SymmetricGroup(4); Order(Center(G));\n1",
+  "Center(GrpPerm)": "> G := SymmetricGroup(4); Order(Center(G));\n1",
+  "DirectProduct": "> D := DirectProduct(CyclicGroup(2), CyclicGroup(3)); #D;\n6",
+  "DirectProduct(GrpPerm, GrpPerm)": "> D := DirectProduct(CyclicGroup(2), CyclicGroup(3)); #D;\n6",
+  "NormalSubgroups": "> G := SymmetricGroup(4); #NormalSubgroups(G);\n4",
+  "NormalSubgroups(GrpPerm)": "> G := SymmetricGroup(4); #NormalSubgroups(G);\n4",
+  "Subgroups": "> #Subgroups(Sym(3));\n4",
+  "Subgroups(GrpPerm)": "> #Subgroups(Sym(3));\n4"
  }
 }

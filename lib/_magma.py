@@ -10751,11 +10751,11 @@ def Sqrt(x):
 # calls being made, innermost last: an argument's call has returned before
 # its caller's is entered, so a nested or repeated call is told apart.
 _CALL_POS_NAMES = frozenset((
-    "Alt ChangeRing CharacteristicPolynomial Coercion ConjugacyClasses CyclicGroup DefiningPolynomial Derivative DerivedSubgroup Embed "
+    "Alt Center ChangeRing CharacteristicPolynomial Coercion ConjugacyClasses CyclicGroup DefiningPolynomial Derivative DerivedSubgroup DirectProduct Embed "
     "FiniteField GF GaloisField Generator Identity Insert Integral IsAbelian IsSolvable IsSubfield IsTransitive MinimalPolynomial Ngens Norm "
     "NthPrime PrimesInInterval PrimesUpTo "
-    "Index Normalise Normalize Numerator Orbit Orbits PrimeField Rank Root Roots RootsInSplittingField Solution SquarefreeFactorization "
-    "Stabiliser Stabilizer Submatrix Subsets Sym Trace Vector Resultant Xgcd XGCD ExtendedGreatestCommonDivisor Valuation Determinant Factorization Factorisation Matrix Divisors "
+    "Index Normalise Normalize Normalizer NormalSubgroups Numerator Orbit Orbits PrimeField Rank Root Roots RootsInSplittingField Solution SquarefreeFactorization "
+    "Stabiliser Stabilizer Submatrix Subsets Subgroups SylowSubgroup Sym SymmetricGroup Trace Vector Resultant Xgcd XGCD ExtendedGreatestCommonDivisor Valuation Determinant Factorization Factorisation Matrix Divisors "
     "ModularSymbols Newforms Polynomial PolynomialRing RSpace DihedralGroup Evaluate NumberField"
     " MaximalOrder Signature IntegralBasis ClassNumber ClassGroup UnitGroup Regulator UnitRank Decomposition").split())
 _CALLPOS = []
@@ -15881,6 +15881,7 @@ class _MPerm:
 _unimplemented_signature("Sym", "SetEnum", ret="GrpPerm")
 
 
+@_signature("SymmetricGroup", "RngIntElt", ret="GrpPerm")
 @_signature("Sym", "RngIntElt", ret="GrpPerm")
 def _sym(n):
     """The symmetric group on 1 .. n."""
@@ -16187,6 +16188,40 @@ def _is_solvable(G):
 def _derived_subgroup(G):
     """The commutator subgroup (its generators Sagebrush's own)."""
     return _groups().derived_subgroup(G)
+
+
+@_signature("DirectProduct", "GrpPerm", "GrpPerm", ret="GrpPerm")
+def _direct_product(G, H):
+    return _groups().direct_product(G, H)
+
+
+@_signature("Center", "GrpPerm", ret="GrpPerm")
+def _center(G):
+    return _groups()._SmallGroup(G).center()
+
+
+@_signature("Normalizer", "GrpPerm", "GrpPerm", ret="GrpPerm")
+def _normalizer(G, H):
+    if G.n != H.n:
+        raise MagmaError("Normalizer for different degrees is not supported yet", "'Normalizer'")
+    return _groups()._SmallGroup(G).normalizer(H)
+
+
+@_signature("SylowSubgroup", "GrpPerm", "RngIntElt", ret="GrpPerm")
+def _sylow_subgroup(G, p):
+    if p < 2 or not IsPrime(p):
+        raise MagmaError("SylowSubgroup for a nonprime is not supported yet", "'SylowSubgroup'")
+    return _groups()._SmallGroup(G).sylow(p)
+
+
+@_signature("NormalSubgroups", "GrpPerm", ret="SeqEnum")
+def _normal_subgroups(G):
+    return _groups()._SmallGroup(G).subgroups(True)
+
+
+@_signature("Subgroups", "GrpPerm", ret="SeqEnum")
+def _subgroups(G):
+    return _groups()._SmallGroup(G).subgroups(False)
 
 
 @_signature("Ngens", "GrpPerm", ret="RngIntElt")
