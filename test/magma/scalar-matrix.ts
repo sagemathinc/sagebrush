@@ -121,3 +121,39 @@ test("scalar promotion checks the total dense entries before materializing matri
   assert.equal(out.match(/A collection of more than \d+ elements/g)?.length, 2, out);
   assert.match(out, /continued $/);
 });
+
+test("Magma 2.18-5 preserves matrix universes, multiplicities and comparison lengths", () => {
+  const out = session([
+    "I:=Matrix([[1]]); 1 in Seqset([1,I]);",
+    "M:={*1,I*}; N:={*I,I*}; print M eq N, #{M,N}, {M} eq {N};",
+    "A:=Matrix(Integers(),32,32,[0:i in [1..1024]]); [A] eq [i:i in [1..1000]];",
+    "print {1..1} eq {I}, Seqset([1]) eq {I}, {1} eq {I};",
+    "[1..1] eq [Matrix(GF(3),[[1]])];",
+    "F:=GF(3); J:=Matrix(F,[[1]]); #{1,F!1,J}; #{1,J,F!1};",
+    "K:=Include({@1,J@}[[]],4); print Type(K[1]), 4 in K;",
+    "Multiplicity({*J,J*},1);",
+  ]);
+  assert.equal(out, "true\nfalse 2 false\nfalse\ntrue true true\ntrue\n1\n1\nAlgMatElt true\n2\n");
+});
+
+test("matrix collection comparisons handle other orders, integer results and collisions modulo p", () => {
+  const out = session([
+    "F:=GF(3); J:=Matrix(F,[[1]]);",
+    "print #{F!1,J,1}, #{F!1,1,J}, #{J,1,F!1}, #{J,F!1,1};",
+    "print [J] eq [1..1], Divisors(1) eq [J], {J} eq Seqset([4]), {J} eq {1,4};",
+    "print 4 in Seqset([J]), F!1 in {J}, Multiplicity({*J,J*},4), Multiplicity({*J,J*},2);",
+    "print #{ {*1,2,1*}, {*2,1,2*}, {*2,1,1*} };",
+  ]);
+  assert.equal(out, "1 1 1 1\ntrue true true true\ntrue true 2 0\n2\n");
+});
+
+test("multiset hashes use the same counted keys as nested sets", () => {
+  const py = [
+    "import _magma as m",
+    "for s in (m._mset([1]), m._mset([1,1]), m._mset([1,2,1])):",
+    "    print(hash(s) == hash(m._key(s)))",
+  ].join("\n");
+  const r = spawnSync(process.execPath, [CLI, "-c", py], { encoding: "utf8", timeout: WALL(60000) });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(r.stdout, "True\nTrue\nTrue\n");
+});
