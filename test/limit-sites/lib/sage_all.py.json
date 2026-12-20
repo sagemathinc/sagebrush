@@ -54,6 +54,11 @@
   "owner": "real/rational arithmetic",
   "row": "inv-15"
  },
+ "lib/sage_all.py ::  :: desolve_rk4, piecewise, taylor, limit, #0": {
+  "class": "none",
+  "owner": "Sage symbolic ring",
+  "reason": "Import of the symbolic limit function."
+ },
  "lib/sage_all.py :: Primes.__getitem__ :: raise NotImplementedError(\"Primes()[a:b] needs 0 <= a <= b (a finite slice)\") #0": {
   "class": "coverage",
   "owner": "Sage kernel",

@@ -14,6 +14,11 @@
   "owner": "Sage kernel",
   "reason": "the closed-form strategy's cutoff (symbolic_sum's direct-sum bound, 2000 prefix terms of shifts in all): past it the exact unevaluated sum is returned; not an error, a truncation or a limit on what can be represented (ruling LIMIT-1, #781)"
  },
+ "lib/_sage_expr.py :: Expression._maxima_ :: def _maxima_(self): #0": {
+  "class": "none",
+  "owner": "Sage symbolic ring",
+  "reason": "The name identifies a symbolic interface."
+ },
  "lib/_sage_expr.py :: Expression._rel :: except NotImplementedError: #0": {
   "class": "none",
   "owner": "Sage symbolic ring",
@@ -48,6 +53,11 @@
   "class": "none",
   "owner": "visualization/display",
   "reason": "records the display depth of a _latex_ being run, so its own latex() calls are not charged twice (the limit is _display_budget's, class 1)"
+ },
+ "lib/_sage_expr.py :: _LogArc.ev :: raise NotImplementedError(\"logarc currently supports arcsinh\") #0": {
+  "class": "coverage",
+  "owner": "Sage symbolic ring",
+  "reason": "Only the arcsinh logarithmic identity is supported."
  },
  "lib/_sage_expr.py :: _SymbolicRing.__call__ :: raise NotImplementedError(\"%r, an algebraic number that is not rational or a Gaussian rational, \" #0": {
   "class": "coverage",
@@ -283,6 +293,11 @@
   "owner": "Sage-mode symbolic sums",
   "reason": "a sum from -oo is refused as Sage refuses it (Maxima asks for the summand's sign), and its doctest: an unsupported question, not a cap"
  },
+ "lib/_sage_expr.py :: desolve :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "Sage symbolic ring",
+  "reason": "Retry a separable equation after extracting a positive scale factor."
+ },
  "lib/_sage_expr.py :: inverse_laplace :: except NotImplementedError: #0": {
   "class": "none",
   "owner": "Sage kernel",
@@ -292,6 +307,11 @@
   "class": "none",
   "owner": "Sage kernel",
   "reason": "catches the internal no-rule signal (or partial_fraction's refusal) to fall back to the unevaluated form or the per-term path; it refuses nothing"
+ },
+ "lib/_sage_expr.py :: piecewise :: raise NotImplementedError(\"piecewise supports open intervals given as pairs\") #0": {
+  "class": "coverage",
+  "owner": "Sage symbolic ring",
+  "reason": "The supported domains are disjoint open intervals."
  },
  "lib/_sage_expr.py :: solve :: - algorithm='maxima': Sage's default answer, principal solutions (the #0": {
   "class": "none",

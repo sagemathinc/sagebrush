@@ -4,6 +4,11 @@
   "owner": "Sage graphics",
   "reason": "vmin/vmax are the colormap's range and xmin/xmax/ymin/ymax a figure's box (matrix_plot, its colorbar and integer ticks), not caps: nothing is refused"
  },
+ "lib/sage_plot_fields.py :: complex_plot :: raise NotImplementedError(\"complex_plot supports the standard color wheel without contours or tiles\") #0": {
+  "class": "coverage",
+  "owner": "Sage graphics",
+  "reason": "Only the standard color wheel is supported."
+ },
  "lib/sage_plot_fields.py :: matrix_plot :: \"subdivisions\": False, \"vmax\": None, \"vmin\": None} #0": {
   "class": "none",
   "owner": "Sage graphics",
