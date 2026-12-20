@@ -515,7 +515,7 @@ def _intrepr(name):
     return r
 
 
-_INT_NAMES = ("int8", "int16", "int32", "int64", "uint8", "uint16", "uint32", "uint64")
+_INT_NAMES = ("int8", "int16", "int32", "int64", "uint8", "uint16", "uint32", "uint64", "longlong", "ulonglong")
 _g = globals()
 
 
@@ -525,11 +525,11 @@ def _int_new(cls, value=0):
     # range checks; anything else as array creation makes it: the dtype's
     # range, its one conversion protocol, a sequence an array)
     if type(value) is int:
-        if value < -2**63 or value > (2**64 - 1 if cls.__name__ == "uint64" else 2**63 - 1):
+        if value < -2**63 or value > (2**64 - 1 if cls.__name__ in ("uint64", "ulonglong") else 2**63 - 1):
             # (the scalar's own conversion, before the dtype's bounds)
             raise OverflowError("Python int too large to convert to C long")
-        if cls.__name__ in ("int64", "uint64"):
-            if value < 0 and cls.__name__ == "uint64":
+        if cls.__name__ in ("int64", "uint64", "longlong", "ulonglong"):
+            if value < 0 and cls.__name__ in ("uint64", "ulonglong"):
                 raise OverflowError(f"Python integer {value} out of bounds for uint64")
             return int.__new__(cls, value)
     if isinstance(value, floating):
@@ -761,7 +761,8 @@ for _name in _INT_NAMES:
     _PLAIN[_g[_name]] = int
 for _name, _cls in (("float64", float64), ("float32", float32), ("complex128", complex128), ("bool", bool_),
                     ("int8", int8), ("int16", int16), ("int32", int32), ("int64", int64),
-                    ("uint8", uint8), ("uint16", uint16), ("uint32", uint32), ("uint64", uint64)):
+                    ("uint8", uint8), ("uint16", uint16), ("uint32", uint32), ("uint64", uint64),
+                    ("longlong", longlong), ("ulonglong", ulonglong)):
     _np.register_scalar(_name, _cls)
 _np.register_scalar("complex64", complex64)
 _np.register_str(str_)
@@ -845,7 +846,7 @@ def _c_double_to_int(r, name):
     return wrap(cvt(r, 64), 64, False)
 
 
-_INT_TYPES = {_g[_n]: _n for _n in _INT_NAMES}
+_INT_TYPES = {_g[_n]: _dtype_of(_g[_n]).name for _n in _INT_NAMES}
 for _cls in (float64, float32) + tuple(_INT_TYPES):
     _cls.__round__ = _scalar_round
 
@@ -854,7 +855,6 @@ single = float32
 int_ = intp = long = int64
 uint = uintp = uint64
 byte, ubyte, short, ushort, intc, uintc = int8, uint8, int16, uint16, int32, uint32
-longlong, ulonglong = int64, uint64
 cdouble = complex_ = complex128
 csingle = complex64
 
@@ -1031,12 +1031,10 @@ def _shape(shape):
     return shape if isinstance(shape, (tuple, list)) else (shape,)
 
 
-def _fortran(order):
-    """Whether a constructor's order (NumPy's checks: None is C, case is
-    ignored, a str or bytes, and only C or F makes a new array) asks for
-    Fortran order."""
+def _creation_order(order, default="C"):
+    """A constructor's order, case insensitive, with None taking its default."""
     if order is None:
-        return False
+        return default
     # (its own characters, not a subclass's methods: str's and bytes' own)
     if isinstance(order, bytes):
         o = bytes.decode(order, "latin-1")
@@ -1048,11 +1046,50 @@ def _fortran(order):
         name = f"numpy.{t.__name__}" if t.__module__ == "numpy" else t.__name__
         raise TypeError(f"order must be str, not {name}")
     o = str.upper(o)
+    if o not in ("C", "F", "A", "K"):
+        raise ValueError(f"order must be one of 'C', 'F', 'A', or 'K' (got {order!r})")
+    return o
+
+
+def _fortran(order):
+    o = _creation_order(order)
     if o in ("A", "K"):
         raise ValueError("only 'C' or 'F' order is permitted")
-    if o not in ("C", "F"):
-        raise ValueError(f"order must be one of 'C', 'F', 'A', or 'K' (got {order!r})")
     return o == "F"
+
+
+def _creation_dtype(dt):
+    # Array creation accepts a DType class as its default descriptor, even
+    # though np.dtype(the_class) gives object. StrDType needs a width.
+    if isinstance(dt, type) and issubclass(dt, _dtype_of):
+        if dt is _dtype_of:
+            raise TypeError("Cannot convert np.dtype into a dtype.")
+        return dt(1) if dt is type(_dtype_of("U")) else dt()
+    if isinstance(dt, ndarray):
+        raise TypeError("Cannot construct a dtype from an array")
+    if isinstance(dt, str):
+        dt = str.__str__(dt)
+    elif isinstance(dt, bytes):
+        try:
+            dt = bytes.decode(dt, "ascii")
+        except UnicodeDecodeError:
+            raise TypeError("data type not understood") from None
+    return _np.empty((0,), dt).dtype
+
+
+def _check_like(like):
+    if like is None:
+        return
+    from _pyjs_types import lookup
+    if lookup(type(like), "__array_function__")[0]:
+        raise NotImplementedError("__array_function__ (NEP 18) is not supported yet")
+    if not isinstance(like, ndarray):
+        raise TypeError("The `like` argument must be an array-like that implements the `__array_function__` protocol.")
+
+
+def _check_device(device):
+    if device is not None and not (isinstance(device, str) and str.__str__(device) == "cpu"):
+        raise ValueError(f'Device not understood. Only "cpu" is allowed, but received: {device}')
 
 
 def _as_fortran(a, dims):
@@ -1066,30 +1103,34 @@ def _as_fortran(a, dims):
     return _np._own(a.reshape(dims[::-1]).T, True)
 
 
-def _ordered(make, shape, dtype, order):
+def _ordered(make, shape, dtype, order, device, like=None):
     """make(dims, dtype) in the given order, with NumPy's checks in its
     order: the shape read (each dimension once), then the dtype, then the
     order, and only then the array made (a negative or too large shape)."""
     dims = _np.shape_dims(shape)
-    dtype = _np.empty((0,), dtype).dtype  # (read once, as NumPy does)
+    dtype = _creation_dtype(dtype)
     f = _fortran(order)
+    _check_device(device)
+    _check_like(like)
     a = make(dims, dtype)
     return _as_fortran(a, dims) if f else a
 
 
-def zeros(shape, dtype=float, order="C", *, like=None):
-    return _ordered(_np.zeros, shape, dtype, order)
+def zeros(shape, dtype=float, order="C", *, device=None, like=None):
+    return _ordered(_np.zeros, shape, dtype, order, device, like)
 
 
-def ones(shape, dtype=None, order="C", *, like=None):
-    return _ordered(_np.ones, shape, dtype, order)
+def ones(shape, dtype=None, order="C", *, device=None, like=None):
+    _check_like(like)
+    return _ordered(_np.ones, shape, dtype, order, device)
 
 
-def empty(shape, dtype=float, order="C", *, like=None):
-    return _ordered(_np.empty, shape, dtype, order)
+def empty(shape, dtype=float, order="C", *, device=None, like=None):
+    return _ordered(_np.empty, shape, dtype, order, device, like)
 
 
-def full(shape, fill_value, dtype=None, order="C", *, like=None):
+def full(shape, fill_value, dtype=None, order="C", *, device=None, like=None):
+    _check_like(like)
     given = dtype is not None
     if not given:
         # (NumPy reads the fill value first, and once, when it gives the
@@ -1101,8 +1142,9 @@ def full(shape, fill_value, dtype=None, order="C", *, like=None):
         if fill_value.ndim == 0 and dtype != object:
             fill_value = fill_value[()]
     dims = _np.shape_dims(shape)
-    dtype = _np.empty((0,), dtype).dtype  # (read once, as NumPy does)
+    dtype = _creation_dtype(dtype)
     f = _fortran(order)
+    _check_device(device)
     if given and isinstance(fill_value, (list, tuple)):
         # (a list fill with the dtype given: read as its own array first, as
         # NumPy's copyto does, then cast)
@@ -1137,28 +1179,45 @@ def full(shape, fill_value, dtype=None, order="C", *, like=None):
     return _np._own(filled(dims, v).T.copy().T, True)
 
 
-def zeros_like(a, dtype=None, order="K", subok=True, shape=None):
+def _new_like(make, a, dtype, order, shape, device, *args):
     a = asarray(a)
-    if (a.dtype if dtype is None else dtype) == complex64:
-        return _np.zeros(a.shape if shape is None else shape, a.dtype if dtype is None else dtype, a, order)
-    return zeros(a.shape if shape is None else shape, a.dtype if dtype is None else dtype)
+    dt = a.dtype if dtype is None else _creation_dtype(dtype)
+    order = _creation_order(order, "K")
+    dims = a.shape if shape is None else _np.shape_dims(shape)
+    _check_device(device)
+    if order == "K" and len(dims) != a.ndim:
+        order = "C"
+    if order == "A" or (order == "K" and (a.flags.c_contiguous or a.flags.f_contiguous)):
+        order = "F" if a.flags.f_contiguous and not a.flags.c_contiguous else "C"
+    if order != "K" or 0 in dims:
+        return make(dims, *args, dtype=dt, order="C" if order == "K" else order)
+
+    # Noncontiguous prototype, same rank: allocate once in decreasing absolute
+    # stride order, then put the axes back. A full_like fill follows the same
+    # permutation, with missing leading axes padded for broadcasting.
+    axes = sorted(range(a.ndim), key=lambda i: _builtins.abs(a.strides[i]), reverse=True)
+    if args and not isscalar(args[0]) and args[0] is not None:
+        v = asarray(args[0])
+        if v.ndim <= a.ndim:
+            args = (v.reshape((1,) * (a.ndim - v.ndim) + v.shape).transpose(axes),)
+    out = make(tuple(dims[i] for i in axes), *args, dtype=dt)
+    return _np._own(out.transpose(tuple(axes.index(i) for i in range(a.ndim))), True)
 
 
-def ones_like(a, dtype=None, order="K", subok=True, shape=None):
-    a = asarray(a)
-    if (a.dtype if dtype is None else dtype) == complex64:
-        return _np.ones(a.shape if shape is None else shape, a.dtype if dtype is None else dtype, a, order)
-    return ones(a.shape if shape is None else shape, a.dtype if dtype is None else dtype)
+def zeros_like(a, dtype=None, order="K", subok=True, shape=None, *, device=None):
+    return _new_like(zeros, a, dtype, order, shape, device)
 
 
-empty_like = zeros_like
+def ones_like(a, dtype=None, order="K", subok=True, shape=None, *, device=None):
+    return _new_like(ones, a, dtype, order, shape, device)
 
 
-def full_like(a, fill_value, dtype=None, order="K", subok=True, shape=None):
-    a = asarray(a)
-    if (a.dtype if dtype is None else dtype) == complex64:
-        return _np.full(a.shape if shape is None else shape, fill_value, a.dtype if dtype is None else dtype, a, order)
-    return full(a.shape if shape is None else shape, fill_value, a.dtype if dtype is None else dtype)
+def empty_like(prototype, dtype=None, order="K", subok=True, shape=None, *, device=None):
+    return _new_like(empty, prototype, dtype, order, shape, device)
+
+
+def full_like(a, fill_value, dtype=None, order="K", subok=True, shape=None, *, device=None):
+    return _new_like(full, a, dtype, order, shape, device, fill_value)
 
 
 def arange(start, stop=None, step=None, dtype=None, *, like=None):

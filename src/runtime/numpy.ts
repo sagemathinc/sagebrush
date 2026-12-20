@@ -62,6 +62,11 @@ def("uint8", "u", 1, "B", Uint8Array, 1);
 def("uint16", "u", 2, "H", Uint16Array, 2);
 def("uint32", "u", 4, "I", Uint32Array, 3);
 def("uint64", "u", 8, "L", Float64Array, 4);
+// The long long descriptors compare equal to the native 64-bit integers on LP64, but keep
+// their own type code, scalar type and DType class through allocation and views.
+D.longlong = new DType("int64", "i", 8, "q", Float64Array, 4);
+D.ulonglong = new DType("uint64", "u", 8, "Q", Float64Array, 4);
+const scalarName = (dt: DType) => dt === D.longlong ? "longlong" : dt === D.ulonglong ? "ulonglong" : dt.name;
 def("float32", "f", 4, "f", Float32Array, 3);
 def("float64", "f", 8, "d", Float64Array, 4);
 def("complex64", "c", 8, "F", Float32Array, 3);
@@ -105,14 +110,17 @@ function floatLoop(op: string, a: { arr: NDArray; weak: Weak | null }, b: { arr:
 }
 const ALIASES: Record<string, string> = Obj.table({
   bool: "bool", bool_: "bool", "?": "bool", b1: "bool",
+  b: "int8", h: "int16", i: "int32", n: "int64", p: "int64", q: "longlong",
+  H: "uint16", I: "uint32", L: "uint64", N: "uint64", P: "uint64", Q: "ulonglong",
+  ushort: "uint16", uintc: "uint32", ulong: "uint64", ulonglong: "ulonglong",
   int8: "int8", i1: "int8", byte: "int8", int16: "int16", i2: "int16", short: "int16", int32: "int32", i4: "int32", intc: "int32",
-  int64: "int64", i8: "int64", int: "int64", int_: "int64", intp: "int64", long: "int64", longlong: "int64", l: "int64", q: "int64",
+  int64: "int64", i8: "int64", int: "int64", int_: "int64", intp: "int64", long: "int64", longlong: "longlong", l: "int64",
   uint8: "uint8", u1: "uint8", ubyte: "uint8", B: "uint8", uint16: "uint16", u2: "uint16", uint32: "uint32", u4: "uint32", uint: "uint64",
   uint64: "uint64", u8: "uint64", uintp: "uint64", float16: "float16", half: "float16", f2: "float16", e: "float16",
   float32: "float32", f4: "float32", single: "float32", f: "float32", float64: "float64", f8: "float64", float: "float64", double: "float64", d: "float64",
-  float_: "float64", longdouble: "longdouble", float128: "longdouble", g: "longdouble", f16: "longdouble", clongdouble: "clongdouble",
+  longdouble: "longdouble", float128: "longdouble", g: "longdouble", f16: "longdouble", clongdouble: "clongdouble",
   complex256: "clongdouble", G: "clongdouble", c32: "clongdouble", complex64: "complex64", c8: "complex64", F: "complex64", csingle: "complex64",
-  complex128: "complex128", c16: "complex128", complex: "complex128", D: "complex128", cdouble: "complex128", complex_: "complex128",
+  complex128: "complex128", c16: "complex128", complex: "complex128", D: "complex128", cdouble: "complex128",
 });
 const RANGE: Record<string, [number, number]> = Obj.table({
   int8: [-128, 127], int16: [-32768, 32767], int32: [-2147483648, 2147483647], uint8: [0, 255], uint16: [0, 65535], uint32: [0, 4294967295],
@@ -1679,7 +1687,7 @@ export function fromPy(x: any, dtype: any = null, copyKw: any = undefined, strOK
 // ------------------------------------------------------------------ elements -> Python
 
 function pyScalarOf(dt: DType, data: any, p: number): any {
-  const ctor = scalarCtors[dt.name];
+  const ctor = scalarCtors[scalarName(dt)];
   // NumPy's float and int scalar types box the value like any float/int
   // subclass instance: construct them directly (much cheaper than a call)
   if (ctor !== undefined && !dt.cplx && ctor.$ctor !== undefined) {
@@ -1724,8 +1732,28 @@ function tooBig(shape: readonly (number | bigint)[], itemsize: number): void {
 // array), then the range; one integer, not a sequence, refused with NumPy's message where it isn't one)
 function shapeBig(s: any): bigint[] {
   if (s === null || s === undefined) raise(T.TypeError, "Use () not None as shape arguments");
-  // (a str is a sequence, of characters, each then no integer)
-  if (typeof s === "string") s = [...s];
+  // Sequence conversion precedes __index__, even on an int subclass. Collect only up to
+  // the existing dimension limit, including for a range or a user-defined sequence.
+  if (!Array.isArray(s) && !(s instanceof NDArray) && !(s instanceof Obj.PyDict)) {
+    const t = Obj.typeOf(s);
+    if (anyArray(s) ? s.ndim > 0 : Obj.lookupType(t, "__getitem__") !== undefined && !typeDtypes.has(t)) {
+      const items: any[] = [];
+      try {
+        // The fallback sequence iterator asks its source for a length hint.
+        if (Obj.lookupType(t, "__iter__") === undefined) O.lengthHint(s);
+        O.forEach(s, (x) => {
+          if (items.length === MAX_DIMS) tooManyDims(t === T.range ? O.len(s) : items.length + 1);
+          items.push(x);
+        });
+        s = items;
+      } catch (e) {
+        // If obtaining the sequence failed, try the scalar index below. A dimension
+        // error after successful conversion must still propagate.
+        if (items.length === MAX_DIMS || Obj.lookupType(t, "__index__") === undefined ||
+            !Obj.isinstance(e, T.Exception) || Obj.isinstance(e, T.MemoryError)) throw e;
+      }
+    }
+  }
   if (!Array.isArray(s) && !(s instanceof NDArray && s.ndim > 0)) {
     try {
       return [indexIntp(s)];
@@ -3518,7 +3546,7 @@ export function binary(op: string, x: any, y: any, out: NDArray | null = null, t
       const big = w.big ?? BigInt(w.v), dt = o.arr.dt;
       const beyond64 = big < I64MIN || big > I64MAX;
       const rg = RANGE[dt.name];
-      const outside = dt.kind !== "b" && (dt === D.uint64 ? big < 0n || big > U64MAX : rg ? big < BigInt(rg[0]) || big > BigInt(rg[1]) : beyond64);
+      const outside = dt.kind !== "b" && (dt.name === "uint64" ? big < 0n || big > U64MAX : rg ? big < BigInt(rg[0]) || big > BigInt(rg[1]) : beyond64);
       if (outside || (dt.kind === "b" && !beyond64 && w.inexact) || (dt.kind !== "b" && w.inexact)) return bigCompare(op, A, B, big);
     }
   }
@@ -3933,7 +3961,7 @@ function unaryRaw(op: string, x: any, call: ComplexLoop = {}): any {
   else if (spec.float && (a.dt.isInt || a.dt.kind === "b")) rt = floatFor(op, a.dt);
   else if (op === "reciprocal" && a.dt.kind === "b") rt = D.int8;
   else rt = a.dt;
-  if (spec.float && (a.dt === D.int64 || a.dt === D.uint64 || a.dt === D.int32 || a.dt === D.uint32)) rt = D.float64;
+  if (spec.float && a.dt.isInt && a.dt.itemsize >= 4) rt = D.float64;
   const out = empty(a.shape, rt);
   const od = out.data, ad = a.data;
   if (a.dt.cplx) {
@@ -4691,8 +4719,9 @@ function simdMinmax(a: NDArray, axes: number[] | null, isMax: boolean, fm: boole
   // (the axes in the iterator's order, innermost first, from the operand's strides and the mask's (a zero stride says
   // nothing, C order where they disagree))
   const perm = iterAxisOrder(nd, mask ? [st, mst] : [st]).filter((i) => R.includes(i) || K.includes(i));
-  // (a mask laid out otherwise than the operand: not modelled)
-  if (mask && iterAxisOrder(nd, [st]).filter((i) => R.includes(i) || K.includes(i)).join() !== perm.join()) return null;
+  // With axis=() the buffered loop below already walks both operands in perm order.
+  // A ones_like mask can determine that order on a broadcast axis (B74).
+  if (mask && ax.length && iterAxisOrder(nd, [st]).filter((i) => R.includes(i) || K.includes(i)).join() !== perm.join()) return null;
   const kmem = perm.filter((i) => K.includes(i));
   const oit = a.shape.map((_, i) => (K.includes(i) ? prod(kmem.slice(0, kmem.indexOf(i)).map((j) => a.shape[j])) : 0));
   if (!R.length && init === null) {
@@ -8123,11 +8152,12 @@ newBuiltinModule("_numpy", (m) => {
   Ty.getset(DT, "name", (d: DType) => d.name);
   Ty.getset(DT, "kind", (d: DType) => d.kind);
   Ty.getset(DT, "char", (d: DType) => d.char);
+  Ty.getset(DT, "byteorder", (d: DType | StrDType | ObjDType) => d.itemsize === 1 || d.kind === "O" ? "|" : "=");
   Ty.getset(DT, "itemsize", (d: DType) => d.itemsize);
   // (no structured dtypes here: every dtype is plain, so no field names and no fields, None as NumPy's)
   Ty.getset(DT, "names", (_d: DType) => null);
   Ty.getset(DT, "fields", (_d: DType) => null);
-  Ty.getset(DT, "type", (d: DType) => (d instanceof StrDType ? strScalar : (d as unknown) instanceof ObjDType ? objScalarType : scalarCtors[d.name] ?? null));
+  Ty.getset(DT, "type", (d: DType) => (d instanceof StrDType ? strScalar : (d as unknown) instanceof ObjDType ? objScalarType : scalarCtors[scalarName(d)] ?? null));
   // (the array-protocol type string: a string dtype's '<U3', object's '|O', a number's byte order, kind and size,
   // '|' where one byte has no order: '|b1', '|i1', '<f8')
   Ty.getset(DT, "str", (d: DType) => (d instanceof StrDType || (d as unknown) instanceof ObjDType ? (d as any).str : `${d.itemsize === 1 ? "|" : "<"}${d.kind}${d.itemsize}`));
@@ -8145,7 +8175,7 @@ newBuiltinModule("_numpy", (m) => {
       }
       if (d instanceof ObjDType) return s instanceof ObjDType;
       if (d instanceof StrDType) return s instanceof StrDType && s.n === d.n;
-      return s === d;
+      return s instanceof DType && s.name === d.name;
     });
   DM("__eq__", (d: DType, o: any) => dtypeEq(d, o));
   DM("__ne__", (d: DType, o: any) => !dtypeEq(d, o));
@@ -8155,7 +8185,8 @@ newBuiltinModule("_numpy", (m) => {
   const dtClass = (name: string, call: (...a: any[]) => any) => Obj.builtinType(name, [DT], call, "numpy.dtypes");
   const noArgs = (d: any) => (...a: any[]) => (a.length ? raise(T.TypeError, "currently only the no-argument instantiation is supported; use `np.dtype` instead.") : d);
   for (const k of Object.keys(D)) {
-    const name = k === "bool" ? "Bool" : k[0] === "u" ? "UInt" + k.slice(4) : k[0].toUpperCase() + k.slice(1);
+    const name = k === "longlong" ? "LongLong" : k === "ulonglong" ? "ULongLong" :
+      k === "bool" ? "Bool" : k[0] === "u" ? "UInt" + k.slice(4) : k[0].toUpperCase() + k.slice(1);
     Object.defineProperty(D[k], "$cls", { value: dtClass(name + "DType", noArgs(D[k])), enumerable: false });
   }
   Ty.bindClass(StrDType, dtClass("StrDType", (...a: any[]) => (a.length === 1 ? strDtype(Number(O.index(a[0]))) : raise(T.TypeError, `function takes exactly 1 positional argument (${a.length} given)`))));
@@ -8181,6 +8212,7 @@ newBuiltinModule("_numpy", (m) => {
   // (the element count exactly, past 2**53 too: a broadcast view's shape can multiply beyond a double's integers)
   Ty.getset(A, "size", (a: NDArray) => exactCount(a.shape, 1));
   Ty.getset(A, "dtype", (a: NDArray) => a.dt);
+  Ty.getset(A, "device", () => "cpu");
   Ty.getset(A, "itemsize", (a: NDArray) => a.dt.itemsize);
   Ty.getset(A, "nbytes", (a: NDArray) => exactCount(a.shape, a.dt.itemsize));
   // (exact: a stride past 2**53 from its exact value (keepExact), else refused, never rounded)

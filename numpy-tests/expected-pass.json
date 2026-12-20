@@ -28,6 +28,7 @@
   "test_eig_complex.py",
   "test_einsum_repeated.py",
   "test_einsum_views.py",
+  "test_empty_hunt_b5481.py",
   "test_examples.py",
   "test_fft.py",
   "test_fft_audit3.py",
