@@ -1,4 +1,4 @@
-# a QQ, ZZ, GF(5) or QQ['y'] polynomial meeting a series over K['x'] in x, K a number field, as Sage 10.9 (daybreak3's second
+# a QQ, ZZ, GF(5) or QQ['y'] polynomial meeting a series over K['x'] in x, K a number field, as Sage 10.9 (the hardening review's second
 # review of #760): QQ['x'] and ZZ['x'] coerce into K['x'] (constants: S(q) is the series x of valuation 0, q*t is x*x);
 # GF(5)['x'] and QQ['y'] do not, so S(q) reads their coefficients (the series x, valuation 1) and arithmetic refuses.
 def show(label, f):

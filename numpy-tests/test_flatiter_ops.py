@@ -171,3 +171,68 @@ with warnings.catch_warnings(record=True) as caught:
     show("boolean current", lambda: f[np.array(True)])
     show("legacy index", lambda: f[[2.5, 1.0]])
     print([(w.category.__name__, str(w.message)) for w in caught])
+
+
+# Operators flatten a flatiter for comparison. Direct ufunc calls present
+# the original operands to an override, even for an object loop.
+class Hook:
+    def __array_ufunc__(self, ufunc, method, *args, **kw):
+        def describe(x):
+            return x.tolist() if isinstance(x, np.ndarray) else type(x).__name__
+        return ufunc.__name__, ufunc.nout, method, tuple(map(describe, args)), kw.get("out", (None,))[0] is args[0]
+
+    def __array__(self, *args, **kw):
+        raise AssertionError("converted before dispatch")
+
+
+class Reflected:
+    __array_ufunc__ = None
+
+    def __gt__(self, other):
+        return type(other).__name__
+
+    def __rdivmod__(self, other):
+        return "reflected"
+
+
+def inplace(a, b):
+    original = a
+    a += b
+    return (a is original, a.tolist()) if isinstance(a, np.ndarray) else a
+
+
+def store_object(k):
+    a = np.empty(4, object)
+    a[k] = f
+    return "iterator" if a[0] is f else a.tolist()
+
+
+a, h = np.arange(1, 5), Hook()
+show("forward override", lambda: a - h)
+show("reverse override", lambda: h - a)
+show("inplace override", lambda: inplace(a.copy(), h))
+show("divmod override", lambda: divmod(a, h))
+show("reverse divmod override", lambda: divmod(h, a))
+show("divmod defer", lambda: divmod(a, Reflected()))
+show("reverse divmod refuse", lambda: divmod(Reflected(), a))
+for dt in (int, object, "<U2"):
+    f = a.astype(dt).reshape(2, 2).T.flat
+    next(f)
+    show("flat less", lambda: f < h)
+    show("flat reflected", lambda: h < f)
+    show("flat defer", lambda: f < Reflected())
+    show("flat ufunc", lambda: np.less(f, h))
+    show("flat left", lambda: np.add(f, h))
+    show("flat right", lambda: np.add(h, f))
+    show("flat out", lambda: np.negative(f, out=h))
+    show("flat inplace", lambda: inplace(a.astype(dt), f))
+    show("flat numeric target", lambda: inplace(a.copy(), f))
+    show("flat divmod", lambda: divmod(a, f))
+    show("flat reverse divmod", lambda: divmod(f, a))
+    show("flat scalar store", lambda: store_object(0))
+    show("flat gather store", lambda: store_object([3, 2, 1, 0]))
+    show("flat before bounds", lambda: store_object([1, 5]))
+    print("flat after dispatch", f.index, f.coords)
+    show("flat larger than output", lambda: inplace(a[:1].astype(dt), f))
+show("flat cast", lambda: inplace(a.copy(), np.array([1.5]).flat))
+show("negative unicode", lambda: np.negative(f))
