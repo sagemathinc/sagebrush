@@ -179,3 +179,41 @@ print(json.dumps([len(pages), boxes, xs, svg]))
   assert.match(svg, /stroke="#FF0000"[^>]*stroke-dasharray="4,4"/);
   assert.match(svg, />KEY<\/text>/);
 });
+
+test("R graphics: plot methods draw the groups and frequencies, qqline goes through both quantiles", () => {
+  const got = run(SHOW + `
+pages = []
+def capture(fig):
+    pages.append(s.graphics_page)
+    shown.append(fig._repr_mimebundle_())
+_graphics.host_display = capture
+out = {}
+svg, desc = figures('plot(factor(c("Alpha", "Beta", "Alpha")))')[0]
+out["bars"] = ["Alpha" in svg, "Beta" in svg, desc.count("1 bars")]
+figures('plot(table(c("10", "2", "10", "-4")))')
+out["spikes"] = pages[-1].items[0][1]
+svg, desc = figures('d <- data.frame(grp = factor(c("East", "West", "West")), score = 3:5); plot(score ~ grp, data = d)')[0]
+out["groups"] = ["East" in svg, "West" in svg, "x (grp)" in desc, "y (score)" in desc, desc.count("1 bars")]
+svg, desc = figures('v <- c(3, 10, NA, 5, 8); qqnorm(v); qqline(v, col = "red")')[0]
+out["line"] = pages[-1].items[-1][1]
+out["normal"] = ["Theoretical Quantiles" in svg, "Sample Quantiles" in svg, "#FF0000" in svg]
+svg, desc = figures('qqnorm(v, datax = TRUE); qqline(v, datax = TRUE, probs = c(0.1, 0.9), qtype = 8, lty = 2)')[0]
+out["swapped"] = pages[-1].items[-1][1]
+out["dashed"] = 'stroke-dasharray=' in svg
+status = _rill.run_cell("plot(table(1:2, 2:1))")
+out["mosaic"] = [status, _rill.cell_error()[0] if status else ""]
+print(json.dumps(out))
+`);
+  assert.deepEqual(got.bars, [true, true, 2]);
+  assert.deepEqual(got.spikes, [[-4, 0, -4, 1], [2, 0, 2, 1], [10, 0, 10, 2]]);
+  assert.deepEqual(got.groups, [true, true, true, true, 2]);
+  assert.deepEqual(got.normal, [true, true, true]);
+  assert.equal(got.dashed, true);
+  // From R 4.5.3's qnorm(p) and quantile(v, p, na.rm = TRUE, type = t), exchanging axes for datax.
+  for (const [line, a, b] of [[got.line, 6.5, 2.965204437011204], [got.swapped, -2.3800243360114015, 0.3661575901556002]]) {
+    assert.equal(line[0], "ab");
+    assert.ok(Math.abs(line[1] - a) < 1e-12 && Math.abs(line[2] - b) < 1e-12, JSON.stringify(line));
+  }
+  assert.equal(got.mosaic[0], 1);
+  assert.match(got.mosaic[1], /doesn't support .*mosaic plot.* yet/);
+});
