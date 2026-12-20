@@ -9819,6 +9819,8 @@ def fprintf_(nargout, *args):
     if not args:
         return NOVAL
     s = _sprintf(_text(args[0]), args[1:])
+    # (the number of bytes written: in the file's encoding for a file, UTF-8 for the screen)
+    nbytes = len(s.encode("utf-8"))
     if fid == 1:
         _write(_strip_links(s))
     elif fid == 2:
@@ -9827,9 +9829,8 @@ def fprintf_(nargout, *args):
         h = _files.get(fid)
         if h is None:
             raise _err("Invalid file identifier.  Use fopen to generate a valid file identifier.", "MATLAB:FileIO:InvalidFid")
-        h.fh.write(s)
-    # (the number of bytes written)
-    return float(len(s.encode("utf-8"))) if nargout >= 1 else NOVAL
+        nbytes = h.fh.write(s)
+    return float(nbytes) if nargout >= 1 else NOVAL
 
 
 def _num2str_scalar(x, prec=None):

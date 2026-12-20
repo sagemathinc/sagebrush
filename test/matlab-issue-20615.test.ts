@@ -100,3 +100,12 @@ test("fread and fwrite read long as 64 bits in the 'a' and 's' machine formats, 
     "short.bin": Buffer.from([1, 2, 3]),
   }), "     1     1\n     1     1\n     1     1\n   258\n     1\n     8\n");
 });
+
+test("fprintf returns the bytes written in the file's encoding, and char*1 reads one byte per value", () => {
+  assert.equal(run([
+    "f = fopen('cafe.txt','w','n','ISO-8859-1'); n = fprintf(f,'%s','café'); fclose(f); disp(n)",
+    "f = fopen('cafe.txt'); disp(numel(fread(f))), fclose(f);",
+    "f = fopen('u.txt'); [x,n] = fread(f,'char*1',1); disp(mat2str(x')), disp(n), fclose(f);",
+    "f = fopen('u.txt'); [x,n] = fread(f,'*char*1'); disp(class(x)), disp(n), fclose(f);",
+  ], { "u.txt": Buffer.from([0xc3, 0xa9, 0x41]) }), "     4\n     4\n[195 65]\n     2\nchar\n     3\n");
+});

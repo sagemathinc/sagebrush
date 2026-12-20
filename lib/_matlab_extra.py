@@ -29,7 +29,7 @@ _PRECISIONS = {
     "uint64": ("Q", 8, "uint64"), "int64": ("q", 8, "int64"), "integer*8": ("q", 8, "int64"),
     "single": ("f", 4, "single"), "float32": ("f", 4, "single"), "float": ("f", 4, "single"), "real*4": ("f", 4, "single"),
     "double": ("d", 8, "double"), "float64": ("d", 8, "double"), "real*8": ("d", 8, "double"),
-    "char": ("B", 1, "char"), "char*1": ("B", 1, "char"),
+    "char": ("B", 1, "char"), "char*1": ("B", 1, "char*1"),
 }
 
 
@@ -56,6 +56,7 @@ def _precision(p, default="uint8", l64=False):
     if t not in _PRECISIONS or (out is not None and out not in _PRECISIONS):
         raise _err("Invalid precision.", "MATLAB:fread:InvalidPrecision")
     code, size, cls = _PRECISIONS[t]
+    # (char*1 is one byte per value, a char out of it; char is one character in the file's encoding)
     if l64 and t in ("long", "ulong"):
         code, size, cls = ("q", 8, "int64") if t == "long" else ("Q", 8, "uint64")
     if out is not None:
@@ -64,7 +65,7 @@ def _precision(p, default="uint8", l64=False):
         ocls = cls
     else:
         ocls = "double"
-    return code, size, cls, ocls
+    return code, size, cls, ("char" if ocls == "char*1" else ocls)
 
 
 @_bi("fread")
