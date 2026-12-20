@@ -985,7 +985,7 @@ class Renderer {
   }
   eqNumber() {
     this.ctr.equation = step(this.ctr.equation);
-    const pre = this.eqWithin === "section" ? this.secNum(1) + "." : this.book ? this.chapNum() + "." : "";
+    const pre = this.eqWithin === "section" ? this.numOf("section") + "." : this.book ? this.numOf("chapter") + "." : "";
     return pre + this.ctr.equation;
   }
   chapNum() { return this.appendix && this.book ? Alph(this.ctr.chapter) : String(this.ctr.chapter); }
@@ -1067,7 +1067,7 @@ class Renderer {
   caption(n, ctx, flow) {
     const fl = this.floatKind || "figure";
     this.ctr[fl] = step(this.ctr[fl]);
-    const num = (this.book ? this.chapNum() + "." : "") + this.ctr[fl];
+    const num = (this.book ? this.numOf("chapter") + "." : "") + this.ctr[fl];
     const id = this.nid(fl);
     this.setTarget(num, id, fl);
     const text = this.inline(n.kids, ctx);
@@ -1360,7 +1360,7 @@ class Renderer {
       const t2 = this.thms[key] || th;
       this.thmCtr[key] = (this.thmCtr[key] || 0) + 1;
       const w = t2.within;
-      num = (w ? (w === "chapter" ? this.chapNum() : this.secNum(SEC_LEVEL[w] ?? 1)) + "." : "") + this.thmCtr[key];
+      num = (w ? this.numOf(w) + "." : "") + this.thmCtr[key];
     }
     const id = this.nid("thm");
     this.setTarget(num, id, n.env);
@@ -1598,6 +1598,14 @@ class Renderer {
     for (let k = 0; k < 10 && /\\the[A-Za-z]/.test(s); k++) s = s.replace(/\\the([A-Za-z]+) ?/g, (m, c) => { const v = def("the" + c); if (v == null) { bad = true; return ""; } return v; });
     s = s.replace(/\\(arabic|roman|Roman|alph|Alph) *\{([^{}]*)\}/g, (m, f, c) => { c = c.trim(); const v = Object.hasOwn(vals, c) ? vals[c] : Object.hasOwn(this.ctr, c) ? this.ctr[c] : undefined; if (typeof v !== "number") { bad = true; return ""; } return labelFill("\\" + f + "*", v); });
     return bad || /[\\{}]/.test(s) ? null : s.trim();
+  }
+  // (a heading level's number as the document's format gives it where it has one in the level's chain, else LaTeX's: what
+  //  a theorem, an equation or a figure numbered within it is prefixed with)
+  numOf(c) {
+    const names = ["chapter", "section", "subsection", "subsubsection", "paragraph", "subparagraph"], lv = names.indexOf(c);
+    if (lv < 0) return this.secNum(SEC_LEVEL[c] ?? 1);
+    if (names.slice(this.book ? 0 : 1, lv + 1).some((x) => Object.hasOwn(this.fmt, "the" + x))) { const f = this.evalFmt("the" + c); if (f !== null) return f; }
+    return c === "chapter" ? this.chapNum() : this.secNum(lv);
   }
   // (the enclosing enumerate items' numbers, by counter: enumi, enumii, ...)
   enumVals() { const v = {}; this.lists.filter((x) => x.kind === "enum").forEach((x, k) => { if (k < 4) v["enum" + ["i", "ii", "iii", "iv"][k]] = x.n; }); return v; }

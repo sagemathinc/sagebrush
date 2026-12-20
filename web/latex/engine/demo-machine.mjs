@@ -208,21 +208,23 @@ export class Machine extends CoreMachine {
     if (!FORMAT_NAMES.test(name)) return;
     const d = this.getS("m:" + name); if (d === before) return;
     const plain = d && ((d.type === "macro" && !d.delims.length) || (d.type === "lmacro" && d.n === 0));
-    const tpl = plain ? this.toks2str(d.body) : null;
-    // (kept as the machine's own local state too, so TeX's groups scope it: a group's end gives the value before back,
-    //  endGroup marks it)
-    this.setS("fmt:" + name, tpl ?? "\u0000", false);
-    this.mark({ k: "fmt", name, tpl });
+    this.mark({ k: "fmt", name, tpl: plain ? this.toks2str(d.body) : null });
   }
   charge(n) { super.charge(n); if (this.sincePoll === 0 && Date.now() > this.deadline) throw new BoundError("E-BOUND-TIME"); }
   beginGroup(kind) { super.beginGroup(kind); if (kind === "brace") this.mark({ k: "o" }); }
   // (a group's end, braces, \begingroup's or an environment's: the formats it changed (markFormat) back to what they were
   //  before it, marked for the renderer, null being LaTeX's own)
   endGroup(kind) {
-    const before = FORMAT_LIST.map((n) => this.getS("fmt:" + n));
+    const before = FORMAT_LIST.map((n) => this.getS("m:" + n));
     if (kind === "brace") this.mark({ k: "c" });
     super.endGroup(kind);
-    FORMAT_LIST.forEach((n, i) => { const v = this.getS("fmt:" + n); if (v !== before[i]) this.mark({ k: "fmt", name: n, tpl: v === undefined || v === "\u0000" ? null : v }); });
+    // (the format macros' own meanings compared, so whatever TeX keeps or restores at the group's end (a local
+    //  \renewcommand undone, a \global\let kept) the renderer's format follows)
+    FORMAT_LIST.forEach((n, i) => {
+      const d = this.getS("m:" + n); if (d === before[i]) return;
+      const plain = d && ((d.type === "macro" && !d.delims.length) || (d.type === "lmacro" && d.n === 0));
+      this.mark({ k: "fmt", name: n, tpl: plain ? this.toks2str(d.body) : null });
+    });
   }
   finishUnit(nextIndex) {
     super.finishUnit(nextIndex);
@@ -573,9 +575,9 @@ export class Machine extends CoreMachine {
       const c = depthOf(this.getS("sb:cls") ?? "") < 3 ? "chapter" : "section", r = this.counterReg(c);
       if (r >= 0) this.regSet(r, 0, true);
       this.setS("m:the" + c, meaning("macro", { pre: [], delims: [], body: this.tokenizeString("\\Alph{" + c + "}"), long: false, prot: false }), true);
-      // (and its format, the renderer's, marked and kept globally, so a group's end after it gives \Alph back, not the
-      //  document's format from before \appendix; beamer's appendix keeps its numbers)
-      if (this.getS("sb:cls") !== "beamer") { this.setS("fmt:the" + c, "\\Alph{" + c + "}", true); this.mark({ k: "fmt", name: "the" + c, tpl: "\\Alph{" + c + "}" }); }
+      // (and its format, the renderer's, marked: a group's end after it compares with this global meaning, so gives \Alph
+      //  back, not the document's format from before \appendix; beamer's appendix keeps its numbers)
+      if (this.getS("sb:cls") !== "beamer") this.mark({ k: "fmt", name: "the" + c, tpl: "\\Alph{" + c + "}" });
       this.emit(t);
     });
     // \penalty<number>: a line-breaking hint, nothing to see in the preview (BibTeX's plainnat writes "156:\penalty0 2399");
