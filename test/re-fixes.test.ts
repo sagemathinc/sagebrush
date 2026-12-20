@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 
-// python-re-fixes (astra3's A22-A26): CPython's answers, compared with
+// python-re-fixes (the correctness review's A22-A26): CPython's answers, compared with
 // CPython 3.14 itself; and the patterns refused where JS's RegExp and sre
 // would answer differently
 const TEST = __dirname + "/../../test/";
@@ -33,7 +33,7 @@ test("re refuses, saying what, the patterns JS's RegExp would answer otherwise t
 });
 
 // The analysis is linear in the pattern and never expands a repeat's
-// count (daybreak2's HARD-079-1): in a 64 MB heap, at once
+// count (the hardening review's HARD-079-1): in a 64 MB heap, at once
 test("re's analysis of a pattern is linear in it, whatever its repeat counts (HARD-079-1)", () => {
   const { spawnSync } = require("node:child_process");
   const code = [

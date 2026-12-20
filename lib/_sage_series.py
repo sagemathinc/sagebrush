@@ -184,7 +184,8 @@ def LaurentSeriesRing(base, name=None, arg2=None, names=None, sparse=False, defa
     return _RINGS[key]
 
 
-class SeriesRing_:
+from _parents import ParentMethods as _ParentMethods  # Sage's generic parent methods (defaults)
+class SeriesRing_(_ParentMethods):
     """A power series ring or Laurent series ring.
 
     EXAMPLES::
@@ -192,6 +193,11 @@ class SeriesRing_:
         sage: R.<t> = PowerSeriesRing(QQ, default_prec=10); R.default_prec()
         10
     """
+
+    @property
+    def cardinality(self):
+        # Sage's series rings have no cardinality (AttributeError), so the parent defaults' one is hidden
+        raise AttributeError("'%s' object has no attribute 'cardinality'" % type(self).__name__)
 
     def __init__(self, base, name, default_prec, laurent, sparse=False):
         self._base, self._name, self._dp, self._laurent = base, name, default_prec, laurent
@@ -765,6 +771,23 @@ def _latex_coeff(c):
 _SERIES_ENGINE_MIN = 32
 
 
+def _newton_reversion_base(B, c):
+    """Whether reverse() may use Newton's iteration over coefficients in B, for the linear
+    coefficient c: QQ, ZZ when c is 1 or -1, and exact fields (finite fields, number fields);
+    False when either is unknown."""
+    sa = _sa()
+    if B is sa.QQ:
+        return True
+    if B is sa.ZZ:
+        return c == 1 or c == -1
+    try:
+        if type(B).__name__ in ("IntegerModRing_", "FiniteField_ext"):
+            return B.is_field() is True
+        return B.is_exact() is True and B.is_field() is True
+    except Exception:
+        return False
+
+
 def _series_engine(B, a, b, n, k=None):
     """The first n coefficients of a * b (b None: of a^k) by the engine's
     series_mul (series_pow), coefficients in B; for B QQ or ZZ, n and each
@@ -799,6 +822,65 @@ def _series_engine(B, a, b, n, k=None):
     return [B(x) for x in r]
 
 
+_SQRT_NEWTON_MIN = 64
+# (the coefficient size, in bits, past which the engine's series_mul refuses: Newton's inverse
+# root then has nothing fast to multiply with, and the term-by-term solution is the faster one)
+_SQRT_NEWTON_BITS = 4096
+
+
+def _mul_trunc(R, a, b, n, strict=False):
+    """The first n coefficients of a * b (lists of coefficients in R's base), by the engine's
+    series_mul when _series_engine takes them, else by the schoolbook product; with strict,
+    None instead when the engine refuses a product it was offered (n and both sides of
+    _SERIES_ENGINE_MIN terms or more; shorter ones are not offered and go to the schoolbook)."""
+    c = _series_engine(R._base, a, b, n)
+    if c is None and strict and min(n, len(a), len(b)) >= _SERIES_ENGINE_MIN:
+        return None
+    if c is None:
+        z = R._zero()
+        c = [z] * n
+        for i, x in enumerate(a[:n]):
+            if _is_zero(x):
+                continue
+            for j, y in enumerate(b[:n - i]):
+                c[i + j] = c[i + j] + x * y
+    return list(c[:n]) + [R._zero()] * (n - len(c))
+
+
+def _sqrt_newton(R, a, s0, n):
+    """The first n coefficients of the square root of the series with coefficients a (constant
+    term a[0] = s0^2, nonzero), with constant term s0: Newton's iteration h <- h + h(1 - a h^2)/2
+    for a^(-1/2), which doubles the number of exact coefficients each step (over QQ every step is
+    exact), with products by _mul_trunc; then the root is a * h.  None when its coefficients
+    would outgrow the engine (the k-th coefficient of a^(-1/2) has about k times the bits of
+    a/a[0]'s), judged first from a and then by any product the engine refuses: the caller then
+    solves term by term."""
+    from fractions import Fraction
+    from _sagebrush_lib import linalg
+    c0 = Fraction(*linalg._num_den(a[0]))
+    bits = 1
+    for x in a:
+        q = Fraction(*linalg._num_den(x)) / c0
+        bits = max(bits, q.numerator.bit_length(), q.denominator.bit_length())
+    if n * (bits + 2) > _SQRT_NEWTON_BITS:
+        return None
+    half = R._div(R._one(), R._base(2))
+    h = [R._div(R._one(), s0)]
+    k = 1
+    while k < n:
+        k = min(2 * k, n)
+        h2 = _mul_trunc(R, h, h, k, True)
+        e = h2 and _mul_trunc(R, a[:k], h2, k, True)
+        if e is None:
+            return None
+        d = [R._zero()] + [-x for x in e[1:]]
+        hd = _mul_trunc(R, h, d, k, True)
+        if hd is None:
+            return None
+        h = [(h[i] if i < len(h) else R._zero()) + hd[i] * half for i in range(k)]
+    return _mul_trunc(R, a, h, n, True)
+
+
 class Series:
     """A power series or Laurent series.
 
@@ -827,6 +909,8 @@ class Series:
         (True, True, True)
     """
 
+    # (an element of a ring: iterable, as Sage's, but an entry, never a matrix or vector row)
+    _sb_ring_element = True
     __slots__ = ("_R", "_v", "_c", "_prec")
 
     def __init__(self, R, v, c, prec):
@@ -949,6 +1033,27 @@ class Series:
         if not self._c:
             return _sa().Integer(-1)
         return _sa().Integer(self._v + len(self._c) - 1)
+
+    def __iter__(self):
+        """The coefficients, as list() (iteration by index alone would never
+        end: a coefficient past the precision is 0).
+
+        EXAMPLES::
+
+            sage: R.<t> = QQ[[]]; list(1 + 2*t + t^3 + O(t^5))
+            [1, 2, 0, 1]
+
+        A deliberate divergence (a coordinator ruling): equal series give
+        equal lists, the coefficients up to the last nonzero one. Sage 10.10
+        lists a p-adic series' explicit trailing zeros, so its two equal
+        series below give [1 + O(3^5), 0, 0] and 0 in each is True::
+
+            sage: R.<t> = PowerSeriesRing(Qp(3, 5))  # sagebrush only
+            sage: [(list(f), 0 in f) for f in (R([1, 0, 0]), (1 + t^3).add_bigoh(3))]  # sagebrush only
+            [([1 + O(3^5)], False), ([1 + O(3^5)], False)]
+        """
+        start = self._v if (self._R._laurent or self._v < 0) and self._c else 0
+        return (self[start + k] for k in range(len(self.list())))
 
     def list(self):
         """The coefficients from x^0 (power series) or x^valuation.
@@ -1345,7 +1450,7 @@ class Series:
                     k = _coef_pushout(k0, S)
                     # (Sage, as probed: a field of characteristic 0 with a finite field meets only by
                     # *, so + and - and o/s (r/) are refused, while QQ or ZZ with a number field meets
-                    # in it; the grader's r760 U9. s/o is a RuntimeError)
+                    # in it; the test review's r760 U9. s/o is a RuntimeError)
                     char = lambda R: getattr(R, "characteristic", lambda: 0)()
                     action = k is not None and k0 is not sa.ZZ and char(k0) == 0 and char(k) != 0
                     if k is None or (action and op in ("+", "-", "r/")):
@@ -1373,7 +1478,7 @@ class Series:
         # meets a Laurent series not at all, nor QQ with GF(p); a division by a polynomial in
         # the base's variables over other coefficients fails (a RuntimeError in Sage), while
         # such a polynomial divided by a series (r/) is a series over the pushout (the
-        # grader's r760b V5)
+        # the test review's r760b V5)
         qq_gf = k0 is sa.QQ and getattr(k, "is_prime_field", lambda: False)() and getattr(k, "characteristic", lambda: 0)() != 0
         if (qq_gf and op in ("+", "-")) or (in_var and (self._R._laurent or qq_gf)):
             raise TypeError("unsupported operand parent(s): '%r' and '%r'" % (self._R, S))
@@ -2211,14 +2316,16 @@ class Series:
         rel = p - self._v
         self._admit_terms(rel, "sqrt")
         a = self._c + [R._zero()] * rel
-        b = [R._zero()] * rel
-        b[0] = s0
-        two_b0 = 2 * b[0]
-        for n in range(1, rel):
-            s = a[n]
-            for k in range(1, n):
-                s = s - b[k] * b[n - k]
-            b[n] = R._div(s, two_b0)
+        b = _sqrt_newton(R, a[:rel], s0, rel) if R._base is _sa().QQ and rel >= _SQRT_NEWTON_MIN else None
+        if b is None:
+            b = [R._zero()] * rel
+            b[0] = s0
+            two_b0 = 2 * b[0]
+            for n in range(1, rel):
+                s = a[n]
+                for k in range(1, n):
+                    s = s - b[k] * b[n - k]
+                b[n] = R._div(s, two_b0)
         if exact:
             # (Sage's exact answer: the root's terms, exactly, when only the
             # leading one was asked for, or when their square is the series'
@@ -2240,10 +2347,42 @@ class Series:
         if self._v != 1:
             raise ValueError("the series must have valuation 1")
         # (the requested precision, if less than the series' own: Sage's (x + O(x^3)).reverse(precision=2))
+        # (Sage's: a negative precision is refused; a precision of 0 means none, except that an
+        # exact series then has no precision to use)
+        if precision is not None and int(precision) < 0:
+            raise ValueError("prec (= %s) must be nonnegative" % int(precision))
+        if precision is not None and int(precision) == 0 and self._prec is None:
+            raise TypeError("an integer is required")
         p = self._prec if self._prec is not None else (precision or R._dp)
-        if precision is not None:
+        if precision:
             p = min(p, int(precision))
-        # Newton-free: solve g(f) = x term by term
+        if p <= 1:
+            return Series(R, 1, [], p)
+        if not _newton_reversion_base(R._base, self._c[0]):
+            return self._reverse_by_terms(p)
+        # Newton's iteration g <- g - (f(g) - x)/f'(g), which doubles the number of correct
+        # coefficients each step; f(g) and f'(g) by Horner's rule on f's coefficients below the
+        # working precision.  Only over exact bases where the linear coefficient is a unit
+        # (_newton_reversion_base): over other bases the term-by-term solution below keeps Sage's coefficients, precisions and
+        # parents (the division by f'(g) would need a fraction field over a polynomial ring,
+        # forming f' can overflow a floating-point coefficient, and it changes p-adic precisions)
+        f = self if self._prec is not None and self._prec <= p else self.add_bigoh(p)
+        df = f.derivative()
+        x = R.gen()
+        # (g is kept exact, its coefficients below the working precision k: add_bigoh only
+        # lowers a precision, so an approximation carrying O(x^k) could not be refined)
+        g = Series(R, 1, [R._div(1, self._c[0])], None)
+        k = min(2, p)
+        while k < p:
+            k = min(2 * k, p)
+            new = g - (f._horner(g, k) - x) / df._horner(g, k)
+            g = Series(R, 1, [new._c[n - new._v] if 0 <= n - new._v < len(new._c) else R._zero()
+                              for n in range(1, k)], None)
+        return g.add_bigoh(p)
+
+    def _reverse_by_terms(self, p):
+        """reverse() to precision p by solving g(f) = x term by term."""
+        R = self._R
         g = Series(R, 1, [R._div(1, self._c[0])], p)
         for n in range(2, p):
             comp = self._compose_into(g, p)
@@ -2264,6 +2403,20 @@ class Series:
                 if not _is_zero(c):
                     res = res + pw * R._base(c)
             pw = (pw * g).add_bigoh(p)
+        return res
+
+    def _horner(self, g, k):
+        """self(g) to precision k, by Horner's rule on self's coefficients of degree below k
+        (self of valuation at least 0, g of valuation at least 1)."""
+        R = self._R
+        top = min(self._v + len(self._c), k) - 1
+        res = Series(R, 0, [], k)
+        for n in range(top, -1, -1):
+            res = (res * g).add_bigoh(k)
+            i = n - self._v
+            c = self._c[i] if 0 <= i < len(self._c) else None
+            if c is not None and not _is_zero(c):
+                res = res + Series(R, 0, [c], k)
         return res
 
     def __call__(self, x):

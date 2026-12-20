@@ -464,3 +464,113 @@ rb True False
 write rb ! UnsupportedOperation write
 r True False
 write r ! UnsupportedOperation not writable
+== importlib.resources of a namespace package (#6554)
+MultiplexedPath probe_ns True False MultiplexedPath('A/probe_ns', 'B/probe_ns') MultiplexedPath
+[('b.txt', 'PosixPath'), ('marker.txt', 'PosixPath'), ('only_b', 'PosixPath'), ('sub', 'MultiplexedPath')]
+True a bb B/probe_ns/only_b
+MultiplexedPath ['s.txt', 't.txt'] bt as bt
+A/probe_ns/nope False A/probe_ns/nope/x A/probe_ns/marker.txt A/probe_ns/../probe_ns/marker.txt True False
+read_bytes FileNotFoundError MultiplexedPath('A/probe_ns', 'B/probe_ns') is not a file
+read_text FileNotFoundError MultiplexedPath('A/probe_ns', 'B/probe_ns') is not a file
+open FileNotFoundError MultiplexedPath('A/probe_ns', 'B/probe_ns') is not a file
+joinpath '' StopIteration ()
+PosixPath probe_ns ['b.txt', 'marker.txt', 'only_b', 'sub'] a ['s.txt', 't.txt'] x
+False
+True
+no directory ! FileNotFoundError MultiplexedPath must contain at least one path
+live ['one.txt']
+live b, a ['one.txt', 'two.txt'] two
+live b ['two.txt']
+late []
+late invalidated ['late.txt']
+iterdir ['one.txt', 'two.txt']
+iterdir gone: FileNotFoundError 2
+shadow shadow_ns.py ['added.txt', 'shared.txt'] new
+shadow shadow_ns.py ['added.txt', 'shared.txt'] new
+shadow shadow_ns/__init__.py ['__init__.py', 'added.txt', 'shared.txt'] new
+shadow shadow_ns/__init__.py ['__init__.py', 'added.txt', 'shared.txt'] new
+shadow False ['added.txt', 'shared.txt'] new
+shadow False ['added.txt', 'shared.txt'] new
+shadow sub 1
+dir_mod None dir
+dir_pkg None dir
+== _blake2 (#6532)
+True True _blake2 blake2s
+['BLAKE2B_MAX_DIGEST_SIZE', 'BLAKE2B_MAX_KEY_SIZE', 'BLAKE2B_PERSON_SIZE', 'BLAKE2B_SALT_SIZE', 'BLAKE2S_MAX_DIGEST_SIZE', 'BLAKE2S_MAX_KEY_SIZE', 'BLAKE2S_PERSON_SIZE', 'BLAKE2S_SALT_SIZE', '_GIL_MINSIZE', 'blake2b', 'blake2s']
+[('BLAKE2B_MAX_DIGEST_SIZE', 64), ('BLAKE2B_MAX_KEY_SIZE', 64), ('BLAKE2B_PERSON_SIZE', 16), ('BLAKE2B_SALT_SIZE', 16), ('BLAKE2S_MAX_DIGEST_SIZE', 32), ('BLAKE2S_MAX_KEY_SIZE', 32), ('BLAKE2S_PERSON_SIZE', 8), ('BLAKE2S_SALT_SIZE', 8), ('_GIL_MINSIZE', 2048)]
+True
+== _blake2 review round 1
+['BLAKE2B_MAX_DIGEST_SIZE', 'BLAKE2B_MAX_KEY_SIZE', 'BLAKE2B_PERSON_SIZE', 'BLAKE2B_SALT_SIZE', 'BLAKE2S_MAX_DIGEST_SIZE', 'BLAKE2S_MAX_KEY_SIZE', 'BLAKE2S_PERSON_SIZE', 'BLAKE2S_SALT_SIZE', '_GIL_MINSIZE', '__doc__', '__loader__', '__name__', '__package__', '__spec__', 'blake2b', 'blake2s']
+pickle blake2b 0 ! TypeError cannot pickle 'blake2b' object
+pickle blake2b 1 ! TypeError cannot pickle 'blake2b' object
+pickle blake2b 2 ! TypeError cannot pickle '_blake2.blake2b' object
+pickle blake2b 3 ! TypeError cannot pickle '_blake2.blake2b' object
+pickle blake2b 4 ! TypeError cannot pickle '_blake2.blake2b' object
+pickle blake2b 5 ! TypeError cannot pickle '_blake2.blake2b' object
+reduce blake2b ! TypeError cannot pickle 'blake2b' object
+copy blake2b ! TypeError cannot pickle '_blake2.blake2b' object
+deepcopy blake2b ! TypeError cannot pickle '_blake2.blake2b' object
+True
+pickle blake2s 0 ! TypeError cannot pickle 'blake2s' object
+pickle blake2s 1 ! TypeError cannot pickle 'blake2s' object
+pickle blake2s 2 ! TypeError cannot pickle '_blake2.blake2s' object
+pickle blake2s 3 ! TypeError cannot pickle '_blake2.blake2s' object
+pickle blake2s 4 ! TypeError cannot pickle '_blake2.blake2s' object
+pickle blake2s 5 ! TypeError cannot pickle '_blake2.blake2s' object
+reduce blake2s ! TypeError cannot pickle 'blake2s' object
+copy blake2s ! TypeError cannot pickle '_blake2.blake2s' object
+deepcopy blake2s ! TypeError cannot pickle '_blake2.blake2s' object
+True
+== _blake2 review round 2
+True True True
+== digit limit before a later syntax error (#6549)
+plus space ! Exceeds the limit (640 digits) for integer string conversion 1 0 '111' 1 0
+plus ! Exceeds the limit (640 digits) for integer string conversion 1 0 '111' 1 0
+plus next line ! Exceeds the limit (640 digits) for integer string conversion 1 0 '111' 1 0
+name ! Exceeds the limit (640 digits) for integer string conversion 1 0 'x 1' 1 0
+open paren ! Exceeds the limit (640 digits) for integer string conversion 1 0 '(11' 1 0
+call ! Exceeds the limit (640 digits) for integer string conversion 1 0 'f(1' 1 0
+list ! Exceeds the limit (640 digits) for integer string conversion 1 0 '[1,' 1 0
+dict ! Exceeds the limit (640 digits) for integer string conversion 1 0 '{11' 1 0
+dollar ! Exceeds the limit (640 digits) for integer string conversion 1 0 '111' 1 0
+after str ! Exceeds the limit (640 digits) for integer string conversion 1 0 "'a'" 1 0
+fstring ! Exceeds the limit (640 digits) for integer string conversion 1 0 "f'{" 1 0
+neg ! Exceeds the limit (640 digits) for integer string conversion 1 0 '-11' 1 0
+underscores ! Exceeds the limit (640 digits) for integer string conversion 1 0 '1_1' 1 0
+two ! Exceeds the limit (640 digits) for integer string conversion 1 0 '111' 1 0
+not ! Exceeds the limit (640 digits) for integer string conversion 1 0 'not' 1 0
+closed paren ! Exceeds the limit (640 digits) for integer string conversion 2 0 '111' 2 0
+paren line ! Exceeds the limit (640 digits) for integer string conversion 1 0 '(11' 1 0
+assign ! invalid syntax 1 3 'x =' 1 4
+second line ! invalid syntax 2 1 '111' 2 642
+unmatched ! unmatched ']' 1 643 '111' 1 643
+unterminated ! unterminated string literal (detected at line 1) 1 643 '111' 1 643
+never closed ! '(' was never closed 1 1 '(1,' 1 0
+zeros ! invalid syntax
+hex ! invalid syntax
+float ! invalid syntax
+imaginary ! invalid syntax
+zeros ok -> 0
+no limit -> True
+no limit plus ! invalid syntax
+== review round 1 (#6549): an error's line text after a lone \r, \r\n or \n, the last line's without a newline
+cr ! Exceeds the limit (640 digits) for integ 2 641 '1111' 2
+cr plus ! Exceeds the limit (640 digits) for integ 2 643 '11 +' 2
+crlf ! Exceeds the limit (640 digits) for integ 2 641 '1111' 2
+crlf plus ! Exceeds the limit (640 digits) for integ 2 643 '11 +' 2
+cr cr ! invalid syntax 3 641 '1111' 3
+cr name ! invalid syntax 2 641 '1111' 2
+cr paren ! '(' was never closed 3 1 '(' 3
+cr plus line ! invalid syntax 2 1 '+' 2
+cr list ! Exceeds the limit (640 digits) for integ 2 643 '11,\n' 2
+== _ast
+True True True ast (<class 'ast.Load'>, <class 'ast.expr_context'>, <class 'ast.AST'>, <class 'object'>)
+126 True ['AST', 'Add', 'And', 'AnnAssign'] ['type_ignore', 'type_param', 'unaryop', 'withitem']
+[] ast True
+True Load() _ast
+_ast nothing ! AttributeError module '_ast' has no attribute 'nothing'
+AttributeError module '_ast' has no attribute 'can't' can't True
+AttributeError module '_ast' has no attribute 'not_a_node' not_a_node True
+AttributeError module 'ast' has no attribute 'can't' can't True
+AttributeError module 'ast' has no attribute 'nothing' nothing True
+False default

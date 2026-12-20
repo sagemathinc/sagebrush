@@ -144,7 +144,7 @@ try {
   await ev("(window.sagebrush.notebook.setMeta({ share_id: null }), true)");
 
   // ---- 4c. the race, in the store alone: another tab's newer link lands in the notebook's stored record (not yet on
-  // this page) before the record's answer comes: the stored link is kept (grader's N2)
+  // this page) before the record's answer comes: the stored link is kept (the test review's N2)
   await openShare();
   const pn = await publish();
   const idn = idOf(pn.link);

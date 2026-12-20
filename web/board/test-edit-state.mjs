@@ -2,7 +2,7 @@
 // editState (web/board/edit-state.ts; web/board-host-protocol.md, "Editing"):
 // a host's merge and checks of the edits its frame sends.  Run with Bun:
 //   bun web/board/test-edit-state.mjs
-// - the merge: text as a patch from what the user saw (astra's trace: a
+// - the merge: text as a patch from what the user saw (the correctness review's trace: a
 //   queued edit after remote typing keeps both), other fields the later side,
 //   deletes and edits to records deleted elsewhere (dbMerge3's rules);
 // - the checks: pages, parents, cycles, orphans, edges' ends, ids per page,
@@ -54,7 +54,7 @@ check(JSON.stringify(mergeValue({ a: 1, b: 1 }, { b: 1 }, { a: 1, b: 2 })) === '
 
 // ---------------------------------------------------------------- the merge
 {
-  // astra's CORR-C3A-1: E1 (A) in flight, E2 (AB) queued; X typed elsewhere; E2 still keeps X
+  // the correctness review's CORR-C3A-1: E1 (A) in flight, E2 (AB) queued; X typed elsewhere; E2 still keeps X
   const st = editState(board({ title: "T", nodes: [{ id: "n", text: "" }] }));
   const e1 = apply(st, edit([{ op: "set", key: K("item", "", "n"), fields: { text: "A" }, was: { text: "" } }]));
   st.remote([{ op: "set", key: K("item", "", "n"), fields: { text: "XA" } }]);
@@ -194,7 +194,7 @@ const refused = (r, re) => !r.ok && !r.retryAfter && re.test(r.message);
   check(recordProblems(st.records()).some((p) => /round/.test(p)), "recordProblems ends on cyclic data, and says so");
 }
 
-// ---------------------------------------------------------------- identity: ids as files give them (astra's CORR-64C-1/2)
+// ---------------------------------------------------------------- identity: ids as files give them (the correctness review's CORR-64C-1/2)
 {
   // NUL inside ids: (page "a", item "b\0c") and (page "a\0b", item "c") are two items, never one
   const st = editState(board({ pages: [{ id: "a", nodes: [{ id: "b\u0000c", text: "first" }] }, { id: "a\u0000b", nodes: [{ id: "c", text: "second" }] }] }));
@@ -208,7 +208,7 @@ const refused = (r, re) => !r.ok && !r.retryAfter && re.test(r.message);
   const r = st.remote([{ op: "set", key: K("item", "a", ""), fields: { parent: "" } }]);
   check(!r.ok && st.records().every((x) => x.id !== "" || x.type === "doc" || x.type === "page"), "…nor made by a remote change");
   check(recordProblems([{ type: "doc", page: "", id: "" }, { type: "item", page: "", id: "", parent: "", kind: "group" }]).some((p) => /id isn't/.test(p)), "recordProblems names an empty item id");
-  // ends whose ids escape at length in JSON (NUL, quotes, backslashes): an edge between them loads, and an edge made between them reads back (astra's CORR-40A-1)
+  // ends whose ids escape at length in JSON (NUL, quotes, backslashes): an edge between them loads, and an edge made between them reads back (the correctness review's CORR-40A-1)
   for (const [x, y] of [["\u0000".repeat(200), "b".repeat(200)], ['"'.repeat(200), "\\".repeat(200)], ["\u0001".repeat(200), "\u0000".repeat(200)]]) {
     let loaded = null;
     try { loaded = editState(board({ nodes: [{ id: x }, { id: y }], edges: [{ from: x, to: y }] })); } catch (e) { loaded = e; }
@@ -237,7 +237,7 @@ const refused = (r, re) => !r.ok && !r.retryAfter && re.test(r.message);
   let k = 0, last;
   for (let i = 0; i < 20; i++) { last = w.apply(edit([{ op: "set", key: K("item", "", "a"), fields: { x: i }, was: { x: i ? i - 1 : null } }]), 9000); if (last.ok) k++; else break; }
   check(k >= 9 && k <= 11 && last.retryAfter > 0, `work: ~10 edits of a 3 MiB record within 32 MiB, then retryAfter (${k}, ${last?.retryAfter} ms)`);
-  // each change is a pass over its record, charged so: five changes to a 3 MiB record cost 15 MiB (daybreak2's LIMIT-C075-1)
+  // each change is a pass over its record, charged so: five changes to a 3 MiB record cost 15 MiB (the hardening review's LIMIT-C075-1)
   const per = editState(board({ nodes: [{ id: "a", text: "q".repeat(3 * 2 ** 20) }] }));
   const five = (n) => Array.from({ length: 5 }, (_, i) => ({ op: "set", key: K("item", "", "a"), fields: { ["f" + i]: n }, was: { ["f" + i]: n > 1 ? n - 1 : null } }));
   const p1 = per.apply(edit(five(1)), 20_000), p2 = per.apply(edit(five(2)), 20_000), p3 = per.apply(edit(five(3)), 20_000);
@@ -249,7 +249,7 @@ const refused = (r, re) => !r.ok && !r.retryAfter && re.test(r.message);
   const ta = performance.now(), ra = adv.apply(edit(many), 30_000), ms = performance.now() - ta;
   check(!ra.ok && !ra.retryAfter && /MiB of merging/.test(ra.message) && ms < 200, `500 changes to a 7.5 MB field: more than the whole budget, refused before any merge (${ms.toFixed(0)} ms: ${ra.message})`);
   check(rec(adv, "item", "", "a").text.length === 7_500_001, "…nothing merged");
-  // a record grown within the edit: tiny before, its first change ~900 KiB, then 300 tiny changes passing over it (daybreak2)
+  // a record grown within the edit: tiny before, its first change ~900 KiB, then 300 tiny changes passing over it (the hardening review)
   const grow = editState(board({ nodes: [{ id: "a", text: "A" }] }));
   const grown = [{ op: "set", key: K("item", "", "a"), fields: { text: "A" + "w".repeat(900 * 1024) }, was: { text: "A" } }, ...Array.from({ length: 300 }, () => ({ op: "set", key: K("item", "", "a"), fields: { text: "AB" }, was: { text: "A" } }))];
   const tg = performance.now(), rg = grow.apply(edit(grown), 40_000), msg = performance.now() - tg;
@@ -361,7 +361,7 @@ const refused = (r, re) => !r.ok && !r.retryAfter && re.test(r.message);
   const st = editState(board({ nodes: [{ id: "a", text: "A" }] }));
   const m = (t) => edit([{ op: "set", key: K("item", "", "a"), fields: { text: t }, was: { text: "A" } }]);
   // (the rate: previews have a meter of their own, twice apply's: 40 at once, then refused unworked,
-  // previewThrottled (daybreak2's LIMIT-74B-1, astra's CORR-722-1); apply's burst of 20 untouched by them)
+  // previewThrottled (the hardening review's LIMIT-74B-1, the correctness review's CORR-722-1); apply's burst of 20 untouched by them)
   let pv = 0, pvLast;
   for (let i = 0; i < 50; i++) { pvLast = st.preview(m("P" + i), 5_000_000); if (pvLast.ok) pv++; }
   let n = 0, last;
@@ -372,7 +372,7 @@ const refused = (r, re) => !r.ok && !r.retryAfter && re.test(r.message);
   let k = 0, wl;
   for (let i = 0; i < 40; i++) { wl = w.preview(edit([{ op: "set", key: K("item", "", "a"), fields: { pos: i }, was: { pos: null } }]), 7_000_000 + i); if (wl.ok) { k++; if (!(wl.workBytes > 3 * 2 ** 20)) k = -99; } else break; }
   check(k >= 19 && k <= 22 && wl.previewThrottled === true, `previews metered by their own work, each saying its workBytes (${k} within 64 MiB, then ${JSON.stringify({ reason: wl.reason, previewThrottled: wl.previewThrottled })})`);
-  // (otherwise a preview predicts apply, against apply's own budgets as they are: astra's CORR-722-1)
+  // (otherwise a preview predicts apply, against apply's own budgets as they are: the correctness review's CORR-722-1)
   {
     const fresh = () => editState(board({ nodes: [{ id: "a", text: "A" }] }));
     const s1 = fresh(); for (let i = 0; i < 20; i++) s1.apply(m("A" + i), 0);
@@ -429,7 +429,7 @@ const refused = (r, re) => !r.ok && !r.retryAfter && re.test(r.message);
   check(k === 3, `a shared budget's limits are the host's (${k} of a burst of 3)`);
 }
 
-// ---------------------------------------------------------------- pictures by reference: shapes, names, sources, authorization (astra's CORR-74B-2/3)
+// ---------------------------------------------------------------- pictures by reference: shapes, names, sources, authorization (the correctness review's CORR-74B-2/3)
 {
   const H = "i" + "a".repeat(32), H2 = "i" + "b".repeat(32), png = "data:image/png;base64,iVBORw0KGgo=";
   // (the host's word given for every name but H, so that each case below is refused by its own rule alone)
@@ -463,7 +463,7 @@ const refused = (r, re) => !r.ok && !r.retryAfter && re.test(r.message);
     const { p, a, kept } = both(images);
     check(p.ok === ok && a.ok === ok && (ok || (p.reason === "invalid" && a.reason === "invalid" && kept === undefined)), `by reference, ${label}: ${ok ? "taken" : "refused, invalid, nothing kept"} at preview and apply: ` + JSON.stringify({ p: p.ok || p.message, a: a.ok || a.message, kept }));
   }
-  // (astra on 7cca504a: containers and entries that aren't maps, each a typed invalid, never a throw, nothing kept)
+  // (the correctness review on 7cca504a: containers and entries that aren't maps, each a typed invalid, never a throw, nothing kept)
   for (const [label, images] of [["an empty array as the map", []], ["0 as the map", 0], ["\"x\" as the map", "x"], ["true as the map", true], ["a null entry", { [H2]: null }], ["an array entry", { [H2]: [] }]]) {
     let r;
     try { r = both(images); } catch (e) { r = { threw: String(e?.message ?? e) }; }
