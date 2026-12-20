@@ -1025,6 +1025,11 @@
    "out_sha256": "41dd7ec8cb0920a43d6c4f6792332ed064248e6305d603252383d4c3239f8d7e",
    "r_sha256": "602642aa56993754d3de7eb2a484407ee5ea2f81eef1e3133634064cdeeb57c1"
   },
+  "rill-tests/vec/test_11.R": {
+   "cases": 5,
+   "out_sha256": "202e905c72d4f3e0f0d95e8abf54bdd0124bea7c75392f44a6d09998af52ec4a",
+   "r_sha256": "135b402ae306438a978873b51c1210dc8f3dee5ff8e61f73e4b46d2a28873fb5"
+  },
   "rill-tests/vec/test_2.R": {
    "cases": 73,
    "out_sha256": "e271f013fda5a22bc338f84cf7c236ebf9edabe0ff16a4a3232382bdab122d4a",

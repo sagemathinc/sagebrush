@@ -294,6 +294,10 @@
    "decision": "internal",
    "why": "computes on R values only: no host effect"
   },
+  "builtin:lengths": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
   "builtin:levels": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"
