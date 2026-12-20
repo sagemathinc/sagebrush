@@ -24,6 +24,7 @@ __all__ = [
     "CyclicPermutationGroup", "DihedralGroup", "MathieuGroup", "PSL", "PGL", "KleinFourGroup", "TransitiveGroup", "TransitiveGroups",
     # modular forms and elliptic curves (Sagebrush's engines)
     "ModularSymbols", "ModularForms", "CuspForms", "Gamma0", "Cusp", "DirichletGroup", "EllipticCurve",
+    "EllipticCurve_from_j", "CremonaDatabase",
     "Newforms", "newform_orbits",
     # Hilbert modular forms over Q(sqrt(5)) (engine/hmf; PSAGE's names)
     "HilbertModularForms",
@@ -51,7 +52,7 @@ __all__ = [
     # enumerative combinatorics (lib/_sage_combinat.py)
     "Partition", "Partitions", "Compositions", "Set", "Subsets", "Combinations", "Permutation", "Permutations", "Poset",
     "number_of_partitions", "stirling_number1", "stirling_number2", "bell_number", "tmp_filename", "tmp_dir", "isqrt", "sqrt", "srange", "xsrange", "prod", "continued_fraction",
-    "numerator", "denominator", "valuation", "digits", "n", "N", "pi", "e",
+    "numerator", "denominator", "valuation", "prime_to_m_part", "odd_part", "digits", "n", "N", "pi", "e",
     # the language: [a..b], 1.5, f(x) = ...
     "ellipsis_range", "ellipsis_iter", "RealNumber", "symbolic_expression",
     # symbolic expressions (the Rust engine, engine/sym)
@@ -3368,6 +3369,39 @@ def _valuation_base(p):
     if p < 2:
         raise ValueError("You can only compute the valuation with respect to a integer larger than 1.")
     return p
+
+
+def prime_to_m_part(n, m):
+    """Remove all prime factors of m from the nonzero integer n.
+
+    EXAMPLES::
+
+        sage: prime_to_m_part(240, 6), prime_to_m_part(-72, 2)
+        (5, -9)
+    """
+    n, m = Integer(n), Integer(m)
+    if not n:
+        raise ArithmeticError("self must be nonzero")
+    if not m:
+        return Integer(1)
+    d = _math.gcd(n, m)
+    while d > 1:
+        n //= d
+        # Double the multiplicities removed at each step.
+        d = _math.gcd(n, d*d)
+    return Integer(n)
+
+
+def odd_part(n):
+    """Divide n by its largest power-of-two factor, returning zero for zero.
+
+    EXAMPLES::
+
+        sage: odd_part(-24), odd_part(0)
+        (-3, 0)
+    """
+    n = Integer(n)
+    return Integer(n // (n & -n)) if n else n
 
 
 def valuation(n, p):

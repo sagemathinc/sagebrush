@@ -2830,6 +2830,55 @@ def _cremona():
     return _CREMONA
 
 
+class _CremonaDatabase:
+    def __repr__(self):
+        return "Cremona's database of elliptic curves with conductor at most 999"
+
+    def allcurves(self, N):
+        """All curves of conductor N, keyed by class and curve number.
+
+        EXAMPLES::
+
+            sage: CremonaDatabase().allcurves(11)['a3']
+            [[0, -1, 1, 0, 0], 0, 5]
+        """
+        N = _exact_int(N, "conductor")
+        if N >= 1000:
+            raise NotImplementedError("conductor %s: sagebrush's table has the curves of conductor < 1000; this one is not available in sagebrush yet" % N)
+        prefix = str(N)
+        i = len(prefix)
+        return {label[i:]: [list(a), rank, torsion]
+                for label, (a, rank, torsion) in _cremona()[0].items()
+                if label.startswith(prefix) and label[i].isalpha()}
+
+    def curves(self, N):
+        """The optimal curve of each isogeny class of conductor N.
+
+        EXAMPLES::
+
+            sage: list(CremonaDatabase().curves(37))
+            ['a1', 'b1']
+        """
+        curves = self.allcurves(N)
+        optimal = {k: v for k, v in curves.items() if k.endswith('1')}
+        # The unique exception to Cremona's numbering of optimal curves.
+        if N == 990:
+            del optimal['h1']
+            optimal['h3'] = curves['h3']
+        return optimal
+
+
+def CremonaDatabase():
+    """The bundled table of elliptic curves of conductor below 1000.
+
+    EXAMPLES::
+
+        sage: CremonaDatabase().curves(37)['a1']
+        [[0, 0, 1, -1, 0], 1, 1]
+    """
+    return _CremonaDatabase()
+
+
 def _legendre(a, p):
     a %= p
     if a == 0:
@@ -5207,6 +5256,17 @@ def _coefficients(a):
     if len(a) != 5:
         raise ValueError("an elliptic curve is [a1, a2, a3, a4, a6] or [a4, a6]")
     return tuple(a)
+
+
+def EllipticCurve_from_j(j, minimal_twist=True):
+    """Construct a curve with invariant j, minimizing the conductor over QQ by default.
+
+    EXAMPLES::
+
+        sage: EllipticCurve_from_j(1728)
+        Elliptic Curve defined by y^2 = x^3 - x over Rational Field
+    """
+    return EllipticCurve(j=j, minimal_twist=minimal_twist)
 
 
 def EllipticCurve(x=None, y=None, j=None, minimal_twist=True):

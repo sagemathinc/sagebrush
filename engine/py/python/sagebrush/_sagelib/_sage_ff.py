@@ -917,6 +917,16 @@ class IntegerMod:
 
     centerlift = lift_centered
 
+    def rational_reconstruction(self):
+        """Recover a small rational representative, if one exists.
+
+        EXAMPLES::
+
+            sage: Mod(33, 97).rational_reconstruction()
+            2/3
+        """
+        return _sa().rational_reconstruction(self.lift(), self.modulus())
+
     def __int__(self):
         return self._v
 

@@ -157,6 +157,23 @@ print(K.units(proof=True, unconditional=True), K.units(proof=False))
 `), "-1 2\n1 4\n-1 1\n-1 6\n-1 3\n-1 8\n-1 39\n-1 6869814\n-1 1\n-1 1\n1 10\n-1 1\n(a + 1,) (a + 1,)\n");
 });
 
+test("units: a cubic generator needs a usable regulator and the selected proof", () => {
+  assert.equal(sage(`
+K = NumberField(x**3 - 11, 'a')
+print(K.units(), K.units(proof=True, unconditional=True))
+K._bnf["regulator"] = "6"
+try:
+    K.units()
+except NotImplementedError as e:
+    print(str(e))
+K._bnf["certified"] = False
+try:
+    K.units(proof=True)
+except NotImplementedError as e:
+    print("uncertified stopping estimate" in str(e))
+`), "(-2*a^2 + 4*a + 1,) (-2*a^2 + 4*a + 1,)\ninsufficient regulator precision to bound a cubic unit\nTrue\n");
+});
+
 test("explicit units respect the heap allowance, rank and torsion checks", () => {
   assert.equal(sage(`
 import _capacity
@@ -176,7 +193,7 @@ except Exception as e:
     print(type(e).__name__)
 print(K.unit_group(proof=False).rank())
 try:
-    NumberField(x**3 - 11, 'a').units()
+    NumberField(x**3 - 3*x + 1, 'a').units()
 except Exception as e:
     print(type(e).__name__)
 `), "SagebrushMemoryError\nNotImplementedError\n1\nNotImplementedError\n");

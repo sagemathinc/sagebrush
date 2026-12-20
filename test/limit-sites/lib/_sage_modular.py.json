@@ -174,6 +174,11 @@
   "owner": "modular symbols",
   "reason": "A typed unavailable operation selects the existing presentation."
  },
+ "lib/_sage_modular.py :: _CremonaDatabase.allcurves :: raise NotImplementedError(\"conductor %s: sagebrush's table has the curves of conductor < 1000; this one is not available in sagebrush yet\" % N) #0": {
+  "class": "coverage",
+  "owner": "elliptic curves/modular arithmetic",
+  "reason": "The bundled Cremona table contains only conductors below 1000."
+ },
  "lib/_sage_modular.py :: _QSpace._check_trivial :: raise NotImplementedError(_NONTRIVIAL) #0": {
   "class": "coverage",
   "owner": "modular forms (Sage mode)",
