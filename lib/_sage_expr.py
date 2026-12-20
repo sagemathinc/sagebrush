@@ -3131,6 +3131,37 @@ class _SeriesExpr(Expression):
         return Expression(self._s)
 
 
+def _algebraic_mpoly(v, xs):
+    # Algebraic multiplication cannot coerce a free variable.
+    # Convert the coefficients before forming symbolic terms.
+    total = _expr(0)
+    radical = False
+    for powers, c in v._terms():
+        t = c._symbolic_()
+        if t is None:
+            # Recover a quadratic exactly, choosing the conjugate
+            # by the sign of its real offset or imaginary part.
+            m = c._minpoly_coeffs()
+            if len(m) != 3:
+                raise NotImplementedError("symbolic conversion requires quadratic algebraic coefficients")
+            d, b, a = m
+            mid = _Fraction(-b, 2*a)
+            delta = _expr(mid*mid - _Fraction(d, a)).sqrt()
+            positive = c.real() > mid if c._is_real() else c.imag() > 0
+            t = _expr(mid) + (delta if positive else -delta)
+            radical = True
+        t = _expr(t)
+        for x, k in zip(xs, powers):
+            if k:
+                t *= x ** k
+        total += t
+    if radical:
+        # Preserve interval notation on conversion. Arithmetic
+        # on the expression uses the exact radicals above.
+        total._repr = repr(v)
+    return total
+
+
 class _SymbolicRing:
     """The symbolic ring, SR: expressions in variables and constants (pi, e,
     sqrt(2), sin(x), ...), kept exact and simplified on request.
@@ -3165,7 +3196,18 @@ class _SymbolicRing:
 
             sage: SR(3/4), SR(pi)
             (3/4, pi)
+            sage: u, v = QQ['u,v'].gens(); SR(3*u*v + 1).parent()
+            Symbolic Ring
+            sage: SR(AA(2).sqrt()*AA['a,b'].gen())
+            1.414213562373095?*a
         """
+        if type(v).__name__ == "MPolynomial":
+            # Evaluate in symbolic variables, including for a constant
+            # polynomial (where evaluation returns a scalar).
+            xs = [self.var(n) for n in v.parent().variable_names()]
+            if v._d and _algebraic(next(iter(v._d.values()))):
+                return _algebraic_mpoly(v, xs)
+            return _expr(v(*xs))
         try:
             return _expr(v)
         except TypeError:
