@@ -160,6 +160,8 @@ def _home(sess):
 def _expand(home, path):
     # Only the session HOME. Never consult the host's environment or account database for ~user.
     if path == "~" or path.startswith("~/"):
+        if not home:
+            raise NotSupported("tilde expansion without a session HOME")
         path = home + path[1:]
     if re.match(r"^[a-zA-Z][a-zA-Z0-9+.-]*://", path) or path.startswith(("file:", "|")):
         # gate: URL and pipe paths refused
@@ -203,6 +205,9 @@ def _file_path(sess, description):
     if not isinstance(description, RVector) or description.type != "character" or len(description.data) != 1:
         raise NotSupported("a file description other than one string")
     path = description.data[0]
+    if path in ("stdin", "clipboard", "X11_primary", "X11_secondary", "X11_clipboard"):
+        # gate: standard input and clipboard connections refused
+        raise NotSupported("standard input and clipboard connections")
     if not path or "\0" in path:
         raise NotSupported("an empty or invalid file description")
     home = _home(sess)

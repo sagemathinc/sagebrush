@@ -1566,6 +1566,10 @@
    "decision": "refused",
    "why": "only ordinary UTF-8 text files can be read"
   },
+  "gate:standard input and clipboard connections": {
+   "decision": "refused",
+   "why": "special connection descriptions cannot name local files"
+  },
   "gate:URL and pipe paths": {
    "decision": "refused",
    "why": "only ordinary UTF-8 text files can be read"

@@ -1366,6 +1366,11 @@ cases = [
     ("conn-encoding", 'f <- file("unused", encoding = "latin1")'),
     ("fileEncoding", 'scan(cat("effect"), fileEncoding = "UTF-8")'),
     ("network", 'readLines("https://example.invalid/")'),
+    ("stdin", 'readLines("stdin")'),
+    ("clipboard", 'scan("clipboard")'),
+    ("selection", 'file("X11_primary", "r")'),
+    ("no-home", 'Sys.unsetenv("HOME"); file.exists("~/unused")'),
+    ("empty-home", 'Sys.setenv(HOME = ""); file("~/unused")'),
     ("output", 'f <- file("unused"); writeLines("x", f)'),
     ("path-output", 'writeLines("x", "unused")'),
 ]
