@@ -137,3 +137,40 @@ print(np.zeros(0, 'int8').reshape((0, d, d))[None].strides, np.zeros(0, 'int8').
     "(0, 1000000002000000001, 1000000001, 1) (1000000002000000001, 1000000001, 1) 1000000002000000001",
   ].map((s) => s + "\n").join(""));
 });
+
+// Unlike a bytearray, array.array has no runtime export counter. NumPy
+// blocks resizing it with BufferError. Here a reallocation must keep
+// aliases live and a shrink below the view must fail before any access.
+test("array.array views follow replacement storage and reject a short buffer", () => {
+  const out = py(`
+import array, numpy as np
+b = array.array('B', [1, 2])
+a = np.frombuffer(b, 'u1')
+b.extend(array.array('B', range(20)))
+b[1] = 6
+a[0] = 9
+print(b[0], a.tolist())
+del b[1:]
+try:
+    print(a[1])
+except BufferError as e:
+    print(e)
+`);
+  assert.equal(out, "9 [9, 6]\nbuffer has been resized below the size of the array view\n");
+});
+
+// The JS collector cannot release a bytearray export synchronously at
+// Python del. CPython would allow the append once the last reference goes.
+test("bytearray export release waits for collection", () => {
+  const out = py(`
+import numpy as np
+b = bytearray([1])
+a = np.frombuffer(b, 'u1')
+del a
+try:
+    b.append(2)
+except BufferError as e:
+    print(e)
+`);
+  assert.equal(out, "Existing exports of data: object cannot be re-sized\n");
+});

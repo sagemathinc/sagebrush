@@ -122,3 +122,49 @@ bad tuple TypeError 'strides must be a tuple'
 invalid offset TypeError '__array_interface__ offset must be an integer'
 wrong shape TypeError "argument for ndarray() given by name ('shape') and position (1)"
 wrong keyword TypeError "ndarray() got an unexpected keyword argument 'other'. Did you mean 'order'?"
+export [2, 3]
+export offset [3]
+optional [12]
+optional array [12]
+broken interface ValueError 'broken'
+casts (True, True)
+cast modes [(False, False), (True, False), (True, True), (True, True), (True, True)]
+results >i2 ('<i2', '<i2', '>i2')
+results >f4 ('<f4', '<f4', '>f4')
+results >c8 ('<c8', '<c8', '<c8')
+owner replacement ([9, 66], [9, 66], '0942')
+owner replacement ([9, 66], [9, 66], '0942')
+owner replacement ([9, 66], [9, 66], '0942')
+owner replacement ([65, 9], [9, 65], '0941')
+owner replacement ([9, 66], [9, 66], '0942')
+resize BufferError 'Existing exports of data: object cannot be re-sized'
+resize view BufferError 'Existing exports of data: object cannot be re-sized'
+resize copy [1, 2, 3]
+independent export b'AB'
+prepend ([0, 1, 8, 3, 4, 5], (-24, -24, -8))
+prepend ([8, 1, 2, 3, 4, 5], (8, 8, 24))
+prepend ([8, 1, 2, 3, 4, 5], (48, 48, 16))
+float bits ('7f800001', '7f800001', '7f800001')
+complex bits ('7f800001ff800001', '7f800001ff800001', '7f800001ff800001')
+live flat ((7, 7), 8, 8)
+overlap (True, False, False)
+array buffer [7, 9]
+array interface data [7, 9]
+descr [65, 66]
+version [65, 66]
+legacy layout (8, 24)
+descriptor (False, '<', True)
+align ValueError 'cannot set aligned flag of mis-aligned array to True'
+empty reverse (0,)
+complex file ('>c8', [1j, (3-2j)], '000000003f80000040400000c0000000')
+complex file ('>c16', [1j, (3-2j)], '00000000000000003ff00000000000004008000000000000c000000000000000')
+native results ('<i2', '<i2', '<c8')
+equivalence True
+buffer priority [2, 3]
+numeric bytes [34, 1.25, 1j]
+invalid bytes ValueError "invalid literal for int() with base 10: b'\\x00'"
+resize ndarray [1, 2, 3]
+resize array [1, 2, 3]
+complex bytes encoding UnicodeDecodeError "'utf-8' codec can't decode byte 0xff in position 0: invalid start byte"
+shifted owner ([[258, 1286], [-2, 1800]], '000102fffe0506070809')
+matrix flat (9, 8, [[0, 3], [9, 8], [2, 5]])

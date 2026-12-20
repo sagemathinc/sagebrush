@@ -619,12 +619,12 @@
   "owner": "NumPy shim",
   "reason": "The option needs an unsupported buffer representation or conversion."
  },
- "src/runtime/numpy.ts :: field :: if (field(\"descr\") != null) raise(T.NotImplementedError, \"__array_interface__ descr is not supported\"); #0": {
+ "src/runtime/numpy.ts :: field :: if (descr != null && !O.eqBool(descr, [tuple([\"\", type])])) raise(T.NotImplementedError, \"__array_interface__ descr is not supported\"); #0": {
   "class": "coverage",
   "owner": "NumPy shim",
   "reason": "The option needs an unsupported buffer representation or conversion."
  },
- "src/runtime/numpy.ts :: field :: if (field(\"version\") !== undefined && field(\"version\") !== 3) raise(T.NotImplementedError, \"only __array_interface__ version 3 is supported\"); #0": {
+ "src/runtime/numpy.ts :: field :: if (field(\"version\") !== undefined && !O.eqBool(field(\"version\"), 3)) raise(T.NotImplementedError, \"only __array_interface__ version 3 is supported\"); #0": {
   "class": "coverage",
   "owner": "NumPy shim",
   "reason": "The option needs an unsupported buffer representation or conversion."
@@ -664,12 +664,12 @@
   "owner": "NumPy shim",
   "reason": "Unicode arrays store strings and have no swappable byte representation."
  },
- "src/runtime/numpy.ts :: spans :: if (!(c >= -9223372036854775808 && c <= 9223372036854775807)) raise(T.ValueError, \"Maximum allowed size exceeded\"); #0": {
+ "src/runtime/numpy.ts :: hits :: if (!(c >= -9223372036854775808 && c <= 9223372036854775807)) raise(T.ValueError, \"Maximum allowed size exceeded\"); #0": {
   "class": "none",
   "owner": "NumPy shim",
   "reason": "NumPy's arange length must fit in a signed index."
  },
- "src/runtime/numpy.ts :: spans :: return raise(T.NotImplementedError, \"shares_memory with possibly interleaved strides is not supported\"); #0": {
+ "src/runtime/numpy.ts :: hits :: return raise(T.NotImplementedError, \"shares_memory with possibly interleaved strides is not supported\"); #0": {
   "class": "coverage",
   "owner": "NumPy shim",
   "reason": "Exact overlap for these inputs needs a more general stride intersection test."

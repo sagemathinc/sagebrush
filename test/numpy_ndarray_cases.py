@@ -244,3 +244,223 @@ row('bad tuple', lambda: np.asarray(Interface(bytes(12), strides=[2, 4])))
 row('invalid offset', lambda: np.asarray(Interface(bytes(12), offset=None)))
 row('wrong shape', lambda: np.ndarray(2, shape=2))
 row('wrong keyword', lambda: np.ndarray(shape=1, other=2))
+
+
+# Buffer and array-protocol regressions. Keep the original master examples
+# separate from the additional compatibility cases.
+import array
+
+
+class Export:
+    def __init__(self):
+        self.b = bytearray([2, 3])
+
+    def __buffer__(self, flags):
+        return memoryview(self.b)
+
+
+class Optional:
+    @property
+    def __array_interface__(self):
+        raise AttributeError('missing')
+
+    def __array__(self, dtype=None, copy=None):
+        return np.array([12])
+
+
+class Broken(Optional):
+    @property
+    def __array_interface__(self):
+        raise ValueError('broken')
+
+
+row('export', lambda: np.frombuffer(Export(), 'u1').tolist())
+row('export offset', lambda: np.frombuffer(Export(), 'u1', offset=1).tolist())
+row('optional', lambda: np.asarray(Optional()).tolist())
+row('optional array', lambda: np.array(Optional()).tolist())
+row('broken interface', lambda: np.asarray(Broken()))
+
+
+def casts():
+    d = np.frombuffer(bytes(2), '>i2').dtype
+    return np.can_cast('i2', d), np.can_cast(d, 'i2', casting='equiv')
+
+
+row('casts', casts)
+row('cast modes', lambda: [(np.can_cast('i2', '>i2', c), np.can_cast('i2', '>i4', c))
+                           for c in ('no', 'equiv', 'safe', 'same_kind', 'unsafe')])
+
+
+def results(code):
+    a = np.frombuffer(bytes(2 * np.dtype(code).itemsize), code)
+    return a.reshape(1, 2).min(0).dtype.str, np.stack([a]).dtype.str, a.conj().dtype.str
+
+
+for code in ('>i2', '>f4', '>c8'):
+    row('results ' + code, lambda: results(code))
+
+
+def replace(fn):
+    b = bytearray([1, 2])
+    a = fn(b)
+    b[:] = b'AB'
+    a[0] = 9
+    return list(b), a.tolist(), a.tobytes().hex()
+
+
+for fn in (lambda b: np.frombuffer(b, 'u1'), lambda b: np.ndarray(2, 'u1', b), np.asarray,
+           lambda b: np.asarray(memoryview(b)[::-1]), lambda b: np.ndarray(2, 'u1', np.asarray(b))):
+    row('owner replacement', lambda: replace(fn))
+
+
+def resize(fn):
+    b = bytearray([1, 2])
+    a = fn(b)
+    b.append(3)
+    return list(b)
+
+
+row('resize', lambda: resize(lambda b: np.frombuffer(b, 'u1')))
+row('resize view', lambda: resize(lambda b: np.asarray(b)[1:]))
+row('resize copy', lambda: resize(lambda b: np.array(b)))
+
+
+def release():
+    m = memoryview(b'AB')
+    a = np.frombuffer(m, 'u1')
+    m.release()
+    return a.base.tobytes()
+
+
+row('independent export', release)
+
+
+def prepend(view):
+    a = np.arange(6)
+    b = np.array(view(a), ndmin=3, copy=False)
+    b[0, 0, 0] = 8
+    return a.tolist(), b.strides
+
+
+for view in (lambda a: a[:3][::-1], lambda a: a.reshape(2, 3).T, lambda a: a[::2]):
+    row('prepend', lambda: prepend(view))
+
+
+def preserve(code, raw):
+    a = np.frombuffer(bytes.fromhex(raw), code)
+    b = np.frombuffer(bytearray(a.nbytes), code)
+    b[:] = a
+    return a.copy().tobytes().hex(), b.tobytes().hex(), np.copy(a).tobytes().hex()
+
+
+row('float bits', lambda: preserve('>f4', '7f800001'))
+row('complex bits', lambda: preserve('>c8', '7f800001ff800001'))
+
+
+def overlapping_flat():
+    a = np.ndarray(2, 'u1', bytearray([1]), strides=(0,))
+    f = a.flat
+    f[0] = 7
+    before = int(f[1]), int(a[1])
+    a[0] = 8
+    return before, int(f[0]), int(f[1])
+
+
+row('live flat', overlapping_flat)
+
+
+def overlaps():
+    a = np.arange(6)
+    return (np.shares_memory(a[::2], a[4:]), np.shares_memory(a[::-2], a[2:3]),
+            np.shares_memory(a[::2], a[1::2]))
+
+
+row('overlap', overlaps)
+
+
+def numeric(data, **kw):
+    return np.asarray(Interface(data, shape=(2,), typestr='|u1', strides=None, **kw)).tolist()
+
+
+row('array buffer', lambda: np.ndarray(2, 'u1', array.array('B', [7, 9])).tolist())
+row('array interface data', lambda: numeric(array.array('B', [7, 9])))
+row('descr', lambda: numeric(b'AB', descr=[('', '|u1')]))
+row('version', lambda: numeric(b'AB', version=np.int64(3)))
+
+
+class LegacyTranspose:
+    def __array__(self, dtype=None):
+        return np.arange(6).reshape(2, 3).T
+
+
+row('legacy layout', lambda: np.array(LegacyTranspose()).strides)
+
+
+def descriptor():
+    a = np.array([1], 'i2')
+    b = np.asarray(a, dtype=np.dtype('i2').newbyteorder('<'), copy=False)
+    return a is b, b.dtype.byteorder, np.shares_memory(a, b)
+
+
+row('descriptor', descriptor)
+row('align', lambda: np.frombuffer(bytes(3), 'i2', offset=1).setflags(align=True))
+row('empty reverse', lambda: np.asarray(memoryview(b'')[::-1]).shape)
+
+
+def complex_file(code):
+    import io
+    f = io.BytesIO()
+    np.save(f, np.array([1j, 3-2j], code))
+    f.seek(0)
+    a = np.load(f)
+    return a.dtype.str, a.tolist(), a.tobytes().hex()
+
+
+for code in ('>c8', '>c16'):
+    row('complex file', lambda: complex_file(code))
+
+
+# These also work on master, which can read the swapped input even
+# where constructing its dtype separately isn't supported.
+def native_results():
+    a = np.frombuffer(bytes(4), '>i2')
+    c = np.frombuffer(bytes(8), '>c8')
+    return a.reshape(1, 2).min(0).dtype.str, np.stack([a]).dtype.str, c.conj().dtype.str
+
+
+row('native results', native_results)
+row('equivalence', lambda: np.can_cast('i2', np.frombuffer(bytes(2), '>i2').dtype, 'equiv'))
+
+
+class Both(Export):
+    def __array__(self, dtype=None, copy=None):
+        return np.array([99])
+
+
+row('buffer priority', lambda: np.asarray(Both()).tolist())
+row('numeric bytes', lambda: [np.asarray(s, dtype=d).tolist()
+                               for s, d in [(b'34', '>i2'), (b'1.25', 'f4'), (b'1j', '>c8')]])
+row('invalid bytes', lambda: np.asarray(b'\0', dtype='i2'))
+row('resize ndarray', lambda: resize(lambda b: np.ndarray(2, 'u1', b)))
+row('resize array', lambda: resize(lambda b: np.asarray(b, 'i2')))
+row('complex bytes encoding', lambda: np.asarray(b'\xff', dtype='>c8'))
+
+
+def shifted():
+    b = bytearray(10)
+    a = np.frombuffer(memoryview(b)[1:9], '>i2').reshape(2, 2).T
+    b[:] = bytes(range(10))
+    a[1, 0] = -2
+    return a.tolist(), b.hex()
+
+
+def flat_matrix():
+    a = np.arange(6).reshape(2, 3).T
+    f = a.flat
+    a[1, 0] = 9
+    f[3] = 8
+    return int(f[2]), int(f[3]), a.tolist()
+
+
+row('shifted owner', shifted)
+row('matrix flat', flat_matrix)

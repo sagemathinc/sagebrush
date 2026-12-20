@@ -937,8 +937,14 @@ def can_cast(from_, to, casting="safe"):
     # (an unsized string target, str or 'U0', takes any string of its kind, in every mode)
     if a.kind == b.kind and b.kind in "SU" and b.itemsize == 0:
         return True
-    if casting in ("no", "equiv"):
+    # Byte swapping is an equivalent cast. Only "no" requires the
+    # same byte order. Promotion below always produces a native dtype.
+    if casting == "no":
         return False
+    if a.kind in "buifc" and b.kind in "buifc":
+        a, b = dtype(a.name), dtype(b.name)
+    if casting == "equiv":
+        return a == b
     # (anything to object; a string to a string by its length, safely, or to any string for same_kind)
     if b.kind == "O":
         return True
@@ -1562,7 +1568,7 @@ def _can_cast_rule(a, b, casting):
         if "O" in (a.kind, b.kind):
             return b.kind == "O"
         return "buifc".index(a.kind) <= "buifc".index(b.kind)
-    return casting == "safe" and can_cast(a, b)
+    return casting in ("safe", "equiv") and can_cast(a, b, casting)
 
 
 _CAST_BLOCK = 1 << 16  # (elements cast at a time by a ufunc's dtype=)
@@ -2769,7 +2775,8 @@ def conjugate(x):
     x = asarray(x)
     if x.dtype.kind == "b":
         x = x.astype(int8)
-    return x.conj() if x.ndim else x.conj()[()]
+    result = x.astype(x.dtype.name) if x.dtype.kind in "iuf" else x.conj()
+    return result if x.ndim else result[()]
 
 
 conj = conjugate
@@ -7606,8 +7613,6 @@ def _m_ravel(self, order="C"):
 
 def frombuffer(buffer, dtype=float, count=-1, offset=0):
     """A one-dimensional view of the buffer, in the dtype's byte order."""
-    if isinstance(buffer, bytearray):
-        buffer = memoryview(buffer)
     return _np.frombuffer(buffer, dtype, count, offset)
 
 
@@ -7630,7 +7635,7 @@ class _StrArray(list):
         return "[%s]" % " ".join(repr(x) for x in self)
 
 
-_NPY_TYPES = {"f8": "float64", "f4": "float32", "i8": "int64", "i4": "int32", "i2": "int16", "i1": "int8",
+_NPY_TYPES = {"c8": "complex64", "c16": "complex128", "f8": "float64", "f4": "float32", "i8": "int64", "i4": "int32", "i2": "int16", "i1": "int8",
               "u8": "uint64", "u4": "uint32", "u2": "uint16", "u1": "uint8", "b1": "bool"}
 
 
