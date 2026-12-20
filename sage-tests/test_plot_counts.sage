@@ -83,3 +83,19 @@ def family():
         forget(x > 0)
 
 row("family", family)
+
+def endpoints():
+    return (srange(0.1,0.4,0.1), list(xsrange(0.1,0.4,0.1)),
+            list(xsrange(0.4,0.1,-0.1)), len(srange(0,1,0.1)),
+            [len(srange(0,b,1)) for b in (3.00001,3.000011,3000001/1000000)])
+
+row("open ranges", endpoints)
+
+def reversed_grid():
+    z = var('z')
+    return [tuple(int(d[k]) for k in ('xmin','xmax','ymin','ymax'))
+            for fill in (False, True)
+            for d in [contour_plot(x+z,(x,1,0),(z,2,-1),plot_points=(3,5),
+                                   contours=[1],fill=fill).get_minmax_data()]]
+
+row("reversed grid", reversed_grid)

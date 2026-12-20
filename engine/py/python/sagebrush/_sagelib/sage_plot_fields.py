@@ -547,6 +547,8 @@ def contour_plot(f, xrange, yrange, plot_points=100, fill=True, contours=None, c
     gopts, p = _split(options)
     xn, xa, xb = _rng(xrange, "x")
     yn, ya, yb = _rng(yrange, "y")
+    xa, xb = sorted((xa, xb))
+    ya, yb = sorted((ya, yb))
     bad = _unknown(cmap, (xa, xb, ya, yb), gopts)
     if bad is not None:
         return bad

@@ -13,3 +13,5 @@ frames OSError
 Fourier (-1, 1, 8/3, Graphics object consisting of 2 graphics primitives)
 initial values ((_C + x)*x^2, x^3 - 3*x^2, x^3 - 4/5*x^2, x^3 + x^2, Graphics object consisting of 20 graphics primitives)
 family (x == _C*e^arcsinh(u(x)), 4, Graphics object consisting of 19 graphics primitives)
+open ranges ([0.100000000000000, 0.200000000000000, 0.300000000000000], [0.100000000000000, 0.200000000000000, 0.300000000000000], [0.400000000000000, 0.300000000000000, 0.200000000000000], 10, [3, 4, 4])
+reversed grid [(0, 1, -1, 2), (0, 1, -1, 2)]

@@ -1,5 +1,5 @@
 # Generated from ../test_plot_counts.sage by Sage's preparser (run_cpython.py --regen).
-_sage_const_0 = Integer(0); _sage_const_1 = Integer(1); _sage_const_2 = Integer(2); _sage_const_11 = Integer(11); _sage_const_9 = Integer(9); _sage_const_3 = Integer(3); _sage_const_1000 = Integer(1000); _sage_const_8 = Integer(8); _sage_const_5 = Integer(5); _sage_const_12 = Integer(12); _sage_const_4 = Integer(4); _sage_const_0p2 = RealNumber('0.2'); _sage_const_20 = Integer(20)# Sage 10.10. Count the primitives and check the data they actually plot.
+_sage_const_0 = Integer(0); _sage_const_1 = Integer(1); _sage_const_2 = Integer(2); _sage_const_11 = Integer(11); _sage_const_9 = Integer(9); _sage_const_3 = Integer(3); _sage_const_1000 = Integer(1000); _sage_const_8 = Integer(8); _sage_const_5 = Integer(5); _sage_const_12 = Integer(12); _sage_const_4 = Integer(4); _sage_const_0p2 = RealNumber('0.2'); _sage_const_20 = Integer(20); _sage_const_0p1 = RealNumber('0.1'); _sage_const_0p4 = RealNumber('0.4'); _sage_const_3p00001 = RealNumber('3.00001'); _sage_const_3p000011 = RealNumber('3.000011'); _sage_const_3000001 = Integer(3000001); _sage_const_1000000 = Integer(1000000)# Sage 10.10. Count the primitives and check the data they actually plot.
 import sys
 sys.tracebacklimit = int(_sage_const_0 )
 
@@ -84,3 +84,19 @@ def family():
         forget(x > _sage_const_0 )
 
 row("family", family)
+
+def endpoints():
+    return (srange(_sage_const_0p1 ,_sage_const_0p4 ,_sage_const_0p1 ), list(xsrange(_sage_const_0p1 ,_sage_const_0p4 ,_sage_const_0p1 )),
+            list(xsrange(_sage_const_0p4 ,_sage_const_0p1 ,-_sage_const_0p1 )), len(srange(_sage_const_0 ,_sage_const_1 ,_sage_const_0p1 )),
+            [len(srange(_sage_const_0 ,b,_sage_const_1 )) for b in (_sage_const_3p00001 ,_sage_const_3p000011 ,_sage_const_3000001 /_sage_const_1000000 )])
+
+row("open ranges", endpoints)
+
+def reversed_grid():
+    z = var('z')
+    return [tuple(int(d[k]) for k in ('xmin','xmax','ymin','ymax'))
+            for fill in (False, True)
+            for d in [contour_plot(x+z,(x,_sage_const_1 ,_sage_const_0 ),(z,_sage_const_2 ,-_sage_const_1 ),plot_points=(_sage_const_3 ,_sage_const_5 ),
+                                   contours=[_sage_const_1 ],fill=fill).get_minmax_data()]]
+
+row("reversed grid", reversed_grid)
