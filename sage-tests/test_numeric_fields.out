@@ -21,7 +21,7 @@ reverse 8
 xtol ValueError xtol too small (0 <= 0)
 rtol ValueError rtol too small (0 < 8.88178e-16)
 iterations ValueError maxiter must be >= 0
-coincident ZeroDivisionError float division by zero
+coincident ZeroDivisionError division by zero
 nan bounds RuntimeError f appears to have no zero on the interval
 nan inside ValueError The function value at x=1.0 is NaN; solver cannot continue.
 tiny signs (0.9999999713002414, 'No extra data')
