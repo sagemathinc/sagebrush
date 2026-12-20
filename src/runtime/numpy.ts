@@ -5146,11 +5146,11 @@ const fr = Math.fround;
 // y[j] = the sum over k < K of A[j, k] x[k], j < N, as dgemv_t (f32: sgemv_t): A[j, k] at ad[pa + j*sj + k*sk], x[k]
 // at xd[px + k*sx]. The summed axis in blocks of NBK (OpenBLAS's block length: 2048 doubles, 4096 floats) and a last
 // of a multiple of 4, each block's sum added to y; then the last K mod 4 terms
-export function gemvT(f32: boolean, N: number, K: number, ad: any, pa: number, sj: number, sk: number, xd: any, px: number, sx: number, y: Float64Array): void {
+export function gemvT(f32: boolean, N: number, K: number, ad: any, pa: number, sj: number, sk: number, xd: any, px: number, sx: number, y: Float64Array, accumulate = false): void {
   const NBK = f32 ? 4096 : 2048, m3 = K & 3, m2 = (K & (NBK - 1)) - m3, n4 = N & -4;
   const acc = new Float64Array(8), a9 = new Float64Array(4);
   let m1 = K & -4, NB = NBK, o = 0;
-  y.fill(0, 0, N);
+  if (!accumulate) y.fill(0, 0, N);
   while (NB === NBK) {
     m1 -= NB;
     if (m1 < 0) {

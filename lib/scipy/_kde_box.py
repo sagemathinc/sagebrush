@@ -128,11 +128,10 @@ def _real_fft(x):
 
 def _lattice(dim, size):
     # Round down to a prime, then find its first primitive root.
-    p = size
+    # SciPy's prime sieve always includes 2 and 3, even for tiny batches.
+    p = max(3, size)
     while p > 1 and any(p % k == 0 for k in range(2, math.isqrt(p) + 1)):
         p -= 1
-    if p < 2:
-        raise IndexError("index -1 is out of bounds for axis 0 with size 0")
     factors = []
     m = p - 1
     for k in range(2, math.isqrt(m) + 1):

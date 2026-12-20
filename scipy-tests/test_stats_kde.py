@@ -44,6 +44,50 @@ def run():
     values("logpdf", a.logpdf(points + [1000.]))
     values("empty", a([]))
     samples("unweighted", a)
+    try:
+        a.scott_factor()
+    except AttributeError as exc:
+        print(type(exc).__name__)
+    else:
+        print("unexpected Scott alias")
+
+    # The sign of the final Cholesky pivot depends on the fused column
+    # update. These exact dependencies round in opposite directions.
+    t = np.arange(4)
+    near = kde([t, t**2, t - t**2])
+    values("tiny pivot", near.cho_cov[-1, -1])
+    values("near singular", near([0, 0, 0]))
+    t = np.arange(7)
+    try:
+        kde([t, t**2, t - 2*t**2])
+    except np.linalg.LinAlgError as exc:
+        print(type(exc).__name__, str(exc))
+    else:
+        print("expected singular covariance")
+
+    # A vector solve and a multiple-RHS solve round differently here.
+    translated = kde(1e15 + np.arange(4))
+    print("translated", float(translated(1e15)[0]), float(translated.logpdf(1e15)[0]))
+    values("translated batch", translated([1e15, 1e15 + 1]))
+    x = 1e15 + np.random.default_rng(19).normal(size=(19, 41))
+    multi = kde(x)
+    check("translated columns", [multi(x[:, 0])[0], multi(x[:, :3])[0]], 3e-13)
+
+    complex_data = kde([1j, 1+1j, 2j])
+    print("complex covariance", complex_data.covariance.dtype, complex_data.covariance.tolist())
+    hermitian = kde([[1j, 1+1j, 2j], [1, 1j, 3+1j]])
+    values("real covariance", hermitian.covariance.real)
+    values("imaginary covariance", hermitian.covariance.imag)
+    values("real factor", hermitian.cho_cov)
+    for point in (True, [True, False], "1", np.array([1], dtype=object), 1+1j, np.complex64(1j)):
+        for method in (a, a.logpdf):
+            try:
+                method(point)
+            except Exception as exc:
+                print(type(exc).__name__, str(exc))
+            else:
+                print("unexpected point type")
+
     for bw in ("silverman", 0.25, None, lambda k: 0.2 * k.scotts_factor(), "scott"):
         a.set_bandwidth(bw)
         values("bandwidth", [a.factor, a.covariance_factor(), a.inv_cov[0, 0]])
@@ -87,6 +131,11 @@ def run():
     check("3D box", e.integrate_box([-1, 0, 0], [3, 2, 4], rng=rng), 0, 2e-12)
     check("limited box", e.integrate_box([0, 0, 0], [1, 2, 3], maxpts=500, rng=rng), 0, 2e-12)
     print("box stream", rng.random(2).tobytes().hex())
+    small = kde(np.random.default_rng(0).normal(size=(3, 4)))
+    for budget in (1, 10, 20, 21):
+        rng = np.random.default_rng(0)
+        print("small box", budget, float(small.integrate_box(-1, 1, maxpts=budget, rng=rng)),
+              rng.random(2).tobytes().hex())
     # Column-contiguous input gives a different weighted mean reduction.
     transposed = np.random.default_rng(421).standard_normal((23, 2)).T
     samples("transposed", kde(transposed, weights=np.arange(1, 24)), (3,))

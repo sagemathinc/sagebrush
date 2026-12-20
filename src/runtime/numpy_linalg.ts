@@ -2255,6 +2255,23 @@ function svd(A: Float64Array, m: number, n: number): [Float64Array, Float64Array
   return trans ? [Vo, So, Uo] : [Uo, So, Vo];
 }
 
+// Products used in Gaussian KDE covariance and resampling. NumPy's
+// Haswell BLAS uses a fused sum for each matrix entry, or a 16-lane
+// dot product for a pair of vectors. Even a rounded zero in the
+// covariance can change a singular vector's sign and hence the draws.
+function mvnDot(x: Float64Array, y: Float64Array, n: number) {
+  const w = new Float64Array(16);
+  let i = 0;
+  for (; i < n - n % 16; i++) w[i % 16] = fma64(x[i], y[i], w[i % 16]);
+  for (let d = 2; d <= 8; d *= 2) for (let j = 0; j < 16; j += 2 * d) {
+    w[j] += w[j + d];
+    w[j + 1] += w[j + 1 + d];
+  }
+  let s = w[0] + w[1];
+  for (; i < n; i++) s += x[i] * y[i];
+  return s;
+}
+
 // ------------------------------------------------------------------ the module
 
 newBuiltinModule("_nplinalg", (m) => {
@@ -2734,10 +2751,30 @@ newBuiltinModule("_nplinalg", (m) => {
     v.data.set(vecs);
     return tuple([w, v]);
   });
-  // Products used in Gaussian KDE covariance and resampling. NumPy's
-  // Haswell BLAS uses a fused sum for each matrix entry, or a 16-lane
-  // dot product for a pair of vectors. Even a rounded zero in the
-  // covariance can change a singular vector's sign and hence the draws.
+  // KDE uses the lower triangle. POTRF subtracts a dot at the pivot,
+  // but updates the rest of the column with GEMV. In particular, its
+  // one-term tail fuses the product with the existing covariance entry.
+  fn("mvn_cholesky", (a: NDArray) => {
+    const [n, m] = dims(a);
+    if (n !== m || !n) raise(T.ValueError, "expected a square covariance matrix");
+    work(3 * n * n + n + 28, "cholesky");
+    const [x] = mat(a), result = empty([n, n], F64()), l = result.data;
+    const col = new Float64Array(n);
+    for (let j = 0; j < n; j++) {
+      pollInterrupt();
+      const row = l.subarray(j * n, j * n + j);
+      const pivot = x[j * n + j] - mvnDot(row, row, j);
+      if (pivot <= 0) linalgError("Matrix is not positive definite");
+      const diag = Math.sqrt(pivot), inv = 1 / diag;
+      l[j * n + j] = diag;
+      const count = n - j - 1;
+      // Accumulate into the negated column so the final FMA includes it.
+      for (let i = 0; i < count; i++) col[i] = -x[(j + 1 + i) * n + j];
+      gemvT(false, count, j, l, (j + 1) * n, n, 1, row, 0, 1, col, true);
+      for (let i = 0; i < count; i++) l[(j + 1 + i) * n + j] = -col[i] * inv;
+    }
+    return result;
+  });
   fn("mvn_dot", (a: NDArray, b: NDArray) => {
     const [m, n] = dims(a), [p, k] = dims(b);
     if (n !== k) raise(T.ValueError, "incompatible row lengths");
@@ -2745,15 +2782,7 @@ newBuiltinModule("_nplinalg", (m) => {
     const [x] = mat(a), [y] = mat(b);
     const z = new Float64Array(m * p);
     if (m === 1 && p === 1) {
-      const w = new Float64Array(16);
-      let i = 0;
-      for (; i < n - n % 16; i++) w[i % 16] = fma64(x[i], y[i], w[i % 16]);
-      for (let d = 2; d <= 8; d *= 2) for (let j = 0; j < 16; j += 2 * d) {
-        w[j] += w[j + d];
-        w[j + 1] += w[j + 1 + d];
-      }
-      z[0] = w[0] + w[1];
-      for (; i < n; i++) z[0] += x[i] * y[i];
+      z[0] = mvnDot(x, y, n);
     } else {
       for (let i = 0; i < m; i++) {
         pollInterrupt();

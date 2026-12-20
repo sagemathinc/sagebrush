@@ -1480,7 +1480,7 @@ def _kde_cov(dataset, weights):
     # take this path, including its rounding before bandwidth scaling.
     if np.any(weights < 0):
         raise ValueError("aweights cannot be negative")
-    x = np.asarray(dataset, dtype=float)
+    x = np.asarray(dataset, dtype=complex if np.iscomplexobj(dataset) else float)
     w = np.sum(weights)
     # np.cov copies the observations in memory order. When observations
     # occupy contiguous columns, average reduces the slow axis in order.
@@ -1492,19 +1492,27 @@ def _kde_cov(dataset, weights):
     fact = w - np.sum(weights * weights) / w
     if fact <= 0:
         fact = np.float64(0)
-    import _nplinalg
-    return _nplinalg.mvn_dot(x, x * weights) * (1.0 / fact)
+    from _nplinalg import mvn_dot
+    y = x * weights
+    if np.iscomplexobj(x):
+        # x @ y.conj().T, with separate real and imaginary products.
+        real = mvn_dot(x.real, y.real) + mvn_dot(x.imag, y.imag)
+        imag = mvn_dot(x.imag, y.real) - mvn_dot(x.real, y.imag)
+        return (real + 1j * imag) * (1.0 / fact)
+    return mvn_dot(x, y) * (1.0 / fact)
 
 
 def _kde_cholesky(cov):
-    # POTRF scales a column by the reciprocal of its pivot. A division
-    # instead can change the sign of the next pivot for collinear data.
     if not np.all(np.isfinite(cov)):
         raise ValueError("array must not contain infs or NaNs")
+    if not np.iscomplexobj(cov):
+        import _nplinalg
+        return _nplinalg.mvn_cholesky(cov)
+    # Hermitian factorization precedes the real cast of the scaled factor.
     cho = np.zeros_like(cov)
     for j in range(len(cov)):
-        prev = cho[j, :j]
-        pivot = cov[j, j] - np.dot(prev, prev)
+        prev = cho[j, :j].conj()
+        pivot = (cov[j, j] - np.dot(cho[j, :j], prev)).real
         if pivot <= 0:
             raise np.linalg.LinAlgError("Matrix is not positive definite")
         cho[j, j] = np.sqrt(pivot)
@@ -1512,7 +1520,7 @@ def _kde_cholesky(cov):
             column = cov[j+1:, j]
             if j:
                 column = column - cho[j+1:, :j] @ prev
-            cho[j+1:, j] = column * (1.0 / cho[j, j])
+            cho[j+1:, j] = column * (1.0 / cho[j, j].real)
     return cho
 
 
@@ -1520,13 +1528,32 @@ def _kde_solve(cho, x):
     # Forward substitution on all columns together.
     if not np.all(np.isfinite(x)) or not np.all(np.isfinite(cho)):
         raise ValueError("array must not contain infs or NaNs")
+    import _nplinalg
     y = np.array(x, dtype=float)
-    for i in range(len(cho)):
+    n = len(cho)
+    for i in range(n):
         if cho[i, i] == 0:
             raise np.linalg.LinAlgError("singular matrix: resolution failed at diagonal %d" % i)
-        if i:
-            y[i] -= cho[i, :i] @ y[:i]
-        y[i] /= cho[i, i]
+    # TRTRS uses a vector solve for one RHS. For multiple RHS the
+    # Haswell TRSM kernel solves blocks of four rows, then two and one,
+    # multiplying by reciprocals. The distinction matters before centring
+    # the whitened observations and points at large offsets.
+    if y.shape[1] == 1:
+        for i in range(n):
+            if i:
+                y[i] -= _nplinalg.mvn_dot(cho[i:i+1, :i], y[:i].T)[0]
+            y[i] /= cho[i, i]
+    else:
+        start = 0
+        while start < n:
+            end = start + (4 if n - start >= 4 else 2 if n - start >= 2 else 1)
+            if start:
+                y[start:end] -= _nplinalg.mvn_dot(y[:start].T, cho[start:end, :start]).T
+            for i in range(start, end):
+                for j in range(start, i):
+                    y[i] -= cho[i, j] * y[j]
+                y[i] *= 1.0 / cho[i, i]
+            start = end
     return y
 
 
@@ -1578,7 +1605,6 @@ class gaussian_kde:
     def scotts_factor(self):
         return np.power(self.neff, -1.0 / (self.d + 4))
 
-    scott_factor = scotts_factor
     covariance_factor = scotts_factor
 
     def silverman_factor(self):
@@ -1627,6 +1653,9 @@ class gaussian_kde:
                 raise ValueError(f"points have dimension {d}, dataset has dimension {self.d}")
             points = points.reshape(self.d, 1)
             m = 1
+        dtype = np.common_type(self.covariance, points)
+        if np.issubdtype(dtype, np.complexfloating):
+            raise ValueError("Buffer dtype mismatch, expected 'long double' but got 'complex double'")
         data = _kde_solve(self.cho_cov, self.dataset)
         x = _kde_solve(self.cho_cov, points)
         # Accumulate one kernel at a time as in _stats.pyx. The workspace is
@@ -1651,7 +1680,8 @@ class gaussian_kde:
                     # gives NaN when both arguments are -inf.
                     result = np.where(term == -np.inf, np.nan, term)
                 else:
-                    result = np.logaddexp(result, term)
+                    peak = np.maximum(result, term)
+                    result = peak + np.log(np.exp(result - peak) + np.exp(term - peak))
             else:
                 result += self.weights[i] * (np.exp(-0.5 * dist) * norm)
         return result
