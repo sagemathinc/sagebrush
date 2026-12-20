@@ -295,7 +295,9 @@ DEPS = {
     '_sage_ffmat': ('_sage_ff',),
     '_sage_graph': ('sage_plot',),
     '_sage_hmf': ('_sage_lang',),
+    '_sage_matrix': ('_sage_real',),
     '_sage_poly': ('_sage_frac',),
+    '_sage_rdf': ('_sage_lang', '_sage_real'),
     'sage_plot_fields': ('sage_plot',),
 }
 
