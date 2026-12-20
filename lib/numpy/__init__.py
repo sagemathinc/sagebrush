@@ -5158,21 +5158,11 @@ def vsplit(ary, n):
     return split(ary, n, axis=0)
 
 
-def take(a, indices, axis=None):
-    return _method_result(a, _take(a, indices, axis))
-
-
-def _take(a, indices, axis):
-    a = asarray(a)
-    ind = asarray(indices)
-    # (a scalar index takes one element, a scalar or a smaller array, as NumPy's)
-    if ind.ndim == 0 and ind.dtype.kind in "iu":
-        ind = ind.item()
-    if axis is None:
-        return a.ravel()[ind]
-    idx = [slice(None)] * a.ndim
-    idx[_normalize_axis_index(_axis_arg(axis), a.ndim)] = ind
-    return a[tuple(idx)]
+def take(a, indices, axis=None, out=None, mode="raise"):
+    if isinstance(a, generic):
+        return a.take(indices, axis, out, mode)
+    r = asarray(a).take(indices, axis, out, mode)
+    return r if out is not None else _method_result(a, r)
 
 
 def _make_along_axis_idx(arr_shape, indices, axis):
@@ -7777,8 +7767,6 @@ def _m_repeat(self, repeats, axis=None):
 
 def _m_take(self, indices, axis=None, out=None, mode="raise"):
     # A rank-zero operand is treated as a length-one vector, even with an explicit axis.
-    if self.ndim and out is None and type(mode) is str and mode == "raise":
-        return take(self, indices, axis)
     a = self.ravel() if axis is None or not self.ndim else self
     ax = 0 if axis is None else _normalize_axis_index(_axis_arg(axis), a.ndim)
     if out is not None and not isinstance(out, ndarray):
@@ -7804,6 +7792,10 @@ def _m_take(self, indices, axis=None, out=None, mode="raise"):
             raise ValueError("output array does not match result of ndarray.take")
         if not _writeable(out):
             raise ValueError("WRITEBACKIFCOPY base is read-only")
+        # NumPy converts the destination to the input dtype before gathering.
+        # Even its old contents can reject the conversion.
+        if out.dtype != a.dtype and out.dtype.kind in "OU":
+            out.astype(a.dtype)
     n = a.shape[ax]
     if not n and ind.size:
         raise IndexError("cannot do a non-empty take from an empty axes.")
@@ -7811,7 +7803,21 @@ def _m_take(self, indices, axis=None, out=None, mode="raise"):
         ind = ind % n
     elif mode == "clip" and n:
         ind = clip(ind, 0, n - 1)
-    return _out(take(a, ind, ax), out)
+    idx = [slice(None)] * a.ndim
+    idx[ax] = ind.item() if ind.ndim == 0 else ind
+    r = a[tuple(idx)]
+    # Array indices already gather a copy. A single index leaving other axes
+    # selects a view, which must be detached even if out overlaps the input.
+    if ind.ndim == 0 and a.ndim > 1:
+        r = r.copy()
+    if out is not None:
+        if out.ndim == 0 and out.dtype.kind == "O":
+            # Store the selected object itself, even if it is a sequence.
+            out[()] = r if a.dtype.kind == "O" else r.item()
+            return out
+        if a.dtype != out.dtype and a.dtype.kind in "OU":
+            r = asarray(r).astype(out.dtype)
+    return _out(r, out)
 
 
 def _m_ptp(self, axis=None, out=None, keepdims=False):

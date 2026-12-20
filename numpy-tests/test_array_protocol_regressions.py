@@ -231,6 +231,46 @@ def take_strided():
 check("take strided", take_strided)
 
 
+def take_write(a, indices, axis, mode, value, method, out=None):
+    if method:
+        b = a.take(indices, axis=axis, mode=mode, out=out)
+    else:
+        b = np.take(a, indices, axis=axis, mode=mode, out=out)
+    before = b.tolist()
+    b.flat[0] = value
+    return b is out, before, b.tolist(), a.tolist()
+
+
+for mode, i in (("raise", 0), ("wrap", 2), ("clip", 2)):
+    for dt, value in ((int, 9), (float, 9.5), (bool, False), (complex, 9j), (str, "x"), (object, None)):
+        check("take row " + mode + " " + dt.__name__,
+              lambda: take_write(np.array([[1, 2], [3, 4]], dtype=dt), i, 0, mode, value, True))
+    check("take column " + mode, lambda: take_write(np.arange(6).reshape(3, 2), np.array(i), -1, mode, 9, False))
+    check("take repeated " + mode, lambda: take_write(np.arange(4).reshape(2, 2), [[i, i]], 0, mode, 9, True))
+    check("take flat " + mode, lambda: take_write(np.arange(4).reshape(2, 2), [i, i], None, mode, 9, False))
+    check("take 0d " + mode, lambda: take_write(np.array(7), [i], 0, mode, 9, True))
+    check("take scalar " + mode, lambda: take_write(np.int64(7), [i], None, mode, 9, False))
+    check("take into " + mode, lambda: take_write(np.arange(4).reshape(2, 2), i, 0, mode, 9, False, np.zeros(2, int)))
+
+
+def take_object():
+    item = [1, 2]
+    a = np.empty((1, 1), dtype=object)
+    a[0, 0] = item
+    b = a.take(0, axis=0)
+    out = np.empty((), dtype=object)
+    r = np.take(a, 0, out=out)
+    same = b[0] is item and r[()] is item
+    b[0] = None
+    r[()] = None
+    return same, r is out, a[0, 0] is item
+
+
+check("take object", take_object)
+check("take cast", lambda: take_write(np.array(["1", "2"]), [1, 0], None, "wrap", 9, False, np.zeros(2, int)))
+check("take invalid out cast", lambda: np.take(np.array([1]), [0], out=np.empty(1, object)))
+
+
 def transposed():
     return np.arange(4).reshape(2, 2).T
 
