@@ -9414,7 +9414,8 @@ def _latex_join(a, b):
     return _LatexExpr(a + " " + b)
 
 
-class _LatexExpr(str):
+class LatexExpr(str):
+    # (a string that is LaTeX already: latex() and MathJax keep it as it is)
     def __repr__(self):
         return str(self)
 
@@ -9425,5 +9426,4 @@ class _LatexExpr(str):
         return _latex_join(str(other), str(self))
 
 
-# Sage's name for a string that is LaTeX already: latex() and MathJax keep it as it is
-LatexExpr = _LatexExpr
+_LatexExpr = LatexExpr
