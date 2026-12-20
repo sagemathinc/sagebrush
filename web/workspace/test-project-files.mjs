@@ -492,9 +492,41 @@ try {
     r.gone = await until2(() => !box.querySelector('.floc[data-location="cloud:t"]') && rows().length === 0);
     r.unsubscribed = listening.size === 0;
     r.rowsAfter = [...box.querySelectorAll(".frow[data-sel]")].map((x) => x.dataset.path);
-    // (two browsers on one workspace: "browser" stays registered until the last of them goes)
+    // (Codex round 1: an older listing answering late never replaces a newer one; a change to locked drawn at once,
+    //  its entries hidden before the next listing answers; past the row limit, the rest counted, not drawn)
+    {
+      const held = [], tells = new Set();
+      // (every browser on the page reads it: the project's and this one)
+      const loc2 = { id: "cloud:h", label: "Held", kind: "cloud", caps: {}, writable: () => false, status: () => st2, onChange: (cb) => { tells.add(cb); return () => void tells.delete(cb); }, list: () => new Promise((res) => held.push(res)) };
+      let st2 = "online";
+      const tell2 = () => { for (const f of [...tells]) f(); };
+      const un2 = registerLocation(loc2);
+      const rows2 = () => [...box.querySelectorAll('.lrow[data-location="cloud:h"]')].map((x) => x.textContent);
+      await until2(() => held.length === tells.size && tells.size >= 1);
+      const first = held.length;
+      tell2();
+      await until2(() => held.length === 2 * first);
+      for (const res of held.slice(first)) res([{ path: "/fresh.txt", kind: "file", size: 1, mtime_ms: 1, version: "2" }]);
+      await until2(() => rows2().join() === "fresh.txt");
+      for (const res of held.slice(0, first)) res([{ path: "/old.txt", kind: "file", size: 1, mtime_ms: 1, version: "1" }]);
+      await tick(100);
+      await b2.refresh(); // (any later drawing: still the newest)
+      r.newestKept = rows2().join();
+      st2 = "locked"; tell2();
+      await tick(30);
+      r.lockedAtOnce = { rows: rows2(), said: [...box.querySelectorAll(".fempty")].some((x) => x.textContent.includes("Held: this device can't open it yet")) };
+      for (const res of held.slice(2 * first)) res([]);
+      un2();
+      const many = Array.from({ length: 1001 }, (_, i) => ({ path: "/f" + String(i).padStart(4, "0"), kind: "file", size: 1, mtime_ms: 1, version: "1" }));
+      const un3 = registerLocation({ id: "cloud:m", label: "Many", kind: "cloud", caps: {}, writable: () => false, status: () => "online", onChange: () => () => {}, list: async () => many });
+      await until2(() => box.querySelectorAll('.lrow[data-location="cloud:m"]').length > 0);
+      r.capped = { drawn: box.querySelectorAll('.lrow[data-location="cloud:m"]').length, more: [...box.querySelectorAll(".fempty")].some((x) => x.textContent === "1 more not shown") };
+      un3();
+    }
+    // (two browsers on separate handles of one workspace: "browser" stays registered until the last of them goes)
+    const ws3 = new Proxy({ list: async () => es, watch: () => () => {}, contentIds: async () => ({ notebook: new Set(), board: new Set() }), pathOf: async () => null }, { get: (t, k) => (k in t ? t[k] : async () => null) });
     const box3 = document.createElement("div"); document.body.append(box3);
-    const b3 = mountBrowser(box3, { ws, open: () => {} });
+    const b3 = mountBrowser(box3, { ws: ws3, open: () => {} });
     b2.destroy(); box.remove();
     r.afterFirst = locationIds();
     b3.destroy(); box3.remove();
@@ -507,7 +539,10 @@ try {
   check(lr.offline, "its status said (offline), not an empty list");
   check(lr.gone && lr.unsubscribed, "unregister: its node gone, its onChange unsubscribed: " + JSON.stringify({ gone: lr.gone, unsubscribed: lr.unsubscribed }));
   check(JSON.stringify(lr.rowsBefore) === JSON.stringify(lr.rowsAfter), "this browser's rows the same throughout: " + JSON.stringify({ before: lr.rowsBefore, after: lr.rowsAfter }));
-  check(JSON.stringify(lr.afterFirst) === '["browser"]' && JSON.stringify(lr.after) === "[]", "two browsers on one workspace: 'browser' kept while one is mounted, gone with the last: " + JSON.stringify({ afterFirst: lr.afterFirst, after: lr.after }));
+  check(lr.newestKept === "fresh.txt", "an older listing answering late never replaces the newer: " + lr.newestKept);
+  check(lr.lockedAtOnce.rows.length === 0 && lr.lockedAtOnce.said, "a change to locked drawn at once: entries hidden, said, before the next listing: " + JSON.stringify(lr.lockedAtOnce));
+  check(lr.capped.drawn === 1000 && lr.capped.more, "past the row limit: 1,000 drawn, the rest counted: " + JSON.stringify(lr.capped));
+  check(JSON.stringify(lr.afterFirst) === '["browser"]' && JSON.stringify(lr.after) === "[]", "two browsers on separate handles of one workspace: 'browser' kept while one is mounted, gone with the last: " + JSON.stringify({ afterFirst: lr.afterFirst, after: lr.after }));
 
   // this browser's own workspace: a time of 0 is a time (Jan 1 1970), shown, and Recent as before
   const reg = await ev(`(async () => {

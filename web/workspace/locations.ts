@@ -5,7 +5,8 @@
 // Rows of locations other than the browser's own have no open action yet: Cloud's row actions come with Cloud.
 
 /** One entry of a location's folder. size and mtime are required: the size step, Keep on this device and the rows'
- * times read them without a read. `version` is opaque, compared for equality only. */
+ * times read them without a read. `version` is opaque, compared for equality only: a file replaced at the same path
+ * is a new version. A location's Trash, where it has one, is listed at "/Trash". */
 export type LocationEntry = {
   /** "/"-separated, from the location's top ("/a/b.txt") */
   path: string;
@@ -51,8 +52,8 @@ export interface FileLocation {
   /** a new file; refused if the name is taken */
   create(path: string, bytes: Uint8Array): Promise<LocationEntry>;
   rename(from: string, to: string): Promise<LocationEntry>;
-  /** to the location's Trash */
-  trash(path: string): Promise<void>;
+  /** to the location's Trash; where it went there */
+  trash(path: string): Promise<LocationEntry>;
   /** caps.restore: back from Trash */
   restore?(path: string): Promise<LocationEntry>;
   mkdir(path: string): Promise<LocationEntry>;

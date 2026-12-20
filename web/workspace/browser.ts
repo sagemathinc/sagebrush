@@ -329,22 +329,26 @@ function popup(at: HTMLElement, items: Item[]) {
 export type Browser = { el: HTMLElement; refresh(): Promise<void>; destroy(): void; /** Tests: the minute's refresh, as its timer runs it (true if one started: shown, and none running); how many it started so far. */ minute(): boolean; minutes(): number; /** A message in the file browser's toast; `sticky`: kept until closed (✕), as an upload's refusals are. */ say(text: string, sticky?: boolean): void; /** The Storage panel, with its sync section (the page's account menu). */ storage(): void;
   /** "Export all current files (.zip)": the Storage panel, its export started (File ▸ Download ▸ Everything) */ exportAll(): void };
 
-// (this browser's workspace as the location "browser": registered by the first browser mounted on it, unregistered when
-//  the last one goes; a workspace other than the one registered never replaces it)
-const ownHolds = new Map<Workspace, { count: number; release: () => void }>();
+// (this browser's workspace as the location "browser", while any browser on it is mounted: each mounted browser's
+//  handle held; the location registered over one of them, and when that one's browser goes while others stay, over
+//  another (separate handles on the one workspace: a page's panel and its Open… dialog))
+const ownHolds: { ws: Workspace; label: string }[] = [];
+let ownReg: { ws: Workspace; release: () => void } | null = null;
 function holdOwn(ws: Workspace, label: string): () => void {
-  let h = ownHolds.get(ws);
-  if (!h) {
-    if (locations().some((l) => l.id === "browser")) return () => {};
-    h = { count: 0, release: registerLocation(browserLocation(ws, label)) };
-    ownHolds.set(ws, h);
-  }
-  h.count++;
+  const h = { ws, label };
+  ownHolds.push(h);
+  if (!ownReg && !locations().some((l) => l.id === "browser")) ownReg = { ws, release: registerLocation(browserLocation(ws, label)) };
   let done = false;
   return () => {
     if (done) return;
     done = true;
-    if (--h!.count === 0) { h!.release(); ownHolds.delete(ws); }
+    ownHolds.splice(ownHolds.indexOf(h), 1);
+    if (ownReg && ownReg.ws === ws && !ownHolds.some((o) => o.ws === ws)) {
+      ownReg.release();
+      ownReg = null;
+      const next = ownHolds[0];
+      if (next) ownReg = { ws: next.ws, release: registerLocation(browserLocation(next.ws, next.label)) };
+    }
   };
 }
 
@@ -360,7 +364,7 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
   const ws = remote ? null : (w as Workspace);
   const writable = remote ? remote.writable : true;
   // (the Files section's other registered locations, as last read: locations.ts)
-  type OtherLocation = { loc: FileLocation; entries: LocationEntry[] | null; error?: string; off: () => void };
+  type OtherLocation = { loc: FileLocation; entries: LocationEntry[] | null; error?: string; off: () => void; asked: number };
   const others = new Map<string, OtherLocation>();
   let entries: Entry[] = [], trashView = false, query = "", toast: { text: string; undo?: () => unknown; sticky?: boolean; error?: boolean; label?: string } | null = null;
   const open = new Set<string>(JSON.parse((() => { try { return localStorage.getItem(OPEN_KEY) ?? "[]"; } catch { return "[]"; } })()));
@@ -786,7 +790,7 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
         else if (x.error) tree.append(h("div", { className: "fempty", textContent: x.error }));
         else if (!x.entries) tree.append(h("div", { className: "fempty", textContent: "Loading…" }));
         else if (!x.entries.length) tree.append(h("div", { className: "fempty", textContent: "Nothing here yet." }));
-        else for (const e of x.entries) {
+        else for (const e of x.entries.slice(0, MAX_ROWS)) {
           const r = h("div", { className: "frow lrow", tabIndex: 0 });
           r.setAttribute("role", "treeitem");
           r.dataset.location = id;
@@ -795,6 +799,7 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
           r.append(h("span", { className: "n", textContent: nameOf(e.path) + (e.kind === "folder" ? "/" : "") }));
           tree.append(r);
         }
+        if (x.entries && st === "online" && !x.error && x.entries.length > MAX_ROWS) tree.append(h("div", { className: "fempty", textContent: `${x.entries.length - MAX_ROWS} more not shown` }));
       }
     }
     foot.replaceChildren();
@@ -1263,18 +1268,22 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
   async function loadLocation(id: string) {
     const x = others.get(id);
     if (!x) return;
-    try { const got = await x.loc.list("/"); if (others.get(id) === x) { x.entries = got; x.error = undefined; } }
-    catch (e) { if (others.get(id) === x) x.error = `${x.loc.label}: ${String((e as Error)?.message ?? e)}`; }
-    render();
+    // (each read numbered: only the newest asked is kept, so an older listing answering late never replaces it)
+    const n = ++x.asked;
+    try { const got = await x.loc.list("/"); if (others.get(id) === x && n === x.asked) { x.entries = got; x.error = undefined; } }
+    catch (e) { if (others.get(id) === x && n === x.asked) x.error = `${x.loc.label}: ${String((e as Error)?.message ?? e)}`; }
+    if (n === x.asked) render();
   }
   function syncLocations() {
     const now = new Map(locations().filter((l) => l.id !== ownId && l.id !== "browser").map((l) => [l.id, l]));
     let changed = false;
     for (const [id, x] of others) if (now.get(id) !== x.loc) { x.off(); others.delete(id); changed = true; }
     for (const [id, loc] of now) if (!others.has(id)) {
-      const x: OtherLocation = { loc, entries: null, off: () => {} };
+      const x: OtherLocation = { loc, entries: null, off: () => {}, asked: 0 };
       others.set(id, x);
-      x.off = loc.onChange(() => void loadLocation(id));
+      // (a change drawn at once (its status: a location gone offline or locked shows so, never its last entries),
+      //  then read again)
+      x.off = loc.onChange(() => { render(); void loadLocation(id); });
       void loadLocation(id);
       changed = true;
     }
