@@ -1773,6 +1773,15 @@ class _BoundarySpace:
         self._M = M
         self._computed = False
 
+    def __eq__(self, other):
+        # The sign and the cusps discovered so far affect the rank,
+        # but neither is part of the boundary space comparison.
+        return (isinstance(other, _BoundarySpace) and self.group() == other.group()
+                and self.weight() == other.weight() and self.base_ring() == other.base_ring())
+
+    def __ne__(self, other):
+        return not self == other
+
     # Keep recently used parents alive between independent expressions,
     # including those visited during descent. The weak parent lookup still
     # finds live spaces after eviction from this part of the cache.
@@ -1971,10 +1980,19 @@ def _minimal_level(D):
     return D
 
 
+def _discover_levels(A):
+    # Minimal-level tests visit the cached spaces at *all* divisors,
+    # including the original level even when A bypassed the cache.
+    for d in _divisors(A.level()):
+        parent = ModularSymbols(d, A.weight(), A.sign(), sagemath_basis=A._sagemath_basis)
+        parent.boundary_space()._discover()
+
+
 def _simple_factors(M):
+    A = M.ambient()
+    A.boundary_space()._discover()
     if not M.dimension():
         return []
-    A = M.ambient()
     factors = []
     # The Eisenstein blocks are kept at this level, including repeated
     # copies with identical eigenvalues away from the level.
@@ -1984,6 +2002,7 @@ def _simple_factors(M):
             if not n:
                 continue
             if n != E.dimension():
+                _discover_levels(A)
                 raise AssertionError("partial Eisenstein block in the subspace")
         factors.append(E)
     descend = bool(factors)
@@ -2004,17 +2023,12 @@ def _simple_factors(M):
                 if K:
                     factors.append(_ModularSymbolsSubspace(A, _mat_mul(K, D._B), "cuspidal", sign))
     if descend:
-        # Testing the old and Eisenstein constituents for minimal level
-        # discovers the cusp kernels at proper divisors as well.
-        A = M.ambient()
-        for d in _divisors(A.level())[:-1]:
-            low = ModularSymbols(d, A.weight(), A.sign(), sagemath_basis=A._sagemath_basis)
-            low.boundary_space()._discover()
+        _discover_levels(M.ambient())
     return sorted(factors, key=_factor_key)
 
 
 def _new_dual(M):
-    """Find the embedded dual of a new part with a partial
+    """Find the embedded dual of a subspace with a partial
     Eisenstein block. Away from the level the block need not split.
     For each prime, the quotient characteristic polynomial evaluated
     at T_p maps the ambient space into M by Cayley-Hamilton. The rows
@@ -2136,10 +2150,8 @@ class _ModularSymbolsSubspace:
 
     def is_simple(self):
         """Whether this module is a single simple factor, or zero."""
-        if not self.dimension():
-            return True
         factors = self.simple_factors()
-        return len(factors) == 1 and factors[0].dimension() == self.dimension()
+        return not self.dimension() or (len(factors) == 1 and factors[0].dimension() == self.dimension())
 
     def star_involution(self):
         """The involution induced by reflection of the cusps."""
@@ -2151,8 +2163,11 @@ class _ModularSymbolsSubspace:
             return self.hecke_matrix(n).transpose()
         if not self.dimension():
             raise TypeError("empty submodule has no embedded dual")
+        # Only a proper nonzero submodule needs a complementary space.
+        # Finding it tests cuspidality, even when the action below can
+        # be obtained directly by transposing the restricted matrix.
         B = None
-        if self._kind in ("new", "p-new") and not self.is_cuspidal():
+        if self.dimension() < self._A.dimension() and not self.is_cuspidal():
             for E in self._A.eisenstein_subspace().decomposition():
                 if 0 < self._meet(E._B, "intersection").dimension() < E.dimension():
                     # Mixed unsigned spaces also have both star copies
@@ -2300,8 +2315,15 @@ class _ModularSymbolsSubspace:
 
     def __eq__(self, o):
         if isinstance(o, ModularSymbols):
-            return o is self._A and len(self._B) == o.dimension()
-        return isinstance(o, _ModularSymbolsSubspace) and o._A is self._A and o._B == self._B
+            return self._A == o and self.sign() == o.sign() and self.dimension() == o.dimension()
+        if not isinstance(o, _ModularSymbolsSubspace) or self._A != o._A or self.sign() != o.sign():
+            return False
+        # Each basis is in reduced echelon form in the ambient coordinates,
+        # including deferred cuspidal and Eisenstein bases.
+        return self is o or (self.dimension() == o.dimension() and self._B == o._B)
+
+    def __ne__(self, other):
+        return not self == other
 
     def __repr__(self):
         return "Modular Symbols subspace of dimension %d of %r" % (self.dimension(), self._A)

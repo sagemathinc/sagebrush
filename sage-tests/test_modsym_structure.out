@@ -181,3 +181,35 @@ dual basis -> [-1/2  5/2  5/2    0]
 [-1/4 -1/4 -3/4  1/2]
 [ 1/4  5/4 -5/4 -3/2]
 trace -> 4*q - 4*q^2 - 4*q^3 + O(q^5)
+full star image -> (True, True, False, False)
+full sum -> (True, True, False, False)
+proper subspace -> (False, False, True, True)
+selected signs -> [(False, False, True, True), (False, False, True, True)]
+uncached -> (False, True, True, True, True, True)
+boundary equality -> [(True, True, False, False), (True, True, False, False), (False, False, True, True), (False, False, True, True)]
+one basis -> (-2, (True, True, False, False))
+both bases -> (-2, (True, True, False, False))
+distinct lines -> (False, False, True, True)
+old dual -> (0, 1, 4, 4)
+rank cuspidal -> (0, 4)
+rank Eisenstein -> (0, 4)
+rank new -> (0, 0)
+rank old -> (0, 0)
+rank decomposition -> (0, 4)
+rank simple factors -> (0, 4)
+rank Hecke -> (0, 0)
+rank dual -> (0, 0)
+rank star -> (0, 0)
+rank old Hecke -> (0, 0)
+rank proper old dual -> (0, 4)
+rank proper new dual -> (0, 6)
+rank full old dual -> (0, 0)
+rank empty old dual -> (0, 0, 'TypeError')
+rank empty old factors -> (0, 2)
+rank unresolved dual -> (0, 4, 'RuntimeError')
+rank intersection dual -> (0, 4, 'RuntimeError')
+uncached factors -> (False, 0, 7, 4, 4)
+uncached split -> (False, 0, 4)
+character field -> True
+incompatible QQ -> TypeError
+quadratic QQ -> True

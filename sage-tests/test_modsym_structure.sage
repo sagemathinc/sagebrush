@@ -1,4 +1,4 @@
-# Sage 10.10, trivial character. Compare in the same basis only for
+# Sage 10.10. Compare in the same basis only for
 # individual coordinates, matrices and entries of the dual Hecke series.
 import sys
 sys.tracebacklimit = 0
@@ -139,3 +139,76 @@ F = ModularSymbols(22, **options).cuspidal_subspace()
 show("entry", lambda: F.q_expansion_cuspforms(7)(0,0))
 show("dual basis", lambda: F.dual_hecke_matrix(2))
 show("trace", lambda: sum(F.q_expansion_cuspforms(5)(i,i) for i in range(F.dimension())))
+
+# Compare both ways, including signed factors whose images lose the sign.
+def compare_spaces(X, Y):
+    return (X == Y, Y == X, X != Y, Y != X)
+
+M = ModularSymbols(11)
+show("full star image", lambda: compare_spaces(M, M.star_involution().image()))
+show("full sum", lambda: compare_spaces(M.cuspidal_submodule() + M.eisenstein_submodule(), M))
+show("proper subspace", lambda: compare_spaces(M, M.cuspidal_submodule()))
+D, H = ModularSymbols(14).cuspidal_submodule().simple_factors()
+show("selected signs", lambda: [compare_spaces(D, D.star_involution().image()),
+                                compare_spaces(D.old_submodule(), H.old_submodule())])
+
+M, U = ModularSymbols(22), ModularSymbols(22, use_cache=False)
+show("uncached", lambda: (M is U, M == U, M.boundary_space() == U.boundary_space(),
+                          M.cuspidal_submodule() == U.cuspidal_submodule(),
+                          M.new_submodule() == U.new_submodule(), M.old_submodule() == U.old_submodule()))
+show("boundary equality", lambda: [compare_spaces(M.boundary_space(), X.boundary_space()) for X in
+                                   (U, ModularSymbols(22,2,1), ModularSymbols(22,4), ModularSymbols(23))])
+M, U = ModularSymbols(37,2,1), ModularSymbols(37,2,1,use_cache=False)
+C, F = M.cuspidal_submodule(), U.cuspidal_submodule()
+U.eisenstein_submodule().hecke_matrix(2)  # compute the other basis via the split
+show("one basis", lambda: (C.hecke_matrix(2).trace(), compare_spaces(C, F)))
+show("both bases", lambda: (F.hecke_matrix(2).trace(), compare_spaces(F, C)))
+show("distinct lines", lambda: compare_spaces(*C.decomposition()))
+
+# A dual action on a proper nonzero subspace needs a complement.
+# Use a fresh parent per query so an earlier discovery cannot mask a miss.
+M = ModularSymbols(33)
+show("old dual", lambda: (M.boundary_space().rank(), M.old_submodule().dual_hecke_matrix(2).trace(),
+                          M.boundary_space().rank(), ModularSymbols(33).boundary_space().rank()))
+
+def boundary_query(n, query):
+    X = ModularSymbols(n, use_cache=False)
+    B = X.boundary_space()
+    before = B.rank()
+    try:
+        query(X)
+    except Exception as e:
+        return (before, B.rank(), type(e).__name__)
+    return (before, B.rank())
+
+for label, n, query in [
+    ("cuspidal", 33, lambda X: X.cuspidal_submodule()),
+    ("Eisenstein", 33, lambda X: X.eisenstein_submodule()),
+    ("new", 33, lambda X: X.new_submodule()),
+    ("old", 33, lambda X: X.old_submodule()),
+    ("decomposition", 33, lambda X: X.decomposition()),
+    ("simple factors", 33, lambda X: X.simple_factors()),
+    ("Hecke", 33, lambda X: X.hecke_matrix(2)),
+    ("dual", 33, lambda X: X.dual_hecke_matrix(2)),
+    ("star", 33, lambda X: X.star_involution().image()),
+    ("old Hecke", 33, lambda X: X.old_submodule().hecke_matrix(2)),
+    ("proper old dual", 33, lambda X: X.old_submodule().dual_hecke_matrix(2)),
+    ("proper new dual", 44, lambda X: X.new_submodule().dual_hecke_matrix(2)),
+    ("full old dual", 22, lambda X: X.old_submodule().dual_hecke_matrix(2)),
+    ("empty old dual", 11, lambda X: X.old_submodule().dual_hecke_matrix(2)),
+    ("empty old factors", 11, lambda X: X.old_submodule().simple_factors()),
+    ("unresolved dual", 33, lambda X: X.new_submodule().dual_hecke_matrix(2)),
+    ("intersection dual", 33, lambda X: X.old_submodule().intersection(X.new_submodule()).dual_hecke_matrix(2)),
+]:
+    show("rank " + label, lambda: boundary_query(n, query))
+
+M, U = ModularSymbols(51), ModularSymbols(51, use_cache=False)
+show("uncached factors", lambda: (U is M, M.boundary_space().rank(), len(U.simple_factors()),
+                                  M.boundary_space().rank(), U.boundary_space().rank()))
+M, U = ModularSymbols(57), ModularSymbols(57, use_cache=False)
+show("uncached split", lambda: (U.is_cuspidal(), M.boundary_space().rank(), U.boundary_space().rank()))
+
+c = DirichletGroup(13)[2]
+show("character field", lambda: ModularSymbols(c, base_ring=CyclotomicField(6)).base_ring() == CyclotomicField(6))
+show("incompatible QQ", lambda: ModularSymbols(c, base_ring=QQ))
+show("quadratic QQ", lambda: ModularSymbols(DirichletGroup(13)[6], base_ring=QQ).base_ring() == QQ)

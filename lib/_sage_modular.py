@@ -295,7 +295,8 @@ def _space_base_ring(m):
     if m <= 2:
         from sage_all import QQ
         return QQ
-    return _BaseRing(m)
+    from sage_all import CyclotomicField
+    return CyclotomicField(m)
 
 
 def _check_base_ring(base_ring, chi):
@@ -303,8 +304,12 @@ def _check_base_ring(base_ring, chi):
     base ring rather than compute over QQ and ignore it."""
     if base_ring is None:
         return
-    names = {"Rational Field", _ring_name(_field_order(chi))}
-    if repr(base_ring) not in names:
+    from sage_all import QQ
+    m = _field_order(chi)
+    if base_ring is QQ and m > 2:
+        value = next(v for v in chi._values_repr(m) if v not in ("1", "-1"))
+        raise TypeError("Unable to coerce %s to a rational" % value)
+    if base_ring != _space_base_ring(m):
         raise NotImplementedError("base_ring %r is not supported (the spaces are over %s)" % (base_ring, _ring_name(_field_order(chi))))
 
 
@@ -1195,6 +1200,8 @@ class ModularSymbols:
             Rational Field
             sage: ModularSymbols(1).base_ring()(1), ModularSymbols(1).base_ring() is QQ
             (1, True)
+            sage: ModularSymbols(DirichletGroup(5).gen(), 3, sign=1).base_ring()(1)
+            1
         """
         return _space_base_ring(_field_order(self._chi))
 
@@ -1345,7 +1352,10 @@ class ModularSymbols:
         return (self._N, self._chi, self._k, self._sign, self._sagemath_basis)
 
     def __eq__(self, other):
-        return isinstance(other, ModularSymbols) and other._key() == self._key()
+        if not isinstance(other, ModularSymbols):
+            # A subspace can represent the whole ambient space.
+            return NotImplemented
+        return other._key() == self._key()
 
     def __ne__(self, other):
         return not self == other
@@ -1368,32 +1378,6 @@ class ModularSymbols:
         vals, m = _char_part(self._chi)
         return "Modular Symbols space of dimension %d and level %d, weight %d, character [%s], sign %d, over %s" % (
             self.dimension(), self._N, self._k, ", ".join(vals), self._sign, _ring_name(m))
-
-
-class _BaseRing:
-    def __init__(self, m):
-        self._m = m
-
-    def __repr__(self):
-        return _ring_name(self._m)
-
-    def __call__(self, x):
-        """A rational number as an element of the cyclotomic field.
-
-        EXAMPLES::
-
-            sage: ModularSymbols(DirichletGroup(5).gen(), 3, sign=1).base_ring()(1)
-            1
-        """
-        from sage_all import QQ
-        x = QQ(x)
-        return _Cyc(self._m, [x] + [0] * (_phi(self._m) - 1))
-
-    def __eq__(self, other):
-        return isinstance(other, _BaseRing) and other._m == self._m
-
-    def __hash__(self):
-        return hash(("cyclotomic", self._m))
 
 
 class _Printed(str):
