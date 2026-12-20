@@ -6180,12 +6180,24 @@ def cross(a, b, axisa=-1, axisb=-1, axisc=-1, axis=None):
     a, b = asarray(a, dt), asarray(b, dt)
     c = empty(shape + (3,), dtype=dt)
     if dt.kind == "O":
-        # Use Python operators on the objects, keeping each result in one object slot.
+        # NumPy writes the first product and the difference into c (C order).
+        # The second product has its own temporary, in the inputs' iterator order.
         a, b = broadcast_to(a, c.shape), broadcast_to(b, c.shape)
+        axes = _iter_axes(a.strides[:-1], b.strides[:-1])
+        order = axes + [len(shape)]
+        ta, tb = a.transpose(order), b.transpose(order)
+        tmp = empty(shape, dtype=dt)
+        out = tmp.transpose(axes)
     for i, j, k in ((0, 1, 2), (1, 2, 0), (2, 0, 1)):
         if dt.kind == "O":
+            # Each operation visits the whole batch. Subtract with Python's
+            # binary operator even though the result overwrites the first product.
             for ix in ndindex(shape):
-                c[ix + (i,)] = a[ix + (j,)] * b[ix + (k,)] - a[ix + (k,)] * b[ix + (j,)]
+                c[ix + (i,)] = a[ix + (j,)] * b[ix + (k,)]
+            for ix in ndindex(out.shape):
+                out[ix] = ta[ix + (k,)] * tb[ix + (j,)]
+            for ix in ndindex(shape):
+                c[ix + (i,)] = c[ix + (i,)] - tmp[ix]
         else:
             c[..., i] = a[..., j] * b[..., k] - a[..., k] * b[..., j]
     return moveaxis(c, -1, axisc)

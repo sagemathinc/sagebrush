@@ -1,5 +1,6 @@
 # np.cross and np.linalg.cross against NumPy 2.5.1 (#21174).
 import sys
+from itertools import count
 import numpy as np
 
 sys.tracebacklimit = 0
@@ -47,6 +48,38 @@ show("float32", a.astype(np.float32), b.astype(np.int16))
 show("complex", np.array([1j, 2, 3], np.complex64), b.astype(np.float32))
 show("object vector", np.array([2**61 + 1, 2, 3], object), v)
 show("object stack", a.astype(object), b.astype(object), axisc=0)
+
+
+class Weight:
+    def __rmul__(self, v):
+        return next(calls)
+
+
+calls = count()
+show("object passes", np.ones((2, 3), object), [Weight()] * 3)
+show("object first error", np.array([[1, 2, None], [1, 10**400, 3]], object), [1., 2., 3.])
+
+
+class Term:
+    def __init__(self, n):
+        self.n = n
+
+    def __mul__(self, other):
+        trace.append(f"{self.n}*{other}")
+        return self
+
+    def __sub__(self, other):
+        trace.append(f"{self.n}-{other.n}")
+        return self.n - other.n
+
+    def __isub__(self, other):
+        raise AssertionError("in-place subtraction")
+
+
+trace = []
+terms = np.array([Term(i) for i in range(12)], object).reshape(2, 2, 3)
+show("object transposed", terms.transpose(1, 0, 2), v)
+print("object order", " ".join(trace))
 
 show("linalg", a.T, b.T, np.linalg.cross, axis=0)
 show("linalg 2x2", u[:2], v[:2], np.linalg.cross)
