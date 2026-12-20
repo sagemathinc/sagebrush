@@ -177,9 +177,11 @@ export const LATEX_LAZY_CAPS = {
   //  page module, to keep the LaTeX group within the +8% line (the coordinator's ruling): +1,248 / +460 measured over the
   //  pin's 21,254 / 8,788 at the same toolchain, so 22,502 / 9,252, + 64; the page module 1,070 / 304 less)
   // (22,566 / 9,306: Dec 18 2026, merged with master after the figures chunk: 22,502 / 9,242 measured, + 64)
-  TOOLS: { label: "the LaTeX agent tools' chunk", raw: 22566, gzip: 9306 },
+  // Dec 20, theorem alert steps in rendered slides (22,557 / 9,265 measured, + 64 each)
+  TOOLS: { label: "the LaTeX agent tools' chunk", raw: 22621, gzip: 9329 },
   // (the presenter: web/latex/present.ts with overlay.ts, fetched only when Present is pressed)
-  PRESENT: { label: "the LaTeX presenter's chunk", raw: 16 * 1024, gzip: 6 * 1024 },
+  // Dec 20, theorem alert steps in the presenter (5,626 / 2,385 measured, + 64 each)
+  PRESENT: { label: "the LaTeX presenter's chunk", raw: 5690, gzip: 2449 },
   // (a published document opened read only, doc.ts: fetched only for a /?tex-doc= link, the articles';
   //  2026-11-05: 3.5 / 1.75 KiB, about 340 / 165 B over its first build's 3,246 / 1,627, as the beamer chunk's margin)
   DOC: { label: "the LaTeX read-only document's chunk", raw: 3.5 * 1024, gzip: 1.75 * 1024 },
@@ -192,7 +194,8 @@ export const LATEX_LAZY_CAPS = {
   //  12,371 / 5,125: Dec 9, the metropolis theme, \setbeamercolor, the title frame and standout frames (12,307 / 5,061
   //  measured, + 64; lazy: a document without slides never pays for it)
   //  Dec 19, theorem and proof blocks with overlays (13,335 / 5,548 measured, + 64 each)
-  BEAMER: { label: "the LaTeX beamer chunk", raw: 13399, gzip: 5612 },
+  // Dec 20, theorem templates, overlay normalization and labels (14,471 / 6,014 measured, + 64 each)
+  BEAMER: { label: "the LaTeX beamer chunk", raw: 14535, gzip: 6078 },
   // (TikZ's drawing: engine/figures.mjs with tikz.mjs and tikz-plot.mjs, the worker's, fetched when a document has a
   //  tikzpicture (Dec 18 2026: moved out of the worker, whose bundle shrank by the same, 253,263 / 86,239 -> 203,381 /
   //  67,898; 50,855 / 19,320 measured + 64; lazy: a document without pictures never pays for it)

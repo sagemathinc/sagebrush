@@ -4,6 +4,7 @@
 // preview draws it, against what TeX Live's beamer and metropolis draw (their manuals and their output only).
 //   bun web/latex/test-latex-beamer-deck.mjs
 import katex from "katex";
+import { applyStep } from "./overlay.ts";
 import { Engine } from "./engine/pipeline.mjs";
 import { setKatex, installBeamer } from "./engine/render.mjs";
 import * as beamer from "./engine/beamer.mjs";
@@ -44,13 +45,59 @@ const html = (r) => r.chunks.join("");
   const m = html(deck("", frame("\\begin{proof}Display \\[x\\qedhere\\]\\end{proof}")));
   check(/class="katex-tag">.*□/.test(m) && !m.includes('class="qed"'), "display \\qedhere: the square on that row only", m);
   const a = html(deck("", frame("\\begin{block}{Test}<2->Hi.\\end{block}\\begin{example}<only@3->[Sample]One.\\end{example}\\begin{lemma}<alert@4->Alert.\\end{lemma}")));
-  check(a.includes('data-steps="4"') && /data-ov="2-" data-ovm="uncover"[^>]*><div class="bblock-title">Test/.test(a) && /class="bblock exampleblock ov" data-ov="3-" data-ovm="only"[^>]*><div class="bblock-title">Example \(Sample\)/.test(a) && !a.includes('data-ov="4-"'), "block overlay and example action, alert leaves lemma visible", a);
+  check(a.includes('data-steps="4"') && /data-ov="2-" data-ovm="uncover"[^>]*><div class="bblock-title">Test/.test(a) && /class="bblock exampleblock ov" data-ov="3-" data-ovm="only"[^>]*><div class="bblock-title">Example \(Sample\)/.test(a) && a.includes('class="bblock-body ov" data-ov="4-" data-ovm="alert"'), "block overlay and example action, alert leaves lemma visible", a);
   const doc = (cls, pre, body) => new Engine({}).update("\\documentclass" + cls + "\n" + pre + "\\begin{document}\n" + body + "\n\\end{document}\n", {});
+  // pdfLaTeX twice (Beamer 3.71), pdftotext -layout. Template changes stay local to a frame.
+  const prop = "\\begin{proposition}[Test]First\\end{proposition}";
+  const numbered = html(deck("\\setbeamertemplate{theorems}[numbered]" + pre,
+    frame(prop) + frame("\\setbeamertemplate{theorems}[ams style]" + prop) + frame(prop)));
+  check(numbered.includes('class="bblock-title">Proposition 1 (Test)</div>') && numbered.includes('class="bblock-title">Proposition 3 (Test)</div>'), "numbered theorem template and restoration", numbered);
+  check(numbered.includes('class="bblock-title">Proposition 2 (Test).</div>'), "ams style: period after note", numbered);
+  const starred = html(deck("\\setbeamertemplate{theorems}[ams style]\\newtheorem*{aside}{Aside}", frame("\\begin{aside}[Cool]Yes\\end{aside}\\begin{lemma}One\\end{lemma}")));
+  check(starred.includes('class="bblock-title">Aside (Cool).</div>') && starred.includes('class="bblock-title">Lemma 1.</div>'), "ams style: starred and shared", starred);
+  const inline = html(doc("[noamsthm]{beamer}", pre, frame(prop)));
+  check(!inline.includes("bblock") && inline.replace(/<[^>]+>/g, "").includes("Proposition 1 (Test) First"), "noamsthm: numbered inline, no period", inline);
+  const note = html(deck("", "\\section{One}" + frame("\\begin{theorem}First\\end{theorem}\\begin{lemma}[Main\\label{n}]\\label{b}Second\\end{lemma}Refs: \\ref{n}, \\ref{b}.")));
+  check(/id="(thm-\d+)"><div class="bblock-title">Lemma \(Main\).*Refs: <a class="ref" href="#\1">2<\/a>, <a class="ref" href="#\1">2<\/a>\./.test(note), "note and body link to the second theorem", note);
+  const plainNote = html(doc("[noamsthm]{beamer}", pre, frame("\\begin{proposition}First\\end{proposition}\\begin{proposition}[Test\\label{n}]\\label{b}Second\\end{proposition}Refs: \\ref{n}, \\ref{b}.")));
+  check(plainNote.replace(/<[^>]+>/g, "").includes("Proposition 2 (Test) SecondRefs: 2, 2."), "noamsthm: inline note and body", plainNote);
+  const sections = html(doc("[envcountsect]{beamer}", "", "\\section{First}" + frame("\\begin{lemma}\\label{a}One.\\end{lemma}") +
+    "\\section*{Extra}" + frame("\\begin{lemma}\\label{b}Two.\\end{lemma}") + "\\appendix\\section{Last}" +
+    frame("\\begin{lemma}\\label{c}Three.\\end{lemma}Refs: \\ref{a}, \\ref{b}, \\ref{c}.")));
+  check(sections.replace(/<[^>]+>/g, "").includes("Refs: 1.1, 2.1, 3.1."), "envcountsect: starred and appendix sections", sections);
+  const reset = html(deck("", frame("\\setcounter{theorem}{9}\\begin{lemma}\\label{a}Tenth\\end{lemma}\\begin{theorem}\\label{b}Eleventh\\end{theorem}\\ref{a}, \\ref{b}")));
+  check(reset.replace(/<[^>]+>/g, "").includes("10, 11"), "setcounter: shared theorem counter", reset);
+  const capitals = html(deck("", frame("\\begin{proof}[Proof of A.]Done.\\end{proof}\\begin{proof}[Proof of B!]Done.\\end{proof}")));
+  check(capitals.includes('class="bblock-title">Proof of A..</div>') && capitals.includes('class="bblock-title">Proof of B!.</div>'), "proof punctuation after capitals", capitals);
+  // The PDF keeps the heading blue. The body alone turns red on the alert step.
+  const combined = html(deck("", frame("\\begin{lemma}<2-| alert@3>[Key]Later\\end{lemma}")));
+  const solo = html(deck("", frame("\\begin{lemma}<alert@2->[Key]Later\\end{lemma}")));
+  check(combined.includes('data-steps="3"') && combined.includes('class="bblock block ov" data-ov="2-" data-ovm="uncover"') &&
+    combined.includes('Lemma (Key)</div><div class="bblock-body ov" data-ov="3" data-ovm="alert"') && combined.includes(">Later<"), "combined reveal and alert", combined);
+  check(solo.includes('data-steps="2"') && solo.includes('class="bblock block"') && solo.includes('class="bblock-body ov" data-ov="2-" data-ovm="alert"'), "alert alone never hides the lemma", solo);
+  // Exercise the presenter's actual step changes in both directions.
+  const active = new Set();
+  const el = { classList: { toggle: (name, on) => on ? active.add(name) : active.delete(name) },
+    getAttribute: (name) => name === "data-ov" ? "3" : "alert", style: {}, setAttribute() {} };
+  const slide = { querySelectorAll: (q) => q === ".ov[data-ov]" ? [el] : [] };
+  const states = [2, 3, 2].map((step) => { applyStep(slide, step); return active.has("alert"); });
+  check(states.join() === "false,true,false" && !el.style.visibility, "alert toggles without hiding", states);
+  const labels = html(deck("", frame("\\begin{theorem}<2->\\label<2>{t}Text\\end{theorem}Ref: \\ref{t}.") +
+    frame("\\begin{example}<only@2->\\label{o}Other\\end{example}Ref: \\ref{o}.")));
+  check(labels.includes('data-ov="2-" data-ovm="uncover"') && labels.includes('>Text</span>') && labels.includes('Ref: <a class="ref" href="#thm-1">1</a>.'), "explicit overlay label", labels);
+  check(labels.includes('data-ov="2-" data-ovm="only"') && labels.includes('Ref: <span class="missing" title="o">??</span>.'), "only skips the bare label on step one", labels);
+  const later = html(deck("", frame("\\begin{lemma}<only@2->\\label<2>{a}Solo\\end{lemma}Ref: \\ref{a}.") +
+    frame("\\begin{lemma}\\label<3>{b}Second\\end{lemma}Ref: \\ref{b}.") + frame("\\begin{lemma}<2->\\label{c}Third\\end{lemma}Ref: \\ref{c}.")));
+  check(later.includes('data-steps="3"') && later.replace(/<[^>]+>/g, "") === "LemmaSoloRef: 1.LemmaSecondRef: 2.LemmaThirdRef: 3.", "explicit label on only, label creates a step, covered bare label", later);
+  const add = html(deck("", frame("\\setcounter{theorem}{3}\\begin{lemma}\\label{a}Four\\end{lemma}\\addtocounter{theorem}{2}\\begin{lemma}\\label{b}Seven\\end{lemma}Refs: \\ref{a}, \\ref{b}.")));
+  check(add.replace(/<[^>]+>/g, "").includes("Refs: 4, 7."), "add to the stepped theorem counter", add);
   const local = html(doc("[envcountsect]{beamer}", "", "\\section{One}" + frame("\\begin{lemma}\\label{a}One.\\end{lemma}\\begin{fact}\\label{b}Two.\\end{fact}") +
     "\\section{Two}" + frame("\\begin{theorem}\\label{c}Three.\\end{theorem}Refs: \\ref{a}, \\ref{b}, \\ref{c}.")));
   check(local.replace(/<[^>]+>/g, "").includes("Refs: 1.1, 1.2, 2.1."), "envcountsect: counter resets at the section", local);
   const off = doc("[notheorems]{beamer}", "", frame("\\begin{theorem}Text.\\end{theorem}"));
   check(off.problems.some((p) => p.kind === "environment" && p.name === "theorem"), "notheorems: no predefined theorem", off.problems);
+  const articleNote = html(doc("{article}", "\\usepackage{amsthm}" + pre, "\\section{One}\\begin{proposition}First\\end{proposition}\\begin{proposition}[Main\\label{n}]\\label{b}Second\\end{proposition}Refs: \\ref{n}, \\ref{b}."));
+  check(articleNote.replace(/<[^>]+>/g, "").includes("Proposition 2 (Main). SecondRefs: 2, 2."), "article: numbered note target", articleNote);
   const article = html(doc("{article}", "\\usepackage{amsthm}\n" + pre, "\\begin{proposition}[Test]Text.\\end{proposition}\\begin{proof}Done.\\end{proof}"));
   check(!article.includes("bblock") && article.replace(/<[^>]+>/g, "").includes("Proposition 1 (Test). Text.Proof. Done."), "article: ordinary numbered theorem and proof", article);
 }

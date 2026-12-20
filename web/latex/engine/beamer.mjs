@@ -115,6 +115,40 @@ export function install(proto, CMDS, deps) {
       const no = fr.app || fr.so || M.num === "none" ? "" : '<div class="mfoot">' + fr.num + (M.num === "fraction" ? "/" + N : "") + "</div>";
       return no + (M.bar === "foot" ? pb() : "");
     },
+    // An alert can be the only action, or independent of visibility (<2-| alert@3>).
+    overlaySpec(k, t) {
+      const [show, alert] = t.split(/\|\s*alert@/), act = /^\s*([a-z]+)@/i.exec(show)?.[1];
+      const spec = this.ovNorm(show);
+      return [k, spec, act, alert ? this.ovNorm(alert) : act === "alert" ? spec : null];
+    },
+    ovNorm(t) {
+      const ov = this.ov;
+      const parts = [];
+      for (let p of String(t).replace(/\s+/g, "").replace(/^[a-z]+@/i, "").split(",")) {
+        // (+ and . : the frame's counter, + advancing it first; +(d) and .(d) offset it)
+        p = p.replace(/([+.])(?:\((-?\d+)\))?/g, (_, c, d) => { if (c === "+") ov.plus++; return String(Math.max(1, Math.max(1, ov.plus) + (d ? +d : 0))); });
+        const m = /^(\d*)(?:(-)(\d*))?$/.exec(p);
+        if (!m || (!m[1] && !m[3])) continue;
+        const a = m[1] ? Math.min(+m[1], OV_STEPS_MAX) : 1, z = m[2] ? (m[3] ? Math.min(+m[3], OV_STEPS_MAX) : null) : a;
+        ov.max = Math.max(ov.max, a, z || 0);
+        parts.push(m[2] ? a + "-" + (z ?? "") : String(a));
+      }
+      return parts.length ? parts.join(",") : null;
+    },
+    // A bare \label is written on step one. An only action skips the whole body on
+    // excluded steps, whereas a covered theorem still executes its labels.
+    overlayLabel(spec, ctx) {
+      const steps = spec ? this.ovNorm(spec) : "1";
+      if (!steps || !ctx.only) return !!steps;
+      const only = ctx.only.split(",");
+      return steps.split(",").some((part) => {
+        const [a, b = a] = part.split("-");
+        return only.some((p) => {
+          const [x, y = x] = p.split("-");
+          return +a <= +(y || OV_STEPS_MAX) && +x <= +(b || OV_STEPS_MAX);
+        });
+      });
+    },
     // a frame's content shown on some steps only: mode only (no room otherwise), uncover (its room kept), invisible (hidden
     // on those steps), onlynot (shown on the others); a block's content in a div, an inline one in a span
     ovWrap(a, spec, mode, ctx, flow) {
@@ -133,7 +167,8 @@ export function install(proto, CMDS, deps) {
     // template omits it. Register them before the preamble's own \newtheorem declarations.
     beamerTheorems() {
       const opts = optList(this.clsOpt).map(([k]) => k);
-      if (opts.includes("notheorems") || opts.includes("noamsthm")) return;
+      this.noamsthm = opts.includes("noamsthm");
+      if (this.noamsthm || opts.includes("notheorems")) return;
       const within = opts.includes("envcountsect") ? "section" : null;
       for (const name of ["theorem", "corollary", "fact", "lemma", "problem", "solution", "definition", "definitions", "example", "examples"]) {
         const style = name.startsWith("example") ? "example" : name.startsWith("definition") ? "definition" : "plain";
@@ -143,26 +178,31 @@ export function install(proto, CMDS, deps) {
     // A block takes {title}, a theorem [additional text], a proof [replacement name]. A single overlay
     // can precede or follow the note and applies to the whole block (User Guide §§9.4, 12.4).
     bblock(n, ctx, flow, th) {
-      let [j, spec, act] = this.ovSpec(n.kids, -1);
+      let [j, spec, act, alert] = this.ovSpec(n.kids, -1);
       const [t, end] = th ? this.opt(n.kids, j) : this.arg(n.kids, j);
-      if (j < 0 && t) [j, spec, act] = this.ovSpec(n.kids, end);
+      if (j < 0 && t) [j, spec, act, alert] = this.ovSpec(n.kids, end);
       else j = end;
       const mode = act === "only" || act === "invisible" ? act : "uncover";
       const ov = spec && act !== "alert" && act !== "structure" ? ' data-ov="' + esc(spec) + '" data-ovm="' + mode + '"' : "";
-      let title = t ? this.inline(t, ctx) : "", kind = n.env, id = "";
-      if (th) {
-        kind = th.style === "example" ? "exampleblock" : "block";
-        if (th.proof) {
-          if (!t) title = "Proof";
-          if (!/[.!?:;,](?:<\/[^>]+>)*$/.test(title)) title += ".";
-        } else {
-          id = ' id="' + this.theoremTarget(n, th).id + '"';
-          title = esc(th.title) + (title ? " (" + title + ")" : "");
-          ctx.st.i = th.style === "plain";
-        }
+      if (mode === "only" && spec) ctx.only = spec;
+      // A \label in the note already belongs to this theorem.
+      const target = th && !th.proof ? this.theoremTarget(n, th) : null;
+      let title = t ? this.inline(t, ctx) : "", kind = th ? "block" : n.env, id = "";
+      if (target) {
+        if (th.style === "example") kind = "exampleblock";
+        id = ' id="' + target.id + '"';
+        const template = ctx.btpl?.theorems, ams = template === "ams style";
+        const number = (ams || template === "numbered") && target.num ? " " + esc(target.num) : "";
+        title = esc(th.title) + number + (title ? " (" + title + ")" : "") + (ams ? "." : "");
+        ctx.st.i = th.style === "plain";
+      } else if (th?.proof) {
+        if (!t) title = "Proof";
+        // TeX's space factor after a capital suppresses the punctuation's usual increase.
+        if (!/(?<![A-Z])[.!?:;,]$/.test(title.replace(/<[^>]*>/g, ""))) title += ".";
       }
       const b = flow.open("div", ' class="bblock ' + kind + (ov ? " ov" : "") + '"' + ov + id, '<div class="bblock-title">' + title + "</div>");
-      const inner = flow.open("div", ' class="bblock-body"'), body = n.kids.slice(j + 1);
+      const attrs = alert ? ' class="bblock-body ov" data-ov="' + esc(alert) + '" data-ovm="alert"' : ' class="bblock-body"';
+      const inner = flow.open("div", attrs), body = n.kids.slice(j + 1);
       if (th?.proof) this.proofBody(body, ctx, flow, '<span class="qed" style="float:right">□</span>', "\\square");
       else this.walk(body, ctx, flow);
       flow.close(inner); flow.close(b);
@@ -288,7 +328,7 @@ export function install(proto, CMDS, deps) {
     const [a, j0] = this.arg(nodes, i), nm = this.str(a).trim();
     let [o, j] = this.opt(nodes, j0); if (!o) [, j] = this.arg(nodes, j0);
     // (kept in the group's context, as colours are: a template set in a group or frame is its own)
-    if (nm === "headline" || nm === "footline" || nm === "sidebar left") ctx.btpl = Object.assign(Object.create(null), ctx.btpl, { [nm]: o ? this.str(o) : "own" });
+    if (nm === "theorems" || nm === "headline" || nm === "footline" || nm === "sidebar left") ctx.btpl = Object.assign(Object.create(null), ctx.btpl, { [nm]: o ? this.str(o) : "own" });
     return j;
   };
   // \setbeamercolor*{name}{fg=..,bg=..}: kept for what the preview draws in those colours (the frame title, metropolis'
