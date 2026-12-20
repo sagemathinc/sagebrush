@@ -57,3 +57,9 @@ def repeat(S):
 S = Sequence([1, 2])
 error(lambda: repeat(S))
 print(S)
+
+# The conjugate of a Gaussian value stays Gaussian: the sequence lives in
+# Sage's 53-bit complex field and the squares cancel exactly.
+z = I/5
+S = Sequence([1.0, z, z.conjugate()])
+print(S.universe(), S[1]^2 - S[2]^2)
