@@ -698,6 +698,33 @@ class NumberField_absolute(_ParentMethods):
             self._bnf_checked(proof, "unit_group", unconditional)
         return UnitGroup(self, proof, unconditional)
 
+    def S_unit_group(self, proof=None, S=None):
+        """Units with valuations allowed at the specified prime ideals."""
+        U = self.unit_group(proof=proof)
+        if S is None:
+            return U
+        if not isinstance(S, (list, tuple)):
+            S = [S]
+        primes = []
+        for P in S:
+            if not isinstance(P, (PrimeIdeal, NumberFieldIdeal)):
+                P = self.ideal(P)
+            if P.number_field() is not self or not P.is_prime():
+                raise ValueError("expected prime ideals of this field")
+            if isinstance(P, NumberFieldIdeal):
+                P = self.prime_above(P._n)
+            if P in primes:
+                raise NotImplementedError("repeated S-primes are unsupported")
+            primes.append(P)
+        return _SUnitGroup(U, tuple(primes)) if primes else U
+
+    def S_units(self, S, proof=True):
+        """Generators as field elements, with S-prime generators first."""
+        U = self.S_unit_group(proof=proof, S=S)
+        values = U.gens_values()
+        i = 1 + self.unit_rank()
+        return values[i:] + values[:i]
+
     def units(self, proof=None, *, unconditional=False):
         """The tuple of fundamental units, with the unit_group proof policy.
 
@@ -2420,7 +2447,7 @@ class UnitGroup(_AbelianGroup):
         self._unconditional = unconditional
 
     def __eq__(self, other):
-        return isinstance(other, UnitGroup) and self._K is other._K
+        return type(other) is type(self) and self._K is other._K
 
     def gens_orders(self):
         """Torsion order followed by one zero for each free generator."""
@@ -2555,6 +2582,88 @@ class UnitGroup(_AbelianGroup):
             Number Field in a with defining polynomial x^2 - 2
         """
         return self._K
+
+
+def _s_generator(P, single):
+    """An element of minimal positive valuation supported on P."""
+    K, p = P._K, P._p
+    if P._e * P._f != K.degree():
+        raise NotImplementedError("S-units at split primes need ideal relations")
+    if P._e == 1:
+        return K(p)
+    # There is only one prime over p. An integral element with absolute
+    # norm p^f generates it. Try the model generator and its translates.
+    y = K._d * K.gen()
+    if K.degree() == 2:
+        candidates = (-y, y-1, y+1) if K.discriminant() < 0 else (-y, y+1, y-1)
+    else:
+        candidates = (y, y-1, y+1)
+    for u in candidates:
+        if abs(u.norm()) == P.norm():
+            return u
+    # If P is nonprincipal but P^2 = (p), then p realizes the smallest
+    # possible valuation at a single S-prime. With more primes, mixed
+    # relations may exist so this argument would not give a basis.
+    if single and K.degree() == 2:
+        D = K.discriminant()
+        if D < 0:
+            if _imaginary_key(P)[0] != 1:
+                return K(p)
+        elif _nonprincipal_norm(p, [int(q) for q, _ in _sa().factor(D, proof=True) if q != 2]):
+            return K(p)
+    raise NotImplementedError("no certified S-unit generator for this prime")
+
+
+class _SUnitGroup(UnitGroup):
+    def __init__(self, units, primes):
+        super().__init__(units._K, units._proof, units._unconditional)
+        self._units = units
+        self._primes = primes
+        self._extra = tuple(_s_generator(P, len(primes) == 1) for P in primes)
+
+    def __eq__(self, other):
+        return isinstance(other, _SUnitGroup) and self._units == other._units and self._primes == other._primes
+
+    def __repr__(self):
+        labels = []
+        for P, v in zip(self._primes, self._extra):
+            if abs(v.norm()) == P.norm():
+                labels.append("Fractional ideal (%r)" % v)
+            else:
+                labels.append(repr(P))
+        s = ", ".join(labels) + ("," if len(labels) == 1 else "")
+        return "S-unit group with structure C%d%s of %r with S = (%s)" % (
+            self.torsion_generator_order(), " x Z" * self.rank(), self._K, s)
+
+    def rank(self):
+        return self._units.rank() + len(self._primes)
+
+    def fundamental_units(self):
+        return self._units.fundamental_units() + list(self._extra)
+
+    def log(self, u):
+        # Each prime lies over a different rational prime. The norm
+        # recovers the extra coordinates, then test actual membership
+        # (including integrality) in the ordinary unit group.
+        u = self._K(u)
+        if not u:
+            raise ValueError("zero is not an S-unit")
+        n = _F(abs(u.norm()))
+        extra = []
+        for v in self._extra:
+            b = int(abs(v.norm()))
+            num, den = n.numerator, n.denominator
+            e = 0
+            while num % b == 0:
+                num //= b
+                e += 1
+            while den % b == 0:
+                den //= b
+                e -= 1
+            if e:
+                u /= _unit_power(v, e)
+            extra.append(e)
+        return self._units.log(u) + tuple(extra)
 
 
 def NumberField(polynomial, name=None, names=None, **kwds):
