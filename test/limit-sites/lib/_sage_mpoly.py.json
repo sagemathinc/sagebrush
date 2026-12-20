@@ -101,6 +101,11 @@
   "owner": "ideals/varieties",
   "row": "inv-12"
  },
+ "lib/_sage_mpoly.py :: MPolynomialIdeal.variety :: NotImplementedError: variety order for tied number field factors is not implemented #0": {
+  "class": "none",
+  "owner": "ideals/varieties",
+  "reason": "Expected output of the tied factor example."
+ },
  "lib/_sage_mpoly.py :: MPolynomialIdeal.variety :: NotImplementedError: variety with nonrational algebraic coefficients is not implemented #0": {
   "class": "none",
   "owner": "ideals/varieties",
@@ -114,6 +119,11 @@
   "class": "coverage",
   "owner": "ideals/varieties",
   "reason": "The exact algebraic point solver requires rational coefficients."
+ },
+ "lib/_sage_mpoly.py :: MPolynomialIdeal.variety :: raise NotImplementedError(\"variety with nonreal CDF coefficients is not implemented\") #0": {
+  "class": "coverage",
+  "owner": "ideals/varieties",
+  "reason": "The exact point solver requires rational input. Nonreal complex doubles cannot descend to QQ."
  },
  "lib/_sage_mpoly.py :: _admit_conversion :: _MAX_CONVERT_ENTRIES exponent entries (into as many generators or fewer #0": {
   "class": "2",
@@ -144,6 +154,11 @@
   "class": "none",
   "owner": "multivariate polynomials",
   "reason": "Degree, word width or term-order calculation. It does not impose a resource limit."
+ },
+ "lib/_sage_mpoly.py :: _roots_in :: raise NotImplementedError(\"variety order for tied number field factors is not implemented\") #0": {
+  "class": "coverage",
+  "owner": "ideals/varieties",
+  "reason": "Tied number field factors require a factorization order the solver cannot reproduce."
  },
  "lib/_sage_mpoly.py :: _squarefree_engine :: if m != \"bad exponent\" and \"unknown polynomial operation\" not in m and \"too large to pack\" not in m and \"no lucky\" not in m: #0": {
   "class": "none",

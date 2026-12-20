@@ -74,3 +74,42 @@ algebraic (Multivariate Polynomial Ring in r, s, t over Algebraic Real Field, (r
 algebraic basis [r - 2, s + 1, t]
 algebraic point 2
 algebraic coefficient True
+absent 1
+absent parent Multivariate Polynomial Ring in u, v over Rational Field
+present 3.0*v + 1.0
+mixed parent (a + 1.0, Multivariate Polynomial Ring in a, b over Complex Double Field)
+univariate parent (w + 1.0, Univariate Polynomial Ring in w over Complex Double Field)
+mixed product 2.0*b
+double points (2, [False, True], True)
+base order (1, -2)
+base order (1, -1)
+base order (1, -1)
+nonmonic 1/2
+denominators [-1/3, 1/6, -1/18, 1/54]
+content 4
+tail priority v^3 + 1/4
+sequence -2
+foreign saturation ValueError Rings do not match up.
+foreign ideal ValueError Rings do not match up.
+foreign variable ('TypeError', 'TypeError')
+foreign variable ('TypeError', 'TypeError')
+leading variable (v + 1, 1)
+zero products ([0], [0], [u*v])
+ring products ([u], [u])
+prime scalar [2]
+unit points []
+point order [1, -1]
+unit points []
+point order [1, -1]
+symbolic coefficient 1.414213562373095?*a
+symbolic square True
+unit points []
+point order [1, -1]
+symbolic coefficient 1.414213562373095?*a
+symbolic square True
+no roots []
+double roots [1, 1]
+zero roots [2, 1, 1]
+distinct doubles 2
+lift residues [v + 4]
+radical generators [v^2 - u, u*v - 1]
