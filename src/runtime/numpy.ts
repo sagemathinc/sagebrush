@@ -8135,8 +8135,8 @@ newBuiltinModule("_numpy", (m) => {
   // ufunc, np.add(a, o) for a + o, which asks its __array_ufunc__; __array_ufunc__ = None defers to its reflected
   // method (NotImplemented), and an in-place operator refuses it. An ndarray, a Python or NumPy scalar or a list is
   // never asked: a type lookup only for other objects)
-  const overrideOf = (o: any): any => (o === null || typeof o !== "object" || o instanceof NDArray || Array.isArray(o) || pyScalar(o) !== null
-    ? undefined : Obj.lookupType(Obj.typeOf(o), "__array_ufunc__"));
+  const overrideOf = (o: any): any => (o === null || typeof o !== "object" || Array.isArray(o)
+    || (o instanceof NDArray ? Obj.typeOf(o) === A : pyScalar(o) !== null) ? undefined : Obj.lookupType(Obj.typeOf(o), "__array_ufunc__"));
   const viaUfunc = (name: string, args: any[], out?: any) => {
     const f = Obj.getattr(Obj.hooks.importModule("numpy"), name);
     return out === undefined ? Obj.callObj(f, args) : Obj.callKw(f, args, ["out"], [tuple([out])]);
@@ -8521,7 +8521,8 @@ newBuiltinModule("_numpy", (m) => {
   for (const op of Object.keys(BIN)) fn("u_" + op, (x: any, y: any) => (isO(x) ? (OBJ_CMP[op] ? objCompareOut(op, x, y) : objRefuse()) : isO(y) ? (OBJ_CMP[op] ? objCompareOut(op, y, x, true) : objRefuse()) : binary(op, x, y)));
   // (a ufunc's own call, ufunc true: NotImplemented where an operand's type defines __array_ufunc__, NEP 13, so that the
   // ufunc asks it; a Python or NumPy scalar, a list and a plain value are passed without a type lookup)
-  const overrides = (v: any) => !(v === null || typeof v !== "object" || Array.isArray(v) || pyScalar(v) !== null)
+  const overrides = (v: any) => !(v === null || typeof v !== "object" || Array.isArray(v)
+    || (v instanceof NDArray ? Obj.typeOf(v) === A : pyScalar(v) !== null))
     && Obj.lookupType(Obj.typeOf(v), "__array_ufunc__") !== undefined;
   for (const op of Object.keys(UN)) fn("u_" + op, (x: any, operator: boolean = false, ufunc: boolean = false) => {
     // (an np.float64 or a Python float: unaryRaw's float64 0-d path on one-element buffers, the same kernels and

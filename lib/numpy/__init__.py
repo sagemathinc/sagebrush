@@ -1906,12 +1906,7 @@ class ufunc:
                 if r is _NoValue:
                     r = self._apply(args)
             return r
-        # (any other call: NumPy's __array_ufunc__ override (NEP 13), one native check of the operands and outputs, the
-        # arguments as given)
-        if not _np._no_override(*args) or (out is not _omitted and out is not None and type(out) is not ndarray):
-            r = _call_override(self, args, out, dtype, where, casting, signature, kw)
-            if r is not _NoValue:
-                return r
+        given = (out, dtype, where, casting, signature)
         if out is _omitted:
             out = None
         if where is _omitted:
@@ -1921,7 +1916,20 @@ class ufunc:
         if (out is None and (dtype is None or dtype is _omitted) and signature is _omitted and where is True
                 and type(casting) is str and str.__eq__(casting, "same_kind") and not kw and self._plain
                 and len(args) == self.nin):
-            return self._apply(args)
+            # (defaults given explicitly, out=None and the like: the plain path, its kernel answering an override)
+            r = self._apply(args, True)
+            if r is NotImplemented:
+                r = _call_override(self, args, *given, kw)
+                if r is _NoValue:
+                    r = self._apply(args)
+            return r
+        # (any other call: NumPy's __array_ufunc__ override (NEP 13), one native check of the operands and outputs, the
+        # arguments as given)
+        o = given[0]
+        if not _np._no_override(*args) or (o is not _omitted and o is not None and type(o) is not ndarray):
+            r = _call_override(self, args, *given, kw)
+            if r is not _NoValue:
+                return r
         # (signature= given, even None, with dtype= given, even None, is NumPy's TypeError; signature=None alone too)
         dtype_arg, signature_arg = dtype, signature
         if signature is not _omitted:
