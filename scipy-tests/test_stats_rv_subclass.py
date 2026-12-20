@@ -320,3 +320,112 @@ print(stats.chi2.a, stats.f.a, stats.levy.a)
 obs = np.array([1, 2, 3], np.float32)
 print(stats.chisquare(obs))
 print(stats.chisquare(obs, ddof=np.int64(0)))
+
+
+# Regression cases shared by custom generators and the built-in distributions.
+class unit_gen(stats.rv_continuous):
+    def _get_support(self):
+        return 0, 1
+
+    def _cdf(self, x):
+        return x
+
+    def _pdf(self, x):
+        return 1
+
+    def _ppf(self, q):
+        return q
+
+
+class masked_gen(unit_gen):
+    def _open_support_mask(self, x):
+        return (x > .25) & (x < .75)
+
+
+class incomplete_gen(unit_gen):
+    def _stats(self):
+        return .5, None, None, None
+
+
+class logistic_gen(stats.rv_continuous):
+    def _cdf(self, x):
+        return 1/(1 + np.exp(-x))
+
+
+class scaled_gen(stats.rv_continuous):
+    def _cdf(self, x, a):
+        return 1/(1 + np.exp(-x/a))
+
+
+class laplace_gen(stats.rv_continuous):
+    def _pdf(self, x):
+        return np.exp(-abs(x))/2
+
+
+class two_points(stats.rv_discrete):
+    def _pmf(self, k):
+        return .5*(k < 2)
+
+
+class sampler_gen(stats.rv_continuous):
+    def _rvs(self, size=None, random_state=None):
+        return random_state.uniform(size=size)
+
+
+u = unit_gen()
+print("support hook", u.cdf([-1, 0, 1, 2]), u.pdf([-1, 0, 1, 2]), u.ppf([0, 1]))
+print("open support", masked_gen().cdf([.1, .5, .9]), masked_gen().sf([.1, .5, .9]))
+w = scaled_gen()
+print("inferred shape", w.shapes, w.cdf(0, 1), w.cdf(0, 1, 0))
+error(lambda: w.cdf(0))
+error(lambda: w.cdf(0, 1, 0, 1, 2))
+print("selectors", stats.norm.stats(moments="vm"), stats.norm.stats(moments="vv"),
+      stats.binom.stats(2, .5, moments="vmm"), stats.norm.stats(moments="vv", loc=np.nan))
+check("missing variance", incomplete_gen().var(), 1e-14)
+np.random.seed(0)
+u.random_state = 1
+check("assigned seed", [u.rvs(), u.rvs(random_state=9), u.rvs()], 1e-15)
+u.badvalue = -3.
+frozen = u()
+u._cdf = lambda x: x*x
+u.badvalue = -4.
+print("snapshot", frozen.cdf(.5), u.cdf(.5), frozen.ppf(-1), u.ppf(-1))
+print("location", stats.norm.var(loc=np.nan), stats.binom.var(1, .5, loc=np.inf),
+      stats.norm.var(loc=[-np.inf, np.nan, np.inf]), stats.binom.var(1, .5, loc=[np.nan, -np.inf]))
+logistic = logistic_gen()
+big = 2**53
+print("integer endpoint", int(u.ppf(1, loc=big + 1)) - big)
+check("center integers", logistic.cdf(big + 1, loc=big), 1e-15)
+check("center scalars", logistic.cdf(np.int64(big + 2), loc=np.int64(big + 1)), 1e-15)
+error(lambda: logistic.cdf(2**64))
+check("center broadcast", stats.norm.pdf([[big + 1], [big + 3]], loc=[big, big + 1]), 1e-14)
+check("center discrete", stats.binom.pmf(big + 1, 2, .25, loc=big), 1e-14)
+logistic.badvalue = -1
+print("badvalue", logistic.cdf(0, scale=0), logistic.cdf([0, np.nan], scale=[0, 1]))
+error(lambda: logistic.ppf(.5))
+error(lambda: unit_gen(badvalue=-1).stats())
+logistic = logistic_gen()
+print("constructor", logistic.name, logistic_gen(name="x").name, two_points(name="x").name,
+      logistic_gen(a=0, b=1, seed=1).support(), two_points(a=0, b=1, seed=1).support())
+print("finite pmf", stats.rv_discrete(values=([0, 1], [.5, .5])).pmf(1))
+error(lambda: stats.rv_discrete(values=([0], [.5])))
+print("discrete fallback", two_points().pmf(0), two_points().mean())
+check("continuous fallbacks", [logistic.pdf(0), laplace_gen().cdf(0), logistic.sf(0), logistic.ppf(.5)], 1e-12, 1e-14)
+check("custom sampler", sampler_gen().rvs(random_state=1), 1e-15)
+rs = np.random.RandomState(1)
+print("zero scale", stats.norm.rvs(scale=0, random_state=rs), stats.norm.rvs(3, 0, 2, random_state=rs))
+check("zero scale preserves stream", stats.norm.rvs(random_state=rs), 1e-14)
+print("sample shape", stats.norm.rvs(loc=[0], random_state=1).shape,
+      stats.norm.rvs(scale=[[1, 2]], random_state=1).shape, stats.binom.rvs([2], [.5], random_state=1))
+error(lambda: stats.binom.pmf(0, 1, .5, scale=2))
+error(lambda: stats.t())
+print("frozen keywords", stats.norm().ppf(q=.5), stats.norm().isf(q=.5), stats.binom(1, .5).pmf(k=1))
+print("positional moments", stats.norm.stats(0, 1, "v"), stats.binom.stats(2, .5, 0, "m"))
+error(lambda: stats.norm.stats(0, 1, "v", moments="mv"))
+check("public methods", [stats.norm.moment(2), stats.norm.entropy(), unit_gen().expect()], 1e-13)
+error(lambda: logistic.cdf(None))
+error(lambda: logistic.cdf([None, 0]))
+error(lambda: logistic.cdf("0"))
+z = logistic.cdf(np.array(1j))
+check("complex observation", [z.real, z.imag], 1e-14)
+print("metadata", stats.norm.numargs, stats.norm.shapes, stats.binom.shapes, stats.t.shapes)
