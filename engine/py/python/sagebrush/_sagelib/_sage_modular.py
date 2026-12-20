@@ -514,7 +514,7 @@ def dimension_eis(X, k=2):
 
 
 def dimension_new_cusp_forms(X, k=2, p=0):
-    """The dimension of the new subspace of S_k(X).
+    """The dimension of the new subspace of S_k(X), or p-new for p dividing the level.
 
     EXAMPLES::
 
@@ -1855,7 +1855,9 @@ def _eis_rows(N, k, prec, new=False, individual=False):
         else:
             ts = [t for t in _divisors(N) if t > 1]
         rows += [[a - t * b for a, b in zip(e2, _subs_qd(e2, t, prec))] for t in ts]
-    trivial = len(rows)
+    pairs = []
+    if individual:
+        gens = _unit_gens(N)
     # the pairs (chi, chibar), chi primitive mod L > 1, L^2 t | N
     for L in _divisors(N):
         if L < 3 or N % (L * L):
@@ -1867,11 +1869,16 @@ def _eis_rows(N, k, prec, new=False, individual=False):
             if individual and m > 2:
                 raise NotImplementedError("individual Eisenstein series over cyclotomic fields")
             comps = _eis_components(m, j, L, k, prec)
-            for t in ts:
-                rows += [_subs_qd(c, t, prec) for c in comps]
+            if individual:
+                # Order quadratic characters as characters modulo N. The
+                # first unit generator varies fastest, regardless of conductor.
+                key = tuple(j[g % L] for g, _ in reversed(gens))
+                pairs.extend((key, t, _subs_qd(comps[0], t, prec)) for t in ts)
+            else:
+                for t in ts:
+                    rows += [_subs_qd(c, t, prec) for c in comps]
     if individual:
-        # Nontrivial pairs precede the trivial pair, deepest dilation first.
-        return rows[trivial:][::-1] + rows[:trivial]
+        return [r for _, _, r in sorted(pairs, reverse=True)] + rows
     return rows
 
 
@@ -2148,9 +2155,13 @@ class _EtaProduct:
     def _expand(self, n):
         from sage_all import ZZ, PowerSeriesRing, LaurentSeriesRing
         from _sage_series import Series
-        # Majorize by (1-q)^(-n sum |r_d|) through exponent n-1.
+        # Majorize by the size-coloured partition function. At q=exp(-t)
+        # its log is at most size*pi^2/(6t); take t=sqrt(size/n).
+        # The binomial bound from (1-q)^(-n*size) helps for huge powers.
+        from math import isqrt
         size = sum(abs(r) for r in self._r.values())
-        _series_space("Eta quotient", 6 * n, n * (1 + n * (1 + size)).bit_length())
+        bits = min(4 * (1 + isqrt(n * size)), n * (1 + n * (1 + size)).bit_length())
+        _series_space("Eta quotient", 6 * n, bits)
         R = PowerSeriesRing(ZZ, "q")
         unit = R(1, prec=n)
         for d, r in self._r.items():
@@ -2175,8 +2186,7 @@ def eta_poly_relations(eta_elements, degree, labels=("x1", "x2"), verbose=False)
         raise TypeError("use ZZ exponents for poles in eta relations")
     if not f._r or not g._r:
         raise NotImplementedError("relations involving constant eta products")
-    # The relation test requires arbitrary relative precision, including
-    # consecutive orders, which a dilated eta expansion cannot supply.
+    # Match the precision error for dilated inputs in Sage 10.10.
     if 1 not in f._r or 1 not in g._r:
         raise TypeError("nonintegral eta precision")
     # The common pole divisor has degree at most D. Vanishing through
@@ -2378,6 +2388,7 @@ class ModularFormElement:
         """
         from sage_all import QQ, ZZ, Rational
         if isinstance(X, int) or type(X).__name__ == "Integer":
+            _series_space("Form coefficients", max(0, int(X)), 1)
             X = range(1, int(X) + 1)
         elif isinstance(X, Rational):
             X = [X]
@@ -5805,6 +5816,10 @@ def _eigenbasis(o, name):
     """
     from _sagebrush_lib.linalg import matmul_qq
     from sage_all import NumberField, PolynomialRing, QQ
+    from _sage_series import _check_generated
+    if "," in name:
+        raise IndexError("expected one generator name")
+    _check_generated(name)
     N, k, d = o._N, o._k, o.dimension()
     s = _sturm_bound(N, k) + 2
     m = _part_dim(N, k, "cusp_new")
@@ -5893,6 +5908,7 @@ class Newform:
             IndexError: n must be a positive integer
         """
         if isinstance(X, int) or type(X).__name__ == "Integer":
+            _series_space("Newform indices", max(0, int(X)), 1)
             # (the first X: f.coefficients(QQ(2)) is [a_2], not [a_1, a_2])
             X = range(1, int(X) + 1)
         elif type(X).__name__ == "Rational":
@@ -5997,6 +6013,8 @@ class Newform:
 
 def Newforms(group, weight=2, base_ring=None, names=None):
     """The newforms of weight k, naming the eigenvalue fields with names.
+    Non-rational fields require trivial character and a generating a_2.
+    For other orbits use newform_orbits for traces.
 
     EXAMPLES::
 
@@ -6013,4 +6031,4 @@ def Newforms(group, weight=2, base_ring=None, names=None):
             raise NotImplementedError("non-rational newforms with character")
         if names is None:
             raise ValueError("a generator name is required for the eigenvalue field")
-    return [Newform(o, "%s%d" % (names, i)) for i, o in enumerate(orbits)]
+    return [Newform(o, None if names is None else names + str(i)) for i, o in enumerate(orbits)]

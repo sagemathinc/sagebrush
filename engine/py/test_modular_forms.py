@@ -15,6 +15,9 @@ modular_forms_sage.json): for 22 spaces (levels 1, 2, 11, 13, 17, 19, 22, 23,
   forms) and are unhashable, as in Sage;
 - a nontrivial character: refused (NotImplementedError), never a wrong basis.
 
+Additional Sage 10.10 oracle rows cover coefficient indices, p-new
+dimensions, integral series, eta quotients and Hecke eigenvalue fields.
+
     python engine/py/test_modular_forms.py
 """
 import json
@@ -32,7 +35,6 @@ def coeffs(space, prec):
     for s in space.q_expansion_basis(prec):
         out.append([str(Fraction(int(c.numerator()), int(c.denominator()))) for c in s.padded_list(prec)])
     return out
-
 
 
 def raises(error, call):
@@ -106,6 +108,9 @@ def check_series():
     assert EisensteinForms(11, 2) == ModularForms(11, 2).eisenstein_subspace()
     for n, k, want in data["individual"]:
         assert repr(ModularForms(n, k).eisenstein_series()) == want
+    # Character order at level 144 interleaves conductors 12, 3, 4.
+    forms = ModularForms(144, 2).eisenstein_series()
+    assert str([f.qexp(10) for f in forms[:9]]) == data["level144"]
     # At level 25 Sage 10.10 also returns series with zeta4 coefficients.
     # The rational components used to span the space are not those series.
     raises(NotImplementedError, lambda: ModularForms(25, 4).eisenstein_series())
@@ -127,6 +132,9 @@ def check_eigenfields():
     assert str(f.coefficients([1, 2, 3, 7, 11, 23])) == "[1, t0, -2*t0 - 1, 2*t0 + 2, -2*t0 - 4, 1]"
     assert f != Newforms(23, names="b")[0]
     raises(ValueError, lambda: Newforms(23))
+    raises(ValueError, lambda: Newforms(23, names=""))
+    raises(TypeError, lambda: Newforms(11, names=["a"]))
+    raises(TypeError, lambda: Newforms(23, names=3))
     # Sage 10.10 gives [1, 1, -1/2*a1 + 1/2] for the first three coefficients
     # of the second orbit at 98. Its rational a_2 cannot generate that field.
     raises(NotImplementedError, lambda: Newforms(98, names="a"))
