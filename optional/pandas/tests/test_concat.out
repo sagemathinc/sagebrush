@@ -304,6 +304,146 @@ None
 (((2, 2), 'object', [('NoneType', None), ('NoneType', None)]), [[2, 60], [7, 3]])
 == columns-same-unhashable-inner
 [[1, 1], [2, 2]]
+== times-unsorted
+(['2024-01-01 00:00:00', '2024-01-02 00:00:00'], [[11.0, 20.0], [10.0, nan]])
+== times-unsorted-frames
+(['2024-01-01 00:00:00', '2024-01-02 00:00:00'], [[11.0, 20.0], [10.0, nan]])
+== times-unsorted-sort-false
+(['2024-01-02 00:00:00', '2024-01-01 00:00:00'], [[10.0, nan], [11.0, 20.0]])
+== times-unsorted-sort-false-frames
+(['2024-01-02 00:00:00', '2024-01-01 00:00:00'], [[10.0, nan], [11.0, 20.0]])
+== times-unsorted-sort-true
+(['2024-01-01 00:00:00', '2024-01-02 00:00:00'], [[11.0, 20.0], [10.0, nan]])
+== times-unsorted-sort-true-frames
+(['2024-01-01 00:00:00', '2024-01-02 00:00:00'], [[11.0, 20.0], [10.0, nan]])
+== times-nat-twice-once
+(['NaT', 'NaT'], [[10.0, 20.0], [11.0, 20.0]])
+== times-nat-twice-once-frames
+(['NaT', 'NaT'], [[10.0, 20.0], [11.0, 20.0]])
+== times-nat-once-twice
+(['NaT', 'NaT'], [[10.0, 20.0], [10.0, 21.0]])
+== times-nat-once-twice-frames
+(['NaT', 'NaT'], [[10.0, 20.0], [10.0, 21.0]])
+== times-t-twice-once
+(['2024-01-01 00:00:00', '2024-01-01 00:00:00'], [[10.0, 20.0], [11.0, 20.0]])
+== times-t-twice-once-frames
+(['2024-01-01 00:00:00', '2024-01-01 00:00:00'], [[10.0, 20.0], [11.0, 20.0]])
+== times-nat-last
+(['2024-01-01 00:00:00', 'NaT'], [[11.0, 20.0], [10.0, 21.0]])
+== times-nat-last-frames
+(['2024-01-01 00:00:00', 'NaT'], [[11.0, 20.0], [10.0, 21.0]])
+== times-equal-unsorted
+(['2024-01-02 00:00:00', '2024-01-01 00:00:00'], [[10.0, 20.0], [11.0, 21.0]])
+== times-equal-unsorted-frames
+(['2024-01-02 00:00:00', '2024-01-01 00:00:00'], [[10.0, 20.0], [11.0, 21.0]])
+== times-equal-sort-true
+(['2024-01-01 00:00:00', '2024-01-02 00:00:00'], [[11.0, 21.0], [10.0, 20.0]])
+== times-equal-sort-true-frames
+(['2024-01-01 00:00:00', '2024-01-02 00:00:00'], [[11.0, 21.0], [10.0, 20.0]])
+== times-equal-and-empty
+(['2024-01-02 00:00:00', '2024-01-01 00:00:00'], [[10.0, 20.0, nan], [11.0, 21.0, nan]])
+== times-equal-and-empty-frames
+(['2024-01-02 00:00:00', '2024-01-01 00:00:00'], [[10.0, 20.0, nan], [11.0, 21.0, nan]])
+== times-repeats-and-empty
+(['2024-01-01 00:00:00', 'NaT', 'NaT'], [[10.0, nan], [11.0, nan], [12.0, nan]])
+== times-repeats-and-empty-frames
+(['2024-01-01 00:00:00', 'NaT', 'NaT'], [[10.0, nan], [11.0, nan], [12.0, nan]])
+== times-t-twice-and-empty
+(['2024-01-01 00:00:00', '2024-01-01 00:00:00'], [[10.0, nan], [11.0, nan]])
+== times-t-twice-and-empty-frames
+(['2024-01-01 00:00:00', '2024-01-01 00:00:00'], [[10.0, nan], [11.0, nan]])
+== times-empty-sort-true
+(['2024-01-01 00:00:00', '2024-01-02 00:00:00'], [[11.0, nan], [10.0, nan]])
+== times-empty-sort-true-frames
+(['2024-01-01 00:00:00', '2024-01-02 00:00:00'], [[11.0, nan], [10.0, nan]])
+== times-inner-nat-twice-once
+'ValueError'
+== times-inner-nat-twice-once-frames
+'InvalidIndexError'
+== times-inner-empty
+([], [])
+== times-inner-empty-frames
+([], [])
+== times-inner-empty-repeats
+'ValueError'
+== times-inner-empty-repeats-frames
+'InvalidIndexError'
+== times-reindex-repeats
+'ValueError'
+== times-reindex-repeats-frames
+'InvalidIndexError'
+== times-reindex-repeats-sorted
+'ValueError'
+== times-reindex-repeats-sorted-frames
+'InvalidIndexError'
+== times-repeats-in-place
+(['NaT', '2024-01-01 00:00:00', 'NaT'], [[10.0, nan], [11.0, 20.0], [12.0, nan]])
+== times-repeats-in-place-frames
+(['NaT', '2024-01-01 00:00:00', 'NaT'], [[10.0, nan], [11.0, 20.0], [12.0, nan]])
+== times-repeats-sort-true-empty
+'ValueError'
+== times-repeats-sort-true-empty-frames
+'InvalidIndexError'
+== times-grouped-repeat-sort-false
+(['2024-01-01 00:00:00', '2024-01-01 00:00:00', '2024-01-02 00:00:00'], [[10.0, 20.0], [10.0, 21.0], [11.0, 22.0]])
+== times-grouped-repeat-sort-false-frames
+(['2024-01-01 00:00:00', '2024-01-01 00:00:00', '2024-01-02 00:00:00'], [[10.0, 20.0], [10.0, 21.0], [11.0, 22.0]])
+== times-interleaved-repeat-sort-false
+'ValueError'
+== times-interleaved-repeat-sort-false-frames
+'InvalidIndexError'
+== times-equal-third-sort-false
+(['2024-01-01 00:00:00', '2024-01-02 00:00:00', '2024-01-01 00:00:00'], [[10.0, 20.0, 30.0], [11.0, nan, 31.0], [12.0, 20.0, 32.0]])
+== times-equal-third-sort-false-frames
+(['2024-01-01 00:00:00', '2024-01-02 00:00:00', '2024-01-01 00:00:00'], [[10.0, 20.0, 30.0], [11.0, nan, 31.0], [12.0, 20.0, 32.0]])
+== times-empty-between
+(['2024-01-02 00:00:00', '2024-01-01 00:00:00'], [[10.0, nan, nan], [11.0, nan, 30.0]])
+== times-empty-between-frames
+(['2024-01-02 00:00:00', '2024-01-01 00:00:00'], [[10.0, nan, nan], [11.0, nan, 30.0]])
+== times-empty-between-new
+(['2024-01-02 00:00:00', '2024-01-01 00:00:00', '2024-01-03 00:00:00'], [[10.0, nan, nan], [11.0, nan, nan], [nan, nan, 30.0]])
+== times-empty-between-new-frames
+(['2024-01-02 00:00:00', '2024-01-01 00:00:00', '2024-01-03 00:00:00'], [[10.0, nan, nan], [11.0, nan, nan], [nan, nan, 30.0]])
+== times-empty-last
+(['2024-01-01 00:00:00', '2024-01-02 00:00:00'], [[11.0, 20.0, nan], [10.0, nan, nan]])
+== times-empty-last-frames
+(['2024-01-01 00:00:00', '2024-01-02 00:00:00'], [[11.0, 20.0, nan], [10.0, nan, nan]])
+== times-empty-first
+(['2024-01-01 00:00:00', '2024-01-02 00:00:00'], [[nan, 21.0, 30.0], [nan, 20.0, nan]])
+== times-empty-first-frames
+(['2024-01-01 00:00:00', '2024-01-02 00:00:00'], [[nan, 21.0, 30.0], [nan, 20.0, nan]])
+== times-empty-between-nat
+(['2024-01-01 00:00:00', '2024-01-02 00:00:00', 'NaT'], [[11.0, nan, nan], [10.0, nan, nan], [nan, nan, 30.0]])
+== times-empty-between-nat-frames
+(['2024-01-01 00:00:00', '2024-01-02 00:00:00', 'NaT'], [[11.0, nan, nan], [10.0, nan, nan], [nan, nan, 30.0]])
+== times-nat-empty-between
+(['2024-01-01 00:00:00', '2024-01-02 00:00:00', 'NaT'], [[nan, nan, 31.0], [nan, nan, 30.0], [10.0, nan, nan]])
+== times-nat-empty-between-frames
+(['2024-01-01 00:00:00', '2024-01-02 00:00:00', 'NaT'], [[nan, nan, 31.0], [nan, nan, 30.0], [10.0, nan, nan]])
+== times-nat-empty-between-later
+(['NaT', '2024-01-01 00:00:00'], [[10.0, nan, nan], [nan, nan, 30.0]])
+== times-nat-empty-between-later-frames
+(['NaT', '2024-01-01 00:00:00'], [[10.0, nan, nan], [nan, nan, 30.0]])
+== times-empty-between-repeats
+'ValueError'
+== times-empty-between-repeats-frames
+'InvalidIndexError'
+== times-empty-between-out-of-order
+(['2024-01-01 00:00:00', '2024-01-03 00:00:00'], [[nan, nan, nan, 40.0], [10.0, nan, 30.0, nan]])
+== times-empty-between-out-of-order-frames
+(['2024-01-01 00:00:00', '2024-01-03 00:00:00'], [[nan, nan, nan, 40.0], [10.0, nan, 30.0, nan]])
+== times-empty-after-out-of-order
+(['2024-01-03 00:00:00', '2024-01-01 00:00:00'], [[10.0, 20.0, nan, nan], [nan, nan, nan, 40.0]])
+== times-empty-after-out-of-order-frames
+(['2024-01-03 00:00:00', '2024-01-01 00:00:00'], [[10.0, 20.0, nan, nan], [nan, nan, nan, 40.0]])
+== times-empty-around-unsorted
+(['2024-01-03 00:00:00', '2024-01-02 00:00:00', '2024-01-01 00:00:00'], [[10.0, nan, nan, nan], [nan, nan, 30.0, nan], [nan, nan, 31.0, nan]])
+== times-empty-around-unsorted-frames
+(['2024-01-03 00:00:00', '2024-01-02 00:00:00', '2024-01-01 00:00:00'], [[10.0, nan, nan, nan], [nan, nan, 30.0, nan], [nan, nan, 31.0, nan]])
+== times-no-columns-repeats
+'InvalidIndexError'
+== times-integrity-before-rows
+('ValueError', 'Indexes have overlapping values')
 == sorted-equal-none-nan
 ([('NoneType', None)], [[2.0, 60.0]])
 == sorted-equal-object-none-nan
