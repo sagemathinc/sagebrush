@@ -54,6 +54,12 @@ option display.max_colwidth 50
 ('float64', np.float64(1.0))
 == var correction=1
 ('float64', np.float64(2.0))
+== var ddof=1 correction=1
+!! ValueError: ddof and correction can't be provided simultaneously.
+== var correction=None
+!! TypeError: '<=' not supported between instances of 'float' and 'NoneType'
+== std correction=0
+('float64', np.float64(1.0))
 == any
 ('bool', np.True_)
 == all

@@ -3619,7 +3619,7 @@ def _var(a, axis, dtype, out, ddof, keepdims, where, arrmean):
 
 def var(a, axis=None, dtype=None, out=None, ddof=0, keepdims=_NoValue, *, where=_NoValue, mean=_NoValue,
         correction=_NoValue):
-    if correction is not None and correction is not _NoValue:
+    if correction is not _NoValue:  # (None too: given, as NumPy's != _NoValue)
         if ddof != 0:
             raise ValueError("ddof and correction can't be provided simultaneously.")
         ddof = correction
@@ -3662,7 +3662,7 @@ def var(a, axis=None, dtype=None, out=None, ddof=0, keepdims=_NoValue, *, where=
 
 def std(a, axis=None, dtype=None, out=None, ddof=0, keepdims=_NoValue, *, where=_NoValue, mean=_NoValue,
         correction=_NoValue):
-    if correction is not None and correction is not _NoValue:
+    if correction is not _NoValue:  # (None too: given, as NumPy's != _NoValue)
         if ddof != 0:
             raise ValueError("ddof and correction can't be provided simultaneously.")
         ddof = correction
@@ -4121,7 +4121,7 @@ def nanvar(a, axis=None, dtype=None, out=None, ddof=0, keepdims=False, *, where=
     arr, isn = _replace_nan(a, 0)
     if isn is None:
         return var(arr, axis, dtype, out, ddof, keepdims, where=where, mean=None if mean is _NoValue else mean,
-                   correction=None if correction is _NoValue else correction)
+                   correction=correction)
     _inexact_args(dtype, out)
     if correction is not _NoValue:
         if ddof != 0:

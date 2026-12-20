@@ -424,7 +424,7 @@ def moment_column(col, op, skipna, ddof=1, min_count=0):
     if not len(v):
         return float("nan")
     count = len(v) - missing
-    if count <= ddof:
+    if float(count) <= ddof:  # (pandas' count is a float: a ddof of None its TypeError)
         var = float("nan")
     else:
         work = v.astype("float64")
