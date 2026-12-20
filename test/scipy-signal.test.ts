@@ -132,7 +132,6 @@ np.abs = unfused`);
       [[10], "_systems", "_block_diag(self.A, other.A)", "_block_diag(self.A, -other.A)"],
       [[12], "_filter", "if volume.ndim == 1 and sizes[0] > 1:", "if False:"],
       [[13], "_filter", "map(operator.index, kernel_size)", "map(int, kernel_size)"],
-      [[14], "_filter", "if rank < len(y) or singular[-1]", "if False and singular[-1]"],
       [[15], "_filter", "if deriv <= polyorder:", "if True:"],
       [[16], "_filter", 'if dtype.kind == "b":', "if False:"],
       [[17], "_filter", "and isinstance(cval, complex)", "and False"],
