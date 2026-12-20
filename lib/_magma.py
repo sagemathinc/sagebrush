@@ -1539,8 +1539,9 @@ class _NoUniverse(Exception):
 
 
 def _usig(x, depth=1):
-    """What the universe of the value x is, as far as a sequence of sequences needs it (#17046): ("n", _ZZ) or
-    ("n", _QQ) for a number, ("n", R) for a multivariate polynomial, ("bool",), ("str",), ("cat",), ("o",) for any other element or value, ("seq", e)
+    """What the universe of the value x is, as far as a sequence of sequences needs it (#17046): ("n", R)
+    for an integer, rational, finite-field element or multivariate polynomial with parent R, ("bool",),
+    ("str",), ("cat",), ("o",) for any other element or value, ("seq", e)
     for a sequence whose elements' is e (None while it has none: empty, no universe yet); _DEEP past
     the nesting bound (then nothing is decided).  A sequence's elements share one universe already, so a
     sequence of scalars is read from its fixed universe and first element, never scanned; a sequence of
@@ -1557,6 +1558,10 @@ def _usig(x, depth=1):
         return ("n", _ZZ)
     if isinstance(x, _Fraction):
         return ("n", _QQ)
+    if _is_ff(x):
+        return ("n", _ffwrap(x.parent()))
+    if isinstance(x, _MMPoly):
+        return ("n", x.R)
     if isinstance(x, MRange):
         return ("seq", ("n", _ZZ))  # (a range is a sequence of integers, empty or not; never its length)
     if not isinstance(x, MSeq):
@@ -1565,13 +1570,16 @@ def _usig(x, depth=1):
         return _DEEP
     u = getattr(x, "universe", None)
     if u is not None:
-        return ("seq", ("n", u) if u is _ZZ or u is _QQ or isinstance(u, _MMRing) else ("o",))
+        return ("seq", ("n", u) if u is _ZZ or u is _QQ or isinstance(u, (_MFinField, _MMRing)) else ("o",))
     kept = getattr(x, "_usig", None)
     if kept is not None:
         return kept
     inf = getattr(x, "_inf", None)
     if inf is None and len(x):
-        inf = _inferred(x, x)
+        # _inferred returns None for both an undecided row and a mixed row such as [0, 1.5].
+        # Read its cached distinction even on the first visit to a copied row.
+        _inferred(x, x)
+        inf = getattr(x, "_inf", None)
     if inf is _ZZ or inf is _QQ:
         return ("seq", ("n", inf))
     y = _first_defined(x) if len(x) else None
@@ -1612,8 +1620,8 @@ def _usig_known(g):
 
 
 def _usig_meet(a, b):
-    """The universe two values' universes meet in, or _NoUniverse: numbers in the rationals with a rational
-    among them, sequences element-wise, an empty sequence of no universe beside any sequence."""
+    """Meet sequences element-wise, ignoring unknown universes. Integers lift into any numeric
+    parent, and coefficients into their polynomial ring. _ff_universe has joined finite fields."""
     if a is None or b is _DEEP:
         return b
     if b is None or a is _DEEP:
@@ -1627,54 +1635,44 @@ def _usig_meet(a, b):
         return a if e is a[1] else b if e is b[1] else ("seq", e)
     if a[0] == "n":
         for p, q in ((a, b), (b, a)):
-            if isinstance(p[1], _MMRing):
-                if q[1] is p[1] or q[1] is _ZZ or q[1] is p[1].base:
-                    return p
-                raise _NoUniverse()
-        return a if a[1] is _QQ else b
+            if q[1] is p[1] or q[1] is _ZZ or (isinstance(p[1], _MMRing) and q[1] is p[1].base):
+                return p
+        raise _NoUniverse()
     return a
 
 
 def _usig_needs_lift(g):
-    """Whether the rows need lifting into a common rational or polynomial ring."""
+    """Whether the rows need lifting into a common rational, finite-field or polynomial ring."""
     while g is not None and g[0] == "seq":
         g = g[1]
-    return g is not None and g[0] == "n" and (g[1] is _QQ or isinstance(g[1], _MMRing))
+    return g is not None and g[0] == "n" and g[1] is not _ZZ
 
 
 def _usig_into(x, g, made, strict=False):
-    """Lift rows into their common rational or polynomial universe, including ranges and empty rows.
+    """Lift rows into their common rational, finite-field or polynomial universe, including ranges and empty rows.
     Count the elements made across all rows against one collection allowance."""
     if x is _UNDEF:
         return x
-    if g[0] == "seq" and g[1] is not None and g[1][0] == "n" and isinstance(g[1][1], _MMRing):
+    if g[0] == "seq" and g[1] is not None and g[1][0] == "n":
         R = g[1][1]
-        if _fixed_universe(x) is R:
-            return x
-        made[0] += x.size() if isinstance(x, MRange) else len(x)
-        R.admit_constants(made[0])
-        return MSeq(_into_universe(x, R, "seq"), R)
-    if getattr(x, "universe", None) is not None:
-        return x
-    if g == ("seq", ("n", _QQ)):
         if _usig(x) == g:
             return x  # (a sequence of numbers: its fixed universe is all its elements')
-        n = x.size() if isinstance(x, MRange) else len(x)
-        made[0] += n
+        made[0] += x.size() if isinstance(x, MRange) else len(x)
+        if isinstance(R, _MMRing):
+            R.admit_constants(made[0])
+            return MSeq(_into_universe(x, R, "seq"), R)
         if made[0] > _COLLECT_MAX:
             raise MagmaError("a sequence of more than %d elements is not supported yet" % _COLLECT_MAX)
-        if not n:
-            t = MSeq([], None, getattr(x, "sample", None))
-            t._inf = _QQ
-            return t
-        q = MSeq([])
-        q._inf = _QQ
+        # Keep the rationals inferred, as for a literal containing a fraction.
+        target = MSeq([], None if R is _QQ else R)
+        if R is _QQ:
+            target._inf = _QQ
         try:
-            return _like(q, x, _Refused)
+            return _like(target, x, _Refused)
         except _Refused:
             if strict:
                 raise  # (Append's: refused in its words)
-            return x  # (an element that doesn't go into the rationals: the row as it is, never the name)
+            raise _UserErrorAt("Could not find a valid universe for the sequence")
     if g[0] == "seq" and g[1] is not None and g[1][0] == "seq" and isinstance(x, MSeq):
         if getattr(x, "_usig", None) == g:
             return x  # (kept only when every row is over g already)
@@ -1702,9 +1700,8 @@ def _usig_into_once(x, g, made, memo, strict=False):
 
 def _nested_universe(items, kind):
     """A sequence literal's sequences given their common universe (#17046): refused, as Magma's, when their
-    elements have none ([[true], [1]], one level down or more); with integer and rational ones, the integer
-    ones made rational ([[1], [1/2]]: S[1][1] := 1/3 goes in).  Items unchanged otherwise, or past the nesting
-    bound (then the walks after decide)."""
+    elements have none ([[true], [1]], one level down or more). Decide the common parent across all
+    rows before lifting any of them, so a coefficient row can precede or follow a polynomial row."""
     seqs = [x for x in items if x is not _UNDEF]
     if len(seqs) < 2 or not all(isinstance(x, (MSeq, MRange)) for x in seqs):
         return items
@@ -1730,7 +1727,6 @@ def _seq(items, universe=None):
     if universe is None:
         _no_common_universe(items, "sequence")
         items = _cyc_items(items, "[ ... ]")
-        items = _nested_universe(items, "sequence")
     if universe is None and _MMPoly:
         universe = next((x.R for x in items if isinstance(x, _MMPoly)), None)
     if universe is None and any(isinstance(x, _MResElt) for x in items):
@@ -1738,6 +1734,7 @@ def _seq(items, universe=None):
     if universe is None:
         items = _zq_items(items, "[ ... ]")
         items = _ff_universe(items, "[ ... ]")
+        items = _nested_universe(items, "sequence")
         if any(isinstance(x, _MFFPoly) for x in items):
             items = _ffp_items(items)
             universe = next(x.R for x in items if isinstance(x, _MFFPoly))
@@ -1757,6 +1754,10 @@ def _seq(items, universe=None):
                 items, inf = _into_universe(items, P, "seq"), P
         elif isinstance(c, _MNFElt) and all(x is _UNDEF or (isinstance(x, _MNFElt) and x.parent() is c.parent()) for x in items):
             inf = c.parent()  # _cyc_items already lifted the constants
+        elif _is_ff(c) and any(isinstance(x, _Fraction) for x in items):
+            # A declared field can coerce a fraction by value, but the two parents have no common
+            # universe. Never let the first element of such a row decide a nested sequence's parent.
+            raise MagmaError("a sequence mixing rational and finite-field elements is not supported yet", "[ ... ]")
         elif _is_ff(c) and any(_int(x) for x in items) and all(_int(x) or _is_ff(x) for x in items):
             universe = _ffwrap(c.parent())  # _ff_universe already found the common field
             items = _into_universe(items, universe, "seq")

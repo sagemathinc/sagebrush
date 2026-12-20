@@ -238,6 +238,43 @@ T:=[]; T[1]:=a; T cat [6];
 `);
 });
 
+test("Magma 2.18-5 nested rows share the polynomial ring even with a coefficient-field row", () => {
+  const out = session(`K:=GF(5); Q<a,b>:=PolynomialRing(K,2);
+T:=[[a],[6],[K!2]]; T[2][1]+1; T[2]:=[6]; T[2][1]+1;
+T:=[[K|],[6..7],[a]]; T[1]:=[6]; T[1][1]+1; T[2][1]+1;
+T:=[[[6],[K!2]],[[a]]]; T[1][1][1]+1; Type(T[1][2][1]);
+T:=[[K!2],[6]]; T[2][1]+1; Type(T[2][1]);
+`);
+  assert.equal(out, "2\n2\n2\n2\n2\nRngMPolElt\n2\nFldFinElt\n");
+});
+
+test("two and three polynomial, integer and coefficient rows in every order have the same parent", () => {
+  const cases: string[] = [];
+  for (const [ring, variable, coefficient] of [["Q", "a", "K!2"], ["P", "x", "1/2"]]) {
+    const rows = [variable, "6", coefficient];
+    for (const first of rows) for (const second of rows) {
+      if (first === second) continue;
+      const third = rows.find(r => r !== first && r !== second);
+      if (third !== variable) cases.push(`T:=[[${first}],[${second}]]; forall{r: r in T | Parent(r[1]) eq ${ring}};`);
+      cases.push(`T:=[[${first}],[${second}],[${third}]]; forall{r: r in T | Parent(r[1]) eq ${ring}};`);
+    }
+  }
+  const out = session(`K:=GF(5); Q<a,b>:=PolynomialRing(K,2); P<x,y>:=PolynomialRing(Rationals(),2);
+${cases.join("\n")}
+`);
+  assert.equal(out, "true\n".repeat(20));
+});
+
+test("a mixed rational and finite-field row cannot silently discard the polynomial parent", () => {
+  const out = session(`K:=GF(5); Q<a,b>:=PolynomialRing(K,2);
+T:=[[a],[6],[1/2,K!2]];
+T:=[[K!2,1/2],[6],[a]];
+T:=[[K|1/2],[6],[a]]; Type(T[1][1]); T[2][1]+1;
+`).replace(/\s+/g, " ");
+  assert.equal(out.match(/a sequence mixing rational and finite-field elements is not supported yet/g)?.length, 2, out);
+  assert.match(out, /RngMPolElt 2 $/);
+});
+
 test("Magma 2.18-5 multivariate ring display, sequence operations and distinct lex leaders", () => {
   const out = session(`P<x,y>:=PolynomialRing(Rationals(),2);
 Append([x],y); Insert([x],1,y); Include([x],y);
