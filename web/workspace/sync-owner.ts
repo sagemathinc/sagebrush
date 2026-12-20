@@ -620,7 +620,7 @@ export class SyncOwner {
     }
   }
   /** No longer the holder (the lock let go, or a newer holder announced): its token and pending publication dropped, so
-   * nothing more is published under it, and the foot follows the current holder (astra3's CORR-PR130-2).  The client
+   * nothing more is published under it, and the foot follows the current holder (the correctness review's CORR-PR130-2).  The client
    * stays: it may take the lock again, through its lifecycle fence. */
   private demote() {
     if (!this.gen) return;
@@ -682,7 +682,7 @@ export class SyncOwner {
 const snap = (s: SyncStatus, limit: SyncOwner["limit"]): Snapshot => ({ state: s.state, ...(s.waiting !== undefined ? { waiting: s.waiting } : {}), ...(s.reason ? { reason: s.reason } : {}), ...(s.message ? { message: s.message } : {}), ...(s.lastSynced ? { lastSynced: s.lastSynced } : {}), ...(s.resumesAt ? { resumesAt: s.resumesAt } : {}), ...(s.full ? { full: true } : {}), ...(limit ? { limit } : {}), ...(s.ready?.length ? { ready: s.ready } : {}), ...(s.stuck ? { stuck: true } : {}) });
 const utf8 = (m: unknown) => new TextEncoder().encode(JSON.stringify(m)).length;
 /** The status message as published: within STATUS_PUB.maxBytes serialized, UTF-8, the whole message measured, its
- * envelope included (daybreak3's TEST-PR130-2-R2).  The snapshot's reason is shortened by code points (never a half
+ * envelope included (the hardening review's TEST-PR130-2-R2).  The snapshot's reason is shortened by code points (never a half
  * surrogate pair) to the longest that fits; then, if it must, syncReady's answers are dropped oldest first (READY.tokens
  * of them, each 12 characters); without those two every field is bounded, and the message fits. */
 export function statusMessage(ns: string, epoch: number, gen: number, rev: number, s: Snapshot): StatusMsg {

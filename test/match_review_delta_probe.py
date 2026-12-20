@@ -1,4 +1,4 @@
-# astra's match-statement review probe (delta_probe.py, c6128a80), compared with CPython 3.14 by test/match.test.ts
+# the correctness review's match-statement review probe (delta_probe.py, c6128a80), compared with CPython 3.14 by test/match.test.ts
 from collections.abc import Sequence
 import builtins
 

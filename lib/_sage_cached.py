@@ -266,7 +266,7 @@ class CachedMethod:
 
     def _store(self, inst):
         # the instance's own dictionary, so the results live exactly as long
-        # as the instance (astra's C1 on #912: no table outside it); an
+        # as the instance (the correctness review's C1 on #912: no table outside it); an
         # instance with no __dict__ keeps nothing, as Sage: each call computes
         name = "_cache__" + self.__name__
         d = getattr(inst, "__dict__", None)

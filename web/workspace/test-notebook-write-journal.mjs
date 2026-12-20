@@ -7,6 +7,7 @@
 //      cells, the person's included, one of them changed): saved, and that tab shows it within 10 s, the person's text
 //      kept;
 //  W3. the agent's own page shows the notebook (it is its writer): the write is saved, and the page shows it at once;
+//  W3b. a code edit at the revision read on opening keeps an imported result's own count;
 //  W4. a write from an old revision: a conflict, nothing changed;
 //  W5-W10, the holder's protocol: a hand-over while the holder prepares (nothing applied there); messages of the wrong
 //      shape (no answer), the grant withdrawn while it prepares (no commit); its answer late (one revision, ok from
@@ -128,9 +129,11 @@ try {
     const p = "/w3.ipynb";
     await create(A, p, nbJson(["u = 1"]));
     const ref = await refOf(A, p);
-    await A.go(`${base}?nb=${ref}`);
+    await A.go(`${base}?nb=${ref}&reactive=1`);
     const writer = await A.until(`!!(${NB}.store.journaled && ${NB}.store.writer && ${NB}.store.ready)`, 15000);
     const r = await read(A, p);
+    check(await A.ev(`${NB}.reactiveOn && ${NB}.cells()[0].n.textContent === "[1]"`) && r.content.cells[0].n == null,
+      "W3: an unrun cell has a position but no stored count");
     const w = await write(A, p, nbJson(["u = 2  # agent"]), r.rev);
     const seen = await A.until(`${NB}.snapshot().cells[0]?.code === "u = 2  # agent"`, 5000);
     check(writer && w.ok && seen, "W3: the agent's own page shows the notebook: the write is saved and shown there at once", { writer, w, shown: await shown(A) });
@@ -138,6 +141,56 @@ try {
     const w2 = await write(A, p, nbJson(["u = 3  # stale"]), r.rev);
     const r2 = await read(A, p);
     check(!w2.ok && w2.code === "conflict" && J(codesOf(r2)) === J(["u = 2  # agent"]), "W4: a write from an old revision is a conflict, nothing changed", { w2, read: codesOf(r2) });
+    await A.ev(`${NB}.setInput(${NB}.cells()[0], "u = 11"), ${NB}.flush(), ${NB}.saved()`);
+    const local = await read(A, p);
+    const again = await write(A, p, nbJson(["u = 2"]), local.rev);
+    const after = await read(A, p);
+    check(codesOf(local)[0] === "u = 11" && local.content.cells[0].n === "1" && again.ok && again.rev === after.rev && codesOf(after)[0] === "u = 2" && after.content.cells[0].n == null,
+      "W4b: after a local save a current write returns the revision it actually saved", { again, read: codesOf(after) });
+    // The holder must preserve even a count-only replacement, then compare against that revision.
+    const result = (n) => ({ output_type: "execute_result", execution_count: n, data: { "text/plain": "6" }, metadata: {} });
+    const doc = (n, out) => ({ cells: [{ id: "use", code: "y + 1", n, outputs: [result(out)] }, { id: "def", code: "y = 5" }] });
+    const first = await write(A, p, doc(9, 7), after.rev);
+    await A.go(`${base}?nb=${ref}&reactive=1`);
+    await A.until(`!!(${NB}.store.writer && ${NB}.store.ready)`);
+    const second = await write(A, p, doc(8, 6), first.rev);
+    const kept = await read(A, p);
+    check(first.ok && second.ok && second.rev === kept.rev && +kept.content.cells[0].n === 8 && kept.content.cells[0].outputs[0].execution_count === 6,
+      "W4c: whole writes compare and preserve independent cell and result counts", { first, second });
+    await A.ev(`(async () => { const nb = ${NB}; await nb.runAll(); await nb.saved(); })()`);
+    const run = await read(A, p);
+    // A version with an insertion is already in history when the editor saves from the old base.
+    await A.ev(`(async () => {
+      const nb = ${NB}, st = nb.store, base = nb.snapshot();
+      const cells = [{ id: "intro", type: "markdown", code: "# Intro" }, { id: "new", code: "z = 1" }, ...base.cells];
+      await st.t1({ ...base, baseRev: ${run.rev}, cells }, base, true, true);
+      nb.setMeta({ tag: "local" });
+      await nb.saved();
+    })()`);
+    const merged = await read(A, p);
+    const next = await write(A, p, nbJson(["u = 3"]), merged.rev);
+    check(J(run.content.cells.map(c => c.n)) === '["1","2"]' && run.content.cells[0].outputs[0]?.execution_count === 1,
+      "W4d: after Run all, the journal stores positions", run.content.cells);
+    check(J(merged.content.cells.map(c => c.n)) === '[null,"1","2","3"]' && merged.content.cells[2].outputs[0]?.execution_count === 2 && next.ok,
+      "W4e: a journal merge renumbers before saving and accepts a write based on that revision", { next, cells: merged.content.cells });
+  }
+  // W3b: open an imported notebook as its writer. The prompt is [1], the cell count 9 and the result count 7.
+  {
+    const p = "/w3b.ipynb";
+    const result = { output_type: "execute_result", execution_count: 7, data: { "text/plain": "6" }, metadata: {} };
+    await create(A, p, { cells: [{ id: "imported", cell_type: "code", source: "2 * 3", metadata: {}, execution_count: 9, outputs: [result] }] });
+    const ref = await refOf(A, p);
+    await A.go(`${base}?nb=${ref}&reactive=1`);
+    const writer = await A.until(`!!(${NB}.store.journaled && ${NB}.store.writer && ${NB}.store.ready)`, 15000);
+    const r = await read(A, p);
+    const before = r.content.cells[0];
+    const opened = await A.ev(`${NB}.reactiveOn && ${NB}.cells()[0].n.textContent === "[1]" && ${NB}.cells()[0].out.textContent.trim() === "6"`);
+    const w = await write(A, p, { ...r.content, cells: [{ ...before, code: "3 + 3" }] }, r.rev);
+    const after = await read(A, p);
+    const saved = after.content.cells[0];
+    check(writer && opened && +before.n === 9 && before.outputs[0]?.execution_count === 7 && w.ok && w.rev === after.rev &&
+      saved.code === "3 + 3" && +saved.n === 9 && saved.outputs[0]?.output_type === "execute_result" && saved.outputs[0].execution_count === 7,
+      "W3b: a code edit at the current revision preserves the imported result count", { writer, opened, before, w, saved });
   }
   // ---- the holder's protocol (design r3): S1 writer lifetime, S2 validation and the grant, S3 one outcome per request,
   // the ok always read from the record, and the workspace's lock never held across the exchange

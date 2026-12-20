@@ -5,8 +5,8 @@ import { startInterpreter, runCells, type Interpreter, type Sent } from "../src/
 
 // src/reactive-session.ts (plan L1b r4b, step 2a): a document's code run as the reactive notebook runs it, in one
 // interpreter. Until `sagebrush board run` adopts it (step 2c), the shared semantics fixtures run through BOTH hosts,
-// this one and board run's, and must give the same output in every cell (@sagebrush's condition): redefinition in
-// page order, the frozen constructs (daybreak3's #3 case, decorators, defaults, class bodies, comprehensions, a stored
+// this one and board run's, and must give the same output in every cell (the coordinator's condition): redefinition in
+// page order, the frozen constructs (the hardening review's #3 case, decorators, defaults, class bodies, comprehensions, a stored
 // nested function, an immediately called lambda), and a failure cancelling only what reads it.
 const CLI = __dirname + "/../src/cli.js";
 // (the interpreter's worker runs the CLI's own entry, require.main's file: here that is this test file, so it is
@@ -164,7 +164,7 @@ test("reactive-session: a cycle is the notebook's error, in the document's word 
   } finally { await interp.close(); }
 });
 
-// ---- the editor's Run against a reference model (@sagebrush, after daybreak3's DB3-RS-3): a plain loop over a scripted
+// ---- the editor's Run against a reference model (the coordinator, after the hardening review's DB3-RS-3): a plain loop over a scripted
 // outcome for each cell (ok, fail, timeout). A budget of 0: nothing after the root. Else remaining = budget - the
 // predicted times of the cells sent (a cell never timed predicts 0); in page order
 // (here the graph's order: every edge goes from an earlier cell to a later one), a descendant of the root is sent iff
@@ -227,7 +227,7 @@ test("reactive-session: the editor's Run matches the reference model on 1000 ran
 });
 
 // The output names in a reactive notebook: _, __ and ___ are the values shown by the 1st, 2nd and 3rd nearest cells
-// above that showed one, in page order, whatever ran in between (@sagebrush's ruling B).
+// above that showed one, in page order, whatever ran in between (the coordinator's ruling B).
 test("output names: _, __, ___ follow the cells above, not the run order", async () => {
   const interp = await startInterpreter({ mode: "python" });
   try {

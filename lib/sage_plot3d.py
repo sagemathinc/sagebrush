@@ -959,7 +959,7 @@ def _write_page(path, text):
             pass
         raise
     # (published: tmp's name is free, and another writer may have it already, so
-    # nothing from here removes it (astra's PLOT694-OWNERSHIP-2).  The
+    # nothing from here removes it (the correctness review's PLOT694-OWNERSHIP-2).  The
     # temporary's directories, if empty: .sagebrush holds only the pages; an
     # rmdir of a directory another writer uses fails)
     for d in (os.path.dirname(tmp), os.path.dirname(os.path.dirname(tmp))):

@@ -89,6 +89,10 @@ function finishType(cls: PyType, name: string, bases: PyType[], dict: Map<string
   // own implementation fields, so they are not exposed as Python attributes)
   for (const b of cls.$mro) if (b !== cls && b.$impl) for (const f of b.$impl) (cls.$impl ??= new Set()).add(f);
   for (const b of bases) b.$subclasses.push(cls);
+  // (the Sequence or Mapping mark, "seq" or "map", CPython's Py_TPFLAGS_SEQUENCE / MAPPING: taken when the class is
+  // made from the first class of its MRO that has one, as inherit_patma_flags; only ABCMeta changes it later)
+  const marked = cls.$mro.find((b) => b !== cls && (b as any).$collFlag !== undefined);
+  if (marked !== undefined) (cls as any).$collFlag = (marked as any).$collFlag;
   refreshFlags(cls);
 }
 
@@ -441,6 +445,66 @@ export function tooManyPositional(qual: string, argcount: number, defcount: numb
   const kw = kwonlyGiven ? ` positional argument${given !== 1 ? "s" : ""} (and ${kwonlyGiven} keyword-only argument${kwonlyGiven !== 1 ? "s" : ""})` : "";
   raise(T.TypeError, `${qual}() takes ${sig} positional argument${plural ? "s" : ""} but ${given}${kw} ${given === 1 && !kwonlyGiven ? "was" : "were"} given`);
 }
+// (CPython's keyword-typo hint, Python/suggestions.c: the nearest of `candidates` to `name` by its Levenshtein distance,
+// a move costing 2 and a case change 1, within (len(name) + len(candidate) + 3) * 2 / 6; "" when none is)
+function kwSuggestion(name: string, candidates: string[]): string {
+  const MOVE = 2, CASE = 1, MAX = 40;
+  // (Py_TOLOWER: an ASCII letter's case only)
+  const lower = (ch: string): string => (ch >= "A" && ch <= "Z" ? String.fromCharCode(ch.charCodeAt(0) + 32) : ch);
+  const dist = (a: string, b: string, maxCost: number): number => {
+    if (a === b) return 0;
+    let i = 0;
+    while (i < a.length && i < b.length && a[i] === b[i]) i++;
+    a = a.slice(i); b = b.slice(i);
+    let j = 0;
+    while (j < a.length && j < b.length && a[a.length - 1 - j] === b[b.length - 1 - j]) j++;
+    a = a.slice(0, a.length - j); b = b.slice(0, b.length - j);
+    if (!a.length || !b.length) return (a.length + b.length) * MOVE;
+    if (a.length > MAX || b.length > MAX) return maxCost + 1;
+    if (a.length > b.length) [a, b] = [b, a];
+    if ((b.length - a.length) * MOVE > maxCost) return maxCost + 1;
+    const row = Array.from({ length: a.length }, (_, k) => (k + 1) * MOVE);
+    let result = 0;
+    for (let bi = 0; bi < b.length; bi++) {
+      let distance = (result = bi * MOVE), minimum = Infinity;
+      for (let ai = 0; ai < a.length; ai++) {
+        const sub = a[ai] === b[bi] ? 0 : lower(a[ai]) === lower(b[bi]) ? CASE : MOVE;
+        const viaSub = distance + sub;
+        distance = row[ai];
+        result = Math.min(result + MOVE, distance + MOVE, viaSub);
+        row[ai] = result;
+        if (result < minimum) minimum = result;
+      }
+      if (minimum > maxCost) return maxCost + 1;
+    }
+    return result;
+  };
+  // (over the names' UTF-8 bytes, as suggestions.c reads them, an ASCII letter's case changed by its tolower)
+  // (a byte at a time: a long name's bytes as one call's arguments would overflow the stack)
+  const utf8 = (x: string): string => {
+    let out = "";
+    for (const b of new TextEncoder().encode(x)) out += String.fromCharCode(b);
+    return out;
+  };
+  const nb = utf8(name);
+  let best = "", bestDistance = Infinity;
+  for (const c of candidates) {
+    if (c === name) continue;
+    const cb = utf8(c);
+    const maxDistance = Math.min(Math.floor(((nb.length + cb.length + 3) * MOVE) / 6), bestDistance - 1);
+    const d = dist(nb, cb, maxDistance);
+    if (d > maxDistance) continue;
+    best = c;
+    bestDistance = d;
+  }
+  return best;
+}
+// (CPython's error for a keyword `name` doesn't take, with its hint: the nearest of `candidates`, the names it takes
+// by keyword, as ceval's and the argument clinic's)
+export function unexpectedKeyword(name: string, k: string, candidates: string[]): never {
+  const hint = kwSuggestion(k, candidates);
+  raise(T.TypeError, `${name}() got an unexpected keyword argument '${k}'${hint ? `. Did you mean '${hint}'?` : ""}`);
+}
 const defaultsOf = (fn: any): number => (fn.__defaults__ ? fn.__defaults__.length : 0);
 
 // Lay out positional and keyword arguments as the implementation function's
@@ -473,13 +537,14 @@ export function bindArgs(name: string, s: Signature, pos: any[], names: string[]
       kwonly[m] = values[i];
       continue;
     }
-    if (kwdict !== undefined) dictSet(kwdict, k, values[i]);
+    // (a str subclass key from a ** mapping kept as it was: kwDone's $keys)
+    if (kwdict !== undefined) dictSet(kwdict, (names as any).$keys?.[i] ?? k, values[i]);
     else {
       // (a keyword no parameter takes: CPython's error names every positional-only parameter passed as a keyword, in
       // the parameters' order, whichever keyword it met first; only where there are none, this one)
       const posonly = s.args.slice(0, s.posonly).filter((x) => names.includes(x));
       if (posonly.length) raise(T.TypeError, `${name}() got some positional-only arguments passed as keyword arguments: '${posonly.join(", ")}'`);
-      raise(T.TypeError, `${name}() got an unexpected keyword argument '${k}'`);
+      unexpectedKeyword(name, k, [...s.args.slice(s.posonly), ...s.kwonly]);
     }
   }
   if (fn !== undefined) {
@@ -630,7 +695,10 @@ function construct(cls: PyType, args: any[]): any {
 export function constructPlain(cls: PyType, args: any[]): any {
   if (cls.$ctor === null) return cls(...args);
   let c = (cls as any).$ni;
-  if (c === undefined || c.ver !== cls.$ver) c = (cls as any).$ni = { ver: cls.$ver, nw: effectiveNew(lookupType(cls, "__new__")), init: dunderOf(lookupType(cls, "__init__")) };
+  if (c === undefined || c.ver !== cls.$ver) {
+    const raw = lookupType(cls, "__new__");
+    c = (cls as any).$ni = { ver: cls.$ver, nw: effectiveNew(raw), init: dunderOf(lookupType(cls, "__init__")), abs: raw === objectNew };
+  }
   let nw = c.nw;
   let o: any;
   let init = c.init;
@@ -644,7 +712,12 @@ export function constructPlain(cls: PyType, args: any[]): any {
     // as CPython's type.__call__ does: type(obj).__init__)
     const t = typeOf(o);
     if (t !== cls) ({ init, nw, sub } = subclassInit(t));
-  } else o = new cls.$ctor!();
+  } else {
+    // (only object's own __new__ refuses an abstract class; a builtin base's allocator, list's, doesn't, as CPython's
+    // object_new and list's tp_new)
+    if (c.abs) abstractCheck(cls, args.length > 0 && init === objectInit);
+    o = new cls.$ctor!();
+  }
   if (init === objectInit) {
     if (args.length && (nw === undefined || nw === objectNew)) noArgs(cls, sub);
   } else {
@@ -683,7 +756,8 @@ function noArgs(cls: any, sub: any): never {
 
 export function constructPlainKw(cls: PyType, pos: any[], names: string[], values: any[]): any {
   if (cls.$ctor === null) return callKw(cls, pos, names, values);
-  let nw = effectiveNew(lookupType(cls, "__new__"));
+  const raw = lookupType(cls, "__new__");
+  let nw = effectiveNew(raw);
   let o: any;
   let init = dunderOf(lookupType(cls, "__init__"));
   let sub: any = null;
@@ -692,7 +766,10 @@ export function constructPlainKw(cls: PyType, pos: any[], names: string[], value
     if (!isinstance(o, cls)) return o;
     const t = typeOf(o);
     if (t !== cls) ({ init, nw, sub } = subclassInit(t));
-  } else o = new cls.$ctor!();
+  } else {
+    if (raw === objectNew) abstractCheck(cls, pos.length + names.length > 0 && init === objectInit);
+    o = new cls.$ctor!();
+  }
   if (init === objectInit) {
     if (nw === undefined || nw === objectNew) noArgs(cls, sub);
     return o;
@@ -702,13 +779,49 @@ export function constructPlainKw(cls: PyType, pos: any[], names: string[], value
   return o;
 }
 
-export const objectInit = pyfn(function __init__(self: any, ...args: any[]) {
+function checkObjectInit(self: any, excess: boolean): null {
+  if (self === undefined) raise(T.TypeError, "descriptor '__init__' of 'object' object needs an argument");
+  if (excess) {
+    const cls = typeOf(self);
+    const init = dunderOf(lookupType(cls, "__init__"));
+    const nw = tpNew(cls);
+    // (as CPython's object_init: object's own name for an overridden __init__, else the class's)
+    if (init !== objectInit) noArgs(cls, T.object);
+    // (a builtin type object.__new__ refuses ($ctor null: CPython's has its own tp_new, or none, as
+    // string.templatelib.TemplateIter's) is not one whose tp_new is object_new)
+    if ((nw === undefined || nw === objectNew) && cls.$ctor !== null) noArgs(cls, cls);
+  }
   return null;
+}
+
+export const objectInit = pyfn(function __init__(self: any, ...args: any[]) {
+  return checkObjectInit(self, args.length !== 0);
 }, "__init__");
+objectInit.$kw = (pos: any[], names: string[]) => checkObjectInit(pos[0], pos.length > 1 || names.length !== 0);
+objectInit.$kwPos = true;
+// (an abstract class, one whose own __abstractmethods__ is set and true (type's getset sets $abstract), is not
+// instantiated, as CPython's object_new: Py_TPFLAGS_IS_ABSTRACT; `excess`, arguments object_new refuses (its class's
+// __new__ not object's own, or its __init__ object's), refused first, as object_new's order)
+export function abstractCheck(cls: PyType, excess: boolean): void {
+  if ((cls as any).$abstract !== true) return;
+  if (excess) noArgs(cls, null);
+  // (the names listed, sorted and joined, an exception from any of those steps propagating, as CPython's object_new)
+  const am = cls.$dict.get("__abstractmethods__");
+  if (am === undefined) raise(T.AttributeError, "__abstractmethods__");
+  const items = [...(hooks.toList(am) as any[])];
+  hooks.sortList(items);
+  const names = items.map((n) => {
+    if (!isinstance(n, T.str)) raise(T.TypeError, `sequence item: expected str instance, ${typeName(n)} found`);
+    return String(unbox(n));
+  });
+  const what = names.length === 1 ? `abstract method '${names[0]}'` : `abstract methods ${names.map((n) => `'${n}'`).join(", ")}`;
+  raise(T.TypeError, `Can't instantiate abstract class ${cls.$qualname ?? cls.$name} without an implementation for ${what}`);
+}
 export const objectNew = pyfn(function __new__(cls: PyType, ...args: any[]) {
   if (cls === undefined) raise(T.TypeError, "object.__new__(): not enough arguments");
   if (!isType(cls)) raise(T.TypeError, `object.__new__(X): X is not a type object (${typeName(cls)})`);
   if (cls.$ctor === null) raise(T.TypeError, `object.__new__(${(cls as any).$tpName ?? cls.$name}) is not safe, use ${(cls as any).$tpName ?? cls.$name}.__new__()`);
+  if ((cls as any).$abstract === true) abstractCheck(cls, args.length > 0 && (tpNew(cls) !== objectNew || dunderOf(lookupType(cls, "__init__")) === objectInit));
   return new cls.$ctor();
 }, "__new__");
 objectNew.$static = true; // (a builtin __new__ is static: never bound to an instance, as CPython's)
@@ -836,7 +949,8 @@ function callGetattrHook(gf: any, o: any, name: string, dflt: any): any {
   }
 }
 
-export function getattr(o: any, name: string, dflt?: any): any {
+export function getattr(o: any, key: any, dflt?: any): any {
+  const name = attrName(key);
   if (reservedName(name)) {
     if (dflt !== undefined) return dflt;
     raise(T.AttributeError, `'${typeName(o)}' object has no attribute '${name}'`);
@@ -851,7 +965,7 @@ export function getattr(o: any, name: string, dflt?: any): any {
       const gf = lookupType(meta, "__getattr__");
       if (own || gf !== undefined) {
         try {
-          return own ? metaHookCall(ga, o, meta, name) : typeGetattr(o, name);
+          return own ? metaHookCall(ga, o, meta, hookKey(ga, key, name)) : typeGetattr(o, name);
         } catch (e) {
           if (!isinstance(e, T.AttributeError)) throw e;
           if (gf === undefined) {
@@ -860,7 +974,7 @@ export function getattr(o: any, name: string, dflt?: any): any {
           }
         }
         try {
-          return metaHookCall(gf, o, meta, name);
+          return metaHookCall(gf, o, meta, hookKey(gf, key, name));
         } catch (e) {
           if (dflt === undefined || !isinstance(e, T.AttributeError)) throw e;
           return dflt;
@@ -871,20 +985,21 @@ export function getattr(o: any, name: string, dflt?: any): any {
   }
   const t = typeOf(o);
   if (t.$customGet) {
-    const ga = dunderOf(lookupType(t, "__getattribute__"));
+    const raw = lookupType(t, "__getattribute__");
+    const ga = dunderOf(raw);
     if (ga !== undefined) {
       try {
-        return ga(o, name);
+        return ga(o, hookKey(raw, key, name));
       } catch (e) {
         if (!isinstance(e, T.AttributeError)) throw e;
         const gf = lookupType(t, "__getattr__");
-        if (gf !== undefined) return callGetattrHook(gf, o, name, dflt);
+        if (gf !== undefined) return callGetattrHook(gf, o, hookKey(gf, key, name), dflt);
         if (dflt !== undefined) return dflt;
         throw e;
       }
     }
   }
-  return genericGetattr(o, name, t, dflt);
+  return genericGetattr(o, name, t, dflt, true, key);
 }
 
 // What getattr(o, name) gives, or NO_ATTR where it would raise AttributeError: hasattr(), getattr() with a
@@ -895,7 +1010,7 @@ export function getattr(o: any, name: string, dflt?: any): any {
 // still built, and only it, of the AttributeError family, means absent.  Any other exception propagates.
 // (NO_ATTR never reaches Python: getattr only hands its default back.)
 export const NO_ATTR: any = Object.freeze(Object.create(null));
-export function getattrOpt(o: any, name: string): any {
+export function getattrOpt(o: any, name: any): any {
   try {
     return getattr(o, name, NO_ATTR);
   } catch (e: any) {
@@ -918,7 +1033,8 @@ const plainDictName = (o: any, name: string, d: any): boolean =>
 // PyObject_GenericGetAttr, which never calls __getattr__; the slot does,
 // once. A class as the object: its own __dict__ is its instance dict, read
 // raw)
-export function genericGetattr(o: any, name: string, t: PyType, dflt?: any, hook = true): any {
+export function genericGetattr(o: any, name: string, t: PyType, dflt?: any, hook = true, key: any = name): any {
+  if (key !== name) attrKeyCheck(key);
   if (reservedName(name)) return getattr(o, name, dflt);
   let d = lookupType(t, name);
   if (plainDictName(o, name, d)) d = undefined;
@@ -929,22 +1045,22 @@ export function genericGetattr(o: any, name: string, t: PyType, dflt?: any, hook
     // without building its AttributeError: then __getattr__, as CPython's slot_tp_getattr_hook)
     if (dflt !== undefined && descrMisses(d, o)) {
       const gf = hook ? lookupType(t, "__getattr__") : undefined;
-      return gf !== undefined ? callGetattrHook(gf, o, name, dflt) : dflt;
+      return gf !== undefined ? callGetattrHook(gf, o, hookKey(gf, key, name), dflt) : dflt;
     }
-    return hook ? descrGetOrGetattr(d, o, t, name) : descrGet(d, o, t);
+    return hook ? descrGetOrGetattr(d, o, t, key) : descrGet(d, o, t);
   }
   if (ownDict) return isType(o) ? o.$dict.get(name) : o[name];
   if (typeof o === "function" && o.$attrs !== undefined && o.$attrs.has(name)) return o.$attrs.get(name);
-  if (d !== undefined) return hook ? descrGetOrGetattr(d, o, t, name) : descrGet(d, o, t);
+  if (d !== undefined) return hook ? descrGetOrGetattr(d, o, t, key) : descrGet(d, o, t);
   const gf = hook ? lookupType(t, "__getattr__") : undefined;
-  if (gf !== undefined) return callGetattrHook(gf, o, name, dflt);
+  if (gf !== undefined) return callGetattrHook(gf, o, hookKey(gf, key, name), dflt);
   if (t.$name === "module" && hasInstanceDict(o) && typeof o.__name__ === "string") {
     // PEP 562: a module-level __getattr__ answers for missing attributes
     const g = Object.prototype.hasOwnProperty.call(o, "__getattr__") ? o.__getattr__ : undefined;
     if (g !== undefined && name !== "__getattr__") {
-      if (dflt === undefined) return callObj(g, [name]);
+      if (dflt === undefined) return callObj(g, [key]);
       try {
-        return callObj(g, [name]);
+        return callObj(g, [key]);
       } catch (e: any) {
         if (isinstance(e, T.AttributeError)) return dflt;
         throw e;
@@ -959,10 +1075,10 @@ export function genericGetattr(o: any, name: string, t: PyType, dflt?: any, hook
       if (v !== lazy) return v;
     }
     if (dflt !== undefined) return dflt;
-    raiseMissing(`module '${o.__name__}' has no attribute '${name}'`, ownMissing(o), name, o);
+    raiseMissing(`module '${o.__name__}' has no attribute '${name}'`, ownMissing(o), name, o, key);
   }
   if (dflt !== undefined) return dflt;
-  raiseMissing(`'${(t as any).$tpName ?? t.$name}' object has no attribute '${name}'`, t.$dict.get("__sagebrush_missing__"), name, o);
+  raiseMissing(`'${(t as any).$tpName ?? t.$name}' object has no attribute '${name}'`, t.$dict.get("__sagebrush_missing__"), name, o, key);
 }
 
 // A builtin descriptor's __get__ -> whether its get of o would raise its own AttributeError (types.ts: a
@@ -997,12 +1113,12 @@ function ownMissing(m: any): any {
 // (the AttributeError of the hook's own type, its `error`, which adds the hint
 // only when it is shown, from its name and hook: a miss that hasattr() catches
 // costs no more than a plain one)
-function raiseMissing(msg: string, h: any, name: string, o: any): never {
+function raiseMissing(msg: string, h: any, name: string, o: any, key: any): never {
   // (a private name, or a package's submodule not imported yet: CPython's plain AttributeError; either way with name
   // and obj, as CPython's)
   const plain = h === undefined || name.startsWith("_") || h.$submodules?.includes(name);
   const e = newException(plain ? T.AttributeError : h.$attrs?.get("error") ?? getattr(h, "error", T.AttributeError), [msg]);
-  missingNameObj(e, name, o);
+  missingNameObj(e, key, o);
   // (the _not_yet module's hook: kept out of the instance dict; another library's error class (pandas') reads its own _sagebrush_hint)
   if (!plain) {
     if (h.$notYet === true) Object.defineProperty(e, "$hint", { value: h, writable: true, enumerable: false, configurable: true });
@@ -1147,7 +1263,7 @@ export function unboundFunction(d: any): any {
 // vectorcall_method: a function (or a builtin type's method) with self
 // first; another object with a __get__ (staticmethod, classmethod, a
 // descriptor) bound by it to self and owner, then called with the rest; any
-// other callable with the rest (astra CORR-96B-1)
+// other callable with the rest (the correctness review CORR-96B-1)
 function callSpecial(f: any, self: any, owner: any, args: any[]): any {
   if (typeof f === "function" && !isType(f) && f.$self === undefined && (typeOf(f) === T.function || f.$builtinMethod === true)) return f(self, ...args);
   const get = lookupType(typeOf(f), "__get__");
@@ -1160,14 +1276,15 @@ function callSpecial(f: any, self: any, owner: any, args: any[]): any {
 // A class's attribute set and deleted through its metaclass's own
 // __setattr__ and __delattr__ when it has one, as CPython's type slots
 // (type's own: typeSetattr, typeDelattr)
-export function setattr(o: any, name: string, v: any): void {
+export function setattr(o: any, key: any, v: any): void {
+  const name = attrName(key);
   if (reservedName(name)) reservedAttr(o, name);
   if (isType(o)) {
     const meta = typeOf(o);
     if (meta !== T.type) {
       const sa = lookupType(meta, "__setattr__");
       if (sa !== undefined && sa !== typeSetattr) {
-        callSpecial(sa, o, meta, [name, v]);
+        callSpecial(sa, o, meta, [key, v]);
         return;
       }
     }
@@ -1177,15 +1294,16 @@ export function setattr(o: any, name: string, v: any): void {
   if (t.$customSet) {
     const sa = lookupType(t, "__setattr__");
     if (sa !== undefined && sa !== objectSetattr) {
-      callSpecial(sa, o, t, [name, v]);
+      callSpecial(sa, o, t, [key, v]);
       return;
     }
   }
-  genericSetattr(o, name, v, t);
+  genericSetattr(o, name, v, t, key);
 }
 
 export { callDescrHook, callDescrGet };
-export function genericSetattr(o: any, name: string, v: any, t: PyType) {
+export function genericSetattr(o: any, name: string, v: any, t: PyType, key: any = name) {
+  if (key !== name) attrKeyCheck(key);
   if (reservedName(name)) reservedAttr(o, name);
   if (o !== null && implField(o, name)) reservedAttr(o, name);
   let d = lookupType(t, name);
@@ -1203,7 +1321,8 @@ export function genericSetattr(o: any, name: string, v: any, t: PyType) {
   // descriptor's own answer, such as __class__'s TypeError)
   if (o === null) raise(T.AttributeError, `'NoneType' object has no attribute '${name}' and no __dict__ for setting new attributes`);
   if (hasInstanceDict(o)) {
-    putAttr(o, name, v);
+    if (key === name) putAttr(o, name, v);
+    else setAttrKey(instanceDict(o), name, key, v);
     return;
   }
   if (typeof o === "function" && o.$pyfn === true) {
@@ -1221,7 +1340,7 @@ export function notForType(o: any, fn: string): void {
   if (isType(o)) raise(T.TypeError, `can't apply this ${fn} to ${typeName(o)} object`);
 }
 // (a slot wrapper's arguments, as CPython's: the receiver, then exactly n
-// more, checked before anything is read or changed, astra CORR-96B-2)
+// more, checked before anything is read or changed, the correctness review CORR-96B-2)
 export function slotArgs(fn: string, owner: string, a: ArrayLike<any>, n: number, receiver?: (x: any) => void): void {
   if (a.length === 0) raise(T.TypeError, `descriptor '${fn}' of '${owner}' object needs an argument`);
   receiver?.(a[0]);
@@ -1232,22 +1351,40 @@ export function noKeywords(f: any): any {
   f.$kw = (pos: any[], names: string[], values: any[]) => (names.length ? raise(T.TypeError, `wrapper ${f.__name__}() takes no keyword arguments`) : f(...pos));
   return f;
 }
+// Use the spelling for property and descriptor lookup, but pass the original
+// Python name to user hooks and to the instance dict on a new store.
+export function attrName(key: any): string {
+  if (typeof key === "string") return key;
+  if (key instanceof StrLayout) return key.$v;
+  return raise(T.TypeError, `attribute name must be string, not '${typeName(key)}'`);
+}
+// (a str subclass name used by the generic lookup and the instance dict, which hold one property per spelling: its
+// hash and equality must be its spelling's. Checked there only: a user hook receives the name unhashed, as CPython's)
+function attrKeyCheck(key: any): void {
+  if (key instanceof StrLayout && primitiveKey(key) === undefined && (keyHash(null, key) !== hooks.hash(key.$v) || !hooks.eq(key, key.$v)))
+    raise(T.TypeError, `attribute name of type '${typeName(key)}' does not match its str value`);
+}
+// (the name a lookup hook receives: the original object for a hook written in Python, as CPython passes it; its
+// spelling for a builtin one (super's, GenericAlias's), which looks names up by it and finds what the original finds.
+// A __setattr__ or __delattr__ hook always receives the original: a builtin one may store it, as dict.__setitem__
+// does for a class that uses it as its __setattr__)
+function hookKey(f: any, key: any, name: string): any {
+  if (key === name) return name;
+  if (typeof f !== "function") return key;
+  return typeOf(f) === T.function ? key : name;
+}
 export const objectSetattr = noKeywords(pyfn(function __setattr__(o: any, name: string, v: any) {
   slotArgs("__setattr__", "object", arguments, 2);
   notForType(o, "__setattr__");
-  // (a str subclass keeping str's __hash__ and __eq__ names the attribute its value spells, as CPython's lookup by it
-  // finds; a str subclass with its own is still refused, as before)
-  if (typeof name !== "string" && (name as any) instanceof StrLayout && typeof primitiveKey(name) === "string") name = primitiveKey(name);
-  if (typeof name !== "string") raise(T.TypeError, `attribute name must be string, not '${typeName(name)}'`);
-  genericSetattr(o, name, v, typeOf(o));
+  genericSetattr(o, attrName(name), v, typeOf(o), name);
   return null;
 }, "__setattr__"));
 
 // type.__setattr__ and type.__delattr__ (types.ts puts them on type)
 const typeAttrName = (fn: string, c: any, name: any): string => {
   if (!isType(c)) raise(T.TypeError, `descriptor '${fn}' requires a 'type' object but received a '${typeName(c)}'`);
-  if (typeof name !== "string") raise(T.TypeError, `attribute name must be string, not '${typeName(name)}'`);
-  return name;
+  // (a str subclass by its spelling, as CPython's type_setattro stores an exact str)
+  return attrName(name);
 };
 const typeReceiver = (fn: string) => (c: any) => {
   if (!isType(c)) raise(T.TypeError, `descriptor '${fn}' requires a 'type' object but received a '${typeName(c)}'`);
@@ -1262,14 +1399,15 @@ export const typeDelattr = noKeywords(pyfn(function __delattr__(c: any, name: an
   delTypeAttr(c, typeAttrName("__delattr__", c, name));
   return null;
 }, "__delattr__"));
-export function delattr(o: any, name: string): void {
+export function delattr(o: any, key: any): void {
+  const name = attrName(key);
   if (reservedName(name)) reservedAttr(o, name);
   if (isType(o)) {
     const meta = typeOf(o);
     if (meta !== T.type) {
       const dl = lookupType(meta, "__delattr__");
       if (dl !== undefined && dl !== typeDelattr) {
-        callSpecial(dl, o, meta, [name]);
+        callSpecial(dl, o, meta, [key]);
         return;
       }
     }
@@ -1278,17 +1416,18 @@ export function delattr(o: any, name: string): void {
   const t = typeOf(o);
   const dl = lookupType(t, "__delattr__");
   if (dl !== undefined && dl.$genericDelattr !== true) {
-    callSpecial(dl, o, t, [name]);
+    callSpecial(dl, o, t, [key]);
     return;
   }
-  genericDelattr(o, name, t);
+  genericDelattr(o, name, t, key);
 }
 
-export function genericDelattr(o: any, name: string, t: PyType): void {
+export function genericDelattr(o: any, name: string, t: PyType, key: any = name): void {
+  if (key !== name) attrKeyCheck(key);
   if (reservedName(name)) reservedAttr(o, name);
   if (name === "__dict__" && hasInstanceDict(o) && lookupType(t, "__dict__") === lookupType(T.object, "__dict__") && !t.$mro.some((c: any) => c.$dictDescrCleared === true)) {
+    detachInstanceDict(o);
     for (const k of attrNames(o)) delete o[k];
-    forgetKeyObject(o, undefined);
     return;
   }
   let d = lookupType(t, name);
@@ -1314,7 +1453,10 @@ export function genericDelattr(o: any, name: string, t: PyType): void {
   // (an object without a __dict__ (a bare object(), None, a slotted instance) says so, as CPython's generic delete)
   // (a builtin function has none either; a Python function has one)
   const noDict = !hasInstanceDict(o) && (typeof o !== "function" || t.$name === "builtin_function_or_method");
-  raise(T.AttributeError, `'${(t as any).$tpName ?? t.$name}' object has no attribute '${name}'${noDict ? " and no __dict__ for setting new attributes" : ""}`);
+  // (name and obj set for a str subclass's name only, as CPython 3.14.10's: an exact str's delete leaves them None)
+  const msg = `'${(t as any).$tpName ?? t.$name}' object has no attribute '${name}'${noDict ? " and no __dict__ for setting new attributes" : ""}`;
+  if (key === name) raise(T.AttributeError, msg);
+  raiseMissing(msg, undefined, name, o, key);
 }
 
 // ------------------------------------------------------------------ inline caches
@@ -1388,11 +1530,12 @@ function getattrMiss(o: any, name: string, S: any): any {
           S.val = d;
           return d;
         }
-      } else if ((cls as any).$slotted === true && d !== null && typeof d === "object" && d[SLOT_MEMBER] === true && Object.getPrototypeOf(d) === slotMemberProto && cls.$mro.includes(d.owner)) {
+      } else if ((cls as any).$slotted === true && d !== null && typeof d === "object" && d[SLOT_MEMBER] === true && Object.getPrototypeOf(d) === slotMemberProto && cls.$mro.includes(d.owner) && d.readOnly !== true) {
         // A __slots__ member of the class (member_descriptor is a builtin type: its __get__ never changes): the
         // value is the instance's own property under the member's key. Cached only for an object with its
         // class's own layout, as above; a version bump (a class attribute set over the name) drops it, and an
-        // unset slot takes the slow path, for the AttributeError or __getattr__.
+        // unset slot takes the slow path, for the AttributeError or __getattr__. Never a read-only one (types.ts's
+        // cTypeMember): a site that reads and stores it shares this cache, and its store must raise.
         if (Object.getPrototypeOf(o) === instanceProto(cls)) {
           S.mc = cls;
           S.mv = cls.$ver;
@@ -1423,7 +1566,7 @@ function setattrMiss(o: any, name: string, v: any, S: any): void {
     }
     if ((cls as any).$slotted === true && !cls.$customSet && !reservedName(name) && !(cls.$impl !== undefined && cls.$impl.has(name))) {
       const d = lookupType(cls, name);
-      if (d !== null && typeof d === "object" && d[SLOT_MEMBER] === true && Object.getPrototypeOf(d) === slotMemberProto && cls.$mro.includes(d.owner) && Object.getPrototypeOf(o) === instanceProto(cls)) {
+      if (d !== null && typeof d === "object" && d[SLOT_MEMBER] === true && Object.getPrototypeOf(d) === slotMemberProto && cls.$mro.includes(d.owner) && d.readOnly !== true && Object.getPrototypeOf(o) === instanceProto(cls)) {
         S.mc = cls;
         S.mv = cls.$ver;
         S.mk = d.key;
@@ -1857,6 +2000,9 @@ export class PyDict {
   // equal to a number (e.g. mpmath's mpf(1) == 1) finds its entry.
   $nidx: Map<number, any[]> | null = null;
   $hasNum = false;
+  // (the keys deleted since the dict was made, cleared or copied compactly:
+  // CPython's deleted entries, which dict.copy counts, ops.ts's dictCopy)
+  $dead = 0;
   // (what its iterators need, made by the first one, or by a Map shared
   // with something else: until then, no change to the dict counts anything)
   $it: DictMeta | null = null;
@@ -1902,13 +2048,13 @@ function put(d: PyDict, x: DictMeta, mk: any, v: any): void {
 // A dict key's (a set element's) hash: an exact TypeError from it becomes
 // CPython 3.14's "cannot use 'list' as a dict key (unhashable type:
 // 'list')" (dict_unhashable_type; a set's dict is marked $elem)
-function keyHash(d: PyDict, k: any): number {
+function keyHash(d: PyDict | null, k: any): number {
   try {
     return hooks.hash(k);
   } catch (e: any) {
     if (e === null || typeof e !== "object" || e.$cls !== T.TypeError) throw e;
     const msg = dunderFn(lookupType(typeOf(e), "__str__"))(e);
-    return raise(T.TypeError, `cannot use '${typeName(k)}' as a ${(d as any).$elem === true ? "set element" : "dict key"} (${msg})`);
+    return raise(T.TypeError, `cannot use '${typeName(k)}' as a ${(d as any)?.$elem === true ? "set element" : "dict key"} (${msg})`);
   }
 }
 // (h: k's hash, made once by the caller, as CPython hashes a key once per
@@ -2025,13 +2171,9 @@ export class AttrMap {
   }
 }
 const instanceDicts = new WeakMap<object, PyDict>();
-// (an attribute deleted outside its dict, by delattr or __dict__'s deletion: the str-subclass key object kept for its
-// name goes with it, as the entry does in CPython's dict, so a later plain-str store is a plain str key)
-function forgetKeyObject(o: any, name: string | undefined): void {
-  const d = instanceDicts.get(o);
-  if (d === undefined || d.$orig === null) return;
-  if (name === undefined) d.$orig = null;
-  else d.$orig.delete(name);
+// A successful attribute delete also drops the original key kept by the dict.
+function forgetKeyObject(o: any, name: string): void {
+  instanceDicts.get(o)?.$orig?.delete(name);
 }
 export function instanceDict(o: any): PyDict {
   let d = instanceDicts.get(o);
@@ -2089,12 +2231,16 @@ export function newDict(): PyDict {
 }
 
 // Hooks filled in by ops.ts (hash and equality need the full operator set).
-export const hooks: { hash: (x: any) => number; special: (o: any, name: string) => any; eq: (a: any, b: any) => boolean; repr: (x: any) => string; primProxy: (base: PyType) => PyType; typeCall: any; importModule: (name: string) => any; callerModule: () => string; excResumed: (e: any) => void; excThrown: (e: any) => void; genRaised: (e: any) => void; isinstance: (x: any, spec: any) => boolean; issubclass: (c: any, spec: any) => boolean } = {
+export const hooks: { hash: (x: any) => number; special: (o: any, name: string) => any; eq: (a: any, b: any) => boolean; repr: (x: any) => string; primProxy: (base: PyType) => PyType; typeCall: any; importModule: (name: string) => any; callerModule: () => string; excResumed: (e: any) => void; excThrown: (e: any) => void; genRaised: (e: any) => void; isinstance: (x: any, spec: any) => boolean; issubclass: (c: any, spec: any) => boolean; toList: (x: any) => any[]; sortList: (a: any[]) => void; realIsinstance: (x: any, spec: any) => boolean; realIssubclass: (c: any, spec: any) => boolean } = {
   typeCall: null,
   // (isinstance() and issubclass()'s whole protocol, builtins.ts; never
   // through the replaceable builtins)
   isinstance: () => false,
   issubclass: () => false,
+  toList: (x) => (Array.isArray(x) ? x : []),
+  sortList: (a) => void a.sort(),
+  realIsinstance: () => false,
+  realIssubclass: () => false,
   // (a generator's handled exception, as it resumes; one thrown into a
   // generator: the traceback bookkeeping, index.ts)
   excResumed: () => {},
@@ -2147,7 +2293,7 @@ function bucketEntry(d: PyDict, k: any, create: boolean, h: number = keyHash(d, 
 
 // A dict over a class namespace (index.ts's ClassMap) takes str keys
 // only: any other is refused here, before its hash, its __eq__ or any of
-// the dict's own state is touched (daybreak2's HARD-E4A-1)
+// the dict's own state is touched (the hardening review's HARD-E4A-1)
 function strOnly(d: PyDict, k: any): void {
   if ((d as any).$strOnly === true && typeof k !== "string") raise(T.NotImplementedError, "a key other than a str in a class's __classdict__ is not supported yet");
 }
@@ -2162,10 +2308,11 @@ export function dictKeyHash(d: PyDict, k: any): number | undefined {
   return primitiveKey(k) !== undefined ? undefined : keyHash(d, k);
 }
 
-// (a str key not stored as such may be stored as a str subclass key with its own __hash__ and __eq__ that hashes
-// and compares as it: S('x') is found by 'x', as CPython's lookup compares them)
-export function strBucket(d: PyDict, k: string): any {
-  return d.$buckets === null ? undefined : bucketEntry(d, k, false, hooks.hash(k));
+// (a str key, or one that is the key of its str (k, s by default), not stored as such: a key held by its hash (a str
+// subclass with its own __eq__ or __hash__) that hashes as it and compares equal to it, as CPython's lookup compares
+// any key of the same hash: S('x') is found by 'x', and K('ab') whose __eq__ declines by 'ab' through str's reflected ==)
+export function strBucket(d: PyDict, s: string, k: any = s): any {
+  return d.$buckets === null ? undefined : bucketEntry(d, k, false, hooks.hash(s));
 }
 
 export function dictGet(d: PyDict, k: any, kh?: number): any {
@@ -2182,7 +2329,7 @@ export function dictGet(d: PyDict, k: any, kh?: number): any {
   if (p !== undefined) {
     const v = d.$m.get(p);
     if (v !== undefined || d.$buckets === null || p === null) return v;
-    const e = bucketEntry(d, k, false);
+    const e = typeof p === "string" ? strBucket(d, p, k) : bucketEntry(d, k, false);
     return e === undefined ? undefined : d.$m.get(e);
   }
   const h = kh ?? keyHash(d, k); // (unhashable keys raise even on a miss)
@@ -2190,6 +2337,13 @@ export function dictGet(d: PyDict, k: any, kh?: number): any {
   if (e !== undefined) return d.$m.get(e);
   const a = numAlias(d, k, h);
   return a === undefined ? undefined : d.$m.get(a);
+}
+
+// Record the first key only after a successful store, including through setattr.
+function setAttrKey(d: PyDict, name: string, key: StrLayout, v: any): void {
+  const fresh = !d.$m.has(name);
+  d.$m.set(name, v);
+  if (fresh) (d.$orig ??= new Map()).set(name, key);
 }
 
 export function dictSet(d: PyDict, k: any, v: any, kh?: number): void {
@@ -2215,23 +2369,14 @@ export function dictSet(d: PyDict, k: any, v: any, kh?: number): void {
   // (an instance's attribute dict takes str keys only: any other refused by it before a bucket entry is made, so a
   // refused key leaves nothing behind)
   if (d.$m instanceof AttrMap) {
-    // (a str subclass keeping str's __hash__ and __eq__ is the attribute name it spells, as CPython's; any other key
-    // refused by the attribute storage)
-    // (the key object kept as CPython keeps it, the first one stored for that name: copy, deepcopy and pickle hand it
-    // back to __setattr__ as it was)
-    const p = primitiveKey(k);
-    if (typeof p !== "string") {
-      d.$m.set(k, v);
-      return;
-    }
-    if (p !== k && !d.$m.has(p)) (d.$orig ??= new Map()).set(p, k);
-    d.$m.set(p, v);
+    if (k instanceof StrLayout) setAttrKey(d, attrName(k), k, v);
+    else d.$m.set(k, v);
     return;
   }
   const p = primitiveKey(k);
   if (p !== undefined) {
     if (p !== null && d.$buckets !== null && !d.$m.has(p)) {
-      const e = bucketEntry(d, k, false);
+      const e = typeof p === "string" ? strBucket(d, p, k) : bucketEntry(d, k, false);
       if (e !== undefined) {
         const x = d.$it;
         if (x === null) d.$m.set(e, v);
@@ -2289,9 +2434,19 @@ export function dictDelete(d: PyDict, k: any, kh?: number): boolean {
     d.$orig?.delete(p);
     if (d.$m.delete(p)) {
       d.$nidx = null;
+      d.$dead++;
       return true;
     }
     if (p === null || d.$buckets === null) return false;
+    if (typeof p === "string") {
+      const e = strBucket(d, p, k);
+      if (e === undefined) return false;
+      // (an entry the key's __eq__ removed meanwhile, the dict cleared or the key re-inserted: restarted, as below)
+      const list = d.$buckets?.get(e.h);
+      if (list === undefined || !d.$m.has(e)) return dictDelete(d, k, kh);
+      list.splice(list.indexOf(e), 1);
+      return d.$m.delete(e);
+    }
   }
   const h = kh ?? keyHash(d, k);
   const e = d.$buckets === null ? undefined : bucketEntry(d, k, false, h);
@@ -2300,7 +2455,9 @@ export function dictDelete(d: PyDict, k: any, kh?: number): boolean {
     if (a !== undefined) {
       d.$orig?.delete(a);
       d.$nidx = null;
-      return d.$m.delete(a);
+      const gone = d.$m.delete(a);
+      if (gone) d.$dead++;
+      return gone;
     }
     return false;
   }
@@ -2309,6 +2466,7 @@ export function dictDelete(d: PyDict, k: any, kh?: number): boolean {
   const list = d.$buckets?.get(e.h);
   if (list === undefined || !d.$m.has(e)) return dictDelete(d, k, kh);
   list.splice(list.indexOf(e), 1);
+  d.$dead++;
   return d.$m.delete(e);
 }
 
@@ -2349,6 +2507,7 @@ export function dictClear(d: PyDict) {
   }
   d.$orig = null;
   d.$buckets = null;
+  d.$dead = 0;
 }
 
 // bytes and bytearray share a byte buffer; only bytearray's length changes.
