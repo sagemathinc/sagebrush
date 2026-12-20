@@ -103,7 +103,7 @@ check(parseReloadRecord(rec({ run: false })) === null && parseReloadRecord(rec({
   check(has.includes(false) && has.lastIndexOf(true) < has.indexOf(false), `the latest cells' outputs trimmed first: ${has.filter(Boolean).length} kept, all before the first trimmed`);
 }
 
-// ---- latex_build (PR 4b): its params, its words, and the exact room for a page (daybreak2's Q3: R exact)
+// ---- latex_build (PR 4b): its params, its words, and the exact room for a page (the hardening review's Q3: R exact)
 check(runParams("workspace.latex_build", { path: "/a.tex" }) === null && runParams("workspace.latex_build", { path: "/a.tex", pages: [1, 2, 3, 4], timeout_s: 600 }) === null, "latex_build: a path, and up to 4 pages");
 for (const bad of [[], [1, 2, 3, 4, 5], [0], [1.5], ["1"], 3])
   check(runParams("workspace.latex_build", { path: "/a.tex", pages: bad }) === "pages must be 1 to 4 page or frame numbers, each 1 to 10,000", `latex_build: pages ${JSON.stringify(bad)} refused, board's words`);
@@ -130,7 +130,7 @@ check(RUN_TEXT.notLatex("/a.csv") === "invalid: /a.csv isn't a .tex file" && RUN
 }
 
 check(BUILD_ROUNDS === 2 * (INPUT_BOUNDS.files + 1) + 2, `latex_build's rounds cover the deepest chain of included files (2 a level, ${INPUT_BOUNDS.files} files and the main one, + 2): ${BUILD_ROUNDS}`);
-// ---- latex_build's report fitted within the 256 KiB (astra's and daybreak3's review): its lists cut from the end, said
+// ---- latex_build's report fitted within the 256 KiB (the correctness review's and the hardening review's review): its lists cut from the end, said
 {
   const prob = (i) => ({ severity: "error", kind: "command", name: "\\x" + "y".repeat(240), line: i, message: "unsupported: \\x" + "y".repeat(240) + " " + i });
   const head = { ok: true, ended: "done", ms: 1, inputHash: "f".repeat(64), report: { file: "/a.tex", ok: false, class: "other", outcome: "ok", frames: [], problems: Array.from({ length: 500 }, (_, i) => prob(i + 1)), images: [], code: [] }, sagetex: { ran: 0, failed: 0, saved: "nothing to save" }, refused: { paths: [] } };
@@ -168,7 +168,7 @@ check(BUILD_ROUNDS === 2 * (INPUT_BOUNDS.files + 1) + 2, `latex_build's rounds c
   let none = null; try { overlayVerdict(new Overlay()); } catch (e) { none = e; }
   check(none === null, "overlayVerdict: an overlay within its bounds goes on");
 }
-// ---- latex_build's overlay (daybreak2's ruling): its bounds exactly, and one past each
+// ---- latex_build's overlay (the hardening review's ruling): its bounds exactly, and one past each
 {
   const MiB = 2 ** 20;
   let o = new Overlay();

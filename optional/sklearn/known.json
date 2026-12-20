@@ -37,6 +37,11 @@
       "reason": "a name scikit-learn doesn't have either: AttributeError, as scikit-learn; the case shows the two kinds stay apart"
     },
     {
+      "case": "missing.fetch",
+      "printed": "!! NotImplementedError: sklearn.datasets.fetch_openml is not in Sagebrush's sklearn 0.x subset; it downloads its data from the internet. Load the data from a file instead (numpy.loadtxt or pandas.read_csv), or use a bundled dataset: load_iris, load_wine, load_breast_cancer, load_digits",
+      "reason": "scikit-learn's fetch_* download a dataset over the network; outside the subset, its NotImplementedError says so and names what loads data here (a file, or the bundled load_* datasets)"
+    },
+    {
       "case": "missing.experimental",
       "printed": "!! NotImplementedError: sklearn.experimental.enable_iterative_imputer is not in Sagebrush's sklearn 0.x subset",
       "reason": "sklearn.experimental imports, as scikit-learn's does, but the estimators its modules enable (halving searches, the iterative imputer) are outside the subset: each enabling module's name raises NotImplementedError rather than enabling one"

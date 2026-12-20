@@ -1463,6 +1463,9 @@ class PolynomialRing_padic_:
         return self(1)
 
     def __call__(self, x=0):
+        if isinstance(x, dict):
+            from _sage_poly import _dict_coeffs
+            return Polynomial_padic(self, _dict_coeffs(self._base, x, indexed=True, padic=True))
         if isinstance(x, Polynomial_padic):
             if x._R is self:
                 return x
@@ -1486,6 +1489,9 @@ class Polynomial_padic:
         sage: f.list(), f.degree(), f(2), f.is_eisenstein()
         ([19 + O(19^6), 0, 1 + O(19^5)], 2, 4 + 19 + O(19^5), True)
     """
+
+    # (an element of a ring: iterable, as Sage's, but an entry, never a matrix or vector row)
+    _sb_ring_element = True
 
     def __init__(self, R, c):
         c = list(c)
@@ -1555,6 +1561,17 @@ class Polynomial_padic:
     def __getitem__(self, i):
         c = self._coeff(int(i))
         return self._R._base(0) if c is None else c
+
+    def __iter__(self):
+        """The coefficients, as list() (iteration by index alone would never
+        end: a coefficient past the degree is 0).
+
+        EXAMPLES::
+
+            sage: list(Qp(3, 6)['x'].gen())
+            [0, 1 + O(3^6)]
+        """
+        return iter(self.list())
 
     def _top(self):
         """The largest i with a coefficient not zero to its precision (-1)."""

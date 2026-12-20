@@ -2,12 +2,12 @@
 // The reader's copy (web/share-client/view.ts), its makeCopy and CopyStore (their source, transpiled, with the page's
 // own fetchChecked and folderOf), the real MemoryStore, a workspace with revision-checked writes that refuses a taken
 // path, as the real one does.
-//   - Another tab (astra's B1-COPY-1): the revision a copy's later saves are based on is the one its creation wrote.
+//   - Another tab (the correctness review's B1-COPY-1): the revision a copy's later saves are based on is the one its creation wrote.
 //     Another tab's write, made while the copy's data files are fetched or between the creation and its read, is never
 //     written over: this tab's next save is a conflict, said, and the other tab's contents stay, whichever part of the
 //     notebook it changed alone (its metadata, a cell's outputs, its language). With none (the control), or with only
 //     the store's own envelope changed (a journal's mark, no new revision), every save is kept.
-//   - What the copy writes (grader's r3 pins): a data file whose bytes don't match the collection's SHA-256 isn't
+//   - What the copy writes (the test review's r3 pins): a data file whose bytes don't match the collection's SHA-256 isn't
 //     written, and the reader is told (B3); a data file the reader already has there is kept (B4); a file already at
 //     the copy's own path is kept, the copy going to "… (2).ipynb" (B9); the folder is one name made from the title,
 //     never "." or ".." (B12); the copy holds none of the book's own id or revision (B10).

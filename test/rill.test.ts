@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { Worker } from "node:worker_threads";
 import { requestCtrlC } from "../src/runtime/interrupt";
 
-// Rill's host pins for A1.1, its first host exposure (the hidden `--rill -c`): design/rill.md §9's baseline (astra,
+// Rill's host pins for A1.1, its first host exposure (the hidden `--rill -c`): design/rill.md §9's baseline (the correctness review,
 // plan r2) and §8 for what A1.1 makes reachable.  The corpus (test/rill-corpus-*.test.ts) pins R's behaviour; these
 // pin Rill's boundary: no escape from R to the host, no file, network or process route, the memory discipline, and
 // Stop never swallowed.
@@ -287,7 +287,7 @@ test("§9: names reach only R's variables and Rill's builtins, never the host's"
   }
 });
 
-// (grader's T-a, astra's R1) each escape as written, with an assignment as its first argument, and with an output
+// (the test review's T-a, the correctness review's R1) each escape as written, with an assignment as its first argument, and with an output
 // as its first argument: a refusal before any argument runs leaves x as it was and prints nothing
 const effectful = (src: string) => [src, src.replace("(", "(x <- 2, "), src.replace("(", '(cat("out"), ')];
 const VARIANTS = ESCAPES.flatMap(effectful).concat(['cat(x <- 2, file = "made-by-rill")', 'cat(cat("out"), file = "made-by-rill")']);
@@ -407,7 +407,7 @@ test("§9: new.env(size =) and parent.frame(n =) of Inf, -Inf and NaN are handle
   }
 });
 
-// (cx4's review of #3337) R errors from inside all.equal.numeric for a NaN or NA tolerance or scale; Rill refuses
+// (the Codex review's review of #3337) R errors from inside all.equal.numeric for a NaN or NA tolerance or scale; Rill refuses
 // them rather than compare: never TRUE (all.equal(1, 2, tolerance = NaN) was TRUE before the guard)
 // (#3828 review items 1 and 2) what Rill would compute differently from R is refused, never a wrong value: lm()
 // where R looks a variable up in the formula's environment and Rill would look in the caller's, and duplicated()
@@ -940,7 +940,7 @@ print(json.dumps(r))
   assert.deepEqual(got, { at: 256 * 1024 * 1024, past: "refused", open: 0 });
 });
 
-// (grader's T-b, astra's and daybreak3's R2) each caller reserves its operation's whole peak (result, coerced
+// (the test review's T-b, the correctness review's and the hardening review's R2) each caller reserves its operation's whole peak (result, coerced
 // operands, element strings) before allocating: the peak, exactly, from the measured costs written out here
 // (integer 32, double 64, logical 8, string 136 bytes), admitted at the boundary and refused one byte short
 // (cat's join, measured: what it allocates for long character arguments, a newline separator, NULL and a
@@ -1588,6 +1588,51 @@ print(json.dumps(res))
   assert.ok(peak2 > 3000000, `the measure saw the output (${peak2})`);
   assert.ok(peak2 <= reserved2, `allocated ${peak2} bytes, reserved ${reserved2}`);
   assert.equal(open2, 0, "nothing left open");
+});
+
+// (#19486's review) the path functions admit their whole result before building it: ~ expanded to a long HOME, and
+// patterns stored four bytes a character. Measured on the host's CPython.
+test("§8.5: path.expand, basename, dirname and tempfile admit their whole result before building it (measured)", () => {
+  const src = `
+import json, sys, tracemalloc
+sys.path.insert(0, "lib")
+import _rill
+from _rill import mem
+from _rill.eval import Session
+out = []
+s = Session(lambda t: None, out.append)
+_rill._run(s, 'Sys.setenv(HOME = paste(rep("x", 1024), collapse = "")); p <- rep("~/y", 2048); e <- rep(paste(rep("\\\\U1F600", 480), collapse = ""), 2048); invisible(basename("a"))', out.append)
+reserved = [0]
+real_enter = mem.Reservation.__enter__
+def spy(self):
+    r = real_enter(self)
+    reserved[0] = max(reserved[0], mem.open_bytes())
+    return r
+mem.Reservation.__enter__ = spy
+res = {}
+for code in ["z <- path.expand(p)", "z <- basename(p)", "z <- dirname(p)", "z <- tempfile(e)"]:
+    for key, cap in (("zero", 0), ("ample", 64 << 20)):
+        mem._allowance = lambda cap=cap: (cap, None)
+        reserved[0] = 0
+        tracemalloc.start()
+        st = _rill._run(s, code, out.append)
+        res[code + " " + key] = [st, tracemalloc.get_traced_memory()[1], reserved[0], mem.open_bytes()]
+        tracemalloc.stop()
+print(json.dumps(res))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  const res = JSON.parse(r.stdout.trim().split("\n").pop()!);
+  for (const [key, [st, peak, reserved, open]] of Object.entries<any>(res)) {
+    if (key.endsWith(" zero")) {
+      assert.equal(st, 1, `${key}: refused`);
+      assert.ok(peak < 1000000, `${key}: refused having held ${peak} bytes, before building the result`);
+    } else {
+      assert.equal(st, 0, `${key}: ran`);
+      assert.ok(peak <= reserved, `${key}: allocated ${peak} bytes, reserved ${reserved}`);
+    }
+    assert.equal(open, 0, `${key}: nothing left open`);
+  }
 });
 
 test("§8.5: a factor's [(drop = TRUE) admits its whole peak before building (measured)", () => {
@@ -2496,7 +2541,7 @@ print(json.dumps(out))
   }
 });
 
-// (cx4's review of #3337) ls() and rm() on a fixed session of 1,000 names: each reserves its whole peak before it
+// (the Codex review's review of #3337) ls() and rm() on a fixed session of 1,000 names: each reserves its whole peak before it
 // copies a name (ls: its result and their sort keys; rm: the combined vector of names R builds), admitted at the
 // boundary, and refused one byte short with the session unchanged: rm removes nothing it was refused
 test("§8.5: ls() and rm() reserve before they copy or remove a name: admitted at the boundary, refused one byte short", () => {
@@ -2535,9 +2580,9 @@ print(json.dumps(out))
   });
 });
 
-// (astra's R2 residual) print pads every element to the widest: one long string among short ones must be reserved
+// (the correctness review's R2 residual) print pads every element to the widest: one long string among short ones must be reserved
 // for the padded layout, not the strings' own lengths; and a string of control characters prints four characters
-// for each (grader's R7b: "\001" prints as "\001")
+// for each (the test review's R7b: "\001" prints as "\001")
 for (const [what, long] of [["plain", '"a" * 1000'], ["escaped", '"\\\\001" * 250'], ["supplementary", '"\\\\U0001fffe" * 100']]) {
   test(`§8.5: print reserves its padded layout: a skewed-width vector's output fits its reservation (${what})`, () => {
     const got = py(`
@@ -2790,7 +2835,7 @@ print(json.dumps({"tag": len(tag), "escapes": tag.count("\\\\033"), "peak": peak
   assert.equal(got.open, 0, "nothing left reserved");
 });
 
-// (grader's M4) R's size wording past 1 Gb, from a refusal under a small allowance: 402653184 integers are R's
+// (the test review's M4) R's size wording past 1 Gb, from a refusal under a small allowance: 402653184 integers are R's
 // 1.5 Gb (1:2e8 is its 762.9 Mb, rill-tests/mem/)
 test("§8.5: a refusal states R's size in Mb or Gb", () => {
   const got = py(`
@@ -2810,7 +2855,7 @@ print(json.dumps(r))
   });
 });
 
-// (astra's R4) a syntax error's quoted window is R's last 256 bytes, so its staging is bounded too: the parser copies
+// (the correctness review's R4) a syntax error's quoted window is R's last 256 bytes, so its staging is bounded too: the parser copies
 // at most 257 characters of the source for it (the window and the lexer's lookahead), whatever the statement's
 // length, and gives the same message (or refusal, for a window that would cut a character) as the whole statement's
 // bytes would
@@ -2886,7 +2931,7 @@ print(json.dumps(r))
   assert.deepEqual(got, { top: want, brace: [3] });
 });
 
-// (astra's R2 admission order) a refused print never starts formatting: the reservation is admitted, or refused,
+// (the correctness review's R2 admission order) a refused print never starts formatting: the reservation is admitted, or refused,
 // before any element string or line exists
 test("§8.5: a print refused for memory formats nothing first", () => {
   const got = py(`
@@ -2916,7 +2961,7 @@ print(json.dumps({"result": r, "formatted": calls[0], "printed": "".join(out), "
   assert.deepEqual(got, { result: "refused", formatted: 0, printed: "", open: 0 });
 });
 
-// (astra's R2 admission order, daybreak3) before an operation's reservation is admitted, nothing proportional to its
+// (the correctness review's R2 admission order, the hardening review) before an operation's reservation is admitted, nothing proportional to its
 // operands is built: the bodies of the reservation helpers hold only running scalars (no comprehension, list
 // repetition, list(), or append; a generator into sum() or max() is a scan); fails on a helper that builds widths
 test("§8.5: the reservation helpers compute their figures in constant space, before admission", () => {
@@ -3038,7 +3083,7 @@ test("§9: the gate inventory lists every route in lib/_rill, each with its deci
   for (const k of Object.keys(inventory)) assert.ok(!/^import:(os|io|subprocess|socket|shutil|pathlib|builtins|importlib|ctypes|js)$/.test(k), `${k}: Rill imports no host module of files, processes or the network in A1.1`);
 });
 
-// (astra's R3) the census fails closed: each mutant plants one spelling in a copy of lib/_rill, and the census must
+// (the correctness review's R3) the census fails closed: each mutant plants one spelling in a copy of lib/_rill, and the census must
 // either list a new route or report a problem, never return the same 36 routes and no problem
 test("§9: the gate census catches every planted route spelling (mutants)", async () => {
   const { census } = await import(join(ROOT, "scripts", "rill-gates.mjs"));
@@ -3078,8 +3123,8 @@ test("§9: the gate census catches every planted route spelling (mutants)", asyn
   }
 });
 
-// (daybreak3) Stop through the CLI launcher, for real: SIGINT during a long evaluation and during a long parse.
-// What is asserted is the outcome, never a latency (@sagebrush, Nov 8: latency belongs in the PERF packet): each was
+// (the hardening review) Stop through the CLI launcher, for real: SIGINT during a long evaluation and during a long parse.
+// What is asserted is the outcome, never a latency (the coordinator, Nov 8: latency belongs in the PERF packet): each was
 // still running at the signal; the process ends by SIGINT; the work after the signal is bounded, since the program's
 // last step (a marker printed at its end, or the error its parse would lead to) never happens; nothing is printed
 // and there is no host traceback.  The kill after 120 s only keeps a hang from stalling the suite; a hang fails it.
@@ -3162,7 +3207,7 @@ test("Stop reaches a repeat loop inside a closure callback and bypasses an error
   }
 });
 
-// (A1.2, daybreak3) R's matching happens before any argument is evaluated: an unused or doubly matched argument is
+// (A1.2, the hardening review) R's matching happens before any argument is evaluated: an unused or doubly matched argument is
 // R's error with no argument's effect (no output, no assignment), as a refusal is (args.py)
 test("args: matching fails before any argument is evaluated, with R's errors", () => {
   const got = py(`
@@ -3193,7 +3238,7 @@ print(json.dumps(r))
   });
 });
 
-// (astra's #999 SEC 2 and 3) a missing required argument and a refused route stop a call before any of its
+// (the correctness review's #999 SEC 2 and 3) a missing required argument and a refused route stop a call before any of its
 // arguments runs: no output and no assignment; and a builtin reads each value by the formal it matched, so a
 // reordered or named call is the same call (rill-tests/access/#print-x-after-digits and the rows after it)
 test("args: a missing x and the raw refusal come before any argument runs; values by matched formal", () => {
@@ -3237,7 +3282,7 @@ print(json.dumps(r))
     "print(digits = 3, x = c(a = 1.23456))": ["value", "   a \n1.23 \n", [1.23456]],
     'is.vector(mode = "numeric", 1L)': ["value", "", [true]],
     'is.vector(mode = "character", x = 1)': ["value", "", [false]],
-    // (daybreak3's FORMALS-1 probe: x printed with 2 digits, not digits printed)
+    // (the hardening review's FORMALS-1 probe: x printed with 2 digits, not digits printed)
     "print(digits = 2, x = 1/3)": ["value", "[1] 0.33\n", [1 / 3]],
     assigned: [],
   });
@@ -3767,7 +3812,7 @@ print(json.dumps(out))
     nan: ["complex(real=NaN, imaginary=1e+01)", "complex(real=1e+01, imaginary=NaN)"] });
 });
 
-// (A1.2, daybreak3) Stop inside a reservation gives it back, in each of A1.2's classes: a constructor, `[`, an
+// (A1.2, the hardening review) Stop inside a reservation gives it back, in each of A1.2's classes: a constructor, `[`, an
 // escaped print; Stop is never caught on the way out
 test("§8: Stop inside A1.2's reservations (a constructor, [, an escaped print) gives back what they held", () => {
   const got = py(`

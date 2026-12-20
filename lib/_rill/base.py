@@ -1667,6 +1667,8 @@ def _lazy(module, name):
             from .subset import ENTRIES
         elif module == "rowcol":
             from .rowcol import ENTRIES
+        elif module == "assertions":
+            from .assertions import ENTRIES
         elif module == "mathfn":
             from .mathfn import ENTRIES
         elif module == "equal":
@@ -1679,6 +1681,8 @@ def _lazy(module, name):
             from .library import ENTRIES
         elif module == "sysenv":
             from .sysenv import ENTRIES
+        elif module == "paths":
+            from .paths import ENTRIES
         elif module == "envs":
             from .envs import ENTRIES
         elif module == "helpstub":
@@ -1732,6 +1736,8 @@ transform_ = _lazy("withdata", "transform")
 set_names_ = _lazy("setnames", "setNames")
 # (subset(): subset.py, loaded at the first call)
 subset_ = _lazy("subset", "subset")
+# (assertions.py, loaded at the first call: stopifnot)
+stopifnot_ = _lazy("assertions", "stopifnot")
 # (rowcol.py, loaded at the first call: colSums and the rest, colnames and rownames)
 col_sums_ = _lazy("rowcol", "colSums")
 col_means_ = _lazy("rowcol", "colMeans")
@@ -1773,6 +1779,12 @@ units_ = _lazy("dates", "units")
 sys_date_ = _lazy("dates", "Sys.Date")
 sys_time_ = _lazy("dates", "Sys.time")
 sysenv_Sys_getenv = _lazy("sysenv", "Sys.getenv")
+# (R-80 family #9's first slice: paths, no file touched, paths.py)
+paths_tempfile = _lazy("paths", "tempfile")
+paths_tempdir = _lazy("paths", "tempdir")
+paths_basename = _lazy("paths", "basename")
+paths_dirname = _lazy("paths", "dirname")
+paths_path_expand = _lazy("paths", "path.expand")
 sysenv_Sys_setenv = _lazy("sysenv", "Sys.setenv")
 sysenv_Sys_unsetenv = _lazy("sysenv", "Sys.unsetenv")
 sysenv_R_Version = _lazy("sysenv", "R.Version")
@@ -2040,6 +2052,7 @@ FORMALS = {
     "proportions": Closure("x", "margin", required=("x",)),
     "matrix": Closure("data", "nrow", "ncol", "byrow", "dimnames"),
     "t": Closure("x", required=("x",)),
+    "stopifnot": Closure(DOTS, "exprs", "exprObject", "local"),
     "colSums": Closure("x", "na.rm", "dims", required=("x",)),
     "colMeans": Closure("x", "na.rm", "dims", required=("x",)),
     "rowSums": Closure("x", "na.rm", "dims", required=("x",)),
@@ -2290,6 +2303,7 @@ BUILTINS["with"] = with_
 BUILTINS["transform"] = transform_
 BUILTINS["setNames"] = set_names_
 BUILTINS["subset"] = subset_
+BUILTINS["stopifnot"] = stopifnot_
 BUILTINS["colSums"] = col_sums_
 BUILTINS["colMeans"] = col_means_
 BUILTINS["rowSums"] = row_sums_
@@ -2433,6 +2447,16 @@ BUILTINS["units"] = units_
 BUILTINS["Sys.Date"] = sys_date_
 # (the session's functions, sysenv.py: X3-R)
 BUILTINS["Sys.getenv"] = sysenv_Sys_getenv
+BUILTINS["tempfile"] = paths_tempfile
+BUILTINS["tempdir"] = paths_tempdir
+BUILTINS["basename"] = paths_basename
+BUILTINS["dirname"] = paths_dirname
+BUILTINS["path.expand"] = paths_path_expand
+FORMALS["tempfile"] = Closure("pattern", "tmpdir", "fileext")
+FORMALS["tempdir"] = Closure("check")
+FORMALS["basename"] = Closure("path", required=("path",))
+FORMALS["dirname"] = Closure("path", required=("path",))
+FORMALS["path.expand"] = Closure("path", required=("path",))
 BUILTINS["Sys.setenv"] = sysenv_Sys_setenv
 BUILTINS["Sys.unsetenv"] = sysenv_Sys_unsetenv
 BUILTINS["R.Version"] = sysenv_R_Version

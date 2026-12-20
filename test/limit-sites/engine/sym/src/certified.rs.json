@@ -1,0 +1,143 @@
+{
+ "engine/sym/src/certified.rs ::  :: use sagebrush_poly::{Budget, FactorLimit}; #0": {
+  "class": "none",
+  "owner": "symbolic numerical evaluation",
+  "reason": "Pass the existing work and memory budget through the expression tree."
+ },
+ "engine/sym/src/certified.rs :: bounds :: let _scratch = budget.reserve(Some(128 * (64 + p.div_ceil(8)))).unwrap_or_else(|e| refuse(e)); #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "engine-budget-memory"
+   }
+  },
+  "owner": "symbolic numerical evaluation",
+  "reason": "Charge live ball arithmetic storage against the engine memory share."
+ },
+ "engine/sym/src/certified.rs :: bounds :: let budget = Budget::default(); #0": {
+  "class": "2+3",
+  "disposition": {
+   "2": {
+    "route": "engine-budget-memory"
+   },
+   "3": {
+    "host": "engine-budget-work"
+   }
+  },
+  "owner": "symbolic numerical evaluation",
+  "reason": "Use the engine budget for one enclosure and propagate a refusal to the caller."
+ },
+ "engine/sym/src/certified.rs :: bounds :: let p = (prec as u64).min(sagebrush_ball::PREC_MAX); #0": {
+  "class": "none",
+  "owner": "ball arithmetic",
+  "reason": "Use the existing ball precision policy (inv-45) for working storage. A lower precision still gives a rigorous enclosure."
+ },
+ "engine/sym/src/certified.rs :: bounds :: match eval(e, p, &budget) { #0": {
+  "class": "none",
+  "owner": "symbolic numerical evaluation",
+  "reason": "Pass the existing work and memory budget through the expression tree."
+ },
+ "engine/sym/src/certified.rs :: bounds :: prove_zero(e, &mut z, p, &budget); #0": {
+  "class": "none",
+  "owner": "symbolic numerical evaluation",
+  "reason": "Pass the work and memory budget through the zero proof."
+ },
+ "engine/sym/src/certified.rs :: bounds :: wire.push(budget.reserve(Some(gap)).unwrap_or_else(|e| refuse(e))); #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "engine-budget-memory"
+   }
+  },
+  "owner": "symbolic numerical evaluation",
+  "reason": "Charge live ball arithmetic storage against the engine memory share."
+ },
+ "engine/sym/src/certified.rs :: eval :: budget.debit(limbs.checked_mul(limbs).and_then(|n| n.checked_mul(terms))).unwrap_or_else(|e| refuse(e)); #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "host": "engine-budget-work"
+   }
+  },
+  "owner": "symbolic numerical evaluation",
+  "reason": "Charge the enclosure's limb operations to the engine work budget."
+ },
+ "engine/sym/src/certified.rs :: eval :: fn eval(e: &Expr, p: u64, budget: &Budget) -> Result<CBall, Miss> { #0": {
+  "class": "none",
+  "owner": "symbolic numerical evaluation",
+  "reason": "Pass the existing work and memory budget through the expression tree."
+ },
+ "engine/sym/src/certified.rs :: eval :: let _held = budget.reserve(Some(6 * (64 + 8 * limbs))).unwrap_or_else(|e| refuse(e)); #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "engine-budget-memory"
+   }
+  },
+  "owner": "symbolic numerical evaluation",
+  "reason": "Charge live ball arithmetic storage against the engine memory share."
+ },
+ "engine/sym/src/certified.rs :: eval :: let child = |x| eval(x, p, budget); #0": {
+  "class": "none",
+  "owner": "symbolic numerical evaluation",
+  "reason": "Pass the existing work and memory budget through the expression tree."
+ },
+ "engine/sym/src/certified.rs :: expansion :: fn expansion(e: &Expr, p: u64, budget: &Budget) -> Option<u64> { #0": {
+  "class": "none",
+  "owner": "symbolic numerical evaluation",
+  "reason": "Pass the work and memory budget through the zero proof."
+ },
+ "engine/sym/src/certified.rs :: expansion :: let cost = |t| expansion(t, p, budget); #0": {
+  "class": "none",
+  "owner": "symbolic numerical evaluation",
+  "reason": "Pass the work and memory budget through the zero proof."
+ },
+ "engine/sym/src/certified.rs :: expansion :: let z = eval(b, p, budget).ok()?; #0": {
+  "class": "none",
+  "owner": "symbolic numerical evaluation",
+  "reason": "Pass the work and memory budget through the zero proof."
+ },
+ "engine/sym/src/certified.rs :: prove_zero :: budget.debit(Some(pairs)).ok()?; #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "host": "engine-budget-work"
+   }
+  },
+  "owner": "symbolic numerical evaluation",
+  "reason": "Skip expansion if its estimated work exceeds the host budget."
+ },
+ "engine/sym/src/certified.rs :: prove_zero :: fn prove_zero(e: &Expr, z: &mut CBall, p: u64, budget: &Budget) { #0": {
+  "class": "none",
+  "owner": "symbolic numerical evaluation",
+  "reason": "Pass the work and memory budget through the zero proof."
+ },
+ "engine/sym/src/certified.rs :: prove_zero :: let held = budget.reserve(Some(bytes)).ok()?; #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "engine-budget-memory"
+   }
+  },
+  "owner": "symbolic numerical evaluation",
+  "reason": "Skip the optional zero proof if the expansion does not fit the memory share."
+ },
+ "engine/sym/src/certified.rs :: prove_zero :: let terms = expansion(x, p, budget)?.checked_mul(2)?; #0": {
+  "class": "none",
+  "owner": "symbolic numerical evaluation",
+  "reason": "Pass the work and memory budget through the zero proof."
+ },
+ "engine/sym/src/certified.rs :: refuse :: fn refuse(e: FactorLimit) -> ! { #0": {
+  "class": "2+3",
+  "disposition": {
+   "2": {
+    "route": "engine-budget-memory"
+   },
+   "3": {
+    "host": "engine-budget-work"
+   }
+  },
+  "owner": "symbolic numerical evaluation",
+  "reason": "Use the engine budget for one enclosure and propagate a refusal to the caller."
+ }
+}

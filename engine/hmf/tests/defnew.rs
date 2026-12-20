@@ -81,7 +81,7 @@ fn dembele_voight_example_8_6_newforms() {
     assert_eq!(rows, want);
 }
 
-/// CORR-6F0-1 (astra): over Q(sqrt 10), N = P = (5, sqrt 10) (not narrowly
+/// CORR-6F0-1 (the correctness review): over Q(sqrt 10), N = P = (5, sqrt 10) (not narrowly
 /// principal), the new space has one orbit of dimension 4, and U_P has
 /// characteristic polynomial (x^2 + 1)^2 on it, as Magma's
 /// NewSubspace(HilbertCuspForms(F, P)) gives: a_P^2 = -1, not +-1.
