@@ -174,3 +174,10 @@ test("split prime indexing, identity and ramification survive generator formatti
   assert.equal(out.split("\n\n>>")[0], "false\ntrue\n2\n[ 5, 2 ]\n[ 4, 1 ]\n[ 121, 11 ]\n[ 2, 1 ]\n[ 4, 17, 1, 1 ]");
   assert.match(out.replace(/\s+/g, " "), /Runtime error in 'Decomposition': prime ideal generators in fields of degree above three/);
 });
+
+test("Decomposition orders equal-norm primes by the generator's residues mod p, before a lift by p (Magma 2.18-5)", () => {
+  // (x^2 - 10 above 3: [1, 1] needs the lift to [4, 1], which Magma still lists first; x^2 + 5 above 3 likewise)
+  assert.equal(run("O10 := MaximalOrder(NumberField(x^2-10)); Decomposition(O10,3);"),
+    "[\n    <Prime Ideal of O10\n    Two element generators:\n        [3, 0]\n        [4, 1], 1>,\n" +
+    "    <Prime Ideal of O10\n    Two element generators:\n        [3, 0]\n        [2, 1], 1>\n]\n");
+});

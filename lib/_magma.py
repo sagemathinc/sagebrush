@@ -14084,7 +14084,9 @@ def Decomposition(*args):
     def key(I):
         norm = I.P.norm()
         g = I._second_generator() if norms.count(norm) > 1 else None
-        return norm, g.coords if g is not None else []
+        # (by the generator's residues mod p, before any lift by p: Magma lists the prime of x^2 - 10 above 3 with
+        # generator [4, 1], the lift of [1, 1], before the one with [2, 1])
+        return norm, [c % p for c in g.coords] if g is not None else []
 
     ideals.sort(key=key)
     return MSeq(MTuple([I, I.P.ramification_index()]) for I in ideals)

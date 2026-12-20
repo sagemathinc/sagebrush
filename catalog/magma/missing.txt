@@ -74,6 +74,7 @@ PrimesInInterval
 qExpansion
 QuadraticField
 Quotrem
+RamificationIndex
 Random
 RationalField
 Rationals

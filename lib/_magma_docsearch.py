@@ -227,6 +227,7 @@ TABLE = {
     "Regulator": (["number fields"], "The regulator of a number field."),
     "UnitRank": (["number fields"], "The rank of the unit group of a number field."),
     "Decomposition": (["number fields"], "How a prime splits in a ring of integers: the primes above it."),
+    "RamificationIndex": (["number fields"], "How many times a prime ideal divides the rational prime below it."),
     "Norm": (["number fields", "finite fields"], "The norm of an element of a number field, or of a finite field (optionally over a subfield)."),
     "Trace": (["number fields", "matrices"], "The trace of an element or of a square matrix, by the type of its argument."),
     "MinimalPolynomial": (["number fields", "finite fields"], "The minimal polynomial of an algebraic number, or of a finite field element (optionally over a subfield)."),
@@ -1066,6 +1067,10 @@ Rational Field""",
     "Decomposition": """\
 > O := MaximalOrder(QuadraticField(-1));
 > #Decomposition(O, 5);
+2""",
+    "RamificationIndex": """\
+> O := MaximalOrder(QuadraticField(-5));
+> RamificationIndex(Decomposition(O, 2)[1][1]);
 2""",
     "Norm": """\
 > K<w> := QuadraticField(7);
