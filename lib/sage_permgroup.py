@@ -1666,6 +1666,16 @@ class SymmetricGroup(_Named):
     def __init__(self, n):
         pass
 
+    def gens(self):
+        # The long cycle followed by the transposition, with duplicates
+        # and identities omitted in small degrees.
+        if self._n < 2:
+            return ()
+        cycle = self._elt(list(range(1, self._n)) + [0])
+        if self._n == 2:
+            return (cycle,)
+        return (cycle, self._elt([1, 0] + list(range(2, self._n))))
+
     def an_element(self):
         result = self.identity()
         for g in self.gens():
@@ -1673,13 +1683,11 @@ class SymmetricGroup(_Named):
         return result
 
     def conjugacy_classes(self):
-        """Classes in ascending partition order, without enumerating the group."""
-        return [_SymmetricClass(self, t, size) for t, size in _symmetric_types(self._n)][::-1]
-
-    def gens(self):
-        # Keep the engine's chain and enumeration order, but expose the
-        # long cycle first, followed by the transposition if distinct.
-        return tuple(self._elt(g) for g in dict.fromkeys(reversed(self._gens)))
+        """Classes in ascending order of cycle type, without enumerating the group."""
+        from _sage_combinat import Partitions, _admit_depth
+        types = Partitions(self._n)
+        _admit_depth(int(types.cardinality()) & ~1023, "The conjugacy classes of %s" % self)
+        return [_SymmetricClass(self, p) for p in types][::-1]
 
 
 def _cycle_representative(group, lengths):
@@ -1692,23 +1700,37 @@ def _cycle_representative(group, lengths):
 
 
 class _SymmetricClass:
-    def __init__(self, group, lengths, size):
+    def __init__(self, group, partition):
         self._group = group
-        self._lengths = lengths
-        self._size = size
+        self._partition = partition
 
     def __repr__(self):
-        return "Conjugacy class of cycle type %s in %s" % (list(self._lengths), self._group)
+        return "Conjugacy class of cycle type %s in %s" % (self._partition, self._group)
 
     def __eq__(self, other):
-        # The partition includes the fixed points, hence also the degree.
-        return isinstance(other, _SymmetricClass) and self._lengths == other._lengths
+        if not isinstance(other, _SymmetricClass):
+            return NotImplemented
+        return self._partition == other._partition and self._group == other._group
 
     def representative(self):
-        return _cycle_representative(self._group, self._lengths)
+        images = []
+        for size in self._partition:
+            start = len(images)
+            images.extend(range(start + 1, start + int(size)))
+            images.append(start)
+        return self._group._elt(images)
 
     def cardinality(self):
-        return _Int(self._size)
+        # Divide n! by rotations within cycles and permutations of
+        # cycles of equal length.
+        from math import factorial
+        count = factorial(self._group._n)
+        seen = {}
+        for size in self._partition:
+            k = int(size)
+            seen[k] = seen.get(k, 0) + 1
+            count //= k * seen[k]
+        return _Int(count)
 
 
 class AlternatingGroup(_Named):
