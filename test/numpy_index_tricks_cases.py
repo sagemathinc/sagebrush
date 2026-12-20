@@ -43,6 +43,18 @@ def mixed_block(n):
     return np.block([[x(np.uint16), x(np.int16)], [x(np.float32), x(np.float32)]]).dtype.name
 
 
+class Dims(int):
+    def __getitem__(self, i):
+        return (2, 3)[i]
+
+
+class LateFailure(int):
+    def __getitem__(self, i):
+        if i == 65:
+            raise ValueError("no more")
+        return 1
+
+
 cases = [
     # Docstring examples, quickstart and coordinate grids for broadcasting.
     "np.mgrid[0:5, 0:5]",
@@ -242,6 +254,9 @@ cases = [
     "np.ravel_multi_index(([[]],0),(2,3))",
     "np.zeros(range(2,4))",
     "np.unravel_index(0,range(65))",
+    "np.empty(range(0,65*2**64,2**64)).shape",
+    "np.empty(Dims(4)).shape",
+    "np.empty(LateFailure(4)).shape",
     "np.ix_(memoryview(b'1234').cast('H'))",
     "np.ix_(memoryview(b'123')[::-1])[0].strides",
     "np.r_[0:np.complex64(2j)]",

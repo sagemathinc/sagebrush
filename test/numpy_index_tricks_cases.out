@@ -189,6 +189,9 @@ np.unravel_index([[]],(2,)) -> SystemError '<built-in function unravel_index> re
 np.ravel_multi_index(([[]],0),(2,3)) -> SystemError '<built-in function ravel_multi_index> returned NULL without setting an exception'
 np.zeros(range(2,4)) -> ((2, 3), 'float64', [[0.0, 0.0, 0.0], [0.0, 0.0, 0.0]])
 np.unravel_index(0,range(65)) -> ValueError 'maximum supported dimension for an ndarray is currently 64, found 65'
+np.empty(range(0,65*2**64,2**64)).shape -> ValueError 'maximum supported dimension for an ndarray is currently 64, found 65'
+np.empty(Dims(4)).shape -> (2, 3)
+np.empty(LateFailure(4)).shape -> (4,)
 np.ix_(memoryview(b'1234').cast('H')) -> (((2,), 'uint16', [12849, 13363]),)
 np.ix_(memoryview(b'123')[::-1])[0].strides -> (-1,)
 np.r_[0:np.complex64(2j)] -> ((0,), 'complex128', [])
