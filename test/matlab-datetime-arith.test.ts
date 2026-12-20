@@ -146,3 +146,7 @@ test("Codex round 2 on #20595: an infinite datetime plus a calendar duration sta
   assert.deepEqual(lines("t = datetime(Inf,1,1) + caldays(0); disp(isnat(t)); disp(t)\nt = datetime(2024,1,1); disp(hours((t+(caldays(3)-uint8(1)))-t))"), ["   0", "   Inf", "    48"]);
   refused("dateshift(datetime(2024,1,1),'dayofweek',[2 3])", /the day of the week must be a scalar/);
 });
+
+test("Codex narrow on #20595: a range never passes its end (24 hours up to a microsecond before midnight)", () => {
+  assert.deepEqual(lines("t = datetime(2024,1,1); z = datetime(2024,1,1,23,59,59.999999); x = t:hours(1):z; disp(numel(x)); disp(x(end))\nt = datetime(2024,1,1); d = milliseconds(.1); x = t:d:t+2*d; disp([numel(x), x(end) == t+2*d])\ns = milliseconds(2e12); disp(numel(milliseconds(0):s:s-milliseconds(1)))"), ["    24", "   01-Jan-2024 23:00:00", "     3     1", "     1"]);
+});

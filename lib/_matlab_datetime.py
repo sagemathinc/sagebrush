@@ -1405,12 +1405,16 @@ def _range(a, st, b):
         raise _err("Maximum variable size allowed on the device is exceeded.", "MATLAB:pmaxsize")
     # (m = fix((k-j)/i), as the colon page gives, with a slack of the endpoints' own rounding only (a few units in
     # the last place of the milliseconds, in steps): never a step's worth, and enough that t:d:t+2*d keeps its end)
-    tol = 4.0 * np.spacing(max(abs(a), abs(b), 1.0)) / abs(st)
-    n = int(_math.floor(q + tol)) + 1
+    ulp = 2.0 * np.spacing(max(abs(a), abs(b), 1.0))
+    n = int(_math.floor(q + ulp / abs(st))) + 1
+    # (never a point past the end: one beyond it by more than the endpoints' own rounding is dropped, so
+    # t:hours(1):z with z a microsecond before midnight ends at 23:00)
+    if n > 1 and (a + st * (n - 1) - b) * (1 if st > 0 else -1) > ulp:
+        n -= 1
     with _m._made((1, n), 8):
         out = a + st * np.arange(n)
-    # (the last element is the end point itself when the range reaches it within that slack)
-    if n > 1 and abs(out[-1] - b) <= tol * abs(st):
+    # (the last element is the end point itself when the range reaches it within that rounding)
+    if n > 1 and abs(out[-1] - b) <= ulp:
         out[-1] = b
     return out
 
