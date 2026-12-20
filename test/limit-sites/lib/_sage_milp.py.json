@@ -19,7 +19,7 @@
   "owner": "Sage kernel",
   "reason": "MILP upper bounds and argument validation are model data."
  },
- "lib/_sage_milp.py :: MixedIntegerLinearProgram.add_constraint :: if any(b is not None and not isinstance(b, (tuple, list)) for b in (min, max)): #0": {
+ "lib/_sage_milp.py :: MixedIntegerLinearProgram.add_constraint :: if any(b is not None and not isinstance(b, (tuple, list)) and not _is_zero(b) for b in (min, max)): #0": {
   "class": "none",
   "owner": "Sage kernel",
   "reason": "MILP upper bounds and argument validation are model data."
@@ -54,7 +54,7 @@
   "owner": "Sage kernel",
   "reason": "MILP upper bounds and argument validation are model data."
  },
- "lib/_sage_milp.py :: MixedIntegerLinearProgram.set_max :: b = None if max is None else _norm(max) #0": {
+ "lib/_sage_milp.py :: MixedIntegerLinearProgram.set_max :: self._set_bound(v, max, False) #0": {
   "class": "none",
   "owner": "Sage kernel",
   "reason": "MILP upper bounds and argument validation are model data."

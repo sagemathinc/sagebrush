@@ -17,6 +17,7 @@ EXAMPLES::
 """
 
 from fractions import Fraction as _F
+from math import gcd, lcm
 
 
 def _sa():
@@ -41,11 +42,11 @@ class MIPSolverException(RuntimeError):
 
 
 def _frac(c):
-    """Read finite decimal data as rationals before any model arithmetic."""
+    """Convert a completed coefficient or bound for the rational simplex."""
     if isinstance(c, _F):
         return c
     if isinstance(c, float):
-        return _F(repr(float(c)))
+        return _F(float(c))
     if hasattr(c, "_rational_"):
         return _F(c._rational_())
     return _F(c)
@@ -54,13 +55,9 @@ def _frac(c):
 def _norm(c):
     if isinstance(c, (int, _F)):
         return c
-    if hasattr(c, "_rational_"):
-        try:
-            return _frac(c)
-        except (ValueError, TypeError):
-            pass  # symbolic constants, including infinity
-    x = float(c)
-    return x if abs(x) == float("inf") else _frac(x)
+    # Combine floating coefficients in the same precision as scalar
+    # expressions on the other side of the comparison.
+    return float(c)
 
 
 def _is_zero(c):
@@ -72,6 +69,8 @@ def _is_zero(c):
 
 def _num_repr(c):
     """A coefficient as Sage prints it in a linear function (3, 0.5, 2/3)."""
+    if isinstance(c, float) and c.is_integer():
+        return str(int(c))
     if isinstance(c, _F):
         return str(c.numerator) if c.denominator == 1 else repr(float(c))
     return repr(c)
@@ -175,7 +174,7 @@ class LinearFunction:
         return _LinearVector(self * a for a in v)
 
     def __truediv__(self, o):
-        return self * (_F(1) / _frac(o))
+        return self * (_F(1) / _norm(o))
 
     def _cmp(self, other, op):
         # Keep the original operands until the chain is complete. Python
@@ -234,6 +233,7 @@ class LinearFunction:
 
 class _LinearVector:
     """A vector of linear functions compared component by component."""
+    _milp_vector = True
     _cmp = LinearFunction._cmp
     __le__ = LinearFunction.__le__
     __ge__ = LinearFunction.__ge__
@@ -281,7 +281,14 @@ class LinearConstraint:
     """
 
     def __init__(self, terms, op):
-        self._terms, self._op = terms, op
+        self._terms, self._op = [], op
+        for t in terms:
+            if isinstance(t, LinearConstraint):
+                if t._op != op:
+                    raise ValueError("cannot mix equations and inequalities")
+                self._terms.extend(t._terms)
+            else:
+                self._terms.append(t)
 
     def __repr__(self):
         return (" %s " % self._op).join(repr(LinearFunction._of(t)) for t in self._terms)
@@ -289,18 +296,18 @@ class LinearConstraint:
     def __bool__(self):
         # Python evaluates a <= b <= c as (a <= b) and (b <= c): remember
         # this comparison, so that the next one extends it
-        _CHAIN[0] = self
+        # Vector comparisons are componentwise and do not extend chains.
+        _CHAIN[0] = None if any(isinstance(t, _LinearVector) for t in self._terms) else self
         return True
 
     def __le__(self, o):
-        if self._op != "<=":
-            raise ValueError("cannot chain an equality")
-        return LinearConstraint(self._terms + [LinearFunction._of(o)], "<=")
+        return LinearConstraint([self, o], "<=")
 
     def __ge__(self, o):
-        if self._op != "<=":
-            raise ValueError("cannot chain an equality")
-        return LinearConstraint([LinearFunction._of(o)] + self._terms, "<=")
+        return LinearConstraint([o, self], "<=")
+
+    def __eq__(self, o):
+        return LinearConstraint([self, o], "==")
 
     def is_equation(self):
         """Whether the constraint is an equality.
@@ -347,13 +354,14 @@ class MIPVariable:
         self._p, self._type, self._nonneg, self._name = p, vtype, nonnegative, name
         self._dict = {}
         self._fixed = False
+        self._unit_bounds = vtype == "binary"
 
     def __getitem__(self, key):
         if key not in self._dict:
             if self._fixed:
                 raise IndexError("%s does not index a component of %s" % (key, self))
-            i = self._p._new_var(self._type, 0 if (self._nonneg or self._type == "binary") else None,
-                                 1 if self._type == "binary" else None,
+            unit = self._unit_bounds or self._type == "binary"
+            i = self._p._new_var(self._type, 0 if self._nonneg or unit else None, 1 if unit else None,
                                  ("%s[%s]" % (self._name, _keystr(key))) if self._name else None)
             self._dict[key] = LinearFunction({i: 1})
         return self._dict[key]
@@ -460,6 +468,7 @@ class MixedIntegerLinearProgram:
     # -- structure
     def _new_var(self, vtype, lo, hi, name):
         self._types.append(vtype)
+        self._objval = 0.0
         self._lo.append(lo)
         self._hi.append(hi)
         self._names.append(name)
@@ -612,7 +621,7 @@ class MixedIntegerLinearProgram:
             if min is None and max is None:
                 raise ValueError('at least one of "max" or "min" must be set')
             if isinstance(c, _LinearVector):
-                if any(b is not None and not isinstance(b, (tuple, list)) for b in (min, max)):
+                if any(b is not None and not isinstance(b, (tuple, list)) and not _is_zero(b) for b in (min, max)):
                     raise ValueError("min and max arguments are required to be constants")
                 for f, lower, upper in zip(c, c._entries(min), c._entries(max)):
                     self._add_row(name, f, lower, upper)
@@ -638,7 +647,8 @@ class MixedIntegerLinearProgram:
         if hi == float("inf"):
             hi = None
         if self._highs and (lo == float("inf") or hi == -float("inf")
-                            or (lo is not None and hi is not None and lo > hi)):
+                            or (lo is not None and hi is not None and lo > hi)
+                            or any(not 1e-9 < abs(c) < 1e15 for c in f._c.values())):
             raise MIPSolverException("HiGHS: Failed to add constraint")
         row = (name, LinearFunction(f._c), lo, hi)
         if self._row_keys is not None:
@@ -647,12 +657,14 @@ class MixedIntegerLinearProgram:
                 return
             self._row_keys.add(key)
         self._rows.append(row)
+        self._objval = 0.0
 
     @staticmethod
     def _row_key(name, f, lo, hi):
         # Normalize the first coefficient to one. Negative scaling swaps
         # the two bounds. Ignore names when testing for duplicate rows.
-        terms = sorted(f._c.items())
+        # Sage distinguishes rows submitted in different column orders.
+        terms = list(f._c.items())
         scale = _frac(terms[0][1] if terms else 1)
         if scale < 0:
             lo, hi = hi, lo
@@ -670,6 +682,7 @@ class MixedIntegerLinearProgram:
             0
         """
         row = self._rows.pop(int(i))
+        self._objval = 0.0
         if self._row_keys is not None:
             self._row_keys.remove(self._row_key(*row))
 
@@ -692,9 +705,23 @@ class MixedIntegerLinearProgram:
     # -- bounds and types
     def _index(self, v):
         f = LinearFunction._of(v)
-        if len(f._c) != 1:
-            raise ValueError("not a variable")
+        if f._k or len(f._c) != 1 or next(iter(f._c.values())) != 1:
+            raise KeyError(v)
         return next(iter(f._c))
+
+    def _set_bound(self, v, value, lower):
+        i = self._index(v)
+        b = None if value is None else _norm(value)
+        if b is not None:
+            directed = b if lower else -b
+            if self._highs and not directed < 1e20:
+                side = "lower" if lower else "upper"
+                raise MIPSolverException("HiGHS: Failed to set variable %s bound" % side)
+            if directed <= (-1e20 if self._highs else -float("inf")):
+                b = None
+        bounds = self._lo if lower else self._hi
+        bounds[i] = b
+        self._objval = 0.0
 
     def set_min(self, v, min):
         """Set the lower bound of a variable (None: no bound).
@@ -704,8 +731,7 @@ class MixedIntegerLinearProgram:
             sage: p = MixedIntegerLinearProgram(); x = p.new_variable(); p.set_min(x[0], 2); p.get_min(x[0])
             2.0
         """
-        b = None if min is None else _norm(min)
-        self._lo[self._index(v)] = None if b == -float("inf") else b
+        self._set_bound(v, min, True)
 
     def set_max(self, v, max):
         """Set the upper bound of a variable (None: no bound).
@@ -715,8 +741,7 @@ class MixedIntegerLinearProgram:
             sage: p = MixedIntegerLinearProgram(); x = p.new_variable(); p.set_max(x[0], 3); p.get_max(x[0])
             3.0
         """
-        b = None if max is None else _norm(max)
-        self._hi[self._index(v)] = None if b == float("inf") else b
+        self._set_bound(v, max, False)
 
     def get_min(self, v):
         """The lower bound of a variable (None: none).
@@ -752,6 +777,7 @@ class MixedIntegerLinearProgram:
             v._type = "binary"
         for i in self._indices_of(v):
             self._types[i], self._lo[i], self._hi[i] = "binary", 0, 1
+            self._objval = 0.0
 
     def set_integer(self, v):
         """Make variables integer.
@@ -778,6 +804,9 @@ class MixedIntegerLinearProgram:
             v._type = "real"
         for i in self._indices_of(v):
             self._types[i] = "real"
+            if self._highs:
+                self._lo[i] = 0
+                self._objval = 0.0
 
     def _indices_of(self, v):
         if isinstance(v, MIPVariable):
@@ -792,7 +821,10 @@ class MixedIntegerLinearProgram:
             sage: p = MixedIntegerLinearProgram(); x = p.new_variable(binary=True); p.is_binary(x[0])
             True
         """
-        return self._types[self._index(v)] == "binary"
+        i = self._index(v)
+        if self._highs:
+            return self._types[i] != "real" and self._lo[i] == 0 and self._hi[i] == 1
+        return self._types[i] == "binary"
 
     def is_integer(self, v):
         """Whether the variable is integer.
@@ -894,6 +926,9 @@ class MixedIntegerLinearProgram:
             (11.0, {0: 1.0, 1: 0.0, 2: 1.0})
         """
         n = len(self._types)
+        if self._highs and not n:
+            self._values, self._objval = [], 0.0
+            return self._objval
         obj = self._obj or LinearFunction({})
         sign = _F(1) if self._max else _F(-1)
         c = [sign * _frac(obj._c.get(i, 0)) for i in range(n)]
@@ -901,6 +936,8 @@ class MixedIntegerLinearProgram:
         lo = [None if b is None else _frac(b) for b in self._lo]
         hi = [None if b is None else _frac(b) for b in self._hi]
         ints = [i for i, t in enumerate(self._types) if t != "real"]
+        if self._highs:
+            _presolve(rows, lo, hi, ints)
         try:
             best = _branch_and_bound(c, rows, lo, hi, ints)
         except _Unbounded:
@@ -994,6 +1031,120 @@ class MixedIntegerLinearProgram:
 
 # ------------------------------------------------------------------ solver
 
+# Measured at the HiGHS presolve boundary. Integer bounds round inward
+# outside 1e-8, even when the LP would accept the residual.
+_INT_TOL = _F(1e-8)
+_PRIMAL_TOL = _F(1e-7)
+
+
+def _integer_bounds(lower, upper, step, tol):
+    """Restrict a row to multiples of step, allowing for input roundoff."""
+    if lower is not None:
+        lower = -((tol - lower) // step) * step
+    if upper is not None:
+        upper = ((upper + tol) // step) * step
+    if lower is not None and upper is not None and lower > upper:
+        raise MIPSolverException("HiGHS: Problem is infeasible")
+    return lower, upper
+
+
+def _implied(a, cols, bound, lo, hi, lower):
+    """Does this side of an integer row hold throughout the variable box?"""
+    if bound is None:
+        return True
+    total = _F(0)
+    for i in cols:
+        b = lo[i] if (a[i] > 0) == lower else hi[i]
+        if b is None:
+            return False
+        total += a[i] * b
+    return total >= bound - _INT_TOL if lower else total <= bound + _INT_TOL
+
+
+def _presolve(rows, lo, hi, ints):
+    """Apply tolerances to the working copy, keeping simplex pivots exact."""
+    integral = set(ints)
+    for i in range(len(lo)):
+        if i in integral:
+            lo[i], hi[i] = _integer_bounds(lo[i], hi[i], _F(1), _INT_TOL)
+        elif lo[i] is not None and hi[i] is not None and 0 < lo[i] - hi[i] <= _PRIMAL_TOL:
+            hi[i] = lo[i]
+    # Substitute fixed real columns before testing the integer lattice.
+    # Keep the first equality if later ones differ only by roundoff.
+    for a, lower, upper in rows:
+        if lower is None or lower != upper:
+            continue
+        cols = [i for i, c in enumerate(a) if c]
+        if len(cols) == 1 and cols[0] not in integral:
+            i = cols[0]
+            if lo[i] is None or lo[i] != hi[i]:
+                value = lower / a[i]
+                tol = _PRIMAL_TOL / max(1, abs(a[i]))
+                if (lo[i] is not None and value < lo[i] - tol) or (hi[i] is not None and value > hi[i] + tol):
+                    raise MIPSolverException("HiGHS: Problem is infeasible")
+                lo[i] = hi[i] = value
+    fixed = [i for i in range(len(lo)) if lo[i] is not None and lo[i] == hi[i]]
+    for r, (a, lower, upper) in enumerate(rows):
+        for i in fixed:
+            if a[i]:
+                offset = a[i] * lo[i]
+                lower = None if lower is None else lower - offset
+                upper = None if upper is None else upper - offset
+                a[i] = _F(0)
+        rows[r] = a, lower, upper
+        cols = [i for i, c in enumerate(a) if c]
+        if not cols:
+            tol = _INT_TOL if ints else _PRIMAL_TOL
+            if (lower is not None and lower > tol) or (upper is not None and upper < -tol):
+                raise MIPSolverException("HiGHS: Problem is infeasible")
+            rows[r] = a, None, None
+        elif all(i in integral for i in cols):
+            # Even a very small coefficient can matter on a wide domain.
+            if (_implied(a, cols, lower, lo, hi, True)
+                    and _implied(a, cols, upper, lo, hi, False)):
+                rows[r] = a, None, None
+                continue
+            # Integer combinations of rational coefficients are multiples
+            # of gcd(numerators)/lcm(denominators). This also rejects e.g.
+            # 2*x - 2*y == 1 before an unbounded relaxation can branch.
+            num, den = 0, 1
+            scale = _F(1)
+            for i in cols:
+                num = gcd(num, a[i].numerator)
+                den = lcm(den, a[i].denominator)
+                scale = min(scale, abs(a[i]))
+            lower, upper = _integer_bounds(lower, upper, _F(num, den), scale * _INT_TOL)
+            rows[r] = a, lower, upper
+        elif len(cols) == 1:
+            # A singleton continuous row can just cross a variable bound.
+            i = cols[0]
+            tol = _PRIMAL_TOL / max(1, abs(a[i]))
+            if a[i] < 0:
+                lower, upper = upper, lower
+            if upper is not None and lo[i] is not None and 0 < lo[i] - upper / a[i] <= tol:
+                lo[i] = upper / a[i]
+            if lower is not None and hi[i] is not None and 0 < lower / a[i] - hi[i] <= tol:
+                hi[i] = lower / a[i]
+
+
+def _round_relaxation(x, frac, rows, lo, hi):
+    """Accept a near-integer mixed solution only if every row still holds."""
+    rounded = list(x)
+    for i in frac:
+        rounded[i] = _F(round(x[i]))
+        if abs(x[i] - rounded[i]) > _INT_TOL:
+            return None
+        if (lo[i] is not None and rounded[i] < lo[i]) or (hi[i] is not None and rounded[i] > hi[i]):
+            return None
+    for a, lower, upper in rows:
+        activity = sum(c * v for c, v in zip(a, rounded) if c)
+        if lower is not None and activity < lower - _INT_TOL:
+            return None
+        if upper is not None and activity > upper + _INT_TOL:
+            return None
+    return rounded
+
+
 def _branch_and_bound(c, rows, lo, hi, ints, limit=200000):
     """Maximize c.x subject to the rows (a, lower, upper) and the bounds,
     x_i integral for i in ints: (value, x) or None if infeasible."""
@@ -1013,6 +1164,13 @@ def _branch_and_bound(c, rows, lo, hi, ints, limit=200000):
         if best[0] is not None and val <= best[0][0]:
             continue
         frac = [i for i in ints if x[i].denominator != 1]
+        if frac and len(ints) < len(c):
+            rounded = _round_relaxation(x, frac, rows, l, h)
+            if rounded is not None:
+                val = sum(ci * xi for ci, xi in zip(c, rounded))
+                if best[0] is None or val > best[0][0]:
+                    best[0] = (val, rounded)
+                continue
         if not frac:
             best[0] = (val, x)
             continue
