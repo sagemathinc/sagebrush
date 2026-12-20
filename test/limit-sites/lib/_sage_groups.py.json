@@ -7,6 +7,14 @@
   "class": "coverage",
   "owner": "Sage groups"
  },
+ "lib/_sage_groups.py :: Sp.gens :: raise NotImplementedError(\"Sp.gens outside Sp(2,2)\") #0": {
+  "class": "coverage",
+  "owner": "Sage groups"
+ },
+ "lib/_sage_groups.py :: _MatrixParent.__eq__ :: raise NotImplementedError(\"comparison with classical matrix group generators\") #0": {
+  "class": "coverage",
+  "owner": "Sage groups"
+ },
  "lib/_sage_groups.py :: _admit :: budget = heap_figure() // 4 #0": {
   "class": "2",
   "disposition": {

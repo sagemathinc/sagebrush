@@ -386,3 +386,148 @@ for vertices in (list(range(1,5)), range(1,11)):
     "11", "12005168",
   ]);
 });
+
+test("Sage 10.10 explicit generators and stabilizers", () => {
+  const out = cli("--sage", "-c", `
+S = SymmetricGroup(4)
+H = S.subgroup([S((1,2)), S((3,4)), S((1,2))])
+print(H.gen(0), H.ngens(), H.gens())
+print(S.stabilizer(1).gens())
+print(PermutationGroup([(1,2,3),(1,2)]).list()[1])
+print(PermutationGroup([(1,2),(3,4),(1,2)], canonicalize=False).gens())
+`);
+  assert.deepEqual(out.trim().split("\n"), [
+    "(1,2) 3 ((1,2), (3,4), (1,2))",
+    "((2,3,4), (2,3))",
+    "(1,2,3)",
+    "((1,2), (3,4), (1,2))",
+  ]);
+});
+
+test("Sage 10.10 labelled stabilizers, subgroups and blocks", () => {
+  const out = cli("--sage", "-c", `
+S = SymmetricGroup(range(4))
+print(all(g(1)==1 for g in S.stabilizer(1).gens()), S.stabilizer(0).order())
+print(S.stabilizer(1).gens(), S.subgroup([S((0,1))]).gens())
+P = PermutationGroup([(0,1,2,3)], domain=range(4))
+print(P.blocks_all(), P.blocks_all(False))
+print(S((1,2)) == SymmetricGroup(4)((1,2)), S((0,1)) * SymmetricGroup(4)((1,2)))
+`);
+  assert.deepEqual(out.trim().split("\n"), [
+    "True 6",
+    "((0,2,3), (0,2)) ((0,1),)",
+    "[[0, 2]] [[[0, 2], [1, 3]]]",
+    "True (0,2,1)",
+  ]);
+});
+
+test("Sage 10.10 permutations on reordered and disjoint domains", () => {
+  const out = cli("--sage", "-c", `
+G = SymmetricGroup(['a','b','c'])
+H = SymmetricGroup(['b','c','a'])
+a = G(('a','b'))
+b = H(('a','b'))
+c = SymmetricGroup(['x','y','z'])(('x','y'))
+print(a == b, a*b, G(b), hash(a) == hash(b))
+print(c in G, a == c, a*c, a*H(('b','c')))
+print(G(str(a)), G((('a','b'),)), PermutationGroup([a]).gens())
+print(G("('a','c')('b')"), PermutationGroup([b]).gens())
+`);
+  assert.deepEqual(out.trim().split("\n"), [
+    "True () ('a','b') True",
+    "False False ('a','b')('x','y') ('a','c','b')",
+    "('a','b') ('a','b') (('a','b'),)",
+    "('a','c') (('a','b'),)",
+  ]);
+});
+
+test("Sage 10.10 cycle index equality and rational coefficients", () => {
+  const out = cli("--sage", "-c", `
+x,y = GF(2)['x,y'].gens()
+f = CyclicPermutationGroup(5).cycle_index().expand(2,[x,y])
+print(f)
+print(f(1,1), f.parent())
+idx = SymmetricGroup(3).cycle_index()
+print(idx == SymmetricGroup(3).cycle_index(), idx == CyclicPermutationGroup(3).cycle_index())
+`);
+  assert.deepEqual(out.trim().split("\n"), [
+    "x^5 + x^4*y + 2*x^3*y^2 + 2*x^2*y^3 + x*y^4 + y^5",
+    "8 Multivariate Polynomial Ring in x, y over Rational Field",
+    "True False",
+  ]);
+});
+
+test("Sage 10.10 abelian parents and generator names", () => {
+  const out = cli("--sage", "-c", `
+u = AbelianGroup([3]).gen()
+v = AbelianGroup([3]).gen()
+print(u == v, u*v, u == AbelianGroup([3], names='x').gen())
+print(AbelianGroup([2,3], names='aa').gens(), AbelianGroup([2,3], names='xy').gens())
+print(AbelianGroup([2,3,4], names='aba').gens())
+for names in ('a,a', ['a','a']):
+    try:
+        print(AbelianGroup([2,3], names=names).gens())
+    except ValueError as e:
+        print(type(e).__name__, str(e))
+`);
+  assert.deepEqual(out.trim().split("\n"), [
+    "True f^2 False",
+    "(aa0, aa1) (x, y)",
+    "(aba0, aba1, aba2)",
+    "ValueError variable name 'a' appears more than once",
+    "ValueError variable name 'a' appears more than once",
+  ]);
+});
+
+test("Sage 10.10 matrix group elements and parents", () => {
+  const out = cli("--sage", "-c", `
+G = GL(2,2)
+print([g.order() for g in G])
+print([g.parent() == G for g in G])
+M = identity_matrix(GF(3),2)
+P = MatrixGroup(M)
+Q = Sp(4,5)
+print(P.gen(0).parent() == P, P.gens()[0].parent() == P, Q.random_element().parent() == Q)
+print(P.one().order(), P.gen(0).matrix() == M, (G.gen(0)*G.gen(1)).parent() == G)
+print(G == GL(2,2), Q == Sp(4,5), P == MatrixGroup(M))
+N = matrix(GF(3), [[1,1],[0,1]])
+print(G == GL(2,3), Q == Sp(4,7), P == MatrixGroup(N), MatrixGroup(M,N) == MatrixGroup(N,M))
+`);
+  assert.deepEqual(out.trim().split("\n"), [
+    "[1, 2, 3, 2, 3, 2]",
+    "[True, True, True, True, True, True]",
+    "True True True",
+    "1 True True",
+    "True True True",
+    "False False False False",
+  ]);
+});
+
+test("Sage 10.10 centers and labelled orbit traversal", () => {
+  const out = cli("--sage", "-c", `
+Z = PermutationGroup([(1,2,3),(1,3,2)]).center()
+print(Z.ngens(), Z.gens())
+print(PermutationGroup([[(1,3),(2,4)],(1,2,3,4)]).center().gens())
+print(PermutationGroup([('a','b','c')], domain=['a','b','c']).orbit('c'))
+print(PermutationGroup([('a','b','c'),('c','d')], domain=['a','b','c','d']).orbit('c'))
+print(SymmetricGroup(range(5)).orbit(1))
+`);
+  assert.deepEqual(out.trim().split("\n"), [
+    "1 ((1,2,3),)",
+    "((1,2,3,4),)",
+    "('c', 'a', 'b')",
+    "('c', 'd', 'a', 'b')",
+    "(1, 2, 0, 3, 4)",
+  ]);
+});
+
+test("Sage 10.10 symmetric group generator products and partition order", () => {
+  const out = cli("--sage", "-c", `
+print([(SymmetricGroup(n).gens(), SymmetricGroup(n).an_element()) for n in range(5)])
+print([(c.representative(), c.cardinality()) for c in SymmetricGroup(range(4)).conjugacy_classes()])
+`);
+  assert.deepEqual(out.trim().split("\n"), [
+    "[((), ()), ((), ()), (((1,2),), (1,2)), (((1,2,3), (1,2)), (2,3)), (((1,2,3,4), (1,2)), (2,3,4))]",
+    "[((), 1), ((0,1), 6), ((0,1)(2,3), 3), ((0,1,2), 8), ((0,1,2,3), 6)]",
+  ]);
+});
