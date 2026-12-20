@@ -8,14 +8,76 @@
 // says (port 0: the system's choice), or on port 0 itself; web/serve.py, on
 // port 0, says the port it took once it is listening, and startServe() waits
 // for that (no port chosen here that something else can take first).
-import { readdirSync, readFileSync, rmSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { createServer } from "node:net";
+import { constants, tmpdir } from "node:os";
 import { join } from "node:path";
 import { deadline } from "./test-deadline.mjs";
 
 /** How much of a Chrome's stderr devtoolsPort keeps (its last bytes), and how many profile entries a timeout names. */
 export const CHROME_STDERR_TAIL = 2048, PROFILE_LIST_MAX = 12;
 export const CHROME_START_MS = 60_000;
+
+// ---- a Chrome that ends with its test.  A test killed by a signal (a harness timeout's SIGTERM, Ctrl-C) runs no
+// `finally`, and its Chrome, re-parented to init, keeps its memory and its profile for good.  launchChrome() starts
+// Chrome as the leader of its own process group (detached), so one kill ends its renderers too, and ends every one it
+// started on each way out: close(), a normal exit, and SIGTERM, SIGINT or SIGHUP (then exit 128 + the signal's number).
+/** @type {Set<{ chrome: import("node:child_process").ChildProcess, profile: string }>} */
+const liveChromes = new Set();
+/** @param {{ chrome: import("node:child_process").ChildProcess, profile: string }} entry */
+function endChrome(entry) {
+  const { pid } = entry.chrome;
+  try { if (!pid) throw new Error("not started"); process.kill(-pid, "SIGKILL"); } catch { try { entry.chrome.kill("SIGKILL"); } catch {} }
+}
+/** @param {{ profile: string }} entry */
+const removeProfile = (entry) => { try { rmSync(entry.profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); } catch {} };
+let reaping = false;
+function reapOnExit() {
+  if (reaping) return;
+  reaping = true;
+  const endAll = () => { for (const entry of [...liveChromes]) { endChrome(entry); removeProfile(entry); liveChromes.delete(entry); } };
+  process.once("exit", endAll);
+  for (const sig of /** @type {const} */ (["SIGTERM", "SIGINT", "SIGHUP"])) process.once(sig, () => { endAll(); process.exit(128 + constants.signals[sig]); });
+}
+
+/** Start Chrome ($CHROME, else chromium) with `args` in a fresh profile, a directory named `prefix`... under
+ * os.tmpdir(), ended on every way out (above).  close() kills its process group, waits for it to exit (5 s at most:
+ * it writes to its profile until then), and removes the profile; calling it again gives the same promise.  A Chrome
+ * stays on the exit list until its profile is gone, so a test that exits before close() has finished loses nothing.
+ * @param {string} prefix
+ * @param {string[]} args (Chrome's switches and its first URL, without --user-data-dir)
+ * @param {{ stdio?: import("node:child_process").StdioOptions }} [options]
+ * @returns {{ chrome: import("node:child_process").ChildProcess, profile: string, close: () => Promise<void> }} */
+export function launchChrome(prefix, args, { stdio = "ignore" } = {}) {
+  reapOnExit();
+  const profile = mkdtempSync(join(tmpdir(), prefix));
+  /** @type {import("node:child_process").ChildProcess} */
+  let chrome;
+  try {
+    chrome = spawn(process.env.CHROME ?? "chromium", [`--user-data-dir=${profile}`, ...args], { stdio, detached: true });
+  } catch (error) {
+    removeProfile({ profile });
+    throw error;
+  }
+  const entry = { chrome, profile };
+  liveChromes.add(entry);
+  /** @type {Promise<void> | null} */
+  let closed = null;
+  const close = () => (closed ??= (async () => {
+    const running = chrome.exitCode === null && chrome.signalCode === null;
+    const exited = running ? new Promise((r) => chrome.once("exit", r)) : null;
+    endChrome(entry);
+    if (exited) {
+      let timer;
+      await Promise.race([exited, new Promise((r) => { timer = setTimeout(r, 5000); })]);
+      clearTimeout(timer);
+    }
+    removeProfile(entry);
+    liveChromes.delete(entry);
+  })());
+  return { chrome, profile, close };
+}
 
 /** Launch Chrome with one retry after a failed port announcement. Each attempt
  * has its own deadline; a failed child must exit before the next attempt.
