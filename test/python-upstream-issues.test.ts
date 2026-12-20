@@ -285,3 +285,14 @@ else:
 row("numpy#33396", "[False, False, False] (indeterminate padding)", "[True, True, True]", `
 print([bool(np.fft.hfft(np.array([],dtype=np.int64),n=1)[0] == 0) for k in range(3)])
 `);
+
+row("numpy#12715", "[0.47, 0.48, 0.49] True", "[0.47, 0.48] False", `
+a = np.mgrid[.47:.49:.01]
+print(a.tolist(), bool(a[-1] == .49))
+for grid in (np.mgrid,np.ogrid):
+    assert len(grid[.46:.49:.01]) == 3
+    assert grid[.49:.47:-.01].tolist() == [.49,.48]
+    assert grid[.47:.49:3j].tolist() == [.47,.48,.49]
+assert np.mgrid[.47:.49:.01, :3].shape == (2,2,3)
+assert np.ogrid[:3, .47:.49:.01][1].shape == (1,2)
+`);

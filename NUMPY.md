@@ -93,6 +93,10 @@ pass, and CI runs them.
 
 ## What is there
 
+- **Index grids.** Real steps in `mgrid` and `ogrid` exclude the stop even when
+  floating-point rounding adds an endpoint in NumPy 2.5.1 (#12715).
+  Complex steps still specify a point count with both endpoints included.
+
 - **The `ndarray` and dtypes:** dtypes bool, int8–64, uint8–64, float32/64,
   complex64/128. Arrays are views (`shape`, `strides`, `offset`).
 - **Indexing:** basic, advanced and boolean indexing, including NumPy's rule
