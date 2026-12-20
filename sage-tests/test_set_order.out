@@ -91,3 +91,28 @@ True
 (14, 14, 14, 9)
 (1, 1)
 14
+(2, 4, 2, [{}, {0.500000000000000}, {1/2}, {0.500000000000000, 1/2}])
+[{}, {1/2}, {0.500000000000000}, {0.500000000000000, 1/2}]
+(2, [0, 1])
+(True, 1)
+[1, 1]
+ValueError
+(True, 0, 0, 0, 0)
+(False, 0, 0, 0, 1)
+(False, 0, 0, 0, 1)
+(False, 0, 0, 0, 1)
+(True, None, 0, 0, 0)
+(False, True, False)
+(True, True)
+2
+1
+2
+(2, True, 2, True)
+(7461864723258187526, -3523014627193176567, -8937238921576009037)
+TypeError Element has no defined underlying set
+TypeError unhashable type: 'list'
+TypeError unhashable type: 'list'
+ValueError underlying object cannot be an integer
+True
+[0, 0, 2, 2]
+([8, 2, 4, 6], 6)

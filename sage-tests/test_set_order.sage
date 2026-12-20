@@ -141,3 +141,52 @@ check(toggles)
 check(lambda a=Set([Mod(1, 2), Mod(1, 3)]), b=Set([1]):
       (len(a.symmetric_difference(b)), len(b.symmetric_difference(a))))
 check(lambda: len(Set(range(1, 16)) - Set([Mod(1, 2), Mod(1, 3)])))
+
+# Deduplicate the ground set by hash and equality, keeping input order.
+def ground(s):
+    return len(s), Subsets(s).cardinality(), s.subsets(1).cardinality(), Subsets(s).list()
+
+
+check(lambda: ground(Set([1/2, 0.5])))
+check(lambda: Subsets([1/2, 0.5]).list())
+check(lambda s=Subsets([Mod(1, 4), Mod(1, 6)]): (s.cardinality(), [len(t) for t in s]))
+check(lambda s=Subsets([Mod(1, 4)]): (Set([Mod(1, 6)]) in s, s.rank([Mod(1, 6)])))
+check(lambda: [Subsets([1/2, 0.5]).rank([v]) for v in [1/2, 0.5]])
+check(lambda: Subsets([1/2, 0.5]).rank([1/2, 0.5]))
+
+
+def searches(a, b):
+    s = Set([a])
+    return b in s, s.rank(b), len(s - [b]), len(s - iter([b])), len(s - Set([b]))
+
+
+check(lambda: searches(Mod(1, 4), Mod(1, 6)))
+check(lambda: searches(2/3, RR(2/3)))
+check(lambda: searches(RR(2/3), 2/3))
+check(lambda: searches(Mod(0, 2), Mod(2, 4)))
+check(lambda x=float('nan'): searches(x, x))
+check(lambda: (complex(0) in Set(GF(2)), complex(0) in Set([GF(2)(0)]), complex(0) in Set(Zmod(4))))
+check(lambda: (float(0) in Set(GF(2)), float(0) in Set(Zmod(4))))
+
+# Hashes of compound keys and conversions to native sets.
+check(lambda: len(Set([(1/2,), (0.5,)])))
+check(lambda: len(Set([(Mod(1, 4),), (Mod(1, 6),)])))
+check(lambda: len(Set([frozenset([1/2]), frozenset([0.5])])))
+check(lambda s=Set([1/2, 0.5]): (len(s.set()), s == s.set(), len(s.frozenset()), s == s.frozenset()))
+check(lambda: (hash(1/2), hash(-1/3), hash((1/2,))))
+
+
+def message(probe):
+    try:
+        print(probe())
+    except Exception as e:
+        print(type(e).__name__, str(e))
+
+
+message(lambda: Set(matrix([[1, 2]])))
+message(lambda: Set([1]).issuperset(Set([[]])))
+message(lambda: Set([1]).issubset(Set([[]])))
+message(lambda: Set(int(2)))
+check(lambda: {1} in Set([frozenset([1])]))
+check(lambda: [Set(IntegerRange(n)).an_element() for n in [1, 2, 3, 4]])
+check(lambda: (Set(IntegerRange(2, 10, 2)).list(), Set(IntegerRange(2, 10, 2)).an_element()))

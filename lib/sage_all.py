@@ -896,7 +896,16 @@ class Rational(_Fraction):
     __le__ = _rational_cmp("__le__")
     __gt__ = _rational_cmp("__gt__")
     __ge__ = _rational_cmp("__ge__")
-    __hash__ = _Fraction.__hash__
+
+    def __hash__(self):
+        # Sage 10.10: successive unit fractions have a constant hash
+        # difference modulo 2^64. Keep this on the element so tuples
+        # and Python sets see the same hash as a Sage Set.
+        n, d = int(self._numerator), int(self._denominator)
+        if d == 1:
+            return hash(n)
+        h = (hash(abs(n)) * (-1 if n < 0 else 1) + (hash(d) - 1) * 0x678dde6e5fd29f05) % (1 << 64)
+        return h - (1 << 64) if h >= 1 << 63 else h
 
     _pow = _lift("__pow__")
     _rpow = _lift("__rpow__")

@@ -142,3 +142,52 @@ check(toggles)
 check(lambda a=Set([Mod(_sage_const_1 , _sage_const_2 ), Mod(_sage_const_1 , _sage_const_3 )]), b=Set([_sage_const_1 ]):
       (len(a.symmetric_difference(b)), len(b.symmetric_difference(a))))
 check(lambda: len(Set(range(_sage_const_1 , _sage_const_16 )) - Set([Mod(_sage_const_1 , _sage_const_2 ), Mod(_sage_const_1 , _sage_const_3 )])))
+
+# Deduplicate the ground set by hash and equality, keeping input order.
+def ground(s):
+    return len(s), Subsets(s).cardinality(), s.subsets(_sage_const_1 ).cardinality(), Subsets(s).list()
+
+
+check(lambda: ground(Set([_sage_const_1 /_sage_const_2 , _sage_const_0p5 ])))
+check(lambda: Subsets([_sage_const_1 /_sage_const_2 , _sage_const_0p5 ]).list())
+check(lambda s=Subsets([Mod(_sage_const_1 , _sage_const_4 ), Mod(_sage_const_1 , _sage_const_6 )]): (s.cardinality(), [len(t) for t in s]))
+check(lambda s=Subsets([Mod(_sage_const_1 , _sage_const_4 )]): (Set([Mod(_sage_const_1 , _sage_const_6 )]) in s, s.rank([Mod(_sage_const_1 , _sage_const_6 )])))
+check(lambda: [Subsets([_sage_const_1 /_sage_const_2 , _sage_const_0p5 ]).rank([v]) for v in [_sage_const_1 /_sage_const_2 , _sage_const_0p5 ]])
+check(lambda: Subsets([_sage_const_1 /_sage_const_2 , _sage_const_0p5 ]).rank([_sage_const_1 /_sage_const_2 , _sage_const_0p5 ]))
+
+
+def searches(a, b):
+    s = Set([a])
+    return b in s, s.rank(b), len(s - [b]), len(s - iter([b])), len(s - Set([b]))
+
+
+check(lambda: searches(Mod(_sage_const_1 , _sage_const_4 ), Mod(_sage_const_1 , _sage_const_6 )))
+check(lambda: searches(_sage_const_2 /_sage_const_3 , RR(_sage_const_2 /_sage_const_3 )))
+check(lambda: searches(RR(_sage_const_2 /_sage_const_3 ), _sage_const_2 /_sage_const_3 ))
+check(lambda: searches(Mod(_sage_const_0 , _sage_const_2 ), Mod(_sage_const_2 , _sage_const_4 )))
+check(lambda x=float('nan'): searches(x, x))
+check(lambda: (complex(_sage_const_0 ) in Set(GF(_sage_const_2 )), complex(_sage_const_0 ) in Set([GF(_sage_const_2 )(_sage_const_0 )]), complex(_sage_const_0 ) in Set(Zmod(_sage_const_4 ))))
+check(lambda: (float(_sage_const_0 ) in Set(GF(_sage_const_2 )), float(_sage_const_0 ) in Set(Zmod(_sage_const_4 ))))
+
+# Hashes of compound keys and conversions to native sets.
+check(lambda: len(Set([(_sage_const_1 /_sage_const_2 ,), (_sage_const_0p5 ,)])))
+check(lambda: len(Set([(Mod(_sage_const_1 , _sage_const_4 ),), (Mod(_sage_const_1 , _sage_const_6 ),)])))
+check(lambda: len(Set([frozenset([_sage_const_1 /_sage_const_2 ]), frozenset([_sage_const_0p5 ])])))
+check(lambda s=Set([_sage_const_1 /_sage_const_2 , _sage_const_0p5 ]): (len(s.set()), s == s.set(), len(s.frozenset()), s == s.frozenset()))
+check(lambda: (hash(_sage_const_1 /_sage_const_2 ), hash(-_sage_const_1 /_sage_const_3 ), hash((_sage_const_1 /_sage_const_2 ,))))
+
+
+def message(probe):
+    try:
+        print(probe())
+    except Exception as e:
+        print(type(e).__name__, str(e))
+
+
+message(lambda: Set(matrix([[_sage_const_1 , _sage_const_2 ]])))
+message(lambda: Set([_sage_const_1 ]).issuperset(Set([[]])))
+message(lambda: Set([_sage_const_1 ]).issubset(Set([[]])))
+message(lambda: Set(int(_sage_const_2 )))
+check(lambda: {_sage_const_1 } in Set([frozenset([_sage_const_1 ])]))
+check(lambda: [Set(IntegerRange(n)).an_element() for n in [_sage_const_1 , _sage_const_2 , _sage_const_3 , _sage_const_4 ]])
+check(lambda: (Set(IntegerRange(_sage_const_2 , _sage_const_10 , _sage_const_2 )).list(), Set(IntegerRange(_sage_const_2 , _sage_const_10 , _sage_const_2 )).an_element()))
