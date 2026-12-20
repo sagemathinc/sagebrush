@@ -13,9 +13,11 @@ async function sha256Hex(bytes: Uint8Array): Promise<string> {
   return Array.from(d, (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-/** A workspace entry's version as a location's: its identity (fid: a file made again at the same path is a new one)
- * and its revision, else its time. Opaque; compared for equality only. */
-const versionOf = (e: Entry) => `${e.fid ?? e.path}:${e.rev ?? e.updated}`;
+/** A workspace entry's version as a location's: its identity (a data file's fid, a document's ref: one made again at
+ * the same path is a new one) and its revision, else its time. Opaque; compared for equality only. */
+const versionOf = (e: Entry) => `${e.fid ?? e.ref ?? e.path}:${e.rev ?? e.updated}`;
+// (a path as the workspace has it: no trailing "/", the top "/")
+const norm = (p: string) => (p.length > 1 && p.endsWith("/") ? p.replace(/\/+$/, "") || "/" : p);
 
 /** A workspace entry as a location's (a document's size given separately: the workspace doesn't keep it). */
 export function locationEntry(e: Entry, size?: number): LocationEntry {
@@ -55,8 +57,10 @@ export function browserLocation(ws: Workspace, label = "This browser"): FileLoca
     status: () => "online",
     onChange: (cb) => ws.watch(() => cb()),
     // (Trash is listed as itself; elsewhere, what's in Trash is left out)
-    async list(dir) { const got = await ws.list(dir); return Promise.all((dir === TRASH ? got : got.filter((e) => !e.trashed)).map(sized)); },
+    // (each notebook and board is read to size it: a listing reads every document in the folder once)
+    async list(dir) { dir = norm(dir); const got = await ws.list(dir); return Promise.all((dir === TRASH ? got : got.filter((e) => !e.trashed)).map(sized)); },
     async read(path) {
+      path = norm(path);
       const n = await readNow(path);
       if (!n) throw new WorkspaceError("missing", `${path} isn't there`);
       return { bytes: n.bytes, version: n.version, sha256: n.sha256 };
@@ -65,6 +69,7 @@ export function browserLocation(ws: Workspace, label = "This browser"): FileLoca
       return Promise.all(paths.map(async (path) => { const e = await ws.stat(path); return e ? { path, version: versionOf(e) } : { path, missing: true as const }; }));
     },
     async writeIfUnchanged(path, bytes, baseSha): Promise<WriteResult> {
+      path = norm(path);
       // (the bytes as given at the call: a caller's change to them afterwards is never written, nor hashed)
       const mine = bytes.slice(), mineSha = await sha256Hex(mine), content = asContent(path, mine);
       // (the base the caller saw, checked, then the workspace's own conditional write at the revision just read: a
@@ -73,8 +78,16 @@ export function browserLocation(ws: Workspace, label = "This browser"): FileLoca
       if (!now) return { missing: true };
       if (now.sha256 !== baseSha) return { conflict: true, current: { version: now.version, sha256: now.sha256 } };
       try {
-        const { entry } = await ws.write(path, content, { base: now.r.rev, fid: now.r.entry.fid });
-        return { ok: true, version: versionOf(entry), sha256: mineSha };
+        // (only that entry, at that revision: a document has no fid, so its identity (kind, ref, creation) is checked
+        //  too; one trashed and made again at the path meanwhile is refused, never written over)
+        const e0 = now.r.entry;
+        const { entry, rev } = await ws.write(path, content, { base: now.r.rev, fid: e0.fid, expect: { kind: e0.kind, ref: e0.ref, fid: e0.fid, created: e0.created } });
+        // (the digest of what's stored now, as `read` gives it: a document is stored as the workspace has it, which
+        //  can differ from the JSON given; the next save from this answer then matches. Read back as this write left
+        //  it (the same entry, at this write's revision); if another write came after it already, the digest given)
+        const after = await readNow(path);
+        const same = after && after.r.rev === rev && (after.r.entry.fid ?? after.r.entry.ref) === (e0.fid ?? e0.ref);
+        return { ok: true, version: versionOf({ ...entry, rev }), sha256: same ? after.sha256 : mineSha };
       } catch (e) {
         if (!(e instanceof WorkspaceError) || (e.code !== "conflict" && e.code !== "missing")) throw e;
         // (what's there now; gone meanwhile: missing)
@@ -83,7 +96,7 @@ export function browserLocation(ws: Workspace, label = "This browser"): FileLoca
       }
     },
     // (the workspace's own create: one name, one file, whoever asks at once (the other is refused, exists))
-    async create(path, bytes) { const mine = bytes.slice(); return sized(await ws.create(path, { content: asContent(path, mine) })); },
+    async create(path, bytes) { path = norm(path); const mine = bytes.slice(); return sized(await ws.create(path, { content: asContent(path, mine) })); },
     async rename(from, to) { return sized((await ws.rename(from, to))!); },
     async trash(path) { return sized(await ws.remove(path)); },
     async restore(path) { return sized(await ws.restore(path)); },

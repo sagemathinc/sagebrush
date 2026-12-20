@@ -100,6 +100,40 @@ try {
     await loc.create("/v.txt", enc.encode("bbb"));
     const v2 = (await loc.versions(["/v.txt"]))[0].version;
     r.versions = { v1, v2 };
+    // (Codex final round: a document replaced between the adapter's read and its write is refused, the replacement
+    //  kept; a save's digest is the stored document's, so the next save from it goes through)
+    r.replaced = {};
+    const theirsNb = { ...nb, cells: [{ ...nb.cells[0], source: "theirs" }] };
+    for (const [p, a, b] of [["/r.ipynb", nb, theirsNb], ["/r.board.json", { nodes: [] }, { nodes: [{ id: "theirs" }] }]]) {
+      await w.create(p, { content: a });
+      const rr = await loc.read(p);
+      const orig = w.write;
+      w.write = async (...args) => { w.write = orig; await w.remove(p); await w.create(p, { content: b }); return orig.apply(w, args); };
+      const res = await loc.writeIfUnchanged(p, rr.bytes, rr.sha256);
+      w.write = orig;
+      r.replaced[p] = { conflict: res.conflict === true, kept: JSON.stringify((await w.read(p)).content).includes("theirs") };
+    }
+    r.saves = {};
+    for (const [p, text] of [["/s.ipynb", JSON.stringify(nb)], ["/s.board.json", JSON.stringify({ nodes: [] }, null, 2)]]) {
+      await w.create(p, { content: JSON.parse(text) });
+      const sr = await loc.read(p);
+      const w1 = await loc.writeIfUnchanged(p, enc.encode(text), sr.sha256);
+      const stored = (await loc.read(p)).sha256;
+      const w2 = w1.ok ? await loc.writeIfUnchanged(p, enc.encode(text), w1.sha256) : w1;
+      r.saves[p] = { first: !!w1.ok, digestIsStored: w1.sha256 === stored, second: !!w2.ok };
+    }
+    // (paths with a trailing "/": as the workspace's; a document made again at a path: a new version)
+    await loc.create("/copy2.ipynb/", read.bytes);
+    r.slashCopy = (await w.read("/copy2.ipynb")).content.cells?.length;
+    r.slashTrash = JSON.stringify((await loc.list("/Trash/")).map((e) => e.path).sort()) === JSON.stringify((await loc.list("/Trash")).map((e) => e.path).sort()) && (await loc.list("/Trash")).length > 0;
+    // (a workspace whose clock stands still, both at their first revision: only the document's identity tells them apart)
+    const wf = await Workspace.open({ name: "sb-loc-test-clock-" + Math.random().toString(36).slice(2), now: () => 1_000_000 });
+    const lf = browserLocation(wf);
+    await lf.create("/vv.ipynb", enc.encode(JSON.stringify(nb)));
+    const dv1 = (await lf.versions(["/vv.ipynb"]))[0].version;
+    await lf.trash("/vv.ipynb");
+    await lf.create("/vv.ipynb", enc.encode(JSON.stringify(nb)));
+    r.docVersions = dv1 !== (await lf.versions(["/vv.ipynb"]))[0].version;
     // (quarantined: not writable)
     r.writableBefore = loc.writable();
     w.durability = { state: "confirmed" };
@@ -114,6 +148,10 @@ try {
   check(r.copied.written === "new" && r.copied.sha === r.copied.shaNow, "a write's bytes copied at the call: the caller's later change neither written nor hashed: " + JSON.stringify(r.copied));
   check(r.trashedAs[0] !== r.trashedAs[1] && JSON.stringify(r.trashList) === JSON.stringify(r.trashedAs.slice().sort()) && r.restored === "/f1/t.txt", "Trash: listed at /Trash with where each went (two t.txt kept apart), and restored: " + JSON.stringify({ as: r.trashedAs, list: r.trashList, restored: r.restored }));
   check(r.versions.v1 !== r.versions.v2, "a file made again at a path: a new version: " + JSON.stringify(r.versions));
+  check(Object.values(r.replaced).every((x) => x.conflict && x.kept) && Object.keys(r.replaced).length === 2, "a notebook or board replaced between the read and the write: a conflict, the replacement kept: " + JSON.stringify(r.replaced));
+  check(Object.values(r.saves).every((x) => x.first && x.digestIsStored && x.second), "a save's digest is the stored document's: the next save from it goes through (notebook, pretty-printed board): " + JSON.stringify(r.saves));
+  check(r.slashCopy === 1 && r.slashTrash, "a trailing '/': a copy keeps its cells, Trash lists the same: " + JSON.stringify({ copy: r.slashCopy, trash: r.slashTrash }));
+  check(r.docVersions, "a document made again at a path: a new version");
   check(r.writableBefore === true && r.writableQuarantined === false, "a quarantined workspace isn't writable: " + JSON.stringify({ before: r.writableBefore, quarantined: r.writableQuarantined }));
   ws.close();
 } catch (e) {
