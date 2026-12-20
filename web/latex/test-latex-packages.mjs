@@ -92,6 +92,10 @@ Before \tcbox{Short} after`);
 \newtcolorbox{examplebox}{title=Example,fonttitle={\bfseries}}`, String.raw`\begin{mybox}{3}Body\end{mybox}
 \begin{examplebox}Text\end{examplebox}`);
   check("newtcolorbox-braced-values", /width:170\.7\d*pt|width:6cm/.test(braced.html) && /background:#cc0/.test(braced.html) && />Score \[3\]</.test(braced.html) && /class="b"[^>]*>Example</.test(braced.html), braced.html);
+  // pdfLaTeX: "A [B] C" on yellow at 6 cm: groups at both ends that are not one group are still braced
+  const ends = boxes("ends", String.raw`\usepackage{tcolorbox}
+\newtcolorbox{ends}{title={A} [B] {C},colback={yellow},width={6cm}}`, String.raw`\begin{ends}Body\end{ends}`);
+  check("newtcolorbox-braced-ends-not-whole", />A \[B\] C</.test(ends.html) && /background:#cc0/.test(ends.html) && /width:170\.7\d*pt/.test(ends.html) && />Body</.test(ends.html), ends.html);
   // pdfLaTeX: "x = 42" with 42 boxed; the options are not typeset
   // (KaTeX's own markup, so not the box-markup check: the sanitizer only normalizes its inline styles)
   const m = { html: new Engine().update("\\documentclass{article}\n\\usepackage{tcolorbox}\n\\begin{document}\n$x=\\tcbox[on line,colback=yellow]{42}$\n\\end{document}").chunks.join("") };
