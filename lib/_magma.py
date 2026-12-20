@@ -1164,9 +1164,13 @@ _UNIVERSE_ERRORS = {
 def _in_ctx(x, k=None):
     """The k-th element written in [ U | ... ] (k None in a comprehension): a cycle made in U's context, or a
     permutation (what arithmetic on cycles there makes, (1, 2, 3)^2), is coerced into U (a permutation group), in
-    Magma's words for the collection when it isn't in U (a malformed cycle keeps its own); anything else is admitted
-    by the collection as before."""
+    Magma's words for the collection when it isn't in U (a malformed cycle keeps its own). Check polynomials
+    going into a rational sequence here too, while the opening bracket's position is available."""
     U, pos, kind = _UNIVS[-1]
+    if kind == "seq" and U is _QQ and isinstance(x, _MMPoly) and x.R.base is _QQ:
+        if not x.p.is_constant():
+            raise MagmaError(*_UNIVERSE_ERRORS[kind], pos)
+        return _qelt(x.p.constant_coefficient())
     if (isinstance(x, (_MCycle, _MCycles)) or (isinstance(x, _MPerm) and x.G is not U)) and _is_perm_group(U):
         try:
             return _coerce(U, x)
@@ -4961,6 +4965,10 @@ def _eq(a, b, pos=None, op="eq"):
         if isinstance(x, _MMPoly):
             return x.p == x.R._magma_coerce(y).p
         if isinstance(x, (_MMRing, _MMIdeal)):
+            # Matching presentations prove equality. Different generators
+            # need not mean different ideals.
+            if isinstance(x, _MMIdeal) and isinstance(y, _MMIdeal) and x.R is y.R and x.gens == y.gens:
+                return True
             if x is y:
                 return True
             raise _MMRefusal("comparison of these polynomial rings or ideals is not supported yet", "'%s'" % op, True, pos)
@@ -5254,6 +5262,8 @@ def _in(x, s, pos=None, op="in"):
     if isinstance(s, (_MCoeffPoly, _MMPoly, _MMIdeal)):
         raise MagmaError("membership in a polynomial is not supported yet", "'in'", True, pos)
     if isinstance(x, _MMPoly) and (s is _ZZ or s is _QQ) and x.p.is_constant():
+        if s is x.R.base:
+            return True
         raise MagmaError("membership of a constant polynomial in this ring is not supported yet", "'in'", True, pos)
     if hasattr(s, "_magma_contains"):
         try:
@@ -5832,9 +5842,14 @@ def _cat(a, b, pos=None, replacing=False):
             for s, other in ((a, b), (b, a)):
                 u = _fixed_universe(s)
                 if isinstance(u, _MMRing):
-                    v = _fixed_universe(other)
-                    if v is not u and (v is not None or isinstance(other, MRange) or len(other)):
+                    v = _coefficient_ring(other)
+                    if isinstance(v, _MMRing) and v.base is not u.base:
+                        raise MagmaError("Incompatible sequences", "'cat'", True, pos)
+                    if v is not None and v is not u and v is not _ZZ and v is not u.base:
                         raise MagmaError("concatenating these polynomial sequences is not supported yet", "'cat'", True, pos)
+                    items = other if v is u else _into_universe(other, u, "seq")
+                    left, right = (s, items) if s is a else (items, s)
+                    return _carry(MSeq(_itertools.chain(left, right), u), a, b)
         old = len(a) if replacing and isinstance(a, MSeq) else 0
         # S cat:= [F!i] needs no coercions or scan of S: its declared
         # universe is enforced on every write. Keep the operands intact.
@@ -7868,7 +7883,7 @@ _TYPE_MEMO = []
 def _ext_type(x):
     """x's type as Magma's "Argument types given" shows it: a sequence or
     set with the type of its elements (SeqEnum[RngIntElt], SeqEnum[Any]
-    when empty), a polynomial with its coefficient ring."""
+    when empty), a univariate polynomial with its coefficient ring."""
     if isinstance(x, (MSeq, MRange, MSet)):
         # (while one value is typed for a message, _TYPE_MEMO: a collection held many times, at any depth, is typed
         # once, by its identity; the value keeps every one alive meanwhile)
@@ -7883,8 +7898,8 @@ def _ext_type(x):
         return "RngUPolElt[%s]" % _ring_cat(x.parent().base_ring())
     if isinstance(x, _MOrder):
         return "%s[RngInt]" % _type_name(x)  # (RngOrd[RngInt], RngQuad[RngInt])
-    if isinstance(x, (_MMRing, _MMPoly)):
-        return "%s[%s]" % (_type_name(x), _type_name(x.base if isinstance(x, _MMRing) else x.R.base))
+    if isinstance(x, _MMRing):
+        return "%s[%s]" % (_type_name(x), _type_name(x.base))
     if isinstance(x, _MFFPoly):
         return "RngUPolElt[FldFin]"
     if isinstance(x, _MOrder):

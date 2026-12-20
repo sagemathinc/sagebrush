@@ -140,35 +140,81 @@ Universe([x] cat [y]) eq P;
   assert.equal(out, "[ true, true, true ]\n2\n1\ntrue\n");
 });
 
-test("incompatible universes, unmodelled ideal comparisons and ambiguous names are refused", () => {
-  const out = session(`P<x,y> := PolynomialRing(GF(5),2);
-Q<a,b> := PolynomialRing(Rationals(),2);
-T := [P|] cat [6];
-T := [x] cat [a];
-T := [Rationals()|a];
-T := [Integers()|x];
-I := ideal<Q|a,b>; J := ideal<Q|a,b>;
-[I] eq [J];
-I in [J];
-AssignNames(~P,["","z"]);
-AssignNames(~P,["t","t"]);
-x-y;
-`).replace(/\s+/g, " ");
-  assert.equal(out.match(/concatenating these polynomial sequences is not supported yet/g)?.length, 2, out);
-  assert.equal(out.match(/multivariate values in this universe are not supported yet/g)?.length, 2, out);
-  assert.equal(out.match(/comparison of these polynomial rings or ideals is not supported yet/g)?.length, 2, out);
-  assert.equal(out.match(/this list of variable names is not supported yet/g)?.length, 2, out);
-  assert.match(out, / x \+ 4\*y $/);
+test("Magma 2.18-5 multivariate sequences, ideals, extrema and generator names on stdin", () => {
+  const out = session(`P<x,y>:=PolynomialRing(GF(5),2); Q<a,b>:=PolynomialRing(Rationals(),2);
+T:=[P|]; Append(~T,6); T[1]+1;
+T:=[P|] cat [6]; Type(T[1]);
+T:=[x] cat [a];
+T:=[Rationals()|a];
+x in P; 6 in [P!1];
+[<P!1>] eq [<6>];
+I:=ideal<Q|a,b>; J:=ideal<Q|a,b>; [I] eq [J]; I in [J];
+Q!1 in Rationals();
+Sort([a,b]); Min([a,b]); Max([a,b]);
+a in "a";
+AssignNames(~Q,["","z"]); a; a^2*b;
+AssignNames(~Q,["w","w"]); a-b;
+`);
+  assert.equal(out, `2
+RngMPolElt
+
+>> T:=[x] cat [a];
+          ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> T:=[Rationals()|a];
+      ^
+Runtime error in [ ... ]: Coerce failed for sequence element
+
+true
+true
+true
+true
+true
+true
+[
+    b,
+    a
+]
+b
+2
+a
+1
+
+>> a in "a";
+     ^
+Runtime error in 'in': Bad argument types
+Argument types given: RngMPolElt, MonStgElt
+
+
+^2*z
+w - w
+`);
 });
 
-test("unmodelled multivariate comparisons refuse without exposing implementation types", () => {
-  const out = session(`P<x,y> := PolynomialRing(Rationals(),2);
-Sort([x,y]); Max([x,y]); Min([x,y]);
-x in "x";
+test("multivariate concatenation preserves order and reduces constants on either side", () => {
+  const out = session(`P<x,y> := PolynomialRing(GF(5),2);
+T := [P|] cat [6]; T[1]+1; Universe(T) eq P;
+[6..7] cat [x]; [x] cat [7,6];
+`);
+  assert.equal(out, "2\ntrue\n[\n    1,\n    2,\n    x\n]\n[\n    x,\n    2,\n    1\n]\n");
+});
+
+test("unsupported multivariate comparisons and coercions still refuse in collections", () => {
+  const out = session(`P<x,y> := PolynomialRing(GF(5),2);
+Q<a,b> := PolynomialRing(Rationals(),2);
+T := [Integers()|x];
+I := ideal<Q|a,b>; J := ideal<Q|a+b,b>;
+[I] eq [J]; I in [J];
+Sort([a+b,b]);
 P!1 in Rationals();
+T := [P|] cat [1..10^15];
 `).replace(/\s+/g, " ");
-  assert.equal(out.match(/ordering multivariate values is not supported yet/g)?.length, 3, out);
-  assert.match(out, /Bad argument types/);
+  assert.match(out, /multivariate values in this universe are not supported yet/);
+  assert.equal(out.match(/comparison of these polynomial rings or ideals is not supported yet/g)?.length, 2, out);
+  assert.match(out, /ordering multivariate values is not supported yet/);
   assert.match(out, /membership of a constant polynomial in this ring is not supported yet/);
+  assert.match(out, /A multivariate polynomial computation needs/);
   assert.doesNotMatch(out, /TypeError|_MM/);
 });

@@ -55,7 +55,7 @@ class _MMRing(_MMValue):
         return self.n
 
     def _magma_names(self, names):
-        if len(names) != self.n or not all(type(s) is str and s.strip() for s in names) or len(set(names)) != self.n:
+        if len(names) != self.n or not all(type(s) is str for s in names):
             _refuse("AssignNames", "this list of variable names")
         self.names = tuple(names)
 
@@ -87,7 +87,7 @@ class _MMRing(_MMValue):
 
     def admit_items(self, items):
         # Coercing each scalar needs its own constant exponent tuple.
-        _admit(self.n, sum(1 for x in items if not isinstance(x, _MMPoly)))
+        _admit(self.n, items.size() if isinstance(items, MRange) else sum(1 for x in items if not isinstance(x, _MMPoly)))
 
     def _magma_coerce(self, x):
         if isinstance(x, _MMPoly) and x.R is self:
@@ -119,10 +119,10 @@ class _MMPoly(_MMValue):
             mono = "*".join((names[i] if names else "%s.%d" % (prefix, i + 1)) +
                             ("^%d" % k if k > 1 else "") for i, k in enumerate(e) if k)
             a = abs(c)
-            term = str(a) if not mono else mono if a == 1 else str(a) + "*" + mono
+            term = str(a) if not any(e) else mono if a == 1 else str(a) + "*" + mono
             sign = (" - " if parts else "-") if c < 0 else (" + " if parts else "")
             parts.append(sign + term)
-        return "".join(parts) or "0"
+        return "".join(parts) if parts else "0"
 
     def __neg__(self):
         return _MMPoly(self.R, -self.p)
@@ -131,6 +131,18 @@ class _MMPoly(_MMValue):
         if _int(other):
             return self.p == other
         return isinstance(other, _MMPoly) and self.R is other.R and self.p == other.p
+
+    def __lt__(self, other):
+        # The ring's lex order compares monomials independently of their
+        # display names. No coefficient ordering is assumed.
+        if isinstance(other, _MMPoly) and self.R is other.R and self.p.is_monomial() and other.p.is_monomial():
+            return self.p < other.p
+        _refuse("lt", "ordering multivariate values")
+
+    def __gt__(self, other):
+        if isinstance(other, _MMPoly):
+            return other < self
+        _refuse("gt", "ordering multivariate values")
 
     @staticmethod
     def binary(op, a, b, pos):
