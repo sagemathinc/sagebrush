@@ -269,6 +269,18 @@
       "search": "scipy.special"
     },
     {
+      "id": "spatial",
+      "title": "Spatial data structures (scipy.spatial)",
+      "catalog": {
+        "files": [
+          "scipy-spatial.json"
+        ],
+        "tags": []
+      },
+      "suites": [],
+      "search": "scipy.spatial"
+    },
+    {
       "id": "statistics",
       "title": "Statistics (scipy.stats)",
       "catalog": {
