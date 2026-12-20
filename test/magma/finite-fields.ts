@@ -96,21 +96,127 @@ test("the defining polynomial check is admitted by ff.work before construction",
   assert.equal(check(132250), "8388608\nw^5 + 1\n");
 });
 
-test("collections propagate unknown field comparisons even for equal prime-field entries", () => {
-  // Both powers below are 2 in characteristic 3. No choice of embedding can change that.
-  const out = run(`P<x> := PolynomialRing(GF(3)); F<w> := ext<GF(3)|x^2+1>; K<z> := GF(9);
-[w^2] eq [z^4];
-[<w^2,1>] ne [<z^4,1>];
-[{w^2}] eq [{z^4}];
+test("finite field presentations, spaces and comparisons in one session (Magma 2.18-5)", () => {
+  // Keep the explicit refusals for the first generator choice, the two
+  // embedding images and the square matrix coercion. Pin all other lines,
+  // including the operator positions when two comparisons share a line.
+  assert.equal(run(`P<x> := PolynomialRing(GF(3)); L<u> := ext<GF(3)|x^2+2*x+2>;
+PrimitiveElement(L);
+K<z> := GF(9); PrimitiveElement(L);
+F<w> := ext<GF(3)|x^2+1>; <F eq K,w in K>;
+[w,w+1,2*w+1];
+V := VectorSpace(F,2); V![w,w+1];
+E,e := ext<F|2>; <#E,Degree(E,F),Degree(E),IsSubfield(F,E)>;
+H,h := ext<F|1>; <H eq F,h(w) eq w,Parent(h(w)) eq F>;
+M := KMatrixSpace(F,2,2); A := Matrix(F,2,2,[1,0,0,1]);
+<Type(M),Type(Parent(A)),Parent(A) eq M>;
+W := KSpace(GF(2),0); <Dimension(W),#W,Zero(W),Basis(W),W![] eq Zero(W)>;
+e(w);
+e(F!1);
+A in M;
+M!A;
+N := KMatrixSpace(F,2,3); N![1,0,0,0,1,0];
+[w^2] eq [z^4]; [<w^2,1>] ne [<z^4,1>];
 {*w^2*} eq {*z^4*};
+[Matrix(F,1,1,[1])] eq [Matrix(K,1,1,[1])];
+`), `
+>> PrimitiveElement(L);
+   ^
+Runtime error in 'PrimitiveElement': the choice of generator for this field is\x20
+not supported yet
+
+u
+
+>> F<w> := ext<GF(3)|x^2+1>; <F eq K,w in K>;
+                                ^
+Runtime error in 'eq': Arguments have no covering field
+
+[ w, w + 1, 2*w + 1 ]
+(    w w + 1)
+<81, 2, 4, true>
+<true, true, true>
+
+>> <Type(M),Type(Parent(A)),Parent(A) eq M>;
+                                      ^
+Runtime error in 'eq': Bad argument types
+Argument types given: AlgMat[FldFin], ModMatFld
+
+<0, 1, Matrix with 1 row and 0 columns, [], true>
+
+>> e(w);
+   ^
+Runtime error in '!': coercion between these field presentations is not\x20
+supported yet
+
+>> e(F!1);
+   ^
+Runtime error in '!': coercion between these field presentations is not\x20
+supported yet
+true
+
+>> M!A;
+   ^
+Runtime error: coercion or membership in a square KMatrixSpace is not supported\x20
+yet
+
+[1 0 0]
+[0 1 0]
+
+>> [w^2] eq [z^4]; [<w^2,1>] ne [<z^4,1>];
+         ^
+Runtime error in 'eq': Incompatible sequences
+
+
+>> [w^2] eq [z^4]; [<w^2,1>] ne [<z^4,1>];
+                             ^
+Runtime error in 'ne': Incompatible sequences
+
+
+>> {*w^2*} eq {*z^4*};
+           ^
+Runtime error in 'eq': Arguments 1 and 2 have incompatible universes
+
+
+>> [Matrix(F,1,1,[1])] eq [Matrix(K,1,1,[1])];
+                       ^
+Runtime error in 'eq': Incompatible sequences
+
+`);
+});
+
+test("different presentations cannot silently compare or embed by order alone", () => {
+  const out = run(`P<x> := PolynomialRing(GF(3)); F<w> := ext<GF(3)|x^2+1>; K<z> := GF(9);
+K ne F; w in K; z in F; w eq z; w+z;
+IsSubfield(F,K); Degree(K,F); Generator(F,K); Embed(F,K);
+[F|] cat [K|]; [w,z]; w in {z};
+[F|] eq [K|]; [w] ne [z,z]; [<1,w>] eq [<2,z>];
+M := KMatrixSpace(F,2,2); A := Matrix(F,2,2,[1,0,0,1]);
+M ne Parent(A); A in KMatrixSpace(K,2,2);
+<F eq F, K eq GF(9), w in F, GF(3)!1 in F, M eq KMatrixSpace(F,2,2)>;
+`).replace(/\s+/g, " ");
+  assert.ok(out.includes("Runtime error in 'ne': Arguments have no covering field"), out);
+  assert.ok(out.includes("Runtime error in 'ne': Bad argument types Argument types given: ModMatFld, AlgMat[FldFin]"), out);
+  assert.equal(out.match(/membership between these field presentations is not supported yet/g)?.length, 3, out);
+  for (const op of ["eq", "+", "IsSubfield", "Degree", "Generator", "Embed", "cat", "[ ... ]", "!"]) {
+    const name = op === "[ ... ]" ? op : `'${op}'`;
+    assert.ok(out.includes(`Runtime error in ${name}:`) && out.split(`Runtime error in ${name}:`)[1].split(">>")[0].includes(
+      "between these field presentations is not supported yet"), out);
+  }
+  assert.equal(out.match(/Incompatible sequences/g)?.length, 3, out);
+  assert.ok(out.endsWith("<true, true, true, true, true> "), out);
+});
+
+test("unsupported collection comparisons still refuse, even for equal prime-field entries", () => {
+  const out = run(`P<x> := PolynomialRing(GF(3)); F<w> := ext<GF(3)|x^2+1>; K<z> := GF(9);
+[{w^2}] eq [{z^4}];
 {*w^2*} meet {*z^4*};
 [VectorSpace(F,2).1] eq [KSpace(K,2).1];
-[Matrix(F,1,1,[1])] eq [Matrix(K,1,1,[1])];
+Matrix(F,1,1,[1]) eq Matrix(K,1,1,[1]);
 Q<y> := PolynomialRing(F); R<t> := PolynomialRing(K);
 [y^2+1] eq [t^2+1];
 [w^2] eq [F!2]; [w] eq [w+1]; {*w,w*} eq {*w*};
 `).replace(/\s+/g, " ");
-  assert.equal(out.match(/between these field presentations is not supported yet/g)?.length, 5, out);
+  assert.equal(out.match(/between these field presentations is not supported yet/g)?.length, 2, out);
   for (const kind of ["vectors", "matrices", "polynomials"]) {
     assert.ok(out.includes(`comparison of ${kind} over two finite fields`), out);
   }

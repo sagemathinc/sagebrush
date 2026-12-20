@@ -4929,8 +4929,54 @@ def _resolved(x):
     return c.value if isinstance(c, _Cell) and c.value is not None else x
 
 
+def _ff_clash(F, K):
+    """Distinct presentations of the same order have no implicit identification."""
+    return F is not K and F.q == K.q and (F.explicit or K.explicit)
+
+
+def _ff_universe_clash(a, b):
+    """Check the fields before a length or an earlier tuple entry decides equality.
+    A sequence or multiset has one universe, a tuple one per coordinate."""
+    def witness(s):
+        u = _fixed_universe(s)
+        if isinstance(u, _MFinField):
+            return u
+        if isinstance(u, _MPairUniverse):
+            return u.ring
+        w = _universe(s)
+        return w[1] if w else None
+
+    def field(x):
+        if _is_ff(x):
+            return _ffwrap(x.parent())
+        if isinstance(x, _MFFMat):
+            return x.F
+        return x if isinstance(x, _MFinField) else None
+
+    stack = [iter([(witness(a), witness(b))])]
+    seen = set()
+    while stack:
+        pair = next(stack[-1], None)
+        if pair is None:
+            stack.pop()
+            continue
+        x, y = pair
+        if isinstance(x, MTuple) and isinstance(y, MTuple):
+            key = (id(x), id(y))
+            if key not in seen:
+                seen.add(key)
+                stack.append(zip(x, y))
+        else:
+            F, K = field(x), field(y)
+            if F is not None and K is not None and _ff_clash(F, K):
+                return True
+    return False
+
+
 def _eq(a, b, pos=None, op="eq"):
     a, b = _resolved(a), _resolved(b)
+    if isinstance(a, _MFinField) and isinstance(b, _MFinField) and _ff_clash(a, b):
+        raise _FFRefusal("Arguments have no covering field", "'%s'" % op, True, pos)
     for x, y in ((a, b), (b, a)):
         if isinstance(x, _MCoeffPolyRing):
             if isinstance(y, _MCoeffPolyRing):
@@ -5014,6 +5060,9 @@ def _eq(a, b, pos=None, op="eq"):
         if len(a) != len(b) or any(_eq_kind(x) != _eq_kind(y) for x, y in zip(a, b)):
             raise MagmaError("Arguments are not compatible\nArgument types given: Tup, Tup", "'%s'" % op, True, pos)
         return all(_eq(x, y) for x, y in zip(a, b))
+    if ka in ("seq", "mset") and not isinstance(a, MRange) and not isinstance(b, MRange) and _ff_universe_clash(a, b):
+        msg = "Incompatible sequences" if ka == "seq" else "Arguments 1 and 2 have incompatible universes"
+        raise _FFRefusal(msg, "'%s'" % op, True, pos)
     if ka == "seq":
         if len(a) and len(b):
             d, e = _desc(a[0]), _desc(b[0])
@@ -5917,6 +5966,8 @@ def _cat_field(a, b, pos, old=0):
     if rational or len({F.p for F in fields}) > 1:
         raise MagmaError("Incompatible sequences", "'cat'", True, pos)
     U = max(fields, key=lambda F: F.n)
+    for F in fields:
+        _check_ff_presentation(F, U, "cat")
     if any(U.n % F.n for F in fields):
         n = 1
         for F in fields:
@@ -6181,6 +6232,8 @@ def _gen(R, i, pos=None):
 
 def _coerce(R, x, pos=None):
     try:
+        if isinstance(R, _MFFMatSpace) and R.m != R.n and isinstance(x, (MSeq, MRange)):
+            return _ffm_matrix(R.F, (R.m, R.n, x))
         if isinstance(R, _MFFMatSpace) and R.m == R.n and _int(x):
             return _matrix_coerce(R, x)
         if isinstance(R, _MATRIX_SPACES) and isinstance(x, (_smat.Matrix, _MFFMat)):
@@ -7841,7 +7894,7 @@ def _ext_type(x):
         return "FldFunRat[%s]" % ("FldRat" if g is _QQ else "RngInt" if g is _ZZ else "FldFin")
     if isinstance(x, _MFunRatElt):
         return "FldFunRatUElt[%s]" % ("RngInt" if x.F._ground is _ZZ else "FldRat" if x.F._ground is _QQ else "FldFin")
-    if isinstance(x, (_MFFMat, _MFFVec)):
+    if isinstance(x, (_MFFMat, _MFFVec)) or (isinstance(x, _MFFMatSpace) and x.algebra):
         return "%s[FldFin]" % _type_name(x)
     if isinstance(x, _MVector):
         return "%s[%s]" % (_type_name(x), _ring_cat(x._base))
@@ -8894,6 +8947,7 @@ def Degree(f, sub=None):
     if sub is not None:
         if not isinstance(f, _MFinField) or not isinstance(sub, _MFinField):
             raise _fferr("Degree with these arguments is not supported yet", "Degree")
+        _check_ff_presentation(sub, f, "Degree")
         if not _ffsub.is_subfield(sub.K, f.K):
             raise _fferr("Argument 2 is not a subfield of argument 1", "Degree")
         return f.n // sub.n
@@ -11150,8 +11204,10 @@ def Generator(F, sub=None):
     with sub, a subfield of F (Magma's error otherwise), the same."""
     if not isinstance(F, _MFinField) or (sub is not None and not isinstance(sub, _MFinField)):
         raise _fferr("Generator of this argument is not supported yet", "Generator")
-    if sub is not None and not _ffsub.is_subfield(sub.K, F.K):
-        raise _fferr("Argument 2 is not a subfield of argument 1", "Generator")
+    if sub is not None:
+        _check_ff_presentation(sub, F, "Generator")
+        if not _ffsub.is_subfield(sub.K, F.K):
+            raise _fferr("Argument 2 is not a subfield of argument 1", "Generator")
     F._require_basis("'Generator'")
     return F.K(1) if F.n == 1 else F.K.gen()
 
@@ -11184,8 +11240,15 @@ def DefiningPolynomial(F, sub=None):
     return _ff_relative("MinimalPolynomial", F.K.gen(), sub, "DefiningPolynomial")
 
 
+def _check_ff_presentation(F, K, name):
+    if _ff_clash(F, K):
+        what = "membership" if name == "in" else name
+        raise _ff_refuse(what, F, K, "'%s'" % name, None if name in ("in", "cat") else _call_pos(name))()
+
+
 def IsSubfield(F, K):
     if isinstance(F, _MFinField) and isinstance(K, _MFinField):
+        _check_ff_presentation(F, K, "IsSubfield")
         return _ffsub.is_subfield(F.K, K.K)
     raise _fferr("IsSubfield of these arguments is not supported yet", "IsSubfield")
 
@@ -11195,6 +11258,7 @@ def Embed(F, K, x=None):
     already embedded (Conway-compatibly), so Magma's checks only."""
     if not (isinstance(F, _MFinField) and isinstance(K, _MFinField)):
         raise _fferr("Embed of these arguments is not supported yet", "Embed")
+    _check_ff_presentation(F, K, "Embed")
     if F.p != K.p:
         raise _fferr("Arguments 1 and 2 have different characteristics", "Embed")
     if K.n % F.n:
@@ -12000,6 +12064,7 @@ class _MFinField:
                 return True
             if Kx.p != self.p:
                 raise MagmaError("Arguments have no covering structure", "'in'")
+            _check_ff_presentation(Kx, self, "in")
             if Kx.n == 1 or self.n % Kx.n == 0:
                 return True  # (x's field lies in F)
             if self.n == 1:
@@ -14624,7 +14689,7 @@ class _MFFMatSpace:
     def _magma_eq(self, o, op):
         if isinstance(o, _MFFMatSpace):
             if o.F is self.F:
-                return (o.m, o.n, o.algebra) == (self.m, self.n, self.algebra)
+                return (o.m, o.n) == (self.m, self.n)
             if o.F.p != self.F.p and self.algebra and o.algebra:
                 raise MagmaError("Arguments are not compatible\nArgument types given: AlgMat[FldFin], AlgMat[FldFin]", "'%s'" % op, True)
             raise _FFRefusal("comparison of matrix spaces over two finite fields is not supported yet", "'%s'" % op, True)
@@ -14654,6 +14719,10 @@ def _matrix_scalar(base, m, n, x):
 
 
 def _matrix_contains(x, s, pos):
+    if isinstance(s, _MFFMatSpace) and isinstance(x, _MFFMat):
+        _check_ff_presentation(x.F, s.F, "in")
+        if x.F is s.F and (x.nrows(), x.ncols()) == (s.m, s.n):
+            return True
     base, m, n = _matrix_space_data(s)
     if _matrix_scalar(base, m, n, x) is not None:
         return True
@@ -14753,6 +14822,11 @@ def _cells(F, entries):
     finite field print them: that of the field's widest element, whatever
     the entries (checked against Magma 2.18: GF(101)'s [  1   2], p - 1
     having 3 digits; GF(9)'s [  1   w], w^7 having 3 characters)."""
+    if F.explicit:
+        # Power-basis polynomials are aligned to the widest entry present.
+        cells = [_ff_str(c) for c in entries]
+        width = max((len(c) for c in cells), default=0)
+        return [c.rjust(width) for c in cells]
     w = len(str(F.p - 1))
     if F.n > 1:
         w = max(w, len("%s^%d" % (F._gen_name(), F.q - 2)))
@@ -14770,6 +14844,8 @@ class _MFFVec:
         self.F, self.v = F, list(v)
 
     def __repr__(self):
+        if not self.v:
+            return "Matrix with 1 row and 0 columns"
         return "(" + " ".join(_cells(self.F, self.v)) + ")"
 
     def _magma_index(self, i):
@@ -15324,6 +15400,8 @@ def _ffmat_eq(a, b, op, pos):
     spaces = (_MFFMatSpace, _MFFVecSpace)
     if isinstance(a, spaces) or isinstance(b, spaces):
         x, y = (a, b) if isinstance(a, spaces) else (b, a)
+        if isinstance(a, _MFFMatSpace) and isinstance(b, _MFFMatSpace) and a.algebra != b.algebra:
+            raise _bad_types(op, (a, b), pos)
         return x._magma_eq(y, op)
     if isinstance(a, _MFFVec) and isinstance(b, _MFFVec):
         if a.F is not b.F:
