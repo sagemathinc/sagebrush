@@ -129,3 +129,12 @@ result("normal sample", stats.shapiro(stats.norm.rvs(loc=5, scale=3, size=100, r
 ks("shifted", stats.ks_1samp(stats.norm.rvs(size=100, loc=.5, random_state=rng), stats.norm.cdf,
                             alternative="less"))
 ks("unequal", stats.ks_2samp(rng.normal(size=105), rng.normal(size=95)))
+
+# The weight correction starts at six, the p-value approximation at twelve.
+for n in (5, 6, 7, 11, 12):
+    result("shapiro n=%d" % n, stats.shapiro(list(range(n))))
+for n in (31, 32, 50, 64):
+    result("shapiro float32 n=%d" % n, stats.shapiro(np.arange(n, dtype=np.float32)), 3e-6)
+fit = stats.anderson([1, 1, 1]).fit_result
+print("degenerate nllf", fit.nllf(), fit.nllf((1, -1)))
+check("override scale", fit.nllf((0, 1)), 2e-14)

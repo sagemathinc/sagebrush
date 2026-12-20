@@ -591,8 +591,8 @@ def _alt_p(st_dist, stat, alternative, *args):
 def _blas_dot(a, b):
     """a . b of two 1-d arrays of one floating type, as NumPy's dot and vecdot: OpenBLAS's ?dot where both strides
     are positive, NumPy's own loop (a plain sum in the type) where one is 0.  Contiguous: float32 below 32 elements
-    each product rounded to float32 and summed in float64 (sdot), float64 below 16 a plain sum in order; from there
-    OpenBLAS's kernel lanes, whose order differs between machines: here the correctly rounded sum of the exact
+    each product rounded to float32 and summed in float64 (sdot), larger float32 in Haswell order. Float64 below
+    16 a plain sum in order; from there OpenBLAS's kernel lanes: here the correctly rounded sum of the exact
     products, which a near-perfect fit's 1 - r^2 needs (an overflow or an infinity of each sign: the plain sum's inf
     or nan).  Strided: float64 as ddot's loop, products in fours summed in two accumulators; float32 a plain sum in
     float32 (sdot's below 4 elements)"""
@@ -616,9 +616,20 @@ def _blas_dot(a, b):
         for v in p:
             acc = f(acc + f(v))
         return acc
-    if f is np.float32 and n < 32:
+    if f is np.float32:
+        # NumPy 2.5.1 vecdot, Haswell sdot: four eight-lane accumulators,
+        # then fold each register in half before combining the four.
+        k = n & -32
         acc = 0.0
-        for v in (a * b).tolist():
+        if k:
+            lanes = np.zeros(32, dtype=np.float32)
+            for i in range(0, k, 32):
+                lanes[:] = a[i:i+32].astype(float)*b[i:i+32] + lanes
+            p = lanes.reshape(4, 8)
+            p = p[:, :4] + p[:, 4:]
+            s = (p[0] + p[1]) + (p[2] + p[3])
+            acc = float((s[0] + s[1]) + (s[2] + s[3]))
+        for v in (a[k:] * b[k:]).tolist():
             acc += v
         return f(acc)
     if f is not np.float32 and n < 16:
@@ -2744,7 +2755,10 @@ class FitResult:
 
     def nllf(self, params=None, data=None):
         from scipy.stats import norm
-        return -np.sum(norm.logpdf(self._data if data is None else data, *(self.params if params is None else params)))
+        loc, scale = self.params if params is None else params
+        if not scale > 0:
+            return _INF
+        return -np.sum(norm.logpdf(self._data if data is None else data, loc, scale))
 
 
 def anderson(x, dist="norm", *, method=None):
