@@ -104,3 +104,4 @@ error(lambda: charpoly((1, 2)))
 for space in (K, F):
     error(lambda: space.basis()[:].__setitem__(0, [1, 2, 3]))
 print(Sequence([x, I, RR(1)]), Sequence([RR(1), I, x]), Sequence([RR(1), -I]).universe())
+print(N(log2 - log(2)), N(log(2) - log2, 120))

@@ -105,3 +105,4 @@ error(lambda: charpoly((_sage_const_1 , _sage_const_2 )))
 for space in (K, F):
     error(lambda: space.basis()[:].__setitem__(_sage_const_0 , [_sage_const_1 , _sage_const_2 , _sage_const_3 ]))
 print(Sequence([x, I, RR(_sage_const_1 )]), Sequence([RR(_sage_const_1 ), I, x]), Sequence([RR(_sage_const_1 ), -I]).universe())
+print(N(log2 - log(_sage_const_2 )), N(log(_sage_const_2 ) - log2, _sage_const_120 ))
