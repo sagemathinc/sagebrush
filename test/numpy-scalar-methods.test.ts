@@ -16,7 +16,7 @@ test("NumPy scalars' ndarray methods are NumPy's", () => {
 
 // (the TESTS review of #4210: the refusals pinned, each by its exact error. NumPy
 // answers all of these (initial=, where=, out=, positional out, a complex
-// dtype, keepdims=1, np.bool_'s round in float16, a complex prod, a value or
+// dtype, keepdims=1, np.bool_'s round in float16, a value or
 // handler call under errstate 'call'); Sagebrush refuses by name instead of
 // answering differently. Under over='call' a silent inf would be wrong:
 // NumPy calls the handler, or raises NameError with none registered)
@@ -24,7 +24,6 @@ const REFUSALS = `
 import numpy as np
 z = np.zeros(())
 rows = [
-    ("sum initial", lambda: np.int64(5).sum(initial=1)),
     ("sum where", lambda: np.int64(5).sum(where=False)),
     ("sum out", lambda: np.float64(5).sum(out=z)),
     ("sum positional out", lambda: np.int64(5).sum(None, None, z)),
@@ -48,8 +47,6 @@ rows = [
     ("complex dtype", lambda: np.float64(2).sum(dtype=np.complex128)),
     ("complex dtype positional", lambda: np.float32(2).mean(None, "complex64")),
     ("bool round", lambda: np.bool_(True).round()),
-    ("complex128 prod", lambda: np.complex128(1 + 2j).prod()),
-    ("complex64 prod", lambda: np.complex64(1 + 2j).prod()),
 ]
 for label, f in rows:
     try:
@@ -69,9 +66,8 @@ for mode in ["raise", "call"]:
 const NIE = (s: string) => "NotImplementedError: numpy: " + s;
 const UNDER = (s: string) => NIE(s + " under np.errstate(...='raise') or 'call' is not supported yet");
 const ABSENT = (t: string, m: string) => `AttributeError: '${t}' object has no attribute '${m}': numpy.${t}.${m} is not in Sagebrush yet (to find what is: sagebrush --search ${m} --mode python, or the search box)`;
-test("NumPy scalars' methods refuse initial=, where=, out= and the rest by name", () => {
+test("NumPy scalars' methods refuse unsupported arguments and error modes by name", () => {
   const want = [
-    ["sum initial", NIE("int64.sum() with initial= is not supported yet")],
     ["sum where", NIE("int64.sum() with where= is not supported yet")],
     ["sum out", NIE("float64.sum() with out= is not supported yet")],
     ["sum positional out", NIE("int64.sum() with these arguments is not supported yet")],
@@ -95,8 +91,6 @@ test("NumPy scalars' methods refuse initial=, where=, out= and the rest by name"
     ["complex dtype", NIE("float64.sum() with a complex dtype is not supported yet")],
     ["complex dtype positional", NIE("float32.mean() with a complex dtype is not supported yet")],
     ["bool round", ABSENT("bool", "round")],
-    ["complex128 prod", ABSENT("complex128", "prod")],
-    ["complex64 prod", ABSENT("complex64", "prod")],
     ["raise sum f32 overflow", UNDER("float64.sum()")],
     ["raise ordinary sum", UNDER("int64.sum()")],
     ["raise round", UNDER("float64.round()")],

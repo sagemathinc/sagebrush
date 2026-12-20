@@ -48,31 +48,6 @@
       "reason": "Required scalar method argument is not supported: generic.astype() got an unexpected keyword argument 'copy'",
       "work_item": "numpy/scalar-methods/scalar-astype-copy-keyword-negative-zero"
     },
-    "NP251-C3-boxing-005": {
-      "area": "numpy",
-      "issue": 4153,
-      "kind": "behavior-gap",
-      "observed": {
-        "id": "NP251-C3-boxing-005",
-        "value": {
-          "dtype": "int64",
-          "kind": "numpy-scalar",
-          "ndim": 0,
-          "shape": [],
-          "type": {
-            "module": "numpy",
-            "name": "int64"
-          },
-          "value": {
-            "kind": "int",
-            "value": "17"
-          }
-        },
-        "warnings": []
-      },
-      "reason": "Original scalar/0-d container boxing differs, despite identical encoded numeric value. Retain the returned NumPy scalar versus 0-d ndarray distinction.",
-      "work_item": "numpy/scalar-methods/zero-d-ellipsis-indexing-retains-array"
-    },
     "NP251-C3-item-005": {
       "area": "numpy",
       "issue": 4153,
@@ -121,31 +96,6 @@
       "reason": "Required scalar method argument is not supported: numpy: int64.max() with where=, initial= is not supported yet",
       "work_item": "numpy/scalar-methods/scalar-max-where-and-initial"
     },
-    "NP251-C3-promotion-003": {
-      "area": "numpy",
-      "issue": 4153,
-      "kind": "behavior-gap",
-      "observed": {
-        "id": "NP251-C3-promotion-003",
-        "value": {
-          "dtype": "float64",
-          "kind": "ndarray",
-          "ndim": 0,
-          "shape": [],
-          "type": {
-            "module": "numpy",
-            "name": "ndarray"
-          },
-          "value": {
-            "bits": "401e000000000000",
-            "kind": "float64"
-          }
-        },
-        "warnings": []
-      },
-      "reason": "Original scalar/0-d container boxing differs, despite identical encoded numeric value. Retain the returned NumPy scalar versus 0-d ndarray distinction.",
-      "work_item": "numpy/scalar-methods/zero-d-plus-NumPy-float64-boxing"
-    },
     "NP251-C3-promotion-004": {
       "area": "numpy",
       "issue": 4153,
@@ -186,22 +136,6 @@
       },
       "reason": "Required scalar method argument is not supported: numpy: float64.round() with out= is not supported yet",
       "work_item": "numpy/scalar-methods/scalar-round-out-return-boxing"
-    },
-    "NP251-C3-sum-005": {
-      "area": "numpy",
-      "issue": 4153,
-      "kind": "capability-gap",
-      "observed": {
-        "error": {
-          "class": "NotImplementedError",
-          "message": "numpy: int64.sum() with initial= is not supported yet",
-          "phase": "expression"
-        },
-        "id": "NP251-C3-sum-005",
-        "warnings": []
-      },
-      "reason": "Required scalar method argument is not supported: numpy: int64.sum() with initial= is not supported yet",
-      "work_item": "numpy/scalar-methods/scalar-sum-initial"
     },
     "NP251-C3-sum-006": {
       "area": "numpy",
