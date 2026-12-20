@@ -212,7 +212,10 @@ def needs_mask(lc):
     try:
         lc.get_array()
     except NotImplementedError as exc:
-        return str(exc) == "LineCollection.get_array() with masked values needs numpy.ma, which Sagebrush does not have"
+        return str(exc) == (
+            "LineCollection.get_array() is not supported for masked or non-finite input values "
+            "because Sagebrush lacks numpy.ma. set_array(), drawing, get_colors(), colorbars "
+            "and set_clim() still work.")
     return False
 
 

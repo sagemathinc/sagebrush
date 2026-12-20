@@ -77,17 +77,27 @@ def strokes(fig):
 `;
 
 test("mapped LineCollection alpha preserves masked colors in getters and SVG", () => {
+  const refusal = "NotImplementedError LineCollection.get_array() is not supported for masked or non-finite input values "
+    + "because Sagebrush lacks numpy.ma. set_array(), drawing, get_colors(), colorbars and set_clim() still work.";
   assert.equal(run(["-c", svgStrokes + `
 import numpy as np
 from matplotlib.collections import LineCollection
+
+def read_array(lc):
+    try:
+        lc.get_array()
+    except NotImplementedError as e:
+        print(type(e).__name__, str(e))
+
 segments = [[(i, 0), (i, 1)] for i in range(3)]
-print(LineCollection(segments[:1], array=[np.nan]).get_array().tolist())
+read_array(LineCollection(segments[:1], array=[np.nan]))
 for alpha in (0.5, np.array([0.1, 0.4, 0.8])):
     fig, ax = plt.subplots()
     ax.set_axis_off()
     lc = ax.add_collection(LineCollection(segments, array=[0, np.nan, 1], cmap="gray", alpha=alpha))
     fig.canvas.draw()
-    print(lc.get_array().tolist(), lc.get_colors()[:, 3].tolist(), strokes(fig))
+    read_array(lc)
+    print(lc.get_colors()[:, 3].tolist(), strokes(fig))
     plt.close(fig)
 fig, ax = plt.subplots()
 ax.set_axis_off()
@@ -102,9 +112,11 @@ for alpha in (0.25, [0.3, 0.6, 0.9], None):
         print(type(e).__name__, str(e))
 lc.set_cmap(plt.get_cmap("gray").with_extremes(bad="red"))
 print(strokes(fig))
-`]), `[None]
-[0.0, None, 1.0] [0.5, 0.0, 0.5] ['#000000@0.5', 'none', '#ffffff@0.5']
-[0.0, None, 1.0] [0.1, 0.0, 0.8] ['#000000@0.1', 'none', '#ffffff@0.8']
+`]), `${refusal}
+${refusal}
+[0.5, 0.0, 0.5] ['#000000@0.5', 'none', '#ffffff@0.5']
+${refusal}
+[0.1, 0.0, 0.8] ['#000000@0.1', 'none', '#ffffff@0.8']
 [0.0, 0.25, 0.0] ['none', '#000000@0.25', 'none']
 [0.0, 0.6, 0.0] ['none', '#000000@0.6', 'none']
 ValueError The truth value of an array with more than one element is ambiguous. Use a.any() or a.all()

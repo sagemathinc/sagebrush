@@ -102,8 +102,10 @@ class LineCollection(_LineCollection):
     def get_array(self):
         values = getattr(self, "_values", None)
         if values is not None and self._mask.any():
-            raise NotImplementedError("LineCollection.get_array() with masked values needs numpy.ma, "
-                                      "which Sagebrush does not have")
+            raise NotImplementedError(
+                "LineCollection.get_array() is not supported for masked or non-finite input values "
+                "because Sagebrush lacks numpy.ma. set_array(), drawing, get_colors(), colorbars "
+                "and set_clim() still work.")
         return values
 
     def get_segments(self):
