@@ -54,7 +54,7 @@ __all__ = [
     "AlternatingSignMatrices", "oeis", "view",
     "attrcall", "Arrangements", "cartesian_product",
     "FiniteEnumeratedSet", "Family", "DisjointUnionEnumeratedSets", "IntegerRange", "NonNegativeIntegers",
-    "Partition", "Partitions", "Compositions", "Set", "Subsets", "Combinations", "Permutation", "Permutations", "Poset", "Posets",
+    "Partition", "Partitions", "Composition", "Compositions", "Set", "Subsets", "Combinations", "Permutation", "Permutations", "Poset", "Posets",
     "number_of_partitions", "stirling_number1", "stirling_number2", "bell_number", "tmp_filename", "tmp_dir", "isqrt", "sqrt", "srange", "xsrange", "prod", "continued_fraction",
     "numerator", "denominator", "valuation", "digits", "n", "N", "pi", "e",
     # the language: [a..b], 1.5, f(x) = ...

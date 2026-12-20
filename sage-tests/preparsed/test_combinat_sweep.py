@@ -1,0 +1,109 @@
+# Generated from ../test_combinat_sweep.sage by Sage's preparser (run_cpython.py --regen).
+_sage_const_0 = Integer(0); _sage_const_11 = Integer(11); _sage_const_1 = Integer(1); _sage_const_3 = Integer(3); _sage_const_5 = Integer(5); _sage_const_7 = Integer(7); _sage_const_6 = Integer(6); _sage_const_8 = Integer(8); _sage_const_2 = Integer(2); _sage_const_4 = Integer(4); _sage_const_10 = Integer(10); _sage_const_9 = Integer(9)# Sage 10.10. Exercise both direct constructors and elements from families.
+import sys
+sys.tracebacklimit = int(_sage_const_0 )
+
+
+def row(f):
+    try:
+        print(f())
+    except Exception as e:
+        print(type(e).__name__)
+
+
+def family(F):
+    return F.list(), F.cardinality()
+
+
+row(lambda: Partitions(_sage_const_11 , parts_in=[_sage_const_1 , _sage_const_3 , _sage_const_5 ]).cardinality())
+row(lambda: family(Partitions(_sage_const_7 , parts_in=[_sage_const_5 , _sage_const_1 , _sage_const_3 , _sage_const_3 ])))
+row(lambda: family(Partitions(_sage_const_0 , parts_in=[])))
+row(lambda: family(Partitions(_sage_const_6 , parts_in=[])))
+row(lambda: family(Partitions(_sage_const_8 , parts_in=[_sage_const_2 , _sage_const_3 ])))
+row(lambda: ([_sage_const_4 , _sage_const_2 ] in Partitions(_sage_const_6 , parts_in=[_sage_const_2 , _sage_const_3 ]), [_sage_const_3 , _sage_const_3 ] in Partitions(_sage_const_6 , parts_in=[_sage_const_2 , _sage_const_3 ])))
+row(lambda: Partitions(_sage_const_7 , parts_in=[_sage_const_1 , _sage_const_3 ], length=_sage_const_3 ))
+row(lambda: Partitions(_sage_const_10 , max_slope=-_sage_const_1 ).cardinality())
+row(lambda: family(Partitions(_sage_const_8 , max_slope=-_sage_const_2 )))
+row(lambda: Partitions(_sage_const_8 ).last())
+row(lambda: (Partitions(_sage_const_0 ).last(), Partitions(_sage_const_7 , length=_sage_const_3 ).last(), Partitions(_sage_const_8 , max_slope=-_sage_const_1 ).last()))
+row(lambda: (Partitions(_sage_const_6 , parts_in=[_sage_const_2 , _sage_const_3 ]).last(), Partitions(_sage_const_7 , parts_in=[_sage_const_2 ]).last()))
+row(lambda: Partitions(_sage_const_7 , length=_sage_const_9 ).last())
+row(lambda: Partitions(_sage_const_5 , min_part=_sage_const_6 ).last())
+
+
+def diagram(p):
+    return (p.size(), p.length(), p.sign(), p.conjugate(), p.frobenius_coordinates(),
+            p.cells(), p.corners(), p.arm_lengths(), p.leg_lengths(), p.hooks(),
+            p.to_exp(), p.centralizer_size())
+
+
+p = Partition([_sage_const_5 , _sage_const_3 , _sage_const_2 , _sage_const_2 ])
+row(lambda: p.hook_length(_sage_const_1 , _sage_const_1 ))
+row(lambda: p.hooks())
+row(lambda: p.corners())
+row(lambda: p.to_exp())
+row(lambda: p.dominates([_sage_const_4 , _sage_const_4 , _sage_const_2 , _sage_const_2 ]))
+row(lambda: p.centralizer_size())
+row(lambda: p.arm_length(_sage_const_0 , _sage_const_2 ))
+row(lambda: diagram(Partition([])))
+row(lambda: diagram(Partition([_sage_const_4 , _sage_const_2 , _sage_const_2 ])))
+row(lambda: diagram(Partitions(_sage_const_4 ).last()))
+row(lambda: (p.arm_lengths(True), p.leg_lengths(True), p.hook_lengths(), p.frobenius_coordinates()))
+row(lambda: [(p.arm_length(i, j), p.leg_length(i, j), p.hook_length(i, j),
+              p.content(i, j), p.upper_hook(i, j, _sage_const_2 ), p.lower_hook(i, j, _sage_const_2 )) for i, j in p.cells()])
+row(lambda: (p.content(_sage_const_1 , _sage_const_2 , [_sage_const_3 ]), p.content(_sage_const_5 , _sage_const_0 ), p.upper_hook(_sage_const_1 , _sage_const_1 , _sage_const_3 /_sage_const_2 )))
+row(lambda: p.arm_length(_sage_const_1 , _sage_const_3 ))
+row(lambda: p.leg_length(_sage_const_4 , _sage_const_1 ))
+row(lambda: p.hook_length(_sage_const_2 , _sage_const_2 ))
+row(lambda: (p.to_exp(_sage_const_3 ), p.to_exp(k=_sage_const_7 ), Partition([]).to_exp(_sage_const_2 )))
+row(lambda: [p.dominates(q) for q in ([], [_sage_const_6 ], [_sage_const_4 , _sage_const_4 , _sage_const_3 ], [_sage_const_4 , _sage_const_4 , _sage_const_2 , _sage_const_1 , _sage_const_1 ], [_sage_const_5 , _sage_const_3 , _sage_const_2 , _sage_const_2 , _sage_const_1 ], p)])
+row(lambda: (p.centralizer_size(t=_sage_const_2 ), p.centralizer_size(_sage_const_2 , _sage_const_3 ), Partition([_sage_const_3 , _sage_const_3 , _sage_const_3 , _sage_const_1 ]).centralizer_size()))
+row(lambda: [(q, q.is_core(_sage_const_2 ), q.core(_sage_const_2 ), q.quotient(_sage_const_2 )) for q in Partitions(_sage_const_5 )])
+row(lambda: [(p.is_core(k), p.core(k), p.quotient(k)) for k in range(_sage_const_1 , _sage_const_7 )])
+row(lambda: (Partition([]).quotient(_sage_const_3 ), Partition([_sage_const_3 , _sage_const_2 , _sage_const_1 ]).is_core(_sage_const_2 ), Partition([_sage_const_3 , _sage_const_2 , _sage_const_1 ]).quotient(_sage_const_3 )))
+row(lambda: p.quotient(_sage_const_0 ))
+
+row(lambda: family(Compositions(_sage_const_5 , length=_sage_const_2 )))
+row(lambda: family(Compositions(_sage_const_7 , min_part=_sage_const_2 )))
+row(lambda: Compositions(_sage_const_10 , max_part=_sage_const_3 ).cardinality())
+row(lambda: family(Compositions(_sage_const_5 , max_part=_sage_const_2 )))
+row(lambda: family(Compositions(_sage_const_8 , length=_sage_const_3 , min_part=_sage_const_2 , max_part=_sage_const_4 )))
+row(lambda: family(Compositions(_sage_const_0 , length=_sage_const_0 )))
+row(lambda: family(Compositions(_sage_const_4 , length=_sage_const_5 )))
+row(lambda: Composition([_sage_const_2 , _sage_const_3 , _sage_const_1 ]).to_subset())
+row(lambda: Composition([_sage_const_1 , _sage_const_3 , _sage_const_2 ]).reversed())
+row(lambda: Composition([_sage_const_2 , _sage_const_1 , _sage_const_4 ]).conjugate())
+row(lambda: Composition([-_sage_const_1 , _sage_const_2 ]))
+row(lambda: Composition([_sage_const_0 , _sage_const_2 , _sage_const_0 ]).to_subset())
+row(lambda: [(c, c.descents(), c.peaks(), c.conjugate()) for c in Compositions(_sage_const_4 )])
+row(lambda: [c.peaks() for c in Compositions(_sage_const_5 , length=_sage_const_2 )])
+row(lambda: Compositions(_sage_const_5 ).unrank(_sage_const_5 ).reversed().to_subset())
+
+
+def refinements(c):
+    return c.finer().list(), c.finer().cardinality(), list(c.fatter()), c.fatter().cardinality()
+
+
+c = Composition([_sage_const_2 , _sage_const_3 , _sage_const_1 ])
+row(lambda: (c.size(), c.partial_sums(), c.partial_sums(False), c.to_subset(True), c.descents(True), c.peaks()))
+row(lambda: (c.complement(), c.reversed(), c.conjugate(), c.conjugate().conjugate()))
+row(lambda: [c.is_finer(x) for x in ([_sage_const_6 ], [_sage_const_5 , _sage_const_1 ], [_sage_const_3 , _sage_const_3 ], [_sage_const_2 , _sage_const_3 , _sage_const_1 ], [_sage_const_2 , _sage_const_1 , _sage_const_2 , _sage_const_1 ])])
+row(lambda: c.is_finer([_sage_const_4 ]))
+row(lambda: (c.refinement_splitting([_sage_const_5 , _sage_const_1 ]), c.refinement_splitting_lengths([_sage_const_2 , _sage_const_4 ])))
+row(lambda: c.refinement_splitting([_sage_const_3 , _sage_const_3 ]))
+row(lambda: c.refinement_splitting_lengths([_sage_const_2 ]))
+row(lambda: (c.fatten([_sage_const_2 , _sage_const_1 ]), c.fatten([_sage_const_1 , _sage_const_2 ]), c.fatten([_sage_const_1 ]), c.fatten([_sage_const_0 , _sage_const_3 ])))
+row(lambda: refinements(c))
+row(lambda: refinements(Composition([_sage_const_1 , _sage_const_2 ])))
+row(lambda: refinements(Composition([])))
+row(lambda: Composition([]).to_subset())
+row(lambda: Composition([]).descents())
+row(lambda: (Composition([]).conjugate(), Composition([]).peaks(), Composition([]).to_subset(True)))
+row(lambda: Permutations(_sage_const_4 ).unrank(_sage_const_11 ))
+row(lambda: (Partitions(_sage_const_3 , min_part=_sage_const_2 , length=_sage_const_0 ).last(), Partitions(_sage_const_3 , max_part=_sage_const_2 , length=_sage_const_4 ).last()))
+row(lambda: Partition([]).hook_length(_sage_const_0 , -_sage_const_1 ))
+row(lambda: Partition([]).hook_length(-_sage_const_1 , _sage_const_0 ))
+row(lambda: (p.leg_length(-_sage_const_1 , _sage_const_0 ), p.arm_length(_sage_const_0 , -_sage_const_1 ), p.hook_length(_sage_const_0 , -_sage_const_1 )))
+row(lambda: [Composition(x).conjugate() for x in ([_sage_const_0 , _sage_const_2 , _sage_const_0 ], [_sage_const_2 , _sage_const_0 , _sage_const_1 ], [_sage_const_0 , _sage_const_1 , _sage_const_3 ])])
+row(lambda: Composition([_sage_const_2 , _sage_const_1 ]).refinement_splitting([_sage_const_2 , _sage_const_0 , _sage_const_1 ]))
+row(lambda: (Partitions(_sage_const_5 , parts_in=[_sage_const_1 , _sage_const_2 ]).first(), Partitions(_sage_const_5 , parts_in=[_sage_const_2 ]).first()))

@@ -496,14 +496,175 @@ class Partition:
         return _Z(len(self._p))
 
     def conjugate(self):
-        return Partition([sum(1 for v in self._p if v > j) for j in range(self._p[0])] if self._p else [])
+        if not self._p:
+            return Partition([])
+        _admit_parts(self._p[0])
+        heights = []
+        for i in range(len(self._p) - 1, -1, -1):
+            heights.extend(_it.repeat(i + 1, self._p[i] - len(heights)))
+        return Partition(heights)
+
+    def cells(self):
+        _admit_parts(sum(self._p))
+        return [(_Z(i), _Z(j)) for i, row in enumerate(self._p) for j in range(row)]
+
+    def corners(self):
+        return [(_Z(i), _Z(row - 1)) for i, row in enumerate(self._p)
+                if i + 1 == len(self._p) or row > self._p[i + 1]]
+
+    def content(self, r, c, multicharge=(0,)):
+        return multicharge[0] + _Z(c - r)
+
+    def arm_length(self, i, j):
+        if i >= len(self._p) or j >= self._p[i]:
+            raise ValueError("the cell is not in the diagram")
+        return _Z(self._p[i] - j - 1)
+
+    def _height(self, j):
+        if not self._p or j >= self._p[0]:
+            raise IndexError("list index out of range")
+        if j < 0:
+            j += self._p[0]
+            if j < 0:
+                raise IndexError("list index out of range")
+        # The rows meeting this column form a prefix.
+        lo, hi = 0, len(self._p)
+        while lo < hi:
+            mid = (lo + hi) // 2
+            if self._p[mid] > j:
+                lo = mid + 1
+            else:
+                hi = mid
+        return lo
+
+    def leg_length(self, i, j):
+        if j >= (self._p[0] if self._p else 0):
+            raise ValueError("the cell is not in the diagram")
+        height = self._height(j)
+        if i >= height:
+            raise ValueError("the cell is not in the diagram")
+        return _Z(height - i - 1)
+
+    def arm_lengths(self, flat=False):
+        _admit_parts(sum(self._p))
+        rows = [[_Z(j) for j in range(row - 1, -1, -1)] for row in self._p]
+        return list(_it.chain.from_iterable(rows)) if flat else rows
+
+    def leg_lengths(self, flat=False):
+        _admit_parts(sum(self._p))
+        c = self.conjugate()._p
+        rows = [[_Z(c[j] - i - 1) for j in range(row)] for i, row in enumerate(self._p)]
+        return list(_it.chain.from_iterable(rows)) if flat else rows
+
+    def hook_length(self, i, j):
+        return self.leg_length(i, j) + self.arm_length(i, j) + 1
+
+    def upper_hook(self, i, j, alpha):
+        return alpha * (self._p[i] - j) + self._height(j) - i - 1
+
+    def lower_hook(self, i, j, alpha):
+        return alpha * (self._p[i] - j - 1) + self._height(j) - i
 
     def hook_lengths(self):
+        _admit_parts(sum(self._p))
         c = self.conjugate()._p
         return [[_Z(self._p[i] - j + c[j] - i - 1) for j in range(self._p[i])] for i in range(len(self._p))]
 
+    def hooks(self):
+        return sorted(_it.chain.from_iterable(self.hook_lengths()), reverse=True)
+
+    def frobenius_coordinates(self):
+        d = sum(row > i for i, row in enumerate(self._p))
+        arms = [_Z(self._p[i] - i - 1) for i in range(d)]
+        legs = []
+        height = len(self._p)
+        for i in range(d):
+            while self._p[height - 1] <= i:
+                height -= 1
+            legs.append(_Z(height - i - 1))
+        return arms, legs
+
+    def to_exp(self, k=0):
+        n = max(_int(k), self._p[0] if self._p else 0)
+        _admit_parts(n)
+        counts = [_Z(0)] * n
+        for part in self._p:
+            counts[part - 1] += 1
+        return counts
+
+    def dominates(self, p2):
+        excess = 0
+        for a, b in _it.zip_longest(self._p, p2, fillvalue=0):
+            excess += a - b
+            if excess < 0:
+                return False
+        return True
+
+    def sign(self):
+        return _Z((-1) ** (sum(self._p) - len(self._p)))
+
+    def centralizer_size(self, t=0, q=0):
+        z = _sa().Rational(1) if t or q else _Z(1)
+        for part, group in _it.groupby(self._p):
+            for multiplicity, _ in enumerate(group, 1):
+                z *= part * multiplicity
+                if t or q:
+                    z = z * (1 - q ** part) / (1 - t ** part)
+        return z
+
+    def _beta_numbers(self):
+        # Bead positions on the abacus, in decreasing order.
+        return [row + len(self._p) - i - 1 for i, row in enumerate(self._p)]
+
+    def is_core(self, k):
+        k = _int(k)
+        if k <= 0:
+            return True
+        beads = set(self._beta_numbers())
+        return all(b < k or b - k in beads for b in beads)
+
+    def core(self, length):
+        k = _int(length)
+        if not k:
+            raise ZeroDivisionError("Integer modulo by zero")
+        if k < 0:
+            return self
+        # Slide every bead as far down its residue class as possible.
+        positions = {}
+        packed = []
+        for b in self._beta_numbers():
+            r = b % k
+            pos = positions.get(r, r)
+            packed.append(pos)
+            positions[r] = pos + k
+        packed.sort(reverse=True)
+        return Partition(b - len(packed) + i + 1 for i, b in enumerate(packed))
+
+    def quotient(self, length):
+        k = _int(length)
+        if not k:
+            raise ZeroDivisionError("Integer modulo by zero")
+        if k < 0:
+            return []
+        if k == 1:
+            return self
+        _admit_parts(k)
+        runners = [[] for _ in range(k)]
+        # Each bead contributes the number of gaps below it on its runner.
+        # Rotate by the row count to agree with padding to a multiple of k.
+        for b in reversed(self._beta_numbers()):
+            runner = runners[(b - len(self._p)) % k]
+            runner.append(b // k - len(runner))
+        return tuple(Partition(reversed(runner)) for runner in runners)
+
     def to_list(self):
         return [_Z(v) for v in self._p]
+
+
+def _admit_parts(n):
+    # A short input can expand into a diagram or sequence of arbitrary size.
+    from _sage_enumerated import _admit_list
+    _admit_list(n)
 
 
 # (bytes of one level of an enumeration stack: the level's iterator and its
@@ -580,7 +741,7 @@ class _FiniteFamily:
         return self.unrank(random.randrange(int(self.cardinality())))
 
 
-def _integer_lists(n, minp, maxp, lo, hi, slope, floor=(), ceiling=()):
+def _integer_lists(n, minp, maxp, lo, hi, slope, floor=(), ceiling=(), allowed=None, reverse=False):
     """Nonnegative parts in decreasing lexicographic order. A partition has
     slope <= 0. A composition can start afresh at maxp after each part.
     Bound the next part using the number of slots still available. Keep
@@ -602,6 +763,11 @@ def _integer_lists(n, minp, maxp, lo, hi, slope, floor=(), ceiling=()):
             top = min(top, ceiling[depth])
         if slope is not None and slope <= 0:
             bottom = max(bottom, (remaining + slots - 1) // slots)
+        if allowed is not None:
+            choices = allowed if reverse else reversed(allowed)
+            return (v for v in choices if bottom <= v <= top)
+        if reverse:
+            return iter(range(bottom, top + 1))
         return iter(range(top, bottom - 1, -1))
 
     parts = []
@@ -627,7 +793,7 @@ def _constraints(bounds):
 
 
 class Partitions(_FiniteFamily):
-    """The partitions of n (keywords length, max_part, min_part, max_slope).
+    """The partitions of n (keywords length, max_part, min_part, max_slope or parts_in).
 
     EXAMPLES::
 
@@ -639,9 +805,18 @@ class Partitions(_FiniteFamily):
         ([[5, 1], [4, 2], [3, 3]], 190569292)
     """
 
-    def __init__(self, n, length=None, max_part=None, min_part=None, max_slope=None):
+    def __init__(self, n, length=None, max_part=None, min_part=None, max_slope=None, parts_in=None):
         self._bounds = {key: _int(v) for key, v in (("length", length), ("max_part", max_part),
                         ("min_part", min_part), ("max_slope", max_slope)) if v is not None}
+        self._allowed = None
+        if parts_in is not None:
+            if self._bounds:
+                raise ValueError("the parameters 'parts_in', 'starting', 'ending', 'regular' and "
+                                 "'restricted' cannot be combined with anything else")
+            self._allowed = tuple(sorted({_int(v) for v in parts_in}))
+            if self._allowed and self._allowed[0] <= 0:
+                raise ValueError("parts_in must contain positive integers")
+            self._bounds["parts_in"] = self._allowed
         self._slope = min(0, self._bounds.get("max_slope", 0))
         self._n = _nonneg(n)
         self._length = None if length is None else _nonneg(length, "length")
@@ -649,10 +824,12 @@ class Partitions(_FiniteFamily):
         min_part = 1 if min_part is None else _int(min_part)
         self._min = max(1, min_part)
         self._part_bounds = max_part is not None or min_part != 1
-        self._plain = length is None and not self._part_bounds and max_slope is None
+        self._plain = length is None and not self._part_bounds and max_slope is None and parts_in is None
 
     def __repr__(self):
         r = "Partitions of the integer %d" % self._n
+        if self._allowed is not None:
+            return r + " with parts in %s" % list(self._allowed)
         if "max_slope" in self._bounds:
             return r + " satisfying constraints " + _constraints(self._bounds)
         conds = []
@@ -664,9 +841,10 @@ class Partitions(_FiniteFamily):
             conds.append("whose parts are at least %d" % self._min)
         return r + (" satisfying constraints " + ", ".join(conds) if conds else "")
 
-    def _parts(self):
+    def _parts(self, reverse=False):
         lo, hi = (0, self._n) if self._length is None else (self._length, self._length)
-        return _integer_lists(self._n, self._min, self._max, lo, hi, self._slope)
+        return _integer_lists(self._n, self._min, self._max, lo, hi, self._slope,
+                              allowed=self._allowed, reverse=reverse)
 
     def __iter__(self):
         for p in self._parts():
@@ -678,6 +856,15 @@ class Partitions(_FiniteFamily):
     def cardinality(self):
         if self._plain:
             return number_of_partitions(self._n)
+        if self._allowed is not None:
+            if not self._allowed or self._allowed[0] > self._n:
+                return _Z(int(self._n == 0))
+            _admit_parts(self._n + 1)
+            counts = [1] + [0] * self._n
+            for part in self._allowed:
+                for n in range(part, self._n + 1):
+                    counts[n] += counts[n - part]
+            return _Z(counts[self._n])
         return _Z(sum(1 for _ in self._parts()))
 
     def __len__(self):
@@ -693,6 +880,7 @@ class Partitions(_FiniteFamily):
         except (ValueError, TypeError):
             return False
         return (sum(p._p) == self._n and (self._length is None or len(p._p) == self._length)
+                and (self._allowed is None or all(v in self._allowed for v in p._p))
                 and all(self._min <= v <= self._max for v in p._p)
                 and all(b - a <= self._slope for a, b in zip(p._p, p._p[1:])))
 
@@ -706,12 +894,31 @@ class Partitions(_FiniteFamily):
             return Partition([self._n - 1, 1])
         return super().an_element()
 
-    def first(self):
-        if self._part_bounds and (
+    def _incompatible_bounds(self):
+        return self._part_bounds and (
             (self._n > 0 and self._min > min(self._n, self._max))
             or (self._n > 0 and self._length == 0)
             or (self._length is not None and self._length > self._n)
-        ):
+        )
+
+    def last(self):
+        if self._plain:
+            _admit_parts(self._n)
+            return Partition([1] * self._n)
+        parts = next(self._parts(reverse=True), None)
+        if parts is not None:
+            return Partition(parts)
+        if self._allowed is not None:
+            return None
+        if self._incompatible_bounds():
+            return Partition([])
+        # Other empty constrained families fail on last() in Sage 10.10.
+        raise UnboundLocalError("cannot access local variable 'i' where it is not associated with a value")
+
+    def first(self):
+        if self._allowed is not None:
+            return next(iter(self), None)
+        if self._incompatible_bounds():
             # Sage uses a sentinel for these incompatible part and length bounds.
             p = object.__new__(Partition)
             p._p = [-1]
@@ -748,7 +955,97 @@ class _ListElement:
         return hash(self._entries)
 
 
-class _Composition(_ListElement):
+class Composition(_ListElement):
+    """An ordered sequence of nonnegative parts."""
+
+    def __init__(self, parts):
+        entries = tuple(parts)
+        if any(not _is_int(v) or v < 0 for v in entries):
+            raise ValueError("not a composition")
+        super().__init__(_Z(v) for v in entries)
+
+    def size(self):
+        return _Z(sum(self))
+
+    def partial_sums(self, final=True):
+        sums = list(_it.accumulate(self))
+        if not final:
+            sums.pop()
+        return sums
+
+    def to_subset(self, final=False):
+        return Set(self.partial_sums(final))
+
+    def descents(self, final_descent=False):
+        return [s - 1 for s in self.partial_sums(final_descent)]
+
+    def peaks(self):
+        # Sage includes the final descent and tests positions 1 through len(self).
+        descents = set(self.descents(True))
+        return [_Z(i) for i in range(1, len(self) + 1) if i in descents and i - 1 not in descents]
+
+    def reversed(self):
+        return Composition(reversed(self))
+
+    def complement(self):
+        if not self:
+            return self
+        # Exchange cuts and non-cuts. Each cut extends the previous run.
+        _admit_parts(int(self.size()))
+        parts = [1] * int(self[0])
+        for v in self._entries[1:]:
+            if parts:
+                parts[-1] += 1
+            parts.extend(_it.repeat(1, int(v) - 1))
+        if not parts:
+            raise IndexError("list index out of range")
+        return Composition(parts)
+
+    def conjugate(self):
+        return self.complement().reversed()
+
+    def is_finer(self, co2):
+        if self.size() != sum(co2):
+            raise ValueError("compositions self (= %s) and co2 (= %s) must be of the same size" % (self, co2))
+        cuts = set(self.partial_sums())
+        cuts.add(0)
+        return all(s in cuts for s in _it.accumulate(co2))
+
+    def refinement_splitting(self, J):
+        if self.size() != sum(J):
+            raise ValueError("compositions self (= %s) and J (= %s) must be of the same size" % (self, J))
+        blocks = []
+        i = 0
+        for part in J:
+            start = i
+            total = 0
+            while total < part:
+                total += self[i]
+                i += 1
+            if total != part:
+                raise ValueError("composition J (= %s) does not refine self (= %s)" % (self, J))
+            blocks.append(Composition(self[start:i]))
+        return blocks
+
+    def refinement_splitting_lengths(self, J):
+        return Composition(map(len, self.refinement_splitting(J)))
+
+    def fatten(self, grouping):
+        parts = []
+        start = 0
+        for length in grouping:
+            parts.append(sum(self[start:start + length]))
+            start += length
+        return Composition(parts)
+
+    def finer(self):
+        from _sage_enumerated import cartesian_product
+        return _CompositionImage(cartesian_product(Compositions(v) for v in self),
+                                 lambda blocks: Composition(_it.chain.from_iterable(blocks)))
+
+    def fatter(self):
+        return _CompositionImage(Compositions(len(self)), self.fatten)
+
     # Compositions also compare equal to lists of their parts.
     def __eq__(self, other):
         if isinstance(other, list):
@@ -756,6 +1053,23 @@ class _Composition(_ListElement):
         return super().__eq__(other)
 
     __hash__ = _ListElement.__hash__
+
+
+class _CompositionImage(_FiniteFamily):
+    """Refinements and coarsenings in the order of their indexing family."""
+
+    def __init__(self, family, transform):
+        self._family = family
+        self._transform = transform
+
+    def __iter__(self):
+        return map(self._transform, self._family)
+
+    def cardinality(self):
+        return self._family.cardinality()
+
+    def list(self):
+        return list(self)
 
 
 class Compositions(_FiniteFamily):
@@ -810,7 +1124,7 @@ class Compositions(_FiniteFamily):
     def __iter__(self):
         if self._bounds:
             for parts in self._parts():
-                yield _Composition(_Z(v) for v in parts)
+                yield Composition(parts)
             return
         # Each composition is specified by the cuts between consecutive units.
         # Start with every cut and clear cuts in the order of increasing parts.
@@ -819,7 +1133,7 @@ class Compositions(_FiniteFamily):
         _admit_depth(self._n & ~1023, "The compositions of %d (%d parts)" % (self._n, self._n))
         parts = [1] * self._n
         while True:
-            yield _Composition(_Z(v) for v in parts)
+            yield Composition(parts)
             if len(parts) < 2:
                 return
             last = parts.pop()
@@ -839,7 +1153,7 @@ class Compositions(_FiniteFamily):
         parts = [_Z(_int(v)) for v in c]
         if not self._bounds and parts not in self:
             raise ValueError("%s not in %s" % (parts, self))
-        return _Composition(parts)
+        return Composition(parts)
 
     def rank(self, c):
         if self._bounds:
@@ -859,7 +1173,7 @@ class Compositions(_FiniteFamily):
         if not 0 <= i < self.cardinality():
             raise ValueError("rank out of range")
         if not self._n:
-            return _Composition([])
+            return Composition([])
         _admit_depth(self._n & ~1023, "The compositions of %d" % self._n)
         parts = [1]
         for bit in range(self._n - 2, -1, -1):
@@ -867,10 +1181,10 @@ class Compositions(_FiniteFamily):
                 parts[-1] += 1
             else:
                 parts.append(1)
-        return _Composition(_Z(v) for v in parts)
+        return Composition(parts)
 
     def __contains__(self, c):
-        if not isinstance(c, (list, _Composition)) and not (self._bounds and isinstance(c, tuple)):
+        if not isinstance(c, (list, Composition)) and not (self._bounds and isinstance(c, tuple)):
             return False
         try:
             parts = [_int(v) for v in c]

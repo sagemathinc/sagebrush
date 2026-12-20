@@ -69,7 +69,7 @@
   "owner": "Sage kernel",
   "reason": "The user-specified bounds define which integer lists belong to the family."
  },
- "lib/_sage_combinat.py :: Partitions :: \"\"\"The partitions of n (keywords length, max_part, min_part, max_slope). #0": {
+ "lib/_sage_combinat.py :: Partitions :: \"\"\"The partitions of n (keywords length, max_part, min_part, max_slope or parts_in). #0": {
   "class": "none",
   "owner": "Sage kernel",
   "reason": "The user-specified bounds define which integer lists belong to the family."
@@ -84,7 +84,7 @@
   "owner": "Sage kernel",
   "reason": "The user-specified bounds define which integer lists belong to the family."
  },
- "lib/_sage_combinat.py :: Partitions.__init__ :: def __init__(self, n, length=None, max_part=None, min_part=None, max_slope=None): #0": {
+ "lib/_sage_combinat.py :: Partitions.__init__ :: def __init__(self, n, length=None, max_part=None, min_part=None, max_slope=None, parts_in=None): #0": {
   "class": "none",
   "owner": "Sage kernel",
   "reason": "The user-specified bounds define which integer lists belong to the family."
@@ -104,7 +104,7 @@
   "owner": "sage",
   "reason": "The user-specified bounds define which partitions belong to the parent."
  },
- "lib/_sage_combinat.py :: Partitions.__init__ :: self._plain = length is None and not self._part_bounds and max_slope is None #0": {
+ "lib/_sage_combinat.py :: Partitions.__init__ :: self._plain = length is None and not self._part_bounds and max_slope is None and parts_in is None #0": {
   "class": "none",
   "owner": "Sage kernel",
   "reason": "The user-specified bounds define which integer lists belong to the family."
@@ -129,12 +129,12 @@
   "owner": "Sage kernel",
   "reason": "the max_part keyword of Partitions and its stored value: a parameter name, it refuses nothing"
  },
- "lib/_sage_combinat.py :: Partitions._parts :: return _integer_lists(self._n, self._min, self._max, lo, hi, self._slope) #0": {
+ "lib/_sage_combinat.py :: Partitions._parts :: return _integer_lists(self._n, self._min, self._max, lo, hi, self._slope, #0": {
   "class": "none",
   "owner": "Sage kernel",
   "reason": "The user-specified bounds define which integer lists belong to the family."
  },
- "lib/_sage_combinat.py :: Partitions.first :: (self._n > 0 and self._min > min(self._n, self._max)) #0": {
+ "lib/_sage_combinat.py :: Partitions._incompatible_bounds :: (self._n > 0 and self._min > min(self._n, self._max)) #0": {
   "class": "none",
   "owner": "sage",
   "reason": "The user-specified bounds define which partitions belong to the parent."
@@ -204,7 +204,7 @@
   "owner": "sage",
   "reason": "the engine series ops' fixed limits mirrored (SERIES_MAX_REQUEST, SERIES_N_MAX, B_MAX) to choose the route from the input before a request is built: past them the exact loop answers, the same value; nothing that refuses a computation"
  },
- "lib/_sage_combinat.py :: _integer_lists :: def _integer_lists(n, minp, maxp, lo, hi, slope, floor=(), ceiling=()): #0": {
+ "lib/_sage_combinat.py :: _integer_lists :: def _integer_lists(n, minp, maxp, lo, hi, slope, floor=(), ceiling=(), allowed=None, reverse=False): #0": {
   "class": "none",
   "owner": "Sage kernel",
   "reason": "The user-specified bounds define which integer lists belong to the family."
