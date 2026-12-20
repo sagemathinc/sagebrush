@@ -1,4 +1,4 @@
-// The service worker's test-only hook (B8, the grader's ruling on cases v1): web/sw.js carries one block between
+// The service worker's test-only hook (B8, the test review's ruling on cases v1): web/sw.js carries one block between
 // `// <offline-test>` and `// </offline-test>` lines.  The shipped dist/sw.js is the same file with that block cut out
 // (and nothing else changed); a test build keeps it, outside any deployable directory, as web/dist-test/sw.test.js.
 const BLOCK = /^\/\/ <offline-test>\n[\s\S]*?^\/\/ <\/offline-test>\n/m;
@@ -15,7 +15,7 @@ export function stripHook(text: string): string {
   return shipped;
 }
 
-/** the shipped service worker carries no trace of the hook (the grader's (b) and v2 additions 1-2) */
+/** the shipped service worker carries no trace of the hook (the test review's (b) and v2 additions 1-2) */
 export function assertShipped(shipped: string) {
   for (const m of MARKERS) if (shipped.includes(m)) throw new Error(`dist/sw.js: the shipped service worker contains the test hook's ${JSON.stringify(m)}`);
   // (1) the hook's seams are assigned once, at their declaration: only the test build's block changes them

@@ -53,6 +53,7 @@ A map for finding code, kept short. Every path below exists (`scripts/test-index
   - `web/share/`: sharing.
   - `web/cloud/`: the cloud servers (Workers).
 - `app/`: the desktop app (Tauri), with `app/src-tauri/` in Rust.
+- `host/`: the agent host, the program people run on their own computers for their agents. It is landing slice by slice; `host/README.md` has the plan.
 
 ## Design, articles and tests
 
