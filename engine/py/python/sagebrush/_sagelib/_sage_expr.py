@@ -2691,7 +2691,12 @@ class Expression:
             # Keep the operation symbolic even when the first rectangle
             # straddles a cut. Conjugate the result of each refinement.
             return _one("fun", "conjugate", self._s)
-        return self.real() - I * self.imag()
+        r = self.real() - I * self.imag()
+        if self._gaussian and r._s.startswith(("n", "z")):
+            # (the conjugate of a Gaussian value is Gaussian: a sequence of
+            # z and z.conjugate() stays in Sage's complex field)
+            r._gaussian = True
+        return r
 
     def abs(self):
         """The absolute value.

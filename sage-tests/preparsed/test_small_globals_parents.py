@@ -58,3 +58,9 @@ def repeat(S):
 S = Sequence([_sage_const_1 , _sage_const_2 ])
 error(lambda: repeat(S))
 print(S)
+
+# The conjugate of a Gaussian value stays Gaussian: the sequence lives in
+# Sage's 53-bit complex field and the squares cancel exactly.
+z = I/_sage_const_5 
+S = Sequence([_sage_const_1p0 , z, z.conjugate()])
+print(S.universe(), S[_sage_const_1 ]**_sage_const_2  - S[_sage_const_2 ]**_sage_const_2 )
