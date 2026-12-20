@@ -114,3 +114,11 @@ row("generators", lambda: [acts(g) for g in [P, D, B, Q]])
 # Freeze the Sage 10.10 edges of graphs.RandomGNP(6, 0.5, seed=42).
 R = Graph([(0,1), (1,5), (2,3), (2,4), (3,4)])
 row("seeded-edges", lambda: (R.degree_sequence(), R.is_hamiltonian(), R.vertex_connectivity(), action(R)))
+
+def spanning_cycles():
+    cut = Graph([(0,1),(1,2),(2,0),(0,3),(3,4),(4,0)])
+    return [g.is_hamiltonian() for g in [
+        graphs.CompleteBipartiteGraph(9,10), graphs.CompleteBipartiteGraph(9,9),
+        cut, C+C, graphs.Grid2dGraph(5,5), graphs.Grid2dGraph(4,5), graphs.CubeGraph(4)]]
+
+row("spanning-cycles", spanning_cycles)

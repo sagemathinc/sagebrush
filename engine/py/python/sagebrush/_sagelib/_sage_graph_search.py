@@ -241,27 +241,82 @@ def embedding(g, h, induced, root=None, edge_labels=False, pins=None, colour=Non
     return None
 
 
+def _cycle_possible(adj, start):
+    """A spanning cycle needs one block and, if bipartite, equal parts."""
+    # Iterative DFS. A non-root vertex separates a child subtree if
+    # the subtree has no back edge reaching above the vertex.
+    depth = {start: 0}
+    low = {start: 0}
+    stack = [(start, iter(adj[start]))]
+    bipartite = True
+    while stack:
+        u, edges = stack[-1]
+        v = next(edges, None)
+        if v is None:
+            stack.pop()
+            if stack:
+                parent = stack[-1][0]
+                if parent != start and low[u] >= depth[parent]:
+                    return False
+                low[parent] = min(low[parent], low[u])
+        elif v in depth:
+            low[u] = min(low[u], depth[v])
+            if (depth[u] - depth[v]) % 2 == 0:
+                bipartite = False
+        else:
+            if u == start and len(depth) > 1:
+                return False
+            depth[v] = low[v] = depth[u] + 1
+            stack.append((v, iter(adj[v])))
+    return len(depth) == len(adj) and (
+        not bipartite or 2 * sum(d % 2 for d in depth.values()) == len(adj))
+
+
 def hamiltonian(g):
     """A spanning cycle, rooted at a minimum-degree vertex."""
-    if any(len(nb) < 2 for nb in g._adj.values()):
+    guard(4096 * len(g) + 256 * sum(map(len, g._adj.values())))
+    adj = {v: [w for w in row if w != v] for v, row in g._adj.items()}
+    degree = {v: len(row) for v, row in adj.items()}
+    if not degree or min(degree.values()) < 2:
         return None
-    start = min(g, key=lambda v: len(g._adj[v]))
+    start = min(g, key=degree.get)
+    if not _cycle_possible(adj, start):
+        return None
     path = [start]
     used = {start}
-    stack = [iter(g._adj[start])]
+    stack = [iter(sorted(adj[start], key=degree.get))]
     while stack:
         v = next(stack[-1], None)
         if v is None:
             stack.pop()
-            used.remove(path.pop())
-        elif v not in used:
-            if len(path) + 1 == len(g):
-                if start in g._adj[v]:
-                    return path + [v, start]
-            else:
-                used.add(v)
-                path.append(v)
-                stack.append(iter(g._adj[v]))
+            u = path.pop()
+            if u == start:
+                break
+            used.remove(u)
+            for w in adj[u]:
+                degree[w] += 1
+            continue
+        if len(path) + 1 == len(g):
+            if start in adj[v]:
+                return path + [v, start]
+            continue
+        used.add(v)
+        path.append(v)
+        # Remove v from the remaining graph, keeping start available
+        # for the closing edge. A neighbour left with only one other
+        # edge must follow v immediately. Two such demands conflict.
+        choices = []
+        forced = []
+        for w in adj[v]:
+            degree[w] -= 1
+            if w not in used:
+                choices.append(w)
+                if degree[w] == 1:
+                    forced.append(w)
+        if not degree[start] or len(forced) > 1:
+            stack.append(iter(()))
+        else:
+            stack.append(iter(forced or sorted(choices, key=degree.get)))
     return None
 
 

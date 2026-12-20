@@ -1494,7 +1494,7 @@ class Graph(GenericGraph):
         if solver is not None:
             raise NotImplementedError("Hamiltonian cycle solver selection")
         _search.guard(2048 * len(self))
-        return len(self) >= 3 and self.is_connected() and _search.hamiltonian(self) is not None
+        return len(self) >= 3 and _search.hamiltonian(self) is not None
 
     def vertex_connectivity(self, value_only=True, sets=False, k=None, solver=None,
                             verbose=0, *, integrality_tolerance=0.001):
