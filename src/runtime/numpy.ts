@@ -156,6 +156,7 @@ export function toDtype(x: any, dflt: DType | null = null, bigEndianOk = false):
     if (/^[<>=|]?(M8|m8|M|m|datetime64|timedelta64)(\[(\d*)(Y|M|W|D|h|m|s|ms|us|μs|ns|ps|fs|as)\])?$/.test(x)) {
       raise(T.NotImplementedError, `dtype '${x}': datetime64 and timedelta64 are not supported by sagebrush's numpy yet`);
     }
+    if (/^\(\s*\d+(?:\s*,\s*\d+)*\s*,?\s*\)\s*\S/.test(x)) raise(T.NotImplementedError, "NumPy subarray dtypes are not supported yet");
     // (bytes and void dtypes: refused too)
     if (/^[<>=|]?[SV]\d*$/.test(x)) raise(T.NotImplementedError, `dtype '${x}': ${x.includes("S") ? "bytes" : "void"} arrays are not supported by sagebrush's numpy yet`);
     raise(T.TypeError, `data type '${x}' not understood`);
@@ -203,7 +204,7 @@ function promote(a: DType, b: DType): DType {
     return a;
   }
   if (a.isInt && b.isInt) {
-    if (a.kind === b.kind) return a.rank >= b.rank ? a : b;
+    if (a.kind === b.kind) return typeNum(a) >= typeNum(b) ? a : b;
     const [s, u] = a.kind === "i" ? [a, b] : [b, a];
     if (u.itemsize < s.itemsize) return s;
     if (u.itemsize === 8) return D.float64;
@@ -216,11 +217,10 @@ function promote(a: DType, b: DType): DType {
 // and float32 is float32, where (int8 + uint16) + float32 would be float64) but the dtype NumPy numbers last
 // (bool, int8, uint8, ..., uint64, float32, float64, complex64, complex128) promoted with each of the others, then
 // those results promoted together; the same in any order
-const TYPE_NUM = ["bool", "int8", "uint8", "int16", "uint16", "int32", "uint32", "int64", "uint64", "float32", "float64", "complex64", "complex128"];
+const typeNum = (d: DType | StrDType | ObjDType) => "?bBhHiIlLqQfdgFDGOSUV".indexOf(d.char);
 function promoteSeq(dts: DType[]): DType {
-  const num = (d: DType) => TYPE_NUM.indexOf(d.name);
-  if (dts.length < 3 || dts.some((d) => num(d) < 0)) return dts.reduce((r, d) => promote(r, d));
-  const main = dts.reduce((m, d) => (num(d) > num(m) ? d : m));
+  if (dts.length < 3 || dts.some((d) => typeNum(d) < 0)) return dts.reduce((r, d) => promote(r, d));
+  const main = dts.reduce((m, d) => (typeNum(d) > typeNum(m) ? d : m));
   return dts.map((d) => promote(main, d)).reduce((r, d) => promote(r, d));
 }
 
@@ -1179,7 +1179,9 @@ function checkWeakRange(dt: DType, w: Weak) {
 // (a Python int no C long holds: NumPy's OverflowError, whatever the integer dtype; uint32 and uint64 convert through
 // an unsigned long, up to 2**64 - 1)
 function cLongRange(dt: DType, big: bigint) {
-  if (dt.kind === "u" && dt.itemsize >= 4 ? big < I64MIN || big > U64MAX : big < I64MIN || big > I64MAX) raise(T.OverflowError, "Python int too large to convert to C long");
+  if (dt.kind === "u" && dt.itemsize >= 4 ? big < I64MIN || big > U64MAX : big < I64MIN || big > I64MAX) {
+    raise(T.OverflowError, dt === D.longlong || dt === D.ulonglong ? "int too big to convert" : "Python int too large to convert to C long");
+  }
 }
 const MINMAX_OPS: Record<string, boolean> = { maximum: true, minimum: true, fmax: true, fmin: true };
 function bigMinMax(op: string, ct: DType, arr: NDArray, big: bigint): NDArray {
@@ -1356,6 +1358,18 @@ function toC(v: any): [number, number] {
   if (v instanceof PyComplex) return [v.re, v.im];
   if (v !== null && typeof v === "object" && v.$npscalar instanceof PyComplex) return [v.$npscalar.re, v.$npscalar.im];
   return [toNum(v), 0];
+}
+
+// Array constructors keep the source descriptor when copying equivalent
+// storage. Without a copy, a different descriptor needs a view of that storage.
+function arrayFromNumeric(a: NDArray, dtype: any, forceCopy: boolean): NDArray {
+  const dt = dtype === null ? a.dt : toDtype(dtype);
+  if (dt.name !== a.dt.name) return copy(a, dt);
+  if (forceCopy) return copy(a);
+  return dt === a.dt ? a : dtypeView(a, dt);
+}
+function dtypeView(a: NDArray, dt: DType): NDArray {
+  return viewOf(new NDArray(dt, a.data, a.shape.slice(), keepStrides(a.strides), a.offset, a.base ?? a), a);
 }
 
 export function asarray(x: any, dtype: any = null): NDArray {
@@ -1732,29 +1746,33 @@ function tooBig(shape: readonly (number | bigint)[], itemsize: number): void {
 // array), then the range; one integer, not a sequence, refused with NumPy's message where it isn't one)
 function shapeBig(s: any): bigint[] {
   if (s === null || s === undefined) raise(T.TypeError, "Use () not None as shape arguments");
-  // Sequence conversion precedes __index__, even on an int subclass. Collect only up to
-  // the existing dimension limit, including for a range or a user-defined sequence.
-  if (!Array.isArray(s) && !(s instanceof NDArray) && !(s instanceof Obj.PyDict)) {
+  let failed = false;
+  // A failed sequence conversion falls back to the scalar index, even when
+  // it fails after MAX_DIMS items. Count all items but retain only dimensions
+  // we could use. Exact ranges and strings have a known length.
+  if ((!Array.isArray(s) || (s as any).$cls !== undefined) && !(s instanceof NDArray) && !(s instanceof Obj.PyDict)) {
     const t = Obj.typeOf(s);
     if (anyArray(s) ? s.ndim > 0 : Obj.lookupType(t, "__getitem__") !== undefined && !typeDtypes.has(t)) {
+      if (t === T.range || typeof s === "string") {
+        const n = O.len(s);
+        if (n > MAX_DIMS) tooManyDims(n);
+      }
       const items: any[] = [];
+      let count = 0;
       try {
-        // The fallback sequence iterator asks its source for a length hint.
         if (Obj.lookupType(t, "__iter__") === undefined) O.lengthHint(s);
         O.forEach(s, (x) => {
-          if (items.length === MAX_DIMS) tooManyDims(t === T.range ? O.len(s) : items.length + 1);
-          items.push(x);
+          if (++count <= MAX_DIMS) items.push(x);
         });
         s = items;
       } catch (e) {
-        // If obtaining the sequence failed, try the scalar index below. A dimension
-        // error after successful conversion must still propagate.
-        if (items.length === MAX_DIMS || Obj.lookupType(t, "__index__") === undefined ||
-            !Obj.isinstance(e, T.Exception) || Obj.isinstance(e, T.MemoryError)) throw e;
+        if (!Obj.isinstance(e, T.Exception) || Obj.isinstance(e, T.MemoryError)) throw e;
+        failed = true;
       }
+      if (!failed && count > MAX_DIMS) tooManyDims(count);
     }
   }
-  if (!Array.isArray(s) && !(s instanceof NDArray && s.ndim > 0)) {
+  if (failed || (!Array.isArray(s) && !(s instanceof NDArray && s.ndim > 0))) {
     try {
       return [indexIntp(s)];
     } catch (e) {
@@ -8152,6 +8170,7 @@ newBuiltinModule("_numpy", (m) => {
   Ty.getset(DT, "name", (d: DType) => d.name);
   Ty.getset(DT, "kind", (d: DType) => d.kind);
   Ty.getset(DT, "char", (d: DType) => d.char);
+  Ty.getset(DT, "num", typeNum);
   Ty.getset(DT, "byteorder", (d: DType | StrDType | ObjDType) => d.itemsize === 1 || d.kind === "O" ? "|" : "=");
   Ty.getset(DT, "itemsize", (d: DType) => d.itemsize);
   // (no structured dtypes here: every dtype is plain, so no field names and no fields, None as NumPy's)
@@ -8508,10 +8527,13 @@ newBuiltinModule("_numpy", (m) => {
   });
   M("conj", (a: NDArray) => conj(a));
   M("conjugate", (a: NDArray) => conj(a));
-  M("view", (a: NDArray) => {
-    const v = viewOf(new NDArray(a.dt, a.data, a.shape.slice(), keepStrides(a.strides), a.offset, a.base ?? a), a);
+  M("__buffer__", (_a: NDArray, _flags: any) => raise(T.NotImplementedError, "NumPy ndarray buffer export is not supported yet"));
+  M("view", (a: NDArray, dtype: any = undefined) => {
+    const dt = dtype === undefined ? a.dt : toDtype(dtype);
+    if (dt.name !== a.dt.name) raise(T.NotImplementedError, "ndarray.view with a reinterpretation of storage is not supported yet");
+    const v = dtypeView(a, dt);
     return isS(a) ? strView(v) : isO(a) ? objView(v) : v;
-  });
+  }, Obj.sig(["self", "dtype"]));
   m.ndarray = A;
 
   // (transpose's axes, as JS numbers)
@@ -8561,7 +8583,7 @@ newBuiltinModule("_numpy", (m) => {
     else if ((obj instanceof NDArray || obj instanceof StrArray) && dtype !== null && objSpec(dtype)) r = toObj(obj);
     else if (obj instanceof StrArray) r = dtype === null ? (copyFlag === false ? obj : strCopy(obj)) : strAstype(obj, dtype);
     else if (obj instanceof NDArray && dtype !== null && strSpec(dtype) !== null) r = numToStr(obj, strSpec(dtype)!);
-    else r = obj instanceof NDArray ? (copyFlag === false && (dtype === null || toDtype(dtype) === obj.dt) ? obj : copy(obj, dtype === null ? obj.dt : toDtype(dtype))) : fromPy(obj, dtype, copyFlag, true);
+    else r = obj instanceof NDArray ? arrayFromNumeric(obj, dtype, copyFlag === true) : fromPy(obj, dtype, copyFlag, true);
     while (r.ndim < Number(ndmin)) r = rs(r, [1, ...r.shape]);
     return r;
   }));
@@ -8573,7 +8595,7 @@ newBuiltinModule("_numpy", (m) => {
     // (with a dtype, a new array, as NumPy's for a string array)
     if (obj instanceof StrArray) return dtype === null ? obj : strAstype(obj, dtype);
     if (computed64.has(obj) && (dtype === null || (strSpec(dtype) === null && toDtype(dtype) === obj.dt))) return copy(obj);
-    if (obj instanceof NDArray) return dtype !== null && strSpec(dtype) !== null ? numToStr(obj, strSpec(dtype)!) : asarray(obj, dtype);
+    if (obj instanceof NDArray) return dtype !== null && strSpec(dtype) !== null ? numToStr(obj, strSpec(dtype)!) : arrayFromNumeric(obj, dtype, copyKw === true);
     return fromPy(obj, dtype, undefined, true);
   }));
   fn("_can_cast_to_unicode", (src: NDArray | StrArray | ObjArray, dst: StrArray) => {
@@ -8622,6 +8644,11 @@ newBuiltinModule("_numpy", (m) => {
       const a = emptyOf(shapeBig(shape), toDtype(dtype), like, order);
       assign(a, strFromPy(value, dtype) as NDArray);
       return a;
+    }
+    if (dtype !== null && toDtype(dtype).isInt) {
+      if (value === null) raise(T.TypeError, "int() argument must be a string, a bytes-like object or a real number, not 'NoneType'");
+      // copyto casts complex fills as arrays, with one ComplexWarning.
+      if (value instanceof PyComplex) value = fromPy(value);
     }
     // (a Python value into int64/uint64 converted once, by the admission; a float one cast, as NumPy's copyto
     // (casting='unsafe') casts it, #2149)

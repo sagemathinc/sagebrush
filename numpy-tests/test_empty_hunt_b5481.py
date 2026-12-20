@@ -1,4 +1,4 @@
-"""B5481 constructor arguments against NumPy 2.5.1. Never read array contents."""
+"""B5481 constructor arguments against NumPy 2.5.1. Read only initialized values."""
 import sys
 import numpy as np
 
@@ -116,3 +116,123 @@ for code in ("b", "h", "H", "i", "I", "L", "n", "N", "p", "P", "ushort", "uintc"
 
 show("keyword prototype", np.empty_like, prototype=np.empty((2, 3), "Q"))
 show("broadcast fill", np.full_like, a=np.zeros((2, 3, 4)).transpose(2, 0, 1), fill_value=[1, 2, 3], dtype="q")
+
+
+# Check values and storage as well as metadata. Only read initialized arrays.
+def check(label, f):
+    try:
+        print(label, f())
+    except Exception as e:
+        print(label, type(e).__name__, str(e))
+
+
+for n in (4, 6):
+    p = np.zeros((2, n), int).T[::2]
+    check("fill rows", lambda: np.full_like(p, [[[1, 2]]]).tolist())
+    check("fill columns", lambda: np.full_like(p, np.arange(n // 2).reshape(1, 1, -1, 1)).tolist())
+check("broadcast", lambda: np.full(1, [1, 2]).tolist())
+check("broadcast K", lambda: np.full_like(p, [[[1, 2, 3]]]).tolist())
+check("integer None", lambda: np.full_like(np.zeros(1, np.int16), None).tolist())
+
+
+def complex_fill():
+    import warnings
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        a = np.full_like(np.zeros(1, int), 2 + 1j)
+    return a.tolist(), [(w.category.__name__, str(w.message)) for w in caught]
+
+
+check("complex fill", complex_fill)
+
+
+def converted(make, copy):
+    a = np.ones(1, src)
+    b = make(a, dtype=dst, copy=copy)
+    b[0] = 9
+    return b is a, b.dtype.char, a.tolist()
+
+
+for src, dst in (("q", np.int64), (np.ulonglong, np.uint64), ("l", np.longlong), ("L", np.ulonglong)):
+    a = np.ones(1, src)
+    for make in (np.array, np.asarray):
+        for copy in (False, None, True):
+            check((make.__name__, a.dtype.char, copy), lambda: converted(make, copy))
+    check("copy dtype", lambda: np.array(a, dtype=dst).dtype.char)
+    check("astype", lambda: (a.astype(dst, copy=False) is a, a.astype(dst).dtype.char))
+    check("add", lambda: np.add(a, a, dtype=dst).dtype.char)
+    check("reduce", lambda: np.add.reduce(a, dtype=dst).dtype.char)
+    check("fmax reduce", lambda: np.fmax.reduce(a, dtype=dst).dtype.char)
+    check("accumulate", lambda: np.add.accumulate(a, dtype=dst).dtype.char)
+    check("promote", lambda: np.promote_types(a.dtype.char, np.dtype(dst).char).char)
+    check("descriptor", lambda: (a.dtype.num, a.dtype.char, repr(a.dtype.type(1))))
+
+for values in ([1, np.longlong(2)], [np.longlong(2), 1]):
+    check("mixed fill", lambda: np.full(2, values).dtype.char)
+check("signed overflow", lambda: np.full(1, 2**63, dtype="q").tolist())
+check("unsigned overflow", lambda: np.full(1, 2**64, dtype="Q").tolist())
+
+
+class Failed:
+    def __getitem__(self, i):
+        raise ValueError("no items")
+
+    def __repr__(self):
+        return "Failed()"
+
+
+class LateFailure(int):
+    def __getitem__(self, i):
+        if i < 64:
+            return 1
+        raise ValueError("end")
+
+
+class LongShape:
+    def __getitem__(self, i):
+        return range(77)[i]
+
+
+class ListShape(list):
+    def __iter__(self):
+        return iter((3, 2))
+
+
+class ScalarShape(np.int64):
+    def __getitem__(self, i):
+        return (2, 3)[i]
+
+
+check("failed", lambda: np.zeros(Failed()).shape)
+check("late failure", lambda: np.empty(LateFailure(4)).shape)
+check("dimension count", lambda: np.empty("x" * 67).shape)
+check("sequence count", lambda: np.empty(LongShape()).shape)
+check("list shape", lambda: np.zeros(ListShape([2])).shape)
+check("scalar shape", lambda: np.empty(ScalarShape(4)).shape)
+for make in (np.empty_like, np.zeros_like, np.ones_like, full_like):
+    check("subok", lambda: make([1], subok=None).shape)
+check("subok float", lambda: np.empty_like([1], subok=1.25).shape)
+for make in (np.empty, np.zeros, np.ones, full):
+    show("device first", make, shape=1, order="A", device="gpu")
+    show("like first", make, shape=1, order="K", like=[])
+
+
+# Until implemented, pin each refusal and the exact result on the reference.
+def unavailable(label, f, expected, message):
+    try:
+        result = f()
+    except Exception as e:
+        print(label, sys.implementation.name == "pyjs" and type(e) is NotImplementedError and str(e) == message)
+    else:
+        print(label, sys.implementation.name == "cpython" and result == expected)
+
+
+for make in (np.empty, np.zeros):
+    unavailable("dispatch K", lambda: make(1, order="K", like=Override()), 7,
+                "__array_function__ (NEP 18) is not supported yet")
+unavailable("view dtype", lambda: np.ones(1).view(np.int64).shape, (1,),
+            "ndarray.view with a reinterpretation of storage is not supported yet")
+unavailable("buffer export", lambda: memoryview(np.array([2, 3], "q")).format, "q",
+            "NumPy ndarray buffer export is not supported yet")
+unavailable("subarray", lambda: np.empty(0, "(1,)q").shape, (0, 1),
+            "NumPy subarray dtypes are not supported yet")
