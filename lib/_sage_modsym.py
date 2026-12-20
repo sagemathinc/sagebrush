@@ -2140,6 +2140,35 @@ class _ModularSymbolsSubspace:
             return self._A._gamma1.dimension_cusp_forms(self.weight())
         return _dims(self.level(), self.weight(), self._A._chi)["cusp"]
 
+    def base_ring(self):
+        """The coefficient field of the ambient space."""
+        return self._A.base_ring()
+
+    def _gamma1_parts(self):
+        """One nontrivial cuspidal summand for each Galois orbit."""
+        from _sage_modular import DirichletGroup, _dims
+        N = self.level()
+        _reserve(_charge(), N * (8 + N.bit_length()), N.bit_length(), False)
+        for c in DirichletGroup(N).galois_orbits(reps_only=True):
+            if not c.is_trivial() and _dims(N, self.weight(), c)["cusp"]:
+                yield ModularSymbols(c, self.weight(), self.sign()).cuspidal_submodule()
+
+    def _gamma1_rows(self, prec):
+        from _sage_modular import _qbasis, _cusp_echelon, _qfrac
+        from sage_all import QQ
+        # The coordinates in a power basis span the same space over QQ
+        # as the traces against the dual basis. Echelonize before truncation.
+        work = max(prec, self._A.sturm_bound() + 1)
+        with _Charging(_Charge("Gamma1 cuspidal q-expansions")) as ch:
+            _reserve(ch, 3 * work * self._cusp_dimension(), self.weight() * work.bit_length())
+            rows = _qbasis(self.level(), self.weight(), "cusp", work)
+            for part in self._gamma1_parts():
+                K, values = part._eigenvalues(range(1, work))
+                coords = [[a] if K is QQ else a.list() for a in values]
+                for column in zip(*coords):
+                    rows.append([_Fr(0)] + [_qfrac(a) for a in column])
+            return _cusp_echelon(rows)
+
     def _gamma0_cusps(self):
         # The pullback from Gamma0 is injective and commutes with Hecke.
         if self._A._gamma1 and self._cusp_dimension() != Gamma0(self.level()).dimension_cusp_forms(self.weight()):
@@ -2147,14 +2176,11 @@ class _ModularSymbolsSubspace:
 
     def _eigenvalues(self, indices):
         """Normalized coefficients when the cuspidal forms have dimension one."""
-        from _sage_modular import _field_order
-        from sage_all import CyclotomicField, QQ
         chi = self._A._chi
         if self._cusp_dimension() != 1:
             raise NotImplementedError("character q-expansions and matrices in higher cuspidal dimension")
         minus = ModularSymbols(chi, self.weight(), -1)
-        m = _field_order(chi)
-        K = QQ if m == 1 else CyclotomicField(m)
+        K = self.base_ring()
         cache = {1: K(1)}
 
         def coeff(n):
@@ -2165,15 +2191,16 @@ class _ModularSymbolsSubspace:
                     # use the minus space when it has no boundary part.
                     f = minus.hecke_polynomial(p)
                     if f.degree() != 1:
-                        raise NotImplementedError("cuspidal Hecke eigenvalues with minus Eisenstein part")
-                    a = -f.list()[0]
-                    cache[n] = K(a if m == 1 else a.c)
+                        f = ModularSymbols(chi, self.weight(), 1).hecke_polynomial(p)
+                    if f.degree() != 1:
+                        raise NotImplementedError("cuspidal Hecke eigenvalues with boundary in both signs")
+                    cache[n] = -f.list()[0]
                 else:
                     a = coeff(p) * coeff(n // p)
                     if e > 1 and self.level() % p:
                         # T_p T_r = T_(pr) + chi(p) p^(k-1) T_(r/p) for p | r.
-                        eps = chi._value(p, m)
-                        a -= K(eps if m == 1 else eps.c) * p ** (self.weight() - 1) * coeff(n // (p * p))
+                        eps = chi._space_value(p)
+                        a -= eps * p ** (self.weight() - 1) * coeff(n // (p * p))
                     cache[n] = a
             return cache[n]
 
@@ -2197,8 +2224,10 @@ class _ModularSymbolsSubspace:
         if prec == 1:
             return _Basis()
         if self._A._chi is None:
-            self._gamma0_cusps()
-            rows = _qbasis(self.level(), self.weight(), "cusp", prec, new_at=self._new_at)
+            if self._A._gamma1:
+                rows = self._gamma1_rows(prec)
+            else:
+                rows = _qbasis(self.level(), self.weight(), "cusp", prec, new_at=self._new_at)
             if len(rows) * (2 if self.sign() == 0 else 1) != self.dimension():
                 raise ArithmeticError("unexpected dimension of the cuspidal q-expansion basis")
             # Sage truncates the list to prec - 1, retaining any zero
@@ -2249,10 +2278,27 @@ class _ModularSymbolsSubspace:
 
     def hecke_polynomial(self, n, var="x"):
         """The characteristic polynomial of T_n on the subspace."""
+        from sage_all import PolynomialRing, QQ
+        n = self.hecke_operator(n)._n
+        if n <= 0:
+            raise IndexError("n must be positive.")
+        if self._A._gamma1:
+            # Restriction of scalars needs the characteristic polynomial
+            # of multiplication by the eigenvalue, once per sign.
+            R = PolynomialRing(QQ, var)
+            with _Charging(_Charge("Gamma1 cuspidal Hecke polynomial")) as ch:
+                d = self.dimension()
+                _reserve(ch, 4 * (d + 1)**2, d * self.weight() * n.bit_length())
+                S = ModularSymbols(self.level(), self.weight(), self.sign()).cuspidal_submodule()
+                f = S.hecke_polynomial(n, var) if S.dimension() else R(1)
+                for part in self._gamma1_parts():
+                    K, (a,) = part._eigenvalues([n])
+                    g = R.gen() - a if K is QQ else a.charpoly(var)
+                    f *= g ** (1 if self.sign() else 2)
+                if f.degree() != d:
+                    raise ArithmeticError("unexpected Gamma1 cuspidal Hecke degree")
+                return f
         if self._A._chi is not None:
-            from sage_all import PolynomialRing
-            if n <= 0:
-                raise IndexError("n must be positive.")
             K, values = self._eigenvalues([n])
             return (PolynomialRing(K, var).gen() - values[0]) ** self.dimension()
         return self.hecke_matrix(n).charpoly(var)
