@@ -1,0 +1,31 @@
+['TypeError', 'TypeError', 'TypeError', 'TypeError', (0, a*x), (0, a*x), 'TypeError']
+['TypeError', 'TypeError', 'TypeError', 'TypeError', (a*x, 2*a*x), (a*x, 2*a*x), 'TypeError']
+['TypeError', 'TypeError', 'TypeError', 'TypeError', (2*x, a*x), (2*x, a*x), 'TypeError']
+['TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError']
+['TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError']
+True True
+2 7 1 1
+True True False False
+True True False False
+False False True True
+False False True True
+False False True True
+False False True True
+TypeError TypeError
+ZeroDivisionError
+ZeroDivisionError
+TypeError
+TypeError
+TypeError TypeError TypeError TypeError (0, (x + 1)/(x - 1))
+(a/(x + a), 1/(x + a)) (a/x, 1/x) (a*x, x)
+2*a + 1 7
+6*a + 5 47
+ValueError 0
+ValueError 0
+[1 1]
+[0 2] TypeError
+False False
+True True
+False False
+True True
+True True

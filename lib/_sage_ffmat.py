@@ -954,6 +954,19 @@ def _coerced_eq(x, y):
     """Sage's x == y for a Sage-mode matrix or vector x (see above): True
     or False, or NotImplemented when y is nothing it compares with.  Entry
     by entry, without a copy of either operand."""
+    # A nonconstant polynomial cannot equal a matrix of constants.
+    # Compare constant polynomials by their scalar coefficients.
+    import _sage_matrix
+    if _sage_matrix._poly_scalar(y):
+        frac = _sys.modules.get("_sage_frac")
+        if frac is not None and isinstance(y, frac.FractionFieldElement):
+            if y._num.degree() > 0 or y._den.degree() > 0:
+                return False
+            y = y._num[0] / y._den[0]
+        else:
+            if y.degree() > 0:
+                return False
+            y = y[0]
     a, b = _shape(x), _shape(y)
     if a is None or b is None:
         return NotImplemented
@@ -1440,6 +1453,10 @@ class FFVector:
         return K, (self if K is B else FFVector(K, [K(a) for a in self._e])), K(o)
 
     def __mul__(self, o):
+        if _nf_base(self._base):
+            import _sage_matrix
+            if _sage_matrix._poly_scalar(o):
+                return _sage_matrix._poly_action(self, o)
         if _vec_base(o) is not None:
             return _vector_op(self, o, "*")
         m = self._inexact_meet(o) or self._finite_meet(o)
@@ -1476,6 +1493,10 @@ class FFVector:
             ...
             TypeError: unsupported operand parent(s) for *: 'Rational Field' and 'Vector space of dimension 2 over Finite Field of size 5'
         """
+        if _nf_base(self._base):
+            import _sage_matrix
+            if _sage_matrix._poly_scalar(o):
+                return _sage_matrix._poly_action(self, o)
         if _vec_base(o) is not None:
             return _vector_op(o, self, "*")
         m = self._inexact_meet(o) or self._finite_meet(o)
@@ -1504,6 +1525,10 @@ class FFVector:
             TypeError: unsupported operand parent(s) for *: 'Vector space of dimension 2 over Finite Field of size 5' and 'Rational Field'
         """
         from _sage_matrix import Matrix
+        if _nf_base(self._base):
+            import _sage_matrix
+            if _sage_matrix._poly_scalar(o):
+                return _sage_matrix._poly_action(self, o, divide=True)
         if isinstance(o, (FFMatrix, Matrix)):
             # (by a matrix: X with X*M = v, as Sage)
             return _matrix_divide(self, o)
@@ -2419,9 +2444,12 @@ class FFMatrix:
     def __pow__(self, e):
         nf = _sys.modules.get("_sage_nf")
         if nf is not None and isinstance(e, nf.NumberFieldElement):
-            if self.is_square() and e:
+            if _mod_ring(self._base):
+                e = e._integer_()
+            elif self.is_square() and e:
                 raise NotImplementedError("non-integral exponents not supported")
-            e = 0
+            else:
+                e = 0
         e = int(e)
         if not self.is_square():
             raise ArithmeticError("self must be a square matrix")

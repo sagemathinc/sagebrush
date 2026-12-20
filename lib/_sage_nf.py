@@ -22,6 +22,23 @@ from _erh import unproven as _unproven
 import sys as _sys
 
 
+def _is_vector(x):
+    mat = _sys.modules.get("_sage_matrix")
+    ff = _sys.modules.get("_sage_ffmat")
+    return ((mat is not None and isinstance(x, mat.Vector)) or
+            (ff is not None and isinstance(x, ff.FFVector)))
+
+
+def _is_container(x):
+    # Explicit conversion may read coordinates. Arithmetic must leave
+    # vectors and matrices to their own scalar actions.
+    mat = _sys.modules.get("_sage_matrix")
+    ff = _sys.modules.get("_sage_ffmat")
+    return (isinstance(x, (list, tuple)) or
+            (mat is not None and isinstance(x, mat.Matrix)) or
+            (ff is not None and isinstance(x, (ff.FFMatrix, ff.FFVector))))
+
+
 def _is_nf_polynomial(x):
     """Whether x is a polynomial over a number field (_sage_nfpoly, loaded on demand)."""
     m = _sys.modules.get("_sage_nfpoly")
@@ -350,6 +367,10 @@ class NumberField_absolute(_ParentMethods):
                     return self(x._c[0])
                 raise TypeError("No compatible natural embeddings found for %s and %s" % (self, x._K))
             return x
+        if _is_vector(x) and not isinstance(x, list):
+            from _sage_ff import IntegerMod
+            x = [a._rational_() if isinstance(a, NumberFieldElement) else
+                 int(a) if isinstance(a, IntegerMod) else a for a in x]
         if isinstance(x, (list, tuple)):
             # A coordinate vector has exactly degree entries. Cyclotomic
             # lists instead give a polynomial in the distinguished root.
@@ -1294,8 +1315,15 @@ class NumberField_absolute(_ParentMethods):
             36
         """
         from _sage_nf_ideal import NumberFieldIdeal
-        if len(gens) == 1 and isinstance(gens[0], (list, tuple)):
-            gens = tuple(gens[0])
+        # Vector subclasses list, but represents one element in the power basis.
+        if len(gens) == 1:
+            g = gens[0]
+            if _is_vector(g):
+                # A vector of the wrong dimension supplies no generators.
+                if len(g) != self._n and not hasattr(self, "_cyclotomic_order"):
+                    gens = ()
+            elif isinstance(g, (list, tuple)):
+                gens = tuple(g)
         if len(gens) == 1 and isinstance(gens[0], NumberFieldIdeal):
             if gens[0]._K is not self:
                 raise TypeError("ideal belongs to another field")
@@ -1634,8 +1662,8 @@ class NumberFieldElement:
         ideals = _sys.modules.get("_sage_nf_ideal")
         if ideals is not None and isinstance(other, ideals.NumberFieldIdeal):
             return NotImplemented
-        if getattr(other, "_is_ffmatrix", False):
-            return NotImplemented  # (the matrix compares: a == A as A == a)
+        if _is_container(other) or _is_nf_polynomial(other):
+            return NotImplemented  # let the larger parent compare scalars
         if _is_tower_element(other):
             return NotImplemented
         # elements of equal fields compare by coordinates; a nonconstant
@@ -1706,7 +1734,7 @@ class NumberFieldElement:
         # K(v) reads coordinates and K(f) evaluates at the generator.
         # Neither is a canonical map for mixed arithmetic.
         from _sage_poly import Polynomial
-        if isinstance(other, (str, list, tuple, Polynomial)):
+        if isinstance(other, (str, Polynomial)) or _is_container(other):
             raise TypeError("explicit conversion required")
         if isinstance(other, NumberFieldElement):
             if other._K is not self._K:
@@ -1844,6 +1872,8 @@ class NumberFieldElement:
         if getattr(e, "_is_ffmatrix", False) or (mat is not None and isinstance(e, mat.Matrix)):
             if not e.is_square():
                 raise TypeError("expected a square matrix")
+            if e.base_ring().characteristic():
+                return NotImplemented
             raise NotImplementedError("matrix exponents are unavailable")
         e = _exact_int(e, "an exponent")
         if e < 0:

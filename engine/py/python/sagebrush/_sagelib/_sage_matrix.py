@@ -98,6 +98,35 @@ def _inexact_parent(o):
     return P if type(P).__name__ in ("_RealField", "RealField_", "RealDoubleField_", "ComplexField_", "ComplexDoubleField_") else None
 
 
+def _poly_scalar(o):
+    poly = _sys.modules.get("_sage_poly")
+    nfp = _sys.modules.get("_sage_nfpoly")
+    frac = _sys.modules.get("_sage_frac")
+    return ((poly is not None and type(o) is poly.Polynomial) or
+            (nfp is not None and isinstance(o, nfp.Polynomial_nf)) or
+            (frac is not None and isinstance(o, frac.FractionFieldElement)))
+
+
+def _poly_action(v, scalar, divide=False):
+    # Extend the coefficient ring before scaling, including for empty
+    # vectors. In particular a vector never supplies polynomial coefficients.
+    from _sage_frac import FractionFieldElement
+    frac = isinstance(scalar, FractionFieldElement)
+    R = scalar._num.parent() if frac else scalar.parent()
+    B = v.base_ring()
+    C = R.base_ring()
+    if (B is _sa().QQ and C is _sa().ZZ) or (_ffmat()._nf_base(B) and C in (_sa().ZZ, _sa().QQ)):
+        R = B[R.variable_name()]
+        scalar = FractionFieldElement(R(scalar._num), R(scalar._den)) if frac else R(scalar)
+    elif B not in (_sa().ZZ, _sa().QQ, C):
+        return NotImplemented
+    if divide:
+        scalar = 1 / scalar
+    w = Vector(c * scalar for c in v)
+    w._ring = scalar.parent()
+    return w
+
+
 def _scalar_field(o):
     """A scalar extension of ZZ or QQ for matrix and vector operations."""
     nf = _sys.modules.get("_sage_nf")
@@ -197,6 +226,8 @@ class Vector(list):
     # vector over another field (an FFVector), in the ring where the two
     # meet (_sage_ffmat._vector_op); over QQ when either vector is over QQ
     def __add__(self, other):
+        if _poly_scalar(other):
+            return NotImplemented
         if _is_ffvector(other):
             return _ffmat()._vector_op(self, other, "+")
         if len(other) != len(self):
@@ -204,6 +235,8 @@ class Vector(list):
         return _over_qq(Vector(_norm(a + b) for a, b in zip(self, other)), self, other)
 
     def __sub__(self, other):
+        if _poly_scalar(other):
+            return NotImplemented
         if _is_ffvector(other):
             return _ffmat()._vector_op(self, other, "-")
         if len(other) != len(self):
@@ -223,6 +256,8 @@ class Vector(list):
         return _sa().vector(F, list(self))
 
     def __mul__(self, other):
+        if _poly_scalar(other):
+            return _poly_action(self, other)
         L = self._scalar_lift(other)
         if L is not None:
             return L * other
@@ -251,6 +286,8 @@ class Vector(list):
         return _over_qq(Vector(_norm(a * other) for a in self), self, other)
 
     def __rmul__(self, other):
+        if _poly_scalar(other):
+            return _poly_action(self, other)
         L = self._scalar_lift(other)
         if L is not None:
             return other * L
@@ -260,6 +297,11 @@ class Vector(list):
         if isinstance(other, Matrix) or isinstance(other, _ffmat().FFMatrix):
             # (by a matrix: X with X*other = self, as Sage)
             return _ffmat()._matrix_divide(self, other)
+        if _poly_scalar(other):
+            return _poly_action(self, other, divide=True)
+        nf = _sys.modules.get("_sage_nf")
+        if nf is not None and isinstance(other, nf.NumberFieldElement) and not other:
+            raise ZeroDivisionError("division by zero")
         L = self._scalar_lift(other)
         if L is not None:
             # (by the inverse, as Sage: v/CDF(1, 2) is v times 1/CDF(1, 2))

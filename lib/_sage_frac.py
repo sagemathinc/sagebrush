@@ -158,6 +158,8 @@ def _foreign_nf_operand(o, R):
     if not (k is sa.QQ or k is sa.ZZ or nf(k)):
         return False
     import _sage_nf
+    if _sage_nf._is_container(o):
+        return True
     if isinstance(o, _sage_nf.NumberFieldElement):
         return o._K is not k
     try:
@@ -342,6 +344,8 @@ class FractionFieldElement:
 
     def __rtruediv__(self, o):
         o = self._coerce(o)
+        if o is None:
+            return NotImplemented
         return o / self
 
     def __pow__(self, n):
@@ -353,7 +357,7 @@ class FractionFieldElement:
     def __eq__(self, o):
         o = self._coerce(o)
         if o is None:
-            return False
+            return NotImplemented
         return self._num * o._den == o._num * self._den
 
     def __ne__(self, o):
