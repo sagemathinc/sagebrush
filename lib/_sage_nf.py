@@ -1000,6 +1000,40 @@ class NumberField_absolute(_ParentMethods):
 
     fractional_ideal = ideal
 
+    def completion(self, p, prec, extras=None):
+        """Finite-prime completions of number fields are unavailable."""
+        raise NotImplementedError("number field completion at this place is unavailable")
+
+    def hilbert_symbol(self, a, b, P=None):
+        """Local Hilbert symbol of rational entries at a finite prime.
+
+        Restriction to a finite extension multiplies the local invariant
+        of the quaternion algebra by the local degree e*f. Thus a rational
+        symbol becomes trivial in even local degree.
+        """
+        a, b = self(a), self(b)
+        if a == 0 or b == 0:
+            return _sa().Integer(0)
+        if P is None:
+            raise NotImplementedError("global number field Hilbert symbols are unavailable")
+        if isinstance(P, (PrimeIdeal, NumberFieldIdeal)):
+            if P.number_field() != self:
+                raise ValueError("the prime must belong to this number field")
+        elif isinstance(P, int):
+            P = self.ideal(P)
+        else:
+            raise NotImplementedError("a finite prime ideal is required")
+        if not P.is_prime():
+            raise ValueError("the ideal is not prime")
+        if isinstance(P, NumberFieldIdeal):
+            P = self.prime_above(P._n)
+        try:
+            u, v = a._rational_(), b._rational_()
+        except TypeError:
+            raise NotImplementedError("local Hilbert symbols require rational entries")
+        symbol = _sa().hilbert_symbol(u, v, P.smallest_integer())
+        return symbol ** (P.ramification_index() * P.residue_class_degree())
+
     def primes_above(self, p, degree=None):
         """The prime ideals above p.
 

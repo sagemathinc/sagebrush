@@ -561,6 +561,13 @@ class RationalField(_Ring, _parents.Parent):
         (4, 5)
     """
 
+    def completion(self, p, prec, extras=None):
+        """The real completion at infinity, or the p-adic field at a prime."""
+        options = {} if extras is None else extras
+        if p == _sa().infinity:
+            return _sa().RealField(prec, **options)
+        return _sa().Qp(p, prec, **options)
+
     def __reduce__(self):
         # (one QQ: a pickle or a copy of it is QQ itself, as in Sage)
         return "QQ"
