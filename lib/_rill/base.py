@@ -2451,7 +2451,7 @@ FORMALS["stdout"] = Closure()
 FORMALS["stderr"] = Closure()
 FORMALS["scan"] = Closure("file", "what", "nmax", "n", "sep", "quote", "dec", "skip", "nlines", "na.strings", "flush",
                           "fill", "strip.white", "quiet", "blank.lines.skip", "multi.line", "comment.char",
-                          "allowEscapes", "flush", "encoding", "text", "skipNul")
+                          "allowEscapes", "fileEncoding", "encoding", "text", "skipNul")
 BUILTINS["Sys.setenv"] = sysenv_Sys_setenv
 BUILTINS["Sys.unsetenv"] = sysenv_Sys_unsetenv
 BUILTINS["R.Version"] = sysenv_R_Version

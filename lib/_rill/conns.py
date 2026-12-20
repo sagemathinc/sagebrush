@@ -8,6 +8,8 @@ handle. Files (readLines("f"), scan("f"), writeLines(con = file)), write-mode te
 are refused here; they come with the slices that go through the page's file gate (design/rill.md §9, RILL-SEC-1).
 
 A first-use module: it adds nothing to Rill's start."""
+import re
+
 from . import mem
 from .eval import NotSupported, RError
 from .values import MISSING, NULL, RVector
@@ -65,18 +67,27 @@ def _connection(sess, v, call):
     return k, t[k]
 
 
+_BREAK = re.compile(r"\r\n|\r|\n")
+
+
 def _lines(strings):
-    """A character vector as the lines it reads as: each element split at its newlines, NA the line "NA"."""
+    """A character vector as the lines it reads as: each element split at its line ends (\\n, \\r\\n or \\r, as
+    R reads them), NA the line "NA", and a byte-order mark at the very start dropped (R 4.5.3:
+    readLines(textConnection("\\ufeffa\\r\\nb\\rc")) is "a" "b" "c")."""
     out = []
     for s in strings:
-        out.extend(["NA"] if s is None else s.split("\n"))
+        out.extend(["NA"] if s is None else _BREAK.split(s))
+    if out and out[0].startswith("\ufeff"):
+        out[0] = out[0][1:]
     return out
 
 
 def _text_lines(v, call):
+    """text='s or a connection's object's lines, reserved before they are split: a line per line end, at most."""
     if not isinstance(v, RVector) or v.type != "character":
         raise RError("invalid 'text' argument", call)
-    with mem.reserve(len(v.data), "character", extra_bytes=sum(len(s) for s in v.data if s is not None)):
+    count = sum(1 if s is None else s.count("\n") + s.count("\r") + 1 for s in v.data)
+    with mem.reserve(count, "character", extra_bytes=sum(len(s) for s in v.data if s is not None)):
         return _lines(v.data)
 
 
@@ -121,18 +132,25 @@ def readLines(sess, call, args):
     n = _arg(args, "n")
     if n is MISSING:
         count = -1
-    elif isinstance(n, RVector) and n.type in ("integer", "double") and len(n.data) == 1 and n.data[0] is not None \
-            and n.data[0] == n.data[0]:
-        count = int(n.data[0])
+    elif isinstance(n, RVector) and n.type in ("integer", "double", "logical") and len(n.data) == 1:
+        x = n.data[0]
+        if x is None or x != x:
+            raise RError("invalid 'n' argument", call)
+        if x in (float("inf"), float("-inf")):
+            raise RError("vector size cannot be infinite", call)
+        count = int(x)
     else:
         raise NotSupported("readLines(n =) of this kind")
     for formal in ("ok", "warn", "encoding", "skipNul"):
         if _arg(args, formal) is not MISSING:
             raise NotSupported("readLines(%s =)" % formal)
-    rest = state.lines[state.pos:] if count < 0 else state.lines[state.pos:state.pos + count]
-    state.pos += len(rest)
-    with mem.reserve(len(rest), "character", extra_bytes=sum(map(len, rest))):
-        return RVector("character", list(rest))
+    end = len(state.lines) if count < 0 else min(len(state.lines), state.pos + count)
+    # (the lines are reserved before any is taken, and consumed only once that is admitted: a refusal leaves them
+    # to be read again)
+    with mem.reserve(end - state.pos, "character", extra_bytes=sum(len(state.lines[i]) for i in range(state.pos, end))):
+        rest = state.lines[state.pos:end]
+        state.pos = end
+        return RVector("character", rest)
 
 
 def writeLines(sess, call, args):
@@ -155,7 +173,8 @@ def writeLines(sess, call, args):
         raise NotSupported("writeLines(sep =) of this kind")
     if _arg(args, "useBytes") is not MISSING:
         raise NotSupported("writeLines(useBytes =)")
-    with mem.reserve(0, "character", extra_bytes=sum(len(s) for s in text.data if s is not None) +
+    # (the pieces joined and the joined text, reserved before either is built)
+    with mem.reserve(len(text.data), "character", extra_bytes=sum(len(s) for s in text.data if s is not None) +
                      len(text.data) * (len(sep) + 2)):
         out = "".join(("NA" if s is None else s) + sep for s in text.data)
     (sess.write_err if k == STDERR else sess.write_out)(out)
@@ -181,8 +200,10 @@ _LOGICAL = {"T": True, "TRUE": True, "true": True, "True": True, "F": False, "FA
             "False": False}
 
 
-def _fields(line, sep, quotes):
-    """A line's fields: split at runs of white space (sep "") or at each sep, a quoted field kept whole."""
+def _fields(line, sep, quotes, strip):
+    """A line's fields: split at runs of white space (sep "") or at each sep, a quoted field kept whole (quotes
+    only for character input: a number's quotes are part of its field, R 4.5.3); with sep, a field's surrounding
+    blanks are removed only for numbers (strip)."""
     out, cur, i, n = [], [], 0, len(line)
     if sep == "":
         while i < n:
@@ -214,32 +235,58 @@ def _fields(line, sep, quotes):
             i = j + 1
             continue
         if c == sep:
-            out.append("".join(cur).strip(" \t") if not quoted else "".join(cur))
+            f = "".join(cur)
+            out.append(f.strip(" \t") if strip and not quoted else f)
             cur, quoted = [], False
         else:
             cur.append(c)
         i += 1
-    out.append("".join(cur).strip(" \t") if not quoted else "".join(cur))
+    f = "".join(cur)
+    out.append(f.strip(" \t") if strip and not quoted else f)
     return out
 
 
+_INTEGER = re.compile(r"[+-]?0*([0-9]{1,10})\Z")
+
+
+def _convert(f, kind, call):
+    """One field as what's type, or R's "scan() expected ..., got ..." error."""
+    if kind == "character":
+        return None if f == "NA" else f
+    if f == "NA" or f == "":
+        return None
+    if kind == "double":
+        from .access import _parse_number
+        x = _parse_number(f)
+        if x is not False and x is not None:
+            return x
+    elif kind == "integer":
+        m = _INTEGER.match(f) if f.isascii() else None
+        if m is not None and int(m.group(1)) <= 2147483647:
+            return -int(m.group(1)) if f.startswith("-") else int(m.group(1))
+    elif f in _LOGICAL:
+        return _LOGICAL[f]
+    raise RError("scan() expected '%s', got '%s'" % (_EXPECTED[kind], f), call)
+
+
 def scan(sess, call, args):
-    """scan(file, what = double(), sep = "", quiet = FALSE, text): the fields of text = or of a text connection, read
-    as what's type, with R 4.5.3's "Read n items" (unless quiet) and its errors."""
+    """scan(file, what = double(), sep = "", quiet = FALSE, text): the fields of a text connection (file, which wins
+    over text as in R) or of text =, read as what's type, with R 4.5.3's "Read n items" (unless quiet) and its
+    errors. Blank lines are skipped; a failed read consumes a connection's lines up to the line it failed on."""
     file, text, what = _arg(args, "file"), _arg(args, "text"), _arg(args, "what")
-    if text is not MISSING:
-        lines = _text_lines(text, call)
-    elif file is MISSING or (isinstance(file, RVector) and file.type == "character" and file.data == [""]):
-        raise NotSupported("scan() from the console")
-    elif isinstance(file, RVector) and file.type == "character":
-        # gate: scan() of a file refused (a file route, until the file slices go through the file gate: §9)
-        raise NotSupported("scan() of a file")
-    else:
+    state = None
+    if file is not MISSING and not (isinstance(file, RVector) and file.type == "character" and file.data == [""]):
+        if isinstance(file, RVector) and file.type == "character":
+            # gate: scan() of a file refused (a file route, until the file slices go through the file gate: §9)
+            raise NotSupported("scan() of a file")
         k, state = _connection(sess, file, call)
         if not isinstance(state, _TextIn):
             raise NotSupported("scan() from the console")
         lines = state.lines[state.pos:]
-        state.pos = len(state.lines)
+    elif text is not MISSING:
+        lines = _text_lines(text, call)
+    else:
+        raise NotSupported("scan() from the console")
     if what is MISSING:
         kind = "double"
     elif isinstance(what, RVector) and what.type in ("double", "integer", "character", "logical"):
@@ -254,37 +301,37 @@ def scan(sess, call, args):
     elif isinstance(sep, RVector) and sep.type == "character" and len(sep.data) == 1 and sep.data[0] is not None \
             and len(sep.data[0]) <= 1:
         sep = sep.data[0]
+        if len(sep.encode("utf-8")) > 1:
+            raise RError("invalid 'sep' value: must be one byte", call)
     else:
         raise NotSupported("scan(sep =) of this kind")
     quiet = _arg(args, "quiet")
-    quiet = False if quiet is MISSING else (isinstance(quiet, RVector) and quiet.type == "logical" and
-                                            quiet.data == [True])
-    with mem.reserve(sum(len(s) // 2 + 1 for s in lines), kind, extra_bytes=sum(map(len, lines))):
-        fields = []
-        for line in lines:
-            fields.extend(_fields(line, sep, "\"'"))
+    if quiet is MISSING:
+        quiet = False
+    elif isinstance(quiet, RVector) and quiet.type in ("logical", "integer", "double") and len(quiet.data) == 1 and \
+            quiet.data[0] is not None and quiet.data[0] == quiet.data[0]:
+        quiet = bool(quiet.data[0])
+    else:
+        raise NotSupported("scan(quiet =) of this kind")
+    character = kind == "character"
+    quotes = "\"'" if character else ""
+    # (at most a field per separator, or per two characters with white space; each field's text and its value,
+    # reserved before any is built)
+    bound = sum((line.count(sep) + 1) if sep else (len(line) + 1) // 2 for line in lines)
+    with mem.reserve(bound, kind, (bound, "character"), extra_bytes=sum(map(len, lines))):
         out = []
-        if kind == "character":
-            out = [None if f == "NA" else f for f in fields]
-        else:
-            from .access import _parse_number
-            for f in fields:
-                if f == "NA" or f == "":
-                    out.append(None)
-                elif kind == "double":
-                    x = _parse_number(f)
-                    if x is False or x is None:
-                        raise RError("scan() expected '%s', got '%s'" % (_EXPECTED[kind], f), call)
-                    out.append(x)
-                elif kind == "integer":
-                    t = f.lstrip("+-")
-                    if not t.isdigit() or not t.isascii() or abs(int(f)) > 2147483647:
-                        raise RError("scan() expected '%s', got '%s'" % (_EXPECTED[kind], f), call)
-                    out.append(int(f))
-                else:
-                    if f not in _LOGICAL:
-                        raise RError("scan() expected '%s', got '%s'" % (_EXPECTED[kind], f), call)
-                    out.append(_LOGICAL[f])
+        for i, line in enumerate(lines):
+            # (a blank line is skipped: an empty one, or for numbers one of blanks only, R 4.5.3)
+            if line == "" or (not character and not line.strip(" \t")):
+                continue
+            try:
+                out.extend(_convert(f, kind, call) for f in _fields(line, sep, quotes, not character))
+            except RError:
+                if state is not None:
+                    state.pos += i + 1
+                raise
+        if state is not None:
+            state.pos = len(state.lines)
     if not quiet:
         sess.write_err("Read %d item%s\n" % (len(out), "" if len(out) == 1 else "s"))
     return RVector(kind, out)
