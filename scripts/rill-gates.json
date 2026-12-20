@@ -1457,6 +1457,22 @@
   "builtin:help.search": {
    "decision": "internal",
    "why": "a soft refusal: writes a note to stderr and returns invisible NULL; its topic is read unevaluated, never run, and no help text, file or network is touched"
+  },
+  "builtin:gamma": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:factorial": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:choose": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:zapsmall": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
   }
  }
 }

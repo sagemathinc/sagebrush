@@ -2238,8 +2238,8 @@ BUILTINS["eapply"] = eapply_
 library_ = _lazy("library", "library")
 require_ = _lazy("library", "require")
 suppress_startup_ = _lazy("library", "suppressPackageStartupMessages")
-BUILTINS["library"] = library_
 data_ = _lazy("datasets", "data")
+BUILTINS["library"] = library_
 BUILTINS["data"] = data_
 BUILTINS["require"] = require_
 BUILTINS["search"] = search
@@ -2477,8 +2477,14 @@ def is_function(sess, call, args):
 
 FORMALS["is.function"] = Primitive("x")
 # (plan80 family 2, gamma, factorial, choose and zapsmall: specfn.py, loaded at the first call)
-for _f in ("gamma", "factorial", "choose", "zapsmall"):
-    BUILTINS[_f] = _lazy("specfn", _f)
+gamma_ = _lazy("specfn", "gamma")
+factorial_ = _lazy("specfn", "factorial")
+choose_ = _lazy("specfn", "choose")
+zapsmall_ = _lazy("specfn", "zapsmall")
+BUILTINS["gamma"] = gamma_
+BUILTINS["factorial"] = factorial_
+BUILTINS["choose"] = choose_
+BUILTINS["zapsmall"] = zapsmall_
 FORMALS["gamma"] = Primitive("x")
 FORMALS["factorial"] = Closure("x", required=("x",))
 FORMALS["choose"] = Closure("n", "k", required=("n", "k"))
