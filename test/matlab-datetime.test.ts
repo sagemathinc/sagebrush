@@ -134,7 +134,6 @@ test("the Command Window's display and the documentation's: datetime array heade
 test("what comes in later parts is refused clearly: arithmetic and numeric functions, text input, time zones", () => {
   for (const [code, msg] of [
     ["t = datetime(2020,1,1); y = sum(t)", /Arithmetic, comparisons and numeric functions on datetime values are not supported in Sagebrush yet/],
-    ["t = datetime(2020,1,1):hours(8):datetime(2020,1,2)", /not supported in Sagebrush yet/],
     ["t = datetime('2014-05-26','InputFormat','yyyy-MM-dd')", /'InputFormat' option is not supported in Sagebrush yet/],
     ["t = datetime('2014-05-26')", /Text input to datetime is not supported in Sagebrush yet/],
     ["t = datetime(2020,1,1,'TimeZone','UTC')", /Time zones are not supported in Sagebrush yet/],
@@ -156,7 +155,7 @@ test("matlab-datetime: _matlab's stubs are exactly the built-ins _matlab_datetim
     "print(sorted(fam ^ live), sorted(fam ^ real), len(real))",
   ].join("\n")], { encoding: "utf8", timeout: 120000 });
   assert.equal(r.status, 0, r.stdout + r.stderr);
-  assert.equal(r.stdout.trim(), "[] [] 19");
+  assert.equal(r.stdout.trim(), "[] [] 33");
 });
 
 // Codex round 1 on #19783
