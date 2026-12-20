@@ -113,12 +113,39 @@ def iloc_positions(key, n, axis=0):
     raise TypeError("Cannot index by location index with a non-integer key")
 
 
+def iloc_set_positions(key, n, axis=0):
+    """iloc_positions for a setting, with pandas 3.1's messages for a
+    position out of bounds: a scalar past the end can't enlarge, one before
+    the start and a list's are numpy's, on axis (1: a frame's columns)."""
+    try:
+        return iloc_positions(key, n, axis)
+    except IndexError:
+        if _is_int(key):
+            k = int(key)
+            if k >= n:
+                raise IndexError("iloc cannot enlarge its target object") from None
+            raise IndexError("index %d is out of bounds for axis %d with size %d" % (k, axis, n)) from None
+        if is_list_like(key) and not is_bool_key(key) and not isinstance(key, slice):
+            Index, Series = _ns()
+            vals = key.tolist() if isinstance(key, (np.ndarray, Index, Series)) else list(key)
+            for k in vals:
+                if _is_int(k) and not -n <= int(k) < n:
+                    raise IndexError("index %d is out of bounds for axis %d with size %d" % (int(k), axis, n)) from None
+        raise
+
+
 def _label_list(index, labels):
+    from ._pd_index import DatetimeIndex
     out = []
     missing = []
-    for lab in labels:
+    # (a DatetimeIndex converts a list of labels as pandas 3.1 does: all strings, or all times and dates, else
+    # each label as it is)
+    hits = index._pd_indexer(labels) if isinstance(index, DatetimeIndex) else None
+    for k, lab in enumerate(labels):
         try:
-            p = index._pd_positions(lab)
+            p = index._pd_positions(lab) if hits is None else hits[k]
+            if p is None:
+                raise KeyError(lab)
         except KeyError:
             missing.append(lab)
             continue
@@ -182,6 +209,10 @@ def _slice_bound(index, label, side):
 def label_slice_positions(index, key):
     if key.step is not None and (not _is_int(key.step) or key.step != 1):
         raise NotImplementedError("pandas: a label slice with a step is not in Sagebrush's pandas 0.x subset")
+    from ._pd_index import DatetimeIndex
+    if isinstance(index, DatetimeIndex):
+        # (a DatetimeIndex: its own bounds, strings by their periods, and value-based slicing)
+        return index._pd_slice_positions(key.start, key.stop)
     start = 0 if key.start is None else _slice_bound(index, key.start, "left")
     stop = len(index) if key.stop is None else _slice_bound(index, key.stop, "right")
     return list(range(start, max(start, stop)))
@@ -200,7 +231,9 @@ def loc_positions(index, key):
         return _label_list(index, vals), False
     if isinstance(key, tuple):
         raise NotImplementedError("pandas: a tuple label is not in Sagebrush's pandas 0.x subset")
-    p = index._pd_positions(key)
+    # (one label alone, as pandas' get_loc: a DatetimeIndex reads a None or NaN as NaT here only)
+    from ._pd_index import DatetimeIndex
+    p = index._pd_scalar_positions(key) if isinstance(index, DatetimeIndex) else index._pd_positions(key)
     if isinstance(p, list):
         return p, False
     return [p], True

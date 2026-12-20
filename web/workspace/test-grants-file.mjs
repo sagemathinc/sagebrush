@@ -116,7 +116,7 @@ ok(nWrites >= 1 && nWrites <= 2 && J(parseGrants(fk.kept()).docs) === J({ "ws:/a
 }
 
 // liveness: a flush with nothing to write, then a change, writes it; and a retry that fires after a successful flush
-// (nothing left to write) leaves the next change written too (astra2's two sequences on 5ef00da2)
+// (nothing left to write) leaves the next change written too (the correctness review's two sequences on 5ef00da2)
 {
   let writes = 0, fail = false, kept = "";
   const invoke = async (c, a) => { if (c !== "grants_write") return ""; writes++; if (fail) throw new Error("disk full"); kept = a.json; };
@@ -178,7 +178,7 @@ ok(J(mergeGrants({ x: 1, y: 1, z: 1 }, { x: 1, z: 1, w: 1 }, { x: 2, y: 1 })) ==
     // (read as none, as at launch: nothing stays allowed here but what grants.json can't name; a prompt comes back)
     ok((await B.adopt()).changed === 1 && J(docsOf(sb)) === J({ scratch: { write: ["/s"] } }), "two windows: a grants.json that isn't a record reads as none, as at launch: nothing stays allowed but what it can't name: " + J(docsOf(sb)));
   }
-  // (astra2's stale read: an adoption's read of the OLD grants.json held while a newer one, the revocation, is written
+  // (the correctness review's stale read: an adoption's read of the OLD grants.json held while a newer one, the revocation, is written
   // and adopted: one at a time, so the old read never applies after the newer one)
   {
     let hold = null;
@@ -237,7 +237,7 @@ ok(J(mergeGrants({ x: 1, y: 1, z: 1 }, { x: 1, z: 1, w: 1 }, { x: 2, y: 1 })) ==
   }
 }
 
-// grants.json that can't be read after another window's write (astra4's SEC hold): fail closed.  The page's real
+// grants.json that can't be read after another window's write (the correctness review's SEC hold): fail closed.  The page's real
 // permissions (web/notebook/permissions.js, over a localStorage of the test's) set aside: the old write denied, no
 // Allow made; a later read that succeeds brings them back (reconcileGrants, as the page calls it)
 {
@@ -289,7 +289,7 @@ ok(J(mergeGrants({ x: 1, y: 1, z: 1 }, { x: 1, z: 1, w: 1 }, { x: 2, y: 1 })) ==
   await reconcileGrants(sync, perms);
   await k.flush();
   ok(!k.unwritten && perms.writeTrees("id1").length === 0 && !JSON.stringify(parseGrants(f.kept()).docs).includes("/again"), "fail closed: ...and once read again, the revocation stands, the narrowing written with it: " + f.kept());
-  // (astra2's storage failure: the merge of a revocation can't be stored here (localStorage full); the grants are set
+  // (the correctness review's storage failure: the merge of a revocation can't be stored here (localStorage full); the grants are set
   // aside; a retry of the same grants.json once storage works must merge it again, never take it for done and bring
   // the old grant back.  The oracle: permissions.js's own writeTrees)
   {

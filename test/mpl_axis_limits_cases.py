@@ -1,6 +1,7 @@
 # Axes.axis and pyplot.axis as Matplotlib's: the (xmin, xmax, ymin, ymax) limits returned, for no argument, a list
 # of four, the keyword form, the string options and a bool; the errors for a list of another length, an unknown
-# string and an unknown keyword. test/mpl-axis-limits.test.ts compares the output with Matplotlib's.
+# string, an unknown keyword and arg= (positional-only). test/mpl-axis-limits.test.ts compares the output with
+# Matplotlib's.
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
@@ -43,6 +44,8 @@ case("list of three", lambda ax: ax.axis([0, 1, 2]))
 case("unknown string", lambda ax: ax.axis("middle"))
 case("unknown keyword", lambda ax: ax.axis(zmin=1))
 case("list and keyword", lambda ax: ax.axis([0, 1, 0, 1], xmin=3))
+case("arg= a list", lambda ax: ax.axis(arg=[-2, 2, -3, 3]))
+case("arg= off", lambda ax: ax.axis(arg="off"))
 case("two positional", lambda ax: ax.axis("off", "on"))
 case("two positional and emit", lambda ax: ax.axis("off", "on", emit=False))
 case("three positional", lambda ax: ax.axis("off", "on", 1))
@@ -447,3 +450,123 @@ for axis in ("x", "y"):
     for mode in ("tight", "set"):
         for auto in (True, None):
             print("one bound auto", auto, mode, "share" + axis, one_bound("low", axis, mode, "a first", auto))
+
+# ticks set on a pie are drawn (its frame still off), whether or not 'off' and 'on' come before or after (#4176)
+def custom_labels(*calls):
+    import io
+    fig, ax = plt.subplots()
+    ax.pie([1, 2])
+    for c in calls:
+        c(ax)
+    buf = io.StringIO()
+    with matplotlib.rc_context({"svg.fonttype": "none"}):
+        fig.savefig(buf, format="svg")
+    plt.close(fig)
+    return buf.getvalue().count(">custom<")
+
+
+xt = lambda ax: ax.set_xticks([0], ["custom"])
+print("pie set_xticks", custom_labels(xt))
+print("pie off set_xticks on", custom_labels(lambda ax: ax.axis("off"), xt, lambda ax: ax.axis("on")))
+print("pie set_xticks off on", custom_labels(xt, lambda ax: ax.axis("off"), lambda ax: ax.axis("on")))
+
+
+# a pie after axis('off') stays off until 'on'
+off = lambda ax: ax.axis("off")
+on = lambda ax: ax.axis("on")
+xt0 = lambda ax: ax.set_xticks([0], ["custom"])
+
+
+def custom_after(before, *calls, frame=False, size=None, text=">custom<"):
+    import io
+    fig, ax = plt.subplots(figsize=size)
+    for c in before:
+        c(ax)
+    ax.pie([1, 2], frame=frame)
+    for c in calls:
+        c(ax)
+    buf = io.StringIO()
+    with matplotlib.rc_context({"svg.fonttype": "none", "svg.hashsalt": "pie"}):
+        fig.savefig(buf, format="svg")
+    plt.close(fig)
+    return buf.getvalue() if text is None else buf.getvalue().count(text)
+
+
+print("off pie set_xticks", custom_after([off], xt0))
+print("off pie set_xticks on", custom_after([off], xt0, on))
+# frame=True keeps the ticks set before, the limits autoscaled
+fig, ax = plt.subplots()
+ax.set_xticks([0])
+ax.set_yticks([0.5])
+ax.pie([1, 2], frame=True)
+# (the limits to 3 places: the wedges here are polygons, reaching y = +-1 within 1e-5)
+print("pie frame=True", [float(t) for t in ax.get_xticks()], [float(t) for t in ax.get_yticks()],
+      tuple(round(float(v), 3) for v in ax.axis()))
+plt.close(fig)
+# clearing a pie on a shared x axis: the sibling's ticks automatic again, as after clearing ticks set
+for lead in (True, False):
+    fig, (a, b) = plt.subplots(1, 2, sharex=True)
+    x, y = (a, b) if lead else (b, a)
+    x.pie([1, 2])
+    x.cla()
+    x.set_xlim(-1, 1)
+    print("shared pie cla", "lead" if lead else "follower", [float(t) for t in y.get_xticks()])
+    plt.close(fig)
+# minor ticks set on a pie are drawn
+print("pie minor labels", custom_after([], lambda ax: ax.set_xticks([0.25], ["minorX"], minor=True),
+                                       lambda ax: ax.set_yticks([0.75], ["minorY"], minor=True), text=None).count(">minor"))
+# a tick set outside the view leaves the pie as it was
+import re
+# (the paths drawn: an empty one draws nothing)
+paths = lambda *calls: [d for d in re.findall(r' d="([^"]*)"', custom_after(
+    [], *calls, lambda ax: ax.set_xlim(-1, 1), size=(4, 3), text=None)) if d]
+print("pie tick outside the view", paths() == paths(lambda ax: ax.set_xticks([2], ["custom"])))
+# tight_layout counts the minor labels drawn, a pie's or a plot's
+for pie in (True, False):
+    fig, ax = plt.subplots(figsize=(3, 2))
+    ax.pie([1, 2]) if pie else ax.plot([0, 1])
+    ax.set_xticks([0], ["layoutX"], rotation=90)
+    ax.set_yticks([0.6], ["layoutY" * 3], minor=True)
+    fig.tight_layout()
+    print("tight_layout minor", "pie" if pie else "plot", round(ax.get_position(original=True).x0, 4))
+    plt.close(fig)
+# pies on shared subplots: each pie's limits 1.25 either side of its center, set on every Axes sharing the axis, as
+# matplotlib's (a later pie's ticks emptied without dropping an earlier pie's limits)
+lims = lambda axs: " ".join("%s%s" % (tuple(round(float(v), 3) for v in ax.get_xlim()),
+                                       tuple(round(float(v), 3) for v in ax.get_ylim())) for axs_ in [axs] for ax in axs_)
+for share in ({"sharex": True}, {"sharey": True}, {"sharex": True, "sharey": True}):
+    for shape in ((1, 2), (2, 2)):
+        for center in ((0, 0), (2, -1), (3, 0)):
+            fig, axs = plt.subplots(*shape, **share)
+            axs = list(getattr(axs, "flat", axs))
+            for ax in axs:
+                ax.pie([1, 1], center=center)
+            print("shared pies", ",".join(sorted(share)), "%dx%d" % shape, center, lims(axs))
+            plt.close(fig)
+for share in ({"sharex": True}, {"sharey": True}):
+    # a pie on only one subplot, the other plotted on, before or after
+    for first in (True, False):
+        fig, (a, b) = plt.subplots(1, 2, **share)
+        if first:
+            a.pie([1, 2])
+            b.plot([0, 3], [0, 3])
+        else:
+            b.plot([0, 3], [0, 3])
+            a.pie([1, 2])
+        print("shared one pie", ",".join(sorted(share)), "pie first" if first else "plot first", lims([a, b]))
+        plt.close(fig)
+    # frame=True on shared pies: the limits autoscaled over both
+    fig, (a, b) = plt.subplots(1, 2, **share)
+    a.pie([1, 1], frame=True)
+    b.pie([1, 1], frame=True, center=(2, 2))
+    print("shared pies frame=True", ",".join(sorted(share)), lims([a, b]))
+    plt.close(fig)
+# a pie's limits stop autoscaling, frame=True's don't
+for frame in (False, True):
+    fig, ax = plt.subplots()
+    ax.pie([1, 2], frame=frame)
+    print("pie autoscale on", "frame=True" if frame else "frame=False", ax.get_autoscalex_on(), ax.get_autoscaley_on())
+    plt.close(fig)
+# frame=True leaves the axes on: its automatic tick labels drawn, and a tick set after it
+print("pie frame=True axes on", tick_labels(lambda ax: ax.pie([1, 2], frame=True)) > 0,
+      custom_after([], xt0, frame=True), tick_labels(lambda ax: ax.pie([1, 2])))

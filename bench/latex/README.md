@@ -126,3 +126,32 @@ A corpus entry's forms (`run.mjs`, `source()`):
 - `oracle` (`args`, `env`, `cycle`);
 - `edit` (`after`, and `file` when the edit is not in the main file);
 - `run` (time the editor's Run).
+
+## The scoreboard
+
+`scoreboard.mjs` scores the preview on the redistributable papers and beamer talks in `corpus-large.json`. `LICENSES.md` lists each source and license. Each document is typeset once by TeX Live and previewed once by the CLI, then scored:
+
+- **renders**: the CLI's preview came out, with no crash and within its time limit;
+- **text**: the PDF's words against the preview's, Dice (as above);
+- **struct**: headings, displays (environments, `\[`, `$$`), captions, list items and beamer frames, counted in the source and in the preview;
+- **visual**: TikZ pictures and included graphics (the CLI shows an image file as a placeholder, counted as present and reported apart).
+
+Source counts read the commands as written, so a heading made by a macro of the document's own (`\newcommand{\mysection}[1]{\section{#1}}`) isn't counted in the source; that is a limit of the counting, not of the preview. Each cached archive is checked against its pinned sha256 first and unpacked fresh for scoring (the cache's extracted folder isn't used), `check --json` counts only with a problems list (exit 0, or exit 1 with `ok: false` and the problems that made it so; anything else is a recorded check failure), and a TeX run that times out or makes no fresh PDF leaves the document out of the rates. Inside a drawn formula, the base and its scripts are one word, as pdftotext gives them (x_j is "xj"), with KaTeX's spaces, a fraction's halves and a matrix's cells parting words. Text leaves out KaTeX's MathML copy of each formula (the TeX source is in its annotation) and the source a red KaTeX error shows, so a formula that isn't drawn counts as missing text; *math* (formulas drawn of those in the preview) and *red* (the errors) are reported beside it, not part of the pass. A document passes with all four (text >= 0.85, struct >= 0.9, visual >= 0.8). `clusters.md` groups the failures by check's problems and by the parts below their bar; `clusters-by-slice.md` sorts them by owner. Run the scoreboard on a spot VM. Restore both sets of pinned archives first. The builders check each SHA-256 and main file in `corpus-cache/arxiv`.
+
+```sh
+node bench/latex/corpus-build.mjs --restore
+node bench/latex/corpus-talks.mjs --restore
+node bench/latex/scoreboard.mjs --jobs 10 --out bench/latex/results/$(date +%F)-scoreboard
+node bench/latex/scoreboard.mjs --self-test     # its counting rules on small cases
+```
+
+To grow the corpus, run the builders without `--restore`. Both append new IDs and license rows and keep the old pins. Run them one at a time.
+
+The papers' licenses come from arXiv's OAI-PMH service, or with `--snapshot DIR` from arXiv's CC0 metadata snapshot instead (when OAI only answers with 429s and 503s). `snapshot-filter.py`, run on a spot VM, fetches the snapshot's parquet files from Hugging Face's public mirror at a pinned revision (no key), checks each file's sha256, and writes the allowed-license papers to `snapshot.jsonl`, with their provenance in `snapshot.json`. The builder then confirms each chosen paper's license on its arXiv abs page, at the same polite rate, before pinning that version, and records the snapshot's source, revision, date, sha256s and license in `corpus-large.json`.
+
+```sh
+node bench/latex/corpus-build.mjs --windows 2024-03-04:2024-03-08,2025-06-02:2025-06-05,2026-03-02:2026-03-06
+node bench/latex/corpus-talks.mjs --total 40
+```
+
+The paper quotas total 430 across twelve fields, including gr-qc. Use `--per math=110,cs=90` to override individual totals, including papers already present. The builder interleaves the OAI date windows, skips duplicate arXiv IDs and sources without a main, and gives priority to beamer, pgfplots and TikZ, in that order. The talks search requires a signed-in `gh`. It looks for licensed TeX repositories with more than 20 stars and selects a named demo or a sole beamer main. Classification uses only document files, so packages loaded indirectly by a class or theme can go undetected.

@@ -133,7 +133,7 @@ try {
   }
   check((await sideW()) === wR, "notebook page: a right-button drag doesn't resize them", { before: wR, after: await sideW() });
   await dbl(EDGE);
-  // (the chosen width is kept apart from what a narrower window draws: daybreak3's E2)
+  // (the chosen width is kept apart from what a narrower window draws: the hardening review's E2)
   await drag(EDGE, 600);
   const chosen = await sideW();
   await send("Emulation.setDeviceMetricsOverride", { width: 800, height: 800, deviceScaleFactor: 1, mobile: false });
@@ -187,7 +187,7 @@ try {
     await dbl(SPLIT);
     check(Math.abs((await share()) - 50) <= 1 && (await ev(`localStorage.getItem("sagebrush-tex-split")`)) === null, "LaTeX editor: a double-click puts the halves back", await share());
     // (another file opened in place mounts the editor again: the old editor's edge stops listening (its window
-    // listener, its size observer, its queued frame), checked on the old elements kept aside: daybreak3's E1, astra's R1)
+    // listener, its size observer, its queued frame), checked on the old elements kept aside: the hardening review's E1, the correctness review's R1)
     await showFiles();
     const row = (p) => JSON.stringify(`.frow[data-path="${p}"]`);
     await until(`!!document.querySelector(${row("/t/resize-b.tex")}) || (document.querySelector('.frow[data-path="/t"]')?.click(), false)`, 20000);

@@ -70,7 +70,7 @@ For every $n \ge 1$, $\sum_{k=1}^n k = \frac{n(n+1)}{2}$.
 \end{frame}
 \begin{frame}[plain]{Not shown}
 \begin{weirdenv}inside\end{weirdenv}
-\begin{tikzpicture}\clip (0,0) rectangle (1,1);\end{tikzpicture}
+\begin{tikzpicture}\shade (0,0) rectangle (1,1);\end{tikzpicture}
 \includegraphics{../outside.png}
 
 \mystery{x} and $\frac{1}{$ there.
@@ -108,8 +108,8 @@ try {
   check("check-unknown-command-warning-with-line", p("command", "mystery")?.severity === "warning" && p("command", "mystery").line === lineOf(TALK, "\\mystery"), j.problems);
   check("check-math-error", p("math")?.severity === "error" && p("math").line === lineOf(TALK, "\\mystery"), j.problems);
   check("check-unknown-environment", p("environment", "weirdenv")?.severity === "warning" && p("environment", "weirdenv").line === lineOf(TALK, "\\begin{weirdenv}"), j.problems);
-  // (a picture using \clip isn't drawn yet: its problem names why, "tikzpicture (\clip isn't drawn by the preview yet)")
-  const tz = j.problems.find((x) => x.kind === "not-rendered" && x.name.startsWith("tikzpicture (") && /clip/.test(x.name));
+  // (a picture using \shade isn't drawn yet: its problem names why, "tikzpicture (\shade isn't drawn by the preview yet)")
+  const tz = j.problems.find((x) => x.kind === "not-rendered" && x.name.startsWith("tikzpicture (") && /shade/.test(x.name));
   check("check-tikz-not-rendered", tz?.severity === "warning", j.problems);
   check("check-beamer-commands-known", !j.problems.some((x) => ["usetheme", "institute", "alert", "only", "pause", "frametitle", "framesubtitle"].includes(x.name)), j.problems);
   check("check-images-report", j.images.find((i) => i.name === "wave")?.found === true && j.images.find((i) => i.name === "wave").path === "wave.svg", j.images);
@@ -120,6 +120,37 @@ try {
   check("check-clean-exit-0", cc.code === 0 && cc.out.startsWith("clean.tex: beamer, 1 frame; no problems"), cc);
   const ca = await run(dir, "check", "article.tex", "--json");
   check("check-article-has-no-frames", ca.code === 0 && ca.json.class === "other" && ca.json.frames.length === 0 && ca.json.problems.some((x) => x.kind === "environment" && x.name === "frame"), ca.json);
+  // (#5907: a control sequence KaTeX doesn't know, in math, which KaTeX shows in red with no katex-error: a warning at
+  //  its line naming it (pdfLaTeX: "! Undefined control sequence."), in display, inline, \text and align, the same
+  //  formula again (KaTeX's cache) said again; the formula still shown, the typo in red; KaTeX's own errors still errors)
+  const TYPO = "\\documentclass{article}\n\\begin{document}\n\\[\\textbg{x}\\]\nA $\\textbg{x}$ b $\\text{\\nope{y}}$.\n\\begin{align}a&=\\foo+1\\end{align}\n$\\frac{1}{2}$ $\\textbg{x}$\n$\\frac{1}{$\n\\end{document}\n";
+  writeFileSync(join(dir, "typo.tex"), TYPO);
+  const cy = await run(dir, "check", "typo.tex", "--json"), cyp = cy.json?.problems ?? [];
+  const said = cyp.filter((x) => x.kind === "mathcommand").map((x) => `${x.line}:${x.name}:${x.severity}`).join(" ");
+  check("check-math-undefined-command", said === "3:textbg:warning 4:textbg:warning 4:nope:warning 5:foo:warning 6:textbg:warning"
+    && /^\\textbg in math is unknown to the preview/.test(cyp.find((x) => x.kind === "mathcommand")?.message ?? ""), cyp);
+  check("check-math-undefined-command-katex-errors-kept", cy.code === 1 && cyp.filter((x) => x.kind === "math").map((x) => `${x.line}:${x.severity}`).join(" ") === "7:error", cyp);
+  const ry = await run(dir, "render", "typo.tex", "-o", "typo.html");
+  const ty = existsSync(join(dir, "typo.html")) ? readFileSync(join(dir, "typo.html"), "utf8") : "";
+  check("render-math-undefined-command-shown", ry.code === 0 && (ty.match(/mathcolor="#cc0000"><mtext>\\textbg</g) ?? []).length === 3 && /<mtext>\\foo</.test(ty), { code: ry.code, err: ry.err });
+  // (#10779's review: each command at its own line in a formula over several lines, in the main file and in an \input
+  //  file; every unknown one of a formula, a LaTeX command the preview lacks (\mbox) not hiding a typo after it, and the
+  //  message claiming nothing of LaTeX; a character after the backslash that doesn't show named as U+hex; 500 such
+  //  warnings not crowding out an error after them)
+  writeFileSync(join(dir, "typosub.tex"), "\\[\n a\n +\\zork{x}\n\\]\n");
+  const TYPO2 = "\\documentclass{article}\n\\begin{document}\n\\[\n a+b\n +\\textbg{x}\n\\]\n$\\mbox{ok}+\\textbg{x}+\\mbox{z}$\n\\input{typosub}\n$a\\\u2009b$\n\\end{document}\n";
+  writeFileSync(join(dir, "typo2.tex"), TYPO2);
+  const cy2 = await run(dir, "check", "typo2.tex", "--json"), cyp2 = cy2.json?.problems ?? [];
+  const said2 = cyp2.filter((x) => x.kind === "mathcommand").map((x) => `${x.file ?? ""}:${x.line}:${x.name}`).join(" ");
+  check("check-math-undefined-command-lines-and-all", cy2.code === 0 && said2 === ":5:textbg :7:mbox :7:textbg typosub.tex:3:zork :9:U+2009", cyp2);
+  check("check-math-undefined-command-message", /^\\mbox in math is unknown to the preview \(shown in red\): a typo, or a LaTeX or package command it doesn't have$/.test(cyp2.find((x) => x.name === "mbox")?.message ?? ""), cyp2);
+  writeFileSync(join(dir, "flood.tex"), "\\documentclass{article}\n\\begin{document}\n" + "$\\mbox{x}$\n".repeat(500) + "$\\frac{1}{$\n\\end{document}\n");
+  const cf = await run(dir, "check", "flood.tex", "--json"), cfp = cf.json?.problems ?? [];
+  check("check-math-undefined-command-flood-keeps-error", cf.code === 1 && cfp.filter((x) => x.kind === "mathcommand").length === 500 && cfp.some((x) => x.kind === "math" && x.line === 503), { code: cf.code, n: cfp.length, last: cfp.slice(-2) });
+  // (and an input file that isn't there, after 500 such warnings: still the missing file's error, exit 1, as pdfLaTeX)
+  writeFileSync(join(dir, "flood-input.tex"), "\\documentclass{article}\n\\begin{document}\n" + "$\\mbox{x}$\n".repeat(500) + "\\input{discussion}\n\\end{document}\n");
+  const ci = await run(dir, "check", "flood-input.tex", "--json"), cip = ci.json?.problems ?? [];
+  check("check-math-undefined-command-flood-keeps-missing-input", ci.code === 1 && cip.filter((x) => x.kind === "mathcommand").length === 500 && cip.some((x) => x.kind === "input" && x.name === "discussion" && x.line === 503), { code: ci.code, n: cip.length, last: cip.slice(-2) });
   // (a frame the editor's preview shows as a placeholder, over 128 KiB of markup: a warning at its line, exit 0; a
   //  frame with an image over 128 KiB, inlined as a data: URL, none: the preview shows it, sim run 8)
   const BIGSVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10">` + `<circle cx="5" cy="5" r="4"/>`.repeat(6000) + "</svg>";
@@ -153,7 +184,7 @@ ${"many words ".repeat(14000)}
 
   // ---- images as TeX finds them (William's L2, Nov 2): the file's folder, a parent (../), \graphicspath, a leading /
   // (the folder the command runs in); when not found, the folders searched and the name to write. Never outside the
-  // folder the command runs in (astra L2-BOUND-1: relative, \graphicspath's and the not-found probe too; a .tex outside
+  // folder the command runs in (the correctness review L2-BOUND-1: relative, \graphicspath's and the not-found probe too; a .tex outside
   // it has no images) nor through a link out of it (L2-BOUND-2: a linked folder, a linked file; a link inside is read)
   {
     const { mkdirSync, symlinkSync } = await import("node:fs");
@@ -247,11 +278,11 @@ ${"many words ".repeat(14000)}
       const q = spawn(process.execPath, [CLI, "latex", "render", "talk.tex", "--png", out, "--json"], { cwd: dir, env: { ...process.env, CHROME: fake } });
       let o = ""; q.stdout.on("data", (x) => (o += x)); q.on("close", (code) => { let json = null; try { json = JSON.parse(o); } catch {} res({ code, json }); });
     });
-    // (grader D5: the tail is the END of what it said, at most 2048 characters)
+    // (the test review D5: the tail is the END of what it said, at most 2048 characters)
     const fl = await fakeRun("#!/bin/sh\nprintf 'FIRST' >&2\nhead -c 3000 /dev/zero | tr '\\0' x >&2\necho 'LAST' >&2\nexit 1\n", "flpng");
     const said = /; it said: ([\s\S]*)$/.exec(fl.json?.png_error ?? "")?.[1] ?? "";
     check("png: a long stderr, its last 2048 characters kept (the end, not the start)", fl.code === 1 && said.endsWith("LAST") && !said.includes("FIRST") && said.length <= 2048 && said.length > 2000, { code: fl.code, n: said.length, head: said.slice(0, 20), tail: said.slice(-10) });
-    // (grader D4: the CI sighting's path: a browser that says something and never opens its DevTools port; the CLI
+    // (the test review D4: the CI sighting's path: a browser that says something and never opens its DevTools port; the CLI
     //  gives up at 30 s, with what it said)
     const ft = await fakeRun("#!/bin/sh\necho 'fake-chrome: still starting' >&2\nexec sleep 40\n", "fspng");
     check("png: a browser that never opens its DevTools port: the 30 s timeout, with what it said", ft.code === 1 && /didn't open its DevTools port in 30 s; it said: fake-chrome: still starting$/.test(ft.json?.png_error ?? ""), { code: ft.code, png_error: ft.json?.png_error });
@@ -397,7 +428,7 @@ The eliminated quartic is irreducible over $\mathbb Q$, but over $\mathbb F_5$:
     const over = (cl.json?.png?.pages ?? []).map((p) => p.overflow_px ?? 0);
     check("png: displays never squeezed to fit their frame (sim X01, BL01): X01's frame and k <= 3 nested-root displays fit, as in TeX Live; every frame TeX finds clearly over-full (k = 5, 6; k = 3 and 5 more lines) reported",
       cl.code === 0 && over.length === 12 && over.slice(0, 4).every((x) => x === 0) && over[5] > 0 && over[6] > 0 && over[11] > 0, { code: cl.code, over });
-    // (grader Y4: a block is a frame's block too, and its box (.bblock) hides its overflow, as a display's does: never
+    // (the test review Y4: a block is a frame's block too, and its box (.bblock) hides its overflow, as a display's does: never
     //  shrunk to fit either. TeX Live, the same line, a block of n one-line paragraphs between two more: n <= 13 fits,
     //  n = 20 is overfull by 91.5 pt. Here a block of 6 fits and one of 20 is reported (blocks run taller here than in
     //  TeX: from n = 10, a spacing difference, not this))
@@ -493,17 +524,17 @@ $\sage{1/0}$ then $\sage{2+2}$.
   writeFileSync(join(dir, "exact.tex.results.json"), readFileSync(join(dir, "exact.tex.results.json"), "utf8").replace(/sbtx-wrapper-\d+/g, "sbtx-wrapper-1").replace('"latex":"\\\\frac{1}{3}"', '"latex":"0.3333333333333333"'));
   const stale = await run(dir, "check", "exact.tex", "--json");
   check("exact: results saved by the old wrapper (1/3 a float) aren't shown: not run", stale.json?.code?.length === 7 && stale.json.code.every((x) => x.state === "not run") && readFileSync(join(dir, "exact.tex.results.json"), "utf8").includes("0.3333333333333333"), stale.json?.code);
-  // (a result over its cap fails before the next item runs (daybreak3's STOP-RESULT-1 on #985): the later pycode, which
+  // (a result over its cap fails before the next item runs (the hardening review's STOP-RESULT-1 on #985): the later pycode, which
   //  would write a file, never ran; it is "blocked", with board's M4)
   writeFileSync(join(dir, "big.tex"), "\\documentclass{article}\n\\begin{document}\n\\begin{pyblock}\nprint('x' * 131072)\n\\end{pyblock}\n\\begin{pycode}\nopen('later.txt', 'w').write('ran')\n\\end{pycode}\n\\end{document}\n");
   const bigr = await run(dir, "run", "big.tex", "--json");
   const bigj = JSON.parse(readFileSync(join(dir, "big.tex.results.json"), "utf8"));
   check("run: a result over its cap stops the rest before they run (no later.txt); the later item says M4", bigr.code === 1 && bigj.items[0].s === "error" && /over 16 KiB/.test(bigj.items[0].msg) && bigj.items[1].s === "blocked" && bigj.items[1].msg === "Not run: an item before this one failed (fix it and run again)" && !existsSync(join(dir, "later.txt")), { code: bigr.code, items: bigj.items, later: existsSync(join(dir, "later.txt")) });
-  // (grader's 985-r3-4: the check after that run warns at the blocked item's line, in M4's words)
+  // (the test review's 985-r3-4: the check after that run warns at the blocked item's line, in M4's words)
   const bigc = await run(dir, "check", "big.tex", "--json");
   const bw = (bigc.json?.problems ?? []).find((p) => p.kind === "code" && p.severity === "warning");
   check("check: a blocked item is a warning at its line, in M4's words", !!bw && bw.line === 6 && bw.message.endsWith("(pycode): Not run: an item before this one failed (fix it and run again)"), bigc.json?.problems ?? bigc.err);
-  // (grader's 985-r3-3: a plot that isn't an SVG stops the rest in the CLI's run too: the later pycode never ran)
+  // (the test review's 985-r3-3: a plot that isn't an SVG stops the rest in the CLI's run too: the later pycode never ran)
   writeFileSync(join(dir, "notsvg.tex"), "\\documentclass{article}\n\\usepackage{sagetex}\n\\begin{document}\n\\sageplot{type('P', (object,), {'_repr_svg_': lambda s: 'not an svg'})()}\n\\begin{pycode}\nopen('later2.txt', 'w').write('ran')\n\\end{pycode}\n\\end{document}\n");
   const nsr = await run(dir, "run", "notsvg.tex", "--json");
   const nsj = JSON.parse(readFileSync(join(dir, "notsvg.tex.results.json"), "utf8"));
@@ -522,7 +553,7 @@ $\sage{1/0}$ then $\sage{2+2}$.
   //  document's folder: "The answer is 49."); the run is started from another folder, the document's own counts)
   mkdirSync(join(dir, "helped"));
   writeFileSync(join(dir, "helped", "helper.py"), "def square(n):\n    return n * n\n");
-  // (and a sagebrush.py beside it doesn't shadow the session script's own `sagebrush` import: @sagebrush-latex's review)
+  // (and a sagebrush.py beside it doesn't shadow the session script's own `sagebrush` import: the LaTeX agent's review)
   writeFileSync(join(dir, "helped", "sagebrush.py"), "raise ImportError('shadowed')\n");
   writeFileSync(join(dir, "helped", "doc.tex"), "\\documentclass{article}\n\\usepackage{sagetex}\n\\begin{document}\n\\begin{sagesilent}\nfrom helper import square\nx = square(7)\n\\end{sagesilent}\nThe answer is $\\sage{x}$, and $\\sage{1/3}$.\n\\end{document}\n");
   const helped = await run(dir, "run", "helped/doc.tex", "--json");
@@ -533,7 +564,7 @@ $\sage{1/0}$ then $\sage{2+2}$.
   //  bin folder, the standard library, site-packages, then the document's folder): a statistics.py beside the .tex
   //  doesn't replace the standard library's (the stdlib's has NormalDist; the document's one only a mean returning 42).
   //  statistics isn't imported when the session starts (checked in the item), so this is the search order, not a
-  //  cached module; grader's Y2, @sagebrush's (A))
+  //  cached module; the test review's Y2, the coordinator's (A))
   mkdirSync(join(dir, "shadowing"));
   writeFileSync(join(dir, "shadowing", "statistics.py"), "def mean(xs):\n    return 42\n");
   writeFileSync(join(dir, "shadowing", "doc.tex"), "\\documentclass{article}\n\\usepackage{sagetex}\n\\begin{document}\n\\begin{sagesilent}\nimport sys\nfresh = 'statistics' not in sys.modules\nimport statistics\n\\end{sagesilent}\n$\\sage{fresh}$ $\\sage{hasattr(statistics, 'NormalDist')}$\n\\end{document}\n");
@@ -554,7 +585,7 @@ $\sage{1/0}$ then $\sage{2+2}$.
   writeFileSync(join(dir, "untitled.tex"), TITLED.replace("\\maketitle\n", ""));
   const ut = await run(dir, "check", "untitled.tex", "--json");
   check("check: a \\title item with no \\maketitle is still hidden (refused, an error at its line)", ut.code === 1 && ut.json.problems.some((x) => x.kind === "code" && x.severity === "error" && x.line === 3 && /can't be run/.test(x.message)), ut.json?.problems);
-  // (grader E6: \institute on a beamer \titlepage; E7: a \sage in the preamble outside every title field, with
+  // (the test review E6: \institute on a beamer \titlepage; E7: a \sage in the preamble outside every title field, with
   //  \maketitle there, is still hidden: refused at its line, S1E01-A3)
   const INST = "\\documentclass{beamer}\n\\usepackage{sagetex}\n\\title{T}\n\\institute{Inst $\\sage{3*3}$}\n\\begin{document}\n\\frame{\\titlepage}\n\\end{document}\n";
   writeFileSync(join(dir, "inst.tex"), INST);
@@ -570,7 +601,7 @@ $\sage{1/0}$ then $\sage{2+2}$.
   check("run, no code: says so", none.code === 0 && /no SageTeX or PythonTeX code to run/.test(none.out), none);
 
   // (a file named latex in the folder: \`sagebrush latex run\` is still the command, never that file run as a script,
-  //  astra's LATEX-RUN-1; for every command)
+  //  the correctness review's LATEX-RUN-1; for every command)
   writeFileSync(join(dir, "latex"), "print('THE LOCAL SCRIPT RAN')\n");
   const col = await Promise.all(["run", "check", "render"].map((c) => run(dir, c, "clean.tex")));
   check("a local file named latex: each latex command is still the command", col.every((x) => x.code === 0 && !/THE LOCAL SCRIPT RAN/.test(x.out + x.err)) && /no SageTeX or PythonTeX code to run/.test(col[0].out) && /no problems/.test(col[1].out), col.map((x) => [x.code, (x.out + x.err).slice(0, 120)]));
@@ -596,11 +627,11 @@ $\sage{1/0}$ then $\sage{2+2}$.
       symlinkSync(join(away, "pkg", "bin", "sagebrush.cjs"), join(away, ".bin", "sagebrush"));
       const npm = await runWith(join(away, ".bin", "sagebrush"), dir, "check", "clean.tex");
       check("moved: the npm layout, through a .bin symlink, loads dist/'s module", npm.code === 0 && npm.out === "THE MOVED MODULE\n", npm);
-      // (grader, #625: the launcher without its worker requires the bundle in this thread, so the entry is bin/'s
+      // (the test review, #625: the launcher without its worker requires the bundle in this thread, so the entry is bin/'s
       //  launcher, and dist/ is found as bin/../dist)
       const inproc = await runOpts({ env: { SAGEBRUSH_NO_WORKER: "1" } }, join(away, ".bin", "sagebrush"), dir, "check", "clean.tex");
       check("moved: the npm layout without the launcher's worker (SAGEBRUSH_NO_WORKER) loads dist/'s module", inproc.code === 0 && inproc.out === "THE MOVED MODULE\n", inproc);
-      // (grader, #625: a symlink to the moved bundle, run with --preserve-symlinks-main: the entry's real path is the
+      // (the test review, #625: a symlink to the moved bundle, run with --preserve-symlinks-main: the entry's real path is the
       //  bundle's folder, not the symlink's)
       mkdirSync(join(away, "links"));
       symlinkSync(join(away, "cli", "pyjs.cjs"), join(away, "links", "pyjs.cjs"));
@@ -661,7 +692,7 @@ $\sage{1/0}$ then $\sage{2+2}$.
     const bad = saved(); bad.deps = [["../h.py", "0".repeat(64)]]; writeFileSync(rp, JSON.stringify(bad) + "\n");
     const c6 = await run(w, "check", "d.tex", "--json");
     check("W01: deps that can't be read (a path out of the folder): the results aren't used, said", c6.json?.code?.every((x) => x.state === "not run") && c6.json.problems.some((p) => p.kind === "stale" && /can't be read/.test(p.message)), c6.json?.problems);
-    // (astra's DEP-READ-1: one bounded reader. A helper that is a link out of the folder, a folder, or past the
+    // (the correctness review's DEP-READ-1: one bounded reader. A helper that is a link out of the folder, a folder, or past the
     //  budget: not read, so not used (the link's target's own hash doesn't make it so))
     const stale = async (deps) => { const j = saved(); j.deps = deps; writeFileSync(rp, JSON.stringify(j) + "\n"); const c = await run(w, "check", "d.tex", "--json"); return c.json?.code?.every((x) => x.state === "not run") && c.json.problems.some((p) => p.kind === "stale"); };
     writeFileSync(join(dir, "out.py"), "v = 1\n");
@@ -673,12 +704,12 @@ $\sage{1/0}$ then $\sage{2+2}$.
     const past = await stale([["big.py", hash]]);
     check("DEP-READ-1: a helper linked out of the folder, a folder, or past the budget: not read, the results not used", viaLink && aDir && past, { viaLink, aDir, past });
     rmSync(join(w, "big.py"));
-    // (astra's DEP-SNAPSHOT-1: a helper changed while the run ran: what it imported can't be named, the results recorded
+    // (the correctness review's DEP-SNAPSHOT-1: a helper changed while the run ran: what it imported can't be named, the results recorded
     //  "incomplete" and not used; never left without a record, as an older file's)
     writeFileSync(join(w, "d.tex"), "\\documentclass{article}\n\\usepackage{sagetex}\n\\begin{document}\n\\begin{sagesilent}\nfrom h import v\n\\end{sagesilent}\n\\begin{sagesilent}\nopen('h.py', 'w').write('v = 5')\n\\end{sagesilent}\n$\\sage{v}$\n\\end{document}\n");
     const r3 = await run(w, "run", "d.tex", "--json"), c7 = await run(w, "check", "d.tex", "--json");
     check("DEP-SNAPSHOT-1: a helper changed during the run: recorded incomplete, the results not used, said", r3.code === 0 && saved().deps === "incomplete" && c7.json?.code?.every((x) => x.state === "not run") && c7.json.problems.some((p) => p.kind === "stale" && /didn't record everything/.test(p.message)), { r3: r3.code, deps: saved().deps, c7: c7.json?.problems });
-    // (grader's #804 C4, daybreak3's probe: an item removes the run's own record of what it imported (deps.json, its
+    // (the test review's #804 C4, the hardening review's probe: an item removes the run's own record of what it imported (deps.json, its
     //  sys.argv[3]) and runs until the timeout, so the results of the items before it are kept with no record beside
     //  them: recorded "incomplete", never as "imported nothing"; h.py edited, check uses none of them)
     {
@@ -694,7 +725,7 @@ $\sage{1/0}$ then $\sage{2+2}$.
         { code: r5.code, deps: j5.deps, items: j5.items?.map((x) => x.s + ":" + (x.latex ?? "")), check: c5.json?.code?.map((x) => x.state) });
       rmSync(w3, { recursive: true, force: true });
     }
-    // (grader's #804 C2: the files hashed before a run share one budget, DEPS_BYTES (64 MiB): a.py (not imported) takes
+    // (the test review's #804 C2: the files hashed before a run share one budget, DEPS_BYTES (64 MiB): a.py (not imported) takes
     //  all but 4 bytes of it, so b.py (6 bytes), under the budget alone, isn't hashed before the run, and a run importing it
     //  records "incomplete")
     {

@@ -45,7 +45,7 @@ say running
 if bash /opt/pretest/src/bake.sh > /var/log/pretest-bake.log 2>&1; then
   touch /etc/pretest-baked; rm -rf /opt/pretest/src; say "done"
 else
-  # (the log's last 60 lines as guest attributes bake/log-00 .. log-59, printable ASCII only (sec2 N9), so build.sh can
+  # (the log's last 60 lines as guest attributes bake/log-00 .. log-59, printable ASCII only (the security review N9), so build.sh can
   #  print them: nothing else of the builder's is readable from outside)
   # (the status first, so the failure is known whatever the writes below do; then the last 25 lines, each sent on stdin
   #  (--data-binary @-), never as an argument curl could read as @file)
@@ -65,7 +65,7 @@ done
 
 # (the builder boots ONE named base image, never the family: an image's family is chosen freely when it is made and IAM
 #  conditions see only names, so an image made into family pretest-base under another name must never become the
-#  builder's start; sec2's C1 on pretest-ops-setup.sh. The newest image in the family must be named pretest-base-*.
+#  builder's start; the security review's C1 on pretest-ops-setup.sh. The newest image in the family must be named pretest-base-*.
 #  A read, so it runs in a dry run too)
 BASE_IMAGE="$(gcloud compute images describe-from-family pretest-base --project="$PROJECT_ID" --format='value(name)' 2>/dev/null || true)"
 [[ "$BASE_IMAGE" =~ ^pretest-base-[a-z0-9-]+$ ]] || { echo "STOP: the newest image in family pretest-base is '${BASE_IMAGE:-none}', not a pretest-base-* image" >&2; exit 1; }

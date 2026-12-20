@@ -237,7 +237,7 @@ For a reviewer. Every limit is per grant, inside the account's own limits (web/c
    - **The runner fallback:** a relayed run is refused when the runner isn't available, and never falls back (§6). The page enforces this in one function, `runFor(actor)`, where an actor other than the person means `runner: "required"`.
      - Test: the runner frame is blocked; an agent's run is refused with `runner_unavailable`, and the person's own run falls back as now.
      - A mutation that allows the fallback must fail the test.
-     - This is client work (the coordinator-board and the coordinator-python), and is listed for them.
+     - This is client work (the board agent and the Python agent), and is listed for them.
    - **Is anything missing from the list of what reaches outside?** One thing is: **a document the agent writes can call out when the person opens it,** if anything in it loads from the network (a Markdown image, a link that prefetches, a board picture by URL). That would turn private content into a request to the agent's server, with the person's IP address, and data in the URL.
      - The rule that closes it: what a document shows loads nothing from other sites (design/security.md rule 3, and the CSP's `img-src`).
      - It must cover everything an agent can write, including chat messages and board notes, and it is tested for agent-written content in particular.

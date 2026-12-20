@@ -135,7 +135,7 @@ fn a_stale_worker_refuses_a_protected_admission_and_the_owner_refreshes_once() {
 
 #[test]
 fn an_owners_nested_entry_asks_after_another_owner_invalidated_with_no_later_admission() {
-    // astra2's schedule: owner A refreshes (fresh); owner B, on another
+    // the correctness review's schedule: owner A refreshes (fresh); owner B, on another
     // thread, publishes Unreadable (the total is None); A's nested wrapper
     // entry on A's own thread then asks A's source, with no admission after
     let _g = setup();

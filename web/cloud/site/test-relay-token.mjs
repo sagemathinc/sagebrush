@@ -105,6 +105,60 @@ ok(r?.status === 403, "no WorkOS identity row for the session: 403", r?.status);
 r = await handleRelayToken(req(), env, undefined, real(ALICE));
 ok(r?.status === 403, "no D1 at all: 403", r?.status);
 
+// ---- Only the exact Linux origin can read a credentialed response or get a pass.
+const LINUX = "https://linux-dev.sagebrush.space", ASSET_KEY = randomBytes(32);
+const dev = { ...env, LINUX_ORIGIN: LINUX, LINUX_ASSET_HMAC: ASSET_KEY.toString("base64") };
+const cross = (origin, method = "POST", e = dev, deps = as(ALICE), site = "same-site") =>
+  handleRelayToken(req({ method, headers: { ...(origin == null ? {} : { origin }), "sec-fetch-site": site } }), e, undefined, deps);
+const cors = (r) => r.headers.get("access-control-allow-origin") === LINUX && r.headers.get("access-control-allow-credentials") === "true" && r.headers.get("vary") === "Origin";
+const none = (r) => ![...r.headers.keys()].some((k) => k.startsWith("access-control-"));
+for (const method of ["POST", "OPTIONS"]) {
+  for (const origin of [LINUX + ".evil.tld", LINUX.replace("https:", "http:"), LINUX.replace("//", "//evil."), "null", null, "x" + LINUX, LINUX + "/", LINUX + ":443"]) {
+    r = await cross(origin, method);
+    ok(r.status === 403 && none(r), `${method}, ${origin ?? "missing Origin"}: refused without CORS`);
+  }
+  r = await cross(LINUX, method, env);
+  ok(r.status === 403 && none(r), `${method} without LINUX_ORIGIN: no CORS`);
+}
+r = await cross(SITE, "OPTIONS");
+ok(r.status === 403 && none(r), "own origin: no preflight");
+r = await handleRelayToken(req(), dev, undefined, as(ALICE));
+ok(r.status === 200 && none(r) && !("pass" in await r.json()), "own origin: unchanged, no CORS and no pass");
+r = await cross(LINUX, "OPTIONS", dev, as(null));
+ok(r.status === 204 && cors(r) && !r.body && r.headers.get("access-control-allow-methods") === "POST" &&
+  r.headers.get("access-control-allow-headers") === "content-type" && r.headers.get("access-control-max-age") === "600", "Linux preflight: exact credentialed POST, no session needed");
+for (const [deps, status] of [[as(null), 401], [as(ALICE, null), 403], [as("proto"), 403]]) {
+  r = await cross(LINUX, "POST", dev, deps);
+  ok(r.status === status && cors(r) && !r.body, `Linux sees the gate's ${status}`);
+}
+r = await cross(LINUX, "POST", dev, as(ALICE), "cross-site");
+ok(r.status === 403 && cors(r), "Linux with cross-site fetch metadata: 403");
+for (const secret of [undefined, "!", randomBytes(31).toString("base64")]) {
+  const e = { ...dev, LINUX_ASSET_HMAC: secret };
+  r = await cross(LINUX, "POST", e);
+  ok(r.status === 503 && cors(r) && !r.body, "missing or malformed asset key: Linux gets 503");
+  r = await handleRelayToken(req(), e, undefined, as(ALICE));
+  ok(r.status === 200 && none(r) && !("pass" in await r.json()), "the site's own relay token needs no asset key");
+}
+r = await cross(LINUX);
+ok(r.status === 200 && cors(r) && r.headers.get("cache-control") === "no-store", "Linux POST: exact credentialed origin and Vary");
+const t = await r.json();
+const sig = createHmac("sha256", ASSET_KEY).update(`linux-pass-v1|${ALICE}|${NOW + 600}`).digest("base64url");
+ok(t.expires === NOW + 600 && t.pass === `${ALICE}.${t.expires}.${sig}`, "pass: separate key, versioned context, same expiry");
+ok(t.token === body.token && relayAccepts(t.token, KEY, NOW * 1000) === ALICE && !relayAccepts(t.pass, KEY, NOW * 1000), "the relay accepts the unchanged token alone");
+
+// Follow a real response through the Linux Worker. Only the site knows the relay key.
+{
+  const { default: worker } = await import("../linux/src/dev.ts");
+  const token = await cross(LINUX, "POST", dev, { ...as(ALICE), nowS: () => Math.floor(Date.now() / 1000) });
+  const { pass } = await token.json();
+  const session = await worker.fetch(new Request(LINUX + "/linux/session", {
+    method: "POST", headers: { origin: LINUX, "content-type": "application/json" }, body: JSON.stringify({ pass }),
+  }), { LINUX_ASSET_HMAC: dev.LINUX_ASSET_HMAC });
+  const cookie = session.headers.get("set-cookie")?.split(";")[0].split("=")[1];
+  ok(session.status === 204 && cookie && cookie !== pass && !relayAccepts(cookie, KEY, Date.now()), "site pass exchanges for a Linux cookie that the relay refuses");
+}
+
 // ---- only DEV has it
 const src = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
 ok(/handleRelayToken/.test(src("./src/dev.ts")), "the DEV entry (src/dev.ts) answers the route");
@@ -115,6 +169,9 @@ const prodAt = config.search(/\n\s+: \{\n/), prodPart = config.slice(prodAt);
 ok(prodAt > config.indexOf("RELAY_EMAIL_DOMAIN"), "the production arm is found after the DEV one");
 ok(/RELAY_HMAC: bindings\.secret\(\)/.test(config) && /RELAY_EMAIL_DOMAIN: bindings\.text\(/.test(config), "the DEV config binds RELAY_HMAC (a secret) and RELAY_EMAIL_DOMAIN (reviewed text)");
 ok(!/\bRELAY_(HMAC|EMAIL_DOMAIN)\b/.test(prodPart), "the production config binds neither");
+
+ok(config.slice(0, prodAt).includes(`LINUX_ORIGIN: bindings.text("${LINUX}")`) && config.slice(0, prodAt).includes("LINUX_ASSET_HMAC: bindings.secret()"), "DEV binds the exact Linux origin and the asset secret");
+ok(!/LINUX_/.test(prodPart), "production binds no Linux settings");
 
 console.log(failures ? `${failures} of ${count} FAILED` : `all ${count} passed`);
 process.exit(failures ? 1 : 0);
