@@ -24,15 +24,20 @@ def _method(sess, generic, v):
     (R dispatches lengths() and length() only on such objects, a formula's included) and a function named
     generic.<class> or generic.default is defined in the session or by a loaded package.  A binding that isn't
     a function (lengths.factor <- 1) is no method."""
+    from .eval import _Promise
     from .library import s3_method
-    from .values import RClosure
+    from .values import RBuiltin, RClosure
     attrs = getattr(v, "attrs", None)
     c = attrs.get("class") if attrs else None
     if c is None:
         return False
     names = list(c.data) + ["default"]
-    if any(isinstance(sess.globals.get(generic + "." + k), RClosure) for k in names):
-        return True
+    for k in names:
+        # (looked up as R finds a method: in the calling function's frames, then the global environment; a
+        # builtin bound to the name is a method too, length.factor <- nlevels; an unforced promise may be one)
+        f, _ = sess._binding(generic + "." + k, sess.frame)
+        if isinstance(f, (RClosure, RBuiltin, _Promise)):
+            return True
     return s3_method(sess, generic, names) is not None
 
 
