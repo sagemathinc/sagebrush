@@ -192,6 +192,14 @@ class _Loader:
             width = int(r.numbers()[0])
             tag, data = r.element()
             fields = [data[i:i + width].split(b"\0")[0].decode("latin1") for i in range(0, len(data), width)]
+        # Each cell, and each field of each struct element, is an element of
+        # at least 8 bytes: refuse dimensions the remaining data cannot hold
+        # before allocating for them. (A fieldless struct reads nothing per
+        # element; its allocation goes through the array size limits.)
+        per = 8 * (1 if fields is None else len(fields))
+        if per and math.prod(dims) * per > len(r.data) - r.p:
+            raise MatReadError(_TRUNCATED)
+        if cls == 2:
             if self.record:
                 # A fieldless struct loads as an object array of None.
                 if not fields:
