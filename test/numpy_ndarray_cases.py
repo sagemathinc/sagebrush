@@ -608,3 +608,103 @@ def release_exports(b):
 
 row('bytearray release', lambda: release_exports(bytearray([1])))
 row('array release', lambda: release_exports(array.array('B', [2, 3])))
+
+
+def flat_masks(a):
+    f = a.flat
+    next(f)
+    eq, ne, lt = f == 2, f != 0, f < 3
+    masks = (eq, ne, lt, f <= 2, f > 2, 2 <= f, f <= np.arange(6), f > a.T.flat)
+    before = (int(np.count_nonzero(eq)), int(np.sum(ne)), f.index, f.coords)
+    f[eq] = 99
+    return before, [(m.dtype.str, m.tolist()) for m in masks], a.tolist(), f.index
+
+
+for view in (lambda a: a, lambda a: np.array(a, order='F'), lambda a: a.T,
+             lambda a: a[:, ::-1], lambda a: np.arange(12)[::2], lambda a: np.arange(7)[1:]):
+    row('flat masks', lambda: flat_masks(view(np.arange(6).reshape(2, 3))))
+
+
+def flat_arithmetic():
+    f = np.arange(6).reshape(2, 3).T.flat
+    next(f)
+    b = np.arange(1, 7)
+    q, r = divmod(f, b)
+    return ((np.int64(7) - f).tolist(), (f + np.float32(0.5)).tolist(), (f * b).tolist(),
+            (b ^ f).tolist(), (f << np.int64(1)).tolist(), int(f @ b), q.tolist(), r.tolist(), f.index)
+
+
+def flat_ufuncs():
+    a = np.arange(6).reshape(2, 3)
+    f = a.T.flat
+    next(f)
+    out = np.full(6, -1)
+    np.add(f, a.flat, out=out, where=f > 1)
+    mask = (f == 2).flat
+    return (out.tolist(), np.negative(f).tolist(), np.square(mask).dtype.str,
+            np.add.reduce(f).item(), np.fmin(f, 2).tolist(), np.fmax(f, 2).tolist(), f.index)
+
+
+def flat_complex():
+    f = np.array([1j, 1-1j, 1+1j, complex(0, np.nan), np.inf, 0j])[::-1].flat
+    return [m.tolist() for m in (f < 1, f <= 1j, f > 1j, f >= 1, f == f, f != f, np.isinf(f),
+                                 np.logical_and(f, 1j), np.logical_or(f, 0), np.logical_xor(f, f))]
+
+
+def flat_invalid():
+    f = np.array([1, complex(np.nan, 0)]).flat
+    with np.errstate(invalid='raise'):
+        masked = np.less(f, 2, out=np.zeros(2, bool), where=np.array([True, False]))
+        try:
+            return (f < 2).tolist()
+        except FloatingPointError as e:
+            return masked.tolist(), str(e)
+
+
+def flat_functions():
+    f = np.array([[2, 0, 1], [4, 3, 5]], order='F').flat
+    next(f)
+    return (int(np.sum(f)), np.where(f, f, -1).tolist(), np.nonzero(f)[0].tolist(), int(np.argmax(f)),
+            np.sort(f).tolist(), np.concatenate((f, f)).tolist(), bool(np.any(f)), bool(np.all(f)), f.index)
+
+
+def flat_cursor(a):
+    f = a.flat
+    identity = (iter(f) is f, f is a.flat, f.base is a, type(f).__hash__ is None)
+    found = (2 in f, f.index, f.coords)
+    rest = list(map(int, f))
+    return identity, found, rest, len(f), bool(f), f.index, f.coords, f.copy().tolist()
+
+
+def flat_conversion():
+    a = np.arange(4)
+    f = a.flat
+    next(f)
+    b = f.__array__('f4', copy=True, ignored=True)
+    b[1] = 8
+    return (hasattr(f, '__array_priority__'), b.dtype.str, a.tolist(), f.index,
+            (f == None).tolist(), (f != 'x').tolist(), np.equal(f, None).tolist(), (f == [8]).tolist())
+
+
+def flat_error(fn):
+    try:
+        return fn(np.arange(3).flat)
+    except Exception as e:
+        return type(e).__name__
+
+
+row('flat arithmetic', flat_arithmetic)
+row('flat ufuncs', flat_ufuncs)
+row('flat complex', flat_complex)
+row('flat invalid', flat_invalid)
+row('flat functions', flat_functions)
+row('flat cursor', lambda: flat_cursor(np.arange(6).reshape(1, 2, 3).T))
+row('flat empty', lambda: flat_cursor(np.arange(0)))
+row('flat conversion', flat_conversion)
+row('flat hash and dtype', lambda: (flat_error(hash), flat_error(np.result_type)))
+row('flat Python scalar', lambda: np.arange(3).flat + 2)
+row('flat pair', lambda: np.arange(3).flat * np.arange(3).flat)
+row('flat unary', lambda: -np.arange(3).flat)
+row('flat invert float', lambda: np.invert(np.arange(3.).flat))
+row('flat out', lambda: np.add(np.arange(3), 1, out=np.arange(3).flat))
+row('flat string order', lambda: np.arange(3).flat < 'x')

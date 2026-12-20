@@ -59,6 +59,11 @@
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: normAxis's 'max'; a single axis read as an index, a bool refused (#1944)"
  },
+ "src/runtime/numpy.ts :: bdiv :: fmax: (a, b) => (a > b ? a : b), #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "The integer fmax loop selects the greater operand."
+ },
  "src/runtime/numpy.ts :: better :: const better = (xr: number, xi: number, yr: number, yi: number) => (isMax ? cgt(yr, yi, xr, xi) : cgt(xr, xi, yr, yi)); #0": {
   "class": "none",
   "owner": "NumPy shim",
@@ -429,10 +434,10 @@
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: the vector max/min fold's signature (isMax picks the fold)"
  },
- "src/runtime/numpy.ts :: ssize :: const dt = dtypeScope(() => x instanceof DType ? x : x instanceof NDArray ? x.dt : (() => { try { return toDtype(x); } catch (e) { if (typeof x === \"string\" || Obj.isinstance(e, T.NotImplementedError)) throw e; // (float16, longdouble: refused, not float64; an unknown name: TypeError) #0": {
+ "src/runtime/numpy.ts :: ssize :: const dt = dtypeScope(() => x instanceof DType ? x : x instanceof NDArray ? x.dt : (() => { try { return toDtype(x); } catch (e) { if (x instanceof FlatIter || typeof x === \"string\" || Obj.isinstance(e, T.NotImplementedError)) throw e; // (float16, longdouble: refused, not float64; an unknown name: TypeError) #0": {
   "class": "none",
   "owner": "NumPy shim",
-  "reason": "matched text that refuses nothing itself: a dtype argument read by toDtype, whose own NotImplementedError (float16, longdouble, a non-native byte order) is passed on rather than read as float64; a baseline line, keyed afresh when the enclosing-function heuristic moved it from notIndex to ssize"
+  "reason": "The dtype conversion passes on errors for a flat iterator, an unknown name or an unsupported dtype."
  },
  "src/runtime/numpy.ts :: ssize :: fn(\"set_printoptions\", (precision: any, threshold: any, edgeitems: any, linewidth: any, suppress: any, sign: any, floatmode: any, nanstr: any, infstr: any, fb: any, fi: any, ff: any, fc: any, fU: any, overrideRepr: any) => { #0": {
   "class": "none",

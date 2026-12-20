@@ -612,6 +612,8 @@ const BIG_OPS: Record<string, (a: bigint, b: bigint) => bigint> = {
   right_shift: (a, b) => (b < 0n || b >= 64n ? (a < 0n ? -1n : 0n) : a >> b),
   maximum: (a, b) => (a > b ? a : b),
   minimum: (a, b) => (a < b ? a : b),
+  fmax: (a, b) => (a > b ? a : b),
+  fmin: (a, b) => (a < b ? a : b),
   // (modulo 2**64 as it goes: a huge exponent stays cheap)
   power: (a, b) => {
     let r = 1n, x = a & MASK64, e = b;
@@ -2899,9 +2901,9 @@ const BIN: Record<string, { f: Bin; c?: CBin; out?: "bool" | "float"; int?: Bin;
   less_equal: { f: (x, y) => +(x <= y), out: "bool" },
   greater: { f: (x, y) => +(x > y), out: "bool" },
   greater_equal: { f: (x, y) => +(x >= y), out: "bool" },
-  logical_and: { f: (x, y) => +(x !== 0 && y !== 0), out: "bool" },
-  logical_or: { f: (x, y) => +(x !== 0 || y !== 0), out: "bool" },
-  logical_xor: { f: (x, y) => +((x !== 0) !== (y !== 0)), out: "bool" },
+  logical_and: { f: (x, y) => +(x !== 0 && y !== 0), out: "bool", c: (a, b, c, d) => [+((a !== 0 || b !== 0) && (c !== 0 || d !== 0)), 0] },
+  logical_or: { f: (x, y) => +(x !== 0 || y !== 0), out: "bool", c: (a, b, c, d) => [+((a !== 0 || b !== 0) || (c !== 0 || d !== 0)), 0] },
+  logical_xor: { f: (x, y) => +((x !== 0) !== (y !== 0)), out: "bool", c: (a, b, c, d) => [+((a !== 0 || b !== 0) !== (c !== 0 || d !== 0)), 0] },
   bitwise_and: { f: (x, y) => Number(BigInt.asIntN(64, BigInt(x) & BigInt(y))) },
   bitwise_or: { f: (x, y) => Number(BigInt.asIntN(64, BigInt(x) | BigInt(y))) },
   bitwise_xor: { f: (x, y) => Number(BigInt.asIntN(64, BigInt(x) ^ BigInt(y))) },
@@ -3994,7 +3996,7 @@ const UN: Record<string, { f: Un; c?: CUn; c32?: CUn; float?: boolean; keepInt?:
   fabs: { f: Math.abs, float: true },
   reciprocal: { f: (x) => 1 / x, c: crecip, c32: crecip32, keepInt: true },
   isnan: { f: (x) => +(x !== x), out: "bool", c: (a, b) => [+(a !== a || b !== b), 0] },
-  isinf: { f: (x) => +(x === Infinity || x === -Infinity), out: "bool" },
+  isinf: { f: (x) => +(x === Infinity || x === -Infinity), out: "bool", c: (a, b) => [+(Math.abs(a) === Infinity || Math.abs(b) === Infinity), 0] },
   isfinite: { f: (x) => +Number.isFinite(x), out: "bool", c: (a, b) => [+(Number.isFinite(a) && Number.isFinite(b)), 0] },
   signbit: { f: signBit, out: "bool" },
   logical_not: { f: (x) => +(x === 0), out: "bool", c: (a, b) => [+(a === 0 && b === 0), 0] },
@@ -4219,6 +4221,8 @@ export function unary(op: string, x: any, call?: ComplexLoop): any {
 function unaryRaw(op: string, x: any, call: ComplexLoop = {}): any {
   const spec = UN[op];
   const a = operand(x).arr;
+  if (op === "invert" && (a.dt.kind === "f" || a.dt.cplx))
+    raise(T.TypeError, "ufunc 'invert' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''");
   if (op === "invert" && a.dt.kind === "b") {
     const out = empty(a.shape, D.bool);
     loop1(a.shape, a.strides, a.offset, (p, k) => (out.data[k] = a.data[p] ? 0 : 1));
@@ -8518,7 +8522,9 @@ newBuiltinModule("_numpy", (m) => {
   Ty.getset(FI, "index", (f: FlatIter) => intOf(f.index));
   Ty.getset(FI, "coords", (f: FlatIter) => {
     const dims = f.base.shape, coords = dims.map(() => 0);
-    if (f.base.size) {
+    // At exhaustion the general strided iterator carries through every axis.
+    // The contiguous and one- and two-dimensional paths keep the end index.
+    if (f.base.size && (f.index < f.base.size || dims.length <= 2 || f.base.isC())) {
       let i = f.index;
       for (let d = dims.length - 1; d >= 0; d--) {
         coords[d] = d ? i % dims[d] : i;
@@ -8535,7 +8541,10 @@ newBuiltinModule("_numpy", (m) => {
   });
   Ty.method(FI, "__getitem__", (f: FlatIter, k: any) => f.select(k));
   Ty.method(FI, "__setitem__", (f: FlatIter, k: any, v: any) => f.select(k, true, v));
-  Ty.method(FI, "__array__", (f: FlatIter, _dtype: any = null, _copy: any = null) => f.array(), Obj.sig(["self", "dtype", "copy"]));
+  // flatiter ignores __array__ arguments. The caller handles dtype conversion.
+  Ty.method(FI, "__array__", (f: FlatIter, ..._args: any[]) => f.array(),
+    Obj.sig(["self"], { posonly: 1, vararg: "args", kwarg: "kwargs" }));
+  FI.$dict.set("__hash__", null);
   Ty.method(FI, "copy", (f: FlatIter) => f.copy());
   Ty.getset(A, "flat", (a: NDArray) => {
     // (NumPy's flat iterator is one of its legacy iterators, which take at most 32 dimensions)
@@ -8672,8 +8681,38 @@ newBuiltinModule("_numpy", (m) => {
   M("__matmul__", (a: NDArray, o: any) => matmul(a, o));
   M("__rmatmul__", (a: NDArray, o: any) => matmul(o, a));
   M("__divmod__", (a: NDArray, o: any) => tuple([binary("floor_divide", a, o), binary("remainder", a, o)]));
+  M("__rdivmod__", (a: NDArray, o: any) => isOperand(o) ? tuple([binary("floor_divide", o, a), binary("remainder", o, a)]) : NotImplemented);
   const CMPS: [string, string][] = [["eq", "equal"], ["ne", "not_equal"], ["lt", "less"], ["le", "less_equal"], ["gt", "greater"], ["ge", "greater_equal"]];
-  for (const [py, op] of CMPS) M(`__${py}__`, (a: NDArray, o: any) => (isO(a) ? objCompareOut(op, a, o) : isO(o) ? objCompareOut(op, o, a, true) : isS(a) ? strCompareOut(op, a, o) : isOperand(o) ? binary(op, a, o) : py === "eq" ? false : py === "ne" ? true : NotImplemented));
+  // Comparisons use the full C-order array even after next(). Arithmetic
+  // instead requires a NumPy operand to supply the (reflected) operator.
+  function flatCompare(op: string, f: FlatIter, o: any, flip = false, ufunc = false) {
+    const a = f.array();
+    if (o instanceof FlatIter) o = o.array();
+    if (!anyArray(o) && pyScalar(o) === null) o = fromPy(o, null, undefined, true);
+    if (isO(o)) return objCompareOut(op, o, a, !flip);
+    if (isS(o)) {
+      if (!ufunc && (op === "equal" || op === "not_equal")) return strCompareOut(op, o, a);
+      const types = [a, o].map(x => F.repr(Obj.typeOf(x.dt)));
+      if (flip) types.reverse();
+      raise(Obj.getattr(Obj.hooks.importModule("numpy"), "_UFuncTypeError"),
+        `ufunc '${op}' did not contain a loop with signature matching types (${types.join(", ")}) -> None`);
+    }
+    // Select the existing complex comparison loop, including its invalid
+    // signal for unordered pairs. Both arguments are now free of flatiters.
+    if (op !== "equal" && op !== "not_equal" && (a.dt.cplx || (o instanceof NDArray ? o.dt.cplx : pyScalar(o)?.kind === "c")))
+      return Obj.callKw(Obj.getattr(Obj.hooks.importModule("numpy"), op), flip ? [o, a] : [a, o], ["dtype"], [D.bool]);
+    return flip ? binary(op, o, a) : binary(op, a, o);
+  }
+  for (const [py, op] of CMPS) {
+    Ty.method(FI, `__${py}__`, (f: FlatIter, o: any) => flatCompare(op, f, o));
+    M(`__${py}__`, (a: NDArray, o: any) => {
+      if (o instanceof FlatIter) return flatCompare(op, o, a, true);
+      if (isO(a)) return objCompareOut(op, a, o);
+      if (isO(o)) return objCompareOut(op, o, a, true);
+      if (isS(a)) return strCompareOut(op, a, o);
+      return isOperand(o) ? binary(op, a, o) : py === "eq" ? false : py === "ne" ? true : NotImplemented;
+    });
+  }
   M("__neg__", (a: NDArray) => (O.FRESH.v = unary("negative", a))).$fresh = true;
   // reuse a temporary operand t (see FRESH in ops.ts) for t op o or o op t
   const REUSE: Record<string, string> = { add: "add", sub: "subtract", mul: "multiply", truediv: "true_divide" };
@@ -9140,6 +9179,10 @@ newBuiltinModule("_numpy", (m) => {
       }
     }
     if (op === "divmod") return NotImplemented;
+    if (CMP_OPS[op]) {
+      if (x instanceof FlatIter) return flatCompare(op, x, y, false, !operator);
+      if (y instanceof FlatIter) return flatCompare(op, y, x, true, !operator);
+    }
     // (an object array: a comparison pair by pair by Python's operator; any other ufunc refused)
     if (isO(x)) return OBJ_CMP[op] ? objCompareOut(op, x, y) : objRefuse();
     if (isO(y)) return OBJ_CMP[op] ? objCompareOut(op, y, x, true) : objRefuse();
@@ -9597,7 +9640,7 @@ newBuiltinModule("_numpy", (m) => {
     if (xs.map((x, i) => dtypeScope(() => x instanceof ObjArray || objSpec(x), memos[i])).some((o) => o)) return OBJ_DT;
     for (let i = 0; i < xs.length; i++) {
       const x = xs[i];
-      const dt = dtypeScope(() => x instanceof DType ? x : x instanceof NDArray ? x.dt : (() => { try { return toDtype(x); } catch (e) { if (typeof x === "string" || Obj.isinstance(e, T.NotImplementedError)) throw e; // (float16, longdouble: refused, not float64; an unknown name: TypeError)
+      const dt = dtypeScope(() => x instanceof DType ? x : x instanceof NDArray ? x.dt : (() => { try { return toDtype(x); } catch (e) { if (x instanceof FlatIter || typeof x === "string" || Obj.isinstance(e, T.NotImplementedError)) throw e; // (float16, longdouble: refused, not float64; an unknown name: TypeError)
  const w = pyScalar(x); if (w && !w.dt) { weak.push(w); return null; } return w ? scalarDtype(w) : D.float64; } })(), memos[i]);
       if (dt !== null) dts.push(dt);
     }
