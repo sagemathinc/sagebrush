@@ -213,6 +213,10 @@ class Vector(list):
         return _sa().vector(F, list(self))
 
     def __mul__(self, other):
+        # A vector times a linear function gives a componentwise MILP
+        # expression. Keep its comparison operators for vector constraints.
+        if hasattr(type(other), "_milp_vector_product"):
+            return other._milp_vector_product(self)
         L = self._inexact_lift(other)
         if L is not None:
             return L * other

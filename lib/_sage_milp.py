@@ -41,29 +41,26 @@ class MIPSolverException(RuntimeError):
 
 
 def _frac(c):
-    """An exact rational for a coefficient (floats exactly)."""
+    """Read finite decimal data as rationals before any model arithmetic."""
     if isinstance(c, _F):
         return c
-    if isinstance(c, (int, float)):
-        return _F(c)
-    try:
-        return _F(c._rational_()) if hasattr(c, "_rational_") else _F(c)
-    except Exception:
-        return _F(float(c))
+    if isinstance(c, float):
+        return _F(repr(float(c)))
+    if hasattr(c, "_rational_"):
+        return _F(c._rational_())
+    return _F(c)
 
 
 def _norm(c):
-    """Exact numbers stay; real numbers (1.5) become floats, as in RDF."""
-    if isinstance(c, float):
-        return float(c)
     if isinstance(c, (int, _F)):
         return c
-    if hasattr(c, "_rational_") or type(c).__name__ in ("Integer", "Rational"):
-        return c
-    try:
-        return float(c)
-    except Exception:
-        return c
+    if hasattr(c, "_rational_"):
+        try:
+            return _frac(c)
+        except (ValueError, TypeError):
+            pass  # symbolic constants, including infinity
+    x = float(c)
+    return x if abs(x) == float("inf") else _frac(x)
 
 
 def _is_zero(c):
@@ -75,8 +72,8 @@ def _is_zero(c):
 
 def _num_repr(c):
     """A coefficient as Sage prints it in a linear function (3, 0.5, 2/3)."""
-    if isinstance(c, float) and c == int(c) and abs(c) < 1e15:
-        return repr(c)
+    if isinstance(c, _F):
+        return str(c.numerator) if c.denominator == 1 else repr(float(c))
     return repr(c)
 
 
@@ -118,7 +115,7 @@ class LinearFunction:
     def __repr__(self):
         parts = []
         if not _is_zero(self._k) or not self._c:
-            parts.append(repr(self._k) if self._c or not _is_zero(self._k) else "0")
+            parts.append(_num_repr(self._k) if self._c or not _is_zero(self._k) else "0")
         for i, c in sorted(self._c.items()):
             if not parts:
                 parts.append("x_%d" % i if c == 1 else "%s*x_%d" % (_num_repr(c), i))
@@ -165,30 +162,44 @@ class LinearFunction:
                 return o * self._k
             else:
                 raise TypeError("the product of two linear functions is not linear")
+        if isinstance(o, list):
+            from _sage_matrix import Vector
+            if isinstance(o, Vector):
+                return self._milp_vector_product(o)
+        o = _norm(o)
         return LinearFunction({i: c * o for i, c in self._c.items()}, self._k * o)
 
-    def __rmul__(self, o):
-        return LinearFunction({i: o * c for i, c in self._c.items()}, o * self._k)
+    __rmul__ = __mul__
+
+    def _milp_vector_product(self, v):
+        return _LinearVector(self * a for a in v)
 
     def __truediv__(self, o):
-        return self * (_F(1) / _frac(o) if not isinstance(o, float) else 1.0 / o)
+        return self * (_F(1) / _frac(o))
 
-    def _cmp(self, other, op, reflected=False):
-        o = LinearFunction._of(other) if not isinstance(other, LinearConstraint) else other
-        if op == "<=":
-            terms = [self, o]
-        elif op == ">=":
-            terms = [o, self]
-        else:
-            terms = [self, o]
+    def _cmp(self, other, op):
+        # Keep the original operands until the chain is complete. Python
+        # reuses the middle object, including a scalar in x <= 0 <= y.
+        a, b = (other, self) if op == ">=" else (self, other)
+        op = "==" if op == "==" else "<="
         prev = _CHAIN[0]
         _CHAIN[0] = None
-        if prev is not None and op != "==" and prev._op == "<=" and (prev._terms[-1] is self or prev._terms[0] is self):
-            if op == "<=" and prev._terms[-1] is self:
-                return LinearConstraint(prev._terms + [o], "<=")
-            if op == ">=" and prev._terms[0] is self:
-                return LinearConstraint([o] + prev._terms, "<=")
-        return LinearConstraint(terms, "==" if op == "==" else "<=")
+        if prev is not None:
+            ts = prev._terms
+            if any(t is a or t is b for t in (ts[0], ts[-1])):
+                if prev._op != op:
+                    raise ValueError("cannot mix equations and inequalities")
+                if ts[-1] is a:
+                    return LinearConstraint(ts + [b], op)
+                if ts[0] is b:
+                    return LinearConstraint([a] + ts, op)
+                if op == "==":
+                    # Equality can be reflected on either side of a scalar.
+                    if ts[-1] is b:
+                        return LinearConstraint(ts + [a], op)
+                    return LinearConstraint(ts[::-1] + [b], op)
+                raise ValueError("incorrectly chained inequality")
+        return LinearConstraint([a, b], op)
 
     def __le__(self, o):
         return self._cmp(o, "<=")
@@ -198,6 +209,10 @@ class LinearFunction:
 
     def __eq__(self, o):
         return self._cmp(o, "==")
+
+    def __ne__(self, o):
+        _CHAIN[0] = None
+        raise ValueError("inequality != is not allowed, use one of <=, ==, >=")
 
     def __hash__(self):
         return id(self)
@@ -215,6 +230,42 @@ class LinearFunction:
             (True, False)
         """
         return not self._c and _is_zero(self._k)
+
+
+class _LinearVector:
+    """A vector of linear functions compared component by component."""
+    _cmp = LinearFunction._cmp
+    __le__ = LinearFunction.__le__
+    __ge__ = LinearFunction.__ge__
+    __eq__ = LinearFunction.__eq__
+    __ne__ = LinearFunction.__ne__
+
+    def __init__(self, entries):
+        self._items = tuple(entries)
+
+    def __iter__(self):
+        return iter(self._items)
+
+    def __len__(self):
+        return len(self._items)
+
+    def _entries(self, other):
+        if isinstance(other, (_LinearVector, tuple, list)):
+            if len(other) != len(self):
+                raise ValueError("incompatible vector dimensions")
+            return other
+        return (other for _ in self)
+
+    def __add__(self, other):
+        return _LinearVector(a + b for a, b in zip(self, self._entries(other)))
+
+    __radd__ = __add__
+
+    def __sub__(self, other):
+        return _LinearVector(a - b for a, b in zip(self, self._entries(other)))
+
+    def __rsub__(self, other):
+        return _LinearVector(b - a for a, b in zip(self, self._entries(other)))
 
 
 class LinearConstraint:
@@ -295,9 +346,12 @@ class MIPVariable:
     def __init__(self, p, vtype, nonnegative, name):
         self._p, self._type, self._nonneg, self._name = p, vtype, nonnegative, name
         self._dict = {}
+        self._fixed = False
 
     def __getitem__(self, key):
         if key not in self._dict:
+            if self._fixed:
+                raise IndexError("%s does not index a component of %s" % (key, self))
             i = self._p._new_var(self._type, 0 if (self._nonneg or self._type == "binary") else None,
                                  1 if self._type == "binary" else None,
                                  ("%s[%s]" % (self._name, _keystr(key))) if self._name else None)
@@ -396,11 +450,12 @@ class MixedIntegerLinearProgram:
         self._max = bool(maximization)
         self._highs = solver is None or str(solver).lower() == "highs"
         self._default_variable = None
+        self._row_keys = set() if check_redundant else None
         self._types, self._lo, self._hi, self._names = [], [], [], []
         self._rows = []          # (name, LinearFunction without constant, lower, upper)
         self._obj = None
         self._values = None
-        self._objval = None
+        self._objval = 0.0
 
     # -- structure
     def _new_var(self, vtype, lo, hi, name):
@@ -436,7 +491,7 @@ class MixedIntegerLinearProgram:
             self._default_variable = self.new_variable()
         return self._default_variable[key]
 
-    def new_variable(self, binary=False, integer=False, real=False, nonnegative=False, name="", indices=None, **kwds):
+    def new_variable(self, real=False, binary=False, integer=False, nonnegative=False, name="", indices=None):
         """A new family of variables (real by default, unbounded unless
         nonnegative=True; binary variables are 0 or 1).
 
@@ -445,10 +500,14 @@ class MixedIntegerLinearProgram:
             sage: p = MixedIntegerLinearProgram(); p.new_variable(binary=True, name='taken')
             MIPVariable taken with 0 binary components
         """
+        if sum(map(bool, (real, binary, integer))) > 1:
+            raise ValueError("Exactly one of the available types has to be True")
         vtype = "binary" if binary else "integer" if integer else "real"
         v = MIPVariable(self, vtype, nonnegative, name or "")
-        for k in indices or ():
-            v[k]
+        if indices is not None:
+            for k in indices:
+                v[k]
+            v._fixed = True
         return v
 
     def number_of_variables(self):
@@ -500,11 +559,20 @@ class MixedIntegerLinearProgram:
             sage: p.add_constraint(x[0] + x[1] <= 3); p.set_objective(x[0] + 2*x[1]); p.solve()
             6.0
         """
-        self._obj = None if obj is None else LinearFunction._of(obj)
+        if obj is not None and not isinstance(obj, LinearFunction):
+            try:
+                obj = LinearFunction({}, obj)
+            except (TypeError, ValueError):
+                obj = self._from_dict(obj.dict())
+        # Before the next solve HiGHS reports the change in the offset.
+        old = 0 if self._obj is None else self._obj._k
+        self._obj = obj
+        self._objval = float((0 if obj is None else obj._k) - old)
 
-    def add_constraint(self, linear_function, max=None, min=None, name=None):
+    def add_constraint(self, linear_function, max=None, min=None, name=None, return_indices=False):
         """Add a constraint: a (chained) inequality or equality, or a linear
-        function with bounds min and max.
+        function with bounds min and max. With return_indices=True,
+        return the indices of the rows actually added.
 
         EXAMPLES::
 
@@ -514,29 +582,83 @@ class MixedIntegerLinearProgram:
             2.5
         """
         _CHAIN[0] = None
+        start = len(self._rows)
         c = linear_function
         if isinstance(c, LinearConstraint):
             if min is not None or max is not None:
                 raise ValueError("min and max must not be specified for (in)equalities")
-            ts = [LinearFunction._of(t) for t in c._terms]
-            if c._op == "==":
-                d = ts[0] - ts[1]
-                self._add_row(name, d, -d._k, -d._k)
-                return
-            # f_0 <= f_1 <= ...: each consecutive pair
-            for a, b in zip(ts, ts[1:]):
-                d = a - b
-                self._add_row(name, d, None, -d._k)
-            return
-        if isinstance(c, bool):
-            raise ValueError("argument must be a linear function or constraint, got %s" % c)
-        if min is None and max is None:
-            raise ValueError('at least one of "max" or "min" must be set')
-        f = LinearFunction._of(c)
-        self._add_row(name, f, None if min is None else min - f._k, None if max is None else max - f._k)
+            for a, b in zip(c._terms, c._terms[1:]):
+                if isinstance(a, _LinearVector):
+                    pairs = zip(a, a._entries(b))
+                elif isinstance(b, _LinearVector):
+                    pairs = zip(b._entries(a), b)
+                else:
+                    pairs = [(a, b)]
+                for lhs, rhs in pairs:
+                    f = LinearFunction._of(lhs) - rhs
+                    self._add_row(name, f, 0 if c.is_equation() else None, 0)
+        else:
+            if not isinstance(c, (LinearFunction, _LinearVector)):
+                try:
+                    if isinstance(c, bool):
+                        raise TypeError
+                    c = self._from_dict(c) if isinstance(c, dict) else LinearFunction({}, c)
+                except (TypeError, ValueError):
+                    raise ValueError("argument must be a linear function or constraint, got %s" % (c,)) from None
+            if isinstance(linear_function, dict):
+                for i in linear_function:
+                    if not -1 <= i < len(self._types):
+                        raise ValueError("invalid variable index %s" % i)
+            if min is None and max is None:
+                raise ValueError('at least one of "max" or "min" must be set')
+            if isinstance(c, _LinearVector):
+                if any(b is not None and not isinstance(b, (tuple, list)) for b in (min, max)):
+                    raise ValueError("min and max arguments are required to be constants")
+                for f, lower, upper in zip(c, c._entries(min), c._entries(max)):
+                    self._add_row(name, f, lower, upper)
+            else:
+                self._add_row(name, c, min, max)
+        if return_indices:
+            return list(range(start, len(self._rows)))
+
+    @staticmethod
+    def _from_dict(data):
+        if not all(isinstance(i, int) for i in data):
+            raise TypeError
+        return LinearFunction({i: c for i, c in data.items() if i != -1}, data.get(-1, 0))
 
     def _add_row(self, name, f, lo, hi):
-        self._rows.append((name, LinearFunction(dict(f._c)), lo, hi))
+        try:
+            lo = None if lo is None else _norm(lo) - f._k
+            hi = None if hi is None else _norm(hi) - f._k
+        except (TypeError, ValueError):
+            raise ValueError("min and max arguments are required to be constants") from None
+        if lo == -float("inf"):
+            lo = None
+        if hi == float("inf"):
+            hi = None
+        if self._highs and (lo == float("inf") or hi == -float("inf")
+                            or (lo is not None and hi is not None and lo > hi)):
+            raise MIPSolverException("HiGHS: Failed to add constraint")
+        row = (name, LinearFunction(f._c), lo, hi)
+        if self._row_keys is not None:
+            key = self._row_key(*row)
+            if key in self._row_keys:
+                return
+            self._row_keys.add(key)
+        self._rows.append(row)
+
+    @staticmethod
+    def _row_key(name, f, lo, hi):
+        # Normalize the first coefficient to one. Negative scaling swaps
+        # the two bounds. Ignore names when testing for duplicate rows.
+        terms = sorted(f._c.items())
+        scale = _frac(terms[0][1] if terms else 1)
+        if scale < 0:
+            lo, hi = hi, lo
+        return (tuple((i, _frac(c) / scale) for i, c in terms),
+                None if lo is None else _frac(lo) / scale,
+                None if hi is None else _frac(hi) / scale)
 
     def remove_constraint(self, i):
         """Remove the i-th constraint.
@@ -547,7 +669,9 @@ class MixedIntegerLinearProgram:
             sage: p.remove_constraint(0); p.number_of_constraints()
             0
         """
-        del self._rows[int(i)]
+        row = self._rows.pop(int(i))
+        if self._row_keys is not None:
+            self._row_keys.remove(self._row_key(*row))
 
     def constraints(self, indices=None):
         """The constraints as (lower bound, (indices, coefficients), upper bound).
@@ -556,12 +680,12 @@ class MixedIntegerLinearProgram:
 
             sage: p = MixedIntegerLinearProgram(); x = p.new_variable(); p.add_constraint(x[0] + 2*x[1] <= 4)
             sage: p.constraints()
-            [(None, ([1, 0], [2.0, 1.0]), 4.0)]
+            [(None, ([0, 1], [1.0, 2.0]), 4.0)]
         """
         out = []
         rows = self._rows if indices is None else [self._rows[i] for i in ([indices] if isinstance(indices, int) else indices)]
         for name, f, lo, hi in rows:
-            idx = sorted(f._c, reverse=True)
+            idx = list(f._c) if self._highs else sorted(f._c, reverse=True)
             out.append((None if lo is None else float(lo), (idx, [float(f._c[i]) for i in idx]), None if hi is None else float(hi)))
         return out
 
@@ -580,7 +704,8 @@ class MixedIntegerLinearProgram:
             sage: p = MixedIntegerLinearProgram(); x = p.new_variable(); p.set_min(x[0], 2); p.get_min(x[0])
             2.0
         """
-        self._lo[self._index(v)] = min
+        b = None if min is None else _norm(min)
+        self._lo[self._index(v)] = None if b == -float("inf") else b
 
     def set_max(self, v, max):
         """Set the upper bound of a variable (None: no bound).
@@ -590,7 +715,8 @@ class MixedIntegerLinearProgram:
             sage: p = MixedIntegerLinearProgram(); x = p.new_variable(); p.set_max(x[0], 3); p.get_max(x[0])
             3.0
         """
-        self._hi[self._index(v)] = max
+        b = None if max is None else _norm(max)
+        self._hi[self._index(v)] = None if b == float("inf") else b
 
     def get_min(self, v):
         """The lower bound of a variable (None: none).
@@ -622,6 +748,8 @@ class MixedIntegerLinearProgram:
             sage: p = MixedIntegerLinearProgram(); x = p.new_variable(); p.set_binary(x[0]); p.is_binary(x[0])
             True
         """
+        if isinstance(v, MIPVariable):
+            v._type = "binary"
         for i in self._indices_of(v):
             self._types[i], self._lo[i], self._hi[i] = "binary", 0, 1
 
@@ -633,6 +761,8 @@ class MixedIntegerLinearProgram:
             sage: p = MixedIntegerLinearProgram(); x = p.new_variable(); p.set_integer(x[0]); p.is_integer(x[0])
             True
         """
+        if isinstance(v, MIPVariable):
+            v._type = "integer"
         for i in self._indices_of(v):
             self._types[i] = "integer"
 
@@ -644,6 +774,8 @@ class MixedIntegerLinearProgram:
             sage: p = MixedIntegerLinearProgram(); x = p.new_variable(integer=True); p.set_real(x[0]); p.is_real(x[0])
             True
         """
+        if isinstance(v, MIPVariable):
+            v._type = "real"
         for i in self._indices_of(v):
             self._types[i] = "real"
 
@@ -670,7 +802,7 @@ class MixedIntegerLinearProgram:
             sage: p = MixedIntegerLinearProgram(); x = p.new_variable(integer=True); p.is_integer(x[0])
             True
         """
-        return self._types[self._index(v)] == "integer"
+        return self._types[self._index(v)] in ("integer", "binary")
 
     def is_real(self, v):
         """Whether the variable is real (continuous).
@@ -738,7 +870,7 @@ class MixedIntegerLinearProgram:
                 lines.append("  %s%r <= %s <= %r" % (pre, float(lo), body, float(hi)))
             elif hi is not None:
                 lines.append("  %s%s <= %r" % (pre, body, float(hi)))
-            else:
+            elif lo is not None:
                 lines.append("  %s%s >= %r" % (pre, body, float(lo)))
         lines.append("Variables:")
         for i, t in enumerate(self._types):
@@ -790,7 +922,7 @@ class MixedIntegerLinearProgram:
             raise MIPSolverException("GLPK: Problem has no feasible solution")
         val, x = best
         self._values = x
-        self._objval = float(sign * val + _frac(obj._k))
+        self._objval = float(sign * val + _frac(obj._k)) if n else 0.0
         return self._objval
 
     def get_objective_value(self):
@@ -803,8 +935,6 @@ class MixedIntegerLinearProgram:
             2.0
             2.0
         """
-        if self._objval is None:
-            raise MIPSolverException("the program has not been solved")
         return self._objval
 
     def get_values(self, *lists, convert=None, tolerance=None):

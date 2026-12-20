@@ -1,4 +1,29 @@
 {
+ "lib/_sage_milp.py :: MixedIntegerLinearProgram._add_row :: raise ValueError(\"min and max arguments are required to be constants\") from None #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "MILP upper bounds and argument validation are model data."
+ },
+ "lib/_sage_milp.py :: MixedIntegerLinearProgram.add_constraint :: def add_constraint(self, linear_function, max=None, min=None, name=None, return_indices=False): #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "MILP upper bounds and argument validation are model data."
+ },
+ "lib/_sage_milp.py :: MixedIntegerLinearProgram.add_constraint :: for f, lower, upper in zip(c, c._entries(min), c._entries(max)): #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "MILP upper bounds and argument validation are model data."
+ },
+ "lib/_sage_milp.py :: MixedIntegerLinearProgram.add_constraint :: function with bounds min and max. With return_indices=True, #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "MILP upper bounds and argument validation are model data."
+ },
+ "lib/_sage_milp.py :: MixedIntegerLinearProgram.add_constraint :: if any(b is not None and not isinstance(b, (tuple, list)) for b in (min, max)): #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "MILP upper bounds and argument validation are model data."
+ },
  "lib/_sage_milp.py :: MixedIntegerLinearProgram.add_constraint :: if min is None and max is None: #0": {
   "class": "none",
   "owner": "Sage kernel",
@@ -9,6 +34,11 @@
   "owner": "Sage kernel",
   "reason": "Validate model constraint arguments. These bounds apply to linear functions."
  },
+ "lib/_sage_milp.py :: MixedIntegerLinearProgram.add_constraint :: raise ValueError(\"min and max arguments are required to be constants\") #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "MILP upper bounds and argument validation are model data."
+ },
  "lib/_sage_milp.py :: MixedIntegerLinearProgram.add_constraint :: raise ValueError(\"min and max must not be specified for (in)equalities\") #0": {
   "class": "none",
   "owner": "Sage kernel",
@@ -18,6 +48,16 @@
   "class": "none",
   "owner": "Sage kernel",
   "reason": "Validate model constraint arguments. These bounds apply to linear functions."
+ },
+ "lib/_sage_milp.py :: MixedIntegerLinearProgram.add_constraint :: self._add_row(name, c, min, max) #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "MILP upper bounds and argument validation are model data."
+ },
+ "lib/_sage_milp.py :: MixedIntegerLinearProgram.set_max :: b = None if max is None else _norm(max) #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "MILP upper bounds and argument validation are model data."
  },
  "lib/_sage_milp.py :: MixedIntegerLinearProgram.solve :: point = _branch_and_bound([_F(0)] * n, rows, lo, hi, ints, limit=20000) #0": {
   "class": "none",
