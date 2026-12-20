@@ -3913,6 +3913,9 @@ def vector(*args):
         ...
         TypeError: unable to find a common ring for all elements
     """
+    nf = _sys.modules.get("_sage_nf")
+    if len(args) == 1 and nf is not None and isinstance(args[0], nf.NumberFieldElement):
+        return args[0].vector()
     import _sage_ffmat
     if len(args) == 2 and _sage_ffmat._is_ff(args[0]):
         return _sage_ffmat.vector(args[0], args[1])
