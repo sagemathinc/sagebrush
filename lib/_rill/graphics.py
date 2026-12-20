@@ -2176,16 +2176,16 @@ def _hist_breaks(sess, call, xs, breaks):
             k = 1e6
         k = int(k)
     elif isinstance(breaks, RVector) and breaks.type in ("integer", "double") and len(breaks.data) > 1:
-        b = [float(e) for e in breaks.data if e is not None]
-        if len(b) != len(breaks.data) or any(b[i] >= b[i + 1] for i in range(len(b) - 1)):
+        b = breaks.data
+        if any(e is None for e in b) or any(b[i] >= b[i + 1] for i in range(len(b) - 1)):
             raise NotSupported("hist(breaks =) not increasing")
-        return b
+        return RVector(breaks.type, b)
     else:
         raise NotSupported("hist(breaks =) of this kind of value")
     if not finite:
         raise NotSupported("hist() of no finite values")
-    from .pretty import pretty_values
-    return [float(e) for e in pretty_values(min(finite), max(finite), k, 1)]
+    from .pretty import pretty_vector
+    return pretty_vector(sess, min(finite), max(finite), k, 1)
 
 
 def hist(sess, call, args):
@@ -2195,18 +2195,21 @@ def hist(sess, call, args):
     if isinstance(x, RVector) and x.type not in ("integer", "double"):
         raise NotSupported("hist() of this kind of value")
     xs = _plain_numbers(x, "hist()")
-    breaks = _hist_breaks(sess, call, xs, _arg(args, "breaks"))
+    break_vector = _hist_breaks(sess, call, xs, _arg(args, "breaks"))
+    breaks = break_vector.data
     finite = [v for v in xs if v is not None and math.isfinite(v)]
     k = len(breaks) - 1
     from . import mem
     # (the whole peak reserved first: breaks, counts, density and mids, as pretty() reserves its own)
     with mem.reserve(k + 1, "double", (k, "integer"), (k, "double"), (k, "double")):
-        # (?hist's fuzz, 1e-7 times the median cell width: each break but the first moved up by it, the first down,
-        # so a value a rounding error past a break counts in the cell R counts it in (R 4.5.3: 0.1 + 0.2 in
-        # breaks c(0, 0.3, 0.6) counts in the first cell))
+        # (R 4.5.3: for one or two cells the fuzz scales with the data range, for three or four with
+        # the smallest cell width, otherwise with the median width. An open end can make the median infinite.)
         diffs = sorted(breaks[i + 1] - breaks[i] for i in range(k))
         med = diffs[k // 2] if k % 2 else (diffs[k // 2 - 1] + diffs[k // 2]) / 2
-        fuzz = 1e-7 * med
+        scale = diffs[0] if k <= 4 else med
+        if k <= 2 and finite:
+            scale = max(finite) - min(finite)
+        fuzz = 1e-7 * scale
         fuzzy = [breaks[0] - fuzz] + [b + fuzz for b in breaks[1:]]
         if any(v < fuzzy[0] or v > fuzzy[-1] for v in finite):
             e = RError("some 'x' not counted; maybe 'breaks' do not span range of 'x'",
@@ -2226,7 +2229,7 @@ def hist(sess, call, args):
     sig = _formals("hist")
     xname = _label(call, "x", sig)
     equidist = max(widths) - min(widths) < 1e-7 * (sum(widths) / k)
-    result = _named_list([("breaks", _dbl(breaks)), ("counts", RVector("integer", counts)), ("density", _dbl(density)),
+    result = _named_list([("breaks", break_vector), ("counts", RVector("integer", counts)), ("density", _dbl(density)),
                           ("mids", _dbl(mids)), ("xname", RVector("character", [xname])),
                           ("equidist", RVector("logical", [equidist]))], "histogram")
     plot = _arg(args, "plot")
@@ -2283,6 +2286,10 @@ def _value_window(lim, values):
     """barplot's par("usr") along the value axis: the limits given, else the range of the bars' ends and of each
     end, and of the bar's base moved by -1% of it (the base adjusted as R adjusts it), with no 4% margin (R 4.5.3: barplot(1:3)'s is -0.03 .. 3, barplot(c(-2, 3))'s -2 .. 3)."""
     if lim is not None:
+        if lim[0] == lim[1]:
+            # As in _window for a constant, without the 4% margin on the value axis.
+            d = 0.4 * abs(lim[0]) if lim[0] != 0 else 1.0
+            return lim[0] - d, lim[1] + d
         return lim
     ends = [v for v in values if v is not None and v == v]
     if not ends:
@@ -2420,6 +2427,14 @@ def barplot(sess, call, args):
         along = _window(_lim(_arg(args, "xlim"), "barplot(xlim =)", "x"), span, "x")
         value = _value_window(_lim(_arg(args, "ylim"), "barplot(ylim =)", "y"), ends)
         usr = tuple(along) + tuple(value)
+    if not all(math.isfinite(v) for v in value):
+        raise _error("need finite '%slim' values" % ("x" if horiz else "y"), "plot.window(xlim, ylim, log = log, ...)",
+                     ["barplot", "barplot.default", "plot.window"])
+    # The renderer needs a finite span and a representable tick step.
+    from .pretty import XMIN
+    span = abs(value[1] - value[0])
+    if not math.isfinite(span) or span < XMIN:
+        raise NotSupported("barplot() with this extreme value range")
     sess.visible = False
     page = _bars_page(sess, args, usr, xlab, ylab, main, "barplot")
     ncol = nr if kind in ("stacked", "beside") else nbars
@@ -2673,7 +2688,7 @@ def boxplot(sess, call, args):
     outline = _arg(args, "outline")
     outline = not (isinstance(outline, RVector) and outline.data[:1] == [False])
     values = stats + (outs if outline else [])
-    along = _window(None, [0.5, m + 0.5], "x")
+    along = _window(_lim(_arg(args, "xlim"), "boxplot(xlim =)", "x"), [0.5, m + 0.5], "x")
     value = _window(_lim(_arg(args, "ylim"), "boxplot(ylim =)", "y"), values, "y")
     page = _bars_page(sess, args, value + along if horiz else along + value,
                       _string1(_arg(args, "xlab"), "boxplot(xlab =)") or "",

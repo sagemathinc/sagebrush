@@ -175,3 +175,37 @@ print(boxplot(len ~ supp, data = data.frame(len = 1:6, supp = rep(c("a", "b"), 3
 boxplot(c(1, 10, 100), log = ""); print(par("ylog"))
 #-- box-dots-forced-once
 print(boxplot(1:4, main = print("M"), plot = FALSE)$n)
+#-- hist-breaks-storage
+print(typeof(hist(1:5, plot = FALSE)$breaks))
+print(typeof(hist(1:10, plot = FALSE)$breaks))
+print(typeof(hist(1:4, breaks = 0:4, plot = FALSE)$breaks))
+print(typeof(hist(1:4, breaks = c(0, 2, 4), plot = FALSE)$breaks))
+#-- hist-short-breaks-fuzz
+print(hist(1:4, breaks = c(0, 2, Inf), plot = FALSE)$counts)
+print(hist(1:4, breaks = c(-Inf, 1, 2, Inf), plot = FALSE)$counts)
+x <- c(0, 1.00000015, 2)
+print(hist(x, breaks = c(0, 1, 2), plot = FALSE)$counts)
+print(hist(x, breaks = c(0, 1, 100, 200, 300), plot = FALSE)$counts)
+print(hist(x, breaks = c(0, 1, 100, 200, 300, 400), plot = FALSE)$counts)
+#-- boxplot-xlim
+boxplot(1:5, xlim = c(0, 4))
+print(par("usr"))
+boxplot(1:4, xlim = c(0, 4), ylim = c(0, 10), horizontal = TRUE)
+print(par("usr"))
+#-- barplot-equal-limits
+barplot(1:3, ylim = c(0, 0))
+arrows(1, 0, 1, 1)
+print(par("usr"))
+barplot(1:3, horiz = TRUE, xlim = c(2, 2))
+arrows(1, 1, 2, 1)
+print(par("usr"))
+#-- barplot-infinite-height
+barplot(c(Inf, 1))
+#-- barplot-infinite-height-horizontal
+barplot(c(Inf, 1), horiz = TRUE)
+#-- barplot-overflow-span
+barplot(c(-1e308, 1e308))
+print(par("usr"))
+#-- barplot-subnormal-span
+barplot(1:3, ylim = c(0, 5e-324))
+print(par("usr"))
