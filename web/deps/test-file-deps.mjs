@@ -1,9 +1,9 @@
 // ci: web-sync.4 order=20 runner=bun
 // fileDeps (web/deps/file-deps.ts): which workspace files the Share
 // dialog pre-checks, from a notebook's code (share-ux-plan r2 §2).  The
-// cases are python's (PY-SHARE-1/2/3) and astra3's (CORR-SHAREUX-2) from
+// cases are python's (PY-SHARE-1/2/3) and the correctness review's (CORR-SHAREUX-2) from
 // the plan's review, the plan's own, and #170's review (python's PY-170-1..3
-// and N-170-1/2, astra3's CORR-170-ASTRA-1..4).
+// and N-170-1/2, the correctness review's CORR-170, item 1..4).
 //   bun web/deps/test-file-deps.mjs
 import { fileDeps, workspacePath } from "./file-deps.ts";
 
@@ -178,7 +178,7 @@ eq(workspacePath("/", "file:///a.csv"), null, "file: is never a path");
   eq(r.paths, [], "unrelated files are never checked");
 }
 
-// ---- #170's review: python's (PY-170-1..3, N-170-1/2) and astra3's (CORR-170-ASTRA-1..4)
+// ---- #170's review: python's (PY-170-1..3, N-170-1/2) and the correctness review's (CORR-170, item 1..4)
 const why = (r) => r.unf.map((u) => u.why);
 const said = (r, re) => r.unf.some((u) => re.test(u.why));
 {
@@ -235,7 +235,7 @@ const said = (r, re) => r.unf.some((u) => re.test(u.why));
   eq(self.paths, ["/q/__init__.py", "/q/y.py"], "...but __init__'s own `from . import y` is the submodule (control)");
 }
 {
-  // CORR-170-ASTRA-1: a path expression's parts are no files of their own
+  // CORR-170, item 1: a path expression's parts are no files of their own
   const files = { "/data/a.csv": "x", "/a.csv": "x" };
   for (const [src, what] of [
     ['import os\nopen(os.path.join("data", "a.csv"))\n', "os.path.join"],
@@ -247,7 +247,7 @@ const said = (r, re) => r.unf.some((u) => re.test(u.why));
   eq([dyn.paths, said(dyn, /computed/)], [[], true], "ASTRA-1: a join with a computed part: nothing pre-checked, reported");
 }
 {
-  // CORR-170-ASTRA-2: a name bound more than once names nothing for sure
+  // CORR-170, item 2: a name bound more than once names nothing for sure
   const files = { "/private.csv": "x", "/public.csv": "x", "/a.csv": "x" };
   const two = await run({ files, cells: ['p = "private.csv"\np = "public.csv"\nopen(p)\n'] });
   eq([two.paths, said(two, /bound more than once/)], [[], true], "ASTRA-2: overwritten by another constant: neither pre-checked, reported");
@@ -263,7 +263,7 @@ const said = (r, re) => r.unf.some((u) => re.test(u.why));
   eq([glob.paths, said(glob, /bound more than once/)], [[], true], "...but `global p` rebinds the module's p");
 }
 {
-  // CORR-170-ASTRA-3: bindings stay in their scope
+  // CORR-170, item 3: bindings stay in their scope
   const files = { "/private.csv": "x", "/b.npy": "x" };
   const pr = await run({ files, cells: ['def f(print):\n    pass\nprint("private.csv")\n'] });
   eq(pr.paths, [], "ASTRA-3: a function's parameter named print doesn't change the module's print");
@@ -273,7 +273,7 @@ const said = (r, re) => r.unf.some((u) => re.test(u.why));
   eq(shadow.deps.map((d) => d[1].kind), ["named"], "a local open is the caller's, not builtins.open: 'named', not 'opened'");
 }
 {
-  // CORR-170-ASTRA-4: what the code computes or lists is reported
+  // CORR-170, item 4: what the code computes or lists is reported
   const files = { "/a.csv": "x" };
   const r = await run({ files, cells: ['p = get_path()\nopen(p)\n', "open(get_path())\n", 'import glob\nglob.glob("*.csv")\n', 'from pathlib import Path\nfor f in Path(".").glob("*.csv"):\n    pass\n'] });
   eq(r.paths, [], "ASTRA-4: nothing pre-checked");
@@ -284,7 +284,7 @@ const said = (r, re) => r.unf.some((u) => re.test(u.why));
   eq(arg.deps, [["/a.csv", { kind: "opened", cell: 0 }]], "an opener's file is its first argument; the mode isn't a file");
 }
 
-// ---- #170 r2's review: astra3's CORR-170-R2-ASTRA-1..3 (CPython's answers in astra3's report)
+// ---- #170 r2's review: the correctness review's CORR-170-R2, item 1..3 (CPython's answers in the correctness review's report)
 {
   const files = { "/private.csv": "x", "/public.csv": "x" };
   // R2-1: nonlocal binds in the nearest enclosing function that binds the name, skipping one that doesn't

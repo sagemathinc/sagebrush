@@ -196,8 +196,9 @@ polynomial routines, `poly`, `roots`, `polyint`, `polyder`, `polyfit`,
 `polyval`, `polyadd`, `polysub`, `polymul` and `polydiv`, from
 `numpy/lib/_polynomial_impl.py`; `common_type` and `mintypecode`, from
 `numpy/lib/_type_check_impl.py`; `mgrid` and `ogrid` from NumPy's `nd_grid`,
-and `r_` and `c_` from its `AxisConcatenator`, both in
-`numpy/lib/_index_tricks_impl.py`, the complex-step points of `r_` and `c_`
+`r_` and `c_` from its `AxisConcatenator`, and `ix_`, `index_exp`, `s_`,
+`ndindex` and `ndenumerate` in `numpy/lib/_index_tricks_impl.py`,
+`block` from `numpy/_core/shape_base.py`, the complex-step points of `r_` and `c_`
 as `linspace` computes them
 (`numpy/_core/function_base.py`)), `lib/numpy/polynomial/` (NumPy's
 `numpy/polynomial` package, its docstrings removed), `src/runtime/numpy.ts` (array printing;

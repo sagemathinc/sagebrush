@@ -204,7 +204,7 @@ __hooks.ask = (path, what) => {
     asking = false;
   }
 };
-// What this document may change (confinement phase 2, write trees; design: PACKET-r3, astra's and daybreak3's DESIGN
+// What this document may change (confinement phase 2, write trees; design: PACKET-r3, the correctness review's and the hardening review's DESIGN
 // CLEAR): the page sends {fsWrite: {epoch, state, trees}} before anything runs, and again at every change of it.
 // - One word shared with whoever holds this worker (the page, or the runner's frame) holds only the epoch: the holder
 //   stores the new epoch BEFORE it posts the policy, so a run in flight, at its next change, sees an epoch that isn't
@@ -287,7 +287,7 @@ onOptionalUse((S) => postMessage({ pkgsetUsed: S }));
 // Only {limits: null} means the defaults: an envelope that isn't
 // {limits: text | null}, or limits that aren't text, are settings supplied
 // wrongly, and refused like invalid ones, never taken as the defaults
-// (astra CORR-FF93-1).
+// (the correctness review CORR-FF93-1).
 const kind = (v: unknown) => (v === null ? "null" : Array.isArray(v) ? "an array" : typeof v === "object" ? "an object" : `a ${typeof v}`);
 function initLimits(init: any): LimitsText | string {
   if (init === null || typeof init !== "object" || Array.isArray(init)) return `limits: the init message must be {limits: a JSON text or null}, not ${kind(init)}`;

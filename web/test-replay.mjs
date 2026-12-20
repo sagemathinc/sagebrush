@@ -196,7 +196,7 @@ try {
   const bp = await a.ev("(() => { const h = sagebrush.history; const p = h.replayPlan(h.head()); return { runs: p.runs, blocking: p.blocking, foreign: p.events.filter((e) => e.run?.foreign).length }; })()");
   ok(bp.runs === 1 && bp.foreign === 0 && bp.blocking.length === 0, "...and its plan has only its own run: " + JSON.stringify(bp));
 
-  // ---- a bundle carries the bytes of only the versions its sessions read (William's B-feedback, Nov 1; astra's R1 on
+  // ---- a bundle carries the bytes of only the versions its sessions read (William's B-feedback, Nov 1; the correctness review's R1 on
   // #445).  A new interpreter is given every file.  Its first run reads one renamed first (keep.txt), one written over
   // first (over.txt: open(F, "w").write(S), fs.ts onceOpen), one appended to first (app.txt: a held open(F, "a"),
   // appendFileSync), one written over by a held open(F, "w") (w6.txt: writeFileSync), one opened "r+" and partly written
@@ -246,7 +246,7 @@ try {
   ok(!has("r2 secret"), "[B12] …not r2.txt's new version (never read: only the one before it was)");
   ok(Object.keys(bundled.blobs).length === 7, "[B13] …and nothing else: 7 files: " + Object.keys(bundled.blobs).length);
 
-  // ---- [T-r1] a resumed session's new read of a version put before (astra's follow-up on #445, the grader's case): a
+  // ---- [T-r1] a resumed session's new read of a version put before (the correctness review's follow-up on #445, the test review's case): a
   // new notebook's session is given nothing, then the page puts f.txt and g.txt (neither read); that version is resumed
   // in a new tab of this browser (the blobs are here: the precondition, checked by reading f.txt there); a new cell
   // there reads f.txt; the bundle exported there carries f.txt's version, never g.txt's
