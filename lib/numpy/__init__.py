@@ -4875,22 +4875,8 @@ def ix_(*args):
     """Open mesh for indexing every combination of the supplied 1-D indices."""
     result = []
     for axis, arg in enumerate(args):
-        if isinstance(arg, memoryview) and arg.ndim == 1:
-            # PEP 3118 integer codes describe native widths.
-            fmt = arg.format
-            if fmt in "bBhHiIlLqQnN":
-                fmt = ("u" if fmt.isupper() else "i") + str(arg.itemsize)
-            a = frombuffer(arg, dtype=fmt)
-            step = arg.strides[0] // arg.itemsize
-            if step != 1 and a.size:
-                # frombuffer packs a strided view. Restore its spacing before
-                # adding singleton axes, within the usual allocation budget.
-                view = empty((a.size - 1) * _builtins.abs(step) + 1, dtype=a.dtype)[::step]
-                view[:] = a
-                view.flags.writeable = not arg.readonly
-                a = view
-        else:
-            a = asarray(arg)
+        # asarray keeps a memoryview's native format, strides and storage.
+        a = asarray(arg)
         if a.ndim != 1:
             raise ValueError("Cross index must be 1 dimensional")
         if not a.size and not isinstance(arg, ndarray):
