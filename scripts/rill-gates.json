@@ -1481,6 +1481,42 @@
   "builtin:path.expand": {
    "decision": "internal",
    "why": "string computation on R values (paths.py); `~` expands to the session's synthetic HOME (sysenv.py), never the host's, and `~user` is kept"
+  },
+  "builtin:structure": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:attr<-": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:attributes": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:attributes<-": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:class<-": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:oldClass": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:oldClass<-": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:unclass": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:is.object": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
   }
  }
 }
