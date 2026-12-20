@@ -1,0 +1,34 @@
+tuple -> RuntimeError generator raised StopIteration | cause: StopIteration 'inner'
+list -> RuntimeError generator raised StopIteration | cause: StopIteration 'inner'
+set -> RuntimeError generator raised StopIteration | cause: StopIteration 'inner'
+frozenset -> RuntimeError generator raised StopIteration | cause: StopIteration 'inner'
+sum -> RuntimeError generator raised StopIteration | cause: StopIteration 'inner'
+any -> RuntimeError generator raised StopIteration | cause: StopIteration 'inner'
+all -> RuntimeError generator raised StopIteration | cause: StopIteration 'inner'
+sorted -> RuntimeError generator raised StopIteration | cause: StopIteration 'inner'
+min -> RuntimeError generator raised StopIteration | cause: StopIteration 'inner'
+max -> RuntimeError generator raised StopIteration | cause: StopIteration 'inner'
+join -> RuntimeError generator raised StopIteration | cause: StopIteration 'inner'
+next on empty -> RuntimeError generator raised StopIteration | cause: StopIteration ''
+in a condition -> RuntimeError generator raised StopIteration | cause: StopIteration 'inner'
+inner iterable -> RuntimeError generator raised StopIteration | cause: StopIteration 'inner'
+after some items -> RuntimeError generator raised StopIteration | cause: StopIteration 'inner'
+under map -> RuntimeError generator raised StopIteration | cause: StopIteration 'inner'
+first iterable -> StopIteration inner | cause: None 
+normal end -> (1, 2)
+join normal -> 'a-b'
+other exception -> KeyError 1 | cause: None 
+next(Row(), default) -> RuntimeError generator raised StopIteration | cause: StopIteration ''
+join filter -> RuntimeError generator raised StopIteration | cause: StopIteration ''
+StopIteration subclass -> RuntimeError generator raised StopIteration | cause: MyStop 'sub'
+join under map -> RuntimeError generator raised StopIteration | cause: StopIteration ''
+set: the item's __hash__ -> StopIteration hash | cause: None 
+any: the item's __bool__ -> StopIteration bool | cause: None 
+all: the item's __bool__ -> StopIteration bool | cause: None 
+sum: the item's __radd__ -> StopIteration add | cause: None 
+any: element after falsy steps -> RuntimeError generator raised StopIteration | cause: StopIteration 'inner'
+set: element after hashed steps -> RuntimeError generator raised StopIteration | cause: StopIteration 'inner'
+any: x and 0 or 1 -> True
+all: (x or 1) and 0 -> False
+any: not x, exhausted -> RuntimeError generator raised StopIteration | cause: StopIteration ''
+any: plain x, two items -> True

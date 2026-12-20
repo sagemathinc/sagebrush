@@ -50,6 +50,16 @@
   "owner": "web engine dispatch (engine/web)",
   "reason": "a test-only op (cfg(test) guard arm) raising an internal factoring error for call()'s reply row; an unlimited budget refuses nothing"
  },
+ "engine/web/src/lib.rs :: dispatch :: if bytes > u(v, \"budget\")? { #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "modular symbols",
+  "reason": "Reserve the inverse reply against the remaining modular symbols allowance. An oversized reply reports the bytes needed to the memory guard."
+ },
  "engine/web/src/lib.rs :: dispatch :: let b = typed(sagebrush_classgroup::api::bnf_certify(&bigs(v.get(\"f\"))?, opt(\"norm_max\")?, opt(\"index_max\")?))?; #0": {
   "class": "none",
   "owner": "class group/number fields",

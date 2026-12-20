@@ -224,6 +224,9 @@ def _time(line, body=None):
     code = line if body is None else body
     if not code.strip():
         raise UsageError("%time needs a statement to time" if body is None else "%%time needs a cell body")
+    if body is not None or "\n" not in code:
+        # (a %time line of more than one line is wrong in itself, never incomplete: IPython's SyntaxError)
+        __pyjs_check_incomplete__(code, "<timed eval>" if body is None else "<cell>")
     obj, is_expr = _compile_either(code, "<timed eval>" if body is None else "<cell>")
     ns = _user_ns()
     with _Timer():
@@ -236,6 +239,8 @@ def _timeit(line, body=None):
     setup, stmt = ("pass", rest) if body is None else (rest or "pass", body)
     if not stmt.strip():
         raise UsageError("%timeit needs a statement to time" if body is None else "%%timeit needs a cell body")
+    if body is not None or "\n" not in stmt:
+        __pyjs_check_incomplete__(stmt, "<magic-timeit>")
     # (each on its own first, as IPython compiles them: return, yield, break or continue there is a SyntaxError, not
     # the timing function's)
     compile(setup, "<magic-timeit>", "exec")

@@ -61,6 +61,9 @@ export type BrowserHost = {
    * LaTeX editor, on the notebook page's /?tex=); true if it took the file. (The notebook page's own hook, __sbTex,
    * is web/latex/boot.ts's.) */
   openFile?(e: Entry, tab: boolean, anyText?: boolean): boolean;
+  /** openFile is asked first, before the LaTeX and code editors' own hooks (the agents page: a file opens beside the
+   *  chat rather than on its own page, and the hooks take only what openFile declines). */
+  openFileFirst?: boolean;
   /** New ▸ LaTeX document, in `folder` (the page's LaTeX editor: web/latex/boot.ts); none: not offered (U0). */
   newLatex?(folder: string): void;
   /** New ▸ From an example… (the page's examples); none: not offered (U0). */
@@ -575,6 +578,7 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
       // (a .tex file: the LaTeX editor, in a build with it and when it is on; web/latex/boot.ts)
       // (both editors open this browser's workspace files: not a project's, whose file the page's own hook, openFile,
       //  takes if it can)
+      if (host.openFileFirst && e.kind === "file" && host.openFile?.(e, ev.ctrlKey || ev.metaKey || ev.button === 1)) return;
       if (typeof __SB_LATEX__ !== "undefined" && __SB_LATEX__ && ws && e.kind === "file" && (globalThis as any).__sbTex?.(e, ev.ctrlKey || ev.metaKey || ev.button === 1)) return;
       // (a code or text file: the code page, where the notebook page has installed it; web/code/boot.ts)
       if (ws && e.kind === "file" && (globalThis as any).__sbCode?.(e, ev.ctrlKey || ev.metaKey || ev.button === 1)) return;
@@ -852,8 +856,8 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
     // (the document open here, or a folder it is in: the page saves it and opens another in its place first, so what
     // goes to Trash is what was last seen, and Undo opens it again; a page that can't, says so and moves nothing)
     const wasOpen = cur && at && within(at, e.path) ? cur : null;
-    // (the page's own condition for the move, checked by the workspace holding its lock (astra's R2 on #447), and its
-    // navigation held from then until the move settles, told here once it has, whatever happened (astra3's
+    // (the page's own condition for the move, checked by the workspace holding its lock (the correctness review's R2 on #447), and its
+    // navigation held from then until the move settles, told here once it has, whatever happened (the correctness review's
     // B1-R4-CODE-1, #447 r5c))
     let gate: TrashGate | undefined, moved: Entry | undefined;
     if (wasOpen) {
@@ -893,7 +897,7 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
     }
     try {
       // (by its identity: whatever is at that path now, if not the entry chosen (replaced meanwhile, as across the
-      // trashing hook's waits), is refused, astra's R1 on #447)
+      // trashing hook's waits), is refused, the correctness review's R1 on #447)
       const t = await w.remove(e.path, e, undefined, gate ?? {});
       done(t);
       // (Undo: that entry, put in Trash that time, if it is still there: CORR-0B0-3)

@@ -195,7 +195,7 @@ pg = await dialPage(sa, r1.rid, "nope");
 ok(pg.status === 400, `page: a channel not in the runner's row -> 400 (${pg.status})`);
 pg = await dialPage(sa, "r" + "Z".repeat(20));
 ok(pg.status === 404, `page: an unknown remote -> 404 (${pg.status})`);
-// (channels are the table's own entries only, never inherited names (astra's B109-CHAN-2, daybreak3's #1): refused
+// (channels are the table's own entries only, never inherited names (the correctness review's B109-CHAN-2, the hardening review's #1): refused
 // by the Worker, and by the relay's own lookup, the same function)
 for (const chan of ["constructor", "__proto__", "toString", "hasOwnProperty", "valueOf", "isPrototypeOf"]) {
   pg = await dialPage(sa, r1.rid, chan);
@@ -217,7 +217,7 @@ for (const chan of ["constructor", "__proto__", "toString", "hasOwnProperty", "v
   ok(none, "caps: inherited names and other kinds' channels -> none, in the lookup both layers use");
 }
 {
-  // (grader's A2: the grammar compares a control's keys in order, not as a set.  Both tables' ops have at most one
+  // (the test review's A2: the grammar compares a control's keys in order, not as a set.  Both tables' ops have at most one
   // field after `relay`, so there a set and an order agree; a two-field op, given to parseControl here, tells them
   // apart.  And the guard: an op of two or more fields added to either table needs its own reorder case at its side.)
   const { ops } = (await json(await site("/__limits"))).body;
@@ -230,7 +230,7 @@ for (const chan of ["constructor", "__proto__", "toString", "hasOwnProperty", "v
   ok(inOrder?.relay === "two" && reordered === null, `control: a two-field op in its table's order -> accepted, its fields swapped -> refused (${JSON.stringify([inOrder, reordered])})`);
 }
 {
-  // (grader's H16: a receiver's outstanding receipts are at most its window over the receipt interval (receiptEvery,
+  // (the test review's H16: a receiver's outstanding receipts are at most its window over the receipt interval (receiptEvery,
   // or a quarter of the window if less), so the token cap never binds while that is within it, for every receiver:
   // each channel's page window and each kind's peer window.  A limit change past it fails here, not in the field.)
   const { limits, caps, peerWindow } = (await json(await site("/__limits"))).body;
@@ -504,7 +504,7 @@ const r4 = await enroll(sa, "box-4");
   ok(rv3.status === 404 && still.status === 101 && sp.status === 101, `revoke: another account's remote -> 404, and the remote untouched (${rv3.status}, ${still.status}, ${sp.status})`);
 }
 
-// ---- every send is charged (astra's B109-BOUND-3, daybreak3's #2): empty messages, dropped answers and the relay's
+// ---- every send is charged (the correctness review's B109-BOUND-3, the hardening review's #2): empty messages, dropped answers and the relay's
 // own lifecycle controls count against their receiver's window, so a receiver that never acks stops its sender
 const rb = await enroll(sc, "c-bounds");
 {
@@ -569,15 +569,15 @@ const rb = await enroll(sc, "c-bounds");
   ok(codes.join() === "101,101,101,101,429", `peer: 4 connections, then 429 while their challenges are unexpired (${codes})`);
 }
 
-// ---- an account's purge revokes its remotes in their relays before their rows go (astra's B109-PURGE-1,
-// daybreak3's #3): a relay that can't be reached keeps the purge (and the rows) for a retry; a completed purge leaves
+// ---- an account's purge revokes its remotes in their relays before their rows go (the correctness review's B109-PURGE-1,
+// the hardening review's #3): a relay that can't be reached keeps the purge (and the rows) for a retry; a completed purge leaves
 // no leg forwarding either way, and an admission authenticated before it but reaching the relay after it is refused
 const r5 = await enroll(sa, "box-5");
 {
   const peer = (await dialPeer(r5)).leg;
   const pp = (await dialPage(sa, r5.rid)).leg;
   const o = J(await peer.next());
-  // (an admission authenticated by the Worker before the purge begins, held there until after it: astra's r2 note)
+  // (an admission authenticated by the Worker before the purge begins, held there until after it: the correctness review's r2 note)
   const late = dialPeer(r5, { headers: { "x-test-hold-admission": "1" } });
   for (let i = 0; i < 100 && (await json(await site("/__held"))).body.holding !== 1; i++) await sleep(20);
   ok((await json(await site("/__held"))).body.holding === 1, "purge: an admission past the Worker's checks is held before the purge begins");
@@ -824,7 +824,7 @@ const r5 = await enroll(sa, "box-5");
   const s19 = live((await json(await site(`/__state?remote=${k19.rid}`))).body);
   ok(peer.closed === null && s19.some((x) => x.leg === "peer"), `M19: the page gone while the message waited: not sent, the peer still up (${peer.closed}, ${JSON.stringify(s19.map((x) => x.leg))})`);
   // (and the handler returned cleanly: without the receiver's re-find it would reach a gone page's attachment and throw
-  // (grader's r110 M19))
+  // (the test review's r110 M19))
   const t19 = (await R("__thrown", k19.rid)).thrown;
   ok(t19 === 0 && !peer.got.some((t) => t.includes("to a page about to go")), `M19: nothing thrown out of the handler, nothing forwarded (${t19})`);
   await done(k19);
@@ -966,7 +966,7 @@ const r5 = await enroll(sa, "box-5");
     else await post("/api/remote/v1/revoke", { remote_id: h.k.rid }, { cookie: sd, origin: SITE });
     const dropped = await until(async () => { const w = await W(h.k.rid); return (how === "page-close" ? w.frames === 1 : w.queues === 0); });
     // (and nothing retained by what was dropped, while the answer is still held: no frames, no bytes, no drain waiting
-    // (astra's B5-RETAIN-1))
+    // (the correctness review's B5-RETAIN-1))
     const wr = await W(h.k.rid);
     ok(wr.detachedFrames === 0 && wr.detachedBytes === 0 && wr.detachedDraining === 0, `ending (${how}): the dropped queue retains nothing before the answer (${JSON.stringify(wr)})`);
     await A("__hold", D, "&on=0");
@@ -1156,7 +1156,7 @@ const r5 = await enroll(sa, "box-5");
       `a payload's send failing: recorded paid-unsent once, the receiver's counters unchanged (${rx0.sent} -> ${rx1.sent}), the next from them (${rx2.sent})`);
     await done(k);
   }
-  // ---- grader's r113 pins (B13, B14, B16, B18)
+  // ---- the test review's r113 pins (B13, B14, B16, B18)
   const twoLeases = async (k, g, p) => {
     await sendInTurn(g, p, []); // (nothing; then one small frame, so the refill asks for the second lease)
     g.send("warm");
@@ -1403,7 +1403,7 @@ const r5 = await enroll(sa, "box-5");
   await A("__cap", D, "&real=0");
   await done(x2, x3);
 
-  // ---- the #110 review's races (daybreak3's ENGINE-1..4, astra's SLOT-1, LEASE-1, ALARM-1)
+  // ---- the #110 review's races (the hardening review's ENGINE-1..4, the correctness review's SLOT-1, LEASE-1, ALARM-1)
   // (ENGINE-1/SLOT-1) a revoke while an admission waits for its slot: the admission is refused (403) and the slot it was
   // granted afterwards goes back: the account holds none for that remote
   const e1 = await enroll(sd, "engine-1");
@@ -1488,7 +1488,7 @@ const r5 = await enroll(sa, "box-5");
   await done(e4);
 }
 
-// ---- grader's #109 pins (r109r3 at b74f4185)
+// ---- the test review's #109 pins (r109r3 at b74f4185)
 {
   const se = await session(E);
   const st = async (rid) => (await json(await site(`/__state?remote=${rid}`))).body;
