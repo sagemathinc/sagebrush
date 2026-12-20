@@ -39,3 +39,10 @@ subset(1:5, 2)
 #-- subset-7
 d <- data.frame(a = 1:3, c = c(4, 2, 9))
 subset(d, log(c - 3) > 0)
+#-- subset-8
+d <- data.frame(a = 1:3, b = 4:6)
+subset(1:3, s = 1:3 > 1)
+dim(subset(d[0]))
+dim(subset(d[FALSE, ]))
+names(subset(d, , b))
+subset(d, , b)

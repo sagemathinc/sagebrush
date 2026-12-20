@@ -1043,7 +1043,9 @@ test("subset() refuses other kinds of x, extra arguments, a mismatched condition
     ["subset(matrix(1:4, 2), TRUE)", "subset\\(\\) of this kind of value"],
     ["subset(list(1, 2), TRUE)", "subset\\(\\) of this kind of value"],
     ["subset(1:3, c(TRUE, FALSE))", "subset\\(\\) with a condition of another length than x"],
-    ["subset(1:3, TRUE, select = 1)", "subset\\(\\) of a vector with select or drop"],
+    ["subset(1:3, TRUE, select = 1)", "subset\\(\\) with further arguments"],
+    ["d <- data.frame(a = 1:3, b = 4:6); subset(d, se = b, s = {print(9); a > 1})", "subset\\(\\) with a partial name matching several arguments"],
+    ["d <- data.frame(a = 1:3, b = 4:6); subset(d, sub = a > 1, s = b)", "subset\\(\\) with a partial name matching several arguments"],
     ["subset(data.frame(a = 1), TRUE, 1, FALSE, 9)", "subset\\(\\) with further arguments"],
     ["subset(data.frame(a = 1), stop(\"no\"))", "an error inside subset\\(\\)'s arguments"],
     ["subset(data.frame(a = 1), select = nope)", "an error inside subset\\(\\)'s arguments"],
@@ -1054,6 +1056,12 @@ test("subset() refuses other kinds of x, extra arguments, a mismatched condition
     assert.equal(r.stdout, "", src);
     assert.match(r.stderr, new RegExp(`^Error: Sagebrush's R doesn't support ${what} yet\n$`), src);
   }
+});
+
+// (#20014's review) a deep condition, a chain of 550 &, is scanned for return, break and next without recursion
+test("subset() takes a deep condition", () => {
+  const cond = Array(550).fill("1:2 > 0").join(" & ");
+  assert.equal(rill(`subset(1:2, ${cond})`, ROOT).stdout, "[1] 1 2\n");
 });
 
 // subset(): the rows' mask and the result stay within their reservations, for a frame's rows and columns and for a
@@ -1067,7 +1075,8 @@ from _rill.eval import Session
 from _rill.parse import parse
 s = Session(lambda t: None, lambda t: None)
 for c in ['d <- data.frame(a = 1:100000, b = as.character(1:100000), c = as.numeric(1:100000))',
-          'v <- as.numeric(1:200000)', 'm <- v > 5',
+          'v <- as.numeric(1:200000)', 'm <- v > 5', 't <- rep(TRUE, 200000)', 'dw <- data.frame(a = 1L)',
+          'dw <- dw[rep(1L, 30000)]',
           # (subset.py and with()'s module imported before measuring: their code isn't sized by the rows)
           'invisible(subset(data.frame(a = 1), TRUE))']:
     s.evaluate(parse(c)[0])
@@ -1083,7 +1092,8 @@ def spy(self):
 mem.Reservation.__enter__ = spy
 out = {}
 for code in ['x <- subset(d, a > 5)', 'x <- subset(d, a > 5, select = c(b, c))', 'x <- subset(d, select = -a)',
-             'x <- subset(v, m)', 'x <- subset(d, c(TRUE, FALSE))']:
+             'x <- subset(v, m)', 'x <- subset(d, c(TRUE, FALSE))', 'x <- subset(t, t)', 'x <- subset(t, t == TRUE)',
+             'x <- subset(dw, select = a)']:
     reserved[0] = 0
     before[0] = None
     tracemalloc.start()

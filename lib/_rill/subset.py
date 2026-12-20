@@ -1,28 +1,35 @@
 """subset(x, subset, select, drop = FALSE) of a data frame or an atomic vector at top level (R-80 family #10), as
-R 4.5.3 gives it (rill-tests/df/test_subset.R, R as a black box and R's documentation of subset).
+R 4.5.3 gives it (rill-tests/df/test_15.R, R as a black box and R's documentation of subset).
 
-- A data frame: `subset` is evaluated as with() evaluates (in an environment of the frame's columns, enclosed by
-  the global one); it must be logical, else R's "'subset' must be logical" (in subset.data.frame's call), and its
-  TRUE elements pick the rows (NA picks none).  `select` is evaluated where each column's name stands for its
-  number (the first of a repeated name), so c(a, c), b:c, -b and "b" all work as column indices.  The result is
-  x[rows, columns, drop = drop], with x's row names; both missing select every row or column.
-- An atomic vector or a factor: `subset`, evaluated as an ordinary argument, must be logical; the result is
-  x[subset & !is.na(subset)].
-- Arguments after x match subset, select and drop as R matches formals: exact names, then unique partial ones,
-  then position.
-- Refused: other kinds of x (matrices, lists, tibbles), select or drop for a vector, a vector condition of
-  another length than x, further arguments, subset() inside a function, and an error or a jump (return, break,
-  next) while subset or select is evaluated.
+- A data frame (subset.data.frame(x, subset, select, drop = FALSE, ...)): `subset` is evaluated as with()
+  evaluates (in an environment of the frame's columns, enclosed by the global one); it must be logical, else R's
+  "'subset' must be logical" (in subset.data.frame's call), and its TRUE elements pick the rows (NA picks none).
+  `select` is evaluated where each column's name stands for its number (the first of a repeated name), so
+  c(a, c), b:c, -b and "b" all work as column indices.  The result is x[rows, columns, drop = drop], with x's row
+  names; a missing condition or select leaves that index out, so a frame of no rows or no columns keeps them.
+- An atomic vector or a factor (subset.default(x, subset, ...)): `subset`, evaluated as an ordinary argument, must
+  be logical; the result is x[subset & !is.na(subset)], names and a factor's levels kept.
+- The arguments after x match the method's formals as R matches them: exact names, then partial ones, then
+  position; an empty argument (subset(d, , b)) takes its place and leaves that formal missing.
+- Refused: other kinds of x (matrices, lists, tibbles), a vector without a condition or with further arguments,
+  a vector condition of another length than x, a partial name matching two formals or two names matching one
+  (R's errors), further arguments to a data frame, subset() inside a function, and an error or a jump (return,
+  break, next) while subset or select is evaluated.
 
 Memory (design §8.5): the environments refer to x's own columns; their names and bindings, one per column, are
-reserved while they live, and the result's whole peak is reserved by the indexing (frames.index_df, `[`).
+reserved while they live.  A data frame's result is reserved by its indexing (frames.index_df); a vector's, its
+elements shared with x, is reserved before it is built.
 """
 
 from . import mem
 from .eval import LazyArg, NotSupported, RError, _LoopJump
 from .values import MISSING, Lang, RVector, sym
 
-_FORMALS = ("subset", "select", "drop")
+_DF_FORMALS = ("subset", "select", "drop")
+_DEFAULT_FORMALS = ("subset",)
+# (a binding of the select environment: its name, a one-element integer vector and its dict entry, per column)
+_SELECT_BINDING_BYTES = 400
+_ATOMIC = ("logical", "integer", "double", "complex", "character")
 
 
 class SubsetScope(dict):
@@ -36,32 +43,60 @@ class SelectScope(dict):
                                    (None, Lang(sym("parent.frame"), []))])
 
 
-def _match(rest):
-    """The expressions for subset, select and drop among the arguments after x, as R matches formals."""
+def _match(rest, formals):
+    """The expressions for the method's formals among the arguments after x, as R matches them; an empty argument
+    is MISSING, its formal left out."""
     got = {}
     left = []
     for name, e in rest:
-        if name in _FORMALS:
+        if name in formals:
             if name in got:
                 raise NotSupported("subset() with an argument given twice")
             got[name] = e
         else:
             left.append((name, e))
+    partial = {}
     unnamed = []
     for name, e in left:
         if name is None:
             unnamed.append(e)
             continue
-        hits = [f for f in _FORMALS if f not in got and f.startswith(name)]
-        if len(hits) != 1:
+        hits = [f for f in formals if f not in got and f.startswith(name)]
+        if not hits:
             raise NotSupported("subset() with further arguments")
-        got[hits[0]] = e
+        if len(hits) > 1:
+            # (R's "argument N matches multiple formal arguments", before any argument is evaluated)
+            raise NotSupported("subset() with a partial name matching several arguments")
+        if hits[0] in partial:
+            # (R's 'formal argument "subset" matched by multiple actual arguments')
+            raise NotSupported("subset() with two partial names for one argument")
+        partial[hits[0]] = e
+    got.update(partial)
     for e in unnamed:
-        free = [f for f in _FORMALS if f not in got]
+        free = [f for f in formals if f not in got]
         if not free:
             raise NotSupported("subset() with further arguments")
         got[free[0]] = e
-    return got
+    return {f: e for f, e in got.items() if e is not MISSING}
+
+
+def _jumps(e):
+    """Whether expression e calls return, break or next outside a function it defines; iterative, so a deep
+    expression (a long chain of &) is scanned without recursion."""
+    stack = [e]
+    while stack:
+        e = stack.pop()
+        if isinstance(e, Lang):
+            name = getattr(e.fn, "name", None)
+            if name in ("return", "break", "next"):
+                return True
+            if name == "function":
+                continue
+            stack.append(e.fn)
+            stack.extend(a for _, a in e.args)
+        elif getattr(e, "name", None) in ("break", "next"):
+            return True
+    return False
 
 
 def _evaluate(sess, expr, scope):
@@ -86,60 +121,79 @@ def _not_logical(call, method):
     return err
 
 
-def subset_(sess, call, args):
+def _logical(e):
     from .factors import is_factor
-    from .frames import index_df, is_df
+    return isinstance(e, RVector) and e.type == "logical" and not is_factor(e)
+
+
+def _frame(sess, call, x, got):
+    from .frames import index_df
+    from .withdata import _scope
+    if list(x.attrs["class"].data) != ["data.frame"]:
+        raise NotSupported("subset() of a data frame of another class")
+    names = x.attrs["names"].data
+    ncol = len(names)
+    rows = cols = MISSING
+    with mem.reserve(ncol, "character", (ncol, "integer"), extra_bytes=ncol * _SELECT_BINDING_BYTES):
+        if "subset" in got:
+            e = _evaluate(sess, got["subset"], SubsetScope(_scope(x)))
+            if not _logical(e):
+                raise _not_logical(call, "subset.data.frame")
+            rows = e
+        if "select" in got:
+            nl = SelectScope()
+            for k, name in enumerate(names):
+                if name and name not in nl:
+                    nl[name] = RVector("integer", [k + 1])
+            cols = _evaluate(sess, got["select"], nl)
+            del nl
+        drop = _evaluate(sess, got["drop"], None) if "drop" in got else RVector("logical", [False])
+    call_ = Lang(sym("["), [(None, sym("x")), (None, sym("r")), (None, sym("vars")), ("drop", sym("drop"))])
+    sess.visible = True
+    # (the rows' mask, subset & !is.na(subset), is held while the rows are picked: reserved over both)
+    with mem.reserve(0 if rows is MISSING else len(rows.data), "logical"):
+        if rows is not MISSING:
+            rows = RVector("logical", [v is True for v in rows.data])
+        return index_df(x, [(None, x), (None, rows), (None, cols), ("drop", drop)], call_)
+
+
+def _vector(sess, call, x, got):
+    from .factors import is_factor
+    if (x.type not in _ATOMIC or (x.attrs and not is_factor(x) and set(x.attrs) - {"names"})):
+        raise NotSupported("subset() of this kind of value")
+    if "subset" not in got:
+        raise NotSupported("subset() of a vector without a condition")
+    e = _evaluate(sess, got["subset"], None)
+    if not _logical(e):
+        raise _not_logical(call, "subset.default")
+    if len(e.data) != len(x.data):
+        raise NotSupported("subset() with a condition of another length than x")
+    names = x.attrs.get("names") if x.attrs else None
+    n = len(x.data)
+    sess.visible = True
+    # (x[subset & !is.na(subset)]: the kept elements, x's own, and their names, reserved before they are picked;
+    # a list grown element by element over-allocates, room for which is a reference per element)
+    with mem.reserve(n, x.type, (n, "list"), *([(n, "character")] if names is not None else [])):
+        data = [a for a, k in zip(x.data, e.data) if k is True]
+        attrs = dict(x.attrs) if x.attrs else {}
+        if names is not None:
+            attrs["names"] = RVector("character", [a for a, k in zip(names.data, e.data) if k is True])
+        return RVector(x.type, data, attrs or None)
+
+
+def subset_(sess, call, args):
+    from .frames import is_df
     x = next((v for n, v in args if n == "x"), MISSING)
     if x is MISSING:
         raise NotSupported("subset() without x")
     rest = [(n, v.expr if isinstance(v, LazyArg) else v) for n, v in args if n != "x"]
-    got = _match(rest)
-    from .withdata import _jumps
+    frame = is_df(x)
+    if not frame and not isinstance(x, RVector):
+        raise NotSupported("subset() of this kind of value")
+    got = _match(rest, _DF_FORMALS if frame else _DEFAULT_FORMALS)
     if any(_jumps(e) for e in got.values()):
         raise NotSupported("return, break or next inside subset()")
-    if is_df(x):
-        if list(x.attrs["class"].data) != ["data.frame"]:
-            raise NotSupported("subset() of a data frame of another class")
-        names = list(x.attrs["names"].data)
-        e = None
-        with mem.reserve(len(names), "character", (len(names), "integer")):
-            if "subset" in got:
-                from .withdata import _scope
-                e = _evaluate(sess, got["subset"], SubsetScope(_scope(x)))
-                if not isinstance(e, RVector) or e.type != "logical" or is_factor(e):
-                    raise _not_logical(call, "subset.data.frame")
-            cols = RVector("logical", [True])
-            if "select" in got:
-                nl = SelectScope()
-                for k, name in enumerate(names):
-                    if name and name not in nl:
-                        nl[name] = RVector("integer", [k + 1])
-                cols = _evaluate(sess, got["select"], nl)
-            drop = _evaluate(sess, got["drop"], None) if "drop" in got else RVector("logical", [False])
-        call_ = Lang(sym("["), [(None, sym("x")), (None, sym("r")), (None, sym("vars")), ("drop", sym("drop"))])
-        sess.visible = True
-        # (the rows' mask, subset & !is.na(subset), is held while the rows are picked: reserved over both)
-        with mem.reserve(0 if e is None else len(e.data), "logical"):
-            rows = RVector("logical", [True] if e is None else [v is True for v in e.data])
-            return index_df(x, [(None, x), (None, rows), (None, cols), ("drop", drop)], call_)
-    if (not isinstance(x, RVector) or x.type not in ("logical", "integer", "double", "complex", "character")
-            or (x.attrs and not is_factor(x) and set(x.attrs) - {"names"})):
-        raise NotSupported("subset() of this kind of value")
-    if "select" in got or "drop" in got:
-        raise NotSupported("subset() of a vector with select or drop")
-    if "subset" not in got:
-        raise NotSupported("subset() of a vector without a condition")
-    e = _evaluate(sess, got["subset"], None)
-    if not isinstance(e, RVector) or e.type != "logical" or is_factor(e):
-        raise _not_logical(call, "subset.default")
-    if len(e.data) != len(x.data):
-        raise NotSupported("subset() with a condition of another length than x")
-    from .access import index
-    sess.visible = True
-    # (the mask, subset & !is.na(subset), is held while x is indexed: reserved over both)
-    with mem.reserve(len(e.data), "logical"):
-        keep = RVector("logical", [v is True for v in e.data])
-        return index(sess, Lang(sym("["), [(None, sym("x")), (None, sym("keep"))]), [(None, x), (None, keep)])
+    return _frame(sess, call, x, got) if frame else _vector(sess, call, x, got)
 
 
 ENTRIES = {"subset": subset_}
