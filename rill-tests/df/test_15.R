@@ -51,3 +51,6 @@ rowMeans(subset(iris, select = -Species))["1"]
 names(rowSums(subset(data.frame(a = 1:2, b = 3:4), select = a)))
 rownames(subset(data.frame(a = 1:3)))
 dim(subset(data.frame(a = 1:3)[0]))
+#-- subset-10
+names(rowSums(subset(data.frame(a = 1:2))))
+names(subset(data.frame(a = 1:2, a = 3:4, check.names = FALSE), TRUE))
