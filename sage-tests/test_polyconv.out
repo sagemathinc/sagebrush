@@ -59,3 +59,57 @@ TypeError w is not a constant polynomial
 ArithmeticError Division non exact (consider coercing to polynomials over the fraction field)
 TypeError
 TypeError
+[1, 0, 0, 1] True True
+[2, 4, 0, 2] True
+[1, 0, 0, 1] TypeError True
+[2, 1, 0, 2] True
+[1, 0, 0, 1] True True
+[2, 4, 0, 2] True
+[1, 0, 0, 1] True True
+[2, 4, 0, 2] True
+[1, 0, 0, 1] True True
+[2, 4, 0, 2] True
+[1, 0, 0, 1] True True
+[2, 4, 0, 2] True
+[1.00000000000000, 0.000000000000000, 0.000000000000000, 1.00000000000000] True True
+[2.00000000000000, 4.00000000000000, 0.000000000000000, 2.00000000000000] True
+[1.00000000000000, 0.000000000000000, 0.000000000000000, 1.00000000000000] True True
+[2.00000000000000, 4.00000000000000, 0.000000000000000, 2.00000000000000] True
+[1.0, 0.0, 0.0, 1.0] True True
+[2.0, 4.0, 0.0, 2.0] True
+[1.0, 0.0, 0.0, 1.0] True True
+[2.0, 4.0, 0.0, 2.0] True
+[1 + O(5^6), 0, 0, 1 + O(5^6)] True True
+[2 + O(5^6), 4 + O(5^6), 0, 2 + O(5^6)] True
+[1 0]
+[0 1]
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+Univariate Polynomial Ring in y over Finite Field of size 7 y^2 + 1
+13 (26, 39)
+u + sqrt(3)
+t + 6 t^2 + 6 [True, True, True, True, True, True, True, True, True] True
+t + 6 t^2 + 6 [True, True, True, True, True, True, True, True, True] True
+t - 1 t^2 - 1 [True, True, True, True, True, True, True, True, True] True
+t - 1 t^2 - 1 [True, True, True, True, True, True, True, True, True] True
+t + 6 t^2 + 6 [True, True, True, True, True, True, True, True, True] True
+t + 6 t^2 + 6 [True, True, True, True, True, True, True, True, True] True
+t + 6 t^2 + 6 [True, True, True, True, True, True, True, True, True] True
+t + 6 t^2 + 6 [True, True, True, True, True, True, True, True, True] True
+-1 -2
+TypeError
+-1 -2
+TypeError
+[6, 2, -1]
+w + a - 1 w + 2*a
+True False
+1.00000000000000*u^2 1.00000000000000*u^3 - 1.00000000000000*u + 1.00000000000000
+1.0000000000000000000000*u^2 1.0000000000000000000000*u^3 - 1.0000000000000000000000*u + 1.0000000000000000000000
+1.0000000000000000000000*u^2 1.0000000000000000000000*u^3 - 1.0000000000000000000000*u + 1.0000000000000000000000
+1.0*u^2 1.0*u^3 - 1.0*u + 1.0
+1.0*u^2 1.0*u^3 - 1.0*u + 1.0

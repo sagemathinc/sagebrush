@@ -1485,7 +1485,11 @@ class PolynomialRing_padic_:
         if isinstance(x, (list, tuple)):
             return Polynomial_padic(self, [None if (isinstance(c, int) and c == 0 and not isinstance(c, bool)) else self._base(c) for c in x])
         if hasattr(x, "list") and hasattr(x, "parent") and hasattr(x, "degree"):
-            return Polynomial_padic(self, [None if c == 0 else self._base(c) for c in x.list()])
+            try:
+                cs = x.list()
+            except ValueError:
+                raise TypeError("fraction must have unit denominator") from None
+            return Polynomial_padic(self, [None if c == 0 else self._base(c) for c in cs])
         if isinstance(x, int) and not isinstance(x, bool) and x == 0:
             return self.zero()
         return Polynomial_padic(self, [self._base(x)])
@@ -1664,6 +1668,19 @@ class Polynomial_padic:
             if c is not None:
                 r = r + c
         return r
+
+    def subs(self, *args, **kwds):
+        """Substitute a value for the variable.
+
+        EXAMPLES::
+
+            sage: t = polygen(Qp(5, 6), 't'); (t + 1).subs(t=2)
+            3 + O(5^6)
+        """
+        from _sage_poly import _univariate_subs
+        return _univariate_subs(self, args, kwds)
+
+    substitute = subs
 
     def _common(self, o):
         """(self, o) in the polynomial ring over the pushout of the bases

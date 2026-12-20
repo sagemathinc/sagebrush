@@ -107,3 +107,57 @@ for f,g in [(q,n),(n,q)]:
         print(f+g)
     except TypeError as exc:
         print(type(exc).__name__)
+# Positional zero is empty. A keyword or a generator key evaluates at zero.
+for F in [GF(7), GF(9,'b'), Zmod(12), ZZ, QQ, K, RR, CC, RDF, CDF, Qp(5,6)]:
+    x = polygen(F,'x')
+    f = x^2+1
+    M = zero_matrix(F,2)
+    try:
+        empty = f.subs(M) == f
+    except TypeError as exc:
+        empty = type(exc).__name__
+    print(f.subs(x=M).list(), empty, f.subs({x:M}) == identity_matrix(F,2))
+    H = matrix(ZZ,[[1,2],[0,1]])
+    print(f.subs(x=H).list(), f.subs(x=H).base_ring() == F)
+t = polygen(GF(7),'t')
+print((t^2+1).subs(t=zero_matrix(GF(7),2)))
+for v in [matrix(QQ,[[1/2]]), zero_matrix(QQ,2), matrix(GF(5),[[1]]),
+          vector(GF(7),[2,3]), matrix(ZZ,1,2,[1,2]), QQ['y'].gen(), [1,2]]:
+    try:
+        print((t^2+1).subs(t=v))
+    except TypeError as exc:
+        print(type(exc).__name__)
+print((t^2+1).subs(t=ZZ['y'].gen()).parent(), (t^2+1).subs(t=ZZ['y,z'].gen()))
+v = vector(ZZ,[2,3])
+print((A.gen()^2).subs(w=v), (A.gen()^3).subs(w=v))
+print((K['t'].gen()+K.gen()).subs(t=var('u')))
+# Dense, sparse and NTL parents in both orders, including exact divisibility.
+def mixed(a,b):
+    f,g = a^2-1,b-1
+    P = b.parent() if a.parent().is_sparse() else a.parent()
+    Q = a.parent() if b.parent().is_sparse() else b.parent()
+    print(f.gcd(g), f.lcm(g), [v.parent() == P for v in
+          (f.gcd(g), f.lcm(g), f+g, f-g, f*g, f%g, f.xgcd(g)[0], f.gcd(0*b), (0*a).lcm(g))],
+          (f/g).parent().ring() == Q)
+for F in [GF(7), K]:
+    d = F['t'].gen()
+    s = PolynomialRing(F,'t',sparse=True).gen()
+    mixed(d,s)
+    mixed(s,d)
+n = PolynomialRing(GF(7),'t',implementation='NTL').gen()
+for p in [t,PolynomialRing(GF(7),'t',sparse=True).gen()]:
+    mixed(n,p)
+    mixed(p,n)
+w = var('w')
+for P in [ZZ['w'],QQ['w']]:
+    print(P((w^4-1)/(w^2+1)-w^2), P((w^6-4)/(w^3+2)-w^3))
+    try:
+        print(P((w^4+1)/(w^2+1)-w^2))
+    except TypeError as exc:
+        print(type(exc).__name__)
+print([F['w']((w^4-1)/(w^2+1)-w^2) for F in [GF(7),GF(9,'b'),K]])
+print(QQ[1+sqrt(2)]['w'](w+sqrt(2)), QQ[sqrt(-2)]['w'](w+2*sqrt(-2)))
+print(I in QuadraticField(-1,'j'), I in QuadraticField(3,'j'))
+for F in [CC,RealField(80),ComplexField(80),RDF,CDF]:
+    u = PolynomialRing(F,'u',sparse=True).gen()
+    print(u^2, u^3-u+1)

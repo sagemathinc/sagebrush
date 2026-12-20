@@ -868,7 +868,7 @@ class Polynomial_nf:
             r = r * x + c
         return r
 
-    def subs(self, x=None, **kwds):
+    def subs(self, *args, **kwds):
         """Substitute for the variable.
 
         EXAMPLES::
@@ -878,11 +878,8 @@ class Polynomial_nf:
             sage: R.<y> = K[]; (y^2 + 1).subs(y=a), (y^2 + 1).subs(a + 1)
             (6, 2*a + 7)
         """
-        if kwds:
-            x = kwds.get(self._ring._name, x)
-        if x is None:
-            return self
-        return self(x)
+        from _sage_poly import _univariate_subs
+        return _univariate_subs(self, args, kwds)
 
     substitute = subs
 
@@ -983,10 +980,14 @@ class Polynomial_nf:
             sage: K.<a> = NumberField(x^2 - 5)
             sage: R.<y> = K[]; gcd(y^2 - 5, y^2 - 2*a*y + 5), (y^2 - 5).gcd(y + 1)
             (y - a, 1)
+            sage: s = PolynomialRing(K, 'y', sparse=True).gen()
+            sage: (s^2 - 5).gcd(y - a).parent() == R
+            True
         """
         b = self._coerce_strict(b, "gcd")
-        if b is None:
-            raise TypeError("gcd with %r" % (b,))
+        if b._ring is not self._ring:
+            R = self._common_ring(b)
+            return R(self).gcd(R(b))
         if not self._c and not b._c:
             return self
         r = _call("nf_gcd", t=self._field_t(), f=self._engine(), g=b._engine())
@@ -1004,6 +1005,9 @@ class Polynomial_nf:
         """
         R = self._ring
         r0, r1 = self, self._coerce_strict(b, "xgcd")
+        if r1._ring is not R:
+            R = self._common_ring(r1)
+            return R(self).xgcd(R(r1))
         s0, s1 = R(1), R(0)
         t0, t1 = R(0), R(1)
         while r1:
@@ -1028,7 +1032,7 @@ class Polynomial_nf:
         """
         b = self._coerce_strict(b, "lcm")
         if not self._c or not b._c:
-            return Polynomial_nf(self._ring, [])
+            return self._common_ring(b)(0)
         return (self * b // self.gcd(b)).monic()
 
     def inverse_mod(self, m):

@@ -340,6 +340,8 @@ class PolynomialRingInexact:
 
             sage: PolynomialRing(RR, 'v', sparse=True).is_sparse()
             True
+            sage: PolynomialRing(CC, 'v', sparse=True).gen()^2
+            1.00000000000000*v^2
         """
         return self._sparse
 
@@ -521,7 +523,10 @@ class PolynomialRingInexact:
                 # (Sage names the first other variable: RR['t'](x + y) is "x is
                 # not a variable of Univariate Polynomial Ring in t over ...")
                 raise TypeError("%s is not a variable of %r" % (others[0], self))
-            d = int(x.degree(v))
+            try:
+                d = int(x.degree(v))
+            except ValueError:
+                raise TypeError("fraction must have unit denominator") from None
             _admit(d + 1, "Converting an expression of degree %d to a dense polynomial" % d)
             return PolynomialInexact(self, [B(_num(x.coefficient(v, i))) for i in range(d + 1)])
         if type(x).__name__ == "Expression":
@@ -738,6 +743,8 @@ class PolynomialInexact:
                     x = "(%s)" % x
             out.append(x if i == 0 else "%s*%s" % (x, n) if i == 1 else "%s*%s^%d" % (x, n, i))
         s = " + ".join(out).replace(" + -", " - ")
+        if self._ring._sparse:
+            return s
         # (the coefficient 1 is dropped from 1*t, and from 1*I inside a coefficient)
         one = str(_one(self._ring._base)) + "*"
         if s.startswith(one):
@@ -1036,7 +1043,8 @@ class PolynomialInexact:
             sage: (t^2 + 1).subs(t=3)
             10.0000000000000
         """
-        return self(*args, **kwds)
+        from _sage_poly import _univariate_subs
+        return _univariate_subs(self, args, kwds)
 
     def derivative(self, *args):
         """The derivative.

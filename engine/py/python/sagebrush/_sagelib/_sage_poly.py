@@ -491,7 +491,7 @@ def _algebraic_extension(R, gens):
             emb = emb[:-1] + "1*I"  # (as Sage prints the embeddings of QQ[I], QQ[-I])
         K = _sage_nf._unique(_sage_nf.NumberField_absolute(f, name, emb))
         if isinstance(cs[0], _sage_expr.Expression):
-            K._generator_expr = cs[0]._s
+            K._generator_expr = cs[0]
         return K
     except (TypeError, ValueError, NotImplementedError) as e:
         # (e.g. a minimal polynomial with non-integral coefficients, as for
@@ -794,6 +794,8 @@ class PolynomialRing_(_ParentMethods):
             sage: R.<x> = QQ[]
             sage: u = var('u'); QQ['u']((u-1)^2/5)
             1/5*u^2 - 2/5*u + 1/5
+            sage: QQ['u']((u^4-1)/(u^2+1)-u^2)
+            -1
             sage: R([1, 2, 3]), R(5), R(x^2 + 1)
             (3*x^2 + 2*x + 1, 5, x^2 + 1)
             sage: R({0: 2, 3: 1/2, 5: 0})
@@ -958,8 +960,119 @@ def _dict_coefficient(B, c):
     return B(c)
 
 
+def _is_matrix(x):
+    return type(x).__name__ in ("Matrix", "PadicMatrix") or getattr(x, "_is_ffmatrix", False)
+
+
 def _zero_matrix(x):
-    return (type(x).__name__ == "Matrix" or getattr(x, "_is_ffmatrix", False)) and x.is_zero()
+    return _is_matrix(x) and x.is_zero()
+
+
+def _substitution_base(B, P):
+    """Find the common coefficient ring before converting any entries."""
+    S = P.base_ring()
+    if B is S or S is ZZ:
+        return B
+    if B is ZZ:
+        return S
+    from _sage_padic import _is_padic_ring, _pushout
+    if _is_padic_ring(B) or _is_padic_ring(S):
+        if B is QQ or S is QQ:
+            return (S if B is QQ else B).fraction_field()
+        if _is_padic_ring(B) and _is_padic_ring(S) and B.prime() == S.prime():
+            return _pushout(B, S)
+        raise TypeError("incompatible coefficient rings for substitution")
+    from _sage_ffmat import _vector_pushout, _num_kind, _complexified
+    if getattr(B, "_emb", None) and _num_kind(S) is not None:
+        return _complexified(S) if "I" in B._emb else S
+    T = _vector_pushout(B, S)
+    if T is None:
+        raise TypeError("no common canonical parent for objects with parents: '%s' and '%s'" % (B, P))
+    return T
+
+
+def _univariate_subs(f, args, kwds):
+    """Only a positional substitution can be empty. A keyword or mapping
+    supplies an evaluation point even if all of its entries are zero."""
+    R = f.parent()
+    B = R.base_ring()
+    if len(args) > 1:
+        raise TypeError("Wrong number of arguments")
+    extension = type(B).__name__ == "FiniteField_ext" and not R.is_sparse()
+    v = args[0] if args else None
+    if _zero_matrix(v) or not v or (type(v).__name__ in ("Vector", "FFVector") and not any(v)):
+        v = kwds.get(R.variable_name())
+        if v is None and extension:
+            raise TypeError("expected one substitution value")
+    elif isinstance(v, dict):
+        if len(v) != 1 or R.gen() not in v:
+            raise TypeError("keys do not match self's parent")
+        v = v[R.gen()]
+    elif kwds and (R.is_sparse() or type(f).__name__ in ("Polynomial_ff", "Polynomial_nf", "Polynomial_padic")
+                   or getattr(R, "_implementation", None)):
+        raise TypeError("multiple substitution values")
+    if type(v) in (list, tuple) and (args or extension):
+        if len(v) != 1:
+            raise TypeError("Wrong number of arguments")
+        v = v[0]
+    if v is None:
+        return f
+    if type(v) in (list, tuple, dict):
+        raise TypeError("no common canonical parent for substitution")
+    matrix = _is_matrix(v)
+    if type(v).__name__ in ("Vector", "FFVector") or (matrix and v.nrows() != v.ncols()):
+        # Only ZZ acts on a module without an identity. A constant term
+        # requires one, even if a dot product would yield a scalar.
+        if B is not ZZ or f[0] or (matrix and f.degree() > 1):
+            raise TypeError("no common canonical parent for substitution")
+        if not f:
+            return v * 0
+        r = f.leading_coefficient()
+        for c in reversed(f.list()[:-1]):
+            r = r * v
+            if c:
+                r = r + c
+        return r
+    if matrix:
+        T = _substitution_base(B, v.parent())
+        if T is not v.base_ring():
+            v = _sa().matrix(T, v.nrows(), v.ncols(), v.list())
+        one = v ** 0
+        cs = f.list()
+        if B is not T and hasattr(B, "_as_expression"):
+            cs = [B._as_expression(c) for c in cs]
+        r = one * T(cs[-1] if cs else 0)
+        for c in reversed(cs[:-1]):
+            r = r * v + one * T(c)
+        return r
+    if type(v).__name__ in ("Polynomial", "Polynomial_ff", "Polynomial_nf", "PolynomialInexact",
+                            "Polynomial_padic", "MPolynomial", "FractionFieldElement"):
+        S = v.parent()
+        T = _substitution_base(B, S)
+        if T is not S.base_ring():
+            if type(v).__name__ == "MPolynomial":
+                v = v.change_ring(T)
+            elif type(v).__name__ == "FractionFieldElement":
+                from _sage_frac import FractionField_
+                v = FractionField_(PolynomialRing(T, S.ring().variable_name()))(v)
+            else:
+                v = PolynomialRing(T, S.variable_name(), sparse=S.is_sparse())(v.list())
+            S = v.parent()
+        r = S(0)
+        for c in reversed(f.list()):
+            if B is not T and hasattr(B, "_as_expression"):
+                c = B._as_expression(c)
+            r = r * v + S(T(c))
+        return r
+    if type(v).__name__ == "Expression":
+        if type(f).__name__ == "Polynomial_ff":
+            raise TypeError("positive characteristic not allowed in symbolic computations")
+        if type(f).__name__ == "Polynomial_nf":
+            r = _sa().SR(0)
+            for c in reversed(f.list()):
+                r = r * v + B._as_expression(c)
+            return r
+    return f(v)
 
 
 def _preferred_parent(a, b):
@@ -989,14 +1102,25 @@ def _expression_coeffs(P, x):
         cs = x.list(name)
     except ValueError:
         # An outer sum can hide denominators in individual terms.
+        if type(B).__name__ == "IntegerModRing_" and not B.is_field():
+            raise TypeError("self must be an integral domain")
         reduced = x.simplify_rational()
-        if reduced.denominator().variables():
-            raise TypeError("fraction must have unit denominator")
+        num, den = reduced.numerator_denominator()
+        if den.variables():
+            # Simplification may leave a common polynomial factor. Divide
+            # exactly over the fraction field, then check integrality in ZZ.
+            Q = PolynomialRing(QQ, name) if B is ZZ else P
+            q, r = Q(num).quo_rem(Q(den))
+            if r:
+                if type(B).__name__ == "IntegerModRing_" and B.order() != 2 and not P.is_sparse() and P._implementation is None:
+                    raise ValueError("not integral")
+                raise TypeError("fraction must have unit denominator")
+            return [B(c) for c in q.list()]
         if reduced._s != x._s:
             return _expression_coeffs(P, reduced)
         target = "an integer" if B is ZZ else "a rational"
         raise TypeError("unable to convert %s to %s" % (x, target))
-    if B is ZZ or B is QQ:
+    if B is ZZ or B is QQ or type(B).__name__ in ("IntegerModRing_", "FiniteField_ext"):
         return [B(c.pyobject()) for c in cs]
     return [B(c) for c in cs]
 
@@ -1950,16 +2074,14 @@ class Polynomial:
         return self._out(_norm(r)) if isinstance(r, (int, _F)) else r
 
     def subs(self, *args, **kwds):
-        """Substitute a value, leaving the polynomial unchanged for a zero matrix.
+        """Substitute a value, ignoring a positional zero matrix.
 
         EXAMPLES::
 
             sage: polygen(QQ, 'u').subs(matrix([[0]]))
             u
         """
-        if len(args) == 1 and _zero_matrix(args[0]):
-            return self
-        return self(*args, **kwds)
+        return _univariate_subs(self, args, kwds)
 
     def derivative(self, *args):
         """The derivative.

@@ -4527,7 +4527,10 @@ class PolynomialRing_ff_(_ParentMethods):
         if isinstance(x, str):
             r = _eval_str(x, self._name, self.gen(), lambda n: Polynomial_ff(self, [B(n)]))
             return r if isinstance(r, Polynomial_ff) and r._ring is self else self(r)
-        if _has_coefficients(x) or _is_symbolic(x):
+        if _is_symbolic(x):
+            from _sage_poly import _expression_coeffs
+            return Polynomial_ff(self, _expression_coeffs(self, x))
+        if _has_coefficients(x):
             return Polynomial_ff(self, [B(c) for c in x.list()])
         if hasattr(x, "list") and hasattr(x, "degree") and not isinstance(x, (FiniteFieldElement, IntegerMod, int, float)):
             # (another object that only looks like a polynomial converts as an integer by its __index__ or _integer_,
@@ -4907,8 +4910,9 @@ class Polynomial_ff:
     def _common_ring(self, b):
         if self._ring is b._ring:
             return self._ring
-        from _sage_poly import _preferred_parent
-        return _preferred_parent(self._ring, b._ring)
+        # Dense wins over sparse. Between two dense implementations
+        # (default and NTL), both coercions exist and the left wins.
+        return b._ring if self._ring._sparse else self._ring
 
     def _coerce(self, b):
         R = self._ring
@@ -5091,7 +5095,8 @@ class Polynomial_ff:
         # a polynomial: an element of the fraction field, even when the
         # division is exact (x/x is 1 in Frac(GF(5)[x]), as Sage)
         import _sage_frac
-        R = self._common_ring(b2)
+        # Coercion to a fraction field starts with the divisor.
+        R = b2._common_ring(self)
         return _sage_frac.FractionFieldElement(R(self), R(b2))
 
     def __rtruediv__(self, b):
@@ -5176,8 +5181,15 @@ class Polynomial_ff:
             x + 1
         """
         a, b = self, self._coerce(b)
+        if b is None:
+            raise TypeError("incompatible polynomial parents for gcd")
+        if b._ring is not self._ring:
+            R = self._common_ring(b)
+            return R(self).gcd(R(b))
         B = self._ring._base
-        p = _engine_prime(B) if b is not None and isinstance(B, IntegerModRing_) else None
+        if self._ring._implementation == "NTL" and not B.is_field():
+            raise NotImplementedError("gcd over a composite modulus with NTL")
+        p = _engine_prime(B) if isinstance(B, IntegerModRing_) else None
         la, lb = (_flen(a), _flen(b)) if p else (0, 0)
         if la and lb:
             if la <= _ENGINE_POLY_GCD_MAX and lb <= _ENGINE_POLY_GCD_MAX and la * lb >= _ENGINE_POLY_MIN_WORK:
@@ -5200,6 +5212,13 @@ class Polynomial_ff:
         """
         R = self._ring
         r0, r1 = self, self._coerce(b)
+        if r1 is None:
+            raise TypeError("incompatible polynomial parents for xgcd")
+        if r1._ring is not R:
+            R = self._common_ring(r1)
+            return R(self).xgcd(R(r1))
+        if R._implementation == "NTL" and not R._base.is_field():
+            raise NotImplementedError("xgcd over a composite modulus with NTL")
         s0, s1 = R(1), R(0)
         t0, t1 = R(0), R(1)
         while r1:
@@ -5221,6 +5240,10 @@ class Polynomial_ff:
             x^2 + 6
         """
         b = self._coerce(b)
+        if b is None:
+            raise TypeError("incompatible polynomial parents for lcm")
+        if not self or not b:
+            return self._common_ring(b)(0)
         return (self * b // self.gcd(b)).monic()
 
     def inverse_mod(self, m):
@@ -6091,22 +6114,19 @@ class Polynomial_ff:
         S.charge(budget, S.degree_cost(_ff_degree(B), p, ln, set()), refuse)
         return L, FiniteFieldHomomorphism(B, L, S.image(B, L))
 
-    def subs(self, x=None, **kwds):
+    def subs(self, *args, **kwds):
         """Substitute for the variable.
 
         EXAMPLES::
 
             sage: R.<x> = GF(7)[]; (x^2 + 1).subs(x=2), (x^2 + 1).subs(3)
             (5, 3)
+            sage: (x^2 + 1).subs(x=zero_matrix(GF(7), 2))
+            [1 0]
+            [0 1]
         """
-        if kwds:
-            x = kwds.get(self._ring._name, x)
-        from _sage_poly import _zero_matrix
-        if _zero_matrix(x):
-            return self
-        if type(x).__name__ == "Matrix":
-            x = x.change_ring(self._ring._base)
-        return self(x)
+        from _sage_poly import _univariate_subs
+        return _univariate_subs(self, args, kwds)
 
     substitute = subs
 
