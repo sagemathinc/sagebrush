@@ -1163,6 +1163,11 @@ def _in_ctx(x, k=None):
     Magma's words for the collection when it isn't in U (a malformed cycle keeps its own); anything else is admitted
     by the collection as before."""
     U, pos, kind = _UNIVS[-1]
+    if kind == "seq" and _MSeries and (
+            (isinstance(x, _MSeries) and (U is _ZZ or isinstance(U, _MComplexField))) or
+            (isinstance(U, _MSeriesRing) and isinstance(U.base, _MFinField)
+             and isinstance(x, _Fraction) and x.denominator % U.base.p == 0)):
+        raise MagmaError(*_UNIVERSE_ERRORS[kind], pos)
     if (isinstance(x, (_MCycle, _MCycles)) or (isinstance(x, _MPerm) and x.G is not U)) and _is_perm_group(U):
         try:
             return _coerce(U, x)
@@ -3072,7 +3077,8 @@ def _session(g):
         s = g["_magma_session"] = {}
     # Each input selects its namespace's defaults, including after a switch
     # between two sessions using the same interpreter.
-    global _real_default
+    global _real_default, _complex_fields
+    _complex_fields = g.setdefault("_magma_complex_fields", {})
     _real_default = g.setdefault("_magma_real_default", [30])
     lib = _LIB_NAMES()
     for k, v in s.items():
@@ -6596,9 +6602,18 @@ def Precision(x):
     raise MagmaError("Precision of this argument is not supported yet", "'Precision'")
 
 
-def ComplexField(prec=30):
+_complex_fields = {}
+
+
+def ComplexField(prec=None):
     import _magma_series
-    return _magma_series.ComplexField(prec)
+    if prec is None:
+        prec = _real_default[0]
+    if not _int(prec):
+        raise _AnalyticRefusal("this complex precision is not supported yet")
+    if prec not in _complex_fields:
+        _complex_fields[prec] = _magma_series.ComplexField(prec)
+    return _complex_fields[prec]
 
 
 def Real(z):
@@ -6631,19 +6646,19 @@ def _real(s):
     and no literal is rounded another way (CORR-9FA-1, CORR-54E-1)."""
     m = _re.fullmatch(r"(\d*)(?:\.(\d*))?(?:[eE]([+-]?\d+))?", s)
     if not m:
-        return MReal._frac(_Fraction(s), 30)
+        return MReal._frac(_Fraction(s), _real_default[0])
     whole, frac, e = m.group(1) or "", m.group(2) or "", m.group(3) or "0"
     digits = (whole + frac).lstrip("0")
     stripped = digits.rstrip("0")
     if not stripped:
-        return MReal(0, 0, 30)
+        return MReal(0, 0, _real_default[0])
     if len(stripped) > _REAL_LITERAL_DIGITS:
         raise MagmaError("a real literal of more than %d significant digits is not supported yet" % _REAL_LITERAL_DIGITS)
     big = len(e.lstrip("+-").lstrip("0")) > len(str(_REAL_LITERAL_EXP)) + 1
     exp = 0 if big else int(e) - len(frac) + len(digits) - len(stripped)
     if big or abs(exp) > _REAL_LITERAL_EXP:
         raise MagmaError("a real literal with an exponent of more than %d is not supported yet" % _REAL_LITERAL_EXP)
-    return MReal._frac(_Fraction(int(stripped)) * _Fraction(10) ** exp, 30)
+    return MReal._frac(_Fraction(int(stripped)) * _Fraction(10) ** exp, _real_default[0])
 
 
 class RealField_:
@@ -7740,7 +7755,7 @@ _CATEGORIES = ("BoolElt RngIntElt FldRatElt FldReElt MonStgElt SeqEnum RngIntElt
                "List Rec RecFrmt RngUPolElt RngUPol RngInt FldRat Map FldFin FldFinElt "
                # (and those of signatures: ISA(AlgMatElt, MtrxS))
                "GrpPermElt GrpPerm RngIntResElt RngIntRes ModTupRngElt ModTupFldElt ModTupRng ModTupFld AlgMatElt ModMatRngElt ModMatFldElt MtrxS Mtrx RngElt FldElt FldAlgElt FldNumElt FldQuadElt "
-               "FldNum FldQuad FldCyc FldCycElt FldAlg FldRe FldFunRat FldFunRatUElt FldFunRatElt RngOrd RngQuad Rng Fld Str Cat Any "
+               "FldNum FldQuad FldCyc FldCycElt FldAlg FldRe RngSerPowElt RngSerLaurElt FldComElt FldFunRat FldFunRatUElt FldFunRatElt RngOrd RngQuad Rng Fld Str Cat Any "
                # (group categories CyclicGroup takes, refused in words: _cyclic_group_cat)
                "GrpAb GrpPC GrpFP GrpGPC RngCyc").split()
 for _c in _CATEGORIES:
@@ -10874,9 +10889,9 @@ def Sqrt(x):
 # calls being made, innermost last: an argument's call has returned before
 # its caller's is entered, so a nested or repeated call is told apart.
 _CALL_POS_NAMES = frozenset((
-    "Alt ChangeRing CharacteristicPolynomial Coercion ConjugacyClasses CyclicGroup DefiningPolynomial Derivative DerivedSubgroup Embed "
+    "Alt ChangeRing CharacteristicPolynomial Coercion ConjugacyClasses CyclicGroup DefiningPolynomial Derivative DerivedSubgroup Embed Exp "
     "FiniteField GF GaloisField Generator Identity Insert Integral IsAbelian IsSolvable IsSubfield IsTransitive MinimalPolynomial Ngens Norm "
-    "NthPrime Precision PrimesInInterval PrimesUpTo "
+    "NthPrime Pi Precision PrimesInInterval PrimesUpTo "
     "Index Normalise Normalize Numerator Orbit Orbits PrimeField Rank Root Roots RootsInSplittingField Solution SquarefreeFactorization "
     "Stabiliser Stabilizer Submatrix Subsets Sym Trace Vector Resultant Xgcd XGCD ExtendedGreatestCommonDivisor Valuation Determinant Factorization Factorisation Matrix Divisors "
     "ModularSymbols Newforms Polynomial PolynomialRing RSpace DihedralGroup Evaluate NumberField"
@@ -11535,7 +11550,9 @@ def _atanh_bounds(z, scale):
 
 
 def Pi(R=None):
-    p = R.prec if isinstance(R, RealField_) else 30
+    if not isinstance(R, RealField_):
+        raise _bad_types("Pi", () if R is None else (R,))
+    p = R.prec
     # Machin: pi = 16 atan(1/5) - 4 atan(1/239)
     def atan_inv(x):
         eps = _Fraction(1, 10 ** (p + 10))

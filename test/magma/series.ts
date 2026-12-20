@@ -4,8 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, assert, CLI, WALL } from "./_shared";
 
-function run(input: string, args = ["--magma"]) {
-  const r = spawnSync(process.execPath, [CLI, ...args], { input, encoding: "utf8", timeout: WALL(60000) });
+function run(input: string, args = ["--magma"], timeout = 60000) {
+  const r = spawnSync(process.execPath, [CLI, ...args], { input, encoding: "utf8", timeout: WALL(timeout) });
   assert.equal(r.status, 0, r.error?.message ?? r.stderr);
   return r.stdout;
 }
@@ -77,10 +77,13 @@ test("a real field default survives another input and stays in its Magma namespa
 a, b = {}, {}
 m._session(a)
 m.SetDefaultRealField(m.RealField(20))
+c = m.ComplexField()
 m._session(b)
+assert m.ComplexField(20) is not c and m.ComplexField().prec == 30
 print(m.RealField().prec)
 m.SetDefaultRealField(m.RealField(12))
 m._session(a)
+assert m.ComplexField() is c
 print(m.RealField().prec, m.RealField(15).prec)
 m._session(b)
 print(m.RealField().prec)`;
@@ -90,6 +93,8 @@ print(m.RealField().prec)`;
 test("series and complex arithmetic refuse ambiguous cases and oversized work before allocation", () => {
   const out = run(`P<q> := PowerSeriesRing(Rationals()); L<t> := LaurentSeriesRing(Rationals());
 PowerSeriesRing(Integers(), 10^10);
+F<x> := PowerSeriesRing(GF(5),100000);
+a := 1/(1-x); a*a;
 (1+q)^(10^10);
 Exp(q + O(q^(10^10)));
 t^(-10^10)+1;
@@ -100,7 +105,7 @@ ComplexField(10^10);
 C<i> := ComplexField(10); (2+i)^(10^10);
 "continued";
 `).replace(/\s+/g, " ");
-  assert.equal(out.split("Not enough memory").length - 1, 4, out);
+  assert.equal(out.split("Not enough memory").length - 1, 5, out);
   assert.equal(out.split("not supported yet").length - 1, 5, out);
   assert.match(out, / continued $/);
 });
@@ -110,8 +115,8 @@ test("inverting and multiplying series in one division share the finite field wo
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const file = join(dir, "limits.json");
   writeFileSync(file, JSON.stringify({ "ff.work": 100000 }));
-  // At this precision either step alone fits. Their sum does not.
-  const out = run(`F<v> := PowerSeriesRing(GF(7),200);
+  // The inverse costs 2*223*2, the product 2*223^2. Only their sum exceeds 100000.
+  const out = run(`F<v> := PowerSeriesRing(GF(7),223);
 a := (1-v)^-1;
 assert Coefficient(a*a,1) eq 2;
 a/(1-v);
@@ -134,22 +139,89 @@ q in P, t in L, i in C, x in [x], [i] eq [i], [x] eq [x+1];
 `), "true true true\ntrue true\n1 true\ntrue true true\ntrue true\ntrue true true true true false\n");
 });
 
-test("unmodelled analytic collections refuse instead of silently keeping values or comparing unequal", () => {
+test("Magma 2.18-5 compares series at their own precision and values Laurent O terms", () => {
+  assert.equal(run(`P<q> := PowerSeriesRing(Rationals()); L<t> := LaurentSeriesRing(Rationals());
+q eq q+O(q^2), IsZero(O(q^3));
+1 eq O(q^0), 0 eq O(q^0);
+assert q+O(q^4) eq q+O(q^4) and q+O(q^3) ne q+O(q^4);
+assert IsZero(q-q) and not (q in [q+O(q^3)]);
+Valuation(O(t^3));
+Exp(O(q^4));
+<q,1+q,t^-1>;
+F<x> := PowerSeriesRing(GF(5),5);
+S := [F | 5,10]; IsZero(S[1]), IsZero(S[2]), &+S;
+`), `false false
+false false
+3
+1 + O(q^4)
+<q, 1 + q, t^-1>
+true true O(x^5)
+`);
+});
+
+test("Magma 2.18-5 defaults and diagnostics for Pi and series Exp", () => {
+  assert.equal(run(`SetDefaultRealField(RealField(9)); RealField(), ComplexField(), Parent(1.25);
+Pi(RealField()), Pi();
+F5<b> := PowerSeriesRing(GF(5),6); Exp(b);
+`), `Real field of precision 9
+Complex field of precision 9
+Real field of precision 9
+
+>> Pi(RealField()), Pi();
+                      ^
+Runtime error in 'Pi': Bad argument types
+Argument types given:
+
+
+>> F5<b> := PowerSeriesRing(GF(5),6); Exp(b);
+                                         ^
+Runtime error in 'Exp': Exp of series has noninvertible denom
+
+`);
+});
+
+test("Magma 2.18-5 polynomial inverse at high precision and bounded complex power", () => {
+  const out = run(`F<x> := PowerSeriesRing(GF(5), 100000); Coefficient(1/(1-x),99999);
+assert Coefficient(x^2,2) eq 1;
+C<i> := ComplexField(10); i^(10^100000);
+"continued";
+`, ["--magma"], 10000);
+  assert.equal(out, `1
+
+>> C<i> := ComplexField(10); i^(10^100000);
+                             ^
+Runtime error: this complex exponent is not supported yet
+
+continued
+`);
+});
+
+test("Magma 2.18-5 sequence coercion failures point at the opening bracket", () => {
+  assert.equal(run(`F<x> := PowerSeriesRing(GF(5),5); P<q> := PowerSeriesRing(Rationals()); C<i> := ComplexField(10);
+[F|1/5];
+[Integers()|q];
+[C|q];
+`), ["[F|1/5];", "[Integers()|q];", "[C|q];"].map((line) =>
+    `\n>> ${line}\n   ^\nRuntime error in [ ... ]: Coerce failed for sequence element\n\n`).join(""));
+});
+
+test("Magma 2.18-5 shares a complex field across generator names and nested comparisons", () => {
+  assert.equal(run(`P<q> := PowerSeriesRing(Rationals()); L<t> := LaurentSeriesRing(Rationals()); C<i> := ComplexField(10);
+q in P; t in L; i in C; 1 in C;
+Type(q) eq RngSerPowElt; Type(i) eq FldComElt;
+C2<j> := ComplexField(10); C eq C2; [C!1] eq [C2!1]; i in [j]; [<i>] eq [<j>];
+`), "true\n".repeat(10));
+});
+
+test("unsupported collections and printing after a complex rename refuse", () => {
   const out = run(`F<x> := PowerSeriesRing(GF(5),5); C<i> := ComplexField(10); D<j> := ComplexField(10);
-[F | 1/5];
-[Integers() | x];
-[C | x];
 {x};
 {i};
-1 in C;
-C eq D;
-[C!1] eq [D!1];
-[<i>] eq [<j>];
-i in [j];
+1+2*i;
+1+2*j;
 "continued";
 `).replace(/\s+/g, " ");
-  assert.match(out, /Illegal coercion/);
-  assert.equal(out.split("not supported yet").length - 1, 9, out);
+  assert.equal(out.split("not supported yet").length - 1, 4, out);
   assert.doesNotMatch(out, /TypeError|false/);
   assert.match(out, / continued $/);
 });
