@@ -665,14 +665,19 @@ function loop3(shape: number[], s1: number[], o1: number, s2: number[], o2: numb
 }
 
 // Strides of `a` broadcast to `shape` (0 along stretched or new axes).
-function bstrides(a: NDArray, shape: number[]): number[] {
+function bstrides(a: NDArray, shape: number[], assigning = false): number[] {
   const nd = shape.length, k = nd - a.ndim;
   const out = new Array(nd).fill(0);
   for (let d = 0; d < a.ndim; d++) {
     const n = a.shape[d];
     if (n === shape[k + d]) out[k + d] = n === 1 ? 0 : a.strides[d];
     else if (n === 1) out[k + d] = 0;
-    else raise(T.ValueError, `operands could not be broadcast together with shapes ${shapeStr(a.shape)} ${shapeStr(shape)} `);
+    else if (assigning) {
+      // NumPy drops excess leading unit axes before broadcasting into an assignment target.
+      let first = 0;
+      while (first < -k && a.shape[first] === 1) first++;
+      raise(T.ValueError, `could not broadcast input array from shape ${shapeStr(a.shape.slice(first))} into shape ${shapeStr(shape)}`);
+    } else raise(T.ValueError, `operands could not be broadcast together with shapes ${shapeStr(a.shape)} ${shapeStr(shape)} `);
   }
   // (a stride kept exactly (keepExact) stays exact through the broadcast)
   const ex: bigint[] | undefined = (a.strides as any).exact;
@@ -887,7 +892,7 @@ function assign(out: NDArray, src: NDArray) {
     out.data.set(src.data.subarray(k * src.offset, k * (src.offset + src.size)), k * out.offset);
     return;
   }
-  const sb = bstrides(src, out.shape);
+  const sb = bstrides(src, out.shape, true);
   // (float32 into float32 by its bits: a float32 read as a number would quiet a signaling NaN, which NumPy copies as
   // it is)
   const same32 = src.dt === out.dt && out.data instanceof Float32Array && src.data instanceof Float32Array;
@@ -5305,6 +5310,33 @@ function gemvN(f32: boolean, M: number, K: number, ad: any, pa: number, si: numb
   }
 }
 
+// NumPy dot with a single float64 output: Haswell ddot. The contiguous loop accumulates 16 lanes by FMA,
+// folds each group of four across its halves, then combines groups before adding even and odd lanes. Its
+// tail uses separate multiplies and adds. Nonpositive strides and dtype conversions are copied by NumPy.
+function ddot(a: NDArray, b: NDArray, n: number): number {
+  const sx = a.strides[a.ndim - 1], sy = b.strides[0];
+  const x = a.data, y = b.data;
+  let i = a.offset, j = b.offset, k = 0, sum = 0, odd = 0;
+  if ((sx > 1 && a.dt === D.float64) || (sy > 1 && b.dt === D.float64)) {
+    for (; k + 4 <= n; k += 4, i += 4 * sx, j += 4 * sy) {
+      sum += x[i] * y[j] + x[i + 2 * sx] * y[j + 2 * sy];
+      odd += x[i + sx] * y[j + sy] + x[i + 3 * sx] * y[j + 3 * sy];
+    }
+  } else if (n >= 16) {
+    const lanes = new Array<number>(16).fill(0);
+    for (; k + 16 <= n; k += 16)
+      for (let l = 0; l < 16; l++, i += sx, j += sy) lanes[l] = fma64(x[i], y[j], lanes[l]);
+    for (let step = 2; step <= 8; step *= 2)
+      for (let l = 0; l < 16; l += 2 * step) {
+        lanes[l] += lanes[l + step];
+        lanes[l + 1] += lanes[l + step + 1];
+      }
+    sum = lanes[0] + lanes[1];
+  }
+  for (; k < n; k++, i += sx, j += sy) sum += x[i] * y[j];
+  return sum + odd;
+}
+
 // matmul(x, y): mode "matmul", NumPy's matmul; "dot", the 1-D and 2-D products of NumPy's dot (cblas_matrixproduct:
 // a matrix neither C- nor F-contiguous is copied C-contiguous); "none", neither's gemv, each sum in order (NumPy's
 // dot of more than two dimensions, MATLAB's mtimes, the complex parts below)
@@ -5347,6 +5379,10 @@ function matmul(x: any, y: any, laid = true, mode: "matmul" | "dot" | "none" = "
   const Bb = bstrides(new NDArray(B.dt, B.data, B.shape.slice(0, -2), B.strides.slice(0, -2), B.offset), batch);
   const as0 = A.strides[A.ndim - 2], as1 = A.strides[A.ndim - 1], bs0 = B.strides[B.ndim - 2], bs1 = B.strides[B.ndim - 1];
   const ad = A.data, bd = B.data, od = out.data;
+  if (mode === "dot" && ct === D.float64 && !batch.length && n === 1 && p === 1 && m >= 2) {
+    od[0] = ddot(a, b, m);
+    return squeezeMatmul(out, a, b, ct);
+  }
   // (int64: each product and partial sum checked and wrapped, in order)
   if (isWide(ct)) {
     loop2(batch, Ab, A.offset, Bb, B.offset, (pa, pb, bk) => {
@@ -8157,7 +8193,8 @@ newBuiltinModule("_numpy", (m) => {
       return a;
     });
   }
-  M("__matmul__", (a: NDArray, o: any) => matmul(a, o));
+  M("__matmul__", (a: NDArray, o: any) =>
+    Obj.lookupType(Obj.typeOf(o), "__array_ufunc__") === null ? NotImplemented : matmul(a, o));
   M("__rmatmul__", (a: NDArray, o: any) => matmul(o, a));
   M("__divmod__", (a: NDArray, o: any) => tuple([binary("floor_divide", a, o), binary("remainder", a, o)]));
   const CMPS: [string, string][] = [["eq", "equal"], ["ne", "not_equal"], ["lt", "less"], ["le", "less_equal"], ["gt", "greater"], ["ge", "greater_equal"]];
@@ -8549,6 +8586,12 @@ newBuiltinModule("_numpy", (m) => {
           const f = spec.f;
           // (each operand in the loop's type first: a Python float with a float32 scalar is the float32 nearest)
           const v = ct === D.float32 ? castNum(rt, f(Math.fround(wa.v), Math.fround(wb.v))) : castNum(rt, f(wa.v, wb.v));
+          // V8 can canonicalize a NaN in the temporary JS array literal, changing its sign. Keep its bits
+          // in the same typed scratch slot as signbit until the scalar has been boxed.
+          if (v !== v) {
+            SIGN_F[0] = v;
+            return pyScalarOf(rt, SIGN_F, 0);
+          }
           return pyScalarOf(rt, [v], 0);
         }
       }

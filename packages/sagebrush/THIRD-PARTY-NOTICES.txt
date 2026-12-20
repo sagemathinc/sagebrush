@@ -412,7 +412,9 @@ translation of MINPACK-2's dcsrch and dcstep), `ScalarFunction`
 (`_differentiable_functions.py`), the dense differences of `_numdiff.py`,
 `OptimizeResult`'s printing (`scipy/_lib/_util.py`), `minimize` and
 `minimize_scalar` (`_minimize.py`) and `Bounds` (`_constraints.py`), so that
-iterates and counts are SciPy's. Its L-BFGS-B is a Python port of SciPy
+iterates and counts are SciPy's. Its dense LinearOperator methods and lazy
+operators follow SciPy 1.18.1's `scipy/sparse/linalg/_interface.py`.
+Its L-BFGS-B is a Python port of SciPy
 1.18.1's `scipy/optimize/src/lbfgsb.c`, SciPy's C translation of L-BFGS-B
 3.0 by Ciyou Zhu, Richard Byrd, Peihuang Lu, Jorge Nocedal and Jose Luis
 Morales (BSD 3-Clause), with its BLAS and LAPACK calls as plain loops; its
