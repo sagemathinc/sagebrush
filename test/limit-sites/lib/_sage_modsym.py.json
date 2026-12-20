@@ -196,7 +196,7 @@
   "class": "coverage",
   "owner": "modular forms and elliptic curves"
  },
- "lib/_sage_modsym.py :: _ModularSymbolsSubspace._eigenvalues.coeff :: raise NotImplementedError(\"cuspidal Hecke eigenvalues with minus Eisenstein part\") #0": {
+ "lib/_sage_modsym.py :: _ModularSymbolsSubspace._eigenvalues.coeff :: raise NotImplementedError(\"cuspidal Hecke eigenvalues with boundary in both signs\") #0": {
   "class": "coverage",
   "owner": "modular forms and elliptic curves"
  },
