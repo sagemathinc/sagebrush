@@ -1,5 +1,6 @@
-"""scipy.optimize for Sagebrush: minimize (BFGS, CG, Nelder-Mead, L-BFGS-B),
-fmin_l_bfgs_b, minimize_scalar (Brent, bounded, golden), the line searches
+"""scipy.optimize for Sagebrush: minimize (BFGS, CG, Nelder-Mead, L-BFGS-B,
+Newton-CG, trust-ncg, trust-exact with tridiagonal Hessians), fmin_l_bfgs_b,
+minimize_scalar (Brent, bounded, golden), the line searches
 they use, Bounds, approx_fprime, the Rosenbrock test functions, and the
 bracketing root finders brentq, brenth, bisect and ridder.  (Under CPython,
 use SciPy itself.)
@@ -19,7 +20,7 @@ differences) raises NotImplementedError, never a plausible answer.
 import functools
 import warnings
 from warnings import warn
-from math import sqrt, fsum, nextafter, copysign, isqrt
+from math import sqrt, fsum, nextafter, copysign, isqrt, isfinite
 from itertools import chain as _lb_chain
 from operator import index as _operator_index
 from collections import namedtuple
@@ -1001,6 +1002,653 @@ def _minimize_cg(fun, x0, args=(), jac=None, callback=None, gtol=1e-05, norm=np.
 
 
 
+# SciPy 1.18.1 (BSD-3-Clause), _optimize.py's Newton-CG and _trustregion.py,
+# _trustregion_ncg.py and _trustregion_exact.py. Keep the order of evaluations
+# (including rejected steps) and ScalarFunction's caching and counters.
+def _admit_newton(x, hess, method):
+    if hess in FD_METHODS or isinstance(hess, HessianUpdateStrategy):
+        _unsupported("%s with hess=%r" % (method, hess))
+    if x.dtype != np.float64:
+        _unsupported("%s with x0 dtype %s" % (method, x.dtype))
+    # Live vectors in the model, trial step, CG and line search, plus dense
+    # Hessians for the model and trial point. Products alone take linear space.
+    n = len(x)
+    matrices = 12 if method == 'trust-exact' else (2 if callable(hess) else 0)
+    work = 8 * (32 * n + matrices * n * n)
+    _admit(work, method + "'s working memory")
+    return work
+
+
+def _opt_fma(a, b, c):
+    # The Haswell dot kernel rounds each lane once. The ratios have
+    # power-of-two denominators, so integer division rounds the exact sum.
+    if c == 0.0 or not (isfinite(a) and isfinite(b) and isfinite(c)):
+        return a*b + c
+    x, u = a.as_integer_ratio()
+    y, v = b.as_integer_ratio()
+    z, w = c.as_integer_ratio()
+    num = x*y*w + z*u*v
+    try:
+        return num / (u*v*w)
+    except OverflowError:
+        return np.inf if num > 0 else -np.inf
+
+
+def _opt_dot(a, b):
+    # Newton/Steihaug iterations and Wolfe directional derivatives. NumPy
+    # 2.5.1's Haswell ddot reduces 16 contiguous doubles at a time, then
+    # adds the scalar tail. Sagebrush's vector dot uses the scalar loop.
+    a, b = np.asarray(a), np.asarray(b)
+    if a.ndim != 1 or b.shape != a.shape or a.dtype != np.float64 or b.dtype != np.float64:
+        return np.dot(a, b)
+    if a.strides[0] > 8 or b.strides[0] > 8:
+        # A positive non-unit stride selects the two-accumulator loop.
+        products = (a * b).tolist()
+        even = odd = 0.0
+        end = len(products) // 4 * 4
+        for i in range(0, end, 4):
+            even += products[i] + products[i + 2]
+            odd += products[i + 1] + products[i + 3]
+        for i in range(end, len(products)):
+            even += products[i]
+        return np.float64(even + odd)
+    if a.size < 16:
+        return np.dot(a, b)
+    x, y = a.tolist(), b.tolist()
+    end = len(x) // 16 * 16
+    sums = [0.0] * 16
+    for i in range(end):
+        j = i % 16
+        sums[j] = _opt_fma(x[i], y[i], sums[j])
+    for stride in (2, 4, 8, 1):
+        for j in range(16):
+            if (j & stride) == 0:
+                sums[j] += sums[j + stride]
+    total = sums[0]
+    for i in range(end, len(x)):
+        total += x[i] * y[i]
+    return np.float64(total)
+
+
+def _minimize_newtoncg(fun, x0, args=(), jac=None, hess=None, hessp=None,
+                       callback=None, xtol=1e-5, eps=_epsilon, maxiter=None,
+                       disp=False, return_all=False, c1=1e-4, c2=0.9, workers=None,
+                       **unknown_options):
+    _check_unknown_options(unknown_options)
+    if jac is None:
+        raise ValueError('Jacobian is required for Newton-CG method')
+    work = _admit_newton(x0, hess, "Newton-CG")
+    fhess_p = hessp
+    fhess = hess
+    x0 = asarray(x0).flatten()
+    sf = _prepare_scalar_function(
+        fun, x0, jac, args=args, epsilon=eps, hess=hess, workers=workers
+    )
+    f = sf.fun
+    fprime = sf.grad
+    if isinstance(sf.hess(x0), LinearOperator):
+        fhess = None
+
+        def _hessp(x, p, *args):
+            return sf.hess(x).dot(p)
+        fhess_p = _hessp
+
+    def terminate(warnflag, msg):
+        if disp:
+            _print_success_message_or_warn(warnflag, msg)
+            print(f"         Current function value: {old_fval:f}")
+            print(f"         Iterations: {k:d}")
+            print(f"         Function evaluations: {sf.nfev:d}")
+            print(f"         Gradient evaluations: {sf.ngev:d}")
+            print(f"         Hessian evaluations: {hcalls:d}")
+        result = OptimizeResult(fun=old_fval, jac=gfk, nfev=sf.nfev,
+                                njev=sf.ngev, nhev=hcalls, status=warnflag,
+                                success=(warnflag == 0), message=msg, x=xk,
+                                nit=k)
+        if return_all:
+            result['allvecs'] = allvecs
+        return result
+
+    hcalls = 0
+    if maxiter is None:
+        maxiter = len(x0)*200
+    cg_maxiter = 20*len(x0)
+    xtol = len(x0) * xtol
+    update_l1norm = np.finfo(float).max
+    xk = np.copy(x0)
+    if return_all:
+        allvecs = [xk]
+    k = 0
+    gfk = None
+    old_fval = f(x0)
+    old_old_fval = None
+    float64eps = np.finfo(np.float64).eps
+    while update_l1norm > xtol:
+        if k >= maxiter:
+            msg = "Warning: " + _status_message['maxiter']
+            return terminate(1, msg)
+
+        # Inner CG solves H p = -g, stopping early on small or negative curvature.
+        b = -fprime(xk)
+        maggrad = np.linalg.norm(b, ord=1)
+        eta = min(0.5, sqrt(maggrad))
+        termcond = eta * maggrad
+        xsupi = np.zeros(len(x0), dtype=x0.dtype)
+        ri = -b
+        psupi = -ri
+        dri0 = _opt_dot(ri, ri)
+        if fhess is not None:
+            A = sf.hess(xk)
+            hcalls += 1
+        for k2 in range(cg_maxiter):
+            if np.sum(np.abs(ri)) <= termcond:
+                break
+            if fhess is None:
+                if fhess_p is None:
+                    f1 = fprime(xk)
+                    Ap = (fprime(xk + eps * psupi) - f1) / eps
+                else:
+                    Ap = fhess_p(xk, psupi, *args)
+                    hcalls += 1
+            else:
+                Ap = A.dot(psupi)
+            Ap = asarray(Ap).squeeze()
+            curv = _opt_dot(psupi, Ap)
+            if 0 <= curv <= 3 * float64eps:
+                break
+            if curv < 0:
+                if k2 == 0:
+                    xsupi = dri0 / (-curv) * b
+                break
+            alphai = dri0 / curv
+            xsupi += alphai * psupi
+            ri += alphai * Ap
+            dri1 = _opt_dot(ri, ri)
+            betai = dri1 / dri0
+            psupi = -ri + betai * psupi
+            dri0 = dri1
+        else:
+            msg = ("Warning: CG iterations didn't converge. The Hessian is not "
+                   "positive definite.")
+            return terminate(3, msg)
+
+        pk = xsupi
+        gfk = -b  # SciPy reports the gradient from before the last update.
+        try:
+            alphak, fc, gc, old_fval, old_old_fval, gfkp1 = \
+                     _line_search_wolfe12(f, fprime, xk, pk, gfk,
+                                          old_fval, old_old_fval, c1=c1, c2=c2)
+        except _LineSearchError:
+            msg = "Warning: " + _status_message['pr_loss']
+            return terminate(2, msg)
+        update = alphak * pk
+        xk += update
+        if return_all:
+            # Newton-CG retains references to the same in-place iterate.
+            _admit(work + 8 * (k + 2), "Newton-CG's working memory")
+            allvecs.append(xk)
+        k += 1
+        intermediate_result = OptimizeResult(x=xk, fun=old_fval)
+        if _call_callback_maybe_halt(callback, intermediate_result):
+            return terminate(5, "")
+        update_l1norm = np.linalg.norm(update, ord=1)
+    else:
+        if np.isnan(old_fval) or np.isnan(update_l1norm):
+            return terminate(3, _status_message['nan'])
+        msg = _status_message['success']
+        return terminate(0, msg)
+
+
+def _trust_norm(v):
+    # scipy.linalg.norm on a double vector uses BLAS dnrm2.
+    if not np.all(np.isfinite(v)):
+        raise ValueError("array must not contain infs or NaNs")
+    return _lb_dnrm2(len(v), v.tolist())
+
+
+def _wrap_hessp(function, args):
+    ncalls = [0]
+    if function is None:
+        return ncalls, None
+
+    def function_wrapper(x, p):
+        ncalls[0] += 1
+        return function(np.copy(x), p, *args)
+
+    return ncalls, function_wrapper
+
+
+class _BaseQuadraticSubproblem:
+    def __init__(self, x, fun, jac, hess=None, hessp=None):
+        self._x = x
+        self._f = None
+        self._g = None
+        self._h = None
+        self._g_mag = None
+        self._fun = fun
+        self._jac = jac
+        self._hess = hess
+        self._hessp = hessp
+
+    def __call__(self, p):
+        return self.fun + _opt_dot(self.jac, p) + 0.5 * _opt_dot(p, self.hessp(p))
+
+    @property
+    def fun(self):
+        if self._f is None:
+            self._f = self._fun(self._x)
+        return self._f
+
+    @property
+    def jac(self):
+        if self._g is None:
+            self._g = self._jac(self._x)
+        return self._g
+
+    @property
+    def hess(self):
+        if self._h is None:
+            self._h = self._hess(self._x)
+        return self._h
+
+    def hessp(self, p):
+        if self._hessp is not None:
+            return self._hessp(self._x, p)
+        else:
+            return np.dot(self.hess, p)
+
+    @property
+    def jac_mag(self):
+        if self._g_mag is None:
+            self._g_mag = _trust_norm(self.jac)
+        return self._g_mag
+
+    def get_boundaries_intersections(self, z, d, trust_radius):
+        # Roots of ||z + t*d|| = trust_radius, avoiding cancellation.
+        a = _opt_dot(d, d)
+        b = 2 * _opt_dot(z, d)
+        c = _opt_dot(z, z) - trust_radius**2
+        sqrt_discriminant = sqrt(b*b - 4*a*c)
+        aux = b + copysign(sqrt_discriminant, b)
+        # At a stationary point with gtol <= 0 Steihaug still intersects
+        # the boundary. Report NumPy's scalar exceptions under np.seterr.
+        if a == 0 and aux == 0 and hasattr(np.linalg, '_fp_error'):
+            np.linalg._fp_error('invalid', 'scalar divide')
+            np.linalg._fp_error('divide' if c else 'invalid', 'scalar divide')
+        ta = -aux / (2*a)
+        tb = -2*c / aux
+        return sorted([ta, tb])
+
+
+class _CGSteihaugSubproblem(_BaseQuadraticSubproblem):
+    def solve(self, trust_radius):
+        z = np.zeros_like(self.jac)
+        tolerance = min(0.5, sqrt(self.jac_mag)) * self.jac_mag
+        r = self.jac
+        d = -r
+        while True:
+            Bd = self.hessp(d)
+            dBd = _opt_dot(d, Bd)
+            if dBd <= 0:
+                ta, tb = self.get_boundaries_intersections(z, d, trust_radius)
+                pa = z + ta * d
+                if np.isinf(tb) and np.any(d == 0) and hasattr(np.linalg, '_fp_error'):
+                    np.linalg._fp_error('invalid', 'multiply')
+                pb = z + tb * d
+                return (pa if self(pa) < self(pb) else pb), True
+            r_squared = _opt_dot(r, r)
+            alpha = r_squared / dBd
+            z_next = z + alpha * d
+            if _trust_norm(z_next) >= trust_radius:
+                ta, tb = self.get_boundaries_intersections(z, d, trust_radius)
+                return z + tb * d, True
+            r_next = r + alpha * Bd
+            r_next_squared = _opt_dot(r_next, r_next)
+            if sqrt(r_next_squared) < tolerance:
+                return z_next, False
+            beta_next = r_next_squared / r_squared
+            d = -r_next + beta_next * d
+            z = z_next
+            r = r_next
+
+
+def _minimize_trust_ncg(fun, x0, args=(), jac=None, hess=None, hessp=None,
+                        **trust_region_options):
+    if jac is None:
+        raise ValueError('Jacobian is required for Newton-CG trust-region '
+                         'minimization')
+    if hess is None and hessp is None:
+        raise ValueError('Either the Hessian or the Hessian-vector product '
+                         'is required for Newton-CG trust-region minimization')
+    return _minimize_trust_region(fun, x0, args=args, jac=jac, hess=hess,
+                                  hessp=hessp, subproblem=_CGSteihaugSubproblem,
+                                  **trust_region_options)
+
+
+def _minimize_trust_region(fun, x0, args=(), jac=None, hess=None, hessp=None,
+                           subproblem=None, initial_trust_radius=1.0,
+                           max_trust_radius=1000.0, eta=0.15, gtol=1e-4,
+                           maxiter=None, disp=False, return_all=False,
+                           callback=None, inexact=True, workers=None,
+                           subproblem_maxiter=None, **unknown_options):
+    _check_unknown_options(unknown_options)
+    if not (0 <= eta < 0.25):
+        raise Exception('invalid acceptance stringency')
+    if max_trust_radius <= 0:
+        raise Exception('the max trust radius must be positive')
+    if initial_trust_radius <= 0:
+        raise ValueError('the initial trust radius must be positive')
+    if initial_trust_radius >= max_trust_radius:
+        raise ValueError('the initial trust radius must be less than the '
+                         'max trust radius')
+    method = 'trust-ncg' if subproblem is _CGSteihaugSubproblem else 'trust-exact'
+    work = _admit_newton(x0, hess, method)
+    x0 = np.asarray(x0).flatten()
+    sf = _prepare_scalar_function(
+        fun, x0, jac=jac, hess=hess, args=args, workers=workers
+    )
+    fun = sf.fun
+    jac = sf.grad
+    if callable(hess):
+        hess = sf.hess
+    elif not callable(hessp):
+        raise ValueError('Either the Hessian or the Hessian-vector product '
+                         'is currently required for trust-region methods')
+    nhessp, hessp = _wrap_hessp(hessp, args)
+    if maxiter is None:
+        maxiter = len(x0)*200
+    warnflag = 0
+    trust_radius = initial_trust_radius
+    x = x0
+    if return_all:
+        allvecs = [x]
+    subproblem_init_kw = {'maxiter': subproblem_maxiter} if method == 'trust-exact' else {}
+    m = subproblem(x, fun, jac, hess, hessp, **subproblem_init_kw)
+    k = 0
+
+    while m.jac_mag >= gtol:
+        try:
+            p, hits_boundary = m.solve(trust_radius)
+        except np.linalg.LinAlgError:
+            warnflag = 3
+            break
+        # Evaluate the proposed model before testing the reduction, even for a rejected step.
+        predicted_value = m(p)
+        x_proposed = x + p
+        m_proposed = subproblem(x_proposed, fun, jac, hess, hessp, **subproblem_init_kw)
+        actual_reduction = m.fun - m_proposed.fun
+        predicted_reduction = m.fun - predicted_value
+        if predicted_reduction <= 0:
+            warnflag = 2
+            break
+        rho = actual_reduction / predicted_reduction
+        if rho < 0.25:
+            trust_radius *= 0.25
+        elif rho > 0.75 and hits_boundary:
+            trust_radius = min(2*trust_radius, max_trust_radius)
+        if rho > eta:
+            x = x_proposed
+            m = m_proposed
+        if return_all:
+            _admit(work + 8 * (k + 1) * (len(x) + 1), method + "'s working memory")
+            allvecs.append(np.copy(x))
+        k += 1
+        intermediate_result = OptimizeResult(x=x, fun=m.fun)
+        if _call_callback_maybe_halt(callback, intermediate_result):
+            break
+        if m.jac_mag < gtol:
+            warnflag = 0
+            break
+        if k >= maxiter:
+            warnflag = 1
+            break
+
+    status_messages = (
+        _status_message['success'],
+        _status_message['maxiter'],
+        'A bad approximation caused failure to predict improvement.',
+        'A linalg error occurred, such as a non-psd Hessian.',
+    )
+    if disp:
+        if warnflag == 0:
+            print(status_messages[warnflag])
+        else:
+            warnings.warn(status_messages[warnflag], RuntimeWarning, stacklevel=3)
+        print(f"         Current function value: {m.fun:f}")
+        print(f"         Iterations: {k:d}")
+        print(f"         Function evaluations: {sf.nfev:d}")
+        print(f"         Gradient evaluations: {sf.ngev:d}")
+        print(f"         Hessian evaluations: {sf.nhev + nhessp[0]:d}")
+    result = OptimizeResult(x=x, success=(warnflag == 0), status=warnflag,
+                            fun=m.fun, jac=m.jac, nfev=sf.nfev, njev=sf.ngev,
+                            nhev=sf.nhev + nhessp[0], nit=k,
+                            message=status_messages[warnflag])
+    # SciPy records nhev before fetching the final Hessian.
+    if hess is not None:
+        result['hess'] = m.hess
+    if return_all:
+        result['allvecs'] = allvecs
+    return result
+
+
+def _minimize_trustregion_exact(fun, x0, args=(), jac=None, hess=None,
+                                **trust_region_options):
+    if jac is None:
+        raise ValueError('Jacobian is required for trust region '
+                         'exact minimization.')
+    if not callable(hess):
+        raise ValueError('Hessian matrix is required for trust region '
+                         'exact minimization.')
+    return _minimize_trust_region(fun, x0, args=args, jac=jac, hess=hess,
+                                  subproblem=_IterativeSubproblem,
+                                  **trust_region_options)
+
+
+# On a tridiagonal Hessian the upper Cholesky factor is bidiagonal.
+# Each subtraction then has at most one nonzero product, so optimize's
+# existing unblocked potrf and triangular solves have the oracle's order.
+# Keep the partial factor on failure for the next damping shift.
+def _trust_factor(H):
+    n = len(H)
+    a = H.T.flatten().tolist()
+    info = _lb_dpotrf(a, 0, n, n)
+    return np.triu(np.array(a).reshape(n, n).T), info
+
+
+def _trust_solve(U, b, trans=False, both=False):
+    # cho_solve uses both passes and multiplies by the reciprocals;
+    # solve_triangular takes one pass and divides by each pivot.
+    n = len(b)
+    a = U.T.flatten().tolist()
+    x = b.tolist()
+    for t in ((True, False) if both else (trans,)):
+        if _lb_dtrtrs(t, n, 1, a, n, x, 0, n, reciprocal=both):
+            raise LinAlgError("singular matrix")
+    return np.array(x)
+
+
+def _estimate_smallest_singular_value(U):
+    U = np.atleast_2d(U)
+    m, n = U.shape
+    if m != n:
+        raise ValueError("A square triangular matrix should be provided.")
+    p = np.zeros(n)
+    w = np.empty(n)
+    for k in range(n):
+        wp = (1-p[k]) / U.T[k, k]
+        wm = (-1-p[k]) / U.T[k, k]
+        pp = p[k+1:] + U.T[k+1:, k]*wp
+        pm = p[k+1:] + U.T[k+1:, k]*wm
+        if abs(wp) + np.sum(np.abs(pp)) >= abs(wm) + np.sum(np.abs(pm)):
+            w[k] = wp
+            p[k+1:] = pp
+        else:
+            w[k] = wm
+            p[k+1:] = pm
+    v = _trust_solve(U, w)
+    v_norm = _trust_norm(v)
+    w_norm = _trust_norm(w)
+    s_min = w_norm / v_norm
+    z_min = v / v_norm
+    return s_min, z_min
+
+
+def _gershgorin_bounds(H):
+    H_diag = np.diag(H)
+    H_diag_abs = np.abs(H_diag)
+    H_row_sums = np.sum(np.abs(H), axis=1)
+    lb = np.min(H_diag + H_diag_abs - H_row_sums)
+    ub = np.max(H_diag - H_diag_abs + H_row_sums)
+    return lb, ub
+
+
+def _singular_leading_submatrix(A, U, k):
+    delta = np.sum(U[:k-1, k-1]**2) - A[k-1, k-1]
+    n = len(A)
+    v = np.zeros(n)
+    v[k-1] = 1
+    if k != 1:
+        v[:k-1] = _trust_solve(U[:k-1, :k-1], -U[:k-1, k-1])
+    return delta, v
+
+
+class _IterativeSubproblem(_BaseQuadraticSubproblem):
+    UPDATE_COEFF = 0.01
+    MAXITER_DEFAULT = 25  # use np.inf for infinite number of iterations
+    EPS = np.finfo(float).eps
+
+    def __init__(self, x, fun, jac, hess, hessp=None,
+                 k_easy=0.1, k_hard=0.2, maxiter=None):
+        super().__init__(x, fun, jac, hess)
+        self.previous_tr_radius = -1
+        self.lambda_lb = None
+        self.niter = 0
+        self.k_easy = k_easy
+        self.k_hard = k_hard
+        self.maxiter = self.MAXITER_DEFAULT if maxiter is None else maxiter
+        if self.maxiter < 0:
+            raise ValueError("maxiter must not be set to a negative number"
+                             ", use np.inf to mean infinite.")
+        if self.hess.dtype.kind not in 'biuf' or self.hess.dtype.char in 'ef':
+            _unsupported('trust-exact with hess dtype %s' % self.hess.dtype)
+        if not np.all(np.isfinite(self.hess)):
+            raise ValueError("array must not contain infs or NaNs")
+        if np.any(np.triu(self.hess, 2)) or np.any(np.tril(self.hess, -2)):
+            _unsupported('trust-exact with a non-tridiagonal hess')
+        self.dimension = len(self.hess)
+        self.hess_gershgorin_lb,\
+            self.hess_gershgorin_ub = _gershgorin_bounds(self.hess)
+        self.hess_inf = float(np.linalg.norm(self.hess, np.inf))
+        flat = self.hess.astype(float).ravel()
+        self.hess_fro = np.sqrt(_opt_dot(flat, flat))
+        self.CLOSE_TO_ZERO = self.dimension * self.EPS * self.hess_inf
+
+    def _initial_values(self, tr_radius):
+        # Bound the damping shift, reusing the lower bound after a rejected step.
+        lambda_ub = max(0, self.jac_mag/tr_radius + min(-self.hess_gershgorin_lb,
+                                                        self.hess_fro,
+                                                        self.hess_inf))
+        lambda_lb = max(0, -min(np.diag(self.hess)),
+                        self.jac_mag/tr_radius - min(self.hess_gershgorin_ub,
+                                                     self.hess_fro,
+                                                     self.hess_inf))
+        if tr_radius < self.previous_tr_radius:
+            lambda_lb = max(self.lambda_lb, lambda_lb)
+        if lambda_lb == 0:
+            lambda_initial = 0
+        else:
+            lambda_initial = max(np.sqrt(lambda_lb * lambda_ub),
+                                 lambda_lb + self.UPDATE_COEFF*(lambda_ub-lambda_lb))
+        return lambda_initial, lambda_lb, lambda_ub
+
+    def solve(self, tr_radius):
+        lambda_current, lambda_lb, lambda_ub = self._initial_values(tr_radius)
+        n = self.dimension
+        hits_boundary = True
+        already_factorized = False
+        self.niter = 0
+        while self.niter < self.maxiter:
+            if already_factorized:
+                already_factorized = False
+            else:
+                H = self.hess+lambda_current*np.eye(n)
+                U, info = _trust_factor(H)
+            self.niter += 1
+            if info == 0 and self.jac_mag > self.CLOSE_TO_ZERO:
+                p = _trust_solve(U, -self.jac, both=True)
+                p_norm = _trust_norm(p)
+                if p_norm <= tr_radius and lambda_current == 0:
+                    hits_boundary = False
+                    break
+                w = _trust_solve(U, p, trans=True)
+                w_norm = _trust_norm(w)
+
+                # Newton step for the damping shift.
+                delta_lambda = (p_norm/w_norm)**2 * (p_norm-tr_radius)/tr_radius
+                lambda_new = lambda_current + delta_lambda
+                if p_norm < tr_radius:  # Inside boundary
+                    s_min, z_min = _estimate_smallest_singular_value(U)
+                    ta, tb = self.get_boundaries_intersections(p, z_min,
+                                                               tr_radius)
+                    step_len = min([ta, tb], key=abs)
+                    quadratic_term = _opt_dot(p, np.dot(H, p))
+                    relative_error = ((step_len**2 * s_min**2)
+                                      / (quadratic_term + lambda_current*tr_radius**2))
+                    if relative_error <= self.k_hard:
+                        p += step_len * z_min
+                        break
+                    lambda_ub = lambda_current
+                    lambda_lb = max(lambda_lb, lambda_current - s_min**2)
+                    H = self.hess + lambda_new*np.eye(n)
+                    c, info = _trust_factor(H)
+                    if info == 0:  # Successful factorization
+                        lambda_current = lambda_new
+                        already_factorized = True
+                        U = c
+                    else:  # Unsuccessful factorization
+                        lambda_lb = max(lambda_lb, lambda_new)
+                        lambda_current = max(
+                            np.sqrt(np.abs(lambda_lb * lambda_ub)),
+                            lambda_lb + self.UPDATE_COEFF*(lambda_ub-lambda_lb)
+                        )
+                else:  # Outside boundary
+                    relative_error = abs(p_norm - tr_radius) / tr_radius
+                    if relative_error <= self.k_easy:
+                        break
+                    lambda_lb = lambda_current
+                    lambda_current = lambda_new
+            elif info == 0 and self.jac_mag <= self.CLOSE_TO_ZERO:
+                if lambda_current == 0:
+                    p = np.zeros(n)
+                    hits_boundary = False
+                    break
+                s_min, z_min = _estimate_smallest_singular_value(U)
+                step_len = tr_radius
+                p = step_len * z_min
+                if (step_len**2 * s_min**2
+                    <= self.k_hard * lambda_current * tr_radius**2):
+                    break
+                lambda_ub = lambda_current
+                lambda_lb = max(lambda_lb, lambda_current - s_min**2)
+                lambda_current = max(
+                    np.sqrt(lambda_lb * lambda_ub),
+                    lambda_lb + self.UPDATE_COEFF*(lambda_ub-lambda_lb)
+                )
+            else:  # Unsuccessful factorization
+                # Shift past the singular leading submatrix.
+                delta, v = _singular_leading_submatrix(H, U, info)
+                v_norm = _trust_norm(v)
+                lambda_lb = max(lambda_lb, lambda_current + delta/v_norm**2)
+                lambda_current = max(
+                    np.sqrt(np.abs(lambda_lb * lambda_ub)),
+                    lambda_lb + self.UPDATE_COEFF*(lambda_ub-lambda_lb)
+                )
+        self.lambda_lb = lambda_lb
+        self.lambda_current = lambda_current
+        self.previous_tr_radius = tr_radius
+        return p, hits_boundary
+
+
 def _minimize_scalar_bounded(func, bounds, args=(), xatol=1e-05, maxiter=500, disp=0, **unknown_options):
     _check_unknown_options(unknown_options)
     maxfun = maxiter
@@ -1614,8 +2262,8 @@ def line_search_wolfe1(f, fprime, xk, pk, gfk=None, old_fval=None, old_old_fval=
     def derphi(s):
         gval[0] = fprime(xk + s * pk, *args)
         gc[0] += 1
-        return np.dot(gval[0], pk)
-    derphi0 = np.dot(gfk, pk)
+        return _opt_dot(gval[0], pk)
+    derphi0 = _opt_dot(gfk, pk)
     stp, fval, old_fval = scalar_search_wolfe1(phi, derphi, old_fval, old_old_fval, derphi0, c1=c1, c2=c2, amax=amax, amin=amin, xtol=xtol)
     return (stp, fc[0], gc[0], fval, old_fval, gval[0])
 
@@ -1657,10 +2305,10 @@ def line_search_wolfe2(f, myfprime, xk, pk, gfk=None, old_fval=None, old_old_fva
         gc[0] += 1
         gval[0] = fprime(xk + alpha * pk, *args)
         gval_alpha[0] = alpha
-        return np.dot(gval[0], pk)
+        return _opt_dot(gval[0], pk)
     if gfk is None:
         gfk = fprime(xk, *args)
-    derphi0 = np.dot(gfk, pk)
+    derphi0 = _opt_dot(gfk, pk)
     if extra_condition is not None:
 
         def extra_condition2(alpha, phi):
@@ -2587,7 +3235,7 @@ def _lb_dpotrf(a, off, lda, nn):
     return 0
 
 
-def _lb_dtrtrs(trans, nn, nrhs, a, lda, b, boff, ldb):
+def _lb_dtrtrs(trans, nn, nrhs, a, lda, b, boff, ldb, reciprocal=False):
     # (dtrtrs, upper, non-unit: a zero diagonal is info > 0; then dtrsm's reference loops, U'X = B or UX = B)
     for i in range(nn):
         if a[i + lda * i] == 0.0:
@@ -2600,12 +3248,14 @@ def _lb_dtrtrs(trans, nn, nrhs, a, lda, b, boff, ldb):
                 ci = lda * i
                 for k in range(i):
                     temp = temp - a[ci + k] * b[bj + k]
-                b[bj + i] = temp / a[ci + i]
+                pivot = a[ci + i]
+                b[bj + i] = temp * (1.0 / pivot) if reciprocal else temp / pivot
         else:
             for k in range(nn - 1, -1, -1):
                 if b[bj + k] != 0.0:
                     ck = lda * k
-                    b[bj + k] = b[bj + k] / a[ck + k]
+                    pivot = a[ck + k]
+                    b[bj + k] = b[bj + k] * (1.0 / pivot) if reciprocal else b[bj + k] / pivot
                     bk = b[bj + k]
                     for i in range(k):
                         b[bj + i] = b[bj + i] - bk * a[ck + i]
@@ -4069,7 +4719,7 @@ def _optimize_result_for_equal_bounds(fun, bounds, method, args=(), constraints=
 
 
 
-_PORTED = ('nelder-mead', 'cg', 'bfgs', 'l-bfgs-b')
+_PORTED = ('nelder-mead', 'cg', 'bfgs', 'l-bfgs-b', 'newton-cg', 'trust-ncg', 'trust-exact')
 
 
 def _any_constraints(constraints):
@@ -4140,7 +4790,9 @@ def minimize(fun, x0, args=(), method=None, jac=None, hess=None, hessp=None, bou
             options.setdefault('fatol', tol)
         if meth == 'l-bfgs-b':
             options.setdefault('ftol', tol)
-        if meth in ('bfgs', 'cg', 'l-bfgs-b'):
+        if meth == 'newton-cg':
+            options.setdefault('xtol', tol)
+        if meth in ('bfgs', 'cg', 'l-bfgs-b', 'trust-ncg', 'trust-exact'):
             options.setdefault('gtol', tol)
         if meth == '_custom':
             options.setdefault('tol', tol)
@@ -4193,6 +4845,12 @@ def minimize(fun, x0, args=(), method=None, jac=None, hess=None, hessp=None, bou
         res = _minimize_cg(fun, x0, args, jac, callback, **options)
     elif meth == 'bfgs':
         res = _minimize_bfgs(fun, x0, args, jac, callback, **options)
+    elif meth == 'newton-cg':
+        res = _minimize_newtoncg(fun, x0, args, jac, hess, hessp, callback, **options)
+    elif meth == 'trust-ncg':
+        res = _minimize_trust_ncg(fun, x0, args, jac, hess, hessp, callback=callback, **options)
+    elif meth == 'trust-exact':
+        res = _minimize_trustregion_exact(fun, x0, args, jac, hess, callback=callback, **options)
     else:
         res = _minimize_lbfgsb(fun, x0, args, jac, bounds, callback=callback, _n_whole=n_whole, **options)
     if remove_vars:
