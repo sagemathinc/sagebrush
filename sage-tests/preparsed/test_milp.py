@@ -1,5 +1,5 @@
 # Generated from ../test_milp.sage by Sage's preparser (run_cpython.py --regen).
-_sage_const_2 = Integer(2); _sage_const_1 = Integer(1); _sage_const_4 = Integer(4); _sage_const_3 = Integer(3); _sage_const_5 = Integer(5); _sage_const_6 = Integer(6); _sage_const_7 = Integer(7); _sage_const_0 = Integer(0); _sage_const_1p25 = RealNumber('1.25'); _sage_const_1p5 = RealNumber('1.5'); _sage_const_0p1 = RealNumber('0.1'); _sage_const_0p3 = RealNumber('0.3'); _sage_const_0p2 = RealNumber('0.2'); _sage_const_0p9 = RealNumber('0.9'); _sage_const_0p4 = RealNumber('0.4')# Program indexing and solve statuses, pinned with Sage 10.10.
+_sage_const_2 = Integer(2); _sage_const_1 = Integer(1); _sage_const_4 = Integer(4); _sage_const_3 = Integer(3); _sage_const_5 = Integer(5); _sage_const_6 = Integer(6); _sage_const_7 = Integer(7); _sage_const_0 = Integer(0); _sage_const_1p25 = RealNumber('1.25'); _sage_const_1p5 = RealNumber('1.5'); _sage_const_0p1 = RealNumber('0.1'); _sage_const_0p3 = RealNumber('0.3'); _sage_const_0p2 = RealNumber('0.2'); _sage_const_0p9 = RealNumber('0.9'); _sage_const_0p4 = RealNumber('0.4'); _sage_const_1en9 = RealNumber('1e-9'); _sage_const_2en8 = RealNumber('2e-8'); _sage_const_2en9 = RealNumber('2e-9'); _sage_const_1000 = Integer(1000); _sage_const_3000 = Integer(3000); _sage_const_2p5 = RealNumber('2.5'); _sage_const_1e15 = RealNumber('1e15'); _sage_const_6en9 = RealNumber('6e-9'); _sage_const_2en7 = RealNumber('2e-7'); _sage_const_1000p1 = RealNumber('1000.1'); _sage_const_2p0 = RealNumber('2.0')# Program indexing and solve statuses, pinned with Sage 10.10.
 def attempt(action):
     try:
         print(action())
@@ -207,3 +207,174 @@ print([p.add_constraint(row, return_indices=True)
        for row in (_sage_const_2 *x <= _sage_const_2 , -x >= -_sage_const_1 , x <= _sage_const_2 , x >= _sage_const_1 , x == _sage_const_1 , x == _sage_const_1 )])
 p.remove_constraint(_sage_const_0 )
 print(p.add_constraint(x <= _sage_const_1 , return_indices=True))
+
+# Arithmetic on a scalar and on coefficients must agree, including floats.
+def computed_row(row):
+    p = MixedIntegerLinearProgram()
+    x = p.new_variable(binary=True)[_sage_const_0 ]
+    p.set_objective(x)
+    p.add_constraint(row(x))
+    print(p.solve(), p.get_values(x))
+
+computed_row(lambda x: _sage_const_0p1 *x + _sage_const_0p2 *x == _sage_const_0p1  + _sage_const_0p2 )
+computed_row(lambda x: _sage_const_0p3 *x - _sage_const_0p2 *x <= _sage_const_0p3  - _sage_const_0p2 )
+computed_row(lambda x: float(_sage_const_0p1 )*x + float(_sage_const_0p2 )*x == float(_sage_const_0p1 ) + float(_sage_const_0p2 ))
+p = MixedIntegerLinearProgram()
+x = p.new_variable(nonnegative=True)[_sage_const_0 ]
+p.set_max(x, _sage_const_4 )
+p.set_objective(x)
+p.add_constraint((_sage_const_0p1  + _sage_const_0p2 )*x <= _sage_const_0p1 *x + _sage_const_0p2 *x)
+print(p.solve(), p.get_values(x))
+
+# Rounding at an integer boundary depends on the coefficient scale.
+decimal_model(lambda i: i <= _sage_const_3  - _sage_const_1en9 )
+decimal_model(lambda i: i <= _sage_const_3  - _sage_const_2en8 )
+decimal_model(lambda i: _sage_const_0p1 *i == _sage_const_0p3  - _sage_const_2en9 )
+decimal_model(lambda i: _sage_const_1000 *i <= _sage_const_3000  - _sage_const_2en8 )
+p = MixedIntegerLinearProgram()
+x = p.new_variable(False, False, True)[_sage_const_0 ]
+p.set_objective(x)
+p.set_max(x, _sage_const_3  - _sage_const_1en9 )
+print(p.solve())
+p.add_constraint(x <= _sage_const_2p5 )
+print(p.solve())
+attempt(lambda: p.add_constraint(_sage_const_1en9 *x <= _sage_const_1 ))
+attempt(lambda: p.add_constraint(_sage_const_1e15 *x <= _sage_const_1 ))
+p = MixedIntegerLinearProgram()
+x = p.new_variable(integer=True, nonnegative=True)[_sage_const_0 ]
+p.set_max(x, _sage_const_4 )
+p.set_objective(x)
+p.add_constraint(_sage_const_2en9 *x == _sage_const_6en9 )
+print(p.solve())
+p = MixedIntegerLinearProgram()
+x = p[_sage_const_0 ]
+p.set_min(x, _sage_const_1 )
+p.set_objective(x)
+p.add_constraint(x <= _sage_const_1  - _sage_const_2en8 )
+print(p.solve())
+p.add_constraint(x <= _sage_const_1  - _sage_const_2en7 )
+attempt(p.solve)
+
+# Substitution and rounding must check the full row in a mixed model.
+p = MixedIntegerLinearProgram()
+x = p[_sage_const_0 ]
+y = p.new_variable(binary=True)[_sage_const_0 ]
+p.set_objective(y)
+p.set_min(x, _sage_const_1 )
+p.add_constraint(_sage_const_0p1 *x + _sage_const_0p2 *y <= _sage_const_0p3 )
+print(p.solve(), p.get_values(y))
+p.add_constraint(_sage_const_0p1 *x + _sage_const_1000 *y <= _sage_const_1000p1  - _sage_const_2en7 )
+print(p.solve())
+p = MixedIntegerLinearProgram()
+x = p[_sage_const_0 ]
+y = p.new_variable(binary=True)[_sage_const_0 ]
+p.set_objective(x + y)
+p.add_constraint(x == _sage_const_1 )
+p.add_constraint(_sage_const_0p1 *x + _sage_const_0p2 *y == _sage_const_0p1  + _sage_const_0p2 )
+print(p.solve(), p.get_values([x, y]))
+
+# Reordering changes the submitted column order. Scaling preserves it.
+p = MixedIntegerLinearProgram(check_redundant=True)
+x, y = p[_sage_const_0 ], p[_sage_const_1 ]
+p.set_objective(x + _sage_const_2 *y)
+print([p.add_constraint(row, return_indices=True)
+       for row in (x + _sage_const_2 *y <= _sage_const_3 , _sage_const_2 *y + x <= _sage_const_3 , _sage_const_2 *x + _sage_const_4 *y <= _sage_const_6 , _sage_const_4 *y + _sage_const_2 *x <= _sage_const_6 )])
+print(p.number_of_constraints())
+p.remove_constraint(_sage_const_0 )
+print(p.solve())
+
+# Infeasible even though the relaxation has an unbounded direction.
+p = MixedIntegerLinearProgram()
+x, y = p[_sage_const_0 ], p[_sage_const_1 ]
+p.set_integer(x)
+p.set_integer(y)
+p.add_constraint(_sage_const_2 *x - _sage_const_2 *y == _sage_const_1 )
+for obj in (x, None):
+    p.set_objective(obj)
+    attempt(p.solve)
+p.remove_constraint(_sage_const_0 )
+p.add_constraint(_sage_const_2 *x - _sage_const_2 *y == _sage_const_2 )
+print(p.solve())
+
+# Conversion resets existing lower bounds but preserves family defaults.
+p = MixedIntegerLinearProgram()
+v = p.new_variable(integer=True)
+x = v[_sage_const_0 ]
+p.set_min(x, _sage_const_1 )
+p.set_max(x, _sage_const_4 )
+p.set_real(v)
+p.set_objective(-x)
+print(p.get_min(x), p.get_max(x), p.solve(), p.get_values(x), p.get_min(v[_sage_const_1 ]))
+v = p.new_variable(binary=True)
+x = v[_sage_const_0 ]
+p.set_real(v)
+print([(p.get_min(t), p.get_max(t), p.is_real(t)) for t in (x, v[_sage_const_1 ])])
+
+p.set_integer(v)
+print(p.is_binary(x), p.is_binary(v[_sage_const_1 ]))
+
+# The zero vector may be supplied as a scalar zero.
+p = MixedIntegerLinearProgram()
+x = p.new_variable(binary=True)[_sage_const_0 ]
+p.set_objective(x)
+a = vector([_sage_const_1 , _sage_const_2 ])
+print(p.add_constraint(x*a, max=_sage_const_0 , return_indices=True), p.solve())
+attempt(lambda: p.add_constraint(x*a, max=_sage_const_1 ))
+p = MixedIntegerLinearProgram()
+x = p.new_variable(binary=True)[_sage_const_0 ]
+p.set_objective(x)
+p.add_constraint(a + x*a <= a)
+print(p.solve())
+p.remove_constraint(_sage_const_1 )
+p.remove_constraint(_sage_const_0 )
+p.add_constraint(a - x*a >= a)
+print(p.solve())
+
+# Sage 10.10 retains only the final comparison for a vector chain.
+def two_binaries(row):
+    p = MixedIntegerLinearProgram()
+    v = p.new_variable(binary=True)
+    x, y = v[_sage_const_0 ], v[_sage_const_1 ]
+    p.set_objective(x + _sage_const_2 *y)
+    indices = p.add_constraint(row(x, y), return_indices=True)
+    print(indices, p.solve(), p.get_values([x, y]))
+
+two_binaries(lambda x, y: x*a <= y*a <= vector([_sage_const_0 , _sage_const_0 ]))
+two_binaries(lambda x, y: x <= (y <= _sage_const_0 ))
+two_binaries(lambda x, y: x == (y == _sage_const_0 ))
+two_binaries(lambda x, y: (x == y) == _sage_const_0 )
+attempt(lambda: two_binaries(lambda x, y: x <= (y == _sage_const_0 )))
+
+# Failed setters leave the previous optimum intact. Successful edits clear it.
+p = MixedIntegerLinearProgram()
+x = p[_sage_const_0 ]
+p.set_objective(x)
+p.set_max(x, _sage_const_1 )
+print(p.solve())
+attempt(lambda: p.set_max(_sage_const_2 *x, _sage_const_2 ))
+attempt(lambda: p.set_max(_sage_const_2p0 *x, _sage_const_2 ))
+attempt(lambda: p.set_min(x + _sage_const_1 , _sage_const_2 ))
+attempt(lambda: p.set_max(x, -infinity))
+attempt(lambda: p.set_min(x, infinity))
+print(p.get_min(x), p.get_max(x), p.get_objective_value())
+p.set_max(x, _sage_const_0 )
+print(p.get_objective_value(), p.solve())
+p.set_max(x, _sage_const_2 )
+print(p.solve())
+p.set_min(x, _sage_const_0 )
+print(p.get_objective_value(), p.solve())
+p.add_constraint(x <= _sage_const_1 )
+print(p.get_objective_value(), p.solve())
+p.remove_constraint(_sage_const_0 )
+print(p.get_objective_value(), p.solve())
+
+p = MixedIntegerLinearProgram()
+p.add_constraint(_sage_const_1 , max=_sage_const_0 )
+print(p.solve())
+x = p[_sage_const_0 ]
+attempt(p.solve)
+p = MixedIntegerLinearProgram()
+v = p.new_variable(binary=True)
+p.add_constraint(v[_sage_const_0 ] + v[_sage_const_1 ] <= _sage_const_1 )
+p.set_objective(vector([_sage_const_3 , _sage_const_7 ]))
+print(p.solve())
