@@ -22,10 +22,7 @@ def polynomial_ring(R, Q):
     if R is _ZZ or R is _QQ or isinstance(R, _MFinField):
         P = PolynomialRing(R)
     elif isinstance(R, (_MNumberField, _MPolyRingZQ, _MFFPolyRing)):
-        # As for a finite field, keep the one ring on the base itself.
-        P = getattr(R, "_polyring", None)
-        if P is None:
-            P = R._polyring = _MCoeffPolyRing(R)
+        P = coefficient_parent(R)
     else:
         raise MagmaError("Polynomial over this coefficient ring is not supported yet", "'Polynomial'")
     try:
@@ -34,6 +31,14 @@ def polynomial_ring(R, Q):
         if e.where != "'!'" or "not supported yet" in str(e):
             raise
         raise _arg_error("Polynomial", "Argument 2 is not coercible to a polynomial over argument 1")
+
+
+def coefficient_parent(R):
+    """Share the one ring on the base with ext<R | >."""
+    P = getattr(R, "_polyring", None)
+    if P is None:
+        P = R._polyring = _MCoeffPolyRing(R)
+    return P
 
 
 # Only these intrinsics know the representation of an outer polynomial.

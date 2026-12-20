@@ -433,6 +433,9 @@ class DataFrame(object):
 
     def _pd_unicode_one_block(self):
         """True/False only for a proved layout, None for an unknown derived frame."""
+        if self._pd_split:
+            # (held in more than one block, as recorded (read_csv's frame, a concat): proved not one block)
+            return False
         b = self._pd_block
         if b is None:
             return None
