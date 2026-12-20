@@ -5401,8 +5401,14 @@ def _field_special(name, a, real_function):
             if name == "log_gamma" and not a > 0:
                 return CDF(_m.nan, _m.nan)
             return RDF(_m.nan)
+        if name == "gamma" and a <= 0 and a.is_integer():
+            return RDF(_m.nan)
         return None
     if isinstance(a, (float, RealNumberMP)):
+        # RR and RealField(p) handle signed zero and wide results themselves,
+        # including calls through factorial and CC, without requiring numpy.
+        if name == "gamma":
+            return a.gamma()
         if a.is_infinity() or a.is_NaN():
             if name == "log_gamma" and a < 0:
                 return ComplexField(a.prec())(_m.nan, _m.nan)
@@ -5482,8 +5488,6 @@ def _special_function(name, nargs=(1,)):
         if len(args) == 1 and isinstance(args[0], RealNumberMP):
             a = args[0]
             R = a.parent()
-            if name == "gamma":
-                return a.gamma()
             if name == "log_gamma":
                 if a < 0 and a.is_integer():
                     from _sage_real import ComplexField
@@ -5524,8 +5528,6 @@ def _special_function(name, nargs=(1,)):
                     a = args[0]
                     if type(a).__name__ == "RealDoubleElement":
                         from _sage_rdf import RDF, CDF
-                        if a == 0 and name == "gamma":
-                            return RDF(_m.nan)
                         if a == 0 and name == "log_gamma":
                             return CDF(_m.nan, _m.nan)
                         return CDF(v) if isinstance(v, complex) else RDF(v)
@@ -5808,6 +5810,8 @@ _FUNCTION_DOCS = {
         gamma(x)*psi(x)
         sage: gamma(CC(-1)), gamma(RR(-1))
         (Infinity, NaN)
+        sage: gamma(RR(0)), gamma(-RR(0)), gamma(RDF(0))
+        (+infinity, -infinity, NaN)
         sage: gamma(-1.0 + 0.0*I)
         Infinity""",
     'erf': """The error function (numerical values from lib/_special.py, real
