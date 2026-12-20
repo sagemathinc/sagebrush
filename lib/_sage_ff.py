@@ -4603,7 +4603,7 @@ class PolynomialRing_ff_(_ParentMethods):
             for f in self._monic_polys(d):
                 yield f
 
-    def lagrange_polynomial(self, points):
+    def lagrange_polynomial(self, points, algorithm="divided_difference", previous_row=None):
         """The polynomial of least degree through the points (x_i, y_i).
 
         EXAMPLES::
@@ -4612,7 +4612,12 @@ class PolynomialRing_ff_(_ParentMethods):
             (x^2 + 1, 0)
         """
         B = self._base
+        if algorithm not in ("divided_difference", "neville", "pari"):
+            raise ValueError("algorithm can be 'divided_difference', 'neville' or 'pari'")
         pts = [(B(a), B(b)) for a, b in points]
+        if algorithm == "neville":
+            from _sage_poly import _neville
+            return _neville(self, pts, previous_row)
         x = self.gen()
         r = self(0)
         for i, (xi, yi) in enumerate(pts):
@@ -4660,6 +4665,9 @@ class PolynomialRing_ff_(_ParentMethods):
                 c.append(els[t % q])
                 t //= q
             yield Polynomial_ff(self, c + [self._base.one()])
+
+    def __iter__(self):
+        raise NotImplementedError("object does not support iteration")
 
     def __getitem__(self, names):
         from _sage_poly import PolynomialRing
@@ -5826,6 +5834,23 @@ class Polynomial_ff:
             return self * self._coerce(other) if n < 0 else Polynomial_ff(self._ring, [])
         return (self.truncate(n) * self._coerce(other).truncate(n)).truncate(n)
 
+    def root_field(self, names=...):
+        """The field obtained by adjoining a root of this polynomial.
+
+        EXAMPLES::
+
+            sage: v = GF(5)['v'].gen()
+            sage: (v^2 + 2).root_field('a').gen()^2
+            3
+        """
+        if names is ...:
+            raise TypeError("root_field() takes at least 1 positional argument (0 given)")
+        if not self.is_irreducible():
+            raise ValueError("polynomial must be irreducible")
+        if self.degree() == 1:
+            return self.base_ring()
+        return self._ring.quo(self.monic(), names)
+
     def is_irreducible(self):
         """Whether irreducible (Ben-Or / Rabin test over GF(q)).
 
@@ -6075,7 +6100,7 @@ class Polynomial_ff:
         S.charge(budget, S.degree_cost(_ff_degree(B), p, ln, set()), refuse)
         return L, FiniteFieldHomomorphism(B, L, S.image(B, L))
 
-    def subs(self, x=None, **kwds):
+    def subs(self, *args, **kwds):
         """Substitute for the variable.
 
         EXAMPLES::
@@ -6083,9 +6108,8 @@ class Polynomial_ff:
             sage: R.<x> = GF(7)[]; (x^2 + 1).subs(x=2), (x^2 + 1).subs(3)
             (5, 3)
         """
-        if kwds:
-            x = kwds.get(self._ring._name, x)
-        return self(x)
+        from _sage_poly import _univariate_subs
+        return _univariate_subs(self, args, kwds, strict=True)
 
     substitute = subs
 

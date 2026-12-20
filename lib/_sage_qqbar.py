@@ -1536,6 +1536,40 @@ class AlgebraicNumber:
         return -((-self).floor())
 
 
+def _isolate_pair(left, right):
+    """Display intervals for two rational roots of a square-free quadratic.
+
+    Near a double root the derivative of the monic quadratic is the
+    separation, so the residual at working precision can cost up to
+    half the bits. Keep the exact rational values for all arithmetic.
+    """
+    a, b = left._q(), right._q()
+    gap = b - a
+    scale = min(abs(a), abs(b))
+    if not scale or gap >= scale:
+        return
+    # Round the scale down to a power of two for dyadic subdivision.
+    exponent = scale.numerator.bit_length() - scale.denominator.bit_length()
+    unit = _F(2)**exponent
+    if unit > scale:
+        unit /= 2
+    width = unit / 2**(PREC // 2)
+    if gap > width:
+        # Three half-ulp rounding errors in the quadratic residual,
+        # translated to a root error by the derivative.
+        radius = 3 * unit * unit / (2**(PREC + 1) * gap)
+        left._isolation = _Iv._around(a, radius)
+        right._isolation = _Iv._around(b, radius)
+        return
+    # Refine by two bits at a time until the inner endpoints are
+    # strictly separated. Round outwards only after subdivision, even
+    # when the gap is smaller than one ulp at working precision.
+    while width > 2 * gap:
+        width /= 4
+    left._isolation = _Iv._around(a, width/4)
+    right._isolation = _Iv(_rnd(a + width/2, False), _rnd(a + 2*width, True))
+
+
 class AlgebraicReal(AlgebraicNumber):
     """A real algebraic number (an element of AA).
 
@@ -1544,18 +1578,15 @@ class AlgebraicReal(AlgebraicNumber):
         sage: AA(2).sqrt() < AA(3).sqrt(), AA(2).sqrt().parent()
         (True, Algebraic Real Field)
     """
-    __slots__ = ("_isolation_radius",)
+    __slots__ = ("_isolation",)
 
     def __repr__(self):
         # Linear square-free parts have a point interval for dyadic
         # rationals. Roots isolated together display an enclosing
         # interval even for exact nonzero integers. Keep the exact
         # value and its arithmetic interval unchanged.
-        if hasattr(self, "_isolation_radius"):
-            if self._isolation_radius:
-                iv = _Iv._around(self._q(), self._isolation_radius)
-                return _str_interval(iv.lo, iv.hi)
-            return _str_civ(self._civ)
+        if hasattr(self, "_isolation"):
+            return _str_interval(self._isolation.lo, self._isolation.hi)
         return super().__repr__()
 
     __str__ = __repr__

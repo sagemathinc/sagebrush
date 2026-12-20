@@ -19,15 +19,11 @@
   "owner": "ideals/varieties",
   "row": "inv-12"
  },
- "lib/_sage_mpoly.py :: InfinitePolynomialRing :: raise NotImplementedError(\"indexed polynomials require ZZ, QQ or a prime field\") #0": {
+ "lib/_sage_mpoly.py :: InfinitePolynomialRing :: raise NotImplementedError(\"indexed polynomials require ZZ, QQ, RR or a prime field\") #0": {
   "class": "coverage",
   "owner": "Sage polynomials"
  },
  "lib/_sage_mpoly.py :: InfinitePolynomialRing :: raise NotImplementedError(\"unknown order for indexed polynomials\") #0": {
-  "class": "coverage",
-  "owner": "Sage polynomials"
- },
- "lib/_sage_mpoly.py :: MPolynomial.lift :: raise NotImplementedError(\"lift over ZZ requires one nonzero generator\") #0": {
   "class": "coverage",
   "owner": "Sage polynomials"
  },
@@ -109,6 +105,10 @@
   "owner": "ideals/varieties",
   "row": "inv-12"
  },
+ "lib/_sage_mpoly.py :: MPolynomialRing_.__iter__ :: raise NotImplementedError(\"object does not support iteration\") #0": {
+  "class": "coverage",
+  "owner": "Sage polynomials"
+ },
  "lib/_sage_mpoly.py :: _IndexedVariable.__getitem__ :: self._ring._max_index = max(i, self._ring._max_index) #0": {
   "class": "none",
   "owner": "Sage polynomials"
@@ -151,6 +151,40 @@
   "class": "2",
   "owner": "multivariate polynomials",
   "row": "inv-11"
+ },
+ "lib/_sage_mpoly.py :: _lift :: import _limits #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "poly.work"
+   }
+  },
+  "owner": "Sage polynomials",
+  "reason": "The ideal basis and its reductions share one configured polynomial work allowance."
+ },
+ "lib/_sage_mpoly.py :: _lift :: remaining = _limits.finalize()[\"poly.work\"] #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "poly.work"
+   }
+  },
+  "owner": "Sage polynomials",
+  "reason": "The ideal basis and its reductions share one configured polynomial work allowance."
+ },
+ "lib/_sage_mpoly.py :: _lift.charge :: raise NotImplementedError(\"polynomial ideal reduction exceeds poly.work\") #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "poly.work"
+   }
+  },
+  "owner": "Sage polynomials",
+  "reason": "The ideal basis and its reductions share one configured polynomial work allowance."
+ },
+ "lib/_sage_mpoly.py :: _lift.insert :: raise NotImplementedError(\"nonunit leading coefficient in integer ideal basis\") #0": {
+  "class": "coverage",
+  "owner": "Sage polynomials"
  },
  "lib/_sage_mpoly.py :: _prime_gcd_lcm :: if \"too large to pack\" not in str(e): #0": {
   "class": "none",

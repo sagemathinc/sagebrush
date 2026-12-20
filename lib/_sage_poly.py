@@ -288,11 +288,14 @@ class _Ring:
         """
         import random as _r
         if self._field:
-            if x is not None and y == 0:
+            # Validate before drawing. Truncating a positive fraction
+            # to zero makes a nonzero leading coefficient impossible.
+            n = ZZ(x) if x is not None else 2
+            d = ZZ(y) if x is not None and y is not None else n
+            if n < 0 or (x is not None and y is not None and d <= 0):
                 raise TypeError("x must be < y")
-            n = int(x or 2)
             num = _r.randint(-n, n)
-            den = _r.randint(1, int(y or n))
+            den = _r.randint(1, d or 1)
             return _sa()._QQ(num, den)
         if x is None:
             # Sage's default: most often small, |n| with probability ~ 1/|n|
@@ -654,6 +657,39 @@ def _derivative_count(args, gen, name):
     return k
 
 
+def _univariate_subs(f, args, kwds, strict=False):
+    name = f.parent().variable_name()
+    if not args:
+        return f(kwds[name]) if name in kwds else f
+    if strict and name in kwds:
+        raise TypeError("unsupported mix of keyword and positional arguments")
+    x, = args
+    if isinstance(x, dict):
+        gen = f.parent().gen()
+        for key in x:
+            if key != gen and key != 0:
+                raise TypeError("keys do not match self's parent")
+        if not x:
+            return f
+        x = x.get(gen, x.get(0))
+    return f(x)
+
+
+def _neville(R, pts, previous_row):
+    row = list(previous_row or [])
+    x = R.gen()
+    for i in range(len(row), len(pts)):
+        xi, yi = pts[i]
+        new = [R(yi)]
+        for k in range(1, i + 1):
+            xj = pts[i-k][0]
+            if xi == xj and R.base_ring() is QQ:
+                raise ZeroDivisionError("rational division by zero")
+            new.append(((x - xj)*new[-1] - (x - xi)*row[k-1]) * (1 / (xi - xj)))
+        row = new
+    return row
+
+
 def _degree_index(d):
     # A dense coefficient vector needs an integer length. Even an
     # integral element of QQ is not a valid sequence repeat count.
@@ -661,6 +697,39 @@ def _degree_index(d):
     if isinstance(d, _F):
         raise TypeError("unsupported operand parent(s) for *: '<class 'list'>' and 'Rational Field'")
     return operator.index(d)
+
+
+def _zero_range(B, args, kwds):
+    """Can these options produce only zero, even in a coefficient ring?"""
+    if B is QQ:
+        x = args[0] if args else kwds.get("num_bound", kwds.get("x"))
+        return x is not None and ZZ(x) == 0
+    if B is ZZ:
+        x = args[0] if args else kwds.get("x")
+        y = args[1] if len(args) > 1 else kwds.get("y")
+        if x is None:
+            return False
+        return int(x) == 1 if y is None else (int(x), int(y)) == (0, 1)
+    if hasattr(B, "precision"):
+        x = args[0] if args else kwds.get("min", -1)
+        y = args[1] if len(args) > 1 else kwds.get("max", 1)
+        if B is _sa().RR or B is _sa().RDF:
+            x, y = float(x), float(y)
+        return x == y == 0
+    if args or kwds:
+        from _sage_ff import PolynomialRing_ff_
+        from _sage_mpoly import MPolynomialRing_
+        if isinstance(B, MPolynomialRing_):
+            terms = args[1] if len(args) > 1 else kwds.get("terms", 5)
+            return int(terms) <= 0
+        if isinstance(B, (PolynomialRing_, PolynomialRing_ff_)):
+            # The first two positional arguments belong to the inner
+            # polynomial sampler, the rest to its coefficient ring.
+            degree = args[0] if args else (-1, 2)
+            upper = degree[-1] if isinstance(degree, (list, tuple)) and degree else degree
+            monic = len(args) > 1 and args[1]
+            return upper == -1 or (not monic and _zero_range(B.base_ring(), args[2:], kwds))
+    return False
 
 
 def _random_polynomial(R, degree, monic, args, kwds):
@@ -686,28 +755,18 @@ def _random_polynomial(R, degree, monic, args, kwds):
     B = R.base_ring()
     if monic:
         lo = max(0, lo)
-    if B is QQ:
+    source = B.base_ring() if isinstance(B, _frac.QuotientRing_) else B
+    if source is QQ:
         for key, param in (("num_bound", "x"), ("den_bound", "y")):
             if key in kwds:
                 kwds[param] = kwds.pop(key)
     # A singleton coefficient range containing only zero cannot meet
     # a nonnegative lower bound by rejection sampling.
-    only_zero = False
-    source = B.base_ring() if isinstance(B, _frac.QuotientRing_) else B
-    if source is ZZ:
-        x = args[0] if args else kwds.get("x")
-        y = args[1] if len(args) > 1 else kwds.get("y")
-        if x is not None:
-            only_zero = int(x) == 1 if y is None else (int(x), int(y)) == (0, 1)
-    if isinstance(B, _frac.QuotientRing_):
-        only_zero = only_zero or not B.degree() or not B(1)
-    elif not B(1):
+    only_zero = not B(1) or _zero_range(source, args, kwds)
+    if isinstance(B, _frac.QuotientRing_) and not B.degree():
         only_zero = True
-    elif B is not QQ and hasattr(B, "precision"):
-        x = args[0] if args else kwds.get("min", -1)
-        y = args[1] if len(args) > 1 else kwds.get("max", 1)
-        only_zero = x == y == 0
     if only_zero:
+        B.random_element(*args, **kwds)  # validate even for a monic constant
         if monic and B(1):
             return R.gen() ** lo
         if lo < 0:
@@ -716,11 +775,8 @@ def _random_polynomial(R, degree, monic, args, kwds):
     while True:
         d = hi
         while d >= max(0, lo):
-            if monic and d == lo == hi:
-                lead = B(1)
-            else:
-                lead = B.random_element(*args, **kwds)
-            if lead:
+            lead = B.random_element(*args, **kwds)
+            if lead or (monic and d == lo == hi):
                 return R([B.random_element(*args, **kwds) for _ in range(d)] + [B(1) if monic else lead])
             d -= 1
         if lo < 0:
@@ -842,6 +898,9 @@ class PolynomialRing_(_ParentMethods):
     def _first_ngens(self, n):
         return self.gens()[:n]
 
+    def __iter__(self):
+        raise NotImplementedError("object does not support iteration")
+
     def __getitem__(self, names):
         return PolynomialRing(self, names)
 
@@ -852,6 +911,10 @@ class PolynomialRing_(_ParentMethods):
 
             sage: ZZ['s'].random_element(7, monic=True).degree()
             7
+            sage: QQ['s'].random_element(1, num_bound=1/2, den_bound=2)
+            Traceback (most recent call last):
+            ...
+            TypeError: no conversion of this rational to integer
         """
         return _random_polynomial(self, degree, monic, args, kwds)
 
@@ -869,23 +932,16 @@ class PolynomialRing_(_ParentMethods):
             raise ValueError("algorithm can be 'divided_difference', 'neville' or 'pari'")
         pts = [(_dict_coefficient(QQ, p[0]), _dict_coefficient(QQ, p[1])) for p in points]
         if algorithm == "neville":
-            row = list(previous_row or [])
-            x = self.gen()
-            for i in range(len(row), len(pts)):
-                xi, yi = pts[i]
-                new = [self(yi)]
-                for k in range(1, i + 1):
-                    xj = pts[i-k][0]
-                    if xi == xj:
-                        raise ZeroDivisionError("rational division by zero")
-                    new.append(((x - xj)*new[-1] - (x - xi)*row[k-1]) * (1 / (xi - xj)))
-                row = new
-            return row
+            return _neville(self, pts, previous_row)
         c = [y for x, y in pts]
         for k in range(1, len(c)):
             for i in range(len(c) - 1, k - 1, -1):
                 delta = pts[i][0] - pts[i-k][0]
                 if not delta:
+                    if algorithm == "pari":
+                        from _sage_numfun import PariError
+                        op = "gdiv" if pts[i-k][1] == 1 or pts[i-k][1] not in ZZ else "dvmdii"
+                        raise PariError("impossible inverse in %s: 0" % op)
                     raise ZeroDivisionError("rational division by zero")
                 c[i] = (c[i] - c[i-1]) / delta
         p = self(0)
@@ -1991,7 +2047,11 @@ class Polynomial:
             r = r * v + a
         return self._out(_norm(r)) if isinstance(r, (int, _F)) else r
 
-    subs = __call__
+    def subs(self, *args, **kwds):
+        """Substitute a value for the generator, by position, dictionary or name."""
+        return _univariate_subs(self, args, kwds)
+
+    substitute = subs
 
     def derivative(self, *args):
         """The derivative.
@@ -2446,6 +2506,8 @@ class Polynomial:
         if self.degree() == 1:
             return QQ
         if names is None:
+            if not self.is_irreducible():
+                raise ValueError("polynomial must be irreducible")
             raise TypeError("You must specify the name of the generator.")
         from _sage_nf import NumberField
         try:
@@ -2628,7 +2690,9 @@ class Polynomial:
                         if r._is_real_gen():
                             root = T(r._gen, r._c, r._civ)
                             if R is _sage_qqbar.AA and r._is_rational():
-                                root._isolation_radius = abs(r._q()) / 2**_sage_qqbar.PREC if degrees[e] > 1 else 0
+                                q = r._q()
+                                radius = abs(q) / 2**_sage_qqbar.PREC if degrees[e] > 1 else 0
+                                root._isolation = _sage_qqbar._Iv._around(q, radius)
                             out.append((root, e))
                         elif T is _sage_qqbar.AlgebraicNumber:
                             out.append((r, e))
@@ -2642,16 +2706,13 @@ class Polynomial:
                 return (1, float(re), float(im), r)
             out.sort(key=root_key)
             if R is _sage_qqbar.AA:
-                # Refine the display intervals only where neighbouring
-                # rational roots of the same square-free part overlap.
+                # Splitting a quadratic into linear factors loses the
+                # precision of the joint real-root isolation.
                 previous = {}
                 for r, e in out:
-                    if r._is_rational():
+                    if degrees[e] == 2 and r._is_rational():
                         if e in previous:
-                            left = previous[e]
-                            radius = (r._q() - left._q()) / 4
-                            left._isolation_radius = min(left._isolation_radius, radius)
-                            r._isolation_radius = min(r._isolation_radius, radius)
+                            _sage_qqbar._isolate_pair(previous[e], r)
                         previous[e] = r
             return out if multiplicities else [r for r, _ in out]
         if R is sa.RR or R is getattr(sa, "CC", None):

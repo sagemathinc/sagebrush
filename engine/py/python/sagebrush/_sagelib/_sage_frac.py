@@ -1046,6 +1046,11 @@ class QuotientRing_:
     def _first_ngens(self, k):
         return (self.gen(),)[:k]
 
+    def __iter__(self):
+        if hasattr(self._R, "polynomials"):
+            return (self(p) for p in self._R.polynomials(max_degree=self.degree()-1))
+        raise NotImplementedError("not possible to iterate through infinite quotient")
+
     def __getitem__(self, names):
         from _sage_poly import PolynomialRing
         return PolynomialRing(self, names)
@@ -1269,6 +1274,9 @@ class QuotientElement:
         return o * ~self
 
     def __eq__(self, o):
+        from _sage_nfpoly import Polynomial_nf
+        if isinstance(o, Polynomial_nf):
+            return NotImplemented
         o = self._coerce(o)
         if o is None:
             return False
@@ -1278,7 +1286,7 @@ class QuotientElement:
         return not self == o
 
     def __hash__(self):
-        return hash(repr(self))
+        return hash(self._p)
 
     def __bool__(self):
         return bool(self._p)

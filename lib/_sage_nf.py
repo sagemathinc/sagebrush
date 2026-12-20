@@ -1548,8 +1548,18 @@ class NumberFieldElement:
             sage: h = QuadraticField(3, 'h').gen()
             sage: h.conjugate() == h
             True
+            sage: z = CyclotomicField(5).gen()
+            sage: z.conjugate() * z
+            1
         """
         K = self._K
+        if hasattr(K, "_cyclotomic_order"):
+            # Complex conjugation sends a root of unity to its inverse.
+            z = K.gen() ** (K._cyclotomic_order - 1)
+            value = K(0)
+            for c in reversed(self._c):
+                value = value*z + c
+            return value
         if K.degree() == 2:
             if K._f[1]**2 > 4*K._f[0]:
                 return self

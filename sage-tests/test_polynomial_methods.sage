@@ -204,3 +204,67 @@ def field_parents():
 check("defining variable", field_parents)
 check("absent index", lambda: (p[3].degree(q[0]), (p[1]+q[2]).degree(p[0])))
 check("nongenerator degree", lambda: p[1].degree(p[1]^2))
+
+# Coercion, ordering and validation across coefficient rings
+def error_type(f):
+    try:
+        return f()
+    except Exception as e:
+        return type(e).__name__
+
+check("fractional bound", lambda: A.random_element(1, num_bound=1/2, den_bound=2))
+def substitution_parents():
+    x,y = ZZ['x,y'].gens()
+    return (parent(x.subs({x:QQ(2)})), parent((x+y).subs({x:QQ(2)})),
+            parent(x.subs({x:GF(5)(2)})), parent(x.subs({x:2})))
+check("scalar parents", substitution_parents)
+check("iteration", lambda: [error_type(lambda: next(iter(R))) for R in
+                            (A, B, W, T, A['s'], A.quo(u^2+1,'i'))])
+check("inner variable", lambda: (A['s'](ZZ['u'].gen()), W['s'](QQ['m'].gen())))
+X,Y,Z = PolynomialRing(QQ, 'x,y,z', order='lex').gens()
+check("collected order", lambda: (X+Y+Z^2).polynomial(Y)[0].lm())
+def collected_division():
+    x,y = GF(5)['x,y'].gens()
+    return (x*y).polynomial(y).quo_rem(y.polynomial(y))
+check("collected division", collected_division)
+U = A.quo(u^2+2, 'i')
+V = U['w']
+check("residue constants", lambda: (U(2)==V(2), V(2)==U(2), V(2)==2, hash(V(2))==hash(2)))
+check("residue units", lambda: D.quo(w^2+1,'a')['s'](2).is_unit())
+def indexed_comparisons():
+    c,d = InfinitePolynomialRing(GF(5), names=('x','y')).gens()
+    return (c[1]>d[2], d[2]>c[1], -c[1]>d[2], 2*c[1]>c[1])
+check("indexed comparisons", indexed_comparisons)
+check("indexed operands", lambda: (error_type(lambda: p[1]+InfinitePolynomialRing(ZZ,names=('q','p')).gen()[1]),
+                                   p[1]=='p_1', error_type(lambda: p[1]+'p_1')))
+check("indexed prime division", lambda: p[1]/GF(5)(2))
+check("residue bounds", lambda: V.random_element(3, monic=True, num_bound=1, den_bound=2).degree())
+check("constant validation", lambda: A.random_element(0, monic=True, num_bound=-1))
+check("rational image", lambda: (t^2+t+2).map_coefficients(lambda c:c+1, QQ))
+def integer_ideals():
+    x,y = ZZ['x,y'].gens()
+    G = [x^2-y, x*y-1]
+    return ((x+y).lift([x,y]), (x+y).mod([x,y]), (y^2-x).lift(G), (y^2-x).mod(G))
+check("integer ideals", integer_ideals)
+check("reducible unnamed", lambda: (u^2-4).root_field(None))
+check("pari duplicate", lambda: A.lagrange_polynomial([(1,2),(1,3)], algorithm='pari'))
+check("nearby dyadics", lambda: ((u-1)*(u-1-1/2^45)).roots(AA))
+
+check("prime root field", lambda: (v^2+2).root_field('a'))
+check("prime neville", lambda: B.lagrange_polynomial([(0,1),(1,3),(2,2)], algorithm='neville'))
+check("dictionary substitution", lambda: (u^2+2).subs({u:u+1}))
+check("mixed substitution", lambda: (v^2+2).subs(3,v=2))
+check("cyclotomic conjugate", lambda: CyclotomicField(5).gen().conjugate())
+check("inner derivative", lambda: (X+Y).polynomial(Y).derivative(QQ['x,z'].gen()))
+check("indexed expression", lambda: S('p_0+q_2'))
+check("indexed real", lambda: (p[1]+RR(2), (p[1]+RR(2)).base_ring()))
+check("fractional denominator", lambda: A.random_element(0, monic=True, num_bound=2, den_bound=1/2))
+check("finite residues", lambda: list(C.quo(C.gen()^2+1,'k')))
+check("tower coercions", lambda: (D['s'](QQ['w'].gen()), B['s'](ZZ['v'].gen())))
+def divide_with_coefficients():
+    x,y = GF(5)['x,y'].gens()
+    return [(x*y).polynomial(y).quo_rem(g.polynomial(y)) for g in [2*y+1,x*y]]
+check("coefficient division", divide_with_coefficients)
+check("trivial units", lambda: [D.quo(w^2+1,'a')['s'](k).is_unit() for k in [0,1,-1]])
+check("pari duplicate one", lambda: A.lagrange_polynomial([(1,1),(1,4)], algorithm='pari'))
+check("adjacent intervals", lambda: [((u-1)*(u-1-1/2^k)).roots(AA, multiplicities=False) for k in [40,44,46,48,50]])

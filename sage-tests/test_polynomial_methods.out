@@ -136,3 +136,36 @@ separated display [(1.000000000000000?, 1), (3.000000000000000?, 1)]
 defining variable (False, False, True)
 absent index (0, 0)
 nongenerator degree TypeError argument is not a generator
+fractional bound TypeError no conversion of this rational to integer
+scalar parents (Rational Field, Multivariate Polynomial Ring in x, y over Rational Field, Finite Field of size 5, Multivariate Polynomial Ring in x, y over Integer Ring)
+iteration ['NotImplementedError', 'NotImplementedError', 'NotImplementedError', 'NotImplementedError', 'NotImplementedError', 'NotImplementedError']
+inner variable (u, m)
+collected order z^2
+collected division (x, 0)
+residue constants (True, True, True, True)
+residue units NotImplementedError The base ring (=Integer Ring) is not a field
+indexed comparisons (True, False, False, True)
+indexed operands ('TypeError', False, 'TypeError')
+indexed prime division -2*p_1
+residue bounds 3
+constant validation TypeError x must be < y
+rational image 2*t^2 + 2*t + 3
+integer ideals ([1, 1], 0, [-y, x], 0)
+reducible unnamed ValueError polynomial must be irreducible
+pari duplicate PariError impossible inverse in dvmdii: 0
+nearby dyadics [(1.0000000000000?, 1), (1.0000000000001?, 1)]
+prime root field Univariate Quotient Polynomial Ring in a over Finite Field of size 5 with modulus v^2 + 2
+prime neville [2, 4*v + 4, v^2 + v + 1]
+dictionary substitution u^2 + 2*u + 3
+mixed substitution TypeError unsupported mix of keyword and positional arguments
+cyclotomic conjugate -zeta5^3 - zeta5^2 - zeta5 - 1
+inner derivative 1
+indexed expression p_0 + q_2
+indexed real (p_1 + 2.00000000000000, Real Field with 53 bits of precision)
+fractional denominator TypeError no conversion of this rational to integer
+finite residues [0, 1, 2, k, k + 1, k + 2, 2*k, 2*k + 1, 2*k + 2]
+tower coercions (s, v)
+coefficient division [(3*x, 2*x), (1, 0)]
+trivial units [False, True, True]
+pari duplicate one PariError impossible inverse in gdiv: 0
+adjacent intervals [[1.000000000000?, 1.000000000001?], [1.0000000000000?, 1.0000000000001?], [1.00000000000000?, 1.0000000000001?], [1.000000000000000?, 1.00000000000001?], [1.000000000000000?, 1.000000000000001?]]

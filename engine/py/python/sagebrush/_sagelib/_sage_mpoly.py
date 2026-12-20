@@ -750,6 +750,9 @@ class MPolynomialRing_(_ParentMethods):
             raise TypeError("no canonical coercion from %s to %s" % (P, self))
         return self(x)
 
+    def __iter__(self):
+        raise NotImplementedError("object does not support iteration")
+
     def __getitem__(self, names):
         from _sage_poly import PolynomialRing
         return PolynomialRing(self, names)
@@ -1464,7 +1467,7 @@ class MPolynomial:
         if not names:
             return PolynomialRing(R._base, R._names[i])([R._dom._out(self._d.get((k,), R._dom.zero)) for k in range(d+1)])
         from _sage_nfpoly import _over_ring
-        B = PolynomialRing(R._base, names, order=R._order)
+        B = PolynomialRing(R._base, names)
         S = _over_ring(B, R._names[i])
         blocks = {}
         for e, c in self._d.items():
@@ -1909,6 +1912,15 @@ class MPolynomial:
             for i, v in enumerate(vals):
                 if isinstance(v, (IntegerMod, FiniteFieldElement)) and any(e[i] for e in self._d):
                     raise TypeError("unsupported operand parent(s) for *: '%s' and '%s'" % (R._base, v.parent()))
+        # Choose the parent by the substituted elements, even when
+        # their values happen to be integral.
+        if R._base is _sa().ZZ:
+            for i, v in enumerate(vals):
+                if isinstance(v, (_F, IntegerMod, FiniteFieldElement)) and any(e[i] for e in self._d):
+                    B = _sa().QQ if isinstance(v, _F) else v.parent()
+                    S = R.change_ring(B)
+                    return _evaluate(S(self), [S(t) if isinstance(t, MPolynomial) and t._ring is R else t
+                                               for t in vals])
         result = _evaluate(self, vals)
         if isinstance(result, (int, _F, IntegerMod, FiniteFieldElement)):
             try:
@@ -2204,12 +2216,8 @@ class MPolynomial:
         """
         if not isinstance(I, MPolynomialIdeal):
             I = self._ring.ideal(I)
-        if I.ring() == self._ring and self._ring._base is _sa().ZZ and len(I.gens()) == 1:
-            g = I.gen(0)
-            if not g:
-                return self
-            if abs(g._leading()[1]) == 1:
-                return _divide(self, [g])[1]
+        if I.ring() == self._ring and self._ring._base is _sa().ZZ:
+            return _lift(self, list(I.gens()), remainder=True)
         return self._ring(I.reduce(self))
 
     def lift(self, I):
@@ -2220,6 +2228,9 @@ class MPolynomial:
             sage: R.<a,b> = QQ[]
             sage: (a^2 + b).lift(R.ideal(a,b))
             [a, 1]
+            sage: x,y = ZZ['x,y'].gens()
+            sage: (x+y).lift([x,y]), (x+y).mod([x,y])
+            ([1, 1], 0)
         """
         if isinstance(I, MPolynomial):
             raise TypeError("object of type 'sage.rings.polynomial.multi_polynomial_libsingular.MPolynomial_libsingular' has no len()")
@@ -2228,13 +2239,6 @@ class MPolynomial:
             if not gens:
                 return _lift(self, [])
             I = self._ring.ideal([self._ring.coerce(g) for g in gens])
-        if self._ring._base is _sa().ZZ:
-            if I.ring() == self._ring and len(I.gens()) == 1 and I.gen(0):
-                q = _exact_div(self, I.gen(0))
-                if q is not None:
-                    return PolynomialSequence(self._ring, [q])
-                raise ValueError("polynomial is not in the ideal")
-            raise NotImplementedError("lift over ZZ requires one nonzero generator")
         return _lift(self, [self._ring.coerce(g) for g in I.gens()])
 
     def reduce(self, I):
@@ -2516,7 +2520,7 @@ def _evaluate(f, vals):
     return total
 
 
-def _divide(f, G, quotients=True):
+def _divide(f, G, quotients=True, charge=None):
     """(quotients, remainder): the division of f by the list G (the
     largest remaining term from a heap)."""
     import heapq
@@ -2530,7 +2534,7 @@ def _divide(f, G, quotients=True):
     # it, else it goes to the remainder ((2 x).divides(x) was True with the
     # quotient 1/2 in ZZ[x, y]: the systematic review's MUL-F1)
     zz = R._base is _sa().ZZ
-    if not zz and G and all(isinstance(g, MPolynomial) and g._ring is R and g._d for g in G):
+    if charge is None and not zz and G and all(isinstance(g, MPolynomial) and g._ring is R and g._d for g in G):
         # the engine (the same rule: the first divisor dividing the term)
         e = _engine_try(R, "divrem", R._order._name, f, *G)
         if e is not None:
@@ -2553,6 +2557,8 @@ def _divide(f, G, quotients=True):
         c = p.get(e)
         if c is None:
             continue
+        if charge is not None:
+            charge()
         for j, (le, lc) in enumerate(lead):
             if all(x >= y for x, y in zip(e, le)) and (not zz or int(c) % int(lc) == 0):
                 m = tuple(x - y for x, y in zip(e, le))
@@ -3867,12 +3873,31 @@ def _monic(f):
     return _normalize_unit(f) if f._ring._base is not _sa().ZZ else f
 
 
-def _lift(f, gens):
+def _lift(f, gens, remainder=False):
     """Buchberger with a change-of-generators matrix. Every row represents
     its basis element as a linear combination of the input generators.
     Apply the same S-pair, division and scaling operations to both.
     """
     R = f._ring
+    import _limits
+    remaining = _limits.finalize()["poly.work"]
+
+    def charge():
+        nonlocal remaining
+        if remaining < 1:
+            raise NotImplementedError("polynomial ideal reduction exceeds poly.work")
+        remaining -= 1
+
+    def divide(h, divisors):
+        return _divide(h, divisors, charge=charge)
+
+    zz = R._base is _sa().ZZ
+    # Exact division by a single generator needs no normalization.
+    if zz and not remainder and len(gens) == 1 and gens[0]:
+        qs, rem = divide(f, gens)
+        if rem:
+            raise ValueError("polynomial is not in the ideal")
+        return PolynomialSequence(R, qs)
     basis, rows, pairs = [], [], []
     zero = R.zero()
 
@@ -3886,14 +3911,19 @@ def _lift(f, gens):
         return {i: c for i, c in row.items() if c}
 
     def insert(h, row):
-        qs, r = _divide(h, basis)
+        qs, r = divide(h, basis)
         if not r:
             return
         row = combine(row, (-q for q in qs))
         e, c = r._leading()
+        # The field algorithm works over ZZ provided each new leading
+        # coefficient is a unit. Otherwise strong bases need gcd pairs.
+        if zz and abs(c) != 1:
+            raise NotImplementedError("nonunit leading coefficient in integer ideal basis")
         scale = R(R._dom._out(R._dom._inv(c)))
         for j, g in enumerate(basis):
             m = g._leading()[0]
+            charge()
             if not _is_coprime(m, e):
                 pairs.append((_lcm_e(m, e), j, len(basis)))
         basis.append(r * scale)
@@ -3906,6 +3936,7 @@ def _lift(f, gens):
         insert(gens[i], {i: R.one()})
     while pairs and not any(g.is_constant() for g in basis):
         k = min(range(len(pairs)), key=lambda k: R._key(pairs[k][0]))
+        charge()
         lcm, i, j = pairs.pop(k)
         u, v = [f._mono(tuple(a - b for a, b in zip(lcm, basis[t]._leading()[0]))) for t in (i, j)]
         h = u*basis[i] - v*basis[j]
@@ -3920,11 +3951,13 @@ def _lift(f, gens):
     old_basis, old_rows = basis, rows
     basis, rows = [], []
     for i in order:
-        qs, r = _divide(old_basis[i], basis)
+        qs, r = divide(old_basis[i], basis)
         if r:
             rows.append(combine(old_rows[i], (-q for q in qs)))
             basis.append(r)
-    qs, rem = _divide(f, basis)
+    qs, rem = divide(f, basis)
+    if remainder:
+        return rem
     if rem:
         raise ValueError("polynomial is not in the ideal")
     row = combine({}, qs)
@@ -5536,8 +5569,8 @@ def InfinitePolynomialRing(base, names=('x',), order='lex'):
         sage: a[2] + a[5]*b[7]
         a_5*b_7 + a_2
     """
-    if base not in (_sa().ZZ, _sa().QQ) and not _is_prime_field(base):
-        raise NotImplementedError("indexed polynomials require ZZ, QQ or a prime field")
+    if base not in (_sa().ZZ, _sa().QQ, _sa().RR) and not _is_prime_field(base):
+        raise NotImplementedError("indexed polynomials require ZZ, QQ, RR or a prime field")
     if order not in ("lex", "deglex", "degrevlex"):
         raise NotImplementedError("unknown order for indexed polynomials")
     names = tuple(names)
@@ -5605,6 +5638,14 @@ class _InfiniteRing:
             family, index = x.rsplit("_", 1)
             if family in self._names and index.isdigit():
                 return self.gen(self._names.index(family))[int(index)]
+            # Resolve only indexed variables and polynomial operators
+            # before passing an expression to the finite ring.
+            import re
+            names = set(re.findall(r"[a-zA-Z][a-zA-Z0-9]*_[0-9]+", x))
+            rest = re.sub(r"[a-zA-Z][a-zA-Z0-9]*_[0-9]+", "0", x)
+            if (names and all(n.rsplit("_", 1)[0] in self._names for n in names)
+                    and not re.search(r"[^0-9+*^()\s-]", rest)):
+                return _InfinitePolynomial(self, self._finite(names)(x))
         try:
             if isinstance(x, (MPolynomial, Polynomial)):
                 names = x.parent().variable_names()
@@ -5722,23 +5763,33 @@ class _InfinitePolynomial:
         S = self._ring
         if isinstance(other, _InfinitePolynomial):
             T, B = other._ring, other.base_ring()
-            if not set(T._names).issubset(S._names):
-                if not set(S._names).issubset(T._names):
-                    raise TypeError("different infinite polynomial rings")
-                S = T
+            # An inclusion must preserve the order of the families.
+            if len(T._names) > len(S._names):
+                S, T = T, S
+            it = iter(S._names)
+            if S._order != T._order or not all(name in it for name in T._names):
+                raise TypeError("different infinite polynomial rings")
             b = other._poly
         else:
-            B = other.parent() if isinstance(other, IntegerMod) else _sa().QQ if isinstance(other, _F) else _sa().ZZ
+            if isinstance(other, str):
+                raise TypeError("strings require explicit conversion to an indexed polynomial")
+            if isinstance(other, (IntegerMod, _sa().RealNumber)):
+                B = other.parent()
+            else:
+                B = _sa().QQ if isinstance(other, _F) else _sa().ZZ
             b = None
         A = self.base_ring()
-        if A != B and A is not _sa().ZZ and B is not _sa().ZZ:
+        if _base_coerces(A, B):
+            base = B
+        elif _base_coerces(B, A):
+            base = A
+        else:
             raise TypeError("incompatible coefficient rings")
-        base = B if A is _sa().ZZ else A
         if base is not S._base:
             S = InfinitePolynomialRing(base, S._names, S._order)
         a = self._poly
         if b is None:
-            if isinstance(other, (int, _F, IntegerMod)):
+            if isinstance(other, (int, _F, IntegerMod, _sa().RealNumber)):
                 R = a._ring if base is A else S._finite(a._ring._names)
                 return S, _map_vars(a, R) if R is not a._ring else a, R(other)
             b = S(other)._poly
@@ -5769,7 +5820,7 @@ class _InfinitePolynomial:
             raise ZeroDivisionError("division by zero")
         if not b.is_constant():
             raise NotImplementedError("division by a nonconstant indexed polynomial")
-        B = S._base.fraction_field()
+        B = S._base if S._base.is_field() else S._base.fraction_field()
         return self * (B(1) / B(b.constant_coefficient()))
 
     def __eq__(self, other):
@@ -5780,11 +5831,20 @@ class _InfinitePolynomial:
         return a == b
 
     def _sign(self, other):
-        # Compare the leading coefficient of the difference, including
-        # when the leading monomial occurs on just one side.
+        # At the first unequal monomial compare the two coefficients
+        # directly. A missing term sorts between negative and positive
+        # terms (using balanced representatives over a prime field).
         _, a, b = self._pair(other)
-        diff = a - b
-        return diff._ring._dom._out(diff._leading()[1]) if diff else 0
+        dom = a._ring._dom
+        for e in sorted(a._d.keys() | b._d.keys(), key=a._ring._key, reverse=True):
+            x, y = a._d.get(e), b._d.get(e)
+            if x is None:
+                return 1 if dom._is_negative(y) else -1
+            if y is None:
+                return -1 if dom._is_negative(x) else 1
+            if x != y:
+                return 1 if x > y else -1
+        return 0
 
     def __lt__(self, other):
         return self._sign(other) < 0
