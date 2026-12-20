@@ -28,7 +28,8 @@ import scipy.special as _sc
 __all__ = ["norm", "t", "f", "chi2", "cauchy", "levy", "binom",
            "rv_continuous", "rv_discrete", "rv_frozen", "levy_stable", "genextreme", "genpareto",
            "skew", "kurtosis", "pearsonr", "spearmanr", "linregress", "rankdata", "ttest_ind", "levene", "bartlett",
-           "fligner", "fisher_exact", "jarque_bera", "describe", "zscore", "bootstrap", "BootstrapResult", "DegenerateDataWarning"]
+           "fligner", "fisher_exact", "jarque_bera", "describe", "zscore", "iqr", "sem", "kendalltau", "bootstrap", "BootstrapResult",
+           "DegenerateDataWarning"]
 
 _NAN = float("nan")
 _INF = float("inf")

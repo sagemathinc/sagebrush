@@ -1235,7 +1235,7 @@ def vectorize(signature=None, **kwargs):
     if (tail === null) return null; // (the token isn't an argument's start: x + tok)
     return { fn, lead: [...args.map((a) => (arg.test(a) ? `${arg.exec(a)[1]} = NULL` : "NULL")), ""].join(", ") + tail };
   }
-  async function completeR(R, line) {
+  async function completeR(R, line, fatal) {
     const token = line.split(/[^\p{ID_Continue}.$:]/u).at(-1);
     const name = /^(?:[\p{ID_Continue}.]+::)?[\p{ID_Continue}.]*$/u;
     const [root, ...fields] = token.split("$");
@@ -1243,11 +1243,14 @@ def vectorize(signature=None, **kwargs):
     const call = enclosingCall(line.slice(0, line.length - token.length));
     const fn = call && name.test(call.fn) ? call.fn : "";
     const shelter = await new R.Shelter();
-    let going = true, interrupted = false, timer;
+    let going = true, interrupted = false, broken = null, timer;
     const poke = () => {
       if (!going) return;
       interrupted = true;
-      try { R.interrupt(); } catch { /* (no interrupt on this channel) */ }
+      try { R.interrupt(); } catch (e) {
+        if (trapped(e)) { broken = e; return fatal(null, e); }
+        // (no interrupt on this channel)
+      }
       timer = setTimeout(poke, 250);
     };
     try {
@@ -1293,16 +1296,22 @@ def vectorize(signature=None, **kwargs):
         going = false;
         clearTimeout(timer);
       }
+      if (broken) throw broken;
       const out = await result.toArray();
       if (out.length < 2) throw new Error("unavailable");
       const [prefix, common, ...matches] = out;
       return [prefix, matches, common];
+    } catch (e) {
+      // Never re-enter a trapped session, even for cleanup. A failing purge
+      // would also replace the original exception on the way out.
+      if (trapped(e)) broken = e;
+      throw e;
     } finally {
       // (an interrupt sent as the completion ended is still pending in webR: taken here, inside a handler, never by
       //  the next run)
       //  (in an environment of its own, its parent base's: nothing assigned in the person's session, not even a loop counter)
-      if (interrupted) await R.evalRVoid("base::local(base::tryCatch({ for (k in 1:20000) NULL; NULL }, interrupt = function(e) NULL), envir = base::new.env(parent = base::baseenv()))").catch(() => {});
-      await shelter.purge();
+      if (!broken && interrupted) await R.evalRVoid("base::local(base::tryCatch({ for (k in 1:20000) NULL; NULL }, interrupt = function(e) NULL), envir = base::new.env(parent = base::baseenv()))").catch((e) => { if (trapped(e)) throw e; });
+      if (!broken) await shelter.purge();
     }
   }
 
@@ -1363,7 +1372,7 @@ def vectorize(signature=None, **kwargs):
         { env: { condition, script } });
       if (observed === "true")
         return `Error: network access to other sites is off in the browser fallback (${url.host}); run in desktop R or upload the file`;
-    } catch { /* keep the original error */ }
+    } catch (e) { if (trapped(e)) throw e; /* keep the original error */ }
     return text;
   }
 
@@ -1643,7 +1652,7 @@ def vectorize(signature=None, **kwargs):
       await R.evalRVoid("base::options(device = function(...) grDevices::pdf(file = NULL, ...))");
       port.postMessage({ t: "ready", ms: Math.round(performance.now() - t0) });
     })();
-    chain.catch((err) => port.postMessage({ t: "failed", text: String(err?.message ?? err) }));
+    chain.catch((err) => trapped(err) ? fatal(null, err) : port.postMessage({ t: "failed", text: String(err?.message ?? err) }));
     const rFiles = {
       reset: () => R.evalRVoid(`base::local({
         setwd("/")
@@ -1668,11 +1677,15 @@ def vectorize(signature=None, **kwargs):
             as.vector(rbind(n, ifelse(info$isdir, "dir", "file"), as.character(info$size)))
           }
         }, envir = base::list2env(base::list(dir = dir), parent = base::baseenv()))`, { env: { dir: p } });
+        let broken = false;
         try {
           const rows = await result.toArray(), entries = [];
           for (let i = 0; i < rows.length; i += 3) entries.push([rows[i], rows[i + 1], Number(rows[i + 2])]);
           return entries;
-        } finally { await R.destroy(result); }
+        } catch (e) {
+          broken = trapped(e);
+          throw e;
+        } finally { if (!broken) await R.destroy(result); }
       },
     };
     async function run(id, code, seed) {
@@ -1721,8 +1734,8 @@ def vectorize(signature=None, **kwargs):
           if (dead !== null) return;
           if (msg.op === "complete") {
             const reply = { t: "complete", id: msg.id };
-            try { [reply.prefix, reply.matches, reply.common] = await completeR(R, msg.line); } catch (e) { if (trapped(e)) return fatal(null, e); /* unavailable */ }
-            port.postMessage(reply);
+            try { [reply.prefix, reply.matches, reply.common] = await completeR(R, msg.line, fatal); } catch (e) { if (trapped(e)) return fatal(null, e); /* unavailable */ }
+            if (dead === null) port.postMessage(reply);
             return;
           }
           if (msg.op === "forget") {
@@ -1745,7 +1758,7 @@ def vectorize(signature=None, **kwargs):
           if (dead !== null) return;
           port.postMessage({ t: "done", id: msg.id, ms: Math.round(performance.now() - s), error: end.error, shown: false, changes: end.changes });
         });
-        chain.catch(() => {});
+        chain.catch((e) => { if (trapped(e)) fatal(msg.op === "complete" ? null : msg.id, e); });
       },
       interrupt(upTo) {
         through = Math.max(through, upTo);

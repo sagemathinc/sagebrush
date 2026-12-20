@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 
 // PermutationGroup.cayley_graph against native Sage 10.10 (black box,
-// @sagebrush-astra's cases): S_1 to S_4 with the default generators, right
+// the correctness review's cases): S_1 to S_4 with the default generators, right
 // and left, simple or not; explicit generators, connecting_set, the empty
 // list, the identity (Sage's error), duplicates, a subgroup, inverses, and
 // list and tuple input. test/cayley_oracle.json holds Sage's output.

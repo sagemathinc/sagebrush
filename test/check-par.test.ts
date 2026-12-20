@@ -45,7 +45,7 @@ const BYPASSES: [string, string][] = [
   ["an imported spawn", "use std::thread::spawn;"],
   ["std::thread in a std group import", "use std::{sync::Mutex, thread};"],
   ["a cfg(test) module without a reviewed entry", "#[cfg(test)]\nmod tests {\n    fn t() { std::thread::spawn(|| ()); }\n}"],
-  // daybreak2's CENSUS-C2CI-4 and astra2's CORR-C2CI-4
+  // the hardening review's CENSUS-C2CI-4 and the correctness review's CORR-C2CI-4
   ["a grouped self alias of std::thread", "use std::thread::{self as t};\npub fn f() { t::spawn(|| ()).join().unwrap(); }"],
   ["a multiline grouped import and a direct spawn", "use std::thread::{\n    spawn,\n};\npub fn f() { spawn(|| ()).join().unwrap(); }"],
   ["a multiline grouped std import of thread", "use std::{\n    sync::Mutex,\n    thread as th,\n};\npub fn f() { th::scope(|_| ()); }"],

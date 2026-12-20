@@ -1,4 +1,4 @@
-# astra3's sweep A15-A21 (and A29, A30: CPython's Counter): Counter's equality,
+# the correctness review's sweep A15-A21 (and A29, A30: CPython's Counter): Counter's equality,
 # most_common and in-place operators, deque's index arguments, sequence
 # repetition and list *= through __index__, itertools.repeat's count;
 # compared with CPython by test/collections-fixes.test.ts
@@ -79,7 +79,7 @@ a = M([1]); a *= 3; print(a)
 a = [1]; b = a; a *= 2; print(a, b is a, [].__imul__(2))
 
 # list *= n: an index-sized integer, refused past it before anything is
-# made; empty lists and n below 1 at once (daybreak2's LIMIT-COL-1)
+# made; empty lists and n below 1 at once (the hardening review's LIMIT-COL-1)
 class Huge:
     def __index__(self):
         return 10**100
@@ -118,7 +118,7 @@ for label, f in [('str * huge', lambda: 'ab' * 10**100), ('bytes * huge', lambda
     print(label, rep(f))
 
 
-# astra's HOLD on 72be72fe: the count converted before the list is read
+# the correctness review's HOLD on 72be72fe: the count converted before the list is read
 # (CORR-72B-1); the right operand's __rmul__ before list's in-place
 # repeat (CORR-72B-2); no repeat for a subtype whose __mul__ declines, and
 # no second call of it (CORR-72B-3); index-sized counts for custom
@@ -261,7 +261,7 @@ for label, f in [('imul -2**63-1', lambda: neg_imul(Neg())), ('imul -2**63', lam
 
 # Multiplication of each kind of sequence, by each kind of count, as
 # CPython's dispatch: the numeric methods, then the sequence's repeat
-# (astra's CORR-72B-2 and CORR-72B-3)
+# (the correctness review's CORR-72B-2 and CORR-72B-3)
 mlog = []
 class I2:
     def __index__(self):
@@ -387,7 +387,7 @@ for label, f in [('list.__mul__ float', lambda: [1].__mul__(1.5)), ('list.__rmul
 
 # A builtin's own descriptor reassigned in a class body (`__mul__ =
 # list.__mul__`) keeps the sequence repeat, the right operand's __rmul__
-# first (astra's CORR-57F-1); repeat()'s argument errors in CPython's order
+# first (the correctness review's CORR-57F-1); repeat()'s argument errors in CPython's order
 from itertools import repeat
 
 events = []
@@ -491,7 +491,7 @@ print(show(lambda: b'ab' * 2**62), show(lambda: bytearray(b'ab') * 2**62))
 
 # Repeat lengths near Py_ssize_t, the count exact (sys.maxsize is not
 # 2**63): MemoryError or OverflowError as CPython's, before anything is
-# made (daybreak2's LIMIT-51B-2)
+# made (the hardening review's LIMIT-51B-2)
 import sys
 
 
@@ -527,7 +527,7 @@ for n in [M, M // 2, M // 2 + 1, M // 3, M // 3 + 1, 2**53, 2**53 + 1]:
 print(lshow(lambda: b'' * M), lshow(lambda: '' * M), lshow(lambda: [] * M), lshow(lambda: limul(bytearray(), M)))
 
 
-# (daybreak2's LIMIT-51B-1)
+# (the hardening review's LIMIT-51B-1)
 import binascii
 
 # bytearray *= n while its buffer is exported (binascii.b2a_base64 holds it

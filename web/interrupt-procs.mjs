@@ -23,7 +23,7 @@ export function procTable() {
 // 40657095581); #267's first heads, without that fallback, found no target at all (ci 40663773904, 40668173843).
 // One validated snapshot for the selection: { t: pid -> { ppid, pgid, start, comm }, errors }.  A process gone
 // between the listing and its read (ENOENT, ESRCH) is a race and left out; any other read failure, or a malformed
-// stat line, is an error, so a node that couldn't be read is never taken for no node (daybreak2's r3 review).
+// stat line, is an error, so a node that couldn't be read is never taken for no node (the hardening review's r3 review).
 // (read, list: the /proc readers, replaced in the tests)
 export function procSnapshot(read = (p) => readFileSync(`/proc/${p}/stat`, "utf8"), list = () => readdirSync("/proc")) {
   const t = new Map(), errors = [];
@@ -199,7 +199,7 @@ export function killTree(root, known) {
 // what survived a kill (the cleanup check)
 export const survivors = (pids) => { const t = procTable(); return pids.filter((q) => t.has(q)); };
 
-// The one lifecycle registry (astra CORR-168-1): every session the harness starts, the matrix's,
+// The one lifecycle registry (the correctness review CORR-168-1): every session the harness starts, the matrix's,
 // the signal trials' (web/interrupt-signals.mjs) and the browser's Chrome, is tracked here from its
 // spawn until its cleanup is verified, and killed, tree and all, if the harness itself is stopped
 // (SIGTERM, SIGINT, SIGHUP) or exits.  onStop(fn): run before such an exit (the matrix writes its

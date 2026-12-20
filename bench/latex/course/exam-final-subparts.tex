@@ -1,0 +1,71 @@
+\documentclass[addpoints,12pt]{exam}
+\usepackage{amsmath,amssymb}
+
+\title{Linear Algebra --- Final Examination}
+\date{Three hours}
+
+\pagestyle{head}
+\runningheadrule
+\firstpageheader{}{}{}
+\runningheader{Final Examination}{}{Page \thepage}
+
+\boxedpoints
+\pointsinrightmargin
+
+\begin{document}
+\maketitle
+
+\begin{center}
+\addpoints
+\combinedgradetable[h][questions]
+\end{center}
+
+\section*{Part A: short answers}
+
+\begin{questions}
+
+\question Let $A = \begin{pmatrix} 2 & 1 \\ 1 & 2 \end{pmatrix}$.
+\begin{parts}
+\part[3] Find the eigenvalues of $A$.
+\part[4] For each eigenvalue, find an eigenvector.
+\part Use your answers to diagonalize $A$:
+  \begin{subparts}
+  \subpart[2] write down $P$ and $D$ with $A = PDP^{-1}$;
+  \subpart[2] compute $A^{10}$.
+  \end{subparts}
+\end{parts}
+
+\question[6] Decide whether each set is a subspace of $\mathbb{R}^3$. Justify briefly.
+\begin{parts}
+\part $\{(x,y,z) : x + y + z = 0\}$
+\part $\{(x,y,z) : x + y + z = 1\}$
+\part $\{(x,y,z) : xyz = 0\}$
+\end{parts}
+
+\end{questions}
+
+\section*{Part B: longer problems}
+
+\begin{questions}
+\setcounter{question}{2}
+
+\question[10] Prove that eigenvectors for distinct eigenvalues are linearly independent.
+\makeemptybox{2.5in}
+
+\question Let $T\colon V\to V$ be linear with $T^2 = T$.
+\begin{parts}
+\part[4] Show that $V = \ker T \oplus \operatorname{im} T$.
+\part[4] What are the possible eigenvalues of $T$?
+  \begin{subparts}
+  \subpart[1] Give an example with both values occurring.
+  \subpart[1] Give an example with only one.
+  \end{subparts}
+\end{parts}
+
+\end{questions}
+
+\vfill
+\begin{center}
+\textit{End of examination. Total: \numpoints\ points.}
+\end{center}
+\end{document}

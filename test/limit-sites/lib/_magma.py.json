@@ -453,6 +453,16 @@
   "owner": "Magma compatibility/runtime memory",
   "reason": "cat into a polynomial ring: count new polynomials against the collection bound before expanding ranges or coercing entries"
  },
+ "lib/_magma.py :: _check_map_codomain :: raise MagmaError(\"a map into a maximal order is not supported yet\", where) #0": {
+  "class": "coverage",
+  "owner": "Magma compatibility",
+  "reason": "Maps into maximal orders require order elements, which Magma mode does not support."
+ },
+ "lib/_magma.py :: _check_map_domain :: raise MagmaError(\"application of a map on a maximal order is not supported yet\", where) #0": {
+  "class": "coverage",
+  "owner": "Magma compatibility",
+  "reason": "Maps on maximal orders require order elements, which Magma mode does not support."
+ },
  "lib/_magma.py :: _collect :: _COLLECT_MAX of them, before the collection is built (HARD-FCC-1).\"\"\" #0": {
   "class": "1+2",
   "owner": "Magma compatibility/runtime memory",
