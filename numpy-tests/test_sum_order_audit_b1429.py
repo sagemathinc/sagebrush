@@ -621,3 +621,24 @@ for name, mk in C64.items():
         cast = order == "A" and name in ("col", "row")
         show(f"r5 complex64 ufuncs {name} order {order}", lambda: [c64_cmp(f(mk(), o(mk()), order=order) if order else f(mk(), o(mk())))
             for k, o in OTHERS.items() if not (cast and k in ("c128", "c128arr", "f32arr")) for f in (np.equal, np.not_equal)])
+
+
+def reduction_warnings():
+    a = np.full((4, 8193), 1.e308)
+    with warnings.catch_warnings(record=True) as seen:
+        warnings.simplefilter("always")
+        with np.errstate(over="warn"):
+            np.sum(a, axis=1)
+            np.sum(a.T, axis=0)
+    return [str(w.message) for w in seen]
+
+
+# Both arithmetic paths on the same view, and the string ufunc's object fallback.
+from fractions import Fraction
+view = np.arange(6).reshape(2, 3).T
+show("one warning per reduction", reduction_warnings)
+show("buffer no copy", lambda: np.asarray(memoryview(bytearray(4)), dtype=f32, copy=False, order="K"))
+show("reflected fraction", lambda: (Fraction(1, 2) - view).tolist())
+show("compare fraction", lambda: (view > Fraction(1, 2)).tolist())
+show("operator layouts", lambda: ((5 - view).strides, (view >= 2).strides, np.add(view, 3, order="C").strides))
+show("string maximum", lambda: np.maximum(np.array(["a", "c"]), np.array(["b", "b"], dtype=object)).tolist())
