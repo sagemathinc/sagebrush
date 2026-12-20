@@ -51,3 +51,59 @@ print(z.n(12), z.n().parent())
 a,b = ZZ['a,b'].gens()
 for f,g in [(4*a,3*a+2*b), (b^3,3*a+2*b), (-5*a,3*a), (2*a^2,2*a+3*b)]:
     print(f//g, f%g, f.quo_rem(g))
+# Coercion back to the Gaussian field and explicit conversion to SR.
+print(I.parent()(I), I == I.parent().gen(), I in I.parent(), SR(I).parent() == SR)
+d, n, s = A.gen(), T.gen(), S.gen()
+print([((f+g).parent() == A, (g+f).parent() == A, (f*g).parent() == A, (f.gcd(g)).parent() == A,
+       (f//g).parent() == A, (f%g).parent() == A, (f/g).parent() == A.fraction_field())
+      for f,g in [(n,d),(d,n)]])
+print((s/d).parent() == A.fraction_field(), (d/s).parent() == A.fraction_field(),
+      (s+n).parent() == T, (n*s).parent() == T, (s/n).parent() == T.fraction_field())
+print([P((w^2-1)/(w-1)-w) for P in (A,B)], B((w^2-1)/(2*w-2)-w/2))
+E = GF(4,'a')
+print(A(E['w']([1,1])))
+for P,c in [(B,E(1)), (A,E.gen())]:
+    try:
+        print(P(E['w']([c,1])))
+    except TypeError as exc:
+        print(type(exc).__name__, str(exc))
+print(QQ[sqrt(2)]['w'](w+sqrt(2)), I.parent()['w'](w+I))
+print(QQ[sqrt(2)]['w']((2+sqrt(2))*w+3*sqrt(2)))
+for F in [RR,CC,RDF,CDF,GF(7),K,Qp(5)]:
+    P = PolynomialRing(F,'w',sparse=True)
+    print(P == F['w'], P.is_sparse(), (P.gen()^2+1).parent() == P)
+U = PolynomialRing(GF(7),'w',implementation='NTL')
+print(U, U == GF(7)['w'], U.gen() == GF(7)['w'].gen())
+try:
+    print(PolynomialRing(RR,'w',implementation='NTL'))
+except ValueError as exc:
+    print(type(exc).__name__, str(exc))
+print([CC(1,2).n(prec=20,digits=k).prec() for k in [4,20]])
+a,b = QQ['a,b'].gens()
+print((a+b).subs(matrix([[0]])))
+for F in [Zmod(6),GF(7)]:
+    t = polygen(F,'t')
+    try:
+        print(t/t.parent()(0))
+    except Exception as exc:
+        print(type(exc).__name__, str(exc))
+print((B.gen()^2+1).subs(matrix([[0]])), (t^2+1).subs(matrix([[2]])))
+print(RealField(16)(1/3) == 1/3, 1/3 == RealField(16)(1/3))
+# Sparse floor division treats a divisor outside the parent as a scalar.
+print(s.quo_rem(d), (3*s+1)//A(2))
+for F in [ZZ,QQ,GF(7),K]:
+    p = PolynomialRing(F,'w',sparse=True).gen()
+    try:
+        print(p//F['w'].gen())
+    except TypeError as exc:
+        print(type(exc).__name__, str(exc))
+try:
+    print((3*s+1)//S(2))
+except ArithmeticError as exc:
+    print(type(exc).__name__, str(exc))
+q = PolynomialRing(QQ,'w',sparse=True).gen()
+for f,g in [(q,n),(n,q)]:
+    try:
+        print(f+g)
+    except TypeError as exc:
+        print(type(exc).__name__)

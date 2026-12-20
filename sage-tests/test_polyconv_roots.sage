@@ -38,3 +38,28 @@ H = RealField(120)
 p = H['v']([-H(1)-H(2)^(-76),0,1])
 print(p.roots()[1][0].exact_rational())
 print(p.roots()[1][0] == H(p.change_ring(RealField(240)).roots()[1][0]))
+# The common real part is exactly halfway between two 10-bit numbers.
+z = polygen(CC,'z')
+pair = ((z-1025-CC(0,1))^2+2).roots(ComplexField(10))
+print(pair, [(r.real().exact_rational(),r.imag().exact_rational()) for r,m in pair])
+for bits in [8,53,60]:
+    for mode in ['RNDU','RNDD','RNDZ']:
+        F = RealField(bits,rnd=mode)
+        r = (3*polygen(F)-1).roots()[0][0]
+        y = (polygen(RR)^2-3).roots(F)[0][0]
+        print(r.parent() == F, y.parent() == F, r.prec(), r.parent().rounding_mode(), r.exact_rational(), y.exact_rational())
+print((polygen(RealField(62))^2-3).roots()[1][0].exact_rational())
+print([(3*polygen(RealField(p))-1).roots()[0][0].exact_rational() for p in [63,64,127]])
+for F,G in [(RR,QQ),(CC,QQ),(RDF,RDF),(CDF,CDF),(RDF,CC),(RR,CDF)]:
+    try:
+        print(F['t'](0).roots(G))
+    except Exception as exc:
+        print(type(exc).__name__, str(exc))
+# A tie even at the intermediate word precision, on either axis.
+C = ComplexField(200)
+z = polygen(C, 'z')
+h = 1+2^(-64)
+for f in [(z-C(h,1))^2+2, (z-C(1,h))^2-2]:
+    print([(r.real().exact_rational(),r.imag().exact_rational()) for r in f.roots(ComplexField(64),multiplicities=False)])
+F = RealField(8,rnd="RNDU")
+print((3*polygen(F)-F(1)).roots()[0][0].parent() == F)

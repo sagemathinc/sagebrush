@@ -24,6 +24,11 @@
   "owner": "polynomials over inexact fields",
   "reason": "Sage's coercion refusal (TypeError) for polynomials over an inexact field with another ring or a Python complex, in Sage's text; refuses nothing for size"
  },
+ "lib/_sage_rpoly.py :: PolynomialInexact.roots :: raise NotImplementedError(\"root finding for this polynomial not implemented\") #0": {
+  "class": "coverage",
+  "owner": "polynomials over inexact fields",
+  "reason": "Sage 10.10 refuses roots of the zero polynomial over an inexact field with an exact target."
+ },
  "lib/_sage_rpoly.py :: PolynomialInexact.roots :: raise NotImplementedError(\"roots in %s are not available in sagebrush yet\" % R) #0": {
   "class": "coverage",
   "owner": "polynomials over inexact fields",

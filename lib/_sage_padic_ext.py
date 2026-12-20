@@ -1387,7 +1387,7 @@ def _scalar_base(B, o):
 _PRINGS = {}
 
 
-def PolynomialRing_padic(base, name="x"):
+def PolynomialRing_padic(base, name="x", sparse=False):
     """The univariate polynomial ring over Qp or Zp (K[] and
     PolynomialRing(K, 'x')): arithmetic, printing, evaluation and
     coefficients, enough to define extensions; factoring, roots and gcds
@@ -1400,25 +1400,37 @@ def PolynomialRing_padic(base, name="x"):
         sage: x^2 + 19, (x + 1)*(x - 1)
         ((1 + O(19^5))*x^2 + 19 + O(19^6), (1 + O(19^5))*x^2 + O(19^5)*x + 18 + 18*19 + 18*19^2 + 18*19^3 + 18*19^4 + O(19^5))
     """
-    key = (base, name)
+    key = (base, name, sparse)
     if key not in _PRINGS:
-        _PRINGS[key] = PolynomialRing_padic_(base, name)
+        _PRINGS[key] = PolynomialRing_padic_(base, name, sparse)
     return _PRINGS[key]
 
 
 class PolynomialRing_padic_:
-    def __init__(self, base, name):
+    def __init__(self, base, name, sparse=False):
         self._base, self._name = base, name
+        self._sparse = sparse
+
+    def is_sparse(self):
+        """Whether this parent was requested as sparse.
+
+        EXAMPLES::
+
+            sage: PolynomialRing(Qp(5), 'v', sparse=True).is_sparse()
+            True
+        """
+        return self._sparse
 
     def __repr__(self):
-        return "Univariate Polynomial Ring in %s over %r" % (self._name, self._base)
+        prefix = "Sparse " if self._sparse else ""
+        return "%sUnivariate Polynomial Ring in %s over %r" % (prefix, self._name, self._base)
 
     def _latex_(self):
         from _sage_poly import _latex_variable_name
         return "%s[%s]" % (self._base._latex_(), _latex_variable_name(self._name))
 
     def __hash__(self):
-        return hash(("padicpoly", self._base, self._name))
+        return hash(("padicpoly", self._base, self._name, self._sparse))
 
     def __eq__(self, o):
         return self is o
@@ -1663,10 +1675,10 @@ class Polynomial_padic:
                 return self, o
             if S._name != R._name or S._base.prime() != R._base.prime():
                 raise TypeError("unsupported operand parent(s): '%r' and '%r'" % (R, S))
-            T = PolynomialRing_padic(_pushout_base(R._base, S._base), R._name)
+            T = PolynomialRing_padic(_pushout_base(R._base, S._base), R._name, R._sparse and S._sparse)
             return T(self), T(o)
         try:
-            T = PolynomialRing_padic(_scalar_base(R._base, o), R._name)
+            T = PolynomialRing_padic(_scalar_base(R._base, o), R._name, R._sparse)
             return T(self), T(o)
         except (TypeError, ValueError):
             return None
@@ -1734,7 +1746,7 @@ class Polynomial_padic:
             raise NotImplementedError("division of polynomials over p-adic rings is not available in sagebrush yet")
         B = _scalar_base(self._R._base, o).fraction_field()
         c = B(o)
-        T = PolynomialRing_padic(B, self._R._name)
+        T = PolynomialRing_padic(B, self._R._name, self._R._sparse)
         return Polynomial_padic(T, [None if a is None else B(a) / c for a in self._c])
 
     def __pow__(self, n):

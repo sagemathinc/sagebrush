@@ -3179,6 +3179,9 @@ class _SymbolicRing:
             sage: SR(3/4), SR(pi)
             (3/4, pi)
         """
+        if v is I:
+            # The distinguished I has its own parent. SR(I) is symbolic.
+            return Expression(I._s)
         try:
             return _expr(v)
         except TypeError:

@@ -217,10 +217,12 @@ class FractionFieldElement:
     __slots__ = ("_num", "_den")
 
     def __init__(self, num, den, reduce=True):
-        if not den:
-            raise ZeroDivisionError("fraction field element division by zero")
         if not _base_is_domain(num.parent().base_ring()):
             raise TypeError("self must be an integral domain")
+        if not den:
+            if type(num).__name__ == "Polynomial_ff":
+                raise ZeroDivisionError("fraction has denominator 0")
+            raise ZeroDivisionError("fraction field element division by zero")
         if reduce and _over_zz(num.parent()):
             # as Sage over ZZ: the gcd (its content included, its leading
             # coefficient positive) cancelled and a denominator -1 moved up,

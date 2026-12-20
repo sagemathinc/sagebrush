@@ -320,7 +320,25 @@ class NumberField_absolute(_ParentMethods):
             c = x[0]
             # (from another field, through QQ: Sage's message names the rational)
             return c if c._K is self else self(c._rational_())
+        if isinstance(x, _sa()._Expr) and not x.variables():
+            return self._from_expression(x)
         return self._element_class(self, [_real_to_q(x)] + [_F(0)] * (self._n - 1))
+
+    def _from_expression(self, x):
+        """Evaluate exact expressions in the chosen embedding only."""
+        if x._s == getattr(self, "_generator_expr", None):
+            return self.gen()
+        op = x._op()[0]
+        if op == "complex" and self._uf == (1, 0, 1) and self._emb in ("1*I", "-1*I"):
+            y = x.imag().pyobject()
+            return self([x.real().pyobject(), y if self._emb == "1*I" else -y])
+        if op in ("add", "mul"):
+            result = self(0 if op == "add" else 1)
+            for term in x.operands():
+                a = self._from_expression(term)
+                result = result + a if op == "add" else result * a
+            return result
+        return self(x.pyobject())
 
     def has_coerce_map_from(self, S):
         """Whether there is a canonical map from S: the field itself, ZZ and QQ
@@ -401,6 +419,8 @@ class NumberField_absolute(_ParentMethods):
         return hash((self._uf, self._name, getattr(self, "_emb", None), getattr(self, "_cyclotomic_order", None)))
 
     def __contains__(self, x):
+        if x is _sa().I:
+            return self is x.parent()
         return isinstance(x, NumberFieldElement) and x._K is self
 
     def _latex_(self):
@@ -1279,6 +1299,8 @@ class NumberFieldElement:
     def __hash__(self):
         if all(x == 0 for x in self._c[1:]):
             return hash(self._c[0])
+        if self._c == [0, 1] and self._K._uf == (1, 0, 1) and self._K._emb == "1*I":
+            return hash(_sa().I)
         return hash(tuple(self._c))
 
     def __eq__(self, other):

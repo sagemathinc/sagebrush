@@ -1848,7 +1848,8 @@ class MPolynomial:
         """
         R = self._ring
         vals = list(R.gens())
-        if fixed:
+        from _sage_poly import _zero_matrix
+        if fixed and not _zero_matrix(fixed):
             if not hasattr(fixed, "items"):
                 raise TypeError("keys do not match self's parent")
             for k, v in fixed.items():

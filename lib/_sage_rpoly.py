@@ -84,7 +84,7 @@ def _meet_scalar(B, s):
     if d and not c and sc and not sd:
         # (RDF[t] with an element of CC is over CC)
         return _field(False, True, p)
-    return _field(d, cplx, p)
+    return B if cplx == c else _field(d, cplx, p)
 
 
 _SAGE_CLASSES = ("sage.rings.polynomial.polynomial_real_mpfr_dense.PolynomialRealDense", "PolynomialRing_field_with_category.element_class",
@@ -301,7 +301,7 @@ def _nonzero(c):
 _RINGS = {}
 
 
-def PolynomialRing_inexact(base, name):
+def PolynomialRing_inexact(base, name, sparse=False):
     """The polynomial ring over an inexact field in one variable, cached as Sage's.
 
     EXAMPLES::
@@ -311,10 +311,10 @@ def PolynomialRing_inexact(base, name):
         sage: RDF['t'] is PolynomialRing(RDF, 't')
         True
     """
-    key = (id(base), name)
+    key = (id(base), name, sparse)
     R = _RINGS.get(key)
     if R is None:
-        R = _RINGS[key] = PolynomialRingInexact(base, name)
+        R = _RINGS[key] = PolynomialRingInexact(base, name, sparse)
     return R
 
 
@@ -327,13 +327,25 @@ class PolynomialRingInexact:
         (Univariate Polynomial Ring in z over Complex Double Field, \\Bold{R}[t], \\Bold{C}[y_{2}])
     """
 
-    def __init__(self, base, name):
+    def __init__(self, base, name, sparse=False):
         self._base = base
         self._name = name
         self._complex = _info(base)[1]
+        self._sparse = sparse
+
+    def is_sparse(self):
+        """Whether this parent was requested as sparse.
+
+        EXAMPLES::
+
+            sage: PolynomialRing(RR, 'v', sparse=True).is_sparse()
+            True
+        """
+        return self._sparse
 
     def __repr__(self):
-        return "Univariate Polynomial Ring in %s over %r" % (self._name, self._base)
+        prefix = "Sparse " if self._sparse else ""
+        return "%sUnivariate Polynomial Ring in %s over %r" % (prefix, self._name, self._base)
 
     def _latex_(self):
         from _sage_poly import _latex_variable_name
@@ -343,7 +355,7 @@ class PolynomialRingInexact:
         return other is self
 
     def __hash__(self):
-        return hash((self._name, repr(self._base)))
+        return hash((self._name, repr(self._base), self._sparse))
 
     def base_ring(self):
         """The field of coefficients.
@@ -365,7 +377,7 @@ class PolynomialRingInexact:
             sage: RR['t'].change_ring(CDF)
             Univariate Polynomial Ring in t over Complex Double Field
         """
-        return _sa().PolynomialRing(R, self._name)
+        return _sa().PolynomialRing(R, self._name, sparse=self._sparse)
 
     def variable_name(self):
         """The name of the variable.
@@ -765,7 +777,7 @@ class PolynomialInexact:
     # ---- arithmetic
     def _ring_over(self, B):
         R = self._ring
-        return R if B is R._base else PolynomialRing_inexact(B, R._name)
+        return R if B is R._base else PolynomialRing_inexact(B, R._name, R._sparse)
 
     def _in(self, R):
         return self if R is self._ring else PolynomialInexact(R, [_conv(R._base, c) for c in self._c])
@@ -781,6 +793,8 @@ class PolynomialInexact:
             if other._ring._name != R._name:
                 self._refuse_parents(other, rev, sym)
             S = self._ring_over(_meet_rings(other._ring._base, R._base) if rev else _meet_rings(R._base, other._ring._base))
+            if S._sparse and not other._ring._sparse:
+                S = PolynomialRing_inexact(S._base, S._name)
             a, b = self._in(S), other._in(S)
             return (b, a) if rev else (a, b)
         if hasattr(other, "_c") and hasattr(other, "_ring") and hasattr(other, "variable_name") and type(other).__name__ == "Polynomial":
@@ -1081,7 +1095,11 @@ class PolynomialInexact:
         sa = _sa()
         base = self.base_ring()
         R = base if ring is None else ring
-        if not self and is_inexact_field(R):
+        if not self:
+            if not is_inexact_field(R):
+                raise NotImplementedError("root finding for this polynomial not implemented")
+            if _info(base)[0]:
+                return []
             from _sage_numfun import PariError
             raise PariError("zero polynomial in roots")
         if R is sa.QQ:
@@ -1181,7 +1199,7 @@ class PolynomialInexact:
             sage: (1.5*t^2 + 1).change_ring(QQ), (1.5*t^2 + 1/3).change_ring(RDF)
             (3/2*t^2 + 1, 1.5*t^2 + 0.3333333333333333)
         """
-        P = _sa().PolynomialRing(R, self._ring._name)
+        P = self._ring.change_ring(R)
         return P([R(c) for c in self._c])
 
     def truncate(self, n):
