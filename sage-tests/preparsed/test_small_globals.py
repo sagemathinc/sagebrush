@@ -106,3 +106,7 @@ for space in (K, F):
     error(lambda: space.basis()[:].__setitem__(_sage_const_0 , [_sage_const_1 , _sage_const_2 , _sage_const_3 ]))
 print(Sequence([x, I, RR(_sage_const_1 )]), Sequence([RR(_sage_const_1 ), I, x]), Sequence([RR(_sage_const_1 ), -I]).universe())
 print(N(log2 - log(_sage_const_2 )), N(log(_sage_const_2 ) - log2, _sage_const_120 ))
+
+# log2 is a distinct constant whose value is exactly log(2): relations prove it.
+print(bool(log2 == log(_sage_const_2 )), bool(log(_sage_const_2 ) == log2), bool(log2 != log(_sage_const_2 )), bool(log2 < log(_sage_const_3 )), bool(log2 > _sage_const_0 ))
+print(bool(_sage_const_2 *log2 == log(_sage_const_4 )), bool(log2 + x == x + log(_sage_const_2 )), bool(log2 == pi), bool(log2**_sage_const_2  == log(_sage_const_2 )**_sage_const_2 ))

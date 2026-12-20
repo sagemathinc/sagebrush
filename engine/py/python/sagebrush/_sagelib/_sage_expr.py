@@ -1212,6 +1212,13 @@ class Expression:
         if op[0].startswith("rel:"):
             kind = _relop(op[0][4:])
             a, b = Expression(op[1]), Expression(op[2])
+            if _LOG2_TOKEN.search(a._s) or _LOG2_TOKEN.search(b._s):
+                # log2 is a distinct constant node (it keeps its name through
+                # subs and diff) whose value is exactly log(2): decide the
+                # relation on log(2), as Sage proves log2 == log(2)
+                two = log(2)
+                a, b = a.subs({log2: two}), b.subs({log2: two})
+                return bool(_RELATIONS[kind](a, b))
             inf = _infinite_relation(kind, a, b)
             if inf is not None:
                 return inf
@@ -6343,6 +6350,11 @@ I = Expression(_call("const", "I")[0])
 oo = infinity = Infinity = Expression("c+")
 euler_gamma = Expression("cg")
 log2 = Expression("cl")
+# (the log2 constant node in an expression's encoding, for Expression.__bool__)
+_LOG2_TOKEN = _re.compile(r"(?<![A-Za-z0-9:])cl(?![A-Za-z0-9])")
+import operator as _operator
+_RELATIONS = {"==": _operator.eq, "!=": _operator.ne, "<": _operator.lt,
+              "<=": _operator.le, ">": _operator.gt, ">=": _operator.ge}
 x = Expression(_sym_s("x"))
 
 

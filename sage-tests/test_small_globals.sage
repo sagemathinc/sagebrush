@@ -105,3 +105,7 @@ for space in (K, F):
     error(lambda: space.basis()[:].__setitem__(0, [1, 2, 3]))
 print(Sequence([x, I, RR(1)]), Sequence([RR(1), I, x]), Sequence([RR(1), -I]).universe())
 print(N(log2 - log(2)), N(log(2) - log2, 120))
+
+# log2 is a distinct constant whose value is exactly log(2): relations prove it.
+print(bool(log2 == log(2)), bool(log(2) == log2), bool(log2 != log(2)), bool(log2 < log(3)), bool(log2 > 0))
+print(bool(2*log2 == log(4)), bool(log2 + x == x + log(2)), bool(log2 == pi), bool(log2^2 == log(2)^2))
