@@ -78,6 +78,19 @@ try {
     return [v.record[i], v.editor.cells[i]].every((c) => c.code === code && c.n === String(n) && c.outputs[0]?.text === text) &&
       e.source.join("") === code && e.execution_count === n && e.outputs[0]?.text.join("") === text;
   }
+  for (const kind of ["editOther", "runOther", "rerunAway"]) {
+    const v = r.late[kind], again = kind === "rerunAway";
+    const other = kind === "editOther" ? [v.record, v.editor.cells].every((cs) => cs[1].code === "4+4") &&
+      v.exported[1].source.join("") === "4+4" : again || kept(v, 1, "3+3", 9, "[1] 6\n");
+    check(v.held.n === "8" && v.held.outputs[0]?.text === "[1] 2\n" && !v.copy && other &&
+      kept(v, 0, "x <- x + 1; x", again ? 9 : 8, again ? "[1] 3\n" : "[1] 2\n"),
+      `${kind}: leaving during a late save preserves both cells in the original notebook`, v);
+  }
+  const assignment = r.late.editAssignment;
+  check([assignment.immediate, assignment.editor.states].every((s) => s[1] === "stale") &&
+    kept(assignment, 1, "x", 2, "[1] 1\n"), "editAssignment: the executed assignment invalidates x even after an edit", assignment);
+  check([assignment.immediate, assignment.editor.states].every((s) => ["stale", "not run"].includes(s[0])) &&
+    assignment.record[0].code === "x <- 3", "editAssignment: the unexecuted edit cannot be current", assignment);
   for (const kind of ["leaveTwice", "committing", "stay"]) {
     const v = r.late[kind];
     check(!v.copy && !v.writes?.includes("8") && v.before === "ok" && v.editor.states[0] === "ok" && !v.editor.parked &&

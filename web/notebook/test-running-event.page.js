@@ -32,7 +32,8 @@ window.run = async () => {
     late[action] = await leftDuringRunAll(w, (id, doc) => new W.IdbStore(w.main, id, doc), action);
   for (const action of pendingEdits)
     late[action + "MissedTag"] = await leftDuringRunAll(w, (id, doc) => new W.IdbStore(w.main, id, doc), action, true);
-  for (const action of ["leaveTwice", "stay", "committing", "queuedEdit", "downstream", "move", "insertAway", "recover", "retry", "discard", "editDone", "modeDone"])
+  for (const action of ["leaveTwice", "stay", "committing", "queuedEdit", "downstream", "editAssignment",
+    "editOther", "runOther", "rerunAway", "move", "insertAway", "recover", "retry", "discard", "editDone", "modeDone"])
     late[action] = await completeRun((id, doc) => new W.IdbStore(w.main, id, doc), action);
   await w.activateJournal();
   const hdb = await W.openHistoryDb();
@@ -550,13 +551,19 @@ async function lateCell(w, action) {
 async function completeRun(make, action) {
   const id = crypto.randomUUID(), root = document.body.appendChild(document.createElement("div"));
   const rerun = ["leaveTwice", "stay", "committing"].includes(action);
-  const queued = action === "queuedEdit", downstream = action === "downstream", python = action === "parkPython";
+  const departure = ["editOther", "runOther", "rerunAway"].includes(action);
+  const editAssignment = action === "editAssignment", downstream = action === "downstream" || editAssignment;
+  const queued = action === "queuedEdit", python = action === "parkPython";
   const reactive = ["unnumbered", "oldCount", "parkPython", "move", "insertAway"].includes(action);
   const mode = downstream ? "gnur" : python ? "python" : "r";
   const code = rerun ? "x <- x + 1; x" : queued ? 'stop("boom")' : downstream ? "x <- 1" : python ? "print(2)" : "1+1";
   const cells = [{ id: "a", code }];
   if (action === "oldCount") cells[0].n = "7";
   if (queued) cells.push({ id: "b", code: "42", n: "6", outputs: [{ output_type: "stream", name: "stdout", text: "[1] 42\n" }] });
+  if (departure) {
+    cells[0].code = "x <- 1";
+    cells.push({ id: "b", code: "3+3" });
+  }
   if (downstream) cells.push({ id: "b", code: "x" });
   const a = make(id, { name: "A", mode, seed: "0".repeat(64), cells });
   let sent = Promise.withResolvers();
@@ -597,12 +604,19 @@ async function completeRun(make, action) {
     await runCell(0);
     await runCell(1, "[1] 1\n");
     nb.setInput(nb.cells()[0], "x <- 2");
-  } else nb.setExecCount(7);
+  } else {
+    if (departure) {
+      await runCell(0);
+      nb.setInput(nb.cells()[0], "x <- x + 1; x");
+    }
+    nb.setExecCount(7);
+  }
   const next = sent.promise, run = reactive || queued ? nb.runAll() : nb.run(nb.cells()[0]);
   const first = await next;
   if (queued) nb.setInput(nb.cells()[1], "43");
   const live = action === "editDone" || action === "modeDone";
-  if (live) {
+  if (editAssignment) nb.setInput(nb.cells()[0], "x <- 3");
+  else if (live) {
     first.out("[1] 2\n");
     if (action === "editDone") nb.setInput(nb.cells()[0], "2+2");
     else nb.setMode("python");
@@ -613,12 +627,12 @@ async function completeRun(make, action) {
     await nb.saved();
   }
   const gate = Promise.withResolvers(), held = Promise.withResolvers();
-  if (rerun || downstream || ["unnumbered", "oldCount", "move"].includes(action)) await reopen();
+  if (departure || rerun || action === "downstream" || ["unnumbered", "oldCount", "move"].includes(action)) await reopen();
   const discard = action === "discard", retry = action === "retry";
-  if (rerun || discard) {
+  if (departure || rerun || discard) {
     const writer = discard ? a : nb.store, method = discard || action === "leaveTwice" ? "updateExisting" : "save";
     const write = writer[method].bind(writer);
-    writer[method] = async (...args) => { held.resolve(); await gate.promise; return write(...args); };
+    writer[method] = async (...args) => { held.resolve(args[0]); await gate.promise; return write(...args); };
   }
   if (action === "leaveTwice") {
     const save = nb.store.save.bind(nb.store);
@@ -649,6 +663,29 @@ async function completeRun(make, action) {
   first.done(101, queued ? { error: true } : {});
   if (queued) (await second.promise).skipped();
   await run;
+  if (editAssignment) {
+    out.immediate = nb.graph().map((c) => c.state);
+    await leave();
+  }
+  if (departure) {
+    // Hold the write after the revision check. A directly displayed result needs a flush.
+    nb.flush();
+    out.held = (await held.promise).cells[0];
+    if (action === "rerunAway") {
+      const next = sent.promise, again = nb.run(nb.cells()[0]), sink = await next;
+      await leave();
+      gate.resolve();
+      await nb.saved();
+      sink.out("[1] 3\n");
+      sink.done(101, {});
+      await again;
+    } else {
+      if (action === "editOther") nb.setInput(nb.cells()[1], "4+4");
+      else await runCell(1, "[1] 6\n");
+      await leave();
+      gate.resolve();
+    }
+  }
   if (rerun) {
     // A direct live completion has no parked write to wait for.
     if (k.parked?.has("a")) await held.promise;
