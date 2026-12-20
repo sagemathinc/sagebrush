@@ -9,7 +9,7 @@ notebook and save to .svg files.
 import math
 from _graphics import _raw_float
 from _graphics import (InlineFigure as _InlineFigure, Panel, Line, Points, Polygon, Rects, Text, Arrow, render_svg, render_frame,
-                       render_animation, adaptive_sample, show as _show, save_svg, save_figure, describe_svg)
+                       render_animation, adaptive_sample, show as _show, save_svg, save_figure, TAB10, describe_svg)
 
 __all__ = ["Graphics", "plot", "parametric_plot", "polar_plot", "list_plot", "line", "line2d",
            "point", "points", "point2d", "text", "polygon", "polygon2d", "circle", "disk",
