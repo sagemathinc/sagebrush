@@ -802,7 +802,7 @@ export class Machine extends CoreMachine {
         const name = this.readArgString();
         // Beamer's theorem counter steps in the renderer. Pass additions as deltas, not stale totals.
         if (name === "theorem" && this.getS("sb:cls") === "beamer" && this.counterReg(name) < 0) {
-          this.pushList(this.readArgRaw());
+          this.pushList(this.readArgRaw().concat(this.csTok("relax")));
           this.mark({ k: "ctr", name, v: this.scanInt(), add: nm === "addtocounter" });
           return;
         }

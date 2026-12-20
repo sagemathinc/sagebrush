@@ -75,6 +75,13 @@ const html = (r) => r.chunks.join("");
   check(combined.includes('data-steps="3"') && combined.includes('class="bblock block ov" data-ov="2-" data-ovm="uncover"') &&
     combined.includes('Lemma (Key)</div><div class="bblock-body ov" data-ov="3" data-ovm="alert"') && combined.includes(">Later<"), "combined reveal and alert", combined);
   check(solo.includes('data-steps="2"') && solo.includes('class="bblock block"') && solo.includes('class="bblock-body ov" data-ov="2-" data-ovm="alert"'), "alert alone never hides the lemma", solo);
+  // pdfLaTeX: two steps; each lemma appears and is highlighted on the same step (every + in one specification is one step)
+  const rel = html(deck("", frame("\\begin{lemma}<+-| alert@+>First\\end{lemma}\\begin{lemma}<+-| alert@+>Second\\end{lemma}")));
+  check(rel.includes('data-steps="2"') && rel.includes('data-ov="1-" data-ovm="uncover"') && rel.includes('data-ov="1" data-ovm="alert"') &&
+    rel.includes('data-ov="2-" data-ovm="uncover"') && rel.includes('data-ov="2" data-ovm="alert"'), "relative reveal and alert share one step", rel);
+  // pdfLaTeX: "2026 Results" kept, and the lemma after \setcounter{theorem}{3} is 4
+  const digits = html(deck("", frame("\\setcounter{theorem}{3}2026 Results\\begin{lemma}\\label{x}Second\\end{lemma}Ref: \\ref{x}.")));
+  check(digits.replace(/<[^>]+>/g, "").includes("2026 Results") && digits.replace(/<[^>]+>/g, "").includes("Ref: 4."), "theorem counter value ends before following digits", digits);
   // Exercise the presenter's actual step changes in both directions.
   const active = new Set();
   const el = { classList: { toggle: (name, on) => on ? active.add(name) : active.delete(name) },

@@ -118,15 +118,16 @@ export function install(proto, CMDS, deps) {
     // An alert can be the only action, or independent of visibility (<2-| alert@3>).
     overlaySpec(k, t) {
       const [show, alert] = t.split(/\|\s*alert@/), act = /^\s*([a-z]+)@/i.exec(show)?.[1];
-      const spec = this.ovNorm(show);
-      return [k, spec, act, alert ? this.ovNorm(alert) : act === "alert" ? spec : null];
+      // Every "+" in one specification is the same step: the counter advances once for the whole of it.
+      const once = {}, spec = this.ovNorm(show, once);
+      return [k, spec, act, alert ? this.ovNorm(alert, once) : act === "alert" ? spec : null];
     },
-    ovNorm(t) {
+    ovNorm(t, once) {
       const ov = this.ov;
       const parts = [];
       for (let p of String(t).replace(/\s+/g, "").replace(/^[a-z]+@/i, "").split(",")) {
         // (+ and . : the frame's counter, + advancing it first; +(d) and .(d) offset it)
-        p = p.replace(/([+.])(?:\((-?\d+)\))?/g, (_, c, d) => { if (c === "+") ov.plus++; return String(Math.max(1, Math.max(1, ov.plus) + (d ? +d : 0))); });
+        p = p.replace(/([+.])(?:\((-?\d+)\))?/g, (_, c, d) => { if (c === "+" && !once?.done) { ov.plus++; if (once) once.done = true; } return String(Math.max(1, Math.max(1, ov.plus) + (d ? +d : 0))); });
         const m = /^(\d*)(?:(-)(\d*))?$/.exec(p);
         if (!m || (!m[1] && !m[3])) continue;
         const a = m[1] ? Math.min(+m[1], OV_STEPS_MAX) : 1, z = m[2] ? (m[3] ? Math.min(+m[3], OV_STEPS_MAX) : null) : a;
