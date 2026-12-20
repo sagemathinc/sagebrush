@@ -345,12 +345,17 @@ class Graphics(_InlineFigure):
         if cb is not None:
             # (matrix_plot's colorbar=True: the colormap from vmin to vmax in
             # its own axes at the right, as pyplot's colorbar places it)
-            import numpy as np
+            from sage_plot_fields import _matrix_rgba, _numpy
             from _graphics import Image, image_rgba, png_url
             cmap, lo, hi = cb
             if not hi > lo:
                 lo, hi = lo - 0.5, hi + 0.5
-            px = image_rgba(np.linspace(hi, lo, 256).reshape(256, 1), cmap, lo, hi)
+            np = _numpy()
+            if np is None:
+                step = (lo - hi) / 255
+                px = _matrix_rgba([[hi + i * step] for i in range(255)] + [[lo]], cmap, lo, hi)
+            else:
+                px = image_rgba(np.linspace(hi, lo, 256).reshape(256, 1), cmap, lo, hi)
             bar = Panel([Image(png_url(px), 0.0, 1.0, lo, hi, first_row_y=hi, what="colorbar")],
                         xmin=0.0, xmax=1.0, ymin=lo, ymax=hi, margins=0, xticks=[], yaxis_side="right", frame=True)
             return render_svg([(panel, (0, 0, 0.82, 1)), (bar, (0.85, 0.05, 0.04, 0.9))], w, h)
