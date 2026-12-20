@@ -99,7 +99,8 @@ export class Machine extends CoreMachine {
     super(Object.assign({}, opts, { known: ALL_KNOWN }));
     this.extKnown = (name) => !!EXT_KNOWN && EXT_KNOWN(name);
     // (a counter the renderer numbers itself: its value here is stale, so \arabic of it is left for the renderer, said)
-    this.rendererCounts = (name) => RENDER_OWNED.has(name) && !SECTIONS.has(name);
+    // (and a counter reset within one of them, \newcounter{ex}[enumi]: the renderer's resets never reach it here)
+    this.rendererCounts = (name) => (RENDER_OWNED.has(name) && !SECTIONS.has(name)) || this.resetByRenderer(name);
     this.ev = []; this.nev = 0; this.deadline = Date.now() + TIME_LIMIT_MS; this.posFrontier = -1;
     this.installDemoPrimitives();
   }
