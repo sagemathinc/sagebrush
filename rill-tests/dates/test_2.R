@@ -34,3 +34,13 @@ duplicated(x)
 unique(x)
 duplicated(y)
 unique(y)
+#-- date-match-edges
+match(as.Date("2024-01-01"), "2024-01-03", nomatch = 0L, incomparables = c("2024-01-01", "2024-01-02"))
+match(as.Date(784351576777), character(0), nomatch = -1L)
+character(0) %in% as.Date(784351576777)
+as.Date(784351576777) %in% character(0)
+d <- as.Date(0) + 0i
+match(d, d)
+d %in% d
+match(d, "1970-01-01")
+match(as.Date(c(0, NA)), "1970-01-01", incomparables = c(NA, "x"))

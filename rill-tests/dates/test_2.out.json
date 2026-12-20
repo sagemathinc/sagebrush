@@ -29,6 +29,12 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] FALSE FALSE FALSE  TRUE  TRUE\n[1] \"1970-01-01\" \"1970-01-02\" NA          \n[1] FALSE FALSE FALSE FALSE  TRUE\n[1] \"1970-01-02\" \"0\"          \"1\"          NA          \n"
+  },
+  {
+   "id": "date-match-edges",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0\n[1] -1\nlogical(0)\n[1] FALSE\n[1] 1\n[1] TRUE\n[1] 1\n[1]  1 NA\n"
   }
  ],
  "file": "rill-tests/dates/test_2.R",

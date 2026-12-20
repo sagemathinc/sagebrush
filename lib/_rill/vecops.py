@@ -546,15 +546,24 @@ def _incomparable_keys(inc, t):
     raise NotSupported("incomparables of a higher type than x (%s for %s)" % (inc.type, t))
 
 
-def _labels(v):
-    """Before choosing a common type, match and %in% use factor labels and Date text on either side."""
+def _labels(v, dates=True):
+    """Before choosing a common type, match and %in% use factor labels and Date text on either side. With an empty
+    operand nothing is compared, so no Date text is made (match(as.Date(1e12), character(0)) is nomatch, R 4.5.3)."""
     from .factors import is_factor, labels_of
     if is_factor(v):
         return RVector("character", labels_of(v))
-    if has_class(v, "Date"):
+    if dates and has_class(v, "Date"):
         from .dates import text_of
+        if v.type == "complex" and all(e is None or e.imag == 0 for e in v.data):
+            # (as.Date(0) + 0i matches its own text, R 4.5.3: match(d, "1970-01-01") is 1)
+            v = RVector("double", [None if e is None else e.real for e in v.data], v.attrs)
         return RVector("character", text_of(v))
     return v
+
+
+def _both_labels(x, table):
+    dates = len(x.data) > 0 and len(table.data) > 0
+    return _labels(x, dates), _labels(table, dates)
 
 
 def _label_reserve(*vs):
@@ -568,7 +577,7 @@ def _label_reserve(*vs):
 def match(sess, call, args):
     x, table = _vec(_arg(args, "x"), "match"), _vec(_arg(args, "table", NULL), "match")
     with _label_reserve(x, table):
-        return _match(sess, call, args, _labels(x), _labels(table))
+        return _match(sess, call, args, *_both_labels(x, table))
 
 
 def _match(sess, call, args, x, table):
@@ -592,10 +601,13 @@ def _match(sess, call, args, x, table):
             # match(NaN, c(NA, NaN), incomparables = c(NA, NaN)) is 2 but with c(NaN, NA) is NA; refused there only.
             # An element that isn't one of them matches as usual, and a single incomparable is exact, in a sweep of
             # 8,000 cases. duplicated() and unique() exclude every one of them, in any order, as here)
-            if len(bad) > 1 and any(_key(e, t) in bad for e in xs):
+            # (an excluded element with no match in the table is nomatch whatever the order, so only one that the
+            # table holds is refused: match(as.Date(0), "1970-01-03", incomparables = c("1970-01-01", "x")) is NA)
+            pos = list(_match_positions(x, table))
+            if len(bad) > 1 and any(_key(e, t) in bad and p is not None for e, p in zip(xs, pos)):
                 raise NotSupported("match() of a value among two or more incomparables")
             return RVector("integer", [nm if _key(e, t) in bad or p is None else p
-                                       for e, p in zip(xs, _match_positions(x, table))])
+                                       for e, p in zip(xs, pos)])
     with _match_reserve(x, table, "integer"):
         return RVector("integer", [p if p is not None else nm for p in _match_positions(x, table)])
 
@@ -603,7 +615,7 @@ def _match(sess, call, args, x, table):
 def in_(sess, call, args):
     x, table = _vec(args[0][1], "%in%"), _vec(args[1][1], "%in%")
     with _label_reserve(x, table):
-        return _in(_labels(x), _labels(table))
+        return _in(*_both_labels(x, table))
 
 
 def _in(x, table):
