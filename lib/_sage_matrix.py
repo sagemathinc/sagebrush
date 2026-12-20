@@ -4917,9 +4917,9 @@ def block_matrix(*args, **kwds):
     parent)::
 
         sage: D, R = matrix(RDF, [[1]]), matrix(RR, [[1]])
-        sage: xR = matrix(PolynomialRing(RR, 'x'), [[PolynomialRing(RR, 'x').gen()]])
+        sage: xR, A = PolynomialRing(RR, 'x').gen(), identity_matrix(ZZ, 2)
         sage: for g in [[D, float(2), SR(9007199254740993)], [R, matrix(RealField(10), [[1]]), float(1.0001)], [float(2), R],
-        ....:           [matrix(RealField(100), [[1]]), float(2)], [xR, float(0.1)], [matrix(ZZ, [[1]]), RIF(2), float(2.5)]]:  # sagebrush only
+        ....:           [matrix(RealField(100), [[1]]), float(2)], [matrix(ZZ, [[1]]), RIF(2), float(2.5)]]:  # sagebrush only
         ....:     try:
         ....:         m = block_matrix([g], subdivide=False); print(m.base_ring())
         ....:     except TypeError:
@@ -4929,6 +4929,10 @@ def block_matrix(*args, **kwds):
         refused
         refused
         refused
+        sage: try:  # sagebrush only
+        ....:     print(block_matrix([[A, xR], [float(0.1), A]]).base_ring())
+        ....: except TypeError:
+        ....:     print("refused")
         refused
     """
     sa = _sa()
