@@ -1,6 +1,6 @@
 // ci: web-browser/notebook order=190
 // The notebook page's package set is a barrier before its first run
-// (web/index.html notebookPkgset, web/notebook/worker-kernel.js; astra's
+// (web/index.html notebookPkgset, web/notebook/worker-kernel.js; the correctness review's
 // CORR-PR68-3), in headless Chromium against web/dist (web/serve.py) behind a
 // proxy that serves optional/hello's sets and holds pkgset/latest.json until
 // told:

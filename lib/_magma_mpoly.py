@@ -265,7 +265,7 @@ class _MMPoly(_MMValue):
         if any(g._d.keys() != factors[0][0]._d.keys() for g, e in factors):
             _refuse("Factorization", "ordering factors with different monomials")
         factors.sort(key=lambda t: t[0].coefficients())
-        out = MSeq((MTuple([_MMPoly(self.R, g), e]) for g, e in factors), _MPairUniverse(self.R))
+        out = MSeq((MTuple([_MMPoly(self.R, g), e]) for g, e in factors), _MPairUniverse((self.R, _ZZ)))
         return _m._multi([out, _qelt(self.p.lc())], show=1)
 
 

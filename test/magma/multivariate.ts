@@ -327,6 +327,26 @@ true
 `);
 });
 
+test("polynomial tuple coordinates lift constants independently, including after Remove", () => {
+  const out = session(`K:=GF(5); Q<a,b>:=PolynomialRing(K,2);
+A:=[<1,6>]; B:=[<1/2,a>]; T:=A cat B;
+print Parent(T[1][1]) eq Rationals(), Parent(T[1][2]) eq Q, T[1][2]+1;
+U:=[<K!2,a,1>] cat [<1,K!2,1/2>];
+print Parent(U[2][1]) eq K, Parent(U[2][2]) eq Q, Parent(U[1][3]) eq Rationals();
+Remove(~B,1); T:=B cat A; print Parent(T[1][2]) eq Q, T[1][2]+1;
+V:=[<1,6>,<1/2,a>]; print Parent(V[1][2]) eq Q, V[1][2]+1;
+`);
+  assert.equal(out, "true true 2\ntrue true true\ntrue 2\ntrue 2\n");
+});
+
+test("tuple concatenation admits polynomial constants before expansion", () => {
+  const out = session(`R:=PolynomialRing(Rationals(),6000);
+S:=[<0,R.1>]; S cat:= [<i,1>: i in [1..800]]; #S; "after";
+`, ["--max-old-space-size=128"]);
+  assert.match(out, /A multivariate polynomial computation needs/);
+  assert.match(out, /\n1\nafter\n$/);
+});
+
 test("multivariate generator sequences fit a 128 MiB heap", () => {
   const out = session(`R:=PolynomialRing(Rationals(),6000); S:=[R.i : i in [1..6000]]; #S; "after";
 S[6000] eq R.6000; S[1] eq R.6000;
