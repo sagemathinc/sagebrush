@@ -37,7 +37,7 @@ test("the scoped parity check: tsc 7 agrees with every kind in the changed censu
   const got = r.unresolved.map((u: any) => `${u.key} ${u.kind59} ${u.tsc7}`).sort();
   assert.deepEqual(got, want, "the changed files' sites tsc 7 can't finish are exactly their reviewed parity entries (add, rekey or drop them in test/arraybuffer-sites.json)");
   // (each in-scope entry's reason is the reviewed one, as the full check requires)
-  for (const [k, v] of entries as [string, any][]) assert.ok(P.PARITY_REASONS[v.tsc7] && v.reason === P.PARITY_REASONS[v.tsc7], k);
+  for (const [k, v] of entries as [string, any][]) assert.ok(P.PARITY_REASONS[v.tsc7] && v.reason === P.parityReason(k, v.tsc7), k);
 });
 
 test("scopedFiles: every TypeScript or JavaScript source, git's quoted names decoded; declaration files, blank lines, comments, CRLF and duplicates dropped", () => {
