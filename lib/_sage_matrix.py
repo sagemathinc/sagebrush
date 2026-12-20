@@ -1769,7 +1769,7 @@ class Matrix:
             )
         """
         F = _scalar_field(other)
-        if F is not None and getattr(F, "_is_generic_field", False) and self._base in (_sa().ZZ, _sa().QQ):
+        if F is not None and _ffmat()._nf_base(F) and self._base in (_sa().ZZ, _sa().QQ):
             L, other = self._scalar_lift(other)
             return other / L
         if not _is_scalar(other):
