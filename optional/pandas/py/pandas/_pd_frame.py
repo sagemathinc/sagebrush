@@ -497,7 +497,8 @@ class DataFrame(object):
                 data = data.reshape((len(data), 1))
             if data.ndim != 2:
                 raise ValueError("Must pass 2-d input. shape=%r" % (tuple(data.shape),))
-            if str(data.dtype) not in ("int64", "float64", "float32", "bool"):
+            # (every numeric dtype of the subset, the smaller integers included, as a Series of one takes them)
+            if str(data.dtype) not in INTS + FLOATS + ("bool",):
                 raise _unsupported("DataFrame of an array of dtype %s" % data.dtype)
             n, m = data.shape
             cols = [column_from(data[:, j].copy(), want) for j in range(m)]

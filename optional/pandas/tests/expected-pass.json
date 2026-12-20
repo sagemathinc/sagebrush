@@ -50,6 +50,7 @@
   "test_float32.py",
   "test_frame_arith.py",
   "test_frame_columns_only.py",
+  "test_frame_small_int_arrays.py",
   "test_get_dummies.py",
   "test_getitem.py",
   "test_groupby.py",
