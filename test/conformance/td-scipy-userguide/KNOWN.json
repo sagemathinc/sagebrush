@@ -62,18 +62,6 @@
         "warnings": []
       }
     },
-    "optimize-assignment": {
-      "reason": "Missing scipy.optimize.linear_sum_assignment.",
-      "observed": {
-        "error": {
-          "class": "ImportError",
-          "message": "cannot import name 'linear_sum_assignment' from 'scipy.optimize': scipy.optimize.linear_sum_assignment is not in Sagebrush yet (to find what is: sagebrush --search linear_sum_assignment --mode python, or the search box)",
-          "phase": "setup"
-        },
-        "id": "optimize-assignment",
-        "warnings": []
-      }
-    },
     "interpolate-akima-outlier": {
       "reason": "scipy.interpolate.Akima1DInterpolator is not in Sagebrush yet.",
       "observed": {

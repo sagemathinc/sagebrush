@@ -6,6 +6,7 @@
   "test_odeint.py",
   "test_odeint_lsoda.py",
   "test_optimize.py",
+  "test_optimize_assignment.py",
   "test_optimize_lbfgsb.py",
   "test_optimize_lbfgsb_memory.py",
   "test_optimize_memory.py",
