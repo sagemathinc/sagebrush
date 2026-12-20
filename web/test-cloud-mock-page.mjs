@@ -1,0 +1,57 @@
+// ci: web-browser/notebook order=157
+// `?cloud=mock` on the built page (DEV; web/cloud-volume/mock-demo.ts through the lazy sagebrush-cloud.js chunk): the
+// mock Cloud's volumes drawn in the Files panel, though the chunk is built apart from the page (the locations registry
+// is one per page). Without ?cloud=mock, no Cloud node. The built page, served by web/serve.py, in headless Chrome.
+// Run after `bun web/build.ts`:
+//   CHROME=google-chrome node web/test-cloud-mock-page.mjs
+import { spawn } from "node:child_process";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { startServe } from "./test-port.mjs";
+import { browser } from "./agents/a14-cases.mjs";
+
+const here = dirname(fileURLToPath(import.meta.url));
+let failures = 0;
+const ok = (c, msg, detail) => { console.log((c ? "ok   " : "FAIL ") + msg + (!c && detail !== undefined ? "  " + JSON.stringify(detail).slice(0, 600) : "")); if (!c) failures++; };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+let server;
+const port = await startServe(() => (server = spawn("python3", [join(here, "serve.py"), "0"], { stdio: ["ignore", "pipe", "pipe"] }))).port;
+const site = `http://127.0.0.1:${port}`;
+const B = await browser();
+try {
+  const P = await B.tab();
+  const load = async (url) => { await P.send("Page.navigate", { url }); await sleep(300); await P.until(`document.readyState === 'complete'`, 60000); };
+  const appReady = () => P.until(`!!document.querySelector('#nbname') && !!document.querySelector('#filebtn') && document.querySelectorAll('#cells .cell').length > 0`, 60000);
+  const showFiles = () => P.ev(`(document.querySelector('#wssidebar')?.hidden && document.querySelector('#wsfilesbtn').click(), true)`);
+  const nodes = () => P.ev(`[...document.querySelectorAll('#wssidebar .floc')].map((x) => x.textContent)`);
+  const waitFor = async (expr, ms = 15000) => { for (const t = Date.now(); Date.now() - t < ms; await sleep(200)) if (await P.ev(expr)) return true; return false; };
+
+  // (the page as always: no Cloud node)
+  await load(`${site}/`);
+  await appReady();
+  await showFiles();
+  await waitFor(`document.querySelectorAll('#wssidebar .frow').length > 0`);
+  await sleep(500);
+  ok((await nodes()).length === 0, "without ?cloud=mock: no Cloud node", await nodes());
+
+  // (?cloud=mock: the chunk registers the demo's volumes; the page's panel draws them)
+  await load(`${site}/?cloud=mock`);
+  await appReady();
+  await showFiles();
+  const drawn = await waitFor(`document.querySelectorAll('#wssidebar .lrow[data-location="cloud:mock-research"]').length === 3`);
+  ok(drawn && JSON.stringify(await nodes()) === JSON.stringify(["Cloud (mock): Research", "Cloud (mock): Locked"]), "?cloud=mock: both volumes drawn in the Files panel", await nodes());
+  const rows = await P.ev(`[...document.querySelectorAll('#wssidebar .lrow[data-location="cloud:mock-research"]')].map((r) => r.querySelector('.n').textContent)`);
+  ok(JSON.stringify(rows) === JSON.stringify(["data/", "papers/", "README.txt"]), "the research volume's top folder", rows);
+  ok(await P.ev(`[...document.querySelectorAll('#wssidebar .fempty')].some((x) => x.textContent === "Cloud (mock): Locked: this device can't open it yet")`), "the locked volume: said, never empty");
+  await P.ev(`(document.querySelector('#wssidebar .ltrash[data-location="cloud:mock-research"]').click(), true)`);
+  ok(await waitFor(`[...document.querySelectorAll('#wssidebar .lrow[data-trash]')].map((r) => r.querySelector('.n').textContent).join() === "notes.txt"`), "its Trash opens in place: what went there");
+  ok(P.errors.length === 0, "no page errors", P.errors);
+} catch (e) {
+  ok(false, "the test ran to its end: " + (e?.stack ?? e));
+} finally {
+  await B.close();
+  server.kill();
+}
+console.log(failures ? `${failures} FAILED` : "all passed");
+process.exit(failures ? 1 : 0);
