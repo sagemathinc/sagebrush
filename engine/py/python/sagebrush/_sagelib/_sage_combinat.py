@@ -796,11 +796,13 @@ def _integer_lists(n, minp, maxp, lo, hi, slope, floor=(), ceiling=(),
         return
 
     def options(remaining, top, depth):
-        slots = hi - depth
-        if slots <= 0:
+        # With no length bound, nonnegative vectors may be extended
+        # by arbitrarily many zeros before the next positive entry.
+        slots = None if hi is None else hi - depth
+        if slots is not None and slots <= 0:
             return iter(())
         top = min(top, remaining - minp * max(0, lo - depth - 1))
-        bottom = max(minp, remaining - maxp * (slots - 1))
+        bottom = minp if slots is None else max(minp, remaining - maxp * (slots - 1))
         if depth < len(floor):
             bottom = max(bottom, floor[depth])
         if depth < len(ceiling):
@@ -2403,9 +2405,6 @@ class Permutations(_FiniteFamily, metaclass=_ParentType):
         if self._kind is _MultisetPermutation:
             if i < 0:
                 raise ValueError("r must be between 0 and %s inclusive" % (self.cardinality() - 1))
-            if not hasattr(i, "__index__"):
-                raise TypeError("rank must be an integer")
-            i = i.__index__()
         elif self._kind is _MultisetArrangement:
             if self._k != len(self._m):
                 return super().unrank(i)
@@ -2422,9 +2421,16 @@ class Permutations(_FiniteFamily, metaclass=_ParentType):
             # arrangements. Skip whole blocks in the same order as rank.
             reps, left = self._rank_groups()
             count = int(self.cardinality())
-            if i >= count:
-                if self._k is None:
+            if self._k is None:
+                # Sage checks an out-of-range Python float against the
+                # upper bound, but rejects a Sage real literal as an index.
+                index = hasattr(i, "__index__")
+                if (index or type(i) is float) and i >= count:
                     raise ValueError("r must be between 0 and %s inclusive" % (count - 1))
+                if not index:
+                    raise TypeError("rank must be an integer")
+                i = i.__index__()
+            elif i >= count:
                 raise ValueError("the rank must be in the range from 0 to %s" % (count - 1))
             result = []
             for n in range(len(self._m), 0, -1):

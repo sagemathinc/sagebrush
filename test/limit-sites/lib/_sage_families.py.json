@@ -1,5 +1,5 @@
 {
- "lib/_sage_families.py :: IntegerListsLex.__contains__ :: and all(self._min <= v <= self._max for v in a) #0": {
+ "lib/_sage_families.py :: IntegerListsLex.__contains__ :: and all(v >= self._min and (self._max is None or v <= self._max) for v in a) #0": {
   "class": "none",
   "owner": "Sage kernel",
   "reason": "Part, slope and length constraints define the integer lists requested by the caller."
@@ -9,7 +9,7 @@
   "owner": "Sage kernel",
   "reason": "Part, slope and length constraints define the integer lists requested by the caller."
  },
- "lib/_sage_families.py :: IntegerListsLex.__init__ :: elif max_length is not None: #0": {
+ "lib/_sage_families.py :: IntegerListsLex.__init__ :: max_length = length #0": {
   "class": "none",
   "owner": "Sage kernel",
   "reason": "Part, slope and length constraints define the integer lists requested by the caller."
@@ -19,12 +19,12 @@
   "owner": "Sage kernel",
   "reason": "Part, slope and length constraints define the integer lists requested by the caller."
  },
- "lib/_sage_families.py :: IntegerListsLex.__init__ :: self._hi = _int(max_length) #0": {
+ "lib/_sage_families.py :: IntegerListsLex.__init__ :: self._hi = None if max_length is None else _int(max_length) #0": {
   "class": "none",
   "owner": "Sage kernel",
   "reason": "Part, slope and length constraints define the integer lists requested by the caller."
  },
- "lib/_sage_families.py :: IntegerListsLex.__init__ :: self._max = self._n if max_part is None else _int(max_part) #0": {
+ "lib/_sage_families.py :: IntegerListsLex.__init__ :: self._max = None if max_part is None else _int(max_part) #0": {
   "class": "none",
   "owner": "Sage kernel",
   "reason": "Part, slope and length constraints define the integer lists requested by the caller."
@@ -34,17 +34,17 @@
   "owner": "Sage kernel",
   "reason": "Part, slope and length constraints define the integer lists requested by the caller."
  },
- "lib/_sage_families.py :: IntegerListsLex._eq_key :: return (IntegerListsLex, self._n, self._min, self._max, self._lo, self._hi, #0": {
-  "class": "none",
-  "owner": "Sage kernel",
-  "reason": "structural equality key of an integer-list family: which parent its elements belong to; it refuses nothing"
- },
- "lib/_sage_families.py :: IntegerListsLex._parts :: yield from _integer_lists(self._n, self._min, self._max, self._lo, #0": {
+ "lib/_sage_families.py :: IntegerListsLex._eq_key :: return (self._n, self._min, self._max, self._lo, self._hi, #0": {
   "class": "none",
   "owner": "Sage kernel",
   "reason": "Part, slope and length constraints define the integer lists requested by the caller."
  },
- "lib/_sage_families.py :: IntegerListsLex.cardinality :: if (self._lo == self._hi and self._max >= self._n and self._slope is None #0": {
+ "lib/_sage_families.py :: IntegerListsLex._parts :: top = self._n if self._max is None else self._max #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "Part, slope and length constraints define the integer lists requested by the caller."
+ },
+ "lib/_sage_families.py :: IntegerListsLex.cardinality :: if (self._lo == self._hi and (self._max is None or self._max >= self._n) #0": {
   "class": "none",
   "owner": "Sage kernel",
   "reason": "Part, slope and length constraints define the integer lists requested by the caller."
