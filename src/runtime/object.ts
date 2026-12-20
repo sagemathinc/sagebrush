@@ -2268,6 +2268,8 @@ function primitiveKey(k: any): any {
     case "object":
       if (k === null) return null;
       if (k instanceof FloatBox) {
+        // Map would collapse separately boxed NaNs into one primitive key.
+        if (Number.isNaN(k.v)) return undefined;
         const v = k.v + 0;
         return Number.isSafeInteger(v) ? v : Number.isFinite(v) ? BigInt(v) : v;
       }

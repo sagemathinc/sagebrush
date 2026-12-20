@@ -6,12 +6,14 @@ import { execFileSync } from "node:child_process";
 // change to that list.
 const run = (src: string) => execFileSync(process.execPath, [__dirname + "/../src/cli.js", "-c", src], { encoding: "utf8" }).trim();
 
-test("every NaN is one object: the shared NaN as CPython's, NaNs computed apart equal inside containers", () => {
+test("parsed NaNs have distinct identities, unboxed arithmetic NaNs still share one", () => {
   // (as CPython's: one NaN object)
   assert.equal(run("import math\nx = float('nan')\nprint([x] == [x], math.nan in [math.nan], x in {x}, sorted([(x, 1), (x, 0)]))"), "True True True [(nan, 0), (nan, 1)]");
-  // (the deviation: NaNs computed apart)
-  assert.equal(run("x, y = float('nan'), float('nan')\nprint(x is y, [x] == [y], len({x, y}), hash(x))"), "True True 1 0");
-  assert.equal(run("d = {float('nan'): 1, float('nan'): 2}\nprint(len(d), d.get(float('nan')))"), "1 2");
+  // (separate conversions, still with a zero hash)
+  assert.equal(run("x, y = float('nan'), float('nan')\nprint(x is y, [x] == [y], len({x, y}), hash(x))"), "False False 2 0");
+  assert.equal(run("d = {float('nan'): 1, float('nan'): 2}\nprint(len(d), d.get(float('nan')))"), "2 None");
+  assert.equal(run("x, y = float(b'nan'), float('-nan')\nprint(len({x, x, y}), y in {x})"), "2 False");
+  assert.equal(run("x = float('inf')\nprint((x-x) is (x-x))"), "True");
 });
 
 test("a lone surrogate is never joined into a pair: NotImplementedError; lone surrogates alone are CPython's", () => {

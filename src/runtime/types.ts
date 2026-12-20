@@ -2318,8 +2318,8 @@ export function floatCall(x: any = 0): any {
   if (typeof x === "string") {
     const v = parseFloatLiteral(x);
     if (v === undefined) raise(T.ValueError, `could not convert string to float: ${repr(x)}`);
-    // (-nan keeps its sign bit, as CPython's)
-    if (v !== v && stripAscii(asciiNumeral(x)).startsWith("-")) return O.floatFromBits(0xfff8000000000000n);
+    // Each parsed NaN has its own identity, even for the canonical bit pattern.
+    if (v !== v) return O.floatFromBits(stripAscii(asciiNumeral(x)).startsWith("-") ? 0xfff8000000000000n : 0x7ff8000000000000n);
     return O.mkfloat(v);
   }
   // (as CPython's PyNumber_Float: an int or float as it is; else __float__,
@@ -2346,7 +2346,7 @@ export function floatCall(x: any = 0): any {
     const text = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.length).toString("latin1");
     const literal = /[^\x00-\x7f]/.test(text) ? undefined : parseFloatLiteral(text);
     if (literal === undefined) raise(T.ValueError, `could not convert string to float: ${repr(x)}`);
-    return O.mkfloat(literal);
+    return literal !== literal ? floatCall(text) : O.mkfloat(literal);
   }
   raise(T.TypeError, `float() argument must be a string or a real number, not '${typeName(x)}'`);
 }

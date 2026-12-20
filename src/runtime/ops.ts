@@ -1469,9 +1469,8 @@ function defaultEq(t: any): boolean {
   return t.$eqDefault;
 }
 // Equality as a JS boolean, with Python's identity shortcut for containers: identity as `is` has it, so a NaN is
-// itself ([x] == [x], math.nan in [math.nan], a shared NaN in tuple ordering, as CPython's). A float is a JS number
-// here, without an identity of its own, so every NaN is one object: two NaNs computed apart are equal inside a
-// container too, where CPython's are not (a documented deviation: design/python-deviations.md).
+// itself ([x] == [x], math.nan in [math.nan], a shared NaN in tuple ordering, as CPython's). Unboxed NaNs
+// still share an identity (design/python-deviations.md).
 export function eqBool(a: any, b: any): boolean {
   if (a === b || (a !== a && b !== b && typeof a === "number" && typeof b === "number")) return true;
   return truth(eq(a, b));
