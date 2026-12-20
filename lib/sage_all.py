@@ -49,6 +49,7 @@ __all__ = [
     "kronecker_symbol", "kronecker", "legendre_symbol", "jacobi_symbol",
     "binomial", "factorial", "fibonacci", "catalan_number",
     # enumerative combinatorics (lib/_sage_combinat.py)
+    "IntegerListsLex", "attrcall",
     "Partition", "Partitions", "Compositions", "Set", "Subsets", "Combinations", "Permutation", "Permutations", "Poset",
     "number_of_partitions", "stirling_number1", "stirling_number2", "bell_number", "tmp_filename", "tmp_dir", "isqrt", "sqrt", "srange", "xsrange", "prod", "continued_fraction",
     "numerator", "denominator", "valuation", "digits", "n", "N", "pi", "e",
@@ -102,6 +103,7 @@ from _sage_expr import (Expression as _Expr, _expr, var, x, pi, e, I, oo, infini
                         desolve_rk4, taylor, limit,
                         lim, solve, expand, simplify,
                         find_root, find_local_minimum, find_local_maximum, latex, _py_number)
+i = I
 
 
 i = I
@@ -5927,7 +5929,49 @@ def save(obj, filename=None, *args, **kwds):
     raise NotImplementedError("save() (Sage's .sobj files) is not available in Sagebrush yet")
 
 
-__all__ += ["load", "attach", "detach", "attached_files", "save"]
+def restore(vars=None):
+    """Restore Sage's default bindings, keeping user-defined names unless
+    explicitly listed. Accept a list or a space- or comma-separated string.
+
+    EXAMPLES::
+
+        sage: i = 7
+        sage: restore('i')
+        sage: i is I
+        True
+    """
+    import sys
+    from _sage_lazy import _restore
+    _restore(sys._getframe(1).f_globals, vars)
+
+
+def reset(vars=None, attached=False):
+    """Restore the given names as with restore(). Without names, also
+    clear user variables and assumptions, optionally detaching files.
+
+    EXAMPLES::
+
+        sage: for i in range(3):
+        ....:     pass
+        sage: reset('i')
+        sage: i
+        I
+    """
+    import sys
+    from _sage_lazy import _restore
+    ns = sys._getframe(1).f_globals
+    if vars is None:
+        keep = {"quit", "exit", "sage_mode", "DIR", "DATA", "base64"}
+        for name in list(ns):
+            if not name.startswith("_") and name not in keep:
+                del ns[name]
+        forget()
+        if attached:
+            _attached.clear()
+    _restore(ns, vars)
+
+
+__all__ += ["load", "attach", "detach", "attached_files", "save", "restore", "reset"]
 
 
 def _install_displayhook():
