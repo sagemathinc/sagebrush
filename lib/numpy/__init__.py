@@ -17,6 +17,7 @@ from _numpy import ndarray, dtype
 from _pyjs_types import stands_for_c as _stands_for_c, c_name as _c_name
 # (ndarray, a C type in NumPy: messages name it by its tp_name, 'numpy.ndarray' object has no attribute ...)
 _c_name(ndarray, "numpy.ndarray")
+_c_name(_np.flatiter, "numpy.flatiter")
 try:
     from _not_yet import missing as _missing
 except ImportError:  # (this file under CPython, loaded by path: the plain AttributeError)
@@ -280,7 +281,7 @@ def _binop(name, rev=False):
     pyop = _PYOPS.get(name)
 
     def f(self, other):
-        if not isinstance(other, (int, float, complex, ndarray, generic)):
+        if not isinstance(other, (int, float, complex, ndarray, generic, _np.flatiter)):
             # (a complex scalar's // and %: NumPy declines them, so Python's TypeError names the scalar's own type,
             # np.complex64(0) // None)
             no_loop = name in _NO_COMPLEX_LOOP and isinstance(self, complex)

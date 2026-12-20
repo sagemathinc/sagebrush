@@ -1,4 +1,5 @@
 """Live flatiter reads and writes against NumPy 2.5.1."""
+import operator
 import sys
 import numpy as np
 
@@ -9,6 +10,8 @@ mask = np.array([True, False, False, True, True, False])
 def sample(layout, dtype, readonly, values):
     if layout == "T":
         a = np.zeros((3, 2), dtype).T
+    elif layout == "reverse":
+        a = np.zeros((2, 3), dtype)[:, ::-1]
     elif layout == "stride":
         a = np.zeros((4, 7), dtype)[::-2, 5::-2]
     else:
@@ -133,3 +136,85 @@ for dtype in ("i8", "?", "U2", "O"):
         print("single", str(f[1]), a.tolist())
     except Exception as e:
         print(type(e).__name__, str(e))
+
+
+# Each comparison sees the whole live iterator, even after next(). Use
+# the mask for assignment before inspecting it to catch scalar fallbacks.
+for layout in ("C", "F", "T", "reverse", "stride"):
+    for dtype, values in (
+        ("i8", [2, 1, 2, 3, 0, 4]),
+        ("f4", [1.5, 2, -1, 4, 1.5, 0]),
+        ("?", [True, False, True, False, False, True]),
+        ("c16", [1+2j, 1+1j, 1+3j, 4, 1+2j, -1j]),
+        ("U3", ["b", "a", "bc", "c", "b", "aa"]),
+        ("O", [2, 1, 2, 3, 0, 4]),
+    ):
+        for op in (operator.eq, operator.ne, operator.lt, operator.le, operator.gt, operator.ge):
+            for kind in ("scalar", "list", "array", "flat"):
+                print(layout, dtype, op.__name__, kind, end=" ")
+                try:
+                    a, alias, f = sample(layout, dtype, False, values)
+                    next(f)
+                    other = values[0]
+                    if kind == "list":
+                        other = values[::-1]
+                    elif kind == "array":
+                        other = np.array(values[::-1], dtype)
+                    elif kind == "flat":
+                        other = alias[:, ::-1].flat
+                        next(other)
+                    m = op(f, other)
+                    a.flat[m] = values[1]
+                    print(m.tolist(), a.tolist(), f.index, other.index if kind == "flat" else None)
+                except Exception as e:
+                    print(type(e).__name__, str(e))
+
+
+try:
+    a = np.array([2, 1, 2, 3])
+    a.flat[a.flat != 2] = 0
+    print("ne", a.tolist())
+    a = np.array([2, 1, 2, 3])
+    a.flat[a.flat == 2] = 9
+    print("eq", a.tolist(), (np.arange(3).flat > 1).tolist())
+    f = np.arange(3).flat
+    print("reflected", (1 < f).tolist(), ([1, 1, 1] < f).tolist(),
+          (np.array([[1], [2]]) < f).tolist(), (f == f).tolist())
+    print("mixed", operator.eq(f, None).tolist(), (f == {}).tolist(), np.equal(f, None).tolist(), (f != [None, 1, 2]).tolist(),
+          (np.array(["a", "b"]) == np.array(["b", "b"]).flat).tolist())
+    print("empty", (np.arange(0).flat >= 0).tolist(), (np.array(2).flat == 2).tolist())
+    print("objects", operator.eq(np.array([1, None, "x"], "O").flat, None).tolist())
+    print("complex", (np.array([0.1+0.1j], "c8").flat == 0.1+0.1j).tolist(),
+          (np.array([complex(0, np.nan)]).flat < 1).tolist())
+except Exception as e:
+    print(type(e).__name__, str(e))
+
+
+try:
+    f = np.arange(4)[::-1].flat
+    f[[2]] = 9
+    print("seek", f.index, f.coords, int(next(f)), f.coords, f[:].tolist(), f.coords)
+    a = np.arange(6)
+    f = a.flat
+    next(f)
+    a.shape = (2, 3)
+    print("shape", int(next(f)), f.coords)
+except Exception as e:
+    print(type(e).__name__, str(e))
+
+
+try:
+    f = np.arange(4).reshape(2, 2).T.flat
+    print("protocol", bool(f), bool(np.arange(0).flat), bool(np.arange(1).flat),
+          2 in f, f.index, repr(f).split(" at ")[0], f.__hash__ is None)
+    print("dtype", f.__array__(np.float32, False).dtype, np.asarray(f, dtype=np.float32).dtype)
+    print("arithmetic", (f + np.int64(2)).tolist(), (np.float64(2) - f).tolist(),
+          (f + np.arange(4)).tolist(), np.add(f, 1).tolist(), f.index)
+    print("divmod", [x.tolist() for x in divmod(f, np.array([1, 2, 3, 4]))])
+    for call in (hash, reversed, lambda f: f + 1, lambda f: np.asarray(f, dtype=float, copy=False)):
+        try:
+            print(call(f))
+        except Exception as e:
+            print(type(e).__name__, str(e))
+except Exception as e:
+    print(type(e).__name__, str(e))

@@ -170,7 +170,9 @@ pass, and CI runs them.
 - **Scalars:** NumPy 2's scalar types (`np.float64(1.5)`, `np.int64`,
   `np.True_`) print and promote as in NumPy.
 - **`.flat`** reads and writes the array in C order, including through
-  transposed and strided views. For a non-C-contiguous array, `np.asarray`
+  transposed and strided views. Comparisons use all current elements in
+  that order without advancing the iterator, so `a.flat[a.flat != 2] = 0`
+  updates the matching elements. For a non-C-contiguous array, `np.asarray`
   of the iterator makes a read-only copy and `flat.copy()` a writable one.
 
 **Not yet:**
