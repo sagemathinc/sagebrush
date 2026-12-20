@@ -254,6 +254,11 @@ check(NAMES.COMMANDS.has("c" + "up") && NAMES.COMMANDS.has("usepackage") && NAME
   check(/EDITION/.test(e1) && !/HREF/.test(e1), "\\usepackage{edition,hyperref}: edition.sty's \\providecommand runs first, and is kept", e1.replace(/<[^>]+>/g, " ").slice(0, 120));
   const e2 = lo("\\usepackage{hyperref,after}\n");
   check(/HREF/.test(e2) && !/AFTER/.test(e2), "\\usepackage{hyperref,after}: hyperref's first", e2.replace(/<[^>]+>/g, " ").slice(0, 120));
+  // (a host whose key is the bare path the core would read too (Codex narrow on #19907): read once, in order)
+  const bfiles = new Map([["edition.sty", "\\ifdefined\\sbhreftest\\def\\edition{Online}\\else\\def\\edition{Print}\\fi"]]);
+  const bare = (l) => new Engine({}).update(d("article", "\\usepackage{" + l + "}\n", "X\\edition Y"), { inputs: { files: bfiles, resolve: (n) => (bfiles.has(n) ? { key: n } : { why: "not found" }), jobname: "main" } }).chunks.join("").replace(/<[^>]+>/g, " ");
+  check(/Print/.test(bare("edition,hyperref")), "a bare key: \\usepackage{edition,hyperref} reads edition.sty once, before hyperref", bare("edition,hyperref").slice(0, 80));
+  check(/Online/.test(bare("hyperref,edition")), "a bare key: \\usepackage{hyperref,edition} after hyperref", bare("hyperref,edition").slice(0, 80));
   const e3 = lo("\\usepackage{sbtestpkg,edition,after}\n");
   check(/EDITION/.test(e3), "a list of two local packages: both read in order", e3.replace(/<[^>]+>/g, " ").slice(0, 120));
 }

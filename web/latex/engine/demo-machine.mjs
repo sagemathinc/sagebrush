@@ -592,7 +592,9 @@ export class Machine extends CoreMachine {
         if (r.key && /\.sty$/i.test(r.key) && this.files.has(r.key)) reads.push(r.key), (keyOf[n] = r.key);
       }
       this.mark({ k: "pkg", names: list, where });
-      this.pushArg(names);
+      // (a package whose file is read here, in order, isn't the core's to read again: with the host's key the same
+      //  path as the core's own (mainDir + name), it would be read twice, the second time after the later packages)
+      this.pushArg(Object.keys(keyOf).length ? names.split(",").filter((x) => !keyOf[x.trim().replace(/^(\.\/)+/, "")]).join(",") : names);
       core.call(this, t);
       // (each package in the line's order: one beside the .tex read first, then its registered commands defined; a later
       //  package's only after an earlier one's file, as LaTeX loads them, \usepackage{edition,hyperref})
