@@ -473,7 +473,16 @@ def _arr(v):
         return np.array([[float(v)]])
     if t is Sparse:
         return _sp.full_arr(v)
+    if isinstance(v, ValueObj):
+        raise _value_refusal(v)
     raise _err("Expected a numeric value, not %s." % class_(v))
+
+
+def _value_refusal(v):
+    """a datetime, duration or calendarDuration where only numbers go: arithmetic, comparisons and the numeric
+    functions on them come next (design/matlab-datetime.md), refused clearly until then"""
+    return _err("Arithmetic, comparisons and numeric functions on %s values are not supported in Sagebrush yet."
+                % class_(v))
 
 
 def _farr(v, name="the operation"):
@@ -498,6 +507,8 @@ def _farr(v, name="the operation"):
         return np.array([[float(v)]])
     if t is Sparse:
         return _farr(_sp.full(v), name)
+    if isinstance(v, ValueObj):
+        raise _value_refusal(v)
     raise _optype(name, v)
 
 
@@ -524,6 +535,8 @@ def _dims(v):
         return (v.m, v.n)
     if isinstance(v, Undef):
         raise _undefined(v.name or "?")
+    if isinstance(v, ValueObj):
+        return v.shape
     return (1, 1)
 
 
@@ -539,6 +552,8 @@ def _numel(v):
         return len(v.a)
     if t is Sparse:
         return v.m * v.n
+    if isinstance(v, ValueObj):
+        return len(v.a)
     return 1
 
 
@@ -1679,6 +1694,8 @@ def _scalar(v, what="value"):
             raise _err("Index exceeds the number of array elements. Index must not exceed 0.")
         x = a.reshape(-1)[0]
         return float(x.real) if a.dtype.kind == "c" else float(x)
+    if isinstance(v, ValueObj):
+        raise _value_refusal(v)
     raise _err("Expected a numeric %s, not %s." % (what, class_(v)))
 
 
@@ -1886,6 +1903,19 @@ class Str:
 
     def __repr__(self):
         return "Str(%r)" % self.s
+
+
+class ValueObj:
+    """A MATLAB value class built into Sagebrush whose whole array is one object (datetime, duration,
+    calendarDuration: lib/_matlab_datetime.py; design/matlab-datetime.md): `shape` (MATLAB's dims) and `a`, a numpy
+    array whose first axis holds the elements in column-major order. The core's type dispatch reaches it through
+    one branch per place, after the fast paths for doubles, so other values never pay for it. A subclass gives:
+    mclass (its class name), _like(items, shape) (a value of the same kind, from a list of elements or an array of
+    them), fill (an element for gaps a growth leaves), convert(v) (another value as this class, for assignment and
+    concatenation: a value of the same kind, or an error as MATLAB's), copy(), blocks() (display), getprop(name) and
+    setprop(name, v) (dot access), and binop(name, other, swapped) for the operators it supports."""
+    __slots__ = ()
+    _value_class = True
 
 
 class StrArr:
@@ -3050,8 +3080,10 @@ def index(obj, args):
         if t is Char:
             return Char(r)
         return _box(r)
-    if t is Cell or t is Struct or t is StrArr or t is HandleArr or t is ObjArr:
+    if t is Cell or t is Struct or t is StrArr or t is HandleArr or t is ObjArr or isinstance(obj, ValueObj):
         pos, out = _positions(obj.shape, args)
+        if isinstance(obj, ValueObj):
+            return obj._like(obj.a[pos.reshape(-1)], out)
         if t is ObjArr:
             # (each selected object a copy, admitted first at its own cost: obj(ones(1, n)), or one large element
             # selected many times, needs more than the array holds)
@@ -3156,6 +3188,8 @@ def fieldname(v):
 
 
 def field_cs(obj, name, ctx=None):
+    if isinstance(obj, ValueObj):
+        return [obj.getprop(name)]
     if type(obj) is Obj:
         return [_cd().get(obj, name, ctx, True)]
     if type(obj) is ObjArr:
@@ -3194,6 +3228,8 @@ def field_cs(obj, name, ctx=None):
 
 
 def field(obj, name):
+    if isinstance(obj, ValueObj):
+        return obj.getprop(name)
     if type(obj) is Obj:
         return _cd().get(obj, name, None, True)
     if type(obj) is ObjArr:
@@ -3359,6 +3395,9 @@ def _asg(cur, path, i, v):
     last = i == len(path) - 1
     if kind == "f" and type(cur) is Obj:
         return _cd().set_member(cur, arg, path, i, v, _CD_CTX[0])
+    if kind == "f" and isinstance(cur, ValueObj):
+        # (a value class's property: t.Format = ..., t.Month = 3; one level deeper, t.Format(1) = ..., through it)
+        return cur.setprop(arg, v if last else _asg(cur.getprop(arg), path, i + 1, v))
     if kind == "f" and type(cur) is ObjArr:
         raise _err("Assigning to %d elements using a simple assignment statement is not supported. Consider using "
                    "comma-separated list assignment." % len(cur.a), "MATLAB:index:expected_one_output_for_assignment")
@@ -3553,9 +3592,11 @@ def _resize(cur, dims, filled=None):
         items = [{f: _empty_double() for f in cur.fields} for _ in range(total)]
     elif t is StrArr:
         items = [None] * total
+    elif isinstance(cur, ValueObj):
+        items = [cur.fill] * total
     else:
         items = [_empty_double() for _ in range(total)]
-    if cur.a:
+    if len(cur.a):
         vecs = [np.arange(x, dtype=np.int64) for x in o]
         pos = _combine(vecs, nw).reshape(-1)
         for k, p in enumerate(pos):
@@ -3698,6 +3739,11 @@ def _assign_paren_any(cur, args, v, brace=False):
         for k, p in enumerate(pos):
             cur.a[int(p)] = vals[0 if nv == 1 else k]
         return _strarr(cur.a, cur.shape)
+    if isinstance(cur, ValueObj):
+        vals = cur.convert(v).a
+        for k, p in enumerate(pos):
+            cur.a[int(p)] = vals[0 if nv == 1 else k]
+        return cur
     raise _err("Unable to perform indexed assignment on a value of type %s." % class_(cur))
 
 
@@ -3753,6 +3799,8 @@ def _empty_like(v):
         return Char("")
     if t is Str or t is StrArr:
         return StrArr([], (0, 0))
+    if isinstance(v, ValueObj):
+        return v._like(v.a[:0], (0, 0))
     if t is np.ndarray:
         return np.zeros((0, 0), dtype=v.dtype)
     if t is bool:
@@ -3891,6 +3939,8 @@ def class_(v):
         return _sp.class_(v)
     if isinstance(v, Undef):
         raise _undefined(v.name)
+    if isinstance(v, ValueObj):
+        return v.mclass
     return t.__name__
 
 # ------------------------------------------------------------------ concatenation
@@ -3966,6 +4016,17 @@ def _cat(vals, dim, narrow=True):
             if r is not None:
                 return r
             break
+        if isinstance(v, ValueObj):
+            # (a value class's concatenation: every part converted to it, as its own conversions allow)
+            parts = [v.convert(x) for x in vals if _numel(x) != 0]
+            if not parts:
+                # (all empty: the value class's own empties keep their sizes, cat(2, NaT(0,1), NaT(0,2)) is 0-by-3;
+                # a 0-by-0 one drops out, as [] does)
+                parts = [x for x in vals if isinstance(x, ValueObj) and tuple(_dims(x)) != (0, 0)]
+                if not parts:
+                    return v._like(v.a[:0], (0, 0))
+            r = _cat_containers(parts, dim, Cell)
+            return v._like(np.array(r.a), r.shape)
     cls = _cat_class(vals)
     # Empty values mixed with nonempty values are omitted (but count for class).
     parts = [v for v in vals if _numel(v) != 0]
@@ -4527,6 +4588,11 @@ def _brief(v, in_cell):
     if t is StrArr:
         # (as a table's or cell's element shows a string array: {5×1 string})
         return "%s string" % _dimstr(d) if in_cell else "[%s string]" % _dimstr(d)
+    if isinstance(v, ValueObj):
+        # (a datetime, duration or calendarDuration: one is its text, {[09-Jan-2019]}; more, {1×3 datetime})
+        if len(v.a) == 1:
+            return "[%s]" % v.elem_text() if in_cell else v.elem_text()
+        return "%s %s" % (_dimstr(d), cls) if in_cell else "[%s %s]" % (_dimstr(d), cls)
     if t is Cell:
         if (not in_cell and len(d) == 2 and d[0] == 1 and len(v.a) > 1
                 and all(type(e) is Char and len(_dims(e)) == 2 and _dims(e)[0] == 1 for e in v.a)):
@@ -4715,6 +4781,8 @@ def _blocks(v):
     if t is Struct:
         h, b = _struct_blocks(v)
         return h, b, True
+    if isinstance(v, ValueObj):
+        return v.blocks()
     if t is Obj or t is ObjArr:
         h, b = _cd().blocks(v)
         return h, b, True
@@ -11357,6 +11425,23 @@ def _same_handle(a, b):
 
 def _isequal2(a, b, nan_equal):
     ta, tb = type(a), type(b)
+    if isinstance(a, ValueObj) or isinstance(b, ValueObj):
+        # (first, before strings, cells and structs: two datetimes, durations or calendarDurations of one size with the same values; NaT and NaN equal only
+        # for isequaln; text with a datetime or duration is read in its format first, as MATLAB compares them)
+        if type(a) is not type(b):
+            import _matlab_datetime
+            conv = _matlab_datetime.equal_text(a, b)
+            if conv is None:
+                return False
+            if isinstance(a, ValueObj):
+                b = conv
+            else:
+                a = conv
+        if type(a) is not type(b) or _dims(a) != _dims(b):
+            return False
+        A, B = a.a, b.a
+        same = (A == B) | (np.isnan(A) & np.isnan(B)) if nan_equal else (A == B)
+        return bool(np.all(same))
     if ta is Obj or tb is Obj or ta is ObjArr or tb is ObjArr:
         return _cd().isequal(a, b, lambda x, y: _isequal2(x, y, nan_equal))
     if ta is Cell or tb is Cell:
@@ -15119,6 +15204,10 @@ _lazy_family("_matlab_data", ("filter", "conv2", "filter2", "gradient", "del2", 
            "maxk", "mink"))
 # (lib/_matlab_ode.py, odeset, odeget, ode45, ode23 and deval: lazy, its own chunk matlab-ode (web/lib-chunks.mts))
 _lazy_family("_matlab_ode", ("deval", "ode23", "ode45", "odeget", "odeset"))
+# (datetime, duration and calendarDuration, design/matlab-datetime.md: lazy too, in matlab-more)
+_lazy_family("_matlab_datetime", ("datetime", "NaT", "duration", "milliseconds", "seconds", "minutes", "hours", "days",
+                                  "years", "calendarDuration", "calyears", "calquarters", "calmonths", "calweeks",
+                                  "caldays", "isdatetime", "isduration", "iscalendarduration", "isnat"))
 # (lib/_matlab_funfun.py, the function functions, optimization options and solvers: lazy, its own chunk
 # matlab-funfun (web/lib-chunks.mts), imported by the first call of one of its built-ins)
 _lazy_family("_matlab_funfun", ("fminbnd", "fminsearch", "fzero", "integral", "integral2", "integral3", "lsqnonneg", "optimget",
