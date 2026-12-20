@@ -245,7 +245,7 @@ export const pyName = (s: string) => (PYKW.has(s) || PY_BUILTINS.has(s) || s.sta
  * are emitted as _m._call(line, col, f, args), so that a repeated or
  * nested call is told apart (the position two arguments, not a tuple: a
  * nested call's brackets are those of a plain one, against MAX_PY_NEST). */
-export const CALL_POS = new Set(("Alt ChangeRing CharacteristicPolynomial Coercion ConjugacyClasses CyclicGroup DefiningPolynomial Derivative DerivedSubgroup Embed " +
+export const CALL_POS = new Set(("Alt ChangeRing CharacteristicPolynomial Coefficients Coercion ConjugacyClasses CyclicGroup DefiningPolynomial Derivative DerivedSubgroup Embed " +
   "FiniteField GF GaloisField Generator Identity Insert Integral IsAbelian IsSolvable IsSubfield IsTransitive MinimalPolynomial Ngens Norm " +
   "NthPrime PrimesInInterval PrimesUpTo " +
   "Index Normalise Normalize Numerator Orbit Orbits PrimeField Rank Root Roots RootsInSplittingField Solution SquarefreeFactorization " +
@@ -457,7 +457,7 @@ class Parser {
       if (a.v === "$" && b.t === "num" && !operandBefore) return found("$1 (the values printed last)");
       if (a.t === "id" && b.v === "<" && c.v === "[") return found(`${a.v}<[...]> (generator names in a sequence)`);
       if (a.v === "for" && b.t === "id" && c.v === ",") return found("for x, y in S (several loop variables)");
-      if (a.v === "load" && a.t === "id" && k === from) return found("load (Magma's library files)");
+      if (a.v === "load" && a.t === "id" && !a.quoted && (k === from || k < to)) return found("load (Magma's library files)");
       if (a.v === "for" && b.t === "id" && c.v === "in") {
         // for i in S, j in T do: several loops in one
         let depth = 0;
@@ -480,7 +480,7 @@ class Parser {
       }
       if (a.v === "where" && a.t === "kw") return found("where x is ... (a definition after an expression)");
       if (a.v === "eval" && a.t === "kw") return found("eval");
-      if (a.t === "id" && (a.v === "try" || a.v === "catch") && k === from) return found("try ... catch");
+      if (a.t === "id" && (a.v === "try" || a.v === "catch") && !a.quoted && (k === from || k < to)) return found("try ... catch");
       if (a.v === ".." && b.v === "." && next(a, b)) return found("... (a function with a variable number of arguments)");
       if (a.v === "case" && b.v === "<") return found("case< ... >");
       if (a.v === "random" && a.t === "id" && b.v === "{" && b.t === "op") return found("random{ ... }");
@@ -589,6 +589,52 @@ class Parser {
     this.ind = saved;
   }
 
+  // A parse can fail before it even reaches a block's body (for x, y ...,
+  // try ... catch). Walk the tokens from the start, including any anonymous
+  // functions. A semicolon ends the statement only outside all of them.
+  // null: ordinary line recovery. -1: still waiting for the end at the prompt.
+  blockEnd(): number | null {
+    const blocks: Tok[] = [], brackets: number[] = [];
+    let compound = false;
+    for (let k = this.stmtFrom; k < this.toks.length - 1; k++) {
+      const t = this.toks[k], prev = this.toks[k - 1], open = blocks[blocks.length - 1];
+      if (!compound && k > this.stmtFrom && k >= this.i) return null;
+      if (t.t === "op") {
+        if (t.v === ";" && !open) return compound ? k + 1 : null;
+        // case <a,b>: when ... opens a block. The bar of case< x | ... >
+        // tells us it was an expression instead, even inside another case.
+        if (["(", "[", "{", "{@", "{*", "[*", "<"].includes(t.v)) brackets.push(k);
+        else if ([")", "]", "}", "@}", "*}", "*]", ">"].includes(t.v)) brackets.pop();
+        else if (t.v === "|" && open?.v === "case") {
+          const i = brackets[brackets.length - 1];
+          if (i !== undefined && this.toks[i - 1] === open && this.toks[i].v === "<") {
+            blocks.pop();
+            compound = blocks.length > 0;
+          }
+        }
+      } else if (t.t === "kw" && t.v === "end") {
+        if (!open) return null;
+        const word = this.toks[++k];
+        // A definition with the wrong kind of terminator is still over.
+        const definition = (v: string) => v === "function" || v === "procedure";
+        if ((word.t === "kw" || (word.t === "id" && !word.quoted && word.v === "try")) &&
+            (word.v === open.v || (definition(word.v) && definition(open.v)))) blocks.pop();
+      } else if (t.t === "kw" && t.v === "until" && open?.v === "repeat") {
+        blocks.pop();
+      } else if ((t.t === "kw" && ["if", "for", "while", "repeat", "case", "function", "procedure"].includes(t.v)) ||
+                 (t.t === "id" && !t.quoted && t.v === "try")) {
+        // A stray word at the error (print 1 : try; or print 1/0 if;)
+        // is not another block.
+        const next = this.toks[k + 1];
+        if (open && next.t === "op" && next.v === ";" && (prev.v === ":" || (t.v !== "try" && t.v !== "repeat"))) continue;
+        if (t.v === "if" && prev?.t === "kw" && prev.v === "error") continue;
+        blocks.push(t);
+        compound = true;
+      }
+    }
+    return compound ? -1 : null;
+  }
+
   // -------- program
   program(): string {
     this.emit("from _magma import *");
@@ -656,9 +702,8 @@ class Parser {
           e.col = u.tok.col;
         }
         if (!(e instanceof MagmaSyntaxError) || this.recover === null) throw e;
-        // Magma's rule: the statements before a syntax error have run; the
-        // error is reported; a file stops there, and a session drops the
-        // statement and the rest of the line, and goes on with the next line
+        // A file stops here. A session drops a simple error's line, or
+        // the whole enclosing statement if the error was inside a block.
         this.out = saved.out;
         this.out.length = saved.n;
         this.ind = saved.ind;
@@ -669,7 +714,10 @@ class Parser {
         const atEnd = !e.verbatim && this.peek().t === "eof" && e.line === this.peek().line && e.col === this.peek().col;
         this.emit(`_m._syntax_error(${atEnd ? 0 : e.line}, ${e.col}, ${JSON.stringify(e.message)}${u || e.verbatim ? ", True" : ""})`);
         if (this.recover === "file" || atEnd) break;
-        while (this.peek().t !== "eof" && this.peek().line <= Math.max(errLine, e.line)) this.i++;
+        const end = this.blockEnd();
+        if (end === -1) break;
+        if (end !== null) this.i = end;
+        else while (this.peek().t !== "eof" && this.peek().line <= Math.max(errLine, e.line)) this.i++;
       }
     }
     return this.out.join("\n") + "\n";
@@ -963,6 +1011,8 @@ class Parser {
   stmt() {
     const t = this.peek();
     if (this.eat(";")) return;
+    // Even when its first statement starts with "(" (otherwise a call of try).
+    if (t.t === "id" && !t.quoted && t.v === "try") this.fail("unexpected 'try'", this.next());
     if (t.t === "kw") {
       switch (t.v) {
         case "if": return this.ifStmt();
@@ -1794,10 +1844,20 @@ class Parser {
   selectExpr(): string {
     const c = this.orExpr();
     if (this.eat("select")) {
+      const first = this.peek();
       const a = this.deeper(() => this.selectExpr());
       this.expect("else");
+      const second = this.peek();
       const b = this.deeper(() => this.selectExpr());
-      return `(${a} if _m._bool(${c}) else ${b})`;
+      // Check bare names in both arms at the top level, even the arm not
+      // taken. Computations stay lazy and witnesses keep their own checks.
+      const names: string[] = [];
+      if (this.atTop()) {
+        if (first.t === "id" && a === pyName(first.v)) names.push(a);
+        if (second.t === "id" && b === pyName(second.v)) names.push(b);
+      }
+      const cond = names.length ? `(${c}, ${names.join(", ")})[0]` : c;
+      return `(${a} if _m._bool(${cond}) else ${b})`;
     }
     return c;
   }
@@ -2854,8 +2914,8 @@ interface Target {
  * MagmaSyntaxError and nothing runs.  With "file" (a program file) the
  * statements before the error run, then the error is reported and the
  * program stops; with "session" (input from stdin, like Magma's interactive
- * session) the statement and the rest of its line are dropped and the input
- * goes on, and a runtime error does not stop it either (lib/_magma.py).
+ * session) a simple error drops the line, a block error drops the enclosing
+ * statement, and runtime errors also let the input continue (lib/_magma.py).
  */
 export type Recover = "file" | "session";
 
@@ -2904,11 +2964,12 @@ export function magmaIsIncomplete(src: string): boolean {
   if (toks.length === 1) return false;
   if (toks[toks.length - 2].v !== ";") return true;
   const eof = toks[toks.length - 1];
+  const p = new Parser(toks, "<stdin>", src, null);
   try {
-    new Parser(toks, "<stdin>", src, null).program();
+    p.program();
     return false;
   } catch (e) {
-    return e instanceof MagmaSyntaxError && e.line === eof.line && e.col === eof.col;
+    return e instanceof MagmaSyntaxError && ((e.line === eof.line && e.col === eof.col) || p.blockEnd() === -1);
   }
 }
 
