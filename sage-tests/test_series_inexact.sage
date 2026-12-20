@@ -2,7 +2,7 @@
 # Sage 10.9: an exact base (ZZ, QQ, ZZ['a'] ...) moves to the number's field (QQ[[y]] times RR(1.5) is
 # 1.50000000000000 + 1.50000000000000*y + O(y^3) over RR, never 3/2 over QQ), a division by an inexact
 # number multiplies by its inverse; and CC's operations leave a series (or any other object) to its own.
-# These are the 96 + 88 cases of the sweep (/scratch/sage2-notes/ccbug) that Sagebrush answers as Sage; not
+# These are the 96 + 88 cases of the sweep (kept in a local review note) that Sagebrush answers as Sage; not
 # here: power series over ZZ, whose lifted zeros Sage prints (Bug 3), polynomial rings over RR (refused),
 # and CDF's inverse (its last bits).
 def show(label, f):

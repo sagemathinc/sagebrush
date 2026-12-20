@@ -562,7 +562,18 @@ class _AlgebraicField(_ParentMethods):
         return "Algebraic Field"
 
     def _latex_(self):
-        return r"\overline{\Bold{Q}}"
+        return r"\overline{\QQ}"
+
+    def __getitem__(self, names):
+        """The polynomial ring in the given variables over this field.
+
+        EXAMPLES::
+
+            sage: AA['s,t'].gens(), QQbar['u,v'].gens()
+            ((s, t), (u, v))
+        """
+        import _sage_poly
+        return _sage_poly.PolynomialRing(self, names)
 
     def __call__(self, x=0):
         """Convert a number or an exact symbolic expression.

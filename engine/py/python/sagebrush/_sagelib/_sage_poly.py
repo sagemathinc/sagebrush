@@ -801,13 +801,7 @@ class PolynomialRing_(_ParentMethods):
         if type(x).__name__ == "MPolynomial" and hasattr(x, "_ring") and hasattr(x._ring, "_names"):
             # ZZ['x'](x) for x in ZZ['x', 'y']: in the variable of this
             # ring's name, else a constant, as Sage converts
-            names = list(x._ring._names)
-            k = names.index(self._name) if self._name in names else None
-            cs = {}
-            for e, c in x._d.items():
-                if any(v for i, v in enumerate(e) if i != k):
-                    raise TypeError("cannot convert nonconstant polynomial")
-                cs[e[k] if k is not None else 0] = x._ring._dom._out(c)
+            cs = _mpoly_coeffs(x, self._name)
             # the coefficient list is dense: refused past the limit before
             # it is made (one term of degree 2000000 made 2000001
             # coefficients, the review's HARD-0FE-1)
@@ -928,6 +922,18 @@ def _dict_coefficient(B, c):
             except ValueError:
                 raise TypeError("unable to convert %r to a real number" % c) from None
     return B(c)
+
+
+def _mpoly_coeffs(x, name):
+    """Sparse univariate coefficients, rejecting any other active variable."""
+    names = x._ring._names
+    k = names.index(name) if name in names else None
+    cs = {}
+    for e, c in x._d.items():
+        if any(v for i, v in enumerate(e) if i != k):
+            raise TypeError("cannot convert nonconstant polynomial")
+        cs[e[k] if k is not None else 0] = x._ring._dom._out(c)
+    return cs
 
 
 def _dict_coeffs(B, terms, indexed=False, padic=False):

@@ -3,7 +3,7 @@ _sage_const_4 = Integer(4); _sage_const_16 = Integer(16); _sage_const_8 = Intege
 # prefix fields (GF(q) given no name, or prefix=...) coerce Conway-compatibly
 # into prefix fields of a multiple degree; named fields only have explicit
 # maps (Hom, hom, subfields). Expected output from Sage 10.9 (sagebrush's own
-# inputs, after astra's probe).
+# inputs, after the correctness review's probe).
 def t(label, f):
     try:
         print(label, f())

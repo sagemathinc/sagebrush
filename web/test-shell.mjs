@@ -25,7 +25,7 @@
 //   body's footprint (LIMIT-PR119-1);
 // - the census of names that run besides §8's commands: the interpreter's
 //   builtins, exactly (N-119-2);
-// - the shell's lifecycle (CORR-PR119-1, LIMIT-PR119-2, GRADER-PR119-1), with
+// - the shell's lifecycle (CORR-PR119-1, LIMIT-PR119-2, and the test review's PR119-1), with
 //   modules that misbehave, each pinned in a set of its own: a failed boot
 //   (five times), a module that never says ready (aborted by the caller), a
 //   rejection inside the real module, terminate() during an invocation and
@@ -57,7 +57,7 @@ const { shellWorkerPolicy, pagePolicy } = await import(join(here, "csp-policy.mt
 // (step 3: the worker's one init, as ShellHost sends it with the default config; +Infinity crosses into the page as a
 // string, revived there)
 const Lm = await import(join(here, "shell", "limits.ts"));
-// (r3, astra5 B3R2-A5-1: limits.ts loads as a native ES module, under bun's own module semantics, not a bundle: a
+// (r3, the correctness review B3R2-A5-1: limits.ts loads as a native ES module, under bun's own module semantics, not a bundle: a
 // const read before its declaration by a module-level call would have thrown at the import above)
 ok(Lm.MAPPED_LIMITS.includes("maxSourceBytes") && Lm.executionLimitsOf(Lm.validateBash()).maxSourceBytes === Lm.BASH_RANGES.source_bytes.def + Lm.WRAPPER_BYTES,
   `limits.ts loads as a native ES module, its module-level census computed (${Lm.MAPPED_LIMITS.length} mapped limits; maxSourceBytes = source_bytes + ${Lm.WRAPPER_BYTES})`);

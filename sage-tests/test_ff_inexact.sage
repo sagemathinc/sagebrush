@@ -1,5 +1,5 @@
 # Zmod(n), finite fields and number fields (their elements and polynomials) with an inexact number: RR, RDF,
-# RealField(p), CC, CDF, ComplexField(p), a Python float or complex (L34; @sagebrush's ruling). Sage has no
+# RealField(p), CC, CDF, ComplexField(p), a Python float or complex (L34; the coordinator's ruling). Sage has no
 # common parent and refuses, in both orders and for a value; == is False. Before, GF(7)['t'].gen() + 1 + RR(2)
 # was t + 3, GF(2)['t'].gen() * 2.0 was 0 and GF(7)(1) + CC(2) was 3.00000000000000. One base of each class
 # family Sage names for a Python float, at the boundaries: IntegerMod_int to 46341, IntegerMod_int64 to 2^31 - 1,
@@ -33,7 +33,7 @@ for B in Bs:
         show(L + " f == s", lambda: f == s)
         show(L + " f(s)", lambda: f(s))
 # The class of a quadratic field's element, which Sage decides by the square factors p^2 with p < 10^4 of the
-# constant term (astra's REFUSAL-WORK-1: a bounded test, no factorization)
+# constant term (the correctness review's REFUSAL-WORK-1: a bounded test, no factorization)
 for D in [3, 12, 2 * 9973^2, 2 * 10007^2, 99999989, 10^8 + 7, (10^9 + 7) * (10^9 + 9), 2 * (10^9 + 7)^2, -(10^9 + 7), -4 * (10^9 + 7)]:
     K = NumberField(x^2 - D, 'g')
     show("NumberField(x^2 - %s)(1) + 2.0" % D, lambda: K(1) + float(2))

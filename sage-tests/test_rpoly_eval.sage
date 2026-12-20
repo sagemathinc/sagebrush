@@ -1,6 +1,6 @@
 # Evaluating a polynomial over an inexact field, the zero polynomial too, at a matrix, at a
 # polynomial of another ring, at a number and at a symbolic variable: the value is in the
-# argument's codomain, as Sage 10.9 and 10.10 (daybreak3's EVAL-1 on #784).
+# argument's codomain, as Sage 10.9 and 10.10 (the hardening review's EVAL-1 on #784).
 # Left out: RDF, CDF and RealField(100) coefficients in SR (they print as RR there until 1d-i
 # and 1d-ii), and CC or CDF coefficients at a matrix over RR (a matrix over RR meeting CC is
 # over CC in Sage, a 1c follow-up).
