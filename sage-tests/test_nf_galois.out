@@ -1,0 +1,175 @@
+Galois group 1T1 (S1) with order 1 of x - 3 1 1 True
+True [3]
+AttributeError
+Galois group 2T1 (S2) with order 2 of 2*x^2 - 3 2 1 True
+True [a, -a]
+AttributeError
+Galois group 3T2 (S3) with order 6 of x^3 - 1/2*x - 1/3 6 2 False
+True [a]
+AttributeError
+Galois group 4T2 (2[x]2) with order 4 of x^4 - 10*x^2 + 1 4 2 True
+True [a, -a, -a^3 + 10*a, a^3 - 10*a]
+AttributeError
+Galois group 5T3 (5:4) with order 20 of x^5 - 2 20 3 False
+True [a]
+AttributeError
+Galois group 6T3 (S(3)[x]2) with order 12 of x^6 - 2 12 3 False
+True [a, -a]
+AttributeError
+Galois group 2T1 (S2) with order 2 of x^2 - 5 2 True True [(1,2)]
+Ring endomorphism of Number Field in a with defining polynomial x^2 - 5
+  Defn: a |--> -a
+[a + 1, -a + 1]
+[
+Ring endomorphism of Number Field in a with defining polynomial x^2 - 5
+  Defn: a |--> a,
+Ring endomorphism of Number Field in a with defining polynomial x^2 - 5
+  Defn: a |--> -a
+]
+a True
+Galois group 3T2 (S3) with order 6 of x^3 - 2 6 False False [(1,2,3)(4,5,6), (1,4)(2,6)(3,5)]
+Ring endomorphism of Number Field in ac with defining polynomial x^6 + 108
+  Defn: ac |--> 1/12*ac^4 - 1/2*ac
+[-1/36*ac^4 - 1/2*ac + 1, -1/36*ac^4 + 1/2*ac + 1, 1/18*ac^4 + 1, -1/36*ac^4 - 1/2*ac + 1, 1/18*ac^4 + 1, -1/36*ac^4 + 1/2*ac + 1]
+[
+Ring endomorphism of Number Field in a with defining polynomial x^3 - 2
+  Defn: a |--> a
+]
+-1/36*ac^4 - 1/2*ac True
+Galois group 3T1 (A3) with order 3 of x^3 - 3*x - 1 3 True True [(1,3,2)]
+Ring endomorphism of Number Field in a with defining polynomial x^3 - 3*x - 1
+  Defn: a |--> -a^2 + 2
+[a + 1, a^2 - a - 1, -a^2 + 3]
+[
+Ring endomorphism of Number Field in a with defining polynomial x^3 - 3*x - 1
+  Defn: a |--> a,
+Ring endomorphism of Number Field in a with defining polynomial x^3 - 3*x - 1
+  Defn: a |--> -a^2 + 2,
+Ring endomorphism of Number Field in a with defining polynomial x^3 - 3*x - 1
+  Defn: a |--> a^2 - a - 2
+]
+a True
+Galois group 4T2 (2[x]2) with order 4 of x^4 - 10*x^2 + 1 4 False True [(1,2)(3,4), (1,3)(2,4)]
+Ring endomorphism of Number Field in a with defining polynomial x^4 - 10*x^2 + 1
+  Defn: a |--> a^3 - 10*a
+[a + 1, a^3 - 10*a + 1, -a^3 + 10*a + 1, -a + 1]
+[
+Ring endomorphism of Number Field in a with defining polynomial x^4 - 10*x^2 + 1
+  Defn: a |--> a,
+Ring endomorphism of Number Field in a with defining polynomial x^4 - 10*x^2 + 1
+  Defn: a |--> -a,
+Ring endomorphism of Number Field in a with defining polynomial x^4 - 10*x^2 + 1
+  Defn: a |--> -a^3 + 10*a,
+Ring endomorphism of Number Field in a with defining polynomial x^4 - 10*x^2 + 1
+  Defn: a |--> a^3 - 10*a
+]
+a True
+Galois group 4T1 (4) with order 4 of x^4 + x^3 + x^2 + x + 1 4 True True [(1,2,3,4)]
+Ring endomorphism of Cyclotomic Field of order 5 and degree 4
+  Defn: zeta5 |--> zeta5^2
+[zeta5 + 1, zeta5^2 + 1, -zeta5^3 - zeta5^2 - zeta5, zeta5^3 + 1]
+[
+Ring endomorphism of Cyclotomic Field of order 5 and degree 4
+  Defn: zeta5 |--> zeta5,
+Ring endomorphism of Cyclotomic Field of order 5 and degree 4
+  Defn: zeta5 |--> zeta5^2,
+Ring endomorphism of Cyclotomic Field of order 5 and degree 4
+  Defn: zeta5 |--> zeta5^3,
+Ring endomorphism of Cyclotomic Field of order 5 and degree 4
+  Defn: zeta5 |--> -zeta5^3 - zeta5^2 - zeta5 - 1
+]
+zeta5 True
+Galois group 6T1 (3[x]2) with order 6 of x^6 + x^5 + x^4 + x^3 + x^2 + x + 1 6 True True [(1,2,3,4,5,6)]
+Ring endomorphism of Cyclotomic Field of order 7 and degree 6
+  Defn: zeta7 |--> zeta7^3
+[zeta7 + 1, zeta7^3 + 1, zeta7^2 + 1, -zeta7^5 - zeta7^4 - zeta7^3 - zeta7^2 - zeta7, zeta7^4 + 1, zeta7^5 + 1]
+[
+Ring endomorphism of Cyclotomic Field of order 7 and degree 6
+  Defn: zeta7 |--> zeta7,
+Ring endomorphism of Cyclotomic Field of order 7 and degree 6
+  Defn: zeta7 |--> zeta7^2,
+Ring endomorphism of Cyclotomic Field of order 7 and degree 6
+  Defn: zeta7 |--> zeta7^3,
+Ring endomorphism of Cyclotomic Field of order 7 and degree 6
+  Defn: zeta7 |--> zeta7^4,
+Ring endomorphism of Cyclotomic Field of order 7 and degree 6
+  Defn: zeta7 |--> zeta7^5,
+Ring endomorphism of Cyclotomic Field of order 7 and degree 6
+  Defn: zeta7 |--> -zeta7^5 - zeta7^4 - zeta7^3 - zeta7^2 - zeta7 - 1
+]
+zeta7 True
+3 ['-a^2 - a + 1', 'a^2 - 2'] True
+Number Field in t with defining polynomial x^6 + 108 -1/36*t^4 + 1/2*t -1/36*t^4 + 1/2*t 1/18*t^4
+True
+True [1/12*t^4 - 1/2*t]
+Number Field in b with defining polynomial x^2 - 5 b True
+Number Field in b with defining polynomial x^2 - 6 1/2*b True
+Number Field in b with defining polynomial x^6 + 108 -1/36*b^4 - 1/2*b True
+Number Field in b with defining polynomial x^6 - 8*x^4 + 16*x^2 + 59 3/86*b^4 - 10/43*b^2 - 1/2*b - 18/43 True
+Number Field in b with defining polynomial x^6 - 6*x^4 + 9*x^2 + 23 -1/18*b^4 + 5/18*b^2 - 1/2*b - 2/9 True
+Number Field in b with defining polynomial x^3 - 3*x - 1 b True
+Number Field in s with defining polynomial x 2
+Number Field in s with defining polynomial x^2 - x + 1 3
+Number Field in s with defining polynomial x^4 - 10*x^2 + 1 4
+Number Field in s with defining polynomial x^2 - 5 4
+Number Field in s with defining polynomial x^6 + 3*x^5 + 6*x^4 + 3*x^3 + 9*x + 9 3
+Number Field in s with defining polynomial x^6 + 3*x^5 + 19*x^4 + 31*x^3 + 121*x^2 + 143*x + 307 3
+Number Field in s with defining polynomial x^4 + 1 4
+Number Field in s with defining polynomial x^8 + 8*x^6 + 20*x^4 + 80*x^2 + 4 4
+(Number Field in b with defining polynomial x^2 - 2, Ring morphism:
+  From: Rational Field
+  To:   Number Field in b with defining polynomial x^2 - 2
+  Defn: 1 |--> 1)
+Number Field in b with defining polynomial x^2 - x - 1 Number Field in a1 with defining polynomial x^2 - x - 1 -1/2*a + 1/2 -2*a1 + 1 True
+Number Field in b with defining polynomial x^2 - 6 Number Field in a1 with defining polynomial x^2 - 6 2*a 1/2*a1 True
+Number Field in b with defining polynomial x^2 - x + 1 Number Field in a1 with defining polynomial x^2 - x + 1 -a -a1 True
+Number Field in b with defining polynomial x^2 - 3 Number Field in a1 with defining polynomial x^2 - 3 1/2*a 2*a1 True
+Number Field in i1 with defining polynomial x^2 + 1 with i1 = 1*I
+3 2 1 {-1}
+(1,2)
+5 2 2 {0}
+ValueError
+11 1 1 {-2}
+()
+3 3 3 {1}
+ValueError
+11 3 1 {-1}
+(1,3,2)
+3 4 2 {0, -1}
+ValueError
+3 4 1 {-1}
+(1,4,3,2)
+5 4 4 {0}
+ValueError
+ValueError
+ValueError
+2
+[1, 3]
+[]
+True
+[1, 2]
+[(x^2 - 6, 2*a)]
+True
+[1, 2, 2, 2, 4]
+[(x^2 - 12, -a^3 + 11*a), (x^2 - 8, a^3 - 9*a), (x^2 - 20*x + 4, 2*a^2)]
+True
+[1, 2, 4]
+[(x^2 + x - 1, -zeta5^3 - zeta5^2 - 1)]
+True
+4 True
+2 True
+1 True
+1 Rational Field
+IndexError
+8 8 8 True
+(Number Field in t1 with defining polynomial x^2 - x - 1, Ring morphism:
+  From: Number Field in t1 with defining polynomial x^2 - x - 1
+  To:   Number Field in a with defining polynomial x^2 - 5
+  Defn: t1 |--> -1/2*a + 1/2)
+TypeError
+['-a', '-a^3', 'a', 'a^3']
+True
+['-1/18*ac^4 + 5/18*ac^2 + 1/2*ac - 2/9', '-1/18*ac^4 + 5/18*ac^2 - 1/2*ac - 2/9', '1/9*ac^4 - 5/9*ac^2 + 4/9']
+True
+8 8 [1, 2, 2, 2, 2, 2, 4, 4]
+12 12 [1, 2, 2, 2, 2, 2, 2, 2, 3, 3, 6, 6]

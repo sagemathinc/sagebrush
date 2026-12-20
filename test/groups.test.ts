@@ -64,12 +64,28 @@ except ValueError as e:
   assert.deepEqual(out.trim().split("\n"), [
     "['2T1', '3T2', '4T3', '5T5', '6T1']",
     "Transitive group number 3 of degree 5 20 F(5) = 5:4 True",
-    "Galois group 4T2 (E(4) = 2[x]2) with order 4 of x^4 - 10*x^2 + 1 True",
+    "Galois group 4T2 (2[x]2) with order 4 of x^4 - 10*x^2 + 1 True",
     "['12T1', '12T28', '12T274']",
     "3T2",
     "[1, 1, 2, 5, 5, 16, 7, 50, 34, 45, 8, 301] M(12) 95040",
     "the polynomial must be irreducible",
   ]);
+});
+
+test("number-field group invariants stay cheap when the regular action exceeds the heap share", () => {
+  const out = cli("--sage", "-c", `
+import _capacity
+x = polygen(QQ, 'x')
+G = NumberField(x^5-x-1, 'a').galois_group()
+_capacity.heap_figure = lambda: 4096
+print(G.degree(), G.order(), G.is_abelian())
+for build in [G.one, G.domain, G.gens, G.list]:
+    try:
+        build()
+    except MemoryError as e:
+        print(type(e).__name__)
+`);
+  assert.equal(out, "120 120 False\n" + "SagebrushMemoryError\n".repeat(4));
 });
 
 test("elliptic curves (lib/_sage_ec.py): Tate's algorithm, torsion, periods, L_ratio, Sha", () => {
