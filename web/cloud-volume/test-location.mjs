@@ -124,6 +124,30 @@ const make = () => mockCloud({ now, volumes: [{ vid: "v1", name: "Research", fil
   ok((await loc.list("/Trash")).map((e) => e.path).join() === "/Trash/mine.txt", "…and the person's own /Trash folder is still theirs");
 }
 
+// ---- what the source is asked: paths as the volume has them; one feed subscription, dropped with the last listener
+{
+  const m = make(), asked = [];
+  let subs = 0;
+  const src = {
+    ...m.source,
+    list: (vid, p, at) => { asked.push(p); return m.source.list(vid, p, at); },
+    stat: (vid, p, at) => { asked.push(p); return m.source.stat(vid, p, at); },
+    keepOnDevice: (vid, p, on) => { asked.push(p); return m.source.keepOnDevice(vid, p, on); },
+    onHead: (vid, cb) => { subs++; const off = m.source.onHead(vid, cb); return () => { subs--; off(); }; },
+  };
+  const loc = await cloudLocation(src, { vid: "v1", name: "Research" });
+  await loc.list("/data/"); await loc.list("data"); await loc.read("/data//x.csv"); await loc.pin("/data/", true);
+  ok(asked.every((p) => p === "/data" || p === "/data/x.csv"), "the source is asked for paths as the volume has them (no trailing or doubled /, a leading /)", asked);
+  const a = loc.onChange(() => {}), b = loc.onChange(() => {});
+  ok(subs === 1, "two listeners: one feed subscription", subs);
+  a();
+  ok(subs === 1, "…one gone: still subscribed", subs);
+  b();
+  ok(subs === 0, "…the last gone: the feed subscription dropped", subs);
+  loc.onChange(() => {});
+  ok(subs === 1, "…and taken again for a new listener", subs);
+}
+
 // ---- registered behind CLOUD_VOLUMES: one node per volume, gone again on unregister
 {
   const m = mockCloud({ now, volumes: [{ vid: "v1", name: "Research" }, { vid: "v2", name: "Teaching" }] });
