@@ -914,6 +914,17 @@ check("hl-blank-ends-math", run("", "M").end === "N" && run("  \t", "D").end ===
       const got = compact(new Engine().update(doc, { cold: true }).chunks.join(""));
       check(name, got === compact(tex), [got, compact(tex)]);
     }
+    // (round 2: a document's own \frontmatter outside book stays its own; a footnote before a held page break and a
+    //  chapter set once; a page break inside a list ends its page too; amsbook's \thanks closed by periods)
+    for (const [name, doc, tex] of [
+      ["classes-r2-own-frontmatter", "\\documentclass{article}\\title{Guide}\\author{Ann}\\date{}\\newcommand{\\frontmatter}{\\maketitle}\\begin{document}\\frontmatter Body.\\end{document}", "Guide Ann Body."],
+      ["classes-r2-footnote-once", "\\documentclass{report}\\begin{document}First.\\footnote{Note.}\\pagebreak\\chapter{Next}Second.\\end{document}", "First.1 1 Note. Chapter 1 Next Second."],
+      ["classes-r2-break-in-list", "\\documentclass{article}\\title{Rain}\\author{Robin\\thanks{Writer}}\\date{}\\begin{document}\\maketitle\\begin{enumerate}\\item First.\\newpage\\item Second.\\end{enumerate}\\end{document}", "Rain Robin∗ 1. First. ∗ Writer 2. Second."],
+      ["classes-r2-amsbook-thanks", "\\documentclass{amsbook}\\title{T}\\author{Ann}\\thanks{Help}\\thanks{Thanks}\\date{May}\\keywords{Data}\\begin{document}\\maketitle Body.\\end{document}", "T Ann Key words and phrases. Data Help. Thanks. Body."],
+    ]) {
+      const h = new Engine().update(doc, { cold: true }).chunks.join(""), got = compact(h);
+      check(name, got === compact(tex) && (h.match(/id="fn-1"/g) || []).length <= 1, [got, compact(tex)]);
+    }
     // (\frontmatter outside the book classes: LaTeX has no such command there; the numbering stays the article's)
     const art = compact(new Engine().update(D("article", "", "\\frontmatter\\section{One}Text."), { cold: true }).chunks.join(""));
     check("classes-matter-only-in-book-classes", art === "1onetext.", art);

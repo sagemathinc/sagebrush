@@ -313,7 +313,7 @@ class Flow {
   pageBreak() {
     this.par();
     // (the page's end: its notes, the renderer's (onBreak: the title's notes and the footnotes so far), before the break)
-    if (this.onBreak && this.cur() === this.root) this.onBreak(this);
+    if (this.onBreak) this.onBreak(this);
     const it = this.cur().items;
     if (it[it.length - 1] === NEWPAGE || (this.cur() === this.root && !it.length)) return;
     it.push(NEWPAGE); this.atRoot(this.pos);
@@ -525,7 +525,7 @@ const noHt = (h) => (h.includes('<span id="h') ? h.replace(HT_SPAN, "") : h);
 const SEC_LEVEL = { part: -1, chapter: 0, section: 1, subsection: 2, subsubsection: 3, paragraph: 4, subparagraph: 5 };
 const NOOP = new Set(["sb@zpt", "relax", "protect", "makeatletter", "makeatother", "sloppy", "fussy", "nobreak", "allowbreak", "frenchspacing", "nonfrenchspacing",
   "ignorespaces", "leavevmode", "null", "vfill", "vfil", "nopagebreak", "nolinebreak", "indent",
-  "makeindex", "makeglossary", "maketitle@", "normalsize", "selectfont", "onecolumn", "twocolumn",
+  "makeindex", "makeglossary", "maketitle@", "frontmatter", "mainmatter", "backmatter", "normalsize", "selectfont", "onecolumn", "twocolumn",
   "flushbottom", "raggedbottom", "strut", "unskip", "hss", "hfilneg", "break", "filbreak", "goodbreak", "noindent@", "centerline@", "displaystyle", "textstyle", "boldmath", "unboldmath",
   "thicklines@", "listoffigures", "listoftables", "FloatBarrier", "vss", "smallskipamount", "ifhmode", "fi", "else",
   ]);
@@ -1070,12 +1070,14 @@ class Renderer {
   // (the title's notes end the title's page: at the first page break or footnote flush after \maketitle, once)
   titleNotesHere(flow) { if (this.titleSeen && !this.tnOut && this.cls !== "beamer") { this.tnOut = true; flow.block("\u0001TN\u0002"); } }
   flushFootnotes(flow) {
+    // (the paragraph first: a page break it holds ends its page, and that page's notes are set there, once)
+    if (!flow.inline) flow.par();
     // (the title's notes (\thanks; the AMS classes' date, subject classes and key words) ahead of the first page's
     //  footnotes: titleNotes, once the title is known)
     this.titleNotesHere(flow);
     if (!this.fnotes.length) return;
-    flow.block('<div class="footnotes">' + this.fnotes.map((x) => '<div class="fn" id="' + x.id + '"><sup>' + x.k + "</sup> " + x.html.replace(/^<div class="p[^"]*">|<\/div>$/g, "") + "</div>").join("") + "</div>");
-    this.fnotes = [];
+    const fs = this.fnotes; this.fnotes = [];
+    flow.block('<div class="footnotes">' + fs.map((x) => '<div class="fn" id="' + x.id + '"><sup>' + x.k + "</sup> " + x.html.replace(/^<div class="p[^"]*">|<\/div>$/g, "") + "</div>").join("") + "</div>");
   }
   caption(n, ctx, flow) {
     const fl = this.floatKind || "figure";
@@ -1824,11 +1826,11 @@ class Renderer {
   //  unmarked)
   titleNotes() {
     const m = this.meta, art = /^ams(art|proc)$/.test(this.cls || ""), ams = this.ams(), tp = this.titlePage();
-    // (amsart and amsproc close each note with a period, unless it ends in punctuation; amsbook as written)
-    const end = (h) => (!art || /[.,;:?!]$/.test(h.replace(/<[^>]*>/g, "").trim()) ? h : h + ".");
+    // (a note closed by a period unless it ends in punctuation: every one in amsart and amsproc, only \thanks's in amsbook)
+    const dot = (h) => (/[.,;:?!]$/.test(h.replace(/<[^>]*>/g, "").trim()) ? h : h + "."), end = (h) => (art ? dot(h) : h);
     const notes = (this.cls === "amsart" && m.date ? "<div><i>Date</i>: " + end(m.date) + "</div>" : "") +
       (m.subjclass ? "<div><i>" + m.subjclass.year + " Mathematics Subject Classification.</i> " + end(m.subjclass.h) + "</div>" : "") + (m.keywords ? "<div><i>Key words and phrases.</i> " + end(m.keywords) + "</div>" : "") +
-      this.thanksOrder().map((k, n) => "<div>" + (ams ? "" : (tp ? n + 1 : fnsym(n + 1)) + " ") + (ams ? end(m.thanks[k]) : m.thanks[k]) + "</div>").join("");
+      this.thanksOrder().map((k, n) => "<div>" + (ams ? "" : (tp ? n + 1 : fnsym(n + 1)) + " ") + (ams ? dot(m.thanks[k]) : m.thanks[k]) + "</div>").join("");
     return notes ? '<div class="thanks">' + notes + "</div>" : "";
   }
   // (a \thanks's mark: its place in \maketitle's order, a symbol, or a number on a title page of its own)
