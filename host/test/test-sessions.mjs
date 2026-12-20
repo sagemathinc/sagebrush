@@ -54,6 +54,8 @@ const throws = (f, re, what) => { let e = null; try { f(); } catch (x) { e = x; 
   ok(s.hello(b, { kind: "browser", code: c3 }).reason === "locked", "locked: even the right code is refused now");
   const { code: c4 } = s.newCode();
   ok(s.pairing().state === "open" && s.hello(b, { kind: "browser", code: c4 }).ok, "a new code, made on the host, lifts the lock");
+  s.newCode();
+  ok(s.hello(key(), { kind: "browser", code: "WRONG" }).reason === "bad-code" && s.pairing().state === "open", "…and starts the count of wrong tries over (one wrong try after a lock doesn't lock again)");
 }
 
 // ---- device.add: a request, then the person's confirmation with the fingerprint

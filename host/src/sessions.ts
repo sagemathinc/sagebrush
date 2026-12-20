@@ -215,7 +215,8 @@ export class Sessions {
   remove(by: string, key: string): boolean {
     this.mustBe(by);
     if (!KEY_RE.test(key)) throw new DeviceError("key: a device key, 32 bytes in base64url");
-    const was = this.devices.delete(key) || this.pending.delete(key);
+    const dev = this.devices.delete(key), waiting = this.pending.delete(key);
+    const was = dev || waiting;
     this.removed.delete(key); this.removed.add(key);
     this.save();
     this.emit({ type: "removed", key });

@@ -71,6 +71,17 @@ let A;
   const g = await connectClient({ ...at, device: newDevice() });
   g.client.ws.send(new Uint8Array(100));
   ok((await within(g.client.closed)).code === 4400, "a message that isn't the channel's next: closed (4400)");
+  const tx = await connectClient({ ...at, device: newDevice() });
+  tx.client.ws.send("a text frame");
+  ok((await within(tx.client.closed)).code === 4400, "a text frame instead of the channel's binary: closed (4400)");
+  const { connect } = await import("node:net");
+  const raw = connect(T.loopbackPort, "127.0.0.1");
+  const reply = await new Promise((resolve) => {
+    raw.on("connect", () => raw.write(`GET /sagebrush HTTP/1.1\r\nHost: rebound.example:${T.loopbackPort}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n`));
+    raw.once("data", (b) => resolve(String(b))); raw.on("error", () => resolve(""));
+  });
+  raw.destroy();
+  ok(/^HTTP\/1\.1 421/.test(reply), "a Host header that isn't a loopback name (a DNS rebinding): refused (421)", reply.slice(0, 40));
 }
 
 // ---- device.add: never without the person's confirmation

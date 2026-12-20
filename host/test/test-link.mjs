@@ -9,7 +9,7 @@ import { generateKeyPairSync } from "node:crypto";
 import { join } from "node:path";
 import { makeNoise } from "../../web/workspace/fleet/channel/noise-core.mjs";
 import { nobleCrypto, x25519GenerateNoble } from "../../web/workspace/fleet/channel/crypto-noble.mjs";
-import { CHUNK, initiate, respond } from "../src/link/channel.mjs";
+import { CHUNK, initiate, prologue, respond } from "../src/link/channel.mjs";
 import { loadKeys } from "../src/link/keys.ts";
 import { b64u, idOf, registerText, verifySig } from "../src/relay/wire.ts";
 import { check, tempHome } from "./kit.mjs";
@@ -52,6 +52,9 @@ const mode = (p) => statSync(p).mode & 0o777;
   writeFileSync(join(dir, "host-keys.json"), JSON.stringify({ sign: "AAAA", noise: "BBBB" }));
   let e = null; try { loadKeys(dir); } catch (x2) { e = x2; }
   ok(e && /couldn't be migrated/.test(e.message), "a prototype file that isn't keys: refused", e?.message);
+  writeFileSync(join(dir, "host-keys.json"), JSON.stringify({ sign: der(x.privateKey), noise: der(ed.privateKey) }));
+  let e7 = null; try { loadKeys(dir); } catch (x2) { e7 = x2; }
+  ok(e7 && /isn't the prototype's PKCS #8 form/.test(e7.message), "a prototype file with its keys swapped (an X25519 key as the signing key): refused, never read as the other kind", e7?.message);
 }
 
 // ---- the channel
@@ -90,5 +93,11 @@ const mode = (p) => statSync(p).mode & 0o777;
   const t = c3.seal("secret")[0]; t[t.length - 1] ^= 1;
   let e6 = null; try { r3.channel.open(t); } catch (x) { e6 = x; }
   ok(e6, "a tampered message is refused");
+  // (a piece whose flag byte is neither 0 nor 1, properly encrypted: refused)
+  const hs = noise.initiator({ s: dev, rs: host.raw, prologue: prologue("h1"), suite: "aesgcm" });
+  const r4 = respond(noise, { s: host, hostId: "h1" }, hs.writeMessage1(new Uint8Array(0)));
+  const { send } = hs.readMessage2(r4.message);
+  let e8 = null; try { r4.channel.open(send.encrypt(new Uint8Array(0), new Uint8Array([2, 104, 105]))); } catch (x) { e8 = x; }
+  ok(e8 && /bad piece/.test(e8.message), "a piece with a flag byte other than 0 or 1: refused", e8?.message);
 }
 done();

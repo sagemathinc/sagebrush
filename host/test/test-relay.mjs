@@ -33,7 +33,9 @@ const at = (r) => r.url;
   const s = newSigner();
   ok(verifySig(s.pub, "a", s.sign("a")) && !verifySig(s.pub, "b", s.sign("a")), "a signature checks only for its own text");
   const small = new Uint8Array(32); small[0] = 1; // (the identity point: small order)
-  ok(!verifySig(small, "a", b64u(new Uint8Array(64))), "a small-order public key is refused");
+  // (the forgery a small-order key allows: R the identity, S zero, valid for any text under a permissive check)
+  const forged = new Uint8Array(64); forged[0] = 1;
+  ok(!verifySig(small, "any text", b64u(forged)) && !verifySig(new Uint8Array(32), "any text", b64u(forged)), "a small-order public key's forgery is refused (strict RFC 8032 checks, and small-order keys refused outright)");
   ok(!verifySig(s.pub, "a", s.sign("a") + "A") && !verifySig(s.pub, "a", 7), "a malformed signature: false, no throw");
   ok(unb64u("AA", 1)?.length === 1 && unb64u("AB", 1) === null, "base64url must be canonical");
 }
@@ -65,7 +67,7 @@ const B = relay({ origin: "ws://relay-b.example" });
   const own = await registerRaw(at(B), s3);
   ok(own.ok?.t === "ok" && own.ch.origin === "ws://relay-b.example", "the same key signing for this relay's origin: registered");
   own.c.close();
-  const nosig = await registerRaw(at(A), newSigner(), { mangle: (m) => ({ ...m, sig: m.sig.slice(0, -2) + "AA" }) });
+  const nosig = await registerRaw(at(A), newSigner(), { mangle: (m) => { const b = Buffer.from(m.sig, "base64url"); b[10] ^= 1; return { ...m, sig: b.toString("base64url") }; } });
   ok((await nosig.c.closed).code === 4401, "a bad signature: 4401");
   const other = newSigner();
   const swapped = await registerRaw(at(A), newSigner(), { mangle: (m) => ({ ...m, pub: b64u(other.pub) }) });
@@ -126,6 +128,14 @@ const B = relay({ origin: "ws://relay-b.example" });
   ok(good.closeInfo === null && c1.closeInfo === null, "the host's own accept, after those: the pipe is taken");
   const again = await acceptRaw(at(A), s, id, o1.pipe, A.origin);
   ok((await again.closed).code === 4401, "a pipe already taken can't be accepted again");
+  // (another registered host, signing with its own key and naming its own id, can't take this host's pipe)
+  const c2 = connectRaw(at(A), id);
+  const o2 = await h.c.json();
+  const thief = newSigner();
+  const th = await registerRaw(at(A), thief);
+  const stolen = await acceptRaw(at(A), thief, idOf(thief.pub), o2.pipe, A.origin);
+  ok((await stolen.closed).code === 4401 && c2.closeInfo === null, "another host's valid accept, for this host's pipe: 4401, and the client's pipe still waits for its own host");
+  c2.close(); th.c.close();
   c1.close(); h.c.close();
 }
 
@@ -147,6 +157,9 @@ const B = relay({ origin: "ws://relay-b.example" });
   await sleep(30); cl.close(); await hs.closed;
   await until(() => meters.some((m) => m.id === idOf(s.pub)), 2000);
   ok(meters.find((m) => m.id === idOf(s.pub))?.account === "acct-1", "its pipes are metered to its account");
+  writeState(toks, TOKENS, { tokens: [{ sha256: tokenHash("good-token-0123456789"), account: "acct-1" }, { sha256: tokenHash("short-token"), account: "acct-2" }] });
+  const short = await registerRaw(at(G), newSigner(), { token: "short-token" });
+  ok((await short.c.closed).code === 4403, "a token under 16 characters: refused, even if listed");
   // (clients are gated too: their connect's token, checked before any pipe opens, so the host hears nothing)
   for (const [tok, what] of [[undefined, "no token"], ["wrong-token-0123456789", "a token not on the list"]]) {
     const c = connectRaw(at(G), idOf(s.pub), tok);
