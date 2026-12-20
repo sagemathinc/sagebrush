@@ -106,3 +106,33 @@ row(lambda: (p.leg_length(-1, 0), p.arm_length(0, -1), p.hook_length(0, -1)))
 row(lambda: [Composition(x).conjugate() for x in ([0, 2, 0], [2, 0, 1], [0, 1, 3])])
 row(lambda: Composition([2, 1]).refinement_splitting([2, 0, 1]))
 row(lambda: (Partitions(5, parts_in=[1, 2]).first(), Partitions(5, parts_in=[2]).first()))
+
+
+def listed_ranks(P):
+    xs = P.list()
+    return xs, P.unrank(-1), P.unrank(-len(xs))
+
+
+def image_ends(c):
+    return [(P.is_finite(), P.first(), P.last()) for P in (c.finer(), c.fatter())]
+
+
+row(lambda: Partitions(5, parts_in=[2, 3], max_slope=0).list())
+row(lambda: Partitions(5, parts_in=[2, 3], min_part=1).list())
+row(lambda: Partitions(5, parts_in=[2, 3], min_part=1, max_slope=0))
+row(lambda: Partitions(5, parts_in=[2, 3], min_part=0))
+row(lambda: Partitions(5, parts_in=[2, 3], max_slope=-1))
+row(lambda: Partitions(9, parts_in=[2, 3]).unrank(-1))
+row(lambda: listed_ranks(Partitions(5, parts_in=[2, 3])))
+row(lambda: listed_ranks(Partitions(6, parts_in=[2, 3])))
+row(lambda: listed_ranks(Compositions(4, length=2)))
+row(lambda: Partitions(5, max_slope=-1, min_part=6).last())
+row(lambda: Partitions(5, max_slope=-1, min_part=6).first())
+row(lambda: Partitions(5, max_slope=0, min_part=6).last())
+row(lambda: image_ends(Composition([1, 2])))
+row(lambda: image_ends(Composition([])))
+row(lambda: image_ends(Composition([1, 0, 2])))
+row(lambda: Composition([1, 2]).reversed().parent())
+row(lambda: (Composition([]).parent() is Compositions(), Compositions(4).unrank(2).reversed().parent(),
+             Compositions(4, length=2).first().complement().parent()))
+row(lambda: (len(Composition([17]).finer().list()), len(Composition([1]*17).fatter().list())))

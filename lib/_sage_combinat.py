@@ -713,6 +713,8 @@ class _FiniteFamily:
             return [self.unrank(j) for j in range(*i.indices(int(self.cardinality())))]
         if i < 0:
             i += int(self.cardinality())
+            if i < 0:
+                raise IndexError("index out of range")
         return self.unrank(i)
 
     def first(self):
@@ -792,7 +794,26 @@ def _constraints(bounds):
     return ", ".join("%s=%s" % (key, bounds[key]) for key in sorted(bounds))
 
 
-class Partitions(_FiniteFamily):
+class _ListedFamily(_FiniteFamily):
+    """Explicit listing enables negative ranks, even if the caller edits the list."""
+
+    def _list(self, width=1):
+        from _sage_enumerated import _admit_list
+        _admit_list(int(self.cardinality()), width)
+        values = list(iter(self))
+        self._listed_size = len(values)
+        return values
+
+    def _index(self, i):
+        if i < 0:
+            i += getattr(self, "_listed_size", 0)
+        return i
+
+    def unrank(self, i):
+        return super().unrank(self._index(_int(i)))
+
+
+class Partitions(_ListedFamily):
     """The partitions of n (keywords length, max_part, min_part, max_slope or parts_in).
 
     EXAMPLES::
@@ -808,6 +829,10 @@ class Partitions(_FiniteFamily):
     def __init__(self, n, length=None, max_part=None, min_part=None, max_slope=None, parts_in=None):
         self._bounds = {key: _int(v) for key, v in (("length", length), ("max_part", max_part),
                         ("min_part", min_part), ("max_slope", max_slope)) if v is not None}
+        if self._bounds.get("min_part") == 1:
+            del self._bounds["min_part"]
+        if self._bounds.get("max_slope") == 0:
+            del self._bounds["max_slope"]
         self._allowed = None
         if parts_in is not None:
             if self._bounds:
@@ -824,7 +849,7 @@ class Partitions(_FiniteFamily):
         min_part = 1 if min_part is None else _int(min_part)
         self._min = max(1, min_part)
         self._part_bounds = max_part is not None or min_part != 1
-        self._plain = length is None and not self._part_bounds and max_slope is None and parts_in is None
+        self._plain = length is None and not self._part_bounds and "max_slope" not in self._bounds and parts_in is None
 
     def __repr__(self):
         r = "Partitions of the integer %d" % self._n
@@ -851,7 +876,7 @@ class Partitions(_FiniteFamily):
             yield Partition(p)
 
     def list(self):
-        return list(self)
+        return self._list()
 
     def cardinality(self):
         if self._plain:
@@ -895,7 +920,7 @@ class Partitions(_FiniteFamily):
         return super().an_element()
 
     def _incompatible_bounds(self):
-        return self._part_bounds and (
+        return "max_slope" not in self._bounds and self._part_bounds and (
             (self._n > 0 and self._min > min(self._n, self._max))
             or (self._n > 0 and self._length == 0)
             or (self._length is not None and self._length > self._n)
@@ -964,6 +989,9 @@ class Composition(_ListElement):
             raise ValueError("not a composition")
         super().__init__(_Z(v) for v in entries)
 
+    def parent(self):
+        return getattr(self, "_parent", _all_compositions)
+
     def size(self):
         return _Z(sum(self))
 
@@ -985,7 +1013,7 @@ class Composition(_ListElement):
         return [_Z(i) for i in range(1, len(self) + 1) if i in descents and i - 1 not in descents]
 
     def reversed(self):
-        return Composition(reversed(self))
+        return self.parent()._element(reversed(self))
 
     def complement(self):
         if not self:
@@ -999,7 +1027,7 @@ class Composition(_ListElement):
             parts.extend(_it.repeat(1, int(v) - 1))
         if not parts:
             raise IndexError("list index out of range")
-        return Composition(parts)
+        return self.parent()._element(parts)
 
     def conjugate(self):
         return self.complement().reversed()
@@ -1036,15 +1064,15 @@ class Composition(_ListElement):
         for length in grouping:
             parts.append(sum(self[start:start + length]))
             start += length
-        return Composition(parts)
+        return self.parent()._element(parts)
 
     def finer(self):
         from _sage_enumerated import cartesian_product
         return _CompositionImage(cartesian_product(Compositions(v) for v in self),
-                                 lambda blocks: Composition(_it.chain.from_iterable(blocks)))
+                                 lambda blocks: Composition(_it.chain.from_iterable(blocks)), int(self.size()))
 
     def fatter(self):
-        return _CompositionImage(Compositions(len(self)), self.fatten)
+        return _CompositionImage(Compositions(len(self)), self.fatten, len(self))
 
     # Compositions also compare equal to lists of their parts.
     def __eq__(self, other):
@@ -1055,12 +1083,22 @@ class Composition(_ListElement):
     __hash__ = _ListElement.__hash__
 
 
-class _CompositionImage(_FiniteFamily):
+class _CompositionImage(_ListedFamily):
     """Refinements and coarsenings in the order of their indexing family."""
 
-    def __init__(self, family, transform):
+    def __init__(self, family, transform, width):
         self._family = family
         self._transform = transform
+        self._width = width
+
+    def is_finite(self):
+        return True
+
+    def last(self):
+        # The empty Cartesian product has one element, but no unrank.
+        if not hasattr(self._family, "unrank"):
+            return self.first()
+        return self._transform(self._family.unrank(self.cardinality() - 1))
 
     def __iter__(self):
         return map(self._transform, self._family)
@@ -1069,10 +1107,39 @@ class _CompositionImage(_FiniteFamily):
         return self._family.cardinality()
 
     def list(self):
-        return list(self)
+        # Each part can own a boxed Integer in addition to the tuple
+        # slot. Allow eight words per part at the maximum output length.
+        return self._list(8 * self._width)
 
 
-class Compositions(_FiniteFamily):
+class _AllCompositions:
+    def __repr__(self):
+        return "Compositions of nonnegative integers"
+
+    def is_finite(self):
+        return False
+
+    def cardinality(self):
+        return _sa().oo
+
+    def __contains__(self, c):
+        return isinstance(c, (Composition, list)) and all(_is_int(x) and x >= 0 for x in c)
+
+    def __iter__(self):
+        for n in _it.count():
+            for c in Compositions(n):
+                yield Composition(c)
+
+    def _element(self, parts):
+        return Composition(parts)
+
+    __call__ = _element
+
+
+_all_compositions = _AllCompositions()
+
+
+class Compositions(_ListedFamily):
     """The compositions (ordered partitions) of n.
 
     EXAMPLES::
@@ -1082,6 +1149,19 @@ class Compositions(_FiniteFamily):
         sage: Compositions(3).list()
         [[1, 1, 1], [1, 2], [2, 1], [3]]
     """
+
+    def __new__(cls, n=None, **kwds):
+        if cls is Compositions and n is None and not kwds:
+            return _all_compositions
+        return object.__new__(cls)
+
+    def __getnewargs__(self):
+        return (self._n,)
+
+    def _element(self, parts):
+        c = Composition(parts)
+        c._parent = self
+        return c
 
     def __init__(self, n, *, length=None, min_part=None, max_part=None, min_length=None,
                  max_length=None, max_slope=None):
@@ -1124,7 +1204,7 @@ class Compositions(_FiniteFamily):
     def __iter__(self):
         if self._bounds:
             for parts in self._parts():
-                yield Composition(parts)
+                yield self._element(parts)
             return
         # Each composition is specified by the cuts between consecutive units.
         # Start with every cut and clear cuts in the order of increasing parts.
@@ -1133,7 +1213,7 @@ class Compositions(_FiniteFamily):
         _admit_depth(self._n & ~1023, "The compositions of %d (%d parts)" % (self._n, self._n))
         parts = [1] * self._n
         while True:
-            yield Composition(parts)
+            yield self._element(parts)
             if len(parts) < 2:
                 return
             last = parts.pop()
@@ -1141,7 +1221,7 @@ class Compositions(_FiniteFamily):
             parts.extend(_it.repeat(1, last - 1))
 
     def list(self):
-        return list(self)
+        return self._list(self._n)
 
     def cardinality(self):
         return _Z(_power_of_two(max(0, self._n - 1)))
@@ -1153,7 +1233,7 @@ class Compositions(_FiniteFamily):
         parts = [_Z(_int(v)) for v in c]
         if not self._bounds and parts not in self:
             raise ValueError("%s not in %s" % (parts, self))
-        return Composition(parts)
+        return self._element(parts)
 
     def rank(self, c):
         if self._bounds:
@@ -1169,11 +1249,11 @@ class Compositions(_FiniteFamily):
     def unrank(self, i):
         if self._bounds:
             return super().unrank(i)
-        i = _int(i)
+        i = self._index(_int(i))
         if not 0 <= i < self.cardinality():
             raise ValueError("rank out of range")
         if not self._n:
-            return Composition([])
+            return self._element([])
         _admit_depth(self._n & ~1023, "The compositions of %d" % self._n)
         parts = [1]
         for bit in range(self._n - 2, -1, -1):
@@ -1181,7 +1261,7 @@ class Compositions(_FiniteFamily):
                 parts[-1] += 1
             else:
                 parts.append(1)
-        return Composition(parts)
+        return self._element(parts)
 
     def __contains__(self, c):
         if not isinstance(c, (list, Composition)) and not (self._bounds and isinstance(c, tuple)):
@@ -1891,7 +1971,7 @@ def _symmetric_elements(group):
             return
 
 
-class Permutations(_FiniteFamily):
+class Permutations(_ListedFamily):
     """Permutations(n): the permutations of {1, ..., n}; Permutations(list)
     or Permutations(list, k): the arrangements of a list's elements (a
     multiset gives each distinct arrangement once).
@@ -1945,14 +2025,18 @@ class Permutations(_FiniteFamily):
             yield self._element(p)
 
     def list(self):
-        if self._k is None and len(self._reps) != len(self._m):
-            # Explicit listing switches unrank to the iterator's order.
-            if not hasattr(self, "_listed"):
-                from _sage_enumerated import _admit_list
-                _admit_list(int(self.cardinality()), len(self._m))
-                self._listed = tuple(self)
-            return list(self._listed)
-        return list(self)
+        return self._list(len(self._m) if self._k is None else self._k)
+
+    def last(self):
+        k = len(self._m) if self._k is None else self._k
+        if k > len(self._m):
+            raise UnboundLocalError("empty permutation family")
+        values = []
+        for x, count in zip(reversed(self._reps), reversed(self._counts)):
+            values.extend(_it.repeat(x, min(count, k - len(values))))
+            if len(values) == k:
+                break
+        return self._element(values)
 
     def cardinality(self):
         n = len(self._m)
@@ -2004,27 +2088,27 @@ class Permutations(_FiniteFamily):
             i = _int(i)
         except ValueError:
             raise TypeError("rank must be an integer")
-        if len(self._reps) != len(self._m):
-            if self._k is not None:
-                return super().unrank(i)
-            if hasattr(self, "_listed"):
-                try:
-                    return self._listed[i]
-                except IndexError:
-                    raise ValueError("rank out of range")
-            # Invert rank's multinomial blocks in sorted value order.
-            # A value occurring m times owns m / len(pool) of the ranks.
-            pool = sorted(self._m)
+        repeated = len(self._reps) != len(self._m)
+        if repeated and self._k is not None:
+            return super().unrank(i)
+        i = self._index(i)
+        if repeated:
+            # Multinomial blocks follow the iterator's first-occurrence
+            # order. Each remaining copy owns an equal share of the ranks.
             count = int(self.cardinality())
             if not 0 <= i < count:
                 raise ValueError("rank out of range")
+            left = self._counts[:]
             result = []
-            while pool:
-                x = pool[i * len(pool) // count]
-                i -= count * pool.index(x) // len(pool)
-                count = count * pool.count(x) // len(pool)
-                pool.remove(x)
-                result.append(x)
+            for n in range(len(self._m), 0, -1):
+                for g, copies in enumerate(left):
+                    block = count * copies // n
+                    if i < block:
+                        result.append(self._reps[g])
+                        left[g] -= 1
+                        count = block
+                        break
+                    i -= block
             return self._element(result)
         pool = self._m[:]
         k = len(pool) if self._k is None else self._k

@@ -1,5 +1,5 @@
 # Generated from ../test_enum_backlog.sage by Sage's preparser (run_cpython.py --regen).
-_sage_const_0 = Integer(0); _sage_const_2 = Integer(2); _sage_const_1 = Integer(1); _sage_const_3 = Integer(3); _sage_const_6 = Integer(6); _sage_const_5 = Integer(5); _sage_const_7 = Integer(7); _sage_const_4 = Integer(4); _sage_const_28 = Integer(28); _sage_const_33 = Integer(33); _sage_const_8 = Integer(8); _sage_const_10 = Integer(10); _sage_const_11 = Integer(11); _sage_const_9 = Integer(9)# Sage 10.10. Explicit .list() can change later unrank lookups.
+_sage_const_0 = Integer(0); _sage_const_2 = Integer(2); _sage_const_1 = Integer(1); _sage_const_3 = Integer(3); _sage_const_6 = Integer(6); _sage_const_5 = Integer(5); _sage_const_7 = Integer(7); _sage_const_4 = Integer(4); _sage_const_28 = Integer(28); _sage_const_33 = Integer(33); _sage_const_8 = Integer(8); _sage_const_10 = Integer(10); _sage_const_11 = Integer(11); _sage_const_9 = Integer(9); _sage_const_150 = Integer(150); _sage_const_155 = Integer(155)# Sage 10.10. Explicit .list() can change later unrank lookups.
 import itertools
 import sys
 sys.tracebacklimit = int(_sage_const_0 )
@@ -14,14 +14,16 @@ def row(f):
 
 def multiset():
     P = Permutations([_sage_const_2 , _sage_const_1 , _sage_const_2 ])
-    before = [P.unrank(i) for i in range(_sage_const_3 )]
+    before = list(P)
     xs = P.list()
     return before, xs, P.unrank(_sage_const_0 ), P.unrank(-_sage_const_1 )
 
 
 def roundtrip():
     P = Permutations([_sage_const_3 , _sage_const_1 , _sage_const_3 , _sage_const_2 ])
-    return all(P.unrank(P.rank(x)) == x for x in P)
+    xs = P.list()
+    return (all(P.unrank(i) == x for i, x in enumerate(xs)),
+            [P.rank(x) for x in xs])
 
 
 def groups(n):
@@ -51,7 +53,7 @@ def tagged():
     return DisjointUnionEnumeratedSets([IntegerRange(_sage_const_2 ), IntegerRange(_sage_const_5 , _sage_const_7 )], keepkey=True)
 
 
-row(lambda: Permutations([_sage_const_2 , _sage_const_1 , _sage_const_2 ]).unrank(_sage_const_0 ))
+row(lambda: Permutations([_sage_const_2 , _sage_const_1 , _sage_const_2 ]).first())
 row(multiset)
 row(roundtrip)
 row(lambda: [Permutations([_sage_const_2 , _sage_const_1 , _sage_const_2 ], _sage_const_2 ).unrank(i) for i in range(_sage_const_3 )])
@@ -81,3 +83,60 @@ row(lambda: (_sage_const_1 ,) in tagged())
 row(lambda: cartesian_product([[], IntegerRange(oo)]).first())
 row(lambda: cartesian_product([IntegerRange(oo)]*_sage_const_2 )[_sage_const_3 ])
 row(lambda: Family([_sage_const_3 , _sage_const_1 ]).map(f=lambda i: _sage_const_2 *i))
+
+
+def mapped_products():
+    F = Family(IntegerRange(_sage_const_3 ))
+    A = cartesian_product([F.map(lambda x: x+_sage_const_1 )])
+    B = cartesian_product([F.map(lambda x: x+_sage_const_2 )])
+    return A.list(), B.list()
+
+
+def endpoints():
+    P = cartesian_product([Permutations([_sage_const_2 , _sage_const_1 , _sage_const_2 ]), [_sage_const_0 ]])
+    return P.first(), P.last(), P.list()[-_sage_const_1 ]
+
+
+def listed(P, i):
+    xs = P.list()
+    return xs, P.unrank(i)
+
+
+row(mapped_products)
+row(lambda: (Permutations([_sage_const_3 , _sage_const_1 , _sage_const_3 ]).list()[_sage_const_0 ], Permutations([_sage_const_3 , _sage_const_1 , _sage_const_3 ]).unrank(_sage_const_0 )))
+row(lambda: (Permutations([_sage_const_4 , _sage_const_1 , _sage_const_4 ]).list()[_sage_const_0 ], Family(Permutations([_sage_const_4 , _sage_const_1 , _sage_const_4 ]))[_sage_const_0 ]))
+row(lambda: (Permutations([_sage_const_5 , _sage_const_1 , _sage_const_5 ]).list()[_sage_const_0 ], cartesian_product([Permutations([_sage_const_5 , _sage_const_1 , _sage_const_5 ]), [_sage_const_0 ]]).unrank(_sage_const_0 )))
+row(endpoints)
+row(lambda: (Permutations([_sage_const_3 , _sage_const_2 , _sage_const_3 ]).first(), Permutations([_sage_const_3 , _sage_const_2 , _sage_const_3 ]).last()))
+row(lambda: Permutations([_sage_const_1 , "x", _sage_const_1 ]).unrank(-_sage_const_1 ))
+row(lambda: listed(Permutations([_sage_const_1 , "x", _sage_const_1 ]), _sage_const_0 ))
+row(lambda: listed(Permutations([_sage_const_2 , _sage_const_1 , _sage_const_2 ], _sage_const_2 ), -_sage_const_1 ))
+row(lambda: listed(Permutations([_sage_const_2 , _sage_const_1 , _sage_const_2 ], _sage_const_2 ), -_sage_const_4 ))
+row(lambda: listed(Permutations([_sage_const_3 , _sage_const_1 , _sage_const_3 ]), _sage_const_3 ))
+row(lambda: listed(product(), -_sage_const_5 ))
+row(lambda: Family([]).last())
+row(lambda: DisjointUnionEnumeratedSets([IntegerRange(_sage_const_0 )]).last())
+row(lambda: cartesian_product([Family([_sage_const_3 , _sage_const_1 , _sage_const_3 ], lambda i: i*i)]).last())
+row(lambda: cartesian_product([[], [_sage_const_1 ]]).last())
+row(lambda: Family(IntegerRange(oo)).last())
+row(lambda: [SymmetricGroup(n).rank() for n in range(_sage_const_6 )])
+row(lambda: cartesian_product([SymmetricGroup(_sage_const_3 ), [_sage_const_1 ]]).rank((SymmetricGroup(_sage_const_3 ).identity(), _sage_const_1 )))
+row(lambda: cartesian_product([CyclicPermutationGroup(_sage_const_3 ), [_sage_const_1 ]]).rank((CyclicPermutationGroup(_sage_const_3 ).identity(), _sage_const_1 )))
+row(lambda: list(itertools.islice(SymmetricGroup(_sage_const_8 ), _sage_const_150 , _sage_const_155 )))
+
+
+def infinite_maps():
+    F = Family(IntegerRange(oo))
+    A, B = F.map(lambda i: i+_sage_const_1 ), F.map(lambda i: i+_sage_const_2 )
+    return A == B, A[_sage_const_3 ], B[_sage_const_3 ]
+
+
+def past_start(P):
+    xs = P.list()
+    return P[-len(xs)-_sage_const_1 ]
+
+
+row(infinite_maps)
+row(lambda: past_start(Permutations([_sage_const_4 , _sage_const_1 , _sage_const_4 ])))
+row(lambda: past_start(Compositions(_sage_const_4 , length=_sage_const_2 )))
+row(lambda: past_start(Partitions(_sage_const_5 , parts_in=[_sage_const_2 , _sage_const_3 ])))

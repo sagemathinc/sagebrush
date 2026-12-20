@@ -83,3 +83,17 @@ test("external sequence lookup and LaTeX viewing refuse explicitly", () => {
   assert.equal(r.status, 0, r.stderr);
   assert.equal(r.stdout, "OEIS lookup requires network access\nview requires an external LaTeX installation and viewer\n");
 });
+
+test("refinement and coarsening lists check the budget before iteration", () => {
+  const r = run(
+    "import _capacity\n" +
+    "_capacity.heap_figure = lambda: 84 * 1024**2\n" +
+    "for P in (Composition([17]).finer(), Composition([1]*17).fatter()):\n" +
+    "    print(P.cardinality(), P.first() == [1]*17)\n" +
+    "    try:\n" +
+    "        P.list()\n" +
+    "    except MemoryError as e:\n" +
+    "        print(type(e).__name__, e.allowance_for, e.limit_bytes)\n");
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stdout, "65536 True\nSagebrushMemoryError one list 22020096\n".repeat(2));
+});

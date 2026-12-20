@@ -1,5 +1,5 @@
 # Generated from ../test_combinat_sweep.sage by Sage's preparser (run_cpython.py --regen).
-_sage_const_0 = Integer(0); _sage_const_11 = Integer(11); _sage_const_1 = Integer(1); _sage_const_3 = Integer(3); _sage_const_5 = Integer(5); _sage_const_7 = Integer(7); _sage_const_6 = Integer(6); _sage_const_8 = Integer(8); _sage_const_2 = Integer(2); _sage_const_4 = Integer(4); _sage_const_10 = Integer(10); _sage_const_9 = Integer(9)# Sage 10.10. Exercise both direct constructors and elements from families.
+_sage_const_0 = Integer(0); _sage_const_11 = Integer(11); _sage_const_1 = Integer(1); _sage_const_3 = Integer(3); _sage_const_5 = Integer(5); _sage_const_7 = Integer(7); _sage_const_6 = Integer(6); _sage_const_8 = Integer(8); _sage_const_2 = Integer(2); _sage_const_4 = Integer(4); _sage_const_10 = Integer(10); _sage_const_9 = Integer(9); _sage_const_17 = Integer(17)# Sage 10.10. Exercise both direct constructors and elements from families.
 import sys
 sys.tracebacklimit = int(_sage_const_0 )
 
@@ -107,3 +107,33 @@ row(lambda: (p.leg_length(-_sage_const_1 , _sage_const_0 ), p.arm_length(_sage_c
 row(lambda: [Composition(x).conjugate() for x in ([_sage_const_0 , _sage_const_2 , _sage_const_0 ], [_sage_const_2 , _sage_const_0 , _sage_const_1 ], [_sage_const_0 , _sage_const_1 , _sage_const_3 ])])
 row(lambda: Composition([_sage_const_2 , _sage_const_1 ]).refinement_splitting([_sage_const_2 , _sage_const_0 , _sage_const_1 ]))
 row(lambda: (Partitions(_sage_const_5 , parts_in=[_sage_const_1 , _sage_const_2 ]).first(), Partitions(_sage_const_5 , parts_in=[_sage_const_2 ]).first()))
+
+
+def listed_ranks(P):
+    xs = P.list()
+    return xs, P.unrank(-_sage_const_1 ), P.unrank(-len(xs))
+
+
+def image_ends(c):
+    return [(P.is_finite(), P.first(), P.last()) for P in (c.finer(), c.fatter())]
+
+
+row(lambda: Partitions(_sage_const_5 , parts_in=[_sage_const_2 , _sage_const_3 ], max_slope=_sage_const_0 ).list())
+row(lambda: Partitions(_sage_const_5 , parts_in=[_sage_const_2 , _sage_const_3 ], min_part=_sage_const_1 ).list())
+row(lambda: Partitions(_sage_const_5 , parts_in=[_sage_const_2 , _sage_const_3 ], min_part=_sage_const_1 , max_slope=_sage_const_0 ))
+row(lambda: Partitions(_sage_const_5 , parts_in=[_sage_const_2 , _sage_const_3 ], min_part=_sage_const_0 ))
+row(lambda: Partitions(_sage_const_5 , parts_in=[_sage_const_2 , _sage_const_3 ], max_slope=-_sage_const_1 ))
+row(lambda: Partitions(_sage_const_9 , parts_in=[_sage_const_2 , _sage_const_3 ]).unrank(-_sage_const_1 ))
+row(lambda: listed_ranks(Partitions(_sage_const_5 , parts_in=[_sage_const_2 , _sage_const_3 ])))
+row(lambda: listed_ranks(Partitions(_sage_const_6 , parts_in=[_sage_const_2 , _sage_const_3 ])))
+row(lambda: listed_ranks(Compositions(_sage_const_4 , length=_sage_const_2 )))
+row(lambda: Partitions(_sage_const_5 , max_slope=-_sage_const_1 , min_part=_sage_const_6 ).last())
+row(lambda: Partitions(_sage_const_5 , max_slope=-_sage_const_1 , min_part=_sage_const_6 ).first())
+row(lambda: Partitions(_sage_const_5 , max_slope=_sage_const_0 , min_part=_sage_const_6 ).last())
+row(lambda: image_ends(Composition([_sage_const_1 , _sage_const_2 ])))
+row(lambda: image_ends(Composition([])))
+row(lambda: image_ends(Composition([_sage_const_1 , _sage_const_0 , _sage_const_2 ])))
+row(lambda: Composition([_sage_const_1 , _sage_const_2 ]).reversed().parent())
+row(lambda: (Composition([]).parent() is Compositions(), Compositions(_sage_const_4 ).unrank(_sage_const_2 ).reversed().parent(),
+             Compositions(_sage_const_4 , length=_sage_const_2 ).first().complement().parent()))
+row(lambda: (len(Composition([_sage_const_17 ]).finer().list()), len(Composition([_sage_const_1 ]*_sage_const_17 ).fatter().list())))

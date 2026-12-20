@@ -13,14 +13,16 @@ def row(f):
 
 def multiset():
     P = Permutations([2, 1, 2])
-    before = [P.unrank(i) for i in range(3)]
+    before = list(P)
     xs = P.list()
     return before, xs, P.unrank(0), P.unrank(-1)
 
 
 def roundtrip():
     P = Permutations([3, 1, 3, 2])
-    return all(P.unrank(P.rank(x)) == x for x in P)
+    xs = P.list()
+    return (all(P.unrank(i) == x for i, x in enumerate(xs)),
+            [P.rank(x) for x in xs])
 
 
 def groups(n):
@@ -50,7 +52,7 @@ def tagged():
     return DisjointUnionEnumeratedSets([IntegerRange(2), IntegerRange(5, 7)], keepkey=True)
 
 
-row(lambda: Permutations([2, 1, 2]).unrank(0))
+row(lambda: Permutations([2, 1, 2]).first())
 row(multiset)
 row(roundtrip)
 row(lambda: [Permutations([2, 1, 2], 2).unrank(i) for i in range(3)])
@@ -80,3 +82,60 @@ row(lambda: (1,) in tagged())
 row(lambda: cartesian_product([[], IntegerRange(oo)]).first())
 row(lambda: cartesian_product([IntegerRange(oo)]*2)[3])
 row(lambda: Family([3, 1]).map(f=lambda i: 2*i))
+
+
+def mapped_products():
+    F = Family(IntegerRange(3))
+    A = cartesian_product([F.map(lambda x: x+1)])
+    B = cartesian_product([F.map(lambda x: x+2)])
+    return A.list(), B.list()
+
+
+def endpoints():
+    P = cartesian_product([Permutations([2, 1, 2]), [0]])
+    return P.first(), P.last(), P.list()[-1]
+
+
+def listed(P, i):
+    xs = P.list()
+    return xs, P.unrank(i)
+
+
+row(mapped_products)
+row(lambda: (Permutations([3, 1, 3]).list()[0], Permutations([3, 1, 3]).unrank(0)))
+row(lambda: (Permutations([4, 1, 4]).list()[0], Family(Permutations([4, 1, 4]))[0]))
+row(lambda: (Permutations([5, 1, 5]).list()[0], cartesian_product([Permutations([5, 1, 5]), [0]]).unrank(0)))
+row(endpoints)
+row(lambda: (Permutations([3, 2, 3]).first(), Permutations([3, 2, 3]).last()))
+row(lambda: Permutations([1, "x", 1]).unrank(-1))
+row(lambda: listed(Permutations([1, "x", 1]), 0))
+row(lambda: listed(Permutations([2, 1, 2], 2), -1))
+row(lambda: listed(Permutations([2, 1, 2], 2), -4))
+row(lambda: listed(Permutations([3, 1, 3]), 3))
+row(lambda: listed(product(), -5))
+row(lambda: Family([]).last())
+row(lambda: DisjointUnionEnumeratedSets([IntegerRange(0)]).last())
+row(lambda: cartesian_product([Family([3, 1, 3], lambda i: i*i)]).last())
+row(lambda: cartesian_product([[], [1]]).last())
+row(lambda: Family(IntegerRange(oo)).last())
+row(lambda: [SymmetricGroup(n).rank() for n in range(6)])
+row(lambda: cartesian_product([SymmetricGroup(3), [1]]).rank((SymmetricGroup(3).identity(), 1)))
+row(lambda: cartesian_product([CyclicPermutationGroup(3), [1]]).rank((CyclicPermutationGroup(3).identity(), 1)))
+row(lambda: list(itertools.islice(SymmetricGroup(8), 150, 155)))
+
+
+def infinite_maps():
+    F = Family(IntegerRange(oo))
+    A, B = F.map(lambda i: i+1), F.map(lambda i: i+2)
+    return A == B, A[3], B[3]
+
+
+def past_start(P):
+    xs = P.list()
+    return P[-len(xs)-1]
+
+
+row(infinite_maps)
+row(lambda: past_start(Permutations([4, 1, 4])))
+row(lambda: past_start(Compositions(4, length=2)))
+row(lambda: past_start(Partitions(5, parts_in=[2, 3])))

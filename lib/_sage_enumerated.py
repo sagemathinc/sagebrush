@@ -21,6 +21,8 @@ def _admit_list(n, width=1):
 class _Enumerated(_IndexedFamily):
     """The iterator fallbacks also work for finite prefixes of infinite sets."""
 
+    _empty_last_error = _EmptySetError
+
     def is_finite(self):
         return self.cardinality() is not _sa().oo
 
@@ -29,7 +31,7 @@ class _Enumerated(_IndexedFamily):
         if n is _sa().oo:
             raise AttributeError("infinite enumeration has no last element")
         if not n:
-            raise _EmptySetError()
+            raise self._empty_last_error()
         return self.unrank(n - 1)
 
     def __getitem__(self, i):
@@ -508,6 +510,8 @@ class DisjointUnionEnumeratedSets(_Enumerated):
                 return _sa().oo
             total += n
         return _Z(total)
+
+    _empty_last_error = UnboundLocalError
 
     def _pairs(self):
         # Drain each finite summand, then take one step from each infinite

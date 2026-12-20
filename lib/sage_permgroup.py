@@ -1165,6 +1165,10 @@ class SymmetricGroup(_Named):
     def __init__(self, n):
         pass
 
+    def rank(self):
+        """The Coxeter rank of this symmetric group."""
+        return _Int(max(0, self._n - 1))
+
     def gens(self):
         # The long cycle followed by the transposition, with duplicates
         # and identities omitted in small degrees.
