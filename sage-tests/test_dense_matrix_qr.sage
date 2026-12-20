@@ -11,7 +11,7 @@ for i in range(0,20):
     print((Q*R - A).norm() < 1e-12*A.norm(), (Q.transpose()*Q - 1).norm() < 1e-14,
           all(R[i,j] == 0 for i in range(4) for j in range(i)))
     A = R*Q
-    print(A.apply_map(lambda x: round(x, 6) + 0.0, RDF).str(lambda x: RR(x).str(digits=8)))
+    print(A.str(lambda x: RR(round(x, 6) + 0.0).str(digits=8)))
 B = matrix(RDF,[[1,2],[0,3]])
 Q, R = B.QR()
 print(Q, R, Q*R == B, sep="\n")

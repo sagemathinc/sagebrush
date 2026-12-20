@@ -2395,14 +2395,6 @@ class FFMatrix:
                 if rows is not None:
                     return FFMatrix(A._base, rows, c)
             cols = o.columns()
-            D = _rdf_loaded()
-            if D is not None and A._base is D.RDF:
-                def dot(row, col):
-                    s = 0.0
-                    for x, y in zip(row, col._e):
-                        s = D._mul_add(float(x), float(y), s)
-                    return s
-                return FFMatrix(A._base, [[dot(row, col) for col in cols] for row in A._rows], o.ncols())
             z = A._base.zero()
             out = []
             for r in A._rows:
