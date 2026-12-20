@@ -24,6 +24,8 @@ window.run = async () => {
   W.registerJournalWriter("boards");
   const w = await W.Workspace.open({ name: "running-event", mainName: "running-event-main" });
   const late = {};
+  for (const action of ["source", "language", "mode", "stream", "fresh", "position", "opening", "sameCode", "missed", "live", "python", "lines"])
+    late[action] = await lateCell(w, action);
   for (const action of ["edit", "writer", "during", "after", "superseded", "failure", "race", "rerun", "busy", "reopen", "leaveAgain",
     "blankStay", "blank", "blankEdit", "blankRerun", "blankOutput", "blankStop", "blankOpenEdit",
     "blankReadCount", "blankReadEdit", "blankReadOutput", "blankReadTag", "blankRestore", "blankNumber", "blankCRLF", "blankTag", "blankRaceCount", ...pendingEdits])
@@ -471,6 +473,70 @@ async function leftDuringRunAll(w, make, action, missedTag = false) {
   await nb.store?.release?.();
   nb.destroy();
   await b.release?.();
+  root.remove();
+  return out;
+}
+
+// Hold just the completion, so edits, the departure save and a second writer's commit
+// can be ordered independently of the time it takes to open the notebook.
+async function lateCell(w, action) {
+  const fresh = action === "fresh", reactive = fresh || action === "position";
+  const mode = action === "python" ? "python" : "r";
+  const code = action === "lines" ? "1+1\r\n" : mode === "r" ? "1+1" : "print(2)";
+  const id = crypto.randomUUID(), make = (doc) => new W.IdbStore(w.main, id, doc);
+  const a = make({ name: "A", mode, cells: [{ id: "a", code: fresh ? "" : code }] });
+  const started = Promise.withResolvers();
+  const k = { on() {}, execute(text, opts, sink) {
+    if (!opts.cell) return sink.done(0, {});
+    sink.start();
+    started.resolve({ text, mode: opts.mode, sink });
+  } };
+  const root = document.body.appendChild(document.createElement("div"));
+  const nb = createNotebook(root, { kernel: k, reactive, analyzer: {
+    analyze: async (text, mode) => analysisToWire(analyzeCell(text, "a", { mode })),
+  } });
+  let copy;
+  nb.onDetachedConflict(async (doc) => { copy = doc.cells[0]; });
+  await nb.attach(a);
+  nb.setExecCount(7);
+  const cell = nb.cells()[0];
+  if (fresh) nb.setInput(cell, code);
+  const run = reactive ? nb.runAll() : nb.run(cell);
+  const sent = await started.promise;
+  if (action === "stream") sent.sink.out("[1] 2\n");
+  if (action === "language" || action === "mode") nb.setMode("python");
+  if (action === "source" || action === "stream") nb.setInput(cell, "2+2");
+  if (action === "language" || action === "python") nb.setInput(cell, "print(4)");
+  if (!fresh) await nb.saved();
+  nb.detach();
+  nb.setKernel({ on() {} }, { stale: false });
+  nb.load({ id: "other", mode: "python", cells: [] });
+  await nb.saved();
+  const again = make(), gate = Promise.withResolvers(), read = again.load.bind(again);
+  const reopen = () => { nb.setKernel(k, { stale: false }); return nb.attach(again); };
+  let pending;
+  if (["opening", "sameCode", "missed", "live"].includes(action)) {
+    const writer = make(), doc = await writer.load();
+    const earlier = action === "missed" ? await read() : null;
+    Object.assign(doc.cells[0], { code: action === "sameCode" ? code : "2+2", n: "9",
+      outputs: [{ output_type: "stream", name: "stdout", text: action === "sameCode" ? "newer" : "[1] 4\n" }] });
+    await writer.save({ ...doc, baseRev: doc.rev });
+    again.load = async () => { await gate.promise; return earlier ?? read(); };
+    pending = reopen();
+    if (action === "live") { gate.resolve(); await pending; }
+  }
+  if (action !== "stream") sent.sink.out(mode === "r" ? "[1] 2\n" : "2\n");
+  sent.sink.done(101, {});
+  await run;
+  gate.resolve();
+  await pending;
+  await nb.saved();
+  const stored = await a.loadRecord(), exported = JSON.parse(IP.toIpynb(stored)).cells[0];
+  if (!pending) await reopen();
+  await nb.saved();
+  const out = { sent: [sent.text, sent.mode], mode: stored.mode, record: stored.cells[0], copy,
+    reopened: nb.snapshot().cells[0], state: nb.graph()[0].state, exported };
+  nb.destroy();
   root.remove();
   return out;
 }

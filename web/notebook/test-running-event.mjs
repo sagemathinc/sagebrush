@@ -72,6 +72,28 @@ try {
   const so = r?.switchOwner, ends = so?.events?.filter((e) => !e.on) ?? [];
   check(so?.shownB === true && ends.length === 1 && ends[0].a === true && ends[0].b === false && ends[0].shownB === true && so.afterAttach === 1 && so.end === 0, "a run started in notebook A that ends after B is attached: still counted once B is shown, and its running false comes after, while B is shown, naming A's store, never B's (#12690)", so);
   check(r?.owned === true, "each running event names the store whose document the cell is in", r?.owned);
+  for (const [kind, code] of Object.entries({ source: "2+2", language: "print(4)", mode: "1+1", stream: "2+2", python: "print(4)" })) {
+    const v = r.late[kind];
+    check(J(v.sent) === J(kind === "python" ? ["print(2)", "python"] : ["1+1", "r"]) &&
+      v.mode === (kind === "source" || kind === "stream" ? "r" : "python") && v.state !== "ok" &&
+      [v.record, v.reopened].every((c) => c.code === code && !c.outputs?.length) && !v.exported.outputs.length,
+      `${kind}: a late run belongs only to its original source and language`, v);
+  }
+  for (const kind of ["opening", "sameCode", "missed", "live"]) {
+    const v = r.late[kind];
+    check(v.state !== "ok" && [v.record, v.reopened].every((c) => c.code === (kind === "sameCode" ? "1+1" : "2+2") &&
+      c.n === "9" && c.outputs[0]?.text === (kind === "sameCode" ? "newer" : "[1] 4\n")) && v.exported.execution_count === 9,
+      `${kind}: preserve the newer count and result through reopen`, v);
+  }
+  for (const kind of ["fresh", "position"]) {
+    const v = r.late[kind];
+    check(!v.copy && v.exported.execution_count === 1 && [v.record, v.reopened].every((c) =>
+      c.code === "1+1" && c.n === "1" && c.outputs[0]?.text === "[1] 2\n"),
+      `${kind}: a detached reactive result is saved and exported at its code position`, v);
+  }
+  const lines = r.late.lines;
+  check(!lines.copy && [lines.record, lines.reopened].every((c) => c.n === "8" && c.outputs[0]?.text === "[1] 2\n"),
+    "a textarea normalizing CRLF preserves the executed source", lines);
   const boom = (c, n = "8") => c?.n === n && c.metadata?.sagebrush?.failed === true && c.outputs?.some((o) => o.name === "stderr" && o.text === "Error: boom\n");
   const { edit, writer, during, after, failure, superseded, journal, opened, race, rerun } = r.late;
   for (const [who, v] of Object.entries({ edit, writer })) {
