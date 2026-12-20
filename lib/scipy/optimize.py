@@ -1,4 +1,4 @@
-"""scipy.optimize for Sagebrush: minimize (BFGS, CG, Nelder-Mead, L-BFGS-B),
+"""scipy.optimize for Sagebrush: minimize (BFGS, CG, Nelder-Mead, L-BFGS-B, SLSQP, trust-constr),
 fmin_l_bfgs_b, minimize_scalar (Brent, bounded, golden), the line searches
 they use, Bounds, approx_fprime, the Rosenbrock test functions, and the
 bracketing root finders brentq, brenth, bisect and ridder.  (Under CPython,
@@ -13,7 +13,7 @@ L-BFGS-B: SciPy 1.18.1's src/lbfgsb.c (L-BFGS-B 3.0 in C) as Python and
 _lbfgsb_py.py's driver, fmin_l_bfgs_b and LbfgsInvHessProduct.  The root
 finders are not SciPy's code: they are written from the literature (Brent
 1973, Ridders 1979) and matched to SciPy 1.18.1's behaviour.  What is not
-ported (other methods, constraints, Nelder-Mead's bounds, sparse
+ported (other methods, sparse constraints, Nelder-Mead's bounds, sparse
 differences) raises NotImplementedError, never a plausible answer.
 """
 import functools
@@ -35,7 +35,8 @@ except ImportError:  # (this file under CPython, for scipy-tests' memory trace: 
 __all__ = ["minimize", "minimize_scalar", "OptimizeResult", "OptimizeWarning", "approx_fprime", "line_search",
            "brent", "golden", "bracket", "fminbound", "fmin", "fmin_bfgs", "fmin_cg", "fmin_l_bfgs_b", "rosen",
            "rosen_der", "rosen_hess", "rosen_hess_prod", "BracketError", "LineSearchWarning", "LbfgsInvHessProduct",
-           "Bounds", "brentq", "brenth", "bisect", "ridder", "RootResults"]
+           "Bounds", "LinearConstraint", "NonlinearConstraint", "BFGS", "SR1", "HessianUpdateStrategy",
+           "brentq", "brenth", "bisect", "ridder", "RootResults"]
 
 
 def _unsupported(what):
@@ -67,8 +68,266 @@ def _admit(nbytes, what):
     _admit_work(nbytes, what)
 
 
+def _check_reduction(x, option):
+    # Haswell DDOT processes complete groups of 16 in four simultaneous
+    # accumulators. The runtime dot folds in order. A zero vector block or
+    # a single nonzero term has no order dependency, whatever the length.
+    end = len(x) - len(x) % 16
+    if end and np.count_nonzero(x[:end]) > 1:
+        _unsupported(option + " requiring vectorized BLAS reduction")
+
+
+def _constraint_qr(column, option):
+    # Keep NumPy's raw reflector. Refuse a norm too close to the midpoint
+    # for its rounding to be guaranteed identical to the pinned oracle.
+    tail = column[1:]
+    if len(tail) and np.count_nonzero(tail) > 1:
+        big = np.max(np.abs(tail))
+        if not 1e-140 <= big <= 1e140:
+            _unsupported(option + " requiring scaled QR norm")
+        _lb_nrm2_scaled(len(tail), tail, 1.0, option)
+    return np.linalg.qr(column[:, None], mode='raw')
+
+
+# SciPy 1.18.1 _hessian_update_strategy.py (BSD-3, see NOTICE.md).
 class HessianUpdateStrategy:
-    pass
+    def initialize(self, n, approx_type):
+        raise NotImplementedError("The method ``initialize(n, approx_type)``"
+                                  " is not implemented.")
+
+    def update(self, delta_x, delta_grad):
+        raise NotImplementedError("The method ``update(delta_x, delta_grad)``"
+                                  " is not implemented.")
+
+    def dot(self, p):
+        raise NotImplementedError("The method ``dot(p)``"
+                                  " is not implemented.")
+
+    def get_matrix(self):
+        raise NotImplementedError("The method ``get_matrix(p)``"
+                                  " is not implemented.")
+
+    def __matmul__(self, p):
+        return self.dot(p)
+
+
+class _FullHessianUpdateStrategy(HessianUpdateStrategy):
+    # SciPy's upper-triangle updates. The two rank-one updates round
+    # separately and the lower triangle stays untouched until get_matrix.
+    @staticmethod
+    def _syr(alpha, x, a):
+        out = a.copy()
+        for j in range(len(x)):
+            out[:j+1, j] += (alpha*x[j]) * x[:j+1]
+        return out
+
+    @staticmethod
+    def _syr2(alpha, x, y, a):
+        out = a.copy()
+        for j in range(len(x)):
+            out[:j+1, j] += (alpha*x[j]) * y[:j+1]
+            out[:j+1, j] += (alpha*y[j]) * x[:j+1]
+        return out
+
+    @staticmethod
+    def _symv(alpha, a, p):
+        p = np.asarray(p, dtype=float)
+        out = np.zeros(len(a))
+        for j in range(len(a)):
+            out[:j] += p[j] * a[:j, j]
+            out[j] += p[j] * a[j, j] + np.dot(a[:j, j], p[:j])
+        return out
+
+    def __init__(self, init_scale='auto'):
+        self.init_scale = init_scale
+        self.first_iteration = None
+        self.approx_type = None
+        self.B = None
+        self.H = None
+
+    def initialize(self, n, approx_type):
+        self.first_iteration = True
+        self.n = n
+        self.approx_type = approx_type
+        if approx_type not in ('hess', 'inv_hess'):
+            raise ValueError("`approx_type` must be 'hess' or 'inv_hess'.")
+        _admit(8 * (4*n*n + 12*n), "HessianUpdateStrategy")
+        if self.approx_type == 'hess':
+            self.B = np.eye(n, dtype=float)
+        else:
+            self.H = np.eye(n, dtype=float)
+
+    def _auto_scale(self, delta_x, delta_grad):
+        s_norm2 = np.dot(delta_x, delta_x)
+        y_norm2 = np.dot(delta_grad, delta_grad)
+        ys = np.abs(np.dot(delta_grad, delta_x))
+        if ys == 0.0 or y_norm2 == 0 or s_norm2 == 0:
+            return 1
+        if self.approx_type == 'hess':
+            return y_norm2 / ys
+        else:
+            return ys / y_norm2
+
+    def _update_implementation(self, delta_x, delta_grad):
+        raise NotImplementedError("The method ``_update_implementation``"
+                                  " is not implemented.")
+
+    def update(self, delta_x, delta_grad):
+        if np.all(delta_x == 0.0):
+            return
+        if np.all(delta_grad == 0.0):
+            warn('delta_grad == 0.0. Check if the approximated '
+                 'function is linear. If the function is linear '
+                 'better results can be obtained by defining the '
+                 'Hessian as zero instead of using quasi-Newton '
+                 'approximations.',
+                 UserWarning, stacklevel=2)
+            return
+        _check_reduction(delta_x, "Hessian update")
+        _check_reduction(delta_grad, "Hessian update")
+        if self.first_iteration:
+            if isinstance(self.init_scale, str) and self.init_scale == "auto":
+                scale = self._auto_scale(delta_x, delta_grad)
+            else:
+                scale = self.init_scale
+
+            replace = False
+            if np.size(scale) == 1:
+                scale = float(scale)
+            elif np.iscomplexobj(scale):
+                raise TypeError("init_scale contains complex elements, "
+                                "must be real.")
+            else:  # test explicitly for allowed shapes and values
+                replace = True
+                if self.approx_type == 'hess':
+                    shape = np.shape(self.B)
+                    dtype = self.B.dtype
+                else:
+                    shape = np.shape(self.H)
+                    dtype = self.H.dtype
+                scale = np.array(scale, dtype=dtype, copy=True)
+
+                init_shape = np.shape(scale)
+                if shape != init_shape:
+                    raise ValueError("If init_scale is an array, it must have the "
+                                     f"dimensions of the hess/inv_hess: {shape}."
+                                     f" Got {init_shape}.")
+                if not issymmetric(scale):
+                    raise ValueError("If init_scale is an array, it must be"
+                                     " symmetric (passing scipy.linalg.issymmetric)"
+                                     " to be an approximation of a hess/inv_hess.")
+
+            if self.approx_type == 'hess':
+                if replace:
+                    self.B = scale
+                else:
+                    self.B *= scale
+            else:
+                if replace:
+                    self.H = scale
+                else:
+                    self.H *= scale
+            self.first_iteration = False
+        self._update_implementation(delta_x, delta_grad)
+
+    def dot(self, p):
+        if not self.first_iteration:
+            _check_reduction(p, "Hessian product")
+        if self.approx_type == 'hess':
+            return self._symv(1, self.B, p)
+        else:
+            return self._symv(1, self.H, p)
+
+    def get_matrix(self):
+        if self.approx_type == 'hess':
+            M = np.copy(self.B)
+        else:
+            M = np.copy(self.H)
+        for j in range(len(M)):
+            M[j, :j] = M[:j, j]
+        return M
+
+
+class BFGS(_FullHessianUpdateStrategy):
+    def __init__(self, exception_strategy='skip_update', min_curvature=None,
+                 init_scale='auto'):
+        if exception_strategy == 'skip_update':
+            if min_curvature is not None:
+                self.min_curvature = min_curvature
+            else:
+                self.min_curvature = 1e-8
+        elif exception_strategy == 'damp_update':
+            if min_curvature is not None:
+                self.min_curvature = min_curvature
+            else:
+                self.min_curvature = 0.2
+        else:
+            raise ValueError("`exception_strategy` must be 'skip_update' "
+                             "or 'damp_update'.")
+
+        super().__init__(init_scale)
+        self.exception_strategy = exception_strategy
+
+    def _update_inverse_hessian(self, ys, Hy, yHy, s):
+        self.H = self._syr2(-1.0 / ys, s, Hy, a=self.H)
+        self.H = self._syr((ys + yHy) / ys ** 2, s, a=self.H)
+
+    def _update_hessian(self, ys, Bs, sBs, y):
+        self.B = self._syr(1.0 / ys, y, a=self.B)
+        self.B = self._syr(-1.0 / sBs, Bs, a=self.B)
+
+    def _update_implementation(self, delta_x, delta_grad):
+        if self.approx_type == 'hess':
+            w = delta_x
+            z = delta_grad
+        else:
+            w = delta_grad
+            z = delta_x
+        wz = np.dot(w, z)
+        Mw = self @ w
+        wMw = Mw.dot(w)
+        if wMw <= 0.0:
+            scale = self._auto_scale(delta_x, delta_grad)
+            if self.approx_type == 'hess':
+                self.B = scale * np.eye(self.n, dtype=float)
+            else:
+                self.H = scale * np.eye(self.n, dtype=float)
+            Mw = self @ w
+            wMw = Mw.dot(w)
+        if wz <= self.min_curvature * wMw:
+            if self.exception_strategy == 'skip_update':
+                return
+            elif self.exception_strategy == 'damp_update':
+                update_factor = (1-self.min_curvature) / (1 - wz/wMw)
+                z = update_factor*z + (1-update_factor)*Mw
+                wz = np.dot(w, z)
+        if self.approx_type == 'hess':
+            self._update_hessian(wz, Mw, wMw, z)
+        else:
+            self._update_inverse_hessian(wz, Mw, wMw, z)
+
+
+class SR1(_FullHessianUpdateStrategy):
+    def __init__(self, min_denominator=1e-8, init_scale='auto'):
+        self.min_denominator = min_denominator
+        super().__init__(init_scale)
+
+    def _update_implementation(self, delta_x, delta_grad):
+        if self.approx_type == 'hess':
+            w = delta_x
+            z = delta_grad
+        else:
+            w = delta_grad
+            z = delta_x
+        Mw = self @ w
+        z_minus_Mw = z - Mw
+        denominator = np.dot(w, z_minus_Mw)
+        if np.abs(denominator) <= self.min_denominator*_lb_dnrm2(self.n, w)*_lb_dnrm2(self.n, z_minus_Mw):
+            return
+        if self.approx_type == 'hess':
+            self.B = self._syr(1/denominator, z_minus_Mw, a=self.B)
+        else:
+            self.H = self._syr(1/denominator, z_minus_Mw, a=self.H)
 
 
 class _Signature:
@@ -233,6 +492,11 @@ def rosen_hess(x):
 
 def rosen_hess_prod(x, p):
     x = np.atleast_1d(x)
+    if x.dtype.kind in 'biu':
+        x = x.astype(float)
+    # SciPy promotes the direction to x's dtype, including the int8
+    # zero direction used to probe the dtype of a Hessian product.
+    p = np.asarray(p, dtype=x.dtype)
     Hp = np.zeros(len(x), dtype=x.dtype)
     Hp[0] = (1200 * x[0] ** 2 - 400 * x[1] + 2) * p[0] - 400 * x[0] * p[1]
     Hp[1:-1] = (-400 * x[:-2] * p[:-2] + (202 + 1200 * x[1:-1] ** 2 - 400 * x[2:]) * p[1:-1] - 400 * x[1:-1] * p[2:])
@@ -246,8 +510,6 @@ def approx_derivative(fun, x0, method='3-point', rel_step=None, abs_step=None, f
         raise ValueError(f"Unknown method '{method}'. ")
     if sparsity is not None:
         _unsupported("approx_derivative's sparsity")
-    if as_linear_operator:
-        _unsupported("approx_derivative's as_linear_operator")
     info_dict = {'nfev': None}
     _x = np.atleast_1d(np.asarray(x0))
     _dtype = np.float64
@@ -259,6 +521,8 @@ def approx_derivative(fun, x0, method='3-point', rel_step=None, abs_step=None, f
     lb, ub = _prepare_bounds(bounds, x0)
     if lb.shape != x0.shape or ub.shape != x0.shape:
         raise ValueError('Inconsistent shapes between bounds and `x0`.')
+    if as_linear_operator and not (np.all(np.isinf(lb)) and np.all(np.isinf(ub))):
+        raise ValueError("Bounds not supported when `as_linear_operator` is True.")
     if kwargs is None:
         kwargs = {}
     fun_wrapped = _Fun_Wrapper(fun, x0, args, kwargs)
@@ -272,6 +536,11 @@ def approx_derivative(fun, x0, method='3-point', rel_step=None, abs_step=None, f
             raise ValueError('`f0` passed has more than 1 dimension.')
     if np.any((x0 < lb) | (x0 > ub)):
         raise ValueError('`x0` violates bound constraints.')
+    if as_linear_operator:
+        if rel_step is None:
+            rel_step = _eps_for_method(x0.dtype, f0.dtype, method)
+        J = _linear_operator_difference(fun_wrapped, x0, f0, rel_step, method)
+        return (J, {'nfev': nfev}) if full_output else J
     if abs_step is None:
         h = _compute_absolute_step(rel_step, x0, f0, method)
     else:
@@ -293,6 +562,50 @@ def approx_derivative(fun, x0, method='3-point', rel_step=None, abs_step=None, f
         return (J, info_dict)
     else:
         return J
+
+
+def _linear_operator_difference(fun, x0, f0, h, method):
+    m = f0.size
+    n = x0.size
+
+    result_dtype = np.result_type(x0, f0, 1.0)
+
+    if method == '2-point':
+        def matvec(p):
+            if np.array_equal(p, np.zeros_like(p)):
+                return np.zeros(m, dtype=result_dtype)
+            dx = h / np.linalg.norm(p)
+            x = x0 + dx*p
+            df = fun(x) - f0
+            return df / dx
+
+    elif method == '3-point':
+        def matvec(p):
+            if np.array_equal(p, np.zeros_like(p)):
+                return np.zeros(m, dtype=result_dtype)
+            dx = 2*h / np.linalg.norm(p)
+            x1 = x0 - (dx/2)*p
+            x2 = x0 + (dx/2)*p
+            f1 = fun(x1)
+            f2 = fun(x2)
+            df = f2 - f1
+            return df / dx
+
+    elif method == 'cs':
+        def matvec(p):
+            if np.array_equal(p, np.zeros_like(p)):
+                return np.zeros(m, dtype=result_dtype)
+            dx = h / np.linalg.norm(p)
+            x = x0 + dx*p*1.j
+            f1 = fun(x)
+            df = f1.imag
+            return df / dx
+    else:
+        raise RuntimeError("Never be here.")
+
+    product = LinearOperator(result_dtype, (m, n))
+    product._matvec = matvec
+    return product
 
 
 def _dense_difference(fun, x0, f0, h, use_one_sided, method, workers):
@@ -2540,7 +2853,7 @@ def _lb_nrm2_exact(nn, x):
         return _lb_inf
 
 
-def _lb_nrm2_scaled(nn, x, scale):
+def _lb_nrm2_scaled(nn, x, scale, check_rounding=None):
     # (the terms generated twice rather than kept in a list: no scratch beside L-BFGS-B's admitted state)
     s = fsum(_lb_square_terms(x, nn, scale))
     s_lo = fsum(_lb_chain(_lb_square_terms(x, nn, scale), (-s,)))
@@ -2552,6 +2865,10 @@ def _lb_nrm2_scaled(nn, x, scale):
     p2, e2 = _lb_two_prod(rn, rn)
     p3, e3 = _lb_two_prod(r, rn)
     beyond = fsum([4.0 * s, 4.0 * s_lo, -p, -e, -p2, -e2, -2.0 * p3, -2.0 * e3])
+    # QR on the reference uses an extended-precision sum and root. Very
+    # near the rounding midpoint, its final conversion can round twice.
+    if check_rounding and abs(beyond) <= (nn + 2) * 2.0**-61 * s:
+        _unsupported(check_rounding + " requiring extended-precision QR norm")
     if rn > r:
         return rn if beyond > 0.0 else r
     return rn if beyond < 0.0 else r
@@ -3908,6 +4225,60 @@ MINIMIZE_SCALAR_METHODS = ['brent', 'bounded', 'golden']
 
 
 
+# SciPy 1.18.1 _constraints.py (BSD-3, see NOTICE.md).
+class NonlinearConstraint:
+    def __init__(self, fun, lb, ub, jac='2-point', hess=None,
+                 keep_feasible=False, finite_diff_rel_step=None,
+                 finite_diff_jac_sparsity=None):
+        if hess is None:
+            hess = BFGS()
+        self.fun = fun
+        self.lb = lb
+        self.ub = ub
+        self.finite_diff_rel_step = finite_diff_rel_step
+        self.finite_diff_jac_sparsity = finite_diff_jac_sparsity
+        self.jac = jac
+        self.hess = hess
+        self.keep_feasible = keep_feasible
+
+
+class LinearConstraint:
+    def _input_validation(self):
+        if self.A.ndim != 2:
+            message = "`A` must have exactly two dimensions."
+            raise ValueError(message)
+
+        try:
+            shape = self.A.shape[0:1]
+            self.lb = np.broadcast_to(self.lb, shape)
+            self.ub = np.broadcast_to(self.ub, shape)
+            self.keep_feasible = np.broadcast_to(self.keep_feasible, shape)
+        except ValueError:
+            message = ("`lb`, `ub`, and `keep_feasible` must be broadcastable "
+                       "to shape `A.shape[0:1]`")
+            raise ValueError(message)
+
+    def __init__(self, A, lb=-np.inf, ub=np.inf, keep_feasible=False):
+        if not sps.issparse(A):
+            with warnings.catch_warnings():
+                warnings.simplefilter("error")
+                self.A = np.atleast_2d(A).astype(np.float64)
+        else:
+            self.A = A
+        if sps.issparse(lb) or sps.issparse(ub):
+            raise ValueError("Constraint limits must be dense arrays.")
+        self.lb = np.atleast_1d(lb).astype(np.float64)
+        self.ub = np.atleast_1d(ub).astype(np.float64)
+
+        if sps.issparse(keep_feasible):
+            raise ValueError("`keep_feasible` must be a dense array.")
+        self.keep_feasible = np.atleast_1d(keep_feasible).astype(bool)
+        self._input_validation()
+
+    def residual(self, x):
+        return self.A@x - self.lb, self.ub - self.A@x
+
+
 class Bounds:
     # (scipy/optimize/_constraints.py's)
 
@@ -3941,6 +4312,15 @@ class Bounds:
 
     def residual(self, x):
         return (x - self.lb, self.ub - x)
+
+
+# Match the qualified class names in the default object repr.
+Bounds.__module__ = "scipy.optimize._constraints"
+LinearConstraint.__module__ = "scipy.optimize._constraints"
+NonlinearConstraint.__module__ = "scipy.optimize._constraints"
+HessianUpdateStrategy.__module__ = "scipy.optimize._hessian_update_strategy"
+BFGS.__module__ = "scipy.optimize._hessian_update_strategy"
+SR1.__module__ = "scipy.optimize._hessian_update_strategy"
 
 
 def _arr_to_scalar(x):
@@ -3987,16 +4367,15 @@ def standardize_bounds(bounds, x0, meth):
 
 
 def standardize_constraints(constraints, x0, meth):
-    # (old-style constraints, dicts, only: the new-style classes are not in Sagebrush's subset)
     if constraints is None:
-        constraints = []
-    elif isinstance(constraints, dict):
+        return []
+    if isinstance(constraints, (LinearConstraint, NonlinearConstraint, dict)):
         constraints = [constraints]
     else:
         constraints = list(constraints)
-    for con in constraints:
-        if not isinstance(con, dict):
-            _unsupported("minimize's constraints other than dicts")
+    if constraints:
+        from scipy._constraints import convert_constraints
+        convert_constraints(constraints, x0, meth)
     return constraints
 
 
@@ -4063,21 +4442,33 @@ def _optimize_result_for_equal_bounds(fun, bounds, method, args=(), constraints=
     message = 'All independent variables were fixed by bounds.'
     x0 = bounds.lb
     if constraints:
-        _unsupported("minimize's constraints with every variable fixed by its bounds")
+        from scipy._constraints import PreparedConstraint
+        message = ("All independent variables were fixed by bounds at values"
+                   " that satisfy the constraints.")
+        maxcv = 0
+        for c in standardize_constraints(constraints, x0, 'new'):
+            pc = PreparedConstraint(c, x0)
+            lb, ub = pc.bounds
+            violation = np.maximum(lb - pc.fun.f, 0) + np.maximum(pc.fun.f - ub, 0)
+            if np.sum(violation):
+                maxcv = max(maxcv, np.max(violation))
+                success = False
+                message = ("All independent variables were fixed by bounds, but "
+                           "the independent variables do not satisfy the "
+                           f"constraints exactly. (Maximum violation: {maxcv}).")
     return OptimizeResult(x=x0, fun=fun(x0, *args), success=success, message=message, nfev=1, njev=0, nhev=0)
 
 
 
 
-_PORTED = ('nelder-mead', 'cg', 'bfgs', 'l-bfgs-b')
+_PORTED = ('nelder-mead', 'cg', 'bfgs', 'l-bfgs-b', 'slsqp', 'trust-constr')
 
 
 def _any_constraints(constraints):
-    # (np.any(constraints) as NumPy reads it: None, a dict or a sequence of dicts held as an object array, truthy
-    # when some element is; Sagebrush's np.any doesn't reduce object arrays)
+    # A single constraint or a sequence of constraints held as objects.
     if constraints is None:
         return False
-    if isinstance(constraints, dict):
+    if isinstance(constraints, (LinearConstraint, NonlinearConstraint, dict)):
         return bool(constraints)
     if isinstance(constraints, (list, tuple)):
         return any(bool(c) for c in constraints)
@@ -4138,7 +4529,11 @@ def minimize(fun, x0, args=(), method=None, jac=None, hess=None, hessp=None, bou
         if meth == 'nelder-mead':
             options.setdefault('xatol', tol)
             options.setdefault('fatol', tol)
-        if meth == 'l-bfgs-b':
+        if meth == 'trust-constr':
+            options.setdefault('xtol', tol)
+            options.setdefault('gtol', tol)
+            options.setdefault('barrier_tol', tol)
+        if meth in ('l-bfgs-b', 'slsqp'):
             options.setdefault('ftol', tol)
         if meth in ('bfgs', 'cg', 'l-bfgs-b'):
             options.setdefault('gtol', tol)
@@ -4150,12 +4545,12 @@ def minimize(fun, x0, args=(), method=None, jac=None, hess=None, hessp=None, bou
     constraints = standardize_constraints(constraints, x0, meth)
     remove_vars = False
     n_whole = None
-    # (only L-BFGS-B reads bounds here: BFGS and CG warn above and ignore them, as before, unread)
-    if bounds is not None and meth == 'l-bfgs-b':
+    # (the bounded methods read bounds here: BFGS and CG warn above and ignore them, as before, unread)
+    if bounds is not None and meth in ('l-bfgs-b', 'slsqp', 'trust-constr'):
         bounds = standardize_bounds(bounds, x0, 'new')
         bounds = _validate_bounds(bounds, x0, meth)
         if meth in {"tnc", "slsqp", "l-bfgs-b"}:
-            # (L-BFGS-B's finite differences can't step off a variable its bounds fix: such variables are removed)
+            # Finite differences cannot step off a variable its bounds fix.
             i_fixed = bounds.lb == bounds.ub
             if np.all(i_fixed):
                 return _optimize_result_for_equal_bounds(fun, bounds, meth, args=args, constraints=constraints)
@@ -4193,6 +4588,13 @@ def minimize(fun, x0, args=(), method=None, jac=None, hess=None, hessp=None, bou
         res = _minimize_cg(fun, x0, args, jac, callback, **options)
     elif meth == 'bfgs':
         res = _minimize_bfgs(fun, x0, args, jac, callback, **options)
+    elif meth == 'slsqp':
+        from scipy._slsqp import _minimize_slsqp
+        res = _minimize_slsqp(fun, x0, args, jac, bounds, constraints, callback=callback, **options)
+    elif meth == 'trust-constr':
+        from scipy._trust import _minimize_trustregion_constr
+        res = _minimize_trustregion_constr(fun, x0, args, jac, hess, hessp, bounds, constraints,
+                                           callback=callback, **options)
     else:
         res = _minimize_lbfgsb(fun, x0, args, jac, bounds, callback=callback, _n_whole=n_whole, **options)
     if remove_vars:
