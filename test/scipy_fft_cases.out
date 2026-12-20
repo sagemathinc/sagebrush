@@ -410,6 +410,8 @@ hidden False
 no marker 'None'
 horizontal [[3.0, 0.0], [1.0, 0.0]]
 positional [[0.0, 0.0, 0.0, 1.0]]
+format override [[0.0, 0.0, 1.0, 1.0]]
+extra format TypeError stem() takes 1-3 positional arguments but 4 were given
 masked [[0.0, 0.0, 0.0, 1.0], [0.0, 0.0, 0.0, 0.0], [1.0, 1.0, 1.0, 1.0]]
 explicit [[1.0, 0.0, 0.0, 1.0]]
 mapped int64 [[0.0, 0.0, 0.0, 1.0], [0.5019607843137255, 0.5019607843137255, 0.5019607843137255, 1.0], [1.0, 1.0, 1.0, 1.0]]

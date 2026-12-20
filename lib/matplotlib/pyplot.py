@@ -5871,9 +5871,12 @@ class Axes:
             p.marker_xs, p.marker_ys = _markevery_pick(p, [number(v) for v in _flat(p._xgiven)], [number(v) for v in _flat(p._ygiven)])
         return lines
 
-    def stem(self, x, y=None, linefmt=None, **kw):
+    def stem(self, x, y=None, *args, **kw):
+        if len(args) > 1:
+            raise TypeError("stem() takes 1-3 positional arguments but %d were given" % (2 + len(args)))
         if isinstance(y, str):
-            linefmt, y = y, None
+            args, y = (y,), None
+        linefmt = kw.get("linefmt", args[0] if args else None)
         if y is None:
             x, y = list(builtin_range(len(_list(x)))), x
         xs, ys = _list(x), _list(y)

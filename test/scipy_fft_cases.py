@@ -175,6 +175,8 @@ print("hidden", line.get_visible())
 print("no marker", repr(ax.stem([1, 2], markerfmt=" ").markerline.get_marker()))
 print("horizontal", ax.stem([1, 2], orientation="horizontal", bottom=3).stemlines.get_segments()[0].tolist())
 print("positional", ax.stem([1, 2], [3, 4], "k-").stemlines.get_colors().tolist())
+print("format override", ax.stem([1, 2], [3, 4], "k-", linefmt="b-").stemlines.get_colors().tolist())
+row("extra format", ax.stem, [1, 2], [3, 4], "k-", "o")
 plt.close(fig)
 
 fig, ax = plt.subplots()
