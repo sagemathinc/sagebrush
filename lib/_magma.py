@@ -48,6 +48,10 @@ class MagmaError(Exception):
         self.pos = pos  # (line, col) of the failing operation, if known
 
 
+class _FFRefusal(MagmaError):
+    """A missing field comparison or embedding cannot establish inequality."""
+
+
 class _UserError(MagmaError):
     """Raised by Magma's `error` statement: reported without the source line."""
 
@@ -5016,7 +5020,7 @@ def _eq(a, b, pos=None, op="eq"):
             if (d is None) != (e is None) or (d is not None and _common(d, e)) or (d is None and _eq_kind(a[0]) != _eq_kind(b[0])):
                 raise MagmaError("Incompatible sequences", "'%s'" % op, True, pos)
         return len(a) == len(b) and all(_cmpeq(x, y) for x, y in zip(a, b))
-    if ka == "set" and isinstance(a, MSet) and isinstance(b, MSet):
+    if ka in ("set", "mset") and isinstance(a, MSet) and isinstance(b, MSet):
         a, b = _ff_sets(a, b, op, pos, "Arguments 1 and 2 have incompatible universal sets")
     return a == b
 
@@ -5115,6 +5119,8 @@ def _ge(a, b, pos=None):
 def _cmpeq(a, b):
     try:
         return _eq(a, b)
+    except _FFRefusal:
+        raise
     except Exception:
         return False
 
@@ -5495,8 +5501,8 @@ def _ff_norm(xs, what, where, pos, message):
 def _ff_sets(a, b, op, pos, message):
     """The sets a and b with their finite fields' elements in common fields,
     slot by slot (_ff_norm): Magma compares and combines them there.
-    Multisets as before."""
-    if a.kind == "multi" or b.kind == "multi":
+    Normalize multisets together too, before comparing multiplicities."""
+    if (a.kind == "multi") != (b.kind == "multi"):
         return a, b
     r = _ff_norm([a, b], "a set operation", "'%s'" % op, pos, message)
     return (a, b) if r is None else (r[0], r[1])
@@ -9664,7 +9670,7 @@ def _ffpoly_eq(a, b, op, pos):
     if isinstance(y, _MFFPoly) and y.R is not x.R:
         if y.R.F.p != x.R.F.p:
             raise _incompatible("C", op, a, b, pos)
-        raise MagmaError("comparison of polynomials over two finite fields of one characteristic is not supported yet", "'%s'" % op, True, pos)
+        raise _FFRefusal("comparison of polynomials over two finite fields of one characteristic is not supported yet", "'%s'" % op, True, pos)
     q = x.R._lift(y)
     if q is not None:
         return q._c == x.p._c
@@ -12085,8 +12091,8 @@ def _ff_refuse(what, A, B, where, pos=None):
     """The refusal (a function making it) for subfield work past F1's
     bounds: fields of more than EMBED_MAX elements (ff.embed_max), or the work."""
     if A is not B and (A.explicit or B.explicit) and min(A.n, B.n) > 1:
-        return lambda: MagmaError("%s between these field presentations is not supported yet" % what, where, where != "'!'", pos)
-    return lambda: MagmaError("%s of elements of %s and %s is not supported yet (subfields are computed here only in fields of at most %s elements%s)" % (what, _ff_desc(A), _ff_desc(B), _ffsub.embed_max_text(), _ffsub.work_clause()), where, where != "'!'", pos)
+        return lambda: _FFRefusal("%s between these field presentations is not supported yet" % what, where, where != "'!'", pos)
+    return lambda: _FFRefusal("%s of elements of %s and %s is not supported yet (subfields are computed here only in fields of at most %s elements%s)" % (what, _ff_desc(A), _ff_desc(B), _ffsub.embed_max_text(), _ffsub.work_clause()), where, where != "'!'", pos)
 
 
 def _ff_desc(W):
@@ -14618,7 +14624,7 @@ class _MFFMatSpace:
                 return (o.m, o.n, o.algebra) == (self.m, self.n, self.algebra)
             if o.F.p != self.F.p and self.algebra and o.algebra:
                 raise MagmaError("Arguments are not compatible\nArgument types given: AlgMat[FldFin], AlgMat[FldFin]", "'%s'" % op, True)
-            raise MagmaError("comparison of matrix spaces over two finite fields is not supported yet", "'%s'" % op, True)
+            raise _FFRefusal("comparison of matrix spaces over two finite fields is not supported yet", "'%s'" % op, True)
         raise MagmaError("comparison of a matrix space over a finite field with this is not supported yet", "'%s'" % op, True)
 
 
@@ -14734,7 +14740,7 @@ class _MFFVecSpace:
     def _magma_eq(self, o, op):
         if isinstance(o, _MFFVecSpace):
             if o.F is not self.F:
-                raise MagmaError("comparison of vector spaces over two finite fields is not supported yet", "'%s'" % op, True)
+                raise _FFRefusal("comparison of vector spaces over two finite fields is not supported yet", "'%s'" % op, True)
             return o.n == self.n
         raise MagmaError("comparison of a vector space over a finite field with this is not supported yet", "'%s'" % op, True)
 
@@ -15318,7 +15324,7 @@ def _ffmat_eq(a, b, op, pos):
         return x._magma_eq(y, op)
     if isinstance(a, _MFFVec) and isinstance(b, _MFFVec):
         if a.F is not b.F:
-            raise MagmaError("comparison of vectors over two finite fields is not supported yet", "'%s'" % op, True, pos)
+            raise _FFRefusal("comparison of vectors over two finite fields is not supported yet", "'%s'" % op, True, pos)
         if len(a.v) != len(b.v):
             raise MagmaError("Arguments are not compatible\nArgument types given: %s, %s" % (_ext_type(a), _ext_type(b)), "'%s'" % op, True, pos)
         return a.v == b.v
@@ -15327,7 +15333,7 @@ def _ffmat_eq(a, b, op, pos):
             if a.F.p != b.F.p:
                 raise _incompatible("C", op, a, b, pos)
             # (Magma compares them in a field containing both)
-            raise MagmaError("comparison of matrices over two finite fields is not supported yet", "'%s'" % op, True, pos)
+            raise _FFRefusal("comparison of matrices over two finite fields is not supported yet", "'%s'" % op, True, pos)
         if (a.nrows(), a.ncols()) != (b.nrows(), b.ncols()):
             raise MagmaError("Arguments have incompatible degrees", "'%s'" % op, True, pos)
         return a.M._rows == b.M._rows

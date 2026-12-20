@@ -95,3 +95,24 @@ test("the defining polynomial check is admitted by ff.work before construction",
   assert.match(check(132249).replace(/\s+/g, " "), /by this polynomial is not supported yet \(work\)/);
   assert.equal(check(132250), "8388608\nw^5 + 1\n");
 });
+
+test("collections propagate unknown field comparisons even for equal prime-field entries", () => {
+  // Both powers below are 2 in characteristic 3. No choice of embedding can change that.
+  const out = run(`P<x> := PolynomialRing(GF(3)); F<w> := ext<GF(3)|x^2+1>; K<z> := GF(9);
+[w^2] eq [z^4];
+[<w^2,1>] ne [<z^4,1>];
+[{w^2}] eq [{z^4}];
+{*w^2*} eq {*z^4*};
+{*w^2*} meet {*z^4*};
+[VectorSpace(F,2).1] eq [KSpace(K,2).1];
+[Matrix(F,1,1,[1])] eq [Matrix(K,1,1,[1])];
+Q<y> := PolynomialRing(F); R<t> := PolynomialRing(K);
+[y^2+1] eq [t^2+1];
+[w^2] eq [F!2]; [w] eq [w+1]; {*w,w*} eq {*w*};
+`).replace(/\s+/g, " ");
+  assert.equal(out.match(/between these field presentations is not supported yet/g)?.length, 5, out);
+  for (const kind of ["vectors", "matrices", "polynomials"]) {
+    assert.ok(out.includes(`comparison of ${kind} over two finite fields`), out);
+  }
+  assert.ok(out.endsWith("true false false "), out);
+});
