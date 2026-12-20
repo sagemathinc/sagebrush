@@ -6939,6 +6939,8 @@ def _str1(v, indent, col, tail):
         return _defining_poly_str(v, col, indent, tail), True
     if isinstance(v, MTuple) and not _making_string() and not _IN_REC[0] and _SPRINT[0] is None and _order_tuple(v):
         return _order_tuple_str(v, col, indent, tail), True
+    if isinstance(v, _ClassGroupMap):
+        return v._str(col, indent, tail), True
     if getattr(v, "_magma_nowrap", False):
         return _inline(v), False
     if isinstance(v, MTuple) and any(_multiline(p) for p in v):
@@ -7118,6 +7120,11 @@ def _order_tuple_str(v, col, indent, tail):
     tuples and sequences of tuples."""
     raw = []
     _order_tuple_tokens(v, raw)
+    return _order_tokens_str(raw, col, indent, tail)
+
+
+def _order_tokens_str(raw, col, indent, tail):
+    """_order_tuple_str's layout of the tokens _order_tuple_tokens gives (words before them are "w" tokens)."""
     toks, glue = [], ""
     for text, kind in raw:
         if kind == "<":
@@ -7737,8 +7744,10 @@ def _type_name(x):
         return "Rec"
     if isinstance(x, MRecFormat):
         return "RecFrmt"
-    if isinstance(x, MMap):
+    if isinstance(x, (MMap, _ClassGroupMap)):
         return "Map"
+    if isinstance(x, _AbGroup):
+        return "GrpAb"
     if _is_ff(x):
         return "FldFinElt"
     if isinstance(x, _MFinField):
@@ -13859,14 +13868,56 @@ def ClassNumber(K):
 
 
 class _ClassGroupMap:
-    _magma_nowrap = True
+    """ClassGroup's map to the ideals of the ring of integers, or UnitGroup's
+    to the order. As Magma prints it, a structure a global variable holds
+    goes by that name ("GrpAb: g", "Set of ideals of O", "RngOrd: O"); the
+    rest is written out, its lines broken from where it falls."""
 
     def __init__(self, G, O, ideals=True):
         self.G, self.O, self.ideals = G, O, ideals
 
+    def _target(self):
+        name = _global_name(self.O)
+        if name is None:
+            return None
+        return "Set of ideals of " + name if self.ideals else _struct_name(self.O)
+
     def __repr__(self):
-        target = ("Set of ideals of %r" if self.ideals else "%r") % self.O
-        return "Mapping from: %r to %s" % (self.G, target)
+        target = self._target() or (("Set of ideals of %r" if self.ideals else "%r") % self.O)
+        return "Mapping from: %s to %s" % (_struct_name(self.G), target)
+
+    def _str(self, col, indent, tail):
+        if _making_string() or _IN_REC[0]:
+            return repr(self) + tail
+        # (one flow of words from where the map starts: a written-out group's lines but its last are its own; an
+        # equation order's polynomial, broken inside, continues four deeper, as the order printed alone does)
+        lines = ("Mapping from: %s to " % _struct_name(self.G)).split("\n")
+        out = ""
+        for line in lines[:-1]:
+            out += _wrap(line, col, indent, indent) + "\n"
+            col = 0
+        text = lines[-1]
+        target = self._target()
+        O = self.O
+        if target is not None:
+            pieces = [(text + target + tail, indent)]
+        else:
+            text += "Set of ideals of " if self.ideals else ""
+            if isinstance(O, _MOrder) and not O.K._quadratic and _SPRINT[0] is None:
+                # (a written-out group's last line keeps its indentation, written before the stream's words)
+                lead = len(text) - len(text.lstrip(" "))
+                raw = [[w, "w"] for w in text.split(" ") if w]
+                _order_tuple_tokens(O, raw)
+                return out + " " * lead + _order_tokens_str(raw, col + lead, indent, tail)
+            written = repr(O)
+            at = written.find(" with defining polynomial ")
+            end = written.rfind(" over ")
+            if at >= 0 and end > at and _SPRINT[0] is None:
+                at += len(" with defining polynomial ")
+                pieces = [(text + written[:at], indent), (written[at:end], indent + 4), (written[end:] + tail, indent)]
+            else:
+                pieces = [(text + written + tail, indent)]
+        return out + _flow(_cont_words(pieces), col, indent, indent)
 
 
 def ClassGroup(K, *, Bound=None, Proof=None):
