@@ -25,6 +25,7 @@ const check = (ok, what, detail) => { checks++; if (!ok) fails.push(what + (deta
 try {
   writeFileSync(join(site, "entry.js"), [
     `export { createNotebook } from ${J(join(web, "notebook/notebook.js"))};`,
+    `export const registerOctaveNames = () => import(${J(join(here, "octave-names.js"))});`,
     `export { FallbackKernel, routeFallback, fallbackOf, restartFallbacks } from ${J(join(web, "notebook/fallback-kernel.js"))};`,
   ].join("\n"));
   const b = await Bun.build({ entrypoints: [join(site, "entry.js")], outdir: site, naming: "all.js", target: "browser", format: "esm" });
@@ -72,6 +73,13 @@ try {
   check(tabs.context?.key === "c1" && tabs.context?.mangle === false && tabs.context?.above === null, "a question carries its cell's run options (key, mangle, above)", tabs.context);
   check(tabs.sage === "print", "Sage Tab still asks the inner interpreter", tabs);
   const r = await ev("window.run()", 60000);
+  const missing = r.octaveMissing;
+  check(missing.state === "failed" && /GNU Octave: renaming scoped identifiers is unavailable/.test(missing.out) && missing.forgetError,
+    "Octave without the lexer: scoped code and a scoped forget alone fail clearly", missing);
+  check(J(missing.sent) === J(["disp(1)"]), "Octave without the lexer: only the plain cell reaches the runtime", missing);
+  check(r?.octave === "k__sb2__ = [1 2]'; # kʹ2\n%{\nkʹ2\n%}\ndisp('kʹ2'); disp(k__sb2__)", "Octave: only identifiers change across transpose, comments and strings", r?.octave);
+  check(J(r.octaveScoped) === J({ k__sb2__: "k" }) && J(r.octaveForget) === J(["old__sb10__", "x"]),
+    "Octave: scoped output and forgotten names use the same spelling", r);
   const s = r?.separate;
   check(s?.a === "42" && /NameError/.test(s?.b) && s?.bState === "failed", "separate notebooks: one defines v, the other doesn't see it (NameError, failed)", s);
   check(s?.two === true && s?.same === true && s?.routerOfRouter === true && s?.inner === 0, "…each interpreter's router has its own fallback kernel, the same router for the same interpreter, a router never routed again; Sagebrush's interpreter asked nothing", s);
@@ -127,6 +135,7 @@ try {
   check(errors.length === 0, "no page errors", errors);
   // The page's own wiring (web/index.html, which this suite doesn't load): checked in its source.
   const page = readFileSync(join(web, "index.html"), "utf8");
+  check(page.includes('import "./notebook/octave-names.js"'), "the notebook page registers Octave renaming");
   const recompute = page.slice(page.indexOf("async function recompute("), page.indexOf("async function recompute(") + 1200);
   check(/restartFallbacks\(nb\.kernel\)/.test(recompute) && /restartFallbacks\(kernel\)/.test(recompute), "the page: a recomputed version restarts the fallback runtimes of the notebook's interpreter (a remote one too) and the page's", recompute.slice(0, 300));
   const router = readFileSync(join(here, "fallback-kernel.js"), "utf8");
@@ -134,7 +143,7 @@ try {
     /routeFallback\(inner, \(\) => new FallbackKernel\(\{ files \}\)\)/.test(router),
     "the page: each interpreter gets its own fallback kernel with the notebook's file store");
   check((page.match(/o\.kernel\.close\(\);\s*restartFallbacks\(o\.kernel\)/g) ?? []).length === 2, "the page: an interpreter closed (evicted, or all at once) ends its fallback runtimes too");
-  check(/if \(isFallbackMode\(m\) \|\| FALLBACK_ON\) offerFallbacks\(\);\s*else for \(const o of \[\.\.\.modeEl\.options\]\) if \(isFallbackMode\(o\.value\)\) o\.remove\(\);/.test(page), "the page: with the flag off, the options leave every notebook not using one");
+  check(/if \(isFallbackMode\(m\) \|\| FALLBACK_ON\) offerFallbacks\(m\);\s*else for \(const o of \[\.\.\.modeEl\.options\]\) if \(isFallbackMode\(o\.value\)\) o\.remove\(\);/.test(page), "the page: with the flag off, the options leave every notebook not using one");
 } catch (e) {
   check(false, "the run threw: " + String(e?.stack ?? e).slice(0, 600));
 } finally {
