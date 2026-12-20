@@ -33,11 +33,32 @@ test("the scoped parity check: tsc 7 agrees with every kind in the changed censu
   assert.deepEqual(r.disagree, [], "a disagreement between TypeScript 5.9's walk and tsc 7 in a changed file");
   assert.deepEqual(r.unplaced.map((e: any) => e.line), [], "an error the wrapping caused away from any site");
   const entries = P.parityEntriesFor(G.readTable(ROOT), inScope);
-  const want = entries.map(([k, v]: [string, any]) => `${k} ${v.kind59} ${v.tsc7}`).sort();
   const got = r.unresolved.map((u: any) => `${u.key} ${u.kind59} ${u.tsc7}`).sort();
+  const want = scopedWant(entries, got);
   assert.deepEqual(got, want, "the changed files' sites tsc 7 can't finish are exactly their reviewed parity entries (add, rekey or drop them in test/arraybuffer-sites.json)");
   // (each in-scope entry's reason is the reviewed one, as the full check requires)
-  for (const [k, v] of entries as [string, any][]) assert.ok(P.PARITY_REASONS[v.tsc7] && v.reason === P.PARITY_REASONS[v.tsc7], k);
+  for (const [k, v] of entries as [string, any][]) assert.ok(P.PARITY_REASONS[v.tsc7] && v.reason === P.parityReason(k, v.tsc7), k);
+  for (const [k, v] of entries as [string, any][]) assert.ok(v.scope === undefined || v.scope === "alone", `${k}: scope is "alone" or absent`);
+});
+
+// The reviewed entries the scoped check expects, given what tsc 7 flagged (got).  An entry marked "scope":"alone"
+// is a site tsc 7 can't finish only when its file is checked on its own (its TS2589 instantiation limit depends on
+// what else is in the program: src/emit.ts alone hits it at Emitter.introspectionCall's keywords map, the whole tree
+// doesn't): required when this run flags it, tolerated when it doesn't.  Every other entry is required.
+function scopedWant(entries: [string, any][], got: string[]): string[] {
+  const flagged = new Set(got);
+  const line = ([k, v]: [string, any]) => `${k} ${v.kind59} ${v.tsc7}`;
+  return entries.filter((e) => e[1].scope !== "alone" || flagged.has(line(e))).map(line).sort();
+}
+
+test("scopedWant: a \"scope\":\"alone\" entry is required when flagged and tolerated when not; any other entry is required", () => {
+  const plain: [string, any] = ["src/a.ts :: f :: g ( ) #0", { kind59: "clean", tsc7: "too-deep" }];
+  const alone: [string, any] = ["src/a.ts :: f :: h ( ) #0", { kind59: "clean", tsc7: "too-deep", scope: "alone" }];
+  const p = "src/a.ts :: f :: g ( ) #0 clean too-deep", a = "src/a.ts :: f :: h ( ) #0 clean too-deep";
+  assert.deepEqual(scopedWant([plain, alone], [p, a]), [p, a], "flagged: required, so an exact match");
+  assert.deepEqual(scopedWant([plain, alone], [p]), [p], "not flagged: tolerated");
+  assert.deepEqual(scopedWant([plain, alone], [a]), [p, a], "a plain entry not flagged is still missing");
+  assert.deepEqual(scopedWant([plain], [p, a]), [p], "a flagged site with no entry still fails the comparison");
 });
 
 test("scopedFiles: every TypeScript or JavaScript source, git's quoted names decoded; declaration files, blank lines, comments, CRLF and duplicates dropped", () => {
