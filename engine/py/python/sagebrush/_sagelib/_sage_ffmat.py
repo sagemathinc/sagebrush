@@ -1372,11 +1372,15 @@ class FFVector:
     # dimensions and rings checked first, _vector_op; a list or tuple is not
     # a vector, as in Sage)
     def __add__(self, o):
+        if isinstance(o, int) and o == 0:
+            return self
         if _vec_base(o) is None:
             return NotImplemented
         return _vector_op(self, o, "+")
 
     def __radd__(self, o):
+        if isinstance(o, int) and o == 0:
+            return self
         if _vec_base(o) is None:
             return NotImplemented
         return _vector_op(o, self, "+")
@@ -1665,6 +1669,13 @@ class FFVector:
 
     def __copy__(self):
         return FFVector(self._base, self._e)
+
+    def __deepcopy__(self, memo):
+        # Keep the coefficient field (especially extension fields) and
+        # subspace while copying the vector's mutable entry storage.
+        v = self.__copy__()
+        v._space = self._space
+        return v
 
     def __getattr__(self, name):
         if name in _MORE_VECTOR and _load_more():
@@ -3917,6 +3928,13 @@ class FFVectorSpace:
 
     base_field = base_ring
 
+    def gen(self, i=0):
+        if not 0 <= i < self.dimension():
+            raise ValueError("Generator %s not defined." % i)
+        v = self.zero()
+        v[i] = self._base.one()
+        return v
+
     def basis(self):
         """The standard basis.
 
@@ -4116,7 +4134,26 @@ class FFSubspace(FFVectorSpace):
             sage: V = VectorSpace(GF(2), 3); V.subspace([V([1, 1, 0])]).basis()
             [(1, 1, 0)]
         """
-        return _Basis([FFVector(self._base, r) for r in self._basis], self)
+        vectors = [FFVector(self._base, r) for r in self._basis]
+        for v in vectors:
+            v._space = self
+        return _Basis(vectors, self)
+
+    def gen(self, i=0):
+        if not 0 <= i < self.dimension():
+            raise ValueError("Generator %s not defined." % i)
+        v = FFVector(self._base, self._basis[i])
+        v._space = self
+        return v
+
+    def __call__(self, x=0):
+        if hasattr(x, "__len__") and len(x) != self._n:
+            raise TypeError("x must be a list of the right length")
+        v = super().__call__(x)
+        if v not in self:
+            raise TypeError("element %s is not in free module" % list(v))
+        v._space = self
+        return v
 
     def basis_matrix(self):
         """The basis as the rows of a matrix.

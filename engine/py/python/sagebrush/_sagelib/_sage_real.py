@@ -5567,6 +5567,8 @@ def _ev(s, R, prec):
             return R(1).exp()
         if name == "g":
             return R._fixed(_euler_gamma(W), W)
+        if name == "l":
+            return R._fixed(_ln2(W), W)
         if name in ("+", "-"):
             # oo and -oo: RealField(100)(oo) is +infinity, as in Sage
             return RealNumberMP(R, 0, 0, "+inf" if name == "+" else "-inf")
