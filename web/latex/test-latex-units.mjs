@@ -1327,11 +1327,15 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
   const deep = new Engine().update(DEEP, { cold: true }).chunks.join("").replace(/<[^>]+>/g, "").match(/Refs: [^\n]*/)?.[0].replace(/\s+/g, " ").trim();
   check("enumitem-refs-deep", deep === "Refs: T1); T1)a; T1)(a)i; T1)(a)iA; Q1; Q1a; Q1(a)i; Q1(a)iA; T1); Sa); T1)(Sa))i; 1; 1a; 1(a)i; 1(a)iA.", deep);
   // (the astronomy classes' journal abbreviations, as their .bbl files use them (\apj, \aap, \mnras): unknown commands,
-  //  grey chips in every reference, before; the expected line is pdflatex's with mnras)
+  //  grey chips in every reference, before. Each class's own forms, as pdflatex prints them (mnras "Phys. Rev. D", AASTeX
+  //  "PhRvD"); under another class they are undefined, as in LaTeX, and said)
   {
-    const r = new Engine().update("\\documentclass{article}\n\\begin{document}\nIn \\apj, \\aap\\ and \\mnras; \\araa, \\apss, \\nat, \\prd.\n\\end{document}\n", { cold: true });
-    const t = r.chunks.join("").replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
-    check("astronomy-journal-abbreviations", t === "In ApJ, A&A and MNRAS; ARA&A, Ap&SS, Nature, Phys. Rev. D." && !r.problems.length, [t, r.problems.map((p) => p.kind + ":" + p.name)]);
+    const one = (cls) => new Engine().update("\\documentclass{" + cls + "}\n\\begin{document}\nIn \\apj, \\apjl, \\aap\\ and \\mnras; \\prd, \\na.\n\\end{document}\n", { cold: true });
+    const txt = (r) => r.chunks.join("").replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
+    const mn = one("mnras"), aas = one("aastex631"), art = one("article");
+    check("astronomy-journal-abbreviations-mnras", txt(mn) === "In ApJ, ApJ, A&A and MNRAS; Phys. Rev. D, New Astron..", txt(mn));
+    check("astronomy-journal-abbreviations-aastex", txt(aas) === "In ApJ, ApJL, A&A and MNRAS; PhRvD, NewA.", txt(aas));
+    check("astronomy-journal-abbreviations-undefined-in-article", ["apj", "aap", "prd"].every((n) => art.problems.some((p) => p.kind === "command" && p.name === n)), art.problems.map((p) => p.name));
   }
   // (an optional argument that isn't enumitem's (the enumerate package's [(a)] and [i] shorthands): as before, shown; a
   //  start= that isn't a number: the list starts at 1)

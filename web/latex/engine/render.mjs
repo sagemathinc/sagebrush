@@ -105,6 +105,7 @@ export function installFigures(m) { m.install(Renderer.prototype); figures = tru
 // the journal abbreviations' text (\apj: "ApJ") is engine/journals.mjs, installed by the host (installJournals) as the
 // figures are: until then a journal's name shows as written and the render says it needs them (needJournals)
 let journals = null;
+const journalFamily = (cls) => (cls === "mnras" ? "mnras" : /^aastex/.test(cls ?? "") ? "aastex" : null);
 export function installJournals(m) { journals = m.install(); }
 // (a preamble as LaTeX reads it: the spaces between its entries dropped (inside braces they are the entries' own),
 //  then each *{n}{cols} at brace depth 0 repeated, nested ones too, n at most 50, in at most 4,000 characters)
@@ -926,7 +927,8 @@ class Renderer {
     if (Object.hasOwn(CMDS, name)) return CMDS[name].call(this, nodes, i, ctx, flow);
     if (Object.hasOwn(SIZES, name)) { st.size = SIZES[name]; return i; }
     if (Object.hasOwn(TEXT_SYMBOLS, name)) { flow.text(TEXT_SYMBOLS[name], st); return i; }
-    if (JOURNAL_NAMES.has(name)) { if (journals) flow.text(journals[name], st); else { this.needJournals = true; flow.text(name, st); } return i; }
+    // (a journal's abbreviation, under the class that defines it: mnras's or AASTeX's forms; elsewhere unknown, as in LaTeX)
+    if (JOURNAL_NAMES.has(name) && journalFamily(this.cls)) { if (journals) flow.text(journals[journalFamily(this.cls)][name], st); else { this.needJournals = true; flow.text(name, st); } return i; }
     if (Object.hasOwn(ACCENTS, name)) {
       const [a, j] = this.arg(nodes, i);
       let base = this.str(a).replace(/^\{|\}$/g, "");
