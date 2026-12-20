@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 
 // Wrong answers and a leak that the external coverage corpora found
-// (/scratch/coverage/python: The Python Tutorial, Rosetta Code), each
+// (a review evidence folder: The Python Tutorial, Rosetta Code), each
 // compared with what CPython 3.14 prints for the same program.
 const TEST = __dirname + "/../../test/";
 const cases = (name: string) => {

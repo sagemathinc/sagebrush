@@ -427,6 +427,8 @@ def sage_eval(source, locals=None, cmds="", preparse=True):
 
 
 __all__.append("sage_eval")
+from _sage_expr import LatexExpr
+__all__.append("LatexExpr")
 
 
 def VectorSpace(base, n):
@@ -2394,13 +2396,40 @@ def _nf_element_is_prime(K, a):
     return True
 
 
+def _integer_exactly(n):
+    """n as a Python int when it is exactly an integer, else TypeError (as
+    Sage's ZZ conversion): never truncated, so is_prime and factor never prove
+    or factor a different number than they were given (a Decimal is a
+    TypeError in Sage's is_prime and factor)."""
+    if isinstance(n, int):
+        return int(n)
+    if hasattr(n, "parent") and not isinstance(n, (_Expr, _Fraction)):
+        # (an element of another ring, a constant polynomial, a p-adic, a
+        # residue class or a real or complex field's element (RR(12), a unit),
+        # is never its integer representative: Sage asks the element's own
+        # ring, which this path does not model)
+        raise TypeError("unable to convert %r to an integer" % (n,))
+    import decimal
+    if isinstance(n, decimal.Decimal) or (isinstance(n, float) and not n.is_integer()):
+        raise TypeError("unable to convert %r to an integer" % (n,))
+    if isinstance(n, float):
+        return int(n)
+    if isinstance(n, _Fraction):
+        # (a rational is an integer when its denominator is 1: factor(QQ(7)) is 7)
+        if n.denominator != 1:
+            raise TypeError("unable to convert %r to an integer" % (n,))
+        return int(n.numerator)
+    return int(ZZ(n))
+
+
 def is_prime(n, proof=None):
     """Whether n is prime: proven below 3.3e24 (Miller-Rabin to the first 13
     prime bases is deterministic there), by BPSW above (no counterexample is
     known, but it is not a proof).  "Composite" is always proven.  With
     proof=True, a prime above 3.3e24 is proved by Pocklington's criterion
-    when n - 1 factors far enough (_pocklington); otherwise it is
-    NotImplementedError (no ECPP or APR-CL yet).
+    when n - 1 factors far enough (_pocklington), and otherwise by Miller's
+    test under GRH, proved (see _erh.ERH_THEOREM), which either proves it or
+    raises a resource error.
 
     EXAMPLES::
 
@@ -2434,10 +2463,8 @@ def is_prime(n, proof=None):
         TypeError: unable to coerce <class 'decimal.Decimal'> to an integer
         sage: n = 174 * next_prime(2^100) * next_prime(2^101) + 1; is_prime(n)
         True
-        sage: is_prime(n, proof=True)  # sagebrush only
-        Traceback (most recent call last):
-        ...
-        NotImplementedError: a primality proof of this n is not implemented: n passes BPSW, which is not a proof, and n - 1 does not factor far enough here, or no witness was found, for Pocklington's criterion (call is_prime with proof=False)
+        sage: is_prime(n, proof=True)  # Pocklington can't (n - 1 = 174 p q); Miller's test under GRH does
+        True
     """
     if any(c.__name__ == "Decimal" and c.__module__ in ("decimal", "_decimal", "_pydecimal") for c in type(n).__mro__):
         # (Sage's: a Decimal, or an instance of a subclass, is no integer,
@@ -2457,7 +2484,7 @@ def is_prime(n, proof=None):
             import warnings
             warnings.warn("Testing primality in %s, which is a field, hence the result will always be False. Using n.is_prime() instead will silence this warning." % ring, UserWarning)
             return False
-    n = int(n)
+    n = _integer_exactly(n)
     if n < 2:
         return False
     for p in _SMALL:
@@ -2470,11 +2497,13 @@ def is_prime(n, proof=None):
     if not (_sprp(n, 2) and _lucas_prp(n)):
         return False
     if proof:
+        # (Pocklington's criterion first: unconditional, and fast when n - 1 factors far enough; otherwise
+        # Miller's test under GRH, the engine's, which proves the prime or raises a resource error)
         r = _pocklington(n)
-        if r is None:
-            raise NotImplementedError("a primality proof of this n is not implemented: n passes BPSW, which is not a proof, and n - 1 does "
-                                      "not factor far enough here, or no witness was found, for Pocklington's criterion (call is_prime with proof=False)")
-        return r
+        if r is not None:
+            return r
+        from _sagebrush_lib._engine import call
+        return call("is_prime_proven", n=hex(n)[2:])
     return True
 
 
@@ -2557,7 +2586,7 @@ def next_prime(n, proof=None):
     while not is_prime(n):
         n += 2
     # (the numbers skipped are proven composite; the answer is proven too
-    # when asked, or NotImplementedError: the systematic review's ASR-F1)
+    # when asked, or a resource error: the systematic review's ASR-F1)
     if proof:
         is_prime(n, proof=True)
     return n
@@ -3065,8 +3094,7 @@ class Factorization(list):
 def factor(n, proof=None, **kwds):
     """The prime factorization of a nonzero integer (or Rational), or of a
     polynomial.  Prime factors above 3.3e24 are primes by BPSW, not proven;
-    with proof=True each must be proven (see is_prime), else
-    NotImplementedError.
+    with proof=True each must be proven (see is_prime).
 
     EXAMPLES::
 
@@ -3104,7 +3132,7 @@ def factor(n, proof=None, **kwds):
         num, den = factor(n.numerator, proof=proof), factor(n.denominator, proof=proof)
         pairs = sorted(list(num) + [(p, -e) for p, e in den])
         return Factorization(pairs, num.unit)
-    n = int(n)
+    n = _integer_exactly(n)
     if n == 0:
         raise ArithmeticError("factorization of 0 is not defined")
     unit = -1 if n < 0 else 1
@@ -3121,8 +3149,7 @@ def factor(n, proof=None, **kwds):
             out[p] = out.get(p, 0) + e
     else:
         _factor_into(n, out)
-    # every factor prime (BPSW; proven with proof=True, else
-    # NotImplementedError): a composite is never reported as a prime
+    # every factor prime (BPSW; proven with proof=True): a composite is never reported as a prime
     # factor, whatever produced it (a factor proven composite here would be
     # an engine bug: Arnault's strong pseudoprime to fixed bases)
     for p in out:

@@ -359,7 +359,7 @@ const C1 = "clientA1", C2 = "clientB1";
   check(st.state === "off" && en.generation === 2, "after the deletion: off; enabled again, generation 2: " + J({ st, en }));
 }
 
-  // ---- #173's review: one regression for each finding (astra's CORR-173-1..5, daybreak3's UTF-8 page bytes)
+  // ---- #173's review: one regression for each finding (the correctness review's CORR-173-1..5, the hardening review's UTF-8 page bytes)
 
   {
   // (their own account: the suite's first one was revoked and deleted above)
@@ -434,7 +434,7 @@ const C1 = "clientA1", C2 = "clientB1";
     await sleep(20);
     await Q.call("POST", "/api/sync/v1/delete", { confirm: "delete", generation: 1 });
     await Q.call("POST", "/api/sync/v1/enable");
-    // (a socket of the new generation, there before the release: it must hear nothing of the old forward (astra's r2 probe))
+    // (a socket of the new generation, there before the release: it must hear nothing of the old forward (the correctness review's r2 probe))
     const q2 = await socket(server, Q, "devQ0002");
     release();
     await sleep(30);
@@ -473,7 +473,7 @@ const C1 = "clientA1", C2 = "clientB1";
     check(rv && e.closed() === 4401 && !e.got.some((m) => m.req === req) && idx.ops.length === 0, "CORR-173-5: an expired session's socket: revoked, 4401, no answer, the log unchanged: " + J(idx.ops));
   }
   {
-    // daybreak3: the index page's 1 MiB is UTF-8 bytes; 500 ops of 3-byte paths page there, and pull_index returns the rest
+    // the hardening review: the index page's 1 MiB is UTF-8 bytes; 500 ops of 3-byte paths page there, and pull_index returns the rest
     const U = await signedIn(server, "acct-utf8");
     await U.call("POST", "/api/sync/v1/enable");
     const u = await socket(server, U, "devU0001");
@@ -687,7 +687,7 @@ const C1 = "clientA1", C2 = "clientB1";
   check(p5.status === 200, "a blob PUT from a registered release at the bound: stored");
   const pw = await put({ "x-sync-release": `5:${OTHER}` });
   check(pw.status === 409 && (await pw.json()).why === "unknown", "a blob PUT with a wrong sha: refused, unknown");
-  // (every state-changing message, table-driven (astra's D-1 binding: the close on EVERY stale write path): a release
+  // (every state-changing message, table-driven (the correctness review's D-1 binding: the close on EVERY stale write path): a release
   // welcomed under no floor, then the floor raised over it; each message gets the pushed stale_build (no req), the
   // 4426 close, no answer, and the account's state unchanged)
   {
@@ -729,7 +729,7 @@ const C1 = "clientA1", C2 = "clientB1";
     fr.controls.setFloors({ reload: 0, served: 10 });
   }
 
-  // (a batch held between its checks and its commit, across a raise: the commit's own check refuses it (astra3's
+  // (a batch held between its checks and its commit, across a raise: the commit's own check refuses it (the correctness review's
   // FR-PR0-CODE-1); the same batch with no raise is stored, the positive control)
   {
     const D2 = "0123456789b0", C3 = "clientF3";

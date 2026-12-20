@@ -14,7 +14,7 @@ from ._pd_errors import unsupported_name, hint, NotInSagebrushYet, context
 from ._pd_column import Column, column_from, column_of_rows, refuse_complex_column, set_values, check_hold, enlarge_column, enlarge_empty, enlarge_warn
 from ._pd_dtypes import STR, INTS, SMALL_INTS, FLOATS, infer, is_missing, refuse_complex, resolve_dtype, listed
 from ._pd_index import Index, RangeIndex, default_index, ensure_index, appended
-from ._pd_series import Series, aligned, _hold_value, _astype, _broadcast, _head_positions, _tail_positions, _sample_positions, dtype_object, diff_column, \
+from ._pd_series import Series, aligned, _ctor_aligned, _hold_value, _astype, _broadcast, _head_positions, _tail_positions, _sample_positions, dtype_object, diff_column, \
     with_na_value, object_filled, export_as, is_int_target, take_positions, numeric_target, holds_as, NO_COPY, interleaved, common_dtype, numeric_na_value, na_kept, filled_cast, set_na, numeric_kind, numpy_into_float32
 from ._pd_datetime import DT, NAT_INT, Timestamp, NaT, to_us
 from .errors import _INPLACE, inplace_given
@@ -292,7 +292,8 @@ def _dict_series(d):
     # (a nested dict of DataFrame's data as a Series, as Series(d) makes it but without its refusal of complex values:
     # the frame refuses its column after the index selects the values, and after dtype=)
     keys = list(d.keys())
-    return Series._pd_new(column_from(list(d.values())), Index(keys) if keys else default_index(0))
+    from ._pd_series import _keys_index
+    return Series._pd_new(column_from(list(d.values())), _keys_index(keys) if keys else default_index(0))
 
 
 def _refuse_complex_columns(cols, want):
@@ -493,7 +494,8 @@ class DataFrame(object):
                 data = data.reshape((len(data), 1))
             if data.ndim != 2:
                 raise ValueError("Must pass 2-d input. shape=%r" % (tuple(data.shape),))
-            if str(data.dtype) not in ("int64", "float64", "float32", "bool"):
+            # (every numeric dtype of the subset, the smaller integers included, as a Series of one takes them)
+            if str(data.dtype) not in INTS + FLOATS + ("bool",):
                 raise _unsupported("DataFrame of an array of dtype %s" % data.dtype)
             n, m = data.shape
             cols = [column_from(data[:, j].copy(), want) for j in range(m)]
@@ -567,6 +569,8 @@ class DataFrame(object):
         if dicts:
             series = series + [_dict_series(v) for v in dicts]
             vals = dict((k, _dict_series(v) if isinstance(v, dict) and k in keys else v) for k, v in vals.items())
+        # (index= given as a list: pandas infers its dtype, _aligned_positions)
+        index_listed = index is not None and not isinstance(index, Index)
         if index is not None:
             idx = ensure_index(index)
         elif series:
@@ -594,9 +598,10 @@ class DataFrame(object):
                 # (cast, then aligned: a label it lacks is missing in the cast dtype's way, so bool becomes object,
                 # int64 float64, and an int cast to str stays '1')
                 v = Series._pd_new(_astype(v._pd_col, want), v._pd_index, v._pd_name)
-                cols.append(aligned(v, idx)._pd_col)
+                cols.append(_ctor_aligned(v, idx, listed=index_listed)._pd_col)
             elif isinstance(v, Series):
-                col = aligned(v, idx)._pd_col.copy()
+                # (a nested dict's keys only by equality: _ctor_aligned's plain)
+                col = _ctor_aligned(v, idx, k not in given, index_listed)._pd_col.copy()
                 if not want and isinstance(data.get(k), dict) and col.dtype == "object":
                     # (a nested dict's values as selected by the index, as pandas infers them)
                     pending.append(col._pd_values)
@@ -709,6 +714,14 @@ class DataFrame(object):
         as na_value if given (without dtype, the missing values). Read-only
         where pandas' is a view of its one block (see below)."""
         filling = na_value is not RS.NO_VALUE and not (isinstance(na_value, float) and na_value != na_value)
+        if dtype is None and na_value is not RS.NO_VALUE and any(c.dtype is STR for c in self._pd_cols) and \
+                not (all(c.dtype is STR for c in self._pd_cols) and
+                     not any(is_missing(v) for c in self._pd_cols for v in c._pd_values)):
+            # (na_value= on a frame mixing str columns with others, or of str columns with missing values: pandas fills
+            # the object array's missing values after building it, with its own assignment rules; refused, as master
+            # refused these frames' export)
+            raise _unsupported("DataFrame.to_numpy(na_value=) of a frame mixing str and other columns or of str columns "
+                               "with missing values")
         if dtype is None and na_value is not RS.NO_VALUE and any(c.dtype == "object" for c in self._pd_cols) and \
                 all(c.dtype == "object" or c.dtype in INTS or c.dtype in FLOATS or c.dtype == "bool" for c in self._pd_cols):
             # (object columns, with numeric or bool ones or not: pandas' object array of them all, interleaved, then
@@ -848,26 +861,25 @@ class DataFrame(object):
         # float64 -> a writable float64 copy; any str/object -> rejected)
         if any(c.dtype is DT for c in self._pd_cols):
             raise _unsupported("%s of a frame with datetime64[us] columns (Sagebrush's numpy has no datetime64 yet)" % what)
-        if self._pd_cols and all(c.dtype is STR for c in self._pd_cols):
-            # (only str columns: a '<U' array where pandas gives an object one: Sagebrush's numpy has no object
-            # dtype yet)
-            if any(is_missing(v) for c in self._pd_cols for v in c._pd_values):
-                raise _unsupported("%s of str columns with missing values (pandas gives an object array; Sagebrush's numpy has no object dtype yet)" % what)
+        if self._pd_cols and all(c.dtype is STR for c in self._pd_cols) and \
+                not any(is_missing(v) for c in self._pd_cols for v in c._pd_values):
+            # (only str columns without missing values: a '<U' array, as before (pandas gives an object one))
             rows = [[c._pd_values[i] for c in self._pd_cols] for i in range(len(self))]
             return np.array(rows, dtype=str) if rows else np.empty((0, len(self._pd_cols)), dtype="<U1")
-        if any(c.dtype is STR for c in self._pd_cols) and not all(c.is_list for c in self._pd_cols):
-            raise _unsupported("%s of a frame mixing str and other columns (pandas gives an object array; Sagebrush's numpy has no object dtype yet)" % what)
-        if any(c.dtype == "object" for c in self._pd_cols) and \
-                all(c.dtype == "object" or c.dtype in INTS or c.dtype in FLOATS or c.dtype == "bool" for c in self._pd_cols):
-            # (object columns, with numeric or bool ones or not: an object array of the values, Python's numbers for
-            # the numeric columns' as NumPy's astype(object) gives them; read-only where pandas' is a view of its
-            # one object block)
+        if any(c.dtype == "object" or c.dtype is STR for c in self._pd_cols) and \
+                all(c.dtype == "object" or c.dtype is STR or c.dtype in INTS or c.dtype in FLOATS or c.dtype == "bool"
+                    for c in self._pd_cols):
+            # (object or str columns, with numeric or bool ones or not, or str columns with missing values: pandas'
+            # object array of the values, Python's numbers for the numeric columns' as NumPy's astype(object) gives
+            # them, a str column's missing values NaN; read-only where pandas' is a view of its one object block)
             n, m = self.shape
             a = np.empty((n, m), dtype=object)
             for j, c in enumerate(self._pd_cols):
                 for i, v in enumerate(c.tolist()):
                     a[i, j] = v
-            if not copy and all(c.dtype == "object" for c in self._pd_cols):
+            if not copy and (all(c.dtype == "object" for c in self._pd_cols) or
+                             (len(self._pd_cols) == 1 and self._pd_cols[0].dtype is STR)):
+                # (one str column is its own block, which pandas' object array views too)
                 a.flags.writeable = False
             return a
         d = _common_dtype(self._pd_cols)

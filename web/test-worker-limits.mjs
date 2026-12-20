@@ -114,7 +114,7 @@ try {
   r = await sbw([init('{"ff.wrok": 5}'), MARK]);
   ok(r.said.some((s) => s.startsWith("initFailed: limits: ff.wrok is not a limit of this engine")) && !r.out.includes("MARKER"), `the validator's refusal, in its words (${JSON.stringify(r)})`);
   // envelopes that aren't {limits: text | null}, and limits that aren't text:
-  // supplied wrongly, so refused, never the defaults (astra CORR-FF93-1)
+  // supplied wrongly, so refused, never the defaults (the correctness review CORR-FF93-1)
   for (const [msg, want] of [
     [{ init: {} }, "limits: the init message has no limits (a JSON text, or null for the defaults)"],
     [{ init: 42 }, "limits: the init message must be {limits: a JSON text or null}, not a number"],
@@ -150,7 +150,7 @@ try {
   ok(JSON.stringify(k) === JSON.stringify(["123456\n", "123456\n"]), `WorkerKernel: its limits, and the same after a restart (${JSON.stringify(k)})`);
 
   // WorkerKernel given settings that aren't text: the worker refuses them,
-  // every run says why and none runs; omitted, the defaults (astra CORR-FF93-1)
+  // every run says why and none runs; omitted, the defaults (the correctness review CORR-FF93-1)
   const kr = await ev(`(async () => {
     const { WorkerKernel } = await import("/sagebrush-notebook.js");
     const out = [];
