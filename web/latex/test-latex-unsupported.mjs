@@ -118,6 +118,13 @@ check(NAMES.COMMANDS.has("c" + "up") && NAMES.COMMANDS.has("usepackage") && NAME
     "R1 7: \\usepackage and its name on two lines; the command, not its \\verb or commented text; an \\input file's problem not marked here", pl.map((p) => [p.line, text.slice(p.from, p.to)]));
   const boxes = render(doc("\\usepackage{framed,tcolorbox}\n", "\\begin{framed}A\\end{framed}\\tcbox[enhanced]{B}"));
   check(kinds(boxes.problems).join() === "unsupported-option:tcolorbox enhanced", "boxes report the unsupported key alone", kinds(boxes.problems));
+  // (check's own words for the two kinds, not the raw "kind: name" fallback)
+  const bmsg = checkResult("b.tex", "x", { outcome: "ok", beamer: false, frames: [], sage: [], problems: [
+    { kind: "unsupported-option", name: "tcolorbox enhanced", at: 0 }, { kind: "unsupported-library", name: "tcbuselibrary{skins,breakable}", at: 0 }] }, []).problems;
+  check(JSON.stringify(bmsg.map((p) => [p.severity, p.message])) === JSON.stringify([
+    ["warning", 'tcolorbox: option "enhanced" is not drawn by the preview yet (the box is drawn without it)'],
+    ["warning", "\\tcbuselibrary{skins,breakable}: tcolorbox's libraries are not drawn by the preview yet (the boxes are drawn with the basic look)"]]),
+    "check words unsupported tcolorbox options and libraries as warnings", bmsg);
   const r10 = render(doc("\\usepackage{mdframed}\n", "\\begin{mdframed}Boxed content.\\end{mdframed}"));
   check(r10.html.includes("Boxed content.") && !r10.html.includes("placeholder"), "R1 10: a box of text (mdframed) keeps its content in a plain box, as the differences page says", r10.html.slice(0, 300));
 }
