@@ -183,10 +183,21 @@ def message(probe):
         print(type(e).__name__, str(e))
 
 
+# Python 3.14 adds set element context to issuperset's TypeError.
+# Compare the complete message with the native operation on each Python.
+def comparison_error(probe):
+    try:
+        return probe()
+    except TypeError as e:
+        return type(e).__name__, str(e)
+
+
 message(lambda: Set(matrix([[1, 2]])))
-message(lambda: Set([1]).issuperset(Set([[]])))
+check(lambda: comparison_error(lambda: Set([1]).issuperset(Set([[]]))) == comparison_error(lambda: {1}.issuperset([[]])))
 message(lambda: Set([1]).issubset(Set([[]])))
 message(lambda: Set(int(2)))
+check(lambda: Set([1]).issuperset(Set([2, []])))
+check(lambda: Set([1]).issubset(Set([1, []])))
 check(lambda: {1} in Set([frozenset([1])]))
 check(lambda: [Set(IntegerRange(n)).an_element() for n in [1, 2, 3, 4]])
 check(lambda: (Set(IntegerRange(2, 10, 2)).list(), Set(IntegerRange(2, 10, 2)).an_element()))

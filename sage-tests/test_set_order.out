@@ -110,9 +110,11 @@ ValueError
 (2, True, 2, True)
 (7461864723258187526, -3523014627193176567, -8937238921576009037)
 TypeError Element has no defined underlying set
-TypeError unhashable type: 'list'
+True
 TypeError unhashable type: 'list'
 ValueError underlying object cannot be an integer
+False
+True
 True
 [0, 0, 2, 2]
 ([8, 2, 4, 6], 6)

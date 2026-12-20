@@ -3798,7 +3798,9 @@ const setMethods = (cls: PyType, mutable: boolean) => {
     const it = O.iter(o);
     for (let v = it.$next(), i = 1; v !== DONE; v = it.$next(), i++) {
       if ((i & 1023) === 0) O.pollInterrupt();
-      const kh = dictKeyHash(s.$d, v);
+      // issubset hashes iterable items directly. Unlike issuperset, it
+      // propagates a hash failure without the set-element context.
+      const kh = typeof v === "string" ? undefined : O.hashAny(v);
       if (dictGet(s.$d, v, kh) !== undefined) {
         dictSet(found.$d, v, true, kh);
         if (found.$d.$m.size === n) return true;

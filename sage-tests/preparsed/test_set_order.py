@@ -184,10 +184,21 @@ def message(probe):
         print(type(e).__name__, str(e))
 
 
+# Python 3.14 adds set element context to issuperset's TypeError.
+# Compare the complete message with the native operation on each Python.
+def comparison_error(probe):
+    try:
+        return probe()
+    except TypeError as e:
+        return type(e).__name__, str(e)
+
+
 message(lambda: Set(matrix([[_sage_const_1 , _sage_const_2 ]])))
-message(lambda: Set([_sage_const_1 ]).issuperset(Set([[]])))
+check(lambda: comparison_error(lambda: Set([_sage_const_1 ]).issuperset(Set([[]]))) == comparison_error(lambda: {_sage_const_1 }.issuperset([[]])))
 message(lambda: Set([_sage_const_1 ]).issubset(Set([[]])))
 message(lambda: Set(int(_sage_const_2 )))
+check(lambda: Set([_sage_const_1 ]).issuperset(Set([_sage_const_2 , []])))
+check(lambda: Set([_sage_const_1 ]).issubset(Set([_sage_const_1 , []])))
 check(lambda: {_sage_const_1 } in Set([frozenset([_sage_const_1 ])]))
 check(lambda: [Set(IntegerRange(n)).an_element() for n in [_sage_const_1 , _sage_const_2 , _sage_const_3 , _sage_const_4 ]])
 check(lambda: (Set(IntegerRange(_sage_const_2 , _sage_const_10 , _sage_const_2 )).list(), Set(IntegerRange(_sage_const_2 , _sage_const_10 , _sage_const_2 )).an_element()))

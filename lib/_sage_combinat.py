@@ -1491,10 +1491,17 @@ class Set_object_enumerated:
 
     def issubset(self, other):
         other = _set(other)
+        # A container with unhashable members is still an iterable.
+        # Each comparison can finish before reaching the offending item.
+        if isinstance(other, _UnhashableSet):
+            return self.set().issubset(other)
         return len(self) <= len(other) and all(other._has(v) for v in self)
 
     def issuperset(self, other):
-        return _set(other).issubset(self)
+        other = _set(other)
+        if isinstance(other, _UnhashableSet):
+            return self.set().issuperset(other)
+        return other.issubset(self)
 
     def subsets(self, size=None):
         return Subsets(self, size)
@@ -1549,8 +1556,6 @@ def _set(v):
     if v is None or isinstance(v, int):
         raise TypeError("'%s' object is not iterable" % type(v).__name__)
     v = Set(v)
-    if isinstance(v, _UnhashableSet):
-        return Set_object_enumerated(v)
     if isinstance(v, (_InfiniteSet, _sa().Primes)):
         raise NotImplementedError("set operations with infinite sets are not implemented")
     return v

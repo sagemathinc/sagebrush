@@ -17,3 +17,20 @@ test("field membership and shifted range prefixes stay bounded", () => {
     { encoding: "utf8", timeout: 15000, killSignal: "SIGKILL" });
   assert.equal(out.trim(), "True [9000000, 9000001, 9000002]");
 });
+
+test("unhashable Set operands preserve the two iterable comparison errors (CPython 3.14)", () => {
+  const src = `
+s = Set([1])
+for other in (Set([[]]), Set([([],)])):
+    for op in (s.issuperset, s.issubset):
+        try:
+            print(op(other))
+        except TypeError as e:
+            print(type(e).__name__, str(e))
+`;
+  const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", src], { encoding: "utf8" });
+  assert.equal(out.trim(), `TypeError cannot use 'list' as a set element (unhashable type: 'list')
+TypeError unhashable type: 'list'
+TypeError cannot use 'tuple' as a set element (unhashable type: 'list')
+TypeError unhashable type: 'list'`);
+});
