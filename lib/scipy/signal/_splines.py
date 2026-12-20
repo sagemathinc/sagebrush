@@ -22,7 +22,7 @@ from numpy import (
 
 from ._arraytools import axis_reverse, axis_slice
 from ._filter import lfilter, lfiltic, sosfilt
-from ._support import _unsupported, xp_promote
+from ._support import xp_promote
 
 
 def _coeff_smooth(lam):
@@ -34,13 +34,23 @@ def _coeff_smooth(lam):
 
 
 def _hc(k, cs, rho, omega):
+    if omega == 0 or omega == math.pi:
+        pole = rho if omega == 0 else -rho
+        return cs * (k + 1) * pole**k
     return cs / sin(omega) * rho**k * sin(omega * (k + 1)) * greater(k, -1)
 
 
-def _hs(k, cs, rho, omega):
+def _hs(k, cs, rho, omega, dtype=None):
     c0 = cs * cs * (1 + rho * rho) / (1 - rho * rho) / (1 - 2 * rho * rho * cos(2 * omega) + rho**4)
-    gamma = (1 - rho * rho) / (1 + rho * rho) / tan(omega)
+    if dtype == np.float32:
+        c0 = float(np.float32(c0))
     ak = abs(k)
+    gamma = (1 - rho * rho) / (1 + rho * rho)
+    if omega == 0 or omega == math.pi:
+        # Repeated real pole. At pi only the linear term alternates.
+        linear = ak if omega == 0 else ak * (-1.0) ** ak
+        return c0 * rho**ak * (1 + gamma * linear)
+    gamma /= tan(omega)
     return c0 * rho**ak * (cos(omega * ak) + gamma * sin(omega * ak))
 
 
@@ -296,6 +306,9 @@ def symiirorder2(input, r, omega, precision=-1.0):
     if input.ndim == 1:
         input = input[None, :]
         squeeze_dim = True
+    if np.iscomplexobj(input):
+        raise TypeError(f"Cannot cast array data from {input.dtype!r} to dtype('float64') according to the rule 'safe'")
+    precision = _precision(input, precision)
     rsq = r * r
     a2 = 2 * r * math.cos(omega)
     a3 = -rsq
@@ -335,8 +348,10 @@ def sepfir2d(input, hrow, hcol):
     x = np.asarray(input)
     dtype = np.result_type(x, np.float32)
     row, col = np.asarray(hrow, dtype), np.asarray(hcol, dtype)
-    if x.ndim != 2 or row.ndim != 1 or col.ndim != 1:
-        _unsupported("sepfir2d with incompatible ranks")
+    for a, rank in ((x, 2), (row, 1), (col, 1)):
+        if a.ndim != rank:
+            depth = "small" if a.ndim < rank else "large"
+            raise ValueError(f"object of too {depth} depth for desired array")
     if row.size % 2 != 1 or col.size % 2 != 1:
         raise ValueError("hrow and hcol must be odd length")
     y = _direct(x.astype(dtype), row[None, :], "same", True, 4)
@@ -353,9 +368,14 @@ def _quadratic(x):
     return np.where(t < 0.5, 0.75 - t * t, np.maximum(1.5 - t, 0) ** 2 / 2)
 
 
+def _precision(x, precision):
+    if 0 < precision <= 1:
+        return precision
+    return 1e-6 if x.dtype in (np.float32, np.complex64) else 1e-11
+
+
 def symiirorder1_ic(signal, z1, precision):
-    if not 0 < precision <= 1:
-        precision = 1e-6
+    precision = _precision(signal, precision)
     value = signal[:, :1].copy()
     weight = 1.0
     for j in range(signal.shape[1] - 1):
@@ -376,21 +396,18 @@ def _boundary_sum(x, weights, tol):
 
 
 def symiirorder2_ic_fwd(x, r, w, precision):
-    if not 0 < precision <= 1:
-        precision = 1e-6
-    if math.sin(w) == 0:
-        _unsupported("symiirorder2 at zero frequency")
     cs = 1 - 2 * r * math.cos(w) + r * r
-    hc = _hc(np.arange(x.shape[1] + 2), cs, r, w)
+    hc = _hc(np.arange(x.shape[1] + 2), cs, r, w).astype(x.dtype)
     first = hc[0] * x[:, 0] + _boundary_sum(x, hc[1:], precision)
     second = hc[0] * x[:, 1] + hc[1] * x[:, 0] + _boundary_sum(x, hc[2:], precision)
     return np.column_stack((first, second))
 
 
 def symiirorder2_ic_bwd(x, r, w, precision):
-    tol = math.sqrt(precision if 0 < precision <= 1 else 1.0e-6)
+    tol = math.sqrt(precision)
     cs = 1 - 2 * r * math.cos(w) + r * r
-    hs = _hs(np.arange(-1, x.shape[1] + 2), cs, r, w)
+    cs = float(x.dtype.type(cs))
+    hs = _hs(np.arange(-1, x.shape[1] + 2), cs, r, w, x.dtype).astype(x.dtype)
     last = _boundary_sum(x[:, ::-1], hs[1:-2] + hs[2:-1], tol)
     prev = _boundary_sum(x[:, ::-1], hs[:-3] + hs[3:], tol)
     return np.column_stack((last, prev))

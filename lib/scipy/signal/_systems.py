@@ -8,7 +8,7 @@ from numpy import array, asarray, atleast_2d, dot, eye, outer, poly, r_, zeros
 from scipy import linalg
 
 from ._design import freqs, freqs_zpk, freqz, freqz_zpk, normalize, tf2zpk, zpk2tf
-from ._support import _atleast, _unwrap, xp_promote
+from ._support import _atleast, _unsupported, _unwrap, xp_promote
 
 
 def tf2ss(num, den):
@@ -40,6 +40,14 @@ def tf2ss(num, den):
     return (A, B, C, D)
 
 
+def _block_diag(a, b):
+    rows, cols = a.shape
+    result = zeros((rows + b.shape[0], cols + b.shape[1]), dtype=np.result_type(a, b))
+    result[:rows, :cols] = a
+    result[rows:, cols:] = b
+    return result
+
+
 def abcd_normalize(A=None, B=None, C=None, D=None):
     """Check state-space matrices compatibility and ensure they are 2d arrays."""
     if A is None and B is None and (C is None):
@@ -49,7 +57,7 @@ def abcd_normalize(A=None, B=None, C=None, D=None):
     if C is None and D is None:
         raise ValueError("Dimension q is undefined for parameters C = D = None!")
     A, B, C, D = xp_promote(A, B, C, D, force_floating=True)
-    dtype = np.result_type(A, B, C, D)
+    dtype = next(m.dtype for m in (A, B, C, D) if m is not None)
     A, B, C, D = (
         _atleast(np.asarray(M_), ndim=2) if M_ is not None else np.zeros((0, 0), dtype=dtype)
         for M_ in (A, B, C, D)
@@ -155,9 +163,9 @@ def cont2discrete(system, dt, method="zoh", alpha=None):
     elif method == "foh":
         n = a.shape[0]
         m = b.shape[1]
-        em_upper = linalg.block_diag(np.block([a, b]) * dt, np.eye(m))
+        em_upper = _block_diag(np.hstack((a, b)) * dt, np.eye(m))
         em_lower = zeros((m, n + 2 * m))
-        em = np.block([[em_upper], [em_lower]])
+        em = np.vstack((em_upper, em_lower))
         ms = linalg.expm(em)
         ms11 = ms[:n, 0:n]
         ms12 = ms[:n, n : n + m]
@@ -589,7 +597,7 @@ class StateSpace(LinearTimeInvariant):
                 raise TypeError(f"Cannot add {type(self)} and {type(other)}")
             if self.dt != other.dt:
                 raise TypeError("Cannot add systems with different `dt`.")
-            a = linalg.block_diag(self.A, other.A)
+            a = _block_diag(self.A, other.A)
             b = np.vstack((self.B, other.B))
             c = np.hstack((self.C, other.C))
             d = self.D + other.D
@@ -885,9 +893,21 @@ def dlsim(system, u, t=None, x0=None):
     if t is None:
         u_dt = u
     else:
-        if len(u.shape) == 1:
-            u = u[:, np.newaxis]
-        u_dt = np.stack([np.interp(tout, t, row) for row in u.T], axis=1)
+        from scipy.interpolate import interp1d
+
+        # A degree-one spline extends the first interval back to time zero.
+        t = np.asarray(t, dtype=float)
+        if not np.all(np.isfinite(t)) or not np.all(np.isfinite(u)):
+            raise ValueError("Array must not contain infs or nans.")
+        if len(t) != len(u):
+            raise ValueError(f"Shapes of x {t.shape} and y {u.shape} are incompatible")
+        if np.any(t[1:] == t[:-1]):
+            raise ValueError("Expect x to not have duplicates")
+        if t.ndim != 1 or np.any(t[1:] < t[:-1]):
+            raise ValueError("Expect x to be a 1D strictly increasing sequence.")
+        if len(t) == 1 and t[0] > 0:
+            _unsupported("dlsim interpolation with a single knot")
+        u_dt = interp1d(t, u, axis=0, assume_sorted=True, fill_value="extrapolate")(tout)
     for i in range(0, out_samples - 1):
         xout[i + 1, :] = np.dot(system.A, xout[i, :]) + np.dot(system.B, u_dt[i, :])
         yout[i, :] = np.dot(system.C, xout[i, :]) + np.dot(system.D, u_dt[i, :])

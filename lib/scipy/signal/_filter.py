@@ -98,7 +98,10 @@ def _init_freq_conv_axes(in1, in2, mode, axes, sorted_axes=False):
     s1 = in1.shape
     s2 = in2.shape
     noaxes = axes is None
-    axes = list(range(in1.ndim)) if noaxes else [operator.index(a) for a in np.atleast_1d(axes)]
+    try:
+        axes = list(range(in1.ndim)) if noaxes else [operator.index(a) for a in np.atleast_1d(axes)]
+    except TypeError:
+        raise ValueError("axes must be a scalar or iterable of integers") from None
     if any(a >= in1.ndim or a < -in1.ndim for a in axes):
         raise ValueError("axes exceeds dimensionality of input")
     axes = [a % in1.ndim for a in axes]
@@ -471,6 +474,59 @@ def convolve(in1, in2, mode="full", method="auto"):
         raise ValueError("Acceptable method flags are 'auto', 'direct', or 'fft'.")
 
 
+def _running_median(x, width):
+    # Two heaps share the median at index zero. Update the outgoing
+    # sample in place: comparisons with NaNs leave its position intact.
+    half = width // 2
+    heap = list(range(width))
+    pos = list(range(-half, half + 1))
+    for slot, i in enumerate(pos):
+        heap[i] = slot
+    out = np.empty(len(x) - width + 1, dtype=x.dtype)
+    data = [0.] * width
+
+    def swap(i, j):
+        heap[i], heap[j] = heap[j], heap[i]
+        pos[heap[i]], pos[heap[j]] = i, j
+
+    def before(i, j, side):
+        a, b = data[heap[i]], data[heap[j]]
+        return a < b if side > 0 else a > b
+
+    def sift(side, i):
+        while 2 * i <= half:
+            child = max(1, 2 * i)
+            if i and child < half and before(side * (child + 1), side * child, side):
+                child += 1
+            if not before(side * child, side * i, side):
+                break
+            swap(side * child, side * i)
+            i = child
+
+    for j, value in enumerate(x):
+        slot = (j + 1) % width
+        i = pos[slot]
+        old = data[slot]
+        data[slot] = value
+        if i == 0:
+            sift(-1, 0)
+            sift(1, 0)
+        else:
+            side = 1 if i > 0 else -1
+            i = abs(i)
+            if (side > 0 and value > old) or (side < 0 and value < old):
+                sift(side, i)
+            else:
+                while i and before(side * i, side * (i // 2), side):
+                    swap(side * i, side * (i // 2))
+                    i //= 2
+                if i == 0:
+                    sift(-side, 0)
+        if j >= width - 1:
+            out[j - width + 1] = data[heap[0]]
+    return out
+
+
 def medfilt(volume, kernel_size=None):
     """Perform a median filter on an N-dimensional array."""
     volume = np.asarray(volume)
@@ -488,8 +544,14 @@ def medfilt(volume, kernel_size=None):
             raise ValueError("Each element of kernel_size should be odd.")
     if any((k > s for k, s in zip(kernel_size, volume.shape))):
         warnings.warn("kernel_size exceeds volume extent: the volume will be zero-padded.", stacklevel=2)
-    sizes = tuple(map(int, kernel_size))
+    if len(kernel_size) != volume.ndim:
+        raise RuntimeError("sequence argument must have length equal to input rank")
+    sizes = tuple(map(operator.index, kernel_size))
+    if any(k < 0 for k in sizes):
+        raise ValueError("negative dimensions are not allowed")
     padded = np.pad(volume, [(k // 2, k // 2) for k in sizes])
+    if volume.ndim == 1 and sizes[0] > 1:
+        return _running_median(padded, sizes[0])
     out = np.empty_like(volume)
     for i in _indices(volume.shape):
         region = tuple(slice(j, j + k) for j, k in zip(i, sizes))
@@ -570,6 +632,8 @@ def lfilter(b, a, x, axis=-1, zi=None):
             )
         raise NotImplementedError(f"input type '{dtype}' not supported\n")
     fir = len(a) == 1
+    if not fir and not -x.ndim <= axis < x.ndim:
+        raise ValueError("selected axis is out of range")
     if not fir and a[0] == 0:
         raise ValueError("BUG: filter coefficient a[0] == 0 not supported yet")
     n = max(len(a), len(b)) - 1
@@ -812,50 +876,34 @@ def resample_poly(x, up, down, axis=0, window=("kaiser", 5.0), padtype="constant
 
 
 def detrend(data, axis=-1, type="linear", bp=0, overwrite_data=False):
-    """Remove linear or constant trend along axis from data."""
-    if type not in ["linear", "l", "constant", "c"]:
+    """Subtract a constant or a piecewise least-squares line along an axis."""
+    if type not in ("linear", "l", "constant", "c"):
         raise ValueError("Trend type must be 'linear' or 'constant'.")
     data = np.asarray(data)
-    dtype = data.dtype.char
-    if dtype not in "dfDF":
-        dtype = "d"
-    if type in ["constant", "c"]:
-        ret = data - np.mean(data, axis, keepdims=True)
-        return np.asarray(ret)
-    else:
-        dshape = data.shape
-        N = dshape[axis]
-        bp = np.asarray(bp)
-        bp = np.sort(np.unique(np.concatenate(np.atleast_1d(0, bp, N))))
-        if np.any(bp > N):
-            raise ValueError("Breakpoints must be less than length of data along given axis.")
-        rnk = len(dshape)
-        if axis < 0:
-            axis = axis + rnk
-        newdata = np.moveaxis(data, axis, 0)
-        newdata_shape = newdata.shape
-        newdata = newdata.reshape(N, -1)
-        if not overwrite_data:
-            newdata = newdata.copy()
-        if newdata.dtype.char not in "dfDF":
-            newdata = newdata.astype(dtype)
-        for m in range(len(bp) - 1):
-            Npts = bp[m + 1] - bp[m]
-            A = np.ones((Npts, 2), dtype)
-            A[:, 0] = np.arange(1, Npts + 1, dtype=dtype) / Npts
-            sl = slice(bp[m], bp[m + 1])
-            coef, resids, rank, s = linalg.lstsq(A, newdata[sl])
-            residual = newdata[sl] - A @ coef
-            # When a trend explains the whole signal the displayed answer
-            # consists entirely of backend-specific solver roundoff.
-            bound = np.finfo(newdata.dtype).eps * Npts * np.max(abs(newdata[sl]), axis=0)
-            error = np.max(abs(residual), axis=0)
-            if np.any((error > 0) & (error <= bound)):
-                _unsupported("detrend with only numerical residuals")
-            newdata[sl] = residual
-        newdata = newdata.reshape(newdata_shape)
-        ret = np.moveaxis(newdata, 0, axis)
-        return np.asarray(ret)
+    if type in ("constant", "c"):
+        return data - np.mean(data, axis=axis, keepdims=True)
+    from scipy.linalg import lstsq
+    x = np.moveaxis(data, axis, 0)
+    shape = x.shape
+    breaks = np.unique(np.concatenate((np.atleast_1d(0), np.atleast_1d(bp), np.atleast_1d(len(x)))))
+    if breaks[-1] > len(x):
+        raise ValueError("Breakpoints must be less than length of data along given axis.")
+    x = x.reshape(len(x), -1)
+    if x.dtype.kind not in "fc" or x.dtype.name == "float16":
+        x = x.astype(float)
+    elif not overwrite_data:
+        x = x.copy()
+    for start, stop in zip(breaks, breaks[1:]):
+        # Solve for the line on (0, 1] for all series at once. The solver
+        # checks finiteness before the write and scales large right sides.
+        n = stop - start
+        design = np.ones((n, 2), dtype=x.dtype)
+        design[:, 0] = np.arange(1, n + 1, dtype=x.real.dtype) / n
+        y = x[start:stop]
+        if y.shape[1]:
+            coef = lstsq(design, y)[0]
+            y -= design @ coef
+    return np.moveaxis(x.reshape(shape), 0, axis)
 
 
 def lfilter_zi(b, a):
@@ -1120,7 +1168,11 @@ def _savgol_coeffs(window_length, polyorder, deriv, delta, pos, use):
     A = x**order
     y = np.zeros(polyorder + 1, dtype=np.float64)
     y[deriv] = float(math.factorial(deriv)) / delta**deriv
-    coeffs, _, _, _ = linalg.lstsq(A, y)
+    coeffs, _, rank, singular = linalg.lstsq(A, y)
+    # A poorly conditioned Vandermonde system can lose even the DC
+    # response. Refuse when rounding can cost half the significant digits.
+    if rank < len(y) or singular[-1] <= math.sqrt(np.finfo(float).eps) * singular[0]:
+        _unsupported("Savitzky-Golay with an ill-conditioned polynomial fit")
     return coeffs
 
 
@@ -1190,7 +1242,8 @@ def savgol_filter(x, window_length, polyorder, deriv=0, delta=1.0, axis=-1, mode
         if window_length > x.shape[axis]:
             raise ValueError("If mode is 'interp', window_length must be less than or equal to the size of x.")
         y = convolve1d(x, coeffs, axis=axis, mode="constant")
-        y = _fit_edges_polyfit(x, window_length, polyorder, deriv, delta, axis, y)
+        if deriv <= polyorder:
+            y = _fit_edges_polyfit(x, window_length, polyorder, deriv, delta, axis, y)
     else:
         y = convolve1d(x, coeffs, axis=axis, mode=mode, cval=cval)
     return y
@@ -1209,6 +1262,10 @@ def _direct(x, kernel, mode, flip, boundary=0, fill=0, two_d=False):
     # Correlation traverses the template in index order. The two-dimensional
     # convolution loop instead traverses it from its leading coefficient.
     dtype = np.result_type(x, kernel)
+    if dtype.kind == "b":
+        raise ValueError("convolve2d not available for this type." if two_d else "Unsupported type")
+    if boundary == 0 and dtype.kind != "c" and np.iscomplexobj(fill):
+        raise ValueError("could not cast `fillvalue` directly to the output type (it was first converted to complex).")
     x = x.astype(dtype)
     kernel = kernel.astype(dtype)
     pads = []
@@ -1307,6 +1364,8 @@ def upfirdn(h, x, up=1, down=1, axis=-1, mode="constant", cval=0):
     if mode not in _upfirdn_modes:
         raise ValueError("Unknown mode: " + mode)
     dtype = np.result_type(h, x, np.float32)
+    if dtype.kind != "c" and isinstance(cval, complex):
+        raise TypeError("must be real number, not complex")
     h = h.astype(dtype)
     x = np.moveaxis(x.astype(dtype), axis, -1)
     n = _output_len(len(h), x.shape[-1], up, down)

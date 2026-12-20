@@ -21,7 +21,8 @@ def _atleast(a, ndim):
 
 
 def xp_promote(*args, force_floating=False, broadcast=False):
-    arrays = [np.asarray(x) for x in args if x is not None]
+    # Keep Python scalars weak when combining them with single-precision arrays.
+    arrays = [x if isinstance(x, (int, float, complex)) else np.asarray(x) for x in args if x is not None]
     dtype = np.result_type(*arrays)
     if force_floating and dtype.kind in "biu":
         dtype = np.float64

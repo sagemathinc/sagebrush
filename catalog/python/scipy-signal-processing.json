@@ -111,6 +111,7 @@
       }
     ],
     "differs": [
+      "Bessel designs with unresolved polynomial roots raise NotImplementedError.",
       "Digital Bessel designs of order above one require ba or sos output."
     ],
     "status": "partial",
@@ -128,6 +129,7 @@
       }
     ],
     "differs": [
+      "Bessel designs with unresolved polynomial roots raise NotImplementedError.",
       "Uses the NumPy backend. Other array libraries and devices are unavailable."
     ],
     "status": "partial",
@@ -621,7 +623,7 @@
       }
     ],
     "differs": [
-      "A linear fit with only numerical residuals can raise NotImplementedError."
+      "Linear fits use the NumPy least-squares backend. Numerical residuals can differ."
     ],
     "status": "partial",
     "upstream_version": "SciPy 1.18.1"
@@ -672,6 +674,7 @@
       }
     ],
     "differs": [
+      "Extrapolation from a single knot raises NotImplementedError.",
       "Uses Sagebrush NumPy. Floating-point rounding can differ from SciPy."
     ],
     "status": "partial",
@@ -1046,6 +1049,7 @@
       }
     ],
     "differs": [
+      "Bessel designs with unresolved polynomial roots raise NotImplementedError.",
       "Digital Bessel designs of order above one require ba or sos output."
     ],
     "status": "partial",
@@ -1573,7 +1577,8 @@
       }
     ],
     "differs": [
-      "Derivative coefficients near numerical zero can raise NotImplementedError."
+      "Derivative coefficients near numerical zero can raise NotImplementedError.",
+      "Ill-conditioned polynomial fits raise NotImplementedError."
     ],
     "status": "partial",
     "upstream_version": "SciPy 1.18.1"
@@ -1590,7 +1595,8 @@
       }
     ],
     "differs": [
-      "Interpolated edges near numerical zero can raise NotImplementedError."
+      "Interpolated edges near numerical zero can raise NotImplementedError.",
+      "Ill-conditioned polynomial fits raise NotImplementedError."
     ],
     "status": "partial",
     "upstream_version": "SciPy 1.18.1"

@@ -13,7 +13,7 @@ except ImportError:  # (this file under CPython, loaded by path: the plain Attri
     def _missing(msg, name, mod):
         return AttributeError(msg)
 
-_SUBMODULES = ("datasets", "integrate", "interpolate", "io", "linalg", "optimize", "signal", "special", "stats")
+_SUBMODULES = ("datasets", "fft", "integrate", "interpolate", "io", "linalg", "optimize", "signal", "special", "stats")
 
 
 def __getattr__(name):

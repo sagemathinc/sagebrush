@@ -1622,8 +1622,39 @@ def _ellipj(u, m):
 
 
 def _bessel_zeros(n):
-    roots = np.roots(_bessel_poly(n))
+    coeffs = _bessel_poly(n)
+    # Scale the variable by n before forming a floating-point companion
+    # matrix. Its eigenvalues then have order one even for large n.
+    roots = np.roots([c / n ** (n - i) for i, c in enumerate(coeffs)]) / n
+    roots = np.array([_refine_bessel(complex(z), coeffs) for z in roots])
+    if len(set(roots.tolist())) != n:
+        _unsupported("Bessel design with unresolved polynomial roots")
     return roots[np.argsort(roots.imag)]
+
+
+def _refine_bessel(z, coeffs):
+    # Newton correction with enough guard bits for cancellation in the
+    # Bessel polynomial. Horner evaluates P and P' in binary fixed point.
+    bits = coeffs[0].bit_length() + 53
+    scale = 1 << bits
+    previous = math.inf
+    while True:
+        x, y = round(z.real * scale), round(z.imag * scale)
+        a, b = coeffs[0] * scale, 0
+        u = v = 0
+        for c in coeffs[1:]:
+            u, v = a + ((x * u - y * v) >> bits), b + ((x * v + y * u) >> bits)
+            a, b = c * scale + ((x * a - y * b) >> bits), (x * b + y * a) >> bits
+        norm = u * u + v * v
+        if not norm:
+            _unsupported("Bessel design with unresolved polynomial roots")
+        step = complex((a * u + b * v) / norm, (b * u - a * v) / norm)
+        if z - step == z:
+            return z
+        if abs(step) >= previous:
+            _unsupported("Bessel design with unresolved polynomial roots")
+        previous = abs(step)
+        z -= step
 
 
 def _sinh(mu, theta):
