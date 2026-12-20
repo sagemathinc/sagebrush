@@ -816,7 +816,9 @@ class PermutationGroup:
             return False
         if self is other:
             return True
-        # Only a subgroup on the left compares ambients. An ordinary
+        # The asymmetry is Sage 10.10's own (G == H may differ from H == G);
+        # it is pinned by a matrix of rows, so keep it. Only a subgroup on
+        # the left compares ambients. An ordinary
         # group is its own ambient, so G.subgroup(G.gens()) == G.
         if hasattr(self, "_ambient") and self._ambient != getattr(other, "_ambient", other):
             return False
