@@ -3188,11 +3188,18 @@ class _SymbolicRing:
             [u is real]
             sage: forget()
         """
-        if len(names) == 1 and isinstance(names[0], (list, tuple)):
-            names = tuple(names[0])
-        if len(names) == 1 and isinstance(names[0], str):
-            names = names[0].replace(",", " ").split()
-        _check_var_names(names)
+        # SR.var's second argument is a LaTeX name, or an integer
+        # count as shorthand for n. Only global var takes separate names.
+        if len(names) == 2:
+            if "latex_name" in kw:
+                raise TypeError("var() got multiple values for keyword argument 'latex_name'")
+            arg = names[1]
+            if isinstance(arg, (int, _Fraction)):
+                kw.setdefault("n", arg)
+            else:
+                kw["latex_name"] = arg
+            names = names[:1]
+        names = _variable_names(names, kw.get("n"))
         vs = tuple(Expression(_sym_s(n)) for n in names)
         if kw.get("latex_name") is not None:
             for n in names:
@@ -3200,7 +3207,7 @@ class _SymbolicRing:
         if kw.get("domain") in ("positive", "integer", "real", "complex"):
             for v in vs:
                 assume(v, kw["domain"])
-        return vs[0] if len(vs) == 1 else vs
+        return vs[0] if len(vs) == 1 and kw.get("n") is None else vs
 
     def _latex_(self):
         return "\\text{SR}"
@@ -4882,6 +4889,28 @@ def _check_var_names(names):
             raise ValueError("The name \"%s\" is not a valid Python identifier." % n)
 
 
+def _variable_names(names, n):
+    if len(names) == 1 and isinstance(names[0], (list, tuple)):
+        names = tuple(names[0])
+    if len(names) == 1 and isinstance(names[0], str):
+        names = names[0].replace(",", " ").split()
+    _check_var_names(names)
+    if n is None:
+        return names
+    if len(names) != 1:
+        raise ValueError("cannot specify n for multiple symbol names")
+    if not n > 0:
+        raise ValueError("the number of variables should be a positive integer")
+    import _capacity, _memguard, operator
+    n = operator.index(n)
+    # Hold both names and expressions, including each serialized symbol.
+    need = n * (256 + 8 * (len(names[0]) + n.bit_length()))
+    limit = _capacity.heap_figure() // 4
+    if need > limit:
+        raise _memguard.memory_guard("Symbolic variables", need, limit, "one variable family")
+    return [names[0] + str(i) for i in range(n)]
+
+
 def var(*names, **kw):
     """var('x y') or var('x', 'y'): symbolic variables, also defined in __main__.
 
@@ -4892,11 +4921,9 @@ def var(*names, **kw):
         sage: a + b + c
         a + b + c
     """
-    if len(names) == 1 and isinstance(names[0], (list, tuple)):
-        names = tuple(names[0])
-    if len(names) == 1 and isinstance(names[0], str):
-        names = names[0].replace(",", " ").split()
-    _check_var_names(names)
+    if len(names) > 1:
+        names = tuple(name.strip() for name in names)
+    names = _variable_names(names, kw.get("n"))
     vs = tuple(Expression(_sym_s(n)) for n in names)
     # (a symbol the user makes is not a solve family's integer, even with its
     # name: var('z1') after a solve that used z1)
@@ -4912,7 +4939,7 @@ def var(*names, **kw):
     if main is not None:
         for n, v in zip(names, vs):
             setattr(main, n, v)
-    return vs[0] if len(vs) == 1 else vs
+    return vs[0] if len(vs) == 1 and kw.get("n") is None else vs
 
 
 def _numeric_arg(a):

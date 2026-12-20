@@ -4,6 +4,11 @@
   "owner": "number theory",
   "reason": "dispatch for the maximal ideal predicate in ZZ, no resource check"
  },
+ "lib/_sage_frac.py :: _ring_pow :: raise NotImplementedError(\"free modules over %r are not supported\" % self) #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "The ambient free module implementation supports integral domains."
+ },
  "lib/_sage_frac.py :: _zmod_ideal_eq :: Every step is charged to one ff.work budget (_sage_ffsub.WORK, the #0": {
   "class": "3",
   "owner": "finite fields + configuration",

@@ -389,9 +389,9 @@ function definition(stmt: string): string {
 
 function expression(code: string): string {
   let L = parseEllipsis(code);
-  // R.0 -> R.gen(0), QQ['x'].0, C.0.ideal(); before the numbers, which
+  // R.0 -> R.gen(0), QQ['x'].0, C.0.ideal(), I.1(x=2); before the numbers, which
   // would read .0 as a float
-  L = L.replace(/(\b[A-Za-z_]\w*|[)\]])\.(\d+)\b(?![ \t]*[(\w])/g, "$1.gen($2)");
+  L = L.replace(/(\b[A-Za-z_]\w*|[)\]])\.(\d+)\b/g, "$1.gen($2)");
   return preparseNumbers(L);
 }
 

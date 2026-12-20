@@ -4168,6 +4168,7 @@ class SeriesModule:
     degree = dimension = rank
 
     def zero(self):
+        _admit_plain_vector(self._n)
         return SeriesVector(self._R, [0] * self._n)
 
     def __call__(self, entries):

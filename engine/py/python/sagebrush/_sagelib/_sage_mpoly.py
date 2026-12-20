@@ -1453,6 +1453,22 @@ class MPolynomial:
                 d[tuple(t)] = c
         return self._new(d)
 
+    def __getitem__(self, key):
+        if isinstance(key, MPolynomial):
+            return self.monomial_coefficient(key)
+        if not isinstance(key, (tuple, list)) or len(key) != self._ring._n:
+            raise TypeError("x must have length self.ngens()")
+        if any(isinstance(v, (str, bytes)) for v in key):
+            raise TypeError("an integer is required")
+        e = tuple(int(v) for v in key)
+        if any(v < 0 for v in e):
+            raise OverflowError("can't convert negative value to unsigned long")
+        # Sage converts an exponent to a signed C int.
+        if any(v.bit_length() > 31 for v in e):
+            raise OverflowError("value too large to convert to int")
+        dom = self._ring._dom
+        return dom._out(self._d.get(e, dom.zero))
+
     def monomial_coefficient(self, mon):
         """The coefficient (in the base ring) of the monomial mon.
 

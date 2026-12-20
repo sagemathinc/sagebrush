@@ -585,7 +585,20 @@ class PrincipalIdeal:
             -x
         """
         f = self._R(f)
-        return f if isinstance(self._g, int) and not self._g else f % self._g
+        return f if not self._g else f % self._g
+
+    def __mul__(self, other):
+        if other is self._R:
+            return self
+        if isinstance(other, PrincipalIdeal):
+            if self._R != other._R:
+                return NotImplemented
+            other = other.gen()
+        elif _ideal_operand(self._R, other) is None:
+            return NotImplemented
+        return self._R.ideal(self._g * other)
+
+    __rmul__ = __mul__
 
     def __eq__(self, o):
         """Equality of ideals: their generators are associates (over a
@@ -824,11 +837,29 @@ def _ideal(self, *gens):
     for h in gens[1:]:
         g = g.gcd(h)
     try:
-        if g and g.leading_coefficient() != 1 and len(gens) > 1:
+        if g and g.leading_coefficient() != 1:
             g = g.monic()
     except (AttributeError, ZeroDivisionError):
         pass
     return PrincipalIdeal(self, g)
+
+
+def _ring_mul(self, gens):
+    if isinstance(gens, (tuple, list)) or _ideal_operand(self, gens) is not None:
+        return self.ideal(gens)
+    return NotImplemented
+
+
+def _ring_pow(self, n):
+    # A ring power denotes an ambient free module.
+    import operator
+    n = operator.index(n)
+    if n < 0:
+        raise ValueError("rank (=%s) must be nonnegative" % n)
+    if not self.is_integral_domain():
+        raise NotImplementedError("free modules over %r are not supported" % self)
+    from _sage_matrix import SeriesModule
+    return SeriesModule(self, n)
 
 
 def _objgen(self):
@@ -940,7 +971,8 @@ def _install_ring_extras(cls):
     for name, f in (("ideal", _ideal), ("objgen", _objgen), ("objgens", _objgens), ("__contains__", _contains),
                     ("cyclotomic_polynomial", _cyclotomic_polynomial), ("quotient", _quotient),
                     ("quo", _quotient), ("quotient_ring", _quotient), ("fraction_field", _fraction_field),
-                    ("is_integral_domain", _is_integral_domain)):
+                    ("is_integral_domain", _is_integral_domain), ("__pow__", _ring_pow),
+                    ("__mul__", _ring_mul), ("__rmul__", _ring_mul)):
         if name not in cls.__dict__:
             setattr(cls, name, f)
 
