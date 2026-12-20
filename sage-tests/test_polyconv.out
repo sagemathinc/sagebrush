@@ -23,3 +23,7 @@ w - 2 3*w + 6 5*w + 1
 True Univariate Polynomial Ring in w over Integer Ring Sparse Univariate Polynomial Ring in w over Integer Ring
 TypeError unused is not a variable of Univariate Polynomial Ring in w over Rational Field
 0.714 - 0.222*I Complex Field with 53 bits of precision
+1 a - 2*b (1, a - 2*b)
+a^2 - a*b -3*a^3 + a^2*b + 2*a*b^2 + b^3 (a^2 - a*b, -3*a^3 + a^2*b + 2*a*b^2 + b^3)
+-1 -2*a (-1, -2*a)
+a - 2*b a*b + 6*b^2 (a - 2*b, a*b + 6*b^2)

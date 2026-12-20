@@ -1729,6 +1729,8 @@ class MPolynomial:
             (x, x + 1)
             sage: (y^2 + 3*x).quo_rem(x + y)
             (-x + y, x^2 + 3*x)
+            sage: a, b = ZZ['a,b'].gens(); (4*a).quo_rem(3*a + 2*b)
+            (1, a - 2*b)
         """
         g = self._coerce(g)
         if not g:
@@ -1742,13 +1744,16 @@ class MPolynomial:
                 S = R.change_ring(order="invlex")
                 q, r = S(self).quo_rem(S(g))
                 return R(q), R(r)
-        qs, r = _divide(self, [g])
-        if R._base is _sa().ZZ and not qs[0] and R._order._name != "invlex":
-            # When no term could be divided in the ring order, try
-            # division with the last variable first, still over ZZ.
-            S = R.change_ring(order="invlex")
-            qs, r = _divide(S(self), [S(g)])
-            return R(qs[0]), R(r)
+        zz = R._base is _sa().ZZ
+        qs, r = _divide(self, [g], integer_quotient=zz)
+        if zz and not qs[0]:
+            # With zero quotient Sage retries over QQ, taking the floor
+            # of each coefficient of that quotient, then recomputing r.
+            S = R.change_ring(_sa().QQ, order="invlex")
+            q = S(self) // S(g)
+            terms = {e: _F(math.floor(c)) for e, c in q._d.items()}
+            q = self._new({e: c for e, c in terms.items() if c})
+            return q, self - q*g
         return qs[0], r
 
     def divides(self, other):
@@ -2406,7 +2411,24 @@ def _evaluate(f, vals):
     return total
 
 
-def _divide(f, G, quotients=True):
+def _integer_quotient(c, lc, monomial):
+    """ZZ single-divisor reduction. A monomial truncates toward zero.
+    Otherwise reduce to the least absolute residue, leaving an already
+    minimal coefficient alone and choosing a positive remainder on ties.
+    """
+    d = abs(lc)
+    if monomial:
+        q = abs(c) // d
+        if c < 0:
+            q = -q
+    elif 2 * abs(c) <= d:
+        return 0
+    else:
+        q = (2 * c + d - 1) // (2 * d)
+    return q if lc > 0 else -q
+
+
+def _divide(f, G, quotients=True, integer_quotient=False):
     """(quotients, remainder): the division of f by the list G (the
     largest remaining term from a heap)."""
     import heapq
@@ -2416,8 +2438,8 @@ def _divide(f, G, quotients=True):
         # (1 is the leading monomial of 1 - x in neglex: the reduction of 1
         # never ends; the systematic review's MUL-F4)
         raise NotImplementedError("division in a local term order is not implemented")
-    # over ZZ a term is divided only when the leading coefficient divides
-    # it, else it goes to the remainder ((2 x).divides(x) was True with the
+    # Ideal reduction and exact division over ZZ require divisibility
+    # of the coefficient ((2 x).divides(x) was True with the
     # quotient 1/2 in ZZ[x, y]: the systematic review's MUL-F1)
     zz = R._base is _sa().ZZ
     if not zz and G and all(isinstance(g, MPolynomial) and g._ring is R and g._d for g in G):
@@ -2444,9 +2466,18 @@ def _divide(f, G, quotients=True):
         if c is None:
             continue
         for j, (le, lc) in enumerate(lead):
-            if all(x >= y for x, y in zip(e, le)) and (not zz or int(c) % int(lc) == 0):
+            if all(x >= y for x, y in zip(e, le)):
+                if integer_quotient:
+                    q = _integer_quotient(int(c), int(lc), len(gterms[j]) == 1)
+                    if not q:
+                        continue
+                elif zz:
+                    q, rem = divmod(int(c), int(lc))
+                    if rem:
+                        continue
+                else:
+                    q = dom._mul(c, inv[j])
                 m = tuple(x - y for x, y in zip(e, le))
-                q = (int(c) // int(lc)) if zz else dom._mul(c, inv[j])
                 if quotients:
                     qs[j][m] = dom._add(qs[j].get(m, zero), q)
                 for ge, gc in gterms[j]:
@@ -2459,6 +2490,8 @@ def _divide(f, G, quotients=True):
                         p[t] = v
                     elif old is not None:
                         del p[t]
+                if integer_quotient and e in p:
+                    r[e] = p.pop(e)
                 break
         else:
             r[e] = c

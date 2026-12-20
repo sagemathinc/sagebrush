@@ -48,3 +48,6 @@ try:
 except TypeError as exc:
     print(type(exc).__name__, str(exc))
 print(z.n(12), z.n().parent())
+a,b = ZZ['a,b'].gens()
+for f,g in [(4*a,3*a+2*b), (b^3,3*a+2*b), (-5*a,3*a), (2*a^2,2*a+3*b)]:
+    print(f//g, f%g, f.quo_rem(g))
