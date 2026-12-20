@@ -83,3 +83,72 @@ def family():
         forget(x > 0)
 
 row("family", family)
+
+def endpoints():
+    return (srange(0.1,0.4,0.1), list(xsrange(0.1,0.4,0.1)),
+            list(xsrange(0.4,0.1,-0.1)), len(srange(0,1,0.1)),
+            [len(srange(0,b,1)) for b in (3.00001,3.000011,3000001/1000000)])
+
+row("open ranges", endpoints)
+
+def reversed_grid():
+    z = var('z')
+    return [tuple(int(d[k]) for k in ('xmin','xmax','ymin','ymax'))
+            for fill in (False, True)
+            for d in [contour_plot(x+z,(x,1,0),(z,2,-1),plot_points=(3,5),
+                                   contours=[1],fill=fill).get_minmax_data()]]
+
+row("reversed grid", reversed_grid)
+
+def periods():
+    return ([piecewise([((-b,b),1)],var=x).fourier_series_partial_sum(2,1)
+             for b in (2,3)], piecewise([((-2,2),x)],var=x).fourier_series_partial_sum(1,1))
+
+row("periods", periods)
+row("default period", lambda: piecewise([((-1,1),x)],var=x).fourier_series_partial_sum(1))
+row("invalid period", lambda: piecewise([((-1,1),1)],var=x).fourier_series_partial_sum(2,2))
+
+def harmonic():
+    h = piecewise([((-pi,pi),sin(x))],var=x)
+    s = h.fourier_series_partial_sum(1,pi)
+    return s, len(plot(s,(-3,3),plot_points=11)), h.fourier_series_partial_sum(2)
+
+row("harmonic", harmonic)
+
+def definite():
+    h = piecewise([((-1,1),x^2)],var=x)
+    j = piecewise([((-1,0),1),((0,1),x)],var=x)
+    return integrate(h,x,0,1/2), h.integral(x,0,1/2), j.integral(x,1/2,-1/2)
+
+row("piece integrals", definite)
+row("open boundary", lambda: piecewise([((-1,1),x)],var=x).integral(x,0,1))
+row("callable piece", lambda: piecewise([((0,2),lambda t:t+1)])(1))
+row("named point", lambda: piecewise([((-1,1),x)],var=x)(x=1/2))
+row("nested logarc", lambda: 'arcsinh' in str(arcsinh(arcsinh(x))._maxima_().ev(logarc=True).sage()))
+
+def pixels(f):
+    data = complex_plot(f,(-1,1),(-1,1),plot_points=3)[0].rgb_data
+    return [[int(1000*t+1/2) for t in data[i,j]] for i,j in [(1,2),(2,1),(1,0)]]
+
+z = var('z')
+row("argument", lambda: pixels(arg(z)))
+row("shifted argument", lambda: pixels(arg(z+1)+1))
+row("complex callable", lambda: pixels(lambda t:t.real()))
+row("callback error", lambda: pixels(lambda t:float('invalid')))
+row("duplicate ranges", lambda: complex_plot(z,(z,-1,1),(z,-1,1),plot_points=3))
+
+def polar_styles():
+    g = polar_plot([1,2],(x,0,pi),color=(1,0,0),legend_label="curve",linestyle=['-','--'])
+    return [(p.options()['rgbcolor'], p.options()['legend_label'], p.options()['linestyle']) for p in g]
+
+row("polar styles", polar_styles)
+
+def indexed():
+    g = polar_plot([1,2],(x,0,pi),fill={0:[1]},plot_points=2,adaptive_recursion=0,randomize=False)
+    h = polar_plot([1,2],(x,0,pi),color=['red'],legend_label=['red'])
+    return len(g), list(g[0].xdata), len(h), [p.options()['legend_label'] for p in h]
+
+row("polar indices", indexed)
+row("frame sums", lambda: ((animate([x])+animate([x^2]))[0],
+                           (animate([[x]])+animate([[x^2]]))[0]))
+row("float period", lambda: piecewise([((-1,1),x)],var=x).fourier_series_partial_sum(1,0.5))

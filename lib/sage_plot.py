@@ -804,16 +804,36 @@ def _range(args, kw):
     return float(kw.pop("xmin", -1)), float(kw.pop("xmax", 1))
 
 
+def _curve_option(value, i, default=None):
+    if isinstance(value, dict):
+        return value.get(i, default)
+    if isinstance(value, (list, tuple)):
+        return value[i] if i < len(value) else default
+    return value
+
+
 def _plot_many(draw, functions, args, options):
-    """One set of curves per function, with its own color and legend label."""
+    """Distribute indexed options and share scalar options across curves."""
     g = Graphics()
-    colors = options.pop("color", None)
-    labels = options.pop("legend_label", None)
+    colors = _color(options, None)
+    # A numeric RGB(A) sequence is itself one color.
+    rgb = (isinstance(colors, (list, tuple)) and len(colors) in (3, 4)
+           and all(not isinstance(c, (str, tuple, list)) for c in colors))
+    styles = ("-", "--", "-.", ":")
     for i, fi in enumerate(functions):
         o = dict(options)
-        o["color"] = colors[i] if isinstance(colors, (list, tuple)) else (colors or TAB10[i % 10])
-        if isinstance(labels, (list, tuple)):
-            o["legend_label"] = labels[i]
+        color = colors if rgb else _curve_option(colors, i)
+        o["color"] = color if color is not None else TAB10[i % len(TAB10)]
+        if "legend_label" in o:
+            o["legend_label"] = _curve_option(o["legend_label"], i, str(fi))
+        if "linestyle" in o:
+            o["linestyle"] = _curve_option(o["linestyle"], i, styles[i % len(styles)])
+        fill = _curve_option(o.get("fill"), i)
+        if isinstance(fill, (list, tuple)):
+            # A single index denotes the curve to fill against.
+            index = fill[0]
+            fill = functions[index] if -len(functions) <= index < len(functions) else None
+        o["fill"] = fill
         g = g + draw(fi, *args, **o)
     return g
 
@@ -1030,16 +1050,27 @@ def polar_plot(r, *args, **options):
     # Sage's polar plots: a parametric plot's stays linear)
     good, cuts, _ = _sampled(fr, a, b, p, log=gopts.get("scale") in ("semilogx", "loglog"))
     p.pop("detect_poles", None)
-    good = [(t, rv * math.cos(th), rv * math.sin(th)) for t, th, rv in good]
+    samples = good
+    good = [(t, rv * math.cos(th), rv * math.sin(th)) for t, th, rv in samples]
     fill = p.pop("fill", None)
     fillcolor = p.pop("fillcolor", None)
     fillalpha = p.pop("fillalpha", 0.5)
     lo = _line_options(p)
+    lo["rgbcolor"] = lo["color"]
     prims = []
     if fill is not None and fill is not False and good:
-        # (as Sage's polar fill: the origin, r = 0 at each sample, then the
-        # curve)
-        poly = [(0.0, 0.0)] * len(good) + [(q[1], q[2]) for q in good]
+        # Trace the other radius backwards, then the sampled curve.
+        if fill is True or (isinstance(fill, str) and fill == "axis"):
+            poly = [(0.0, 0.0)] * len(good)
+        else:
+            if isinstance(fill, str) and fill in ("min", "max"):
+                fill = (min if fill == "min" else max)(r for _, _, r in samples)
+            base = _callable(fill)
+            poly = []
+            for _, th, _ in reversed(samples):
+                radius = float(base(th))
+                poly.append((radius * math.cos(th), radius * math.sin(th)))
+        poly.extend((q[1], q[2]) for q in good)
         prims.append(Polygon([q[0] for q in poly], [q[1] for q in poly], color=fillcolor or lo["color"], alpha=fillalpha))
     prims += _piece_lines(_pieces(good, cuts), lo)
     gopts.setdefault("aspect_ratio", 1.0)
@@ -1982,14 +2013,14 @@ class Animation:
         return [f if isinstance(f, Graphics) else plot(f, **self._kwds) for f in self._frames]
 
     def __add__(self, other):
-        """Frame by frame: a + b draws b's frames over a's."""
+        """Add corresponding frames before rendering expressions as plots."""
         if isinstance(other, Graphics):
             return Animation([f + other for f in self._plots()], **self._kwds)
         if not isinstance(other, Animation):
             return NotImplemented
         kw = dict(self._kwds)
         kw.update(other._kwds)
-        return Animation([f + g for f, g in zip(self._plots(), other._plots())], **kw)
+        return Animation([f + g for f, g in zip(self._frames, other._frames)], **kw)
 
     def __mul__(self, other):
         """One after the other."""

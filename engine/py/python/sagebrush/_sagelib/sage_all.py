@@ -4950,11 +4950,14 @@ def xsrange(start, stop=None, step=1):
     if step == 0:
         raise ValueError("step must not be 0")
     x = start
-    if isinstance(step, float) and isinstance(start, (int, float)) and isinstance(stop, (int, float)):
-        # Count before stepping. Rounding in repeated additions can leave
-        # the nominal endpoint just inside an open range.
-        x = start + 0 * step
-        for _ in range(_math.ceil((stop - start) / step)):
+    values = (start, stop, step)
+    if any(isinstance(v, float) for v in values) and all(isinstance(v, (int, float, _Fraction)) for v in values):
+        # Sage counts in step units, with a default endpoint tolerance
+        # of 1e-5. Keep exact ranges out of this rounding rule.
+        zero = 0 * next(v for v in values if isinstance(v, float))
+        x, end, step = start + zero, stop + zero, step + zero
+        count = (end - x) / step
+        for _ in range(_math.ceil(float(count) - 1e-5)):
             yield x
             x = x + step
         return

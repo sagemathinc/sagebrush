@@ -514,8 +514,10 @@ def complex_plot(f, x_range, y_range, contoured=False, tiled=False, cmap=None,
         raise NotImplementedError("complex_plot supports the standard color wheel without contours or tiles")
     if len(x_range) != len(y_range):
         raise ValueError("Some variable ranges specify variables while others do not")
-    _, xa, xb = _rng(x_range, "x")
-    _, ya, yb = _rng(y_range, "y")
+    xn, xa, xb = _rng(x_range, "x")
+    yn, ya, yb = _rng(y_range, "y")
+    if xn == yn:
+        raise ValueError("range variables should be distinct, but there are duplicates")
     xa, xb = sorted((xa, xb))
     ya, yb = sorted((ya, yb))
     box = (xa, xb, ya, yb)
@@ -523,19 +525,26 @@ def complex_plot(f, x_range, y_range, contoured=False, tiled=False, cmap=None,
     nx, ny = _grid_shape(p.pop("plot_points", 100), *box)
     if _is_symbolic_function(f):
         f = f._expr
-    F = f._complex_callable() if isinstance(f, Expression) else f
+    from _sage_rdf import CDF
+    symbolic = isinstance(f, Expression)
+    F = f._complex_callable() if symbolic else f
     rate = float(dark_rate)
 
-    def rgb(z):
-        try:
-            w = complex(F(z))
-            if math.isfinite(w.real) and math.isfinite(w.imag):
-                hue = math.atan2(w.imag, w.real) / (2 * math.pi)
-                light = (2 / math.pi) * math.atan(math.log1p(abs(w) ** rate))
-                return hls_to_rgb(hue, light, 1.0)
-        except (ArithmeticError, ValueError):
-            pass
-        return (1.0, 1.0, 1.0)
+    def rgb(x, y):
+        if symbolic:
+            try:
+                w = complex(F(complex(x, y)))
+            except (ArithmeticError, ValueError):
+                return (1.0, 1.0, 1.0)
+        else:
+            # CDF represents poles by nonfinite values. Exceptions raised
+            # by a user callback must reach its caller.
+            w = complex(F(CDF(x, y)))
+        if not math.isfinite(w.real) or not math.isfinite(w.imag):
+            return (1.0, 1.0, 1.0)
+        hue = math.atan2(w.imag, w.real) / (2 * math.pi)
+        light = (2 / math.pi) * math.atan(math.log1p(abs(w) ** rate))
+        return hls_to_rgb(hue, light, 1.0)
 
     # Row zero is the lower edge. Build one row at a time so only the
     # packed RGB data, not a Python tuple per pixel, remains on the heap.
@@ -543,7 +552,7 @@ def complex_plot(f, x_range, y_range, contoured=False, tiled=False, cmap=None,
     data = np.empty((ny, nx, 3), dtype=float)
     for j in range(ny):
         y = ya + (yb - ya) * j / (ny - 1)
-        data[j] = [rgb(complex(x, y)) for x in xs]
+        data[j] = [rgb(x, y) for x in xs]
     gopts.setdefault("aspect_ratio", "automatic")
     return Graphics([_ComplexPlot(data, box)], **_frame_opts(gopts, box))
 
@@ -555,6 +564,8 @@ def contour_plot(f, xrange, yrange, plot_points=100, fill=True, contours=None, c
     gopts, p = _split(options)
     xn, xa, xb = _rng(xrange, "x")
     yn, ya, yb = _rng(yrange, "y")
+    xa, xb = sorted((xa, xb))
+    ya, yb = sorted((ya, yb))
     bad = _unknown(cmap, (xa, xb, ya, yb), gopts)
     if bad is not None:
         return bad
