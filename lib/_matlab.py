@@ -7525,6 +7525,8 @@ def diff_(x, n=1.0, dim=None):
 def _minmax(nargout, args, which):
     """max/min: (x), (x, [], dim or vecdim or 'all'), (a, b); flags 'linear',
     'omitnan' (the default) and 'includenan'; [m, i] outputs"""
+    if not args:
+        raise _err("Not enough input arguments.", "MATLAB:minrhs")
     big = which == "max"
     flags = [_text(a).lower() for a in args[1:] if _istext(a)]
     for fl in flags:
@@ -7767,9 +7769,33 @@ def sort_(nargout, x, *args):
 
 
 @_bi("sortrows")
-def sortrows_(nargout, x, col=None):
+def sortrows_(nargout, x, col=None, direction=None):
     M = _mat_kept(x)
-    cols = [int(c) for c in _arr(col).reshape(-1)] if col is not None else list(range(1, M.shape[1] + 1))
+    if _istext(col) or type(col) in (StrArr, Cell):
+        if direction is not None:
+            raise _err("sortrows: name-value options are not supported in Sagebrush yet.")
+        direction, col = col, None
+    if col is None:
+        cols = list(range(1, M.shape[1] + 1))
+    else:
+        v = _arr(col).reshape(-1)
+        if (not isvector_(col) or v.dtype.kind == "c"
+                or not all(0 < abs(float(c)) <= M.shape[1] and c == int(c) for c in v)):
+            raise _err("sortrows: expected a vector of nonzero integer column indices within the matrix.")
+        cols = [int(c) for c in v]
+    if direction is not None:
+        # (an explicit direction overrides the signs of the column indices)
+        if type(direction) is Cell:
+            dirs = [_text(d) for d in direction.a]
+        else:
+            dirs = _strings_of(direction)
+        if any(d is None or d.lower() not in ("ascend", "descend") for d in dirs):
+            raise _err("sortrows: direction must be 'ascend' or 'descend'.")
+        if _istext(direction):
+            dirs *= len(cols)
+        if len(dirs) != len(cols):
+            raise _err("sortrows: expected 'ascend' or 'descend' for each sort column.")
+        cols = [-abs(c) if d.lower() == "descend" else abs(c) for c, d in zip(cols, dirs)]
     # (stable passes, the last sort column first, through argsort's radix path; each key as sort orders it:
     # NaN after every number, first when descending, NaNs equal so later columns decide; complex by magnitude,
     # then phase angle; ties in their original order)
@@ -11153,17 +11179,23 @@ def _apply_each(nargout, f, arrays, uniform, handler, elems, shape, nonscalar=""
     n = _prod(shape)
     nout = max(1, nargout)
     results = [[] for _ in range(nout)]
+
+    def outputs(r):
+        if nout == 1:
+            return [r]
+        if type(r) is not list or len(r) < nout:
+            raise _err("Too many output arguments.", "MATLAB:TooManyOutputs")
+        return r
+
     for k in range(n):
         argv = elems(k)
         try:
-            r = f.call(nout, argv)
+            r = outputs(f.call(nout, argv))
         except MatlabError as e:
             if handler is None:
                 raise
             st = _struct1({"message": Char(e.message), "identifier": Char(e.identifier), "index": float(k + 1)})
-            r = handler.call(nout, [st] + argv)
-        if nout == 1:
-            r = [r]
+            r = outputs(handler.call(nout, [st] + argv))
         for j in range(nout):
             results[j].append(r[j])
     outs = []
@@ -11204,6 +11236,8 @@ def _str_cells(v):
 @_bi("cellfun")
 def cellfun_(nargout, f, *args):
     arrays, uniform, handler = _uniform_opts(args)
+    if not arrays:
+        raise _err("Not enough input arguments.", "MATLAB:minrhs")
     # (a string array: each element as though it were a character vector, as cellfun's page says)
     arrays = [_str_cells(a) if type(a) in (Str, StrArr) else a for a in arrays]
     if _istext(f):
@@ -11259,6 +11293,8 @@ def _element(a, k):
 @_bi("arrayfun")
 def arrayfun_(nargout, f, *args):
     arrays, uniform, handler = _uniform_opts(args)
+    if not arrays:
+        raise _err("Not enough input arguments.", "MATLAB:minrhs")
     fh = _fn_arg(f)
     shape = _dims(arrays[0])
     for a in arrays[1:]:
