@@ -220,6 +220,8 @@ await row("#16225 run error lines come from the error's own locations, never fro
   // (a raised error's <pre> (sbKind "error", its message in sbError.evalue), or other error text, stderr, in a span.e)
   const raised = (textContent, evalue) => ({ sbKind: "error", textContent, sbError: evalue == null ? undefined : { evalue }, querySelector: () => null });
   const stderr = (textContent) => ({ sbKind: undefined, textContent, querySelector: () => ({}) });
+  // (a MATLAB cell defining the functions its stack names)
+  const F = "f()\nfunction f()\n  g();\nend\nfunction r = g()\n  r = 1;\nend";
   const cases = [
     [raised('Traceback (most recent call last):\n  File "<cell>", line 1, in <module>\nValueError: bad data (line 99)\n', "bad data (line 99)"), [1]],
     [stderr("bad data (line 99)\n"), []],
@@ -231,14 +233,40 @@ await row("#16225 run error lines come from the error's own locations, never fro
     // (Codex: location-like text inside the error's own message)
     [raised('Traceback (most recent call last):\n  File "<cell>", line 1, in <module>\nValueError: bad data:\nError in data.csv (line 99)\n', "bad data:\nError in data.csv (line 99)"), [1]],
     [raised('Traceback (most recent call last):\n  File "<cell>", line 1, in <module>\nValueError: see\n  File "x.py", line 99\n', 'see\n  File "x.py", line 99'), [1]],
-    [raised("Error using f\nError in data.csv (line 99)\n\nError in f (line 3)\n", "Error in data.csv (line 99)"), [3]],
-    [stderr("Error using f\nError in data.csv (line 99)\n\nError in f (line 3)\n"), [3]],
-    // (MATLAB's stack and a Magma syntax error, as the runtimes write them)
-    [raised("Error using f\nboom\n\nError in f (line 7)\n\nError in script (line 12)\n"), [7, 12]],
-    [stderr("\n>> x =\n     ^\nUser error: bad syntax: unexpected end (line 3)\n"), [3]],
-    [stderr("User error: bad syntax: x (line 99)\n"), []],
+    [raised("Error using f\nError in data.csv (line 99)\n\nError in f (line 3)\n", "Error in data.csv (line 99)"), [3], "matlab", F],
+    [stderr("Error using f\nError in data.csv (line 99)\n\nError in f (line 3)\n"), [3], "matlab", F],
+    // (MATLAB's stack and a Magma syntax error, as the runtimes write them, in their own notebooks)
+    [raised("Error using f\nboom\n\nError in f (line 7)\n\nError in g (line 12)\n"), [7, 12], "matlab", F],
+    [stderr("\n>> x =\n     ^\nUser error: bad syntax: unexpected end (line 3)\n"), [3], "magma"],
+    [stderr("User error: bad syntax: x (line 99)\n"), [], "magma"],
   ];
-  for (const [el] of cases) { cell.out = { querySelectorAll: () => [el] }; t.input.run(cell, true); }
+  for (const [el, , mode = "python", source = ""] of cases) {
+    cell.out = { querySelectorAll: () => [el] }; cell.ta.value = source; t.input.run(cell, true, mode);
+  }
+  t.input.flush();
+  assert.deepEqual(t.events(), cases.map(([, want]) => [0, "run", "c0", want]));
+});
+// (a runtime's error shapes count only in its own notebook, and MATLAB's stack only for the cell's own functions)
+await row("#18256 #18305 #18306 run error lines: each runtime's own shapes, in its own notebooks", async () => {
+  const t = await setup(), cell = t.ta.closest().cell;
+  const stderr = (textContent) => ({ sbKind: undefined, textContent, querySelector: () => ({}) });
+  const cases = [
+    // (#18256: a MATLAB syntax error, as src/matlab.ts matlabSyntaxMessage writes it for a cell)
+    [stderr("line 2\nunexpected end of input\n\ny = \n    ^\n"), [2], "matlab", "x=1;\ny = "],
+    // (#18305: a Python cell's stderr prose in MATLAB's words, and the other runtimes' shapes outside their notebooks)
+    [stderr("Reading files:\n\nError in data.csv (line 99)\n"), [], "python"],
+    [stderr("Reading files:\n\nError in f (line 99)\n"), [], "python", "function f()\nend"],
+    [stderr("line 2\nunexpected end of input\n\ny = \n    ^\n"), [], "sage"],
+    [stderr("\n>> x =\n     ^\nUser error: bad syntax: unexpected end (line 3)\n"), [], "matlab"],
+    // (#18306: a MATLAB message holding a stack-like line names no function of the cell; the cell's own frame counts)
+    [stderr("Error using f\nInvalid file:\n\nError in data.csv (line 99)\n\nError in f (line 3)\n"), [3], "matlab",
+      "f()\nfunction f()\nerror(sprintf('Invalid file:\\n\\nError in data.csv (line 99)'));\nend"],
+    // (a function from the path: its line is another file's)
+    [stderr("boom\n\nError in helper (line 12)\n"), [], "matlab", "helper()"],
+  ];
+  for (const [el, , mode, source = ""] of cases) {
+    cell.out = { querySelectorAll: () => [el] }; cell.ta.value = source; t.input.run(cell, true, mode);
+  }
   t.input.flush();
   assert.deepEqual(t.events(), cases.map(([, want]) => [0, "run", "c0", want]));
 });

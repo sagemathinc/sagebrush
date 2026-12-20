@@ -1483,7 +1483,7 @@ export function createNotebook(root, opts = {}) {
         unsent();
         if (keep) clear();
         if (waitFrom !== null) waited += performance.now() - waitFrom;
-        input?.run(cell, failed || info?.error);
+        input?.run(cell, failed || info?.error, mode);
         ms = Math.max(0, ms - waited);
         settle(cell);
         // (the notebook was switched away from while this ran: its output went to
@@ -1562,7 +1562,7 @@ export function createNotebook(root, opts = {}) {
         if (message) clear();
         settle(cell);
         setPrompt(cell, "[ ]");
-        if (ran != null) input?.run(cell, failed);
+        if (ran != null) input?.run(cell, failed, mode);
         cell.stoppedAfter = ran;
         cell.stoppedTitle = title;
         cell.time.textContent = ran != null ? stoppedText(ran) : "";
