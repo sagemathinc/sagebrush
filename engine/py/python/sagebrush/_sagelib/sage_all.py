@@ -52,7 +52,7 @@ __all__ = [
     "BinaryTree", "BinaryTrees", "SetPartitions", "OrderedSetPartitions",
     "IntegerListsLex", "IntegerVectors", "WeightedIntegerVectors", "StandardTableaux", "SymmetricFunctions",
     "AlternatingSignMatrices", "oeis", "view",
-    "attrcall", "Arrangements", "cartesian_product",
+    "attrcall", "Arrangements", "cartesian_product", "cartesian_product_iterator",
     "FiniteEnumeratedSet", "Family", "DisjointUnionEnumeratedSets", "IntegerRange", "NonNegativeIntegers",
     "Partition", "Partitions", "Compositions", "Set", "Subsets", "Combinations", "Permutation", "Permutations", "Poset", "Posets",
     "number_of_partitions", "stirling_number1", "stirling_number2", "bell_number", "tmp_filename", "tmp_dir", "isqrt", "sqrt", "srange", "xsrange", "prod", "continued_fraction",

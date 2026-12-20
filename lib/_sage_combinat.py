@@ -4,6 +4,7 @@ functions (number_of_partitions, Stirling and Bell numbers).  Objects list
 in Sage's order and print as Sage prints them."""
 
 import itertools as _it
+from _parents import ParentMethods as _ParentMethods
 
 
 def _sa():
@@ -545,6 +546,8 @@ class EmptySetError(ValueError):
 class _FiniteFamily:
     """Iterator fallbacks for finite families in their enumeration order."""
 
+    cartesian_product = _ParentMethods.cartesian_product
+
     def __getitem__(self, i):
         if isinstance(i, slice):
             if i.stop is not None and i.stop >= 0 and (i.start or 0) >= 0 and (i.step or 1) > 0:
@@ -1021,6 +1024,8 @@ class Set_object_enumerated:
         sage: A.cardinality(), 2 in A, A.subsets().cardinality()
         (3, True, 8)
     """
+
+    cartesian_product = _ParentMethods.cartesian_product
 
     def __init__(self, elts=()):
         self._s = frozenset(elts)

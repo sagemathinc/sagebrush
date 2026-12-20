@@ -498,6 +498,15 @@ class ParentMethods:
     def one(self):
         return self(1)
 
+    def cartesian_product(self, *others, category=None, flatten=False):
+        """The product with these parents, with self as the first factor."""
+        from _sage_enumerated import cartesian_product
+        if category is not None:
+            raise NotImplementedError("explicit product categories are not available in sagebrush")
+        if not all(hasattr(f, "cardinality") for f in others):
+            raise AssertionError
+        return cartesian_product((self,) + others)
+
     def cardinality(self):
         if self._own_("order"):
             return self.order()

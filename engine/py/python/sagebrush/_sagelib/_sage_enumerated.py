@@ -1,6 +1,7 @@
 """Sage enumerated sets, indexed families, disjoint unions and products."""
 
 import itertools as _it
+from _parents import ParentMethods as _ParentMethods
 from _sage_combinat import (
     _FiniteFamily, _IndexedFamily, _Z, _int, _sa, _integer_lists, EmptySetError as _EmptySetError,
     Set_object_enumerated as _Set, Permutations as _Permutations,
@@ -611,6 +612,14 @@ class _Product:
             return prefix + "%d %s of %s" % (n, "copy" if n == 1 else "copies", factors[0])
         return prefix + repr(factors)
 
+    cartesian_product = _ParentMethods.cartesian_product
+
+    def __getattr__(self, name):
+        # Only products of parents with the corresponding identity have it.
+        if name in ("one", "zero") and self._factors and all(hasattr(f, name) for f in self._factors):
+            return lambda: _ProductElement(self, tuple(getattr(f, name)() for f in self._factors))
+        return object.__getattribute__(self, name)
+
     def cartesian_factors(self):
         return self._factors
 
@@ -678,7 +687,8 @@ class _Product:
         if 0 in self._sizes:
             return
         if None not in self._sizes[1:]:
-            yield from self._lexicographic()
+            for values in _lexicographic(self._factors):
+                yield _ProductElement(self, values)
             return
         # At diagonal d, the coordinate indices sum to d. Generate positive
         # parts of d + k and subtract one, retaining a prefix of each factor.
@@ -693,23 +703,63 @@ class _Product:
                 if all(j <= len(pool) for pool, j in zip(prefixes, parts)):
                     yield _ProductElement(self, tuple(pool[j - 1] for pool, j in zip(prefixes, parts)))
 
-    def _lexicographic(self):
-        # Unlike itertools.product, keep one iterator per factor instead
-        # of pooling the factors (a single one may have n! elements).
-        k = len(self._factors)
-        values = [None] * k
-        stack = [iter(self._factors[0])]
-        while stack:
-            i = len(stack) - 1
+
+def _lexicographic(factors):
+    # Keep one iterator per factor instead of pooling the factors (a
+    # single one may have n! elements). Stop on an empty inner factor
+    # even if the outer factor is infinite.
+    k = len(factors)
+    _admit_list(k)
+    stack, values = [], []
+    while True:
+        while len(stack) < k:
+            stream = iter(factors[len(stack)])
             try:
-                values[i] = next(stack[i])
+                values.append(next(stream))
+            except StopIteration:
+                return
+            stack.append(stream)
+        yield tuple(values)
+        while stack:
+            try:
+                values[-1] = next(stack[-1])
+                break
             except StopIteration:
                 stack.pop()
-                continue
-            if i == k - 1:
-                yield _ProductElement(self, tuple(values))
-            else:
-                stack.append(iter(self._factors[i + 1]))
+                values.pop()
+        else:
+            return
+
+
+class xmrange_iter:
+    def __init__(self, factors):
+        self._factors = factors
+
+    def __repr__(self):
+        return "xmrange_iter(%r, <class 'tuple'>)" % (self._factors,)
+
+    def __iter__(self):
+        return _lexicographic(self._factors)
+
+    def cardinality(self):
+        n = 1
+        for f in self._factors:
+            size = _size(f) if hasattr(f, "cardinality") else len(f)
+            if size == 0:
+                return _Z(0)
+            n = None if size is None or n is None else n * size
+        return _sa().oo if n is None else _Z(n)
+
+    def __len__(self):
+        n = self.cardinality()
+        if n is _sa().oo:
+            raise TypeError("cardinality does not fit into a Python int")
+        return int(n)
+
+
+def cartesian_product_iterator(X):
+    """Iterate over the Cartesian product as tuples, last factor fastest."""
+    return xmrange_iter(X)
 
 
 class _InfiniteProduct(_Product):

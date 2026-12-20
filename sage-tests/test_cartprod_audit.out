@@ -1,0 +1,38 @@
+line (1, 0, 1)
+reverse (1, 0, 1)
+translated []
+empty [True, True, True]
+ambient Polyhedra in RDF^3
+class True
+coercion [Rational Field, Rational Field, Real Double Field, Real Double Field]
+backend [True, True, True, True]
+left backend True
+large [(1, 2, True, False), (1, 2, True, False)]
+near [True, True, False]
+boundary [True, False, True, False]
+relative [True, True, False]
+rays [[0, 0, 1], [0, 1, 0]]
+strip (1, 0, 2, 1)
+finite 6
+nullary [()]
+square 4
+order 2
+isolated [(0, 0), (0, 1)]
+arcs [((0, 2), (1, 2), None), ((0, 3), (0, 2), None), ((0, 3), (1, 3), None), ((1, 3), (1, 2), None)]
+mixed TypeError
+one (1, 1)
+parent True
+fields (6, (0, 0), (1, 1))
+nested ((1, 1), 1)
+sets [(1, 3), (2, 3)]
+missing attribute True
+no identity AttributeError
+family [(0, 0), (0, 1), (1, 0), (1, 1), (2, 0), (2, 1)]
+nonparent AssertionError
+iterator [(0, 1)]
+empty tuple [()]
+empty factor []
+one pass [(1, 3), (1, 4)]
+repeat ([(1, 3), (2, 3)], [(1, 3), (2, 3)])
+prefix [(0, 0), (0, 1), (1, 0), (1, 1), (-1, 0), (-1, 1)]
+size (6, 200000000000000000000, 0)

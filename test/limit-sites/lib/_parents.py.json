@@ -65,6 +65,11 @@
   "owner": "coercion model",
   "reason": "Sage's generic parent methods (defaults for parents not yet on the coercion model): a family that can't say"
  },
+ "lib/_parents.py :: ParentMethods.cartesian_product :: raise NotImplementedError(\"explicit product categories are not available in sagebrush\") #0": {
+  "class": "coverage",
+  "owner": "coercion model",
+  "reason": "Cartesian products infer the category from the factors. Explicit categories are unsupported."
+ },
  "lib/_parents.py :: ParentMethods.characteristic :: raise NotImplementedError(\"the characteristic of %s is not available in sagebrush yet\" % (self,)) #0": {
   "class": "coverage",
   "owner": "coercion model",
