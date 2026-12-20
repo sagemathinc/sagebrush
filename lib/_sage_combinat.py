@@ -1408,7 +1408,9 @@ class Subsets(_IndexedFamily):
         if submultiset:
             raise NotImplementedError("Subsets(..., submultiset=True) is not implemented in sagebrush yet")
         self._k = None if k is None else _nonneg(k, "k")
-        from _sage_enumerated import _Product
+        from _sage_enumerated import IntegerRange, _Product
+        if not isinstance(s, (_Product, _IndexedFamily)) and _is_int(s):
+            s = IntegerRange(1, _nonneg(s) + 1)
         if isinstance(s, _Product) and s.cardinality() is _sa().oo:
             raise ValueError("the ground set must be finite")
         if isinstance(s, _IndexedFamily):
@@ -1420,8 +1422,6 @@ class Subsets(_IndexedFamily):
                 raise ValueError("the ground set must be finite")
             self._n = int(n)
             return
-        if _is_int(s):
-            s = range(1, _nonneg(s) + 1)
         # An ordered input keeps first-occurrence order. Sort Python sets
         # because string hashing changes their order from run to run.
         if isinstance(s, (set, frozenset)):
