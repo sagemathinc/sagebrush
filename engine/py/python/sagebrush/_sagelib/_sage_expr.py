@@ -1866,6 +1866,23 @@ class Expression:
             Traceback (most recent call last):
             ...
             NotImplementedError: cannot evaluate integrate(e^(-x^2)*log(x), x, 4, 5) at 100 bits
+            sage: N(SR(1.5)), SR(1.5) + x
+            (1.50000000000000, x + 1.50000000000000)
+            sage: y = var('y'); v = integrate(y*sin(sin(x)), x, 0, 1)
+            sage: v.n(80)
+            Traceback (most recent call last):
+            ...
+            TypeError: cannot evaluate symbolic expression numerically
+            sage: N(v, digits=20)
+            Traceback (most recent call last):
+            ...
+            TypeError: cannot evaluate symbolic expression numerically
+            sage: assume(y > 0); w = integrate(sin(sin(x)), x, 0, y)
+            sage: (1 + w).n(80)
+            Traceback (most recent call last):
+            ...
+            TypeError: unable to simplify to float approximation
+            sage: forget()
         """
         if "F9:integrate4{" in self._s:
             from _sage_real import digits_to_prec
@@ -1880,6 +1897,10 @@ class Expression:
                     if reduced._op()[0] == "float" and bits is not None and bits > 53:
                         return float(reduced)
                     return reduced.n(prec, digits)
+            # What is left has a free variable: Sage's TypeError here, since
+            # N() hands an integral back to this method.
+            raise TypeError("unable to simplify to float approximation" if _integral_free_bounds(self)
+                            else "cannot evaluate symbolic expression numerically")
         if self._s.startswith("F4:@max") and self._op()[0] == "fun:max":
             return max(t.n(prec, digits) for t in self.operands())
         import _sage_real
@@ -3317,6 +3338,7 @@ class _ObjectExpression(Expression):
     def __init__(self, value):
         self._value = value
         self._fast = self._h = None
+        self._gaussian = False
 
     def __getattr__(self, name):
         # Only serialize a scalar when an engine operation needs it.
@@ -8713,6 +8735,14 @@ def _reduce_maxima(expr):
 
 
 _OPERATORS["max"] = max_symbolic
+
+
+def _integral_free_bounds(expr):
+    """Whether an integral in expr has a bound with a free variable."""
+    if expr._s.startswith("F9:integrate4{"):
+        f, x, a, b = expr.operands()
+        return bool(a._names() or b._names()) or _integral_free_bounds(f)
+    return any(_integral_free_bounds(o) for o in expr.operands() if "F9:integrate4{" in o._s)
 
 
 def _evaluate_integrals(expr, bits):
