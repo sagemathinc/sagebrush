@@ -153,6 +153,7 @@ const make = () => mockCloud({ now, volumes: [{ vid: "v1", name: "Research", fil
   m.setState("v", "offline");
   const stale = await loc.read("/d/a.txt").then((r) => ({ text: dec.decode(r.bytes), version: r.version }), (e) => e.code);
   ok(dec.decode(r0.bytes) === "old" && r0.version === "0" && stale === "offline", "offline, the remembered version (0) not the one here (1): refused, never 'new' as version 0", stale);
+  ok((await code(loc.readRange("/d/a.txt", 0, 2))) === "offline", "…and a range of it refused too, never part of 'new' taken as version 0's");
   m.setState("v", "ok");
   const [v] = await loc.versions(["/d/a.txt"]);
   m.setState("v", "offline");
