@@ -31,6 +31,7 @@ export const ATTACH_COPY = {
   line: (path: string) => `Image: \`${path}\``,
   fileTooBig: (n: number) => `That file is ${(n / 1e6).toFixed(1)} MB: files can be at most ${FILE_BYTES_MAX / 1e6} MB.`,
   fileFailed: (why: string) => `The file wasn't saved: ${why}`,
+  docTooBig: (name: string, n: number) => `${name} wasn't attached: kept in this browser it would be ${(n / 1e6).toFixed(1)} MB, and files can be at most ${FILE_BYTES_MAX / 1e6} MB.`,
   notDoc: (name: string, what: string) => `${name} wasn't attached: it isn't a ${what} this page can read.`,
   replay: (name: string) => `${name} wasn't attached: a notebook with its history is opened from Files (Upload), not attached.`,
   /** an attached file's line: its address, which the agent's file tools read */
@@ -38,6 +39,8 @@ export const ATTACH_COPY = {
 } as const;
 /** The most a file attached to an open model's chat may be (as host chats). */
 export const FILE_BYTES_MAX = 8_000_000;
+/** Room left under FILE_BYTES_MAX for what this browser's workspace adds to a notebook's or board's document it keeps. */
+const DOC_ROOM = 64 << 10;
 
 export interface AttachHost {
   /** where the composer is (its paste and drop are taken before the editor's own) */
@@ -78,9 +81,11 @@ export async function attach(h: AttachHost, conversation: string, files: File[])
     if (f.size > cap) { h.toast(any ? ATTACH_COPY.fileTooBig(f.size) : ATTACH_COPY.tooBig(f.size)); continue; }
     let u: Uint8Array;
     try { u = new Uint8Array(await f.arrayBuffer()); } catch { h.toast(ATTACH_COPY.failed(ATTACH_COPY.why.read)); continue; }
-    if (u.length > cap || (isRaster(u) && u.length > IMAGE_BYTES_MAX)) { h.toast(isRaster(u) ? ATTACH_COPY.tooBig(u.length) : ATTACH_COPY.fileTooBig(u.length)); continue; }
-    if (!isRaster(u)) {
-      if (!h.anyFile?.(conversation)) { h.toast(ATTACH_COPY.notImage); continue; }
+    if (u.length > cap || (isRaster(u) && !any && u.length > IMAGE_BYTES_MAX)) { h.toast(isRaster(u) && !any ? ATTACH_COPY.tooBig(u.length) : ATTACH_COPY.fileTooBig(u.length)); continue; }
+    // (an open model's chat: an image is a file like any other there, under its own name, its line its address (the
+    //  file tools read it by that), up to FILE_BYTES_MAX)
+    if (!isRaster(u) || any) {
+      if (!any) { h.toast(ATTACH_COPY.notImage); continue; }
       await attachFile(h, conversation, folder, f, u);
       continue;
     }
@@ -97,12 +102,14 @@ export async function attach(h: AttachHost, conversation: string, files: File[])
 /** A file's name as it can be saved: no path, no control characters, at most 120 characters (its extension kept), and
  *  never ending ":N" or ":N-M" (its address would read that as a line range: "data:10" is kept as "data_10"). */
 export function safeName(name: string): string {
-  const base = String(name).split(/[\\/]/).pop()!.replace(/[\u0000-\u001f\u007f]/g, "").trim().replace(/^\.+/, "").replace(/:(\d+(?:-\d+)?)$/, "_$1");
+  const lineEnd = (s: string) => s.replace(/:(\d+(?:-\d+)?)$/, "_$1");
+  const base = lineEnd(String(name).split(/[\\/]/).pop()!.replace(/[\u0000-\u001f\u007f]/g, "").trim().replace(/^\.+/, ""));
   if (!base) return "file";
   if (base.length <= 120) return base;
   const dot = base.lastIndexOf(".");
   const ext = dot > 0 && base.length - dot <= 12 ? base.slice(dot) : "";
-  return base.slice(0, 120 - ext.length) + ext;
+  // (cut, then checked again: a cut can end the name at ":10" too)
+  return lineEnd(base.slice(0, 120 - ext.length) + ext);
 }
 /** A non-image file in the chat's folder, under its own name: "name (2).ext" when the name is taken (create refuses a
  *  taken path, so nothing is ever written over); its address added to the draft. */
@@ -118,6 +125,10 @@ async function attachFile(h: AttachHost, conversation: string, folder: string, f
       const t = new TextDecoder("utf-8", { fatal: true }).decode(u);
       content = (as === "notebook" ? fromFile(name, t) : boardJson(t)) as object;
     } catch { return h.toast(ATTACH_COPY.notDoc(name, as)); }
+    // (its document as this browser keeps it can be larger than the file (and the workspace adds its own fields: DOC_ROOM
+    //  left for them): held to the same most, so what's attached can always be read)
+    const n = new TextEncoder().encode(JSON.stringify(content)).length;
+    if (n > FILE_BYTES_MAX - DOC_ROOM) return h.toast(ATTACH_COPY.docTooBig(name, n));
   }
   // (the stem and extension: a board's two-part extension whole, so its copy is "x (2).board.json")
   const ext = as === "board" ? name.slice(-".board.json".length) : name.lastIndexOf(".") > 0 ? name.slice(name.lastIndexOf(".")) : "";
