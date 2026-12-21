@@ -31,6 +31,8 @@ const NB_TEXT = "# Spiral\n\nThe curve $r = \\theta$.\n\n```{code-cell} python\n
 const SCRIPTS = {
   READIT: [{ read: { path: "browser:/notes.md" } }],
   EDITSTALE: [{ edit: { path: "browser:/notes.md", old_string: "alpha", new_string: "OMEGA", expected_revision: "sha256:0000000000000000" } }],
+  RAWEDIT: [{ read: { path: "browser:/raw.ipynb" } },
+    { edit: { path: "browser:/raw.ipynb", expected_revision: "@REV@", old_string: "Intro\n\n+++ id=methods\n\nMethods", new_string: "Heading\n\n+++ id=methods\n\nAnalysis" } }],
   NOTEBOOK: [{ write: { path: "browser:/spiral.ipynb", content: NB_TEXT } }, { notebook_check: { path: "browser:/spiral.ipynb" } }],
   NBEDIT: [{ read: { path: "browser:/spiral.ipynb" } }, { edit: { path: "browser:/spiral.ipynb", old_string: "x = 1", new_string: "x = 2", expected_revision: "@REV@" } }],
   OPENIT: [{ open: { path: "browser:/notes.md" } }],
@@ -169,6 +171,19 @@ try {
   const tt = await ev(`new Promise((ok) => { const r = indexedDB.open("sagebrush-history"); r.onsuccess = () => { const db = r.result, q = db.transaction("history").objectStore("history").getAll(); q.onsuccess = () => { ok(q.result.filter((x) => x.env?.meta?.author).map((x) => ({ step: x.env.meta.step, label: x.env.meta.author.label, place: x.env.meta.author.place, actor: x.env.meta.author.actor }))); db.close(); }; }; r.onerror = () => ok(null); })`);
   ok("F-nb-history", /Edited browser:\/spiral\.ipynb/.test(results.at(-1) ?? "") && Array.isArray(tt) && tt.length === 2 && tt[0].step === "before" && tt[1].step === "after" && tt.every((v) => /Agent 1B/.test(v.label) && v.place === "this browser" && v.actor === "agent:tiny-agent-1b"),
     "the agent's edit of a notebook: its TimeTravel keeps the state before and the result, attributed to the chat's model in this browser", { r: results.at(-1), tt });
+
+  // Exercise both conversions through the browser's actual file location.
+  const blue = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgYPgPAAEDAQAIicLsAAAAAElFTkSuQmCC";
+  const rawDoc = { name: "raw", mode: "python", cells: [
+    { id: "intro", type: "markdown", code: "Intro" }, { id: "methods", type: "markdown", code: "Methods" },
+    { id: "raw", type: "raw", code: "See image.png", metadata: { tags: ["keep"] }, attachments: { "image.png": { "image/png": blue } } },
+  ] };
+  await ev(`${REG}.create('/raw.ipynb', new TextEncoder().encode(${JSON.stringify(JSON.stringify(rawDoc))})).then(() => true)`);
+  await say("RAWEDIT", `/done RAWEDIT after 2 tool calls/.test(document.getElementById('log').innerText) && document.querySelector('#stop').hidden`);
+  const rawCells = JSON.parse(await fileText("/raw.ipynb")).cells;
+  ok("F-raw-bytes", rawCells[0].code === "Heading" && rawCells[1].code === "Analysis" && rawCells[2].id === "raw" &&
+    rawCells[2].metadata?.tags?.[0] === "keep" && rawCells[2].attachments?.["image.png"]?.["image/png"] === blue,
+    "a Markdown edit retains the raw cell's PNG in browser storage", { rawCells, result: results.at(-1) });
 
   // ---- open: shown beside the chat
   await say("OPENIT", `/done OPENIT/.test(document.getElementById('log').innerText) && document.querySelector('#stop').hidden`);
