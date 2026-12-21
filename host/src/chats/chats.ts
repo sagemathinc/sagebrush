@@ -3,8 +3,8 @@
 //   - A message (each with the client's own id, so sending it again is harmless) is logged, then either starts a turn,
 //     or, while one runs, is steered into it (when the client asked to steer and the agent takes it), or else queued;
 //     what became of it is logged as a receipt. Queued messages run together as the next turn when this one ends.
-//   - A turn's events are logged as "turn.event"; its end closes the log's chunk.
-//   - Interrupting ends the running turn and drops what was queued.
+//   - A turn's events are logged as "turn.event", with the agent that ran it; its end closes the log's chunk.
+//   - Interrupting ends the running turn and drops what was queued, each dropped message logged as such (a receipt).
 //   - Removing a conversation stops its agent and moves its folder aside (.removed/), never deleting it outright.
 import { randomBytes, randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, renameSync } from "node:fs";
@@ -41,7 +41,7 @@ export class Chats {
   private logs = new Map<string, ConversationLog>();
   private seen = new Map<string, Set<string>>();
   private running = new Map<string, Turn>();
-  private queued = new Map<string, string[]>();
+  private queued = new Map<string, { id: string; text: string }[]>();
   /** the choices a running turn started with (a change applies from the next turn, never to one under way) */
   private turnOpts = new Map<string, { model?: string; effort?: string }>();
   readonly claude: ClaudeDriver;
@@ -151,12 +151,12 @@ export class Chats {
       // (with no turn running, anything still waiting goes first, in the order it came)
       const q = this.queued.get(chat) ?? [];
       this.queued.delete(chat);
-      this.start(l, [...q, text].join("\n\n"));
+      this.start(l, [...q.map((x) => x.text), text].join("\n\n"));
       return "started";
     }
     if (m.steer && t.steer(text)) { l.append("chat.receipt", { id: m.id, state: "delivered", turn_id: t.id }); return "delivered"; }
     const q = this.queued.get(chat) ?? [];
-    q.push(text);
+    q.push({ id: m.id, text });
     this.queued.set(chat, q);
     l.append("chat.receipt", { id: m.id, state: "queued", ...(m.steer ? { reason: "no_steer" } : {}) });
     this.o.onList?.();
@@ -164,13 +164,13 @@ export class Chats {
   }
 
   private start(l: ConversationLog, text: string) {
-    const chat = l.meta.id, turnId = `t${Date.now().toString(36)}${randomBytes(3).toString("hex")}`;
+    const chat = l.meta.id, turnId = `t${Date.now().toString(36)}${randomBytes(3).toString("hex")}`, agent = l.meta.agent;
     const live = () => this.logs.get(chat) === l;
     // (an event that can't be written ends the turn: it must not go on where no one can see it)
     let lost: string | null = null, t: Turn | null = null;
     const emit = (event: Record<string, unknown>) => {
       if (!live()) return;
-      try { l.append("turn.event", { turn_id: turnId, event }); }
+      try { l.append("turn.event", { turn_id: turnId, agent, event }); }
       catch (e) {
         if (lost) return;
         lost = (e as Error).message;
@@ -188,21 +188,25 @@ export class Chats {
       if (this.running.get(chat) === mine) { this.running.delete(chat); this.turnOpts.delete(chat); }
       if (!live()) return; // (removed while it ran: its folder is aside, nothing more is written)
       if (mine.limited) { try { this.o.onLimited?.(l.meta); } catch {} }
-      if (lost) { try { l.append("turn.event", { turn_id: turnId, event: { type: "turn_error", code: "persist", message: `Some of this turn's events couldn't be written: ${lost}`.slice(0, 2000) } }); } catch {} }
+      if (lost) { try { l.append("turn.event", { turn_id: turnId, agent, event: { type: "turn_error", code: "persist", message: `Some of this turn's events couldn't be written: ${lost}`.slice(0, 2000) } }); } catch {} }
       // (a chunk that can't close now stays in live.jsonl, whole, and closes at a later turn's end)
       try { l.close(); } catch (e) { this.o.log?.(`[chats] ${chat}: the log's chunk didn't close (${(e as Error).message})`); }
       const q = this.queued.get(chat);
       this.queued.delete(chat);
       if (q?.length) {
-        try { this.start(l, q.join("\n\n")); }
+        try { this.start(l, q.map((x) => x.text).join("\n\n")); }
         catch (e) { this.queued.set(chat, q); this.o.log?.(`[chats] ${chat}: the queued messages didn't start (${(e as Error).message})`); this.o.onList?.(); }
       } else this.o.onList?.();
     }).catch((e) => this.o.log?.(`[chats] ${chat}: ${(e as Error).message}`));
   }
 
-  /** End the running turn, and drop what was queued. */
+  /** End the running turn, and drop what was queued: each dropped message gets a "dropped" receipt (a message queued
+   *  after this, while the turn is still ending, isn't one of them: it runs next). */
   interrupt(chat: string): boolean {
+    const dropped = this.queued.get(chat) ?? [];
     this.queued.delete(chat);
+    const l = this.logs.get(chat);
+    for (const d of dropped) { try { l?.append("chat.receipt", { id: d.id, state: "dropped" }); } catch (e) { this.o.log?.(`[chats] ${chat}: a dropped message's receipt wasn't written (${(e as Error).message})`); } }
     const t = this.running.get(chat);
     if (!t) return false;
     t.interrupt();
