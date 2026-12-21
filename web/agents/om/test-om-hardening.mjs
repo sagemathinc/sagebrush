@@ -31,7 +31,7 @@ let catDelay = 0;
 const CORS = { "access-control-allow-origin": "*", "access-control-allow-headers": "authorization, content-type, http-referer, x-title", "access-control-allow-methods": "GET, POST, OPTIONS" };
 const CATALOGUE = { data: [
   { id: "tiny/agent-1b", name: "Tiny: Agent 1B", context_length: 32768, pricing: { prompt: "0.00000002", completion: "0.00000004" }, supported_parameters: ["tools", "stop"], is_open_weight: true, created: 1766000000 },
-  { id: "tiny/agent-1b:free", name: "Tiny: Agent 1B (free)", context_length: 32768, pricing: { prompt: "0", completion: "0" }, supported_parameters: ["tools", "stop"], is_open_weight: true, created: 1766000000 },
+  { id: "tiny/agent-1b:free", name: "Tiny: Agent 1B (free)", context_length: 32768, pricing: { prompt: "0", completion: "0" }, supported_parameters: ["tools", "stop"], is_open_weight: true, hugging_face_id: "tiny/agent-1b", created: 1766000000 },
   { id: "open/coder-7b", name: "Open: Coder 7B", context_length: 65536, pricing: { prompt: "0.0000001", completion: "0.0000002" }, supported_parameters: ["tools", "stop"], is_open_weight: true, created: 1760000000 },
 ] };
 const chunk = (delta, extra = {}) => `data: ${JSON.stringify({ id: "sb", object: "chat.completion.chunk", model: "stand-in", choices: [{ index: 0, delta, finish_reason: null }], ...extra })}\n\n`;
@@ -43,6 +43,8 @@ const stub = createServer((req, res) => {
     seen.push({ method: req.method, url, auth: req.headers.authorization ?? "", body });
     if (req.method === "OPTIONS") { res.writeHead(204, CORS); return res.end(); }
     if (url === "/api/v1/models") { if (catDelay) await sleep(catDelay); res.writeHead(200, { ...CORS, "content-type": "application/json" }); return res.end(JSON.stringify(CATALOGUE)); }
+    // (Hugging Face's model card, for a licence: answered after a while)
+    if (url === "/api/models/tiny/agent-1b") { await sleep(600); res.writeHead(200, { ...CORS, "content-type": "application/json" }); return res.end(JSON.stringify({ cardData: { license: "apache-2.0" } })); }
     if (url === "/api/v1/key") { res.writeHead(200, { ...CORS, "content-type": "application/json" }); return res.end(JSON.stringify({ data: { limit: 2, limit_remaining: 1.5, usage: 0.5 } })); }
     if (!/^\/(api|own)\/v1\/chat\/completions$/.test(url) || req.method !== "POST") { res.writeHead(404, CORS); return res.end(); }
     const j = JSON.parse(body || "{}");
@@ -125,7 +127,7 @@ try {
     await send("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "left", clickCount: 1 });
   };
   const store = () => ev(`localStorage.getItem(${JSON.stringify(STORE)}) ?? ''`);
-  const SETUP = `localStorage.setItem('sb-open-model-openrouter', ${JSON.stringify(`${STUB}/api/v1`)}); localStorage.setItem('sb-open-model-keys-v1', JSON.stringify({ openrouter: ${JSON.stringify(KEY)} }));`;
+  const SETUP = `localStorage.setItem('sb-open-model-hf', ${JSON.stringify(STUB)}); localStorage.setItem('sb-open-model-openrouter', ${JSON.stringify(`${STUB}/api/v1`)}); localStorage.setItem('sb-open-model-keys-v1', JSON.stringify({ openrouter: ${JSON.stringify(KEY)} }));`;
   // (in the page: the picker, a field set as typing sets it, and the dialog's parts)
   const PRE = `const { pickOpenModel, openModels } = await import('/agents/open-models.js');
     const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -292,6 +294,86 @@ try {
     return { savedLine, keys: keys() };
   })()`);
   ok("H3-retyped-url", r3b.keys.includes("sk-fake-saved-C") && r3b.keys.includes("sk-fake-saved-D"), "an endpoint's URL cleared and typed again: its kept key stays, and no other endpoint's is touched", r3b);
+
+  // ---- a key under 8 characters: refused, said plainly, never kept
+  const r1s = await ev(`(async () => { ${PRE}
+    localStorage.setItem('sb-open-model-last-tab', 'endpoint');
+    const p = pickOpenModel(null);
+    await wait(200);
+    set($d('.om-url'), 'http://10.0.0.5/v1'); set($d('.om-model'), 'm5');
+    set($d('.om-key'), 'k3y9Z');
+    $d('.om-use').click();
+    const m = await Promise.race([p, wait(300).then(() => 'open')]);
+    const said = $d('.om-key-bad')?.textContent ?? '';
+    if (m === 'open') [...document.querySelectorAll('.om-dlg .om-foot button')].find((b) => b.textContent === 'Cancel')?.click();
+    return { m, said, keys: keys() };
+  })()`);
+  ok("H1-short-key", r1s.m === "open" && /not a key/i.test(r1s.said) && !r1s.keys.includes("k3y9Z"), "a key under 8 characters: refused with a plain word, never kept", r1s);
+
+  // ---- a short placeholder key for an endpoint on this computer: taken, for this tab only (never remembered)
+  const r1l = await ev(`(async () => { ${PRE}
+    localStorage.setItem('sb-open-model-last-tab', 'endpoint');
+    const p = pickOpenModel(null);
+    await wait(200);
+    set($d('.om-url'), 'http://127.0.0.1:11434/v1'); set($d('.om-model'), 'qwen3:8b');
+    set($d('.om-key'), 'ollama');
+    const rem = $d('.om-key-row input[type=checkbox]'); if (!rem.checked) rem.click();
+    $d('.om-use').click();
+    const m = await Promise.race([p, wait(300).then(() => 'open')]);
+    if (m === 'open') [...document.querySelectorAll('.om-dlg .om-foot button')].find((b) => b.textContent === 'Cancel')?.click();
+    return { m, keys: keys() };
+  })()`);
+  ok("H1-short-key-local", r1l.m?.provider === "endpoint" && !r1l.keys.includes("ollama"), "a short key for an endpoint on this computer: taken, and never written to the browser's storage, even with Remember", r1l);
+
+  // ---- 15: Clear opened for endpoint A, the URL changed to B, then Forget it: A forgotten, B kept
+  const r15 = await ev(`(async () => { ${PRE}
+    localStorage.setItem('sb-open-model-keys-v1', JSON.stringify({ 'http://10.0.0.11/v1': 'sk-fake-saved-A-121212121212', 'http://10.0.0.12/v1': 'sk-fake-saved-B-343434343434' }));
+    localStorage.setItem('sb-open-model-last-tab', 'endpoint');
+    const p = pickOpenModel({ provider: 'endpoint', base: 'http://10.0.0.11/v1', model: 'ma', name: 'ma' });
+    await wait(200);
+    $d('.om-key-clear').click();
+    set($d('.om-url'), 'http://10.0.0.12/v1');
+    $d('.om-key-forget')?.click();
+    const k = keys();
+    [...document.querySelectorAll('.om-dlg .om-foot button')].find((b) => b.textContent === 'Cancel')?.click();
+    await p;
+    return { k };
+  })()`);
+  ok("H15-forget-slot", !r15.k.includes("sk-fake-saved-A") && r15.k.includes("sk-fake-saved-B"), "Forget opened for one endpoint's key, the URL then changed: that key forgotten, the other endpoint's kept", r15);
+
+  // ---- 11 (after a reload): Free only ticked before OpenRouter's list arrives: the chat's paid model is never chosen
+  await open("&ui=next", SETUP);
+  catDelay = 1500;
+  const r11r = await ev(`(async () => { ${PRE}
+    const p = pickOpenModel({ provider: 'openrouter', model: 'open/coder-7b', name: 'Coder 7B' });
+    await wait(100);
+    $d('.om-free-only').click();
+    await wait(2200);
+    const use = !$d('.om-use').disabled;
+    $d('.om-use').click();
+    const m = await Promise.race([p, wait(300).then(() => 'open')]);
+    if (m === 'open') [...document.querySelectorAll('.om-dlg .om-foot button')].find((b) => b.textContent === 'Cancel')?.click();
+    return { use, m };
+  })()`);
+  catDelay = 0;
+  ok("H11-free-before-list", !r11r.use && r11r.m === "open", "Free only ticked before the list arrives: the paid model isn't chosen, Use off, nothing given", r11r);
+
+  // ---- a free model chosen while its licence is looked up: its question stays when the lookup lands
+  const r11b = await ev(`(async () => { ${PRE}
+    localStorage.removeItem('sb-open-model-licences');
+    localStorage.setItem('sb-open-model-last-tab', 'openrouter');
+    const p = pickOpenModel(null);
+    for (let i = 0; i < 100 && !$d('.om-item'); i++) await wait(50);
+    $d('.om-free-only').click();
+    $d('.om-item[data-id="tiny/agent-1b:free"]').click();
+    const asked = !!$d('.om-train');
+    await wait(1200);
+    const still = !!$d('.om-train');
+    [...document.querySelectorAll('.om-dlg .om-foot button')].find((b) => b.textContent === 'Cancel')?.click();
+    await p;
+    return { asked, still };
+  })()`);
+  ok("H11b-licence-pending", r11b.asked && r11b.still, "a free model chosen while its licence is looked up: the question stays after the lookup", r11b);
 
   ok("H-no-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
   console.log(`${checks - fails}/${checks} passed${fails ? "" : ", all passed"}`);
