@@ -1,0 +1,59 @@
+# PROPOSED .github/workflows/host-release.yml (workflow files are applied by the repository's workflow owner; this copy
+# is here for review). It builds the four sagebrush-host executables, signs the release manifest with the release key
+# from the repository secret HOST_RELEASE_KEY (PKCS#8 PEM; the key never enters the repository or a log), and uploads
+# the release folder to the channel's place.
+#   - Run by hand (workflow_dispatch) with a version and a channel: dev or stable.
+#   - The key is written to a 0600 file in the runner's temp folder only for the signing step, and removed after it.
+name: host-release
+on:
+  workflow_dispatch:
+    inputs:
+      version: { description: "the release version, 0.1.N (newer than the channel's published one)", required: true }
+      channel: { description: "dev or stable", required: true, default: dev }
+permissions:
+  contents: read
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    environment: host-release
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.4"
+      - name: check the inputs
+        env: { V: "${{ inputs.version }}", C: "${{ inputs.channel }}" }
+        run: |
+          [[ "$V" =~ ^[0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,15}$ ]] || { echo "not a release version: $V"; exit 1; }
+          [[ "$C" == dev || "$C" == stable ]] || { echo "channel: dev or stable"; exit 1; }
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+        with:
+          version: 11
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .node-version
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - run: bun host/test/test-upgrade.mjs && bun host/test/test-service.mjs
+      - name: build
+        env: { V: "${{ inputs.version }}" }
+        run: bun host/build.ts --version "$V" --out release
+      - name: the channel's published manifest (a release is refused unless newer)
+        env: { C: "${{ inputs.channel }}", BASE: "${{ vars.HOST_RELEASE_BASE }}" }
+        run: curl -fsSL "$BASE/$C/manifest.json" -o release/manifest.json || rm -f release/manifest.json
+      - name: sign the manifest
+        env: { V: "${{ inputs.version }}", HOST_RELEASE_KEY: "${{ secrets.HOST_RELEASE_KEY }}" }
+        run: |
+          umask 077
+          key="$RUNNER_TEMP/release.key"
+          printf '%s\n' "$HOST_RELEASE_KEY" > "$key"
+          trap 'rm -f "$key"' EXIT
+          SB_RELEASE_KEY_FILE="$key" bun host/release/manifest.ts --version "$V" --out release \
+            linux-x64=release/sagebrush-host-linux-x64 linux-arm64=release/sagebrush-host-linux-arm64 \
+            darwin-arm64=release/sagebrush-host-darwin-arm64 darwin-x64=release/sagebrush-host-darwin-x64
+          cp host/install.sh release/install.sh
+      - name: upload
+        env: { C: "${{ inputs.channel }}" }
+        run: |
+          # (the upload itself depends on where the channel is served from: decided with the site's hosting)
+          ls -l release
+          echo "release ready for the $C channel"

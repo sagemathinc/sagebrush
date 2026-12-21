@@ -12,7 +12,12 @@ export const SERVER_SCRIPT = fileURLToPath(new URL("./server.ts", import.meta.ur
 export const ENV_URL = "SB_HOST_URL", ENV_TOKEN = "SB_HOST_TOKEN";
 
 export type ServerCommand = { command: string; args: string[] };
-export const defaultServer = (): ServerCommand => ({ command: process.execPath, args: [SERVER_SCRIPT] });
+/** Run from source: this runtime running server.ts. The packaged sagebrush-host (bun build --compile) has no source
+ *  files beside it: it is its own MCP server, as `sagebrush-host tools-server`. */
+export const defaultServer = (): ServerCommand => {
+  const packaged = Bun.main.startsWith("/$bunfs/") || /^[A-Za-z]:\\~BUN\\/.test(Bun.main);
+  return { command: process.execPath, args: packaged ? ["tools-server"] : [SERVER_SCRIPT] };
+};
 
 /** Claude Code's MCP config for one conversation (it goes in a private file, never on argv). */
 export function claudeMcpConfig(server: ServerCommand, url: string, token: string): string {

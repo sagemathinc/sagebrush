@@ -82,6 +82,19 @@ const { existsSync, openSync, readSync, closeSync } = require("node:fs");
 const bundle = [join(__dirname, "..", "dist", "sagebrush.cjs"), join(__dirname, "pyjs.cjs")].find((f) => existsSync(f));
 const argv = process.argv.slice(2);
 
+// `sagebrush host ...`: the agent host, a program of its own (sagebrush-host: host/ in the repository), found beside
+// this one or on the PATH, and run with the rest of the arguments. As in Python, a file named host in this folder is
+// still a program to run (sagebrush host runs it).
+if (argv[0] === "host" && !existsSync("host")) {
+  const { dirname, delimiter } = require("node:path");
+  const exe = process.platform === "win32" ? "sagebrush-host.exe" : "sagebrush-host";
+  const dirs = [dirname(process.execPath), __dirname, ...(process.env.PATH ?? "").split(delimiter).filter(Boolean)];
+  const found = dirs.map((d) => join(d, exe)).find((f) => existsSync(f));
+  if (!found) refuse("no sagebrush-host here: install the agent host (see https://sagebrush.space/agents/), then run sagebrush host again");
+  const r = require("node:child_process").spawnSync(found, argv.slice(1), { stdio: "inherit" });
+  process.exit(r.status ?? (r.signal ? 128 + (require("node:os").constants.signals[r.signal] ?? 0) : 1));
+}
+
 // The engine's limits (src/limits.ts has the same rules, for the bundle run
 // directly): --limits FILE among the interpreter's own options (taken out of
 // the arguments; after -c, -m, -, a script, a subcommand or --, it is the
