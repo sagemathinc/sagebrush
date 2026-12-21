@@ -14,6 +14,10 @@
   "owner": "number fields",
   "reason": "NumberField of a list (a relative field, a tower): not available yet (Sage has them); the refusal points to the absolute field"
  },
+ "lib/_sage_nf.py :: NumberFieldElement.conjugate :: raise NotImplementedError(\"conjugate requires a quadratic number field\") #0": {
+  "class": "coverage",
+  "owner": "Sage polynomials"
+ },
  "lib/_sage_nf.py :: NumberField_absolute.__call__ :: NotImplementedError: QQ of a real number of more than 16384 bits of precision is not implemented #0": {
   "class": "none",
   "owner": "number fields",

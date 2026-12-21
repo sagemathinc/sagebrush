@@ -154,6 +154,31 @@ def _embedded(B):
     return _number_field(B) and (getattr(B, "_emb", None) is not None or getattr(B, "_cyclotomic_order", None) is not None)
 
 
+def _quadratic_embedding(K, F):
+    """Coefficient map for a QuadraticField with its standard embedding."""
+    if (not _number_field(K) or not K._emb or K._n != 2 or K._f[1]
+            or not is_inexact_field(F)):
+        return None
+    d = -K._f[0]
+    double, complex_field, prec = _info(F)
+    if d < 0 and not complex_field:
+        F = _field(double, True, prec)
+    root = F(d).sqrt()
+    if prec == 53:
+        # The standard embedding at double precision is the midpoint
+        # of the two enclosing floats, rounded to nearest even.
+        import math
+        r = float(abs(root))
+        if math.isfinite(r):
+            delta = _F(r)**2 - abs(d)
+            if delta:
+                s = math.nextafter(r, 0.0 if delta > 0 else math.inf)
+                if math.isfinite(s):
+                    mid = (_F(r) + _F(s))/2
+                    root = F(0, mid) if d < 0 else F(mid)
+    return lambda c: F(c._c[0]) + F(c._c[1])*root
+
+
 def _foreign_class(B):
     """The class Sage names for a polynomial over B (Zmod(n), a finite field or a
     number field without an embedding) in a refusal of p / q; None if not probed."""
@@ -326,6 +351,11 @@ class PolynomialRingInexact:
         sage: CDF['z'], latex(RR['t']), latex(CC['y_2'])
         (Univariate Polynomial Ring in z over Complex Double Field, \\Bold{R}[t], \\Bold{C}[y_{2}])
     """
+
+    def random_element(self, degree=(-1, 2), monic=False, *args, **kwds):
+        """A random polynomial of a given degree or degree range."""
+        from _sage_poly import _random_polynomial
+        return _random_polynomial(self, degree, monic, args, kwds)
 
     def __init__(self, base, name):
         self._base = base
@@ -665,6 +695,13 @@ class PolynomialInexact:
         """
         return self._c[0] if self._c else self._ring._base(0)
 
+    def map_coefficients(self, f, new_base_ring=None):
+        """Apply f to the nonzero coefficients."""
+        from _sage_poly import PolynomialRing
+        R = self._ring if new_base_ring is None else PolynomialRing(new_base_ring, self._ring._name)
+        B = R.base_ring()
+        return R([B(f(c)) if _nonzero(c) else B(0) for c in self._c])
+
     def __getitem__(self, i):
         if isinstance(i, slice):
             from _sage_poly import _polynomial_slice
@@ -982,9 +1019,15 @@ class PolynomialInexact:
         if x is None:
             # (Sage: f(None) is f, a constant or not)
             return self
+        if type(x).__name__ == "MPolynomial":
+            from _sage_poly import _compose_value
+            return _compose_value(self, x)
         f = _foreign(x)
         if f is not None:
-            _refuse_foreign_value(self._ring._base, x, f)
+            embed = None if f[0] else _quadratic_embedding(f[1], self._ring._base)
+            if embed is None:
+                _refuse_foreign_value(self._ring._base, x, f)
+            x = embed(x)
         if type(x).__name__ == "Expression" and not x.is_numeric():
             r = 0
             for i, c in enumerate(self._c):
@@ -1027,7 +1070,12 @@ class PolynomialInexact:
             sage: R.<t> = RR[]
             sage: (t^2 + 1).subs(t=3)
             10.0000000000000
+            sage: (t+1).subs({t:ZZ['x,y'].gen()})
+            x + 1.00000000000000
         """
+        if args and isinstance(args[0], dict):
+            from _sage_poly import _univariate_subs
+            return _univariate_subs(self, args, kwds)
         return self(*args, **kwds)
 
     def derivative(self, *args):

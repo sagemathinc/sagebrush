@@ -393,12 +393,13 @@ class NumberField_absolute(_ParentMethods):
         # same object (_unique) and their elements, ideals and coercions agree
         # (a cyclotomic field, with its canonical embedding, is likewise not
         # NumberField of the cyclotomic polynomial)
-        return (isinstance(other, NumberField_absolute) and other._uf == self._uf and other._name == self._name
+        return (isinstance(other, NumberField_absolute) and other._uf == self._uf and other._var == self._var
+                and other._name == self._name
                 and getattr(other, "_emb", None) == getattr(self, "_emb", None)
                 and getattr(other, "_cyclotomic_order", None) == getattr(self, "_cyclotomic_order", None))
 
     def __hash__(self):
-        return hash((self._uf, self._name, getattr(self, "_emb", None), getattr(self, "_cyclotomic_order", None)))
+        return hash((self._uf, self._var, self._name, getattr(self, "_emb", None), getattr(self, "_cyclotomic_order", None)))
 
     def __contains__(self, x):
         return isinstance(x, NumberFieldElement) and x._K is self
@@ -1536,6 +1537,40 @@ class NumberFieldElement:
         m = self._matrix_rows()
         return _q(_det(m))
 
+    def conjugate(self):
+        """Complex conjugation fixes a totally real field.
+
+        EXAMPLES::
+
+            sage: K.<j> = QuadraticField(-2)
+            sage: (j + 2).conjugate()
+            -j + 2
+            sage: h = QuadraticField(3, 'h').gen()
+            sage: h.conjugate() == h
+            True
+            sage: z = CyclotomicField(5).gen()
+            sage: z.conjugate() * z
+            1
+        """
+        K = self._K
+        if hasattr(K, "_cyclotomic_order"):
+            # Complex conjugation sends a root of unity to its inverse.
+            z = K.gen() ** (K._cyclotomic_order - 1)
+            value = K(0)
+            for c in reversed(self._c):
+                value = value*z + c
+            return value
+        if K.degree() == 2:
+            if K._f[1]**2 > 4*K._f[0]:
+                return self
+        elif K.is_totally_real():
+            return self
+        elif K.signature()[0]:
+            raise ValueError("Complex conjugation is only well-defined for fields contained in CM fields.")
+        else:
+            raise NotImplementedError("conjugate requires a quadratic number field")
+        return self._K(self.trace()) - self
+
     def trace(self):
         """The trace to QQ.
 
@@ -2147,7 +2182,7 @@ _FIELDS = {}
 
 
 def _unique(K):
-    key = (type(K).__name__, K._uf, K._name, repr(getattr(K, "_emb", None)), getattr(K, "_cyclotomic_order", None))
+    key = (type(K).__name__, K._uf, K._var, K._name, repr(getattr(K, "_emb", None)), getattr(K, "_cyclotomic_order", None))
     old = _FIELDS.get(key)
     if old is not None:
         return old

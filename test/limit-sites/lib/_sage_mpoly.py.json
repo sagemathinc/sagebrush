@@ -19,6 +19,14 @@
   "owner": "ideals/varieties",
   "row": "inv-12"
  },
+ "lib/_sage_mpoly.py :: InfinitePolynomialRing :: raise NotImplementedError(\"indexed polynomials require ZZ, QQ, RR or a prime field\") #0": {
+  "class": "coverage",
+  "owner": "Sage polynomials"
+ },
+ "lib/_sage_mpoly.py :: InfinitePolynomialRing :: raise NotImplementedError(\"unknown order for indexed polynomials\") #0": {
+  "class": "coverage",
+  "owner": "Sage polynomials"
+ },
  "lib/_sage_mpoly.py :: MPolynomial.squarefree_decomposition :: raise NotImplementedError(\"squarefree decomposition requires ZZ, QQ or GF(p)\") #0": {
   "class": "coverage",
   "owner": "multivariate polynomials"
@@ -26,6 +34,10 @@
  "lib/_sage_mpoly.py :: MPolynomial.subs :: except NotImplementedError: #0": {
   "class": "none",
   "owner": "multivariate polynomials"
+ },
+ "lib/_sage_mpoly.py :: MPolynomial.subs :: except NotImplementedError: #1": {
+  "class": "none",
+  "owner": "Sage polynomials"
  },
  "lib/_sage_mpoly.py :: MPolynomialIdeal._variety_algebraic :: B = I.normal_basis(_limit=_VARIETY_MAX_POINTS) #0": {
   "class": "2+3",
@@ -112,6 +124,38 @@
   "owner": "ideals/varieties",
   "reason": "The exact point solver requires rational input. Nonreal complex doubles cannot descend to QQ."
  },
+ "lib/_sage_mpoly.py :: MPolynomialRing_.__iter__ :: raise NotImplementedError(\"object does not support iteration\") #0": {
+  "class": "coverage",
+  "owner": "Sage polynomials"
+ },
+ "lib/_sage_mpoly.py :: _IndexedVariable.__getitem__ :: self._ring._max_index = max(i, self._ring._max_index) #0": {
+  "class": "none",
+  "owner": "Sage polynomials"
+ },
+ "lib/_sage_mpoly.py :: _IndexedVariable.__getitem__ :: self._variables[i]._max_index = self._ring._max_index #0": {
+  "class": "none",
+  "owner": "Sage polynomials"
+ },
+ "lib/_sage_mpoly.py :: _InfinitePolynomial.__init__ :: self._max_index = ring._max_index if poly._ring._names else -1 #0": {
+  "class": "none",
+  "owner": "Sage polynomials"
+ },
+ "lib/_sage_mpoly.py :: _InfinitePolynomial.__pow__ :: raise NotImplementedError(\"fractional powers of indexed polynomials\") #0": {
+  "class": "coverage",
+  "owner": "Sage polynomials"
+ },
+ "lib/_sage_mpoly.py :: _InfinitePolynomial.__truediv__ :: raise NotImplementedError(\"division by a nonconstant indexed polynomial\") #0": {
+  "class": "coverage",
+  "owner": "Sage polynomials"
+ },
+ "lib/_sage_mpoly.py :: _InfinitePolynomial.degree :: if int(name.rsplit(\"_\", 1)[1]) > self._max_index: #0": {
+  "class": "none",
+  "owner": "Sage polynomials"
+ },
+ "lib/_sage_mpoly.py :: _InfiniteRing.__init__ :: self._max_index = -1 #0": {
+  "class": "none",
+  "owner": "Sage polynomials"
+ },
  "lib/_sage_mpoly.py :: _admit_conversion :: _MAX_CONVERT_ENTRIES exponent entries (into as many generators or fewer #0": {
   "class": "2",
   "owner": "multivariate polynomials",
@@ -126,6 +170,52 @@
   "class": "2",
   "owner": "multivariate polynomials",
   "row": "inv-11"
+ },
+ "lib/_sage_mpoly.py :: _evaluate :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "Sage polynomials"
+ },
+ "lib/_sage_mpoly.py :: _evaluate :: raise TypeError(\"unsupported operand parent(s) for *: '%s' and '%s'\" % (B, A)) #0": {
+  "class": "none",
+  "owner": "Sage polynomials"
+ },
+ "lib/_sage_mpoly.py :: _evaluation_point :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "Sage polynomials"
+ },
+ "lib/_sage_mpoly.py :: _evaluation_point :: raise TypeError(\"unsupported operand parent(s) for *: '%s' and '%s'\" % (B, x.parent())) #0": {
+  "class": "none",
+  "owner": "Sage polynomials"
+ },
+ "lib/_sage_mpoly.py :: _lift :: import _limits #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "poly.work"
+   }
+  },
+  "owner": "Sage polynomials",
+  "reason": "The ideal basis and its reductions share one configured polynomial work allowance."
+ },
+ "lib/_sage_mpoly.py :: _lift :: remaining = _limits.finalize()[\"poly.work\"] #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "poly.work"
+   }
+  },
+  "owner": "Sage polynomials",
+  "reason": "The ideal basis and its reductions share one configured polynomial work allowance."
+ },
+ "lib/_sage_mpoly.py :: _lift.charge :: raise NotImplementedError(\"polynomial ideal reduction exceeds poly.work\") #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "poly.work"
+   }
+  },
+  "owner": "Sage polynomials",
+  "reason": "The ideal basis and its reductions share one configured polynomial work allowance."
  },
  "lib/_sage_mpoly.py :: _prime_gcd_lcm :: if \"too large to pack\" not in str(e): #0": {
   "class": "none",
