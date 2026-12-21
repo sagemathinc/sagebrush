@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { Checker } from "../src/checks/checks.ts";
 import { startHost, underWork } from "../src/main.ts";
 import { WakeBudget } from "../src/watches/budget.ts";
-import { BACKSTOP, openWatches, validateSpec } from "../src/watches/watches.ts";
+import { BACKSTOP, openWatches, sameFile, validateSpec } from "../src/watches/watches.ts";
 import { newDevice, pairedClient } from "./client.mjs";
 import { check, tempHome, until } from "./kit.mjs";
 
@@ -51,6 +51,8 @@ try {
   const d = v({ kind: "pr", repo: "a/b", number: 3 });
   ok(d.ok && d.spec.events.join() === "head,checks,closed" && d.until === t + 7 * 86_400_000, "pr's defaults: head, checks, closed; 7 days");
   ok(v({ kind: "time", in_minutes: 5, until_hours: 9999 }).ok && v({ kind: "pr", repo: "a/b", number: 3, until_hours: 9999 }).until === t + 30 * 86_400_000, "until_hours: at most 30 days");
+
+  ok(sameFile({ dev: 1, ino: 7 }, { dev: 1, ino: 7 }) && !sameFile({ dev: 1, ino: 7 }, { dev: 2, ino: 7 }) && !sameFile({ dev: 1, ino: 7 }, { dev: 1, ino: 8 }), "one file: the same inode on the same device (an inode alone can repeat across file systems)");
 
   // ---- a PR, through the shared checker
   {
@@ -253,6 +255,7 @@ try {
     ok(list.items.length === 1 && list.items[0].source === "watch" && list.items[0].conversation === id && list.paused === false && list.budget.limit === 75, "sensor.list: one overview of what can wake the agents, with the budget (50 + 25 for one conversation)", list);
     ok((await client.call("sensor.pause", { paused: true })).result.paused === true && (await client.call("sensor.list", {})).result.items[0].state === "paused", "sensor.pause: the person's pause");
     ok((await client.call("sensor.budget", { daily: 0 })).error?.code === -32602 && (await client.call("sensor.budget", { daily: 7 })).result.budget.limit === 7, "sensor.budget: the person's number (a bad one refused)");
+    ok(H.tools.using("gh").includes("watch") && H.tools.using("gh").includes("memory_read") && !H.tools.using("gh").includes("unwatch"), "the tools that read through the host's GitHub sign-in are tagged (an open model's list can leave them out)", H.tools.using("gh"));
     const wid = list.items[0].id;
     ok((await client.call("sensor.end", { id: wid })).result.ended === true && (await client.call("sensor.end", { id: "../x" })).error?.code === -32602, "sensor.end: the person ends any watch; a bad id refused");
     // (a wake delivered as the host's message, waiting for the next turn if one runs)

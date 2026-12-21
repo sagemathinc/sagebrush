@@ -32,6 +32,8 @@ export function registerWatchTools(t: ToolTable, ws: Watches) {
       additionalProperties: false,
     },
     handler: (chat, a) => { const r = ws.add(chat, a); return r.ok ? r.text : `Not watching: ${r.why}`; },
+    // (pr and repo watches read through the host's GitHub sign-in)
+    uses: ["gh"],
   });
   t.register({
     name: "unwatch",

@@ -104,6 +104,9 @@ function regexOf(s: unknown): { ok: true; re?: { test(x: string): boolean } } | 
 const testRe = (src: unknown, line: string) => { const r = regexOf(src); return !r.ok || !r.re || r.re.test(line.slice(0, 2000)); };
 const utc = (t: number) => new Date(t).toISOString().slice(0, 16).replace("T", " ") + " UTC";
 
+/** Two stats are one file: the same inode on the same device (an inode alone can repeat across file systems). */
+export const sameFile = (a: { dev: number | bigint; ino: number | bigint }, b: { dev: number | bigint; ino: number | bigint }) => a.dev === b.dev && a.ino === b.ino;
+
 /** A watch's spec as an agent gives it, checked and reduced to its known fields; or why not. */
 export function validateSpec(spec: unknown, now: number): { ok: true; kind: WatchKind; spec: Record<string, any>; until: number | null; seen?: Record<string, any> } | { ok: false; why: string } {
   if (!isObj(spec)) return { ok: false, why: "a watch is an object: {kind, ...}" };
@@ -408,7 +411,7 @@ export function openWatches(o: WatchesOptions) {
       //  names, inside the host's folders; a path swapped in between is refused, not read)
       fd = openSync(abs, constants.O_RDONLY | constants.O_NOFOLLOW);
       const fst = fstatSync(fd);
-      if (!fst.isFile() || o.hostPath(w.spec.path) !== abs || statSync(abs).ino !== fst.ino) { checks.set(w.id, { at: now(), ok: false, error: "not a plain file in this host's folders" }); return; }
+      if (!fst.isFile() || o.hostPath(w.spec.path) !== abs || !sameFile(statSync(abs), fst)) { checks.set(w.id, { at: now(), ok: false, error: "not a plain file in this host's folders" }); return; }
       const size = fst.size, s = (w.seen ??= {});
       if (s.offset === undefined) { s.offset = size; saveSoon(); checks.set(w.id, { at: now(), ok: true }); return; }
       if (size < s.offset) s.offset = 0; // (rotated or cut: read it from the start)
