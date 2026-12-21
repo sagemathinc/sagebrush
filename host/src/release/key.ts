@@ -32,11 +32,13 @@ declare const SB_ACTIVE_KEY: string | undefined;
 declare const SB_RECOVERY_KEY: string | undefined;
 declare const SB_CHANNEL: string | undefined;
 const def = (v: string | undefined) => (typeof v === "string" && v ? v : "");
-/** The keys built into this host ("" if none: a source run, which never upgrades itself). */
-export const builtInKeys = (): { active: string; recovery: string } => ({
-  active: def(typeof SB_ACTIVE_KEY === "string" ? SB_ACTIVE_KEY : undefined) || PRODUCTION.active,
-  recovery: def(typeof SB_RECOVERY_KEY === "string" ? SB_RECOVERY_KEY : undefined) || PRODUCTION.recovery,
-});
+/** The keys built into this host. A build defines both (SB_ACTIVE_KEY, SB_RECOVERY_KEY), and exactly what it
+ *  defined is used: an explicitly empty recovery key (a developer's `--keys ACTIVE,`) stays empty, so such a host
+ *  trusts no key statement, never the production recovery key. Only a source run (nothing defined) has PRODUCTION's. */
+export const builtInKeys = (): { active: string; recovery: string } =>
+  typeof SB_ACTIVE_KEY === "string"
+    ? { active: SB_ACTIVE_KEY, recovery: typeof SB_RECOVERY_KEY === "string" ? SB_RECOVERY_KEY : "" }
+    : { active: PRODUCTION.active, recovery: PRODUCTION.recovery };
 /** The release channel this host follows. */
 export const builtInChannel = (): Channel => {
   const c = def(typeof SB_CHANNEL === "string" ? SB_CHANNEL : undefined);

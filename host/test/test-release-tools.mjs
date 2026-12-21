@@ -57,6 +57,22 @@ const { publicKeyOf } = await import("../src/release/upgrade.ts");
 ok(verify(null, Buffer.from(filled), publicKeyOf(A.raw), Buffer.from(readFileSync(join(dir, "install.sh.sig"), "utf8").trim(), "base64")) && readFileSync(join(dir, "install.sh.sha256"), "utf8").startsWith((await import("node:crypto")).createHash("sha256").update(filled).digest("hex")), "the release's install.sh is signed too, with its sha256 beside it, for checking by hand");
 ok(r.code === 0 && verifyManifest(bytes, sig, A.raw, "0.1.3", { channel: "stable" }).ok, "sign.sh signs the manifest, and the host accepts it", r.out);
 ok(!r.out.includes("PRIVATE") && !r.out.includes(A.pem.split("\n")[1]), "the signer never prints the key");
+
+{
+  // (the production keys themselves pass the release build's own check)
+  const { PRODUCTION, releaseKeysProblem: problem } = await import("../src/release/key.ts");
+  ok(problem(PRODUCTION) === null, "the production keys pass releaseKeysProblem (set, Ed25519, not the prototype's, distinct)", problem(PRODUCTION));
+  // (a COMPILED build with an explicitly empty recovery key (a developer's --keys ACTIVE,) keeps it empty: it never
+  //  falls back to PRODUCTION.recovery, so it trusts no key statement)
+  const { mkdtempSync: mk, writeFileSync: wf } = await import("node:fs");
+  const { tmpdir: td } = await import("node:os");
+  const d = mk(join(td(), "sb-keys-")), entry = join(d, "entry.ts"), out = join(d, "out.js");
+  wf(entry, `import { builtInKeys } from ${JSON.stringify(new URL("../src/release/key.ts", import.meta.url).pathname)};\nconsole.log(JSON.stringify(builtInKeys()));\n`);
+  const build = (rec) => { const b = Bun.spawnSync(["bun", "build", entry, "--outfile", out, "--target", "bun", "--define", `SB_ACTIVE_KEY=${JSON.stringify(A.raw)}`, "--define", `SB_RECOVERY_KEY=${JSON.stringify(rec)}`], { stdout: "pipe", stderr: "pipe" }); if (b.exitCode) throw new Error(b.stderr.toString()); return JSON.parse(Bun.spawnSync(["bun", out], { stdout: "pipe" }).stdout.toString()); };
+  const empty = build(""), both = build(R.raw);
+  ok(empty.active === A.raw && empty.recovery === "" && empty.recovery !== PRODUCTION.recovery, "a compiled build given --keys ACTIVE, keeps an EMPTY recovery key (never the production one)", empty);
+  ok(both.active === A.raw && both.recovery === R.raw, "a compiled build given both keys has exactly them", both);
+}
 {
   // (SB_EXPECT_PUB: the workflow passes key.ts's PRODUCTION active key; a key file whose public half differs is refused)
   const good = sign(["manifest", dir], keyFile, A.raw), bad = sign(["manifest", dir], keyFile, R.raw);
