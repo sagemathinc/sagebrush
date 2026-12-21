@@ -6,6 +6,7 @@
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { Place } from "../src/files/place.ts";
+import { link as linkAddress } from "../src/address.ts";
 import { registerFileTools } from "../src/tools/file-tools.ts";
 import { ToolTable } from "../src/tools/table.ts";
 import { check, tempHome } from "./kit.mjs";
@@ -92,6 +93,24 @@ ok(r14.text.length < 64_000 && m14 && next14 && Number(next14[1]) === Number(m14
 writeFileSync(join(home, "p", "huge.txt"), "a".repeat(8 << 20) + "\nlast\n");
 const r15 = await call("read", { path: "lite:~/p/huge.txt", offset: 2 });
 ok(/     2\tlast/.test(r15.text) && /of 2\)/.test(r15.text), "line 2 after an 8 MiB first line: read", r15.text.slice(0, 200));
+// (round 2) an exact edit keeps a UTF-8 byte order mark
+writeFileSync(join(home, "p", "bom.txt"), Buffer.from([0xef, 0xbb, 0xbf, 0x61, 0x62, 0x63, 0x0a]));
+const rbom = /revision (sha256:[0-9a-f]{16})/.exec((await call("read", { path: "lite:~/p/bom.txt" })).text)?.[1];
+const ebom = await call("edit", { path: "lite:~/p/bom.txt", old_string: "abc", new_string: "def", expected_revision: rbom });
+ok(!ebom.isError && Buffer.compare(readFileSync(join(home, "p", "bom.txt")), Buffer.from([0xef, 0xbb, 0xbf, 0x64, 0x65, 0x66, 0x0a])) === 0, "edit of a file with a byte order mark: the mark kept, only the text named changed", { text: ebom.text, bytes: readFileSync(join(home, "p", "bom.txt")) });
+// (round 2) a long address (13 folders of 80 three-byte characters, a name read back only as its link): the answer
+//           under the cap, with where to go on and the revision
+const deep = join(home, ...Array.from({ length: 13 }, () => "漢".repeat(80)));
+mkdirSync(deep, { recursive: true });
+writeFileSync(join(deep, "note:1"), Array.from({ length: 1000 }, (_, i) => `${String(i + 1).padStart(4, "0")} ${"y".repeat(75)}`).join("\n") + "\n");
+const deepAddr = linkAddress({ place: "lite", path: join(deep, "note:1") }, home);
+const rdeep = await call("read", { path: deepAddr });
+const mdeep = /lines 1-(\d+) of 1000/.exec(rdeep.text), ndeep = /read with offset (\d+)/.exec(rdeep.text);
+ok(!rdeep.isError && rdeep.text.length <= 64_000 && mdeep && ndeep && Number(ndeep[1]) === Number(mdeep[1]) + 1 && /revision sha256:/.test(rdeep.text) && !/\[cut/.test(rdeep.text), "a read by a long encoded address: under the cap, where to go on, and the revision", { len: rdeep.text.length, addr: deepAddr.length, m: mdeep?.[0], n: ndeep?.[0], err: rdeep.isError && rdeep.text.slice(0, 200) });
+// (round 2) a long line cut never in the middle of a character
+writeFileSync(join(home, "p", "emoji.txt"), "a".repeat(1999) + "😀hi\n");
+const remo = await call("read", { path: "lite:~/p/emoji.txt" });
+ok(!/[\ud800-\udbff](?![\udc00-\udfff])/.test(remo.text) && /the line goes on/.test(remo.text), "a long line cut at 2,000: never half a character", remo.text.slice(1990, 2060));
 // (an absolute address outside home)
 const outside = join(root, "outside.txt"); writeFileSync(outside, "outside\n");
 ok(/outside/.test((await call("read", { path: `lite:${outside}` })).text), "an absolute address outside home reads that file");

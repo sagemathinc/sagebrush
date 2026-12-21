@@ -24,9 +24,10 @@
 // agents out of the host's folder.
 import { closeSync, copyFileSync, existsSync, rmdirSync, fstatSync, linkSync, lstatSync, mkdirSync, openSync, opendirSync, readFileSync, readSync, readdirSync, readlinkSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync, chmodSync, constants as FS, type Stats } from "node:fs";
 import { cp, lstat, readdir } from "node:fs/promises";
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { basename, dirname, join } from "node:path";
 import { normPath } from "../address.ts";
+import { renameNoReplace } from "./noreplace.ts";
 
 export type Reason = "not_found" | "exists" | "conflict" | "not_a_folder" | "is_a_folder" | "not_empty" | "denied" | "too_large" | "refused";
 /** A file operation refused or failed, plainly: `reason` for a client to act on, the message for a person. */
@@ -39,6 +40,8 @@ export type TrashItem = { id: string; path: string; time: number; kind: Kind; si
 export const LIST_MAX = 5000, PAGE_DEFAULT = 500, PAGE_NAMES_MAX = 200_000, READ_MAX = 16 << 20, WRITE_MAX = 64 << 20, SEARCH_MAX = 200, SEARCH_DEPTH = 8, SEARCH_FOLDERS_MAX = 20_000;
 export const COPY_ENTRIES_MAX = 50_000, COPY_BYTES_MAX = 4 * 1024 ** 3, COUNT_ENTRIES_MAX = 20_000;
 const KEEP_MS = 5 * 60_000, KEEP_MAX = 16;
+/** A guarded write compares the version it replaces by its bytes' digest up to this size (by its stat above it). */
+export const DIGEST_MAX = 256 << 20;
 const SKIP = new Set(["node_modules", ".git"]);
 const NO_HARD_LINKS = ["EPERM", "ENOTSUP", "EOPNOTSUPP", "EMLINK", "ENOSYS"];
 
@@ -349,7 +352,7 @@ export class Place {
         catch (x: any) { if (x?.code === "EEXIST") return false; try { unlinkSync(abs); } catch {} throw x; }
       }
     };
-    let held: string | null = null;
+    let held: string | null = null, placed: Stats | null = null;
     try {
       writeFileSync(tmp, data, { flag: "wx", mode: cur ? cur.mode & 0o7777 : 0o666 });
       if (cur) { try { chmodSync(tmp, cur.mode & 0o7777); } catch {} }
@@ -357,31 +360,45 @@ export class Place {
         if (!place()) throw new FsError(`${abs} already exists`, "exists");
         unlinkSync(tmp);
       } else if (typeof o.etag === "string") {
-        // (only over the version read: the file now is taken aside in one step, so what's compared is exactly what is
-        //  replaced; a newer one is put back. Then the new bytes go in without replacing anything that appeared
+        // (only over the version read: the file now is taken aside in one step, so what's replaced is exactly what was
+        //  compared; a newer one is put back. Then the new bytes go in without replacing anything that appeared
         //  meanwhile: a write after ours wins, and ours says conflict. For that moment the name is absent)
-        // (the version is checked just before it's taken aside, then the one taken aside must be that same file,
-        //  unchanged: a rename moves its change time, so it's compared by inode, size and modification time)
+        // (the version: checked by its etag (inode, size, both times) just before it's taken aside, and its bytes'
+        //  digest taken between two such checks. Taking it aside moves its change time, so the file taken aside is
+        //  compared by inode, size, modification time and that digest: a change in place in between, even one that
+        //  puts the modification time back, is never replaced)
         this.race("write:before-capture");
-        let pre: Stats | null = null; try { pre = statSync(abs); } catch {}
-        if (!pre || etagOf(pre) !== o.etag) { try { unlinkSync(tmp); } catch {} return { conflict: true, etag: pre ? etagOf(pre) : null }; }
+        const v = versionOf(abs, o.etag);
+        if (!v.ok) { try { unlinkSync(tmp); } catch {} return { conflict: true, etag: v.etag }; }
+        const pre = v.st;
         this.race("write:checked");
         held = scratchName(parent, "held");
         try { renameSync(abs, held); } catch (e: any) { held = null; if (e?.code === "ENOENT") { try { unlinkSync(tmp); } catch {} return { conflict: true, etag: null }; } throw e; }
-        const h = lstatSync(held);
-        if (h.ino !== pre.ino || h.dev !== pre.dev || h.size !== pre.size || h.mtimeMs !== pre.mtimeMs) {
-          putBack(held, abs); held = null;
+        const conflict = (): { conflict: true; etag: string | null } => {
+          putBack(held!, abs); held = null;
           let now: string | null = null; try { now = etagOf(statSync(abs)); } catch {}
           try { unlinkSync(tmp); } catch {}
           return { conflict: true, etag: now };
-        }
+        };
+        const h = lstatSync(held);
+        if (h.ino !== pre.ino || h.dev !== pre.dev || h.size !== pre.size || h.mtimeMs !== pre.mtimeMs) return conflict();
+        // (from here the version taken aside must stay as it was taken (its size and both times, its digest): a write
+        //  to it through a descriptor opened earlier is never lost; ours is taken back and it's put back)
+        const unchanged = () => { const n = lstatSync(held!); return n.ino === h.ino && n.size === h.size && n.mtimeMs === h.mtimeMs && n.ctimeMs === h.ctimeMs && (v.digest === null || digestOf(held!, n.size) === v.digest); };
+        if (!unchanged()) return conflict();
         this.race("write:after-capture");
         if (!place()) {
           let now: string | null = null; try { now = etagOf(statSync(abs)); } catch {}
           try { unlinkSync(tmp); } catch {}
-          try { unlinkSync(held); } catch {} held = null;
+          // (a newer file there: ours not written; the version taken aside dropped, unless it changed meanwhile, then
+          //  kept beside the newer one)
+          if (unchanged()) { try { unlinkSync(held); } catch {} } else putBack(held, abs);
+          held = null;
           return { conflict: true, etag: now };
         }
+        try { placed = lstatSync(abs); } catch {}
+        this.race("write:placed");
+        if (!unchanged()) { takeBack(abs, placed); placed = null; return conflict(); }
         unlinkSync(tmp);
         try { unlinkSync(held); } catch {} held = null;
       } else {
@@ -390,7 +407,8 @@ export class Place {
       }
     } catch (e: any) {
       try { unlinkSync(tmp); } catch {}
-      if (held) { try { putBack(held, abs); } catch {} }
+      // (an unexpected failure with the version taken aside: ours taken back if it went in, and it put back)
+      if (held) { takeBack(abs, placed); try { putBack(held, abs); } catch {} }
       if (e instanceof FsError) throw e;
       if (e?.code === "EEXIST") throw new FsError(`${abs} already exists`, "exists");
       throw fsError(e);
@@ -428,6 +446,18 @@ export class Place {
     if (this.roots().some((d) => under(d, rf) || under(d, from))) throw new FsError(`not ${from}: this host's own folder is inside it`, "refused");
     this.refuseTaken(to); this.refuseInside(from, to);
     if (!existsSync(dirname(to))) throw new FsError(`no folder ${dirname(to)}`, "not_found");
+    // (a link is copied as a link, its text byte for byte (dangling or not), never as what it leads to)
+    let lf: Stats; try { lf = lstatSync(from); } catch (e) { throw fsError(e); }
+    if (lf.isSymbolicLink()) {
+      const part = scratchName(dirname(to), "part");
+      try {
+        symlinkSync(readlinkSync(from, { encoding: "buffer" }), part);
+        this.reach(to, true); this.reach(dirname(to));
+        this.race("copy:before-place");
+        moveNoReplace(part, to, this.race);
+      } catch (e) { try { if (exists(part)) unlinkSync(part); } catch {} throw fsError(e); }
+      return { from, to, files: 1, dirs: 0, bytes: 0 };
+    }
     // (what's copied is the real path checked, by identity: if that path is something else by the end (a folder
     //  swapped meanwhile), the copy is removed and refused. Inside it, links are copied as links, never followed)
     const id0 = lstatSync(rf);
@@ -455,8 +485,12 @@ export class Place {
     try { mkdirSync(join(this.trashDir, ".meta"), { recursive: true, mode: 0o700 }); } catch (e) { throw fsError(e); }
     if (l.dev !== statSync(this.trashDir).dev) throw new FsError(`${abs} is on another disk than this host's Trash: it isn't trashed (move it to the same disk first, or remove it yourself)`, "refused");
     const size = l.isDirectory() ? await countAsync(abs, { entries: COUNT_ENTRIES_MAX, bytes: Infinity }).then((c) => (c.over ? -1 : c.bytes)) : l.size;
-    // (checked again after the count, in the same step as the move)
+    this.race("trash:counted");
+    // (checked again after the count, in the same step as the move: the same entry still (by its identity), so
+    //  something put at its name meanwhile is never trashed in its place)
     this.movable(abs);
+    let l2: Stats | null = null; try { l2 = lstatSync(abs); } catch {}
+    if (!l2 || l2.ino !== l.ino || l2.dev !== l.dev || kindOf(l2) !== kindOf(l)) throw new FsError(`${abs} was moved or replaced while it was being trashed; nothing was trashed`, "conflict");
     const base = bytesCut(basename(abs).replace(/[\u0000-\u001f]/g, ""), 150) || "item";
     let id = `${Date.now()}-${base}`;
     for (let i = 2; exists(join(this.trashDir, id)) || exists(join(this.trashDir, ".meta", id + ".json")); i++) id = `${Date.now()}-${i}-${base}`;
@@ -465,7 +499,7 @@ export class Place {
     const meta = join(this.trashDir, ".meta", id + ".json"), tmp = `${meta}.${process.pid}.part`;
     writeFileSync(tmp, JSON.stringify(item), { mode: 0o600 });
     renameSync(tmp, meta);
-    try { moveNoReplace(abs, join(this.trashDir, id), this.race); } catch (e) { try { unlinkSync(meta); } catch {} throw fsError(e); }
+    try { moveNoReplace(abs, join(this.trashDir, id), this.race, { dev: l.dev, ino: l.ino }); } catch (e) { try { unlinkSync(meta); } catch {} throw fsError(e); }
     return item;
   }
   trashList(): TrashItem[] {
@@ -566,25 +600,77 @@ function putBack(held: string, name: string) {
   for (let i = 1; i < 1000; i++) { const tail = ` (kept${i > 1 ? " " + i : ""})${m[2] ?? ""}`; if (tryAt(join(dirname(name), bytesCut(m[1], 255 - Buffer.byteLength(tail)) + tail))) return; }
 }
 
+/** The file at `abs` removed if it's still `placed` (ours, by its identity): never another's. */
+function takeBack(abs: string, placed: Stats | null) {
+  if (!placed) return;
+  try { const n = lstatSync(abs); if (n.ino === placed.ino && n.dev === placed.dev) unlinkSync(abs); } catch {}
+}
+/** A file's bytes' digest (SHA-256), read through `path` (or null over DIGEST_MAX bytes, or unreadable). */
+function digestOf(path: string, size: number): string | null {
+  if (size > DIGEST_MAX) return null;
+  let fd: number; try { fd = openSync(path, FS.O_RDONLY | (FS.O_NONBLOCK ?? 0)); } catch { return null; }
+  try { return digestFd(fd); } catch { return null; } finally { try { closeSync(fd); } catch {} }
+}
+function digestFd(fd: number): string {
+  const h = createHash("sha256"), buf = Buffer.alloc(1 << 20);
+  for (let off = 0; ; ) { const k = readSync(fd, buf, 0, buf.length, off); if (!k) break; h.update(buf.subarray(0, k)); off += k; }
+  return h.digest("hex");
+}
+/** The version at `abs` if it's `etag`: its stat and its bytes' digest, taken between two checks of the etag (so the
+ *  digest is that version's), or null where it can't be read (over DIGEST_MAX bytes, or not readable). */
+function versionOf(abs: string, etag: string): { ok: true; st: Stats; digest: string | null } | { ok: false; etag: string | null } {
+  let st: Stats; try { st = statSync(abs); } catch { return { ok: false, etag: null }; }
+  if (etagOf(st) !== etag) return { ok: false, etag: etagOf(st) };
+  if (st.size > DIGEST_MAX) return { ok: true, st, digest: null };
+  let fd: number; try { fd = openSync(abs, FS.O_RDONLY | (FS.O_NONBLOCK ?? 0)); } catch { return { ok: true, st, digest: null }; }
+  try {
+    const a = fstatSync(fd);
+    if (a.ino !== st.ino || a.dev !== st.dev || etagOf(a) !== etag) return { ok: false, etag: etagOf(a) };
+    const digest = digestFd(fd);
+    const b = fstatSync(fd);
+    if (etagOf(b) !== etag) return { ok: false, etag: etagOf(b) };
+    return { ok: true, st, digest };
+  } catch { return { ok: true, st, digest: null }; } finally { try { closeSync(fd); } catch {} }
+}
+
 /** A move on one disk that never replaces anything, and never loses a change made while it runs:
+ *  - where the system has it (renameNoReplace), in one step that fails if the new name is taken;
  *  - a file or a link: first taken aside under a private name in its own folder (one atomic step: exactly that
- *    version is moved, and a save made to the old name afterwards is a new file there, untouched); then a hard link at
- *    the new name (a link: made again with the same text), which fails if the name is taken, however late; then the
- *    private name removed. If the new name can't be made, it's put back (never over a newer save);
- *  - a folder: the new name reserved first by making it (fails if it's taken), then the folder renamed onto that empty
- *    reservation (a rename never replaces a folder that isn't empty).
- *  Across disks it's refused (EXDEV): nothing is copied, nothing removed. */
-export function moveNoReplace(from: string, to: string, race: Race = () => {}) {
+ *    version is moved, and a save made to the old name afterwards is a new file there, untouched); then put at the new
+ *    name without replacing anything (that one step, or a hard link, or for a link the same link made again, its text
+ *    byte for byte), which fails if the name is taken, however late; then the private name removed. If the new name
+ *    can't be made, or anything else fails, it's put back (never over a newer save);
+ *  - a folder: in one step; else the new name reserved first by making it (fails if it's taken), then, if the
+ *    reservation is still the one made and empty, the folder renamed onto it (a rename never replaces a folder that
+ *    isn't empty); on any failure the reservation is removed, if it's still ours.
+ *  `expect`: the identity what's at `from` must have (what was checked); something else there is a conflict.
+ *  Across disks it's refused (EXDEV), a link too: nothing is copied, nothing removed. */
+export function moveNoReplace(from: string, to: string, race: Race = () => {}, expect?: { dev: number; ino: number }) {
   let l: Stats; try { l = lstatSync(from); } catch (e) { throw fsError(e); }
   const taken = () => new FsError(`${to} already exists; nothing is overwritten`, "exists");
   const otherDisk = () => new FsError(`${to} is on another disk than ${from}: copy it, then trash the original`, "refused");
+  const changed = () => new FsError(`${from} was replaced while it was being moved; nothing was moved`, "conflict");
+  const isSelf = (st: Stats, id: { dev: number; ino: number }) => st.dev === id.dev && st.ino === id.ino;
+  if (expect && !isSelf(l, expect)) throw changed();
+  let toDev: number; try { toDev = statSync(dirname(to)).dev; } catch (e) { throw fsError(e); }
+  if (toDev !== l.dev) throw otherDisk();
   if (l.isDirectory()) {
     race("move:before-reserve");
+    try { if (renameNoReplace(from, to)) return; }
+    catch (e: any) { if (e?.code === "EEXIST" || e?.code === "ENOTEMPTY") throw taken(); if (e?.code === "EXDEV") throw otherDisk(); throw fsError(e); }
     try { mkdirSync(to, { mode: 0o700 }); } catch (e: any) { if (e?.code === "EEXIST") throw taken(); throw fsError(e); }
-    race("move:reserved");
-    try { renameSync(from, to); }
-    catch (e: any) {
-      try { rmdirSync(to); } catch {}
+    let r: Stats | null = null;
+    try {
+      r = lstatSync(to);
+      race("move:reserved");
+      // (the reservation still the one made, and empty: another folder put in its place is never replaced)
+      const now = lstatSync(to);
+      if (!isSelf(now, r) || !now.isDirectory() || readdirSync(to).length) { r = null; throw taken(); }
+      if (!isSelf(lstatSync(from), l)) throw changed();
+      renameSync(from, to);
+    } catch (e: any) {
+      try { if (r && isSelf(lstatSync(to), r)) rmdirSync(to); } catch {}
+      if (e instanceof FsError) throw e;
       if (e?.code === "EXDEV") throw otherDisk();
       if (e?.code === "ENOTEMPTY" || e?.code === "EEXIST") throw taken();
       throw fsError(e);
@@ -593,23 +679,27 @@ export function moveNoReplace(from: string, to: string, race: Race = () => {}) {
   }
   const held = scratchName(dirname(from), "moving");
   try { renameSync(from, held); } catch (e) { throw fsError(e); }
-  race("move:captured");
   try {
-    if (l.isSymbolicLink()) symlinkSync(readlinkSync(held), to);
-    else {
-      try { linkSync(held, to); }
-      catch (e: any) {
-        if (!NO_HARD_LINKS.includes(e?.code)) throw e;
-        // (no hard links here: an exclusive copy on the same disk; a failed copy leaves nothing at the new name)
-        if (statSync(dirname(to)).dev !== l.dev) throw Object.assign(new Error("EXDEV"), { code: "EXDEV" });
-        try { copyFileSync(held, to, FS.COPYFILE_EXCL); } catch (x: any) { if (x?.code !== "EEXIST") { try { unlinkSync(to); } catch {} } throw x; }
+    race("move:captured");
+    // (what was taken aside must be what was checked)
+    if (!isSelf(lstatSync(held), l)) throw changed();
+    if (!renameNoReplace(held, to)) {
+      if (l.isSymbolicLink()) symlinkSync(readlinkSync(held, { encoding: "buffer" }), to);
+      else {
+        try { linkSync(held, to); }
+        catch (e: any) {
+          if (!NO_HARD_LINKS.includes(e?.code)) throw e;
+          // (no hard links here: an exclusive copy on the same disk; a failed copy leaves nothing at the new name)
+          try { copyFileSync(held, to, FS.COPYFILE_EXCL); } catch (x: any) { if (x?.code !== "EEXIST") { try { unlinkSync(to); } catch {} } throw x; }
+        }
       }
+      try { unlinkSync(held); } catch {}
     }
   } catch (e: any) {
-    try { putBack(held, from); } catch {}
+    try { if (exists(held)) putBack(held, from); } catch {}
+    if (e instanceof FsError) throw e;
     if (e?.code === "EEXIST") throw taken();
     if (e?.code === "EXDEV") throw otherDisk();
     throw fsError(e);
   }
-  try { unlinkSync(held); } catch {}
 }

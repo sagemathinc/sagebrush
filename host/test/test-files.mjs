@@ -3,11 +3,12 @@
 // the Trash, paged listings in the tree's order, and folder watches.
 //   bun host/test/test-files.mjs
 // ci: checks.1 order=58 runner=bun
-import { closeSync, existsSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, readlinkSync, renameSync, rmSync, statSync, symlinkSync, unlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, readlinkSync, renameSync, rmSync, statSync, symlinkSync, unlinkSync, utimesSync, writeFileSync, writeSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
 import { absOf, FsError, fsError, moveNoReplace, natCmp, Place } from "../src/files/place.ts";
 import { FolderWatches, WatchHub, WATCH_MAX } from "../src/files/watch.ts";
+import { withoutRenameNoReplace } from "../src/files/noreplace.ts";
 import { check, tempHome, until } from "./kit.mjs";
 
 const { ok, done } = check("files");
@@ -140,6 +141,9 @@ if (other && statSync(other).dev !== statSync(home).dev) {
   for (let i = 0; i < 20; i++) writeFileSync(join(far, `f${i}`), String(i));
   ok(await areason(() => P.trash(far)) === "refused" && readdirSync(far).length === 20 && !P.trashList().some((x) => x.path === far), "a folder on another disk than the Trash: refused, all its files where they were, no hidden copy", readdirSync(far).length);
   ok(reason(() => P.rename(far, join(home, "moved-here"))) === "refused" && readdirSync(far).length === 20 && !existsSync(join(home, "moved-here")), "a move across disks: refused, nothing copied, nothing removed");
+  // (a link moved to another disk: refused, the link kept (a link could be made anywhere; a move never crosses disks))
+  mkdirSync(join(home, "xd")); symlinkSync("../proj", join(home, "xd", "rel-link"));
+  ok(reason(() => P.rename(join(home, "xd", "rel-link"), join(far, "rel-link"))) === "refused" && readlinkSync(join(home, "xd", "rel-link")) === "../proj" && !existsSync(join(far, "rel-link")) && !readdirSync(join(home, "xd")).some((n) => n.startsWith(".sb-")), "a link moved to another disk: refused, the link kept, nothing made there");
   rmSync(other, { recursive: true, force: true });
 }
 // (the host's folder configured through a link: moving the link's parent is refused, and the real folder stays protected)
@@ -290,6 +294,133 @@ ok(!leaked && swaps > 0, "a search racing swaps of its folder with a link to the
   writeFileSync(join(re, "after-close"), "x");
   await new Promise((r) => setTimeout(r, 300));
   ok(told7.length === 0 && hub7.size === 0, "…and nothing told after", told7);
+
+  // ================= review round 2 witnesses (each at the step another process could act)
+  const rd3 = join(home, "race2"); mkdirSync(rd3);
+  const noSb = (d) => !readdirSync(d).some((n) => n.startsWith(".sb-"));
+  const text = (f) => { try { return readFileSync(f, "utf8"); } catch { return null; } };
+  // (c1) a change in place at the guarded write's "checked" step, its modification time put back: a conflict, kept
+  writeFileSync(join(rd3, "c1.txt"), "old");
+  const c1t = new Date(1_600_000_000_000); utimesSync(join(rd3, "c1.txt"), c1t, c1t);
+  const c1e = R.stat(join(rd3, "c1.txt")).etag;
+  hook = (step) => { if (step === "write:checked") { writeFileSync(join(rd3, "c1.txt"), "two"); utimesSync(join(rd3, "c1.txt"), c1t, c1t); } };
+  const c1w = R.write(join(rd3, "c1.txt"), Buffer.from("abc"), { etag: c1e });
+  hook = () => {};
+  ok(c1w.conflict === true && text(join(rd3, "c1.txt")) === "two" && noSb(rd3), "a change in place (same size, modification time put back) after the version was checked: a conflict, the change kept", c1w);
+  // (c1b) a save through a descriptor opened earlier, after the version was taken aside (before ours goes in, and after)
+  for (const step of ["write:after-capture", "write:placed"]) {
+    writeFileSync(join(rd3, "c1b.txt"), "old");
+    const e0 = R.stat(join(rd3, "c1b.txt")).etag;
+    const fdw = openSync(join(rd3, "c1b.txt"), "r+");
+    hook = (s2) => { if (s2 === step) writeSync(fdw, "two", 0); };
+    const wb = R.write(join(rd3, "c1b.txt"), Buffer.from("abc"), { etag: e0 });
+    hook = () => {}; closeSync(fdw);
+    ok(wb.conflict === true && readFileSync(join(rd3, "c1b.txt"), "utf8") === "two" && noSb(rd3), `a save through an open descriptor at ${step}: a conflict, the save kept`, { wb, now: readFileSync(join(rd3, "c1b.txt"), "utf8") });
+  }
+  // (etag) a change that moves only the change time (same size, modification time put back): another etag
+  writeFileSync(join(rd3, "et.txt"), "one"); utimesSync(join(rd3, "et.txt"), c1t, c1t);
+  const et1 = R.stat(join(rd3, "et.txt")).etag;
+  await new Promise((r) => setTimeout(r, 20));
+  writeFileSync(join(rd3, "et.txt"), "two"); utimesSync(join(rd3, "et.txt"), c1t, c1t);
+  ok(R.stat(join(rd3, "et.txt")).etag !== et1 && R.read(join(rd3, "et.txt")).etag !== et1, "an etag moves with the change time: a same-size change with its modification time put back has another etag");
+  // (c2) a folder moved where the system can't rename without replacing: another empty folder put on the reservation
+  //      at the last moment is never replaced (exists, both kept); and with the system's one step, the same
+  for (const native of [false, true]) {
+    withoutRenameNoReplace(!native);
+    mkdirSync(join(rd3, "src-dir")); writeFileSync(join(rd3, "src-dir", "f"), "f");
+    mkdirSync(join(rd3, "late"));
+    hook = (step) => { if (step === "move:reserved" || (native && step === "move:before-reserve")) renameSync(join(rd3, "late"), join(rd3, "dst-dir")); };
+    const m2 = reason(() => R.rename(join(rd3, "src-dir"), join(rd3, "dst-dir")));
+    hook = () => {};
+    ok(m2 === "exists" && existsSync(join(rd3, "src-dir", "f")) && existsSync(join(rd3, "dst-dir")) && readdirSync(join(rd3, "dst-dir")).length === 0, `a folder put on a folder move's destination at the last moment (${native ? "one step" : "reserved"}): exists, both kept`, m2);
+    rmSync(join(rd3, "src-dir"), { recursive: true, force: true }); rmSync(join(rd3, "dst-dir"), { recursive: true, force: true }); rmSync(join(rd3, "late"), { recursive: true, force: true });
+  }
+  withoutRenameNoReplace(false);
+  // (c3) a folder moved away while it's counted for the Trash, and a file put at its name: a conflict, the file kept
+  mkdirSync(join(rd3, "work")); writeFileSync(join(rd3, "work", "w"), "w");
+  hook = (step) => { if (step === "trash:counted") { renameSync(join(rd3, "work"), join(rd3, "kept")); writeFileSync(join(rd3, "work"), "replacement"); } };
+  const c3 = await areason(() => R.trash(join(rd3, "work")));
+  hook = () => {};
+  ok(c3 === "conflict" && text(join(rd3, "work")) === "replacement" && existsSync(join(rd3, "kept", "w")) && !R.trashList().some((x) => x.path === join(rd3, "work")), "a folder replaced by a file while it's counted for the Trash: a conflict, the file untouched, nothing trashed", c3);
+  // (c3b) a move told what it must move (the identity checked): something else at the name is a conflict, nothing moved
+  writeFileSync(join(rd3, "id-a"), "a"); writeFileSync(join(rd3, "id-b"), "b");
+  const idB = lstatSync(join(rd3, "id-b"));
+  ok(reason(() => moveNoReplace(join(rd3, "id-a"), join(rd3, "id-moved"), () => {}, { dev: idB.dev, ino: idB.ino })) === "conflict" && text(join(rd3, "id-a")) === "a" && !existsSync(join(rd3, "id-moved")), "a move of what's no longer the entry checked (another identity): a conflict, nothing moved");
+  // (c5) a link whose text isn't UTF-8 (bytes 64 e9 61): moved, and trashed and restored, the same bytes, still working
+  const raw = Buffer.from([0x64, 0xe9, 0x61]);
+  writeFileSync(Buffer.concat([Buffer.from(rd3 + "/"), raw]), "target");
+  for (const native of [true, false]) {
+    withoutRenameNoReplace(!native);
+    symlinkSync(raw, join(rd3, "bin-link"));
+    R.rename(join(rd3, "bin-link"), join(rd3, "bin-link-2"));
+    const moved = readlinkSync(join(rd3, "bin-link-2"), { encoding: "buffer" });
+    const tb = await R.trash(join(rd3, "bin-link-2"));
+    const back5 = R.restore(tb.id);
+    const restored = readlinkSync(back5.path, { encoding: "buffer" });
+    ok(Buffer.compare(moved, raw) === 0 && Buffer.compare(restored, raw) === 0 && readFileSync(back5.path, "utf8") === "target", `a link to a name that isn't UTF-8, moved and restored (${native ? "one step" : "made again"}): the same bytes, still working`, { moved, restored });
+    unlinkSync(back5.path);
+  }
+  withoutRenameNoReplace(false);
+  // (c6) a copy of a link (to a file, or dangling): a link, its text as it was
+  writeFileSync(join(rd3, "t6.txt"), "t6"); symlinkSync("t6.txt", join(rd3, "l6")); symlinkSync("nowhere6", join(rd3, "d6"));
+  await R.copy(join(rd3, "l6"), join(rd3, "l6-copy"));
+  ok(lstatSync(join(rd3, "l6-copy")).isSymbolicLink() && readlinkSync(join(rd3, "l6-copy")) === "t6.txt" && readFileSync(join(rd3, "l6-copy"), "utf8") === "t6", "a copy of a link to a file: a link, the same text");
+  const c6 = await areason(() => R.copy(join(rd3, "d6"), join(rd3, "d6-copy")));
+  ok(c6 === null && lstatSync(join(rd3, "d6-copy")).isSymbolicLink() && readlinkSync(join(rd3, "d6-copy")) === "nowhere6" && noSb(rd3), "a copy of a dangling link: a link, the same text", c6);
+  // (put back) an unexpected failure once a move or a trash has taken a file aside: it's put back, nothing left over
+  const boom = () => { throw new Error("injected"); };
+  for (const native of [true, false]) {
+    withoutRenameNoReplace(!native);
+    rmSync(join(rd3, "pb-moved.txt"), { force: true }); writeFileSync(join(rd3, "pb.txt"), "pb");
+    hook = (step) => { if (step === "move:captured") boom(); };
+    const pb1 = reason(() => R.rename(join(rd3, "pb.txt"), join(rd3, "pb-moved.txt")));
+    ok(pb1 !== null && text(join(rd3, "pb.txt")) === "pb" && !existsSync(join(rd3, "pb-moved.txt")) && noSb(rd3), `a move failing after the file was taken aside (${native ? "one step" : "linked"}): put back, nothing at the new name`, pb1);
+    const pb2 = await areason(() => R.trash(join(rd3, "pb.txt")));
+    ok(pb2 !== null && text(join(rd3, "pb.txt")) === "pb" && !R.trashList().some((x) => x.path === join(rd3, "pb.txt")) && !readdirSync(join(dir, "trash", ".meta")).some((n) => n.includes("pb.txt")), "a trash failing after the file was taken aside: put back, no record left in the Trash", pb2);
+    hook = () => {};
+  }
+  withoutRenameNoReplace(true);
+  mkdirSync(join(rd3, "pb-dir")); writeFileSync(join(rd3, "pb-dir", "f"), "f");
+  hook = (step) => { if (step === "move:reserved") boom(); };
+  const pb3 = reason(() => R.rename(join(rd3, "pb-dir"), join(rd3, "pb-dir-2")));
+  hook = () => {}; withoutRenameNoReplace(false);
+  ok(pb3 !== null && existsSync(join(rd3, "pb-dir", "f")) && !existsSync(join(rd3, "pb-dir-2")), "a folder move failing after its new name was reserved: the folder where it was, the reservation removed", pb3);
+  writeFileSync(join(rd3, "pb-w.txt"), "old");
+  const pbe = R.stat(join(rd3, "pb-w.txt")).etag;
+  hook = (step) => { if (step === "write:placed") boom(); };
+  const pb4 = reason(() => R.write(join(rd3, "pb-w.txt"), Buffer.from("new"), { etag: pbe }));
+  hook = () => {};
+  ok(pb4 !== null && text(join(rd3, "pb-w.txt")) === "old" && noSb(rd3) && !readdirSync(rd3).some((n) => n.includes("(kept")), "a guarded write failing after its bytes went in: ours taken back, the version taken aside put back", pb4);
+  // (c8) a watched folder moved with its parent, and the tree made again: watching it again watches the new one; and
+  //      the periodic check finds it unasked
+  for (const how of ["watched again", "checked"]) {
+    const hub8 = new WatchHub(undefined, undefined, how === "checked" ? 100 : 60_000), told8 = [];
+    const W8 = new FolderWatches(hub8, (p) => told8.push(p), hostRule, 30);
+    const par = join(rd3, `parent-${how === "checked" ? "c" : "w"}`), sub = join(par, "sub");
+    mkdirSync(sub, { recursive: true });
+    W8.add(sub);
+    renameSync(par, par + "-moved"); mkdirSync(sub, { recursive: true });
+    if (how === "watched again") W8.add(sub);
+    await new Promise((r) => setTimeout(r, 300));
+    told8.length = 0;
+    writeFileSync(join(sub, "new"), "x");
+    ok(await until(() => told8.includes(sub), 3000) && hub8.size === 1 && W8.size === 1, `a watched folder moved with its parent, the tree made again (${how}): the new folder's changes told`, { told8, hub: hub8.size });
+    W8.closeAll();
+  }
+  // (c9) a child of the watched folder's own name, made and removed 14 times in a second: the folder stays watched
+  const hub9 = new WatchHub(), told9 = [];
+  const W9 = new FolderWatches(hub9, (p) => told9.push(p), hostRule, 30);
+  const build = join(rd3, "build"); mkdirSync(build);
+  W9.add(build);
+  const pause = () => new Promise((r) => setTimeout(r, 15));
+  for (let i = 0; i < 14; i++) { writeFileSync(join(build, "build"), "x"); await pause(); unlinkSync(join(build, "build")); await pause(); }
+  await new Promise((r) => setTimeout(r, 200));
+  told9.length = 0;
+  writeFileSync(join(build, "other"), "x");
+  ok(await until(() => told9.includes(build), 3000) && W9.size === 1 && hub9.size === 1, "a child named as its folder, made and removed 14 times in a second: the folder still watched, a later change told", { told9, w: W9.size, hub: hub9.size });
+  W9.closeAll();
+  // (closed) a connection's watches closed: watching again is refused, and nothing is held
+  ok(reason(() => W9.add(build)) === "refused" && hub9.size === 0 && W9.size === 0, "after a connection's watches are closed: watching again refused, no watch held");
 }
 
 // ================= pages of a folder, in the tree's order
