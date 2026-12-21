@@ -29,7 +29,9 @@ export const LOG_FORMAT = 1;
 export const CHAT_ID_RE = /^[a-z2-7]{16}$/;
 const SESSION_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const THREAD_RE = /^[0-9A-Za-z][0-9A-Za-z_-]{0,127}$/;
-const OPT_RE = /^[A-Za-z0-9._:\/-]{1,64}$/;
+// (a model or effort goes on an agent's argv as the value of --model or --effort: it starts with a letter or digit, so
+//  it can never be read as a flag of its own)
+const OPT_RE = /^[A-Za-z0-9][A-Za-z0-9._:\/-]{0,63}$/;
 // (a chunk closes at a turn's end, and every CHUNK_EVENTS events in a long turn)
 const CHUNK_EVENTS = 500;
 

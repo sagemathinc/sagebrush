@@ -9,7 +9,7 @@
 import { appendFileSync, existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { Chats } from "../src/chats/chats.ts";
-import { ConversationLog } from "../src/chats/log.ts";
+import { ConversationLog, validOption } from "../src/chats/log.ts";
 import { ERR } from "../src/protocol.ts";
 import { startTransport } from "../src/transport.ts";
 import { registerChatVerbs } from "../src/verbs/chat.ts";
@@ -81,6 +81,11 @@ const last = argvs().at(-1);
 ok(last.includes("--resume") && last[last.indexOf("--resume") + 1] === m.session && last[last.indexOf("--model") + 1] === "opus" && C.get(m.id).meta.title === "renamed", "a model chosen: the next turn runs it, resuming the same session; the title changed", last);
 let e = null; try { C.set(m.id, { model: "bad model!" }); } catch (x) { e = x; }
 ok(e && /model:/.test(e.message), "a model name with odd characters: refused");
+for (const [k, v] of [["model", "--add-dir"], ["model", "-x"], ["effort", "--dangerously-skip-permissions"], ["model", ".hidden"]]) {
+  let r = null; try { C.set(m.id, { [k]: v }); } catch (x) { r = x; }
+  ok(r && new RegExp(`${k}:`).test(r.message), `a ${k} starting with "${v[0]}" (${v}): refused, so it can never be read as a flag`, r?.message);
+}
+ok(validOption("claude-opus-4.5") && validOption("high") && validOption("4o") && !validOption("-x"), "a model or effort starting with a letter or digit: accepted; one starting with - is not");
 
 // (restart: the conversation, its session and its log are all there)
 C.stopAll();
