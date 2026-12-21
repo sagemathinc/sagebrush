@@ -499,7 +499,7 @@ ok(r.isError, "a path that isn't text: an error result", r.text);
       const T = fileTools({ locations: () => [L], writeHosts: () => true });
       const q = await T.call("read", { path });
       const body = q.text.split("\n").filter((l) => /^\s+\d+\t/.test(l)).map((l) => l.replace(/^\s+\d+\t/, "")).join("\n");
-      const old_string = body.slice(body.indexOf("\n```{code-cell}") + 1).trimEnd();
+      const old_string = body.slice(body.indexOf("\n") + 1).trim();
       const new_string = reorder(old_string);
       const args = how === "edit" ? { old_string, new_string } : { content: new_string };
       const result = await T.call(how, { path, expected_revision: revOf(q.text), ...args });
@@ -516,6 +516,28 @@ ok(r.isError, "a path that isn't text: an error result", r.text);
     const swap = await move([{ ...code("import", "import numpy as np"), execution_count: 1 }, preview], body => body.split(/\n\n(?=```\{code-cell\})/).reverse().join("\n\n"));
     const [first, second] = swap.saved;
     ok(!swap.result.isError && first.id === "preview" && first.execution_count === 2 && first.outputs[0]?.data["image/png"] === png && second.id === "import" && second.execution_count === 1 && !second.outputs.length, `35 (${how}): swapping complete executed cells keeps each ID, count and output`, swap);
+    const red = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC", blue = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgYPgPAAEDAQAIicLsAAAAAElFTkSuQmCC";
+    const figure = (number, data) => ({ ...mdc(`fig${number}`, `![Figure ${number}](attachment:image.png)`), attachments: { "image.png": { "image/png": data } } });
+    const figures = [figure(1, red), mdc("results", "## Results"), figure(2, blue)];
+    const renumber = await move(figures, body => body.replace("Figure 2", "Figure 3").replace("Figure 1", "Figure 2"));
+    const imageOf = c => c.attachments?.["image.png"]?.["image/png"];
+    const [left, middle, right] = renumber.saved;
+    ok(!renumber.result.isError && left.id === "fig1" && imageOf(left) === red && left.source.join("").includes("Figure 2") &&
+      middle.id === "results" && right.id === "fig2" && imageOf(right) === blue && right.source.join("").includes("Figure 3"),
+      `36 (${how}): renumbering captions keeps each cell's own image.png`, renumber);
+    const reversed = await move(figures, body => body.split("\n\n+++\n\n").reverse().join("\n\n+++\n\n"));
+    ok(!reversed.result.isError && reversed.saved[0].id === "fig2" && imageOf(reversed.saved[0]) === blue &&
+      reversed.saved[2].id === "fig1" && imageOf(reversed.saved[2]) === red,
+      `36 (${how}): swapping complete same-name figures moves the images with their cells`, reversed);
+    const around = await move([code("a", 'print("A")', "A\n"), plot, { ...code("b", 'print("B")', "B\n"), execution_count: 2 }], body => {
+      const [a, caption, b] = body.split(/\n\n(?:\+\+\+\n\n|(?=```\{code-cell\}))/);
+      return [b, "+++", caption.replace("Plot", "Result"), a].join("\n\n");
+    });
+    const [b, caption, a] = around.saved;
+    ok(!around.result.isError && caption.id === "plot" && caption.source.join("") === "![Result](attachment:plot.png)" &&
+      caption.attachments?.["plot.png"]?.["image/png"] === png && b.id === "b" && b.execution_count === 2 && b.outputs[0]?.text.join("") === "B\n" &&
+      a.id === "a" && a.execution_count === 1 && a.outputs[0]?.text.join("") === "A\n",
+      `37 (${how}): changing a caption while swapping the surrounding runs keeps the attachment and both outputs`, around);
     if (how === "edit") {
       const pair = [code("a", "print(1)", "1\n"), code("b", "print(2)", "2\n")];
       for (const duplicate of [false, true]) {
