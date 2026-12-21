@@ -234,10 +234,10 @@
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing: Number.MAX_SAFE_INTEGER (2**53 - 1) chooses the exact BigInt path for an axis, index, step or stride a double may not hold; the computation is the same, only exact"
  },
- "src/runtime/numpy.ts :: holdsObjArray :: return depth < MAX_DIMS && isSeq(x) && !strLike(x) && !anyArray(x) && seqItems(x).some((v) => v instanceof ObjArray || holdsObjArray(v, depth + 1)); #0": {
+ "src/runtime/numpy.ts :: holdsObjArray :: if (!isSeq(x) || strLike(x) || anyArray(x) || path.length >= MAX_DIMS || path.includes(x)) return false; #0": {
   "class": "none",
   "owner": "NumPy shim",
-  "reason": "matched text that refuses nothing of a cap: MAX_DIMS, NumPy's NPY_MAXDIMS (64), the depth to which converted data is searched for an object array; NumPy's semantics, not a Sagebrush limit"
+  "reason": "During __array__ conversion, stop at NumPy's NPY_MAXDIMS or a recursive sequence and leave shape errors to dtype discovery."
  },
  "src/runtime/numpy.ts :: indexIntp :: if (b > INTP_MAX || b < -INTP_MAX - 1n) raise(T.ValueError, \"Maximum allowed dimension exceeded\"); #0": {
   "class": "none",
@@ -573,6 +573,21 @@
   "class": "none",
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: MAX_DIMS, NumPy's NPY_MAXDIMS (64), past which NumPy itself refuses to make an array, with these messages (ValueError, the indexing IndexError, ndmin's ValueError, nested data's ValueError); NumPy's semantics, not a Sagebrush limit"
+ },
+ "src/runtime/numpy.ts :: viaArrayProtocol :: if (path.length >= MAX_DIMS || path.includes(x)) return x; #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "During __array__ conversion, stop at NumPy's NPY_MAXDIMS or a recursive sequence and leave shape errors to dtype discovery."
+ },
+ "src/runtime/numpy.ts :: walk :: if (d + v.ndim > MAX_DIMS) nestedTooDeep(); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "String array construction applies NumPy's NPY_MAXDIMS and raises its ValueError for deeper data."
+ },
+ "src/runtime/numpy.ts :: walk :: if (d >= MAX_DIMS) nestedTooDeep(); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "String array construction applies NumPy's NPY_MAXDIMS and raises its ValueError for deeper data."
  },
  "src/runtime/numpy.ts :: walk :: if (depth + y.ndim > MAX_DIMS) nestedTooDeep(); #0": {
   "class": "none",
