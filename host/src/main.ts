@@ -135,21 +135,22 @@ export function startHost(o: HostOptions) {
   // (the host's own secrets, by value: its relay token and its agents' tool tokens; never in a note or a message)
   const knownSecrets = () => [...(o.relay?.token ? [o.relay.token] : []), ...(chats ? chats.list().map((m) => endpoint.tokenFor(m.id)) : [])];
   const memory = openMemory({ dir: join(o.dir, "memory"), host: o.name, checker, macKey: loadKeys(o.dir, log).derive("memory notes"), handleExists: (h) => !!messages?.handleExists(h), mayHandOff: (conv, to) => !!messages?.mayHandOff(conv, to), known: knownSecrets, log });
-  const scopes = memory.scopesFor();
+  // (what a conversation's agent sees of memory: global, this host's, and the groups its tags name (messages.ts))
+  const scopesOf = (chat: string) => memory.scopesFor(messages?.tagsOf(chat) ?? []);
   // (a Codex conversation's standing notes go with its next message whenever they change; Claude Code's are in its
   //  system prompt, which it reads at each turn)
   const standingSent = new Map<string, string>();
   const augment = (meta: { id: string; agent: AgentKind }, text: string, context?: unknown) => {
     let pre = "";
     if (meta.agent === "codex") {
-      const st = memory.standing(scopes), h = String(Bun.hash(st));
+      const st = memory.standing(scopesOf(meta.id)), h = String(Bun.hash(st));
       if ((standingSent.get(meta.id) ?? String(Bun.hash(""))) !== h) {
         standingSent.set(meta.id, h);
         pre = st ? `[The person's standing notes from memory, as they are now (quoted, theirs):]${st}\n\n---\n` : "[The person's standing notes from memory: none now; the ones given before no longer stand.]\n\n---\n";
       }
     }
     const ctx = context === undefined ? undefined : validateContext(context);
-    return pre + text + (ctx?.ok ? contextNote(ctx.value) : "") + memory.forTurn(meta.id, text, scopes, { handle: messages?.handleOf(meta.id) });
+    return pre + text + (ctx?.ok ? contextNote(ctx.value) : "") + memory.forTurn(meta.id, text, scopesOf(meta.id), { handle: messages?.handleOf(meta.id) });
   };
   // (the tool endpoint first: the drivers give each conversation its address and token; anything that fails after it
   //  started stops it again, and whatever else had started)
@@ -161,7 +162,7 @@ export function startHost(o: HostOptions) {
     chats = new Chats({
       dir: chatsDir,
       claude: {
-        cwd: o.work, bin: bin("claude"), pathDirs: dirs("claude"), mcp: (chat) => claudeMcpConfig(server, endpoint.url, endpoint.tokenFor(chat)), system: () => SYSTEM_TEXT + memory.standing(scopes),
+        cwd: o.work, bin: bin("claude"), pathDirs: dirs("claude"), mcp: (chat) => claudeMcpConfig(server, endpoint.url, endpoint.tokenFor(chat)), system: (chat) => SYSTEM_TEXT + memory.standing(scopesOf(chat)),
         onTranscript: (chat, f) => keep(chat, f, "claude-transcript.jsonl"),
         kept: (chat) => join(keptDir(chat), "claude-transcript.jsonl"),
         onRateLimit: (account, info) => accounts.report("claude", account, info),
@@ -185,6 +186,7 @@ export function startHost(o: HostOptions) {
       onList: () => transport?.notify("chat.list", { chats: chats!.list() }),
       augment,
       steerNote: (_meta, context) => { const v = validateContext(context); return v.ok ? contextNote(v.value) : ""; },
+      onStarted: (meta, ok) => memory.startedTurn(meta.id, ok),
       onRemove: (chat) => { memory.forget(chat); standingSent.delete(chat); messages?.forget(chat); xchat?.forget(chat); },
       log,
     });
@@ -192,7 +194,7 @@ export function startHost(o: HostOptions) {
     registerChatVerbs(verbs, chats);
     const ch = chats;
     messages = openMessages({ dir: join(o.dir, "messages"), chats, log, known: knownSecrets, alert: (conv, text) => { try { ch.notice(conv, text); } catch (e) { log(`[messages] the person couldn't be told: ${(e as Error).message}`); } } });
-    registerMemoryTools(tools, memory, checker, (chat) => messages!.handleOf(chat));
+    registerMemoryTools(tools, memory, checker, (chat) => messages!.handleOf(chat), scopesOf);
     registerMemoryVerbs(verbs, memory);
     registerMessageTools(tools, messages);
     registerMessageVerbs(verbs, messages);

@@ -114,7 +114,8 @@ The gardener runs hourly, through the change log, so each of its rewrites can be
 
 **The person's controls**
 - `xchat.set {agents}` turns reading other chats on or off for the host. It's on by default: agents could read the logs with a shell anyway, so the setting says what the person wants; it isn't a sandbox.
-- `xchat.private` marks a chat private. It's left out of every other agent's list, reads and searches, and the tools say how many chats they left out. Its own agent still reads it.
+- `xchat.private` hides a chat from other agents' chat tools (chat_list, chat_read, chat_search); the tools say how many they left out, and its own agent still reads it. It isn't access control: an agent with file access on this host (not Strict) can still read the conversation's files on disk.
+- Reading other chats is on by default for Claude Code and Codex. Open models (P8a) get these tools only if the person turns them on per model: the tools are tagged `uses: ["chats"]` for its strict allowlist.
 - The person's own search (`xchat.search`) covers every chat, private ones too.
 
 **What an agent reads**

@@ -1,7 +1,7 @@
 // The verbs of cross-chat reading and search (P6, part 3; xchat/xchat.ts), for the person's clients.
 //   xchat.get {}                              -> {agents, private}
 //   xchat.set {agents}                        -> {agents, private}   (agents may read other chats on this host)
-//   xchat.private {conversation, private}     -> {agents, private}   (left out of every other agent's reading)
+//   xchat.private {conversation, private}     -> {agents, private}   (hidden from other agents' chat tools; not access control)
 //   xchat.search {query, max?}                -> {hits, more, timedOut}   (the person's: every chat, private too)
 import { CHAT_ID_RE } from "../chats/log.ts";
 import { ERR } from "../protocol.ts";
