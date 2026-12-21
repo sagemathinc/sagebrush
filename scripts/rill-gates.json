@@ -214,6 +214,10 @@
    "decision": "internal",
    "why": "computes on R values only: no host effect"
   },
+  "builtin:gl": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
   "builtin:head": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"
@@ -726,6 +730,10 @@
    "decision": "internal",
    "why": "computes on R values only: no host effect"
   },
+  "builtin:subset": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
   "builtin:substr": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"
@@ -1131,6 +1139,10 @@
    "why": "computes on R values only: no host effect"
   },
   "builtin:round": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:setNames": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"
   },
