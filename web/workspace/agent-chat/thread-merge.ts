@@ -15,6 +15,7 @@
 // copies differ only in what can't be ranked (each its own clock's times) stop writing after one round, never taking
 // turns overwriting each other.
 import type { Artifact, Part, Thread, Turn, UserEntry } from "./events";
+import { mergeReader } from "./reader-model";
 
 type Entry = UserEntry | Turn;
 export const entryKey = (e: Entry) => (e.kind === "turn" ? "t:" + e.turn_id : "u:" + e.id);
@@ -119,7 +120,7 @@ export function mergeList3<T>(base: T[] | undefined, mine: T[], theirs: T[], key
 }
 
 // (merged by their own rules below; every other field of a chat three ways, as a whole)
-const OWN = new Set(["id", "entries", "artifacts", "closed", "applied_seq", "agent_seq", "agent_instance", "agent"]);
+const OWN = new Set(["id", "entries", "artifacts", "closed", "applied_seq", "agent_seq", "agent_instance", "agent", "reader"]);
 
 /** One chat from two copies of it: `mine` (this tab's), `theirs` (the store's, or another tab's), and `base`, the copy
  *  this tab last read or wrote (undefined: none). A new object; the inputs are unchanged, but the result shares their
@@ -147,6 +148,10 @@ export function mergeThread(base: Thread | undefined, mine: Thread, theirs: Thre
   if (seq !== undefined && (seq > 0 || mine.agent_seq !== undefined || theirs.agent_seq !== undefined)) out.agent_seq = seq;
   // (a real agent was in it: never unsaid)
   if ((M.agent as boolean | undefined) || (T.agent as boolean | undefined)) out.agent = true;
+  // (the Turns view's state (reader-model.ts): the newest watermark; opened, unread marks and stars by item, three ways,
+  //  so a read mark made in either copy is never lost)
+  const reader = mergeReader(base?.reader, mine.reader, theirs.reader);
+  if (reader) out.reader = reader;
   // (in theirs' key order, then mine's: the same JSON as theirs when nothing came from mine)
   const ordered: Record<string, unknown> = {};
   for (const k of keys) if (out[k] !== undefined) ordered[k] = out[k];
