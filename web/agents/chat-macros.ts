@@ -2,7 +2,7 @@
 // \LL, and the chat's KaTeX showed them as red errors; "If it knew and we provided a way to define them for chat
 // output, maybe that would be helpful").
 //
-// Two layers, both plain KaTeX macros (no new syntax, KaTeX's own expansion limit):
+// Two layers, both plain KaTeX macros (no new syntax):
 //   - BUILTIN_MACROS: the common number-theory, algebra and analysis shorthands, in every chat. None is a KaTeX
 //     built-in (test-chat-macros.mjs checks that), so they only ever fill a gap.
 //   - a chat's own: macros DEFINED IN THE CHAT, by the person or the agent, in a message's math ($\newcommand{\LL}{...}$,
@@ -12,7 +12,10 @@
 //     messages each time it's typeset, so they're kept exactly as long as the messages are (a reload too), and a later
 //     definition also renders an earlier use in the same reply. parseDefinitions() is a careful parser: plain
 //     expansions only, capped in count and length; anything that defines, reads, writes or changes catcodes is refused,
-//     and a macro that names itself is refused (KaTeX's maxExpand bounds the rest).
+//     and so is a macro that names itself or writes one argument out many times. A chat can't redefine a command KaTeX
+//     itself has (\le, \frac: its math must mean what it says), and a formula that would still expand past a bound
+//     (expandedSize) is shown as a short note, not typeset: one message can never make every later formula freeze the
+//     page. Reading a chat's definitions is linear in its text, and each message is read once.
 
 const bb = (l: string) => `\\mathbb{${l}}`;
 const op = (t: string) => `\\operatorname{${t}}`;
@@ -34,109 +37,260 @@ export const BUILTIN_MACROS: Readonly<Record<string, string>> = Object.freeze({
   "\\eps": "\\varepsilon",
 });
 
-/** The most a chat keeps, and the most one macro may be. */
-export const LIMITS = { macros: 300, name: 40, body: 600, textBytes: 2 << 20 };
+/** The most a chat keeps, and the most one macro may be; `uses`: the most times one argument (#n) may appear in a body;
+ *  `attempts`: the most definitions read from one span (refused or not), so a span of a thousand unfinished
+ *  `\def\a{` costs no more than a short one; `tokens`, `steps`: the most a formula may expand to, and the expansions it
+ *  may take, with the chat's macros (expandedSize below). */
+export const LIMITS = { macros: 300, name: 40, body: 600, textBytes: 2 << 20, uses: 3, attempts: 1200, tokens: 20000, steps: 1000 };
 
 // (what a body may never contain: defining, reading, writing, catcodes and the like; KaTeX would refuse most of them
 //  anyway, and trust: false covers the HTML ones, but a refused macro is better than a red one)
 const FORBIDDEN = /\\(?:def|gdef|edef|xdef|let|futurelet|newcommand|renewcommand|providecommand|DeclareMathOperator|input|include|includeonly|usepackage|csname|endcsname|expandafter|noexpand|catcode|makeatletter|makeatother|write|immediate|openin|openout|read|href|url|includegraphics|htmlClass|htmlId|htmlStyle|htmlData|special|global|long|outer)(?![A-Za-z])/;
 
-/** The balanced {...} group starting at s[i] (which must be "{"): its inside and the index after it, or null. */
-function group(s: string, i: number): { body: string; end: number } | null {
-  if (s[i] !== "{") return null;
-  let depth = 0;
-  for (let j = i; j < s.length; j++) {
-    const c = s[j];
-    if (c === "\\") { j++; continue; }
-    if (c === "{") depth++;
-    else if (c === "}" && --depth === 0) return { body: s.slice(i + 1, j), end: j + 1 };
+/** For each "{" in s, where its matching "}" is (-1: none). One pass, so finding a group is O(1) however many unfinished
+ *  `\def\a{` the text holds (a backslash escapes the next character, as in group()). */
+function braceMatches(s: string): Int32Array {
+  const m = new Int32Array(s.length).fill(-1), open: number[] = [];
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    if (c === 92 /* \ */) { i++; continue; }
+    if (c === 123 /* { */) open.push(i);
+    else if (c === 125 /* } */) { const o = open.pop(); if (o !== undefined) m[o] = i; }
   }
-  return null;
+  return m;
+}
+/** The balanced {...} group starting at s[i] (which must be "{"): its inside and the index after it, or null. */
+function group(s: string, i: number, br: Int32Array): { body: string; end: number } | null {
+  if (s[i] !== "{") return null;
+  const j = br[i];
+  return j < 0 ? null : { body: s.slice(i + 1, j), end: j + 1 };
 }
 const skipWs = (s: string, i: number) => { while (i < s.length && /\s/.test(s[i])) i++; return i; };
+// (sticky patterns, read at an index: never a slice of the rest of the text, which made each attempt cost the text's
+//  length)
+const CS_AT = /\\([A-Za-z]+)/y, PARAMS_AT = /((?:#[1-9])*)\s*\{/y, ARGS_AT = /\[\s*([0-9])\s*\]/y;
+const at = (re: RegExp, s: string, i: number) => { re.lastIndex = i; return re.exec(s); };
 /** A control-sequence name at s[i] ("\name", letters only), or one in braces ("{\name}"). */
-function nameAt(s: string, i: number): { name: string; end: number } | null {
+function nameAt(s: string, i: number, br: Int32Array): { name: string; end: number } | null {
   i = skipWs(s, i);
-  if (s[i] === "{") { const g = group(s, i); if (!g) return null; const m = /^\s*\\([A-Za-z]+)\s*$/.exec(g.body); return m ? { name: m[1], end: g.end } : null; }
-  const m = /^\\([A-Za-z]+)/.exec(s.slice(i));
+  if (s[i] === "{") { const g = group(s, i, br); if (!g || g.body.length > LIMITS.name + 8) return null; const m = /^\s*\\([A-Za-z]+)\s*$/.exec(g.body); return m ? { name: m[1], end: g.end } : null; }
+  const m = at(CS_AT, s, i);
   return m ? { name: m[1], end: i + m[0].length } : null;
+}
+/** Is s[i] (a backslash) a command's own, not the second half of "\\" (a line break)? An odd run of backslashes
+ *  before it means it's escaped. */
+function unescaped(s: string, i: number): boolean {
+  let n = 0;
+  while (i - n - 1 >= 0 && s[i - n - 1] === "\\") n++;
+  return n % 2 === 0;
 }
 
 export interface Extracted { macros: Record<string, string>; refused: { name: string; why: string }[]; spans: [number, number][] }
 
 /** The macro definitions in a piece of TeX (a math span): \newcommand, \renewcommand, \providecommand (with [n]
  *  arguments, no optional default), \def and \gdef (with #1..#n in order) and \DeclareMathOperator(*). `spans`: where each
- *  kept definition is in `s` (the math rendered without them: it already applies them as macros). */
+ *  kept definition is in `s` (the math rendered without them: it already applies them as macros). Linear in `s`. */
 export function parseDefinitions(s: string): Extracted {
   const out: Record<string, string> = {}, refused: Extracted["refused"] = [], spans: [number, number][] = [];
   if (s.length > LIMITS.textBytes) s = s.slice(0, LIMITS.textBytes);
+  const br = braceMatches(s);
   const re = /\\(newcommand|renewcommand|providecommand|DeclareMathOperator|gdef|def)(\*?)/g;
-  let m: RegExpExecArray | null;
+  let m: RegExpExecArray | null, attempts = 0, kept = 0;
   while ((m = re.exec(s))) {
-    if (Object.keys(out).length >= LIMITS.macros) { refused.push({ name: "…", why: `more than ${LIMITS.macros} macros` }); break; }
+    if (++attempts > LIMITS.attempts || kept >= LIMITS.macros) { refused.push({ name: "…", why: `more than ${kept >= LIMITS.macros ? `${LIMITS.macros} macros` : `${LIMITS.attempts} definitions`}` }); break; }
+    if (!unescaped(s, m.index)) continue; // (\\def: a line break, then "def")
     const kind = m[1] === "gdef" ? "def" : m[1], star = m[2] === "*";
     let i = m.index + m[0].length;
     if (/[A-Za-z@]/.test(s[i] ?? "")) continue; // (\defaultfoo, \newcommandx: another command)
-    const nm = nameAt(s, i);
+    const nm = nameAt(s, i, br);
     if (!nm) continue;
     i = nm.end;
     let args = 0;
     if (kind === "def") {
       // (\def\x#1#2{...}: the parameters must be #1..#n, in order, and nothing else)
-      const pm = /^((?:#[1-9])*)\s*\{/.exec(s.slice(i));
+      const pm = at(PARAMS_AT, s, i);
       if (!pm) { refused.push({ name: `\\${nm.name}`, why: "a \\def with a delimited parameter text" }); continue; }
       const ps = pm[1].match(/#[1-9]/g) ?? [];
       if (ps.some((p, k) => p !== `#${k + 1}`)) { refused.push({ name: `\\${nm.name}`, why: "parameters out of order" }); continue; }
       args = ps.length; i += pm[1].length; i = skipWs(s, i);
     } else if (kind !== "DeclareMathOperator") {
       i = skipWs(s, i);
-      const am = /^\[\s*([0-9])\s*\]/.exec(s.slice(i));
+      const am = at(ARGS_AT, s, i);
       if (am) { args = Number(am[1]); i += am[0].length; i = skipWs(s, i); }
       if (s[i] === "[") { refused.push({ name: `\\${nm.name}`, why: "an optional argument (KaTeX's macros have none)" }); continue; }
     } else i = skipWs(s, i);
-    const g = group(s, i);
+    const g = group(s, i, br);
     if (!g) continue;
     re.lastIndex = g.end;
-    const name = `\\${nm.name}`, body = g.body.trim();
+    const name = `\\${nm.name}`;
     if (nm.name.length > LIMITS.name) { refused.push({ name, why: "a name too long" }); continue; }
+    if (g.body.length > LIMITS.body + 64) { refused.push({ name, why: `a body over ${LIMITS.body} characters` }); continue; }
+    const body = g.body.trim();
     if (body.length > LIMITS.body) { refused.push({ name, why: `a body over ${LIMITS.body} characters` }); continue; }
     if (FORBIDDEN.test(body)) { refused.push({ name, why: "it defines, reads or writes (only plain expansions are kept)" }); continue; }
     if (new RegExp(`\\\\${nm.name}(?![A-Za-z])`).test(body)) { refused.push({ name, why: "it uses itself" }); continue; }
-    if (/#([0-9])/.test(body) && [...body.matchAll(/#([0-9])/g)].some((x) => Number(x[1]) < 1 || Number(x[1]) > args)) { refused.push({ name, why: "a #n beyond its arguments" }); continue; }
+    const uses = [...body.matchAll(/#([0-9])/g)].map((x) => Number(x[1]));
+    if (uses.some((n) => n < 1 || n > args)) { refused.push({ name, why: "a #n beyond its arguments" }); continue; }
+    // (an argument written out many times multiplies whatever it's given, and nested uses multiply again: a few hundred
+    //  copies, used twice, is a formula of millions of symbols that freezes the page; a few uses cover real notation)
+    if (uses.length) { const per = new Map<number, number>(); for (const n of uses) per.set(n, (per.get(n) ?? 0) + 1); if ([...per.values()].some((c) => c > LIMITS.uses)) { refused.push({ name, why: `an argument used more than ${LIMITS.uses} times` }); continue; } }
     if (kind === "DeclareMathOperator") {
       if (/[\\{}]/.test(body.replace(/\\[,;: !]|\\text\{[^{}]*\}|\\mathrm\{[^{}]*\}|\\operatorname/g, ""))) { refused.push({ name, why: "an operator name with commands in it" }); continue; }
       out[name] = `\\operatorname${star ? "*" : ""}{${body}}`;
     } else if (!(kind === "providecommand" && name in out)) out[name] = body;
+    kept = Object.keys(out).length;
     spans.push([m.index, g.end]);
   }
   return { macros: out, refused, spans };
 }
 
-/** The math of a chat message's Markdown: what's inside $…$, $$…$$, \(…\) and \[…\], outside code. */
+/** The end of the first `close` at or after `from` in `t` (or -1), remembering the last answer: a text of many unclosed
+ *  openers is searched once, not once per opener. */
+function finder(t: string, close: string) {
+  let lastFrom = -1, lastAt = -1;
+  return (from: number) => {
+    if (lastFrom !== -1 && from >= lastFrom && (lastAt === -1 || from <= lastAt)) return lastAt;
+    lastFrom = from; lastAt = t.indexOf(close, from);
+    return lastAt;
+  };
+}
+/** The math of a chat message's Markdown, as its renderer (web/markdown.ts) reads it: what's inside $…$ (no space just
+ *  inside the dollars, no digit right after), $$…$$, \(…\) and \[…\]; outside code (``` and ~~~ fences, indented code,
+ *  `inline`). Linear in the text. */
 export function mathSpans(text: string): string[] {
-  // (code fences and inline code aren't math)
-  const t = text.replace(/```[\s\S]*?(```|$)/g, " ").replace(/`[^`\n]*`/g, " ");
+  // (code isn't math: fences (``` or ~~~), an indented block after a blank line, inline code)
+  const t = text
+    .replace(/```[\s\S]*?(```|$)/g, " ")
+    .replace(/^ {0,3}~~~[^\n]*\n[\s\S]*?(?:^ {0,3}~~~[^\n]*$|(?![\s\S]))/gm, " ")
+    .replace(/(^|\n[ \t]*\n)((?:(?: {4}|\t)[^\n]*(?:\n|$))+)/g, "$1 ")
+    .replace(/`[^`\n]*`/g, " ");
   const out: string[] = [];
-  const re = /\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]|\\\(([\s\S]+?)\\\)|(?<![\\$])\$(?!\s)((?:\\.|[^$\\\n])+?)\$/g;
-  for (const m of t.matchAll(re)) out.push(m[1] ?? m[2] ?? m[3] ?? m[4] ?? "");
+  const dd = finder(t, "$$"), bk = finder(t, "\\]"), pr = finder(t, "\\)");
+  for (let i = 0; i < t.length; i++) {
+    const c = t[i];
+    if (c === "\\") {
+      const n = t[i + 1];
+      if (n === "[" || n === "(") {
+        const j = (n === "[" ? bk : pr)(i + 2);
+        if (j > i + 2) { out.push(t.slice(i + 2, j)); i = j + 1; continue; }
+      }
+      i++; // (an escaped character: \$ is a dollar)
+      continue;
+    }
+    if (c !== "$") continue;
+    if (t[i + 1] === "$") {
+      const j = dd(i + 2);
+      if (j > i + 2) { out.push(t.slice(i + 2, j)); i = j + 1; continue; }
+      i++;
+      continue;
+    }
+    // ($x$: as the renderer: no space after the opening dollar or before the closing one, no digit after it, one line)
+    if (/\s/.test(t[i + 1] ?? " ")) continue;
+    let j = i + 1;
+    while (j < t.length && t[j] !== "$" && t[j] !== "\n") j += t[j] === "\\" ? 2 : 1;
+    if (t[j] !== "$" || /\s/.test(t[j - 1]) || /[0-9]/.test(t[j + 1] ?? "")) { if (t[j] !== "$") i = j - 1; continue; }
+    out.push(t.slice(i + 1, j));
+    i = j;
+  }
   return out;
 }
 
-/** A chat's own macros: the definitions in its messages' math, in order (a later one wins), capped. */
-export function macrosOfTexts(texts: Iterable<string>): Record<string, string> {
+// (each message's own definitions, kept as it's read once: a chat's macros are asked for at each formula drawn, so a
+//  message is parsed once, not at every redraw; the most recent MEMO_MAX messages)
+const MEMO_MAX = 4000;
+const memo = new Map<string, Record<string, string> | null>();
+function definitionsOf(text: string): Record<string, string> | null {
+  let v = memo.get(text);
+  if (v !== undefined || memo.has(text)) { memo.delete(text); memo.set(text, v ?? null); return v ?? null; }
+  // (most messages define nothing: a cheap test first)
+  if (!/\\(?:newcommand|renewcommand|providecommand|DeclareMathOperator|g?def)(?![A-Za-z])/.test(text)) v = null;
+  else {
+    const all: Record<string, string> = {};
+    for (const span of mathSpans(text)) { const { macros } = parseDefinitions(span); for (const [k, x] of Object.entries(macros)) { delete all[k]; all[k] = x; } }
+    v = Object.keys(all).length ? all : null;
+  }
+  memo.set(text, v);
+  if (memo.size > MEMO_MAX) memo.delete(memo.keys().next().value!);
+  return v;
+}
+
+/** A chat's own macros: the definitions in its messages' math, in order (a later one wins), capped; one whose use
+ *  expands past the limits (expandedSize) is left out. `builtin(name)`: true for a command KaTeX itself defines (\le,
+ *  \frac, ...): a chat can't redefine those, so the math a person sees means what it says. */
+export function macrosOfTexts(texts: Iterable<string>, builtin?: (name: string) => boolean): Record<string, string> {
   const all: Record<string, string> = {};
   for (const text of texts) {
-    // (most messages define nothing: a cheap test first)
-    if (!/\\(?:newcommand|renewcommand|providecommand|DeclareMathOperator|g?def)(?![A-Za-z])/.test(text)) continue;
-    for (const span of mathSpans(text)) { const { macros } = parseDefinitions(span); for (const [k, v] of Object.entries(macros)) { delete all[k]; all[k] = v; } }
+    const d = definitionsOf(text);
+    if (d) for (const [k, v] of Object.entries(d)) { delete all[k]; all[k] = v; }
   }
-  const names = Object.keys(all);
-  return names.length > LIMITS.macros ? Object.fromEntries(names.slice(-LIMITS.macros).map((k) => [k, all[k]])) : all;
+  let names = Object.keys(all);
+  if (names.length > LIMITS.macros) names = names.slice(-LIMITS.macros);
+  if (builtin) names = names.filter((k) => !builtin(k));
+  const kept = Object.fromEntries(names.map((k) => [k, all[k]]));
+  // (each macro, used with one-symbol arguments, must expand within the limits with all the others)
+  const withAll = { ...BUILTIN_MACROS, ...kept };
+  for (const k of names) {
+    const n = Math.max(0, ...[...kept[k].matchAll(/#([1-9])/g)].map((x) => Number(x[1])));
+    if (expandedSize(k + "{x}".repeat(n), withAll) === Infinity) { delete kept[k]; delete withAll[k]; }
+  }
+  return kept;
 }
 /** Every macro a chat's math may use: the built-in ones, then the chat's own (`texts`: its messages, the person's and
- *  the agent's), a chat's own definition winning over a built-in. */
-export function chatMacros(texts?: Iterable<string> | null): Record<string, string> {
-  return { ...BUILTIN_MACROS, ...(texts ? macrosOfTexts(texts) : {}) };
+ *  the agent's), a chat's own definition winning over a built-in of ours (never over one of KaTeX's: `builtin`). */
+export function chatMacros(texts?: Iterable<string> | null, builtin?: (name: string) => boolean): Record<string, string> {
+  return { ...BUILTIN_MACROS, ...(texts ? macrosOfTexts(texts, builtin) : {}) };
+}
+
+/** About how many symbols `tex` becomes with `macros` expanded, as KaTeX expands them (a macro's arguments: one token
+ *  or a {group}; its count: the highest #n in its body); Infinity past LIMITS.tokens symbols or LIMITS.steps
+ *  expansions. A formula past it isn't typeset (it would freeze the page). Bounded work: at most `tokens` held at once. */
+export function expandedSize(tex: string, macros: Record<string, string>): number {
+  const toks = (s: string) => s.match(/\\[A-Za-z]+|\\[^A-Za-z]|#[1-9]|[^\s]/g) ?? [];
+  const bodies = new Map<string, { toks: string[]; n: number }>();
+  const bodyOf = (name: string) => {
+    let b = bodies.get(name);
+    if (!b) { const t = toks(macros[name]); b = { toks: t, n: Math.max(0, ...t.filter((x) => /^#[1-9]$/.test(x)).map((x) => Number(x[1]))) }; bodies.set(name, b); }
+    return b;
+  };
+  // (the input, as a stack: its next token is the last)
+  const input = toks(tex).reverse();
+  let out = 0, steps = 0;
+  const arg = (): string[] => {
+    const t = input.pop();
+    if (t === undefined) return [];
+    if (t !== "{") return [t];
+    const got: string[] = [];
+    for (let depth = 1; input.length;) {
+      const x = input.pop()!;
+      if (x === "{") depth++;
+      else if (x === "}" && --depth === 0) break;
+      got.push(x);
+    }
+    return got;
+  };
+  while (input.length) {
+    const t = input.pop()!;
+    if (Object.hasOwn(macros, t)) {
+      if (++steps > LIMITS.steps) return Infinity;
+      const { toks: body, n } = bodyOf(t);
+      const args: string[][] = [];
+      for (let k = 0; k < n; k++) args.push(arg());
+      const exp: string[] = [];
+      for (const x of body) {
+        if (/^#[1-9]$/.test(x)) { for (const y of args[Number(x[1]) - 1] ?? []) exp.push(y); }
+        else exp.push(x);
+        if (exp.length + input.length + out > LIMITS.tokens) return Infinity;
+      }
+      for (let k = exp.length - 1; k >= 0; k--) input.push(exp[k]);
+    } else if (++out > LIMITS.tokens) return Infinity;
+  }
+  return out;
+}
+/** A chat's formula as it's typeset: its definitions out (withoutDefinitions), or, when it expands past the limits with
+ *  the chat's macros, a short note in its place. */
+export function chatTex(tex: string, macros: Record<string, string>): string {
+  const t = withoutDefinitions(tex);
+  return expandedSize(t, macros) === Infinity ? "\\text{(this formula is too large to show)}" : t;
 }
 /** A math span as it renders in a chat: its kept definitions taken out (they apply through the chat's macros, and
  *  KaTeX's own \newcommand would refuse to define what the macros already have). A span that only defines renders as

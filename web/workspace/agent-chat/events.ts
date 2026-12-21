@@ -120,7 +120,7 @@ export interface Artifact {
 
 // A turn's parts in arrival order: what the page lays out top to bottom.
 export type Part =
-  | { kind: "thinking"; text: string }
+  | { kind: "thinking"; text: string; at?: number }
   | { kind: "message"; id: string; revision: number; text: string; truncated: boolean }
   | { kind: "tool"; call: string }
   | { kind: "attention"; id: string }
@@ -295,11 +295,13 @@ export function apply(thread: Thread, e: TurnEvent, time = Date.now()): boolean 
     case "thinking_delta":
       if (last?.kind === "thinking") last.text += e.text;
       // (a thinking block whose text isn't shown streams deltas with none: no part until some text comes, #1789)
-      else if (e.text.trim()) turn.parts.push({ kind: "thinking", text: e.text });
+      // (`at`: the event that began it, its stable key in the view, whatever parts come and go around it)
+      else if (e.text.trim()) turn.parts.push({ kind: "thinking", text: e.text, at: e.seq });
       break;
     case "tool_call_started":
       put(turn.tools, e.call, { call: e.call, tool: e.tool, name: e.name, summary: webSummary(e.name, e.summary), ...(typeof e.input === "string" && e.input ? { input: e.input.slice(0, TOOL_INPUT_MAX) } : {}), status: "running", output: "" });
-      turn.parts.push({ kind: "tool", call: e.call });
+      // (a call started again under the same id (an agent's retry) keeps its one row)
+      if (!turn.parts.some((x) => x.kind === "tool" && x.call === e.call)) turn.parts.push({ kind: "tool", call: e.call });
       break;
     case "tool_output": {
       const tool = own(turn.tools, e.call);

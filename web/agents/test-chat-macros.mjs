@@ -67,14 +67,60 @@ ok(/itself/.test(why.loop ?? ""), "a macro using itself is refused", why);
 ok(/defines/.test(why.evil ?? "") && /defines/.test(why.sneaky ?? "") && /defines/.test(why.big ?? ""), "\\def, \\input and \\csname inside a body are refused", why);
 ok(/delimited/.test(why.delim ?? ""), "a delimited \\def is refused", why);
 ok(/beyond/.test(why.far ?? ""), "a #n beyond its arguments is refused", why);
-// (mutual recursion passes the parser: KaTeX's maxExpand stops it, an error, never a hang)
+// (mutual recursion passes the parser, but a chat's macros are expanded once with one-symbol arguments before they're
+//  kept: one that never ends is left out; and KaTeX's maxExpand would stop it anyway, an error, never a hang)
 const mut = macrosOfTexts(["$\\newcommand{\\aa}{\\bb}\\newcommand{\\bb}{\\aa}$"]);
-ok(Object.keys(mut).length === 2 && /Too many expansions/.test(String(renders("\\aa", mut))), "mutual recursion is bounded by KaTeX's maxExpand", renders("\\aa", mut));
+ok(!("\\aa" in mut && "\\bb" in mut), "mutual recursion: the cycle is broken, one of them left out", mut);
+ok(/Too many expansions/.test(String(renders("\\aa", { "\\aa": "\\bb", "\\bb": "\\aa" }))), "and KaTeX's maxExpand still stops it");
 // (caps)
 const many = ["$" + Array.from({ length: LIMITS.macros + 50 }, (_, i) => `\\newcommand{\\m${String.fromCharCode(97 + (i % 26))}${String.fromCharCode(97 + Math.floor(i / 26) % 26)}x}{${i}}`).join(" ") + "$"];
 ok(Object.keys(macrosOfTexts(many)).length <= LIMITS.macros, "the count is capped");
 ok(/over/.test(parseDefinitions(`\\newcommand{\\long}{${"x".repeat(LIMITS.body + 1)}}`).refused[0]?.why ?? ""), "a long body is refused");
 ok(Object.keys(parseDefinitions(String.raw`\newcommand{\A}{a}\definecolor{x}{rgb}{1,0,0}\defaultfoo`).macros).join() === "\\A", "\\definecolor and \\defaultfoo are not \\def");
+
+// ---- what one message can't do to a whole chat (a review, Dec 21)
+{
+  const { chatTex, expandedSize } = await import("./chat-macros.ts");
+  const { defines } = await import("../math.ts");
+  const ms = (f) => { const a = performance.now(); const r = f(); return [r, performance.now() - a]; };
+  // (the expansion bomb: an argument written 290 times, nested twice: millions of symbols from one short message, set off
+  //  by any later formula; now the macro is refused, and the chat's \alpha is still KaTeX's)
+  const bomb = `$\\def\\d#1{${"#1".repeat(290)}} \\renewcommand{\\alpha}{\\d{\\d{xxxxx}}}$`;
+  const bm = chatMacros([bomb], defines);
+  ok(!("\\d" in bm) && !("\\alpha" in bm), "a body writing an argument 290 times is refused; \\alpha isn't redefined", Object.keys(bm).filter((k) => !(k in BUILTIN_MACROS)));
+  ok(/more than 3 times/.test(parseDefinitions(`\\def\\d#1{${"#1".repeat(4)}}`).refused[0]?.why ?? ""), "four uses of one argument: refused, saying why");
+  ok("\\tri" in macrosOfTexts(["$\\newcommand{\\tri}[1]{#1 #1 #1}$"]), "three uses: kept");
+  // (a chain, each step tripling: each macro alone looks small; the chat's macros are expanded once before they're kept)
+  const chain = ["$\\newcommand{\\ca}[1]{#1#1#1}" + Array.from({ length: 14 }, (_, k) => `\\newcommand{\\c${String.fromCharCode(98 + k)}}[1]{\\c${String.fromCharCode(97 + k)}{\\c${String.fromCharCode(97 + k)}{#1}}}`).join("") + "$"];
+  const [cm2, cmT] = ms(() => macrosOfTexts(chain));
+  const allChain = { ...BUILTIN_MACROS, ...cm2 };
+  const keptSmall = Object.keys(cm2).every((k) => expandedSize(`${k}{x}`, allChain) !== Infinity);
+  ok(Object.keys(cm2).length < 15 && "\\ca" in cm2 && keptSmall && cmT < 1000, `a chain past the limit: what would explode is left out, every kept macro expands within it, quickly (${cmT.toFixed(0)} ms)`, Object.keys(cm2));
+  // (a formula written with deep nesting: shown as a note, not typeset)
+  const deep = "\\ca{".repeat(20) + "x" + "}".repeat(20);
+  const [dt, dT] = ms(() => chatTex(deep, chatMacros(["$\\newcommand{\\ca}[1]{#1#1#1}$"])));
+  ok(/too large to show/.test(dt) && dT < 1000, `a formula expanding past the limit is a note (${dT.toFixed(0)} ms)`, dt);
+  ok(chatTex("\\ca{x}", chatMacros(["$\\newcommand{\\ca}[1]{#1#1#1}$"])) === "\\ca{x}", "a small one is typeset as written");
+  ok(expandedSize("\\frac{a}{b}", BUILTIN_MACROS) < 20, "KaTeX's own commands aren't expanded, just counted");
+  // (KaTeX's own commands can't be redefined by a chat: the math the person sees means what it says)
+  const flip = chatMacros(["$\\renewcommand{\\le}{\\ge}$ and $\\def\\frac#1#2{#2/#1}$ and $\\newcommand{\\LL}{\\mathcal L}$"], defines);
+  ok(!("\\le" in flip) && !("\\frac" in flip) && flip["\\LL"] === "\\mathcal L", "\\le and \\frac aren't redefined; a new name is", Object.keys(flip).filter((k) => !(k in BUILTIN_MACROS)));
+  ok(/≤/.test(katex.renderToString("a \\le b", { macros: { ...flip }, output: "mathml" })), "\\le still renders as ≤");
+  ok(defines("\\le") && defines("\\frac") && !defines("\\QQ") && !defines("\\LL"), "defines(): KaTeX's commands, not ours or a new one");
+  // (reading a chat's definitions is linear: a message of thousands of unfinished definitions doesn't slow every redraw)
+  const junk = ["$$" + "\\newcommand{".repeat(12000) + "$$", "$$" + "\\def\\a{".repeat(30000) + "$$"];
+  const [, jT] = ms(() => macrosOfTexts(junk));
+  ok(jT < 1500, `12,000 unfinished \\newcommand{ and 30,000 \\def\\a{: read in ${jT.toFixed(0)} ms`);
+  const [, jT2] = ms(() => macrosOfTexts(junk));
+  ok(jT2 < 50, `and read once: the next time is ${jT2.toFixed(1)} ms`);
+  const [, bT] = ms(() => mathSpans("\\[".repeat(64000) + " x"));
+  ok(bT < 500, `64,000 unclosed \\[: the math found in ${bT.toFixed(0)} ms`);
+  // (the math found is the renderer's: a price isn't math, ~~~ and indented code aren't, a line break isn't \def)
+  ok(JSON.stringify(mathSpans("costs $5 and $6 today")) === "[]", "$5 and $6: prices, not math", mathSpans("costs $5 and $6 today"));
+  ok(JSON.stringify(mathSpans("a\n~~~\n$\\def\\x{1}$\n~~~\nb $y$")) === JSON.stringify(["y"]), "a ~~~ fence isn't math", mathSpans("a\n~~~\n$\\def\\x{1}$\n~~~\nb $y$"));
+  ok(JSON.stringify(mathSpans("text\n\n    $\\def\\x{1}$\n\nb $y$")) === JSON.stringify(["y"]), "an indented code block isn't math", mathSpans("text\n\n    $\\def\\x{1}$\n\nb $y$"));
+  ok(Object.keys(parseDefinitions(String.raw`a \\def\x{1}`).macros).length === 0, "\\\\def (a line break, then def) isn't a definition");
+}
 
 // ---- a paper's macros are never learned by reading it
 {

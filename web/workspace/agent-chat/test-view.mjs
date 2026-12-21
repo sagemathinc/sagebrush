@@ -245,7 +245,7 @@ check(u.className === "user other", "a kept message with a hostile mode: class o
   e({ type: "thinking_delta", text: "Let me look at the files." });
   e({ type: "thinking_delta", text: " Then plot." });
   const html = turnNode(th, turn, hooks).innerHTML;
-  check(/<details class="thinking" data-k="think:0"><summary>Thinking<\/summary><div>Let me look at the files\. Then plot\.<\/div><\/details>/.test(html), "#1789: once text comes, the disclosure shows it", html);
+  check(/<details class="thinking" data-k="think:\d+"><summary>Thinking<\/summary><div>Let me look at the files\. Then plot\.<\/div><\/details>/.test(html), "#1789: once text comes, the disclosure shows it", html);
   const kept = newThread("t-th2", "T");
   apply(kept, { seq: 1, turn_id: "k2", type: "turn_started" }, 1000);
   const kt = kept.entries.find((x) => x.kind === "turn");
@@ -376,6 +376,36 @@ check(u.className === "user other", "a kept message with a hostile mode: class o
   check(!/tok\/s/.test(classic) && !/\$0\.0012/.test(classic), "without the next UI: no speeds or cost in the footer, as before", classic);
   e3({ type: "turn_usage", usage: { input_tokens: 1, output_tokens: 1, prefill_tps: -5, decode_tps: 1e9, cost_usd: Infinity } });
   check(tp.usage.prefill_tps === undefined && tp.usage.decode_tps === undefined && tp.usage.cost_usd === undefined, "speeds and cost that aren't sane numbers are dropped", tp.usage);
+}
+
+// ---- the classic view stays as it was when an agent sends the next UI's fields; keys that don't move (a review, Dec 21)
+{
+  const th = newThread("t-cl", "T"); let sq = 0; const e = (x) => apply(th, { seq: ++sq, turn_id: "u", ...x }, 1000);
+  e({ type: "turn_started" });
+  e({ type: "tool_call_started", call: "c1", tool: "run_python", name: "Ran Python", summary: "x", input: "print(1)" });
+  e({ type: "model_prep", state: "download", text: "Downloading", done: 1, total: 2 });
+  e({ type: "turn_speed", phase: "streaming", tps: 5, tokens: 10 });
+  const t = th.entries.find((x) => x.kind === "turn");
+  const classic = turnNode(th, t, hooks).innerHTML;
+  check(!/pre class="in"/.test(classic) && !/model-prep/.test(classic) && !/tok\/s/.test(classic), "classic: no code block, no prep card, no live speed, even when the agent sends them", classic);
+  const nextHtml = turnNode(th, t, { ...hooks, next: true }).innerHTML;
+  check(/pre class="in"/.test(nextHtml) && /model-prep/.test(nextHtml) && /tok\/s/.test(nextHtml), "the next UI: all three", nextHtml);
+  // (a call started twice under one id: one row, one key)
+  e({ type: "tool_call_started", call: "c1", tool: "run_python", name: "Ran Python", summary: "x" });
+  check(t.parts.filter((p) => p.kind === "tool" && p.call === "c1").length === 1, "a tool call started again under its id keeps one row", t.parts);
+  // (a thinking block's key: the event that began it, not its place among the parts, which a steer's revision moves)
+  const tk = newThread("t-tk", "T"); let sk = 0; const k = (x) => apply(tk, { seq: ++sk, turn_id: "u", ...x }, 1000);
+  k({ type: "turn_started" });
+  k({ type: "thinking_delta", text: "think A" });
+  k({ type: "message_revised", message: "m", revision: 1 });
+  k({ type: "text_delta", message: "m", revision: 1, text: "a" });
+  k({ type: "thinking_delta", text: "think B" });
+  const turn = tk.entries.find((x) => x.kind === "turn");
+  const keyOf = (txt) => new RegExp(`data-k="(think:[^"]+)"[^>]*><summary>Thinking</summary><div>${txt}<`).exec(turnNode(tk, turn, { ...hooks, next: true }).innerHTML)?.[1];
+  const before = keyOf("think B");
+  // (a revision drops the message part before it: B moves up one place)
+  turn.parts.splice(turn.parts.findIndex((p) => p.kind === "message"), 1);
+  check(before && keyOf("think B") === before && keyOf("think A") !== before, "a thinking block keeps its key when parts before it go", { before, after: keyOf("think B") });
 }
 
 const failed = results.filter(([ok]) => !ok);
