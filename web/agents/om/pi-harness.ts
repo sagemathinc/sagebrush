@@ -401,17 +401,53 @@ export type JsonStepOpts = {
   /** the whole request at most about this many characters: older results, then older messages, cut first */
   budgetChars?: number;
 };
+/** What introduces the person's new message after the earlier conversation said as one block (a chat that changed
+ *  models, open-model.ts): from it on is the current request, which fitMsgs never cuts. */
+export const NEW_MESSAGE = "The person's new message:\n";
 /** The transcript as our backend's messages, fitted: tool results but the last `keep` cut to their first line, then,
- *  over `budget` characters, the oldest messages after the first user message shortened until it fits. */
-export function fitMsgs(msgs: Msg[], keep = Infinity, budget = Infinity): Msg[] {
+ *  over `budget` characters, older turns shortened, then left out, oldest first. `current`: the index of the person's
+ *  latest message (default: the last user message that isn't a tool result). The system prompt and the current request
+ *  (that message, or its part from NEW_MESSAGE on) are never cut: a request is over its budget only if those two alone
+ *  are. */
+export function fitMsgs(msgs: Msg[], keep = Infinity, budget = Infinity, current?: number): Msg[] {
   const out = msgs.map((m) => ({ ...m }));
   const results = out.map((m, i) => (m.role === "user" && /^Result of /m.test(m.content) ? i : -1)).filter((i) => i >= 0);
   for (const i of results.slice(0, Math.max(0, results.length - keep))) {
     out[i].content = out[i].content.replace(/(Result of [^\n]*:\n)([\s\S]*)/g, (_x, head: string, body: string) => body.length > 300 ? `${head}${body.slice(0, 300)}… [older result cut]` : head + body);
   }
   const size = () => out.reduce((a, m) => a + m.content.length, 0);
-  for (let i = 2; i < out.length - 1 && size() > budget; i++) {
-    if (out[i].content.length > 200) out[i].content = `${out[i].content.slice(0, 200)}… [cut to fit the model's context]`;
+  if (size() <= budget) return out;
+  let cur = current ?? out.findLastIndex((m, i) => i > 0 && m.role === "user" && !/^Result of /.test(m.content));
+  if (cur < 1 || cur >= out.length) cur = out.length - 1;
+  // (room kept for the note that says steps were left out)
+  const NOTE = 70;
+  let dropped = 0;
+  const over = () => size() + (dropped ? NOTE : 0) - budget;
+  // 1. the other messages but the last, shortened to their start
+  for (let i = 1; i < out.length - 1 && over() > 0; i++) {
+    if (i !== cur && out[i].content.length > 200) out[i].content = `${out[i].content.slice(0, 200)}… [cut to fit the model's context]`;
+  }
+  // 2. the turns before the current message left out, oldest first (an answer whose question is gone goes with it)
+  while (cur > 1 && over() > 0) { out.splice(1, 1); cur--; dropped++; }
+  while (dropped && cur > 1 && out[1].role === "assistant") { out.splice(1, 1); cur--; dropped++; }
+  // 3. the earlier conversation said before the new message, in the current message: kept to its newest part
+  if (over() > 0) {
+    const c = out[cur].content, k = c.lastIndexOf(NEW_MESSAGE);
+    if (k > 0) {
+      const head = c.slice(0, k), n = Math.max(0, head.length - over() - 60);
+      out[cur] = { ...out[cur], content: `${n > 0 ? `[earlier part cut to fit the model's context] …${head.slice(head.length - n)}` : "[the earlier conversation left out to fit the model's context]\n\n"}${c.slice(k)}` };
+    }
+  }
+  // 4. this turn's steps after the current message, but the last, left out, oldest first
+  while (out.length - 1 > cur + 1 && over() > 0) { out.splice(cur + 1, 1); dropped++; }
+  if (dropped) out[1] = { ...out[1], content: `[${dropped} earlier step${dropped === 1 ? "" : "s"} left out to fit the model's context]\n\n${out[1].content}` };
+  // 5. still over: the other messages kept to their newest part (the last, a step's, to its start and end); never the
+  //    system prompt or the current request
+  for (let i = 1; i < out.length && size() > budget; i++) {
+    if (i === cur) continue;
+    const c = out[i].content, n = Math.max(200, c.length - (size() - budget) - 60);
+    if (n >= c.length) continue;
+    out[i] = { ...out[i], content: i === out.length - 1 ? `${c.slice(0, Math.floor(n / 2))}… [cut to fit the model's context] …${c.slice(c.length - Math.ceil(n / 2))}` : `[earlier part cut to fit the model's context] …${c.slice(c.length - n)}` };
   }
   return out;
 }
@@ -429,8 +465,10 @@ export function jsonStepStreamFn(backend: Backend, o: { maxTokens: number; tempe
       const system = `${getCurrentSystemPrompt(ctx.messages)}\n\nEvery reply is ONE JSON object, one tool call or the final answer:\n{"thought": "<one short sentence>", "tool": "<tool name>", "args": {...}}\nTools:\n${specs.map((t) => `- ${sig(t)}: ${t.doc}.`).join("\n")}`;
       const msgs: Msg[] = [{ role: "system", content: system }];
       const say = (role: Msg["role"], content: string) => { const last = msgs.at(-1)!; if (last.role === role && role === "user") last.content += "\n\n" + content; else msgs.push({ role, content }); };
+      // (the person's latest message: its index, kept whole when the history is fitted to a small context)
+      let current = -1;
       for (const m of ctx.messages) {
-        if (m.role === "user") say("user", typeof m.content === "string" ? m.content : m.content.map((c) => (c.type === "text" ? c.text : "[a picture]")).join("\n"));
+        if (m.role === "user") { say("user", typeof m.content === "string" ? m.content : m.content.map((c) => (c.type === "text" ? c.text : "[a picture]")).join("\n")); current = msgs.length - 1; }
         else if (m.role === "assistant") {
           const tc = m.content.find((c): c is ToolCall => c.type === "toolCall");
           const text = m.content.filter((c) => c.type === "text").map((c) => (c as { text: string }).text).join("");
@@ -440,7 +478,7 @@ export function jsonStepStreamFn(backend: Backend, o: { maxTokens: number; tempe
       const usage: Usage = { prompt_tokens: 0, completion_tokens: 0, cost: 0 };
       try {
         for (let tries = 0; ; tries++) {
-          const r = await backend.chat(o.keepResults !== undefined || o.budgetChars !== undefined ? fitMsgs(msgs, o.keepResults, o.budgetChars) : msgs, { schema: stepSchema(specs), maxTokens: Math.max(o.maxTokens, opts?.maxTokens ?? 0), temperature: o.temperature, signal: opts?.signal ?? new AbortController().signal });
+          const r = await backend.chat(o.keepResults !== undefined || o.budgetChars !== undefined ? fitMsgs(msgs, o.keepResults, o.budgetChars, current > 0 ? current : undefined) : msgs, { schema: stepSchema(specs), maxTokens: Math.max(o.maxTokens, opts?.maxTokens ?? 0), temperature: o.temperature, signal: opts?.signal ?? new AbortController().signal });
           usage.prompt_tokens! += r.usage?.prompt_tokens ?? 0; usage.completion_tokens! += r.usage?.completion_tokens ?? 0; usage.cost! += r.usage?.cost ?? 0;
           o.onReply?.(r);
           const p = parseStep(r.content, specs);

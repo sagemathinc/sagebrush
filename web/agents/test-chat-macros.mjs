@@ -122,6 +122,32 @@ ok(Object.keys(parseDefinitions(String.raw`\newcommand{\A}{a}\definecolor{x}{rgb
   ok(Object.keys(parseDefinitions(String.raw`a \\def\x{1}`).macros).length === 0, "\\\\def (a line break, then def) isn't a definition");
 }
 
+// ---- a chat's macros mean what KaTeX's own definitions mean (Codex's review, Dec 21: an unused declared argument, a
+//      comment, a \providecommand of a name already defined)
+{
+  const { chatTex } = await import("./chat-macros.ts");
+  const { defines } = await import("../math.ts");
+  // (what a formula says: KaTeX's MathML, its annotation (the source) left out)
+  // (a throw said as its message: with #1 and #3 but no #2, KaTeX given the body alone fails with a TypeError)
+  const said = (tex, macros) => { try { return render(tex, macros); } catch (e) { return `threw: ${e.message}`; } };
+  const render = (tex, macros) => katex.renderToString(tex, { macros: { ...macros }, output: "mathml", throwOnError: false, strict: "ignore" }).replace(/<annotation[\s\S]*?<\/annotation>/g, "").replace(/<[^>]+>/g, "");
+  // (as the page renders `tex` in a chat whose messages are `msgs`; as KaTeX renders `src`, its definitions its own)
+  const page = (tex, msgs) => { const m = chatMacros(msgs, defines); return said(chatTex(tex, m), m); };
+  const asKatex = (src) => said(src, {});
+  const first = String.raw`\newcommand{\firstarg}[2]{#1}\firstarg{2}{3}+1`;
+  ok(page(first, [`$$${first}$$`]) === "2+1" && asKatex(first) === "2+1", "\\newcommand{\\firstarg}[2]{#1}: its second argument read and dropped (2+1, as KaTeX)", [page(first, [`$$${first}$$`]), asKatex(first)]);
+  const second = String.raw`\def\second#1#2{#2}\second{2}{3}+1`, gap = String.raw`\newcommand{\outer}[3]{#1#3}\outer{a}{b}{c}`;
+  ok(page(second, [`$$${second}$$`]) === asKatex(second) && page(gap, [`$$${gap}$$`]) === asKatex(gap), "\\def with #2 alone, and [3] with #1 and #3: as KaTeX", [page(second, [`$$${second}$$`]), asKatex(second), page(gap, [`$$${gap}$$`]), asKatex(gap)]);
+  ok(page(String.raw`\firstarg{x}{y}`, [`$$${first}$$`]) === "x", "used in another formula of the chat: the same");
+  const comment = "\\def\\foo{1}%\\def\\foo{2}\n\\foo";
+  ok(page(comment, [`$$${comment}$$`]) === "1" && asKatex(comment) === "1", "a definition in a comment isn't one (1, as KaTeX)", page(comment, [`$$${comment}$$`]));
+  ok(page("\\pct{5}", ["$$\\newcommand{\\pct}[1]{#1\\%}% \\renewcommand{\\pct}[1]{0}\n$$"]) === "5%", "an escaped \\% is no comment; what follows the real one is");
+  const msgs = ["$\\newcommand{\\myval}{1}$", "$\\providecommand{\\myval}{2}\\myval$"];
+  ok(page("\\providecommand{\\myval}{2}\\myval", msgs) === "1" && asKatex("\\newcommand{\\myval}{1}\\providecommand{\\myval}{2}\\myval") === "1", "\\providecommand of a name the chat defined: kept as it was (1, as KaTeX)", page("\\providecommand{\\myval}{2}\\myval", msgs));
+  ok(page("\\myval", ["$\\providecommand{\\myval}{2}$"]) === "2" && page("\\QQ", ["$\\providecommand{\\QQ}{Q}$"]) === said("\\mathbb{Q}", {}), "\\providecommand of a new name defines it; of one of ours, keeps ours");
+  ok(page("\\myval", ["$\\providecommand{\\myval}{1}$", "$\\renewcommand{\\myval}{3}$"]) === "3", "a \\renewcommand after it still wins");
+}
+
 // ---- a paper's macros are never learned by reading it
 {
   const cm = await import("./chat-macros.ts");

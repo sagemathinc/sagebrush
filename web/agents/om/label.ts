@@ -5,11 +5,11 @@ import type { AgentMessage } from "@earendil-works/pi-agent-core";
 import type { Thread } from "../../workspace/agent-chat/events";
 import type { Caps } from "./core-backends";
 
-export type Provider = "openrouter" | "endpoint";
+export type Provider = "openrouter" | "endpoint" | "webllm";
 /** A chat's open model (kept on the chat; no key in it, ever). */
 export type OpenModel = {
   provider: Provider;
-  /** the model's id at its provider (OpenRouter's "qwen/qwen3.5-9b", an endpoint's) */
+  /** the model's id at its provider (OpenRouter's "qwen/qwen3.5-9b", an endpoint's; a pinned model's on this browser's GPU) */
   model: string;
   /** an endpoint's base URL (…/v1); OpenRouter's is fixed */
   base?: string;
@@ -21,7 +21,8 @@ export type OpenModel = {
   open?: boolean;
   hf?: string;
   licence?: string | null;
-  /** settings: temperature, the step cap (unset: DEFAULT_STEPS; 0: unlimited), tokens per step, its context */
+  /** settings: temperature, the step cap (unset: DEFAULT_STEPS; 0: unlimited), tokens per step, its context (a model on
+   *  this browser's GPU: unset is "auto", by the device) */
   temperature?: number;
   maxSteps?: number;
   maxTokens?: number;
@@ -53,13 +54,14 @@ export type OMThread = Thread & { openModel?: OpenModel; omSession?: OMSession }
 /** Where the model runs, in words: "OpenRouter", "this browser", an endpoint's host. */
 export function whereOf(m: OpenModel): string {
   if (m.provider === "openrouter") return "OpenRouter";
+  if (m.provider === "webllm") return "this browser";
   try { return new URL(m.base ?? "").host || "your endpoint"; } catch { return "your endpoint"; }
 }
 /** A free model (OpenRouter's ":free" variant, or a catalogue name that says "(free)"). */
 export const isFree = (m: Pick<OpenModel, "model" | "name"> & { free?: boolean }) => !!m.free || /:free$/.test(m.model) || /\(free\)\s*$/i.test(m.name);
 /** Its name everywhere (header, turns, picker, Stop): "Qwen3.5-9B · OpenRouter", "INTELLECT-4 · OpenRouter, free" (a
  *  catalogue's "(free)" folded into where it's served, never a second pair of brackets). */
-export const labelOf = (m: OpenModel) => `${m.name.replace(/\s*\(free\)\s*$/i, "")} · ${whereOf(m)}${isFree(m) ? ", free" : ""}`;
+export const labelOf = (m: OpenModel) => (m.provider === "webllm" ? `${m.name} · this browser` : `${m.name.replace(/\s*\(free\)\s*$/i, "")} · ${whereOf(m)}${isFree(m) ? ", free" : ""}`);
 /** OpenRouter's ":batch" variants are for its Batch API only (chat/completions answers 404 "cannot be used with the
  *  chat/completions endpoint"): never listed, and a saved one is its base model. */
 export const isBatch = (id: string) => /:batch$/.test(id);
