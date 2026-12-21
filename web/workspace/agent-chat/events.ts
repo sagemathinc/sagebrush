@@ -108,6 +108,11 @@ export interface Attention {
   buttons?: "deny" | "two" | "three";
   allow?: string;
   turn_label?: string;
+  // (a question that isn't a permission, e.g. an open model's "seems stuck" pause: its Deny button's words, and what the
+  //  card says once answered either way)
+  deny?: string;
+  allowed?: string;
+  denied?: string;
 }
 
 export interface Artifact {
@@ -163,6 +168,9 @@ export interface Turn {
   // the connection to its agent was lost while it ran (a reload, a navigation, a dropped pairing); the agent's log
   // says how it went once the page is paired again (chat.resume), and its turn_finished clears this
   away?: true;
+  /** the person tried this failed or interrupted turn again (the next UI's Retry): a new turn below answers the same
+   *  message */
+  retried?: true;
 }
 
 export interface Thread {
@@ -255,15 +263,17 @@ const SIGN_IN_WORDS: Readonly<Record<string, string>> = Object.freeze({
   claude_login_expired: "Your Claude sign-in expired. On the computer running your agent, run `claude auth login` in a terminal, then send your message again.",
   claude_not_signed_in: "Claude Code isn't signed in on the computer running your agent. There, run `claude auth login` in a terminal, then send your message again.",
 });
-/** A turn's error as the page says it: a sign-in reason in the page's words alone, any other as "Error: " and its text. */
-export const errorLine = (code: string, message: string): string => own(SIGN_IN_WORDS, code) ?? `Error: ${message}`;
+/** A turn's error as the page says it: a sign-in reason in the page's words alone; a key's credit used up or no
+ *  provider allowed by the account's settings (an open model's: its own plain sentence, which says what to do); any
+ *  other as "Error: " and its text. */
+export const errorLine = (code: string, message: string): string => own(SIGN_IN_WORDS, code) ?? (code === "credit_limit" || code === "no_provider" ? message : `Error: ${message}`);
 const put = <T,>(rec: Record<string, T>, k: string, v: T) => { Object.defineProperty(rec, k, { value: v, writable: true, enumerable: true, configurable: true }); };
 /** A web card's own fields, each kept only in a form the view knows and within its bound (a stored thread's too). */
 function webCard(e: any): Partial<Attention> {
   const str = (v: unknown, max: number) => (typeof v === "string" && v.length <= max ? v : undefined);
   const buttons = oneOf(e.buttons, ["deny", "two", "three"] as const) ? e.buttons : undefined;
   if (!buttons) return {};
-  return { buttons, body: str(e.body, 400), reason: str(e.reason, 2048), allow: str(e.allow, 80), turn_label: str(e.turn_label, 400) };
+  return { buttons, body: str(e.body, 400), reason: str(e.reason, 2048), allow: str(e.allow, 80), turn_label: str(e.turn_label, 400), deny: str(e.deny, 80), allowed: str(e.allowed, 80), denied: str(e.denied, 80) };
 }
 
 // Applies one event. A duplicate (seq <= applied_seq) is dropped; a gap

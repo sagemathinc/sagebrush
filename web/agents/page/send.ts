@@ -6,12 +6,16 @@ import { chooseLinuxAgent } from "./linux";
 import { renderAll, renderThread, scrollToEnd } from "./render";
 import { current, live, session } from "./session";
 import { LINUX_PROTO, dictation, draftOf, editor, linuxOf, pageAgent, setPendingFirst } from "./state";
+import { clearContext } from "./chat-polish";
+import { uiNext } from "./ui-flag";
 
 // ---------------------------------------------------------------------------
 // Sending
 
 
 export function submit(mode: UserEntry["mode"]) {
+  // (the next UI: "/clear", the agent starts fresh after the confirm (page/chat-polish.ts); the command isn't sent)
+  if (uiNext() && mode !== "note" && editor.value.trim() === "/clear") { editor.value = ""; putDraft(draftOf || current().id, "", true); void clearContext(current()); return; }
   // (a chat with no agent yet: choose one first; an open model's chat (the next UI) has its agent)
   if (LINUX_PROTO && !live() && mode !== "note" && !linuxOf(current().id) && !pageAgent?.has(current().id)) {
     setPendingFirst(editor.value.trim() || null);

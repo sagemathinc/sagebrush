@@ -408,6 +408,38 @@ check(u.className === "user other", "a kept message with a hostile mode: class o
   check(before && keyOf("think B") === before && keyOf("think A") !== before, "a thinking block keeps its key when parts before it go", { before, after: keyOf("think B") });
 }
 
+// ---- the next UI's chat polish (N6a): Retry on a failed or interrupted turn, Pi's mark for an open model in this tab,
+//      a key's used-up credit in its own words, a question card's own button words
+{
+  const th = newThread("t-r", "T"); let sq = 0; const e = (x) => apply(th, { seq: ++sq, turn_id: "r", ...x }, 1000);
+  e({ type: "turn_started" });
+  e({ type: "turn_error", code: "credit_limit", message: "Your OpenRouter key is out of credit: add credit at openrouter.ai, or choose a free model." });
+  e({ type: "turn_finished", outcome: "error" });
+  const t = th.entries.find((x) => x.kind === "turn");
+  t.agent = "Qwen3.5-9B · OpenRouter in browser";
+  const next = (over = {}) => turnNode(th, t, { ...hooks, next: true, retryable: () => ({ other: true }), retry() {}, ...over }).innerHTML;
+  const html = next();
+  check(/data-retry="same">Retry</.test(html) && /data-retry="other">Retry with another model…</.test(html), "a failed turn: Retry, and Retry with another model for an open model", html);
+  check(!/data-retry="other"/.test(next({ retryable: () => ({ other: false }) })) && !/data-retry/.test(next({ retryable: () => null })), "…only Retry where there's no other model to choose; none where it can't be retried");
+  check(!/data-retry/.test(turnNode(th, t, hooks).innerHTML), "classic: no Retry");
+  t.retried = true;
+  check(/Retried below/.test(next()) && !/data-retry/.test(next()), "once retried: \"Retried below\", no buttons");
+  delete t.retried;
+  check(/<svg class="pi-mark"/.test(html) && /data-agent="open"/.test(html) && !/<svg class="pi-mark"/.test(turnNode(th, t, hooks).innerHTML), "an open model in this tab: Pi's mark (the next UI); classic: ✳ as before");
+  t.agent = "Claude";
+  check(!/pi-mark/.test(next()), "Claude: ✳, never Pi's mark");
+  check(html.includes("Your OpenRouter key is out of credit") && !html.includes("Error: Your OpenRouter") && errorLine("no_provider", "No provider") === "No provider" && errorLine("model", "x") === "Error: x", "a key's used-up credit and no provider: in their own words, not \"Error: \"");
+  // (an open model's "seems stuck" question: its own buttons' words, and what it says once answered)
+  const q = newThread("t-q", "T"); let qs = 0; const qe = (x) => apply(q, { seq: ++qs, turn_id: "q", ...x }, 1000);
+  qe({ type: "turn_started" });
+  qe({ type: "attention", id: "repeat-1", kind: "question", state: "open", title: "The agent seems stuck repeating read", summary: "s", buttons: "two", allow: "Continue", deny: "Stop", allowed: "Continued", denied: "Stopped" });
+  const qt = q.entries.find((x) => x.kind === "turn");
+  const open = turnNode(q, qt, hooks).innerHTML;
+  check(/data-approve="1">Continue</.test(open) && /data-approve="0">Stop</.test(open), "a question card: its own Allow and Deny words", open);
+  qe({ type: "attention", id: "repeat-1", kind: "question", state: "denied", title: "The agent seems stuck repeating read", summary: "s", buttons: "two", allow: "Continue", deny: "Stop", allowed: "Continued", denied: "Stopped" });
+  check(/att-state">Stopped</.test(turnNode(q, qt, hooks).innerHTML), "…and once answered, its own word for the answer");
+}
+
 const failed = results.filter(([ok]) => !ok);
 if (failed.length) { console.log(`FAIL: ${failed.length} of ${results.length}`); process.exit(1); }
 console.log(`ok: the agents chat's view and its checks, ${results.length} checks`);

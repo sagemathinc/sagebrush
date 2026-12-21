@@ -300,6 +300,22 @@ export class ChatSession {
     }
   }
 
+  /** Whether a failed or interrupted turn's message can be sent again now (Retry): nothing running or away in its chat,
+   *  and its agent in this page (an open model, an agent in browser, the scripted demo); never the paired agent's,
+   *  which keeps its own log of the conversation. */
+  canRetry(thread: Thread): boolean {
+    if (this.isRunning(thread) || this.isAway(thread) || !this.host.demo) return false;
+    return !!this.host.inPage?.(thread) || (!this.live() && this.host.mayDemo(thread));
+  }
+  /** Retry: the person's message `entry` sent again, as a new turn (never a second copy of the message), to the chat's
+   *  agent in this page, as it is now. False when it can't now. */
+  retry(thread: Thread, entry: UserEntry): boolean {
+    if (!this.canRetry(thread)) return false;
+    this.startLocal(thread, entry.text, entry.agent);
+    this.save();
+    return true;
+  }
+
   interrupt(thread: Thread) {
     const scripted = this.local.get(thread.id);
     if (scripted) scripted.turn.interrupt();

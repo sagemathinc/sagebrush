@@ -1,0 +1,149 @@
+// The Agents page (web/agents/page.ts): the next UI's chat polish (page landing N6a), the prototype's, under ?ui=next
+// only: a copy button on code blocks (copy-code.ts); Retry, and Retry with another model, on a failed or interrupted
+// turn; a chat's Clone… and Clear context… (chat-clone.ts, chat-clear.ts; "/clear" in the composer); and which Escape
+// may stop a running turn. In the classic UI nothing here runs, and the page is as it was.
+import type { Thread, Turn, UserEntry } from "../../workspace/agent-chat/events";
+import { cloneDialog, clonePreamble, openFilesOf, type CloneOpts } from "../chat-clone";
+import { clearDialog } from "../chat-clear";
+import { mountCopyCode } from "../copy-code";
+import type { OMThread } from "../om/label";
+import { toast } from "./dom";
+import { chooseOpenModel, hasOpenModel } from "./open-models";
+import { lastOpen } from "./pane";
+import { renderAll } from "./render";
+import { agentName, current, interrupt, isRunning, save, session, state } from "./session";
+import { addMarker } from "./sidebar";
+import { LINUX_PROTO, editor, linuxClaude, linuxOf, pageAgent, setOpenArtifact } from "./state";
+import { uiNext } from "./ui-flag";
+
+/** Once, as the page starts (the next UI): the copy button over code blocks. */
+export function mountChatPolish() {
+  if (uiNext()) mountCopyCode((s) => toast(s, 4000));
+}
+
+// ---- Retry (a failed or interrupted turn): the person's message it answered, sent again as a new turn below
+
+/** The person's message a turn answered: the last of theirs before it. */
+function messageOf(t: Thread, turn: Turn): UserEntry | null {
+  const i = t.entries.indexOf(turn);
+  for (let k = i - 1; k >= 0; k--) { const e = t.entries[k]; if (e.kind === "user" && !e.marker && e.mode !== "note") return e; }
+  return null;
+}
+/** Retry is offered on the latest exchange's failed or interrupted turn (a later message of the person's has moved on),
+ *  where the chat's agent runs in this page; with "another model" where that agent is an open model. */
+export function retryableOf(t: Thread, turn: Turn): { other: boolean } | null {
+  if (!uiNext() || !session.canRetry(t) || !messageOf(t, turn)) return null;
+  const i = t.entries.indexOf(turn);
+  if (t.entries.slice(i + 1).some((e) => e.kind === "user" && !e.marker && e.mode !== "note")) return null;
+  return { other: hasOpenModel(t.id) };
+}
+/** Retry: with another model, the picker first (its Cancel retries nothing); then the message sent again. */
+export async function retryTurn(t: Thread, turn: Turn, other: boolean) {
+  const e = messageOf(t, turn);
+  if (!e || !retryableOf(t, turn)) return;
+  if (other) {
+    const was = (t as OMThread).openModel;
+    await chooseOpenModel(t);
+    if ((t as OMThread).openModel === was) return;
+  }
+  if (session.retry(t, e)) { turn.retried = true; save(); renderAll(); }
+}
+
+// ---- Clear context (chat-clear.ts): the confirm, then the agent fresh, and the line in the log
+
+/** The chat's agent in this page, in words, if it can be cleared from here (an open model; an agent in browser). */
+function clearableAgent(t: Thread): string | null {
+  return pageAgent?.label(t.id) ?? (LINUX_PROTO ? linuxOf(t.id)?.short ?? null : null);
+}
+/** Whether a chat's ⋯ offers Clear context…: its agent is in this page and has answered in it. */
+export const clearable = (t: Thread) => uiNext() && !!clearableAgent(t) && t.entries.some((e) => e.kind === "turn");
+
+export async function clearContext(t: Thread) {
+  const who = clearableAgent(t);
+  if (!who) {
+    toast(session.marked(t) ? `${agentName()} on your computer keeps its own session: start a new chat for a fresh one.` : "This chat has no agent of its own yet: nothing to clear.", 5000);
+    return;
+  }
+  const got = await clearDialog({ agent: who, host: null, sensors: null, running: isRunning(t) });
+  if (!got) return;
+  if (got.stop && isRunning(t)) {
+    interrupt(t);
+    for (let i = 0; i < 100 && isRunning(t); i++) await new Promise((r) => setTimeout(r, 100));
+    if (isRunning(t)) { toast("It didn't stop: try again in a moment.", 5000); return; }
+  }
+  // (an open model's context is cut at the line itself (om/open-model.ts historyOf); an agent in browser forgets its
+  //  session)
+  if (!pageAgent?.has(t.id)) linuxClaude?.clear?.(t.id);
+  addMarker(t, "context-cleared", `Context cleared · ${new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`);
+}
+
+// ---- Clone (chat-clone.ts): the dialog, then the clone made here and shown
+
+const settingsWords = (t: Thread): string => {
+  const m = (t as OMThread).openModel;
+  if (m) return [`temperature ${m.temperature ?? 0}`, m.maxSteps === 0 ? "no step limit" : m.maxSteps ? `at most ${m.maxSteps} steps` : ""].filter(Boolean).join(" · ");
+  if (LINUX_PROTO && linuxOf(t.id)) {
+    try { const c = JSON.parse(localStorage.getItem(`lp-chat-${t.id}`) ?? "{}"); return [c.model ? `model ${c.model}` : "", c.effort ? `thinking ${c.effort}` : ""].filter(Boolean).join(" · "); } catch {}
+  }
+  return "";
+};
+const agentWords = (t: Thread): string =>
+  pageAgent?.label(t.id) ?? (LINUX_PROTO && linuxOf(t.id) ? `${linuxOf(t.id)!.short} in your browser` : session.marked(t) ? `${agentName()} on your computer` : "The scripted preview");
+
+/** A chat's ⋯ ▸ Clone…: the dialog, then the clone shown. */
+export async function cloneChat(t: Thread) {
+  const id = await cloneDialog(t, {
+    hostOf: () => null,
+    agentWords,
+    settingsWords,
+    nextHandle: (h) => h,
+    sensorsOf: () => null,
+    // (a summary goes with the first message to an agent in this page; the paired agent keeps its own conversation)
+    summarizes: (x) => !!pageAgent?.has(x.id) || (LINUX_PROTO && !!linuxOf(x.id) && !!linuxClaude?.setPreamble),
+    make: async (x, o) => makeClone(x, o),
+    toast,
+  });
+  if (!id) return;
+  state.current = id;
+  setOpenArtifact(lastOpen(current()));
+  save();
+  renderAll();
+  editor.focus();
+}
+/** The clone itself, in this browser: a new chat with the same files open and the same agent's settings (an open
+ *  model's, never its transcript; an agent in browser's), never its log. */
+function makeClone(t: Thread, o: CloneOpts): { id: string } {
+  const files = openFilesOf(t);
+  const was = state.current;
+  const nt = session.newThread() as OMThread;
+  state.current = was;
+  nt.title = o.title;
+  nt.artifacts = files;
+  const pre = o.summary ? clonePreamble(t, o.summary) : "";
+  const m = (t as OMThread).openModel;
+  if (m) { const { preamble: _p, ...rest } = m; nt.openModel = { ...rest, ...(pre ? { preamble: pre } : {}) }; }
+  else if (LINUX_PROTO && linuxOf(t.id)) {
+    // (the agent in browser's settings for the chat (client.mjs's lp-chat-<id>): its agent, model and thinking; never
+    //  its session, which is the old chat's)
+    try { const c = JSON.parse(localStorage.getItem(`lp-chat-${t.id}`) ?? "{}"); localStorage.setItem(`lp-chat-${nt.id}`, JSON.stringify({ ...(c.agent ? { agent: c.agent } : {}), ...(c.model ? { model: c.model } : {}), ...(c.effort ? { effort: c.effort } : {}) })); } catch {}
+    if (pre) linuxClaude?.setPreamble?.(nt.id, pre);
+  }
+  if (session.marked(t)) session.mark(nt);
+  save();
+  return { id: nt.id };
+}
+
+// ---- Escape: it stops a running turn only from the composer, with nothing open over the page to close first
+
+/** Whatever Escape closes first: a dialog, a menu, a popover, the find bar, a paste's choices. */
+const OPEN = "dialog[open], .cl-dlg, .tmenu, #who-info:not([hidden]), #send-menu:not([hidden]), .sp-bar:not([hidden]), .sb-find:not([hidden]), .sb-cs:not([hidden]), [role=dialog], [role=menu], [role=listbox]";
+/** Whether this Escape may stop the chat's running turn (the next UI): pressed in the composer, with nothing open
+ *  (William, Dec 17: a turn "Interrupted" he never stopped; Escape closes menus, dialogs and panels, and must never
+ *  stop a long-running agent by the way). The Stop button always stops. */
+export function escapeStops(e: KeyboardEvent): boolean {
+  const t = e.target instanceof Element ? e.target : null;
+  // (an Escape that ends an input method's composition is the input method's)
+  if (e.isComposing || !t || !t.closest(".composer")) return false;
+  for (const el of document.querySelectorAll<HTMLElement>(OPEN)) if (el.isConnected && !el.closest("[hidden]") && el.getClientRects().length) return false;
+  return true;
+}

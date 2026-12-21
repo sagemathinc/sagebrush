@@ -81,6 +81,7 @@ import { hasOpenModel } from "./page/open-models";
 // (the next UI's find in this chat, Search chats and the Turns view: registers itself, under ?ui=next only)
 import "./page/search-turns";
 import { watchSidebarPress } from "./page/sidebar";
+import { escapeStops, mountChatPolish } from "./page/chat-polish";
 import { LINUX_PROTO, STORE, draftOf, fullscreen, openArtifact, pairing, setChatHereSection, setConnectedHere, setConnectingTo, setDelegateTasks, setDelegateUi, setDictation, setDraftOf, setEditor, setFullscreen, setOpenArtifact, setPersonIn, setPlaceholderTo, setWaitingFor, setWorkspace, workspace } from "./page/state";
 
 // (the build this site serves, under the chat list, for whoever tests it: web/version.ts; first, before anything that
@@ -116,6 +117,7 @@ const editor: ReturnType<typeof mountComposer> = mountComposer({
   render: md,
   typeset: (el) => typeset(el),
   changed: (v) => { if (draftOf) putDraft(draftOf, v); },
+  smartPaste: uiNext(),
 });
 setEditor(editor);
 setPlaceholderTo((text) => editor.setPlaceholder(text));
@@ -170,6 +172,8 @@ if (hooks.start.length) {
   $("#arts-top").before(headerTools);
   for (const f of hooks.start) f({ headerTools });
 }
+// (the next UI: a copy button over code blocks; page/chat-polish.ts)
+mountChatPolish();
 // (Delegate, for an agent on this computer that offers it: delegate.ts's tasks, drawn by delegate-ui.ts)
 const delegateTasks = new DelegateTasks({ changed: () => delegateUi?.render() });
 setDelegateTasks(delegateTasks);
@@ -255,7 +259,8 @@ addEventListener("keydown", (e) => {
   if (e.key === "Escape" && fullscreen) {
     setFullscreen(false);
     renderArtifacts();
-  } else if (e.key === "Escape" && isRunning(current()) && !editor.field) {
+  } else if (e.key === "Escape" && isRunning(current()) && (uiNext() ? escapeStops(e) : !editor.field)) {
+    // (the next UI: only from the composer, with nothing open to close first; page/chat-polish.ts)
     interrupt(current());
   }
 });
