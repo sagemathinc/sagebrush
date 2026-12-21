@@ -181,7 +181,11 @@ try {
   await ev(`${REG}.create('/raw.ipynb', new TextEncoder().encode(${JSON.stringify(JSON.stringify(rawDoc))})).then(() => true)`);
   await say("RAWEDIT", `/done RAWEDIT after 2 tool calls/.test(document.getElementById('log').innerText) && document.querySelector('#stop').hidden`);
   const rawCells = JSON.parse(await fileText("/raw.ipynb")).cells;
-  ok("F-raw-bytes", rawCells[0].code === "Heading" && rawCells[1].code === "Analysis" && rawCells[2].id === "raw" &&
+  const attributed = await ev(`${REG}.caps.history === true`);
+  const expected = attributed
+    ? rawCells[0].code === "Intro" && rawCells[1].code === "Methods" && /TimeTravel.*raw cell attachments/.test(results.at(-1))
+    : rawCells[0].code === "Heading" && rawCells[1].code === "Analysis";
+  ok("F-raw-bytes", expected && rawCells[2].id === "raw" &&
     rawCells[2].metadata?.tags?.[0] === "keep" && rawCells[2].attachments?.["image.png"]?.["image/png"] === blue,
     "a Markdown edit retains the raw cell's PNG in browser storage", { rawCells, result: results.at(-1) });
 
