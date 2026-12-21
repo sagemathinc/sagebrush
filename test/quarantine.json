@@ -702,19 +702,6 @@
   },
   {
     "suite": "web",
-    "name": "web/agents/test-agents-chat-here.mjs",
-    "issue": 14394,
-    "since": "2026-12-13",
-    "expires": "2026-12-20",
-    "evidence": [
-      49123796818,
-      48958298788,
-      48498802663,
-      47303895701
-    ]
-  },
-  {
-    "suite": "web",
     "name": "web/board/test-board-follows-writes.mjs",
     "issue": 17140,
     "since": "2026-12-13",
