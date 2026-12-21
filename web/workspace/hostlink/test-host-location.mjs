@@ -6,16 +6,19 @@
 // restore, a folder's change told (fs.watch, this connection only), a refusal said in words, and the connection
 // dropping (offline, nothing written) and coming back (the watches made again).
 //   bun web/workspace/hostlink/test-host-location.mjs
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync, utimesSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync, utimesSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startHost } from "../../../host/src/main.ts";
 import { newDevice, pairedClient } from "../../../host/test/client.mjs";
-import { check, tempHome, until } from "../../../host/test/kit.mjs";
+import { check, until } from "../../../host/test/kit.mjs";
 import { hostLocation, HOST_TRASH_DIR, WATCH_MAX } from "./host-location.ts";
 import { LocationDoc } from "../location-doc.ts";
 
 const { ok, done } = check("host-location");
-const home = tempHome();
+// (the host's home and a folder outside it, both in one temp folder, removed at the end unless KEEP=1)
+const root = mkdtempSync(join(tmpdir(), "sbhost-loc-")), home = join(root, "home"), outside = join(root, "outside");
+mkdirSync(home);
 const STUBS = new URL("../../../host/test/stubs/", import.meta.url).pathname;
 process.env.STUB_LOG = join(home, "stub.log");
 const H = startHost({ dir: join(home, ".sagebrush-host"), name: "test host", work: join(home, "work"), home, port: 0, origins: [], site: "https://sagebrush.space/", given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, log: () => {} });
@@ -168,7 +171,6 @@ try {
   writeFileSync(join(home, "five.txt"), "12345");
   const tf = await L.trash("/five.txt"), td = await L.trash("/tdir");
   ok(tf.kind === "file" && tf.size === 5 && td.kind === "folder", "trash: what went, its kind and size, as the Trash lists it", { tf, td });
-  const outside = home + "-outside";
   mkdirSync(outside, { recursive: true });
   writeFileSync(join(outside, "far.txt"), "far");
   const tOut = await conn.call("fs.trash", { path: join(outside, "far.txt") });
@@ -242,5 +244,6 @@ try {
   L.close();
   try { client?.close(); } catch {}
   await H.stop?.();
+  if (process.env.KEEP !== "1") rmSync(root, { recursive: true, force: true });
 }
 done();

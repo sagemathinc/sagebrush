@@ -14,7 +14,6 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { devtoolsPort, startServe } from "../test-port.mjs";
 import { startHost } from "../../host/src/main.ts";
-import { tempHome } from "../../host/test/kit.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -31,8 +30,9 @@ const origin = `http://127.0.0.1:${port}`;
 const profile = mkdtempSync(join(tmpdir(), "sb-agents-hostfiles-"));
 const chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sandbox", "--disable-gpu", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
 
-// (the host: its home a temp folder with a project in it; its own folder inside that home)
-const home = tempHome();
+// (the host: its home a temp folder with a project in it, removed at the end unless KEEP=1; its own folder inside that
+//  home)
+const home = mkdtempSync(join(tmpdir(), "sb-agents-hosthome-"));
 mkdirSync(join(home, "proj", "sub"), { recursive: true });
 writeFileSync(join(home, "proj", "notes.md"), "# Notes\n\nfirst");
 const STUBS = new URL("../../host/test/stubs/", import.meta.url).pathname;
@@ -167,5 +167,6 @@ try {
   server?.kill("SIGKILL");
   await sleep(200);
   rmSync(profile, { recursive: true, force: true });
+  if (process.env.KEEP !== "1") rmSync(home, { recursive: true, force: true });
 }
 process.exit(code);
