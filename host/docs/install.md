@@ -66,7 +66,10 @@ again after exit 75.
   number than the one a host keeps changes nothing (no replaying an old statement). A release build refuses to build
   while the production keys are unset, and refuses the prototype's key: no released host trusts it.
 - **The honest limit:** a leaked active key can sign a malicious release, and the recovery key's statement only
-  rescues hosts that haven't installed that release yet. The real guard is the protection of the environment that
+  rescues hosts that haven't INSTALLED that release yet. A release that's downloaded but not installed is covered:
+  each download keeps its manifest beside it, and is checked again against the keys accepted now (at start, after
+  a key statement, and just before an upgrade switches to it); one whose signer was revoked, whose manifest expired
+  or that's for another channel is removed instead. The real guard is the protection of the environment that
   holds the active key (required reviewers, a signing job that runs nothing but OpenSSL).
 - **Channels and expiry:** a manifest names its channel (dev or stable) and a `valid_until`; a host refuses the other
   channel's manifests, and expired ones. Releases are re-signed before they expire (`sign.sh manifest DIR --renew

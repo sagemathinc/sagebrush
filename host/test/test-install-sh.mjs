@@ -87,6 +87,11 @@ publish({ key: K2 });
 keys({ active: [K2.raw] }, K);
 r = await run([B, "--no-start"]);
 ok(r.code !== 0 && /isn't signed by the recovery key/.test(r.out) && r.args === null, "a key statement signed by anything but the recovery key: refused", r.out);
+publish({ key: R });
+keys({ active: [R.raw] });
+r = await run([B, "--no-start"]);
+ok(r.code !== 0 && /recovery key as an active key/.test(r.out) && r.args === null, "a key statement naming the recovery key as active: refused", r.out);
+delete release["keys.json"]; delete release["keys.sig"];
 // (redirects stay on the allowed protocols)
 publish();
 redirects["manifest.json"] = "file:///etc/hostname";

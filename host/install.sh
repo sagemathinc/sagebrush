@@ -77,6 +77,7 @@ host() {
       unchecked keys.json
     fi
     accepted=$(flat keys.json | keys_of active)
+    printf '%s\n' $accepted | grep -qxF "$RECOVERY_KEY" && die "keys.json names the recovery key as an active key: refusing it"
     for r in $(flat keys.json | keys_of revoked); do accepted=$(printf '%s\n' $accepted | grep -vxF "$r" || true); done
   fi
   [ -n "$accepted" ] || die "no release key: this install.sh isn't a release's (get it from the release folder)"

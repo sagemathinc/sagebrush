@@ -87,25 +87,47 @@ export function verifyKeyStatement(bytes: Uint8Array, sig: string, recovery: str
   const active = list(k.active), revoked = list(k.revoked ?? []);
   if (!active || !active.length || !revoked) return { ok: false, why: "the key statement's keys aren't a list of keys" };
   if (active.some((a) => revoked.includes(a))) return { ok: false, why: "the key statement both accepts and revokes a key" };
+  // (the recovery key never signs releases: a statement naming it as active would merge the two roles)
+  const rec = typeof recovery === "string" ? recovery : Buffer.from(recovery.export({ format: "jwk" }).x!, "base64url").toString("base64");
+  if (active.includes(rec)) return { ok: false, why: "the key statement names the recovery key as an active key" };
   return { ok: true, statement: { format: KEYS_FORMAT, seq: k.seq as number, active, revoked } };
 }
-const keysFile = (dir: string) => join(dir, "state", "release-keys.json");
-/** The key statement this host accepted last, or null. */
-export function savedStatement(dir: string): KeyStatement | null {
-  try { const k = JSON.parse(readFileSync(keysFile(dir), "utf8")); return isMap(k) && Number.isSafeInteger(k.seq) && Array.isArray(k.active) && k.active.every(isKey) && Array.isArray(k.revoked) && k.revoked.every(isKey) ? (k as KeyStatement) : null; } catch { return null; }
+// (the accepted statement is kept as it came, keys.json and keys.sig verbatim, and verified again against the built-in
+//  recovery key at every read: anything else running as this user could otherwise add an active key or drop a revocation)
+const keysFiles = (dir: string) => ({ json: join(dir, "state", "release-keys.json"), sig: join(dir, "state", "release-keys.sig") });
+/** The key statement this host accepted last, verified again now; null if there's none, or if what's kept doesn't
+ *  verify (then the built-in active key is used, and `log` says so loudly). */
+export function savedStatement(dir: string, recovery: string, log?: (s: string) => void): KeyStatement | null {
+  const f = keysFiles(dir);
+  if (!existsSync(f.json) && !existsSync(f.sig)) return null;
+  let v: KeyVerdict;
+  try { v = verifyKeyStatement(readFileSync(f.json), readFileSync(f.sig, "utf8"), recovery); } catch (e: any) { v = { ok: false, why: String(e?.message ?? e) }; }
+  if (v.ok) return v.statement;
+  log?.(`[upgrade] WARNING: the kept release-key statement (${f.json}) doesn't verify against the recovery key (${v.why}): it's ignored, and only the built-in active key is accepted`);
+  return null;
 }
-/** A verified statement kept, if it's newer than the one kept (a replayed older statement changes nothing). */
-export function acceptStatement(dir: string, st: KeyStatement): boolean {
-  const have = savedStatement(dir);
-  if (have && have.seq >= st.seq) return false;
-  writeJson(keysFile(dir), st);
-  return true;
+/** A statement (keys.json's exact bytes and keys.sig) kept, if it verifies and is newer than the one kept (a replayed
+ *  older statement changes nothing). The statement kept, or null. */
+export function acceptStatement(dir: string, bytes: Uint8Array, sig: string, recovery: string, log?: (s: string) => void): KeyStatement | null {
+  const v = verifyKeyStatement(bytes, sig, recovery);
+  if (!v.ok) return null;
+  const have = savedStatement(dir, recovery, log);
+  if (have && have.seq >= v.statement.seq) return null;
+  const f = keysFiles(dir);
+  mkdirSync(join(f.json, ".."), { recursive: true, mode: 0o700 });
+  for (const [file, data] of [[f.sig, sig.trim() + "\n"], [f.json, bytes]] as const) {
+    const tmp = `${file}.tmp-${randomBytes(4).toString("hex")}`;
+    writeFileSync(tmp, data, { mode: 0o600 });
+    renameSync(tmp, file);
+  }
+  return v.statement;
 }
-/** The active keys this host accepts now: the kept statement's, else the built-in one; never a revoked one. */
-export function acceptedKeys(dir: string, builtIn: string): string[] {
-  const st = savedStatement(dir);
-  const keys = st ? st.active : builtIn ? [builtIn] : [];
-  return keys.filter((k) => !st?.revoked.includes(k));
+/** The active keys this host accepts now: the kept statement's (verified again), else the built-in one; never a
+ *  revoked one, never the recovery key. */
+export function acceptedKeys(dir: string, builtIn: { active: string; recovery: string }, log?: (s: string) => void): string[] {
+  const st = builtIn.recovery ? savedStatement(dir, builtIn.recovery, log) : null;
+  const keys = st ? st.active : builtIn.active ? [builtIn.active] : [];
+  return keys.filter((k) => !st?.revoked.includes(k) && k !== builtIn.recovery);
 }
 
 // ---- the manifest
@@ -334,9 +356,34 @@ export class Updater {
   private timers: ReturnType<typeof setTimeout>[] = [];
   private busy: Promise<UpdateStatus> | null = null;
   constructor(private o: UpdaterOpts) {
-    // (a newer version downloaded before: ready (only a verified download is ever named sagebrush-host))
-    const have = installedVersions(o.dir).find((v) => compareVersions(v, o.version) > 0 && v !== o.failed?.());
-    if (have) { this.ready = have; this.status = `ready ${have}`; }
+    // (a newer version downloaded before: ready only if its kept manifest still checks out: recheck)
+    this.recheck();
+  }
+  /** Is downloaded version `v` still one to install: its kept manifest (versions/<v>/manifest.json + .sig, as it came)
+   *  verifies against the keys accepted NOW (a later statement may have revoked its signer), is for this host's channel,
+   *  hasn't expired, names `v`, and its executable is the one it names. A version without them isn't. */
+  releasable(v: string): boolean {
+    try {
+      const d = join(this.o.dir, "versions", v), bytes = readFileSync(join(d, "manifest.json")), sig = readFileSync(join(d, "manifest.sig"), "utf8");
+      const r = verifyManifest(bytes, sig, acceptedKeys(this.o.dir, this.o.keys, this.o.log), "0.0.0", { channel: this.o.channel, maxBytes: this.o.maxBytes });
+      const e = r.ok ? r.manifest.files[this.o.platform ?? platformKey()] : undefined;
+      return r.ok && r.manifest.version === v && !!e && matches(exeOf(this.o.dir, v), e);
+    } catch { return false; }
+  }
+  /** Which downloaded version is ready, checked again (at start, after a key statement, before an upgrade): newer ones
+   *  that no longer check out are removed (never the one bin/current runs). */
+  recheck(): string | undefined {
+    const current = linkVersion(layout(this.o.dir).current);
+    this.ready = undefined;
+    for (const v of installedVersions(this.o.dir)) {
+      if (!(compareVersions(v, this.o.version) > 0) || v === current) continue;
+      if (v !== this.o.failed?.() && this.releasable(v)) { this.ready ??= v; continue; }
+      if (v === this.o.failed?.()) continue;
+      try { rmSync(join(layout(this.o.dir).versions, v), { recursive: true, force: true }); this.o.log?.(`[upgrade] ${v} no longer checks out (its signing key, channel or validity): removed`); } catch {}
+    }
+    if (this.ready) this.status = `ready ${this.ready}`;
+    else if (/^ready /.test(this.status)) this.status = "up to date";
+    return this.ready;
   }
   snapshot(): UpdateStatus { return { version: this.o.version, status: this.status, ...(this.ready ? { ready: this.ready } : {}), ...(this.checked ? { checked: this.checked } : {}), url: !!this.o.url() }; }
   private set(s: string) { this.status = s; this.o.log?.(`[upgrade] ${s}`); try { this.o.onStatus?.(this.snapshot()); } catch {} }
@@ -365,12 +412,12 @@ export class Updater {
         const kb = await readCapped(ks, MANIFEST_MAX), sig = new TextDecoder().decode(await get("keys.sig", SIG_MAX));
         const kv = verifyKeyStatement(kb, sig, this.o.keys.recovery);
         if (!kv.ok) { this.set(`error ${kv.why}`); return this.snapshot(); }
-        if (acceptStatement(this.o.dir, kv.statement)) this.o.log?.(`[upgrade] release keys: statement ${kv.statement.seq} accepted`);
+        if (acceptStatement(this.o.dir, kb, sig, this.o.keys.recovery, this.o.log)) { this.o.log?.(`[upgrade] release keys: statement ${kv.statement.seq} accepted`); this.recheck(); }
       } else if (ks.status !== 404) throw new Error(`keys.json: HTTP ${ks.status}`);
       const [bytes, sig] = await Promise.all([get("manifest.json", MANIFEST_MAX), get("manifest.sig", SIG_MAX)]);
       this.checked = Date.now();
       const maxBytes = this.o.maxBytes ?? MAX_BYTES;
-      const v = verifyManifest(bytes, new TextDecoder().decode(sig), acceptedKeys(this.o.dir, this.o.keys.active), this.o.version, { channel: this.o.channel, maxBytes });
+      const v = verifyManifest(bytes, new TextDecoder().decode(sig), acceptedKeys(this.o.dir, this.o.keys, this.o.log), this.o.version, { channel: this.o.channel, maxBytes });
       if (!v.ok) { this.set(v.upToDate ? (this.ready ? `ready ${this.ready}` : "up to date") : `error ${v.why}`); return this.snapshot(); }
       const m = v.manifest, plat = this.o.platform ?? platformKey(), e = m.files[plat];
       if (m.version === this.o.failed?.()) { this.set(`up to date (${m.version} was rolled back here; waiting for a newer one)`); return this.snapshot(); }
@@ -381,6 +428,12 @@ export class Updater {
         this.set(`downloading ${m.version}`);
         try { if (existsSync(dest)) unlinkSync(dest); } catch {}
         await downloadVerified(`${base}/${e.name}`, e, dest, { maxBytes, timeoutMs: this.o.timeoutMs, idleMs: this.o.idleMs });
+      }
+      // (its manifest kept beside it, as it came, so it's checked again before it's installed)
+      for (const [name, data] of [["manifest.sig", sig], ["manifest.json", bytes]] as const) {
+        const f = join(this.o.dir, "versions", m.version, name), tmp = `${f}.tmp-${randomBytes(4).toString("hex")}`;
+        writeFileSync(tmp, data, { mode: 0o600 });
+        renameSync(tmp, f);
       }
       this.ready = m.version;
       this.set(`ready ${m.version}`);

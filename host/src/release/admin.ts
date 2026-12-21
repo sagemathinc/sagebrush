@@ -72,7 +72,7 @@ export function startAdmin(o: AdminOptions) {
     }
     if (!service) return { ok: false, error: "this host isn't running under its service (sagebrush-host install), so nothing would start it again" };
     if (!isInstalled(o.dir)) return { ok: false, error: `this host isn't installed in ${o.dir} (sagebrush-host install)` };
-    const to = r.rollback ? linkVersion(layout(o.dir).previous) : o.updater?.ready;
+    const to = r.rollback ? linkVersion(layout(o.dir).previous) : o.updater?.recheck();
     if (!to) return { ok: false, error: r.rollback ? "there's no previous version to go back to" : "no new version is downloaded yet" };
     if (to === o.version) return { ok: false, error: `${to} is the version running` };
     const drain = new Drain({ busy: () => o.chats.busy(), when, interrupt: () => o.chats.interruptAll() });
@@ -83,6 +83,15 @@ export function startAdmin(o: AdminOptions) {
     // (a moment first, even when there's nothing to wait for: the caller gets its answer before the host exits)
     void drain.wait().then((res) => new Promise<typeof res>((ok) => setTimeout(() => ok(res), 250))).then((res) => {
       if (res === "cancelled" || upgrading?.drain !== drain) return;
+      // (checked once more just before the switch: its signer still accepted, its manifest still valid)
+      if (!r.rollback && !(o.updater?.releasable(to) ?? false)) {
+        log(`[upgrade] ${to} no longer checks out against the accepted release keys: not installed`);
+        o.updater?.recheck();
+        upgrading = null;
+        o.chats.paused = null;
+        changed();
+        return;
+      }
       try {
         switchTo(o.dir, to);
         writePending(o.dir, { from: o.version, to, attempts: 0, at: Date.now() });
