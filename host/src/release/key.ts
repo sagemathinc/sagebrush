@@ -11,8 +11,9 @@
 // build uses PRODUCTION's, and refuses to build while they're unset or if either is the prototype's key: the prototype's
 // key must never be trusted by a released host. Test and dev builds pass their own keys.
 export const PROTOTYPE_KEY = "9GTex2OUVtEBADw0Kcq+A4evYVh3YQ+TYNVBQray53Q=";
-/** The production keys: set here (and in install.sh, by the release workflow) once their custody is decided. */
-export const PRODUCTION = { active: "", recovery: "" } as const;
+/** The production keys (Dec 21 2026): the active key's private half is the release environment's secret; the recovery
+ *  key's is kept offline by the project owner. Set here and, by the release workflow, in install.sh. */
+export const PRODUCTION = { active: "URAt5m1LRoI3G9fglm/DMwfSrseleYPAN+8g+O6q2u0=", recovery: "v0x4HiTdQhI9Z2c3epitHltjIm71Kle9IP74QA2VVQQ=" } as const;
 export const CHANNELS = ["dev", "stable"] as const;
 export type Channel = (typeof CHANNELS)[number];
 const KEY_RE = /^[A-Za-z0-9+/]{43}=$/;
