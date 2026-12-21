@@ -9,7 +9,10 @@
 //   - The guards, which alert the person and never drop silently: a third near-identical message in a row to the
 //     same agent is refused; 30 a minute per sender and 250 a day per pair stop it, and the person is told. A retried
 //     send (the same text to the same agent, in flight or delivered within 20 s) is the same message, sent once. What
-//     looks like a credential is never sent.
+//     looks like a credential (secrets.ts: the patterns, and the host's own secrets by value) is never sent.
+//   - A delivered message starts a turn in the recipient with the same permissions as any of the person's agents, so an
+//     agent steered by text it read can ask another to act. The framing is advice to the model, not a boundary: the
+//     person's controls are the tags (who may write to whom) and the pause.
 //   - The person can pause messages on this host: what's sent meanwhile is held (listed) and delivered on resume, unless
 //     its sender's deadline (within_minutes) passed: then it's discarded, never delivered late.
 // Kept in <host>/messages/agents.json (a versioned state file, written before memory changes).
@@ -19,11 +22,11 @@ import { join } from "node:path";
 import type { Chats } from "../chats/chats.ts";
 import { HANDLE_RE } from "../memory/store.ts";
 import { readState, type StateFormat, writeState } from "../state-file.ts";
+import { hasCredential } from "../secrets.ts";
 
 export const TAG_RE = /^[a-z0-9][a-z0-9_-]{0,39}$/;
 export const REPEATS = 3, PER_MINUTE = 30, PER_PAIR_DAY = 250, MAX_TEXT = 64_000, MAX_TAGS = 10, MAX_HELD = 1000;
 const DEDUPE_MS = 120_000, DEDUPE_DELIVERED_MS = 20_000, MAX_DEADLINE_MIN = 7 * 24 * 60;
-const SECRET = /(sk-ant-[A-Za-z0-9_-]{20,}|sk-[A-Za-z0-9]{32,}|gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|AKIA[0-9A-Z]{16}|xox[abprs]-[A-Za-z0-9-]{10,}|-----BEGIN [A-Z ]*PRIVATE KEY-----|AIza[0-9A-Za-z_-]{35})/;
 const norm = (t: string) => t.toLowerCase().replace(/[0-9]+/g, "#").replace(/\s+/g, " ").trim();
 
 export type AgentEntry = { handle: string; tags: string[] };
@@ -43,7 +46,9 @@ export const MESSAGES_STATE: StateFormat<State> = {
   },
 };
 
-export type MessagesOptions = { dir: string; chats: Chats; log?: (s: string) => void; alert?: (conversation: string, text: string) => void; now?: () => number; retryMs?: number };
+export type MessagesOptions = { dir: string; chats: Chats; log?: (s: string) => void; alert?: (conversation: string, text: string) => void; now?: () => number; retryMs?: number;
+  /** the host's own secrets (its relay token, its agents' tool tokens): never sent, by value */
+  known?: () => readonly string[] };
 export type Messages = ReturnType<typeof openMessages>;
 
 export function openMessages(o: MessagesOptions) {
@@ -118,7 +123,7 @@ export function openMessages(o: MessagesOptions) {
     const text = typeof textRaw === "string" ? textRaw : "";
     if (!text.trim()) return "Not sent: the message is empty.";
     if (text.length > MAX_TEXT) return `Not sent: the message is ${text.length.toLocaleString("en")} characters; the limit is ${MAX_TEXT.toLocaleString("en")}. Put the long part in a file and send its path.`;
-    if (SECRET.test(text)) { log(`[messages] refused: @${me.handle} sent what looks like a credential`); return "Not sent: it contains what looks like a credential (a key or token). Credentials never go to other agents."; }
+    if (hasCredential(text, o.known?.() ?? [])) { log(`[messages] refused: @${me.handle} sent what looks like a credential`); return "Not sent: it contains what looks like a credential (a key or token). Credentials never go to other agents."; }
     const to = typeof toRaw === "string" ? toRaw.trim().replace(/^@/, "").toLowerCase() : "";
     const toConv = HANDLE_RE.test(to) ? convOf(to) : undefined;
     if (!toConv) return `There's no agent @${to.slice(0, 40)} here (list_agents shows who you can write to).`;

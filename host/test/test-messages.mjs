@@ -45,6 +45,9 @@ try {
   ok(/share no tag/.test((await tool(a, "send_message", { to: "@lone-wolf", text: "hello" })).text), "no shared tag: not sent");
   ok(/no agent @nobody/.test((await tool(a, "send_message", { to: "nobody", text: "hello" })).text) && /That's you/.test((await tool(a, "send_message", { to: "lite-docs", text: "x" })).text), "an unknown handle, or itself: not sent");
   ok(/credential/.test((await tool(a, "send_message", { to: "lite-tests", text: "use ghp_" + "a".repeat(36) })).text), "what looks like a credential: never sent");
+  const creds = ["sk-or-v1-" + "ab-cd_EF".repeat(4), "sbr_" + "x".repeat(24), "Authorization: Bearer " + "a1.b2-c3".repeat(4), H.endpoint.tokenFor(a)];
+  const sentCreds = await Promise.all(creds.map((k) => tool(a, "send_message", { to: "lite-tests", text: `here you go: ${k} ok` })));
+  ok(sentCreds.every((r) => /credential/.test(r.text)), "an OpenRouter key (with dashes), a relay sbr_ token, a Bearer token, and the host's own tool token (by value): never sent", sentCreds.map((r) => r.text.slice(0, 40)));
   const s1 = await tool(a, "send_message", { to: "lite-tests", text: "Please run the quokka suite\nand tell me." });
   ok(/Delivered to @lite-tests/.test(s1.text), "delivered to an agent sharing a tag", s1.text);
   ok(await until(() => client.notes.some((n) => n.method === "chat.event" && n.params.event.params.conversation === b && n.params.event.method === "chat.message" && n.params.event.params.author === "agent" && n.params.event.params.from === "lite-docs"), 10_000), "…logged in its conversation as that agent's message, never the person's");

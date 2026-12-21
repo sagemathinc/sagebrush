@@ -31,6 +31,7 @@ import { mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { type Check, type CheckResult, type Checker, checkKey, renderCheck, validateCheck, validateChecks } from "../checks/checks.ts";
 import { readState, type StateFormat, writeFileAtomic, writeState } from "../state-file.ts";
+import { hasCredential } from "../secrets.ts";
 
 export const KINDS = ["decision", "profile", "lesson", "procedure", "fact", "task", "brief", "handoff"] as const;
 /** an agent's handle (messages/messages.ts): set by the person, unique on the host */
@@ -75,7 +76,6 @@ export type LogEntry = { id: string; at: number; action: "edit" | "undo" | "gard
 export const ID_RE = /^[a-z0-9]{6,12}-[0-9a-f]{8}$/;
 const SCOPE_RE = /^(global|host|group:[a-z0-9][a-z0-9_-]{0,39})$/;
 const BRIEF_NAME = /^[a-z0-9][a-z0-9-]{0,39}$/;
-const SECRET = /(sk-ant-[A-Za-z0-9_-]{20,}|sk-[A-Za-z0-9]{32,}|gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|AKIA[0-9A-Z]{16}|xox[abprs]-[A-Za-z0-9-]{10,}|-----BEGIN [A-Z ]*PRIVATE KEY-----|AIza[0-9A-Za-z_-]{35})/;
 export const NOTE_MAX = 16_000, DESC_MAX = 200;
 /** limits that warn (a note's size, an agent's writes an hour, a scope's notes) and a backstop that refuses */
 export const NOTE_SOFT = 4000, RATE_SOFT = 30, RATE_HARD = 120, SCOPE_SOFT = 500;
@@ -92,7 +92,7 @@ export const quoteBlock = (s: string, pre = "  > ") => pre + s.split(/\r\n|[\n\r
 /** A brief's fingerprint: its description and text, hashed. An approved brief whose text no longer matches isn't given. */
 export const fingerprint = (n: { description: string; body: string }) => createHash("sha256").update(`${n.description}\n${n.body}`).digest("hex");
 /** Whether a note's words look like a credential. */
-export const hasSecret = (n: Partial<Note>) => SECRET.test(JSON.stringify([n.description ?? "", n.body ?? "", n.name ?? "", n.triggers ?? [], n.checks ?? [], n.pr ?? null]));
+export const hasSecret = (n: Partial<Note>, known: readonly string[] = []) => hasCredential(JSON.stringify([n.description ?? "", n.body ?? "", n.name ?? "", n.triggers ?? [], n.checks ?? [], n.pr ?? null]), known) || hasCredential(`${n.description ?? ""}\n${n.body ?? ""}`, known);
 
 const enc = (n: Note) => { const { body, untrusted: _u, ...head } = n; return `---\n${JSON.stringify(head, null, 1)}\n---\n${body}\n`; };
 /** What a note's MAC covers: its fields in a fixed order (not its MAC, not the in-memory mark). */
@@ -182,6 +182,8 @@ export type MemoryOptions = {
   /** the key of the notes' MACs (the host's derived key); without one, every note counts as the host's (tests) */
   macKey?: Uint8Array;
   log?: (s: string) => void;
+  /** the host's own secrets (its relay token, its agents' tool tokens): a note carrying one is refused */
+  known?: () => readonly string[];
   /** whether a handle names an agent the person has (a handoff's `to`) */
   handleExists?: (handle: string) => boolean;
   /** whether an agent's conversation may hand off to a handle (it has a handle and they share a tag: messages.ts) */
@@ -254,7 +256,7 @@ export function openMemory(o: MemoryOptions) {
    *  the entry; if the entry can't be written, the notes are put back as they were. */
   function apply(e: Omit<LogEntry, "id" | "at">): R<{ entry: LogEntry }> {
     if (e.key && history.some((x) => x.key === e.key && x.undone)) return { ok: false, why: "the person undid this once: it isn't done again" };
-    for (const c of e.changes) if (c.after && hasSecret(c.after)) return { ok: false, why: `it would keep what looks like a credential in ${c.id}; notes never hold secrets` };
+    for (const c of e.changes) if (c.after && hasSecret(c.after, o.known?.() ?? [])) return { ok: false, why: `it would keep what looks like a credential in ${c.id}; notes never hold secrets` };
     // (a rewrite made from a note that has changed since (another edit came first) would overwrite that change)
     for (const c of e.changes) if (c.before && notes.get(c.id)?.version !== c.before.version) return { ok: false, why: `${c.id} changed meanwhile; nothing was rewritten` };
     const done: { id: string; before: Note | null }[] = [];
@@ -287,7 +289,7 @@ export function openMemory(o: MemoryOptions) {
     if (!ex.ok) return ex;
     const triggers = kind === "lesson" ? triggersOf(input.triggers) : [];
     const name = kind === "brief" ? (typeof input.name === "string" ? input.name.trim().toLowerCase() : "") : undefined;
-    if (hasSecret({ description, body, name, triggers, checks: ex.checks, pr: ex.pr })) return { ok: false, why: "it contains what looks like a credential (a key or token); notes never hold secrets" };
+    if (hasSecret({ description, body, name, triggers, checks: ex.checks, pr: ex.pr }, o.known?.() ?? [])) return { ok: false, why: "it contains what looks like a credential (a key or token); notes never hold secrets" };
     if (input.private === true && scope === "global") return { ok: false, why: "a private note's scope is host or a group: it never leaves this host" };
     if (input.private !== undefined && typeof input.private !== "boolean") return { ok: false, why: "private is true or false" };
     let replaces = typeof input.replaces === "string" ? input.replaces : undefined;
@@ -397,7 +399,7 @@ export function openMemory(o: MemoryOptions) {
     }
     if (!fields.length) return { ok: false, why: "nothing changed" };
     if (next.body.length + next.description.length > NOTE_MAX) return { ok: false, why: `a note is at most ${NOTE_MAX.toLocaleString("en")} characters` };
-    if (hasSecret(next)) return { ok: false, why: "it contains what looks like a credential (a key or token); notes never hold secrets" };
+    if (hasSecret(next, o.known?.() ?? [])) return { ok: false, why: "it contains what looks like a credential (a key or token); notes never hold secrets" };
     const t = now();
     next.updated = t; next.version = n.version + 1;
     next.edits = [...(n.edits ?? []), { at: t, fields }].slice(-EDITS_MAX);

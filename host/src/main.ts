@@ -128,7 +128,9 @@ export function startHost(o: HostOptions) {
   const hidden = [hostDir];
   const checker = new Checker({ resolvePath: (p) => underWork(work, p, hidden), inside: (real) => within(work, real) && !hidden.some((h) => within(h, real)), log });
   let messages: Messages | null = null;
-  const memory = openMemory({ dir: join(o.dir, "memory"), host: o.name, checker, macKey: loadKeys(o.dir, log).derive("memory notes"), handleExists: (h) => !!messages?.handleExists(h), mayHandOff: (conv, to) => !!messages?.mayHandOff(conv, to), log });
+  // (the host's own secrets, by value: its relay token and its agents' tool tokens; never in a note or a message)
+  const knownSecrets = () => [...(o.relay?.token ? [o.relay.token] : []), ...(chats ? chats.list().map((m) => endpoint.tokenFor(m.id)) : [])];
+  const memory = openMemory({ dir: join(o.dir, "memory"), host: o.name, checker, macKey: loadKeys(o.dir, log).derive("memory notes"), handleExists: (h) => !!messages?.handleExists(h), mayHandOff: (conv, to) => !!messages?.mayHandOff(conv, to), known: knownSecrets, log });
   const scopes = memory.scopesFor();
   // (a Codex conversation's standing notes go with its next message whenever they change; Claude Code's are in its
   //  system prompt, which it reads at each turn)
@@ -183,7 +185,7 @@ export function startHost(o: HostOptions) {
     registerChatTools(tools, chats);
     registerChatVerbs(verbs, chats);
     const ch = chats;
-    messages = openMessages({ dir: join(o.dir, "messages"), chats, log, alert: (conv, text) => { try { ch.notice(conv, text); } catch (e) { log(`[messages] the person couldn't be told: ${(e as Error).message}`); } } });
+    messages = openMessages({ dir: join(o.dir, "messages"), chats, log, known: knownSecrets, alert: (conv, text) => { try { ch.notice(conv, text); } catch (e) { log(`[messages] the person couldn't be told: ${(e as Error).message}`); } } });
     registerMemoryTools(tools, memory, checker, (chat) => messages!.handleOf(chat));
     registerMemoryVerbs(verbs, memory);
     registerMessageTools(tools, messages);
