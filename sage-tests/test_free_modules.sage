@@ -1,5 +1,9 @@
-# A symbolic vector cannot be coerced into a proper lattice.
+# Check the first SR conversion before constructing any symbolic kernels.
 print(vector(SR, [1,2]) in (ZZ^2).span([[1,2]]), vector(SR, [1,2]) in (ZZ^2))
+
+early = (QQ^2).span_of_basis([[2,0]])
+symbolic_unit = vector(SR, [1,0])
+before_kernel = symbolic_unit in early
 
 # Sage 10.10. Tutorial, interactive_shell 070-072.
 M = FreeModule(IntegerRing(), 2)
@@ -209,3 +213,114 @@ print((ZZ^3)([0,1,0]) in K, (ZZ^3).gen(1) in K)
 T = (ZZ^3).span_of_basis([[0,1,0],[1,0,0]])
 print(T.gen(0) in K, T.gen(1) in K)
 print((ZZ^3).span_of_basis([[0,1,0]]).gen(0) in K)
+
+# Forward and reflected products, including a vector returned by QQ^2.
+M = ZZ^2; V = QQ^2
+L = M.span([[2,0]]); a = L.gen(0)
+U = V.span_of_basis([[2,0]]); W = V.span([[1,0]])
+v = V.gen(0)
+for x in (vector([3,5]), M([3,5]), V([3,5]), U.gen(0)):
+    print([x*y for y in (vector([1,2]), M([1,2]), V.gen(1), a)])
+    print([y*x for y in (vector([1,2]), M([1,2]), V.gen(1), a)])
+print(vector(QQ,[1/3,2])*a, a*vector(QQ,[1/3,2]), 3*a, a*3)
+print(vector(GF(5),[3,5])*a, a*vector(GF(5),[3,5]))
+try:
+    print(vector([1])*a)
+except TypeError as e:
+    print(type(e).__name__)
+
+# A sum uses the generated lattice, including its index and ordered basis.
+for B in ([[4,0]], [[0,1]], [[1,1]], [[3,0]]):
+    b = M.span(B).gen(0)
+    for s in (a+b, b+a, a-b):
+        P = s.parent()
+        print(s, P.rank(), P.coordinates(s), M.gen(0) in P)
+T = M.span_of_basis([[0,1],[2,0]])
+s = T.gen(0) + a
+print(s.parent().coordinates(s))
+s = U.gen(0) + V.span([[0,1]]).gen(0)
+print(s.parent().coordinates(s))
+print(W == U, U == W, W != U, U != W)
+P = vector([1,2]).parent()
+print(P == M, M == P, P == L, L == P)
+for s in (U.gen(0)+W.gen(0), W.gen(0)+U.gen(0)):
+    print(s.parent().coordinates(s))
+
+# Copies in the ambient module retain the entry ring.
+for w in (M.gen(0)[:], vector([0,1])+M.gen(0), M.gen(0)+vector([0,1])):
+    try:
+        w[0] = 1/2
+    except TypeError as e:
+        print(type(e).__name__, w)
+
+# A symbolic kernel generator has its own source subspace.
+k = matrix(SR, [[0,1]]).right_kernel().gen(0)
+h = matrix(SR, [[1,0]]).right_kernel().gen(0)
+print(k in U, h in U, k in W, h in W)
+print(k in M, k in V, k in L, 2*k in L)
+print(k in M.span([[1,0]]), h in M.span([[1,0]]))
+
+# Mapping keys are never the coordinates of a generator.
+D = {0:5, 1:7}
+for f in (lambda: M(D), lambda: M.submodule([D]).basis_matrix(),
+          lambda: L.span([D]), lambda: V(D), lambda: V.span_of_basis([D]),
+          lambda: V.span([D]), lambda: U(D)):
+    try:
+        print(f())
+    except TypeError as e:
+        print(type(e).__name__)
+
+# Rational generators of a ZZ-span still use integer row operations.
+for B in ([[1/2,0]], [[1/2,0],[1/3,0]], [[2/3,1],[1,0]]):
+    T = M.span(B)
+    print(T.basis_matrix().list(), T.coordinates([1,0]), T.base_ring())
+    print(T.gen(0), T.gen(0) in T, vector(QQ,[1/2,0]) in T)
+print(M.span([[2,0]]).coordinates([1,0]))
+
+# An explicit ring or shape overrides the module vector's default row.
+print(matrix(v, ring=ZZ).base_ring(), matrix(v, nrows=2).dimensions())
+print(matrix(v, ncols=1).dimensions(), matrix(v, nrows=2, ring=ZZ).base_ring())
+for f in (lambda: matrix(v,nrows=3), lambda: matrix(v,nrows=2,ncols=2),
+          lambda: matrix(U([1/2,0]), ring=ZZ)):
+    try:
+        print(f())
+    except (ValueError, TypeError) as e:
+        print(type(e).__name__)
+
+E = CombinatorialFreeModule(QQ, [1,2])
+print(E.term(1,coeff=None), E.term(1,0))
+d = E.module_morphism(diagonal=lambda i: None, codomain=E)
+print(d(E.term(1)), d(2*E.term(2)))
+try:
+    print(E.module_morphism(E.term,E)(E.term(1)))
+except ValueError as e:
+    print(type(e).__name__)
+f = E.module_morphism(E.term, codomain=E)
+print(f(E.term(1)), f in Hom(E,E), f in Hom(E,CombinatorialFreeModule(QQ,[1])))
+print(CombinatorialFreeModule(QQ, 'ab').dimension())
+
+# Entries alone do not decide conversion out of a symbolic kernel.
+k = matrix(SR, [[0,0,1]]).right_kernel().gen(0)
+for R in (ZZ, QQ):
+    P = R^3
+    for B in ([[1,0,0]], [[1,0,0],[0,1,0]], [[1,0,0],[0,0,1]]):
+        print(k in P.span(B), k in P.span_of_basis(B))
+print(V == V.span([[1,0],[0,1]]), V.span([[1,0],[0,1]]) == V)
+print(vector(D), vector(ZZ,{1:8}), vector(GF(5),D), D in V)
+print(M.submodule([0]).rank(), M.submodule(L).basis_matrix(), V.span_of_basis(U).basis_matrix())
+print(matrix(ZZ,[[0,1]]).right_kernel().span([[1/2,0]]).coordinates([1,0]))
+T = M.span([[1,1/2],[0,1]])
+print(T == M, M == T, (-T.gen(0)).parent() is T)
+A = PowerSeriesRing(QQ, 't')
+w = vector(A,[1,A.gen()])
+print(w*vector([2,3]), vector([2,3])*w, w*M([2,3]), M([2,3])*w)
+
+for B in ([[1/2,0]], [[1/2,0],[0,1]], [[2,0],[0,1/3]]):
+    T = M.span(B)
+    print(2*M.gen(0) in T, 2*T.gen(0) in M, vector(QQ,[2,0]) in T)
+z = (ZZ^0).zero()
+print(matrix(z).dimensions(), matrix(z,ncols=2).dimensions(), matrix(z,ring=QQ).base_ring())
+
+# The initial conversion decision is cached separately for each span.
+print(before_kernel, symbolic_unit in early, symbolic_unit in U, symbolic_unit in W)
+print(symbolic_unit in M.span([[1,0]]), symbolic_unit in L)

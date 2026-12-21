@@ -446,5 +446,9 @@
   "class": "none",
   "owner": "matrices (constructor allocation)",
   "reason": "row-reading helpers' limit parameters, docstrings and a machine-size check, not caps"
+ },
+ "lib/_sage_matrix.py :: _symbolic_entries :: raise NotImplementedError(\"symbolic submodule membership requires exact rational entries\") #0": {
+  "class": "coverage",
+  "owner": "Sage kernel"
  }
 }

@@ -1866,7 +1866,7 @@ class CombinatorialFreeModule:
         if base is not _sa().QQ or kwds:
             raise NotImplementedError("CombinatorialFreeModule supports finite bases over QQ with default options")
         from _sage_matrix import _bounded_list
-        keys = tuple(_bounded_list(basis_keys))
+        keys = tuple(_bounded_list(iter(basis_keys)))
         saved = cls._modules.get(keys)
         self = saved() if saved is not None else None
         if self is not None:
@@ -1906,7 +1906,7 @@ class CombinatorialFreeModule:
         return self._basis
 
     def term(self, index, coeff=1):
-        c = _sa().QQ(coeff)
+        c = _sa().QQ(1 if coeff is None else coeff)
         return _ModuleElement(self, {index: c} if c else {})
 
     def zero(self):
@@ -1925,8 +1925,12 @@ class CombinatorialFreeModule:
             self._homs[key] = _ModuleHomset(self, target, category)
         return self._homs[key]
 
-    def module_morphism(self, on_basis=None, codomain=None, triangular=None, diagonal=None, category=None, **kwds):
+    def module_morphism(self, on_basis=None, *args, codomain=None, triangular=None, diagonal=None, category=None, **kwds):
         """Extend the images of basis vectors, or diagonal coefficients, linearly."""
+        if args and (len(args) != 1 or args[0] is not None):
+            if len(args) == 1 and on_basis is not None:
+                raise ValueError("module_morphism() takes exactly one option out of `matrix`, `on_basis`, `function`, `diagonal`")
+            raise TypeError("specify the codomain by keyword")
         if (kwds or triangular not in (None, "lower", "upper")
                 or (on_basis is None) == (diagonal is None) or codomain is None):
             raise NotImplementedError("module_morphism requires on_basis or diagonal and a codomain")
@@ -2033,6 +2037,9 @@ class _ModuleHomset:
     def __eq__(self, other):
         return (isinstance(other, _ModuleHomset) and self._domain == other._domain
                 and self._codomain == other._codomain and self._category is other._category)
+
+    def __contains__(self, f):
+        return isinstance(f, _ModuleMorphism) and f.parent() == self
 
     def __repr__(self):
         if self._name is not None:

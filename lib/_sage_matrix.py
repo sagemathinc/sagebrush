@@ -241,6 +241,9 @@ class Vector(list):
         return _over_qq(Vector(_norm(a * other) for a in self), self, other)
 
     def __rmul__(self, other):
+        # A subclass on the right can receive the product first.
+        if isinstance(other, Vector) or _is_ffvector(other):
+            return other.__mul__(self)
         L = self._inexact_lift(other)
         if L is not None:
             return other * L
@@ -573,6 +576,7 @@ class _ModuleVector(Vector):
     def __init__(self, module, entries, immutable=False):
         super().__init__(entries)
         self._module, self._ring = module, module.base_ring()
+        self._entry_ring = getattr(module, "_entry_ring", self._ring)
         self._immutable = immutable
 
     def parent(self):
@@ -590,22 +594,27 @@ class _ModuleVector(Vector):
 
     def __getitem__(self, i):
         if isinstance(i, slice):
-            return vector(self._ring, list.__getitem__(self, i))
+            entries = list.__getitem__(self, i)
+            R = self._entry_ring
+            if R is _sa().ZZ or R is _sa().QQ:
+                return _ModuleVector(FreeModule(R, len(entries)), entries)
+            return vector(R, entries)
         return super().__getitem__(i)
 
     def __setitem__(self, i, value):
         self._check_mutable()
+        R = self._entry_ring
         if isinstance(i, slice):
             n = len(range(*i.indices(len(self))))
             try:
-                value = _bounded_list(value, n)
+                value = _bounded_list(_module_entries(value), n)
             except ValueError:
                 raise IndexError("slice assignment would change dimension")
             if len(value) != n:
                 raise IndexError("slice assignment would change dimension")
-            value = [self._ring(x) for x in value]
+            value = [R(x) for x in value]
         else:
-            value = self._ring(value)
+            value = R(value)
         list.__setitem__(self, i, value)
 
     def _fixed_length(self, *args, **kwds):
@@ -616,15 +625,23 @@ class _ModuleVector(Vector):
     sort = reverse = _fixed_length
 
     def _linear_result(self, v, other=None):
-        # Over a common ring, equal modules use the left operand's basis.
-        # A proper submodule plus an ambient vector lives in the ambient.
-        if type(v) is not Vector or v.base_ring() is not self._ring:
+        if type(v) is not Vector:
             return v
-        if isinstance(other, Vector) and self._module != other.parent():
-            if self._ring is _sa().ZZ:
-                return _ModuleVector(FreeModule(self._ring, len(v)), v)
-            return v
-        return _ModuleVector(self._module, v)
+        P = self._module
+        if isinstance(other, Vector):
+            if other.base_ring() is not self._ring:
+                return v
+            Q = other.parent()
+            if P != Q:
+                if self._ring not in (_sa().ZZ, _sa().QQ):
+                    return v
+                P = _sum_parent(P, Q)
+        elif v.base_ring() is not self._ring:
+            # The entries of a fractional lattice live in QQ even when
+            # negation or an integer multiple preserves the ZZ-module.
+            if self._entry_ring is self._ring or not isinstance(other, int):
+                return v
+        return _ModuleVector(P, v)
 
     def __add__(self, other):
         if isinstance(other, int) and other == 0:
@@ -634,6 +651,8 @@ class _ModuleVector(Vector):
     def __radd__(self, other):
         if isinstance(other, int) and other == 0:
             return self.__copy__()
+        if type(other) is Vector and other.base_ring() is self._ring and self._ring in (_sa().ZZ, _sa().QQ):
+            return _ModuleVector(FreeModule(self._ring, len(other)), other) + self
         return NotImplemented
 
     def __sub__(self, other):
@@ -646,19 +665,21 @@ class _ModuleVector(Vector):
     def __rsub__(self, other):
         if isinstance(other, int) and other == 0:
             return -self
+        if type(other) is Vector:
+            return (-self).__radd__(other)
         return NotImplemented
 
     def __neg__(self):
-        return self._linear_result(super().__neg__())
+        return _ModuleVector(self._module, super().__neg__())
 
     def __mul__(self, other):
         v = super().__mul__(other)
         if isinstance(other, (int, _F)):
-            return self._linear_result(v)
+            return self._linear_result(v, other)
         return v
 
     def __rmul__(self, other):
-        return self._linear_result(super().__rmul__(other))
+        return self._linear_result(super().__rmul__(other), other)
 
     def __truediv__(self, other):
         v = super().__truediv__(other)
@@ -3476,6 +3497,12 @@ class Matrix:
         return [[int(x) for x in r] for r in self._rows]
 
 
+# Sage 10.10 makes ambient SR conversion available to subspaces when
+# symbolic linear algebra first constructs a space. Each target remembers
+# the result of its first coercion lookup, including a failed lookup.
+_symbolic_space_ready = False
+
+
 class FreeModule_:
     """A kernel: a subspace of QQ^n or a saturated sublattice of ZZ^n,
     printed as Sage prints it.
@@ -3492,7 +3519,10 @@ class FreeModule_:
     """
 
     def __init__(self, base, degree, basis):
+        global _symbolic_space_ready
         self._base, self._degree, self._basis = base, degree, basis
+        if base is _sa().SR:
+            _symbolic_space_ready = True
 
     def __repr__(self):
         ZZ = _sa().ZZ
@@ -3566,6 +3596,7 @@ class FreeModule_:
             sage: V.coordinate_vector([1, 4, -3])
             (1, 4)
         """
+        v = _module_entries(v)
         if not self._basis:
             return Vector([])
         m = Matrix(_sa().QQ, self._basis)
@@ -3573,6 +3604,9 @@ class FreeModule_:
             return m.solve_left(Vector(_norm(x) for x in _bounded_list(v, self._degree)))
         except ValueError:
             raise ArithmeticError("vector is not in free module")
+
+    def coordinates(self, v):
+        return list(self.coordinate_vector(v))
 
     def gen(self, i=0):
         """The i-th generator, also written V.i."""
@@ -3591,18 +3625,25 @@ class FreeModule_:
             [0 0 1]
         """
         from _sagebrush_lib import linalg
-        rows = [[_F(x) for x in g] for g in _bounded_rows(gens)]
+        rows = [[_F(x) for x in g] for g in _bounded_rows(_module_rows(gens, self._degree))]
         if not rows:
             return FreeModule_(self._base, self._degree, [])
         R, _ = linalg.rref(rows)
         return FreeModule_(self._base, self._degree, [r for r in R if any(x != 0 for x in r)])
 
-    span = subspace
+    def span(self, gens):
+        if self._base is _sa().ZZ:
+            return FreeModule(self._base, self._degree).span(gens)
+        return self.subspace(gens)
 
     def __eq__(self, other):
+        if isinstance(other, _BasedModule):
+            return other == self
         return isinstance(other, FreeModule_) and (self._base, self._degree, self._basis) == (other._base, other._degree, other._basis)
 
     def __contains__(self, v):
+        if isinstance(v, dict):
+            return False
         if isinstance(v, _ModuleVector) and self._base is _sa().SR:
             # A change of scalars into a symbolic kernel requires
             # containment of the source module, not just this vector.
@@ -3618,6 +3659,10 @@ class FreeModule_:
                 return True
             except ValueError:
                 return False
+        if self._base in (_sa().ZZ, _sa().QQ) and isinstance(v, Vector) and v.base_ring() is _sa().SR:
+            if not _symbolic_conversion(self, v):
+                return False
+            v = _symbolic_entries(v)
         try:
             v = _bounded_list(v, self._degree)
         except ValueError:
@@ -3679,13 +3724,30 @@ def _generator(module, i):
     return _ModuleVector(module, entries, immutable=True)
 
 
-def _generators(module, gens, check=False):
-    rows = _read_rows(gens)
+def _module_entries(v):
+    if isinstance(v, dict):
+        raise TypeError("can't initialize vector from nonzero non-list")
+    return v
+
+
+def _module_rows(gens, degree):
+    from itertools import repeat
+    if isinstance(gens, (_BasedModule, FreeModule_)):
+        gens = gens.basis()
+    for row in _module_entries(gens):
+        if isinstance(row, int) and row == 0:
+            yield repeat(0, degree)
+        else:
+            yield _module_entries(row)
+
+
+def _generators(module, gens, check=False, ring=None):
+    rows = _read_rows(_module_rows(gens, module.degree()))
     if any(len(r) != module.degree() for r in rows):
         raise TypeError("each element of basis must be in the ambient vector space")
     if check and any(not module._contains_entries(r) for r in rows):
         raise ArithmeticError("argument gens (= %s) does not generate a submodule of self" % gens)
-    return Matrix(module.base_ring(), rows, module.degree())
+    return Matrix(module.base_ring() if ring is None else ring, rows, module.degree())
 
 
 def _span_of_basis(module, basis):
@@ -3695,6 +3757,25 @@ def _span_of_basis(module, basis):
         raise ValueError("the given basis vectors must be linearly independent")
     cls = _BasedSpace if module.base_ring() is _sa().QQ else _BasedModule
     return cls(module.base_ring(), module.degree(), m._rows, user_basis=True)
+
+
+def _sum_parent(P, Q):
+    """Sum of two distinct submodules over the same ring."""
+    R, n = P.base_ring(), P.degree()
+    if isinstance(P, _AmbientZZ) or isinstance(Q, _AmbientZZ) or P._basis is None or Q._basis is None:
+        for T in (P, Q):
+            if getattr(T, "_entry_ring", R) is not R:
+                if T._contains_ambient():
+                    return T
+                raise TypeError("cannot add a fractional lattice element to an ambient integer vector")
+        return FreeModule(R, n)
+    # A containing user basis takes precedence over a new echelon basis.
+    for T, S in ((P, Q), (Q, P)):
+        if getattr(T, "_user_basis", False) and all(T._contains_entries(r) for r in S._basis):
+            return T
+    from itertools import chain
+    cls = _BasedSpace if R is _sa().QQ else _BasedModule
+    return cls(R, n, []).span(chain(P._basis, Q._basis))
 
 
 class _BasedModule:
@@ -3707,6 +3788,9 @@ class _BasedModule:
     def __init__(self, base, degree, basis, user_basis=False):
         self._base, self._degree, self._basis = base, degree, basis
         self._user_basis = user_basis
+        self._entry_ring = base
+        if base is _sa().ZZ and basis and any(not isinstance(x, int) for r in basis for x in r):
+            self._entry_ring = _sa().QQ
         self._gens = {}
         self._family = self._zero = None
 
@@ -3737,7 +3821,7 @@ class _BasedModule:
     def basis_matrix(self):
         if self._basis is None:
             return identity_matrix(self._base, self._degree)
-        return Matrix(self._base, self._basis, self._degree)
+        return Matrix(self._entry_ring, self._basis, self._degree)
 
     def gen(self, i=0):
         from operator import index
@@ -3766,7 +3850,7 @@ class _BasedModule:
         if isinstance(v, (int, _F)) and v == 0:
             return [0] * self._degree
         try:
-            entries = _bounded_list(v, self._degree)
+            entries = _bounded_list(_module_entries(v), self._degree)
         except ValueError:
             entries = None
         if entries is None or len(entries) != self._degree:
@@ -3798,7 +3882,13 @@ class _BasedModule:
         entries = self._entries(v)
         if self._basis is not None and not self._contains_entries(entries):
             raise TypeError("element %s is not in free module" % entries)
-        return _ModuleVector(self, (self._base(x) for x in entries))
+        return _ModuleVector(self, (self._entry_ring(x) for x in entries))
+
+    def _contains_ambient(self):
+        # For a fractional lattice these are the coordinates of the
+        # standard generators. Each must have integral coordinates.
+        return self.dimension() == self._degree and all(
+            x in self._base for x in self.basis_matrix().inverse().list())
 
     def _contains_entries(self, v):
         try:
@@ -3816,10 +3906,19 @@ class _BasedModule:
             return True
         if not isinstance(v, (Vector, _ffmat().FFVector)) or len(v) != self._degree:
             return False
-        # The ambient constructor can convert symbolic entries individually.
-        # A based submodule requires a vector over a compatible ring.
-        if self._basis is not None and v.base_ring() is _sa().SR:
-            return False
+        if self._base is _sa().ZZ and v.base_ring() is self._base:
+            # Comparison with an ambient ZZ-vector requires a common
+            # parent, even when this one vector has integral coordinates.
+            if self._entry_ring is not self._base and (not isinstance(v, _ModuleVector) or v.parent()._basis is None):
+                if not self._contains_ambient():
+                    return False
+            if self._basis is None and getattr(v, "_entry_ring", self._base) is not self._base:
+                if not v.parent()._contains_ambient():
+                    return False
+        if v.base_ring() is _sa().SR:
+            if not _symbolic_conversion(self, v):
+                return False
+            v = _symbolic_entries(v)
         if _is_ffvector(v) and v.base_ring().characteristic() != 0:
             if self._base is not _sa().ZZ:
                 return False
@@ -3837,8 +3936,26 @@ class _BasedModule:
         return self._span(gens, check=False)
 
     def _span(self, gens, check):
-        m = _generators(self, gens, check)
-        rows = m.row_space()._basis if m.nrows() and m.ncols() else []
+        m = _generators(self, gens, check, _sa().QQ)
+        if not m.nrows() or not m.ncols():
+            return type(self)(self._base, self._degree, [])
+        # A ZZ-span in QQ^n needs integer row operations. Clear a common
+        # denominator before Hermite reduction and undo it on the basis.
+        d = 1
+        if self._base is _sa().ZZ:
+            for r in m._rows:
+                for x in r:
+                    if not isinstance(x, int):
+                        d = _math.lcm(d, _F(x).denominator)
+            if d != 1:
+                _check_allocation("Scaled lattice basis", m.nrows() * m.ncols() * ((d.bit_length() + 7) // 8),
+                                  _allocation_allowance(), "one matrix")
+                m = Matrix(self._base, [[x * d for x in r] for r in m._rows])
+            else:
+                m = Matrix(self._base, m._rows)
+        rows = m.row_space()._basis
+        if d != 1:
+            rows = [[_norm(_F(x, d)) for x in r] for r in rows]
         return type(self)(self._base, self._degree, rows)
 
     def _echelon_basis(self):
@@ -3857,8 +3974,42 @@ class _BasedModule:
             rows = other._echelon_basis() if isinstance(other, _BasedModule) else other._basis
         if self._basis is None or rows is None:
             basis = rows if self._basis is None else self._echelon_basis()
-            return basis is None or (len(basis) == self._degree and all(r[i] == 1 for i, r in enumerate(basis)))
+            return basis is None or (len(basis) == self._degree and all(
+                x == int(i == j) for i, r in enumerate(basis) for j, x in enumerate(r)))
         return self._echelon_basis() == rows
+
+
+def _symbolic_conversion(target, v):
+    if not isinstance(v, _ModuleVector):
+        if isinstance(target, _AmbientZZ) or target._basis is None:
+            return True
+        if not hasattr(target, "_ambient_sr"):
+            target._ambient_sr = _symbolic_space_ready
+        return target._ambient_sr
+    source = v.parent()
+    # Conversion out of a symbolic kernel requires the target space
+    # (extended to SR) to lie in that kernel, even for a shared vector.
+    if source.degree() != target.degree():
+        return False
+    if source.dimension() == source.degree():
+        return True
+    if isinstance(target, _AmbientZZ) or target.dimension() > source.dimension():
+        return False
+    if not target.dimension():
+        return True
+    basis = Matrix(_sa().QQ, (_symbolic_entries(r) for r in source._basis))
+    try:
+        basis.solve_left(target.basis_matrix())
+        return True
+    except ValueError:
+        return False
+
+
+def _symbolic_entries(v):
+    entries = [_sr_rational(x) for x in v]
+    if not all(isinstance(x, (int, _F)) or type(x).__name__ == "Rational" for x in entries):
+        raise NotImplementedError("symbolic submodule membership requires exact rational entries")
+    return entries
 
 
 class _BasedSpace(_BasedModule):
@@ -3986,7 +4137,7 @@ class VectorSpace_QQ(FreeModule_):
         if isinstance(x, int) and x == 0:
             return self.zero()
         _admit_plain_vector(self._degree)
-        v = _bounded_list(x, self._degree)
+        v = _bounded_list(_module_entries(x), self._degree)
         if len(v) != self._degree:
             raise TypeError("entries must be a list of length %d" % self._degree)
         w = Vector(_norm(_F(t)) for t in v)
@@ -4077,6 +4228,12 @@ class VectorSpace_QQ(FreeModule_):
         return Vector(_norm(_F(_r.randint(-2, 2), _r.randint(1, 2))) for _ in range(self._degree))
 
     def __contains__(self, v):
+        if isinstance(v, dict):
+            return False
+        if isinstance(v, _ModuleVector) and v.base_ring() is _sa().SR:
+            if not _symbolic_conversion(self, v):
+                return False
+            v = _symbolic_entries(v)
         try:
             v = _bounded_list(v, min(self._degree, _allocation_allowance() // _SLOT_BYTES))
             return len(v) == self._degree and all(_F(x) is not None for x in v)
@@ -4084,9 +4241,8 @@ class VectorSpace_QQ(FreeModule_):
             return False
 
     def __eq__(self, o):
-        if isinstance(o, _BasedSpace):
-            return o == self
-        return isinstance(o, VectorSpace_QQ) and o._degree == self._degree
+        return (isinstance(o, (_BasedSpace, FreeModule_)) and o._base is self._base
+                and o._degree == self._degree and o.dimension() == self._degree)
 
     def __hash__(self):
         return hash(("QQ^n", self._degree))
@@ -4116,7 +4272,7 @@ class _AmbientZZ(FreeModule_):
             sage: vector([1, 2]).parent()([3, 4])
             (3, 4)
         """
-        return Vector(_norm(t) for t in _bounded_list(x, self._degree))
+        return Vector(_norm(t) for t in _bounded_list(_module_entries(x), self._degree))
 
 
 class _AmbientOther:
@@ -4377,6 +4533,20 @@ def vector(*args):
         TypeError: unable to find a common ring for all elements
     """
     import _sage_ffmat
+    if args and isinstance(args[-1], dict):
+        # A sparse vector's keys give positions, never entries.
+        from operator import index
+        if len(args) > 2:
+            raise TypeError("explicit vector dimensions with dictionary entries are not supported")
+        entries = args[-1]
+        n = max((index(i) for i in entries), default=-1) + 1
+        _admit_plain_vector(n)
+        dense = [0] * n
+        for i, x in entries.items():
+            if i < 0:
+                raise IndexError("list assignment index out of range")
+            dense[index(i)] = x
+        args = args[:-1] + (dense,)
     if len(args) == 2 and _sage_ffmat._is_ff(args[0]):
         return _sage_ffmat.vector(args[0], args[1])
     if len(args) == 1 and isinstance(args[0], _sage_ffmat.FFVector):
@@ -4524,6 +4694,8 @@ class SeriesVector(Vector):
         return SeriesVector(self._ring, [a * c for a in self])
 
     def __rmul__(self, other):
+        if isinstance(other, Vector):
+            return self.dot_product(other)
         if type(other).__name__ in ("FFMatrix", "PadicMatrix"):
             raise NotImplementedError("products of %s with vectors over power series rings are not available in sagebrush yet" % type(other).__name__)
         c = _series_entry(self._ring, other)
@@ -5052,8 +5224,26 @@ def matrix(*args, **kwds):
                 return Matrix(base, rows, c)
             return matrix(base, r, c, rows, **kwds)
     base = None
-    if len(args) == 1 and isinstance(args[0], _ModuleVector) and args[0] and args[0]._ring is sa.QQ:
-        return Matrix(sa.QQ, [args[0]])
+    if len(args) == 1 and isinstance(args[0], _ModuleVector):
+        v = args[0]
+        ring = kwds.pop("ring", None)
+        if ring is None:
+            ring = v._entry_ring if v else sa.ZZ
+        nr, nc = kwds.pop("nrows", None), kwds.pop("ncols", None)
+        if nr is None and nc is None:
+            args = (ring, [v] if v else [])
+        else:
+            if nr is not None:
+                nr = _dim(nr)
+            if nc is not None:
+                nc = _dim(nc, "columns")
+            if nr is None:
+                nr = len(v) // nc if nc else 0
+            if nc is None:
+                nc = len(v) // nr if nr else 0
+            if nr * nc != len(v):
+                raise ValueError("entries do not fill a matrix with the specified dimensions")
+            args = (ring, nr, nc, list(v))
     is_graph = lambda a: any(c.__name__ == "GenericGraph" for c in type(a).__mro__)
     if any(is_graph(a) for a in args):
         # matrix(G), matrix(R, G), with dimensions before G if wanted: the
