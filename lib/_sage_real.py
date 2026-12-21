@@ -5675,8 +5675,12 @@ def evaluate(expr, prec, R=None):
         sage: from _sage_real import evaluate  # sagebrush only
         sage: evaluate(pi + sqrt(2), 100)  # sagebrush only
         4.5558062159628882872643321075
+
+    Sage 10.10 prints 0.00000000000000000 here. Keep the displacement
+    from the branch point in the complex continuation::
+
         sage: N(arccos(1 + I/2^80), 60)
-        0.00000000000000000
+        9.0949470177292824e-13 - 9.0949470177292824e-13*I
     """
     if R is None:
         R = RealField(prec) if prec != 53 else RealField_(53, "RNDN")
@@ -5698,46 +5702,7 @@ _X_FUNS = {"sqrt": "_x_sqrt", "exp": "_x_exp", "log": "_x_log", "sin": "_x_sin",
 _NO_X_FUNS = ("tan", "cot", "sec", "csc", "sinh", "cosh", "tanh", "coth", "sech", "csch")
 
 
-def _acosh_composition(op):
-    """Reduce inverse pairs before probing the real domain of arccosh."""
-    from _sage_expr import _bare
-    scale = None
-    if op[0] in ("fun:cosh", "fun:sinh", "fun:tanh"):
-        inner = op[1]
-    elif op[0] == "pow" and op[1] == "ce":
-        inner = op[2]
-        if inner.startswith("M"):
-            # exp(c*acosh(u)) reduces to (u + sqrt(u^2 - 1))^c.
-            factors = _bare(inner)._op()[1:]
-            roots = [t for t in factors if t.startswith("F7:arccosh1{")]
-            if len(roots) != 1:
-                return None
-            inner = roots[0]
-            scale = 1
-            for t in factors:
-                if t != inner:
-                    scale *= _bare(t)
-        elif not inner.startswith("F7:arccosh1{n"):
-            # A bare exp(acosh(u)) only simplifies for numeric u.
-            return None
-    else:
-        return None
-    if not inner.startswith("F7:arccosh1{"):
-        return None
-    u = _bare(_bare(inner)._op()[1])
-    if u._s.startswith(("n-", "n0/")):
-        # Negative rationals already denote I*pi - acosh(-u), zero I*pi/2.
-        return None
-    if op[0] == "fun:cosh":
-        return u
-    if op[0] == "pow":
-        value = u + (u**2 - 1).sqrt()
-        return value if scale is None else value ** scale
-    value = (u - 1).sqrt() * (u + 1).sqrt()
-    return value if op[0] == "fun:sinh" else value / u
-
-
-def _ev(s, R, prec, endpoints=None):
+def _ev(s, R, prec):
     import _sage_expr
     e = _sage_expr._bare(s)
     op = e._op()
@@ -5779,28 +5744,7 @@ def _ev(s, R, prec, endpoints=None):
             return RealNumberMP(R, 0, 0, "+inf" if name == "+" else "-inf")
         f = {"pi": "p"}.get(name)
         raise TypeError("cannot evaluate the constant %r" % name)
-    if endpoints is not None and "F7:arccosh1{" in s:
-        reduced = _acosh_composition(op)
-        if reduced is not None:
-            return _ev(reduced._s, R, prec, endpoints)
-    args = []
-    deferred = None
-    for t in op[1:]:
-        try:
-            args.append(_ev(t, R, prec, endpoints))
-        except NotImplementedError as exc:
-            # A real summand cannot change a NaN real part or contribute
-            # to the imaginary part. Defer its fallback until we know
-            # whether the sum needs its value at all.
-            if endpoints is None or tag != "add":
-                raise
-            term = _sage_expr._bare(t)
-            if not (_sage_expr._is_real(term) or
-                    term._op()[0] == "fun:erf" and _sage_expr._is_real(term.operands()[0])):
-                raise
-            deferred = exc
-    if deferred is not None and not any(a.real().is_NaN() for a in args):
-        raise deferred
+    args = [_ev(t, R, prec) for t in op[1:]]
     cx = any(isinstance(a, ComplexNumberMP) for a in args)
     if tag == "add":
         r = args[0]
@@ -5814,8 +5758,6 @@ def _ev(s, R, prec, endpoints=None):
         return _simplify(r)
     if tag == "pow":
         b, x = args
-        if not cx and b.is_NaN() and "F6:arccos1{" in op[1]:
-            return _complex_mp_field(prec)(math.nan, math.nan)
         if op[1] == "ce":
             # e^x is exp(x), as in Sage (not a rounded e to the power x)
             return _simplify(x.exp())
@@ -5855,46 +5797,15 @@ def _ev(s, R, prec, endpoints=None):
             raise NotImplementedError("log_gamma of a negative real at more than 53 bits is not available in sagebrush yet")
         if name in ("abs",):
             return a._x_abs() if isinstance(a, ComplexNumberMP) else abs(a)
-        if endpoints is not None and isinstance(a, RealNumberMP):
-            if name == "arcsin" and abs(a) > 1:
-                # Symbolic asin continues across the cut even in a sum
-                # whose real part becomes NaN from acos or acosh.
-                sign = 1 if a > 0 else -1
-                return _complex_mp_field(prec)(sign * R.pi()/2, -sign * abs(a).arccosh())
-            if name == "arccosh" and not a.is_infinity():
-                if op[1].startswith("n") and a <= 0:
-                    # For negative rationals the symbolic identity is
-                    # i*pi - acosh(-a). Zero has the exact value i*pi/2.
-                    if not a:
-                        return _complex_mp_field(prec)(0, R.pi()/2)
-                    if a == -1:
-                        endpoints.append(True)
-                    return _complex_mp_field(prec)(-(-a).arccosh(), R.pi())
-                if a == 1:
-                    endpoints.append(True)
-                return a.arccosh()
         if name in ("arctanh", "arccosh") and len(args) == 1 and not isinstance(a, ComplexNumberMP):
             v = _ev_arc_hyp(name, a, op[1], R, prec)
             if v is not None:
                 return v
-        if name == "arccos" and endpoints is not None and isinstance(a, RealNumberMP) and abs(a) == 1:
-            endpoints.append(True)
         if name == "arccos" and isinstance(a, ComplexNumberMP) and a._im:
             # For acos(x+iy) = u-iv, t = sin(u) cosh(v) is positive
             # and t^4 - (1-x^2+y^2)t^2 - (xy)^2 = 0. Rationalize the
             # smaller root difference to retain tiny components near a cut.
             x, y = a._re, a._im
-            if endpoints is not None and abs(x) == 1:
-                # At either branch point, N loses the displacement below
-                # one ulp at 1 with precision rounded up to whole 64-bit
-                # words. Preserve the complex parent even at the endpoint.
-                bits = 64 * ((prec + 63) // 64)
-                if abs(y) < (R(1) >> (bits - 1)):
-                    endpoints.append(True)
-                    # At -1 the limiting angle has half the requested
-                    # precision, again rounded up to a whole word.
-                    angle = RealField(64 * ((prec + 127) // 128)).pi() if x < 0 else 0
-                    return a._C(angle)
             d, xy = (1 - x) * (1 + x) + y*y, x*y
             h = (d*d + 4*xy*xy).sqrt()
             t = ((h + d) / 2).sqrt() if d >= 0 else abs(xy) / ((h - d) / 2).sqrt()
@@ -5992,6 +5903,17 @@ def _simplify(v):
     return v
 
 
+def _complementary_angles(expr):
+    """Independent enclosures of asin(x) and acos(x) cannot prove their
+    imaginary parts cancel. For identical arguments their sum is pi/2."""
+    from _sage_expr import _bare
+    op = expr._op()
+    if op[0] != "add" or len(op) != 3:
+        return False
+    a, b = (_bare(t)._op() for t in op[1:])
+    return {a[0], b[0]} == {"fun:arcsin", "fun:arccos"} and a[1:] == b[1:]
+
+
 def _certified_n(expr, prec):
     """Round certified component bounds once, or return None for the base evaluator."""
     import _sage_expr
@@ -6003,22 +5925,6 @@ def _certified_n(expr, prec):
         raise TypeError("cannot evaluate symbolic expression numerically")
     if expr._s == "cu":
         raise ValueError("can only convert signed infinity to RR")
-    # Real arccos and arccosh stay in the real field outside their domains.
-    # Check the argument at the requested precision before a complex
-    # enclosure can select the analytic continuation.
-    if "F6:arccos1{" in expr._s or "F7:arccosh1{" in expr._s:
-        try:
-            endpoints = []
-            v = _ev(expr._s, R, prec, endpoints)
-        except (NotImplementedError, TypeError):
-            # A complex argument or a function only the enclosure supports.
-            pass
-        else:
-            if isinstance(v, RealNumberMP):
-                if v.is_NaN() or endpoints:
-                    return RealField(prec)(v)
-            elif v.is_NaN() or endpoints:
-                return ComplexField(prec)(v)
     # The field's own precision ceiling also bounds the working integers.
     limit = min(_EXACT_BITS, 64 * prec)
     w = min(limit, prec + 24)
@@ -6050,6 +5956,8 @@ def _certified_n(expr, prec):
             # First refine. The next enclosure may already exclude zero,
             # in which case the engine skips the proof for that part.
             if any(ends[i] != ends[i + 1] and ends[i][0] <= 0 <= ends[i + 1][0] for i in (0, 2)):
+                if not proof and ends[2] != ends[3] and _complementary_angles(expr):
+                    expr = _sage_expr.pi / 2
                 proof = "proof"
         if w == limit:
             raise NotImplementedError("cannot certify numerical approximation to %s bits at %s working bits" % (prec, w))

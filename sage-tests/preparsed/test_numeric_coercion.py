@@ -59,7 +59,11 @@ check(lambda: parent(GF(_sage_const_5 )(_sage_const_1 ) + Zmod(_sage_const_10 )(
 check(lambda: parent(Zmod(_sage_const_5 )(_sage_const_1 ) + GF(_sage_const_7 )(_sage_const_1 )))
 
 # 7. Real and symbolic inverse functions have different continuations.
+# Sage 10.10 prints (NaN, NaN, NaN, 1.57079632679490 - 1.31695789692482*I)
+# Certified N uses the complex continuation outside [-1, 1].
 check(lambda: (N(arccos(_sage_const_2 )), N(arccos(-_sage_const_3 /_sage_const_2 ), _sage_const_80 ), N(arccos(pi)), N(arcsin(_sage_const_2 ))))
+# Sage 10.10 prints (0.000000000000000, NaN)
+# Certified N keeps the displacement from 1 before continuing.
 check(lambda: (N(arccos(_sage_const_1  + _sage_const_2 **(-_sage_const_100 ))), N(arccos(_sage_const_1  + _sage_const_2 **(-_sage_const_100 )), _sage_const_130 )))
 check(lambda: N(arccos(_sage_const_1  + I)))
 for R in (RR, RDF, RealField(_sage_const_80 )):
@@ -119,10 +123,14 @@ check(lambda: (Zmod(_sage_const_5 ).has_coerce_map_from(GF(_sage_const_5 )), GF(
 check(lambda: GF(_sage_const_5 )(_sage_const_1 ) + Zmod(_sage_const_1 )(_sage_const_0 ))
 check(lambda: Zmod(_sage_const_1 )(_sage_const_0 ) * GF(_sage_const_3 )(_sage_const_0 ))
 
-# 14. Simplification precedes real-domain checks, even inside a sum.
+# 14. Inverse pairs, powers and sums across the arccos cut.
 check(lambda: (N(cos(arccos(_sage_const_3 )) + _sage_const_1 ), N(arccos(-_sage_const_3 ) + arccos(_sage_const_3 ))))
 check(lambda: (N(sin(arccos(_sage_const_2 ))).imag(), N(tan(arccos(_sage_const_2 ))).imag()))
+# Sage 10.10 prints (NaN + NaN*I, NaN + NaN*I, NaN)
+# Certified N continues arccos before taking powers or adding.
 check(lambda: (N(arccos(_sage_const_2 )**_sage_const_2 ), N(_sage_const_1 /arccos(_sage_const_2 )), N(arccos(_sage_const_2 )+_sage_const_1 )))
+# Sage 10.10 prints (1.00000000000000, 6.28318530717959)
+# Certified N preserves both tiny imaginary parts at the cut.
 check(lambda: (N(arccos(_sage_const_1 +_sage_const_2 **-_sage_const_100 )+_sage_const_1 ), N(_sage_const_2 *arccos(-_sage_const_1 -_sage_const_2 **-_sage_const_100 ))))
 check(lambda: (N(arccos(_sage_const_1 +I), _sage_const_55 ), N(arccos(_sage_const_1 -I), _sage_const_55 )))
 check(lambda: N(factorial(_sage_const_2 +I)+_sage_const_1 ))
@@ -152,7 +160,11 @@ check(lambda: (I**_sage_const_2  == -_sage_const_1 , I > -I, I < _sage_const_2 ,
 check(lambda: (parent(I.real()), parent((I-I).imag()), (_sage_const_2 +I).conjugate()))
 check(lambda: (I-I)**(-_sage_const_1 ))
 check(lambda: (N(arccos(I/_sage_const_2 **_sage_const_100 ), _sage_const_80 ), N(arccos(_sage_const_2 -I/_sage_const_2 **_sage_const_200 ), _sage_const_60 )))
+# Sage 10.10 prints (7.45058059692383e-9 - 7.45058059692383e-9*I, 0.00000000000000000, Complex Field with 60 bits of precision)
+# The complex continuation retains the displacement lost at 60 bits.
 check(lambda: (N(arccos(_sage_const_1 +I/_sage_const_2 **_sage_const_54 )), N(arccos(_sage_const_1 +I/_sage_const_2 **_sage_const_80 ), _sage_const_60 ), parent(N(arccos(_sage_const_1 +I/_sage_const_2 **_sage_const_80 ), _sage_const_60 ))))
+# Sage 10.10 prints (True, False, True, 3.1415926535897932385128)
+# The continuation keeps the nonzero displacements at both endpoints.
 check(lambda: (bool(N(arccos(_sage_const_1 +I/_sage_const_2 **_sage_const_63 ), _sage_const_64 )), bool(N(arccos(_sage_const_1 +I/_sage_const_2 **_sage_const_64 ), _sage_const_64 )), bool(N(arccos(_sage_const_1 +I/_sage_const_2 **_sage_const_64 ), _sage_const_65 )), N(arccos(-_sage_const_1 -I/_sage_const_2 **_sage_const_128 ), _sage_const_80 )))
 
 # 17. Comparisons require the same canonical maps as mixed arithmetic.
@@ -213,23 +225,42 @@ for C in (CC, ComplexField(_sage_const_20 ), ComplexField(_sage_const_80 )):
 check(lambda: (CC(_sage_const_2 **_sage_const_1100 )+I, I+CC(_sage_const_2 **_sage_const_1100 ), I*CC(_sage_const_2 **-_sage_const_1100 )))
 check(lambda: (ComplexField(_sage_const_80 )(_sage_const_2 **_sage_const_1100 ).n(), ComplexField(_sage_const_80 )(_sage_const_2 **-_sage_const_1100 ).n()))
 
-# 20. Real domain failures in a sum preserve independent imaginary parts.
+# 20. Continuation, cancellation and special functions in sums.
 for bits in (_sage_const_53 , _sage_const_80 ):
+    # Sage 10.10 at 53 bits prints (NaN - 1.31695789692482*I, NaN + 1.31695789692482*I)
+    # Sage 10.10 at 80 bits prints (NaN - 1.3169578969248167086250*I, NaN + 1.3169578969248167086250*I)
+    # Certified N cancels opposite imaginary parts exactly and adds like signs.
     check(lambda: (N(arccos(_sage_const_2 )+arcsin(_sage_const_2 ), bits), N(arccos(_sage_const_2 )+arcsin(-_sage_const_2 ), bits)))
+    # Sage 10.10 at both precisions prints (NaN, NaN)
+    # These sums use the whole-expression fallback. At 53 bits pyjs continues
+    # arccos, but native without NumPy raises NotImplementedError. At 80 bits
+    # pyjs refuses erf (NotImplementedError). Native zeta raises ModuleNotFoundError
+    # without mpmath before reaching erf, a known divergence on master.
     check(lambda: (N(arccos(_sage_const_2 )+zeta(_sage_const_3 ), bits), N(arccos(_sage_const_2 )+erf(_sage_const_1 ), bits)))
+    # Sage 10.10 at 53 bits prints (NaN, NaN, NaN + 3.14159265358979*I)
+    # Sage 10.10 at 80 bits prints (NaN, NaN, NaN + 3.1415926535897932384626*I)
+    # Certified N continues arccosh below 1, including negative arguments.
     check(lambda: (N(arccosh(-pi), bits), N(arccosh(_sage_const_1 /_sage_const_2 ), bits), N(arccosh(-_sage_const_1 /_sage_const_2 ), bits)))
+    # Sage 10.10 at 53 bits prints (1.57079632679490*I, -1.31695789692482 + 3.14159265358979*I, 0.000000000000000)
+    # Sage 10.10 at 80 bits prints (1.5707963267948966192313*I, -1.3169578969248167086250 + 3.1415926535897932384626*I, NaN)
+    # Certified N resolves 1 - 2^-70 before continuing below the cut.
     check(lambda: (N(arccosh(_sage_const_0 ), bits), N(arccosh(-_sage_const_2 ), bits), N(arccosh(_sage_const_1 -_sage_const_2 **-_sage_const_70 ), bits)))
 
 # Wide components and lower precision in the reflected direction.
 check(lambda: (CC(_sage_const_2 **_sage_const_1100 )+CDF(_sage_const_1 ), CC(_sage_const_1 )*ComplexField(_sage_const_80 )(_sage_const_2 **-_sage_const_1100 )))
 check(lambda: (CDF(_sage_const_2 )*RealField(_sage_const_20 )(_sage_const_1 ), RealField(_sage_const_20 )(_sage_const_1 )-CDF(_sage_const_2 )))
+# Sage 10.10 prints (0.000000000000000, 3.14159265358979*I)
+# Certified N keeps the half-ulp displacement at both branch points.
 check(lambda: (N(arccosh(_sage_const_1 +_sage_const_2 **-_sage_const_53 )), N(arccosh(-_sage_const_1 -_sage_const_2 **-_sage_const_53 ))))
 
-# 21. Simplified compositions bypass the real domain check on arccosh.
+# 21. Compositions with arccosh below the real domain.
 for bits in (_sage_const_53 , _sage_const_80 ):
     check(lambda: (N(cosh(arccosh(_sage_const_1 /_sage_const_2 )), bits), N(cosh(arccosh(pi/_sage_const_4 )) + _sage_const_1 , bits)))
     check(lambda: (N(exp(arccosh(_sage_const_1 /_sage_const_2 )), bits), N(e**(-arccosh(_sage_const_2 /_sage_const_3 )), bits)))
     check(lambda: (N(sinh(arccosh(_sage_const_1 /_sage_const_2 )), bits).imag(), N(tanh(arccosh(_sage_const_1 /_sage_const_2 )), bits).imag()))
+    # Sage 10.10 at 53 bits prints (-0.500000000000000 + 0.866025403784439*I, NaN)
+    # Sage 10.10 at 80 bits prints (-0.50000000000000000000000 + 0.86602540378443864676372*I, NaN)
+    # Certified N continues arccosh inside the exponential as well.
     check(lambda: (N(exp(_sage_const_2 *arccosh(_sage_const_1 /_sage_const_2 )), bits), N(exp(arccosh(_sage_const_1 /_sage_const_2 )+_sage_const_1 ), bits)))
 check(lambda: N(exp(pi*arccosh(_sage_const_1 /_sage_const_2 )), _sage_const_80 ))
 

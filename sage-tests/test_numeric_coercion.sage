@@ -58,7 +58,11 @@ check(lambda: parent(GF(5)(1) + Zmod(10)(1)))
 check(lambda: parent(Zmod(5)(1) + GF(7)(1)))
 
 # 7. Real and symbolic inverse functions have different continuations.
+# Sage 10.10 prints (NaN, NaN, NaN, 1.57079632679490 - 1.31695789692482*I)
+# Certified N uses the complex continuation outside [-1, 1].
 check(lambda: (N(arccos(2)), N(arccos(-3/2), 80), N(arccos(pi)), N(arcsin(2))))
+# Sage 10.10 prints (0.000000000000000, NaN)
+# Certified N keeps the displacement from 1 before continuing.
 check(lambda: (N(arccos(1 + 2^(-100))), N(arccos(1 + 2^(-100)), 130)))
 check(lambda: N(arccos(1 + I)))
 for R in (RR, RDF, RealField(80)):
@@ -118,10 +122,14 @@ check(lambda: (Zmod(5).has_coerce_map_from(GF(5)), GF(5).has_coerce_map_from(Zmo
 check(lambda: GF(5)(1) + Zmod(1)(0))
 check(lambda: Zmod(1)(0) * GF(3)(0))
 
-# 14. Simplification precedes real-domain checks, even inside a sum.
+# 14. Inverse pairs, powers and sums across the arccos cut.
 check(lambda: (N(cos(arccos(3)) + 1), N(arccos(-3) + arccos(3))))
 check(lambda: (N(sin(arccos(2))).imag(), N(tan(arccos(2))).imag()))
+# Sage 10.10 prints (NaN + NaN*I, NaN + NaN*I, NaN)
+# Certified N continues arccos before taking powers or adding.
 check(lambda: (N(arccos(2)^2), N(1/arccos(2)), N(arccos(2)+1)))
+# Sage 10.10 prints (1.00000000000000, 6.28318530717959)
+# Certified N preserves both tiny imaginary parts at the cut.
 check(lambda: (N(arccos(1+2^-100)+1), N(2*arccos(-1-2^-100))))
 check(lambda: (N(arccos(1+I), 55), N(arccos(1-I), 55)))
 check(lambda: N(factorial(2+I)+1))
@@ -151,7 +159,11 @@ check(lambda: (I^2 == -1, I > -I, I < 2, I == QQbar(I), I == CDF(I)))
 check(lambda: (parent(I.real()), parent((I-I).imag()), (2+I).conjugate()))
 check(lambda: (I-I)^(-1))
 check(lambda: (N(arccos(I/2^100), 80), N(arccos(2-I/2^200), 60)))
+# Sage 10.10 prints (7.45058059692383e-9 - 7.45058059692383e-9*I, 0.00000000000000000, Complex Field with 60 bits of precision)
+# The complex continuation retains the displacement lost at 60 bits.
 check(lambda: (N(arccos(1+I/2^54)), N(arccos(1+I/2^80), 60), parent(N(arccos(1+I/2^80), 60))))
+# Sage 10.10 prints (True, False, True, 3.1415926535897932385128)
+# The continuation keeps the nonzero displacements at both endpoints.
 check(lambda: (bool(N(arccos(1+I/2^63), 64)), bool(N(arccos(1+I/2^64), 64)), bool(N(arccos(1+I/2^64), 65)), N(arccos(-1-I/2^128), 80)))
 
 # 17. Comparisons require the same canonical maps as mixed arithmetic.
@@ -212,23 +224,42 @@ for C in (CC, ComplexField(20), ComplexField(80)):
 check(lambda: (CC(2^1100)+I, I+CC(2^1100), I*CC(2^-1100)))
 check(lambda: (ComplexField(80)(2^1100).n(), ComplexField(80)(2^-1100).n()))
 
-# 20. Real domain failures in a sum preserve independent imaginary parts.
+# 20. Continuation, cancellation and special functions in sums.
 for bits in (53, 80):
+    # Sage 10.10 at 53 bits prints (NaN - 1.31695789692482*I, NaN + 1.31695789692482*I)
+    # Sage 10.10 at 80 bits prints (NaN - 1.3169578969248167086250*I, NaN + 1.3169578969248167086250*I)
+    # Certified N cancels opposite imaginary parts exactly and adds like signs.
     check(lambda: (N(arccos(2)+arcsin(2), bits), N(arccos(2)+arcsin(-2), bits)))
+    # Sage 10.10 at both precisions prints (NaN, NaN)
+    # These sums use the whole-expression fallback. At 53 bits pyjs continues
+    # arccos, but native without NumPy raises NotImplementedError. At 80 bits
+    # pyjs refuses erf (NotImplementedError). Native zeta raises ModuleNotFoundError
+    # without mpmath before reaching erf, a known divergence on master.
     check(lambda: (N(arccos(2)+zeta(3), bits), N(arccos(2)+erf(1), bits)))
+    # Sage 10.10 at 53 bits prints (NaN, NaN, NaN + 3.14159265358979*I)
+    # Sage 10.10 at 80 bits prints (NaN, NaN, NaN + 3.1415926535897932384626*I)
+    # Certified N continues arccosh below 1, including negative arguments.
     check(lambda: (N(arccosh(-pi), bits), N(arccosh(1/2), bits), N(arccosh(-1/2), bits)))
+    # Sage 10.10 at 53 bits prints (1.57079632679490*I, -1.31695789692482 + 3.14159265358979*I, 0.000000000000000)
+    # Sage 10.10 at 80 bits prints (1.5707963267948966192313*I, -1.3169578969248167086250 + 3.1415926535897932384626*I, NaN)
+    # Certified N resolves 1 - 2^-70 before continuing below the cut.
     check(lambda: (N(arccosh(0), bits), N(arccosh(-2), bits), N(arccosh(1-2^-70), bits)))
 
 # Wide components and lower precision in the reflected direction.
 check(lambda: (CC(2^1100)+CDF(1), CC(1)*ComplexField(80)(2^-1100)))
 check(lambda: (CDF(2)*RealField(20)(1), RealField(20)(1)-CDF(2)))
+# Sage 10.10 prints (0.000000000000000, 3.14159265358979*I)
+# Certified N keeps the half-ulp displacement at both branch points.
 check(lambda: (N(arccosh(1+2^-53)), N(arccosh(-1-2^-53))))
 
-# 21. Simplified compositions bypass the real domain check on arccosh.
+# 21. Compositions with arccosh below the real domain.
 for bits in (53, 80):
     check(lambda: (N(cosh(arccosh(1/2)), bits), N(cosh(arccosh(pi/4)) + 1, bits)))
     check(lambda: (N(exp(arccosh(1/2)), bits), N(e^(-arccosh(2/3)), bits)))
     check(lambda: (N(sinh(arccosh(1/2)), bits).imag(), N(tanh(arccosh(1/2)), bits).imag()))
+    # Sage 10.10 at 53 bits prints (-0.500000000000000 + 0.866025403784439*I, NaN)
+    # Sage 10.10 at 80 bits prints (-0.50000000000000000000000 + 0.86602540378443864676372*I, NaN)
+    # Certified N continues arccosh inside the exponential as well.
     check(lambda: (N(exp(2*arccosh(1/2)), bits), N(exp(arccosh(1/2)+1), bits)))
 check(lambda: N(exp(pi*arccosh(1/2)), 80))
 

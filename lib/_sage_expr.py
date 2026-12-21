@@ -5944,14 +5944,17 @@ _FUNCTION_DOCS = {
         sage: arccosh(x).diff(x)
         1/(sqrt(x + 1)*sqrt(x - 1))
 
-    Negative rational arguments use I*pi - arccosh(-x). A real
-    argument is rounded at the requested precision before checking
-    the domain::
+    Below 1 its value is Sage's: -arccosh(-x) + pi*I for x <= -1, and
+    arccos(x)*I between -1 and 1. Known differences from Sage, under the
+    correctness rule (audit B1901): Sage's arccosh(1/2).n() is NaN (and
+    arccosh(-1/2).n() is NaN + pi*I), though its arccosh(0).n() is pi/2*I;
+    and its 53-bit arccosh(1 + 2^-53).n() is 0, the argument rounded to 1,
+    where its .n(100) is 1.49e-8::
 
         sage: arccosh(-2).n(100), arccosh(1/2).n()
-        (-1.3169578969248167086250463473 + 3.1415926535897932384626433833*I, NaN)
+        (-1.3169578969248167086250463473 + 3.1415926535897932384626433833*I, 1.04719755119660*I)
         sage: arccosh(1 + 2^-53).n()
-        0.000000000000000""",
+        1.49011611938477e-8""",
     'arctanh': """The inverse hyperbolic tangent (also atanh).
 
     EXAMPLES::
