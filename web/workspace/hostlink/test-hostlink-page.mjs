@@ -1,0 +1,109 @@
+// ci: web-runner order=610 runner=bun chrome
+// The page's side of P1 in headless Chromium, with real WebCrypto and IndexedDB: this browser's device key kept
+// non-extractable across loads (exportKey of its private half fails, and no fallback), the Agents page's pairing link
+// taken out of the address bar at once with the person asked first and told where a link may come from, a link with
+// its pairing in the query refused, and pairing from the page through the relay program to a real host.
+//   CHROME=google-chrome bun web/workspace/hostlink/test-hostlink-page.mjs
+import { join } from "node:path";
+import { browser } from "../../agents/a14-cases.mjs";
+import { pairingUrl } from "../../../host/src/link/pair-link.ts";
+import { startTransport } from "../../../host/src/transport.ts";
+import { VerbTable } from "../../../host/src/verbs.ts";
+import { check, cleanup, freePort, spawnTracked, tempHome, until } from "../../../host/test/kit.mjs";
+
+const here = new URL(".", import.meta.url).pathname;
+const { ok, done } = check("hostlink-page");
+const entry = join(here, "test-hostlink-page-entry.ts");
+const built = await Bun.build({ entrypoints: [entry], target: "browser", format: "esm", define: { __SB_RELAYS__: "[]" } });
+if (!built.success) throw new Error("the test entry didn't build: " + built.logs.join("\n"));
+const js = await built.outputs[0].text();
+const html = `<!doctype html><html><head></head><body><div class="top"><span class="top-actions"></span></div><div id="toast" hidden></div><script type="module" src="/entry.js"></script></body></html>`;
+const server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: (r) => new URL(r.url).pathname === "/entry.js" ? new Response(js, { headers: { "content-type": "text/javascript" } }) : new Response(html, { headers: { "content-type": "text/html" } }) });
+const site = `http://127.0.0.1:${server.port}`;
+
+// (a relay program, open: the page's sign-in token for a hosted relay comes with that relay; a host linked to it)
+const home = tempHome();
+const rport = await freePort();
+const front = `ws://127.0.0.1:${rport}`;
+const out = [];
+const relay = spawnTracked(process.execPath, [new URL("../../../host/src/relay/main.ts", import.meta.url).pathname, "--port", String(rport), "--origin", front, "--open"], { stdio: ["ignore", "pipe", "pipe"] });
+relay.stdout.on("data", (b) => out.push(String(b)));
+relay.stderr.on("data", (b) => out.push(String(b)));
+ok(await until(() => out.join("").includes("listening"), 10_000), "the relay program starts", out.join(""));
+const H = startTransport({ stateDir: join(home, "state"), verbs: new VerbTable(), host: { name: "lab box" }, relay: { url: front }, log: () => {} });
+ok(await until(() => H.link.up, 10_000), "the host registers at the relay");
+
+const B = await browser();
+const settle = async (P, before) => { for (const t = Date.now(); P.loads === before && Date.now() - t < 10000; ) await new Promise((r) => setTimeout(r, 50)); await P.until(`window.ready === true`, 10000); };
+const go = async (P, url) => { const n = P.loads; await P.send("Page.navigate", { url }); await settle(P, n); };
+// (until resolves to the time it took, 0 when at once, and throws on timeout: as a yes or no)
+const seen = async (P, expr, ms) => { try { await P.until(expr, ms); return true; } catch { return false; } };
+const err = (P, expr) => P.ev(`(async () => { try { await (${expr}); return null; } catch (e) { return String(e?.message ?? e); } })()`);
+try {
+  // ---- the device key, in IndexedDB
+  {
+    const P = await B.tab(); await go(P, site + "/");
+    const a = await P.ev(`t.deviceKey().then((d) => [...d.publicRaw].join(","))`);
+    const kept = await P.ev(`t.kept()`);
+    ok(kept?.extractable === false && kept.alg === "X25519", "K-1: the device key is WebCrypto X25519, non-extractable, kept in IndexedDB", kept);
+    ok(/./.test(await err(P, `t.kept().then(() => t.exportPrivate("pkcs8"))`) ?? "") && /./.test(await err(P, `t.exportPrivate("jwk")`) ?? "") && /./.test(await err(P, `t.exportPrivate("raw")`) ?? ""), "K-2: exportKey of its private half fails (pkcs8, jwk, raw)");
+    await go(P, site + "/");
+    ok((await P.ev(`t.deviceKey().then((d) => [...d.publicRaw].join(","))`)) === a && a.split(",").length === 32, "K-3: the same key after a reload");
+    ok((await P.ev(`JSON.stringify(Object.keys(localStorage)).includes("x25519") || JSON.stringify(Object.values(localStorage)).length > 4000`)) === false, "K-4: nothing of the key in localStorage");
+    const noFallback = await P.ev(`t.withoutX25519()`);
+    ok(/can't hold a Sagebrush device key/.test(noFallback?.message ?? "") && noFallback.kept === false, "K-5: without WebCrypto X25519, a plain failure and no key kept", noFallback);
+  }
+  // ---- a link with the pairing in its query: refused, and taken out of the address bar
+  {
+    const P = await B.tab();
+    await go(P, `${site}/agents/?host=abcdefghijklmnopqrstuvwxyz&key=${"A".repeat(43)}&pair=ABCDEFGHIJKLMNOPQRSTUVWXYZ&relay=${encodeURIComponent(front)}`);
+    ok(await seen(P, `!!document.querySelector("dialog.sb-hosts-dlg[open]")`, 5000), "L-1: a link with its pairing in the query: a dialog");
+    const d = await P.ev(`({ text: document.querySelector("dialog.sb-hosts-dlg").textContent, href: location.href })`);
+    ok(/can't be used/.test(d.text) && /servers can log/.test(d.text) && !/pair=|key=|host=/.test(d.href), "L-1: …saying it can't be used, and why; the fields gone from the address bar", d);
+    ok((await P.ev(`JSON.stringify(t.pairLink())`)) === "null", "C1: …and the agent link's reader (the older Connect dialog's) takes nothing from it: no code to fill in");
+  }
+  // ---- a pairing link opened in a tab already on the page (only the fragment changes)
+  {
+    const P = await B.tab();
+    await go(P, `${site}/agents/`);
+    const { query, code } = H.pairing();
+    await P.ev(`location.hash = ${JSON.stringify(query)}`);
+    ok(await seen(P, `!!document.querySelector("dialog.sb-hosts-dlg[open]")`, 5000), "C2: a pairing link opened in a tab already on the page: the person is asked");
+    const href = await P.ev(`location.href`);
+    ok(!href.includes(code) && !/pair=|key=/.test(href), "C2: …and the code is out of the address bar", href);
+    await P.ev(`document.querySelector("dialog.sb-hosts-dlg[open] .sb-no").click()`);
+  }
+  // ---- pairing from the page: asked first, told where a link may come from
+  {
+    const P = await B.tab();
+    const { query, code } = H.pairing();
+    const link = pairingUrl(site, query);
+    await go(P, link);
+    ok(await seen(P, `!!document.querySelector("dialog.sb-hosts-dlg[open]")`, 5000), "P-1: a pairing link: the person is asked first");
+    const d = await P.ev(`({ text: document.querySelector("dialog.sb-hosts-dlg").textContent, href: location.href, kept: localStorage.getItem("sb-hosts-v1") })`);
+    ok(!d.href.includes(code) && !/pair=|key=/.test(d.href), "P-2: the code left the address bar before anything else (as the page loaded)", d.href);
+    ok(/only use a pairing link from your host's own terminal or panel/i.test(d.text) && /never use one that someone sent you/i.test(d.text), "P-3: the dialog says a pairing link comes only from the host's own terminal or panel", d.text);
+    ok(d.kept === null, "P-4: nothing paired before the person says so");
+    const cancelWhilePairing = await P.ev(`(() => { document.querySelector("dialog.sb-hosts-dlg .sb-yes").click(); return document.querySelector("dialog.sb-hosts-dlg .sb-no").disabled; })()`);
+    ok(cancelWhilePairing === true, "C7: while pairing, Cancel can't be pressed (the pairing is under way at the host)");
+    ok(await seen(P, `!!localStorage.getItem("sb-hosts-v1")`, 10_000), "P-5: Pair: the page pairs through the relay with the host's code");
+    const rec = await P.ev(`JSON.parse(localStorage.getItem("sb-hosts-v1"))[0]`);
+    ok(rec?.name === "lab box" && rec.id === H.keys.id && rec.relay === front && !JSON.stringify(rec).includes(code), "P-6: the host kept by its name, its pinned key and relay, no code or secret", rec);
+    const listed = H.sessions.list().devices;
+    ok(listed.length === 1 && listed[0].kind === "browser" && /on Linux|Chrome/.test(listed[0].name), "P-7: the host lists one browser device, by a name the person can tell apart", listed);
+    await P.ev(`localStorage.setItem("sb-hosts-preview", "1"); window.hooksRun()`);
+    await P.ev(`document.getElementById("sb-hosts-btn").click()`);
+    ok(await seen(P, `[...document.querySelectorAll("dialog.sb-hosts-dlg[open] .arts-item")].some((x) => /lab box/.test(x.textContent))`, 5000), "P-8: with the preview on, Hosts lists the host");
+    await P.ev(`document.querySelector("dialog.sb-hosts-dlg[open] .sb-forget").click()`);
+    ok(await seen(P, `JSON.parse(localStorage.getItem("sb-hosts-v1") ?? "[]").length === 0`, 10_000) && await until(() => H.sessions.list().devices.length === 0, 5000), "P-9: Forget: the host drops this browser's key, and the page forgets the host");
+    ok(await seen(P, `!document.querySelector("dialog.sb-hosts-dlg[open] .arts-item")`, 5000), "C9: …and the list shows it gone");
+    ok(P.errors.length === 0, "C9: no exceptions on the page through pairing and Forget", P.errors);
+  }
+} finally {
+  await B.close();
+  server.stop(true);
+  H.stop();
+  relay.kill();
+  cleanup();
+}
+done();

@@ -1,0 +1,95 @@
+// The host's relay link (host/src/link/relaylink.ts) against a stand-in relay this suite drives message by message: an
+// `open` makes a pipe only when the link is up and the pipe id is well formed (never before the relay's ok, never for a
+// missing, non-string or malformed id), and a well-formed one after ok does. Also the loopback listener's frames
+// (link/loopback.ts): a text frame reaches the channel as text, which refuses it (the channel is binary).
+//   bun host/test/test-relaylink.mjs
+// ci: checks.1 order=62 runner=bun
+import { join } from "node:path";
+import { loadKeys } from "../src/link/keys.ts";
+import { relayLink } from "../src/link/relaylink.ts";
+import { idOf } from "../src/relay/wire.ts";
+import { startTransport } from "../src/transport.ts";
+import { VerbTable } from "../src/verbs.ts";
+import { check, freePort, tempHome } from "./kit.mjs";
+
+const { ok, done } = check("relaylink");
+const home = tempHome();
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const until = async (f, ms = 5000) => { const end = Date.now() + ms; while (Date.now() < end) { if (f()) return true; await sleep(20); } return f(); };
+const fromB64u = (s) => new Uint8Array(Buffer.from(s, "base64url"));
+
+// ---- a stand-in relay: the host's control socket and its accepts, recorded; the suite says what the relay sends
+const accepts = [];
+let control = null, registered = null;
+const relay = Bun.serve({
+  port: 0,
+  hostname: "127.0.0.1",
+  fetch(req, server) {
+    const u = new URL(req.url);
+    if (u.pathname === "/v1/host" || u.pathname === "/v1/accept") return server.upgrade(req, { data: { path: u.pathname, pipe: u.searchParams.get("pipe") } }) ? undefined : new Response("no", { status: 400 });
+    return new Response("not found", { status: 404 });
+  },
+  websocket: {
+    open(ws) {
+      if (ws.data.path === "/v1/accept") { accepts.push(ws.data.pipe); return; }
+      control = ws;
+      ws.send(JSON.stringify({ t: "challenge", nonce: "n1" }));
+    },
+    message(ws, m) {
+      if (ws.data.path !== "/v1/host") return;
+      const j = JSON.parse(String(m));
+      if (j.t === "register") registered = j;
+    },
+    close() {},
+  },
+});
+const url = `ws://127.0.0.1:${relay.port}`;
+const keys = loadKeys(join(home, "state"), () => {});
+const lines = [];
+const link = relayLink({ relay: url, keys, log: (l) => lines.push(l), accept: () => ({ message() {}, closed() {} }) });
+const PIPE = "A".repeat(22);
+
+ok(await until(() => registered), "the link answers the relay's challenge with a registration");
+ok(idOf(fromB64u(registered.pub)) === keys.id, "the registration's key is the host's (its id)");
+
+// ---- before the relay's ok: an open, even a well-formed one, makes no pipe
+control.send(JSON.stringify({ t: "open", pipe: PIPE }));
+await sleep(300);
+ok(accepts.length === 0 && !link.up, "an open before the relay's ok: no pipe (the link isn't up)", accepts);
+
+control.send(JSON.stringify({ t: "ok", id: keys.id }));
+ok(await until(() => link.up), "the relay's ok for this host's id: the link is up");
+
+// ---- after ok: only a well-formed pipe id opens a pipe
+for (const [what, m] of [
+  ["no pipe id", { t: "open" }],
+  ["a pipe id that isn't a string", { t: "open", pipe: 12345 }],
+  ["a pipe id that's an array holding a well-formed id", { t: "open", pipe: ["A".repeat(22)] }],
+  ["a pipe id with characters outside base64url", { t: "open", pipe: "A".repeat(21) + "!" }],
+  ["a pipe id that's too short", { t: "open", pipe: "A".repeat(21) }],
+  ["a pipe id that's too long", { t: "open", pipe: "A".repeat(23) }],
+  ["another message type", { t: "opened", pipe: PIPE }],
+]) {
+  control.send(JSON.stringify(m));
+  await sleep(150);
+  ok(accepts.length === 0, `${what.startsWith("another") ? what : "an open with " + what}: no pipe`, accepts);
+}
+control.send(JSON.stringify({ t: "open", pipe: PIPE }));
+ok(await until(() => accepts.length === 1) && accepts[0] === PIPE, "a well-formed open after ok: one pipe, accepted at the relay with that id", accepts);
+
+link.stop();
+relay.stop(true);
+
+// ---- the loopback listener: a text frame goes to the channel as text, and the channel refuses it
+{
+  const verbs = new VerbTable(() => {});
+  const T = startTransport({ stateDir: join(home, "lb"), verbs, host: { name: "t" }, loopback: { port: await freePort(), origins: [] }, log: () => {} });
+  const ws = new WebSocket(`ws://127.0.0.1:${T.loopbackPort}/sagebrush`);
+  const closed = new Promise((r) => { ws.onclose = (e) => r({ code: e.code, reason: e.reason }); ws.onerror = () => {}; });
+  await new Promise((r) => { ws.onopen = r; });
+  ws.send("hello as text");
+  const c = await Promise.race([closed, sleep(5000).then(() => null)]);
+  ok(c?.code === 4400 && /binary/.test(c.reason), "a text frame on loopback: the channel sees text and closes 4400 (the channel is binary)", c);
+  await T.stop();
+}
+done();
