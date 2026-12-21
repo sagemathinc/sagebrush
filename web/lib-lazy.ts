@@ -191,8 +191,17 @@ function loadSync(group: string) {
   }
 }
 
+// The deflater is a checked library chunk too. Only the worker shim can
+// request it, so reading or listing the Python library never loads it.
+const MAT_DEFLATE = "_mat_deflate.js";
+export function matDeflateSource(): string {
+  loadSync(M.files[MAT_DEFLATE]);
+  return sources[MAT_DEFLATE];
+}
+
 const lib: Record<string, string> = {};
-for (const [path, group] of Object.entries(M.files))
+for (const [path, group] of Object.entries(M.files)) {
+  if (path === MAT_DEFLATE) continue;
   Object.defineProperty(lib, path, {
     enumerable: true,
     get() {
@@ -200,6 +209,7 @@ for (const [path, group] of Object.entries(M.files))
       return sources[path];
     },
   });
+}
 g.__PYJS_LIB__ = lib;
 // (a package's files and pins: its group fetched the first time either is asked for, src/compile.ts mountPackage)
 const pkgLoaded = (group: string) => {

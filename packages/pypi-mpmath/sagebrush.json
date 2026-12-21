@@ -26,7 +26,7 @@
     "py/mpmath/ctx_base.py": "adf8e67ccc80e79c7c47f716148354c165531257d99b2c797ab28375ab92115c",
     "py/mpmath/ctx_fp.py": "72d523c7f3685348855a4d397170d808bd99b4b64e956b359fa65aa37a5b1b68",
     "py/mpmath/ctx_iv.py": "b6a74cafe1837e4664d4486819e0806a3cbba50bfe456b6b56a8588df23caf88",
-    "py/mpmath/ctx_mp.py": "d922b8d16f7e767d9d9daf3d7a4b3c94600659de3dae36352dc92aa525bce26a",
+    "py/mpmath/ctx_mp.py": "6149280a5d2b5b688b7c394c1d5f4805098065c806a9cf81134d5e5ae999b942",
     "py/mpmath/ctx_mp_python.py": "de89585a8e259354a743403f21a675f35aaa1bcbb9a7119ab7fbfe2f842d9f76",
     "py/mpmath/function_docs.py": "8383cff27e882d798770bc80e74b312ba4e6a7f678fe944dfb00c4ad4f03d62e",
     "py/mpmath/functions/__init__.py": "61755d86abfee8b2a6e9caf9c71b53353b6e0fdcc33ca19097c1a64b4c73db1a",
@@ -112,11 +112,11 @@
       "license": "BSD-3-Clause",
       "overlay": {
         "patch": "overlay.patch",
-        "sha256": "54230bdc4a7f6f91dde4ff0b13844e9ddddba6db2e916a2f852abb9ba03aeb7e",
+        "sha256": "0d9fc5a3ccc634008b6987650b3ef8c1d74fa4d71774d4c0609dd5e492c446f7",
         "files": {
           "py/mpmath/ctx_mp.py": {
             "wheel": "777af8b7bc4736a485b66aac03d06dab5369cb759333ea5c336fe3782c840b16",
-            "result": "d922b8d16f7e767d9d9daf3d7a4b3c94600659de3dae36352dc92aa525bce26a"
+            "result": "6149280a5d2b5b688b7c394c1d5f4805098065c806a9cf81134d5e5ae999b942"
           },
           "py/mpmath/libmp/backend.py": {
             "wheel": "dba03ca5491a1a8bf6eafaeb14d415c962792c3b4af2c977507ad82de71a4e30",

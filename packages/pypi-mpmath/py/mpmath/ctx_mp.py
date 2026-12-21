@@ -78,12 +78,17 @@ elif BACKEND == 'sagebrush':
     def _convert(ctx, x, strings=True, _upstream=_cmp.PythonMPContext.convert):
         if type(x) in ctx.types: return x
         if getattr(type(x), '_pyjs_numpy_scalar', False): return ctx.npconvert(x)
+        # RR can store a binary exponent outside the range of a float.
+        if type(x) is not float and isinstance(x, float) and hasattr(x, "_mpf_"):
+            return ctx.make_mpf(x._mpf_)
         return _upstream(ctx, x, strings)
     _cmp.PythonMPContext.convert = _convert
     def _mpf_convert_arg(cls, x, prec, rounding,
                          _upstream=_cmp._mpf.__dict__['mpf_convert_arg'].__func__):
         if _np_number(x):
             raise TypeError("cannot create mpf from " + repr(x))
+        if type(x) is not float and isinstance(x, float) and hasattr(x, "_mpf_"):
+            return x._mpf_
         return _upstream(cls, x, prec, rounding)
     _cmp._mpf.mpf_convert_arg = classmethod(_mpf_convert_arg)
     # (mpf's comparisons and reflected operators: a NumPy complex scalar is

@@ -53,7 +53,7 @@ concurrency:
   group: ci-${{ github.event_name == 'push' && github.ref == 'refs/heads/master' && format('master-push-{0}', github.run_id) || github.event_name == 'push' && startsWith(github.ref, 'refs/heads/track/') && format('track-push-{0}', github.run_id) || format('{0}-{1}{2}', github.event.pull_request.number || github.ref, github.event_name == 'pull_request' && 'pr' || github.event_name, github.event_name == 'workflow_dispatch' && format('-{0}', github.sha) || '') }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/master' && !startsWith(github.ref, 'refs/heads/track/') }}
 
-# The runners (William, Nov 22 2026: self-hosted runners labelled sagebrush-ci; @sagebrush's ruling on astra4's review
+# The runners (William, Nov 22 2026: self-hosted runners labelled sagebrush-ci; the coordinator's ruling on a review
 # of the runner plan): with the repository variable SB_CI_RUNNER set (their label), the jobs named in
 # scripts/ci-runner-jobs.json run there, and only for trusted events: a merge-queue group and a push to master or a
 # track (reviewed code).  And with SB_CI_RUNNER_PR set (a second label, its own pool and budget: William, Dec 1 2026,
