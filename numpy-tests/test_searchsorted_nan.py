@@ -73,6 +73,19 @@ for invert in (False, True):
     show(lambda: np.isin(np.array([one, 1, nan], object), [one, nan], invert=invert).tolist())
     show(lambda: np.isin([{"x": 1}], [{"x": 1}], invert=invert).tolist())
 
+# Combine kind validation with object comparisons and the numeric stable sort.
+class Both(One):
+    def __ne__(self, x):
+        return True
+
+
+objects = np.array([[Both(), nan], [1, {"x": 1}]], object)
+tests = np.array([1, nan, {"x": 1}], object)
+for invert in (False, True):
+    show(lambda: np.isin(objects, tests, kind="sort", invert=invert).tolist())
+    show(lambda: np.isin([nan, 4., 3., nan], [nan, 4.] * 20, kind="sort", invert=invert).tolist())
+show(lambda: np.isin(objects, tests, kind="table"))
+
 for side in ("left", "right"):
     show(lambda: np.searchsorted([], "x", side))
     show(lambda: np.searchsorted(["1.0", "nan"], nan, side))
