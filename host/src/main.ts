@@ -17,7 +17,7 @@
 //   (a relay's sign-in token comes from the environment, SB_RELAY_TOKEN, or the file install keeps it in, never the
 //    command line; SB_CLAUDE and
 //    SB_CODEX name the programs to run, if not the host's own pinned copies or the PATH's)
-import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { homedir, hostname } from "node:os";
 import { join, resolve, sep } from "node:path";
 import { parseArgs } from "node:util";
@@ -86,6 +86,8 @@ export function startHost(o: HostOptions) {
     mkdirSync(d, { recursive: true, mode: 0o700 });
     const to = join(d, name), tmp = `${to}.${process.pid}.part`;
     copyFileSync(from, tmp);
+    // (a copy keeps the program's own mode: the host's copy is the host's alone)
+    chmodSync(tmp, 0o600);
     renameSync(tmp, to);
   };
 
