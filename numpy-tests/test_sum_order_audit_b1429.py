@@ -660,3 +660,17 @@ class OrderedSum:
 show("delegated ordered sum", lambda: np.sum(OrderedSum(), axis=1))
 show("ordered override", lambda: np.add(view, OrderedSum(), order="F"))
 show("plain override", lambda: np.negative(OrderedSum()))
+
+
+# A forced copy owns its data. Its layout decides which axis sums pairwise.
+def copied_sum(order):
+    b = np.asarray(cancel, dtype=f32, order=order, copy=True)
+    b[0, 1] = 3
+    return b.strides, b.flags.owndata, cancel[0, 1].item(), b.sum(axis=0, dtype=f64).tolist()
+
+
+for order in ("C", "A", "F", "K"):
+    show(f"copied sum {order}", lambda: copied_sum(order))
+show("divmod layouts", lambda: tuple(x.strides for x in divmod(view, 2)))
+show("reflected override", lambda: view.__rsub__(OrderedSum()))
+show("reflected matmul override", lambda: view.__rmatmul__(OrderedSum()))
