@@ -35,7 +35,7 @@ try {
     await P.until(`[...document.querySelectorAll('.sbag-dlg button')].some((b) => b.textContent === 'Connect')`, 30000);
     await P.ev(`[...document.querySelectorAll('.sbag-dlg button')].find((b) => b.textContent === 'Connect').click()`);
     await P.until(`[...document.querySelectorAll('.sbag-dlg button')].some((b) => b.textContent === 'Allow')`, 30000);
-    await P.ev(`(() => { const d = [...document.querySelectorAll('.sbag-dlg')].at(-1); const all = [...d.querySelectorAll('label')].find((l) => l.textContent.startsWith('Everything')).querySelector('input'); all.checked = true; all.dispatchEvent(new Event('change')); [...d.querySelectorAll('button')].find((b) => b.textContent === 'Allow').click(); })()`);
+    await P.ev(`(() => { const d = [...document.querySelectorAll('.sbag-dlg')].at(-1); const all = [...d.querySelectorAll('label')].find((l) => l.textContent.startsWith('Everything')).querySelector('input'); all.checked = true; all.dispatchEvent(new Event('change')); [...d.querySelectorAll('label')].filter((l) => l.textContent === 'Delegate tasks').forEach((l) => { l.querySelector('input').checked = false; }); [...d.querySelectorAll('button')].find((b) => b.textContent === 'Allow').click(); })()`);
     await P.until(`document.querySelector('#connect').textContent === 'Connected'`);
     await P.until(`!!document.querySelector('#delegate-switch')?.offsetParent`);
     await P.ev(`document.querySelector('#delegate-switch').click()`);
@@ -92,6 +92,7 @@ try {
   ok(fNb?.merged?.content === toIpynb(nb.content.json), "the notebook written, read back, is the very text reported as merged (what recovery compares)");
   await P.until(`document.querySelector('#tasks .task[data-task="${A.task}"] .chip')?.textContent === 'Merged'`, 10000).catch(() => {});
   ok((await chip(A)) === "Merged", "recorded: the chip says Merged", await chip(A));
+  ok(await P.ev(`document.querySelector('#task-view .proposal-card .done.merged')?.textContent === 'Merged into your files' && !document.querySelector('#task-view .proposal-card .cta')`), "merged card: Merged into your files, no review action");
 
   // ---- a conflict: listed with both sides, Merge off until it is picked; then written as picked
   const B = await H.addTask({ title: "Rename the first line", base: { "work/notes.txt": "ONE\ntwo\nthree\nmine\n" }, proposal: { "work/notes.txt": "First\ntwo\nthree\nmine\n" } });
