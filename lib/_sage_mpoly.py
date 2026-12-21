@@ -5521,6 +5521,136 @@ def ideal(*gens):
 Ideal = ideal
 
 
+# ------------------------------------------- affine plane curves over QQ
+
+def AffineSpace(n, R=None, names="x", **kwds):
+    """The affine plane over QQ with the given coordinate names."""
+    if n is _sa().QQ:
+        n, R = R, n
+    if R is not _sa().QQ or n != 2 or kwds:
+        raise NotImplementedError("AffineSpace is available only for the affine plane over QQ")
+    return _AffinePlane(MPolynomialRing(R, 2, names))
+
+
+class _AffinePlane:
+    def __init__(self, ring):
+        self._ring = ring
+
+    def __repr__(self):
+        return "Affine Space of dimension 2 over %r" % self._ring.base_ring()
+
+    def coordinate_ring(self):
+        return self._ring
+
+    def gens(self):
+        return self._ring.gens()
+
+    def _first_ngens(self, k):
+        return self.gens()[:k]
+
+
+def Curve(f, *args, **kwds):
+    """The affine plane curve defined by a bivariate polynomial over QQ."""
+    if (args or kwds or not isinstance(f, MPolynomial) or
+            f.parent().ngens() != 2 or f.parent().base_ring() is not _sa().QQ):
+        raise NotImplementedError("Curve is available only for affine plane curves over QQ")
+    if not f:
+        raise ValueError("defining polynomial of curve must be nonzero")
+    if f.is_constant():
+        raise TypeError("need a single nonconstant polynomial to define a plane curve")
+    return _PlaneCurve(f.parent().ideal(f))
+
+
+class _PlaneSubscheme:
+    def __init__(self, I):
+        self._ideal = I
+
+    def ambient_space(self):
+        return _AffinePlane(self._ideal.ring())
+
+    def defining_ideal(self):
+        return self._ideal
+
+    def __repr__(self):
+        return "Closed subscheme of %r defined by:\n  %s" % (
+            self.ambient_space(), ",\n  ".join(map(repr, self._ideal.gens())))
+
+    def irreducible_components(self):
+        """The reduced components over QQ, in order of their defining equations."""
+        from functools import cmp_to_key
+        from _sage_matrix import _Sequence
+        I = self._ideal
+        R = I.ring()
+        gens = I.gens()
+        # The common factors give all curve components. After division,
+        # keep only isolated points off those curves.
+        h = gens[0]
+        for g in gens[1:]:
+            h = h.gcd(g)
+        parts = [[_primitive_int(p)] for p, _ in h.factor()]
+        if len(gens) > 1:
+            J = R.ideal([_exact_div(g, h) for g in gens])
+            for P in _closed_points(J):
+                if h not in P:
+                    parts.append([_primitive_int(g) for g in reversed(P.groebner_basis())])
+
+        def compare(a, b):
+            # Compare polynomials by the leading coefficient of the difference.
+            for f, g in zip(a, b):
+                d = f - g
+                if d:
+                    return -1 if d._leading()[1] < 0 else 1
+            return len(a) - len(b)
+
+        parts.sort(key=cmp_to_key(compare))
+        return _Sequence([_PlaneSubscheme(R.ideal(part)) for part in parts])
+
+
+class _PlaneCurve(_PlaneSubscheme):
+    def defining_polynomial(self):
+        return self._ideal.gen(0)
+
+    def __repr__(self):
+        return "Affine Plane Curve over %r defined by %r" % (
+            self._ideal.ring().base_ring(), self.defining_polynomial())
+
+    def _check_plane(self, other):
+        if not isinstance(other, _PlaneCurve) or self._ideal.ring() != other._ideal.ring():
+            raise NotImplementedError("curve operations require the same affine plane over QQ")
+
+    def __add__(self, other):
+        self._check_plane(other)
+        return Curve(_primitive_int(self.defining_polynomial().lcm(other.defining_polynomial())))
+
+    def intersection(self, other):
+        self._check_plane(other)
+        return _PlaneSubscheme(self._ideal + other._ideal)
+
+
+def _closed_points(I):
+    """Maximal ideals of a finite plane scheme over QQ, by the shape lemma."""
+    if I.is_one():
+        return
+    R = I.ring()
+    x, y = R.gens()
+    L = R.change_ring(order="lex")
+    u, v = L.gens()
+    J = I.radical()
+    # For a separating coordinate v = y + c*x the reduced lex basis is
+    # [u - a(v), b(v)]. Each pair of geometric points excludes at most one
+    # c, so successive integers must reach this shape. Each irreducible
+    # factor of b cuts out one closed point in the original coordinates.
+    c = 0
+    while True:
+        K = J.change_ring(L) if not c else L.ideal([g(u, v - c*u) for g in J.gens()])
+        G = K.groebner_basis()
+        if len(G) == 2 and G[0].lm() == u and G[1].degree(u) == 0:
+            for p, _ in G[1].factor():
+                yield J + R.ideal(p(x, y + c*x))
+            return
+        c += 1
+
+
 # ------------------------------------------- benchmark families (sage.rings.ideal)
 
 def _homog_last(f, k):

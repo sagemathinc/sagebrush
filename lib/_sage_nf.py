@@ -2137,6 +2137,9 @@ def NumberField(polynomial, name=None, names=None, **kwds):
         name = names[0] if isinstance(names, (list, tuple)) else names
     if name is None:
         raise TypeError("you must specify the name of the generator")
+    mpoly = _sys.modules.get("_sage_mpoly")
+    if mpoly is not None and isinstance(polynomial, mpoly.MPolynomial):
+        raise ValueError("var must be one of the generators of the parent polynomial ring")
     return _unique(NumberField_absolute(polynomial, str(name)))
 
 

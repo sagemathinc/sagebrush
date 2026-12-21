@@ -1,0 +1,41 @@
+Affine Plane Curve over Rational Field defined by x^5 + x^3*y^2 + x^2*y^3 + y^5 - x^3 - y^3 - x^2 - y^2 + 1
+[
+Closed subscheme of Affine Space of dimension 2 over Rational Field defined by:
+  x^2 + y^2 - 1,
+Closed subscheme of Affine Space of dimension 2 over Rational Field defined by:
+  x^3 + y^3 - 1
+]
+[
+Closed subscheme of Affine Space of dimension 2 over Rational Field defined by:
+  y - 1,
+  x,
+Closed subscheme of Affine Space of dimension 2 over Rational Field defined by:
+  y,
+  x - 1,
+Closed subscheme of Affine Space of dimension 2 over Rational Field defined by:
+  x + y + 2,
+  2*y^2 + 4*y + 3
+]
+ValueError: var must be one of the generators of the parent polynomial ring
+Affine Space of dimension 2 over Rational Field
+Multivariate Polynomial Ring in x, y over Rational Field
+Affine Plane Curve over Rational Field defined by x^2 + y^2 - 1
+Affine Plane Curve over Rational Field defined by x^3 + y^3 - 1
+Closed subscheme of Affine Space of dimension 2 over Rational Field defined by:
+  x^2 + y^2 - 1,
+  x^3 + y^3 - 1
+Ideal (x^2 + y^2 - 1, x^3 + y^3 - 1) of Multivariate Polynomial Ring in x, y over Rational Field
+Affine Plane Curve over Rational Field defined by u*v^2 - u*v
+[
+Closed subscheme of Affine Space of dimension 2 over Rational Field defined by:
+  y - 1,
+  x
+]
+[
+Closed subscheme of Affine Space of dimension 2 over Rational Field defined by:
+  u - v,
+  v^2 - 2,
+Closed subscheme of Affine Space of dimension 2 over Rational Field defined by:
+  u + v,
+  v^2 - 2
+]
