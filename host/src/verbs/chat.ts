@@ -1,0 +1,91 @@
+// The verbs of conversations (P2): what the person's clients do with the host's chats (chats/chats.ts). Every call is
+// from a paired device of the person's (the transport checks that before any verb runs); a peer host can't call these.
+//   chat.create {agent: "claude"|"codex", title?}          -> {conversation}   (its meta)
+//   chat.list {}                                           -> {chats: [meta + last, running, queued]}
+//   chat.send {conversation, id, text, steer?}             -> {state: started|delivered|queued|duplicate}
+//   chat.events {conversation, after, max?}                -> {events, last}   (in order, a page at most max events and
+//                                                             about 4 MiB; ask again after the last one given)
+//   chat.interrupt {conversation}                          -> {interrupted}
+//   chat.set {conversation, title?, model?, effort?, agent?} -> {conversation}
+//   chat.remove {conversation}                             -> {removed}
+// Notifications to every paired client: chat.event {event} (each new event, as chat.events gives it) and chat.list
+// {chats} (when the list changes). A client that missed some (it was offline) asks chat.events after its last seq.
+import type { Chats } from "../chats/chats.ts";
+import { CHAT_ID_RE } from "../chats/log.ts";
+import { AGENT_KINDS, type AgentKind } from "../agents/programs.ts";
+import { ERR } from "../protocol.ts";
+import { int, obj, str, VerbError, type VerbTable } from "../verbs.ts";
+import { MAX_MESSAGE } from "../chats/chats.ts";
+
+const MSG_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
+/** a chat.events page's JSON, at most (well under the channel's 16 MiB, whatever the events hold) */
+export const EVENTS_BYTES = 4 * 1024 * 1024;
+const agentOf = (v: unknown): AgentKind => {
+  if (!AGENT_KINDS.includes(v as AgentKind)) throw new VerbError(ERR.BAD_PARAMS, `agent: one of ${AGENT_KINDS.join(", ")}`);
+  return v as AgentKind;
+};
+const convOf = (o: Record<string, unknown>) => {
+  const c = str(o, "conversation", { max: 16 });
+  if (!CHAT_ID_RE.test(c)) throw new VerbError(ERR.BAD_PARAMS, "conversation: a conversation's id");
+  return c;
+};
+const plain = (f: () => unknown) => { try { return f(); } catch (e) { if (e instanceof VerbError) throw e; throw new VerbError(ERR.BAD_PARAMS, (e as Error).message); } };
+
+export function registerChatVerbs(t: VerbTable, chats: Chats) {
+  const known = (c: string) => { const l = chats.get(c); if (!l) throw new VerbError(ERR.BAD_PARAMS, "no such conversation on this host"); return l; };
+
+  t.register({
+    name: "chat.create",
+    params: (raw) => { const o = obj(raw); return { agent: agentOf(o.agent), title: str(o, "title", { max: 200, def: "" }) }; },
+    handler: (p) => ({ conversation: plain(() => chats.create(p.agent, p.title)) }),
+  });
+  t.register({ name: "chat.list", params: (raw) => (obj(raw), {}), handler: () => ({ chats: chats.list() }) });
+  t.register({
+    name: "chat.send",
+    params: (raw) => {
+      const o = obj(raw);
+      const id = str(o, "id", { max: 64 });
+      if (!MSG_ID_RE.test(id)) throw new VerbError(ERR.BAD_PARAMS, "id: the message's own id (letters, digits, _ and -, at most 64)");
+      if (o.steer !== undefined && typeof o.steer !== "boolean") throw new VerbError(ERR.BAD_PARAMS, "steer: true or false");
+      const text = str(o, "text", { max: MAX_MESSAGE });
+      if (!text.trim()) throw new VerbError(ERR.BAD_PARAMS, "text: a message");
+      return { conversation: convOf(o), id, text, steer: o.steer === true };
+    },
+    handler: (p) => { known(p.conversation); return { state: chats.send(p.conversation, { id: p.id, text: p.text, steer: p.steer }) }; },
+  });
+  t.register({
+    name: "chat.events",
+    params: (raw) => { const o = obj(raw); return { conversation: convOf(o), after: int(o, "after", { def: 0 }), max: int(o, "max", { min: 1, max: 2000, def: 500 }) }; },
+    // (a page fits the channel: at most max events and about EVENTS_BYTES of them; ask again after the last one given)
+    handler: (p) => { const l = known(p.conversation); return { events: l.after(p.after, p.max, EVENTS_BYTES), last: l.last }; },
+  });
+  t.register({
+    name: "chat.interrupt",
+    params: (raw) => ({ conversation: convOf(obj(raw)) }),
+    handler: (p) => { known(p.conversation); return { interrupted: chats.interrupt(p.conversation) }; },
+  });
+  t.register({
+    name: "chat.set",
+    params: (raw) => {
+      const o = obj(raw);
+      return {
+        conversation: convOf(o),
+        title: o.title === undefined ? undefined : str(o, "title", { max: 200 }),
+        model: o.model === undefined ? undefined : str(o, "model", { max: 64 }),
+        effort: o.effort === undefined ? undefined : str(o, "effort", { max: 64 }),
+        agent: o.agent === undefined ? undefined : agentOf(o.agent),
+      };
+    },
+    handler: (p) => {
+      const l = known(p.conversation);
+      if (p.agent && p.agent !== l.meta.agent && chats.isRunning(p.conversation)) throw new VerbError(ERR.NOT_ALLOWED, "a turn is running: interrupt it, or wait, before changing the agent");
+      plain(() => chats.set(p.conversation, p));
+      return { conversation: chats.list().find((c) => c.id === p.conversation) };
+    },
+  });
+  t.register({
+    name: "chat.remove",
+    params: (raw) => ({ conversation: convOf(obj(raw)) }),
+    handler: (p) => ({ removed: chats.remove(p.conversation) }),
+  });
+}

@@ -25,3 +25,13 @@ export function toolBody(input: string, output: string): { body: string; body_cu
 
 /** The last few lines of a program's stderr, for a turn's error when the program stops. */
 export const tailOf = (stderr: string, fallback: string) => stderr.trim().split("\n").slice(-3).join("\n") || fallback;
+
+/** The environment an agent's program runs with: the host's, minus the host's own secrets (its relay sign-in token,
+ *  and any SB_ / SAGEBRUSH_ variable whose name says token, key, secret or password). An agent gets only what its
+ *  conversation is given on purpose (the drivers' env option). */
+export const HOST_SECRET_RE = /^(SB|SAGEBRUSH)_[A-Z0-9_]*(TOKEN|KEY|SECRET|PASSWORD|PASSPHRASE|CREDENTIALS?)[A-Z0-9_]*$/i;
+export function agentEnv(env: Record<string, string | undefined> = process.env): Record<string, string | undefined> {
+  const out: Record<string, string | undefined> = {};
+  for (const [k, v] of Object.entries(env)) if (!HOST_SECRET_RE.test(k)) out[k] = v;
+  return out;
+}

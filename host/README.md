@@ -10,9 +10,10 @@ slice. The prototype at `landing-spec-2026-12-20` (host `ce8d52e`, page `10ff415
 slice is cut fresh from master, not rebased from the prototype. It is licensed like the rest of Sagebrush: Apache-2.0
 OR MIT.
 
-## Status: P2b, the agent drivers
+## Status: P2b, the agent drivers and conversations
 
-The drivers (`src/agents/`) run each conversation on Claude Code or Codex. See [docs/agents.md](docs/agents.md).
+The drivers (`src/agents/`) run each conversation on Claude Code or Codex ([docs/agents.md](docs/agents.md)); the
+conversations themselves, and their verbs, are in `src/chats/` and `src/verbs/chat.ts` ([docs/chats.md](docs/chats.md)).
 
 | file | what |
 |---|---|
@@ -20,6 +21,8 @@ The drivers (`src/agents/`) run each conversation on Claude Code or Codex. See [
 | `src/agents/claude.ts` | Claude Code: stream-json, one process per conversation on its session, streaming, steering, artifacts |
 | `src/agents/codex.ts` | Codex: `app-server`, the conversation's thread, steering, rate limits |
 | `src/agents/turn.ts`, `tools.ts` | the turn events' shapes, and tool calls in words |
+| `src/chats/log.ts`, `chats.ts` | conversations: the numbered event log on disk, messages starting, steering or queueing turns ([docs/chats.md](docs/chats.md)) |
+| `src/verbs/chat.ts` | `chat.create`, `chat.list`, `chat.send`, `chat.events`, `chat.interrupt`, `chat.set`, `chat.remove`, and the `chat.event` / `chat.list` notifications |
 | `test/stubs/` | stand-in programs (no model) for the suites |
 
 ## P1, transport

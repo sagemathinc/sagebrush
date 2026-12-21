@@ -1,0 +1,344 @@
+// The host's conversations: each a folder under the host's chats folder with its log (log.ts), run on its agent's
+// driver (Claude Code or Codex, agents/). What a client can do with them is in verbs/chat.ts; this is the model.
+//   - A message (each with the client's own id, so sending it again is harmless) is logged, then either starts a turn,
+//     or, while one runs, is steered into it (when the client asked to steer and the agent takes it), or else queued;
+//     what became of it is logged as a receipt. Queued messages run together as the next turn when this one ends.
+//   - A turn's events are logged as "turn.event", with the agent that ran it; its end closes the log's chunk.
+//   - Interrupting ends the running turn and drops what was queued, each dropped message logged as such (a receipt).
+//   - Every message logged ends one of three ways: it ran (it started a turn of its own, its message naming that turn;
+//     or it was delivered into a turn, or "started" when queued messages begin theirs, each with its receipt), or it
+//     was dropped (by an interrupt, by the host stopping or restarting while it waited, or because the log couldn't be
+//     written). A dropped message never ran, and sending it again (the same id) runs it: it isn't a duplicate.
+//   - A message is accepted ("started", "delivered", "queued") only once what a restart needs to find it is synced to
+//     disk: the message naming its turn, or its receipt. If that can't be written, the send fails with an error and
+//     the message isn't taken (sending it again is no duplicate); a restart reads a logged message with neither as
+//     dropped (and a message whose own turn logged nothing as never run).
+//   - A steer is recorded ("dispatching", synced) before the agent is given it, so it never runs twice: if that can't
+//     be written it isn't given (the send fails, and sending it again runs it once); once it is, the message counts as
+//     sent, and a restart that finds no outcome after it says "possibly_delivered" and doesn't run it again.
+//   - Once a message is accepted, nothing after can lose it: a later receipt that can't be written yet is written
+//     before the conversation's next event.
+//   - Removing a conversation stops its agent and moves its folder aside (.removed/), never deleting it outright.
+import { randomBytes, randomUUID } from "node:crypto";
+import { existsSync, mkdirSync, readdirSync, renameSync } from "node:fs";
+import { join } from "node:path";
+import { ClaudeDriver, type ClaudeOptions } from "../agents/claude.ts";
+import { CodexDriver, type CodexOptions } from "../agents/codex.ts";
+import type { AgentKind } from "../agents/programs.ts";
+import type { Account, Turn } from "../agents/turn.ts";
+import { b32lower } from "../relay/wire.ts";
+import { CHAT_ID_RE, ConversationLog, LOG_FORMAT, validOption, type ChatMeta, type LogEvent } from "./log.ts";
+
+export type SendResult = "started" | "delivered" | "queued" | "duplicate";
+export const MAX_MESSAGE = 64_000;
+export const MAX_CHATS = 2000;
+
+export type ChatsOptions = {
+  /** the host's chats folder */
+  dir: string;
+  /** the drivers' options, but for what each conversation gives (its session, its thread, its choices) */
+  claude: Omit<ClaudeOptions, "session" | "started" | "opts">;
+  codex: Omit<CodexOptions, "thread" | "setThread" | "opts">;
+  /** the subscription a turn runs on (the pool's choice); default: the program's own default sign-in */
+  account?: (meta: ChatMeta) => Account;
+  /** a turn was limited by its subscription (the pool moves the conversation) */
+  onLimited?: (meta: ChatMeta) => void;
+  /** each event of every conversation, after it's logged */
+  onEvent?: (e: LogEvent) => void;
+  /** the list changed (a conversation made, removed, renamed, or its turn started or ended) */
+  onList?: () => void;
+  log?: (s: string) => void;
+};
+
+const newTurnId = () => `t${Date.now().toString(36)}${randomBytes(3).toString("hex")}`;
+
+export class Chats {
+  private logs = new Map<string, ConversationLog>();
+  private seen = new Map<string, Set<string>>();
+  private running = new Map<string, Turn>();
+  private queued = new Map<string, { id: string; text: string }[]>();
+  /** receipts that couldn't be written yet, written before the conversation's next event */
+  private owed = new Map<string, Record<string, unknown>[]>();
+  /** the choices a running turn started with (a change applies from the next turn, never to one under way) */
+  private turnOpts = new Map<string, { model?: string; effort?: string }>();
+  readonly claude: ClaudeDriver;
+  readonly codex: CodexDriver;
+
+  constructor(private o: ChatsOptions) {
+    mkdirSync(o.dir, { recursive: true, mode: 0o700 });
+    const meta = (chat: string) => this.logs.get(chat)?.meta;
+    this.claude = new ClaudeDriver({
+      ...o.claude,
+      session: (chat) => { const m = meta(chat)!; return { id: m.session, started: m.started }; },
+      started: (chat) => { const l = this.logs.get(chat); if (l && !l.meta.started) { l.meta.started = true; l.saveMeta(); } },
+      opts: (chat) => this.optsOf(chat),
+    });
+    this.codex = new CodexDriver({
+      ...o.codex,
+      thread: (chat) => meta(chat)?.thread,
+      setThread: (chat, thread) => { const l = this.logs.get(chat); if (l && l.meta.thread !== thread) { l.meta.thread = thread; l.saveMeta(); } },
+      opts: (chat) => this.optsOf(chat),
+    });
+    for (const name of readdirSync(o.dir)) {
+      if (!CHAT_ID_RE.test(name)) continue;
+      try { this.open(new ConversationLog(join(o.dir, name))); }
+      catch (e) { o.log?.(`[chats] ${name}: not opened: ${(e as Error).message}`); }
+    }
+  }
+
+  private open(l: ConversationLog, made = false) {
+    l.onEvent = (e) => this.o.onEvent?.(e);
+    l.onCloseError = (e) => this.o.log?.(`[chats] ${l.meta.id}: the log's chunk didn't close (${e.message}): it closes later`);
+    this.logs.set(l.meta.id, l);
+    // (what the log says of each message, by its last sending: it ran (its own turn logged an event, or a receipt
+    //  says it started or was delivered), it was dropped, or it was still waiting when the host last stopped, or it
+    //  was never accepted (logged, but neither its turn nor its receipt was); those last two are dropped now, with
+    //  their receipts, and sending one again runs it)
+    const seen = new Set<string>(), state = new Map<string, { s: "ran" | "waiting" | "unsettled" | "dropped" | "dispatching"; turn?: string }>();
+    if (!made) {
+      const own = new Map<string, string>();
+      for (const e of l.after(0, Number.MAX_SAFE_INTEGER)) {
+        if (e.method === "turn.event") {
+          const id = own.get(e.params.turn_id as string), r = id === undefined ? undefined : state.get(id);
+          if (r && r.s === "unsettled" && r.turn === e.params.turn_id) r.s = "ran";
+          continue;
+        }
+        const id = e.params.id;
+        if (typeof id !== "string") continue;
+        if (e.method === "chat.message") {
+          const turn = typeof e.params.turn_id === "string" ? e.params.turn_id : undefined;
+          state.set(id, { s: "unsettled", turn });
+          if (turn) own.set(turn, id);
+        } else if (e.method === "chat.receipt" && state.has(id)) {
+          const r = state.get(id)!, st = e.params.state;
+          r.s = st === "queued" ? "waiting" : st === "dropped" ? "dropped" : st === "dispatching" ? "dispatching"
+            : st === "started" || st === "delivered" || st === "possibly_delivered" ? "ran" : r.s;
+        }
+      }
+    }
+    for (const [id, r] of state) if (r.s === "ran" || r.s === "dispatching") seen.add(id);
+    this.seen.set(l.meta.id, seen);
+    for (const [id, r] of state) {
+      if (r.s === "waiting" || r.s === "unsettled") this.receipt(l, { id, state: "dropped", reason: "restart" });
+      // (a steer on its way to the agent when the host stopped: it may have reached it, so it isn't run again, and
+      //  sending it again is a duplicate; the receipt says so)
+      else if (r.s === "dispatching") this.receipt(l, { id, state: "possibly_delivered", reason: "restart" });
+    }
+  }
+  private seenIds(l: ConversationLog): Set<string> { return this.seen.get(l.meta.id)!; }
+  /** A receipt now, or, if it can't be written yet, before the conversation's next event (in the order they came). */
+  private receipt(l: ConversationLog, r: Record<string, unknown>) {
+    const o = this.owed.get(l.meta.id) ?? [];
+    o.push(r); this.owed.set(l.meta.id, o);
+    const err = this.payOwed(l);
+    if (err) this.o.log?.(`[chats] ${l.meta.id}: a receipt wasn't written yet (${err.message}): it's written with the next event`);
+  }
+  /** The receipts owed, written in order; the error that stopped them, if one did. */
+  private payOwed(l: ConversationLog): Error | null {
+    const o = this.owed.get(l.meta.id);
+    if (!o?.length) return null;
+    while (o.length) { try { l.append("chat.receipt", o[0], true); o.shift(); } catch (e) { return e as Error; } }
+    this.owed.delete(l.meta.id);
+    return null;
+  }
+  /** A receipt that accepts a message ("dispatching", "queued"): written and synced now, or the message isn't taken
+   *  (it's forgotten as sent, so sending it again runs it, and dropped, its receipt owed), and the send fails. */
+  private accept(l: ConversationLog, r: Record<string, unknown> & { id: string }) {
+    try { l.append("chat.receipt", r, true); }
+    catch (e) {
+      this.seenIds(l).delete(r.id);
+      this.receipt(l, { id: r.id, state: "dropped", reason: "storage" });
+      throw new Error(`the message wasn't taken: its receipt couldn't be written (${(e as Error).message}); send it again`);
+    }
+  }
+  /** Messages that won't run: forgotten as sent (so sending one again runs it), each with a "dropped" receipt. */
+  private drop(l: ConversationLog, msgs: { id: string }[], reason?: string) {
+    const seen = this.seen.get(l.meta.id);
+    for (const d of msgs) { seen?.delete(d.id); this.receipt(l, { id: d.id, state: "dropped", ...(reason ? { reason } : {}) }); }
+  }
+  private driver(agent: AgentKind) { return agent === "codex" ? this.codex : this.claude; }
+  private optsOf(chat: string) {
+    const o = this.turnOpts.get(chat);
+    if (o) return { ...o };
+    const m = this.logs.get(chat)?.meta;
+    return { model: m?.model, effort: m?.effort };
+  }
+
+  /** A new conversation, on `agent`. */
+  create(agent: AgentKind, title = ""): ChatMeta {
+    if (this.logs.size >= MAX_CHATS) throw new Error(`at most ${MAX_CHATS} conversations on a host`);
+    let id: string;
+    do id = b32lower(randomBytes(10)).slice(0, 16); while (this.logs.has(id) || existsSync(join(this.o.dir, id)));
+    const now = Date.now();
+    const meta: ChatMeta = { id, title: title.slice(0, 200), agent, created: now, updated: now, log: LOG_FORMAT, session: randomUUID(), started: false };
+    this.open(new ConversationLog(join(this.o.dir, id), meta), true);
+    this.o.onList?.();
+    return { ...meta };
+  }
+
+  /** Every conversation, the most recently used first, with whether a turn runs and how many messages wait. */
+  list() {
+    return [...this.logs.values()].map((l) => ({ ...l.meta, last: l.last, running: this.running.has(l.meta.id), queued: this.queued.get(l.meta.id)?.length ?? 0 }))
+      .sort((a, b) => b.updated - a.updated);
+  }
+  get(id: string): ConversationLog | null { return this.logs.get(id) ?? null; }
+  isRunning(id: string) { return this.running.has(id); }
+
+  /** The person's choices for a conversation: a title, a model, a thinking level ("" clears one). Takes effect at the
+   *  next turn (the agent's process restarts on the same session for a new model). */
+  set(id: string, c: { title?: string; model?: string; effort?: string; agent?: AgentKind }) {
+    const l = this.logs.get(id);
+    if (!l) return false;
+    // (all or nothing: every choice is checked, then the new meta is written, and only then does it count)
+    for (const k of ["model", "effort"] as const) {
+      if (c[k] !== undefined && c[k] !== "" && !validOption(c[k]!)) throw new Error(`${k}: letters, digits and . _ : / - only, at most 64`);
+    }
+    const was = l.meta.agent, swap = !!c.agent && c.agent !== was;
+    if (swap && this.running.has(id)) throw new Error("a turn is running: interrupt it, or wait, before changing the agent");
+    const next: ChatMeta = { ...l.meta };
+    for (const k of ["model", "effort"] as const) {
+      if (c[k] === undefined) continue;
+      if (c[k] === "") delete next[k];
+      else next[k] = c[k];
+    }
+    if (c.title !== undefined) next.title = c.title.slice(0, 200);
+    if (swap) next.agent = c.agent!;
+    l.saveMeta(next);
+    // (another agent for the conversation: the old one's process ends; the new one starts from what's in the log)
+    if (swap) this.driver(was).drop(id);
+    this.o.onList?.();
+    return true;
+  }
+
+  /** A message from the person (`id` is the client's own, so a resend is harmless). */
+  send(chat: string, m: { id: string; text: string; steer?: boolean }): SendResult {
+    const l = this.logs.get(chat);
+    if (!l) throw new Error("no such conversation");
+    const seen = this.seenIds(l);
+    if (seen.has(m.id)) return "duplicate";
+    const text = m.text.slice(0, MAX_MESSAGE);
+    // (what's owed goes first, so receipts keep their order: a log that won't take those won't take this message)
+    const owing = this.payOwed(l);
+    if (owing) throw new Error(`the message wasn't taken: the conversation's log can't be written (${owing.message}); send it again`);
+    const t = this.running.get(chat);
+    // (a message that starts a turn of its own names it: its own line, synced, is what says it was accepted)
+    const turnId = t ? undefined : newTurnId();
+    // (a message is only "seen" once it's on disk: one that couldn't be written can be sent again; once it is, it
+    //  runs, or waits, or is dropped with its receipt, or (its receipt not written) isn't taken and can be sent again)
+    l.append("chat.message", { id: m.id, author: "person", text, ...(m.steer ? { steer: true } : {}), ...(turnId ? { turn_id: turnId } : {}) }, true);
+    seen.add(m.id);
+    if (!t) {
+      // (with no turn running, anything still waiting goes first, in the order it came)
+      const q = this.queued.get(chat) ?? [];
+      this.queued.delete(chat);
+      try { this.start(l, [...q, { id: m.id, text }], m.id, turnId); }
+      catch (e) {
+        // (it didn't run: dropped, so the same message can be sent again, and the caller hears why)
+        this.drop(l, [...q, m], "not_started");
+        this.o.onList?.();
+        throw e;
+      }
+      return "started";
+    }
+    if (m.steer) {
+      // (a steer is recorded before the agent has it: if that can't be written, the agent never gets it, and sending
+      //  it again runs it once; once it is, it's sent: a restart that finds no outcome says it was possibly delivered,
+      //  and it never runs twice)
+      this.accept(l, { id: m.id, state: "dispatching", turn_id: t.id });
+      if (t.steer(text)) { this.receipt(l, { id: m.id, state: "delivered", turn_id: t.id }); return "delivered"; }
+    }
+    // (queued only once its receipt is on disk: a restart finds it waiting by that receipt alone; a steer the agent
+    //  refused (it never had it) is queued too, or, if that can't be written, isn't taken and can be sent again)
+    this.accept(l, { id: m.id, state: "queued", ...(m.steer ? { reason: "no_steer" } : {}) });
+    const q = this.queued.get(chat) ?? [];
+    q.push({ id: m.id, text });
+    this.queued.set(chat, q);
+    this.o.onList?.();
+    return "queued";
+  }
+
+  /** A turn for `msgs` (each queued one gets its "started" receipt; `own`, a message that started it, needs none). */
+  private start(l: ConversationLog, msgs: { id: string; text: string }[], own?: string, turnId = newTurnId()) {
+    const chat = l.meta.id, agent = l.meta.agent;
+    const text = msgs.map((x) => x.text).join("\n\n");
+    const live = () => this.logs.get(chat) === l;
+    // (an event that can't be written ends the turn: it must not go on where no one can see it)
+    let lost: string | null = null, t: Turn | null = null;
+    const emit = (event: Record<string, unknown>) => {
+      if (!live()) return;
+      try { l.append("turn.event", { turn_id: turnId, agent, event }); }
+      catch (e) {
+        if (lost) return;
+        lost = (e as Error).message;
+        this.o.log?.(`[chats] ${chat}: a turn's event couldn't be written (${lost}): the turn ends`);
+        queueMicrotask(() => t?.interrupt());
+      }
+    };
+    const account = this.o.account?.(l.meta) ?? { id: "default" };
+    this.turnOpts.set(chat, { model: l.meta.model, effort: l.meta.effort });
+    t = this.driver(l.meta.agent).turn(chat, turnId, text, emit, account);
+    for (const x of msgs) if (x.id !== own) this.receipt(l, { id: x.id, state: "started", turn_id: turnId });
+    const mine = t;
+    this.running.set(chat, mine);
+    this.o.onList?.();
+    void mine.done.then(() => {
+      if (this.running.get(chat) === mine) { this.running.delete(chat); this.turnOpts.delete(chat); }
+      if (!live()) return; // (removed while it ran: its folder is aside, nothing more is written)
+      if (mine.limited) { try { this.o.onLimited?.(l.meta); } catch {} }
+      if (lost) { try { l.append("turn.event", { turn_id: turnId, agent, event: { type: "turn_error", code: "persist", message: `Some of this turn's events couldn't be written: ${lost}`.slice(0, 2000) } }); } catch {} }
+      // (a chunk that can't close now stays in live.jsonl, whole, and closes at a later turn's end)
+      try { l.close(); } catch (e) { this.o.log?.(`[chats] ${chat}: the log's chunk didn't close (${(e as Error).message})`); }
+      const q = this.queued.get(chat);
+      this.queued.delete(chat);
+      // (what waited runs next; but if this turn's events couldn't be written, the log isn't taking them, and what
+      //  waited doesn't run where no one could see it: it's dropped, with its receipts (written as soon as the log
+      //  takes them), and sending it again runs it)
+      if (q?.length && !lost) {
+        try { this.start(l, q); }
+        catch (e) { this.o.log?.(`[chats] ${chat}: the queued messages didn't start (${(e as Error).message})`); this.drop(l, q, "not_started"); }
+      } else if (q?.length) this.drop(l, q, "storage");
+      this.o.onList?.();
+    }).catch((e) => this.o.log?.(`[chats] ${chat}: ${(e as Error).message}`));
+  }
+
+  /** End the running turn, and drop what was queued: each dropped message gets a "dropped" receipt (a message queued
+   *  after this, while the turn is still ending, isn't one of them: it runs next). */
+  interrupt(chat: string): boolean {
+    const dropped = this.queued.get(chat) ?? [];
+    this.queued.delete(chat);
+    const l = this.logs.get(chat);
+    if (l) this.drop(l, dropped);
+    const t = this.running.get(chat);
+    if (!t) return false;
+    t.interrupt();
+    return true;
+  }
+
+  /** Remove a conversation: its agent stopped, its folder moved aside into .removed/ (never deleted here). */
+  remove(chat: string): boolean {
+    const l = this.logs.get(chat);
+    if (!l) return false;
+    // (moved aside first: if that fails, the conversation stays, listed and whole, and removing can be tried again)
+    const aside = join(this.o.dir, ".removed");
+    mkdirSync(aside, { recursive: true, mode: 0o700 });
+    renameSync(l.dir, join(aside, `${chat}-${Date.now()}`));
+    this.logs.delete(chat);
+    this.seen.delete(chat);
+    this.owed.delete(chat);
+    l.onEvent = null;
+    this.queued.delete(chat);
+    this.interrupt(chat);
+    this.driver(l.meta.agent).drop(chat);
+    this.o.onList?.();
+    return true;
+  }
+
+  /** Every agent process ends now (the host is stopping). */
+  stopAll() {
+    // (what was waiting won't run: dropped, each with its receipt, so it can be sent again)
+    for (const [chat, q] of this.queued) { const l = this.logs.get(chat); if (l) this.drop(l, q, "stopped"); }
+    this.queued.clear();
+    this.claude.stopAll();
+    this.codex.stopAll();
+  }
+}

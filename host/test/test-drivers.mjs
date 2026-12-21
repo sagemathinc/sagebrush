@@ -16,6 +16,8 @@ const home = tempHome();
 const STUBS = new URL("./stubs/", import.meta.url).pathname;
 const STUB_LOG = join(home, "stub.log");
 process.env.STUB_LOG = STUB_LOG;
+// (the host's own secrets in its environment: never passed on to an agent; its other settings are)
+process.env.SB_RELAY_TOKEN = "relay-secret"; process.env.SAGEBRUSH_API_KEY = "api-secret"; process.env.SB_HOST_NAME = "test host";
 const logLines = () => (existsSync(STUB_LOG) ? readFileSync(STUB_LOG, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l)) : []);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const within = (p, ms = 15_000) => Promise.race([p, sleep(ms).then(() => "timeout")]);
@@ -60,6 +62,7 @@ const textOf = (ev) => { const by = new Map(); for (const e of ev) if (e.type ==
   ok(!joined.includes("secret-token-123") && !joined.includes("You are a stub's agent"), "the MCP config's token and the instructions are never in argv (ps shows argv to every user)");
   const mcpFile = argv[argv.indexOf("--mcp-config") + 1], sysFile = argv[argv.indexOf("--append-system-prompt-file") + 1];
   ok(readFileSync(mcpFile, "utf8").includes("secret-token-123") && (statSync(mcpFile).mode & 0o777) === 0o600 && (statSync(sysFile).mode & 0o777) === 0o600 && (statSync(join(mcpFile, "..")).mode & 0o777) === 0o700, "…they're in files only this user can read (0600, in a 0700 folder)");
+  ok(!run1.sbNames.includes("SB_RELAY_TOKEN") && !run1.sbNames.includes("SAGEBRUSH_API_KEY") && run1.sbNames.includes("SB_HOST_NAME"), "the host's own secrets (its relay token, any SB_/SAGEBRUSH_ token or key) are not in the agent's environment; its other settings are", run1.sbNames);
   ok(run1.cwd === cwd && run1.env.DISABLE_AUTOUPDATER === "1" && argv.includes("--dangerously-skip-permissions") && argv.includes("--include-partial-messages"), "run in the working folder, its own updater off, stream-json with partial messages");
 
   // (the same process for the next turn; a model change restarts it on the same session, resumed)
@@ -178,6 +181,7 @@ const textOf = (ev) => { const by = new Map(); for (const e of ev) if (e.type ==
   const started = logLines().filter((l) => l.argv && l.argv.at(-1) === "app-server");
   ok(started.length === 1 && started[0].argv.slice(0, 2).join(" ") === "-c model_instructions_file=/dev/null" && started[0].env.CODEX_HOME === codexHome && started[0].env.SB_CHAT === "k1", "started as `codex <overrides> app-server`, with the account's CODEX_HOME", started[0]);
   ok(logLines().some((l) => l.method === "thread/start"), "a new conversation: thread/start");
+  ok(started[0].sbNames.includes("SB_CHAT") && !started[0].sbNames.includes("SB_RELAY_TOKEN") && !started[0].sbNames.includes("SAGEBRUSH_API_KEY"), "Codex too: the host's secrets stripped, its conversation's id given", started[0].sbNames);
 
   // (a command, steering, interrupting, failing)
   const c = collect();

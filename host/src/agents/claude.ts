@@ -13,7 +13,7 @@ import { spawn, type Subprocess } from "bun";
 import { chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, delimiter, join, relative, resolve, sep } from "node:path";
-import { tailOf, toolBody, type Account, type Emit, type Turn } from "./turn.ts";
+import { agentEnv, tailOf, toolBody, type Account, type Emit, type Turn } from "./turn.ts";
 import { HIDDEN_TOOLS, toolOutcome, toolWords } from "./tools.ts";
 
 const LANGS: Record<string, string> = { py: "python", sage: "python", m: "matlab", mag: "magma", js: "javascript", ts: "typescript", tex: "latex", json: "json", sh: "bash", r: "r", rs: "rust", c: "c", cpp: "cpp", go: "go", html: "html", css: "css", toml: "toml", yaml: "yaml", yml: "yaml" };
@@ -197,7 +197,7 @@ export class ClaudeDriver {
     mkdirSync(cwd, { recursive: true });
     const dirs = this.o.pathDirs?.() ?? [];
     const env: Record<string, string | undefined> = {
-      ...process.env, ...(this.o.env?.(chat) ?? {}), DISABLE_AUTOUPDATER: "1",
+      ...agentEnv(), ...(this.o.env?.(chat) ?? {}), DISABLE_AUTOUPDATER: "1",
       ...(dirs.length ? { PATH: [...dirs, process.env.PATH ?? ""].join(delimiter) } : {}),
       ...(account.configDir ? { CLAUDE_CONFIG_DIR: account.configDir } : {}),
     };

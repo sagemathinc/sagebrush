@@ -11,7 +11,7 @@ import { spawn, type Subprocess } from "bun";
 import { copyFileSync, existsSync, mkdirSync, readdirSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { delimiter, dirname, join, relative } from "node:path";
-import { tailOf, toolBody, type Account, type Emit, type Turn } from "./turn.ts";
+import { agentEnv, tailOf, toolBody, type Account, type Emit, type Turn } from "./turn.ts";
 import { toolOutcome, toolWords } from "./tools.ts";
 
 export const THREAD_RE = /^[0-9A-Za-z][0-9A-Za-z_-]{0,127}$/;
@@ -143,7 +143,7 @@ export class CodexDriver {
     }
     const dirs = this.o.pathDirs?.() ?? [];
     const env: Record<string, string | undefined> = {
-      ...process.env, ...(this.o.env?.(chat) ?? {}), SB_CHAT: chat, CODEX_HOME: home,
+      ...agentEnv(), ...(this.o.env?.(chat) ?? {}), SB_CHAT: chat, CODEX_HOME: home,
       ...(dirs.length ? { PATH: [...dirs, process.env.PATH ?? ""].join(delimiter) } : {}),
     };
     const overrides = typeof this.o.overrides === "function" ? this.o.overrides(chat) : this.o.overrides;
