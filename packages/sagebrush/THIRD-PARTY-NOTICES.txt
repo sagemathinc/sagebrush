@@ -371,6 +371,11 @@ Hairer's), and the argument handling of `quad`, `nquad`, `odeint`,
 is that Runge-Kutta solver's restart and steps for `ode.integrate`, in
 TypeScript, statement by statement, which `ode` runs by default.
 
+The dense Radau and BDF solvers in `lib/scipy/integrate.py` and
+`lib/scipy/_ivp.py` port SciPy 1.18.1's `scipy/integrate/_ivp/radau.py`,
+`bdf.py`, `common.py` and `base.py`, including the Newton iterations,
+step and order control, dense output and numerical Jacobian.
+
 `lib/scipy/_lsoda.py` is a Python port of SciPy 1.18.1's LSODA
 (`scipy/integrate/src/lsoda.c`, its C rewrite of ODEPACK's DLSODA, with
 `cfode`, `stoda`, `prja`, `solsy`, `intdy`, `ewset`, `vmnorm` and `fnorm`).
@@ -10329,7 +10334,7 @@ limitations under the License.
 
 == JavaScript packages in the notebook page's bundles (22) ==
 
-(from web/js-dependencies.json ac401616caddcebd)
+(from web/js-dependencies.json d72a7281941fc21f)
 
 @cocalc/diff-match-patch 1.1.1: Apache-2.0 (in TimeTravel)
 @isomorphic-git/idb-keyval 3.3.2: Apache-2.0 (in Push to GitHub's worker)
@@ -10350,7 +10355,7 @@ katex 0.19.0: MIT (in KaTeX's stylesheet and fonts (copied), math, the atlas)
 lru-cache 11.2.4: BlueOak-1.0.0 (in TimeTravel) [vendored by another package; license text from 11.5.3]
 marked 18.0.14: MIT (in the board, the notebook component, the notebook page, the shared collection page)
 mathjax-full 3.2.2: Apache-2.0 (in the command line's board render (math))
-pako 1.0.11: (MIT AND Zlib) (in Push to GitHub's worker)
+pako 1.0.11: (MIT AND Zlib) (in MAT v5 compression, Push to GitHub's worker)
 patchflow 0.16.0: MIT (in TimeTravel, the board, the notebook page)
 pify 4.0.1: MIT (in Push to GitHub's worker)
 

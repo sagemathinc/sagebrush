@@ -24,6 +24,14 @@ show("self", lambda: np.all(x.flat == x.flat))
 show("array", lambda: np.array([x.flat, y.flat]))
 show("asarray", lambda: np.asarray([x.flat, y.flat]))
 
+# Concatenation uses the whole iterator, including after next(), and
+# discovers object dtype from either a sequence or the iterator itself.
+f = x.flat
+next(f)
+show("concat None", lambda: np.concatenate((f, [None, 7])))
+show("concat object flat", lambda: np.concatenate(([2.5], x.astype(object).flat), axis=None))
+print("concat cursor", f.index, f.coords)
+
 
 def overlap(dtype):
     a = np.arange(4).astype(dtype).reshape(2, 2)

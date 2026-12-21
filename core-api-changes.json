@@ -304,6 +304,20 @@
    "new": "(*args=, **kwds=)",
    "reason": "Sage's primes(start=2, stop=None, step=None, *, proof=None), read as Sage does (primes(n) and primes(n, None) are the primes below n, primes() is empty, the third positional argument is step, a bool there is read as proof), plus the one documented deviation: a keyword start with no stop at all runs on from start. Telling a keyword start from a positional one needs *args/**kwds; every existing call keeps its meaning.",
    "pr": 17481
+  },
+  {
+   "name": "sage_all.find_root",
+   "old": "(f, a, b, var=, xtol=, maxiter=)",
+   "new": "(f, a, b, xtol=, rtol=, maxiter=, full_output=)",
+   "reason": "Sage 10.10's own signature",
+   "pr": 20257
+  },
+  {
+   "name": "sage_all.numerical_integral",
+   "old": "(f, a, b, max_points=, params=, eps_abs=, eps_rel=, rule=, algorithm=)",
+   "new": "(func, a, b=, algorithm=, max_points=, params=, eps_abs=, eps_rel=, rule=)",
+   "reason": "Sage 10.10's own signature",
+   "pr": 20257
   }
  ]
 }
