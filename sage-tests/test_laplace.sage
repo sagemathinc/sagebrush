@@ -1,5 +1,5 @@
 # Laplace transforms (kernel lane 1b).  The .out was hand-written by
-# @sagebrush-sage2, then checked against real Sage 10.9 (the VM2 oracle,
+# the engine review, then checked against real Sage 10.9 (the VM2 oracle,
 # Nov 1): every line is Sage's output except the recorded, approved
 # deviations in test_laplace.deviations.md (lines 17, 22, 27, 31, 34).
 t, s, a = var('t s a')
@@ -27,7 +27,7 @@ print(inverse_laplace((s + 1)/(s^2 + 2*s + 5), s, t))
 print(inverse_laplace(exp(-2*s)/(s^2 + 1), s, t))
 print(inverse_laplace(1/(s*(s + 1)), s, t))
 print(inverse_laplace(a/(s - 1)^2, s, t))
-# delays: the rule needs a known real delay c >= 0; else unevaluated (astra3 fd740cc7, grader)
+# delays: the rule needs a known real delay c >= 0; else unevaluated (the correctness review fd740cc7, the test review)
 print(inverse_laplace(exp(2*s)/(s^2 + 1), s, t))
 print(inverse_laplace(exp(-a*s)/s, s, t))
 assume(a > 0); print(inverse_laplace(exp(-a*s)/s, s, t)); forget()

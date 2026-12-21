@@ -127,6 +127,63 @@ print(max(calls[:info['nfe'][0]])<=1.5,float(max(calls)).hex(),len(calls),info['
     "True 0x1.07f0f688d34a2p+1 6 Integration successful.\n");
 });
 
+// The explicit solvers accepted these float-convertible grids before
+// dtype-preserving validation. SciPy rejects them, so pin the old results.
+test("solve_ivp: explicit solvers retain float-convertible grids", () => {
+  assert.equal(py(`
+import numpy as np
+from scipy.integrate import solve_ivp
+for grid in (["0","1"], [0,"1"], np.array(["0","1"],object), np.array([b"0",b"1"],object)):
+    r=solve_ivp(lambda t,y:-y,[0,1],[1.],t_eval=grid)
+    print(r.t.dtype,r.y.dtype,r.y.tolist())
+for dtype in (bool,np.uint8):
+    r=solve_ivp(lambda t,y:-y,[1,0],[1.],t_eval=np.array([1,0],dtype))
+    print(r.t.dtype,r.y.dtype,r.y.tolist())
+for dtype in (object,complex):
+    r=solve_ivp(lambda t,y:-y,[0,1],[1.],method="DOP853",t_eval=np.array([0,1],dtype))
+    print(r.t.dtype,r.y.dtype,r.y.tolist())
+r=solve_ivp(lambda t,y:-y,[0,1],[1.],t_eval=np.array([0,1+1j]))
+print(r.t.dtype,r.y.dtype,r.y.tolist())
+`), "float64 float64 [[1.0, 0.36809007647621717]]\n".repeat(4)
+    + "float64 float64 [[1.0, 2.718326999501694]]\n".repeat(2)
+    + "float64 float64 [[1.0, 0.3678794437656011]]\n".repeat(2)
+    + "float64 float64 [[1.0, 0.36809007647621717]]\n");
+});
+
+// SciPy 1.18.1 / NumPy 2.5.1. The large requested first step forces
+// rejection. Preserve the first interpolant while the solver runs on.
+test("Radau and BDF: dense stiff system, constant and numerical Jacobians", () => {
+  const out = py(`
+from scipy.integrate import solve_ivp, Radau, BDF
+for cls in (Radau,BDF):
+    try:
+        def f(t,y):
+            return [-1000*y[0]+999*y[1],-y[1]]
+        s=cls(f,0,[0,1],1,jac=[[-1000,999],[0,-1]],first_step=.001)
+        s.step()
+        d=s.dense_output()
+        print([round(float(z),10) for z in d([.0001,.0002])[0]])
+        print(cls.__name__, s.status, s.nfev, s.njev, s.nlu, d(.0001).shape, str(s.y.dtype))
+        while s.status=="running":
+            s.step()
+        print(s.status,s.nfev,s.njev,s.nlu,round(float(d(.0001)[0]),10),round(float(s.y[0]),10))
+        r=solve_ivp(f,[0,1],[0,1],method=cls,t_eval=[0,1],dense_output=True)
+        print(r.nfev,r.njev,r.nlu,r.status,r.y.shape,str(r.t.dtype),round(float(r.sol(.1)[0]),10))
+    except Exception as e:print(type(e).__name__,str(e))
+`);
+  assert.equal(out, [
+    "[0.094910193, 0.1809984373]",
+    "Radau running 14 0 4 (2,) float64",
+    "finished 91 0 22 0.094910193 0.3678815716",
+    "120 2 32 0 (2, 2) int64 0.9048373769",
+    "[0.0994362558, 0.1988725116]",
+    "BDF running 14 0 2 (2,) float64",
+    "finished 88 0 14 0.0994362558 0.3680419003",
+    "84 1 14 0 (2, 2) int64 0.905888524",
+    "",
+  ].join("\n"));
+});
+
 test("scipy.integrate: unimplemented options raise NotImplementedError", () => {
   const out = py(`
 import numpy as np
@@ -134,8 +191,8 @@ from scipy.integrate import odeint, solve_ivp, quad
 f = lambda y, t: [-y[0]]
 cases = [
     lambda: odeint(f, [1.0], [0, 1], ml=1, mu=1),
-    lambda: solve_ivp(lambda t, y: -y, [0, 1], [1.0], method="Radau"),
-    lambda: solve_ivp(lambda t, y: -y, [0, 1], [1.0], method="BDF"),
+    lambda: solve_ivp(lambda t, y: -y, [0, 1], [1.0], method="Radau", jac_sparsity=[[1]]),
+    lambda: solve_ivp(lambda t, y: -y, [0, 1], [1.0], method="BDF", jac_sparsity=[[1]]),
     lambda: solve_ivp(lambda t, y: -y, [0, 1], [1.0], method="LSODA"),
     lambda: quad(lambda x: x, 0, 1, points=[0.5]),
     lambda: quad(lambda x: x, 0, 1, weight="cos", wvar=2),
@@ -149,8 +206,8 @@ for c in cases:
 `);
   assert.equal(out, [
     "NotImplementedError odeint: ml and mu (a banded Jacobian for the stiff method)",
-    "NotImplementedError solve_ivp: method='Radau' (an implicit method for stiff problems)",
-    "NotImplementedError solve_ivp: method='BDF' (an implicit method for stiff problems)",
+    "NotImplementedError Radau: jac_sparsity",
+    "NotImplementedError BDF: jac_sparsity",
     "NotImplementedError solve_ivp: method='LSODA' (an implicit method for stiff problems)",
     "NotImplementedError quad: points (QUADPACK's QAGP)",
     "NotImplementedError quad: weight='cos' (QUADPACK's weighted rules)",
