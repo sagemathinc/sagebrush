@@ -506,44 +506,50 @@ ok(r.isError, "a path that isn't text: an error result", r.text);
       return { result, saved: JSON.parse(L.now("/move.ipynb")).cells, writes: L.writes };
     };
     // The fixed identity contract applies to both tools, including the downstream history witnesses.
-    const refused = (attempt, original) => attempt.result.isError && /two separate operations/i.test(attempt.result.text) &&
+    const divider = /\n\n(?=\+\+\+ id=)/;
+    const joiner = "\n\n";
+    const refused = (attempt, original) => attempt.result.isError && /Keep the \+\+\+ id=/.test(attempt.result.text) &&
       attempt.writes === 0 && JSON.stringify(attempt.saved) === JSON.stringify(original);
     const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
     const plot = { ...mdc("plot", "![Plot](attachment:plot.png)"), attachments: { "plot.png": { "image/png": png } } };
     const md = await move([{ ...code("setup", "x = 1"), execution_count: 1 }, plot, code("show", "print(x)", "1\n")], (body) => {
-      const [setup, image, show] = body.split(/\n\n(?:\+\+\+\n\n|(?=```\{code-cell\}))/);
+      const [setup, image, show] = body.split(divider);
       return [image, setup, show].join("\n\n");
     });
     ok(!md.result.isError && md.saved.map(c => c.id).join() === "plot,setup,show" && md.saved[0].attachments?.["plot.png"]?.["image/png"] === png && md.saved[1].execution_count === 1, `34 (${how}): moving Markdown above a silent run keeps its attachment and ID`, md);
     const preview = { ...code("preview", 'display(Image("blue.png"))'), execution_count: 2, outputs: [{ output_type: "display_data", data: { "image/png": png }, metadata: {} }] };
-    const swap = await move([{ ...code("import", "import numpy as np"), execution_count: 1 }, preview], body => body.split(/\n\n(?=```\{code-cell\})/).reverse().join("\n\n"));
+    const swap = await move([{ ...code("import", "import numpy as np"), execution_count: 1 }, preview], body => body.split(divider).reverse().join("\n\n"));
     const [first, second] = swap.saved;
     ok(!swap.result.isError && first.id === "preview" && first.execution_count === 2 && first.outputs[0]?.data["image/png"] === png && second.id === "import" && second.execution_count === 1 && !second.outputs.length, `35 (${how}): swapping complete executed cells keeps each ID, count and output`, swap);
     const red = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC", blue = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgYPgPAAEDAQAIicLsAAAAAElFTkSuQmCC";
     const figure = (number, data) => ({ ...mdc(`fig${number}`, `![Figure ${number}](attachment:image.png)`), attachments: { "image.png": { "image/png": data } } });
     const figures = [figure(1, red), mdc("results", "## Results"), figure(2, blue)];
     const combined = await move(figures, body => body.replace("Figure 2", "Figure 3").replace("Figure 1", "Figure 2"));
-    ok(refused(combined, figures), `36 (${how}): a renumbering that claims another exact cell is refused`, combined);
+
     const last = await move(figures, body => body.replace("Figure 2", "Figure 3"));
     const renumber = await move(last.saved, body => body.replace("Figure 1", "Figure 2"));
     const imageOf = c => c.attachments?.["image.png"]?.["image/png"];
+    ok(!combined.result.isError && JSON.stringify(combined.saved) === JSON.stringify(renumber.saved),
+      `36 (${how}): renumbering both captions at once agrees with separate edits`, combined);
     const [left, middle, right] = renumber.saved;
     ok(!renumber.result.isError && left.id === "fig1" && imageOf(left) === red && left.source.join("").includes("Figure 2") &&
       middle.id === "results" && right.id === "fig2" && imageOf(right) === blue && right.source.join("").includes("Figure 3"),
       `36 (${how}): renumbering captions keeps each cell's own image.png`, renumber);
-    const reversed = await move(figures, body => body.split("\n\n+++\n\n").reverse().join("\n\n+++\n\n"));
+    const reversed = await move(figures, body => body.split(divider).reverse().join(joiner));
     ok(!reversed.result.isError && reversed.saved[0].id === "fig2" && imageOf(reversed.saved[0]) === blue &&
       reversed.saved[2].id === "fig1" && imageOf(reversed.saved[2]) === red,
       `36 (${how}): swapping complete same-name figures moves the images with their cells`, reversed);
     const runs = [code("a", 'print("A")', "A\n"), plot, { ...code("b", 'print("B")', "B\n"), execution_count: 2 }];
     const swapRuns = body => {
-      const [a, caption, b] = body.split(/\n\n(?:\+\+\+\n\n|(?=```\{code-cell\}))/);
-      return [b, "+++", caption, a].join("\n\n");
+      const [a, caption, b] = body.split(divider);
+      return [b, caption, a].join("\n\n");
     };
     const together = await move(runs, body => swapRuns(body).replace("Plot", "Result"));
-    ok(refused(together, runs), `37 (${how}): a caption cannot change between swapped neighbors`, together);
+
     const reordered = await move(runs, swapRuns);
     const around = await move(reordered.saved, body => body.replace("Plot", "Result"));
+    ok(!together.result.isError && JSON.stringify(together.saved) === JSON.stringify(around.saved),
+      `37 (${how}): caption change and run swap agree with separate edits`, together);
     const [b, caption, a] = around.saved;
     ok(!around.result.isError && caption.id === "plot" && caption.source.join("") === "![Result](attachment:plot.png)" &&
       caption.attachments?.["plot.png"]?.["image/png"] === png && b.id === "b" && b.execution_count === 2 && b.outputs[0]?.text.join("") === "B\n" &&
@@ -552,16 +558,17 @@ ok(r.isError, "a path that isn't text: an error result", r.text);
     const colors = [["Red", red], ["Blue", blue], ["Grayscale", png]].map(([id, data]) => ({
       ...mdc(id, `![${id}](attachment:image.png)`), metadata: { tags: [id] }, attachments: { "image.png": { "image/png": data } }
     }));
-    const divider = "\n\n+++\n\n";
     for (const order of [[1, 0, 2], [0, 2, 1], [2, 1, 0]]) {
       const combined = await move(colors, body => {
         const blocks = body.split(divider);
-        return order.map((j, i) => i === j ? blocks[j].replace("]", " control]") : blocks[j]).join(divider);
+        return order.map((j, i) => i === j ? blocks[j].replace("]", " control]") : blocks[j]).join(joiner);
       });
-      ok(refused(combined, colors), `38 (${how}): changed caption has different neighbors (${order})`, combined);
-      const swapped = await move(colors, body => order.map(j => body.split(divider)[j]).join(divider));
+
+      const swapped = await move(colors, body => order.map(j => body.split(divider)[j]).join(joiner));
       const fixed = colors[order.findIndex((j, i) => j === i)].id;
       const mixed = await move(swapped.saved, body => body.replace(fixed + "]", fixed + " control]"));
+      ok(!combined.result.isError && JSON.stringify(combined.saved) === JSON.stringify(mixed.saved),
+        `38 (${how}): combined swap and caption edit agree with separate edits (${order})`, combined);
       ok(!mixed.result.isError && mixed.saved.length === 3 && order.every((j, i) => {
         const c = mixed.saved[i], original = colors[j];
         return c.id === original.id && c.metadata.tags?.[0] === original.id && imageOf(c) === imageOf(original) &&
@@ -569,13 +576,13 @@ ok(r.isError, "a path that isn't text: an error result", r.text);
       }), `38 (${how}): swapping figures and changing a separate caption keeps each image, ID and tag (${order})`, mixed);
     }
     for (const [reason, change] of [
-      ["two replacements", body => body.replace("Red", "Sample A").replace("Blue", "Sample B")],
-      ["duplicate captions", body => body.replace("Red", "Blue")],
-      ["partial shift", body => body.replace("Grayscale", "New").replace("Blue", "Grayscale").replace("Red", "Blue")],
+      ["two replacements", body => body.replace("Red]", "Sample A]").replace("Blue]", "Sample B]")],
+      ["duplicate captions", body => body.replace("Red]", "Blue]")],
+      ["partial shift", body => body.replace("Grayscale]", "New]").replace("Blue]", "Grayscale]").replace("Red]", "Blue]")],
     ]) {
-      const ambiguous = await move(colors, change);
-      ok(ambiguous.result.isError && /ambiguous/.test(ambiguous.result.text) && ambiguous.writes === 0 &&
-        JSON.stringify(ambiguous.saved) === JSON.stringify(colors), `38 (${how}): original images untouched after ${reason}`, ambiguous);
+      const changed = await move(colors, change);
+      ok(!changed.result.isError && changed.saved.every((c, i) => c.id === colors[i].id && imageOf(c) === imageOf(colors[i])),
+        `38 (${how}): original images untouched after ${reason}`, changed);
     }
     const figureCell = id => {
       const control = id.startsWith("control"), file = control ? "plot.png" : "image.png";
@@ -590,12 +597,14 @@ ok(r.isError, "a path that isn't text: an error result", r.text);
       const expected = to.split(" ").map(figureCell);
       const sort = body => {
         const blocks = body.split(divider);
-        return expected.map(c => blocks[original.findIndex(o => o.id === c.id)]).join(divider);
+        return expected.map(c => blocks[original.findIndex(o => o.id === c.id)]).join(joiner);
       };
       const combined = await move(original, body => sort(body).replace("Echo]", "Echo baseline]"));
-      ok(refused(combined, original), `39${label} (${how}): changing Echo outside its original frame is refused`, combined);
+
       const ordered = await move(original, sort);
       const sorted = await move(ordered.saved, body => body.replace("Echo]", "Echo baseline]"));
+      ok(!combined.result.isError && JSON.stringify(combined.saved) === JSON.stringify(sorted.saved),
+        `39${label} (${how}): moving duplicate captions and editing Echo agree with separate edits`, combined);
       ok(!sorted.result.isError && sorted.saved.length === expected.length && expected.every((c, i) => {
         const saved = sorted.saved[i];
         return saved.id === c.id && saved.metadata.tags?.[0] === c.id && saved.source.join("") === c.source.replace("Echo]", "Echo baseline]") &&
@@ -615,7 +624,7 @@ ok(r.isError, "a path that isn't text: an error result", r.text);
     ok(damaged.result.isError && /cannot verify/.test(damaged.result.text) && damaged.writes === 0 &&
       JSON.stringify(damaged.saved) === JSON.stringify(dangling), `39 (${how}): prewrite check refuses a source missing its referenced bytes`, damaged);
     for (const link of ["![Lost](attachment:unknown.png)", '<img src="attachment:unknown.png">', "![Copy](attachment:image.png)"]) {
-      const missing = await move(colors, body => body + divider + link);
+      const missing = await move(colors, body => body + "\n\n+++\n\n" + link);
       ok(missing.result.isError && missing.writes === 0 && JSON.stringify(missing.saved) === JSON.stringify(colors),
         `39 (${how}): no write for an attachment link without a source cell: ${link}`, missing);
     }
@@ -623,9 +632,11 @@ ok(r.isError, "a path that isn't text: an error result", r.text);
     for (const suffix of ["Red baseline", "Red control", "Blue baseline"]) {
       const moved = await move(four, body => {
         const [red, c1, blue, c2] = body.split(divider);
-        return [blue, c1, red, c2].join(divider).replace(suffix.split(" ")[0], suffix);
+        return [blue, c1, red, c2].join(joiner).replace(suffix.split(" ")[0] + "]", suffix + "]");
       });
-      ok(refused(moved, four), `40 / #21601-2 (${how}): refuse a moved and renamed figure (${suffix}) without writing`, moved);
+      ok(!moved.result.isError && [2, 1, 0, 3].every((j, i) => moved.saved[i].id === four[j].id &&
+        imageOf(moved.saved[i]) === imageOf(four[j])) && moved.saved.some(c => c.source.join("").includes(suffix)),
+        `40 / #21601-2 (${how}): preserve a moved and renamed figure (${suffix})`, moved);
     }
     const framed = (center) => [code("left", "print(1)", "1\n"), center, code("right", "print(2)", "2\n")];
     const slide = (cell, tag) => ({ ...cell, metadata: { tags: [tag], slideshow: { slide_type: "slide" } } });
@@ -641,11 +652,13 @@ ok(r.isError, "a path that isn't text: an error result", r.text);
     const apples = mdc("apples", "## Apples"), bananas = mdc("bananas", "## Bananas");
     const measurements = mdc("measure", "Measurements for bananas.");
     const batch = [apples, figure(1, red), bananas, measurements, figure(2, blue)];
-    const shorten = body => body.split(divider).slice(2).join(divider).replace("Figure 2", "Figure 1");
+    const shorten = body => body.split(divider).slice(2).join(joiner).replace("Figure 2", "Figure 1");
     const collision = await move(batch, shorten);
-    ok(refused(collision, batch) && /delete first.*renumber/i.test(collision.result.text),
-      `#21599-16 (${how}): deletion plus renumbering could also move the old figure, nothing written`, collision);
-    const deleted = await move(batch, body => body.split(divider).slice(2).join(divider));
+    const keptBlue = attempt => !attempt.result.isError && attempt.writes === 1 &&
+      attempt.saved.some(c => c.id === "fig2" && imageOf(c) === blue && c.source.join("") === batch[1].source) &&
+      !attempt.saved.some(c => c.id === "fig1");
+    ok(keptBlue(collision), `#21599-16 (${how}): deletion and renumbering keep the marked blue figure`, collision);
+    const deleted = await move(batch, body => body.split(divider).slice(2).join(joiner));
     ok(!deleted.result.isError && deleted.writes === 1 && deleted.saved.map(c => c.id).join() === "bananas,measure,fig2" &&
       deleted.saved[2].source.join("") === batch[4].source && imageOf(deleted.saved[2]) === blue,
       `#21599-16 (${how}): deleting Apples leaves the original blue Bananas figure`, deleted);
@@ -657,18 +670,18 @@ ok(r.isError, "a path that isn't text: an error result", r.text);
       measurements, { ...batch[4], source: "![Blue](attachment:image.png)" }];
     const movedRed = await move(colorsBySection, body => {
       const parts = body.split(divider);
-      return [2, 3, 1].map(i => parts[i]).join(divider);
+      return [2, 3, 1].map(i => parts[i]).join(joiner);
     });
-    ok(refused(movedRed, colorsBySection), `(${how}): ambiguity also applies to unnumbered captions`, movedRed);
+    ok(!movedRed.result.isError && movedRed.saved[2].id === "fig1" && imageOf(movedRed.saved[2]) === red, `(${how}): moving red keeps red`, movedRed);
     const mirrored = [...batch].reverse();
-    const atStart = await move(mirrored, body => body.split(divider).slice(0, 3).join(divider).replace("Figure 2", "Figure 1"));
-    ok(refused(atStart, mirrored), `(${how}): a conflicting exact match at the start is also refused`, atStart);
+    const atStart = await move(mirrored, body => body.split(divider).slice(0, 3).join(joiner).replace("Figure 2", "Figure 1"));
+    ok(keptBlue(atStart), `(${how}): marked figure survives at the start`, atStart);
     const adjacent = [mdc("intro", "# Intro"), mdc("text", "Some text to delete"), mdc("before", "Before figures"),
       { ...figure(1, red), id: "f1" }, { ...figure(2, blue), id: "f2" }, mdc("end", "End")];
     for (const variant of ["one", "two"]) {
       const attempt = await move(adjacent, body => body.split(divider)
-        .filter((_, k) => k !== 3 && !(variant === "two" && k === 1)).join(divider).replace("Figure 2", "Figure 1"));
-      ok(refused(attempt, adjacent), `#21599-16 (${how}, ${variant}): adjacent deletion and renumbering cannot select either PNG`, attempt);
+        .filter((_, k) => k !== 3 && !(variant === "two" && k === 1)).join(joiner).replace("Figure 2", "Figure 1"));
+      ok(!attempt.result.isError && attempt.saved.some(c => c.id === "f2" && imageOf(c) === blue) && !attempt.saved.some(c => c.id === "f1"), `#21599-16 (${how}, ${variant}): adjacent deletion and renumbering retain blue`, attempt);
     }
     const shifted = await move([apples, mdc("note", "Apple notes"), ...batch.slice(2)], shorten);
     ok(!shifted.result.isError && shifted.saved[2].id === "fig2" && imageOf(shifted.saved[2]) === blue &&
@@ -677,9 +690,48 @@ ok(r.isError, "a path that isn't text: an error result", r.text);
       bananas, { ...figure(2, blue), source: "![Bananas](attachment:image.png)" }];
     const swapped = await move(sections, body => {
       const parts = body.split(divider);
-      return [3, 4, 2, 0, 1].map(i => parts[i]).join(divider).replaceAll("Apples", "Apples (control)");
+      return [3, 4, 2, 0, 1].map(i => parts[i]).join(joiner).replaceAll("Apples", "Apples (control)");
     });
-    ok(refused(swapped, sections), `#21599-17 (${how}): refuse moving and renaming sections`, swapped);
+    ok(!swapped.result.isError && imageOf(swapped.saved[1]) === blue && imageOf(swapped.saved[4]) === red, `#21599-17 (${how}): preserve images when moving and renaming sections`, swapped);
+    const notes = mdc("notes", "Notes");
+    for (const [variant, tail] of [
+      ["after", [batch[4], notes]],
+      ["before", [notes, batch[4]]],
+      ["appendix", [batch[4], mdc("appendix", "## Appendix"), { ...batch[1], id: "extra" }]],
+    ]) {
+      const original = [...batch.slice(0, 4), ...tail].map(c => slide(c, c.id));
+      const attempt = await move(original, body => body.split(divider).filter(block =>
+        /^\+\+\+ id=(bananas|measure|fig2)\n/.test(block)).join(joiner).replace("Figure 2", "Figure 1"));
+      ok(keptBlue(attempt) && attempt.saved.map(c => c.id).join() === "bananas,measure,fig2" &&
+        attempt.saved[2].metadata.tags[0] === "fig2", `42 (${how}, ${variant}): extra deletions keep fig2 and its bytes`, attempt);
+    }
+    const exercises = [slide(mdc("q1", "## Exercise 1"), "example"), slide(mdc("q2", "## Exercise 2"), "graded")];
+    const keepSecond = body => body.split(divider)[1].replace(" 2", " 1");
+    const graded = await move(exercises, keepSecond);
+    ok(!graded.result.isError && graded.saved.length === 1 && graded.saved[0].id === "q2" &&
+      graded.saved[0].metadata.tags[0] === "graded" && graded.saved[0].source.join("") === "## Exercise 1",
+      `43 (${how}): renumbered exercise keeps its graded marker`, graded);
+    const external = [batch[1], batch[4]].map(c => ({ ...c, source: c.source.replace("attachment:", "figures/") }));
+    const linked = await move(external, keepSecond);
+    ok(!linked.result.isError && linked.saved.length === 1 && linked.saved[0].id === "fig2" &&
+      linked.saved[0].source.join("") === external[0].source && imageOf(linked.saved[0]) === blue,
+      `43 (${how}): external link retains unreferenced blue bytes`, linked);
+    for (const [reason, change] of [
+      ["unknown", body => body.replace("id=q2", "id=unknown")],
+      ["duplicate", body => body.replace("id=q2", "id=q1")],
+      ["missing", body => body.replace("+++ id=q2", "+++")],
+      ["malformed", body => body.replace("id=q2", "id=")],
+      ["trailing", body => body + "\n\n+++ id=unknown"],
+      ["unmarked copy of deleted cell", body => body.split(divider)[1].replace("+++ id=q2\n\n", "")],
+    ]) {
+      const attempt = await move(exercises, change);
+      ok(refused(attempt, exercises), `(${how}): ${reason} marker refused without writing`, attempt);
+    }
+    const twins = [shared[0], shared[2]];
+    const flipped = await move(twins, body => body.split(divider).reverse().join(joiner));
+    ok(!flipped.result.isError && flipped.saved[0].id === "control2" && imageOf(flipped.saved[0]) === blue &&
+      flipped.saved[1].id === "control1" && imageOf(flipped.saved[1]) === red,
+      `(${how}): marker-only swap moves identical captions with their images`, flipped);
     const vars = { ...code("vars", "x = 1"), metadata: { tags: ["parameters"] }, execution_count: 1 };
     const cleared = await move([mdc("intro", "# Intro"), vars], body => body.replace("# Intro", "# Introduction").split("<!-- sagebrush-output")[0].trimEnd());
     ok(!cleared.result.isError && cleared.saved[0].id === "intro" && cleared.saved[1].id === "vars" &&
@@ -709,12 +761,15 @@ ok(r.isError, "a path that isn't text: an error result", r.text);
     q = how === "edit"
       ? await T.call("edit", { path: "lab:/m.ipynb", old_string: body.slice(from, to), new_string: "x = 1\nx += 1", expected_revision: revOf(q.text) })
       : await T.call("write", { path: "lab:/m.ipynb", content: body.slice(0, from) + "x = 1\nx += 1" + body.slice(to), expected_revision: revOf(q.text) });
-    ok(q.isError && /two separate operations/.test(q.text) && !L.writes && L.now("/m.ipynb") === nb,
-      `r3-30 (${how}): merging several executed cells cannot identify a single replacement`, q.text);
-    const withoutDebug = body.slice(0, body.indexOf("```{code-cell}", body.indexOf("-->\n", from))) +
-      body.slice(body.lastIndexOf("```{code-cell}", body.indexOf("x += 1")));
-    q = await T.call("write", { path: "lab:/m.ipynb", content: withoutDebug, expected_revision: revOf((await T.call("read", { path: "lab:/m.ipynb" })).text) });
-    const c = JSON.parse(L.now("/m.ipynb")).cells;
+    const merged = JSON.parse(L.now("/m.ipynb")).cells;
+    ok(!q.isError && merged.length === 2 && merged[0].id === "x1" && merged[0].execution_count === null &&
+      merged[1].id === "show" && merged[1].outputs[0].text.join("") === "2\n",
+      `r3-30 (${how}): merged code keeps only its own marker and clears its run`, merged);
+    const withoutDebug = body.slice(0, body.indexOf("+++ id=debug")) + body.slice(body.indexOf("+++ id=x2"));
+    const fresh = stand("n", { name: "lab" }, { "/m.ipynb": nb });
+    const tools = fileTools({ locations: () => [fresh], writeHosts: () => true });
+    q = await tools.call("write", { path: "lab:/m.ipynb", content: withoutDebug, expected_revision: revOf((await tools.call("read", { path: "lab:/m.ipynb" })).text) });
+    const c = JSON.parse(fresh.now("/m.ipynb")).cells;
     ok(!q.isError && c.length === 3 && c[2].id === "show" && c[2].execution_count === 4 && c[2].outputs[0].text.join("") === "2\n" &&
       c[2].metadata.tags[0] === "keep", "r3-30: deleting the intermediate print keeps the final print and its own output", c);
   }
@@ -723,7 +778,9 @@ ok(r.isError, "a path that isn't text: an error result", r.text);
     const T = fileTools({ locations: () => [L], writeHosts: () => true });
     let q = await T.call("read", { path: "lab:/r.ipynb" });
     q = await T.call("edit", { path: "lab:/r.ipynb", old_string: "x = 1\nx += 1", new_string: "x = 1\n```\n\n```{code-cell} python\nprint(x)\n```\n\n```{code-cell} python\nx += 1", expected_revision: revOf(q.text) });
-    ok(q.isError && /two separate operations/.test(q.text) && !L.writes, "r3-30: splitting one execution across several cells is refused", q.text);
+    const split = JSON.parse(L.now("/r.ipynb")).cells;
+    ok(!q.isError && split.length === 4 && split[0].id === "x1" && split.slice(0, 3).every(c => c.execution_count === null && !c.outputs.length) &&
+      split[3].id === "show" && split[3].execution_count === 2, "r3-30: split code never inherits the old execution", split);
   }
 
   // r1-10: an edit that leaves a fence open in a Markdown cell, before a code cell: refused, the code cell kept
