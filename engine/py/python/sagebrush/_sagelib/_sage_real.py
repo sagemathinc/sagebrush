@@ -1778,6 +1778,41 @@ class RealNumberMP:
         from _sage_poly import _norm
         return _norm(self._q())
 
+    def nearby_rational(self, max_error=None, max_denominator=None):
+        """Closest rational of bounded denominator, or simplest in an error interval."""
+        if (max_error is None) == (max_denominator is None):
+            raise ValueError("Must specify exactly one of max_error or max_denominator in nearby_rational()")
+        if self._special:
+            raise ValueError("cannot convert NaN or infinity to rational number")
+        sa = _sa()
+        x = self._q()
+        if not x:
+            return sa.QQ(0)
+        # Work on the magnitude so half-integer ties go towards zero.
+        if max_denominator is not None:
+            bound = sa._int_value(max_denominator)
+            if bound == 0:
+                raise ZeroDivisionError("Integer division by zero")
+            q = abs(x).limit_denominator(bound)
+        else:
+            # Round the endpoints in the real field before looking for
+            # the simplest fraction, e.g. RR(1.1) - RR(0.1) is exactly 1.
+            # A coarser real bound determines the field of both endpoints.
+            R = self._other(max_error)[1] or self._R
+            # A double bound uses the center rounded to double in its
+            # own rounding mode. Coercing directly to RR rounds to nearest.
+            center = R(float(self) if self._uses_double(max_error) else self)
+            error = abs(R(max_error))
+            if error >= abs(center):
+                return sa.QQ(0)
+            # Directed rounding does not commute with negation.
+            lo = _arith(center, error, "-", R)._q()
+            hi = _arith(center, error, "+", R)._q()
+            if x < 0:
+                lo, hi = -hi, -lo
+            q = sa._simplest_in(lo, hi, True, True)
+        return sa.QQ(-q if x < 0 else q)
+
     def simplest_rational(self):
         """Return the rational rounding to this value with the smallest
         denominator, breaking ties by the smallest absolute numerator.
@@ -1886,7 +1921,7 @@ class RealNumberMP:
     __str__ = __repr__
 
     def str(self, base=10, digits=0, *args, no_sci=None, e=None, truncate=False, skip_zeroes=False):
-        """The decimal string: all the digits needed to read the number back
+        """The binary or decimal string: all the digits needed to read the number back
         (1 + ceil(prec log10 2)), or digits digits.
 
         EXAMPLES::
@@ -1894,6 +1929,12 @@ class RealNumberMP:
             sage: RealField(100)(1/3).str(), RealField(100)(1/3).str(digits=5)
             ('0.33333333333333333333333333333346', '0.33333')
         """
+        if base == 2 and not args:
+            if truncate:
+                raise ValueError("truncate is only supported in base 10")
+            if not self._special:
+                return self._binary_str(digits, no_sci, e, skip_zeroes)
+            base, e, skip_zeroes = 10, None, False
         _str_supported("RealField(%d)" % self._R._prec, base, e, skip_zeroes, args)
         _str_digits(digits, truncate)
         if self._special:
@@ -1904,6 +1945,26 @@ class RealNumberMP:
         if self._m and _huge(self._m, self._e):
             return _format_big(self._m, self._e, D, no_sci)
         return ("-" if self._neg else "") + _format(self._q(), D, no_sci)
+
+    def _binary_str(self, digits, no_sci, e, skip_zeroes):
+        """Round the dyadic mantissa directly, even for very large exponents."""
+        D = _sa()._int_value(digits) if digits else self._R._prec
+        if D < 0:
+            raise OverflowError("can't convert negative value to size_t")
+        import _capacity
+        limit = _capacity.heap_figure() // 4
+        if 4 * D > limit:
+            import _memguard
+            raise _memguard.memory_guard("binary real string", 4 * D, limit, "one string")
+        m, exp = _round_int(self._m, self._e, D, self._R._rnd)
+        E = exp + D - 1 if m else 0
+        s = bin(abs(m))[2:] if m else "0" * D
+        if skip_zeroes:
+            s = s.rstrip("0") or "0"
+        sign = "-" if self._signbit() else ""
+        if _use_sci(no_sci, E):
+            return sign + s[0] + ("." + s[1:] if len(s) > 1 else "") + ("e" if e is None else e) + str(E)
+        return _layout(s, E, len(s), self._signbit(), no_sci)
 
     def _latex_(self):
         """The printed digits, an exponent as a power of ten (Sage's latex()).
@@ -2045,8 +2106,11 @@ class RealNumberMP:
             return _to_real(R53, o), (R53 if self._R._prec > 53 else self._R)
         return None, None
 
+    def _uses_double(self, o):
+        return self._R._prec > 53 and isinstance(o, float) and (type(o) is float or type(o).__name__ == "RealDoubleElement")
+
     def _binop(self, o, op, rev=False):
-        if self._R._prec > 53 and isinstance(o, float) and (type(o) is float or type(o).__name__ == "RealDoubleElement"):
+        if self._uses_double(o):
             # (a double against a finer field: the double's arithmetic, a
             # Python float or RDF's, as Sage: RealField(100)(2) + 0.5r is
             # the float 2.5)
@@ -4760,6 +4824,22 @@ def _clog_cr(z):
     return ComplexNumberMP(C, _log_abs_cr(a, b, R), _atan2_cr(b, a))
 
 
+def _complex_order(z):
+    """Recognize the four exact Gaussian units. Near the unit circle
+    the approximate coordinates alone cannot certify an order."""
+    sa = _sa()
+    if z == 1:
+        return sa.Integer(1)
+    if z == -1:
+        return sa.Integer(2)
+    if z.real() == 0 and abs(z.imag()) == 1:
+        return sa.Integer(4)
+    # Sage 10.10 leaves the order unknown within 0.1 of unit modulus.
+    if abs(abs(z) - 1) > 0.1:
+        return sa.Infinity
+    raise NotImplementedError("order of element not known")
+
+
 class ComplexNumberMP:
     """A complex number of a ComplexField(prec).
 
@@ -5076,6 +5156,10 @@ class ComplexNumberMP:
         return (a * a + b * b).sqrt()
 
     __abs__ = abs
+
+    def multiplicative_order(self):
+        """The multiplicative order if known."""
+        return _complex_order(self)
 
     def norm(self):
         """|self|^2, as Sage's: RN(RN(a^2) + RN(b^2)).

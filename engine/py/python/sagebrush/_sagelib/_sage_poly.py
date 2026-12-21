@@ -1261,6 +1261,13 @@ class Polynomial:
         self._ring = ring
         self._c = c
 
+    def __getattr__(self, name):
+        if name.startswith("_"):
+            raise AttributeError(name)
+        from _sage_rpoly import _sage_class
+        cls = _sage_class(self) or type(self).__name__
+        raise AttributeError("'%s' object has no attribute '%s'" % (cls, name))
+
     # ---- basic data
     def parent(self):
         """The polynomial ring.

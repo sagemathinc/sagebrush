@@ -949,6 +949,57 @@ class Rational(_Fraction):
         """
         return _CallableInt(self._numerator)
 
+    def prime_to_S_part(self, S=()):
+        """Remove the factors in S from numerator and denominator."""
+        a, b = self._numerator, self._denominator
+        if a:
+            for p in S:
+                # Only Sage integers are factors (plain ints in Sage mode).
+                if p is not None and type(p) is not (_Integer or int):
+                    name = type(p).__name__
+                    if isinstance(p, Rational):
+                        name = "sage.rings.rational.Rational"
+                    elif _real_kind(p) == "rr":
+                        name = "sage.rings.real_mpfr." + ("RealLiteral" if "Literal" in name else "RealNumber")
+                    raise TypeError("Cannot convert %s to sage.rings.integer.Integer" % name)
+                p = _int_value(p)
+                if p < 2:
+                    raise ValueError("p must be at least 2.")
+                while a % p == 0:
+                    a //= p
+                while b % p == 0:
+                    b //= p
+        return Rational((a, b))
+
+    def additive_order(self):
+        """The additive order, infinite except at zero."""
+        return Infinity if self._numerator else Integer(1)
+
+    def mod_ui(self, n):
+        """The nonnegative residue modulo an unsigned long."""
+        if not hasattr(n, "__int__"):
+            raise TypeError("an integer is required")
+        n = int(n)
+        if n < 0:
+            raise OverflowError("can't convert negative value to unsigned long")
+        if n.bit_length() > 64:
+            raise OverflowError("Python int too large to convert to C unsigned long")
+        # The unsigned argument is narrowed to a signed C int.
+        if n.bit_length() > 63:
+            raise OverflowError("Python int too large to convert to C long")
+        if n.bit_length() > 31:
+            raise OverflowError("value too large to convert to int")
+        if not n:
+            raise RuntimeError("Aborted")
+        try:
+            return int(self % n)
+        except ZeroDivisionError:
+            raise ArithmeticError("The inverse of %d modulo %d is not defined." % (self._denominator % n, n))
+
+    def continued_fraction(self):
+        """The finite continued fraction of this rational."""
+        return continued_fraction(self)
+
     def valuation(self, p):
         """The exponent of the prime p in self (+Infinity for 0).
 
@@ -2642,7 +2693,7 @@ def prime_range(start, stop=None):
             first = max(p * p, -(-start // p) * p) - start
             if first < stop - start:
                 keep[first::p] = bytes(len(range(first, stop - start, p)))
-    return [start + i for i, v in enumerate(keep) if v]
+    return [Integer(start + i) for i, v in enumerate(keep) if v]
 
 
 def prime_powers(start, stop=None):
@@ -3394,8 +3445,18 @@ def valuation(n, p):
     return v
 
 
-def digits(n, base=10, digits=None):
-    """The digits of n in base, least significant first (as in Sage); digits=: the symbols to use
+def _padding_index(n):
+    # Sage only requires a sequence repeat count when padding is needed.
+    if isinstance(n, Rational):
+        raise TypeError("unsupported operand parent(s) for *: '<class 'list'>' and 'Rational Field'")
+    if _real_kind(n) == "rr":
+        name = "RealLiteral" if "Literal" in type(n).__name__ else "RealNumber"
+        raise TypeError("can't multiply sequence by non-int of type 'sage.rings.real_mpfr.%s'" % name)
+    return n
+
+
+def digits(n, base=10, digits=None, padto=0):
+    """Signed digits of n in base, least significant first; digits=: the symbols to use
     for 0, 1, ... (n.digits(base=16, digits="0123456789ABCDEF")).
 
     EXAMPLES::
@@ -3405,11 +3466,50 @@ def digits(n, base=10, digits=None):
         sage: 41943.digits(base=16, digits="0123456789ABCDEF")
         ['7', 'D', '3', 'A']
     """
-    n, out = abs(int(n)), []
+    n, base = int(n), _int_value(base)
+    if not isinstance(padto, Rational) and hasattr(padto, "__index__"):
+        import operator
+        padto = operator.index(padto)
+    if base < 2:
+        raise ValueError("base must be >= 2")
+    sign = -1 if n < 0 else 1
+    n = abs(n)
+    import _capacity
+    bits = base.bit_length() - 1
+    count = (n.bit_length() + bits - 1) // bits
+    if isinstance(padto, int):
+        count = max(padto, count)
+    limit = _capacity.heap_figure() // 4
+    if 40 * count > limit:
+        import _memguard
+        raise _memguard.memory_guard("integer digits", 40 * count, limit, "one list")
+    # A custom binary alphabet maps the two bit values directly.
+    # Other bases index the alphabet with the signed digit.
+    if not n:
+        return [Integer(0) if digits is None else digits[0]] * _padding_index(padto)
+    if digits is not None:
+        if base == 2:
+            if digits:
+                digits = (digits[0], digits[1])
+                sign = 1
+            else:
+                digits = None
+        elif not isinstance(digits, list):
+            # Non-list alphabets supply the first base symbols. Use
+            # their indices directly without allocating a table of size base.
+            digits[base - 1]
+    out = []
     while n:
         n, d = divmod(n, base)
-        out.append(d)
-    return out if digits is None else [digits[d] for d in out]
+        d *= sign
+        if digits is None:
+            out.append(Integer(d))
+        else:
+            out.append(digits[d if isinstance(digits, list) else d % base])
+    if len(out) >= padto:
+        return out
+    out.extend([Integer(0) if digits is None else digits[0]] * (_padding_index(padto) - len(out)))
+    return out
 
 
 # ------------------------------------------------------------------ arithmetic

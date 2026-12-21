@@ -84,6 +84,21 @@
   "owner": "number theory",
   "reason": "The docstring defines a mathematical extremum."
  },
+ "lib/sage_all.py :: Rational.mod_ui :: raise OverflowError(\"Python int too large to convert to C long\") #0": {
+  "class": "none",
+  "owner": "Sage arithmetic",
+  "reason": "Sage conversion to a signed C integer."
+ },
+ "lib/sage_all.py :: Rational.mod_ui :: raise OverflowError(\"Python int too large to convert to C unsigned long\") #0": {
+  "class": "none",
+  "owner": "Sage arithmetic",
+  "reason": "Conversion to the unsigned long argument of mod_ui."
+ },
+ "lib/sage_all.py :: Rational.mod_ui :: raise OverflowError(\"value too large to convert to int\") #0": {
+  "class": "none",
+  "owner": "Sage arithmetic",
+  "reason": "Sage conversion to a signed C integer."
+ },
  "lib/sage_all.py :: _ContinuedFractionReal :: NotImplementedError: convergent 1000000000 of an infinite continued fraction: the limit is 100000 #0": {
   "class": "2+3",
   "owner": "continued fractions",
@@ -351,6 +366,11 @@
   "owner": "sage",
   "reason": "an unsupported case, not a cap: deciding needs the element's valuations at the primes above p"
  },
+ "lib/sage_all.py :: _padding_index :: raise TypeError(\"unsupported operand parent(s) for *: '<class 'list'>' and 'Rational Field'\") #0": {
+  "class": "none",
+  "owner": "Sage arithmetic",
+  "reason": "Type error for a rational sequence repeat count."
+ },
  "lib/sage_all.py :: _padic_left :: m = _sys_limit.modules.get(\"_sage_padic\") #0": {
   "class": "none",
   "owner": "p-adics",
@@ -407,6 +427,36 @@
   "class": "none",
   "owner": "Sage layer (binomial)",
   "reason": "a real k whose exact rational can't be had (exact_rational's exponent limit) counts as not fractional, as Sage's binomial(True, RR(2)^-2097152): catches, refuses nothing"
+ },
+ "lib/sage_all.py :: digits :: if 40 * count > limit: #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "Sage arithmetic"
+ },
+ "lib/sage_all.py :: digits :: limit = _capacity.heap_figure() // 4 #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "Sage arithmetic"
+ },
+ "lib/sage_all.py :: digits :: raise _memguard.memory_guard(\"integer digits\", 40 * count, limit, \"one list\") #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "Sage arithmetic"
  },
  "lib/sage_all.py :: is_prime :: raises a resource error. #0": {
   "class": "none",

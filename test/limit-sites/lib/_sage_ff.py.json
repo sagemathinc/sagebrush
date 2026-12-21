@@ -128,6 +128,21 @@
   "class": "none",
   "owner": "finite fields + configuration"
  },
+ "lib/_sage_ff.py :: _conway :: budget: None (a fresh CONWAY_WORK), or a #0": {
+  "class": "none",
+  "owner": "Sage arithmetic",
+  "reason": "Documentation of the existing Conway search budget."
+ },
+ "lib/_sage_ff.py :: _conway_search :: _conway_charge(budget, max(3163, _m.isqrt(q1) + 1) * w, p, n) #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "ff.conway_work"
+   }
+  },
+  "owner": "finite fields + configuration",
+  "reason": "Trial division charge for the order of the multiplicative group, against the existing Conway search budget."
+ },
  "lib/_sage_ff.py :: _eval_str.dec :: _DEC_EXP_MAX // 2, \"a decimal in a polynomial string\", fixed=True) #0": {
   "class": "2",
   "disposition": {

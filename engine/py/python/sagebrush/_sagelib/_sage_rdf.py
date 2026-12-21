@@ -1544,6 +1544,75 @@ def _singular_values(M):
     return [RealDoubleElement(x) for x in np.linalg.svd(_array(M), compute_uv=False).tolist()]
 
 
+def _cholesky(M):
+    """The lower Cholesky factor of a symmetric positive definite RDF matrix."""
+    return _cholesky_checked(M, False)
+
+
+def _cholesky_checked(M, classify):
+    if M._base is not RDF:
+        raise NotImplementedError("Cholesky factorization requires an RDF matrix")
+    # A NaN difference does not exceed the symmetry tolerance. Reject
+    # nonfinite entries separately, after the Hermitian check.
+    if not M.is_square() or any(abs(M._rows[i][j] - M._rows[j][i]) > 1e-12
+                                for i in range(M.nrows()) for j in range(i)):
+        raise ValueError("matrix is not Hermitian")
+    if any(not math.isfinite(x) for row in M._rows for x in row):
+        if classify:
+            return None
+        raise ValueError("array must not contain infs or NaNs")
+    try:
+        np = _np()
+    except ImportError:
+        np = None
+    if np is None:
+        # Without NumPy (the CPython engine's minimal wheel), the same
+        # Cholesky-Crout recurrence LAPACK's unblocked potrf uses, in doubles.
+        L = _cholesky_rows(M._rows)
+        if L is None:
+            raise ValueError("matrix is not positive definite")
+        if classify:
+            return True
+        import _sage_ffmat
+        factor = _sage_ffmat.FFMatrix(M._base, [[_elt(M._base, x) for x in r] for r in L], len(L))
+        factor.set_immutable()
+        return factor
+    try:
+        L = np.linalg.cholesky(_array(M))
+    except np.linalg.LinAlgError:
+        raise ValueError("matrix is not positive definite")
+    if classify:
+        return True
+    factor = _from_array(M._base, L)
+    factor.set_immutable()
+    return factor
+
+
+def _cholesky_rows(rows):
+    n = len(rows)
+    L = [[0.0] * n for _ in range(n)]
+    for j in range(n):
+        d = float(rows[j][j])
+        for k in range(j):
+            d -= L[j][k] * L[j][k]
+        if not d > 0.0:
+            return None
+        L[j][j] = math.sqrt(d)
+        for i in range(j + 1, n):
+            t = float(rows[i][j])
+            for k in range(j):
+                t -= L[i][k] * L[j][k]
+            L[i][j] = t / L[j][j]
+    return L
+
+
+def _is_positive_definite(M):
+    try:
+        return _cholesky_checked(M, True)
+    except ValueError:
+        return False
+
+
 def _QR(M):
     np = _np()
     q, r = np.linalg.qr(_array(M), mode="complete")
@@ -1585,5 +1654,6 @@ NUMERIC = {
     "eigenvalues": _eigenvalues, "eigenvectors_right": _eigenvectors_right, "eigenvectors_left": _eigenvectors_left,
     "right_eigenvectors": _eigenvectors_right, "left_eigenvectors": _eigenvectors_left,
     "eigenmatrix_right": _eigenmatrix_right, "eigenmatrix_left": _eigenmatrix_left, "SVD": _SVD, "singular_values": _singular_values, "QR": _QR,
+    "cholesky": _cholesky, "is_positive_definite": _is_positive_definite,
     "norm": _norm, "numpy": _numpy, "is_symmetric": _is_symmetric,
 }
