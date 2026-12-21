@@ -1,4 +1,5 @@
-"""Rill's isTRUE, isFALSE and all.equal (first-hour item fh-082), as R 4.5.3 gives them (rill-tests/logic/test_2.R).
+"""Rill's isTRUE, isFALSE and all.equal (first-hour item fh-082), as R 4.5.3 gives them (rill-tests/logic/test_2.R),
+and identical().
 
 What R does, observed with the corpus oracle (R 4.5.3) as a black box:
 
@@ -25,7 +26,13 @@ What R does, observed with the corpus oracle (R 4.5.3) as a black box:
   - tolerance and scale may be given by a partial name (tol = 0.01), as R's numeric method matches them: exact
     names first, and one formal matched twice (tol = 1, toler = 0) is 'formal argument "tolerance" matched by
     multiple actual arguments' in all.equal.numeric(...).
-- Lists, factors, matrices and other attributes, complex values, other arguments, a NaN or NA tolerance or scale,
+- identical(x, y) is TRUE when x and y have one type and length, the same elements and the same attributes (as a
+  set: their order doesn't count), lists compared element by element: 1 and 1L differ, NA and NaN differ, NaN and
+  NaN, 0 and -0 don't, NULL is only NULL. A data frame's row names are their values: the automatic ones are 1..n
+  (R 4.5.3: data.frame(a = 1:2) is identical to data.frame(a = 1:2, row.names = 1:2)). Two environments are
+  identical when they are the same one. Refused: functions, language objects and complex values, and the flags
+  (num.eq and the rest) other than at their defaults.
+- all.equal: lists, factors, matrices and other attributes, complex values, other arguments, a NaN or NA tolerance or scale,
   finite numbers whose summed differences overflow, and a missing current are refused, not guessed.
 
 Memory (design section 8.5): the comparisons stream over the vectors without copies; the result's few strings
@@ -36,7 +43,7 @@ import math
 
 from . import fmt, mem
 from .eval import NotSupported, RError
-from .values import NULL, RList, RVector
+from .values import MISSING, NULL, RList, RVector
 
 TOLERANCE = math.sqrt(2.220446049250313e-16)
 
@@ -264,4 +271,109 @@ def all_equal(sess, call, args):
         return RVector("character", msgs)
 
 
-ENTRIES = {"isTRUE": isTRUE, "isFALSE": isFALSE, "all.equal": all_equal}
+# (identical()'s flags at their defaults, R 4.5.3: any other value is refused)
+_FLAGS = {"num.eq": True, "single.NA": True, "attrib.as.set": True, "ignore.bytecode": True,
+          "ignore.environment": False, "ignore.srcref": True, "extptr.as.ref": False}
+
+
+def _same_elements(t, a, b):
+    """The elements, read one by one (a packed vector's storage isn't compared as such)."""
+    if isinstance(a, list) and isinstance(b, list) and t != "double":
+        return a == b
+    for x, y in zip(a, b):
+        if t == "double":
+            if x is None or y is None:
+                if x is not y:
+                    return False
+            elif x != y and not (x != x and y != y):
+                # (NaN equals NaN; 0 and -0 compare equal as numbers)
+                return False
+        elif x != y:
+            return False
+    return True
+
+
+def _same_row_names(x, y):
+    """Row names by value, streamed: the automatic ones are 1..n (none of them built)."""
+    from .frames import _is_auto_rows
+    ax, ay = _is_auto_rows(x), _is_auto_rows(y)
+    if len(x.data) != len(y.data):
+        return False
+    if ax and ay:
+        return True
+    if ax or ay:
+        other = y if ax else x
+        return other.type == "integer" and all(v == i for i, v in enumerate(other.data, 1))
+    return x.type == y.type and _same_elements(x.type, x.data, y.data)
+
+
+def _identical(x, y):
+    """identical() of two values, walked with a stack of its own (no host recursion), a shared part compared once."""
+    from .values import REnv
+    todo = [(x, y)]
+    while todo:
+        x, y = todo.pop()
+        if x is y:
+            continue
+        if x is NULL or y is NULL:
+            return False
+        if isinstance(x, REnv) or isinstance(y, REnv):
+            if not (isinstance(x, REnv) and isinstance(y, REnv) and x.frame is y.frame):
+                return False
+            continue
+        vx, vy = isinstance(x, RVector), isinstance(y, RVector)
+        if (vx and x.type == "complex") or (vy and y.type == "complex"):
+            raise NotSupported("identical() of complex values")
+        if vx and vy:
+            if x.type != y.type or len(x.data) != len(y.data) or not _same_elements(x.type, x.data, y.data):
+                return False
+        elif isinstance(x, RList) and isinstance(y, RList):
+            if len(x.data) != len(y.data):
+                return False
+            todo.extend(zip(x.data, y.data))
+        elif isinstance(x, (RVector, RList)) and isinstance(y, (RVector, RList)):
+            return False
+        else:
+            raise NotSupported("identical() of this kind of value")
+        a, b = x.attrs or {}, y.attrs or {}
+        if set(a) != set(b):
+            return False
+        for k, u in a.items():
+            w = b[k]
+            if k == "row.names" and isinstance(u, RVector) and isinstance(w, RVector):
+                if not _same_row_names(u, w):
+                    return False
+            else:
+                todo.append((u, w))
+    return True
+
+
+def _identical_steps(sess, call, args):
+    """x, then y, forced in that order whatever the call's order (R 4.5.3: a missing y is found after x is forced),
+    then the flags."""
+    from .eval import LazyArg
+    vals = dict(args)
+    forced = {}
+    for name in ("x", "y"):
+        a = vals.get(name)
+        if a is None or (isinstance(a, LazyArg) and a.expr is MISSING):
+            err = RError('argument "%s" is missing, with no default' % name, call)
+            err.frames = ("identical",)
+            raise err
+        forced[name] = (yield a.expr) if isinstance(a, LazyArg) else a
+    for name, a in args:
+        if name not in _FLAGS:
+            continue
+        v = (yield a.expr) if isinstance(a, LazyArg) else a
+        if not (isinstance(v, RVector) and v.type == "logical" and len(v.data) == 1 and not v.attrs
+                and v.data[0] is _FLAGS[name]):
+            raise NotSupported("identical(%s =) other than %s" % (name, "TRUE" if _FLAGS[name] else "FALSE"))
+    return RVector("logical", [_identical(forced["x"], forced["y"])])
+
+
+def identical(sess, call, args):
+    from .eval import Callback
+    return Callback(_identical_steps(sess, call, args), frame_call=call, frame_names=("identical",))
+
+
+ENTRIES = {"isTRUE": isTRUE, "isFALSE": isFALSE, "all.equal": all_equal, "identical": identical}
