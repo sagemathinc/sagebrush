@@ -406,25 +406,27 @@ try {
   await until(`${V}?.dataset.page === "1"`, 30000);
   const SV = `${V}.querySelector(".sbpdf-view")`;
   const zoomRead = `[parseFloat(${V}.querySelector("canvas").style.width), Number(${V}.dataset.scale), ${SV}.clientWidth]`;
-  const drawCount = async () => Number(await ev(`${V}.dataset.draws ?? 0`));
+  const drawAfter = async (label) => {
+    const before = Number(await ev(`${V}.dataset.draws ?? 0`));
+    await pdfButton(label);
+    if (!(await until(`Number(${V}.dataset.draws ?? 0) > ${before}`, 10000))) {
+      throw new Error(`${label}: no drawing after ${before}: ` + JSON.stringify(await ev(`({ viewer: { ...${V}?.dataset }, label: ${V}?.querySelector(".sbpdf-page")?.textContent })`)));
+    }
+  };
   await ev(`(() => { const v = ${SV}; v.style.overflowY = "scroll"; return 1; })()`);
-  let zd = await drawCount();
-  await pdfButton("Fit width");
-  await until(`Number(${V}.dataset.draws ?? 0) > ${zd}`, 10000);
+  await drawAfter("Fit width");
   const [zw0, zs0, zv0] = await ev(zoomRead);
-  zd = await drawCount();
-  await pdfButton("Zoom in");
-  const zoomDrawn = await until(`Number(${V}.dataset.draws ?? 0) > ${zd}`, 10000);
+  await drawAfter("Zoom in");
   const [zw1, zs1, zv1] = await ev(zoomRead);
-  check(zoomDrawn && zv0 === zv1 && zw0 > 0 && zw1 >= zw0 && zs1 >= zs0, "a 72-point page at Fit width: Zoom in draws it no smaller: " + JSON.stringify({ zoomDrawn, zw0, zw1, zs0, zs1, zv0, zv1 }));
+  check(zv0 === zv1 && zw0 > 0 && zw1 >= zw0 && zs1 >= zs0, "a 72-point page at Fit width: Zoom in draws it no smaller: " + JSON.stringify({ zw0, zw1, zs0, zs1, zv0, zv1 }));
   await closePanel();
   // (on a very wide page Fit width fits it in the viewer, below the least zoom)
   await openRow("/wide.pdf");
   await until(`${V}?.dataset.page === "1"`, 30000);
-  await pdfButton("Zoom in");
-  await sleep(300);
-  await pdfButton("Fit width");
-  await sleep(500);
+  await drawAfter("Zoom in");
+  const [zoomed, , view] = await ev(zoomRead);
+  check(zoomed > view, "the wide page overflows before Fit width: " + JSON.stringify({ zoomed, view }));
+  await drawAfter("Fit width");
   const wide = await ev(`(() => { const v = ${V}.querySelector(".sbpdf-view"); return { canvas: parseFloat(v.querySelector("canvas").style.width), view: v.clientWidth, scroll: v.scrollWidth - v.clientWidth }; })()`);
   check(wide.canvas > 0 && wide.canvas <= wide.view && wide.scroll <= 0, "a 7200-point-wide page: Fit width fits it in the viewer, no scrolling across: " + JSON.stringify(wide));
   await closePanel();
