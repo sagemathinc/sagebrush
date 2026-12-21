@@ -1,7 +1,7 @@
 // ci: web-browser/notebook order=157
 // `?cloud=mock` on the built page (DEV; web/cloud-volume/mock-demo.ts through the lazy sagebrush-cloud.js chunk): the
 // mock Cloud's volumes drawn in the Files panel, though the chunk is built apart from the page (the locations registry
-// is one per page). Without ?cloud=mock, no Cloud node. And ?cloud=new's passphrase dialog, with PASSPHRASE_COPY. The
+// is one per page); their folders open in place. Without ?cloud=mock, no Cloud node. And ?cloud=new's passphrase dialog, with PASSPHRASE_COPY. The
 // built page, served by web/serve.py, in headless Chrome.
 // Run after `bun web/build.ts`:
 //   CHROME=google-chrome node web/test-cloud-mock-page.mjs
@@ -53,6 +53,13 @@ try {
   ok(await waitFor(`${rowOf("README.txt")}?.querySelector('.lkeep')?.getAttribute('aria-pressed') === "true"`), "Keep on README.txt: kept (the location's answer)");
   await P.ev(`(document.querySelector('#wssidebar .ltrash[data-location="cloud:mock-research"]').click(), true)`);
   ok(await waitFor(`[...document.querySelectorAll('#wssidebar .lrow[data-trash]')].map((r) => r.querySelector('.n').textContent).join() === "notes.txt"`), "its Trash opens in place: what went there");
+  // (its folders open in place, on this page too (deep trees, page landing S4); its files have no open action here: this
+  //  page doesn't say where they'd open (BrowserHost.openLocation))
+  await P.ev(`(${rowOf("papers/")}.click(), true)`);
+  ok(await waitFor(`!!${rowOf("draft.tex")} && !!${rowOf("refs.bib")} && ${rowOf("papers/")}.getAttribute('aria-expanded') === "true"`), "a folder opens in place: its files below it");
+  ok(await P.ev(`!${rowOf("draft.tex")}.classList.contains('lopen')`), "…its files have no open action on this page");
+  await P.ev(`(${rowOf("papers/")}.click(), true)`);
+  ok(await waitFor(`!${rowOf("draft.tex")}`), "closed again");
 
   // (?cloud=new: the passphrase dialog, with what a passphrase protects (PASSPHRASE_COPY), before anything reaches the
   //  server; Cancel: nothing mounted, the address unchanged)

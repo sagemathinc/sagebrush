@@ -2,7 +2,8 @@
 // each place files live (this browser, a machine, Cloud) is one FileLocation, registered here, and the file browser
 // (browser.ts) draws each registered one as a top-level node of its Files section. "This browser" is the first
 // (location-browser.ts); Cloud registers itself from web/cloud-volume/ behind CLOUD_VOLUMES; machines follow.
-// Rows of locations other than the browser's own have no open action yet: Cloud's row actions come with Cloud.
+// Their folders open in place in the panel; a file opens where the page says (BrowserHost.openLocation: the Agents page
+// shows it beside the chat); a page that doesn't say draws them without an open action.
 
 /** One entry of a location's folder. size and mtime are required: the size step, Keep on this device and the rows'
  * times read them without a read. `version` is opaque, compared for equality only: a file replaced at the same path
