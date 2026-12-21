@@ -14,7 +14,7 @@ export function registerSensorTools(t: ToolTable, ss: Sensors) {
     name: "sensor_propose",
     description: [
       "Propose a sensor: something that runs on a schedule and wakes you when there's news, without you checking. The person approves it in the Agents page first; nothing runs until then (don't wait for it).",
-      "kind script: {title, purpose, language: sh | python | node, script, schedule, timeout_seconds?}. It runs with the system's interpreter (python isolated, -I), in a folder of its own (its HOME), with a fresh environment (HOME, PATH: the system's, LANG, SB_SENSOR_STATE: a JSON file it may keep state in, SB_SENSOR_ID, SB_WORK: your folder; use it for your files). Most runs print nothing; to wake you it prints one line {\"wake\": true, \"summary\": \"...\", \"data\": {...}}.",
+      "kind script: {title, purpose, language: sh | python | node, script, schedule, timeout_seconds?}. It runs with the system's interpreter (python isolated, -I), in a fresh folder of its own (its HOME, removed after), with a fresh environment (HOME, PATH: the system's, LANG, SB_SENSOR_STATE: a JSON file it may keep state in, SB_SENSOR_ID, SB_WORK: your folder; use it for your files). A node script loads node's own modules, or files by path. Most runs print nothing; to wake you it prints one line {\"wake\": true, \"summary\": \"...\", \"data\": {...}}.",
       "kind prompt: {title, prompt, schedule}: the prompt is sent to you on its schedule (at most every 5 minutes).",
       "schedule: {kind: \"interval\", minutes} or {kind: \"daily\", times: [\"07:30\"], timezone} or {kind: \"monthly\", dates: [1], times, timezone}.",
       "replaces: one of yours to change (the approved version keeps running until the person approves the change).",

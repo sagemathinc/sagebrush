@@ -75,9 +75,10 @@ A sensor is the agent on a schedule. Things that execute are written only throug
 - **A script's run:**
   - the interpreter is `sh`, `python3` or `node` from the system's folders (`/usr/local/bin:/usr/bin:/bin`), never one found earlier on a PATH or in the agents' folder; with no `node` there, a node script fails and says so (no other runtime stands in: bun would load `.env` and `bunfig.toml` files);
   - Python runs isolated (`-I`: no user site, no `PYTHON*` variables, not the script's folder on its path); a node script is a `.cjs` file, so no `package.json` decides how it loads;
-  - it runs in a folder of its own under the host's folder (`<host>/sensors/run/<id>`), which is also its `HOME`, so no startup file, user site, `.env` or `package.json` an agent wrote there is read. The trade-off: a script doesn't see the user's own home settings (a CLI's sign-in in `~/.config`, say); it reaches the agents' folder through `SB_WORK`;
+  - it runs in a fresh folder of its own under the system's temp folder (0700, removed after the run; any left by a stopped host are removed at start), which is its cwd and its `HOME`, outside both the host's and the agents' folders: no startup file, user site, `.env`, `package.json` or `node_modules` an agent wrote is found from there, and a relative path from it doesn't reach the host's files. The trade-off: a script doesn't see the user's own home settings (a CLI's sign-in in `~/.config`, say); it reaches the agents' folder through `SB_WORK`, and keeps state in `SB_SENSOR_STATE`;
+  - a node script loads node's own modules (`node:fs`, `fs`, ...) and files by their path only: a module by name is never looked for in the folders above (a preload the host writes pins it, for `require` and `import`);
   - a fresh environment of six variables: `HOME`, `PATH` (the system's), `LANG`, `SB_SENSOR_STATE` (a JSON file it may keep state in), `SB_SENSOR_ID` and `SB_WORK` (the agents' folder); never the host's own secrets;
-  - its own process group, killed whole at its timeout (default 60 s, at most 300) and when the host stops;
+  - its own process group, killed whole at its timeout (default 60 s, at most 300) and when the host stops (a run the host's stop ends isn't recorded, and never counts as a failure);
   - the run ends when the script exits (what it printed is read for half a second more) or at its timeout, whichever comes first. A process the script starts in a session of its own (`setsid`) leaves the group and can outlive the timeout; it no longer holds a run slot or the run. A cgroup or systemd scope that ends it too comes with isolation profiles;
   - its output capped; its stderr's last line is quoted wherever it's shown;
   - it wakes its agent by printing `{"wake": true, "summary": "...", "data": {...}}` (the last such line wins). The summary and data are quoted to the agent as untrusted data.
@@ -85,7 +86,7 @@ A sensor is the agent on a schedule. Things that execute are written only throug
 - **Missed runs:** a run missed while the host was down, or while wakes were paused, runs once when it's back.
 - **Never silent:** 3 failed runs in a row wake once with the error; 10 pause it and wake again.
 - **The person** resumes it (`sensor.resume`), runs it now (`sensor.run`), turns a proposal down (`sensor.reject`) or ends it (`sensor.end`).
-- **Limits:** at most 4 scripts run at once, and the rest wait their turn. Each sensor keeps its last 50 runs (`sensor_log`). A conversation may have 50 proposals waiting, and propose at most 100 a day (turned-down ones count). Ended sensors are kept a week, at most 200.
+- **Limits:** at most 4 scripts run at once, and the rest wait their turn. Each sensor keeps its last 50 runs (`sensor_log`). A conversation may have 50 proposals waiting, and propose at most 100 a day (turned-down ones count; kept with the sensors, so a restart doesn't reset it). Ended sensors are kept a week, at most 200.
 - **The overview:** sensors (scripts) and schedules (prompts) join `sensor.list` beside the watches, and their wakes go through the same delivery, pause and budget.
 - **Not built yet:** fresh runs, where a wake starts a short fresh session of the agent instead of waking the conversation's.
 

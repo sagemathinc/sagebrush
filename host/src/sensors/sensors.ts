@@ -3,11 +3,12 @@
 // approves the exact bytes they were shown, and only the host's stored, approved copy ever runs.
 //   - script {title, purpose, language: sh | python | node, script, schedule, timeout_seconds?}: a small program, run on
 //     its schedule by the system's interpreter (from the system's own folders, never one an agent can write), in a
-//     folder of its own under the host's folder, with a fresh environment of six variables (HOME: that folder, PATH:
-//     the system's, LANG, SB_SENSOR_STATE: a JSON file it may keep state in, SB_SENSOR_ID, SB_WORK: the agents'
-//     folder), a timeout (default 60 s, at most 300) and its output capped. Python runs isolated (-I: no user site,
-//     no PYTHON* variables). It wakes its agent by printing a line {"wake": true, "summary": "...", "data": {...}} (the
-//     last such line wins); most runs print nothing and wake no one.
+//     fresh folder of its own under the system's temp folder, with a fresh environment of six variables (HOME: that
+//     folder, PATH: the system's, LANG, SB_SENSOR_STATE: a JSON file it may keep state in, SB_SENSOR_ID, SB_WORK: the
+//     agents' folder), a timeout (default 60 s, at most 300) and its output capped. Python runs isolated (-I: no user
+//     site, no PYTHON* variables); node loads its own modules, or files by path, only. It wakes its agent by printing
+//     a line {"wake": true, "summary": "...", "data": {...}} (the last such line wins); most runs print nothing and
+//     wake no one.
 //   - A script runs as this host's user, with that user's access to files; the environment carries no secrets. The
 //     approved-copy check keeps agents' file tools from changing what runs; isolation profiles (later) are what
 //     confine a script. A process a script starts in a session of its own (setsid) can outlive the timeout; the run
@@ -17,7 +18,8 @@
 //   - Approval binds the spec's sha256 (its canonical JSON): the person approves {id, sha} of the proposal they saw, so
 //     a proposal changed after they looked is refused. The approved copy is stored under the host's own folder (where
 //     agents' file tools aren't pointed), with a MAC from the host's keys, and checked against its sha and MAC before
-//     every run: a copy that changed doesn't run. A changed version is a new proposal; the approved one keeps running until the person approves the change.
+//     every run: a copy that changed doesn't run. A changed version is a new proposal; the approved one keeps running
+//     until the person approves the change.
 //   - Never silent: 3 failed runs in a row (exit not 0, or a timeout) wake once with the error; 10 pause it and wake.
 //     A run due while the host was down, or while the person paused wakes, runs once when it's back.
 //   - Wakes go through the watches' delivery (watches.ts wake): batched, held by the pause and the wake budget,
@@ -29,7 +31,8 @@
 // the approved one running).
 import { spawn } from "node:child_process";
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { INVISIBLE, quote } from "../checks/checks.ts";
 import { readState, type StateFormat, writeFileAtomic, writeState } from "../state-file.ts";
@@ -41,6 +44,17 @@ export const LIMITS = { script: 32_000, prompt: 8_000, title: 100, purpose: 1_00
 /** Each language's interpreter (never a stand-in: bun as node would load .env and bunfig.toml files), how it's run,
  *  and the script file's extension (.cjs: node never looks up a package.json to decide how to load it). */
 export const LANGUAGES = { sh: { bin: "sh", args: [], ext: ".sh" }, python: { bin: "python3", args: ["-I"], ext: ".py" }, node: { bin: "node", args: [], ext: ".cjs" } } as const;
+/** A node script's preload (host-written, into its run folder): modules by name are node's own only; a file is
+ *  loaded by its path. Covers require and import (module.registerHooks, node 22.15 and later). */
+const NODE_PIN = `"use strict";
+const M = require("node:module");
+const own = (s) => typeof s === "string" && (s.startsWith("node:") || (M.isBuiltin ? M.isBuiltin(s) : M.builtinModules.includes(s)));
+const byPath = (s) => typeof s === "string" && (s.startsWith("/") || s.startsWith("./") || s.startsWith("../") || s.startsWith("file:"));
+const refuse = (s) => Object.assign(new Error("a sensor's script loads node's own modules, or files by their path: not " + JSON.stringify(String(s)).slice(0, 80)), { code: "ERR_MODULE_NOT_FOUND" });
+if (typeof M.registerHooks === "function") M.registerHooks({ resolve(s, ctx, next) { if (!own(s) && !byPath(s)) throw refuse(s); return next(s, ctx); } });
+const resolve = M._resolveFilename;
+M._resolveFilename = function (s, ...rest) { if (!own(s) && !byPath(s)) throw refuse(s); return resolve.call(this, s, ...rest); };
+`;
 /** Where interpreters are found, and the scripts' PATH: the system's own folders (not ~/.local/bin, nothing an agent
  *  can write). */
 export const SYSTEM_PATH = "/usr/local/bin:/usr/bin:/bin";
@@ -66,12 +80,18 @@ export type Sensor = {
   why?: string;
   next: number | null; fails: number; runs: Run[]; fired: number[];
 };
-type State = { sensors: Sensor[] };
+/** proposed: per conversation, when it proposed in the last day (the daily cap holds across restarts) */
+type State = { sensors: Sensor[]; proposed: Record<string, number[]> };
 const isObj = (x: unknown): x is Record<string, any> => !!x && typeof x === "object" && !Array.isArray(x);
 const isSensor = (s: any) => isObj(s) && /^s[0-9a-f]{8}$/.test(s.id) && typeof s.chat === "string" && ["pending", "active", "paused", "ended"].includes(s.state) && Array.isArray(s.runs) && Array.isArray(s.fired) && Number.isSafeInteger(s.fails) && (s.next === null || Number.isFinite(s.next));
 export const SENSORS_STATE: StateFormat<State> = {
-  name: "sensors", version: 1, initial: () => ({ sensors: [] }),
-  check: (d: any) => { if (!isObj(d) || !Array.isArray(d.sensors) || !d.sensors.every(isSensor)) throw new Error("sensors aren't a list of sensors"); return { sensors: d.sensors }; },
+  name: "sensors", version: 1, initial: () => ({ sensors: [], proposed: {} }),
+  check: (d: any) => {
+    if (!isObj(d) || !Array.isArray(d.sensors) || !d.sensors.every(isSensor)) throw new Error("sensors aren't a list of sensors");
+    const proposed = d.proposed ?? {};
+    if (!isObj(proposed) || !Object.values(proposed).every((l) => Array.isArray(l) && l.every((t) => Number.isFinite(t)))) throw new Error("proposed isn't lists of times");
+    return { sensors: d.sensors, proposed };
+  },
 };
 
 /** A spec's sha256: of its canonical JSON (keys sorted), so the same spec always has the same sha. */
@@ -136,8 +156,10 @@ export type SensorsOptions = {
 export type Sensors = ReturnType<typeof openSensors>;
 
 export function openSensors(o: SensorsOptions) {
-  const dir = o.dir, adir = join(dir, "approved"), sdir = join(dir, "state"), rdir = join(dir, "run");
-  for (const d of [dir, adir, sdir, rdir]) mkdirSync(d, { recursive: true, mode: 0o700 });
+  const dir = o.dir, adir = join(dir, "approved"), sdir = join(dir, "state");
+  for (const d of [dir, adir, sdir]) mkdirSync(d, { recursive: true, mode: 0o700 });
+  // (runs: each in a fresh folder of its own under the system's temp folder (0700, removed after), named for this host)
+  const runPrefix = `sb-sensor-${createHash("sha256").update(dir).digest("hex").slice(0, 10)}-`;
   const path = join(dir, "sensors.json");
   const now = o.now ?? Date.now;
   const log = o.log ?? (() => {});
@@ -146,7 +168,8 @@ export function openSensors(o: SensorsOptions) {
   // (ended sensors kept a week for the person's view, at most keepEnded of them: the file never grows without end)
   const keep = (s: State): State => {
     const ended = s.sensors.filter((x) => x.state === "ended" && now() - (x.runs.at(-1)?.at ?? x.created) < 7 * 86_400_000).slice(-LIMITS.keepEnded);
-    return { sensors: s.sensors.filter((x) => x.state !== "ended" || ended.includes(x)) };
+    const proposed = Object.fromEntries(Object.entries(s.proposed).map(([c, l]) => [c, l.filter((t) => now() - t < 86_400_000)] as const).filter(([, l]) => l.length));
+    return { sensors: s.sensors.filter((x) => x.state !== "ended" || ended.includes(x)), proposed };
   };
   const changed = () => { try { o.changed?.(); } catch {} };
   // (the person's and the agents' changes: made on a copy, written, then to the live objects (a run under way holds
@@ -158,8 +181,6 @@ export function openSensors(o: SensorsOptions) {
   const running = new Set<string>();
   /** the process groups of runs under way (killed at stop) */
   const groups = new Set<number>();
-  /** proposals per conversation in the last day (ended ones too: proposing and deleting can't go on without end) */
-  const proposedAt = new Map<string, number[]>();
   const queue: { s: Sensor; by?: "person" }[] = [];
   let active = 0, stopped = false;
   const live = () => st.sensors.filter((s) => s.state === "active" || s.state === "paused" || s.state === "pending");
@@ -186,6 +207,7 @@ export function openSensors(o: SensorsOptions) {
     const named = new Set(st.sensors.filter((s) => s.approved && s.state !== "ended").map((s) => `${s.id}.${s.approved!.sha}.json`));
     try { for (const f of readdirSync(adir)) if (!named.has(f)) rmSync(join(adir, f), { force: true }); } catch {}
     try { for (const f of readdirSync(sdir)) if (/\.run\./.test(f)) rmSync(join(sdir, f), { force: true }); } catch {}
+    if (!running.size) try { for (const f of readdirSync(tmpdir())) if (f.startsWith(runPrefix)) rmSync(join(tmpdir(), f), { recursive: true, force: true }); } catch {}
   }
   tidy();
 
@@ -229,19 +251,22 @@ export function openSensors(o: SensorsOptions) {
     const lang = LANGUAGES[spec.language];
     const interp = which(lang.bin);
     if (!interp) { const why = `no ${lang.bin} in this host's system folders (${SYSTEM_PATH})`; record(s, { at: t0, ms: 0, exit: null, woke: false, error: why }); failed(s, why); return; }
-    // (the approved script, written fresh from the checked copy into the host's own folder, never from anything an
-    //  agent can change; it runs in a folder of its own there, which is its HOME too: no startup file, user site,
-    //  package.json or .env an agent wrote is found by the interpreter)
-    const file = join(sdir, `${s.id}.run.${randomBytes(4).toString("hex")}${lang.ext}`);
+    // (the approved script, written fresh from the checked copy, never from anything an agent can change, into a
+    //  fresh folder of its own outside the host's and the agents' folders: its cwd and its HOME, removed after the run.
+    //  No startup file, user site, package.json, .env or node_modules an agent wrote is found from there, and a
+    //  relative path from it doesn't reach the host's files. A node script loads only node's own modules, or files by
+    //  path (a module by name would be looked for in folders up from it: never)
+    const home = mkdtempSync(join(tmpdir(), runPrefix));
+    const file = join(home, `script${lang.ext}`);
     writeFileSync(file, spec.script, { mode: 0o600 });
+    const pre = lang.bin === "node" ? join(home, "pin.cjs") : null;
+    if (pre) writeFileSync(pre, NODE_PIN, { mode: 0o600 });
     const stateFile = join(sdir, `${s.id}.json`);
     if (!existsSync(stateFile)) writeFileSync(stateFile, "{}", { mode: 0o600 });
-    const home = join(rdir, s.id);
-    mkdirSync(home, { recursive: true, mode: 0o700 });
     const env: Record<string, string> = { HOME: home, PATH: SYSTEM_PATH, LANG: process.env.LANG ?? "C.UTF-8", SB_SENSOR_STATE: stateFile, SB_SENSOR_ID: s.id, SB_WORK: o.cwd };
     const r = await new Promise<{ code: number | null; out: string; err: string; timedOut: boolean }>((resolve) => {
       let out = "", err = "", timedOut = false, done = false, grace: ReturnType<typeof setTimeout> | null = null;
-      const p = spawn(interp, [...lang.args, file], { cwd: home, env, stdio: ["ignore", "pipe", "pipe"], detached: true });
+      const p = spawn(interp, [...lang.args, ...(pre ? ["--require", pre] : []), file], { cwd: home, env, stdio: ["ignore", "pipe", "pipe"], detached: true });
       const pid = p.pid;
       if (pid) groups.add(pid);
       const kill = () => { if (!pid) return; try { process.kill(-pid, "SIGKILL"); } catch { try { p.kill("SIGKILL"); } catch {} } };
@@ -262,9 +287,10 @@ export function openSensors(o: SensorsOptions) {
       p.on("exit", (code) => { if (!timedOut && !done) { clearTimeout(timer); grace ??= setTimeout(() => finish(code), LIMITS.graceMs); } });
       p.on("close", (code) => finish(code));
     });
-    try { rmSync(file, { force: true }); } catch {}
+    try { rmSync(home, { recursive: true, force: true }); } catch {}
     const ms = now() - t0;
-    if (s.state === "ended") return; // (ended while it ran: nothing more from it)
+    // (ended while it ran, or the host stopping killed it: nothing more from it, and never counted as a failure)
+    if (s.state === "ended" || stopped) return;
     if (r.timedOut || r.code !== 0) {
       // (its stderr is the script's: quoted wherever it's shown)
       const why = r.timedOut ? `no answer in ${spec.timeout_seconds} s` : `exited ${r.code}${r.err.trim() ? `: ${quote(r.err.trim().split("\n").at(-1), 200)}` : ""}`;
@@ -325,9 +351,11 @@ export function openSensors(o: SensorsOptions) {
       if (!v.ok) return v;
       if (live().length + o.watches.live() >= 2000) return { ok: false, why: "this host has 2000 watches and sensors, a backstop against a runaway agent. End ones you no longer need" };
       if (st.sensors.filter((s) => s.chat === chat && s.proposal).length >= LIMITS.proposals) return { ok: false, why: `this conversation has ${LIMITS.proposals} proposals waiting; the person hasn't looked yet` };
-      const recent = (proposedAt.get(chat) ?? []).filter((t) => now() - t < 86_400_000);
+      // (proposals per conversation in the last day, turned-down and ended ones too, kept with the sensors: proposing
+      //  and deleting can't go on without end, a restart included)
+      const recent = (st.proposed[chat] ?? []).filter((t) => now() - t < 86_400_000);
       if (recent.length >= LIMITS.proposalsPerDay) return { ok: false, why: `this conversation proposed ${LIMITS.proposalsPerDay} sensors in the last day; wait for the person` };
-      proposedAt.set(chat, [...recent, now()]);
+      apply((t) => { t.proposed = { ...t.proposed, [chat]: [...recent, now()] }; });
       const sha = shaOf(v.spec);
       const hidden = invisibleIn(v.spec.kind === "script" ? v.spec.script : v.spec.prompt);
       const note = hidden.n ? ` It has ${hidden.n} invisible character${hidden.n === 1 ? "" : "s"} (bidi controls, zero-width characters and the like), marked for the person: they may turn it down for that.` : "";
