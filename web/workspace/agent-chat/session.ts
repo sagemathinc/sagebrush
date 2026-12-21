@@ -85,7 +85,8 @@ export class ChatSession {
     for (const t of this.state.threads) {
       const r = runningTurn(t);
       if (!r) continue;
-      if (r.agent && t.agent_instance) this.setAway(t, r);
+      // (a chat whose agent runs in this page: its turn ended with the page, and no agent's log will say otherwise)
+      if (r.agent && t.agent_instance && !this.host.inPage?.(t)) this.setAway(t, r);
       else this.emit(t, r.turn_id, { type: "turn_finished", outcome: "interrupted" });
     }
   }
@@ -187,6 +188,8 @@ export class ChatSession {
   canSteer(thread: Thread): boolean {
     // (a local agent's running turn that takes steers: the /linux/ prototype's agent in browser)
     if (this.local.get(thread.id)?.turn.steer) return true;
+    // (a chat whose agent now runs in this page: never a steer to the paired agent, whose turn may still be ending)
+    if (this.host.inPage?.(thread)) return false;
     return this.live() && this.liveRunning.has(thread.id) && !this.isAway(thread) && !!this.host.pairing()?.hello?.features?.includes("chat.steer");
   }
 
@@ -231,6 +234,9 @@ export class ChatSession {
       this.send(thread, entry);
     }
     this.save();
+    // (an away turn in a chat whose agent now runs in this page: no agent here will say how it went, so it ends
+    //  interrupted, and the queue (this message last) goes on, to the page's agent)
+    if (away && mode !== "note" && this.host.inPage?.(thread)) this.endAway(thread);
     return true;
   }
 
