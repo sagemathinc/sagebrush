@@ -14,7 +14,9 @@
 import type { RawModel } from "./model-rank";
 import { capsOf, CREDIT_LIMIT, DEFAULT_CAPS, FREE_LIMITED, keyInfoOf, NO_CREDITS, NO_PROVIDER, OPENROUTER, type Caps, type KeyInfo } from "./core-backends";
 import { errText, type Msg, type Step } from "./harness";
-import { piOpenAI, runAgentPi, trimSession, WEB_TURN_MAX, type PiSpec, type WebUse } from "./pi-harness";
+import { piOpenAI, piOverBackend, runAgentPi, trimSession, WEB_TURN_MAX, type PiSpec, type WebUse } from "./pi-harness";
+import { CONTEXTS, contextFor, ensureLocal, recoveringLocal, withEngine, type Prep } from "./webllm/engine";
+import { pinned } from "./webllm/pins";
 import type { AgentMessage } from "@earendil-works/pi-agent-core";
 import { isBatch, labelOf, normalizeSaved, whereOf, type OMThread, type OpenModel } from "./label";
 export { isBatch, isFree, labelOf, normalizeSaved, unbatch, whereOf, type OMThread, type OpenModel, type OMSession, type Provider } from "./label";
@@ -26,6 +28,8 @@ import { drawLine, leftWords, lineOf, lineWarnings, note, row, settingsDialog, t
  *  keeps it); 0 is unlimited (William, Dec 20: "it's my money, and i'm running this in my browser watching it"): until
  *  the model answers, the person presses Stop, or the key's limit is reached; never the default. */
 export const DEFAULT_STEPS = 50, UNLIMITED = 0;
+/** A step's reply at most, on this browser's GPU (its output is the slow part: a few tokens a second on a laptop). */
+export const LOCAL_MAX_TOKENS = 512;
 export const stepCap = (m: Pick<OpenModel, "maxSteps">) => (m.maxSteps === UNLIMITED ? Infinity : m.maxSteps ?? DEFAULT_STEPS);
 /** Web search for new chats: on unless the person last turned it off (William, Dec 20: "YES" on by default, "a
  *  checkbox so the user can turn it off, either to save money or for privacy or benchmarking"). */
@@ -45,7 +49,7 @@ export const stepsWords = (m: Pick<OpenModel, "maxSteps">) => (m.maxSteps === UN
 /** A catalogue name without its maker ("Qwen: Qwen3.5-9B" is "Qwen3.5-9B") and without "(free)" (the label says it). */
 export const shortName = (name: string, id: string) => (name.replace(/^[^:]{1,40}:\s*/, "").replace(/\s*\(free\)\s*$/i, "").trim() || id.split("/").pop() || id).slice(0, 60);
 /** Who the model is, in one line, before its system prompt. */
-export const identityOf = (m: OpenModel) => `You are ${m.name.replace(/\s*\(free\)\s*$/i, "")} (${m.model}), served by ${m.provider === "openrouter" ? "OpenRouter" : `your endpoint ${whereOf(m)}`}, working as a Sagebrush agent in the person's browser.`;
+export const identityOf = (m: OpenModel) => `You are ${m.name.replace(/\s*\(free\)\s*$/i, "")} (${m.model}), served by ${m.provider === "openrouter" ? "OpenRouter" : m.provider === "webllm" ? "this browser's GPU (WebLLM)" : `your endpoint ${whereOf(m)}`}, working as a Sagebrush agent in the person's browser.`;
 
 // ---- keys: the person's, in this browser only
 const OM_KEYS = "sb-open-model-keys-v1";
@@ -91,6 +95,11 @@ Rules:
 - If a web search is available to you, use it for current facts, and say where they came from.
 - Math in replies is KaTeX ($…$, $$…$$). Built-in shorthands: \\QQ \\ZZ \\RR \\CC \\FF. To use any other macro, define it first in your reply, e.g. $\\newcommand{\\LL}{\\mathcal{L}}$. Never use an undefined macro.`;
 
+/** OM_SYSTEM_CHAT for a model on this browser's GPU (WebLLM), in as few tokens as hold its rules: every prompt token is
+ *  prefill time on a laptop (William, Dec 20: "hello" cost 1,285 input tokens). */
+export const OM_SYSTEM_LEAN = `You are an assistant in Sagebrush, in the person's browser. You have no tools for their files or for running code: never say you read, wrote or ran anything.
+Rules: answer a greeting or a simple question at once. Only state facts you are sure of. Math is KaTeX ($…$); define any macro before using it.`;
+
 /** What the page gives the open models. */
 export type OMDeps = {
   thread(id: string): OMThread | undefined;
@@ -100,6 +109,7 @@ export type OMDeps = {
 /** A chat's model as the loop drives it: OpenRouter's or an endpoint's, through pi-ai's OpenAI-compatible API (its
  *  OpenAI SDK; our error words and retries; OpenRouter's privacy routing and web search). */
 export function piSpecOf(m: OpenModel): PiSpec {
+  if (m.provider === "webllm") throw new Error("A model on this browser's GPU runs through its own backend.");
   const base = m.provider === "openrouter" ? openRouterBase() : String(m.base ?? "");
   if (!/^https?:\/\//.test(base)) throw new Error("This chat's endpoint has no URL: choose its model again.");
   const slot = keySlot(m);
@@ -175,6 +185,27 @@ export function openModels(d: OMDeps) {
       if (m.provider === "openrouter" && !keyFor(keySlot(m))) return finish("error", { code: "no_key", message: "OpenRouter needs your key: choose the model again (its name in the header) and enter it. It stays in this browser." });
       let mid = 0;
       const say = (text: string) => { const id = `m${++mid}`; emit({ type: "message_revised", message: id, revision: 1 }); emit({ type: "text_delta", message: id, revision: 1, text }); };
+      // (a model on this browser's GPU: its download and load said on a card in the turn (model_prep), never in Thinking;
+      //  its time not counted as the turn's own)
+      const local = m.provider === "webllm";
+      const prepEmit = (p: Prep) => { if (!ended) emit({ type: "model_prep", ...p }); };
+      if (local) {
+        if (!pinned(m.model)) return finish("error", { code: "no_model", message: `${m.name} isn't one of the models this browser can run: choose another (the agent's name in the header).` });
+        try { await withEngine(() => ensureLocal(m, prepEmit, ac.signal)); }
+        catch (e) { return finish(ac.signal.aborted ? "interrupted" : "error", ac.signal.aborted ? undefined : { code: "webllm", message: errText(e) }); }
+        if (ac.signal.aborted) return finish("interrupted");
+      }
+      // (how fast the model reads and writes: each request's input and output tokens and the time each took (a WebLLM
+      //  model's own figures; a streamed one's from its first token); the Working line's live figures, once a second)
+      let inTok = 0, inMs = 0, outTok = 0, outMs = 0;
+      const addSpeed = (input: number, pMs: number, output: number, dMs: number) => { if (input && pMs > 0) { inTok += input; inMs += pMs; } if (output && dMs > 0) { outTok += output; outMs += dMs; } };
+      let phase: "waiting" | "generating" | "streaming" | "tool" = "waiting", phaseAt = Date.now(), chars = 0;
+      const live = () => { if (ended) return; const ms = Date.now() - phaseAt, toks = Math.round(chars / 3.5); emit({ type: "turn_speed", phase, ms, ...(phase === "streaming" ? { tokens: toks, ...(ms > 400 && toks ? { tps: toks / (ms / 1000) } : {}) } : {}) }); };
+      // (a model that answers all at once (this browser's) is "generating" while it works, never "waiting")
+      const setPhase = (p: "waiting" | "streaming" | "tool") => { const q = p === "waiting" && local ? "generating" : p; if (q !== phase) { phase = q; phaseAt = Date.now(); chars = 0; } live(); };
+      const ticker = setInterval(live, 1000);
+      void done.then(() => clearInterval(ticker));
+      const speeds = () => ({ ...(inMs ? { prefill_tps: inTok / (inMs / 1000) } : {}), ...(outMs ? { decode_tps: outTok / (outMs / 1000) } : {}) });
       // (the chat's own model's transcript (Pi's), while it's the same model and no "Context cleared" came since; else
       //  what the chat said so far, one marked block before the message)
       const key = modelKey(m), clears = clearsOf(t);
@@ -185,7 +216,15 @@ export function openModels(d: OMDeps) {
         if (earlier) text = `${earlier}\n\nThe person's new message:\n${prompt}`;
       }
       let spec: PiSpec;
-      try { spec = piSpecOf(m); } catch (e) { return finish("error", { code: "no_model", message: errText(e) }); }
+      // (this browser's model: its step under the engine's lock, reloaded and tried again once if the GPU drops it; its
+      //  history fitted to its context: tool results but the last two cut to a line, the rest shortened past the
+      //  context's characters; its speeds its own figures)
+      const ctxTokens = local ? await contextFor(m) : 0;
+      try {
+        spec = local
+          ? piOverBackend(recoveringLocal(m, prepEmit, (r) => { const u = r.usage ?? {}; if (u.prefill_tps && u.prompt_tokens) addSpeed(u.prompt_tokens, (u.prompt_tokens / u.prefill_tps) * 1000, 0, 0); if (u.decode_tps && u.completion_tokens) addSpeed(0, 0, u.completion_tokens, (u.completion_tokens / u.decode_tps) * 1000); }), m.model, { keepResults: 2, budgetChars: Math.max(4000, (ctxTokens - (m.maxTokens ?? LOCAL_MAX_TOKENS) - 300) * 3) })
+          : piSpecOf(m);
+      } catch (e) { return finish("error", { code: "no_model", message: errText(e) }); }
       // (each request's web searches: a "Searched the web" row in the turn, its pages and cost; counted afresh a turn)
       spec.webTurn?.();
       const onWeb = (w: WebUse) => {
@@ -217,9 +256,13 @@ export function openModels(d: OMDeps) {
       const run = async (msg: string, session: AgentMessage[] | undefined) => {
         runs++;
         const r = await runAgentPi(spec, { async call(name) { return { text: `no tool ${name}`, isError: true }; } }, msg, {
-          maxSteps: stepCap(m), maxTokens: m.maxTokens ?? 1024, temperature: m.temperature ?? 0, signal: ac.signal,
-          specs: [], system: OM_SYSTEM_CHAT, identity, chat: true, ...(session ? { session } : {}),
+          maxSteps: stepCap(m), maxTokens: m.maxTokens ?? (local ? LOCAL_MAX_TOKENS : 1024), temperature: m.temperature ?? 0, signal: ac.signal,
+          // (this browser's model: the lean prompt; every prompt token is prefill time on a laptop)
+          specs: [], system: local ? OM_SYSTEM_LEAN : OM_SYSTEM_CHAT, identity, chat: true, ...(session ? { session } : {}),
           steer: () => steers.splice(0), onText: stream,
+          onPhase: setPhase, onDelta: (n: number) => { chars += n; },
+          // (a streamed model's speeds from its timing; this browser's come from its own figures, above)
+          ...(local ? {} : { onSpeed: (x: { input: number; output: number; prefillMs: number; decodeMs: number }) => addSpeed(x.input, x.prefillMs, x.output, x.decodeMs > 50 ? x.decodeMs : 0) }),
           ...(stepCap(m) === Infinity ? { onRepeat: askRepeat } : {}),
           onRetract: (turn: number) => { const id = `p${runs}-${turn}`; if (streamed.has(id)) emit({ type: "message_revised", message: id, revision: 2 }); },
           onStep: (s: Step) => {
@@ -235,7 +278,7 @@ export function openModels(d: OMDeps) {
         // (the transcript kept with the chat for its next turn, after a turn that ran (not a failed or stopped one))
         if (r.stop !== "error" && r.stop !== "aborted" && !ac.signal.aborted) { t.omSession = { model: modelKey(m), clears, messages: trimSession(r.session) }; d.save(); }
       };
-      const usage = () => emit({ type: "turn_usage", usage: { input_tokens: tin, output_tokens: tout } });
+      const usage = () => emit({ type: "turn_usage", usage: { input_tokens: tin, output_tokens: tout, ...(cost ? { cost_usd: cost } : {}), ...speeds() } });
       try {
         let r = await run(text, own);
         // (the person's words that came after the model's last step: answered too, in this turn)
@@ -289,7 +332,8 @@ export function openModels(d: OMDeps) {
     const m = of(chat);
     if (!m) { box.replaceChildren(); box.hidden = true; return; }
     const or = m.provider === "openrouter";
-    const paint = (i: KeyInfo | null) => drawLine(box, { chat, label: labelOf(m), bits: [`temp ${m.temperature ?? 0}`, stepsWords(m), ...(webOn(m) ? ["web"] : []), leftWords(i)], warns: lineWarnings({ keyInfo: i, allowCollection: or && !!m.allowCollection }) }, () => openSettings(box, chat, change, i));
+    const ctx = m.provider === "webllm" ? [m.context ? `context ${m.context.toLocaleString()}` : "context auto"] : [];
+    const paint = (i: KeyInfo | null) => drawLine(box, { chat, label: labelOf(m), bits: [`temp ${m.temperature ?? 0}`, stepsWords(m), ...ctx, ...(webOn(m) ? ["web"] : []), leftWords(i)], warns: lineWarnings({ keyInfo: i, allowCollection: or && !!m.allowCollection }) }, () => openSettings(box, chat, change, i));
     paint(null);
     // (an OpenRouter key's limit: asked of OpenRouter with the key, which stays in this browser; the line repainted if
     //  it's still this chat's)
@@ -318,6 +362,15 @@ export function openModels(d: OMDeps) {
           note(`OpenRouter's search (about $0.007 a search, from your key), at most ${WEB_TURN_MAX} a turn; each shown in the chat with its pages. Off: to save money, for privacy, or to benchmark the model alone.`)]
         : [(() => { const l = tick("om-web", "Let the model search the web", false, () => {}); l.querySelector("input")!.disabled = true; return l; })(), note("Needs an OpenRouter model with tool calling.")] },
     ];
+    // (a model on this browser's GPU: how much conversation it holds; "auto" picks from the device (contextFor): 4,096
+    //  tokens for a 4B-class model on a laptop's GPU, where the KV cache's memory is what pushes it over)
+    const pin = m.provider === "webllm" ? pinned(m.model) : null;
+    if (pin) {
+      const opts: [string, string][] = [["", "Auto"], ...CONTEXTS.filter((n) => n <= pin.context).map((n): [string, string] => [String(n), `${n.toLocaleString()} tokens`])];
+      const ctx = sel("om-ctx", "Context", opts, m.context ? String(m.context) : "", (v) => { if (v) m.context = Number(v); else delete m.context; });
+      void contextFor({ model: m.model }).then((n) => { const o = ctx.querySelector('option[value=""]'); if (o) o.textContent = `Auto (${n.toLocaleString()} tokens here)`; });
+      sections.push({ title: "Context", cls: "om-set-ctx", body: [row(ctx), note("How much of the conversation the model holds at once. Smaller uses less GPU memory: choose it if the GPU drops the model.")] });
+    }
     if (or) {
       const kw = Object.assign(document.createElement("p"), { className: "om-set-val om-keyinfo", textContent: "Asking OpenRouter…" });
       const paintKey = (i: KeyInfo | null) => { const w = keyInfoWords(i); const lw = lineWarnings({ keyInfo: i }); kw.textContent = `${w.text || "OpenRouter didn't say."}${lw.length ? ` · ${lw.map((x) => x.replace(/^key /, "")).join(", ")}` : ""}`; kw.classList.toggle("om-warn", w.warn || lw.length > 0); };

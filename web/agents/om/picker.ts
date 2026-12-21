@@ -1,8 +1,10 @@
 // "Open model…": the picker for a chat's open model (open-model.ts), in the agent chooser of a chat in this browser
-// (the next UI, ?ui=next). Two ways, one tab each:
+// (the next UI, ?ui=next). Three ways, one tab each:
 //   - OpenRouter: its live catalogue (public, no key), filterable by name, open weights and a permissive licence, each
 //     model's context, prices and per-step cost, ordered "Best for agents" by default (model-rank.ts), and (open
 //     weights) its Hugging Face card and licence; the person's key, kept only in this browser;
+//   - This browser (WebLLM): the pinned models (webllm/models.json, permissively licensed weights only), each with its
+//     download size, the GPU memory it needs and whether it likely fits this GPU; downloaded once, kept in this browser;
 //   - Your endpoint: any OpenAI-compatible URL (Ollama, LM Studio, vLLM, llama.cpp's server), a model id, an optional key.
 // Plain DOM; it resolves with the chosen model (no key in it), or null.
 // Read top to bottom at a person's pace (William, Dec 20: "Imagine the human slowly ... reading the modal from top to
@@ -12,6 +14,8 @@
 import { PERMISSIVE, type KeyInfo } from "./core-backends";
 import { leftWords, lineWarnings } from "./settings";
 import { rankModels, signalSources, type Ranked } from "./model-rank";
+import { fitOf, gpuInfo, WEBLLM_MODELS } from "./webllm/engine";
+import { cacheState, totalBytes } from "./webllm/pins";
 import { catalogue, forgetKey, unbatch, keyFor, keyInfoCached, keyInfoWords, keyRemembered, keySlot, loopbackOverride, openRouterBase, setKey, shortName, type CatModel, type OpenModel, type Provider } from "./open-model";
 
 
@@ -152,7 +156,7 @@ export function pickOpenModel(now?: OpenModel | null): Promise<OpenModel | null>
     dlg.setAttribute("role", "dialog"); dlg.setAttribute("aria-label", "Open model");
     const close = (v: OpenModel | null) => { dlg.remove(); done(v); };
     const box = el("div", { className: "om-box" });
-    const tabs: [Provider, string][] = [["openrouter", "OpenRouter"], ["endpoint", "Your endpoint"]];
+    const tabs: [Provider, string][] = [["openrouter", "OpenRouter"], ["webllm", "This browser (WebLLM)"], ["endpoint", "Your endpoint"]];
     let tab: Provider = now?.provider ?? ((() => { try { return localStorage.getItem(LAST) as Provider | null; } catch { return null; } })() ?? "openrouter");
     if (!tabs.some(([k]) => k === tab)) tab = tabs[0][0];
     const tabBar = el("div", { className: "om-tabs", role: "tablist" });
@@ -175,6 +179,7 @@ export function pickOpenModel(now?: OpenModel | null): Promise<OpenModel | null>
       setPick(null);
       detBody.replaceChildren(para(about, "om-about"));
       if (tab === "openrouter") drawOpenRouter(pane, now, setPick, () => use.click(), det);
+      else if (tab === "webllm") drawWebLLM(pane, now, setPick, det);
       else drawEndpoint(pane, now, setPick, det);
     };
     box.append(el("h2", { textContent: "Open model in this browser" }),
@@ -424,6 +429,42 @@ function drawOpenRouter(pane: HTMLElement, now: OpenModel | null | undefined, se
   setTimeout(() => (key.value() ? q : key.input).focus(), 0);
 }
 
+
+const GB = (b: number) => `${(b / 1e9).toFixed(b < 1e9 ? 2 : 1)} GB`;
+/** This browser's models: on this computer's GPU, nothing of the conversation leaves the browser (the weights are
+ *  downloaded once, from Hugging Face, checked and kept here). Each row: its size, the GPU memory it needs and a fit
+ *  verdict for this GPU (WebGPU says no memory size, so a guess); a model that can't run here can't be chosen. */
+function drawWebLLM(pane: HTMLElement, now: OpenModel | null | undefined, setPick: (f: (() => Picked | null) | null, w?: string) => void, det: Det) {
+  const state = el("p", { className: "om-note", textContent: "Checking this browser's GPU…" });
+  const list = el("div", { className: "om-list", role: "listbox" });
+  list.setAttribute("aria-label", "Models for this browser");
+  pane.replaceChildren(el("p", { className: "om-note", textContent: "On this computer's GPU: your conversation never leaves this browser." }), state, list);
+  det("Each model is downloaded once from Hugging Face (every file checked against its pinned sha256) and kept in this browser; nothing of your conversation is sent anywhere. Small models are much weaker than OpenRouter's large ones, and slower on a laptop. Only models whose weights are under a permissive licence (Apache-2.0 or MIT) are listed.");
+  void gpuInfo().then((g) => {
+    if (!pane.isConnected) return;
+    state.textContent = g.ok ? `WebGPU: ${g.vendor}${g.description ? ` (${g.description})` : ""}${g.integrated ? "; an integrated GPU (it shares the computer's memory)" : ""}${g.f16 ? "" : "; no shader-f16, which these models need"}.` : (g as { why: string }).why;
+    if (!g.ok) state.className = "om-err";
+    list.replaceChildren(...WEBLLM_MODELS.map((m) => {
+      const f = g.ok ? fitOf(m.vram_required_MB, g) : null;
+      const verdict = !g.ok || !g.f16 ? { v: "no", w: g.ok ? "needs shader-f16" : "no WebGPU here" } : { v: f!.verdict, w: f!.verdict === "fits" ? "likely fits this GPU" : f!.why };
+      const have = el("span", { className: "om-badge om-have", hidden: true, textContent: "downloaded" });
+      const d = el("div", { className: "om-item", role: "option" }, el("b", { textContent: m.label }), el("span", { className: "om-id", textContent: m.id }),
+        el("div", { className: "om-facts" }, `${GB(totalBytes(m))} download · ~${(m.vram_required_MB / 1024).toFixed(1)} GB of GPU memory · context up to ${m.context.toLocaleString()}`,
+          el("span", { className: "om-badge perm", textContent: m.licence, title: `The weights' licence (${m.base} on Hugging Face)` }), have,
+          el("span", { className: `om-badge ${verdict.v}`, textContent: verdict.v === "no" ? "can't run here" : verdict.v, title: verdict.w })));
+      d.dataset.id = m.id;
+      d.setAttribute("aria-selected", String(now?.provider === "webllm" && now.model === m.id));
+      // (whether it's already in this browser: read from the Cache API alone, WebLLM not loaded)
+      void cacheState(m).then((c) => { have.hidden = c.files !== c.of; }, () => {});
+      d.onclick = () => {
+        for (const x of list.querySelectorAll<HTMLElement>(".om-item")) x.setAttribute("aria-selected", String(x === d));
+        if (verdict.v === "no") { setPick(null, `${m.label} can't run in this browser: ${verdict.w}.`); return; }
+        setPick(() => ({ provider: "webllm", model: m.id, name: m.label, open: true, hf: m.base, licence: m.licence, ...(now?.provider === "webllm" && now.model === m.id && now.context ? { context: now.context } : {}) }), `${m.label} in this browser${verdict.v !== "fits" ? ` (${verdict.v}: ${verdict.w})` : ""}`);
+      };
+      return d;
+    }));
+  });
+}
 
 function drawEndpoint(pane: HTMLElement, now: OpenModel | null | undefined, setPick: (f: (() => Picked | null) | null, w?: string) => void, det: Det, toHost?: string) {
   const was = now?.provider === "endpoint" ? now : null;
