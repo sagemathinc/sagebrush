@@ -944,6 +944,11 @@
   "owner": "Magma compatibility",
   "reason": "the collection bound's words, as _like's for a range made a sequence"
  },
+ "lib/_magma.py :: _validate_map_graph :: except (MemoryError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "Graph validation propagates existing conversion refusals without imposing a limit."
+ },
  "lib/_magma.py :: _writable_in :: budget; at most one more is held while counting). Tuples and sets are looked through but not listed: no write #0": {
   "class": "none",
   "owner": "Magma compatibility",
