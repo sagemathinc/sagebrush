@@ -557,5 +557,35 @@ const textOf = (ev) => { const by = new Map(); for (const e of ev) if (e.type ==
   metaGone = false;
   ok((await within(P.turn("p15", "b", "after", collect().emit, { id: "acct15", configDir: cfg15 }).done, 8000)) === "completed", "Claude Code (15): the next turn, metadata back: completes");
   P.stopAll();
+
+  // (16: a drop just as a new conversation's first turn starts, then that turn completes; the next turn, on another
+  //  subscription with the kept record put back, still continues the same conversation: "what fruit" says "apricot")
+  {
+    const th16 = new Map(), keptCx = join(home, "r3-kept16.jsonl");
+    let rel16 = null;
+    const mkX = () => new CodexDriver({ cwd: join(home, "r3-cx"), bin: () => join(STUBS, "codex"), overrides: [], thread: (c) => th16.get(c), setThread: (c, t) => th16.set(c, t),
+      onRollout: (chat, f, rel) => { copyFileSync(f, keptCx); rel16 = rel; }, kept: () => (rel16 ? { file: keptCx, rel: rel16 } : undefined) });
+    const X = mkX();
+    const c1 = collect();
+    const t1 = X.turn("x16", "a", "remember apricot", c1.emit, { id: "acct16a", configDir: join(home, "r3-cx16a") });
+    X.drop("x16");
+    ok((await within(t1.done)) === "completed" && typeof th16.get("x16") === "string", "Codex (16): dropped as the first turn starts: it completes, and the conversation's thread is kept", [th16.get("x16")]);
+    const c2 = collect();
+    ok((await within(X.turn("x16", "b", "what fruit", c2.emit, { id: "acct16b", configDir: join(home, "r3-cx16b") }).done)) === "completed" && own(c2, "codex reply to: what fruit: apricot"), "Codex (16): …so the next turn, on another subscription with the kept record, continues it (apricot)", [...textOf(c2.ev).values()]);
+    X.stopAll();
+  }
+  {
+    const s16 = { id: "00000000-0000-4000-d000-000000000016", started: false }, keptCl = join(home, "r3-kept16cl.jsonl"), cwd16 = join(home, "r3-cl");
+    const mkC = () => new ClaudeDriver({ cwd: cwd16, bin: () => join(STUBS, "claude"), privateDir: join(home, "r3-priv"), mcp: () => "{}", system: "stub",
+      session: () => s16, started: () => { s16.started = true; }, onTranscript: (chat, f) => copyFileSync(f, keptCl), kept: () => keptCl });
+    const C = mkC();
+    const c1 = collect();
+    const t1 = C.turn("c16", "a", "remember apricot", c1.emit, { id: "acct16a", configDir: join(home, "r3-cl16a") });
+    C.drop("c16");
+    ok((await within(t1.done)) === "completed" && s16.started === true, "Claude Code (16): dropped as the first turn starts: it completes, and the session is kept as started");
+    const c2 = collect();
+    ok((await within(C.turn("c16", "b", "what fruit", c2.emit, { id: "acct16b", configDir: join(home, "r3-cl16b") }).done)) === "completed" && own(c2, "stub reply to: what fruit: apricot"), "Claude Code (16): …the next turn, on another subscription with the kept transcript, continues it (apricot)", [...textOf(c2.ev).values()]);
+    C.stopAll();
+  }
 }
 done();
