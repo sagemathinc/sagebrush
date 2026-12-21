@@ -29,6 +29,7 @@ import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 
 import { plotlyNotice } from "./plotly-notices.mjs";
+import { AGENTS_NOTICES, agentsOnly } from "./agents-notices.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const check = process.argv.includes("--check");
@@ -218,7 +219,34 @@ function webSection() {
   const depsText = readFileSync(join(root, "web", "js-dependencies.json"), "utf8");
   const hash = createHash("sha256").update(depsText).digest("hex").slice(0, 16);
   const deps = JSON.parse(depsText).packages;
-  const out = ["== JavaScript packages in the notebook page's bundles (" + deps.length + ") ==", "", `(from web/js-dependencies.json ${hash})`, ""];
+  // (the packages only the Agents page's own chunks contain: a section of their own, last, which the engine worker's
+  //  copy of these notices leaves out: scripts/agents-notices.mjs)
+  const pageDeps = deps.filter((d) => !agentsOnly(d)), agentDeps = deps.filter(agentsOnly);
+  const out = ["== JavaScript packages in the notebook page's bundles (" + pageDeps.length + ") ==", "", `(from web/js-dependencies.json ${hash})`, ""];
+  out.push(...packageNotices(pageDeps));
+  // KaTeX's fonts carry their own license (not KaTeX's MIT): from their name tables
+  const katex = deps.find((d) => d.name === "katex");
+  const fonts = new Map();
+  if (katex) {
+    const fdir = join(root, katex.path, "dist", "fonts");
+    for (const f of readdirSync(fdir).filter((f) => f.endsWith(".ttf")).sort()) {
+      const key = fontNotice(readFileSync(join(fdir, f)));
+      if (!/SIL Open Font License, Version 1\.1/.test(key)) throw new Error(`KaTeX font ${f}: not under the SIL Open Font License 1.1: ${key}`);
+      (fonts.get(key) ?? fonts.set(key, []).get(key)).push(f.replace(/\.ttf$/, ""));
+    }
+  }
+  if (fonts.size) {
+    out.push("== KaTeX's fonts (SIL Open Font License 1.1) ==", "");
+    for (const [notice, names] of fonts) out.push("Fonts: " + names.join(", "), "", notice, "");
+    out.push("-".repeat(72), "SIL Open Font License, Version 1.1", "-".repeat(72), "", readFileSync(join(root, "LICENSES", "OFL-1.1.txt"), "utf8").trim(), "");
+  }
+  if (agentDeps.length) out.push(`${AGENTS_NOTICES} (${agentDeps.length}) ==`, "", ...packageNotices(agentDeps));
+  return out;
+}
+
+// Each package's line, then their license texts.
+function packageNotices(deps) {
+  const out = [];
   const texts = [];
   for (const d of deps) {
     checkLicense(`${d.name} ${d.version}`, d.license);
@@ -239,23 +267,7 @@ function webSection() {
     const tp = join(dir, "THIRD_PARTY_NOTICES");
     if (existsSync(tp) && statSync(tp).isDirectory()) for (const f of readdirSync(tp).sort()) texts.push(["-".repeat(72), `${d.name} ${d.version} (THIRD_PARTY_NOTICES/${f})`, "-".repeat(72), "", readFileSync(join(tp, f), "utf8").replace(/\r\n/g, "\n").trim(), ""]);
   }
-  // KaTeX's fonts carry their own license (not KaTeX's MIT): from their name tables
-  const katex = deps.find((d) => d.name === "katex");
-  const fonts = new Map();
-  if (katex) {
-    const fdir = join(root, katex.path, "dist", "fonts");
-    for (const f of readdirSync(fdir).filter((f) => f.endsWith(".ttf")).sort()) {
-      const key = fontNotice(readFileSync(join(fdir, f)));
-      if (!/SIL Open Font License, Version 1\.1/.test(key)) throw new Error(`KaTeX font ${f}: not under the SIL Open Font License 1.1: ${key}`);
-      (fonts.get(key) ?? fonts.set(key, []).get(key)).push(f.replace(/\.ttf$/, ""));
-    }
-  }
   out.push("", ...texts.flat());
-  if (fonts.size) {
-    out.push("== KaTeX's fonts (SIL Open Font License 1.1) ==", "");
-    for (const [notice, names] of fonts) out.push("Fonts: " + names.join(", "), "", notice, "");
-    out.push("-".repeat(72), "SIL Open Font License, Version 1.1", "-".repeat(72), "", readFileSync(join(root, "LICENSES", "OFL-1.1.txt"), "utf8").trim(), "");
-  }
   return out;
 }
 
