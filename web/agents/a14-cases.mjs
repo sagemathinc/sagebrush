@@ -910,19 +910,30 @@ export async function runA14({ site, ok, want = () => true }) {
     ok(quiet && A.hellos === h0 && bar.status === COPY.kept && bar.act === "Reconnect", "A14-9: no silent attempt; the not-restored bar offers [Reconnect]", { quiet, bar });
   });
 
+  // The stand-in rejects a second connection with 409 while the old socket is still paired. Loading the
+  // destination (including the board's pairing UI) and receiving that close are independent.
+  const leaveFor = async (P, A, path) => {
+    await P.send("Page.navigate", { url: site + path });
+    const ready = `location.pathname === ${JSON.stringify(path)} && document.readyState === 'complete'` +
+      (path === "/board/" ? ` && document.querySelector('#board [data-sbb="agent"]')?.hidden === false` : "");
+    try {
+      await waitFor(curCase, `arrived at ${path} and the old socket closed`, (ms) => !A.page && P.ev(ready, {}, ms));
+    } catch (e) {
+      const page = await P.ev(`({ path: location.pathname, state: document.readyState, ready: ${ready} })`, {}, 2000).catch(() => null);
+      throw new Error(`${e.message}, paired=${!!A.page}, page=${JSON.stringify(page)}`);
+    }
+  };
+
   // A14-11 (A5 item 2, design r3, SEC-cleared Nov 20 2026): leaving the page by a navigation (Files) and coming back to
   // it in this tab within RETURN_MS reconnects by itself, with the same grant: no new Allow, no code
   await run("A14-11", async (B, A) => {
     const P = await B.tab();
     await pair(P, A, site, "page");
     await chat(P, A);
-    const g1 = A.grants().at(-1);
-    const n0 = A.grants().length;
+    const g1 = A.grants().at(-1), n0 = A.grants().length;
     // (out through the Files page itself, "/", which loads its own pairing code (index.html's reloadRecorded) and must
     //  leave this page's record alone, then back)
-    await P.send("Page.navigate", { url: `${site}/` });
-    await P.until(`location.pathname === '/' && document.readyState === 'complete'`);
-    await sleep(1500);
+    await leaveFor(P, A, "/");
     const kept = await P.ev(`sessionStorage.getItem('sb-agent-reload-v1') !== null`);
     ok(kept, "A14-11: the Files page (/) leaves the Agents page's record where it is");
     const h0 = A.hellos;
@@ -930,7 +941,7 @@ export async function runA14({ site, ok, want = () => true }) {
     const seen = await P.seen(), nav = await P.nav();
     ok(seen.present && seen.keys === RECORD_KEYS && seen.now - seen.leftAt >= 0 && seen.now - seen.leftAt <= 600000 && nav === "navigate" && seen.page === new URL(site).origin + "/agents/", "A14-11 precondition: the record present, exact, fresh (within 10 min), the same scope; the navigation is 'navigate'", { keys: seen.keys, age: seen.now - seen.leftAt, nav });
     await P.until(`document.querySelector('#connect').textContent === 'Connected'`);
-    const g2 = A.grants().at(-1);
+    const g2 = await A.newGrant(n0);
     ok(A.hellos > h0 && canon(g2) === canon(g1) && A.grants().length === n0 + 1 && (await P.ev(`document.querySelectorAll('.sbag-dlg').length`)) === 0, "A14-11: a navigation back within 10 min reconnects by itself, with the same grant (given again exactly, never widened), and no dialog", { hellos: A.hellos - h0, g1: canon(g1), g2: canon(g2) });
   });
 
@@ -939,10 +950,8 @@ export async function runA14({ site, ok, want = () => true }) {
     const P = await B.tab();
     await pair(P, A, site, "page");
     await chat(P, A);
-    const n0 = A.grants().length;
-    await P.send("Page.navigate", { url: `${site}/` });
-    await P.until(`location.pathname === '/' && document.readyState === 'complete'`);
-    await sleep(1500);
+    const g1 = A.grants().at(-1), n0 = A.grants().length;
+    await leaveFor(P, A, "/");
     const h0 = A.hellos;
     const r0 = await P.send("Page.getNavigationHistory");
     const hist = r0?.result ?? r0;
@@ -950,7 +959,8 @@ export async function runA14({ site, ok, want = () => true }) {
     await P.load(() => P.send("Page.navigateToHistoryEntry", { entryId: back.id }));
     const nav = await P.nav();
     await P.until(`document.querySelector('#connect').textContent === 'Connected'`);
-    ok(nav === "back_forward" && A.hellos > h0 && A.grants().length === n0 + 1, "A14-11d: Back from the Files page (back_forward) reconnects by itself, the same grant", { nav, hellos: A.hellos - h0 });
+    const g2 = await A.newGrant(n0);
+    ok(nav === "back_forward" && A.hellos > h0 && canon(g2) === canon(g1) && A.grants().length === n0 + 1, "A14-11d: Back from the Files page (back_forward) reconnects by itself, the same grant", { nav, hellos: A.hellos - h0 });
   });
 
   // A14-11c: out through a board page, which takes only its own record (takeReloadRecord's scope), then back: the
@@ -959,16 +969,15 @@ export async function runA14({ site, ok, want = () => true }) {
     const P = await B.tab();
     await pair(P, A, site, "page");
     await chat(P, A);
-    const n0 = A.grants().length;
-    await P.send("Page.navigate", { url: `${site}/board/` });
-    await P.until(`location.pathname === '/board/' && document.readyState === 'complete'`);
-    await sleep(2500);
+    const g1 = A.grants().at(-1), n0 = A.grants().length;
+    await leaveFor(P, A, "/board/");
     const kept = await P.ev(`sessionStorage.getItem('sb-agent-reload-v1') !== null`);
     ok(kept, "A14-11c: a board page leaves the Agents page's record where it is");
     const h0 = A.hellos;
     await P.navigate(`${site}/agents/`);
     await P.until(`document.querySelector('#connect').textContent === 'Connected'`);
-    ok(A.hellos > h0 && A.grants().length === n0 + 1, "A14-11c: back from the board, it reconnects by itself, the same grant", { hellos: A.hellos - h0 });
+    const g2 = await A.newGrant(n0);
+    ok(A.hellos > h0 && canon(g2) === canon(g1) && A.grants().length === n0 + 1, "A14-11c: back from the board, it reconnects by itself, the same grant", { hellos: A.hellos - h0 });
   });
 
   // A14-11e (A5, SEC): out through a board page, staying there past RETURN_MS (fixed clock), then back: the board's
@@ -980,9 +989,7 @@ export async function runA14({ site, ok, want = () => true }) {
     await P.clock(site, T);
     await pair(P, A, site, "page");
     await chat(P, A);
-    await P.send("Page.navigate", { url: `${site}/board/` });
-    await P.until(`location.pathname === '/board/' && document.readyState === 'complete'`);
-    await sleep(2500);
+    await leaveFor(P, A, "/board/");
     const onBoard = await P.ev(`(() => { const r = JSON.parse(sessionStorage.getItem(${JSON.stringify(KEY)}) ?? "null"); return r && { leftAt: r.leftAt, page: r.page }; })()`);
     ok(onBoard?.leftAt === T && onBoard.page === new URL(site).origin + "/agents/", "A14-11e precondition: on the board, the Agents page's record, left at T", { onBoard });
     await P.ev(`(localStorage.setItem('__sbclock', '${T + 600001}'), true)`);
