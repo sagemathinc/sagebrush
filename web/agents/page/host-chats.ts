@@ -215,4 +215,3 @@ export async function openHostChats(id: string) {
   if (!l.client) state.textContent = `Not connected: ${l.down}`;
   draw();
 }
-
