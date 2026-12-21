@@ -75,7 +75,7 @@ for nm, R in [("R30", RealField(30)), ("R100", RealField(100))]:
             show("%s(%r,base=%d)" % (nm, s, b), lambda: R(s, base=b))
             show("1/%s(%r,base=%d)" % (nm, s, b), lambda: 1 / R(s, base=b))
 
-# shift counts as Sage converts them (astra's probes, hook calls logged):
+# shift counts as Sage converts them (the correctness review's probes, hook calls logged):
 # an int's value (no hook), a float's int() refused unless equal, an
 # integral real or rational, an integer str or bytes; no ratio hook; else
 # TypeError.  (Python's Fraction is left out: QQ is a Fraction here.)
@@ -132,7 +132,7 @@ for p in [30,100]:
 # shift counts given as text: str and bytes subclasses by their native
 # text (no __int__/__str__/__bytes__ hook), Sage's integer text rules
 # (whitespace, sign, underscores, 0x/0o/0b, ASCII digits); float counts
-# compared with == (astra's probes and a text grid)
+# compared with == (the correctness review's probes and a text grid)
 log=[]
 class S(str): pass
 class B(bytes): pass

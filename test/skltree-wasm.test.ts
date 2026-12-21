@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 // The decision-tree kernel's shipped module, wasm/sagebrush-skltree.wasm (engine/skltree; the design note
-// sklearn-trees r3, ENGINE's E3), read instruction by instruction: no SIMD (no v128 type or 0xFD opcode, relaxed
+// the decision-tree design note r3, ENGINE's E3), read instruction by instruction: no SIMD (no v128 type or 0xFD opcode, relaxed
 // SIMD included: its fused multiply-adds would change bits), no threads (no 0xFE atomics, no shared memory), exactly
 // one memory, exported and not imported, and no start function, so that it instantiates on any page and computes
 // the same bits on every host.  The decoder knows the MVP, sign extension, saturating truncation, bulk memory,
