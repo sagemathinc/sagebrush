@@ -1673,19 +1673,25 @@ try {
   await click(".sb-files-toggle");
   check(await until(`${S}.hidden`), "on a phone, the corner toggle hides the file browser");
   await send("Emulation.clearDeviceMetricsOverride");
-  // Agents…, at the foot of the files on the notebook page: big, clear, and it opens the agents page (left as the page
-  // leaves for a board: the notebook saved first)
+  // The notebook sidebar has its own Agents section above Files. New chat is the large button there,
+  // replacing the file browser's hidden footer button. Like the switch, it must save before leaving.
   await ev(`localStorage.setItem("sagebrush-files-sidebar", "1")`);
   await go(base);
-  await until(`!!${W} && !${S}.hidden && !!document.querySelector("#wssidebar .fagents")`, 60000);
-  const ab = await ev(`(() => { const b = document.querySelector("#wssidebar .fagents"), r = b?.getBoundingClientRect(), s = ${S}.getBoundingClientRect(); return b && { text: b.textContent.trim(), w: Math.round(r.width), h: Math.round(r.height), fromBottom: Math.round(s.bottom - r.bottom), font: parseFloat(getComputedStyle(b).fontSize) }; })()`);
-  check(ab && ab.text === "Agents…" && ab.w >= 200 && ab.h >= 36 && ab.font >= 15 && ab.fromBottom < 120, "a big Agents… button at the foot of the files: " + JSON.stringify(ab));
+  const newChat = `document.querySelector("#wssidebar #side-agents .ws-new")`;
+  const ready = await until(`!!${W} && !${S}.hidden && !!${newChat}?.getClientRects().length`, 60000);
+  const ab = await ev(`(() => {
+    const b = ${newChat}, r = b?.getBoundingClientRect(), s = ${S}.getBoundingClientRect();
+    return b && { text: b.textContent.trim(), w: r.width, h: r.height, fromTop: r.top - s.top,
+      aboveFiles: r.bottom <= document.querySelector("#side-files").getBoundingClientRect().top,
+      font: parseFloat(getComputedStyle(b).fontSize), footer: !!document.querySelector("#wssidebar .fagents")?.getClientRects().length };
+  })()`);
+  check(ready && ab && ab.text === "＋ New chat" && ab.w >= 200 && ab.h >= 36 && ab.font >= 15 && ab.fromTop >= 0 && ab.fromTop < 120 && ab.aboveFiles && !ab.footer, "a big New chat button above Files, no duplicate at the foot: " + JSON.stringify(ab));
   await shot("agents-button");
   // (it leaves only once the notebook is saved, the way the page leaves for a board: a save the store refuses (answered
-  //  "not saved: ...", as the journal answers one) or fails keeps this page and the edit, for Agents… and the switch's
+  //  "not saved: ...", as the journal answers one) or fails keeps this page and the edit, for New chat and the switch's
   //  Agents alike; a save held keeps it waiting; the save made, it leaves, every edit kept)
   const typeCell = (word) => ev(`(() => { const ta = document.querySelector("#cells .cell textarea"); ta.focus(); ta.value += ${JSON.stringify(word)}; ta.dispatchEvent(new Event("input", { bubbles: true })); return 1; })()`);
-  const leaveBy = { "Agents…": `document.querySelector("#wssidebar .fagents").click()`, "the switch's Agents": `document.querySelector('#wssidebar .fh .sb-mode [data-mode="agents"]').click()` };
+  const leaveBy = { "New chat": `${newChat}.click()`, "the switch's Agents": `document.querySelector('#wssidebar .fh .sb-mode [data-mode="agents"]').click()` };
   await until(`!!sagebrush.notebook.store && !!document.querySelector("#cells .cell textarea")`, 60000);
   // (the page's own saves settled first, as it loaded: only the cases' saves are in flight below)
   await ev(`sagebrush.notebook.saved().then(() => 1, () => 1)`);
@@ -1723,11 +1729,14 @@ try {
   await ev(`(() => { const st = sagebrush.notebook.store; window.__release = null; st.save = (...a) => new Promise((ok, no) => { window.__release = () => window.__save.apply(st, a).then(ok, no); }); return 1; })()`);
   words.push(" # held");
   await typeCell(" # held");
-  await ev(leaveBy["Agents…"]);
+  await ev(leaveBy["New chat"]);
   await sleep(1500);
-  check(await ev(`location.pathname === "/" && typeof window.__release === "function"`), "Agents… with the save held: it waits, still on this page");
+  check(await ev(`location.pathname === "/" && typeof window.__release === "function"`), "New chat with the save held: it waits, still on this page");
   await ev(`(sagebrush.notebook.store.save = window.__save, window.__release(), 1)`);
-  check(await until(`location.pathname === "/agents/"`, 20000), "…the save made, it leaves for the agents page: " + (await ev(`location.pathname`)));
+  // The Agents page removes ?new with replaceState, so check the navigation that brought it there.
+  const arrived = await until(`location.pathname === "/agents/"`, 20000);
+  const destination = await ev(`performance.getEntriesByType("navigation")[0]?.name`);
+  check(arrived && destination === new URL("/agents/?new", base).href, "…the save made, it opens a new chat: " + destination);
   await go(base);
   await until(`!!document.querySelector("#cells .cell textarea")`, 60000);
   const keptText = await ev(`document.querySelector("#cells .cell textarea")?.value ?? ""`);
