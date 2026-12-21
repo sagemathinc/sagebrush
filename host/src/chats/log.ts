@@ -84,17 +84,31 @@ export class ConversationLog {
     this.last = this.chunks.at(-1)?.b ?? 0;
     const lf = join(dir, "live.jsonl");
     if (existsSync(lf)) {
-      // (a line cut short by a crash is dropped, and everything before it stands)
-      for (const l of readFileSync(lf, "utf8").split("\n")) {
-        if (!l.trim()) continue;
-        let e: LogEvent;
-        try { e = JSON.parse(l); } catch { break; }
-        if (Number.isSafeInteger(e?.seq) && e.seq > this.last) { this.live.push(e); this.last = e.seq; }
+      // (a line cut short by a crash is dropped, and everything before it stands; the file is cut back to its whole
+      //  lines at once, so the next event starts a line of its own and its number follows the last whole one)
+      const text = readFileSync(lf, "utf8");
+      let kept = 0;
+      for (let at = 0; at < text.length;) {
+        const nl = text.indexOf("\n", at);
+        if (nl < 0) break;
+        const l = text.slice(at, nl);
+        let e: LogEvent | null = null;
+        if (l.trim()) { try { e = JSON.parse(l); } catch { break; } }
+        if (e) {
+          if (!Number.isSafeInteger(e?.seq) || e.seq <= this.last || typeof e.method !== "string") break;
+          this.live.push(e); this.last = e.seq;
+        }
+        at = kept = nl + 1;
+      }
+      if (kept < text.length) {
+        writeFileSync(lf + ".part", text.slice(0, kept), { mode: 0o600 });
+        renameSync(lf + ".part", lf);
       }
     }
   }
 
-  saveMeta() { writeState(join(this.dir, "meta.json"), CHAT_META, this.meta); }
+  /** Write the meta (or `next`, which becomes the meta only once it's on disk). */
+  saveMeta(next: ChatMeta = this.meta) { writeState(join(this.dir, "meta.json"), CHAT_META, next); this.meta = next; }
 
   /** A new event: numbered, and on disk before anyone hears of it. */
   append(method: string, params: Record<string, unknown>): LogEvent {
@@ -122,18 +136,25 @@ export class ConversationLog {
     try { this.onChunk?.(file); } catch {}
   }
 
-  /** Events after `n`, in order, at most `max`. */
-  after(n: number, max = 2000): LogEvent[] {
+  /** Events after `n`, in order, at most `max` of them and about `maxBytes` of JSON (always at least one): the rest
+   *  is had by asking again after the last one given. */
+  after(n: number, max = 2000, maxBytes = Infinity): LogEvent[] {
     const out: LogEvent[] = [];
+    let bytes = 0;
+    const take = (e: LogEvent, size: number) => {
+      if (out.length && bytes + size > maxBytes) return false;
+      out.push(e); bytes += size;
+      return out.length < max;
+    };
     for (const c of this.chunks) {
       if (c.b <= n) continue;
       for (const l of readFileSync(c.file, "utf8").split("\n")) {
         if (!l.trim()) continue;
         const e: LogEvent = JSON.parse(l);
-        if (e.seq > n) { out.push(e); if (out.length >= max) return out; }
+        if (e.seq > n && !take(e, Buffer.byteLength(l))) return out;
       }
     }
-    for (const e of this.live) if (e.seq > n) { out.push(e); if (out.length >= max) return out; }
+    for (const e of this.live) if (e.seq > n && !take(e, Buffer.byteLength(JSON.stringify(e)))) return out;
     return out;
   }
 }
