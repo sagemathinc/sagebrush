@@ -34,6 +34,7 @@ import { markdownLines } from "./nb-check";
 import { cellsOfText, looksLikeJson, notebookFromText, NotebookTextError, notebookText, preservesOutputComments, roundTrips, sameCells } from "./nb-text";
 import { formatRead, PAGE_READ_MAX } from "./read-format";
 import { fromFile, toIpynb } from "../../notebook/ipynb.js";
+import { hasRawAttachments } from "../../workspace/notebook-form";
 
 type Katex = { renderToString(tex: string, o: Record<string, unknown>): string };
 
@@ -188,6 +189,9 @@ export function fileTools(d: FileToolsDeps = {}): Tools {
   const notebookBytes = (r: Resolved, ipynb: string, old: Uint8Array | null): Uint8Array => {
     if (r.loc.kind !== "browser") return enc.encode(ipynb);
     const next = fromFile(nameOf(r.path), ipynb);
+    if (r.loc.caps?.history && hasRawAttachments(next)) {
+      throw new EditError(`${r.shown}: TimeTravel cannot preserve raw cell attachments in the attributed history version. Nothing was written.`);
+    }
     let was: any = null;
     if (old) { try { const j = JSON.parse(asUtf8(old)); if (j && typeof j === "object" && Array.isArray(j.cells) && j.nbformat === undefined && !j.cells.some((c: any) => c && typeof c === "object" && "cell_type" in c)) was = j; } catch { was = null; } }
     return enc.encode(JSON.stringify(was ? keepPageFields(was, next) : next));
@@ -206,7 +210,10 @@ export function fileTools(d: FileToolsDeps = {}): Tools {
     let ipynb: string;
     try { ipynb = notebookFromText(nameOf(r.path), text, old ? ipynbOf(r, old) : null); }
     catch (e) { if (e instanceof NotebookTextError || e instanceof EditError) throw new EditError(`${r.shown}: ${e.message}. Nothing was written.`); throw e; }
-    try { return notebookBytes(r, ipynb, old); } catch (e) { throw new EditError(`${r.shown}: that isn't a notebook (${said(e)}): write it as Markdown with {code-cell} fences`); }
+    try { return notebookBytes(r, ipynb, old); } catch (e) {
+      if (e instanceof EditError) throw e;
+      throw new EditError(`${r.shown}: that isn't a notebook (${said(e)}): write it as Markdown with {code-cell} fences`);
+    }
   };
   /** A file's text as the agent reads and edits it (a notebook's Markdown form). */
   const asText = (r: Resolved, bytes: Uint8Array): string => {
