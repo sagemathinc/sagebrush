@@ -16,6 +16,22 @@ bessel_I(1, 1)
 True
 -0.565159103992485 -0.565159103992485
 0.135747669767038 -0.565159103992485 -0.56515910399248502720769602761
+argument 0.565159103992485 Real Double Field
+argument -0.565159103992485 Real Double Field
+argument 0.0 Real Double Field
+argument 2.5167162452886984 Real Double Field
+argument 0.565159103992485 Real Field with 53 bits of precision
+argument 0.56515910399248502720770 Real Field with 80 bits of precision
+order 0.0 Real Double Field
+order 0.565159103992485 Real Double Field
+order -0.565159103992485 Real Double Field
+order 1.59064 Real Field with 24 bits of precision
+rounding 0.014017937070436144
+Complex Double Field True
+Complex Double Field True
+Complex Field with 53 bits of precision True
+Complex Field with 80 bits of precision True
+<class 'complex'> True
 [1, x, 2*x^2 - 1, 4*x^3 - 3*x, 8*x^4 - 8*x^2 + 1]
 16*x^5 - 20*x^3 + 5*x
 [True, True, True, True, True, True]
@@ -28,10 +44,42 @@ Vector space of dimension 3 over Fraction Field of Univariate Polynomial Ring in
 True True
 True True
 False False
-(1, 2) (0, 0) () ()
-(1/2, t) True True True
-TypeError entries must be a list of length 2
-TypeError entries must be a list of length 2
+Vector space of dimension 2 over Fraction Field of Univariate Polynomial Ring in t over Rational Field Vector space of dimension 0 over Fraction Field of Univariate Polynomial Ring in t over Rational Field
+2 2 0 True
+False 3
+call True
+finite coefficients True
+empty True
+zero True
+zero vector True
+iterator True
+gen True
+gens True
+basis True
+basis matrix True
+gens dict True
+echelon basis True
+coordinates True
+coordinate vector True
+combination True
+span True
+subspace True
+submodule True
+membership True
+sample True
+random True
+explicit True
+sparse True
+sparse dictionary True
+row True
+inferred True
+left product True
+finite product True
+right product True
+empty product True
+quotient True
+dictionary True
+unrelated fields TypeError
 abs(-1) False sqrt(4)
 sin(0) add(2) sqrt(4)
 True True False

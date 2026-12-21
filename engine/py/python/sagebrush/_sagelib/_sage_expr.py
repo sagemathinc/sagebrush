@@ -6189,15 +6189,21 @@ def chebyshev_U(n, x):
 def bessel_I(n, x):
     """Modified Bessel function of the first kind, symbolic at exact arguments."""
     from _sage_real import RealNumberMP
-    k = _small_int(n)
+    from _sage_rdf import RDF, RealDoubleElement
+    double_order = isinstance(n, RealDoubleElement) and n.is_integer()
+    k = int(n) if double_order else _small_int(n)
     if k is None or not isinstance(x, (int, _Fraction, float, RealNumberMP)):
         raise NotImplementedError("bessel_I needs an integer order and a real number")
-    if x == 0 and not _inexact(x):
+    if x == 0 and not _inexact(x) and not double_order:
         from sage_all import Integer
         return Integer(int(k == 0))
     value = _one("fun", "bessel_I", _expr(k)._s, _expr(x)._s)
-    if _inexact(x):
-        return value.n(x.prec() if isinstance(x, RealNumberMP) else 53)
+    if _inexact(x) or double_order:
+        # Keep an exact argument through evaluation. Only round the result.
+        prec = x.prec() if isinstance(x, RealNumberMP) else 53
+        if isinstance(x, RealDoubleElement) or (double_order and prec >= 53):
+            return RDF(value.n(53))
+        return value.n(prec)
     return value
 
 

@@ -9,6 +9,22 @@ print((parent(a), parent(b)))
 print(Reals(100)(a) - 1/10)
 print(Reals(53) == RR)
 
+# Sage 10.10 checks the result. For operations outside Sagebrush's scope,
+# require a named refusal there, even if a fallback would look correct.
+try:
+    import sage_all
+    in_sagebrush = True
+except ImportError:
+    in_sagebrush = False
+
+def boundary(label, check, name="vectors over univariate fraction fields"):
+    try:
+        ok = check()
+    except NotImplementedError as exc:
+        print(label, in_sagebrush and name in str(exc))
+    else:
+        print(label, not in_sagebrush and ok)
+
 print(bessel_I(1,1))
 print(bessel_I(1,1).n(250))
 print(bessel_I(1,1).n())
@@ -20,6 +36,16 @@ print([(bessel_I(k,0), parent(bessel_I(k,0))) for k in (1,0,-2)])
 print(bessel_I(1,2).operator() == bessel_I)
 print(bessel_I(-1,-1).n(), bessel_I(-1,-1.0))
 print(bessel_I(-2,-1).n(), bessel_I(1,-1).n(), bessel_I(-1,-1).n(100))
+
+for z in (RDF(1), RDF(-1), RDF(0), RDF(2.5), RR(1), RealField(80)(1)):
+    y = bessel_I(1,z)
+    print("argument", y, parent(y))
+for z in (0, 1, RDF(-1), RealField(24)(2)):
+    y = bessel_I(RDF(1),z)
+    print("order", y, parent(y))
+print("rounding", bessel_I(RDF(2),1/3))
+for z in (CDF(1), CDF(1,2), CC(0,1), ComplexField(80)(1,2), complex(1,2)):
+    boundary(str(parent(z)), lambda: parent(bessel_I(1,z)) == parent(z), "bessel_I")
 
 x = polygen(QQ)
 print([chebyshev_T(n, x) for n in (0..4)])
@@ -43,13 +69,58 @@ Z = VectorSpace(K,0)
 print(V == VectorSpace(K,2), Z == VectorSpace(K,0))
 print(hash(V) == hash(VectorSpace(Frac(QQ['t']),2)), hash(Z) == hash(VectorSpace(K,0)))
 print(V == Z, V == VectorSpace(Frac(QQ['s']),2))
-print(V([1,2]), V.zero(), Z([]), Z.zero())
-print(V([1/2,K.gen()]), V([1,2]).parent() == V, parent(V.zero()[0]) == K, Z.zero().parent() == Z)
-for entries in ([1], [1,2,3]):
+print(V, Z)
+print(V.rank(), V.degree(), Z.dimension(), V.base_ring() == K)
+W = VectorSpace(Frac(GF(5)['t']),2)
+print(V == W, len({V, Z, W, VectorSpace(Frac(QQ['t']),2)}))
+t = K.gen()
+boundary("call", lambda: V([t,1]).parent() is V)
+boundary("finite coefficients", lambda: W([7,0])[0] == 2)
+boundary("empty", lambda: Z([]).parent() is Z)
+boundary("zero", lambda: not V.zero())
+boundary("zero vector", lambda: not V.zero_vector())
+boundary("iterator", lambda: iter(V) is not None)
+boundary("gen", lambda: V.gen(0).parent() is V)
+boundary("gens", lambda: len(V.gens()) == 2)
+boundary("basis", lambda: len(V.basis()) == 2)
+boundary("basis matrix", lambda: V.basis_matrix().base_ring() == K)
+boundary("gens dict", lambda: len(V.gens_dict()) == 2)
+boundary("echelon basis", lambda: len(V.echelonized_basis()) == 2)
+boundary("coordinates", lambda: V.coordinates([1,2]) == [1,2])
+boundary("coordinate vector", lambda: V.coordinate_vector([1,2]).base_ring() == K)
+boundary("combination", lambda: V.linear_combination_of_basis([1,2]).parent() is V)
+for method in ("span", "subspace", "submodule"):
+    boundary(method, lambda: getattr(V,method)([[1,2]]).dimension() == 1)
+boundary("membership", lambda: vector([1,2]) in V)
+boundary("sample", lambda: V.an_element().parent() is V)
+boundary("random", lambda: random_vector(K,2).parent() is V)
+boundary("explicit", lambda: vector(K,[1,2]).base_ring() == K)
+boundary("sparse", lambda: vector(K,[1,2],sparse=True).base_ring() == K)
+boundary("sparse dictionary", lambda: vector({0:t,1:1}).base_ring() == K)
+boundary("row", lambda: matrix([[t,1]]).row(0).base_ring() == K)
+boundary("inferred", lambda: vector([1,t]).base_ring() == K)
+boundary("left product", lambda: parent(t * vector(QQ,[1,2])) == V)
+boundary("finite product", lambda: parent(W.base_ring().gen() * vector(GF(5),[1,2])) == W)
+boundary("right product", lambda: (vector(QQ,[1,2]) * t).base_ring() == K)
+boundary("empty product", lambda: (vector(QQ,[]) * t).base_ring() == K)
+boundary("quotient", lambda: (vector(QQ,[1,2]) / t).base_ring() == K)
+
+def dictionary_rejected():
     try:
-        print(V(entries))
-    except TypeError as exc:
-        print(type(exc).__name__, str(exc))
+        V({0:t,1:1})
+    except TypeError:
+        return True
+    return False
+
+boundary("dictionary", dictionary_rejected)
+
+# No common field. This operation already has a coercion error.
+E = NumberField(x^2-2, 'a')
+F = NumberField(x^3-3, 'b')
+try:
+    print("unrelated fields", vector(E,[0,0]) / F['t'].gen())
+except (TypeError, NotImplementedError) as exc:
+    print("unrelated fields", type(exc).__name__)
 
 from sympy import Function, symbols
 n = symbols('n')

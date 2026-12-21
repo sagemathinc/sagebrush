@@ -120,7 +120,12 @@ class Vector(list):
 
     def __init__(self, entries=()):
         # (read boundedly: a Vector is built from any iterable)
-        list.__init__(self, _bounded_list(entries))
+        items = _bounded_list(entries)
+        # Inferred vectors (including matrix rows) would silently fall back to SR.
+        from _sage_frac import FractionFieldElement
+        if any(isinstance(x, FractionFieldElement) for x in items):
+            _fraction_field_vector()
+        list.__init__(self, items)
 
     def __eq__(self, o):
         """Equality through coercion, as Sage (_sage_ffmat._coerced_eq): a
@@ -207,6 +212,9 @@ class Vector(list):
 
     def _inexact_lift(self, other):
         """self over other's field when other is an inexact number and self is over ZZ or QQ."""
+        from _sage_frac import FractionFieldElement
+        if isinstance(other, FractionFieldElement):
+            _fraction_field_vector()
         F = _inexact_parent(other)
         if F is None or self.base_ring() not in (_sa().ZZ, _sa().QQ):
             return None
@@ -444,9 +452,6 @@ class Vector(list):
             return _AmbientZZ(len(self))
         if R is sa.QQ:
             return VectorSpace_QQ(len(self))
-        from _sage_frac import _FractionField
-        if isinstance(R, _FractionField):
-            return _FractionFieldSpace(R, len(self))
         return _AmbientOther(R, len(self))
 
     def degree(self):
@@ -3766,11 +3771,6 @@ class _AmbientOther:
     def __init__(self, R, n):
         self._R, self._n = R, n
 
-    def dimension(self):
-        return _sa().Integer(self._n)
-
-    rank = degree = dimension
-
     def __repr__(self):
         if repr(self._R) == "Symbolic Ring":
             return "Vector space of dimension %d over Symbolic Ring" % self._n
@@ -3787,7 +3787,18 @@ class _AmbientOther:
         return self._R
 
 
+def _fraction_field_vector(*args, **kwds):
+    raise NotImplementedError("vectors over univariate fraction fields are not available in sagebrush yet")
+
+
 class _FractionFieldSpace(_AmbientOther):
+    """Only the ambient space is supported, not its elements."""
+
+    def dimension(self):
+        return _sa().Integer(self._n)
+
+    rank = degree = dimension
+
     def __eq__(self, other):
         return (isinstance(other, _FractionFieldSpace)
                 and self._n == other._n and self._R == other._R)
@@ -3795,23 +3806,12 @@ class _FractionFieldSpace(_AmbientOther):
     def __hash__(self):
         return hash((self._R, self._n))
 
-    def __call__(self, entries=0):
-        _admit_plain_vector(self._n)
-        if isinstance(entries, int) and entries == 0:
-            v = Vector([self._R(0)] * self._n)
-        else:
-            try:
-                items = _bounded_list(entries, self._n)
-            except ValueError:
-                raise TypeError("entries must be a list of length %d" % self._n) from None
-            if len(items) != self._n:
-                raise TypeError("entries must be a list of length %d" % self._n)
-            v = Vector(self._R(t) for t in items)
-        v._ring = self._R
-        return v
-
-    def zero(self):
-        return self(0)
+    __call__ = __contains__ = __iter__ = _fraction_field_vector
+    zero = zero_vector = gen = gens = gens_dict = _fraction_field_vector
+    basis = basis_matrix = echelonized_basis = _fraction_field_vector
+    coordinates = coordinate_vector = linear_combination_of_basis = _fraction_field_vector
+    span = subspace = submodule = _fraction_field_vector
+    an_element = random_element = _fraction_field_vector
 
 
 def _poly_at(g, A):
@@ -4033,7 +4033,7 @@ def _matrix_data(entries, m, n, admit):
 
 
 
-def vector(*args):
+def vector(*args, **kwds):
     """vector([1, 2, 3]) or vector(QQ, [1/2, 1]).
 
     EXAMPLES::
@@ -4051,6 +4051,14 @@ def vector(*args):
         ...
         TypeError: unable to find a common ring for all elements
     """
+    from _sage_frac import _FractionField, FractionFieldElement
+    if args and isinstance(args[0], _FractionField):
+        _fraction_field_vector()
+    if len(args) == 1 and isinstance(args[0], dict):
+        if any(isinstance(x, FractionFieldElement) for x in args[0].values()):
+            _fraction_field_vector()
+    if kwds:
+        raise TypeError("vector() got an unexpected keyword argument %r" % next(iter(kwds)))
     import _sage_ffmat
     if len(args) == 2 and _sage_ffmat._is_ff(args[0]):
         return _sage_ffmat.vector(args[0], args[1])

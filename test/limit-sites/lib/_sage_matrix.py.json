@@ -363,6 +363,11 @@
   "owner": "matrices (constructor allocation)",
   "reason": "row-reading helpers' limit parameters, docstrings and a machine-size check, not caps"
  },
+ "lib/_sage_matrix.py :: _fraction_field_vector :: raise NotImplementedError(\"vectors over univariate fraction fields are not available in sagebrush yet\") #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "Only the ambient space over a univariate fraction field is supported."
+ },
  "lib/_sage_matrix.py :: _matrix_data :: entries = _bounded_list(chain((first,), items), limit) #0": {
   "class": "none",
   "owner": "matrices (constructor allocation)",

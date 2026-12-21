@@ -396,6 +396,11 @@ class FractionFieldElement:
         return (-self) + o
 
     def __mul__(self, o):
+        # Don't read a vector as polynomial coefficients. Leave unrelated
+        # fields to the usual coercion checks below.
+        from _sage_matrix import Vector, _is_ffvector, _fraction_field_vector
+        if isinstance(o, Vector) or (_is_ffvector(o) and o.base_ring() is self._num.base_ring()):
+            _fraction_field_vector()
         self, o = _pair(self, o, "*")
         if o is None:
             return NotImplemented
