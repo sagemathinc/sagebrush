@@ -8,6 +8,7 @@ import type { ToolTable } from "./table.ts";
 export function registerMessageTools(t: ToolTable, msgs: Messages) {
   t.register({
     name: "list_agents",
+    uses: ["messages"],
     description: "The person's other agents on this host you may write to (they share a tag with you), by handle. You need a handle of your own to send; the person gives it.",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
     handler: (chat) => {
@@ -20,6 +21,7 @@ export function registerMessageTools(t: ToolTable, msgs: Messages) {
   });
   t.register({
     name: "send_message",
+    uses: ["messages"],
     description: "Send a message to another of the person's agents, by its handle (list_agents shows who). It arrives in that agent's conversation as yours. Say what you need plainly; don't send the same message again and again. Never send a secret.",
     inputSchema: {
       type: "object",
