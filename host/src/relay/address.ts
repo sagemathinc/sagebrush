@@ -7,14 +7,25 @@
 
 /** A relay's base URL: ws: or wss: (http: and https: are taken as ws: and wss:), the host in lower case, no default
  *  port, and its path without a trailing slash (none for a relay at the root). Throws for anything else: another
- *  scheme, credentials, a query or a fragment, or a path that isn't plain segments. */
+ *  scheme, credentials, a query or a fragment (any `?` or `#` at all, even with nothing after it), or a path that isn't
+ *  plain segments. The path is checked as written, before the URL parser sees it, and refused rather than normalised:
+ *  no `.` or `..` segment, no percent-encoding (so no `%2e`), no backslash, no empty segment, no whitespace or control
+ *  character anywhere. So the base a pairing link carries is exactly the one the host dials, and no spelling of it can
+ *  resolve to another path on the relay's origin. */
 export function relayBase(url: string): string {
+  if (/[?#\\\x00-\x20\x7f]/.test(url)) throw new Error("a relay URL has no query, fragment, backslash, space or control character");
+  const raw = /^[A-Za-z][A-Za-z0-9+.-]*:\/\/[^/]*(\/.*)?$/s.exec(url);
+  if (!raw) throw new Error("a relay URL is scheme://host[:port][/path]");
+  const written = (raw[1] ?? "").replace(/\/+$/, "");
+  if (written && !written.slice(1).split("/").every((seg) => /^[A-Za-z0-9._~-]+$/.test(seg) && seg !== "." && seg !== ".."))
+    throw new Error(`a relay URL's path is plain segments (no ".", "..", empty or percent-encoded segment), not ${raw[1]}`);
   const u = new URL(url);
   const scheme = ({ "ws:": "ws:", "http:": "ws:", "wss:": "wss:", "https:": "wss:" } as Record<string, string>)[u.protocol];
   if (!scheme) throw new Error(`a relay URL is ws:, wss:, http: or https:, not ${u.protocol}`);
   if (u.username || u.password || u.search || u.hash) throw new Error("a relay URL has no credentials, query or fragment");
+  // (the parser kept the path exactly as written: nothing was resolved or re-encoded)
   const path = u.pathname.replace(/\/+$/, "");
-  if (path && !/^(\/[A-Za-z0-9._~-]+)+$/.test(path)) throw new Error(`a relay URL's path is plain segments, not ${u.pathname}`);
+  if (path !== written) throw new Error(`a relay URL's path is plain segments, not ${u.pathname}`);
   const port = u.port && !((scheme === "ws:" && u.port === "80") || (scheme === "wss:" && u.port === "443")) ? `:${u.port}` : "";
   return `${scheme}//${u.hostname.toLowerCase()}${port}${path}`;
 }

@@ -42,6 +42,7 @@ try {
   ok(JSON.stringify(relayOriginsFrom("wss://relay.example, wss://relay2.example:8443")) === '["wss://relay.example","wss://relay2.example:8443"]', "RL-1: the build's relay list: exact wss: origins");
   const bad = (v) => { try { relayOriginsFrom(v); return false; } catch { return true; } };
   ok(bad("wss://*.example") && bad("https://relay.example") && bad("ws://relay.example") && bad("wss://relay.example/path") && bad("relay.example"), "RL-2: a wildcard, a non-wss: scheme, a path or a bare name is refused");
+  ok(["wss://relay.example?", "wss://relay.example#", "wss://relay.example/?", "wss://relay.example/%2e%2e", "wss://relay.example/.."].every(bad), "RL-2b: an empty query or fragment delimiter, or a dot segment, is refused too (the list is exact origins)");
   const a = agentsPagePolicy([], ["wss://relay.example"]);
   ok(c(a) === `${c(machinePagePolicy([], "'none'"))} wss://relay.example` && a.replace(/connect-src [^;]*/, "") === machinePagePolicy([], "'none'").replace(/connect-src [^;]*/, ""), "RL-3: /agents/*'s policy is the machine pages' plus exactly the relays' origins, everything else the same", a);
   ok(agentsPagePolicy([], []) === machinePagePolicy([], "'none'"), "RL-4: with no relay named, nothing is added");

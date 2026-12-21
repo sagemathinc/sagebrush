@@ -104,6 +104,24 @@ relay.stop(true);
     "a relay's base URL: ws or wss, lower case, no default port, its path kept without a trailing slash");
   const refused = ["ftp://r.example/relay", "wss://u:p@r.example/relay", "wss://r.example/relay?x=1", "wss://r.example/relay#x", "wss://r.example/a%20b"].filter((u) => { try { relayBase(u); return true; } catch { return false; } });
   ok(refused.length === 0, "a base URL with another scheme, credentials, a query, a fragment or an encoded path: refused", refused);
+  // (Codex #21808 r1: refused as written, never normalised; each of these the URL parser would quietly turn into another
+  //  base on the same origin, or accept with an empty query or fragment)
+  const R = "wss://r.example";
+  const tricky = {
+    "an encoded .. segment (%2e%2e)": `${R}/relay/%2e%2e`, "an encoded .. segment (%2E%2E)": `${R}/relay/%2E%2E`,
+    "a mixed .. segment (%2e.)": `${R}/relay/%2e.`, "a mixed .. segment (.%2E)": `${R}/relay/.%2E`,
+    "an encoded . segment (%2E) with a child": `${R}/relay/%2E/child`, "an encoded . segment (%2e) at the end": `${R}/relay/%2e`,
+    "an empty query (?)": `${R}/relay?`, "an empty fragment (#)": `${R}/relay#`, "an empty query after a slash": `${R}/relay/?`,
+    "an empty query on a bare origin": `${R}?`, "an empty fragment on a bare origin": `${R}#`,
+    "a plain .. segment": `${R}/relay/..`, "a plain . segment": `${R}/relay/.`, "a plain . segment with a child": `${R}/relay/./child`,
+    "a .. segment before the path": `${R}/a/../relay`, "an empty segment": `${R}//relay`, "a backslash": `${R}/relay\\v1`,
+    "a tab inside the path": `${R}/re\tlay`, "a leading space": ` ${R}/relay`, "no // after the scheme": "wss:r.example/relay",
+  };
+  const through = Object.entries(tricky).filter(([, u]) => { try { relayBase(u); return true; } catch { return false; } }).map(([w, u]) => `${w}: ${u} -> ${relayBase(u)}`);
+  ok(through.length === 0, `relayBase refuses, never normalises: ${Object.keys(tricky).join("; ")}`, through);
+  const linked = Object.entries(tricky).filter(([, u]) => { try { relayForLink(u); return true; } catch { return false; } }).map(([w]) => w);
+  ok(linked.length === 0, "…and so no pairing link names any of them", linked);
+  ok(relayBase(`${R}/a.b/c~d_e-f/...`) === `${R}/a.b/c~d_e-f/...` && relayBase(`${R}/relay//`) === `${R}/relay`, "plain segments with dots inside them are kept; trailing slashes only are dropped");
   ok(relayUrl("wss://dev.example/relay", "/v1/connect?host=abc") === "wss://dev.example/relay/v1/connect?host=abc" && relayUrl("wss://dev.example/relay/", "/v1/host") === "wss://dev.example/relay/v1/host" && relayUrl("wss://r.example", "/v1/accept?pipe=P") === "wss://r.example/v1/accept?pipe=P",
     "joining a route onto a base: the base's path kept (/relay + /v1/connect = /relay/v1/connect), and onto a bare origin");
   ok(relayForLink("https://dev.example/relay") === "wss://dev.example/relay" && relayForLink("wss://r.example") === "wss://r.example", "a pairing link names the relay's base URL, path and all, not its bare origin");
