@@ -9,17 +9,12 @@
 // before the page's own.
 // Serve web/dist first (python3 web/serve.py 8765), then
 //   node web/page/test-sync-owner-start.mjs
-import { spawn } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { devtoolsPort } from "../test-port.mjs";
+import { devtoolsPort, launchChrome } from "../test-port.mjs";
 
 const base = process.env.SB_URL ?? "http://127.0.0.1:8765/";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const J = JSON.stringify;
-const profile = mkdtempSync(join(tmpdir(), "sb-owner-start-"));
-const chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sandbox", "--remote-debugging-port=0", "--window-size=1280,860", `--user-data-dir=${profile}`, "about:blank"], { stdio: "ignore" });
+const { profile, close } = launchChrome("sb-owner-start-", ["--headless", "--no-sandbox", "--remote-debugging-port=0", "--window-size=1280,860", "about:blank"]);
 const port = await devtoolsPort(profile);
 const fails = [];
 let checks = 0;
@@ -94,9 +89,7 @@ try {
 } catch (e) {
   check(false, "the test ran to its end", { error: String(e?.stack ?? e).slice(0, 400) });
 } finally {
-  chrome.kill();
-  await sleep(300);
-  try { rmSync(profile, { recursive: true, force: true }); } catch {}
+  await close();
 }
 console.log(`\n${checks - fails.length}/${checks} checks passed`);
 if (fails.length) { console.log("FAILED:\n  " + fails.join("\n  ")); process.exit(1); }

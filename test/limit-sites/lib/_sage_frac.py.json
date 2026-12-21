@@ -9,6 +9,51 @@
   "owner": "number theory",
   "reason": "A unit leading coefficient is an algebraic requirement for reduction over ZZ."
  },
+ "lib/_sage_frac.py :: _divisible_mod :: S.charge(budget, w * (len(a) + len(b)) * (n.bit_length() + 2 * len(a) + 3), refuse) #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "ff.work"
+   }
+  },
+  "owner": "finite fields + configuration",
+  "reason": "Charge composite-modulus polynomial membership to the finite field work allowance."
+ },
+ "lib/_sage_frac.py :: _divisible_mod :: S.charge(budget, w * (len(f._c) + len(g._c)) * (n.bit_length() + 2), refuse) #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "ff.work"
+   }
+  },
+  "owner": "finite fields + configuration",
+  "reason": "Charge composite-modulus polynomial membership to the finite field work allowance."
+ },
+ "lib/_sage_frac.py :: _divisible_mod :: budget = [S.WORK] #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "ff.work"
+   }
+  },
+  "owner": "finite fields + configuration",
+  "reason": "Charge composite-modulus polynomial membership to the finite field work allowance."
+ },
+ "lib/_sage_frac.py :: _divisible_mod :: refuse = lambda: NotImplementedError(\"ideal membership over Zmod(%d) is not supported yet (work)\" % n) #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "ff.work"
+   }
+  },
+  "owner": "finite fields + configuration",
+  "reason": "Charge composite-modulus polynomial membership to the finite field work allowance."
+ },
+ "lib/_sage_frac.py :: _quotient :: raise NotImplementedError(\"quotients by several generators over a nonfield are not available in sagebrush\") #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "General quotient ideals over nonfields have no univariate modulus."
+ },
  "lib/_sage_frac.py :: _zmod_ideal_eq :: Every step is charged to one ff.work budget (_sage_ffsub.WORK, the #0": {
   "class": "3",
   "owner": "finite fields + configuration",

@@ -205,7 +205,7 @@ const next = () => {
   }
   say("SETUP " + i); say("ENTER " + i + " 0.1");
   setTimeout(() => {
-    // (grader's P2: with a worker, the fake says its own thread count before each DONE, on a line the harness's
+    // (the test review's P2: with a worker, the fake says its own thread count before each DONE, on a line the harness's
     // marker parser ignores but keeps in the session's tail, so a missed drop shows whether it happened or the
     // sampler missed it)
     const own = () => { try { return (fs.readFileSync("/proc/self/status", "utf8").match(/^Threads:\\s+(\\d+)/m) ?? [])[1] ?? "?"; } catch { return "?"; } };

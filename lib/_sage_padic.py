@@ -451,7 +451,7 @@ class pAdicGeneric_:
             import _sage_series
             return _sage_series._series_ring_from_list(self, names)
         import _sage_poly
-        ns = _sage_poly.ring_names(names)
+        ns = _sage_poly.ring_names(names.strip() if isinstance(names, str) else names)
         if len(ns) != 1:
             # (Sage: a multivariate polynomial ring, Qp(5)['x,y'] or [('x', 'y')])
             raise NotImplementedError("multivariate polynomial rings over p-adic rings are not available in sagebrush yet")
