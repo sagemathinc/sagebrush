@@ -4,8 +4,9 @@
 // the same turn, in the order they were sent. Its settings are -c overrides: the person's own config
 // (~/.codex/config.toml, or an account's CODEX_HOME) is never written. Codex's account/rateLimits/updated feeds the
 // same subscription pool as Claude's. A conversation's turns run one at a time (one asked for while another runs waits
-// for it); a thread Codex can't resume for a passing reason (a busy database) stays the conversation's, and the turn
-// says why; only a thread Codex no longer has is replaced.
+// for it; one that ends while waiting passes its wait on; an interrupted one holds the next until Codex answers the
+// interrupt); a thread Codex can't resume for any other reason (a busy database, a provider or folder not found) stays
+// the conversation's, and the turn says why; only a thread Codex says it no longer has is replaced.
 import { spawn, type Subprocess } from "bun";
 import { copyFileSync, existsSync, mkdirSync, readdirSync, statSync } from "node:fs";
 import { homedir } from "node:os";
@@ -14,8 +15,11 @@ import { agentEnv, tailOf, toolBody, type Account, type Emit, type Turn } from "
 import { toolOutcome, toolWords } from "./tools.ts";
 
 export const THREAD_RE = /^[0-9A-Za-z][0-9A-Za-z_-]{0,127}$/;
-// (what Codex says of a thread it doesn't have: only then is a new one started for the conversation)
-const NO_THREAD_RE = /not found|no such thread|unknown thread|does not exist|no rollout/i;
+// (what Codex says of a THREAD it doesn't have: only then is a new one started for the conversation; anything else not
+//  found (a model provider, the working folder) keeps the thread, and the turn says why)
+export const NO_THREAD_RE = /\b(thread|rollout|conversation|session)\b[^.\n]{0,40}\b(not found|does not exist|doesn't exist|missing)\b|\bno (such )?(thread|rollout)\b|\bunknown (thread|conversation)\b|\bno rollout found\b/i;
+/** How long an interrupted turn's process gets to answer turn/interrupt before it's ended (the next turn waits for it). */
+const INTERRUPT_MS = 5_000;
 /** Whether an error Codex reports is its subscription's limit: its structured kind first, then its words. */
 export function isLimitError(err: any): boolean {
   if (!err) return false;
@@ -30,6 +34,8 @@ type Hooks = { onNote(m: Msg): void; end(outcome: string, message?: string): voi
 type Proc = {
   p: Subprocess<"pipe", "pipe", "pipe">; account: Account; dead: boolean; stale: boolean; wait: Map<number, (m: Msg) => void>;
   turn: Hooks | null; thread: string | null; errTail: string; ready?: Promise<void>;
+  /** turns starting on it (between ensure() and taking it): a drop then lets them finish, as one running does */
+  claims: number;
   req(method: string, params: unknown): Promise<Msg>; note(method: string, params?: unknown): void;
 };
 
@@ -74,20 +80,28 @@ export class CodexDriver {
   private procs = new Map<string, Proc>();
   /** every process still running, the conversation's current one or one dropped mid-turn */
   private all = new Set<Proc>();
-  /** each conversation's last turn, done or not: the next one waits for it */
-  private last = new Map<string, Promise<unknown>>();
+  /** each conversation's place in line: resolved when the last turn asked for is done with its process (an interrupted
+   *  one once Codex has answered the interrupt; one that ended while still waiting passes on its own wait) */
+  private last = new Map<string, Promise<void>>();
   private waiting = new Set<() => void>();
   private stopped = false;
   constructor(private o: CodexOptions) {}
 
   running(chat: string) { return this.procs.has(chat); }
-  private kill(me: Proc) { me.dead = true; this.all.delete(me); try { me.p.kill(9); } catch {} }
+  /** The process ends; a turn still on it ends too (never one left waiting on a process that's gone). */
+  private kill(me: Proc) {
+    me.dead = true; this.all.delete(me);
+    const h = me.turn; me.turn = null;
+    try { me.p.kill(9); } catch {}
+    h?.end("error", "Codex stopped.");
+  }
 
+  /** The conversation's process ends (Clear, a switch): now if idle, else when its turn (running or starting) ends. */
   drop(chat: string) {
     const me = this.procs.get(chat);
     if (!me) return;
     this.procs.delete(chat);
-    if (me.turn) me.stale = true; else this.kill(me);
+    if (me.turn || me.claims > 0) me.stale = true; else this.kill(me);
   }
   /** Every process ends now, a dropped one finishing its turn too, and every turn running or waiting ends interrupted
    *  (the host is stopping): nothing is delivered after. */
@@ -101,7 +115,11 @@ export class CodexDriver {
 
   private async ensure(chat: string, account: Account): Promise<Proc> {
     const have = this.procs.get(chat);
-    if (have && !have.dead && have.account.id === account.id) { await have.ready; return have; }
+    if (have && !have.dead && have.account.id === account.id) {
+      have.claims++;
+      try { await have.ready; } catch (e) { have.claims--; throw e; }
+      return have;
+    }
     if (have) this.drop(chat);
     const home = codexHome(account), cwd = this.o.cwd;
     mkdirSync(home, { recursive: true });
@@ -122,7 +140,7 @@ export class CodexDriver {
     let n = 0;
     const send = (m: unknown) => { p.stdin.write(JSON.stringify(m) + "\n"); p.stdin.flush(); };
     const me: Proc = {
-      p, account, dead: false, stale: false, wait: new Map(), turn: null, thread: null, errTail: "",
+      p, account, dead: false, stale: false, wait: new Map(), turn: null, thread: null, errTail: "", claims: 1,
       req: (method, params) => new Promise((resolve) => {
         if (me.dead) return resolve({ error: { message: "Codex stopped." } });
         const rid = ++n;
@@ -199,6 +217,11 @@ export class CodexDriver {
     const done = new Promise<string>((r) => (finishP = r));
     const calls = new Map<string, { at: number; tool: string; on: string; input: string }>();
     const st = { ended: false, limited: false, began: false };
+    let freeSlot!: () => void;
+    const slot = new Promise<void>((r) => (freeSlot = r));
+    const before = this.last.get(chat);
+    // (what the next turn waits for besides this one's end: Codex's answer to its interrupt)
+    let hold: Promise<unknown> | null = null;
     let mine: Proc | null = null, codexTurn: string | null = null, lastError: string | null = null, early: Msg[] = [], steering = 0, ended: { status: string; err?: string; limit?: boolean } | null = null;
     // (steers Codex refused, by the order they were sent, run next as one message)
     const followUps: { n: number; text: string }[] = [];
@@ -209,6 +232,9 @@ export class CodexDriver {
     const end = (outcome: string, message?: string) => {
       if (st.ended) return;
       st.ended = true;
+      if (!st.began && before) void before.then(freeSlot, freeSlot);
+      else if (hold) void hold.then(freeSlot, freeSlot);
+      else freeSlot();
       // (Codex's record of the thread, kept with the conversation, before the turn ends: always this turn's own process
       //  (its account's CODEX_HOME); a failure to keep it is said, never a hang)
       const me = mine;
@@ -245,7 +271,7 @@ export class CodexDriver {
     const letGo = () => {
       const me = mine;
       if (me?.turn === hooks) me.turn = null;
-      if (me?.stale && !me.turn) this.kill(me);
+      if (me?.stale && !me.turn && !me.claims) this.kill(me);
     };
     const finish = (status: string, err?: string, limit = false) => {
       if (st.ended) return;
@@ -326,15 +352,18 @@ export class CodexDriver {
       emit({ type: "turn_started" });
       try {
         const me = await this.ensure(chat, account);
-        if (st.ended) return;
+        me.claims--;
+        if (st.ended || this.stopped || me.dead) {
+          if (me.stale && !me.turn && !me.claims) this.kill(me);
+          return end(this.stopped ? "interrupted" : "error", "Codex stopped.");
+        }
         mine = me;
         me.turn = hooks;
         await start(prompt);
-      } catch (e: any) { end("error", `Couldn't start Codex: ${e?.message ?? e}`); }
+      } catch (e: any) { end(this.stopped ? "interrupted" : "error", `Couldn't start Codex: ${e?.message ?? e}`); }
     };
-    const before = this.last.get(chat);
-    this.last.set(chat, done);
-    void done.then(() => { if (this.last.get(chat) === done) this.last.delete(chat); });
+    this.last.set(chat, slot);
+    void slot.then(() => { if (this.last.get(chat) === slot) this.last.delete(chat); });
     if (before) { this.waiting.add(stopWaiting); void before.then(begin, begin); } else void begin();
     const self = this;
     return {
@@ -347,8 +376,13 @@ export class CodexDriver {
         const me = mine;
         if (me && me.turn === hooks) {
           me.turn = null;
-          if (codexTurn && !me.stale && !me.dead) void me.req("turn/interrupt", { threadId: me.thread, turnId: codexTurn }).then((r) => { if (r.error) { if (self.procs.get(chat) === me) self.procs.delete(chat); self.kill(me); } });
-          else { if (self.procs.get(chat) === me) self.procs.delete(chat); self.kill(me); }
+          const endIt = () => { if (self.procs.get(chat) === me) self.procs.delete(chat); if (!me.dead) self.kill(me); };
+          // (the next turn waits for Codex's answer: a refusal, or none in time, ends this process (it may still be
+          //  running this turn); either way the next turn starts on its own, never beside this one)
+          if (codexTurn && !me.stale && !me.dead) {
+            hold = Promise.race([me.req("turn/interrupt", { threadId: me.thread, turnId: codexTurn }), Bun.sleep(INTERRUPT_MS).then(() => ({ error: { message: "no answer" } }))])
+              .then((r: Msg) => { if (r.error && !me.turn && !me.claims) endIt(); });
+          } else endIt();
         }
         end("interrupted");
       },

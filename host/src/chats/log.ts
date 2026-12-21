@@ -5,8 +5,8 @@
 //   live.jsonl            the events since the last closed chunk, one JSON object per line, appended
 //   chunks/<a>-<b>.jsonl  closed chunks of events a..b, never changed again (Cloud keeps them as they close)
 // An event is {seq, t, method, params}: "chat.message" (a message, the person's or an agent's), "chat.receipt" (what
-// became of a message: delivered into a running turn, or queued for the next one) or "turn.event" (a turn's event, as
-// the drivers emit them). The line format's version is meta's `log`; a log newer than this host reads is refused.
+// became of a message: delivered into a running turn, queued for the next one, or dropped by an interrupt) or
+// "turn.event" (a turn's event, as the drivers emit them, with the agent that ran it). The line format's version is meta's `log`; a log newer than this host reads is refused.
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { readState, writeState, type StateFormat } from "../state-file.ts";

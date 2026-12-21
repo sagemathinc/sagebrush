@@ -20,9 +20,13 @@ Every agent on the host gets the host's own tools over MCP, next to its program'
      - a Host header that isn't the loopback address (as a web page would send): 421;
      - a body over 1 MiB.
 3. **The tool table** (`table.ts`) runs the tool for that conversation.
-   - An unknown tool, or arguments that aren't an object, get an error the agent reads.
-   - A handler's failure becomes one line to the agent, with the whole of it in the host's log.
-   - Results are capped at 64,000 characters.
+   - An unknown tool, arguments that aren't an object (`null` included; none at all is `{}`), or arguments that don't
+     fit the tool's schema (a required one missing, one it doesn't list where `additionalProperties` is false, one of
+     the wrong type) get an error the agent reads.
+   - A handler's failure becomes one line to the agent, with the whole of it in the host's log, whatever was thrown.
+   - Results are at most 64,000 characters, the note that a result was cut included.
+4. **The MCP server** (`server.ts`) speaks MCP 2025-06-18, 2025-03-26 and 2024-11-05: a client asking for another
+   version is answered with the newest. A message that isn't a JSON-RPC 2.0 request gets -32600.
 
 ## How each program is told (`agent-config.ts`)
 
