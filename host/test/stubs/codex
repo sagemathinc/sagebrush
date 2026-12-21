@@ -10,7 +10,8 @@
 //   "remember <word>"  the thread keeps the word (in its rollout); "what fruit" answers "…: <the last word kept>",
 //              or "unknown" for a thread that doesn't have it (a resumed thread reads its rollout)
 //   otherwise  a reply quoting the text
-// STUB_RESUME_ERR: thread/resume fails with that message (-32603). STUB_STEER_HOLD=1: steers are answered only after
+// STUB_RESUME_ERR: thread/resume fails with that message (-32603). STUB_STRICT_RESUME=1: resuming a thread with no
+// rollout under $CODEX_HOME fails, as Codex does. STUB_INIT_DELAY_MS: initialize is answered after that long. STUB_STEER_HOLD=1: steers are answered only after
 // the turn ends, refused, the last one first. STUB_INTERRUPT_REFUSE_MS: turn/interrupt is refused ("no active turn")
 // after that long, and the turn goes on.
 // Every turn reports token use and the rate limits (42% of the 5-hour window used), and writes the thread's rollout
@@ -34,9 +35,12 @@ let thread = null, turnN = 0;
 //  thread resumed from its rollout remembers, and a new one doesn't)
 let history = [];
 const turns = new Map();
-function readHistory(id) {
+function rolloutFile(id) {
   const walk = (dir) => { let out = null; try { for (const e of readdirSync(dir, { withFileTypes: true })) { const f = join(dir, e.name); if (e.isDirectory()) out = walk(f) ?? out; else if (e.name.endsWith(`${id}.jsonl`)) out = f; } } catch {} return out; };
-  const f = process.env.CODEX_HOME ? walk(join(process.env.CODEX_HOME, "sessions")) : null;
+  return process.env.CODEX_HOME ? walk(join(process.env.CODEX_HOME, "sessions")) : null;
+}
+function readHistory(id) {
+  const f = rolloutFile(id);
   try { const h = f ? JSON.parse(readFileSync(f, "utf8").trim().split("\n").at(-1)).history : null; return Array.isArray(h) ? h : []; } catch { return []; }
 }
 function rollout() {
@@ -91,10 +95,11 @@ for await (const chunk of process.stdin) {
     if (m.method) log({ method: m.method, params: m.params });
     if (m.id === undefined) continue;
     const p = m.params ?? {};
-    if (m.method === "initialize") send({ id: m.id, result: { userAgent: "stub" } });
+    if (m.method === "initialize") { const ms = Number(process.env.STUB_INIT_DELAY_MS ?? 0); if (ms > 0) await sleep(ms); send({ id: m.id, result: { userAgent: "stub" } }); }
     else if (m.method === "thread/start") { thread = `th${process.pid}x${Date.now()}`; send({ id: m.id, result: { thread: { id: thread } } }); }
     else if (m.method === "thread/resume") {
       if (process.env.STUB_NO_RESUME === "1") send({ id: m.id, error: { code: -32000, message: "no such thread" } });
+      else if (process.env.STUB_STRICT_RESUME === "1" && !rolloutFile(p.threadId)) send({ id: m.id, error: { code: -32600, message: `no rollout found for thread id ${p.threadId}` } });
       else if (process.env.STUB_RESUME_ERR) send({ id: m.id, error: { code: -32603, message: process.env.STUB_RESUME_ERR } });
       else { thread = p.threadId; history = readHistory(thread); send({ id: m.id, result: { thread: { id: thread } } }); }
     } else if (m.method === "turn/start") {
