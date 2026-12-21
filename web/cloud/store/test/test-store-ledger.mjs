@@ -115,6 +115,16 @@ try {
     ok(r.status === 403 && codeOf(r) === "QuotaExceeded", "(a) …so a 400-byte write is refused (700 on their way + 400 > 1000)", [r.status, r.text.slice(0, 200)]);
     const r2 = await s3(v, rw, "PUT", "repo/data/aa/fits", { body: "f".repeat(300), headers: { "if-none-match": "*" } });
     ok(r2.status === 200, "(a) …and a 300-byte one fits", r2.status);
+    // (a store-key rotation, and a new epoch, keep the outstanding bytes)
+    await mf.dispose();
+    await start({ STORE_KEY: randomBytes(32).toString("base64url"), STORE_KEY_ID: "2", STORE_KEY_PREV: STORE_KEY, STORE_KEY_PREV_ID: "1" });
+    let st2 = await (await ledgerOf(v.volume)).state();
+    ok(st2.outstanding === 700, "(a) after a store-key rotation (and a restart), the open 700 bytes still count", st2);
+    await admin("/v1/epoch", { volume: v.volume });
+    st2 = await (await ledgerOf(v.volume)).state();
+    ok(st2.outstanding === 700 && st2.epoch === 1, "(a) …and after a new epoch (a revocation) too", st2);
+    await mf.dispose();
+    await start();
   }
   {
     const v = await volume(), rw = await mint(v, "rw"), pr = await mint(v, "prune");
@@ -127,6 +137,11 @@ try {
     ok(r.status === 403 && codeOf(r) === "AccessDenied", "(a) a token from epoch 0 writes nothing now", [r.status, r.text.slice(0, 200)]);
     r = await s3(v, pr, "DELETE", "repo/data/aa/x");
     ok(r.status === 403, "(a) …nor deletes", r.status);
+    {
+      const xml = `<Delete><Object><Key>vols/${v.volume}/repo/data/aa/x</Key></Object></Delete>`;
+      const d = await call(...signRequest(pr, "POST", `${B}/s3/sb/?delete`, { body: xml }));
+      ok(d.status === 403 || /<Error><Key>[^<]*<\/Key><Code>AccessDenied/.test(d.text), "(a) …nor through DeleteObjects", [d.status, d.text.slice(0, 200)]);
+    }
     const rw1 = await mint(v, "rw");
     ok(claimsOf(rw1).n === 1, "(a) a token minted now carries epoch 1", claimsOf(rw1));
     r = await s3(v, rw1, "PUT", "repo/data/aa/y", { body: "y", headers: { "if-none-match": "*" } });

@@ -53,7 +53,6 @@ const e = process.env;
 const backend = new DiskBackend(data);
 // (each volume's ledger, in <data>/ledger/; open reservations past their grace are settled every minute)
 const ledgers = new FileLedgers(data);
-const GRACE_MS = 10 * 60_000;
 setInterval(() => {
   ledgers.reconcileAll(async (bucket, key) => {
     try {
@@ -62,7 +61,7 @@ setInterval(() => {
     } catch {
       return "error";
     }
-  }, GRACE_MS).catch(() => {});
+  }).catch(() => {});
 }, 60_000).unref();
 const env: Env = {
   STORE_KEY: b64uEncode(keyFile(resolve(str("key-file")!))),

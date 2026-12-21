@@ -1,93 +1,83 @@
-// Volume ledgers under Bun (ledger.ts's LedgerCore): one per (bucket, volume), each call serialized in this process,
-// its state kept in <root>/ledger/<bucket>/<volume>.json, written whole (a temporary file, synced, then renamed) before
-// the call answers. One server per data directory, as for the disk backend. Without a root, in memory only (tests).
+// Volume ledgers under Bun (ledger.ts's LedgerCore), in one SQLite database: <root>/ledger.sqlite (WAL, synchronous
+// FULL), or in memory with no root (tests). Each call runs alone, in its own transaction: a call that fails changes
+// nothing. One server per data directory, as for the disk backend.
 
-import { mkdir, open, readFile, rename } from "node:fs/promises";
+import { Database } from "bun:sqlite";
+import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { randomBytes } from "node:crypto";
-import { LedgerCore, MemStore, type Ledger, type Look } from "./ledger.ts";
+import { GRACE_MS, LedgerCore, type Ledger, type LedgerStore, type Look } from "./ledger.ts";
 
 const NAME = /^[A-Za-z0-9._-]{1,64}$/;
 
 export class FileLedgers {
-  private ledgers = new Map<string, { core: LedgerCore; store: MemStore; chain: Promise<unknown>; loaded: Promise<void> }>();
+  private db: Database;
+  private chain: Promise<unknown> = Promise.resolve();
 
-  constructor(private root: string | null, private now: () => number = Date.now) {}
-
-  private path(bucket: string, volume: string) {
-    return join(this.root!, "ledger", bucket, volume + ".json");
+  constructor(root: string | null, private now: () => number = Date.now, private graceMs = GRACE_MS) {
+    if (root) mkdirSync(root, { recursive: true, mode: 0o700 });
+    this.db = new Database(root ? join(root, "ledger.sqlite") : ":memory:", { create: true });
+    this.db.exec("PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL;");
+    this.db.exec("CREATE TABLE IF NOT EXISTS kv (vol TEXT NOT NULL, k TEXT NOT NULL, v TEXT NOT NULL, PRIMARY KEY (vol, k)) WITHOUT ROWID");
   }
 
-  private entry(bucket: string, volume: string) {
-    if (!NAME.test(bucket) || !NAME.test(volume) || bucket.startsWith(".") || volume.startsWith(".")) throw new Error("bad ledger name");
-    const id = `${bucket}/${volume}`;
-    let e = this.ledgers.get(id);
-    if (!e) {
-      const store = new MemStore();
-      const loaded = this.root
-        ? readFile(this.path(bucket, volume), "utf8").then((t) => { store.data = JSON.parse(t); }, (err) => { if (err?.code !== "ENOENT") throw err; })
-        : Promise.resolve();
-      e = { core: new LedgerCore(store, this.now), store, chain: Promise.resolve(), loaded };
-      this.ledgers.set(id, e);
-    }
-    return e;
+  private store(vol: string): LedgerStore {
+    const db = this.db;
+    const get = db.query<{ v: string }, [string, string]>("SELECT v FROM kv WHERE vol = ? AND k = ?");
+    const put = db.query("INSERT INTO kv (vol, k, v) VALUES (?, ?, ?) ON CONFLICT (vol, k) DO UPDATE SET v = excluded.v");
+    const del = db.query("DELETE FROM kv WHERE vol = ? AND k = ?");
+    const list = db.query<{ k: string; v: string }, [string, string, string]>("SELECT k, v FROM kv WHERE vol = ? AND k >= ? AND k < ? ORDER BY k");
+    return {
+      async get<T>(k: string) { const r = get.get(vol, k); return r ? (JSON.parse(r.v) as T) : undefined; },
+      async put(k: string, v: unknown) { put.run(vol, k, JSON.stringify(v)); },
+      async delete(k: string) { del.run(vol, k); },
+      async list<T>(prefix: string) {
+        const m = new Map<string, T>();
+        for (const r of list.all(vol, prefix, prefix + "￿")) m.set(r.k, JSON.parse(r.v) as T);
+        return m;
+      },
+    };
   }
 
-  private async save(bucket: string, volume: string, store: MemStore) {
-    if (!this.root) return;
-    const final = this.path(bucket, volume);
-    await mkdir(join(final, ".."), { recursive: true });
-    const tmp = final + "." + randomBytes(6).toString("hex") + ".tmp";
-    const fh = await open(tmp, "wx", 0o600);
-    try {
-      await fh.writeFile(JSON.stringify(store.data));
-      await fh.sync();
-    } finally {
-      await fh.close();
-    }
-    await rename(tmp, final);
-    const dir = await open(join(final, ".."), "r");
-    try { await dir.sync(); } finally { await dir.close(); }
-  }
-
-  /** Run `f` on the volume's ledger, after every earlier call on it, and save before answering. */
-  private run<T>(bucket: string, volume: string, f: (c: LedgerCore) => Promise<T>, mutates = true): Promise<T> {
-    const e = this.entry(bucket, volume);
-    const p = e.chain.then(async () => {
-      await e.loaded;
-      const snapshot = structuredClone(e.store.data);
+  /** Run `f` on the volume's ledger after every earlier call, in one transaction. */
+  private run<T>(bucket: string, volume: string, f: (c: LedgerCore) => Promise<T>): Promise<T> {
+    if (!NAME.test(bucket) || !NAME.test(volume) || bucket.startsWith(".") || volume.startsWith(".")) return Promise.reject(new Error("bad ledger name"));
+    const p = this.chain.then(async () => {
+      this.db.exec("BEGIN IMMEDIATE");
       try {
-        const r = await f(e.core);
-        if (mutates) await this.save(bucket, volume, e.store);
+        const r = await f(new LedgerCore(this.store(`${bucket}/${volume}`), this.now, this.graceMs));
+        this.db.exec("COMMIT");
         return r;
-      } catch (err) {
-        // (a call that failed, or whose state couldn't be saved, changes nothing)
-        e.store.data = snapshot;
-        throw err;
+      } catch (e) {
+        this.db.exec("ROLLBACK");
+        throw e;
       }
     });
-    e.chain = p.catch(() => {});
+    this.chain = p.catch(() => {});
     return p;
   }
 
   for(bucket: string, volume: string): Ledger {
     return {
-      state: () => this.run(bucket, volume, (c) => c.state(), false),
-      current: (epoch) => this.run(bucket, volume, (c) => c.current(epoch), false),
+      state: () => this.run(bucket, volume, (c) => c.state()),
+      current: (epoch) => this.run(bucket, volume, (c) => c.current(epoch)),
       reserve: (o) => this.run(bucket, volume, (c) => c.reserve(o)),
-      commit: (o) => this.run(bucket, volume, (c) => c.commit(o)),
+      commit: (o, key) => this.run(bucket, volume, (c) => c.commit(o, key)),
       abandon: (id) => this.run(bucket, volume, (c) => c.abandon(id)),
+      deleting: (key, epoch) => this.run(bucket, volume, (c) => c.deleting(key, epoch)),
       deleted: (key) => this.run(bucket, volume, (c) => c.deleted(key)),
-      key: (key) => this.run(bucket, volume, (c) => c.key(key), false),
+      key: (key) => this.run(bucket, volume, (c) => c.key(key)),
       fence: () => this.run(bucket, volume, (c) => c.fence()),
     };
   }
 
-  /** Settle old open reservations on every ledger this process has open. */
-  async reconcileAll(look: (bucket: string, key: string) => Promise<Look>, graceMs: number): Promise<void> {
-    for (const id of this.ledgers.keys()) {
-      const [bucket, volume] = id.split("/");
-      await this.run(bucket, volume, (c) => c.reconcile((k) => look(bucket, k), graceMs)).catch(() => {});
+  /** Settle every volume with open reservations or keys to check (after a restart too: the database knows them). */
+  async reconcileAll(look: (bucket: string, key: string) => Promise<Look>): Promise<void> {
+    const vols = this.db.query<{ vol: string }, []>("SELECT DISTINCT vol FROM kv WHERE (k >= 'c:' AND k < 'c;') OR (k >= 'r:' AND k < 'r;')").all();
+    for (const { vol } of vols) {
+      const [bucket, volume] = vol.split("/");
+      await this.run(bucket, volume, (c) => c.reconcile((k) => look(bucket, k))).catch(() => {});
     }
   }
+
+  close() { this.db.close(); }
 }

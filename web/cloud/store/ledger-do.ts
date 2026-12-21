@@ -4,11 +4,9 @@
 // bucket (reconcile), and is set again while any remain.
 
 import { DurableObject } from "cloudflare:workers";
-import { LedgerCore, type KeyRec, type LedgerState, type LedgerStore, type Limits, type Look, type ReserveResult } from "./ledger.ts";
+import { GRACE_MS, LedgerCore, type KeyRec, type LedgerState, type LedgerStore, type Limits, type Look, type ReserveResult } from "./ledger.ts";
 import type { R2Bucket } from "./backend-r2.ts";
 
-/** How long a reservation's outcome may stay unknown before reconcile looks: past any request's life. */
-export const RECONCILE_GRACE_MS = 10 * 60_000;
 
 interface DoStorage {
   get<T>(key: string): Promise<T | undefined>;
@@ -24,6 +22,7 @@ const bucketBinding = (env: Record<string, unknown>, name: string) =>
 
 export class VolumeLedger extends DurableObject<Record<string, unknown>> {
   private core: LedgerCore;
+  private store: LedgerStore;
   private storage: DoStorage;
 
   constructor(ctx: { storage: unknown }, env: Record<string, unknown>) {
@@ -36,6 +35,7 @@ export class VolumeLedger extends DurableObject<Record<string, unknown>> {
       delete: async (k) => { await st.delete(k); },
       list: (prefix) => st.list({ prefix }),
     };
+    this.store = store;
     this.core = new LedgerCore(store);
   }
 
@@ -44,7 +44,7 @@ export class VolumeLedger extends DurableObject<Record<string, unknown>> {
   }
 
   private async arm() {
-    if ((await this.storage.getAlarm()) === null) await this.storage.setAlarm(Date.now() + RECONCILE_GRACE_MS);
+    if ((await this.storage.getAlarm()) === null) await this.storage.setAlarm(Date.now() + GRACE_MS);
   }
 
   state(): Promise<LedgerState> { return this.core.state(); }
@@ -53,7 +53,15 @@ export class VolumeLedger extends DurableObject<Record<string, unknown>> {
   fence(): Promise<number> { return this.core.fence(); }
   abandon(id: number): Promise<void> { return this.core.abandon(id); }
   deleted(key: string): Promise<number | null> { return this.core.deleted(key); }
-  commit(o: { id: number; etag: string; size: number; h?: string }): Promise<void> { return this.core.commit(o); }
+  async deleting(key: string, epoch: number): Promise<boolean> {
+    const ok = await this.core.deleting(key, epoch);
+    if (ok) await this.arm();
+    return ok;
+  }
+  async commit(o: { id: number; etag: string; size: number; h?: string }, key?: string): Promise<void> {
+    await this.core.commit(o, key);
+    if ((await this.core.state()).checking > 0) await this.arm();
+  }
 
   async reserve(o: { bucket: string; key: string; bytes: number; epoch: number; limits: Limits }): Promise<ReserveResult> {
     await this.name(o.bucket);
@@ -62,8 +70,8 @@ export class VolumeLedger extends DurableObject<Record<string, unknown>> {
     return r;
   }
 
-  /** Settle open reservations older than `graceMs` now (the alarm's work; also callable directly). */
-  async reconcile(graceMs = RECONCILE_GRACE_MS): Promise<{ committed: number; released: number; remaining: number }> {
+  /** Settle what can be settled now (the alarm's work; also callable directly, `graceMs` for tests). */
+  async reconcile(graceMs = GRACE_MS): Promise<{ committed: number; released: number; checked: number; remaining: number }> {
     const bucket = await this.storage.get<string>("bucket");
     const b = bucket ? bucketBinding(this.env, bucket) : undefined;
     const look = async (key: string): Promise<Look> => {
@@ -75,8 +83,9 @@ export class VolumeLedger extends DurableObject<Record<string, unknown>> {
         return "error";
       }
     };
-    const r = await this.core.reconcile(look, graceMs);
-    if (r.remaining > 0) await this.storage.setAlarm(Date.now() + RECONCILE_GRACE_MS);
+    const core = graceMs === GRACE_MS ? this.core : new LedgerCore(this.store, Date.now, graceMs);
+    const r = await core.reconcile(look);
+    if (r.remaining > 0) await this.storage.setAlarm(Date.now() + 60_000);
     return r;
   }
 

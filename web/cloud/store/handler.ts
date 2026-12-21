@@ -17,8 +17,7 @@ import {
 } from "./auth.ts";
 import { decideDelete, decideWrite, isLegacyPrefix, validKey } from "./policy.ts";
 import { RateLimiter, Usage, utcDay } from "./usage.ts";
-import type { Ledger } from "./ledger.ts";
-import { FileLedgers } from "./ledger-disk.ts";
+import { MemLedgers, type Ledger } from "./ledger.ts";
 
 export interface Env {
   /** base64url of 32 random bytes: signs every token and owner key */
@@ -93,7 +92,7 @@ function state(env: Env): State {
   let s = states.get(env);
   if (!s) {
     const now = env.now ?? Date.now;
-    const mem = env.ledger ? null : new FileLedgers(null, now);
+    const mem = env.ledger ? null : new MemLedgers(now);
     s = {
       usage: new Usage(env.backend, env.META_BUCKET ?? DEFAULT_BUCKET, now), rl: new RateLimiter(now), ring: keyring(env), lastFlush: now(),
       ledger: env.ledger ?? ((b, v) => mem!.for(b, v)),
@@ -199,16 +198,24 @@ export function ipKey(ip: string): string {
  * A body made to be exactly `size` bytes: longer fails as it streams, shorter at its end, and on Workers it goes out as
  * a FixedLengthStream (its length known to R2). `wrong()` says whether it failed that way.
  */
-function exactLength(body: ReadableStream<Uint8Array> | null, size: number): { body: ReadableStream<Uint8Array> | null; wrong: () => boolean } {
+export function exactLength(body: ReadableStream<Uint8Array> | null, size: number, deadline = Infinity, now: () => number = Date.now): { body: ReadableStream<Uint8Array> | null; wrong: () => boolean } {
   if (!body) return { body: null, wrong: () => false };
   let n = 0, bad = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
   const counted = body.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({
+    // (a write still arriving at its reservation's deadline is cut off: the ledger may settle it as absent after that)
+    start(ctl) {
+      if (deadline !== Infinity) {
+        timer = setTimeout(() => { bad = true; ctl.error(new BadBody("RequestTimeout", "the upload took too long; send it again")); }, Math.max(0, deadline - now()));
+      }
+    },
     transform(chunk, ctl) {
       n += chunk.length;
       if (n > size) { bad = true; ctl.error(new BadBody("IncompleteBody", "the body is longer than its Content-Length")); return; }
       ctl.enqueue(chunk);
     },
     flush(ctl) {
+      clearTimeout(timer);
       if (n !== size) { bad = true; ctl.error(new BadBody("IncompleteBody", `the body has ${n} bytes, not its Content-Length ${size}`)); }
     },
   }));
@@ -543,7 +550,7 @@ async function s3(req: Request, env: Env, st: State, u: URL, routed: string, fwd
       await req.body?.cancel().catch(() => {});
       return res.why === "epoch" ? s3Error(403, "AccessDenied", res.message, method) : s3Error(403, "QuotaExceeded", res.message, method);
     }
-    const exact = exactLength(size ? req.body : null, size);
+    const exact = exactLength(size ? req.body : null, size, res.deadline, env.now ?? Date.now);
     let r;
     try {
       r = await env.backend.put(bucket, key, exact.body, {
@@ -565,7 +572,7 @@ async function s3(req: Request, env: Env, st: State, u: URL, routed: string, fwd
       return s3Error(412, "PreconditionFailed", d.as === "create" ? "the key exists (create-only)" : "the object's ETag doesn't match", method);
     }
     // (a commit that doesn't reach the ledger is settled by its reconcile: the object is there)
-    await led.commit({ id: res.id, etag: r.etag, size: r.size, ...(claims.h ? { h: claims.h } : {}) }).catch(() => {});
+    await led.commit({ id: res.id, etag: r.etag, size: r.size, ...(claims.h ? { h: claims.h } : {}) }, key).catch(() => {});
     count("A", { added: r.size, removed: r.prevSize ?? 0, objects: r.prevSize === null ? 1 : 0 });
     return new Response(null, { status: 200, headers: { etag: quote(r.etag) } });
   }
@@ -573,10 +580,11 @@ async function s3(req: Request, env: Env, st: State, u: URL, routed: string, fwd
     const d = decideDelete(claims.m, rel, isLegacyPrefix(prefix));
     if (!d.ok) return s3Error(403, "AccessDenied", d.why, method);
     const led = st.ledger(bucket, vol);
-    if (!(await led.current(claims.n ?? 0))) return s3Error(403, "AccessDenied", "the token predates the volume's current epoch; mint a new one", method);
-    await env.backend.delete(bucket, key);
-    // (uncounted once, by the ledger's own record of its size: two deletes racing on one key subtract it once)
-    const size = await led.deleted(key);
+    // (refused for a token from before the epoch; otherwise the key is marked to check until the delete is settled)
+    if (!(await led.deleting(key, claims.n ?? 0))) return s3Error(403, "AccessDenied", "the token predates the volume's current epoch; mint a new one", method);
+    const size = await env.backend.delete(bucket, key);
+    // (uncounted once, by the ledger's own record of its size; if this doesn't reach it, the mark settles it later)
+    await led.deleted(key).catch(() => {});
     count("A", size === null ? {} : { removed: size, objects: -1 });
     return new Response(null, { status: 204 });
   }
@@ -648,10 +656,14 @@ async function deleteObjects(req: Request, env: Env, claims: Claims, bucket: str
     const prefix = validKey(key) ? scoped(key) : undefined;
     const d = prefix === undefined ? { ok: false as const, why: "outside this token's volume" } : decideDelete(claims.m, key.slice(prefix.length), isLegacyPrefix(prefix));
     if (!d.ok) { out.push(`<Error><Key>${xmlEsc(key)}</Key><Code>AccessDenied</Code><Message>${xmlEsc(d.why)}</Message></Error>`); continue; }
+    if (!(await led.deleting(key, claims.n ?? 0))) {
+      out.push(`<Error><Key>${xmlEsc(key)}</Key><Code>AccessDenied</Code><Message>the token predates the volume's current epoch; mint a new one</Message></Error>`);
+      continue;
+    }
     let size: number | null;
     try {
-      await env.backend.delete(bucket, key);
-      size = await led.deleted(key);
+      size = await env.backend.delete(bucket, key);
+      await led.deleted(key).catch(() => {});
     } catch {
       // (one key's failure is that key's answer; the rest of the batch goes on)
       out.push(`<Error><Key>${xmlEsc(key)}</Key><Code>InternalError</Code><Message>the delete failed; try again</Message></Error>`);
