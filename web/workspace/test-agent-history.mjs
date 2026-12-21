@@ -281,12 +281,12 @@ try {
     // (the next open: its version of the notebook as stored, recognised, recorded as the agent's)
     const h = await new T.NotebookHistory(new T.IdbPatchStore(hdb, ref)).init();
     const doc = (await w.read("/m.ipynb")).content;
-    h.record(doc, h.docOfHead(), T.takeMissed(ref, h.versionKey(doc)) ?? undefined);
+    h.record(doc, h.docOfHead(), T.takeMissed(ref, h.missedKey(doc)) ?? undefined);
     await h.store.appending;
     const all = h.versions().map((v) => h.metaOf(v.time));
     r.after = all.map((m) => m?.step ?? null);
     r.lines = all.map((m, i) => T.versionLine(all, i));
-    r.noteGone = T.takeMissed(ref, h.versionKey(doc)) === null;
+    r.noteGone = T.takeMissed(ref, h.missedKey(doc)) === null;
     h.close();
     // (a note for another state of the notebook (the person typed since): not taken as the agent's)
     localStorage.setItem("sb-agent-missed:" + ref, JSON.stringify({ key: "other", author }));
@@ -311,13 +311,21 @@ try {
     const stored = (await w.read("/crlf.ipynb")).content;
     const shown = { ...stored, cells: stored.cells.map((c) => ({ ...c, code: c.code.replace(/\\r\\n?/g, "\\n") })) };
     const h = await new T.NotebookHistory(new T.IdbPatchStore(hdb, ref)).init();
-    h.record(shown, h.docOfHead(), T.takeMissed(ref, h.versionKey(shown)) ?? undefined);
+    h.record(shown, h.docOfHead(), T.takeMissed(ref, h.missedKey(shown)) ?? undefined);
     await h.store.appending;
     const all = h.versions().map((v) => h.metaOf(v.time));
     h.close();
     return { crlfStored: stored.cells.some((c) => c.code.includes("\\r")), steps: all.map((m) => [m?.step ?? null, m?.author?.label ?? null]) };
   })()`);
   check(crlf.crlfStored && JSON.stringify(crlf.steps) === JSON.stringify([["before", "Qwen Test"], ["after", "Qwen Test"]]), "a missed result with Windows line endings elsewhere in the notebook: the next open still records it as the agent's: " + JSON.stringify(crlf));
+  const escKeys = await A.ev(`(async () => {
+    const h = await new T.NotebookHistory(new T.IdbPatchStore(hdb, "s6b-esc-test")).init();
+    const d = (code) => ({ cells: [{ id: "c1", type: "code", code }] });
+    const r = { crlf: h.missedKey(d("a\\r\\nb")) === h.missedKey(d("a\\nb")), escapes: h.missedKey(d('sep = "\\\\r"')) === h.missedKey(d('sep = "\\\\n"')), exact: h.versionKey(d("a\\r\\nb")) === h.versionKey(d("a\\nb")) };
+    h.close();
+    return r;
+  })()`);
+  check(escKeys.crlf && !escKeys.escapes && !escKeys.exact, "a missed result's key reads CRLF as LF, and only that: sources differing in escape sequences stay distinct, and the content key is exact: " + JSON.stringify(escKeys));
   check(miss.otherKey, "a missed-result note for another state of the notebook isn't taken as the agent's, and is let go");
   const lines = await A.ev(`(() => {
     const a = author, b = { ...author, actor: "agent:other", label: "Other" };

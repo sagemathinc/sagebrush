@@ -241,6 +241,13 @@ export class NotebookHistory extends PatchHistory {
   /** What a version of `doc` holds, as a short key: its versioned records, each as canonical JSON (S6: the state
    * before an agent's change already kept; the result of one whose version was missed, recognised on the next open). */
   versionKey(doc) { return keyOfRecords(recordsOf(doc)); }
+  /** A missed result's key (S6b): versionKey's, with line endings read as the page reads them (CRLF or CR as LF, in
+   * each record's text), so the result is recognised on the next open whichever its text had. Used for that match
+   * only: every other comparison is versionKey's, exact. */
+  missedKey(doc) {
+    const lf = (r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, typeof v === "string" ? v.replace(/\r\n?/g, "\n") : v]));
+    return keyOfRecords(recordsOf(doc).map(lf));
+  }
 
   /** Whether `doc`'s version after `from`, with `meta`, fits a sealed patch (S6: checked before an agent's write, so
    * one too large to sync with its author is refused before anything is written; keep's own check stays). */

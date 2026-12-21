@@ -53,7 +53,7 @@ export function pageSession(p: PageContext) {
     for (const { doc, base } of p.historyQueue.splice(0)) {
       // (the open's own version, of the notebook as stored: an agent's change whose version was missed, when it is that,
       // recorded as the agent's (S6, agent-history.ts takeMissed))
-      if (base) h.record(doc, base === "head" ? h.docOfHead() : base, base === "head" ? p.agentMissed?.(id, h.versionKey?.(doc)) ?? undefined : undefined);
+      if (base) h.record(doc, base === "head" ? h.docOfHead() : base, base === "head" ? p.agentMissed?.(id, h.missedKey?.(doc)) ?? undefined : undefined);
       else console.warn("history: a change with no base, not recorded");
     }
     p.kernels.get(id)?.journal?.flushPending(id);

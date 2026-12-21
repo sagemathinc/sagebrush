@@ -16,7 +16,7 @@ function noteMissed(ref: string, key: string, author: Author) {
   try { localStorage.setItem(MISSED + ref, JSON.stringify({ key, author })); } catch {}
 }
 /** The meta of the version the notebook `ref`'s open records, when it is an agent's change whose version was missed
- * (its key `key`, as history.js versionKey makes it): {author, step: "after"}, else null. The note is let go either
+ * (its key `key`, as history.js missedKey makes it): {author, step: "after"}, else null. The note is let go either
  * way: only the first version recorded after it can be that change's. */
 export function takeMissed(ref: string, key: string): { author: Author; step: "after" } | null {
   let note: any = null;
@@ -26,7 +26,7 @@ export function takeMissed(ref: string, key: string): { author: Author; step: "a
 }
 
 /** A notebook's TimeTravel as this needs it: history.js NotebookHistory (init, keep, close). */
-type History = { init(): Promise<unknown>; keep(doc: unknown, meta: unknown): Promise<unknown>; fits(from: unknown, doc: unknown, meta: unknown): boolean; versionKey(doc: unknown): string; close(): void };
+type History = { init(): Promise<unknown>; keep(doc: unknown, meta: unknown): Promise<unknown>; fits(from: unknown, doc: unknown, meta: unknown): boolean; missedKey(doc: unknown): string; close(): void };
 export type AgentHistoryDeps = {
   /** the history's classes (the page's sagebrush-history.js) */
   load: () => Promise<{ NotebookHistory: new (store: unknown) => History }>;
@@ -44,7 +44,7 @@ export function installAgentHistory(d: AgentHistoryDeps): { uninstall(): void; i
   const open = new Map<string, { h: Promise<History>; users: number; done: Promise<void>; end: () => void }>();
   NB_HISTORY_HOOK.open = async (ref: string): Promise<AuthoredHistory | null> => {
     const own = d.shown?.(ref) ?? null;
-    if (own) return { keep: (doc, meta) => own.keep(doc, meta), fits: (from, doc, meta) => own.fits(from, doc, meta), missed: (doc, a) => noteMissed(ref, own.versionKey(doc), a), close() {} };
+    if (own) return { keep: (doc, meta) => own.keep(doc, meta), fits: (from, doc, meta) => own.fits(from, doc, meta), missed: (doc, a) => noteMissed(ref, own.missedKey(doc), a), close() {} };
     let o = open.get(ref);
     if (!o) {
       let end!: () => void;
@@ -69,7 +69,7 @@ export function installAgentHistory(d: AgentHistoryDeps): { uninstall(): void; i
     let h: History;
     try { h = await mine.h; } catch (e) { release(); throw e; }
     let closed = false;
-    return { keep: (doc, meta) => h.keep(doc, meta), fits: (from, doc, meta) => h.fits(from, doc, meta), missed: (doc, a) => noteMissed(ref, h.versionKey(doc), a), close() { if (!closed) { closed = true; release(); } } };
+    return { keep: (doc, meta) => h.keep(doc, meta), fits: (from, doc, meta) => h.fits(from, doc, meta), missed: (doc, a) => noteMissed(ref, h.missedKey(doc), a), close() { if (!closed) { closed = true; release(); } } };
   };
   return {
     uninstall() { if (NB_HISTORY_HOOK.open) NB_HISTORY_HOOK.open = undefined; },
