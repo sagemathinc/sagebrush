@@ -8,7 +8,7 @@ import { appendFileSync, chmodSync, copyFileSync, mkdirSync, readFileSync, renam
 import { join } from "node:path";
 import { Checker } from "../src/checks/checks.ts";
 import { startHost, underWork } from "../src/main.ts";
-import { WakeBudget } from "../src/watches/budget.ts";
+import { BUDGET_STATE, WakeBudget } from "../src/watches/budget.ts";
 import { BACKSTOP, PER_CONVERSATION, openWatches, sameFile, validateSpec } from "../src/watches/watches.ts";
 import { newDevice, pairedClient } from "./client.mjs";
 import { check, tempHome, until } from "./kit.mjs";
@@ -35,7 +35,7 @@ function harness(name, extra = {}) {
   const delivered = [];
   const checker = new Checker({ resolvePath: hostPath, inside: () => true, gh: () => GH, cacheMs: 0 });
   const budget = extra.budget ?? null;
-  const ws = openWatches({ dir, checker, hostPath: extra.hostPath ?? hostPath, inside: extra.inside, fdDir: extra.fdDir, now, budget: budget ?? undefined, every: { pr: 3_600_000, repo: 3_600_000, tick: 3_600_000, batch: 30, read: 0 }, deliver: extra.deliver ?? ((chat, id, text) => { delivered.push({ chat, id, text }); return true; }), others: extra.others });
+  const ws = openWatches({ dir, checker, hostPath: extra.hostPath ?? hostPath, inside: extra.inside, fdDir: extra.fdDir, now, budget: budget ?? undefined, every: { pr: 3_600_000, repo: 3_600_000, tick: 3_600_000, batch: 30, read: 0, ...extra.every }, deliver: extra.deliver ?? ((chat, id, text) => { delivered.push({ chat, id, text }); return true; }), others: extra.others });
   return { ws, delivered, dir, checker };
 }
 const settle = () => new Promise((r) => setTimeout(r, 80));
@@ -391,6 +391,150 @@ try {
     ok(during.delivered.length === 2 && during.delivered[0].id === snapped && /on its way/.test(during.delivered[0].text) && !/after/.test(during.delivered[0].text) && /after/.test(during.delivered[1].text), "killed while a wake was going: the same message again (same id), and the later wake on its own", during.delivered.map((d) => [d.id, d.text.slice(-40)]));
     during.ws.stop();
   }
+
+  // ---- review round 1
+  {
+    // (checks finish only when none is still running; at the first look, finished checks are the baseline)
+    const ck = (status, conclusion, name) => ({ __typename: "CheckRun", status, conclusion, name });
+    gh({ prs: { 700: pr({ statusCheckRollup: [ck("COMPLETED", "SUCCESS", "ci")] }), 701: pr({ statusCheckRollup: [ck("IN_PROGRESS", "", "ci")] }) } });
+    const { ws, delivered } = harness("checks2");
+    ws.add("c1", { kind: "pr", repo: "acme/app", number: 700, events: ["checks"] });
+    ws.add("c2", { kind: "pr", repo: "acme/app", number: 701, events: ["checks"] });
+    await firstReads(ws); await ws.pollNow(); await settle();
+    ok(!delivered.some((d) => d.chat === "c1"), "checks already finished at the first look: the baseline, not news", delivered.map((d) => d.text));
+    gh({ prs: { 700: pr({ statusCheckRollup: [ck("COMPLETED", "SUCCESS", "ci")] }), 701: pr({ statusCheckRollup: [ck("COMPLETED", "FAILURE", "lint"), ck("IN_PROGRESS", "", "ci")] }) } });
+    await ws.pollNow(); await settle();
+    ok(!delivered.some((d) => d.chat === "c2"), "one check failed, one still running: not finished, nothing said");
+    gh({ prs: { 700: pr({ statusCheckRollup: [ck("COMPLETED", "SUCCESS", "ci")] }), 701: pr({ statusCheckRollup: [ck("COMPLETED", "FAILURE", "lint"), ck("COMPLETED", "SUCCESS", "ci")] }) } });
+    await ws.pollNow(); await settle();
+    const c2 = delivered.filter((d) => d.chat === "c2").map((d) => d.text).join("\n");
+    ok(/finished: failing \(1 of 2\)/.test(c2) && /failed: "lint"/.test(c2) && !/failed: "ci"/.test(c2), "…both done: said once, naming only the one that failed", c2);
+    ws.stop();
+  }
+  {
+    // (a PR not open at the first look: said and ended, whatever events were asked for)
+    gh({ prs: { 702: pr({ state: "MERGED" }) } });
+    const { ws, delivered } = harness("closed2");
+    ws.add("c1", { kind: "pr", repo: "acme/app", number: 702, events: ["checks"] });
+    await firstReads(ws); await settle();
+    ok(/already merged/.test(delivered[0]?.text ?? "") && ws.list("c1")[0].state === "ended", "a PR already merged, watched for checks only: said at once, and the watch ends", delivered.map((d) => d.text));
+    ws.stop();
+  }
+  {
+    // (a new watch's first look is read fresh, never from an older cached read)
+    gh({ prs: { 703: pr() } });
+    const { ws } = harness("stale", { every: { read: undefined } });
+    ws.add("c1", { kind: "pr", repo: "acme/app", number: 703, events: ["comment"] });
+    await firstReads(ws);
+    gh({ prs: { 703: pr({ comments: [{ id: "old1", author: { login: "a" }, body: "made before the second watch", url: "https://github.com/acme/app/pull/703#old1" }] }) } });
+    const w2 = ws.add("c2", { kind: "pr", repo: "acme/app", number: 703, events: ["comment"] }).watch;
+    await until(() => w2.seen?.based, 5_000);
+    ok((w2.seen?.comments ?? []).includes("old1"), "a watch armed after a comment: the comment is in its baseline (read fresh), so it's never said as new", w2.seen);
+    ws.stop();
+  }
+  {
+    // (a poll still reading as the host stops: what it read is dropped, and it never writes over the next host's state)
+    gh({ prs: { 704: pr() } });
+    const { ws, delivered } = harness("stopread");
+    ws.add("c1", { kind: "pr", repo: "acme/app", number: 704 });
+    await firstReads(ws); ws.flush();
+    gh({ prs: { 704: pr({ state: "CLOSED" }) } });
+    const p = ws.pollNow();
+    ws.stop();
+    const again = harness("stopread");
+    ok(again.ws.add("c1", { kind: "time", in_minutes: 60, note: "kept" }).ok, "the next host adds a reminder");
+    await p; await new Promise((r) => setTimeout(r, 250));
+    const third = harness("stopread");
+    ok(!delivered.length && third.ws.list("c1").some((w) => w.kind === "time" && w.state === "armed") && third.ws.list("c1").find((w) => w.kind === "pr")?.state === "armed", "a poll under way as the host stopped: nothing said, nothing written over what the next host saved", { d: delivered.map((d) => d.text), w: third.ws.list("c1").map((w) => [w.kind, w.state]) });
+    again.ws.stop(); third.ws.stop();
+  }
+  {
+    // (wakes more than one message holds: sent across messages, none cut off)
+    const { ws, delivered } = harness("split");
+    for (let i = 0; i < 10; i++) ws.wake("c1", `wake ${i} ` + "x".repeat(7_500));
+    await settle(); ws.tick(); ws.tick();
+    const all = delivered.map((d) => d.text).join("\n");
+    ok(delivered.length >= 2 && delivered.every((d) => d.text.length <= 64_000) && [...Array(10).keys()].every((i) => all.includes(`wake ${i} `)), "ten long wakes at once: across messages, each under a message's size, all ten said", delivered.map((d) => d.text.length));
+    ws.stop();
+  }
+  {
+    // (the wake budget counts past 20,000 wakes a day)
+    const f = join(home, "budget-big.json");
+    writeFileSync(f, JSON.stringify({ v: BUDGET_STATE.version, data: { daily: 20_001, raises: [], wakes: Array.from({ length: 20_001 }, (_, i) => ({ at: t - 1000 - i, chat: `c${i % 10}` })) } }));
+    const b = new WakeBudget({ file: f, active: () => ["c0"], now });
+    ok(b.used() === 20_001 && !b.room("c0"), "20,001 wakes in a day with a budget of 20,001: all counted, no room", b.used());
+  }
+  {
+    // (the pause: a watch added meanwhile reads nothing until the person resumes)
+    writeFileSync(join(work, "logs", "paused.log"), "x\n");
+    const { ws } = harness("pausedadd");
+    ws.setPaused(true);
+    const w = ws.add("c1", { kind: "file", path: "/logs/paused.log" }).watch;
+    ok(w.seen?.offset === undefined, "added while paused: its file isn't read", w.seen);
+    ws.stop();
+  }
+  {
+    // (expiry first; a single reminder's until_hours counts from now)
+    const { ws, delivered } = harness("expire2");
+    ws.add("c1", { kind: "time", every_minutes: 120, until_hours: 1, note: "rep" });
+    ws.setPaused(true); t += 3 * 3_600_000; ws.setPaused(false); ws.tick(); await settle();
+    ok(delivered.length === 1 && /expired/.test(delivered[0].text) && !/a reminder/.test(delivered[0].text), "a repeating reminder past its end and due at once: only its expiry is said", delivered.map((d) => d.text));
+    ok(validateSpec({ kind: "time", in_minutes: 120, until_hours: 1 }, t).until === t + 3_600_000 && !validateSpec({ kind: "time", every_minutes: 1.5 }, t).ok, "a single reminder's until_hours counts from now; a fractional every_minutes: refused");
+    ws.stop();
+  }
+  {
+    // (a path without its leading "/" is the file it names; a rotated file is read from its start; a long line's end
+    //  is matched; lines held past the hourly limit go once a wake is free)
+    writeFileSync(join(work, "app2.log"), ""); writeFileSync(join(work, ".app2.log"), "");
+    const { ws, delivered } = harness("files2");
+    ws.add("c1", { kind: "file", path: "app2.log" }); ws.tick();
+    appendFileSync(join(work, ".app2.log"), "from the dot file\n"); appendFileSync(join(work, "app2.log"), "from app2\n");
+    ws.tick(); await settle();
+    ok(/from app2/.test(delivered[0]?.text ?? "") && !delivered.some((d) => /dot file/.test(d.text)), "a path without its leading /: the file it names", delivered.map((d) => d.text));
+    writeFileSync(join(work, "rot.log"), "1234567\n");
+    ws.add("c2", { kind: "file", path: "/rot.log", regex: "ERROR" }); ws.tick();
+    renameSync(join(work, "rot.log"), join(work, "rot.log.1")); writeFileSync(join(work, "rot.log"), "ERROR 99\n");
+    ws.tick(); await settle();
+    ok(delivered.some((d) => d.chat === "c2" && /ERROR 99/.test(d.text)), "a rotated file, the new one longer than the old offset: read from its start", delivered.map((d) => d.text.slice(-60)));
+    writeFileSync(join(work, "long.log"), "");
+    ws.add("c3", { kind: "file", path: "/long.log", regex: "ERROR$" }); ws.tick();
+    appendFileSync(join(work, "long.log"), "y".repeat(2000) + " ERROR\n");
+    ws.tick(); await settle();
+    ok(delivered.some((d) => d.chat === "c3"), "a match past the first 2,000 characters of a line: seen");
+    writeFileSync(join(work, "burst.log"), "");
+    ws.add("c4", { kind: "file", path: "/burst.log" }); ws.tick();
+    for (let i = 0; i < 13; i++) { appendFileSync(join(work, "burst.log"), `line ${i}\n`); t += 60_000; ws.tick(); await settle(); }
+    const before = delivered.filter((d) => d.chat === "c4").length;
+    t += 3_600_000; ws.tick(); await settle();
+    ok(before === 12 && delivered.filter((d) => d.chat === "c4").length === 13 && /line 12/.test(delivered.filter((d) => d.chat === "c4").at(-1).text), "a 13th line held past the hourly limit: sent once a wake is free, with no new line needed", { before, after: delivered.filter((d) => d.chat === "c4").length });
+    ws.stop();
+  }
+  {
+    // (a repo: more new issues than a small page, the one that matches still said; six labels: five and the rest
+    //  counted)
+    gh({ api: { "repos/acme/many/issues": [{ number: 1, title: "first" }] } });
+    const { ws, delivered } = harness("many");
+    ws.add("c1", { kind: "repo", repo: "acme/many", events: ["issue"], label: "bug" });
+    await firstReads(ws); await ws.pollNow();
+    gh({ api: { "repos/acme/many/issues": [...Array.from({ length: 31 }, (_, k) => ({ number: 32 - k, title: `n${32 - k}`, labels: 32 - k === 2 ? [{ name: "bug" }] : [] })), { number: 1, title: "first" }] } });
+    await ws.pollNow(); await settle();
+    ok(delivered.filter((d) => /#2 "n2"/.test(d.text)).length === 1, "31 new issues, the labelled one oldest: said", delivered.map((d) => d.text.slice(-80)));
+    gh({ prs: { 705: pr() } });
+    ws.add("c2", { kind: "pr", repo: "acme/app", number: 705, events: ["label"] });
+    await firstReads(ws); await ws.pollNow();
+    gh({ prs: { 705: pr({ labels: ["a", "b", "c", "d", "e", "f"].map((name) => ({ name })) }) } });
+    await ws.pollNow(); await settle();
+    const lab = delivered.filter((d) => d.chat === "c2").map((d) => d.text).join("\n");
+    ok((lab.match(/labelled/g) ?? []).length === 5 && /and 1 more labels added/.test(lab), "six labels at once: five said, the sixth counted", lab);
+    ws.stop();
+  }
+  {
+    // (a watch record missing what its kind needs: the file is refused at start, never read half)
+    mkdirSync(join(home, "malformed"), { recursive: true });
+    writeFileSync(join(home, "malformed", "watches.json"), JSON.stringify({ v: 1, data: { watches: [{ id: "w00000001", chat: "c1", kind: "pr", created: t, until: null, state: "armed", spec: { repo: "a/b", number: 1 } }], paused: false, held: {}, lost: {} } }));
+    let threw = false; try { harness("malformed"); } catch { threw = true; }
+    ok(threw, "a pr watch without its events: the watches file is refused at start");
+  }
 } catch (e) { ok(false, "threw", e?.stack ?? e); }
 
 // ---- the assembled host: the tools and the sensor.* verbs
@@ -434,6 +578,9 @@ try {
     for (let i = 0; i < 3; i++) { H.watches.tick(); await new Promise((r) => setTimeout(r, 100)); }
     ok(evs().filter((e) => e.method === "chat.message" && e.params.author === "host").length === 1 && H.watches.held().length === 0, "…and it's written once, never sent again", evs().map((e) => e.method));
     H.chats.claude.turn = turn;
+    // (a wake read from another chat: the host's, never the person's)
+    const rd = (await H.tools.call(id2, "chat_read", { conversation: id })).text;
+    ok(/^this host, \d{4}-/m.test(rd) && !/^the person, /m.test(rd), "a wake read from another chat: said to be this host's, not the person's", rd.slice(0, 400));
   } finally { H.stop(); }
 }
 // ---- a conversation whose log couldn't be read at start isn't gone: its wakes are kept, its watches go on
