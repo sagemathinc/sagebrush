@@ -40,6 +40,142 @@ test("a graph map looks up a structure even when the domain is a large integer r
   assert.equal(r.stdout, mapError("f(F);", failed) + mapError("p(F);", failed) + "2\n4\n");
 });
 
+test("graph maps coerce targets into the codomain at construction", () => {
+  const { spawnSync } = require("node:child_process");
+  // Magma 2.18-5 gives RngQuadElt and false for h. Refuse the order at construction until we have its elements.
+  const order = "h := map<{1,2} -> O | [<1, K!2>, <2, K!3>]>; Type(h(1)); IsUnit(h(1));";
+  const integer = "q := map<{1,2} -> Integers() | [<1, 1/2>, <2, 3>]>;";
+  const rectangular = "t := map<{1,2} -> N | [<1, 3>, <2, 4>]>;";
+  const input = [
+    "K<a> := QuadraticField(5); O := MaximalOrder(K);",
+    order,
+    "F := GF(7); M := Parent(Matrix(F,2,2,[1,0,0,1]));",
+    "g := map<{1,2} -> M | [<1, 3>, <2, 10>]>; g(1) eq g(2); g(1); Parent(g(1)) eq M;",
+    "g2 := map<{1,2} -> M | 1 -> 3, 2 -> 10>; g2(2);",
+    integer,
+    "r := map<{1,2} -> Rationals() | [<1, 2>, <2, 3>]>; Parent(r(1));",
+    "s := map<{1,2} -> GF(7) | [<1, 10>, <2, 3>]>; s(1); Parent(s(1));",
+    "N := Parent(Matrix(Rationals(),1,2,[1,2]));",
+    rectangular,
+    "Image(s);", // reads the stored graph without applying the map
+  ].join("\n") + "\n";
+  const r = spawnSync(process.execPath, [CLI, "--magma"], { input, encoding: "utf8", timeout: WALL(60000) });
+  assert.equal(r.status, 0, r.stderr);
+  const badPair = "Runtime error in map< ... >: argument 1 does not yield a pair or a set or \nsequence of pairs in the map's graph\n\n";
+  const unassigned = "User error: Identifier 'h' has not been declared or assigned\n";
+  assert.equal(r.stdout,
+    "\n>> " + order + "\n           ^\nRuntime error in map< ... >: a map into a maximal order is not supported yet\n\n" +
+    "\n>> " + order + "\n                                                     ^\n" + unassigned +
+    "\n>> " + order + "\n                                                                   ^\n" + unassigned +
+    "true\n[3 0]\n[0 3]\ntrue\n[3 0]\n[0 3]\n" +
+    "\n>> " + integer + "\n           ^\n" + badPair +
+    "Rational Field\n3\nFinite field of size 7\n" +
+    "\n>> " + rectangular + "\n           ^\n" + badPair +
+    "{ 3 }\n");
+});
+
+test("graph images count distinct matrix and polynomial targets over a finite field", () => {
+  const { spawnSync } = require("node:child_process");
+  const input = [
+    "M := Parent(Matrix(GF(7),2,2,[1,0,0,1])); g := map<{1} -> M | 1 -> 3>; #Image(g);",
+    "P<x> := PolynomialRing(GF(7)); g := map<{1} -> P | 1 -> 3>; #Image(g); g(1); Parent(g(1)) eq P;",
+    "g := map<{1,2,3} -> M | 1 -> 3, 2 -> 10, 3 -> 4>; #Image(g);",
+    "g := map<{1,2,3} -> P | 1 -> 3, 2 -> 10, 3 -> 4>; #Image(g);",
+  ].join("\n") + "\n";
+  const r = spawnSync(process.execPath, [CLI, "--magma"], { input, encoding: "utf8", timeout: WALL(60000) });
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stdout, "1\n1\n3\ntrue\n2\n2\n");
+});
+
+test("graph targets reject invalid coercions and use the collection universe", () => {
+  const { spawnSync } = require("node:child_process");
+  // Magma 2.18-5 continues the session after each constructor error.
+  const boolean = "K<a> := QuadraticField(5); h := map<{1} -> K | 1 -> true>;";
+  const string = 'h := map<{1} -> K | 1 -> "3">;';
+  const fraction = 'h := map<{1} -> K | 1 -> "1/0">;';
+  const nested = 'h := map<{1} -> K | 1 -> ["1/0"]>;';
+  const rational = "r := map<{1} -> Rationals() | 1 -> GF(5)!2>;";
+  const integer = "z := map<{1} -> Integers() | 1 -> GF(5)!2>;";
+  const input = [
+    boolean, string, fraction, nested,
+    "h := map<{1} -> K | 1 -> 3>; Parent(h(1)) eq K;",
+    rational, integer,
+    "g := map<{1} -> {K!2} | 1 -> 2>; Type(g(1)); IsUnit(g(1));",
+    "g := map<{1} -> [1..3] | 1 -> Rationals()!2>; Type(g(1));",
+  ].join("\n") + "\n";
+  const r = spawnSync(process.execPath, [CLI, "--magma"], { input, encoding: "utf8", timeout: WALL(60000) });
+  assert.equal(r.status, 0, r.stderr);
+  const badPair = "Runtime error in map< ... >: argument 1 does not yield a pair or a set or \nsequence of pairs in the map's graph\n\n";
+  const rejected = (line: string) => "\n>> " + line + "\n           ^\n" + badPair;
+  assert.equal(r.stdout,
+    "\n>> " + boolean + "\n                                      ^\n" + badPair +
+    rejected(string) + rejected(fraction) + rejected(nested) + "true\n" +
+    rejected(rational) + rejected(integer) + "FldQuadElt\ntrue\nRngIntElt\n");
+});
+
+test("graph maps store matrices over the collection's base ring", () => {
+  const { spawnSync } = require("node:child_process");
+  // Magma 2.18-5. Equal entries alone cannot distinguish these images.
+  const checks = [
+    "[ IsUnit(Determinant(g(i))) : i in [1,2] ];",
+    "BaseRing(g(1)); BaseRing(g(2));",
+  ];
+  const input = [
+    "A := Matrix(Integers(),2,2,[1,2,3,4]);",
+    "B := Matrix(Rationals(),2,2,[1,2,3,4]);",
+    "D := [Parent(B) | B];",
+    "g := map<{1,2} -> D | 1 -> A, 2 -> B>;",
+    ...checks,
+    "g := map<{1,2} -> D | [<1, A>, <2, B>]>;",
+    ...checks,
+    "D := {Parent(B) | B};",
+    "g := map<{1,2} -> D | 1 -> A, 2 -> B>;",
+    ...checks,
+    "g := map<{1,2} -> D | [<1, A>, <2, B>]>;",
+    ...checks,
+    "g := map<{1,2} -> [B] | 1 -> A, 2 -> B>;",
+    ...checks,
+  ].join("\n") + "\n";
+  const r = spawnSync(process.execPath, [CLI, "--magma"], { input, encoding: "utf8", timeout: WALL(60000) });
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stdout, "[ true, true ]\nRational Field\nRational Field\n".repeat(5));
+});
+
+test("graph maps check membership after converting to the collection universe", () => {
+  const { spawnSync } = require("node:child_process");
+  const outside = "g := map<{1} -> [F | 3] | 1 -> 11>;";
+  const input = [
+    "Q := Rationals(); F := GF(7); K<a> := QuadraticField(5); R := Integers(7);",
+    "g := map<{1} -> [Q | 2] | 1 -> 2>; Parent(g(1));",
+    "g := map<{1} -> {F | 3} | 1 -> 10>; Parent(g(1)); g(1);",
+    "g := map<{1} -> [K | 2] | 1 -> 2>; Parent(g(1)) eq K;",
+    "g := map<{1} -> [R | 3] | 1 -> 10>; Parent(g(1)) eq R; g(1);",
+    outside,
+  ].join("\n") + "\n";
+  const r = spawnSync(process.execPath, [CLI, "--magma"], { input, encoding: "utf8", timeout: WALL(60000) });
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stdout,
+    "Rational Field\nFinite field of size 7\n3\ntrue\ntrue\n3\n" +
+    "\n>> " + outside + "\n           ^\nRuntime error in map< ... >: argument 1 does not yield a pair or a set or \nsequence of pairs in the map's graph\n\n");
+});
+
+test("graph validation preserves a conversion refusal", () => {
+  const { spawnSync } = require("node:child_process");
+  const py = [
+    "import _magma as m",
+    "class RefusingSpace:",
+    "    def _magma_coerce(self, x):",
+    "        raise NotImplementedError('budget exceeded')",
+    "try:",
+    "    m._validate_map_graph([(1, 2)], 'map', m.MSeq([1]), RefusingSpace(), 'map< ... >')",
+    "except NotImplementedError as e:",
+    "    print(e)",
+  ].join("\n");
+  const r = spawnSync(process.execPath, [CLI, "-c", py], { encoding: "utf8", timeout: WALL(60000) });
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stdout, "budget exceeded\n");
+});
+
 test("a range rule and its inverse reject structures without taking the range length", () => {
   const { spawnSync } = require("node:child_process");
   const calls = [

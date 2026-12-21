@@ -74,20 +74,35 @@
   "owner": "finite fields + configuration",
   "reason": "monics(max_degree=...) is Sage's argument: the caller's degree bound for the enumeration, not a size or work limit"
  },
- "lib/_sage_ff.py :: Polynomial_ff.__pow__ :: and e.bit_length() <= 64 * _ENGINE_POWMOD_MAX_EXP: #0": {
+ "lib/_sage_ff.py :: Polynomial_ff :: TypeError: unsupported operand parent(s) for +: 'Univariate Polynomial Ring in x over Finite Field of size 7' and 'Rational Field' #0": {
   "class": "none",
-  "owner": "finite fields + configuration",
-  "reason": "routing only: GF(p)[x] power_mod and is_irreducible take the engine's one-call op within its caps and otherwise the existing Python path, with the same answer; refuses nothing"
+  "owner": "finite fields and polynomials",
+  "reason": "Doctest output for incompatible polynomial and rational parents. No size restriction."
  },
- "lib/_sage_ff.py :: Polynomial_ff.__pow__ :: if p and e > 0 and lb and 2 <= lf <= _ENGINE_POWMOD_MAX_LEN and lb <= _ENGINE_POWMOD_MAX_LEN \\ #0": {
+ "lib/_sage_ff.py :: Polynomial_ff.__truediv__ :: raise TypeError(\"unsupported operand type(s) for /: '%s' and '%s'\" % #0": {
   "class": "none",
   "owner": "finite fields + configuration",
-  "reason": "routing only: GF(p)[x] power_mod and is_irreducible take the engine's one-call op within its caps and otherwise the existing Python path, with the same answer; refuses nothing"
+  "reason": "Incompatible operands for polynomial arithmetic, independent of input size."
  },
  "lib/_sage_ff.py :: Polynomial_ff._need_field :: raise NotImplementedError(\"%s over %r, which is not a field\" % (what, B)) #0": {
   "class": "none",
   "owner": "finite fields + configuration",
   "reason": "domain refusal: resultant, discriminant and is_square over Z/n with n composite (not a field) are not implemented; not a size or work limit"
+ },
+ "lib/_sage_ff.py :: Polynomial_ff._nonnegative_power :: and e.bit_length() <= 64 * _ENGINE_POWMOD_MAX_EXP: #0": {
+  "class": "none",
+  "owner": "finite fields + configuration",
+  "reason": "routing only: GF(p)[x] power_mod and is_irreducible take the engine's one-call op within its caps and otherwise the existing Python path, with the same answer; refuses nothing"
+ },
+ "lib/_sage_ff.py :: Polynomial_ff._nonnegative_power :: if p and e > 0 and lb and 2 <= lf <= _ENGINE_POWMOD_MAX_LEN and lb <= _ENGINE_POWMOD_MAX_LEN \\ #0": {
+  "class": "none",
+  "owner": "finite fields + configuration",
+  "reason": "routing only: GF(p)[x] power_mod and is_irreducible take the engine's one-call op within its caps and otherwise the existing Python path, with the same answer; refuses nothing"
+ },
+ "lib/_sage_ff.py :: Polynomial_ff._pair :: raise TypeError(\"unsupported operand type(s) for %s: '%s' and '%s'\" % (op, left, right)) #0": {
+  "class": "none",
+  "owner": "finite fields + configuration",
+  "reason": "Incompatible operands for polynomial arithmetic, independent of input size."
  },
  "lib/_sage_ff.py :: Polynomial_ff.is_irreducible :: if p and _flen(self) <= _ENGINE_IRRED_MAX_LEN: #0": {
   "class": "none",

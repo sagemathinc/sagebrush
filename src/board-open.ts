@@ -66,13 +66,13 @@ export const WATCH_MS = 250, QUIET_MS = 150;
 /** At most this many pages follow the file at once (each an event stream). */
 export const MAX_CLIENTS = 16;
 /** At most this many connections at once, whatever they ask for (those not yet past their headers too); one
- * more is closed at once (daybreak2's LIM-BOARDOPEN-1).  The 16 event streams are among them. */
+ * more is closed at once (the hardening review's LIM-BOARDOPEN-1).  The 16 event streams are among them. */
 export const MAX_CONNECTIONS = 64;
 /** How long a connection may take to send its headers, its whole request, and stay idle between requests (ms);
  * checked every second. */
 export const HEADERS_MS = 10_000, REQUEST_MS = 30_000, KEEP_ALIVE_MS = 5_000;
 /** How many bytes may wait to be sent to one page following the file; a page that doesn't take them (stopped
- * reading) is closed instead (daybreak2's LIM-BOARDOPEN-2).  An event is under 100 bytes. */
+ * reading) is closed instead (the hardening review's LIM-BOARDOPEN-2).  An event is under 100 bytes. */
 export const PENDING_MAX = 64 * 1024;
 
 /** The pages following the file: each an event stream, sent to only while it keeps up. */

@@ -45,8 +45,8 @@
   {
     "name": "scipy.integrate.solve_ivp",
     "kind": "function",
-    "signature": "(fun, t_span, y0, method='RK45', t_eval=None, dense_output=False, events=None, rtol=1e-3, atol=1e-6)",
-    "summary": "The solution of an initial value problem dy/dt = fun(t, y) (RK45, RK23, DOP853, Radau, BDF, LSODA).",
+    "signature": "(fun, t_span, y0, method='RK45', t_eval=None, dense_output=False, events=None, vectorized=False, args=None, **options)",
+    "summary": "The solution of an initial value problem dy/dt = fun(t, y) (RK45, RK23, DOP853, Radau, BDF).",
     "examples": [
       {
         "code": "from scipy.integrate import solve_ivp\nsol = solve_ivp(lambda t, y: -2 * y, [0, 1], [1.0], t_eval=[0, 0.5, 1], rtol=1e-8)\nnp.round(sol.y[0], 6)",
@@ -54,10 +54,47 @@
       }
     ],
     "differs": [
-      "Not yet reviewed in full against SciPy 1.18.0: the signature shown and the examples are what is tested."
+      "Radau and BDF support dense Jacobians. Non-None jac_sparsity and method='LSODA' are refused.",
+      "Rounding in matrix products and LU solves can change adaptive steps and evaluation counts."
     ],
     "status": "partial",
-    "upstream_version": "SciPy 1.18.0"
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.integrate.Radau",
+    "kind": "class",
+    "signature": "(fun, t0, y0, t_bound, max_step=inf, rtol=0.001, atol=1e-06, jac=None, jac_sparsity=None, vectorized=False, first_step=None, **extraneous)",
+    "summary": "Advance a stiff real system with fifth-order Radau IIA and cubic dense output.",
+    "examples": [
+      {
+        "code": "from scipy.integrate import Radau\ns = Radau(lambda t, y: -y, 0, [1.], 1, first_step=0.01)\ns.step()\nround(float(s.dense_output()(0.005)[0]), 8)",
+        "expected": "0.99501248\n"
+      }
+    ],
+    "differs": [
+      "Only dense Jacobians are supported. A non-None jac_sparsity raises NotImplementedError.",
+      "Rounding in matrix products and LU solves can change adaptive steps and evaluation counts."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.integrate.BDF",
+    "kind": "class",
+    "signature": "(fun, t0, y0, t_bound, max_step=inf, rtol=0.001, atol=1e-06, jac=None, jac_sparsity=None, vectorized=False, first_step=None, **extraneous)",
+    "summary": "Advance a stiff real or complex system with backward differentiation formulas of orders one through five.",
+    "examples": [
+      {
+        "code": "from scipy.integrate import BDF\ns = BDF(lambda t, y: -y, 0, [1.], 1, first_step=0.01)\ns.step()\nround(float(s.dense_output()(0.005)[0]), 8)",
+        "expected": "0.99504184\n"
+      }
+    ],
+    "differs": [
+      "Only dense Jacobians are supported. A non-None jac_sparsity raises NotImplementedError.",
+      "Rounding in matrix products and LU solves can change adaptive steps and evaluation counts."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
   },
   {
     "name": "scipy.integrate.trapezoid",
