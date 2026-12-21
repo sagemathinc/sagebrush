@@ -25,8 +25,8 @@ export type OpenModelOptions = {
   models: ModelStore;
   /** the conversation's folder (its agent/ folder holds the session) */
   dir(chat: string): string;
-  /** the conversation's tools for a model strict or not, and what the model is told of them */
-  tools(chat: string, strict: boolean): { tools: Tools; specs: ToolSpec[] };
+  /** the conversation's tools for a model (strict or not; the reaches the person allowed it), and what it's told of them */
+  tools(chat: string, strict: boolean, m: ModelEntry): { tools: Tools; specs: ToolSpec[] };
   /** the host's standing instructions to its agents */
   standing: string;
   hostName: string;
@@ -206,7 +206,7 @@ export class OpenModelDriver {
     let session: AgentMessage[] | undefined = stored && stored.model === model ? stored.messages : undefined;
     const handover = stored && stored.model !== model ? handoverOf(stored.messages) : "";
     const strict = this.o.strict(m);
-    const given = this.o.tools(chat, strict), specs = given.specs;
+    const given = this.o.tools(chat, strict, m), specs = given.specs;
     // (what a tool gives back is scrubbed before the model sees it: a key read by mistake never reaches its provider)
     const tools: Tools = { call: async (name, args, signal) => { const r = await given.tools.call(name, args, signal); return { ...r, text: this.scrub(r.text) }; } };
     const system = systemFor({ identity: identityOf(m, this.o.hostName), standing: this.o.standing, small: isSmall(m), strict });

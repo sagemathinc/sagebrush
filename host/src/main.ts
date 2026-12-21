@@ -38,7 +38,7 @@ import { registerChatVerbs } from "./verbs/chat.ts";
 import { obj, str, VerbError } from "./verbs.ts";
 import { ERR } from "./protocol.ts";
 import { VerbTable } from "./verbs.ts";
-import { ModelStore } from "./agents/openmodel/models.ts";
+import { ModelStore, SWITCH_OF } from "./agents/openmodel/models.ts";
 import { openTools, toolSpecs } from "./agents/openmodel/tools.ts";
 import type { PiSpec } from "./agents/openmodel/pi.ts";
 import type { ModelEntry } from "./agents/openmodel/models.ts";
@@ -145,7 +145,13 @@ export function startHost(o: HostOptions) {
       open: {
         models, standing: SYSTEM_TEXT, hostName: o.name, strict, maxSteps: o.openModels?.maxSteps, secrets, log,
         ...(o.openModels?.spec ? { spec: o.openModels.spec } : {}),
-        tools: (chat, isStrict) => { const t = { cwd: isStrict ? omStrictWork : o.work, strict: () => isStrict, table: tools, secrets, hostDir: o.dir }; return { tools: openTools(chat, t), specs: toolSpecs(t) }; },
+        tools: (chat, isStrict, m) => {
+          // (the host's tools it may get: those that reach nothing beyond the conversation, and those whose every reach
+          //  the person turned on for this model; none of them on a host that refuses all reaches)
+          const allow = new Set(hostStrict() ? [] : Object.entries(SWITCH_OF).filter(([, k]) => m[k] === true).map(([tag]) => tag));
+          const t = { cwd: isStrict ? omStrictWork : o.work, strict: () => isStrict, table: tools, secrets, hostDir: o.dir, allow };
+          return { tools: openTools(chat, t), specs: toolSpecs(t) };
+        },
       },
       account: (meta) => accounts.account(meta),
       onLimited: (meta) => accounts.limited(meta),

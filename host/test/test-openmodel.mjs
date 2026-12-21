@@ -7,7 +7,7 @@
 import { execSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { ModelStore, baseOf, RUN_WARNING } from "../src/agents/openmodel/models.ts";
+import { ModelStore, baseOf, RUN_WARNING, CHATS_WARNING, GH_WARNING } from "../src/agents/openmodel/models.ts";
 import { pathFor, openTools, toolSpecs } from "../src/agents/openmodel/tools.ts";
 import { textToolCall, trimSession, WEB_TOOL, TEXT_CALL_NUDGE, REPEAT_STOP } from "../src/agents/openmodel/pi.ts";
 import { scrub, isBatchId, BATCH_ONLY } from "../src/agents/openmodel/words.ts";
@@ -55,9 +55,9 @@ ok(/Never tell the person to run a command/.test(big) && /never as \.ipynb JSON/
   ok(S2.get(v.id)?.key === KEY && S2.list()[0].web === true && S2.list()[0].run === false && !S2.get(v.id).run, "the store reads back (a versioned state file); a stored model with no run choice loads strict");
   const on = S2.set(v.id, { run: true });
   const S3 = new ModelStore(dir);
-  ok(on.run === true && on.warning === RUN_WARNING && S3.get(v.id).run === true && S3.list()[0].warning === RUN_WARNING, "turning run on for a model persists, and its view carries the plain warning", on);
+  ok(on.run === true && on.warnings[0] === RUN_WARNING && S3.get(v.id).run === true && S3.list()[0].warnings[0] === RUN_WARNING, "turning run on for a model persists, and its view carries the plain warning", on);
   const off = S3.set(v.id, { run: false });
-  ok(off.run === false && !off.warning && new ModelStore(dir).get(v.id).run === undefined, "turning run back off persists; the warning goes", off);
+  ok(off.run === false && off.warnings.length === 0 && new ModelStore(dir).get(v.id).run === undefined, "turning run back off persists; the warning goes", off);
 }
 
 
@@ -222,7 +222,7 @@ const newChat = (title, model = m.id) => { const c = H.chats.create("open", titl
   const ev = events(L);
   const req = seen.at(-1);
   ok(readFileSync(join(work, "hello.txt"), "utf8") === "hi there" && ev.some((e) => e.type === "tool_call_started" && e.name === "Wrote") && ev.some((e) => e.type === "text_delta" && /I wrote hello/.test(e.text)) && finished(L)[0].outcome === "completed", "a turn: the model's native tool call runs here, then its answer; the turn completes", ev.map((e) => e.type));
-  ok(seen.every((s) => s.auth === `Bearer ${KEY}`) && req.body.provider?.data_collection === "deny" && req.body.usage?.include === true && req.body.tools.some((t) => t.type === "openrouter:web_search") && req.body.max_tool_calls === 5 && req.body.tools.some((t) => t.function?.name === "write") && !req.body.tools.some((t) => t.function?.name === "run") && m.run === false && !m.warning, "the requests: the key in the Authorization header only; prompts not collected (data_collection deny) by default; web search offered (at most 5); our tools as native tools; a new model is strict (no run)", req.body.tools?.map((t) => t.type === "function" ? t.function.name : t.type));
+  ok(seen.every((s) => s.auth === `Bearer ${KEY}`) && req.body.provider?.data_collection === "deny" && req.body.usage?.include === true && req.body.tools.some((t) => t.type === "openrouter:web_search") && req.body.max_tool_calls === 5 && req.body.tools.some((t) => t.function?.name === "write") && !req.body.tools.some((t) => t.function?.name === "run") && m.run === false && m.warnings.length === 0 && m.readChats === false && m.ghReads === false, "the requests: the key in the Authorization header only; prompts not collected (data_collection deny) by default; web search offered (at most 5); our tools as native tools; a new model is strict (no run)", req.body.tools?.map((t) => t.type === "function" ? t.function.name : t.type));
   const files = []; const walk = (d) => { for (const f of readdirSync(d, { withFileTypes: true })) { const p = join(d, f.name); if (f.isDirectory()) walk(p); else if (!p.endsWith("open-models.json")) files.push(p); } };
   walk(join(home, "state")); walk(work);
   ok(files.length > 3 && files.every((f) => !readFileSync(f, "utf8").includes(KEY)), "the key is nowhere on disk but the model store: not in a conversation's log, its session, or anything else", files.length);
@@ -250,11 +250,36 @@ const newChat = (title, model = m.id) => { const c = H.chats.create("open", titl
   const on = H.models.set(m.id, { run: true });
   H.chats.send(id, { id: "ru2", text: "run it now" });
   ok(await until(() => finished(L).length === 2), "(a turn with run on)");
-  ok(on.warning === RUN_WARNING && seen.at(-1).body.tools.some((t) => t.function?.name === "run") && readFileSync(join(work, "ran.txt"), "utf8").trim() === "ran", "run turned on for the model: offered, and it runs (in the host's working folder)");
+  ok(on.warnings[0] === RUN_WARNING && seen.at(-1).body.tools.some((t) => t.function?.name === "run") && readFileSync(join(work, "ran.txt"), "utf8").trim() === "ran", "run turned on for the model: offered, and it runs (in the host's working folder)");
   H.models.set(m.id, { run: false });
   H.chats.send(id, { id: "ru3", text: "and again" });
   ok(await until(() => finished(L).length === 3), "(a turn with run off again)");
   ok(!seen.at(-1).body.tools.some((t) => t.function?.name === "run"), "run turned back off: not offered any more");
+}
+{
+  // (the host's tools by what they reach: a strict model gets only those that reach nothing beyond its conversation)
+  const called = [];
+  H.tools.register({ name: "chat_peek", description: "read another conversation", inputSchema: { type: "object", properties: { chat: { type: "string" } } }, uses: ["chats"], handler: (c, a) => { called.push("chat_peek"); return "other chat's text"; } });
+  H.tools.register({ name: "gh_peek", description: "read a PR", inputSchema: { type: "object", properties: { pr: { type: "integer" } } }, uses: ["gh"], handler: () => { called.push("gh_peek"); return "PR text"; } });
+  H.tools.register({ name: "odd_peek", description: "reaches something unnamed", inputSchema: { type: "object", properties: {} }, uses: ["satellite"], handler: () => { called.push("odd_peek"); return "x"; } });
+  const offered = (b) => b.tools.filter((t) => t.type === "function").map((t) => t.function.name);
+  script = (b) => (b.messages.at(-1)?.role === "tool" ? { text: "done" } : { call: { name: "chat_peek", args: { chat: "x" } } });
+  const { id, L } = newChat("reach");
+  H.chats.send(id, { id: "re1", text: "peek" });
+  ok(await until(() => finished(L).length === 1), "(a strict model asking for another chat)");
+  const o1 = offered(seen.at(-1).body);
+  ok(o1.includes("ask_person") && !o1.includes("chat_peek") && !o1.includes("gh_peek") && !o1.includes("odd_peek") && !called.length && events(L).some((e) => e.type === "tool_call_finished" && e.status === "error"), "a strict model: the host's tools that reach nothing beyond its conversation (ask_person) only; a chats or gh tool isn't offered, and a direct call to one is refused", o1);
+  const on = H.models.set(m.id, { readChats: true });
+  H.chats.send(id, { id: "re2", text: "peek now" });
+  ok(await until(() => finished(L).length === 2), "(readChats on)");
+  const o2 = offered(seen.at(-1).body);
+  ok(on.readChats === true && on.warnings.includes(CHATS_WARNING) && o2.includes("chat_peek") && !o2.includes("gh_peek") && called.includes("chat_peek"), "readChats on: the chats tools offered and run (its warning in the model's settings); gh still not", o2);
+  const on2 = H.models.set(m.id, { ghReads: true, run: true });
+  H.chats.send(id, { id: "re3", text: "and gh" });
+  ok(await until(() => finished(L).length === 3), "(every switch on)");
+  const o3 = offered(seen.at(-1).body);
+  ok(on2.warnings.includes(GH_WARNING) && on2.warnings.length === 3 && o3.includes("gh_peek") && !o3.includes("odd_peek"), "ghReads on: the gh tools offered; a tool with an unknown reach is never offered, whatever is on", o3);
+  H.models.set(m.id, { readChats: false, ghReads: false, run: false });
 }
 {
   // (gpt-oss: a tool call written as its whole reply)
@@ -499,7 +524,7 @@ const newChat = (title, model = m.id) => { const c = H.chats.create("open", titl
   ok(add.result?.model?.key === "…" + KEY.slice(-4) && !JSON.stringify(list).includes(KEY) && list.result.strict === false && /Batch API/.test(bad.error?.message ?? ""), "models.add and models.list: the key goes in once and never comes back; a :batch model refused", { add, bad });
   const setOn = await client.call("models.set", { id: add.result.model.id, run: true });
   const badRun = await client.call("models.set", { id: add.result.model.id, run: "yes" });
-  ok(add.result.model.run === false && setOn.result?.model?.run === true && setOn.result.model.warning === RUN_WARNING && /run: true or false/.test(badRun.error?.message ?? ""), "models.set run: the person's per-model choice; turned on, its reply carries the plain warning", setOn);
+  ok(add.result.model.run === false && setOn.result?.model?.run === true && setOn.result.model.warnings[0] === RUN_WARNING && /run: true or false/.test(badRun.error?.message ?? ""), "models.set run: the person's per-model choice; turned on, its reply carries the plain warning", setOn);
   const rm = await client.call("models.remove", { id: add.result.model.id });
   ok(rm.result?.removed === true && !H.models.get(add.result.model.id), "models.remove");
   client.close?.();

@@ -70,8 +70,10 @@ export type OpenToolsOptions = {
   strict: () => boolean;
   /** the host's tools for agents, called for this conversation */
   table?: ToolTable;
-  /** names of the host's tools an open model may call (default: all of the table's) */
-  hostTools?: string[];
+  /** the reaches this model is allowed (the tags of tools/table.ts `uses` it may get: "gh", "chats", "run"); a host tool
+   *  is offered only if every one of its tags is here (an unknown tag never is). Default: none, so only the host tools
+   *  that reach nothing beyond the conversation. */
+  allow?: ReadonlySet<string>;
   /** every secret to keep out of run's environment and of what the model is shown */
   secrets: () => string[];
   /** the host's own folder: never reached by the file tools (run, on a shared host, can) */
@@ -80,7 +82,8 @@ export type OpenToolsOptions = {
 
 /** The tools an open model is told of, for one conversation. */
 export function toolSpecs(o: OpenToolsOptions): ToolSpec[] {
-  const host = (o.table?.list() ?? []).filter((t) => !o.hostTools || o.hostTools.includes(t.name)).map((t) => {
+  const allow = o.allow ?? new Set<string>();
+  const host = (o.table?.withUses() ?? []).filter((t) => t.uses.every((u) => allow.has(u))).map((t) => {
     const s = t.inputSchema as { properties?: Record<string, unknown>; required?: string[] };
     return { name: t.name, args: s.properties ?? {}, required: s.required ?? [], doc: t.description };
   });

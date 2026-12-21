@@ -55,8 +55,20 @@ person turns run on for a model.
   (`SB_`/`SAGEBRUSH_` tokens) are kept out of `run`'s environment and scrubbed from what the model is shown, but that
   only stops accidental display: it is not a boundary. Give such a model only scoped, low-value keys.
   `models.set {id, run: false}` turns it off again.
-- **Strict on this host (`--open-models-strict`, or `SB_OPEN_MODELS_STRICT=1`):** no open model on the host gets run,
-  whatever its choice (`models.list` says `strict: true`). Commands get a boundary of their own with the isolation
+- **The host's own tools, by what they reach.** A strict model gets only the host's tools that reach nothing beyond
+  its conversation (`ask_person` and the like). A tool that reaches further carries a tag (`uses` in
+  `src/tools/table.ts`), and is offered only when the person turned on that reach for the model, each its own switch
+  in `models.set`, off by default, with its own warning in the model's settings:
+
+  | tag | switch | what it reaches |
+  |---|---|---|
+  | `chats` | `readChats` | the host's other conversations (not private ones): what it reads there could steer it |
+  | `gh` | `ghReads` | GitHub as the host's sign-in sees it, private repositories included |
+  | `run` | `run` | running a program (a script sensor, as `run` itself) |
+
+  A tool with a tag none of these name is never offered to an open model; a call to a tool not offered is refused.
+- **Strict on this host (`--open-models-strict`, or `SB_OPEN_MODELS_STRICT=1`):** no open model on the host gets run
+  or any of these reaches, whatever its choices (`models.list` says `strict: true`). Commands get a boundary of their own with the isolation
   profiles (separate users, containers: P8b).
 
 What a tool gives back (a file, a command's output, a web page) can contain text written to steer the model. The
