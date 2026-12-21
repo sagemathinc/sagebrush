@@ -41,7 +41,7 @@ Neither puts the token on a command line. See [agents.md](agents.md), "What othe
 
 | tool | what |
 |---|---|
-| `ask_person {question}` | Asks the person something and never waits. The question goes in the conversation as a `chat.ask` event, and the conversation is marked `asking` (in `chat.list`) until the person's next message. The agent is told to finish its turn. |
+| `ask_person {question}` | Asks the person something and never waits. The question goes in the conversation as a `chat.ask` event, and the conversation is marked `asking` (in `chat.list`) until the person's next message. The mark holds in memory at once; if the meta can't be written then, it's written with the next one, and an answer still runs (once). The agent is told to finish its turn. |
 
 ## Tests
 

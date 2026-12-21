@@ -52,9 +52,10 @@ No root anywhere. `install` copies the executable into `~/.sagebrush-host/versio
   `~/.sagebrush-host/logs/host.log`.
 
 Each unit or plist names the host folder it was written for (a comment). `install` refuses to overwrite one that names
-another folder, or one it didn't write (choose another `--name`); `uninstall [--dir D]` removes only the service of the
-host installed from D, and if that service won't stop it removes nothing and says how to go on (`--force` removes it
-anyway). `config.json` is a versioned state file: one that isn't, or one a newer host wrote, is refused and left as it
+another folder, or one it didn't write (choose another `--name`). A host folder has one service: installing it again
+under another name while the first is installed is refused. `uninstall [--dir D]` removes only the service of the
+host installed from D (a `--name` other than the one it's installed as changes nothing), and if that service won't stop
+it removes nothing and says how to go on (`--force` removes it anyway). `config.json` is a versioned state file: one that isn't, or one a newer host wrote, is refused and left as it
 is.
 
 Both restart the host whenever it exits, set `SB_HOST_SERVICE=1` (so the host knows a restart will happen), and give
@@ -95,8 +96,9 @@ again after exit 75.
   upgrade is cancelled. A version `bin/current` or `bin/previous` runs is never replaced in place by a download.
 - **Health and rollback:** each start of the new version counts as an attempt until it's up (its pairing link
   printed), counted before the host even reads its options. A third start that never got there switches back to the
-  previous version, with a note; every version rolled back this way is remembered (`state/failed-versions.json`) and
-  isn't offered again (a newer one is). `sagebrush-host rollback` goes back by hand; with no host running it switches
+  previous version, with a note; every version rolled back this way is remembered (`state/failed-versions.json`, with
+  no cap) and isn't offered again (a newer one is). A failed-versions file this host can't read (malformed, or a newer
+  host's) is left as it is: the rollback still happens, and its note says the failure wasn't recorded. `sagebrush-host rollback` goes back by hand; with no host running it switches
   the links only (`rollback --status` just says what's there).
 - **The admin endpoint** the command line uses listens on 127.0.0.1 only; its port and a token new at each start are
   in `state/admin.json` (0600). A second host started on the same folder while the first runs leaves the first's

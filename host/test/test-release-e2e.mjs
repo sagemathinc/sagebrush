@@ -122,6 +122,12 @@ if (process.platform === "linux") {
   r = await exec(v1, ["uninstall", "--dir", dirI], { PATH: `${stubs}:${process.env.PATH}` });
   ok(r.code !== 0 && /didn't stop/.test(r.out) && existsSync(unit) && cfgOf(dirI).data?.service, "uninstall when the service won't stop: nothing removed, it says how to go on", r.out);
   writeFileSync(join(stubs, "systemctl"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+  // (a wrong --name changes nothing: the installed service keeps its record, so it can still be uninstalled)
+  r = await exec(v1, ["uninstall", "--dir", dirI, "--name", "sagebrush-hots"], { PATH: `${stubs}:${process.env.PATH}` });
+  ok(r.code !== 0 && /installed as the service sagebrush-host/.test(r.out) && existsSync(unit) && cfgOf(dirI).data?.service?.name === "sagebrush-host", "uninstall with a name the folder isn't installed as: refused, the service and its record kept", r.out);
+  // (one service per host folder: a second name while the first is installed would strand the first)
+  r = await exec(v1, ["install", "--no-start", "--dir", dirI, "--name", "second"], { PATH: `${stubs}:${process.env.PATH}` });
+  ok(r.code !== 0 && /already installed as the service sagebrush-host/.test(r.out) && !existsSync(unitPath("second", home)) && cfgOf(dirI).data?.service?.name === "sagebrush-host", "install of the same folder under a second name: refused, the first service and its record kept", r.out);
   r = await exec(v1, ["uninstall", "--dir", dirI], { PATH: `${stubs}:${process.env.PATH}` });
   ok(r.code === 0 && !existsSync(unit) && cfgOf(dirI).v === 1 && !cfgOf(dirI).data.service, "uninstall once it stops: the unit and the service's record removed", r.out);
 }

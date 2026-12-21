@@ -193,7 +193,9 @@ export class CodexDriver {
       const thread = r.result?.thread?.id;
       if (typeof thread !== "string" || !THREAD_RE.test(thread)) throw new Error("Codex didn't start a thread");
       me.thread = thread;
-      if (this.procs.get(chat) === me) { const bad = safely(() => this.o.setThread(chat, thread)); if (bad) throw new Error(`Couldn't keep the conversation's Codex thread: ${bad}`); }
+      // (the thread is the conversation's even when this process was dropped while starting: its turn still runs in it,
+      //  so it's kept unless another process has since given the conversation a thread of its own)
+      if (this.procs.get(chat) === me || this.o.thread(chat) === known) { const bad = safely(() => this.o.setThread(chat, thread)); if (bad) throw new Error(`Couldn't keep the conversation's Codex thread: ${bad}`); }
     })();
     try { await me.ready; }
     catch (e) { if (this.procs.get(chat) === me) this.procs.delete(chat); this.kill(me); throw e; }

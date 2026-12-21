@@ -513,4 +513,79 @@ const textOf = (ev) => { const by = new Map(); for (const e of ev) if (e.type ==
   ok((await within(Q.turn("q26", "a", "hello", cq.emit).done)) === "completed" && cq.ev.some((e) => e.type === "turn_error" && e.code === "persist" && /meta unwritable/.test(e.message)), "Claude Code: the session-start callback fails: the turn says so (a persist error)", cq.ev.filter((e) => e.type === "turn_error"));
   Q.stopAll();
 }
+
+// ================= review round 2, the final witnesses (14, 15), exactly as given
+{
+  const own = (c, want) => { const v = [...textOf(c.ev).values()]; return v.length > 0 && v.every((x) => x === want); };
+  // (14: A "slow first" runs; B is queued; B is interrupted; only THEN is C "third" sent, before A ends: A completes,
+  //  B is interrupted, C completes, each with its own reply; at gaps of 0, 100 and 400 ms)
+  for (const [name, mk, reply] of [
+    ["Claude Code", () => new ClaudeDriver({ cwd: join(home, "r3-cl"), bin: () => join(STUBS, "claude"), privateDir: join(home, "r3-priv"), mcp: () => "{}", system: "stub", session: (chat) => ({ id: `00000000-0000-4000-d000-${chat.padStart(12, "0")}`, started: false }), started: () => {} }), "stub reply to: "],
+    ["Codex", () => { const th = new Map(); return new CodexDriver({ cwd: join(home, "r3-cx"), bin: () => join(STUBS, "codex"), overrides: [], thread: (c) => th.get(c), setThread: (c, t) => th.set(c, t) }); }, "codex reply to: "],
+  ]) {
+    mkdirSync(join(home, "r3-cl"), { recursive: true }); mkdirSync(join(home, "r3-cx"), { recursive: true });
+    for (const gap of [0, 100, 400]) {
+      const D = mk(), chat = `14${gap}`;
+      const a = collect(), b = collect(), c = collect();
+      const tA = D.turn(chat, "a", "slow first", a.emit);
+      const tB = D.turn(chat, "b", "second", b.emit);
+      if (gap) await sleep(gap);
+      tB.interrupt();
+      if (gap) await sleep(gap);
+      const tC = D.turn(chat, "c", "third", c.emit);
+      const outs = await within(Promise.all([tA.done, tB.done, tC.done]), 8000);
+      ok(Array.isArray(outs) && outs.join() === "completed,interrupted,completed", `${name} (14, gap ${gap} ms): A completes, the queued B interrupted, C sent after it completes`, outs);
+      ok(own(a, reply + "slow first") && own(c, reply + "third") && !b.ev.some((e) => e.type === "turn_started"), `${name} (14, gap ${gap} ms): …A's reply only to A, C's only to C`, [[...textOf(a.ev).values()], [...textOf(c.ev).values()]]);
+      D.stopAll();
+    }
+  }
+  // (15: print mode with transcripts kept (CLAUDE_CONFIG_DIR); the conversation's session metadata goes missing after
+  //  "slow first" starts: the turn still settles, and says what couldn't be kept)
+  const cfg15 = join(home, "r3-cfg15");
+  let metaGone = false;
+  const enoent = () => Object.assign(new Error(`ENOENT: no such file or directory, open '${join(home, "r3-meta", "meta.json")}'`), { code: "ENOENT" });
+  const P = new ClaudeDriver({ cwd: join(home, "r3-cl"), bin: () => join(STUBS, "claude"), privateDir: join(home, "r3-priv"), mcp: () => "{}", system: "stub",
+    session: () => { if (metaGone) throw enoent(); return { id: "00000000-0000-4000-d000-000000000015", started: false }; },
+    started: () => { if (metaGone) throw enoent(); }, onTranscript: () => {}, kept: () => join(home, "r3-kept15.jsonl") });
+  const cp = collect();
+  const tp = P.turn("p15", "a", "slow first", cp.emit, { id: "acct15", configDir: cfg15 });
+  await sleep(300);
+  metaGone = true;
+  ok((await within(tp.done, 8000)) === "completed", "Claude Code (15): the session metadata gone after the turn starts: the turn still settles", cp.ev.filter((e) => e.type !== "text_delta" && e.type !== "message_revised"));
+  ok(cp.ev.some((e) => e.type === "turn_error" && e.code === "persist" && /ENOENT/.test(e.message)) && own(cp, "stub reply to: slow first"), "Claude Code (15): …with its reply, and a persist error naming what couldn't be read");
+  // (and the next turn, with the metadata back, runs normally)
+  metaGone = false;
+  ok((await within(P.turn("p15", "b", "after", collect().emit, { id: "acct15", configDir: cfg15 }).done, 8000)) === "completed", "Claude Code (15): the next turn, metadata back: completes");
+  P.stopAll();
+
+  // (16: a drop just as a new conversation's first turn starts, then that turn completes; the next turn, on another
+  //  subscription with the kept record put back, still continues the same conversation: "what fruit" says "apricot")
+  {
+    const th16 = new Map(), keptCx = join(home, "r3-kept16.jsonl");
+    let rel16 = null;
+    const mkX = () => new CodexDriver({ cwd: join(home, "r3-cx"), bin: () => join(STUBS, "codex"), overrides: [], thread: (c) => th16.get(c), setThread: (c, t) => th16.set(c, t),
+      onRollout: (chat, f, rel) => { copyFileSync(f, keptCx); rel16 = rel; }, kept: () => (rel16 ? { file: keptCx, rel: rel16 } : undefined) });
+    const X = mkX();
+    const c1 = collect();
+    const t1 = X.turn("x16", "a", "remember apricot", c1.emit, { id: "acct16a", configDir: join(home, "r3-cx16a") });
+    X.drop("x16");
+    ok((await within(t1.done)) === "completed" && typeof th16.get("x16") === "string", "Codex (16): dropped as the first turn starts: it completes, and the conversation's thread is kept", [th16.get("x16")]);
+    const c2 = collect();
+    ok((await within(X.turn("x16", "b", "what fruit", c2.emit, { id: "acct16b", configDir: join(home, "r3-cx16b") }).done)) === "completed" && own(c2, "codex reply to: what fruit: apricot"), "Codex (16): …so the next turn, on another subscription with the kept record, continues it (apricot)", [...textOf(c2.ev).values()]);
+    X.stopAll();
+  }
+  {
+    const s16 = { id: "00000000-0000-4000-d000-000000000016", started: false }, keptCl = join(home, "r3-kept16cl.jsonl"), cwd16 = join(home, "r3-cl");
+    const mkC = () => new ClaudeDriver({ cwd: cwd16, bin: () => join(STUBS, "claude"), privateDir: join(home, "r3-priv"), mcp: () => "{}", system: "stub",
+      session: () => s16, started: () => { s16.started = true; }, onTranscript: (chat, f) => copyFileSync(f, keptCl), kept: () => keptCl });
+    const C = mkC();
+    const c1 = collect();
+    const t1 = C.turn("c16", "a", "remember apricot", c1.emit, { id: "acct16a", configDir: join(home, "r3-cl16a") });
+    C.drop("c16");
+    ok((await within(t1.done)) === "completed" && s16.started === true, "Claude Code (16): dropped as the first turn starts: it completes, and the session is kept as started");
+    const c2 = collect();
+    ok((await within(C.turn("c16", "b", "what fruit", c2.emit, { id: "acct16b", configDir: join(home, "r3-cl16b") }).done)) === "completed" && own(c2, "stub reply to: what fruit: apricot"), "Claude Code (16): …the next turn, on another subscription with the kept transcript, continues it (apricot)", [...textOf(c2.ev).values()]);
+    C.stopAll();
+  }
+}
 done();
