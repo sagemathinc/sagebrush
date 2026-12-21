@@ -311,3 +311,40 @@ Runtime error in 'in': Bad argument types
 
 `);
 });
+
+test("cat lifts scalars and changes order coordinates to the field basis (Magma 2.18-5)", () => {
+  assert.equal(run(...fractions,
+    "[Norm(t) : t in ([2] cat [h])];",
+    "U := [K | a] cat [h]; Universe(U) eq K; Eltseq(U[2]); [Norm(U[2]),Norm(K!Eltseq(U[2]))];",
+    "V := [K|a] cat [g]; [Norm(V[2]), Norm(K!Eltseq(V[2]))];",
+    "Eltseq(([h] cat [K|])[1]); Eltseq(([g] cat [a])[1]);",
+  ), "[ 4, 1/11 ]\ntrue\n[ 4/11, -1/11 ]\n[ 1/11, 1/11 ]\n[ 11, 11 ]\n[ 4/11, -1/11 ]\n[ 4, 1 ]\n");
+});
+
+test("cat checks the orders of prime ideal generator sequences", () => {
+  assert.equal(run(...split,
+    "T := Generators(I); #(T cat [T[2]]);",
+    "L<b> := NumberField(x^2-2); S := Generators(Decomposition(MaximalOrder(L),2)[1][1]);",
+    "T cat S;",
+  ), `3
+
+>> T cat S;
+     ^
+Runtime error in 'cat': Incompatible sequences
+
+`);
+});
+
+test("sets distinguish order fraction fields from defining fields (Magma 2.18-5)", () => {
+  assert.equal(run(...fractions, "#{F,K}; F in {K};"), `
+>> #{F,K}; F in {K};
+    ^
+Runtime error in { ... }: Cannot coerce argument 2 into the universe
+
+
+>> #{F,K}; F in {K};
+             ^
+Runtime error in 'in': No valid universe containing all elements
+
+`);
+});

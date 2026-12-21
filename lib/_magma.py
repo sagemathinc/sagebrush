@@ -1497,6 +1497,21 @@ def _res_items(items, R, kind):
     return out
 
 
+def _nf_universe(P, R):
+    """Combine a number field, order or order fraction field P with R.
+    Sharing an engine field does not imply sharing a coordinate basis."""
+    if R is None or R is P or R is _ZZ:
+        return P
+    if R is _QQ:
+        return P.K._fractions if isinstance(P, _MOrder) else P
+    K = P if isinstance(P, _MNumberField) else P.K
+    if R is K:
+        return K
+    if isinstance(R, (_MOrder, _MOrderField)) and R.K is K:
+        return K if P is K else K._fractions
+    return None
+
+
 def _cyc_items(items, where):
     """A literal with a cyclotomic field's elements: with integers,
     rationals and elements of that field only; Magma's error with another
@@ -1510,19 +1525,17 @@ def _cyc_items(items, where):
         c = next((x for x in items if isinstance(x, _MNFElt)), None)
     if c is None:
         return items
-    # Order and fraction elements share the engine's field, but use the
-    # order basis until an element of the defining field occurs.
-    if isinstance(c, (_MOrderElt, _MOrderFraction)) and all(x is _UNDEF or _num(x) or (
-            isinstance(x, (_MOrderElt, _MOrderFraction)) and x.parent() is c.parent()) for x in items):
-        fractions = any(isinstance(x, (_Fraction, _MOrderFraction)) for x in items)
-        return _into_universe(items, c.parent()._fractions if fractions else c._magma_parent(), "seq")
     if not _cyc_elt(c):
-        # (another number field's elements with integers and rationals:
-        # those coerced into it, as Magma's [b, 1]; with anything else as
-        # they were)
-        if all(x is _UNDEF or _num(x) or (isinstance(x, _MNFElt) and x.parent() is c.parent()) for x in items):
-            return _nf_items(items, c.parent(), "seq")
-        return items
+        P = c._magma_parent()
+        for x in items:
+            if x is _UNDEF:
+                continue
+            if not (_num(x) or isinstance(x, _MNFElt)):
+                return items
+            P = _nf_universe(P, Parent(x))
+            if P is None:
+                return items
+        return _into_universe(items, P, "seq")
     for x in items:
         if x is _UNDEF or (isinstance(x, (int, _Fraction)) and not isinstance(x, bool)) or (_cyc_elt(x) and x.parent() is c.parent()):
             continue
@@ -1820,10 +1833,16 @@ def _set_universe(items):
     return items
 
 
-def _set(items, universe=None, derived=False):
+def _set(items, universe=None, derived=False, pos=None):
     items = list(items)
     if universe is None:
         _no_common_universe(items, "set")
+        if items and _is_struct(items[0]):
+            category = _struct_cat(items[0])
+            for k, x in enumerate(items, 1):
+                if _is_struct(x) and _struct_cat(x) != category:
+                    msg, where, blank = _UNIVERSE_ERRORS["set"]
+                    raise MagmaError(msg % k, where, blank, pos)
         items = _zq_items(_cyc_items(items, "{ ... }"), "{ ... }")
     items = _into_universe(list(items), universe, "set")
     inf = _infer_from(items) if universe is None else None
@@ -4755,7 +4774,8 @@ def _struct_cat(x):
     """A structure's category: structures of one category go in one
     sequence, and compare by their defining data."""
     for cls, cat in ((_IntegerRing, "RngInt"), (_RationalField, "FldRat"), (RealField_, "FldRe"),
-                     (_sp.PolynomialRing_, "RngUPol"), ((_snf.NumberField_absolute, _MOrderField), "FldNum"),
+                     (_sp.PolynomialRing_, "RngUPol"), (_snf.NumberField_absolute, "FldNum"),
+                     (_MOrderField, "FldOrd"),
                      (_smat.MatrixSpace_, "ModMat"), (_MFunRat, "FldFunRat")):
         if isinstance(x, cls):
             return cat
@@ -5928,29 +5948,32 @@ def _cat(a, b, pos=None, replacing=False):
         # the ring. Conversely a typed empty has only its universe.
         P, R = _coefficient_ring(a), _coefficient_ring(b)
         # Prefer a polynomial ring, then a number field, on either side.
-        if isinstance(R, _MPolyRingZQ) or (isinstance(R, _MNumberField) and not isinstance(P, _MPolyRingZQ)):
+        nf = (_MNumberField, _MOrder, _MOrderField)
+        if isinstance(R, _MPolyRingZQ) or (isinstance(R, nf) and not isinstance(P, _MPolyRingZQ)):
             P, R = R, P
         # Other pairs (e.g. reals or matrices with polynomials) need
         # the ordinary compatibility check below, not a lift into P.
         if isinstance(P, _MPolyRingZQ) and (R is None or R is _ZZ or R is _QQ or isinstance(
-                R, (_MPolyRingZQ, _MFFPolyRing, _MFinField, _MNumberField))):
+                R, (_MPolyRingZQ, _MFFPolyRing, _MFinField) + nf)):
             if isinstance(R, _MPolyRingZQ):
                 if R._base is _sp.QQ:
                     P = R
             elif R is not None and R is not _ZZ and not (R is _QQ and P._base is _sp.QQ):
                 raise MagmaError("Incompatible sequences", "'cat'", True, pos)
             element = _sp.Polynomial
-        elif isinstance(P, _MNumberField) and (R is None or R is P or R is _ZZ or R is _QQ):
+        elif isinstance(P, nf) and (R is None or R is _ZZ or R is _QQ or isinstance(R, nf)):
+            P = _nf_universe(P, R)
+            if P is None:
+                raise MagmaError("Incompatible sequences", "'cat'", True, pos)
             element = _MNFElt
         else:
             element = None
         if element is not None:
             # Count only newly constructed elements, before expanding ranges.
-            keep = lambda v: v is _UNDEF or isinstance(v, element) and v.parent() is P
+            keep = lambda v: v is _UNDEF or isinstance(v, element) and Parent(v) is P
             if sum(s.size() if isinstance(s, MRange) else sum(1 for v in s if not keep(v))
                    for s in (a, b)) > _COLLECT_MAX:
                 raise _collect_refusal()
-            d = _udesc(P)
             # As for literals, an inferred ring fixes writes and survives
             # Remove without changing membership into a structure test.
             declared = any(getattr(s, "universe", None) is P for s in (a, b))
@@ -5959,7 +5982,7 @@ def _cat(a, b, pos=None, replacing=False):
                 t._inf = P
             for s in (a, b):
                 for v in s:
-                    y = v if keep(v) else _into(v, d, P)
+                    y = v if keep(v) else _coerce_struct(v, P)
                     if y is _NOCOERCE:
                         raise MagmaError("Incompatible sequences", "'cat'", True, pos)
                     t.append(y)
