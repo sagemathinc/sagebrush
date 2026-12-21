@@ -226,6 +226,8 @@ def _entry_cost(base):
     if callable(prec):
         # (RealField(p) and ComplexField(p), RR and CC among them)
         bits = int(prec())
+        if getattr(base, "_enclosure", False):
+            return 1500 + bits
         return (590 + bits // 4) if "Complex" in type(base).__name__ else (290 + bits // 5)
     # (another field: the costliest above)
     return 1500
@@ -1700,6 +1702,8 @@ def _echelon(rows, base, ncols, want_rows=True, lim=None):
     Gauss-Jordan elimination over the field; the form is None when
     want_rows is false and the engine computed the rest.  lim (a numerical
     field's) takes pivots only in the first lim columns."""
+    if getattr(base, "_enclosure", False):
+        raise NotImplementedError("echelon form with uncertain pivots")
     nrows = len(rows)
     B = _ech_bin(base, nrows, ncols)
     p = B._ech_bin_route(base, nrows, ncols, want_rows, B._ech_out_cost(base, nrows, ncols) if want_rows else 0) if B else None
@@ -2112,6 +2116,10 @@ class FFMatrix:
         return _coerced_eq(self, o)
 
     def __ne__(self, o):
+        if isinstance(o, FFMatrix) and getattr(self._base, "_enclosure", False) and self._base == o._base:
+            # Entrywise != is a certainty test, independent of ==.
+            return (self.nrows() != o.nrows() or self._ncols != o._ncols or
+                    any(a != b for a, b in zip(_entries(self._rows), _entries(o._rows))))
         r = self.__eq__(o)
         return r if r is NotImplemented else not r
 
@@ -2627,6 +2635,9 @@ class FFMatrix:
             return _sage_rdf._det(self)
         if not self.is_square():
             raise ValueError("self must be a square matrix")
+        if getattr(self._base, "_enclosure", False):
+            from _sage_enclosure import _det
+            return _det(self._rows, self._base)
         d = _mp(self, "det") if _mp_solve_field(self._base) else None
         if d is not None:
             if not d and _real_numeric(self._base):

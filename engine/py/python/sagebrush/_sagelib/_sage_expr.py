@@ -13,6 +13,7 @@ import re as _re
 from fractions import Fraction as _Fraction
 import sys as _sys
 import _display_budget
+from _sage_real import _Enclosure
 from _display_budget import _charge
 
 try:  # the CPython package
@@ -298,6 +299,8 @@ def _expr(v):
     """v as an Expression (SR(v)); TypeError if it has no symbolic form."""
     if isinstance(v, Expression):
         return v
+    if isinstance(v, _Enclosure):
+        return _EnclosureExpression(v)
     if isinstance(v, str):
         e = Expression(_call("parse", v)[0])
         _SYM_NAMES.update(e._names())
@@ -1001,6 +1004,15 @@ class Expression:
 
     # --- arithmetic
     def _bin(self, op, other, rev=False):
+        if isinstance(other, _Enclosure) and self is I:
+            # The distinguished imaginary unit promotes to the complex
+            # field. Explicit SR(I) participates as a symbolic constant.
+            if op != "pow":
+                return NotImplemented
+            a, b = other._pair(self)
+            return _enclosure_power(a, b) if rev else _enclosure_power(b, a)
+        if isinstance(other, (_Enclosure, _EnclosureExpression)):
+            return _expr(other)._bin(op, self, not rev)
         if type(other).__name__ == "PolynomialInexact" and self._s == "z0/1;1/1;":
             # (I with a polynomial over an inexact field is over its complex field:
             # I*t in RR[t] is in CC[t], as Sage)
@@ -1060,6 +1072,10 @@ class Expression:
 
     # --- relations: x == 2 is an equation; bool() decides it
     def _rel(self, op, other):
+        if isinstance(other, _Enclosure) and self is I:
+            return NotImplemented
+        if isinstance(other, (_Enclosure, _EnclosureExpression)):
+            return _EnclosureRelation(op, self, _expr(other))
         if op not in ("==", "!=") and _algebraic(other) and (not other._is_real() or _nonreal_algebraic(self)):
             # (an order with a non-real element of QQbar, on either side, is
             # QQbar's own, as before it converted: SR(2) > QQbar(I) and
@@ -2818,6 +2834,319 @@ def _arc_hyp_parts(e):
     return (-S.arccosh(-q), S.pi)
 
 
+class _EnclosureExpression(Expression):
+    """An SR numeric atom. Preserve the enclosure, including precision,
+    through arithmetic and pyobject(). Only finite points can also be
+    serialized as exact coefficients for the symbolic engine.
+    """
+    __slots__ = ("_value",)
+
+    def __init__(self, value):
+        self._value = value
+        self._repr = self._fast = self._h = None
+
+    @property
+    def _s(self):
+        v = self._value
+        x, y = v.real()._lo, v.imag()._lo
+        if not v.is_exact() or isinstance(x, float) or isinstance(y, float):
+            raise NotImplementedError("a non-point enclosure as a symbolic coefficient")
+        if not y:
+            return _to_s(x)
+        return "z%s%s" % (_to_s(x)[1:], _to_s(y)[1:])
+
+    def __reduce__(self):
+        return (_EnclosureExpression, (self._value,))
+
+    def __repr__(self):
+        return repr(self._value)
+
+    __str__ = __repr__
+
+    def pyobject(self):
+        return self._value
+
+    def __bool__(self):
+        if self._value and self._value.contains_zero():
+            raise TypeError("indeterminate symbolic enclosure")
+        return bool(self._value)
+
+    def __neg__(self):
+        return _EnclosureExpression(-self._value)
+
+    def _bin(self, op, other, rev=False):
+        import operator
+        a = self._value
+        if rev and op == "div" and not a:
+            raise ZeroDivisionError("symbolic division by zero")
+        if isinstance(other, _EnclosureExpression):
+            b = other._value
+        elif isinstance(other, _Enclosure):
+            b = other
+        else:
+            other = _expr(other)
+            if not a and op in ("add", "sub"):
+                return -other if op == "sub" and not rev else other
+            if other._s.startswith("z"):
+                if (rev and op == "pow" and a and not a.imag() and a.is_exact()
+                        and isinstance(a.real()._lo, _Fraction) and a.real()._lo.denominator == 1):
+                    raise NotImplementedError("non-integral exponents not supported")
+                from _sage_balls import ComplexBallField, ComplexIntervalField
+                field = (ComplexBallField if a._ball else ComplexIntervalField)(a.parent()._prec)
+                b = field(other)
+                if op != "div" or not rev:
+                    a = field(a)
+            else:
+                q = _py_number(other._s)
+                if q is None:
+                    if op == "pow" and not rev and a._complex and not a._ball:
+                        if other._names():
+                            raise TypeError("unable to simplify to a complex interval approximation")
+                        return _enclosure_power(a, a.parent()(other))
+                    if other.is_symbol() or other._s in ("cp", "ce"):
+                        return _EnclosureFormula(self, op, other, rev)
+                    return Expression(self._s)._bin(op, other, rev)
+                if op != "pow" and not isinstance(q, (int, _Fraction)):
+                    raise TypeError("no common parent for an enclosure and a symbolic floating-point value")
+                if op == "div" and not rev and isinstance(q, (int, _Fraction)) and q:
+                    return _EnclosureExpression(a * a.parent()(_Fraction(1) / q))
+                if op == "pow":
+                    if rev and q == 0 and a.real()._hi < 0:
+                        raise ValueError("power::eval(): division by zero")
+                    if not rev and not a and q and not a._complex and not a._ball:
+                        from _sage_real import RealField
+                        return infinity if q < 0 else _expr(RealField(a.parent()._prec)(0))
+                    if not rev and not a and a._ball and q < 0:
+                        raise ValueError("power::eval(): division by zero")
+                    if rev and q == 1:
+                        return _expr(1)
+                b = a.parent()(q)
+        if rev:
+            a, b = b, a
+        if op == "div":
+            if not b:
+                raise ZeroDivisionError("symbolic division by zero")
+            # Symbolic division multiplies by the rounded reciprocal.
+            return _EnclosureExpression(a * (1 / b))
+        if op == "pow":
+            power = _enclosure_power(a, b)
+            if not rev and not a._ball and (self._value._complex or b == 2):
+                return power
+            if not b:
+                return _expr(1)
+            if not rev and not a._ball and not self._value._complex and not self._value.is_exact():
+                # Wide real intervals in SR pass through midpoint-radius
+                # arithmetic. Round the radius out before returning to
+                # the original endpoint field.
+                from _sage_balls import RealBallField
+                field = RealBallField(a.parent()._prec)
+                def widen(x):
+                    if isinstance(x._lo, float) or isinstance(x._hi, float):
+                        return x
+                    return x.parent()(field(x))
+                if power._complex:
+                    power = power.parent()(widen(power.real()), widen(power.imag()))
+                else:
+                    power = widen(power)
+            return _EnclosureExpression(power)
+        f = {"add": operator.add, "sub": operator.sub, "mul": operator.mul}[op]
+        return _EnclosureExpression(f(a, b))
+
+    def __pow__(self, other, mod=None):
+        if mod is not None:
+            raise TypeError("the 3-argument version of pow() is not supported")
+        return self._bin("pow", other)
+
+    def _rel(self, op, other):
+        return _EnclosureRelation(op, self, _expr(other))
+
+
+def _enclosure_power(a, b):
+    """Integer powers in CIF and the ball fields, and the special
+    square in RIF. Other RIF exponents act on the logarithm."""
+    if not b:
+        return a.parent().one()
+    if b.is_exact() and not b.imag():
+        q = b.real()._lo
+        if not isinstance(q, float) and q.denominator == 1 and (q == 2 or a._ball or a._complex):
+            if q < 0:
+                return (1 / a) ** int(-q)
+            return a ** int(q)
+        if q == _Fraction(1, 2) and a._ball and not a.imag():
+            if a.real()._lo >= 0:
+                return a.parent()(a.real() ** q)
+            if a._complex and a.real()._hi < 0:
+                return a.parent()(0, (-a.real()) ** q)
+    if not a and b.real()._lo > 0:
+        return a
+    if not a._complex and a._lo <= 0 <= a._hi:
+        if a._ball:
+            return a.parent()._nan()
+        if a._lo < 0:
+            return a.parent()(_m.nan)
+        return a.parent()(-_m.inf, _m.inf)
+    if not a._complex and a._ball and a._lo < 0:
+        return a.parent()._nan()
+    if not a.imag() and a.real()._lo >= 0:
+        return (a.real().log() * b).exp()
+    if not a._complex:
+        from _sage_balls import ComplexBallField, ComplexIntervalField
+        a = (ComplexBallField if a._ball else ComplexIntervalField)(a.parent()._prec)(a)
+    return (a.parent()(abs(a).log(), a.arg()) * b).exp()
+
+
+class _EnclosureFormula(Expression):
+    """A symbolic term with an enclosure coefficient. Substitution
+    reuses the original field rather than an approximate midpoint."""
+    __slots__ = ("_atom", "_operation", "_symbol", "_reverse")
+
+    def __init__(self, atom, op, symbol, rev):
+        self._atom, self._operation, self._symbol, self._reverse = atom, op, symbol, rev
+        self._repr = self._fast = self._h = None
+
+    def __reduce__(self):
+        return (_EnclosureFormula, (self._atom, self._operation, self._symbol, self._reverse))
+
+    @property
+    def _s(self):
+        return Expression(self._atom._s)._bin(self._operation, self._symbol, self._reverse)._s
+
+    def _names(self):
+        return self._symbol._names()
+
+    def subs(self, *args, **kw):
+        return self._atom._bin(self._operation, self._symbol.subs(*args, **kw), self._reverse)
+
+    substitute = subs
+
+    def __repr__(self):
+        a, op, x, rev = self._atom._value, self._operation, str(self._symbol), self._reverse
+        if op in ("add", "sub"):
+            if op == "sub":
+                if rev:
+                    a = -a
+                else:
+                    x = "-" + x
+            s = str(a)
+            return x + (" - " + s[1:] if s.startswith("-") else " + " + s)
+        if op == "div" and rev:
+            a, op = 1 / a, "mul"
+        if op == "pow" and not rev and not a._complex and not a._ball and a._lo > 0:
+            log_a = a.log()
+            if not self._symbol.is_symbol():
+                # The SR exponential of a real term expands into its
+                # even and odd parts. Normalize the sign in both.
+                negative = log_a._lo <= 0
+                t = "%s*%s" % (-log_a if negative else log_a, x)
+                return "cosh(%s) %s sinh(%s)" % (t, "-" if negative else "+", t)
+            return "e^(%s*%s)" % (log_a, x)
+        s = str(a)
+        if " " in s or s.startswith("[") or (op == "pow" and s.startswith("-")):
+            s = "(" + s + ")"
+        if op == "pow" and rev:
+            return x + "^" + s
+        return s + _REL_OPS[op] + x
+
+    __str__ = __repr__
+
+    def __bool__(self):
+        a = self._atom._value
+        if a._ball and self._symbol.is_symbol():
+            coefficient = 1 / a if self._operation == "div" and self._reverse else a
+            if not coefficient.is_exact() and not (self._operation == "pow" and self._reverse):
+                raise TypeError("indeterminate symbolic enclosure")
+        return bool(Expression(self._s)) if a.is_exact() else True
+
+
+class _EnclosureRelation(Expression):
+    """Compare in the enclosure's field on truth testing, keeping both
+    operands of the unevaluated relation in their original order."""
+    __slots__ = ("_comparison",)
+
+    def __init__(self, op, left, right):
+        self._comparison = op
+        self._sides = left, right
+        self._repr = self._fast = self._h = None
+
+    @property
+    def _s(self):
+        a, b = self._sides
+        return _call("rel", self._comparison, a._s, b._s)[0]
+
+    def __reduce__(self):
+        return (_EnclosureRelation, (self._comparison,) + self._sides)
+
+    def __repr__(self):
+        def side(x):
+            s = str(x)
+            if " " in s or "/" in s or s.startswith("["):
+                return "(" + s + ")"
+            return s
+        a, b = self._sides
+        return "%s %s %s" % (side(a), self._comparison, side(b))
+
+    __str__ = __repr__
+
+    def subs(self, *args, **kw):
+        # Serializing the relation would lose a non-point operand.
+        sides = [v if isinstance(v, _EnclosureExpression) else v.subs(*args, **kw)
+                 for v in self._sides]
+        return _EnclosureRelation(self._comparison, *sides)
+
+    substitute = subs
+
+    def __bool__(self):
+        a, b = self._sides
+        rev = not isinstance(a, _EnclosureExpression)
+        atom, other = (b, a) if rev else (a, b)
+        v = atom._value
+        if not isinstance(other, _EnclosureExpression):
+            if not v and other._s.startswith("z"):
+                # Against zero, the first nonzero component determines
+                # the sign of a symbolic Gaussian rational.
+                part = other.real_part() or other.imag_part()
+                left, right = (part, _expr(0)) if rev else (_expr(0), part)
+                return bool(left._rel(self._comparison, right))
+            if (not v.is_exact() and not other._s.startswith("z")
+                    and not other._names() and _py_number(other._s) is None):
+                # A symbolic constant needs certified bounds. Overlap
+                # leaves even disequality undecided.
+                other = v.parent()(other)
+                if self._comparison == "!=":
+                    return bool(_EnclosureExpression(v - other))
+        d = atom._bin("sub", other, rev)
+        if isinstance(d, _EnclosureFormula):
+            v = d._atom._value
+            if not v._ball and v.imag() and self._comparison not in ("==", "!="):
+                raise TypeError("non-real symbolic comparison")
+            if d._symbol.is_symbol():
+                if v._ball and not v.is_exact():
+                    raise TypeError("indeterminate symbolic enclosure")
+                return self._comparison == "!="
+            if not v.is_exact():
+                c = v.parent()(d._symbol)
+                d = _EnclosureExpression(c - v if d._reverse else v - c)
+        if not isinstance(d, _EnclosureExpression):
+            return bool(Expression(self._s))
+        v, op = d._value, self._comparison
+        if op == "!=":
+            return bool(v)
+        if op == "==":
+            return not bool(d)
+        if v._complex and v._ball:
+            raise TypeError("complex balls are unordered")
+        if op in ("<", "<="):
+            v = -v
+        x, y = v.real(), v.imag()
+        if x > 0 or (not x and y > 0) or (not v and op in (">=", "<=")):
+            return True
+        if not y and (x < 0 or (op in ("<", ">") and x <= 0)):
+            return False
+        if not y and x >= 0 and op in (">=", "<="):
+            return True
+        raise TypeError("indeterminate symbolic comparison")
+
+
 class Typeset:
     """What show(...) displays: typeset math where the page or Jupyter
     can render LaTeX, the text form elsewhere (several objects separated
@@ -3307,6 +3636,8 @@ class _SymbolicRing:
             sage: SR(AA(2).sqrt()*AA['a,b'].gen())
             1.414213562373095?*a
         """
+        if v is I:
+            return Expression(v._s)
         # A decimal literal keeps its digits for subsequent conversion to QQ.
         if type(v) is complex or (isinstance(v, float) and type(v).__name__ == "_RealLiteral"):
             return _ObjectExpression(v)
@@ -5363,7 +5694,8 @@ def _function(name, numeric=None, cnumeric=None):
             if cc:
                 return _cc_function(name, args, r)
             return r
-        if len(args) == 1 and not kw and type(args[0]).__name__ in ("RealNumberMP", "ComplexNumberMP"):
+        if len(args) == 1 and not kw and type(args[0]).__name__ in (
+                "RealNumberMP", "ComplexNumberMP", "RealIntervalElement", "RealBall", "_ComplexInterval", "_ComplexBall"):
             # an element of RealField(p) alone: its own method, in its field
             # or its complex field, as Sage (log(RealField(100)(-2)) is
             # ComplexField(100)'s), not the symbolic ring's
@@ -6341,6 +6673,8 @@ def log(v, b=None, base=None):
         b = base
     if b is None:
         return _log1(v)
+    if type(v).__name__ == "RealIntervalElement":
+        return v.log(b)
     if isinstance(v, int) and isinstance(b, int) and v > 0 and b > 1:
         # exact when v is a power of b (Sage: log(8, 2) = 3)
         k, t = 0, 1

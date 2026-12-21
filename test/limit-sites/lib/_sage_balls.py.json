@@ -1,0 +1,27 @@
+{
+ "lib/_sage_balls.py :: RealBall._apply :: raise NotImplementedError(\"a nonfinite real ball\") #0": {
+  "class": "coverage",
+  "owner": "Sage interval and ball arithmetic",
+  "reason": "Unsupported enclosure domains and operations"
+ },
+ "lib/_sage_balls.py :: RealBallField_.__call__ :: raise NotImplementedError(\"a nonfinite real ball\") #0": {
+  "class": "coverage",
+  "owner": "Sage interval and ball arithmetic",
+  "reason": "Unsupported enclosure domains and operations"
+ },
+ "lib/_sage_balls.py :: RealBallField_.__call__ :: raise ValueError(\"unsupported string format\") #0": {
+  "class": "coverage",
+  "owner": "Sage interval and ball arithmetic",
+  "reason": "Invalid decimal string syntax"
+ },
+ "lib/_sage_balls.py :: RealBallField_._mk :: raise NotImplementedError(\"a nonfinite real ball\") #0": {
+  "class": "coverage",
+  "owner": "Sage interval and ball arithmetic",
+  "reason": "Unsupported enclosure domains and operations"
+ },
+ "lib/_sage_balls.py :: _power :: raise NotImplementedError(\"expected an integer exponent\") #0": {
+  "class": "coverage",
+  "owner": "Sage interval and ball arithmetic",
+  "reason": "Unsupported enclosure domains and operations"
+ }
+}
