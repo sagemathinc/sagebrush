@@ -40,7 +40,9 @@ type TrashItem = { id: string; path: string; time: number; kind: "file" | "dir" 
 
 /** A host's refusal, as an Error a person reads (data.reason kept for callers that act on it). */
 export class HostFileError extends Error {
-  constructor(message: string, readonly reason?: string) { super(message); }
+  /** the same word as `reason`, where the page's callers (location-doc.ts) look: "not_found" (a file gone), "exists" */
+  readonly code?: string;
+  constructor(message: string, readonly reason?: string) { super(message); this.code = reason; }
 }
 function failure(r: Reply): HostFileError {
   if (r.error) return new HostFileError(r.error.message, (r.error.data as { reason?: string } | undefined)?.reason);
@@ -50,7 +52,12 @@ function failure(r: Reply): HostFileError {
 }
 const b64 = (b: Uint8Array) => { let s = ""; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000)); return btoa(s); };
 const unb64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
-const isPath = (p: string) => p === "/" || (p.startsWith("/") && !p.endsWith("/") && !p.split("/").slice(1).some((s) => s === "" || s === "." || s === ".."));
+/** A location path as given ("/a/b", a trailing "/" taken off), or null if it isn't one ("..", ".", empty segments). */
+const pathOf = (p: string): string | null => {
+  if (typeof p !== "string" || !p.startsWith("/")) return null;
+  const q = p.length > 1 ? p.replace(/\/+$/, "") || "/" : p;
+  return q === "/" || !q.split("/").slice(1).some((s) => s === "" || s === "." || s === "..") ? q : null;
+};
 
 export type HostLocationOptions = {
   /** the host's id (the location's id is machine:<id>) */
@@ -82,6 +89,7 @@ export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocati
   };
 
   async function call<T>(method: string, params: unknown): Promise<T> {
+    if (closed) throw new HostFileError(`${o.label} isn't paired with this browser now`, "refused");
     if (!conn.online() && !(await conn.ensure())) { tryAgain(); throw new HostFileError(`${o.label} isn't connected`, "offline"); }
     const r = await conn.call(method, params);
     if (r.result === undefined) throw failure(r);
@@ -94,8 +102,9 @@ export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocati
     home = h.home.replace(/\/+$/, "") || "/";
     return home;
   }
-  const abs = async (p: string) => {
-    if (!isPath(p)) throw new HostFileError(`not a path here: ${p}`);
+  const abs = async (given: string) => {
+    const p = pathOf(given);
+    if (p === null) throw new HostFileError(`not a path here: ${given}`, "refused");
     const h = await top();
     return p === "/" ? h : (h === "/" ? p : h + p);
   };
@@ -106,11 +115,15 @@ export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocati
     return a.startsWith(h + "/") ? a.slice(h.length) : null;
   };
   const join = (dir: string, name: string) => (dir === "/" ? "/" + name : dir + "/" + name);
-  const version = (e: { mtime: number; size: number }) => `m${e.mtime}:${e.size}`;
+  // (the host's etag, the version read and versions() give too; a host before listings carried it: its size and time)
+  const version = (e: { mtime: number; size: number; etag?: string }) => (typeof e.etag === "string" && e.etag ? e.etag : `m${e.mtime}:${e.size}`);
 
   async function watch(dir: string) {
+    if (closed) return;
+    // (asked again on each listing: the host's watch is the same one if it's still there, and a fresh one if the folder
+    //  was removed and made again, which ends the old watch)
     const i = watched.indexOf(dir);
-    if (i >= 0) { watched.splice(i, 1); watched.push(dir); return; }
+    if (i >= 0) watched.splice(i, 1);
     watched.push(dir);
     while (watched.length > WATCH_MAX) { const old = watched.shift()!; void conn.call("fs.unwatch", { path: await abs(old).catch(() => old) }).catch(() => {}); }
     try { await call("fs.watch", { path: await abs(dir) }); } catch { const k = watched.indexOf(dir); if (k >= 0) watched.splice(k, 1); }
@@ -166,9 +179,12 @@ export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocati
 
     async list(dir) {
       if (dir === HOST_TRASH_DIR) {
+        await top(); // (its items are named by where they were, from the home folder: known first)
         const r = await call<{ items: TrashItem[] }>("fs.trashList", {});
         return (Array.isArray(r?.items) ? r.items : []).map((t) => ({ path: trashPath(t), kind: t.kind === "dir" ? "folder" as const : "file" as const, size: t.size, mtime_ms: t.time, version: `t${t.id}` }));
       }
+      const given = dir;
+      dir = pathOf(given) ?? given;
       const r = await call<{ entries: HostEntry[] }>("fs.list", { path: await abs(dir) });
       void watch(dir);
       const out: LocationEntry[] = [];
@@ -183,6 +199,8 @@ export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocati
       return out;
     },
 
+    // (sha256 here is a content token, not a digest: the host's etag, given back as writeIfUnchanged's base, which the
+    //  host compares; the file's bytes are never hashed in the page)
     async read(p) {
       const path = await abs(p);
       // (in slices of the host's own size; the same version from first to last, or read again once)
@@ -209,8 +227,10 @@ export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocati
     async versions(paths) {
       const out: ({ path: string; version: string } | { path: string; missing: true })[] = [];
       for (const p of paths) {
+        // (a Trash item, or a path this location can't name: nothing there to compare)
+        if (pathOf(p) === null) { out.push({ path: p, missing: true }); continue; }
         try { out.push({ path: p, version: (await stat(p)).etag }); }
-        catch (e) { if ((e as HostFileError).reason === "not_found") out.push({ path: p, missing: true }); else throw e; }
+        catch (e) { const why = (e as HostFileError).reason; if (why === "not_found" || why === "denied" || why === "not_a_folder") out.push({ path: p, missing: true }); else throw e; }
       }
       return out;
     },
@@ -242,15 +262,24 @@ export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocati
     async trash(p) {
       const r = await call<{ id: string; path: string }>("fs.trash", { path: await abs(p) });
       tell();
-      return { path: trashPath({ id: r.id, path: r.path, time: Date.now(), kind: "file", size: 0 }), kind: "file", size: 0, mtime_ms: Date.now(), version: `t${r.id}` };
+      // (what went, as the Trash lists it: its kind and size)
+      let it: TrashItem | undefined;
+      try { it = (await call<{ items: TrashItem[] }>("fs.trashList", {}))?.items?.find((x) => x.id === r.id); } catch {}
+      const t: TrashItem = it ?? { id: r.id, path: r.path, time: Date.now(), kind: "file", size: 0 };
+      return { path: trashPath(t), kind: t.kind === "dir" ? "folder" : "file", size: t.size, mtime_ms: t.time, version: `t${t.id}` };
     },
     async restore(p) {
       const id = trashId(p);
-      if (!id) throw new HostFileError(`not in this host's Trash: ${p}`);
+      if (!id) throw new HostFileError(`not in this host's Trash: ${p}`, "refused");
+      await top();
+      // (an item from outside the home folder would come back where this location can't show it: refused, said)
+      const it = (await call<{ items: TrashItem[] }>("fs.trashList", {}))?.items?.find((x) => x.id === id);
+      if (!it) throw new HostFileError(`not in this host's Trash: ${p}`, "not_found");
+      if (rel(it.path) === null) throw new HostFileError(`${it.path} was outside the home folder: restore it on ${o.label} itself`, "refused");
       const r = await call<{ path: string }>("fs.restore", { id });
       tell();
       const back = rel(r.path);
-      if (back === null) return { path: r.path, kind: "file", size: 0, mtime_ms: Date.now(), version: "" };
+      if (back === null) throw new HostFileError(`restored on ${o.label} to ${r.path}, outside the home folder`, "refused");
       return entryOf(back);
     },
     async mkdir(p) {
@@ -261,6 +290,14 @@ export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocati
     async unlink() {
       throw new HostFileError("emptying a host's Trash isn't possible from here yet", "refused");
     },
-    close() { closed = true; if (retry) clearTimeout(retry); retry = null; offNotify(); offState(); listeners.clear(); },
+    close() {
+      closed = true;
+      if (retry) clearTimeout(retry);
+      retry = null;
+      // (its folders let go on the connection, which another location (this host's next) may share)
+      if (conn.online() && home !== null) for (const d of watched) { const a = d === "/" ? home : (home === "/" ? d : home + d); void conn.call("fs.unwatch", { path: a }).catch(() => {}); }
+      watched.length = 0;
+      offNotify(); offState(); listeners.clear();
+    },
   };
 }

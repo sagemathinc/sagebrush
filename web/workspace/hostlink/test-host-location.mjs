@@ -6,12 +6,13 @@
 // restore, a folder's change told (fs.watch, this connection only), a refusal said in words, and the connection
 // dropping (offline, nothing written) and coming back (the watches made again).
 //   bun web/workspace/hostlink/test-host-location.mjs
-import { mkdirSync, readFileSync, symlinkSync, writeFileSync, utimesSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync, utimesSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { startHost } from "../../../host/src/main.ts";
 import { newDevice, pairedClient } from "../../../host/test/client.mjs";
 import { check, tempHome, until } from "../../../host/test/kit.mjs";
 import { hostLocation, HOST_TRASH_DIR, WATCH_MAX } from "./host-location.ts";
+import { LocationDoc } from "../location-doc.ts";
 
 const { ok, done } = check("host-location");
 const home = tempHome();
@@ -42,6 +43,14 @@ const conn = {
   onState(cb) { stateCbs.add(cb); return () => stateCbs.delete(cb); },
 };
 const enc = (s) => new TextEncoder().encode(s), dec = (b) => new TextDecoder().decode(b);
+/** Another connection of this browser to the host (its own watches), with its own notifications. */
+async function otherConn() {
+  const c = (await pairedClient({ ...at, device }, { kind: "browser" })).client;
+  const nf = new Set(); let k = 0;
+  const t = setInterval(() => { for (; k < c.notes.length; k++) { const n = c.notes[k]; for (const f of nf) f(n.method, n.params); } }, 10);
+  return { client: c, stop: () => { clearInterval(t); c.close(); }, conn: { call: (m, p, ms) => c.call(m, p, ms), online: () => !c.closeInfo, ensure: async () => !c.closeInfo, onNotify(cb) { nf.add(cb); return () => nf.delete(cb); }, onState() { return () => {}; } } };
+}
+const until2 = (f, ms) => until(f, ms);
 const L = hostLocation(conn, { id: H.transport.keys.id, label: "test host", place: "test-host" });
 let told = 0;
 L.onChange(() => told++);
@@ -132,7 +141,76 @@ try {
   const rb = await L.read("/big.bin");
   ok(rb.bytes.length === 9 << 20 && rb.bytes[0] === 66 && rb.bytes[(9 << 20) - 1] === 66, "a file bigger than one read is read whole, slice by slice");
 
+  // ---- one version for a file, however asked; refusals with the code callers act on; paths with a trailing "/"
+  const lv = (await L.list("/proj")).find((e) => e.path === "/proj/a.txt")?.version;
+  const rv = (await L.read("/proj/a.txt")).version;
+  ok(lv && lv === rv && lv === (await L.versions(["/proj/a.txt"]))[0].version, "a file's version is the same listed, read and in versions() (the host's etag)", { lv, rv });
+  let ce; try { await L.read("/proj/nope.txt"); } catch (e) { ce = e; }
+  ok(ce?.code === "not_found" && ce?.reason === "not_found", "a refusal carries its word as .code (what location-doc looks at) and .reason", { code: ce?.code });
+  ok(JSON.stringify((await L.list("/proj/")).map((e) => e.path).sort()) === JSON.stringify((await L.list("/proj")).map((e) => e.path).sort()), "a folder path with a trailing / is the folder");
+  ok((await L.versions([HOST_TRASH_DIR + "/x/y", "/../etc"])).every((v) => v.missing === true), "versions() of a Trash item or a path it can't name: missing, not a throw");
+
+  // ---- a document over a host file: a file gone is gone (not away); a copy kept beside one already there
+  const dGone = new LocationDoc(L, "/proj/nope.md", { text() {}, state() {} });
+  ok(await until(() => dGone.state().kind !== "loading", 5000) && dGone.state().kind === "gone", "opening a host file that isn't there: gone, said (not 'away')", dGone.state());
+  writeFileSync(join(home, "k.md"), "orig");
+  writeFileSync(join(home, "k (copy).md"), "an older copy");
+  const dK = new LocationDoc(L, "/k.md", { text() {}, state() {} });
+  await until(() => dK.state().kind === "clean", 5000);
+  writeFileSync(join(home, "k.md"), "theirs changed");
+  dK.edit("mine unsaved");
+  await dK.save();
+  const keptK = await dK.close();
+  ok(keptK === null && readFileSync(join(home, "k (copy 2).md"), "utf8") === "mine unsaved" && readFileSync(join(home, "k (copy).md"), "utf8") === "an older copy", "closed with text not saved over a change: kept as \"k (copy 2).md\", the older copy kept too", readdirSync(home).filter((n) => n.startsWith("k")));
+
+  // ---- the Trash: an item's kind and size; one from outside the home folder isn't restored here
+  mkdirSync(join(home, "tdir", "in"), { recursive: true });
+  writeFileSync(join(home, "five.txt"), "12345");
+  const tf = await L.trash("/five.txt"), td = await L.trash("/tdir");
+  ok(tf.kind === "file" && tf.size === 5 && td.kind === "folder", "trash: what went, its kind and size, as the Trash lists it", { tf, td });
+  const outside = home + "-outside";
+  mkdirSync(outside, { recursive: true });
+  writeFileSync(join(outside, "far.txt"), "far");
+  const tOut = await conn.call("fs.trash", { path: join(outside, "far.txt") });
+  const farPath = (await L.list(HOST_TRASH_DIR)).find((e) => e.path.startsWith(`${HOST_TRASH_DIR}/${tOut.result.id}/`))?.path;
+  const outR = await reason(L.restore(farPath));
+  ok(farPath && outR === "refused" && !existsSync(join(outside, "far.txt")), "a Trash item from outside the home folder: refused here (restore it on the host), not restored somewhere unseen", { farPath, outR });
+  // (a location fresh on the connection, its home not yet asked: the Trash's names still from the home folder)
+  const LT = hostLocation(conn, { id: "fresh", label: "t", place: "t" });
+  const tnames = (await LT.list(HOST_TRASH_DIR)).map((e) => e.path);
+  ok(tnames.some((p) => p.endsWith("/five.txt") && !p.includes(home)), "the Trash listed first thing: names from the home folder, not the host's absolute paths", tnames.slice(0, 3));
+  LT.close();
+
+  // ---- a folder removed and made again while it's shown: watched again on its next listing
+  mkdirSync(join(home, "build"));
+  await L.list("/build"); await new Promise((r) => setTimeout(r, 300));
+  rmSync(join(home, "build"), { recursive: true }); await new Promise((r) => setTimeout(r, 500));
+  mkdirSync(join(home, "build")); await L.list("/build"); await new Promise((r) => setTimeout(r, 300));
+  told = 0;
+  writeFileSync(join(home, "build", "new.txt"), "x");
+  ok(await until(() => told > 0, 3000), "a folder removed and made again: watched again when it's listed again");
+
+  // ---- a location closed lets its folders go on the connection (a new one for the host shares it)
+  const X = await otherConn();
+  for (let i = 0; i < 40; i++) mkdirSync(join(home, "w", `a${i}`), { recursive: true });
+  for (let i = 0; i < 15; i++) mkdirSync(join(home, "w", `b${i}`), { recursive: true });
+  const L1 = hostLocation(X.conn, { id: "x1", label: "t", place: "t" }); L1.onChange(() => {});
+  for (let i = 0; i < 40; i++) await L1.list(`/w/a${i}`);
+  await new Promise((r) => setTimeout(r, 300));
+  L1.close();
+  await new Promise((r) => setTimeout(r, 300));
+  const L2 = hostLocation(X.conn, { id: "x2", label: "t", place: "t" }); let told2 = 0; L2.onChange(() => told2++);
+  for (let i = 0; i < 15; i++) await L2.list(`/w/b${i}`);
+  await new Promise((r) => setTimeout(r, 500)); told2 = 0;
+  writeFileSync(join(home, "w", "b14", "z.txt"), "z");
+  ok(await until(() => told2 > 0, 3000), "a location closed lets its watches go: the next one on the connection watches its folders");
+  L2.close(); X.stop();
+
   // ---- offline, then back
+  // (a document open, typed into while offline: kept, said, and saved when the host is back)
+  writeFileSync(join(home, "o.md"), "orig");
+  const dO = new LocationDoc(L, "/o.md", { text() {}, state() {} });
+  await until(() => dO.state().kind === "clean", 5000);
   canReconnect = false;
   client.close();
   await until(() => !conn.online(), 3000);
@@ -141,9 +219,12 @@ try {
   const off = await reason(L.writeIfUnchanged("/notes.md", enc("lost?"), "x"));
   ok(off === "offline" && readFileSync(join(home, "notes.md"), "utf8") === "# notes\n", "a save while offline: refused as offline (the caller keeps the text), nothing written", off);
   ok((await reason(L.list("/"))) === "offline", "a listing while offline: refused as offline");
+  dO.edit("typed while offline"); await dO.save();
+  ok(dO.state().kind === "failed" && dO.unsaved() && readFileSync(join(home, "o.md"), "utf8") === "orig", "typed while offline: kept, said (not connected), nothing written", dO.state());
   canReconnect = true;
   const again = await L.list("/proj");
   ok(again.length > 0 && L.status() === "online", "the next listing connects again: online");
+  ok(await until(() => readFileSync(join(home, "o.md"), "utf8") === "typed while offline" && dO.state().kind === "clean", 5000), "the host back: the text typed offline is saved, the document clean", { state: dO.state(), file: readFileSync(join(home, "o.md"), "utf8") });
   // (the watch is made as the listing is answered: given a moment to be in place on the new connection)
   await new Promise((r) => setTimeout(r, 500));
   told = 0;

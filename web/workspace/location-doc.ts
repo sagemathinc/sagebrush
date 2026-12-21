@@ -157,7 +157,12 @@ export class LocationDoc {
 
   private async writeNow(no: number) {
     if (!this.alive || no !== this.writeNo) return; // (a newer save will write the newer text)
-    if (!this.loc.writable() || !this.base) return;
+    if (!this.base) return;
+    // (the location can't be written now (a host gone offline): said, the text kept here; written when it's back)
+    if (!this.loc.writable()) {
+      if (this.latest !== this.saved && (this.st.kind === "clean" || this.st.kind === "saving" || this.st.kind === "failed")) this.set({ kind: "failed", why: "not connected: kept here, and saved when it's back" });
+      return;
+    }
     if (this.st.kind === "conflict" || this.st.kind === "gone" || this.st.kind === "loading" || this.st.kind === "away") return;
     const value = this.latest;
     if (value === this.saved) { if (this.st.kind !== "clean") this.set({ kind: "clean" }); return; }
@@ -205,7 +210,8 @@ export class LocationDoc {
       else this.set({ kind: "gone", why: "deleted or moved elsewhere" });
       return;
     }
-    if (v.version === this.base.version) return;
+    // (unchanged there, and a save of ours that couldn't be made (offline) is still owed: made now)
+    if (v.version === this.base.version) { if (this.st.kind === "failed" && this.unsaved() && this.loc.writable()) void this.save(); return; }
     if (this.unsaved() || this.st.kind === "saving" || this.st.kind === "failed") { this.set({ kind: "conflict", why: "changed" }); return; }
     await this.read("auto");
   }

@@ -125,6 +125,26 @@ try {
   // ---- a host folder's change made on the host is shown
   writeFileSync(join(home, "proj", "made-on-host.txt"), "x");
   ok("HF-watch", await seen(`!!${row("made-on-host.txt")}`, 10000), "a file made on the host appears in its open folder");
+  // ---- typed while the host is away: kept and said, saved when it's back
+  await press(row("notes.md"));
+  await until(`!!document.querySelector('#artifacts textarea.lf-edit') || !!${toggle}`, 5000);
+  if (await ev(`!document.querySelector('#artifacts textarea.lf-edit')`)) await press(toggle);
+  await until(`!!document.querySelector('#artifacts textarea.lf-edit')`, 5000);
+  const port2 = H.transport.loopbackPort;
+  H.stop();
+  await until(`/lab box can't be reached/.test(document.querySelector('#side-files-body')?.textContent ?? "")`, 10000);
+  await ev(`(() => { const ta = document.querySelector('#artifacts textarea.lf-edit'); ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); return true; })()`);
+  await send("Input.insertText", { text: " offline" });
+  ok("HF-offline-kept", await seen(`/not connected/.test(document.querySelector('#artifacts .saved')?.textContent ?? "")`, 5000), "typed while the host is away: kept, and said (not connected)", await ev(`document.querySelector('#artifacts .saved')?.textContent`));
+  H = startHost({ ...hostOpts, port: port2 });
+  ok("HF-offline-saved", await savedOnHost("# Notes\n\nfirst plus mine again offline", 20000), "the host back: the text typed while it was away is saved to it", readFileSync(file, "utf8"));
+
+  // ---- forgotten: the host's node goes, and its connection isn't opened again
+  await press(`document.getElementById("sb-hosts-btn")`);
+  await until(`!!document.querySelector('.sb-hosts-list .sb-forget')`, 5000);
+  await press(`document.querySelector('.sb-hosts-list .sb-forget')`);
+  ok("HF-forgotten", await seen(`!document.querySelector('#side-files-body .lrow[data-location="${LOC}"]') && !/lab box/.test(document.querySelector('#side-files-body')?.textContent ?? "")`, 10000), "Forget: the host's node leaves the Files tree");
+  await ev(`(document.querySelector("dialog[open]")?.close(), true)`);
   ok("HF-no-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
 
   // ---- the classic UI: no host node (the record stays)

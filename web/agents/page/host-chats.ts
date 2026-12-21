@@ -17,17 +17,23 @@ import { linkOf, openLink, type HostLink } from "./host-live";
 
 // (redraw: the window shown now; a window opened again takes it over, so its chats stay live. The connection is the
 //  host's one link (host-live.ts), shared with its files; `gen`: the link's opening these chats last caught up after)
-type Live = { record: HostRecord; readonly client: HostClient | null; readonly down?: string; chats: HostChats; models: Models | null; redraw: () => void; gen: number };
+type Live = { record: HostRecord; link: HostLink; readonly client: HostClient | null; readonly down?: string; chats: HostChats; models: Models | null; redraw: () => void; gen: number; catching: Promise<void> | null };
 const live = new Map<string, Live>();
 /** the person's unsent text per conversation (host id, conversation id), kept while the page is open */
 const drafts = new Map<string, string>();
 
 /** After the link (re)opened: the list, each open conversation's events since, and the host's model choices. */
-async function catchUp(L: Live, link: HostLink) {
-  if (!link.client || L.gen === link.gen) return;
+function catchUp(L: Live, link: HostLink): Promise<void> {
+  // (one at a time: a caller that comes while one runs waits for it, so the list and the model menus are there after)
+  if (L.catching) return L.catching;
+  if (!link.client || L.gen === link.gen) return Promise.resolve();
   L.gen = link.gen;
-  await L.chats.resume();
-  L.models ??= await L.chats.models();
+  L.catching = (async () => { await L.chats.resume(); L.models ??= await L.chats.models(); })().finally(() => {
+    L.catching = null;
+    // (opened again while this one ran: caught up again)
+    if (link.client && L.gen !== link.gen) void catchUp(L, link);
+  });
+  return L.catching;
 }
 
 /** The host's connection and its chats: opened once, kept while the page is open, opened again after it drops (by
@@ -35,9 +41,11 @@ async function catchUp(L: Live, link: HostLink) {
 async function connect(record: HostRecord, redraw: () => void): Promise<Live> {
   const link = linkOf(record);
   let l = live.get(record.id);
+  // (the host forgotten and paired again in this page: its link is a new one, and so are its chats)
+  if (l && l.link !== link) { live.delete(record.id); l = undefined; }
   if (!l) {
     const proxy = { call: (m: string, p?: unknown, ms?: number) => (link.client ? link.client.call(m, p, ms) : Promise.resolve({ closed: { code: 1006, reason: link.down ?? "not connected" } })) };
-    const L: Live = { record, get client() { return link.client; }, get down() { return link.down; }, chats: null as unknown as HostChats, models: null, redraw, gen: 0 };
+    const L: Live = { record, link, get client() { return link.client; }, get down() { return link.down; }, chats: null as unknown as HostChats, models: null, redraw, gen: 0, catching: null };
     L.chats = new HostChats(proxy, { list: () => L.redraw(), change: () => L.redraw() });
     link.notify.add((method, params) => L.chats.notify(method, params));
     // (opened or closed, by these chats or by anything else using the link: drawn, and caught up if it opened)
@@ -46,7 +54,7 @@ async function connect(record: HostRecord, redraw: () => void): Promise<Live> {
     l = L;
   }
   l.redraw = redraw;
-  await openLink(record);
+  await openLink(record, link);
   await catchUp(l, link);
   return l;
 }

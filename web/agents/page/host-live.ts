@@ -17,6 +17,8 @@ export type HostLink = {
   readonly notify: Set<(method: string, params: unknown) => void>;
   readonly state: Set<() => void>;
   opening: Promise<void> | null;
+  /** forgotten (dropLink): never opened again; a host paired again gets a new link */
+  dropped: boolean;
 };
 const links = new Map<string, HostLink>();
 
@@ -25,13 +27,14 @@ const each = <A extends unknown[]>(fs: Set<(...a: A) => void>, ...a: A) => { for
 /** The host's link (not opened by this). */
 export function linkOf(record: HostRecord): HostLink {
   let l = links.get(record.id);
-  if (!l) { l = { record, client: null, gen: 0, notify: new Set(), state: new Set(), opening: null }; links.set(record.id, l); }
+  if (!l) { l = { record, client: null, gen: 0, notify: new Set(), state: new Set(), opening: null, dropped: false }; links.set(record.id, l); }
   return l;
 }
 
 /** Open the host's link if it isn't open (one attempt at a time, shared): true when it's open. */
-export async function openLink(record: HostRecord): Promise<boolean> {
-  const L = linkOf(record);
+export async function openLink(record: HostRecord, link?: HostLink): Promise<boolean> {
+  const L = link ?? linkOf(record);
+  if (L.dropped) return false;
   if (L.client) return true;
   L.opening ??= (async () => {
     // (a way tried and dropped while opening closes a client this link never took: only its own client's close counts)
@@ -46,6 +49,8 @@ export async function openLink(record: HostRecord): Promise<boolean> {
       },
     });
     if ("failed" in h) { L.down = h.failed; return; }
+    // (forgotten while it was opening: the new connection closed at once, never kept)
+    if (L.dropped) { try { h.client.close(1000, "forgotten"); } catch {} return; }
     c2 = h.client;
     L.client = h.client; L.down = undefined; L.gen++;
     each(L.state);
@@ -59,6 +64,7 @@ export function dropLink(id: string) {
   const L = links.get(id);
   if (!L) return;
   links.delete(id);
+  L.dropped = true;
   const c = L.client;
   L.client = null; L.down = "forgotten";
   each(L.state);
@@ -72,7 +78,8 @@ export function hostConn(record: HostRecord): HostConn {
   return {
     call: (m, p, ms): Promise<Reply> => (L.client ? L.client.call(m, p, ms) : Promise.resolve({ closed: { code: 1006, reason: L.down ?? "not connected" } })),
     online: () => !!L.client,
-    ensure: () => openLink(record),
+    // (this link only: one dropped (the host forgotten) is never opened again from here)
+    ensure: () => openLink(record, L),
     onNotify(cb) { L.notify.add(cb); return () => void L.notify.delete(cb); },
     onState(cb) { L.state.add(cb); return () => void L.state.delete(cb); },
   };
