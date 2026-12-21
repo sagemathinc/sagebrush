@@ -177,9 +177,6 @@ export class NotebookHistory extends PatchHistory {
     if (!this.session) return null;
     return this.commit(this.mergedWith(doc, base), meta);
   }
-  /** What a version of `doc` holds, as a short key (S6: the result of an agent's change whose version was missed,
-   * recognised when the notebook's next open records it). */
-  versionKey(doc) { return textHash(JSON.stringify(recordsOf(doc))); }
   /** The head with what `doc` changed from `base` merged in (record's version, before it is committed). */
   mergedWith(doc, base) {
     // (versioned records only: the journal's records stay as they are)
@@ -225,7 +222,8 @@ export class NotebookHistory extends PatchHistory {
     setLastKept(this.store.id, key);
     return env.time;
   }
-  /** What a version of `doc` holds, as a short key: its versioned records, each as canonical JSON (S6). */
+  /** What a version of `doc` holds, as a short key: its versioned records, each as canonical JSON (S6: the state
+   * before an agent's change already kept; the result of one whose version was missed, recognised on the next open). */
   versionKey(doc) { return keyOfRecords(recordsOf(doc)); }
   /** The keys of the latest `n` versions' contents (each made once). */
   recentKeys(n = 8) {

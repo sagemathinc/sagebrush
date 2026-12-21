@@ -294,8 +294,8 @@ try {
   })()`);
   check(JSON.stringify(miss.cells) === JSON.stringify(["m = 2"]) && /Note: TimeTravel didn't keep this change as its own version/.test(miss.answer), "a missed result's version: the write stands, and the agent is told: " + miss.answer);
   check(miss.told.length === 1 && miss.told[0].startsWith("⚠ The change to `browser:/m.ipynb` was made, but TimeTravel didn't keep a version of its result; the state before it is there."), "a missed result's version: the person is told on the agent's turn: " + JSON.stringify(miss.told));
-  check(JSON.stringify(miss.steps) === JSON.stringify(["before"]) && /^before a change by Qwen Test, an agent in this browser, for Ada; TimeTravel has no version of its result/.test(miss.lone ?? ""), "a lone \"before\" (no result of its change kept): labelled so: " + JSON.stringify(miss));
-  check(JSON.stringify(miss.after) === JSON.stringify(["before", "after"]) && miss.lines[0] === "before the change by Qwen Test, an agent in this browser, for Ada" && miss.lines[1] === "changed by Qwen Test, an agent in this browser, for Ada" && miss.noteGone, "the next open records the missed result as the agent's version, and the before is then whole: " + JSON.stringify(miss.lines));
+  check(JSON.stringify(miss.steps) === JSON.stringify(["before"]) && /^before a change by “Qwen Test”, an agent in this browser, for Ada; TimeTravel has no version of its result/.test(miss.lone ?? ""), "a lone \"before\" (no result of its change kept): labelled so: " + JSON.stringify(miss));
+  check(JSON.stringify(miss.after) === JSON.stringify(["before", "after"]) && miss.lines[0] === "before the change by “Qwen Test”, an agent in this browser, for Ada" && miss.lines[1] === "changed by “Qwen Test”, an agent in this browser, for Ada" && miss.noteGone, "the next open records the missed result as the agent's version, and the before is then whole: " + JSON.stringify(miss.lines));
   check(miss.otherKey, "a missed-result note for another state of the notebook isn't taken as the agent's, and is let go");
   const lines = await A.ev(`(() => {
     const a = author, b = { ...author, actor: "agent:other", label: "Other" };
@@ -307,7 +307,7 @@ try {
       T.versionLine([null], 0),
     ];
   })()`);
-  check(/^before the change by Qwen Test/.test(lines[0]) && /has no version of its result/.test(lines[1]) && /^changed by Qwen Test/.test(lines[2]) && lines[3] === null, "a \"before\" is whole when its author's \"after\" follows (another's version between is fine); lone when that author's next is another \"before\": " + JSON.stringify(lines));
+  check(/^before the change by “Qwen Test”/.test(lines[0]) && /has no version of its result/.test(lines[1]) && /^changed by “Qwen Test”/.test(lines[2]) && lines[3] === null, "a \"before\" is whole when its author's \"after\" follows (another's version between is fine); lone when that author's next is another \"before\": " + JSON.stringify(lines));
 
   // ---- 6. the file tools: every write in this browser carries the author; without one, nothing is written
   const tools = await A.ev(`(async () => {
