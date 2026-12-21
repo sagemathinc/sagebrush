@@ -1799,24 +1799,41 @@ class MPolynomial:
         return self.quo_rem(o)[1]
 
     def quo_rem(self, g):
-        """(q, r) with self = q g + r, by the division algorithm for the
-        ring's term order (no term of r divisible by the leading monomial
-        of g).
+        """Return (q, r) with self = q g + r. Over QQ and prime fields,
+        divide in inverse lexicographic order (last variable first),
+        independently of the ring's display order.
 
         EXAMPLES::
 
             sage: R.<x,y> = QQ[]; (x^2*y + x + 1).quo_rem(x*y)
             (x, x + 1)
+            sage: (y^2 + 3*x).quo_rem(x + y)
+            (-x + y, x^2 + 3*x)
+            sage: a, b = ZZ['a,b'].gens(); (4*a).quo_rem(3*a + 2*b)
+            (1, a - 2*b)
         """
         g = self._coerce(g)
         if not g:
             raise ZeroDivisionError("division by zero")
-        # (over ZZ by integer division, below: the engine divides over QQ)
-        if self._ring._base is not _sa().ZZ:
-            e = _engine_try(self._ring, "divrem", self._ring._order._name, self, g)
+        R = self._ring
+        if R._base is _sa().QQ or R._dom.p is not None:
+            e = _engine_try(R, "divrem", "invlex", self, g)
             if e is not None:
                 return e[0], e[1]
-        qs, r = _divide(self, [g])
+            if R._order._name != "invlex":
+                S = R.change_ring(order="invlex")
+                q, r = S(self).quo_rem(S(g))
+                return R(q), R(r)
+        zz = R._base is _sa().ZZ
+        qs, r = _divide(self, [g], integer_quotient=zz)
+        if zz and not qs[0]:
+            # With zero quotient Sage retries over QQ, taking the floor
+            # of each coefficient of that quotient, then recomputing r.
+            S = R.change_ring(_sa().QQ, order="invlex")
+            q = S(self) // S(g)
+            terms = {e: _F(math.floor(c)) for e, c in q._d.items()}
+            q = self._new({e: c for e, c in terms.items() if c})
+            return q, self - q*g
         return qs[0], r
 
     def divides(self, other):
@@ -1917,7 +1934,10 @@ class MPolynomial:
         """
         R = self._ring
         vals = list(R.gens())
-        if fixed:
+        from _sage_poly import _zero_matrix
+        if fixed and not _zero_matrix(fixed):
+            if not hasattr(fixed, "items"):
+                raise TypeError("keys do not match self's parent")
             for k, v in fixed.items():
                 vals[R._var_index(k)] = v
         for k, v in kwds.items():
@@ -2580,6 +2600,23 @@ def _evaluate(f, vals):
     return total
 
 
+def _integer_quotient(c, lc, monomial):
+    """ZZ single-divisor reduction. A monomial truncates toward zero.
+    Otherwise reduce to the least absolute residue, leaving an already
+    minimal coefficient alone and choosing a positive remainder on ties.
+    """
+    d = abs(lc)
+    if monomial:
+        q = abs(c) // d
+        if c < 0:
+            q = -q
+    elif 2 * abs(c) <= d:
+        return 0
+    else:
+        q = (2 * c + d - 1) // (2 * d)
+    return q if lc > 0 else -q
+
+
 def _extension_weight(g):
     """Head reduction counts each coefficient of the monic divisor by
     (degree + 1) times the number of nonzero terms in the power basis."""
@@ -2633,7 +2670,7 @@ def _integer_reducer(e, c, lead):
     return choice
 
 
-def _divide(f, G, quotients=True, head=None, defer=None, centered=False):
+def _divide(f, G, quotients=True, head=None, defer=None, centered=False, integer_quotient=False):
     """(quotients, remainder): the division of f by the list G (the
     largest remaining term from a heap). An optional permutation head
     sets divisor priority until the first irreducible term."""
@@ -2644,8 +2681,11 @@ def _divide(f, G, quotients=True, head=None, defer=None, centered=False):
         # (1 is the leading monomial of 1 - x in neglex: the reduction of 1
         # never ends; the systematic review's MUL-F4)
         raise NotImplementedError("division in a local term order is not implemented")
-    # ZZ list reduction permits a centered coefficient remainder. Ordinary
-    # polynomial division (including divides) still requires exact division.
+    # ZZ list reduction permits a centered coefficient remainder, and a
+    # single-divisor quotient (integer_quotient) a least absolute residue.
+    # Ideal reduction and exact division (including divides) still require
+    # divisibility of the coefficient ((2 x).divides(x) was True with the
+    # quotient 1/2 in ZZ[x, y]: the systematic review's MUL-F1).
     zz = R._base is _sa().ZZ
     if head is None and not zz and G and all(isinstance(g, MPolynomial) and g._ring is R and g._d for g in G):
         # the engine (the same rule: the first divisor dividing the term)
@@ -2682,7 +2722,13 @@ def _divide(f, G, quotients=True, head=None, defer=None, centered=False):
             # Once a term enters the remainder, only the tail remains.
             for j in (head if head is not None and not r else range(len(lead))):
                 le, lc = lead[j]
-                if _divides_e(le, e) and (not zz or int(c) % int(lc) == 0):
+                if not _divides_e(le, e):
+                    continue
+                if integer_quotient:
+                    q = _integer_quotient(int(c), int(lc), len(gterms[j]) == 1)
+                    if q:
+                        break
+                elif not zz or int(c) % int(lc) == 0:
                     q = (int(c) // int(lc)) if zz else dom._mul(c, inv[j])
                     break
             else:
@@ -2704,7 +2750,7 @@ def _divide(f, G, quotients=True, head=None, defer=None, centered=False):
                 p[t] = v
             elif old is not None:
                 del p[t]
-        if centered and e in p:
+        if (centered or integer_quotient) and e in p:
             # Its magnitude is already minimal among all eligible divisors.
             r[e] = p.pop(e)
     return ([MPolynomial(R, q) for q in qs] if quotients else None), MPolynomial(R, r)

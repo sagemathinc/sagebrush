@@ -106,6 +106,9 @@ from _sage_expr import (Expression as _Expr, _expr, var, x, pi, e, I, oo, infini
 i = I
 
 
+i = I
+
+
 def show(obj, *more, **options):
     """Show a picture (2D or 3D), or typeset anything else with LaTeX (in
     the notebook and Jupyter; its text form elsewhere): one display, of
@@ -615,6 +618,10 @@ def _rational_cmp(name):
         # __complex__: its reflected method never sees a converted operand, as both are compared in RDF
         # or CDF in Sage; an object that only reports float or complex as its __class__ takes the exact
         # comparison below, as on master, never a rounded rational)
+        # RR and RDF compare after converting QQ into the real field.
+        # A float on the left also delegates its rational comparison here.
+        if issubclass(t, float) and _real_kind(b) in ("rr", "rdf"):
+            return cmp(b.parent()(a), b)
         if issubclass(t, float) and _real_kind(b) == "float":
             return cmp(_q_double(a), b if t is float else float.__float__(b))
         if issubclass(t, complex):

@@ -990,17 +990,30 @@ class Expression:
         return (Expression, (self._s,))
 
     def parent(self):
-        """The symbolic ring SR.
+        """The symbolic ring SR, or the Gaussian field for the built-in I.
 
         EXAMPLES::
 
             sage: x.parent()
             Symbolic Ring
+            sage: I.parent(), (I*2.5).parent()
+            (Number Field in I with defining polynomial x^2 + 1 with I = 1*I, Complex Field with 53 bits of precision)
         """
+        if self is I:
+            from _sage_nf import QuadraticField
+            return QuadraticField(-1, "I")
         return SR_parent
 
     # --- arithmetic
     def _bin(self, op, other, rev=False):
+        if self is I and op in ("add", "sub", "mul", "div"):
+            import sage_all as sa
+            if sa._real_kind(other) in ("rr", "rdf"):
+                from _sage_rpoly import _field, _info
+                double, _, p = _info(other.parent())
+                z = _field(double, True, p)(0, 1)
+                a, b = (other, z) if rev else (z, other)
+                return a + b if op == "add" else a - b if op == "sub" else a * b if op == "mul" else a / b
         if type(other).__name__ == "PolynomialInexact" and self._s == "z0/1;1/1;":
             # (I with a polynomial over an inexact field is over its complex field:
             # I*t in RR[t] is in CC[t], as Sage)
@@ -3307,6 +3320,9 @@ class _SymbolicRing:
             sage: SR(AA(2).sqrt()*AA['a,b'].gen())
             1.414213562373095?*a
         """
+        if v is I:
+            # The distinguished I has its own parent. SR(I) is symbolic.
+            return Expression(I._s)
         # A decimal literal keeps its digits for subsequent conversion to QQ.
         if type(v) is complex or (isinstance(v, float) and type(v).__name__ == "_RealLiteral"):
             return _ObjectExpression(v)
@@ -5729,10 +5745,8 @@ _FUNCTION_DOCS = {
         gamma(x)*psi(x)
         sage: gamma(CC(-1)), gamma(RR(-1))
         (Infinity, NaN)
-        sage: gamma(-1.0 + 0.0*I)  # the engine keeps -1.0 + 0.0*I as -1.0  # sagebrush only
-        Traceback (most recent call last):
-        ...
-        _sage_expr._AmbiguousPole: gamma(-1.0) is a pole where Sage's value depends on whether the argument is real or complex, which this expression no longer tells; evaluate gamma at a RealNumber or ComplexNumber""",
+        sage: gamma(-1.0 + 0.0*I)
+        Infinity""",
     'erf': """The error function (numerical values from lib/_special.py, real
     or complex).
 
