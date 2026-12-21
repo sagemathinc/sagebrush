@@ -140,6 +140,7 @@ let A;
   let runs = 0;
   verbs.register({ name: "chat.count", params: (r) => r, handler: () => ++runs });
   verbs.register({ name: "chat.big", params: (r) => r, handler: () => "a".repeat(16777216) });
+  verbs.register({ name: "chat.bigint", params: (r) => r, handler: () => ({ n: 1n }) });
   const noteFor = async (id, from) => { for (let i = 0; i < 100; i++) { const m = E.client.notes.slice(from).find((x) => x.id === id); if (m) return m; await sleep(20); } return null; };
   let from = E.client.notes.length;
   E.client.sendText("{");
@@ -155,6 +156,9 @@ let A;
   const big = await E.client.call("chat.big", {}, 15_000);
   ok(big.error?.code === -32603 && /larger than the channel/.test(big.error.message), "a reply larger than the channel's 16 MiB: a bounded -32603 error, not silence", big.error ?? big);
   ok((await E.client.call("chat.echo", { text: "after" })).result?.said === "after", "…and the connection goes on");
+  const nj = await E.client.call("chat.bigint", {}, 5_000);
+  ok(nj.error?.code === -32603 && /isn't JSON/.test(nj.error.message), "a reply that isn't JSON (a BigInt): a -32603 error saying so, not silence", nj.error ?? nj);
+  ok((await E.client.call("chat.echo", { text: "after2" })).result?.said === "after2", "…and the connection goes on");
   E.client.close();
 }
 
