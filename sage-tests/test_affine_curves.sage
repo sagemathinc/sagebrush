@@ -47,7 +47,7 @@ print((C == D, C == Curve(x^2), C == C.intersection(C),
        C.intersection(D) == C.intersection(Curve(x+y)), A == AffineSpace(2, QQ, 'uv')))
 print((hash(A) == hash(C.ambient_space()), hash(C+C) == hash(C), hash(C+D) == hash(D+C)))
 
-for order in ['lex', 'degrevlex']:
+for order in ['lex', 'degrevlex', 'deglex', 'invlex']:
     u, v = PolynomialRing(QQ, 'u,v', order=order).gens()
     F = Curve(u - v^2)
     print((F+F).defining_polynomial(), (F+Curve(v)).defining_polynomial())
@@ -61,6 +61,7 @@ for names in [('u', 'u'), ('', 'y'), '', 'x,,y', 'x,', ('x-y', 'y'), '1a',
         print(type(e).__name__ + ":", str(e))
 
 print(Curve(x, A))
+print(Curve(F=x, A=A))
 print(Curve(x, A).ambient_space() is A)
 print(Curve([x+y], A=A), Curve([x+y+1]))
 for equation in [[x+y], (x+y,), [x^2+y^2]]:
@@ -86,6 +87,8 @@ print((F.ambient_space() is B, B is AffineSpace(QQ, 2, ('a', 'b')),
 # An existing plane takes the new coordinate ring. Old generators and
 # defining ideals keep their parents until a new scheme is constructed.
 print((A is AffineSpace(2, QQ, 'xy'), Curve(x).ambient_space() is A))
+E = Curve(x-y^2)
+V = E.intersection(Curve(x^2-1))
 u, v = PolynomialRing(QQ, 'x,y', order='lex').gens()
 print(A.coordinate_ring().term_order())
 try:
@@ -99,6 +102,10 @@ print((G.ambient_space() is A, C.ambient_space() is A, A.coordinate_ring() is u.
 print(A.coordinate_ring().term_order(), C.defining_polynomial().parent().term_order())
 print((C+C).defining_polynomial().parent().term_order(),
       C.intersection(D).defining_ideal().ring().term_order())
+p = E.irreducible_components()[0].defining_ideal().gen(0)
+print(p, p.parent() is A.coordinate_ring(), Curve(p, A))
+print([(w.defining_ideal().gens(), w.defining_ideal().ring() is A.coordinate_ring())
+       for w in V.irreducible_components()])
 
 # Different names versus different term orders on the same plane.
 for H in [Curve(a), Curve(u)]:
@@ -123,3 +130,13 @@ for equation in [0, [1], x-x, [x-x], (x-x,), [x-x, y-y], [x-x, a-a]]:
 L = Curve([u-u, x-x])
 print(L.ambient_space(), L.ambient_space().variable_names(), L.ambient_space().dimension_relative())
 print(L.coordinate_ring().term_order(), A.coordinate_ring().term_order())
+L = Curve([x-x])
+P = L.ambient_space()
+print(Curve([x-x], P), Curve(F=[x-x], A=P).ambient_space() is P)
+
+for n, R in [(int(2), QQ), (2, QQ), (QQ(2), QQ), (GF(3)(2), QQ), (QQ(3)/2, QQ),
+             (2.0, QQ), (RR(2), QQ), (float(2), QQ), (QQ, QQ(2)), (-1, QQ)]:
+    try:
+        print(AffineSpace(n, R, 'xy'))
+    except (TypeError, ValueError) as e:
+        print(type(e).__name__ + ":", str(e))

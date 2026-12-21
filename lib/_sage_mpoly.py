@@ -5523,11 +5523,40 @@ Ideal = ideal
 
 # ------------------------------------------- affine plane curves over QQ
 
+def _affine_dimension(n):
+    """A dimension must be an index and coerce to a Sage integer."""
+    from _parents import _numpy_kind
+    from _sage_ff import IntegerMod
+    if not hasattr(type(n), "__index__"):
+        name = type(n).__name__
+        kind = _sa()._real_kind(n)
+        if kind == "rr":
+            name = "sage.rings.real_mpfr." + ("RealLiteral" if name.startswith("_RealLiteral") else "RealNumber")
+        elif kind == "rdf":
+            name = "sage.rings.real_double_element_gsl.RealDoubleElement_gsl"
+        elif _numpy_kind(type(n)):
+            name = "numpy." + name
+        raise TypeError("'%s' object cannot be interpreted as an integer" % name)
+    index = n if isinstance(n, int) else n.__index__()
+    if not isinstance(index, int):
+        raise TypeError("__index__ returned non-int (type %s)" % type(index).__name__)
+    if n < 0:
+        raise ValueError("n (=%s) must be nonnegative" % n)
+    if not (isinstance(n, (int, _F, IntegerMod)) or _numpy_kind(type(n)) == "int" or hasattr(n, "_integer_")):
+        raise TypeError("unable to coerce %s to an integer" % type(n))
+    return index
+
+
 def AffineSpace(n, R=None, names="x", **kwds):
     """The affine plane over QQ with the given coordinate names."""
     from _sage_poly import ring_names
     if n is _sa().QQ:
+        # The reversed (base, dimension) form dispatches on integer types.
+        if not isinstance(R, int):
+            raise TypeError("'RationalField_with_category' object cannot be interpreted as an integer")
         n, R = R, n
+    if R is _sa().QQ:
+        n = _affine_dimension(n)
     if R is not _sa().QQ or n != 2 or kwds:
         raise NotImplementedError("AffineSpace is available only for the affine plane over QQ")
     ring = MPolynomialRing(R, 2, ring_names("x" if names is None else names, 2))
@@ -5631,32 +5660,39 @@ class _ProjectiveLine:
         return tuple(self._ideal.gens())
 
 
-def Curve(f, A=None):
+def Curve(F, A=None):
     """A plane curve over QQ, or the projective line for zero homogeneous equations."""
+    equations = F if isinstance(F, (tuple, list)) else [F]
+    # Check every input before building an ideal or updating a named space.
+    if ((isinstance(A, _CoordinateSpace) and not A.coordinate_ring().term_order().is_global())
+            or any(isinstance(g, MPolynomial) and not g.parent().term_order().is_global() for g in equations)):
+        raise NotImplementedError("curves require a global term order")
     if A is not None:
-        if not isinstance(A, _AffinePlane):
+        if not isinstance(A, (_AffinePlane, _ProjectiveSpace)):
             raise TypeError("ambient space must be either an affine or projective space")
-        equations = f if isinstance(f, (tuple, list)) else [f]
         if any(isinstance(g, (int, _F)) or g.parent() != A.coordinate_ring() for g in equations):
             raise TypeError("need a list of polynomials of the coordinate ring of %s" % A)
-    if isinstance(f, (tuple, list)):
-        if A is None:
-            if not any(isinstance(g, MPolynomial) for g in f):
-                raise TypeError("universe of F must be a multivariate polynomial ring")
-            if all(g.is_homogeneous() and g.parent().ngens() == 2 for g in f):
-                R = f[0].parent()
-                if R.base_ring() is _sa().QQ and not any(f):
-                    if any(g.parent().base_ring() is not R.base_ring()
-                           or g.parent().variable_names() != R.variable_names() for g in f):
-                        raise TypeError("universe of F must be a multivariate polynomial ring")
-                    return _ProjectiveLine(R.ideal(f))
-                raise TypeError("%s does not define a curve in one-dimensional projective space" % (f,))
-        if len(f) != 1:
-            raise TypeError("need a single nonconstant polynomial to define a plane curve")
-        f = f[0]
+        if isinstance(A, _ProjectiveSpace):
+            if any(equations):
+                raise TypeError("%s does not define a curve in one-dimensional projective space" % (equations,))
+            return _ProjectiveLine(A.coordinate_ring().ideal(equations))
+    elif isinstance(F, (tuple, list)):
+        if not any(isinstance(g, MPolynomial) for g in F):
+            raise TypeError("universe of F must be a multivariate polynomial ring")
+        if all(g.is_homogeneous() and g.parent().ngens() == 2 for g in F):
+            R = F[0].parent()
+            if R.base_ring() is _sa().QQ and not any(F):
+                if any(g.parent().base_ring() is not R.base_ring()
+                       or g.parent().variable_names() != R.variable_names() for g in F):
+                    raise TypeError("universe of F must be a multivariate polynomial ring")
+                return _ProjectiveLine(R.ideal(F))
+            raise TypeError("%s does not define a curve in one-dimensional projective space" % (F,))
+    if len(equations) != 1:
+        raise TypeError("need a single nonconstant polynomial to define a plane curve")
+    f = equations[0]
     if not isinstance(f, MPolynomial):
         raise TypeError("F (=%s) must be a multivariate polynomial" % (f,))
-    R = f.parent()
+    R = f.parent() if A is None else A.coordinate_ring()
     if R.ngens() != 2 or R.base_ring() is not _sa().QQ:
         raise NotImplementedError("Curve is available only for affine plane curves over QQ")
     if A is None:
@@ -5727,8 +5763,13 @@ class _PlaneSubscheme:
                     return -1 if d._leading()[1] < 0 else 1
             return len(a) - len(b)
 
+        # Keep the normalization from the original ideal, but construct and
+        # order the components in the plane's current coordinate ring.
+        S = self._ambient.coordinate_ring()
+        if S is not R:
+            parts = [[S(g) for g in part] for part in parts]
         parts.sort(key=cmp_to_key(compare))
-        return _Sequence([_PlaneSubscheme(R.ideal(part), self._ambient) for part in parts])
+        return _Sequence([_PlaneSubscheme(S.ideal(part), self._ambient) for part in parts])
 
 
 class _PlaneCurve(_PlaneSubscheme):
