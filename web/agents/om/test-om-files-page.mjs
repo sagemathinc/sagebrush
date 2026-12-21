@@ -31,6 +31,8 @@ const NB_TEXT = "# Spiral\n\nThe curve $r = \\theta$.\n\n```{code-cell} python\n
 const SCRIPTS = {
   READIT: [{ read: { path: "browser:/notes.md" } }],
   EDITSTALE: [{ edit: { path: "browser:/notes.md", old_string: "alpha", new_string: "OMEGA", expected_revision: "sha256:0000000000000000" } }],
+  RAWEDIT: [{ read: { path: "browser:/raw.ipynb" } },
+    { edit: { path: "browser:/raw.ipynb", expected_revision: "@REV@", old_string: "Intro\n\n+++ id=methods\n\nMethods", new_string: "Heading\n\n+++ id=methods\n\nAnalysis" } }],
   NOTEBOOK: [{ write: { path: "browser:/spiral.ipynb", content: NB_TEXT } }, { notebook_check: { path: "browser:/spiral.ipynb" } }],
   OPENIT: [{ open: { path: "browser:/notes.md" } }],
   READUP: [{ read: { path: "@UPLOAD@" } }],
@@ -62,6 +64,7 @@ const stub = createServer((req, res) => {
     if (tools.length < script.length) {
       const [name, args] = Object.entries(script[tools.length])[0];
       const a = JSON.parse(JSON.stringify(args).replace("@UPLOAD@", upload).replace("@UPLOADNB@", uploadNb));
+      if (a.expected_revision === "@REV@") a.expected_revision = /revision (sha256:[0-9a-f]{16})/.exec(results.at(-1))?.[1];
       res.write(chunk({ role: "assistant", content: null, tool_calls: [{ index: 0, id: `call${tools.length}`, type: "function", function: { name, arguments: JSON.stringify(a) } }] }));
       res.write(chunk({}, "tool_calls", { usage: { prompt_tokens: 40, completion_tokens: 5 } }));
     } else {
@@ -159,6 +162,19 @@ try {
   let cells = null; try { cells = JSON.parse(nb).cells; } catch {}
   ok("F-nb-json", Array.isArray(cells) && cells.length === 2 && cells[0].type === "markdown" && /\$r = \\theta\$/.test(cells[0].code) && !cells[1].type && cells[1].code === "x = 1", "a notebook written as Markdown is a notebook document in this browser (as the notebook page keeps one)", nb?.slice(0, 300));
   ok("F-nb-check", /2 cells \(1 Markdown, 1 code/.test(results.at(-1) ?? "") && /no problems found/.test(results.at(-1) ?? ""), "notebook_check reports its cells", results.at(-1));
+
+  // Exercise both conversions through the browser's actual file location.
+  const blue = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgYPgPAAEDAQAIicLsAAAAAElFTkSuQmCC";
+  const rawDoc = { name: "raw", mode: "python", cells: [
+    { id: "intro", type: "markdown", code: "Intro" }, { id: "methods", type: "markdown", code: "Methods" },
+    { id: "raw", type: "raw", code: "See image.png", metadata: { tags: ["keep"] }, attachments: { "image.png": { "image/png": blue } } },
+  ] };
+  await ev(`${REG}.create('/raw.ipynb', new TextEncoder().encode(${JSON.stringify(JSON.stringify(rawDoc))})).then(() => true)`);
+  await say("RAWEDIT", `/done RAWEDIT after 2 tool calls/.test(document.getElementById('log').innerText) && document.querySelector('#stop').hidden`);
+  const rawCells = JSON.parse(await fileText("/raw.ipynb")).cells;
+  ok("F-raw-bytes", rawCells[0].code === "Heading" && rawCells[1].code === "Analysis" && rawCells[2].id === "raw" &&
+    rawCells[2].metadata?.tags?.[0] === "keep" && rawCells[2].attachments?.["image.png"]?.["image/png"] === blue,
+    "a Markdown edit retains the raw cell's PNG in browser storage", { rawCells, result: results.at(-1) });
 
   // ---- open: shown beside the chat
   await say("OPENIT", `/done OPENIT/.test(document.getElementById('log').innerText) && document.querySelector('#stop').hidden`);

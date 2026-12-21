@@ -732,6 +732,29 @@ ok(r.isError, "a path that isn't text: an error result", r.text);
     ok(!flipped.result.isError && flipped.saved[0].id === "control2" && imageOf(flipped.saved[0]) === blue &&
       flipped.saved[1].id === "control1" && imageOf(flipped.saved[1]) === red,
       `(${how}): marker-only swap moves identical captions with their images`, flipped);
+    const attachedRaw = { id: "raw", cell_type: "raw", source: "See image.png", metadata: { tags: ["keep"] },
+      attachments: { "image.png": { "image/png": blue } } };
+    const rename = text => text.replace("Intro", "Heading").replace("Methods", "Analysis");
+    const direct = await move([mdc("intro", "Intro"), mdc("methods", "Methods"), attachedRaw], rename);
+    ok(!direct.result.isError && direct.saved[2].id === "raw" && imageOf(direct.saved[2]) === blue &&
+      direct.saved[2].metadata.tags[0] === "keep", `44 (${how}): direct notebook preserves raw attachment`, direct);
+    const path = "browser:/raw.ipynb";
+    const original = { name: "raw", mode: "python", cells: [
+      { type: "markdown", id: "intro", code: "Intro" }, { type: "markdown", id: "methods", code: "Methods" },
+      { type: "raw", id: "raw", code: attachedRaw.source, metadata: attachedRaw.metadata, attachments: attachedRaw.attachments },
+    ] };
+    const location = stand("browser", { name: "browser" }, { "/raw.ipynb": JSON.stringify(original) }, { kind: "browser" });
+    const tools = fileTools({ locations: () => [location] });
+    const read = await tools.call("read", { path });
+    const view = read.text.split("\n").filter(l => /^\s+\d+\t/.test(l)).map(l => l.replace(/^\s+\d+\t/, "")).join("\n");
+    const prefix = view.slice(view.indexOf("Intro"), view.indexOf("Methods") + "Methods".length);
+    const args = how === "edit" ? { old_string: prefix, new_string: rename(prefix) } : { content: rename(view) };
+    const result = await tools.call(how, { path, expected_revision: revOf(read.text), ...args });
+    const stored = JSON.parse(location.now("/raw.ipynb")).cells;
+    ok(!result.isError && stored[0].code === "Heading" && stored[1].code === "Analysis" &&
+      stored[2].id === "raw" && stored[2].type === "raw" && stored[2].code === attachedRaw.source &&
+      stored[2].metadata.tags[0] === "keep" && imageOf(stored[2]) === blue,
+      `44 (${how}): editing only Markdown preserves the browser raw cell and its PNG`, { result, stored });
     const vars = { ...code("vars", "x = 1"), metadata: { tags: ["parameters"] }, execution_count: 1 };
     const cleared = await move([mdc("intro", "# Intro"), vars], body => body.replace("# Intro", "# Introduction").split("<!-- sagebrush-output")[0].trimEnd());
     ok(!cleared.result.isError && cleared.saved[0].id === "intro" && cleared.saved[1].id === "vars" &&
@@ -747,6 +770,17 @@ ok(r.isError, "a path that isn't text: an error result", r.text);
         ok(bad.result.isError && /read only/.test(bad.result.text) && bad.writes === 0, `35: refusing ${duplicate ? "duplicated" : "swapped"} comments without moving their cells, even with a real Markdown change`, bad);
       }
     }
+  }
+
+  {
+    const extra = JSON.stringify({ name: "extended", mode: "python", cells: [
+      { id: "x", code: "x = 1", attachments: { "x.png": { "image/png": "AQID" } } },
+    ] });
+    const location = stand("browser", { name: "browser" }, { "/extended.ipynb": extra }, { kind: "browser" });
+    const tools = fileTools({ locations: () => [location] });
+    const result = await tools.call("read", { path: "browser:/extended.ipynb" });
+    ok(result.isError && /code cell with attachments/.test(result.text) && !location.writes && location.now("/extended.ipynb") === extra,
+      "44: unsupported browser code attachments cannot disappear during conversion", result);
   }
 
   // r3-30: an intermediate print taken out (its cell merged away): the final print keeps its own id, metadata, count

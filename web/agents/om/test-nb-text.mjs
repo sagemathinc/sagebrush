@@ -82,6 +82,7 @@ ok(ml.bad === 1 && ml.lines[0] === "cell 1 (Markdown): ok" && /^cell 4 \(Markdow
   const code = (s, extra = {}) => ({ id: "c" + ++n, cell_type: "code", metadata: {}, source: s, execution_count: 3, outputs: [{ output_type: "stream", name: "stdout", text: "out\n" }], ...extra });
   const raw = (s, extra = {}) => ({ id: "r" + ++n, cell_type: "raw", metadata: {}, source: s, ...extra });
   const cases = {
+    crlf_marker: [code("s = \'\'\'\r\n+++ id=fake\r\n\'\'\'")],
     literal_markers: [md("+++ id=fake\n\\+++ id=again"), raw("+++ id=fake"), code("s = \'\'\'\n+++ id=fake\n\'\'\'")],
     plusplus_in_md: [md("a\n+++\nb"), code("x=1")],
     codecell_fence_in_md: [md("Example:\n\n```{code-cell} python\nprint(1)\n```\n\nend"), code("x=1")],
@@ -238,6 +239,10 @@ ok(ml.bad === 1 && ml.lines[0] === "cell 1 (Markdown): ok" && /^cell 4 \(Markdow
     "legacy cells get stable, unique markers across reads and write");
 }
 
+const cleared = parse(notebookFromText("empty.ipynb", "", IPYNB));
+ok(cleared.cells.length === 1 && !cleared.cells[0].source.join("") && !NB.cells.some(c => c.id === cleared.cells[0].id),
+  "deleting every cell yields a fresh blank cell");
+
 // Shuffle mixed notebooks, removing cells and editing marked survivors.
 // Compare against the original objects by ID, even with equal captions and output summaries.
 {
@@ -248,6 +253,7 @@ ok(ml.bad === 1 && ml.lines[0] === "cell 1 (Markdown): ok" && /^cell 4 \(Markdow
     const cells = Array.from({ length: 6 + pick(7) }, (_, i) => {
       const id = `cell-${i}`, metadata = { tags: [id], custom: { trial } };
       const image = { "image/png": btoa(`${trial}-${i}`) };
+      if (i % 4 === 3) return { id, metadata, cell_type: "raw", source: "Plot", attachments: { "image.png": image } };
       return i % 2 ? { id, metadata, cell_type: "markdown", source: "![Plot](attachment:image.png)", attachments: { "image.png": image } }
         : { id, metadata, cell_type: "code", source: "display(x)", execution_count: i + 1,
           outputs: [{ output_type: "display_data", data: image, metadata: {} }] };
@@ -262,12 +268,25 @@ ok(ml.bad === 1 && ml.lines[0] === "cell 1 (Markdown): ok" && /^cell 4 \(Markdow
     order.splice(0, pick(3));
     const proposal = order.map(i => parts[i].replace("Plot]", "Edited]")).join("\n\n");
     const saved = parse(notebookFromText("mixed.ipynb", proposal, old)).cells;
+    // nbformat supports attachments on raw and Markdown cells. If an extension
+    // supplies attachments anyway, no successful conversion may lose them.
+    const code = order.find(i => cells[i].cell_type === "code");
+    if (code !== undefined) {
+      const attachments = { "extra.png": { "image/png": btoa(`extra-${trial}`) } };
+      const extended = JSON.stringify({ ...parse(old), cells: cells.map((c, i) => i === code ? { ...c, attachments } : c) });
+      try {
+        const converted = parse(notebookFromText("mixed.ipynb", proposal, extended));
+        if (canon(converted.cells[order.indexOf(code)].attachments) !== canon(attachments)) bad = { trial, code };
+      } catch (e) {
+        if (!(e instanceof NotebookTextError) || !/attachment bytes/.test(e.message)) throw e;
+      }
+    }
     if (saved.length !== order.length || saved.some((c, i) => {
       const original = cells[order[i]];
       return canon({ ...c, source: c.source.join("") }) !== canon({ ...original, source: original.source.replace("Plot]", "Edited]") });
     })) bad = { trial, order, saved };
   }
-  ok(!bad, "300 mixed permutations keep each surviving marker's ID, metadata, execution and image bytes", bad);
+  ok(!bad, "300 mixed permutations keep each surviving Markdown, raw and code marker's ID, metadata, execution and image bytes", bad);
 }
 
 // ---- outputs never move (#21554 r3-30): random deletes, inserts, duplicates, code changes and dropped comments over
