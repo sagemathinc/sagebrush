@@ -24,6 +24,7 @@ try {
   const at = { url: `ws://127.0.0.1:${H.transport.loopbackPort}/sagebrush`, hostId: H.transport.keys.id, hostKey: H.transport.keys.noise.raw };
   const { client } = await pairedClient({ ...at, device: newDevice() }, { kind: "browser", code: p.code });
   ok(["memory_search", "memory_read", "memory_write", "memory_archive", "memory_brief"].every((n) => H.tools.names().includes(n)), "the agents' memory tools are on the host");
+  ok(H.tools.uses("memory_read").includes("gh") && H.tools.uses("memory_write").length === 0, "memory_read is tagged as using gh (a strict allowlist can leave it out)");
   const c1 = (await client.call("chat.create", { agent: "claude", title: "one" })).result.conversation.id;
   const c2 = (await client.call("chat.create", { agent: "claude", title: "two" })).result.conversation.id;
 

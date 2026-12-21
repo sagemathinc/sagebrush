@@ -14,6 +14,9 @@ export type ToolSpec = {
   description: string;
   inputSchema: Record<string, unknown>;
   handler: (chat: string, args: Record<string, unknown>) => ToolResult | string | Promise<ToolResult | string>;
+  /** what the tool reaches beyond the conversation ("chats": other conversations; "gh": GitHub through the host's gh):
+   *  a strict allowlist (open models, P8a) leaves tagged tools out unless the person turns that group on */
+  uses?: readonly string[];
 };
 export const TOOL_NAME_RE = /^[a-z][a-z0-9_]{0,63}$/;
 export const MAX_RESULT = 64_000;
@@ -56,6 +59,8 @@ export class ToolTable {
     this.tools.set(t.name, t);
   }
   names() { return [...this.tools.keys()]; }
+  /** what each tool uses (its tags) */
+  uses(name: string): readonly string[] { return this.tools.get(name)?.uses ?? []; }
   /** What the agent is told (MCP tools/list). */
   list() { return [...this.tools.values()].map(({ name, description, inputSchema }) => ({ name, description, inputSchema })); }
 
