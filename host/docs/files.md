@@ -32,8 +32,15 @@ target) for a link that leads into it. The folder, or any folder holding it, is 
 
 - A write goes to a temporary file beside the target and is renamed over it, so a reader never sees half a file.
 - With an etag (`fs.write`) or a revision (`write`, `edit`), the write is made only over the version that was read;
-  otherwise the answer says it changed, with its etag or revision now.
-- Moves, copies, restores and creates never replace anything that exists, however late the name is taken.
+  otherwise the answer says it changed, with its etag or revision now. An etag is the file's inode, size, and both
+  of its times, so a change in place that puts the modification time back is still a change. The file is checked,
+  then taken aside in one step and compared again before the new bytes go in, without replacing anything that
+  appeared meanwhile: a write made by someone else during ours wins, and ours says conflict. (For that moment the
+  name is absent; a plain write with no etag is a single atomic rename.)
+- `edit` needs the revision read (`expected_revision`); a string found twice, overlapping or not, is ambiguous.
+- Moves, copies, restores and creates never replace anything that exists, however late the name is taken: a file is
+  taken aside, then linked at its new name (which fails if the name is taken); a folder's new name is reserved by
+  making it first. A save to a file while it's moved stays at the old name.
 - A move or a trash across disks is refused (copy, then trash the original), so nothing is ever half moved; a link is
   moved as the same link (its text kept), so a relative link means what it meant.
 - A copy is bounded (50,000 entries, 4 GB), counted before anything is copied, and runs without holding up the
@@ -41,6 +48,12 @@ target) for a link that leads into it. The folder, or any folder holding it, is 
 - The root, the home folder, and any folder holding the host's are never moved or trashed.
 - The Trash keeps each item whole, with where it came from; a restore beside a newer file of the same name gets
   "NAME (restored)".
+
+## Sizes
+
+One verb call carries at most 8 MiB of a file's bytes (`fs.read` gives a slice and `more`; `fs.write` refuses
+more), so a request or reply always fits the channel. The agents' `read` gives at most about 56,000 characters of
+lines and says where to go on; any line of any file up to 256 MB can be read, with its revision.
 
 ## Errors
 

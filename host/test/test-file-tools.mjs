@@ -47,21 +47,54 @@ ok(stale.isError && /changed since you read it/.test(stale.text) && readFileSync
 const rev2 = /revision now: (sha256:[0-9a-f]{16})/.exec(ed.text)?.[1];
 const rep = await call("write", { path: "lite:~/p/x.py", content: "replaced\n", expected_revision: rev2 });
 ok(!rep.isError && readFileSync(join(home, "p", "x.py"), "utf8") === "replaced\n", "write with the current revision: replaced", rep.text);
-ok((await call("edit", { path: "lite:~/p/x.py", old_string: "nothing like it", new_string: "x" })).isError, "edit of text that isn't there: refused");
+ok((await call("edit", { path: "lite:~/p/x.py", old_string: "nothing like it", new_string: "x", expected_revision: /revision now: (sha256:[0-9a-f]{16})/.exec(rep.text)?.[1] })).isError, "edit of text that isn't there: refused");
 ok((await call("write", { path: "lite:~/.sagebrush-host/sessions.json", content: "{}" })).isError && !existsSync(join(dir, "sessions.json")), "writing into the host's own folder: refused, nothing written");
 ok((await call("edit", { path: "lite:~/p/x.py", old_string: "replaced", new_string: "x", expected_revision: "md5:1" })).isError, "a revision that isn't one: refused");
 
 // (edit changes text only: a file that isn't UTF-8 is refused, its bytes untouched)
 const latin = Buffer.from([0x63, 0x61, 0x66, 0xe9, 0x0a, 0x78, 0x0a]);
 writeFileSync(join(home, "p", "latin1.txt"), latin);
-const le = await call("edit", { path: "lite:~/p/latin1.txt", old_string: "x", new_string: "y" });
+const lrev = /revision (sha256:[0-9a-f]{16})/.exec((await call("read", { path: "lite:~/p/latin1.txt" })).text)?.[1];
+const le = await call("edit", { path: "lite:~/p/latin1.txt", old_string: "x", new_string: "y", expected_revision: lrev });
 ok(le.isError && /UTF-8/.test(le.text) && Buffer.compare(readFileSync(join(home, "p", "latin1.txt")), latin) === 0, "edit of a file that isn't UTF-8: refused, every byte as it was", le.text);
 writeFileSync(join(home, "p", "nul.bin"), Buffer.from("a\u0000b x"));
-ok((await call("edit", { path: "lite:~/p/nul.bin", old_string: "x", new_string: "y" })).isError, "edit of a binary file: refused");
+ok((await call("edit", { path: "lite:~/p/nul.bin", old_string: "x", new_string: "y", expected_revision: "sha256:0000000000000000" })).isError, "edit of a binary file: refused");
 // (a move of the root is refused at once: nothing is counted or walked first)
 const t0 = Date.now();
 const mr = await call("move", { from: "lite:/", to: "lite:/tmp/anything" });
 ok(mr.isError && Date.now() - t0 < 1000, "move of the root: refused at once", { ms: Date.now() - t0, text: mr.text });
+
+// ================= review witnesses
+// (10) a name that looks like a line range, or ends in a space: the address given back reads back to that file
+writeFileSync(join(home, "p", "memo"), "memo"); writeFileSync(join(home, "p", "memo:2"), "memo 2");
+const s10 = await call("search", { query: "memo:2", path: "lite:~/p" });
+const a10 = s10.text.split("\n").find((x) => x.includes("memo") && x !== s10.text.split("\n")[0]);
+const t10 = await call("trash", { path: a10 });
+ok(!t10.isError && !existsSync(join(home, "p", "memo:2")) && existsSync(join(home, "p", "memo")), "search gives memo:2 an address that names it (not memo, line 2): trashing it trashes memo:2", { a10, t10: t10.text });
+writeFileSync(join(home, "p", "sp "), "trailing space"); writeFileSync(join(home, "p", "sp"), "no space");
+const a10b = (await call("search", { query: "sp", path: "lite:~/p" })).text.split("\n").find((x) => /sp%20|sp $/.test(x));
+ok(a10b && /trailing space/.test((await call("read", { path: a10b })).text), "a name ending in a space: its address reads that file, not its trimmed neighbour", a10b);
+// (11) edit needs the revision read
+writeFileSync(join(home, "p", "e11.txt"), "abc two\n");
+const e11 = await call("edit", { path: "lite:~/p/e11.txt", old_string: "abc", new_string: "def" });
+ok(e11.isError && readFileSync(join(home, "p", "e11.txt"), "utf8") === "abc two\n", "edit without expected_revision: refused, nothing changed", e11.text);
+// (12) overlapping matches are ambiguous
+writeFileSync(join(home, "p", "aaa.txt"), "aaa");
+const r12 = /revision (sha256:[0-9a-f]{16})/.exec((await call("read", { path: "lite:~/p/aaa.txt" })).text)?.[1];
+const e12 = await call("edit", { path: "lite:~/p/aaa.txt", old_string: "aa", new_string: "b", expected_revision: r12 });
+ok(e12.isError && /overlapping|2 times/.test(e12.text) && readFileSync(join(home, "p", "aaa.txt"), "utf8") === "aaa", "edit of \"aa\" in \"aaa\" (two overlapping matches): refused", e12.text);
+// (14) a long read stays under the result cap, says where to go on, and keeps its revision
+writeFileSync(join(home, "p", "long.txt"), Array.from({ length: 1000 }, (_, i) => `${String(i + 1).padStart(4, "0")} ${"x".repeat(75)}`).join("\n") + "\n");
+const r14 = await call("read", { path: "lite:~/p/long.txt" });
+const m14 = /lines 1-(\d+) of 1000/.exec(r14.text), next14 = /read with offset (\d+)/.exec(r14.text);
+ok(r14.text.length < 64_000 && m14 && next14 && Number(next14[1]) === Number(m14[1]) + 1 && /revision sha256:/.test(r14.text) && !/\[cut/.test(r14.text), "a read of 1,000 long lines: under the cap, the lines it gives and where to go on, with the revision", { len: r14.text.length, m14: m14?.[0], next14: next14?.[0] });
+// (15) a line after 8 MiB is read
+writeFileSync(join(home, "p", "huge.txt"), "a".repeat(8 << 20) + "\nlast\n");
+const r15 = await call("read", { path: "lite:~/p/huge.txt", offset: 2 });
+ok(/     2\tlast/.test(r15.text) && /of 2\)/.test(r15.text), "line 2 after an 8 MiB first line: read", r15.text.slice(0, 200));
+// (an absolute address outside home)
+const outside = join(root, "outside.txt"); writeFileSync(outside, "outside\n");
+ok(/outside/.test((await call("read", { path: `lite:${outside}` })).text), "an absolute address outside home reads that file");
 
 // ================= ls, search, copy, move, trash
 const l = await call("ls", { path: "lite:~" });

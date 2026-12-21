@@ -3,7 +3,7 @@
 // the Trash, paged listings in the tree's order, and folder watches.
 //   bun host/test/test-files.mjs
 // ci: checks.1 order=58 runner=bun
-import { closeSync, existsSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, readlinkSync, renameSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, readlinkSync, renameSync, rmSync, statSync, symlinkSync, unlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
 import { absOf, FsError, fsError, moveNoReplace, natCmp, Place } from "../src/files/place.ts";
@@ -171,6 +171,72 @@ let leaked = false;
 for (let i = 0; i < 40 && !leaked; i++) { const s2 = await P.search("host-keys", join(home, "swap")); if (s2.results.length) leaked = true; }
 stop = true; await swapper;
 ok(!leaked && swaps > 0, "a search racing swaps of its folder with a link to the host's: never finds the host's files", { swaps, leaked });
+
+// ================= races and edge cases (each a review witness, at the step another process could act)
+{
+  let hook = () => {};
+  const R = new Place({ home, dir, race: (step) => hook(step) });
+  const rd2 = join(home, "race"); mkdirSync(rd2);
+  // (1) a copy's destination made just before the copy is put in place: exists, the late file kept
+  writeFileSync(join(rd2, "src.txt"), "test");
+  hook = (step) => { if (step === "copy:before-place") writeFileSync(join(rd2, "dst.txt"), "mine"); };
+  ok(await areason(() => R.copy(join(rd2, "src.txt"), join(rd2, "dst.txt"))) === "exists" && readFileSync(join(rd2, "dst.txt"), "utf8") === "mine" && !readdirSync(rd2).some((n) => n.startsWith(".sb-")), "a copy's destination made at the last moment: exists, the late file kept, nothing left behind");
+  // (2) an empty folder made at the destination just before a folder move: exists, both folders kept
+  mkdirSync(join(rd2, "dir-a")); writeFileSync(join(rd2, "dir-a", "f"), "f");
+  hook = (step) => { if (step === "move:before-reserve") mkdirSync(join(rd2, "dir-b")); };
+  ok(reason(() => R.rename(join(rd2, "dir-a"), join(rd2, "dir-b"))) === "exists" && existsSync(join(rd2, "dir-a", "f")) && existsSync(join(rd2, "dir-b")), "an empty folder made at a folder move's destination at the last moment: exists, both kept");
+  // (3) a save to the source while it's being moved: the moved file is the version taken, and the new save survives
+  writeFileSync(join(rd2, "doc.txt"), "test");
+  hook = (step) => { if (step === "move:captured") writeFileSync(join(rd2, "doc.txt"), "mine"); };
+  R.rename(join(rd2, "doc.txt"), join(rd2, "doc-moved.txt"));
+  ok(readFileSync(join(rd2, "doc-moved.txt"), "utf8") === "test" && readFileSync(join(rd2, "doc.txt"), "utf8") === "mine", "a save to a file while it's moved: the save survives at the old name, the moved one is the version taken");
+  // (5) a guarded write whose file is replaced after its version was checked: a conflict, the newer file kept
+  const g1 = R.write(join(rd2, "g.txt"), Buffer.from("old"), { create: true });
+  hook = (step) => { if (step === "write:checked") { writeFileSync(join(rd2, "g.new"), "mine"); renameSync(join(rd2, "g.new"), join(rd2, "g.txt")); } };
+  const gw = R.write(join(rd2, "g.txt"), Buffer.from("ours"), { etag: g1.etag });
+  ok(gw.conflict === true && readFileSync(join(rd2, "g.txt"), "utf8") === "mine" && !readdirSync(rd2).some((n) => n.startsWith(".sb-")), "a file replaced after its version was checked: a conflict, the newer file kept, nothing left behind", gw);
+  hook = () => {};
+  // (6) a change in place that puts the modification time back: still a different version
+  const v1 = R.write(join(rd2, "same-time.txt"), Buffer.from("one"), { create: true });
+  const t1 = statSync(join(rd2, "same-time.txt")).mtime;
+  await new Promise((r) => setTimeout(r, 20));
+  writeFileSync(join(rd2, "same-time.txt"), "two"); utimesSync(join(rd2, "same-time.txt"), t1, t1);
+  const v2 = R.write(join(rd2, "same-time.txt"), Buffer.from("abc"), { etag: v1.etag });
+  ok(v2.conflict === true && readFileSync(join(rd2, "same-time.txt"), "utf8") === "two", "a change in place with its modification time put back: still a conflict", v2);
+  // (17) a move out of a read-only folder: denied, and nothing left at the destination
+  const roDir = join(rd2, "ro"); mkdirSync(roDir); writeFileSync(join(roDir, "x"), "x");
+  execFileSync("chmod", ["555", roDir]);
+  const mro = reason(() => R.rename(join(roDir, "x"), join(rd2, "x-out")));
+  execFileSync("chmod", ["755", roDir]);
+  if (process.getuid?.() !== 0) ok(mro === "denied" && !existsSync(join(rd2, "x-out")) && existsSync(join(roDir, "x")) && readdirSync(roDir).length === 1, "a move out of a read-only folder: denied, no second name left anywhere", mro);
+  // (18) a search keeps every word
+  writeFileSync(join(rd2, "a b c d e f g h i j"), "x");
+  ok(await areason(() => R.search("a b c d e f g h i j missing", rd2)) === "refused", "a search of more than 10 words: refused, never words dropped");
+  // (19) long names (many bytes each) write, trash and restore
+  const longName = "漢".repeat(82);
+  ok(!("conflict" in R.write(join(rd2, longName), Buffer.from("x"), { create: true })), "a file name of 82 three-byte characters: written");
+  const tl = await R.trash(join(rd2, longName));
+  ok(!existsSync(join(rd2, longName)) && R.trashList().some((x) => x.id === tl.id), "…trashed");
+  writeFileSync(join(rd2, longName), "newer");
+  const back2 = R.restore(tl.id);
+  ok(existsSync(back2.path) && readFileSync(join(rd2, longName), "utf8") === "newer" && Buffer.byteLength(back2.path.split("/").pop()) <= 255, "…restored beside a newer one of the same name, the name fitting", back2.path.split("/").pop()?.length);
+  const ascii = "n".repeat(250) + ".txt";
+  writeFileSync(join(rd2, ascii), "a");
+  const ta = await R.trash(join(rd2, ascii)); writeFileSync(join(rd2, ascii), "b");
+  ok(existsSync(R.restore(ta.id).path), "a 254-character name restored beside a newer one");
+  // (16) a watched folder removed and made again: a fresh watch, changes told again
+  const hub5 = new WatchHub(), told5 = [];
+  const W5 = new FolderWatches(hub5, (p) => told5.push(p), () => {}, 30);
+  const re = join(rd2, "re"); mkdirSync(re);
+  W5.add(re);
+  rmSync(re, { recursive: true }); mkdirSync(re);
+  await until(() => W5.size === 0, 2000);
+  W5.add(re);
+  told5.length = 0;
+  writeFileSync(join(re, "after"), "x");
+  ok(await until(() => told5.includes(re), 3000) && hub5.size === 1, "a watched folder removed and made again: watched afresh, its changes told", { told5, size: hub5.size });
+  W5.closeAll();
+}
 
 // ================= pages of a folder, in the tree's order
 const big = join(home, "many"); mkdirSync(big);

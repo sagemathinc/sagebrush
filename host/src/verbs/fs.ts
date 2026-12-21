@@ -4,19 +4,22 @@
 //   fs.list {path} → {path, entries: [{name, kind, target?, size, mtime}], truncated?}   (folders first, then names)
 //   fs.list {path, offset?, limit?, hidden?, find?} → {path, entries, offset, total, version, found?}   (a page)
 //   fs.stat {path} → {path, kind, target?, size, mtime, etag}
-//   fs.read {path, offset?, length?} → {path, data (base64), offset, size, mtime, etag, more?}   (16 MiB a read)
-//   fs.write {path, data (base64), etag?, create?} → {etag, created} | {conflict: true, etag}
+//   fs.read {path, offset?, length?} → {path, data (base64), offset, size, mtime, etag, more?}   (8 MiB a read)
+//   fs.write {path, data (base64), etag?, create?} → {etag, created} | {conflict: true, etag}   (8 MiB a write)
 //   fs.mkdir {path} → {path, existed}
 //   fs.rename {from, to}, fs.copy {from, to}   (never over anything)
 //   fs.trash {path} → {id, path}, fs.trashList {} → {items}, fs.restore {id} → {path, was?}
 //   fs.watch {path} → {path, watching}, fs.unwatch {path} → {path, removed}   (fs.changed {path} to this connection)
 //   fs.search {query, path?} → {path, results: [{path, kind}], truncated?}
 import { ERR } from "../protocol.ts";
-import { FsError, fsError, READ_MAX, WRITE_MAX, type Place } from "../files/place.ts";
+import { FsError, fsError, LIST_MAX, type Place } from "../files/place.ts";
 import { FolderWatches, WatchHub } from "../files/watch.ts";
 import { obj, VerbError, type CallContext, type VerbTable } from "../verbs.ts";
 
 const PATH_MAX = 4096;
+/** What one call carries: a reply (or a request) must fit the channel's 16 MiB message as base64 inside JSON, so a read
+ *  or a write is at most 8 MiB of bytes; a bigger file is read in slices (offset, length, more). */
+export const VERB_READ_MAX = 8 << 20, VERB_WRITE_MAX = 8 << 20;
 /** A FILE error from anything thrown by Place. */
 const fileErr = (e: unknown) => { const f = fsError(e); return new VerbError(ERR.FILE, f.message, { reason: f.reason }); };
 const path = (p: Record<string, unknown>, k = "path") => {
@@ -58,16 +61,23 @@ export function registerFsVerbs(verbs: VerbTable, o: { place: Place; placeName: 
     verbs.register({ name, params: (raw) => params(obj(raw)), handler: async (p, ctx) => { try { return await run(p, ctx); } catch (e) { throw e instanceof VerbError ? e : fileErr(e); } } });
 
   reg("fs.home", () => ({}), () => ({ home: P.home, place: o.placeName(), sep: "/" }));
-  reg("fs.list", (p) => ({ path: path(p), offset: optInt(p, "offset", 1e9), limit: optInt(p, "limit", 1e9), hidden: optBool(p, "hidden"), find: Array.isArray(p.find) ? p.find.slice(0, 50) : undefined }),
-    (p) => (p.offset !== undefined || p.limit !== undefined ? P.page(p.path, p) : P.list(p.path)));
+  reg("fs.list", (p) => {
+    if (p.find !== undefined && !Array.isArray(p.find)) throw new VerbError(ERR.BAD_PARAMS, "find: a list of names");
+    return { path: path(p), offset: optInt(p, "offset", 1e9), limit: optInt(p, "limit", 1e9), hidden: p.hidden === undefined ? undefined : optBool(p, "hidden"), find: Array.isArray(p.find) ? p.find.slice(0, 50) : undefined };
+  },
+    // (any listing option asks for a page; none, the whole folder as it is (up to LIST_MAX))
+    (p) => (p.offset !== undefined || p.limit !== undefined || p.hidden !== undefined || p.find !== undefined ? P.page(p.path, { ...p, limit: p.limit ?? (p.offset === undefined ? LIST_MAX : undefined) }) : P.list(p.path)));
   reg("fs.stat", (p) => ({ path: path(p) }), (p) => P.stat(p.path));
-  reg("fs.read", (p) => ({ path: path(p), offset: optInt(p, "offset", Number.MAX_SAFE_INTEGER), length: optInt(p, "length", READ_MAX) }), (p) => {
-    const r = P.read(p.path, p.offset, p.length);
+  reg("fs.read", (p) => ({ path: path(p), offset: optInt(p, "offset", Number.MAX_SAFE_INTEGER), length: optInt(p, "length", VERB_READ_MAX) }), (p) => {
+    const r = P.read(p.path, p.offset, p.length ?? VERB_READ_MAX);
     return { path: r.path, data: Buffer.from(r.data).toString("base64"), offset: r.offset, size: r.size, mtime: r.mtime, etag: r.etag, ...(r.more ? { more: true } : {}) };
   });
   reg("fs.write", (p) => {
     const data = p.data;
-    if (typeof data !== "string" || data.length > Math.ceil(WRITE_MAX / 3) * 4 + 4 || !/^[A-Za-z0-9+/]*={0,2}$/.test(data)) throw new VerbError(ERR.BAD_PARAMS, `data: the bytes, base64 (at most ${WRITE_MAX >> 20} MB)`);
+    // (canonical base64 only: what decodes is exactly what was sent, never a truncated or empty file)
+    const bad = () => new VerbError(ERR.BAD_PARAMS, `data: the bytes, base64 with its padding (at most ${VERB_WRITE_MAX >> 20} MB)`);
+    if (typeof data !== "string" || data.length > Math.ceil(VERB_WRITE_MAX / 3) * 4 || data.length % 4 !== 0 || !/^[A-Za-z0-9+/]*={0,2}$/.test(data)) throw bad();
+    if (Buffer.from(data, "base64").toString("base64") !== data) throw bad();
     if (p.etag !== undefined && (typeof p.etag !== "string" || p.etag.length > 100)) throw new VerbError(ERR.BAD_PARAMS, "etag: as stat or read gave it");
     return { path: path(p), data, etag: p.etag as string | undefined, create: optBool(p, "create") };
   }, (p) => {

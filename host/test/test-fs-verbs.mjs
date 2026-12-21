@@ -4,7 +4,7 @@
 // closes.
 //   bun host/test/test-fs-verbs.mjs
 // ci: checks.1 order=59 runner=bun
-import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ERR } from "../src/protocol.ts";
 import { startHost } from "../src/main.ts";
@@ -57,6 +57,26 @@ ok(tl.result?.items?.some((i) => i.id === tr.result?.id) && rs.result?.path === 
 const sr = await r(A, "fs.search", { query: "a.txt" });
 ok(sr.result?.results?.some((x) => x.path === join(home, "new", "a.txt")), "fs.search: names under home", sr);
 ok((await r(A, "fs.search", { query: "" })).error?.code === ERR.BAD_PARAMS, "fs.search with no words: BAD_PARAMS");
+
+// ================= review witnesses
+// (8) data that isn't canonical base64 never empties a file
+writeFileSync(join(home, "keep.txt"), "keep");
+const ke = (await r(A, "fs.stat", { path: join(home, "keep.txt") })).result.etag;
+const b8 = await r(A, "fs.write", { path: join(home, "keep.txt"), data: "A", etag: ke });
+ok(b8.error?.code === ERR.BAD_PARAMS && readFileSync(join(home, "keep.txt"), "utf8") === "keep", "fs.write with data \"A\" (not base64): BAD_PARAMS, the file as it was", b8);
+// (13) a 12 MiB file is read in slices that fit the channel; a 12 MiB write is refused plainly
+writeFileSync(join(home, "big.bin"), Buffer.alloc(12 << 20, 1));
+const b13 = await r(A, "fs.read", { path: join(home, "big.bin") });
+ok(b13.result?.more === true && Buffer.from(b13.result.data, "base64").length === 8 << 20 && b13.result.size === 12 << 20, "fs.read of a 12 MiB file: an 8 MiB slice, with more", { more: b13.result?.more, err: b13.error });
+const b13b = await r(A, "fs.read", { path: join(home, "big.bin"), offset: 8 << 20 });
+ok(Buffer.from(b13b.result?.data ?? "", "base64").length === 4 << 20 && !b13b.result?.more, "…and the rest from its offset");
+const w13 = await A.call("fs.write", { path: join(home, "big2.bin"), data: Buffer.alloc(10 << 20, 2).toString("base64") }, 20000);
+ok(w13.error?.code === ERR.BAD_PARAMS && /8 MB/.test(w13.error.message), "fs.write of 10 MiB (it fits the channel): refused plainly, at most 8 MB a write", w13.error);
+ok(!existsSync(join(home, "big2.bin")), "…nothing written");
+// (20) listing options without offset or limit: a page, filtered, with find
+mkdirSync(join(home, "opts")); writeFileSync(join(home, "opts", ".dot"), "d"); writeFileSync(join(home, "opts", "file"), "f");
+const l20 = await r(A, "fs.list", { path: join(home, "opts"), hidden: false, find: ["file"] });
+ok(l20.result?.entries?.map((e) => e.name).join() === "file" && l20.result.found?.file === 0, "fs.list with hidden: false and find: dot files left out, the name's place found", l20.result);
 
 // ================= folder watches: only the connection that asked; ended when it closes
 const { client: B } = await pairedClient({ ...at, device: dev }, { kind: "browser" });

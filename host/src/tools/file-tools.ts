@@ -3,12 +3,17 @@
 // (anywhere on this host). A bare path, another place, or Cloud (not on hosts yet) is refused, saying what to write
 // instead. Every answer gives canonical addresses. files/place.ts has the rule: the host's own folder is never reached.
 // write and edit are guarded by revisions (files/edit.ts): a change is made only over the version the agent read.
-import { AddressError, CLOUD_PLACE, format as formatAddress, parse, resolveHome, type Address } from "../address.ts";
+import { AddressError, CLOUD_PLACE, format as formatAddress, link as linkAddress, parse, resolveHome, type Address } from "../address.ts";
 import { applyEdit, checkRevision, EditError, REVISION_HELP, revisionOf } from "../files/edit.ts";
 import { fsError, FsError, type Place } from "../files/place.ts";
+import { createHash } from "node:crypto";
 import type { ToolTable } from "./table.ts";
 
-const READ_LINES = 2000, LINE_MAX = 2000, READ_BYTES = 8 << 20, EDIT_MAX = 16 << 20;
+const READ_LINES = 2000, LINE_MAX = 2000, EDIT_MAX = 16 << 20;
+/** A read's text, at most this many characters (under the tool table's result cap, with room for its notes). */
+const READ_BUDGET = 56_000;
+/** A file is read in slices of this size; a revision is given for files up to REV_MAX bytes (hashed whole). */
+const SLICE = 1 << 20, REV_MAX = 256 << 20;
 const MB = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(n >= 1e7 ? 0 : 1)} MB` : n >= 1e3 ? `${(n / 1e3).toFixed(n >= 1e4 ? 0 : 1)} kB` : `${n} bytes`);
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
 
@@ -17,7 +22,13 @@ type Res = Address & { abs: string; addr: string };
 export function registerFileTools(t: ToolTable, o: { place: Place; placeName: () => string }) {
   const P = o.place;
   const me = () => o.placeName();
-  const fmt = (a: Address) => formatAddress(a, P.home);
+  /** An address as written: place:~/… or place:/…; a name that would read back as something else (one ending in
+   *  ":12", or with spaces at an end) as its sb:// link, which reads back exactly. */
+  const fmt = (a: Address) => {
+    const name = a.path.split("/").pop() ?? "";
+    if (!a.lines && (/:\d+(-\d+)?$/.test(a.path) || /^\s|\s$/.test(name) || /^\s|\s$/.test(a.path))) return linkAddress(a, P.home);
+    return formatAddress(a, P.home);
+  };
   /** An address argument, resolved to a path on this computer, or AddressError saying why not. */
   function resolve(arg: unknown, what = "path"): Res {
     if (typeof arg !== "string" || !arg.trim()) throw new AddressError(`give the ${what} as an address: ${me()}:~/… (under the home folder) or ${me()}:/… (anywhere on this host)`);
@@ -58,24 +69,58 @@ export function registerFileTools(t: ToolTable, o: { place: Place; placeName: ()
 
   t.register({
     name: "read",
-    description: `Read a text file of this host's, with line numbers. offset (the first line, from 1) and limit (lines) read part of a long one. ${REVISION_HELP}`,
+    description: `Read a text file of this host's, with line numbers. offset (the first line, from 1) and limit (lines) read part of a long one; a long answer is cut at a line and says where to go on. ${REVISION_HELP}`,
     inputSchema: { type: "object", properties: { path: ADDR, offset: { type: "integer" }, limit: { type: "integer" } }, required: ["path"], additionalProperties: false },
     handler: run((a) => {
       const r = resolve(a.path);
       const st = P.stat(r.abs);
       if (st.kind === "dir" || st.target === "dir") throw new FsError(`${r.addr} is a folder: use ls`, "is_a_folder");
-      const rd = P.read(r.abs, 0, READ_BYTES);
-      const bytes = rd.data;
-      if (bytes.subarray(0, 8192).includes(0)) return `${r.addr}: a binary file, ${MB(rd.size)}.`;
-      const all = Buffer.from(bytes).toString("utf8").split(/\r?\n/);
-      if (all.length > 1 && all[all.length - 1] === "") all.pop();
       const first = r.lines ? r.lines[0] : Number.isSafeInteger(a.offset) && a.offset >= 1 ? a.offset : 1;
       const want = r.lines ? r.lines[1] - r.lines[0] + 1 : Number.isSafeInteger(a.limit) && a.limit >= 1 ? Math.min(a.limit, READ_LINES) : READ_LINES;
-      const shown = all.slice(first - 1, first - 1 + want).map((l, i) => `${String(first + i).padStart(6)}\t${l.length > LINE_MAX ? `${l.slice(0, LINE_MAX)}… (the line goes on: ${l.length} characters)` : l}`);
-      const end = first - 1 + shown.length;
-      const head = `${r.addr}  (lines ${shown.length ? `${first}-${end}` : "none"} of ${all.length}${rd.more ? `; only its first ${MB(READ_BYTES)} were read` : ""})`;
-      const rest = end < all.length ? `\n(more: read with offset ${end + 1})` : "";
-      return `${head}\n${shown.join("\n")}${rest}${rd.more ? "" : `\n(revision ${revisionOf(bytes)}: give it as expected_revision to edit or write)`}`;
+      // (the file read in slices, from the start: every line counted, the lines asked for kept until the answer's
+      //  budget is used, and the whole file hashed for its revision)
+      const hash = createHash("sha256");
+      let off = 0, line = 1, size = st.size, binary = false, pending = Buffer.alloc(0), used = 0, cut = false;
+      const out: string[] = [];
+      let lastShown = first - 1, etag0: string | null = null;
+      const take = (buf: Buffer, final: boolean) => {
+        let start = 0;
+        for (;;) {
+          const nl = buf.indexOf(10, start);
+          if (nl < 0) { if (final && start < buf.length) emit(buf.subarray(start)); break; }
+          emit(buf.subarray(start, nl)); start = nl + 1;
+        }
+        return buf.subarray(start);
+      };
+      const emit = (b: Buffer) => {
+        if (line >= first && line < first + want && !cut) {
+          let l = b.toString("utf8"); if (l.endsWith("\r")) l = l.slice(0, -1);
+          const text = `${String(line).padStart(6)}\t${l.length > LINE_MAX ? `${l.slice(0, LINE_MAX)}… (the line goes on: ${l.length} characters)` : l}`;
+          if (used + text.length + 1 > READ_BUDGET && out.length) cut = true;
+          else { out.push(text); used += text.length + 1; lastShown = line; }
+        }
+        line++;
+      };
+      for (;;) {
+        const rd = P.read(r.abs, off, SLICE);
+        if (etag0 === null) { etag0 = rd.etag; size = rd.size; }
+        else if (rd.etag !== etag0) throw new EditError(`${r.addr} changed while it was being read: read it again`);
+        if (off === 0 && rd.data.subarray(0, 8192).includes(0)) { binary = true; break; }
+        if (off < REV_MAX) hash.update(rd.data);
+        const buf = pending.length ? Buffer.concat([pending, Buffer.from(rd.data)]) : Buffer.from(rd.data);
+        off += rd.data.length;
+        const last = !rd.more || !rd.data.length;
+        pending = take(buf, last);
+        if (last) break;
+        if (off >= REV_MAX && line >= first + want) break;
+      }
+      if (binary) return `${r.addr}: a binary file, ${MB(size)}.`;
+      const total = off >= size ? line - 1 : null;
+      const lines = line - 1;
+      const head = `${r.addr}  (lines ${out.length ? `${first}-${lastShown}` : "none"} of ${total !== null ? lines : `at least ${lines}`})`;
+      const more = lastShown < (total ?? Infinity) && (cut || lastShown >= first + want - 1 || total === null) ? `\n(more: read with offset ${lastShown + 1})` : "";
+      const rev = size <= REV_MAX ? `\n(revision sha256:${hash.digest("hex").slice(0, 16)}: give it as expected_revision to edit or write)` : `\n(no revision: the file is over ${MB(REV_MAX)}; it can't be edited this way)`;
+      return `${head}\n${out.join("\n")}${more}${rev}`;
     }),
   });
 
@@ -99,8 +144,8 @@ export function registerFileTools(t: ToolTable, o: { place: Place; placeName: ()
 
   t.register({
     name: "edit",
-    description: `Change part of a text file of this host's: old_string (exact, unique, or replace_all) replaced by new_string. ${REVISION_HELP}`,
-    inputSchema: { type: "object", properties: { path: ADDR, old_string: { type: "string" }, new_string: { type: "string" }, replace_all: { type: "boolean" }, expected_revision: { type: "string" } }, required: ["path", "old_string", "new_string"], additionalProperties: false },
+    description: `Change part of a text file of this host's you have read: old_string (exact, unique, or replace_all) replaced by new_string, only over the revision read (expected_revision, required). ${REVISION_HELP}`,
+    inputSchema: { type: "object", properties: { path: ADDR, old_string: { type: "string" }, new_string: { type: "string" }, replace_all: { type: "boolean" }, expected_revision: { type: "string" } }, required: ["path", "old_string", "new_string", "expected_revision"], additionalProperties: false },
     handler: run((a) => {
       const r = resolve(a.path);
       const rd = P.read(r.abs, 0, EDIT_MAX);
@@ -109,7 +154,7 @@ export function registerFileTools(t: ToolTable, o: { place: Place; placeName: ()
       let text: string;
       try { text = new TextDecoder("utf-8", { fatal: true }).decode(rd.data); } catch { throw new EditError(`${r.addr} isn't UTF-8 text: edit changes text files only (write replaces a whole file)`); }
       if (text.includes("\u0000")) throw new EditError(`${r.addr} is a binary file: edit changes text files only`);
-      checkRevision(r.addr, revisionOf(rd.data), a.expected_revision, { mayOverwrite: true });
+      checkRevision(r.addr, revisionOf(rd.data), a.expected_revision, { mayOverwrite: true, required: true });
       const { next, n, line } = applyEdit(r.addr, text, a);
       const body = Buffer.from(next, "utf8");
       const w = P.write(r.abs, body, { etag: rd.etag });
