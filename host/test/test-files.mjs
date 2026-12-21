@@ -6,7 +6,7 @@
 import { closeSync, existsSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, readlinkSync, renameSync, rmSync, statSync, symlinkSync, unlinkSync, utimesSync, writeFileSync, writeSync } from "node:fs";
 import { execFileSync, spawnSync } from "node:child_process";
 import { join } from "node:path";
-import { absOf, FsError, fsError, moveNoReplace, natCmp, Place } from "../src/files/place.ts";
+import { absOf, FsError, fsError, moveNoReplace, natCmp, Place, withoutHardLinks } from "../src/files/place.ts";
 import { FolderWatches, WatchHub, WATCH_MAX } from "../src/files/watch.ts";
 import { withoutLeases, withoutRenameNoReplace } from "../src/files/noreplace.ts";
 import { check, tempHome, until } from "./kit.mjs";
@@ -392,10 +392,11 @@ ok(!leaked && swaps > 0, "a search racing swaps of its folder with a link to the
     const f = join(rd3, "r3f.txt"); rmSync(f, { force: true });
     if (kind === "plain") writeFileSync(f, "old");
     hook = (s2) => { if (s2 !== "write:linked") return; if (how === "new file") { writeFileSync(f + ".new", "newer"); renameSync(f + ".new", f); } else writeFileSync(f, "newer"); };
-    const first = R.write(f, Buffer.from("abc"), kind === "create" ? { create: true } : {});
+    let first; try { first = R.write(f, Buffer.from("abc"), kind === "create" ? { create: true } : {}); } catch (e) { first = { error: e?.reason }; }
     hook = () => {};
-    const second = R.write(f, Buffer.from("abc!"), { etag: first.etag });
-    ok(second.conflict === true && text(f) === "newer" && noSb(rd3), `a save through the name (${how}) the moment ours appears (${kind} write), then a write with our answer's etag: a conflict, that save kept`, { first, second, now: text(f) });
+    // (never success: a conflict (a new file: exists); and if it were, a write with its etag is a conflict)
+    const second = first.etag && !first.conflict ? R.write(f, Buffer.from("abc!"), { etag: first.etag }) : first;
+    ok((first.conflict === true || first.error === "exists") && (second.conflict === true || second.error === "exists") && text(f) === "newer" && noSb(rd3), `a save through the name (${how}) the moment ours appears (${kind} write): a conflict (a new file: exists), that save kept`, { first, second, now: text(f) });
     rmSync(f, { force: true });
   }
   // (r3c) a guarded write answers the etag the file has after it (the temporary name gone first)
@@ -453,6 +454,62 @@ ok(!leaked && swaps > 0, "a search racing swaps of its folder with a link to the
     hook = () => {};
     const leaked = readdirSync(d5).filter((n) => { try { return !lstatSync(join(d5, n)).isSymbolicLink() && /never shown/.test(readFileSync(join(d5, n), "utf8")); } catch { return false; } });
     ok(w5.conflict === true && leaked.length === 0 && readFileSync(join(dir, "host-keys.json"), "utf8") === '{"secret":"never shown"}', "the version taken aside swapped for a link to the host's keys: never followed, nothing of them copied out; a conflict", { w5, leaked, files: readdirSync(d5) });
+  }
+  // (r7) no hard links (as on a disk without them). Ours is never written at the name: put there whole by a rename in
+  //      one step that never replaces, or, with neither, refused before anything is touched. A save through the name
+  //      the moment ours appears (a new file there, or written into ours): never success, that save kept (item 18)
+  {
+    const d7 = join(rd3, "r7"); mkdirSync(d7);
+    const clean7 = () => !readdirSync(d7).some((n) => n.startsWith(".sb-"));
+    withoutHardLinks(true);
+    for (const kind of ["guarded", "create"]) for (const how of ["new file", "in place"]) {
+      const f = join(d7, `${kind}-${how.replace(" ", "-")}.txt`);
+      if (kind === "guarded") writeFileSync(f, "old");
+      hook = (step) => { if (step !== "write:linked") return; if (how === "new file") { writeFileSync(f + ".new", "xyz"); renameSync(f + ".new", f); } else writeFileSync(f, "xyz"); };
+      let r; try { r = R.write(f, Buffer.from("abc"), kind === "guarded" ? { etag: R.stat(f).etag } : { create: true }); } catch (e) { r = { error: e?.reason ?? String(e) }; }
+      hook = () => {};
+      ok((r.conflict === true || r.error === "exists") && text(f) === "xyz" && clean7(), `no hard links, a ${kind} write: a save through the name (${how}) the moment ours appears: never success, that save kept`, { r, now: text(f), left: readdirSync(d7) });
+    }
+    // (with neither hard links nor a rename that never replaces: refused before anything is touched)
+    withoutRenameNoReplace(true);
+    const g = join(d7, "neither.txt"); writeFileSync(g, "old");
+    const rg = reason(() => R.write(g, Buffer.from("abc"), { etag: R.stat(g).etag }));
+    const rc = reason(() => R.write(join(d7, "neither-new.txt"), Buffer.from("abc"), { create: true }));
+    const rm = reason(() => R.rename(g, join(d7, "neither-moved.txt")));
+    ok(rg === "refused" && rc === "refused" && rm === "refused" && text(g) === "old" && !existsSync(join(d7, "neither-new.txt")) && !existsSync(join(d7, "neither-moved.txt")) && clean7(), "neither hard links nor a rename that never replaces: a guarded write, a new file and a move refused before anything is touched", { rg, rc, rm, left: readdirSync(d7) });
+    withoutRenameNoReplace(false);
+    // (an injected ENOSPC once ours is in, after a save through the name: an explicit error, that save kept, nothing of
+    //  ours or of the version read left in the way)
+    for (const kind of ["guarded", "create"]) {
+      const f = join(d7, `enospc-${kind}.txt`);
+      if (kind === "guarded") writeFileSync(f, "old");
+      hook = (step) => { if (step !== "write:linked") return; writeFileSync(f + ".new", "newer"); renameSync(f + ".new", f); throw Object.assign(new Error("ENOSPC: no space left on device"), { code: "ENOSPC" }); };
+      let r; try { r = R.write(f, Buffer.from("abc"), kind === "guarded" ? { etag: R.stat(f).etag } : { create: true }); } catch (e) { r = { error: e?.reason ?? String(e) }; }
+      hook = () => {};
+      ok(typeof r.error === "string" && text(f) === "newer" && clean7(), `no hard links, a ${kind} write failing (ENOSPC) after a save through the name: an explicit error, that save kept`, { r, now: text(f), kept: readdirSync(d7).filter((n) => n.includes("(kept")), left: readdirSync(d7) });
+      for (const n of readdirSync(d7)) if (n.startsWith(`enospc-${kind} (kept`)) rmSync(join(d7, n));
+    }
+    withoutHardLinks(false);
+    // (items 17 / #21574 item 7: a real file-size limit (8 KB, imposed after ours is staged, SIGXFSZ ignored, in a child
+    //  process), no hard links, and another's save renamed over the name the moment ours appears: never success, that
+    //  save kept, nothing removed that the write didn't make)
+    for (const kind of ["guarded", "create"]) {
+      const f = join(d7, `efbig-${kind}.txt`);
+      if (kind === "guarded") writeFileSync(f, "o".repeat(65536));
+      writeFileSync(f + ".theirs", "newer");
+      const script = `import { Place, withoutHardLinks } from ${JSON.stringify(new URL("../src/files/place.ts", import.meta.url).pathname)};
+        import { renameSync } from "node:fs"; import { execFileSync } from "node:child_process";
+        withoutHardLinks(true);
+        const R = new Place({ home: ${JSON.stringify(home)}, dir: ${JSON.stringify(dir)}, race: (s) => {
+          if (s === "write:staged") execFileSync("prlimit", ["--pid", String(process.pid), "--fsize=8192"]);
+          if (s === "write:linked") renameSync(${JSON.stringify(f + ".theirs")}, ${JSON.stringify(f)});
+        } });
+        try { const w = R.write(${JSON.stringify(f)}, Buffer.alloc(16384, 98), ${kind === "guarded" ? `{ etag: R.stat(${JSON.stringify(f)}).etag }` : "{ create: true }"}); console.log(JSON.stringify(w)); }
+        catch (x) { console.log(JSON.stringify({ error: x?.reason ?? "not FsError", message: String(x?.message) })); }`.replace(/\n\s*/g, " ");
+      const out = spawnSync("bash", ["-c", `trap '' XFSZ; exec ${JSON.stringify(process.execPath)} -e ${JSON.stringify(script)}`], { encoding: "utf8" });
+      let r; try { r = JSON.parse(out.stdout.trim().split("\n").pop()); } catch { r = { raw: out.stdout + out.stderr }; }
+      ok((r.conflict === true || typeof r.error === "string") && text(f) === "newer" && clean7(), `no hard links, a ${kind} write under a real 8 KB size limit, another's save renamed over the name as ours appears: never success, that save kept`, { r, now: text(f)?.slice(0, 10), left: readdirSync(d7) });
+    }
   }
   // (r3d) a file whose version can't be checked (it can't be read): not replaced, said
   if (process.getuid?.() !== 0) {

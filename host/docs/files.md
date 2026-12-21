@@ -54,6 +54,12 @@ target) for a link that leads into it. The folder, or any folder holding it, is 
   not readable) isn't replaced with an etag. The etag answered is the file's after the write. (For that moment the
   name is absent; a plain write with no etag is a single atomic rename.) A failure after
   a file is taken aside (a write's, a move's or a trash's) puts it back.
+- **Where hard links are unavailable** a guarded write (or a new file, or a move) may refuse; it never removes or
+  overwrites a file it did not create. Ours is never written at the name: it's put there whole, by a hard link or a
+  rename in one step that never replaces; a disk with neither refuses before anything is touched. Once ours is in,
+  and at every cleanup step, anything else at the name (another's save, a new file there or written into ours) is
+  kept, there or beside it as "NAME (kept)", and the answer is a conflict (a new file: exists) or an explicit error,
+  never success. A failure removes only our own temporary names, and only while they are still ours.
 - **The contract for saves made while a guarded write runs.** Writes through a file descriptor opened before or
   during a guarded write are detected best-effort. A save made through the file's path is never silently lost. On any doubt
   both versions are kept and the answer is a conflict.
