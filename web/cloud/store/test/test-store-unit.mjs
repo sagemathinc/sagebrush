@@ -550,6 +550,11 @@ try {
     ok(r.status === 403 && /another host/.test(await r.text()), "…another host can't overwrite it", r.status);
     r = await s3at(anon, "PUT", P + "bases/c1.json", { body: "{}" });
     ok(r.status === 403, "…nor a token with no host", r.status);
+    r = await s3at(anon, "PUT", P + "bases/c3.json", { body: "{}" });
+    ok(r.status === 403 && /another host/.test(await r.text()) && (await s3at(rw, "GET", P + "bases/c3.json")).status === 404,
+      "a token with no host can't write a new bases/ record either: refused, nothing stored", r.status);
+    ok((await s3at(other, "PUT", P + "bases/c3.json", { body: "{\"c\":3}" })).status === 200 && (await s3at(rw, "PUT", P + "bases/c3.json", { body: "{}" })).status === 403,
+      "…and it's still unbound: the first write with a host (desktop) claims it");
     r = await s3at(rw, "PUT", P + "bases/c1.json", { body: "{\"a\":2}" });
     ok(r.status === 200, "…while its own host overwrites it", r.status);
     ok((await s3at(rw, "GET", P + "bases/c1.json").then((x) => x.text())) === "{\"a\":2}", "…and the record is its host's");

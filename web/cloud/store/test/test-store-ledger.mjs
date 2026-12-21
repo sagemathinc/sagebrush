@@ -206,7 +206,7 @@ try {
     const v = await volume(), rw = await mint(v, "rw"), pr = await mint(v, "prune");
     await s3(v, rw, "PUT", "repo/data/cc/gone", { body: "g".repeat(500), headers: { "if-none-match": "*" } });
     const young = await s3(v, pr, "DELETE", "repo/data/cc/gone");
-    ok(young.status === 403 && /younger than 48 h/.test(young.text), "(REQ 2) prune can't delete a repository object younger than 48 h", young.status);
+    ok(young.status === 403 && /younger than 48 h/.test(young.text), "(prune age guard) prune can't delete a repository object younger than 48 h", young.status);
     const cl = await adminMint({ volume: v.volume, mode: "cleanup" });
     const rs = await Promise.all(Array.from({ length: 10 }, () => s3(v, cl, "DELETE", "repo/data/cc/gone")));
     const st = await (await ledgerOf(v.volume)).state();
@@ -252,10 +252,14 @@ try {
       s3(v, ha, "PUT", "bases/c.json", { body: "{}" }),
       s3(v, hb, "PUT", "bases/c.json", { body: "{}" }),
     ]);
-    ok([p.status, q.status].sort().join() === "200,403", "(REQ 3) two hosts writing a new bases/ record at once: one owns it", [p.status, q.status]);
+    ok([p.status, q.status].sort().join() === "200,403", "(bases/ records bound to their host) two hosts writing a new bases/ record at once: one owns it", [p.status, q.status]);
     const owner = p.status === 200 ? ha : hb, intruder = p.status === 200 ? hb : ha;
     ok((await s3(v, intruder, "PUT", "bases/c.json", { body: "{\"x\":1}" })).status === 403 && (await s3(v, owner, "PUT", "bases/c.json", { body: "{\"y\":1}" })).status === 200,
-      "(REQ 3) …only its owner writes it again");
+      "(bases/ records bound to their host) …only its owner writes it again");
+    const anon = await s3(v, rw, "PUT", "bases/n.json", { body: "{}" });
+    const lk = await (await ledgerOf(v.volume)).key(`vols/${v.volume}/bases/n.json`);
+    ok(anon.status === 403 && (await s3(v, ha, "GET", "bases/n.json")).status === 404 && lk === null,
+      "(bases/ records bound to their host) a token with no host can't write a new bases/ record: refused, nothing stored or recorded", { status: anon.status, lk });
   }
 
   // ---------- the alarm settles on its own (a test-only grace of 1.5 s) ----------

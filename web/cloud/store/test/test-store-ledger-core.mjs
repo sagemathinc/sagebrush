@@ -183,6 +183,21 @@ try {
     const e = await L.reserve({ key: "bases/c.json", bytes: 1, epoch: 0, limits: lim, bindH: "AAAA" });
     ok(!c.ok && !d.ok && e.ok, "…after it's written: another host and a token with no host refused, its own host admitted", { c, d, e });
   }
+  // ---- a token with no host can't write a new, unbound bases/ record (nor one found by the inventory) ----
+  {
+    const L = new LedgerCore(new MemStore(), now);
+    const r = await L.reserve({ key: "bases/new.json", bytes: 1, epoch: 0, limits: lim, bindH: null });
+    const st = await L.state();
+    ok(!r.ok && r.why === "owner" && st.open === 0 && st.bytes === 0 && st.objects === 0 && (await L.key("bases/new.json")) === null,
+      "a new bases/ record written by a token with no host: refused, nothing reserved or recorded", { r, st });
+    await L.adopt([{ key: "bases/old.json", etag: "o", size: 3 }]);
+    const r2 = await L.reserve({ key: "bases/old.json", bytes: 3, epoch: 0, limits: lim, bindH: null });
+    const rec = await L.key("bases/old.json");
+    ok(!r2.ok && r2.why === "owner" && rec?.etag === "o" && rec.h === undefined && (await L.state()).open === 0,
+      "…nor an unbound one from before the ledger: refused, the record unchanged and still unbound", { r2, rec });
+    const h = await L.reserve({ key: "bases/new.json", bytes: 1, epoch: 0, limits: lim, bindH: "AAAA" });
+    ok(h.ok, "…while the first write with a host claims it", h);
+  }
   // ---- a volume over its ceiling can still shrink; a record with no host is bound by the next hosted write ----
   {
     const L = new LedgerCore(new MemStore(), now);
