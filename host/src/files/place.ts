@@ -398,7 +398,9 @@ export class Place {
         }
         try { placed = lstatSync(abs); } catch {}
         this.race("write:placed");
-        if (!unchanged()) { takeBack(abs, placed); placed = null; return conflict(); }
+        // (the version taken aside was saved to meanwhile: ours taken back if it's still only ours, and that save put
+        //  back; if the name was saved to as well, both saves are kept (the one taken aside beside it, "NAME (kept)"))
+        if (!unchanged()) { takeBack(abs, placed, data); placed = null; return conflict(); }
         unlinkSync(tmp);
         try { unlinkSync(held); } catch {} held = null;
       } else {
@@ -406,9 +408,10 @@ export class Place {
         renameSync(tmp, abs);
       }
     } catch (e: any) {
+      // (an unexpected failure with the version taken aside: ours taken back if it went in (compared before the
+      //  temporary name goes, which moves its change time), and it put back)
+      if (held) { try { takeBack(abs, placed, data); } catch {} try { putBack(held, abs); } catch {} }
       try { unlinkSync(tmp); } catch {}
-      // (an unexpected failure with the version taken aside: ours taken back if it went in, and it put back)
-      if (held) { takeBack(abs, placed); try { putBack(held, abs); } catch {} }
       if (e instanceof FsError) throw e;
       if (e?.code === "EEXIST") throw new FsError(`${abs} already exists`, "exists");
       throw fsError(e);
@@ -600,10 +603,20 @@ function putBack(held: string, name: string) {
   for (let i = 1; i < 1000; i++) { const tail = ` (kept${i > 1 ? " " + i : ""})${m[2] ?? ""}`; if (tryAt(join(dirname(name), bytesCut(m[1], 255 - Buffer.byteLength(tail)) + tail))) return; }
 }
 
-/** The file at `abs` removed if it's still `placed` (ours, by its identity): never another's. */
-function takeBack(abs: string, placed: Stats | null) {
-  if (!placed) return;
-  try { const n = lstatSync(abs); if (n.ino === placed.ino && n.dev === placed.dev) unlinkSync(abs); } catch {}
+/** Ours taken back from `abs`: only if it's still exactly what we put there (`placed`: the same inode, size and both
+ *  times, and our bytes). It's taken aside in one step and compared there; anything else (another's save, in place
+ *  or by a new file) is put back at `abs`, never removed. True if ours was taken back (or wasn't there). */
+function takeBack(abs: string, placed: Stats | null, data: Uint8Array): boolean {
+  if (!placed) return true;
+  let n: Stats; try { n = lstatSync(abs); } catch { return true; }
+  if (n.ino !== placed.ino || n.dev !== placed.dev || n.size !== placed.size || n.mtimeMs !== placed.mtimeMs || n.ctimeMs !== placed.ctimeMs) return false;
+  const aside = scratchName(dirname(abs), "ours");
+  try { renameSync(abs, aside); } catch { return false; }
+  let ours = false;
+  try { const a = lstatSync(aside); ours = a.ino === placed.ino && a.dev === placed.dev && a.size === data.length && Buffer.compare(readFileSync(aside), data) === 0; } catch {}
+  if (ours) { try { unlinkSync(aside); } catch {} return true; }
+  putBack(aside, abs);
+  return false;
 }
 /** A file's bytes' digest (SHA-256), read through `path` (or null over DIGEST_MAX bytes, or unreadable). */
 function digestOf(path: string, size: number): string | null {

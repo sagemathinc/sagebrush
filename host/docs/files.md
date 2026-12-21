@@ -38,7 +38,8 @@ target) for a link that leads into it. The folder, or any folder holding it, is 
   (inode, size, modification time and digest) before the new bytes go in, without replacing anything that appeared
   meanwhile: a write made by someone else during ours wins, and ours says conflict. A save to the version taken
   aside (through a file it had open) is found by its size, both times and digest, before and after ours goes in:
-  ours is taken back and the save put back, and ours says conflict. Files over 256 MB are compared by their stat
+  ours is taken back (only if it's still exactly ours: a save made to the name meanwhile stays, and the one taken
+  aside is kept beside it as "NAME (kept)") and the save put back, and ours says conflict. Files over 256 MB are compared by their stat
   only. (For that moment the name is absent; a plain write with no etag is a single atomic rename.) A failure after
   a file is taken aside (a write's, a move's or a trash's) puts it back.
 - `edit` needs the revision read (`expected_revision`); a string found twice, overlapping or not, is ambiguous.
