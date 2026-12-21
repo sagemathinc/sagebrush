@@ -18,7 +18,8 @@ import { EXAMPLES } from "../../scripts/latex-examples.mjs";
 import { makeAnchor, locate } from "./comments.ts";
 import { Engine, withBeamer, once, declaresBeamer } from "./engine/pipeline.mjs";
 import { coldRun, incremental } from "./engine/incremental-demo.mjs";
-import { setKatex, render, installBeamer, installFigures, NEWPAGE, BOX_MAX, BOX_KEY, boxCost, fitsBoxes, NAME_MAX, NAME_TOTAL } from "./engine/render.mjs";
+import { safePreviewHtml } from "../safe-preview.ts";
+import { setKatex, render, installExam, installBeamer, installFigures, NEWPAGE, BOX_MAX, BOX_KEY, boxCost, fitsBoxes, NAME_MAX, NAME_TOTAL } from "./engine/render.mjs";
 import { itemKey } from "./engine/sagetex.mjs";
 import * as beamerCode from "./engine/beamer.mjs";
 import * as figuresCode from "./engine/figures.mjs";
@@ -346,6 +347,140 @@ check("hl-blank-ends-math", run("", "M").end === "N" && run("  \t", "D").end ===
   installBeamer(beamerCode);
   const after = e.update(beamerDoc);
   check("beamer-chunk-installed", !after.needBeamer && after.stats.mode === "unchanged" && after.frames.length === 1 && after.frames[0].steps === 2 && after.chunks.join("").includes('class="slide'), { need: after.needBeamer, mode: after.stats.mode, frames: after.frames });
+}
+
+// ---- exam. Minimal documents run twice through pdfLaTeX (TeX Live 2025), pdftotext -layout,
+// whitespace folded. Point labels show with or without addpoints (it only decides the totals); decimal input is tested separately.
+{
+  installExam(await import("./engine/exam.mjs"));
+  const doc = (body, pre = "", opt = "addpoints") => "\\documentclass[" + opt + "]{exam}\n" + pre + "\n\\begin{document}\n" + body + "\n\\end{document}";
+  const html = (r) => r.chunks.join("");
+  const text = (r) => html(r).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+  const row = (name, src, expected, engine = new Engine()) => {
+    const r = engine.update(src);
+    check("exam-" + name, text(r) === expected && !r.stats.renderErrors && !r.problems.some((p) => p.kind !== "quietpackage"), [text(r), r.problems]);
+    return html(r);
+  };
+  row("levels-and-totals", doc(String.raw`Q=\numquestions, P=\numparts, N=\numpoints, B=\numbonuspoints.
+\begin{questions}
+\question[1] A \totalpoints.
+\begin{parts}
+\part[2] B
+\begin{subparts}\subpart[3] C
+\begin{subsubparts}\subsubpart[4] D \subsubpart E \end{subsubparts}
+\bonussubpart[1] F\end{subparts}
+\bonuspart[2] G \part H
+\end{parts}
+\bonusquestion[3] I \totalpoints.
+\begin{parts}\part[1] J \bonuspart[1] K\end{parts}
+\titledquestion{Test}[5] L \totalpoints.
+\question M \totalpoints.
+\end{questions}
+First=\pointsofquestion{1}, second=\pointsofquestion{2}, third=\pointsofquestion{3}, last=\pointsofquestion{4}, missing=\pointsofquestion{9}.`),
+    "Q=4, P=5, N=16, B=7. 1. (1 point) A 10. (a) (2 points) B i. (3 points) C α) (4 points) D β) E ii. (1 point (bonus)) F (b) (2 points (bonus)) G (c) H " +
+    "2. (3 points (bonus)) I 1. (a) (1 point) J (b) (1 point (bonus)) K 3. (5 points) L 5. 4. M 0. First=10, second=1, third=5, last=0, missing=??.");
+  const titles = row("titles", doc(String.raw`\begin{questions}
+\titledquestion{Stars}[2] A
+\question B\begin{parts}\part[3] C\end{parts}
+\bonusquestion[1] D
+\end{questions}`,
+    String.raw`\qformat{\textbf{Q\thequestion: \thequestiontitle}\dotfill\thepoints\hfill T=\totalpoints}`),
+    "Q1: Stars 2 points T=2 A Q2: 2 T=3 B (a) (3 points) C 3. (1 point (bonus)) D");
+  check("exam-format-fill", titles.includes("border-bottom:1px dotted") && titles.includes('style="flex:1"') && titles.includes('class="b">Q1'), titles);
+  // Review fixtures, exam 2.704 (pdfLaTeX twice, pdftotext -layout). Check the sanitized
+  // layout too: a label outside its piece is clipped, a fill inside a style span has no width.
+  row("article-headings", String.raw`\documentclass{article}
+\newenvironment{questions}{}{}\newenvironment{parts}{}{}
+\begin{document}\begin{questions}\begin{parts}\part{Review}\end{parts}\end{questions}\end{document}`, "Part I Review");
+  const margins = safePreviewHtml(row("margin-order", doc(String.raw`\begin{questions}
+\pointsinmargin\question[10] A\question[5] B\bonusquestion[10] C
+\pointsinrightmargin\question[10] D\bonusquestion[10] E\end{questions}`),
+    "(10) 1. A (5) 2. B (10 (bonus)) 3. C 4. D (10) 5. E (10 (bonus))"));
+  check("exam-margin-layout", !margins.includes("position:absolute") && margins.match(/display:flex;gap:/g)?.length === 5 &&
+    margins.match(/flex:1;min-width:0/g)?.length === 5 && margins.match(/flex:none/g)?.length === 5, margins);
+  for (const fill of ["dotfill", "hfill"]) {
+    const title = safePreviewHtml(row(fill, doc(String.raw`\begin{questions}\question[4] A\end{questions}`,
+      String.raw`\qformat{\textbf{Question \thequestion\FILL\thepoints}}`.replace("FILL", fill)), "Question 1 4 points A"));
+    check("exam-styled-" + fill, /display:flex;align-items:baseline"><span class="b">Question 1<\/span><span style="flex:1[^"]*"><\/span><span class="b">4 points/.test(title) &&
+      title.includes("border-bottom:1px dotted") === (fill === "dotfill"), title);
+  }
+  row("counter-boundary", doc(String.raw`\begin{questions}\question[1] A \setcounter{question}{4}2 more. \question B\end{questions}`),
+    "1. (1 point) A 2 more. 5. B");
+  row("grouped-questions", doc(String.raw`Q=\numquestions, N=\numpoints\begin{questions}{\question[3] A}\question[2] B\end{questions}`),
+    "Q=2, N=5 1. (3 points) A 2. (2 points) B");
+  row("grouped-parts", doc(String.raw`N=\numpoints\begin{questions}\question A\begin{parts}{\part[3] B}\part[1] C\end{parts}\end{questions}`),
+    "N=4 1. A (a) (3 points) B (b) (1 point) C");
+  row("grouped-nesting", doc(String.raw`Q=\numquestions, N=\numpoints\begin{questions}
+\question X{\question[3] A\begin{parts}{\part[2] C}\part D\end{parts}}\question[2] B\end{questions}`),
+    "Q=3, N=7 1. X 2. (3 points) A (a) (2 points) C (b) D 3. (2 points) B");
+  const grouped = row("grouped-style", doc(String.raw`\begin{questions}{\question[3] \bfseries A}\question[2] B\end{questions}`),
+    "1. (3 points) A 2. (2 points) B");
+  check("exam-grouped-style-scope", grouped.includes('class="b">A</span>') && grouped.match(/class="b"/g)?.length === 1, grouped);
+  row("after-list", doc(String.raw`\begin{questions}\question[4] A\end{questions}Q=\thequestion, T=\totalpoints.`),
+    "1. (4 points) A Q=1, T=4.");
+  row("text-labels", doc(String.raw`\begin{questions}\question[10\%] A \question[extra credit] B\end{questions}`, "", ""),
+    "1. (10% points) A 2. (extra credit points) B");
+  row("empty-label", doc(String.raw`N=\numpoints.\begin{questions}\question[] A\question[2] B\end{questions}`),
+    "N=2. 1. ( points) A 2. (2 points) B");
+  row("singular-labels", doc(String.raw`\begin{questions}\question[1] A\question[01] B\question[\half] C\question[0\half] D\end{questions}`,
+    String.raw`\pointpoints{mark}{marks}`), "1. (1 mark) A 2. (01 marks) B 3. (½ mark) C 4. (0½ marks) D");
+  // Default text width 469.755pt. Two dotted rows in the PDF, 34 for stretch to the page break.
+  const relative = safePreviewHtml(row("relative", doc(String.raw`\begin{questions}\question A\fillwithdottedlines{.1\textwidth}\question B\end{questions}`), "1. A 2. B"));
+  check("exam-relative-height", relative.includes("height:46.98pt;background:repeating-linear-gradient(90deg"), relative);
+  const stretch = new Engine().update(doc(String.raw`\begin{questions}\question A\fillwithdottedlines{\stretch{1}}\newpage\end{questions}`));
+  check("exam-stretch", text(stretch) === "1. A" && stretch.problems.some((p) => p.kind === "not-rendered" && p.name === "unknown exam answer-space length"), stretch.problems);
+  const styles = row("styles", doc(String.raw`\begin{questions}
+\question[1] A \bracketedpoints\question[2] B
+\pointsinmargin\question[3] C
+\boxedpoints\question[4] D
+\pointsinrightmargin\question[5] E
+\nopointsinmargin\question[6] F
+\bonusquestion[1] G\bonusquestion[3] H
+\bracketedpoints\question[7] I \droppoints
+\end{questions}`,
+    String.raw`\pointpoints{pt}{pts}\bonuspointpoints{star}{stars}`),
+    "1. (1 pt) A 2. [2 pts] B [3] 3. C 4 4. D 5. E 5 6. 6 pts F 7. 1 star G 8. 3 stars H 9. [7 pts] I [7 pts]");
+  check("exam-margins-box-and-drop", /white-space:nowrap">\[3\]/.test(styles) && /white-space:nowrap"><span class="tex-fbox">5/.test(styles) && /float:right">\[7 pts\]/.test(styles), styles);
+  row("separate-lists", doc(String.raw`N=\numpoints, Q=\numquestions.
+\begin{questions}\question[2] A\end{questions}
+\begin{questions}\setcounter{question}{2}\question[3] B\end{questions}`), "N=5, Q=2. 1. (2 points) A 3. (3 points) B");
+  row("restarted-number", doc(String.raw`\begin{questions}\question[1] A \totalpoints.\end{questions}
+\begin{questions}\question[2] B \totalpoints.\end{questions}
+N=\numpoints, A=\pointsofquestion{1}, B=\pointsofquestion{2}.`), "1. (1 point) A 2. 1. (2 points) B 2. N=3, A=2, B=??.");
+  row("switches-across-lists", doc(String.raw`\begin{questions}\question[3] A\begin{parts}\part[1] B\bracketedpoints\part[2] C\end{parts}
+\question[1] D \pointsinmargin\question[3] E\end{questions}\begin{questions}\question[4] F\end{questions}`), "1. (3 points) A (a) (1 point) B (b) [2 points] C 2. [1 point] D [3] 3. E [4] 1. F");
+  row("nested-labels", doc(String.raw`\begin{questions}
+\question[1] A \thepoints.\label{a}
+\begin{parts}\part[2] B \thepoints.\label{b}
+\begin{subparts}\subpart[3] C \thepoints.\label{c}
+\begin{subsubparts}\subsubpart[4] D \thepoints.\label{d}
+\end{subsubparts}\end{subparts}\end{parts}
+\question E \thepoints.
+\end{questions}
+Refs: \ref{a}, \ref{b}, \ref{c}, \ref{d}.`),
+    "1. (1 point) A . (a) (2 points) B . i. (3 points) C . α) (4 points) D . 2. E . Refs: 1 , a , i , α .");
+  row("halves", doc(String.raw`All=\numpoints.\begin{questions}\question[1\half] A\question[\half] B\end{questions}`), "All=2. 1. (1½ points) A 2. (½ point) B");
+  const engine = new Engine(), source = doc(String.raw`N=\numpoints, Q=\numquestions, A=\pointsofquestion{1}, B=\pointsofquestion{2}.
+\begin{questions}\question[2] X \totalpoints.\question Y
+\begin{parts}\part[4] Z\end{parts}\end{questions}`);
+  row("ahead", source, "N=6, Q=2, A=2, B=4. 1. (2 points) X 2. 2. Y (a) (4 points) Z", engine);
+  row("edited", source.replace("[4]", "[7]"), "N=9, Q=2, A=2, B=7. 1. (2 points) X 2. 2. Y (a) (7 points) Z", engine);
+  row("switches", doc(String.raw`N=\numpoints, Q=\numquestions, P=\numparts, B=\numbonuspoints.
+\begin{questions}
+\question[1] A \addpoints\question[2] B
+\noaddpoints\question[4] C \bonusquestion[1] D
+\addpoints\question[3] E\end{questions}`, "", ""), "N=5, Q=5, P=0, B=0. 1. (1 point) A 2. (2 points) B 3. (4 points) C 4. (1 point (bonus)) D 5. (3 points) E");
+  row("switch-in-parts", doc(String.raw`\begin{questions}\question[1] A\begin{parts}\part[2] B\noaddpoints\part[3] C\end{parts}\question[4] D\end{questions} N=\numpoints.`), "1. (1 point) A (a) (2 points) B (b) (3 points) C 2. (4 points) D N=3.");
+  // The class accepts \half for counting, the preview also accepts decimals and counts bonus questions.
+  row("decimal-and-bonus", doc(String.raw`\numpoints, \numbonuspoints, \numbonusquestions.
+\begin{questions}\question[1.5] A \totalpoints.\bonusquestion[2.5] B\end{questions}`),
+    "1.5, 2.5, 1. 1. (1.5 points) A 1.5. 2. (2.5 points (bonus)) B");
+  const boxes = row("answer-space", doc(String.raw`A\makeemptybox{1in}B\fillwithlines{2cm}C\fillwithdottedlines{36pt}D\fillwithgrid{3em}E`), "A B C D E");
+  const safe = safePreviewHtml(boxes);
+  check("exam-heights-and-patterns", /height:72.27pt;border:/.test(safe) && /height:56.91pt;background:repeating-linear-gradient\(transparent/.test(safe) &&
+    /height:36.00pt;background:repeating-linear-gradient\(90deg/.test(safe) && /height:3.000em;background:[^"]*5mm[^"]*5mm/.test(safe), safe);
+  const unknown = new Engine().update(doc(String.raw`\begin{questions}\question A \untestedexamcommand\answerline\end{questions}`));
+  check("exam-unknown", unknown.problems.filter((p) => p.kind === "command").map((p) => p.name).join() === "untestedexamcommand,answerline", unknown.problems);
 }
 
 // ---- saved boxes (the correctness review's fidelity digest, gap 3: \sbox, \savebox and \usebox were dropped, with no problem said). The

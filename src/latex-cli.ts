@@ -16,8 +16,9 @@ import { spawn, type ChildProcess } from "child_process";
 import { pathToFileURL } from "url";
 import katex from "katex";
 import { Engine, installPythontex } from "../web/latex/engine/pipeline.mjs";
-import { setKatex, installBeamer, installFigures } from "../web/latex/engine/render.mjs";
+import { setKatex, installBeamer, installExam, installFigures } from "../web/latex/engine/render.mjs";
 import * as beamerCode from "../web/latex/engine/beamer.mjs";
+import * as examCode from "../web/latex/engine/exam.mjs";
 import * as figuresCode from "../web/latex/engine/figures.mjs";
 import * as pythontexCode from "../web/latex/engine/pythontex.mjs";
 import { itemKey, MAX_RESULT, WRAPPER_VERSION, depsOf, safeRel, DEPS_MAX, DEPS_BYTES, staleOfSync, readComplete, BLOCKED } from "../web/latex/engine/sagetex.mjs";
@@ -35,6 +36,7 @@ setKatex(katex.renderToString, (katex as any).__renderToHTMLTree);
 // (beamer's code: in the browser a chunk the worker fetches when a document needs it; here, always)
 // (and TikZ's drawing, engine/figures.mjs: the same, a chunk in the browser, here always)
 installBeamer(beamerCode);
+installExam(examCode);
 installFigures(figuresCode);
 installPythontex(pythontexCode);
 

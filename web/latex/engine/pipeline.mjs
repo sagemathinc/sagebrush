@@ -24,20 +24,22 @@ function hash32(s) { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) { h 
 // A result that needs beamer's code (needBeamer: engine/beamer.mjs, the worker's chunk of its own): load() it, then
 // again(), the same text rendered with it. If it can't be loaded, the result without it, saying why at its top and that
 // a reload tries again (a browser keeps a module that failed to load as failed: the correctness review, #637)
-// (a source that declares the class beamer as its first content, read from its first KiB only (the coordinator's ruling on
+// (a source that declares beamer or exam as its first content, read from its first KiB only (the coordinator's ruling on
 //  the hardening review's BEAMER641-DECL-1 and the correctness review's BEAMER641-SCAN-1): blank and % lines skipped, and \RequirePackage[..]{..}
-//  and \PassOptionsToClass{..}{..} lines; then \documentclass at a line's start, its class exactly beamer. Not a
+//  and \PassOptionsToClass{..}{..} lines; then \documentclass at a line's start, its class exactly beamer or exam. Not a
 //  declaration quoted or stored before (a \verb, a verbatim, a macro's body) or after a \\: false, as is anything
-//  else, and needBeamer finds those (an overlay command, an \input). Each pattern's repeats don't overlap, on 1 KiB)
+//  else, and needBeamer or needExam finds those (an overlay command, an \input). Each pattern's repeats don't overlap, on 1 KiB)
 const SKIP = /[ \t\r\ufeff]*(?:%[^\n]*)?\n|[ \t]*\\(?:RequirePackage|PassOptionsToClass)[ \t]*(?:\[[^\]\n]*\][ \t]*)?\{[^}\n]*\}(?:\{[^}\n]*\})?[ \t]*(?:%[^\n]*)?\n/y;
-const DECL = /[ \t\ufeff]*\\documentclass[ \t]*(?:\[[^\]]*\][ \t]*)?\{beamer\}/y;
-export function declaresBeamer(text) {
+const DECL = /[ \t\ufeff]*\\documentclass[ \t]*(?:\[[^\]]*\][ \t]*)?\{(beamer|exam)\}/y;
+function declaredClass(text) {
   const head = text.slice(0, 1024);
   let p = 0;
   for (SKIP.lastIndex = 0; SKIP.test(head); ) p = SKIP.lastIndex;
   DECL.lastIndex = p;
-  return DECL.test(head);
+  return DECL.exec(head)?.[1];
 }
+export const declaresBeamer = (text) => declaredClass(text) === "beamer";
+export const declaresExam = (text) => declaredClass(text) === "exam";
 // (load(), once: the same promise for every caller, a failed one too)
 export function once(load) { let p = null; return () => (p ??= load()); }
 export const withBeamer = async (r, load, again) => (r.needBeamer ? withChunk(r, "Beamer's slides", "beamer", load, again) : r);
@@ -92,11 +94,12 @@ async function withChunk(r, what, kind, load, again) {
   return r2;
 }
 /** Every chunk a result needs, in the one order that loses nothing: beamer's (the class decides the rest), PythonTeX's
- *  results pass (a result can make a picture), then the figures' (TikZ's drawing; nothing it draws makes a result or
+ *  results pass (a result can make a picture), then exam's questions and the figures' (TikZ's drawing; nothing it draws makes a result or
  *  a class). Each loads once and renders the same text again (again()); a failed one's notice stays on what follows. */
-export async function withChunks(r, { beamer, pythontex, figures }, again) {
+export async function withChunks(r, { beamer, pythontex, exam, figures }, again) {
   r = await withBeamer(r, beamer, again);
   if (r && r.needPy) r = await withPythontex(r, pythontex, again);
+  if (r && r.needExam) r = await withChunk(r, "Exam questions", "exam", exam, again);
   return r && r.needFigures ? withFigures(r, figures, again) : r;
 }
 
@@ -177,7 +180,7 @@ export class Engine {
     this.prev = res; this.text = text;
     return {
       chunks: out.chunks, chunkPos: out.chunkPos, sageItems: out.sageItems, sageStates: out.sageStates || [], imageRefs: out.imageRefs || [], inputRefs: [...inputRefs],
-      frames: out.frames || [], problems: out.problems || [], cites: out.cites, beamer: !!out.beamer, needBeamer: !!out.needBeamer, needFigures: !!out.needFigures, page: out.page ?? null, needPy: needPy && !resultsPass,
+      frames: out.frames || [], problems: out.problems || [], cites: out.cites, beamer: !!out.beamer, needBeamer: !!out.needBeamer, needFigures: !!out.needFigures, needExam: !!out.needExam, page: out.page ?? null, needPy: needPy && !resultsPass,
       stats: Object.assign({}, out.stats, {
         mode, outcome, expandMs: +(t1 - t0).toFixed(1), renderMs: +(t2 - t1).toFixed(1), units: res.units.length, events: events.length,
         reused: inc ? inc.stats.reusedUnits : 0, reexpanded: inc ? inc.stats.reexpandedUnits : res.units.length, chars: text.length,
