@@ -183,6 +183,7 @@ export class OpenModelDriver {
       id: turnId,
       get ended() { return t.ended; },
       limited: false,
+      canSteer: () => !(t.ended || !began),
       steer: (text: string) => { if (t.ended || !began) return false; steers.push(text); return true; },
       interrupt: () => { if (t.ended) return; ac.abort(); t.end("interrupted"); },
       done,
