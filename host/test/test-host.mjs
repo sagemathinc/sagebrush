@@ -7,6 +7,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import { join } from "node:path";
 import { ACCOUNTS, accountChoice } from "../src/agents/accounts.ts";
 import { startHost } from "../src/main.ts";
+import { ERR } from "../src/protocol.ts";
 import { writeState } from "../src/state-file.ts";
 import { newDevice, pairedClient } from "./client.mjs";
 import { check, spawnTracked, tempHome, until } from "./kit.mjs";
@@ -42,7 +43,7 @@ process.env.STUB_LOG = join(home, "stub.log");
 
 // ================= the host, in this process
 {
-  const H = startHost({ dir: join(home, "state"), name: "test host", work: join(home, "work"), port: 0, origins: [], site: "https://sagebrush.space/", given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, log: () => {} });
+  const H = startHost({ dir: join(home, "state"), name: "test host", work: join(home, "work"), port: 0, origins: [], site: "https://sagebrush.space/", given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, release: { version: "0.1.0-dev", keys: { active: "", recovery: "" }, channel: "dev", service: false }, log: () => {} });
   const p = H.pairingLink();
   const u = new URL(p.link);
   ok(u.origin === "https://sagebrush.space" && u.pathname === "/agents/" && u.search === "" && new URLSearchParams(u.hash.slice(1)).get("pair") === p.code && new URLSearchParams(u.hash.slice(1)).get("host") === H.transport.keys.id, "the pairing link: the page, with the pairing in the fragment only (never the query)", p.link);
@@ -61,6 +62,16 @@ process.env.STUB_LOG = join(home, "stub.log");
   ok(/finish your turn/.test(r.text) && await until(() => client.notes.some((n) => n.method === "chat.event" && n.params.event.method === "chat.ask")), "ask_person: the question reaches the client as a chat.event");
   const list = await client.call("chat.list", {});
   ok(list.result?.chats?.[0]?.asking === "Shall I go on?", "…and chat.list shows the conversation waiting for the person");
+  // (upgrades, from a paired device: the status, and an upgrade refused when the host isn't under a service)
+  const hs = await client.call("host.status", {});
+  ok(hs.result?.version === "0.1.0-dev" && hs.result?.service === false && hs.result?.installed === false, "host.status: the version, not under a service, not installed", hs);
+  const hu = await client.call("host.upgrade", { when: "now" });
+  ok(hu.result?.ok === false && /service/.test(hu.result?.error), "host.upgrade not under a service: refused, saying why", hu);
+  ok((await client.call("host.upgrade", { when: "soon" })).error?.code === -32602, "host.upgrade: when is idle or now");
+  H.chats.paused = "the host is restarting";
+  const sp = await client.call("chat.send", { conversation: id, id: "m2", text: "during an upgrade" });
+  ok(sp.error?.code === ERR.NOT_ALLOWED && /restarting/.test(sp.error.message), "while the host drains for an upgrade, chat.send is refused, saying why", sp);
+  H.chats.paused = null;
   H.stop();
   ok(await until(async () => { try { await fetch(`${H.endpoint.url}/tools/list`, { method: "POST" }); return false; } catch { return true; } }, 5000), "stop(): the tool endpoint is closed");
 }
@@ -133,7 +144,7 @@ process.env.STUB_LOG = join(home, "stub.log");
 
 // ================= the command line
 {
-  const p = spawnTracked(process.execPath, [new URL("../src/main.ts", import.meta.url).pathname, "--dir", join(home, "cli"), "--work", join(home, "cliwork"), "--port", "0", "--origin", "http://localhost:9", "--name", "cli host"], { env: { ...process.env, SB_CLAUDE: join(STUBS, "claude"), SB_CODEX: join(STUBS, "codex"), SB_RELAY_TOKEN: "never-on-argv" }, stdio: ["ignore", "pipe", "pipe"] });
+  const p = spawnTracked(process.execPath, [new URL("../src/cli.ts", import.meta.url).pathname, "run", "--dir", join(home, "cli"), "--work", join(home, "cliwork"), "--port", "0", "--origin", "http://localhost:9", "--name", "cli host"], { env: { ...process.env, SB_CLAUDE: join(STUBS, "claude"), SB_CODEX: join(STUBS, "codex"), SB_RELAY_TOKEN: "never-on-argv" }, stdio: ["ignore", "pipe", "pipe"] });
   let out = "";
   p.stdout.on("data", (d) => { out += d; });
   ok(await until(() => /#[^ \n]*pair=/.test(out), 15_000) && !/\?[^ \n]*pair=/.test(out), "`sagebrush host` prints the pairing link, its pairing in the fragment", out);

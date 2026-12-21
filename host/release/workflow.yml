@@ -1,0 +1,88 @@
+# PROPOSED .github/workflows/host-release.yml (workflow files are applied by the repository's workflow owner; this copy
+# is here for review). Two jobs, so no build or dependency process is alive when the release key appears:
+#   1. build (no environment, no secret): the four sagebrush-host executables (host/build.ts, the production keys built
+#      in; it refuses while they're unset or if one is the prototype's), the release's install.sh (the same keys filled
+#      in), and the UNSIGNED manifest (host/release/manifest.ts, which refuses unless the version is newer than the one
+#      published in the channel's folder, HOST_RELEASE_BASE/<channel>, and that can be established), uploaded as an
+#      artifact.
+#   2. sign (environment host-release, with required reviewers; its secret HOST_RELEASE_KEY, the ACTIVE key as PKCS#8
+#      PEM): checks out host/release/sign.sh alone, downloads the artifact, and signs with OpenSSL (sign.sh recomputes
+#      each executable's sha256 and size against the manifest first). No Bun or npm code runs in this job. The key goes
+#      into a 0600 file in RUNNER_TEMP, written from the secret in the same step that signs, and removed by a trap.
+#   A renewal (the published release re-signed with a new valid_until before it expires, so hosts can tell a replayed
+#   or frozen manifest from a current one) is the sign job alone on the published folder: sign.sh manifest DIR --renew N.
+# The recovery key never comes near CI: key statements (keys.json) are signed offline with sign.sh keys.
+name: host-release
+on:
+  workflow_dispatch:
+    inputs:
+      version: { description: "the release version, 0.1.N (newer than the channel's published one)", required: true }
+      channel: { description: "dev or stable", required: true, default: dev }
+      valid_days: { description: "how long this signing is valid (days, at most 400)", required: true, default: "45" }
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: check the inputs
+        env: { V: "${{ inputs.version }}", C: "${{ inputs.channel }}", D: "${{ inputs.valid_days }}" }
+        run: |
+          [[ "$V" =~ ^[0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,15}$ ]] || { echo "not a release version: $V"; exit 1; }
+          [[ "$C" == dev || "$C" == stable ]] || { echo "channel: dev or stable"; exit 1; }
+          [[ "$D" =~ ^[0-9]{1,3}$ ]] && (( D >= 1 && D <= 400 )) || { echo "valid_days: 1 to 400"; exit 1; }
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.4"
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+        with:
+          version: 11
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .node-version
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - run: bun host/test/test-upgrade.mjs && bun host/test/test-service.mjs && bun host/test/test-release-tools.mjs
+      - name: build
+        env: { V: "${{ inputs.version }}", C: "${{ inputs.channel }}", D: "${{ inputs.valid_days }}", BASE: "${{ vars.HOST_RELEASE_BASE }}" }
+        run: |
+          # (the channel's published version must be readable, and older: manifest.ts --published refuses otherwise)
+          [[ "$BASE" =~ ^https://[^[:space:]]+$ ]] || { echo "set the repository variable HOST_RELEASE_BASE (https://..., the folder holding the channels)"; exit 1; }
+          bun host/build.ts --version "$V" --channel "$C" --out release
+          bun host/release/install-sh.ts release/install.sh
+          bun host/release/manifest.ts --version "$V" --channel "$C" --valid-days "$D" --published "${BASE%/}/$C" --out release \
+            linux-x64=release/sagebrush-host-linux-x64 linux-arm64=release/sagebrush-host-linux-arm64 \
+            darwin-arm64=release/sagebrush-host-darwin-arm64 darwin-x64=release/sagebrush-host-darwin-x64
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with: { name: host-release-unsigned, path: release/, retention-days: 3 }
+  sign:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: host-release
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          sparse-checkout: host/release/sign.sh
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with: { name: host-release-unsigned, path: release }
+      - name: sign (OpenSSL only; the key in a 0600 file for this step alone)
+        env: { HOST_RELEASE_KEY: "${{ secrets.HOST_RELEASE_KEY }}" }
+        run: |
+          umask 077
+          key="$RUNNER_TEMP/release-key.pem"
+          trap 'rm -f "$key"' EXIT
+          printf '%s\n' "$HOST_RELEASE_KEY" > "$key"
+          unset HOST_RELEASE_KEY
+          SB_SIGN_KEY_FILE="$key" sh host/release/sign.sh manifest release
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with: { name: host-release-signed, path: release/, retention-days: 30 }
+      - name: publish
+        env: { C: "${{ inputs.channel }}" }
+        run: |
+          # (the upload itself depends on where the channel is served from: decided with the site's hosting)
+          ls -l release
+          echo "signed release ready for the $C channel"
