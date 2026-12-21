@@ -215,8 +215,16 @@ try {
 
   // the person edits after it: both kept, and no "changed elsewhere" copy
   await ev(`(() => { const t = [...document.querySelectorAll(".ed textarea")].find((t) => t.value === "x = 1"); t.value = "x = 2"; t.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`);
-  await ev(`window.sagebrush.notebook.flush()`);
-  await sleep(500);
+  // flush() only queues the write. Wait for the save before the agent's one read,
+  // or a slow store can still have x = 1 when the next write takes its base.
+  await ev(`(async () => {
+    let timer;
+    try {
+      await Promise.race([sagebrush.notebook.saved(), new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error("still saving x = 2: " + document.querySelector("#saved")?.textContent)), 20000);
+      })]);
+    } finally { clearTimeout(timer); }
+  })()`);
   const rd2 = await drive({ op: "req", method: "workspace.read", params: { path } });
   const srcs = (rd2.ok?.content?.json?.cells ?? []).map((c) => c.code);
   ok(srcs.includes("x = 2") && srcs.includes(MARK), "the person's later edit and the agent's cell are both saved", srcs);
