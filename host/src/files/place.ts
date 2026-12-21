@@ -22,7 +22,7 @@
 // protect against the person's own processes, which run as the same user: Claude Code, Codex and their shells among
 // them (their own file tools and commands aren't these). Isolation profiles (separate users, containers) are what keep
 // agents out of the host's folder.
-import { closeSync, copyFileSync, existsSync, rmdirSync, fstatSync, linkSync, lstatSync, mkdirSync, openSync, opendirSync, readFileSync, readSync, readdirSync, readlinkSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync, chmodSync, constants as FS, type Stats } from "node:fs";
+import { closeSync, copyFileSync, existsSync, fchmodSync, rmdirSync, fstatSync, writeSync, linkSync, lstatSync, mkdirSync, openSync, opendirSync, readFileSync, readSync, readdirSync, readlinkSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync, chmodSync, constants as FS, type Stats } from "node:fs";
 import { cp, lstat, readdir } from "node:fs/promises";
 import { createHash, randomBytes } from "node:crypto";
 import { basename, dirname, join } from "node:path";
@@ -360,57 +360,64 @@ export class Place {
         if (!place()) throw new FsError(`${abs} already exists`, "exists");
         unlinkSync(tmp);
       } else if (typeof o.etag === "string") {
-        // (only over the version read: the file now is taken aside in one step, so what's replaced is exactly what was
-        //  compared; a newer one is put back. Then the new bytes go in without replacing anything that appeared
-        //  meanwhile: a write after ours wins, and ours says conflict. For that moment the name is absent)
-        // (the version: checked by its etag (inode, size, both times) just before it's taken aside, and its bytes'
-        //  digest taken between two such checks. Taking it aside moves its change time, so the file taken aside is
-        //  compared by inode, size, modification time and that digest: a change in place in between, even one that
-        //  puts the modification time back, is never replaced)
+        // (only over the version read, and nothing ever removed on a guess:
+        //  - the version is checked by its etag (inode, size, both times), and its bytes' digest taken between two such
+        //    checks;
+        //  - it's taken aside under a private name in one step (so a save to the name afterwards is a new file there),
+        //    and compared there by inode, size, modification time and digest (taking it aside moves its change time);
+        //    anything else is a conflict, and it's renamed back;
+        //  - ours goes in without replacing anything (a write after ours wins, and ours says conflict);
+        //  - the version taken aside is removed only if it's proven to be the version read after it's gone (it's
+        //    opened, unlinked, then read through the descriptor: a save that landed while it still had a name is seen).
+        //    Saved to meanwhile: its bytes now come back at the name, ours is taken back (the same way: removed only if
+        //    proven byte for byte ours; a save to ours comes back at the name too), and ours says conflict; whatever
+        //    can't go back at the name is kept beside it as "NAME (kept)".
+        //  For that moment the name is absent)
         this.race("write:before-capture");
         const v = versionOf(abs, o.etag);
         if (!v.ok) { try { unlinkSync(tmp); } catch {} return { conflict: true, etag: v.etag }; }
-        const pre = v.st;
+        const pre = v.st, digest = v.digest;
+        if (digest === null) { try { unlinkSync(tmp); } catch {} throw new FsError(pre.size > DIGEST_MAX ? `${abs} is over ${DIGEST_MAX >> 20} MB: its version can't be checked, so it isn't replaced (write it whole without an etag)` : `${abs} can't be read, so its version can't be checked; it isn't replaced`, pre.size > DIGEST_MAX ? "too_large" : "denied"); }
+        const now = () => { try { return etagOf(statSync(abs)); } catch { return null; } };
         this.race("write:checked");
         held = scratchName(parent, "held");
         try { renameSync(abs, held); } catch (e: any) { held = null; if (e?.code === "ENOENT") { try { unlinkSync(tmp); } catch {} return { conflict: true, etag: null }; } throw e; }
-        const conflict = (): { conflict: true; etag: string | null } => {
-          putBack(held!, abs); held = null;
-          let now: string | null = null; try { now = etagOf(statSync(abs)); } catch {}
-          try { unlinkSync(tmp); } catch {}
-          return { conflict: true, etag: now };
-        };
         const h = lstatSync(held);
-        if (h.ino !== pre.ino || h.dev !== pre.dev || h.size !== pre.size || h.mtimeMs !== pre.mtimeMs) return conflict();
-        // (from here the version taken aside must stay as it was taken (its size and both times, its digest): a write
-        //  to it through a descriptor opened earlier is never lost; ours is taken back and it's put back)
-        const unchanged = () => { const n = lstatSync(held!); return n.ino === h.ino && n.size === h.size && n.mtimeMs === h.mtimeMs && n.ctimeMs === h.ctimeMs && (v.digest === null || digestOf(held!, n.size) === v.digest); };
-        if (!unchanged()) return conflict();
+        if (h.ino !== pre.ino || h.dev !== pre.dev || h.size !== pre.size || h.mtimeMs !== pre.mtimeMs || digestOf(held, h.size) !== digest) {
+          putBack(held, abs); held = null;
+          try { unlinkSync(tmp); } catch {}
+          return { conflict: true, etag: now() };
+        }
+        const asRead = (fd: number) => fstatSync(fd).size === pre.size && digestFd(fd) === digest;
         this.race("write:after-capture");
         if (!place()) {
-          let now: string | null = null; try { now = etagOf(statSync(abs)); } catch {}
+          // (a new file at the name meanwhile: ours not written; the version taken aside removed if it's still the
+          //  version read, else kept beside the new one)
           try { unlinkSync(tmp); } catch {}
-          // (a newer file there: ours not written; the version taken aside dropped, unless it changed meanwhile, then
-          //  kept beside the newer one)
-          if (unchanged()) { try { unlinkSync(held); } catch {} } else putBack(held, abs);
-          held = null;
-          return { conflict: true, etag: now };
+          const back = dropIfSame(held, asRead, this.race, "drop:opened"); held = null;
+          if (back) putBack(back, abs);
+          return { conflict: true, etag: now() };
         }
+        // (ours under one name only, so its change time (in the etag answered) moves no more)
+        unlinkSync(tmp);
         try { placed = lstatSync(abs); } catch {}
         this.race("write:placed");
-        // (the version taken aside was saved to meanwhile: ours taken back if it's still only ours, and that save put
-        //  back; if the name was saved to as well, both saves are kept (the one taken aside beside it, "NAME (kept)"))
-        if (!unchanged()) { takeBack(abs, placed, data); placed = null; return conflict(); }
-        unlinkSync(tmp);
-        try { unlinkSync(held); } catch {} held = null;
+        const back = dropIfSame(held, asRead, this.race, "drop:opened"); held = null;
+        if (back) {
+          if (placed) takeBackOurs(abs, placed, data, this.race);
+          placed = null;
+          putBack(back, abs);
+          return { conflict: true, etag: now() };
+        }
+        placed = null;
       } else {
         // (no version given: a plain atomic replace)
         renameSync(tmp, abs);
       }
     } catch (e: any) {
-      // (an unexpected failure with the version taken aside: ours taken back if it went in (compared before the
-      //  temporary name goes, which moves its change time), and it put back)
-      if (held) { try { takeBack(abs, placed, data); } catch {} try { putBack(held, abs); } catch {} }
+      // (an unexpected failure with the version taken aside: ours taken back if it went in (removed only if proven
+      //  ours), and it renamed back (beside, as "NAME (kept)", if the name is taken))
+      if (held) { if (placed) { try { takeBackOurs(abs, placed, data, this.race); } catch {} } try { putBack(held, abs); } catch {} }
       try { unlinkSync(tmp); } catch {}
       if (e instanceof FsError) throw e;
       if (e?.code === "EEXIST") throw new FsError(`${abs} already exists`, "exists");
@@ -603,20 +610,52 @@ function putBack(held: string, name: string) {
   for (let i = 1; i < 1000; i++) { const tail = ` (kept${i > 1 ? " " + i : ""})${m[2] ?? ""}`; if (tryAt(join(dirname(name), bytesCut(m[1], 255 - Buffer.byteLength(tail)) + tail))) return; }
 }
 
-/** Ours taken back from `abs`: only if it's still exactly what we put there (`placed`: the same inode, size and both
- *  times, and our bytes). It's taken aside in one step and compared there; anything else (another's save, in place
- *  or by a new file) is put back at `abs`, never removed. True if ours was taken back (or wasn't there). */
-function takeBack(abs: string, placed: Stats | null, data: Uint8Array): boolean {
-  if (!placed) return true;
-  let n: Stats; try { n = lstatSync(abs); } catch { return true; }
-  if (n.ino !== placed.ino || n.dev !== placed.dev || n.size !== placed.size || n.mtimeMs !== placed.mtimeMs || n.ctimeMs !== placed.ctimeMs) return false;
+/** `path` (a private name: nothing writes to it by that name) removed only if `same` proves its bytes after it's gone:
+ *  it's opened, unlinked, then read through the descriptor, so a write that landed while it still had a name is seen
+ *  (one through a descriptor after that writes to a file no longer anywhere, as with any replace). Not the same: its
+ *  bytes as they are now (mode kept) made again as a new private file beside it, whose name is returned. */
+function dropIfSame(path: string, same: (fd: number) => boolean, race: Race, step: string): string | null {
+  const fd = openSync(path, FS.O_RDONLY | (FS.O_NONBLOCK ?? 0));
+  try {
+    race(step);
+    unlinkSync(path);
+    let ok = false; try { ok = same(fd); } catch {}
+    return ok ? null : remake(fd, dirname(path));
+  } finally { try { closeSync(fd); } catch {} }
+}
+/** The open file's bytes as a new private file in `dir` (its mode kept): its name. */
+function remake(fd: number, dir: string): string {
+  const st = fstatSync(fd), to = scratchName(dir, "back");
+  const out = openSync(to, "wx", st.mode & 0o7777);
+  try {
+    const buf = Buffer.alloc(1 << 20);
+    for (let off = 0; ; ) { const k = readSync(fd, buf, 0, buf.length, off); if (!k) break; for (let w = 0; w < k; ) w += writeSync(out, buf, w, k - w, off + w); off += k; }
+    try { fchmodSync(out, st.mode & 0o7777); } catch {}
+  } finally { closeSync(out); }
+  return to;
+}
+/** Ours taken back from `abs` after a conflict: what's there taken aside in one step (a save to the name afterwards is
+ *  a new file there); if it isn't ours (another inode) it's renamed back; if it is, removed only if proven byte for byte
+ *  ours after it's gone (dropIfSame), else its bytes (someone's save to ours) put back at the name. */
+function takeBackOurs(abs: string, placed: Stats, data: Uint8Array, race: Race) {
   const aside = scratchName(dirname(abs), "ours");
-  try { renameSync(abs, aside); } catch { return false; }
-  let ours = false;
-  try { const a = lstatSync(aside); ours = a.ino === placed.ino && a.dev === placed.dev && a.size === data.length && Buffer.compare(readFileSync(aside), data) === 0; } catch {}
-  if (ours) { try { unlinkSync(aside); } catch {} return true; }
-  putBack(aside, abs);
-  return false;
+  try { renameSync(abs, aside); } catch { return; }
+  const a = lstatSync(aside);
+  if (a.ino !== placed.ino || a.dev !== placed.dev) { putBack(aside, abs); return; }
+  const back = dropIfSame(aside, (fd) => sameBytes(fd, data), race, "takeback:aside");
+  if (back) putBack(back, abs);
+}
+/** Whether the open file's bytes are exactly `data`. */
+function sameBytes(fd: number, data: Uint8Array): boolean {
+  if (fstatSync(fd).size !== data.length) return false;
+  const buf = Buffer.alloc(1 << 20);
+  for (let off = 0; off < data.length; ) {
+    const k = readSync(fd, buf, 0, Math.min(buf.length, data.length - off), off);
+    if (!k) return false;
+    if (Buffer.compare(buf.subarray(0, k), data.subarray(off, off + k)) !== 0) return false;
+    off += k;
+  }
+  return readSync(fd, buf, 0, 1, data.length) === 0;
 }
 /** A file's bytes' digest (SHA-256), read through `path` (or null over DIGEST_MAX bytes, or unreadable). */
 function digestOf(path: string, size: number): string | null {

@@ -36,11 +36,15 @@ target) for a link that leads into it. The folder, or any folder holding it, is 
   of its times, so a change in place that puts the modification time back is still a change. The file is checked
   (its etag, and its bytes' digest between two checks of the etag), then taken aside in one step and compared again
   (inode, size, modification time and digest) before the new bytes go in, without replacing anything that appeared
-  meanwhile: a write made by someone else during ours wins, and ours says conflict. A save to the version taken
-  aside (through a file it had open) is found by its size, both times and digest, before and after ours goes in:
-  ours is taken back (only if it's still exactly ours: a save made to the name meanwhile stays, and the one taken
-  aside is kept beside it as "NAME (kept)") and the save put back, and ours says conflict. Files over 256 MB are compared by their stat
-  only. (For that moment the name is absent; a plain write with no etag is a single atomic rename.) A failure after
+  meanwhile: a write made by someone else during ours wins, and ours says conflict. Nothing is removed on a guess:
+  the version taken aside is removed only once it's proven to be the version read after it's gone (it's opened,
+  unlinked, then read through that descriptor, so a save that landed while it still had a name is seen). Saved to
+  meanwhile, its bytes come back at the name, ours is taken back the same way (removed only if proven byte for byte
+  ours; a save made to ours comes back at the name instead), whatever can't go back at the name is kept beside it as
+  "NAME (kept)", and ours says conflict. A save through a descriptor after the file is gone from every name writes to
+  a file no longer anywhere, as with any replace. A file whose version can't be checked by its bytes (over 256 MB, or
+  not readable) isn't replaced with an etag. The etag answered is the file's after the write. (For that moment the
+  name is absent; a plain write with no etag is a single atomic rename.) A failure after
   a file is taken aside (a write's, a move's or a trash's) puts it back.
 - `edit` needs the revision read (`expected_revision`); a string found twice, overlapping or not, is ambiguous.
 - Moves, copies, restores and creates never replace anything that exists, however late the name is taken: where the
