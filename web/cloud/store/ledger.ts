@@ -188,6 +188,22 @@ export class LedgerCore {
     return (await this.s.get<KeyRec>(K + key)) ?? null;
   }
 
+  /**
+   * Count objects found in the store that the ledger has no record of (an inventory: objects written before the ledger
+   * existed). A key with an open write or a mark to check is marked to check instead, so reconcile settles it. Returns
+   * how many were counted.
+   */
+  async adopt(items: { key: string; etag: string; size: number }[]): Promise<number> {
+    let n = 0;
+    for (const it of items) {
+      if (await this.s.get<KeyRec>(K + it.key)) continue;
+      if ((await this.openOn(it.key)).length > 0 || (await this.s.get(C + it.key)) !== undefined) { await this.check(it.key); continue; }
+      await this.record(it.key, it.etag, it.size);
+      n++;
+    }
+    return n;
+  }
+
   /** The admin sets the volume's Q, B and L (each optional; null clears one). Returns the budget as it now is. */
   async setBudget(b: { q?: number | null; b?: number | null; l?: number | null; snapshot?: string | null }): Promise<Budget> {
     const m = await this.meta();
@@ -278,6 +294,7 @@ export interface Ledger {
   current(epoch: number): Promise<boolean>;
   reserve(o: { key: string; bytes: number; epoch: number; limits: Limits; bindH?: string | null; pruning?: boolean }): Promise<ReserveResult>;
   setBudget(b: { q?: number | null; b?: number | null; l?: number | null; snapshot?: string | null }): Promise<Budget>;
+  adopt(items: { key: string; etag: string; size: number }[]): Promise<number>;
   commit(o: { id: number; etag: string; size: number; h?: string }, key?: string): Promise<void>;
   abandon(id: number): Promise<void>;
   deleting(key: string, epoch: number): Promise<boolean>;
@@ -306,6 +323,7 @@ export class MemLedgers {
       current: (epoch) => run((c) => c.current(epoch)),
       reserve: (o) => run((c) => c.reserve(o)),
       setBudget: (b) => run((c) => c.setBudget(b)),
+      adopt: (items) => run((c) => c.adopt(items)),
       commit: (o, key) => run((c) => c.commit(o, key)),
       abandon: (id) => run((c) => c.abandon(id)),
       deleting: (key, epoch) => run((c) => c.deleting(key, epoch)),

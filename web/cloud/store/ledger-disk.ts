@@ -63,6 +63,7 @@ export class FileLedgers {
       current: (epoch) => this.run(bucket, volume, (c) => c.current(epoch)),
       reserve: (o) => this.run(bucket, volume, (c) => c.reserve(o)),
       setBudget: (b) => this.run(bucket, volume, (c) => c.setBudget(b)),
+      adopt: (items) => this.run(bucket, volume, (c) => c.adopt(items)),
       commit: (o, key) => this.run(bucket, volume, (c) => c.commit(o, key)),
       abandon: (id) => this.run(bucket, volume, (c) => c.abandon(id)),
       deleting: (key, epoch) => this.run(bucket, volume, (c) => c.deleting(key, epoch)),

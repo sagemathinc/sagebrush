@@ -204,6 +204,7 @@ async function route(req: Request, env: Env, ctx: Ctx, st: State): Promise<Respo
   if (path === "/v1/owner-key" && req.method === "POST") return reissueOwnerKey(req, env, st);
   if (path === "/v1/epoch" && req.method === "POST") return bumpEpoch(req, env, st);
   if (path === "/v1/budget" && req.method === "POST") return setBudget(req, env, st);
+  if (path === "/v1/inventory" && req.method === "POST") return inventory(req, env, st);
   if (path === "/v1/tokens" && req.method === "POST") return mint(req, env, st, publicUrl);
   if (path === "/v1/usage" && req.method === "GET") return usage(req, env, st, u);
   if (path === "/" || path === "/v1/health") return jsonResp({ ok: true, service: "sb-store" });
@@ -363,6 +364,27 @@ async function setBudget(req: Request, env: Env, st: State): Promise<Response> {
   const budget = await led.setBudget({ q: b.q, b: b.b, l: b.l, snapshot: b.snapshot });
   const s = await led.state();
   return jsonResp({ volume, bucket, budget, ceiling: s.ceiling, stored: { bytes: s.bytes, objects: s.objects, outstanding: s.outstanding } });
+}
+
+/**
+ * The admin counts a volume's objects that the ledger has no record of (those written before it existed): one page of
+ * up to 1000 keys under vols/<volume>/ (or lock/vols/<volume>/ with legacy: true) per call, from `cursor`. Answers how
+ * many it saw and counted, and the next cursor while there's more. Run it once per volume when the ledger is new.
+ */
+async function inventory(req: Request, env: Env, st: State): Promise<Response> {
+  const raw = await readCapped(req, 65536);
+  const bad = await checkAdmin(req, env, "sb-admin-inventory", raw);
+  if (bad) return bad;
+  let b: any;
+  try { b = JSON.parse(new TextDecoder().decode(raw)); } catch { return jsonErr(400, "InvalidArgument", "body is not JSON"); }
+  const volume = b?.volume, bucket = b?.bucket ?? DEFAULT_BUCKET;
+  if (typeof volume !== "string" || !VOLUME_RE.test(volume)) return jsonErr(400, "InvalidArgument", "volume: letters, digits, - and _ (at most 64)");
+  if (typeof bucket !== "string" || !/^[a-z0-9][a-z0-9.-]{0,61}[a-z0-9]$/.test(bucket) || (env.backend.hasBucket && !env.backend.hasBucket(bucket))) return jsonErr(400, "NoSuchBucket", "this store doesn't serve that bucket");
+  if (b.cursor !== undefined && typeof b.cursor !== "string") return jsonErr(400, "InvalidArgument", "cursor: a string");
+  const prefix = (b.legacy === true ? "lock/" : "") + volumePrefix(volume);
+  const page = await env.backend.list(bucket, { prefix, max: 1000, ...(b.cursor ? { cursor: b.cursor } : {}) });
+  const adopted = await st.ledger(bucket, volume).adopt(page.objects.map((o) => ({ key: o.key, etag: o.etag, size: o.size })));
+  return jsonResp({ volume, bucket, prefix, seen: page.objects.length, adopted, ...(page.truncated && page.cursor ? { cursor: page.cursor } : {}) });
 }
 
 /** The admin re-issues a volume's owner key under the current store key (after a rotation). */

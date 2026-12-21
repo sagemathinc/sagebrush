@@ -651,6 +651,29 @@ try {
       ok(r.status === 400 && (await code(r)) === "IncompleteBody" && stored === null && received <= 50, "a body longer than its Content-Length, to a backend that doesn't check: cut off at its length (nothing past it passed on), 400, nothing stored", { status: r.status, stored, received });
     }
   }
+  // ---------- the inventory: objects written before the ledger existed are counted once ----------
+  {
+    const env = mkEnv();
+    const vol = await newVolume(env);
+    const P = `vols/${vol.volume}/`;
+    for (let i = 0; i < 1003; i++) await env.backend.put("sb", `${P}old/${String(i).padStart(4, "0")}`, new Uint8Array(10), { size: 10, ifNoneMatch: true });
+    const inv = async (cursor) => {
+      const t = Math.floor(clock / 1000), body = JSON.stringify({ volume: vol.volume, ...(cursor ? { cursor } : {}) });
+      return (await handle(new Request(B + "/v1/inventory", { method: "POST", headers: { "x-sb-time": String(t), authorization: "SBAdmin " + createHmac("sha256", Buffer.from(env.ADMIN_KEY, "base64url")).update(`sb-admin-inventory\n${t}\n${sha(body)}`).digest("base64url") }, body }), env)).json();
+    };
+    const a = await inv();
+    const b = await inv(a.cursor);
+    const usage = async () => { const t = Math.floor(clock / 1000); return (await handle(new Request(B + `/v1/usage?volume=${vol.volume}`, { headers: { "x-sb-time": String(t), authorization: "SBOwner " + ownerSig(vol.ownerKey, `sb-usage\n${vol.volume}\n${t}`) } }), env)).json(); };
+    let u = await usage();
+    ok(a.seen === 1000 && a.adopted === 1000 && a.cursor && b.seen === 3 && b.adopted === 3 && !b.cursor && u.stored.bytes === 10030 && u.stored.objects === 1003,
+      "the admin's inventory counts the 1003 objects written before the ledger, a page of 1000 at a time", { a: { ...a, cursor: !!a.cursor }, b, stored: u.stored });
+    const again = await inv();
+    u = await usage();
+    ok(again.adopted === 0 && u.stored.bytes === 10030, "…and run again, counts nothing twice", { again, stored: u.stored });
+    const t = Math.floor(clock / 1000), body = JSON.stringify({ volume: vol.volume });
+    const r = await handle(new Request(B + "/v1/inventory", { method: "POST", headers: { "x-sb-time": String(t), authorization: "SBOwner " + ownerSig(vol.ownerKey, "x") }, body }), env);
+    ok(r.status === 403, "the inventory is the admin's only", r.status);
+  }
 } finally {
   rmSync(T, { recursive: true, force: true });
 }

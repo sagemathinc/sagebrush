@@ -31,6 +31,7 @@ It is separate from `/api/cloud/v1` (`web/cloud/sync/`), which serves the browse
 - **A `bases/<client>.json` record** belongs to the host that first wrote it. A record with no host (one written before the ledger, or by a token without a host) is bound by its next write that has one.
 - **A write that doesn't grow the volume is always admitted, and so is prune's own writing** (its lease, new index files) within an allowance. So a volume over its ceiling can always be pruned back under it.
 - **A new epoch** (`POST /v1/epoch`) refuses every older token's reads, writes and deletes.
+- **Objects stored before the ledger existed** are counted by an inventory: `POST /v1/inventory` (admin), one page of 1000 keys per call, once per volume when the ledger is new (and for `lock/vols/` with `legacy: true`). Run again, it counts nothing twice.
 
 ## Tests
 
@@ -51,3 +52,4 @@ Not done by this directory's PRs. A deploy needs an explicit GO in a turn with t
 2. Set the secrets by name: `STORE_KEY` (base64url of 32 random bytes); `ADMIN_KEY` only if a hub mints.
 3. Deploy with `wrangler deploy -c web/cloud/store/wrangler.jsonc`, then add the route (its own hostname, not the site's).
 4. Check: `GET /v1/health` answers `{ok: true}`; then the sb-cloud end-to-end test against the deployed URL, with synthetic data.
+5. For a bucket that already holds volumes, run the inventory for each volume before writes go through the store.

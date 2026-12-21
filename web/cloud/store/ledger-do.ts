@@ -61,6 +61,11 @@ export class VolumeLedger extends DurableObject<Record<string, unknown>> {
   key(key: string): Promise<KeyRec | null> { return this.core.key(key); }
   fence(): Promise<number> { return this.core.fence(); }
   setBudget(b: { q?: number | null; b?: number | null; l?: number | null; snapshot?: string | null }) { return this.core.setBudget(b); }
+  async adopt(items: { key: string; etag: string; size: number }[]): Promise<number> {
+    const n = await this.core.adopt(items);
+    if ((await this.core.state()).checking > 0) await this.arm();
+    return n;
+  }
   abandon(id: number): Promise<void> { return this.core.abandon(id); }
   deleted(key: string): Promise<number | null> { return this.core.deleted(key); }
   async deleting(key: string, epoch: number): Promise<boolean> {

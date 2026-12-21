@@ -224,6 +224,14 @@ try {
     ok(rc.committed === 0 && rc.remaining >= 1 && !(await L.key("d")) && st.bytes === 0, "a delete of the key during reconcile's look: the look is discarded, the delete stands", { rc, st });
     ok(r1.ok, "(admitted)");
   }
+  // ---- adopt: counts unknown objects once; a key with a write in flight is checked instead ----
+  {
+    const L = new LedgerCore(new MemStore(), now);
+    const w = await L.reserve({ key: "busy", bytes: 5, epoch: 0, limits: { bytes: 10_000, objects: 10 } });
+    const n = await L.adopt([{ key: "a", etag: "a", size: 7 }, { key: "a", etag: "a", size: 7 }, { key: "busy", etag: "b", size: 5 }]);
+    const s = await L.state();
+    ok(n === 1 && s.bytes === 7 && s.objects === 1 && s.checking === 1 && w.ok, "adopt: an unknown object counted once; one with a write in flight marked to check", { n, s });
+  }
 } finally {
   rmSync(T, { recursive: true, force: true });
 }
