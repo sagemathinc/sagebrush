@@ -744,7 +744,7 @@ const RASTER_MAX_FILE_BYTES: usize = 256 << 20;
 /// A PNG file's pixels: (width, height, channels, float32 values as bytes,
 /// little-endian), as the browser's _sbraster.decode.  `png` is borrowed
 /// from the caller's bytes (not copied), and refused above 256 MiB here,
-/// before anything is read (daybreak2's limits review).
+/// before anything is read (the hardening review's limits review).
 #[pyfunction]
 fn raster_decode<'py>(py: Python<'py>, png: &[u8]) -> PyResult<(u32, u32, u32, Bound<'py, pyo3::types::PyBytes>)> {
     if png.len() > RASTER_MAX_FILE_BYTES {
@@ -783,7 +783,7 @@ fn set_memory_share_source(source: Py<PyAny>) {
     });
 }
 
-// ---- what the memory total source raises (CORR-C1-1, astra2): a
+// ---- what the memory total source raises (CORR-C1-1, the correctness review): a
 // KeyboardInterrupt, SystemExit or any other BaseException beyond an ordinary
 // Exception is not an unreadable answer.  It belongs to the call that asked
 // for the total: the source runs only on a thread where such a call is active
@@ -1030,7 +1030,7 @@ fn progress_tables() -> String {
 /// admission: the C-2c-i hot path's owner refresh, ordered after another
 /// owner's invalidation), "nested_now" (that wrapper entry at once) or
 /// anything else (it returns 1), for the delivery of a retained control
-/// exception on every exit path (C-2c scope r2 section 2.1; astra2's
+/// exception on every exit path (C-2c scope r2 section 2.1; the correctness review's
 /// CORR-C2CI-3).
 #[cfg(feature = "test-hooks")]
 #[pyfunction(name = "_test_guarded")]
