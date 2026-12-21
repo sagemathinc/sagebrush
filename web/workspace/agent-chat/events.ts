@@ -180,6 +180,9 @@ export interface Thread {
   /** #1792: the artifacts whose tabs the person closed (their ids): kept with the chat; opening one again brings its tab
    *  back */
   closed?: string[];
+  /** the Turns view's state for this chat (reader-model.ts): its view, what's read, starred; merged across tabs by its
+   *  own rules (thread-merge.ts) */
+  reader?: import("./reader-model").ReaderState;
 }
 
 export function newThread(id: string, title: string): Thread {

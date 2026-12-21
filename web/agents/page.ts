@@ -78,6 +78,8 @@ import { fileMode, leaveFiles, mountHome, startPlace } from "./page/home";
 import { mountSideAccount } from "./page/account";
 // (the next UI's open models as a chat's agent in this browser: registers itself, under ?ui=next only)
 import { hasOpenModel } from "./page/open-models";
+// (the next UI's find in this chat, Search chats and the Turns view: registers itself, under ?ui=next only)
+import "./page/search-turns";
 import { watchSidebarPress } from "./page/sidebar";
 import { LINUX_PROTO, STORE, draftOf, fullscreen, openArtifact, pairing, setChatHereSection, setConnectedHere, setConnectingTo, setDelegateTasks, setDelegateUi, setDictation, setDraftOf, setEditor, setFullscreen, setOpenArtifact, setPersonIn, setPlaceholderTo, setWaitingFor, setWorkspace, workspace } from "./page/state";
 
@@ -159,6 +161,15 @@ const attachments = mountAttach({
   $("#attach-add").onclick = () => { pick.accept = hasOpenModel(draftOf || current().id) ? "" : "image/*"; pick.click(); };
 }
 for (const f of hooks.composerExtras) f($(".composer"));
+// (the page's slots for an addition's controls (page/hooks.ts start): the header's, in the place the next UI's header
+//  leaves free (no Use your own Claude or Connect Claude there): its actions on the right, before ☰ Artifacts (n) and
+//  the chat's ✕, as the prototype has 🔍 and Turns | Chat)
+if (hooks.start.length) {
+  const headerTools = Object.assign(document.createElement("span"), { className: "top-tools" });
+  headerTools.style.cssText = "display: inline-flex; align-items: center; gap: 8px";
+  $("#arts-top").before(headerTools);
+  for (const f of hooks.start) f({ headerTools });
+}
 // (Delegate, for an agent on this computer that offers it: delegate.ts's tasks, drawn by delegate-ui.ts)
 const delegateTasks = new DelegateTasks({ changed: () => delegateUi?.render() });
 setDelegateTasks(delegateTasks);

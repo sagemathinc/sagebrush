@@ -1,0 +1,468 @@
+// The chat's Turns view (the reader; William, Dec 19: "a per turn view of agent threads. That's what I use 99% of the
+// time in cocalc. It ensures I don't miss messages and keeps things more manageable"): beside the continuous chat, a
+// toggle in the chat's header ("Turns" / "Chat"), remembered per chat. Off by default (William, Dec 20: "very unfamiliar
+// to most AI users"); "Open chats in Turns" (the list's header) makes it this browser's default for chats not set.
+//   - the list: one compact row per item (reader-model.ts: a turn, with the message that started it): who started it,
+//     the start message's first line, the reply's first sentence, its time, how long it ran and its tokens, its state
+//     (running, needs you, error) and unread (bold, a dot). New items at the bottom; the list scrolls (only the rows in
+//     view are drawn, so a chat of thousands of turns stays fast); "N unread" goes to the first unread one; Mark all
+//     read; "High only". The agent's subject (a turn's turn_meta) is the row's title; its priority shows: high (a
+//     marker, and counted: "3 unread, 1 high"; "N unread" and u go to unread high ones first), low (muted). A turn that
+//     waits for the person (an open permission prompt) is always high. No archive (William, Dec 20: "I basically use
+//     read/unread as my signal for what I need to read, and also star things I need to come back to");
+//   - an item opened: that turn in full, drawn by the page's own log (the same nodes as the continuous chat: tool rows,
+//     steers, artifacts, approval cards), with a bar above it: back to the list (Esc), the previous and next item
+//     (↑/↓ or k/j), Star, Mark unread. Opening marks it read; it stays read while it is shown (a tab in front);
+//   - keys, where nothing else takes them (never in the composer or a dialog): j/↓ and k/↑ move, Enter or o opens, Esc
+//     back to the list, u the next unread (high first), m mark unread, s star;
+//   - the composer stays below; a message sent opens its item.
+// Its state (watermark, opened, unread marks, starred, the view) is the chat's own (thread.reader): kept with the chat,
+// so it survives reloads, and merged across tabs with it (thread-merge.ts). The open item is this tab's.
+// In CoCalc's reader's spirit (cocalc-ai src/packages/frontend/chat/reader-view.tsx, © 2026 Sagemath, Inc., MS-RSL,
+// William Stein's own code); plain DOM, in the page's look.
+import type { Thread, UserEntry } from "./events";
+import {
+  entryKey, findItem, isRead, isStarred, itemDuration, itemMeta, itemPriority, itemState, itemTokens, markAllRead, markRead, markUnread, needsYou, origin,
+  originLabel, readerItems, replyLine, setStarred, startLine, viewOf, type Entry, type ReaderItem, type ReaderState,
+} from "./reader-model";
+
+export interface ReaderDeps {
+  /** where the Turns | Chat toggle goes (the header's slot for the chat's own tools) */
+  slot: HTMLElement;
+  /** the chat shown in the main area, or null (a task's view: no reader there) */
+  thread(): Thread | null;
+  /** keep the chats (the change to `thread.reader`) */
+  save(): void;
+  /** draw the chat's log again (the page's renderThread, which asks paint() what to show) */
+  redraw(): void;
+}
+
+const ROW = 56;
+/** This browser's default view for a chat not set either way (localStorage; off unless the person turned it on). */
+export const TURNS_DEFAULT_KEY = "sagebrush-agents-turns-default";
+const turnsDefault = () => { try { return localStorage.getItem(TURNS_DEFAULT_KEY) === "1"; } catch { return false; } };
+const view = (t: Thread) => viewOf(t, turnsDefault());
+const OVERSCAN = 8;
+const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> = {}, ...kids: (Node | string)[]) => {
+  const e = Object.assign(document.createElement(tag), props);
+  e.append(...kids);
+  return e;
+};
+function when(ms: number) {
+  if (!ms) return "";
+  const d = new Date(ms), t = d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  return d.toDateString() === new Date().toDateString() ? t : `${d.toLocaleDateString([], { month: "short", day: "numeric" })}${d.getFullYear() !== new Date().getFullYear() ? ` ${d.getFullYear()}` : ""}`;
+}
+function dur(ms: number) {
+  const s = Math.round(ms / 1000);
+  return s < 60 ? `${s} s` : s < 3600 ? `${Math.round(s / 60)} min` : `${Math.floor(s / 3600)} h ${Math.round((s % 3600) / 60)} min`;
+}
+const tok = (n: number) => (n < 1000 ? `${n}` : n < 10_000 ? `${(n / 1000).toFixed(1)}k` : n < 1e6 ? `${Math.round(n / 1000)}k` : `${(n / 1e6).toFixed(1)}M`);
+const STATE_WORDS: Record<string, string> = { running: "running", away: "not connected", error: "error", interrupted: "interrupted", waiting: "waiting" };
+
+const CSS = `
+  .rd-toggle { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; flex: none; }
+  .rd-toggle[hidden] { display: none; }
+  .top .rd-toggle button { border: 0; border-radius: 0; background: var(--card); font: inherit; font-size: 12.5px; padding: 3px 10px; cursor: pointer; color: var(--muted); display: inline-flex; align-items: center; gap: 5px; }
+  .top .rd-toggle button + button { border-left: 1px solid var(--line); }
+  .top .rd-toggle button[aria-pressed="true"] { background: var(--side); color: var(--ink); font-weight: 600; }
+  .rd-toggle .rd-n { font-size: 11px; background: var(--accent); color: #fff; border-radius: 8px; padding: 0 5px; font-weight: 600; }
+  .rd-toggle .rd-n[hidden] { display: none; }
+  body.reader-list #log { display: none !important; }
+  #reader-list[hidden], #reader-bar[hidden] { display: none !important; }
+  body.task-shown #reader-list, body.task-shown #reader-bar { display: none !important; }
+  #reader-list { flex: 1; overflow-y: auto; overflow-x: hidden; padding: 0 16px 8px; outline: none; }
+  #reader-list .rl-head { position: sticky; top: 0; z-index: 2; background: var(--bg); display: flex; align-items: center; gap: 8px; max-width: 860px; margin: 0 auto; padding: 10px 2px 8px; font-size: 13px; color: var(--muted); border-bottom: 1px solid var(--line); }
+  #reader-list .rl-head .grow { flex: 1; }
+  #reader-list .rl-head button { font: inherit; font-size: 12.5px; padding: 2px 10px; border: 1px solid var(--line); background: var(--card); border-radius: 7px; cursor: pointer; color: var(--ink); }
+  #reader-list .rl-head button:disabled { color: var(--muted); cursor: default; opacity: .7; }
+  #reader-list .rl-head button.rl-unread:not(:disabled) { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+  #reader-list .rl-head label { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; user-select: none; }
+  #reader-list .rl-body { position: relative; max-width: 860px; margin: 0 auto; }
+  #reader-list .rl-row { position: absolute; left: 0; right: 0; height: ${ROW}px; box-sizing: border-box; display: flex; align-items: center; gap: 10px; padding: 0 8px 0 6px; border-bottom: 1px solid var(--line); cursor: pointer; border-left: 3px solid transparent; }
+  #reader-list .rl-row:hover { background: #f3f1ea; }
+  #reader-list .rl-row.sel { background: #ece9e0; }
+  #reader-list:focus-visible .rl-row.sel { outline: 2px solid var(--accent2); outline-offset: -2px; }
+  #reader-list .rl-row.needs { border-left-color: var(--accent); }
+  #reader-list .rl-row.low .rl-start, #reader-list .rl-row.low .rl-who { color: var(--muted); }
+  #reader-list .rl-row.low .rl-reply { opacity: .8; }
+  #reader-list .rl-row.low:not(.unread) .rl-start { font-weight: 400; }
+  #reader-list .rl-row.high .rl-dot { width: 10px; height: 10px; }
+  #reader-list .rl-head .rl-high { flex: none; display: inline-flex; align-items: center; gap: 4px; }
+  #reader-list .rl-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+  #reader-list .rl-row.unread .rl-dot { background: var(--accent); }
+  #reader-list .rl-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  #reader-list .rl-l1, #reader-list .rl-l2 { display: flex; gap: 7px; align-items: baseline; min-width: 0; white-space: nowrap; }
+  #reader-list .rl-who { flex: none; font-size: 12px; color: var(--muted); min-width: 0; }
+  #reader-list .rl-start { overflow: hidden; text-overflow: ellipsis; font-size: 14px; color: var(--ink); }
+  #reader-list .rl-row.unread .rl-start { font-weight: 650; }
+  #reader-list .rl-reply { overflow: hidden; text-overflow: ellipsis; font-size: 12.5px; color: var(--muted); }
+  #reader-list .rl-row.unread .rl-reply { color: var(--ink); }
+  #reader-list .rl-chip { flex: none; font-size: 11px; border-radius: 8px; padding: 0 6px; border: 1px solid var(--line); color: var(--muted); }
+  #reader-list .rl-chip.needs { border-color: #e5b567; color: #8a4b08; background: #fff8ea; font-weight: 600; }
+  #reader-list .rl-chip.error { border-color: #e2b9b0; color: var(--bad); }
+  #reader-list .rl-chip.running { border-color: #b9d7b5; color: var(--ok); }
+  #reader-list .rl-chip.high, #reader-bar .rl-chip.high { border-color: #e2a08c; color: #a3361c; background: #fff2ec; font-weight: 650; }
+  #reader-list .rl-chip.low, #reader-bar .rl-chip.low { color: var(--muted); }
+  #reader-list .rl-meta { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; font-size: 12px; color: var(--muted); }
+  #reader-list .rl-row.unread .rl-time { color: var(--ink); font-weight: 600; }
+  #reader-list .rl-star { flex: none; border: 0; background: none; font-size: 15px; color: #c9c5b8; cursor: pointer; padding: 2px 4px; border-radius: 6px; }
+  #reader-list .rl-star.on { color: #d19a00; }
+  #reader-list .rl-star:hover { background: rgba(0,0,0,.06); }
+  #reader-list .rl-none { max-width: 860px; margin: 40px auto; text-align: center; color: var(--muted); font-size: 14px; }
+  #reader-bar { flex: none; display: flex; align-items: center; gap: 6px; padding: 6px max(16px, calc((100% - 860px) / 2)); border-bottom: 1px solid var(--line); font-size: 13px; color: var(--muted); flex-wrap: wrap; }
+  body.reader-item #log:focus { outline: none; }
+  body.reader-item #log-tools { display: none !important; }
+  #reader-bar button { font: inherit; font-size: 12.5px; padding: 2px 9px; border: 1px solid var(--line); background: var(--card); border-radius: 7px; cursor: pointer; color: var(--ink); }
+  #reader-bar button:disabled { color: var(--muted); cursor: default; opacity: .6; }
+  #reader-bar .rb-back { font-weight: 600; }
+  #reader-bar .grow { flex: 1; }
+  #reader-bar .rb-star.on { color: #d19a00; }
+  #reader-bar .rb-unreadn:not([hidden]) { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+  #reader-bar [hidden] { display: none; }
+  #reader-bar .rl-chip { font-size: 11px; border-radius: 8px; padding: 0 6px; border: 1px solid var(--line); }
+  #reader-bar .rl-chip.needs { border-color: #e5b567; color: #8a4b08; background: #fff8ea; font-weight: 600; }
+  #reader-bar .rl-chip.error { border-color: #e2b9b0; color: var(--bad); }
+  #reader-bar .rl-chip.running { border-color: #b9d7b5; color: var(--ok); }
+`;
+
+export function mountReader(d: ReaderDeps) {
+  if (!document.getElementById("sb-reader-css")) document.head.append(el("style", { id: "sb-reader-css", textContent: CSS }));
+  const log = document.getElementById("log")!;
+  // (the toggle, in the header's slot)
+  const toggle = el("span", { className: "rd-toggle", hidden: true });
+  toggle.setAttribute("role", "group");
+  toggle.setAttribute("aria-label", "How this chat is shown");
+  const bTurns = el("button", { type: "button", title: "One row per turn, unread ones in bold: open one to read it (j/k to move, Esc back)" }, "Turns", el("span", { className: "rd-n", hidden: true }));
+  const bLog = el("button", { type: "button", title: "The whole chat, one message after another" }, "Chat");
+  bTurns.dataset.view = "turns"; bLog.dataset.view = "log";
+  toggle.append(bTurns, bLog);
+  d.slot.append(toggle);
+  // (the open item's bar, above the log; the list, in the log's place)
+  const bar = el("div", { id: "reader-bar", hidden: true });
+  bar.setAttribute("role", "toolbar");
+  bar.setAttribute("aria-label", "This turn");
+  bar.innerHTML = `<button type="button" class="rb-back" title="Back to the list (Esc)">← Turns</button><button type="button" class="rb-prev" title="The previous turn (↑ or k)" aria-label="Previous turn">↑</button><button type="button" class="rb-next" title="The next turn (↓ or j)" aria-label="Next turn">↓</button><span class="rb-pos"></span><span class="rb-state"></span><span class="grow"></span><button type="button" class="rb-unreadn" hidden title="The next unread turn (u)"></button><button type="button" class="rb-star" title="Star it (s)">☆ Star</button><button type="button" class="rb-mark" title="Mark it unread and go back to the list (m)">Mark unread</button>`;
+  log.before(bar);
+  const list = el("div", { id: "reader-list", hidden: true, tabIndex: 0 });
+  list.setAttribute("role", "listbox");
+  list.setAttribute("aria-label", "Turns");
+  list.innerHTML = `<div class="rl-head"><span class="rl-count"></span><button type="button" class="rl-unread" title="Go to the first unread turn (u)"></button><span class="grow"></span><button type="button" class="rl-allread">Mark all read</button><label class="rl-high" title="Only the turns the agent marked high, and those that need you"><input type="checkbox" class="rl-hi"> High only</label><label title="In this browser, open every chat you haven't set either way in the Turns view"><input type="checkbox" class="rl-dflt"> Open chats in Turns</label></div><div class="rl-body"></div><div class="rl-none" hidden>No high-priority turns. <button type="button" class="rl-showall">Show all</button></div>`;
+  log.after(list);
+  const body = list.querySelector<HTMLElement>(".rl-body")!;
+
+  // (this tab's: the item open in each chat, the row selected in each list, whether only high ones are shown)
+  const opened = new Map<string, string>();
+  const selected = new Map<string, string>();
+  let highOnly = false;
+  // (what the last paint drew, for the keys and the buttons)
+  let cur: { t: Thread; items: ReaderItem[]; vis: ReaderItem[]; open: ReaderItem | null } | null = null;
+  let listOf = "", rowsSig = "", pendingScroll: "top" | "end" | null = null, listScroll: "end" | "sel" | null = null;
+
+  const stateOf = (t: Thread): ReaderState => t.reader ?? {};
+  function setState(t: Thread, st: ReaderState) {
+    if (JSON.stringify(st) === JSON.stringify(t.reader ?? {})) return;
+    if (Object.keys(st).length) t.reader = st; else delete t.reader;
+    d.save();
+  }
+  const isHigh = (it: ReaderItem) => itemPriority(it) === "high";
+
+  /** The item now holding what was open (an item's id may change as it grows: a steer taken into a turn). */
+  function find(items: ReaderItem[], id: string): ReaderItem | null {
+    const byId = items.find((it) => it.id === id);
+    if (byId) return byId;
+    return items.find((it) => it.entries.some((e) => entryKey(e) === id)) ?? null;
+  }
+
+  /** Called by the page's renderThread: what its log shows now. null: the whole chat (the reader is off); otherwise
+   *  the open item's entries, or none (the list is shown instead). */
+  function paint(): Entry[] | null {
+    const t = d.thread();
+    toggle.hidden = !t;
+    const active = !!t && view(t) === "turns" && t.entries.length > 0;
+    if (t) { bTurns.setAttribute("aria-pressed", String(view(t) === "turns")); bLog.setAttribute("aria-pressed", String(view(t) !== "turns")); }
+    if (!t || !active) {
+      document.body.classList.remove("reader-list", "reader-item");
+      bar.hidden = true; list.hidden = true; cur = null;
+      // (the Turns button says how many are unread, from the continuous chat too: in a chat that has been read in
+      //  Turns (one that never was has no read state: nothing to count against))
+      const st = t ? stateOf(t) : {};
+      if (t && st.w !== undefined) { const items = readerItems(t); const un = items.filter((it) => !isRead(it, st)); countBadge(un.length, un.filter(isHigh).length); }
+      else countBadge(0, 0);
+      return null;
+    }
+    const items = readerItems(t);
+    let st = stateOf(t);
+    // (a chat in the Turns view for the first time: what's there was seen in the chat, so it starts read; what comes
+    //  from now on is unread until opened)
+    if (st.w === undefined && !st.o && !st.u) { st = markAllRead(items, st); setState(t, st); }
+    const openId = opened.get(t.id);
+    let open = openId ? find(items, openId) : null;
+    if (openId && !open) opened.delete(t.id);
+    if (open && open.id !== openId) opened.set(t.id, open.id);
+    // (open, and this tab in front: read, and kept read as it grows)
+    if (open && !document.hidden && (st.o?.[open.id] !== open.stamp || st.u?.includes(open.id))) { st = markRead(items, open, st); setState(t, st); }
+    const vis = highOnly ? items.filter((it) => it === open || isHigh(it)) : items;
+    cur = { t, items, vis, open };
+    const unread = items.filter((it) => !isRead(it, st)), high = unread.filter(isHigh).length;
+    countBadge(unread.length, high);
+    if (open) {
+      document.body.classList.remove("reader-list");
+      document.body.classList.add("reader-item");
+      list.hidden = true; bar.hidden = false;
+      drawBar(open, st);
+      if (pendingScroll) { const how = pendingScroll; pendingScroll = null; queueMicrotask(() => { log.scrollTop = how === "top" ? 0 : log.scrollHeight; }); }
+      return open.entries;
+    }
+    document.body.classList.remove("reader-item");
+    document.body.classList.add("reader-list");
+    bar.hidden = true; list.hidden = false;
+    drawList(t, vis, st, unread, high);
+    return [];
+  }
+
+  function countBadge(n: number, high: number) {
+    const b = bTurns.querySelector<HTMLElement>(".rd-n")!;
+    b.hidden = !n;
+    b.textContent = high ? `${n}!` : String(n);
+    bTurns.title = n ? `One row per turn: ${unreadWords(n, high)}` : "One row per turn, unread ones in bold: open one to read it (j/k to move, Esc back)";
+  }
+  const unreadWords = (n: number, high: number) => (n ? `${n} unread${high ? `, ${high} high` : ""}` : "No unread");
+
+  /** Its chips: needs you (always high), else "high", its state; "low" only in the bar (a low row is muted). */
+  function chip(it: ReaderItem, inBar = false): string {
+    if (needsYou(it)) return `<span class="rl-chip needs">needs you</span>`;
+    const s = itemState(it);
+    const w = STATE_WORDS[s], p = itemPriority(it);
+    return (p === "high" ? `<span class="rl-chip high">high</span>` : "") + (w ? `<span class="rl-chip ${s === "running" ? "running" : s === "error" ? "error" : ""}">${w}</span>` : "") + (p === "low" && inBar ? `<span class="rl-chip low">low</span>` : "");
+  }
+
+  function drawBar(it: ReaderItem, st: ReaderState) {
+    const vis = cur!.vis, k = vis.indexOf(it);
+    (bar.querySelector(".rb-pos") as HTMLElement).textContent = `Turn ${k + 1} of ${vis.length}`;
+    (bar.querySelector(".rb-state") as HTMLElement).innerHTML = chip(it, true);
+    (bar.querySelector(".rb-prev") as HTMLButtonElement).disabled = k <= 0;
+    (bar.querySelector(".rb-next") as HTMLButtonElement).disabled = k >= vis.length - 1;
+    const star = bar.querySelector<HTMLButtonElement>(".rb-star")!, on = isStarred(it, st);
+    star.classList.toggle("on", on);
+    star.textContent = on ? "★ Starred" : "☆ Star";
+    star.setAttribute("aria-pressed", String(on));
+    const un = bar.querySelector<HTMLButtonElement>(".rb-unreadn")!;
+    const others = cur!.items.filter((x) => x !== it && !isRead(x, st)), oh = others.filter(isHigh).length;
+    un.hidden = !others.length;
+    un.textContent = unreadWords(others.length, oh);
+  }
+
+  function drawList(t: Thread, vis: ReaderItem[], st: ReaderState, unread: ReaderItem[], high: number) {
+    const first = listOf !== t.id;
+    const atEnd = list.scrollHeight - list.scrollTop - list.clientHeight < ROW;
+    if (first) { listOf = t.id; rowsSig = ""; listScroll = selected.has(t.id) ? "sel" : "end"; }
+    (list.querySelector(".rl-count") as HTMLElement).textContent = `${vis.length} turn${vis.length === 1 ? "" : "s"}`;
+    const ub = list.querySelector<HTMLButtonElement>(".rl-unread")!;
+    ub.textContent = unreadWords(unread.length, high);
+    ub.title = high ? "Go to the first unread high-priority turn (u)" : "Go to the first unread turn (u)";
+    ub.disabled = !unread.length;
+    (list.querySelector(".rl-allread") as HTMLButtonElement).disabled = !unread.length;
+    (list.querySelector(".rl-hi") as HTMLInputElement).checked = highOnly;
+    (list.querySelector(".rl-dflt") as HTMLInputElement).checked = turnsDefault();
+    (list.querySelector(".rl-none") as HTMLElement).hidden = vis.length > 0;
+    const h = vis.length * ROW;
+    if (body.style.height !== `${h}px`) body.style.height = `${h}px`;
+    if (listScroll === "end" || (!first && atEnd && !listScroll)) { list.scrollTop = list.scrollHeight; listScroll = null; }
+    else if (listScroll === "sel") { const k = vis.findIndex((it) => it.id === selected.get(t.id)); listScroll = null; if (k >= 0) scrollRow(k); else list.scrollTop = list.scrollHeight; }
+    rows(t, vis, st);
+  }
+  function scrollRow(k: number) {
+    const head = (list.querySelector(".rl-head") as HTMLElement).offsetHeight;
+    const top = body.offsetTop + k * ROW, bot = top + ROW;
+    if (top - head < list.scrollTop) list.scrollTop = top - head - 4;
+    else if (bot > list.scrollTop + list.clientHeight) list.scrollTop = bot - list.clientHeight + 4;
+  }
+  /** The rows in view (and a few around them): only those are in the page. Every word in them is the chat's text,
+   *  escaped; the classes are from fixed sets. */
+  function rows(t: Thread, vis: ReaderItem[], st: ReaderState) {
+    const top = Math.max(0, list.scrollTop - body.offsetTop);
+    const a = Math.max(0, Math.floor(top / ROW) - OVERSCAN), b = Math.min(vis.length, Math.ceil((top + (list.clientHeight || 800)) / ROW) + OVERSCAN);
+    const sel = selected.get(t.id);
+    const now = Date.now();
+    const html: string[] = [];
+    for (let k = a; k < b; k++) {
+      const it = vis[k];
+      const read = isRead(it, st), needs = needsYou(it), star = isStarred(it, st), pri = itemPriority(it), subject = itemMeta(it).subject;
+      const o = origin(it), state = itemState(it);
+      const reply = replyLine(it) || (state === "running" ? "Working…" : state === "away" ? "Not connected: connect to see how it went" : state === "waiting" ? "Waiting for its turn" : it.turns.at(-1)?.error ? it.turns.at(-1)!.error!.message : state === "interrupted" ? "Interrupted" : "");
+      const ms = itemDuration(it, now), n = itemTokens(it);
+      const stats = [it.turns.length ? dur(ms) : "", n ? `${tok(n)} tokens` : ""].filter(Boolean).join(" · ");
+      const startT = startLine(it) || (o === "agent" ? "On its own" : "");
+      // (the agent's subject: the row's title, what started it under it; without one, what started it, and the reply)
+      const title = subject || startT, second = subject ? startT : reply;
+      html.push(`<div class="rl-row${read ? "" : " unread"}${it.id === sel ? " sel" : ""}${needs ? " needs" : ""} ${pri}" role="option" aria-selected="${it.id === sel}" data-k="${k}" data-id="${esc(it.id)}" style="top:${k * ROW}px">` +
+        `<span class="rl-dot"${read ? "" : ` aria-label="unread"`}></span>` +
+        `<div class="rl-main"><div class="rl-l1"><span class="rl-who k-${o}">${esc(originLabel(it))}</span><span class="rl-start${subject ? " subj" : ""}">${esc(title)}</span></div>` +
+        `<div class="rl-l2">${chip(it)}<span class="rl-reply">${esc(second)}</span></div></div>` +
+        `<div class="rl-meta"><span class="rl-time" title="${esc(it.time ? new Date(it.time).toLocaleString() : "")}">${esc(when(it.time))}</span><span class="rl-stats">${esc(stats)}</span></div>` +
+        `<button type="button" class="rl-star${star ? " on" : ""}" tabindex="-1" aria-pressed="${star}" title="${star ? "Unstar" : "Star"} (s)">${star ? "★" : "☆"}</button></div>`);
+    }
+    const sig = `${a}:${b}:${html.join("")}`;
+    if (sig === rowsSig) return;
+    rowsSig = sig;
+    body.innerHTML = html.join("");
+  }
+
+  // ---- acts
+  function redraw() { rowsSig = ""; d.redraw(); }
+  function openItem(it: ReaderItem | undefined, how: "top" | "end" = "top", focus = true) {
+    if (!it || !cur) return;
+    opened.set(cur.t.id, it.id);
+    selected.set(cur.t.id, it.id);
+    pendingScroll = how;
+    redraw();
+    if (focus) { if (!log.hasAttribute("tabindex")) log.tabIndex = -1; log.focus({ preventScroll: true }); }
+  }
+  function back(focus = true) {
+    if (!cur) return;
+    const id = opened.get(cur.t.id);
+    opened.delete(cur.t.id);
+    if (id) selected.set(cur.t.id, id);
+    listOf = ""; // (scrolled to the row just read)
+    redraw();
+    if (focus) list.focus({ preventScroll: true });
+  }
+  function step(dir: 1 | -1) {
+    if (!cur) return;
+    const vis = cur.vis;
+    if (cur.open) { const k = findItem(vis, vis.indexOf(cur.open), dir); if (k !== undefined) openItem(vis[k]); return; }
+    const sel = selected.get(cur.t.id), at = vis.findIndex((it) => it.id === sel);
+    const k = at < 0 ? (dir === 1 ? 0 : vis.length - 1) : findItem(vis, at, dir);
+    if (k === undefined || !vis[k]) return;
+    selected.set(cur.t.id, vis[k].id);
+    rowsSig = "";
+    scrollRow(k);
+    rows(cur.t, vis, stateOf(cur.t));
+  }
+  function nextUnread() {
+    if (!cur) return;
+    const st = stateOf(cur.t), vis = cur.vis;
+    const unread = (it: ReaderItem) => !isRead(it, st) && it !== cur!.open, high = (it: ReaderItem) => unread(it) && isHigh(it);
+    const from = cur.open ? vis.indexOf(cur.open) : -1;
+    // (an unread high one first, then any unread one: each after the open one, then from the top)
+    const k = findItem(vis, from, 1, high) ?? findItem(vis, -1, 1, high) ?? findItem(vis, from, 1, unread) ?? findItem(vis, -1, 1, unread);
+    if (k !== undefined) openItem(vis[k]);
+  }
+  function firstUnread() {
+    if (!cur) return;
+    const st = stateOf(cur.t);
+    // (the first unread high one, else the first unread one)
+    let k = cur.vis.findIndex((it) => !isRead(it, st) && isHigh(it));
+    if (k < 0) k = cur.vis.findIndex((it) => !isRead(it, st));
+    if (k < 0) return;
+    selected.set(cur.t.id, cur.vis[k].id);
+    rowsSig = "";
+    scrollRow(k);
+    rows(cur.t, cur.vis, st);
+    list.focus({ preventScroll: true });
+  }
+  function act(what: "unread" | "star", it: ReaderItem | null = cur?.open ?? null) {
+    if (!cur || !it) return;
+    const t = cur.t, st = stateOf(t);
+    if (what === "star") { setState(t, setStarred(it, !isStarred(it, st), st)); redraw(); return; }
+    setState(t, markUnread(it, st));
+    if (cur.open === it) back(); else redraw();
+  }
+  function setView(v: "turns" | "log") {
+    const t = d.thread();
+    if (!t) return;
+    const st = stateOf(t);
+    if (view(t) === v && st.v === v) return;
+    setState(t, { ...st, v });
+    listOf = ""; rowsSig = "";
+    d.redraw();
+    if (v === "log") queueMicrotask(() => { log.scrollTop = log.scrollHeight; });
+  }
+
+  bTurns.onclick = () => setView("turns");
+  bLog.onclick = () => setView("log");
+  bar.querySelector<HTMLButtonElement>(".rb-back")!.onclick = () => back();
+  bar.querySelector<HTMLButtonElement>(".rb-prev")!.onclick = () => step(-1);
+  bar.querySelector<HTMLButtonElement>(".rb-next")!.onclick = () => step(1);
+  bar.querySelector<HTMLButtonElement>(".rb-star")!.onclick = () => act("star");
+  bar.querySelector<HTMLButtonElement>(".rb-mark")!.onclick = () => act("unread");
+  bar.querySelector<HTMLButtonElement>(".rb-unreadn")!.onclick = () => nextUnread();
+  list.querySelector<HTMLButtonElement>(".rl-unread")!.onclick = () => firstUnread();
+  list.querySelector<HTMLButtonElement>(".rl-allread")!.onclick = () => { if (!cur) return; setState(cur.t, markAllRead(cur.items, stateOf(cur.t))); redraw(); };
+  list.querySelector<HTMLInputElement>(".rl-hi")!.onchange = (e) => { highOnly = (e.target as HTMLInputElement).checked; listOf = ""; redraw(); };
+  list.querySelector<HTMLInputElement>(".rl-dflt")!.onchange = (e) => {
+    try { if ((e.target as HTMLInputElement).checked) localStorage.setItem(TURNS_DEFAULT_KEY, "1"); else localStorage.removeItem(TURNS_DEFAULT_KEY); } catch {}
+  };
+  list.querySelector<HTMLButtonElement>(".rl-showall")!.onclick = () => { highOnly = false; listOf = ""; redraw(); };
+  body.addEventListener("click", (e) => {
+    const row = (e.target as Element).closest<HTMLElement>(".rl-row");
+    if (!row || !cur) return;
+    const it = cur.vis[Number(row.dataset.k)];
+    if (!it) return;
+    if ((e.target as Element).closest(".rl-star")) { e.stopPropagation(); act("star", it); return; }
+    openItem(it);
+  });
+  let scrollFrame = 0;
+  list.addEventListener("scroll", () => {
+    if (scrollFrame) return;
+    scrollFrame = requestAnimationFrame(() => { scrollFrame = 0; if (cur && !cur.open) rows(cur.t, cur.vis, stateOf(cur.t)); });
+  }, { passive: true });
+  // (shown again: what's open is read now)
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && cur?.open) d.redraw(); });
+
+  // ---- keys: only where nothing else takes them
+  document.addEventListener("keydown", (e) => {
+    if (!cur || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
+    const target = e.target instanceof Element ? e.target : null;
+    if (target && target !== document.body && !target.closest("#reader-list, #reader-bar, #log, .top")) return;
+    if (target?.closest("input, textarea, select, [contenteditable=''], [contenteditable='true'], dialog, .composer, #artifacts, details > summary:focus")) return;
+    if (document.querySelector("dialog[open], .tmenu")) return;
+    const open = !!cur.open;
+    let done = true;
+    switch (e.key) {
+      case "j": case "ArrowDown": step(1); break;
+      case "k": case "ArrowUp": step(-1); break;
+      case "Enter": case "o":
+        if (open || (target && target.closest("button:not(.rl-star), a"))) { done = false; break; }
+        { const sel = selected.get(cur.t.id); const it = cur.vis.find((x) => x.id === sel); if (it) openItem(it); else done = false; }
+        break;
+      case "Escape": if (open) back(); else done = false; break;
+      case "u": nextUnread(); break;
+      case "m": if (open) act("unread"); else done = false; break;
+      case "s": if (open) act("star"); else { const it = cur.vis.find((x) => x.id === selected.get(cur!.t.id)); if (it) act("star", it); else done = false; } break;
+      default: done = false;
+    }
+    if (done) { e.preventDefault(); e.stopPropagation(); }
+  });
+
+  return {
+    paint,
+    /** The person sent a message from the composer: in the Turns view, its item opened (a steer's: its turn's). */
+    sent() {
+      const t = d.thread();
+      if (!t || view(t) !== "turns") return;
+      const items = readerItems(t);
+      let u: UserEntry | undefined;
+      for (let i = t.entries.length - 1; i >= 0; i--) { const e = t.entries[i]; if (e.kind === "user" && !e.marker) { u = e; break; } }
+      const it = u ? items.find((x) => x.entries.includes(u!)) : items.at(-1);
+      if (!it) return;
+      opened.set(t.id, it.id);
+      selected.set(t.id, it.id);
+      pendingScroll = "end";
+    },
+    /** In the Turns view, the item holding an entry (a message's id or a turn's turn_id) opened, so the page draws it
+     *  (find in the chat going to a hit); without moving focus. False: the reader is off, or no item holds it. */
+    reveal(entry: string): boolean {
+      if (!cur) return false;
+      const it = cur.items.find((x) => x.entries.some((e) => (e.kind === "turn" ? e.turn_id : e.id) === entry));
+      if (!it || it === cur.open) return false;
+      if (!cur.vis.includes(it)) highOnly = false;
+      openItem(it, "top", false);
+      return true;
+    },
+    /** Tests: the open item's id in the chat shown, or null. */
+    openId: () => { const t = d.thread(); return t ? opened.get(t.id) ?? null : null; },
+  };
+}

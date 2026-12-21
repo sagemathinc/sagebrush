@@ -6,6 +6,9 @@
 // draws it closed, as before), and math with a macro defined in the chat renders (the next UI; the classic page as before).
 // N1 (Home and the places): the next UI opens on Home; the address follows the place, with Back and Forward; Home's
 // files at full width with their own tabs; the chat's ✕ and "☰ Artifacts (n)"; the agent chooser's Open model card.
+// N5 (the next UI): find in this chat (Ctrl+F: its count, ↑↓, Aa, whole words, highlights), Search chats (Ctrl+Shift+F:
+// a result opens its chat at the hit), and the Turns view (a new turn unread, Mark all read, Mark unread, High only, its
+// state kept over a reload); the classic page has none of them.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-smoke.mjs
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -102,6 +105,110 @@ try {
   const shapeOf = `(s) => s && { current: s.current, threads: s.threads.map((t) => ({ id: t.id, entries: t.entries.length, turns: t.entries.filter((e) => e.kind === 'turn').length, artifacts: t.artifacts.length })) }`;
   const stored = () => ev(`(async () => { const shape = ${shapeOf}; if (window.__sbChatStore) { await window.__sbChatStore.flush(); const r = await window.__sbChatStore.read(); return shape({ current: r.current, threads: r.threads }); } return shape(JSON.parse(localStorage.getItem(${JSON.stringify(STORE)}) ?? 'null')); })()`);
 
+  const key = async (key, code, vk, modifiers = 0) => { for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key, code, windowsVirtualKeyCode: vk, modifiers }); };
+  const click = (sel) => ev(`(() => { const b = document.querySelector(${JSON.stringify(sel)}); if (!b) return false; b.click(); return true; })()`);
+  const findState = () => ev(`(() => { const s = window.__sbFind.state(); return { ...s, label: document.querySelector('.sb-find-count')?.textContent ?? '', shown: !document.querySelector('.sb-find').hidden, cur: !!CSS.highlights?.get('sb-find-cur')?.size, marks: CSS.highlights?.get('sb-find')?.size ?? 0 }; })()`);
+  /** The next UI's find in this chat, Search chats and the Turns view, in the chat `first` (its Fourier exchange and its
+   *  macros message) and the page's second chat. */
+  const n5 = async (first) => {
+    // (find in this chat: Ctrl+F from the composer, typed, its count; the next match; case and whole words; Esc)
+    await ev(`document.querySelector('#editor textarea')?.focus() ?? true`);
+    await key("f", "KeyF", 70, 2);
+    await until(`!document.querySelector('.sb-find').hidden && document.activeElement === document.querySelector('.sb-find input')`, 5000);
+    await send("Input.insertText", { text: "Fourier" });
+    await until(`window.__sbFind.state().count >= 1`, 5000).catch(() => {});
+    await sleep(100);
+    const f1 = await findState();
+    ok("SM-next-find", f1.shown && f1.count >= 1 && f1.label === `${f1.index + 1} of ${f1.count}` && f1.cur && f1.thread === first, "Ctrl+F: the find bar, its count (\"i of n\"), the current match highlighted", f1);
+    if (f1.count >= 2) { await key("Enter", "Enter", 13); await sleep(50); }
+    const f2 = await findState();
+    ok("SM-next-find-next", f1.count < 2 || f2.index === (f1.index + 1) % f1.count, "…Enter: the next match", { f1: f1.index, f2: f2.index, n: f1.count });
+    await click(".sb-find button[title='Match case']");
+    await ev(`(() => { const i = document.querySelector('.sb-find input'); i.value = 'FOURIER'; i.dispatchEvent(new Event('input')); return true; })()`);
+    await sleep(250);
+    const fc = await findState();
+    await click(".sb-find button[title='Match case']");
+    await sleep(100);
+    const fc2 = await findState();
+    ok("SM-next-find-case", fc.count === 0 && fc.label === "No results" && fc2.count === f1.count, "…Aa: FOURIER matches nothing, then off again every Fourier", { on: fc, off: fc2.count });
+    await ev(`(() => { const i = document.querySelector('.sb-find input'); i.value = 'Fourie'; i.dispatchEvent(new Event('input')); return true; })()`);
+    await sleep(250);
+    const fw0 = await findState();
+    await click(".sb-find button[title='Whole words only']");
+    await sleep(100);
+    const fw = await findState();
+    await click(".sb-find button[title='Whole words only']");
+    ok("SM-next-find-words", fw0.count >= 1 && fw.count === 0, "…ab: a part of a word matches only without whole words", { part: fw0.count, words: fw.count });
+    await ev(`document.querySelector('.sb-find input').focus()`);
+    await key("Escape", "Escape", 27);
+    await sleep(100);
+    const fx = await findState();
+    ok("SM-next-find-close", !fx.shown && !fx.cur && fx.marks === 0, "…Esc: closed, the highlights gone", fx);
+
+    // (Search chats: Ctrl+Shift+F, its results by chat; a result opens its chat, found at the hit)
+    const second = await ev(`[...document.querySelectorAll('#threads [data-thread]')].map((b) => b.dataset.thread).find((id) => id !== ${JSON.stringify(first)})`);
+    await key("F", "KeyF", 70, 2 | 8);
+    await until(`!document.querySelector('.sb-cs').hidden && document.activeElement === document.querySelector('.sb-cs input')`, 5000);
+    await send("Input.insertText", { text: "can you do" });
+    await until(`window.__sbFind.search().groups.length > 0`, 5000).catch(() => {});
+    const cs = await ev(`({ ...window.__sbFind.search(), listHidden: document.getElementById('threads').hidden, mark: document.querySelector('.sb-cs-hit mark')?.textContent })`);
+    ok("SM-next-search", cs.open && cs.groups.some((g) => g.chat === second && g.source === "browser") && !cs.groups.some((g) => g.chat === first) && cs.listHidden && /^can you do$/i.test(cs.mark ?? "") && cs.sources[0]?.name === "This browser", "Ctrl+Shift+F: Search chats in the Agents section, the chat with the words (and not the other), the match marked, the list hidden", cs);
+    await click(`.sb-cs-group[data-chat="${second}"] .sb-cs-hit`);
+    await until(`!!document.querySelector('#threads [data-thread="${second}"].on') && window.__sbFind.state().thread === ${JSON.stringify(second)}`, 5000).catch(() => {});
+    await sleep(200);
+    const fo = await findState();
+    ok("SM-next-search-open", fo.shown && fo.thread === second && fo.query === "can you do" && fo.count >= 1 && fo.current?.kind === "user" && fo.cur, "…a result opens its chat, the find bar at the hit", fo);
+    await click(".sb-cs button[aria-label='Close search']");
+    await ev(`document.querySelector('.sb-find input').focus()`);
+    await key("Escape", "Escape", 27);
+    ok("SM-next-search-closed", await ev(`document.querySelector('.sb-cs').hidden && !document.getElementById('threads').hidden && document.querySelector('.sb-find').hidden`), "…closed: the chat list back");
+
+    // (the Turns view: a chat read in Turns for the first time starts read; a turn after that is unread until opened)
+    const rd = () => ev(`(() => { const L = document.getElementById('reader-list'); return { list: document.body.classList.contains('reader-list'), item: document.body.classList.contains('reader-item'), rows: L.querySelectorAll('.rl-row').length, unread: L.querySelectorAll('.rl-row.unread').length, count: L.querySelector('.rl-count').textContent, un: L.querySelector('.rl-unread').textContent, allDisabled: L.querySelector('.rl-allread').disabled, badge: document.querySelector('.rd-toggle .rd-n').hidden ? '' : document.querySelector('.rd-toggle .rd-n').textContent, logShown: getComputedStyle(document.getElementById('log')).display !== 'none', pressed: document.querySelector('.rd-toggle [data-view=turns]').getAttribute('aria-pressed') }; })()`);
+    await click(".rd-toggle [data-view=turns]");
+    await sleep(150);
+    const r1 = await rd();
+    ok("SM-next-turns", r1.list && r1.rows === 1 && r1.count === "1 turn" && r1.unread === 0 && r1.un === "No unread" && r1.allDisabled && !r1.logShown && r1.pressed === "true", "Turns: one row per turn, the log hidden; a chat first shown in Turns starts read", r1);
+    await click(".rd-toggle [data-view=log]");
+    await say("What can you do?", `document.querySelector('#stop').hidden && document.querySelectorAll('#log .turn').length >= 2`);
+    const r2 = await rd();
+    ok("SM-next-turns-badge", r2.badge === "1" && !r2.list && r2.logShown, "back in the chat, a new turn: the Turns button says 1 unread", r2);
+    await click(".rd-toggle [data-view=turns]");
+    await sleep(150);
+    const r3 = await rd();
+    ok("SM-next-turns-unread", r3.rows === 2 && r3.unread === 1 && r3.un === "1 unread" && !r3.allDisabled, "…in Turns: the new turn unread (bold, counted)", r3);
+    await click("#reader-list .rl-allread");
+    await sleep(100);
+    const r4 = await rd();
+    ok("SM-next-turns-all-read", r4.unread === 0 && r4.un === "No unread" && r4.badge === "" && r4.allDisabled, "Mark all read: none unread, the count gone", r4);
+    // (a row opened: that turn alone in the log, its bar; Mark unread: back to the list, unread)
+    await click("#reader-list .rl-row[data-k='1']");
+    await sleep(150);
+    const o1 = await ev(`({ item: document.body.classList.contains('reader-item'), pos: document.querySelector('#reader-bar .rb-pos').textContent, turns: [...document.querySelectorAll('#log .turn')].filter((n) => n.offsetParent).length, open: window.__sbFind.openTurn() })`);
+    ok("SM-next-turns-open", o1.item && o1.pos === "Turn 2 of 2" && o1.turns === 1 && !!o1.open, "a row opened: its turn alone in the log, with its bar", o1);
+    await click("#reader-bar .rb-mark");
+    await sleep(150);
+    const r5 = await rd();
+    ok("SM-next-turns-mark-unread", r5.list && r5.unread === 1 && r5.un === "1 unread", "Mark unread: back to the list, that turn unread again", r5);
+    await ev(`(document.querySelector('#reader-list .rl-hi').click(), true)`);
+    await sleep(100);
+    const hi = await ev(`({ rows: document.querySelectorAll('#reader-list .rl-row').length, none: !document.querySelector('#reader-list .rl-none').hidden })`);
+    await ev(`(document.querySelector('#reader-list .rl-hi').click(), true)`);
+    await sleep(100);
+    ok("SM-next-turns-high", hi.rows === 0 && hi.none && (await rd()).rows === 2, "High only: no high-priority turns here, then all again", hi);
+    // (kept with the chat: a reload shows it in Turns, the same turn unread)
+    await sleep(1200);
+    await ev(`window.__sbChatStore.flush()`);
+    await send("Page.navigate", { url: `${origin}/agents/?speed=20&chat` });
+    await sleep(500);
+    await until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb') && !!document.getElementById('reader-list')`);
+    await sleep(500);
+    const r6 = await rd();
+    ok("SM-next-turns-kept", r6.list && r6.rows === 2 && r6.unread === 1, "after a reload: the chat in Turns, the turn marked unread still unread", r6);
+    await click(".rd-toggle [data-view=log]");
+    await sleep(100);
+  };
+
   // One pass per UI: the next (?ui=next) and the classic (the default). In each: a chat with the in-tab scripted agent
   // that opens a file in a tab beside it; a second chat; back to the first, its file still there; a reload, nothing lost.
   // (the next UI opens on Home (N1, page/home.ts): ?chat, the current chat, is where these cases chat)
@@ -149,6 +256,8 @@ try {
     await until(`document.querySelectorAll('#log .user .math .katex, #log .user .math .katex-error').length >= 2`, 15000).catch(() => {});
     const m = await ev(`(() => { const u = [...document.querySelectorAll('#log .user')].pop(); return { math: u?.querySelectorAll('.math').length ?? 0, katex: u?.querySelectorAll('.math .katex').length ?? 0, errs: u?.querySelectorAll('.katex-error, .katex [style*="cc0000"], .katex [style*="204, 0, 0"]').length ?? 0, html: u?.innerHTML.slice(0, 300) }; })()`);
     ok(`SM-${ui}-macros`, ui === "next" ? m.katex >= 2 && m.errs === 0 : m.errs > 0, ui === "next" ? "a macro defined in the chat, and \\QQ, render without errors" : "classic: as before, the macros are unknown to the chat's math", m);
+    if (ui === "next") await n5(first.id);
+    else ok("SM-classic-n5-absent", await ev(`!document.querySelector('.sb-find, .sb-find-btn, .rd-toggle, .sb-cs-btn, #reader-list, #reader-bar') && window.__sbFind === undefined`), "classic: no find bar, Search chats or Turns view");
     ok(`SM-${ui}-no-errors`, exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
   }
   // (S3: a draft in the next UI's chat; the classic page then, a chat of its own and a draft in it; the next UI again:
