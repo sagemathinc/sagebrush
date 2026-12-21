@@ -89,8 +89,11 @@ export class HostChats {
           const res = r.result as { events?: unknown[]; last?: number } | undefined;
           if (!res) break;
           const events = (res.events ?? []).filter(isEvent);
+          const had = c.last;
           for (const e of events) if (e.seq === c.last + 1) this.ingest(c, e);
-          if (events.length < EVENTS_PAGE || (res.last ?? 0) <= c.last) break;
+          // (a page may be short of max when its events are big (the host keeps a page to a few MiB): ask again until
+          //  the host's last is reached, or a page brings nothing new)
+          if ((res.last ?? 0) <= c.last || c.last === had) break;
         }
       } finally { c.loading = null; }
       this.on.change?.(conversation);

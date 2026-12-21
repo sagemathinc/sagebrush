@@ -87,6 +87,14 @@ try {
   await fresh.refresh();
   const t2 = await fresh.open(id);
   ok(JSON.stringify(t2.entries.map((e) => e.kind === "user" ? `u:${e.text}` : `t:${e.state}`)) === JSON.stringify(t.entries.map((e) => e.kind === "user" ? `u:${e.text}` : `t:${e.state}`)), "a page opening it afresh builds the same thread from the host's log");
+  // (the host keeps a catch-up page to a few MiB, so big events come in short pages: the page asks until it's caught up)
+  const bigConv = await C.create("claude");
+  const LB = H.chats.get(bigConv.id);
+  for (let i = 0; i < 30; i++) LB.append("chat.message", { id: `big${i}`, author: "person", text: "文".repeat(64_000) });
+  const fresh2 = new HostChats(client);
+  await fresh2.refresh();
+  const tb = await fresh2.open(bigConv.id);
+  ok(users(tb).length === 30, "a conversation of big events (more than one page's bytes): a fresh page reads all of them, asking until it's caught up", users(tb).length);
 
   // ---- a Codex conversation, and removing
   const cx = await C.create("codex");
