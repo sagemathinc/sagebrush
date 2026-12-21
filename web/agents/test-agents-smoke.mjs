@@ -65,7 +65,7 @@ try {
     const url = `${origin}/agents/?speed=${speed}${query}`;
     await send("Page.navigate", { url });
     await until(`location.origin === ${JSON.stringify(origin)} && document.readyState === 'complete'`);
-    await ev(`(() => { localStorage.clear(); ${stored == null ? "" : `localStorage.setItem(${JSON.stringify(KEY)}, ${JSON.stringify(stored)});`} })()`);
+    await ev(`(async () => { localStorage.clear(); sessionStorage.clear(); ${stored == null ? "" : `localStorage.setItem(${JSON.stringify(KEY)}, ${JSON.stringify(stored)});`} await new Promise((r) => { const q = indexedDB.deleteDatabase("sagebrush-agents-chats"); q.onsuccess = q.onerror = q.onblocked = () => r(); }); })()`);
     exceptions = [];
     await send("Page.navigate", { url });
     await sleep(300);
@@ -94,7 +94,10 @@ try {
     await sleep(500); // (the chats' save, 300 ms after the last change)
   };
   /** The chats as this browser keeps them (the page's store). */
-  const stored = () => ev(`(() => { const s = JSON.parse(localStorage.getItem(${JSON.stringify(STORE)}) ?? 'null'); return s && { current: s.current, threads: s.threads.map((t) => ({ id: t.id, entries: t.entries.length, turns: t.entries.filter((e) => e.kind === 'turn').length, artifacts: t.artifacts.length })) }; })()`);
+  // (the next UI keeps them in IndexedDB, a record per chat (S3: agent-chat/thread-store.ts), read through the page's
+  //  test hook after its write under way; the classic page in its one localStorage key)
+  const shapeOf = `(s) => s && { current: s.current, threads: s.threads.map((t) => ({ id: t.id, entries: t.entries.length, turns: t.entries.filter((e) => e.kind === 'turn').length, artifacts: t.artifacts.length })) }`;
+  const stored = () => ev(`(async () => { const shape = ${shapeOf}; if (window.__sbChatStore) { await window.__sbChatStore.flush(); const r = await window.__sbChatStore.read(); return shape({ current: r.current, threads: r.threads }); } return shape(JSON.parse(localStorage.getItem(${JSON.stringify(STORE)}) ?? 'null')); })()`);
 
   // One pass per UI: the next (?ui=next) and the classic (the default). In each: a chat with the in-tab scripted agent
   // that opens a file in a tab beside it; a second chat; back to the first, its file still there; a reload, nothing lost.
@@ -115,7 +118,7 @@ try {
     // (a second chat)
     await ev(`(document.getElementById('new').click(), true)`);
     await until(`!document.querySelector('#artifacts [data-tab]') || !document.body.classList.contains('has-artifact')`, 5000);
-    await say("What can you do?", `document.querySelector('#stop').hidden && document.querySelectorAll('#threads [data-thread]').length >= 2 && (() => { const s = JSON.parse(localStorage.getItem(${JSON.stringify(STORE)}) ?? 'null'); const t = s?.threads.find((x) => x.id === s.current); return !!t && t.entries.some((e) => e.kind === 'turn'); })()`);
+    await say("What can you do?", `document.querySelector('#stop').hidden && document.querySelectorAll('#threads [data-thread]').length >= 2 && document.querySelectorAll('#log .turn').length >= 1`);
     const b = await stored();
     ok(`SM-${ui}-second-chat`, b.threads.length === 2 && b.current !== first.id, "a second chat, with its own reply", b);
     // (back to the first: its messages and its file are there)

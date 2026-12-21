@@ -1,0 +1,718 @@
+// Where the Agents page keeps its chats in this browser: one record per chat, in IndexedDB (no 5 MB cap: a long chat
+// with big tool outputs fits), written by every open tab of the page, and never written blind.
+//
+// Every tab holds its own copy of the chats in memory (the session's state). Before the old page wrote all of them as one
+// localStorage key, so the last tab to save won: a tab showing another chat, holding an older copy of a host chat, wrote
+// it over the copy of the tab the person typed in, and his messages were gone (William, Dec 20). Here:
+//   - each chat is its own record ({ id, rev, at, json }), and a tab writes only the chats its copy changed;
+//   - a write reads the record in the same transaction (IndexedDB serializes them across tabs): if another tab wrote it
+//     since this tab last read or wrote it (its `rev`), the two are merged (thread-merge.ts: every message and turn of
+//     both, each turn as far on as either has it), and the merge is what's written, and taken into this tab's memory;
+//   - deleting a chat writes a tombstone ({ id, rev, at, deleted: time }): a copy this tab had before that time is never
+//     written back, and another tab drops its copy when it sees it;
+//   - after a write, the other tabs are told (a BroadcastChannel): each merges what was written into its memory, and the
+//     page redraws what changed;
+//   - the old single key (a page before this one; one still open in another tab may write it again) is read whenever
+//     it's there, merged in, backed up once inside the database, and removed once the merge is written; with keepLegacy
+//     (the Agents page while its classic UI is still offered, ?ui=classic, which reads only that key) it's merged in and
+//     left as it is, never backed up again and never removed, so going back to the classic page loses nothing;
+//   - a tab that goes away with a write still waiting leaves it in a small localStorage journal of its own, merged in by
+//     the next page that loads;
+//   - a write that fails (storage full) is said by the page, and everything stays in memory, written at the next save.
+// A small index (the chats' ids, titles and pins, in order, and the chat shown last) is kept in localStorage, for the
+// order at load and for the notebook page's list of chats. Where IndexedDB won't open, the same records go into
+// localStorage, one key per chat (and the next page that opens IndexedDB moves them there).
+import { mergeSeq, mergeThread } from "./thread-merge";
+import type { Thread } from "./events";
+import type { Saved } from "./session";
+
+/** One chat's record: `json` its thread, or `deleted` the time it was deleted (a tombstone). */
+export interface Rec { id: string; rev: number; at: number; json?: string; deleted?: number }
+
+export interface Backend {
+  readonly kind: "idb" | "local" | "memory";
+  all(): Promise<Rec[]>;
+  get(ids: string[]): Promise<Map<string, Rec>>;
+  /** One transaction: the records of `ids` as stored now go to `fn`, which says what to put (and meta records). */
+  update(ids: string[], fn: (cur: Map<string, Rec>) => { put: Rec[]; meta?: { key: string; value: unknown }[] }): Promise<void>;
+  /** A meta record's value (undefined: none). */
+  meta(key: string): Promise<unknown>;
+  /** opened now, if it opens at its first use (lazyBackend): ready for a write at the page's leaving */
+  warm?(): void;
+}
+
+export interface Channel { post(m: unknown): void; listen(f: (m: unknown) => void): void }
+
+type KV = Pick<Storage, "getItem" | "setItem" | "removeItem" | "key" | "length">;
+
+export interface StoreEnv {
+  backend: Backend;
+  channel?: Channel | null;
+  /** localStorage: the old key, the journals, the index, records kept there while IndexedDB wouldn't open */
+  local?: KV | null;
+  /** sessionStorage: the chat this tab showed last (a reload of this tab shows it again) */
+  session?: KV | null;
+  now?: () => number;
+  /** whether the page is hidden: its writes and merges wait a little longer then */
+  hidden?: () => boolean;
+  /** Chats another tab changed, merged into this tab's memory: `ids` changed or added, `removed` deleted there. */
+  changed?(ids: string[], removed: string[]): void;
+  /** A write failed (storage full or unavailable): memory keeps it all, written at the next save. */
+  failed?(e: unknown): void;
+  /** this tab's id, for its journal */
+  tab?: string;
+  /** the records as read already (an early read the page made, if any), instead of the backend's first read */
+  initial?: Rec[];
+  /** the old single key is merged in but never removed or backed up (another page still reads it: see above) */
+  keepLegacy?: boolean;
+}
+
+export const LEGACY_KEY = "sagebrush-agents-preview-v1";
+export const INDEX_KEY = "sagebrush-agents-index-v1";
+export const JOURNAL_PREFIX = "sagebrush-agents-pending-v1:";
+export const LOCAL_PREFIX = "sagebrush-agents-thread-v1:";
+export const META_PREFIX = "sagebrush-agents-meta-v1:";
+export const CURRENT_KEY = "sagebrush-agents-current-v1";
+export const DB_NAME = "sagebrush-agents-chats";
+export const CHANNEL_NAME = "sagebrush-agents-chats-v1";
+
+const valid = (t: unknown): t is Thread => !!t && typeof t === "object" && typeof (t as Thread).id === "string" && Array.isArray((t as Thread).entries);
+const parse = (s: string | null | undefined): unknown => { if (!s) return null; try { return JSON.parse(s); } catch { return null; } };
+
+// ---- the backends
+
+/** IndexedDB: the records in "threads", the old key's backup in "meta". Rejects if it won't open in `ms`. */
+export function openIdb(name = DB_NAME, ms = 4000): Promise<Backend> {
+  return new Promise((res, rej) => {
+    let done = false;
+    const timer = setTimeout(() => { if (!done) { done = true; rej(new Error("IndexedDB didn't open")); } }, ms);
+    let r: IDBOpenDBRequest;
+    try { r = indexedDB.open(name, 1); } catch (e) { clearTimeout(timer); return rej(e); }
+    r.onupgradeneeded = () => {
+      const db = r.result;
+      if (!db.objectStoreNames.contains("threads")) db.createObjectStore("threads", { keyPath: "id" });
+      if (!db.objectStoreNames.contains("meta")) db.createObjectStore("meta", { keyPath: "key" });
+    };
+    r.onsuccess = () => {
+      const db = r.result;
+      if (done) { db.close(); return; }
+      done = true; clearTimeout(timer);
+      db.onversionchange = () => db.close();
+      res(idbBackend(db));
+    };
+    r.onerror = () => { if (!done) { done = true; clearTimeout(timer); rej(r.error ?? new Error("IndexedDB failed")); } };
+  });
+}
+
+function idbBackend(db: IDBDatabase): Backend {
+  const fail = (tx: IDBTransaction, rej: (e: unknown) => void) => { tx.onerror = () => rej(tx.error ?? new Error("write failed")); tx.onabort = () => rej(tx.error ?? new Error("write aborted")); };
+  return {
+    kind: "idb",
+    all: () => new Promise((res, rej) => {
+      const tx = db.transaction("threads", "readonly"), q = tx.objectStore("threads").getAll();
+      fail(tx, rej);
+      tx.oncomplete = () => res(q.result as Rec[]);
+    }),
+    get: (ids) => new Promise((res, rej) => {
+      const out = new Map<string, Rec>();
+      if (!ids.length) return res(out);
+      const tx = db.transaction("threads", "readonly"), st = tx.objectStore("threads");
+      fail(tx, rej);
+      for (const id of ids) { const q = st.get(id); q.onsuccess = () => { if (q.result) out.set(id, q.result as Rec); }; }
+      tx.oncomplete = () => res(out);
+    }),
+    meta: (key) => new Promise((res, rej) => {
+      const tx = db.transaction("meta", "readonly"), q = tx.objectStore("meta").get(key);
+      fail(tx, rej);
+      tx.oncomplete = () => res((q.result as { value?: unknown } | undefined)?.value);
+    }),
+    update: (ids, fn) => new Promise((res, rej) => {
+      const tx = db.transaction(["threads", "meta"], "readwrite"), st = tx.objectStore("threads");
+      fail(tx, rej);
+      tx.oncomplete = () => res();
+      const cur = new Map<string, Rec>(), want = [...new Set(ids)];
+      let left = want.length;
+      const go = () => {
+        let r: ReturnType<typeof fn>;
+        try { r = fn(cur); } catch (e) { rej(e); try { tx.abort(); } catch {} return; }
+        try {
+          for (const p of r.put) st.put(p);
+          for (const m of r.meta ?? []) tx.objectStore("meta").put({ key: m.key, value: m.value });
+        } catch (e) { rej(e); try { tx.abort(); } catch {} }
+      };
+      if (!left) return go();
+      for (const id of want) { const q = st.get(id); q.onsuccess = () => { if (q.result) cur.set(id, q.result as Rec); if (!--left) go(); }; }
+    }),
+  };
+}
+
+/** localStorage, one key per chat: where IndexedDB won't open (5 MB in all). */
+export function localBackend(ls: KV): Backend {
+  const read = (id: string) => { const v = parse(ls.getItem(LOCAL_PREFIX + id)) as Rec | null; return v && typeof v.id === "string" ? v : undefined; };
+  return {
+    kind: "local",
+    meta: async (key) => parse(ls.getItem(META_PREFIX + key)) ?? undefined,
+    all: async () => { const out: Rec[] = []; for (const k of localKeys(ls, LOCAL_PREFIX)) { const v = read(k.slice(LOCAL_PREFIX.length)); if (v) out.push(v); } return out; },
+    get: async (ids) => { const out = new Map<string, Rec>(); for (const id of ids) { const v = read(id); if (v) out.set(id, v); } return out; },
+    update: async (ids, fn) => {
+      const cur = new Map<string, Rec>();
+      for (const id of ids) { const v = read(id); if (v) cur.set(id, v); }
+      const { put, meta } = fn(cur);
+      // (all or nothing: a key refused puts back the ones written before it. Of the meta records, only a tab's mark:
+      //  the old key's backup would take the room the chats need)
+      const before: [string, string | null][] = [];
+      try {
+        for (const p of put) { const k = LOCAL_PREFIX + p.id; before.push([k, ls.getItem(k)]); ls.setItem(k, JSON.stringify(p)); }
+        for (const m of meta ?? []) if (m.key.startsWith("tab:")) { const k = META_PREFIX + m.key; before.push([k, ls.getItem(k)]); ls.setItem(k, JSON.stringify(m.value)); }
+      } catch (e) {
+        for (const [k, v] of before.reverse()) { try { if (v === null) ls.removeItem(k); else ls.setItem(k, v); } catch {} }
+        throw e;
+      }
+    },
+  };
+}
+
+/** In memory (the unit tests): shared by the "tabs" given it, as IndexedDB is; `limit`, a size past which a write fails. */
+export function memoryBackend(opts: { limit?: number } = {}): Backend & { recs: Map<string, Rec>; meta: ((key: string) => Promise<unknown>) & { map: Map<string, unknown> } } {
+  const recs = new Map<string, Rec>(), meta = new Map<string, unknown>();
+  const size = () => [...recs.values()].reduce((n, r) => n + (r.json?.length ?? 0), 0);
+  return {
+    kind: "memory", recs,
+    meta: Object.assign(async (key: string) => meta.get(key), { map: meta }),
+    all: async () => [...recs.values()].map((r) => ({ ...r })),
+    get: async (ids) => new Map(ids.filter((id) => recs.has(id)).map((id) => [id, { ...recs.get(id)! }])),
+    update: async (ids, fn) => {
+      await Promise.resolve();
+      const cur = new Map(ids.filter((id) => recs.has(id)).map((id) => [id, { ...recs.get(id)! }]));
+      const r = fn(cur), was = new Map(recs);
+      for (const p of r.put) recs.set(p.id, { ...p });
+      if (opts.limit !== undefined && size() > opts.limit) { recs.clear(); for (const [k, v] of was) recs.set(k, v); const e = new Error("quota"); e.name = "QuotaExceededError"; throw e; }
+      for (const m of r.meta ?? []) meta.set(m.key, m.value);
+    },
+  };
+}
+
+function localKeys(ls: KV, prefix: string): string[] {
+  const out: string[] = [];
+  try { for (let i = 0; i < ls.length; i++) { const k = ls.key(i); if (k?.startsWith(prefix)) out.push(k); } } catch {}
+  return out;
+}
+
+/** The page's channel to its other tabs, or null where there's none. */
+export function broadcastChannel(name = CHANNEL_NAME): Channel | null {
+  if (typeof BroadcastChannel === "undefined") return null;
+  const c = new BroadcastChannel(name);
+  return { post: (m) => { try { c.postMessage(m); } catch {} }, listen: (f) => { c.onmessage = (e) => f(e.data); } };
+}
+
+/** A tab's journal: what it hadn't written when it went away (`seq`: its write that would have; `rev`: each chat's record
+ *  as that tab last read or wrote it). */
+type Journal = { at: number; tab: string; seq: number; items: { born: number; rev: number; base?: Partial<Thread>; thread: Thread }[]; deleted: { id: string; at: number }[] };
+/** A chat's own fields, without its entries and tabs (a journal's base for them: the merge's three ways, small). */
+const fieldsOf = (t: Thread): Partial<Thread> => { const { entries: _e, artifacts: _a, ...rest } = t; return rest; };
+
+// ---- the store
+
+export class ChatStore {
+  /** the chats as kept, for the session's load(), or null: none */
+  loaded: Saved | null = null;
+  private state: Saved | null = null;
+  /** each chat as this tab last read or wrote it (its record's rev and json) */
+  private readonly base = new Map<string, { rev: number; json: string }>();
+  /** when this tab's copy of each chat began (loaded, made, or taken from another tab): a tombstone after it wins */
+  private readonly born = new Map<string, number>();
+  /** the chats in this tab's memory at its last write: one gone since was deleted here */
+  private present = new Set<string>();
+  /** tombstones seen, by id: their time */
+  private readonly dead = new Map<string, number>();
+  /** copies from elsewhere merged at load (the old key, journals, records left in localStorage): removed once written */
+  private extras: { legacy: string | null; keys: string[] } = { legacy: null, keys: [] };
+  private queue: Promise<unknown> = Promise.resolve();
+  private timer: ReturnType<typeof setTimeout> | 0 = 0;
+  private remoteTimer: ReturnType<typeof setTimeout> | 0 = 0;
+  private readonly remote = new Set<string>();
+  private readonly tab: string;
+  private journaled = false;
+  /** this tab's journal's number: its write that follows marks it done (meta "tab:<id>"), so a journal whose write
+   *  finished isn't merged again over what other tabs wrote since */
+  private seq = 0;
+  private indexWritten = "";
+  /** writes that failed since the last that worked */
+  failures = 0;
+
+  private constructor(private readonly env: StoreEnv) {
+    this.tab = env.tab ?? Math.random().toString(36).slice(2, 10);
+  }
+  private now() { return (this.env.now ?? Date.now)(); }
+  /** The page's own callbacks (the store opens before the page has them). */
+  handlers(h: Pick<StoreEnv, "hidden" | "changed" | "failed">) { Object.assign(this.env, h); }
+  get kind() { return this.env.backend.kind; }
+
+  /** The store at once, from records read already, if nothing else must be read first (no journal, whose tab's mark
+   *  is in the database): else null. */
+  static openNow(env: StoreEnv, recs: Rec[]): ChatStore | null {
+    if (env.local && localKeys(env.local, JOURNAL_PREFIX).length) return null;
+    const s = new ChatStore(env);
+    s.loadFrom(recs, new Map());
+    env.channel?.listen((m) => s.heard(m));
+    return s;
+  }
+
+  static async open(env: StoreEnv): Promise<ChatStore> {
+    const s = new ChatStore(env);
+    await s.load();
+    env.channel?.listen((m) => s.heard(m));
+    return s;
+  }
+
+  private async load() {
+    let recs: Rec[] = this.env.initial ?? [];
+    if (!this.env.initial) try { recs = await this.env.backend.all(); } catch {}
+    delete this.env.initial;
+    // (each journal's tab: whether its write finished after all)
+    const done = new Map<string, unknown>();
+    if (this.env.local) for (const k of localKeys(this.env.local, JOURNAL_PREFIX)) {
+      const j = parse(this.env.local.getItem(k)) as Journal | null;
+      if (j && typeof j.tab === "string") done.set(j.tab, await this.env.backend.meta("tab:" + j.tab).catch(() => undefined));
+    }
+    this.loadFrom(recs, done);
+  }
+
+  /** The chats from the records, and the copies from elsewhere merged in (`done`: each journal's tab's mark). */
+  private loadFrom(recs: Rec[], done: Map<string, unknown>) {
+    const { local } = this.env, now = this.now();
+    const threads = new Map<string, Thread>();
+    for (const r of recs) {
+      if (r.deleted !== undefined) { this.dead.set(r.id, r.deleted); continue; }
+      const t = parse(r.json);
+      if (!valid(t)) continue;
+      threads.set(r.id, t);
+      this.base.set(r.id, { rev: r.rev, json: r.json! });
+      this.born.set(r.id, now);
+    }
+    const revs = new Map(recs.map((r) => [r.id, r.rev]));
+    // (a copy from elsewhere: merged into the stored one, unless a tombstone after `born` says it was deleted. Where
+    //  the two differ and can't be ranked, the stored one's; but a journal's copy of a chat no other tab wrote since
+    //  (`rev`, the record it began from): its changes over that record, which is its base)
+    const take = (t: unknown, born: number, rev?: number, fields?: Partial<Thread>) => {
+      if (!valid(t)) return;
+      const d = this.dead.get(t.id);
+      if (d !== undefined && d >= born) return;
+      const had = threads.get(t.id);
+      // (its base: the stored copy, if no other tab wrote since; else the journal's tab's own copy's fields as it had
+      //  them, so what it changed (a rename just before it left) is kept, and what it didn't is the stored copy's)
+      const base = rev !== undefined && revs.get(t.id) === rev ? had : fields ? ({ ...fields, entries: [], artifacts: [] } as unknown as Thread) : undefined;
+      threads.set(t.id, had ? mergeThread(base, t, had) : t);
+      if (!this.born.has(t.id)) this.born.set(t.id, Math.max(born, d === undefined ? 0 : d + 1));
+    };
+    type Legacy = { threads?: unknown[]; current?: unknown };
+    let legacy: Legacy | null = null;
+    if (local) {
+      // (the old single key: a page before this one wrote it, maybe one still open)
+      const raw = (() => { try { return local.getItem(LEGACY_KEY); } catch { return null; } })();
+      const v = parse(raw) as Legacy | null;
+      if (raw !== null) this.extras.legacy = raw;
+      if (v && Array.isArray(v.threads)) { legacy = v; for (const t of v.threads) take(t, 0); }
+      // (journals: tabs that went away with a write still waiting)
+      for (const k of localKeys(local, JOURNAL_PREFIX)) {
+        const j = parse(local.getItem(k)) as Journal | null;
+        this.extras.keys.push(k);
+        if (!j || !Array.isArray(j.items)) continue;
+        // (its write finished after all: nothing in it that isn't stored)
+        const mark = done.get(j.tab);
+        if (typeof mark === "number" && mark >= j.seq) continue;
+        for (const d of Array.isArray(j.deleted) ? j.deleted : []) {
+          if (typeof d?.id !== "string" || typeof d.at !== "number") continue;
+          if ((this.dead.get(d.id) ?? -1) < d.at) this.dead.set(d.id, d.at);
+          threads.delete(d.id);
+          // (a tombstone not written yet: written with the next write)
+          this.present.add(d.id);
+        }
+        for (const it of j.items) take(it?.thread, typeof it?.born === "number" ? it.born : 0, typeof it?.rev === "number" ? it.rev : -1, it?.base && typeof it.base === "object" ? it.base : undefined);
+      }
+      // (records kept in localStorage while IndexedDB wouldn't open)
+      if (this.env.backend.kind !== "local") for (const k of localKeys(local, LOCAL_PREFIX)) {
+        const r = parse(local.getItem(k)) as Rec | null;
+        this.extras.keys.push(k);
+        if (!r || typeof r.id !== "string") continue;
+        if (r.deleted !== undefined) { if ((this.dead.get(r.id) ?? -1) < r.deleted) { this.dead.set(r.id, r.deleted); threads.delete(r.id); this.present.add(r.id); } continue; }
+        take(parse(r.json), 0);
+      }
+    }
+    const index = this.readIndex();
+    const order = [...(index?.threads.map((x) => x.id) ?? []), ...((legacy?.threads ?? []) as Thread[]).map((t) => t?.id), ...threads.keys()];
+    const list: Thread[] = [], seen = new Set<string>();
+    for (const id of order) { const t = typeof id === "string" ? threads.get(id) : undefined; if (t && !seen.has(id)) { seen.add(id); list.push(t); } }
+    for (const t of list) this.present.add(t.id);
+    const mine = (() => { try { return this.env.session?.getItem(CURRENT_KEY) ?? null; } catch { return null; } })();
+    const current = [mine, index?.current, legacy?.current].find((c) => typeof c === "string" && threads.has(c)) as string | undefined;
+    this.loaded = list.length ? { threads: list, current: current ?? list[list.length - 1].id } : null;
+  }
+
+  private readIndex(): { threads: { id: string; title: string; pinned?: boolean }[]; current?: string } | null {
+    const v = parse((() => { try { return this.env.local?.getItem(INDEX_KEY); } catch { return null; } })()) as { threads?: unknown; current?: unknown } | null;
+    if (!v || !Array.isArray(v.threads)) return null;
+    return { threads: v.threads.filter((x): x is { id: string; title: string; pinned?: boolean } => !!x && typeof (x as { id?: unknown }).id === "string"), current: typeof v.current === "string" ? v.current : undefined };
+  }
+
+  /** The chats the session keeps (its state, the object it changes): written from now on as they change. Copies taken
+   *  from elsewhere at load are written now. */
+  attach(state: Saved) {
+    this.state = state;
+    if (this.extras.legacy !== null || this.extras.keys.length || [...this.present].some((id) => !state.threads.some((t) => t.id === id))) this.later(0);
+  }
+
+  /** The session saved (after any change): written in a moment (the copies that changed, merged with the store's). */
+  save(s: Saved) {
+    this.state = s;
+    // (its connection open from the first save: a write started as the page is left then has no open to wait for)
+    this.env.backend.warm?.();
+    this.later(this.env.hidden?.() ? 2000 : 300);
+  }
+
+  private later(ms: number) {
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = setTimeout(() => { this.timer = 0; void this.flush(); }, ms);
+  }
+
+  /** Writes what changed now (after any write or merge under way). */
+  flush(): Promise<void> {
+    if (this.timer) { clearTimeout(this.timer); this.timer = 0; }
+    const p = this.queue.then(() => this.write());
+    this.queue = p.catch(() => {});
+    return p;
+  }
+
+  /** The ids this tab knows to be stored (read or written by it), and those the index lists. */
+  storedIds(): Set<string> {
+    const s = new Set(this.base.keys());
+    for (const t of this.readIndex()?.threads ?? []) if (!this.dead.has(t.id)) s.add(t.id);
+    return s;
+  }
+
+  /** What's waiting: the chats whose copy here differs from what this tab last wrote or read, and those deleted here. */
+  private pending(s: Saved) {
+    const snaps = new Map<string, string>(), now = this.now();
+    for (const t of s.threads) {
+      if (!this.born.has(t.id)) this.born.set(t.id, now);
+      const j = JSON.stringify(t);
+      if (this.base.get(t.id)?.json !== j) snaps.set(t.id, j);
+    }
+    const ids = new Set(s.threads.map((t) => t.id));
+    const gone = [...this.present].filter((id) => !ids.has(id));
+    return { snaps, gone, ids };
+  }
+
+  private async write() {
+    this.writing++;
+    try { await this.writeNow(); } finally { this.writing--; }
+  }
+  private writing = 0;
+
+  private async writeNow() {
+    const s = this.state;
+    if (!s) return;
+    const { snaps, gone, ids } = this.pending(s);
+    this.writeIndex(s);
+    const extras = this.extras.legacy !== null || this.extras.keys.length > 0;
+    if (!snaps.size && !gone.length && !extras) return;
+    const now = this.now();
+    const out = new Map<string, { rec?: Rec; drop?: number }>();
+    const legacy = this.extras.legacy;
+    // (one transaction: each chat read and written in it, merged if another tab wrote it meanwhile)
+    const commit = (snapIds: string[], goneIds: string[], backup: boolean) => this.env.backend.update([...snapIds, ...goneIds], (cur) => {
+      const put: Rec[] = [], res = new Map<string, { rec?: Rec; drop?: number }>();
+      for (const id of snapIds) {
+        const j = snaps.get(id)!, c = cur.get(id), b = this.base.get(id);
+        // (deleted in another tab after this copy began: never written back)
+        if (c?.deleted !== undefined && (this.born.get(id) ?? now) <= c.deleted) { res.set(id, { drop: c.deleted }); continue; }
+        let json = j;
+        // (another tab wrote it since this one last read or wrote it: the two merged)
+        if (c && c.deleted === undefined && c.rev !== b?.rev) {
+          const theirs = parse(c.json);
+          if (valid(theirs)) json = JSON.stringify(mergeThread(b ? (JSON.parse(b.json) as Thread) : undefined, JSON.parse(j) as Thread, theirs));
+          // (nothing here the stored copy lacks: nothing written, this tab's copy is the stored one)
+          if (json === c.json) { res.set(id, { rec: c }); continue; }
+        }
+        const rec: Rec = { id, rev: (c?.rev ?? 0) + 1, at: now, json };
+        put.push(rec);
+        res.set(id, { rec });
+      }
+      for (const id of goneIds) {
+        const rec: Rec = { id, rev: (cur.get(id)?.rev ?? 0) + 1, at: now, deleted: now };
+        put.push(rec);
+        res.set(id, { rec });
+      }
+      // (once committed, these are what was written; a transaction that fails leaves `out` as it was)
+      pendingOut = res;
+      // (the old key's backup, once; and this tab's journal marked done, if it left one)
+      return { put, meta: [...(backup && legacy !== null && !this.env.keepLegacy ? [{ key: `legacy-${now}`, value: legacy }] : []), ...(backup && this.journaled ? [{ key: "tab:" + this.tab, value: this.seq }] : [])] };
+    });
+    let pendingOut = new Map<string, { rec?: Rec; drop?: number }>();
+    let failed: unknown = null;
+    try {
+      await commit([...snaps.keys()], gone, true);
+      for (const [k, v] of pendingOut) out.set(k, v);
+    } catch (e) {
+      failed = e;
+      // (too much at once, or one chat too big for what's left: each on its own, so the others are kept)
+      if (snaps.size + gone.length > 1) {
+        for (const id of [...gone, ...snaps.keys()]) {
+          try {
+            await commit(snaps.has(id) ? [id] : [], snaps.has(id) ? [] : [id], false);
+            for (const [k, v] of pendingOut) out.set(k, v);
+          } catch {}
+        }
+      }
+    }
+    if (failed !== null) {
+      // (memory keeps it all: what wasn't written is written at the next save that fits)
+      this.failures++;
+      this.env.failed?.(failed);
+    } else this.failures = 0;
+    // (all written: the old key, the journals, the localStorage records merged at load are no longer needed)
+    if (failed === null && this.env.local) {
+      try { if (!this.env.keepLegacy && this.extras.legacy !== null && this.env.local.getItem(LEGACY_KEY) === this.extras.legacy) this.env.local.removeItem(LEGACY_KEY); } catch {}
+      for (const k of this.extras.keys) { try { this.env.local.removeItem(k); } catch {} }
+      if (this.journaled) { try { this.env.local.removeItem(JOURNAL_PREFIX + this.tab); } catch {} this.journaled = false; }
+    }
+    if (failed === null) this.extras = { legacy: null, keys: [] };
+    const changed: string[] = [], removed: string[] = [];
+    // (deleted here and not written yet: still to be)
+    const present = new Set([...ids, ...gone.filter((id) => !out.has(id))]);
+    for (const [id, r] of out) {
+      if (r.drop !== undefined) {
+        this.dead.set(id, r.drop);
+        if (this.drop(id)) removed.push(id);
+        present.delete(id);
+        continue;
+      }
+      const rec = r.rec!;
+      if (rec.deleted !== undefined) { this.base.delete(id); this.dead.set(id, rec.deleted); continue; }
+      const snap = snaps.get(id)!;
+      this.base.set(id, { rev: rec.rev, json: rec.json! });
+      // (the merge brought something from another tab: into memory too)
+      if (rec.json !== snap && this.absorb(id, snap, JSON.parse(rec.json!) as Thread)) changed.push(id);
+    }
+    this.present = present;
+    if (out.size) this.env.channel?.post({ chats: [...out.keys()], from: this.tab });
+    if (changed.length || removed.length) {
+      this.writeIndex(s);
+      this.env.changed?.(changed, removed);
+    }
+  }
+
+  /** Another tab's copy (`theirs`), merged into this tab's memory against `base` (this tab's copy as last synced).
+   *  `older`: where the two differ and can't be ranked, this tab's (the old key's copy, from a page before this one). */
+  private absorb(id: string, base: string | undefined, theirs: Thread, older = false): boolean {
+    const s = this.state!;
+    const t = s.threads.find((x) => x.id === id);
+    if (!t) {
+      s.threads.push(theirs);
+      this.present.add(id);
+      if (!this.born.has(id)) this.born.set(id, this.now());
+      return true;
+    }
+    const merged = older ? mergeThread(undefined, theirs, t) : mergeThread(base ? (JSON.parse(base) as Thread) : undefined, t, theirs);
+    // (in place: the page holds this object; every key again, in the merge's order, so its JSON is the merge's)
+    const T = t as unknown as Record<string, unknown>;
+    for (const k of Object.keys(T)) delete T[k];
+    Object.assign(T, merged);
+    return true;
+  }
+
+  /** A chat deleted in another tab: out of memory here. */
+  private drop(id: string): boolean {
+    const s = this.state!;
+    this.base.delete(id);
+    this.present.delete(id);
+    this.born.delete(id);
+    const i = s.threads.findIndex((t) => t.id === id);
+    if (i < 0) return false;
+    s.threads.splice(i, 1);
+    return true;
+  }
+
+  private heard(m: unknown) {
+    const q = m as { chats?: unknown; from?: unknown } | null;
+    if (!q || !Array.isArray(q.chats) || q.from === this.tab) return;
+    for (const id of q.chats) if (typeof id === "string") this.remote.add(id);
+    if (!this.remoteTimer) this.remoteTimer = setTimeout(() => { this.remoteTimer = 0; void this.takeRemote(); }, this.env.hidden?.() ? 1500 : 30);
+  }
+
+  /** The chats another tab wrote, now (the page shown again: what was heard while hidden). */
+  takeRemote(): Promise<void> {
+    if (this.remoteTimer) { clearTimeout(this.remoteTimer); this.remoteTimer = 0; }
+    const p = this.queue.then(() => this.readRemote());
+    this.queue = p.catch(() => {});
+    return p;
+  }
+
+  private async readRemote() {
+    const s = this.state;
+    if (!s || !this.remote.size) return;
+    const ids = [...this.remote];
+    this.remote.clear();
+    let cur: Map<string, Rec>;
+    try { cur = await this.env.backend.get(ids); } catch { return; }
+    const changed: string[] = [], removed: string[] = [];
+    let differ = false;
+    for (const id of ids) {
+      const c = cur.get(id);
+      if (!c) continue;
+      const b = this.base.get(id);
+      if (b && b.rev === c.rev) continue;
+      const here = s.threads.some((t) => t.id === id);
+      if (c.deleted !== undefined) {
+        this.dead.set(id, c.deleted);
+        if (!here || (this.born.get(id) ?? Infinity) <= c.deleted) { if (this.drop(id)) removed.push(id); }
+        else this.base.delete(id);
+        continue;
+      }
+      // (deleted here, its tombstone not written yet: not taken back)
+      if (!here && this.present.has(id)) continue;
+      const theirs = parse(c.json);
+      if (!valid(theirs)) continue;
+      this.absorb(id, b?.json, theirs);
+      this.base.set(id, { rev: c.rev, json: c.json! });
+      changed.push(id);
+      // (this tab had something the stored copy lacks: written back with the next write)
+      const t = s.threads.find((x) => x.id === id);
+      if (t && JSON.stringify(t) !== c.json) differ = true;
+    }
+    if (changed.length || removed.length) this.env.changed?.(changed, removed);
+    if (differ) this.later(this.env.hidden?.() ? 2000 : 300);
+  }
+
+  /** The old single key, written again by a page from before this one still open in another tab: merged in (never over
+   *  a chat deleted here), and removed once written. */
+  takeLegacy(raw: string): Promise<void> {
+    const p = this.queue.then(() => {
+      const s = this.state, v = parse(raw) as { threads?: unknown[] } | null;
+      if (!s || !v || !Array.isArray(v.threads)) return;
+      const changed: string[] = [];
+      for (const t of v.threads) {
+        if (!valid(t) || this.dead.has(t.id)) continue;
+        const here = s.threads.some((x) => x.id === t.id);
+        if (!here && this.present.has(t.id)) continue;
+        if (!here) this.born.set(t.id, 0);
+        this.absorb(t.id, undefined, t, true);
+        changed.push(t.id);
+      }
+      this.extras.legacy = raw;
+      if (changed.length) this.env.changed?.(changed, []);
+      this.later(0);
+    });
+    this.queue = p.catch(() => {});
+    return p;
+  }
+
+  /** The page goes away: what's waiting is put in this tab's journal at once (localStorage, which can't wait), and
+   *  written; the next page that loads merges the journal in, if the write didn't finish. */
+  pagehide() {
+    const s = this.state, local = this.env.local;
+    // (only a write asked for and not done: a tab left idle writes nothing, and a first visit's untouched chat isn't
+    //  stored, as before)
+    if (!s || (!this.timer && !this.writing)) return;
+    const { snaps, gone } = this.pending(s);
+    if (!snaps.size && !gone.length) return;
+    if (local) {
+      const now = this.now();
+      this.seq++;
+      const j: Journal = { at: now, tab: this.tab, seq: this.seq, items: s.threads.filter((t) => snaps.has(t.id)).map((t) => { const b = this.base.get(t.id); return { born: this.born.get(t.id) ?? now, rev: b?.rev ?? 0, ...(b ? { base: fieldsOf(JSON.parse(b.json) as Thread) } : {}), thread: t }; }), deleted: gone.map((id) => ({ id, at: now })) };
+      try { local.setItem(JOURNAL_PREFIX + this.tab, JSON.stringify(j)); this.journaled = true; } catch {}
+    }
+    void this.flush();
+  }
+
+  /** The localStorage index (ids, titles, pins, in order, and the chat shown), merged with another tab's, and this
+   *  tab's chat shown in sessionStorage. */
+  private writeIndex(s: Saved) {
+    try { this.env.session?.setItem(CURRENT_KEY, s.current); } catch {}
+    const local = this.env.local;
+    if (!local) return;
+    const ids = new Set(s.threads.map((t) => t.id));
+    const mine = s.threads.map((t) => ({ id: t.id, title: t.title, ...(t.pinned ? { pinned: true } : {}) }));
+    const theirs = (this.readIndex()?.threads ?? []).filter((x) => !this.dead.has(x.id) && !(this.present.has(x.id) && !ids.has(x.id)));
+    const v = JSON.stringify({ threads: mergeSeq(mine, theirs, (x) => x.id), current: s.current });
+    if (v === this.indexWritten) return;
+    try { local.setItem(INDEX_KEY, v); this.indexWritten = v; } catch {}
+  }
+
+  /** The chats as stored (tests): the live ones in the index's order, the deleted ids. */
+  async read(): Promise<{ threads: Thread[]; deleted: string[]; current: string | null; kind: string }> {
+    // (after the write under way, if any)
+    await this.queue;
+    const recs = await this.env.backend.all();
+    const live = recs.filter((r) => r.deleted === undefined).map((r) => parse(r.json)).filter(valid);
+    const order = (this.readIndex()?.threads ?? []).map((x) => x.id);
+    live.sort((a, b) => { const i = order.indexOf(a.id), j = order.indexOf(b.id); return (i < 0 ? 1e9 : i) - (j < 0 ? 1e9 : j); });
+    return { threads: live, deleted: recs.filter((r) => r.deleted !== undefined).map((r) => r.id), current: this.readIndex()?.current ?? null, kind: this.kind };
+  }
+
+  /** Records written as given, over what's stored, merging nothing (tests: a copy kept by an older page). */
+  async overwrite(threads: Thread[]): Promise<void> {
+    await this.env.backend.update(threads.map((t) => t.id), (cur) => ({ put: threads.map((t) => ({ id: t.id, rev: (cur.get(t.id)?.rev ?? 0) + 1, at: this.now(), json: JSON.stringify(t) })) }));
+  }
+}
+
+/** A backend opened at its first use (the chats read already: nothing needs it until the first write or merge, so
+ *  the page's start isn't shared with its open); each call waits for it (IndexedDB, as the early read found it; else
+ *  what it falls back to). */
+function lazyBackend(open: () => Promise<Backend>): Backend {
+  let kind: Backend["kind"] = "idb", p: Promise<Backend> | null = null;
+  const b = () => (p ??= open().then((x) => { kind = x.kind; return x; }));
+  return {
+    get kind() { return kind; },
+    all: async () => (await b()).all(),
+    get: async (ids) => (await b()).get(ids),
+    update: async (ids, fn) => (await b()).update(ids, fn),
+    meta: async (key) => (await b()).meta(key),
+    warm: () => { void b().catch(() => {}); },
+  };
+}
+
+let opening: Promise<Backend> | null = null, made: ChatStore | null = null;
+const storages = () => {
+  let local: KV | null = null, session: KV | null = null;
+  try { local = localStorage; } catch {}
+  try { session = sessionStorage; } catch {}
+  return { local, session };
+};
+/** The page's database opened (once): IndexedDB, else localStorage. */
+export function startChatStore(): Promise<Backend> {
+  return (opening ??= (async (): Promise<Backend> => {
+    try { if (typeof indexedDB !== "undefined") return await openIdb(); } catch {}
+    const { local } = storages();
+    return local ? localBackend(local) : memoryBackend();
+  })());
+}
+const made1 = (s: ChatStore) => {
+  made = s;
+  // (a page from before this one, open in another tab, wrote the old key again)
+  if (typeof addEventListener === "function") addEventListener("storage", (e) => { if (e.key === LEGACY_KEY && e.newValue) void s.takeLegacy(e.newValue); });
+  return s;
+};
+
+/** The page's store at once, when the chats were read already (window.__sbChatsEarlyValue: an early read the page made
+ *  as its HTML was parsed, if any) and nothing else must be read first: the page's start never waits for them. Else null. */
+export function chatStoreNow(opts: Pick<StoreEnv, "keepLegacy"> = {}): ChatStore | null {
+  if (made) return made;
+  const recs = (globalThis as { __sbChatsEarlyValue?: unknown }).__sbChatsEarlyValue;
+  if (!Array.isArray(recs)) return null;
+  const s = ChatStore.openNow({ backend: lazyBackend(startChatStore), channel: broadcastChannel(), ...storages(), ...opts }, recs as Rec[]);
+  return s ? made1(s) : null;
+}
+
+/** The page's store, once read: from an early read if the page made one (window.__sbChatsEarly), else from the database. */
+export async function openChatStore(opts: Pick<StoreEnv, "keepLegacy"> = {}): Promise<ChatStore> {
+  if (made) return made;
+  // (the chats read as the page's HTML was parsed: the store starts from them, its own connection still opening,
+  //  used from its first write; else read here once it's open)
+  const early = (globalThis as { __sbChatsEarly?: Promise<Rec[] | null> }).__sbChatsEarly;
+  const initial = early ? await early.catch(() => null) : null;
+  if (made) return made;
+  const backend = Array.isArray(initial) ? lazyBackend(startChatStore) : await startChatStore();
+  const s = await ChatStore.open({ backend, channel: broadcastChannel(), ...storages(), ...opts, ...(Array.isArray(initial) ? { initial } : {}) });
+  return made ?? made1(s);
+}

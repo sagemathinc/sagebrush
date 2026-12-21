@@ -7,6 +7,8 @@ import { toast } from "./dom";
 import { renderAll, renderComposer, schedule } from "./render";
 import { speed } from "./send";
 import { LINUX_PROTO, STORE, agentCellsByPath, linuxClaude, linuxOf, pairing, setOpenArtifact, workspace } from "./state";
+import { uiNext } from "./ui-flag";
+import { chatStoreNow, openChatStore, type ChatStore } from "../../workspace/agent-chat/thread-store";
 
 // ---------------------------------------------------------------------------
 // The conversation (agent-chat/session.ts): its threads, the queue, the paired agent's turns and cards; this page's
@@ -15,12 +17,28 @@ import { LINUX_PROTO, STORE, agentCellsByPath, linuxClaude, linuxOf, pairing, se
 let storeFullSaid = 0;
 let saveTimer = 0;
 export let storeWaiting = false;
+
+// The next UI (?ui=next): the chats kept in this browser's IndexedDB, one record per chat (no 5 MB cap), each write
+// merged with what another tab wrote, never over it, the other tabs told and merging it in (agent-chat/thread-store.ts).
+// Read before the session starts, so it starts from them. keepLegacy: the classic page (?ui=classic) reads only the old
+// single key, so it's merged in and left as it is, and going back to the classic page loses nothing (it doesn't see the
+// next UI's newer chats until the next UI is on again; they're kept in the store).
+export const chatStore: ChatStore | null = uiNext() ? chatStoreNow({ keepLegacy: true }) ?? (await openChatStore({ keepLegacy: true }).catch(() => null)) : null;
+/** A chat another tab changed or deleted, merged into this tab's memory: the page draws what changed. */
+function chatsChanged(ids: string[], removed: string[]) {
+  if (!state.threads.length) { session.newThread(); setOpenArtifact(null); renderAll(); return; }
+  if (!state.threads.some((t) => t.id === state.current)) { state.current = state.threads.at(-1)!.id; setOpenArtifact(null); session.save(); renderAll(); return; }
+  if (ids.includes(state.current) || removed.length) renderAll();
+  else schedule();
+}
 // The paired agent's name, as it says (Claude, Codex, ...): the demo is Claude.
 // (the /linux/ prototype's agent in browser names itself: "Message Codex…", "Stop Codex")
 export const agentName = () => (pairing && pairing.state !== "closed" && pairing.hello?.agent.name?.trim().slice(0, 40)) || (LINUX_PROTO ? (linuxOf(current().id) ? (linuxOf(current().id)!.short === "Codex" ? "Codex" : "Claude") : "Claude or Codex") : "Claude");
 
 export const session = new ChatSession({
   load() {
+    // (the next UI: the chats as the store has them, null for none)
+    if (chatStore) return chatStore.loaded;
     try {
       return JSON.parse(localStorage.getItem(STORE) ?? "");
     } catch {
@@ -28,6 +46,8 @@ export const session = new ChatSession({
     }
   },
   store(s) {
+    // (the next UI: written a moment after the change, merged with what another tab wrote)
+    if (chatStore) return chatStore.save(s);
     clearTimeout(saveTimer);
     storeWaiting = true;
     saveTimer = window.setTimeout(() => {
@@ -78,6 +98,20 @@ export const session = new ChatSession({
   },
 });
 export const state = session.state;
+if (chatStore) {
+  chatStore.handlers({
+    hidden: () => document.hidden,
+    changed: (ids, removed) => chatsChanged(ids, removed),
+    failed: () => {
+      if (Date.now() - storeFullSaid > 60_000) { storeFullSaid = Date.now(); toast("Your chats couldn't be saved: this browser's storage for them is full. Delete a chat you don't need.", 8000); }
+    },
+  });
+  chatStore.attach(state);
+  // (tests: the chats as stored, after the write under way, and the store's kind)
+  (window as unknown as { __sbChatStore: unknown }).__sbChatStore = { read: () => chatStore.read(), flush: () => chatStore.flush(), kind: () => chatStore.kind };
+  // (the page shown again: what another tab wrote while it was hidden, merged in now)
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) void chatStore.takeRemote(); });
+}
 export const save = () => session.save();
 export const live = () => session.live();
 export const isRunning = (thread: Thread) => session.isRunning(thread);

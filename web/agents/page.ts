@@ -69,7 +69,7 @@ import { offerLinuxClaude } from "./page/linux";
 import { artifactBrowser, lastOpen, mayLeaveThread, renderArtifacts } from "./page/pane";
 import { copyText, fileLinks, md, renderAll, renderComposer, scrollToEnd, typeset } from "./page/render";
 import { submit } from "./page/send";
-import { agentName, current, interrupt, isRunning, live, save, session, state, storeWaiting } from "./page/session";
+import { agentName, chatStore, current, interrupt, isRunning, live, save, session, state, storeWaiting } from "./page/session";
 import { mountSideFiles, mountSideSplit, mountSideToggle, newFromFiles, toFiles } from "./page/side";
 import { mountSideAccount } from "./page/account";
 import { watchSidebarPress } from "./page/sidebar";
@@ -87,7 +87,9 @@ declare const __SB_LATEX__: boolean | undefined;
 //  a tab left idle never writes its chats over another tab's newer ones)
 addEventListener("pagehide", () => {
   flushDrafts();
-  if (storeWaiting) {
+  // (the next UI's store: what's waiting goes into this tab's journal at once, and is written; the next page merges it)
+  if (chatStore) chatStore.pagehide();
+  else if (storeWaiting) {
     try {
       localStorage.setItem(STORE, JSON.stringify(state));
     } catch {}
