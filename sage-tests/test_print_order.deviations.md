@@ -1,5 +1,5 @@
 # test_print_order: recorded deviations from Sage 10.9
-test_print_order.out is Sage 10.9's output (counted-4 on VM2, raw.out sha256 144a28953c90…), except for lines 122-124, which are ours. Grader accepted counted-4 (9e0193d8) and ruled this deviation set (ecdad2f0). S127 and S146 were observation lines in the probe; here they are ordinary lines, and ours equal Sage's. Sage's three lines, verbatim from raw.out:
+test_print_order.out is Sage 10.9's output (counted-4 on VM2, raw.out sha256 144a28953c90…), except for lines 122-124, which are ours. The test review accepted counted-4 (9e0193d8) and ruled this deviation set (ecdad2f0). S127 and S146 were observation lines in the probe; here they are ordinary lines, and ours equal Sage's. Sage's three lines, verbatim from raw.out:
 
 ```
 S122 1/2*(x + 1)*y || \frac{1}{2} \, {\left(x + 1\right)} y

@@ -16,21 +16,26 @@ import { spawn, type ChildProcess } from "child_process";
 import { pathToFileURL } from "url";
 import katex from "katex";
 import { Engine, installPythontex } from "../web/latex/engine/pipeline.mjs";
-import { setKatex, installBeamer } from "../web/latex/engine/render.mjs";
+import { setKatex, installBeamer, installFigures } from "../web/latex/engine/render.mjs";
 import * as beamerCode from "../web/latex/engine/beamer.mjs";
+import * as figuresCode from "../web/latex/engine/figures.mjs";
 import * as pythontexCode from "../web/latex/engine/pythontex.mjs";
 import { itemKey, MAX_RESULT, WRAPPER_VERSION, depsOf, safeRel, DEPS_MAX, DEPS_BYTES, staleOfSync, readComplete, BLOCKED } from "../web/latex/engine/sagetex.mjs";
 import { PAGE_CSS } from "../web/latex/style";
 import { imageCandidates, graphicsPathOf, notFoundWhy, sniffImage, admitImageBytes, IMAGE_EXTS } from "../web/latex/images";
-import { engineInputs, admitInput, citesDiffer, citesWanted, INPUT_BOUNDS, type Known } from "../web/latex/inputs";
+import { engineInputs, admitInput, includedCount, citesDiffer, citesWanted, INPUT_BOUNDS, type Known } from "../web/latex/inputs";
 import { bblFor } from "../web/latex/bib";
 import { checkResult, checkText, lineOf, type CheckResult, type ImageReport } from "../web/latex/check";
+import { classify } from "../web/latex/engine/classify.mjs";
+import * as TEX_NAMES from "../web/latex/tex-names";
 import { applyStep } from "../web/latex/overlay";
 import { splitChunk, tooLargeProblem } from "../web/latex/split";
 
 setKatex(katex.renderToString, (katex as any).__renderToHTMLTree);
 // (beamer's code: in the browser a chunk the worker fetches when a document needs it; here, always)
+// (and TikZ's drawing, engine/figures.mjs: the same, a chunk in the browser, here always)
 installBeamer(beamerCode);
+installFigures(figuresCode);
 installPythontex(pythontexCode);
 
 /** The largest .tex read (the editor's own bound on a document is far below it). */
@@ -168,7 +173,7 @@ export function renderTex(file: string, text: string): { result: CheckResult; ht
   //  workspace and as TeX would: the file's folder, then \graphicspath's, imageCandidates. The workspace is the folder
   //  the command runs in (its real path): its top is "/", so no name, relative, \graphicspath's or with a leading "/",
   //  reaches outside it, and a file that is a link (or in a linked folder) is read only if its real path is inside
-  //  too (astra L2-BOUND-1, -2); a .tex outside that folder has no images)
+  //  too (the correctness review L2-BOUND-1, -2); a .tex outside that folder has no images)
   const images: Record<string, string | { why: string }> = {};
   const imgReport: ImageReport[] = [];
   const root = realpathSync(process.cwd());
@@ -200,7 +205,7 @@ export function renderTex(file: string, text: string): { result: CheckResult; ht
       else if (!inRoot(real)) k = { why: "a link to outside the folder the command runs in" };
       else if (!statSync(real).isFile()) k = { absent: true };
       else if (statSync(real).size > INPUT_BOUNDS.perFile) k = { why: "too large" };
-      else { const b = readFileSync(real); k = admitInput(new Uint8Array(b.buffer, b.byteOffset, b.byteLength), inputBytes, [...known.values()].filter((x) => "text" in x).length); if ("text" in k) inputBytes += b.length; }
+      else { const b = readFileSync(real); k = admitInput(new Uint8Array(b.buffer, b.byteOffset, b.byteLength), inputBytes, includedCount(known), undefined, w); if ("text" in k) inputBytes += b.length; }
       known.set(w, k);
     }
   }
@@ -254,7 +259,9 @@ export function renderTex(file: string, text: string): { result: CheckResult; ht
   const pieces = (r.chunks as string[]).map((c, g) => splitChunk(c, (why, size) => tooLarge.push(tooLargeProblem(why, size, r.chunkPos?.[g]))).join(""));
   // (results not used, a helper they imported having changed since: said, the items shown as not run)
   const stale = saved.stale === null ? [] : [{ kind: "stale", name: saved.stale, at: -1 }];
-  const result = checkResult(file, text, { outcome: String(r.stats.outcome), beamer: !!r.beamer, problems: r.problems.concat(tooLarge, stale), frames: r.frames,
+  // (packages and commands made exact with TeX Live's and LaTeX's names, as the editor's worker does: classify.mjs)
+  const problems = classify(r.problems, TEX_NAMES);
+  const result = checkResult(file, text, { outcome: String(r.stats.outcome), beamer: !!r.beamer, problems: problems.concat(tooLarge, stale), frames: r.frames,
     sage: (r.sageItems as any[]).map((it, k) => ({ mode: String(it.mode), err: it.err ?? null, at: typeof it.at === "number" ? it.at : -1, ...(states[k] ? { s: states[k].s, msg: states[k].msg } : {}) })) }, imgReport, doc ?? undefined);
   return { result, html: pageHtml(basename(file), pieces.join("\n"), !!r.beamer) };
 }
@@ -268,7 +275,7 @@ const RESULTS_MAX = 32 * 2 ** 20, SVG_MAX = 2 * 2 ** 20, MSG_MAX = 4000;
 type State = { key: string; s: "ok" | "error" | "blocked"; latex?: string; src?: string; msg?: string };
 
 const sha256 = (b: Uint8Array) => createHash("sha256").update(b).digest("hex");
-/** The .tex's folder's reader of recorded files (astra's DEP-READ-1, the editor's rule too: sagetex.mjs staleOf):
+/** The .tex's folder's reader of recorded files (the correctness review's DEP-READ-1, the editor's rule too: sagetex.mjs staleOf):
  * `rel` resolved, links followed, to a regular file inside the folder's own real path, read at most `left` bytes:
  * its bytes; null if it isn't one (gone, a directory, a link out of the folder); "over" if larger than `left`. */
 function folderReader(dir: string): (rel: string, left: number) => Uint8Array | null | "over" {
@@ -283,7 +290,7 @@ function folderReader(dir: string): (rel: string, left: number) => Uint8Array | 
       if (!st.isFile()) return null;
       if (st.size > left) return "over";
       // (read to the end, at most one byte past its size: a file that grew or shrank since its stat (a short read, a
-      //  prefix) is not read as it is, so not used (astra's DEP-READ-1 r2))
+      //  prefix) is not read as it is, so not used (the correctness review's DEP-READ-1 r2))
       fd = openSync(real, "r");
       return readComplete((buf, at) => readSync(fd, buf, 0, buf.length, at), st.size);
     } catch { return null; } finally { if (fd >= 0) try { closeSync(fd); } catch {} }
@@ -333,7 +340,7 @@ function readResults(file: string): { states: State[]; stale: string | null } {
 // latex(); \sageplot: its SVG), in one namespace, in order, until one fails; each result written at once, so a
 // session stopped by the timeout keeps what ran before it. The items' own printing is kept apart from the results.
 // (in DRIVER: a result over its cap, or a plot that isn't an SVG, fails in the script, before the next item runs, as the
-//  editor's does (daybreak3's STOP-RESULT-1 on #985))
+//  editor's does (the hardening review's STOP-RESULT-1 on #985))
 const DRIVER = `import json, io, os, sys, traceback, re, builtins
 from sagebrush.preparse import preparse as _sbtx_pp
 # (each item compiled as Sage source by the runtime itself, so its code object keeps Sage's semantics when it

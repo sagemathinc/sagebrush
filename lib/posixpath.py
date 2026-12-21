@@ -318,7 +318,7 @@ def realpath(filename, *, strict=False):
     """Return the canonical path of the specified filename, eliminating any
 symbolic links encountered in the path."""
     if strict:
-        # (strict's checks of each component are not made here: astra's CORR-9C4-5)
+        # (strict's checks of each component are not made here: the correctness review's CORR-9C4-5)
         raise NotImplementedError("os.path.realpath(strict=...) is not supported in Sagebrush")
     return abspath(filename)
 

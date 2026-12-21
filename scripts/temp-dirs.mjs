@@ -31,7 +31,9 @@ export const ALLOWANCES = [
 // (the calls the census can't place, each reviewed: not a dir in the repository.  A new one fails until it is placed
 // (rooted at tmpdir() or a variable made from it) or reviewed and listed here; one no longer found fails too)
 export const UNPLACED = {
+  "web/cocalc/test-conat-wire.mjs :: mkdir(\"d/e\")": "an fs.project-<id> wire call to a fake socket (the request's shape), not on disk",
   "web/atlas/test-atlas.mjs :: mkdirSync(shots)": "$SHOTS, the screenshots' dir the person running it names",
+  "web/test-app-agent-bundle.mjs :: mkdirSync(part)": "fetchChecked's fill callback: part is the .part path beside dest, under the test's mkdtempSync(join(tmpdir(), ...)) root",
   "web/test-board.mjs :: mkdirSync(process.env.SHOT)": "$SHOT, the screenshots' dir the person running it names",
   "web/latex/test-latex-run.mjs :: mkdirSync(d)": "a loop over A, A/pkg and B, all under its mkdtempSync(join(tmpdir(), ...)) root",
   "web/share/test-download-deps.mjs :: mkdir(\"/_code\")": "a folder in the page's workspace (IndexedDB), not on disk",
@@ -42,7 +44,11 @@ export const UNPLACED = {
   "web/share/test-share-copy-race.mjs :: mkdir(p)": "a fake workspace's method (a Map), not a call",
   "web/test-pathlib-worker.mjs :: mkdir(parents=True)": "words in a check's message (Python's Path.mkdir), not a call",
   "web/test-port-devtools.mjs :: mkdirSync(process.argv[2])": "a fake Chrome's source; its argv[2] is a profile under the suite's mkdtempSync(join(tmpdir(), ...)) dir",
+  "web/test-port-devtools.mjs :: mkdirSync(locked)": "a launchChrome driver's source; locked is a dir inside the profile launchChrome made with mkdtempSync(join(tmpdir(), prefix))",
   "web/workspace/test-workspace-pages.mjs :: mkdirSync(${JSON.stringify(profile)})": "a watchdog's source; profile is the suite's Chrome profile under tmpdir()",
+  "web/workspace/test-cloud-core-interop.mjs :: mkdirSync(join(root, \"keys\"))": "DIR from the command line (write DIR / read DIR): the dir the person running it names, or the mktemp -d dir ci.yml's cloud-core job passes to both the .wasm side and cargo test --test review",
+  "web/workspace/test-cloud-core-interop.mjs :: mkdirSync(dirname(join(root, name)))": "DIR from the command line (write DIR / read DIR): the dir the person running it names, or the mktemp -d dir ci.yml's cloud-core job passes to both the .wasm side and cargo test --test review",
+  "web/workspace/test-cloud-core-interop.mjs :: mkdirSync(join(dir, \"wasm-expected\"))": "DIR from the command line (write DIR / read DIR): the dir the person running it names, or the mktemp -d dir ci.yml's cloud-core job passes to both the .wasm side and cargo test --test review",
 };
 
 // (the web/ tests: test-*.mjs/js/ts and *.test.*, helpers named test-* included)

@@ -15,7 +15,7 @@
 // Shown only for an agent on this computer whose hello offers delegate.1: nothing changes for any other.
 import type { Thread, Turn } from "../workspace/agent-chat/events";
 import { AgentError, type AgentPairing, type Hello } from "../workspace/agent-pair";
-import { chipOf, currentOf, DELEGATE_LIMITS, DELEGATE_MISSING_TEXT, DELEGATE_TEXT, type DelegateDoc, type DelegateTasks } from "./delegate";
+import { chipOf, currentOf, DELEGATE_LIMITS, DELEGATE_MISSING_TEXT, DELEGATE_TEXT, type DelegateDoc, type DelegateMissing, type DelegateTasks } from "./delegate";
 import { MergeError, clearPicks, closeRest, isDone, loadPicks, mergedParams, newRecord, prepare, recordOf, revise, run, savePicks, unpicked, unresolved, type FileMerge, type MergeIO, type MergeRecord, type Picks, type Pinned } from "./delegate-merge";
 
 export const DELEGATE_UI_TEXT = {
@@ -112,17 +112,26 @@ class MissingDoc extends Error {}
 /** The Allow dialog's Tasks box (agent-ui.ts grantExtra), on the Agents page only: for an agent on this computer
  * that offers delegate.1, ticked as this browser last chose for that agent, so a new pairing needn't be turned on again
  * each time; the header's switch still turns it on or off at any time. Null: nothing to ask. */
-export function grantField(p: AgentPairing, wanted: (agent: Hello["agent"]) => boolean, chosen: (agent: Hello["agent"], on: boolean) => void): { nodes: Node[]; grant(): { delegate?: true }; allowed(): void } | null {
+export function grantField(p: AgentPairing, wanted: (agent: Hello["agent"]) => boolean, chosen: (agent: Hello["agent"], on: boolean) => void): { nodes: Node[]; grant(): { delegate?: true }; allowed(on: boolean): void } | null {
   const hello = p.hello;
   if (p.link || !hello?.features?.includes("delegate.1")) return null;
   const box = el("input", { type: "checkbox", checked: wanted(hello.agent) });
   const label = el("label", {}, box, "Tasks");
   const note = el("div", { className: "note", textContent: `${hello.agent.name.trim().slice(0, 40) || "The agent"} may work in the background on its own copy of the documents you choose, and propose the changes back to you. This page may then read every task of this agent installation.` });
-  return { nodes: [label, note], grant: () => (box.checked ? { delegate: true } : {}), allowed: () => chosen(hello.agent, box.checked) };
+  return { nodes: [label, note], grant: () => (box.checked ? { delegate: true } : {}), allowed: (on) => chosen(hello.agent, on) };
 }
 
-/** A task's title when none is given: its first line, at most 80 characters. */
-export const titleOf = (task: string) => { const l = task.trim().split("\n")[0].trim(); return l.length > 80 ? `${l.slice(0, 79)}…` : l; };
+/** The task's title is its first line. Count code points as tasks.list does,
+ * and back up to a grapheme boundary before adding the ellipsis. */
+export function titleOf(task: string): string {
+  const line = task.trim().split(/[\r\n]/, 1)[0].trim().replace(/[\u0000\ud800-\udfff]/gu, "\ufffd");
+  const points = [...line];
+  if (points.length <= 80) return line;
+  const prefix = points.slice(0, 79).join("");
+  if (!Intl.Segmenter) return prefix + "…";
+  const last = new Intl.Segmenter().segment(line).containing(prefix.length);
+  return line.slice(0, last.index) + "…";
+}
 
 export type DelegateHost = {
   tasks: DelegateTasks;
@@ -213,10 +222,13 @@ export function mountDelegate(h: DelegateHost) {
   const sw = el("button", { id: "delegate-switch", className: "link", hidden: true, type: "button" });
   document.querySelector("#connect")?.before(sw);
   const btn = el("button", { id: "delegate", hidden: true, type: "button", title: DELEGATE_UI_TEXT.buttonTitle }, DELEGATE_UI_TEXT.button);
-  // (off while the message box is empty: the task is what the person typed there)
-  h.onDraft?.(() => render());
-  // (a draft the page put back, with no change event: drawn again when the pointer or focus comes to it)
-  btn.onpointerenter = btn.onfocus = () => render();
+  // Updating the draft must leave the task list in place, even during blur from a click on a task.
+  function updateButton() {
+    const empty = !h.draft().trim();
+    D.state() === "turning-off" || empty ? btn.setAttribute("aria-disabled", "true") : btn.removeAttribute("aria-disabled");
+    btn.title = empty ? T.buttonEmpty : T.buttonTitle;
+  }
+  h.onDraft?.(updateButton);
   document.querySelector("#send")?.before(btn);
   const list = el("div", { className: "list" });
   const side = el("div", { id: "tasks", hidden: true }, el("div", { className: "tasks-h" }, T.tasks), list);
@@ -257,10 +269,10 @@ export function mountDelegate(h: DelegateHost) {
     close();
   }
   // (not offered to the agent connected: the switch says so, and why when pressed)
-  const explain = (why: "relay" | "agent") => {
+  const explain = (why: NonNullable<DelegateMissing>) => {
     const dlg = el("dialog", { className: "delegate-dlg" });
     dlg.append(el("form", { method: "dialog" }, el("h3", { textContent: DELEGATE_MISSING_TEXT.title }),
-      el("p", { textContent: why === "relay" ? DELEGATE_MISSING_TEXT.relay : DELEGATE_MISSING_TEXT.agent(h.agent()) }),
+      el("p", { textContent: why === "agent" ? DELEGATE_MISSING_TEXT.agent(h.agent()) : DELEGATE_MISSING_TEXT[why] }),
       el("menu", {}, el("button", { value: "ok", className: "primary", textContent: "OK" }))));
     document.body.append(dlg);
     dlg.addEventListener("close", () => dlg.remove(), { once: true });
@@ -274,7 +286,6 @@ export function mountDelegate(h: DelegateHost) {
 
   // ---- the sheet
   btn.onclick = async () => {
-    // (the text checked now, not the button's last drawn state: a draft put back without an input event counts)
     if (D.state() === "turning-off") return;
     if (!h.draft().trim()) { h.toast(T.buttonEmpty); return; }
     if (!(await switchOn())) return;
@@ -333,7 +344,8 @@ export function mountDelegate(h: DelegateHost) {
       try {
         const read = await Promise.all(paths.map((p) => h.readDoc(p).catch((err) => { throw (err as { code?: string })?.code === "missing" ? new MissingDoc(T.missingDoc(p)) : err; })));
         const id = await D.start({ title: first, prompt: task, docs: read, run: run.checked });
-        h.clearDraft();
+        // Cancel releases the composer for another draft while the start may still be in flight.
+        if (dlg.open && h.draft() === task) h.clearDraft();
         dlg.close();
         show(id);
       } catch (err) {
@@ -652,9 +664,7 @@ export function mountDelegate(h: DelegateHost) {
     missing ? sw.removeAttribute("aria-pressed") : sw.setAttribute("aria-pressed", String(s === "on"));
     sw.classList.toggle("unavailable", !!missing);
     btn.hidden = !offered;
-    const empty = !h.draft().trim();
-    s === "turning-off" || empty ? btn.setAttribute("aria-disabled", "true") : btn.removeAttribute("aria-disabled");
-    btn.title = empty ? T.buttonEmpty : T.buttonTitle;
+    updateButton();
     // (the agent not connected: its last list, marked, with nothing to open until it is back: #1622)
     const last = s === "unoffered" ? D.lastKnown() : [];
     side.hidden = (!(s === "on" || s === "turning-off") || !D.tasks.length) && !last.length;

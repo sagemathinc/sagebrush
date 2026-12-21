@@ -10,11 +10,11 @@
 // Delegate… (the sheet: the composer's text, the documents, May run code) and Start; the switch off, with the running
 // tasks closed first when ticked, Delegate… disabled while it turns off, then the host told. A proposal's .tex: its
 // diff, and (AGENTS_LATEX=1, the LaTeX test build) the document rendered read only beside Before; without the LaTeX
-// editor on this host, its diff only. A proposal's .md: its diff, and the text rendered by the page's own Markdown
+// editor in this build, its diff only. A proposal's .md: its diff, and the text rendered by the page's own Markdown
 // renderer (a remote picture click-to-load), As proposed and Before.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-delegate.mjs
 import { spawn } from "node:child_process";
-import { writeFileSync } from "node:fs";
+import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { startServe } from "../test-port.mjs";
 import { browser } from "./a14-cases.mjs";
@@ -86,7 +86,14 @@ try {
   ok(u.tasks?.join() === "Plot it · Working,Factor the polynomial · Proposal ready", "the Tasks list, newest first, each with its chip", u.tasks);
 
   // ---- a task's view: in place of the chat, its thread and its proposal's card; back to the chats
-  await P.ev(`document.querySelector('#tasks .task[data-task="${B.task}"]').click()`);
+  // Blurring a multi-paragraph draft while pressing a task must not replace the button before mouse-up.
+  await P.draft("First paragraph\n\nSecond paragraph");
+  const at = await P.ev(`(() => {
+    const r = document.querySelector('#tasks .task[data-task="${B.task}"]').getBoundingClientRect();
+    return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+  })()`);
+  for (const type of ["mousePressed", "mouseReleased"]) await P.send("Input.dispatchMouseEvent", { type, ...at, button: "left", clickCount: 1 });
+  ok((await ui()).view, "the first click on a task opens it when a multi-paragraph draft loses focus");
   await P.until(`!!document.querySelector('#task-view .turn')`);
   u = await ui();
   const bText = await P.ev(`document.querySelector('#task-view').textContent`);
@@ -220,6 +227,7 @@ try {
   ok(closeSent?.proposal === r4 && closeSent?.seq === A.log.length - 1, "Close: tasks.close for the round shown, at the seq it was read at", { closeSent, log: A.log.length });
   await P.until(`!document.querySelector('dialog.proposal[open]') && document.querySelector('#tasks .task[data-task="${A.task}"] .chip')?.textContent === 'Closed'`);
   ok(true, "closed: the dialog goes, and the task's chip says Closed");
+  ok(await P.ev(`document.querySelector('#task-view .proposal-card .done.closed')?.textContent === 'Closed: not used' && !document.querySelector('#task-view .proposal-card .cta')`), "closed card: Closed: not used, no review action");
   await P.ev(`document.querySelector('#task-view .task-head .link').click()`);
   u = await ui();
   ok(!u.view && u.log, "Back to chats: the chat shown again", u);
@@ -228,7 +236,7 @@ try {
   ok(back.footer && back.seen, "A1: back in the chats: the access is the composer footer's icon again", back);
 
   // ---- a proposal's .tex: its diff, and the document rendered (the LaTeX page module's read-only preview), As proposed
-  //  and Before; on a host without the LaTeX editor, its diff only
+  //  and Before; in a build without the LaTeX editor, its diff only
   const TEX0 = "\\documentclass{article}\n\\begin{document}\n\\section{Introduction}\nHello.\n\\end{document}\n";
   const C = await H.addTask({ title: "Add a results section", status: "proposal", base: { "work/paper.tex": TEX0 }, proposal: { "work/paper.tex": TEX0.replace("\\end{document}", "\\section{Results}\nIt works.\n\\end{document}") } });
   await P.until(`!!document.querySelector('#tasks .task[data-task="${C.task}"]')`);
@@ -236,7 +244,10 @@ try {
   await P.until(`!!document.querySelector('#task-view .proposal-card')`);
   await P.ev(`document.querySelector('#task-view .proposal-card').click()`);
   await P.until(`!!document.querySelector('dialog.proposal[open] .sbpv pre.diff')`, 20000);
-  const latexHere = process.env.AGENTS_LATEX === "1";
+  // (whether this web/dist has the LaTeX editor, the build's own answer: it is on wherever it is built (no host list,
+  //  #18147), so a default build renders the document too; AGENTS_LATEX=1 insists that it has it)
+  const latexHere = existsSync(join(here, "..", "dist", "sagebrush-latex.js"));
+  if (process.env.AGENTS_LATEX === "1" && !latexHere) throw new Error("AGENTS_LATEX=1 but this web/dist has no sagebrush-latex.js");
   if (latexHere) {
     // (P.until only waits (it resolves to the time it took, 0 when already true): each check reads the page itself)
     const texShown = () => P.ev(`document.querySelector('dialog.proposal[open] .tex-rendered .tex-preview')?.textContent ?? ''`);
@@ -252,7 +263,7 @@ try {
     ok(/Introduction/.test(beforeText) && !/Results/.test(beforeText), "Before: the document as it was rendered in its place (no Results section)", beforeText.slice(0, 200));
   } else {
     await sleep(500);
-    ok(await P.ev(`!document.querySelector('dialog.proposal[open] .tex-rendered') && !document.querySelector('dialog.proposal[open] .file .msg')`), "a proposal's .tex where this host has no LaTeX editor: its diff only, nothing said");
+    ok(await P.ev(`!document.querySelector('dialog.proposal[open] .tex-rendered') && !document.querySelector('dialog.proposal[open] .file .msg')`), "a proposal's .tex in a build without the LaTeX editor: its diff only, nothing said");
   }
   await P.ev(`document.querySelector('dialog.proposal[open] .x').click()`);
   await P.ev(`document.querySelector('#task-view .task-head .link').click()`);
@@ -282,7 +293,24 @@ try {
   // ---- Task…: the task is the message box's text (William, Dec 10 2026); off while it's empty; a dialog with no
   //      editor says what will happen, with the documents and, folded, the options; Run in background
   await H.call("workspace.create", { path: "/work/notes.txt", content: { text: "alpha\n" } });
-  await P.draft("");
+  const available = async (enabled) => P.ev(`(() => {
+    const b = document.querySelector('#delegate');
+    return !b.hidden && b.getAttribute('aria-disabled') === ${enabled ? "null" : "'true'"} &&
+      (b.title === "Type the task in the message box first") === ${!enabled};
+  })()`);
+  await P.ev(`document.querySelector('#note').click()`);
+  await P.draft("Draft for first chat");
+  ok(await available(true), "Task enabled while typing");
+  await P.ev(`document.querySelector('#new').click()`);
+  await P.until(`document.querySelectorAll('#threads .thread').length === 2`);
+  ok((await P.composer()) === "" && await available(false), "new chat: Task immediately disabled with the empty draft hint");
+  await P.draft("   ");
+  ok(await available(false), "whitespace keeps Task disabled");
+  await P.ev(`document.querySelector('#threads .thread:not(.on)').click()`);
+  await P.until(`document.querySelectorAll('#threads .thread')[1].classList.contains('on')`);
+  ok((await P.composer()) === "Draft for first chat" && await available(true), "restored draft: Task enabled and hint updated without hover or focus");
+  await P.ev(`document.querySelector('#note').click()`);
+  ok((await P.composer()) === "" && await available(false), "Note clears the composer and disables Task immediately");
   await P.ev(`document.querySelector('#delegate').click()`);
   await sleep(200);
   ok((await P.ev(`document.querySelector('#delegate').textContent`)) === "Task…" && !(await P.ev(`!!document.querySelector('dialog.sheet[open]')`)) && /Type the task in the message box first/.test(await P.ev(`document.body.textContent`)), "Task… with an empty message box: no dialog, says to type the task first");
@@ -432,12 +460,52 @@ try {
   await P.until(`!!document.querySelector('dialog.delegate-dlg[open]')`);
   await P.ev(`[...document.querySelectorAll('dialog.delegate-dlg[open] button')].find((b) => b.textContent === 'Turn on').click()`);
   await P.until(`document.querySelector('#delegate-switch').textContent === 'Tasks: on'`);
-  await P.draft("Plot the data");
+  // The old UTF-16 cut left a lone surrogate and tasks.list rejected the new task.
+  const prompt = "x".repeat(78) + "😀z";
+  await P.draft(prompt);
   await P.ev(`document.querySelector('#delegate').click()`);
   await P.until(`!!document.querySelector('dialog.sheet[open]')`);
   const runs = await P.ev(`(() => { const r = document.querySelector('dialog.sheet[open] #delegate-run'); return { disabled: r.disabled, checked: r.checked, note: r.closest('.field').querySelector('small').textContent, threadRuns: !!document.querySelector('.sbag-bar .chip')?.title.includes('may run code') }; })()`);
   ok(runs.threadRuns && !runs.disabled && runs.checked && runs.note === "Fixed for this task once it starts.", "an agent that offers delegate.run: May run code can be chosen, and starts ticked as the thread may run code", runs);
-  await P.ev(`[...document.querySelectorAll('dialog.sheet[open] button')].find((b) => b.textContent === 'Cancel').click()`);
+  ok(await P.ev(`document.querySelector('dialog.sheet[open] #delegate-task').textContent`) === prompt, "the dialog shows all 80 code points from the composer");
+  await P.ev(`(() => {
+    document.querySelector('#delegate-add').value = 'work/notes.txt';
+    document.querySelector('dialog.sheet[open] button[type=submit]').click();
+  })()`);
+  await P.until(`!document.querySelector('dialog.sheet[open]')`);
+  const listed = await P.ev(`document.querySelector('#tasks .task.on .t')?.textContent`);
+  const opened = await P.ev(`document.querySelector('#task-view')?.offsetParent && document.querySelector('#task-view h2')?.textContent`);
+  const sent = H.got.findLast((m) => m.method === "tasks.start")?.params;
+  ok(sent?.prompt === prompt && sent.title === prompt && listed === prompt && opened === prompt, "emoji at the boundary: full prompt and title sent, listed and opened", { listed, opened });
+  // A late start after Cancel must leave the person's next draft alone, even identical text in another chat.
+  for (const other of [false, true]) {
+    await P.ev(`document.querySelector('#task-view .task-head .link').click()`);
+    if (other) await P.ev(`document.querySelector('#note').click()`);
+    await P.draft("Original task");
+    H.hold.add("tasks.start");
+    await P.ev(`document.querySelector('#delegate').click()`);
+    await P.until(`!!document.querySelector('dialog.sheet[open]')`);
+    await P.ev(`(() => {
+      const d = document.querySelector('dialog.sheet[open]');
+      d.querySelector('#delegate-add').value = 'work/notes.txt';
+      d.querySelector('button[type=submit]').click();
+    })()`);
+    ok(await hostUntil(() => H.held.some((m) => m.method === "tasks.start")), "start is pending before Cancel");
+    await P.ev(`document.querySelector('dialog.sheet[open] button[value=cancel]').click()`);
+    if (other) {
+      await P.ev(`document.querySelector('#new').click()`);
+      await P.until(`!!document.querySelector('#editor textarea') && !document.querySelector('#editor textarea').value`);
+    } else {
+      await P.draft("");
+      await P.ev(`document.querySelector('#editor textarea').select()`);
+    }
+    const next = other ? "Original task" : "Unrelated unsent draft";
+    await P.draft(next);
+    H.hold.delete("tasks.start");
+    H.release();
+    await P.until(`document.querySelector('#task-view h2')?.textContent === 'Original task'`);
+    ok((await P.composer()) === next, "late start preserves the draft after Cancel in " + (other ? "another chat" : "this chat"));
+  }
   ok(P.errors.length === 0, "no page errors", P.errors);
 } catch (e) {
   ok(false, "the test ran to its end: " + (e?.stack ?? e));

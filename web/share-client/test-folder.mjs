@@ -3,7 +3,7 @@
 // folder uploads, the links per chapter, and the first upload's retry safety, with stand-ins for the workspace's
 // share record, this device's upload records and the server.
 //   bun web/share-client/test-folder.mjs
-import { folderPlan, sharePathOk, chapterLink, linksText, goneChapters, shareFolderUpload } from "./folder.ts";
+import { folderPlan, sharePathOk, chapterLink, linksText, goneChapters, shareFolderUpload, FOLDER_GONE } from "./folder.ts";
 import { SHARE_OPEN } from "./folder-dialog.ts";
 
 let checks = 0;
@@ -133,7 +133,7 @@ const err = async (p) => { try { await p; return null; } catch (e) { return Stri
   ok(w.calls[0].attempt === A1, "the folder's saved attempt is used again");
 }
 {
-  // (a folder holding an attempt that isn't 32 hex digits: refused before anything is recorded or sent: grader's H9)
+  // (a folder holding an attempt that isn't 32 hex digits: refused before anything is recorded or sent: the test review's H9)
   const w = world({ binding: { share_id: null, share_attempt: "not-hex" } });
   const m = await err(up(w));
   ok(/attempt couldn't be made/.test(m ?? "") && w.calls.length === 0 && w.log.length === 0 && w.records === null, `a malformed attempt is refused before any record or request (${m})`);
@@ -198,6 +198,31 @@ for (const [says, re] of [["full", /100 first uploads/], ["other", /hasn't finis
   const r = await up(w);
   await r.settled;
   ok(r.id === "S1" && w.records === A3 && J(w.binding) === J({ share_id: null, share_attempt: A3 }), "the share made but not saved with the folder: its record and attempt stay, for a retry");
+}
+
+// ---- a folder's share deleted by its owner (the folder rows of web/share/test-share-gone.mjs's 2 and 4b, moved here)
+{
+  // (the new version's answer says the share is gone: the folder lets it go, sends nothing more, and says so)
+  const w = world({ binding: { share_id: "S1", share_attempt: null }, serve: () => new AttemptError("gone") });
+  let e = null; try { await up(w); } catch (x) { e = x; }
+  ok(e?.message === FOLDER_GONE && e?.plain === true, "a deleted share: Upload fails with board's line, as a plain status (" + J(e?.message) + ")");
+  ok(w.binding === undefined && w.calls.length === 1 && !w.log.some((x) => x.startsWith("put")), "…the folder's share is let go, nothing more is sent and nothing recorded, so the next Upload makes a new share");
+  w.serve = (c) => ({ id: c.id ?? "S1", url: "https://sagebrush.space/s/" + (c.id ?? "S1") });
+  const r = await up(w);
+  await r.settled;
+  ok(w.calls[1].id === null && r.again === false && J(w.binding) === J({ share_id: "S1", share_attempt: null }), "…and the next Upload is a first upload (a new attempt), not a version of the dead share");
+}
+{
+  // (the race: another tab binds the folder to a newer share while this one's answer is on its way)
+  const w = world({ binding: { share_id: "S1", share_attempt: null } });
+  w.deps.upload = async (c) => { w.calls.push({ id: c.id }); w.binding = { share_id: "S2", share_attempt: null }; throw new AttemptError("gone"); };
+  ok((await err(up(w))) === FOLDER_GONE && J(w.binding) === J({ share_id: "S2", share_attempt: null }), "a newer share bound meanwhile (another tab): kept; only the dead one is ever let go (" + J(w.binding) + ")");
+}
+{
+  // (any other failure of a new version, a 404 included, is no deletion: the folder keeps its share)
+  const plain = Object.assign(new Error("no such collection"), { status: 404 });
+  const w = world({ binding: { share_id: "S1", share_attempt: null }, serve: () => plain });
+  ok((await err(up(w))) === "no such collection" && J(w.binding) === J({ share_id: "S1", share_attempt: null }), "a plain 404 (another account's share, or an unread record: upload.ts's classification) keeps the folder's share");
 }
 
 console.log(fails.length ? `${fails.length} of ${checks} failed` : `all passed (${checks})`);

@@ -32,7 +32,7 @@ const OTHER: Record<string, string[]> = {
   // (the live-data clients, which refuse by design, and data)
   data: ["fredapi", "yfinance", "tzdata"],
   // (PyPI packages vendored as their authors wrote them)
-  vendored: ["mpmath", "sortedcontainers", "tabulate"],
+  vendored: ["mpmath", "networkx", "sortedcontainers", "tabulate"],
 };
 
 // the library's roots: lib/ and each package's Python files
@@ -228,12 +228,38 @@ for name in ("_can't", "can't"):
         getattr(plotly, name)
     except AttributeError as e:
         print(type(e) is builtins.AttributeError, e)
+import plotly.express as px
+for name in ("_can't", '_a"b', "can't"):
+    try:
+        getattr(px, name)
+    except AttributeError as e:
+        print(type(e) is builtins.AttributeError, e)
+class Alias(str):
+    def __str__(self): return "_alias"
+class Raises(str):
+    def __str__(self): raise RuntimeError("render called")
+class ClassRaises:
+    @property
+    def __class__(self): raise RuntimeError("class read")
+    def __repr__(self): return "_from_repr"
+for name in (Alias("_missing"), Raises("_missing"), ClassRaises()):
+    try:
+        px.__getattr__(name)
+    except AttributeError as e:
+        print(type(e) is builtins.AttributeError, e)
 import matplotlib.animation
 print(matplotlib.animation.__name__)
 `);
   assert.equal(out, ["True module 'matplotlib' has no attribute 'animation'", "True module 'plotly' has no attribute 'express'",
     "True module 'sympy' has no attribute 'abc'", `True module 'plotly' has no attribute "_can't"`,
     `False module 'plotly' has no attribute "can't": plotly.can't is not in Sagebrush yet (to find what is: sagebrush --search can't --mode python, or the search box)`,
+    // (plotly.express is a plain module in plotly 7.1.0: CPython's message, the name in single quotes as it is, #4606)
+    `True module 'plotly.express' has no attribute '_can't'`, `True module 'plotly.express' has no attribute '_a"b'`,
+    `False module 'plotly.express' has no attribute 'can't': plotly.express.can't is not in Sagebrush yet (to find what is: sagebrush --search can't --mode python, or the search box)`,
+    // (a str subclass's name: its own characters, never its __str__, as CPython's message)
+    "True module 'plotly.express' has no attribute '_missing'", "True module 'plotly.express' has no attribute '_missing'",
+    // (not a str, only by calling the hook itself: its repr, as before, and its __class__ never read)
+    "True module 'plotly.express' has no attribute _from_repr",
     "matplotlib.animation", ""].join("\n"));
 });
 
@@ -346,7 +372,8 @@ for path, obj in (("numpy.ndarray", np.zeros(2)), ("numpy.int64", np.int64(3)), 
                   ("mpl_toolkits.mplot3d.axes3d.Axes3D", ax3), ("mpl_toolkits.mplot3d.art3d.Poly3DCollection", surf),
                   ("mpl_toolkits.mplot3d.art3d.Line3DCollection", wire),
                   ("sympy.Symbol", x), ("sympy.Expr", x + 1), ("sympy.matrices.Matrix", sympy.Matrix([[1]]))):
-    t = type(obj).__name__
+    # (ndarray named by its tp_name, as CPython's NumPy: 'numpy.ndarray' object has no attribute ...)
+    t = "numpy.ndarray" if path == "numpy.ndarray" else type(obj).__name__
     try:
         getattr(obj, N)
         print(path, "has", N)
@@ -368,7 +395,7 @@ for path, obj in (("numpy.ndarray", np.zeros(2)), ("numpy.int64", np.int64(3)), 
         except AttributeError as e:
             if type(e) is not builtins.AttributeError or "not in Sagebrush" in str(e):
                 print(path, probe, repr(str(e)))
-print(hasattr(np.zeros(2), "shape"), hasattr(np.zeros(2), "__array__"), hasattr(np.int64(1), "dtype"), np.int64(3).sum if hasattr(np.int64(3), "sum") else "no sum")
+print(hasattr(np.zeros(2), "shape"), hasattr(np.zeros(2), "__array__"), hasattr(np.int64(1), "dtype"), np.int64(3).cumsum if hasattr(np.int64(3), "cumsum") else "no cumsum")
 class Mine(sympy.Symbol):
     pass
 try:
@@ -376,7 +403,7 @@ try:
 except AttributeError as e:
     print(type(e) is builtins.AttributeError, e, e.name)
 `);
-  assert.equal(out, ["True True True no sum", "True 'Mine' object has no attribute 'sagebrush_no_such_name' sagebrush_no_such_name", ""].join("\n"));
+  assert.equal(out, ["True True True no cumsum", "True 'Mine' object has no attribute 'sagebrush_no_such_name' sagebrush_no_such_name", ""].join("\n"));
 });
 
 test("the error shown: a traceback reads AttributeError, with the hint", () => {

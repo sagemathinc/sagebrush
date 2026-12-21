@@ -249,9 +249,9 @@ def pair(g):
             "legend_title": leg.get_title().get_text() if leg is not None else None}
 def _fill_curve(p):
     # (a density drawn as its fill alone, as kdeplot's with fill=True: the curve is the polygon's half off the zero line,
-    #  in increasing x)
-    n = len(p.xs) // 2
-    halves = [(p.xs[:n], p.ys[:n]), (p.xs[n:], p.ys[n:])]
+    #  in increasing x; matplotlib's 2n + 2 vertices: the start, the curve, the end, the base reversed)
+    n = (len(p.xs) - 2) // 2
+    halves = [(p.xs[1:n + 1], p.ys[1:n + 1]), (p.xs[n + 2:], p.ys[n + 2:])]
     xs, ys = max(halves, key=lambda h: sum(abs(v) for v in h[1]))
     pts = sorted(zip(xs, ys))
     return [[float(x) for x, _ in pts], [float(y) for _, y in pts]]

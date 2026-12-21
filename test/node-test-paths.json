@@ -1,0 +1,68 @@
+{
+ "_doc": "Paths whose changes can trip a test that PR CI fast's node-tests shard 1 doesn't run. A pull request under PR CI fast that changes a path here also runs the node-tests shard holding each listed test (scripts/node-test-shards.mjs, scripts/ci-paths.mjs). paths: regexes on repo paths; tests: node-tests' file paths (dist/test/X.test.js); examples: a path each rule must select, checked by test/node-test-shards.test.ts. The 17:30Z queue analysis, Dec 14 2026: #7659 and #11098 broke a shard-3 test their own fast runs never ran.",
+ "rules": [
+  {
+   "why": "#7659: figure_png in the graphics layer broke the PNG fallback test",
+   "paths": [
+    "^lib/_graphics\\.py$",
+    "^lib/matplotlib/",
+    "^engine/py/python/sagebrush/_sagelib/_graphics\\.py$"
+   ],
+   "tests": [
+    "dist/test/jupyter-figures.test.js"
+   ],
+   "examples": [
+    "lib/_graphics.py",
+    "lib/matplotlib/pyplot.py",
+    "engine/py/python/sagebrush/_sagelib/_graphics.py"
+   ]
+  },
+  {
+   "why": "#11098: the pretest VM ledger broke the capacity test",
+   "paths": [
+    "^ci/pretest/"
+   ],
+   "tests": [
+    "dist/test/pretest-vm.test.js"
+   ],
+   "examples": [
+    "ci/pretest/vm.mjs"
+   ]
+  },
+  {
+   "why": "#15521: the selector itself; its own fast run missed ci-paths.test.ts's checkout-copy row, in shard 3 (a TESTS HOLD)",
+   "paths": [
+    "^scripts/ci-paths\\.mjs$",
+    "^scripts/node-test-shards\\.mjs$",
+    "^test/node-test-paths\\.json$"
+   ],
+   "tests": [
+    "dist/test/ci-paths.test.js",
+    "dist/test/node-test-shards.test.js"
+   ],
+   "examples": [
+    "scripts/ci-paths.mjs",
+    "scripts/node-test-shards.mjs",
+    "test/node-test-paths.json"
+   ]
+  },
+  {
+   "why": "#18511 (Codex HOLD): the scoped census parity check reads a pull request's changed files, but sits in a shard other than 1, so an ordinary fast PR changing a census file never ran it",
+   "paths": [
+    "^(?:src|web|pyparse)/.*\\.(?:[cm]?[jt]sx?)$",
+    "^test/arraybuffer-sites\\.json$",
+    "^scripts/arraybuffer-sites-(?:parity|check)\\.mjs$",
+    "^test/arraybuffer-sites-parity-scoped\\.test\\.ts$"
+   ],
+   "tests": [
+    "dist/test/arraybuffer-sites-parity-scoped.test.js"
+   ],
+   "examples": [
+    "web/shims/fs.ts",
+    "src/compile.ts",
+    "test/arraybuffer-sites.json",
+    "scripts/arraybuffer-sites-parity.mjs"
+   ]
+  }
+ ]
+}

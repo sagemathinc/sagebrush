@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { censusProblems, freshProblems, outcomeHash, rowProblems, runFile, scopeProblems, type Known, type Row } from "./sprig-corpus-run";
 
-// The corpus runner's negative controls (the grader's condition 1 on the S1 plan, Nov 9): each planted fault must fail
+// The corpus runner's negative controls (the test review's condition 1 on the S1 plan, Nov 9): each planted fault must fail
 // the run, so a runner that says "pass" without comparing is caught.  Each control has its passing twin.
 const F = "sprig-tests/core/test_1.sprig";
 const exists = (f: string) => f !== "sprig-tests/core/test_9.sprig";

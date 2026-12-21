@@ -170,7 +170,7 @@ pub fn check_part(desc: u64, d: &[u32; DESC_WORDS], pool: Option<&Pool>, id: u64
 /// The solve descriptor (`nd_solve`), u32s at `desc` (4-aligned):
 /// [a, b, ipiv, work, report, n, nrhs, lda, ldb, work_len, arena_lo, arena_hi, mode] (byte addresses; A n x n
 /// with leading dimension lda and B n x nrhs with ldb, f64; ipiv n usizes; work work_len f64s; report
-/// [`REPORT_WORDS`] u32s; mode 1 gesv, 2 MATLAB ([`crate::solve::Mode`]), any other value refused).
+/// [`REPORT_WORDS`] u32s; mode 1 gesv, 2 MATLAB, 3 upper inverse ([`crate::solve::Mode`]), any other value refused).
 pub const SOLVE_DESC_WORDS: usize = 13;
 /// The solve's report: [status, first zero diagonal or pivot column, kernel name address, kernel name length,
 /// structure, rcond's f64 bits low word, high word].
@@ -194,7 +194,7 @@ pub struct SolveJob {
 /// Every boundary rule for a solve, from the descriptor's address and words. All five regions are written, so
 /// each lies in the arena, aligned to its element, above the floor, within memory and at most `max_len` bytes,
 /// and they are pairwise disjoint; the descriptor lies outside the arena and the caller's frame below it; the
-/// layouts are consistent (lda, ldb >= max(n, 1)), the mode is 1 or 2, the work is at least the mode's
+/// layouts are consistent (lda, ldb >= max(n, 1)), the mode is 1, 2 or 3, the work is at least the mode's
 /// `solve_work_len(mode, n, nrhs)`, and every size is computed without overflow.
 pub fn check_solve(desc: u64, d: &[u32; SOLVE_DESC_WORDS], l: &Facts) -> Option<SolveJob> {
     let rd = desc_region_of(desc, SOLVE_DESC_WORDS, l)?;
@@ -202,6 +202,7 @@ pub fn check_solve(desc: u64, d: &[u32; SOLVE_DESC_WORDS], l: &Facts) -> Option<
     let mode = match mode {
         1 => crate::solve::Mode::Gesv,
         2 => crate::solve::Mode::Matlab,
+        3 => crate::solve::Mode::UpperInverse,
         _ => return None,
     };
     let us = core::mem::size_of::<usize>() as u64;
@@ -332,9 +333,9 @@ mod tests {
         refused("ldb < n", 8, 9);
         refused("work one short", 9, g[9] - 1);
         refused("n overflowing", 5, u32::MAX);
-        // (the mode: only 1 (gesv) and 2 (MATLAB); gesv's smaller work is enough for gesv only)
+        // (the mode: only 1 (gesv), 2 (MATLAB) and 3 (upper inverse); gesv's smaller work is enough for gesv only)
         refused("mode 0", 12, 0);
-        refused("mode 3", 12, 3);
+        refused("mode 4", 12, 4);
         refused("mode u32::MAX", 12, u32::MAX);
         let gl = crate::solve::solve_work_len(crate::solve::Mode::Gesv, 10, 2).unwrap() as u32;
         let mut gm = g;
@@ -346,7 +347,7 @@ mod tests {
         refused("MATLAB mode with gesv's work", 9, gl);
         // (the arena, the descriptor, the frame)
         refused("report past the arena", 11, g[11] - 8);
-        // (grader T3: each region alone just outside the arena, past its end, everything else as good; the place
+        // (the test review T3: each region alone just outside the arena, past its end, everything else as good; the place
         // 8-aligned so that only the arena refuses it (#621 G-T3), and the control: the same place with the arena
         // extended over it is accepted)
         for (i, what) in [(1usize, "B"), (2, "ipiv"), (3, "work")] {
@@ -478,7 +479,7 @@ mod tests {
         accepted("control words just after the stacks", Pool { ctl: POOL.stacks + 4 * SLOT, ..POOL });
         // (overflow: slot * participants past u64; the largest stacks ending exactly at the memory's end, and 16 bytes more)
         refused("slot * participants overflowing", Pool { slot: (u64::MAX / 2) & !15, ..POOL });
-        // (grader B7: 2^62 x 4 is 2^64, which a wrapping product would make 0, an empty and so acceptable region)
+        // (the test review B7: 2^62 x 4 is 2^64, which a wrapping product would make 0, an empty and so acceptable region)
         refused("slot * participants wrapping to 0", Pool { slot: 1 << 62, ..POOL });
         let last = (L.mem - POOL.stacks) / 4 / 16 * 16;
         let top = Pool { stacks: L.mem - 4 * last, slot: last, ..POOL };
@@ -545,7 +546,7 @@ mod tests {
 
     #[test]
     fn slices_longer_than_isize_are_refused() {
-        // (astra's probe: an A of exactly 2^31 bytes, m = 1, k = 2^28, n = 0, inside a 4 GiB memory)
+        // (the correctness review's probe: an A of exactly 2^31 bytes, m = 1, k = 2^28, n = 0, inside a 4 GiB memory)
         let mut d = good();
         d[0] = 1 << 31;
         d[3] = 1;
@@ -595,7 +596,7 @@ mod tests {
         let small = Facts { mem: LO + (4 << 20), ..L };
         assert!(check(DESC, &good(), &small).is_some());
         assert!(check(DESC, &{ let mut d = good(); d[10] = (small.mem + 8) as u32; d }, &small).is_none(), "an arena past memory");
-        // (grader T3: C, then the scratch, starting just below the arena, where the stacks are)
+        // (the test review T3: C, then the scratch, starting just below the arena, where the stacks are)
         refused("C starting just below the arena", 9, (LO + 256 + 8) as u32);
         let s = scratch_len() as u32 * 8;
         let lo = LO as u32;

@@ -25,7 +25,7 @@ v = symbolic_equal(exp(x), 1 + x)
 print(v.ok, v.__sagebrush_verdict__() if v.ok is not False else v.reason)
 try: bool(Verdict(None, "hard"))
 except CannotDecide as e: print("CannotDecide:", e)
-# --- astra2's categories: exact rational boundaries
+# --- the correctness review's categories: exact rational boundaries
 from fractions import Fraction
 show(close(Fraction(11, 10), 1, abs=Fraction(1, 10)))
 show(close(1.1, 1, abs=0.1))
@@ -55,7 +55,7 @@ for bad in ['__import__("os")', 'x.__class__', '2^(10^10)', '(' * 200 + 'x' + ')
     try: parse_expression(bad); print("not refused", bad[:20])
     except ValueError as e: print("ValueError:", str(e)[:70])
 print(parse_expression('x^(10^10)'))
-# astra2's CORR-230: exact through complex values; a tiny negative tolerance
+# the correctness review's CORR-230: exact through complex values; a tiny negative tolerance
 # refused; reasons for tiny and huge differences
 show(close(9007199254740993, complex(9007199254740992), abs=0))
 show(close(Fraction(1, 10**400), 0j, abs=0))
@@ -67,7 +67,7 @@ except ValueError as e: print("ValueError:", e)
 show(close(Fraction(1, 10**400), 0, abs=0)); show(close(10**400, 0, abs=0)); show(close(10**400, 10**400 + 1, rel=10**-401))
 # inexact comparisons that floats can't resolve: undecided, not right
 show(close(2^60 + 1, 2^60 + RR(0), abs=0)); show(close(pi, 3.141592653589793, abs=0)); show(close(10^400, pi, abs=1))
-# astra's: never right from a lossy difference or from infinity
+# the correctness review's: never right from a lossy difference or from infinity
 show(close(pi + QQ(1)/10^20, pi, abs=QQ(1)/10^30)); show(close(RealField(200)(1) + 2^-100, 1, abs=1e-40))
 show(close(complex(-1e308, 1e308), complex(1e308, -1e308), rel=1.5))
 # scientific literals read alike by both parsers; an ambiguous one refused
@@ -80,12 +80,12 @@ print(bool(parse_expression('9' * 30) == 10^30 - 1), bool(parse_expression('1.' 
 for bad in ['9' * 31, '1.' + '0' * 29 + '1', '1' * 31 + 'e2', '.' + '1' * 31]:
     try: parse_expression(bad); print("not refused", len(bad))
     except ValueError as e: print("ValueError:", e)
-# astra2's CORR-502: a Sage real is exact (its dyadic rational); an inexact
+# the correctness review's CORR-502: a Sage real is exact (its dyadic rational); an inexact
 # value too near the boundary, or overflowing a float, is undecided
 R = RealField(200)
 show(close(R(1) + R(2)^(-100), 0, abs=1)); show(close(pi, 0, abs=float(pi))); x = R(10)^400; show(close(x, 2*x, abs=0))
 show(close(R(1)/3, QQ(1)/3, abs=0)); show(close(pi, 3.14159, abs=1e-5)); show(close(pi, 3, abs=1)); show(close(CC(1, 2), CC(1, 2), abs=0))
-# astra's: a tiny Sage real is not 0; a tiny negative Sage-real tolerance is refused (CORR-502-3)
+# the correctness review's: a tiny Sage real is not 0; a tiny negative Sage-real tolerance is refused (CORR-502-3)
 show(close(R(2)^-2000, R(0), abs=0))
 try: close(R(0), R(0), abs=-R(2)^-2000)
 except ValueError as e: print("ValueError:", e)
@@ -95,3 +95,77 @@ except ValueError as e: print("ValueError:", e)
 # (a pole: a point where a side isn't defined is skipped, in the interval check too)
 t = var('t')
 show(symbolic_equal(exp(1/(2*t - 1)), exp(1/(2*t - 1)) + 1))
+# (B1320: each as Sage 10.10 decides it)
+# (a finite real past a float's range is not infinity; distinct complex infinities differ, part by part, exactly)
+show(close(RR(2**1024), float("inf"), abs=0))
+show(close(ComplexField(54)(float("inf"), 1), ComplexField(54)(float("inf"), 1 + QQ(1)/2**53), abs=0))
+show(close(ComplexField(54)(float("inf"), 1), ComplexField(54)(float("inf"), 1), abs=0))
+# (a finite-field element is not a float, either way round; a complex 1 is the integer 1, in sets and multisets)
+print(same_set([GF(5)(1)], [1.0]).ok, same_set([1.0], [GF(5)(1)]).ok)
+print(same_set([ComplexField(54)(1)], [1]).ok, same_multiset([ComplexField(54)(1)], [1]).ok, hash(ComplexField(54)(1)) == hash(1))
+# (two numerals side by side are an error, never a product; 2x still is one)
+try: symbolic_equal("2 3", 6)
+except ValueError as e: print("ValueError:", e)
+w = var("w"); show(symbolic_equal("2w", 2*w))
+# (a space inside a cycle's point is an error; spaces around commas and between cycles are read)
+try: same_permutation("(1 2)", "()")
+except TypeError as e: print("TypeError:", e)
+show(same_permutation("( 1 , 2 ) (3,4)", "(1,2)(3,4)"))
+# (B1320: a complex number with no imaginary part is its real part in a set, so hash follows ==; Sage keeps C(1/2) and 1/2
+# apart only because its hashes differ across parents, a known difference)
+C54 = ComplexField(54)
+print(same_set([C54(QQ(1)/2)], [QQ(1)/2]).ok, same_multiset([C54(QQ(1)/2)], [QQ(1)/2]).ok, same_set([C54(ZZ(2)^1024)], [ZZ(2)^1024]).ok, same_set([C54(2^60)], [2^60]).ok)
+# (a finite real past a float's range keeps its exact verdict)
+n = ZZ(2)^1024
+show(close(RR(n), n + 1, abs=0)); show(close(RR(n), n + 1, abs=1))
+# (a complex infinity with a finite part past 2^(2^20) is itself, and not one with twice that part)
+r = RealField(100)(2)^1048680
+show(close(ComplexField(100)(float("inf"), r), ComplexField(100)(float("inf"), r), abs=0))
+print(close(ComplexField(100)(float("inf"), r), ComplexField(100)(float("inf"), 2*r), abs=0).ok)
+# (at a million bits of precision too, at once: equal complex infinities are equal, unequal ones are not)
+C2 = ComplexField(1048576)
+print(close(C2(float("inf"), 1), C2(float("inf"), 1), abs=0).ok, close(C2(float("inf"), 1), C2(float("inf"), 2), abs=0).ok)
+# (an empty cycle point is an error, never dropped)
+for s in ["(1,\t,2)", "(\t)", "(1,2,)", "( )"]:
+    try: same_permutation(s, "(1,2)")
+    except TypeError as e: print("TypeError:", e)
+# (B1320, the second part: each as Sage decides it)
+show(symbolic_equal("abs(-1)", 1)); show(symbolic_equal("a1e1a", var("a1e1a"))); show(symbolic_equal("−2", -2))
+p2y = var("p2y"); assume(p2y > 0); show(symbolic_equal("sqrt(p2y^2)", p2y)); forget()
+show(close(I, I, abs=0)); show(close(I, 2*I, abs=0.5)); show(symbolic_equal("I", -I))
+p2z = var("p2z"); show(symbolic_equal("sin(2*p2z)", 2*sin(p2z)*cos(p2z)))
+try: parse_list("((1,2),3)")
+except ValueError as e: print("ValueError:", e)
+try: close([], float("inf"), abs=0)
+except TypeError as e: print("TypeError:", e)
+# (B1320, the second part, round 2: a large trig multiple is not expanded; the number token decides 2e3x;
+# parentheses in one item are text; an abs-only tolerance never needs |e|; exact Python complex parts;
+# constants with assumptions in force)
+p2w = var("p2w"); show(symbolic_equal("sin(1000*p2w)", 0))
+try: parse_expression("a.2e3x")
+except ValueError as e: print("ValueError:", e)
+show(same_sequence("[red (dark), blue]", ["red (dark)", "blue"]))
+try: parse_list("[(1, 2]")
+except ValueError as e: print("ValueError:", e)
+show(close(sqrt(2) + I, sqrt(2), abs=1)); show(close(SR(1 + 2*I), complex(1, 2), abs=0))
+assume(p2w > 0); show(symbolic_equal("I", -I)); forget()
+# (B1320, the second part, final round: a trig function of a long sum is never expanded, so the points decide in time;
+# the exponent guard reads the whole digit run, and only ASCII digits are digits)
+show(symbolic_equal("sin(a+b+c+d+f+g+h+j+k+l+m+n+o+p+q+r)", 0))
+for s in ["2e" + "0"*64 + "1x", "2e12٣x"]:
+    try: parse_expression(s)
+    except ValueError as e: print("ValueError:", e)
+# (B1931: a text item is never a number, though ComplexField(54)("1") reads it; one comma after the last item ends the
+# list, as Python's '(1,)'; an algebraic number and a float or a fixed-precision real compare by exact value)
+C54 = ComplexField(54)
+print(same_sequence(["1"], [C54(1)]).ok, same_set(["1"], [C54(1)]).ok, same_multiset(["1"], [C54(1)]).ok, C54(1) == "1", "1" == C54(1))
+print(same_sequence("(1,)", [1]).ok, parse_list("(1,)"), parse_list("[1,]"), parse_list("1,"), parse_list("(1,2,)"), parse_list("1,,2"))
+print(same_sequence([AA(1)/2], [float(0.5)]).ok, same_set([AA(1)/2], [float(0.5)]).ok, same_multiset([AA(1)/2], [float(0.5)]).ok, AA(1)/3 == float(1/3), AA(2).sqrt() == float(sqrt(2.0)), AA(1)/10 == 0.1, QQbar(I) == complex(0, 1), AA(1)/2 == float("nan"))
+# (equal values hash alike: every pair now equal dedups in a set and finds the other in a dict; the decimal literal 0.1
+# and a nonreal Python complex stay unequal to the algebraic numbers, as their hashes differ)
+pairs = [(AA(1)/2, 0.5), (AA(1)/2, float(0.5)), (QQbar(1)/2, complex(0.5, 0)), (AA(-3), RR(-3)), (AA(1)/4, RealField(100)(0.25)), (AA(1)/2, CDF(0.5, 0))]
+print(all(a == b and b == a and hash(a) == hash(b) and len({a, b}) == 1 and {a: 1}.get(b) == 1 and {b: 1}.get(a) == 1 for a, b in pairs), AA(1)/10 == 0.1, QQbar(1+2*I) == complex(1, 2), complex(1, 2) == QQbar(1+2*I))
+# (a real past the double range hashes as the float's overflow, so it stays unequal; an algebraic number and CDF agree
+# in both orders; text never equals a complex double)
+big, tiny = RR(2)**1024, RR(2)**-1075
+print(AA(big.exact_rational()) == big, big == AA(big.exact_rational()), AA(tiny.exact_rational()) == tiny, (AA(1)/10 == CDF(QQ(1)/10)) == (CDF(QQ(1)/10) == AA(1)/10), (AA(1)/3 == CDF(QQ(1)/3)) == (CDF(QQ(1)/3) == AA(1)/3), "1" == CDF(1), CDF(1) == "1", same_sequence(["1"], [CDF(1)]).ok)

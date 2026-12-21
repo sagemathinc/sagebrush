@@ -1,7 +1,7 @@
 //! Definite integrals: F(b) - F(a) for an antiderivative F is the
 //! integral only if f has no nonintegrable singularity in
 //! (a, b) and F is continuous there; a locally correct antiderivative
-//! establishes neither (Astra's audits: 1/cos(x)^2 on [0, pi] gave 0;
+//! establishes neither (the correctness review's audits: 1/cos(x)^2 on [0, pi] gave 0;
 //! 1/(2 + cos(x)) on [0, 2 pi] gave 0, F jumping at pi; the derivative of
 //! 1/log(1 + 10^6 (x - 1/3)^2) on [0, 1] gave a finite value, its pole
 //! missed by a numerical scan).  Only what is established decides:

@@ -22,6 +22,11 @@ const run = (backend: string | null) => {
 
 test("mpmath's intervals contain the true value: log near 1; exp, log, atan, sin, cos and the gamma family at near ties", () => {
   assert.equal(run(null), `backend sagebrush
+subtraction at 2 bits: True True
+subtraction at 24 bits: True True
+subtraction at 53 bits: True True
+subtraction at 113 bits: True True
+subtraction at 256 bits: True True
 log of 1 + 2^-k, k = 1..300, 8 precisions: 2400 cases, 0 miss
 near ties, exp : 1720 cases, 0 miss
 near ties, log : 1376 cases, 0 miss
@@ -56,6 +61,11 @@ outward f 53 from (0, 1, 40, 1) : True (0, 3587536360790103, -56, 52)
 
 test("the rollback backend keeps upstream mpmath's intervals, which miss on the same cases", () => {
   assert.equal(run("python"), `backend python
+subtraction at 2 bits: False False
+subtraction at 24 bits: False False
+subtraction at 53 bits: False False
+subtraction at 113 bits: False False
+subtraction at 256 bits: False False
 log of 1 + 2^-k, k = 1..300, 8 precisions: 2400 cases, 1042 miss
 near ties, exp : 1720 cases, 83 miss
 near ties, log : 1376 cases, 21 miss

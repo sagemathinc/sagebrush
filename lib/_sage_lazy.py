@@ -12,8 +12,9 @@ where that slot still holds this stub: a user's own assignment is never
 overwritten.  A stub saved under another name before that (P = Partitions)
 stays a stub that delegates, so `P is Partitions` is False afterwards.
 
-Before resolution type(stub) is LazyImport, and a stub as the first
-argument of issubclass is not a class (TypeError).  A failed import or
+Before resolution type(stub) is LazyImport.  A stub as the first argument
+of issubclass is taken through its target's __bases__ (CPython's class-like
+rule), which resolves it.  A failed import or
 attribute raises its own error and caches nothing; the next use tries
 again.  bind() keeps the newest _KEEP session namespaces (a dict can't be
 weakly referenced); an older session's stubs still work, by delegation."""
@@ -246,6 +247,29 @@ def _session_of(ns):
     import builtins
     hook = getattr(builtins, "__pyjs_lazy_namespace__", None)
     return None if hook is None else hook(ns)
+
+
+def _restore(ns, names):
+    """Restore session bindings, including deleted and still-lazy names."""
+    import sage_all
+    s = _session_of(ns)
+    defaults = s._names if s is not None else frozenset(sage_all.__all__)
+    if names is None:
+        names = defaults
+    elif isinstance(names, str):
+        names = names.split(",") if "," in names else names.split()
+    for name in names:
+        if name not in defaults:
+            ns.pop(name, None)
+            continue
+        if s is not None:
+            s._dead.discard(name)
+            # An assignment may have shadowed a domain before its first
+            # use. Return that name to lazy lookup without importing it.
+            if name not in sage_all.__dict__:
+                ns.pop(name, None)
+                continue
+        ns[name] = getattr(sage_all, name)
 
 
 def session_copy(src, dst=None, skip=()):

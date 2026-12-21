@@ -2,12 +2,13 @@
 // ci: checks.6 order=37
 // Tests for ci/pretest/service.mjs: which PRs a pass measures (same-repo heads only, never a fork's), which heads are
 // done, the re-check at launch, and the arguments.  No network: the PR list, the re-read and the measuring are fakes.
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { join, relative } from "node:path";
 import * as S from "../ci/pretest/service.mjs";
+import * as C from "../ci/pretest/controller.mjs";
 import { pretestVm } from "../ci/pretest/vm.mjs";
 
 let failed = 0;
@@ -335,8 +336,21 @@ ok(throws(() => S.parseArgs([...base, "--post"])), "the controller's own checks 
     ok(mine?.appId === "6050750" && mine.installationId === "188830525" && Number.isSafeInteger(mine.kmsKeyVersion) && mine.kmsKeyVersion >= 1 && mine.kmsKeyVersion <= 9999,
       `ci/pretest/app.json names App 6050750, installation 188830525, and a key version (${mine?.kmsKeyVersion})`);
     ok(mine.shadow === true, "ci/pretest/app.json is in shadow mode (until the flip)");
-    writeFileSync(join(d2, "app.json"), readFileSync(S.APP_FILE, "utf8").replace(/"kms_key_version":\s*[0-9]+/, '"kms_key_version": 2'));
+    // (the rotated copy is made by parsing app.json, not by matching its text, so it doesn't depend on the file's
+    //  spacing (`"kms_key_version" : 3`), layout, or on the key being named at all: #4457)
+    const rotate = (text) => JSON.stringify({ ...JSON.parse(text), kms_key_version: 2 });
+    writeFileSync(join(d2, "app.json"), rotate(readFileSync(S.APP_FILE, "utf8")));
     ok(S.readApp(join(d2, "app.json")).kmsKeyVersion === 2 && S.unitArgs(S.readApp(join(d2, "app.json"))).kmsKeyVersion === "2", "a one-line rotation of app.json to key version 2 reaches the controller as 2");
+    {
+      const { kms_key_version: _, ...rest } = JSON.parse(readFileSync(S.APP_FILE, "utf8"));
+      for (const [what, text] of [["a space before its colon", JSON.stringify({ ...rest, kms_key_version: 3 }).replace('"kms_key_version":', '"kms_key_version" : ')],
+        ["one key per line", JSON.stringify({ ...rest, kms_key_version: 3 }, null, 2)], ["no kms_key_version (1)", JSON.stringify(rest)]]) {
+        writeFileSync(join(d2, "app.json"), text);
+        ok(S.readApp(join(d2, "app.json")).kmsKeyVersion !== 2, `an app.json with ${what} reads as another key version before the rotation`);
+        writeFileSync(join(d2, "app.json"), rotate(text));
+        ok(S.readApp(join(d2, "app.json")).kmsKeyVersion === 2 && S.readApp(join(d2, "app.json")).appId === "6050750", `an app.json with ${what} rotates to key version 2 (#4457)`);
+      }
+    }
     for (const [what, body] of [["not JSON", "{"], ["no app_id", "{}"], ["an app_id that isn't a number", JSON.stringify({ app_id: "1; x" })],
       ["an installation_id that isn't a number", JSON.stringify({ app_id: 1, installation_id: "7 x" })],
       ...[0, 1.5, "2", null, 10000].map((v) => [`a kms_key_version of ${JSON.stringify(v)}`, JSON.stringify({ app_id: 1, kms_key_version: v })]),
@@ -361,6 +375,24 @@ ok(throws(() => S.parseArgs([...base, "--post"])), "the controller's own checks 
     const ui = S.unitArgs({ appId: "123456", installationId: "188830525", kmsKeyVersion: 2 });
     ok(ui.installationId === "188830525" && ui.kmsKeyVersion === "2" && ui.shadow === undefined, "app.json's installation and key version reach the controller's arguments; no shadow: gating");
     ok(S.unitArgs({ appId: "123456", shadow: true }).shadow === true, "shadow: true reaches the controller as --shadow");
+    // (workers (the coordinator, Dec 10): app.json's whole number 1 to MAX_WORKERS reaches the VM client; absent, no key,
+    //  so vm.mjs's default (32) holds; anything else stops the service)
+    writeFileSync(join(d2, "w.json"), '{"app_id": 1, "workers": 128}');
+    ok(S.readApp(join(d2, "w.json")).workers === 128 && S.unitArgs(S.readApp(join(d2, "w.json"))).workers === 128, "app.json's workers reaches the unit's arguments");
+    writeFileSync(join(d2, "w.json"), '{"app_id": 1}');
+    ok(!("workers" in S.readApp(join(d2, "w.json"))) && !("workers" in S.unitArgs(S.readApp(join(d2, "w.json")))), "no workers in app.json: none passed, vm.mjs's default holds");
+    ok(S.unitArgs(mine).workers === 128, "ci/pretest/app.json names 128 workers (the 512 spot-vCPU quota / 4), so a replay runs 16 heads at once");
+    for (const v of ["0", "129", "8.0", '"64"', "-8", "1e2", "[64]", "null"]) {
+      writeFileSync(join(d2, "w.json"), `{"app_id": 1, "workers": ${v}}`);
+      ok(throws(() => S.readApp(join(d2, "w.json"))), `a workers of ${v} stops the service`);
+    }
+    {
+      const seen = [];
+      const fakeVm = { pretestVm: (o) => { seen.push(o); return {}; } };
+      C.makeVm(fakeVm, { ledger: "/l", workers: 128 });
+      C.makeVm(fakeVm, { ledger: "/l" });
+      ok(seen[0].workers === 128 && !("workers" in seen[1]), "makeVm passes app.json's workers to the VM client, and none when absent");
+    }
     const a2 = { bare: join(d2, "s", "bare.git"), masterCheckout: join(d2, "s", "master") };
     S.ensureRepos(a2);
     S.ensureRepos(a2);
@@ -514,11 +546,20 @@ ok(throws(() => S.parseArgs([...base, "--post"])), "the controller's own checks 
     const mt = async (t) => { started.push(t.id); writeFileSync(f, ""); return true; };
     await S.pass({ out, max: 5 }, { list: async () => [pr(61)], get: async (k) => pr(k), measure: async (k) => { started.push(k); return true; }, trains: trainsList, guard: async () => true, measureTrain: mt, log: () => {} });
     ok(JSON.stringify(started) === '["t1"]', `a deploy that begins waiting during a train: no second train, no PR (${JSON.stringify(started)})`);
+    // (#6542: that skip names the deploy, and no failed run)
+    rmSync(f);
+    S.resetRulesState();
+    const logsD = [];
+    await S.pass({ out, max: 5 }, { list: async () => [], get: async (k) => pr(k), measure: async () => true, trains: trainsList, guard: async () => true, measureTrain: mt, log: (l) => logsD.push(l) });
+    const skipsD = logsD.filter((l) => l.startsWith("service: no new train now"));
+    ok(skipsD.length === 1 && skipsD[0] === "service: no new train now: a deploy is waiting", `... its skip logged as a deploy waiting, not a failed run (${JSON.stringify(skipsD)})`);
     rmSync(f);
     S.resetRulesState();
     const started2 = [];
-    await S.gapWithTrains({ out, max: 5 }, { trains: trainsList, guard: async () => true, measureTrain: async (t) => { started2.push(t.id); writeFileSync(f, ""); return true; } }, { sleep: async () => {}, gap: S.PASS_GAP_MS, log: () => {} });
+    const logsG = [];
+    await S.gapWithTrains({ out, max: 5 }, { trains: trainsList, guard: async () => true, measureTrain: async (t) => { started2.push(t.id); writeFileSync(f, ""); return true; } }, { sleep: async () => {}, gap: S.PASS_GAP_MS, log: (l) => logsG.push(l) });
     ok(JSON.stringify(started2) === '["t1"]', `... and in the gap between passes the same (${JSON.stringify(started2)})`);
+    ok(logsG.filter((l) => l.startsWith("service: no new train now")).every((l) => l === "service: no new train now: a deploy is waiting") && logsG.some((l) => l.startsWith("service: no new train now")), `... its skip logged as a deploy waiting (${JSON.stringify(logsG)})`);
     rmSync(f);
     // (#2: a marker made while the PR's head is re-read stops that PR from starting)
     const ran3 = [];
@@ -584,6 +625,9 @@ ok(throws(() => S.parseArgs([...base, "--post"])), "the controller's own checks 
   await S.reapOrphans({ live: async () => [vms[0]], destroy: async () => {} }, { started: T0, log: () => {}, sleep: async (ms) => { waits6.push(ms); } });
   ok(waits6.length === S.REAP_CONFIRM_TRIES - 1, `a VM that stays listed is read ${S.REAP_CONFIRM_TRIES} times, then left (${waits6.length} waits)`);
   ok(n4.length === 0 && recs4.length === 0 && logs4.some((l) => /couldn't be read to confirm/.test(l)), "... nor one whose deletion the listing can't confirm");
+  // (clean: every earlier worker confirmed gone; a failed delete, one still listed, or one unconfirmed isn't (Codex on #12059))
+  ok(gone.clean === false && n2.clean === true && n3.clean === false && n4.clean === false && n5.clean === true, `a reap is clean only when every earlier worker is confirmed gone (${[gone.clean, n2.clean, n3.clean, n4.clean, n5.clean]})`);
+  ok((await S.reapOrphans({ live: async () => [], destroy: async () => {} }, { started: T0, log: () => {}, sleep: async () => {} })).clean === true, "... and a reap with nothing to delete is clean");
   let threw = false;
   try { await S.reapOrphans(vm, { log: () => {} }); } catch { threw = true; }
   ok(threw && deleted.length === 2, "the reap refuses to run without the process's start time");
@@ -605,7 +649,30 @@ ok(throws(() => S.parseArgs([...base, "--post"])), "the controller's own checks 
       const logs9 = [], recs9 = [];
       const n9 = await S.reapOrphans(v9, { started: T0, log: (l) => logs9.push(l), record: (o) => recs9.push(o), sleep: async () => {} });
       ok(n9.length === 0 && recs9.length === 0 && lists === 2 + S.REAP_CONFIRM_TRIES && logs9.some((l) => /couldn't be read to confirm/.test(l)), `a listing with the worker's zone UNREACHABLE confirms no reap: none counted, no record (${n9.length}, ${recs9.length})`);
+      // (#6309, #6358: nor does it end the worker's spend: the ledger has the delete asked for, never done)
+      const ops9 = readFileSync(join(d9, "l.jsonl"), "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l).op);
+      ok(JSON.stringify(ops9) === JSON.stringify(["deleting"]), `... and the spend ledger has the delete only asked for, the run still open (${ops9})`);
     } finally { rmSync(d9, { recursive: true, force: true }); }
+  }
+  // (Codex on #11098: a reap whose PENDING delete a complete listing then confirms closes the run in the spend ledger
+  //  before the reap returns. Through the real live())
+  {
+    const d10 = mkdtempSync(join(tmpdir(), "pretest-reap-ledger-"));
+    try {
+      let lists = 0;
+      const inst = { name: "pretest-w-5161-mxckl5g0-0", status: "RUNNING", labels: { purpose: "pretest-worker", run: "5161-mxckl5g0" }, creationTimestamp: new Date(T0 - 3_600_000).toISOString() };
+      const api = async (method, path) => {
+        if (method === "GET" && path.startsWith("/aggregated/instances")) return { status: 200, json: lists++ < 3 ? { items: { "zones/us-central1-b": { instances: [inst] } } } : { items: {} } };
+        if (method === "DELETE") return { status: 200, json: { status: "PENDING" } };
+        return { status: 404, json: {} };
+      };
+      const L10 = join(d10, "l.jsonl");
+      writeFileSync(L10, JSON.stringify({ op: "create", name: inst.name, zone: "us-central1-b", type: "n2d-standard-4", at: T0 - 3_600_000 }) + "\n");
+      const v10 = pretestVm({ api, spawn: () => { throw new Error("no spawn"); }, sleep: async () => {}, tmp: join(d10, "k"), ledger: L10 });
+      const n10 = await S.reapOrphans(v10, { started: T0, log: () => {}, record: () => {}, sleep: async () => {} });
+      const ops10 = readFileSync(L10, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l).op);
+      ok(n10.length === 1 && JSON.stringify(ops10) === JSON.stringify(["create", "deleting", "delete"]), `a reap confirmed by a complete listing closes the run in the spend ledger (${n10.length}; ${ops10})`);
+    } finally { rmSync(d10, { recursive: true, force: true }); }
   }
 }
 
@@ -630,6 +697,24 @@ ok(throws(() => S.parseArgs([...base, "--post"])), "the controller's own checks 
     ok(JSON.stringify(order) === JSON.stringify([["deps", false], ["reap"], ["run"]]), `the unit's start removes an earlier busy marker, then reaps, then runs its passes (${JSON.stringify(order)})`);
     ok(logs.some((l) => l === "reap: the look failed: list 503"), "... a reap that failed is logged and the passes still start");
     ok(startedSeen === 5678, "... and its dependencies get the time it started, for the reap");
+    // (the reap's clean reaches the replay: an unended head isn't started again after an unclean reap, and is, once,
+    //  after a clean one (review on #12059))
+    for (const clean of [false, true]) {
+      const stU = join(d7, `state-clean-${clean}`), dirU = join(d7, `replay-clean-${clean}`);
+      mkdirSync(stU, { recursive: true }); mkdirSync(dirU, { recursive: true });
+      const sha = (c) => c.repeat(40);
+      const hU = { kind: "pretest-replay", lanes: 1, max_runs: 2, usd_cap: 50, image: "pretest-img-20261210-cccccccc", ci_local: sha("c") };
+      const fU = join(dirU, "l.jsonl");
+      writeFileSync(fU, [JSON.stringify(hU), ...[61, 62].map((pr) => JSON.stringify({ pr, head: sha("1"), base: sha("2"), tree: sha("3") }))].join("\n") + "\n");
+      writeFileSync(join(stU, `replay-progress-${S.readReplay(fU).sha256}.json`), JSON.stringify({ since: Date.now() - 60_000, started: [61], finished: [] }) + "\n");
+      const startsU = [];
+      const makeDepsU = async () => ({
+        reap: async () => Object.assign([], { clean }), workers: 64, budget: async () => 1000, newestImage: async () => hU.image, spentSince: async () => 0,
+        deployWaiting: () => false, replayOne: async (p) => { startsU.push(p.pr); },
+      });
+      await S.unit({ state: stU, app: () => null, makeDeps: makeDepsU, run: async () => {}, log: () => {}, replayDir: dirU });
+      ok(startsU.join() === (clean ? "61,62" : "62"), `the unit passes the reap's clean to the replay: ${clean ? "clean: the unended head is started again, once" : "not clean: the unended head isn't started again"} (starts ${startsU})`);
+    }
   } finally {
     rmSync(d7, { recursive: true, force: true });
   }
@@ -724,24 +809,31 @@ ok(throws(() => S.parseArgs([...base, "--post"])), "the controller's own checks 
       await ticks(30); releaseGet?.(); let e1 = null; await p1.catch((e) => { e1 = e; });
       ok(started.length === 1 && /boom/.test(String(e1?.message)), `a lane that failed during the next head's re-read: that PR never starts (${started.length} started)`);
     }
-    // (#1: a lane fails while a train's guard is asked: the train doesn't run)
-    {
-      const ps = [pr(92), pr(93)], trainsRun = [];
+    // (#1: a lane fails while a train's guard is asked: the train doesn't run; #6542: the skip is logged as the lane's
+    //  failure, and as a deploy waiting only when one is (the lane that fails makes the marker too in the second row))
+    for (const deployToo of [false, true]) {
+      // (the rules API's hourly budget, fresh for each row: the second one's asks would spend it for the later rows)
+      S.resetRulesState();
+      const ps = [pr(92), pr(93)], trainsRun = [], logs = [];
       let releaseGuard, failNow;
       const gate = new Promise((r) => { failNow = r; });
       const p2 = S.pass({ out, max: 10, lanes: 2 }, {
         list: async () => ps, get: async (k) => ps.find((p) => p.number === k),
-        measure: async () => { await gate; throw new Error("boom"); },
+        measure: async () => { await gate; if (deployToo) writeFileSync(join(dC, S.DEPLOY_PENDING), ""); throw new Error("boom"); },
         trains: async () => [{ id: "t1", head: "a".repeat(40) }],
         // (the first guard read waits for the test; later ones (#6537: the re-read after the drain) answer at once)
         guard: (() => { let n = 0; return () => (n++ === 0 ? new Promise((r) => { releaseGuard = () => r(true); }) : Promise.resolve(true)); })(),
         measureTrain: async (t) => { trainsRun.push(t.id); },
-        log: () => {},
+        log: (l) => logs.push(l),
       });
       p2.catch(() => {});
       // (the first train look at the pass's start: its guard answered false, so no train; the second, after the first PR)
       await ticks(10); releaseGuard?.(); await ticks(30); failNow(); await ticks(30); releaseGuard?.(); await p2.catch(() => {});
-      ok(trainsRun.length === 1, `no train starts once a lane has failed (the one before the failure only) (${trainsRun.length} trains)`);
+      rmSync(join(dC, S.DEPLOY_PENDING), { force: true });
+      const skips = logs.filter((l) => l.startsWith("service: no new train now"));
+      const want = deployToo ? "service: no new train now: a run failed, and a deploy is waiting" : "service: no new train now: a run failed";
+      if (!deployToo) ok(trainsRun.length === 1, `no train starts once a lane has failed (the one before the failure only) (${trainsRun.length} trains)`);
+      ok(trainsRun.length === 1 && skips.length > 0 && skips.every((l) => l === want), `... the train's skip logged as "${want}" (${JSON.stringify(skips)})`);
     }
     // (#2: a train's refusal of rights while a PR runs: the pass rejects only after that PR's run ended)
     {
@@ -909,7 +1001,7 @@ ok(/budget: async \(\) => \(await vm\.capacity\(\)\)\.dayUsdLeft/.test(readFileS
       await p3;
       ok(trained === 0 && guards >= 2, `a train whose guard was removed while the lanes drained isn't run (${trained} runs, ${guards} guard reads)`);
     }
-    // (tests6 on #6537: the guard true at the first ask, a throw at the re-ask after the drain: the train doesn't run)
+    // (the test review on #6537: the guard true at the first ask, a throw at the re-ask after the drain: the train doesn't run)
     {
       S.resetRulesState();
       const ps = [pr(175), pr(176)];
@@ -1103,9 +1195,263 @@ ok(/budget: async \(\) => \(await vm\.capacity\(\)\)\.dayUsdLeft/.test(readFileS
     const f = join(dA, "app.json");
     const rd = (txt) => { writeFileSync(f, txt); try { return S.readApp(f); } catch (e) { return e.message; } };
     ok(rd('{"app_id": 6050750}').lanes === 1 && rd('{"app_id": 6050750, "lanes": 3}').lanes === 3 && rd('{"app_id": 6050750, "lanes": 4}').lanes === 4, "lanes: absent is 1; 3 and 4 are read");
-    for (const bad of ['5', '0', '"3"', '2.0', '-1', '[2]']) ok(/lanes isn't 1 to 4/.test(String(rd(`{"app_id": 6050750, "lanes": ${bad}}`))), `lanes ${bad} is refused`);
+    ok(rd('{"app_id": 6050750, "lanes": 5}').lanes === 5 && rd('{"app_id": 6050750, "lanes": 64}').lanes === 64, "lanes: 5 and 64 (MAX_LANES) are read");
+    for (const bad of ['65', '0', '"3"', '2.0', '-1', '[2]', '640', '64.0']) ok(/lanes isn't 1 to 64/.test(String(rd(`{"app_id": 6050750, "lanes": ${bad}}`))), `lanes ${bad} is refused`);
     ok(S.unitArgs({ appId: "6050750", kmsKeyVersion: 1, lanes: 3 }, dA).lanes === 3 && S.unitArgs(null, dA).lanes === 1, "the unit's arguments carry the lanes");
   } finally { rmSync(dA, { recursive: true, force: true }); }
+}
+
+// ---- a replay list (coordinator's ruling, Dec 10): header limits, the image gate, lanes, the spend cap, done once
+{
+  const dR = mkdtempSync(join(tmpdir(), "pretest-replay-"));
+  try {
+    const sha = (c) => c.repeat(40);
+    const head = { kind: "pretest-replay", lanes: 3, max_runs: 40, usd_cap: 60, image: "pretest-img-20261210-cccccccc", ci_local: sha("c") };
+    const line = (pr) => JSON.stringify({ pr, head: sha("1"), base: sha("2"), tree: sha("3"), gh_run_id: 1, gh_completed_at: "2026-12-09T00:00:00Z" });
+    const write = (h, prs) => { const f = join(dR, `l-${Math.random().toString(36).slice(2)}.jsonl`); writeFileSync(f, [JSON.stringify(h), ...prs.map(line)].join("\n") + "\n"); return f; };
+    const bad = (h, prs) => { try { S.readReplay(write(h, prs)); return false; } catch { return true; } };
+    ok(!bad(head, [1, 2]) && bad({ ...head, lanes: 25 }, [1]) && bad({ ...head, max_runs: 41 }, [1]) && bad({ ...head, usd_cap: 61 }, [1]) && bad({ ...head, image: "other" }, [1]) && bad({ ...head, kind: "x" }, [1]) && bad(head, []) && bad(head, [1, 1]) && bad({ ...head, max_runs: 1 }, [1, 2]), "the replay header: lanes <= 24, max_runs <= 40, usd_cap <= 60, a pretest-img image, a list within max_runs, each PR once");
+    const out = join(dR, "runs.jsonl");
+    const mk = (over = {}) => {
+      let inFlight = 0, most = 0, left = 100;
+      const ran = [];
+      const d = {
+        workers: 64, budget: async () => 1000, newestImage: async () => head.image, spentSince: async () => 100 - left,
+        replayOne: async (p, meta) => { inFlight++; most = Math.max(most, inFlight); await new Promise((r) => setTimeout(r, 5)); ran.push([p.pr, meta.image, meta.sha256]); left -= over.cost ?? 1; inFlight--; },
+        ...over.d,
+      };
+      return { d, ran, most: () => most };
+    };
+    const f = write(head, [1, 2, 3, 4, 5, 6, 7]);
+    const m1 = mk({ d: { newestImage: async () => "pretest-img-20261209-bbbbbbbb" } });
+    const r1 = await S.runReplay({ out }, m1.d, f, { log: () => {} });
+    ok(r1.skipped === "image" && m1.ran.length === 0 && !existsSync(join(dR, S.REPLAY_DONE(S.readReplay(f).sha256))), "a newest image that isn't the list's: nothing runs, not marked done");
+    const m2 = mk();
+    const r2 = await S.runReplay({ out }, m2.d, f, { log: () => {} });
+    const { sha256 } = S.readReplay(f);
+    ok(r2.ran === 7 && m2.most() === 3 && m2.ran.every(([, img, s]) => img === head.image && s === sha256), `every head runs, at most the header's lanes at once, each on the list's image with its sha256 (${m2.most()} at once)`);
+    ok(existsSync(join(dR, S.REPLAY_DONE(sha256))) && readFileSync(out, "utf8").includes(`"event":"replay"`), "done: a marker keyed by the list's sha256, and a summary line");
+    const m3 = mk();
+    ok((await S.runReplay({ out }, m3.d, f, { log: () => {} })).skipped === "done" && m3.ran.length === 0, "a list already done doesn't run again");
+    // (heads at once never more than the workers hold whole: 16 workers / 8 shards = 2, under the header's 3 lanes; fewer
+    //  workers than one head's shards, or none known: not run, not marked done)
+    {
+      const mW = mk({ d: { workers: 16 } });
+      const fW = write(head, [1, 2, 3, 4, 5]);
+      const rW = await S.runReplay({ out }, mW.d, fW, { log: () => {} });
+      ok(rW.ran === 5 && mW.most() === 2, `at most floor(workers / shards) heads at once (${mW.most()} at once)`);
+      const mS = mk({ d: { workers: 24 } });
+      const rS = await S.runReplay({ out, shards: 12 }, mS.d, write(head, [1, 2, 3]), { log: () => {} });
+      ok(rS.ran === 3 && mS.most() === 2, `the shards per head are the run's own (24 workers / 12 shards: ${mS.most()} at once)`);
+      for (const w of [7, 0, undefined, 8.5]) {
+        const mN = mk({ d: { workers: w } });
+        const fN = write(head, [1, 2]);
+        const rN = await S.runReplay({ out }, mN.d, fN, { log: () => {} });
+        ok(rN.skipped === "workers" && mN.ran.length === 0 && !existsSync(join(dR, S.REPLAY_DONE(S.readReplay(fN).sha256))), `workers ${w}: no head runs, not marked done`);
+      }
+    }
+    // (Codex on #10395: the heads in flight and the new one, each at RUN_RESERVE_USD, must fit the day's budget left and
+    //  what's left of usd_cap; a day that can't hold one more head waits for a head to end, and with none in flight the
+    //  list stops, not done)
+    {
+      const R = S.RUN_RESERVE_USD;
+      const mB = mk({ d: { budget: async () => 2 * R - 0.01 } });
+      const rB = await S.runReplay({ out }, mB.d, write(head, [1, 2, 3, 4]), { log: () => {} });
+      ok(rB.ran === 4 && mB.most() === 1, `a day's budget left for one head's reserve: one head at a time, all run (${mB.most()} at once)`);
+      const mB3 = mk({ d: { budget: async () => 3 * R } });
+      const rB3 = await S.runReplay({ out }, mB3.d, write(head, [21, 22, 23, 24, 25]), { log: () => {} });
+      ok(rB3.ran === 5 && mB3.most() === 3, `room for three heads' reserve: three at once (${mB3.most()})`);
+      const mZ = mk({ d: { budget: async () => R - 0.01 } });
+      const fZ = write(head, [1, 2]);
+      const rZ = await S.runReplay({ out }, mZ.d, fZ, { log: () => {} });
+      ok(mZ.ran.length === 0 && /day's budget/.test(rZ.stopped ?? "") && !existsSync(join(dR, S.REPLAY_DONE(S.readReplay(fZ).sha256))), `a day's budget left under one head's reserve: none starts, not marked done (${rZ.stopped})`);
+      const mT = mk({ d: { budget: async () => { throw new Error("capacity read failed"); } } });
+      const fT = write(head, [1, 2]);
+      const rT = await S.runReplay({ out }, mT.d, fT, { log: () => {} });
+      ok(mT.ran.length === 0 && /read failed/.test(rT.stopped ?? "") && !existsSync(join(dR, S.REPLAY_DONE(S.readReplay(fT).sha256))), `the day's budget unreadable: none starts, not marked done`);
+      const mW = mk();
+      const rW2 = await S.runReplay({ out }, mW.d, write({ ...head, usd_cap: 3 * R - 0.01 }, [1, 2, 3, 4]), { log: () => {} });
+      ok(mW.most() === 2 && rW2.ran === 3, `what's left of usd_cap holds the heads in flight at their reserve: 2 at once under a cap just short of 3 (${mW.most()}, ${rW2.ran} run)`);
+      // (the replay review on #10395: a head that ends while another lane's read is pending frees its reserve, but that read may not
+      //  have its spend: the lane reads again, so with one reserve's room only the first head starts, for the window cap
+      //  and for the day's budget alike)
+      for (const which of ["window", "day"]) {
+        let spent = 0, calls = 0, bcalls = 0;
+        const events = [];
+        const late = (v) => new Promise((r) => setTimeout(() => r(v), 15));
+        const dX = {
+          workers: 64, newestImage: async () => head.image,
+          // (every read after the first answers late, with the spend as it was when asked: the second lane's first read
+          //  was asked before head 1 ended and answers after, before the first lane's next read does)
+          spentSince: async () => { const v = spent; return which === "day" || ++calls === 1 ? v : late(v); },
+          // (and for the day: every budget read after the first answers late, as it was when asked)
+          budget: async () => { if (which !== "day") return 1000; const v = R - spent; return ++bcalls === 1 ? v : late(v); },
+          replayOne: async (p) => { events.push(`start:${p.pr}`); await new Promise((r) => setTimeout(r, 5)); spent += R; events.push(`finish:${p.pr}`); },
+        };
+        const fX = write({ ...head, lanes: 2, usd_cap: which === "window" ? R : 60 }, which === "window" ? [41, 42] : [43, 44]);
+        const rX = await S.runReplay({ out }, dX, fX, { log: () => {} });
+        ok(events.filter((e) => e.startsWith("start")).length === 1 && spent <= R, `${which}: a head ending during another lane's read doesn't let a second head pass the cap (${events.join(" ")}, $${spent}, ${rX.stopped})`);
+      }
+      // (the security review on #10395: a spend that isn't a finite number fails closed, as a failed read: none starts, not done)
+      for (const v of [NaN, undefined, "3", Infinity]) {
+        const mNaN = mk({ d: { spentSince: async () => v } });
+        const fNaN = write(head, [31, 32]);
+        const rNaN = await S.runReplay({ out }, mNaN.d, fNaN, { log: () => {} });
+        ok(mNaN.ran.length === 0 && /read failed/.test(rNaN.stopped ?? "") && !existsSync(join(dR, S.REPLAY_DONE(S.readReplay(fNaN).sha256))), `a spend of ${String(v)}: none starts, not marked done`);
+      }
+    }
+    const m4 = mk({ cost: 25 });
+    const r4 = await S.runReplay({ out }, m4.d, write({ ...head, usd_cap: 50, lanes: 1 }, [1, 2, 3, 4]), { log: () => {} });
+    ok(r4.ran === 2 && /cap/.test(r4.stopped ?? ""), `no new head once the spend reaches the cap (${r4.ran} run, ${r4.stopped})`);
+    // (Codex on #9917: no pin twice or past the end; a head that throws doesn't stop the list; the cap holds across a
+    //  new UTC day; a waiting deploy stops new heads and leaves the list not done; ci_local must be the image's sha)
+    {
+      const f3 = write({ ...head, lanes: 2 }, [1, 2, 3]);
+      let left = 100, reads = 0;
+      const started = [];
+      const d3 = { workers: 64, budget: async () => 1000, newestImage: async () => head.image, spentSince: async () => { reads++; await new Promise((r) => setTimeout(r, reads % 2 ? 7 : 1)); return 100 - left; },
+        replayOne: async (p) => { started.push(p.pr); if (p.pr === 2) throw new Error("preflight failed"); await new Promise((r) => setTimeout(r, 3)); } };
+      const r3 = await S.runReplay({ out }, d3, f3, { log: () => {} });
+      ok(JSON.stringify([...started].sort()) === "[1,2,3]" && r3.ran === 2 && r3.failed === 1 && existsSync(join(dR, S.REPLAY_DONE(S.readReplay(f3).sha256))), `two lanes, three pins: each started once, none past the end; a failing head is counted and the list still finishes (${started})`);
+      // (the window's spend is the ledger's since the list first started (spentSince), so a restart and a new day both
+      //  keep it; and a restart resumes after the heads already started (the replay review on #9917))
+      const fR = write({ ...head, usd_cap: 10, max_runs: 2, lanes: 1 }, [1, 2]);
+      let spentR = 0, deploy = false;
+      const starts = [], sinceSeen = [];
+      const dRs = { workers: 64, budget: async () => 1000, newestImage: async () => head.image, spentSince: async (t) => { sinceSeen.push(t); return spentR; }, deployWaiting: () => deploy,
+        replayOne: async (p) => { starts.push(p.pr); spentR += 6; deploy = true; } };
+      const r7a = await S.runReplay({ out }, dRs, fR, { log: () => {} });
+      deploy = false;
+      const r7b = await S.runReplay({ out }, dRs, fR, { log: () => {} });
+      ok(starts.join() === "1,2" && /deploy/.test(r7a.stopped ?? "") && new Set(sinceSeen).size === 1, `a restart after a deploy resumes after the heads started, never one twice (starts ${starts}), on the spend since the first start`);
+      // (a process cut off mid-head (a kill, a crash, ctl-1 preempted): the head started but never ended is started again,
+      //  once; one lost a second time isn't; a progress file from before "finished" keeps the old rule (coordinator, Dec 11))
+      {
+        const fK = write({ ...head, usd_cap: 50, max_runs: 4, lanes: 1 }, [41, 42, 43, 44]);
+        const progK = join(dR, `replay-progress-${S.readReplay(fK).sha256}.json`);
+        const T = Date.now() - 60_000;
+        writeFileSync(progK, JSON.stringify({ since: T, started: [41, 42], finished: [41] }) + "\n");
+        const startsK = [], logsK = [];
+        const dK = { workers: 64, budget: async () => 1000, newestImage: async () => head.image, spentSince: async () => 0, deployWaiting: () => false,
+          replayOne: async (p) => { startsK.push(p.pr); if (p.pr === 43) throw new Error("killed"); } };
+        // (43 "dies" as an error here, which is an end: finished, not lost)
+        const rK = await S.runReplay({ out }, dK, fK, { log: (l) => logsK.push(l), reapClean: true });
+        const pK = JSON.parse(readFileSync(progK, "utf8"));
+        ok(startsK.join() === "42,43,44" && rK.ran === 2 && rK.failed === 1 && pK.since === T && JSON.stringify(pK.requeued) === "[42]"
+          && [41, 42, 43, 44].every((pr) => pK.finished.includes(pr)) && logsK.some((l) => /1 started head\(s\) never ended \(a process cut off\): requeued once/.test(l)),
+          `a head cut off with its process is started again, once, after the heads that ended (starts ${startsK}); the window's start is kept`);
+        // (lost again after its requeue: not run a third time, counted as ended with no result)
+        const fK2 = write({ ...head, usd_cap: 50, max_runs: 3, lanes: 1 }, [45, 46, 47]);
+        const progK2 = join(dR, `replay-progress-${S.readReplay(fK2).sha256}.json`);
+        writeFileSync(progK2, JSON.stringify({ since: T, started: [45, 46], finished: [45], requeued: [46] }) + "\n");
+        const startsK2 = [];
+        const rK2 = await S.runReplay({ out }, { ...dK, replayOne: async (p) => { startsK2.push(p.pr); } }, fK2, { log: () => {}, reapClean: true });
+        ok(startsK2.join() === "47" && rK2.ran === 1 && JSON.parse(readFileSync(progK2, "utf8")).finished.includes(46), `a head lost twice isn't started a third time (starts ${startsK2})`);
+        // (an old progress file, no "finished": every started head counts as ended, as before)
+        const fK3 = write({ ...head, usd_cap: 50, max_runs: 3, lanes: 1 }, [48, 49, 50]);
+        writeFileSync(join(dR, `replay-progress-${S.readReplay(fK3).sha256}.json`), JSON.stringify({ since: T, started: [48, 49] }) + "\n");
+        const startsK3 = [];
+        await S.runReplay({ out }, { ...dK, replayOne: async (p) => { startsK3.push(p.pr); } }, fK3, { log: () => {}, reapClean: true });
+        ok(startsK3.join() === "50", `a progress file from before "finished": its started heads aren't run again (starts ${startsK3})`);
+        // (Codex on #12059: not after a reap that didn't confirm every earlier worker gone (the old attempt may still run),
+        //  and not a head whose result is already in runs.jsonl (killed after the result, before its end was saved))
+        const fK4 = write({ ...head, usd_cap: 50, max_runs: 2, lanes: 1 }, [51, 52]);
+        writeFileSync(join(dR, `replay-progress-${S.readReplay(fK4).sha256}.json`), JSON.stringify({ since: T, started: [51], finished: [] }) + "\n");
+        const startsK4 = [], logsK4 = [];
+        await S.runReplay({ out }, { ...dK, replayOne: async (p) => { startsK4.push(p.pr); } }, fK4, { log: (l) => logsK4.push(l) });
+        ok(startsK4.join() === "52" && logsK4.some((l) => /aren't confirmed gone: not started again/.test(l)), `a reap not confirmed clean: the cut-off head isn't started again (starts ${startsK4})`);
+        const outR = join(dR, "runs-recorded.jsonl");
+        const fK5 = write({ ...head, usd_cap: 50, max_runs: 2, lanes: 1 }, [53, 54]);
+        const sK5 = S.readReplay(fK5).sha256;
+        writeFileSync(join(dR, `replay-progress-${sK5}.json`), JSON.stringify({ since: T, started: [53, 54], finished: [] }) + "\n");
+        writeFileSync(outR, JSON.stringify({ v: 1, pr: 53, outcome: "green", replay: { pins_sha256: sK5 } }) + "\n" + JSON.stringify({ v: 1, pr: 54, outcome: "red", replay: { pins_sha256: "e".repeat(64) } }) + "\n");
+        const startsK5 = [];
+        await S.runReplay({ out: outR }, { ...dK, replayOne: async (p) => { startsK5.push(p.pr); } }, fK5, { log: () => {}, reapClean: true });
+        ok(startsK5.join() === "54", `a head whose result is already recorded for this list isn't run again; another list's line doesn't count (starts ${startsK5})`);
+        // (a runs file that can't be read, or a torn line naming this list: nothing is started again (Codex on #12059))
+        for (const [what, a1, prep] of [["unreadable", 63, (f) => { writeFileSync(f, ""); chmodSync(f, 0o200); }], ["torn", 65, (f, sh) => writeFileSync(f, `{"v":1,"pr":65,"outcome":"gr` + JSON.stringify({ v: 1, pr: 65, outcome: "green", replay: { pins_sha256: sh } }) + "\n")]]) {
+          const fT = write({ ...head, usd_cap: 50, max_runs: 2, lanes: 1 }, [a1, a1 + 1]);
+          const sT = S.readReplay(fT).sha256, outT = join(dR, `runs-${what}.jsonl`);
+          writeFileSync(join(dR, `replay-progress-${sT}.json`), JSON.stringify({ since: T, started: [a1], finished: [] }) + "\n");
+          prep(outT, sT);
+          const startsT = [], logsT = [];
+          try { await S.runReplay({ out: outT }, { ...dK, replayOne: async (p) => { startsT.push(p.pr); } }, fT, { log: (l) => logsT.push(l), reapClean: true }); } finally { chmodSync(outT, 0o644); }
+          ok(startsT.join() === String(a1 + 1) && logsT.some((l) => /runs\.jsonl couldn't be read whole: not started again/.test(l)), `a runs file ${what}: the cut-off head isn't started again (starts ${startsT})`);
+        }
+        // (a list's spend cap already reached: nothing starts, and the requeue log promises no start)
+        const fK6 = write({ ...head, usd_cap: 2, max_runs: 1, lanes: 1 }, [55]);
+        writeFileSync(join(dR, `replay-progress-${S.readReplay(fK6).sha256}.json`), JSON.stringify({ since: T, started: [55], finished: [] }) + "\n");
+        const startsK6 = [], logsK6 = [];
+        const rK6 = await S.runReplay({ out }, { ...dK, spentSince: async () => 5, replayOne: async (p) => { startsK6.push(p.pr); } }, fK6, { log: (l) => logsK6.push(l), reapClean: true });
+        ok(startsK6.length === 0 && /cap/.test(rK6.stopped ?? "") && !logsK6.some((l) => /started again, once/.test(l)), `requeued at a reached cap: nothing starts, and no log says it did (${rK6.stopped})`);
+        // (a head's end that can't be saved (a full disk) never strands the lane waiting on it: both heads run, list done)
+        const dF2 = mkdtempSync(join(tmpdir(), "pretest-replay-enospc-"));
+        try {
+          const outF = join(dF2, "runs.jsonl");
+          const fK7 = write({ ...head, usd_cap: 50, max_runs: 2, lanes: 2 }, [56, 57]);
+          const startsK7 = [], logsK7 = [];
+          // (the day's budget holds one head at a time, so the second lane waits for the first head's end)
+          const dK7 = { ...dK, budget: async () => S.RUN_RESERVE_USD * 1.5,
+            replayOne: async (p) => { startsK7.push(p.pr); if (p.pr === 56) chmodSync(dF2, 0o555); } };
+          const rK7 = await Promise.race([
+            S.runReplay({ out: outF }, dK7, fK7, { log: (l) => { logsK7.push(l); if (/its end couldn't be saved/.test(l)) chmodSync(dF2, 0o755); } }),
+            new Promise((r) => setTimeout(() => r({ hung: true }), 5000)),
+          ]);
+          ok(!rK7.hung && startsK7.join() === "56,57" && rK7.ran === 2 && logsK7.some((l) => /PR 56: its end couldn't be saved/.test(l)) && existsSync(join(dF2, S.REPLAY_DONE(S.readReplay(fK7).sha256))),
+            `an end that can't be saved: logged, the waiting lane still wakes, both heads run, the list is done (starts ${startsK7}, ${JSON.stringify(rK7)})`);
+        } finally { chmodSync(dF2, 0o755); rmSync(dF2, { recursive: true, force: true }); }
+      }
+      const fC = write({ ...head, usd_cap: 10, max_runs: 2, lanes: 1 }, [3, 4]);
+      let spentC = 0, deployC = false;
+      const startsC = [];
+      const dC = { workers: 64, budget: async () => 1000, newestImage: async () => head.image, spentSince: async () => spentC, deployWaiting: () => deployC,
+        replayOne: async (p) => { startsC.push(p.pr); spentC += 12; deployC = true; } };
+      // (the second head would start after a deploy pause; the cap is checked first, with the spend so far, so it stops)
+      const rC1 = await S.runReplay({ out }, dC, fC, { log: () => {} });
+      deployC = false;
+      const rC2 = await S.runReplay({ out }, dC, fC, { log: () => {} });
+      ok(startsC.join() === "3" && /cap/.test(rC1.stopped ?? "") && rC2.skipped === "done", `the cap counts the spend already made: no second head (starts ${startsC}, ${rC1.stopped})`);
+      // (and across a restart before the cap: the persisted start time keeps the earlier spend in the window)
+      const fD = write({ ...head, usd_cap: 15, max_runs: 3, lanes: 1 }, [5, 6, 7]);
+      let spentD = 0, deployD = false;
+      const startsD = [];
+      const dD = { workers: 64, budget: async () => 1000, newestImage: async () => head.image, spentSince: async () => spentD, deployWaiting: () => deployD,
+        replayOne: async (p) => { startsD.push(p.pr); spentD += 8; deployD = true; } };
+      const rD1 = await S.runReplay({ out }, dD, fD, { log: () => {} });
+      deployD = false;
+      const rD2 = await S.runReplay({ out }, dD, fD, { log: () => {} });
+      ok(startsD.join() === "5,6" && /deploy/.test(rD1.stopped ?? "") && /cap/.test(rD2.stopped ?? ""), `restart before the cap: the spend before it still counts, so the third head doesn't start (starts ${startsD}, ${rD2.stopped})`);
+      // (a spend read that fails mid-list: no new head, the head in flight finishes before runReplay returns, not done
+      //  (the replay review on #9917))
+      const fE = write({ ...head, lanes: 2 }, [8, 9, 10]);
+      let readsE = 0, inFlightE = 0, finishedE = 0;
+      const dE = { workers: 64, budget: async () => 1000, newestImage: async () => head.image, spentSince: async () => { if (++readsE === 3) throw new Error("capacity read failed"); return 0; },
+        replayOne: async () => { inFlightE++; await new Promise((r) => setTimeout(r, 20)); inFlightE--; finishedE++; } };
+      const rE = await S.runReplay({ out }, dE, fE, { log: () => {} });
+      ok(inFlightE === 0 && finishedE === 2 && /read failed/.test(rE.stopped ?? "") && !existsSync(join(dR, S.REPLAY_DONE(S.readReplay(fE).sha256))), `a failed spend read: no new head, the started ones finish before it returns (${finishedE} finished, ${inFlightE} in flight), not done`);
+      // (the fan-out order: two lanes' first reads, the second one fails while the first is still awaiting; neither lane
+      //  starts a head after the failure (the replay review on #9917))
+      const fF = write({ ...head, lanes: 2 }, [11, 12, 13]);
+      const events = [];
+      let callsF = 0;
+      const dF = { workers: 64, budget: async () => 1000, newestImage: async () => head.image,
+        spentSince: (t) => { const n = ++callsF; if (n === 2) { events.push("spend-read-failed"); throw new Error("read failed"); } return new Promise((r) => setTimeout(() => r(0), 10)); },
+        replayOne: async (p) => { events.push(`start:${p.pr}`); } };
+      const rF = await S.runReplay({ out }, dF, fF, { log: () => {} });
+      ok(events.join() === "spend-read-failed" && /read failed/.test(rF.stopped ?? ""), `no head starts after another lane's read failed (${events.join(" ")})`);
+      const f5 = write(head, [1, 2]);
+      const r5 = await S.runReplay({ out }, { workers: 64, budget: async () => 1000, newestImage: async () => head.image, spentSince: async () => 0, deployWaiting: () => true, replayOne: async () => { throw new Error("must not run"); } }, f5, { log: () => {} });
+      ok(r5.ran === 0 && /deploy/.test(r5.stopped ?? "") && !existsSync(join(dR, S.REPLAY_DONE(S.readReplay(f5).sha256))), "a deploy waiting: no head starts, and the list isn't marked done");
+      const r6 = await S.runReplay({ out }, mk().d, write({ ...head, ci_local: "d".repeat(40) }, [1]), { log: () => {} });
+      ok(r6.skipped === "ci_local", "a header whose ci_local isn't the image's own sha: not run");
+      ok(S.measured(JSON.stringify({ v: 1, pr: 5, head: "e".repeat(40), outcome: "green", replay: { pins_sha256: "x" } }) + "\n" + JSON.stringify({ v: 1, pr: 6, head: "f".repeat(40), outcome: "green", base_ref: "ci-test-master" })).size === 0, "a replay's or a non-master base's line never counts as the live measurement of its head");
+    }
+    const dL = join(dR, "lists"); mkdirSync(dL);
+    for (const f of ["2026-12-10.jsonl", "2026-12-10.jsonl.exclusions.jsonl", "notes.txt"]) writeFileSync(join(dL, f), "x");
+    ok(S.replayLists(dL).map((f) => f.split("/").pop()).join() === "2026-12-10.jsonl", "a list's exclusions file isn't taken as a list");
+    ok(S.replayLists().every((f) => !f.endsWith(".exclusions.jsonl")) && S.replayLists().some((f) => f.endsWith("2026-12-10.jsonl")), "the committed list is found, its exclusions aren't");
+    ok((() => { try { const r = S.readReplay(S.replayLists().find((f) => f.endsWith("2026-12-10.jsonl"))); return r.header.image === "pretest-img-20261210-67310517" && r.pins.length >= 1 && r.pins.length <= 40; } catch { return false; } })(), "the committed list reads: its header names re-bake 8's image, within max_runs");
+  } finally { rmSync(dR, { recursive: true, force: true }); }
 }
 
 console.log(failed ? `${failed} failed` : "all passed");

@@ -48,6 +48,16 @@ c in No, the metaclass changed -> True
 c in No, its __instancecheck__ deleted -> False
 Yes() in No -> False
 calls []
+Moved() in (SetsA, A) -> (True, 'A')
+Moved() in (SetsA, Moved) -> (False, 'A')
+Moved() in (SetsA, (A,)) -> (True, 'A')
+Moved() in ((SetsA,), A) -> (True, 'A')
+Moved() in (SetsA, object) -> (True, 'A')
+Moved() in (SetsAObj(), A) -> (True, 'A')
+Moved() in (SetsA | int, A) -> (True, 'A')
+Moved() in SetsA | A -> (True, 'A')
+Moved() in SetsA | Moved -> (False, 'A')
+Moved() in SetsA -> (False, 'A')
 == ABCs
 Reg() in Abc -> True
 c in Abc -> False

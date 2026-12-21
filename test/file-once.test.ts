@@ -433,7 +433,7 @@ print(called)
 test("file-once.ts depends on what its inventory lists, and nothing reached through Python", () => {
   const src = readFileSync(__dirname + "/../../src/runtime/file-once.ts", "utf8");
   const imports = [...src.matchAll(/^import \{([^}]*)\} from "([^"]+)";$/gm)].map((m) => `${m[2]}: ${m[1].split(",").map((s) => s.trim()).sort().join(" ")}`);
-  assert.deepEqual(imports, ["./object: PyBytes T callObj isinstance markRaised typeName unbox", "./ops: bufferOf", "./modules: hostPath"]);
+  assert.deepEqual(imports, ["./object: PyBytes T callObj isinstance markRaised typeName unbox", "./ops: bufferOf bufferViewOf", "./modules: hostPath"]);
   assert.equal([...src.matchAll(/^import /gm)].length, 3);
   assert.deepEqual([...src.matchAll(/require\("([^"]+)"\)/g)].map((m) => m[1]), ["fs"]);
   for (const name of ["getattr", "importModule", "sysModules", "callKw", "lookupType", "special(", "globalThis"]) assert.ok(!src.includes(name), name);
@@ -511,7 +511,7 @@ test("the native step's error precedence: an open error alone; a write error, wi
 
 // The web build's fs (web/shims/fs.ts, run here with its types stripped and
 // its SHA-256 import stubbed) under the site's handles: a handle is on the
-// file, not its path (astra2's CORR-FV-R3-1)
+// file, not its path (the correctness review's CORR-FV-R3-1)
 function shimRun(script: string): any {
   const d = mkdtempSync(join(tmpdir(), "file-once-shim-"));
   try {
@@ -650,11 +650,15 @@ print(1, repr(open(F).read()))
 # a file released by rebinding is still pending (CPython: 'AB')
 F = P("rebind"); f = open(F, "a"); f.write("A"); f = None; open(F, "a").write("B"); _pyjs_open._flush_all()
 print(2, repr(open(F).read()))
-# a write inside a larger expression is not a site: its file is written later (CPython: 'x')
+# a write inside a larger expression is not a site: its file is written at the next open() of its path, as CPython's
+# dropped temporary is closed (CPython: 'x', the same)
 print(3, open(P("nested"), "w").write("x"), repr(open(P("nested")).read()))
-# a lambda's body is no statement either (CPython: 'x')
+# a lambda's body is no statement either: the same (CPython: 'x')
 (lambda: open(P("lam"), "w").write("x"))()
 print(4, repr(open(P("lam")).read()))
+# a held writer read back before its close is written at that open() too, where CPython's buffer holds it back
+# (CPython: '')
+F = P("held"); h = open(F, "w"); h.write("x"); print(8, repr(open(F).read())); h.close()
 _pyjs_open._flush_all()
 print(5, repr(open(P("nested")).read()), repr(open(P("lam")).read()))
 # a declined site's write method is looked up after S is evaluated, as any
@@ -674,12 +678,12 @@ open = writer_open
 r = open(P("bw"), "w").write(install())
 open = REAL
 print(7, r)
-# today's open() in append mode does not refuse a missing directory until its flush (CPython: FileNotFoundError at open)
+# open() in append mode refuses a missing directory at once (CPython: FileNotFoundError at open, the same, #14113)
 try:
     g = (lambda: open("/nonexistent-dir/x", "a"))()
     print(6, "opened")
 except FileNotFoundError:
     print(6, "refused")
 `);
-  assert.deepEqual(out.split("\n"), ["1 'A'", "2 'BA'", "3 1 ''", "4 ''", "5 'x' 'x'", "7 installed by S", "6 opened"]);
+  assert.deepEqual(out.split("\n"), ["1 'A'", "2 'BA'", "3 1 'x'", "4 'x'", "8 'x'", "5 'x' 'x'", "7 installed by S", "6 refused"]);
 });

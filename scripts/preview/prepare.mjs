@@ -1,9 +1,15 @@
 import { constants, openSync, closeSync, fstatSync, readSync, readdirSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
-import { MIME } from '../../web/preview/worker.mjs';
+import { FILE_POLICY, MIME } from '../../web/preview/worker.mjs';
 import { installPreviewNotice } from '../../web/preview/notice.js';
 
+// (the site's framed runtime pages, which web/csp.ts gives a policy of their own (runnerPolicy, framePolicy,
+//  fallbackPolicy) whose script-src takes no /preview-config.js and no inline banner script: published as built, never
+//  given the preview's script and banner; web/test-frame-ancestors.mjs holds this list equal to csp.ts's routes, and
+//  the examples gallery's, whose pages run no script at all (no script-src: web/csp-policy.mts examplesPolicy))
+export const UNINJECTED_DIRS = Object.freeze(["engine", "runner", "frame", "fallback", "examples"]);
+const UNINJECTED = new RegExp(`^(${UNINJECTED_DIRS.join("|")})/`);
 export const MAX_OBJECTS = 3000;
 export const MAX_BYTES = 200 * 1024 * 1024;
 export const MAX_FILE_BYTES = 16 * 1024 * 1024;
@@ -52,6 +58,11 @@ export function cacheControlFor(rules, paths) {
   return best ?? DEFAULT_CACHE_CONTROL;
 }
 
+// Whether a _headers path matches a URL, as production's host has it (web/csp.ts matches): a splat, *, is any
+// characters, none too; a placeholder, :name, one or more but '/' (the examples gallery's /examples/latex/:slug/)
+export const matchesRule = (pattern, url) =>
+  new RegExp('^' + pattern.split('*').map(s => s.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/:[A-Za-z]\w*/g, '[^/]+')).join('.*') + '$').test(url);
+
 // The real service worker, its digest table made true of what this preview serves: an entry whose page the
 // publisher changed (the notice and config injected, the narrowed policy) gets that page's SHA-256, size and policy,
 // so the worker keeps and serves exactly the published bytes; any other entry is unchanged.
@@ -99,7 +110,7 @@ export function prepare(dir, host, mocks, source = { branch: 'unknown', commit: 
       // (the build's service worker: published with its digests made true of this preview, below, never as read)
       if (path === 'sw.js') { builtWorker = readBounded(join(dir, path), MAX_FILE_BYTES); continue; }
       let bytes = readBounded(join(dir, path), path.endsWith('.html') ? MAX_HTML_BYTES : MAX_FILE_BYTES);
-      if (path.endsWith('.html') && !/^(engine|runner|frame)\//.test(path)) {
+      if (path.endsWith('.html') && !UNINJECTED.test(path)) {
         const html = bytes.toString('utf8');
         if (!/<head\b[^>]*>/i.test(html) || !/<body\b[^>]*>/i.test(html)) throw new Error('Preview page lacks head/body');
         bytes = Buffer.from(html.replace(/<head\b[^>]*>/i, m => m + '<script src="/preview-config.js"></script>')
@@ -131,9 +142,10 @@ export function prepare(dir, host, mocks, source = { branch: 'unknown', commit: 
   }
   const changed = new Map();
   for (const [path] of [...files]) {
-    if (!path.endsWith('.html') && path !== 'shell/worker-boot.js') continue;
+    // (and the gallery's JSON and ZIPs, whose sandboxed policy the Worker sends from it: FILE_POLICY)
+    if (!path.endsWith('.html') && path !== 'shell/worker-boot.js' && !FILE_POLICY.test(path)) continue;
     const url = '/' + path;
-    const policies = rules.filter(r => r.csp && (r.pattern === url || (r.pattern.endsWith('*') && url.startsWith(r.pattern.slice(0, -1)))));
+    const policies = rules.filter(r => r.csp && matchesRule(r.pattern, url));
     if (policies.length !== 1) throw new Error('Preview HTML/script lacks exactly one built CSP');
     const csp = policies[0].csp.replace(/connect-src [^;]+/, directive =>
       // (a preview page reaches only its own origin, and the agent pairing's loopback socket to sagebrush-mcp: no other)

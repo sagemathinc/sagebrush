@@ -204,7 +204,7 @@ def test_bounds():
                     S._home_short(os.path.realpath(root)), word), e.message
         # at the bounds exactly: no stop (4 files, 7 entries)
         S.scan(S.refuse_overlap(root, []), limits={"files": 4, "entries": 7})
-        # thousands separators (board S1): "1,000", as §1.2 writes "200,000"
+        # thousands separators (the copy review's S1): "1,000", as §1.2 writes "200,000"
         many = tmp()
         try:
             tree(many, {"m/f%04d" % i: b"" for i in range(1001)})
@@ -221,7 +221,7 @@ def test_bounds():
 
 
 def test_one_handle_per_level():
-    # (sync-client F1) a folder with many subfolders: open handles stay one per level of the current path, so a low
+    # (the sync client review's F1) a folder with many subfolders: open handles stay one per level of the current path, so a low
     # descriptor limit doesn't make subfolders unreadable
     root = tmp()
     soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
@@ -264,7 +264,7 @@ def test_hash_never_blocks():
 
 
 def test_open_root_checks_identity():
-    # (astra 1) LOCAL_DIR is opened component by component without following links, and must be the folder accepted
+    # (the correctness review 1) LOCAL_DIR is opened component by component without following links, and must be the folder accepted
     base = tmp()
     try:
         a, other = os.path.join(base, "a"), os.path.join(base, "other")
@@ -313,7 +313,7 @@ NOT_PLAIN = ("Stopped before planning: .sagebrushignore isn't a plain file (a li
 
 
 def test_ignore_file_read_safely():
-    # (astra 2, daybreak3 E3; §4.4's words) absent is no rules; anything else that isn't a plain readable file within
+    # (the correctness review 2, the hardening review E3; §4.4's words) absent is no rules; anything else that isn't a plain readable file within
     # the limits stops before planning (exit 1)
     cases = {"link": NOT_PLAIN, "dir": NOT_PLAIN, "fifo": NOT_PLAIN,
              "huge": "Stopped before planning: .sagebrushignore is over 1 MiB (the limit).",
@@ -376,7 +376,7 @@ def test_ignore_lines_at_a_read_boundary():
 
 
 def test_ignore_file_lines_and_stability():
-    # (astra a) lines are LF-separated, for the limit and for the rules alike: CRLF reads as LF, a lone CR is in its line
+    # (the correctness review a) lines are LF-separated, for the limit and for the rules alike: CRLF reads as LF, a lone CR is in its line
     root = tmp()
     try:
         tree(root, {"keep.txt": b"k", "a.log": b"x", "b.tmp": b"x", S.IGNORE_FILE: b"*.log\r\n*.tmp\r\n"})
@@ -388,7 +388,7 @@ def test_ignore_file_lines_and_stability():
         tree(root, {S.IGNORE_FILE: b"a.log\rb.tmp\n"})                       # a lone CR: one rule
         r = S.scan(S.refuse_overlap(root, []))
         assert "a.log" in r.files and "b.tmp" in r.files, sorted(r.files)
-        # (astra b) a change while it is read: refused before any rule is used
+        # (the correctness review b) a change while it is read: refused before any rule is used
         tree(root, {S.IGNORE_FILE: b"#" * 200000 + b"\n*.txt\n"})
         real_read, calls = os.read, [0]
 
@@ -407,7 +407,7 @@ def test_ignore_file_lines_and_stability():
             assert e.code == 1 and e.message == "Stopped before planning: .sagebrushignore couldn't be read (it changed while being read).", e.message
         finally:
             os.read = real_read
-        # (grader G11) a same-size rewrite between reads: only its times show it, and it still stops
+        # (the test review G11) a same-size rewrite between reads: only its times show it, and it still stops
         p = os.path.join(root, S.IGNORE_FILE)
         tree(root, {S.IGNORE_FILE: b"#" * 200000 + b"\n*.txt\n"})
         calls[0] = 0
@@ -430,7 +430,7 @@ def test_ignore_file_lines_and_stability():
             assert e.code == 1 and e.message.endswith("(it changed while being read)."), e.message
         finally:
             os.read = real_read
-        # (grader G1) an ignore file far over the limit: never more than 1 MiB + 1 byte read
+        # (the test review G1) an ignore file far over the limit: never more than 1 MiB + 1 byte read
         tree(root, {S.IGNORE_FILE: b"#" * (S.MAX_IGNORE_BYTES + 300000)})
         got = [0]
 
@@ -452,7 +452,7 @@ def test_ignore_file_lines_and_stability():
 
 
 def test_local_dir_a_file():
-    # (grader S6) a plain file given as LOCAL_DIR: §1's words, exit 2
+    # (the test review S6) a plain file given as LOCAL_DIR: §1's words, exit 2
     root = tmp()
     try:
         p = os.path.join(root, "notes.txt")
@@ -467,7 +467,7 @@ def test_local_dir_a_file():
 
 
 def test_ignore_file_must_be_utf8():
-    # (@sagebrush's ruling; astra, sync-client) a malformed byte: refused, never a rule silently changed by decoding
+    # (the coordinator's ruling; the correctness review, the sync client review) a malformed byte: refused, never a rule silently changed by decoding
     root = tmp()
     try:
         tree(root, {"keep.txt": b"k", "secret\xe9.txt": b"s", S.IGNORE_FILE: b"*.log\nsecret\xe9.txt\n"})
@@ -483,7 +483,7 @@ def test_ignore_file_must_be_utf8():
 
 
 def test_ignore_cr_exactly_as_designed():
-    # (@sagebrush's ruling, sync-client) one CR just before an LF is dropped; any other CR stays in its line (§4.4)
+    # (the coordinator's ruling, the sync client review) one CR just before an LF is dropped; any other CR stays in its line (§4.4)
     root = tmp()
     try:
         tree(root, {"x": b""})
@@ -506,7 +506,7 @@ def test_ignore_cr_exactly_as_designed():
 
 def test_ignore_syntax_edges():
     ig = S.Ignore(["[z-a]x", "\\#lit", "\\!bang", "a\\*b", "[unclosed", "#comment", "a*c", "a?d", "sp.txt   ", "esc\\ "])
-    assert not ig.ignored("#comment", False)                                    # (grader I1) a comment is no rule
+    assert not ig.ignored("#comment", False)                                    # (the test review I1) a comment is no rule
     assert ig.ignored("abc", False) and not ig.ignored("a/x/c", False)          # (I6) * stays within a name
     assert ig.ignored("axd", False) and not ig.ignored("a/d", False)            # (I7) ? too
     assert ig.ignored("sp.txt", False) and not ig.ignored("sp.txt   ", False)  # (I9) trailing spaces dropped
@@ -515,7 +515,7 @@ def test_ignore_syntax_edges():
     assert ig.ignored("#lit", False) and ig.ignored("!bang", False)
     assert ig.ignored("a*b", False) and not ig.ignored("axb", False)
     assert ig.ignored("[unclosed", False)
-    # (grader G9) an escaped trailing slash names a "/" within a name: it matches nothing, file or folder
+    # (the test review G9) an escaped trailing slash names a "/" within a name: it matches nothing, file or folder
     ig = S.Ignore(["foo\\/"])
     assert not [n for n in ("foo", "foo\\") for d in (False, True) if ig.ignored(n, d)]
     # the defaults can't be un-ignored
@@ -529,7 +529,7 @@ def test_ignore_syntax_edges():
 
 
 def test_bounded_work():
-    # (astra 3) entries are counted as they are read, so a huge folder stops near the bound, not after listing it all
+    # (the correctness review 3) entries are counted as they are read, so a huge folder stops near the bound, not after listing it all
     root = tmp()
     real_scandir, real_read = os.scandir, os.read
     try:
@@ -690,14 +690,14 @@ def test_nfc_clash_folders():
 
 
 def test_listing_fails_partway():
-    # (sync-client S-a) a folder whose listing fails after some entries is skipped whole: nothing under it in files,
+    # (the sync client review's S-a) a folder whose listing fails after some entries is skipped whole: nothing under it in files,
     # listed once as "folder/"; the root's listing failing stops the run
     root = tmp()
     real = os.scandir
     try:
         tree(root, {"sub/a.txt": b"a", "sub/b.txt": b"b", "sub/boom": b"x", "sub/z.txt": b"z", "sub/deeper/c.txt": b"c",
                     "sub/a.swp": b"s", "sub/deeper/x.swp": b"s", "other.txt": b"o", "sub2/x.txt": b"x"})
-        os.symlink("x.txt", os.path.join(root, "sub2", "link"))    # (grader U4/U7) a sibling sharing the prefix, walked first
+        os.symlink("x.txt", os.path.join(root, "sub2", "link"))    # (the test review U4/U7) a sibling sharing the prefix, walked first
 
         class Failing:
             def __init__(self, it):
@@ -733,7 +733,7 @@ def test_listing_fails_partway():
         finally:
             os.scandir = real
         assert not [p for p in r.files if p.startswith("sub/")], sorted(r.files)
-        assert [p for p, w in r.skipped if p.startswith("sub/")] == ["sub/"], r.skipped   # (daybreak3) nothing else under it
+        assert [p for p, w in r.skipped if p.startswith("sub/")] == ["sub/"], r.skipped   # (the hardening review) nothing else under it
         assert "other.txt" in r.files
         assert "sub2/x.txt" in r.files and [p for p, w in r.skipped if p.startswith("sub2")] == ["sub2/link"], r.skipped
         # the root unlistable: stop before planning
@@ -919,6 +919,107 @@ def test_one_clock_per_filesystem():
                 assert S._clock({}, dev, fd, probe=False) is None
             assert clocks == {dev: 123, dev + 1: None}
         finally:
+            os.close(fd)
+    finally:
+        shutil.rmtree(root)
+
+
+def test_mountinfo_fields():
+    # fs_type reads /proc/self/mountinfo's fields split at ASCII spaces only (the kernel escapes a space, tab, newline
+    # and backslash in a path as \ooo, nothing else): a mount point with U+2003 spaces around a "-" is one field, not
+    # the separator; any number of optional fields
+    lines = ["22 1 8:1 / / rw,relatime shared:1 - ext4 /dev/sda1 rw",
+             "40 22 0:99 / /mnt/memory\u2003disk\u2003-\u2003folder rw,relatime shared:5 - tmpfs tmpfs rw",
+             "41 22 0:100 / /mnt/a\\040-\\040b rw - ramfs ramfs rw",
+             "42 22 0:101 /- /- rw shared:2 master:3 propagate_from:4 - devtmpfs udev rw",
+             "43 22 0:102 / /mnt/\u00e9t\u00e9 rw shared:6 - fuse.sshfs host:/x rw",
+             "44 22 0:103 / /mnt/cut rw"]
+    path = os.path.join(tmp(), "mountinfo")
+    with open(path, "w", encoding="utf-8") as f:
+        f.write("\n".join(lines) + "\n")
+    real = S._MOUNTINFO
+    S._MOUNTINFO = path
+    try:
+        got = {mn: S.fs_type(os.makedev(0, mn)) for mn in (99, 100, 101, 102, 103, 104)}
+        assert got == {99: "tmpfs", 100: "ramfs", 101: "devtmpfs", 102: "fuse.sshfs", 103: None, 104: None}, got
+        assert S.fs_type(os.makedev(8, 1)) == "ext4" and not S.keys_kept(os.makedev(0, 99))
+        assert S.keys_kept(os.makedev(8, 1)) and S.keys_kept(os.makedev(0, 104))
+        S._MOUNTINFO = path + ".missing"                                   # (no /proc: no type, a key kept)
+        assert S.fs_type(os.makedev(0, 99)) is None
+    finally:
+        S._MOUNTINFO = real
+        shutil.rmtree(os.path.dirname(path))
+
+
+def test_no_key_on_a_memory_filesystem():
+    # #6649: on tmpfs, a store through a shared writable mapping, msync'ed, long after the racy window moves no
+    # timestamp, so a kept key would hide it for good: there no key is recorded (racy), none is trusted, and apply's
+    # read-back gets no clock (fs_now None, no probe written)
+    import mmap
+    assert S.fs_type(os.makedev(4095, 1048575)) is None                 # (no such mount: no type, a key kept)
+    real = S.fs_type
+    try:                                        # (the rule, on any filesystem, with an injected type and clock)
+        root = tmp()
+        try:
+            tree(root, {"a.txt": b"aaaa"})
+            S.fs_type = lambda dev: "tmpfs"
+            with clock(time.time_ns() + 10 * 10**9):
+                r1 = S.scan(S.refuse_overlap(root, []))
+                assert r1.files["a.txt"].racy and r1.files["a.txt"].recorded_key == (0, 0, 0, 0, 0)
+                stale = {"a.txt": (r1.files["a.txt"].key, "f" * 64)}         # (a key kept before this rule)
+                r2 = S.scan(S.refuse_overlap(root, []), known=stale)
+                assert r2.hashed == 1 and r2.files["a.txt"].sha256 == sha(b"aaaa")
+            fd = os.open(root, os.O_RDONLY)
+            try:
+                assert S.fs_now(fd) is None
+            finally:
+                os.close(fd)
+            S.fs_type = lambda dev: "ext4"
+            with clock(time.time_ns() + 10 * 10**9):
+                r3 = S.scan(S.refuse_overlap(root, []))
+            assert not r3.files["a.txt"].racy and r3.files["a.txt"].recorded_key == r3.files["a.txt"].key
+            assert sorted(os.listdir(root)) == ["a.txt"]
+        finally:
+            shutil.rmtree(root)
+    finally:
+        S.fs_type = real
+    # (the issue's steps, on a real tmpfs where there is one: /dev/shm on Linux, told by statfs (GNU stat -f), not
+    # by the lookup under test, which must then name it)
+    import subprocess
+    try:
+        kind = subprocess.run(["stat", "-f", "-c", "%T", "/dev/shm"], capture_output=True, text=True).stdout.strip()
+    except OSError:
+        kind = ""
+    if not (kind == "tmpfs" and os.access("/dev/shm", os.W_OK)):
+        print("skip: no writable tmpfs at /dev/shm")
+        return
+    assert S.fs_type(os.stat("/dev/shm").st_dev) == "tmpfs"
+    root = tempfile.mkdtemp(prefix="sb-fs-scan-", dir="/dev/shm")
+    try:
+        p = os.path.join(root, "f.txt")
+        tree(root, {"f.txt": b"aaaa"})
+        fd = os.open(p, os.O_RDWR)
+        m = mmap.mmap(fd, 4, mmap.MAP_SHARED)
+        try:
+            m[:] = b"bbbb"
+            m.flush()
+            with clock(time.time_ns() + 10 * 10**9):                      # (as if well past the racy window)
+                r1 = S.scan(S.refuse_overlap(root, []))
+                assert r1.files["f.txt"].sha256 == sha(b"bbbb") and r1.files["f.txt"].racy
+                key = r1.files["f.txt"].key
+                m[:] = b"BBBB"
+                m.flush()
+                r2 = S.scan(S.refuse_overlap(root, []), known=recorded(r1))
+                assert r2.hashed == 1 and r2.files["f.txt"].sha256 == sha(b"BBBB"), r2.files
+                r3 = S.scan(S.refuse_overlap(root, []), known={"f.txt": (key, sha(b"bbbb"))})
+                assert r3.hashed == 1 and r3.files["f.txt"].sha256 == sha(b"BBBB"), r3.files
+            fd2 = os.open(root, os.O_RDONLY)
+            try:
+                assert S.fs_now(fd2) is None and sorted(os.listdir(root)) == ["f.txt"]
+            finally:
+                os.close(fd2)
+        finally:
+            m.close()
             os.close(fd)
     finally:
         shutil.rmtree(root)
