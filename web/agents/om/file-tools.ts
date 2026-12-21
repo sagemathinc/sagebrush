@@ -31,7 +31,7 @@ import { locations, type ChangeBy, type FileLocation, type LocationEntry } from 
 import { authorOf, type Author } from "../../workspace/author";
 import { RESULT_MAX, type ToolOut, type ToolSpec, type Tools } from "./harness";
 import { markdownLines } from "./nb-check";
-import { cellsOfText, looksLikeJson, notebookFromText, NotebookTextError, notebookText, readOnlyBlocks, roundTrips, sameCells } from "./nb-text";
+import { cellsOfText, looksLikeJson, notebookFromText, NotebookTextError, notebookText, preservesOutputComments, roundTrips, sameCells } from "./nb-text";
 import { formatRead, PAGE_READ_MAX } from "./read-format";
 import { fromFile, toIpynb } from "../../notebook/ipynb.js";
 
@@ -99,8 +99,6 @@ const shaRev = (sha256: string) => revisionOf(sha256);
 const MAX_LIST = 500;
 /** What notebook_check's answer holds of its lines (characters), under what the model reads of an answer. */
 const CHECK_TEXT_MAX = RESULT_MAX - 800;
-/** Whether `xs` are some of `ys`, in order (each one used once). */
-const someOf = (xs: string[], ys: string[]) => { let j = 0; for (const x of xs) { while (j < ys.length && ys[j] !== x) j++; if (j++ >= ys.length) return false; } return true; };
 /** A notebook document's fields the page keeps beside what its .ipynb holds (its run settings: autorun, seed, …; a
  *  cell's own flags), taken over from the document as it was: the .ipynb round trip doesn't carry them. */
 const NB_CELL_OWN = new Set(["id", "type", "code", "outputs", "n", "ms", "metadata", "attachments"]);
@@ -299,7 +297,7 @@ export function fileTools(d: FileToolsDeps = {}): Tools {
         //  open; and an edit that changes no cell (only read-only text) is said so, never reported done)
         let same: boolean;
         try {
-          if (!someOf(readOnlyBlocks(next), readOnlyBlocks(text))) throw new EditError(`${r.shown}: that edit changes a sagebrush-output comment, which is read only (the last run's outputs). Nothing was written: change only the cells (a code cell's outputs go when its code changes).`);
+          if (!preservesOutputComments(nameOf(r.path), text, next)) throw new EditError(`${r.shown}: that edit changes a sagebrush-output comment, which is read only (the last run's outputs). Nothing was written: change only the cells (a code cell's outputs go when its code changes).`);
           same = sameCells(cellsOfText(nameOf(r.path), text), cellsOfText(nameOf(r.path), next));
         } catch (e) { if (e instanceof NotebookTextError) throw new EditError(`${r.shown}: ${e.message}. Nothing was written.`); throw e; }
         if (same) throw new EditError(`${r.shown}: that edit changes no cell (only read-only text: the head line or an output comment). Nothing was written.`);

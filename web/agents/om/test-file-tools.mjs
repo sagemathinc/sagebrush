@@ -493,6 +493,43 @@ ok(r.isError, "a path that isn't text: an error result", r.text);
     ok(!q.isError && c.length === 5 && c[2].id === "show" && c[2].execution_count === 2 && c[2].outputs.length === 1 && c[2].metadata?.tags?.[0] === "keep" && c[4].id !== "show" && !c[4].outputs.length && c[4].execution_count == null, "r2-29: an appended copy of an executed cell: the original keeps its id, metadata, count and output; the copy is new, with none", c.map((x) => [x.id, x.source.join(""), x.execution_count, x.outputs?.length]));
   }
 
+  // Move whole cells using the actual comments returned by read, including the silent execution.
+  for (const how of ["edit", "write"]) {
+    const move = async (cells, reorder) => {
+      const path = "lab:/move.ipynb";
+      const L = stand("n", { name: "lab" }, { "/move.ipynb": nbOf(cells) });
+      const T = fileTools({ ...AS, locations: () => [L], writeHosts: () => true });
+      const q = await T.call("read", { path });
+      const body = q.text.split("\n").filter((l) => /^\s+\d+\t/.test(l)).map((l) => l.replace(/^\s+\d+\t/, "")).join("\n");
+      const old_string = body.slice(body.indexOf("\n```{code-cell}") + 1).trimEnd();
+      const new_string = reorder(old_string);
+      const args = how === "edit" ? { old_string, new_string } : { content: new_string };
+      const result = await T.call(how, { path, expected_revision: revOf(q.text), ...args });
+      return { result, saved: JSON.parse(L.now("/move.ipynb")).cells, writes: L.writes };
+    };
+    const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
+    const plot = { ...mdc("plot", "![Plot](attachment:plot.png)"), attachments: { "plot.png": { "image/png": png } } };
+    const md = await move([{ ...code("setup", "x = 1"), execution_count: 1 }, plot, code("show", "print(x)", "1\n")], (body) => {
+      const [setup, image, show] = body.split(/\n\n(?:\+\+\+\n\n|(?=```\{code-cell\}))/);
+      return [image, setup, show].join("\n\n");
+    });
+    ok(!md.result.isError && md.saved.map(c => c.id).join() === "plot,setup,show" && md.saved[0].attachments?.["plot.png"]?.["image/png"] === png && md.saved[1].execution_count === 1, `34 (${how}): moving Markdown above a silent run keeps its attachment and ID`, md);
+    const preview = { ...code("preview", 'display(Image("blue.png"))'), execution_count: 2, outputs: [{ output_type: "display_data", data: { "image/png": png }, metadata: {} }] };
+    const swap = await move([{ ...code("import", "import numpy as np"), execution_count: 1 }, preview], body => body.split(/\n\n(?=```\{code-cell\})/).reverse().join("\n\n"));
+    const [first, second] = swap.saved;
+    ok(!swap.result.isError && first.id === "preview" && first.execution_count === 2 && first.outputs[0]?.data["image/png"] === png && second.id === "import" && second.execution_count === 1 && !second.outputs.length, `35 (${how}): swapping complete executed cells keeps each ID, count and output`, swap);
+    if (how === "edit") {
+      const pair = [code("a", "print(1)", "1\n"), code("b", "print(2)", "2\n")];
+      for (const duplicate of [false, true]) {
+        const bad = await move(pair, body => {
+          const comments = body.match(/<!-- sagebrush-output[\s\S]*?-->/g);
+          return "# Added\n\n" + body.replace(/<!-- sagebrush-output[\s\S]*?-->/g, () => duplicate ? comments[0] : comments.pop());
+        });
+        ok(bad.result.isError && /read only/.test(bad.result.text) && bad.writes === 0, `35: refusing ${duplicate ? "duplicated" : "swapped"} comments without moving their cells, even with a real Markdown change`, bad);
+      }
+    }
+  }
+
   // r3-30: an intermediate print taken out (its cell merged away): the final print keeps its own id, metadata, count
   //  and output, never the removed one's; and the reverse (a print put in between): the new one gets none
   for (const how of ["edit", "write"]) {
