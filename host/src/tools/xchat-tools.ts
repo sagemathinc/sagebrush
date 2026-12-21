@@ -1,6 +1,6 @@
 // The cross-chat tools every agent on this host has (P6, part 3; xchat/xchat.ts). Who reads is the calling
 // conversation (the tool endpoint's token).
-//   chat_list {}                          this host's other chats (private ones left out, and counted)
+//   chat_list {}                          this host's other chats
 //   chat_read {conversation, last?}       a chat's latest texts, quoted
 //   chat_search {query, max?}             texts across this host's chats that contain the query, quoted
 import type { Xchat } from "../xchat/xchat.ts";
@@ -10,7 +10,7 @@ export function registerXchatTools(t: ToolTable, x: Xchat) {
   t.register({
     name: "chat_list",
     uses: ["chats"],
-    description: "List this host's other chats (the person's other conversations with agents), to read what another agent did or found. Chats the person hid from other agents' chat tools are left out.",
+    description: "List this host's other chats (the person's other conversations with agents), to read what another agent did or found.",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
     handler: (chat) => x.list(chat),
   });
