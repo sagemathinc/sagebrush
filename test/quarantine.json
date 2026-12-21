@@ -889,18 +889,6 @@
   },
   {
     "suite": "web",
-    "name": "web/share/test-share-talk-publish.mjs",
-    "issue": 14395,
-    "since": "2026-12-21",
-    "expires": "2026-12-28",
-    "evidence": [
-      48923271475,
-      47391822239,
-      47302317490
-    ]
-  },
-  {
-    "suite": "web",
     "name": "web/shell/test-term-bridge.mjs",
     "issue": 17140,
     "since": "2026-12-21",

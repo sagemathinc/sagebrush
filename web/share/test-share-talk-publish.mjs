@@ -80,10 +80,13 @@ const TALK_SCOPE = "Shares this document and the files it uses, ticked below. Th
 const statusText = () => ev("document.querySelector('#sbfolderdlg [role=status]')?.textContent ?? ''");
 // (the status line once the dialog has settled: its rows drawn and the line the same for 200 ms, read once; a check
 //  read right after shareTalk() could meet a line still changing, as a CI run did)
+// (the dialog's status once its work is done: never one of its in-progress lines ("Checking the files for keys…",
+// "Listing…"), which can stay unchanged for a long while under load, #14395; then unchanged for 200 ms)
+const busyStatus = (s) => /^Checking|^Listing/.test(s);
 const settledStatus = async () => {
   await until("document.querySelectorAll('#sbfolderdlg .row').length > 0", 15000);
   let last = await statusText(), since = Date.now();
-  for (const t0 = Date.now(); Date.now() - t0 < 10000 && Date.now() - since < 200; await sleep(25)) {
+  for (const t0 = Date.now(); Date.now() - t0 < 60000 && (busyStatus(last) || Date.now() - since < 200); await sleep(25)) {
     const now = await statusText(); if (now !== last) { last = now; since = Date.now(); }
   }
   return last;
