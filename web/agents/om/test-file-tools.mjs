@@ -752,11 +752,8 @@ ok(r.isError, "a path that isn't text: an error result", r.text);
     const prefix = view.slice(view.indexOf("Intro"), view.indexOf("Methods") + "Methods".length);
     const args = how === "edit" ? { old_string: prefix, new_string: rename(prefix) } : { content: rename(view) };
     const result = await tools.call(how, { path, expected_revision: revOf(read.text), ...args });
-    const stored = JSON.parse(location.now("/raw.ipynb")).cells;
-    ok(!result.isError && stored[0].code === "Heading" && stored[1].code === "Analysis" &&
-      stored[2].id === "raw" && stored[2].type === "raw" && stored[2].code === attachedRaw.source &&
-      stored[2].metadata.tags[0] === "keep" && imageOf(stored[2]) === blue,
-      `44 (${how}): editing only Markdown preserves the browser raw cell and its PNG`, { result, stored });
+    ok(result.isError && /TimeTravel.*raw cell attachments/.test(result.text) && location.writes === 0 &&
+      location.now("/raw.ipynb") === JSON.stringify(original), `44 (${how}): refuse before attributed history loses raw attachments`, result);
     const vars = { ...code("vars", "x = 1"), metadata: { tags: ["parameters"] }, execution_count: 1 };
     const cleared = await move([mdc("intro", "# Intro"), vars], body => body.replace("# Intro", "# Introduction").split("<!-- sagebrush-output")[0].trimEnd());
     ok(!cleared.result.isError && cleared.saved[0].id === "intro" && cleared.saved[1].id === "vars" &&
