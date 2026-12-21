@@ -384,13 +384,25 @@ ok(!leaked && swaps > 0, "a search racing swaps of its folder with a link to the
   withoutLeases(false);
   // (r3e) item 14: a save through the name once ours is in (by a new file, or in place), then a write with the etag
   //       our answer gave: a conflict, that save kept (the etag answered is ours as it went in, not the name's now)
-  for (const step of ["write:placed", "drop:done"]) for (const how of ["new file", "in place"]) {
+  for (const step of ["write:linked", "write:placed", "drop:done"]) for (const how of ["new file", "in place"]) {
     const f = join(rd3, "r3e.txt"); writeFileSync(f, "old");
     hook = (s2) => { if (s2 !== step) return; if (how === "new file") { writeFileSync(f + ".new", "newer"); renameSync(f + ".new", f); } else writeFileSync(f, "newer"); };
     const first = R.write(f, Buffer.from("abc"), { etag: R.stat(f).etag });
     hook = () => {};
     const second = "conflict" in first ? first : R.write(f, Buffer.from("abc!"), { etag: first.etag });
     ok(second.conflict === true && text(f) === "newer" && noSb(rd3), `a save through the name (${how}, at ${step}) after ours went in, then a write with our answer's etag: a conflict, that save kept`, { first, second, now: text(f) });
+    rmSync(f, { force: true });
+  }
+  // (r3f) item 16 for a new file and a plain write (no etag): a save through the name the moment ours appears there,
+  //       then a guarded write with our answer's etag: a conflict, that save kept
+  for (const kind of ["create", "plain"]) for (const how of ["new file", "in place"]) {
+    const f = join(rd3, "r3f.txt"); rmSync(f, { force: true });
+    if (kind === "plain") writeFileSync(f, "old");
+    hook = (s2) => { if (s2 !== "write:linked") return; if (how === "new file") { writeFileSync(f + ".new", "newer"); renameSync(f + ".new", f); } else writeFileSync(f, "newer"); };
+    const first = R.write(f, Buffer.from("abc"), kind === "create" ? { create: true } : {});
+    hook = () => {};
+    const second = R.write(f, Buffer.from("abc!"), { etag: first.etag });
+    ok(second.conflict === true && text(f) === "newer" && noSb(rd3), `a save through the name (${how}) the moment ours appears (${kind} write), then a write with our answer's etag: a conflict, that save kept`, { first, second, now: text(f) });
     rmSync(f, { force: true });
   }
   // (r3c) a guarded write answers the etag the file has after it (the temporary name gone first)
