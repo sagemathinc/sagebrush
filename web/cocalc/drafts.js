@@ -53,12 +53,34 @@ const pathPrefix = (project, path, account) => `${PREFIX}${project}:${encodeURIC
 const accountPrefix = (project, account) => `${PREFIX}${project}:${encodeURIComponent(account)}:`;
 // (a key's tab id, its recovery suffix removed)
 export const tabOfKey = (key) => key.slice(key.lastIndexOf(":") + 1).replace(/~recovery$/, "");
-// A refusal from this or a previous page. A cell id alone can belong to a real notebook.
-export function placeholderShape(doc) {
-  if (!Array.isArray(doc?.cells) || doc.cells.length !== 1) return false;
+// Only the messages refuse() actually produced can be old placeholders. Keep this list independent of
+// future UI wording: changing a message must never make more old drafts disposable.
+export function placeholderShape(doc, path) {
+  if (!Array.isArray(doc?.cells) || doc.cells.length !== 1 || typeof path !== "string") return false;
   const c = doc.cells[0];
-  return c?.type === "markdown" && typeof c.id === "string" && /^cocalc-refused(-[0-9a-fA-F]{32})?$/.test(c.id)
-    && typeof c.code === "string" && c.code.startsWith("**Can't open ");
+  if (c?.type !== "markdown" || typeof c.id !== "string" || !/^cocalc-refused(-[0-9a-f]{32})?$/.test(c.id)
+    || typeof c.code !== "string") return false;
+  // An attachment, metadata, a renamed notebook or a different language can be work too.
+  if (Object.keys(c).some((k) => !["id", "type", "code"].includes(k))
+    || Object.keys(doc).some((k) => !["name", "mode", "cells"].includes(k))
+    // (refuse() always writes the name and mode: a document without them isn't one it made)
+    || doc.mode !== "python"
+    || doc.name !== path.split("/").pop().replace(/\.ipynb$/i, "")) return false;
+  const prefix = `**Can't open ${path.replace(/[*_`\\[\]<>]/g, "\\$&")}: `;
+  const suffix = ".**\n\nThe file is left as it is: nothing here is saved to it.";
+  if (!c.code.startsWith(prefix) || !c.code.endsWith(suffix)) return false;
+  const why = c.code.slice(prefix.length, -suffix.length);
+  return why === "this file isn't in the project (deleted or renamed?)"
+    || why === "it can't be read as a notebook: open it in CoCalc"
+    || why === "it couldn't be read from the project"
+    || refusedSize(why);
+}
+
+// The size refusal, exactly as the store formats it: whole MiB of a file larger than 50 MiB, so from 50 up to
+// the largest safe file size (2 ** 53 bytes is 2 ** 33 MiB), written without leading zeros or an exponent.
+function refusedSize(why) {
+  const m = /^this notebook is ([1-9]\d{1,9}) MB, too large for Sagebrush: open it in CoCalc$/.exec(why);
+  return !!m && Number(m[1]) >= 50 && Number(m[1]) <= 2 ** 33;
 }
 
 // (an entry that stops sign-out: a draft not expired, or a recovery copy not confirmed and not saved as a copy)
@@ -176,16 +198,18 @@ export class Drafts {
     if (!done) throw signedOutFault();
   }
 
+  // The store filters refusals before both writes. Record that decision outside the notebook so a
+  // new user document never falls back to legacy recognition, even if it exactly quotes a refusal.
   /** This tab's unsaved edits, as of now (refused, SIGNED_OUT, once sign-out has begun). */
   writeDraft(doc, baseSha, editGen) {
-    return this.run(() => this.guardedPut(this.key, { kind: "draft", path: this.path, doc, baseSha, editGen, time: this.now() }));
+    return this.run(() => this.guardedPut(this.key, { kind: "draft", path: this.path, placeholder: false, doc, baseSha, editGen, time: this.now() }));
   }
 
   /** A save holding generation `gen` landed: a recovery copy of what was saved is kept (never deleted here), and this
    *  tab's draft is dropped if it holds nothing newer. */
   saved(doc, savedSha, placement, gen = Infinity, savedAt = this.now()) {
     return this.run(async () => {
-      await this.guardedPut(this.recoveryKey, { kind: "recovery", path: this.path, doc, savedSha, savedAt, placementAtSave: placement, placementChangedAt: null, confirmations: [] });
+      await this.guardedPut(this.recoveryKey, { kind: "recovery", path: this.path, placeholder: false, doc, savedSha, savedAt, placementAtSave: placement, placementChangedAt: null, confirmations: [] });
       await update(this.kv, this.key, (e) => (e?.kind === "draft" && e.editGen <= gen ? null : undefined));
     });
   }
@@ -204,7 +228,7 @@ export class Drafts {
       for (const key of await this.kv.keys(pathPrefix(this.project, this.path, this.account))) {
         let offer = null;
         await update(this.kv, key, (e) => {
-          if (e?.kind !== "recovery" || !this.mine(e) || placeholderShape(e.doc)) return undefined;
+          if (e?.kind !== "recovery" || !this.mine(e) || this.placeholder(e, key)) return undefined;
           // (not matching: offered, unless an action on it was taken already; still kept, listed by kept())
           if (!sha || e.savedSha !== sha || current() !== placement) { if (!e.handled) offer = { key, entry: e }; return undefined; }
           const n = { ...e, confirmations: [...(e.confirmations ?? []), { placement, at: this.now() }] };
@@ -260,14 +284,14 @@ export class Drafts {
       if (!e || e.kind !== "draft" || !this.mine(e) || e.handled) continue;
       if (this.expired(e)) { await update(this.kv, key, (x) => (x?.kind === "draft" && this.expired(x) ? null : undefined)); continue; }
       if (await isLive(tabOfKey(key))) continue;
-      if (placeholderShape(e.doc)) continue;
+      if (this.placeholder(e, key)) continue;
       out.push({ key, entry: e });
     }
     // (an earlier version's entries for this path: its writer unknown, so offered as such, never confirmed or migrated)
     for (const key of await this.legacyKeys()) {
       const e = await this.kv.get(key);
       if (!e || e.handled || (e.kind !== "draft" && e.kind !== "recovery")) continue;
-      if (placeholderShape(e.doc)) continue;
+      if (this.placeholder(e, key)) continue;
       out.push({ key, entry: e, legacy: true });
     }
     return out;
@@ -283,7 +307,7 @@ export class Drafts {
     const out = [];
     for (const key of [...(await this.kv.keys(pathPrefix(this.project, this.path, this.account))), ...(await this.legacyKeys())]) {
       const e = await this.kv.get(key);
-      if (e?.handled && !placeholderShape(e.doc)) out.push({ key, entry: e, legacy: key.startsWith(LEGACY) });
+      if (e?.handled && !this.placeholder(e, key)) out.push({ key, entry: e, legacy: key.startsWith(LEGACY) });
     }
     return out;
   }
@@ -318,11 +342,24 @@ export class Drafts {
   //  before it did counts as this path's, as the prefix did): #5651, a Codex review)
   mine(e) { return e.path === undefined || e.path === this.path; }
 
+  // An explicit refusal still needs the whole message: never discard edits under a stale marker.
+  // Older records may have the path only in the key, including when no notebook is open at sign-out.
+  placeholder(e, key) {
+    if (!e || (has(e, "placeholder") && e.placeholder !== true)) return false;
+    let path = this.path;
+    if (key?.startsWith(LEGACY)) path = key.slice(`${LEGACY}${this.project}:`.length, key.lastIndexOf(":"));
+    else if (key) {
+      const rest = key.slice(accountPrefix(this.project, this.account).length);
+      try { path = decodeURIComponent(rest.split(":", 1)[0]); } catch { return false; }
+    }
+    return (e.path === undefined || e.path === path) && placeholderShape(e.doc, path);
+  }
+
   expired(e) { return e.kind === "draft" && this.now() - e.time > DRAFT_EXPIRY_MS; }
   // (what sign-out must not clear: a draft not yet expired, or a recovery copy not yet confirmed whose work isn't saved
   //  in the project as a copy)
-  keep(e, placement) {
-    if (safeElsewhere(e) || (this.clearPlaceholders && placeholderShape(e?.doc))) return false;
+  keep(e, placement, key) {
+    if (safeElsewhere(e) || (this.clearPlaceholders && this.placeholder(e, key))) return false;
     return e?.kind === "draft" ? !this.expired(e) : e?.kind === "recovery" && !this.confirmed(e, placement);
   }
 
@@ -340,7 +377,7 @@ export class Drafts {
 
   /** Whether any of this account's copies isn't confirmed (sign-out must not clear it silently). */
   async unconfirmed(placement) {
-    for (const key of await this.scopedKeys()) if (this.keep(await this.kv.get(key), placement)) return true;
+    for (const key of await this.scopedKeys()) if (this.keep(await this.kv.get(key), placement, key)) return true;
     return false;
   }
 
@@ -348,7 +385,7 @@ export class Drafts {
    *  same transaction, it may be; an entry another tab wrote since the check is kept.  Returns how many were kept. */
   async clearAll(placement) {
     let kept = 0;
-    for (const key of await this.scopedKeys()) await update(this.kv, key, (e) => (this.keep(e, placement) ? (kept++, undefined) : null));
+    for (const key of await this.scopedKeys()) await update(this.kv, key, (e) => (this.keep(e, placement, key) ? (kept++, undefined) : null));
     return kept;
   }
   /** Sign out and discard (the trust bar, when the sign-in can't come back: no longer a collaborator, exam mode, an

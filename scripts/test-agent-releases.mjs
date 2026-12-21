@@ -183,7 +183,7 @@ for (const [what, setup, re] of [
   ok(publishJob.includes("          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}\n          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}\n          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}\n"), "the credential under the names scripts/agent-releases.mjs reads");
   const src = readFileSync(new URL("./agent-releases.mjs", import.meta.url), "utf8");
   ok(!/renameSync/.test(src) && src.includes('"--pack-destination", dest]') && src.includes("readChecked(dest, releases)"), "pack writes straight into its one resolved output directory (no rename across filesystems), and checks that same directory");
-  ok((wf.match(/persist-credentials: false/g) ?? []).length === 2 && (wf.match(/node-version: "24\.21\.0"/g) ?? []).length === 2, "checkouts keep no token; CI's pinned Node");
+  ok((wf.match(/persist-credentials: false/g) ?? []).length === 2 && (wf.match(/node-version-file: \.node-version\n/g) ?? []).length === 2 && !wf.includes("node-version:") && /^\d+\.\d+\.\d+\n$/.test(readFileSync(new URL("../.node-version", import.meta.url), "utf8")), "checkouts keep no token; CI's pinned Node (the repository's .node-version)");
   ok([...wf.matchAll(/uses: ([^\s]+)/g)].every((m) => /@[0-9a-f]{40}$/.test(m[1])), "every action pinned by commit");
 }
 console.log(fails ? `${fails} of ${n} failed` : `test-agent-releases: ${n} passed`);

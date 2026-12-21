@@ -19,9 +19,14 @@ import { waypoint } from "./waypoint.ts";
 import { navigation } from "./navigation.ts";
 import { sizeOf } from "./sizes.ts";
 import { treeRoom, resolveImport } from "./treeroom.ts";
-import { checkSpace, readText, readable, sameSite, utf8Bytes, ROOM_TEXT, LIMITS } from "./read.ts";
-import { clearOutput, editSpace } from "./edit.ts";
+import { checkSpace, readText, readable, sameSite, utf8Bytes, validRunTime, ROOM_TEXT, LIMITS } from "./read.ts";
+import { clearOutput, editSpace, hasOutput } from "./edit.ts";
+import { createAgent } from "./agent.ts";
+import { startDemoAgent } from "./demo-agent.ts";
+import { conversation, type AgentSession } from "./session.ts";
+import { sceneTools } from "./space-tools.ts";
 import { hostWriter, readOwn, type WriteSpace } from "./files.ts";
+import { mathObjects, seconds } from "./math.ts";
 import { textures } from "./textures.ts";
 import { preset, defaults } from "./patterns.ts";
 import { EDIT, keepEdit } from "./keep.ts";
@@ -125,6 +130,7 @@ sky.visible = false;
 sky.name = "sky";
 sky.renderOrder = 2;
 scene.add(sky);
+let math: ReturnType<typeof mathObjects>;
 let layers: ReturnType<typeof textures>;
 const patternsPanel = part<HTMLDetailsElement>("patterns");
 const skyStyle = decorateSky(sky.material);
@@ -270,9 +276,9 @@ function faceTexture(nd) {
   const fs = mono ? c.height * (nd.kind === "file" ? 0.05 : 0.04) : c.height * 0.045;
   // (a figure's face (`figure`: an agent's plot): the picture, as large as it fits; its code is in the drawer)
   if (nd.figure) {
-    if (!nd.svg) {
+    if (!nd.svg && !nd.png) {
       g.font = `italic ${c.height * 0.05}px system-ui, sans-serif`; g.globalAlpha = 0.6;
-      g.fillText(nd.outputError ? "it failed: open it to see why" : "working…", pad, y + c.height * 0.05); g.globalAlpha = 1;
+      g.fillText(nd.outputError ? "it failed: open it to see why" : "Run to see the plot", pad, y + c.height * 0.05); g.globalAlpha = 1;
       return texture(c);
     }
     const img = new Image(), top = y, tex = { ref: null };
@@ -283,7 +289,7 @@ function faceTexture(nd) {
       // (not if the texture was let go meanwhile: it would be uploaded again, with no owner)
       if (tex.ref && !tex.ref.userData.gone) tex.ref.needsUpdate = true;
     };
-    img.src = "data:image/svg+xml;base64," + btoa(unescape(encodeURIComponent(nd.svg)));
+    img.src = nd.svg ? "data:image/svg+xml;base64," + btoa(unescape(encodeURIComponent(nd.svg))) : "data:image/png;base64," + nd.png;
     const t = texture(c);
     tex.ref = t;
     return t;
@@ -411,6 +417,7 @@ function makeObject(nd) {
   else gl.position.set(0, h / 2 + 0.9, 0);
   group.add(gl);
   group.userData.glyph = gl;
+  if (nd.kind === "math") return group;
   if (nd.scene) setPlot(group, sceneObject(nd.scene));
   else if (nd.kind === "plot3d" && nd.surface) setPlot(group, surfaceMesh(nd));
   return group;
@@ -461,6 +468,71 @@ function setPlot(group, obj) {
   group.userData.plot = obj;
 }
 
+// A surface stands at the object's centre, with Sage's z axis pointing up.
+// Grids generally have different topology. Fade the previous drawables out
+// from their current opacities, including when a third pass arrives mid-fade.
+const fading = new Map();
+function attachMath(o, plot) {
+  const u = o.userData;
+  if (!u.plot) {
+    for (const m of [o.children[0], u.glyph]) {
+      m.visible = false;
+      pickables.splice(pickables.indexOf(m), 1);
+    }
+  }
+  plot.traverse((m) => {
+    if (m.isMesh) { m.userData.node = u.node; pickables.push(m); }
+  });
+  o.add(plot);
+  u.plot = plot;
+}
+function showMath(o, scene) {
+  const u = o.userData;
+  const plot = sceneObject(scene, Math.min(...sizeOf(u.node)), true);
+  plot.rotation.x = -Math.PI / 2;
+  const previous = fading.get(o)?.old ?? [];
+  if (u.plot) previous.push(u.plot);
+  attachMath(o, plot);
+  if (!previous.length) return;
+  const materials = [];
+  for (const g of [...previous, plot]) g.traverse((m) => {
+    const mat = m.material;
+    if (!mat) return;
+    const from = g === plot ? 0 : mat.opacity, to = g === plot ? mat.opacity : 0;
+    materials.push({ mat, from, to, transparent: mat.transparent });
+    mat.opacity = from;
+    mat.transparent = true;
+    mat.depthWrite = false;
+    mat.needsUpdate = true;
+  });
+  fading.set(o, { old: previous, materials, progress: 0 });
+}
+// Move the live mesh and any unfinished cross-fade before disposing the old slab.
+function moveMath(from, to) {
+  const fade = fading.get(from);
+  if (fade) {
+    fading.set(to, fade);
+    for (const old of fade.old) attachMath(to, old);
+  }
+  attachMath(to, from.userData.plot);
+}
+function stepMath(dt) {
+  for (const [o, fade] of fading) {
+    const t = fade.progress = Math.min(1, fade.progress + dt / 0.3);
+    for (const { mat, from, to, transparent } of fade.materials) {
+      mat.opacity = from + (to - from) * t;
+      if (t === 1) { mat.transparent = transparent; mat.depthWrite = true; mat.needsUpdate = true; }
+    }
+    if (t < 1) continue;
+    for (const old of fade.old) {
+      old.traverse((m) => { const i = pickables.indexOf(m); if (i >= 0) pickables.splice(i, 1); });
+      o.remove(old);
+      dispose(old);
+    }
+    fading.delete(o);
+  }
+}
+
 // semantic zoom: 0 far (a block in its group's color), 1 its title, 2 its face; textures made lazily, a few a frame
 const LEVEL_DIST = { file: [14, 45], note: [26, 90], code: [26, 90], plot3d: [26, 90], fn: [16, 50], class: [18, 60], block: [16, 50], import: [10, 32], dir: [16, 55] };
 // (where you see from: the camera's place in the world, which in a headset is your head's)
@@ -469,6 +541,7 @@ const eye = () => camera.getWorldPosition(eyeV);
 function stepZoom() {
   const cam = eye().clone(), pending = [];
   for (const o of objects) {
+    if (o.userData.node.kind === "math" && o.userData.plot) continue;
     if (o.userData.pattern) {
       if (o.userData.level !== 3) setLevel(o, 3);
       continue;
@@ -591,13 +664,14 @@ function clear() {
   hovered = null; ui.hover.textContent = ""; renderer.domElement.style.cursor = "";
   for (const o of objects) {
     o.userData.side.map = null; // (the palette belongs to the viewer, shared across rooms)
+    fading.delete(o);
     scene.remove(o); dispose(o);
   }
   for (const l of landmarks) { scene.remove(l.sprite); dispose(l.sprite); }
   if (edgeLines) { scene.remove(edgeLines); dispose(edgeLines); }
   if (floorEdges) { scene.remove(floorEdges); dispose(floorEdges); }
   if (arrowHeads) { scene.remove(arrowHeads); arrowHeads.material.dispose(); arrowHeads.dispose(); }
-  objects = []; pickables = []; edgeLines = null; floorEdges = null; landmarks = []; arrowHeads = null;
+  objects = []; edgeLines = null; floorEdges = null; landmarks = []; arrowHeads = null;
 }
 
 // Arrows, in a space whose links have a direction (`directed`: a room's calls and imports): each link runs from the
@@ -739,7 +813,7 @@ function placePosts() {
   const show = onGround() && !morph;
   objects.forEach((o, i) => {
     const [post, foot] = o.userData.post, [, h] = sizeOf(space.nodes[i]);
-    const len = show ? o.position.y - h / 2 - groundAt(o.position.x, o.position.z) : 0;
+    const len = show && space.nodes[i].kind !== "math" ? o.position.y - h / 2 - groundAt(o.position.x, o.position.z) : 0;
     post.visible = foot.visible = len > 0.3;
     if (!post.visible) return;
     post.position.y = -h / 2; post.scale.y = len;
@@ -789,6 +863,8 @@ async function load(name, data = null, again = false, opts: { room?: boolean; ed
   } else if (opts.edit) next = display(next);
   else if (next.tree && !next.room) next = checkSpace(display(next, treeRoom(structuredClone(next.tree))));
   if (!Array.isArray(next.nodes)) throw new Error(name + " has no objects");
+  if (!opts.edit) stopAgent();
+  growing = null;
   // (the file written again while you are inside one of its rooms: it is what you'll come back out to)
   if (again && scopes.length && !opts.room) {
     if (tour && tour.space === scopes[0].space) { refreshTour(next); renderTours(); }
@@ -801,8 +877,12 @@ async function load(name, data = null, again = false, opts: { room?: boolean; ed
   // (the same space written again, on a tour of it: the tour goes on in the new copy, if it is still there)
   if (view && tour && tour.space === space) refreshTour(next);
   if (runAll) runAll.stop = true;
-  runAbort?.abort();
+  if (!opts.edit || runningNode?.kind !== "math") runAbort?.abort();
   layers?.close();
+  if (!opts.edit) {
+    math?.close();
+    math = mathObjects({ show: showMath, status: runState });
+  }
   hover(null);
   // Keep an unmodified file model. Rendering adds cyclic links and replaces previews with
   // downloaded text. Only shallow copies of the nodes enter that path.
@@ -810,7 +890,6 @@ async function load(name, data = null, again = false, opts: { room?: boolean; ed
   editing.available(outer && next.tree?.base !== "workspace:");
   space = { ...next, nodes: next.nodes.map((n) => ({ ...n })) };
   if (tour?.space === next) tour.space = space;
-  clear();
   const nodes = space.nodes, index = new Map(nodes.map((n, i) => [n.id, i]));
   for (const nd of nodes) {
     const p = preset(nd);
@@ -818,7 +897,11 @@ async function load(name, data = null, again = false, opts: { room?: boolean; ed
   }
   const stored = opening || (opts.room && (!outer || part("edit").hidden));
   if (stored) restore(nodes, outer);
-  objects = nodes.map(makeObject);
+  pickables = [];
+  const nextObjects = nodes.map(makeObject);
+  math.redraw(nextObjects, moveMath);
+  clear();
+  objects = nextObjects;
   objects.forEach((o) => scene.add(o));
   // The room stack holds a rendered space. The editor owns the current outer
   // bindings and programs, even when the saved snapshot differs after Undo.
@@ -836,7 +919,7 @@ async function load(name, data = null, again = false, opts: { room?: boolean; ed
     },
     space, name: JSON.stringify([spaceName, scopes.length ? roomPath() : ""]), objects, ground, sky, panel: patternsPanel,
     horizon() { paintGround(); if (hovered) showHover(); },
-    open: (nd) => showOverlay(nd), runnable, sideColor, maxSize: renderer.capabilities.maxTextureSize,
+    open: (nd) => showOverlay(nd), runnable: (n) => n.kind !== "math" && runnable(n), sideColor, maxSize: renderer.capabilities.maxTextureSize,
     refresh(nd, message) {
       if (outer && extra.includes(nd) && (nd.png || nd.svg) && !nd.outputError) editing.picture(nd);
       const box = shownRunner(nd);
@@ -904,6 +987,8 @@ async function load(name, data = null, again = false, opts: { room?: boolean; ed
   ui.status.textContent = `${nodes.length} objects, ${pairs.length} links · ${r3.laid ? "laid out in " + Math.round(performance.now() - t0) + " ms" : "at their saved places"}`;
   if (!view || selected === null) closeOverlay();
   else if (!ui.overlay.hidden) showOverlay(nodes.find((n) => n.id === selected));
+  chatButton.disabled = false;
+  if (!opts.edit && outer && space.agent === "demo") showAgent(false);
 }
 
 // the camera: everything in view
@@ -999,6 +1084,10 @@ function viewOf(i, dist) {
   const nd = space.nodes[i];
   const p = new THREE.Vector3(positions[3 * i], positions[3 * i + 1], positions[3 * i + 2]);
   let d = dist ?? (Array.isArray(nd.size) ? Math.max(9, nd.size[1] * 1.7) : nd.kind === "file" ? 5 : 9);
+  if (nd.kind === "math") {
+    const offset = new THREE.Vector3(0.38, 0.32, 1).setLength(dist ?? Math.max(12, d));
+    return { to: p.clone().add(offset), toT: p };
+  }
   // (on the ground: standing in front of it, on whatever is there, looking at it; in a room, on the stairs before its
   //  row, short of the row in front)
   if (onGround() && positions === PG) {
@@ -1166,6 +1255,10 @@ canvas.addEventListener("pointerup", (ev) => {
   // (a click, not the end of a drag)
   if (!start || Math.hypot(ev.clientX - start[0], ev.clientY - start[1]) > 4) return;
   const nd = pick(ev.clientX, ev.clientY);
+  if (agent) {
+    const hit = ray.intersectObject(agent.figure.group, true).find((h) => h.object.isMesh);
+    if (hit && hit.distance < (ray.intersectObjects(pickables, false)[0]?.distance ?? Infinity)) { setChat(!!chatBox.hidden); return; }
+  }
   if (nd && nd === destination?.nd) { tourStep(1); return; }
   if (nd) { openOverlay(nd); return; }
   // (a click beside the open drawer closes it, and only that; walking, a click on the floor goes there)
@@ -1222,8 +1315,8 @@ function openOverlay(nd) {
 const linkLabels = (nd) => (space.room?.kind === "notebook" ? (nd.kind === "note" ? ["Explains", "Explained by"] : ["Read by", "Uses names from"]) : space.room && ROOM_KINDS.has(nd.kind) ? ["Calls and uses", "Called or used by"] : nd.kind === "file" || nd.kind === "dir" ? ["Imports", "Imported by"] : ["Links to", "Linked from"]);
 const RUNS = ["python", "sage", "matlab", "magma"];
 // (a notebook's cell in its room is read, not run here: it ran in its notebook, with the cells before it)
-const language = (nd) => RUNS.includes(nd.lang) ? nd.lang : nd.kind === "plot3d" ? "sage" : "python";
-const runnable = (nd) => (nd.kind === "code" || nd.kind === "plot3d") && !nd.cell;
+const language = (nd) => nd.kind === "math" ? nd.mode ?? "sage" : RUNS.includes(nd.lang) ? nd.lang : nd.kind === "plot3d" ? "sage" : "python";
+const runnable = (nd) => (nd.kind === "code" || nd.kind === "plot3d" || nd.kind === "math") && !nd.cell;
 let drawerNode = null;
 function showOverlay(nd) {
   drawerNode = nd;
@@ -1254,12 +1347,14 @@ function showOverlay(nd) {
       `<div class="label">Output, as the notebook last showed it</div><div class="output">${outputHtml(nd)}</div>`;
   } else if (nd.kind === "note") body += `<div class="md">${markdown(String(nd.text ?? ""), { remote: false })}</div>`;
   else if (runnable(nd)) {
-    const mode = language(nd);
-    body += `<div class="runbar"><select class="mode" title="The language">${RUNS.map((m) => `<option${m === mode ? " selected" : ""}>${m}</option>`).join("")}</select>` +
+    const isMath = nd.kind === "math", mode = language(nd);
+    body += `<div class="runbar"><select class="mode" title="The language">${(isMath ? ["sage", "python"] : RUNS).map((m) => `<option${m === mode ? " selected" : ""}>${m}</option>`).join("")}</select>` +
       `<button class="run" title="Run (Shift+Enter)">▶ Run</button><button class="stop" title="Stop" hidden>■ Stop</button><span class="runstate"></span></div>` +
-      `<div class="code-edit"></div><div class="bind"><select class="surface" aria-label="Surface"></select><button class="use">Use as texture</button></div>` +
+      `<div class="code-edit"></div>` + (isMath ?
+        `<p class="hint">Up to ${nd.resolution ?? 40} points · ${seconds(nd)} s budget. Each pass runs the code again. Finish with a 3D surface.</p>` :
+      `<div class="bind"><select class="surface" aria-label="Surface"></select><button class="use">Use as texture</button></div>` +
       `<p class="hint kept">Your edits and runs here are kept in this browser, on this site.</p><div class="label">Output</div><div class="output">${outputHtml(nd)}</div>` +
-      (nd.kind === "plot3d" || nd.scene ? `<p class="hint">A 3D plot is a real object in the space: drag to turn around it. Edit its code and run it to change it.</p>` : "");
+      (nd.kind === "plot3d" || nd.scene ? `<p class="hint">A 3D plot is a real object in the space: drag to turn around it. Edit its code and run it to change it.</p>` : ""));
   } else {
     // (a file whose text is elsewhere (`src`): fetched now, and the drawer drawn again when it comes; not a notebook's
     //  or a board's, which are read only when entered)
@@ -1289,6 +1384,7 @@ function showOverlay(nd) {
   if (runnable(nd)) mountRunner(nd);
   typeset(ui.overlay);
   ui.overlay.hidden = false;
+  if (nd.kind === "math") math.refresh(nd);
   root.classList.add("reading");
   ui.overlay.scrollTop = 0;
   viewOffset();
@@ -1297,7 +1393,7 @@ function showOverlay(nd) {
   for (const b of ui.overlay.querySelectorAll<HTMLElement>("button[data-tour]")) b.onclick = () => tourAction(b.dataset.tour);
   // A default program has no board to select or report to an embedding page.
   setSelected(space.nodes.includes(nd) ? nd.id : null);
-  if (runningNode === nd) runState(nd, "running…", true);
+  if (runningNode === nd && nd.kind !== "math") runState(nd, "running…", true);
 }
 // ---------------------------------------------------------------- guided tours (the space's `tours`)
 // i is the stop last shown (-1 at launch). Back revisits a stop without losing earned progress.
@@ -1634,7 +1730,7 @@ async function roomFor(nd, k) {
   if (space.tree) r.tree = space.tree;
   return r;
 }
-async function enterRoom(nd) {
+async function enterRoom(nd, direct = false) {
   const k = enterKind(nd);
   if (!k || entering || editing.active || editing.loading || editing.saving) return false;
   entering = true;
@@ -1650,7 +1746,8 @@ async function enterRoom(nd) {
     //  space's view of everything)
     const here = xr.presenting ? (() => { const h = homeView(positions); return { pos: h.to.clone(), target: h.toT.clone(), sel: null }; })() : viewNow();
     scopes.push({ space: from, P });
-    history.push({ ...here, leave: true });
+    // (direct entry may precede even the first frame: Back wants the folder's home view, not the initial camera)
+    history.push(direct ? { home: true, leave: true } : { ...here, leave: true });
     future.length = 0;
     pushed = true;
     await load(spaceName, room, false, { room: true });
@@ -1690,6 +1787,11 @@ function leaveRoom() {
   for (const n of Array.isArray(s.space?.nodes) ? s.space.nodes : []) if (n && typeof n === "object") { delete n._in; delete n._out; }
   load(spaceName, s.space, false, { room: true, P: s.P }).catch((e) => { scopes.push(s); fail(e); });
   xr.roomChanged();
+  // (frame the folder as it is now, including any update while inside)
+  if (v?.home) {
+    const h = homeView(positions);
+    return { pos: h.to, target: h.toT, sel: null };
+  }
   return v ?? { pos: camera.position.clone(), target: controls.target.clone(), sel: null };
 }
 function leaveTo(k) {
@@ -1764,6 +1866,27 @@ function outputHtml(nd) {
 function mountRunner(nd) {
   const box = ui.overlay, out = box.querySelector<HTMLElement>(".output"), state = box.querySelector<HTMLElement>(".runstate");
   const mode = box.querySelector<HTMLSelectElement>(".mode"), runB = box.querySelector<HTMLElement>(".run"), stopB = box.querySelector<HTMLElement>(".stop");
+  if (nd.kind === "math") {
+    const ed = editor(box.querySelector<HTMLElement>(".code-edit"), {
+      value: nd.code, lang: mode.value, onRun: go, onChange: () => change(),
+    });
+    function change(modeChanged = false) {
+      const next = { code: ed.value, mode: mode.value };
+      if (modeChanged ? next.mode === language(nd) : next.code === nd.code) return;
+      if (editing.loading || (!scopes.length && editing.code(space.nodes.indexOf(nd), next, modeChanged) === false)) {
+        ed.value = nd.code; mode.value = language(nd);
+        return;
+      }
+      if (modeChanged) nd.mode = ed.lang = mode.value;
+      else nd.code = ed.value;
+      clearOutput(nd);
+      math.edited(nd);
+    }
+    mode.onchange = () => change(true);
+    runB.onclick = go;
+    stopB.onclick = () => math.cancel(nd);
+    return;
+  }
   const use = box.querySelector<HTMLButtonElement>(".use");
   use.textContent = (nd.svg || nd.png) && !nd.outputError ? "Use as texture" : "Run & use as texture";
   const ed = editor(box.querySelector<HTMLElement>(".code-edit"), {
@@ -1790,7 +1913,7 @@ function mountRunner(nd) {
     if (!scopes.length && i < 0) space.textures = editing.document.textures;
     if (runningNode === nd) runAbort?.abort();
     layers.cancel(nd, "Earlier output · Run to update");
-    if (nd.scene && objects[i]) setPlot(objects[i], null);
+    if (objects[i]?.userData.plot) setPlot(objects[i], null);
     clearOutput(nd);
     if (objects[i]) {
       const u = objects[i].userData;
@@ -1821,6 +1944,7 @@ function runState(nd, text, busy) {
   box.querySelector<HTMLButtonElement>(".run").disabled = busy;
   box.querySelector<HTMLElement>(".stop").hidden = !busy;
   const use = box.querySelector<HTMLButtonElement>(".use");
+  if (!use) return;
   use.disabled = busy;
   use.textContent = (nd.svg || nd.png) && !nd.outputError ? "Use as texture" : "Run & use as texture";
 }
@@ -1829,9 +1953,15 @@ async function runNode(nd) {
   const t0 = performance.now();
   const current = layers, text = String(nd.text ?? "");
   runAbort?.abort();
-  current.cancel(nd, "Running");
   runningNode = nd;
   const abort = runAbort = new AbortController();
+  if (nd.kind === "math") {
+    const currentMath = math;
+    abort.signal.addEventListener("abort", () => currentMath.cancel(nd));
+    try { return await currentMath.compute(nd); }
+    finally { if (runAbort === abort) { runningNode = null; runAbort = null; } }
+  }
+  current.cancel(nd, "Running");
   runState(nd, "starting the engine…", true);
   try {
     const r = await run(text, mode, {
@@ -1844,6 +1974,8 @@ async function runNode(nd) {
       runState(nd, "Changed during run", false);
       return { ok: false, stopped: true };
     }
+    clearOutput(nd);
+    nd.ranAt = Date.now();
     nd.output = r.out.replace(/\s+$/, "") + (r.stopped ? (r.out ? "\n" : "") + r.stopped : "");
     nd.outputError = r.error;
     const last = (mime) => [...r.displays].reverse().find((b) => b[mime])?.[mime];
@@ -1854,7 +1986,7 @@ async function runNode(nd) {
     if (scene) { nd.scene = JSON.parse(scene); nd.svg = null; }
     const o = objects[space.nodes.indexOf(nd)];
     if (o) {
-      if (scene) setPlot(o, sceneObject(nd.scene));
+      setPlot(o, scene ? sceneObject(nd.scene) : null);
       // (its face drawn again, with the new output)
       for (const t of o.userData.tex) t?.dispose();
       o.userData.tex = []; o.userData.level = -1;
@@ -1895,7 +2027,7 @@ ui.runall.onclick = async () => {
     const r = await runNode(nd);
     // (the one Stop interrupted is stopped, not failed)
     if (runAll.stop) break;
-    if (r.failed) { failed++; break; }
+    if ("failed" in r && r.failed) { failed++; break; }
     if (r.ok) done++; else if (!r.stopped) failed++;
   }
   const stopped = runAll.stop;
@@ -1932,10 +2064,11 @@ function keep(nd) {
   const edited = String(nd.text ?? "") !== fileText(nd);
   const v = { base: fileText(nd), baseLang: nd._file?.lang ?? null, text: edited ? nd.text : null, ...Object.fromEntries(KEEP.map((k) => [k, nd[k] ?? null])) };
   if (!scopes.length && (edited || nd.lang !== nd._file?.lang)) draftKeys.add(keyOf(nd));
-  try { keepEdit(localStorage, keyOf(nd), { at: Date.now(), ...v }); } catch {}
+  try { keepEdit(localStorage, keyOf(nd), { at: nd.ranAt ?? Date.now(), ...v }); } catch {}
 }
 function restore(nodes, outer = false, extra = false) {
   for (const [i, nd] of nodes.entries()) {
+    if (nd.kind === "math") continue;
     nd._file = { text: String(nd.text ?? ""), lang: nd.lang };
     try {
       const key = keyOf(nd), v = JSON.parse(localStorage.getItem(key) ?? "null");
@@ -1947,9 +2080,15 @@ function restore(nodes, outer = false, extra = false) {
       }
       const code = typeof v.text === "string" && v.text !== nd._file.text;
       const mode = v.lang != null && v.lang !== nd.lang;
+      const at = validRunTime(v.at) ? v.at : 0;
+      // Only compare runs of the same program. A draft keeps its own output.
+      if (!code && !mode && hasOutput(nd) && (!hasOutput(v) || at <= (nd.ranAt ?? 0))) {
+        if (at < nd.ranAt) localStorage.removeItem(key);
+        continue;
+      }
+      clearOutput(nd);
       if (code || mode) {
         if (outer) draftKeys.add(key);
-        clearOutput(nd);
         if (code) nd.text = v.text;
         if (mode) nd.lang = v.lang;
         if (outer && runnable(nd)) {
@@ -1957,6 +2096,7 @@ function restore(nodes, outer = false, extra = false) {
           if (mode) editing.code(extra ? -1 : i, nd, true);
         }
       }
+      if (hasOutput(v)) nd.ranAt = at;
       for (const k of KEEP) if (v[k] !== null && v[k] !== undefined) nd[k] = v[k];
     } catch {}
   }
@@ -2082,6 +2222,7 @@ function stepFly(dt) {
   flight = null;
 }
 addEventListener("keydown", (e) => {
+  if (xr.presenting && xr.chatOpen) return;
   if (helpShown && (e.key === "Escape" || e.key === "?")) { showHelp(false); return; }
   if (e.key === "Escape" && patternsPanel.open && ui.overlay.hidden) {
     patternsPanel.open = false;
@@ -2489,7 +2630,7 @@ ui.q.addEventListener("input", search);
 
 // ---------------------------------------------------------------- which space
 // (?embed=1: shown in a frame by a page of this site (the agents chat's artifact pane), which sends the space, and
-//  again each time its file is written: {sagebrush: "space-load", version: 1, name, space}; the selection goes back
+//  again each time its file is written: {sagebrush: "space-load", version: 1, name, space, enter?}; the selection goes back
 //  to it as "space-select")
 const embedded = new URLSearchParams(location.search).has("embed") && window.parent !== window;
 let detached = false;
@@ -2525,6 +2666,7 @@ const editing = editSpace(root, {
   },
   mode(on) {
     if (!space) return;
+    if (on) setChat(false);
     flight = morph = down = null;
     floorMark.visible = false;
     held.clear();
@@ -2551,6 +2693,8 @@ const editing = editSpace(root, {
     place(p);
   },
   render(doc, prev) {
+    agent?.scene.cancel();
+    agent?.figure.work(null);
     // A nudge or drag on a flat floor changes only one transform and the links.
     // Leave the textures and the computed layouts alone, even in a large space.
     if (doc.edges === prev.edges && !blocks.length && doc.nodes.length === prev.nodes.length) {
@@ -2567,7 +2711,7 @@ const editing = editSpace(root, {
     void load(spaceName, doc, true, { edit: true }).catch(fail);
     if (doc.textures !== prev.textures) draftKeys.add(layers.keepBindings());
     for (const n of [...space.nodes, ...layers.extra]) {
-      if (!runnable(n)) continue;
+      if (!runnable(n) || n.kind === "math") continue;
       const old = before.get(n.id);
       n._file = old?._file ?? { text: String(n.text ?? ""), lang: n.lang };
       if (old && (old.text !== n.text || old.lang !== n.lang)) keep(n);
@@ -2575,7 +2719,7 @@ const editing = editSpace(root, {
   },
   saved() {
     forgetDrafts();
-    for (const n of [...space.nodes, ...layers.extra]) if (runnable(n)) n._file = { text: String(n.text ?? ""), lang: n.lang };
+    for (const n of [...space.nodes, ...layers.extra]) if (runnable(n) && n.kind !== "math") n._file = { text: String(n.text ?? ""), lang: n.lang };
     layers.saved(JSON.stringify([spaceName, ""]));
   },
   copied(path) {
@@ -2589,9 +2733,166 @@ const editing = editSpace(root, {
 // Exercise the editor boundary independently of disabled UI controls.
 export const editorForTests = { code: editing.code, bindings: editing.bindings };
 
+// One session per space. Folding either chat keeps it alive. A room change or
+// a replacement document retires it, including its worker and any queued input.
+const chatBox = part("chat"), chatButton = part<HTMLButtonElement>("agent"), fab = part("chatfab");
+const chatInput = part<HTMLInputElement>("chatin"), mic = part("chatmic");
+type Figure = ReturnType<typeof createAgent>;
+let agent: { figure: Figure; chat: ReturnType<typeof conversation>; scene: ReturnType<typeof sceneTools> } | null = null;
+let recognition, seen = 0, spoken = 0, previousState: AgentSession["state"] | undefined;
+let growing: { object: THREE.Group; start: number } | null = null;
+
+function stopAgent() {
+  if (!agent) return;
+  const { chat, figure, scene: tools } = agent;
+  agent = null;
+  tools.stop();
+  chat.stop();
+  recognition?.abort();
+  growing?.object.scale.setScalar(1);
+  growing = null;
+  figure.stop();
+  scene.remove(figure.group);
+  dispose(figure.group);
+  seen = spoken = 0;
+  previousState = undefined;
+  chatInput.value = "";
+  setChat(false);
+  xr.chatChanged?.();
+}
+
+function stepAgent(now: number, dt: number) {
+  if (!agent) return;
+  agent.figure.step(dt, eye());
+  if (!growing) return;
+  const u = reduced.matches ? 1 : Math.min(1, Math.max(0, now - growing.start) / 700);
+  growing.object.scale.setScalar(Math.max(0.01, 1 - (1 - u) ** 3));
+  if (u === 1) { growing = null; agent.figure.work(null); }
+}
+
+export function startAgent(session?: AgentSession) {
+  return showAgent(true, session);
+}
+
+function showAgent(open: boolean, session?: AgentSession) {
+  if (session) stopAgent();
+  if (!agent) {
+    if (!space) throw Error("Open a space first");
+    const figure = createAgent();
+    figure.group.scale.setScalar(1.15);
+    if (space.agent === "demo") {
+      const h = homeView(positions);
+      figure.group.position.set(h.toT.x - 6, h.toT.y - 1, h.toT.z + 7);
+    } else {
+      const dir = camera.getWorldDirection(new THREE.Vector3());
+      const left = new THREE.Vector3(dir.z, 0, -dir.x).normalize();
+      figure.group.position.copy(eye()).addScaledVector(dir, 10).addScaledVector(left, 3);
+      figure.group.position.y -= 1.6;
+    }
+    scene.add(figure.group);
+    figure.wave();
+    const index = (id: string) => {
+      const i = space.nodes.findIndex((n) => n.id === id);
+      if (i < 0) throw new RangeError("Object no longer in the space");
+      return i;
+    };
+    const tools = sceneTools(editing, (id, distance) => {
+      const i = index(id);
+      const dist = distance ?? (space.nodes[i].figure ? 17 : undefined);
+      if (xr.presenting) xr.look(space.nodes[i], dist);
+      else flyTo(i, dist);
+    }, (id) => {
+      const i = index(id), object = objects[i], pos = object.position.clone();
+      // Keep the bubble clear of the plot title and the corner map.
+      const [width] = sizeOf(space.nodes[i]);
+      const beside = pos.clone().add(new THREE.Vector3(width / 2 + 2.6, -2.6, 1.5));
+      const ms = reduced.matches ? 0 : Math.min(1200, figure.group.position.distanceTo(beside) * 75);
+      if (ms) void figure.moveTo(beside, pos, ms);
+      else figure.group.position.copy(beside);
+      figure.work(pos);
+      growing = { object, start: performance.now() + ms };
+      if (!reduced.matches) object.scale.setScalar(0.01);
+    }, (message) => { ui.status.textContent = message; });
+    const chat = conversation(session ?? startDemoAgent(tools.forRequest), renderChat);
+    agent = { figure, chat, scene: tools };
+  }
+  if (xr.presenting) { renderChat(); xr.openChat(open); }
+  else setChat(open);
+  return agent.scene.tools;
+}
+
+function setChat(open: boolean) {
+  chatBox.hidden = !open || !agent;
+  chatButton.setAttribute("aria-expanded", String(!chatBox.hidden));
+  fab.hidden = !agent || !chatBox.hidden;
+  if (!chatBox.hidden) {
+    releaseLook();
+    held.clear();
+    chatInput.focus();
+  } else chatInput.blur();
+  renderChat();
+}
+function submitChat(text: string) {
+  if (!agent || !text.trim() || agent.chat.state === "offline") return;
+  chatInput.value = "";
+  if (agent.chat.state === "ready") setChat(false);
+  agent.chat.send(text);
+}
+const chatMessage = (you: boolean, body: string) =>
+  `<div class="msg${you ? " you" : ""}"><b>${you ? "You" : "Agent"}</b> <span class="md">${body}</span></div>`;
+function renderChat() {
+  if (!agent) return;
+  const { chat, figure } = agent;
+  figure.think(chat.state === "busy" || chat.state === "starting");
+  const last = chat.messages.at(-1);
+  if (chat.state === "starting" || chat.state === "offline") figure.say(chat.status);
+  else if (last?.from === "agent" && (spoken !== chat.messages.length || previousState === "starting")) {
+    figure.say(last.text, 12000);
+    spoken = chat.messages.length;
+  } else if (chat.state !== previousState) {
+    if (chat.state === "busy") figure.say("Let me work on that…");
+    else if (last?.from !== "agent" || previousState === "offline") figure.hush();
+  }
+  previousState = chat.state;
+  xr.chatChanged?.();
+  if (!chatBox.hidden) seen = spoken;
+  fab.classList.toggle("new", seen < spoken);
+  if (chatBox.hidden) return;
+  part("chatstate").textContent = chat.status;
+  chatInput.disabled = chat.state === "offline";
+  const log = part("chatlog");
+  log.innerHTML = chat.messages.slice(-8).map(m => chatMessage(m.from === "you", markdown(m.text, { remote: false, html: false }))).join("");
+  typeset(log);
+  log.scrollTop = log.scrollHeight;
+  part("chatchips").replaceChildren(...chat.suggestions.slice(0, 3).map((s) => {
+    const button = document.createElement("button");
+    button.textContent = s;
+    button.onclick = () => submitChat(s);
+    return button;
+  }));
+}
+chatButton.onclick = () => { if (chatBox.hidden) startAgent(); else setChat(false); };
+fab.onclick = () => setChat(true);
+part("chatfold").onclick = () => setChat(false);
+part("chatform").onsubmit = (e) => { e.preventDefault(); submitChat(chatInput.value); };
+chatBox.onkeydown = (e) => { if (e.key === "Escape") { e.stopPropagation(); setChat(false); } };
+const Speech = (window as any).SpeechRecognition ?? (window as any).webkitSpeechRecognition;
+if (Speech) {
+  mic.hidden = false;
+  mic.onclick = () => {
+    if (recognition) return recognition.abort();
+    const owner = agent, r = recognition = new Speech();
+    mic.classList.add("on");
+    r.onresult = (e) => { if (agent === owner) submitChat(e.results[0]?.[0]?.transcript ?? ""); };
+    r.onend = r.onerror = () => { recognition = null; mic.classList.remove("on"); };
+    r.start();
+  };
+}
+addEventListener("pagehide", stopAgent);
+
 function embed() {
   root.classList.add("embed");
-  let current = null;
+  let current = null, opening = null;
   addEventListener("message", (e) => {
     const m = e.data;
     if (e.source !== window.parent || e.origin !== location.origin || m?.version !== 1) return;
@@ -2603,11 +2904,25 @@ function embed() {
   function receive(m) {
     const name = String(m.name ?? "space");
     const again = name === current;
-    if (!again) ui.space.innerHTML = `<option selected>${esc(name)}</option>`;
+    // (the lengths pass may finish during the notebook read. Keep the latest tree for Back without
+    //  replacing the folder enterRoom is reading from. A different space supersedes this opening.)
+    if (again && opening) { opening.refresh = m.space; return; }
+    if (!again) { opening = null; ui.space.innerHTML = `<option selected>${esc(name)}</option>`; }
     current = name;
-    load(name, m.space, again, { write: Number.isSafeInteger(m.revision) ? hostWriter(m.revision) : undefined }).then(() => {
+    load(name, m.space, again, { write: Number.isSafeInteger(m.revision) ? hostWriter(m.revision) : undefined }).then(async () => {
       if (!again && typeof m.selected === "string") setTimeout(() => window.space3d.select(m.selected), 300);
-    }, fail);
+      // (enter: a file of the tree whose room is entered at once, the first time the space is sent (a notebook's
+      //  Open in 3D); Back then leads out to its folder)
+      if (!again && typeof m.enter === "string") {
+        const nd = space?.nodes?.find((n) => n.kind === "file" && n.path === m.enter);
+        if (!nd) { ui.status.textContent = "couldn't find " + m.enter + " in this folder"; return; }
+        const pending = opening = { refresh: null };
+        await enterRoom(nd, true);
+        if (opening !== pending) return;
+        opening = null;
+        if (pending.refresh) await load(name, pending.refresh, true);
+      }
+    }).catch(fail);
   }
   window.parent.postMessage({ sagebrush: "space-ready", version: 1 }, location.origin);
 }
@@ -2653,7 +2968,9 @@ start().catch(fail);
 //  click enters at once, as the browser asks of a session; until then, and elsewhere, never presenting)
 let xr: any = { presenting: false, step(_dt: number) {}, roomChanged() {} };
 const xrApi = {
-  renderer, scene, camera, controls, runnable,
+  renderer, scene, camera, controls, runnable, language, startAgent,
+  chat: () => agent?.chat,
+  agentFigure: () => agent?.figure.group,
   pickables: () => pickables,
   select: (nd) => setSelected(nd ? nd.id : null),
   // (the views the desktop goes to: an object's, and everything's)
@@ -2687,6 +3004,7 @@ const xrApi = {
   glow: (nd, v) => setGlow(nd, v),
   theme: () => T,
   changed(on, mode) {
+    if (on) setChat(false);
     if (space) shadows(objects, onGround() && !morph && ground.visible);
     ui.vr.textContent = on && mode === "immersive-vr" ? "Exit VR" : "Enter VR";
     ui.ar.textContent = on && mode === "immersive-ar" ? "Exit AR" : "Enter AR";
@@ -2770,6 +3088,7 @@ function tick(now) {
   const dt = Math.max(0, Math.min(0.1, (now - lastTick) / 1000));
   if (!renderer.xr.isPresenting && space) quality(now - lastTick);
   lastTick = now;
+  stepAgent(now, dt);
   if (xr.presenting) xr.step(dt);
   else {
     stepFlight(now);
@@ -2794,6 +3113,7 @@ function tick(now) {
     if (space) chart.draw(camera, controls.target);
   }
   stepMorph(now);
+  stepMath(dt);
   const motion = reduced.matches ? 0 : dt;
   sky.visible = !!sky.material.map && !!scene.background;
   if (sky.visible) {
@@ -2817,6 +3137,9 @@ renderer.setAnimationLoop(tick);
 // (the API for an agent driving the page, and for tests: what is selected, select an object (and fly to it), the
 // space, Back and Forward)
 window.space3d = {
+  startAgent,
+  get agent() { return agent?.chat ?? null; },
+  get agentFigure() { return agent?.figure.group ?? null; },
   get unsaved() { return editing.dirty; },
   get space() { return space; }, get objects() { return objects; }, camera, controls,
   // (a space given directly: checked as one read from a file)

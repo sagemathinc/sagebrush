@@ -1956,7 +1956,7 @@ def main(argv):
     builtin = agents and not agent_cmds
     if agents:
         # (an endpoint variable in this terminal would send the person's key or sign-in elsewhere: the runner doesn't
-        #  start, whichever agent it serves (sec2's secret-destination audit, Dec 11 2026))
+        #  start, whichever agent it serves (the security review's secret-destination audit, Dec 11 2026))
         bad = agent_runtime.endpoint_refusals()
         if bad and allow_endpoint:
             # (the person's explicit flag: said at the start, each variable with its value, so it is never silent)

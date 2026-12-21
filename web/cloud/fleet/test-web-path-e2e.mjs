@@ -89,8 +89,38 @@ function statementsOfSql(src) {
 
 const AUD = "https://dev.sagebrush.space", SITE = AUD, SIGNER = "https://keys-dev.sagebrush.space", EVIL = "https://evil.test";
 const TUNNEL = "planb-e2e.trycloudflare.com", NAME = "planb-e2e", ACCOUNT = "acct-e2e2";
-const AGENT = { version: "0.8.19-dev.fae1e97", sha256: "4447183021cb90367009f3fc54f5ed11c0ed7c7f4b9caf073b38ab27565ae1ca" };
+// (the pin, in its own data file: ci.yml reads it too, for the cache's key (#16090), and a workflow may name a data file
+//  but not this test, whose header says how CI runs it)
+const AGENT = JSON.parse(readFileSync(new URL("./e2e2-agent-pin.json", import.meta.url), "utf8"));
+if (typeof AGENT.version !== "string" || !/^[0-9A-Za-z.+-]{1,64}$/.test(AGENT.version) || typeof AGENT.sha256 !== "string" || !/^[0-9a-f]{64}$/.test(AGENT.sha256)) throw new Error("e2e2-agent-pin.json: expected {version, sha256 (64 hex)}");
 const AGENT_URL = `https://github.com/sagemathinc/sagebrush-agent/releases/download/v${AGENT.version}/sagebrush-agent-${AGENT.version}.tgz`;
+// (#16090: the release download is GitHub's, and a 403 (rate limit), a 429 or a 5xx from it, or a network error, is
+//  GitHub's moment, not this test's: tried again, 5 times in all, waiting 2, 4, 8 and 16 s between, before the run
+//  fails, saying so.  Only a real hash mismatch, below, fails it at once.  CI keeps the checked copy between runs
+//  (ci.yml's cache of the test cache folder, keyed by e2e2-agent-pin.json's sha256), so a download is needed only when
+//  the pin moves.
+//  E2E2_FAIL_DOWNLOADS=n: the first n attempts answer 403, this retry's own test.)
+const TRANSIENT = (status) => status === 403 || status === 408 || status === 429 || status >= 500;
+async function fetchPinned(url, tries = 5) {
+  let failSim = Number(process.env.E2E2_FAIL_DOWNLOADS ?? 0);
+  const seen = [];
+  for (let i = 1; ; i++) {
+    let why;
+    try {
+      const r = failSim-- > 0 ? { ok: false, status: 403 } : await fetch(url);
+      if (r.ok) return Buffer.from(await r.arrayBuffer());
+      if (!TRANSIENT(r.status)) throw new Error(`${url}: ${r.status}`);
+      why = String(r.status);
+    } catch (e) {
+      if (/^https:\/\/\S+: \d+$/.test(e.message)) throw e;
+      why = e.message;
+    }
+    seen.push(why);
+    if (i >= tries) throw new Error(`${url}: failed ${tries} times (${seen.join(", ")}; GitHub's release download: a CI rerun gets it, then the cache keeps it)`);
+    console.log(`note the agent's tarball: ${why} from GitHub (try ${i} of ${tries}); trying again in ${2 ** i} s`);
+    await new Promise((r) => setTimeout(r, 2 ** i * 1000));
+  }
+}
 const PYJS = join(root, "build", "cli", "pyjs.cjs");
 const BUN = (process.env.PATH ?? "").split(delimiter).filter((d) => d.startsWith("/")).map((d) => join(d, "bun")).find((p) => existsSync(p));
 const enc = (s) => new TextEncoder().encode(s), dec = (b) => new TextDecoder().decode(b);
@@ -146,7 +176,7 @@ try {
   const cached = join(cacheDir, `sagebrush-agent-${AGENT.sha256}.tgz`);
   let tgz = process.env.AGENT_TGZ ? readFileSync(process.env.AGENT_TGZ) : existsSync(cached) ? readFileSync(cached) : null;
   if (!process.env.AGENT_TGZ && (!tgz || sha(tgz) !== AGENT.sha256)) {
-    tgz = await fetch(AGENT_URL).then(async (r) => { if (!r.ok) throw new Error(`${AGENT_URL}: ${r.status}`); return Buffer.from(await r.arrayBuffer()); });
+    tgz = await fetchPinned(AGENT_URL);
     // (best effort: a cache that can't be written never stops a verified download; each writer its own temporary file)
     if (sha(tgz) === AGENT.sha256) {
       const part = `${cached}.${process.pid}.${randomBytes(4).toString("hex")}.part`;

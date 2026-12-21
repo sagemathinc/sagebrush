@@ -122,12 +122,12 @@ export type State =
   | { state: "unknown"; why: string }
   /** a reset to a new workspace under way (resumed after a stop): every writer refused until it is done */
   | { state: "resetting" }
-  /** the old store's purge after a reset not finished: every writer refused until it is (astra's CORR-2A4-3) */
+  /** the old store's purge after a reset not finished: every writer refused until it is (the correctness review's CORR-2A4-3) */
   | { state: "purging" };
 
 /** What a reset prepared in a witness means, given what IndexedDB holds (A.3a). */
 // (a reset is one IndexedDB transaction that never deletes the database: a new database under a prepared
-// reset is a loss, not a reset half done; astra's probe on 2a4e53a8, a refused reset then a loss)
+// reset is a loss, not a reset half done; the correctness review's probe on 2a4e53a8, a refused reset then a loss)
 export type ResetOutcome = "rollback" | "finish" | "lost" | "unknown";
 export function resolveReset(w: Witness, held: Held | null): ResetOutcome {
   if (!held) return "unknown";

@@ -1265,7 +1265,9 @@ def _gk_path(a, b, ways):
     """the integration path from a to b through the waypoints, as
     (breaks in t, x(t), dx/dt(t), sign): the changes of variable of
     Shampine's section 4.2 for a real interval (finite: Davis and
-    Rabinowitz's x = (b-a)/4 t (3 - t^2) + (b+a)/2 on [-1, 1]; [a, Inf):
+    Rabinowitz's x = h/2 t (3 - t^2) + c on [-1, 1], with the center
+    c = a/2 + b/2 and half-width h = b/2 - a/2 taken by halves first, so
+    that ends near the largest double do not overflow; [a, Inf):
     x = a + (t/(1-t))^2 on [0, 1); (-Inf, b] the same reflected), and for
     (-Inf, Inf) Sagebrush's own x = t/(1-t^2) on [-1, 1].  Waypoints become
     breaks by inverting the map (Newton's method from alpha/3 for the
@@ -1295,9 +1297,12 @@ def _gk_path(a, b, ways):
     if any(not (a < w < b) for w in ways):
         raise _err("Waypoints must lie strictly between the limits of integration.")
     if _math.isfinite(a) and _math.isfinite(b):
-        X = lambda t: 0.25 * (b - a) * t * (3 - t * t) + 0.5 * (b + a)
-        D = lambda t: 0.75 * (b - a) * (1 - t * t)
-        breaks = [-1.0] + [_cubic_inverse(4 * (w - 0.5 * (b + a)) / (b - a)) for w in ways] + [1.0]
+        # (the center and half-width by halves first, so that limits near
+        # the largest double do not overflow)
+        c, h = a / 2 + b / 2, b / 2 - a / 2
+        X = lambda t: h * (0.5 * t * (3 - t * t)) + c
+        D = lambda t: h * (1.5 * (1 - t * t))
+        breaks = [-1.0] + [_cubic_inverse(2 * ((w - c) / h)) for w in ways] + [1.0]
     elif _math.isfinite(a):
         X = lambda t: a + (t / (1 - t)) ** 2
         D = lambda t: 2 * t / (1 - t) ** 3
@@ -1323,6 +1328,23 @@ def _cubic_inverse(alpha):
             break
         t = nt
     return t
+
+
+def _flag_opt(o, name, default, solver):
+    """a true/false option (ArrayValued, Vectorized): a logical or numeric
+    scalar 0 or 1, as the pages state"""
+    if name not in o:
+        return default
+    v = o[name]
+    if type(v) is _m.Char or not _m._isnumlike(v) or _m._numel(v) != 1 or np.iscomplexobj(_m._arr(v)) \
+            or _m._scalar(v) not in (0, 1):
+        raise _err("%s: %s must be true or false (1 or 0)." % (solver, name))
+    return bool(_m._scalar(v))
+
+
+class _EmptyValue(Exception):
+    """an array-valued integrand's value with no elements: the integral is
+    an array of that size with no elements, with no quadrature to do"""
 
 
 def _scalar_limit(v, solver):
@@ -1370,12 +1392,13 @@ def _integrate(nargout, solver, fun, a, b, opts):
     if rtol > 0:
         rtol = max(rtol, 100 * (1.1920928955078125e-07 if single else _EPS))
     maxint = num("MaxIntervalCount", 650.0)
-    arrayvalued = "ArrayValued" in o and bool(_m._logical_val(o["ArrayValued"]))
-    vectorized = not ("Vectorized" in o and not bool(_m._logical_val(o["Vectorized"])))
+    arrayvalued = _flag_opt(o, "ArrayValued", False, solver)
+    vectorized = _flag_opt(o, "Vectorized", True, solver)
     ways = []
     if "Waypoints" in o:
         w = o["Waypoints"]
-        if type(w) is _m.Char or not _m._isnumlike(w):
+        dims = _m._dims(w) if _m._isnumlike(w) else ()
+        if type(w) is _m.Char or not _m._isnumlike(w) or (_m._numel(w) > 0 and (len(dims) != 2 or min(dims) != 1)):
             raise _err("%s: Waypoints must be a vector of numbers." % solver)
         wa = _m._arr(w).reshape(-1)
         ways = [complex(v) if np.iscomplexobj(wa) and v.imag != 0 else float(v.real) for v in wa]
@@ -1403,6 +1426,8 @@ def _integrate(nargout, solver, fun, a, b, opts):
                 ra = np.array(_m._arr(r))
                 if shape[0] is None:
                     shape[0] = ra.shape
+                    if arrayvalued and ra.size == 0:
+                        raise _EmptyValue()
                     if not arrayvalued and _m._numel(r) != 1:
                         raise _err("%s: with Vectorized false, the integrand must return a scalar; set ArrayValued for "
                                    "array values." % solver)
@@ -1424,7 +1449,10 @@ def _integrate(nargout, solver, fun, a, b, opts):
             single = True
         d = D(t)
         return y * (d if y.ndim == 1 else d[:, None])
-    Q, E = _gk_core(F, breaks, lambda t: X(np.asarray(t, dtype=float)), atol, rtol, maxint, solver, solver == "integral")
+    try:
+        Q, E = _gk_core(F, breaks, lambda t: X(np.asarray(t, dtype=float)), atol, rtol, maxint, solver, solver == "integral")
+    except _EmptyValue:
+        return _finish_integral(nargout, np.zeros(shape[0]), 0.0, single, shape[0])
     Q = Q * sign
     return _finish_integral(nargout, Q, E, single, shape[0] if arrayvalued else None)
 
@@ -1529,7 +1557,7 @@ def _multi(nargout, solver, fun, lims, opts):
         raise _err("%s: the \"tiled\" method is not supported in Sagebrush; use \"iterated\" (which \"auto\" uses)." % solver)
     if "Waypoints" in o:
         raise _err("%s: Waypoints are not supported in Sagebrush." % solver)
-    vectorized = not ("Vectorized" in o and not bool(_m._logical_val(o["Vectorized"])))
+    vectorized = _flag_opt(o, "Vectorized", True, solver)
     single = False
     lim = []
     for v in lims:
@@ -1538,6 +1566,8 @@ def _multi(nargout, solver, fun, lims, opts):
         else:
             if type(v) is _m.Char or not _m._isnumlike(v) or _m._numel(v) != 1 or np.iscomplexobj(_m._arr(v)):
                 raise _err("%s: the limits must be real scalars or function handles." % solver)
+            if _m.class_(v) not in ("double", "single"):
+                raise _err("%s: the bounds of integration must be of class double or single." % solver)
             single = single or _m.class_(v) == "single"
             x = float(_m._scalar(v))
             if x != x:
@@ -1582,22 +1612,34 @@ def _multi(nargout, solver, fun, lims, opts):
 
     def limit(v, args):
         return call(v, args) if not isinstance(v, float) else np.full(args[0].size, v)
+
+    def inner_tol(tol, lo, hi):
+        # (an inner integral's absolute error is integrated over the outer
+        # variable's range, so the inner AbsTol is the outer one over that
+        # range's length when it is more than 1: the errors of the inner
+        # integrals then add up to at most the requested AbsTol.  Sagebrush's
+        # own choice; an infinite range keeps the outer AbsTol)
+        w = abs(hi - lo)
+        return tol / w if _math.isfinite(w) and w > 1 else tol
+    atol_y = inner_tol(atol, lim[0], lim[1])
     if len(lim) == 4:
         def outer(xs):
             lo, hi = limit(lim[2], [xs]), limit(lim[3], [xs])
-            return np.array([_quad1(lambda ys, x=x: call(f, [np.full(ys.size, x), ys]), lo[i], hi[i], atol, rtol,
+            return np.array([_quad1(lambda ys, x=x: call(f, [np.full(ys.size, x), ys]), lo[i], hi[i], atol_y, rtol,
                                     solver, warn) for i, x in enumerate(xs)])
     else:
         def outer(xs):
             lo, hi = limit(lim[2], [xs]), limit(lim[3], [xs])
             vals = []
             for i, x in enumerate(xs):
-                def middle(ys, x=x):
+                atol_z = inner_tol(atol_y, lo[i], hi[i])
+
+                def middle(ys, x=x, atol_z=atol_z):
                     xv = np.full(ys.size, x)
                     zl, zu = limit(lim[4], [xv, ys]), limit(lim[5], [xv, ys])
                     return np.array([_quad1(lambda zs, y=y: call(f, [np.full(zs.size, x), np.full(zs.size, y), zs]),
-                                            zl[j], zu[j], atol, rtol, solver, warn) for j, y in enumerate(ys)])
-                vals.append(_quad1(middle, lo[i], hi[i], atol, rtol, solver, warn))
+                                            zl[j], zu[j], atol_z, rtol, solver, warn) for j, y in enumerate(ys)])
+                vals.append(_quad1(middle, lo[i], hi[i], atol_y, rtol, solver, warn))
             return np.array(vals)
     q = _quad1(outer, lim[0], lim[1], atol, rtol, solver, warn)
     if failed:
@@ -1617,7 +1659,9 @@ def integral2_(nargout, fun=None, xmin=None, xmax=None, ymin=None, ymax=None, *o
     of integral over y, each by integral's (Shampine 2008).  Sagebrush's
     own choices: "auto" is "iterated" (the "tiled" method, Shampine's 2-D
     program, which its page cites, is not available here, and is refused),
-    the inner integrals use the same tolerances, and their warnings are
+    the inner integrals use the same RelTol and an AbsTol divided by the
+    outer range's length when that is finite and more than 1 (so that their
+    errors, integrated, stay within AbsTol), and their warnings are
     reported once; Waypoints are refused"""
     if ymax is None:
         raise _err("Not enough input arguments.")
@@ -1637,3 +1681,7 @@ def integral3_(nargout, fun=None, xmin=None, xmax=None, ymin=None, ymax=None, zm
     if nargout > 1:
         raise _err("Too many output arguments.")
     return _multi(nargout, "integral3", fun, [xmin, xmax, ymin, ymax, zmin, zmax], list(opts))
+
+
+# (loaded lazily: wrapped for sparse arguments as the start's built-ins are, if sparse matrices are already active)
+_m._lazy_loaded(__name__)

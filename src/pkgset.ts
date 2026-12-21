@@ -1,4 +1,4 @@
-// Optional package sets (design: /scratch/sagebrush-reviews/plan-modular-packages-r4.md,
+// Optional package sets (design: a review evidence folder,
 // approved Oct 23 2026): packages kept outside the core (optional/<name>/),
 // published as content-addressed sets, and loaded into a runtime only from
 // bytes that have the pinned SHA-256s.  This module is the one validator that
@@ -21,7 +21,7 @@ import { expandLineMap } from "./linemap";
 
 /** The Core API contract (§6): the major version, and the feature level, which rises with every addition. */
 export const CORE_API = 1;
-export const CORE_API_LEVEL = 128;
+export const CORE_API_LEVEL = 131;
 
 const KiB = 1024, MiB = 1024 * KiB;
 /** Hard limits of set format v1 (§3.4), the same in every host and in the publisher. */
@@ -45,7 +45,7 @@ export const PKGSET_LIMITS = Object.freeze({
   residentBytes: 48 * MiB,
   jsonDepth: 32,
   // (a parse's own work: values, and an estimate of the heap its tree takes,
-  // charged before each allocation: daybreak3's LIMIT-PR68-1.  A real
+  // charged before each allocation: the hardening review's LIMIT-PR68-1.  A real
   // chunk's tree is about 2.1x its bytes, mostly its code's strings; a wide
   // array of small numbers is about 12x)
   jsonValues: 1_000_000,
@@ -482,7 +482,7 @@ export function admitIndex(S: string, bytes: Uint8Array, build: string, reserved
   // the dependency closure: exact ids in this set, acyclic, bounded depth (rule 6)
   // (the depth is each package's height, its longest requires path, kept with
   // its closure: a closure reused from the cache still counts its whole
-  // height, so the order packages are visited in can't matter: astra's
+  // height, so the order packages are visited in can't matter: the correctness review's
   // CORR-PR68-1)
   const closure = new Map<string, string[]>();
   const height = new Map<string, number>();
@@ -658,7 +658,7 @@ export const GRADER_BUDGET = Object.freeze({ cpuMs: 4000, mb: 72, prodFactor: 1.
 // Packages a notebook may use but no grading context may admit, by package
 // name (any version), until their grading gates are measured and enforced
 // (plan-pandas r7 §E: M2's memory gate, LIMIT-PANDAS-M1-1 §E 1b, M1-2;
-// daybreak3, Nov 4): refused by graderAdmission and, while a grading
+// the hardening review, Nov 4): refused by graderAdmission and, while a grading
 // allowance is armed, at import (src/compile.ts mountOptional).
 const GRADING_EXCLUDED: ReadonlyMap<string, string> = new Map([
   ["@sagebrush/pandas", "not admitted for grading yet: its memory and timing gates are still to be measured"],

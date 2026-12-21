@@ -1,6 +1,6 @@
 // ci: web-browser/board-unit.1 order=40 runner=bun
 // The runner's fallback (web/notebook/runner-worker.js) never runs by itself
-// what was waiting for the runner (astra's CORR-CAP-4): a run or a question
+// what was waiting for the runner (the correctness review's CORR-CAP-4): a run or a question
 // sent before the sandboxed runner was given up (it didn't answer in time,
 // its frame failed, or its interpreter said nothing) is answered as not run,
 // saying so, and never posted to the plain worker; what isn't code (files)

@@ -1,5 +1,5 @@
-// astra's real-IdbPatchStore cases on be486fe2 (CORR-BE4-1/2), from
-// /scratch/sagebrush-reviews/evidence/durability-detect-be4-astra/astra-be4-idb-cases.js, hers but for one change,
+// the correctness review's real-IdbPatchStore cases on be486fe2 (CORR-BE4-1/2), from
+// a review evidence folder, hers but for one change,
 // marked (B): the earlier rebuild, captured before close() and clear(), waited for: they start the session's next
 // generation, so `rebuilding` is no longer the earlier one's, and `await h.rebuilding` alone wouldn't wait for it
 import * as W from './ws.js';import * as S from './stores.js';import {H} from './hist.js';

@@ -6,7 +6,7 @@
 # one twice, one FAIL; check 3's engine rule against the caller's --engine: webkit's 0 or 3 events with the
 # differential pass, chromium's 0 or 1 fail, 1-2 fail anywhere, a failed control, the own fetch fetched, an IPC
 # fetch not refused on chromium, a report's engine not the caller's (iOS claiming chromium), a broken detail; the
-# per-request matching (astra's NC-R1-A1): an unmatched event in place of a request's, an extra one, counts that
+# per-request matching (the security review's NC-R1-A1): an unmatched event in place of a request's, an extra one, counts that
 # don't add up, a request matched twice, webkit's unmatched-only or partial sets, webkit's IPC not marked
 # information; and
 # --engine missing or unknown, exit 2); then the diagnosis lines' grammar: a key

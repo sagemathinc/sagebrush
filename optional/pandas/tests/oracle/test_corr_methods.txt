@@ -873,6 +873,24 @@ np.float64(-0.5)
 '5'
 == align.corr-float-nan-object-none
 '0.993399267799'
+== align.cov-str-none-reordered
+'-2'
+== align.cov-reversed-str-none-reordered
+'-2'
+== align.corr-str-none-reordered
+'-1'
+== align.cov-nan-none-reordered
+'-2'
+== align.cov-reversed-nan-none-reordered
+'-2'
+== align.corr-nan-none-reordered
+'-1'
+== align.cov-none-none-reordered
+'3'
+== align.cov-reversed-none-none-reordered
+'3'
+== align.corr-none-none-reordered
+'0.596039560679'
 == blocks.write-row-list-length-shared
 ('ValueError', [[1.0, 0.0], [0.0, 1.0]], [[1.0, 3.0], [2.0, 4.0], [3.0, 8.0]], False)
 == blocks.write-row-list-length-own

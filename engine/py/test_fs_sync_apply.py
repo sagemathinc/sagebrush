@@ -3,6 +3,7 @@
 the real scan, planner, base and holding folder against an in-memory workspace with seams (409, 429, 401, 413, the
 network), every action's check made to fail by changing a side at a seam, and the report's words as board wrote them."""
 
+import dataclasses
 import errno
 import hashlib
 import json
@@ -37,6 +38,15 @@ class later:
 
     def __exit__(self, *exc):
         S._now = self.real
+
+
+class no_clock(later):
+    """The scan's and read-back's clock unknown (scan._now answers None, as for a folder where no probe can be made):
+    every key is racy and none is recorded, however long the test took to get here."""
+
+    def __enter__(self):
+        self.real = S._now
+        S._now = lambda dfd: None
 RID = H.run_id_at(NOW)
 COMPUTER = "laptop"
 
@@ -294,7 +304,7 @@ def test_replacing_download_goes_to_replaced_and_says_where():
 
 
 def test_restore_puts_back_deleted_only():
-    # (grader's §5 case) a run that both deletes `a` here and replaces `b` by a download: --restore puts back `a`
+    # (the test review's §5 case) a run that both deletes `a` here and replaces `b` by a download: --restore puts back `a`
     # only; `b`'s old copy stays in the holding folder, and the run's report names its path there
     p = Pair({"a": b"a1", "b": b"b1"})
     try:
@@ -743,7 +753,7 @@ def test_network_error_stops_but_a_local_one_skips():
 
 
 def test_local_fstat_error_is_local_not_the_network():
-    # (daybreak3 E3) an OS error reading the file being uploaded skips that upload; the run goes on
+    # (the hardening review E3) an OS error reading the file being uploaded skips that upload; the run goes on
     p = Pair({"a": b"a", "b": b"b"})
     try:
         real = os.fstat
@@ -836,7 +846,7 @@ def test_admission_refused_removes_the_run_folder():
 
 
 def test_journal_counted_once_at_the_bounds():
-    # (daybreak2 L1) the run's entries are deleted/, n, n/a, n/b, the journal and the run folder: 6. The total is what
+    # (the hardening review L1) the run's entries are deleted/, n, n/a, n/b, the journal and the run folder: 6. The total is what
     # is held (the run folder, made by new_run, is already among it) plus the other 5. Exact and one past, each bound.
     for name, bound, ok in (("RUN_ENTRIES", 6, True), ("RUN_ENTRIES", 5, False),
                             ("TOTAL_ENTRIES", 6, True), ("TOTAL_ENTRIES", 5, False)):
@@ -1144,7 +1154,7 @@ def test_snapshot_read_checks_fid_and_kind():
 
 
 def test_snapshot_read_without_revision_writes_nothing():
-    # (daybreak3) a document read must carry its revision, the row's receipt: without one, nothing is written
+    # (the hardening review) a document read must carry its revision, the row's receipt: without one, nothing is written
     p = Pair({})
     try:
         p.ws.put_doc("Notes.ipynb", b"v1")
@@ -1324,7 +1334,7 @@ def test_rows_batched_destructive_committed():
 # ---- r2: rows bound to checked bytes, held kept, the journal, restore_run, a conflict's renamed copy
 
 def test_row_key_only_for_bytes_read_back():
-    # (astra S1) an edit right after the install: the row keeps the planned hash but no stat key, so the next scan
+    # (the correctness review S1) an edit right after the install: the row keeps the planned hash but no stat key, so the next scan
     # hashes the file and sees the edit
     p = Pair({}, {"r.txt": b"theirs"})
     try:
@@ -1398,7 +1408,7 @@ def test_racy_rows_have_no_key_and_are_refreshed():
 
 
 def test_install_failure_after_the_move_keeps_held():
-    # (astra S2, sync-client D3) the old file is in replaced/: the outcome says so, and its row isn't put back
+    # (the correctness review S2, the sync client review D3) the old file is in replaced/: the outcome says so, and its row isn't put back
     for exc in (OSError(errno.EIO, "Input/output error"), M.NoReplace("this filesystem can't rename without replacing")):
         p = Pair({"refs.bib": b"old"})
         try:
@@ -1427,7 +1437,7 @@ def test_install_failure_after_the_move_keeps_held():
 
 
 def test_holding_folder_not_prepared():
-    # (board S3) any other error setting up the run folder: worded, the run folder removed
+    # (the copy review's S3) any other error setting up the run folder: worded, the run folder removed
     p = Pair({"a": b"a"})
     try:
         p.sync()
@@ -1472,7 +1482,7 @@ def restore(p, run_id=RID, local=None, workspace="/Thesis"):
 
 
 def test_restore_run_deleted_only():
-    # (sync-client D4, grader's §5 case through the real entry point) deletes `a`, replaces `b`: --restore puts back
+    # (the sync client review D4, the test review's §5 case through the real entry point) deletes `a`, replaces `b`: --restore puts back
     # `a` only, even with `b`'s name free; the journal and replaced/ stay as they are
     p = Pair({"a": b"a1", "n/b": b"b1"})
     try:
@@ -1531,7 +1541,7 @@ def conflicted():
 
 
 def test_journal_of_for_restore_by_run_id_alone():
-    # (sync-client #895 N1) --restore <run id> names no folder: the journal gives the pair, without making anything
+    # (the sync client review's #895 N1) --restore <run id> names no folder: the journal gives the pair, without making anything
     p = Pair({"a": b"a"})
     try:
         p.sync()
@@ -1599,7 +1609,7 @@ def refused(call, why):
 
 
 def test_journal_never_makes_the_run_folder():
-    # (daybreak3 E1) the run folder is looked up once and read through that handle, never reopened through the
+    # (the hardening review E1) the run folder is looked up once and read through that handle, never reopened through the
     # constructor that makes it: removed between the lookup and the journal's read, it is not made again
     p = journaled()
     try:
@@ -1633,7 +1643,7 @@ def test_journal_never_makes_the_run_folder():
 
 
 def test_restore_run_replaced_only_makes_no_deleted():
-    # (grader E1c, E1e) a run that only replaced files: nothing to put back, and deleted/ is looked up, never made
+    # (the test review E1c, E1e) a run that only replaced files: nothing to put back, and deleted/ is looked up, never made
     p = Pair({"refs.bib": b"old"})
     try:
         p.sync()
@@ -1649,7 +1659,7 @@ def test_restore_run_replaced_only_makes_no_deleted():
 
 
 def test_journal_state_dir_link_not_followed():
-    # (grader E1d) STATE_DIR itself a link to a real state folder with a valid run: never read through it
+    # (the test review E1d) STATE_DIR itself a link to a real state folder with a valid run: never read through it
     p = journaled()
     try:
         link = os.path.join(p.d, "state-link")
@@ -1667,7 +1677,7 @@ def test_journal_state_dir_link_not_followed():
 
 
 def test_journal_bounded_read():
-    # (daybreak3 E2, grader J6) at most JOURNAL_BYTES, refused past it before any parsing
+    # (the hardening review E2, the test review J6) at most JOURNAL_BYTES, refused past it before any parsing
     p = journaled()
     try:
         body = json.dumps({"run": RID, "local_dir": p.local, "workspace_path": "/Thesis"}).encode()
@@ -1683,7 +1693,7 @@ def test_journal_bounded_read():
 
 
 def test_journal_run_id_grammar():
-    # (@sagebrush) holding's own run-id grammar, so the command can't pass a looser one
+    # (the coordinator) holding's own run-id grammar, so the command can't pass a looser one
     p = journaled()
     try:
         for bad in ("notarun", "../" + RID, RID + "-1", RID + "-10", RID + "/", "", None, 5, RID[:-1]):
@@ -1704,7 +1714,7 @@ def test_journal_run_id_grammar():
 
 
 def test_journal_not_a_plain_file():
-    # (grader J4, J13) a folder or a FIFO at journal.json: refused at once (no read, no hang)
+    # (the test review J4, J13) a folder or a FIFO at journal.json: refused at once (no read, no hang)
     p = journaled()
     try:
         os.unlink(p.held(RID, "journal.json"))
@@ -1718,7 +1728,7 @@ def test_journal_not_a_plain_file():
 
 
 def test_journal_types_and_descriptors():
-    # (grader J8, J11, J12) both fields must be strings; no descriptor is left open, refused or not
+    # (the test review J8, J11, J12) both fields must be strings; no descriptor is left open, refused or not
     p = journaled()
     try:
         def fds():
@@ -1738,7 +1748,7 @@ def test_journal_types_and_descriptors():
 
 
 def test_conflict_checks_before_the_rename():
-    # (daybreak3 E1) an edit before the check: nothing is renamed, nothing changes
+    # (the hardening review E1) an edit before the check: nothing is renamed, nothing changes
     p = conflicted()
     try:
         old = p.base.rows()["main.tex"]
@@ -1753,7 +1763,7 @@ def test_conflict_checks_before_the_rename():
 
 
 def test_conflict_upload_refused_undoes_the_rename():
-    # (daybreak3 E1) 409, a stop, or an edit found while uploading: the rename is undone
+    # (the hardening review E1) 409, a stop, or an edit found while uploading: the rename is undone
     copy = "main (conflict, laptop).tex"
     for why in ("409", "429", "edited"):
         p = conflicted()
@@ -1773,7 +1783,7 @@ def test_conflict_upload_refused_undoes_the_rename():
 
 
 def test_conflict_copy_kept_when_its_name_is_taken():
-    # (sync-client N1, board's words) the rename can't be undone: a newcomer took the name meanwhile
+    # (the sync client review's N1, the copy review's words) the rename can't be undone: a newcomer took the name meanwhile
     copy = "main (conflict, laptop).tex"
     p = conflicted()
     try:
@@ -1802,7 +1812,7 @@ def test_conflict_copy_kept_when_its_name_is_taken():
 
 
 def test_conflict_copy_gone_is_not_named():
-    # (daybreak3 E4) the copy itself vanished during the upload: the undo fails, and the report claims no copy
+    # (the hardening review E4) the copy itself vanished during the upload: the undo fails, and the report claims no copy
     copy = "main (conflict, laptop).tex"
     p = conflicted()
     try:
@@ -1820,7 +1830,7 @@ def test_conflict_copy_gone_is_not_named():
 
 
 def test_lock_released_after_cleanup_without_moves():
-    # (daybreak3 E2) no move aside, or a refused one: the lock only for cleanup
+    # (the hardening review E2) no move aside, or a refused one: the lock only for cleanup
     p = Pair({"a": b"a", "b": b"b"})
     try:
         free = []
@@ -1846,7 +1856,7 @@ def test_lock_released_after_cleanup_without_moves():
 
 
 def test_room_per_filesystem():
-    # (daybreak2 D5) two filesystems: the root's and a mount at mnt/ (a seam keyed by the folder's inode); each
+    # (the hardening review D5) two filesystems: the root's and a mount at mnt/ (a seam keyed by the folder's inode); each
     # charged its own downloads and its own 256 MiB, at its boundary and one byte past it
     for spare_root, spare_mnt, want in ((10, 20, ["a", "mnt/b", "mnt/c", "new/d"]),
                                         (9, 20, ["a", "mnt/b", "mnt/c"]), (10, 19, ["a", "mnt/b", "new/d"])):
@@ -1885,7 +1895,7 @@ def test_room_unmeasurable_fails_closed():
         p.close()
 
 
-# ---- r4: grader's gaps (B5, E8, R6, P6, C3, C6, H9/H10, C7)
+# ---- r4: the test review's gaps (B5, E8, R6, P6, C3, C6, H9/H10, C7)
 
 def test_all_names_taken_after_a_move_aside_keeps_held():
     # (B5) a replacing download whose install finds every conflict name taken: the old copy is in replaced/, said so
@@ -2076,9 +2086,11 @@ def test_key_refresh_bounds_and_refusals():
     files = {"f%04d" % i: b"%d" % i for i in range(n)}
     p = Pair(files, dict(files))
     try:
-        p.sync()                                                    # (all recorded, all racy: no keys)
+        with no_clock():
+            p.sync()                                                # (all recorded, all racy: no keys)
         assert all(r.ino == 0 for r in p.base.rows().values())
-        p.sync(now=NOW + 30)                                        # a racy file isn't refreshed
+        with no_clock():
+            p.sync(now=NOW + 30)                                    # a racy file isn't refreshed
         assert p.kinds() == [] and all(r.ino == 0 for r in p.base.rows().values())
         p.write("new.txt", b"new")
         p.ws.fail["write"] = [W.RateLimited(5)]
@@ -2096,6 +2108,43 @@ def test_key_refresh_bounds_and_refusals():
         with later():
             p.plan()
         assert p.scan.hashed == 0
+    finally:
+        p.close()
+
+
+def test_key_refresh_leaves_stepped_paths_and_copies():
+    # a path a step touched (here a download skipped as changed there) and a conflict's copy name keep their rows as
+    # they were, even with the base's bytes and a key that is no longer racy: only files no step touched are refreshed
+    p = Pair({"a.txt": b"a", "b.tex": b"b"})
+    try:
+        with no_clock():
+            p.sync()                                                # (all recorded, all racy: no keys)
+        p.ws.put("a.txt", b"theirs")
+        p.ws.fail["read"] = [W.Conflict()]
+        with later():
+            p.sync(now=NOW + 60)
+        assert p.kinds() == [(P.DOWNLOAD, "a.txt", A.SKIPPED, A.CHANGED_THERE)] and not p.report.stopped, p.kinds()
+        rows = p.base.rows()
+        assert rows["a.txt"].sha256 == sha(b"a") and rows["a.txt"].ino == 0, rows["a.txt"]
+        assert rows["b.tex"].ino != 0                               # (untouched: refreshed in the same run)
+    finally:
+        p.close()
+    p = Pair({"main.tex": b"base", "b.tex": b"b"})
+    try:
+        with no_clock():
+            p.sync()                                                # (all recorded, all racy: no keys)
+        p.write("main.tex", b"mine")
+        p.ws.put("main.tex", b"theirs")
+        with later():
+            plan = p.plan()
+        # (the planner names a copy no file has; a copy named after one the scan saw is still left as it was)
+        plan.steps = [dataclasses.replace(s, copy="b.tex") if s.kind == P.CONFLICT else s for s in plan.steps]
+        with later():
+            p.sync(plan, now=NOW + 60)
+        assert p.kinds() == [(P.CONFLICT, "main.tex", A.SKIPPED, A.CHANGED_HERE)] and not p.report.stopped
+        assert p.read("b.tex") == b"b" and p.read("main.tex") == b"mine"
+        rows = p.base.rows()
+        assert rows["b.tex"].sha256 == sha(b"b") and rows["b.tex"].ino == 0, rows["b.tex"]
     finally:
         p.close()
 

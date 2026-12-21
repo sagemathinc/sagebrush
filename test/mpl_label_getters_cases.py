@@ -161,3 +161,29 @@ def rc_hash_errors(ax):
 
 
 case("rc hash errors", rc_hash_errors)
+
+
+# the text by its documented keyword: set_title(label=), set_xlabel(xlabel=), set_ylabel(ylabel=)
+case("keyword text", lambda ax: (ax.set_xlabel(xlabel="X"), ax.set_ylabel(ylabel="Y"), ax.set_title(label="T"),
+                                 labels(ax))[-1])
+
+
+# s= beside the text: not a second value for it but a Text property matplotlib refuses, after the text is set
+def with_s(call):
+    def f(ax):
+        try:
+            call(ax)
+            out = "no error"
+        except Exception as e:
+            out = "%s: %s" % (type(e).__name__, e)
+        return out, labels(ax)
+    return f
+
+
+case("set_title s=", with_s(lambda ax: ax.set_title("T", s="other")))
+case("set_xlabel s=", with_s(lambda ax: ax.set_xlabel("X", s="other")))
+case("set_ylabel s=", with_s(lambda ax: ax.set_ylabel("Y", s="other")))
+case("plt.title s=", with_s(lambda ax: plt.title("T", s="other")))
+case("plt.xlabel s=", with_s(lambda ax: plt.xlabel("X", s="other")))
+case("plt.ylabel s=", with_s(lambda ax: plt.ylabel("Y", s="other")))
+case("set_title label= s=", with_s(lambda ax: ax.set_title(label="T", s="other")))

@@ -1,4 +1,4 @@
-# re's Unicode rules as CPython's (astra's round-2 hunt, PY-1C6-1, -3, -4):
+# re's Unicode rules as CPython's (the correctness review's round-2 hunt, PY-1C6-1, -3, -4):
 # \b and \w by Unicode word characters, \s by str.isspace(), . all but \n,
 # IGNORECASE joining I, i, U+0130 and U+0131, classes with \S \W \D in them,
 # scoped flags; and complex arithmetic as CPython 3.14's (PY-1C6-5): Annex G
@@ -39,7 +39,7 @@ print(len(out))
 for line in out:
     print(line)
 
-# astra's round-2 hunt at 1c6184e8: the 138 confirmed cases (word boundaries,
+# the correctness review's round-2 hunt at 1c6184e8: the 138 confirmed cases (word boundaries,
 # astral spans, ., IGNORECASE ranges, non-finite complex products), each in a
 # fresh namespace
 ROUND2 = [

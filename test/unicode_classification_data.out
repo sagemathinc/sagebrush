@@ -52,3 +52,38 @@ ValueError: invalid normalization form
 ValueError: invalid normalization form
 TypeError: normalize() argument 1 must be str, not bool
 TypeError: normalize() argument 2 must be str, not int
+'a\u0f71\u0f72\u0f72'
+'a\u0f71\u0f72\u0f72'
+'\u0f71\u0f72\u0f72'
+'\u1e9b'
+'\u1e61'
+'\u017f\u0307'
+'s\u0307'
+'\U0001138e\U000113c2'
+'\U00016126'
+'\U00016d6a'
+True
+True
+True
+ValueError: invalid normalization form
+ValueError: invalid normalization form
+TypeError: is_normalized() argument 1 must be str, not bool
+TypeError: is_normalized() argument 2 must be str, not int
+False
+True
+True
+False
+True
+False
+False
+False
+True
+False
+False
+True
+False
+False
+False
+False
+True
+False

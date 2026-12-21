@@ -53,3 +53,7 @@ ok refused
 ok 0
 ok 1
 ok 1
+SagebrushMemoryError shape 0
+SagebrushMemoryError other 17
+TypeError 2
+(4, 3) 50

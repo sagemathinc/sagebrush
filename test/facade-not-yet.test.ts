@@ -32,7 +32,7 @@ const OTHER: Record<string, string[]> = {
   // (the live-data clients, which refuse by design, and data)
   data: ["fredapi", "yfinance", "tzdata"],
   // (PyPI packages vendored as their authors wrote them)
-  vendored: ["mpmath", "sortedcontainers", "tabulate"],
+  vendored: ["mpmath", "networkx", "sortedcontainers", "tabulate"],
 };
 
 // the library's roots: lib/ and each package's Python files
@@ -372,7 +372,8 @@ for path, obj in (("numpy.ndarray", np.zeros(2)), ("numpy.int64", np.int64(3)), 
                   ("mpl_toolkits.mplot3d.axes3d.Axes3D", ax3), ("mpl_toolkits.mplot3d.art3d.Poly3DCollection", surf),
                   ("mpl_toolkits.mplot3d.art3d.Line3DCollection", wire),
                   ("sympy.Symbol", x), ("sympy.Expr", x + 1), ("sympy.matrices.Matrix", sympy.Matrix([[1]]))):
-    t = type(obj).__name__
+    # (ndarray named by its tp_name, as CPython's NumPy: 'numpy.ndarray' object has no attribute ...)
+    t = "numpy.ndarray" if path == "numpy.ndarray" else type(obj).__name__
     try:
         getattr(obj, N)
         print(path, "has", N)
@@ -394,7 +395,7 @@ for path, obj in (("numpy.ndarray", np.zeros(2)), ("numpy.int64", np.int64(3)), 
         except AttributeError as e:
             if type(e) is not builtins.AttributeError or "not in Sagebrush" in str(e):
                 print(path, probe, repr(str(e)))
-print(hasattr(np.zeros(2), "shape"), hasattr(np.zeros(2), "__array__"), hasattr(np.int64(1), "dtype"), np.int64(3).sum if hasattr(np.int64(3), "sum") else "no sum")
+print(hasattr(np.zeros(2), "shape"), hasattr(np.zeros(2), "__array__"), hasattr(np.int64(1), "dtype"), np.int64(3).cumsum if hasattr(np.int64(3), "cumsum") else "no cumsum")
 class Mine(sympy.Symbol):
     pass
 try:
@@ -402,7 +403,7 @@ try:
 except AttributeError as e:
     print(type(e) is builtins.AttributeError, e, e.name)
 `);
-  assert.equal(out, ["True True True no sum", "True 'Mine' object has no attribute 'sagebrush_no_such_name' sagebrush_no_such_name", ""].join("\n"));
+  assert.equal(out, ["True True True no cumsum", "True 'Mine' object has no attribute 'sagebrush_no_such_name' sagebrush_no_such_name", ""].join("\n"));
 });
 
 test("the error shown: a traceback reads AttributeError, with the hint", () => {

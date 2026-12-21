@@ -179,3 +179,8 @@ show_warn("3-D x", lambda ax: ax.errorbar(np.array([[[0]]]), [1], yerr=1))
 show_warn("3-D y fmt none", lambda ax: ax.errorbar([0], np.array([[[1, 2]]]), yerr=1, fmt="none"))
 show_warn("3-D y no errors", lambda ax: ax.errorbar([0], [[[1]]]))
 show_warn("3-D y size", lambda ax: ax.errorbar([0, 1], np.array([[[1]]]), yerr=1))
+# (the 3-D Axes' errorbar takes matplotlib's 3-D signature: a fourth positional argument is zerr, not the 2-D xerr)
+import inspect
+from mpl_toolkits.mplot3d import Axes3D
+print("3-D signature", inspect.signature(Axes3D.errorbar))
+print("3-D binding", dict(inspect.signature(Axes3D.errorbar).bind(None, [1], [2], [3], 0.5, 0.25).arguments))

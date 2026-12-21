@@ -1,4 +1,9 @@
 {
+ "lib/hashlib.py :: _blake2_type :: defaults = (_NO_DATA, max_size, b\"\", b\"\", b\"\", 1, 1, 0, 0, 0, 0, False, True, _NO_STRING) #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "BLAKE2's parameter ranges (RFC 7693: digest, key, salt and person lengths, tree fields), CPython's _blake2 checks and messages: the algorithm's own field sizes, not a Sagebrush limit"
+ },
  "lib/hashlib.py :: _blake2_type :: w, _, _, bs, max_size, salt_size, offset_bytes, iv = _BLAKE2[alg] #0": {
   "class": "none",
   "owner": "python",
@@ -10,11 +15,6 @@
   "reason": "BLAKE2's parameter ranges (RFC 7693: digest, key, salt and person lengths, tree fields), CPython's _blake2 checks and messages: the algorithm's own field sizes, not a Sagebrush limit"
  },
  "lib/hashlib.py :: _blake2_type.blake2 :: MAX_KEY_SIZE = max_size #0": {
-  "class": "none",
-  "owner": "python",
-  "reason": "BLAKE2's parameter ranges (RFC 7693: digest, key, salt and person lengths, tree fields), CPython's _blake2 checks and messages: the algorithm's own field sizes, not a Sagebrush limit"
- },
- "lib/hashlib.py :: _blake2_type.blake2.__new__ :: def __new__(cls, data=_NO_DATA, *, digest_size=max_size, key=b\"\", salt=b\"\", person=b\"\", fanout=1, depth=1, #0": {
   "class": "none",
   "owner": "python",
   "reason": "BLAKE2's parameter ranges (RFC 7693: digest, key, salt and person lengths, tree fields), CPython's _blake2 checks and messages: the algorithm's own field sizes, not a Sagebrush limit"
@@ -78,6 +78,21 @@
   "class": "none",
   "owner": "python",
   "reason": "CPython's C argument converters (i, unsigned long, unsigned long long): a C type's range, CPython's own OverflowError for an argument out of it, not a Sagebrush limit"
+ },
+ "lib/hashlib.py :: _suggestion :: if distance <= limit: #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython's \"did you mean\" suggestion: the edit-distance cutoff for which name to suggest in the message; refuses nothing"
+ },
+ "lib/hashlib.py :: _suggestion :: limit = (len(name) + len(candidate) + 3) // 3 #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython's \"did you mean\" suggestion: the edit-distance cutoff for which name to suggest in the message; refuses nothing"
+ },
+ "lib/hashlib.py :: _suggestion :: limit = min(limit, best_distance - 1) #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython's \"did you mean\" suggestion: the edit-distance cutoff for which name to suggest in the message; refuses nothing"
  },
  "lib/hashlib.py :: new :: raise ValueError(\"unsupported hash type \" + name) #0": {
   "class": "coverage",
