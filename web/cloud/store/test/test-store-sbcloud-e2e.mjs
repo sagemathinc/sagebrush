@@ -44,7 +44,7 @@ try {
     const port = String(42000 + Math.floor(Math.random() * 6000));
     server = spawn("node", [join(ROOT, "test/store-miniflare-run.mjs"), MF, join(T, "worker.js"), port, crt, key, join(T, "r2")], { stdio: ["ignore", "pipe", "pipe"] });
   } else {
-    server = spawn("bun", [join(ROOT, "serve.ts"), "--port", "0", "--data", join(T, "data"), "--key-file", join(T, "keys/store.key"), "--tls-cert", crt, "--tls-key", key],
+    server = spawn("bun", [join(ROOT, "serve.ts"), "--port", "0", "--data", join(T, "data"), "--key-file", join(T, "keys/store.key"), "--open-create", "--tls-cert", crt, "--tls-key", key],
       { stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, SB_STORE_RATE_RPS: "2000", SB_STORE_RATE_BURST: "4000" } });
   }
   let serverLog = "";

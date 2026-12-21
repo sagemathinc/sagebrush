@@ -13,7 +13,7 @@ const mf = new Miniflare(convertV4MiniflareOptions({
   workers: [{
     name: "store", modules: true, scriptPath: script, modulesRoot: dirname(script), compatibilityDate: "2026-10-01",
     r2Buckets: ["BUCKET"],
-    bindings: { STORE_KEY: randomBytes(32).toString("base64url") },
+    bindings: { STORE_KEY: randomBytes(32).toString("base64url"), OPEN_CREATE: "1" },
   }],
 }));
 const url = await mf.ready;

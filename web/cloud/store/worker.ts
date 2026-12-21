@@ -1,9 +1,10 @@
-// sb-store as a Cloudflare Worker: the handler over R2. Bindings (store/wrangler.toml):
+// sb-store as a Cloudflare Worker: the handler over R2. Bindings (web/cloud/store/wrangler.jsonc):
 //   BUCKET        R2: serves the S3 bucket "sb" (and holds the store's own records under _sb/)
-//   R2_<NAME>     R2, optional: serves the S3 bucket <name> (upper case, "-" and "." as "_"), e.g. CoCalc's
-//                 R2_CC_VMHOME_WNAM for cc-vmhome-wnam
+//   R2_<NAME>     R2, optional: serves the S3 bucket <name> (upper case, "-" and "." as "_"), e.g. R2_REGION_A for
+//                 region-a
 //   STORE_KEY     secret: base64url of 32 random bytes (`wrangler secret put STORE_KEY`)
-//   ADMIN_KEY     secret, optional: enables SBAdmin minting
+//   ADMIN_KEY     secret, optional: enables SBAdmin requests; ADMIN_KEYS, more admin keys, each with its id
+//   STORE_KEY_ID, STORE_KEY_PREV, STORE_KEY_PREV_ID   the store key's id, and the previous key during a rotation
 //   BASE_PATH, PUBLIC_URL, MAX_BODY_BYTES, QUOTA_BYTES, QUOTA_OBJECTS, RATE_RPS, RATE_BURST, CREATE_PER_MIN,
 //   MINT_PER_MIN  vars, optional (see handler.ts)
 
@@ -24,8 +25,19 @@ function wire(w: WorkerEnv): Env {
   return env;
 }
 
+/** Why this Worker's configuration can't serve, or null. Cloudflare is the front: no forwarded header is trusted here. */
+export function configProblem(w: Record<string, unknown>): string | null {
+  if (w.TRUST_FORWARDED !== undefined && w.TRUST_FORWARDED !== "") return "TRUST_FORWARDED is never set on the Worker";
+  return null;
+}
+
 export default {
   fetch(req: Request, w: WorkerEnv, ctx: { waitUntil(p: Promise<unknown>): void }) {
+    const problem = configProblem(w);
+    if (problem) {
+      console.error("sb-store: refusing to serve: " + problem);
+      return new Response(JSON.stringify({ error: "Misconfigured", message: "the store is misconfigured" }), { status: 500, headers: { "content-type": "application/json" } });
+    }
     // (Cloudflare sets CF-Connecting-IP itself: a client can't choose it here)
     return handle(req, wire(w), { waitUntil: (p) => ctx.waitUntil(p), clientIp: req.headers.get("cf-connecting-ip") ?? undefined });
   },

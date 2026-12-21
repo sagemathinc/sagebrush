@@ -12,6 +12,8 @@ export interface Claims {
   v: string;
   m: Mode;
   e: number;
+  /** the store key's id it was minted under */
+  k?: string;
   h?: string;
   r?: string;
   b?: string;
@@ -22,6 +24,18 @@ export const DEFAULT_BUCKET = "sb";
 export const volumePrefix = (v: string) => `vols/${v}/`;
 export const claimBucket = (c: Claims) => c.b ?? DEFAULT_BUCKET;
 export const claimPrefixes = (c: Claims) => c.p ?? [volumePrefix(c.v)];
+
+/** The store's keys: the current one (minting and verifying) and, during a rotation, the previous one (verifying). */
+export interface Keyring {
+  current: { id: string; key: Uint8Array };
+  prev?: { id: string; key: Uint8Array };
+}
+export const KEY_ID_RE = /^[A-Za-z0-9]{1,8}$/;
+// (a claim with no key id was minted under id "1": the first key's tokens stay as short as they were)
+export const ringKey = (ring: Keyring, id: string | undefined) => {
+  const k = id ?? "1";
+  return k === ring.current.id ? ring.current : ring.prev && k === ring.prev.id ? ring.prev : undefined;
+};
 
 // ---------- HMAC / hashing ----------
 
@@ -58,6 +72,7 @@ export function safeEq(a: string, b: string): boolean {
 function encodeClaims(c: Claims): string {
   // (a fixed key order, defaults left out: the same claims always encode the same)
   const o: Record<string, unknown> = { v: c.v, m: c.m, e: c.e };
+  if (c.k) o.k = c.k;
   if (c.h) o.h = c.h;
   if (c.r) o.r = c.r;
   if (c.b && c.b !== DEFAULT_BUCKET) o.b = c.b;
@@ -79,7 +94,9 @@ export interface Minted {
   sessionToken?: string;
 }
 
-export async function mintToken(storeKey: Uint8Array, c: Claims): Promise<Minted> {
+export async function mintToken(ring: Keyring, claims: Claims): Promise<Minted> {
+  const c: Claims = { ...claims, ...(ring.current.id === "1" ? {} : { k: ring.current.id }) };
+  const storeKey = ring.current.key;
   const json = encodeClaims(c);
   const mac = await claimsMac(storeKey, json);
   let accessKeyId = "SBT1" + b64uEncode(te.encode(json)) + "." + mac;
@@ -91,10 +108,10 @@ export async function mintToken(storeKey: Uint8Array, c: Claims): Promise<Minted
   return { accessKeyId, secretAccessKey: await secretFor(storeKey, accessKeyId), ...(sessionToken ? { sessionToken } : {}) };
 }
 
-export type TokenCheck = { ok: true; claims: Claims } | { ok: false; code: "InvalidAccessKeyId" | "ExpiredToken" | "InvalidToken"; msg: string };
+export type TokenCheck = { ok: true; claims: Claims; key: Uint8Array } | { ok: false; code: "InvalidAccessKeyId" | "ExpiredToken" | "InvalidToken"; msg: string };
 
 /** The claims of a token (accessKeyId and, for SBT2, the session token), if its MAC holds and it hasn't expired. */
-export async function checkToken(storeKey: Uint8Array, accessKeyId: string, sessionToken: string | null, now: number): Promise<TokenCheck> {
+export async function checkToken(ring: Keyring, accessKeyId: string, sessionToken: string | null, now: number): Promise<TokenCheck> {
   let json: string, mac: string;
   try {
     if (accessKeyId.startsWith("SBT1")) {
@@ -110,11 +127,13 @@ export async function checkToken(storeKey: Uint8Array, accessKeyId: string, sess
   } catch {
     return { ok: false, code: "InvalidAccessKeyId", msg: "not an sb-store access key" };
   }
-  if (!safeEq(mac, await claimsMac(storeKey, json))) return { ok: false, code: "InvalidAccessKeyId", msg: "the access key isn't valid here" };
   let c: Claims;
   try { c = JSON.parse(json); } catch { return { ok: false, code: "InvalidAccessKeyId", msg: "malformed claims" }; }
+  if (!c || typeof c !== "object" || (c.k !== undefined && typeof c.k !== "string")) return { ok: false, code: "InvalidAccessKeyId", msg: "malformed claims" };
+  const rk = ringKey(ring, c.k);
+  if (!rk || !safeEq(mac, await claimsMac(rk.key, json))) return { ok: false, code: "InvalidAccessKeyId", msg: "the access key isn't valid here" };
   if (typeof c.e !== "number" || c.e <= now) return { ok: false, code: "ExpiredToken", msg: "the token has expired; mint a new one" };
-  return { ok: true, claims: c };
+  return { ok: true, claims: c, key: rk.key };
 }
 
 // ---------- owner keys and the owner's signed requests ----------
@@ -122,6 +141,14 @@ export async function checkToken(storeKey: Uint8Array, accessKeyId: string, sess
 /** A volume's owner key, derived from the store key (stateless): base64url of 32 bytes. */
 export async function ownerKeyFor(storeKey: Uint8Array, volume: string): Promise<string> {
   return b64uEncode(await hmac(storeKey, "owner\n" + volume));
+}
+
+/** Whether a signature is the volume's owner's, under the current store key or (during a rotation) the previous one. */
+export async function checkOwnerSigRing(ring: Keyring, volume: string, msg: string, sig: string): Promise<boolean> {
+  for (const rk of [ring.current, ...(ring.prev ? [ring.prev] : [])]) {
+    if (await checkOwnerSig(await ownerKeyFor(rk.key, volume), msg, sig)) return true;
+  }
+  return false;
 }
 
 /**

@@ -10,7 +10,7 @@ import { createRequire } from "node:module";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { randomBytes } from "node:crypto";
+import { createHmac, randomBytes } from "node:crypto";
 import { ownerSig, sha, signRequest } from "./store-sign.mjs";
 import { dispatch } from "../../../miniflare-dispatch.mjs";
 
@@ -23,6 +23,7 @@ const ok = (c, m, d) => {
 };
 
 const T = mkdtempSync(join(tmpdir(), "sbstore-w-"));
+const ADMIN = randomBytes(32).toString("base64url");
 const built = await Bun.build({ entrypoints: [join(HERE, "../worker.ts")], target: "browser", format: "esm" });
 if (!built.success) {
   console.log("FAIL the Worker entry doesn't bundle", built.logs);
@@ -40,7 +41,7 @@ const mf = new Miniflare(convertV4MiniflareOptions({
   workers: [{
     name: "store", modules: true, script, compatibilityDate: "2026-10-01",
     r2Buckets: ["BUCKET"],
-    bindings: { STORE_KEY: randomBytes(32).toString("base64url") },
+    bindings: { STORE_KEY: randomBytes(32).toString("base64url"), ADMIN_KEY: ADMIN, OPEN_CREATE: "1" },
   }],
 }));
 const B = (await mf.ready).origin;
@@ -111,6 +112,16 @@ try {
   ok(r.status === 204, "prune deletes a pack", r.status);
   r = await s3(ro, "HEAD", "repo/data/ab/pack1");
   ok(r.status === 404, "…and it's gone");
+
+  // ---- the admin's bucket must be one this Worker serves ----
+  {
+    const t = String(Math.floor(Date.now() / 1000));
+    const adminMint = (body) => call(B + "/v1/tokens", { method: "POST", body, headers: { "x-sb-time": t, authorization: "SBAdmin " + createHmac("sha256", Buffer.from(ADMIN, "base64url")).update(`sb-admin\n${t}\n${body}`).digest("base64url") } });
+    r = await adminMint(JSON.stringify({ volume: vol.volume, mode: "ro", bucket: "region-z" }));
+    ok(r.status === 400 && /NoSuchBucket/.test(r.text), "an admin token for a bucket the Worker doesn't serve: 400 NoSuchBucket", r.text);
+    r = await adminMint(JSON.stringify({ volume: vol.volume, mode: "ro", bucket: "sb" }));
+    ok(r.status === 200, "…its own bucket: minted", r.status);
+  }
 
   // ---- tokens ----
   r = await call(...signRequest({ ...rw, secretAccessKey: rw.secretAccessKey.slice(0, -2) + "AA" }, "GET", P + "HEAD"));

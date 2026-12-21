@@ -24,6 +24,8 @@ export class R2Backend implements Backend {
   /** `bucket(name)`: the binding that serves the S3 bucket `name`, or null (no such bucket here). */
   constructor(private bucket: (name: string) => R2Bucket | null) {}
 
+  hasBucket(name: string): boolean { return this.bucket(name) !== null; }
+
   private b(name: string): R2Bucket {
     const b = this.bucket(name);
     if (!b) throw new Error(`no R2 binding for bucket ${name}`);

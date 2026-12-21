@@ -20,7 +20,7 @@ const T = mkdtempSync(join(tmpdir(), "sbstore-u-"));
 const B = "http://store.test";
 let clock = Date.UTC(2026, 11, 18, 12, 0, 0);
 const mkEnv = (extra = {}) => ({
-  STORE_KEY: Buffer.alloc(32, 7).toString("base64url"), ADMIN_KEY: Buffer.alloc(32, 9).toString("base64url"),
+  STORE_KEY: Buffer.alloc(32, 7).toString("base64url"), ADMIN_KEY: Buffer.alloc(32, 9).toString("base64url"), OPEN_CREATE: "1",
   backend: new DiskBackend(join(T, "data-" + Math.random().toString(36).slice(2))), now: () => clock, ...extra,
 });
 
@@ -270,31 +270,31 @@ try {
   // ---------- admin minting: bucket, prefixes, role (CoCalc) ----------
   {
     const id = "6f1c2a9e-1111-4c4c-9d9d-0123456789ab";
-    r = await adminMint(env, { volume: id, mode: "rw", role: "home", bucket: "cc-vmhome-wnam", prefixes: [`vols/${id}/`, `lock/vols/${id}/`], ttlSec: 7200 });
+    r = await adminMint(env, { volume: id, mode: "rw", role: "home", bucket: "region-a", prefixes: [`vols/${id}/`, `lock/vols/${id}/`], ttlSec: 7200 });
     const t = await r.json();
-    ok(r.status === 200 && t.accessKeyId.startsWith("SBT2") && t.accessKeyId.length <= 128 && !!t.sessionToken && t.bucket === "cc-vmhome-wnam" && t.prefixes.length === 2 && t.role === "home", "admin mint: SBT2 (claims in the session token), its bucket, two prefixes, a role", t);
-    ok((await s3b(env, t, "PUT", "cc-vmhome-wnam", `vols/${id}/x`, { body: "1" })).status === 200, "…writes under its volume prefix in its own bucket");
-    ok((await s3b(env, t, "PUT", "cc-vmhome-wnam", `lock/vols/${id}/y`, { body: "1" })).status === 403, "…but the legacy prefix (lock/vols/) is read-only (lite2, Dec 18)");
-    // (cleanup: a deleted volume's every key, both prefixes; the hub's only; no writes; lite2, Dec 18)
-    const cl = await (await adminMint(env, { volume: id, mode: "cleanup", bucket: "cc-vmhome-wnam", prefixes: [`vols/${id}/`, `lock/vols/${id}/`] })).json();
-    ok(!!cl.accessKeyId && (await s3b(env, cl, "DELETE", "cc-vmhome-wnam", `vols/${id}/x`)).status === 204, "cleanup (hub-minted): deletes a key that isn't repo data");
-    ok((await s3b(env, cl, "PUT", "cc-vmhome-wnam", `vols/${id}/z`, { body: "1" })).status === 403, "…and writes nothing");
+    ok(r.status === 200 && t.accessKeyId.startsWith("SBT2") && t.accessKeyId.length <= 128 && !!t.sessionToken && t.bucket === "region-a" && t.prefixes.length === 2 && t.role === "home", "admin mint: SBT2 (claims in the session token), its bucket, two prefixes, a role", t);
+    ok((await s3b(env, t, "PUT", "region-a", `vols/${id}/x`, { body: "1" })).status === 200, "…writes under its volume prefix in its own bucket");
+    ok((await s3b(env, t, "PUT", "region-a", `lock/vols/${id}/y`, { body: "1" })).status === 403, "…but the legacy prefix (lock/vols/) is read-only");
+    // (cleanup: a deleted volume's every key, both prefixes; the hub's only; no writes)
+    const cl = await (await adminMint(env, { volume: id, mode: "cleanup", bucket: "region-a", prefixes: [`vols/${id}/`, `lock/vols/${id}/`] })).json();
+    ok(!!cl.accessKeyId && (await s3b(env, cl, "DELETE", "region-a", `vols/${id}/x`)).status === 204, "cleanup (hub-minted): deletes a key that isn't repo data");
+    ok((await s3b(env, cl, "PUT", "region-a", `vols/${id}/z`, { body: "1" })).status === 403, "…and writes nothing");
     { const ov = await newVolume(env); ok((await mintRaw(env, ov, "cleanup")).status === 403, "an owner can't mint a cleanup token"); }
     ok((await s3b(env, t, "GET", "sb", `vols/${id}/x`)).status === 403, "…but not in the sb bucket");
     const noTok = { accessKeyId: t.accessKeyId, secretAccessKey: t.secretAccessKey };
-    r = await s3b(env, noTok, "GET", "cc-vmhome-wnam", `lock/vols/${id}/x`);
+    r = await s3b(env, noTok, "GET", "region-a", `lock/vols/${id}/x`);
     ok(r.status === 403 && (await code(r)) === "InvalidToken", "…and without its session token: InvalidToken");
     const fake = { ...t, sessionToken: Buffer.from(JSON.stringify({ ...JSON.parse(Buffer.from(t.sessionToken, "base64url")), m: "prune" })).toString("base64url") };
-    ok((await s3b(env, fake, "DELETE", "cc-vmhome-wnam", `vols/${id}/repo/data/aa/x`)).status === 403, "…a session token edited to prune: refused");
+    ok((await s3b(env, fake, "DELETE", "region-a", `vols/${id}/repo/data/aa/x`)).status === 403, "…a session token edited to prune: refused");
     const t2 = await adminMint(env, { volume: id, mode: "rw" }, Math.floor(clock / 1000) - 400);
     ok(t2.status === 403, "admin mint with a skewed time: refused");
     const bad = await handle(new Request(B + "/v1/tokens", { method: "POST", headers: { "x-sb-time": String(Math.floor(clock / 1000)), authorization: "SBAdmin " + "A".repeat(43) }, body: JSON.stringify({ volume: id, mode: "rw" }) }), env);
     ok(bad.status === 403, "admin mint with a wrong signature: refused");
-    const t3 = await (await adminMint(env, { volume: id, mode: "ro", role: "ckpt", bucket: "cc-vmhome-wnam", prefixes: [`vols/${id}/`] })).json();
-    await s3b(env, t3, "GET", "cc-vmhome-wnam", `vols/${id}/HEAD`);
+    const t3 = await (await adminMint(env, { volume: id, mode: "ro", role: "ckpt", bucket: "region-a", prefixes: [`vols/${id}/`] })).json();
+    await s3b(env, t3, "GET", "region-a", `vols/${id}/HEAD`);
     const ts = Math.floor(clock / 1000);
     const asig = createHmac("sha256", Buffer.from(env.ADMIN_KEY, "base64url")).update(`sb-admin-usage\n${id}\n${ts}`).digest("base64url");
-    const au = await (await handle(new Request(B + `/v1/usage?volume=${id}&bucket=cc-vmhome-wnam&day=2026-12-18`, { headers: { "x-sb-time": String(ts), authorization: "SBAdmin " + asig } }), env)).json();
+    const au = await (await handle(new Request(B + `/v1/usage?volume=${id}&bucket=region-a&day=2026-12-18`, { headers: { "x-sb-time": String(ts), authorization: "SBAdmin " + asig } }), env)).json();
     ok(au.roles?.home?.A >= 1 && au.roles?.ckpt?.B >= 1, "usage by role (home, ckpt), read by the admin", au);
   }
   // ---------- the pre-review's findings, each as a row ----------
@@ -429,6 +429,61 @@ try {
       }
       ok(seen.length === 3 && new Set(seen).size === 3, "keys outside the BMP: each listed once across pages", seen);
     }
+  }
+  // ---------- volume creation, admin keys, key rotation, prefixes ----------
+  {
+    const { configProblem, default: worker } = await import("../worker.ts");
+    const K1 = Buffer.alloc(32, 7).toString("base64url"), K2 = Buffer.alloc(32, 8).toString("base64url");
+    const AK = Buffer.alloc(32, 9).toString("base64url"), BK = Buffer.alloc(32, 10).toString("base64url");
+    const adminSig = (key, what, body, t = Math.floor(clock / 1000)) => createHmac("sha256", Buffer.from(key, "base64url")).update(`${what}\n${t}\n${sha(body)}`).digest("base64url");
+    const createReq = (body, auth, t = Math.floor(clock / 1000)) => new Request(B + "/v1/volumes", { method: "POST", headers: { "x-sb-time": String(t), ...(auth ? { authorization: auth } : {}) }, body });
+    const closed = mkEnv({ OPEN_CREATE: undefined, ADMIN_KEY: AK, ADMIN_KEYS: "b1:" + BK });
+
+    let r = await handle(createReq("{}"), closed);
+    ok(r.status === 403, "volume creation without the admin's signature: 403 (no OPEN_CREATE)", r.status);
+    r = await handle(createReq("{}", "SBAdmin " + adminSig(AK, "sb-admin-volume", "{}")), closed);
+    let j = await r.json();
+    ok(r.status === 200 && /^v_/.test(j.volume) && j.ownerKey === undefined, "the admin creates a volume: no owner key handed out", j);
+    const body = JSON.stringify({ ownerKey: true });
+    j = await (await handle(createReq(body, "SBAdmin " + adminSig(AK, "sb-admin-volume", body)), closed)).json();
+    ok(typeof j.ownerKey === "string", "…unless it asks for one", j);
+    r = await handle(createReq("{}", "SBAdmin b1:" + adminSig(BK, "sb-admin-volume", "{}")), closed);
+    ok(r.status === 200, "a second admin key, by its id (SBAdmin b1:…)", r.status);
+    r = await handle(createReq("{}", "SBAdmin b2:" + adminSig(BK, "sb-admin-volume", "{}")), closed);
+    ok(r.status === 403, "…an id that isn't configured: 403", r.status);
+    r = await handle(createReq("{}", "SBAdmin " + adminSig(AK, "sb-admin-volume", "{}", Math.floor(clock / 1000) - 400)), closed);
+    ok(r.status === 403, "…a signature 400 s old: 403", r.status);
+
+    // the Worker refuses to serve with TRUST_FORWARDED set
+    ok(configProblem({ TRUST_FORWARDED: "1" }) !== null && configProblem({}) === null, "the Worker's config check: TRUST_FORWARDED is a problem");
+    r = await worker.fetch(new Request(B + "/v1/health"), { TRUST_FORWARDED: "1", STORE_KEY: K1, BUCKET: null }, { waitUntil() {} });
+    ok(r.status === 500, "…and the Worker answers 500 to every request while it's set", r.status);
+
+    // key rotation: tokens and owner keys from the previous key keep working during the window, and stop after it
+    const e1 = mkEnv({ STORE_KEY: K1 });
+    const v1 = await newVolume(e1);
+    const old = await mint(e1, v1, "rw");
+    const e2 = { ...mkEnv({ STORE_KEY: K2, STORE_KEY_ID: "2", STORE_KEY_PREV: K1, STORE_KEY_PREV_ID: "1" }), backend: e1.backend };
+    ok((await s3(e2, old, "GET", `vols/${v1.volume}/nothing`)).status === 404, "rotation: a token from key 1 still verifies under key 2 (404, not 403)");
+    const fresh = await mint(e2, v1, "rw");
+    ok(fresh.accessKeyId && JSON.parse(Buffer.from(fresh.accessKeyId.slice(4).split(".")[0], "base64url")).k === "2", "rotation: the owner key from key 1 still mints, now under key 2 (k: 2)", fresh);
+    const t = Math.floor(clock / 1000), rb = JSON.stringify({ volume: v1.volume });
+    j = await (await handle(new Request(B + "/v1/owner-key", { method: "POST", headers: { "x-sb-time": String(t), authorization: "SBAdmin " + adminSig(e2.ADMIN_KEY, "sb-admin-owner", rb) }, body: rb }), e2)).json();
+    ok(j.keyId === "2" && j.ownerKey && j.ownerKey !== v1.ownerKey, "the admin re-issues the owner key under key 2", j);
+    const e3 = { ...mkEnv({ STORE_KEY: K2, STORE_KEY_ID: "2" }), backend: e1.backend };
+    r = await s3(e3, old, "GET", `vols/${v1.volume}/nothing`);
+    ok(r.status === 403 && (await code(r)) === "InvalidAccessKeyId", "after the window: key 1's token is refused", r.status);
+    ok((await mintRaw(e3, v1, "rw")).status === 403, "…and so is key 1's owner key");
+    ok((await mintRaw(e3, { ...v1, ownerKey: j.ownerKey }, "rw")).status === 200, "…while the re-issued owner key mints");
+
+    // admin prefixes: the volume's own two only
+    const vid = "v_prefixcheck";
+    r = await adminMint(e1, { volume: vid, mode: "ro", prefixes: [`vols/${vid}/`, `lock/vols/${vid}/`] });
+    ok(r.status === 200, "admin prefixes: vols/<v>/ and lock/vols/<v>/", r.status);
+    r = await adminMint(e1, { volume: vid, mode: "ro", prefixes: [`vols/other/`] });
+    ok(r.status === 400, "…another volume's prefix: 400", r.status);
+    r = await adminMint(e1, { volume: vid, mode: "ro", prefixes: [`home/`] });
+    ok(r.status === 400, "…any other prefix: 400", r.status);
   }
 } finally {
   rmSync(T, { recursive: true, force: true });

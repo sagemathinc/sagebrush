@@ -1,7 +1,9 @@
 // sb-store under Bun, with the disk backend: self-hosting and dev.
 //
 //   bun web/cloud/store/serve.ts --port 41981 --data <dir> --key-file <file> [--host 127.0.0.1] [--base-path /sb-store]
-//       [--public-url URL] [--trust-forwarded] [--admin-key-file <file>] [--tls-cert <pem> --tls-key <pem>]
+//       [--public-url URL] [--trust-forwarded] [--admin-key-file <file>] [--open-create] [--tls-cert <pem> --tls-key <pem>]
+// --open-create lets anyone create a volume (a self-hosted store for one person, or a test); without it only the
+// admin can.
 //
 // The store key (32 random bytes) is read from --key-file, made (0600) if it doesn't exist; it is never printed.
 // Limits come from the environment: SB_STORE_MAX_BODY_BYTES, SB_STORE_QUOTA_BYTES, SB_STORE_QUOTA_OBJECTS,
@@ -50,6 +52,7 @@ const e = process.env;
 const env: Env = {
   STORE_KEY: b64uEncode(keyFile(resolve(str("key-file")!))),
   ...(str("admin-key-file") ? { ADMIN_KEY: b64uEncode(keyFile(resolve(str("admin-key-file")!))) } : {}),
+  ...(a["open-create"] === true ? { OPEN_CREATE: "1" } : {}),
   backend: new DiskBackend(data),
   BASE_PATH: str("base-path"),
   PUBLIC_URL: str("public-url"),

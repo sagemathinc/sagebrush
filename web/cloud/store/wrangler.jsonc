@@ -10,7 +10,7 @@
   "observability": { "enabled": false },
   "logpush": false,
   // The S3 bucket "sb": one R2 bucket, which also holds the store's own records under _sb/.
-  "r2_buckets": [{ "binding": "BUCKET", "bucket_name": "sagebrush-store-dev" }],
+  "r2_buckets": [{ "binding": "BUCKET", "bucket_name": "SET-IN-THE-DEPLOY-TURN" }],
   "vars": {
     "BASE_PATH": "",
     // Workers' own request-body limit is 100 MB on the plans below Business, so a pack must be smaller: 95 MiB.

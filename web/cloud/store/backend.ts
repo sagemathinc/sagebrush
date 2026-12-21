@@ -66,11 +66,13 @@ export interface Backend {
   /** the deleted object's size, or null if there was none */
   delete(bucket: string, key: string): Promise<number | null>;
   list(bucket: string, opts: ListOpts): Promise<ListResult>;
+  /** whether this store serves the bucket (a backend that serves any valid name leaves this out) */
+  hasBucket?(bucket: string): boolean;
 }
 
 /** Thrown by a backend for a body that isn't what the client declared (length or SHA-256): the handler answers 400. */
 export class BadBody extends Error {
-  constructor(public code: "IncompleteBody" | "XAmzContentSHA256Mismatch", msg: string) { super(msg); }
+  constructor(public code: string, msg: string) { super(msg); }
 }
 
 /** Resolve a range against an object's size: null if unsatisfiable. */

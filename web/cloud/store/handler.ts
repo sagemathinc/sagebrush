@@ -12,7 +12,7 @@
 
 import { BadBody, b64uDecode, b64uEncode, type Backend, type Body, type RangeReq } from "./backend.ts";
 import {
-  amzDateSeconds, checkOwnerSig, checkToken, claimBucket, claimPrefixes, DEFAULT_BUCKET, hmac, mintToken, ownerKeyFor,
+  amzDateSeconds, checkOwnerSigRing, checkToken, claimBucket, KEY_ID_RE, type Keyring, claimPrefixes, DEFAULT_BUCKET, hmac, mintToken, ownerKeyFor,
   parseAuthorization, safeEq, secretFor, sha256hex, sigV4, volumePrefix, type Claims, type Mode,
 } from "./auth.ts";
 import { decideDelete, decideWrite, isLegacyPrefix, validKey } from "./policy.ts";
@@ -21,8 +21,16 @@ import { RateLimiter, Usage, utcDay } from "./usage.ts";
 export interface Env {
   /** base64url of 32 random bytes: signs every token and owner key */
   STORE_KEY: string;
+  /** the store key's id (default "1"); and, during a rotation, the previous key and its id (verified, never minted) */
+  STORE_KEY_ID?: string;
+  STORE_KEY_PREV?: string;
+  STORE_KEY_PREV_ID?: string;
+  /** "1": anyone may create a volume (self-hosting, tests); otherwise only the admin (the hub) */
+  OPEN_CREATE?: string;
   /** base64url; when set, SBAdmin requests (any bucket, prefixes, role) are accepted */
   ADMIN_KEY?: string;
+  /** more admin keys, one per hub, each with its id: "id:base64url,id:base64url" (SBAdmin <id>:<signature>) */
+  ADMIN_KEYS?: string;
   backend: Backend;
   /** where the store keeps its own records (_sb/...); default "sb" */
   META_BUCKET?: string;
@@ -58,15 +66,30 @@ const conf = (env: Env) => ({
   mintPerMin: num(env.MINT_PER_MIN, 120),
 });
 
-interface State { usage: Usage; rl: RateLimiter; storeKey: Uint8Array; lastFlush: number }
+interface State { usage: Usage; rl: RateLimiter; ring: Keyring; lastFlush: number }
+
+function keyring(env: Env): Keyring {
+  const key = (v: string, name: string) => {
+    const k = b64uDecode(v);
+    if (k.length < 32) throw new Error(`${name} must be base64url of 32 bytes`);
+    return k;
+  };
+  const id = env.STORE_KEY_ID ?? "1";
+  if (!KEY_ID_RE.test(id)) throw new Error("STORE_KEY_ID: 1 to 8 letters or digits");
+  const ring: Keyring = { current: { id, key: key(env.STORE_KEY, "STORE_KEY") } };
+  if (env.STORE_KEY_PREV) {
+    const pid = env.STORE_KEY_PREV_ID ?? "";
+    if (!KEY_ID_RE.test(pid) || pid === id) throw new Error("STORE_KEY_PREV_ID: the previous key's id, not the current one's");
+    ring.prev = { id: pid, key: key(env.STORE_KEY_PREV, "STORE_KEY_PREV") };
+  }
+  return ring;
+}
 const states = new WeakMap<Env, State>();
 function state(env: Env): State {
   let s = states.get(env);
   if (!s) {
     const now = env.now ?? Date.now;
-    const storeKey = b64uDecode(env.STORE_KEY);
-    if (storeKey.length < 32) throw new Error("STORE_KEY must be base64url of 32 bytes");
-    s = { usage: new Usage(env.backend, env.META_BUCKET ?? DEFAULT_BUCKET, now), rl: new RateLimiter(now), storeKey, lastFlush: now() };
+    s = { usage: new Usage(env.backend, env.META_BUCKET ?? DEFAULT_BUCKET, now), rl: new RateLimiter(now), ring: keyring(env), lastFlush: now() };
     states.set(env, s);
   }
   return s;
@@ -145,7 +168,8 @@ async function route(req: Request, env: Env, ctx: Ctx, st: State): Promise<Respo
   const ip = ipKey((trust ? fwd("x-forwarded-for")?.split(",")[0].trim() : undefined) ?? ctx.clientIp ?? "?");
 
   if (path === "/s3" || path.startsWith("/s3/")) return s3(req, env, st, u, path, fwd);
-  if (path === "/v1/volumes" && req.method === "POST") return createVolume(env, st, ip, publicUrl);
+  if (path === "/v1/volumes" && req.method === "POST") return createVolume(req, env, st, ip, publicUrl);
+  if (path === "/v1/owner-key" && req.method === "POST") return reissueOwnerKey(req, env, st);
   if (path === "/v1/tokens" && req.method === "POST") return mint(req, env, st, publicUrl);
   if (path === "/v1/usage" && req.method === "GET") return usage(req, env, st, u);
   if (path === "/" || path === "/v1/health") return jsonResp({ ok: true, service: "sb-store" });
@@ -194,15 +218,64 @@ async function readCapped(req: Request, max: number): Promise<Uint8Array> {
 const VOLUME_RE = /^[A-Za-z0-9_-]{1,64}$/;
 const B32 = "abcdefghijklmnopqrstuvwxyz234567";
 
-async function createVolume(env: Env, st: State, ip: string, publicUrl: string): Promise<Response> {
+/** The admin key a signature names: ADMIN_KEY with no id, or ADMIN_KEYS' entry for the id. */
+function adminKey(env: Env, id: string | undefined): Uint8Array | null {
+  try {
+    if (id === undefined) return env.ADMIN_KEY ? b64uDecode(env.ADMIN_KEY) : null;
+    for (const part of (env.ADMIN_KEYS ?? "").split(",")) {
+      const i = part.indexOf(":");
+      if (i > 0 && part.slice(0, i).trim() === id) return b64uDecode(part.slice(i + 1).trim());
+    }
+  } catch { /* a malformed key: none */ }
+  return null;
+}
+const ADMIN_AUTH = /^SBAdmin (?:([A-Za-z0-9]{1,8}):)?([A-Za-z0-9_-]{43})$/;
+
+/** An admin-signed request (`SBAdmin b64u(HMAC(ADMIN_KEY, "<what>\n<time>\n<hex SHA-256 of the body>"))`): null if it holds. */
+async function checkAdmin(req: Request, env: Env, what: string, raw: Uint8Array): Promise<Response | null> {
+  const t = req.headers.get("x-sb-time") ?? "";
+  const now = Math.floor((env.now ?? Date.now)() / 1000);
+  if (!/^\d{1,12}$/.test(t) || Math.abs(now - Number(t)) > 300) return jsonErr(403, "AccessDenied", "X-SB-Time missing or more than 300 s from the store's clock");
+  const m = ADMIN_AUTH.exec(req.headers.get("authorization") ?? "");
+  const key = m ? adminKey(env, m[1]) : null;
+  if (!m || !key) return jsonErr(403, "AccessDenied", "this needs the admin's signature");
+  const want = b64uEncode(await hmac(key, `${what}\n${t}\n${await sha256hex(raw)}`));
+  return safeEq(m[2], want) ? null : jsonErr(403, "AccessDenied", "bad admin signature");
+}
+
+async function createVolume(req: Request, env: Env, st: State, ip: string, publicUrl: string): Promise<Response> {
   const c = conf(env);
+  const raw = await readCapped(req, 65536);
+  let byAdmin = false;
+  if (env.OPEN_CREATE !== "1" || ADMIN_AUTH.test(req.headers.get("authorization") ?? "")) {
+    const bad = await checkAdmin(req, env, "sb-admin-volume", raw);
+    if (bad) return bad;
+    byAdmin = true;
+  }
+  let opts: any = {};
+  try { if (raw.length) opts = JSON.parse(new TextDecoder().decode(raw)); } catch { return jsonErr(400, "InvalidArgument", "body is not JSON"); }
+  // (a volume the admin made has no owner key unless it asks for one: the admin mints every token itself)
+  const withOwnerKey = !byAdmin || opts?.ownerKey === true;
   if (!st.rl.take(`create/${ip}`, c.createPerMin / 60, c.createPerMin)) return jsonErr(429, "SlowDown", "too many volumes created from here; wait a minute");
   const r = crypto.getRandomValues(new Uint8Array(22));
   const volume = "v_" + [...r].map((x) => B32[x & 31]).join("");
   const rec = new TextEncoder().encode(JSON.stringify({ volume, created: new Date((env.now ?? Date.now)()).toISOString() }));
   const put = await env.backend.put(env.META_BUCKET ?? DEFAULT_BUCKET, `_sb/volumes/${volume}.json`, rec, { size: rec.length, ifNoneMatch: true, contentType: "application/json" });
   if (!put.ok) return jsonErr(500, "InternalError", "volume id collision; try again");
-  return jsonResp({ volume, ownerKey: await ownerKeyFor(st.storeKey, volume), endpoint: publicUrl + "/s3", bucket: DEFAULT_BUCKET, region: "auto" });
+  return jsonResp({ volume, ...(withOwnerKey ? { ownerKey: await ownerKeyFor(st.ring.current.key, volume) } : {}), endpoint: publicUrl + "/s3", bucket: DEFAULT_BUCKET, region: "auto" });
+}
+
+/** The admin re-issues a volume's owner key under the current store key (after a rotation). */
+async function reissueOwnerKey(req: Request, env: Env, st: State): Promise<Response> {
+  const raw = await readCapped(req, 65536);
+  const bad = await checkAdmin(req, env, "sb-admin-owner", raw);
+  if (bad) return bad;
+  let b: any;
+  try { b = JSON.parse(new TextDecoder().decode(raw)); } catch { return jsonErr(400, "InvalidArgument", "body is not JSON"); }
+  const volume = b?.volume;
+  if (typeof volume !== "string" || !VOLUME_RE.test(volume)) return jsonErr(400, "InvalidArgument", "volume: letters, digits, - and _ (at most 64)");
+  if (!(await volumeExists(env, volume))) return jsonErr(404, "NoSuchVolume", "no such volume");
+  return jsonResp({ volume, ownerKey: await ownerKeyFor(st.ring.current.key, volume), keyId: st.ring.current.id });
 }
 
 /** The owner's (or admin's) signed request: null if it holds, else the refusal. */
@@ -210,13 +283,16 @@ async function checkSigned(req: Request, env: Env, st: State, volume: string, ow
   const t = req.headers.get("x-sb-time") ?? "";
   const now = Math.floor((env.now ?? Date.now)() / 1000);
   if (!/^\d{1,12}$/.test(t) || Math.abs(now - Number(t)) > 300) return jsonErr(403, "AccessDenied", "X-SB-Time missing or more than 300 s from the store's clock");
-  const m = /^(SBOwner|SBAdmin) ([A-Za-z0-9_-]{43})$/.exec(req.headers.get("authorization") ?? "");
-  if (!m) return jsonErr(403, "AccessDenied", "Authorization: SBOwner <signature> needed");
-  if (m[1] === "SBAdmin") {
-    if (!env.ADMIN_KEY || !safeEq(m[2], b64uEncode(await hmac(b64uDecode(env.ADMIN_KEY), adminMsg(t))))) return jsonErr(403, "AccessDenied", "bad admin signature");
+  const auth = req.headers.get("authorization") ?? "";
+  const a = ADMIN_AUTH.exec(auth);
+  if (a) {
+    const key = adminKey(env, a[1]);
+    if (!key || !safeEq(a[2], b64uEncode(await hmac(key, adminMsg(t))))) return jsonErr(403, "AccessDenied", "bad admin signature");
     return { admin: true };
   }
-  if (!(await checkOwnerSig(await ownerKeyFor(st.storeKey, volume), ownerMsg(t), m[2]))) return jsonErr(403, "AccessDenied", "bad owner signature");
+  const m = /^SBOwner ([A-Za-z0-9_-]{43})$/.exec(auth);
+  if (!m) return jsonErr(403, "AccessDenied", "Authorization: SBOwner <signature> needed");
+  if (!(await checkOwnerSigRing(st.ring, volume, ownerMsg(t), m[1]))) return jsonErr(403, "AccessDenied", "bad owner signature");
   return { admin: false };
 }
 
@@ -247,12 +323,14 @@ async function mint(req: Request, env: Env, st: State, publicUrl: string): Promi
   if (who.admin) {
     if (b.bucket !== undefined) {
       if (typeof b.bucket !== "string" || !/^[a-z0-9][a-z0-9.-]{0,61}[a-z0-9]$/.test(b.bucket)) return jsonErr(400, "InvalidArgument", "bucket: an S3 bucket name");
+      if (env.backend.hasBucket && !env.backend.hasBucket(b.bucket)) return jsonErr(400, "NoSuchBucket", "this store doesn't serve that bucket");
       bucket = b.bucket;
     }
     if (b.prefixes !== undefined) {
-      if (!Array.isArray(b.prefixes) || !b.prefixes.length || b.prefixes.length > 8 ||
-          !b.prefixes.every((p: unknown) => typeof p === "string" && p.endsWith("/") && validKey(p.slice(0, -1)) && !p.startsWith("_sb/"))) {
-        return jsonErr(400, "InvalidArgument", "prefixes: 1 to 8 key prefixes, each ending in /");
+      const allowed = [volumePrefix(volume), "lock/" + volumePrefix(volume)];
+      if (!Array.isArray(b.prefixes) || !b.prefixes.length || b.prefixes.length > 2 || new Set(b.prefixes).size !== b.prefixes.length ||
+          !b.prefixes.every((p: unknown) => typeof p === "string" && allowed.includes(p))) {
+        return jsonErr(400, "InvalidArgument", "prefixes: the volume's vols/<volume>/ and lock/vols/<volume>/ only");
       }
       prefixes = b.prefixes;
     }
@@ -268,7 +346,7 @@ async function mint(req: Request, env: Env, st: State, publicUrl: string): Promi
   if (b.role) claims.r = b.role;
   if (bucket !== DEFAULT_BUCKET) claims.b = bucket;
   if (prefixes.length !== 1 || prefixes[0] !== volumePrefix(volume)) claims.p = prefixes;
-  const t = await mintToken(st.storeKey, claims);
+  const t = await mintToken(st.ring, claims);
   return jsonResp({ ...t, endpoint: publicUrl + "/s3", bucket, region: "auto", prefix: prefixes[0], prefixes, expires, ...(b.role ? { role: b.role } : {}) });
 }
 
@@ -340,7 +418,7 @@ async function s3(req: Request, env: Env, st: State, u: URL, routed: string, fwd
   for (const need of ["host", "x-amz-date", "x-amz-content-sha256", ...(sessionToken ? ["x-amz-security-token"] : []), ...conditional]) {
     if (!pa.signedHeaders.includes(need)) return s3Error(403, "AccessDenied", `${need} must be signed`, method);
   }
-  const tc = await checkToken(st.storeKey, pa.accessKeyId, sessionToken, nowS);
+  const tc = await checkToken(st.ring, pa.accessKeyId, sessionToken, nowS);
   if (!tc.ok) return s3Error(403, tc.code, tc.msg, method);
   const claims = tc.claims;
   const fwdHost = fwd("x-forwarded-host"), fwdPrefix = fwd("x-forwarded-prefix") ?? "";
@@ -350,7 +428,7 @@ async function s3(req: Request, env: Env, st: State, u: URL, routed: string, fwd
     const pub = new URL(env.PUBLIC_URL);
     seen.push([pub.host, pub.pathname.replace(/\/+$/, "") + routed]);
   }
-  const secret = await secretFor(st.storeKey, pa.accessKeyId);
+  const secret = await secretFor(tc.key, pa.accessKeyId);
   let good = false;
   for (const [host, path] of seen) {
     const sig = await sigV4({
