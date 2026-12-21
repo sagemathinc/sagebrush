@@ -21,4 +21,6 @@ export const hooks = {
   sideMenuItems: [] as SideMenuItem[],
   /** The pane's hosts for kinds of artifact. */
   paneHosts: [] as PaneHost[],
+  /** Each time the pane is drawn (renderArtifacts), with the artifact it shows (null: none). */
+  paneShown: [] as ((a: Artifact | null) => void)[],
 };

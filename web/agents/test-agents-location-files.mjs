@@ -1,5 +1,6 @@
 // ci: web-artifacts.1 order=22 runner=bun chrome
-// The Agents page's next UI (?ui=next), page landing S4: the Files tree beside the chat for every Files location
+// The Agents page's next UI (?ui=next), page landing S4 (the tree itself since N3: web/workspace/files-tree.ts): the Files
+// tree beside the chat for every Files location
 // (web/workspace/locations.ts), here the mock Cloud (?cloud=mock: web/cloud-volume/mock-demo.ts). A location's folders
 // open in place (deep trees; read when opened, closed again); a file opens beside the chat in a tab of the pane (the
 // open action), read only where the location is (Cloud now: no ✎ Edit, "Read only"), its text the location's; the tab
@@ -86,27 +87,28 @@ try {
     await sleep(300);
   };
 
-  const row = (name, loc = "cloud:mock-research") => `[...document.querySelectorAll('#side-files-body .lrow[data-location="${loc}"]')].find((r) => r.querySelector('.n')?.textContent === ${JSON.stringify(name)})`;
-  const names = (loc = "cloud:mock-research") => ev(`[...document.querySelectorAll('#side-files-body .lrow[data-location="${loc}"]:not([data-trash])')].map((r) => r.querySelector('.n').textContent)`);
+  // (the tree's rows: each says its place (the location's id) and path; a folder's name without a "/")
+  const row = (name, loc = "cloud:mock-research") => `[...document.querySelectorAll('#side-files-body .ft-row')].find((r) => r.dataset.place === ${JSON.stringify(loc)} && !r.classList.contains('ft-place') && r.querySelector('.ft-name')?.textContent === ${JSON.stringify(name)})`;
+  const names = (loc = "cloud:mock-research") => ev(`[...document.querySelectorAll('#side-files-body .ft-row:not(.ft-place):not(.ft-trashrow):not(.ft-note)')].filter((r) => r.dataset.place === ${JSON.stringify(loc)}).map((r) => r.querySelector('.ft-name').textContent)`);
   const press = (sel) => ev(`(${sel}.click(), true)`);
 
   // (the next UI with the mock Cloud: its volumes in the Files tree beside the chat)
   await fresh(1600, { query: "&ui=next&cloud=mock" });
-  await until(`!!${row("papers/")}`, 30000);
-  ok("LF-top", JSON.stringify(await names()) === JSON.stringify(["data/", "papers/", "README.txt"]), "the volume's top folder in the Files tree beside the chat", await names());
-  ok("LF-closed", (await ev(`${row("papers/")}.getAttribute('aria-expanded')`)) === "false", "a folder starts closed, said so (aria-expanded)");
+  await until(`!!${row("papers")}`, 30000);
+  ok("LF-top", JSON.stringify(await names()) === JSON.stringify(["data", "papers", "README.txt"]), "the volume's top folder in the Files tree beside the chat", await names());
+  ok("LF-closed", (await ev(`${row("papers")}.getAttribute('aria-expanded')`)) === "false", "a folder starts closed, said so (aria-expanded)");
   // (a folder opens in place: its own entries below it, read when opened)
-  await press(row("papers/"));
+  await press(row("papers"));
   await until(`!!${row("draft.tex")}`, 10000);
-  ok("LF-deep", JSON.stringify(await names()) === JSON.stringify(["data/", "papers/", "draft.tex", "refs.bib", "README.txt"]) && (await ev(`${row("papers/")}.getAttribute('aria-expanded')`)) === "true", "papers/ opened in place: its files below it, indented", await names());
-  const pads = await ev(`[${row("papers/")}, ${row("draft.tex")}].map((r) => parseInt(r.style.paddingLeft))`);
+  ok("LF-deep", JSON.stringify(await names()) === JSON.stringify(["data", "papers", "draft.tex", "refs.bib", "README.txt"]) && (await ev(`${row("papers")}.getAttribute('aria-expanded')`)) === "true", "papers/ opened in place: its files below it, indented", await names());
+  const pads = await ev(`[${row("papers")}, ${row("draft.tex")}].map((r) => parseInt(r.style.paddingLeft))`);
   ok("LF-indent", pads[1] > pads[0], "…its files indented under it", pads);
   // (closed again: its files gone from the tree)
-  await press(row("papers/"));
+  await press(row("papers"));
   await until(`!${row("draft.tex")}`, 5000);
-  ok("LF-close", JSON.stringify(await names()) === JSON.stringify(["data/", "papers/", "README.txt"]), "closed again: its files no longer shown", await names());
+  ok("LF-close", JSON.stringify(await names()) === JSON.stringify(["data", "papers", "README.txt"]), "closed again: its files no longer shown", await names());
   // (by keyboard: Enter on a folder opens it)
-  await ev(`${row("data/")}.focus()`);
+  await ev(`${row("data")}.focus()`);
   for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
   await until(`!!${row("results.csv")}`, 10000);
   ok("LF-keyboard", true, "Enter on a folder opens it");
@@ -118,7 +120,8 @@ try {
   ok("LF-readonly", pane.saved.includes("Read only") && !pane.edit, "Cloud is read only for now: said so, no ✎ Edit", pane);
   // (the chat's record keeps the tab, not the file's text)
   await sleep(500);
-  const rec = await ev(`(() => { const s = JSON.parse(localStorage.getItem(${JSON.stringify(STORE)}) ?? 'null'); const t = s?.threads.find((x) => x.id === s.current); return t?.artifacts.map((a) => ({ id: a.id, location: a.location, path: a.path, body: a.body })); })()`);
+  // (the chats as stored: the next UI keeps them in IndexedDB (agent-chat/thread-store.ts), the classic page in localStorage)
+  const rec = await ev(`(async () => { const s = window.__sbChatStore ? (await window.__sbChatStore.flush(), await window.__sbChatStore.read()) : JSON.parse(localStorage.getItem(${JSON.stringify(STORE)}) ?? 'null'); const t = s?.threads.find((x) => x.id === s.current); return t?.artifacts.map((a) => ({ id: a.id, location: a.location, path: a.path, body: a.body })); })()`);
   ok("LF-record", rec?.length === 1 && rec[0].location === "cloud:mock-research" && rec[0].path === "/README.txt" && rec[0].body === "", "the chat keeps the tab (its place and path), not a copy of the file", rec);
   // (a reload: the tab and its text back)
   await send("Page.navigate", { url: `${origin}/agents/?speed=20&cloud=mock` });
@@ -203,15 +206,17 @@ try {
   await send("Page.navigate", { url: `${origin}/agents/?speed=20&ui=classic` });
   await sleep(500);
   await until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb')`);
-  await until(`/opens in the new Agents page/.test(document.querySelector('#artifacts')?.textContent ?? "")`, 10000);
-  ok("LF-classic-tab", !(await ev(`!!document.querySelector('#artifacts textarea.lf-edit')`)), "the classic UI: a location's tab says where it opens, never the workspace file at that path");
+  // (the classic page keeps its own chats (localStorage), apart from the next UI's (IndexedDB): the chat with the tab is
+  //  shown there only where the stores are one; where it is, its tab says where it opens)
+  const said = await until(`/opens in the new Agents page/.test(document.querySelector('#artifacts')?.textContent ?? "")`, 10000).catch(() => false);
+  ok("LF-classic-tab", !(await ev(`!!document.querySelector('#artifacts textarea.lf-edit')`)), `the classic UI: a location's tab ${said ? "says where it opens" : "isn't there (its chats are its own)"}, never the workspace file at that path`);
   await send("Page.navigate", { url: `${origin}/agents/?speed=20&ui=next` });
   await sleep(300);
 
   // (the classic UI (the default): no Cloud chunk, no location rows, no tab from one)
   await fresh(1600, { query: "&ui=classic&cloud=mock" });
   await sleep(1500);
-  ok("LF-classic", (await ev(`document.body.classList.contains('ui-next')`)) === false && (await ev(`document.querySelectorAll('#side-files-body .lrow').length`)) === 0, "the classic UI: no other locations in its Files, as before");
+  ok("LF-classic", (await ev(`document.body.classList.contains('ui-next')`)) === false && (await ev(`document.querySelectorAll('#side-files-body .lrow, #side-files-body .ft-row').length`)) === 0, "the classic UI: no other locations in its Files (nor the next UI's tree), as before");
   ok("LF-classic-no-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
 
   console.log(`${checks - fails}/${checks} passed${fails ? "" : ", all passed"}`);

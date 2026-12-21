@@ -6,6 +6,7 @@ import { applyPaneClasses, relayout } from "../layout";
 import { entryUrl } from "../../workspace/entry-url";
 import { $, esc, toast } from "./dom";
 import type { Released } from "./files";
+import { hooks } from "./hooks";
 import { mountHost } from "./pane-hosts";
 import { current, save } from "./session";
 import { sidebarPressed } from "./sidebar";
@@ -289,6 +290,7 @@ export function renderArtifacts() {
   const thread = current();
   const pane = $("#artifacts");
   const a = thread.artifacts.find((x) => x.id === openArtifact);
+  for (const f of hooks.paneShown) f(a ?? null);
   applyPaneClasses(a, fullscreen);
   relayout(); // (the columns re-clamped for the pane now shown or gone: an agent's own open too)
   if (paneThread !== thread.id) {

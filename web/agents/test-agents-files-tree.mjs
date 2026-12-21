@@ -1,0 +1,304 @@
+// ci: web-artifacts.1 order=22 runner=bun chrome
+// The Agents page's next UI (?ui=next), page landing N3: the Files tree (web/workspace/files-tree.ts) on This browser's
+// location (web/workspace/location-browser.ts, through place-io.ts). The New menu's nine items, each with what it makes;
+// New notebook typed in place, made as a notebook in this browser and opened beside the chat, its row marked as the file
+// shown; New folder; Rename (F2) and its Undo; Delete to the Trash and its Undo; the Trash's own list; Copy then Paste
+// into a folder, and across places (into a stand-in machine registered in the page's own registry); a drag onto a
+// folder (moved; copied with Ctrl); Copy address (the canonical browser:/… address); hidden files hidden until shown;
+// a large folder drawn by the rows in view; Upload. The classic UI (?ui=classic) keeps its file browser, no tree.
+//   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-files-tree.mjs
+import { spawn } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { devtoolsPort, startServe } from "../test-port.mjs";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let fails = 0, checks = 0;
+const ok = (id, cond, msg, detail) => {
+  checks++;
+  if (!cond) fails++;
+  console.log(`${cond ? "ok  " : "FAIL"} ${id}: ${msg}${!cond && detail !== undefined ? "  " + JSON.stringify(detail).slice(0, 400) : ""}`);
+};
+
+let server;
+const port = await startServe(() => (server = spawn("python3", [join(here, "..", "serve.py"), "0"], { stdio: ["ignore", "pipe", "pipe"] }))).port;
+const origin = `http://127.0.0.1:${port}`;
+const profile = mkdtempSync(join(tmpdir(), "sb-agents-ftree-"));
+const upDir = mkdtempSync(join(tmpdir(), "sb-agents-ftree-up-"));
+const chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sandbox", "--disable-gpu", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
+let code = 1;
+try {
+  const cdpPort = await devtoolsPort(profile, undefined, { child: chrome });
+  let targets;
+  for (let i = 0; i < 300 && !targets; i++) targets = await fetch(`http://127.0.0.1:${cdpPort}/json`).then((r) => r.json(), () => sleep(100).then(() => undefined));
+  const cdp = new WebSocket(targets.find((t) => t.type === "page").webSocketDebuggerUrl);
+  await new Promise((r) => (cdp.onopen = r));
+  let n = 0;
+  const waiting = new Map();
+  let exceptions = [];
+  cdp.onmessage = (e) => {
+    const m = JSON.parse(e.data);
+    if (m.id && waiting.has(m.id)) (waiting.get(m.id)(m.result ?? m.error), waiting.delete(m.id));
+    else if (m.method === "Page.javascriptDialogOpening") cdp.send(JSON.stringify({ id: ++n, method: "Page.handleJavaScriptDialog", params: { accept: true } }));
+    else if (m.method === "Runtime.exceptionThrown") exceptions.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
+  };
+  const send = (method, params = {}) => new Promise((r) => { const id = ++n; waiting.set(id, r); cdp.send(JSON.stringify({ id, method, params })); });
+  const ev = async (expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 300)); return r.result?.value; };
+  const until = async (expr, ms = 20000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(expr).catch(() => false)) return true; await sleep(50); } throw new Error("timeout: " + expr); };
+  const key = async (k, { code = k, vk = 0, modifiers = 0 } = {}) => { for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: k, code, windowsVirtualKeyCode: vk, modifiers }); };
+  await send("Runtime.enable");
+  await send("Page.enable");
+  await send("Emulation.setDeviceMetricsOverride", { width: 1500, height: 900, deviceScaleFactor: 1, mobile: false });
+
+  /** A fresh page: storage cleared (this browser's workspace too), then the page at `query`. */
+  const fresh = async (query) => {
+    const url = `${origin}/agents/?speed=20${query}`;
+    await send("Page.navigate", { url });
+    await until(`location.origin === ${JSON.stringify(origin)} && document.readyState === 'complete'`);
+    await ev(`(async () => { localStorage.clear(); for (const d of (await indexedDB.databases?.()) ?? []) await new Promise((r) => { const q = indexedDB.deleteDatabase(d.name); q.onsuccess = q.onerror = q.onblocked = () => r(); }); })()`);
+    exceptions = [];
+    await send("Page.navigate", { url });
+    await sleep(300);
+    await until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb')`, 30000);
+  };
+  // (this browser's location, from the page's one registry: what the tree shows and the tools use)
+  const REG = `globalThis[Symbol.for('sagebrush.file-locations.v1')].registered.get('browser')`;
+  const text = (p, loc = REG) => ev(`${loc}.read(${JSON.stringify(p)}).then((r) => new TextDecoder().decode(r.bytes), () => null)`);
+  const there = (p, loc = REG) => ev(`${loc}.versions([${JSON.stringify(p)}]).then((v) => !('missing' in v[0]))`);
+  const state = (...ps) => ev(`Promise.all(${JSON.stringify(ps)}.map((p) => ${REG}.list(p.slice(0, p.lastIndexOf('/')) || '/').then((es) => es.find((e) => e.path === p)).then((e) => !e ? null : e.kind === 'folder' ? 'folder' : ${REG}.read(p).then((r) => new TextDecoder().decode(r.bytes))))).then((xs) => JSON.stringify(xs))`);
+  /** Until the files at `ps` are as `want` (each its text, "folder", or null: not there): true, or false after 10 s. */
+  const settled = (want, ...ps) => until(`Promise.all(${JSON.stringify(ps)}.map((p) => ${REG}.list(p.slice(0, p.lastIndexOf('/')) || '/').then((es) => es.find((e) => e.path === p)).then((e) => !e ? null : e.kind === 'folder' ? 'folder' : ${REG}.read(p).then((r) => new TextDecoder().decode(r.bytes))))).then((xs) => JSON.stringify(xs) === ${JSON.stringify(JSON.stringify(want))})`, 10000).catch(() => false);
+  const make = (p, t) => ev(`${REG}.create(${JSON.stringify(p)}, new TextEncoder().encode(${JSON.stringify(t)})).then(() => true)`);
+  // (a row: by its place (the location's id) and path, as the tree says them on each row)
+  const row = (path, place = "browser") => `[...document.querySelectorAll('#side-files-body .ft-row')].find((r) => r.dataset.place === ${JSON.stringify(place)} && r.dataset.path === ${JSON.stringify(path)} && !r.classList.contains('ft-place') && !r.classList.contains('ft-trashrow') && !r.classList.contains('ft-note'))`;
+  const placeRow = (place = "browser") => `[...document.querySelectorAll('#side-files-body .ft-row.ft-place')].find((r) => r.dataset.place === ${JSON.stringify(place)})`;
+  const names = (place = "browser") => ev(`[...document.querySelectorAll('#side-files-body .ft-row:not(.ft-place):not(.ft-trashrow):not(.ft-note)')].filter((r) => r.dataset.place === ${JSON.stringify(place)}).map((r) => r.dataset.path)`);
+  const click = (sel) => ev(`(${sel}.click(), true)`);
+  // (a row focused, as the arrow keys focus one: never a click, which opens a file beside the chat)
+  const focusRow = (sel) => ev(`(${sel}.focus(), true)`);
+  const menuItems = () => ev(`[...document.querySelectorAll('.ft-menu button')].map((b) => ({ t: b.firstElementChild.textContent, ext: b.querySelector('.ft-ext')?.textContent ?? "", off: b.disabled }))`);
+  const pick = (label) => ev(`(() => { const b = [...document.querySelectorAll('.ft-menu button')].find((x) => x.firstElementChild.textContent === ${JSON.stringify(label)}); b.click(); return true; })()`);
+  const rightClick = (sel) => ev(`(() => { const r = ${sel}, b = r.getBoundingClientRect(); r.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: b.left + 20, clientY: b.top + 5 })); return true; })()`);
+  const toastText = () => ev(`document.querySelector('.ft-toast:not([hidden])')?.textContent ?? ""`);
+  const undo = () => ev(`(document.querySelector('.ft-toast:not([hidden]) .ft-undo').click(), true)`);
+  /** A name typed into the tree's field (a new file's, a rename's) over what it has selected (its name without its
+   *  extension; `all`: the whole of it), then Enter. */
+  const typeName = async (name, all = false) => {
+    await until(`!!document.querySelector('#side-files-body input.ft-input')`, 5000);
+    await sleep(50);
+    await ev(`(() => { const i = document.querySelector('#side-files-body input.ft-input'); i.focus(); if (${all}) i.select(); return true; })()`);
+    await send("Input.insertText", { text: name });
+    await key("Enter", { vk: 13 });
+  };
+
+  await fresh("&ui=next");
+  await until(`!!${placeRow()}`, 20000);
+  ok("FT-place", await ev(`${placeRow()}.getAttribute('aria-expanded') === 'true' && /This browser/.test(${placeRow()}.textContent)`), "This browser is a place of the tree, open the first time it's seen");
+  ok("FT-no-classic", await ev(`!document.querySelector('#side-files-body .sbfiles')`), "the next UI's Files is the tree, not the classic file browser");
+
+  // ---- the New menu: its nine items, each with the extension it makes
+  await ev(`(${placeRow()}.querySelector('.ft-plus').click(), true)`);
+  await until(`!!document.querySelector('.ft-menu')`, 5000);
+  const items = await menuItems();
+  ok("FT-new-menu", JSON.stringify(items.map((x) => x.t)) === JSON.stringify(["New notebook", "New Markdown file", "New LaTeX document", "New whiteboard", "New whitespace (3D)", "New file…", "New folder", "Upload…", "Examples…"]), "the New menu: the nine items, in order", items);
+  ok("FT-new-ext", JSON.stringify(items.slice(0, 5).map((x) => x.ext)) === JSON.stringify([".ipynb", ".md", ".tex", ".board.json", ".space.json"]) && items.every((x) => !x.off), "…each document's extension beside it, none off", items);
+
+  // ---- New notebook: its name typed in place (Untitled offered, without its extension selected), then made and opened
+  await pick("New notebook");
+  await until(`!!document.querySelector('#side-files-body input.ft-input')`, 5000);
+  const offered = await ev(`(() => { const i = document.querySelector('#side-files-body input.ft-input'); return { v: i.value, sel: i.value.slice(i.selectionStart, i.selectionEnd) }; })()`);
+  ok("FT-new-offered", offered.v === "Untitled.ipynb" && offered.sel === "Untitled", "New notebook offers Untitled.ipynb, its name (not its extension) selected", offered);
+  await typeName("Primes");
+  await until(`!!${row("/Primes.ipynb")} && !${row("/Primes.ipynb")}.classList.contains('pending')`, 10000);
+  const nb = await text("/Primes.ipynb");
+  ok("FT-new-made", !!nb && /"cells"/.test(nb), "the notebook made in this browser, a notebook (its cells)", nb?.slice(0, 200));
+  await until(`[...document.querySelectorAll('#artifacts [data-tab]')].some((t) => /Primes\\.ipynb/.test(t.textContent))`, 15000);
+  ok("FT-new-opened", true, "…and opened beside the chat, in a tab");
+  await until(`${row("/Primes.ipynb")}?.classList.contains('shown')`, 5000).catch(() => {});
+  ok("FT-shown", await ev(`${row("/Primes.ipynb")}?.classList.contains('shown') === true`), "the file shown beside the chat is marked in the tree");
+
+  // ---- New folder
+  await ev(`(${placeRow()}.click(), ${placeRow()}.click(), true)`);
+  await ev(`(${placeRow()}.querySelector('.ft-plus').click(), true)`);
+  await pick("New folder");
+  await typeName("docs", true);
+  await until(`!!${row("/docs")}`, 10000);
+  ok("FT-new-folder", (await settled(["folder"], "/docs")) && (await until(`${row("/docs")}?.classList.contains('ft-dir') && !${row("/docs")}.classList.contains('pending')`, 10000).catch(() => false)), "New folder: made, drawn as a folder", await state("/docs"));
+
+  // ---- Rename (F2) and its Undo
+  await make("/notes.md", "# Notes\n\nalpha\n");
+  await until(`!!${row("/notes.md")}`, 10000);
+  await focusRow(row("/notes.md"));
+  await key("F2", { vk: 113 });
+  await typeName("renamed");
+  await until(`!!${row("/renamed.md")}`, 10000);
+  ok("FT-rename", await settled(["# Notes\n\nalpha\n", null], "/renamed.md", "/notes.md"), "F2: renamed in place, its text kept", await state("/renamed.md", "/notes.md"));
+  ok("FT-rename-toast", /Renamed notes\.md to renamed\.md/.test(await toastText()) && (await ev(`!!document.querySelector('.ft-toast:not([hidden]) .ft-undo')`)), "…said, with Undo", await toastText());
+  await undo();
+  await until(`!!${row("/notes.md")}`, 10000);
+  ok("FT-rename-undo", (await there("/notes.md")) && !(await there("/renamed.md")), "Undo: named back");
+
+  // ---- Delete: to the Trash, with Undo
+  await focusRow(row("/notes.md"));
+  await key("Delete", { vk: 46 });
+  await until(`!${row("/notes.md")}`, 5000);
+  ok("FT-trash", /notes\.md moved to This browser's Trash/.test(await toastText()) && (await settled([null], "/notes.md")), "Delete: gone from its folder at once, to This browser's Trash, said with Undo", [await toastText(), await state("/notes.md")]);
+  await undo();
+  await until(`!!${row("/notes.md")}`, 10000);
+  ok("FT-trash-undo", await settled(["# Notes\n\nalpha\n"], "/notes.md"), "Undo: put back where it was, its text kept", await state("/notes.md"));
+  // (the Trash's own list: a file deleted, listed there, put back from it)
+  await make("/old.txt", "old");
+  await until(`!!${row("/old.txt")}`, 10000);
+  await focusRow(row("/old.txt"));
+  await key("Delete", { vk: 46 });
+  await until(`!${row("/old.txt")}`, 5000);
+  await sleep(300);
+  await click(`[...document.querySelectorAll('#side-files-body .ft-trashrow')].find((r) => r.dataset.place === 'browser')`);
+  await until(`!!document.querySelector('.ft-trash .ft-trash-item:not(.ft-trash-head)')`, 10000);
+  const listed = await ev(`[...document.querySelectorAll('.ft-trash .ft-trash-name')].map((x) => x.textContent)`);
+  ok("FT-trash-list", listed.includes("old.txt"), "the Trash row: what was deleted, listed", listed);
+  await ev(`([...document.querySelectorAll('.ft-trash .ft-trash-item')].find((x) => x.querySelector('.ft-trash-name')?.textContent === 'old.txt').querySelector('button.primary').click(), true)`);
+  await until(`!!${row("/old.txt")}`, 10000);
+  ok("FT-trash-restore", await there("/old.txt"), "…and put back from there");
+  await ev(`(document.querySelector('.ft-trash button:not(.primary)')?.click(), document.querySelector('.ft-trash')?.remove(), true)`);
+
+  // ---- Copy, then Paste into a folder
+  await focusRow(row("/notes.md"));
+  await key("c", { code: "KeyC", vk: 67, modifiers: 2 });
+  await focusRow(row("/docs"));
+  await key("v", { code: "KeyV", vk: 86, modifiers: 2 });
+  await until(`${REG}.versions(['/docs/notes.md']).then((v) => !('missing' in v[0]))`, 10000);
+  ok("FT-paste", await settled(["# Notes\n\nalpha\n", "# Notes\n\nalpha\n"], "/docs/notes.md", "/notes.md"), "Copy, then Paste into docs: a copy there, the original where it was", await state("/docs/notes.md", "/notes.md"));
+  // (again into the same folder: beside it, under a free name)
+  await key("v", { code: "KeyV", vk: 86, modifiers: 2 });
+  await until(`${REG}.versions(['/docs/notes (copy).md']).then((v) => !('missing' in v[0]))`, 10000);
+  ok("FT-paste-again", true, "pasted again: beside it, as notes (copy).md");
+
+  // ---- across places: a stand-in machine in the page's own registry, writable, in memory
+  await ev(`(() => {
+    const enc = new TextEncoder(), dec = new TextDecoder();
+    const files = new Map(), dirs = new Set(["/"]);
+    let gen = 1; const subs = new Set();
+    const sha = async (b) => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", b)), (x) => x.toString(16).padStart(2, "0")).join("");
+    const tell = () => { for (const f of [...subs]) f(); };
+    const ent = (p) => files.has(p) ? { path: p, kind: "file", size: files.get(p).b.length, mtime_ms: 0, version: String(files.get(p).v) } : { path: p, kind: "folder", size: 0, mtime_ms: 0, version: "d" };
+    const kids = (d) => [...files.keys(), ...dirs].filter((p) => p !== "/" && p.slice(0, p.lastIndexOf("/") || 1) === d);
+    const loc = {
+      id: "machine:test", label: "Test machine", kind: "machine", caps: {}, place: { name: "testbox" },
+      writable: () => true, status: () => "online", onChange: (cb) => (subs.add(cb), () => subs.delete(cb)),
+      async list(d) { return kids(d).map(ent); },
+      async read(p) { const f = files.get(p); if (!f) throw new Error("no such file"); return { bytes: f.b, version: String(f.v), sha256: await sha(f.b) }; },
+      async versions(ps) { return ps.map((p) => files.has(p) || dirs.has(p) ? { path: p, version: "1" } : { path: p, missing: true }); },
+      async writeIfUnchanged() { return { missing: true }; },
+      async create(p, b) { if (files.has(p) || dirs.has(p)) throw Object.assign(new Error("exists"), { code: "exists" }); files.set(p, { b: b.slice(), v: ++gen }); tell(); return ent(p); },
+      async rename() { throw new Error("no"); }, async trash() { throw new Error("no"); }, async unlink() {},
+      ["mk" + "dir"]: async (p) => { dirs.add(p); tell(); return ent(p); },
+    };
+    window.__testLoc = { files, text: (p) => files.has(p) ? dec.decode(files.get(p).b) : null };
+    const R = globalThis[Symbol.for("sagebrush.file-locations.v1")];
+    R.registered.set(loc.id, loc); for (const f of [...R.watchers]) f();
+    return true;
+  })()`);
+  await until(`!!${placeRow("machine:test")}`, 10000);
+  await focusRow(row("/notes.md"));
+  await key("c", { code: "KeyC", vk: 67, modifiers: 2 });
+  await focusRow(placeRow("machine:test"));
+  await key("v", { code: "KeyV", vk: 86, modifiers: 2 });
+  await until(`window.__testLoc.text("/notes.md") !== null`, 10000);
+  ok("FT-paste-across", (await ev(`window.__testLoc.text("/notes.md")`)) === "# Notes\n\nalpha\n" && (await settled(["# Notes\n\nalpha\n"], "/notes.md")), "Paste across places: This browser's file copied onto the machine (read there, written here), the original kept");
+  await until(`!!${row("/notes.md", "machine:test")}`, 10000);
+  ok("FT-paste-across-row", true, "…and shown under that place");
+
+  // ---- drag and drop onto a folder: moved; with Ctrl, copied
+  await make("/drag.txt", "dragged");
+  await until(`!!${row("/drag.txt")}`, 10000);
+  const drag = (from, to, ctrl) => ev(`(() => {
+    const a = ${from}, b = ${to}, dt = new DataTransfer();
+    a.dispatchEvent(new DragEvent('dragstart', { bubbles: true, cancelable: true, dataTransfer: dt }));
+    b.dispatchEvent(new DragEvent('dragenter', { bubbles: true, cancelable: true, dataTransfer: dt, ctrlKey: ${ctrl} }));
+    b.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: dt, ctrlKey: ${ctrl} }));
+    const lit = b.classList.contains('dropto');
+    b.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt, ctrlKey: ${ctrl} }));
+    a.dispatchEvent(new DragEvent('dragend', { bubbles: true, dataTransfer: dt }));
+    return { lit, types: [...dt.types], text: dt.getData('text/plain') };
+  })()`);
+  const d1 = await drag(row("/drag.txt"), row("/docs"), false);
+  await until(`${REG}.versions(['/docs/drag.txt']).then((v) => !('missing' in v[0]))`, 10000);
+  ok("FT-drop-move", !(await there("/drag.txt")) && (await text("/docs/drag.txt")) === "dragged" && d1.lit, "a file dragged onto a folder: the folder lit, the file moved there", d1);
+  ok("FT-drag-address", d1.text === "browser:/drag.txt", "…its address carried as the drag's text", d1);
+  await until(`!!${row("/docs/drag.txt")}`, 10000);
+  await drag(row("/docs/drag.txt"), placeRow(), true);
+  await until(`${REG}.versions(['/drag.txt']).then((v) => !('missing' in v[0]))`, 10000);
+  ok("FT-drop-copy", (await there("/docs/drag.txt")) && (await text("/drag.txt")) === "dragged", "with Ctrl held: copied, the original kept");
+
+  // ---- Copy address: the canonical address, to the clipboard
+  await ev(`(navigator.clipboard.writeText = async (t) => { window.__copied = t; }, true)`);
+  await rightClick(row("/notes.md"));
+  await until(`!!document.querySelector('.ft-menu')`, 5000);
+  const ctx = await menuItems();
+  ok("FT-context-menu", ["Open", "New notebook", "Cut", "Copy", "Paste", "Copy address", "Rename", "Delete"].every((t) => ctx.some((x) => x.t === t)), "right-click: Open, the New section, Cut, Copy, Paste, Copy address, Rename, Delete", ctx.map((x) => x.t));
+  await pick("Copy address");
+  await until(`window.__copied !== undefined`, 5000);
+  ok("FT-copy-address", (await ev(`window.__copied`)) === "browser:/notes.md" && /Copied browser:\/notes\.md/.test(await toastText()), "Copy address: browser:/notes.md copied, said", await ev(`window.__copied`));
+
+  // ---- hidden files: hidden until shown (the place's menu)
+  await make("/.secret.txt", "s");
+  await sleep(600);
+  ok("FT-hidden", !(await names()).includes("/.secret.txt"), "a file named with a leading dot: not shown");
+  await rightClick(placeRow());
+  await until(`!!document.querySelector('.ft-menu')`, 5000);
+  await pick("Show hidden files");
+  await until(`!!${row("/.secret.txt")}`, 5000);
+  ok("FT-show-hidden", true, "Show hidden files: shown");
+
+  // ---- a large folder: only the rows in view are drawn, every one reachable by scrolling
+  await ev(`(async () => { for (let i = 0; i < 420; i++) await ${REG}.create('/many/f' + String(i).padStart(3, '0') + '.txt', new Uint8Array([65])); return true; })()`);
+  await until(`!!${row("/many")}`, 10000);
+  await click(row("/many"));
+  await until(`!!${row("/many/f000.txt")}`, 20000);
+  const drawn = await ev(`document.querySelectorAll('#side-files-body .ft-row').length`);
+  ok("FT-virtual", drawn < 300, "420 files: only the rows in view (and a few more) drawn", drawn);
+  await ev(`(() => { const s = document.querySelector('#side-files-body .ft-scroll'); s.scrollTop = s.scrollHeight; return true; })()`);
+  await until(`!!${row("/many/f419.txt")}`, 5000);
+  ok("FT-virtual-scroll", true, "scrolled to the end: the last file drawn");
+  await ev(`(() => { const s = document.querySelector('#side-files-body .ft-scroll'); s.scrollTop = 0; return true; })()`);
+  await until(`!!${placeRow()}`, 5000);
+
+  // ---- Upload (the tree's own file field)
+  const up = join(upDir, "uploaded.txt");
+  writeFileSync(up, "from this computer");
+  await rightClick(placeRow());
+  await until(`!!document.querySelector('.ft-menu')`, 5000);
+  const docNode = await send("DOM.getDocument", { depth: -1 });
+  const q = await send("DOM.querySelectorAll", { nodeId: docNode.root.nodeId, selector: "#side-files-body input[type=file]" });
+  await ev(`(document.querySelector('.ft-menu')?.remove(), true)`);
+  // (Upload… chosen: the field's files set, as the file chooser would)
+  await ev(`(document.querySelector('#side-files-body input[type=file]').click = () => {}, true)`);
+  await ev(`(${placeRow()}.querySelector('.ft-plus').click(), true)`);
+  await pick("Upload…");
+  await send("DOM.setFileInputFiles", { files: [up], nodeId: q.nodeIds[0] });
+  await ev(`(document.querySelector('#side-files-body input[type=file]').dispatchEvent(new Event('change')), true)`);
+  await until(`${REG}.versions(['/uploaded.txt']).then((v) => !('missing' in v[0]))`, 10000);
+  ok("FT-upload", (await text("/uploaded.txt")) === "from this computer" && /Uploaded 1 file/.test(await toastText()), "Upload…: the file written to the folder, said", await toastText());
+
+  ok("FT-no-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
+
+  // ---- the classic UI: its file browser, as before; no tree
+  await fresh("&ui=classic");
+  await until(`!!document.querySelector('#side-files-body .sbfiles')`, 20000);
+  ok("FT-classic", (await ev(`document.querySelectorAll('#side-files-body .ft-row').length`)) === 0, "the classic UI: the file browser, no tree");
+  ok("FT-classic-no-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
+
+  console.log(`${checks - fails}/${checks} passed${fails ? "" : ", all passed"}`);
+  code = fails ? 1 : 0;
+} finally {
+  chrome.kill("SIGKILL");
+  server?.kill("SIGKILL");
+  await sleep(200);
+  rmSync(profile, { recursive: true, force: true });
+  rmSync(upDir, { recursive: true, force: true });
+}
+process.exit(code);

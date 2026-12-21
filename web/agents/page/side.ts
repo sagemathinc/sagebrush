@@ -6,6 +6,7 @@ import { entryUrl } from "../../workspace/entry-url";
 import { mountBrowser } from "../../workspace/browser";
 import type { FileLocation, LocationEntry } from "../../workspace/locations";
 import { openLocationFile } from "./location-file";
+import { mountFilesTree } from "./files";
 import { uiNext } from "./ui-flag";
 import { $, toast } from "./dom";
 import { draftsPending, readDrafts } from "./drafts";
@@ -79,6 +80,8 @@ export function mountSideSplit() {
 let sideFiles: ReturnType<typeof mountBrowser> | null = null;
 export function mountSideFiles() {
   if (sideFiles || !workspace) return;
+  // (the next UI: the Files tree, every place's files (page/files.ts mountFilesTree); the classic UI: the file browser)
+  if (uiNext()) return mountFilesTree($("#side-files-body"), { openEntry: (e, how) => void openFromSide(e, how), openLocation: (loc, e) => openLocationFile(loc, e) });
   sideFiles = mountBrowser($("#side-files-body"), {
     ws: workspace, heading: "This browser",
     open: (e, how) => void openFromSide(e, how),

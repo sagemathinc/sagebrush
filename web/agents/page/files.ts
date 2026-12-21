@@ -1,4 +1,5 @@
-// The Agents page (web/agents/page.ts): a workspace file in the pane, and a .tex in the LaTeX editor's frame.
+// The Agents page (web/agents/page.ts): a workspace file in the pane, a .tex in the LaTeX editor's frame, and (the next
+// UI) the Files tree in the sidebar.
 import { BlockEditor } from "../../board/blocks";
 import { blockLang } from "../code-color";
 import { drawTokens, tokensOf } from "../../code/tokens";
@@ -8,7 +9,15 @@ import type { Artifact } from "../../workspace/agent-chat/events";
 import { guardGestures, type Guard } from "../notebook-artifact";
 import { toast } from "./dom";
 import { md, typeset } from "./render";
-import { workspace } from "./state";
+import { hosts, openArtifact, workspace } from "./state";
+import { current } from "./session";
+import { hooks } from "./hooks";
+import { LIMITS, type Entry } from "../../workspace/api";
+import { createFiles, type Files, type PlaceIO, type TreeAddr, type TreePlace } from "../../workspace/files-tree";
+import { placeIOOf } from "../../workspace/place-io";
+import { locations, onLocations, registerLocation, type FileLocation, type LocationEntry } from "../../workspace/locations";
+import { browserLocation } from "../../workspace/location-browser";
+import { openGallery } from "../../examples/open";
 
 // (the LaTeX editor, in builds that have it: web/build.ts's define)
 declare const __SB_LATEX__: boolean | undefined;
@@ -317,3 +326,87 @@ export function mountTexFrame(path: string, box: HTMLElement): FileHost {
   };
 }
 
+// ---- the next UI's Files tree (?ui=next, page landing N3): the prototype's tree (web/workspace/files-tree.ts) over every
+//      registered Files location (locations.ts: This browser, a Cloud volume, a machine), each seen through
+//      place-io.ts's placeIOOf; the classic UI keeps the file browser (browser.ts). A file opens beside the chat: This
+//      browser's as the Files section opens it (`openEntry`: a notebook as a notebook, Markdown, code, a .tex in the
+//      LaTeX editor, the rest on its own page), another place's as the pane's location file (`openLocation`).
+type TreeOpen = { openEntry: (e: Entry, how: "here" | "tab") => void; openLocation: (loc: FileLocation, e: LocationEntry) => void };
+let tree: Files | null = null;
+/** The tree, once mounted (tests and later slices: its search, the shown row). */
+export const filesTree = () => tree;
+const placeIcon = (loc: FileLocation) => (loc.kind === "browser" ? "🗔" : loc.kind === "cloud" ? "☁" : "🖥");
+// (a place's line: whether it's live, and whether the person changes files there from here)
+function placeLine(loc: FileLocation): string {
+  const st = loc.status();
+  if (st === "offline") return "offline";
+  if (st === "locked") return "locked: sign in to read it";
+  if (loc.kind === "browser") return loc.writable() ? "on this device" : "read only (its storage needs attention)";
+  return loc.writable() ? "connected" : "read only here";
+}
+// (the tree's messages, near the Files panel: with Undo where what was done can be undone)
+let noteEl: HTMLElement | null = null, noteTimer = 0;
+function treeToast(text: string, o: { ms?: number; undo?: () => unknown } = {}) {
+  noteEl ??= Object.assign(document.createElement("div"), { className: "ft-toast", role: "status" });
+  if (!noteEl.isConnected) document.body.append(noteEl);
+  noteEl.replaceChildren(Object.assign(document.createElement("span"), { textContent: text }));
+  if (o.undo) {
+    const b = Object.assign(document.createElement("button"), { type: "button", textContent: "Undo", className: "ft-undo" });
+    b.onclick = () => { noteEl!.hidden = true; void o.undo!(); };
+    noteEl.append(b);
+  }
+  noteEl.hidden = false;
+  clearTimeout(noteTimer);
+  noteTimer = window.setTimeout(() => { if (noteEl) noteEl.hidden = true; }, o.ms ?? 2500);
+}
+/** The Files tree in `container`, over this browser's workspace and the other registered locations. */
+export function mountFilesTree(container: HTMLElement, how: TreeOpen) {
+  if (tree || !workspace) return;
+  const ws = workspace;
+  // (This browser as a location: the classic file browser registers it while it's mounted; here the tree does)
+  if (!locations().some((l) => l.id === "browser")) registerLocation(browserLocation(ws, "This browser"));
+  const ios = new WeakMap<FileLocation, PlaceIO>();
+  const ioOf = (loc: FileLocation) => { let io = ios.get(loc); if (!io) ios.set(loc, (io = placeIOOf(loc, loc.kind === "browser" ? { maxBytes: LIMITS.maxFileBytes } : {}))); return io; };
+  const places = (): TreePlace[] => locations().map((loc) => ({ place: loc.id, label: loc.label, io: ioOf(loc), state: loc.status() === "online" ? "connected" : "offline", line: placeLine(loc), icon: placeIcon(loc), writable: loc.writable(), kind: loc.kind }));
+  // (an artifact's file as the tree names it: a place's own, or this browser's)
+  const fileOf = (a: Artifact | null | undefined): TreeAddr | null => (a?.path ? { place: a.location ?? "browser", path: a.path } : null);
+  tree = createFiles({
+    places,
+    open: (a) => {
+      const loc = locations().find((l) => l.id === a.place);
+      if (!loc) return;
+      if (loc.kind === "browser") void ws.stat(a.path).then((e) => e ? how.openEntry(e, "here") : treeToast(`${a.path} isn't there any more`, { ms: 4000 }), (e) => treeToast(`Couldn't open it: ${String(e?.message ?? e)}`, { ms: 5000 }));
+      else how.openLocation(loc, { path: a.path, kind: "file", size: 0, mtime_ms: 0, version: "" });
+    },
+    // (a file or folder about to move: what's open of it beside the chat saved first)
+    moving: async (a) => {
+      const under = (p: string | null) => p !== null && (p === a.path || p.startsWith(a.path === "/" ? "/" : a.path + "/"));
+      const pathOfId = (id: string) => (id.startsWith(`loc:${a.place}:`) ? id.slice(`loc:${a.place}:`.length) : a.place === "browser" && id.startsWith("/") ? id : null);
+      await Promise.all([...hosts.entries()].filter(([key]) => under(pathOfId(key.slice(key.indexOf("\u0000") + 1)))).map(([, h]) => h.flush?.().catch(() => {})));
+    },
+    toast: (t, o) => treeToast(t, o),
+    copyText: (t) => void navigator.clipboard.writeText(t).then(() => treeToast(`Copied ${t}`, { ms: 2500 }), () => treeToast("Couldn't copy it: this browser didn't allow it", { ms: 4000 })),
+    // (a deleted file shown, read only, in the Trash: Markdown drawn, a picture, else its text)
+    preview: (box, name, bytes) => {
+      const ext = (/\.([A-Za-z0-9]+)$/.exec(name)?.[1] ?? "").toLowerCase(), text = () => new TextDecoder().decode(bytes.subarray(0, 2_000_000));
+      if (ext === "md" || ext === "markdown") { const d = Object.assign(document.createElement("div"), { className: "doc board-text" }); d.innerHTML = md(text()); typeset(d); box.append(d); return; }
+      const pic = ({ png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp" } as Record<string, string>)[ext];
+      if (pic) { const img = Object.assign(document.createElement("img"), { alt: name, src: URL.createObjectURL(new Blob([bytes as BlobPart], { type: pic })) }); img.style.maxWidth = "100%"; box.append(img); return; }
+      box.append(Object.assign(document.createElement("pre"), { className: "code", textContent: bytes.subarray(0, 8192).includes(0) ? `(a binary file, ${bytes.length} bytes)` : text() }));
+    },
+    // (Examples…: the gallery's, copied into this browser and opened beside the chat)
+    examples: () => void openGallery(ws, (e) => how.openEntry(e, "here")).then((shown) => { if (!shown) treeToast("The examples aren't available here.", { ms: 4000 }); }),
+    // (the file shown beside the chat: its row highlighted)
+    shown: () => fileOf(current().artifacts.find((x) => x.id === openArtifact)),
+  });
+  // (in a box of its own that scrolls: the rows in view are the ones drawn)
+  const box = Object.assign(document.createElement("div"), { className: "ft-scroll" });
+  container.append(box);
+  tree.mount(box);
+  // (a place registered or gone: drawn again; each place's own changes, its state's too, the tree follows itself)
+  onLocations(() => tree?.refresh());
+  tree.refresh();
+  // (the pane's file changed: the highlight follows)
+  let shownKey = "";
+  hooks.paneShown.push((a) => { const f = fileOf(a); const key = f ? `${f.place}\u0000${f.path}` : ""; if (key !== shownKey) { shownKey = key; tree?.redraw(); } });
+}

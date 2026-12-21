@@ -69,6 +69,9 @@ export interface FileLocation {
   writeIfUnchanged(path: string, bytes: Uint8Array, baseSha: string, by?: ChangeBy): Promise<WriteResult>;
   /** a new file; refused if the name is taken */
   create(path: string, bytes: Uint8Array, by?: ChangeBy): Promise<LocationEntry>;
+  /** create, made by the person in this site's own UI (the Files tree's New): where the location keeps who made a file
+   *  (this browser: provenance "person", design/capabilities.md §6); absent, the tree uses create */
+  createByPerson?(path: string, bytes: Uint8Array): Promise<LocationEntry>;
   rename(from: string, to: string): Promise<LocationEntry>;
   /** to the location's Trash; where it went there */
   trash(path: string): Promise<LocationEntry>;

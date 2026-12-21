@@ -511,6 +511,67 @@
   .model-prep.failed { color: var(--bad); border-color: var(--bad); }
   .status .speed, .status .cost { white-space: nowrap; }
   /* ==== end of the next UI's chat view ==== */
+  /* ==== the next UI's Files tree (page landing N3: web/workspace/files-tree.ts, mounted only under ?ui=next; its
+     classes are its own, so the classic page draws as it did). The prototype's rules, then this page's own ==== */
+  .ft { font-size: 13.5px; user-select: none; outline: none; }
+  .ft-row { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; padding: 2px 6px 2px 4px; cursor: pointer; border-radius: 5px; margin: 0 4px; min-height: 22px; outline: none; }
+  .ft-row:hover { background: rgba(0,0,0,.05); }
+  .ft-row.sel { background: rgba(26,115,232,.12); } .ft-row:focus-visible { box-shadow: inset 0 0 0 1px var(--accent2, #1a73e8); }
+  .ft-row.cut { opacity: .5; } .ft-row.off { color: var(--muted); } .ft-row.off .ft-ic { filter: grayscale(1); opacity: .6; }
+  .ft-row.dropto { background: rgba(26,115,232,.2); box-shadow: inset 0 0 0 2px var(--accent2, #1a73e8); }
+  .ft-pending { font-size: 11px; color: var(--muted); font-style: italic; margin-left: 4px; } /* "moving…" */
+  .ft-row.ft-trashrow .ft-name { color: var(--muted); } /* the Trash row at the bottom of a folder */
+  .ft-trash .host-box.ft-trash-box { max-width: min(900px, 94vw); width: min(900px, 94vw); } .ft-trash-kept { font-size: 12.5px; }
+  .ft-trash-list { max-height: 46vh; overflow-y: auto; overflow-x: hidden; margin: 6px 0; }
+  .ft-trash-item { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1.1fr) 84px 110px 200px; gap: 10px; align-items: center; padding: 5px 4px; border-bottom: 1px solid var(--line, #eee); font-size: 13px; }
+  .ft-trash-head { font-size: 11.5px; color: var(--muted); border-bottom: 1px solid var(--line, #ddd); }
+  .ft-trash-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .ft-trash-from, .ft-trash-when, .ft-trash-size { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ft-trash-acts { display: flex; gap: 6px; justify-content: flex-end; } .ft-trash-acts button { font-size: 12.5px; padding: 3px 9px; }
+  .ft-trash-view { border-top: 1px solid var(--line, #ddd); margin-top: 8px; padding-top: 8px; max-height: 36vh; overflow: auto; } .ft-trash-view-head { font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+  .ft-row.droparea { background: rgba(26,115,232,.09); } /* the rows shown under the folder a drop goes into */
+  .ft-row.dragging { opacity: .45; } .ft-row.pending .ft-name { color: var(--muted); } .ft-row.pending .ft-ic { opacity: .6; }
+  .ft-caret { width: 12px; flex: none; font-size: 10px; color: var(--muted); text-align: center; }
+  .ft-ic { width: 18px; flex: none; text-align: center; font-size: 13px; }
+  .ft-name { flex: 1 1 0; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ft-count { flex: none; color: var(--muted); font-size: 12px; white-space: nowrap; } .ft-name.has-count { flex: 0 1 auto; } /* "huge (100,000 items)" */
+  .ft-slot { cursor: default; } .ft-slot .ft-name { color: var(--muted); } .ft-pad { pointer-events: none; } /* a large folder's rows not fetched yet; the spacers around the rows drawn */
+  .ft-place { margin-top: 6px; } .ft-place .ft-name { font-weight: 650; flex: 0 1 auto; } .ft-place .ft-root { flex: 1; color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ft-status { flex: 0 0 100%; padding-left: 34px; font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; align-items: center; gap: 5px; }
+  .ft-dot { width: 7px; height: 7px; border-radius: 50%; background: #9a978d; flex: none; } .ft-dot.on { background: #2e9d4f; } .ft-dot.wait { background: #d9a400; }
+  .ft-acts { display: none; gap: 1px; } .ft-row:hover .ft-acts, .ft-row:focus-within .ft-acts, .ft-row.sel .ft-acts { display: flex; }
+  .ft-act { border: 0; background: none; cursor: pointer; padding: 0 4px; font-size: 13px; color: var(--muted); border-radius: 4px; line-height: 18px; } .ft-act:hover { background: rgba(0,0,0,.08); color: var(--ink); }
+  .ft-note .ft-link { border: 0; background: none; padding: 0; font: inherit; color: var(--accent2, #1a73e8); text-decoration: underline; cursor: pointer; }
+  .ft-note { cursor: default; color: var(--muted); font-size: 12.5px; font-style: italic; } .ft-note:hover { background: none; }
+  .ft-input { flex: 1; min-width: 0; font: inherit; padding: 1px 4px; border: 1px solid var(--accent2, #1a73e8); border-radius: 4px; outline: none; }
+  .ft-menu { position: fixed; z-index: 60; min-width: 200px; background: var(--bg, #fff); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 24px rgba(0,0,0,.16); padding: 4px; }
+  .ft-menu button { display: flex; width: 100%; justify-content: space-between; gap: 16px; border: 0; background: none; text-align: left; font: inherit; font-size: 13px; padding: 5px 10px; border-radius: 5px; cursor: pointer; }
+  .ft-menu button:hover:not(:disabled), .ft-menu button:focus { background: rgba(0,0,0,.06); outline: none; } .ft-menu button:disabled { color: var(--muted); cursor: default; }
+  .ft-menu kbd { font: 11.5px system-ui; color: var(--muted); } .ft-menu .ft-ext { font: 11.5px ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--muted); opacity: .85; } .ft-menu hr { border: 0; border-top: 1px solid var(--line); margin: 3px 0; }
+  .ft-transfers:empty { display: none; } .ft-transfers { position: sticky; bottom: 0; background: var(--card, #fff); border-top: 1px solid var(--line, #ddd); padding: 4px 8px 6px; z-index: 2; }
+  .ft-transfer { display: grid; grid-template-columns: 1fr auto auto; gap: 2px 6px; align-items: center; font-size: 11.5px; padding: 2px 0; }
+  .ft-row.pending .ft-name { min-width: 4em; }
+  .ft-transfer-bar { grid-column: 1 / -1; height: 3px; border-radius: 2px; background: rgba(0,0,0,.08); overflow: hidden; } .ft-transfer-fill { height: 100%; background: var(--accent2, #1a73e8); transition: width .2s; }
+  .ft-transfer-bar.busy .ft-transfer-fill { width: 30% !important; animation: ftbusy 1.2s linear infinite; } @keyframes ftbusy { from { margin-left: -30%; } to { margin-left: 100%; } }
+  .ft-transfer-text { color: var(--muted); overflow-wrap: anywhere; line-height: 1.3; }
+  .ft-transfer button { border: 0; background: none; cursor: pointer; color: var(--muted); font-size: 12px; padding: 0 4px; } .ft-transfer button:hover { color: var(--ink); }
+  .ft-act.ft-more::before { content: "⋯"; font-weight: 700; }
+  @media (hover: none), (pointer: coarse) { .ft-row .ft-acts { display: flex; } .ft-row:not(.sel) .ft-acts .ft-act:not(.ft-more) { display: none; } }
+  /* (the tree scrolls in its own box, the Files section's body holding it; its transfers' strip at that box's foot) */
+  body.ui-next nav.side #side-files .sec-b > .ft-scroll { flex: 1; min-height: 0; overflow: auto; padding: 2px 0 6px; }
+  /* (the file shown beside the chat: its row marked, as VS Code marks the open editor's) */
+  .ft-row.shown { background: rgba(74,107,73,.10); } .ft-row.shown .ft-name { font-weight: 600; } .ft-row.shown.sel { background: rgba(26,115,232,.14); }
+  /* (the tree's messages, near the Files panel, with Undo) */
+  .ft-toast { position: fixed; left: 12px; bottom: 64px; z-index: 40; max-width: min(420px, 90vw); display: flex; align-items: center; gap: 12px; background: var(--ink); color: #fff; padding: 7px 12px; border-radius: 8px; font-size: 13px; box-shadow: 0 4px 16px rgba(0,0,0,.2); }
+  .ft-toast[hidden] { display: none; }
+  .ft-toast .ft-undo { border: 0; background: none; color: #9fd09a; font: inherit; font-weight: 650; cursor: pointer; padding: 0 2px; }
+  /* (a place's Trash, over the page) */
+  .ft-trash.host-dlg { position: fixed; inset: 0; z-index: 50; background: rgba(0,0,0,.35); display: flex; align-items: center; justify-content: center; }
+  .ft-trash .host-box { background: var(--bg, #fff); border-radius: 14px; padding: 20px 22px; box-shadow: 0 12px 40px rgba(0,0,0,.25); max-height: 88vh; overflow: auto; }
+  .ft-trash h2 { margin: 0 0 4px; font-size: 20px; } .ft-trash .muted { color: var(--muted); margin: 0 0 12px; }
+  .ft-trash .row { display: flex; justify-content: flex-end; gap: 8px; margin-top: 10px; }
+  .ft-trash button { font: inherit; font-size: 13px; padding: 4px 12px; border-radius: 7px; border: 1px solid var(--line); background: var(--card); cursor: pointer; }
+  .ft-trash button.primary { background: var(--accent2); border-color: var(--accent2); color: #fff; } .ft-trash button:disabled { opacity: .5; cursor: default; }
+  /* ==== end of the next UI's Files tree ==== */
 </style>
 </head>
 <body class="agents-host">
