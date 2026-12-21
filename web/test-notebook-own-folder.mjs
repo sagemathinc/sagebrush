@@ -115,7 +115,7 @@ try {
   check(renamed === "/Book3" && d === "/Book3|/Book3|two|2", `a renamed folder too, at the next start: ${renamed}, ${d}`);
 
   // ---- a notebook alone in its folder (no file beside it, so nothing else makes the folder known): the folder it
-  // starts in still exists for it, empty (grader's K9: startIn registers it)
+  // starts in still exists for it, empty (the test review's K9: startIn registers it)
   await ev(`${W}.mkdir("/Solo").then(() => 1)`);
   const solo = await make("/Solo/alone.ipynb", `{ name: "alone", mode: "python", cells: [{ id: "c1", type: "code", code: ${JSON.stringify("import os\nprint('AT:' + '|'.join([os.getcwd(), str(os.path.isdir(os.getcwd())), repr(os.listdir('.'))]))")} }] }`);
   await go(base + "?nb=" + encodeURIComponent(solo));

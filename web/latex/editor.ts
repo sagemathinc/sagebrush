@@ -152,6 +152,10 @@ export function createEditor(o: EditorOpts) {
     // (this reply's check kept before its patch: a small patch is done within schedulePatch, and the host's onRendered
     //  listeners, Run's among them, read lastCheck() then; set after, they saw the check of the text before this edit)
     if (ok.current) { lastCheck = { text: src.value, rev: r.rev as number, check: r.check }; showDiags(r.check?.problems); }
+    // (the page's text width as the class and geometry set it (engine/page.mjs): the page's usual width stands for the
+    //  class's own (its base); another, wider or narrower in proportion, as a4paper with geometry's margins. Set before
+    //  the patch, so the page the rendered listeners see has it)
+    if (ok.current) { const p = r.page, w = p && p.textwidth > 0 && p.base > 0 && p.textwidth !== p.base ? +(46 * p.textwidth / p.base).toFixed(2) + "em" : ""; if (preview.style.maxWidth !== w) preview.style.maxWidth = w; }
     schedulePatch(r.items as Item[], r.groups as number, r.rev as number, Array.isArray(r.pos) ? (r.pos as number[]) : [], { doc: r.doc as number, rev: r.rev as number });
     preview.dataset.replyMs = String(Math.round(performance.now() - tReply));
     if (ok.current) { o.onImageRefs?.(r.imageRefs as string[], gate.token()); o.onInputRefs?.((r.inputRefs ?? []) as string[], gate.token()); }
