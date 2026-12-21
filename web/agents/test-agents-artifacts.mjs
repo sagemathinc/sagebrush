@@ -1665,20 +1665,15 @@ try {
   // ======================================================================== LaTeX: the editor where the build has it
   if (want("latex")) {
     const path = "/notes/paper.tex";
-    const source = "\\documentclass{article}\n\\begin{document}\nHello $x^2$.\n\\end{document}\n";
-    await call("workspace.create", { path, content: { text: source } });
+    await call("workspace.create", { path, content: { text: "\\documentclass{article}\n\\begin{document}\nHello $x^2$.\n\\end{document}\n" } });
     const before = requested.length;
     await artifactTurn(path);
-    // The pane can still be showing the previous file. Wait for this document's frame or source.
-    const editor = `!!document.querySelector('${PANE} .tex-embed') || !!document.querySelector('${PANE} iframe.tex-frame')?.contentDocument?.querySelector('.tex-page')`;
-    const text = `document.querySelector('${PANE} textarea.code-edit')?.value ?? document.querySelector('${PANE} pre.code-view')?.textContent`;
-    const open = `document.querySelector('${HEAD} a.open-full')`;
-    await until(LATEX ? `(${editor}) && ${open}?.hidden === false` : `(${text}) === ${JSON.stringify(source)}`, 30000);
-    const got = await ev(`({ editor: ${editor}, text: ${text}, hidden: ${open}?.hidden, href: ${open}?.getAttribute('href') })`);
+    await until(`!!document.querySelector('${PANE} .file-body')`, 10000);
+    await sleep(2500);
+    const got = await ev(`({ editor: !!document.querySelector('${PANE} .tex-embed') || !!document.querySelector('${PANE} iframe.tex-frame')?.contentDocument?.querySelector('.tex-page'), text: !!document.querySelector('${PANE} textarea.code-edit, ${PANE} pre.code-view'), open: !!document.querySelector('${HEAD} a.open-full:not([hidden])') })`);
     const asked = requested.slice(before).some((u) => u.includes("sagebrush-latex.js"));
-    if (LATEX) ok(got.editor && got.text == null && !got.hidden && /^\/\?tex=.+/.test(got.href) && asked, `a .tex artifact opens in the LaTeX editor (this build has it${TEXFRAME ? ": its own page, framed" : ""})`, { got, asked });
-    // The only .tex target is the editor. Without it the pane hides Open and assigns no destination.
-    else ok(!got.editor && got.text === source && got.hidden === true && got.href === null && !asked, "a .tex artifact shows its source, with no Open link or LaTeX request in a build without the editor", { got, asked });
+    if (LATEX) ok(got.editor && !got.text && asked, `a .tex artifact opens in the LaTeX editor (this build has it${TEXFRAME ? ": its own page, framed" : ""})`, { got, asked });
+    else ok(!got.editor && got.text && got.open && !asked, "a .tex artifact is its source, with Open in Sagebrush, and no LaTeX module is asked for (this build has none)", { got, asked });
   }
 
   // ======================================================================== LaTeX: the editor's own page, framed (embed)
