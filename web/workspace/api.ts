@@ -1700,7 +1700,9 @@ export class Workspace {
     const e = await this.lockedFor(p, async () => { await this.admitAt(admit, "write", "target", path(p)); return this.stat(p); });
     if (!e || e.kind !== "notebook" || !e.ref || !this.main || e.remote || e.trashed) return null;
     if ((await this.mainTx("notebooks", "readonly", (st) => st.get(FENCE)))?.phase === "journal") return null;
-    const ref = e.ref, record = () => this.mainTx("notebooks", "readonly", (st) => st.get(ref)) as Promise<any>;
+    // (the record as the page shows it: each cell with its id (one stored without, as a notebook from before cell ids
+    // is, given the one the page gives it on every load: nbformat.js cellIdFor), so TimeTravel keeps every cell)
+    const ref = e.ref, record = async () => { const r = (await this.mainTx("notebooks", "readonly", (st) => st.get(ref))) as any; return r && Array.isArray(r.cells) ? { ...r, cells: withCellIds(ref, r.cells) } : r; };
     const why = (x: unknown) => String((x as Error)?.message ?? x).slice(0, 300);
     const once = async (write: () => Promise<{ entry: Entry; rev: number }>): Promise<{ entry: Entry; rev: number; late?: string }> => {
         const h = NB_HISTORY_HOOK.open ? await NB_HISTORY_HOOK.open(ref).catch(() => null) : null;
@@ -2028,7 +2030,7 @@ export class Workspace {
     const author = opts.author ?? null;
     for (const v of [version, pinnedVersion]) if (v && author) Object.assign(v, { author, step: "before" as const });
     // (the state before an agent's change is credited, as its bytes, to whoever wrote them: set in the transaction)
-    const byOld = async (tx: IDBTransaction, v: Version) => { if (author) v.by = await this.lastWriter(tx, e.path); return v; };
+    const byOld = async (tx: IDBTransaction, v: Version) => { if (author) v.by = await this.lastWriter(tx, e, v.sha256); return v; };
     const result = author && !same ? await this.versionOf({ ...e, fid }, b, sha256) : null;
     if (result) Object.assign(result, { author, step: "after" as const });
     let entry: Entry, collapsed: { ns: string; epoch: number } | null = null;
@@ -2059,7 +2061,10 @@ export class Workspace {
         // (an agent's write: the state before it not kept again when the file's latest version already holds it)
         // (any write: bytes already the latest version when it is an agent's change's result (its "after"), not kept again)
         const latest = version && !kept ? await this.latestVersion(tx, fid) : null;
-        if (version && !kept && !(latest?.sha256 === version.sha256 && (author || latest.step === "after"))) await this.putVersion(tx, await byOld(tx, version), old!);
+        // (…unless that version is past the age the pruning below drops: the bytes it holds kept again, so the state
+        // before this write isn't lost with it)
+        const young = !!latest && latest.t > t - this.limits.maxVersionAgeMs;
+        if (version && !kept && !(latest?.sha256 === version.sha256 && young && (author || latest.step === "after"))) await this.putVersion(tx, await byOld(tx, version), old!);
         if (result) await this.putVersion(tx, result, b);
         tx.objectStore("fileBytes").put(b, fid);
         if (oldMark) tx.objectStore("meta").put(oldMark, staleKey(where, e.ref!));
@@ -3325,17 +3330,22 @@ export class Workspace {
     const c = (await req(tx.objectStore("versions").index("byFile").openCursor(IDBKeyRange.bound([fid, -Infinity], [fid, Infinity]), "prev"))) as IDBCursorWithValue | null;
     return (c?.value as Version | undefined) ?? null;
   }
-  /** Who last wrote or made `p`, from the operation log in `tx` (with "ops"), its latest LAST_WRITER_SCAN operations
-   * read newest first; "unknown" when none of them is. */
-  private async lastWriter(tx: IDBTransaction, p: string): Promise<string> {
+  /** Who wrote the bytes `sha256` of the file `e` (by its identity, wherever it was then: a file renamed into this
+   * name keeps its own writers), from the operation log in `tx` (with "ops"), its latest LAST_WRITER_SCAN operations
+   * read newest first: the write or creation that left those bytes, else that file's latest; "unknown" when none. */
+  private async lastWriter(tx: IDBTransaction, e: Entry, sha256: string): Promise<string> {
     return new Promise((ok) => {
-      let n = 0;
+      let n = 0, latest: string | undefined;
       const r = tx.objectStore("ops").openCursor(null, "prev");
       r.onsuccess = () => {
         const c = r.result;
-        if (!c || ++n > LAST_WRITER_SCAN) return ok("unknown");
-        const o = c.value as Op & { by?: string };
-        if ((o.op === "write" || o.op === "create") && o.path === p && typeof o.by === "string") return ok(o.by);
+        if (!c || ++n > LAST_WRITER_SCAN) return ok(latest ?? "unknown");
+        const o = c.value as Op & { by?: string; fid?: string; ref?: string; sha256?: string };
+        const mine = e.fid ? o.fid === e.fid : e.ref ? o.ref === e.ref : false;
+        if (mine && (o.op === "write" || o.op === "create") && typeof o.by === "string") {
+          if (o.sha256 === sha256) return ok(o.by);
+          latest ??= o.by;
+        }
         c.continue();
       };
       r.onerror = () => ok("unknown");

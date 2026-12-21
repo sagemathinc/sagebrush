@@ -9,6 +9,8 @@
 //   6. the file tools: every write in this browser carries the author; without one nothing is written.
 //   7. a result's version missed (the write made, TimeTravel refusing it then): the person told on the turn; the lone
 //      "before" labelled as a change whose result has no version; the notebook's next open records it as the agent's.
+//   8. a change made again is kept each time (another agent's, or A to B to A to B); a notebook from before cell ids
+//      kept whole; a reused name's state before credited to its own file's writer; a state before past the age bound kept.
 // Refused writes (a stale revision, no TimeTravel, a plain view's author, a malformed one) keep nothing.
 //   CHROME=google-chrome bun web/workspace/test-agent-history.mjs
 import { spawn } from "node:child_process";
@@ -196,21 +198,20 @@ try {
     return [hb.metaOf(last.time), hb.docAt(last.time).cells[0].code, vs.length];
   })()`);
   check(bEdit[0] === null && bEdit[1] === "a = 5" && bEdit[2] === 5, "two tabs: the person's edit after the agent's is a version of its own, with no author: " + JSON.stringify(bEdit));
-  // (a history in tab B that may not have merged A's latest version yet: the state before another change, the same as
-  // that version, isn't kept again)
+  // (a history in tab B opened before A's next change, which it may not have merged yet: the state before another
+  // change, the same as A's result (the latest version stored), isn't kept again)
+  await B.ev(`(async () => { window.hs = await new T.NotebookHistory(new T.IdbPatchStore(hdb, await refOf("/n.ipynb"))).init(); return true; })()`);
+  await A.ev(`(async () => { const rd = await loc.read("/n.ipynb"); const doc = JSON.parse(dec.decode(rd.bytes)); return (await loc.writeIfUnchanged("/n.ipynb", enc.encode(JSON.stringify({ ...doc, cells: [{ ...doc.cells[0], code: "a = 6" }] })), rd.sha256, by)).ok; })()`);
   const stale = await B.ev(`(async () => {
-    const h = await new T.NotebookHistory(new T.IdbPatchStore(hdb, await refOf("/n.ipynb"))).init();
-    const n0 = h.versions().length;
-    const rd = await w.read("/n.ipynb");
-    const got = await h.keep(rd.content, { author, step: "before" });
-    await h.store.appending;
-    const n1 = (await versionsOf(await refOf("/n.ipynb"))).length;
-    h.close();
+    const ref = await refOf("/n.ipynb");
+    const n0 = (await versionsOf(ref)).length;
+    const got = await hs.keep((await w.read("/n.ipynb")).content, { author, step: "before" });
+    await hs.store.appending;
+    const n1 = (await versionsOf(ref)).length;
+    hs.close();
     return { got, n0, n1 };
   })()`);
-  await A.ev(`(async () => { const rd = await loc.read("/n.ipynb"); const doc = JSON.parse(dec.decode(rd.bytes)); return (await loc.writeIfUnchanged("/n.ipynb", enc.encode(JSON.stringify({ ...doc, cells: [{ ...doc.cells[0], code: "a = 6" }] })), rd.sha256, by)).ok; })()`);
-  const afterTwo = await A.ev(`versionsOf(nbRef).then((v) => v.slice(-2).map((x) => [x.meta?.step ?? null, x.cells[0]]))`);
-  check(stale.got === null && JSON.stringify(afterTwo) === JSON.stringify([[null, "a = 5"], ["after", "a = 6"]]), "two tabs: the state before a change, already a version (another tab's), isn't kept again: " + JSON.stringify({ stale, afterTwo }));
+  check(stale.got === null && stale.n1 === stale.n0, "two tabs: the state before a change, the same as the latest version stored (another tab's, not yet merged here), isn't kept again: " + JSON.stringify(stale));
   await B.ev(`hb.close(), true`);
 
   // ---- 4. old rows, and a pulled author that isn't one: read as before, shown with no attribution, never dropped
@@ -296,6 +297,27 @@ try {
   check(miss.told.length === 1 && miss.told[0].startsWith("⚠ The change to `browser:/m.ipynb` was made, but TimeTravel didn't keep a version of its result; the state before it is there."), "a missed result's version: the person is told on the agent's turn: " + JSON.stringify(miss.told));
   check(JSON.stringify(miss.steps) === JSON.stringify(["before"]) && /^before a change by “Qwen Test”, an agent in this browser, for Ada; TimeTravel has no version of its result/.test(miss.lone ?? ""), "a lone \"before\" (no result of its change kept): labelled so: " + JSON.stringify(miss));
   check(JSON.stringify(miss.after) === JSON.stringify(["before", "after"]) && miss.lines[0] === "before the change by “Qwen Test”, an agent in this browser, for Ada" && miss.lines[1] === "changed by “Qwen Test”, an agent in this browser, for Ada" && miss.noteGone, "the next open records the missed result as the agent's version, and the before is then whole: " + JSON.stringify(miss.lines));
+  // (the same with Windows line endings in another cell: the page reads them as "\n", and the result is still
+  // recognised as the agent's)
+  const crlf = await A.ev(`(async () => {
+    await w.create("/crlf.ipynb", { content: ${JSON.stringify(nbDoc(["x = 1", "y = 1\r\nz = 2"]))} });
+    const ref = await refOf("/crlf.ipynb");
+    const open = T.NB_HISTORY_HOOK.open;
+    T.NB_HISTORY_HOOK.open = async (id) => { const h = await open(id); return { ...h, keep: (doc, meta) => (meta.step === "after" ? Promise.reject(new Error("refused for the test")) : h.keep(doc, meta)) }; };
+    const rd = await loc.read("/crlf.ipynb");
+    const doc0 = JSON.parse(dec.decode(rd.bytes));
+    await loc.writeIfUnchanged("/crlf.ipynb", enc.encode(JSON.stringify({ ...doc0, cells: doc0.cells.map((c) => (c.code === "x = 1" ? { ...c, code: "x = 2" } : c)) })), rd.sha256, by);
+    T.NB_HISTORY_HOOK.open = open;
+    const stored = (await w.read("/crlf.ipynb")).content;
+    const shown = { ...stored, cells: stored.cells.map((c) => ({ ...c, code: c.code.replace(/\\r\\n?/g, "\\n") })) };
+    const h = await new T.NotebookHistory(new T.IdbPatchStore(hdb, ref)).init();
+    h.record(shown, h.docOfHead(), T.takeMissed(ref, h.versionKey(shown)) ?? undefined);
+    await h.store.appending;
+    const all = h.versions().map((v) => h.metaOf(v.time));
+    h.close();
+    return { crlfStored: stored.cells.some((c) => c.code.includes("\\r")), steps: all.map((m) => [m?.step ?? null, m?.author?.label ?? null]) };
+  })()`);
+  check(crlf.crlfStored && JSON.stringify(crlf.steps) === JSON.stringify([["before", "Qwen Test"], ["after", "Qwen Test"]]), "a missed result with Windows line endings elsewhere in the notebook: the next open still records it as the agent's: " + JSON.stringify(crlf));
   check(miss.otherKey, "a missed-result note for another state of the notebook isn't taken as the agent's, and is let go");
   const lines = await A.ev(`(() => {
     const a = author, b = { ...author, actor: "agent:other", label: "Other" };
@@ -308,6 +330,66 @@ try {
     ];
   })()`);
   check(/^before the change by “Qwen Test”/.test(lines[0]) && /has no version of its result/.test(lines[1]) && /^changed by “Qwen Test”/.test(lines[2]) && lines[3] === null, "a \"before\" is whole when its author's \"after\" follows (another's version between is fine); lone when that author's next is another \"before\": " + JSON.stringify(lines));
+
+  // ---- 8. a change made again is kept each time; a migrated notebook's cells kept whole; a file's writer by its
+  // identity; a plain file's state before not lost to the age bound
+  const again = await A.ev(`(async () => {
+    const r = {};
+    const other = T.authorOf({ ...author, actor: "agent:other", label: "Other" });
+    const edit = async (au, from, to) => { const rd = await loc.read("/again.ipynb"); const doc = JSON.parse(dec.decode(rd.bytes)); return (await loc.writeIfUnchanged("/again.ipynb", enc.encode(JSON.stringify({ ...doc, cells: [{ ...doc.cells[0], code: to }] })), rd.sha256, { author: au })).ok; };
+    await w.create("/again.ipynb", { content: ${JSON.stringify(nbDoc(["value = 1"]))} });
+    const ref = await refOf("/again.ipynb");
+    await edit(author, "value = 1", "value = 2");
+    // (the person puts it back, by a workspace write: no version of that)
+    const rd = await w.read("/again.ipynb");
+    await w.write("/again.ipynb", { ...rd.content, cells: [{ ...rd.content.cells[0], code: "value = 1" }] }, { base: rd.rev });
+    await edit(other, "value = 1", "value = 2");
+    r.repeat = (await versionsOf(ref)).map((v) => [v.meta?.step ?? null, v.meta?.author?.label ?? null, v.cells[0]]);
+    // (the same agent, A to B, back to A, to B again: each change kept)
+    await edit(author, "value = 2", "value = 1");
+    await edit(author, "value = 1", "value = 2");
+    r.aba = (await versionsOf(ref)).slice(4).map((v) => [v.meta?.step ?? null, v.cells[0]]);
+    // (a notebook from before cell ids: its record's cells have none)
+    await w.create("/mig.ipynb", { content: ${JSON.stringify(nbDoc(["one", "two", "three"]))} });
+    const mref = await refOf("/mig.ipynb");
+    const db = await new Promise((ok) => { const q = indexedDB.open("sagebrush"); q.onsuccess = () => ok(q.result); });
+    await new Promise((ok) => { const t = db.transaction("notebooks", "readwrite"), st = t.objectStore("notebooks"), g = st.get(mref); g.onsuccess = () => { const v = g.result; st.put({ ...v, cells: v.cells.map(({ id, ...c }) => c) }); }; t.oncomplete = ok; });
+    db.close();
+    const mr = await loc.read("/mig.ipynb");
+    const mdoc = JSON.parse(dec.decode(mr.bytes));
+    r.migIds = mdoc.cells.some((c) => c.id);
+    await loc.writeIfUnchanged("/mig.ipynb", enc.encode(JSON.stringify({ ...mdoc, cells: mdoc.cells.map((c) => (c.code === "two" ? { ...c, code: "second" } : c)) })), mr.sha256, by);
+    r.mig = (await versionsOf(mref)).map((v) => v.cells.join(","));
+    // (a name reused: an agent's file moved aside, a person's draft renamed into its name, then an agent edit)
+    await loc.create("/reuse.txt", enc.encode("agent's"), by);
+    await w.rename("/reuse.txt", "/aside.txt");
+    await w.create("/draft.txt", { content: enc.encode("person's draft") });
+    await w.rename("/draft.txt", "/reuse.txt");
+    const rr = await loc.read("/reuse.txt");
+    await loc.writeIfUnchanged("/reuse.txt", enc.encode("edited"), rr.sha256, by);
+    r.reuse = (await w.history("/reuse.txt")).map((v) => [v.step ?? null, v.by]);
+    return r;
+  })()`);
+  check(JSON.stringify(again.repeat) === JSON.stringify([["before", "Qwen Test", "value = 1"], ["after", "Qwen Test", "value = 2"], ["before", "Other", "value = 1"], ["after", "Other", "value = 2"]]), "a change made again (another agent, after the person put it back): kept again, before and after, its own author: " + JSON.stringify(again.repeat));
+  check(JSON.stringify(again.aba) === JSON.stringify([["after", "value = 1"], ["after", "value = 2"]]), "the same agent, B back to A then to B again: each change kept (its before the immediately preceding version): " + JSON.stringify(again.aba));
+  check(!again.migIds && JSON.stringify(again.mig) === JSON.stringify(["one,two,three", "one,second,three"]), "a notebook from before cell ids: TimeTravel keeps every cell, before and after: " + JSON.stringify(again.mig));
+  check(JSON.stringify(again.reuse) === JSON.stringify([["before", "person"], ["after", "agent:qwen-test"]]), "a reused name: the state before is credited to the file's own writer (the person), not the name's earlier file's: " + JSON.stringify(again.reuse));
+  const aged = await A.ev(`(async () => {
+    let clock = Date.now();
+    const cw = await T.Workspace.open({ name: "s6-aged-" + Math.random().toString(36).slice(2), mainName: "s6-aged-main", now: () => clock });
+    const cl = T.browserLocation(cw);
+    await cw.create("/r.txt", { content: enc.encode("a") });
+    let rd = await cl.read("/r.txt");
+    await cl.writeIfUnchanged("/r.txt", enc.encode("b"), rd.sha256, by);
+    clock += 31 * 864e5;
+    rd = await cl.read("/r.txt");
+    await cl.writeIfUnchanged("/r.txt", enc.encode("c"), rd.sha256, by);
+    const vs = await cw.history("/r.txt");
+    const bytes = await Promise.all(vs.map((v, i) => cw.version("/r.txt", i).then((b) => dec.decode(b))));
+    cw.close?.();
+    return bytes;
+  })()`);
+  check(JSON.stringify(aged) === JSON.stringify(["b", "c"]), "a plain file: the state before kept again when the version holding it is past the age bound, so it isn't lost: " + JSON.stringify(aged));
 
   // ---- 6. the file tools: every write in this browser carries the author; without one, nothing is written
   const tools = await A.ev(`(async () => {
