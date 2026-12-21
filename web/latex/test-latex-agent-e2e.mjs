@@ -175,10 +175,13 @@ try {
   const seen = await ev(`(() => { const it = document.querySelector(".sb-cm-list .sb-cm-item"); return { text: it?.textContent ?? "", agent: !!it?.querySelector(".sb-cm-agent") }; })()`);
   ok(seen.agent && seen.text.includes("doubled by my edit"), "with the agent's reply, labelled agent", seen);
 
-  // Revoke: the tools get nothing
-  ok(await go(`?tex=${encodeURIComponent(fid)}&latex=1`), "the page again");
-  const st = await drive({ op: "status" });
-  ok(st.ok?.paired === false || st.ok?.granted === false, "a grant 'until the page closes' ended with the page", st);
+  // The page leaves: a grant "until the page closes" ends with it, and the tools get nothing. (A RETURN to this same page
+  //  in this tab, a reload or a navigation back, is restored silently for at most RETURN_MS (agent-pair.ts, ruled Nov 20
+  //  and 22 2026, #1356), so the page leaves for somewhere it can't come back from: about:blank.)
+  await send("Page.navigate", { url: "about:blank" });
+  let st = await drive({ op: "status" });
+  for (const t0 = Date.now(); !(st.ok?.paired === false || st.ok?.granted === false) && Date.now() - t0 < 20000; ) { await sleep(200); st = await drive({ op: "status" }); }
+  ok(st.ok?.paired === false || st.ok?.granted === false, "a grant 'until the page closes' ended when the page left", st);
   const after = await tool("latex_comments_list", { path: "/papers/paper.tex" });
   ok(after.is_error && /not_connected|closed|revoked/.test(after.structured.error.code + " " + after.structured.error.message), "after it, the tools get nothing", after.structured);
 } catch (e) {
