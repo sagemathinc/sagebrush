@@ -28,6 +28,11 @@
   "class": "none",
   "owner": "finite fields + configuration"
  },
+ "lib/_sage_ffsub.py :: coordinates :: def coordinates(x, F, budget, refuse, img=None): #0": {
+  "class": "none",
+  "owner": "finite fields + configuration",
+  "reason": "An optional generator image selects the basis under the existing coordinates work allowance."
+ },
  "lib/_sage_ffsub.py :: cover :: if p ** L > EMBED_MAX: #0": {
   "class": "3",
   "owner": "finite fields",

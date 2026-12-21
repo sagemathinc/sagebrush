@@ -82,6 +82,68 @@ true
 `);
 });
 
+const towerFields = `P<x> := PolynomialRing(GF(3)); F<w> := ext<GF(3) | x^2 + 1>; K<z> := GF(9);
+E<a> := ext<F | 2>;
+`;
+
+test("tower elements use the chosen base in one session (Magma 2.18-5)", () => {
+  assert.equal(run(towerFields + `IsSubfield(K, E);
+z in E;
+E!z;
+a + z;
+w in E;
+E!w;
+a + w;
+`), `false
+
+>> z in E;
+     ^
+Runtime error in 'in': Arguments have no covering structure
+
+
+>> E!z;
+    ^
+Runtime error in '!': No embedding known into LHS field
+LHS: FldFin
+RHS: FldFinElt
+
+>> a + z;
+     ^
+Runtime error in '+': Arguments are not compatible
+Argument types given: FldFinElt, FldFinElt
+
+true
+w
+a + w
+`);
+});
+
+test("tower compatibility is symmetric and checked before promotion or sequence construction", () => {
+  const ops = ["+", "-", "*", "/", "eq", "ne"];
+  for (const [field, gen, other] of [["E", "a", "z"], ["E2", "b", "w"]]) {
+    const out = run(towerFields + `E2<b> := ext<K | 2>;
+${other} in ${field};
+${field}!${other};
+${ops.map(op => `${gen} ${op} ${other}; ${other} ${op} ${gen};`).join("\n")}
+[${gen},${other}]; [${other},${gen}]; [${gen}] cat [${other}];
+`).replace(/\s+/g, " ");
+    assert.match(out, /Runtime error in 'in': Arguments have no covering structure/);
+    assert.match(out, /Runtime error in '!': No embedding known into LHS field LHS: FldFin RHS: FldFinElt/);
+    assert.deepEqual([...out.matchAll(/Runtime error in '([^']+)': Arguments are not compatible Argument types given: FldFinElt, FldFinElt/g)]
+      .map(m => m[1]), ops.flatMap(op => [op, op]), out);
+    assert.equal(out.match(/No valid universe containing all elements/g)?.length, 2, out);
+    assert.match(out, /Runtime error in 'cat': Incompatible sequences/);
+  }
+});
+
+test("the explicit root embeds consistently through successive tower steps", () => {
+  assert.equal(run(towerFields + `T<t> := ext<E | 2>; u := E!w;
+<Parent(u) eq E, u^2 eq 2, F!u eq w, a in F, (a+w)-a eq w>;
+<T!u eq T!w, T!a + w eq T!(a+w), Universe([a,w]) eq E, [E|w] eq [u]>;
+E2<b> := ext<K | 2>; <z in E2, E2!z eq z, (b+z)-b eq z>;
+`), "<true, true, true, false, true>\n<true, true, true, true>\n<true, true, true>\n");
+});
+
 test("nested extensions keep their ancestors through identity extensions and element parents", () => {
   assert.equal(run(`P<x> := PolynomialRing(GF(3)); F<w> := ext<GF(3) | x^2 + 1>; K<z> := GF(9);
 E := ext<F | 2>; T := ext<E | 2>; H := ext<F | 1>;
@@ -151,8 +213,8 @@ test("the defining polynomial check is admitted by ff.work before construction",
 });
 
 test("finite field presentations, spaces and comparisons in one session (Magma 2.18-5)", () => {
-  // Keep the explicit refusals for the first generator choice, the two
-  // embedding images and the square matrix coercion. Pin all other lines,
+  // Keep the explicit refusals for the first generator choice and the
+  // square matrix coercion. Pin the embedding images and other lines,
   // including the operator positions when two comparisons share a line.
   assert.equal(run(`P<x> := PolynomialRing(GF(3)); L<u> := ext<GF(3)|x^2+2*x+2>;
 PrimitiveElement(L);
@@ -196,16 +258,8 @@ Runtime error in 'eq': Bad argument types
 Argument types given: AlgMat[FldFin], ModMatFld
 
 <0, 1, Matrix with 1 row and 0 columns, [], true>
-
->> e(w);
-   ^
-Runtime error in '!': coercion between these field presentations is not\x20
-supported yet
-
->> e(F!1);
-   ^
-Runtime error in '!': coercion between these field presentations is not\x20
-supported yet
+w
+1
 true
 
 >> M!A;

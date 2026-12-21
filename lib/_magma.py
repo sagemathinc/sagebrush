@@ -1357,7 +1357,7 @@ def _ff_into(U, x, budget=None, where="'!'"):
         if x.parent() is U.K:
             return x
         Kx = _ffwrap(x.parent())
-        if Kx.p != U.p or _ff_clash(Kx, U):
+        if Kx.p != U.p or _ff_unrelated(Kx, U):
             return None
         if Kx.n == 1:
             return U.K(int(x))
@@ -1385,12 +1385,22 @@ def _ff_into_cost(U, x, seen, where, hits=None):
     here for fields past F1's bounds, as _ff_into would be."""
     if not _is_ff(x) or x.parent() is U.K:
         return 0
-    return _ffsub.into_cost(U.K, x, seen, hits, _ff_refuse("coercion", _ffwrap(x.parent()), U, where))
+    W = _ffwrap(x.parent())
+    if W.explicit or U.explicit:
+        return _ff_into_cost_n(U, W, 1, seen, hits, where)
+    return _ffsub.into_cost(U.K, x, seen, hits, _ff_refuse("coercion", W, U, where))
 
 
 def _ff_into_cost_n(U, W, k, seen, hits, where):
     """An upper bound on the cops of _ff_into(U, x) for k elements x of the
     field W (_ffsub.into_cost_n), for admission from counts alone."""
+    if _ff_unrelated(W, U):
+        return 0  # _ff_into rejects these before doing any work
+    if W is not U and W.p == U.p and min(W.n, U.n) > 1:
+        if W.explicit:
+            return k * W.n * (_ffsub.m(U.K) + U.n)
+        if U.explicit:
+            return k * _ffsub.coordinates_cost(W.K, U.K)
     return _ffsub.into_cost_n(U.K, W.K, k, seen, hits, _ff_refuse("coercion", W, U, where))
 
 
@@ -4181,7 +4191,7 @@ def _ff_check(op, a, b, pos):
         Ky = _ffwrap(y.parent())
         if x.parent() is y.parent() or (Kx.p == Ky.p and 1 in (Kx.n, Ky.n)):
             return True
-        if Kx.p != Ky.p or _ff_clash(Kx, Ky):
+        if Kx.p != Ky.p or _ff_unrelated(Kx, Ky):
             raise _incompatible("C", o, a, b, pos)
         # (Magma computes in the smallest field containing both: admitted
         # here, made before the operation goes ahead)
@@ -5065,11 +5075,33 @@ def _ff_clash(F, K):
     return F is not K and F.q == K.q and (F.tower_base is not None or K.tower_base is not None)
 
 
+def _ff_ancestor(F, K):
+    """In an explicit tower every proper step decreases the degree."""
+    while K.n > F.n and K.tower_base is not None:
+        K = K.tower_base
+    return F is K
+
+
+def _ff_unrelated(F, K):
+    """A non-prime field can meet an explicit tower only along its own chain."""
+    if F.tower_base is None and K.tower_base is None:
+        return False
+    if F.n > K.n:
+        F, K = K, F
+    return F.n > 1 and F.p == K.p and not _ff_ancestor(F, K)
+
+
 def _ff_conflict(fields):
-    by_order = {}
+    # Keep the largest parent per characteristic. Every other non-prime
+    # parent must be on its chain if any presentation is explicit.
+    largest = {}
     for F in fields:
-        K = by_order.setdefault(F.q, F)
-        if _ff_clash(K, F):
+        K = largest.get(F.p)
+        if K is None or K.n < F.n:
+            largest[F.p] = F
+    for F in fields:
+        K = largest[F.p]
+        if _ff_unrelated(F, K):
             return K, F
     return None
 
@@ -5198,7 +5230,7 @@ def _order(a, b, op, pos):
     orders Magma has on polynomials and matrices are not modelled: refused."""
     if any(isinstance(x, (_MFFPoly, _MFFPolyRing, _MCoeffPoly, _MCoeffPolyRing) + _FFLINALL) for x in (a, b)):
         raise MagmaError("ordering of polynomials and matrices is not supported yet", "'%s'" % op, True, pos)
-    if _is_ff(a) and _is_ff(b) and _ff_clash(_ffwrap(a.parent()), _ffwrap(b.parent())):
+    if _is_ff(a) and _is_ff(b) and _ff_unrelated(_ffwrap(a.parent()), _ffwrap(b.parent())):
         raise _incompatible("C", op, a, b, pos)
     if isinstance(a, _MResElt):
         return a._magma_cmp(b, op)
@@ -5692,6 +5724,8 @@ def _ff_norm(xs, what, where, pos, message):
         clash = _ff_conflict(Ws)
         if clash:
             F, K = clash
+            if F.n != K.n:
+                raise MagmaError(message, where, True, pos)
             if where == "{ ... }":
                 for i, x in enumerate(xs, 1):
                     if _is_ff(x) and x.parent() is K.K:
@@ -5701,7 +5735,14 @@ def _ff_norm(xs, what, where, pos, message):
     plans, total = {}, 0
     for sl, Ws in todo.items():
         refuse = _ff_refuse(what, Ws[0], Ws[1] if len(Ws) > 1 else Ws[0], where, pos)
-        L, cost, hits = _ffsub.reserve({k: c for (t, k), c in counts.items() if t == sl}, [W.K for W in Ws], refuse)
+        # Only the bottom explicit root needs a non-Conway image. Reserve
+        # the other embeddings (including the prime field) as usual.
+        U = max(Ws, key=lambda W: W.n)
+        Ks = [W.K for W in Ws if W is U or not W.explicit]
+        L, cost, hits = _ffsub.reserve({k: c for (t, k), c in counts.items() if t == sl}, Ks, refuse)
+        for W in Ws:
+            if W.explicit and W is not U:
+                cost += _ff_into_cost_n(U, W, counts.get((sl, id(W.K)), 0), set(), hits, where)
         plans[sl] = (L, cost, hits, refuse, Ws)
         total += cost
     _ffsub.charge(budget, total, next(iter(plans.values()))[3])
@@ -9735,6 +9776,24 @@ def _ffp_engine(f, cap, *lens):
     return isinstance(B, _sff.IntegerModRing_) and bool(_sff._engine_prime(B)) and max(lens) <= cap
 
 
+def _ff_poly_terms(c, v):
+    terms = []
+    for i in range(len(c) - 1, -1, -1):
+        if not c[i]:
+            continue
+        s = _ff_str(c[i])
+        mon = v if i == 1 else "%s^%d" % (v, i)
+        if i == 0:
+            terms.append(s)
+        elif s == "1":
+            terms.append(mon)
+        else:
+            # (a coefficient that is a sum, in a large extension field:
+            # in parentheses, as Magma prints it)
+            terms.append(("(%s)" % s if " + " in s else s) + "*" + mon)
+    return " + ".join(terms)
+
+
 class _MFFPoly:
     """An element of PolynomialRing(GF(q)): Magma's printing and rules over
     a polynomial of lib/_sage_ff.py (_ffpoly_check decides what meets it)."""
@@ -9757,22 +9816,7 @@ class _MFFPoly:
         c = self.p._c
         if not c:
             return "0"
-        F, v = self.R.F, self.R._var()
-        terms = []
-        for i in range(len(c) - 1, -1, -1):
-            if not c[i]:
-                continue
-            s = _ff_str(c[i])
-            mon = v if i == 1 else "%s^%d" % (v, i)
-            if i == 0:
-                terms.append(s)
-            elif s == "1":
-                terms.append(mon)
-            else:
-                # (a coefficient that is a sum, in a large extension field:
-                # in parentheses, as Magma prints it)
-                terms.append(("(%s)" % s if " + " in s else s) + "*" + mon)
-        return " + ".join(terms)
+        return _ff_poly_terms(c, self.R._var())
 
     def __neg__(self):
         return _MFFPoly(self.R, -self.p)
@@ -11470,12 +11514,8 @@ def _ff_is_subfield(F, K, name):
         return True
     # Only Conway fields have implicit subfields of every dividing degree.
     # In an explicit tower each proper step strictly decreases the degree.
-    if K.tower_base is not None:
-        while K.n > F.n and K.tower_base is not None:
-            K = K.tower_base
-        return F is K
-    if F.tower_base is not None:
-        return False
+    if K.tower_base is not None or F.tower_base is not None:
+        return _ff_ancestor(F, K)
     if not (_ffsub.conway_ok(F.K) and _ffsub.conway_ok(K.K)):
         raise _fferr("%s between these field presentations is not supported yet" % name, name)
     return True
@@ -12256,6 +12296,9 @@ class _MFinField:
         self.explicit = tower_base is not None and tower_base.n == 1
         self.q, self.p, self.n = int(K.order()), int(K.characteristic()), int(K.degree())
         self.name = None  # the generator's name, once assigned
+        self.tower_image = None
+        if tower_base is not None and not self.explicit and self.q <= _ffsub.EMBED_MAX:
+            self.tower_image = _ff_tower_image(tower_base, K)
 
     def __repr__(self):
         return "Finite field of size %d" % self.p if self.n == 1 else "Finite field of size %d^%d" % (self.p, self.n)
@@ -12305,9 +12348,9 @@ class _MFinField:
             Kx = _ffwrap(x.parent())
             if x.parent() is self.K:
                 return True
-            if Kx.p != self.p:
-                raise MagmaError("Arguments have no covering structure", "'in'")
             _check_ff_presentation(Kx, self, "in")
+            if Kx.p != self.p or _ff_unrelated(Kx, self):
+                raise MagmaError("Arguments have no covering structure", "'in'")
             if Kx.n == 1 or self.n % Kx.n == 0:
                 return True  # (x's field lies in F)
             if self.n == 1:
@@ -12410,19 +12453,54 @@ def _ff_desc(W):
     return "GF(%d)" % W.p if W.n == 1 else "GF(%d^%d)" % (W.p, W.n)
 
 
+def _ff_tower_image(F, K):
+    """Fix the explicit root once, then transport that same choice to every
+    higher step. Never put a presentation-specific root in the Conway cache."""
+    if not F.explicit:
+        if F.tower_image is None:
+            return None
+        cost = _ffsub.up_cost(F.K, F.p, int(K.degree()), set())
+        if cost > _ffsub.WORK:
+            return None
+        return _ffsub.up(F.tower_image, K, [cost], ValueError)
+    P = F.tower_base.K
+    cost, _ = _ffsub.split_cost(P, int(K.degree()), [(F.n, 1)], False)
+    if cost > _ffsub.WORK:
+        return None
+    factors = [([P(c) for c in F.K._f], 1)]
+    return _ffsub.split_roots(factors, P, K, [cost], ValueError, False)[0][0]
+
+
 def _ff_cover(Ws, refuse):
-    return _ffsub.cover([W.K for W in Ws], refuse)
+    # _ff_check has already established that any explicit root is an ancestor.
+    return _ffsub.cover([W.K for W in Ws if not W.explicit], refuse)
 
 
 def _ff_up(x, U, budget, refuse):
+    if x.parent() is not U.K and _ffwrap(x.parent()).explicit:
+        if U.tower_image is None:
+            raise refuse()
+        return _ffsub.apply(x, U.K, U.tower_image, budget, refuse)
     return _ffsub.up(x, U.K, budget, refuse)
 
 
 def _ff_down(x, S, budget, refuse):
+    if S.explicit:
+        c = _ff_tower_coordinates(x, S, budget, refuse)
+        return None if any(c[1:]) else c[0]
     return _ffsub.down(x, S.K, budget, refuse)
 
 
+def _ff_tower_coordinates(x, S, budget, refuse):
+    img = _ffwrap(x.parent()).tower_image if S.explicit else None
+    if S.explicit and img is None:
+        raise refuse()
+    return _ffsub.coordinates(x, S.K, budget, refuse, img)
+
+
 def _ff_in_sub(x, S, budget, refuse):
+    if S.explicit:
+        return _ff_down(x, S, budget, refuse) is not None
     return _ffsub.in_sub(x, S.K, budget, refuse)
 
 
@@ -12435,6 +12513,10 @@ def _ff_promote(xs, what, where, pos=None):
     clash = _ff_conflict(Ws)
     if clash:
         raise _ff_refuse(what, clash[0], clash[1], where, pos)()
+    U = max(Ws, key=lambda W: W.n)
+    if U.tower_base is not None and any(W.explicit and W is not U for W in Ws):
+        paid = _ff_collection_budget(U, xs, where)
+        return [_ff_into(U, x, paid, where) if _is_ff(x) else x for x in xs], U
     out, U = _ffsub.promote(xs, refuse)
     return out, _ffwrap(U)
 
@@ -12537,6 +12619,11 @@ def _ff_str(x):
         return str(c[0])
     F._require_basis("'Sprint'")
     name = F._gen_name()
+    if F.tower_base is not None and not F.explicit:
+        if x == F.K.gen():
+            return name
+        c = _ff_tower_coordinates(x, F.tower_base, [_ffsub.WORK], _ff_work("Sprint", x))
+        return _ff_poly_terms(c, name)
     if F.q <= _FF_POWERS_MAX and not F.explicit:
         k = int(x.log(F.K.gen()))
         return name if k == 1 else "%s^%d" % (name, k)

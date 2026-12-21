@@ -799,7 +799,7 @@ def _solve_mod_p(cols, x, p):
     return [a[i][n] for i in range(n)]
 
 
-def coordinates(x, F, budget, refuse):
+def coordinates(x, F, budget, refuse, img=None):
     """The coordinates [c_0, ..., c_{r-1}] (elements of F) of x, an element
     of K, in the basis 1, g, ..., g^(r-1) of K over its subfield F, g =
     K.gen(), r = deg K / deg F: x = sum c_i g^i (Sage's RingExtension
@@ -820,11 +820,13 @@ def coordinates(x, F, budget, refuse):
     if mm == 1:
         v = [int(c) for c in x.list()] if n > 1 else [int(x)]
         return [F(c) for c in v + [0] * (n - len(v))]
-    if not descendable(K, F):
+    # A tower with an explicit base supplies the actual root of its
+    # defining polynomial instead of using the degree-only Conway image.
+    if img is None and not descendable(K, F):
         raise refuse()
     charge(budget, coordinates_cost(K, F), refuse)
     r = n // mm
-    f, g = image(F, K), K.gen()
+    f, g = image(F, K) if img is None else img, K.gen()
     pad = lambda y: [int(c) for c in y.list()] + [0] * (n - len(y.list()))
     cols, gi = [], K.one()
     for i in range(r):
