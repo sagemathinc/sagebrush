@@ -8,7 +8,6 @@ import { join } from "node:path";
 import { ACCOUNTS, accountChoice } from "../src/agents/accounts.ts";
 import { startHost } from "../src/main.ts";
 import { ERR } from "../src/protocol.ts";
-import { RELEASE_PUBLIC_KEY } from "../src/release/key.ts";
 import { writeState } from "../src/state-file.ts";
 import { newDevice, pairedClient } from "./client.mjs";
 import { check, spawnTracked, tempHome, until } from "./kit.mjs";
@@ -43,7 +42,7 @@ process.env.STUB_LOG = join(home, "stub.log");
 
 // ================= the host, in this process
 {
-  const H = startHost({ dir: join(home, "state"), name: "test host", work: join(home, "work"), port: 0, origins: [], site: "https://sagebrush.space/", given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, release: { version: "0.1.0-dev", publicKey: RELEASE_PUBLIC_KEY, service: false }, log: () => {} });
+  const H = startHost({ dir: join(home, "state"), name: "test host", work: join(home, "work"), port: 0, origins: [], site: "https://sagebrush.space/", given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, release: { version: "0.1.0-dev", keys: { active: "", recovery: "" }, channel: "dev", service: false }, log: () => {} });
   const p = H.pairingLink();
   const u = new URL(p.link);
   ok(u.origin === "https://sagebrush.space" && u.pathname === "/agents/" && u.search === "" && new URLSearchParams(u.hash.slice(1)).get("pair") === p.code && new URLSearchParams(u.hash.slice(1)).get("host") === H.transport.keys.id, "the pairing link: the page, with the pairing in the fragment only (never the query)", p.link);

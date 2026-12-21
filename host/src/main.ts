@@ -26,7 +26,7 @@ import { startToolEndpoint } from "./tools/endpoint.ts";
 import { ToolTable } from "./tools/table.ts";
 import { startTransport } from "./transport.ts";
 import { startAdmin, type Admin } from "./release/admin.ts";
-import { releaseKey } from "./release/key.ts";
+import { builtInChannel, builtInKeys, type Channel } from "./release/key.ts";
 import { readConfig, relayTokenFile } from "./release/service.ts";
 import { RESTART_CODE, Updater, markHealthy, readNote, startupCheck } from "./release/upgrade.ts";
 import { VERSION } from "./release/version.ts";
@@ -53,7 +53,7 @@ export type HostOptions = {
   /** the MCP server's program (default: this runtime running tools/server.ts) */
   server?: ServerCommand;
   /** upgrades (release/): the admin endpoint, and the updater when there's an update URL */
-  release?: { version: string; updateUrl?: string; publicKey: string; service?: boolean; exit?: (code: number) => void; checkAfterMs?: number };
+  release?: { version: string; updateUrl?: string; keys: { active: string; recovery: string }; channel: Channel; service?: boolean; exit?: (code: number) => void; checkAfterMs?: number };
   log?: (s: string) => void;
 };
 
@@ -93,7 +93,7 @@ export function startHost(o: HostOptions) {
   let updater: Updater | null = null, admin: Admin | null = null;
   if (o.release) {
     const r = o.release;
-    if (r.updateUrl) updater = new Updater({ dir: o.dir, version: r.version, url: () => r.updateUrl, publicKey: r.publicKey, log, failed: () => { const n = readNote(o.dir); return n?.kind === "rolled-back" ? n.to : undefined; }, onStatus: () => transport?.notify("host.status", admin?.status()) });
+    if (r.updateUrl) updater = new Updater({ dir: o.dir, version: r.version, url: () => r.updateUrl, keys: r.keys, channel: r.channel, log, failed: () => { const n = readNote(o.dir); return n?.kind === "rolled-back" ? n.to : undefined; }, onStatus: () => transport?.notify("host.status", admin?.status()) });
     admin = startAdmin({ dir: o.dir, version: r.version, chats, updater, service: r.service, exit: r.exit, log, onStatus: (s) => transport?.notify("host.status", s), beforeRestart: () => { transport?.stop(); chats?.stopAll(); endpoint.stop(); } });
     verbs.register({ name: "host.status", params: () => ({}), handler: () => admin!.status() });
     verbs.register({
@@ -155,7 +155,7 @@ export function runHost(argv: string[]) {
     relay: v.relay ? { url: v.relay, ...(token ? { token } : {}) } : undefined,
     site: v.site ?? DEFAULT_ORIGINS[0],
     given: { ...(process.env.SB_CLAUDE ? { claude: process.env.SB_CLAUDE } : {}), ...(process.env.SB_CODEX ? { codex: process.env.SB_CODEX } : {}) },
-    release: { version: VERSION, updateUrl, publicKey: releaseKey(), service },
+    release: { version: VERSION, updateUrl, keys: builtInKeys(), channel: builtInChannel(), service },
   });
   const p = host.pairingLink();
   console.log(`Sagebrush agent host ${VERSION} "${host.transport.keys.id}" is running${host.transport.loopbackPort ? ` (loopback port ${host.transport.loopbackPort})` : ""}.`);

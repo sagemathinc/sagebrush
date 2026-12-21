@@ -1,5 +1,6 @@
-// Upgrades (host/src/release/upgrade.ts, admin.ts): the signed manifest and what's refused, the install layout and its
-// atomic switches, a pending upgrade's health and its rollback, draining, verified downloads, the updater, and the
+// Upgrades (host/src/release/upgrade.ts, admin.ts): the release keys (the active key, the recovery key's statements:
+// a rollover, a revocation, a replayed older statement), the signed manifest and what's refused (another key, another
+// channel, expired, a downgrade), the install layout and its atomic switches, a pending upgrade's health and its rollback, draining, verified downloads, the updater, and the
 // admin endpoint's upgrade (only under a service; it drains, switches, records the pending upgrade and exits 75).
 //   bun host/test/test-upgrade.mjs
 // ci: checks.1 order=66 runner=bun
@@ -7,9 +8,9 @@ import { generateKeyPairSync, createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, readlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { startAdmin } from "../src/release/admin.ts";
-import { RELEASE_PUBLIC_KEY, releaseKey } from "../src/release/key.ts";
+import { PRODUCTION, PROTOTYPE_KEY, builtInChannel, builtInKeys } from "../src/release/key.ts";
 import {
-  Drain, FORMAT, MAX_ATTEMPTS, RESTART_CODE, Updater, compareVersions, downloadVerified, exeOf, installedVersions, isInstalled, layout,
+  Drain, FORMAT, KEYS_FORMAT, MAX_ATTEMPTS, acceptStatement, acceptedKeys, savedStatement, verifyKeyStatement, RESTART_CODE, Updater, compareVersions, downloadVerified, exeOf, installedVersions, isInstalled, layout,
   linkVersion, markHealthy, platformKey, readNote, readPending, signManifest, startupCheck, switchTo, verifyManifest, writePending,
 } from "../src/release/upgrade.ts";
 import { check, tempHome, until } from "./kit.mjs";
@@ -19,9 +20,12 @@ const keys = () => {
   const { privateKey, publicKey } = generateKeyPairSync("ed25519");
   return { privateKey, raw: Buffer.from(publicKey.export({ format: "jwk" }).x, "base64url").toString("base64") };
 };
-const K = keys(), OTHER = keys();
+const K = keys(), OTHER = keys(), R = keys(), K2 = keys();
 const sha = (b) => createHash("sha256").update(b).digest("hex");
-const manifest = (version, files, extra = {}) => Buffer.from(JSON.stringify({ format: FORMAT, version, created: "2026-12-21T00:00:00Z", files, ...extra }, null, 1) + "\n");
+const iso = (ms) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, "Z");
+const NOW = Date.now();
+const manifest = (version, files, extra = {}) => Buffer.from(JSON.stringify({ format: FORMAT, channel: "dev", version, created: iso(NOW - 86_400_000), valid_until: iso(NOW + 30 * 86_400_000), files, ...extra }, null, 1) + "\n");
+const DEV = { channel: "dev" };
 const signed = (bytes, k = K) => signManifest(bytes, k.privateKey);
 const entry = (name, bytes) => ({ name, sha256: sha(bytes), size: bytes.length });
 
@@ -30,25 +34,27 @@ ok(compareVersions("0.1.2", "0.1.10") < 0 && compareVersions("1.0.0", "0.9.9") >
 ok(compareVersions("0.1.0-dev", "0.1.0") < 0 && compareVersions("0.1.1", "0.1.0-dev") > 0, "a pre-release is older than its release");
 ok(Number.isNaN(compareVersions("0.1", "0.1.0")) && Number.isNaN(compareVersions("v0.1.0", "0.1.0")), "something that isn't a version compares as NaN");
 ok(platformKey("linux", "x64") === "linux-x64" && platformKey("win32", "x64") === "windows-x64" && platformKey("darwin", "arm64") === "darwin-arm64", "platform keys");
-ok(/^[A-Za-z0-9+/]{43}=$/.test(RELEASE_PUBLIC_KEY) && releaseKey() === RELEASE_PUBLIC_KEY, "the built-in release key is a raw Ed25519 key, and a source run uses it");
+const bk = builtInKeys();
+ok(bk.active === PRODUCTION.active && bk.recovery === PRODUCTION.recovery && builtInChannel() === "dev", "a source run has the production keys (unset for now) and the dev channel");
+ok(bk.active !== PROTOTYPE_KEY && bk.recovery !== PROTOTYPE_KEY, "the prototype's key is never a built-in key");
 const installSh = readFileSync(new URL("../install.sh", import.meta.url), "utf8");
-ok(installSh.includes(`RELEASE_KEY=${RELEASE_PUBLIC_KEY}\n`), "install.sh checks against the same release key the host has");
+ok(installSh.includes('\nACTIVE_KEY=""\n') && installSh.includes('\nRECOVERY_KEY=""\n') && !installSh.includes(PROTOTYPE_KEY), "the repository's install.sh has no keys (a release fills in the production ones)");
 
 // ---- the manifest
 const exe = Buffer.from("#!/bin/sh\necho new\n");
 const files = { [platformKey()]: entry(`sagebrush-host-${platformKey()}`, exe) };
 const m2 = manifest("0.1.2", files);
-let v = verifyManifest(m2, signed(m2), K.raw, "0.1.1");
+let v = verifyManifest(m2, signed(m2), K.raw, "0.1.1", DEV);
 ok(v.ok && v.manifest.version === "0.1.2" && v.manifest.files[platformKey()].sha256 === sha(exe), "a signed, newer manifest is accepted", v);
-ok(!verifyManifest(m2, signed(m2, OTHER), K.raw, "0.1.1").ok, "signed by another key: refused");
+ok(!verifyManifest(m2, signed(m2, OTHER), K.raw, "0.1.1", DEV).ok, "signed by another key: refused");
 const tampered = Buffer.from(m2.toString().replace("0.1.2", "0.1.9"));
-ok(/signature/.test(verifyManifest(tampered, signed(m2), K.raw, "0.1.1").why), "a manifest changed after signing: refused");
-ok(!verifyManifest(m2, "not base64!", K.raw, "0.1.1").ok && !verifyManifest(m2, Buffer.alloc(32).toString("base64"), K.raw, "0.1.1").ok, "a signature that isn't 64 bytes of base64: refused");
-v = verifyManifest(m2, signed(m2), K.raw, "0.1.2");
+ok(/signature/.test(verifyManifest(tampered, signed(m2), K.raw, "0.1.1", DEV).why), "a manifest changed after signing: refused");
+ok(!verifyManifest(m2, "not base64!", K.raw, "0.1.1", DEV).ok && !verifyManifest(m2, Buffer.alloc(32).toString("base64"), K.raw, "0.1.1", DEV).ok, "a signature that isn't 64 bytes of base64: refused");
+v = verifyManifest(m2, signed(m2), K.raw, "0.1.2", DEV);
 ok(!v.ok && v.upToDate && /running/.test(v.why), "the version running: up to date, not an upgrade", v);
-v = verifyManifest(m2, signed(m2), K.raw, "0.1.5");
+v = verifyManifest(m2, signed(m2), K.raw, "0.1.5", DEV);
 ok(!v.ok && v.upToDate && /never downgraded/.test(v.why), "an older version: never a downgrade", v);
-const bad = (what, files, extra) => { const b = manifest("0.1.2", files, extra); const r = verifyManifest(b, signed(b), K.raw, "0.1.1"); ok(!r.ok && !r.upToDate, what, r); };
+const bad = (what, files, extra) => { const b = manifest("0.1.2", files, extra); const r = verifyManifest(b, signed(b), K.raw, "0.1.1", DEV); ok(!r.ok && !r.upToDate, what, r); };
 bad("a path as a file name: refused", { [platformKey()]: { ...files[platformKey()], name: "../evil" } });
 bad("no sha256: refused", { [platformKey()]: { ...files[platformKey()], sha256: "x" } });
 bad("a size over the cap: refused", { [platformKey()]: { ...files[platformKey()], size: 500 << 20 } });
@@ -56,11 +62,41 @@ bad("a size that isn't a whole number: refused", { [platformKey()]: { ...files[p
 bad("a strange platform key: refused", { "Linux X64": files[platformKey()] });
 bad("tools that aren't a map: refused", files, { tools: [] });
 const withTools = manifest("0.1.2", files, { tools: { "sb-cloud": { [platformKey()]: entry("sb-cloud", exe) } } });
-ok(verifyManifest(withTools, signed(withTools), K.raw, "0.1.1").ok, "a later release's well-formed tools: accepted, and ignored");
+ok(verifyManifest(withTools, signed(withTools), K.raw, "0.1.1", DEV).ok, "a later release's well-formed tools: accepted, and ignored");
 const wrongFormat = Buffer.from(JSON.stringify({ format: "other", version: "0.1.2", files }));
-ok(/format/.test(verifyManifest(wrongFormat, signed(wrongFormat), K.raw, "0.1.1").why), "another format: refused");
+ok(/format/.test(verifyManifest(wrongFormat, signed(wrongFormat), K.raw, "0.1.1", DEV).why), "another format: refused");
 const big = Buffer.alloc(70 << 10, 32);
-ok(/too big/.test(verifyManifest(big, signed(big), K.raw, "0.1.1").why), "a manifest over 64 KB: refused before parsing");
+ok(/too big/.test(verifyManifest(big, signed(big), K.raw, "0.1.1", DEV).why), "a manifest over 64 KB: refused before parsing");
+v = verifyManifest(m2, signed(m2), K.raw, "0.1.1", { channel: "stable" });
+ok(!v.ok && /dev channel, not this host's stable/.test(v.why), "a manifest for the other channel: refused", v);
+const expired = manifest("0.1.2", files, { created: iso(NOW - 40 * 86_400_000), valid_until: iso(NOW - 86_400_000) });
+v = verifyManifest(expired, signed(expired), K.raw, "0.1.1", DEV);
+ok(!v.ok && /expired/.test(v.why) && !v.upToDate, "an expired manifest (replayed, or updates frozen): refused, not 'up to date'", v);
+const forever = manifest("0.1.2", files, { valid_until: iso(NOW + 500 * 86_400_000) });
+ok(/too long/.test(verifyManifest(forever, signed(forever), K.raw, "0.1.1", DEV).why), "a manifest claiming validity for more than 400 days: refused");
+const noSpan = manifest("0.1.2", files, { valid_until: undefined });
+ok(/time span/.test(verifyManifest(noSpan, signed(noSpan), K.raw, "0.1.1", DEV).why), "no valid_until: refused");
+ok(/no release key/.test(verifyManifest(m2, signed(m2), [], "0.1.1", DEV).why), "a host with no key built in accepts nothing");
+v = verifyManifest(m2, signed(m2, K2), [K.raw, K2.raw], "0.1.1", DEV);
+ok(v.ok, "a manifest signed by any accepted active key (after a rollover: the next one) is accepted", v);
+
+// ---- key statements, by the recovery key
+const statement = (seq, active, revoked = []) => Buffer.from(JSON.stringify({ format: KEYS_FORMAT, seq, active, revoked }));
+const S2 = statement(2, [K2.raw], [K.raw]);
+let kv = verifyKeyStatement(S2, signed(S2, R), R.raw);
+ok(kv.ok && kv.statement.seq === 2 && kv.statement.active[0] === K2.raw, "a key statement signed by the recovery key is accepted", kv);
+ok(!verifyKeyStatement(S2, signed(S2, K), R.raw).ok, "a key statement signed by an active key (not the recovery key): refused");
+ok(!verifyKeyStatement(S2, signed(S2, R), "").ok, "a host without a recovery key accepts no statement");
+const both = statement(3, [K.raw], [K.raw]);
+ok(/both accepts and revokes/.test(verifyKeyStatement(both, signed(both, R), R.raw).why), "a statement that accepts and revokes the same key: refused");
+const none = statement(3, []);
+ok(!verifyKeyStatement(none, signed(none, R), R.raw).ok, "a statement with no active key: refused");
+const KD = join(tempHome("sbkeys-"), "host");
+ok(JSON.stringify(acceptedKeys(KD, K.raw)) === JSON.stringify([K.raw]) && savedStatement(KD) === null, "with no statement, the built-in active key is the one accepted");
+ok(acceptStatement(KD, kv.statement) && JSON.stringify(acceptedKeys(KD, K.raw)) === JSON.stringify([K2.raw]), "after the rollover statement (active: K2, revoked: K1), only K2 is accepted");
+ok(!verifyManifest(m2, signed(m2, K), acceptedKeys(KD, K.raw), "0.1.1", DEV).ok, "…so a manifest signed by the old key is refused");
+ok(!acceptStatement(KD, statement(1, [K.raw]) && verifyKeyStatement(statement(1, [K.raw]), signed(statement(1, [K.raw]), R), R.raw).statement) && savedStatement(KD).seq === 2, "a replayed older statement (a lower seq) changes nothing");
+ok(((await import("node:fs")).statSync(join(KD, "state", "release-keys.json")).mode & 0o077) === 0, "the accepted statement is kept in a private file");
 
 // ---- the layout
 const D = join(tempHome("sbupg-"), "host");
@@ -138,30 +174,47 @@ const exe3 = Buffer.from("#!/bin/sh\necho 0.1.3\n");
 const m3 = manifest("0.1.3", { [platformKey()]: entry(`sagebrush-host-${platformKey()}`, exe3) });
 release["manifest.json"] = m3; release["manifest.sig"] = signed(m3); release[`sagebrush-host-${platformKey()}`] = exe3;
 const statuses = [];
-let u = new Updater({ dir: U, version: "0.1.2", url: () => base, publicKey: K.raw, onStatus: (x) => statuses.push(x.status) });
+let u = new Updater({ dir: U, version: "0.1.2", url: () => base, keys: { active: K.raw, recovery: R.raw }, channel: "dev", onStatus: (x) => statuses.push(x.status) });
 let st = await u.check();
 ok(st.ready === "0.1.3" && readFileSync(exeOf(U, "0.1.3")).equals(exe3) && statuses.includes("downloading 0.1.3"), "the updater downloads a newer signed release, and says it's ready", st);
 ok(!isInstalled(U), "and installs nothing");
 st = await u.check();
 ok(st.ready === "0.1.3" && statuses.filter((x) => x === "downloading 0.1.3").length === 1, "checking again: the same bytes aren't downloaded again");
-ok(new Updater({ dir: U, version: "0.1.2", url: () => base, publicKey: K.raw }).ready === "0.1.3", "a new updater finds the version already downloaded");
+ok(new Updater({ dir: U, version: "0.1.2", url: () => base, keys: { active: K.raw, recovery: R.raw }, channel: "dev" }).ready === "0.1.3", "a new updater finds the version already downloaded");
 release["manifest.sig"] = signed(m3, OTHER);
-st = await new Updater({ dir: join(tempHome("sbupd-"), "h"), version: "0.1.2", url: () => base, publicKey: K.raw }).check();
+st = await new Updater({ dir: join(tempHome("sbupd-"), "h"), version: "0.1.2", url: () => base, keys: { active: K.raw, recovery: R.raw }, channel: "dev" }).check();
 ok(/^error .*signature/.test(st.status) && !st.ready, "a manifest signed by another key: an error, nothing downloaded", st);
 release["manifest.sig"] = signed(m3);
-st = await new Updater({ dir: join(tempHome("sbupd-"), "h"), version: "0.1.2", url: () => base, publicKey: K.raw, failed: () => "0.1.3" }).check();
+st = await new Updater({ dir: join(tempHome("sbupd-"), "h"), version: "0.1.2", url: () => base, keys: { active: K.raw, recovery: R.raw }, channel: "dev", failed: () => "0.1.3" }).check();
 ok(/rolled back here/.test(st.status) && !st.ready, "a version rolled back here isn't offered again", st);
-st = await new Updater({ dir: join(tempHome("sbupd-"), "h"), version: "0.1.2", url: () => base, publicKey: K.raw, platform: "plan9-mips" }).check();
+st = await new Updater({ dir: join(tempHome("sbupd-"), "h"), version: "0.1.2", url: () => base, keys: { active: K.raw, recovery: R.raw }, channel: "dev", platform: "plan9-mips" }).check();
 ok(/no build for plan9-mips/.test(st.status), "no build for this platform: says so", st);
 release[`sagebrush-host-${platformKey()}`] = Buffer.from("#!/bin/sh\necho 9.9.9\n"); // (the same size, other bytes)
-st = await new Updater({ dir: join(tempHome("sbupd-"), "h"), version: "0.1.2", url: () => base, publicKey: K.raw }).check();
+st = await new Updater({ dir: join(tempHome("sbupd-"), "h"), version: "0.1.2", url: () => base, keys: { active: K.raw, recovery: R.raw }, channel: "dev" }).check();
 ok(/^error .*sha256/.test(st.status) && !st.ready, "an executable that isn't the manifest's: refused", st);
-st = await new Updater({ dir: join(tempHome("sbupd-"), "h"), version: "0.1.2", url: () => undefined, publicKey: K.raw }).check();
+st = await new Updater({ dir: join(tempHome("sbupd-"), "h"), version: "0.1.2", url: () => undefined, keys: { active: K.raw, recovery: R.raw }, channel: "dev" }).check();
 ok(st.status === "no update URL" && st.url === false, "no update URL: nothing checked");
+// (key statements fetched before the manifest: a rollover to K2, a statement not by the recovery key)
+release[`sagebrush-host-${platformKey()}`] = exe3;
+const m3by2 = m3;
+release["manifest.sig"] = signed(m3by2, K2);
+const UK = join(tempHome("sbupd-"), "h");
+st = await new Updater({ dir: UK, version: "0.1.2", url: () => base, keys: { active: K.raw, recovery: R.raw }, channel: "dev" }).check();
+ok(/^error .*signature/.test(st.status), "a manifest signed by a key the host doesn't accept yet: refused", st);
+release["keys.json"] = S2; release["keys.sig"] = signed(S2, R);
+st = await new Updater({ dir: UK, version: "0.1.2", url: () => base, keys: { active: K.raw, recovery: R.raw }, channel: "dev" }).check();
+ok(st.ready === "0.1.3" && savedStatement(UK)?.seq === 2, "with the recovery key's statement served beside it (active: K2), the K2-signed release is accepted, and the statement kept", st);
+release["keys.sig"] = signed(S2, K);
+st = await new Updater({ dir: join(tempHome("sbupd-"), "h"), version: "0.1.2", url: () => base, keys: { active: K.raw, recovery: R.raw }, channel: "dev" }).check();
+ok(/^error .*recovery key/.test(st.status) && !st.ready, "a key statement not signed by the recovery key stops the check", st);
+delete release["keys.json"]; delete release["keys.sig"];
+release["manifest.sig"] = signed(m3);
+st = await new Updater({ dir: join(tempHome("sbupd-"), "h"), version: "0.1.2", url: () => base, keys: { active: K.raw, recovery: R.raw }, channel: "stable" }).check();
+ok(/stable/.test(st.status) && !st.ready, "a host on the stable channel refuses the dev channel's release", st);
 put("0.0.5");
 const D2 = D;
 switchTo(D2, "0.1.2"); switchTo(D2, "0.1.1"); switchTo(D2, "0.1.2");
-u = new Updater({ dir: D2, version: "0.1.2", url: () => base, publicKey: K.raw });
+u = new Updater({ dir: D2, version: "0.1.2", url: () => base, keys: { active: K.raw, recovery: R.raw }, channel: "dev" });
 u.prune();
 ok(!existsSync(join(D2, "versions", "0.0.5")) && existsSync(exeOf(D2, "0.1.1")) && existsSync(exeOf(D2, "0.1.2")), "old versions are pruned; current and previous are kept");
 srv.stop(true);

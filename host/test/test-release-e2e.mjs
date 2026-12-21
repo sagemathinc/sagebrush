@@ -14,9 +14,12 @@ import { check, spawnTracked, tempHome, until } from "./kit.mjs";
 const { ok, done } = check("release-e2e");
 const { privateKey, publicKey } = generateKeyPairSync("ed25519");
 const testKey = Buffer.from(publicKey.export({ format: "jwk" }).x, "base64url").toString("base64");
+const recovery = Buffer.from(generateKeyPairSync("ed25519").publicKey.export({ format: "jwk" }).x, "base64url").toString("base64");
+const iso = (ms) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, "Z");
 const home = tempHome("sbrel-"), out = join(home, "build"), dir = join(home, "host");
-const [v1] = buildHost({ version: "0.1.1", out: join(out, "1"), targets: [platformKey()], testKey });
-const [v2] = buildHost({ version: "0.1.2", out: join(out, "2"), targets: [platformKey()], testKey });
+const keys = { active: testKey, recovery };
+const [v1] = buildHost({ version: "0.1.1", out: join(out, "1"), targets: [platformKey()], keys });
+const [v2] = buildHost({ version: "0.1.2", out: join(out, "2"), targets: [platformKey()], keys });
 const exec = async (bin, args, env = {}) => {
   const p = Bun.spawn([bin, ...args], { env: { HOME: home, PATH: process.env.PATH, ...env }, stdout: "pipe", stderr: "pipe" });
   const [o, e, code] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text(), p.exited]);
@@ -31,7 +34,7 @@ ok(r.code === 0 && /isn't newer/.test(r.out), "adopt --if-newer: not again over 
 
 // (the release folder)
 const bytes = readFileSync(v2), name = `sagebrush-host-${platformKey()}`;
-const m = Buffer.from(JSON.stringify({ format: FORMAT, version: "0.1.2", created: "2026-12-21T00:00:00Z", files: { [platformKey()]: { name, sha256: createHash("sha256").update(bytes).digest("hex"), size: bytes.length } } }, null, 1) + "\n");
+const m = Buffer.from(JSON.stringify({ format: FORMAT, channel: "dev", version: "0.1.2", created: iso(Date.now() - 60_000), valid_until: iso(Date.now() + 86_400_000), files: { [platformKey()]: { name, sha256: createHash("sha256").update(bytes).digest("hex"), size: bytes.length } } }, null, 1) + "\n");
 const release = { "manifest.json": m, "manifest.sig": signManifest(m, privateKey), [name]: bytes };
 const srv = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch(req) { const n = new URL(req.url).pathname.slice(1); return n in release ? new Response(release[n]) : new Response("no", { status: 404 }); } });
 const B = `http://127.0.0.1:${srv.port}`;

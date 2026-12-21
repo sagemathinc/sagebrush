@@ -1,15 +1,18 @@
 // Upgrades: a new version downloads by itself, signed, and is installed only when the person asks; a version that doesn't
 // come up healthy is rolled back by itself.
 //
-// - A release is <update url>/manifest.json, {format: "sagebrush-host-release", version: "0.1.N", created, files:
-//   {"linux-x64": {name, sha256, size}, "linux-arm64": ..., "darwin-arm64": ..., "darwin-x64": ...}}, and manifest.sig:
-//   an Ed25519 signature (base64) over manifest.json's exact bytes by the release key (key.ts holds its public half).
-//   host/release/manifest.ts writes both. Fields a host doesn't know (a later release's `tools`, say) are checked for
-//   shape and otherwise ignored, so an older host can read a newer manifest.
-// - The updater: a minute after start, then hourly, it fetches the manifest and its signature, checks the signature,
-//   refuses a version not newer than the running one (never a downgrade), and downloads this platform's executable to
-//   <dir>/versions/<v>/sagebrush-host.part (timeouts, a size cap), checks size and sha256 while it comes and at the end,
-//   and only then makes it executable and renames it into place. It never installs anything.
+// - Key statements first (key.ts): <update url>/keys.json + keys.sig, if there, signed by the RECOVERY key: {format:
+//   "sagebrush-host-keys", seq, active: [keys], revoked: [keys]}. A valid one with a higher seq than the host's replaces
+//   which active keys it accepts (kept in <dir>/state/release-keys.json, 0600); without one, the built-in active key.
+// - A release is <update url>/manifest.json + manifest.sig, an Ed25519 signature over the manifest's exact bytes by an
+//   accepted ACTIVE key: {format: "sagebrush-host-release", channel: "dev" | "stable", version: "0.1.N", created,
+//   valid_until, files: {"linux-x64": {name, sha256, size}, ...}}. A host refuses a manifest for another channel, one
+//   past its valid_until (releases are re-signed before then: a replayed or frozen manifest expires), and any version
+//   not newer than its own (never a downgrade). Fields a host doesn't know (a later release's `tools`, say) are checked
+//   for shape and otherwise ignored, so an older host can read a newer manifest.
+// - The updater: a minute after start, then hourly, it checks the key statement and the manifest, and downloads this
+//   platform's executable to <dir>/versions/<v>/sagebrush-host.part (timeouts, a size cap), checks size and sha256
+//   while it comes and at the end, and only then makes it executable and renames it into place. It never installs.
 // - The install layout (service.ts lays it out): <dir>/versions/<v>/sagebrush-host, and <dir>/bin/current (what the
 //   service runs) and <dir>/bin/previous, links to those, each switched atomically (a new link renamed over the old).
 // - An upgrade (admin.ts) drains (no new turns; the running ones end, or with "now" are interrupted), switches current,
@@ -19,17 +22,20 @@
 import { createHash, createPublicKey, randomBytes, sign, verify, type KeyObject } from "node:crypto";
 import { chmodSync, closeSync, existsSync, fsyncSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync, writeSync } from "node:fs";
 import { join } from "node:path";
+import { CHANNELS, isKey, type Channel } from "./key.ts";
 
 /** The exit code that asks the service (systemd's Restart=always, launchd's KeepAlive, the Docker entrypoint's loop) to
  *  start the host again. */
 export const RESTART_CODE = 75;
-export const FORMAT = "sagebrush-host-release";
+export const FORMAT = "sagebrush-host-release", KEYS_FORMAT = "sagebrush-host-keys";
 export const EXE = "sagebrush-host";
 /** No executable bigger than this is accepted. */
 export const MAX_BYTES = 400 << 20;
 export const MANIFEST_MAX = 64 << 10, SIG_MAX = 1 << 10;
+/** A manifest may claim to be valid at most this long (a bound on what one signing can promise). */
+export const MAX_VALIDITY_MS = 400 * 86_400_000;
 export const VERSION_RE = /^(\d{1,6})\.(\d{1,6})\.(\d{1,15})(?:-([A-Za-z0-9.]{1,30}))?$/;
-const NAME_RE = /^[A-Za-z0-9_][A-Za-z0-9._-]{0,79}$/;
+const NAME_RE = /^[A-Za-z0-9_][A-Za-z0-9._-]{0,79}$/, SIG_RE = /^[A-Za-z0-9+/]{86}==$/;
 const PLAT_RE = /^[a-z0-9]{1,20}-[a-z0-9]{1,20}$/, TOOL_RE = /^[a-z0-9][a-z0-9-]{0,39}$/;
 
 /** This computer's key in a manifest's files: linux-x64, linux-arm64, darwin-arm64, darwin-x64, windows-x64. */
@@ -46,7 +52,8 @@ export function compareVersions(a: string, b: string): number {
 }
 
 export type FileEntry = { name: string; sha256: string; size: number };
-export type Manifest = { format: typeof FORMAT; version: string; created: string; files: Record<string, FileEntry> };
+export type Manifest = { format: typeof FORMAT; channel: Channel; version: string; created: string; valid_until: string; files: Record<string, FileEntry> };
+export type KeyStatement = { format: typeof KEYS_FORMAT; seq: number; active: string[]; revoked: string[] };
 
 /** A public key: an Ed25519 key's raw 32 bytes, base64 (as key.ts has it), or a KeyObject. */
 export function publicKeyOf(k: string | KeyObject): KeyObject {
@@ -55,11 +62,57 @@ export function publicKeyOf(k: string | KeyObject): KeyObject {
   if (raw.length !== 32) throw new Error("an Ed25519 public key is 32 bytes");
   return createPublicKey({ key: { kty: "OKP", crv: "Ed25519", x: raw.toString("base64url") }, format: "jwk" });
 }
-/** A manifest's signature (base64) by a private key (the release workflow's, or a test's own). */
-export const signManifest = (bytes: Uint8Array, privateKey: KeyObject): string => sign(null, bytes, privateKey).toString("base64");
+/** A signature (base64) over `bytes` by a private key (in tests; releases are signed by host/release/sign.sh). */
+export const signBytes = (bytes: Uint8Array, privateKey: KeyObject): string => sign(null, bytes, privateKey).toString("base64");
+export const signManifest = signBytes;
+const signedBy = (bytes: Uint8Array, sig: string, keys: ReadonlyArray<string | KeyObject>) => {
+  const t = sig.trim();
+  if (!SIG_RE.test(t)) return false;
+  const b = Buffer.from(t, "base64");
+  return keys.some((k) => { try { return verify(null, bytes, publicKeyOf(k), b); } catch { return false; } });
+};
+const isMap = (x: unknown): x is Record<string, unknown> => !!x && typeof x === "object" && !Array.isArray(x);
+const parse = (bytes: Uint8Array): any => { try { return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)); } catch { return undefined; } };
 
-/** Not ok with `upToDate`: signed and well-formed, but not newer than the version running. */
+// ---- key statements (by the recovery key), and the active keys a host accepts
+export type KeyVerdict = { ok: true; statement: KeyStatement } | { ok: false; why: string };
+/** keys.json's exact bytes and keys.sig checked against the recovery key, then what it says. */
+export function verifyKeyStatement(bytes: Uint8Array, sig: string, recovery: string | KeyObject): KeyVerdict {
+  if (bytes.length > MANIFEST_MAX) return { ok: false, why: "the key statement is too big" };
+  if (!recovery || !signedBy(bytes, sig, [recovery])) return { ok: false, why: "the key statement isn't signed by the recovery key" };
+  const k = parse(bytes);
+  if (!isMap(k) || k.format !== KEYS_FORMAT) return { ok: false, why: `the key statement's format isn't ${KEYS_FORMAT}` };
+  if (!Number.isSafeInteger(k.seq) || (k.seq as number) < 1) return { ok: false, why: "the key statement has no sequence number" };
+  const list = (x: unknown) => (Array.isArray(x) && x.length <= 8 && x.every(isKey) ? (x as string[]) : null);
+  const active = list(k.active), revoked = list(k.revoked ?? []);
+  if (!active || !active.length || !revoked) return { ok: false, why: "the key statement's keys aren't a list of keys" };
+  if (active.some((a) => revoked.includes(a))) return { ok: false, why: "the key statement both accepts and revokes a key" };
+  return { ok: true, statement: { format: KEYS_FORMAT, seq: k.seq as number, active, revoked } };
+}
+const keysFile = (dir: string) => join(dir, "state", "release-keys.json");
+/** The key statement this host accepted last, or null. */
+export function savedStatement(dir: string): KeyStatement | null {
+  try { const k = JSON.parse(readFileSync(keysFile(dir), "utf8")); return isMap(k) && Number.isSafeInteger(k.seq) && Array.isArray(k.active) && k.active.every(isKey) && Array.isArray(k.revoked) && k.revoked.every(isKey) ? (k as KeyStatement) : null; } catch { return null; }
+}
+/** A verified statement kept, if it's newer than the one kept (a replayed older statement changes nothing). */
+export function acceptStatement(dir: string, st: KeyStatement): boolean {
+  const have = savedStatement(dir);
+  if (have && have.seq >= st.seq) return false;
+  writeJson(keysFile(dir), st);
+  return true;
+}
+/** The active keys this host accepts now: the kept statement's, else the built-in one; never a revoked one. */
+export function acceptedKeys(dir: string, builtIn: string): string[] {
+  const st = savedStatement(dir);
+  const keys = st ? st.active : builtIn ? [builtIn] : [];
+  return keys.filter((k) => !st?.revoked.includes(k));
+}
+
+// ---- the manifest
+/** Not ok with `upToDate`: signed, current and well-formed, but not newer than the version running. */
 export type Verdict = { ok: true; manifest: Manifest } | { ok: false; why: string; upToDate?: boolean };
+export type Keys = string | KeyObject | ReadonlyArray<string | KeyObject>;
+export type VerifyOptions = { channel: Channel; maxBytes?: number; now?: number };
 function badEntry(label: string, e: any, maxBytes: number): string | null {
   if (!e || typeof e !== "object" || typeof e.name !== "string" || !NAME_RE.test(e.name)) return `${label}: not a plain file name`;
   if (typeof e.sha256 !== "string" || !/^[0-9a-f]{64}$/.test(e.sha256)) return `${label}: no sha256`;
@@ -67,20 +120,24 @@ function badEntry(label: string, e: any, maxBytes: number): string | null {
   if (e.size > maxBytes) return `${label}: ${e.size} bytes, more than the ${maxBytes} accepted`;
   return null;
 }
-const isMap = (x: unknown): x is Record<string, unknown> => !!x && typeof x === "object" && !Array.isArray(x);
-/** The manifest's exact bytes and signature checked against `key`, then what it says: its format, well-formed entries
- *  (a plain file name, a sha256, a size up to `maxBytes`), and a version newer than `running`. */
-export function verifyManifest(bytes: Uint8Array, sig: string, key: string | KeyObject, running: string, maxBytes = MAX_BYTES): Verdict {
+/** The manifest's exact bytes and signature checked against the accepted active keys, then what it says: its format,
+ *  this host's channel, its validity (not expired), well-formed entries, and a version newer than `running`. */
+export function verifyManifest(bytes: Uint8Array, sig: string, keys: Keys, running: string, o: VerifyOptions): Verdict {
+  const maxBytes = o.maxBytes ?? MAX_BYTES, now = o.now ?? Date.now();
   if (bytes.length > MANIFEST_MAX) return { ok: false, why: "the manifest is too big" };
-  const t = sig.trim();
-  if (!/^[A-Za-z0-9+/]{86}==$/.test(t)) return { ok: false, why: "the signature isn't an Ed25519 signature in base64" };
-  let good = false;
-  try { good = verify(null, bytes, publicKeyOf(key), Buffer.from(t, "base64")); } catch {}
-  if (!good) return { ok: false, why: "the manifest's signature doesn't match the release key" };
-  let m: any;
-  try { m = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)); } catch { return { ok: false, why: "the manifest isn't JSON" }; }
+  const list: ReadonlyArray<string | KeyObject> = Array.isArray(keys) ? keys : [keys as string | KeyObject];
+  if (!list.length) return { ok: false, why: "this host has no release key built in" };
+  if (!signedBy(bytes, sig, list)) return { ok: false, why: "the manifest's signature doesn't match an accepted release key" };
+  const m = parse(bytes);
+  if (m === undefined) return { ok: false, why: "the manifest isn't JSON" };
   if (!isMap(m) || m.format !== FORMAT) return { ok: false, why: `the manifest's format isn't ${FORMAT}` };
+  if (!(CHANNELS as readonly unknown[]).includes(m.channel)) return { ok: false, why: "the manifest names no channel" };
+  if (m.channel !== o.channel) return { ok: false, why: `the manifest is for the ${m.channel} channel, not this host's ${o.channel}` };
   if (typeof m.version !== "string" || !VERSION_RE.test(m.version)) return { ok: false, why: "the manifest's version isn't a version" };
+  const created = typeof m.created === "string" ? Date.parse(m.created) : NaN, until = typeof m.valid_until === "string" ? Date.parse(m.valid_until) : NaN;
+  if (!Number.isFinite(created) || !Number.isFinite(until) || until <= created) return { ok: false, why: "the manifest has no valid time span (created, valid_until)" };
+  if (until - created > MAX_VALIDITY_MS) return { ok: false, why: "the manifest claims to be valid for too long" };
+  if (now > until) return { ok: false, why: `the manifest expired ${m.valid_until} (an old release replayed, or updates frozen)` };
   if (!isMap(m.files)) return { ok: false, why: "the manifest has no files" };
   for (const [plat, e] of Object.entries(m.files)) {
     if (!PLAT_RE.test(plat)) return { ok: false, why: `a strange platform ${JSON.stringify(plat).slice(0, 40)}` };
@@ -101,7 +158,7 @@ export function verifyManifest(bytes: Uint8Array, sig: string, key: string | Key
   }
   const c = compareVersions(m.version, running);
   if (!(c > 0)) return { ok: false, why: c === 0 ? `${m.version} is the version running` : `${m.version} is older than ${running} (never downgraded)`, upToDate: true };
-  return { ok: true, manifest: { format: FORMAT, version: m.version, created: String(m.created ?? ""), files: m.files as Record<string, FileEntry> } };
+  return { ok: true, manifest: { format: FORMAT, channel: m.channel, version: m.version, created: m.created, valid_until: m.valid_until, files: m.files as Record<string, FileEntry> } };
 }
 
 // ---- the install layout
@@ -260,8 +317,10 @@ export async function downloadVerified(url: string, e: FileEntry, dest: string, 
 export type UpdateStatus = { version: string; status: string; ready?: string; checked?: number; url: boolean };
 export type UpdaterOpts = {
   dir: string; version: string; url: () => string | undefined;
-  /** The release key (key.ts's), or a test's own. */
-  publicKey: string | KeyObject;
+  /** The keys built in (key.ts builtInKeys), or a test's own. */
+  keys: { active: string; recovery: string };
+  /** The channel this host follows. */
+  channel: Channel;
   platform?: string; maxBytes?: number;
   /** A version rolled back here (the note's): never offered again; a newer one is. */
   failed?: () => string | undefined;
@@ -300,10 +359,18 @@ export class Updater {
         if (!res.ok) throw new Error(`${name}: HTTP ${res.status}`);
         return readCapped(res, max);
       };
+      // (the key statement first: a 404 means there's none; anything else that doesn't verify stops the check)
+      const ks = await fetch(`${base}/keys.json`, { signal: AbortSignal.timeout(30_000), redirect: "follow" });
+      if (ks.ok) {
+        const kb = await readCapped(ks, MANIFEST_MAX), sig = new TextDecoder().decode(await get("keys.sig", SIG_MAX));
+        const kv = verifyKeyStatement(kb, sig, this.o.keys.recovery);
+        if (!kv.ok) { this.set(`error ${kv.why}`); return this.snapshot(); }
+        if (acceptStatement(this.o.dir, kv.statement)) this.o.log?.(`[upgrade] release keys: statement ${kv.statement.seq} accepted`);
+      } else if (ks.status !== 404) throw new Error(`keys.json: HTTP ${ks.status}`);
       const [bytes, sig] = await Promise.all([get("manifest.json", MANIFEST_MAX), get("manifest.sig", SIG_MAX)]);
       this.checked = Date.now();
       const maxBytes = this.o.maxBytes ?? MAX_BYTES;
-      const v = verifyManifest(bytes, new TextDecoder().decode(sig), this.o.publicKey, this.o.version, maxBytes);
+      const v = verifyManifest(bytes, new TextDecoder().decode(sig), acceptedKeys(this.o.dir, this.o.keys.active), this.o.version, { channel: this.o.channel, maxBytes });
       if (!v.ok) { this.set(v.upToDate ? (this.ready ? `ready ${this.ready}` : "up to date") : `error ${v.why}`); return this.snapshot(); }
       const m = v.manifest, plat = this.o.platform ?? platformKey(), e = m.files[plat];
       if (m.version === this.o.failed?.()) { this.set(`up to date (${m.version} was rolled back here; waiting for a newer one)`); return this.snapshot(); }

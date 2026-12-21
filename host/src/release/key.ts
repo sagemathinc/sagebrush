@@ -1,9 +1,43 @@
-// The key the host's releases are signed with: an Ed25519 public key (raw, 32 bytes, base64). A host installs or
-// downloads a version only if its manifest (manifest.json) carries a valid signature (manifest.sig) by the private
-// half, which never enters this repository: the release workflow reads it from a repository secret.
-export const RELEASE_PUBLIC_KEY = "9GTex2OUVtEBADw0Kcq+A4evYVh3YQ+TYNVBQray53Q=";
+// The keys a host trusts for its releases: Ed25519 public keys (raw, 32 bytes, base64), with different jobs.
+//   - The ACTIVE key signs release manifests (manifest.json + manifest.sig). Its private half lives in the release
+//     workflow's protected environment, and nowhere else.
+//   - The RECOVERY key signs only key statements (keys.json + keys.sig, served beside the manifest and checked before
+//     it): which active keys are accepted from now on, and which are revoked. Its private half is kept offline. A
+//     planned rollover is a statement "active: [K2]", after which K1 is no longer accepted; a leaked active key is
+//     revoked the same way. (The honest limit: a leaked active key can sign a release until the statement is out, and
+//     the statement only helps hosts that haven't installed that release yet. The environment's protection is the
+//     real guard. docs/install.md says so.)
+// A build gets its keys at build time (host/build.ts defines SB_ACTIVE_KEY, SB_RECOVERY_KEY, SB_CHANNEL). A release
+// build uses PRODUCTION's, and refuses to build while they're unset or if either is the prototype's key: the prototype's
+// key must never be trusted by a released host. Test and dev builds pass their own keys.
+export const PROTOTYPE_KEY = "9GTex2OUVtEBADw0Kcq+A4evYVh3YQ+TYNVBQray53Q=";
+/** The production keys: set here (and in install.sh, by the release workflow) once their custody is decided. */
+export const PRODUCTION = { active: "", recovery: "" } as const;
+export const CHANNELS = ["dev", "stable"] as const;
+export type Channel = (typeof CHANNELS)[number];
+const KEY_RE = /^[A-Za-z0-9+/]{43}=$/;
+export const isKey = (k: unknown): k is string => typeof k === "string" && KEY_RE.test(k);
 
-// (a test build only: bun build --define SB_TEST_RELEASE_KEY='"<base64>"' replaces it with a key the test makes and
-//  throws away. Never set by a release build, and never read from the environment or a file by a running host.)
-declare const SB_TEST_RELEASE_KEY: string | undefined;
-export const releaseKey = (): string => (typeof SB_TEST_RELEASE_KEY === "string" && SB_TEST_RELEASE_KEY ? SB_TEST_RELEASE_KEY : RELEASE_PUBLIC_KEY);
+/** Why these keys can't go into a release build, or null. */
+export function releaseKeysProblem(k: { active: string; recovery: string }): string | null {
+  if (!k.active || !k.recovery) return "the production release keys aren't set (host/src/release/key.ts PRODUCTION)";
+  if (!isKey(k.active) || !isKey(k.recovery)) return "a production release key isn't an Ed25519 public key";
+  if (k.active === PROTOTYPE_KEY || k.recovery === PROTOTYPE_KEY) return "the prototype's key can never be trusted by a released host";
+  if (k.active === k.recovery) return "the active and the recovery key must be different keys";
+  return null;
+}
+
+declare const SB_ACTIVE_KEY: string | undefined;
+declare const SB_RECOVERY_KEY: string | undefined;
+declare const SB_CHANNEL: string | undefined;
+const def = (v: string | undefined) => (typeof v === "string" && v ? v : "");
+/** The keys built into this host ("" if none: a source run, which never upgrades itself). */
+export const builtInKeys = (): { active: string; recovery: string } => ({
+  active: def(typeof SB_ACTIVE_KEY === "string" ? SB_ACTIVE_KEY : undefined) || PRODUCTION.active,
+  recovery: def(typeof SB_RECOVERY_KEY === "string" ? SB_RECOVERY_KEY : undefined) || PRODUCTION.recovery,
+});
+/** The release channel this host follows. */
+export const builtInChannel = (): Channel => {
+  const c = def(typeof SB_CHANNEL === "string" ? SB_CHANNEL : undefined);
+  return (CHANNELS as readonly string[]).includes(c) ? (c as Channel) : "dev";
+};

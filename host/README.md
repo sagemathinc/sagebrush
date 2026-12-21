@@ -22,11 +22,12 @@ download signed and install when the person asks, rolling back by themselves if 
 | `src/release/upgrade.ts` | the signed manifest, the install layout (`versions/`, `bin/current`, `bin/previous`), a pending upgrade's health and rollback, draining, verified downloads, the updater |
 | `src/release/admin.ts` | upgrading the running host: the local admin endpoint (127.0.0.1, a token in a 0600 file) and `host.status` / `host.upgrade` |
 | `src/release/service.ts` | the systemd user unit and the LaunchAgent, `install`, `uninstall`, `adopt`, and the `upgrade` / `rollback` commands |
-| `src/release/key.ts`, `version.ts` | the release key's public half, and the version a build is stamped with |
+| `src/release/key.ts`, `version.ts` | the active and recovery keys and the channel a build embeds (a release build refuses the prototype's key), and its version |
 | `build.ts` | `bun build --compile`, one executable per platform |
 | `install.sh` | the one-line installer: the manifest's signature, the executable's sha256, then `install` |
 | `docker/` | the container: its Dockerfile and the entrypoint that restarts the host for an upgrade |
-| `release/manifest.ts`, `release/workflow.yml` | signing a release's manifest, and the proposed release workflow |
+| `release/manifest.ts`, `release/install-sh.ts` | a release's unsigned manifest, and its install.sh with the production keys filled in |
+| `release/sign.sh`, `release/workflow.yml` | the signer (OpenSSL only: manifests, and key statements by the recovery key), and the proposed two-job release workflow |
 
 ## P2b, the agent drivers, conversations, tools and the host itself
 
