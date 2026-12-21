@@ -56,6 +56,7 @@
 // through a collection: /c/<collection>/<sha256>, for files of its versions.
 
 import { purgeRemotes, remoteDeletes } from "../remote/server.ts";
+import { purgeHostRelay } from "../hostrelay/server.ts";
 import { FREE_STORAGE_BYTES, grantTotals, handleGrantsAdmin } from "./grants.ts";
 import { CLASS_RETENTION_S, handleClassesAdmin } from "./classes.ts";
 import { authorizeUrl, exchangeCode, refreshSession, revokeSession, sidOf, verifyAccessToken, type WorkosConfig, type WorkosUser } from "../../share/identity/workos.ts";
@@ -1789,6 +1790,8 @@ async function purgeAccount(env: ShareEnv, account: string, rid: string, admin: 
   // (the account's remotes, web/remote: their enrolled keys, before the purge advances, so a failure here leaves it
   // running, retried when its lease ends; skipped where 0009 isn't applied yet)
   await purgeRemotes(env, account);
+  // (the account's relay tokens and metering, web/cloud/hostrelay; skipped where 0023 isn't applied yet)
+  await purgeHostRelay(env, account);
   const counts = await db.prepare(`SELECT (SELECT COUNT(*) FROM collections WHERE owner = ?1) AS c, (SELECT COALESCE(SUM(size), 0) FROM holdings WHERE account_id = ?1) + (SELECT COALESCE(SUM(manifest_bytes), 0) FROM versions WHERE owner = ?1) AS b`).bind(account).first<{ c: number; b: number }>();
   await db.batch([
     db.prepare("INSERT OR IGNORE INTO r2_deletes (key, prefix, account_id, purge, created) VALUES (?1, 1, ?2, ?3, ?4)").bind(await prefixOf(account), account, rid, t),

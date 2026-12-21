@@ -74,6 +74,18 @@ const B = relay({ origin: "ws://relay-b.example" });
   ok((await swapped.c.closed).code === 4401 && !A.has(idOf(other.pub)), "another key's public key with this signature: 4401, and that id isn't registered");
 }
 {
+  // (?host=: the id the host names, as the hosted relay routes by; here optional, and checked when given)
+  const s = newSigner();
+  const named = await registerRaw(at(A), s, { want: true });
+  ok(named.ok?.t === "ok" && named.ok.id === idOf(s.pub), "a registration naming its own id (?host=): registered");
+  named.c.close();
+  const s2 = newSigner();
+  const misnamed = await registerRaw(at(A), s2, { want: idOf(newSigner().pub) });
+  ok(misnamed.ok === null && (await misnamed.c.closed).code === 4401 && !A.has(idOf(s2.pub)), "a registration naming another id than its key's: 4401, not registered", misnamed.c.closeInfo);
+  const r404 = await fetch(`${at(A).replace(/^ws/, "http")}/v1/host?host=NOT-AN-ID`);
+  ok(r404.status === 404, "a ?host= that isn't an id: 404", r404.status);
+}
+{
   const slow = relay({ limits: { registerMs: 300 } });
   const c = sock(`${at(slow)}/v1/host`);
   await c.json();
@@ -123,7 +135,9 @@ const B = relay({ origin: "ws://relay-b.example" });
   ok((await bad.closed).code === 4401, "an accept signed by another key: 4401");
   const wrongOrigin = await acceptRaw(at(A), s, id, o1.pipe, "ws://elsewhere.example");
   ok((await wrongOrigin.closed).code === 4401, "an accept signed for another relay's origin: 4401");
-  const good = await acceptRaw(at(A), s, id, o1.pipe, A.origin);
+  const wrongName = await acceptRaw(at(A), s, id, o1.pipe, A.origin, idOf(newSigner().pub));
+  ok((await wrongName.closed).code === 4401, "an accept whose URL names another host id (&host=): 4401, even signed right");
+  const good = await acceptRaw(at(A), s, id, o1.pipe, A.origin, id);
   await sleep(50);
   ok(good.closeInfo === null && c1.closeInfo === null, "the host's own accept, after those: the pipe is taken");
   const again = await acceptRaw(at(A), s, id, o1.pipe, A.origin);

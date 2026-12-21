@@ -36,6 +36,9 @@ type Proc = {
   turn: Hooks | null; thread: string | null; errTail: string; ready?: Promise<void>;
   /** turns starting on it (between ensure() and taking it): a drop then lets them finish, as one running does */
   claims: number;
+  /** while it starts: whether each turn that asked for it still wants it (the first, and every one that joined);
+   *  read once its thread is known, then emptied */
+  lives: (() => boolean)[];
   req(method: string, params: unknown): Promise<Msg>; note(method: string, params?: unknown): void;
 };
 
@@ -113,15 +116,23 @@ export class CodexDriver {
     for (const me of [...this.all]) { const h = me.turn; me.turn = null; this.kill(me); h?.end("interrupted"); }
   }
 
-  private async ensure(chat: string, account: Account): Promise<Proc> {
+  /** The conversation's process for `account`. `live`: whether the turn asking still wants it (a turn that ended while
+   *  the process started doesn't, so a dropped process starting for it never records a thread). */
+  private async ensure(chat: string, account: Account, live: () => boolean = () => true): Promise<Proc> {
     const have = this.procs.get(chat);
     if (have && !have.dead && have.account.id === account.id) {
       have.claims++;
+      // (a turn joining a process that's still starting wants it too: its thread is recorded even if the process is
+      //  dropped meanwhile, as long as some turn that asked for it still runs)
+      if (have.thread === null) have.lives.push(live);
       try { await have.ready; } catch (e) { have.claims--; throw e; }
       return have;
     }
     if (have) this.drop(chat);
     const home = codexHome(account), cwd = this.o.cwd;
+    // (the conversation's thread when this process started: if another process records one meanwhile, this one is
+    //  stale and never records over it)
+    const atSpawn = this.o.thread(chat);
     mkdirSync(home, { recursive: true });
     mkdirSync(cwd, { recursive: true });
     // (the conversation's thread as the host kept it, put where this account's Codex looks for it, if newer)
@@ -140,7 +151,7 @@ export class CodexDriver {
     let n = 0;
     const send = (m: unknown) => { p.stdin.write(JSON.stringify(m) + "\n"); p.stdin.flush(); };
     const me: Proc = {
-      p, account, dead: false, stale: false, wait: new Map(), turn: null, thread: null, errTail: "", claims: 1,
+      p, account, dead: false, stale: false, wait: new Map(), turn: null, thread: null, errTail: "", claims: 1, lives: [live],
       req: (method, params) => new Promise((resolve) => {
         if (me.dead) return resolve({ error: { message: "Codex stopped." } });
         const rid = ++n;
@@ -193,9 +204,13 @@ export class CodexDriver {
       const thread = r.result?.thread?.id;
       if (typeof thread !== "string" || !THREAD_RE.test(thread)) throw new Error("Codex didn't start a thread");
       me.thread = thread;
-      // (the thread is the conversation's even when this process was dropped while starting: its turn still runs in it,
-      //  so it's kept unless another process has since given the conversation a thread of its own)
-      if (this.procs.get(chat) === me || this.o.thread(chat) === known) { const bad = safely(() => this.o.setThread(chat, thread)); if (bad) throw new Error(`Couldn't keep the conversation's Codex thread: ${bad}`); }
+      const wanted = me.lives.some((f) => f());
+      me.lives = [];
+      // (the thread is the conversation's even when this process was dropped while starting, if a turn that asked for
+      //  it (the first or one that joined) still runs in it: kept then, unless another process has given the
+      //  conversation a thread since this one started. A dropped process whose turns have all ended records nothing: a
+      //  newer thread is never written over)
+      if (this.procs.get(chat) === me || (wanted && this.o.thread(chat) === atSpawn)) { const bad = safely(() => this.o.setThread(chat, thread)); if (bad) throw new Error(`Couldn't keep the conversation's Codex thread: ${bad}`); }
     })();
     try { await me.ready; }
     catch (e) { if (this.procs.get(chat) === me) this.procs.delete(chat); this.kill(me); throw e; }
@@ -353,7 +368,7 @@ export class CodexDriver {
       st.began = true;
       emit({ type: "turn_started" });
       try {
-        const me = await this.ensure(chat, account);
+        const me = await this.ensure(chat, account, () => !st.ended);
         me.claims--;
         if (st.ended || this.stopped || me.dead) {
           if (me.stale && !me.turn && !me.claims) this.kill(me);
@@ -368,6 +383,7 @@ export class CodexDriver {
     void slot.then(() => { if (this.last.get(chat) === slot) this.last.delete(chat); });
     if (before) { this.waiting.add(stopWaiting); void before.then(begin, begin); } else void begin();
     const self = this;
+    const canSteer = () => !(st.ended || !mine || mine.dead || mine.turn !== hooks || !codexTurn);
     return {
       id: turnId,
       get ended() { return st.ended; },
@@ -388,8 +404,9 @@ export class CodexDriver {
         }
         end("interrupted");
       },
+      canSteer: () => canSteer(),
       steer(t: string) {
-        if (st.ended || !mine || mine.dead || mine.turn !== hooks || !codexTurn) return false;
+        if (!mine || !canSteer()) return false;
         const n = ++steerN;
         steering++;
         void mine.req("turn/steer", { threadId: mine.thread, expectedTurnId: codexTurn, input: [{ type: "text", text: t }] }).then((r) => { steering--; if (r.error) followUps.push({ n, text: t }); settle(); });
