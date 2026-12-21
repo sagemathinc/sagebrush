@@ -3,7 +3,7 @@
 // files are saved (PNG, JPEG, GIF and WebP by their bytes, at most IMAGE_BYTES_MAX), where (the chat's own folder, a
 // random name, the real type's extension), what the draft gets (the path), and what is said when it can't be.
 //   bun web/agents/test-attach.mjs
-import { attach, attachFolder, ATTACH_COPY, ATTACH_MAX, ATTACH_ROOT } from "./attach.ts";
+import { attach, attachFolder, ATTACH_COPY, ATTACH_MAX, ATTACH_ROOT, FILE_BYTES_MAX, safeName } from "./attach.ts";
 import { IMAGE_BYTES_MAX } from "../workspace/agent-pair.ts";
 
 let failures = 0;
@@ -13,9 +13,10 @@ const ascii = (s) => [...s].map((c) => c.charCodeAt(0));
 const PNG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 const bytes = (head, n = 64) => { const u = new Uint8Array(n).fill(7); u.set(head); return u; };
 const file = (u, name = "x.png", type = "image/png") => new File([u], name, { type });
-function host({ agent = null, create = true, fail = null } = {}) {
+function host({ agent = null, create = true, fail = null, anyFile = false } = {}) {
   const H = { made: [], lines: [], toasts: [], reads: [] };
-  H.create = create ? async (path, u) => { if (fail) throw fail; if (H.made.some((m) => m.path === path)) throw new Error(`${path} is there already`); H.made.push({ path, u: new Uint8Array(u) }); } : null;
+  H.create = create ? async (path, u) => { if (fail) throw fail; if (H.made.some((m) => m.path === path)) throw Object.assign(new Error(`${path} is there already`), { code: "exists" }); H.made.push({ path, u: new Uint8Array(u) }); } : null;
+  if (anyFile) H.anyFile = () => true;
   H.append = (conv, line) => H.lines.push({ conv, line });
   H.agent = () => agent && { name: agent.name, reads: (p) => (H.reads.push(p), agent.reads(p)) };
   H.toast = (t) => H.toasts.push(t);
@@ -91,6 +92,25 @@ function host({ agent = null, create = true, fail = null } = {}) {
   const H2 = host({ agent: { name: "Claude", reads: () => false } });
   await attach(H2, "c1", [file(bytes(PNG))]);
   ok(H2.made.length === 1 && H2.lines.length === 1 && H2.toasts[0] === ATTACH_COPY.outside("Claude") && /Claude can't read \/Attachments/.test(H2.toasts[0]), "an agent whose access doesn't include it: saved, the path in the draft, and said that it can't read it", H2.toasts);
+}
+
+// ---- an open model's chat (the next UI): any file, under its own name, " (2)" when taken, its address in the draft
+{
+  const H = host({ anyFile: true });
+  const tex = new TextEncoder().encode("\\documentclass{article}");
+  await attach(H, "c9", [file(tex, "paper.tex", "text/x-tex"), file(tex, "paper.tex", "text/x-tex"), file(tex, "../../etc/pass wd", "text/plain")]);
+  ok(H.made.map((m) => m.path).join() === `${ATTACH_ROOT}/c9/paper.tex,${ATTACH_ROOT}/c9/paper (2).tex,${ATTACH_ROOT}/c9/pass wd`, "any file: its own name in the chat's folder; a taken name gets \" (2)\" (never written over); a path in the name is dropped", H.made.map((m) => m.path));
+  ok(H.lines.map((l) => l.line).join("|") === H.made.map((m) => ATTACH_COPY.fileLine(m.path)).join("|") && H.lines[0].line === "File: `browser:" + ATTACH_ROOT + "/c9/paper.tex`", "…each line its address (browser:/…), which the agent's file tools read", H.lines);
+  await attach(H, "c9", [file(bytes(PNG))]);
+  ok(/^Image: /.test(H.lines.at(-1).line) && /\.png$/.test(H.made.at(-1).path), "…an image still attaches as an image");
+  const big = new Uint8Array(FILE_BYTES_MAX + 1);
+  const n = H.made.length;
+  await attach(H, "c9", [file(big, "big.bin", "application/octet-stream")]);
+  ok(H.made.length === n && H.toasts.at(-1) === ATTACH_COPY.fileTooBig(FILE_BYTES_MAX + 1), "…a file over the cap: not saved, said", H.toasts);
+  const H0 = host();
+  await attach(H0, "c9", [file(tex, "paper.tex", "text/x-tex")]);
+  ok(H0.made.length === 0 && H0.toasts[0] === ATTACH_COPY.notImage, "a chat that isn't an open model's: images only, as before", H0.toasts);
+  ok(safeName("a/b\\c.txt") === "c.txt" && safeName("...hidden") === "hidden" && safeName("") === "file" && safeName("x".repeat(200) + ".pdf").length === 120 && safeName("x".repeat(200) + ".pdf").endsWith(".pdf"), "safeName: no path, no leading dots, capped (the extension kept)");
 }
 
 console.log(failures ? `${failures} FAILED` : "test-attach: all passed");

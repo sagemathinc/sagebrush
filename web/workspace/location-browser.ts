@@ -51,6 +51,8 @@ export function browserLocation(ws: Workspace, label = "This browser"): FileLoca
     id: "browser",
     label,
     kind: "browser",
+    // (its place in agents' addresses: browser:/…, address.ts)
+    place: { name: "browser" },
     caps: { restore: true },
     trashDir: TRASH,
     // (a workspace in quarantine takes no writes)

@@ -1,0 +1,49 @@
+// A file's text as an agent's read tool gives it: numbered lines, at most READ_LINES lines and READ_BYTES of text a
+// call, a long line's start with where it goes on, and how to read on (offset, or a line range in the address). Also a
+// minified JSON file pretty-printed, said so. (The host's read tool gives the same form.)
+const bytes = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)} MB` : n >= 1e3 ? `${(n / 1e3).toFixed(1)} kB` : `${n} bytes`);
+
+/** The most of a file a read through the page fetches (bytes), and what one answer holds: as the host's own read
+ *  (fstools.ts): at most READ_LINES lines, READ_BYTES of text, LINE_MAX characters a line. */
+export const PAGE_READ_MAX = 4 << 20;
+const READ_LINES = 2000, READ_BYTES = 256 << 10, LINE_MAX = 2000;
+
+/** A file's bytes as the agents' read tool answers (the host's fstools.ts read, the same text): its address with the
+ *  lines given, then each line numbered; past what one answer holds, where to read on. `addr`: its canonical address,
+ *  `a`: the tool's own arguments (offset, limit) or the address's lines; `cut`: the file is longer than `raw`. */
+export function formatRead(addr: string, raw: Uint8Array, a: { offset?: unknown; limit?: unknown; lines?: [number, number]; column?: unknown }, cut = false): string {
+  if (raw.subarray(0, 8192).includes(0)) return `${addr}: a binary file, ${bytes(raw.length)}${cut ? "+" : ""}.`;
+  let text = new TextDecoder().decode(raw), view = "";
+  // (JSON on lines too long to read (a minified .space.json, say): shown pretty-printed, a value a line, and said so)
+  if (/\.json$/i.test(addr.replace(/:\d+(-\d+)?$/, "")) && !cut && text.split("\n").some((l) => l.length > LINE_MAX)) {
+    try { text = JSON.stringify(JSON.parse(text), null, 1); view = `(${addr} is ${bytes(raw.length)} of JSON on long lines: shown here pretty-printed, a value a line; the line numbers are this view's.)\n`; } catch { /* (not JSON: as it is) */ }
+  }
+  const all = text.split("\n");
+  if (all.length > 1 && all.at(-1) === "") all.pop();
+  const off = a.offset as number, lim0 = a.limit as number;
+  const from = a.lines?.[0] ?? (Number.isSafeInteger(off) && off > 0 ? off : 1);
+  // (one line from a column on: a long line's rest, in rows of LINE_MAX characters)
+  const col = a.column as number;
+  if (Number.isSafeInteger(col) && col >= 1 && from <= all.length) {
+    const line = all[from - 1], end = Math.min(line.length, col - 1 + READ_BYTES), rows: string[] = [];
+    for (let c = col - 1; c < end; c += LINE_MAX) rows.push(`${String(from).padStart(6)}\t${line.slice(c, Math.min(end, c + LINE_MAX))}`);
+    const rest = end < line.length ? `\n(line ${from}: characters ${col}-${end} of ${line.length}; read on with offset ${from} and column ${end + 1})` : `\n(line ${from}: characters ${col}-${line.length} of ${line.length}, its end)`;
+    return `${view}${addr}:${from}, from column ${col}\n${rows.join("\n")}${rest}`;
+  }
+  const lim = a.lines ? a.lines[1] - a.lines[0] + 1 : Number.isSafeInteger(lim0) && lim0 > 0 ? lim0 : READ_LINES;
+  const out: string[] = [];
+  let n = 0, i = from - 1, long = 0;
+  for (; i < all.length && i < from - 1 + lim && n < READ_BYTES; i++) {
+    // (a line longer than an answer's line: its start, and what's left of it said, with how to read it; never cut silently)
+    const t = all[i].length > LINE_MAX ? (long++, `${all[i].slice(0, LINE_MAX)} …[line ${i + 1} goes on: ${all[i].length - LINE_MAX} more characters of ${all[i].length}; read with offset ${i + 1} and column ${LINE_MAX + 1}]`) : all[i];
+    out.push(`${String(i + 1).padStart(6)}\t${t}`); n += t.length + 8;
+  }
+  const to = from - 1 + out.length;
+  // (a range of one line is that line: x:4, not x:4-4, as an address writes it)
+  const span = (a: number, b: number) => (a === b ? `${a}` : `${a}-${b}`);
+  const head = out.length ? `${addr}:${span(from, Math.max(from, to))}` : addr;
+  const more = to < all.length ? `\n(lines ${from}-${to} of ${all.length}${cut ? "+" : ""}; read on with offset ${to + 1} or ${addr}:${span(to + 1, Math.min(all.length, to + READ_LINES))})` : cut ? `\n(the file goes on past the ${bytes(raw.length)} read here)` : "";
+  return `${view}${head}\n${out.join("\n")}${more}${long ? `\n(${long} line${long === 1 ? " was" : "s were"} longer than ${LINE_MAX} characters: each says where it goes on)` : ""}`;
+}
+
+/** The line for an agent's standing instructions, about the note. */

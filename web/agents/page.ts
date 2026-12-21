@@ -75,7 +75,7 @@ import { agentName, current, interrupt, isRunning, live, save, session, state, s
 import { mountSideFiles, mountSideSplit, mountSideToggle, newFromFiles, toFiles } from "./page/side";
 import { mountSideAccount } from "./page/account";
 // (the next UI's open models as a chat's agent in this browser: registers itself, under ?ui=next only)
-import "./page/open-models";
+import { hasOpenModel } from "./page/open-models";
 import { watchSidebarPress } from "./page/sidebar";
 import { LINUX_PROTO, STORE, draftOf, fullscreen, openArtifact, pairing, setChatHereSection, setConnectedHere, setConnectingTo, setDelegateTasks, setDelegateUi, setDictation, setDraftOf, setEditor, setFullscreen, setOpenArtifact, setPersonIn, setPlaceholderTo, setWaitingFor, setWorkspace, workspace } from "./page/state";
 
@@ -145,13 +145,14 @@ const attachments = mountAttach({
   },
   agent: () => (live() && pairing?.grant ? { name: agentName(), reads: (p) => inGrant(p, pairing!.grant!.folders) } : null),
   toast: (t) => toast(t, 6000),
+  anyFile: (conv) => hasOpenModel(conv),
 });
-// (the composer's +: pick images, attached as a paste or drop would)
+// (the composer's +: pick images, attached as a paste or drop would; any file for an open model's chat)
 {
   const pick = Object.assign(document.createElement("input"), { type: "file", accept: "image/*", multiple: true, hidden: true });
   document.body.append(pick);
   pick.onchange = () => { const fs = [...(pick.files ?? [])]; pick.value = ""; if (fs.length) void attachments.add(fs); };
-  $("#attach-add").onclick = () => pick.click();
+  $("#attach-add").onclick = () => { pick.accept = hasOpenModel(draftOf || current().id) ? "" : "image/*"; pick.click(); };
 }
 for (const f of hooks.composerExtras) f($(".composer"));
 // (Delegate, for an agent on this computer that offers it: delegate.ts's tasks, drawn by delegate-ui.ts)

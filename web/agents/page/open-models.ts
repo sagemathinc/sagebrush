@@ -16,6 +16,8 @@ import { renderAll } from "./render";
 import { current, interrupt, isRunning, save, state } from "./session";
 import { setPageAgent } from "./state";
 import { uiNext } from "./ui-flag";
+import { openLocationFile } from "./location-file";
+import type { FileLocation, LocationEntry } from "../../workspace/locations";
 
 type Chunk = typeof import("../om/chunk");
 const thread = (id: string) => state.threads.find((t) => t.id === id) as OMThread | undefined;
@@ -25,11 +27,20 @@ function modelOf(chat: string): OpenModel | null {
   if (m && normalizeSaved(m)) save();
   return m;
 }
+/** The file tools' page side: a file the agent opens is shown beside the chat (S4's location pane); KaTeX, for
+ *  notebook_check's math, from the page's math bundle when it has it (a LaTeX build's), else none. */
+const fileDeps = {
+  open: (loc: FileLocation, e: LocationEntry) => openLocationFile(loc, e),
+  katex: () => (import(new URL("../sagebrush-math.js", import.meta.url).href) as Promise<{ renderToString?: (tex: string, o: Record<string, unknown>) => string }>)
+    .then((m) => (typeof m.renderToString === "function" ? { renderToString: m.renderToString } : null), () => null),
+};
+/** Whether a chat is answered by an open model in this browser (the next UI only): its composer takes any file. */
+export const hasOpenModel = (chat: string) => uiNext() && !!modelOf(chat);
 let chunk: Promise<{ c: Chunk; om: ReturnType<Chunk["openModels"]> }> | null = null;
 /** The chunk, fetched once (a failed fetch tried again next time). */
 function load() {
   chunk ??= (import(new URL("./open-models.js", import.meta.url).href) as Promise<Chunk>).then(
-    (c) => ({ c, om: c.openModels({ thread, save: () => save() }) }),
+    (c) => ({ c, om: c.openModels({ thread, save: () => save(), files: fileDeps }) }),
     (e) => { chunk = null; throw e; },
   );
   return chunk;

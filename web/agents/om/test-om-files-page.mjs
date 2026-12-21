@@ -1,0 +1,207 @@
+// ci: web-artifacts.1 order=23 runner=bun chrome
+// The next UI's open models with their file tools, in the Agents page (om/file-tools.ts, page/open-models.ts), against
+// a stand-in for OpenRouter on this computer that calls the tools: a read by address (its row in the turn, the file's
+// text back to the model); an edit with a stale revision refused, the file unchanged; a notebook written as Markdown
+// (made the notebook's JSON in this browser) and checked; a file attached through the composer's + saved under its own
+// name in the chat's folder, its address in the draft; a file the agent opens shown beside the chat. The classic UI
+// offers no file to an open model (it has none).
+//   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/om/test-om-files-page.mjs
+import { spawn } from "node:child_process";
+import { createServer } from "node:http";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { devtoolsPort, startServe } from "../../test-port.mjs";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const KEY = "sk-or-v1-" + "fedcba9876543210".repeat(4);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let fails = 0, checks = 0;
+const ok = (id, cond, msg, detail) => {
+  checks++;
+  if (!cond) fails++;
+  console.log(`${cond ? "ok  " : "FAIL"} ${id}: ${msg}${!cond && detail !== undefined ? "  " + JSON.stringify(detail).slice(0, 500) : ""}`);
+};
+
+// ---- the stand-in: OpenRouter's API, whose model calls tools by a script picked from the person's message
+const CORS = { "access-control-allow-origin": "*", "access-control-allow-headers": "authorization, content-type, http-referer, x-title, x-stainless-arch, x-stainless-lang, x-stainless-os, x-stainless-package-version, x-stainless-retry-count, x-stainless-runtime, x-stainless-runtime-version, x-stainless-timeout", "access-control-allow-methods": "GET, POST, OPTIONS" };
+const CATALOGUE = { data: [{ id: "tiny/agent-1b", name: "Tiny: Agent 1B", context_length: 32768, pricing: { prompt: "0.00000002", completion: "0.00000004" }, supported_parameters: ["tools", "stop"], is_open_weight: true, created: 1766000000 }] };
+const NB_TEXT = "# Spiral\n\nThe curve $r = \\theta$.\n\n```{code-cell} python\nx = 1\n```\n";
+const SCRIPTS = {
+  READIT: [{ read: { path: "browser:/notes.md" } }],
+  EDITSTALE: [{ edit: { path: "browser:/notes.md", old_string: "alpha", new_string: "OMEGA", expected_revision: "sha256:0000000000000000" } }],
+  NOTEBOOK: [{ write: { path: "browser:/spiral.ipynb", content: NB_TEXT } }, { notebook_check: { path: "browser:/spiral.ipynb" } }],
+  OPENIT: [{ open: { path: "browser:/notes.md" } }],
+  READUP: [{ read: { path: "@UPLOAD@" } }],
+};
+const results = [];
+const chunk = (delta, finish = null, extra = {}) => `data: ${JSON.stringify({ id: "sb", object: "chat.completion.chunk", model: "stand-in", choices: [{ index: 0, delta, finish_reason: finish }], ...extra })}\n\n`;
+let upload = "";
+const stub = createServer((req, res) => {
+  let body = "";
+  req.on("data", (c) => (body += c));
+  req.on("end", () => {
+    const url = req.url ?? "";
+    if (req.method === "OPTIONS") { res.writeHead(204, CORS); return res.end(); }
+    if (url === "/api/v1/models") { res.writeHead(200, { ...CORS, "content-type": "application/json" }); return res.end(JSON.stringify(CATALOGUE)); }
+    if (url === "/api/v1/key") { res.writeHead(200, { ...CORS, "content-type": "application/json" }); return res.end(JSON.stringify({ data: { limit: 2, limit_remaining: 1.5, usage: 0.5 } })); }
+    if (url !== "/api/v1/chat/completions") { res.writeHead(404, CORS); return res.end(); }
+    const j = JSON.parse(body || "{}");
+    const msgs = j.messages ?? [];
+    const lastUser = msgs.map((m) => m.role).lastIndexOf("user");
+    const userText = (() => { const m = msgs[lastUser]; return typeof m?.content === "string" ? m.content : (m?.content ?? []).map((c) => c.text ?? "").join(""); })();
+    const tools = msgs.slice(lastUser + 1).filter((m) => m.role === "tool");
+    for (const t of tools.slice(-1)) results.push(typeof t.content === "string" ? t.content : (t.content ?? []).map((c) => c.text ?? "").join(""));
+    const key = Object.keys(SCRIPTS).find((k) => userText.includes(k));
+    const script = key ? SCRIPTS[key] : [];
+    res.writeHead(200, { ...CORS, "content-type": "text/event-stream" });
+    if (tools.length < script.length) {
+      const [name, args] = Object.entries(script[tools.length])[0];
+      const a = JSON.parse(JSON.stringify(args).replace("@UPLOAD@", upload));
+      res.write(chunk({ role: "assistant", content: null, tool_calls: [{ index: 0, id: `call${tools.length}`, type: "function", function: { name, arguments: JSON.stringify(a) } }] }));
+      res.write(chunk({}, "tool_calls", { usage: { prompt_tokens: 40, completion_tokens: 5 } }));
+    } else {
+      res.write(chunk({ role: "assistant", content: `done ${key ?? "chat"} after ${tools.length} tool calls` }));
+      res.write(chunk({}, "stop", { usage: { prompt_tokens: 40, completion_tokens: 5 } }));
+    }
+    res.end("data: [DONE]\n\n");
+  });
+});
+await new Promise((r) => stub.listen(0, "127.0.0.1", r));
+const STUB = `http://127.0.0.1:${stub.address().port}`;
+
+let server;
+const port = await startServe(() => (server = spawn("python3", [join(here, "..", "..", "serve.py"), "0"], { stdio: ["ignore", "pipe", "pipe"] }))).port;
+const origin = `http://127.0.0.1:${port}`;
+const profile = mkdtempSync(join(tmpdir(), "sb-om-files-"));
+const upDir = mkdtempSync(join(tmpdir(), "sb-om-up-"));
+const chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sandbox", "--disable-gpu", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
+let code = 1;
+try {
+  const cdpPort = await devtoolsPort(profile, undefined, { child: chrome });
+  let targets;
+  for (let i = 0; i < 300 && !targets; i++) targets = await fetch(`http://127.0.0.1:${cdpPort}/json`).then((r) => r.json(), () => sleep(100).then(() => undefined));
+  const cdp = new WebSocket(targets.find((t) => t.type === "page").webSocketDebuggerUrl);
+  await new Promise((r) => (cdp.onopen = r));
+  let n = 0;
+  const waiting = new Map();
+  let exceptions = [];
+  cdp.onmessage = (e) => {
+    const m = JSON.parse(e.data);
+    if (m.id && waiting.has(m.id)) (waiting.get(m.id)(m.result ?? m.error), waiting.delete(m.id));
+    else if (m.method === "Runtime.exceptionThrown") exceptions.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
+  };
+  const send = (method, params = {}) => new Promise((r) => { const id = ++n; waiting.set(id, r); cdp.send(JSON.stringify({ id, method, params })); });
+  const ev = async (expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 300)); return r.result.value; };
+  const until = async (expr, ms = 20000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(expr).catch(() => false)) return true; await sleep(50); } throw new Error("timeout: " + expr); };
+  await send("Runtime.enable");
+  await send("Page.enable");
+  await send("DOM.enable");
+  await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false });
+
+  const open = async (query, setup = "") => {
+    const url = `${origin}/agents/?speed=20${query}`;
+    await send("Page.navigate", { url });
+    await until(`location.origin === ${JSON.stringify(origin)} && document.readyState === 'complete'`);
+    if (setup !== null) await ev(`(() => { localStorage.clear(); ${setup} })()`);
+    exceptions = [];
+    await send("Page.navigate", { url });
+    await until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb')`);
+    await sleep(500);
+  };
+  const say = async (text, wait) => {
+    if (!(await ev(`!!document.querySelector('#editor textarea')`))) {
+      const [x, y] = await ev(`(() => { const r = document.querySelector('#editor .mb-block').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+      for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
+    }
+    await until(`!!document.querySelector('#editor textarea')`);
+    await ev(`document.querySelector('#editor textarea').focus()`);
+    await send("Input.insertText", { text });
+    for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", modifiers: 8, windowsVirtualKeyCode: 13 });
+    if (wait) await until(wait, 30000);
+    await sleep(500);
+  };
+  const logText = () => ev(`document.getElementById('log').innerText`);
+  // (this browser's location, from the page's one registry: what the Files section and the tools both use)
+  const REG = `globalThis[Symbol.for('sagebrush.file-locations.v1')].registered.get('browser')`;
+  const fileText = (p) => ev(`${REG}.read(${JSON.stringify(p)}).then((r) => new TextDecoder().decode(r.bytes), () => null)`);
+  const SETUP = `localStorage.setItem('sb-open-model-openrouter', ${JSON.stringify(`${STUB}/api/v1`)}); localStorage.setItem('sb-open-model-keys-v1', JSON.stringify({ openrouter: ${JSON.stringify(KEY)} }));`;
+
+  await open("&ui=next", SETUP);
+  await until(`!!${REG}`);
+  // (a file in this browser to work on, made through the location, as the person's Files section would)
+  await ev(`${REG}.create('/notes.md', new TextEncoder().encode('alpha\\nbeta\\n')).then(() => true)`);
+  // (the chat's model: chosen from the header's popover)
+  await ev(`(document.getElementById('who').click(), document.querySelector('#who-info .om-who-use').click(), true)`);
+  await until(`!!document.querySelector('.om-dlg .om-item')`);
+  await ev(`(document.querySelector('.om-dlg .om-item[data-id="tiny/agent-1b"]').click(), true)`);
+  await until(`!document.querySelector('.om-dlg .om-use').disabled`);
+  await ev(`(document.querySelector('.om-dlg .om-use').click(), true)`);
+  await until(`!document.querySelector('.om-dlg') && /Agent 1B/.test(document.getElementById('who').textContent)`);
+
+  // ---- a read by address: its row in the turn; the file's text and revision back to the model
+  await say("please READIT", `/done READIT after 1 tool calls/.test(document.getElementById('log').innerText) && document.querySelector('#stop').hidden`);
+  ok("F-read-row", /Read[\s\S]{0,40}browser:\/notes\.md/.test(await logText()), "the read is a row in the turn, with the file's address", (await logText()).slice(-400));
+  ok("F-read-result", /browser:\/notes\.md:1-2\n\s+1\talpha/.test(results.at(-1) ?? "") && /revision sha256:[0-9a-f]{16}/.test(results.at(-1) ?? ""), "the model gets the numbered text and the revision", results.at(-1));
+
+  // ---- an edit with a stale revision: refused, the file as it was
+  await say("now EDITSTALE", `/done EDITSTALE/.test(document.getElementById('log').innerText) && document.querySelector('#stop').hidden`);
+  ok("F-edit-refused", /changed since you read it/.test(results.at(-1) ?? "") && (await fileText("/notes.md")) === "alpha\nbeta\n", "an edit on a revision that isn't the file's: refused, nothing written", { r: results.at(-1), now: await fileText("/notes.md") });
+
+  // ---- a notebook written as Markdown, made the notebook's JSON in this browser, then checked
+  await say("a NOTEBOOK please", `/done NOTEBOOK after 2 tool calls/.test(document.getElementById('log').innerText) && document.querySelector('#stop').hidden`);
+  const nb = await fileText("/spiral.ipynb");
+  // (this browser keeps a notebook as the page's own document: cells of { type, code })
+  let cells = null; try { cells = JSON.parse(nb).cells; } catch {}
+  ok("F-nb-json", Array.isArray(cells) && cells.length === 2 && cells[0].type === "markdown" && /\$r = \\theta\$/.test(cells[0].code) && !cells[1].type && cells[1].code === "x = 1", "a notebook written as Markdown is a notebook document in this browser (as the notebook page keeps one)", nb?.slice(0, 300));
+  ok("F-nb-check", /2 cells \(1 Markdown, 1 code/.test(results.at(-1) ?? "") && /no problems found/.test(results.at(-1) ?? ""), "notebook_check reports its cells", results.at(-1));
+
+  // ---- open: shown beside the chat
+  await say("OPENIT", `/done OPENIT/.test(document.getElementById('log').innerText) && document.querySelector('#stop').hidden`);
+  ok("F-open", await ev(`[...document.querySelectorAll('#artifacts *')].some((e) => /notes\\.md/.test(e.textContent ?? ''))`), "a file the agent opens is shown beside the chat");
+
+  // ---- a file attached through the composer's +: its own name in the chat's folder, its address in the draft
+  const chat = await ev(`new URL(location.href).searchParams.get('chat') ?? ''`);
+  // (the composer opened, so its draft is the textarea's)
+  {
+    const [x, y] = await ev(`(() => { const r = document.querySelector('#editor .mb-block').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+    for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
+    await until(`!!document.querySelector('#editor textarea')`);
+  }
+  const tex = join(upDir, "paper.tex");
+  writeFileSync(tex, "\\documentclass{article}\n");
+  await ev(`(document.getElementById('attach-add').click(), true)`);
+  const accept = await ev(`[...document.querySelectorAll('input[type=file]')].at(-1).accept`);
+  ok("F-pick-any", accept === "", "the + takes any file for an open model's chat", accept);
+  const doc = await send("DOM.getDocument", { depth: -1 });
+  const q = await send("DOM.querySelectorAll", { nodeId: doc.root.nodeId, selector: "input[type=file]" });
+  await send("DOM.setFileInputFiles", { files: [tex], nodeId: q.nodeIds.at(-1) });
+  await ev(`([...document.querySelectorAll('input[type=file]')].at(-1).dispatchEvent(new Event('change')), true)`);
+  // (the draft: the composer's text, shown as the editor's own text when it isn't being typed in)
+  const DRAFT = `(document.querySelector('#editor textarea')?.value ?? '') + '\\n' + (document.querySelector('#editor')?.innerText ?? '')`;
+  await until(`/File: \`?browser:\\/Attachments\\/[^\`\\s]+\\/paper\\.tex/.test(${DRAFT})`, 10000);
+  const draft = await ev(DRAFT);
+  upload = /(browser:\/Attachments\/[^`\s]+\/paper\.tex)/.exec(draft)?.[1] ?? "";
+  ok("F-upload", /^browser:\/Attachments\/[A-Za-z0-9_-]+\/paper\.tex$/.test(upload) && (await fileText(upload.slice("browser:".length))) === "\\documentclass{article}\n", "the file is saved under its own name in the chat's folder, its address in the draft", { upload, chat });
+  await ev(`(() => { const t = document.querySelector('#editor textarea'); if (t) { t.value = ''; t.dispatchEvent(new Event('input')); } return true; })()`);
+  await say("READUP the attachment", `/done READUP after 1 tool calls/.test(document.getElementById('log').innerText) && document.querySelector('#stop').hidden`);
+  ok("F-upload-read", /documentclass/.test(results.at(-1) ?? ""), "the agent reads the attached file by its address", results.at(-1));
+
+  // ---- the classic UI: images only, as before
+  await open("&ui=classic", null);
+  await ev(`(document.getElementById('attach-add').click(), true)`);
+  ok("F-classic", (await ev(`[...document.querySelectorAll('input[type=file]')].at(-1).accept`)) === "image/*", "the classic UI's + takes images only");
+
+  ok("F-no-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
+  console.log(`${checks - fails}/${checks} passed${fails ? "" : ", all passed"}`);
+  code = fails ? 1 : 0;
+} finally {
+  chrome.kill("SIGKILL");
+  server?.kill("SIGKILL");
+  stub.close();
+  await sleep(200);
+  rmSync(profile, { recursive: true, force: true });
+  rmSync(upDir, { recursive: true, force: true });
+}
+process.exit(code);

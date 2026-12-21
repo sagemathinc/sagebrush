@@ -92,6 +92,8 @@ export async function cloudLocation(src: CloudSource, vol: { vid: string; name: 
     id: `cloud:${vid}`,
     label: vol.name,
     kind: CLOUD_KIND,
+    // (its place in agents' addresses: the Cloud place, at the volume's folder: cloud:/My files/x is this volume's /x)
+    place: { name: CLOUD_KIND, dir: "/" + vol.name },
     caps: { range: true, pin: true },
     trashDir: CLOUD_TRASH_DIR,
     writable: () => false,

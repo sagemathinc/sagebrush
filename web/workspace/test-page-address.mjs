@@ -1,0 +1,65 @@
+// ci: web-runner order=611 runner=bun
+// The page's agent addresses (address.ts) onto the Files section's locations (locations.ts): browser:/… is this
+// browser's; a Cloud volume's place is the Cloud place at its folder (the longest folder prefixing the path wins); a
+// machine's ~ passes through; a bare path, an unknown place, a home folder where there's none are refused, saying why;
+// two locations claiming one place are refused at registration; the parser is the host's own (never a second copy).
+//   bun web/workspace/test-page-address.mjs
+import { addressOf, BROWSER_PLACE, machinePlace, parse, placeNames, resolve } from "./address.ts";
+import { locations, registerLocation } from "./locations.ts";
+import * as host from "../../host/src/address.ts";
+
+let fails = 0, checks = 0;
+const ok = (c, what, detail) => { checks++; if (!c) { fails++; console.log("FAIL " + what + (detail !== undefined ? "  " + JSON.stringify(detail).slice(0, 300) : "")); } else console.log("ok   " + what); };
+const throws = (f, re, what) => { try { f(); ok(false, what, "no error"); } catch (e) { ok(re.test(e.message), what, e.message); } };
+
+const CLOUD = host.CLOUD_PLACE;
+const loc = (id, place) => ({ id, label: id, kind: "machine", caps: {}, place, writable: () => true, status: () => "online", onChange: () => () => {}, list: async () => [], read: async () => ({ bytes: new Uint8Array(), version: "1", sha256: "" }), versions: async () => [], writeIfUnchanged: async () => ({ missing: true }), create: async () => ({}), rename: async () => ({}), trash: async () => ({}), mkdir: async () => ({}), unlink: async () => {} });
+const B = loc("browser", { name: BROWSER_PLACE });
+const C1 = loc("cloud:v1", { name: CLOUD, dir: "/My files" });
+const C2 = loc("cloud:v2", { name: CLOUD, dir: "/My files/Shared" });
+const M = loc("machine:m1", { name: "lite" });
+const all = [B, C1, C2, M];
+
+// ---- the parser is the host's
+ok(parse === host.parse, "parse is the host's own function (no second copy)");
+ok(machinePlace("Browser") === "host-browser" && machinePlace("Lite.local") === "lite-local" && machinePlace("cloud") === "host-cloud", "a machine's place: the host's rule, with browser reserved too", [machinePlace("Browser"), machinePlace("cloud")]);
+
+// ---- resolve
+let r = resolve("browser:/notes.md", all);
+ok(r.loc === B && r.path === "/notes.md" && r.shown === "browser:/notes.md", "browser:/notes.md is this browser's /notes.md", { path: r.path, shown: r.shown });
+r = resolve(`${CLOUD}:/My files/x.tex`, all);
+ok(r.loc === C1 && r.path === "/x.tex", "a Cloud address: the volume whose folder prefixes it, the folder stripped", r.path);
+r = resolve(`${CLOUD}:/My files/Shared/y.md`, all);
+ok(r.loc === C2 && r.path === "/y.md", "…the LONGEST folder prefix wins (a volume inside another's folder)", { id: r.loc.id, path: r.path });
+r = resolve(`${CLOUD}:/My files`, all);
+ok(r.loc === C1 && r.path === "/", "…the volume's own folder is its root", r.path);
+throws(() => resolve(`${CLOUD}:/My filesX/z`, all), /isn't in any of/, "a path that only shares a folder's letters (/My filesX) isn't in that volume");
+r = resolve("lite:~/x.py", all);
+ok(r.loc === M && r.path === "~/x.py", "a machine's ~/… passes through to that machine", r.path);
+r = resolve("lite:/etc/hosts:3-5", all);
+ok(r.loc === M && r.path === "/etc/hosts" && r.a.lines?.[0] === 3 && r.a.lines?.[1] === 5, "a line range is kept on the address, not in the path", r.a);
+r = resolve("sb://browser/a%20b.md", all);
+ok(r.loc === B && r.path === "/a b.md", "the link form resolves too", r.path);
+throws(() => resolve("/notes.md", all), /bare path.*browser:\/notes\.md/, "a bare path: refused, with the address to write instead");
+throws(() => resolve("nope:/x", all), /no place named nope; places are: browser, /, "an unknown place: refused, listing the places");
+throws(() => resolve("browser:~/x", all), /no home folder/, "this browser has no home folder");
+throws(() => resolve(`${CLOUD}:~/x`, all), /no home folder/, "nor does Cloud (the host's own rule)");
+throws(() => resolve("browser:/a/../../x", all), /above the root/, "a path above the root is refused");
+throws(() => resolve(`${CLOUD}:/Elsewhere/x`, all), /isn't in any of/, "a Cloud path outside every volume: refused, naming the volumes' folders");
+ok(JSON.stringify(placeNames(all)) === JSON.stringify(["browser", CLOUD, "lite"]), "placeNames: each place once", placeNames(all));
+ok(addressOf(C1, "/x.tex") === `${CLOUD}:/My files/x.tex` && addressOf(B, "/") === "browser:/" && addressOf(C2, "/") === `${CLOUD}:/My files/Shared`, "addressOf is resolve's reverse", [addressOf(C1, "/x.tex"), addressOf(C2, "/")]);
+for (const a of ["browser:/n.md", `${CLOUD}:/My files/Shared/q.txt`, "lite:/etc/hosts"]) { const x = resolve(a, all); ok(addressOf(x.loc, x.path) === a, `round trip: ${a}`); }
+
+// ---- registration refuses a second location for one place
+const off = [];
+off.push(registerLocation(loc("t:a", { name: "zz", dir: "/F" })));
+throws(() => registerLocation(loc("t:b", { name: "zz", dir: "/F/" })), /already registered \(t:a\)/, "a second location for the same place (name and folder, a trailing / alike) is refused");
+throws(() => { off.push(registerLocation(loc("t:c", { name: "yy" }))); registerLocation(loc("t:d", { name: "yy", dir: "/" })); }, /already registered/, "…and \"/\" is the same folder as none");
+off.push(registerLocation(loc("t:e", { name: "zz", dir: "/G" })));
+ok(locations().some((l) => l.id === "t:e"), "the same name at another folder is fine (two volumes)");
+off.push(registerLocation(loc("t:f", undefined)));
+ok(locations().some((l) => l.id === "t:f"), "a location without a place registers as before");
+for (const f of off) f();
+
+console.log(`\n${checks - fails}/${checks} passed`);
+if (fails) process.exit(1);

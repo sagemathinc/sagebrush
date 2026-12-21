@@ -2,8 +2,9 @@
 // any model on OpenRouter, or by any OpenAI-compatible endpoint of the person's own (its URL, a model id, an optional
 // key). The chat then runs Pi's agent loop (pi-harness.ts, @earendil-works/pi-agent-core: native tool calls,
 // streamed) in this tab. Its turns are the chat's turns: the answer streamed, its tokens and cost, OpenRouter's web
-// searches as rows with their pages. This slice gives the model no file tools yet (the next one does: the agent's
-// tools on this browser's files); the system prompt says so, so it never claims a file it can't touch.
+// searches as rows with their pages. A model that calls tools gets the file tools (file-tools.ts): the person's files by
+// address, on the Files section's locations, never written blind; one that doesn't is told it has no tools, so it never
+// claims a file it can't touch.
 //
 // What is kept where:
 //   - the chat's choice (provider, model id, endpoint URL, label, settings): on the chat (its record in this browser),
@@ -15,6 +16,7 @@ import type { RawModel } from "./model-rank";
 import { capsOf, CREDIT_LIMIT, DEFAULT_CAPS, FREE_LIMITED, keyInfoOf, NO_CREDITS, NO_PROVIDER, OPENROUTER, type Caps, type KeyInfo } from "./core-backends";
 import { errText, type Msg, type Step } from "./harness";
 import { piOpenAI, runAgentPi, trimSession, WEB_TURN_MAX, type PiSpec, type WebUse } from "./pi-harness";
+import { fileTools, FILE_TOOLS, FILES_INSTRUCTION, type FileToolsDeps } from "./file-tools";
 import type { AgentMessage } from "@earendil-works/pi-agent-core";
 import { isBatch, labelOf, normalizeSaved, whereOf, type OMThread, type OpenModel } from "./label";
 export { isBatch, isFree, labelOf, normalizeSaved, unbatch, whereOf, type OMThread, type OpenModel, type OMSession, type Provider } from "./label";
@@ -103,11 +105,30 @@ Rules:
 - If a web search is available to you, use it for current facts, and say where they came from.
 - Math in replies is KaTeX ($…$, $$…$$). Built-in shorthands: \\QQ \\ZZ \\RR \\CC \\FF. To use any other macro, define it first in your reply, e.g. $\\newcommand{\\LL}{\\mathcal{L}}$. Never use an undefined macro.`;
 
+/** The prompt for a model with the file tools. */
+export const OM_SYSTEM_FILES = `You are an agent in Sagebrush, inside the person's web browser: you read and change their files with your tools, and answer them.
+
+${FILES_INSTRUCTION}
+
+Rules:
+- Answer the message directly; quote numbers and facts your tools gave, and say when you aren't sure.
+- If a web search is available to you, use it for current facts, and say where they came from.
+- Math in replies is KaTeX ($…$, $$…$$). Built-in shorthands: \\QQ \\ZZ \\RR \\CC \\FF. To use any other macro, define it first in your reply, e.g. $\\newcommand{\\LL}{\\mathcal{L}}$. Never use an undefined macro.`;
+
 /** What the page gives the open models. */
 export type OMDeps = {
   thread(id: string): OMThread | undefined;
   save(): void;
+  /** the file tools' page side (where they open files, what they tell); none: a model gets no file tools */
+  files?: FileToolsDeps;
 };
+
+/** A tool call's row in the turn: its words ("Read", "Edited") and what it was about (the address). */
+const TOOL_WORDS: Record<string, string> = { volumes: "Listed places", ls: "Listed", read: "Read", write: "Wrote", edit: "Edited", open: "Opened", notebook_check: "Checked" };
+export function toolRow(tool: string, args: Record<string, unknown> | undefined): { name: string; summary: string } {
+  const p = typeof args?.path === "string" ? args.path.slice(0, 300) : "";
+  return { name: TOOL_WORDS[tool] ?? tool, summary: p };
+}
 
 /** A chat's model as the loop drives it: OpenRouter's or an endpoint's, through pi-ai's OpenAI-compatible API (its
  *  OpenAI SDK; our error words and retries; OpenRouter's privacy routing and web search). */
@@ -231,15 +252,23 @@ export function openModels(d: OMDeps) {
         return go;
       };
       const identity = identityOf(m);
+      // (the file tools, for a model that calls tools and a page that gives them; each call a row in the turn)
+      const files = d.files && m.tools !== false ? d.files : null;
+      const tools = files ? fileTools(files) : { async call(name: string) { return { text: `no tool ${name}`, isError: true }; } };
+      const rowOf = new WeakMap<Step, string>();
+      let callNo = 0;
       const run = async (msg: string, session: AgentMessage[] | undefined) => {
         runs++;
-        const r = await runAgentPi(spec, { async call(name) { return { text: `no tool ${name}`, isError: true }; } }, msg, {
+        const r = await runAgentPi(spec, tools, msg, {
           maxSteps: stepCap(m), maxTokens: m.maxTokens ?? 1024, temperature: m.temperature ?? 0, signal: ac.signal,
-          specs: [], system: OM_SYSTEM_CHAT, identity, chat: true, ...(session ? { session } : {}),
+          specs: files ? FILE_TOOLS : [], system: files ? OM_SYSTEM_FILES : OM_SYSTEM_CHAT, identity, chat: true, ...(session ? { session } : {}),
+          onCall: (s: Step) => { if (!s.tool || s.tool === "final") return; const id = `t${runs}-${++callNo}`; rowOf.set(s, id); const w = toolRow(s.tool, s.args); emit({ type: "tool_call_started", call: id, tool: s.tool, name: w.name, summary: w.summary }); },
           steer: () => steers.splice(0), onText: stream,
           ...(stepCap(m) === Infinity ? { onRepeat: askRepeat } : {}),
           onRetract: (turn: number) => { const id = `p${runs}-${turn}`; if (streamed.has(id)) emit({ type: "message_revised", message: id, revision: 2 }); },
           onStep: (s: Step) => {
+            const rid = rowOf.get(s);
+            if (rid && s.result) { rowOf.delete(s); emit({ type: "tool_call_finished", call: rid, status: s.result.isError ? "error" : "ok", duration_ms: 0, body: s.result.text.slice(0, 8000) }); }
             if (s.tool !== "final") return;
             const a = String(s.args?.answer ?? "");
             if (a) { answered = true; if (!streamed.has(`p${runs}-${s.turn}`)) say(a); }
