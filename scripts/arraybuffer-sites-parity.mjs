@@ -372,7 +372,7 @@ export function scopedFiles(text) {
 // recursive types its first pass runs for minutes (a probe, Dec 21 2026: five past 600 s, python-ops.ts 442 s, every
 // other file of #18188's 28 in 4-10 s), and the full check wraps every census file. Their sites keep TypeScript 5.9's
 // census kinds (the census itself is unchanged); only tsc 7's cross-check of them is skipped (coordinator's ruling on
-// #18188, Dec 21). Making the walk cheaper is the issue filed for it; that brings them back.
+// #18188, Dec 21). Making the walk cheaper (#21608) brings them back.
 const JIT_WALK = "tsc 7's type-level walk takes minutes on the JIT IR and emitter types (pass 1); its sites keep TypeScript 5.9's census kinds";
 export const WALK_TOO_SLOW = Object.freeze({
   "src/jit/compiler.ts": JIT_WALK,
