@@ -48,6 +48,7 @@ export class VolumeLedger extends DurableObject<Record<string, unknown>> {
   }
 
   state(): Promise<LedgerState> { return this.core.state(); }
+  epoch(): Promise<number> { return this.core.epoch(); }
   current(epoch: number): Promise<boolean> { return this.core.current(epoch); }
   key(key: string): Promise<KeyRec | null> { return this.core.key(key); }
   fence(): Promise<number> { return this.core.fence(); }

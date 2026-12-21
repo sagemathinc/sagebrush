@@ -77,6 +77,11 @@ export class LedgerCore {
     return { ...m, outstanding, open, checking: (await this.s.list(C)).size };
   }
 
+  /** The volume's current epoch. */
+  async epoch(): Promise<number> {
+    return (await this.meta()).epoch;
+  }
+
   /** Whether a token of this epoch may still write or delete. */
   async current(epoch: number): Promise<boolean> {
     return epoch >= (await this.meta()).epoch;
@@ -227,6 +232,7 @@ export class MemStore implements LedgerStore {
 /** What the handler calls: one volume's ledger (a Durable Object stub, or the in-process one). */
 export interface Ledger {
   state(): Promise<LedgerState>;
+  epoch(): Promise<number>;
   current(epoch: number): Promise<boolean>;
   reserve(o: { key: string; bytes: number; epoch: number; limits: Limits }): Promise<ReserveResult>;
   commit(o: { id: number; etag: string; size: number; h?: string }, key?: string): Promise<void>;
@@ -253,6 +259,7 @@ export class MemLedgers {
     };
     return {
       state: () => run((c) => c.state()),
+      epoch: () => run((c) => c.epoch()),
       current: (epoch) => run((c) => c.current(epoch)),
       reserve: (o) => run((c) => c.reserve(o)),
       commit: (o, key) => run((c) => c.commit(o, key)),

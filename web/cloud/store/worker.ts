@@ -33,6 +33,7 @@ function wire(w: WorkerEnv): Env {
     const stub = w.LEDGER.get(w.LEDGER.idFromName(`${b}/${v}`));
     return {
       state: () => stub.state(),
+      epoch: () => stub.epoch(),
       current: (epoch) => stub.current(epoch),
       reserve: (o: { key: string; bytes: number; epoch: number; limits: Limits }) => stub.reserve({ ...o, bucket: b }),
       commit: (o, key) => stub.commit(o, key),
