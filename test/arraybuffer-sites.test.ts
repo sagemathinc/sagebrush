@@ -823,9 +823,9 @@ test("a module-level site's entry is bound to the function or statement around i
   const fn = "const reg: Record<string, Function> = {};\nconst fn = (n: string, f: Function) => { reg[n] = f; };\n";
   const site = 'fn("frombuffer", (raw: Uint8Array, n: number) => { const dv = new DataView(raw.buffer, raw.byteOffset, n); return dv; });\n';
   const top = "export const top = new Uint8Array(4);\n";
-  const base = fixture({ "web/m.ts": fn + site + top });
-  const other = fixture({ "web/m.ts": fn + "export const unrelated = 1;\n" + site + top });
-  const own = fixture({ "web/m.ts": fn + site.replace("return dv;", "return dv; // changed") + top });
+  const base = fixture({ "src/runtime/m.ts": fn + site + top });
+  const other = fixture({ "src/runtime/m.ts": fn + "export const unrelated = 1;\n" + site + top });
+  const own = fixture({ "src/runtime/m.ts": fn + site.replace("return dv;", "return dv; // changed") + top });
   const dv = (c: any) => one(c, "new DataView");
   const u8 = (c: any) => one(c, "new Uint8Array ( 4 )");
   assert.ok(dv(base).siteDecl && dv(base).siteDecl !== dv(base).decl, "a module-level site has its own binding");
@@ -834,6 +834,6 @@ test("a module-level site's entry is bound to the function or statement around i
   assert.equal(u8(other).siteDecl, u8(base).siteDecl, "a top-level statement's binding is its own text too");
   assert.notEqual(dv(own).siteDecl, dv(base).siteDecl, "an edit to the site's own function moves it (fail-closed)");
   // (a site inside a named declaration keeps that declaration's fingerprint: no siteDecl)
-  const named = fixture({ "web/n.ts": "export function f(n: number) { return new Uint8Array(n); }\n" });
+  const named = fixture({ "src/runtime/n.ts": "export function f(n: number) { return new Uint8Array(n); }\n" });
   assert.equal(one(named, "new Uint8Array ( n )").siteDecl, undefined);
 });
