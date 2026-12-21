@@ -266,3 +266,9 @@ check("repeated factor", lambda: matrix(SR,[[1/(x^2+2*x+1),1/(x+1)]]).denominato
 check("three entries", lambda: matrix(SR,[[1/2,1/(2*x+2),1/2]]).denominator())
 if "_capacity" in globals():
     refusal(lambda: matrix(SR,[[x^(-y)]]).denominator(), NotImplementedError)
+
+# Integer content is common to a symbolic LCM only with a shared symbolic factor.
+x, y = var('x y')
+print(matrix(SR, [[1/(2*x), 1/(2*x*y + 2*x)]]).denominator())
+print(matrix(SR, [[1/(6*x), 1/(4*x^2)]]).denominator(), matrix(SR, [[1/(x + 1), 1/(2*x + 2)]]).denominator())
+print(matrix(SR, [[1/2, 1/(2*x + 2)]]).denominator())

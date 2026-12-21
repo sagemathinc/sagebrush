@@ -241,3 +241,6 @@ mixed sum 4*(x + 1)*sqrt(x)
 function pair 4*(cos(x) + 1)*(sin(x) + 1)
 repeated factor x^2 + 2*x + 1
 three entries 8*x + 8
+2*x*y + 2*x
+12*x^2 2*x + 2
+4*x + 4

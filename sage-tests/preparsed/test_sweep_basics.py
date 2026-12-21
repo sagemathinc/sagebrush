@@ -267,3 +267,9 @@ check("repeated factor", lambda: matrix(SR,[[_sage_const_1 /(x**_sage_const_2 +_
 check("three entries", lambda: matrix(SR,[[_sage_const_1 /_sage_const_2 ,_sage_const_1 /(_sage_const_2 *x+_sage_const_2 ),_sage_const_1 /_sage_const_2 ]]).denominator())
 if "_capacity" in globals():
     refusal(lambda: matrix(SR,[[x**(-y)]]).denominator(), NotImplementedError)
+
+# Integer content is common to a symbolic LCM only with a shared symbolic factor.
+x, y = var('x y')
+print(matrix(SR, [[_sage_const_1 /(_sage_const_2 *x), _sage_const_1 /(_sage_const_2 *x*y + _sage_const_2 *x)]]).denominator())
+print(matrix(SR, [[_sage_const_1 /(_sage_const_6 *x), _sage_const_1 /(_sage_const_4 *x**_sage_const_2 )]]).denominator(), matrix(SR, [[_sage_const_1 /(x + _sage_const_1 ), _sage_const_1 /(_sage_const_2 *x + _sage_const_2 )]]).denominator())
+print(matrix(SR, [[_sage_const_1 /_sage_const_2 , _sage_const_1 /(_sage_const_2 *x + _sage_const_2 )]]).denominator())

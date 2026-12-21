@@ -170,9 +170,6 @@ def _sr_lcm(d, den):
     # share content, and proportional sums keep the latter representative.
     add_d = d._op()[0] == "add"
     add_den = den._op()[0] == "add"
-    common = _math.gcd(a, b)
-    if (add_d or add_den) and not (add_d and add_den and vars_d == vars_den):
-        common = 1
     gcd = one
     shared = {}
     for base in left.keys() & right.keys():
@@ -181,6 +178,11 @@ def _sr_lcm(d, den):
         power = 1 if m == 1 or n == 1 else min(m, n)
         shared[base] = power
         gcd *= base ** power
+    # Integer content is common only with a shared symbolic factor:
+    # lcm(2, 2*x + 2) is 4*x + 4, but lcm(2*x, 2*x*y + 2*x) is 2*x*y + 2*x.
+    common = _math.gcd(a, b)
+    if (add_d or add_den) and not (add_d and add_den and vars_d == vars_den) and not shared:
+        common = 1
     # When a sum divides the other expression, keep the original multiple.
     # For a product against a sum, its factors are compared individually.
     if add_d and left == shared and (add_den or right != shared):
