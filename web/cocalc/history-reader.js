@@ -1,5 +1,6 @@
 // Read one notebook's history export. All paths are keys in the supplied map.
 // Hash the files as received, before interpreting their contents.
+import { stepText } from "./history-author.js";
 const MiB = 2 ** 20;
 export const PACKED = 4 * MiB, NOTEBOOK_PACKED = 20 * MiB;
 const UNPACKED = 32 * MiB;
@@ -372,6 +373,11 @@ export async function readExport(files) {
       const version = { ...env, segment: name, status };
       delete version.recordedAs;
       delete version.sealedLate;
+      delete version.agent;
+      // (an agent's change (S6): its line, only from an author that passes the workspace's check; any other meta.author
+      //  is left out, the version read as before, never the segment refused for it, #21555)
+      const agent = stepText(env.meta?.author, env.meta?.step);
+      if (agent !== null) version.agent = agent;
       if (data.sealedLate) version.sealedLate = data.sealedLate;
       const record = !open && records.get(name);
       if (record && record.account_id !== env.author.account_id) version.recordedAs = record.account_id;
