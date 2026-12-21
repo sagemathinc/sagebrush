@@ -120,8 +120,56 @@ const make = () => mockCloud({ now, volumes: [{ vid: "v1", name: "Research", fil
   m.commit("v1", { "/data/x.csv": null }, { trash: true });
   ok(loc.trashDir === CLOUD_TRASH_DIR && !CLOUD_TRASH_DIR.startsWith("/"), "Cloud's Trash is listed outside the volume's paths");
   const t = await loc.list(CLOUD_TRASH_DIR);
-  ok(t.length === 1 && t[0].path === CLOUD_TRASH_DIR + "/x.csv" && t[0].kind === "file", "Trash: what went there, under the Trash's own path", t);
+  ok(t.length === 1 && t[0].path === `${CLOUD_TRASH_DIR}${clock}/data/x.csv` && t[0].kind === "file", "Trash: what went there, under the Trash's own path (when it went, where it was)", t);
   ok((await loc.list("/Trash")).map((e) => e.path).join() === "/Trash/mine.txt", "…and the person's own /Trash folder is still theirs");
+}
+
+// ---- offline: a file that was all on this device opens (whole and in part), under the version seen; one that wasn't
+//      doesn't
+{
+  const m = make(), loc = await cloudLocation(m.source, { vid: "v1", name: "Research" });
+  m.setCached("v1", "/a.txt", "all");
+  await loc.list("/"); await loc.list("/data");
+  m.setState("v1", "offline");
+  const r = await loc.read("/a.txt").catch((e) => e);
+  ok(dec.decode(r.bytes ?? new Uint8Array()) === "aaa" && r.version === "0", "offline: a file all here reads whole, at the version seen", r.code ?? r.version);
+  ok(dec.decode(await loc.readRange("/a.txt", 1, 3).catch(() => new Uint8Array())) === "aa", "…and a range of it");
+  ok((await code(loc.read("/data/x.csv"))) === "offline" && (await code(loc.readRange("/data/x.csv", 0, 1))) === "offline", "…one not all here: offline");
+  ok((await code(loc.read("/never-listed.txt"))) === "offline", "…one never seen: offline");
+}
+
+// ---- Trash entries are never live paths: one named like a live file in a folder called trash:, two of one name
+{
+  const m = mockCloud({ now, volumes: [{ vid: "v", name: "V", files: { "/trash:/x.txt": "live", "/x.txt": "gone", "/a/x.txt": "a", "/b/x.txt": "b" } }] });
+  const loc = await cloudLocation(m.source, { vid: "v", name: "V" });
+  clock += 1000; m.commit("v", { "/x.txt": null }, { trash: true });
+  clock += 1000; m.commit("v", { "/a/x.txt": null, "/b/x.txt": null }, { trash: true });
+  const t = await loc.list(loc.trashDir);
+  const first = t.find((e) => e.path.endsWith("00/x.txt"));
+  ok(t.length === 3 && new Set(t.map((e) => e.path)).size === 3 && t.some((e) => e.path.endsWith("/a/x.txt")) && t.some((e) => e.path.endsWith("/b/x.txt")), "two of one name from different folders: kept apart, each with where it was", t.map((e) => e.path));
+  ok(first && (await code(loc.read(first.path))) === "not_found" && (await code(loc.readRange(first.path, 0, 1))) === "not_found", "reading a Trash entry never reads the live trash:/x.txt", first?.path);
+  ok(first && (await code(loc.pin(first.path, true))).startsWith("other: What's in Trash") && !(await m.source.stat("v", "/trash:/x.txt")).pinned, "…nor does Keep pin it");
+  ok(first && JSON.stringify((await loc.versions([first.path]))[0]) === JSON.stringify({ path: first.path, missing: true }), "…and its version is missing, not the live file's");
+  ok(dec.decode((await loc.read("/trash:/x.txt")).bytes) === "live", "the live file in the folder named trash: still reads as itself");
+}
+
+// ---- a status read answering late never undoes a newer one
+{
+  const m = make(), held = [];
+  let hold = false;
+  const src = { ...m.source, status: (vid) => (hold ? new Promise((res) => held.push(() => res(m.source.status(vid)))) : m.source.status(vid)) };
+  const loc = await cloudLocation(src, { vid: "v1", name: "Research" });
+  loc.onChange(() => {});
+  hold = true;
+  m.commit("v1", { "/n.txt": "n" });
+  await new Promise((r) => setTimeout(r, 0));
+  hold = false;
+  m.setState("v1", "locked");
+  await code(loc.list("/"));
+  m.setState("v1", "ok");
+  for (const f of held.splice(0)) f();
+  await new Promise((r) => setTimeout(r, 10));
+  ok(loc.status() === "locked", "an older status answer (online) after a newer refusal (locked): still locked", loc.status());
 }
 
 // ---- what the source is asked: paths as the volume has them; one feed subscription, dropped with the last listener
