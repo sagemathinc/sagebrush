@@ -47,6 +47,13 @@ print("rounding", bessel_I(RDF(2),1/3))
 for z in (CDF(1), CDF(1,2), CC(0,1), ComplexField(80)(1,2), complex(1,2)):
     boundary(str(parent(z)), lambda: parent(bessel_I(1,z)) == parent(z), "bessel_I")
 
+# Numeric SR operands also occur when rebuilding an operator.
+for k, z in [(SR(1),0), (SR(1),RDF(1)), (1,SR(0)), (1,float(2)), (RDF(1),SR(1))]:
+    y = bessel_I(k,z)
+    print("Bessel parent", y, parent(y))
+a = bessel_I(1,1)
+print("conversion", RR(a), RDF(a), a.operator()(*a.operands()))
+
 x = polygen(QQ)
 print([chebyshev_T(n, x) for n in (0..4)])
 print(chebyshev_T(5,x))
@@ -55,6 +62,8 @@ print(chebyshev_U(3,x), parent(chebyshev_U(3,x)))
 x = SR.var('x')
 print(chebyshev_U(2,x), parent(chebyshev_U(2,x)))
 print(chebyshev_T(5,x))
+for f in (chebyshev_T, chebyshev_U):
+    print("composite", f(2,x+1e8).subs(x=-10^8), f(4,x+1e8).subs(x=-10^8))
 
 V = VectorSpace(FractionField(PolynomialRing(ZZ,'x')),3)
 print(V)
@@ -105,6 +114,15 @@ boundary("right product", lambda: (vector(QQ,[1,2]) * t).base_ring() == K)
 boundary("empty product", lambda: (vector(QQ,[]) * t).base_ring() == K)
 boundary("quotient", lambda: (vector(QQ,[1,2]) / t).base_ring() == K)
 
+z = SR.var('z')
+v = vector([t,z])
+print("mixed", v, v.base_ring(), parent(v[0]), matrix([[t,z]]).row(0))
+print("mixed rows", matrix([[t,1],[z,1]]).row(0).base_ring(), vector({0:z,1:t}))
+try:
+    print("mixed products", t*vector([z,1]), vector([z,1])/t, vector(SR,[t,1]))
+except NotImplementedError:
+    print("mixed products", False)
+
 def dictionary_rejected():
     try:
         V({0:t,1:1})
@@ -135,5 +153,25 @@ f = u(n+2) - (3/2)*u(n+1) + (1/2)*u(n)
 print(f)
 print(u(3), u(n+1) - u(n+1))
 print(u(n+10) - u(n+2) + u(n))
+d = u(n).diff(n)
+print("substitution", (d-u(n)).subs(d,0), u(n).subs(u(n),d))
+print("derivative keys", (d+u(n)).subs({d:3,u(n):2}), d.subs(d,u(n)))
+boundary("inside derivative", lambda: str(d.subs(u(n),0)) == "Derivative(0, n)", "inside a derivative")
+g = function('g')
+print("nested derivative", u(g(z).diff(z)), u(g(z).diff(z,2)))
+print("Boolean", u(1)==u(True), u(0)==u(False), u(True), u(False))
+print("Boolean subs", u(n).subs(n,True), u(False).subs(0,3), u(True).subs(True,5))
+print("Sage symbol", u(z).diff(z), u(z).subs(z,3))
 n = SR.var('n')
 print(u(n+2) - (3/2)*u(n+1) + (1/2)*u(n))
+
+# function also binds its name in the session.
+builtin = bessel_I
+f = function('bessel_I')
+print("distinct", bool(f(1,1) == builtin(1,1)), f(z).operator()(z), builtin(1,1).n())
+try:
+    f(1,1).n()
+except (TypeError, ValueError) as exc:
+    print("undefined", type(exc) is (ValueError if in_sagebrush else TypeError))
+else:
+    print("undefined", False)

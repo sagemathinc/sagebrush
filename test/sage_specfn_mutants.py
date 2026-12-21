@@ -5,6 +5,17 @@ from sage_numerics_mutants import check, fault
 if __name__ == "__main__":
     space = "import _sage_matrix as m\nm._FractionFieldSpace."
     check("specfn_constructors", [
+        ("mixed products", fault("matrix.Vector.__init__", "not any(isinstance(x, _sa()._Expr) for x in items)", "True")),
+        ("undefined", fault("expr.function", 'return _one("fun", _n,',
+                            'return _one("fun", _BESSEL_I if _n == "bessel_I" and len(args) == 2 else _n,')),
+        ("substitution", fault("sympy._key", 'if e._s.startswith("D"):', "if False:")),
+        ("composite", fault("expr._chebyshev", "and not x.is_symbol()", "and False")),
+        ("nested derivative", fault("sympy._Printer.expr", 'if e._s.startswith("D"):',
+                                    'if op.startswith(_UNDEFINED) and e._s.startswith("D"):')),
+        ("Boolean", fault("sympy._function_arg", "if isinstance(x, bool):", "if False:")),
+        ("Bessel parent", fault("expr.bessel_I", "type(x) is float", "False")),
+        ("conversion", fault("expr.Expression.__float__", "float(self.n())", "0.0")),
+        ("Sage symbol", fault("sympy.diff", "s = _wrap(s)", "s = Symbol('other')")),
         ("argument", fault("expr.bessel_I", "RDF(value.n(53))", "value.n(53)")),
         ("order", fault("expr.bessel_I", "double_order and prec >= 53", "False")),
         ("rounding", fault("expr.bessel_I", "_expr(x)._s", "_expr(RDF(x) if double_order else x)._s")),

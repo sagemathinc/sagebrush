@@ -40,6 +40,10 @@ def _call(op, *args):
     raise _ERRORS.get(r[1], RuntimeError)(r[2] if len(r) > 2 else "symbolic engine error")
 
 
+# A private engine name keeps this operator distinct from function("bessel_I").
+_BESSEL_I = "sage:bessel_I"
+
+
 def _one(op, *args):
     return Expression(_call(op, *args)[0])
 
@@ -1374,13 +1378,13 @@ class Expression:
     # --- printing
     def __repr__(self):
         if self._repr is None:
-            self._repr = _call("str", self._s)[0]
+            self._repr = _call("str", self._s)[0].replace(_BESSEL_I, "bessel_I")
         return self._repr
 
     __str__ = __repr__
 
     def _latex_(self):
-        t = _call("latex", self._s)[0]
+        t = _call("latex", self._s)[0].replace(_BESSEL_I, "bessel_I")
         for n, l in _LATEX_NAMES.items():
             # (the symbol alone, as written or as rendered: _y is _{y})
             if n not in _LATEX_SYM:
@@ -1745,7 +1749,7 @@ class Expression:
             return max(t.n(prec, digits) for t in self.operands())
         import _sage_real
         # Modified Bessel calls use the MP evaluator even at 53 bits.
-        if digits is not None or (prec is not None and int(prec) != 53) or "@bessel_I2{" in self._s:
+        if digits is not None or (prec is not None and int(prec) != 53) or _BESSEL_I in self._s:
             return _sage_real.N(self, prec, digits)
         v = _sage_real._certified_n(self, 53)
         if v is not None:
@@ -1858,6 +1862,8 @@ class Expression:
     def __float__(self):
         if self._names():
             raise TypeError("unable to simplify to float approximation")
+        if _BESSEL_I in self._s:
+            return float(self.n())
         re, im = _call("n", _lower_special(self._s))
         if float(im) != 0:
             raise TypeError("unable to simplify to float approximation")
@@ -6168,12 +6174,15 @@ def _chebyshev(n, x, second):
     a = x.parent()(1)
     if not k:
         return a
-    b = 2 * x if second else x
+    # Expand the recurrence over the integers before inserting a composite
+    # argument. Expanding (x + 1e8)^2 first would round away the constant.
+    t = Expression(_sym_s("_t_chebyshev")) if isinstance(x, Expression) and not x.is_symbol() else x
+    b = 2 * t if second else t
     for j in range(1, k):
-        a, b = b, 2 * x * b - a
+        a, b = b, 2 * t * b - a
         if isinstance(b, Expression):
             b = b.expand()
-    return b
+    return b if t is x else b.subs({t: x})
 
 
 def chebyshev_T(n, x):
@@ -6190,24 +6199,30 @@ def bessel_I(n, x):
     """Modified Bessel function of the first kind, symbolic at exact arguments."""
     from _sage_real import RealNumberMP
     from _sage_rdf import RDF, RealDoubleElement
+    symbolic = isinstance(n, Expression) or isinstance(x, Expression)
+    if isinstance(x, Expression):
+        x = _py_number(x._s)
     double_order = isinstance(n, RealDoubleElement) and n.is_integer()
     k = int(n) if double_order else _small_int(n)
     if k is None or not isinstance(x, (int, _Fraction, float, RealNumberMP)):
         raise NotImplementedError("bessel_I needs an integer order and a real number")
-    if x == 0 and not _inexact(x) and not double_order:
+    if x == 0 and ((symbolic and k != 0) or (not _inexact(x) and not double_order)):
         from sage_all import Integer
-        return Integer(int(k == 0))
-    value = _one("fun", "bessel_I", _expr(k)._s, _expr(x)._s)
+        return _expr(int(k == 0)) if symbolic else Integer(int(k == 0))
+    value = _one("fun", _BESSEL_I, _expr(k)._s, _expr(x)._s)
     if _inexact(x) or double_order:
         # Keep an exact argument through evaluation. Only round the result.
         prec = x.prec() if isinstance(x, RealNumberMP) else 53
         if isinstance(x, RealDoubleElement) or (double_order and prec >= 53):
-            return RDF(value.n(53))
-        return value.n(prec)
-    return value
+            value = RDF(value.n(53))
+        elif type(x) is float:
+            value = (RDF if symbolic else float)(value.n(53))
+        else:
+            value = value.n(prec)
+    return _expr(value) if symbolic else value
 
 
-_OPERATORS["bessel_I"] = bessel_I
+_OPERATORS[_BESSEL_I] = bessel_I
 
 
 def _legendre_poly(k, t):

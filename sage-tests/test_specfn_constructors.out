@@ -32,12 +32,20 @@ Complex Double Field True
 Complex Field with 53 bits of precision True
 Complex Field with 80 bits of precision True
 <class 'complex'> True
+Bessel parent 0 Symbolic Ring
+Bessel parent 0.565159103992485 Symbolic Ring
+Bessel parent 0 Symbolic Ring
+Bessel parent 1.590636854637329 <class 'float'>
+Bessel parent 0.565159103992485 Symbolic Ring
+conversion 0.565159103992485 0.565159103992485 bessel_I(1, 1)
 [1, x, 2*x^2 - 1, 4*x^3 - 3*x, 8*x^4 - 8*x^2 + 1]
 16*x^5 - 20*x^3 + 5*x
 [True, True, True, True, True, True]
 8*x^3 - 4*x Univariate Polynomial Ring in x over Rational Field
 4*x^2 - 1 Symbolic Ring
 16*x^5 - 20*x^3 + 5*x
+composite -1 1
+composite -1 1
 Vector space of dimension 3 over Fraction Field of Univariate Polynomial Ring in x over Integer Ring
 3 Fraction Field of Univariate Polynomial Ring in x over Integer Ring
 (0, [3/2/(x - 1), 1/2/(x + 1)])
@@ -78,6 +86,9 @@ finite product True
 right product True
 empty product True
 quotient True
+mixed (t, z) Symbolic Ring Symbolic Ring (t, z)
+mixed rows Symbolic Ring (z, t)
+mixed products (t*z, t) (z/t, 1/t) (t, 1)
 dictionary True
 unrelated fields TypeError
 abs(-1) False sqrt(4)
@@ -89,4 +100,13 @@ Derivative(u(n), (n, 2)) Derivative(sin(n), n) Subs(Derivative(u(_xi_1), _xi_1),
 u(n)/2 - 3*u(n + 1)/2 + u(n + 2)
 u(3) 0
 u(n) - u(n + 2) + u(n + 10)
+substitution -u(n) Derivative(u(n), n)
+derivative keys 5 u(n)
+inside derivative True
+nested derivative u(Derivative(g(z), z)) u(Derivative(g(z), (z, 2)))
+Boolean False False u(True) u(False)
+Boolean subs u(True) u(False) u(5)
+Sage symbol Derivative(u(z), z) u(3)
 u(n)/2 - 3*u(n + 1)/2 + u(n + 2)
+distinct False bessel_I(z) 0.565159103992485
+undefined True

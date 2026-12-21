@@ -5685,7 +5685,7 @@ def _ev(s, R, prec):
             return max(args)
         if name == "zeta" and len(args) == 1 and isinstance(a, RealNumberMP):
             return a.zeta()
-        if name == "bessel_I":
+        if name == _sage_expr._BESSEL_I:
             order = _sage_expr._py_number(op[1])
             if len(args) != 2 or cx or args[1]._special or not isinstance(order, int):
                 raise NotImplementedError("bessel_I needs an integer order and a finite real argument")

@@ -2254,6 +2254,14 @@ def _symbol(name):
 # Keep undefined names outside both the engine's builtins (abs, sqrt, ...)
 # and the arithmetic operator names used by this module.
 _UNDEFINED = "sympy:"
+_BOOLEAN = "sympy.bool:"
+
+
+def _function_arg(x):
+    # Booleans in calls are atoms, even though _number treats them as integers.
+    if isinstance(x, bool):
+        return _E._one("fun", _BOOLEAN + str(x))
+    return x if isinstance(x, _E.Expression) else _engine(x)
 
 
 def Function(name, **options):
@@ -2277,8 +2285,7 @@ class _UndefinedFunction:
         name = self.__name__
         if len(args) != 1:
             raise _not_covered("Function(%r) with multiple or no arguments" % name)
-        x = args[0]
-        e = x if isinstance(x, _E.Expression) else _engine(x)
+        e = _function_arg(args[0])
         if e is None:
             raise _not_covered("Function(%r) with this argument" % name)
         return _wrap(_E._one("fun", _UNDEFINED + name, e._s))
@@ -2446,6 +2453,9 @@ def _key(e):
         return ("i", v) if isinstance(v, int) else ("f", v)
     if k == "sym":
         return ("s", str(e))
+    if e._s.startswith("D"):
+        # The operator alone omits the order and argument indices.
+        k = e._s.partition("{")[0]
     ks = [_key(o) for o in e.operands()]
     if k in ("add", "mul"):
         ks.sort(key=repr)
@@ -2497,6 +2507,10 @@ def _sub(e, old, new):
     if _same(e, old):
         return new
     k = _kind(e)
+    if e._s.startswith("D") and k == _kind(old) and _key(e)[1:] == _key(old)[1:]:
+        # Replacing the differentiated call itself needs an unevaluated
+        # derivative of the replacement, which the engine cannot represent.
+        raise _subs_refused("inside a derivative")
     if k == "num":
         # (SymPy's Number._eval_subs: old the negative of the number gives -new, (4*Y + 1).subs(-1, Z) is 4*Y - Z)
         return -new if _same(old, -e) else e
@@ -2780,7 +2794,8 @@ def _nodes(e):
     if k in ("num", "sym"):
         # (a Float counts half, as SymPy's _node_count)
         return 0.5 if k == "num" and isinstance(_num(e), float) else 1
-    return 1 + sum(_nodes(o) for o in e.operands())
+    # In a dict, substitute a derivative before its differentiated call.
+    return 1 + int(e._s.startswith("D")) + sum(_nodes(o) for o in e.operands())
 
 
 _ONE_KEY = ((1, 0, "Number"), (0, ()), (), 1)
@@ -2918,7 +2933,7 @@ def _subs_pairs(e, args):
         raise TypeError("subs takes (old, new), a list of (old, new) pairs or a dict")
     seq = []
     for old, new in items:
-        o, n = _engine(old), _engine(new)
+        o, n = _function_arg(old), _function_arg(new)
         if o is None or n is None:
             raise TypeError("subs: cannot substitute %r for %r" % (new, old))
         if _kind(o) == "num" and isinstance(_num(o), float) and not abs(_num(o)) < float("inf"):
@@ -3010,6 +3025,8 @@ def diff(f, *symbols):
     spec = []
     last = None
     for s in symbols:
+        if isinstance(s, _E.Expression) and s.is_symbol():
+            s = _wrap(s)
         if isinstance(s, tuple) and len(s) == 2 and isinstance(s[0], Expr):
             spec.append([s[0], _order(s[1])])
             last = s
@@ -3632,20 +3649,22 @@ class _Printer(object):
         if op == "pow":
             return self.pow(e)
         if not self.latex and e._op()[0].startswith("fun:"):
-            if op.startswith(_UNDEFINED):
-                name = op[len(_UNDEFINED):]
-                arg, = e.operands()
+            if op.startswith(_BOOLEAN):
+                return op[len(_BOOLEAN):]
+            name = op[len(_UNDEFINED):] if op.startswith(_UNDEFINED) else op
+            if e._s.startswith("D"):
+                args = e.operands()
+                if len(args) != 1:
+                    raise _not_covered("printing a multivariate derivative")
+                arg, = args
+                # D<bytes>:<name><order>,<indices>... records the order.
+                order = int(e._s.partition(":")[2][len(op):].partition(",")[0])
                 x = self.expr(arg)
-                if e._s.startswith("D"):
-                    # D<bytes>:<name><order>,<indices>... has the same
-                    # operator name as a call, but records its order.
-                    order = int(e._s.partition(":")[2][len(op):].partition(",")[0])
-                    v = x if arg.is_symbol() else "_xi_1"
-                    spec = v if order == 1 else "(%s, %d)" % (v, order)
-                    d = "Derivative(%s(%s), %s)" % (name, v, spec)
-                    return d if arg.is_symbol() else "Subs(%s, %s, %s)" % (d, v, x)
-                return "%s(%s)" % (name, x)
-            return "%s(%s)" % (op, ", ".join(self.expr(a) for a in e.operands()))
+                v = x if arg.is_symbol() else "_xi_1"
+                spec = v if order == 1 else "(%s, %d)" % (v, order)
+                d = "Derivative(%s(%s), %s)" % (name, v, spec)
+                return d if arg.is_symbol() else "Subs(%s, %s, %s)" % (d, v, x)
+            return "%s(%s)" % (name, ", ".join(self.expr(a) for a in e.operands()))
         raise _not_covered("printing of %s" % (e,))
 
     def add(self, e):

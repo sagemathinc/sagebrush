@@ -353,6 +353,12 @@ class FractionFieldElement:
             return str(latex(self._num))
         return "\\frac{%s}{%s}" % (latex(self._num), latex(self._den))
 
+    def _symbolic_(self):
+        sa = _sa()
+        if self._num.base_ring() not in (sa.ZZ, sa.QQ):
+            raise TypeError("unable to convert fraction field element to the Symbolic Ring")
+        return sa.SR(self._num) / sa.SR(self._den)
+
     def _coerce(self, o):
         if isinstance(o, FractionFieldElement):
             return o
@@ -399,7 +405,11 @@ class FractionFieldElement:
         # Don't read a vector as polynomial coefficients. Leave unrelated
         # fields to the usual coercion checks below.
         from _sage_matrix import Vector, _is_ffvector, _fraction_field_vector
-        if isinstance(o, Vector) or (_is_ffvector(o) and o.base_ring() is self._num.base_ring()):
+        if isinstance(o, Vector):
+            if o.base_ring() is _sa().SR:
+                return NotImplemented
+            _fraction_field_vector()
+        if _is_ffvector(o) and o.base_ring() is self._num.base_ring():
             _fraction_field_vector()
         self, o = _pair(self, o, "*")
         if o is None:
