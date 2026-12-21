@@ -110,7 +110,7 @@ const STYLE = `
 .sbfprev .pv { border-top: 1px solid #e2e1d9; padding: 8px 14px 12px; max-height: 34vh; overflow: auto; }
 .sbfprev .pv h3 { font-size: 13px; margin: 0 0 6px; }
 .sbfprev .pv .vr { display: flex; gap: 8px; align-items: center; padding: 3px 0; font-size: 13px; }
-.sbfprev .pv .vr span { flex: 1; }
+.sbfprev .pv .vr span { flex: 1; overflow-wrap: anywhere; min-width: 0; }
 .sbfprev .danger { color: #b3261e !important; }
 .sbfprev .meter { height: 8px; border-radius: 4px; background: #e2e1d9; overflow: hidden; margin: 6px 0 2px; }
 .sbfprev .meter i { display: block; height: 100%; background: #4a6b49; }

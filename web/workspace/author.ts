@@ -53,7 +53,9 @@ export function authorOf(a: unknown): Author | null {
  * said to be verified. */
 export function authorText(a: Author): string {
   const where = a.place === "this browser" ? "an agent in this browser" : `an agent on host ${a.place.host} (${a.place.fingerprint.slice(0, 12)})`;
-  return `${a.label}, ${where}, for ${a.person ?? "you"}`;
+  // (the label in quotes, any quotation mark of its own made a plain apostrophe: what follows the closing quote is
+  // always the place and the person, never text a label wrote to look like them)
+  return `“${a.label.replace(/["“”„‟«»‹›❝❞〝〞〟＂]/g, "'")}”, ${where}, for ${a.person ?? "you"}`;
 }
 
 /** A version's line in a history list: the author's, said as the state before its change or its result; null for a

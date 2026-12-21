@@ -143,8 +143,37 @@ try {
     const last = await B.ev(`(() => { const h = ${H}, vs = h.versions(), v = vs[vs.length - 1], b = vs[vs.length - 2]; return { meta: h.metaOf(v.time), code: h.docAt(v.time).cells[0]?.code, before: b ? h.docAt(b.time).cells[0]?.code : null, beforeMeta: b ? h.metaOf(b.time) : null }; })()`);
     check(writer && w.ok && !w.late && kept && last.meta?.step === "after" && last.meta?.author?.label === "Qwen Test" && last.meta?.author?.person === "Ada" && last.code === "k = 2  # agent" && last.before === "k = 1",
       "W12: an agent's write with its author, the notebook open in another tab: its TimeTravel keeps the state before (k = 1, already its latest version) and the agent's result as a version of its own, attributed", { writer, w, kept, last });
-    // W12b: the same, the person's typing in that tab not yet a version (TimeTravel not holding the notebook as it is):
-    // ... and W12c, an old tab's holder (an ask of an unknown shape) is covered by W6's shape rule: no answer, nothing written
+    // W12b-d: the holder refuses an agent's write, nothing written and no version kept, when its TimeTravel is paused,
+    // when it isn't recording the notebook as it is, and when the change with its author is too large to sync
+    // (assignable: no optional chain)
+    const HS = "window.sagebrush.notebook.store", HH = `${HS}.history`;
+    const refusedBy = async (setup, undo, doc, what) => {
+      await B.ev(setup);
+      const r1 = await read(A, p), v1 = await B.ev(`${H}.versions().length`);
+      const w1 = await authored(A, p, doc, r1.rev);
+      await B.ev(undo);
+      const r2 = await read(A, p), v2 = await B.ev(`${H}.versions().length`);
+      check(!w1.ok && w1.code === "storage" && J(codesOf(r2)) === J(codesOf(r1)) && r2.rev === r1.rev && v2 === v1, `W12${what}: nothing written, no version kept`, { w1, read: codesOf(r2), v1, v2 });
+      return w1;
+    };
+    const wp = await refusedBy(`(${HH}.paused = true, true)`, `(${HH}.paused = false, true)`, nbJson(["k = 3  # paused"]), "b: the holder's TimeTravel paused: the agent's write refused");
+    check(/TimeTravel isn't recording/.test(wp.msg ?? ""), "W12b: …said so", wp.msg);
+    await refusedBy(`(${HS}.recordingHolds = async () => false, true)`, `(delete ${HS}.recordingHolds, true)`, nbJson(["k = 3  # not recording"]), "c: the holder's TimeTravel not holding the notebook as it is: the agent's write refused");
+    const wf = await refusedBy("true", "true", nbJson(["k = '" + "x".repeat(262144) + "'"]), "d: a change too large to sync with its author: the agent's write refused");
+    check(/too large/.test(wf.msg ?? ""), "W12d: …said so", wf.msg);
+    // W12e: the notebook page shows who made a version in its TimeTravel with ?ui=next given to it (the address read
+    // before the page takes its query off), and not with ?ui=classic
+    const C = await tab(`${base}?nb=${ref}&ui=next`);
+    tabs.push(C);
+    await C.ev(`(document.querySelector("#ttbtn").click(), true)`);
+    const shownNext = await C.until(`/changed by “Qwen Test”, an agent in this browser, for Ada/.test(document.querySelector("#ttinfo").textContent)`, 15000);
+    check(shownNext, "W12e: ?ui=next: TimeTravel's line says who made the agent's version", await C.ev(`document.querySelector("#ttinfo").textContent`));
+    await C.go(`${base}?nb=${ref}&ui=classic`);
+    await C.ev(`(document.querySelector("#ttbtn").click(), true)`);
+    const versionShown = await C.until(`/Version \\d+ of \\d+/.test(document.querySelector("#ttinfo").textContent)`, 15000);
+    const info = await C.ev(`document.querySelector("#ttinfo").textContent`);
+    check(versionShown && !/Qwen Test|an agent/.test(info), "W12e: ?ui=classic: the same version, its line as ever (no author)", info);
+    await C.close();
     await B.close();
   }
   // W13 (S6): an agent's write with its author and no tab holding the notebook: refused, nothing written
