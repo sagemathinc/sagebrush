@@ -374,7 +374,7 @@ export async function readExport(files) {
       delete version.recordedAs;
       delete version.sealedLate;
       delete version.agent;
-      // (an agent's change (S6): its line, only from an author that passes the workspace's check; any other meta.author
+      // (an agent's change: its line, only from an author that passes the workspace's check; any other meta.author
       //  is left out, the version read as before, never the segment refused for it, #21555)
       const agent = stepText(env.meta?.author, env.meta?.step);
       if (agent !== null) version.agent = agent;

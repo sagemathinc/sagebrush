@@ -1,8 +1,8 @@
-// An agent's attribution on a notebook version (S6, #21555): who made a change, an agent's label, where it ran and the
-// person it works for, kept in the version's patch meta (`meta.author`, `meta.step`). Copied as it is, without its
-// dependencies, from web/workspace/author.ts (authorProblem, authorOf, authorText, stepText), so the CoCalc entry's
-// history checks and says an author exactly as the workspace does. Always given by the page or the host that runs the
-// agent, never by what a model says; a version without a valid one reads as before.
+// An agent's attribution on a notebook version (#21555): who made a change, an agent's label, where it ran and the
+// person it works for, kept in the version's patch meta (`meta.author`, `meta.step`). The same check and wording as the
+// workspace's own author code, without dependencies, so the CoCalc entry's history checks and says an author exactly
+// as the workspace does. Always given by the page or the host that runs the agent, never by what a model says; a
+// version without a valid one reads as before.
 
 const LABEL_MAX = 80, PERSON_MAX = 120, HOST_MAX = 64;
 // (printable text only: no control or format characters (a bidi override, a zero-width joiner), so a label can't
@@ -38,7 +38,9 @@ export function authorOf(a) {
  * (<fingerprint>), for <person>". The label is the page's or host's name for the agent: never said to be verified. */
 export function authorText(a) {
   const where = a.place === "this browser" ? "an agent in this browser" : `an agent on host ${a.place.host} (${a.place.fingerprint.slice(0, 12)})`;
-  return `${a.label}, ${where}, for ${a.person ?? "you"}`;
+  // (the label in quotes, any quotation mark of its own made a plain apostrophe: what follows the closing quote is
+  // always the place and the person, never text a label wrote to look like them)
+  return `“${a.label.replace(/["“”„‟«»‹›❝❞〝〞〟＂]/g, "'")}”, ${where}, for ${a.person ?? "you"}`;
 }
 
 /** A version's line in a history list: the author's, said as the state before its change or its result; null for a
