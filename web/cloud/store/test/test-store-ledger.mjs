@@ -258,6 +258,26 @@ try {
       "(REQ 3) …only its owner writes it again");
   }
 
+  // ---------- the alarm settles on its own (a test-only grace of 1.5 s) ----------
+  {
+    await mf.dispose();
+    await start({ LEDGER_TEST_GRACE_MS: "1500" });
+    const v = await volume();
+    const L = await ledgerOf(v.volume);
+    const key = `vols/${v.volume}/repo/data/al/lost`;
+    const res = await L.reserve({ bucket: "sb", key, bytes: 64, epoch: 0, limits: { bytes: 1000, objects: 100 } });
+    ok(res.ok && (await L.alarmAt()) !== null, "(alarm) a reservation leaves the ledger's alarm set", await L.alarmAt());
+    await (await bucket()).put(key, "a".repeat(64));
+    const until = async (f, ms) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await f()) return true; await new Promise((r) => setTimeout(r, 250)); } return false; };
+    ok(await until(async () => { const s = await L.state(); return s.open === 0 && s.bytes === 64; }, 15000), "(alarm) the alarm's reconcile counts the write whose reply was lost, with no reconcile call", await L.state());
+    const del = await L.deleting(key, 0);
+    ok(del && (await L.alarmAt()) !== null, "(alarm) a delete that starts leaves the alarm set", await L.alarmAt());
+    await (await bucket()).delete(key);
+    ok(await until(async () => { const s = await L.state(); return s.bytes === 0 && s.checking === 0; }, 15000), "(alarm) …and a delete whose answer never came is settled by it", await L.state());
+    await mf.dispose();
+    await start();
+  }
+
   // ---------- the Worker refuses to serve with TRUST_FORWARDED ----------
   await mf.dispose();
   await start({ TRUST_FORWARDED: "1" });
