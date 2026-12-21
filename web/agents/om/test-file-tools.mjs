@@ -542,6 +542,30 @@ ok(r.isError, "a path that isn't text: an error result", r.text);
       caption.attachments?.["plot.png"]?.["image/png"] === png && b.id === "b" && b.execution_count === 2 && b.outputs[0]?.text.join("") === "B\n" &&
       a.id === "a" && a.execution_count === 1 && a.outputs[0]?.text.join("") === "A\n",
       `37 (${how}): changing a caption while swapping the surrounding runs keeps the attachment and both outputs`, around);
+    const colors = [["Red", red], ["Blue", blue], ["Grayscale", png]].map(([id, data]) => ({
+      ...mdc(id, `![${id}](attachment:image.png)`), metadata: { tags: [id] }, attachments: { "image.png": { "image/png": data } }
+    }));
+    const divider = "\n\n+++\n\n";
+    for (const order of [[1, 0, 2], [0, 2, 1], [2, 1, 0]]) {
+      const mixed = await move(colors, body => {
+        const blocks = body.split(divider);
+        return order.map((j, i) => i === j ? blocks[j].replace("]", " control]") : blocks[j]).join(divider);
+      });
+      ok(!mixed.result.isError && mixed.saved.length === 3 && order.every((j, i) => {
+        const c = mixed.saved[i], original = colors[j];
+        return c.id === original.id && c.metadata.tags?.[0] === original.id && imageOf(c) === imageOf(original) &&
+          c.source.join("") === (i === j ? original.source.replace("]", " control]") : original.source);
+      }), `38 (${how}): swapping figures and changing a separate caption keeps each image, ID and tag (${order})`, mixed);
+    }
+    for (const [reason, change] of [
+      ["two replacements", body => body.replace("Red", "Sample A").replace("Blue", "Sample B")],
+      ["duplicate captions", body => body.replace("Red", "Blue")],
+      ["partial shift", body => body.replace("Grayscale", "New").replace("Blue", "Grayscale").replace("Red", "Blue")],
+    ]) {
+      const ambiguous = await move(colors, change);
+      ok(ambiguous.result.isError && /ambiguous/.test(ambiguous.result.text) && ambiguous.writes === 0 &&
+        JSON.stringify(ambiguous.saved) === JSON.stringify(colors), `38 (${how}): original images untouched after ${reason}`, ambiguous);
+    }
     if (how === "edit") {
       const pair = [code("a", "print(1)", "1\n"), code("b", "print(2)", "2\n")];
       for (const duplicate of [false, true]) {
