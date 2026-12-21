@@ -109,8 +109,8 @@ function start() {
   if (box) mountAtMenu(box, {
     first: () => {
       const out: AtFile[] = [];
-      // (what's open beside the chat (or in Home's tabs), newest first)
-      for (const x of [...paneOf().artifacts].reverse()) {
+      // (what's open beside the chat (or in Home's tabs), in the tabs' order, as the prototype lists them)
+      for (const x of paneOf().artifacts) {
         if (!x.path) continue;
         const f = atFile(x.location ? locById(x.location) : locById("browser"), x.path, false, "open");
         if (f) out.push(f);

@@ -184,7 +184,11 @@ try {
   await type("look at @");
   await maybe(`!!document.querySelector('.at-menu')`, 3000);
   const empty = await menuRows();
-  ok("AT-open", empty.length >= 2 && empty[0].addr === "testbox:/home/u/fit.py" && empty.some((r) => r.addr === "browser:/notes/plan.md") && empty[0].on && /open/.test(empty[0].text), "@: the files menu, the files open beside the chat first, the first one chosen", empty);
+  ok("AT-open", empty.length >= 2 && empty[0].addr === "browser:/notes/plan.md" && empty.some((r) => r.addr === "testbox:/home/u/fit.py") && empty[0].on && /open/.test(empty[0].text), "@: the files menu, the files open beside the chat first, the first one chosen", empty);
+  // (the open files in the tabs' order, as the prototype has them: not the tab shown (fit.py, opened last) first)
+  const tabOrder = await ev(`[...document.querySelectorAll('#artifacts [data-tab]')].map((t) => t.dataset.tab)`);
+  const openRows = empty.filter((r) => /open/.test(r.text)).map((r) => r.addr);
+  ok("AT-tab-order", JSON.stringify(openRows) === JSON.stringify(["browser:/notes/plan.md", "testbox:/home/u/fit.py"]) && JSON.stringify(tabOrder) === JSON.stringify(["/notes/plan.md", "loc:machine:test:/home/u/fit.py"]), "…in the tabs' order, the tab shown (opened last) not put first", { openRows, tabOrder });
   await type("pln");
   await maybe(`(() => { const r = [...document.querySelectorAll('.at-menu button.at-file')]; return r.length && r[0].dataset.addr === 'browser:/notes/plan.md'; })()`, 5000);
   const filtered = await menuRows();
