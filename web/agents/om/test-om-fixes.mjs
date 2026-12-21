@@ -11,7 +11,8 @@ import { createServer } from "node:http";
 const mem = new Map();
 globalThis.localStorage = { getItem: (k) => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, String(v)), removeItem: (k) => mem.delete(k), clear: () => mem.clear() };
 globalThis.__sbRetryMs = 1;
-const { catalogue, endpointBase, openModels, ownTranscript, setKey } = await import("./open-model.ts");
+const { catalogue, endpointBase, keyFor, openModels, ownTranscript, setKey } = await import("./open-model.ts");
+const { scrubSecrets } = await import("./core-backends.ts");
 const { piOpenAI, runAgentPi, trimSession, withoutReasoning } = await import("./pi-harness.ts");
 const { bestRows, stepCost, stepWords } = await import("./picker.ts");
 
@@ -195,6 +196,17 @@ const FAKE = "sk-fake-" + "0a1b2c3d4e5f".repeat(4);
   const row = stepWords(stepCost(m)), why = bestRows([m])[0]?.why ?? "";
   const said = [...why.matchAll(/≈(\$[\d.]+|<\$[\d.]+|free)/g)].map((x) => x[1]);
   ok(row === "$0.011" && said.length > 0 && said.every((x) => x === row), "$1 per million tokens in and out: the row and its tooltip both say $0.011 a step", { row, why });
+}
+
+// ---- a kept key of any length is scrubbed (a short one as its exact text, never inside a longer word); a key under 8
+//      characters is never kept, nor one planted in storage ever sent
+{
+  const said = scrubSecrets("refused: key k3y9Z (Authorization k3y9Z) — ak3y9Zb stays", ["k3y9Z"]);
+  ok(!/(^|[^A-Za-z0-9])k3y9Z([^A-Za-z0-9]|$)/.test(said) && /ak3y9Zb/.test(said), "a 5-character key: scrubbed as its exact text", said);
+  mem.clear();
+  setKey("http://10.0.0.9/v1", "k3y9Z", false); setKey("http://10.0.0.8/v1", "k3y9Z", true);
+  localStorage.setItem("sb-open-model-keys-v1", JSON.stringify({ ...JSON.parse(localStorage.getItem("sb-open-model-keys-v1") ?? "{}"), "http://10.0.0.7/v1": "abc12" }));
+  ok(keyFor("http://10.0.0.9/v1") === "" && keyFor("http://10.0.0.8/v1") === "" && keyFor("http://10.0.0.7/v1") === "", "a key under 8 characters: never kept (in the tab or the browser), and one planted in storage never used", [keyFor("http://10.0.0.9/v1"), keyFor("http://10.0.0.8/v1"), keyFor("http://10.0.0.7/v1")]);
 }
 
 console.log(failures ? `${failures} failed` : "all passed");
