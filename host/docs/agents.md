@@ -50,21 +50,26 @@ message replaces them as revision 2 of the same id, so nothing is shown twice.
   message in the order they were sent.
 - The turn ends once, after everything sent has its answer.
 
-**One turn at a time:** a turn asked for while another runs in the same conversation waits for it to end. Each turn
-owns what its process writes. A Claude Code turn that ends with lines still unanswered (an error, the idle wait, an
+**One turn at a time:** a turn asked for while another runs in the same conversation waits for it to end. A turn that
+ends while it's still waiting (interrupted, or the host stopping) passes its own wait on, so the turn after it still
+waits for the one running: two turns never share a process. Each turn owns what its process writes. A Claude Code turn that ends with lines still unanswered (an error, the idle wait, an
 interrupt) ends its process too, so a late answer can never reach the next turn; the next one resumes the session in a
 new process.
 
 **Interrupting** ends the turn as "interrupted", only while that turn runs: an interrupt of a turn that already ended
-does nothing. For Claude Code it also stops the process; Codex is sent `turn/interrupt`.
+does nothing. For Claude Code it also stops the process. Codex is sent `turn/interrupt`, and the next turn waits for its
+answer: if Codex refuses it, or doesn't answer within 5 seconds, that process ends (the interrupted turn may still be
+running in it), and the next turn starts on a new one.
 
-**Stopping:** `drop` ends a conversation's process now if it's idle, else when its turn ends. `stopAll` (the host
-stopping) ends every process at once, a dropped one too, and every turn running or waiting ends "interrupted";
-nothing is delivered after.
+**Stopping:** `drop` ends a conversation's process now if it's idle, else when its turn ends, a turn still starting on
+it included. `stopAll` (the host stopping) ends every process at once, a dropped one too, and every turn running,
+starting or waiting ends "interrupted"; nothing is delivered after. A process that ends under a turn always ends that
+turn too.
 
 **The host's own callbacks** (keeping a transcript or rollout, the subscription pool) never hold up a turn: a failure
 to keep something is said in the turn (`turn_error` with code `persist`), and the turn still settles. A Codex
-rollout is always kept from the turn's own process and account.
+rollout is always kept from the turn's own process and account. The same holds for recording that a session started,
+and for the session lookup a result needs.
 
 **Errors:**
 - An error result, or the program stopping mid-turn, ends the turn with `turn_error`, giving the program's own words
@@ -79,11 +84,14 @@ Each conversation has its own Claude Code session, kept across processes:
 - every later one resumes it (`--resume`): another model or thinking level, another account, or a restart of the
   host.
 
-Codex's thread works the same way: `thread/start` once, `thread/resume` after. A thread Codex no longer has is
-started again.
+Codex's thread works the same way: `thread/start` once, `thread/resume` after. Only a thread Codex says it no longer has
+is started again. Any other resume failure (a busy database, a model provider or working folder not found) keeps the
+thread, and the turn says why.
 
 **The host keeps a copy of both** (Claude Code's transcript and Codex's rollout). It puts the copy back where the
-program looks for it when that copy is newer, for example a new account or a new host restoring the conversation.
+program looks for it when that copy is newer, for example a new account or a new host restoring the conversation. For
+a working folder longer than Claude Code keeps in a project folder's name, that name ends in a hash of Claude Code's
+own; the host notes it beside its copy (`<copy>.project`), so a new account's transcript goes to the same place.
 
 ## What other users can see
 
