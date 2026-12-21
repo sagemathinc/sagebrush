@@ -1031,25 +1031,6 @@
   },
   {
     "suite": "web",
-    "name": "web/workspace/test-export.mjs",
-    "issue": 14392,
-    "since": "2026-12-21",
-    "expires": "2026-12-28",
-    "evidence": [
-      48492723159,
-      48258263323,
-      48274704307,
-      48232398112,
-      48196213572,
-      47959714377,
-      47963710804,
-      47845887875,
-      47543685550,
-      46794629752
-    ]
-  },
-  {
-    "suite": "web",
     "name": "web/workspace/test-notebook-agent-e2e.mjs",
     "issue": 14392,
     "since": "2026-12-21",
