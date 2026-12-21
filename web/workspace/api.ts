@@ -267,6 +267,8 @@ const CHANNEL = "sagebrush-workspace";
 const LOOKALIKE_GROUPS = 100, LOOKALIKE_MEMBERS = 10;
 /** The lookalike report's page of index rows (plan L2b). */
 const LOOKALIKE_PAGE = 500;
+/** (a test build only: web/build.ts SAGEBRUSH_TEST_HOOKS) whether the browser tests' seams are built in. */
+declare const __SB_TEST_HOOKS__: boolean | undefined;
 /** (tests only) the lookalike report's hook (window.__SB_LOOKALIKE_TEST__), inert unless a test page sets it. */
 type LookalikeTest = { deliver?(path: string): void; request?(kind: "getAll" | "count" | "cursor"): void; mark?(kind: "page" | "count" | "resume" | "value"): void; result?(r: unknown): void; afterCount?(k: string): void; countFor?(k: string, n: number): number };
 // (the stores a version is kept in, with the change that keeps it)
@@ -1825,7 +1827,9 @@ export class Workspace {
     // load keeps it); the base checked against the record it loaded; then, holding the workspace's lock, the path and
     // the grant checked again and the save made, its version marked with the author; the store let go whatever
     // happens; and the ok from the record, as every write's.  Refused, nothing written, where it can't be made)
-    const testStage = async (stage: string) => { const f = (globalThis as any).__sbTestHeadless; if (typeof f === "function" && /^(localhost|127\.0\.0\.1)$/.test((globalThis as any).location?.hostname ?? "")) await f(stage, ref); };
+    // (a test build's seam, SAGEBRUSH_TEST_HOOKS=1 (web/build.ts): the journal write test's step into it (W13b-c); any
+    //  other build defines __SB_TEST_HOOKS__ false, and this is a no-op with no hook in the bundle)
+    const testStage = typeof __SB_TEST_HOOKS__ !== "undefined" && __SB_TEST_HOOKS__ ? async (stage: string) => { const f = (globalThis as any).__sbTestHeadless; if (typeof f === "function") await f(stage, ref); } : async (_stage: string) => {};
     const headless = async (): Promise<{ entry: Entry; rev: number; late?: string } | null> => {
       const author = opts.author!, meta = { author, step: "after" as const };
       const make = NB_JOURNAL_HOOK.store;

@@ -15,7 +15,9 @@
 //      the whole document compared (an output or metadata changed is a change: W5c, W9b, W9c); at most 64 under way (W11).
 //  W12-W13d (S6, S6c), an agent's write with its author: kept in TimeTravel before and after, attributed, by the tab
 //      holding the notebook or, with none, by the agent's own page (headless); refused, nothing written, where it can't be.
-// Serve web/dist first (python3 web/serve.py 8765), then
+// W13b-c step into the headless write through a test build's seam (web/workspace/api.ts __sbTestHeadless), so build
+// web/dist as a test build and serve it first:
+//   SAGEBRUSH_TEST_HOOKS=1 bun web/build.ts && python3 web/serve.py 8765
 //   node web/workspace/test-notebook-write-journal.mjs
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -26,6 +28,11 @@ import { devtoolsPort } from "../test-port.mjs";
 const base = process.env.SB_URL ?? "http://127.0.0.1:8765/";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const J = JSON.stringify;
+// (the served build must have the seams: version.json's testHooks, web/build.ts; any other build has none to step into)
+{
+  const v = await fetch(new URL("version.json", base)).then((r) => r.json()).catch(() => null);
+  if (v?.testHooks !== true) { console.log(`FAIL the served build is a test build (${new URL("version.json", base)} testHooks: ${J(v?.testHooks ?? null)}): rebuild with SAGEBRUSH_TEST_HOOKS=1 bun web/build.ts`); process.exit(1); }
+}
 const profile = mkdtempSync(join(tmpdir(), "sb-write-journal-"));
 const chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sandbox", "--remote-debugging-port=0", "--window-size=1280,860", `--user-data-dir=${profile}`, "about:blank"], { stdio: "ignore" });
 const port = await devtoolsPort(profile);

@@ -33,6 +33,13 @@ const LATEX = LATEX_MODE !== "0";
 //  everywhere"; Dec 17: "the latex editor and examples are always available ... I have no idea why one would want to
 //  hide either ever"); SAGEBRUSH_LATEX_PREVIEW=0 still builds without it)
 const LATEX_DEFINE = LATEX ? { __SB_LATEX__: "true", __SB_LATEX_TEST__: String(LATEX_MODE === "test") } : { __SB_LATEX__: "false" };
+// The browser tests' seams in the workspace's own code (web/workspace/api.ts: __sbTestHeadless, the notebook journal
+// write test's W13b-c): in a test build only, SAGEBRUSH_TEST_HOOKS=1 (CI's web-runner job), as __SB_TEST_HOOKS__ in
+// every bundle; any other build defines it false, so the seams fold away and no bundle it writes has them (a site
+// served on localhost or 127.0.0.1, the laptop bundle's, included). version.json says which (testHooks).
+const TEST_HOOKS_MODE = process.env.SAGEBRUSH_TEST_HOOKS ?? "";
+if (!["", "0", "1"].includes(TEST_HOOKS_MODE)) throw new Error(`SAGEBRUSH_TEST_HOOKS must be unset, 0 or 1, not ${JSON.stringify(TEST_HOOKS_MODE)}`);
+const TEST_HOOKS = TEST_HOOKS_MODE === "1";
 // (the board page, which hasn't the editor itself: whether this build has it, for a .tex in its file panel to open in it)
 const BOARD_TEX = String(LATEX);
 // The 3D view's hooks into the site (web/workspace/space3d.ts: Open in 3D in the file browser, and a .space.json in the
@@ -185,7 +192,7 @@ return exports.deflate;
   const welcome = welcomeSource();
   const examplesWelcomePlugin = { name: "examples-welcome", setup(b: any) { b.onLoad({ filter: /[\\/]web[\\/]examples[\\/]welcome\.ts$/ }, () => ({ contents: welcome, loader: "js" })); } };
   (Bun as any).build = async (o: any) => {
-    const r = await build0({ ...o, plugins: [...(o.plugins ?? []), examplesWelcomePlugin], define: { ...(o.define ?? {}), __SB_RUNNER_FETCH__: JSON.stringify(list), __SB_OUTPUT_SHELL__: JSON.stringify(packShell(outputShell.srcdoc)), __SB_OUTPUT_MATH__: JSON.stringify(mathDefine) } });
+    const r = await build0({ ...o, plugins: [...(o.plugins ?? []), examplesWelcomePlugin], define: { ...(o.define ?? {}), __SB_TEST_HOOKS__: String(TEST_HOOKS), __SB_RUNNER_FETCH__: JSON.stringify(list), __SB_OUTPUT_SHELL__: JSON.stringify(packShell(outputShell.srcdoc)), __SB_OUTPUT_MATH__: JSON.stringify(mathDefine) } });
     if (r.success) checkRunnerDefine(String(o.entrypoints?.[0] ?? "a bundle"), Object.keys(r.metafile?.inputs ?? {}), await Promise.all(r.outputs.map((x: any) => x.text())));
     return r;
   };
@@ -1100,7 +1107,7 @@ if (hasSite) mkdirSync(join(siteDir, "public", "s"), { recursive: true });
 // /version.json: what this build is, for an agent (or a person) asking a site which code it runs: the core commit it was
 // built from (HEAD of the core tree the build ran in: a deploy's, at its core.lock), when (SOURCE_DATE_EPOCH if set:
 // web/build-time.mjs), its engine's and library's ids, whether the LaTeX editor is in it, and how (latexMode: shipped,
-// test (with the LaTeX tests' seams) or off). Never cached (web/_headers), and outside the service worker's shell, so
+// test (with the LaTeX tests' seams) or off), and whether it has the browser tests' other seams (testHooks). Never cached (web/_headers), and outside the service worker's shell, so
 // always this deploy's.
 {
   const git = (...a: string[]) => { try { return execFileSync("git", a, { cwd: join(here, ".."), encoding: "utf8" }).trim(); } catch { return null; } };
@@ -1112,6 +1119,7 @@ if (hasSite) mkdirSync(join(siteDir, "public", "s"), { recursive: true });
     build: buildId,
     latex: LATEX,
     latexMode: latexModeName(LATEX_MODE),
+    testHooks: TEST_HOOKS,
   }, null, 1) + "\n");
 }
 // The site's files from web/dist (the cloud overlay deploys web/site/public). Every top-level bundle is one of them,
