@@ -2329,7 +2329,8 @@ fn dispatch(v: &Value) -> Result<Value, String> {
             if a.rows != a.cols {
                 return Err("mat_charpoly of a non-square matrix".into());
             }
-            Ok(zvec(&sagebrush_arith::zmat::charpoly(&a), v))
+            let c = sagebrush_arith::zmat::charpoly_reserved(&a, |bytes| op_reserve("mat_charpoly", bytes))?;
+            Ok(zvec(&c, v))
         }
         "nmod_charpoly" => {
             // m: rows "a,b;c,d" of entries in [0, p), p a prime below 2^63

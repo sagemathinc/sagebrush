@@ -1404,8 +1404,12 @@ function isArrayLike(v: any): boolean {
   return v instanceof NDArray || Array.isArray(v) || hasArrayProtocol(v);
 }
 // (a list or tuple, nested to MAX_DIMS levels, holding an object array)
-function holdsObjArray(x: any, depth = 0): boolean {
-  return depth < MAX_DIMS && isSeq(x) && !strLike(x) && !anyArray(x) && seqItems(x).some((v) => v instanceof ObjArray || holdsObjArray(v, depth + 1));
+function holdsObjArray(x: any, path: any[] = []): boolean {
+  if (!isSeq(x) || strLike(x) || anyArray(x) || path.length >= MAX_DIMS || path.includes(x)) return false;
+  path.push(x);
+  const found = seqItems(x).some((v) => v instanceof ObjArray || holdsObjArray(v, path));
+  path.pop();
+  return found;
 }
 // (objOK: the caller takes an object array the method returns, at the top only; elsewhere it is refused)
 // (method: __array__ already looked up by the caller, so it is looked up once, as NumPy's)
@@ -1413,16 +1417,21 @@ function holdsObjArray(x: any, depth = 0): boolean {
 // method gives there is kept in place of x, as a numeric one is, and fromPy makes the whole data an object array of
 // the converted items (objFromPy, which goes into them): NumPy's np.asarray([orow]) of an object array's row is a
 // (1, n) object array, and a list of two 2x2 SymPy matrices a (2, 2, 2) one; elsewhere it is refused)
-function viaArrayProtocol(x: any, dt: DType | null, copyKw: any, objOK = false, method: any = undefined, inObjOK = false): any {
+function viaArrayProtocol(x: any, dt: DType | null, copyKw: any, objOK = false, method: any = undefined, inObjOK = false, path: any[] = []): any {
   // (a method already found: x has the protocol, a list or tuple subclass too; not looked up again)
   if (method === undefined && isSeq(x) && !protocolSeq(x)) {
+    // Leave deeper sequences to shape discovery. It can reject a ragged
+    // dimension earlier, even when a later item contains itself.
+    if (path.length >= MAX_DIMS || path.includes(x)) return x;
+    path.push(x);
     const items = seqItems(x);
     let changed = false;
     const out = items.map((it) => {
-      const v = viaArrayProtocol(it, dt, undefined, false, undefined, objOK || inObjOK);
+      const v = viaArrayProtocol(it, dt, undefined, false, undefined, objOK || inObjOK, path);
       if (v !== it) changed = true;
       return v;
     });
+    path.pop();
     return changed ? out : x;
   }
   const m = method !== undefined ? method : arrayMethod(x);
@@ -7923,6 +7932,7 @@ function strFromPy(x: any, dtype: any, objOK = false): StrArray | NDArray {
     // of an object array's row is a (2, 2) one)
     if (v instanceof ObjArray && objOK && dtype === null) throw OBJS;
     if (v instanceof StrArray || v instanceof NDArray) {
+      if (d + v.ndim > MAX_DIMS) nestedTooDeep();
       for (let i = 0; i < v.ndim; i++) setDim(shape, d + i, v.shape[i]);
       leafAt(d + v.ndim);
       if (v instanceof StrArray) {
@@ -7935,6 +7945,7 @@ function strFromPy(x: any, dtype: any, objOK = false): StrArray | NDArray {
       return;
     }
     if (isSeq(v)) {
+      if (d >= MAX_DIMS) nestedTooDeep();
       const items = seqItems(v);
       setDim(shape, d, items.length);
       for (const it of items) walk(it, d + 1);
@@ -9343,6 +9354,29 @@ newBuiltinModule("_numpy", (m) => {
     return r;
   };
   const auRefuse = (o: any) => raise(T.TypeError, `operand '${typeName(o)}' does not support ufuncs (__array_ufunc__=None)`);
+  // (NumPy's legacy deferral, binop_should_defer: an operand without __array_ufunc__ whose __array_priority__ (read as
+  // a float, -1e6 where it has none or it doesn't convert) is above an ndarray's 0.0 is given the forward operator:
+  // NotImplemented, so that Python asks its reflected method, whether or not it has one; the in-place operators too.
+  // Reflected methods never defer. An ndarray, a Python or NumPy scalar or a list never has a priority: a lookup only for other objects)
+  const priorityDefers = (o: any): boolean => {
+    if (o === null || typeof o !== "object" || Array.isArray(o) || o instanceof NDArray || pyScalar(o, true) !== null) return false;
+    // (NumPy reads it with PyFloat_AsDouble: a number, or an object with __float__ or __index__, never a str or
+    // bytes; an error from the lookup or the conversion is cleared, as no priority)
+    let f: any;
+    try {
+      const p = Obj.getattrOpt(o, "__array_priority__");
+      if (p === Obj.NO_ATTR) return false;
+      if (typeof p !== "number" && typeof p !== "bigint" && typeof p !== "boolean") {
+        const pt = Obj.typeOf(p);
+        if (Obj.lookupType(pt, "__float__") === undefined && Obj.lookupType(pt, "__index__") === undefined) return false;
+      }
+      f = Obj.callObj(T.float, [p]);
+    } catch {
+      return false;
+    }
+    const v = typeof f === "number" ? f : f instanceof Obj.FloatBox ? f.v : Number(f);
+    return v > 0;
+  };
   for (const [py, op] of BINOPS) {
     const pick = (a: any, b: any) => {
       const both = operand(a).arr.dt.kind === "b" && operand(b).arr.dt.kind === "b";
@@ -9351,6 +9385,7 @@ newBuiltinModule("_numpy", (m) => {
     M(`__${py}__`, (a: NDArray, o: any) => {
       const au = overrideOf(o);
       if (au !== undefined) return au === null ? NotImplemented : viaUfunc(op, [a, o]);
+      if (priorityDefers(o)) return NotImplemented;
       o = sageArray(o) ?? o;
       if (isO(a) || isO(o)) objRefuse();
       if (!isOperand(o)) return stdNumber(o) && !isS(a) ? stdNumberLoop(a, o, (x, y) => O.binaryDunder(x, y, py), false) : NotImplemented;
@@ -9366,6 +9401,7 @@ newBuiltinModule("_numpy", (m) => {
     M(`__i${py}__`, (a: NDArray, o: any) => {
       const au = overrideOf(o);
       if (au !== undefined) return au === null ? auRefuse(o) : viaUfunc(op, [a, o], a);
+      if (priorityDefers(o)) return NotImplemented;
       o = sageArray(o) ?? o;
       if (isO(a) || isO(o)) objRefuse();
       // (the object loop's result can't be cast back into a numeric array: NumPy's error)
@@ -9391,14 +9427,25 @@ newBuiltinModule("_numpy", (m) => {
       return a;
     });
   }
-  M("__matmul__", (a: NDArray, o: any) => matmul(a, o));
-  M("__rmatmul__", (a: NDArray, o: any) => matmul(o, a));
+  // (@ is NumPy's matmul ufunc: an overriding operand is asked through numpy.matmul, as the other operators' ufuncs)
+  M("__matmul__", (a: NDArray, o: any) => {
+    const au = overrideOf(o);
+    if (au !== undefined) return au === null ? NotImplemented : viaUfunc("matmul", [a, o]);
+    if (priorityDefers(o)) return NotImplemented;
+    return matmul(a, o);
+  });
+  M("__rmatmul__", (a: NDArray, o: any) => {
+    const au = overrideOf(o);
+    if (au !== undefined) return au === null ? auRefuse(o) : viaUfunc("matmul", [o, a]);
+    return matmul(o, a);
+  });
   M("__divmod__", (a: NDArray, o: any) => tuple([binaryK("floor_divide", a, o), binaryK("remainder", a, o)]));
   const CMPS: [string, string][] = [["eq", "equal"], ["ne", "not_equal"], ["lt", "less"], ["le", "less_equal"], ["gt", "greater"], ["ge", "greater_equal"]];
   const CMP_PY: Record<string, (x: any, y: any) => any> = { eq: O.eq, ne: O.ne, lt: O.lt, le: O.le, gt: O.gt, ge: O.ge };
   for (const [py, op] of CMPS) M(`__${py}__`, (a: NDArray, o: any) => {
     const au = overrideOf(o);
     if (au !== undefined) return au === null ? NotImplemented : viaUfunc(op, [a, o]);
+    if (priorityDefers(o)) return NotImplemented;
     o = sageArray(o) ?? o;
     return isO(a) ? objCompareOut(op, a, o) : isO(o) ? objCompareOut(op, o, a, true) : isS(a) ? strCompareOut(op, a, o) : isOperand(o) ? binaryK(op, a, o) : stdNumber(o) ? stdNumberLoop(a, o, (x, y) => O.truth(CMP_PY[py](x, y)), true) : py === "eq" ? false : py === "ne" ? true : NotImplemented;
   });
@@ -9917,11 +9964,9 @@ newBuiltinModule("_numpy", (m) => {
     return pyScalarOf(D.int64, [t], 0);
   });
   // searchsorted(a, v, side) of a 1-D real numeric array a and a real numeric array v (choice's cdf and its uniforms,
-  // say): lib/numpy's bisection over a.tolist() for each element of v (bisect_left or bisect_right), its very probes
-  // and comparisons, in doubles, which hold every stored value exactly as Python's int or float compare them (a NaN
-  // compares false either way, as there), over a's values copied once; an int64 array of v's shape. None
-  // for any other operand, a 0-d v, or an a of 2**31 knots or more (a broadcast view, say: lib/numpy's path, whose
-  // a.tolist() refuses one past a JS array's length with its MemoryError)
+  // say): bisect over a's values copied once, in sort order (a NaN follows every non-NaN, two NaNs tie).
+  // An int64 array of v's shape. None for any other operand, a 0-d v, or an a of 2**31 knots or more
+  // (lib/numpy's a.tolist() refuses a broadcast view past a JS array's length with its MemoryError)
   fn("searchsorted_real", (a: any, v: any, left: any) => {
     const real = (x: any) => x instanceof NDArray && (x.dt.kind === "i" || x.dt.kind === "u" || x.dt.kind === "f");
     if (!real(a) || !real(v) || a.ndim !== 1 || v.ndim === 0 || !(a.shape[0] < 2 ** 31) || (a.strides as any).exact !== undefined) return null;
@@ -9938,6 +9983,7 @@ newBuiltinModule("_numpy", (m) => {
       ad[i] = src[ao + i * as];
       if ((i & 1023) === 1023) O.pollInterrupt();
     }
+    const less = (x: number, y: number) => x < y || (x === x && y !== y);
     const xd = vd.data, xo = vd.offset, lft = !!left;
     for (let k = 0, m = od.length; k < m; k++) {
       const x = xd[xo + k];
@@ -9945,13 +9991,13 @@ newBuiltinModule("_numpy", (m) => {
       if (lft) {
         while (lo < hi) {
           const mid = (lo + hi) >>> 1;
-          if (ad[mid] < x) lo = mid + 1;
+          if (less(ad[mid], x)) lo = mid + 1;
           else hi = mid;
         }
       } else {
         while (lo < hi) {
           const mid = (lo + hi) >>> 1;
-          if (x < ad[mid]) hi = mid;
+          if (less(x, ad[mid])) hi = mid;
           else lo = mid + 1;
         }
       }
