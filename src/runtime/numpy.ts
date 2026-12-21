@@ -746,6 +746,10 @@ function fromBytes(a: NDArray, buffer: any): NDArray {
 function writable(a: NDArray) {
   if (a.ro) raise(T.ValueError, "assignment destination is read-only");
 }
+function checkMatmulDims(a: NDArray, b: NDArray) {
+  if (a.ndim === 0 || b.ndim === 0) raise(T.ValueError, `matmul: Input operand ${a.ndim === 0 ? 0 : 1} does not have enough dimensions (has 0, gufunc core with signature (n?,k),(k,m?)->(n?,m?) requires 1)`);
+}
+
 // a @= b: NumPy's matmul(a, b, out=a), a itself the result (its identity, dtype and memory, so every alias sees
 // it), the product cast into a under same_kind casting. NumPy's checks in its order and words: a writable, the cast,
 // each operand's dimensions (b at least 2-D: NumPy's in-place message), the core dimensions of the inputs, then of
@@ -756,11 +760,8 @@ function writable(a: NDArray) {
 // check its errstate check of the product (None, or a callable of a, b and the product, called before a is written)
 function imatmul(a: any, o: any, check: any): any {
   if (isO(a)) return matmul(a, o);
-  // (NumPy's in-place deferral: only to an operand with no __array_ufunc__ and an __array_priority__ above the
-  // array's; then Python's a @ b, which defers too. __array_ufunc__ = None is the ufunc's TypeError)
-  const d = matmulDefers(o, true);
-  if (d === "defer") return NotImplemented;
-  if (d === "none") raise(T.TypeError, `operand '${Obj.typeName(o)}' does not support ufuncs (__array_ufunc__=None)`);
+  // The Python wrapper has already dispatched __array_ufunc__, including its None refusal.
+  if (matmulDefers(o)) return NotImplemented;
   // (b converted as np.asarray converts it, whatever it is: a range, a list, a generator, a memoryview, an
   // __array__ object, a scalar; first, so a ragged b's error comes before a read-only a's)
   // (b converted once: matmulOperand, then fromPy for the rest; an array b's own method gave, as it is)
@@ -780,8 +781,7 @@ function imatmul(a: any, o: any, check: any): any {
   const rt = promote(a.dt, b.dt), ct = rt.kind === "b" ? D.bool : rt;
   if (ct !== a.dt && !sameKind(ct, a.dt)) ufuncTypeError(`Cannot cast ufunc 'matmul' output from dtype('${ct.name}') to dtype('${a.dt.name}') with casting rule 'same_kind'`);
   const sig = "with gufunc signature (n?,k),(k,m?)->(n?,m?)";
-  for (const [i, x] of [[0, a], [1, b]] as [number, NDArray][])
-    if (x.ndim === 0) raise(T.ValueError, `matmul: Input operand ${i} does not have enough dimensions (has 0, gufunc core with signature (n?,k),(k,m?)->(n?,m?) requires 1)`);
+  checkMatmulDims(a, b);
   if (b.ndim < 2) raise(T.ValueError, "inplace matrix multiplication requires the first operand to have at least one and the second at least two dimensions.");
   const m = a.shape[a.ndim - 1], m2 = b.shape[b.ndim - 2], p = b.shape[b.ndim - 1];
   if (m !== m2) raise(T.ValueError, `matmul: Input operand 1 has a mismatch in its core dimension 0, ${sig} (size ${m2} is different from ${m})`);
@@ -814,18 +814,16 @@ function imatmul(a: any, o: any, check: any): any {
   assign(a, reshape(r as NDArray, a.shape));
   return a;
 }
-// Whether a matmul with an ndarray on the left gives way to the other operand, as NumPy's binop_should_defer: an
-// operand with __array_ufunc__ on its type decides by it (None: a binary operator defers, an in-place one calls the
-// ufunc, whose TypeError it is: "none"); else one whose __array_priority__ (arrayPriority) is above an array's 0
-// ("defer")
-function matmulDefers(o: any, inplace: boolean): "no" | "defer" | "none" {
+// Only the built-in sequences can skip the hook lookup. A subclass can define either protocol.
+function plainSequence(o: any): boolean {
+  if (!Array.isArray(o)) return false;
   const t = Obj.typeOf(o);
-  // (for @=, as NumPy's in-place deferral: a list or tuple itself never defers, a subclass of one as any other object)
-  if (o instanceof NDArray || o instanceof StrArray || o instanceof ObjArray || pyScalar(o) !== null || (Array.isArray(o) && (!inplace || t === T.list || t === T.tuple))) return "no";
-  if (t === undefined || t === null) return "no";
-  const uf = Obj.lookupType(t, "__array_ufunc__");
-  if (uf !== undefined) return uf === null ? (inplace ? "none" : "defer") : "no";
-  return arrayPriority(o) > 0 ? "defer" : "no";
+  return t === T.list || t === T.tuple;
+}
+// After checking for ufunc overrides, @ and @= defer to a priority above an ndarray's 0.
+function matmulDefers(o: any): boolean {
+  if (o instanceof NDArray || o instanceof StrArray || o instanceof ObjArray || pyScalar(o) !== null || plainSequence(o)) return false;
+  return arrayPriority(o) > 0;
 }
 // An object's __array_priority__ as NumPy's PyArray_GetPriority reads it: an attribute of the object (its own dict,
 // its class, a property), as a float (PyFloat_AsDouble: a number, or an object with __float__ or __index__, an int
@@ -6612,7 +6610,7 @@ function gemvN(f32: boolean, M: number, K: number, ad: any, pa: number, si: numb
 // dot of more than two dimensions, MATLAB's mtimes, the complex parts below)
 function matmul(x: any, y: any, laid = true, mode: "matmul" | "dot" | "none" = "matmul"): any {
   const a = operand(x).arr, b = operand(y).arr;
-  if (a.ndim === 0 || b.ndim === 0) raise(T.ValueError, "matmul: Input operand does not have enough dimensions");
+  checkMatmulDims(a, b);
   const A = a.ndim === 1 ? reshape(a, [1, a.shape[0]]) : a;
   const B = b.ndim === 1 ? reshape(b, [b.shape[0], 1]) : b;
   const n = A.shape[A.ndim - 2], m = A.shape[A.ndim - 1], m2 = B.shape[B.ndim - 2], p = B.shape[B.ndim - 1];
@@ -9243,10 +9241,10 @@ newBuiltinModule("_numpy", (m) => {
   }, "array_function_dispatch");
   const fn = (name: string, f: any, s: Obj.Signature | null = null) => (m[name] = Obj.builtin(f, name, s));
   // (numpy's ufuncs ask this first, NEP 13: true when no operand's type defines __array_ufunc__, which a Python or NumPy
-  // scalar, a list and a plain value never do; an ndarray or other object by its type's lookup)
+  // scalar, an exact list or tuple and a plain value never do; an ndarray or other object by its type's lookup)
   fn("_no_override", (...xs: any[]) => {
     for (const v of xs) {
-      if (v === null || typeof v !== "object" || Array.isArray(v) || pyScalar(v, true) !== null) continue;
+      if (v === null || typeof v !== "object" || plainSequence(v) || pyScalar(v, true) !== null) continue;
       if (Obj.lookupType(Obj.typeOf(v), "__array_ufunc__") !== undefined) return false;
     }
     return true;
@@ -9541,9 +9539,9 @@ newBuiltinModule("_numpy", (m) => {
   }
   // (NumPy's binop override, NEP 13: an operand whose type defines __array_ufunc__ takes the operation through the
   // ufunc, np.add(a, o) for a + o, which asks its __array_ufunc__; __array_ufunc__ = None defers to its reflected
-  // method (NotImplemented), and an in-place operator refuses it. An ndarray, a Python or NumPy scalar or a list is
+  // method (NotImplemented), and an in-place operator refuses it. An ndarray, a Python or NumPy scalar or an exact list or tuple is
   // never asked: a type lookup only for other objects)
-  const overrideOf = (o: any): any => (o === null || typeof o !== "object" || Array.isArray(o)
+  const overrideOf = (o: any): any => (o === null || typeof o !== "object" || plainSequence(o)
     || (o instanceof NDArray ? Obj.typeOf(o) === A : pyScalar(o, true) !== null) ? undefined : Obj.lookupType(Obj.typeOf(o), "__array_ufunc__"));
   const viaUfunc = (name: string, args: any[], out?: any) => {
     const f = Obj.getattr(Obj.hooks.importModule("numpy"), name);
@@ -9630,7 +9628,7 @@ newBuiltinModule("_numpy", (m) => {
   M("__matmul__", (a: NDArray, o: any) => {
     const au = overrideOf(o);
     if (au !== undefined) return au === null ? NotImplemented : viaUfunc("matmul", [a, o]);
-    if (matmulDefers(o, false) !== "no") return NotImplemented;
+    if (matmulDefers(o)) return NotImplemented;
     return matmul(a, matmulOperand(o, false));
   });
   M("__rmatmul__", (a: NDArray, o: any) => {

@@ -341,3 +341,36 @@ show("priority 100, not convertible, __rmatmul__", lambda: rebound(PriorityNoArr
 show("memoryview of bytes (1-D uint8)", lambda: imatmul(seq((2, 2)), memoryview(b"\x01\x02")))
 show("memoryview of bytes, bool a: uint8 not same_kind", lambda: imatmul(np.ones((2, 2), bool), memoryview(b"\x01\x02")))
 show("str a @= str: no loop", lambda: imatmul(np.array([["a"]]), np.array([["b"]])))
+
+
+# Matmul overrides win over both priority and conversion, including on a list subclass.
+class Override:
+    __array_priority__ = 100
+
+    def __array__(self, dtype=None, copy=None):
+        raise AssertionError("converted before override")
+
+    def __array_ufunc__(self, uf, method, *xs, **kw):
+        return (uf is np.matmul, method, xs[0] is self, sorted(kw), kw.get("axes"),
+                kw.get("out", (None,))[0] is xs[0])
+
+
+class OverrideList(list, Override):
+    pass
+
+
+def overridden(a, b):
+    alias = a
+    a @= b
+    return a, alias.tolist()
+
+
+for cls in (Override, OverrideList):
+    show(cls.__name__ + " @", lambda: np.array([[2]]) @ cls())
+    show(cls.__name__ + " reflected", lambda: cls() @ np.array([[2]]))
+    show(cls.__name__ + " vector @=", lambda: overridden(np.array([2]), cls()))
+    show(cls.__name__ + " matrix @=", lambda: overridden(np.array([[2]]), cls()))
+
+show("priority list slot", lambda: np.array([[2]]).__matmul__(Reflected([[3]])) is NotImplemented)
+show("0-d left", lambda: np.array(2) @ [[3]])
+show("0-d right", lambda: [[3]] @ np.array(2))

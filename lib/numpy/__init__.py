@@ -7451,13 +7451,21 @@ def _imatmul_fp(a, b, r):
 
 def _imatmul(self, *args, **kw):
     # (a @= b, #14708: the runtime's one in-place matmul (its deferral, its one conversion of b, its refusals in
-    # NumPy's order, a written in place); here only the slot's own argument errors, and the errstate check of the
+    # NumPy's order, a written in place); here the slot's argument errors, ufunc overrides and the errstate check of the
     # product, which it calls before a is written)
     if kw:
         raise TypeError("wrapper __imatmul__() takes no keyword arguments")
     if len(args) != 1:
         raise TypeError("expected 1 argument, got %d" % len(args))
-    return _np.imatmul(self, args[0], _imatmul_fp)
+    other = args[0]
+    if not _np._no_override(self, other):
+        found = _overriders((self, other))
+        if found:
+            # NumPy fixes the core axes of both inputs and the output for in-place matmul.
+            axes = (-1,) if self.ndim == 1 else (-2, -1)
+            return _dispatch(matmul, "__call__", (self, other),
+                             {"axes": [axes, (-2, -1), axes], "out": (self,)}, found)
+    return _np.imatmul(self, other, _imatmul_fp)
 
 
 def vdot(a, b):
