@@ -53,7 +53,7 @@ export type FileToolsDeps = {
 };
 
 const ADDR = "an address: browser:/notes.md (this browser) or cloud:/My files/x.tex (a Cloud volume)";
-const NB_FORM = "A notebook (.ipynb) is read, edited and written as Markdown text, never as its JSON: Markdown cells as plain Markdown (LaTeX as you'd type it: $\\frac{a}{b}$), each code cell a ```{code-cell} python fence, a line \"+++\" before a Markdown cell that follows another cell; the sagebrush-output comments read shows are read only. Cells you leave as they were, each with the sagebrush-output comment after it as read shows it, keep their outputs; a cell without its comment, a changed one or a new one has none. Move and edit in two separate operations. Edit one cell between unchanged neighbors and keep all cells with attachments.";
+const NB_FORM = "A notebook (.ipynb) is read, edited and written as Markdown text, never as its JSON: Markdown cells as plain Markdown (LaTeX as you'd type it: $\\frac{a}{b}$), each code cell a ```{code-cell} python fence, a line \"+++\" before a Markdown cell that follows another cell; the sagebrush-output comments read shows are read only. Cells you leave as they were, each with the sagebrush-output comment after it as read shows it, keep their outputs; a cell without its comment, a changed one or a new one has none. Move and edit in two separate operations. Edit one cell between unchanged neighbors. Deleting a whole cell removes its attachments.";
 const S = { type: "string" }, I = { type: "integer", minimum: 1 };
 /** This browser's folder where Cloud volumes are mounted (cloud-boot.ts cloudFolder: /Cloud/<volume>): what's in it is
  *  synced to a Cloud volume, so it's Cloud's, not only this browser's. */

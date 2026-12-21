@@ -257,7 +257,17 @@ function attachmentRefs(c: Cell): string[] {
 }
 
 function refuse(): never {
-  throw new NotebookTextError("ambiguous notebook change: cannot verify cell ownership or attachment bytes. Move and edit in two separate operations. Keep every cell that has attachments");
+  throw new NotebookTextError("ambiguous notebook change: cannot verify cell ownership or attachment bytes. Move and edit in two separate operations.");
+}
+
+// Sharing an attachment name is insufficient. Only a decreasing ordinal
+// in the image caption may differ, leaving the URL and all other text intact.
+function renumbered(before: Cell, after: Cell): boolean {
+  if (before.type !== "markdown" || after.type !== "markdown") return false;
+  const ordinal = /(!\[[^\[\]\n\d]*)(\d+)(?=\]\(attachment:)/;
+  const a = ordinal.exec(before.code), b = ordinal.exec(after.code);
+  return !!a && !!b && Number(b[2]) < Number(a[2]) &&
+    before.code.replace(ordinal, "$1#") === after.code.replace(ordinal, "$1#");
 }
 
 /** Match exact source first, consuming repeated occurrences in order. A run comment is
@@ -289,6 +299,26 @@ function matchCells(prev: Cell[], cells: Cell[], comments: (string | null)[], re
     const j = byText.get(key)?.pop();
     if (j !== undefined) bind(i, j);
   });
+
+  // Renumbering a figure after deleting a section can recreate its
+  // predecessor's caption. Discount that exact hit only if the old slot
+  // is vacant between unchanged neighbors and restoring it leaves a
+  // single contiguous deletion. Pure permutations have no vacant slot.
+  const removed = prev.length - cells.length;
+  if (removed > 0 && source.size === cells.length) {
+    const i = cells.findIndex((_, k) => k > 0 && source.get(k)! < source.get(k - 1)!);
+    if (i >= 0) {
+      const start = cells.findIndex((_, k) => source.get(k) !== k);
+      const j = source.get(i)!, slot = source.get(i - 1)! + 1;
+      const right = i + 1 === cells.length ? prev.length : source.get(i + 1)!;
+      if (start <= j && j < start + removed && right === slot + 1 && !used.has(slot) &&
+          keys.indexOf(keys[j]) === keys.lastIndexOf(keys[j]) && renumbered(prev[slot], cells[i]) &&
+          cells.every((_, k) => (k === i ? slot : source.get(k)) === (k < start ? k : k + removed))) {
+        used.delete(j);
+        source.delete(i);
+      }
+    }
+  }
 
   const exact = new Map(source);
   // Conflicting run comments cannot override stable occurrence order, nor can a
@@ -370,6 +400,5 @@ export function notebookFromText(name: string, text: string, old: string | null)
       if (c.n !== (run?.n ?? null) || c.ms !== run?.ms || !same(outputs(c), run ? outputs(run) : [])) refuse();
     }
   });
-  prev.forEach((p, j) => { if (Object.keys(p.attachments ?? {}).length && !matched.has(j)) refuse(); });
   return serialized;
 }

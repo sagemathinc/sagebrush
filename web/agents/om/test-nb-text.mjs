@@ -195,7 +195,7 @@ ok(ml.bad === 1 && ml.lines[0] === "cell 1 (Markdown): ok" && /^cell 4 \(Markdow
   ok(!bad && trials === 500, "39: 500 shuffled notebooks with duplicate captions retain source IDs, tags and exact attachment bytes in stable order", bad);
 }
 
-// Every successful operation must conserve the entire attachment map by source ID, including
+// Every successful operation must conserve the entire attachment map of each surviving source ID, including
 // unreferenced data. Exercise deletion, moves, link removal, ambiguous changes and shifted frames.
 {
   let seed = 41, accepted = 0, rejected = 0, bad = null;
@@ -215,12 +215,13 @@ ok(ml.bad === 1 && ml.lines[0] === "cell 1 (Markdown): ok" && /^cell 4 \(Markdow
     const index = order.indexOf(cells[i]);
     if (index >= 0) proposed[index] = t % 6 === 3 ? "Caption revised" : proposed[index].replace("Plot", "Updated");
     if (t % 6 === 4) proposed[index + 1] += " changed";
-    const ambiguous = [0, 1, 4].includes(t % 6);
+    const ambiguous = [1, 4].includes(t % 6);
     try {
       const saved = JSON.parse(notebookFromText("p.ipynb", proposed.join("\n\n+++\n\n"), old)).cells;
       accepted++;
       if (ambiguous || saved.length !== proposed.length || cells.some(c => {
         const k = order.indexOf(c), got = saved[k];
+        if (k < 0) return saved.some(s => s.id === c.id);
         return got?.id !== c.id || got.source.join("") !== proposed[k] ||
           JSON.stringify(got.metadata) !== JSON.stringify(c.metadata) || JSON.stringify(got.attachments) !== JSON.stringify(c.attachments);
       })) bad = { t, ids: saved.map(c => c.id) };
@@ -229,7 +230,7 @@ ok(ml.bad === 1 && ml.lines[0] === "cell 1 (Markdown): ok" && /^cell 4 \(Markdow
       rejected++;
     }
   }
-  ok(!bad && accepted === 300 && rejected === 300, "every success preserves all attachment bytes under the original ID (300 edits, 300 refusals)", bad);
+  ok(!bad && accepted === 400 && rejected === 200, "every success preserves surviving attachment bytes under the original ID (400 edits, 200 refusals)", bad);
 }
 
 // ---- outputs never move (#21554 r3-30): random deletes, inserts, duplicates, code changes and dropped comments over
