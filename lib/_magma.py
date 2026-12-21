@@ -543,6 +543,7 @@ class _NoValue:
 
 
 _NOVAL = _NoValue()
+_HIDDEN = object()  # unprinted results of a call such as Factorization, in a previous print
 
 
 def _present(v):
@@ -556,6 +557,8 @@ def _values(v, n, pos=None, skip=()):
     """a, b := e: e's first n values (Magma's words, at the :=, when it has
     fewer); a value assigned to _ (its index in skip) is never refused."""
     m = len(v) if isinstance(v, Multi) else 1
+    if isinstance(v, Multi) and any(x is _HIDDEN and k not in skip for k, x in enumerate(v[:n])):
+        raise MagmaError("assigning hidden results from a previous print is not supported yet", ":=", False, pos)
     if m < n:
         raise MagmaError("Expected to assign %d value(s) but only computed %d value(s)" % (n, m), ":=", False, pos)
     if isinstance(v, Multi):
@@ -7306,7 +7309,7 @@ def _wrap(text, first_col, cont, indent=0):
     return _flow([(w, k < len(words) - 1) for k, w in enumerate(words)], first_col, cont, indent)
 
 
-def _print_line(vals):
+def _format_line(vals):
     # values on one line, but a new line after a structure (sequence,
     # set, polynomial, ...), as Magma prints them
     out = ""
@@ -7334,28 +7337,47 @@ def _print_line(vals):
                 # (a string: on the next line, unless it starts one itself)
                 text = "\n" + text
         out += text
-    _sys.stdout.write(out + "\n")
+    return out + "\n"
+
+
+def _previous(history, n, pos):
+    if n > len(history):
+        raise MagmaError("Previous value number (%d) should be in the range [1 .. %d]" % (n, len(history)), None, True, pos)
+    # A record field or optional argument can mutate a recalled value in place.
+    return Multi(_own(v) for v in history[-n])
 
 
 def _flat(vals):
-    """a, b; prints every value of each (Maximum(S) is two)."""
-    out = []
+    """a, b; prints every visible result of each. Keep missing slots for a later a, b := $1."""
     for v in vals:
-        if isinstance(v, Multi):
-            out.extend(x for x in (list(v) if v.show is None else list(v)[: v.show]) if x is not _NOVAL)
+        if not isinstance(v, Multi):
+            yield v
+        elif v.show is None:
+            yield from v
         else:
-            out.append(v)
-    return out
+            yield from v[:v.show]
+            if v.show < len(v):
+                yield _HIDDEN
 
 
-def _show_values(v):
+def _print_values(vals, history=None):
+    # One history entry per successful top-level print, after all its operands have been evaluated.
+    # A snapshot keeps a later indexed assignment from changing what $1 means.
+    values = _collect(_flat(vals))
+    line = _format_line([v for v in values if v is not _NOVAL and v is not _HIDDEN])
+    if history is not None:
+        saved = Multi(_own(v) for v in values)
+    _sys.stdout.write(line)
+    if history is not None:
+        history.append(saved)
+        # Magma 2.18-5: even after 1; 2; 3; 4; 5; the range in $4's error is [1 .. 3].
+        del history[:-3]
+
+
+def _show_values(v, history=None):
     if v is None or isinstance(v, (Ref1, RefK)):
         return
-    if isinstance(v, Multi):
-        vals = list(v) if v.show is None else list(v)[: v.show]
-        _print_line([x for x in vals if x is not _NOVAL])
-        return
-    _print_line([v])
+    _print_values([v], history)
 
 
 def _fixed(x, n):
