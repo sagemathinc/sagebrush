@@ -1,5 +1,5 @@
 // Opt-in limits (scope item G): the allowance/1 schema and its strict
-// validator.  Design: /scratch/sagebrush-reviews/design-optin-limits-g-r3.md
+// validator.  Design: a review evidence folder
 // §1 (approved Oct 24 2026); implementation order:
 // plan-optin-limits-g-impl-r3.md, PR G-0.
 //

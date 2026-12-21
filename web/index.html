@@ -721,6 +721,7 @@ the Agents pane's frame of the LaTeX editor, /?tex=&embed=1, which is the editor
 <!-- (the run target's About…: where a notebook's code can run, and what running on your own computer means) -->
 <dialog id="runsdlg" class="pick" aria-labelledby="runstitle">
   <form method="dialog" style="display:flex;justify-content:space-between;align-items:center"><b id="runstitle">Where code runs</b><button aria-label="Close">✕</button></form>
+  <p id="octave-info" hidden>GNU Octave (GPL-3.0-or-later) runs in this browser. Stop restarts it and clears its variables. <a href="__OCTAVE_BASE__LICENSES" target="_blank" rel="noopener">Licenses</a> · <a href="__OCTAVE_BASE__source/SOURCES.md" target="_blank" rel="noopener">Source downloads</a> · <a href="__OCTAVE_BASE__source/lock.json" target="_blank" rel="noopener">Build lock</a></p>
   <p id="runsdlghere"><b>Browser</b>: this notebook's code runs in this browser tab, with your workspace's files.</p>
   <p><b>Remote: NAME</b>: this notebook's cells run in Python on that computer, through <code>sagebrush remote</code>.</p>
   <ul>
@@ -871,6 +872,7 @@ import { mountVersionStamp } from "./version.ts";
 import { WorkerKernel } from "./notebook/worker-kernel.js";
 import { fallbackFiles } from "./notebook/fallback-files.js";
 import { FALLBACK_MODES, FALLBACK_TITLES, fallbackMenus, isFallbackMode, routeNotebookKernel, restartFallbacks } from "./notebook/fallback-kernel.js";
+import "./notebook/octave-names.js";
 import "./notebook/kernel-live.js"; // (live data's page default: seaborn's example datasets)
 import { RunnerWorker } from "./notebook/runner-worker.js";
 import { NativeWorker } from "./notebook/native-worker.js";
@@ -967,21 +969,26 @@ const MODE_TITLE = {
   r: "R mode: R's language, x <- c(1, 2, 3) and x * 2; a subset so far, and what isn't implemented yet says so",
   ...FALLBACK_TITLES,
 };
-// (the fallback runtimes, prototype (Dec 11 2026): standard CPython (Pyodide) and GNU R (webR), offered in the language
+// (the fallback runtimes, prototype (Dec 11 2026): CPython, GNU R and GNU Octave, offered in the language
 //  menu with ?fallback-runtimes, once in this browser (kept), or when a notebook already uses one. Only ever chosen
 //  explicitly, never switched to by themselves: web/notebook/fallback-kernel.js)
 const FALLBACK_ON = fallbackMenus();
 // (each interpreter's own fallback kernel, made when it first needs one: routeFallback)
 const fallbackStores = new WeakMap();
-const offerFallbacks = () => {
-  for (const [m, f] of Object.entries(FALLBACK_MODES)) if (!modeEl.querySelector(`option[value="${m}"]`)) modeEl.append(Object.assign(document.createElement("option"), { value: m, textContent: f.label }));
+const offerFallbacks = (selected) => {
+  for (const [m, f] of Object.entries(FALLBACK_MODES)) {
+    const option = modeEl.querySelector(`option[value="${m}"]`);
+    if (m === "octave" && !__SB_OCTAVE__ && selected !== m) option?.remove();
+    else if (!option) modeEl.append(Object.assign(document.createElement("option"), { value: m, textContent: f.label, title: MODE_TITLE[m] }));
+  }
 };
 if (FALLBACK_ON) offerFallbacks();
 // (offered while the flag is on, and in a notebook that uses one (it can be switched away from); with the flag off,
 //  gone again from any other notebook's menu)
 function showMode(m) {
-  if (isFallbackMode(m) || FALLBACK_ON) offerFallbacks();
+  if (isFallbackMode(m) || FALLBACK_ON) offerFallbacks(m);
   else for (const o of [...modeEl.options]) if (isFallbackMode(o.value)) o.remove();
+  $("#octave-info").hidden = m !== "octave";
   modeEl.value = m;
   modeEl.title = MODE_TITLE[modeEl.value] ?? "";
 }
@@ -1598,8 +1605,8 @@ const analyzeWaiting = new Map();
 // testing it before it is the default (src/dataflow.ts, R_NAMES_DEFAULT); not kept)
 const R_NAMES_FLAG = new URLSearchParams(location.search).get("rnames");
 const analyzer = {
-  analyze(code, mode) {
-    return this.ask({ code, mode, ...(R_NAMES_FLAG === "0" ? { rNames: false } : R_NAMES_FLAG === "1" ? { rNames: true } : {}) });
+  analyze(code, mode, octave = false) {
+    return this.ask({ code, mode, octave, ...(R_NAMES_FLAG === "0" ? { rNames: false } : R_NAMES_FLAG === "1" ? { rNames: true } : {}) });
   },
   // the fix of a name defined by several cells (web/analyze-worker.ts): new sources, or null
   rename(request) {
@@ -2653,7 +2660,7 @@ $("#restart").onclick = () => nb.restart();
 // one with code only once they confirm it: its code is written in the old
 // language and won't run in the new one until rewritten.  Nothing else
 // changes it (search, an agent): only opening or receiving a document.
-const LANG_NAME = { python: "Python", sage: "Sage", matlab: "MATLAB", magma: "Magma", r: "R", cpython: "Python (CPython)", gnur: "R (GNU R)" };
+const LANG_NAME = { python: "Python", sage: "Sage", matlab: "MATLAB", magma: "Magma", r: "R", cpython: "Python (CPython)", gnur: "R (GNU R)", octave: "MATLAB (GNU Octave)" };
 // (the same language on another runtime: Python and Python (CPython), R and R (GNU R); its code still runs as it is)
 const baseLang = (m) => FALLBACK_MODES[m]?.base ?? m;
 const hasCode = () => cells().some((c) => c.type === "code" && c.ta.value.trim());
@@ -5786,6 +5793,9 @@ const wsReady = (async () => {
       window.__sbGrantsFlush = () => grantsKept.flush();
     } catch (e) { console.warn("grants.json:", e); }
     ws = w;
+    // DEV cloud drive wiring, to be replaced by the Files panel's Cloud location (C1).
+    if (new URLSearchParams(location.search).has("cloud")) import(new URL("sagebrush-cloud.js", location.href).href)
+      .then((m) => m.bootCloud(ws, { search: location.search })).catch((e) => console.warn("cloud:", e));
     window.sagebrush.workspace = w.forAgent("agent:page");
     // (tests: the workspace itself, its verbs with a check of the test's own (admit): loopback pages only)
     if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) window.__sbTestWs = w;

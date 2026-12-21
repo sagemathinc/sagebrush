@@ -174,7 +174,7 @@ export function renderTex(file: string, text: string): { result: CheckResult; ht
   //  workspace and as TeX would: the file's folder, then \graphicspath's, imageCandidates. The workspace is the folder
   //  the command runs in (its real path): its top is "/", so no name, relative, \graphicspath's or with a leading "/",
   //  reaches outside it, and a file that is a link (or in a linked folder) is read only if its real path is inside
-  //  too (astra L2-BOUND-1, -2); a .tex outside that folder has no images)
+  //  too (the correctness review L2-BOUND-1, -2); a .tex outside that folder has no images)
   const images: Record<string, string | { why: string }> = {};
   const imgReport: ImageReport[] = [];
   const root = realpathSync(process.cwd());
@@ -276,7 +276,7 @@ const RESULTS_MAX = 32 * 2 ** 20, SVG_MAX = 2 * 2 ** 20, MSG_MAX = 4000;
 type State = { key: string; s: "ok" | "error" | "blocked"; latex?: string; src?: string; msg?: string };
 
 const sha256 = (b: Uint8Array) => createHash("sha256").update(b).digest("hex");
-/** The .tex's folder's reader of recorded files (astra's DEP-READ-1, the editor's rule too: sagetex.mjs staleOf):
+/** The .tex's folder's reader of recorded files (the correctness review's DEP-READ-1, the editor's rule too: sagetex.mjs staleOf):
  * `rel` resolved, links followed, to a regular file inside the folder's own real path, read at most `left` bytes:
  * its bytes; null if it isn't one (gone, a directory, a link out of the folder); "over" if larger than `left`. */
 function folderReader(dir: string): (rel: string, left: number) => Uint8Array | null | "over" {
@@ -291,7 +291,7 @@ function folderReader(dir: string): (rel: string, left: number) => Uint8Array | 
       if (!st.isFile()) return null;
       if (st.size > left) return "over";
       // (read to the end, at most one byte past its size: a file that grew or shrank since its stat (a short read, a
-      //  prefix) is not read as it is, so not used (astra's DEP-READ-1 r2))
+      //  prefix) is not read as it is, so not used (the correctness review's DEP-READ-1 r2))
       fd = openSync(real, "r");
       return readComplete((buf, at) => readSync(fd, buf, 0, buf.length, at), st.size);
     } catch { return null; } finally { if (fd >= 0) try { closeSync(fd); } catch {} }
@@ -341,7 +341,7 @@ function readResults(file: string): { states: State[]; stale: string | null } {
 // latex(); \sageplot: its SVG), in one namespace, in order, until one fails; each result written at once, so a
 // session stopped by the timeout keeps what ran before it. The items' own printing is kept apart from the results.
 // (in DRIVER: a result over its cap, or a plot that isn't an SVG, fails in the script, before the next item runs, as the
-//  editor's does (daybreak3's STOP-RESULT-1 on #985))
+//  editor's does (the hardening review's STOP-RESULT-1 on #985))
 const DRIVER = `import json, io, os, sys, traceback, re, builtins
 from sagebrush.preparse import preparse as _sbtx_pp
 # (each item compiled as Sage source by the runtime itself, so its code object keeps Sage's semantics when it
