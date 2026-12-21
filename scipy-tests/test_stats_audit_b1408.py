@@ -393,3 +393,17 @@ for dt in (np.float64, f32):
     print("nan sign clip", dt.__name__, np.signbit(np.clip(n1, -1, 1)).tolist(), np.signbit(np.clip(np.repeat(n1, 9), -1.0, 1.0)).tolist())
 for alt in ("two-sided", "less", "greater"):
     test("pearsonr arcsine %s" % alt, lambda: st.pearsonr([-1.3, 1.0, -2.0], [-3.967547, 1.78464, -2.0], alternative=alt))
+
+
+# (sem, iqr and kendalltau by a star import, as SciPy exports them: issue #19365)
+def _star():
+    ns = {}
+    exec("from scipy.stats import *", ns)
+    return ns
+
+
+_ns = _star()
+print("star import has", [n for n in ("sem", "iqr", "kendalltau") if n in _ns])
+check("star sem", _ns["sem"]([1.0, 2.0, 3.0, 4.0]), 1e-14)
+check("star iqr", _ns["iqr"]([1.0, 2.0, 3.0, 4.0, 10.0]), 1e-14)
+check("star kendalltau", _ns["kendalltau"]([1, 2, 3, 4], [1, 3, 2, 4]).statistic, 1e-14)

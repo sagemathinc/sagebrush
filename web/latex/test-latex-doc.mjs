@@ -1,5 +1,5 @@
 // ci: web-browser/latex order=40 chrome
-// A published document opened read only (/?tex-doc=, the articles' links: William, Nov 4; @sagebrush's ruling), in
+// A published document opened read only (/?tex-doc=, the articles' links: William, Nov 4; the coordinator's ruling), in
 // headless Chrome against a web/dist built with SAGEBRUSH_LATEX_PREVIEW=test, served by web/serve.py with the two
 // documents as /articles/tst/*.tex (SB_SERVE_OVERRIDES):
 //   - an article: its preview, its source read only, "Read only" shown, nothing written to the workspace; the page's
@@ -107,7 +107,7 @@ try {
   check(!copyUi.save && !/Save \(Ctrl|Nothing is saved automatically/.test(copyUi.banner) && copyUi.state === "Saved ✓" && copySaved, "Edit a copy: no Save button, no Save in the banner; an edit reaches the file without Ctrl/Cmd+S, Saved ✓", { copyUi, copySaved });
 
   // ---- refused: not fetched at all, or (a redirect, a 404) fetched and said why
-  // (grader P1, P11: a "." in a segment ("..", "..tex") and another extension are refused too)
+  // (the test review P1, P11: a "." in a segment ("..", "..tex") and another extension are refused too)
   for (const bad of ["/index.html", "/articles/../index.html", "/articles/../evil.tex", "/articles/tst/..tex", "/articles/tst/doc.html", "/articles/tst/x.tex?y=1", "//evil.example/articles/a/b.tex", "https://evil.example/articles/a/b.tex", "/articles/Tst/doc.tex"]) {
     const before = requests.length;
     await shown(bad);

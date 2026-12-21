@@ -481,12 +481,12 @@ try {
   const click7 = () => B2.ev(`[...document.querySelectorAll("#wssidebar .frow")].find((r) => r.dataset.path === ${J(path7)})?.click()`);
   await click7();
   check(await B2.until(`/Downloading .*…/.test(document.querySelector("#wssidebar .ftoast")?.textContent ?? "")`, 10_000), "B2, with none of its history: \"Downloading…\" said (and clicked again while it waits, below: one wait)");
-  // (astra's B3-ARRIVAL-1, refused attach: an open of another notebook that fails to attach doesn't end the wait)
+  // (the correctness review's B3-ARRIVAL-1, refused attach: an open of another notebook that fails to attach doesn't end the wait)
   const other = await B2.ev(`(async () => { const keys = await new Promise((ok) => { const r = indexedDB.open("sagebrush"); r.onsuccess = () => { const g = r.result.transaction("notebooks").objectStore("notebooks").getAllKeys(); g.onsuccess = () => { ok(g.result); r.result.close(); }; g.onerror = () => ok([]); }; r.onerror = () => ok([]); }); const l = await window.sagebrush.workspace.list("/", { recursive: true }); const cur = localStorage.getItem("sagebrush-current"); return l.find((e) => e.kind === "notebook" && e.ref !== ${J(ref7)} && e.ref !== cur && keys.includes(e.ref))?.ref ?? null; })()`);
   await B2.ev(`(() => { let once = true; window.sagebrush.shareTest.beforeAttach = async () => { if (once) { once = false; throw new Error("refused (a test)"); } }; return 1; })()`);
   const failed = other ? await B2.ev(`window.sagebrush.open(${J(other)}).then(() => "attached", (e) => "refused: " + e.message)`) : "no other notebook";
   check(/^refused: refused \(a test\)/.test(failed), `B2: another notebook's open, refused at its attach (a test): ${failed}`);
-  // (astra's B3-ARRIVAL-1, held read: the automatic open, held after its read, while the person opens another; once let
+  // (the correctness review's B3-ARRIVAL-1, held read: the automatic open, held after its read, while the person opens another; once let
   // go it attaches nothing, and the other stays)
   await B2.ev(`(() => { window.__heldRead = null; window.sagebrush.shareTest.afterRead = (id) => (id === ${J(ref7)} && !window.__heldRead ? new Promise((r) => { window.__heldRead = r; }) : undefined); return 1; })()`);
   holdChanged.delete(B.session);

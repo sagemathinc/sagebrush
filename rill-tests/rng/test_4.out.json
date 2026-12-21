@@ -1,0 +1,127 @@
+{
+ "cases": [
+  {
+   "id": "runif-rnorm-formal-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.3265835599526411\n[1] 0.33384673309388463\nn min max \nn mean sd \nn min max \n"
+  },
+  {
+   "id": "size-forms",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"invalid 'size' argument\"\n[1] \"invalid 'size' argument\"\n[1] \"invalid 'size' argument\"\n[1] \"invalid 'size' argument\"\n[1] \"invalid 'size' argument\"\n[1] \"invalid 'size' argument\"\n[1] \"invalid 'size' argument\"\n[1] \"invalid 'size' argument\"\n[1] \"invalid 'size' argument\"\n[1] \"vector size cannot be NA\"\n[1] \"vector size cannot be NA\"\n[1] \"vector size cannot be NA/NaN\"\n[1] \"vector size cannot be NA/NaN\"\n[1] \"vector size cannot be infinite\"\n[1] \"vector size cannot be infinite\"\n[1] \"invalid 'size' argument\"\ninteger(0)\ninteger(0)\ninteger(0)\ninteger(0)\n[1] 1 4\n[1] 1 2\n[1] 5 3 4\ninteger(0)\n[1] 2 3\n"
+  },
+  {
+   "id": "size-coercion-warning",
+   "status": 0,
+   "stderr": "Warning message:\nIn sample.int(5, \"x\") : NAs introduced by coercion\n",
+   "stdout": "[1] \"vector size cannot be NA/NaN\"\n"
+  },
+  {
+   "id": "replace-forms",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"invalid 'replace' argument\"\n[1] \"invalid 'replace' argument\"\n[1] 1 4 1 2 5\n[1] 1 4 3 5 2\n[1] \"invalid 'replace' argument\"\n[1] 1 4\n[1] 66608964 44492929 60941821\n[1] 66608964 44492929\n"
+  },
+  {
+   "id": "large-population-checks",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"invalid argument type\"\n[1] \"invalid argument type\"\n[1] \"'length = 2' in coercion to 'logical(1)'\"\n[1] \"'length = 2' in coercion to 'logical(1)'\"\n[1] \"missing value where TRUE/FALSE needed\"\n[1] \"missing value where TRUE/FALSE needed\"\n[1] \"missing value where TRUE/FALSE needed\"\n[1] \"vector size cannot be NA\"\n[1] \"vector size cannot be NA/NaN\"\n[1] \"missing value where TRUE/FALSE needed\"\n[1] \"vector size cannot be infinite\"\n[1] \"invalid 'size' argument\"\n"
+  },
+  {
+   "id": "error-size-na",
+   "status": 1,
+   "stderr": "Error in sample.int(5, NA_integer_) : vector size cannot be NA\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "error-size-nan-via-sample",
+   "status": 1,
+   "stderr": "Error in sample.int(length(x), size, replace, prob) : \n  vector size cannot be NA/NaN\nCalls: sample -> sample.int\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "error-size-infinite",
+   "status": 1,
+   "stderr": "Error in sample.int(5, -Inf) : vector size cannot be infinite\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "error-replace-string-large",
+   "status": 1,
+   "stderr": "Error in !replace : invalid argument type\nCalls: sample.int\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "error-replace-string-large-via-sample",
+   "status": 1,
+   "stderr": "Error in !replace : invalid argument type\nCalls: sample -> sample.int\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "error-replace-length-large",
+   "status": 1,
+   "stderr": "Error in n > 1e+07 && !replace : 'length = 2' in coercion to 'logical(1)'\nCalls: sample.int\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "error-size-length-large",
+   "status": 1,
+   "stderr": "Error in n > 1e+07 && !replace && is.null(prob) && size <= n/2 : \n  'length = 2' in coercion to 'logical(1)'\nCalls: sample -> sample.int\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "error-size-coercion",
+   "status": 1,
+   "stderr": "Error in sample.int(5, \"x\") : vector size cannot be NA/NaN\nIn addition: Warning message:\nIn sample.int(5, \"x\") : NAs introduced by coercion\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "size-strings",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 3\n[1] 4 3\n[1] 2 3\n[1] \"vector size cannot be NA/NaN\"\n[1] \"vector size cannot be NA/NaN\"\n[1] \"vector size cannot be infinite\"\n[1] \"vector size cannot be infinite\"\n[1] \"vector size cannot be infinite\"\n[1] \"vector size cannot be NA/NaN\"\n[1] \"vector size cannot be NA/NaN\"\n"
+  },
+  {
+   "id": "size-strings-coercion-warnings",
+   "status": 0,
+   "stderr": "Warning message:\nIn sample.int(5, \"2 \") : NAs introduced by coercion\nWarning message:\nIn sample.int(5, \"1d1\") : NAs introduced by coercion\nWarning message:\nIn sample.int(5, \"1e3x\") : NAs introduced by coercion\n",
+   "stdout": "[1] \"vector size cannot be NA/NaN\"\n[1] \"vector size cannot be NA/NaN\"\n[1] \"vector size cannot be NA/NaN\"\n"
+  },
+  {
+   "id": "size-precedence-and-bounds",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"invalid 'size' argument\"\n[1] \"invalid 'size' argument\"\n[1] \"vector size specified is too large\"\n[1] \"vector size specified is too large\"\n"
+  },
+  {
+   "id": "large-population-hash-chain",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 86599123\ninteger(0)\n[1] 94245340 41252232\ninteger(0)\ninteger(0)\n[1] \"invalid 'replace' argument\"\n[1] \"missing value where TRUE/FALSE needed\"\n[1] \"invalid comparison with complex values\"\n[1] \"invalid comparison with complex values\"\n[1] \"'length = 2' in coercion to 'logical(1)'\"\n[1] \"missing value where TRUE/FALSE needed\"\n[1] \"missing value where TRUE/FALSE needed\"\n[1] \"missing value where TRUE/FALSE needed\"\n[1] \"missing value where TRUE/FALSE needed\"\n[1] \"invalid argument type\"\n[1] \"cannot take a sample larger than the population when 'replace = FALSE'\"\n[1] \"vector size cannot be infinite\"\n[1] \"invalid argument type\"\n[1] 0.9889093\n"
+  },
+  {
+   "id": "error-large-population-negative-infinite",
+   "status": 1,
+   "stderr": "Error in sample.int(1e+08, -Inf) : invalid 'size' argument\nIn addition: Warning message:\nIn sample.int(1e+08, -Inf) : NAs introduced by coercion to integer range\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "error-large-population-size-string-range",
+   "status": 1,
+   "stderr": "Error in sample.int(1e+08, \"1e10\") : invalid 'size' argument\nIn addition: Warning message:\nIn sample.int(1e+08, \"1e10\") : NAs introduced by coercion to integer range\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "error-large-population-complex-size",
+   "status": 1,
+   "stderr": "Error in size <= n/2 : invalid comparison with complex values\nCalls: sample -> sample.int\nExecution halted\n",
+   "stdout": ""
+  }
+ ],
+ "file": "rill-tests/rng/test_4.R",
+ "format": "rill-out",
+ "v": 1
+}

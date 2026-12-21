@@ -74,7 +74,7 @@ for big in (10**1000, -10**1000, 2**64, -2**63 - 1, 10**20):
     for lab, f in (("add", lambda b=big: np.array([1]) + b), ("eq", lambda b=big: np.array([1]) == b), ("lt", lambda b=big: np.array([1]) < b),
                    ("mul", lambda b=big: np.array([1.5]) * b), ("radd", lambda b=big: b + np.array([1])), ("u64", lambda b=big: np.array([1], np.uint64) + b)):
         show("huge %s %s" % (lab, "+" if big > 0 else "-"), f)
-# (@sagebrush-astra's review of 6ae79e89: the results a double holds, and
+# (the correctness review's review of 6ae79e89: the results a double holds, and
 # NumPy's errors, compared; the rest refused in test/numpy-int64.test.ts)
 show("scalar mod", lambda: np.int64(2**62) % 7)
 show("scalar mod 2", lambda: np.int64(-2**62) % np.int64(7))
@@ -123,7 +123,7 @@ show("compare inexact int", lambda: (np.array([2**62]) == 2**62 + 1, np.array([2
 show("int scalars", lambda: (np.int64(5), np.int8(-128), np.uint8(255), np.int64(2**62), np.uint64(2**63), np.int32(3.7), np.int64(np.int8(7)), np.int64([1, 2])))
 for v, t in ((300, np.int8), (-1, np.uint8), (2**63, np.int64), (2**64, np.uint64), (-1, np.uint64)):
     show("int scalar %r %s" % (v, t.__name__), lambda v=v, t=t: t(v))
-# (astra's 3-D matrix on 1b413b8e: one reduced axis in its logical order,
+# (the correctness review's 3-D matrix on 1b413b8e: one reduced axis in its logical order,
 # and a C-contiguous array whole, compared; the rest refused in
 # test/numpy-int64.test.ts)
 c = np.array([1e-30, 1e30, 1e30, 1e-30, 1, 1e-30, 1e30, 1, 1e-30, 1e30, 1, 1], np.float32).reshape(2, 3, 2)

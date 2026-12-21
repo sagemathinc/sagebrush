@@ -1,0 +1,531 @@
+{
+  "_doc": "Area owners' verdicts on cases, keyed by CASE CONTENT (run_issues.key: a hash of the canonical setup and the final line), so a renumbered or edited case never inherits another's verdict. Verdicts: real (fixed or to fix), backlog (real, deferred), ruling (waiting on a coordinator ruling), not_wrong (the shown output is correct; dropped from the copied-bug list), row_ok (reviewed: becomes a row), row_reject (Sage 10.10's output is wrong: never a row). id and issue are informational (the case's id when triaged).",
+  "60ecfc40facae3ad": {
+    "verdict": "real",
+    "owner": "area owner",
+    "note": "fixed (primes with only start=)",
+    "id": "i31544_1",
+    "issue": 31544
+  },
+  "99eda7782c02bcd9": {
+    "verdict": "backlog",
+    "owner": "area owner",
+    "note": "inexact zero coefficient dropped as exact zero",
+    "id": "i14425_3",
+    "issue": 14425
+  },
+  "1e808a16340be5f6": {
+    "verdict": "backlog",
+    "owner": "area owner",
+    "note": "inexact zero coefficient dropped as exact zero",
+    "id": "i28609_1",
+    "issue": 28609
+  },
+  "4fe1b8babfe629ab": {
+    "verdict": "ruling",
+    "owner": "area owner",
+    "note": "exponent in GF(p): asked the coordinator",
+    "id": "i38403_1",
+    "issue": 38403
+  },
+  "402d5b9c511db6b2": {
+    "verdict": "not_wrong",
+    "owner": "area owner",
+    "id": "i1848_1",
+    "issue": 1848
+  },
+  "a307dbad81765316": {
+    "verdict": "not_wrong",
+    "owner": "area owner",
+    "id": "i43361_2",
+    "issue": 43361
+  },
+  "6003622fbecda372": {
+    "verdict": "not_wrong",
+    "owner": "area owner",
+    "id": "i4656_1",
+    "issue": 4656
+  },
+  "cd3c9e3d3e0985fc": {
+    "verdict": "not_wrong",
+    "owner": "area owner",
+    "id": "i12514_4",
+    "issue": 12514
+  },
+  "1a08cb1ba8bd2871": {
+    "verdict": "not_wrong",
+    "owner": "area owner",
+    "id": "i23436_1",
+    "issue": 23436
+  },
+  "6affcffb50dba143": {
+    "verdict": "not_wrong",
+    "owner": "area owner",
+    "id": "i35693_4",
+    "issue": 35693
+  },
+  "8a1566e709b4821b": {
+    "verdict": "not_wrong",
+    "owner": "area owner",
+    "id": "i4621_1",
+    "issue": 4621
+  },
+  "4c6b6f68acf52550": {
+    "verdict": "not_wrong",
+    "owner": "area owner",
+    "id": "i5544_1",
+    "issue": 5544
+  },
+  "9ed80c64049aaaf0": {
+    "verdict": "not_wrong",
+    "owner": "area owner",
+    "id": "i11671_1",
+    "issue": 11671
+  },
+  "289500876f561de7": {
+    "verdict": "not_wrong",
+    "owner": "area owner",
+    "id": "i13360_2",
+    "issue": 13360
+  },
+  "c20e1b1123274be2": {
+    "verdict": "not_wrong",
+    "owner": "area owner",
+    "id": "i13360_3",
+    "issue": 13360
+  },
+  "ed55365e03b18782": {
+    "verdict": "not_wrong",
+    "owner": "area owner",
+    "id": "i14889_1",
+    "issue": 14889
+  },
+  "2b4cf055ea17b72e": {
+    "verdict": "not_wrong",
+    "owner": "area owner",
+    "id": "i18111_1",
+    "issue": 18111
+  },
+  "94b3961a91628dc0": {
+    "verdict": "not_wrong",
+    "owner": "area owner",
+    "id": "i18595_1",
+    "issue": 18595
+  },
+  "38e5dd84171ad465": {
+    "verdict": "not_wrong",
+    "owner": "area owner",
+    "id": "i20091_1",
+    "issue": 20091
+  },
+  "e554a2cc76d3e9ce": {
+    "verdict": "not_wrong",
+    "owner": "area owner",
+    "id": "i21283_1",
+    "issue": 21283
+  },
+  "76647a296c9685ee": {
+    "verdict": "not_wrong",
+    "owner": "area owner",
+    "id": "i26318_1",
+    "issue": 26318
+  },
+  "3a7af30e078bc44d": {
+    "verdict": "not_wrong",
+    "owner": "area owner",
+    "id": "i31217_1",
+    "issue": 31217
+  },
+  "7af9c7c451864e1f": {
+    "verdict": "not_wrong",
+    "owner": "area owner",
+    "id": "i31437_2",
+    "issue": 31437
+  },
+  "ebbc4ab8323e929d": {
+    "verdict": "not_wrong",
+    "owner": "area owner",
+    "id": "i34024_1",
+    "issue": 34024
+  },
+  "122f794f6cd86293": {
+    "verdict": "ruling",
+    "owner": "area owner",
+    "note": "printed line correct; the earlier line's 1/2*X in a lex ZZ ring lands in a QQ ring without the lex order (silent parent-property change)",
+    "id": "i16095_1",
+    "issue": 16095
+  },
+  "eb993a09dce64ef8": {
+    "verdict": "ruling",
+    "owner": "area owner",
+    "note": "Factorization == its product is False",
+    "id": "i13186_1",
+    "issue": 13186
+  },
+  "6cb9187ed3f71d58": {
+    "verdict": "ruling",
+    "owner": "area owner",
+    "note": "Frac(QQ[x,y]) doesn't cancel unit content (presentation only)",
+    "id": "i15470_1",
+    "issue": 15470
+  },
+  "470c0bd079848c5b": {
+    "verdict": "real",
+    "owner": "area owner",
+    "note": "subs({x^2: 42}) on (1+x^2)/x^2 gives 43/x^2, should be 43/42",
+    "id": "i21071_1",
+    "issue": 21071
+  },
+  "33a614f2330261fb": {
+    "verdict": "real",
+    "owner": "area owner",
+    "note": "assume(x < 1); bool(x < oo) is False, should be True",
+    "id": "i29938_1",
+    "issue": 29938
+  },
+  "96f8587562bfb716": {
+    "verdict": "not_wrong",
+    "owner": "area owner",
+    "note": "Sagebrush-correct deviation: Sage's solve returns the non-solution x == pi/2",
+    "id": "i3745_1",
+    "issue": 3745
+  },
+  "79e90429b6f98fdc": {
+    "verdict": "not_wrong",
+    "owner": "area owner",
+    "note": "Sagebrush-correct deviation: Sage's solve returns the non-solution x == pi/2",
+    "id": "i3745_3",
+    "issue": 3745
+  },
+  "81c7b15d8606c9d8": {
+    "verdict": "not_wrong",
+    "owner": "area owner",
+    "id": "i12302_4",
+    "issue": 12302
+  },
+  "eb7d3af07a92f81e": {
+    "verdict": "not_wrong",
+    "owner": "area owner",
+    "note": "Sagebrush-correct deviation: asin(2.0) NaN in Sage, complex in Sagebrush",
+    "id": "i15344_1",
+    "issue": 15344
+  },
+  "68edddb9da561be6": {
+    "verdict": "not_wrong",
+    "owner": "area owner",
+    "note": "feature request",
+    "id": "i18697_1",
+    "issue": 18697
+  },
+  "12abb733a6dc28dd": {
+    "verdict": "not_wrong",
+    "owner": "area owner",
+    "id": "i21862_1",
+    "issue": 21862
+  },
+  "9b190287ee9f0889": {
+    "verdict": "not_wrong",
+    "owner": "area owner",
+    "id": "i21862_2",
+    "issue": 21862
+  },
+  "79b834060cc945e7": {
+    "verdict": "not_wrong",
+    "owner": "area owner",
+    "note": "Sagebrush-correct deviation: simplify(0^x) is 0 in Sage",
+    "id": "i22027_2",
+    "issue": 22027
+  },
+  "fae9c714556c9a72": {
+    "verdict": "not_wrong",
+    "owner": "area owner",
+    "id": "i22920_1",
+    "issue": 22920
+  },
+  "967569080524fc44": {
+    "verdict": "not_wrong",
+    "owner": "area owner",
+    "note": "Sagebrush-correct deviation: arccosh(0.9) NaN in Sage, complex in Sagebrush",
+    "id": "i24428_3",
+    "issue": 24428
+  },
+  "a76b6ce07f3d2ad2": {
+    "verdict": "not_wrong",
+    "owner": "area owner",
+    "note": "Sagebrush-correct deviation: arccosh(0.9) NaN in Sage, complex in Sagebrush",
+    "id": "i24428_4",
+    "issue": 24428
+  },
+  "f33c1043122ce8e8": {
+    "verdict": "not_wrong",
+    "owner": "area owner",
+    "note": "Sagebrush-correct deviation: Sage reverses x == e",
+    "id": "i26492_2",
+    "issue": 26492
+  },
+  "e58b752579622144": {
+    "verdict": "not_wrong",
+    "owner": "area owner",
+    "id": "i28434_4",
+    "issue": 28434
+  },
+  "51e194903af95a75": {
+    "verdict": "not_wrong",
+    "owner": "area owner",
+    "id": "i28434_5",
+    "issue": 28434
+  },
+  "9597ecf1e7e0d445": {
+    "verdict": "not_wrong",
+    "owner": "area owner",
+    "note": "backlog: bessel_Y missing in Sagebrush",
+    "id": "i28806_2",
+    "issue": 28806
+  },
+  "5b02473155a688f1": {
+    "verdict": "not_wrong",
+    "owner": "area owner",
+    "note": "Sagebrush-correct deviation: math.log10 of a Sage Integer is inf in Sage",
+    "id": "i28912_1",
+    "issue": 28912
+  },
+  "d933a98aab8d918f": {
+    "verdict": "not_wrong",
+    "owner": "area owner",
+    "note": "Sagebrush-correct deviation: x^2 in NumberField(...) raises in Sage",
+    "id": "i29783_1",
+    "issue": 29783
+  },
+  "98909c57b47dd356": {
+    "verdict": "not_wrong",
+    "owner": "area owner",
+    "note": "fixed upstream",
+    "id": "i32259_2",
+    "issue": 32259
+  },
+  "4ee5d2a332da8aba": {
+    "verdict": "not_wrong",
+    "owner": "area owner",
+    "id": "i32394_1",
+    "issue": 32394
+  },
+  "15b641116d47e5ed": {
+    "verdict": "not_wrong",
+    "owner": "area owner",
+    "id": "i36222_1",
+    "issue": 36222
+  },
+  "4ea324a6134a778c": {
+    "verdict": "backlog",
+    "owner": "area owner",
+    "note": "coercion backlog (sage): lands with M9 (SR) or M2 for the polynomial side",
+    "id": "i8555_1",
+    "issue": 8555
+  },
+  "8447606fbe95dbc2": {
+    "verdict": "backlog",
+    "owner": "area owner",
+    "note": "no assumption consistency check",
+    "id": "i19670_1",
+    "issue": 19670
+  },
+  "a65abcf9e11051bf": {
+    "verdict": "backlog",
+    "owner": "area owner",
+    "note": "arctan(sin/cos) not simplified under assumptions",
+    "id": "i24211_1",
+    "issue": 24211
+  },
+  "aa928d41da1efd68": {
+    "verdict": "backlog",
+    "owner": "area owner",
+    "note": "simplify_full on equations",
+    "id": "i26895_1",
+    "issue": 26895
+  },
+  "39b72f0ad534b31b": {
+    "verdict": "backlog",
+    "owner": "area owner",
+    "note": "taylor display in powers of (x-2)",
+    "id": "i28638_1",
+    "issue": 28638
+  },
+  "a7ea7fb50945b291": {
+    "verdict": "backlog",
+    "owner": "area owner",
+    "note": "factor over C",
+    "id": "i30434_1",
+    "issue": 30434
+  },
+  "2648622890352382": {
+    "verdict": "ruling",
+    "owner": "area owner",
+    "note": "limit of a callable",
+    "id": "i13221_1",
+    "issue": 13221
+  },
+  "1ddbd01071cc3df6": {
+    "verdict": "ruling",
+    "owner": "area owner",
+    "note": "generic cancellation under assume(x == 0)",
+    "id": "i16468_1",
+    "issue": 16468
+  },
+  "faeb93028c589987": {
+    "verdict": "ruling",
+    "owner": "area owner",
+    "note": "generic cancellation under assume(x == 0)",
+    "id": "i16468_2",
+    "issue": 16468
+  },
+  "7caa2d60db0b0a96": {
+    "verdict": "ruling",
+    "owner": "area owner",
+    "note": "equality of callables",
+    "id": "i18259_1",
+    "issue": 18259
+  },
+  "f941d7d2454b2c7a": {
+    "verdict": "ruling",
+    "owner": "area owner",
+    "note": "equality of callables",
+    "id": "i18259_2",
+    "issue": 18259
+  },
+  "4a7f6d560c3d5012": {
+    "verdict": "ruling",
+    "owner": "area owner",
+    "note": "functions applied to relations",
+    "id": "i21862_5",
+    "issue": 21862
+  },
+  "83b12c29ced5ba19": {
+    "verdict": "ruling",
+    "owner": "area owner",
+    "note": "f(2).factor() is 4",
+    "id": "i28434_1",
+    "issue": 28434
+  },
+  "f217c108f32408ed": {
+    "verdict": "ruling",
+    "owner": "area owner",
+    "note": "callables don't check arity",
+    "id": "i32232_1",
+    "issue": 32232
+  },
+  "00b0fd83dd9f56b3": {
+    "verdict": "ruling",
+    "owner": "area owner",
+    "note": "bool(x != 1) semantics",
+    "id": "i33698_1",
+    "issue": 33698
+  },
+  "feed31851f1cbd4b": {
+    "verdict": "ruling",
+    "owner": "area owner",
+    "note": "bool(x != 1) semantics",
+    "id": "i33698_2",
+    "issue": 33698
+  },
+  "771986fb51c35841": {
+    "verdict": "not_wrong",
+    "owner": "area owner",
+    "id": "i12179_2",
+    "issue": 12179
+  },
+  "7b24726374652999": {
+    "verdict": "not_wrong",
+    "owner": "area owner",
+    "id": "i23773_1",
+    "issue": 23773
+  },
+  "b666fa1ab65c2e22": {
+    "verdict": "not_wrong",
+    "owner": "area owner",
+    "id": "i24833_1",
+    "issue": 24833
+  },
+  "2d11a6c81137d051": {
+    "verdict": "not_wrong",
+    "owner": "area owner",
+    "id": "i24833_2",
+    "issue": 24833
+  },
+  "ed355ef3d06c06b5": {
+    "verdict": "not_wrong",
+    "owner": "area owner",
+    "id": "i24833_3",
+    "issue": 24833
+  },
+  "3b83d6e8773693b2": {
+    "verdict": "not_wrong",
+    "owner": "area owner",
+    "id": "i24833_5",
+    "issue": 24833
+  },
+  "eaa5ea317cd67e49": {
+    "verdict": "not_wrong",
+    "owner": "area owner",
+    "id": "i24833_6",
+    "issue": 24833
+  },
+  "ee0570c756963fb2": {
+    "verdict": "not_wrong",
+    "owner": "area owner",
+    "id": "i26229_1",
+    "issue": 26229
+  },
+  "90e473ab03003c84": {
+    "verdict": "not_wrong",
+    "owner": "area owner",
+    "id": "i27364_1",
+    "issue": 27364
+  },
+  "f90f0928a81b3c73": {
+    "verdict": "not_wrong",
+    "owner": "area owner",
+    "id": "i32963_1",
+    "issue": 32963
+  },
+  "76f5034da2f839b1": {
+    "verdict": "not_wrong",
+    "owner": "area owner",
+    "id": "i32963_2",
+    "issue": 32963
+  },
+  "f2f2f76cdd0cb23c": {
+    "verdict": "real",
+    "owner": "area owner",
+    "note": "decided: GF(7)(2)^GF(5)(2) raises in Sagebrush (Sage 10.10 gives 4); documented deviation with #38403, doctest in math1's NT PR",
+    "id": "i15709_1",
+    "issue": 15709
+  },
+  "8839173ebca8a25d": {
+    "verdict": "real",
+    "owner": "area owner",
+    "note": "Set([1]) < Set([]) and Set([]) < Set([1]) both True in Sage 10.10; subset order",
+    "id": "i9677_1",
+    "issue": 9677
+  },
+  "4c9e86586b38946d": {
+    "verdict": "ruling",
+    "owner": "area owner",
+    "note": "a zero literal's RealField precision ignores its digits",
+    "id": "i8896_1",
+    "issue": 8896
+  },
+  "d7ef71ed185dc335": {
+    "verdict": "row_reject",
+    "owner": "miner",
+    "note": "Sage 10.10's echelon_form after editing a copy is wrong (Codex HOLD #5); Sagebrush is right",
+    "id": "i42531_1",
+    "issue": 42531
+  },
+  "5ebe333063d87891": {
+    "verdict": "row_reject",
+    "owner": "miner",
+    "note": "Sage 10.10's x.subs(x=x**2) in CC[[]] keeps a linear term (Codex HOLD #5); Sagebrush's x^2 is right",
+    "id": "i13227_1",
+    "issue": 13227
+  }
+}

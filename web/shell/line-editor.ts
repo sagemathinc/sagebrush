@@ -3,7 +3,7 @@
 // out.  No DOM and no xterm here, so it is tested directly (web/shell/test-line-editor.mjs); web/shell/panel.ts draws
 // what it says.
 //
-// Bounds (daybreak4 P2, daybreak3 E2): the line (with what is typed ahead into it) is at most `maxBytes` of UTF-8, the
+// Bounds (the hardening review P2, the hardening review E2): the line (with what is typed ahead into it) is at most `maxBytes` of UTF-8, the
 // limit a submitted script meets (bash.source_bytes); a paste or key that would pass it is refused whole, never cut
 // and never partly submitted.  History holds at most 500 entries and 4 MiB of UTF-8 in all, oldest out first; an
 // entry over 256 KiB still runs but isn't kept.  Ctrl-R scans that history at most once per key.  `work` counts the
@@ -187,7 +187,7 @@ export class LineEditor {
   private pushed = false;
 
   /** A submission taken back (the panel refused to start it): the line restored, and its history entry removed only if
-   * it added one (after a repeat, the earlier entry stays: grader E2). */
+   * it added one (after a repeat, the earlier entry stays: the test review E2). */
   unsubmit(line: string): void {
     const e = this.history.entries;
     if (this.pushed && e[e.length - 1] === line) {

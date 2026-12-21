@@ -7,10 +7,11 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, copyFileSync, statSync, readFileSync, writeFileSync, rmSync, readdirSync, existsSync, cpSync, mkdtempSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { tmpdir } from "node:os";
-import { previewHost } from "./latex/preview-host.mjs";
 import { latexModeName } from "./latex/build-mode.mjs";
 import { bundledPackageDir } from "./build-package-dir.mjs";
+import { wheels } from "./fallback/wheels.js";
 import { builtAt } from "./build-time.mjs";
+import { checkCloudCoreDefine } from "./cloud-core-define.mts";
 
 /** A site page with the early-alpha notice's script (web/alpha-banner.js), just before </head>. */
 // (the same tag that board/export.ts's assemble() takes out of every board it makes from a page)
@@ -20,23 +21,22 @@ function withAlphaBanner(html: string): string {
   return html.replace("</head>", ALPHA_BANNER_TAG + "</head>");
 }
 const here = import.meta.dir;
-// The LaTeX editor (web/latex/): ON BY DEFAULT on the site (William, Nov 2 12:52 PM PST, PROD included). Built unless
-// SAGEBRUSH_LATEX_PREVIEW=0 (a build without it: __SB_LATEX__ false in every bundle, its hooks fold away, no LaTeX file
-// written); "test" is the same build with its page also on loopback hosts, for the browser tests. It runs only on the
-// hosts that serve its files (sagebrush.space and dev.sagebrush.space; with SAGEBRUSH_PREVIEW_HOST, one preview host under
-// .sagebrush.cloud, web/latex/preview-host.mjs): the CLI's page (127.0.0.1) and the desktop app's don't offer it.
+// The LaTeX editor (web/latex/): ON everywhere a build has it: every host, the CLI's page, the desktop and phone apps
+// (William, Nov 2 2026; Dec 17: always available). Built unless SAGEBRUSH_LATEX_PREVIEW=0 (a build without it:
+// __SB_LATEX__ false in every bundle, its hooks fold away, no LaTeX file written); "test" is the same build with the
+// test hooks (__SB_LATEX_TEST__) for the browser tests.
 const LATEX_MODE = process.env.SAGEBRUSH_LATEX_PREVIEW || "1";
 if (!["0", "1", "test"].includes(LATEX_MODE)) throw new Error(`SAGEBRUSH_LATEX_PREVIEW must be unset, 0, 1 or test, not ${JSON.stringify(LATEX_MODE)}`);
 const LATEX = LATEX_MODE !== "0";
-const LATEX_PREVIEW_HOST = previewHost(LATEX_MODE, process.env.SAGEBRUSH_PREVIEW_HOST);
-const LATEX_SITE_HOSTS = ["sagebrush.space", "dev.sagebrush.space"];
-const LATEX_DEFINE = LATEX
-  ? { __SB_LATEX__: "true", __SB_LATEX_TEST__: String(LATEX_MODE === "test"), __SB_LATEX_HOSTS__: JSON.stringify(LATEX_MODE === "test" ? [...LATEX_SITE_HOSTS, "127.0.0.1", "localhost"] : [...LATEX_SITE_HOSTS, ...(LATEX_PREVIEW_HOST ? [LATEX_PREVIEW_HOST] : [])]) }
-  : { __SB_LATEX__: "false" };
-// (the board page: the hosts where a .tex file in its file panel opens the LaTeX editor (U1); none in a build without it)
-const BOARD_TEX_HOSTS = LATEX ? (LATEX_DEFINE as Record<string, string>).__SB_LATEX_HOSTS__ : "[]";
+// (the editor is on wherever a build has it: no host list (William, Nov 2 2026: "include the latex editor
+//  everywhere"; Dec 17: "the latex editor and examples are always available ... I have no idea why one would want to
+//  hide either ever"); SAGEBRUSH_LATEX_PREVIEW=0 still builds without it)
+const LATEX_DEFINE = LATEX ? { __SB_LATEX__: "true", __SB_LATEX_TEST__: String(LATEX_MODE === "test") } : { __SB_LATEX__: "false" };
+// (the board page, which hasn't the editor itself: whether this build has it, for a .tex in its file panel to open in it)
+const BOARD_TEX = String(LATEX);
 // The 3D view's hooks into the site (web/workspace/space3d.ts: Open in 3D in the file browser, and a .space.json in the
-// Agents chat). Built unless SAGEBRUSH_SPACE=0, and offered on the hosts of SPACE_HOSTS: "*" for every host of the site
+// Agents chat). Built unless SAGEBRUSH_SPACE=0 (then no 3D view file is written: not the /space/ page, its bundle or
+// sagebrush-space3d.js), and offered on the hosts of SPACE_HOSTS: "*" for every host of the site
 // (production, DEV and previews), or a list of host names matched exactly. This one entry is the switch: set it to a
 // list (or build with SAGEBRUSH_SPACE=0) to take the 3D view off fast. web/workspace/space-gate.ts reads it, and never
 // offers the 3D view in the desktop app. Their code is a chunk of its own, sagebrush-space3d.js, fetched when one is
@@ -45,7 +45,8 @@ const BOARD_TEX_HOSTS = LATEX ? (LATEX_DEFINE as Record<string, string>).__SB_LA
 const SPACE_MODE = process.env.SAGEBRUSH_SPACE || "1";
 if (!["0", "1"].includes(SPACE_MODE)) throw new Error(`SAGEBRUSH_SPACE must be unset, 0 or 1, not ${JSON.stringify(SPACE_MODE)}`);
 const SPACE_HOSTS: "*" | string[] = "*";
-const SPACE_DEFINE = SPACE_MODE === "0" ? { __SB_SPACE__: "false", __SB_SPACE_HOSTS__: "[]" } : { __SB_SPACE__: "true", __SB_SPACE_HOSTS__: JSON.stringify(SPACE_HOSTS) };
+const SPACE = SPACE_MODE !== "0";
+const SPACE_DEFINE = !SPACE ? { __SB_SPACE__: "false", __SB_SPACE_HOSTS__: "[]" } : { __SB_SPACE__: "true", __SB_SPACE_HOSTS__: JSON.stringify(SPACE_HOSTS) };
 // (web/site/ when it is here; see web/site-dir.mts)
 const { siteDir, hasSite } = await import("./site-dir.mts");
 const shims: Record<string, string> = {
@@ -169,6 +170,10 @@ let outputShellScriptHashes: string[] = [];
   const build0 = async (o: any) => {
     const r = await bunBuild({ ...o, metafile: true });
     if (r.success) assertNoCloudInputs(Object.keys(r.metafile?.inputs ?? {}), String(o.entrypoints?.[0] ?? "a bundle"));
+    if (r.success) {
+      const name = typeof o.naming === "string" ? o.naming : o.naming?.entry ?? relative(here, o.entrypoints[0]);
+      await checkCloudCoreDefine(name, Object.keys(r.metafile?.inputs ?? {}), r.outputs, cloudCoreSha256, o.define);
+    }
     return r;
   };
   // (the isolated output renderer, OUT-ISO phase 1: its packaged form is every bundle's __SB_OUTPUT_SHELL__, and its
@@ -324,7 +329,7 @@ const analyzeResult = await Bun.build(<any>{
   plugins: [{ name: "unames", setup(build) { build.onResolve({ filter: /unames\.gen$/ }, () => ({ path: join(here, "shims", "unames.ts") })); } }],
 });
 // A shared collection's page, /s/<id> (web/share-client/view.ts; design/sharing.md)
-const shareResult = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "share-client", "view.ts")], outdir: join(here, "dist"), naming: "sagebrush-share.js", target: "browser", format: "esm", minify: true, define: { __SB_PRELOAD__: JSON.stringify(PRELOAD), __SB_LATEX_HOSTS__: "[]", ...LATEX_DEFINE } });
+const shareResult = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "share-client", "view.ts")], outdir: join(here, "dist"), naming: "sagebrush-share.js", target: "browser", format: "esm", minify: true, define: { __SB_PRELOAD__: JSON.stringify(PRELOAD), ...LATEX_DEFINE } });
 // the reader's own copy from a shared collection (web/share-client/copy.ts, book links B1): the workspace, on demand
 const shareCopyResult = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "share-client", "copy.ts")], outdir: join(here, "dist"), naming: "sagebrush-share-copy.js", target: "browser", format: "esm", minify: true });
 // the Share dialog's analysis worker (web/deps/deps-worker.ts, share-ux-plan r2 §3): its own
@@ -343,8 +348,12 @@ const agentRunResult = await Bun.build(<any>{ entrypoints: [join(here, "workspac
 if (!agentRunResult.success) { for (const l of agentRunResult.logs) console.error(l); process.exit(1); }
 // The 3D view's hooks (web/workspace/space3d.ts): fetched when Open in 3D is chosen, or a .space.json is shown in the
 // Agents chat, on the hosts that offer them (SPACE_DEFINE); the site's only
-const space3dResult = await Bun.build(<any>{ entrypoints: [join(here, "workspace", "space3d.ts")], outdir: join(here, "dist"), naming: "sagebrush-space3d.js", target: "browser", format: "esm", minify: true });
-if (!space3dResult.success) { for (const l of space3dResult.logs) console.error(l); process.exit(1); }
+// (none in a build without the 3D view, SAGEBRUSH_SPACE=0: a stale one from an earlier build is removed)
+rmSync(join(here, "dist", "sagebrush-space3d.js"), { force: true });
+if (SPACE) {
+  const space3dResult = await Bun.build(<any>{ entrypoints: [join(here, "workspace", "space3d.ts")], outdir: join(here, "dist"), naming: "sagebrush-space3d.js", target: "browser", format: "esm", minify: true });
+  if (!space3dResult.success) { for (const l of space3dResult.logs) console.error(l); process.exit(1); }
+}
 // The person's review of an agent's branch (web/workspace/review): a chunk of its own, fetched when a page that offers
 // branches opens a review, never at its start; the site's only, with its own cap (web/workspace/review/test-review-size.mjs)
 const reviewResult = await Bun.build(<any>{ entrypoints: [join(here, "workspace", "review", "review-page.ts")], outdir: join(here, "dist"), naming: "sagebrush-review.js", target: "browser", format: "esm", minify: true });
@@ -379,6 +388,15 @@ const gitShims = { name: "gitpush-shims", setup(b: any) {
 const gitpushWorkerResult = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "gitpush", "git-worker.ts")], outdir: join(here, "dist"), naming: "sagebrush-gitpush-worker.js", target: "browser", format: "esm", minify: true, plugins: [gitShims] });
 // File > Examples… (U7, web/examples/panel.ts): the gallery's panel and its copy path, fetched only when chosen
 const examplesPanelResult = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "examples", "panel.ts")], outdir: join(here, "dist"), naming: "sagebrush-examples-panel.js", target: "browser", format: "esm", minify: true });
+// ...and the gallery itself, its catalog and pages (/examples/index.json, web/build-examples.ts), in every dist, as the
+// site and the app have them: Examples… works wherever a dist is served (a dev server, the CLI's page through its
+// sidecar). William, Dec 17 10:3x PM PST: "the latex editor and examples are always available. That's it. I have no idea
+// why one would want to hide either ever." Lazy content: never in the service worker's SHELL or LAZY lists below.
+{
+  const { buildExamplesInto } = await import("./build-examples.ts");
+  const pages = await buildExamplesInto(join(here, "dist"));
+  if (!pages.length) throw new Error("build: the examples corpus gave no examples for dist/examples/");
+}
 // File > Download > PDF for Gradescope… (web/notebook/gradescope/dialog.ts): the dialog, the measuring and the print
 // view, fetched only when chosen
 const gradescopeResult = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "notebook", "gradescope", "dialog.ts")], outdir: join(here, "dist"), naming: "sagebrush-gradescope.js", target: "browser", format: "esm", minify: true });
@@ -406,7 +424,7 @@ let appHash = "";
   const m = /<script id="app">([\s\S]*?)<\/script>/.exec(html)!;
   const tmp = join(here, "app.tmp.js"); // beside index.html: its imports are relative to web/
   // (without the LaTeX editor, its entry's import line is taken out first: its one use is in a branch the build drops)
-  const LATEX_IMPORT = 'import { latexBoot, latexHereFor, mountTex, texNew, texSandboxFor } from "./latex/boot.ts";\n';
+  const LATEX_IMPORT = 'import { latexBoot, mountTex, texNew, texSandboxFor } from "./latex/boot.ts";\n';
   if (m[1].split(LATEX_IMPORT).length !== 2) throw new Error("index.html must import the LaTeX editor's entry exactly once");
   writeFileSync(tmp, (LATEX ? m[1] : m[1].replace(LATEX_IMPORT, "")) + "\nexport {};\n"); // an ES module: Bun would wrap a script in an uncalled CommonJS shim
   // (SAGEBRUSH_MEASURE_IDS=keep: the size gate's identifier-stable measuring variant, never shipped: identifiers kept,
@@ -438,10 +456,11 @@ if (LATEX) {
   // a document's live comments, comments-doc.ts with their core, another, so the frozen text's chunk stays small;
   // the agent tools' work, tools.ts, a third, fetched on an agent's first latex_check or latex_render; the presenter,
   // present.ts, a fourth, fetched when Present is pressed; and beamer's code, engine/beamer.mjs, the worker's, fetched
-  // when a document first needs it: the class beamer, or an overlay command; PythonTeX's results pass,
+  // when a document first needs it: the class beamer, or an overlay command; TikZ's drawing, engine/figures.mjs, the worker's too,
+  // fetched when a document has a tikzpicture; PythonTeX's results pass,
   // engine/pythontex.mjs, the worker's too, fetched when a document has a PythonTeX result to read back; a .bib's
   // reading, bib.ts, the worker's too, fetched when a document has a .bib read)
-  for (const [entry, name] of [["page.ts", "sagebrush-latex.js"], ["doc.ts", "sagebrush-latex-doc.js"], ["share.ts", "sagebrush-latex-share.js"], ["worker.ts", "sagebrush-latex-worker.js"], ["comments.ts", "sagebrush-latex-comments.js"], ["comments-doc.ts", "sagebrush-latex-comments-doc.js"], ["agent.ts", "sagebrush-latex-agent.js"], ["tools.ts", "sagebrush-latex-tools.js"], ["run-core.mjs", "sagebrush-latex-run.js"], ["present.ts", "sagebrush-latex-present.js"], ["interact.ts", "sagebrush-latex-interact.js"], ["engine/beamer.mjs", "sagebrush-latex-beamer.js"], ["engine/pythontex.mjs", "sagebrush-latex-pythontex.js"], ["bib.ts", "sagebrush-latex-bib.js"], ["hl.ts", "sagebrush-latex-hl.js"], ["view.ts", "sagebrush-latex-view.js"]]) {
+  for (const [entry, name] of [["page.ts", "sagebrush-latex.js"], ["doc.ts", "sagebrush-latex-doc.js"], ["share.ts", "sagebrush-latex-share.js"], ["worker.ts", "sagebrush-latex-worker.js"], ["comments.ts", "sagebrush-latex-comments.js"], ["comments-doc.ts", "sagebrush-latex-comments-doc.js"], ["agent.ts", "sagebrush-latex-agent.js"], ["tools.ts", "sagebrush-latex-tools.js"], ["run-core.mjs", "sagebrush-latex-run.js"], ["present.ts", "sagebrush-latex-present.js"], ["interact.ts", "sagebrush-latex-interact.js"], ["engine/beamer.mjs", "sagebrush-latex-beamer.js"], ["engine/figures.mjs", "sagebrush-latex-figures.js"], ["engine/pythontex.mjs", "sagebrush-latex-pythontex.js"], ["bib.ts", "sagebrush-latex-bib.js"], ["names.ts", "sagebrush-latex-names.js"], ["hl.ts", "sagebrush-latex-hl.js"], ["view.ts", "sagebrush-latex-view.js"]]) {
     const r = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "latex", entry)], outdir: join(here, "dist"), naming: name, target: "browser", format: "esm", minify: true, define: LATEX_DEFINE });
     builds.push([`the LaTeX editor (${name})`, r]);
     if (!r.success) { for (const l of r.logs) console.error(l); process.exit(1); }
@@ -560,6 +579,17 @@ copyFileSync(join(here, "runner", "index.html"), join(here, "dist", "runner", "i
 // (the fallback runtimes' page, prototype: web/fallback/index.html, the notebook's "Python (CPython)" and "R (GNU R)")
 mkdirSync(join(here, "dist", "fallback"), { recursive: true });
 copyFileSync(join(here, "fallback", "index.html"), join(here, "dist", "fallback", "index.html"));
+// Fetched by the notebook only on import. Keep these out of the offline catalog and the initial bundles.
+const fallbackFiles = ["fallback/numba.json"];
+for (const { file, sha256 } of Object.values(wheels)) {
+  const bytes = readFileSync(join(here, "vendor", "python", file));
+  if (new Bun.CryptoHasher("sha256").update(bytes).digest("hex") !== sha256) throw new Error(`fallback: wrong wheel for ${file}`);
+  writeFileSync(join(here, "dist", "fallback", file), bytes);
+  fallbackFiles.push("fallback/" + file);
+}
+const shim = join(here, "..", "optional", "numba", "py");
+const modules = [...new Bun.Glob("numba/**/*.py").scanSync({ cwd: shim })].sort();
+writeFileSync(join(here, "dist", "fallback", "numba.json"), JSON.stringify(Object.fromEntries(modules.map((f) => [f, readFileSync(join(shim, f), "utf8")]))));
 const { scriptHashes } = await import("./csp.ts");
 const MIME: Record<string, string> = { tzif: "application/octet-stream", bin: "application/octet-stream", html: "text/html; charset=utf-8", js: "text/javascript", json: "application/json", wasm: "application/wasm", css: "text/css", woff2: "font/woff2", png: "image/png", svg: "image/svg+xml", webmanifest: "application/manifest+json" };
 // The engine, by its content (design/engines.md): what runs code, published
@@ -618,7 +648,7 @@ const SHIPPED_BOARDS = JSON.stringify(Object.fromEntries(boardFiles().filter(([f
 {
   const r = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "board", "page.ts")], outdir: join(here, "dist", "board"), naming: "board.js", target: "browser", format: "esm", minify: true,
     // (the engine it was built with, by its files' SHA-256s: an exported board pins it, design/engines.md)
-    define: { __SB_LATEX__: "false", __SB_LATEX_HOSTS__: BOARD_TEX_HOSTS, __SB_SPACE__: "false", __SB_SPACE_HOSTS__: "[]", __SB_ENGINE__: JSON.stringify(ENGINE), __SB_NO_SYNC__: "false", __SB_SHIPPED_BOARDS__: SHIPPED_BOARDS } });
+    define: { __SB_LATEX__: "false", __SB_TEX_EDITOR__: BOARD_TEX, __SB_SPACE__: "false", __SB_SPACE_HOSTS__: "[]", __SB_ENGINE__: JSON.stringify(ENGINE), __SB_NO_SYNC__: "false", __SB_SHIPPED_BOARDS__: SHIPPED_BOARDS } });
   if (!r.success) {
     for (const l of r.logs) console.error(l);
     process.exit(1);
@@ -657,7 +687,7 @@ const SHIPPED_BOARDS = JSON.stringify(Object.fromEntries(boardFiles().filter(([f
   // __SB_NO_SYNC__, never reached, and the stub keeps the modules themselves, and the client behind them, out of
   // this copy)
   const noSync = { name: "no-sync", setup(b: any) { b.onResolve({ filter: /(^|\/)sync-(owner|panel|rows)(\.ts)?$/ }, () => ({ path: join(here, "board", "no-sync-stub.ts") })); } };
-  const ns = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "board", "page.ts")], outdir: nosyncDir, naming: "board.js", target: "browser", format: "esm", minify: true, plugins: [noSync], define: { __SB_LATEX__: "false", __SB_LATEX_HOSTS__: BOARD_TEX_HOSTS, __SB_SPACE__: "false", __SB_SPACE_HOSTS__: "[]", __SB_ENGINE__: JSON.stringify(ENGINE), __SB_NO_SYNC__: "true", __SB_SHIPPED_BOARDS__: SHIPPED_BOARDS } });
+  const ns = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "board", "page.ts")], outdir: nosyncDir, naming: "board.js", target: "browser", format: "esm", minify: true, plugins: [noSync], define: { __SB_LATEX__: "false", __SB_TEX_EDITOR__: BOARD_TEX, __SB_SPACE__: "false", __SB_SPACE_HOSTS__: "[]", __SB_ENGINE__: JSON.stringify(ENGINE), __SB_NO_SYNC__: "true", __SB_SHIPPED_BOARDS__: SHIPPED_BOARDS } });
   if (!ns.success) { for (const l of ns.logs) console.error(l); process.exit(1); }
   boardMystClosure("the board without sync (the frame, exports)", ns);
   // (its packages are the board build's: a subset, already listed in js-dependencies.json)
@@ -756,19 +786,22 @@ copyFileSync(join(here, "manifest.webmanifest"), join(here, "dist", "manifest.we
 // (the Files panel's PDF preview, sagebrush-pdf.js, its worker and its data (PDF_FILES), among the LAZY: kept once a PDF is first previewed)
 // (PDF for Gradescope… among them: the student's PDF is made on this computer, so its first use works offline too)
 const SHELL = ["./", `sagebrush-app.js?h=${appHash}`, "sagebrush-worker.js", "sagebrush-console.js", "sagebrush-math.js", "sagebrush-viewer3d.js", "sagebrush-graphview.js", "sagebrush-history.js", "sagebrush-analyze.js", "sagebrush-gradescope.js", "manifest.webmanifest", "offline-inventory.json", ...ICONS, ...KATEX];
-const LAZY = ["docs-index.json", "docs-index-python.json", "docs-index-matlab.json", "docs-index-magma.json", ...UPSTREAM_FILES, "sagebrush-myst.js", "sagebrush-plotly.js", ...PDF_FILES, `sagebrush-engine.wasm?h=${engineHash}`, ...LIB_CHUNKS];
+// (online only for now, neither kept nor in the offline catalog: networkx 3.6.1's chunks, which take LAZY over its 64 MiB
+// stored cap, plan-b8-offline §3; #15402. Fetched from the network as any file outside SHELL and LAZY)
+const ONLINE_ONLY = new Set(["pkg-pypi-networkx"]);
+const LAZY = ["docs-index.json", "docs-index-python.json", "docs-index-matlab.json", "docs-index-magma.json", ...UPSTREAM_FILES, "sagebrush-myst.js", "sagebrush-plotly.js", ...PDF_FILES, `sagebrush-engine.wasm?h=${engineHash}`, ...LIB_CHUNKS.filter((p) => !ONLINE_ONLY.has(/^lib\/([a-z0-9][a-z0-9-]*)\.(?:src|pre)\./.exec(p)?.[1] ?? ""))];
 // What "Storage -> Offline" lists and "download all" fetches (plan-b8-offline §2-§3): LAZY as items, with each one's
 // file count, stored bytes (exact) and transfer bytes (brotli at quality 5 here, the build's estimate of the wire); the
 // build refuses a catalog over its caps (web/offline-inventory.mts), and the inventory over its own size caps.
 {
-  const { offlineInventory, inventoryBytes } = await import("./offline-inventory.mts");
+  const { offlineInventory, inventoryBytes, OFFLINE_CAPS } = await import("./offline-inventory.mts");
   const { brotliCompressSync, gzipSync, constants: zc } = await import("node:zlib");
   const fileOf = (p: string) => p.split("?")[0];
   const stored = new Map(LAZY.map((p) => [p, statSync(join(here, "dist", fileOf(p))).size]));
   const transfer = new Map(LAZY.map((p) => [p, brotliCompressSync(readFileSync(join(here, "dist", fileOf(p))), { params: { [zc.BROTLI_PARAM_QUALITY]: 5 } }).length]));
   const inv = offlineInventory(LAZY, stored, transfer);
   writeFileSync(join(here, "dist", "offline-inventory.json"), inventoryBytes(inv, (b) => gzipSync(b, { level: 9 })));
-  console.log(`offline: ${inv.items.length} items, ${inv.totals.files} files, ${(inv.totals.stored / 1e6).toFixed(1)} MB stored, ~${(inv.totals.transfer / 1e6).toFixed(1)} MB to download, max entry ${(inv.totals.maxEntry / 1e6).toFixed(1)} MB`);
+  console.log(`offline: ${inv.items.length} items; totals (bytes, against the caps in web/offline-inventory.mts): files ${inv.totals.files}/${OFFLINE_CAPS.files}, stored ${inv.totals.stored}/${OFFLINE_CAPS.stored}, transfer ${inv.totals.transfer}/${OFFLINE_CAPS.transfer}, maxEntry ${inv.totals.maxEntry}/${OFFLINE_CAPS.maxEntry}`);
 }
 const shellHash = new Bun.CryptoHasher("sha256");
 for (const f of ["index.html", "sagebrush-app.js", "docs-index.json", "docs-index-python.json", "docs-index-matlab.json", "docs-index-magma.json", ...UPSTREAM_FILES, "sagebrush-worker.js", "sagebrush-console.js", "sagebrush-math.js", "sagebrush-viewer3d.js", "sagebrush-graphview.js", "sagebrush-history.js", "sagebrush-analyze.js", "sagebrush-gradescope.js", "manifest.webmanifest", "offline-inventory.json"]) shellHash.update(readFileSync(join(here, "dist", f)));
@@ -778,7 +811,7 @@ shellHash.update(engineHash + libManifestHash);
 // response it makes, with this status and these headers, never the kept
 // response's own; design/security.md, SEC-8D6-1, SEC-522-1)
 const { machinePagePolicy, pagePolicy, frameOptions } = await import("./csp-policy.mts");
-const DIGESTS = Object.fromEntries([...SHELL, ...LAZY].map((p) => {
+const FULL_DIGESTS = Object.fromEntries([...SHELL, ...LAZY].map((p) => {
   const file = p === "./" ? "index.html" : p.split("?")[0];
   const bytes = readFileSync(join(here, "dist", file));
   const mime = MIME[file.split(".").pop()!];
@@ -789,13 +822,23 @@ const DIGESTS = Object.fromEntries([...SHELL, ...LAZY].map((p) => {
   if (file.endsWith(".html")) Object.assign(headers, { "Content-Security-Policy": (file === "index.html" ? machinePagePolicy : pagePolicy)([...scriptHashes(bytes.toString("utf8")), ...outputShellScriptHashes]), "X-Frame-Options": frameOptions(pagePolicy())! });
   return [p.split("?")[0], { sha256: new Bun.CryptoHasher("sha256").update(bytes).digest("hex"), size: bytes.length, headers }];
 }));
+// (written in the short form, web/sw-digests.mjs: a page keeps its headers, every other entry's are the default sw.js
+// rebuilds, about 140 B less per file; the build checks below that sw.js serves each with exactly these headers)
+const { shortDigests, checkExpansion } = await import("./sw-digests.mjs");
+const DIGESTS = shortDigests(FULL_DIGESTS);
 {
   // (the shipped service worker is web/sw.js minus its test-only hook block, byte for byte, asserted in
   // web/sw-hook.mts; a test build, SAGEBRUSH_OFFLINE_TEST=1, also writes the file with the block as dist/sw.test.js)
   const { stripHook } = await import("./sw-hook.mts");
   // (the stall bound the page's and the worker's chunk fetches use, web/stall-fetch.js: one constant, given to sw.js)
   const { STALL_LIMIT_MS } = await import("./stall-fetch.js");
-  const full = readFileSync(join(here, "sw.js"), "utf8").replace("__STALL_LIMIT_MS__", String(STALL_LIMIT_MS)).replace("__VERSION__", shellHash.digest("hex").slice(0, 16)).replace("__SHELL__", JSON.stringify(SHELL)).replace("__LAZY__", JSON.stringify(LAZY)).replace("__DIGESTS__", JSON.stringify(DIGESTS));
+  const template = readFileSync(join(here, "sw.js"), "utf8");
+  // (sw.js serves an entry without headers with the type its TYPES gives the extension: the same table as MIME, and
+  // every entry's served headers the full record's, or the build fails)
+  const types = /^const TYPES = (\{.*\});$/m.exec(template);
+  if (!types || JSON.stringify(JSON.parse(types[1])) !== JSON.stringify(MIME)) throw new Error("web/sw.js: TYPES is not web/build.ts's MIME");
+  checkExpansion(template, FULL_DIGESTS, DIGESTS);
+  const full = template.replace("__STALL_LIMIT_MS__", String(STALL_LIMIT_MS)).replace("__VERSION__", shellHash.digest("hex").slice(0, 16)).replace("__SHELL__", JSON.stringify(SHELL)).replace("__LAZY__", JSON.stringify(LAZY)).replace("__DIGESTS__", JSON.stringify(DIGESTS));
   writeFileSync(join(here, "dist", "sw.js"), stripHook(full));
   rmSync(join(here, "dist-test"), { recursive: true, force: true });
   if (process.env.SAGEBRUSH_OFFLINE_TEST === "1") (mkdirSync(join(here, "dist-test")), writeFileSync(join(here, "dist-test", "sw.test.js"), full));
@@ -915,19 +958,24 @@ if (hasSite) rmSync(join(siteDir, "public", "agents"), { recursive: true, force:
   }
 }
 // a space in 3D (web/space, /space/): the viewer, its page and the format's description. Its code loads only there:
-// three.js in its own bundle, chunks split out, nothing in any other page's bundle
-{
+// three.js in its own bundle, chunks split out, nothing in any other page's bundle. None of it in a build without the
+// 3D view (SAGEBRUSH_SPACE=0); a stale copy from an earlier build is removed either way.
+rmSync(join(here, "dist", "space"), { recursive: true, force: true });
+if (SPACE) {
   const out = join(here, "dist", "space");
-  rmSync(out, { recursive: true, force: true });
   // (the commit this is built from: the one commit of the repository the viewer reads files of, web/space/src/read.ts)
   const SPACE_COMMIT = execFileSync("git", ["-C", join(here, ".."), "rev-parse", "HEAD"], { encoding: "utf8" }).trim();
   if (!/^[0-9a-f]{40}$/.test(SPACE_COMMIT)) throw new Error(`web/build.ts: HEAD isn't a commit hash: ${SPACE_COMMIT}`);
-  const r = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "space", "src", "main.ts")], outdir: out, naming: { entry: "space.js", chunk: "chunks/[name]-[hash].js" }, splitting: true, target: "browser", format: "esm", minify: true, define: { __SB_SPACE_COMMIT__: JSON.stringify(SPACE_COMMIT) } });
+  const r = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "space", "src", "main.ts")], outdir: out, naming: { entry: "space.js", chunk: "chunks/[name]-[hash].js" }, splitting: true, target: "browser", format: "esm", minify: true, define: { __SB_SPACE_COMMIT__: JSON.stringify(SPACE_COMMIT), __SB_SPACE_ENGINE__: JSON.stringify([buildId, engineHash]) } });
   if (!r.success) {
     for (const l of r.logs) console.error(l);
     process.exit(1);
   }
   for (const f of ["index.html", "format.md"]) copyFileSync(join(here, "space", f), join(out, f));
+  // A cold Sage worker can take longer to start than the whole preview should take.
+  const { preview } = await import("./space/src/cayley.ts");
+  const first = execFileSync("node", [join(here, "..", "build", "cli", "pyjs.cjs"), "--sage", "-c", preview], { encoding: "utf8", timeout: 20000 });
+  writeFileSync(join(out, "cayley.json"), JSON.stringify(JSON.parse(first)));
   // (the example spaces: the page's list, spaces.json, is what it offers)
   const examples = readdirSync(join(here, "space", "examples")).filter((f) => f.endsWith(".space.json")).sort();
   for (const f of examples) copyFileSync(join(here, "space", "examples", f), join(out, f));
@@ -1017,7 +1065,9 @@ if (hasSite) mkdirSync(join(siteDir, "public", "s"), { recursive: true });
 // The site's files from web/dist (the cloud overlay deploys web/site/public). Every top-level bundle is one of them,
 // or named as not for the site: a lazy chunk left off this list is a 404 on sagebrush.space (the zip export and
 // the GitHub push were, until Nov 2).
-const SITE_FILES = ["version.json", "index.html", "sagebrush-app.js", "sagebrush-space3d.js", "sagebrush-viewer3d-xr.js", "alpha-banner.js", "THIRD-PARTY-NOTICES.txt", "llms.txt", "board-format.md", "board-host-protocol.md", "board-format.schema.json", "capabilities.md", "docs-index.json", "docs-index-python.json", "docs-index-matlab.json", "docs-index-magma.json", ...UPSTREAM_FILES, "sagebrush-worker.js", "sagebrush-console.js", "sagebrush-math.js", "sagebrush-myst.js", "sagebrush-plotly.js", ...PDF_FILES, "sagebrush-viewer3d.js", "sagebrush-graphview.js", "sagebrush-notebook.js", "sagebrush-history.js", "sagebrush-analyze.js", "sagebrush-share.js", "sagebrush-share-copy.js", "s/index.html", "sagebrush-share-deps.js", "sagebrush-share-folder.js", "sagebrush-share-mine.js", "sagebrush-agent.js", "sagebrush-agent-run.js", "sagebrush-review.js", "sagebrush-e2e.js", "sagebrush-remote.js", "sagebrush-remote-terminal.js", "s/og.png", "badge/open-in-sagebrush.svg", "runner/index.html", "fallback/index.html", "embed/index.html", "sagebrush-engine.wasm", "sw.js", "manifest.webmanifest", "offline-inventory.json", "sagebrush-raster.wasm", "sagebrush-nd.wasm", "sagebrush-mp.wasm", "sagebrush-skltree.wasm", "sagebrush-cloud-core.wasm", "sagebrush-export.js", "sagebrush-export-worker.js", "sagebrush-gitpush-panel.js", "sagebrush-gitpush-worker.js", "sagebrush-examples-panel.js", "sagebrush-gradescope.js", "sagebrush-code.js"];
+// (the 3D view's workspace module, in a build with it only; kept out of the list literal below, which tests read)
+const SPACE_FILES = SPACE ? ["sagebrush-space3d.js"] : [];
+const SITE_FILES = ["version.json", "index.html", "sagebrush-app.js", ...SPACE_FILES, "sagebrush-viewer3d-xr.js", "alpha-banner.js", "THIRD-PARTY-NOTICES.txt", "llms.txt", "board-format.md", "board-host-protocol.md", "board-format.schema.json", "capabilities.md", "docs-index.json", "docs-index-python.json", "docs-index-matlab.json", "docs-index-magma.json", ...UPSTREAM_FILES, "sagebrush-worker.js", "sagebrush-console.js", "sagebrush-math.js", "sagebrush-myst.js", "sagebrush-plotly.js", ...PDF_FILES, "sagebrush-viewer3d.js", "sagebrush-graphview.js", "sagebrush-notebook.js", "sagebrush-history.js", "sagebrush-analyze.js", "sagebrush-share.js", "sagebrush-share-copy.js", "s/index.html", "sagebrush-share-deps.js", "sagebrush-share-folder.js", "sagebrush-share-mine.js", "sagebrush-agent.js", "sagebrush-agent-run.js", "sagebrush-review.js", "sagebrush-e2e.js", "sagebrush-remote.js", "sagebrush-remote-terminal.js", "s/og.png", "badge/open-in-sagebrush.svg", "runner/index.html", "fallback/index.html", ...fallbackFiles, "embed/index.html", "sagebrush-engine.wasm", "sw.js", "manifest.webmanifest", "offline-inventory.json", "sagebrush-raster.wasm", "sagebrush-nd.wasm", "sagebrush-mp.wasm", "sagebrush-skltree.wasm", "sagebrush-cloud-core.wasm", "sagebrush-export.js", "sagebrush-export-worker.js", "sagebrush-gitpush-panel.js", "sagebrush-gitpush-worker.js", "sagebrush-examples-panel.js", "sagebrush-gradescope.js", "sagebrush-code.js"];
 /** web/dist's top-level bundles the site doesn't serve: the desktop app's self-test (app/build-frontend.mjs). */
 const NOT_ON_SITE = ["sagebrush-selftest.js", "sagebrush-desktop.js", "sagebrush-ipc-probe.js", "sagebrush-terminal-probe.js"]; // (and the LaTeX editor's, sagebrush-latex*, copied below in a LaTeX build)
 {
@@ -1037,13 +1087,25 @@ if (hasSite) {
 }
 // (the LaTeX editor's files, in a LaTeX build only; a stale copy from an earlier one is removed either way)
 if (hasSite) for (const f of readdirSync(join(siteDir, "public"))) if (f.startsWith("sagebrush-latex")) rmSync(join(siteDir, "public", f));
-if (hasSite && LATEX) for (const f of ["sagebrush-latex.js", "sagebrush-latex-doc.js", "sagebrush-latex-share.js", "sagebrush-latex-worker.js", "sagebrush-latex-comments.js", "sagebrush-latex-run.js", "sagebrush-latex-comments-doc.js", "sagebrush-latex-agent.js", "sagebrush-latex-tools.js", "sagebrush-latex-present.js", "sagebrush-latex-beamer.js", "sagebrush-latex-pythontex.js", "sagebrush-latex-bib.js", "sagebrush-latex-interact.js", "sagebrush-latex-hl.js", "sagebrush-latex-view.js"]) copyFileSync(join(here, "dist", f), join(siteDir, "public", f));
+if (hasSite && LATEX) for (const f of ["sagebrush-latex.js", "sagebrush-latex-doc.js", "sagebrush-latex-share.js", "sagebrush-latex-worker.js", "sagebrush-latex-comments.js", "sagebrush-latex-run.js", "sagebrush-latex-comments-doc.js", "sagebrush-latex-agent.js", "sagebrush-latex-tools.js", "sagebrush-latex-present.js", "sagebrush-latex-beamer.js", "sagebrush-latex-figures.js", "sagebrush-latex-pythontex.js", "sagebrush-latex-bib.js", "sagebrush-latex-names.js", "sagebrush-latex-interact.js", "sagebrush-latex-hl.js", "sagebrush-latex-view.js"]) copyFileSync(join(here, "dist", f), join(siteDir, "public", f));
 // (the library's chunks)
 if (hasSite) rmSync(join(siteDir, "public", "lib"), { recursive: true, force: true });
 if (hasSite) cpSync(join(here, "dist", "lib"), join(siteDir, "public", "lib"), { recursive: true });
 // (the 3D view's page, /space/: its viewer, chunks, examples and the small project, with its own policy in _headers)
 if (hasSite) rmSync(join(siteDir, "public", "space"), { recursive: true, force: true });
-if (hasSite) cpSync(join(here, "dist", "space"), join(siteDir, "public", "space"), { recursive: true });
+// (a stale module from an earlier build with the 3D view; a build with it has just copied its own, above)
+if (hasSite && !SPACE) rmSync(join(siteDir, "public", "sagebrush-space3d.js"), { force: true });
+if (hasSite && SPACE) cpSync(join(here, "dist", "space"), join(siteDir, "public", "space"), { recursive: true });
+// (a build with the 3D view serves all of them; a build without it writes none: the viewer page, its bundle and the
+//  workspace's 3D module)
+if (SPACE) {
+  const missing = [join(here, "dist", "space", "space.js"), join(here, "dist", "sagebrush-space3d.js"), ...(hasSite ? [join(siteDir, "public", "space", "space.js"), join(siteDir, "public", "sagebrush-space3d.js")] : [])].filter((f) => !existsSync(f));
+  if (missing.length) throw new Error(`web/build.ts: the 3D view's files are missing: ${missing.map((f) => relative(here, f)).join(", ")}`);
+}
+if (!SPACE) {
+  const made = [join(here, "dist", "space"), join(here, "dist", "sagebrush-space3d.js"), ...(hasSite ? [join(siteDir, "public", "space"), join(siteDir, "public", "sagebrush-space3d.js")] : [])].filter((f) => existsSync(f));
+  if (made.length) throw new Error(`web/build.ts: SAGEBRUSH_SPACE=0 but the 3D view's files were written: ${made.map((f) => relative(here, f)).join(", ")}`);
+}
 // (the articles, the blog and the examples gallery, and the sitemap of them all: web/build-sitemap.ts)
 if (hasSite) await (await import("./build-sitemap.ts")).buildSitemap();
 // (the service worker's test hook is in no deployable directory: web/sw-hook.mts)

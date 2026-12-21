@@ -14,6 +14,7 @@ import math
 from . import collate, factors, fmt, frames, lists, mem
 from .packages import preflight_library, search
 from .factors import as_vector, cut, droplevels, factor, is_factor_, is_ordered, levels, nlevels, ordered
+from .gl import gl
 from .frames import data_frame, dim_, dimnames_, dollar_assign, head, ncol, nrow, tail
 from .lists import double_bracket, is_list, list_, unlist_
 from .access import (option_refused, as_character, as_complex, as_double, as_integer, as_logical, character_, complex_, dollar,
@@ -1113,9 +1114,11 @@ def print_value(sess, v, digits=None, width=None, max_print=None, gap=1, quote=T
         print_table(sess, v, opts, sess.options["max.print"] if max_print is None else max_print, gap)
         return
     if frames.is_df(v):
+        # (only the rows print() shows are formatted and reserved: past max.print, print_head's)
+        v, omitted = frames.print_head(v, sess.options["max.print"])
         strings, extra = frames.print_need(v)
         with mem.reserve(0, "character", (strings, "character"), extra_bytes=extra):
-            frames.print_df(v, sess.write_out, opts)
+            frames.print_df(v, sess.write_out, opts, omitted)
         return
     if isinstance(v, RList) and v.attrs and "class" in v.attrs and "lm" in v.attrs["class"].data:
         from .lm import print_lm
@@ -1571,7 +1574,25 @@ def _preflight_plot(call, plan):
     match(call, PLOT_GENERIC, "plot")
 
 
-PREFLIGHT = {"cat": _preflight_cat, "print": _preflight_print}
+def _preflight_connection(call, plan):
+    # Refuse unsupported options before evaluating the path or any other argument.
+    from .conns import preflight
+    preflight(call, plan)
+
+
+def _refuse_connection(call, plan):
+    # gate: URL, process and compressed connections refused before evaluating any arguments
+    raise NotSupported(call.fn.name + "()")
+
+
+def _unsupported_connection(sess, call, args):
+    _refuse_connection(call, None)
+
+
+PREFLIGHT = {"cat": _preflight_cat, "print": _preflight_print, "scan": _preflight_connection}
+PREFLIGHT["file"] = _preflight_connection
+PREFLIGHT["readLines"] = _preflight_connection
+PREFLIGHT["writeLines"] = _preflight_connection
 PREFLIGHT["plot"] = _preflight_plot
 PREFLIGHT["raw"] = _preflight_raw
 PREFLIGHT["as.raw"] = _preflight_raw
@@ -1658,6 +1679,14 @@ def _lazy(module, name):
             from .readcsv import ENTRIES
         elif module == "withdata":
             from .withdata import ENTRIES
+        elif module == "setnames":
+            from .setnames import ENTRIES
+        elif module == "subset":
+            from .subset import ENTRIES
+        elif module == "rowcol":
+            from .rowcol import ENTRIES
+        elif module == "assertions":
+            from .assertions import ENTRIES
         elif module == "mathfn":
             from .mathfn import ENTRIES
         elif module == "equal":
@@ -1670,6 +1699,10 @@ def _lazy(module, name):
             from .library import ENTRIES
         elif module == "sysenv":
             from .sysenv import ENTRIES
+        elif module == "conns":
+            from .conns import ENTRIES
+        elif module == "paths":
+            from .paths import ENTRIES
         elif module == "envs":
             from .envs import ENTRIES
         elif module == "helpstub":
@@ -1718,6 +1751,22 @@ read_csv_ = _lazy("readcsv", "read.csv")
 aggregate_ = _lazy("aggregate", "aggregate")
 # (first-hour fh-053: withdata.py, loaded at the first call)
 with_ = _lazy("withdata", "with")
+transform_ = _lazy("withdata", "transform")
+# (setNames(): setnames.py, loaded at the first call)
+set_names_ = _lazy("setnames", "setNames")
+# (subset(): subset.py, loaded at the first call)
+subset_ = _lazy("subset", "subset")
+# (assertions.py, loaded at the first call: stopifnot)
+stopifnot_ = _lazy("assertions", "stopifnot")
+# (rowcol.py, loaded at the first call: colSums and the rest, colnames and rownames)
+col_sums_ = _lazy("rowcol", "colSums")
+col_means_ = _lazy("rowcol", "colMeans")
+row_sums_ = _lazy("rowcol", "rowSums")
+row_means_ = _lazy("rowcol", "rowMeans")
+colnames_ = _lazy("rowcol", "colnames")
+rownames_ = _lazy("rowcol", "rownames")
+colnames_assign_ = _lazy("rowcol", "colnames<-")
+rownames_assign_ = _lazy("rowcol", "rownames<-")
 # (arrays.py, loaded at the first call: arrays of one dimension or of three and more)
 array_ = _lazy("arrays", "array")
 dim_assign_ = _lazy("arrays", "dim<-")
@@ -1750,6 +1799,22 @@ units_ = _lazy("dates", "units")
 sys_date_ = _lazy("dates", "Sys.Date")
 sys_time_ = _lazy("dates", "Sys.time")
 sysenv_Sys_getenv = _lazy("sysenv", "Sys.getenv")
+# (R-80 family #9: read-only files, text connections and the console, conns.py)
+conns_file = _lazy("conns", "file")
+conns_file_exists = _lazy("conns", "file.exists")
+conns_textConnection = _lazy("conns", "textConnection")
+conns_readLines = _lazy("conns", "readLines")
+conns_writeLines = _lazy("conns", "writeLines")
+conns_close = _lazy("conns", "close")
+conns_stdout = _lazy("conns", "stdout")
+conns_stderr = _lazy("conns", "stderr")
+conns_scan = _lazy("conns", "scan")
+# (R-80 family #9's first slice: paths, no file touched, paths.py)
+paths_tempfile = _lazy("paths", "tempfile")
+paths_tempdir = _lazy("paths", "tempdir")
+paths_basename = _lazy("paths", "basename")
+paths_dirname = _lazy("paths", "dirname")
+paths_path_expand = _lazy("paths", "path.expand")
 sysenv_Sys_setenv = _lazy("sysenv", "Sys.setenv")
 sysenv_Sys_unsetenv = _lazy("sysenv", "Sys.unsetenv")
 sysenv_R_Version = _lazy("sysenv", "R.Version")
@@ -1993,6 +2058,7 @@ FORMALS = {
     "is.factor": Closure("x", required=("x",)),
     "is.ordered": Closure("x", required=("x",)),
     "droplevels": Closure("x", DOTS, required=("x",)),
+    "gl": Closure("n", "k", "length", "labels", "ordered", required=("n", "k")),
     "as.vector": Closure("x", "mode", required=("x",)),
     "cut": Closure("x", "breaks", "labels", "include.lowest", "right", "dig.lab", "ordered_result", DOTS,
                    required=("x",)),
@@ -2016,6 +2082,13 @@ FORMALS = {
     "proportions": Closure("x", "margin", required=("x",)),
     "matrix": Closure("data", "nrow", "ncol", "byrow", "dimnames"),
     "t": Closure("x", required=("x",)),
+    "stopifnot": Closure(DOTS, "exprs", "exprObject", "local"),
+    "colSums": Closure("x", "na.rm", "dims", required=("x",)),
+    "colMeans": Closure("x", "na.rm", "dims", required=("x",)),
+    "rowSums": Closure("x", "na.rm", "dims", required=("x",)),
+    "rowMeans": Closure("x", "na.rm", "dims", required=("x",)),
+    "colnames": Closure("x", "do.NULL", "prefix", required=("x",)),
+    "rownames": Closure("x", "do.NULL", "prefix", required=("x",)),
     "crossprod": Closure("x", "y", required=("x",)),
     "tcrossprod": Closure("x", "y", required=("x",)),
     "cbind": Closure(DOTS, "deparse.level"),
@@ -2032,6 +2105,9 @@ FORMALS = {
     "%o%": Closure("X", "Y"),
     "read.csv": Closure("file", "header", "sep", "quote", "dec", "fill", "comment.char", DOTS),
     "with": Closure("data", DOTS, required=("data",)),
+    "transform": Closure("_data", DOTS, required=("_data",)),
+    "setNames": Closure("object", "nm", required=("nm",)),
+    "subset": Closure("x", DOTS, required=("x",)),
     "median": Closure("x", "na.rm", DOTS, required=("x",)),
     "quantile": Closure("x", "probs", "na.rm", "names", "type", "digits", "fuzz", DOTS, required=("x",)),
     "pretty": Closure("x", "n", "min.n", "shrink.sml", "high.u.bias", "u5.bias", "eps.correct", "f.min", DOTS,
@@ -2254,6 +2330,18 @@ BUILTINS["outer"] = outer_
 BUILTINS["merge"] = merge_
 BUILTINS["read.csv"] = read_csv_
 BUILTINS["with"] = with_
+BUILTINS["transform"] = transform_
+BUILTINS["setNames"] = set_names_
+BUILTINS["subset"] = subset_
+BUILTINS["stopifnot"] = stopifnot_
+BUILTINS["colSums"] = col_sums_
+BUILTINS["colMeans"] = col_means_
+BUILTINS["rowSums"] = row_sums_
+BUILTINS["rowMeans"] = row_means_
+BUILTINS["colnames"] = colnames_
+BUILTINS["rownames"] = rownames_
+BUILTINS["colnames<-"] = colnames_assign_
+BUILTINS["rownames<-"] = rownames_assign_
 BUILTINS["%o%"] = outer_op_
 BUILTINS["median"] = median_
 BUILTINS["quantile"] = quantile_
@@ -2320,6 +2408,7 @@ BUILTINS["is.ordered"] = is_ordered
 BUILTINS["droplevels"] = droplevels
 BUILTINS["as.vector"] = as_vector
 BUILTINS["cut"] = cut
+BUILTINS["gl"] = gl
 # A3: lists (lists.py)
 BUILTINS["list"] = list_
 BUILTINS["is.list"] = is_list
@@ -2388,6 +2477,54 @@ BUILTINS["units"] = units_
 BUILTINS["Sys.Date"] = sys_date_
 # (the session's functions, sysenv.py: X3-R)
 BUILTINS["Sys.getenv"] = sysenv_Sys_getenv
+BUILTINS["file"] = conns_file
+BUILTINS["file.exists"] = conns_file_exists
+FORMALS["file"] = Closure("description", "open", "blocking", "encoding", "raw", "method", "headers")
+FORMALS["file.exists"] = Closure(DOTS)
+BUILTINS["url"] = _unsupported_connection
+BUILTINS["pipe"] = _unsupported_connection
+BUILTINS["fifo"] = _unsupported_connection
+BUILTINS["gzfile"] = _unsupported_connection
+BUILTINS["bzfile"] = _unsupported_connection
+BUILTINS["xzfile"] = _unsupported_connection
+BUILTINS["zstdfile"] = _unsupported_connection
+BUILTINS["unz"] = _unsupported_connection
+BUILTINS["gzcon"] = _unsupported_connection
+PREFLIGHT["url"] = _refuse_connection
+PREFLIGHT["pipe"] = _refuse_connection
+PREFLIGHT["fifo"] = _refuse_connection
+PREFLIGHT["gzfile"] = _refuse_connection
+PREFLIGHT["bzfile"] = _refuse_connection
+PREFLIGHT["xzfile"] = _refuse_connection
+PREFLIGHT["zstdfile"] = _refuse_connection
+PREFLIGHT["unz"] = _refuse_connection
+PREFLIGHT["gzcon"] = _refuse_connection
+BUILTINS["textConnection"] = conns_textConnection
+BUILTINS["readLines"] = conns_readLines
+BUILTINS["writeLines"] = conns_writeLines
+BUILTINS["close"] = conns_close
+BUILTINS["stdout"] = conns_stdout
+BUILTINS["stderr"] = conns_stderr
+BUILTINS["scan"] = conns_scan
+FORMALS["textConnection"] = Closure("object", "open", "local", "name", "encoding")
+FORMALS["readLines"] = Closure("con", "n", "ok", "warn", "encoding", "skipNul")
+FORMALS["writeLines"] = Closure("text", "con", "sep", "useBytes", required=("text",))
+FORMALS["close"] = Closure("con", DOTS, required=("con",))
+FORMALS["stdout"] = Closure()
+FORMALS["stderr"] = Closure()
+FORMALS["scan"] = Closure("file", "what", "nmax", "n", "sep", "quote", "dec", "skip", "nlines", "na.strings", "flush",
+                          "fill", "strip.white", "quiet", "blank.lines.skip", "multi.line", "comment.char",
+                          "allowEscapes", "fileEncoding", "encoding", "text", "skipNul")
+BUILTINS["tempfile"] = paths_tempfile
+BUILTINS["tempdir"] = paths_tempdir
+BUILTINS["basename"] = paths_basename
+BUILTINS["dirname"] = paths_dirname
+BUILTINS["path.expand"] = paths_path_expand
+FORMALS["tempfile"] = Closure("pattern", "tmpdir", "fileext")
+FORMALS["tempdir"] = Closure("check")
+FORMALS["basename"] = Closure("path", required=("path",))
+FORMALS["dirname"] = Closure("path", required=("path",))
+FORMALS["path.expand"] = Closure("path", required=("path",))
 BUILTINS["Sys.setenv"] = sysenv_Sys_setenv
 BUILTINS["Sys.unsetenv"] = sysenv_Sys_unsetenv
 BUILTINS["R.Version"] = sysenv_R_Version

@@ -10,13 +10,16 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { readFileSync } from "node:fs";
-import { LIST, SHARD_SLOTS, UNWIRED, WEIGHTS, expired, nextestArgs, plan, problems, read, shardFiles } from "./quarantine.mjs";
+import { LIST, SHARD_SLOTS, UNWIRED, WEIGHTS, expired, expiringSoon, inForce, notYet, today, nextestArgs, plan, problems, read, shardFiles } from "./quarantine.mjs";
 import { CLOUD_ROOT } from "./check-no-server-imports.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const script = fileURLToPath(new URL("./quarantine.mjs", import.meta.url));
 let n = 0;
 
+// (every date here is relative to an injected today, never the wall clock: the entries' weeks below are in force on it;
+//  quarantine.mjs and the scripts it's run through read it from SB_QUARANTINE_TODAY, which no workflow sets)
+process.env.SB_QUARANTINE_TODAY = "2026-12-03";
 const node = { suite: "node", name: "ratchet (a) [b] $x", file: "dist/test/conformance-numeric.test.js", issue: 3600, since: "2026-12-02", expires: "2026-12-09", evidence: [46805063318, 46854173059] };
 const rust = { suite: "rust", name: "nmod::tests::fast_alloc", binary: "sagebrush-nmod", issue: 3601, since: "2026-12-02", expires: "2026-12-04", evidence: [46805063318] };
 
@@ -81,7 +84,21 @@ n++;
 assert.match(problems({}).join(), /not an array/);
 assert.deepEqual(expired([node, rust], "2026-12-05").map((e) => e.name), [rust.name], "past its expiry: the day after");
 assert.deepEqual(expired([node, rust], "2026-12-04"), [], "on its expiry day: not yet");
-n += 4;
+assert.deepEqual(inForce([node, rust], "2026-12-04").map((e) => e.name), [node.name, rust.name], "in force through its expiry day");
+assert.deepEqual(inForce([node, rust], "2026-12-05").map((e) => e.name), [node.name], "inert the day after");
+assert.deepEqual(expiringSoon([node, rust], "2026-12-02").map((e) => e.name), [], "two days left: not yet");
+assert.deepEqual(expiringSoon([node, rust], "2026-12-03").map((e) => e.name), [rust.name], "the day before its expiry");
+assert.deepEqual(expiringSoon([node, rust], "2026-12-04").map((e) => e.name), [rust.name], "on its expiry day");
+assert.deepEqual(expiringSoon([node, rust], "2026-12-05"), [], "expired: no longer soon");
+// (a since still to come: not in force, never stretched past its week; a SEC review of #15825)
+assert.deepEqual(inForce([node, rust], "2026-12-01"), [], "before its since: not in force");
+assert.deepEqual(notYet([node, rust], "2026-12-01").map((e) => e.name), [node.name, rust.name]);
+assert.deepEqual(notYet([node, rust], "2026-12-02"), [], "on its since: in force");
+assert.deepEqual(inForce([{ ...node, since: "2026-12-09", expires: "2026-12-16" }], "2026-12-03"), [], "a since written ahead skips nothing");
+assert.equal(today({ SB_QUARANTINE_TODAY: "2026-12-03" }), "2026-12-03");
+assert.match(today({ SB_QUARANTINE_TODAY: "soon" }), /^\d{4}-\d{2}-\d{2}$/, "an invalid injected date is ignored");
+assert.notEqual(today({ SB_QUARANTINE_TODAY: "2026-13-40" }), "2026-13-40");
+n += 17;
 
 // ---- node: the wrapper runs each file with a quarantined test alone, with its skips, and the rest together: a skip
 // never reaches another file, whatever its tests are called; real node --test runs
@@ -358,11 +375,42 @@ n += 3;
     n += 5;
     assert.deepEqual(cli("nextest").stdout.split("\0"), [...nextestArgs([rust]), ""]);
     assert.equal(cli("nextest", { SB_QUARANTINE: "off" }).stdout, "");
-    // (an entry that expired in the past: reported, and the list still passes)
-    writeFileSync(list, JSON.stringify([node, { ...rust, since: "2026-11-20", expires: "2026-11-25" }]));
+    // (an entry that expired in the past: an error annotation, inert, and the list still passes; the coordinator's ruling
+    //  of Dec 15 2026.  Its rust test is out of nextest's filter, so it runs, and its node test gets no skip pattern)
+    writeFileSync(list, JSON.stringify([{ ...node, since: "2026-11-20", expires: "2026-11-25" }, { ...rust, since: "2026-11-20", expires: "2026-11-25" }]));
     const checked = cli("check");
     assert.equal(checked.status, 0);
-    assert.match(checked.stdout, /::warning::quarantine expired: rust "nmod::tests::fast_alloc" \(#3601, expired 2026-11-25\)/);
+    assert.match(checked.stdout, /::error::quarantine expired: rust "nmod::tests::fast_alloc" \(#3601, expired 2026-11-25\): it no longer skips anything/);
+    assert.doesNotMatch(checked.stdout, /::warning::quarantine expired/);
+    const nx = cli("nextest");
+    assert.equal(nx.stdout, "", "an expired rust entry: no filter");
+    assert.match(nx.stderr, /quarantine: not in force \(since 2026-11-20, until 2026-11-25\), so it runs: "nmod::tests::fast_alloc"/);
+    const echo = wrapRun(["--", process.execPath, "--eval=0", "--files", node.file]);
+    assert.equal(echo.status, 0, echo.stderr);
+    assert.doesNotMatch(echo.stderr, /quarantine: skipped in/, "an expired node entry: no skip pattern");
+    assert.match(echo.stderr, /quarantine: not in force \(since 2026-11-20, until 2026-11-25\), so it runs: "ratchet/);
+    // (one in its last 48 hours, expiring today or tomorrow: a warning, still in force; the day before that, nothing)
+    // (dates around the injected today, 2026-12-03)
+    for (const [left, warned] of [[0, true], [1, true], [2, false]]) {
+      writeFileSync(list, JSON.stringify([{ ...rust, since: "2026-12-01", expires: `2026-12-0${3 + left}` }]));
+      const c = cli("check");
+      assert.equal(c.status, 0);
+      (warned ? assert.match : assert.doesNotMatch)(c.stdout, /::warning::quarantine expires soon: rust "nmod::tests::fast_alloc"/, `${left} days left`);
+      assert.deepEqual(cli("nextest").stdout.split("\0"), [...nextestArgs([rust]), ""], `${left} days left: still in force`);
+    }
+    // (a since still to come: an error to check, and inert)
+    writeFileSync(list, JSON.stringify([{ ...rust, since: "2026-12-05", expires: "2026-12-09" }]));
+    const ahead = cli("check");
+    assert.equal(ahead.status, 0);
+    assert.match(ahead.stdout, /::error::quarantine not yet in force: rust "nmod::tests::fast_alloc" \(#3601, since 2026-12-05\)/);
+    assert.equal(cli("nextest").stdout, "", "a since still to come: no filter");
+    // (no workflow or CI script fixes today: SB_QUARANTINE_TODAY is the tests' alone)
+    for (const dir of [".github/workflows", "ci", "scripts"]) {
+      for (const f of execFileSync("git", ["ls-files", dir], { cwd: root, encoding: "utf8" }).split("\n").filter((f) => /\.(ya?ml|sh|mjs|js|py)$/.test(f) && f !== "scripts/quarantine.mjs" && f !== "scripts/test-quarantine.mjs")) {
+        assert.doesNotMatch(readFileSync(join(root, f), "utf8"), /SB_QUARANTINE_TODAY/, `${f} sets the quarantine's today`);
+      }
+    }
+    n += 13;
     writeFileSync(list, JSON.stringify([{ ...node, issue: 0 }]));
     for (const cmd of ["run", "nextest", "check"]) {
       const r = cmd === "run" ? spawnSync(process.execPath, [script, "run", "--", process.execPath, "--eval=0", "--files", "x"], { encoding: "utf8", env: { ...process.env, SB_QUARANTINE_LIST: list } }) : cli(cmd);
@@ -476,7 +524,9 @@ n += 3;
     assert.deepEqual([listed(1, { SB_QUARANTINE: "on", SB_QUARANTINE_LIST: q }), listed(3, { SB_QUARANTINE: "on", SB_QUARANTINE_LIST: q })], [plain[0], plain[2]], "test-name-shard: the other shards unchanged");
     assert.deepEqual(listed(2, { SB_QUARANTINE: "off", SB_QUARANTINE_LIST: q }), plain[1], "test-name-shard: the long tier runs it");
     assert.deepEqual(listed(2, { SB_QUARANTINE: "on", SB_QUARANTINE_LIST: join(dir, "other.json") }), plain[1], "test-name-shard: another file's entry of the same name leaves it in");
-    n += 4;
+    writeFileSync(join(dir, "old.json"), JSON.stringify([{ ...entry, since: "2026-11-20", expires: "2026-11-25" }]));
+    assert.deepEqual(listed(2, { SB_QUARANTINE: "on", SB_QUARANTINE_LIST: join(dir, "old.json") }), plain[1], "test-name-shard: an expired entry leaves it in");
+    n += 5;
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

@@ -651,6 +651,21 @@ for (const [what, auth] of [["exactly 15 minutes old", NOW - 900_000], ["exactly
     "G-15: a re-grant over a binding flagged revoked keeps it revoked, with no revocation row behind it");
 }
 
+// ---- G-16 (G3): a gpu-course host is its member's only. A host carrying the gpu-course marker under ANOTHER fleet (no
+// path makes one today: the fail-closed guard, store.ts gpuCourseForeign) is never granted or leased in this fleet; under
+// its own fleet's marker, everything is as before
+{
+  const { f, A, X } = await world();
+  await exec("INSERT INTO fleet_host_liveness (fleet, host, kind, seen_ms) VALUES (?1, ?2, 'gpu-course', ?3)", core.newId(), A.host, NOW);
+  const before = await snapshot();
+  ok((await codeOf(apply(f, await grantOf(f, A, 2, [agentEntry(X)])))) === "not_granted" && (await snapshot()) === before, "G-16: a grant on a host marked under another fleet: not_granted, nothing written");
+  ok((await leaseCode(f, X, A, 1, NOW)) === "not_granted", "G-16: a lease on it: not_granted");
+  await exec("UPDATE fleet_host_liveness SET fleet = ?1 WHERE host = ?2", f.fleet, A.host);
+  ok((await codeOf(apply(f, await grantOf(f, A, 2, [agentEntry(X)])))) === "ok", "G-16: marked under its own fleet: the grant applies");
+  ok((await leaseCode(f, X, A, 1, NOW)) === "ok", "G-16: and the lease is issued");
+  await exec("DELETE FROM fleet_host_liveness WHERE host = ?1", A.host);
+}
+
 // ---- G-13: a failure at EACH statement of the grant batch and of the ack batch rolls the whole batch back
 const failing = (i, seen) => ({ prepare: (s) => db.prepare(s), batch: (stmts) => { seen.n = stmts.length; const b = [...stmts]; if (i < b.length) b[i] = db.prepare("SELECT json_extract('broken', '$')"); return db.batch(b); } });
 {

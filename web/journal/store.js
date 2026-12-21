@@ -608,7 +608,7 @@ const makeJournalStore = (Base, journalPatchStore, kindOf) => class JournalStore
     return neverFits(this.textOf(doc)) ? "too-large" : true;
   }
   // (a save's T1, T2 and prune, counted while they run: a release waits for them (drain))
-  async writeSave(given, { base, merging = false, ...opts } = {}) {
+  async writeSave(given, { base, merging = false, afterMerge, ...opts } = {}) {
     // (not while a clear or a drop runs: its versions gone, this save's proof is read after it)
     while (this.mutating) await this.mutating;
     this.inflight++;
@@ -616,6 +616,8 @@ const makeJournalStore = (Base, journalPatchStore, kindOf) => class JournalStore
       // (what is kept, T1 and T2 alike, is the merged value: never the page's document where it lags)
       // (the merged value keeps the revision T2's compare and swap requires: a kind's withValue needn't carry it)
       const r = await this.t1(given, base, true, merging);
+      // Refresh unversioned fields derived from the final order (reactive notebook counts).
+      if (r.merged) afterMerge?.(r.merged);
       // (`t2Hold`, tests only: a promise T2 waits for, its T1 kept: a change from elsewhere landing between the two
       // (test-doc-sync.mjs 12f))
       if (this.t2Hold) await this.t2Hold;

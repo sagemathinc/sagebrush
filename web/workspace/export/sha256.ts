@@ -1,5 +1,5 @@
 // SHA-256 (FIPS 180-4), incremental: the export's worker hashes each member over the same 1 MiB slices it takes the
-// CRC of, so no whole-member digest runs anywhere and a Cancel between slices stops it (export E1 r2d §6; daybreak2's
+// CRC of, so no whole-member digest runs anywhere and a Cancel between slices stops it (export E1 r2d §6; the hardening review's
 // E1-D2-1).  WebCrypto's digest takes only a whole buffer.
 
 const K = new Uint32Array([

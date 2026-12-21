@@ -10,7 +10,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, relative, sep } from "node:path";
 
 // The local gateway (src/local-gateway.ts), local kernel phase 3a: the frozen cases
-// /scratch/sagebrush-reviews/remote-compute/local-kernel-p3a-cases-v3/cases.md (59dcf129, SUMS dde00911); each test's
+// a review evidence folder (59dcf129, SUMS dde00911); each test's
 // name starts with its case.  A stub socket is paired through phase 2's real hello; the page's requests are frames
 // with real DPoP proofs (ES256, the page's own key); the Worker is a scripted port (the real Worker in the cases
 // that say so), on an injected clock.
@@ -1929,7 +1929,7 @@ test("L36f-fb-wave mid-wave: L36e's wave, its entry 100 ignoring the interrupt; 
 // ================= 4.10 The fake census: fail closed [S3, G6]
 
 const tsapi = require("typescript-api");
-/** The bare packages the CLI bundle may import (astra's ruling on the L41 boundary): reviewed, each pinned to its exact
+/** The bare packages the CLI bundle may import (the correctness review's ruling on the L41 boundary): reviewed, each pinned to its exact
  * version and its reviewed importers.  A TRUSTED boundary: the census does not walk into them, and a listed package
  * could itself import files of this tree, so the list is what the census checks, not proof of all Bun bundles. */
 const BUNDLED_PACKAGES: Record<string, { version: string; importers: string[] }> = {
@@ -1943,7 +1943,7 @@ const BUNDLED_PACKAGES: Record<string, { version: string; importers: string[] }>
  * src/cli.ts's loadLatex, through createRequire. That one createRequire is accepted only inside that function, once,
  * and only while the function's whole source (whitespace runs as one space: fnPin) is the reviewed one, its sha256 here:
  * what the returned require loads (its fixed candidates, all sagebrush-latex.cjs) is part of what is pinned, so any
- * change to the loader fails until it is reviewed and the pin renewed (astra's L41-LAZY-1). The census then follows it
+ * change to the loader fails until it is reviewed and the pin renewed (the correctness review's L41-LAZY-1). The census then follows it
  * into the target, whose closure is checked like the rest; any other createRequire fails.
  * (Renewed for the relocatable lookup: loadLatex looks first beside the CLI's real entry, the launcher's worker naming
  * the bundle, then where it looked before; the candidates are still only files named sagebrush-latex.cjs.) */
@@ -2114,7 +2114,7 @@ for (const [name, files, want] of [
     assert.equal(verdict(c), want, `${JSON.stringify([...c.files])} ${JSON.stringify(c.problems)}`);
   });
 }
-// ---- the boundary's fixtures (astra's L41 ruling): each negative violates exactly ONE of the five conditions and
+// ---- the boundary's fixtures (the correctness review's L41 ruling): each negative violates exactly ONE of the five conditions and
 // satisfies the other four; its refusal is checked by its own words.  Packages are stubbed in pnpm's layout:
 // node_modules/.pnpm/<name>@<dirVersion>/node_modules/<name>/{package.json, files}, and node_modules/<name> a symlink.
 // r3.2 (the r3.1 run's BASE failure): the stubs are TYPED (index.d.ts and `types`; mathjax-full's subpath its own
