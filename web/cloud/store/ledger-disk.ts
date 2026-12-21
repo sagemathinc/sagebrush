@@ -59,6 +59,7 @@ export class FileLedgers {
   for(bucket: string, volume: string): Ledger {
     return {
       state: () => this.run(bucket, volume, (c) => c.state()),
+      epoch: () => this.run(bucket, volume, (c) => c.epoch()),
       current: (epoch) => this.run(bucket, volume, (c) => c.current(epoch)),
       reserve: (o) => this.run(bucket, volume, (c) => c.reserve(o)),
       setBudget: (b) => this.run(bucket, volume, (c) => c.setBudget(b)),

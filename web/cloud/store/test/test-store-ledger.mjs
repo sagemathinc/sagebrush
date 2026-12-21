@@ -127,8 +127,9 @@ try {
     await start();
   }
   {
-    const v = await volume(), rw = await mint(v, "rw"), pr = await mint(v, "prune");
+    const v = await volume(), rw = await mint(v, "rw"), pr = await mint(v, "prune"), ro0 = await mint(v, "ro");
     await s3(v, rw, "PUT", "repo/data/aa/x", { body: "x", headers: { "if-none-match": "*" } });
+    ok((await s3(v, ro0, "GET", "repo/data/aa/x")).status === 200, "(a) an ro token reads, before the new epoch");
     const L = await ledgerOf(v.volume);
     const early = await L.reserve({ bucket: "sb", key: `vols/${v.volume}/repo/data/aa/late`, bytes: 50, epoch: 0, limits: { bytes: 1000, objects: 100 } });
     const e = await admin("/v1/epoch", { volume: v.volume });
@@ -141,6 +142,21 @@ try {
       const xml = `<Delete><Object><Key>vols/${v.volume}/repo/data/aa/x</Key></Object></Delete>`;
       const d = await call(...signRequest(pr, "POST", `${B}/s3/sb/?delete`, { body: xml }));
       ok(d.status === 403 || /<Error><Key>[^<]*<\/Key><Code>AccessDenied/.test(d.text), "(a) …nor through DeleteObjects", [d.status, d.text.slice(0, 200)]);
+    }
+    {
+      // (reads are fenced too, within the epoch cache's window)
+      const t0 = Date.now();
+      let st = 0;
+      while (Date.now() - t0 < 8000) {
+        st = (await s3(v, ro0, "GET", "repo/data/aa/x")).status;
+        if (st === 403) break;
+        await new Promise((r) => setTimeout(r, 250));
+      }
+      ok(st === 403 && Date.now() - t0 <= 6000, "(a) an ro token from before the epoch reads nothing within the cache window (5 s)", { st, ms: Date.now() - t0 });
+      const ro1 = await mint(v, "ro");
+      ok((await s3(v, ro1, "GET", "repo/data/aa/x")).status === 200, "(a) …while a fresh ro token reads");
+      const l = await call(...signRequest(ro0, "GET", `${B}/s3/sb/?list-type=2&prefix=${encodeURIComponent(`vols/${v.volume}/`)}`));
+      ok(l.status === 403, "(a) …and the old one can't list either", l.status);
     }
     const rw1 = await mint(v, "rw");
     ok(claimsOf(rw1).n === 1, "(a) a token minted now carries epoch 1", claimsOf(rw1));

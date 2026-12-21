@@ -69,7 +69,14 @@ const conf = (env: Env) => ({
   mintPerMin: num(env.MINT_PER_MIN, 120),
 });
 
-interface State { usage: Usage; rl: RateLimiter; ring: Keyring; lastFlush: number; ledger: (bucket: string, volume: string) => Ledger }
+interface State {
+  usage: Usage; rl: RateLimiter; ring: Keyring; lastFlush: number; ledger: (bucket: string, volume: string) => Ledger;
+  /** each volume's epoch, as last read from its ledger, for reads (at most EPOCH_CACHE_MS old) */
+  epochs: Map<string, { epoch: number; at: number }>;
+}
+
+/** How long a read may rely on a volume's epoch as last read: a new epoch refuses old tokens' reads within this. */
+export const EPOCH_CACHE_MS = 5000;
 
 function keyring(env: Env): Keyring {
   const key = (v: string, name: string) => {
@@ -96,6 +103,7 @@ function state(env: Env): State {
     s = {
       usage: new Usage(env.backend, env.META_BUCKET ?? DEFAULT_BUCKET, now), rl: new RateLimiter(now), ring: keyring(env), lastFlush: now(),
       ledger: env.ledger ?? ((b, v) => mem!.for(b, v)),
+      epochs: new Map(),
     };
     states.set(env, s);
   }
@@ -502,9 +510,22 @@ async function s3(req: Request, env: Env, st: State, u: URL, routed: string, fwd
   const scoped = (k: string) => prefixes.find((p) => k.startsWith(p));
   const count = (cls: "A" | "B", d?: { added?: number; removed?: number; objects?: number }) => st.usage.count(bucket, vol, claims.r, cls, d);
 
+  // (reads are fenced too: a token from before the volume's epoch reads nothing, within EPOCH_CACHE_MS of the new epoch)
+  const readable = async () => {
+    const id = `${bucket}/${vol}`, now = (env.now ?? Date.now)();
+    let e = st.epochs.get(id);
+    if (!e || now - e.at > EPOCH_CACHE_MS) {
+      e = { epoch: await st.ledger(bucket, vol).epoch(), at: now };
+      if (st.epochs.size > 10_000) st.epochs.clear();
+      st.epochs.set(id, e);
+    }
+    return (claims.n ?? 0) >= e.epoch;
+  };
+  const fenced = () => s3Error(403, "AccessDenied", "the token predates the volume's current epoch; mint a new one", method);
+
   if (!key) {
     if (method === "HEAD") return new Response(null, { status: 200 });
-    if (method === "GET" && q.get("list-type") === "2") return list(env, q, bucket, scoped, count);
+    if (method === "GET" && q.get("list-type") === "2") return (await readable()) ? list(env, q, bucket, scoped, count) : fenced();
     if (method === "GET") return s3Error(501, "NotImplemented", "ListObjectsV2 (list-type=2) only", method);
     if (method === "POST" && q.has("delete")) {
       const led = st.ledger(bucket, vol);
@@ -523,6 +544,7 @@ async function s3(req: Request, env: Env, st: State, u: URL, routed: string, fwd
   const rel = key.slice(prefix.length);
 
   if (method === "GET" || method === "HEAD") {
+    if (!(await readable())) return fenced();
     count("B");
     return read(req, env, bucket, key, method);
   }
