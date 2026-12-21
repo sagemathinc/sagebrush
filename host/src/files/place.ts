@@ -34,7 +34,7 @@ export type Reason = "not_found" | "exists" | "conflict" | "not_a_folder" | "is_
 export class FsError extends Error { constructor(msg: string, readonly reason: Reason = "refused") { super(msg); } }
 
 export type Kind = "file" | "dir" | "link";
-export type Entry = { name: string; kind: Kind; target?: "file" | "dir"; size: number; mtime: number };
+export type Entry = { name: string; kind: Kind; target?: "file" | "dir"; size: number; mtime: number; etag?: string };
 export type TrashItem = { id: string; path: string; time: number; kind: Kind; size: number };
 
 export const LIST_MAX = 5000, PAGE_DEFAULT = 500, PAGE_NAMES_MAX = 200_000, READ_MAX = 16 << 20, WRITE_MAX = 64 << 20, SEARCH_MAX = 200, SEARCH_DEPTH = 8, SEARCH_FOLDERS_MAX = 20_000;
@@ -222,9 +222,9 @@ export class Place {
       if (l.isSymbolicLink()) {
         let hidden = false; try { hidden = this.inRoots(realish(f)); } catch { hidden = true; }
         let s: Stats | null = null; if (!hidden) { try { s = statSync(f); } catch {} }
-        return { name, kind: "link", ...(s ? { target: s.isDirectory() ? "dir" as const : "file" as const } : {}), size: s ? s.size : 0, mtime: s ? s.mtimeMs : l.mtimeMs };
+        return { name, kind: "link", ...(s ? { target: s.isDirectory() ? "dir" as const : "file" as const, etag: etagOf(s) } : {}), size: s ? s.size : 0, mtime: s ? s.mtimeMs : l.mtimeMs };
       }
-      return { name, kind: l.isDirectory() ? "dir" : "file", size: l.size, mtime: l.mtimeMs };
+      return { name, kind: l.isDirectory() ? "dir" : "file", size: l.size, mtime: l.mtimeMs, etag: etagOf(l) };
     } catch { return null; }
   }
   /** A folder's entries, folders first then names (the tree's order), at most LIST_MAX; the host's folder never one. */
