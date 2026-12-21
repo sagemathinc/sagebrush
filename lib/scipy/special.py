@@ -629,15 +629,32 @@ def _ndtri(y0):
         y2 = y * y
         x = y + y * (y2 * _polevl(y2, _NDTRI_P0) / _p1evl(y2, _NDTRI_Q0))
         return x * 2.50662827463100050242E0
-    x = _math.sqrt(-2.0 * _math.log(y))
+    x = _ndtri_tail(_math.log(y))
+    return -x if code != 0 else x
+
+
+def _ndtri_exp(y):
+    """Scalar inverse of log_ndtr, retaining the tail when exp(y) underflows."""
+    if y > 0:
+        return _NAN
+    if y < -2.:
+        return -_ndtri_tail(y)
+    if y > _math.log1p(-_math.exp(-2.)):
+        return -_ndtri(-_math.expm1(y))
+    return _ndtri(_math.exp(y))
+
+
+def _ndtri_tail(log_y):
+    x = _math.sqrt(-2. * log_y)
+    if x == _math.inf:
+        return _math.sqrt(-log_y) * _math.sqrt(2.)
     x0 = x - _math.log(x) / x
     z = 1.0 / x
     if x < 8.0:
         x1 = z * _polevl(z, _NDTRI_P1) / _p1evl(z, _NDTRI_Q1)
     else:
         x1 = z * _polevl(z, _NDTRI_P2) / _p1evl(z, _NDTRI_Q2)
-    x = x0 - x1
-    return -x if code != 0 else x
+    return x0 - x1
 
 
 def _ndtr_c(z):
