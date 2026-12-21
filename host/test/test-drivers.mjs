@@ -119,6 +119,15 @@ const textOf = (ev) => { const by = new Map(); for (const e of ev) if (e.type ==
   ok(!w2.ev.some((e) => e.type === "artifact"), "a file reached through a link out of the working folder: never shown");
   ok(transcripts.length === 0 || transcripts.every(([, f]) => f.startsWith(join(home))), "(transcripts are only read where Claude Code keeps them)");
 
+  // (a private folder that isn't this user's own real folder: refused, nothing written there)
+  const elsewhere = join(home, "elsewhere"); mkdirSync(elsewhere);
+  symlinkSync(elsewhere, join(priv, "c10"));
+  const pv = collect();
+  ok((await within(D.turn("c10", "t12", "hello", pv.emit).done)) === "error" && /isn't this user's private folder/.test(pv.ev.find((e) => e.type === "turn_error")?.message ?? "") && !existsSync(join(elsewhere, "mcp.json")), "a private folder that's a link elsewhere: refused, and nothing written through it", pv.ev.find((e) => e.type === "turn_error"));
+  mkdirSync(join(priv, "c11"), { mode: 0o755 });
+  await within(D.turn("c11", "t13", "hello", collect().emit).done);
+  ok((statSync(join(priv, "c11")).mode & 0o777) === 0o700, "one of this user's that others could read: made private (0700) before anything goes in");
+
   // (drop: an idle process ends now; one mid-turn ends when its turn does)
   D.drop("c1");
   ok(!D.running("c1"), "drop: an idle conversation's process ends");

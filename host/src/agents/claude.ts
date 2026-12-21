@@ -7,9 +7,9 @@
 // instructions) goes to Claude Code in files only this user can read (0600 in a 0700 folder), never in argv, which any
 // local user can see with ps.
 import { spawn, type Subprocess } from "bun";
-import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, delimiter, join, relative, resolve } from "node:path";
+import { basename, delimiter, join, relative, resolve, sep } from "node:path";
 import { tailOf, toolBody, type Account, type Emit, type Turn } from "./turn.ts";
 import { HIDDEN_TOOLS, toolOutcome, toolWords } from "./tools.ts";
 
@@ -92,7 +92,13 @@ export class ClaudeDriver {
   private privateFile(chat: string, name: string, text: string): string {
     const dir = join(this.o.privateDir ?? join(homedir(), ".sagebrush-host-private"), chat.replace(/[^A-Za-z0-9_-]/g, "_"));
     mkdirSync(dir, { recursive: true, mode: 0o700 });
+    // (only a real folder of this user's, made private: never one someone else made, or a link to one (checked before
+    //  anything is changed through it))
+    const refuse = () => { throw new Error(`${dir} isn't this user's private folder: not writing the conversation's private files there`); };
+    const st = lstatSync(dir);
+    if (!st.isDirectory() || (process.getuid && st.uid !== process.getuid())) refuse();
     try { chmodSync(dir, 0o700); } catch {}
+    if ((lstatSync(dir).mode & 0o077) !== 0) refuse();
     const f = join(dir, name);
     // (never through a link left there: a new file, created exclusively, renamed into place)
     const tmp = `${f}.${process.pid}.part`;
@@ -235,8 +241,8 @@ export class ClaudeDriver {
     if (typeof path !== "string") return;
     let root: string, abs: string;
     try { root = realpathSync(this.o.cwd); abs = realpathSync(resolve(this.o.cwd, path)); } catch { return; }
-    if (!abs.startsWith(root + "/")) return;
-    const rel = "/" + relative(root, abs), title = basename(abs), ext = (/\.([A-Za-z0-9]+)$/.exec(abs)?.[1] ?? "").toLowerCase();
+    if (!abs.startsWith(root + sep)) return;
+    const rel = "/" + relative(root, abs).split(sep).join("/"), title = basename(abs), ext = (/\.([A-Za-z0-9]+)$/.exec(abs)?.[1] ?? "").toLowerCase();
     try {
       // (a notebook is shown as one, read from the host by the page, never as its JSON)
       if (ext === "ipynb") return void t.emit({ type: "artifact", id: `host:${rel}`, kind: "notebook", title, path: rel, body: "" });
