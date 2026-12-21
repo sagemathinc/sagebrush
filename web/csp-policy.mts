@@ -43,6 +43,25 @@ export function relayOriginsFrom(v: string | undefined): string[] {
   return out;
 }
 export const RELAY_ORIGINS: readonly string[] = Object.freeze(relayOriginsFrom(typeof process === "undefined" ? undefined : process.env.SAGEBRUSH_RELAY_ORIGINS));
+/**
+ * The site hosts whose Agents page may use the relay on its own origin (the hosted relay, web/cloud/hostrelay, mounted
+ * on the site under /relay: wss://<host>/relay). Host names, matched exactly against the page's own location when it
+ * runs (pair-url.ts pageRelays), from the build's SAGEBRUSH_RELAY_SELF_HOSTS (comma-separated; set it empty for none),
+ * by default DEV's host alone. It is a list of hosts and not a per-mode build constant because one build serves DEV and
+ * is then promoted to production byte for byte (web/cloud/deploy/build-release.sh, cloud-prod.yml): production's page
+ * (sagebrush.space) never uses a relay on its own origin until its host is named here. The policy needs nothing added:
+ * the page's own origin as wss: is 'self' in connect-src (CSP Level 3).
+ */
+export const DEFAULT_RELAY_SELF_HOSTS = "dev.sagebrush.space";
+export function relaySelfHostsFrom(v: string | undefined): string[] {
+  const out: string[] = [];
+  for (const raw of (v ?? DEFAULT_RELAY_SELF_HOSTS).split(",").map((x) => x.trim()).filter(Boolean)) {
+    if (!/^(?=.{1,253}$)[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$/.test(raw)) throw new Error(`SAGEBRUSH_RELAY_SELF_HOSTS: ${raw} isn't a host name (lower case, no scheme, port or wildcard)`);
+    if (!out.includes(raw)) out.push(raw);
+  }
+  return out;
+}
+export const RELAY_SELF_HOSTS: readonly string[] = Object.freeze(relaySelfHostsFrom(typeof process === "undefined" ? undefined : process.env.SAGEBRUSH_RELAY_SELF_HOSTS));
 /** The Agents page's policy (/agents/*): the machine pages' policy, framed by no page, plus the relays' exact origins. */
 export function agentsPagePolicy(scriptHashes: string[] = [], relays: readonly string[] = RELAY_ORIGINS): string {
   const p = machinePagePolicy(scriptHashes, "'none'");

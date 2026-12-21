@@ -36,10 +36,11 @@ encrypted:
 | `src/relay/relay.ts`, `main.ts` | the relay: hosts register by an Ed25519 challenge, clients ask for a host by id, pipes are spliced; gated (admission), metered, bounded (below) |
 | `src/relay/admission.ts` | the admission hook's self-hosted form: a token list (hashes only), re-read when it changes |
 | `src/relay/wire.ts` | a host's relay id, a relay's origin, the texts a host signs (bound to the relay's origin and a fresh nonce) |
+| `src/relay/address.ts` | a relay's base URL (its origin and the path it answers under: none for this relay, `/relay` for the hosted one on a site), and the routes joined onto it |
 | `src/link/keys.ts` | the host's keys (Ed25519 for the relay, X25519 for Noise), a versioned state file at 0600; the prototype's migrated |
 | `src/link/channel.mjs` | the channel on master's Noise core (`web/workspace/fleet/channel/noise-core.mjs`): IK, AES-GCM, text in pieces |
 | `src/link/conn.ts`, `relaylink.ts`, `loopback.ts` | a connection is its device key, by either way in: the relay's pipes, or loopback with the same Noise channel |
-| `src/link/pair-link.ts` | the pairing link for the host's own terminal or panel: the site's Agents page, the pairing in the URL's fragment (never its query) |
+| `src/link/pair-link.ts` | the pairing link for the host's own terminal or panel: the site's Agents page, the pairing in the URL's fragment (never its query), its relay the base URL the host dials |
 | `src/sessions.ts` | the person's devices: the one-time pairing code, adding with a fingerprint confirmation, removal, the idle limit |
 | `src/verbs/device.ts` | `hello`, `device.add`, `device.remove`, `device.list` |
 | `src/transport.ts` | the glue: JSON-RPC on each connection, hello first, every call checked against the device list |
