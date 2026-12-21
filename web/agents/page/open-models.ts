@@ -89,7 +89,7 @@ export async function chooseOpenModel(t = current()) {
 }
 
 /** The chat back to the page's usual agent: its open model forgotten (its key stays in this browser). */
-function stopOpenModel(t = current()) {
+export function stopOpenModel(t = current()) {
   const tt = t as OMThread;
   // (a turn still running on the model is stopped first: it spends from the key, and must not save its transcript back)
   if (isRunning(t)) interrupt(t);

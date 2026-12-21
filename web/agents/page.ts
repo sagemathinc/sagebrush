@@ -74,6 +74,7 @@ import { submit } from "./page/send";
 import { agentName, chatStore, current, interrupt, isRunning, live, save, session, state, storeWaiting } from "./page/session";
 import { mountSideFiles, mountSideSplit, mountSideToggle, newFromFiles, toFiles } from "./page/side";
 import { bootCloudFromAddress } from "./page/location-file";
+import { fileMode, leaveFiles, mountHome, startPlace } from "./page/home";
 import { mountSideAccount } from "./page/account";
 // (the next UI's open models as a chat's agent in this browser: registers itself, under ?ui=next only)
 import { hasOpenModel } from "./page/open-models";
@@ -201,7 +202,8 @@ const delegateUi = mountDelegate({
 setDelegateUi(delegateUi);
 // (the Files | Agents switch at the right of the chat list's header, Agents pressed: Files opens the notebook page with
 //  its files, as the file panel's switch opens this page; William, Nov 12)
-{ const sw = modeSwitch("agents"), brand = document.querySelector<HTMLElement>("nav.side .brand"); sw.style.marginLeft = "auto"; if (brand) { brand.style.whiteSpace = "nowrap"; brand.append(sw); } const f = sw.querySelector<HTMLButtonElement>('[data-mode="files"]'); if (f) f.onclick = () => void toFiles(); }
+// (the next UI: no switch; the brand is Sagebrush, Home: page/home.ts)
+if (!uiNext()) { const sw = modeSwitch("agents"), brand = document.querySelector<HTMLElement>("nav.side .brand"); sw.style.marginLeft = "auto"; if (brand) { brand.style.whiteSpace = "nowrap"; brand.append(sw); } const f = sw.querySelector<HTMLButtonElement>('[data-mode="files"]'); if (f) f.onclick = () => void toFiles(); }
 // (Files…, at the foot of the chat list; and the switch's own Files, through the same way out)
 // (the sidebar's sections: each folds to its heading, kept in this browser; the Files section mounts the workspace's
 //  file browser once the workspace is open)
@@ -225,6 +227,8 @@ $("#new").onclick = async () => {
 };
 mountSideToggle();
 if (uiNext()) mountSideAccount();
+// (the next UI's Home, its New buttons, the chat's ✕ and "☰ Artifacts (n)", and the address following the place)
+mountHome();
 // (C2, William Dec 14: no example prompts with real agents (they were for the scripted stand-in): only the question)
 if (LINUX_PROTO) { document.querySelector("#empty .tries")?.remove(); const sub = document.querySelector("#empty > div"); if (sub) sub.textContent = "Ask anything."; }
 for (const b of document.querySelectorAll<HTMLButtonElement>("[data-try]")) {
@@ -336,6 +340,8 @@ answerAgentsLive(() => pairing?.state === "granted", {
   // (the Files tab's Agents section: the chat chosen there, or a new chat, opened here as that tab closes)
   openChat: (id) => {
     if (id === null) { newFromFiles(); return; }
+    // (the next UI: Home shown is left for it first)
+    if (fileMode) { void leaveFiles().then((ok) => { if (!ok) return; if (id !== state.current && state.threads.some((t) => t.id === id)) { state.current = id; setOpenArtifact(lastOpen(current())); save(); } renderAll(); }); return; }
     if (id !== state.current && state.threads.some((t) => t.id === id)) { state.current = id; setOpenArtifact(lastOpen(current())); save(); renderAll(); }
   },
 });
@@ -386,9 +392,12 @@ renderHeader();
     renderAll();
   }
   if (q.has("new")) newFromFiles();
-  if (want !== null || q.has("new")) history.replaceState(history.state, "", location.pathname);
+  // (the next UI: the address says the place from now on, page/home.ts)
+  if (!uiNext() && (want !== null || q.has("new"))) history.replaceState(history.state, "", location.pathname);
 }
 setOpenArtifact(lastOpen(current()));
+// (the next UI: Home where the address opens on it, and the address following the place from here on)
+startPlace();
 mountLayout();
 renderAll();
 scrollToEnd(true);

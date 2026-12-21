@@ -67,7 +67,8 @@ try {
   //  running when it looks gives a slower one)
   const fresh = async (width, { stored = null, query = "", speed = 20 } = {}) => {
     await size(width);
-    const url = `${origin}/agents/?speed=${speed}${query}`;
+    // (the chat, not Home, which the next UI opens on (page/home.ts): ?chat, the current chat)
+    const url = `${origin}/agents/?speed=${speed}&chat${query}`;
     await send("Page.navigate", { url });
     await until(`location.origin === ${JSON.stringify(origin)} && document.readyState === 'complete'`);
     await ev(`(() => { localStorage.clear(); ${stored == null ? "" : `localStorage.setItem(${JSON.stringify(KEY)}, ${JSON.stringify(stored)});`} })()`);
@@ -121,7 +122,7 @@ try {
   const rec = await ev(`(() => { const s = JSON.parse(localStorage.getItem(${JSON.stringify(STORE)}) ?? 'null'); const t = s?.threads.find((x) => x.id === s.current); return t?.artifacts.map((a) => ({ id: a.id, location: a.location, path: a.path, body: a.body })); })()`);
   ok("LF-record", rec?.length === 1 && rec[0].location === "cloud:mock-research" && rec[0].path === "/README.txt" && rec[0].body === "", "the chat keeps the tab (its place and path), not a copy of the file", rec);
   // (a reload: the tab and its text back)
-  await send("Page.navigate", { url: `${origin}/agents/?speed=20&cloud=mock` });
+  await send("Page.navigate", { url: `${origin}/agents/?speed=20&chat&cloud=mock` });
   await sleep(500);
   await until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb')`);
   await until(`/A mock Cloud volume/.test(document.querySelector('#artifacts')?.textContent ?? "")`, 30000);
@@ -191,7 +192,7 @@ try {
   await until(`/changed elsewhere/.test(document.querySelector('.pane-bar:not([hidden])')?.textContent ?? "")`, 5000);
   const typed = await ev(`document.querySelector('#artifacts textarea.lf-edit').value`);
   ok("LF-kept-guard", await ev(`(() => { const e = new Event("beforeunload", { cancelable: true }); dispatchEvent(e); return e.defaultPrevented; })()`), "leaving the page with text not written: asked first (beforeunload)");
-  await send("Page.navigate", { url: `${origin}/agents/?speed=20` });
+  await send("Page.navigate", { url: `${origin}/agents/?speed=20&chat` });
   await sleep(500);
   await until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb')`);
   await until(`/isn't connected here now/.test(document.querySelector('#artifacts')?.textContent ?? "")`, 10000);

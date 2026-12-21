@@ -8,6 +8,7 @@ import { renderAll, renderComposer, schedule } from "./render";
 import { speed } from "./send";
 import { LINUX_PROTO, STORE, agentCellsByPath, linuxClaude, linuxOf, pageAgent, pairing, setOpenArtifact, workspace } from "./state";
 import { uiNext } from "./ui-flag";
+import { fileMode } from "./home";
 import { chatStoreNow, openChatStore, type ChatStore } from "../../workspace/agent-chat/thread-store";
 
 // ---------------------------------------------------------------------------
@@ -81,7 +82,8 @@ export const session = new ChatSession({
     if (d.type === "artifact") {
       // (one replayed from the agent's log after a reconnect is recorded, but never moves the pane)
       // (shown: its tab back if the person had closed it, #1792, as renderArtifacts does for any artifact shown)
-      if (!replayed) setOpenArtifact((d as { id: string }).id);
+      // (the next UI: never while Home is shown, whose tab it would take: the chat shows it when it is shown again)
+      if (!replayed && !fileMode) setOpenArtifact((d as { id: string }).id);
       // (a notebook the agent wrote: which cells, as it wrote them, for the written-by label)
       const art = d as { kind?: string; path?: string };
       if (art.kind === "notebook" && art.path && workspace) {
