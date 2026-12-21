@@ -22,7 +22,7 @@ export type ModelEntry = {
   /** OpenRouter's web search for this model's turns (on unless the person turned it off) */
   web?: boolean;
   /** run (bash as the host's user) for this model: the person's explicit opt-in; absent or false, the model is strict
-   *  (its file tools in the working folder only, no run). @sagebrush's ruling for P8a: open models default to strict. */
+   *  (its file tools in the working folder only, no run): open models default to strict. */
   run?: boolean;
   /** the model's reasoning settings and the room a reply needs (from OpenRouter's catalogue, or given) */
   reasoning?: Record<string, unknown>; maxTokens?: number;
