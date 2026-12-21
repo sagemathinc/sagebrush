@@ -12,7 +12,8 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
 import { execFileSync } from "node:child_process";
-import { createHash, randomBytes } from "node:crypto";
+import { createHash } from "node:crypto";
+import { buildEntry } from "./test-harness.mjs";
 import { dispatch } from "../../miniflare-dispatch.mjs";
 import { migrations as shareMigrations } from "../share/migrations.mjs";
 
@@ -31,10 +32,16 @@ function ok(cond, what) {
     console.log("FAIL", what);
   }
 }
+// Repeat the same byte strings, split points and saved states on every run.
+let seed = 0x71e2ed;
+const random = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2 ** 32);
+function randomBytes(n) {
+  return createHash("shake256", { outputLength: n }).update(String(random())).digest();
+}
 const sha = (b) => createHash("sha256").update(b).digest("hex");
 // (a failing case ends the run, never hangs it, a review's #880 r6 note: each section is bounded, any exception is a
 // FAIL, and every test gate is cleared after it, so a gate left set can't hold the next one)
-const GATES = ["verify-stream", "verify-read-stall", "verify-get-stall", "verify-get-fail", "verify-read-fail"];
+const GATES = ["verify-read-stall", "verify-get-stall", "verify-get-fail", "verify-read-fail"];
 async function section(name, fn, ms = 60_000) {
   let timer;
   try {
@@ -43,6 +50,7 @@ async function section(name, fn, ms = 60_000) {
     ok(false, `${name}: ${e?.message ?? e}`);
   } finally {
     clearTimeout(timer);
+    for (const wait of waits) wait.open();
     for (const g of GATES) await gate(g, false).catch(() => {});
   }
 }
@@ -56,14 +64,14 @@ const arg = (name, d) => {
 {
   let bad = 0;
   for (let t = 0; t < 200; t++) {
-    const len = t < 130 ? t : Math.floor(Math.random() * 200_000);
+    const len = t < 130 ? t : Math.floor(random() * 200_000);
     const data = randomBytes(len);
     let h = new Sha256();
     for (let i = 0; i < len; ) {
-      const k = Math.min(len - i, 1 + Math.floor(Math.random() * 3000));
+      const k = Math.min(len - i, 1 + Math.floor(random() * 3000));
       h.update(data.subarray(i, i + k));
       i += k;
-      if (Math.random() < 0.3) h = Sha256.from(JSON.parse(JSON.stringify(h.save())));
+      if (random() < 0.3) h = Sha256.from(JSON.parse(JSON.stringify(h.save())));
     }
     if (h.hexDigest() !== sha(data) || h.length !== len) bad++;
   }
@@ -141,8 +149,99 @@ const Z = "a1a1a1a1-0006-4a1a-8a1a-a1a1a1a1a106"; // a plan with verify_bytes_pe
 const F2 = "a1a1a1a1-0007-4a1a-8a1a-a1a1a1a1a107"; // 128 MiB of verification a day (the debit floor)
 const C = "a1a1a1a1-0004-4a1a-8a1a-a1a1a1a1a104"; // storage exactly full after one registration (a reviewer's #880 finding)
 const SITE = "https://sagebrush.test";
-const script = execFileSync("bun", ["build", join(here, "test-entry.ts"), "--format", "esm", "--target", "browser", "--external", "cloudflare:workers"], { encoding: "utf8" });
-const base = { modules: true, script, compatibilityDate: "2026-10-01", d1Databases: ["SHARE_DB"], r2Buckets: ["SHARE_BUCKET"] };
+// Only the verification calls use virtual time. Leave the real storage alarm and
+// all other requests on the runtime clock. A service binding lets Node release
+// a particular request without resolving promises across Worker requests.
+// Verified holds are stored as absolute times for the real alarm.
+let now = Date.now();
+const script = buildEntry() + `
+import { AsyncLocalStorage } from "node:async_hooks";
+const verification = new AsyncLocalStorage();
+const wallTime = Date.now;
+const eventTime = async (env, name) => (await env.EVENT.fetch("https://test/" + name)).json();
+Date.now = () => verification.getStore()?.now ?? wallTime();
+export class TieredAccount extends SyncAccount {
+  async verifyBegin(a) {
+    const now = await eventTime(this.env, "time");
+    return verification.run({ now }, () => super.verifyBegin(a));
+  }
+  async verifyEnd(a) {
+    const now = await eventTime(this.env, "time");
+    return verification.run({ now }, () => super.verifyEnd(a));
+  }
+  watchRetirement(sha256) { this.watched = sha256; }
+  async alarm() {
+    const sha256 = this.watched;
+    if (!sha256) return super.alarm();
+    await this.env.EVENT.fetch("https://test/alarm");
+    await super.alarm();
+    if (!(await this.testFiles({ sha256 })).row) {
+      this.watched = null;
+      await this.env.EVENT.fetch("https://test/retired");
+    }
+  }
+}
+
+const step = verifyStep;
+verifyStep = (...args) => verification.run({}, () => step(...args));
+const runGate = gate;
+gate = async (env, name) => {
+  if (name !== "verify-stream") return runGate(env, name);
+  const clock = verification.getStore();
+  clock.now = await eventTime(env, "stream");
+  clock.streaming = true;
+};
+const getChunk = stalledGet;
+stalledGet = async (env, got) => {
+  if (!gateOn(env, "verify-get-stall")) return getChunk(env, got);
+  verification.getStore().now = await eventTime(env, "get");
+  return got;
+};
+
+// Arm the verification timer on the virtual clock. Run it with the stalled
+// read pending, in the request that owns the reader.
+function setTimeout(fn, ms, ...args) {
+  const clock = verification.getStore();
+  if (!clock?.streaming || clock.timer) return globalThis.setTimeout(fn, ms, ...args);
+  clock.timer = () => { clock.now += ms; fn(...args); };
+  clock.delay = ms;
+}
+const stalledBody = stalling;
+stalling = (body) => {
+  const clock = verification.getStore();
+  if (clock.delay !== 400) throw new Error("unexpected read deadline: " + clock.delay);
+  queueMicrotask(clock.timer);
+  return stalledBody(body);
+};
+`;
+// Each hold stops one arrival. A second arrival at the same point is counted
+// and can finish independently, including a competing verification.
+const waits = new Set();
+function hold(name) {
+  const reached = Promise.withResolvers(), release = Promise.withResolvers();
+  const wait = {
+    name, count: 0, reached: reached.promise, arrive: reached.resolve, released: release.promise,
+    open() {
+      waits.delete(wait);
+      release.resolve();
+    },
+  };
+  waits.add(wait);
+  return wait;
+}
+async function event(req) {
+  const name = new URL(req.url).pathname.slice(1);
+  for (const wait of waits) {
+    if (name !== wait.name) continue;
+    wait.count++;
+    if (wait.count > 1) continue;
+    wait.arrive();
+    await wait.released;
+    break;
+  }
+  return Response.json(now);
+}
+const base = { modules: true, script, compatibilityFlags: ["nodejs_als"], serviceBindings: { EVENT: event }, compatibilityDate: "2026-10-01", d1Databases: ["SHARE_DB"], r2Buckets: ["SHARE_BUCKET"] };
 const shareBindings = { SESSION_KEY: "session-key", SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token" };
 const limits = (verify) => ({ storage_bytes: 1 << 30, max_file_bytes: 200 * MiB, sync: { enabled: true, version_bytes: 1 << 20, read_bytes_per_day: 1 << 30, ...(verify !== undefined ? { verify_bytes_per_day: verify } : {}) } });
 // (C's storage: its two chunks and one manifest, exactly)
@@ -151,7 +250,7 @@ const capManifestBytes = (m) => Buffer.byteLength(canonical(m));
 // (each account's plan, from the test entry's plan seam: the test_plans table, written below and by setPlan; an account
 // with no row has no plan)
 const plans = new Map([[A, limits()], [B, limits(10 * MiB)], [R, limits()], [E, limits(-1)], [Z, limits(0)]]);
-const objects = { SYNC_ACCOUNT: { className: "SyncAccount", useSQLite: true }, SYNC_DOC: { className: "SyncDoc", useSQLite: true } };
+const objects = { SYNC_ACCOUNT: { className: "TieredAccount", useSQLite: true }, SYNC_DOC: { className: "SyncDoc", useSQLite: true } };
 const ratelimits = (id) => ({ SYNC_PREAUTH: { namespace_id: id, simple: { limit: 1_000_000, period: 60 } }, SYNC_INGRESS_IP: { namespace_id: "8" + id, simple: { limit: 1_000_000, period: 60 } }, SYNC_ACCOUNT_INGRESS: { namespace_id: "9" + id, simple: { limit: 1_000_000, period: 60 } } });
 const mf = new Miniflare(convertV4MiniflareOptions({
   workers: [
@@ -178,6 +277,17 @@ const get = (s, path, origin = SITE) => at(origin, path, { headers: { cookie: s,
 const gate = (name, on) => at(SITE, `/__test/gate?name=${name}&on=${on ? 1 : 0}`);
 const register = (s, m) => post(s, "/api/sync/v1/manifest", { manifest: m });
 const verify = (s, h) => post(s, `/api/sync/v1/manifest/${h}/verify`, {});
+// A missing or already verified row answers without streaming.
+async function holdStream(s, h, optional = false) {
+  const gate = hold("stream");
+  const response = verify(s, h);
+  const reached = await Promise.race([gate.reached.then(() => true), response.then(() => false)]);
+  if (!reached) {
+    const { status } = await response;
+    if (!optional || (status !== 404 && status !== 200)) throw new Error("verify answered before streaming: " + status);
+  }
+  return { response, open: gate.open };
+}
 const check = async (s, hashes) => (await post(s, "/api/sync/v1/blobs/check", { blobs: hashes.map((h) => (typeof h === "string" ? { address: h, ct_sha256: h, size: 1 } : h)) })).json();
 async function account(id) {
   const ns = await mf.getDurableObjectNamespace("SYNC_ACCOUNT", "on");
@@ -290,16 +400,11 @@ await section("register and verify a file", async () => {
   let op = await ws.create(f.sha256, f.bytes.length);
   ok(op.code === "missing", "an op naming a file still verifying is refused (missing): " + JSON.stringify(op));
   // verify, with a held stream and a racing call
-  await gate("verify-stream", true);
-  const held = verify(sa, f.sha256);
-  // (the held call is waited for at the gate by the verification slot it takes, not a fixed 200 ms, which a loaded
-  //  runner can outlast: then the racer would take the slot first, #4580)
-  let s0 = await acct.testFiles({});
-  for (const end = Date.now() + 15_000; s0.slot?.sha256 !== f.sha256 && Date.now() < end; s0 = await acct.testFiles({})) await new Promise((r) => setTimeout(r, 50));
+  const held = await holdStream(sa, f.sha256);
   const racer = await verify(sa, f.sha256);
   ok(racer.status === 429 && (await racer.json()).limit === "verify_at_once", "a second verify call while one runs: rate (one at a time per account)");
-  await gate("verify-stream", false);
-  const hr = await held;
+  held.open();
+  const hr = await held.response;
   b = await hr.json();
   ok(hr.status === 200 && b.state === "verified" && b.position === 2, "the verification streams both chunks and verifies: " + JSON.stringify(b));
   // (e2e PR 3a: a verified file is held as its address, ct = address and its size; only exactly that is present)
@@ -349,15 +454,11 @@ await section("a rekey mid-verification", async () => {
   ok(r.state === "verifying" && r.position === 8, "the first call streams 8 chunks (the per-call bound)");
   await acct.testFiles({ rekey: sha(chunks[0]) });
   const t0 = await acct.testFiles({ sha256: f.sha256 });
-  await gate("verify-stream", true);
-  const held = verify(sa, f.sha256);
-  // (the held call's verifyBegin, which restarts the row, runs before the gate: waited for by its new incarnation, not a
-  //  fixed 200 ms, which a loaded runner can outlast: a merge-group flake, Dec 6)
-  let t1 = await acct.testFiles({ sha256: f.sha256 });
-  for (const end = Date.now() + 15_000; t1.row?.vinc === t0.row.vinc && Date.now() < end; t1 = await acct.testFiles({ sha256: f.sha256 })) await new Promise((r) => setTimeout(r, 50));
+  const held = await holdStream(sa, f.sha256);
+  const t1 = await acct.testFiles({ sha256: f.sha256 });
   ok(t1.row.position === 0 && t1.row.vinc !== t0.row.vinc && t1.row.reg === t0.row.reg, "a rekeyed chunk restarts the verification: position 0, a new incarnation, the same registration");
-  await gate("verify-stream", false);
-  r = await (await held).json();
+  held.open();
+  r = await (await held.response).json();
   ok(r.state === "verifying" && r.position === 8, "and streams again from the start");
   r = (await verifyAll(sa, f.sha256)).pop();
   ok(r.state === "verified", "then verifies");
@@ -365,24 +466,18 @@ await section("a rekey mid-verification", async () => {
   const g = fileOf([randomBytes(5 * MiB), randomBytes(5 * MiB)]);
   for (const c of [g.bytes.subarray(0, 5 * MiB), g.bytes.subarray(5 * MiB)]) await put(sa, c);
   await register(sa, g.manifest);
-  await gate("verify-stream", true);
-  // (the stale call's lease must outlast the waits below, up to 15 s each, or it ends past its deadline, 503 busy, not
-  //  409: the test lease is 5 s by default, so this pair has 60 s, a review of #9375)
   const g0 = await acct.testFiles({ sha256: g.sha256, verifyMs: 60_000 });
-  const stale = verify(sa, g.sha256);
-  // (each call is waited for at the gate, not a fixed 200 ms, which a loaded runner can outlast: the stale call by the
-  //  verification slot its verifyBegin takes, the fresh one by the new incarnation its restart makes, #4580)
-  let g1 = await acct.testFiles({ sha256: g.sha256 });
-  for (const end = Date.now() + 15_000; (g1.slot?.sha256 !== g.sha256 || g1.slot.attempt === g0.slot?.attempt) && Date.now() < end; g1 = await acct.testFiles({ sha256: g.sha256 })) await new Promise((r) => setTimeout(r, 50));
-  ok(g1.slot?.sha256 === g.sha256 && g1.row.vinc === g0.row.vinc, "the stale call is held at the gate, its slot taken and the row's incarnation unchanged");
-  ok(g1.slot && g1.slot.until - Date.now() > 30_000, "and its lease outlasts the wait for the fresh call (" + (g1.slot && g1.slot.until - Date.now()) + " ms left)");
+  const stale = await holdStream(sa, g.sha256);
+  const g1 = await acct.testFiles({ sha256: g.sha256 });
+  ok(g1.slot?.sha256 === g.sha256 && g1.slot.attempt !== g0.slot?.attempt && g1.row.vinc === g0.row.vinc, "the stale call is held at the gate, its slot taken and the row's incarnation unchanged");
+  ok(g1.slot && g1.slot.until - now > 30_000, "and its lease outlasts the wait for the fresh call (" + (g1.slot && g1.slot.until - now) + " ms left)");
   await acct.testFiles({ rekey: g.manifest.chunks[1][0], endLease: true });
-  const fresh = verify(sa, g.sha256);
-  let g2 = await acct.testFiles({ sha256: g.sha256 });
-  for (const end = Date.now() + 15_000; g2.row?.vinc === g1.row.vinc && Date.now() < end; g2 = await acct.testFiles({ sha256: g.sha256 })) await new Promise((r) => setTimeout(r, 50));
+  const fresh = await holdStream(sa, g.sha256);
+  const g2 = await acct.testFiles({ sha256: g.sha256 });
   ok(g2.row.vinc !== g1.row.vinc && g2.slot?.sha256 === g.sha256, "the fresh call, past the rekey, restarts the row (a new incarnation) and is held at the gate");
-  await gate("verify-stream", false);
-  const [s1, s2] = await Promise.all([stale, fresh]);
+  stale.open();
+  fresh.open();
+  const [s1, s2] = await Promise.all([stale.response, fresh.response]);
   await acct.testFiles({ verifyMs: 0 });
   const b1 = await s1.json(), b2 = await s2.json();
   ok(s1.status === 409 && b1.error === "conflict", "a stale call (its incarnation replaced meanwhile) changes nothing: conflict");
@@ -392,11 +487,18 @@ await section("retirement at the end of the hold", async () => {
   // retirement at the end of the hold, and renewal
   const f = fileOf([c2, c1]);
   const before = (await acct.testFiles({})).refs;
+  // Keep the registration's real alarm at its entry until the references
+  // have been observed, even when it fires before register answers.
+  const alarm = hold("alarm"), retired = hold("retired");
+  await acct.watchRetirement(f.sha256);
   await acct.testFiles({ holdMs: 400 });
   ok((await register(sa, f.manifest)).status === 200, "a registration with a 400 ms hold");
+  await alarm.reached;
   let t = await acct.testFiles({ sha256: f.sha256 });
-  ok(t.refs[sha(c2)] === before[sha(c2)] + 1 && t.refs[sha(c1)] === before[sha(c1)] + 1, "it takes one reference to each chunk: " + JSON.stringify([before[sha(c1)], before[sha(c2)], t.refs[sha(c1)], t.refs[sha(c2)], t.row?.state]));
-  await new Promise((r) => setTimeout(r, 700));
+  ok(t.row?.state === "verifying" && t.refs[sha(c2)] === before[sha(c2)] + 1 && t.refs[sha(c1)] === before[sha(c1)] + 1, "it takes one reference to each chunk: " + JSON.stringify([before[sha(c1)], before[sha(c2)], t.refs[sha(c1)], t.refs[sha(c2)], t.row?.state]));
+  alarm.open();
+  await retired.reached;
+  retired.open();
   t = await acct.testFiles({ sha256: f.sha256 });
   ok(t.row === null, "unused past its hold: retired by the alarm, which the registration armed for its end");
   ok(t.refs[sha(c2)] === before[sha(c2)] && t.refs[sha(c1)] === before[sha(c1)], "its chunk references released, the live file's kept");
@@ -426,7 +528,7 @@ await section("the verify slot is owned by one attempt", async () => {
   await register(sa, f.manifest);
   await acct.testFiles({ verifyMs: 60, slotHoldMs: 1 });
   const b1 = await acct.verifyBegin({ account: A, sha256: f.sha256 });
-  await new Promise((r) => setTimeout(r, 120));
+  now += 62;
   await acct.testFiles({ verifyMs: 0, slotHoldMs: 0 });
   const b2 = await acct.verifyBegin({ account: A, sha256: f.sha256 });
   ok(b1.ok?.attempt && b2.ok?.attempt && b1.ok.attempt !== b2.ok.attempt, "after a slot's end, a new call takes the slot with its own attempt id");
@@ -438,25 +540,15 @@ await section("the verify slot is owned by one attempt", async () => {
   await acct.testFiles({ endLease: true });
   // the Worker stops at its slot's end: a stream held past it is not recorded
   await acct.testFiles({ verifyMs: 600 });
-  await gate("verify-stream", true);
-  const prior = (await acct.testFiles({ sha256: f.sha256 })).slot?.attempt ?? null;
-  const held = verify(sa, f.sha256);
-  // (released by the server's own state, not a fixed wait: once this call holds the slot and its end has passed. On a
-  // loaded machine a fixed 900 ms could end before the call took the slot, which then finished inside it: 200, run
-  // 47963710804)
-  // A call that takes its slot late is waited for to its slot's end; polling that ends without seeing that end fails
-  // the row below rather than releasing the gate early and passing on a 503 it never saw happen (#6217).
-  let witnessed = false;
-  for (let end = Date.now() + 20_000; Date.now() < end; await new Promise((r) => setTimeout(r, 50))) {
-    const slot = (await acct.testFiles({ sha256: f.sha256 })).slot;
-    if (!slot || slot.attempt === prior) continue;
-    if (Date.now() > slot.until + 50) { witnessed = true; break; }
-    end = Math.max(end, slot.until + 1_000);
-  }
-  await gate("verify-stream", false);
-  const hr = await held;
+  const prior = (await acct.testFiles({})).slot?.attempt;
+  const held = await holdStream(sa, f.sha256);
+  const { slot } = await acct.testFiles({});
+  ok(slot?.sha256 === f.sha256 && slot.attempt !== prior && slot.until === now + 600, "the held call took its own 600 ms slot");
+  now += 601;
+  held.open();
+  const hr = await held.response;
   t = await acct.testFiles({ sha256: f.sha256, verifyMs: 0 });
-  ok(witnessed && hr.status === 503 && t.row.position === 0, "a call held past its slot's end stops and records nothing (" + hr.status + (witnessed ? "" : "; polling ended before the slot's end was seen") + ")");
+  ok(now > slot.until && hr.status === 503 && t.row.position === 0 && t.slot === null, "a call held past its slot's end stops and records nothing (" + hr.status + ")");
   // a read already pending when the deadline comes is cancelled at it, before the slot ends (a reviewer's r2 note)
   const g2 = fileOf([randomBytes(5 * MiB), randomBytes(5 * MiB)]);
   for (const c of [g2.bytes.subarray(0, 5 * MiB), g2.bytes.subarray(5 * MiB)]) await put(sa, c);
@@ -464,13 +556,11 @@ await section("the verify slot is owned by one attempt", async () => {
   await acct.testFiles({ verifyMs: 600 });
   const before = (await (await at(SITE, "/__test/stall-cancels")).json()).n;
   await gate("verify-read-stall", true);
-  const t0 = Date.now();
   const stalled = await verify(sa, g2.sha256);
-  const took = Date.now() - t0;
   const cancels = (await (await at(SITE, "/__test/stall-cancels")).json()).n - before;
   const slotNow = (await acct.testFiles({ sha256: g2.sha256 })).slot;
   await gate("verify-read-stall", false);
-  ok(stalled.status === 503 && cancels === 1, `a read stalled across the deadline is cancelled at it (${stalled.status}, ${cancels} cancelled, ${took} ms)`);
+  ok(stalled.status === 503 && cancels === 1, `a read stalled across the deadline is cancelled at it (${stalled.status}, ${cancels} cancelled)`);
   ok(slotNow === null, "and, its read cancelled and nothing of it outstanding, it frees its own slot");
   await acct.testFiles({ endLease: true, verifyMs: 0 });
   ok((await verifyAll(sa, g2.sha256)).pop().state === "verified", "then the next call verifies it");
@@ -481,19 +571,18 @@ await section("the verify slot is owned by one attempt", async () => {
   await register(sa, g3.manifest);
   await acct.testFiles({ verifyMs: 600, endLease: true });
   await gate("verify-get-stall", true);
+  const pending = hold("get");
   let settled = false;
   const stalledGet = verify(sa, g3.sha256).then((r) => ((settled = true), r));
-  // (the server's own state, not a fixed wait: the first call holds the slot and its deadline has passed. On a loaded
-  // machine a fixed 1000 ms could end before the first call took the slot, and the second then took it itself)
-  let stalledSlot = null;
-  for (const end = Date.now() + 20_000; Date.now() < end; await new Promise((r) => setTimeout(r, 50))) {
-    const slot = (await acct.testFiles({ sha256: g3.sha256 })).slot;
-    if (slot && Date.now() > slot.until + 50) { stalledSlot = slot; break; }
-  }
-  ok(stalledSlot !== null, "the stalled call holds the slot past its deadline");
+  await Promise.race([pending.reached, stalledGet.then(() => { throw new Error("verify answered before the get"); })]);
+  now += 601;
+  const stalledSlot = (await acct.testFiles({})).slot;
+  ok(stalledSlot?.sha256 === g3.sha256 && stalledSlot.until < now && now < stalledSlot.hold, "the stalled call holds the slot past its deadline");
   const meanwhile = await verify(sa, g3.sha256);
   const mb = await meanwhile.json();
+  ok(pending.count === 1, "only the first call started an R2 get: " + pending.count);
   ok(!settled && meanwhile.status === 429 && mb.limit === "verify_at_once", "past its deadline, a call whose R2 get is still outstanding keeps the slot: another call gets rate, and starts no R2 work (" + meanwhile.status + ")");
+  pending.open();
   await gate("verify-get-stall", false);
   const sr = await stalledGet;
   const t3 = await acct.testFiles({ sha256: g3.sha256, verifyMs: 0 });
@@ -535,7 +624,7 @@ await section("verifyEnd records nothing unless it is the live, current step", a
   // L2: past its slot's end, a completion records nothing
   await acct.testFiles({ verifyMs: 80, slotHoldMs: 5000 });
   let b = (await acct.verifyBegin({ account: A, sha256: f.sha256 })).ok;
-  await new Promise((r) => setTimeout(r, 160));
+  now += 81;
   let e = await acct.verifyEnd(endArgs(b, f, parts));
   await acct.testFiles({ verifyMs: 0, slotHoldMs: 0 });
   ok(e.error?.code === "conflict", "L2: a completion past its slot's end is refused (conflict)");
@@ -565,7 +654,7 @@ await section("verifyEnd records nothing unless it is the live, current step", a
   const g = await fresh();
   await acct.testFiles({ verifyMs: 60, slotHoldMs: 1 });
   const b1 = (await acct.verifyBegin({ account: A, sha256: g.f.sha256 })).ok;
-  await new Promise((r) => setTimeout(r, 120));
+  now += 62;
   await acct.testFiles({ verifyMs: 0, slotHoldMs: 0 });
   const b2 = (await acct.verifyBegin({ account: A, sha256: g.f.sha256 })).ok;
   await acct.verifyRelease({ sha256: g.f.sha256, attempt: b1.attempt });
@@ -580,12 +669,12 @@ await section("verifyEnd records nothing unless it is the live, current step", a
   const b3 = (await acct.verifyBegin({ account: A, sha256: g.f.sha256 })).ok;
   let r = await acct.verifyBegin({ account: A, sha256: g.f.sha256 });
   const early = r.error?.detail?.retry_after;
-  ok(r.error?.detail?.limit === "verify_at_once" && early > 0 && early <= 300, "R13: before the running call's deadline, retry_after is that deadline (" + early + " ms)");
-  await new Promise((r) => setTimeout(r, 400));
+  ok(r.error?.detail?.limit === "verify_at_once" && early === 300, "R13: before the running call's deadline, retry_after is that deadline (" + early + " ms)");
+  now += 301;
   r = await acct.verifyBegin({ account: A, sha256: g.f.sha256 });
   const late = r.error?.detail?.retry_after;
-  const hold = b3.until + 5000 - Date.now();
-  ok(r.error?.detail?.limit === "verify_at_once" && late >= 900 && late <= 1000 && late <= hold, "R13: past it, while the slot is held, retry_after is a second, within the hold (" + late + " ms)");
+  const remaining = b3.until + 5000 - now;
+  ok(r.error?.detail?.limit === "verify_at_once" && late === 1000 && late <= remaining, "R13: past it, while the slot is held, retry_after is a second, within the hold (" + late + " ms)");
   await acct.testFiles({ verifyMs: 0, slotHoldMs: 0, endLease: true });
 });
 
@@ -656,12 +745,8 @@ await section("retirement: live rows are never retired, and a reference taken me
   const p2 = [randomBytes(5 * MiB), randomBytes(5 * MiB)];
   for (const c of p2) await put(sa, c);
   const g = fileOf(p2);
-  // (the seam is set first: whichever retirement selects the row, the registration's own alarm or the call below, an
-  // op takes its reference in between)
-  await acct.testFiles({ holdMs: 1, between: g.sha256 });
   await register(sa, g.manifest);
-  await new Promise((r) => setTimeout(r, 20));
-  t = await acct.testFiles({ sha256: g.sha256, retire: true, holdMs: 0, between: "" });
+  t = await acct.testFiles({ sha256: g.sha256, endHold: g.sha256, between: g.sha256, retire: true });
   ok(t.row !== null && t.row.refs === 1, "A18: a row that gains a reference between retirement's select and its transaction is kept");
   await acct.testFiles({ setRefs: { sha256: g.sha256, refs: 0 } });
 });
@@ -734,6 +819,7 @@ await section("the randomized state machine", async () => {
   // (a pool of chunks, uploaded once; files are made of them, in random orders)
   const pool = [randomBytes(8 * MiB), randomBytes(4 * MiB), randomBytes(MiB), randomBytes(2 * MiB + 3), randomBytes(MiB + 1)];
   for (const c of pool) await put(sr, c);
+  const hashes = pool.map(sha);
   const seeds = arg("--seeds", 12), steps = arg("--steps", 25), only = arg("--seed", -1);
   let viol = 0, ran = 0;
   /** the files made so far, across sequences (rows outlive a sequence): sha -> {manifest, truth: whether its chunks make that hash} */
@@ -763,25 +849,24 @@ await section("the randomized state machine", async () => {
         let m = f.manifest, truth = true;
         if (lie === 0) (m = { ...m, sha256: sha(randomBytes(8)) }), (truth = false);
         if (lie === 1 && n === 3 && parts[0] !== parts[1]) (m = { ...m, chunks: [m.chunks[1], m.chunks[0], m.chunks[2]] }), (truth = sha(Buffer.concat([parts[1], parts[0], parts[2]])) === m.sha256);
-        await ar.testFiles({ holdMs: rnd(3) === 0 ? 1 : 0 });
+        const expire = rnd(3) === 0;
         const r = await register(sr, m);
         // (a 200 means the row's manifest is this one: new, or the same one again)
-        if (r.status === 200) files.set(m.sha256, { m, truth });
+        if (r.status === 200) {
+          files.set(m.sha256, { m, truth });
+          if (expire) await ar.testFiles({ endHold: m.sha256, retire: true });
+        }
       } else if (kind <= 2) {
         await verify(sr, pick());
       } else if (kind === 3) {
         // a verify call held mid-stream while its row is retired and registered again
         const h = pick();
-        await gate("verify-stream", true);
-        const p = verify(sr, h);
-        await new Promise((r) => setTimeout(r, 50));
-        await ar.testFiles({ holdMs: 1 });
-        await new Promise((r) => setTimeout(r, 5));
-        await ar.testFiles({ retire: true, endLease: true });
-        await ar.testFiles({ holdMs: 0 });
+        const { row } = await ar.testFiles({ sha256: h });
+        const held = await holdStream(sr, h, row?.state !== "verifying");
+        await ar.testFiles({ endHold: h, retire: true, endLease: true });
         if (rnd(2)) await register(sr, files.get(h).m);
-        await gate("verify-stream", false);
-        await p;
+        held.open();
+        await held.response;
       } else if (kind === 4) {
         await ar.testFiles({ rekey: sha(pool[rnd(pool.length)]) });
       } else if (kind === 5) {
@@ -789,7 +874,6 @@ await section("the randomized state machine", async () => {
         const o = await ws.create(h, files.get(h).m.size);
         if (Number.isInteger(o?.seq)) accepted.push(h);
       } else {
-        await new Promise((r) => setTimeout(r, 3));
         await ar.testFiles({ retire: true });
       }
       // the invariants, after every step
@@ -811,7 +895,7 @@ await section("the randomized state machine", async () => {
       }
       // each chunk's references: one per row (in any state) that lists it, counted once per row
       const want = {};
-      for (const c of pool) want[sha(c)] = 0;
+      for (const h of hashes) want[h] = 0;
       for (const [h] of rows) for (const c of new Set(files.get(h).m.chunks.map((x) => x[0]))) want[c]++;
       for (const c of Object.keys(want)) if ((refs[c] ?? 0) !== want[c]) fail(`chunk ${c.slice(0, 8)}: refs ${refs[c]}, rows hold ${want[c]}`);
       if (viol) break;

@@ -762,20 +762,6 @@
   },
   {
     "suite": "web",
-    "name": "web/cloud/sync/test-tiered.mjs",
-    "issue": 14395,
-    "since": "2026-12-21",
-    "expires": "2026-12-28",
-    "evidence": [
-      47963710804,
-      47686263607,
-      47459692274,
-      47329201077,
-      47200194507
-    ]
-  },
-  {
-    "suite": "web",
     "name": "web/history/test-history-d11.mjs",
     "issue": 17140,
     "since": "2026-12-21",
