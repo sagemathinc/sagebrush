@@ -6193,11 +6193,15 @@ def bessel_I(n, x):
     if k is None or not isinstance(x, (int, _Fraction, float, RealNumberMP)):
         raise NotImplementedError("bessel_I needs an integer order and a real number")
     if x == 0 and not _inexact(x):
-        return _expr(int(k == 0))
+        from sage_all import Integer
+        return Integer(int(k == 0))
     value = _one("fun", "bessel_I", _expr(k)._s, _expr(x)._s)
     if _inexact(x):
         return value.n(x.prec() if isinstance(x, RealNumberMP) else 53)
     return value
+
+
+_OPERATORS["bessel_I"] = bessel_I
 
 
 def _legendre_poly(k, t):

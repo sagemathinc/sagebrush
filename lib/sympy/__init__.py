@@ -2251,23 +2251,37 @@ def _symbol(name):
     return Symbol(name, real=True) if name in _REAL_NAMES and name not in _PLAIN_NAMES else Symbol(name)
 
 
+# Keep undefined names outside both the engine's builtins (abs, sqrt, ...)
+# and the arithmetic operator names used by this module.
+_UNDEFINED = "sympy:"
+
+
 def Function(name, **options):
     """An undefined function of one symbolic argument."""
-    if (options or not isinstance(name, str) or not name.isidentifier()
-            or name in _E._functions or name in ("add", "mul", "pow")):
+    if options or not isinstance(name, str) or not name.isidentifier():
         raise _not_covered("Function(%r)" % (name,))
+    return _UndefinedFunction(name)
 
-    def apply(*args):
+
+class _UndefinedFunction:
+    def __init__(self, name):
+        self.__name__ = name
+
+    def __eq__(self, other):
+        return isinstance(other, _UndefinedFunction) and self.__name__ == other.__name__
+
+    def __hash__(self):
+        return hash(self.__name__)
+
+    def __call__(self, *args):
+        name = self.__name__
         if len(args) != 1:
             raise _not_covered("Function(%r) with multiple or no arguments" % name)
         x = args[0]
         e = x if isinstance(x, _E.Expression) else _engine(x)
         if e is None:
             raise _not_covered("Function(%r) with this argument" % name)
-        return _wrap(_E._one("fun", name, e._s))
-
-    apply.__name__ = name
-    return apply
+        return _wrap(_E._one("fun", _UNDEFINED + name, e._s))
 
 
 class Symbol(Expr):
@@ -2516,6 +2530,8 @@ def _sub(e, old, new):
         return _prod(args)
     if k == "pow":
         return args[0] ** args[1]
+    if k and k.startswith(_UNDEFINED) and e._s.startswith("F"):
+        return _E._one("fun", k, args[0]._s)
     raise _subs_refused("of %s in %s" % (_show(old), e))
 
 
@@ -3374,7 +3390,7 @@ def _gen_key(g):
         if b.is_symbol() and x.is_numeric():
             v = _num(x)
             return (1, str(b), v[0] / v[1] if isinstance(v, tuple) else float(v), 1)
-    if g._op()[0].startswith("fun:"):
+    if g._op()[0].startswith("fun:") and not g._s.startswith("D"):
         return (2, _opname(g), tuple(_factor_key(a) for a in g.operands()))
     return (3, str(g), 0.0, 0)
 
@@ -3616,6 +3632,19 @@ class _Printer(object):
         if op == "pow":
             return self.pow(e)
         if not self.latex and e._op()[0].startswith("fun:"):
+            if op.startswith(_UNDEFINED):
+                name = op[len(_UNDEFINED):]
+                arg, = e.operands()
+                x = self.expr(arg)
+                if e._s.startswith("D"):
+                    # D<bytes>:<name><order>,<indices>... has the same
+                    # operator name as a call, but records its order.
+                    order = int(e._s.partition(":")[2][len(op):].partition(",")[0])
+                    v = x if arg.is_symbol() else "_xi_1"
+                    spec = v if order == 1 else "(%s, %d)" % (v, order)
+                    d = "Derivative(%s(%s), %s)" % (name, v, spec)
+                    return d if arg.is_symbol() else "Subs(%s, %s, %s)" % (d, v, x)
+                return "%s(%s)" % (name, x)
             return "%s(%s)" % (op, ", ".join(self.expr(a) for a in e.operands()))
         raise _not_covered("printing of %s" % (e,))
 

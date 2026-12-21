@@ -444,6 +444,9 @@ class Vector(list):
             return _AmbientZZ(len(self))
         if R is sa.QQ:
             return VectorSpace_QQ(len(self))
+        from _sage_frac import _FractionField
+        if isinstance(R, _FractionField):
+            return _FractionFieldSpace(R, len(self))
         return _AmbientOther(R, len(self))
 
     def degree(self):
@@ -3782,6 +3785,33 @@ class _AmbientOther:
             Algebraic Field
         """
         return self._R
+
+
+class _FractionFieldSpace(_AmbientOther):
+    def __eq__(self, other):
+        return (isinstance(other, _FractionFieldSpace)
+                and self._n == other._n and self._R == other._R)
+
+    def __hash__(self):
+        return hash((self._R, self._n))
+
+    def __call__(self, entries=0):
+        _admit_plain_vector(self._n)
+        if isinstance(entries, int) and entries == 0:
+            v = Vector([self._R(0)] * self._n)
+        else:
+            try:
+                items = _bounded_list(entries, self._n)
+            except ValueError:
+                raise TypeError("entries must be a list of length %d" % self._n) from None
+            if len(items) != self._n:
+                raise TypeError("entries must be a list of length %d" % self._n)
+            v = Vector(self._R(t) for t in items)
+        v._ring = self._R
+        return v
+
+    def zero(self):
+        return self(0)
 
 
 def _poly_at(g, A):

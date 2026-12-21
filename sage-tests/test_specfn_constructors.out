@@ -12,6 +12,10 @@ bessel_I(1, 1)
 2.27958530233607
 1.5906368546373290633822544250
 0.25789430539089631636247965952321 1.56515910399249
+[(0, Integer Ring), (1, Integer Ring), (0, Integer Ring)]
+True
+-0.565159103992485 -0.565159103992485
+0.135747669767038 -0.565159103992485 -0.56515910399248502720769602761
 [1, x, 2*x^2 - 1, 4*x^3 - 3*x, 8*x^4 - 8*x^2 + 1]
 16*x^5 - 20*x^3 + 5*x
 [True, True, True, True, True, True]
@@ -21,6 +25,19 @@ bessel_I(1, 1)
 Vector space of dimension 3 over Fraction Field of Univariate Polynomial Ring in x over Integer Ring
 3 Fraction Field of Univariate Polynomial Ring in x over Integer Ring
 (0, [3/2/(x - 1), 1/2/(x + 1)])
+True True
+True True
+False False
+(1, 2) (0, 0) () ()
+(1/2, t) True True True
+TypeError entries must be a list of length 2
+TypeError entries must be a list of length 2
+abs(-1) False sqrt(4)
+sin(0) add(2) sqrt(4)
+True True False
+Derivative(u(n), n)
+-u(n) + Derivative(u(n), n)
+Derivative(u(n), (n, 2)) Derivative(sin(n), n) Subs(Derivative(u(_xi_1), _xi_1), _xi_1, n + 1)
 u(n)/2 - 3*u(n + 1)/2 + u(n + 2)
 u(3) 0
 u(n) - u(n + 2) + u(n + 10)

@@ -5697,7 +5697,12 @@ def _ev(s, R, prec):
                 raise NotImplementedError("bessel_I numerical evaluation needs mpmath") from None
             with mp.workprec(prec):
                 t = args[1]
-                v = mp.besseli(int(order), mp.mpf((t._m, t._e)))
+                # I_-n = I_n and I_n(-x) = (-1)^n I_n(x). Stay on the
+                # positive real axis where mpmath returns an mpf.
+                n = abs(int(order))
+                v = mp.besseli(n, mp.mpf((abs(t._m), t._e)))
+                if t._m < 0 and n % 2:
+                    v = -v
                 sign, m, e, _ = v._mpf_
                 return RealNumberMP(R, *_round_int(-m if sign else m, e, prec, R._rnd))
         # the remaining special functions: gamma and log_gamma of real arguments only

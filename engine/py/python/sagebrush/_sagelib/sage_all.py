@@ -454,7 +454,7 @@ def VectorSpace(base, n):
     from _sage_frac import _FractionField
     if isinstance(base, _FractionField):
         import _sage_matrix
-        return _sage_matrix._AmbientOther(base, _sage_matrix._vector_dim(n))
+        return _sage_matrix._FractionFieldSpace(base, _sage_matrix._vector_dim(n))
     raise NotImplementedError("VectorSpace over %r is not available in sagebrush yet" % (base,))
 
 
