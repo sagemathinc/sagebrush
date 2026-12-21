@@ -132,7 +132,7 @@ export function recreateQuestion(vid: string): string {
     "Make a new cloud drive from them? You'll choose a passphrase for it. If you don't, nothing here changes and nothing is synced.";
 }
 
-/** A volume gone from the server, made again from this device's copy (plans/cloud-drive-interfaces.md §6: recreate and
+/** A volume gone from the server, made again from this device's copy (recreate and
  *  push again, never "empty, so delete local"), only on the person's word: a new volume (its own passphrase), and the
  *  gone volume's folder renamed to the new one's before its first sync, so every file in it goes up to it (a new
  *  volume's first sync starts from its own folder: no base, nothing pulled over it). Null, and nothing changed, if the

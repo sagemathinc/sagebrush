@@ -1,6 +1,6 @@
 // ci: web-runner order=493 runner=bun
 // A Cloud volume as a Files location (web/cloud-volume/location.ts) over the mock source (mock-source.ts): what the
-// Files section reads, and C1's fault rows at this layer (plans/cloud-drive-interfaces.md §8): an offline volume, a
+// Files section reads, and the Cloud fault cases at this layer: an offline volume, a
 // locked one (never shown as empty), a damaged file, HEAD moving while a file or a folder is open, a credential running
 // out mid-read, a full device. No browser.
 //   bun web/cloud-volume/test-location.mjs

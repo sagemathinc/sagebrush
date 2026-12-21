@@ -1,5 +1,5 @@
 // `?cloud=mock` (DEV): the mock Cloud source (mock-source.ts) with a few volumes, so the Files section's Cloud nodes can
-// be seen and tried before the real source lands (C1, plans/cloud-drive-interfaces.md §5): one volume with files, a
+// be seen and tried before the real source lands: one volume with files, a
 // folder kept on this device, a file going up, a damaged file and something in Trash; one locked (no key here). Nothing
 // here touches the workspace or the network.
 import { mockCloud } from "./mock-source";

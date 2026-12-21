@@ -1,6 +1,6 @@
 // ci: web-runner order=495 runner=bun
 // A mounted cloud volume gone from the server (404/410: deleted elsewhere, or swept), in the page's lazy chunk
-// (web/workspace/cloud-boot.ts; plans/cloud-drive-interfaces.md §6: recreate and push again, never "empty, so delete
+// (web/workspace/cloud-boot.ts: recreate and push again, never "empty, so delete
 // local"): its sync stopped, every file kept, the person asked once; yes: a new volume (its own passphrase) and the
 // gone volume's folder renamed to the new one's before its first sync; no, or the passphrase cancelled: nothing
 // changed. No browser.
@@ -47,7 +47,7 @@ function fakeWs() {
 // (the mount: the first, the gone volume; "new", a new one, its files asked for as mountCloud does, once made)
 function fakeMount(o = {}) {
   const mounts = [];
-  // (as mountCloud: the host's onState follows the sync)
+  // (as mountCloud: the MountHost's onState follows the sync)
   const mount = async (param, host) => {
     mounts.push(param);
     const follow = (sync) => { if (host.onState) sync.onState(host.onState); return sync; };

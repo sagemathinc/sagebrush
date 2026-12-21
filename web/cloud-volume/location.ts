@@ -1,6 +1,6 @@
 // A Cloud volume as a FileLocation (web/workspace/locations.ts): the Files section's node for one volume, read through
-// the CloudSource (source.ts; plans/cloud-drive-interfaces.md §5, C1). In slice 1 Cloud takes no writes here: drops,
-// saves, removals and restores go through the host's plan/execute engine (C2), so this location is read-only
+// the CloudSource (source.ts). In slice 1 Cloud takes no writes here: drops,
+// saves, removals and restores go through the sync's plan/execute engine, so this location is read-only
 // (writable() is false and each write verb refuses). Registered only behind CLOUD_VOLUMES (registerCloudVolumes).
 import { registerLocation, type FileLocation, type LocationEntry, type LocationStatus, type WriteResult } from "../workspace/locations";
 import { CloudSourceError, CLOUD_ERROR_WORDS, type CloudEntry, type CloudSource, type CloudStatus } from "./source";
