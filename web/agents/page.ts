@@ -17,8 +17,6 @@
 // (first: the pairing code leaves the address bar before anything else runs)
 // (first: whether the next UI is on, before anything draws; page/ui-flag.ts)
 import { uiNext } from "./page/ui-flag";
-// (?cloud=: the word as data (the license fence, scripts/check-no-server-imports.mjs))
-import { CLOUD_KIND } from "../cloud-volume/location";
 import "../workspace/pair-link";
 import "../workspace/space-gate";
 import "../board/blocks";
@@ -73,6 +71,7 @@ import { copyText, fileLinks, md, renderAll, renderComposer, scrollToEnd, typese
 import { submit } from "./page/send";
 import { agentName, current, interrupt, isRunning, live, save, session, state, storeWaiting } from "./page/session";
 import { mountSideFiles, mountSideSplit, mountSideToggle, newFromFiles, toFiles } from "./page/side";
+import { bootCloudFromAddress } from "./page/location-file";
 import { mountSideAccount } from "./page/account";
 import { watchSidebarPress } from "./page/sidebar";
 import { LINUX_PROTO, STORE, draftOf, fullscreen, openArtifact, pairing, setChatHereSection, setConnectedHere, setConnectingTo, setDelegateTasks, setDelegateUi, setDictation, setDraftOf, setEditor, setFullscreen, setOpenArtifact, setPersonIn, setPlaceholderTo, setWaitingFor, setWorkspace, workspace } from "./page/state";
@@ -265,10 +264,7 @@ async function openWorkspace(again = false): Promise<boolean> {
     mountSideFiles();
     // (the next UI: ?cloud= loads the Cloud chunk as the notebook page does (?cloud=mock: the mock Cloud's volumes as
     //  Files locations), so the Files tree beside the chat shows them)
-    if (uiNext() && new URLSearchParams(location.search).has(CLOUD_KIND) && workspace) {
-      const ws = workspace;
-      import(/* @vite-ignore */ new URL("../sagebrush-cloud.js", import.meta.url).href).then((m) => m.bootCloud(ws, { search: location.search })).catch((e) => console.warn("cloud:", e));
-    }
+    if (uiNext() && workspace) bootCloudFromAddress(workspace);
     // (the in-browser agents: ready at once, nothing started until a chat's turn needs its agent (B2))
     if (LINUX_PROTO) void offerLinuxClaude().then(() => { renderComposer(); renderHeader(); });
   } catch (e) {
