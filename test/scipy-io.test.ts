@@ -97,8 +97,8 @@ record(lambda: np.array([(1,)], [("a", "i4")]))
 record(lambda: np.dtype([("a", "i4")], align=True))
 record(lambda: np.zeros(1, {"names": ["a"], "formats": ["i4"]}))
 record(lambda: np.zeros(1, "i4,f8"))
-record(lambda: np.rec.array([(1,)], names="a"))
-record(lambda: np.recarray(1, dtype=[("a", "i4")]))
+# (np.rec and np.recarray are names Sagebrush lacks: the facade's AttributeError, so feature probes still work)
+assert not hasattr(np, "rec") and getattr(np, "recarray", None) is None
 print("ok")
 `], { cwd: fixtures, encoding: "utf8" });
   assert.equal(out, "ok\n");

@@ -9845,8 +9845,6 @@ class poly1d:
 def __getattr__(name):
     # (numpy.polynomial and numpy.dtypes imported when first used: np.dtypes.Float64DType after only `import numpy`,
     # as NumPy 2.5.1's)
-    if name in ("rec", "recarray"):
-        raise NotImplementedError("NumPy record arrays require structured dtypes")
     if name == "polynomial":
         import numpy.polynomial
         return numpy.polynomial
