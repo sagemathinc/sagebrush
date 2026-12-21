@@ -5,11 +5,15 @@
 export type PairLink = { code: string; port: string };
 
 const PARAMS = ["pair", "port"];
+const HOST_ONLY = ["host", "key", "relay"];
 
 function take(): PairLink | null {
   if (typeof location === "undefined") return null;
   const q = new URLSearchParams(location.search);
   if (!q.has("pair")) return null;
+  // (a HOST's pairing fields in the query: not this page's agent link. hostlink/pair-url.ts refuses it and takes its
+  //  fields out of the address bar; nothing of it may reach the Connect dialog)
+  if (HOST_ONLY.some((f) => q.has(f))) return null;
   const link = { code: q.get("pair") ?? "", port: q.get("port") ?? "" };
   for (const p of PARAMS) q.delete(p);
   const search = q.toString();

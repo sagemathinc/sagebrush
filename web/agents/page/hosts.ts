@@ -47,8 +47,8 @@ function hostsList(d: HTMLDialogElement) {
       const h = list.find((x) => x.id === id) as HostRecord;
       b.disabled = true; b.textContent = "Forgetting…";
       const r = await forgetHost(h, { relays: RELAYS, token: hostLinkAuth.token });
-      toast(r.removedAtHost ? `Forgot ${h.name}: it no longer accepts this browser.` : `Forgot ${h.name} here. It couldn't be reached, so remove this browser on the host too.`, 4000);
       hostsList(d);
+      toast(r.removedAtHost ? `Forgot ${h.name}: it no longer accepts this browser.` : `Forgot ${h.name} here. It couldn't be reached, so remove this browser on the host too.`, 4000);
     };
   }
 }
@@ -72,11 +72,19 @@ function askToPair(p: Pairing) {
     <p class="sb-hosts-msg" role="status"></p>
     <div class="row"><button type="button" class="sb-no">Cancel</button> <button type="button" class="sb-yes primary">Pair</button></div>`;
   const msg = d.querySelector(".sb-hosts-msg") as HTMLElement;
-  (d.querySelector(".sb-no") as HTMLButtonElement).onclick = () => d.close();
+  const no = d.querySelector(".sb-no") as HTMLButtonElement;
+  no.onclick = () => d.close();
   const yes = d.querySelector(".sb-yes") as HTMLButtonElement;
+  // (while pairing, the dialog can't be dismissed: once the host has the code the pairing is under way, and Cancel
+  //  would only hide it)
+  let busy = false;
+  d.addEventListener("cancel", (e) => { if (busy) e.preventDefault(); });
   yes.onclick = async () => {
-    yes.disabled = true; yes.textContent = "Pairing…"; msg.textContent = "";
-    const r = await pairFromLink(p, { relays: RELAYS, token: hostLinkAuth.token, name: browserName() });
+    busy = true; yes.disabled = true; no.disabled = true; yes.textContent = "Pairing…"; msg.textContent = "";
+    let r: Awaited<ReturnType<typeof pairFromLink>>;
+    try { r = await pairFromLink(p, { relays: RELAYS, token: hostLinkAuth.token, name: browserName() }); }
+    catch (e) { r = { ok: false, message: String((e as Error)?.message ?? e).slice(0, 300) }; }
+    finally { busy = false; no.disabled = false; }
     if (r.ok === false) { msg.textContent = r.message; yes.disabled = false; yes.textContent = "Try again"; return; }
     d.close();
     toast(`Paired with ${r.record.name}. The host's log shows this browser as ${r.fingerprint}.`, 5000);
@@ -114,7 +122,17 @@ hooks.headerRender.push(() => {
 });
 
 // (the link this page was opened with, once the page is up)
+const show = (f: ReturnType<typeof readPairing>) => { if ("refused" in f) refused(f.refused); else if ("pairing" in f) askToPair(f.pairing); };
 if (typeof document !== "undefined" && !("none" in found)) {
-  const go = () => ("refused" in found ? refused(found.refused) : askToPair(found.pairing));
-  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", go, { once: true }); else queueMicrotask(go);
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", () => show(found), { once: true }); else queueMicrotask(() => show(found));
+}
+// (a pairing link opened in a tab already on this page changes only the fragment: no load, so it's read here, taken
+//  out of the address bar at once the same way, and asked about)
+if (typeof window !== "undefined") {
+  window.addEventListener("hashchange", () => {
+    const f = readPairing(location.href);
+    if ("none" in f) return;
+    try { history.replaceState(history.state, "", scrubbed(location.href)); } catch {}
+    show(f);
+  });
 }

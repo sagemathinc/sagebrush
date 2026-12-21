@@ -23,7 +23,11 @@ export type ConnectOptions = {
   WebSocketImpl?: typeof WebSocket;
   onNotify?: (method: string, params: unknown) => void;
   onClose?: (c: { code: number; reason: string }) => void;
+  /** how long the way in may take to open (the relay's sign-in, the socket and the handshake): then it fails, and the
+   *  next way is tried; a relay that takes the socket but never answers can't hold anything up */
+  handshakeMs?: number;
 };
+export const HANDSHAKE_MS = 10_000;
 export type HostClient = {
   call(method: string, params?: unknown, ms?: number): Promise<Reply>;
   close(code?: number, reason?: string): void;
@@ -51,7 +55,16 @@ export async function connectHost(a: HostAddress, o: ConnectOptions): Promise<{ 
   const noise = makeNoise(nobleCrypto);
   const hs = initiate(noise, { s, rs, hostId: a.host });
   const viaRelay = "relay" in a.way;
-  const token = viaRelay && o.token ? await o.token() : undefined;
+  const limit = o.handshakeMs ?? HANDSHAKE_MS;
+  // (the relay's sign-in: a failed or slow one fails this way in only, so the caller tries the next (loopback))
+  let token: string | undefined;
+  if (viaRelay && o.token) {
+    try {
+      token = await Promise.race([o.token(), new Promise<never>((_, no) => setTimeout(() => no(new Error("it took too long")), limit))]);
+    } catch (e) {
+      return { failed: { code: 4401, reason: `the relay's sign-in failed: ${String((e as Error)?.message ?? e).slice(0, 200)}` } };
+    }
+  }
   const WS = o.WebSocketImpl ?? WebSocket;
   const ws = new WS(socketUrl(a));
   ws.binaryType = "arraybuffer";
@@ -73,6 +86,9 @@ export async function connectHost(a: HostAddress, o: ConnectOptions): Promise<{ 
     try { o.onClose?.(ended); } catch {}
   };
   const kill = (code: number, reason: string) => { try { ws.close(code, reason); } catch {} end(code, reason); };
+  // (the handshake has `limit` to finish: a socket that opens but never answers fails, and the next way is tried)
+  const shake = setTimeout(() => { if (!ch) kill(4408, "the host didn't answer in time"); }, limit);
+  void up.then(() => clearTimeout(shake));
 
   // (the messages in, one at a time: message 2 needs one more WebCrypto step before the core may read it)
   let queue: Promise<void> = Promise.resolve();

@@ -9,3 +9,19 @@ export function pairingUrl(site: string, query: string): string {
   if (u.protocol !== "https:" && !(u.protocol === "http:" && (u.hostname === "127.0.0.1" || u.hostname === "localhost"))) throw new Error("a pairing link's site is https: (or http: on this computer)");
   return `${u.origin}/agents/#${query}`;
 }
+
+/** A relay's origin as a pairing link names it: the WebSocket origin the host's relay link uses (an http: or https:
+ *  spelling, which the link accepts, becomes ws: or wss:), so the page reads exactly what the host dials. */
+export function relayForLink(url: string): string {
+  const u = new URL(url.replace(/^http/, "ws"));
+  if (u.protocol !== "ws:" && u.protocol !== "wss:") throw new Error(`a relay is ws:, wss:, http: or https:, not ${u.protocol}`);
+  return u.origin;
+}
+
+/** The pairing's parameters (the fragment of pairingUrl): the one-time code, the host's id and Noise key, its ways in. */
+export function pairingQuery(p: { code: string; host: string; key: string; relay?: string; port?: number }): string {
+  const q = new URLSearchParams({ pair: p.code, host: p.host, key: p.key });
+  if (p.relay) q.set("relay", relayForLink(p.relay));
+  if (p.port) q.set("port", String(p.port));
+  return q.toString();
+}

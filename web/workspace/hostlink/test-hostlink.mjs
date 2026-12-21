@@ -7,7 +7,7 @@
 import { x25519 } from "@noble/curves/ed25519.js";
 import { join } from "node:path";
 import { tokenHash, TOKENS } from "../../../host/src/relay/admission.ts";
-import { pairingUrl } from "../../../host/src/link/pair-link.ts";
+import { pairingQuery, pairingUrl } from "../../../host/src/link/pair-link.ts";
 import { writeState } from "../../../host/src/state-file.ts";
 import { startTransport } from "../../../host/src/transport.ts";
 import { VerbTable } from "../../../host/src/verbs.ts";
@@ -60,6 +60,15 @@ const rejects = async (p) => { try { await p; return false; } catch { return tru
   ok(allowedRelay("wss://relay.example", ["wss://relay.example"]) && !allowedRelay("wss://relay.example.evil", ["wss://relay.example"]) && !allowedRelay("wss://other.example", ["wss://relay.example"]) && allowedRelay("ws://127.0.0.1:41970", []), "a relay is allowed only by exact origin (or on loopback)");
   let threw = false; try { pairingUrl("http://sagebrush.example", q); } catch { threw = true; }
   ok(threw, "the host makes links only for an https: site (or http: on loopback)");
+  // (every link the host can make, the page reads: each relay spelling the host's relay link accepts, either way in)
+  const base = { code: "ABCDEFGHIJKLMNOPQRSTUVWXYZ", host: "abcdefghijklmnopqrstuvwxyz", key: "A".repeat(43) };
+  const shapes = [
+    [{ relay: "wss://relay.example" }, "wss://relay.example"], [{ relay: "https://relay.example" }, "wss://relay.example"], [{ relay: "https://relay.example:8443/" }, "wss://relay.example:8443"],
+    [{ relay: "ws://127.0.0.1:41970" }, "ws://127.0.0.1:41970"], [{ relay: "http://127.0.0.1:41970" }, "ws://127.0.0.1:41970"], [{ relay: "http://localhost:41970/" }, "ws://localhost:41970"],
+    [{ relay: "https://relay.example", port: 41999 }, "wss://relay.example"], [{ port: 41999 }, undefined],
+  ];
+  const bad = shapes.filter(([w, want]) => { const r = readPairing(pairingUrl("https://sagebrush.example", pairingQuery({ ...base, ...w }))); return !r.pairing || r.pairing.relay !== want || r.pairing.port !== w.port || r.pairing.code !== base.code || (want && !allowedRelay(r.pairing.relay, ["wss://relay.example", "wss://relay.example:8443"])); });
+  ok(bad.length === 0, "C3: every link shape the host makes (relay as wss:/https:/ws:/http:, with or without a port) is one the page reads and allows", bad);
 }
 
 // ---- against the relay program and a host
@@ -114,9 +123,65 @@ const rec = hostRecords(storage)[0];
   const other = await openHost(rec, { ...opts, device: await deviceKey(memStore()) });
   ok("failed" in other, "another browser's key, without a code: refused", other);
 }
+// ---- the ways in, failing cleanly (Codex round 1)
+const within = (p, ms) => Promise.race([p, new Promise((r) => setTimeout(() => r("still pending"), ms))]);
+{
+  // (C3: a host given the relay's http: spelling makes a link this page reads and pairs with)
+  const H2 = startTransport({ stateDir: join(home, "state2"), verbs: new VerbTable(), host: { name: "box two" }, relay: { url: front.replace(/^ws/, "http"), token: HOST_TOKEN }, log: () => {} });
+  ok(await until(() => H2.link.up, 10_000), "C3: a second host registers with the relay's http: spelling");
+  const read = readPairing(pairingUrl("https://sagebrush.example", H2.pairing().query));
+  const r2 = read.pairing ? await pairFromLink(read.pairing, { ...opts, storage: memStorage() }) : read;
+  ok(r2.ok === true && r2.record.relay === front, "C3: …its link is read (relay as ws:) and pairing through it works", r2);
+  H2.stop();
+}
+{
+  // (C4: a connection that closes at hello isn't a client)
+  const closing = async () => ({ client: { call: async () => ({ closed: { code: 4410, reason: "the host is stopping" } }), close() {}, closed: Promise.resolve({ code: 4410, reason: "" }) } });
+  const o = await openHost(rec, { ...opts, connect: closing });
+  ok("failed" in o && /stopping/.test(o.failed), "C4: reconnect where the host closes at hello: a failure, never a closed client", o);
+}
+const dead = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: (req, srv) => (srv.upgrade(req) ? undefined : new Response("no", { status: 400 })), websocket: { message() {}, open() {} } });
+const deadRelay = `ws://127.0.0.1:${dead.port}`;
+{
+  // (C5: a relay that takes the socket but never answers: the handshake times out, and loopback is used)
+  const t0 = Date.now();
+  const o = await within(openHost({ ...rec, relay: deadRelay, port: H.loopbackPort }, { ...opts, handshakeMs: 400 }), 5000);
+  ok(o !== "still pending" && "client" in o && o.hello.result?.paired === "known" && Date.now() - t0 < 4000, "C5: reconnect past a relay that never answers the handshake: bounded, then loopback", o === "still pending" ? o : { ms: Date.now() - t0, failed: o.failed });
+  if (o !== "still pending" && "client" in o) o.client.close();
+}
+{
+  // (C6: a sign-in that fails fails the relay only: loopback still works, for reconnect and for pairing)
+  const offline = async () => { throw new Error("offline"); };
+  let o; try { o = await openHost({ ...rec, port: H.loopbackPort }, { ...opts, token: offline }); } catch (e) { o = { threw: e.message }; }
+  ok(o && "client" in o && o.hello.result?.paired === "known", "C6: reconnect with a failing sign-in: the relay is skipped, loopback used", o);
+  if (o && "client" in o) o.client.close();
+  const p = readPairing(pairingUrl("https://sagebrush.example", H.pairing().query)).pairing;
+  let r; try { r = await pairFromLink(p, { ...opts, token: offline, device: await deviceKey(memStore()), storage: memStorage() }); } catch (e) { r = { threw: e.message }; }
+  ok(r?.ok === true && r.record.port === H.loopbackPort, "C6: pairing with a failing sign-in: through loopback", r);
+}
+{
+  // (C8: a full localStorage: found before the host is asked; and a write that fails after hello undoes the pairing)
+  const devices = () => H.sessions.list().devices.length;
+  const full = { ...memStorage(), setItem: () => { throw new DOMException("quota", "QuotaExceededError"); } };
+  const n0 = devices();
+  const p = readPairing(pairingUrl("https://sagebrush.example", H.pairing().query)).pairing;
+  let r; try { r = await pairFromLink(p, { ...opts, device: await deviceKey(memStore()), storage: full }); } catch (e) { r = { threw: e.message }; }
+  ok(r?.ok === false && /full/.test(r.message) && devices() === n0, "C8: storage full: refused before pairing, with why, and the host has no new device", r);
+  const m = memStorage(); let writes = 0;
+  const flaky = { ...m, setItem: (k, v) => { if (++writes >= 2) throw new DOMException("quota", "QuotaExceededError"); m.setItem(k, v); } };
+  const p2 = readPairing(pairingUrl("https://sagebrush.example", H.pairing().query)).pairing;
+  let r2; try { r2 = await pairFromLink(p2, { ...opts, device: await deviceKey(memStore()), storage: flaky }); } catch (e) { r2 = { threw: e.message }; }
+  ok(r2?.ok === false && /undone/.test(r2.message) && await until(() => devices() === n0, 5000), "C8: storage failing after hello: the pairing is undone at the host, and the person is told", { r2, devices: devices(), n0 });
+}
+{
+  // (C5 for Forget: past a relay that never answers, the host still drops this browser)
+  const f = await within(forgetHost({ ...rec, relay: deadRelay, port: H.loopbackPort }, { ...opts, handshakeMs: 400 }), 5000);
+  ok(f !== "still pending" && f.removedAtHost, "C5: Forget past a relay that never answers: bounded, and the host drops the key over loopback", f);
+}
+dead.stop(true);
 {
   const f = await forgetHost(rec, opts);
-  ok(f.removedAtHost && hostRecords(storage).length === 0, "forgetting the host: the host drops this browser's key, and the record goes", f);
+  ok(hostRecords(storage).length === 0, "forgetting the host: the record goes (the host dropped this browser's key just before)", f);
   const back = await connectHost({ host: rec.id, key: rec.key, way: { relay: front } }, { ...opts });
   const h = "client" in back ? await hello(back.client) : null;
   ok(h?.error?.data?.reason === "removed", "…so the host refuses its key from then on", h);
