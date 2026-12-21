@@ -1,13 +1,14 @@
 // The verbs of memory (P6; memory/store.ts): what the person's clients do with the notes. Every call is from a paired
 // device of the person's (the transport checks that first), so these act as the person.
-//   memory.list {archived?}                     -> {notes}            (archived ones only when asked)
+//   memory.list {archived?, after?, max?}       -> {notes, more}      (by id; a page at most max notes and about
+//                                                                      4 MiB; archived ones only when asked)
 //   memory.write {kind, description, body?, scope?, replaces?, name?, triggers?, checks?, pr?, private?, pinned?}
 //                                               -> {note, warn?}      (a decision or profile the person writes is confirmed)
 //   memory.edit {id, description?, body?, triggers?, checks?, pr?, private?}
 //                                               -> {note, entry, warn?}  (in place, recorded in the change log)
 //   memory.change {id, pinned?, confirm?, archived?, approve?}  -> {note}
 //   memory.undo {entry}                         -> {entry}
-//   memory.changes {}                           -> {entries}          (the change log, newest last)
+//   memory.changes {max?}                       -> {entries, more}    (the newest entries, newest last; about 4 MiB)
 // Notification to every paired client: memory.note {note} (a note written or changed).
 import { ERR } from "../protocol.ts";
 import { ID_RE, type Memory } from "../memory/store.ts";
@@ -32,11 +33,35 @@ const only = (o: Record<string, unknown>, keys: string[], extra: string[] = []) 
   return Object.fromEntries(keys.filter((k) => o[k] !== undefined).map((k) => [k, o[k]]));
 };
 
+/** a page's JSON, at most (well under the channel's 16 MiB) */
+export const PAGE_BYTES = 4 * 1024 * 1024;
+const int0 = (o: Record<string, unknown>, k: string, def: number, max: number) => {
+  if (o[k] === undefined) return def;
+  const v = o[k];
+  if (typeof v !== "number" || !Number.isSafeInteger(v) || v < 1 || v > max) throw new VerbError(ERR.BAD_PARAMS, `${k}: an integer from 1 to ${max}`);
+  return v;
+};
+
 export function registerMemoryVerbs(t: VerbTable, mem: Memory) {
   t.register({
     name: "memory.list",
-    params: (raw) => ({ archived: bool(obj(raw), "archived") === true }),
-    handler: (p) => ({ notes: mem.all().filter((n) => p.archived || !n.archived) }),
+    params: (raw) => {
+      const o = obj(raw);
+      only(o, [], ["archived", "after", "max"]);
+      const after = o.after === undefined ? "" : idOf(o, "after");
+      return { archived: bool(o, "archived") === true, after, max: int0(o, "max", 500, 2000) };
+    },
+    handler: (p) => {
+      const all = mem.all().filter((n) => (p.archived || !n.archived) && n.id > p.after).sort((a, b) => (a.id < b.id ? -1 : 1));
+      const notes = [];
+      let bytes = 0;
+      for (const n of all) {
+        const k = JSON.stringify(n).length;
+        if (notes.length >= p.max || (notes.length && bytes + k > PAGE_BYTES)) break;
+        notes.push(n); bytes += k;
+      }
+      return { notes, more: notes.length < all.length };
+    },
   });
   t.register({
     name: "memory.write",
@@ -64,7 +89,16 @@ export function registerMemoryVerbs(t: VerbTable, mem: Memory) {
   });
   t.register({
     name: "memory.changes",
-    params: () => ({}),
-    handler: () => ({ entries: mem.changes() }),
+    params: (raw) => { const o = obj(raw); only(o, [], ["max"]); return { max: int0(o, "max", 100, 2000) }; },
+    handler: (p) => {
+      const all = mem.changes(), entries = [];
+      let bytes = 0;
+      for (let i = all.length - 1; i >= 0 && entries.length < p.max; i--) {
+        const k = JSON.stringify(all[i]).length;
+        if (entries.length && bytes + k > PAGE_BYTES) break;
+        entries.unshift(all[i]); bytes += k;
+      }
+      return { entries, more: entries.length < all.length };
+    },
   });
 }

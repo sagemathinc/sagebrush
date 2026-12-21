@@ -115,7 +115,7 @@ export function startHost(o: HostOptions) {
   // (memory (P6): notes as files under the host's folder; checks of a note's PR, run or file through the one checker, a
   //  file's path only under the agents' working folder, its real path too (a link out of it isn't followed))
   const work = realpathSync(o.work);
-  const checker = new Checker({ resolvePath: (p) => underWork(work, p), log });
+  const checker = new Checker({ resolvePath: (p) => underWork(work, p), inside: (real) => real === work || real.startsWith(work + sep), log });
   const memory = openMemory({ dir: join(o.dir, "memory"), host: o.name, checker, log });
   const scopes = memory.scopesFor();
   // (a Codex conversation's standing notes go with its next message whenever they change; Claude Code's are in its
@@ -125,7 +125,10 @@ export function startHost(o: HostOptions) {
     let pre = "";
     if (meta.agent === "codex") {
       const st = memory.standing(scopes), h = String(Bun.hash(st));
-      if ((standingSent.get(meta.id) ?? String(Bun.hash(""))) !== h) { standingSent.set(meta.id, h); if (st) pre = `[The person's standing notes from memory, as they are now (quoted, theirs):]${st}\n\n---\n`; }
+      if ((standingSent.get(meta.id) ?? String(Bun.hash(""))) !== h) {
+        standingSent.set(meta.id, h);
+        pre = st ? `[The person's standing notes from memory, as they are now (quoted, theirs):]${st}\n\n---\n` : "[The person's standing notes from memory: none now; the ones given before no longer stand.]\n\n---\n";
+      }
     }
     return pre + text + memory.forTurn(meta.id, text, scopes);
   };

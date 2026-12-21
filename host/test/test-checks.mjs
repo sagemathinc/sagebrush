@@ -4,8 +4,8 @@
 // the working folder (main.ts underWork).
 //   bun host/test/test-checks.mjs
 // ci: checks.1 order=58 runner=bun
-import { chmodSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { chmodSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { join, sep } from "node:path";
 import { Checker, CONCURRENT, argvOf, checkKey, commandOf, compare, quote, renderCheck, rollup, validateCheck, validateChecks } from "../src/checks/checks.ts";
 import { underWork } from "../src/main.ts";
 import { check, tempHome } from "./kit.mjs";
@@ -26,6 +26,7 @@ const views = () => calls().filter((c) => c.argv[0] !== "auth");
   ok(!v({ kind: "shell", command: "rm -rf /" }).ok && /never a command/.test(v({ kind: "shell" }).why), "any other kind is refused: a check is never a command");
   ok(!v({ kind: "gh-pr", repo: "-x/b", number: 1 }).ok && !v({ kind: "gh-pr", repo: "a/.b", number: 1 }).ok && !v({ kind: "gh-pr", repo: "a/b/c", number: 1 }).ok && !v({ kind: "gh-pr", repo: "a b/c", number: 1 }).ok, "a repo part starting with - or ., more than owner/name, or with a space: refused (never a flag or a path)");
   ok(!v({ kind: "gh-pr", repo: "a/b", number: 0 }).ok && !v({ kind: "gh-pr", repo: "a/b", number: 1.5 }).ok && !v({ kind: "gh-pr", repo: "a/b", number: "3" }).ok && !v({ kind: "gh-run", repo: "a/b", id: 2 ** 53 }).ok, "numbers: positive safe integers only (not 0, 1.5, \"3\", 2**53)");
+  ok(["/x\u2028y", "/x\u0085y", "/x`y", "/x\u001ey", "/x\u2029y"].every((p) => !v({ kind: "file-exists", path: p }).ok), "a path with a line or paragraph separator, NEL, a control character or a backtick: refused (it's shown in backticks)");
   ok(!v({ kind: "file-exists", path: "notes/x" }).ok && !v({ kind: "file-exists", path: "/a/../b" }).ok && !v({ kind: "file-exists", path: "/a\nb" }).ok && !v({ kind: "file-exists", path: "/" + "x".repeat(1024) }).ok, "a path: from the root, no .., no control characters, at most 1024");
   const e = v({ kind: "gh-pr", repo: "a/b", number: 3, expect: { head: "abc1234", state: "OPEN" }, extra: "dropped", command: "ls" });
   ok(e.ok && JSON.stringify(e.value) === JSON.stringify({ kind: "gh-pr", repo: "a/b", number: 3, expect: { head: "abc1234", state: "OPEN" } }), "a check is reduced to its known fields (anything else dropped)", e);
@@ -50,7 +51,8 @@ const views = () => calls().filter((c) => c.argv[0] !== "auth");
   mkdirSync(join(work, "notes"), { recursive: true });
   writeFileSync(join(work, "notes", "x.md"), "hi");
   let t = 1_000_000;
-  const C = new Checker({ resolvePath: (p) => underWork(work, p), gh: () => GH, now: () => t, cacheMs: 60_000, timeoutMs: 2000, maxBytes: 64 << 10 });
+  const inside = (real) => real === work || real.startsWith(work + sep);
+  const C = new Checker({ resolvePath: (p) => underWork(work, p), inside, gh: () => GH, now: () => t, cacheMs: 60_000, timeoutMs: 2000, maxBytes: 64 << 10 });
   const pr = { kind: "gh-pr", repo: "a/b", number: 5 };
   const r1 = await C.run(pr);
   ok(r1.status === "ok" && r1.fields.state === "OPEN" && r1.fields.head === "abcdef1234567890" && r1.fields.checks === "passing (2)" && r1.fields.title === "PR 5", "a PR's state, head, checks and title, from gh", r1);
@@ -72,6 +74,18 @@ const views = () => calls().filter((c) => c.argv[0] !== "auth");
   const runs = calls().slice(n0).filter((c) => c.argv[0] === "pr").map((c) => c.at).sort((x, y) => x - y);
   // (with CONCURRENT at once, the later half starts at least ~one sleep after the first)
   ok(runs.length === slow.length && runs[CONCURRENT] - runs[0] >= 300, `at most ${CONCURRENT} gh runs at once`, runs.map((x) => x - runs[0]));
+  // (a freed slot goes to the waiter, never to a caller that comes between: the count never passes CONCURRENT)
+  {
+    const L = new Checker({ resolvePath: () => null, inside: () => false, gh: () => GH });
+    for (let i = 0; i < CONCURRENT; i++) await L.slot();
+    const waiter = L.slot();
+    L.free();
+    const late = L.slot();
+    await waiter;
+    ok(L.load.active === CONCURRENT && L.load.waiting === 1, `a slot freed while one waits: handed to it; a caller in between waits (never more than ${CONCURRENT})`, L.load);
+    for (let i = 0; i < CONCURRENT; i++) L.free();
+    await late;
+  }
   const tOut = await C.run({ kind: "gh-pr", repo: "a/b", number: 99 });
   ok(tOut.status === "failed" && /no answer in 2 s/.test(tOut.error), "gh that doesn't answer: failed, after the time limit", tOut);
   const big = await C.run({ kind: "gh-pr", repo: "a/b", number: 98 });
@@ -93,6 +107,14 @@ const views = () => calls().filter((c) => c.argv[0] !== "auth");
   ok(f1.status === "ok" && f1.fields.exists === "yes" && f1.fields.type === "file" && f1.fields.size === "2", "a file under the working folder: exists, its type and size", f1);
   const f2 = await C.run({ kind: "file-exists", path: "/notes/none.md" });
   ok(f2.status === "ok" && f2.fields.exists === "no", "a file that isn't there: exists no");
+  symlinkSync(join(home, "nowhere"), join(work, "dangling"));
+  const d1 = await C.run({ kind: "file-exists", path: "/dangling" });
+  ok(d1.status === "ok" && d1.fields.exists === "no", "a link to nothing: exists no (its target isn't looked at)", d1);
+  rmSync(join(work, "dangling"));
+  symlinkSync("/etc/passwd", join(work, "dangling"));
+  t += 61_000;
+  const d2 = await C.run({ kind: "file-exists", path: "/dangling" });
+  ok(d2.status === "failed" && /not a path under/.test(d2.error), "the same link pointed out of the folder later: refused at the time it's checked (its real path is checked, not followed)", d2);
   symlinkSync("/etc", join(work, "out"));
   const f3 = await C.run({ kind: "file-exists", path: "/out/passwd" });
   ok(f3.status === "failed" && /not a path under/.test(f3.error), "a path through a link that leads out of the folder: refused, not followed", f3);
@@ -101,13 +123,17 @@ const views = () => calls().filter((c) => c.argv[0] !== "auth");
 
 // ================= gh missing or not signed in
 {
-  const t0 = new Checker({ resolvePath: () => null, gh: () => null });
+  const t0 = new Checker({ resolvePath: () => null, inside: () => false, gh: () => null });
   const r = await t0.run({ kind: "gh-pr", repo: "a/b", number: 1 });
   ok(r.status === "unavailable" && r.error === "no gh on this host" && /unavailable: no gh/.test(renderCheck({ kind: "gh-pr", repo: "a/b", number: 1 }, r)), "no gh: unavailable, said so", r);
   process.env.GH_STUB_AUTH = "1";
   const n0 = views().length;
-  const t1 = new Checker({ resolvePath: () => null, gh: () => GH });
+  const t1 = new Checker({ resolvePath: () => null, inside: () => false, gh: () => GH });
   const r2 = await t1.run({ kind: "gh-pr", repo: "a/b", number: 1 });
+  const auths0 = calls().filter((c) => c.argv[0] === "auth").length;
+  const t2 = new Checker({ resolvePath: () => null, inside: () => false, gh: () => GH });
+  await Promise.all(Array.from({ length: 20 }, (_, i) => t2.run({ kind: "gh-pr", repo: `a/b${i}`, number: 1 })));
+  ok(calls().filter((c) => c.argv[0] === "auth").length === auths0 + 1, "20 first checks at once: gh's sign-in asked once, shared");
   ok(r2.status === "unavailable" && /isn't signed in/.test(r2.error) && views().length === n0, "gh not signed in: unavailable, and no view run", r2);
   delete process.env.GH_STUB_AUTH;
   ok(commandOf({ kind: "file-exists", path: "/x" }) === "file-exists /x", "a file check's command, as shown");

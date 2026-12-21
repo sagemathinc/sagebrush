@@ -15,7 +15,7 @@
 // Not built: an "http-ok {url}" kind (a stored URL the host fetches reaches this machine's own services and the cloud's
 // metadata address; no allowlist of hosts is both safe and useful).
 import { execFile } from "node:child_process";
-import { statSync } from "node:fs";
+import { lstatSync, realpathSync } from "node:fs";
 
 export const CHECK_KINDS = ["gh-pr", "gh-run", "file-exists"] as const;
 export type CheckKind = (typeof CHECK_KINDS)[number];
@@ -69,7 +69,8 @@ export function validateCheck(x: unknown): Valid<Check> {
     return intOk(x.id, Number.MAX_SAFE_INTEGER) ? { ok: true, value: { kind: k, repo: x.repo, id: x.id, ...ex } } : { ok: false, why: "id is the run's id, a positive integer" };
   }
   const p = x.path;
-  if (typeof p !== "string" || !p.startsWith("/") || p.length > MAX_PATH || /[\u0000-\u001f\u007f]/.test(p) || p.split("/").includes("..")) return { ok: false, why: "path is a path under this host's folders, from their root (\"/notes/x.md\")" };
+  // (shown to agents inside backticks: no control, line or paragraph separators, NEL, or backtick)
+  if (typeof p !== "string" || !p.startsWith("/") || p.length > MAX_PATH || /[\p{Cc}\p{Zl}\p{Zp}\u0085`]/u.test(p) || p.split("/").includes("..")) return { ok: false, why: "path is a path under this host's folders, from their root (\"/notes/x.md\")" };
   return { ok: true, value: { kind: "file-exists", path: p, ...ex } };
 }
 
@@ -139,8 +140,10 @@ export function renderCheck(c: Check, r: CheckResult | undefined, indent = "  ")
 }
 
 export type CheckerOptions = {
-  /** a check's path to a real path under the host's folders, or null (outside them, or not a path it allows) */
+  /** a check's path to a path under the host's folders, or null (outside them, or not a path it allows) */
   resolvePath: (p: string) => string | null;
+  /** whether a real path (no links) is under the host's folders */
+  inside: (real: string) => boolean;
   /** where gh is (tests: a stand-in); default: gh on PATH, looked up at each use */
   gh?: () => string | null;
   /** gh's environment (default: this process's, with gh's prompts and colours off) */
@@ -159,6 +162,7 @@ export class Checker {
   private active = 0;
   private waiting: (() => void)[] = [];
   private auth: { gh: string; at: number; ok: boolean } | null = null;
+  private authing: Promise<void> | null = null;
   private timeout: number;
   private maxBuffer: number;
   private cacheMs: number;
@@ -214,14 +218,23 @@ export class Checker {
   private async gh(): Promise<{ ok: true; gh: string } | { ok: false; why: string }> {
     const g = this.o.gh ? this.o.gh() : Bun.which("gh", { PATH: process.env.PATH ?? "" });
     if (!g) return { ok: false, why: "no gh on this host" };
-    if (!this.auth || this.auth.gh !== g || this.now() - this.auth.at > 10 * 60_000) {
-      await this.slot();
-      try { this.auth = { gh: g, at: this.now(), ok: (await this.exec(g, ["auth", "status"])).code === 0 }; } finally { this.free(); }
+    // (one sign-in check at a time, shared by every check that asks meanwhile)
+    while (!this.auth || this.auth.gh !== g || this.now() - this.auth.at > 10 * 60_000) {
+      if (!this.authing) {
+        this.authing = (async () => {
+          await this.slot();
+          try { this.auth = { gh: g, at: this.now(), ok: (await this.exec(g, ["auth", "status"])).code === 0 }; } finally { this.free(); this.authing = null; }
+        })();
+      }
+      await this.authing;
     }
     return this.auth.ok ? { ok: true, gh: g } : { ok: false, why: "gh isn't signed in on this host" };
   }
-  private async slot() { if (this.active >= CONCURRENT) await new Promise<void>((r) => this.waiting.push(r)); this.active++; }
-  private free() { this.active--; this.waiting.shift()?.(); }
+  // (a freed slot is handed straight to the next waiter, so no new caller slips in between: never more than CONCURRENT)
+  private async slot() { if (this.active >= CONCURRENT) { await new Promise<void>((r) => this.waiting.push(r)); return; } this.active++; }
+  private free() { const w = this.waiting.shift(); if (w) w(); else this.active--; }
+  /** gh processes running or waiting now (tests) */
+  get load() { return { active: this.active, waiting: this.waiting.length }; }
 
   private async runOne(c: Check): Promise<CheckResult> {
     const base = { key: checkKey(c), command: commandOf(c), at: this.now() };
@@ -229,7 +242,12 @@ export class Checker {
       const abs = this.o.resolvePath(c.path);
       if (!abs) return { ...base, status: "failed", error: "not a path under this host's folders" };
       try {
-        const st = statSync(abs);
+        // (the path as it is now: its real path, still allowed, then not followed again (lstat); a link changed in
+        //  between is caught by asking once more afterwards)
+        const real = realpathSync(abs);
+        if (this.o.resolvePath(c.path) !== abs || !this.o.inside(real)) return { ...base, status: "failed", error: "not a path under this host's folders" };
+        const st = lstatSync(real);
+        if (realpathSync(abs) !== real) return { ...base, status: "failed", error: "the path changed while it was checked" };
         return { ...base, status: "ok", fields: { exists: "yes", type: st.isDirectory() ? "folder" : "file", size: String(st.size), modified: utc(st.mtimeMs) } };
       } catch (e: any) {
         return e?.code === "ENOENT" || e?.code === "ENOTDIR" ? { ...base, status: "ok", fields: { exists: "no" } } : { ...base, status: "failed", error: String(e?.code ?? e?.message ?? e) };

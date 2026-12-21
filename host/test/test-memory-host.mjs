@@ -44,7 +44,11 @@ try {
   ok(dw.result?.note?.provenance === "confirmed" && await until(() => client.notes.some((n) => n.method === "memory.note" && n.params.note.id === dw.result.note.id)), "memory.write from a paired device: the person's word (confirmed), and every client is told", dw);
   ok((await client.call("memory.write", { kind: "fact", description: "y", source: { conversation: c1 } })).error?.code === -32602, "a field the verb doesn't take: refused, never passed on");
   const list = await client.call("memory.list", {});
-  ok(list.result?.notes?.length === 2, "memory.list: the notes", list.result?.notes?.length);
+  ok(list.result?.notes?.length === 2 && list.result.more === false, "memory.list: the notes", list.result?.notes?.length);
+  const pg = await client.call("memory.list", { max: 1 });
+  const pg2 = await client.call("memory.list", { max: 1, after: pg.result.notes[0].id });
+  ok(pg.result.more === true && pg2.result.notes.length === 1 && pg2.result.notes[0].id !== pg.result.notes[0].id && pg2.result.more === false, "memory.list in pages (after, max)");
+  ok((await client.call("memory.list", { max: 0 })).error?.code === -32602 && (await client.call("memory.list", { after: "x" })).error?.code === -32602, "memory.list: max and after checked");
   const ed = await client.call("memory.edit", { id, body: "run warm.sh, then wait a minute" });
   ok(ed.result?.note?.version === 2 && (await client.call("memory.changes", {})).result.entries.length === 1, "memory.edit: in place, in the change log");
   ok((await client.call("memory.undo", { entry: ed.result.entry.id })).result?.entry && H.memory.get(id).body === "run warm.sh first", "memory.undo: exactly as it was");
@@ -76,6 +80,13 @@ try {
   await until(() => client.notes.filter((n) => n.method === "chat.event" && n.params.event.params.conversation === cx && n.params.event.params.event?.type === "turn_finished").length >= 2, 15_000);
   await client.call("chat.send", { conversation: cx, id: "x3", text: "and now" });
   ok(await until(() => codexReplies().length >= 3, 15_000) && codexReplies()[2].includes("Merge only with green CI"), "…and again once they change", codexReplies()[2]?.slice(0, 200));
+  // (every standing note archived: Codex is told none stand now)
+  await until(() => client.notes.filter((n) => n.method === "chat.event" && n.params.event.params.conversation === cx && n.params.event.params.event?.type === "turn_finished").length >= 3, 15_000);
+  for (const n of H.memory.all().filter((n) => n.kind === "decision" && !n.archived)) await client.call("memory.change", { id: n.id, archived: true });
+  await client.call("chat.send", { conversation: cx, id: "x4", text: "anything standing?" });
+  ok(await until(() => codexReplies().length >= 4, 15_000) && /none now; the ones given before no longer stand/.test(codexReplies()[3]), "…and told when none stand any more", codexReplies()[3]?.slice(0, 200));
+  const ch = await client.call("memory.changes", { max: 1 });
+  ok(ch.result?.entries?.length === 1 && ch.result.more === true, "memory.changes: the newest entries, with more when there are", ch.result);
   // (a conversation removed: what it was shown is forgotten)
   ok((await client.call("chat.remove", { conversation: c2 })).result?.removed === true, "a conversation removed (its memory state forgotten)");
 } finally {
