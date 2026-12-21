@@ -660,17 +660,6 @@
   },
   {
     "suite": "web",
-    "name": "web/agents/pilot/chat/test-chat.mjs",
-    "issue": 14394,
-    "since": "2026-12-13",
-    "expires": "2026-12-20",
-    "evidence": [
-      49021416725,
-      46947833964
-    ]
-  },
-  {
-    "suite": "web",
     "name": "web/agents/pilot/test-pilot.mjs",
     "issue": 14394,
     "since": "2026-12-13",
