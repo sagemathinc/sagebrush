@@ -14,11 +14,12 @@ import { hooks } from "./hooks";
 import { renderHeader } from "./header";
 import { renderAll } from "./render";
 import { current, interrupt, isRunning, save, state } from "./session";
-import { setPageAgent } from "./state";
+import { openArtifact, setPageAgent } from "./state";
 import { uiNext } from "./ui-flag";
 import { openLocationFile } from "./location-file";
 import { personName } from "./account";
-import type { FileLocation, LocationEntry } from "../../workspace/locations";
+import { locations, type FileLocation, type LocationEntry } from "../../workspace/locations";
+import { addressOf } from "../../workspace/address";
 
 type Chunk = typeof import("../om/chunk");
 const thread = (id: string) => state.threads.find((t) => t.id === id) as OMThread | undefined;
@@ -40,11 +41,26 @@ const fileDeps = {
 };
 /** Whether a chat is answered by an open model in this browser (the next UI only): its composer takes any file. */
 export const hasOpenModel = (chat: string) => uiNext() && !!modelOf(chat);
+/** The files open beside a chat (its tabs of files: this browser's, or another location's), by address, the one shown
+ *  marked when the chat is the one shown: its open model's context note (om/context-note.ts). */
+function openFiles(chat: string): { address: string; shown?: boolean }[] {
+  const t = thread(chat);
+  if (!t) return [];
+  const locs = locations(), shownHere = current().id === chat;
+  const out: { address: string; shown?: boolean }[] = [];
+  for (const a of t.artifacts ?? []) {
+    if (!a.path) continue;
+    const loc = locs.find((l) => l.id === (a.location ?? "browser"));
+    const address = loc ? addressOf(loc, a.path) : null;
+    if (address) out.push({ address, ...(shownHere && openArtifact === a.id ? { shown: true } : {}) });
+  }
+  return out;
+}
 let chunk: Promise<{ c: Chunk; om: ReturnType<Chunk["openModels"]> }> | null = null;
 /** The chunk, fetched once (a failed fetch tried again next time). */
 function load() {
   chunk ??= (import(new URL("./open-models.js", import.meta.url).href) as Promise<Chunk>).then(
-    (c) => ({ c, om: c.openModels({ thread, save: () => save(), files: fileDeps }) }),
+    (c) => ({ c, om: c.openModels({ thread, save: () => save(), files: fileDeps, context: openFiles }) }),
     (e) => { chunk = null; throw e; },
   );
   return chunk;

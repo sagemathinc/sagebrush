@@ -3,8 +3,11 @@
 // a stand-in for OpenRouter on this computer that calls the tools: a read by address (its row in the turn, the file's
 // text back to the model); an edit with a stale revision refused, the file unchanged; a notebook written as Markdown
 // (made the notebook's JSON in this browser) and checked; a file attached through the composer's + saved under its own
-// name in the chat's folder, its address in the draft; a file the agent opens shown beside the chat. The classic UI
-// offers no file to an open model (it has none).
+// name in the chat's folder, its address in the draft; a file the agent opens shown beside the chat. N2: the message
+// ends with a note of the files open beside the chat; notebook_check runs the code cells (this browser's Python); a
+// "draw a spiral" turn runs real Python (numpy, matplotlib) in the chat's working folder, browser:/Agents/<chat>/, the
+// picture it saved kept there (a PNG), its row "Ran Python" with its code. The classic UI offers no file to an open
+// model (it has none).
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/om/test-om-files-page.mjs
 import { spawn } from "node:child_process";
 import { createServer } from "node:http";
@@ -28,6 +31,7 @@ const ok = (id, cond, msg, detail) => {
 const CORS = { "access-control-allow-origin": "*", "access-control-allow-headers": "authorization, content-type, http-referer, x-title, x-stainless-arch, x-stainless-lang, x-stainless-os, x-stainless-package-version, x-stainless-retry-count, x-stainless-runtime, x-stainless-runtime-version, x-stainless-timeout", "access-control-allow-methods": "GET, POST, OPTIONS" };
 const CATALOGUE = { data: [{ id: "tiny/agent-1b", name: "Tiny: Agent 1B", context_length: 32768, pricing: { prompt: "0.00000002", completion: "0.00000004" }, supported_parameters: ["tools", "stop"], is_open_weight: true, created: 1766000000 }] };
 const NB_TEXT = "# Spiral\n\nThe curve $r = \\theta$.\n\n```{code-cell} python\nx = 1\n```\n";
+const SPIRAL = 'import numpy as np\nimport matplotlib.pyplot as plt\nt = np.linspace(0, 6 * np.pi, 300)\nplt.plot(t * np.cos(t), t * np.sin(t))\nplt.axis("equal")\nplt.savefig("spiral.png")\nprint("points", len(t))';
 const SCRIPTS = {
   READIT: [{ read: { path: "browser:/notes.md" } }],
   EDITSTALE: [{ edit: { path: "browser:/notes.md", old_string: "alpha", new_string: "OMEGA", expected_revision: "sha256:0000000000000000" } }],
@@ -38,7 +42,10 @@ const SCRIPTS = {
   READNB: [{ read: { path: "@UPLOADNB@" } }],
   OPENNB: [{ open: { path: "browser:/spiral.ipynb" } }],
   OPENLATE: [{ open: { path: "browser:/other.md" } }],
+  SPIRAL: [{ run_python: { code: SPIRAL } }, { read: { path: "@FOLDER@spiral.png" } }],
+  NBFAIL: [{ write: { path: "browser:/bad.ipynb", content: "```{code-cell} python\n1/0\n```\n" } }, { notebook_check: { path: "browser:/bad.ipynb" } }],
 };
+const asked = [];
 const results = [];
 const chunk = (delta, finish = null, extra = {}) => `data: ${JSON.stringify({ id: "sb", object: "chat.completion.chunk", model: "stand-in", choices: [{ index: 0, delta, finish_reason: finish }], ...extra })}\n\n`;
 let upload = "", uploadNb = "";
@@ -58,13 +65,16 @@ const stub = createServer((req, res) => {
     const tools = msgs.slice(lastUser + 1).filter((m) => m.role === "tool");
     for (const t of tools.slice(-1)) results.push(typeof t.content === "string" ? t.content : (t.content ?? []).map((c) => c.text ?? "").join(""));
     const key = Object.keys(SCRIPTS).find((k) => userText.includes(k));
+    if (!tools.length) asked.push({ text: userText, system: String(msgs.find((m) => m.role === "system")?.content ?? "") });
+    // (@FOLDER@: the chat's working folder, as the identity line names it)
+    const folder = /Your working folder is (browser:\/Agents\/[^\n]*?\/):/.exec(asked.at(-1)?.system ?? "")?.[1] ?? "";
     const script = key ? SCRIPTS[key] : [];
     res.writeHead(200, { ...CORS, "content-type": "text/event-stream" });
     if (tools.length < script.length) {
       const [name, args] = Object.entries(script[tools.length])[0];
       // (@REV@: the revision the last tool's answer gave, as a model reads it back)
       const rev = /revision (sha256:[0-9a-f]+)/.exec(results.at(-1) ?? "")?.[1] ?? "";
-      const a = JSON.parse(JSON.stringify(args).replace("@UPLOAD@", upload).replace("@UPLOADNB@", uploadNb).replace("@REV@", rev));
+      const a = JSON.parse(JSON.stringify(args).replace("@UPLOAD@", upload).replace("@UPLOADNB@", uploadNb).replace("@REV@", rev).replace("@FOLDER@", folder));
       res.write(chunk({ role: "assistant", content: null, tool_calls: [{ index: 0, id: `call${tools.length}`, type: "function", function: { name, arguments: JSON.stringify(a) } }] }));
       res.write(chunk({}, "tool_calls", { usage: { prompt_tokens: 40, completion_tokens: 5 } }));
     } else {
@@ -117,7 +127,7 @@ try {
     await until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb')`);
     await sleep(500);
   };
-  const say = async (text, wait) => {
+  const say = async (text, wait, ms = 30000) => {
     if (!(await ev(`!!document.querySelector('#editor textarea')`))) {
       const [x, y] = await ev(`(() => { const r = document.querySelector('#editor .mb-block').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
       for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
@@ -126,7 +136,7 @@ try {
     await ev(`document.querySelector('#editor textarea').focus()`);
     await send("Input.insertText", { text });
     for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", modifiers: 8, windowsVirtualKeyCode: 13 });
-    if (wait) await until(wait, 30000);
+    if (wait) await until(wait, ms);
     await sleep(500);
   };
   const logText = () => ev(`document.getElementById('log').innerText`);
@@ -157,12 +167,14 @@ try {
   ok("F-edit-refused", /changed since you read it/.test(results.at(-1) ?? "") && (await fileText("/notes.md")) === "alpha\nbeta\n", "an edit on a revision that isn't the file's: refused, nothing written", { r: results.at(-1), now: await fileText("/notes.md") });
 
   // ---- a notebook written as Markdown, made the notebook's JSON in this browser, then checked
-  await say("a NOTEBOOK please", `/done NOTEBOOK after 2 tool calls/.test(document.getElementById('log').innerText) && document.querySelector('#stop').hidden`);
+  await say("a NOTEBOOK please", `/done NOTEBOOK after 2 tool calls/.test(document.getElementById('log').innerText) && document.querySelector('#stop').hidden`, 180000);
   const nb = await fileText("/spiral.ipynb");
   // (this browser keeps a notebook as the page's own document: cells of { type, code })
   let cells = null; try { cells = JSON.parse(nb).cells; } catch {}
   ok("F-nb-json", Array.isArray(cells) && cells.length === 2 && cells[0].type === "markdown" && /\$r = \\theta\$/.test(cells[0].code) && !cells[1].type && cells[1].code === "x = 1", "a notebook written as Markdown is a notebook document in this browser (as the notebook page keeps one)", nb?.slice(0, 300));
-  ok("F-nb-check", /2 cells \(1 Markdown, 1 code/.test(results.at(-1) ?? "") && /no problems found/.test(results.at(-1) ?? ""), "notebook_check reports its cells", results.at(-1));
+  ok("F-nb-check", /2 cells \(1 Markdown, 1 code; code cells run on a copy: none failed\)/.test(results.at(-1) ?? "") && /no problems found/.test(results.at(-1) ?? ""), "notebook_check reports its cells, its code run on a copy in this browser's Python", results.at(-1));
+  await say("an NBFAIL please", `/done NBFAIL after 2 tool calls/.test(document.getElementById('log').innerText) && document.querySelector('#stop').hidden`, 180000);
+  ok("F-nb-check-fail", /code cells run on a copy: 1 failed/.test(results.at(-1) ?? "") && /code cell 1: ZeroDivisionError/.test(results.at(-1) ?? ""), "a notebook whose code fails: notebook_check says which cell, and its error", results.at(-1));
 
   // ---- S6: the agent edits the notebook: its TimeTravel keeps the state before (x = 1) and the result (x = 2), each
   // attributed to the chat's model, in this browser, for the person (here signed out: "you")
@@ -174,6 +186,17 @@ try {
   // ---- open: shown beside the chat
   await say("OPENIT", `/done OPENIT/.test(document.getElementById('log').innerText) && document.querySelector('#stop').hidden`);
   ok("F-open", await ev(`[...document.querySelectorAll('#artifacts *')].some((e) => /notes\\.md/.test(e.textContent ?? ''))`), "a file the agent opens is shown beside the chat");
+  ok("F-note-none", /\n\n\[Sagebrush: no file open beside this chat\.\]$/.test(asked.find((x) => /READIT/.test(x.text))?.text ?? ""), "the message ends with the context note: no file open yet", asked.find((x) => /READIT/.test(x.text))?.text);
+  // (the next message: notes.md is open beside the chat, and shown)
+  await say("SPIRAL time", `/done SPIRAL after 2 tool calls/.test(document.getElementById('log').innerText) && document.querySelector('#stop').hidden`, 180000);
+  const spiralAsk = asked.find((x) => /SPIRAL/.test(x.text))?.text ?? "";
+  ok("F-note-open", /\[Sagebrush: what the person is looking at[\s\S]*- shown \(you're looking at this\): browser:\/notes\.md \(Markdown\)\]$/.test(spiralAsk), "…then the file open beside the chat, shown, by its address", spiralAsk.slice(-300));
+  const py = results.at(-2) ?? "", folder = /\[saved: (browser:\/Agents\/[^\]]+)\/spiral\.png\]/.exec(py)?.[1] ?? "";
+  const png = folder ? await ev(`${REG}.read(${JSON.stringify(folder.slice("browser:".length) + "/spiral.png")}).then((r) => [...r.bytes.slice(0, 8)], () => null)`) : null;
+  ok("F-spiral", /points 300/.test(py) && /^browser:\/Agents\/[^/]+$/.test(folder) && JSON.stringify(png) === JSON.stringify([137, 80, 78, 71, 13, 10, 26, 10]), "draw a spiral: real Python (numpy, matplotlib) in the chat's working folder, the PNG it saved kept there", { py, folder, png });
+  ok("F-spiral-read", /a binary file/.test(results.at(-1) ?? ""), "…and the file tools see it there", results.at(-1));
+  const pyRow = await ev(`(() => { const rows = [...document.querySelectorAll('#log .turn')].at(-1).innerText; return rows; })()`);
+  ok("F-spiral-row", /Ran Python/.test(pyRow) && /import numpy|t = np\.linspace/.test(pyRow), "its row: Ran Python, with the code", pyRow.slice(0, 400));
   const tabs = () => ev(`[...document.querySelectorAll('#artifacts [data-tab]')].map((b) => b.dataset.tab)`);
 
   // ---- this browser's notebook, opened by the agent: the notebook itself, never its document's JSON (#21554 r1-26)

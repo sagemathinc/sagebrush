@@ -5,9 +5,11 @@
 // Markdown (its outputs kept where cells didn't change), never as its JSON; notebook_check finds a lost escape; a
 // file's contents never act (text in a file can't make a write happen without the revision); outside this browser
 // nothing is changed unless the person allowed this model to (never a hidden file); a revision fits under the clip of a
-// tool's answer; a location's opaque version still gives a revision the agent can hand back.
+// tool's answer; a location's opaque version still gives a revision the agent can hand back. N2: the lean tools (a small
+// context's) are the same tools, by the same executor; what Python made is saved by write's rules (save); notebook_check
+// runs the code cells on a copy where the page gives a runner.
 //   bun web/agents/om/test-file-tools.mjs
-import { fileTools, FILE_TOOLS } from "./file-tools.ts";
+import { fileTools, FILE_TOOLS, FILE_TOOLS_LEAN } from "./file-tools.ts";
 import { CLOUD_PLACE } from "../../workspace/address.ts";
 import { RESULT_MAX } from "./harness.ts";
 
@@ -679,6 +681,47 @@ ok(r.isError, "a path that isn't text: an error result", r.text);
   const r = await runAgentPi(piOverBackend(backend(example), "x"), tools, "a JSON example of a write, please", { maxSteps: 4, maxTokens: 100, temperature: 0, signal: new AbortController().signal, specs: FILE_TOOLS, system: "s" });
   ok(!ran.includes("write") && r.answer === example, "r1-1: a write written as text in the reply: shown as the answer, never run", { ran, answer: r.answer });
   ok(["write", "edit", "open"].every((n) => FILE_TOOLS.find((t) => t.name === n).changes === true) && ["volumes", "ls", "read", "notebook_check"].every((n) => !FILE_TOOLS.find((t) => t.name === n).changes), "r1-1: write, edit and open are the tools that change something");
+}
+
+// N2: the lean tools are FILE_TOOLS (names, arguments, required, changes), only their docs short; the same executor
+{
+  const full = new Map(FILE_TOOLS.map((t) => [t.name, t]));
+  ok(FILE_TOOLS_LEAN.map((t) => t.name).join() === "ls,read,write,edit,open,notebook_check" && FILE_TOOLS_LEAN.every((t) => { const f = full.get(t.name); return JSON.stringify({ ...f, doc: "" }) === JSON.stringify({ ...t, doc: "" }) && t.doc.length * 2 < f.doc.length; }), "N2: each lean spec is its FILE_TOOLS counterpart (schema, required, changes), with a doc under half as long", FILE_TOOLS_LEAN.map((t) => [t.name, t.doc.length]));
+  ok(FILE_TOOLS_LEAN.reduce((a, t) => a + t.doc.length, 0) * 3 < FILE_TOOLS.reduce((a, t) => a + t.doc.length, 0), "N2: the lean docs, together, a third of the full ones or less");
+}
+// N2: save, what Python made: write's rules (who it's by; this browser only unless allowed; never over a version it
+// wasn't given; not a notebook from bytes; nothing without an author)
+{
+  const L = stand("b", { name: "browser" }, { "/Agents/c/old.txt": "old" }, { kind: "browser" });
+  const H = stand("h", { name: "lite" }, {});
+  const t = fileTools({ ...AS, locations: () => [L, H] });
+  const made = await t.save("browser:/Agents/c/new.png", enc.encode("PNG"), null);
+  ok(made.ok && made.shown === "browser:/Agents/c/new.png" && L.now("/Agents/c/new.png") === "PNG", "N2 save: a new file made", made);
+  const again = await t.save("browser:/Agents/c/new.png", enc.encode("PNG2"), null);
+  ok(!again.ok && /there already/.test(again.why) && L.now("/Agents/c/new.png") === "PNG", "N2 save: a new file whose name was taken meanwhile: not written over", again);
+  const base = await sha(enc.encode("old"));
+  L.theirs("/Agents/c/old.txt", "theirs");
+  const stale = await t.save("browser:/Agents/c/old.txt", enc.encode("mine"), base);
+  ok(!stale.ok && /changed while Python ran/.test(stale.why) && L.now("/Agents/c/old.txt") === "theirs", "N2 save: a file changed since the run was given it: not written over", stale);
+  const fresh = await t.save("browser:/Agents/c/old.txt", enc.encode("mine"), await sha(enc.encode("theirs")));
+  ok(fresh.ok && L.now("/Agents/c/old.txt") === "mine", "N2 save: the version it was given: replaced");
+  const nb = await t.save("browser:/Agents/c/x.ipynb", enc.encode("{}"), null);
+  ok(!nb.ok && /notebook is made with write/.test(nb.why) && L.now("/Agents/c/x.ipynb") === null, "N2 save: a notebook isn't saved from bytes", nb);
+  const host = await t.save("lite:/x.txt", enc.encode("x"), null);
+  ok(!host.ok && /only in this browser/.test(host.why) && H.now("/x.txt") === null, "N2 save: outside this browser, nothing without the person's leave", host);
+  const anon = await fileTools({ locations: () => [L] }).save("browser:/Agents/c/anon.txt", enc.encode("x"), null);
+  ok(!anon.ok && /who you are/.test(anon.why) && L.now("/Agents/c/anon.txt") === null, "N2 save: without who it's by, nothing", anon);
+}
+// N2: notebook_check runs the code cells where the page gives a runner (a copy: the notebook unchanged)
+{
+  const NB = JSON.stringify({ nbformat: 4, nbformat_minor: 5, metadata: {}, cells: [{ cell_type: "code", metadata: {}, source: "1/0", outputs: [], execution_count: null }, { cell_type: "code", metadata: {}, source: ["x = ", "2"], outputs: [], execution_count: null }] });
+  const L = stand("b", { name: "browser" }, { "/n.ipynb": NB }, { kind: "browser" });
+  const given = [];
+  const t = fileTools({ ...AS, locations: () => [L], runCells: async (cells) => { given.push(...cells); return [{ ok: false, error: "ZeroDivisionError: division by zero" }, { ok: true }]; } });
+  const r = await t.call("notebook_check", { path: "browser:/n.ipynb" });
+  ok(given.join("|") === "1/0|x = 2" && /2 cells \(0 Markdown, 2 code; code cells run on a copy: 1 failed\)/.test(r.text) && /code cell 1: ZeroDivisionError: division by zero/.test(r.text) && L.now("/n.ipynb") === NB, "N2: notebook_check runs the code cells in order and says which failed; the notebook unchanged", r.text);
+  const none = await fileTools({ ...AS, locations: () => [L], runCells: async () => null }).call("notebook_check", { path: "browser:/n.ipynb" });
+  ok(/code cells aren't run here/.test(none.text), "N2: a runner that can't run here: said so", none.text);
 }
 
 console.log(`\n${checks - fails}/${checks} passed`);

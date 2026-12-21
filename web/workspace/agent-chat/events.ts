@@ -44,6 +44,9 @@ export type TurnEvent = { seq: number; turn_id: string } & (
   | { type: "turn_speed"; phase: "waiting" | "generating" | "streaming" | "tool"; ms?: number; tokens?: number; tps?: number }
   // (W3: the model and thinking level the turn runs with, as the agent's backend reported them; either may be absent)
   | { type: "turn_info"; model?: string; effort?: string }
+  // (the agent's own words about the turn it is running (its turn_meta tool): a subject line for the Turns view and a
+  //  priority, high (it needs the person), normal or low (for the record); the last call wins, "" clears the subject)
+  | { type: "turn_meta"; subject?: string; priority?: string }
   | { type: "turn_error"; code: string; message: string }
   | { type: "turn_finished"; outcome: TurnOutcome; code?: string }
 );
@@ -150,6 +153,9 @@ export interface Turn {
   // (W3: the model and thinking level of this turn, from its turn_info events: each field as the last one that carried
   //  it said; absent until one comes, and never carried from another turn)
   info?: { model?: string; effort?: string };
+  // (what the agent said of this turn with turn_meta (the Turns view's subject and priority); only ever on a turn, the
+  //  agent's own, never on a person's message; absent until it says so)
+  meta?: TurnMeta;
   started: number;
   finished?: number;
   // set for a turn of an agent on the person's computer (else the scripted demo's)
@@ -263,6 +269,12 @@ export function apply(thread: Thread, e: TurnEvent, time = Date.now()): boolean 
   if (e.seq <= thread.applied_seq) return true;
   if (e.seq !== thread.applied_seq + 1) return false;
   thread.applied_seq = e.seq;
+  // (a turn's subject and priority label a turn the thread has, running: never one it makes, never a finished one)
+  if (e.type === "turn_meta") {
+    const t = thread.entries.find((x): x is Turn => x.kind === "turn" && x.turn_id === e.turn_id);
+    if (t && !t.outcome) { const m = withTurnMeta(t.meta, e); if (m) t.meta = m; else delete t.meta; }
+    return true;
+  }
   const turn = turnOf(thread, e.turn_id, time);
   const last = turn.parts[turn.parts.length - 1];
   switch (e.type) {
@@ -393,6 +405,27 @@ export function apply(thread: Thread, e: TurnEvent, time = Date.now()): boolean 
       break;
   }
   return true;
+}
+
+/** What an agent may say of its turn (CoCalc's `cocalc agent turn`, @cocalc/chat turn-meta.ts): a subject, one line of
+ *  plain text, at most TURN_SUBJECT_MAX characters; a priority: high (it needs the person), normal, low (for the record). */
+export type TurnPriority = "high" | "normal" | "low";
+export type TurnMeta = { subject?: string; priority?: TurnPriority };
+export const TURN_PRIORITIES: readonly TurnPriority[] = ["high", "normal", "low"];
+export const TURN_SUBJECT_MAX = 120;
+/** One line, at most TURN_SUBJECT_MAX characters (by code points: never half an emoji); "" when there's nothing. */
+export function turnSubject(v: string): string {
+  const line = v.replace(/[\u0000-\u001f\u007f\u2028\u2029]+/g, " ").replace(/\s+/g, " ").trim();
+  const ch = Array.from(line);
+  return ch.length > TURN_SUBJECT_MAX ? `${ch.slice(0, TURN_SUBJECT_MAX - 1).join("").trimEnd()}…` : line;
+}
+/** A turn's meta with one turn_meta event's fields: a subject given replaces it ("" clears it), a known priority replaces
+ *  it, anything else is ignored. Undefined when nothing is left. */
+export function withTurnMeta(was: TurnMeta | undefined, e: { subject?: unknown; priority?: unknown }): TurnMeta | undefined {
+  const m: TurnMeta = { ...(was?.subject ? { subject: turnSubject(String(was.subject)) } : {}), ...(was?.priority && TURN_PRIORITIES.includes(was.priority) ? { priority: was.priority } : {}) };
+  if (typeof e.subject === "string") { const s = turnSubject(e.subject); if (s) m.subject = s; else delete m.subject; }
+  if (typeof e.priority === "string" && (TURN_PRIORITIES as readonly string[]).includes(e.priority)) m.priority = e.priority as TurnPriority;
+  return m.subject || m.priority ? m : undefined;
 }
 
 // The thread's turn that is running here: never one that is away (its agent isn't connected, so nothing on the page
