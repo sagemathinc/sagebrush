@@ -51,6 +51,18 @@ ok((await call("edit", { path: "lite:~/p/x.py", old_string: "nothing like it", n
 ok((await call("write", { path: "lite:~/.sagebrush-host/sessions.json", content: "{}" })).isError && !existsSync(join(dir, "sessions.json")), "writing into the host's own folder: refused, nothing written");
 ok((await call("edit", { path: "lite:~/p/x.py", old_string: "replaced", new_string: "x", expected_revision: "md5:1" })).isError, "a revision that isn't one: refused");
 
+// (edit changes text only: a file that isn't UTF-8 is refused, its bytes untouched)
+const latin = Buffer.from([0x63, 0x61, 0x66, 0xe9, 0x0a, 0x78, 0x0a]);
+writeFileSync(join(home, "p", "latin1.txt"), latin);
+const le = await call("edit", { path: "lite:~/p/latin1.txt", old_string: "x", new_string: "y" });
+ok(le.isError && /UTF-8/.test(le.text) && Buffer.compare(readFileSync(join(home, "p", "latin1.txt")), latin) === 0, "edit of a file that isn't UTF-8: refused, every byte as it was", le.text);
+writeFileSync(join(home, "p", "nul.bin"), Buffer.from("a\u0000b x"));
+ok((await call("edit", { path: "lite:~/p/nul.bin", old_string: "x", new_string: "y" })).isError, "edit of a binary file: refused");
+// (a move of the root is refused at once: nothing is counted or walked first)
+const t0 = Date.now();
+const mr = await call("move", { from: "lite:/", to: "lite:/tmp/anything" });
+ok(mr.isError && Date.now() - t0 < 1000, "move of the root: refused at once", { ms: Date.now() - t0, text: mr.text });
+
 // ================= ls, search, copy, move, trash
 const l = await call("ls", { path: "lite:~" });
 ok(!l.isError && /p\//.test(l.text) && !/sagebrush-host/.test(l.text), "ls of home: never the host's folder", l.text);

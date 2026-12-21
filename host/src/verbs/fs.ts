@@ -77,8 +77,8 @@ export function registerFsVerbs(verbs: VerbTable, o: { place: Place; placeName: 
   });
   reg("fs.mkdir", (p) => ({ path: path(p) }), (p) => P.mkdir(p.path));
   reg("fs.rename", (p) => ({ from: path(p, "from"), to: path(p, "to") }), (p) => { const r = P.rename(p.from, p.to); o.log?.(`[files] moved ${r.from} to ${r.to}`); return r; });
-  reg("fs.copy", (p) => ({ from: path(p, "from"), to: path(p, "to") }), (p) => P.copy(p.from, p.to));
-  reg("fs.trash", (p) => ({ path: path(p) }), (p) => { const r = P.trash(p.path); o.log?.(`[files] trashed ${r.path} (${r.id})`); return { id: r.id, path: r.path }; });
+  reg("fs.copy", (p) => ({ from: path(p, "from"), to: path(p, "to") }), async (p) => await P.copy(p.from, p.to));
+  reg("fs.trash", (p) => ({ path: path(p) }), async (p) => { const r = await P.trash(p.path); o.log?.(`[files] trashed ${r.path} (${r.id})`); return { id: r.id, path: r.path }; });
   reg("fs.trashList", () => ({}), () => ({ items: P.trashList() }));
   reg("fs.restore", (p) => { if (typeof p.id !== "string" || !p.id || p.id.length > 300) throw new VerbError(ERR.BAD_PARAMS, "id: a Trash item's id"); return { id: p.id }; }, (p) => P.restore(p.id));
   reg("fs.watch", (p) => ({ path: path(p) }), (p, ctx) => watchesOf(ctx).add(p.path));

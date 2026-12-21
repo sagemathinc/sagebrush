@@ -5,7 +5,7 @@
 // write and edit are guarded by revisions (files/edit.ts): a change is made only over the version the agent read.
 import { AddressError, CLOUD_PLACE, format as formatAddress, parse, resolveHome, type Address } from "../address.ts";
 import { applyEdit, checkRevision, EditError, REVISION_HELP, revisionOf } from "../files/edit.ts";
-import { countOf, fsError, FsError, type Place } from "../files/place.ts";
+import { fsError, FsError, type Place } from "../files/place.ts";
 import type { ToolTable } from "./table.ts";
 
 const READ_LINES = 2000, LINE_MAX = 2000, READ_BYTES = 8 << 20, EDIT_MAX = 16 << 20;
@@ -105,8 +105,12 @@ export function registerFileTools(t: ToolTable, o: { place: Place; placeName: ()
       const r = resolve(a.path);
       const rd = P.read(r.abs, 0, EDIT_MAX);
       if (rd.more) throw new FsError(`${r.addr} is too big to edit this way`, "too_large");
+      // (text only: a file that isn't UTF-8, or has a NUL, would be changed in bytes the edit never named)
+      let text: string;
+      try { text = new TextDecoder("utf-8", { fatal: true }).decode(rd.data); } catch { throw new EditError(`${r.addr} isn't UTF-8 text: edit changes text files only (write replaces a whole file)`); }
+      if (text.includes("\u0000")) throw new EditError(`${r.addr} is a binary file: edit changes text files only`);
       checkRevision(r.addr, revisionOf(rd.data), a.expected_revision, { mayOverwrite: true });
-      const { next, n, line } = applyEdit(r.addr, Buffer.from(rd.data).toString("utf8"), a);
+      const { next, n, line } = applyEdit(r.addr, text, a);
       const body = Buffer.from(next, "utf8");
       const w = P.write(r.abs, body, { etag: rd.etag });
       if ("conflict" in w) throw new EditError(`${r.addr} changed while it was being edited: read it again`);
@@ -130,9 +134,9 @@ export function registerFileTools(t: ToolTable, o: { place: Place; placeName: ()
     name: "copy",
     description: "Copy a file or folder of this host's to a new name (never over anything).",
     inputSchema: { type: "object", properties: { from: ADDR, to: ADDR }, required: ["from", "to"], additionalProperties: false },
-    handler: run((a) => {
+    handler: run(async (a) => {
       const f = resolve(a.from, "from"), d = resolve(a.to, "to");
-      const r = P.copy(f.abs, d.abs);
+      const r = await P.copy(f.abs, d.abs);
       return `Copied ${plural(r.files, "file")}, ${MB(r.bytes)}: ${f.addr} → ${d.addr}.`;
     }),
   });
@@ -143,9 +147,8 @@ export function registerFileTools(t: ToolTable, o: { place: Place; placeName: ()
     inputSchema: { type: "object", properties: { from: ADDR, to: ADDR }, required: ["from", "to"], additionalProperties: false },
     handler: run((a) => {
       const f = resolve(a.from, "from"), d = resolve(a.to, "to");
-      const n = countOf(f.abs);
       P.rename(f.abs, d.abs);
-      return `Moved ${plural(n.files, "file")}, ${MB(n.bytes)}: ${f.addr} → ${d.addr}.`;
+      return `Moved ${f.addr} → ${d.addr}.`;
     }),
   });
 
@@ -153,9 +156,9 @@ export function registerFileTools(t: ToolTable, o: { place: Place; placeName: ()
     name: "trash",
     description: "Move a file or folder of this host's to its Trash (the person can restore it from Files).",
     inputSchema: { type: "object", properties: { path: ADDR }, required: ["path"], additionalProperties: false },
-    handler: run((a) => {
+    handler: run(async (a) => {
       const r = resolve(a.path);
-      const it = P.trash(r.abs);
+      const it = await P.trash(r.abs);
       return `Moved ${r.addr} to ${me()}'s Trash (as ${it.id}; the person can restore it from the Trash in Files).`;
     }),
   });

@@ -3,10 +3,10 @@
 // the Trash, paged listings in the tree's order, and folder watches.
 //   bun host/test/test-files.mjs
 // ci: checks.1 order=58 runner=bun
-import { existsSync, mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, readlinkSync, renameSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
-import { absOf, FsError, moveAcross, natCmp, Place } from "../src/files/place.ts";
+import { absOf, FsError, fsError, moveNoReplace, natCmp, Place } from "../src/files/place.ts";
 import { FolderWatches, WatchHub, WATCH_MAX } from "../src/files/watch.ts";
 import { check, tempHome, until } from "./kit.mjs";
 
@@ -38,9 +38,9 @@ ok(reason(() => P.stat(dir)) === "denied" && reason(() => P.list(dir)) === "deni
 ok(reason(() => P.write(join(dir, "sessions.json"), Buffer.from("{}"))) === "denied" && reason(() => P.write(join(home, "proj", "innocent.txt"), Buffer.from("x"))) === "denied", "writing into it, directly or through a link: denied");
 ok(readFileSync(keys, "utf8") === '{"secret":"never shown"}', "…and the keys are untouched");
 ok(reason(() => P.mkdir(join(dir, "x"))) === "denied" && reason(() => P.rename(join(home, "proj", "a.txt"), join(dir, "a.txt"))) === "denied", "making a folder in it, or moving a file into it: denied");
-ok(reason(() => P.copy(join(dir, "host-keys.json"), join(home, "stolen.json"))) === "denied" && !existsSync(join(home, "stolen.json")), "copying out of it: denied, nothing copied");
-ok(reason(() => P.copy(home, join(root, "home-copy"))) === "refused" && reason(() => P.rename(home, join(root, "elsewhere"))) === "refused", "copying or moving a folder that holds it: refused");
-ok(reason(() => P.trash(dir)) === "denied" && reason(() => P.trash(join(dir, "chats"))) === "denied", "trashing it, or anything in it: denied");
+ok(await areason(() => P.copy(join(dir, "host-keys.json"), join(home, "stolen.json"))) === "denied" && !existsSync(join(home, "stolen.json")), "copying out of it: denied, nothing copied");
+ok(await areason(() => P.copy(home, join(root, "home-copy"))) === "refused" && reason(() => P.rename(home, join(root, "elsewhere"))) === "refused", "copying or moving a folder that holds it: refused");
+ok(await areason(() => P.trash(dir)) === "denied" && await areason(() => P.trash(join(dir, "chats"))) === "denied", "trashing it, or anything in it: denied");
 ok(!P.list(home).entries.some((e) => e.name === ".sagebrush-host") && !P.page(home, { hidden: true }).entries.some((e) => e.name === ".sagebrush-host"), "listing the home folder never shows the host's folder (hidden files shown or not)");
 const found = await P.search("host", home);
 ok(!found.results.some((r) => r.path.startsWith(dir)), "a search never finds anything in it", found);
@@ -87,31 +87,90 @@ ok(st.kind === "file" && st.size === 3 && typeof st.etag === "string", "stat: ki
 // ================= moves, copies: never over anything
 writeFileSync(join(home, "proj", "b.txt"), "bee");
 ok(reason(() => P.rename(join(home, "proj", "b.txt"), join(home, "proj", "w.txt"))) === "exists" && readFileSync(join(home, "proj", "w.txt"), "utf8") === "two", "a move onto an existing name: exists, nothing overwritten");
-ok(reason(() => P.copy(join(home, "proj", "b.txt"), join(home, "proj", "w.txt"))) === "exists", "a copy onto an existing name: exists");
+ok(await areason(() => P.copy(join(home, "proj", "b.txt"), join(home, "proj", "w.txt"))) === "exists", "a copy onto an existing name: exists");
 ok(reason(() => P.rename(join(home, "proj"), join(home, "proj", "sub", "inside"))) === "refused", "a folder moved inside itself: refused");
-ok(reason(() => P.rename(home, join(root, "h2"))) === "refused" && reason(() => P.rename("/", "/x")) === "refused" && reason(() => P.trash(home)) === "refused", "the home folder and the root: never moved or trashed");
-const c = P.copy(join(home, "proj", "sub"), join(home, "proj", "sub2"));
+ok(reason(() => P.rename(home, join(root, "h2"))) === "refused" && reason(() => P.rename("/", "/x")) === "refused" && await areason(() => P.trash(home)) === "refused", "the home folder and the root: never moved or trashed");
+const c = await P.copy(join(home, "proj", "sub"), join(home, "proj", "sub2"));
 ok(c.dirs >= 1 && existsSync(join(home, "proj", "sub2")), "a folder copied, with its count", c);
 P.rename(join(home, "proj", "b.txt"), join(home, "proj", "c.txt"));
 ok(!existsSync(join(home, "proj", "b.txt")) && readFileSync(join(home, "proj", "c.txt"), "utf8") === "bee", "a move");
 
 // (the move itself never replaces, even when the name is taken after the check: a file, a link, a folder)
 writeFileSync(join(home, "m1"), "one"); writeFileSync(join(home, "m2"), "two");
-ok(reason(() => moveAcross(join(home, "m1"), join(home, "m2"))) === "exists" && readFileSync(join(home, "m1"), "utf8") === "one" && readFileSync(join(home, "m2"), "utf8") === "two", "a file moved onto a taken name at the last moment: exists, both as they were");
+ok(reason(() => moveNoReplace(join(home, "m1"), join(home, "m2"))) === "exists" && readFileSync(join(home, "m1"), "utf8") === "one" && readFileSync(join(home, "m2"), "utf8") === "two", "a file moved onto a taken name at the last moment: exists, both as they were");
 symlinkSync(join(home, "m1"), join(home, "m-link"));
-ok(reason(() => moveAcross(join(home, "m-link"), join(home, "m2"))) === "exists" && readFileSync(join(home, "m2"), "utf8") === "two", "a link moved onto a taken name: exists");
+ok(reason(() => moveNoReplace(join(home, "m-link"), join(home, "m2"))) === "exists" && readFileSync(join(home, "m2"), "utf8") === "two", "a link moved onto a taken name: exists");
 mkdirSync(join(home, "d1")); mkdirSync(join(home, "d2")); writeFileSync(join(home, "d2", "inside"), "x");
-ok(reason(() => moveAcross(join(home, "d1"), join(home, "d2"))) === "exists" && existsSync(join(home, "d2", "inside")) && existsSync(join(home, "d1")), "a folder moved onto a taken name: exists, both as they were");
-moveAcross(join(home, "m1"), join(home, "m3"));
+ok(reason(() => moveNoReplace(join(home, "d1"), join(home, "d2"))) === "exists" && existsSync(join(home, "d2", "inside")) && existsSync(join(home, "d1")), "a folder moved onto a taken name: exists, both as they were");
+moveNoReplace(join(home, "m1"), join(home, "m3"));
 ok(!existsSync(join(home, "m1")) && readFileSync(join(home, "m3"), "utf8") === "one", "a move to a free name: moved");
 
 // ================= the Trash
-const it = P.trash(join(home, "proj", "c.txt"));
+const it = await P.trash(join(home, "proj", "c.txt"));
 ok(!existsSync(join(home, "proj", "c.txt")) && P.trashList().some((x) => x.id === it.id && x.path === join(home, "proj", "c.txt")), "trashed: gone from its folder, listed in the Trash with where it was");
 writeFileSync(join(home, "proj", "c.txt"), "a new one");
 const back = P.restore(it.id);
 ok(back.path === join(home, "proj", "c (restored).txt") && back.was === join(home, "proj", "c.txt") && readFileSync(join(home, "proj", "c.txt"), "utf8") === "a new one" && readFileSync(back.path, "utf8") === "bee", "restored beside a new file of the same name, never over it", back);
 ok(reason(() => P.restore("../x")) === "refused" && reason(() => P.restore(".meta")) === "refused" && reason(() => P.restore(it.id)) === "not_found", "a Trash id with a slash or a dot first: refused; one restored already: not_found");
+
+// ================= hardening rows (each a witness that failed before)
+// (a removed but still open file of the host's, reached through /proc/self/fd: denied, by what the link says)
+writeFileSync(join(dir, "open-secret.json"), "secret while open");
+const fd = openSync(join(dir, "open-secret.json"), "r");
+unlinkSync(join(dir, "open-secret.json"));
+if (existsSync(`/proc/self/fd/${fd}`)) ok(reason(() => P.read(`/proc/self/fd/${fd}`)) === "denied", "a removed host file still open, through /proc/self/fd: denied");
+closeSync(fd);
+// (relative and dangling links trashed and restored exactly as they were)
+mkdirSync(join(home, "links"));
+writeFileSync(join(home, "links", "t.txt"), "t");
+symlinkSync("t.txt", join(home, "links", "rel"));
+symlinkSync("missing.txt", join(home, "links", "dangling"));
+const tRel = await P.trash(join(home, "links", "rel")), tDang = await P.trash(join(home, "links", "dangling"));
+const listed = P.trashList().map((x) => x.id);
+ok(listed.includes(tRel.id) && listed.includes(tDang.id), "a relative link and a dangling one: listed in the Trash (never lost from it)", listed);
+P.restore(tRel.id); P.restore(tDang.id);
+ok(readlinkSync(join(home, "links", "rel")) === "t.txt" && readFileSync(join(home, "links", "rel"), "utf8") === "t" && readlinkSync(join(home, "links", "dangling")) === "missing.txt", "…restored exactly: the same link text, so a relative link means what it meant");
+symlinkSync("t.txt", join(home, "links", "rel2"));
+moveNoReplace(join(home, "links", "rel2"), join(home, "links", "rel3"));
+ok(lstatSync(join(home, "links", "rel3")).isSymbolicLink() && readlinkSync(join(home, "links", "rel3")) === "t.txt", "a link moved: a link still (never a hard link to its target), with its text");
+// (another disk: a move or a trash is refused, and nothing is removed)
+let other = null; try { other = mkdtempSync("/dev/shm/sbfiles-"); } catch {}
+if (other && statSync(other).dev !== statSync(home).dev) {
+  const far = join(other, "work"); mkdirSync(far);
+  for (let i = 0; i < 20; i++) writeFileSync(join(far, `f${i}`), String(i));
+  ok(await areason(() => P.trash(far)) === "refused" && readdirSync(far).length === 20 && !P.trashList().some((x) => x.path === far), "a folder on another disk than the Trash: refused, all its files where they were, no hidden copy", readdirSync(far).length);
+  ok(reason(() => P.rename(far, join(home, "moved-here"))) === "refused" && readdirSync(far).length === 20 && !existsSync(join(home, "moved-here")), "a move across disks: refused, nothing copied, nothing removed");
+  rmSync(other, { recursive: true, force: true });
+}
+// (the host's folder configured through a link: moving the link's parent is refused, and the real folder stays protected)
+const real2 = join(root, "srv"); mkdirSync(join(real2, "state"), { recursive: true }); writeFileSync(join(real2, "state", "host-keys.json"), "k2");
+symlinkSync(real2, join(home, "cfg"));
+const P2 = new Place({ home, dir: join(home, "cfg", "state") });
+ok(reason(() => P2.rename(join(home, "cfg"), join(home, "cfg-moved"))) === "refused", "the host's folder configured through a link: moving the link (a parent as configured) is refused");
+renameSync(join(home, "cfg"), join(home, "cfg-moved-outside"));
+ok(reason(() => P2.read(join(real2, "state", "host-keys.json"))) === "denied", "…and if it's moved outside the host, the real folder (as it was at start) stays protected");
+renameSync(join(home, "cfg-moved-outside"), join(home, "cfg"));
+// (a listing never tells the size or time of a host file behind a link)
+writeFileSync(join(dir, "big-secret.bin"), Buffer.alloc(1234));
+symlinkSync(join(dir, "big-secret.bin"), join(home, "links", "to-secret"));
+const e = P.list(join(home, "links")).entries.find((x) => x.name === "to-secret");
+ok(e?.kind === "link" && e.size === 0 && e.target === undefined, "a link to a host file in a listing: only the link itself (size 0, no target)", e);
+// (an OS error's own words, which may name paths, never reach a client)
+const g = fsError(Object.assign(new Error("EWEIRD: secret at /home/x/.sagebrush-host/k"), { code: "EWEIRD" }));
+ok(!/sagebrush-host/.test(g.message) && /EWEIRD/.test(g.message), "an unmapped OS error: its code, never its message", g.message);
+// (a copy is bounded: too many entries is refused before anything is copied)
+const P3 = new Place({ home, dir, copyMax: { entries: 10, bytes: 1e9 } });
+mkdirSync(join(home, "many-files"));
+for (let i = 0; i < 20; i++) writeFileSync(join(home, "many-files", `x${i}`), "x");
+ok(await areason(() => P3.copy(join(home, "many-files"), join(home, "many-copy"))) === "too_large" && !existsSync(join(home, "many-copy")) && !readdirSync(home).some((n) => n.includes(".sb-") && n.endsWith(".part")), "a copy over its bound: too_large, nothing copied, nothing left behind");
+// (a search, while the folder it's in is swapped for a link to the host's folder and back, never finds the host's files)
+mkdirSync(join(home, "swap", "inner"), { recursive: true });
+let swaps = 0, stop = false;
+const swapper = (async () => { while (!stop) { try { renameSync(join(home, "swap", "inner"), join(home, "swap", "inner-real")); symlinkSync(dir, join(home, "swap", "inner")); await new Promise((r) => setImmediate(r)); unlinkSync(join(home, "swap", "inner")); renameSync(join(home, "swap", "inner-real"), join(home, "swap", "inner")); swaps++; } catch {} await new Promise((r) => setImmediate(r)); } })();
+let leaked = false;
+for (let i = 0; i < 40 && !leaked; i++) { const s2 = await P.search("host-keys", join(home, "swap")); if (s2.results.length) leaked = true; }
+stop = true; await swapper;
+ok(!leaked && swaps > 0, "a search racing swaps of its folder with a link to the host's: never finds the host's files", { swaps, leaked });
 
 // ================= pages of a folder, in the tree's order
 const big = join(home, "many"); mkdirSync(big);
