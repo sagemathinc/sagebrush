@@ -7121,10 +7121,17 @@ def matmul(*args, out=_NoValue, **kw):
         out = None
     # (matmul is a ufunc in NumPy, so its operands and out= are asked first, NEP 13, as ufunc.__call__ asks them;
     # two plain arrays and no out= ask nothing)
+    # (an output NumPy refuses before asking, a tuple of other than one entry or a positional ..., asks nothing: the
+    # call's own checks refuse it)
     x, y = args[0], args[1]
     if (out is not None or type(x) is not ndarray or type(y) is not ndarray) and \
             (not _np._no_override(x, y) or (out is not None and not _np._no_override(*(out if type(out) is tuple else (out,))))):
-        outs = _outs(_omitted if out is None else out)
+        if out is None:
+            outs = ()
+        elif len(args) == 3:
+            outs = _NOOVR if out is Ellipsis else (out,)
+        else:
+            outs = _NOOVR if type(out) is tuple and len(out) != 1 else _outs(out)
         if outs is not _NOOVR:
             found = _overriders((args[0], args[1]) + tuple(outs))
             if found:

@@ -100,3 +100,28 @@ t("float-protocol-priority", lambda: a() + FromFloat([1, 1]))
 t("plain-wrapper", lambda: a() + W([1, 1]))
 t("scalar-operand", lambda: np.float64(1.5) + P([1, 1]))
 t("python-list", lambda: a() + [1, 1])
+
+
+# (a review's cases: NumPy reads the priority as PyFloat_AsDouble does, never parsing a str or bytes, and clears an
+# error from the lookup or the conversion: no priority, so the operation is the array's)
+class Raising(P):
+    @property
+    def __array_priority__(self):
+        raise ValueError("no priority")
+
+
+class Indexed(P):
+    class _I:
+        def __index__(self):
+            return 2
+
+    __array_priority__ = _I()
+
+
+t("review-str-priority", lambda: a() + type("S", (P,), {"__array_priority__": "2"})([1, 1]))
+t("review-bytes-priority", lambda: a() + type("B", (P,), {"__array_priority__": b"2"})([1, 1]))
+t("review-bytearray-priority", lambda: a() + type("BA", (P,), {"__array_priority__": bytearray(b"2")})([1, 1]))
+t("review-str-priority-matmul", lambda: a() @ type("S", (P,), {"__array_priority__": "2"})([1, 1]))
+t("review-raising-priority", lambda: a() + Raising([1, 1]))
+t("review-raising-priority-eq", lambda: a() == Raising([1, 2]))
+t("review-index-priority", lambda: a() + Indexed([1, 1]))

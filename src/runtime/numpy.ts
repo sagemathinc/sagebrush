@@ -8556,10 +8556,16 @@ newBuiltinModule("_numpy", (m) => {
   // Reflected methods never defer. An ndarray, a Python or NumPy scalar or a list never has a priority: a lookup only for other objects)
   const priorityDefers = (o: any): boolean => {
     if (o === null || typeof o !== "object" || Array.isArray(o) || o instanceof NDArray || pyScalar(o, true) !== null) return false;
-    const p = Obj.getattrOpt(o, "__array_priority__");
-    if (p === Obj.NO_ATTR) return false;
+    // (NumPy reads it with PyFloat_AsDouble: a number, or an object with __float__ or __index__, never a str or
+    // bytes; an error from the lookup or the conversion is cleared, as no priority)
     let f: any;
     try {
+      const p = Obj.getattrOpt(o, "__array_priority__");
+      if (p === Obj.NO_ATTR) return false;
+      if (typeof p !== "number" && typeof p !== "bigint" && typeof p !== "boolean") {
+        const pt = Obj.typeOf(p);
+        if (Obj.lookupType(pt, "__float__") === undefined && Obj.lookupType(pt, "__index__") === undefined) return false;
+      }
       f = Obj.callObj(T.float, [p]);
     } catch {
       return false;
