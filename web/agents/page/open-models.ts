@@ -30,7 +30,8 @@ function modelOf(chat: string): OpenModel | null {
 /** The file tools' page side: a file the agent opens is shown beside the chat (S4's location pane); KaTeX, for
  *  notebook_check's math, from the page's math bundle when it has it (a LaTeX build's), else none. */
 const fileDeps = {
-  open: (loc: FileLocation, e: LocationEntry) => openLocationFile(loc, e),
+  // (into the chat whose agent asked: another may be shown by the time the call answers)
+  open: (loc: FileLocation, e: LocationEntry, _shown: string, chat?: string) => openLocationFile(loc, e, chat),
   katex: () => (import(new URL("../sagebrush-math.js", import.meta.url).href) as Promise<{ renderToString?: (tex: string, o: Record<string, unknown>) => string }>)
     .then((m) => (typeof m.renderToString === "function" ? { renderToString: m.renderToString } : null), () => null),
 };

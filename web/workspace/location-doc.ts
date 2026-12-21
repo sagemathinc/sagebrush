@@ -102,8 +102,9 @@ export class LocationDoc {
     if (n !== this.readNo || !this.alive) return false;
     const t = dec(r.bytes);
     if (t === null) { this.set({ kind: "gone", why: "not a text file" }); return false; }
-    // (the person typed while this read was on its way: their text stays, and they're asked)
-    if (why === "auto" && (this.latest !== typed || this.unsaved())) {
+    // (the person typed while this read was on its way (a Reload theirs or a Try again too: typing after the choice is
+    //  newer than it), or (auto) has text unsaved: their text stays, and they're asked)
+    if (this.latest !== typed || (why === "auto" && this.unsaved())) {
       this.theirs = { sha: r.sha256 };
       this.set({ kind: "conflict", why: "changed" });
       return false;
@@ -274,7 +275,8 @@ export class LocationDoc {
 
   /** Try again: a failed write written; a file that couldn't be read, read. */
   retry(): Promise<void> {
-    if (this.st.kind === "away") return this.line(async () => { await this.read(this.base ? "reload" : "first"); });
+    // (read as a change elsewhere is: text of the person's that isn't saved is never replaced by it, they're asked)
+    if (this.st.kind === "away") return this.line(async () => { await this.read(this.base ? "auto" : "first"); });
     if (this.st.kind === "failed") this.st = { kind: "saving" };
     return this.save();
   }
@@ -284,9 +286,22 @@ export class LocationDoc {
    *  until it's kept, so Try again can. */
   async close(ms = 3000): Promise<{ text: string; why: string } | null> {
     if (!this.alive) return null;
-    if (this.unsaved() && this.st.kind !== "conflict" && this.st.kind !== "gone") await Promise.race([this.save(), new Promise((r) => setTimeout(r, ms))]);
+    // (every write of ours on its way answered first, then the newest text written: a write still going when the person
+    //  undid their change back to what the file had would otherwise land after the close, unseen; bounded)
+    const writes = this.st.kind !== "conflict" && this.st.kind !== "gone";
+    const settle = async () => {
+      for (let k = 0; k < 5; k++) {
+        if (writes && this.unsaved() && this.st.kind !== "conflict" && this.st.kind !== "gone") void this.save();
+        const q = this.queue;
+        await q.catch(() => {});
+        if (q === this.queue && this.writing === 0 && !(writes && this.unsaved() && this.st.kind !== "conflict" && this.st.kind !== "gone" && this.st.kind !== "away")) return;
+      }
+    };
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([settle(), new Promise((r) => { timer = setTimeout(r, ms); })]).finally(() => clearTimeout(timer));
     const value = this.latest;
-    const lost = this.base !== null && value !== this.saved;
+    // (a write of ours still going past the bound: what the file will have isn't known, so the newest text is kept too)
+    const lost = this.base !== null && (value !== this.saved || this.writing > 0);
     let kept: { text: string; why: string } | null = null;
     if (lost) {
       if (this.loc.writable()) {
