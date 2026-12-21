@@ -176,6 +176,11 @@ export function fileTools(d: FileToolsDeps = {}): Tools {
     const cells = Array.isArray(j?.cells) ? j.cells : null;
     if (!cells) throw new EditError(`${r.shown} isn't a notebook it can read (no cells)`);
     const ipynb = j.nbformat !== undefined || cells.some((c: any) => c && typeof c === "object" && "cell_type" in c);
+    // nbformat has no attachment field for code cells. Never discard
+    // a nonstandard attachment before the marker check can inspect it.
+    if (!ipynb && cells.some((c: any) => c?.attachments && c.type !== "markdown" && c.type !== "raw" && Object.keys(c.attachments).length)) {
+      throw new EditError(`${r.shown}: cannot convert a code cell with attachments safely`);
+    }
     return ipynb ? t : toIpynb({ name: nameOf(r.path).replace(/\.ipynb$/i, ""), ...j });
   };
   /** A notebook's .ipynb text as the bytes its location keeps (this browser's: its document's JSON, with the fields
