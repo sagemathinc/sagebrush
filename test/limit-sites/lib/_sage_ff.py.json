@@ -112,6 +112,10 @@
   "owner": "finite fields + configuration",
   "reason": "Incompatible operands for polynomial arithmetic, independent of input size."
  },
+ "lib/_sage_ff.py :: Polynomial_ff._finite_order :: raise NotImplementedError(\"this polynomial algorithm requires a finite field\") #0": {
+  "class": "coverage",
+  "owner": "Sage polynomial rings"
+ },
  "lib/_sage_ff.py :: Polynomial_ff._need_field :: raise NotImplementedError(\"%s over %r, which is not a field\" % (what, B)) #0": {
   "class": "none",
   "owner": "finite fields + configuration",

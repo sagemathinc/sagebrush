@@ -5640,24 +5640,26 @@ class MPolynomialIdeal:
         n = Q._n
         xs = [coords(Q.gen(i)) for i in range(n)]
         one = coords(Q(1))
-        # (one of these values of c separates the points; the first nearly
-        # always does, and each try reduces D products, so the tries are
-        # capped)
-        for c in range(1, min((n - 1) * D * (D - 1) // 2 + 2, _VARIETY_MAX_TRIES + 1)):
-            # t = x_0 + c x_1 + c^2 x_2 + ...: two points have the same t for
-            # at most n - 1 values of c, so one of these c separates them all
-            # (the first one, almost always)
-            t = sum((c ** i) * Q.gen(i) for i in range(n))
+
+        def project(t):
             M = [coords(t * b) for b in B]  # column j: t * B[j]
             P = [one]
             for _ in range(D):
                 v = P[-1]
                 P.append([sum(M[j][r] * v[j] for j in range(D)) for r in range(D)])
             V = [[P[k][r] for k in range(D)] for r in range(D)]
-            sol = _solve_columns(V, [P[D]] + xs)
-            if sol is not None:
-                break
-        else:
+            return _solve_columns(V, [P[D]] + xs)
+
+        # Try the last coordinate separately to keep roots of unity in
+        # their cyclotomic field. If it fails, keep all finite projections:
+        # each pair of points collides for at most n-1 values of c.
+        sol = project(Q.gen(n - 1)) if ring is qb.QQbar else None
+        if sol is None:
+            for c in range(1, min((n - 1) * D * (D - 1) // 2 + 2, _VARIETY_MAX_TRIES + 1)):
+                sol = project(sum((c ** i) * Q.gen(i) for i in range(n)))
+                if sol is not None:
+                    break
+        if sol is None:
             if (n - 1) * D * (D - 1) // 2 + 1 > _VARIETY_MAX_TRIES:
                 raise NotImplementedError("variety over %r: no separating linear form among the first %d tried" % (ring, _VARIETY_MAX_TRIES))
             raise RuntimeError("internal error: no separating linear form found")
@@ -5723,6 +5725,10 @@ def _clean_algebraic(v):
             return a
         return qb.QQbar(q) if a == q else a
     try:
+        # Neither component can vanish if its disk misses both axes.
+        x, y, err = v._ball(20)
+        if abs(x) > err and abs(y) > err:
+            return v
         im = v.imag()
         if im == 0:
             return qb.QQbar(rat(v.real()))
