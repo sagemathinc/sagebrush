@@ -25,6 +25,30 @@ export function machinePagePolicy(scriptHashes: string[] = [], frameAncestors: "
   return pagePolicy(scriptHashes, frameAncestors).replace(/(^|; )connect-src ([^;]*)/, (_m, at: string, sources: string) => `${at}connect-src ${sources} ${MACHINE_WAYS.join(" ")}`);
 }
 
+/**
+ * The relays the Agents page may reach the person's hosts through (P1, host/src/relay): exact wss: origins only, no
+ * wildcard, from the build's SAGEBRUSH_RELAY_ORIGINS (comma-separated; a self-hosted site names its own relay). The
+ * page refuses a pairing link naming any other remote relay (web/workspace/hostlink/pair-url.ts allowedRelay, given
+ * the same list as __SB_RELAYS__); a relay on this computer's loopback (ws://127.0.0.1) is allowed as the policy
+ * already allows loopback.
+ */
+export function relayOriginsFrom(v: string | undefined): string[] {
+  const out: string[] = [];
+  for (const raw of (v ?? "").split(",").map((x) => x.trim()).filter(Boolean)) {
+    let u: URL;
+    try { u = new URL(raw); } catch { throw new Error(`SAGEBRUSH_RELAY_ORIGINS: ${raw} isn't a URL`); }
+    if (u.protocol !== "wss:" || u.origin !== raw.replace(/\/$/, "") || /\*/.test(raw)) throw new Error(`SAGEBRUSH_RELAY_ORIGINS: ${raw} isn't an exact wss: origin`);
+    if (!out.includes(u.origin)) out.push(u.origin);
+  }
+  return out;
+}
+export const RELAY_ORIGINS: readonly string[] = Object.freeze(relayOriginsFrom(typeof process === "undefined" ? undefined : process.env.SAGEBRUSH_RELAY_ORIGINS));
+/** The Agents page's policy (/agents/*): the machine pages' policy, framed by no page, plus the relays' exact origins. */
+export function agentsPagePolicy(scriptHashes: string[] = [], relays: readonly string[] = RELAY_ORIGINS): string {
+  const p = machinePagePolicy(scriptHashes, "'none'");
+  return relays.length ? p.replace(/(^|; )connect-src ([^;]*)/, (_m, at: string, sources: string) => `${at}connect-src ${sources} ${relays.join(" ")}`) : p;
+}
+
 export function pagePolicy(scriptHashes: string[] = [], frameAncestors: "'self'" | "'none'" = "'self'"): string {
   return [
     "default-src 'self'",

@@ -16,6 +16,8 @@
 
 // (first: the pairing code leaves the address bar before anything else runs)
 import "../workspace/pair-link";
+// (a host's pairing link: its fragment read and taken out of the address bar before anything else reads the URL)
+import "./page/hosts";
 import "../workspace/space-gate";
 import "../board/blocks";
 import "../markdown";
