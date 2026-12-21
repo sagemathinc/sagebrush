@@ -94,8 +94,12 @@ async function tokens(req: Request, env: HostRelayServerEnv, ctx: Ctx, url: URL)
   if (url.pathname === "/api/relay/v1/tokens") {
     const label = typeof b?.label === "string" ? b.label.trim() : "";
     if (!label || label.length > 100 || /[\u0000-\u001f\u007f]/.test(label)) return err(400, "a label is 1 to 100 printable characters");
-    // (revoked tokens' rows stay for the person's list, but not without end: the oldest past MAX_REVOKED go now)
-    await db.prepare("DELETE FROM relay_tokens WHERE account_id = ?1 AND revoked IS NOT NULL AND id NOT IN (SELECT id FROM relay_tokens WHERE account_id = ?1 AND revoked IS NOT NULL ORDER BY revoked DESC LIMIT ?2)").bind(s.id, MAX_REVOKED).run();
+    // (revoked tokens' rows stay for the person's list, but not without end: the oldest past MAX_REVOKED go now, and
+    // their hosts' rows with them, in the same batch)
+    await db.batch([
+      db.prepare("DELETE FROM relay_tokens WHERE account_id = ?1 AND revoked IS NOT NULL AND id NOT IN (SELECT id FROM relay_tokens WHERE account_id = ?1 AND revoked IS NOT NULL ORDER BY revoked DESC LIMIT ?2)").bind(s.id, MAX_REVOKED),
+      db.prepare("DELETE FROM relay_token_hosts WHERE account_id = ?1 AND token_id NOT IN (SELECT id FROM relay_tokens WHERE account_id = ?1)").bind(s.id),
+    ]);
     const token = "sbr_" + b64u(random(32));
     const id = "rt" + b64u(random(12));
     // (one statement, so it's atomic: under the cap of active tokens, and only while the session is live and its account

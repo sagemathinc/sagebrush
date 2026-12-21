@@ -50,7 +50,7 @@ export const HOST_RELAY_LIMITS: Limits = {
 // (`by`: the deadline of a socket that must say something (register, connect, accept) or of a pipe the host must take,
 // in ms; the alarm enforces it)
 type HostAtt = { k: "host"; state: "new" | "checking" | "registered" | "closed"; nonce: string; origin: string; by?: number; opened?: number; pub?: string; account?: string; tokenId?: string };
-type ConnAtt = { k: "connect"; state: "new" | "checking" | "open" | "closed"; origin: string; by?: number; ip?: string; session?: string; pipe?: string; account?: string; taken?: boolean; openedAt?: number; last?: number; up?: number; down?: number; held?: number; frames?: number; seq?: number };
+type ConnAtt = { k: "connect"; state: "new" | "checking" | "open" | "closed"; origin: string; by?: number; ip?: string; session?: string; pipe?: string; account?: string; hostToken?: string; taken?: boolean; openedAt?: number; last?: number; up?: number; down?: number; held?: number; frames?: number; seq?: number };
 type AcceptAtt = { k: "accept"; state: "new" | "taken" | "closed"; origin: string; by?: number; pipe: string };
 type Att = HostAtt | ConnAtt | AcceptAtt;
 
@@ -84,14 +84,14 @@ export class HostRelay extends DurableObject<HostRelayEnv> {
     await this.ctx.storage.put("bucket", b);
     return ok;
   }
-  /** a revoked token: its registration (also one whose token check is in flight) and every pipe to this host end */
-  revoked(tokenId: string) {
+  /** a revoked token: its registration (also one whose token check is in flight) and every pipe to this host end, and
+   *  so does every pipe admitted under it (its hostToken), whether or not the registration that admitted it is still
+   *  connected or was replaced since */
+  async revoked(tokenId: string) {
+    if (!tokenId) return;
     let any = false;
     for (const w of this.live("host")) { const a = this.att(w) as HostAtt; if (a.tokenId === tokenId) { any = true; this.set(w, { ...a, state: "closed" }); close(w, 4403, "not admitted: the token was revoked"); } }
-    return any;
-  }
-  async endAllPipes(code: number, reason: string) {
-    for (const c of this.live("connect")) { const a = this.att(c) as ConnAtt; if (a.state === "open") await this.endPipe(a.pipe!, code, reason); }
+    for (const c of this.live("connect")) { const a = this.att(c) as ConnAtt; if (a.state === "open" && (any || a.hostToken === tokenId)) await this.endPipe(a.pipe!, 4403, "not admitted: the host's token was revoked"); }
   }
 
   async fetch(req: Request): Promise<Response> {
@@ -100,8 +100,9 @@ export class HostRelay extends DurableObject<HostRelayEnv> {
     if (!ID_RE.test(id)) return new Response("not found", { status: 404 });
     if ((await this.ctx.storage.get<string>("id")) !== id) await this.ctx.storage.put("id", id);
     if (url.pathname === "/revoke-token") {
-      // (the host's registration ends, and with it every pipe to it: a revoke stops what's open too, not only new pipes)
-      if (this.revoked(url.searchParams.get("token") ?? "")) await this.endAllPipes(4403, "not admitted: the host's token was revoked");
+      // (the host's registration ends, and with it every pipe to it and every pipe the token admitted: a revoke stops
+      // what's open too, not only new pipes)
+      await this.revoked(url.searchParams.get("token") ?? "");
       return new Response("ok");
     }
     if (req.headers.get("upgrade")?.toLowerCase() !== "websocket") return new Response("a WebSocket upgrade", { status: 426 });
@@ -202,9 +203,20 @@ export class HostRelay extends DurableObject<HostRelayEnv> {
     // (the token's id goes on the socket, and this host into the token's list of hosts, before it's checked once more
     // and acknowledged: a revoke then either finds it (revoke-token, sent to every host in the list) or has already
     // marked the token revoked, which the second check sees)
+    // (the row only while the token is live and its account isn't being deleted, in the one statement: a purge or a
+    // revoke that completes before it leaves no row, and this registration ends)
     this.set(ws, { ...(now as HostAtt), tokenId: who.id });
-    try { await this.env.SHARE_DB!.prepare("INSERT OR IGNORE INTO relay_token_hosts (token_id, host, account_id) VALUES (?1, ?2, ?3)").bind(who.id, id, who.account).run(); }
+    let wrote = false;
+    try {
+      // (an existing row, this host registered with it before, is written again: so a change means the check passed)
+      const ins = await this.env.SHARE_DB!.prepare(`INSERT INTO relay_token_hosts (token_id, host, account_id) SELECT ?1, ?2, ?3
+        WHERE EXISTS (SELECT 1 FROM relay_tokens WHERE id = ?1 AND account_id = ?3 AND revoked IS NULL)
+          AND NOT EXISTS (SELECT 1 FROM accounts WHERE account_id = ?3 AND deleting IS NOT NULL)
+        ON CONFLICT (token_id, host) DO UPDATE SET account_id = excluded.account_id`).bind(who.id, id, who.account).run();
+      wrote = !!(ins as { meta?: { changes?: number } }).meta?.changes;
+    }
     catch { if (this.att(ws).state === "checking") await this.fail(ws, this.att(ws), 4403, "not admitted: try again"); return; }
+    if (!wrote) { if (this.att(ws).state === "checking") await this.fail(ws, this.att(ws), 4403, "not admitted: the token was revoked"); return; }
     let still = false;
     try { still = !!(await tokenById(this.env, who.id)); } catch { still = false; }
     const now2 = this.att(ws);
@@ -228,7 +240,7 @@ export class HostRelay extends DurableObject<HostRelayEnv> {
       const ha0 = this.att(h0) as HostAtt;
       let still = false;
       try { still = !!(await tokenById(this.env, ha0.tokenId)); } catch { still = false; }
-      if (!still) { this.revoked(ha0.tokenId ?? ""); await this.endAllPipes(4403, "not admitted: the host's token was revoked"); }
+      if (!still) await this.revoked(ha0.tokenId ?? "");
     }
     // (then the client's account: its session's, or its token's)
     let who: string | null = null;
@@ -250,7 +262,9 @@ export class HostRelay extends DurableObject<HostRelayEnv> {
     now = this.att(ws) as ConnAtt;
     const pipe = b64u(crypto.getRandomValues(new Uint8Array(16)));
     const t = Date.now();
-    this.set(ws, { ...now, state: "open", by: t + this.L.acceptMs, pipe, account, taken: false, openedAt: t, last: t, up: 0, down: 0 });
+    // (hostToken: the token of the registration it's admitted under, so that token's revoke ends it, whatever becomes of
+    // that registration)
+    this.set(ws, { ...now, state: "open", by: t + this.L.acceptMs, pipe, account, hostToken: (this.att(h) as HostAtt).tokenId, taken: false, openedAt: t, last: t, up: 0, down: 0 });
     const pre = this.pre.get(ws);
     this.pre.delete(ws);
     if (pre?.msgs.length) await this.hold(ws, this.att(ws) as ConnAtt, pre.msgs);

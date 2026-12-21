@@ -12,6 +12,8 @@
 // - pipes: the host told, its accept signed for this pipe, messages both ways as they are (text and binary), held
 //   before the accept; the limits (pipes per host 4429, opens per minute 4430, held bytes 4413, a frame over the
 //   most 1009, the accept and register deadlines 4408, idle 4408); one side's close closes the other;
+// - a revoke ends the pipes its token admitted (after their host's control socket went, or was replaced under another
+//   token); a registration overlapping its account's deletion leaves no row; pruned tokens' host rows go with them;
 // - metering per account and day; the per-IP limiters (429); an account's purge.
 // The wire's texts and the host id are written out here again (not imported from host/src/relay/wire.ts), so this
 // suite checks the relay against the protocol as specified, not against itself.
@@ -522,6 +524,82 @@ const tokB = (await newToken(cb, "host B")).body;
   await new Promise((r) => setTimeout(r, 50));
   ok((await post("/api/relay/v1/tokens/revoke", { id: t.id }, { cookie: ca })).status === 200, "(the token revoked)");
   ok((await h.L.closedWith()) === 4403 && (await c.leg.closedWith()) === 4403 && (await a.leg.closedWith()) === 4403, "a revoke ends the host's registration and its open pipes, both sides, 4403");
+}
+
+// ---- a revoke ends every pipe its token admitted, whether or not the registration that admitted it is still there
+{
+  const t = (await newToken(ca, "host gone")).body;
+  const s = newSigner(), id = idOf(s.pub);
+  const h = await register(s, t.token);
+  const c = await connect(id, { cookie: ca }); const o = await h.L.json();
+  const a = await accept(s, id, o.pipe);
+  c.leg.send("x"); await a.leg.next();
+  h.L.close(); await h.L.closedWith(); await sleep(100);
+  c.leg.send("still"); a.leg.send("back");
+  ok(await a.leg.next() === "still" && await c.leg.next() === "back", "(the pipe outlives its host's control socket)");
+  ok((await post("/api/relay/v1/tokens/revoke", { id: t.id }, { cookie: ca })).status === 200, "(the token revoked, its host's control socket gone)");
+  ok((await c.leg.closedWith()) === 4403 && (await a.leg.closedWith()) === 4403, "a revoke after the host's control socket closed: its pipes end, both sides, 4403", [c.leg.closed, a.leg.closed]);
+}
+{
+  const t1 = (await newToken(ca, "rotated from")).body, t2 = (await newToken(ca, "rotated to")).body;
+  const s = newSigner(), id = idOf(s.pub);
+  const h = await register(s, t1.token);
+  const c = await connect(id, { cookie: ca }); const o = await h.L.json();
+  const a = await accept(s, id, o.pipe);
+  c.leg.send("x"); await a.leg.next();
+  const h2 = await register(s, t2.token);
+  ok(h2.okMsg?.t === "ok" && (await h.L.closedWith()) === 4409, "(registered again under a new token: the older registration replaced)");
+  c.leg.send("still");
+  ok(await a.leg.next() === "still", "(the pipe outlives the registration it was admitted under)");
+  ok((await post("/api/relay/v1/tokens/revoke", { id: t1.id }, { cookie: ca })).status === 200, "(the first token revoked)");
+  ok((await c.leg.closedWith()) === 4403 && (await a.leg.closedWith()) === 4403, "a revoke of the token a pipe was admitted under, after the host registered again under another: the pipe ends, both sides, 4403", [c.leg.closed, a.leg.closed]);
+  await sleep(100);
+  ok(h2.L.closed === null, "…and the registration under the new token stays");
+  h2.L.close();
+}
+
+// ---- a registration whose host row would be written after its account's deletion completed: none is, and it ends
+for (const [kind, F] of [["admin", "66666666-6666-4666-8666-666666666666"], ["self", "77777777-7777-4777-8777-777777777777"]]) {
+  const cf = await session(F);
+  const ef = { "x-test-accounts": `${A}, ${B}, ${F}` };
+  const tF = await (await post("/api/relay/v1/tokens", { label: "late host" }, { cookie: cf, ...ef })).json();
+  const rid = crypto.randomUUID();
+  const r = await register(newSigner(), tF.token, { headers: { ...ef, "x-test-purge-before-host-insert": `${kind} ${F} ${rid}` } });
+  ok(r.okMsg === null && (await r.L.closedWith()) === 4403, `(${kind} deletion: the registration refused, 4403)`);
+  await sleep(100);
+  const p = await db.prepare("SELECT status FROM purges WHERE request_id = ?1").bind(rid).first();
+  const left = await db.prepare("SELECT (SELECT COUNT(*) FROM relay_token_hosts WHERE account_id = ?1) AS m, (SELECT COUNT(*) FROM relay_tokens WHERE account_id = ?1) AS t").bind(F).first();
+  ok(p?.status === "done" && left.m === 0 && left.t === 0, `a registration paused before its host row while the account's ${kind} deletion completes: no relay row survives`, { p, left });
+}
+
+// ---- pruning revoked tokens' rows takes their hosts' rows too
+{
+  const G = "88888888-8888-4888-8888-888888888888";
+  const cg = await session(G);
+  const eg = { "x-test-accounts": `${A}, ${B}, ${G}` };
+  const mk = async (label) => (await post("/api/relay/v1/tokens", { label }, { cookie: cg, ...eg })).json();
+  const old = [];
+  for (let i = 0; i < 3; i++) {
+    const t = await mk(`old ${i}`);
+    const r = await register(newSigner(), t.token, { headers: eg });
+    r.L?.close();
+    await post("/api/relay/v1/tokens/revoke", { id: t.id }, { cookie: cg, ...eg });
+    old.push(t.id);
+  }
+  const keep = await mk("kept");
+  const rk = await register(newSigner(), keep.token, { headers: eg });
+  // (the three revoked a while ago; then MAX_REVOKED (50) newer revoked rows)
+  await db.prepare("UPDATE relay_tokens SET revoked = 1 WHERE account_id = ?1 AND revoked IS NOT NULL").bind(G).run();
+  const t = Math.floor(Date.now() / 1000);
+  for (let i = 0; i < 50; i++) await db.prepare("INSERT INTO relay_tokens (id, hash, account_id, label, created, revoked) VALUES (?1, ?2, ?3, 'newer', ?4, ?4)").bind(`rtprune${String(i).padStart(9, "0")}`, createHash("sha256").update(`prune ${i}`).digest("hex"), G, t).run();
+  const inList = old.map((_, i) => `?${i + 2}`).join(", ");
+  const count = () => db.prepare(`SELECT (SELECT COUNT(*) FROM relay_token_hosts WHERE account_id = ?1 AND token_id IN (${inList})) AS m, (SELECT COUNT(*) FROM relay_tokens WHERE id IN (${inList})) AS t, (SELECT COUNT(*) FROM relay_token_hosts WHERE token_id = ?5) AS k`).bind(G, ...old, keep.id).first();
+  const before = await count();
+  ok(before.m === 3 && before.k === 1, "(three revoked tokens' hosts' rows, and the live token's)", before);
+  await mk("after");
+  const after = await count();
+  ok(after.t === 0 && after.m === 0 && after.k === 1, "the oldest revoked tokens pruned: their hosts' rows go with them, a live token's stay", after);
+  rk.L?.close();
 }
 
 // ---- an account's purge

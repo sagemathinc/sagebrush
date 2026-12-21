@@ -22,7 +22,8 @@ self-hosted relay program (`host/src/relay/`, `bun host/src/relay/main.ts`), whi
 - **Allowed accounts:** `HOST_RELAY_ACCOUNTS`, either `*` or a comma-separated list.
 - **Revoking a token** (or removing its account from the list) ends the host registration it admitted, and every open
   pipe to that host: at once for the registration that used the token last, and at the next pipe asked for, for any
-  other.
+  other.  A revoke also ends every pipe admitted under the token, whether or not the registration that admitted it is
+  still connected or was replaced since.
 
 **Limits:**
 - **The self-hosted relay's** (`host/src/defaults.ts`), per host.

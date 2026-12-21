@@ -1,9 +1,10 @@
 // The Worker that web/cloud/hostrelay/test-hostrelay.mjs runs in Miniflare: the share API (for /auth/dev's sessions),
 // and the hosted relay's routes, plus test-only hooks: x-test-preauth / x-test-reg "deny" (the per-IP limiters refuse),
 // x-test-limits (JSON: the object's limits for this test, merged in), x-test-accounts (HOST_RELAY_ACCOUNTS changed, for
-// the Worker and the object), x-test-unbound (the relay inert), /__held?host=
+// the Worker and the object), x-test-unbound (the relay inert), x-test-purge-before-host-insert ("admin|self ACCOUNT
+// RID": the account's deletion, run to its end just before the object's next relay_token_hosts write), /__held?host=
 // (the held messages an object keeps) and /__purge?account= (the account's purge).
-import { handleShare, type ShareEnv } from "../share/server.ts";
+import { handleShare, bindPurge, scheduled, type D1, type ShareEnv } from "../share/server.ts";
 import { handleHostRelay, purgeHostRelay, type HostRelayServerEnv } from "./server.ts";
 import { HostRelay, HOST_RELAY_LIMITS } from "./relay.ts";
 
@@ -16,6 +17,25 @@ export class TestHostRelay extends HostRelay {
     // (x-test-accounts: HOST_RELAY_ACCOUNTS as changed by a deploy, for this object from now on)
     const acc = req.headers.get("x-test-accounts");
     if (acc !== null) (this as unknown as { env: object }).env = { ...this.env, HOST_RELAY_ACCOUNTS: acc };
+    // (x-test-purge-before-host-insert: a registration paused between its admission lookup and its relay_token_hosts
+    // write, while the account's deletion (an admin's or its own) runs to its end; then the write goes on, once)
+    const purge = req.headers.get("x-test-purge-before-host-insert");
+    if (purge) {
+      const [kind, account, rid] = purge.split(" ");
+      const env = this.env as unknown as ShareEnv & { SHARE_DB: D1 };
+      const db = env.SHARE_DB;
+      const self = this as unknown as { env: object };
+      self.env = { ...env, SHARE_DB: { batch: (st: Parameters<D1["batch"]>[0]) => db.batch(st), prepare(sql: string) {
+        const st = db.prepare(sql);
+        if (!sql.includes("INTO relay_token_hosts")) return st;
+        return { bind: (...a: unknown[]) => { const b = st.bind(...a); return { first: () => b.first(), all: () => b.all(), run: async () => {
+          self.env = env;
+          await bindPurge(env, account, rid, kind === "self" ? "self" : "admin");
+          await scheduled(env);
+          return b.run();
+        } }; } } as unknown as ReturnType<D1["prepare"]>;
+      } } };
+    }
     return super.fetch(req);
   }
 }
@@ -56,7 +76,8 @@ export default {
     if (accounts !== null) e = { ...e, HOST_RELAY_ACCOUNTS: accounts };
     // (the limits and accounts for this test reach the object as headers the Worker passes on: wrap the namespace's fetch)
     const limits = req.headers.get("x-test-limits");
-    const pass: Record<string, string> = { ...(limits ? { "x-test-limits": limits } : {}), ...(accounts !== null ? { "x-test-accounts": accounts } : {}) };
+    const purgeAt = req.headers.get("x-test-purge-before-host-insert");
+    const pass: Record<string, string> = { ...(limits ? { "x-test-limits": limits } : {}), ...(accounts !== null ? { "x-test-accounts": accounts } : {}), ...(purgeAt ? { "x-test-purge-before-host-insert": purgeAt } : {}) };
     if (Object.keys(pass).length && e.HOST_RELAY) {
       const ns = e.HOST_RELAY;
       e = { ...e, HOST_RELAY: { idFromName: (n: string) => ns.idFromName(n), get: (id: DurableObjectId) => { const stub = ns.get(id); return { fetch: (u: string, init?: RequestInit) => stub.fetch(u, { ...init, headers: { ...(init?.headers as Record<string, string>), ...pass } }) }; } } as unknown as DurableObjectNamespace };
