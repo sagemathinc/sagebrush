@@ -22,6 +22,8 @@ if (process.env.GH_STUB_LOG) appendFileSync(process.env.GH_STUB_LOG, JSON.string
 const out = (x) => { process.stdout.write(typeof x === "string" ? x : JSON.stringify(x)); };
 if (argv[0] === "auth" && argv[1] === "status") process.exit(Number(process.env.GH_STUB_AUTH ?? 0));
 const S = process.env.GH_STUB_STATE ? JSON.parse(readFileSync(process.env.GH_STUB_STATE, "utf8")) : {};
+// ($GH_STUB_ANSWER_MS: a slow answer, after the state is read, as a loaded machine or a slow network gives)
+if (process.env.GH_STUB_ANSWER_MS) await Bun.sleep(Number(process.env.GH_STUB_ANSWER_MS));
 if (argv[0] === "pr" && argv[1] === "view" && S.prs?.[argv[2]] !== undefined) { out(S.prs[argv[2]]); process.exit(0); }
 if (argv[0] === "api") {
   const [key, query = ""] = String(argv[1] ?? "").split("?");
