@@ -71,7 +71,7 @@ import { offerLinuxClaude } from "./page/linux";
 import { artifactBrowser, lastOpen, mayLeaveThread, renderArtifacts } from "./page/pane";
 import { copyText, fileLinks, md, renderAll, renderComposer, scrollToEnd, typeset } from "./page/render";
 import { submit } from "./page/send";
-import { agentName, current, interrupt, isRunning, live, save, session, state, storeWaiting } from "./page/session";
+import { agentName, chatStore, current, interrupt, isRunning, live, save, session, state, storeWaiting } from "./page/session";
 import { mountSideFiles, mountSideSplit, mountSideToggle, newFromFiles, toFiles } from "./page/side";
 import { bootCloudFromAddress } from "./page/location-file";
 import { mountSideAccount } from "./page/account";
@@ -92,7 +92,9 @@ declare const __SB_LATEX__: boolean | undefined;
 //  a tab left idle never writes its chats over another tab's newer ones)
 addEventListener("pagehide", () => {
   flushDrafts();
-  if (storeWaiting) {
+  // (the next UI's store: what's waiting goes into this tab's journal at once, and is written; the next page merges it)
+  if (chatStore) chatStore.pagehide();
+  else if (storeWaiting) {
     try {
       localStorage.setItem(STORE, JSON.stringify(state));
     } catch {}
@@ -243,8 +245,11 @@ addEventListener("keydown", (e) => {
   }
 });
 
-// (a turn that was running when the page closed can't go on: it ends interrupted)
-session.endInterrupted();
+// (a turn that was running when the page closed can't go on: it ends interrupted; the next UI: not one another tab of
+//  this browser is running now, which is left to it)
+{ const elsewhere = chatStore?.liveElsewhere(); session.endInterrupted(elsewhere ? (id) => elsewhere.has(id) : undefined); }
+// (the next UI: leaving while changes can't be kept (a write failed and storage is full): the browser asks first)
+if (chatStore) addEventListener("beforeunload", (e) => { if (chatStore!.leaveAtRisk()) { e.preventDefault(); e.returnValue = ""; } });
 // (A14: a reload record of this page waiting for its restore says this page was connected: no demo, even before the
 // workspace is open and the restore decided; only its page is read here (another page's record, left in the tab for that
 // page, A5, says nothing about this one))

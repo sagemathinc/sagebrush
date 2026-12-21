@@ -81,10 +81,12 @@ export class ChatSession {
   /** A turn that was running when the page closed (the host calls this once it can draw): an agent's turn in a thread
    *  whose agent keeps a log (chat.resume) is away until the page is paired again and the log says how it went; any
    *  other ends interrupted, as it can't go on. */
-  endInterrupted() {
+  endInterrupted(skip?: (turnId: string) => boolean) {
     for (const t of this.state.threads) {
       const r = runningTurn(t);
       if (!r) continue;
+      // (one another tab of this browser is running now: left to it, never ended here)
+      if (skip?.(r.turn_id)) continue;
       // (a chat whose agent runs in this page: its turn ended with the page, and no agent's log will say otherwise)
       if (r.agent && t.agent_instance && !this.host.inPage?.(t)) this.setAway(t, r);
       else this.emit(t, r.turn_id, { type: "turn_finished", outcome: "interrupted" });
