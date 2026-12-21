@@ -139,7 +139,10 @@ try {
     if (wait) await until(wait, ms);
     await sleep(500);
   };
-  const logText = () => ev(`document.getElementById('log').innerText`);
+  // (an element's text as read, each address chip (page/addresses.ts, the next UI) read as its address, data-addr: the
+  //  chips are hidden and their addresses put in their place for the read, then put back)
+  const TEXT = "((el) => { if (!el) return ''; const cs = [...el.querySelectorAll('.sb-chip')]; const ts = cs.map((c) => { const t = document.createTextNode(c.dataset.addr ?? ''); c.before(t); c.style.display = 'none'; return t; }); try { return el.innerText; } finally { cs.forEach((c, i) => { ts[i].remove(); c.style.display = ''; }); } })";
+  const logText = () => ev(`${TEXT}(document.getElementById('log'))`);
   // (this browser's location, from the page's one registry: what the Files section and the tools both use)
   const REG = `globalThis[Symbol.for('sagebrush.file-locations.v1')].registered.get('browser')`;
   const fileText = (p) => ev(`${REG}.read(${JSON.stringify(p)}).then((r) => new TextDecoder().decode(r.bytes), () => null)`);
@@ -158,49 +161,49 @@ try {
   await until(`!document.querySelector('.om-dlg') && /Agent 1B/.test(document.getElementById('who').textContent)`);
 
   // ---- a read by address: its row in the turn; the file's text and revision back to the model
-  await say("please READIT", `/done READIT after 1 tool calls/.test(document.getElementById('log').innerText) && document.querySelector('#stop').hidden`);
+  await say("please READIT", `/done READIT after 1 tool calls/.test(${TEXT}(document.getElementById('log'))) && document.querySelector('#stop').hidden`);
   ok("F-read-row", /Read[\s\S]{0,40}browser:\/notes\.md/.test(await logText()), "the read is a row in the turn, with the file's address", (await logText()).slice(-400));
   ok("F-read-result", /browser:\/notes\.md:1-2\n\s+1\talpha/.test(results.at(-1) ?? "") && /revision sha256:[0-9a-f]{16}/.test(results.at(-1) ?? ""), "the model gets the numbered text and the revision", results.at(-1));
 
   // ---- an edit with a stale revision: refused, the file as it was
-  await say("now EDITSTALE", `/done EDITSTALE/.test(document.getElementById('log').innerText) && document.querySelector('#stop').hidden`);
+  await say("now EDITSTALE", `/done EDITSTALE/.test(${TEXT}(document.getElementById('log'))) && document.querySelector('#stop').hidden`);
   ok("F-edit-refused", /changed since you read it/.test(results.at(-1) ?? "") && (await fileText("/notes.md")) === "alpha\nbeta\n", "an edit on a revision that isn't the file's: refused, nothing written", { r: results.at(-1), now: await fileText("/notes.md") });
 
   // ---- a notebook written as Markdown, made the notebook's JSON in this browser, then checked
-  await say("a NOTEBOOK please", `/done NOTEBOOK after 2 tool calls/.test(document.getElementById('log').innerText) && document.querySelector('#stop').hidden`, 180000);
+  await say("a NOTEBOOK please", `/done NOTEBOOK after 2 tool calls/.test(${TEXT}(document.getElementById('log'))) && document.querySelector('#stop').hidden`, 180000);
   const nb = await fileText("/spiral.ipynb");
   // (this browser keeps a notebook as the page's own document: cells of { type, code })
   let cells = null; try { cells = JSON.parse(nb).cells; } catch {}
   ok("F-nb-json", Array.isArray(cells) && cells.length === 2 && cells[0].type === "markdown" && /\$r = \\theta\$/.test(cells[0].code) && !cells[1].type && cells[1].code === "x = 1", "a notebook written as Markdown is a notebook document in this browser (as the notebook page keeps one)", nb?.slice(0, 300));
   ok("F-nb-check", /2 cells \(1 Markdown, 1 code; code cells run on a copy: none failed\)/.test(results.at(-1) ?? "") && /no problems found/.test(results.at(-1) ?? ""), "notebook_check reports its cells, its code run on a copy in this browser's Python", results.at(-1));
-  await say("an NBFAIL please", `/done NBFAIL after 2 tool calls/.test(document.getElementById('log').innerText) && document.querySelector('#stop').hidden`, 180000);
+  await say("an NBFAIL please", `/done NBFAIL after 2 tool calls/.test(${TEXT}(document.getElementById('log'))) && document.querySelector('#stop').hidden`, 180000);
   ok("F-nb-check-fail", /code cells run on a copy: 1 failed/.test(results.at(-1) ?? "") && /code cell 1: ZeroDivisionError/.test(results.at(-1) ?? ""), "a notebook whose code fails: notebook_check says which cell, and its error", results.at(-1));
 
   // ---- S6: the agent edits the notebook: its TimeTravel keeps the state before (x = 1) and the result (x = 2), each
   // attributed to the chat's model, in this browser, for the person (here signed out: "you")
-  await say("then NBEDIT", `/done NBEDIT after 2 tool calls/.test(document.getElementById('log').innerText) && document.querySelector('#stop').hidden`);
+  await say("then NBEDIT", `/done NBEDIT after 2 tool calls/.test(${TEXT}(document.getElementById('log'))) && document.querySelector('#stop').hidden`);
   const tt = await ev(`new Promise((ok) => { const r = indexedDB.open("sagebrush-history"); r.onsuccess = () => { const db = r.result, q = db.transaction("history").objectStore("history").getAll(); q.onsuccess = () => { ok(q.result.filter((x) => x.env?.meta?.author).map((x) => ({ step: x.env.meta.step, label: x.env.meta.author.label, place: x.env.meta.author.place, actor: x.env.meta.author.actor }))); db.close(); }; }; r.onerror = () => ok(null); })`);
   ok("F-nb-history", /Edited browser:\/spiral\.ipynb/.test(results.at(-1) ?? "") && Array.isArray(tt) && tt.length === 2 && tt[0].step === "before" && tt[1].step === "after" && tt.every((v) => /Agent 1B/.test(v.label) && v.place === "this browser" && v.actor === "agent:tiny-agent-1b"),
     "the agent's edit of a notebook: its TimeTravel keeps the state before and the result, attributed to the chat's model in this browser", { r: results.at(-1), tt });
 
   // ---- open: shown beside the chat
-  await say("OPENIT", `/done OPENIT/.test(document.getElementById('log').innerText) && document.querySelector('#stop').hidden`);
+  await say("OPENIT", `/done OPENIT/.test(${TEXT}(document.getElementById('log'))) && document.querySelector('#stop').hidden`);
   ok("F-open", await ev(`[...document.querySelectorAll('#artifacts *')].some((e) => /notes\\.md/.test(e.textContent ?? ''))`), "a file the agent opens is shown beside the chat");
   ok("F-note-none", /\n\n\[Sagebrush: no file open beside this chat\.\]$/.test(asked.find((x) => /READIT/.test(x.text))?.text ?? ""), "the message ends with the context note: no file open yet", asked.find((x) => /READIT/.test(x.text))?.text);
   // (the next message: notes.md is open beside the chat, and shown)
-  await say("SPIRAL time", `/done SPIRAL after 2 tool calls/.test(document.getElementById('log').innerText) && document.querySelector('#stop').hidden`, 180000);
+  await say("SPIRAL time", `/done SPIRAL after 2 tool calls/.test(${TEXT}(document.getElementById('log'))) && document.querySelector('#stop').hidden`, 180000);
   const spiralAsk = asked.find((x) => /SPIRAL/.test(x.text))?.text ?? "";
   ok("F-note-open", /\[Sagebrush: what the person is looking at[\s\S]*- shown \(you're looking at this\): browser:\/notes\.md \(Markdown\)\]$/.test(spiralAsk), "…then the file open beside the chat, shown, by its address", spiralAsk.slice(-300));
   const py = results.at(-2) ?? "", folder = /\[saved: (browser:\/Agents\/[^\]]+)\/spiral\.png\]/.exec(py)?.[1] ?? "";
   const png = folder ? await ev(`${REG}.read(${JSON.stringify(folder.slice("browser:".length) + "/spiral.png")}).then((r) => [...r.bytes.slice(0, 8)], () => null)`) : null;
   ok("F-spiral", /points 300/.test(py) && /^browser:\/Agents\/[^/]+$/.test(folder) && JSON.stringify(png) === JSON.stringify([137, 80, 78, 71, 13, 10, 26, 10]), "draw a spiral: real Python (numpy, matplotlib) in the chat's working folder, the PNG it saved kept there", { py, folder, png });
   ok("F-spiral-read", /a binary file/.test(results.at(-1) ?? ""), "…and the file tools see it there", results.at(-1));
-  const pyRow = await ev(`(() => { const rows = [...document.querySelectorAll('#log .turn')].at(-1).innerText; return rows; })()`);
+  const pyRow = await ev(`(() => { const rows = ${TEXT}([...document.querySelectorAll('#log .turn')].at(-1)); return rows; })()`);
   ok("F-spiral-row", /Ran Python/.test(pyRow) && /import numpy|t = np\.linspace/.test(pyRow), "its row: Ran Python, with the code", pyRow.slice(0, 400));
   const tabs = () => ev(`[...document.querySelectorAll('#artifacts [data-tab]')].map((b) => b.dataset.tab)`);
 
   // ---- this browser's notebook, opened by the agent: the notebook itself, never its document's JSON (#21554 r1-26)
-  await say("OPENNB", `/done OPENNB/.test(document.getElementById('log').innerText) && document.querySelector('#stop').hidden`);
+  await say("OPENNB", `/done OPENNB/.test(${TEXT}(document.getElementById('log'))) && document.querySelector('#stop').hidden`);
   await sleep(500);
   {
     const t = await tabs(), body = await ev(`document.getElementById('artifacts').innerText`);
@@ -211,7 +214,7 @@ try {
   await ev(`${REG}.create('/other.md', new TextEncoder().encode('other\\n')).then(() => true)`);
   await ev(`(() => { const L = ${REG}, v0 = L.versions.bind(L); globalThis.__gate = new Promise((r) => (globalThis.__release = r)); L.versions = async (ps) => { if (ps.includes('/other.md')) await globalThis.__gate; return v0(ps); }; return true; })()`);
   const chatA = await ev(`document.querySelector('#threads .thread.on')?.dataset.thread ?? ''`);
-  await say("OPENLATE", `/Opened[\\s\\S]{0,80}other\\.md/.test(document.getElementById('log').innerText)`);
+  await say("OPENLATE", `/Opened[\\s\\S]{0,80}other\\.md/.test(${TEXT}(document.getElementById('log')))`);
   await ev(`(document.getElementById('new').click(), true)`);
   await until(`(document.querySelector('#threads .thread.on')?.dataset.thread ?? '') !== ${JSON.stringify(chatA)}`);
   const chatB = await ev(`document.querySelector('#threads .thread.on').dataset.thread`);
@@ -243,13 +246,13 @@ try {
   await send("DOM.setFileInputFiles", { files: [tex], nodeId: q.nodeIds.at(-1) });
   await ev(`([...document.querySelectorAll('input[type=file]')].at(-1).dispatchEvent(new Event('change')), true)`);
   // (the draft: the composer's text, shown as the editor's own text when it isn't being typed in)
-  const DRAFT = `(document.querySelector('#editor textarea')?.value ?? '') + '\\n' + (document.querySelector('#editor')?.innerText ?? '')`;
+  const DRAFT = `(document.querySelector('#editor textarea')?.value ?? '') + '\\n' + ${TEXT}(document.querySelector('#editor'))`;
   await until(`/File: \`?browser:\\/Attachments\\/[^\`\\s]+\\/paper\\.tex/.test(${DRAFT})`, 10000);
   const draft = await ev(DRAFT);
   upload = /(browser:\/Attachments\/[^`\s]+\/paper\.tex)/.exec(draft)?.[1] ?? "";
   ok("F-upload", /^browser:\/Attachments\/[A-Za-z0-9_-]+\/paper\.tex$/.test(upload) && (await fileText(upload.slice("browser:".length))) === "\\documentclass{article}\n", "the file is saved under its own name in the chat's folder, its address in the draft", { upload, chat });
   await ev(`(() => { const t = document.querySelector('#editor textarea'); if (t) { t.value = ''; t.dispatchEvent(new Event('input')); } return true; })()`);
-  await say("READUP the attachment", `/done READUP after 1 tool calls/.test(document.getElementById('log').innerText) && document.querySelector('#stop').hidden`);
+  await say("READUP the attachment", `/done READUP after 1 tool calls/.test(${TEXT}(document.getElementById('log'))) && document.querySelector('#stop').hidden`);
   ok("F-upload-read", /documentclass/.test(results.at(-1) ?? ""), "the agent reads the attached file by its address", results.at(-1));
   // (an attached .ipynb: saved as a notebook document, as the Files section's upload makes it, and read as Markdown)
   const nbFile = join(upDir, "nb.ipynb");
@@ -268,7 +271,7 @@ try {
   try { sdoc = JSON.parse(stored ?? ""); } catch { sdoc = null; }
   ok("F-upload-nb", Array.isArray(sdoc?.cells) && sdoc.cells[0]?.code === "print(42)" && !("0" in (sdoc ?? {})), "an attached .ipynb is saved as a notebook (its cells), never its bytes", (stored ?? "").slice(0, 200));
   await ev(`(() => { const t = document.querySelector('#editor textarea'); if (t) { t.value = ''; t.dispatchEvent(new Event('input')); } return true; })()`);
-  await say("READNB the notebook", `/done READNB after 1 tool calls/.test(document.getElementById('log').innerText) && document.querySelector('#stop').hidden`);
+  await say("READNB the notebook", `/done READNB after 1 tool calls/.test(${TEXT}(document.getElementById('log'))) && document.querySelector('#stop').hidden`);
   ok("F-upload-nb-read", /```\{code-cell\} python/.test(results.at(-1) ?? "") && /print\(42\)/.test(results.at(-1) ?? ""), "…and the agent reads it as Markdown with its code cell", results.at(-1));
 
   // ---- Model settings: "Let it change files outside this browser", off by default, with its warning; kept per model
