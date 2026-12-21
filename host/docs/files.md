@@ -65,7 +65,9 @@ Parameters that aren't what a verb takes are `-32602`.
 
 `fs.watch {path}` tells only the connection that asked of changes in that folder (`fs.changed {path}`, debounced, not
 recursive). One OS watch serves every connection watching a folder. A connection watches at most 50 folders, the host
-at most 500. A connection's watches end when it closes; a folder that is removed ends its watch.
+at most 500. A connection's watches end when it closes; a folder that is removed ends its watch. A folder removed
+and made again, or replaced by another, is told as a change and watched on (the new folder checked as a new watch
+would be); one replaced by a file, or by a link into the host's folder, ends its watch.
 
 ## Addresses (the agents' tools)
 
