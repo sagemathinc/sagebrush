@@ -41,9 +41,9 @@ export type ChatsOptions = {
   onList?: () => void;
   /** what a turn's agent is given for the person's message (memory appended, P6); the log keeps the message as sent.
    *  A failure gives the agent the message as it is. */
-  augment?: (meta: ChatMeta, text: string, context?: unknown) => string;
+  augment?: (meta: ChatMeta, text: string, given: string) => string;
   /** a steered message's context, as a note to append (P6; main.ts: the context note) */
-  steerNote?: (meta: ChatMeta, context: unknown) => string;
+  contextNote?: (meta: ChatMeta, context: unknown) => string;
   /** a turn given augment's additions started, or failed to start (memory counts what it gave only once it started) */
   onStarted?: (meta: ChatMeta, ok: boolean) => void;
   /** a conversation was removed */
@@ -229,7 +229,7 @@ export class Chats {
       return "started";
     }
     // (a steer carries its context too: the note, after its text; memory comes with the next turn)
-    const steered = steer && m.context !== undefined && this.o.steerNote ? text + this.o.steerNote(l.meta, m.context) : text;
+    const steered = steer ? this.withNote(l, text, m.context) : text;
     if (steer && t.steer(steered)) { this.receipt(l, { id: m.id, state: "delivered", turn_id: t.id }); return "delivered"; }
     const q = this.queued.get(chat) ?? [];
     q.push(m);
@@ -250,12 +250,13 @@ export class Chats {
   /** A wake from this host (P7: a watch, a sensor or a schedule fired): logged as the host's message and starting a
    *  turn of its own, given to the agent as the host's (never as the person's words). "busy": a turn runs or messages
    *  wait, so nothing is written (the caller holds it and tries when the conversation is free); false: there's no
-   *  such conversation; true: it's in the conversation. A turn that then can't start is said to the person as a
+   *  such conversation (its folder is gone); true: it's in the conversation. A turn that then can't start is said to the person as a
    *  notice, and the wake counts as delivered (never written again). Throws if it can't be taken now. */
   wake(chat: string, m: { id: string; text: string }): boolean | "busy" {
     if (this.paused) throw new Error(this.paused);
     const l = this.logs.get(chat);
-    if (!l) return false;
+    // (a conversation whose folder is there but whose log wasn't opened at start isn't gone: the caller keeps the wake)
+    if (!l) { if (CHAT_ID_RE.test(chat) && existsSync(join(this.o.dir, chat))) throw new Error("its conversation's log isn't open (it couldn't be read at start)"); return false; }
     if (this.running.has(chat) || this.queued.get(chat)?.length) return "busy";
     const seen = this.seenIds(l);
     if (seen.has(m.id)) return true;
@@ -294,6 +295,12 @@ export class Chats {
     catch (e) { l.meta = next; this.o.log?.(`[chats] ${l.meta.id}: the conversation's meta wasn't written (${(e as Error).message}): it's written with the next one`); }
   }
 
+  /** A message's text with its context note after it (none without a context, or if the note fails). */
+  private withNote(l: ConversationLog, text: string, context: unknown) {
+    if (context === undefined || !this.o.contextNote) return text;
+    try { return text + this.o.contextNote(l.meta, context); } catch { return text; }
+  }
+
   /** A turn for `msgs` (each queued one gets its "started" receipt; `own`, a message that started it, needs none). */
   private start(l: ConversationLog, msgs: { id: string; text: string; context?: unknown }[], own?: string) {
     const chat = l.meta.id, turnId = `t${Date.now().toString(36)}${randomBytes(3).toString("hex")}`, agent = l.meta.agent;
@@ -313,10 +320,9 @@ export class Chats {
     };
     const account = this.o.account?.(l.meta) ?? { id: "default" };
     this.turnOpts.set(chat, { model: l.meta.model, effort: l.meta.effort });
-    let given = text;
-    // (what's open beside the chat: as the latest message that says)
-    const context = [...msgs].reverse().find((x) => x.context !== undefined)?.context;
-    if (this.o.augment) { try { given = this.o.augment(l.meta, text, context); } catch (e) { this.o.log?.(`[chats] ${chat}: the message's additions failed (${(e as Error).message}); it's sent as it is`); } }
+    // (each message with what was open beside the chat when it was sent: its own note after it)
+    let given = msgs.map((x) => this.withNote(l, x.text, x.context)).join("\n\n");
+    if (this.o.augment) { const plain = given; try { given = this.o.augment(l.meta, text, plain); } catch (e) { this.o.log?.(`[chats] ${chat}: the message's additions failed (${(e as Error).message}); it's sent as it is`); } }
     try { t = this.driver(l.meta.agent).turn(chat, turnId, given, emit, account); }
     catch (e) { try { this.o.onStarted?.(l.meta, false); } catch {} throw e; }
     try { this.o.onStarted?.(l.meta, true); } catch {}
