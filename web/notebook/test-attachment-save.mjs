@@ -20,6 +20,10 @@ const fails = [];
 const check = (ok, what, detail) => { checks++; if (!ok) fails.push(what + (detail === undefined ? "" : " " + J(detail).slice(0, 400))); };
 try {
   writeFileSync(join(site, "entry.js"), [
+    `export { createNotebook } from ${J(join(web, "notebook/notebook.js"))};`,
+    `export { WorkerKernel } from ${J(join(web, "notebook/worker-kernel.js"))};`,
+    `export { browserLocation } from ${J(join(web, "workspace/location-browser.ts"))};`,
+    `export { fileTools } from ${J(join(web, "agents/om/file-tools.ts"))};`,
     `export * as W from ${J(join(web, "workspace/index.ts"))};`,
     `export * as N from ${J(join(web, "notebook/journal.js"))};`,
     `export * as H from ${J(join(web, "notebook/history.js"))};`,
@@ -58,6 +62,15 @@ try {
     check(J(r.saved) === J(r.want), `${r.what}: the saved record holds the attachments submitted`, { want: r.want, saved: r.saved });
     check(J(r.reloaded) === J(r.want), `${r.what}: reloaded by a new store, the same attachments`, { want: r.want, reloaded: r.reloaded });
   }
+  const raw = await ev("window.rawResults");
+  check(raw.writer && raw.png, "editor holds the journal lock with a raw PNG in storage", raw);
+  for (const how of ["edit", "write"]) {
+    const r = raw[how];
+    check(r.error && /journal.*raw cell attachments|TimeTravel.*raw cell attachments/.test(r.text) && r.unchanged,
+      `${how} refused without changing the open notebook or its revision`, r);
+  }
+  if ("retry" in raw) check(raw.retry, "retry after closing the editor keeps the PNG", raw.reply);
+  check(raw.requests === 0, "no write offered to the editor", raw);
   check(errors.length === 0, "no page errors", errors);
 } catch (e) {
   check(false, "the run threw: " + String(e?.stack ?? e).slice(0, 600));
