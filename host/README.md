@@ -29,6 +29,21 @@ download signed and install when the person asks, rolling back by themselves if 
 | `release/manifest.ts`, `release/install-sh.ts` | a release's unsigned manifest, and its install.sh with the production keys filled in |
 | `release/sign.sh`, `release/workflow.yml` | the signer (OpenSSL only: manifests, and key statements by the recovery key), and the proposed two-job release workflow |
 
+## P8a, open models
+
+A third agent beside Claude Code and Codex: any OpenAI-compatible model (OpenRouter's, or an endpoint of the person's),
+run on Pi's agent loop in the host's own process, with the person's key kept on the host and never given back
+([docs/openmodels.md](docs/openmodels.md)).
+
+| file | what |
+|---|---|
+| `src/agents/openmodel/models.ts` | the host's open models and their keys (`open-models.json`, 0600); a client sees "…1234", never a key |
+| `src/agents/openmodel/pi.ts` | Pi's loop with our requests (data policy, web search, retries) and guards (step cap, empty reply, a call written as text, the same call again) |
+| `src/agents/openmodel/driver.ts` | the driver: one turn at a time per conversation, its session kept with the conversation, a switch's handover |
+| `src/agents/openmodel/tools.ts`, `notebook-text.ts` | its tools (`ls`, `read`, `write`, `edit`, `run`, and the host's tools); notebooks as Markdown; strict mode |
+| `src/agents/openmodel/prompt.ts`, `words.ts` | what the model is told (a lean form for small models), and providers' failures in the person's words |
+| `src/verbs/models.ts` | `models.list`, `models.add`, `models.set`, `models.remove` |
+
 ## P2b, the agent drivers, conversations, tools and the host itself
 
 The drivers (`src/agents/`) run each conversation on Claude Code or Codex ([docs/agents.md](docs/agents.md)); the

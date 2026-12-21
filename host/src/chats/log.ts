@@ -10,11 +10,11 @@
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { readState, writeState, type StateFormat } from "../state-file.ts";
-import { AGENT_KINDS, type AgentKind } from "../agents/programs.ts";
+import { CHAT_AGENTS, type ChatAgent } from "../agents/programs.ts";
 
 export type LogEvent = { seq: number; t: number; method: string; params: Record<string, unknown> };
 export type ChatMeta = {
-  id: string; title: string; agent: AgentKind; created: number; updated: number;
+  id: string; title: string; agent: ChatAgent; created: number; updated: number;
   /** the line format of live.jsonl and chunks/ */
   log: number;
   /** Claude Code's session for it (a UUID), and whether Claude Code has started it */
@@ -40,7 +40,7 @@ export const MAX_ASK = 4000;
 const CHUNK_EVENTS = 500;
 
 const isMeta = (m: any): m is ChatMeta => !!m && typeof m === "object"
-  && CHAT_ID_RE.test(m.id) && typeof m.title === "string" && m.title.length <= 200 && AGENT_KINDS.includes(m.agent)
+  && CHAT_ID_RE.test(m.id) && typeof m.title === "string" && m.title.length <= 200 && CHAT_AGENTS.includes(m.agent)
   && Number.isSafeInteger(m.created) && Number.isSafeInteger(m.updated) && Number.isSafeInteger(m.log) && m.log >= 1
   && typeof m.session === "string" && SESSION_RE.test(m.session) && typeof m.started === "boolean"
   && (m.thread === undefined || (typeof m.thread === "string" && THREAD_RE.test(m.thread)))

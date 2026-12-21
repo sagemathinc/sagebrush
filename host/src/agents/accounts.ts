@@ -51,14 +51,14 @@ export function accountChoice(stateDir: string, log: (s: string) => void = () =>
   return {
     /** The subscription for this conversation's next turn: always one of its program's (or the default sign-in). */
     account(meta: ChatMeta): Account {
-      const pool = pools.get(meta.agent);
+      const pool = pools.get(meta.agent as AgentKind); // (an open model has no pool: the default)
       if (!pool) return DEFAULT_ACCOUNT;
       const mine = current.get(key(meta)), member = (id?: string) => !!id && pool.members.some((m) => m.id === id);
       let p: ReturnType<Pool["pick"]> = {};
       try { p = pool.pick(member(mine) ? mine : undefined); } catch (e) { log(`the subscription pool couldn't pick: ${(e as Error).message}`); }
       const id = "id" in p && member(p.id) ? p.id : member(mine) ? mine! : pool.members[0].id;
       current.set(key(meta), id);
-      return toAccount(spec(meta.agent, id)!);
+      return toAccount(spec(meta.agent as AgentKind, id)!);
     },
     /** What the program said of a subscription's windows (as it says it, any time). */
     report(agent: AgentKind, id: string, info: unknown) {
@@ -67,7 +67,7 @@ export function accountChoice(stateDir: string, log: (s: string) => void = () =>
     },
     /** Its turn ended limited by that subscription: marked limited, unless the program already said until when. */
     limited(meta: ChatMeta) {
-      const pool = pools.get(meta.agent), id = current.get(key(meta));
+      const pool = pools.get(meta.agent as AgentKind), id = current.get(key(meta));
       if (!pool || !id) return;
       const m = pool.members.find((x) => x.id === id);
       if (!(m?.limited_until && m.limited_until > Date.now())) saving(`${meta.agent}/${id}`, () => pool.report(id, { status: "rejected" }));

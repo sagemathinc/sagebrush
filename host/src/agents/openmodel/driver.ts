@@ -1,0 +1,260 @@
+// The open models as a third agent beside Claude Code and Codex (William, Dec 19: "integrate as another agent option
+// next to claude/codex"; Dec 20: open models run on Pi's agent loop). It runs in this process: no program to install.
+// A turn is a run of Pi's loop (pi.ts) with the conversation's model, its tools (tools.ts), its transcript.
+//
+// The turn contract is the other drivers' (turn.ts): one turn at a time per conversation (a turn asked for while one
+// runs waits for it); a turn's events, interrupt and outcome are its own (a late interrupt never touches a later turn);
+// stopAll ends every turn, running or waiting, as interrupted, and nothing is delivered after it.
+//
+// A conversation's session is the model's own transcript (Pi's messages, tool calls and results too), kept in the
+// conversation's folder (agent/openmodel-session.json, 0600) with the model it is of: the next turn of the same model is
+// given it. Another model (a switch) gets a handover instead: the person's messages, the final answers and the files
+// the tools made, never the tool calls (a model takes those for its own). A session that can't be read or written is
+// said in the turn (turn_error persist), and the turn still ends.
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { randomBytes } from "node:crypto";
+import type { AgentMessage } from "@earendil-works/pi-agent-core";
+import { toolBody, type Emit, type Turn } from "../turn.ts";
+import type { ModelEntry, ModelStore } from "./models.ts";
+import { piOpenAI, runAgentPi, trimSession, type PiSpec, type Step, type Tools, type ToolSpec, type WebUse } from "./pi.ts";
+import { identityOf, isSmall, systemFor } from "./prompt.ts";
+import { BATCH_ONLY, errText, isBatchId, scrub, WordsError } from "./words.ts";
+
+export type OpenModelOptions = {
+  models: ModelStore;
+  /** the conversation's folder (its agent/ folder holds the session) */
+  dir(chat: string): string;
+  /** the conversation's tools, and what the model is told of them */
+  tools(chat: string): { tools: Tools; specs: ToolSpec[] };
+  /** the host's standing instructions to its agents */
+  standing: string;
+  hostName: string;
+  strict(): boolean;
+  /** the step cap (0: none; the loop's repeat and failure guards still end a run that spins) */
+  maxSteps?: number;
+  /** every other secret to keep out of what is shown (the host's own) */
+  secrets?: () => string[];
+  /** the conversation's choices: `model` is its open model's id (models.ts) */
+  opts(chat: string): { model?: string };
+  /** a PiSpec for an entry (tests give a stand-in's); default piOpenAI */
+  spec?: (m: ModelEntry, web: () => boolean) => PiSpec;
+  log?: (s: string) => void;
+};
+
+const SESSION_FORMAT = 1;
+type Session = { v: number; model: string; messages: AgentMessage[] };
+/** A session's model: the entry's provider, base and model id (any other is a switch). */
+const sessionModel = (m: Pick<ModelEntry, "provider" | "base" | "model">) => `${m.provider}|${m.base}|${m.model}`;
+const textOfMsg = (m: any): string => (typeof m?.content === "string" ? m.content : Array.isArray(m?.content) ? m.content.filter((c: any) => c?.type === "text").map((c: any) => c.text).join("") : "").trim();
+const ROW: Record<string, string> = { ls: "Listed", read: "Read", write: "Wrote", edit: "Edited", run: "Ran", ask_person: "Asked you" };
+
+/** A transcript handed to another model: the person's messages and the final answers, and the files its tools wrote. */
+export function handoverOf(msgs: AgentMessage[]): string {
+  const lines: string[] = [], files = new Set<string>();
+  const ok = new Set(msgs.filter((m: any) => m?.role === "toolResult" && !m.isError).map((m: any) => m.toolCallId));
+  for (const m of msgs as any[]) {
+    if (m?.role === "user") { const t = textOfMsg(m); if (t && !/^The person adds|^Your last reply|^You have one reply left/.test(t)) lines.push(`Person: ${t.slice(0, 2000)}`); }
+    else if (m?.role === "assistant") {
+      for (const c of m.content ?? []) if (c?.type === "toolCall" && (c.name === "write" || c.name === "edit") && ok.has(c.id) && typeof c.arguments?.path === "string") files.add(c.arguments.path);
+      if (!(m.content ?? []).some((c: any) => c?.type === "toolCall")) { const t = textOfMsg(m); if (t) lines.push(`Agent: ${t.slice(0, 2000)}`); }
+    }
+  }
+  if (!lines.length && !files.size) return "";
+  const text = lines.join("\n\n");
+  return `[Earlier in this conversation (another model), for context only: answer only the new message below.\n${text.length > 16000 ? "(earlier parts left out)\n" + text.slice(-16000) : text}\n\nFiles created or changed in this conversation: ${files.size ? [...files].join(", ") : "none"}]\n\nThe person's new message:\n`;
+}
+
+/** A turn's state. `dropped`: its conversation was dropped or the host is stopping: nothing of it is kept after. */
+type TurnState = { ended: boolean; dropped: boolean; end(outcome: "completed" | "interrupted" | "error", code?: string, message?: string): void; ac: AbortController };
+/** How much of a message's text is held back while it streams: a key split across two pieces is still scrubbed whole. */
+const HOLD = 256;
+
+export class OpenModelDriver {
+  /** each conversation's last turn (the next waits for it) */
+  private last = new Map<string, Promise<void>>();
+  private live = new Set<TurnState & { chat: string }>();
+  /** turns whose run hasn't wholly unwound yet (an ended turn may still be unwinding: drop must reach it too) */
+  private unwinding = new Set<TurnState & { chat: string }>();
+  private stopped = false;
+  constructor(private o: OpenModelOptions) {}
+
+  private file(chat: string) { return join(this.o.dir(chat), "agent", "openmodel-session.json"); }
+  private readSession(chat: string): Session | null {
+    const f = this.file(chat);
+    if (!existsSync(f)) return null;
+    const v = JSON.parse(readFileSync(f, "utf8"));
+    if (!v || typeof v !== "object" || v.v !== SESSION_FORMAT || typeof v.model !== "string" || !Array.isArray(v.messages)) throw new Error("the kept session isn't one this host reads");
+    return v;
+  }
+  private keepSession(chat: string, model: string, messages: AgentMessage[]) {
+    const f = this.file(chat), tmp = `${f}.${process.pid}.part`;
+    mkdirSync(join(this.o.dir(chat), "agent"), { recursive: true, mode: 0o700 });
+    writeFileSync(tmp, JSON.stringify({ v: SESSION_FORMAT, model, messages: trimSession(messages) }), { mode: 0o600 });
+    renameSync(tmp, f);
+  }
+  private scrub(s: string) { return scrub(s, [...this.o.models.keys(), ...(this.o.secrets?.() ?? [])]); }
+
+  /** The conversation is gone or starts afresh: its turns end, its session is forgotten. */
+  drop(chat: string) {
+    for (const t of [...this.unwinding]) if (t.chat === chat) { t.dropped = true; t.ac.abort(); }
+    for (const t of [...this.live]) if (t.chat === chat) { t.dropped = true; t.ac.abort(); t.end("interrupted"); }
+    try { rmSync(this.file(chat), { force: true }); } catch {}
+  }
+  /** Every turn, running or waiting, ends interrupted, and nothing is delivered after (the host is stopping). */
+  stopAll() {
+    this.stopped = true;
+    for (const t of [...this.unwinding]) { t.dropped = true; t.ac.abort(); }
+    for (const t of [...this.live]) { t.dropped = true; t.ac.abort(); t.end("interrupted"); }
+  }
+
+  turn(chat: string, turnId: string, prompt: string, emit0: Emit, _account?: unknown): Turn {
+    const ac = new AbortController();
+    const steers: string[] = [];
+    let finish!: (o: string) => void, began = false;
+    const done = new Promise<string>((r) => (finish = r));
+    let freeSlot!: () => void;
+    const slot = new Promise<void>((r) => (freeSlot = r));
+    const before = this.last.get(chat);
+    // (nothing is delivered after the turn ended, or after stopAll: end() says its own last words, by emit0)
+    const emit: Emit = (e) => { if (!t.ended) emit0(e); };
+    const t: TurnState & { chat: string } = {
+      chat, ended: false, dropped: false, ac,
+      end: (outcome, code, message) => {
+        if (t.ended) return;
+        t.ended = true;
+        this.live.delete(t);
+        // (a turn that never began frees its place when the one before it does; one that began frees it when its run
+        //  has wholly unwound (below), so the next turn never overlaps it, nor its session's last write)
+        if (!began) { if (before) void before.then(freeSlot, freeSlot); else freeSlot(); }
+        if (outcome === "error") emit0({ type: "turn_error", code: code ?? "open_model", message: this.scrub(String(message ?? "The model's turn failed.")).slice(0, 2000) });
+        emit0({ type: "turn_finished", outcome });
+        finish(outcome);
+      },
+    };
+    this.live.add(t);
+    this.last.set(chat, slot);
+    void slot.then(() => { if (this.last.get(chat) === slot) this.last.delete(chat); });
+    const begin = () => {
+      if (t.ended) return;
+      if (this.stopped) return t.end("interrupted");
+      began = true;
+      emit({ type: "turn_started" });
+      this.unwinding.add(t);
+      void this.run(chat, turnId, prompt, emit, t, steers, this.o.opts(chat).model).catch((e) => t.end("error", "open_model", errText(e))).finally(() => { this.unwinding.delete(t); freeSlot(); });
+    };
+    if (before) void before.then(begin, begin); else begin();
+    return {
+      id: turnId,
+      get ended() { return t.ended; },
+      limited: false,
+      steer: (text: string) => { if (t.ended || !began) return false; steers.push(text); return true; },
+      interrupt: () => { if (t.ended) return; ac.abort(); t.end("interrupted"); },
+      done,
+    };
+  }
+
+  private async run(chat: string, turnId: string, prompt: string, emit: Emit, t: TurnState, steers: string[], modelId?: string): Promise<void> {
+    const m = modelId ? this.o.models.get(modelId) : null;
+    if (!m) return t.end("error", "open_model", "This conversation's open model isn't on this host any more: choose another.");
+    if (isBatchId(m.model)) return t.end("error", "batch_only", BATCH_ONLY);
+    emit({ type: "turn_info", model: m.model.slice(0, 128) });
+    const web = () => m.web !== false;
+    const spec = this.o.spec?.(m, web) ?? piOpenAI({
+      base: m.base, key: () => this.o.models.get(m.id)?.key ?? "", model: m.model, name: m.name, openrouter: m.provider === "openrouter", caps: { reasoning: m.reasoning, maxTokens: m.maxTokens },
+      ...(m.provider === "openrouter" ? { privacy: () => ({ allowCollection: !!m.allowCollection, zdr: !!m.zdr }) } : {}), web,
+    });
+    const model = sessionModel(m);
+    let stored: Session | null = null;
+    try { stored = this.readSession(chat); }
+    catch (e) { emit({ type: "turn_error", code: "persist", message: `The model's earlier session couldn't be read (${errText(e)}): this turn starts afresh.` }); }
+    let session: AgentMessage[] | undefined = stored && stored.model === model ? stored.messages : undefined;
+    const handover = stored && stored.model !== model ? handoverOf(stored.messages) : "";
+    const given = this.o.tools(chat), specs = given.specs;
+    // (what a tool gives back is scrubbed before the model sees it: a key read by mistake never reaches its provider)
+    const tools: Tools = { call: async (name, args, signal) => { const r = await given.tools.call(name, args, signal); return { ...r, text: this.scrub(r.text) }; } };
+    const strict = this.o.strict();
+    const system = systemFor({ identity: identityOf(m, this.o.hostName), standing: this.o.standing, small: isSmall(m), strict });
+    // (the model's text, a message per model turn; a turn's text taken back if it was a tool call written as text)
+    let runs = 0, tin = 0, tout = 0, cost = 0, prefillMs = 0, decodeMs = 0, inSp = 0, outSp = 0;
+    const msgId = (turn: number) => `om${runs}-${turn}-${turnId.slice(-6)}`;
+    // (a message's text is scrubbed whole as it grows, its last HOLD characters held back until it ends: a key split
+    //  across two streamed pieces is still replaced)
+    const streamed = new Set<string>();
+    const raw = new Map<string, string>(), sent = new Map<string, number>();
+    const flushTo = (id: string, final: boolean) => {
+      const full = this.scrub(raw.get(id) ?? ""), n = sent.get(id) ?? 0, upto = final ? full.length : Math.max(n, full.length - HOLD);
+      if (upto > n) { emit({ type: "text_delta", message: id, revision: 1, text: full.slice(n, upto) }); sent.set(id, upto); }
+    };
+    let open: string | null = null;
+    const say = (id: string, text: string) => {
+      if (open && open !== id) flushTo(open, true);
+      open = id;
+      if (!streamed.has(id)) { streamed.add(id); emit({ type: "message_revised", message: id, revision: 1 }); }
+      raw.set(id, (raw.get(id) ?? "") + text);
+      flushTo(id, false);
+    };
+    const flush = () => { if (open) flushTo(open, true); open = null; };
+    const calls = new Map<Step, { id: string; at: number }>();
+    spec.onWeb = (w: WebUse) => {
+      const id = `ow${randomBytes(4).toString("hex")}`;
+      emit({ type: "tool_call_started", call: id, tool: "web_search", name: "Searched the web", summary: `${w.searches} search${w.searches === 1 ? "" : "es"}` });
+      emit({ type: "tool_call_finished", call: id, status: "ok", summary: `${w.sources.length} page${w.sources.length === 1 ? "" : "s"}`, ...toolBody("", w.sources.map((s) => `${s.title || s.url}\n${s.url}`).join("\n\n")), duration_ms: 0, ...(w.cost !== null ? { cost_usd: w.cost } : {}) });
+    };
+    let text = handover + prompt;
+    try {
+      for (;;) {
+        runs++;
+        const r = await runAgentPi(spec, tools, text, {
+          maxSteps: this.o.maxSteps ?? 50, maxTokens: 2048, temperature: 0, signal: t.ac.signal, system, specs,
+          ...(session ? { session } : {}),
+          steer: () => steers.splice(0),
+          onText: (turn, delta) => say(msgId(turn), delta),
+          onRetract: (turn) => { const id = msgId(turn); if (streamed.has(id)) { raw.delete(id); if (open === id) open = null; emit({ type: "message_revised", message: id, revision: 2 }); } },
+          onSpeed: (s) => { inSp += s.input; outSp += s.output; prefillMs += s.prefillMs; decodeMs += s.decodeMs; },
+          onCall: (s) => {
+            if (!s.tool) return;
+            flush();
+            const id = `oc${randomBytes(4).toString("hex")}`;
+            calls.set(s, { id, at: Date.now() });
+            const a = s.args ?? {};
+            emit({ type: "tool_call_started", call: id, tool: s.tool, name: ROW[s.tool] ?? s.tool, summary: this.scrub(String(a.path ?? a.command ?? a.question ?? "")).split("\n")[0].slice(0, 200), input: this.scrub(JSON.stringify(a)).slice(0, 16384) });
+          },
+          onStep: (s) => {
+            const c = calls.get(s);
+            if (c && s.result) emit({ type: "tool_call_finished", call: c.id, status: s.result.isError ? "error" : "ok", summary: this.scrub(s.result.text.split("\n")[0]).slice(0, 200), ...toolBody(this.scrub(JSON.stringify(s.args ?? {})), this.scrub(s.result.text)), duration_ms: Date.now() - c.at });
+            else if (s.tool === "final" && s.args?.answer && !streamed.has(msgId(s.turn))) say(msgId(s.turn), String(s.args.answer));
+          },
+        });
+        flush();
+        tin += r.tokensIn; tout += r.tokensOut; cost += r.cost;
+        session = r.session;
+        // (the person's words after the model's last step: answered in this turn too, the session going on; also after
+        //  a step cap, so a message said "delivered" is never dropped)
+        if ((r.stop === "final" || r.stop === "cap") && steers.length && !t.ac.signal.aborted) { text = steers.splice(0).join("\n\n"); continue; }
+        emit({ type: "turn_usage", usage: { input_tokens: tin, output_tokens: tout, ...(cost ? { cost_usd: cost } : {}) }, ...(decodeMs > 0 || prefillMs > 0 ? { speed: { input_tps: prefillMs > 0 ? inSp / (prefillMs / 1000) : null, output_tps: decodeMs > 0 ? outSp / (decodeMs / 1000) : null } } : {}) });
+        // (the session is kept whatever the outcome (what the model did is the next turn's to know), but never for a
+        //  conversation dropped or removed meanwhile, nor once the host is stopping)
+        if (!t.dropped) {
+          try { this.keepSession(chat, model, r.session); }
+          catch (e) { emit({ type: "turn_error", code: "persist", message: `The model's session couldn't be kept (${errText(e)}): its next turn won't remember this one.` }); }
+        }
+        if (r.stop === "aborted" || t.ac.signal.aborted) return t.end("interrupted");
+        if (r.stop === "error") {
+          const why = r.errors.at(-1) ?? "the model didn't answer";
+          const code = /credit limit|out of credits/.test(why) ? "credit_limit" : /promises not to store/.test(why) ? "no_provider" : /free version .* rate-limited/.test(why) ? "free_rate_limited" : "open_model";
+          return t.end("error", code, why);
+        }
+        if (r.answer === null) {
+          const note = r.stop === "stuck" ? `_I stopped: ${(r.errors.at(-1) ?? "").replace(/^stopped: /, "")}._` : r.stop === "cap" ? `_I stopped after ${this.o.maxSteps ?? 50} steps without an answer._` : "_The model gave no answer._";
+          say(`om${runs}-end-${turnId.slice(-6)}`, note);
+          flush();
+        }
+        return t.end("completed");
+      }
+    } catch (e) {
+      if (e instanceof WordsError) return t.end("error", e.code, e.message);
+      return t.end(t.ac.signal.aborted ? "interrupted" : "error", "open_model", errText(e));
+    }
+  }
+}
