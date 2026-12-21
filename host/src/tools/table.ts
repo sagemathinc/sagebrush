@@ -59,8 +59,8 @@ export class ToolTable {
     this.tools.set(t.name, t);
   }
   names() { return [...this.tools.keys()]; }
-  /** what each tool uses (its tags) */
-  uses(name: string): readonly string[] { return this.tools.get(name)?.uses ?? []; }
+  /** what a tool uses (its tags); undefined: it says nothing (a strict allowlist never offers it) */
+  uses(name: string): readonly string[] | undefined { return this.tools.get(name)?.uses; }
   /** What the agent is told (MCP tools/list). */
   list() { return [...this.tools.values()].map(({ name, description, inputSchema }) => ({ name, description, inputSchema })); }
 

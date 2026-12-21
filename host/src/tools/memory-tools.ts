@@ -1,3 +1,6 @@
+// What each tool reaches beyond its conversation is its `uses` (a strict allowlist leaves tagged ones out unless the
+// person allows that group): memory_read runs gh checks ("gh"); memory_write can hand off to another agent
+// ("messages"); the others reach only notes the conversation may see ([]).
 // The memory tools every agent on this host has (P6; memory/store.ts). The conversation a call is from is the host's
 // to say (the tool endpoint's token), so an agent's note is stamped with its own conversation, never one it names.
 //   memory_search {query, kinds?}    notes that match, one line each
@@ -14,6 +17,7 @@ const err = (text: string) => ({ text, isError: true });
 export function registerMemoryTools(t: ToolTable, mem: Memory, checker?: Checker, handleOf: (chat: string) => string | undefined = () => undefined, scopesOf: (chat: string) => Set<string> = () => mem.scopesFor()) {
   t.register({
     name: "memory_search",
+    uses: [],
     description: "Search the person's memory (notes their agents keep: decisions, lessons, procedures, facts, tasks, briefs). Returns one line per note; read one in full with memory_read.",
     inputSchema: { type: "object", properties: { query: { type: "string", description: "words to look for" }, kinds: { type: "array", items: { type: "string", enum: [...KINDS] }, description: "only these kinds" } }, required: ["query"], additionalProperties: false },
     handler: (_chat, a) => {
@@ -39,6 +43,7 @@ export function registerMemoryTools(t: ToolTable, mem: Memory, checker?: Checker
   });
   t.register({
     name: "memory_write",
+    uses: ["messages"],
     description: "Keep a note in the person's memory, for them and their other agents: a lesson learned, a procedure, a fact, a task's state, or a decision the person made (yours is marked relayed until they confirm it). Keep notes few, short and worth reading; never a secret. To change a note, write it again with replaces: its id.",
     inputSchema: {
       type: "object",
@@ -66,6 +71,7 @@ export function registerMemoryTools(t: ToolTable, mem: Memory, checker?: Checker
   });
   t.register({
     name: "memory_archive",
+    uses: [],
     description: "Archive a note this conversation wrote (it's done or wrong), or a handoff for you that's done. It stays, archived; it's never deleted.",
     inputSchema: { type: "object", properties: { id: { type: "string" } }, required: ["id"], additionalProperties: false },
     handler: (chat, a) => {
@@ -75,6 +81,7 @@ export function registerMemoryTools(t: ToolTable, mem: Memory, checker?: Checker
   });
   t.register({
     name: "memory_brief",
+    uses: [],
     description: "Read a brief the person approved, by its name, exactly as they approved it.",
     inputSchema: { type: "object", properties: { name: { type: "string" } }, required: ["name"], additionalProperties: false },
     handler: (chat, a) => {
