@@ -528,6 +528,99 @@ try {
       r.capped = { drawn: box.querySelectorAll('.lrow[data-location="cloud:m"]').length, more: [...box.querySelectorAll(".fempty")].some((x) => x.textContent === "1 more not shown") };
       un3();
     }
+    // (another location's Trash, from its trashDir: a row that opens in place, read again on a change while open; none
+    //  without trashDir; a trashDir among its own paths not drawn as a folder too. A row's error in words, in its
+    //  accessible name too)
+    {
+      const words = "This file is damaged in Cloud: nothing of it is shown";
+      let trashed = [{ path: "trash:/x.csv", kind: "file", size: 1, mtime_ms: 1, version: "1" }];
+      const tells = new Set(), tell = () => { for (const f of [...tells]) f(); };
+      const sub = (cb) => { tells.add(cb); return () => void tells.delete(cb); };
+      const base = { kind: "machine", caps: {}, writable: () => false, status: () => "online", onChange: sub };
+      const unT = registerLocation({ ...base, id: "cloud:tr", label: "Trashy", trashDir: "trash:", list: async (d) => (d === "trash:" ? trashed.slice() : [{ path: "/bad.bin", kind: "file", size: 9, mtime_ms: 1, version: "1", error: words }, { path: "/ok.txt", kind: "file", size: 1, mtime_ms: 1, version: "1" }]) });
+      const unN = registerLocation({ ...base, id: "cloud:nt", label: "NoTrash", list: async () => [{ path: "/Trash", kind: "folder", size: 0, mtime_ms: 1, version: "1" }] });
+      const unI = registerLocation({ ...base, id: "m:in", label: "Inside", trashDir: "/Trash", list: async (d) => (d === "/Trash" ? [] : [{ path: "/Trash", kind: "folder", size: 0, mtime_ms: 1, version: "1" }, { path: "/f.txt", kind: "file", size: 1, mtime_ms: 1, version: "1" }]) });
+      const trow = () => box.querySelector('.ltrash[data-location="cloud:tr"]');
+      const trows = () => [...box.querySelectorAll('.lrow[data-location="cloud:tr"][data-trash]')].map((x) => x.textContent);
+      await until2(() => trow() && box.querySelector('.lrow[data-location="m:in"]') && box.querySelector('.lrow[data-location="cloud:nt"]'));
+      r.tClosed = { expanded: trow()?.getAttribute("aria-expanded"), rows: trows().length };
+      r.noTrashDir = !box.querySelector('.ltrash[data-location="cloud:nt"]') && [...box.querySelectorAll('.lrow[data-location="cloud:nt"]')].map((x) => x.textContent).join() === "Trash/";
+      r.inside = { trashRow: !!box.querySelector('.ltrash[data-location="m:in"]'), rows: [...box.querySelectorAll('.lrow[data-location="m:in"]')].map((x) => x.textContent) };
+      const bad = box.querySelector('.lrow[data-location="cloud:tr"][data-lpath="/bad.bin"]');
+      r.err = { text: bad?.querySelector(".lerr")?.textContent, label: bad?.getAttribute("aria-label"), ok: box.querySelector('.lrow[data-location="cloud:tr"][data-lpath="/ok.txt"]')?.getAttribute("aria-label") ?? null };
+      trow().focus(); trow().click();
+      r.tOpen = await until2(() => trows().join() === "x.csv" && trow()?.getAttribute("aria-expanded") === "true");
+      r.tFocus = document.activeElement === trow();
+      trashed = [...trashed, { path: "trash:/y.txt", kind: "file", size: 1, mtime_ms: 1, version: "1" }];
+      tell();
+      r.tAgain = await until2(() => trows().join() === "x.csv,y.txt");
+      trow().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+      r.tShut = await until2(() => trows().length === 0 && trow()?.getAttribute("aria-expanded") === "false");
+      trashed = [];
+      trow().click();
+      r.tEmpty = await until2(() => [...box.querySelectorAll(".fempty")].some((x) => x.textContent === "Trash is empty."));
+      // (an older Trash read answering late never replaces a newer one)
+      const heldT = [], tellsH = new Set();
+      const unH = registerLocation({ ...base, id: "cloud:th", label: "HeldTrash", trashDir: "trash:", onChange: (cb) => { tellsH.add(cb); return () => void tellsH.delete(cb); }, list: (d) => (d === "trash:" ? new Promise((res) => heldT.push(res)) : Promise.resolve([{ path: "/k", kind: "file", size: 1, mtime_ms: 1, version: "1" }])) });
+      const hrow = () => box.querySelector('.ltrash[data-location="cloud:th"]');
+      const hrows = () => [...box.querySelectorAll('.lrow[data-location="cloud:th"][data-trash]')].map((x) => x.textContent);
+      await until2(() => hrow());
+      hrow().click();
+      await until2(() => heldT.length === 1);
+      for (const f of [...tellsH]) f();
+      await until2(() => heldT.length === 2);
+      heldT[1]([{ path: "trash:/fresh", kind: "file", size: 1, mtime_ms: 1, version: "2" }]);
+      await until2(() => hrows().join() === "fresh");
+      heldT[0]([{ path: "trash:/old", kind: "file", size: 1, mtime_ms: 1, version: "1" }]);
+      await tick(100);
+      await b2.refresh();
+      r.tNewest = hrows().join();
+      unH();
+      unT(); unN(); unI();
+      r.tGone = await until2(() => !box.querySelector(".ltrash") && tells.size === 0);
+    }
+    // (a row's state in words (kept, here, partly here, a write on its way), on the row and in its accessible name; Keep
+    //  on this device where the location can (caps.pin), never on Trash's rows: the location asked, the row drawn from
+    //  its answer; a refusal said)
+    {
+      let pinned = new Set(["/kept.txt", "/coming.txt"]), refuse = null;
+      const asked = [], tells = new Set(), tell = () => { for (const f of [...tells]) f(); };
+      const ents = () => [
+        { path: "/kept.txt", kind: "file", size: 1, mtime_ms: 1, version: "1", pinned: pinned.has("/kept.txt"), cached: "all" },
+        { path: "/coming.txt", kind: "file", size: 1, mtime_ms: 1, version: "1", pinned: pinned.has("/coming.txt"), cached: "partial" },
+        { path: "/here.txt", kind: "file", size: 1, mtime_ms: 1, version: "1", pinned: pinned.has("/here.txt"), cached: "all" },
+        { path: "/part.txt", kind: "file", size: 1, mtime_ms: 1, version: "1", pinned: false, cached: "partial" },
+        { path: "/up.txt", kind: "file", size: 1, mtime_ms: 1, version: "1", pinned: false, cached: "none", pending: "uploading" },
+        { path: "/plain.txt", kind: "file", size: 1, mtime_ms: 1, version: "1", pinned: pinned.has("/plain.txt"), cached: "none" },
+      ];
+      const unP = registerLocation({ id: "cloud:pin", label: "Pins", kind: "machine", caps: { pin: true }, trashDir: "trash:", writable: () => false, status: () => "online", onChange: (cb) => { tells.add(cb); return () => void tells.delete(cb); },
+        list: async (d) => (d === "trash:" ? [{ path: "trash:/old.txt", kind: "file", size: 1, mtime_ms: 1, version: "1" }] : ents()),
+        pin: async (p, on) => { asked.push([p, on]); if (refuse) throw new Error(refuse); if (on) pinned.add(p); else pinned.delete(p); } });
+      // (a pin function but no caps.pin: never offered)
+      const unQ = registerLocation({ id: "cloud:nopin", label: "NoPins", kind: "machine", caps: {}, writable: () => false, status: () => "online", onChange: () => () => {}, pin: async () => {}, list: async () => [{ path: "/k.txt", kind: "file", size: 1, mtime_ms: 1, version: "1", pinned: true, cached: "all" }] });
+      const prow = (p) => box.querySelector('.lrow[data-location="cloud:pin"][data-lpath="' + p + '"]');
+      await until2(() => prow("/plain.txt") && box.querySelector('.lrow[data-location="cloud:nopin"]'));
+      const say = (p) => ({ badge: prow(p).querySelector(".lbadge")?.textContent ?? null, label: prow(p).getAttribute("aria-label"), keep: prow(p).querySelector(".lkeep")?.textContent ?? null, pressed: prow(p).querySelector(".lkeep")?.getAttribute("aria-pressed") ?? null });
+      r.pinRows = Object.fromEntries(["/kept.txt", "/coming.txt", "/here.txt", "/part.txt", "/up.txt", "/plain.txt"].map((p) => [p, say(p)]));
+      const nq = box.querySelector('.lrow[data-location="cloud:nopin"]');
+      r.noPinCap = { keep: !!nq.querySelector(".lkeep"), badge: nq.querySelector(".lbadge")?.textContent };
+      const nameBefore = prow("/plain.txt").querySelector(".lkeep").getAttribute("aria-label");
+      prow("/plain.txt").querySelector(".lkeep").click();
+      r.pinOn = await until2(() => say("/plain.txt").keep === "Kept" && say("/plain.txt").pressed === "true");
+      r.keepName = { before: nameBefore, after: prow("/plain.txt").querySelector(".lkeep").getAttribute("aria-label") };
+      r.pinAsked = JSON.stringify(asked);
+      prow("/kept.txt").querySelector(".lkeep").click();
+      r.pinOff = await until2(() => say("/kept.txt").keep === "Keep" && say("/kept.txt").badge === "on this device");
+      refuse = "This device's space for Cloud is full: keep fewer files here";
+      prow("/here.txt").querySelector(".lkeep").click();
+      r.pinRefused = await until2(() => [...box.querySelectorAll('.ftoast.err[role="alert"]')].some((t) => t.textContent.includes("here.txt: This device's space for Cloud is full")));
+      r.pinRefusedRow = say("/here.txt");
+      box.querySelector('.ltrash[data-location="cloud:pin"]').click();
+      await until2(() => box.querySelector('.lrow[data-location="cloud:pin"][data-trash]'));
+      r.trashNoKeep = !box.querySelector('.lrow[data-location="cloud:pin"][data-trash] .lkeep');
+      box.querySelectorAll(".ftoast button").forEach((b) => b.textContent === "✕" && b.click());
+      unP(); unQ();
+    }
     // (two browsers on separate handles of one workspace: "browser" stays registered until the last of them goes)
     const ws3 = new Proxy({ list: async () => es, watch: () => () => {}, contentIds: async () => ({ notebook: new Set(), board: new Set() }), pathOf: async () => null }, { get: (t, k) => (k in t ? t[k] : async () => null) });
     const box3 = document.createElement("div"); document.body.append(box3);
@@ -547,6 +640,26 @@ try {
   check(lr.newestKept === "fresh.txt", "an older listing answering late never replaces the newer: " + lr.newestKept);
   check(lr.lockedAtOnce.rows.length === 0 && lr.lockedAtOnce.said, "a change to locked drawn at once: entries hidden, said, before the next listing: " + JSON.stringify(lr.lockedAtOnce));
   check(lr.capped.drawn === 1000 && lr.capped.more, "past the row limit: 1,000 drawn, the rest counted: " + JSON.stringify(lr.capped));
+  check(lr.tClosed.expanded === "false" && lr.tClosed.rows === 0, "another location's Trash (trashDir): a closed row, nothing of it read into view: " + JSON.stringify(lr.tClosed));
+  check(lr.noTrashDir, "a location without trashDir: no Trash row (a folder it names Trash is just its folder)");
+  check(lr.inside.trashRow && JSON.stringify(lr.inside.rows) === JSON.stringify(["f.txt"]), "a trashDir among its own paths: its Trash row, not drawn as a folder too: " + JSON.stringify(lr.inside));
+  check(lr.err.text === "This file is damaged in Cloud: nothing of it is shown" && lr.err.label === "bad.bin: This file is damaged in Cloud: nothing of it is shown" && lr.err.ok === null, "a row's error: in words on the row and in its accessible name; a row without one has neither: " + JSON.stringify(lr.err));
+  check(lr.tOpen && lr.tFocus, "the Trash row opens in place (its entries, expanded), the focus kept on it: " + JSON.stringify({ open: lr.tOpen, focus: lr.tFocus }));
+  check(lr.tAgain, "a change while open: the Trash read again");
+  check(lr.tShut && lr.tEmpty, "Enter closes it; opened again on an empty Trash: said so: " + JSON.stringify({ shut: lr.tShut, empty: lr.tEmpty }));
+  check(lr.tNewest === "fresh", "an older Trash read answering late never replaces the newer: " + lr.tNewest);
+  check(lr.tGone, "unregistered: their Trash rows gone, unsubscribed");
+  const pr = lr.pinRows;
+  check(pr["/kept.txt"].badge === "kept on this device" && pr["/kept.txt"].keep === "Kept" && pr["/kept.txt"].pressed === "true" && pr["/kept.txt"].label === "kept.txt: kept on this device", "kept and all here: said, its Keep pressed: " + JSON.stringify(pr["/kept.txt"]));
+  check(pr["/coming.txt"].badge === "kept on this device, not all here yet" && pr["/part.txt"].badge === "partly on this device" && pr["/here.txt"].badge === "on this device" && pr["/here.txt"].keep === "Keep" && pr["/here.txt"].pressed === "false", "kept but not all here yet; partly here; all here but not kept (Keep not pressed): " + JSON.stringify({ coming: pr["/coming.txt"], part: pr["/part.txt"], here: pr["/here.txt"] }));
+  check(pr["/up.txt"].badge === "uploading" && pr["/up.txt"].label === "up.txt: uploading", "a write on its way: uploading, in its name too: " + JSON.stringify(pr["/up.txt"]));
+  check(pr["/plain.txt"].badge === null && pr["/plain.txt"].label === null, "nothing to say: no badge, no extra name: " + JSON.stringify(pr["/plain.txt"]));
+  check(!lr.noPinCap.keep && lr.noPinCap.badge === "kept on this device", "a location without caps.pin: its state said, no Keep: " + JSON.stringify(lr.noPinCap));
+  check(lr.pinOn && lr.pinAsked === '[["/plain.txt",true]]', "Keep: the location asked, the row drawn from its answer (Kept): " + lr.pinAsked);
+  check(lr.keepName.before === "Keep plain.txt on this device" && lr.keepName.after === lr.keepName.before, "the Keep toggle's name stays the same when pressed (aria-pressed says it): " + JSON.stringify(lr.keepName));
+  check(lr.pinOff, "Kept pressed again: no longer kept (still on this device)");
+  check(lr.pinRefused && lr.pinRefusedRow.keep === "Keep" && lr.pinRefusedRow.pressed === "false", "a refusal (this device full): said as an error, the row unchanged: " + JSON.stringify(lr.pinRefusedRow));
+  check(lr.trashNoKeep, "Trash's rows: no Keep");
   check(JSON.stringify(lr.afterFirst) === '["browser"]' && JSON.stringify(lr.after) === "[]", "two browsers on separate handles of one workspace: 'browser' kept while one is mounted, gone with the last: " + JSON.stringify({ afterFirst: lr.afterFirst, after: lr.after }));
 
   // writes on (S7): only New folder, Rename and Move, and Move to Trash offered, each working from the panel

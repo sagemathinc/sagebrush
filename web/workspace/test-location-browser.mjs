@@ -92,6 +92,7 @@ try {
     const t1 = await loc.trash("/f1/t.txt"), t2 = await loc.trash("/f2/t.txt");
     r.trashedAs = [t1.path, t2.path];
     r.trashList = (await loc.list("/Trash")).map((e) => e.path).sort();
+    r.trashDirList = loc.trashDir === "/Trash" && JSON.stringify((await loc.list(loc.trashDir)).map((e) => e.path).sort()) === JSON.stringify(r.trashList);
     r.restored = (await loc.restore(t1.path)).path;
     // (a file made again at a path: a new version)
     await w.create("/v.txt", { content: enc.encode("aaa") });
@@ -126,6 +127,14 @@ try {
     await loc.create("/copy2.ipynb/", read.bytes);
     r.slashCopy = (await w.read("/copy2.ipynb")).content.cells?.length;
     r.slashTrash = JSON.stringify((await loc.list("/Trash/")).map((e) => e.path).sort()) === JSON.stringify((await loc.list("/Trash")).map((e) => e.path).sort()) && (await loc.list("/Trash")).length > 0;
+    // (what a Cloud volume's recreate relies on (cloud-boot.ts recreateVolume): renaming a folder onto one that's already
+    //  there (a second tab mounted the new volume first) is refused, both folders and their files kept, never merged)
+    await w.mkdir("/Cloud/gone"); await w.create("/Cloud/gone/mine.txt", { content: enc.encode("mine") });
+    await w.mkdir("/Cloud/new"); await w.create("/Cloud/new/theirs.txt", { content: enc.encode("theirs") });
+    let refused = "";
+    try { await w.rename("/Cloud/gone", "/Cloud/new"); } catch (e) { refused = e.code; }
+    const names = async (d) => (await w.list(d)).filter((e) => !e.trashed).map((e) => e.path).sort().join();
+    r.ontoTaken = { refused, gone: await names("/Cloud/gone"), now: await names("/Cloud/new"), mine: dec.decode((await w.read("/Cloud/gone/mine.txt")).content) };
     // (a workspace whose clock stands still, both at their first revision: only the document's identity tells them apart)
     const wf = await Workspace.open({ name: "sb-loc-test-clock-" + Math.random().toString(36).slice(2), now: () => 1_000_000 });
     const lf = browserLocation(wf);
@@ -151,6 +160,8 @@ try {
   check(Object.values(r.replaced).every((x) => x.conflict && x.kept) && Object.keys(r.replaced).length === 2, "a notebook or board replaced between the read and the write: a conflict, the replacement kept: " + JSON.stringify(r.replaced));
   check(Object.values(r.saves).every((x) => x.first && x.digestIsStored && x.second), "a save's digest is the stored document's: the next save from it goes through (notebook, pretty-printed board): " + JSON.stringify(r.saves));
   check(Object.values(r.saves).every((x) => x.versionIsRead), "a save's version is the one read, versions and list report for the unchanged document: " + JSON.stringify(r.saves));
+  check(r.ontoTaken.refused === "exists" && r.ontoTaken.gone === "/Cloud/gone/mine.txt" && r.ontoTaken.now === "/Cloud/new/theirs.txt" && r.ontoTaken.mine === "mine", "a folder renamed onto one already there: refused (exists), both kept as they were, never merged: " + JSON.stringify(r.ontoTaken));
+  check(r.trashDirList === true, "trashDir: /Trash, and listing it is the Trash");
   check(r.slashCopy === 1 && r.slashTrash, "a trailing '/': a copy keeps its cells, Trash lists the same: " + JSON.stringify({ copy: r.slashCopy, trash: r.slashTrash }));
   check(r.docVersions, "a document made again at a path: a new version");
   check(r.writableBefore === true && r.writableQuarantined === false, "a quarantined workspace isn't writable: " + JSON.stringify({ before: r.writableBefore, quarantined: r.writableQuarantined }));
