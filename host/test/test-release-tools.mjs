@@ -48,7 +48,7 @@ writeFileSync(mfile, JSON.stringify(m, null, 1) + "\n");
 const keyFile = join(dir, "active.pem");
 writeFileSync(keyFile, A.pem, { mode: 0o600 });
 const signer = new URL("../release/sign.sh", import.meta.url).pathname;
-const sign = (args, key = keyFile) => { const r = Bun.spawnSync(["sh", signer, ...args], { env: { PATH: process.env.PATH, SB_SIGN_KEY_FILE: key }, stdout: "pipe", stderr: "pipe" }); return { code: r.exitCode, out: r.stdout.toString() + r.stderr.toString() }; };
+const sign = (args, key = keyFile, expect) => { const r = Bun.spawnSync(["sh", signer, ...args], { env: { PATH: process.env.PATH, SB_SIGN_KEY_FILE: key, ...(expect ? { SB_EXPECT_PUB: expect } : {}) }, stdout: "pipe", stderr: "pipe" }); return { code: r.exitCode, out: r.stdout.toString() + r.stderr.toString() }; };
 writeFileSync(join(dir, "install.sh"), filled);
 let r = sign(["manifest", dir]);
 const bytes = readFileSync(mfile), sig = readFileSync(join(dir, "manifest.sig"), "utf8");
@@ -57,6 +57,15 @@ const { publicKeyOf } = await import("../src/release/upgrade.ts");
 ok(verify(null, Buffer.from(filled), publicKeyOf(A.raw), Buffer.from(readFileSync(join(dir, "install.sh.sig"), "utf8").trim(), "base64")) && readFileSync(join(dir, "install.sh.sha256"), "utf8").startsWith((await import("node:crypto")).createHash("sha256").update(filled).digest("hex")), "the release's install.sh is signed too, with its sha256 beside it, for checking by hand");
 ok(r.code === 0 && verifyManifest(bytes, sig, A.raw, "0.1.3", { channel: "stable" }).ok, "sign.sh signs the manifest, and the host accepts it", r.out);
 ok(!r.out.includes("PRIVATE") && !r.out.includes(A.pem.split("\n")[1]), "the signer never prints the key");
+{
+  // (SB_EXPECT_PUB: the workflow passes key.ts's PRODUCTION active key; a key file whose public half differs is refused)
+  const good = sign(["manifest", dir], keyFile, A.raw), bad = sign(["manifest", dir], keyFile, R.raw);
+  ok(good.code === 0 && bad.code !== 0 && /isn't the expected key/.test(bad.out), "sign.sh with SB_EXPECT_PUB: the matching key signs, another key's file is refused (a mis-set secret fails the run)", { good: good.out, bad: bad.out });
+  const { PRODUCTION } = await import("../src/release/key.ts");
+  const keyTs = new URL("../src/release/key.ts", import.meta.url).pathname;
+  const got = Bun.spawnSync(["sh", "-c", `sed -n 's/.*PRODUCTION = { active: "\\([A-Za-z0-9+/]\\{43\\}=\\)".*/\\1/p' "$1"`, "sh", keyTs], { stdout: "pipe" }).stdout.toString().trim();
+  ok(got === PRODUCTION.active, "the release workflow's sed reads exactly key.ts's PRODUCTION active key", got);
+}
 writeFileSync(join(dir, "sagebrush-host-darwin-arm64"), "tampered!!!\n");
 r = sign(["manifest", dir]);
 ok(r.code !== 0 && /sha256 isn't the manifest's/.test(r.out), "an executable that isn't the manifest's (sha256): not signed", r.out);
