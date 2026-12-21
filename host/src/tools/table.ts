@@ -8,17 +8,16 @@
 //   - Results are text, at most MAX_RESULT characters, the cut's note included, so one tool can't flood the agent's
 //     context.
 
-export type ToolUse = "gh" | "run";
 export type ToolResult = { text: string; isError?: boolean };
 export type ToolSpec = {
   name: string;
   description: string;
   inputSchema: Record<string, unknown>;
   handler: (chat: string, args: Record<string, unknown>) => ToolResult | string | Promise<ToolResult | string>;
-  /** what the tool reaches beyond the host's own state: "gh" reads through the host's GitHub sign-in; "run" runs
-   *  something on this host (an open model's tool list leaves these out unless the person turns them on for that
-   *  model). [] for a tool that reaches neither. */
-  uses?: readonly ToolUse[];
+  /** what the tool reaches beyond the conversation ("chats": other conversations; "gh": GitHub through the host's gh;
+   *  "run": runs something on this host; ...): a strict allowlist (open models, P8a) leaves tagged tools out unless
+   *  the person turns that group on for the model. [] for a tool that reaches none of these. */
+  uses?: readonly string[];
 };
 export const TOOL_NAME_RE = /^[a-z][a-z0-9_]{0,63}$/;
 export const MAX_RESULT = 64_000;
@@ -61,8 +60,10 @@ export class ToolTable {
     this.tools.set(t.name, t);
   }
   names() { return [...this.tools.keys()]; }
-  /** The tools that reach something (uses), e.g. "gh": for a driver that must leave them out. */
-  using(what: ToolUse) { return [...this.tools.values()].filter((t) => t.uses?.includes(what)).map((t) => t.name); }
+  /** what a tool uses (its tags); undefined: it says nothing (a strict allowlist never offers it) */
+  uses(name: string): readonly string[] | undefined { return this.tools.get(name)?.uses; }
+  /** The tools tagged with one use, e.g. "gh": for a driver that must leave them out. */
+  using(what: string) { return [...this.tools.values()].filter((t) => t.uses?.includes(what)).map((t) => t.name); }
   /** What the agent is told (MCP tools/list). */
   list() { return [...this.tools.values()].map(({ name, description, inputSchema }) => ({ name, description, inputSchema })); }
 

@@ -44,6 +44,8 @@ export type ChatsOptions = {
   augment?: (meta: ChatMeta, text: string, context?: unknown) => string;
   /** a steered message's context, as a note to append (P6; main.ts: the context note) */
   steerNote?: (meta: ChatMeta, context: unknown) => string;
+  /** a turn given augment's additions started, or failed to start (memory counts what it gave only once it started) */
+  onStarted?: (meta: ChatMeta, ok: boolean) => void;
   /** a conversation was removed */
   onRemove?: (chat: string) => void;
   log?: (s: string) => void;
@@ -156,6 +158,8 @@ export class Chats {
   }
   get(id: string): ConversationLog | null { return this.logs.get(id) ?? null; }
   isRunning(id: string) { return this.running.has(id); }
+  /** Whether a message waits in a conversation's queue (not started, not dropped). */
+  isQueued(id: string, message: string) { return !!this.queued.get(id)?.some((m) => m.id === message); }
 
   /** The person's choices for a conversation: a title, a model, a thinking level ("" clears one). Takes effect at the
    *  next turn (the agent's process restarts on the same session for a new model). */
@@ -313,7 +317,9 @@ export class Chats {
     // (what's open beside the chat: as the latest message that says)
     const context = [...msgs].reverse().find((x) => x.context !== undefined)?.context;
     if (this.o.augment) { try { given = this.o.augment(l.meta, text, context); } catch (e) { this.o.log?.(`[chats] ${chat}: the message's additions failed (${(e as Error).message}); it's sent as it is`); } }
-    t = this.driver(l.meta.agent).turn(chat, turnId, given, emit, account);
+    try { t = this.driver(l.meta.agent).turn(chat, turnId, given, emit, account); }
+    catch (e) { try { this.o.onStarted?.(l.meta, false); } catch {} throw e; }
+    try { this.o.onStarted?.(l.meta, true); } catch {}
     for (const x of msgs) if (x.id !== own) this.receipt(l, { id: x.id, state: "started", turn_id: turnId });
     const mine = t;
     this.running.set(chat, mine);

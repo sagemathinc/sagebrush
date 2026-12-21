@@ -139,6 +139,146 @@ try {
   M.stop();
 }
 
+// ---- Codex round 1 (each row its finding's witness)
+{
+  const { openMemory } = await import("../src/memory/store.ts");
+  const { Checker } = await import("../src/checks/checks.ts");
+  const { mkdirSync, writeFileSync, rmSync, readFileSync: rf } = await import("node:fs");
+  const conv = (x) => x.repeat(16);
+  let t = 1_900_000_000_000;
+  const now = () => t;
+  // (a stand-in for the conversations: send returns what the test says; isQueued as told)
+  const mkChats = (o = {}) => ({ sent: [], queued: new Set(), get: (c) => (o.gone?.includes(c) ? null : { meta: { title: c } }), send(c, m) { if (o.onSend) o.onSend(); this.sent.push([c, m.id, m.text]); if (o.queue) { this.queued.add(m.id); return "queued"; } return "started"; }, isQueued(c, id) { return this.queued.has(id); } });
+  const A1 = conv("a"), B1 = conv("b");
+  const pair = (dir, chats, extra = {}) => { const M = openMessages({ dir: join(home, dir), chats, now, retryMs: 3_600_000, ...extra }); M.setAgent(A1, { handle: "alpha", tags: ["t"] }); M.setAgent(B1, { handle: "beta", tags: ["t"] }); return M; };
+
+  // 1, 2, 3: handoffs
+  const MM = openMemory({ dir: join(home, "cx-mem"), host: "lite", handleExists: () => true, mayHandOff: () => true });
+  const h1 = MM.write({ kind: "handoff", to: "beta", description: "Pinned handoff body here", pinned: true }, { by: "person" }).note;
+  ok(!MM.standing(new Set(["global", "host"])).includes(h1.id), "1: a pinned handoff never goes into every agent's standing instructions");
+  const h2 = MM.write({ kind: "handoff", to: "beta", description: "From alpha" }, { by: "agent", conversation: A1, handle: "alpha" }).note;
+  ok(!MM.change(h2.id, { archived: true }, { by: "agent", conversation: A1, handle: "alpha" }).ok && MM.change(h2.id, { archived: true }, { by: "agent", conversation: B1, handle: "beta" }).ok, "2: its writer can't archive a handoff (it can't vanish before delivery); its recipient can");
+  const h3 = MM.write({ kind: "handoff", to: "beta", scope: "group:lab", description: "Lab handoff" }, { by: "agent", conversation: A1, handle: "alpha" }).note;
+  const lab = MM.scopesFor(["lab"]);
+  ok(MM.search("lab handoff", lab, { viewer: { conversation: B1, handle: "beta" } }).some((x) => x.n.id === h3.id) && MM.forTurn(B1, "x", lab, { handle: "beta" }).includes(h3.id), "3: a handoff in a group both share: its recipient finds it and gets it (scopes from the conversation's tags)");
+  // 4: a turn that didn't start
+  const h4 = MM.write({ kind: "handoff", to: "gamma", description: "Gamma's job" }, { by: "person" }).note;
+  const g = conv("c");
+  ok(MM.forTurn(g, "x", lab, { handle: "gamma" }).includes(h4.id), "4: the handoff is given to a turn…");
+  MM.startedTurn(g, false);
+  ok(MM.forTurn(g, "x", lab, { handle: "gamma" }).includes(h4.id), "…that turn didn't start: given again to the next one");
+  MM.startedTurn(g, true);
+  ok(!MM.forTurn(g, "x", lab, { handle: "gamma" }).includes(h4.id), "…once a turn started with it: not again");
+
+  // 5, 8: held duplicates
+  const c5 = mkChats();
+  let M5 = pair("cx5", c5);
+  M5.setPaused(true);
+  M5.send(A1, "beta", "same thing");
+  t += 121_000;
+  ok(/already held/.test(M5.send(A1, "beta", "same thing")), "5: the same message sent again 121 s later while held: held once");
+  M5.stop(); M5 = openMessages({ dir: join(home, "cx5"), chats: c5, now, retryMs: 3_600_000 });
+  ok(/already held/.test(M5.send(A1, "beta", "same thing")), "…and after a restart");
+  ok(M5.setPaused(false).delivered === 1 && c5.sent.length === 1, "…delivered once on resume");
+  M5.setPaused(true);
+  M5.send(A1, "beta", "short-lived", 1);
+  t += 61_000;
+  ok(/^Held/.test(M5.send(A1, "beta", "short-lived", 60)), "8: a held message past its deadline, sent again with a new one: held again (it replaces it)");
+  const r8 = M5.setPaused(false);
+  ok(r8.delivered === 1 && c5.sent.filter((x) => x[2] === "short-lived").length === 1, "…delivered once", r8);
+  M5.stop();
+
+  // 6: dropped from the queue
+  const c6 = mkChats({ queue: true });
+  const M6 = pair("cx6", c6);
+  ok(/^Delivered/.test(M6.send(A1, "beta", "please rebuild")), "6: sent to a busy recipient (queued)…");
+  ok(/already waits/.test(M6.send(A1, "beta", "please rebuild")), "…the same again while it waits: once");
+  c6.queued.clear(); // (Stop dropped it)
+  ok(/^Delivered/.test(M6.send(A1, "beta", "please rebuild")) && c6.sent.length === 2, "…dropped by Stop, then sent again: delivered (not 'already delivered')");
+  M6.stop();
+
+  // 7: deadlines as each is reached
+  const c7 = mkChats({ onSend: () => { t += 250; } });
+  const M7 = pair("cx7", c7);
+  M7.setPaused(true);
+  M7.send(A1, "beta", "first, no deadline");
+  M7.send(A1, "beta", "second, almost due", 0.002);
+  const r7 = M7.setPaused(false);
+  ok(r7.delivered === 1 && r7.discarded === 1 && !c7.sent.some((x) => x[2].startsWith("second")), "7: a deadline that passes while the one before is delivered: discarded", r7);
+  M7.stop();
+
+  // 9: deadlines out of range
+  const M9 = pair("cx9", mkChats());
+  ok(/within_minutes/.test(M9.send(A1, "beta", "x", 14_400)) && /within_minutes/.test(M9.send(A1, "beta", "y", 0)) && /within_minutes/.test(M9.send(A1, "beta", "z", -5)), "9: a deadline past 7 days, 0 or negative: refused, never silently changed");
+  M9.stop();
+
+  // 10, 11, 12: limits and notices
+  const alerts = [];
+  const c10 = mkChats();
+  let M10 = pair("cx10", c10, { alert: (c, text) => alerts.push(text) });
+  let r10;
+  for (let i = 0; i < 251; i++) { r10 = M10.send(A1, "beta", `note ${i} ${"x".repeat(i % 7)}`); t += 3000; }
+  ok(/more than 250 messages to @beta in a day/.test(r10) && alerts.some((x) => /250 messages/.test(x)), "10: the 251st message to the same agent in a day: refused, and the person told", r10);
+  M10.stop(); M10 = openMessages({ dir: join(home, "cx10"), chats: c10, now, retryMs: 3_600_000 });
+  ok(/more than 250 messages/.test(M10.send(A1, "beta", "after a restart")), "11: the limits outlive a restart");
+  M10.stop();
+  const al12 = [];
+  const M12 = pair("cx12", mkChats(), { alert: (c, text) => al12.push(text) });
+  M12.send(A1, "beta", "status 1"); M12.send(A1, "beta", "status 2");
+  ok(/3 times in a row/.test(M12.send(A1, "beta", "status 3")) && al12.some((x) => /3 times in a row/.test(x)), "12: a refused repeat tells the person too", al12);
+  M12.stop();
+
+  // 13, 14: retired handles, a removal while down
+  const d13 = join(home, "cx13");
+  mkdirSync(d13, { recursive: true });
+  const retired = Array.from({ length: 10_001 }, (_, i) => `old-${i}`);
+  writeFileSync(join(d13, "agents.json"), JSON.stringify({ v: 1, data: { agents: {}, paused: false, held: [], retired } }));
+  const M13 = openMessages({ dir: d13, chats: mkChats(), now });
+  ok(!M13.setAgent(A1, { handle: "old-0", tags: [] }).ok, "13: the oldest of 10,001 retired handles is still never given again");
+  M13.stop();
+  const d14 = join(home, "cx14");
+  mkdirSync(d14, { recursive: true });
+  writeFileSync(join(d14, "agents.json"), JSON.stringify({ v: 1, data: { agents: { [A1]: { handle: "alpha", tags: ["t"] }, [B1]: { handle: "beta", tags: ["t"] } }, paused: true, held: [{ id: "am-1", from: "alpha", to: "beta", text: "from a removed sender", at: t, fromConversation: A1, toConversation: B1 }], retired: [] } }));
+  const c14 = mkChats({ gone: [A1] });
+  const M14 = openMessages({ dir: d14, chats: c14, now });
+  ok(M14.setPaused(false).delivered === 0 && c14.sent.length === 0 && M14.directory().every((x) => x.handle !== "alpha"), "14: a sender removed while the host was down: its held message discarded, its handle retired");
+  M14.stop();
+
+  // 15, 16, 17: the gardener
+  const { gardener: gd } = await import("../src/memory/gardener.ts");
+  const MG = openMemory({ dir: join(home, "cx-g"), host: "lite", now });
+  const A = { by: "agent", conversation: A1 };
+  const t1 = MG.write({ kind: "task", description: "Same text", pr: { repo: "a/b", number: 5 } }, A).note;
+  const t2 = MG.write({ kind: "task", description: "Same text, other PR", pr: { repo: "a/b", number: 6 } }, { by: "agent", conversation: B1 }).note;
+  MG.edit(t2.id, { description: "Same text" });
+  const l1 = MG.write({ kind: "lesson", description: "Same lesson", triggers: ["one"] }, A).note;
+  const l2 = MG.write({ kind: "lesson", description: "Same lesson, other trigger", triggers: ["two"] }, { by: "agent", conversation: B1 }).note;
+  MG.edit(l2.id, { description: "Same lesson" });
+  const C = new Checker({ resolvePath: () => null, inside: () => false, gh: () => join(STUBS, "gh") });
+  await gd({ mem: MG, checker: C, now }).run();
+  ok(!MG.get(t1.id).archived && !MG.get(t2.id).archived && !MG.get(l1.id).archived && !MG.get(l2.id).archived, "15: notes with the same words but another PR or other triggers aren't duplicates");
+  const done1 = MG.write({ kind: "task", description: "Done task", pr: { repo: "a/b", number: 93 } }, A).note;
+  await gd({ mem: MG, checker: C, now, graceMs: 1000 }).run();
+  const e16 = MG.changes().find((e) => e.action === "garden" && e.changes[0].id === done1.id);
+  MG.undo(e16.id);
+  rmSync(join(home, "cx-g", "changes.json"));
+  const MG2 = openMemory({ dir: join(home, "cx-g"), host: "lite", now });
+  await gd({ mem: MG2, checker: C, now, graceMs: 1000 }).run();
+  ok(!MG2.get(done1.id).archived, "16: what the person undid stays undone after the change log is rotated or lost");
+  let release;
+  const slow = { runAll: (cs) => new Promise((r) => { release = () => C.runAll(cs).then(r); }) };
+  const MS = openMemory({ dir: join(home, "cx-s"), host: "lite", now });
+  const ts = MS.write({ kind: "task", description: "Slow check", body: "old", pr: { repo: "a/b", number: 93 } }, A).note;
+  const G17 = gd({ mem: MS, checker: slow, now, graceMs: 1000 });
+  const pass = G17.run();
+  G17.stop();
+  const MS2 = openMemory({ dir: join(home, "cx-s"), host: "lite", now });
+  MS2.edit(ts.id, { body: "the person's new text" });
+  release(); await pass;
+  const after = openMemory({ dir: join(home, "cx-s"), host: "lite", now }).get(ts.id);
+  ok(after.body === "the person's new text" && !after.archived, "17: a gardener stopped while its checks ran: nothing more from that pass (the edit kept)", after);
+}
+
 // ---- the gardener (on its own: a task whose PR is done, exact duplicates, the person's undo)
 {
   const { openMemory } = await import("../src/memory/store.ts");
@@ -149,6 +289,7 @@ try {
   const merged = M.write({ kind: "task", description: "Land the thing", pr: { repo: "a/b", number: 93 } }, A).note;
   const closedRecent = M.write({ kind: "task", description: "Another thing", pr: { repo: "a/b", number: 92 } }, A).note;
   const open = M.write({ kind: "task", description: "Still open", pr: { repo: "a/b", number: 5 } }, A).note;
+  const reopened = M.write({ kind: "task", description: "Reopened later", pr: { repo: "a/b", number: 91 } }, A).note;
   const d1 = M.write({ kind: "fact", description: "The cache lives in /data", body: "x" }, A).note;
   const d2 = M.write({ kind: "fact", description: "The cache lives in /data", body: "x", scope: "global" }, A).note;
   const pin = M.write({ kind: "decision", description: "Ship on Tuesdays" }, { by: "person" }).note;
@@ -156,6 +297,7 @@ try {
   const G = gardener({ mem: M, checker: C, graceMs: 86_400_000 });
   const r = await G.run();
   ok(M.get(merged.id).archived && !M.get(closedRecent.id).archived && !M.get(open.id).archived, "a task whose PR was merged more than a day ago: archived; closed an hour ago, or open: kept", r);
+  ok(!M.get(reopened.id).archived, "a task whose PR is open again (reopened after it was closed two days ago): kept");
   ok(!M.get(d1.id).archived && !M.get(d2.id).archived && !M.get(pin.id).archived && !M.get(personTask.id).archived, "notes in different scopes aren't duplicates; the person's notes (a decision, a task) are never touched");
   const entry = M.changes().find((e) => e.action === "garden");
   ok(entry?.by === "gardener" && /its PR a\/b#93 is merged/.test(entry.summary), "its rewrite is in the change log, saying why");

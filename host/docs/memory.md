@@ -112,10 +112,15 @@ The gardener runs hourly, through the change log, so each of its rewrites can be
 
 **Reading other chats.** An agent may list, read and search the host's other conversations (`chat_list`, `chat_read`, `chat_search`). That way it can see what another agent did or found, without the person carrying it between them.
 
+**The host is the isolation boundary.**
+- Every agent on a host can read that host's conversations and its cloud volume. There's no per-chat hiding.
+- To keep one agent's work from another, use a separate host.
+- Hosts with one Linux user per agent protect auth keys and files outside Sagebrush, not the host's cloud volume.
+
 **The person's controls**
-- `xchat.set {agents}` turns reading other chats on or off for the host. It's on by default: agents could read the logs with a shell anyway, so the setting says what the person wants; it isn't a sandbox.
-- `xchat.private` marks a chat private. It's left out of every other agent's list, reads and searches, and the tools say how many chats they left out. Its own agent still reads it.
-- The person's own search (`xchat.search`) covers every chat, private ones too.
+- `xchat.set {agents}` turns the chat tools on or off for the host. It's on by default for Claude Code and Codex.
+- Open models (P8a) get the chat tools only if the person turns them on per model: they're tagged `uses: ["chats"]` for its strict allowlist. That switch is about sending chat text to a third-party model provider, not isolation.
+- The person's own search (`xchat.search`) covers every chat.
 
 **What an agent reads**
 - What comes back is quoted: every line after `> `, so nothing in it can close the quote.
