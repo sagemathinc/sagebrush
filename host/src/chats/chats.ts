@@ -42,6 +42,8 @@ export class Chats {
   private seen = new Map<string, Set<string>>();
   private running = new Map<string, Turn>();
   private queued = new Map<string, string[]>();
+  /** the choices a running turn started with (a change applies from the next turn, never to one under way) */
+  private turnOpts = new Map<string, { model?: string; effort?: string }>();
   readonly claude: ClaudeDriver;
   readonly codex: CodexDriver;
 
@@ -52,13 +54,13 @@ export class Chats {
       ...o.claude,
       session: (chat) => { const m = meta(chat)!; return { id: m.session, started: m.started }; },
       started: (chat) => { const l = this.logs.get(chat); if (l && !l.meta.started) { l.meta.started = true; l.saveMeta(); } },
-      opts: (chat) => { const m = meta(chat); return { model: m?.model, effort: m?.effort }; },
+      opts: (chat) => this.optsOf(chat),
     });
     this.codex = new CodexDriver({
       ...o.codex,
       thread: (chat) => meta(chat)?.thread,
       setThread: (chat, thread) => { const l = this.logs.get(chat); if (l && l.meta.thread !== thread) { l.meta.thread = thread; l.saveMeta(); } },
-      opts: (chat) => { const m = meta(chat); return { model: m?.model, effort: m?.effort }; },
+      opts: (chat) => this.optsOf(chat),
     });
     for (const name of readdirSync(o.dir)) {
       if (!CHAT_ID_RE.test(name)) continue;
@@ -81,6 +83,12 @@ export class Chats {
     return s;
   }
   private driver(agent: AgentKind) { return agent === "codex" ? this.codex : this.claude; }
+  private optsOf(chat: string) {
+    const o = this.turnOpts.get(chat);
+    if (o) return { ...o };
+    const m = this.logs.get(chat)?.meta;
+    return { model: m?.model, effort: m?.effort };
+  }
 
   /** A new conversation, on `agent`. */
   create(agent: AgentKind, title = ""): ChatMeta {
@@ -107,16 +115,23 @@ export class Chats {
   set(id: string, c: { title?: string; model?: string; effort?: string; agent?: AgentKind }) {
     const l = this.logs.get(id);
     if (!l) return false;
+    // (all or nothing: every choice is checked, then the new meta is written, and only then does it count)
+    for (const k of ["model", "effort"] as const) {
+      if (c[k] !== undefined && c[k] !== "" && !validOption(c[k]!)) throw new Error(`${k}: letters, digits and . _ : / - only, at most 64`);
+    }
+    const was = l.meta.agent, swap = !!c.agent && c.agent !== was;
+    if (swap && this.running.has(id)) throw new Error("a turn is running: interrupt it, or wait, before changing the agent");
+    const next: ChatMeta = { ...l.meta };
     for (const k of ["model", "effort"] as const) {
       if (c[k] === undefined) continue;
-      if (c[k] === "") delete l.meta[k];
-      else if (validOption(c[k]!)) l.meta[k] = c[k];
-      else throw new Error(`${k}: letters, digits and . _ : / - only, at most 64`);
+      if (c[k] === "") delete next[k];
+      else next[k] = c[k];
     }
-    if (c.title !== undefined) l.meta.title = c.title.slice(0, 200);
+    if (c.title !== undefined) next.title = c.title.slice(0, 200);
+    if (swap) next.agent = c.agent!;
+    l.saveMeta(next);
     // (another agent for the conversation: the old one's process ends; the new one starts from what's in the log)
-    if (c.agent && c.agent !== l.meta.agent) { this.driver(l.meta.agent).drop(id); l.meta.agent = c.agent; }
-    l.saveMeta();
+    if (swap) this.driver(was).drop(id);
     this.o.onList?.();
     return true;
   }
@@ -127,12 +142,19 @@ export class Chats {
     if (!l) throw new Error("no such conversation");
     const seen = this.seenIds(l);
     if (seen.has(m.id)) return "duplicate";
-    seen.add(m.id);
     const text = m.text.slice(0, MAX_MESSAGE);
+    // (a message is only "seen" once it's on disk: one that couldn't be written can be sent again)
     l.append("chat.message", { id: m.id, author: "person", text, ...(m.steer ? { steer: true } : {}) });
-    if (l.meta.asking !== undefined) { delete l.meta.asking; l.saveMeta(); this.o.onList?.(); }
+    seen.add(m.id);
+    if (l.meta.asking !== undefined) { const next = { ...l.meta }; delete next.asking; l.saveMeta(next); this.o.onList?.(); }
     const t = this.running.get(chat);
-    if (!t) { this.start(l, text); return "started"; }
+    if (!t) {
+      // (with no turn running, anything still waiting goes first, in the order it came)
+      const q = this.queued.get(chat) ?? [];
+      this.queued.delete(chat);
+      this.start(l, [...q, text].join("\n\n"));
+      return "started";
+    }
     if (m.steer && t.steer(text)) { l.append("chat.receipt", { id: m.id, state: "delivered", turn_id: t.id }); return "delivered"; }
     const q = this.queued.get(chat) ?? [];
     q.push(text);
@@ -152,28 +174,46 @@ export class Chats {
     if (!text) throw new Error("a question can't be empty");
     const t = this.running.get(chat);
     l.append("chat.ask", { text, ...(t ? { turn_id: t.id } : {}) });
-    l.meta.asking = text;
-    l.saveMeta();
+    l.saveMeta({ ...l.meta, asking: text });
     this.o.onList?.();
     return "Asked. The person sees your question in this conversation and answers in their own time: don't wait for it; finish your turn now.";
   }
 
   private start(l: ConversationLog, text: string) {
     const chat = l.meta.id, turnId = `t${Date.now().toString(36)}${randomBytes(3).toString("hex")}`;
-    const emit = (event: Record<string, unknown>) => { l.append("turn.event", { turn_id: turnId, event }); };
+    const live = () => this.logs.get(chat) === l;
+    // (an event that can't be written ends the turn: it must not go on where no one can see it)
+    let lost: string | null = null, t: Turn | null = null;
+    const emit = (event: Record<string, unknown>) => {
+      if (!live()) return;
+      try { l.append("turn.event", { turn_id: turnId, event }); }
+      catch (e) {
+        if (lost) return;
+        lost = (e as Error).message;
+        this.o.log?.(`[chats] ${chat}: a turn's event couldn't be written (${lost}): the turn ends`);
+        queueMicrotask(() => t?.interrupt());
+      }
+    };
     const account = this.o.account?.(l.meta) ?? { id: "default" };
-    const t = this.driver(l.meta.agent).turn(chat, turnId, text, emit, account);
-    this.running.set(chat, t);
+    this.turnOpts.set(chat, { model: l.meta.model, effort: l.meta.effort });
+    t = this.driver(l.meta.agent).turn(chat, turnId, text, emit, account);
+    const mine = t;
+    this.running.set(chat, mine);
     this.o.onList?.();
-    void t.done.then(() => {
-      if (this.running.get(chat) === t) this.running.delete(chat);
-      if (t.limited) this.o.onLimited?.(l.meta);
-      l.close();
+    void mine.done.then(() => {
+      if (this.running.get(chat) === mine) { this.running.delete(chat); this.turnOpts.delete(chat); }
+      if (!live()) return; // (removed while it ran: its folder is aside, nothing more is written)
+      if (mine.limited) { try { this.o.onLimited?.(l.meta); } catch {} }
+      if (lost) { try { l.append("turn.event", { turn_id: turnId, event: { type: "turn_error", code: "persist", message: `Some of this turn's events couldn't be written: ${lost}`.slice(0, 2000) } }); } catch {} }
+      // (a chunk that can't close now stays in live.jsonl, whole, and closes at a later turn's end)
+      try { l.close(); } catch (e) { this.o.log?.(`[chats] ${chat}: the log's chunk didn't close (${(e as Error).message})`); }
       const q = this.queued.get(chat);
       this.queued.delete(chat);
-      if (q?.length && this.logs.get(chat) === l) this.start(l, q.join("\n\n"));
-      else this.o.onList?.();
-    });
+      if (q?.length) {
+        try { this.start(l, q.join("\n\n")); }
+        catch (e) { this.queued.set(chat, q); this.o.log?.(`[chats] ${chat}: the queued messages didn't start (${(e as Error).message})`); this.o.onList?.(); }
+      } else this.o.onList?.();
+    }).catch((e) => this.o.log?.(`[chats] ${chat}: ${(e as Error).message}`));
   }
 
   /** End the running turn, and drop what was queued. */
@@ -189,14 +229,15 @@ export class Chats {
   remove(chat: string): boolean {
     const l = this.logs.get(chat);
     if (!l) return false;
-    this.interrupt(chat);
-    this.driver(l.meta.agent).drop(chat);
-    this.logs.delete(chat);
-    this.seen.delete(chat);
-    l.onEvent = null;
+    // (moved aside first: if that fails, the conversation stays, listed and whole, and removing can be tried again)
     const aside = join(this.o.dir, ".removed");
     mkdirSync(aside, { recursive: true, mode: 0o700 });
     renameSync(l.dir, join(aside, `${chat}-${Date.now()}`));
+    this.logs.delete(chat);
+    this.seen.delete(chat);
+    l.onEvent = null;
+    this.interrupt(chat);
+    this.driver(l.meta.agent).drop(chat);
     this.o.onList?.();
     return true;
   }

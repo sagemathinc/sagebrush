@@ -88,6 +88,7 @@ for await (const chunk of process.stdin) {
     } else if (m.method === "turn/start") {
       const id = `tu${++turnN}`;
       const text = String(p.input?.[0]?.text ?? "");
+      log({ turnStart: { text, model: p.model ?? null, effort: p.effort ?? null } });
       turns.set(id, { steers: [], interrupted: false, done: false });
       send({ id: m.id, result: { turn: { id } } });
       void runTurn(id, text);
