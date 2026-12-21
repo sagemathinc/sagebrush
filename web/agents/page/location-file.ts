@@ -12,7 +12,8 @@ import { $, esc } from "./dom";
 import { hooks } from "./hooks";
 import { type Host, renderArtifacts, renderBar, shownHost } from "./pane";
 import { md, typeset } from "./render";
-import { current, save, state } from "./session";
+import { save, state } from "./session";
+import { FILES, paneOf, saveHome } from "./home";
 import { kindOf } from "../../workspace/paths";
 import { hosts, setOpenArtifact } from "./state";
 import { uiNext } from "./ui-flag";
@@ -37,15 +38,17 @@ export const locationArtifactId = (locId: string, path: string) => `loc:${locId}
  *  tab is there when that chat is shown again). This browser's notebook or board opens as the Files section opens it
  *  (the notebook itself), never as its document's JSON. */
 export function openLocationFile(loc: FileLocation, e: LocationEntry, threadId?: string) {
-  const thread = threadId === undefined ? current() : state.threads.find((t) => t.id === threadId);
+  // (the Files tree's open: in the place shown, Home's tabs or the chat's pane, page/home.ts)
+  const thread = threadId === undefined ? paneOf() : state.threads.find((t) => t.id === threadId);
   if (!thread) return;
-  const shown = thread === current();
+  const shown = thread === paneOf();
+  const keep = () => (thread === FILES ? saveHome() : save());
   const kind = loc.kind === "browser" ? kindOf(e.path) : "file";
   if (kind !== "file") {
     if (!thread.artifacts.some((a) => a.id === e.path)) {
       const title = e.path.split("/").pop()!;
       thread.artifacts.push(kind === "notebook" ? { id: e.path, kind: "notebook", title, path: e.path, body: "notebook", turn_id: "" } : { id: e.path, kind: "board", title, path: e.path, body: "board", turn_id: "" });
-      save();
+      keep();
     }
     if (shown) { setOpenArtifact(e.path); renderArtifacts(); }
     return;
@@ -56,7 +59,7 @@ export function openLocationFile(loc: FileLocation, e: LocationEntry, threadId?:
     const ext = extOf(e.path);
     // (no copy of the file in the chat's record: the pane reads it from its location by path, as a workspace file)
     thread.artifacts.push(TEXT_KINDS.has(ext) ? { id, kind: "markdown", title, path: e.path, location: loc.id, body: "", turn_id: "" } : { id, kind: "code", title, path: e.path, location: loc.id, body: "", turn_id: "", lang: ext });
-    save();
+    keep();
   }
   if (!shown) return;
   setOpenArtifact(id);

@@ -145,7 +145,8 @@ try {
   //  the scrollbar you also switch to the move the divider mode"): the separator lies over the pane's side of the
   //  border, so a press on the chat's right edge reaches the chat's scroller, and a drag there scrolls it
   {
-    await fresh(1600, { query: "&ui=next" });
+    // (a chat shown, not Home, which the next UI opens on (N1, page/home.ts): ?chat, the current chat)
+    await fresh(1600, { query: "&ui=next&chat" });
     // (the pane shown as the page shows it, its body class: the scripted agent's artifact path isn't what's tested here)
     await ev(`(document.body.classList.add('has-artifact'), true)`);
     await sleep(200);
