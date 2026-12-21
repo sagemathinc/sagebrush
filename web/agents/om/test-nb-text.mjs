@@ -157,6 +157,35 @@ ok(ml.bad === 1 && ml.lines[0] === "cell 1 (Markdown): ok" && /^cell 4 \(Markdow
   }
 }
 
+// Attachment ownership across arbitrary permutations. Identical captions are indistinguishable in
+// the text, so the expected source is the next original occurrence, independent of the shuffle.
+{
+  let seed = 39, trials = 0, bad = null;
+  const pick = n => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) % n);
+  for (let t = 0; t < 500 && !bad; t++) {
+    const cells = Array.from({ length: 4 + pick(8) }, (_, i) => {
+      const id = `fig${i}`, label = i < 2 ? 0 : pick(5), file = label % 2 ? "plot.png" : "image.png";
+      const source = t % 2 ? `![Caption ${label}](attachment:${file})` : `<img src="attachment:${file}" alt="Caption ${label}">`;
+      return { cell_type: "markdown", id, source, metadata: { tags: [id] }, attachments: { [file]: { "image/png": btoa(`${t}-${id}`) } } };
+    });
+    const shuffled = cells.map(c => c.source);
+    for (let i = shuffled.length - 1; i > 0; i--) {
+      const j = pick(i + 1);
+      [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+    }
+    const old = JSON.stringify({ nbformat: 4, nbformat_minor: 5, metadata: {}, cells });
+    const saved = JSON.parse(notebookFromText("p.ipynb", shuffled.join("\n\n+++\n\n"), old)).cells;
+    const remaining = [...cells];
+    if (saved.length !== cells.length || saved.some((c, i) => {
+      const [owner] = remaining.splice(remaining.findIndex(p => p.source === shuffled[i]), 1);
+      return c.source.join("") !== owner.source || c.id !== owner.id || c.metadata.tags?.[0] !== owner.id ||
+        JSON.stringify(c.attachments) !== JSON.stringify(owner.attachments);
+    })) bad = { t, shuffled, ids: saved.map(c => c.id) };
+    trials++;
+  }
+  ok(!bad && trials === 500, "39: 500 shuffled notebooks with duplicate captions retain source IDs, tags and exact attachment bytes in stable order", bad);
+}
+
 // ---- outputs never move (#21554 r3-30): random deletes, inserts, duplicates, code changes and dropped comments over
 //      code cells (from a few sources, so copies are common), each with its own output. Written back, every output is
 //      on the cell it was produced by (that cell, its code as it was), or dropped: never on another cell.
