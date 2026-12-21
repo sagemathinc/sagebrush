@@ -10,7 +10,10 @@
 // - the pane head as the prototype's: tabs, then ⤢ (another place's file) or ⇱ (this browser's: to Home), and ✕; each
 //   file's head with its place, folder and Copy address; a single click in the tree a preview tab (in italics, the next
 //   single click replaces it), a double click kept; tabs dragged into another order; ⇱ opens the file in Home at full
-//   width, where the tree opens any place's file too (a .tex there with its source and PDF side by side).
+//   width, where the tree opens any place's file too (a .tex there with its source and PDF side by side);
+// - This browser's files as the prototype has its own: a single click a preview tab, also for a file whose tab was closed
+//   beside the chat (its artifact kept there); a .tex with its source and PDF side by side, File ▾ and no Terminal, beside
+//   a chat as in Home; a notebook's toolbar flush with the pane.
 // The classic UI (the default) keeps its pane head (☰, Open ↗, ⧉, ⤢, ✕).
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-file-views.mjs
 //   (SHOTS=<folder>: screenshots of each view there, at 1440x900)
@@ -153,6 +156,11 @@ try {
   ok("FV-tex-frame", /place=1/.test(await ev(`${shown}.querySelector('iframe.tex-frame').src`)), "a place's .tex: the LaTeX editor's page in a frame (place=1)");
   await until(`/Hello/.test(${shown}.querySelector('iframe.tex-frame').contentDocument?.querySelector('.tex-page .tex-src')?.value ?? "")`, 40000);
   ok("FV-tex-source", true, "…its source read from the place, through this page (place-ws)");
+  // (beside a chat as in Home: the source and the PDF side by side, its File menu, no Terminal button, as the prototype)
+  const texUi = () => ev(`(() => { const f = ${shown}.querySelector('iframe.tex-frame'), d = f.contentDocument, vis = (e) => !!e && !e.hidden && e.offsetParent !== null && getComputedStyle(e).display !== 'none'; const p = d?.querySelector('.tex-page'); return { both: /view=both/.test(f.src), view: p?.dataset.view, left: vis(d?.querySelector('.tex-main > .tex-left')), right: vis(d?.querySelector('.tex-main > .tex-right')), file: vis(d?.querySelector('.tex-filebtn')), terminal: [...(d?.querySelectorAll('button') ?? [])].some((b) => vis(b) && /Terminal/.test(b.textContent)) }; })()`);
+  await until(`(${shown}.querySelector('iframe.tex-frame').contentDocument?.querySelector('.tex-page')?.dataset.view ?? "") !== ""`, 10000);
+  let tx = await texUi();
+  ok("FV-tex-both-beside-chat", tx.both && tx.view === "both" && tx.left && tx.right && tx.file && !tx.terminal, "a place's .tex beside a chat: source and PDF side by side, File ▾, no Terminal", tx);
   await shot("12b-tex-beside-chat");
 
   // (a picture, kept by a double click: shown as itself, with Download)
@@ -248,6 +256,54 @@ try {
   const mine = await ev(`(() => { const h = ${shown}; return { where: h.querySelector('.hnb-where')?.textContent, notice: !!h.querySelector('.nb-notice'), title: h.querySelector('.hnb-where')?.title, at: h.querySelector('.place-head .place-where')?.textContent, head: [...document.querySelectorAll('#artifacts .pane-head > button')].map((b) => b.textContent) }; })()`);
   ok("FV-browser-nb", /^Runs in this browser/.test(mine.where ?? "") && !mine.notice && /full notebook access/.test(mine.title ?? "") && /This browser/.test(mine.at ?? ""), "This browser's notebook beside a chat: the same toolbar and line (its notice in the line's words)", mine);
   ok("FV-browser-head", JSON.stringify(mine.head) === JSON.stringify(["⇱", "✕"]), "…its pane head: ⇱ (to Home) and ✕, as the prototype's for this browser's files", mine.head);
+  // (its toolbar and cells flush with the pane, as the prototype's: no inset of the notebook's own)
+  const inset = await ev(`(() => { const h = ${shown}, bar = h.querySelector('.hnb-bar'), hnb = h.querySelector('.hnb'); return { pad: hnb ? getComputedStyle(hnb).paddingLeft : null, dx: bar ? Math.round(bar.getBoundingClientRect().left - h.getBoundingClientRect().left) : null }; })()`);
+  ok("FV-nb-flush", inset.pad === "0px" && inset.dx === 0, "This browser's notebook beside a chat: its toolbar flush with the pane's left edge", inset);
+
+  // (This browser's files from the tree, as another place's: a single click a preview tab (in italics) that the next
+  //  single click replaces, a double click or an edit keeps it; a tab closed beside the chat (its artifact kept with the
+  //  chat, #1792) and its file clicked again: a preview again, in the preview tab's place, not a kept tab beside it)
+  const mineTabs = async () => (await tabs()).filter((x) => /Mine\./.test(x.title));
+  const onTab = (name) => `[...document.querySelectorAll('#artifacts .pane-head [data-tab]')].some((t) => t.classList.contains('on') && t.textContent.includes(${JSON.stringify(name)}))`;
+  t = await mineTabs();
+  ok("FV-browser-preview", t.length === 1 && t[0].preview && t[0].on, "This browser's notebook from a single click: a preview tab", t);
+  await ev(`(async () => { const R = globalThis[Symbol.for("sagebrush.file-locations.v1")]; await R.registered.get("browser").createByPerson("/Mine.md", new TextEncoder().encode("# Mine\\n")); return true; })()`);
+  await until(`!!${row("Mine.md", "browser")}`, 10000);
+  await press(row("Mine.md", "browser"));
+  await until(onTab("Mine.md"), 10000);
+  t = await mineTabs();
+  ok("FV-browser-preview-replaced", t.length === 1 && /Mine\.md/.test(t[0].title) && t[0].preview, "…the next single click replaces it", t);
+  await dbl(row("Mine.md", "browser"));
+  await until(`!document.querySelector('#artifacts .tab.preview.on')`, 5000);
+  t = await mineTabs();
+  ok("FV-browser-pin", t.length === 1 && !t[0].preview, "…a double click keeps it", t);
+  await press(`document.querySelector('#artifacts .tab-x[data-close="/Mine.md"]')`);
+  await until(`!${onTab("Mine.md")}`, 10000);
+  await press(row("Mine.md", "browser"));
+  await until(onTab("Mine.md"), 10000);
+  t = await mineTabs();
+  ok("FV-browser-reopen-preview", t.length === 1 && t[0].preview, "a tab closed beside the chat, its file clicked again: a preview tab again, not a kept one", t);
+  await press(row("Mine.ipynb", "browser"));
+  await until(`${onTab("Mine.ipynb")} && ${shown}?.querySelector('.nb-root .cell textarea')?.value === "z = 3"`, 20000);
+  t = await mineTabs();
+  ok("FV-browser-reopen-replaced", t.length === 1 && /Mine\.ipynb/.test(t[0].title) && t[0].preview, "…which the next single click replaces", t);
+  await ev(`(() => { const ta = ${shown}.querySelector('.nb-root .cell textarea'); ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); return true; })()`);
+  await send("Input.insertText", { text: " " });
+  await until(`!document.querySelector('#artifacts .tab.preview.on')`, 5000);
+  ok("FV-browser-edit-pins", true, "…an edit in it keeps it");
+  // (This browser's .tex beside a chat, as the prototype has its files: source and PDF side by side, File ▾, no Terminal)
+  await ev(`(async () => { const R = globalThis[Symbol.for("sagebrush.file-locations.v1")]; await R.registered.get("browser").createByPerson("/Mine.tex", new TextEncoder().encode(${JSON.stringify(FILES["/paper.tex"].replace("on a machine", "in this browser"))})); return true; })()`);
+  await until(`!!${row("Mine.tex", "browser")}`, 10000);
+  await press(row("Mine.tex", "browser"));
+  await until(`${onTab("Mine.tex")} && /in this browser/.test(${shown}?.querySelector('iframe.tex-frame')?.contentDocument?.querySelector('.tex-page .tex-src')?.value ?? "")`, 40000);
+  tx = await texUi();
+  ok("FV-browser-tex", tx.both && tx.view === "both" && tx.left && tx.right && tx.file && !tx.terminal, "This browser's .tex beside a chat: source and PDF side by side, File ▾, no Terminal", tx);
+  t = await mineTabs();
+  ok("FV-browser-tex-tab", t.length === 2 && /Mine\.ipynb/.test(t[0].title) && !t[0].preview && /Mine\.tex/.test(t[1].title) && t[1].preview, "…in a preview tab beside the kept notebook", t);
+  await sleep(1500);
+  await shot("12f-browser-tex-beside-chat");
+  await press(`document.querySelector('#artifacts .pane-head [data-tab="/Mine.ipynb"]')`);
+  await until(`${onTab("Mine.ipynb")} && !!${shown}?.querySelector('[data-nb=runall]')`, 10000);
 
   // (⇱: the file in Home at full width, among Home's tabs)
   await press(`document.querySelector('#to-home')`);

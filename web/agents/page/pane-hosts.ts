@@ -6,7 +6,7 @@ import type { SpaceHost } from "../../workspace/space3d";
 import { mountNotebook, type NotebookExtras, type NotebookUi } from "../notebook-artifact";
 import { notebookChrome, type NotebookChrome } from "../notebook-chrome";
 import { locations } from "../../workspace/locations";
-import { placeAddress, placeHead } from "./place-views";
+import { mountPlaceTexFrame, placeAddress, placeHead } from "./place-views";
 import { uiNext } from "./ui-flag";
 import { $, esc, toast } from "./dom";
 import { mountFile, mountTexFrame } from "./files";
@@ -174,8 +174,11 @@ export function mountHost(threadId: string, a: Artifact, h: Host) {
     if (!head.classList.contains("place-head")) { head.className = "file-path"; head.append(a.path); }
     body.className = "file-body";
     h.el.replaceChildren(head, body);
-    // (in Home, at full width: the source and the PDF side by side, as on its own page)
-    const f = mountTexFrame(a.path, body, threadId === FILES.id);
+    // (the next UI: as a place's .tex, as the prototype has its own files: the source and the PDF side by side, beside a
+    //  chat as in Home, the place mode's File menu, no Terminal button. The classic UI: the workspace's page, the source
+    //  and the PDF side by side in Home, at full width)
+    const loc = uiNext() ? locations().find((l) => l.id === "browser") : undefined;
+    const f = loc ? mountPlaceTexFrame(body, { loc, path: a.path, address: placeAddress(loc, a.path) ?? a.path }) : mountTexFrame(a.path, body, threadId === FILES.id);
     h.copy = f.text;
     h.flush = f.flush;
     h.release = f.release;

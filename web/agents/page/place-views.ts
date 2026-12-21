@@ -46,7 +46,7 @@ type FileHost = { text: () => string; flush: () => Promise<void>; release: () =>
 // within the document's folder (reads: it and what's under it, as \input and pictures need; writes: the document and
 // the files beside it, its results and comments). A change to the place's files is told to the frame.
 const TEX_CLOSE_MS = 30_000;
-export function mountPlaceTexFrame(box: HTMLElement, o: { loc: FileLocation; path: string; address: string; wide: boolean }): FileHost {
+export function mountPlaceTexFrame(box: HTMLElement, o: { loc: FileLocation; path: string; address: string }): FileHost {
   let alive = true;
   const loc = o.loc;
   const fid = [...crypto.getRandomValues(new Uint8Array(8))].map((x) => x.toString(16).padStart(2, "0")).join("");
@@ -60,8 +60,9 @@ export function mountPlaceTexFrame(box: HTMLElement, o: { loc: FileLocation; pat
   frame.className = "tex-frame";
   frame.title = o.path.split("/").pop()!;
   frame.style.cssText = "display:block;width:100%;height:100%;border:0;background:#fff";
-  // (in Home, at full width: the source and the PDF side by side, as on its own page)
-  frame.src = `/?tex=${fid}&place=1&latex=1&embed=1${o.wide ? "&view=both" : ""}`;
+  // (the source and the PDF side by side, beside a chat as in Home, as the prototype has it; the person's choice of view
+  //  in the frame's own buttons)
+  frame.src = `/?tex=${fid}&place=1&latex=1&embed=1&view=both`;
   host.append(frame);
   const reply = (id: unknown, r: { value?: unknown; error?: string; code?: string }) => frame.contentWindow?.postMessage({ t: "place-reply", fid, id, ...r }, location.origin);
   const missing = (e: unknown) => (e as { code?: string })?.code === "missing" || (e as { code?: string })?.code === "not_found" || /no such|not found|isn't there|missing/i.test(String((e as Error)?.message ?? e));

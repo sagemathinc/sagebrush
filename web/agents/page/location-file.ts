@@ -161,9 +161,9 @@ function mount(threadId: string, a: Artifact, h: Host) {
     use({ text: nb.text, flush: nb.flush, release: async () => { const r = await nb.release(); if (r.ok) gone(); return r; }, dispose: async () => { gone(); await nb.dispose(); }, download: nb.download });
     return;
   }
-  // (a .tex: the LaTeX editor's own page in a frame, wide in Home)
+  // (a .tex: the LaTeX editor's own page in a frame, its source and PDF side by side)
   if (ext === "tex" && other && __SB_LATEX__) {
-    use(mountPlaceTexFrame(box, { loc, path, address, wide: threadId === FILES.id }));
+    use(mountPlaceTexFrame(box, { loc, path, address }));
     return;
   }
   // (a board: the board frame, live from the file)

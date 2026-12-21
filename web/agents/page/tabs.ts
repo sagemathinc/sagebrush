@@ -19,18 +19,29 @@ const keep = (t: Thread) => (t === FILES ? saveHome() : save());
  *  takes the preview tab's place, that tab let go; a preview or a pinned one goes beside the tab shown, else last. */
 export async function addTab(thread: Thread, art: Artifact, how: TabHow = {}) {
   let a = thread.artifacts.find((x) => x.id === art.id) as TabArt | undefined;
-  if (!a) {
-    a = { ...art, ...(how.preview && uiNext() ? { preview: true } : {}) } as TabArt;
+  // (beside a chat, a tab closed keeps its artifact with the chat (#1792): its file opened again from Files is a tab as a
+  //  new one is, a single click's the preview tab, never a kept tab with the next click's added beside it)
+  const back = !!a && uiNext() && (how.preview || how.pin) && Array.isArray(thread.closed) && thread.closed.includes(a.id);
+  if (!a || back) {
+    const was = a;
+    a = was ?? ({ ...art } as TabArt);
     // (the tree's: beside the tab shown, or in the preview tab's place, that tab gone)
     let at = how.preview || how.pin ? thread.artifacts.findIndex((x) => x.id === openArtifact) + 1 : 0;
-    const old = how.preview ? (thread.artifacts as TabArt[]).find((x) => x.preview) : undefined;
+    const old = how.preview ? (thread.artifacts as TabArt[]).find((x) => x.preview && x.id !== art.id) : undefined;
     if (old) {
       const i = thread.artifacts.indexOf(old);
       if (await dropPreview(thread, old)) at = thread.artifacts.includes(old) ? i + 1 : i;
     }
-    if (thread.artifacts.some((x) => x.id === art.id)) a = thread.artifacts.find((x) => x.id === art.id) as TabArt;
-    else if (at > 0 && at <= thread.artifacts.length) thread.artifacts.splice(at, 0, a);
-    else thread.artifacts.push(a);
+    const now = thread.artifacts.find((x) => x.id === art.id) as TabArt | undefined;
+    // (one opened meanwhile, by another way: that one)
+    if (now && now !== was) a = now;
+    else {
+      if (how.preview && uiNext()) a.preview = true; else delete a.preview;
+      // (one closed: moved where a new one goes)
+      if (now) { const j = thread.artifacts.indexOf(now); thread.artifacts.splice(j, 1); if (j < at) at--; }
+      if (at > 0 && at <= thread.artifacts.length) thread.artifacts.splice(at, 0, a);
+      else thread.artifacts.push(a);
+    }
   } else if (a.preview && !how.preview) delete a.preview;
   keep(thread);
   if (paneOf() !== thread) return;
