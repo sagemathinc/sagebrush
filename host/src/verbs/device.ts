@@ -1,0 +1,73 @@
+// The verbs of pairing and devices (P1): hello, device.add, device.remove, device.list. What each may do is in
+// sessions.ts; who is calling comes from the channel (ctx.conn.key, the device key), never from params.
+//   hello {protocol, client: {kind, name?}, code?}
+//       the first call on a connection, and only then: the version (protocol.ts's negotiation), then the device key
+//       known, or paired with the host's one-time code. Refused: error NOT_ALLOWED with data {reason} (and, for a key
+//       the host doesn't know, data.fingerprint, so the device can show the person what to compare); the transport
+//       then closes the connection.
+//   device.add {key, name?, kind?}             -> {state: "waiting", fingerprint, expires}   (step 1: nothing added)
+//   device.add {key, confirm: <fingerprint>}   -> {state: "added", device}                   (step 2: the person's yes)
+//   device.remove {key}                        -> {removed}: the key refused from then on, its connections ended
+//   device.list {}                             -> {devices: [...with fingerprint, lastUsed, current], waiting: [...]}
+import { ERR, negotiate, PROTOCOL } from "../protocol.ts";
+import { DeviceError, fingerprint, type Sessions } from "../sessions.ts";
+import { CLIENT_KINDS, obj, str, VerbError, type CallContext, type ClientKind, type VerbTable } from "../verbs.ts";
+
+const kindOf = (v: unknown, def?: ClientKind): ClientKind => {
+  if (v === undefined && def) return def;
+  if (!CLIENT_KINDS.includes(v as ClientKind)) throw new VerbError(ERR.BAD_PARAMS, `client kind: one of ${CLIENT_KINDS.join(", ")}`);
+  return v as ClientKind;
+};
+const by = (ctx: CallContext) => {
+  if (!ctx.conn?.paired) throw new VerbError(ERR.NOT_ALLOWED, "hello first");
+  return ctx.conn.key;
+};
+const asVerbError = <T>(f: () => T): T => { try { return f(); } catch (e) { if (e instanceof DeviceError) throw new VerbError(ERR.NOT_ALLOWED, e.message); throw e; } };
+
+export function registerDeviceVerbs(t: VerbTable, d: { sessions: Sessions; host: { id: string; name: string } }) {
+  t.register({
+    name: "hello",
+    params: (raw) => {
+      const o = obj(raw);
+      const c = obj(o.client);
+      return { protocol: o.protocol, kind: kindOf(c.kind), name: str(c, "name", { max: 80, def: "" }), code: o.code === undefined ? undefined : str(o, "code", { max: 64 }) };
+    },
+    handler: (p, ctx) => {
+      const conn = ctx.conn;
+      if (!conn) throw new VerbError(ERR.NOT_ALLOWED, "hello is for a connection's channel");
+      if (conn.paired) throw new VerbError(ERR.NOT_ALLOWED, "this connection has said hello already");
+      const v = negotiate(p.protocol);
+      if (v === null) throw new VerbError(ERR.PROTOCOL_UNSUPPORTED, `this host speaks protocol ${PROTOCOL.min} to ${PROTOCOL.max}`, { protocol: { ...PROTOCOL } });
+      const r = d.sessions.hello(conn.key, { code: p.code, kind: p.kind, name: p.name });
+      if (!r.ok) throw new VerbError(ERR.NOT_ALLOWED, r.message, { reason: r.reason, ...(r.fingerprint ? { fingerprint: r.fingerprint } : {}) });
+      conn.pair(r.device.kind, v);
+      return { protocol: v, host: d.host, client: { kind: r.device.kind }, device: { fingerprint: fingerprint(conn.key), via: r.device.via }, paired: r.paired };
+    },
+  });
+  t.register({
+    name: "device.add",
+    params: (raw) => {
+      const o = obj(raw);
+      return { key: str(o, "key", { max: 64 }), name: str(o, "name", { max: 80, def: "" }), kind: kindOf(o.kind, "browser"), confirm: o.confirm === undefined ? undefined : str(o, "confirm", { max: 64 }) };
+    },
+    handler: (p, ctx) => asVerbError(() => {
+      if (p.confirm === undefined) return { state: "waiting", ...d.sessions.requestAdd(by(ctx), p.key, { name: p.name, kind: p.kind }) };
+      const dev = d.sessions.confirmAdd(by(ctx), p.key, p.confirm);
+      return { state: "added", device: { fingerprint: fingerprint(dev.key), kind: dev.kind, name: dev.name, via: dev.via, added: dev.added } };
+    }),
+  });
+  t.register({
+    name: "device.remove",
+    params: (raw) => ({ key: str(obj(raw), "key", { max: 64 }) }),
+    handler: (p, ctx) => asVerbError(() => ({ removed: d.sessions.remove(by(ctx), p.key) })),
+  });
+  t.register({
+    name: "device.list",
+    params: (raw) => (obj(raw ?? {}), {}),
+    handler: (_p, ctx) => {
+      const me = by(ctx);
+      const l = d.sessions.list();
+      return { devices: l.devices.map((x) => ({ ...x, current: x.key === me })), waiting: l.waiting };
+    },
+  });
+}

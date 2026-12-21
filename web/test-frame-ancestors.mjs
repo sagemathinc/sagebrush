@@ -187,7 +187,7 @@ const FALLBACK_POLICY = [
   "default-src 'none'",
   "script-src 'unsafe-eval' 'wasm-unsafe-eval' blob: https://cdn.jsdelivr.net/pyodide/v314.0.8/full/ https://webr.r-wasm.org/v0.6.1/",
   "worker-src blob: https://cdn.jsdelivr.net/pyodide/v314.0.8/full/ https://webr.r-wasm.org/v0.6.1/",
-  "connect-src https://cdn.jsdelivr.net/pyodide/v314.0.8/full/ https://webr.r-wasm.org/v0.6.1/ https://repo.r-wasm.org/",
+  "connect-src blob: https://cdn.jsdelivr.net/pyodide/v314.0.8/full/ https://webr.r-wasm.org/v0.6.1/ https://repo.r-wasm.org/",
   "img-src blob: data:",
   "base-uri 'none'",
   "form-action 'none'",
