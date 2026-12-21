@@ -240,6 +240,24 @@ const sig = () => new AbortController().signal;
   const answer = turn.parts.filter((p) => p.kind === "message").map((p) => p.text).join("");
   ok(/Here is the spiral: `browser:\/Agents\/A spiral please 7f3a\/spiral\.png`$/.test(answer), "a reply telling the person to run open(...): shown as the address (tidyReply)", answer);
   ok(scrubKeys(`x ${KEY} y`) === "x [key] y", "scrubKeys: a kept key out of any text");
+  // (a short key, kept for this tab for an endpoint on this computer: scrubbed from a tool's answer too, as its exact text)
+  setKey("http://127.0.0.1:11434/v1", "k3y9Z", false);
+  const L2 = browserLoc({ "/leak.txt": "the key is k3y9Z; ak3y9Zb stays\n" });
+  const t2 = { id: "s5", title: "short", entries: [], artifacts: [], applied_seq: 0, openModel: { provider: "endpoint", base, model: "stand/in-1b", name: "Stand-in 1B", tools: true } };
+  const seen5 = [];
+  const srv5 = createServer((req, res) => { let b = ""; req.on("data", (c) => (b += c)); req.on("end", () => {
+    const tools = (JSON.parse(b || "{}").messages ?? []).filter((m) => m.role === "tool");
+    for (const t of tools) seen5.push(typeof t.content === "string" ? t.content : (t.content ?? []).map((c) => c.text ?? "").join(""));
+    res.writeHead(200, { "content-type": "text/event-stream" });
+    if (!tools.length) { res.write(chunk({ role: "assistant", content: null, tool_calls: [{ index: 0, id: "c0", type: "function", function: { name: "read", arguments: JSON.stringify({ path: "browser:/leak.txt" }) } }] })); res.write(chunk({}, "tool_calls")); }
+    else { res.write(chunk({ role: "assistant", content: "ok" })); res.write(chunk({}, "stop")); }
+    res.end("data: [DONE]\n\n"); }); });
+  await new Promise((r) => srv5.listen(0, "127.0.0.1", r));
+  t2.openModel.base = `http://127.0.0.1:${srv5.address().port}/v1`;
+  setKey(t2.openModel.base, KEY, false);
+  await openModels({ thread: (id) => (id === t2.id ? t2 : undefined), save() {}, files: { locations: () => [L2], person: () => "Pat" } }).turn("read it", () => {}, t2.id).done;
+  srv5.close();
+  ok(seen5.length > 0 && !/(^|[^A-Za-z0-9])k3y9Z([^A-Za-z0-9]|$)/.test(seen5.join("\n")) && /the key is \[key\]/.test(seen5[0]) && /ak3y9Zb stays/.test(seen5[0]), "a tool's answer that echoes a 5-character loopback key: scrubbed (as its exact text) before the model reads it", seen5);
 }
 
 console.log(`${checks - fails}/${checks} passed${fails ? "" : ", all passed"}`);

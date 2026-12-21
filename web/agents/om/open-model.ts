@@ -216,10 +216,10 @@ export const localBudget = (ctxTokens: number, maxTokens: number) => Math.max(10
 
 /** Keys by their providers' formats (OpenRouter's, Anthropic's, OpenAI's, GitHub's). */
 const KEYLIKE = /sk-or-v1-[A-Za-z0-9_-]{16,}|sk-ant-[A-Za-z0-9_-]{20,}|sk-(?:proj-)?[A-Za-z0-9_-]{32,}|gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}/g;
-/** The keys this browser keeps, and anything shaped like a key, out of a tool's result before the model reads it. */
+/** The keys this browser keeps (of any length: a short one for an endpoint on this computer as its exact text, as an
+ *  error's words are scrubbed), and anything shaped like a key, out of a tool's result before the model reads it. */
 export function scrubKeys(s: string): string {
-  for (const k of allKeys().filter((k) => typeof k === "string" && k.length >= KEY_MIN)) s = s.split(k).join("[key]");
-  return s.replace(KEYLIKE, "[key]");
+  return scrubSecrets(s, allKeys()).replace(KEYLIKE, "[key]");
 }
 /** A reply's code telling the person to run open(<address>): the address itself, since a file appears beside the chat
  *  by itself (the prototype's tidyReply). */
