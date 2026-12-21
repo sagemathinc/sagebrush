@@ -1,0 +1,122 @@
+== int8 2-d
+('DataFrame', [[1, 2], [3, 4]], ['int8', 'int8'], [0, 1], [0, 1])
+== int8 1-d
+('DataFrame', [[5], [6]], ['int8'], [0], [0, 1])
+== int8 columns and index
+('DataFrame', [[1, 2], [3, 4]], ['int8', 'int8'], ['x', 'y'], [10, 20])
+== int8 dtype=float64
+('DataFrame', [[1.0, 2.0], [3.0, 4.0]], ['float64', 'float64'], [0, 1], [0, 1])
+== int8 dtype=int64
+('DataFrame', [[1, 2], [3, 4]], ['int64', 'int64'], [0, 1], [0, 1])
+== int8 sum
+('Series', [4, 6], 'int64', [0, 1])
+== int8 to_numpy
+('ndarray', [[1, 2], [3, 4]], 'int8')
+== int8 plus 1
+('DataFrame', [[2, 3], [4, 5]], ['int8', 'int8'], [0, 1], [0, 1])
+== int8 a column
+('Series', [1, 3], 'int8', [0, 1])
+== int8 max
+('Series', [3, 4], 'int8', [0, 1])
+== int16 2-d
+('DataFrame', [[1, 2], [3, 4]], ['int16', 'int16'], [0, 1], [0, 1])
+== int16 1-d
+('DataFrame', [[5], [6]], ['int16'], [0], [0, 1])
+== int16 columns and index
+('DataFrame', [[1, 2], [3, 4]], ['int16', 'int16'], ['x', 'y'], [10, 20])
+== int16 dtype=float64
+('DataFrame', [[1.0, 2.0], [3.0, 4.0]], ['float64', 'float64'], [0, 1], [0, 1])
+== int16 dtype=int64
+('DataFrame', [[1, 2], [3, 4]], ['int64', 'int64'], [0, 1], [0, 1])
+== int16 sum
+('Series', [4, 6], 'int64', [0, 1])
+== int16 to_numpy
+('ndarray', [[1, 2], [3, 4]], 'int16')
+== int16 plus 1
+('DataFrame', [[2, 3], [4, 5]], ['int16', 'int16'], [0, 1], [0, 1])
+== int16 a column
+('Series', [1, 3], 'int16', [0, 1])
+== int16 max
+('Series', [3, 4], 'int16', [0, 1])
+== int32 2-d
+('DataFrame', [[1, 2], [3, 4]], ['int32', 'int32'], [0, 1], [0, 1])
+== int32 1-d
+('DataFrame', [[5], [6]], ['int32'], [0], [0, 1])
+== int32 columns and index
+('DataFrame', [[1, 2], [3, 4]], ['int32', 'int32'], ['x', 'y'], [10, 20])
+== int32 dtype=float64
+('DataFrame', [[1.0, 2.0], [3.0, 4.0]], ['float64', 'float64'], [0, 1], [0, 1])
+== int32 dtype=int64
+('DataFrame', [[1, 2], [3, 4]], ['int64', 'int64'], [0, 1], [0, 1])
+== int32 sum
+('Series', [4, 6], 'int64', [0, 1])
+== int32 to_numpy
+('ndarray', [[1, 2], [3, 4]], 'int32')
+== int32 plus 1
+('DataFrame', [[2, 3], [4, 5]], ['int32', 'int32'], [0, 1], [0, 1])
+== int32 a column
+('Series', [1, 3], 'int32', [0, 1])
+== int32 max
+('Series', [3, 4], 'int32', [0, 1])
+== uint8 2-d
+('DataFrame', [[1, 2], [3, 4]], ['uint8', 'uint8'], [0, 1], [0, 1])
+== uint8 1-d
+('DataFrame', [[5], [6]], ['uint8'], [0], [0, 1])
+== uint8 columns and index
+('DataFrame', [[1, 2], [3, 4]], ['uint8', 'uint8'], ['x', 'y'], [10, 20])
+== uint8 dtype=float64
+('DataFrame', [[1.0, 2.0], [3.0, 4.0]], ['float64', 'float64'], [0, 1], [0, 1])
+== uint8 dtype=int64
+('DataFrame', [[1, 2], [3, 4]], ['int64', 'int64'], [0, 1], [0, 1])
+== uint8 to_numpy
+('ndarray', [[1, 2], [3, 4]], 'uint8')
+== uint8 plus 1
+('DataFrame', [[2, 3], [4, 5]], ['uint8', 'uint8'], [0, 1], [0, 1])
+== uint8 a column
+('Series', [1, 3], 'uint8', [0, 1])
+== uint8 max
+('Series', [3, 4], 'uint8', [0, 1])
+== uint16 2-d
+('DataFrame', [[1, 2], [3, 4]], ['uint16', 'uint16'], [0, 1], [0, 1])
+== uint16 1-d
+('DataFrame', [[5], [6]], ['uint16'], [0], [0, 1])
+== uint16 columns and index
+('DataFrame', [[1, 2], [3, 4]], ['uint16', 'uint16'], ['x', 'y'], [10, 20])
+== uint16 dtype=float64
+('DataFrame', [[1.0, 2.0], [3.0, 4.0]], ['float64', 'float64'], [0, 1], [0, 1])
+== uint16 dtype=int64
+('DataFrame', [[1, 2], [3, 4]], ['int64', 'int64'], [0, 1], [0, 1])
+== uint16 to_numpy
+('ndarray', [[1, 2], [3, 4]], 'uint16')
+== uint16 plus 1
+('DataFrame', [[2, 3], [4, 5]], ['uint16', 'uint16'], [0, 1], [0, 1])
+== uint16 a column
+('Series', [1, 3], 'uint16', [0, 1])
+== uint16 max
+('Series', [3, 4], 'uint16', [0, 1])
+== uint32 2-d
+('DataFrame', [[1, 2], [3, 4]], ['uint32', 'uint32'], [0, 1], [0, 1])
+== uint32 1-d
+('DataFrame', [[5], [6]], ['uint32'], [0], [0, 1])
+== uint32 columns and index
+('DataFrame', [[1, 2], [3, 4]], ['uint32', 'uint32'], ['x', 'y'], [10, 20])
+== uint32 dtype=float64
+('DataFrame', [[1.0, 2.0], [3.0, 4.0]], ['float64', 'float64'], [0, 1], [0, 1])
+== uint32 dtype=int64
+('DataFrame', [[1, 2], [3, 4]], ['int64', 'int64'], [0, 1], [0, 1])
+== uint32 to_numpy
+('ndarray', [[1, 2], [3, 4]], 'uint32')
+== uint32 plus 1
+('DataFrame', [[2, 3], [4, 5]], ['uint32', 'uint32'], [0, 1], [0, 1])
+== uint32 a column
+('Series', [1, 3], 'uint32', [0, 1])
+== uint32 max
+('Series', [3, 4], 'uint32', [0, 1])
+== int32 no rows
+('DataFrame', [], ['int32', 'int32'], [0, 1], [])
+== float32: columns then rows, sum
+('Series', [1000.0001220703125, 10000.0], 'float32', ['price', 'qty'])
+== float32: columns then rows, mean
+('Series', [0.10000000894069672, 1.0], 'float32', ['price', 'qty'])
+== float32: loc rows and columns
+('Series', [1000.0001220703125, 10000.0], 'float32', ['price', 'qty'])

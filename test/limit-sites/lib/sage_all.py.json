@@ -1,4 +1,9 @@
 {
+ "lib/sage_all.py ::  :: \"diff\", \"derivative\", \"integrate\", \"integral\", \"integrate_steps\", \"numerical_integral\", \"integral_numerical\", \"max_symbolic\", #0": {
+  "class": "none",
+  "owner": "Sage numerics",
+  "reason": "The symbolic maximum is a mathematical operation."
+ },
  "lib/sage_all.py ::  :: _CF_MAX_BITS = 10**6 #0": {
   "class": "2+3",
   "owner": "continued fractions",
@@ -53,6 +58,11 @@
   "class": "3",
   "owner": "real/rational arithmetic",
   "row": "inv-15"
+ },
+ "lib/sage_all.py ::  :: derivative, integrate, integral, integrate_steps, numerical_integral, integral_numerical, max_symbolic, desolve, #0": {
+  "class": "none",
+  "owner": "Sage numerics",
+  "reason": "The symbolic maximum is a mathematical operation."
  },
  "lib/sage_all.py :: Primes.__getitem__ :: raise NotImplementedError(\"Primes()[a:b] needs 0 <= a <= b (a finite slice)\") #0": {
   "class": "coverage",

@@ -1,6 +1,6 @@
 # Replay layer tests: the harness (freeze packet, with make.py and mutants.json)
 
-*Rules: replay-layer r2 PROPOSAL 3973f5ae (grader TESTS CLEAR 52ed9a4a; astra PLAN SECURITY CLEAR 754ff92e and X3 ruling 937c14f9; daybreak2 SIZE CLEAR aa2abd81 → d1ebd732), plus X1–X6.*
+*Rules: replay-layer r2 PROPOSAL 3973f5ae (the test review TESTS CLEAR 52ed9a4a; the correctness review PLAN SECURITY CLEAR 754ff92e and X3 ruling 937c14f9; the hardening review SIZE CLEAR aa2abd81 → d1ebd732), plus X1–X6.*
 
 ## Rows
 
@@ -39,7 +39,7 @@ node --import test/sbdata/spy.mjs dist/src/cli.js --data-root DIR/<row>/<root> -
 ```
 - It runs with cwd = `DIR/<row>/<cwd>`, a fresh process per row, under ptest.
 - The row's FIFO writer (C10b) is started by the test before the run and killed after it.
-- **PASS** means stdout's last line == `expect` exactly, the exit status 0 and no signal (the test's `checkRun` asserts both: grader's runRow ruling on 5da953fe), and the spy shows 0 network records.
+- **PASS** means stdout's last line == `expect` exactly, the exit status 0 and no signal (the test's `checkRun` asserts both: the test review's runRow ruling on 5da953fe), and the spy shows 0 network records.
 
 ## The time bound (X2)
 
@@ -47,7 +47,7 @@ Each row has a **5 s** wall-clock deadline in the test, using setsid and a SIGKI
 - **C10a**, a FIFO with no writer, can only fail by the deadline. That is how `M-nonblock-dropped` fails, since a blocking open of a FIFO hangs.
 - **C10b**, a FIFO with a writer, fails by value under `M-regular-file`: it is SERVED, where the expected outcome is MISS.
 
-## The spy (§4 of r2; astra; grader R7/H3)
+## The spy (§4 of r2; the correctness review; the test review R7/H3)
 
 `test/sbdata/spy.mjs`, loaded with `--import`. Node passes execArgv to Worker threads, so it installs in the main realm and in the worker that runs Python. In each realm it:
 - records `threadId`;
@@ -57,7 +57,7 @@ Each row has a **5 s** wall-clock deadline in the test, using setsid and a SIGKI
 
 **Positive control:** at install, each realm calls `fetch('http://spy.invalid/')` itself and records it as `positive`.
 
-This spy does not make the runtime a general network sandbox (astra).
+This spy does not make the runtime a general network sandbox (the correctness review).
 
 ## The H rows
 
@@ -74,7 +74,7 @@ This spy does not make the runtime a general network sandbox (astra).
 
 `mutants.json` holds each mutant's exact FAIL set. Every unlisted row must PASS.
 
-**Anchors:** `mutations.tsv` is written against the code once it exists, and comes to the grader before the counted run. Each anchor occurs exactly once.
+**Anchors:** `mutations.tsv` is written against the code once it exists, and comes to the test review before the counted run. Each anchor occurs exactly once.
 
 **The load check (X4):** for each mutant, before its rows,
 ```
@@ -93,9 +93,9 @@ At base a931ee43, every A–F row fails at import (`ModuleNotFoundError: No modu
 
 ## The review fixes on 5da953fe (family R, 51 rows)
 
-The reviews: astra RP-SEC-1/2, astra3 RP-CODE-1/2/3, daybreak3 LIMIT-M1-1, and the grader's row rulings. With them, the counts are A 35, B 61, C 17, D 14, E 22, F 14 and R 51, for **214 CLI rows**. The H tests are seven: H1, H2, H2b, H3, H4, H5 and H6. That makes **221 tests**, and the DEV TAP's `# tests` line must show exactly that.
+The reviews: the correctness review RP-SEC-1/2 and RP-CODE-1/2/3, the hardening review LIMIT-M1-1, and the test review's row rulings. With them, the counts are A 35, B 61, C 17, D 14, E 22, F 14 and R 51, for **214 CLI rows**. The H tests are seven: H1, H2, H2b, H3, H4, H5 and H6. That makes **221 tests**, and the DEV TAP's `# tests` line must show exactly that.
 
-**C10c** was added after the 0fc0bfe4 DEV pass (grader ruling): an empty entry whose blob is a FIFO with no writer. Once read_nofollow's buffer is bounded by fstat's size, a FIFO (size 0) with bytes waiting is read for at most 1 byte, so C10b fails the length check even without the regular-file check. Only an empty entry depends on that check alone. Sets: `M-regular-file` = {C10c}; `M-nonblock-dropped` = {C10a, C10c}, since a blocking open of a writerless FIFO hangs until the deadline.
+**C10c** was added after the 0fc0bfe4 DEV pass (the test review's ruling): an empty entry whose blob is a FIFO with no writer. Once read_nofollow's buffer is bounded by fstat's size, a FIFO (size 0) with bytes waiting is read for at most 1 byte, so C10b fails the length check even without the regular-file check. Only an empty entry depends on that check alone. Sets: `M-regular-file` = {C10c}; `M-nonblock-dropped` = {C10a, C10c}, since a blocking open of a writerless FIFO hangs until the deadline.
 
 - **R1–R5:** `_fs.lstat_kind` is `none` only for ENOENT. Any other error is `error`.
   - R1 is EACCES: a directory with no search permission. It holds only for a non-root user. As root, the row FAILS; it never skips.
@@ -110,7 +110,7 @@ The reviews: astra RP-SEC-1/2, astra3 RP-CODE-1/2/3, daybreak3 LIMIT-M1-1, and t
   - The boundary rows: 0, a file of exactly max bytes vs one of max+1, and 50,000,000 vs 50,000,001.
   - The invalid values: -1, 1.5, `10**30`, `'x'`, True, None, nan, inf and -inf.
   - R30 is the no-open witness: a missing path with an over-ceiling max gives `bad-max` (without the check, it would give `unreadable`). R31 is the missing-path control.
-- **R42, R47–R51** (grader P2, after astra3's correction): mixed manifest numbers, an ASCII first digit and then a non-ASCII one, so the number LOOP meets it. `1٣` in version (R42), revision (R49) and size (R51); `1²` in version (R48), revision (R50) and size (R47). **R43–R46**: direct calls past the ASCII gate: `_authority('http', 'h:٣' / 'h:²' / 'h:１')` (R43–R45) and `_host('a.٣')` (R46). Each DIGITS line, by trace:
+- **R42, R47–R51** (the test review P2, after the correctness review's correction): mixed manifest numbers, an ASCII first digit and then a non-ASCII one, so the number LOOP meets it. `1٣` in version (R42), revision (R49) and size (R51); `1²` in version (R48), revision (R50) and size (R47). **R43–R46**: direct calls past the ASCII gate: `_authority('http', 'h:٣' / 'h:²' / 'h:１')` (R43–R45) and `_host('a.٣')` (R46). Each DIGITS line, by trace:
   - the port line is killed by R43–R45;
   - the number-loop line alone is killed by R42, R49 and R51 under both isdigit and isdecimal (13 gives a wrong value or `OK 1`), and by R47, R48 and R50 under isdigit only (int raises: a crash, which fails under rc). R6–R11 never reach the loop: the start check refuses them first;
   - the number-start line alone is EQUIVALENT: with it mutated alone, `number()` scans zero ASCII digits and refuses as not-json, the same result. Under the full mutant, it and the loop together kill R6–R11;
