@@ -68,9 +68,6 @@ export type RunResult = {
   wallMs: number;
 };
 export type RunOpts = { maxSteps: number; maxTokens: number; temperature: number; signal: AbortSignal; onStep?: (s: Step) => void; schema?: object;
-  /** Another agent's tools and prompt (the Agents page's open-model chats, open-model.ts): its tool specs (the step
-   *  schema and the parser follow them) and its system prompt; JSON mode only. Without it, the spike's own. */
-  toolset?: { specs: ToolSpec[]; system: string };
   /** the conversation before this message (a chat's earlier exchanges), between the system prompt and the message */
   history?: Msg[];
   /** the person's words sent while the work runs (a steer): taken before each model turn, said as theirs */
