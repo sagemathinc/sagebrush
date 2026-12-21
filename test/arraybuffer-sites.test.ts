@@ -817,3 +817,23 @@ test("E1.1: typescript-api is named only by the gates' scripts and their tests (
   assert.match(lock, /typescript@5\.9\.3:\n {4}resolution: \{integrity: sha512-jl1vZzPDinLr9eUt3J\/t7V6FgNEw9QjvBPdysz9KfQDD41fQrC2Y4vKQdiaUpFT4bXlb1RHhLpp8wtm6M5TgSw==\}/);
   assert.doesNotMatch(lock.slice(lock.indexOf("  typescript@5.9.3:")).split("\n\n")[0], /requiresBuild/);
 });
+
+test("a module-level site's entry is bound to the function or statement around it, not the whole file: an edit elsewhere leaves it, an edit to its own function moves it (coordinator's ruling, Dec 21 2026)", () => {
+  // (numpy.ts's shape: an anonymous function passed at top level, so the site's declaration is the module)
+  const fn = "const reg: Record<string, Function> = {};\nconst fn = (n: string, f: Function) => { reg[n] = f; };\n";
+  const site = 'fn("frombuffer", (raw: Uint8Array, n: number) => { const dv = new DataView(raw.buffer, raw.byteOffset, n); return dv; });\n';
+  const top = "export const top = new Uint8Array(4);\n";
+  const base = fixture({ "web/m.ts": fn + site + top });
+  const other = fixture({ "web/m.ts": fn + "export const unrelated = 1;\n" + site + top });
+  const own = fixture({ "web/m.ts": fn + site.replace("return dv;", "return dv; // changed") + top });
+  const dv = (c: any) => one(c, "new DataView");
+  const u8 = (c: any) => one(c, "new Uint8Array ( 4 )");
+  assert.ok(dv(base).siteDecl && dv(base).siteDecl !== dv(base).decl, "a module-level site has its own binding");
+  assert.notEqual(dv(base).decl, dv(other).decl, "the module's fingerprint moves with any edit (why the binding changed)");
+  assert.equal(dv(other).siteDecl, dv(base).siteDecl, "an unrelated edit leaves the site's binding");
+  assert.equal(u8(other).siteDecl, u8(base).siteDecl, "a top-level statement's binding is its own text too");
+  assert.notEqual(dv(own).siteDecl, dv(base).siteDecl, "an edit to the site's own function moves it (fail-closed)");
+  // (a site inside a named declaration keeps that declaration's fingerprint: no siteDecl)
+  const named = fixture({ "web/n.ts": "export function f(n: number) { return new Uint8Array(n); }\n" });
+  assert.equal(one(named, "new Uint8Array ( n )").siteDecl, undefined);
+});

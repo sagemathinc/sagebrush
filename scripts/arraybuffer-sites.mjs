@@ -1142,8 +1142,24 @@ export function census(root = ROOT, { commit = null, only = null } = {}) {
       if (!ts.isSourceFile(encNode)) walk(encNode);
       return sha([...parts].sort().join(" ")).slice(0, 16);
     };
+    // the fingerprint a site entry is bound to: its declaration's, but for a site whose declaration is the module
+    // itself (top-level code, or an anonymous function passed at top level, as numpy.ts's fn("frombuffer", (..) =>
+    // ..)), the innermost function around it, or else its top-level statement: the module's fingerprint is the whole
+    // file's text, so any edit anywhere in the file moved it (coordinator's ruling, Dec 21 2026). Still fail-closed:
+    // a change to that function or statement's own text moves it.
+    const siteDeclOf = (n, encNode) => {
+      const fp = idOf(encNode).fp;
+      if (!ts.isSourceFile(encNode)) return fp;
+      let x = n.parent;
+      while (x && !ts.isSourceFile(x) && !isFunctionLike(x)) x = x.parent;
+      if (!x || ts.isSourceFile(x)) for (x = n; x.parent && !ts.isSourceFile(x.parent); x = x.parent);
+      const what = isFunctionLike(x) ? "<module> function" : "<module> statement";
+      return sha(rel + "\n" + what + "\n" + norm(x, sf)).slice(0, 16);
+    };
     const push = (n, encNode, r) => {
-      records.push({ key: curKey, file: rel, line: sf.getLineAndCharacterOfPosition(n.getStart(sf)).line + 1, decl: idOf(encNode).fp, ...r });
+      const decl = idOf(encNode).fp;
+      const site = siteDeclOf(n, encNode);
+      records.push({ key: curKey, file: rel, line: sf.getLineAndCharacterOfPosition(n.getStart(sf)).line + 1, decl, ...(site !== decl ? { siteDecl: site } : {}), ...r });
     };
     const typeStr = (n) => checker.typeToString(checker.getTypeAtLocation(n), undefined, ts.TypeFormatFlags.NoTruncation).slice(0, 120);
     const kindAt = (n) => {
