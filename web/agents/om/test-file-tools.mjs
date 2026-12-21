@@ -493,6 +493,31 @@ ok(r.isError, "a path that isn't text: an error result", r.text);
     ok(!q.isError && c.length === 5 && c[2].id === "show" && c[2].execution_count === 2 && c[2].outputs.length === 1 && c[2].metadata?.tags?.[0] === "keep" && c[4].id !== "show" && !c[4].outputs.length && c[4].execution_count == null, "r2-29: an appended copy of an executed cell: the original keeps its id, metadata, count and output; the copy is new, with none", c.map((x) => [x.id, x.source.join(""), x.execution_count, x.outputs?.length]));
   }
 
+  // r3-30: an intermediate print taken out (its cell merged away): the final print keeps its own id, metadata, count
+  //  and output, never the removed one's; and the reverse (a print put in between): the new one gets none
+  for (const how of ["edit", "write"]) {
+    const nb = nbOf([{ ...code("x1", "x = 1"), execution_count: 1 }, { ...code("debug", "print(x)", "1\n"), execution_count: 2, metadata: { tags: ["dbg"] } }, { ...code("x2", "x += 1"), execution_count: 3 }, { ...code("show", "print(x)", "2\n"), execution_count: 4, metadata: { tags: ["keep"] } }]);
+    const L = stand("n", { name: "lab" }, { "/m.ipynb": nb });
+    const T = fileTools({ ...AS, locations: () => [L], writeHosts: () => true });
+    let q = await T.call("read", { path: "lab:/m.ipynb" });
+    const body = q.text.split("\n").slice(2).filter((l) => /^\s+\d+\t/.test(l)).map((l) => l.replace(/^\s+\d+\t/, "")).join("\n");
+    const from = body.indexOf("x = 1"), to = body.indexOf("x += 1") + "x += 1".length;
+    q = how === "edit"
+      ? await T.call("edit", { path: "lab:/m.ipynb", old_string: body.slice(from, to), new_string: "x = 1\nx += 1", expected_revision: revOf(q.text) })
+      : await T.call("write", { path: "lab:/m.ipynb", content: body.slice(0, from) + "x = 1\nx += 1" + body.slice(to), expected_revision: revOf(q.text) });
+    const c = JSON.parse(L.now("/m.ipynb")).cells;
+    const p = c.find((x) => x.source.join("") === "print(x)");
+    ok(!q.isError && c.length === 2 && p.id === "show" && p.execution_count === 4 && p.outputs[0]?.text.join("") === "2\n" && p.metadata?.tags?.[0] === "keep" && !c.some((x) => x.id === "debug"), `r3-30 (${how}): the intermediate print taken out: the final print keeps its own output (2), id, count and metadata`, { q: q.text.slice(0, 200), cells: c.map((x) => [x.id, x.source.join(""), x.execution_count, x.outputs?.map((o) => o.text?.join(""))]) });
+  }
+  {
+    const L = stand("n", { name: "lab" }, { "/r.ipynb": nbOf([{ ...code("x1", "x = 1\nx += 1"), execution_count: 1 }, { ...code("show", "print(x)", "2\n"), execution_count: 2 }]) });
+    const T = fileTools({ ...AS, locations: () => [L], writeHosts: () => true });
+    let q = await T.call("read", { path: "lab:/r.ipynb" });
+    q = await T.call("edit", { path: "lab:/r.ipynb", old_string: "x = 1\nx += 1", new_string: "x = 1\n```\n\n```{code-cell} python\nprint(x)\n```\n\n```{code-cell} python\nx += 1", expected_revision: revOf(q.text) });
+    const c = JSON.parse(L.now("/r.ipynb")).cells;
+    ok(!q.isError && c.length === 4 && !c[1].outputs.length && c[1].id !== "show" && c[3].id === "show" && c[3].outputs[0]?.text.join("") === "2\n", "r3-30 (reverse): a print put in between: the new one has no output, the final one keeps its own", c.map((x) => [x.id, x.source.join(""), x.outputs?.length]));
+  }
+
   // r1-10: an edit that leaves a fence open in a Markdown cell, before a code cell: refused, the code cell kept
   {
     const L = stand("n", { name: "lab" }, { "/f.ipynb": nbOf([mdc("m", "Intro"), code("c", "y = 2", "2\n")]) });

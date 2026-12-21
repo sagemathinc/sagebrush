@@ -104,7 +104,7 @@ export function notebookText(name: string, ipynb: string): string | null {
 /** The plain text's read-only parts (the outputs' comments, each whole) and the rest. An output comment must close (a
  *  "-->" line) before anything the text form reads as its structure: one left open is refused, never read on into the
  *  cells after it (which would drop them). */
-function splitReadOnly(text: string): { keep: string; blocks: string[] } {
+function splitReadOnly(text: string, mark = false): { keep: string; blocks: string[] } {
   const lines = text.replace(/\r\n?/g, "\n").split("\n"), keep: string[] = [], blocks: string[] = [];
   for (let i = 0; i < lines.length; i++) {
     const l = lines[i];
@@ -116,6 +116,8 @@ function splitReadOnly(text: string): { keep: string; blocks: string[] } {
         j++;
       }
       if (j >= lines.length || lines[j].trim() !== "-->") throw new NotebookTextError(`the output comment at line ${i + 1} ("${OUT} …") has no closing "-->" line before what follows it: leave the sagebrush-output comments as read shows them (read only), or remove one whole`);
+      // (marked: a line where the comment was, naming it, so the cell it follows can be told: outputRefs)
+      if (mark) keep.push(`${REF}${blocks.length} -->`);
       blocks.push(lines.slice(i, j + 1).join("\n"));
       i = j;
       continue;
@@ -136,16 +138,63 @@ const SWALLOWED = /^(?: {0,3}(?:`{3,}|~{3,})\{(?:code-cell|raw-cell)\}|\+\+\+)/;
 /** The cells of the plain text, as a notebook's (myst.js's reading). Throws NotebookTextError where a Markdown or raw
  *  cell took in the cells after it (a fence opened in its Markdown and never closed): never read as fewer cells. */
 export function cellsOfText(name: string, text: string): Cell[] {
-  const body = stripReadOnly(text).replace(/^\n+/, "");
+  return parseCells(name, text, false).cells;
+}
+/** A marked comment's line (splitReadOnly's mark): never one of a cell's own (escapeLines escapes "<!-- sagebrush-"). */
+const REF = "<!-- sagebrush-ref ";
+const REF_LINE = /^<!-- sagebrush-ref (\d+) -->$/;
+function parseCells(name: string, text: string, mark: boolean): { cells: Cell[]; refs: (string | null)[] } {
+  const split = splitReadOnly(text, mark);
+  const body = split.keep.replace(/^\n+/, "");
   const d = fromMyst(name.replace(/\.ipynb$/i, ".md"), FRONT + body, cellId) as Doc;
+  // (marked: each output comment that follows a code cell directly (the next thing after its fence, as read gives it)
+  //  is that cell's; the marks taken out, wherever they are, and a Markdown cell of nothing but marks is none)
+  const refs: (string | null)[] = d.cells.map(() => null);
+  if (mark) {
+    const kept: Cell[] = [], keptRefs: (string | null)[] = [];
+    for (const c of d.cells) {
+      let lead = true, ref: string | null = null;
+      const lines = c.code.split("\n").filter((l) => {
+        const m = REF_LINE.exec(l);
+        if (m) { if (lead && ref === null) ref = split.blocks[+m[1]] ?? null; return false; }
+        if (l.trim()) lead = false;
+        return true;
+      });
+      c.code = lines.join("\n").replace(/^\n+|\n+$/g, "");
+      if (ref !== null && c.type === "markdown" && kept.length && !kept.at(-1)!.type) keptRefs[kept.length - 1] = ref;
+      if (c.type === "markdown" && !c.code.trim() && !c.metadata) continue;
+      kept.push(c); keptRefs.push(null);
+    }
+    d.cells = kept;
+    refs.length = 0; refs.push(...keptRefs);
+  }
   for (const c of d.cells) {
     if (c.type !== "markdown" && c.type !== "raw") continue;
     const l = c.code.split("\n").find((x) => SWALLOWED.test(x));
     if (l !== undefined) throw new NotebookTextError(`a fence opened in a ${c.type === "raw" ? "raw" : "Markdown"} cell (a \`\`\` or ~~~ line) isn't closed before the cell line ${JSON.stringify(l.slice(0, 60))}, so it would take in the cells after it (their code and outputs): close the fence where its block ends`);
   }
   // (an empty text's one blank Markdown cell is none; a "+++ {}" one, written for a blank cell, is kept)
-  return d.cells.filter((c, i) => !(d.cells.length === 1 && i === 0 && c.type === "markdown" && !c.code && !c.metadata)).map((c) => ({ id: c.id, ...(c.type ? { type: c.type } : {}), code: unescapeLines(c.code, c.type !== "markdown" && c.type !== "raw"), ...(c.metadata && Object.keys(c.metadata).length ? { metadata: c.metadata } : {}) }));
+  const keepIt = (c: Cell, i: number) => !(d.cells.length === 1 && i === 0 && c.type === "markdown" && !c.code && !c.metadata);
+  return {
+    cells: d.cells.filter(keepIt).map((c) => ({ id: c.id, ...(c.type ? { type: c.type } : {}), code: unescapeLines(c.code, c.type !== "markdown" && c.type !== "raw"), ...(c.metadata && Object.keys(c.metadata).length ? { metadata: c.metadata } : {}) })),
+    refs: refs.filter((_, i) => keepIt(d.cells[i], i)),
+  };
 }
+/** For each cell of the plain text, the output comment that follows it (a code cell's, as read gave it; null: none),
+ *  read only where the marked reading gives exactly the cells the plain one does (else all null: nothing told). */
+function outputRefs(name: string, text: string, cells: Cell[]): (string | null)[] {
+  try {
+    const m = parseCells(name, text, true);
+    if (sameCells(m.cells, cells)) return m.refs;
+  } catch { /* (as none) */ }
+  return cells.map(() => null);
+}
+/** A code cell's output comment as read gives it (null: none, as a cell that never ran or printed nothing). */
+const outputComment = (c: Cell): string | null => {
+  if (c.type || !c.outputs?.length) return null;
+  const t = outputsText(c.outputs);
+  return t ? `${OUT} (read only):\n${t}\n-->`.replace(/\r\n?/g, "\n") : null;
+};
 
 /** Whether a notebook's plain text gives back exactly its cells (each one's kind and text): if not (a code cell whose
  *  text the plain form can't hold, say), the notebook mustn't be read or written in this form, or cells would be lost. */
@@ -173,13 +222,24 @@ export function notebookFromText(name: string, text: string, old: string | null)
   const cells = cellsOfText(name, text);
   const prev = was?.cells ?? [];
   const key = cellKey;
-  // (which old cell each new one is: the most cells the same, in order; where several ways match as many, the one that
-  //  moves cells least (the sum of |new place - old place|), so an unchanged cell keeps its own place, id and outputs:
-  //  a changed cell never takes its identical neighbour's, and an appended copy of a cell ("print(x)" again) never takes
-  //  the original's. The cells the same at the start are matched in place first (the cheap common case))
+  // (which old cell each new one is. A code cell is the same as an old one only when its code is the same AND it is
+  //  surely that cell: the output comment read gave it follows it, unchanged; with no comment after it, only an old
+  //  cell that never ran (no outputs, no count). Never a guess from the code alone: the same code once more (an
+  //  appended copy), a cell taken out between two others, a comment moved or dropped leave a cell new, with no output,
+  //  never another cell's. Then the most cells the same, in order; where several ways match as many, the one that
+  //  moves cells least)
+  const refs = outputRefs(name, text, cells);
   const n = cells.length, m = prev.length;
+  const prevOut = prev.map(outputComment);
+  const eq = (i: number, j: number) => {
+    const c = cells[i], p = prev[j];
+    if (key(c) !== key(p)) return false;
+    if (c.type) return true;
+    if (refs[i] !== null) return refs[i] === prevOut[j];
+    return prevOut[j] === null && p.n == null;
+  };
   let pre = 0;
-  while (pre < n && pre < m && key(cells[pre]) === key(prev[pre])) pre++;
+  while (pre < n && pre < m && eq(pre, pre)) pre++;
   const pairs: [number, number][] = [];
   for (let k = 0; k < pre; k++) pairs.push([k, k]);
   {
@@ -187,7 +247,7 @@ export function notebookFromText(name: string, text: string, old: string | null)
     // (C: cells matched from (i, j) on; K: their total move, the lesser for as many)
     const C: number[][] = Array.from({ length: ni + 1 }, () => new Array(mj + 1).fill(0));
     const K: number[][] = Array.from({ length: ni + 1 }, () => new Array(mj + 1).fill(0));
-    const same = (i: number, j: number) => key(cells[pre + i]) === key(prev[pre + j]);
+    const same = (i: number, j: number) => eq(pre + i, pre + j);
     const better = (c1: number, k1: number, c2: number, k2: number) => c1 > c2 || (c1 === c2 && k1 < k2);
     for (let i = ni - 1; i >= 0; i--) for (let j = mj - 1; j >= 0; j--) {
       let c = C[i + 1][j], k = K[i + 1][j];
@@ -218,6 +278,9 @@ export function notebookFromText(name: string, text: string, old: string | null)
   const anchors: [number, number][] = [[-1, -1], ...pairs, [n, m]];
   for (let k = 0; k + 1 < anchors.length; k++) {
     const [i0, j0] = anchors[k], [i1, j1] = anchors[k + 1];
+    // (only where as many cells stand between them as before (each one changed in place): never a cell taken out's id
+    //  and metadata given to the one after it)
+    if (i1 - i0 !== j1 - j0) continue;
     for (let i = i0 + 1, j = j0 + 1; i < i1 && j < j1; i++, j++) if ((out[i].type ?? "code") === (prev[j].type ?? "code") && !used.has(j)) keep(i, j, false);
   }
   const doc: Doc = { name: name.replace(/\.ipynb$/i, ""), mode: was?.mode ?? "python", cells: out.length ? out : [{ id: cellId(), code: "", outputs: [], n: null }], ...(was?.metadata ? { metadata: was.metadata } : {}), ...(was?.nbformat_minor ? { nbformat_minor: was.nbformat_minor } : {}) };

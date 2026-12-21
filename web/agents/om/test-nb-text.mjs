@@ -127,5 +127,45 @@ ok(ml.bad === 1 && ml.lines[0] === "cell 1 (Markdown): ok" && /^cell 4 \(Markdow
   ok(readOnlyBlocks(t).length === 2 && readOnlyBlocks(t).every((b) => b.startsWith("<!-- sagebrush-output") && b.endsWith("-->")), "readOnlyBlocks: each output comment whole", readOnlyBlocks(t));
 }
 
+// ---- outputs never move (#21554 r3-30): random deletes, inserts, duplicates, code changes and dropped comments over
+//      code cells (from a few sources, so copies are common), each with its own output. Written back, every output is
+//      on the cell it was produced by (that cell, its code as it was), or dropped: never on another cell.
+{
+  let seed = 30;
+  const rnd = () => { seed = (seed + 0x6d2b79f5) | 0; let t = seed; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  const pick = (xs) => xs[Math.floor(rnd() * xs.length)];
+  const POOL = ["x = 1", "print(x)", "x += 1", "y = x", "print(y)"];
+  const fence = (src) => "```{code-cell} python\n" + src + "\n```\n";
+  const comment = (k) => `<!-- sagebrush-output (read only):\nout-${k}\n-->\n`;
+  let bad = null, trials = 0, moved = 0, kept = 0;
+  for (let t = 0; t < 400 && !bad; t++) {
+    const n = 2 + Math.floor(rnd() * 6);
+    const orig = Array.from({ length: n }, (_, k) => ({ k, src: pick(POOL) }));
+    const ipynb = JSON.stringify({ nbformat: 4, nbformat_minor: 5, metadata: {}, cells: [{ id: "md", cell_type: "markdown", metadata: {}, source: "# T" }, ...orig.map((c) => ({ id: `c${c.k}`, cell_type: "code", metadata: {}, source: c.src, execution_count: c.k + 1, outputs: [{ output_type: "stream", name: "stdout", text: `out-${c.k}\n` }] }))] });
+    // (the text as read gives it: checked against notebookText, then edited block by block)
+    let blocks = orig.map((c) => ({ src: c.src, k: c.k, same: true, comment: true }));
+    const render = (bs) => notebookText("p.ipynb", ipynb).split("\n")[0] + "\n\n# T\n\n" + bs.map((b) => fence(b.src) + (b.comment && b.k !== null ? "\n" + comment(b.k) : "")).join("\n");
+    if (render(blocks) !== notebookText("p.ipynb", ipynb)) { bad = { why: "the test's rendering isn't read's", got: render(blocks), want: notebookText("p.ipynb", ipynb) }; break; }
+    for (let e = 1 + Math.floor(rnd() * 3); e > 0; e--) {
+      const op = pick(["delete", "insert", "duplicate", "change", "uncomment"]), i = Math.floor(rnd() * blocks.length);
+      if (op === "delete" && blocks.length > 1) blocks.splice(i, 1);
+      else if (op === "insert") blocks.splice(Math.floor(rnd() * (blocks.length + 1)), 0, { src: pick(POOL), k: null, same: false, comment: false });
+      else if (op === "duplicate" && blocks.length) blocks.splice(Math.floor(rnd() * (blocks.length + 1)), 0, { src: blocks[i].src, k: null, same: false, comment: false });
+      else if (op === "change" && blocks.length) { const src = pick(POOL.filter((x) => x !== blocks[i].src)); blocks[i] = { ...blocks[i], src, same: blocks[i].k !== null && src === orig[blocks[i].k].src }; }
+      else if (op === "uncomment" && blocks.length) blocks[i] = { ...blocks[i], comment: false };
+    }
+    trials++;
+    const cells = JSON.parse(notebookFromText("p.ipynb", render(blocks), ipynb)).cells.filter((c) => c.cell_type === "code");
+    const outs = cells.map((c) => (c.outputs ?? []).map((o) => [].concat(o.text ?? []).join("")).join(""));
+    const ok1 = cells.length === blocks.length && cells.every((c, i) => [].concat(c.source).join("") === blocks[i].src);
+    // (an output only on the block it came from, that block's code unchanged; each output at most once)
+    const wrong = outs.findIndex((o, i) => o && !(blocks[i].k !== null && blocks[i].same && o === `out-${blocks[i].k}\n`));
+    if (!ok1 || wrong >= 0 || new Set(outs.filter(Boolean)).size !== outs.filter(Boolean).length) bad = { t, blocks, outs, src: cells.map((c) => [].concat(c.source).join("")) };
+    kept += outs.filter(Boolean).length; moved += blocks.filter((b) => b.k !== null && b.same && b.comment).length;
+  }
+  ok(!bad && trials === 400, "outputs never move: 400 random edits (delete, insert, duplicate, change, comment dropped), every output on its own cell or dropped", bad);
+  ok(!bad && kept === moved, "…and every cell left as read gave it (its code and its output comment) keeps its output", { kept, untouched: moved });
+}
+
 console.log(failures ? `test-nb-text: ${failures} failed` : "test-nb-text: all passed");
 process.exit(failures ? 1 : 0);
