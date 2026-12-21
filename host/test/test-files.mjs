@@ -154,7 +154,14 @@ renameSync(join(home, "cfg-moved-outside"), join(home, "cfg"));
 writeFileSync(join(dir, "big-secret.bin"), Buffer.alloc(1234));
 symlinkSync(join(dir, "big-secret.bin"), join(home, "links", "to-secret"));
 const e = P.list(join(home, "links")).entries.find((x) => x.name === "to-secret");
-ok(e?.kind === "link" && e.size === 0 && e.target === undefined, "a link to a host file in a listing: only the link itself (size 0, no target)", e);
+ok(e?.kind === "link" && e.size === 0 && e.target === undefined && e.etag === undefined, "a link to a host file in a listing: only the link itself (size 0, no target, no etag)", e);
+// (a listing's etag is the one stat and read give: a file, and a link to a file (its target's))
+writeFileSync(join(home, "links", "plain.txt"), "plain");
+symlinkSync(join(home, "links", "plain.txt"), join(home, "links", "to-plain"));
+const le = P.list(join(home, "links")).entries;
+const pe = le.find((x) => x.name === "plain.txt"), te = le.find((x) => x.name === "to-plain");
+ok(pe?.etag === P.stat(join(home, "links", "plain.txt")).etag && pe.etag === P.read(join(home, "links", "plain.txt")).etag, "a listed file's etag is stat's and read's", { list: pe?.etag });
+ok(te?.etag === P.stat(join(home, "links", "to-plain")).etag && te.etag === pe.etag, "a listed link to a file: its target's etag, as stat gives it", te);
 // (an OS error's own words, which may name paths, never reach a client)
 const g = fsError(Object.assign(new Error("EWEIRD: secret at /home/x/.sagebrush-host/k"), { code: "EWEIRD" }));
 ok(!/sagebrush-host/.test(g.message) && /EWEIRD/.test(g.message), "an unmapped OS error: its code, never its message", g.message);

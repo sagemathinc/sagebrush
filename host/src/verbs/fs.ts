@@ -1,7 +1,8 @@
 // The fs.* verbs: this host's files, for the person's own clients (files/place.ts has the rule: the host's own folder
 // is never reachable). A refusal is a FILE error whose data.reason a client acts on (not_found, exists, conflict, …).
 //   fs.home {} → {home, place, sep}
-//   fs.list {path} → {path, entries: [{name, kind, target?, size, mtime}], truncated?}   (folders first, then names)
+//   fs.list {path} → {path, entries: [{name, kind, target?, size, mtime, etag?}], truncated?}   (folders first, then names;
+//     etag as fs.stat gives it: the file, or a link's target; none for a link that leads nowhere this host shows)
 //   fs.list {path, offset?, limit?, hidden?, find?} → {path, entries, offset, total, version, found?}   (a page)
 //   fs.stat {path} → {path, kind, target?, size, mtime, etag}
 //   fs.read {path, offset?, length?} → {path, data (base64), offset, size, mtime, etag, more?}   (8 MiB a read)
