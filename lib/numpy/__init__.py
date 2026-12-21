@@ -8365,13 +8365,14 @@ _NEXTAFTER_UNSUPPORTED = ("ufunc 'nextafter' not supported for the input types, 
                           "coerced to any supported types according to the casting rule ''safe''")
 
 
-def _fp_report(name, over=False, under=False, invalid=False):
+def _fp_report(name, over=False, under=False, invalid=False, divide=False):
     """A ufunc call's floating-point errors as NumPy reports them after its loop: each kind once, in NumPy's order
-    (overflow, underflow, invalid), under the error state (np.errstate): a RuntimeWarning, a FloatingPointError at the
-    first kind set to raise, a message printed, or nothing. Called from _float_ufunc, itself called by the public
-    function: the warning is attributed to that function's caller (stacklevel 4), so a caller's warnings filter by
+    (divide by zero, overflow, underflow, invalid), under the error state (np.errstate): a RuntimeWarning, a
+    FloatingPointError at the first kind set to raise, a message printed, or nothing. Called from a helper of the
+    public function: the warning is attributed to that function's caller (stacklevel 4), so a caller's warnings filter by
     module sees it, as NumPy's C ufunc warns from its caller's frame (Codex review of daedaa16)"""
-    for kind, hit, what in (("over", over, "overflow"), ("under", under, "underflow"), ("invalid", invalid, "invalid value")):
+    for kind, hit, what in (("divide", divide, "divide by zero"), ("over", over, "overflow"),
+                            ("under", under, "underflow"), ("invalid", invalid, "invalid value")):
         if not hit:
             continue
         mode, msg = _err[kind], what + " encountered in " + name
