@@ -34,6 +34,11 @@ export type ChatsOptions = {
   onEvent?: (e: LogEvent) => void;
   /** the list changed (a conversation made, removed, renamed, or its turn started or ended) */
   onList?: () => void;
+  /** what a turn's agent is given for the person's message (memory appended, P6); the log keeps the message as sent.
+   *  A failure gives the agent the message as it is. */
+  augment?: (meta: ChatMeta, text: string) => string;
+  /** a conversation was removed */
+  onRemove?: (chat: string) => void;
   log?: (s: string) => void;
 };
 
@@ -199,7 +204,9 @@ export class Chats {
     };
     const account = this.o.account?.(l.meta) ?? { id: "default" };
     this.turnOpts.set(chat, { model: l.meta.model, effort: l.meta.effort });
-    t = this.driver(l.meta.agent).turn(chat, turnId, text, emit, account);
+    let given = text;
+    if (this.o.augment) { try { given = this.o.augment(l.meta, text); } catch (e) { this.o.log?.(`[chats] ${chat}: the message's additions failed (${(e as Error).message}); it's sent as it is`); } }
+    t = this.driver(l.meta.agent).turn(chat, turnId, given, emit, account);
     const mine = t;
     this.running.set(chat, mine);
     this.o.onList?.();
@@ -245,6 +252,7 @@ export class Chats {
     l.onEvent = null;
     this.interrupt(chat);
     this.driver(l.meta.agent).drop(chat);
+    try { this.o.onRemove?.(chat); } catch {}
     this.o.onList?.();
     return true;
   }
