@@ -36,11 +36,27 @@ export function openLocationFile(loc: FileLocation, e: LocationEntry) {
   renderArtifacts();
 }
 
-const SAY: Record<DocState["kind"], string> = { loading: "Loading…", gone: "", clean: "Saved", saving: "Saving…", conflict: "Not saved", failed: "Not saved" };
+const SAY: Record<DocState["kind"], string> = { loading: "Loading…", gone: "", away: "Can't reach it", clean: "Saved", saving: "Saving…", conflict: "Not saved", failed: "Not saved" };
+
+// (the person's unsaved text, kept in this tab across a reload of the page (sessionStorage), with the version it was
+//  based on: put back when the file opens again, written if the file is still that version, else asked)
+const KEPT = "sb-location-unsaved:";
+type Kept = { text: string; base: string | null };
+const keptKey = (locId: string, path: string) => KEPT + JSON.stringify([locId, path]);
+function readKept(k: string): Kept | null { try { const v = JSON.parse(sessionStorage.getItem(k) ?? "null"); return v && typeof v.text === "string" ? v : null; } catch { return null; } }
+function writeKept(k: string, v: Kept | null) { try { if (v) sessionStorage.setItem(k, JSON.stringify(v)); else sessionStorage.removeItem(k); } catch {} }
+// (while any location file has text that isn't written (unsaved, refused, failed): leaving the page asks first)
+const unsavedDocs = new Set<() => boolean>();
+addEventListener("beforeunload", (ev) => { for (const f of unsavedDocs) if (f()) { ev.preventDefault(); ev.returnValue = ""; return; } });
 
 function mount(threadId: string, a: Artifact, h: Host) {
-  void threadId;
   const path = a.path!;
+  // (the classic UI: a location's file never opens as the workspace file at the same path; said where it opens)
+  if (!uiNext()) {
+    h.el.innerHTML = `<div class="file-path">${esc(path)}</div><div class="file-body"><p class="muted" style="padding:12px">This file is from another place in your Files; it opens in the new Agents page (add <code>?ui=next</code> to the address).</p></div>`;
+    h.copy = () => "";
+    return;
+  }
   const loc = locations().find((l) => l.id === a.location);
   h.el.innerHTML = `<div class="file-path"><span class="lf-where"></span>${esc(path)} <span class="saved"></span></div><div class="file-body"></div>`;
   const saved = $(".saved", h.el), box = $(".file-body", h.el);
@@ -69,11 +85,18 @@ function mount(threadId: string, a: Artifact, h: Host) {
     if (a.kind === "markdown") { view.className = "doc board-text"; view.innerHTML = md(t); typeset(view); }
     else { view.className = ""; const pre = document.createElement("pre"); pre.className = "code"; pre.textContent = t; view.replaceChildren(pre); }
   };
+  const key = keptKey(loc.id, path);
+  const keep = () => { const st = doc.state(); writeKept(key, doc.unsaved() || st.kind === "conflict" || st.kind === "failed" ? { text: doc.text(), base: doc.baseSha() } : null); };
   const doc = new LocationDoc(loc, path, {
     // (the file's text, shown: only ever when nothing of the person's is unsaved, so it never replaces their typing)
     text: (t) => { drawView(t); if (ta.value !== t) ta.value = t; },
-    state: () => paint(),
+    state: () => { paint(); keep(); },
   });
+  const isUnsaved = () => !closing && (doc.unsaved() || doc.state().kind === "conflict" || doc.state().kind === "failed");
+  unsavedDocs.add(isUnsaved);
+  // (text kept from before a reload of the page: put back, and shown in the editor)
+  const before = readKept(key);
+  if (before) void doc.restore(before.text, before.base).then(() => { if (doc.text() === before.text && ta.value !== before.text) { ta.value = before.text; mode = "edit"; show(); } keep(); });
   const show = () => {
     toggle.textContent = mode === "edit" ? "View" : "✎ Edit";
     toggle.title = mode === "edit" ? "Back to reading it" : "Edit it here (saved as you type)";
@@ -84,7 +107,10 @@ function mount(threadId: string, a: Artifact, h: Host) {
   ta.oninput = () => {
     if (closing) return;
     doc.edit(ta.value);
-    saved.textContent = "Saving…";
+    keep();
+    // ("Saving…" only where a save will go: not while asked, or away)
+    const k = doc.state().kind;
+    if (k === "clean" || k === "saving" || k === "failed") saved.textContent = "Saving…";
     clearTimeout(timer);
     timer = window.setTimeout(() => void doc.save(), 700);
   };
@@ -92,10 +118,14 @@ function mount(threadId: string, a: Artifact, h: Host) {
     const st = doc.state();
     toggle.hidden = !doc.writable() || st.kind === "loading";
     if (!doc.writable() && mode === "edit") { mode = "view"; show(); }
-    saved.textContent = st.kind === "gone" ? `(${st.why})` : st.kind === "clean" && !loc!.writable() ? "Read only" : st.kind === "failed" ? `Not saved: ${st.why}` : SAY[st.kind];
-    if (st.kind === "conflict" && st.why === "changed") setBar({ kind: "conflict", text: `${path.split("/").pop()} changed elsewhere since you opened it; your text here isn't saved there.`, actions: [{ label: "Reload theirs", run: () => void doc.reloadTheirs() }, { label: "Keep mine (replace theirs)", run: () => void doc.keepMine() }] });
-    else if (st.kind === "conflict") setBar({ kind: "gone", text: `${path.split("/").pop()} was deleted or moved elsewhere; your text here isn't saved.`, actions: [{ label: "Save as new", run: () => void doc.saveAsNew() }] });
+    saved.textContent = st.kind === "gone" ? `(${st.why})` : st.kind === "away" ? `Can't reach it: ${st.why}` : st.kind === "clean" && !loc!.writable() ? "Read only" : st.kind === "failed" ? `Not saved: ${st.why}` : SAY[st.kind];
+    const name = path.split("/").pop();
+    // (a choice that didn't go (Keep mine, Save as new, offline): said on the bar, the choice still the person's)
+    const why = doc.failedChoice ? ` (that didn't go: ${doc.failedChoice})` : "";
+    if (st.kind === "conflict" && st.why === "changed") setBar({ kind: "conflict", text: `${name} changed elsewhere since you opened it; your text here isn't saved there.${why}`, actions: [{ label: "Reload theirs", run: () => void doc.reloadTheirs() }, { label: "Keep mine (replace theirs)", run: () => void doc.keepMine() }] });
+    else if (st.kind === "conflict") setBar({ kind: "gone", text: `${name} was deleted or moved elsewhere; your text here isn't saved.${why}`, actions: [{ label: "Save as new", run: () => void doc.saveAsNew() }] });
     else if (st.kind === "failed") setBar({ kind: "refused", text: `Not saved: ${st.why}. Your text stays here.`, actions: [{ label: "Try again", run: () => void doc.retry() }] });
+    else if (st.kind === "away") setBar({ kind: "refused", text: `${name} can't be reached now (${st.why})${doc.unsaved() ? "; your text stays here" : ""}.`, actions: [{ label: "Try again", run: () => void doc.retry() }] });
     else setBar(null);
   }
   box.replaceChildren(view);
@@ -110,6 +140,7 @@ function mount(threadId: string, a: Artifact, h: Host) {
     clearTimeout(timer);
     if (mode === "edit") doc.edit(ta.value);
     const kept = await doc.close();
+    if (!kept) { writeKept(key, null); unsavedDocs.delete(isUnsaved); }
     if (kept) {
       keptText = kept.text;
       closing = false;
@@ -118,9 +149,10 @@ function mount(threadId: string, a: Artifact, h: Host) {
     }
     return { ok: true };
   };
-  h.dispose = async () => { clearTimeout(timer); doc.dispose(); };
+  h.dispose = async () => { clearTimeout(timer); unsavedDocs.delete(isUnsaved); writeKept(key, null); doc.dispose(); };
   h.download = () => (keptText === null ? null : { name: path.split("/").pop()!.replace(/^(.*?)(\.[^.]*)?$/, "$1 (copy)$2"), text: keptText, type: "text/plain;charset=utf-8" });
 }
 
-// (registered only in the next UI: the classic page never sees a location's artifact)
-if (uiNext()) hooks.paneHosts.push({ claims: (a) => !!a.location && !!a.path, mount });
+// (registered in both UIs: in the classic one a location's artifact is a note where it opens, never the workspace file at
+//  the same path)
+hooks.paneHosts.push({ claims: (a) => !!a.location && !!a.path, mount });

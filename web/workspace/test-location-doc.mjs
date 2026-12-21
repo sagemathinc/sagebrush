@@ -259,5 +259,121 @@ const until = async (f, ms = 2000) => { const t = Date.now(); while (Date.now() 
   L.quiet = false;
 }
 
+// ---- the independent pre-review's cases (each failed before its fix)
+// P1: the person types while a change-elsewhere read is on its way: their text is never replaced; asked
+{
+  const L = stand({ "/p1.txt": "base" });
+  const { d, shown } = open(L, "/p1.txt");
+  await until(() => d.state().kind === "clean");
+  L.readDelay = 100;
+  await L.theirs("/p1.txt", "theirs"); // (a notice: versions, then a slow read)
+  await sleep(20);
+  d.edit("base + my typing"); // (typed; the debounce not fired yet)
+  await sleep(200);
+  ok(d.text() === "base + my typing" && shown.at(-1) !== "theirs" && d.state().kind === "conflict", "P1: typing during a re-read: the person's text kept, never replaced by theirs; asked", { text: d.text(), shown: shown.at(-1), st: d.state() });
+  L.readDelay = 0;
+  await d.keepMine();
+  ok(L.now("/p1.txt") === "base + my typing", "…Keep mine then writes it");
+}
+// P2: Keep mine fails (offline), then any change notice: the person's text never read over; close keeps it
+{
+  const L = stand({ "/p2.txt": "base" });
+  const { d, shown } = open(L, "/p2.txt");
+  await until(() => d.state().kind === "clean");
+  d.edit("mine");
+  await L.theirs("/p2.txt", "theirs");
+  await until(() => d.state().kind === "conflict");
+  L.fail = new Error("offline");
+  await d.keepMine();
+  ok(d.unsaved() && d.state().kind === "conflict" && /offline/.test(d.failedChoice ?? ""), "P2: a failed Keep mine: still asked, the person's text unsaved, why said", { st: d.state(), why: d.failedChoice });
+  L.fail = null;
+  await L.theirs("/p2.txt", "theirs2");
+  await sleep(50);
+  ok(d.text() === "mine" && shown.at(-1) !== "theirs2", "…a change notice after it: their text never read over", { text: d.text(), shown: shown.at(-1) });
+  const kept = await d.close();
+  ok(kept === null && L.now("/p2 (copy).txt") === "mine", "…Close keeps it as a copy", { kept, creates: L.creates });
+}
+// P3: a versions() answer from before our own write: never a false conflict
+{
+  const L = stand({ "/p3.txt": "base" });
+  const { d } = open(L, "/p3.txt");
+  await until(() => d.state().kind === "clean");
+  const realV = L.versions.bind(L);
+  L.versions = async (ps) => { const r = await realV(ps); await sleep(100); return r; };
+  await L.theirs("/p3.txt", "base"); // (a notice; its versions answer, slow, is from before what follows)
+  await sleep(10);
+  ok(await until(() => d.state().kind === "clean", 500), "P3 (setup): the base's own text again read in");
+  d.edit("mine"); await d.save();
+  d.edit("mine more");
+  await sleep(250);
+  ok(d.state().kind !== "conflict" && L.now("/p3.txt") === "mine", "P3: an answer from before our write: no false conflict, our write stands", { st: d.state(), file: L.now("/p3.txt") });
+}
+// P4: Keep mine in flight while the debounced save fires: one line, no false conflict, the newest text written
+{
+  const L = stand({ "/p4.txt": "base" });
+  const { d } = open(L, "/p4.txt");
+  await until(() => d.state().kind === "clean");
+  d.edit("mine"); await L.theirs("/p4.txt", "theirs"); await until(() => d.state().kind === "conflict");
+  L.writeDelay = 50;
+  const k = d.keepMine(); await sleep(5);
+  d.edit("mine+typed"); const sv = d.save();
+  await Promise.all([k, sv]); await sleep(150);
+  ok(d.state().kind === "clean" && L.now("/p4.txt") === "mine+typed", "P4: Keep mine with a save right behind it: written in order, the newest text, no false conflict", { st: d.state(), file: L.now("/p4.txt") });
+  L.writeDelay = 0;
+}
+// P5: Reload theirs while the location is unreachable: away, not gone; back when it is
+{
+  const L = stand({ "/p5.txt": "base" });
+  const { d, shown } = open(L, "/p5.txt");
+  await until(() => d.state().kind === "clean");
+  d.edit("mine"); await L.theirs("/p5.txt", "theirs"); await until(() => d.state().kind === "conflict");
+  const r = L.read; L.read = async () => { throw new Error("offline"); };
+  await d.reloadTheirs();
+  ok(d.state().kind === "away" && /offline/.test(d.state().why), "P5: Reload theirs while unreachable: said away (not gone), why given", d.state());
+  L.read = r; await L.theirs("/p5.txt", "theirs2");
+  // (the Reload never happened, so the person's text is still theirs: asked again, never dropped behind their back)
+  ok(await until(() => d.state().kind === "conflict") && d.text() === "mine", "…the location back (a change told): asked again, their text kept", { st: d.state(), text: d.text() });
+  await d.reloadTheirs();
+  ok(d.state().kind === "clean" && shown.at(-1) === "theirs2", "…Reload theirs now: the file shown", { st: d.state(), shown: shown.at(-1) });
+}
+// P5b: the first read while unreachable: away, then read on Try again
+{
+  const L = stand({ "/p5b.txt": "hi" });
+  const r = L.read; L.read = async () => { throw new Error("offline"); };
+  const { d, shown } = open(L, "/p5b.txt");
+  ok(await until(() => d.state().kind === "away"), "P5b: opened while unreachable: away, not gone", d.state());
+  L.read = r;
+  await d.retry();
+  ok(d.state().kind === "clean" && shown.at(-1) === "hi", "…Try again: read and shown");
+}
+// close bounded: a location that never answers a create never holds Close forever; the text handed back
+{
+  const L = stand({ "/q.txt": "a" });
+  const { d } = open(L, "/q.txt");
+  await until(() => d.state().kind === "clean");
+  d.edit("mine"); await L.theirs("/q.txt", "theirs"); await until(() => d.state().kind === "conflict");
+  L.create = () => new Promise(() => {}); // (never answers)
+  const t0 = Date.now();
+  const kept = await d.close();
+  ok(kept?.text === "mine" && Date.now() - t0 < 15_000, "a hung create: Close ends within bounds, the text handed back", { kept, ms: Date.now() - t0 });
+}
+// restore: unsaved text kept across a page reload, on the same base: written; on another: asked
+{
+  const L = stand({ "/r.txt": "base" });
+  const { d } = open(L, "/r.txt");
+  await until(() => d.state().kind === "clean");
+  const sha0 = d.baseSha();
+  d.dispose();
+  const a = open(L, "/r.txt");
+  await a.d.restore("restored typing", sha0);
+  await sleep(20);
+  ok(L.now("/r.txt") === "restored typing" && a.d.state().kind === "clean", "restore on the same base: the kept text written");
+  await L.theirs("/r.txt", "theirs");
+  a.d.dispose();
+  const b = open(L, "/r.txt");
+  await b.d.restore("my old typing", sha0);
+  ok(b.d.state().kind === "conflict" && b.d.text() === "my old typing" && L.now("/r.txt") === "theirs", "restore on another base: asked, theirs untouched, the kept text shown");
+}
+
 console.log(fails ? `${fails} of ${checks} FAILED` : `all ${checks} passed`);
 process.exit(fails ? 1 : 0);

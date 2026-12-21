@@ -45,6 +45,8 @@ try {
   cdp.onmessage = (e) => {
     const m = JSON.parse(e.data);
     if (m.id && waiting.has(m.id)) (waiting.get(m.id)(m.result ?? m.error), waiting.delete(m.id));
+    // (a leave guard's dialog (beforeunload): accepted, so a navigation the test makes goes on)
+    else if (m.method === "Page.javascriptDialogOpening") cdp.send(JSON.stringify({ id: ++n, method: "Page.handleJavaScriptDialog", params: { accept: true } }));
     else if (m.method === "Runtime.exceptionThrown") exceptions.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
     // (the account's endpoint, answered by the test while a case sets fetchAnswer: {responseCode, body}; null: 404)
     else if (m.method === "Fetch.requestPaused") {
@@ -128,9 +130,9 @@ try {
 
   // (a writable location: a stand-in, in the page's own registry (locations.ts, one per page on globalThis))
   await fresh(1600, { query: "&ui=next" });
-  await ev(`(() => {
+  const register = (text) => ev(`(() => {
     const enc = new TextEncoder(), dec = new TextDecoder();
-    const files = new Map([["/notes.md", { t: "# Notes\\n\\nfirst", v: 1 }]]);
+    const files = new Map([["/notes.md", { t: ${JSON.stringify(text)}, v: 1 }]]);
     let gen = 1; const subs = new Set();
     const sha = async (t) => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", enc.encode(t))), (x) => x.toString(16).padStart(2, "0")).join("");
     const tell = () => { for (const f of [...subs]) f(); };
@@ -149,6 +151,7 @@ try {
     R.registered.set(loc.id, loc); for (const f of [...R.watchers]) f();
     return true;
   })()`);
+  await register("# Notes\n\nfirst");
   await until(`!!${row("notes.md", "machine:test")}`, 10000);
   await press(row("notes.md", "machine:test"));
   await until(`/first/.test(document.querySelector('#artifacts')?.textContent ?? "")`, 10000);
@@ -179,6 +182,30 @@ try {
   await until(`document.querySelector('#artifacts textarea.lf-edit')?.value === "# Notes\\n\\nfinal theirs"`, 5000);
   ok("LF-rw-reload-theirs", (await ev(`window.__testLoc.files.get("/notes.md").t`)) === "# Notes\n\nfinal theirs" && (await ev(`document.querySelector('.pane-bar').hidden`)), "Reload theirs: the file as it is now, the bar gone");
   ok("LF-rw-no-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
+  // (unsaved text kept across a reload of the page: a conflict left open, the page reloaded, the place back: the
+  //  person's text put back and asked again, theirs untouched)
+  await ev(`document.querySelector('#artifacts textarea.lf-edit').focus()`);
+  await send("Input.insertText", { text: " kept over a reload" });
+  await ev(`(window.__testLoc.theirs("/notes.md", "# Notes\\n\\nthere now"), true)`);
+  await until(`/changed elsewhere/.test(document.querySelector('.pane-bar:not([hidden])')?.textContent ?? "")`, 5000);
+  const typed = await ev(`document.querySelector('#artifacts textarea.lf-edit').value`);
+  ok("LF-kept-guard", await ev(`(() => { const e = new Event("beforeunload", { cancelable: true }); dispatchEvent(e); return e.defaultPrevented; })()`), "leaving the page with text not written: asked first (beforeunload)");
+  await send("Page.navigate", { url: `${origin}/agents/?speed=20` });
+  await sleep(500);
+  await until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb')`);
+  await until(`/isn't connected here now/.test(document.querySelector('#artifacts')?.textContent ?? "")`, 10000);
+  ok("LF-away-tab", true, "after the reload, before the place is back: the tab says so (never the workspace file)");
+  await register("# Notes\n\nthere now");
+  await until(`document.querySelector('#artifacts textarea.lf-edit')?.value === ${JSON.stringify(typed)}`, 10000);
+  ok("LF-kept-restored", (await ev(`/changed elsewhere/.test(document.querySelector('.pane-bar:not([hidden])')?.textContent ?? "")`)) && (await ev(`window.__testLoc.files.get("/notes.md").t`)) === "# Notes\n\nthere now", "the place back: the person's text put back and asked again, theirs untouched");
+  // (the classic UI: the chat's location tab never opens the workspace file at the same path)
+  await send("Page.navigate", { url: `${origin}/agents/?speed=20&ui=classic` });
+  await sleep(500);
+  await until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb')`);
+  await until(`/opens in the new Agents page/.test(document.querySelector('#artifacts')?.textContent ?? "")`, 10000);
+  ok("LF-classic-tab", !(await ev(`!!document.querySelector('#artifacts textarea.lf-edit')`)), "the classic UI: a location's tab says where it opens, never the workspace file at that path");
+  await send("Page.navigate", { url: `${origin}/agents/?speed=20&ui=next` });
+  await sleep(300);
 
   // (the classic UI (the default): no Cloud chunk, no location rows, no tab from one)
   await fresh(1600, { query: "&ui=classic&cloud=mock" });
