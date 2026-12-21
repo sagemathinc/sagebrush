@@ -2,9 +2,9 @@
 // The page's agent addresses (address.ts) onto the Files section's locations (locations.ts): browser:/… is this
 // browser's; a Cloud volume's place is the Cloud place at its folder (the longest folder prefixing the path wins); a
 // machine's ~ passes through; a bare path, an unknown place, a home folder where there's none are refused, saying why;
-// two locations claiming one place are refused at registration; the parser is the host's own (never a second copy).
+// two locations claiming one place are both registered and neither reachable; the parser is the host's own (never a second copy).
 //   bun web/workspace/test-page-address.mjs
-import { addressOf, BROWSER_PLACE, machinePlace, parse, placeNames, resolve } from "./address.ts";
+import { addressOf, BROWSER_PLACE, parse, placeNames, placeOf, resolve } from "./address.ts";
 import { addressableName } from "../cloud-volume/location.ts";
 import { locations, registerLocation } from "./locations.ts";
 import * as host from "../../host/src/address.ts";
@@ -23,7 +23,7 @@ const all = [B, C1, C2, M];
 
 // ---- the parser is the host's
 ok(parse === host.parse, "parse is the host's own function (no second copy)");
-ok(machinePlace("Browser") === "host-browser" && machinePlace("Lite.local") === "lite-local" && machinePlace(CLOUD) === "host-" + CLOUD, "a machine's place: the host's rule, with browser reserved too", [machinePlace("Browser"), machinePlace(CLOUD)]);
+ok(placeOf === host.placeOf && BROWSER_PLACE === host.BROWSER_PLACE && placeOf("Browser") === "host-browser" && placeOf("Lite.local") === "lite-local" && placeOf(CLOUD) === "host-" + CLOUD && !host.isHostPlace(BROWSER_PLACE), "a machine's place: the host's own rule, which reserves browser as it does the Cloud place (page and host agree)", [placeOf("Browser"), placeOf(CLOUD)]);
 
 // ---- resolve
 let r = resolve("browser:/notes.md", all);
@@ -62,14 +62,22 @@ for (const a of ["browser:/n.md", `${CLOUD}:/My files/Shared/q.txt`, "lite:/etc/
   const R1 = { ...loc("cloud:r1", { name: CLOUD, dir: "/Research" }), label: "Research" }, R2 = { ...loc("cloud:r2", { name: CLOUD, dir: "/Research" }), label: "Research" };
   const off = [registerLocation(R1), registerLocation(R2)];
   ok(locations().some((l) => l.id === "cloud:r1") && locations().some((l) => l.id === "cloud:r2"), "two volumes with one name are both registered (both drawn in Files)");
-  throws(() => resolve(`${CLOUD}:/Research/notes.md`, [B, R1, R2]), /two volumes are named Research.*rename one/, "…neither is reachable by address, and resolve names the clash");
+  throws(() => resolve(`${CLOUD}:/Research/notes.md`, [B, R1, R2]), /two volumes are named "Research" \("Research", "Research"\): rename one/, "…neither is reachable by address, and resolve names the clash");
   ok(!placeNames([R1, R2]).includes(CLOUD), "…nor listed as a place");
   for (const f of off) f();
-  const N1 = loc("cloud:n1", { name: CLOUD, dir: "/a//b" }), N2 = loc("cloud:n2", { name: CLOUD, dir: "/a/b" });
-  throws(() => resolve(`${CLOUD}:/a/b/x`, [N1, N2]), /two volumes are named a\/b/, "a place's folder is compared normalised (\"/a//b\" is \"/a/b\")");
+  const N1 = loc("cloud:n1", { name: CLOUD, dir: "/a//b" }), N2 = loc("cloud:n2", { name: CLOUD, dir: "/a/b" }), N3 = loc("cloud:n3", { name: CLOUD, dir: "/a/b/." }), N4 = loc("cloud:n4", { name: CLOUD, dir: "/y/../a/b" });
+  r = resolve(`${CLOUD}:/a/b/x`, [N1, N2, N3, N4]);
+  ok(r.loc === N2 && r.path === "/x", "a folder that isn't clean as it is (\"/a//b\", \"/a/b/.\", \"/y/../a/b\") isn't reachable, and never doubles up with the clean one", r.loc.id);
+  const DOT = loc("cloud:dot", { name: CLOUD, dir: "/." });
+  throws(() => resolve(`${CLOUD}:/Anything/y`, [B, DOT]), /no place named/, "a folder \"/.\" never widens to the whole Cloud place");
+  const L1 = { ...loc("m:a", { name: "lab", dir: "/a/b" }), label: "lab one" }, L2 = { ...loc("m:b", { name: "lab", dir: "/a/b" }), label: "" };
+  throws(() => resolve("lab:/a/b/x", [L1, L2]), /two places cover lab:\/a\/b \("lab one", ""\): rename one/, "a machine place's clash says which folder two places cover, each name quoted (a blank one shows)");
+  const BL = { ...loc("cloud:blank", undefined), kind: CLOUD, label: " " };
+  throws(() => resolve(`${CLOUD}:/x`, [B, C1, BL]), /aren't reachable by address: " "/, "an unaddressable volume's name is quoted, so a blank one shows");
   r = resolve({ place: "browser", path: "/a/../b.md" }, [B]);
   ok(r.path === "/b.md" && r.shown === "browser:/b.md", "an Address object is normalised as text is", r);
   throws(() => resolve({ place: "BAD", path: "x" }, [B]), /isn't a place name|absolute/, "…and checked as text is");
+  ok(addressOf(B, "/Attachments/c/data:10") === null && addressOf(B, "/Attachments/c/data:3-4") === null && addressOf(B, "/a:b.txt") === "browser:/a:b.txt", "addressOf a name ending :N or :N-M is null (it would read as a line range); other colons are fine", addressOf(B, "/a:b.txt"));
   ok(addressOf(C1, "trash:abc") === null && addressOf(C1, "Trash/x") === null, "addressOf a path that isn't absolute (a Trash path) is null, never the volume's root");
 }
 

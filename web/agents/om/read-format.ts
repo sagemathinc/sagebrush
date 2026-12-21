@@ -3,15 +3,18 @@
 // minified JSON file pretty-printed, said so. (The host's read tool gives the same form.)
 const bytes = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)} MB` : n >= 1e3 ? `${(n / 1e3).toFixed(1)} kB` : `${n} bytes`);
 
-/** The most of a file a read through the page fetches (bytes), and what one answer holds: as the host's own read
- *  (fstools.ts): at most READ_LINES lines, READ_BYTES of text, LINE_MAX characters a line. */
-export const PAGE_READ_MAX = 4 << 20;
+/** The most of a file a read through the page fetches (bytes: the same as an attached file's most, so any file
+ *  attached can be read), and what one answer holds: as the host's own read (fstools.ts): at most READ_LINES lines,
+ *  READ_BYTES of text (or the `budget` given), LINE_MAX characters a line. */
+export const PAGE_READ_MAX = 8_000_000;
 const READ_LINES = 2000, READ_BYTES = 256 << 10, LINE_MAX = 2000;
 
 /** A file's bytes as the agents' read tool answers (the host's fstools.ts read, the same text): its address with the
  *  lines given, then each line numbered; past what one answer holds, where to read on. `addr`: its canonical address,
  *  `a`: the tool's own arguments (offset, limit) or the address's lines; `cut`: the file is longer than `raw`. */
-export function formatRead(addr: string, raw: Uint8Array, a: { offset?: unknown; limit?: unknown; lines?: [number, number]; column?: unknown }, cut = false): string {
+export function formatRead(addr: string, raw: Uint8Array, a: { offset?: unknown; limit?: unknown; lines?: [number, number]; column?: unknown }, cut = false, budget = READ_BYTES): string {
+  // (the lines' text one answer holds: at least one whole line of LINE_MAX, so a read always moves on)
+  const most = Math.max(LINE_MAX + 200, Math.min(READ_BYTES, budget));
   if (raw.subarray(0, 8192).includes(0)) return `${addr}: a binary file, ${bytes(raw.length)}${cut ? "+" : ""}.`;
   let text = new TextDecoder().decode(raw), view = "";
   // (JSON on lines too long to read (a minified .space.json, say): shown pretty-printed, a value a line, and said so)
@@ -25,7 +28,7 @@ export function formatRead(addr: string, raw: Uint8Array, a: { offset?: unknown;
   // (one line from a column on: a long line's rest, in rows of LINE_MAX characters)
   const col = a.column as number;
   if (Number.isSafeInteger(col) && col >= 1 && from <= all.length) {
-    const line = all[from - 1], end = Math.min(line.length, col - 1 + READ_BYTES), rows: string[] = [];
+    const line = all[from - 1], end = Math.min(line.length, col - 1 + Math.max(LINE_MAX, most - 200)), rows: string[] = [];
     for (let c = col - 1; c < end; c += LINE_MAX) rows.push(`${String(from).padStart(6)}\t${line.slice(c, Math.min(end, c + LINE_MAX))}`);
     const rest = end < line.length ? `\n(line ${from}: characters ${col}-${end} of ${line.length}; read on with offset ${from} and column ${end + 1})` : `\n(line ${from}: characters ${col}-${line.length} of ${line.length}, its end)`;
     return `${view}${addr}:${from}, from column ${col}\n${rows.join("\n")}${rest}`;
@@ -33,16 +36,19 @@ export function formatRead(addr: string, raw: Uint8Array, a: { offset?: unknown;
   const lim = a.lines ? a.lines[1] - a.lines[0] + 1 : Number.isSafeInteger(lim0) && lim0 > 0 ? lim0 : READ_LINES;
   const out: string[] = [];
   let n = 0, i = from - 1, long = 0;
-  for (; i < all.length && i < from - 1 + lim && n < READ_BYTES; i++) {
+  for (; i < all.length && i < from - 1 + lim; i++) {
     // (a line longer than an answer's line: its start, and what's left of it said, with how to read it; never cut silently)
-    const t = all[i].length > LINE_MAX ? (long++, `${all[i].slice(0, LINE_MAX)} …[line ${i + 1} goes on: ${all[i].length - LINE_MAX} more characters of ${all[i].length}; read with offset ${i + 1} and column ${LINE_MAX + 1}]`) : all[i];
+    const t = all[i].length > LINE_MAX ? `${all[i].slice(0, LINE_MAX)} …[line ${i + 1} goes on: ${all[i].length - LINE_MAX} more characters of ${all[i].length}; read with offset ${i + 1} and column ${LINE_MAX + 1}]` : all[i];
+    // (never past what one answer holds: the rest is said, with where to read on)
+    if (out.length && n + t.length + 8 > most) break;
+    if (all[i].length > LINE_MAX) long++;
     out.push(`${String(i + 1).padStart(6)}\t${t}`); n += t.length + 8;
   }
   const to = from - 1 + out.length;
   // (a range of one line is that line: x:4, not x:4-4, as an address writes it)
   const span = (a: number, b: number) => (a === b ? `${a}` : `${a}-${b}`);
   const head = out.length ? `${addr}:${span(from, Math.max(from, to))}` : addr;
-  const more = to < all.length ? `\n(lines ${from}-${to} of ${all.length}${cut ? "+" : ""}; read on with offset ${to + 1} or ${addr}:${span(to + 1, Math.min(all.length, to + READ_LINES))})` : cut ? `\n(the file goes on past the ${bytes(raw.length)} read here)` : "";
+  const more = to < all.length ? `\n(lines ${from}-${to} of ${all.length}${cut ? "+" : ""}; read on with offset ${to + 1} or ${addr}:${span(to + 1, Math.min(all.length, to + Math.max(1, out.length)))})` : cut ? `\n(the file goes on past the ${bytes(raw.length)} read here)` : "";
   return `${view}${head}\n${out.join("\n")}${more}${long ? `\n(${long} line${long === 1 ? " was" : "s were"} longer than ${LINE_MAX} characters: each says where it goes on)` : ""}`;
 }
 

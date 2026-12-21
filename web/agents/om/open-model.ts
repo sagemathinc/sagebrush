@@ -253,7 +253,8 @@ export function openModels(d: OMDeps) {
       };
       const identity = identityOf(m);
       // (the file tools, for a model that calls tools and a page that gives them; each call a row in the turn)
-      const files = d.files && m.tools !== false ? d.files : null;
+      // (changes outside this browser only as this chat's model's setting says now, read at each call: off by default)
+      const files = d.files && m.tools !== false ? { ...d.files, writeHosts: () => { const now = of(chat); return !!now && modelKey(now) === modelKey(m) && now.writeHosts === true; } } : null;
       const tools = files ? fileTools(files) : { async call(name: string) { return { text: `no tool ${name}`, isError: true }; } };
       const rowOf = new WeakMap<Step, string>();
       let callNo = 0;
@@ -367,6 +368,11 @@ export function openModels(d: OMDeps) {
           note(`OpenRouter's search (about $0.007 a search, from your key), at most ${WEB_TURN_MAX} a turn; each shown in the chat with its pages. Off: to save money, for privacy, or to benchmark the model alone.`)]
         : [(() => { const l = tick("om-web", "Let the model search the web", false, () => {}); l.querySelector("input")!.disabled = true; return l; })(), note("Needs an OpenRouter model with tool calling.")] },
     ];
+    // (its file tools outside this browser: off unless turned on here, for this model; a warning beside it)
+    if (d.files) sections.push({ title: "Files", cls: "om-set-files", body: m.tools !== false
+      ? [tick("om-write-hosts", "Let it change files outside this browser", m.writeHosts === true, (v) => { m.writeHosts = v; kept(); }),
+        note("Off: it reads files on your machines and Cloud volumes but changes only this browser's. On: it can change and replace files there too (never hidden ones, such as .ssh or .bashrc). A file's text can try to steer a model: turn this on only for a model you trust, while you need it.", "om-warn")]
+      : [(() => { const l = tick("om-write-hosts", "Let it change files outside this browser", false, () => {}); l.querySelector("input")!.disabled = true; return l; })(), note("Needs a model with tool calling.")] });
     if (or) {
       const kw = Object.assign(document.createElement("p"), { className: "om-set-val om-keyinfo", textContent: "Asking OpenRouter…" });
       const paintKey = (i: KeyInfo | null) => { const w = keyInfoWords(i); const lw = lineWarnings({ keyInfo: i }); kw.textContent = `${w.text || "OpenRouter didn't say."}${lw.length ? ` · ${lw.map((x) => x.replace(/^key /, "")).join(", ")}` : ""}`; kw.classList.toggle("om-warn", w.warn || lw.length > 0); };

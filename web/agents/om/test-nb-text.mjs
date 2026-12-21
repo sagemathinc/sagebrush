@@ -5,7 +5,7 @@
 // form feed.
 //   bun web/agents/om/test-nb-text.mjs
 import katex from "katex";
-import { notebookText, notebookFromText, cellsOfText, looksLikeJson } from "./nb-text.ts";
+import { notebookText, notebookFromText, cellsOfText, looksLikeJson, NotebookTextError, readOnlyBlocks, roundTrips } from "./nb-text.ts";
 import { markdownProblems, markdownLines, mathSpans } from "./nb-check.ts";
 
 let failures = 0;
@@ -72,6 +72,60 @@ const ml = markdownLines([{ index: 0, code: good }, { index: 3, code: broken }],
 ok(ml.bad === 1 && ml.lines[0] === "cell 1 (Markdown): ok" && /^cell 4 \(Markdown\): .*form feed/.test(ml.lines[1]), "one line a Markdown cell: ok, or what was found", ml);
 
 // ---- a final reply that tells the person to run open(<address>): the address alone (a chip)
+
+// ---- the round trip, unchanged: a notebook's text written back as it was read gives back every cell exactly (its kind,
+//      text byte for byte, id, metadata, outputs, attachments), whatever its cells hold of the form's own structure
+{
+  let n = 0;
+  const md = (s, extra = {}) => ({ id: "m" + ++n, cell_type: "markdown", metadata: {}, source: s, ...extra });
+  const code = (s, extra = {}) => ({ id: "c" + ++n, cell_type: "code", metadata: {}, source: s, execution_count: 3, outputs: [{ output_type: "stream", name: "stdout", text: "out\n" }], ...extra });
+  const raw = (s, extra = {}) => ({ id: "r" + ++n, cell_type: "raw", metadata: {}, source: s, ...extra });
+  const cases = {
+    plusplus_in_md: [md("a\n+++\nb"), code("x=1")],
+    codecell_fence_in_md: [md("Example:\n\n```{code-cell} python\nprint(1)\n```\n\nend"), code("x=1")],
+    out_comment_in_md: [md("<!-- sagebrush-output note\nhidden\n-->\nvisible"), code("x=1")],
+    head_line_in_md: [md("<!-- sagebrush-notebook x -->\ntext"), code("y")],
+    out_comment_in_code: [code("s = '''\n<!-- sagebrush-output\n-->\n'''"), code("z")],
+    leading_blank_md: [md("\n\n# T\n\n"), code("\nx=1\n\n")],
+    empty_cells: [md(""), code(""), md("")],
+    lone_empty_md: [md("")],
+    two_md: [md("one"), md("two"), code("z")],
+    raw_meta: [raw("raw text", { metadata: { raw_mimetype: "text/latex" } }), code("x")],
+    raw_with_fence: [raw("```{raw-cell}\n+++"), code("x")],
+    first_md_frontmatter: [md("---\ntitle: x\n---\nbody"), code("q")],
+    md_directive: [md("```{note}\nhi\n```"), code("q")],
+    md_plus_meta: [md("+++ {\"a\": 1}\nz"), code("q")],
+    md_plusplusplus_more: [md("++++\nz"), code("q")],
+    md_escaped_already: [md("\\+++\n\\<!-- sagebrush-output\n```\\{code-cell} python\n```"), code("q")],
+    code_with_backticks: [code("s = '''\n```\n'''"), md("t")],
+    md_trailing_ws: [md("line  \n\t"), code("x")],
+    code_tilde: [code("~~~\nx\n~~~"), md("t")],
+    md_only_spaces: [md("   "), code("x")],
+    code_crlf: [code("a=1\r\nb=2"), md("t")],
+    md_crlf: [md("a\r\nb"), code("x")],
+    code_meta_tags: [code("x", { metadata: { tags: ["hide"] } }), code("y", { metadata: { tags: ["t2"] } })],
+    md_attachments: [md("![](attachment:a.png)", { attachments: { "a.png": { "image/png": "AAAA" } } }), code("x")],
+    output_with_structure: [code("print(s)", { outputs: [{ output_type: "stream", name: "stdout", text: "```{code-cell} python\n+++\n<!-- sagebrush-output\n-->\n" }] }), code("after")],
+  };
+  const bad = [];
+  for (const [name, cells] of Object.entries(cases)) {
+    const nb = { cells, metadata: { kernelspec: { name: "python3", display_name: "Python 3", language: "python" }, custom: { k: 1 } }, nbformat: 4, nbformat_minor: 5 };
+    const ipynb = JSON.stringify(nb);
+    const text = notebookText("t.ipynb", ipynb);
+    let back;
+    try { back = JSON.parse(notebookFromText("t.ipynb", text, ipynb)); } catch (e) { bad.push([name, e.message]); continue; }
+    const norm = (c) => JSON.stringify({ t: c.cell_type, s: Array.isArray(c.source) ? c.source.join("") : c.source, o: (c.outputs ?? null) && c.outputs.map((x) => ({ ...x, text: Array.isArray(x.text) ? x.text.join("") : x.text })), n: c.execution_count ?? null, md: c.metadata ?? {}, id: c.id, at: c.attachments ?? null });
+    if (cells.map(norm).join() !== back.cells.map(norm).join() || JSON.stringify(back.metadata.custom) !== '{"k":1}' || !roundTrips("t.ipynb", ipynb)) bad.push([name, text]);
+  }
+  ok(!bad.length, `every one of ${Object.keys(cases).length} notebooks is given back exactly through its text: cells, ids, outputs, metadata`, bad);
+  // (an output comment whose closing line is removed: refused, never read on into the cells after it)
+  const nb = JSON.stringify({ cells: [code("x"), md("important"), code("y")], metadata: {}, nbformat: 4, nbformat_minor: 5 });
+  const t = notebookText("t.ipynb", nb);
+  let err = null;
+  try { notebookFromText("t.ipynb", t.replace("out\n-->", "out"), nb); } catch (e) { err = e; }
+  ok(err instanceof NotebookTextError && /no closing "-->"/.test(err.message), "an output comment left open is refused (NotebookTextError), never read on into the cells after it", err?.message);
+  ok(readOnlyBlocks(t).length === 2 && readOnlyBlocks(t).every((b) => b.startsWith("<!-- sagebrush-output") && b.endsWith("-->")), "readOnlyBlocks: each output comment whole", readOnlyBlocks(t));
+}
 
 console.log(failures ? `test-nb-text: ${failures} failed` : "test-nb-text: all passed");
 process.exit(failures ? 1 : 0);

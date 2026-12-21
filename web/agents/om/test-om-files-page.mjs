@@ -34,10 +34,11 @@ const SCRIPTS = {
   NOTEBOOK: [{ write: { path: "browser:/spiral.ipynb", content: NB_TEXT } }, { notebook_check: { path: "browser:/spiral.ipynb" } }],
   OPENIT: [{ open: { path: "browser:/notes.md" } }],
   READUP: [{ read: { path: "@UPLOAD@" } }],
+  READNB: [{ read: { path: "@UPLOADNB@" } }],
 };
 const results = [];
 const chunk = (delta, finish = null, extra = {}) => `data: ${JSON.stringify({ id: "sb", object: "chat.completion.chunk", model: "stand-in", choices: [{ index: 0, delta, finish_reason: finish }], ...extra })}\n\n`;
-let upload = "";
+let upload = "", uploadNb = "";
 const stub = createServer((req, res) => {
   let body = "";
   req.on("data", (c) => (body += c));
@@ -58,7 +59,7 @@ const stub = createServer((req, res) => {
     res.writeHead(200, { ...CORS, "content-type": "text/event-stream" });
     if (tools.length < script.length) {
       const [name, args] = Object.entries(script[tools.length])[0];
-      const a = JSON.parse(JSON.stringify(args).replace("@UPLOAD@", upload));
+      const a = JSON.parse(JSON.stringify(args).replace("@UPLOAD@", upload).replace("@UPLOADNB@", uploadNb));
       res.write(chunk({ role: "assistant", content: null, tool_calls: [{ index: 0, id: `call${tools.length}`, type: "function", function: { name, arguments: JSON.stringify(a) } }] }));
       res.write(chunk({}, "tool_calls", { usage: { prompt_tokens: 40, completion_tokens: 5 } }));
     } else {
@@ -187,6 +188,36 @@ try {
   await ev(`(() => { const t = document.querySelector('#editor textarea'); if (t) { t.value = ''; t.dispatchEvent(new Event('input')); } return true; })()`);
   await say("READUP the attachment", `/done READUP after 1 tool calls/.test(document.getElementById('log').innerText) && document.querySelector('#stop').hidden`);
   ok("F-upload-read", /documentclass/.test(results.at(-1) ?? ""), "the agent reads the attached file by its address", results.at(-1));
+  // (an attached .ipynb: saved as a notebook document, as the Files section's upload makes it, and read as Markdown)
+  const nbFile = join(upDir, "nb.ipynb");
+  writeFileSync(nbFile, JSON.stringify({ nbformat: 4, nbformat_minor: 5, metadata: {}, cells: [{ id: "a", cell_type: "code", metadata: {}, source: "print(42)", outputs: [], execution_count: null }] }));
+  await ev(`(document.getElementById('attach-add').click(), true)`);
+  {
+    const d2 = await send("DOM.getDocument", { depth: -1 });
+    const q2 = await send("DOM.querySelectorAll", { nodeId: d2.root.nodeId, selector: "input[type=file]" });
+    await send("DOM.setFileInputFiles", { files: [nbFile], nodeId: q2.nodeIds.at(-1) });
+    await ev(`([...document.querySelectorAll('input[type=file]')].at(-1).dispatchEvent(new Event('change')), true)`);
+  }
+  await until(`/File: \`?browser:\\/Attachments\\/[^\`\\s]+\\/nb\\.ipynb/.test(${DRAFT})`, 10000);
+  uploadNb = /(browser:\/Attachments\/[^`\s]+\/nb\.ipynb)/.exec(await ev(DRAFT))?.[1] ?? "";
+  const stored = await fileText(uploadNb.slice("browser:".length));
+  let sdoc = null;
+  try { sdoc = JSON.parse(stored ?? ""); } catch { sdoc = null; }
+  ok("F-upload-nb", Array.isArray(sdoc?.cells) && sdoc.cells[0]?.code === "print(42)" && !("0" in (sdoc ?? {})), "an attached .ipynb is saved as a notebook (its cells), never its bytes", (stored ?? "").slice(0, 200));
+  await ev(`(() => { const t = document.querySelector('#editor textarea'); if (t) { t.value = ''; t.dispatchEvent(new Event('input')); } return true; })()`);
+  await say("READNB the notebook", `/done READNB after 1 tool calls/.test(document.getElementById('log').innerText) && document.querySelector('#stop').hidden`);
+  ok("F-upload-nb-read", /```\{code-cell\} python/.test(results.at(-1) ?? "") && /print\(42\)/.test(results.at(-1) ?? ""), "…and the agent reads it as Markdown with its code cell", results.at(-1));
+
+  // ---- Model settings: "Let it change files outside this browser", off by default, with its warning; kept per model
+  await ev(`(document.querySelector('.om-line').click(), true)`);
+  await until(`!!document.querySelector('dialog.om-set-dlg .om-write-hosts')`);
+  const setting = await ev(`(() => { const c = document.querySelector('dialog.om-set-dlg .om-write-hosts'); const w = c.closest('section, div')?.querySelector('.om-warn')?.textContent ?? ''; return { on: c.checked, label: c.parentElement.textContent, warn: w }; })()`);
+  ok("F-write-hosts-off", setting.on === false && /outside this browser/.test(setting.label) && /never hidden ones/.test(setting.warn) && /trust/.test(setting.warn), "Model settings: changing files outside this browser is off by default, with a warning", setting);
+  await ev(`(() => { const c = document.querySelector('dialog.om-set-dlg .om-write-hosts'); c.checked = true; c.dispatchEvent(new Event('change')); document.querySelector('dialog.om-set-dlg').close(); return true; })()`);
+  await ev(`(document.querySelector('.om-line').click(), true)`);
+  await until(`!!document.querySelector('dialog.om-set-dlg .om-write-hosts')`);
+  ok("F-write-hosts-kept", (await ev(`document.querySelector('dialog.om-set-dlg .om-write-hosts').checked`)) === true, "…turned on, it's kept for this chat's model");
+  await ev(`(document.querySelector('dialog.om-set-dlg').close(), true)`);
 
   // ---- the classic UI: images only, as before
   await open("&ui=classic", null);

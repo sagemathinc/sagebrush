@@ -4,7 +4,7 @@
 // address two ways. What the page adds is where an address points here:
 //
 //   browser:/notes.md        "This browser" (the workspace in this browser): its place is "browser", reserved like
-//                            the Cloud place; it has no home folder (browser:~ is refused)
+//                            the Cloud place by the host's parser too (no host is named it; browser:~ is refused)
 //   cloud:/My files/x.tex    a Cloud volume: the location whose place is the Cloud place at dir "/My files", path "/x.tex"
 //                            (the longest dir that prefixes the path wins)
 //   lite:~/x.py, lite:/etc   a machine, by its place name; "~/…" passed to that location as it is (its home is its own)
@@ -12,28 +12,25 @@
 // A location says its place on itself (FileLocation.place). Two locations claiming the same place name and dir are both
 // registered (both drawn in Files), and neither is reachable by address until one is renamed: resolve says so, and an
 // address never means two places.
-import { AddressError, CLOUD_PLACE, format, isHomePath, normPath, parse, placeOf, type Address } from "../../host/src/address";
+import { AddressError, BROWSER_PLACE, CLOUD_PLACE, format, isHomePath, normPath, parse, type Address } from "../../host/src/address";
 import { locations, type FileLocation } from "./locations";
 
-export { AddressError, CLOUD_PLACE, format, isHomePath, link, parse, placeOf, tryParse, type Address } from "../../host/src/address";
-
-/** "This browser"'s place name: reserved, as the Cloud place is (no machine is named it). */
-export const BROWSER_PLACE = "browser";
-/** A machine's place name from its name: the host's rule, with "browser" reserved too. */
-export const machinePlace = (name: string) => { const p = placeOf(name); return p === BROWSER_PLACE ? `host-${p}` : p; };
+export { AddressError, BROWSER_PLACE, CLOUD_PLACE, format, isHomePath, link, parse, placeOf, tryParse, type Address } from "../../host/src/address";
 
 /** Where an address points among the registered locations: the location, the path in it, and the address as shown. */
 export type Resolved = { loc: FileLocation; path: string; a: Address; shown: string };
 
-/** The dir a location's place covers, normalised: "" for the whole place, null if it isn't a clean absolute path (then
- *  the location isn't reachable by address: an invalid dir never widens to the whole place). */
+/** The dir a location's place covers: "" for the whole place, null unless it's a clean absolute path as it is ("/a/b":
+ *  never "/a/.", "//a" or "/b/../a", which normalising would move, or "/." which it would widen to the whole place);
+ *  then the location isn't reachable by address. */
 export const dirOf = (loc: FileLocation): string | null => {
   const d = loc.place?.dir;
   if (d === undefined || d === "/") return "";
-  if (typeof d !== "string") return null;
-  const n = normPath(d);
-  return n === null ? null : n === "/" ? "" : n;
+  if (typeof d !== "string" || normPath(d) !== d) return null;
+  return d;
 };
+/** A name as said in an error: quoted, so a blank or odd one is seen. */
+export const quoted = (s: string) => JSON.stringify(String(s));
 /** Whether `path` is `dir` or under it. */
 const under = (path: string, dir: string) => !dir || path === dir || path.startsWith(dir + "/");
 const placeKey = (name: string, dir: string) => `${name}\u0000${dir}`;
@@ -80,10 +77,12 @@ export function resolve(input: unknown, locs: FileLocation[] = locations()): Res
   const { ok, clashes } = addressable(locs);
   const named = ok.filter((x) => x.loc.place!.name === a.place);
   const clashed = clashes.filter((c) => c.name === a.place);
-  // (a folder two locations claim: said, with what to do)
-  const clashWords = (c: { dir: string; labels: string[] }) => `two ${a.place === CLOUD_PLACE ? "volumes" : "places"} are named ${c.dir ? c.dir.slice(1) : a.place} (${c.labels.join(", ")}): rename one`;
+  // (a folder two locations claim: said, with what to do; each name quoted, so a blank one shows)
+  const clashWords = (c: { dir: string; labels: string[] }) => a.place === CLOUD_PLACE
+    ? `two volumes are named ${quoted(c.dir.slice(1))} (${c.labels.map(quoted).join(", ")}): rename one`
+    : `two places cover ${a.place}:${c.dir || "/"} (${c.labels.map(quoted).join(", ")}): rename one`;
   // (Cloud volumes drawn in Files whose names can't be part of an address: said, so the person can rename one)
-  const hidden = a.place === CLOUD_PLACE ? locs.filter((l) => l.kind === CLOUD_PLACE && (!l.place || dirOf(l) === null)).map((l) => l.label) : [];
+  const hidden = a.place === CLOUD_PLACE ? locs.filter((l) => l.kind === CLOUD_PLACE && (!l.place || dirOf(l) === null)).map((l) => quoted(l.label)) : [];
   const hiddenWords = hidden.length ? `; volumes whose names can't be part of an address aren't reachable by address: ${hidden.join(", ")} (rename one to reach it)` : "";
   if (!named.length) {
     if (clashed.length) throw new AddressError(`"${format(a)}": ${clashWords(clashed[0])}`);
@@ -109,12 +108,16 @@ export function resolve(input: unknown, locs: FileLocation[] = locations()): Res
   return { loc: best.loc, path, a, shown: format(a) };
 }
 
-/** A location's path as an address, as shown (the reverse of resolve). Null if the location has no usable place, or the
- *  path isn't one of its absolute paths (a Trash path, say). */
+/** A location's path as an address, as shown (the reverse of resolve). Null if the location has no usable place, the
+ *  path isn't one of its absolute paths (a Trash path, say), or the address wouldn't read back as that path (a name
+ *  ending ":10" reads as a line reference). */
 export function addressOf(loc: FileLocation, path: string): string | null {
   if (!loc.place) return null;
   const d = dirOf(loc);
   const p = normPath(path);
   if (d === null || p === null) return null;
-  return format({ place: loc.place.name, path: d ? (p === "/" ? d : d + p) : p });
+  const full = d ? (p === "/" ? d : d + p) : p;
+  let s: string;
+  try { s = format({ place: loc.place.name, path: full }); } catch { return null; }
+  try { const back = parse(s); return back.place === loc.place.name && back.path === full && !back.lines ? s : null; } catch { return null; }
 }

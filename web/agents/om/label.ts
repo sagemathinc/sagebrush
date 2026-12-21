@@ -40,6 +40,10 @@ export type OpenModel = {
   /** whether the model takes native tool calls (OpenRouter's catalogue: supported_parameters "tools"); false: its turns
    *  get no server tools (web search) */
   tools?: boolean;
+  /** whether its file tools may change files outside this browser (a machine's or Cloud's place): off unless the person
+   *  turns it on in Model settings, for this chat's model only (another model starts with it off); even on, never a
+   *  hidden file or folder */
+  writeHosts?: boolean;
 };
 /** The chat's own model's transcript (Pi's: its tool calls and results), for its next turn: which model it is of, and
  *  how many "Context cleared" lines the chat had then (a clear since, or another model: not given, a handover instead). */

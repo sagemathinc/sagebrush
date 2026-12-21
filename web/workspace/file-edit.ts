@@ -1,14 +1,26 @@
 // An agent's edit or write of a file by its address (write, edit), as
 // the page's file tools (web/agents/om/file-tools.ts) do it, with the same revision form as the host's tools.
 //
-// A file's revision is its bytes' SHA-256, the first 16 hex digits: "sha256:0123456789abcdef". read gives it; edit and
+// A file's revision is its bytes' SHA-256, the first 16 hex digits: "sha256:0123456789abcdef" (a location whose version
+// is something else, a host's etag, gets that hashed to the same form: revisionOf). read gives it; edit and
 // write take it as expected_revision and refuse, with the file's revision now, if the file isn't that version any
 // more, so an agent never writes over a change it hasn't read (the person's, or another agent's).
 
 export class EditError extends Error {}
 
-/** A revision from a SHA-256 in hex. */
-export const revisionOf = (sha256hex: string) => `sha256:${sha256hex.slice(0, 16)}`;
+/** A revision from what a location says its file's version is (its read's `sha256`): a SHA-256 in hex, its first 16
+ *  digits; anything else (a host's etag, say: opaque, never read for meaning) hashed to 16 hex digits, so every
+ *  location's revision has the one form an agent hands back, and the same version always gives the same revision. */
+export const revisionOf = (version: string) => {
+  const v = String(version ?? "");
+  return `sha256:${/^[0-9a-f]{16,}$/i.test(v) ? v.slice(0, 16).toLowerCase() : hash64(v)}`;
+};
+/** 64 bits of FNV-1a over the text's UTF-16 code units, as 16 hex digits (a version's name, not a secret). */
+function hash64(s: string): string {
+  let h = 0xcbf29ce484222325n;
+  for (let i = 0; i < s.length; i++) h = BigInt.asUintN(64, (h ^ BigInt(s.charCodeAt(i))) * 0x100000001b3n);
+  return h.toString(16).padStart(16, "0");
+}
 
 /** The words the tools say about revisions (their descriptions). */
 export const REVISION_HELP = "read gives each file's revision (sha256:…); give it as expected_revision and the change is made only if the file is still that version, else it's refused with the revision it has now (read it again, then redo the change).";

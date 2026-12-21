@@ -4,8 +4,14 @@
 // their bytes, and at most IMAGE_BYTES_MAX, the most an agent may see; never written over another file (create, which
 // refuses a taken path), and counted in the workspace's own limits like any file made there. A chat answered by an open
 // model in the next UI takes any file too (its file tools read it by address): kept under its own name, "name (2)"
-// when that's taken, at most FILE_BYTES_MAX, its line its address (browser:/Attachments/<chat>/name).
+// when that's taken, at most FILE_BYTES_MAX, its line its address (browser:/Attachments/<chat>/name). A notebook
+// (.ipynb) or board (.board.json) is a document in this browser's workspace, as the Files section's upload makes it: read
+// as one first (one that isn't is refused, never saved as something else); a .sbreplay isn't attached (upload it in
+// Files).
 import { IMAGE_BYTES_MAX, isRaster } from "../workspace/image-store";
+import { uploadAs } from "../workspace/paths";
+import { boardJson } from "../workspace/upload";
+import { fromFile } from "../notebook/ipynb.js";
 
 export const ATTACH_ROOT = "/Attachments";
 /** At most this many images from one paste or drop. */
@@ -24,6 +30,9 @@ export const ATTACH_COPY = {
   outside: (agent: string) => `Saved, but ${agent} can't read ${ATTACH_ROOT}: its access doesn't include that folder.`,
   line: (path: string) => `Image: \`${path}\``,
   fileTooBig: (n: number) => `That file is ${(n / 1e6).toFixed(1)} MB: files can be at most ${FILE_BYTES_MAX / 1e6} MB.`,
+  fileFailed: (why: string) => `The file wasn't saved: ${why}`,
+  notDoc: (name: string, what: string) => `${name} wasn't attached: it isn't a ${what} this page can read.`,
+  replay: (name: string) => `${name} wasn't attached: a notebook with its history is opened from Files (Upload), not attached.`,
   /** an attached file's line: its address, which the agent's file tools read */
   fileLine: (path: string) => `File: \`browser:${path}\``,
 } as const;
@@ -35,8 +44,9 @@ export interface AttachHost {
   composer: HTMLElement;
   /** the chat the composer is for, as the paste or drop happens */
   conversation(): string;
-  /** create a file only if its path is free (Workspace.createByPerson), or null with no workspace */
-  create: ((path: string, bytes: Uint8Array) => Promise<unknown>) | null;
+  /** create a file only if its path is free (Workspace.createByPerson), or null with no workspace: a data file's bytes,
+   *  or a notebook's or board's document (as the Files section's upload gives the workspace) */
+  create: ((path: string, content: Uint8Array | object) => Promise<unknown>) | null;
   /** add a line to that chat's draft (the composer's, if it still shows that chat) */
   append(conversation: string, line: string): void;
   /** the paired agent's name, and whether it reads a path (its grant's folders), if one is granted */
@@ -84,9 +94,10 @@ export async function attach(h: AttachHost, conversation: string, files: File[])
   }
 }
 
-/** A file's name as it can be saved: no path, no control characters, at most 120 characters (its extension kept). */
+/** A file's name as it can be saved: no path, no control characters, at most 120 characters (its extension kept), and
+ *  never ending ":N" or ":N-M" (its address would read that as a line range: "data:10" is kept as "data_10"). */
 export function safeName(name: string): string {
-  const base = String(name).split(/[\\/]/).pop()!.replace(/[\u0000-\u001f\u007f]/g, "").trim().replace(/^\.+/, "");
+  const base = String(name).split(/[\\/]/).pop()!.replace(/[\u0000-\u001f\u007f]/g, "").trim().replace(/^\.+/, "").replace(/:(\d+(?:-\d+)?)$/, "_$1");
   if (!base) return "file";
   if (base.length <= 120) return base;
   const dot = base.lastIndexOf(".");
@@ -97,19 +108,31 @@ export function safeName(name: string): string {
  *  taken path, so nothing is ever written over); its address added to the draft. */
 async function attachFile(h: AttachHost, conversation: string, folder: string, f: File, u: Uint8Array) {
   if (u.length > FILE_BYTES_MAX) return h.toast(ATTACH_COPY.fileTooBig(u.length));
-  const name = safeName(f.name), dot = name.lastIndexOf(".");
-  const stem = dot > 0 ? name.slice(0, dot) : name, ext = dot > 0 ? name.slice(dot) : "";
+  const name = safeName(f.name);
+  // (a notebook or board: its document, read as the Files section's upload reads one; never its bytes as a document)
+  const as = uploadAs(name);
+  if (as === "replay") return h.toast(ATTACH_COPY.replay(name));
+  let content: Uint8Array | object = u;
+  if (as === "notebook" || as === "board") {
+    try {
+      const t = new TextDecoder("utf-8", { fatal: true }).decode(u);
+      content = (as === "notebook" ? fromFile(name, t) : boardJson(t)) as object;
+    } catch { return h.toast(ATTACH_COPY.notDoc(name, as)); }
+  }
+  // (the stem and extension: a board's two-part extension whole, so its copy is "x (2).board.json")
+  const ext = as === "board" ? name.slice(-".board.json".length) : name.lastIndexOf(".") > 0 ? name.slice(name.lastIndexOf(".")) : "";
+  const stem = name.slice(0, name.length - ext.length);
   for (let n = 1; n <= 50; n++) {
     const path = `${folder}/${n === 1 ? name : `${stem} (${n})${ext}`}`;
-    try { await h.create!(path, u); }
+    try { await h.create!(path, content); }
     catch (e: any) {
       if (e?.code === "exists") continue;
       const c = typeof e?.code === "string" && e.code !== "read" && e.code !== "other" && Object.hasOwn(ATTACH_COPY.why, e.code) ? e.code : "other";
-      return h.toast(ATTACH_COPY.failed(ATTACH_COPY.why[c]));
+      return h.toast(ATTACH_COPY.fileFailed(ATTACH_COPY.why[c]));
     }
     return h.append(conversation, ATTACH_COPY.fileLine(path));
   }
-  h.toast(ATTACH_COPY.failed(ATTACH_COPY.why.exists));
+  h.toast(ATTACH_COPY.fileFailed(ATTACH_COPY.why.exists));
 }
 
 /** Take the composer's pastes and drops of files: before the editor's own paste (text only), in the capture phase. A

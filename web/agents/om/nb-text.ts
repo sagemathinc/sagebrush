@@ -46,33 +46,43 @@ function outputsText(outputs: any[]): string {
   }
   let t = parts.join(parts.some((p) => !p.endsWith("\n")) ? "\n" : "").replace(/\n+$/, "");
   if (t.length > OUT_MAX) t = t.slice(0, OUT_MAX) + `\n… (${t.length - OUT_MAX} more characters)`;
-  // (never its own end: the comment closes only where it's meant to)
-  return t.replace(/-->/g, "-- >").replace(/<!--/g, "< !--");
+  // (never its own end, and no line the text form reads as its structure (a cell fence, "+++"): the comment closes only
+  //  where it's meant to, and a comment left open is found, never read on into the cells after it)
+  return t.replace(/-->/g, "-- >").replace(/<!--/g, "< !--").split("\n").map((l) => (STRUCTURE.test(l) ? "\\" + l : l)).join("\n");
 }
+/** A line the text form reads as its own structure: a cell fence, "+++", a comment of its own. */
+const STRUCTURE = /^(?: {0,3}(?:`{3,}|~{3,})\{(?:code-cell|raw-cell)\}|\+\+\+|<!-- sagebrush-)/;
+/** The plain text isn't a notebook's (an output comment left open, say): said, and nothing is written. */
+export class NotebookTextError extends Error {}
 
 // (a Markdown or raw cell's lines that the plain form would read as its own structure: a cell fence ({code-cell} or
-//  {raw-cell}), "+++", or a line starting "<!-- sagebrush-" (read-only comments). Escaped on the way out with one more
-//  backslash where it can't be mistaken (after a fence's backticks, so the fence still pairs as a Markdown code block;
-//  before "+++" and "<!--"), and the escape taken back as the text is read: a line already escaped gets one more, so the
-//  round trip is exact.)
+//  {raw-cell}), a line starting "+++" (with or without its JSON), or a line starting "<!-- sagebrush-" (read-only
+//  comments); in a code cell, only the last (its fence holds the rest). Escaped on the way out with one more backslash
+//  where it can't be mistaken (after a fence's backticks, so the fence still pairs as a Markdown code block; before "+++"
+//  and "<!--"), and the escape taken back as the text is read: a line already escaped gets one more, so the round trip
+//  is exact.)
 const FENCE_ESC = /^( {0,3}(?:`{3,}|~{3,}))(\\*)(\{(?:code-cell|raw-cell)\}.*)$/;
-const LINE_ESC = /^(\\*)(\+\+\+\s*|<!-- sagebrush-.*)$/;
-function escapeLines(code: string): string {
+const LINE_ESC = /^(\\*)(\+\+\+.*|<!-- sagebrush-.*)$/;
+const CODE_ESC = /^(\\*)(<!-- sagebrush-.*)$/;
+function escapeLines(code: string, inCode = false): string {
   return code.split("\n").map((l) => {
-    const f = FENCE_ESC.exec(l);
+    const f = inCode ? null : FENCE_ESC.exec(l);
     if (f) return `${f[1]}\\${f[2]}${f[3]}`;
-    const m = LINE_ESC.exec(l);
+    const m = (inCode ? CODE_ESC : LINE_ESC).exec(l);
     return m ? `\\${l}` : l;
   }).join("\n");
 }
-function unescapeLines(code: string): string {
+function unescapeLines(code: string, inCode = false): string {
   return code.split("\n").map((l) => {
-    const f = FENCE_ESC.exec(l);
+    const f = inCode ? null : FENCE_ESC.exec(l);
     if (f) return f[2] ? `${f[1]}${f[2].slice(1)}${f[3]}` : l;
-    const m = LINE_ESC.exec(l);
+    const m = (inCode ? CODE_ESC : LINE_ESC).exec(l);
     return m && m[1] ? l.slice(1) : l;
   }).join("\n");
 }
+/** A cell as compared: its kind and text, without the blank lines before and after it (the text form doesn't keep them)
+ *  and with Windows line ends read as "\n" (nor those). */
+const cellKey = (c: { type?: string; code: string }) => `${c.type ?? "code"}\u0000${c.code.replace(/\r\n?/g, "\n").replace(/^\n+|\n+$/g, "")}`;
 
 /** A notebook's .ipynb text as the plain text an agent reads (null: not a notebook this can read). */
 export function notebookText(name: string, ipynb: string): string | null {
@@ -81,8 +91,9 @@ export function notebookText(name: string, ipynb: string): string | null {
   const lang = LANG[doc.mode] ?? "python";
   const out: string[] = [headLine(name, lang), ""];
   doc.cells.forEach((c, i) => {
-    if (c.type === "markdown") { if (i > 0) out.push("+++", ""); out.push(escapeLines(c.code), ""); return; }
-    const body = c.type === "raw" ? escapeLines(c.code) : c.code;
+    // (a blank Markdown cell: "+++ {}", which keeps it a cell; a "+++" before any other that follows a cell)
+    if (c.type === "markdown") { if (!c.code.trim()) out.push("+++ {}", ""); else if (i > 0) out.push("+++", ""); out.push(escapeLines(c.code), ""); return; }
+    const body = escapeLines(c.code, c.type !== "raw");
     const f = fenceFor(body);
     out.push(`${f}{${c.type === "raw" ? "raw-cell" : "code-cell"}}${c.type === "raw" ? "" : " " + lang}`, ...(body ? [body] : []), f, "");
     if (c.type !== "raw" && c.outputs?.length) { const t = outputsText(c.outputs); if (t) out.push(`${OUT} (read only):`, t, "-->", ""); }
@@ -90,23 +101,39 @@ export function notebookText(name: string, ipynb: string): string | null {
   return out.join("\n").replace(/\n+$/, "\n");
 }
 
-/** The plain text without what's read only (its head line, the outputs' comments). */
-function stripReadOnly(text: string): string {
-  const lines = text.replace(/\r\n?/g, "\n").split("\n"), keep: string[] = [];
+/** The plain text's read-only parts (the outputs' comments, each whole) and the rest. An output comment must close (a
+ *  "-->" line) before anything the text form reads as its structure: one left open is refused, never read on into the
+ *  cells after it (which would drop them). */
+function splitReadOnly(text: string): { keep: string; blocks: string[] } {
+  const lines = text.replace(/\r\n?/g, "\n").split("\n"), keep: string[] = [], blocks: string[] = [];
   for (let i = 0; i < lines.length; i++) {
     const l = lines[i];
     if (l.startsWith(HEAD) && l.trimEnd().endsWith("-->")) continue;
-    if (l.startsWith(OUT)) { let j = i + 1; while (j < lines.length && lines[j].trim() !== "-->") j++; i = j; continue; }
+    if (l.startsWith(OUT)) {
+      let j = i + 1;
+      while (j < lines.length && lines[j].trim() !== "-->") {
+        if (STRUCTURE.test(lines[j])) break;
+        j++;
+      }
+      if (j >= lines.length || lines[j].trim() !== "-->") throw new NotebookTextError(`the output comment at line ${i + 1} ("${OUT} …") has no closing "-->" line before what follows it: leave the sagebrush-output comments as read shows them (read only), or remove one whole`);
+      blocks.push(lines.slice(i, j + 1).join("\n"));
+      i = j;
+      continue;
+    }
     keep.push(l);
   }
-  return keep.join("\n");
+  return { keep: keep.join("\n"), blocks };
 }
+const stripReadOnly = (text: string) => splitReadOnly(text).keep;
+/** The output comments of a notebook's plain text, each whole, in order (throws NotebookTextError for one left open). */
+export const readOnlyBlocks = (text: string) => splitReadOnly(text).blocks;
 
 /** The cells of the plain text, as a notebook's (myst.js's reading). */
 export function cellsOfText(name: string, text: string): Cell[] {
   const body = stripReadOnly(text).replace(/^\n+/, "");
   const d = fromMyst(name.replace(/\.ipynb$/i, ".md"), FRONT + body, cellId) as Doc;
-  return d.cells.filter((c, i) => !(d.cells.length === 1 && i === 0 && c.type === "markdown" && !c.code)).map((c) => ({ id: c.id, ...(c.type ? { type: c.type } : {}), code: c.type ? unescapeLines(c.code) : c.code, ...(c.metadata && Object.keys(c.metadata).length ? { metadata: c.metadata } : {}) }));
+  // (an empty text's one blank Markdown cell is none; a "+++ {}" one, written for a blank cell, is kept)
+  return d.cells.filter((c, i) => !(d.cells.length === 1 && i === 0 && c.type === "markdown" && !c.code && !c.metadata)).map((c) => ({ id: c.id, ...(c.type ? { type: c.type } : {}), code: unescapeLines(c.code, c.type !== "markdown" && c.type !== "raw"), ...(c.metadata && Object.keys(c.metadata).length ? { metadata: c.metadata } : {}) }));
 }
 
 /** Whether a notebook's plain text gives back exactly its cells (each one's kind and text): if not (a code cell whose
@@ -116,11 +143,15 @@ export function roundTrips(name: string, ipynb: string): boolean {
   try { doc = fromFile(name, ipynb) as Doc; } catch { return false; }
   const text = notebookText(name, ipynb);
   if (text === null) return false;
-  const back = cellsOfText(name, text);
-  const key = (c: { type?: string; code: string }) => `${c.type ?? "code"}\u0000${c.code.replace(/^\n+|\n+$/g, "")}`;
-  // (a notebook of one empty Markdown cell reads back as none)
-  const want = doc.cells.filter((c) => !(doc.cells.length === 1 && c.type === "markdown" && !c.code.trim()));
-  return want.length === back.length && want.every((c, i) => key(c) === key(back[i]));
+  let back: Cell[];
+  try { back = cellsOfText(name, text); } catch { return false; }
+  return sameCells(doc.cells, back);
+}
+/** Whether two lists of cells are the same cells: each one's kind and text, in order. */
+export const sameCells = (a: { type?: string; code: string }[], b: { type?: string; code: string }[]) => a.length === b.length && a.every((c, i) => cellKey(c) === cellKey(b[i]));
+/** A notebook's cells from its .ipynb text (null: not a notebook). */
+export function cellsOfIpynb(name: string, ipynb: string): Cell[] | null {
+  try { return (fromFile(name, ipynb) as Doc).cells; } catch { return null; }
 }
 
 /** The .ipynb text of the plain text `text`, the file's cells as it is now (`old`, its .ipynb text; null: a new
@@ -130,14 +161,14 @@ export function notebookFromText(name: string, text: string, old: string | null)
   if (old && old.trim()) { try { was = fromFile(name, old) as Doc; } catch { was = null; } }
   const cells = cellsOfText(name, text);
   const prev = was?.cells ?? [];
-  // (a cell's text as compared: without the blank lines before and after it, which the text form doesn't keep)
-  const key = (c: Cell) => `${c.type ?? "code"}\u0000${c.code.replace(/^\n+|\n+$/g, "")}`;
-  // (the longest run of cells the same in order: kept whole)
+  const key = cellKey;
+  // (the longest run of cells the same in order: kept whole; where two ways keep as many, the later old cell is kept for
+  //  a later new one, so a changed cell takes its own place, never its identical neighbour's id and outputs)
   const n = cells.length, m = prev.length;
   const L: number[][] = Array.from({ length: n + 1 }, () => new Array(m + 1).fill(0));
   for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) L[i][j] = key(cells[i]) === key(prev[j]) ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
   const pairs: [number, number][] = [];
-  for (let i = 0, j = 0; i < n && j < m; ) { if (key(cells[i]) === key(prev[j])) { pairs.push([i, j]); i++; j++; } else if (L[i + 1][j] >= L[i][j + 1]) i++; else j++; }
+  for (let i = 0, j = 0; i < n && j < m; ) { if (key(cells[i]) === key(prev[j])) { pairs.push([i, j]); i++; j++; } else if (L[i + 1][j] > L[i][j + 1]) i++; else j++; }
   const out: Cell[] = cells.map((c) => ({ ...c, id: cellId(), ...(c.type ? {} : { outputs: [], n: null }) }));
   const used = new Set<number>();
   const keep = (i: number, j: number, same: boolean) => {
