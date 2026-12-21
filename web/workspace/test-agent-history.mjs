@@ -349,6 +349,15 @@ try {
     await edit(author, "value = 2", "value = 1");
     await edit(author, "value = 1", "value = 2");
     r.aba = (await versionsOf(ref)).slice(4).map((v) => [v.meta?.step ?? null, v.cells[0]]);
+    // (sources that differ only in their escape sequences: distinct, each kept)
+    await w.create("/esc.ipynb", { content: ${JSON.stringify(nbDoc(['sep = " "']))} });
+    const eref = await refOf("/esc.ipynb");
+    const eedit = async (to) => { const rd = await loc.read("/esc.ipynb"); const doc = JSON.parse(dec.decode(rd.bytes)); return (await loc.writeIfUnchanged("/esc.ipynb", enc.encode(JSON.stringify({ ...doc, cells: [{ ...doc.cells[0], code: to }] })), rd.sha256, by)).ok; };
+    await eedit('sep = "\\\\r"');
+    const er = await w.read("/esc.ipynb");
+    await w.write("/esc.ipynb", { ...er.content, cells: [{ ...er.content.cells[0], code: 'sep = "\\\\n"' }] }, { base: er.rev });
+    await eedit('sep = "\\\\r"');
+    r.esc = (await versionsOf(eref)).map((v) => [v.meta?.step ?? null, v.cells[0]]);
     // (a notebook from before cell ids: its record's cells have none)
     await w.create("/mig.ipynb", { content: ${JSON.stringify(nbDoc(["one", "two", "three"]))} });
     const mref = await refOf("/mig.ipynb");
@@ -372,6 +381,7 @@ try {
   })()`);
   check(JSON.stringify(again.repeat) === JSON.stringify([["before", "Qwen Test", "value = 1"], ["after", "Qwen Test", "value = 2"], ["before", "Other", "value = 1"], ["after", "Other", "value = 2"]]), "a change made again (another agent, after the person put it back): kept again, before and after, its own author: " + JSON.stringify(again.repeat));
   check(JSON.stringify(again.aba) === JSON.stringify([["after", "value = 1"], ["after", "value = 2"]]), "the same agent, B back to A then to B again: each change kept (its before the immediately preceding version): " + JSON.stringify(again.aba));
+  check(JSON.stringify(again.esc) === JSON.stringify([["before", 'sep = " "'], ["after", 'sep = "\\r"'], ["before", 'sep = "\\n"'], ["after", 'sep = "\\r"']]), "sources that differ only in their escape sequences (a person's sep = \"\\n\" between an agent's sep = \"\\r\"): each kept, the person's recoverable: " + JSON.stringify(again.esc));
   check(!again.migIds && JSON.stringify(again.mig) === JSON.stringify(["one,two,three", "one,second,three"]), "a notebook from before cell ids: TimeTravel keeps every cell, before and after: " + JSON.stringify(again.mig));
   check(JSON.stringify(again.reuse) === JSON.stringify([["before", "person"], ["after", "agent:qwen-test"]]), "a reused name: the state before is credited to the file's own writer (the person), not the name's earlier file's: " + JSON.stringify(again.reuse));
   const aged = await A.ev(`(async () => {
