@@ -6,7 +6,8 @@ import { NOT_SENT, mayDemo } from "./connection";
 import { toast } from "./dom";
 import { renderAll, renderComposer, schedule } from "./render";
 import { speed } from "./send";
-import { LINUX_PROTO, STORE, delegateTasks, agentCellsByPath, linuxClaude, linuxOf, pairing, setOpenArtifact, workspace } from "./state";
+import { hooks } from "./hooks";
+import { LINUX_PROTO, STORE, agentCellsByPath, linuxClaude, linuxOf, pairing, setOpenArtifact, workspace } from "./state";
 
 // ---------------------------------------------------------------------------
 // The conversation (agent-chat/session.ts): its threads, the queue, the paired agent's turns and cards; this page's
@@ -20,8 +21,7 @@ export let storeWaiting = false;
 export const agentName = () => (pairing && pairing.state !== "closed" && pairing.hello?.agent.name?.trim().slice(0, 40)) || (LINUX_PROTO ? (linuxOf(current().id) ? (linuxOf(current().id)!.short === "Codex" ? "Codex" : "Claude") : "Claude or Codex") : "Claude");
 
 export const session = new ChatSession({
-  preface: () => delegateTasks?.takeNews() ?? null,
-  prefaceSent: (ok) => delegateTasks?.newsSent(ok),
+  preface: (thread) => hooks.preface?.(thread) ?? null,
   load() {
     try {
       return JSON.parse(localStorage.getItem(STORE) ?? "");

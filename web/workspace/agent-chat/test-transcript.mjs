@@ -29,6 +29,7 @@ const thread = {
 };
 const link = (p) => (p === "/sin x squared.ipynb" ? "https://sagebrush.space/?nb=abc" : null);
 
+ok(userMarkdown({ ...thread.entries[0], context: "Private task update" }) === "**You:**\n\ndraw a plot of sin(x^2)", "copied user text excludes the task preface");
 const md = threadMarkdown(thread, { agent: "Claude", link });
 const want = `# draw a plot of sin(x^2)
 

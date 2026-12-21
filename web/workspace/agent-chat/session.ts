@@ -45,9 +45,7 @@ export interface SessionHost {
   notSent(why: "full" | "over" | "disconnected"): void;
   /** What to tell the agent in front of the person's next message, taken once (the Agents page: task updates since
    *  its last message); none: null */
-  preface?(thread: Thread): string | null;
-  /** whether the message the last preface went with was sent (it's told), or not (it waits for the next message) */
-  prefaceSent?(ok: boolean): void;
+  preface?(thread: Thread): { text: string; done(ok: boolean): void } | null;
 }
 
 const id = () => Math.random().toString(36).slice(2, 10);
@@ -218,8 +216,8 @@ export class ChatSession {
       else { entry.mode = "queued"; this.queues.set(thread.id, [...(this.queues.get(thread.id) ?? []), entry]); }
     } else if (mode === "steer") {
       // (into the running turn, never interrupting it: the agent's receipts say what became of it)
-      const sent = this.host.pairing()?.notifyWhy("chat.message", { conversation: thread.id, id: entry.id, author: "person", text: this.prefaced(thread, entry), steer: true });
-      this.prefaceDone(entry, sent === "ok");
+      const pairing = this.host.pairing();
+      const sent = pairing && this.message(pairing, thread, entry);
       if (sent !== "ok") {
         thread.entries.pop();
         this.host.notSent(this.host.pairing()?.link && sent === "full" ? "full" : this.host.pairing()?.link && sent === "over" ? "over" : "disconnected");
@@ -266,22 +264,25 @@ export class ChatSession {
     this.host.changed(true);
   }
 
-  /** The text the agent is sent for `entry`: what the page has to tell it first (task updates), then the person's
-   *  text, unless together they'd be over the protocol's bound. Taken here; prefaceDone says whether it went. */
-  private prefaced(thread: Thread, entry: UserEntry): string {
-    const pre = this.host.preface?.(thread) ?? null;
-    const all = pre ? withPreface(pre, entry.text) : null;
-    if (pre && all === null) { this.host.prefaceSent?.(false); return entry.text; }
-    if (pre) entry.context = pre;
-    return all ?? entry.text;
-  }
-  /** The message went (the note it carried is kept on it and told), or didn't (the note goes back for the next one, and
-   *  nothing on the entry says it was told). */
-  private prefaceDone(entry: UserEntry, ok: boolean) {
-    if (entry.context === undefined) return;
-    this.host.prefaceSent?.(ok);
-    if (!ok) delete entry.context;
-    this.save();
+  // A successful socket write can still be followed by a busy rejection. Settle each
+  // steer independently, against the queue it came from, on its final receipt.
+  private pending = new WeakMap<UserEntry, (ok: boolean) => void>();
+
+  private message(pairing: AgentPairing, thread: Thread, entry: UserEntry) {
+    const note = this.host.preface?.(thread);
+    const text = note && withPreface(note.text, entry.text);
+    if (note && text) {
+      entry.context = note.text;
+      entry.id = `sbp.${note.text.length}.${entry.id}`;
+    }
+    const steer = entry.mode === "steer";
+    const sent = pairing.notifyWhy("chat.message", { conversation: thread.id, id: entry.id, author: "person", text: text ?? entry.text, ...(steer ? { steer: true } : {}) });
+    if (note) {
+      if (text && sent === "ok" && steer) this.pending.set(entry, note.done);
+      else note.done(!!text && sent === "ok");
+      if (sent !== "ok") delete entry.context;
+    }
+    return sent;
   }
 
   private send(thread: Thread, entry: UserEntry) {
@@ -289,8 +290,7 @@ export class ChatSession {
     if (this.live() && pairing) {
       this.mark(thread);
       this.liveRunning.add(thread.id);
-      const sent = pairing.notifyWhy("chat.message", { conversation: thread.id, id: entry.id, author: "person", text: this.prefaced(thread, entry) });
-      this.prefaceDone(entry, sent === "ok");
+      const sent = this.message(pairing, thread, entry);
       if (sent !== "ok") {
         this.liveRunning.delete(thread.id);
         // (over a runner, each cause in its own words: a queue that's full now, or a message over the connection's limit)
@@ -382,6 +382,10 @@ export class ChatSession {
     // ("delivered" and "rejected" are final: no late or repeated receipt brings a steer back)
     if (entry && entry.receipt !== "delivered" && entry.receipt !== "rejected") {
       entry.receipt = p.state;
+      if (p.state !== "steering") {
+        this.pending.get(entry)?.(p.state !== "rejected");
+        this.pending.delete(entry);
+      }
       if (typeof p.reason === "string") entry.receipt_reason = p.reason.slice(0, 16);
       if (p.state === "delivered") this.steeredInto(thread, entry);
     }
@@ -466,7 +470,7 @@ export class ChatSession {
         // (a message the person sent from another tab: shown as sent; never queued again, never sent again)
         if (e.method === "chat.message" && !thread.entries.some((x) => x.kind === "user" && x.id === m.id)) {
           // (the person's own words, and apart from them the note the page put in front, if it did)
-          const sp = splitPreface(m.text);
+          const sp = splitPreface(m.id, m.text);
           thread.entries.push({ kind: "user", id: m.id, text: sp.text, ...(sp.context ? { context: sp.context } : {}), mode: (e.params as { steer?: unknown }).steer === true ? "steer" : "sent", time: Date.now() });
         }
       }

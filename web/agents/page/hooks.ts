@@ -2,6 +2,7 @@
 // than editing the page's modules. Each list is run in its order where its kind of addition goes; with none
 // registered, the page is as it was.
 import type { Artifact, Thread } from "../../workspace/agent-chat/events";
+import type { SessionHost } from "../../workspace/agent-chat/session";
 import type { Host } from "./pane";
 
 /** An item of a chat's ⋯ menu in the chat list, before Delete: shown where `shows` says (always without it). */
@@ -11,6 +12,8 @@ export type SideMenuItem = { label: string; shows?: (t: Thread) => boolean; run:
 export type PaneHost = { claims: (a: Artifact) => boolean; mount: (threadId: string, a: Artifact, h: Host) => void };
 
 export const hooks = {
+  /** Optional context supplied at send time, only for a paired chat. */
+  preface: undefined as SessionHost["preface"],
   /** After the chat shown is drawn (renderThread), with that chat. */
   threadRender: [] as ((thread: Thread) => void)[],
   /** After the header is drawn (renderHeader), with the chat shown. */

@@ -28,6 +28,14 @@ export function steerTag(e: UserEntry): string {
   return "Steering: the agent reads it at its next step";
 }
 
+function disclosure(e: UserEntry) {
+  if (typeof e.context !== "string" || !e.context) return "";
+  const label = e.receipt === "rejected" ? "Task updates weren’t sent to the agent"
+    : e.mode === "steer" && e.receipt !== "delivered" && e.receipt !== "queued" ? "Task updates awaiting confirmation"
+    : "Sagebrush also told the agent: task updates (from the task agents' work)";
+  return `<details class="told"><summary>${label}</summary><pre>${esc(e.context.slice(0, 4000))}</pre></details>`;
+}
+
 export function userNode(e: UserEntry, md: (src: string) => string): HTMLElement {
   const div = document.createElement("div");
   if (e.marker) {
@@ -42,7 +50,7 @@ export function userNode(e: UserEntry, md: (src: string) => string): HTMLElement
     (e.mode === "queued" ? `<div class="tag">Queued: sent when the current turn ends</div>` : "") +
     (e.mode === "note" ? `<div class="tag">Note: not sent to the agent</div>` : "") +
     (e.mode === "steer" ? `<div class="tag">${steerTag(e)}</div>` : "") +
-    (typeof e.context === "string" && e.context ? `<details class="told"><summary>Sagebrush also told the agent: task updates (from the task agents' work)</summary><pre>${esc(e.context.slice(0, 8000))}</pre></details>` : "");
+    disclosure(e);
   return div;
 }
 
@@ -79,7 +87,7 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
     } else if (p.kind === "steer") {
       // (the person's steer, where it went into the turn)
       const u = thread.entries.find((x): x is UserEntry => x.kind === "user" && x.id === p.id);
-      if (u) parts.push(`<div class="user steer inline-steer" data-steer="${esc(u.id)}"><div class="bubble board-text">${h.md(u.text)}</div><div class="tag">${steerTag(u)}</div></div>`);
+      if (u) parts.push(`<div class="user steer inline-steer" data-steer="${esc(u.id)}"><div class="bubble board-text">${h.md(u.text)}</div><div class="tag">${steerTag(u)}</div>${disclosure(u)}</div>`);
     } else if (p.kind === "artifact") {
       const a = thread.artifacts.find((x) => x.id === p.id);
       if (a) parts.push(`<button class="artifact-card" data-artifact="${esc(a.id)}"><span class="ai">${artifactIcon(a)}</span><span><b>${esc(a.title)}</b><small>${artifactLabel(a)} · click to open</small></span></button>`);

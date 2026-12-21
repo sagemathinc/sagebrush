@@ -506,6 +506,14 @@ try {
     await P.until(`document.querySelector('#task-view h2')?.textContent === 'Original task'`);
     ok((await P.composer()) === next, "late start preserves the draft after Cancel in " + (other ? "another chat" : "this chat"));
   }
+  // The page hook supplies context to Pair, while the person's bubble stays as typed.
+  await P.ev(`document.querySelector('#task-view .task-head .link').click()`);
+  await P.ev(`document.querySelector('#send').click()`);
+  await hostUntil(() => H.got.some(m => m.method === "chat.message"));
+  const message = H.got.findLast(m => m.method === "chat.message")?.params;
+  const disclosure = await P.ev(`document.querySelector('#log .user details.told pre')?.textContent`);
+  ok(disclosure?.includes('Task "Original task" started.') && message?.text === disclosure + "\n\nOriginal task" &&
+    await P.ev(`document.querySelector('#log .user .bubble')?.textContent.trim() === 'Original task'`), "Pair receives the folded task updates separately from the typed bubble");
   ok(P.errors.length === 0, "no page errors", P.errors);
 } catch (e) {
   ok(false, "the test ran to its end: " + (e?.stack ?? e));
