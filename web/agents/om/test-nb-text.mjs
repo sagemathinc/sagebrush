@@ -200,22 +200,31 @@ ok(ml.bad === 1 && ml.lines[0] === "cell 1 (Markdown): ok" && /^cell 4 \(Markdow
 {
   let seed = 41, accepted = 0, rejected = 0, bad = null;
   const pick = n => Math.floor(((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2 ** 32) * n);
-  for (let t = 0; t < 600 && !bad; t++) {
+  for (let t = 0; t < 700 && !bad; t++) {
     const cells = Array.from({ length: 4 + pick(8) }, (_, i) => ({
       id: `source${i}`, cell_type: "markdown", metadata: { tags: [`tag${i}`], slideshow: { slide_type: "slide" } },
       source: `Caption ${i}\n![Plot](attachment:plot.png)`,
       attachments: { "plot.png": { "image/png": btoa(`png-${t}-${i}`) }, "extra.svg": { "image/svg+xml": `<svg id="s${i}"/>` } },
     }));
+    // Keep the original shared-name deletions as ambiguous cases. Repeat
+    // deletion with distinct links so no neighbor can supply the same image.
+    const op = t < 600 ? t % 6 : 6;
+    if (op === 6) cells.forEach((c, k) => {
+      const name = `plot-${k}.png`;
+      c.source = c.source.replace("plot.png", name);
+      c.attachments[name] = c.attachments["plot.png"];
+      delete c.attachments["plot.png"];
+    });
     const old = JSON.stringify({ nbformat: 4, nbformat_minor: 5, metadata: {}, cells });
     const order = [...cells], i = 1 + pick(cells.length - 2);
-    if (t % 6 === 0) order.splice(i, 1);
-    if (t % 6 === 1) [order[0], order[i]] = [order[i], order[0]];
-    if (t % 6 === 2) order.unshift({ source: "# Overview" });
+    if (op === 0 || op === 6) order.splice(i, 1);
+    if (op === 1) [order[0], order[i]] = [order[i], order[0]];
+    if (op === 2) order.unshift({ source: "# Overview" });
     const proposed = order.map(c => c.source);
     const index = order.indexOf(cells[i]);
-    if (index >= 0) proposed[index] = t % 6 === 3 ? "Caption revised" : proposed[index].replace("Plot", "Updated");
-    if (t % 6 === 4) proposed[index + 1] += " changed";
-    const ambiguous = [1, 4].includes(t % 6);
+    if (index >= 0) proposed[index] = op === 3 ? "Caption revised" : proposed[index].replace("Plot", "Updated");
+    if (op === 4) proposed[index + 1] += " changed";
+    const ambiguous = [0, 1, 4].includes(op);
     try {
       const saved = JSON.parse(notebookFromText("p.ipynb", proposed.join("\n\n+++\n\n"), old)).cells;
       accepted++;
@@ -230,7 +239,7 @@ ok(ml.bad === 1 && ml.lines[0] === "cell 1 (Markdown): ok" && /^cell 4 \(Markdow
       rejected++;
     }
   }
-  ok(!bad && accepted === 400 && rejected === 200, "every success preserves surviving attachment bytes under the original ID (400 edits, 200 refusals)", bad);
+  ok(!bad && accepted === 400 && rejected === 300, "every success preserves surviving attachment bytes under the original ID (400 edits, 300 refusals)", bad);
 }
 
 // ---- outputs never move (#21554 r3-30): random deletes, inserts, duplicates, code changes and dropped comments over

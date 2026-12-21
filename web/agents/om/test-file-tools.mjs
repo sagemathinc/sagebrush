@@ -642,19 +642,34 @@ ok(r.isError, "a path that isn't text: an error result", r.text);
     const measurements = mdc("measure", "Measurements for bananas.");
     const batch = [apples, figure(1, red), bananas, measurements, figure(2, blue)];
     const shorten = body => body.split(divider).slice(2).join(divider).replace("Figure 2", "Figure 1");
-    for (const renumber of [false, true]) {
-      const deleted = await move(batch, renumber ? shorten : body => body.split(divider).slice(2).join(divider));
-      ok(!deleted.result.isError && deleted.saved.map(c => c.id).join() === "bananas,measure,fig2" &&
-        deleted.saved[2].source.join("") === figure(renumber ? 1 : 2, blue).source && imageOf(deleted.saved[2]) === blue,
-        `#21599-16 (${how}): deleted section drops its figure, Bananas keeps blue (renumber=${renumber})`, deleted);
-    }
-    const movedRed = await move([apples, { ...batch[1], source: "![Red](attachment:image.png)" }, bananas,
-      measurements, { ...batch[4], source: "![Blue](attachment:image.png)" }], body => {
+    const collision = await move(batch, shorten);
+    ok(refused(collision, batch) && /delete first.*renumber/i.test(collision.result.text),
+      `#21599-16 (${how}): deletion plus renumbering could also move the old figure, nothing written`, collision);
+    const deleted = await move(batch, body => body.split(divider).slice(2).join(divider));
+    ok(!deleted.result.isError && deleted.writes === 1 && deleted.saved.map(c => c.id).join() === "bananas,measure,fig2" &&
+      deleted.saved[2].source.join("") === batch[4].source && imageOf(deleted.saved[2]) === blue,
+      `#21599-16 (${how}): deleting Apples leaves the original blue Bananas figure`, deleted);
+    const relabeled = await move(deleted.saved, body => body.replace("Figure 2", "Figure 1"));
+    ok(!relabeled.result.isError && relabeled.writes === 1 && relabeled.saved[2].id === "fig2" &&
+      relabeled.saved[2].source.join("") === batch[1].source && imageOf(relabeled.saved[2]) === blue,
+      `#21599-16 (${how}): renumbering separately keeps the blue image and ID`, relabeled);
+    const colorsBySection = [apples, { ...batch[1], source: "![Red](attachment:image.png)" }, bananas,
+      measurements, { ...batch[4], source: "![Blue](attachment:image.png)" }];
+    const movedRed = await move(colorsBySection, body => {
       const parts = body.split(divider);
       return [2, 3, 1].map(i => parts[i]).join(divider);
     });
-    ok(!movedRed.result.isError && movedRed.saved[2].id === "fig1" && imageOf(movedRed.saved[2]) === red,
-      `(${how}): deleting Blue and moving Red keeps the exact figure despite the shared filename`, movedRed);
+    ok(refused(movedRed, colorsBySection), `(${how}): ambiguity also applies to unnumbered captions`, movedRed);
+    const mirrored = [...batch].reverse();
+    const atStart = await move(mirrored, body => body.split(divider).slice(0, 3).join(divider).replace("Figure 2", "Figure 1"));
+    ok(refused(atStart, mirrored), `(${how}): a conflicting exact match at the start is also refused`, atStart);
+    const adjacent = [mdc("intro", "# Intro"), mdc("text", "Some text to delete"), mdc("before", "Before figures"),
+      { ...figure(1, red), id: "f1" }, { ...figure(2, blue), id: "f2" }, mdc("end", "End")];
+    for (const variant of ["one", "two"]) {
+      const attempt = await move(adjacent, body => body.split(divider)
+        .filter((_, k) => k !== 3 && !(variant === "two" && k === 1)).join(divider).replace("Figure 2", "Figure 1"));
+      ok(refused(attempt, adjacent), `#21599-16 (${how}, ${variant}): adjacent deletion and renumbering cannot select either PNG`, attempt);
+    }
     const shifted = await move([apples, mdc("note", "Apple notes"), ...batch.slice(2)], shorten);
     ok(!shifted.result.isError && shifted.saved[2].id === "fig2" && imageOf(shifted.saved[2]) === blue &&
       shifted.saved[2].source.join("").includes("Figure 1"), `#21599-16 (${how}): renumbering after unrelated deletion keeps the shifted figure`, shifted);

@@ -260,14 +260,8 @@ function refuse(): never {
   throw new NotebookTextError("ambiguous notebook change: cannot verify cell ownership or attachment bytes. Move and edit in two separate operations.");
 }
 
-// Sharing an attachment name is insufficient. Only a decreasing ordinal
-// in the image caption may differ, leaving the URL and all other text intact.
-function renumbered(before: Cell, after: Cell): boolean {
-  if (before.type !== "markdown" || after.type !== "markdown") return false;
-  const ordinal = /(!\[[^\[\]\n\d]*)(\d+)(?=\]\(attachment:)/;
-  const a = ordinal.exec(before.code), b = ordinal.exec(after.code);
-  return !!a && !!b && Number(b[2]) < Number(a[2]) &&
-    before.code.replace(ordinal, "$1#") === after.code.replace(ordinal, "$1#");
+function refuseCollision(): never {
+  throw new NotebookTextError("ambiguous notebook change: a move or deletion also fits an in-place edit. Delete first, then renumber or edit in two separate operations. If deletion alone is ambiguous, give each image a distinct attachment name in the notebook editor.");
 }
 
 /** Match exact source first, consuming repeated occurrences in order. A run comment is
@@ -300,26 +294,6 @@ function matchCells(prev: Cell[], cells: Cell[], comments: (string | null)[], re
     if (j !== undefined) bind(i, j);
   });
 
-  // Renumbering a figure after deleting a section can recreate its
-  // predecessor's caption. Discount that exact hit only if the old slot
-  // is vacant between unchanged neighbors and restoring it leaves a
-  // single contiguous deletion. Pure permutations have no vacant slot.
-  const removed = prev.length - cells.length;
-  if (removed > 0 && source.size === cells.length) {
-    const i = cells.findIndex((_, k) => k > 0 && source.get(k)! < source.get(k - 1)!);
-    if (i >= 0) {
-      const start = cells.findIndex((_, k) => source.get(k) !== k);
-      const j = source.get(i)!, slot = source.get(i - 1)! + 1;
-      const right = i + 1 === cells.length ? prev.length : source.get(i + 1)!;
-      if (start <= j && j < start + removed && right === slot + 1 && !used.has(slot) &&
-          keys.indexOf(keys[j]) === keys.lastIndexOf(keys[j]) && renumbered(prev[slot], cells[i]) &&
-          cells.every((_, k) => (k === i ? slot : source.get(k)) === (k < start ? k : k + removed))) {
-        used.delete(j);
-        source.delete(i);
-      }
-    }
-  }
-
   const exact = new Map(source);
   // Conflicting run comments cannot override stable occurrence order, nor can a
   // comment from a different cell silently clear the run of an unchanged cell.
@@ -333,16 +307,38 @@ function matchCells(prev: Cell[], cells: Cell[], comments: (string | null)[], re
   // Only unchanged neighbors or the notebook boundaries can frame a replacement.
   // Never let one changed cell provide evidence for the next one.
   cells.forEach((cell, i) => {
-    if (exact.has(i)) return;
     const left = i === 0 ? -1 : exact.get(i - 1);
     const right = i + 1 === cells.length ? prev.length : exact.get(i + 1);
     if (left === undefined || right !== left + 2) return;
     const j = left + 1;
-    if (!used.has(j) && cell.type === prev[j].type) bind(i, j);
+    if (used.has(j) || cell.type !== prev[j].type) return;
+    // An exact move and an edit of the vacant slot can produce identical
+    // text. Neither caption wording nor attachment names resolve ownership.
+    if (exact.has(i)) {
+      // A matching read-only run comment already identifies its source.
+      if (refs[i] === null && keys[j] !== wanted[i]) refuseCollision();
+      return; // Identical duplicates retain stable occurrence order.
+    }
+    bind(i, j);
   });
   // A simultaneous disappearance and addition could be a moved, edited cell.
   // Never infer ownership from an attachment name or the new cell's index.
   if (source.size < cells.length && used.size < prev.length) refuse();
+  // At either edge of a deleted run, an exact match could instead be
+  // a deleted neighbor edited to the same caption. If that neighbor
+  // also owns the referenced files, text alone cannot select the bytes.
+  for (const [i, j] of exact) {
+    if (used.has(j - 1) && used.has(j + 1)) continue;
+    const links = attachmentRefs(cells[i]);
+    if (!links.length) continue;
+    for (const step of [-1, 1]) {
+      for (let k = j + step; k >= 0 && k < prev.length && !used.has(k); k += step) {
+        const files = prev[k].attachments;
+        if (prev[k].type !== cells[i].type || !files || Object.keys(files).length < links.length) continue;
+        if (links.every(link => Object.hasOwn(files, link))) refuseCollision();
+      }
+    }
+  }
   return source;
 }
 
