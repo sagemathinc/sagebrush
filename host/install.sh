@@ -9,7 +9,8 @@
 #   3. downloads this platform's executable and refuses it unless its sha256 and size are the ones the manifest's own
 #      entry for this platform names;
 #   4. runs `sagebrush-host install --update-url B` (it copies itself into ~/.sagebrush-host, writes the systemd --user
-#      unit or the LaunchAgent and starts it; later versions download by themselves, each checked by the host);
+#      unit or the LaunchAgent and starts it; later versions download by themselves, each checked by the host); a
+#      relative --dir or --work is from the folder this was run in (SB_CALLER_CWD), not this script's temporary one;
 #   5. prints the host's pairing link, for the browser you want to pair (the pairing is in the link's #fragment).
 # Signatures are checked with OpenSSL 3. Where no OpenSSL here can check Ed25519, it says so and relies on HTTPS for
 # this first download, unless SB_REQUIRE_SIGNATURE=1, which refuses instead. Downloads are HTTPS only, redirects too
@@ -116,8 +117,10 @@ host() {
     case $a in --dir=*) dir=${a#--dir=} ;; --name=*) name=${a#--name=} ;; --no-start) start= ;; esac
     prev=$a
   done
+  # (a relative folder is from where this was run, not this script's temporary folder)
+  case $dir in /*) ;; *) dir=$here/$dir ;; esac
   log=$dir/logs/host.log; skip=$(($(cat "$log" 2>/dev/null | wc -l) + 1)); t0=$(date +%s)
-  "./$E" install --update-url "$B" "$@" </dev/null
+  SB_CALLER_CWD=$here "./$E" install --update-url "$B" "$@" </dev/null
   [ -n "$start" ] || return 0
   if [ "$os" = Darwin ]; then link tail -n "+$skip" "$log"; else link journalctl --user -u "$name" --since "@$t0" -o cat; fi
 }
@@ -131,6 +134,7 @@ main() {
     *) die "the release URL must be https: $B" ;;
   esac
   command -v curl >/dev/null 2>&1 || die "curl isn't installed here"
+  here=$(pwd)
   tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT; cd "$tmp"
   host "$@"
 }

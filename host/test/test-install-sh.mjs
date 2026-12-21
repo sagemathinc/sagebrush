@@ -20,7 +20,7 @@ const script = join(home, "install.sh"), bare = join(home, "bare.sh");
 writeFileSync(script, installScript({ active: K.raw, recovery: R.raw }, src));
 writeFileSync(bare, src);
 const arch = { x64: "x64", arm64: "arm64" }[process.arch], plat = `${process.platform}-${arch}`, E = `sagebrush-host-${plat}`;
-const stub = Buffer.from(`#!/bin/sh\necho "$@" > "$HOME/install-args"\n`);
+const stub = Buffer.from(`#!/bin/sh\necho "$@" > "$HOME/install-args"\nprintf '%s' "$SB_CALLER_CWD" > "$HOME/install-cwd"\n`);
 const sha = (b) => createHash("sha256").update(b).digest("hex");
 const iso = (ms) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, "Z");
 const release = {}, redirects = {};
@@ -38,9 +38,9 @@ const srv = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch(req) {
 } });
 const B = `http://127.0.0.1:${srv.port}`;
 // (async: the release folder is served by this same process)
-const run = async (args = [], env = {}, file = script) => {
+const run = async (args = [], env = {}, file = script, cwd = undefined) => {
   rmSync(join(home, "install-args"), { force: true });
-  const p = Bun.spawn(["sh", file, ...args], { env: { HOME: home, PATH: process.env.PATH, ...env }, stdout: "pipe", stderr: "pipe" });
+  const p = Bun.spawn(["sh", file, ...args], { cwd, env: { HOME: home, PATH: process.env.PATH, ...env }, stdout: "pipe", stderr: "pipe" });
   const [out, err, code] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text(), p.exited]);
   return { code, out: out + err, args: existsSync(join(home, "install-args")) ? readFileSync(join(home, "install-args"), "utf8").trim() : null };
 };
@@ -113,5 +113,10 @@ r = await run([B, "--no-start"], { PATH: bin });
 ok(r.code === 0 && /relying on HTTPS/.test(r.out) && r.args?.startsWith("install"), "no OpenSSL: it says it relies on HTTPS for this first download, and goes on", r.out);
 r = await run([B, "--no-start"], { PATH: bin, SB_REQUIRE_SIGNATURE: "1" });
 ok(r.code !== 0 && /SB_REQUIRE_SIGNATURE/.test(r.out) && r.args === null, "unless SB_REQUIRE_SIGNATURE=1: then it refuses");
+// (a relative --dir or --work is from the folder install.sh was run in, not its temporary one: it says which)
+publish();
+const callerDir = join(home, "caller"); mkdirSync(callerDir, { recursive: true });
+r = await run([B, "--no-start", "--dir", "rel/host", "--work", "./project"], {}, script, callerDir);
+ok(r.code === 0 && readFileSync(join(home, "install-cwd"), "utf8") === callerDir, "install runs with SB_CALLER_CWD, the folder install.sh was run in, for a relative --dir or --work", { out: r.out, cwd: existsSync(join(home, "install-cwd")) ? readFileSync(join(home, "install-cwd"), "utf8") : null });
 srv.stop(true);
 done();

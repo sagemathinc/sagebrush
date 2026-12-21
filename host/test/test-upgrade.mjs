@@ -5,14 +5,15 @@
 //   bun host/test/test-upgrade.mjs
 // ci: checks.1 order=66 runner=bun
 import { generateKeyPairSync, createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, readlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, readlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { startAdmin } from "../src/release/admin.ts";
 import { PRODUCTION, PROTOTYPE_KEY, builtInChannel, builtInKeys } from "../src/release/key.ts";
 import {
   Drain, FORMAT, KEYS_FORMAT, MAX_ATTEMPTS, acceptStatement, acceptedKeys, savedStatement, verifyKeyStatement, RESTART_CODE, Updater, compareVersions, downloadVerified, exeOf, installedVersions, isInstalled, layout,
-  linkVersion, markHealthy, platformKey, readNote, readPending, signManifest, startupCheck, switchTo, verifyManifest, writePending,
+  linkVersion, markHealthy, platformKey, readFailed, readNote, readPending, signManifest, startupCheck, switchTo, verifyManifest, writePending,
 } from "../src/release/upgrade.ts";
+import { upgradeCli } from "../src/release/service.ts";
 import { check, tempHome, until } from "./kit.mjs";
 
 const { ok, done } = check("upgrade");
@@ -308,5 +309,134 @@ adm = startAdmin({ dir: A, version: "0.1.2", chats, updater: null, service: true
 a = await call(adm, "upgrade", {});
 ok(a.json.ok === false && /no new version/.test(a.json.error), "nothing downloaded: nothing to upgrade to", a.json);
 adm.stop();
+
+// ---- review round 1: what an upgrade under way, a failed release, and a second host may not break
+{
+  // (a release folder whose manifest the test changes)
+  const rel = {};
+  let blocked = new Set();
+  const srv2 = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch(req) {
+    const n = new URL(req.url).pathname.slice(1);
+    if (blocked.has(n)) return new Response("busy", { status: 503 });
+    return n in rel ? new Response(rel[n]) : new Response("no", { status: 404 });
+  } });
+  const B2 = `http://127.0.0.1:${srv2.port}`, P = `sagebrush-host-${platformKey()}`;
+  const publishV = (v, body = `#!/bin/sh\necho ${v}\n`) => { const b = Buffer.from(body), m = manifest(v, { [platformKey()]: entry(P, b) }); Object.assign(rel, { "manifest.json": m, "manifest.sig": signed(m), [P]: b }); };
+  const host = (name) => { const d = join(tempHome(`sb${name}-`), "h"); mkdirSync(join(d, "versions", "0.1.1"), { recursive: true }); writeFileSync(exeOf(d, "0.1.1"), "#!/bin/sh\n", { mode: 0o755 }); switchTo(d, "0.1.1"); return d; };
+  const upd = (d, extra = {}) => new Updater({ dir: d, version: "0.1.1", url: () => B2, keys: { active: K.raw, recovery: R.raw }, channel: "dev", ...extra });
+  const busyChats = () => ({ n: 1, paused: null, busy() { return this.n; }, interruptAll() { this.n = 0; } });
+
+  // (6) a newer download while an upgrade waits for a turn: the accepted target isn't pruned
+  let H = host("hold"), u2 = upd(H), ex = [];
+  publishV("0.1.2"); await u2.check();
+  let ch = busyChats();
+  let ad = startAdmin({ dir: H, version: "0.1.1", chats: ch, updater: u2, service: true, exit: (c) => ex.push(c) });
+  let res = ad.upgrade({ when: "idle" });
+  publishV("0.1.3"); await u2.check();
+  ok(res.ok && res.to === "0.1.2" && u2.ready === "0.1.3" && existsSync(exeOf(H, "0.1.2")), "an upgrade waiting for a turn: a newer download meanwhile doesn't prune its target", { res, ready: u2.ready });
+  ch.n = 0;
+  await until(() => ex.length > 0, 5000);
+  ok(ex[0] === RESTART_CODE && linkVersion(layout(H).current) === "0.1.2", "…and once the turn ends, the host restarts into the version it accepted", ex);
+  ad.stop();
+
+  // (10) a rollback asked for while an upgrade drains (or the other way round): refused, never turned into the other
+  H = host("conf"); u2 = upd(H); publishV("0.1.2"); await u2.check();
+  mkdirSync(join(H, "versions", "0.1.0"), { recursive: true }); writeFileSync(exeOf(H, "0.1.0"), "#!/bin/sh\n", { mode: 0o755 });
+  switchTo(H, "0.1.0"); switchTo(H, "0.1.1");
+  ch = busyChats(); ex = [];
+  ad = startAdmin({ dir: H, version: "0.1.1", chats: ch, updater: u2, service: true, exit: (c) => ex.push(c) });
+  ok(ad.upgrade({ when: "idle" }).to === "0.1.2", "(an upgrade to 0.1.2 waits for a turn)");
+  res = ad.upgrade({ when: "now", rollback: true });
+  ok(!res.ok && /upgrade to 0\.1\.2 is under way/.test(res.error) && ad.upgrading?.to === "0.1.2" && ad.upgrading?.when === "idle" && ch.n === 1, "rollback --now during an upgrade: refused, and the upgrade isn't escalated", res);
+  ad.upgrade({ cancel: true });
+  ok(ad.upgrading === null && ch.paused === null && linkVersion(layout(H).current) === "0.1.1", "(cancelled: nothing switched)");
+  ad.stop();
+
+  // (8) the pending record can't be written: nothing is switched, messages are taken again, no exit
+  if (process.getuid?.() !== 0) {
+    H = host("pend"); u2 = upd(H); publishV("0.1.2"); await u2.check();
+    ch = { n: 0, paused: null, busy() { return 0; }, interruptAll() {} }; ex = [];
+    const logs = [];
+    ad = startAdmin({ dir: H, version: "0.1.1", chats: ch, updater: u2, service: true, exit: (c) => ex.push(c), log: (l) => logs.push(l) });
+    chmodSync(H, 0o500); // (the folder's own entries can't be made; bin/ inside it can still be written)
+    res = ad.upgrade({ when: "now" });
+    await until(() => logs.some((l) => /couldn't record/.test(l)), 5000);
+    chmodSync(H, 0o700);
+    ok(res.ok && ex.length === 0 && linkVersion(layout(H).current) === "0.1.1" && !readPending(H) && ch.paused === null && ad.upgrading === null, "the pending upgrade can't be recorded: nothing switched, no exit, messages taken again", logs);
+    ad.stop();
+  }
+
+  // (7) every version rolled back here is remembered, not only the last
+  H = host("fail");
+  for (const v of ["0.1.2", "0.1.3"]) {
+    mkdirSync(join(H, "versions", v), { recursive: true }); writeFileSync(exeOf(H, v), "#!/bin/sh\n", { mode: 0o755 });
+    switchTo(H, v); writePending(H, { from: "0.1.1", to: v, attempts: MAX_ATTEMPTS, at: Date.now() });
+    ok(startupCheck(H, v).action === "rolled-back", `(${v} didn't come up healthy: rolled back)`);
+  }
+  ok(JSON.stringify(readFailed(H)) === '["0.1.2","0.1.3"]', "both failed versions are remembered", readFailed(H));
+  publishV("0.1.2");
+  const st2 = await upd(H, { failed: () => readFailed(H) }).check();
+  ok(!st2.ready && /rolled back here/.test(st2.status), "an earlier failed version (0.1.2, after 0.1.3 failed too) isn't offered again", st2);
+  ok(upd(H, { failed: () => readFailed(H) }).ready === undefined, "…nor found ready on disk", readFailed(H));
+
+  // (13) a release reusing bin/previous's version number with other bytes, its download failing: previous is kept
+  H = host("prev");
+  mkdirSync(join(H, "versions", "0.1.2"), { recursive: true }); writeFileSync(exeOf(H, "0.1.2"), "#!/bin/sh\necho original\n", { mode: 0o755 });
+  switchTo(H, "0.1.2"); switchTo(H, "0.1.1"); // (rolled back by the person: previous is 0.1.2)
+  publishV("0.1.2", "#!/bin/sh\necho other bytes\n");
+  blocked = new Set([P]);
+  const st3 = await upd(H).check();
+  blocked = new Set();
+  ok(existsSync(exeOf(H, "0.1.2")) && readFileSync(exeOf(H, "0.1.2"), "utf8") === "#!/bin/sh\necho original\n" && !st3.ready && /not replaced/.test(st3.status), "bin/previous's executable isn't replaced by other bytes under its number (nor deleted when the download fails), and isn't offered", st3);
+
+  // (12) a second host on the same folder leaves the first's admin file alone; a host removes only its own
+  const S = host("two");
+  const sleeper = Bun.spawn(["sleep", "30"]);
+  mkdirSync(join(S, "state"), { recursive: true, mode: 0o700 });
+  const theirs = JSON.stringify({ port: 1, token: "theirs", pid: sleeper.pid }) + "\n";
+  writeFileSync(layout(S).admin, theirs, { mode: 0o600 });
+  const logs2 = [];
+  ad = startAdmin({ dir: S, version: "0.1.1", chats: busyChats(), updater: null, service: true, exit: () => {}, log: (l) => logs2.push(l) });
+  ok(readFileSync(layout(S).admin, "utf8") === theirs && !ad.reachable && logs2.some((l) => /another host/.test(l)), "a second host on a folder whose host is alive doesn't take over its admin file, and says so", logs2);
+  ad.stop();
+  ok(existsSync(layout(S).admin) && readFileSync(layout(S).admin, "utf8") === theirs, "…and stopping it leaves the other's file");
+  sleeper.kill();
+  await sleeper.exited;
+  ad = startAdmin({ dir: S, version: "0.1.1", chats: busyChats(), updater: null, service: true, exit: () => {} });
+  ok(ad.reachable, "a dead host's admin file is taken over");
+  writeFileSync(layout(S).admin, JSON.stringify({ port: 1, token: "newer", pid: process.pid }) + "\n", { mode: 0o600 });
+  ad.stop();
+  ok(existsSync(layout(S).admin), "a host stopping removes the admin file only if it's still its own");
+
+  // (17) `upgrade` waiting for the restart, then the upgrade cancelled: it says so promptly, and fails
+  H = host("cancel"); u2 = upd(H); publishV("0.1.2"); await u2.check();
+  ch = busyChats();
+  ad = startAdmin({ dir: H, version: "0.1.1", chats: ch, updater: u2, service: true, exit: () => {} });
+  const said = [], log0 = console.log;
+  console.log = (...x) => said.push(x.join(" "));
+  const t0 = Date.now();
+  const waiting = upgradeCli(["--dir", H, "--wait", "30"]);
+  setTimeout(() => ad.upgrade({ cancel: true }), 1500);
+  await waiting;
+  console.log = log0;
+  const code = process.exitCode;
+  process.exitCode = 0;
+  ok(Date.now() - t0 < 10_000 && code === 1 && said.some((l) => /didn't go ahead/.test(l)), "the upgrade cancelled while `upgrade` waits: it says so within seconds and exits 1, not at its timeout", { ms: Date.now() - t0, code, said });
+  ad.stop();
+
+  // (backlog) `upgrade --check` that fails exits non-zero
+  H = host("chk");
+  blocked = new Set(["manifest.json"]);
+  ad = startAdmin({ dir: H, version: "0.1.1", chats: busyChats(), updater: upd(H), service: true, exit: () => {} });
+  console.log = () => {};
+  await upgradeCli(["--dir", H, "--check"]);
+  console.log = log0;
+  const code2 = process.exitCode;
+  process.exitCode = 0;
+  ok(code2 === 1, "upgrade --check whose check fails (HTTP 503) exits 1", code2);
+  ad.stop();
+  blocked = new Set();
+  srv2.stop(true);
+}
 
 done();

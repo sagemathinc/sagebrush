@@ -2,7 +2,8 @@
 // and escaping, the service marker, restarts, a private umask, never a secret), and the command line's options.
 //   bun host/test/test-service.mjs
 // ci: checks.1 order=67 runner=bun
-import { DEFAULT_NAME, PASS_ENV, launchdLabel, launchdPlist, plistPath, systemdQuote, systemdUnit, takeOpts, unitPath } from "../src/release/service.ts";
+import { DEFAULT_NAME, PASS_ENV, expand, launchdLabel, launchdPlist, plistPath, serviceOwner, systemdQuote, systemdUnit, takeOpts, unitPath } from "../src/release/service.ts";
+import { join } from "node:path";
 import { check } from "./kit.mjs";
 
 const { ok, done } = check("service");
@@ -32,4 +33,31 @@ const t = takeOpts(["--dir", "/d", "--origin=https://a", "--origin", "https://b"
 ok(t.got["--dir"] === "/d" && JSON.stringify(t.multi["--origin"]) === '["https://a","https://b"]' && t.got["--no-start"] === true && JSON.stringify(t.rest) === '["extra"]', "options: values (either form), repeated ones, flags, and the rest", t);
 threw = false; try { takeOpts(["--dir"], ["--dir"], []); } catch { threw = true; }
 ok(threw, "an option missing its value: refused");
+// (the executable's own path isn't expanded by systemd: a $ in it stays one; in an argument it's $$)
+const dollar = systemdUnit({ ...spec, exec: "/home/u/a$b/bin/current", args: ["--dir", "/home/u/a$b"] });
+ok(/^ExecStart="\/home\/u\/a\$b\/bin\/current" "--dir" "\/home\/u\/a\$\$b"$/m.test(dollar) || /^ExecStart="\/home\/u\/a\$b\/bin\/current" --dir "\/home\/u\/a\$\$b"$/m.test(dollar), "a $ in the executable's path stays a single $ (systemd doesn't expand it there); in an argument it's $$", dollar.split("\n").find((l) => l.startsWith("ExecStart")));
+if (Bun.which("systemd-analyze")) {
+  const { mkdtempSync, mkdirSync, writeFileSync } = await import("node:fs");
+  const t = mkdtempSync("/tmp/sbsvc-"), d = join(t, "a$b");
+  mkdirSync(join(d, "bin"), { recursive: true });
+  writeFileSync(join(d, "bin", "current"), "#!/bin/sh\n", { mode: 0o755 });
+  writeFileSync(join(t, "h.service"), systemdUnit({ ...spec, exec: join(d, "bin", "current"), args: ["--dir", d], dir: d }));
+  const v = Bun.spawnSync(["systemd-analyze", "verify", join(t, "h.service")], { stdout: "pipe", stderr: "pipe" });
+  const said = v.stdout.toString() + v.stderr.toString();
+  ok(!/not executable|No such file/.test(said), "systemd-analyze verify finds the executable in a folder with a $ in its name", said);
+  (await import("node:fs")).rmSync(t, { recursive: true, force: true });
+}
+// (each unit and plist names the host folder it's for; one without the mark isn't this installer's)
+for (const d of ["/home/u/.sagebrush-host", "/home/u/a b--c%d/h", "/home/ü/x"]) {
+  ok(serviceOwner(systemdUnit({ ...spec, dir: d })) === d && serviceOwner(launchdPlist({ ...spec, dir: d })) === d, `the unit and the plist name their host folder (${d})`);
+}
+ok(!launchdPlist({ ...spec, dir: "/a--b" }).includes("<!-- sagebrush-host dir=/a--b"), "the plist's mark has no -- in its comment");
+ok(serviceOwner("[Unit]\nDescription=someone else's\n[Service]\nExecStart=/usr/bin/true\n") === null, "a unit without the mark: not this installer's");
+// (a relative path is from where the person ran the command: install.sh says where, SB_CALLER_CWD)
+const was = process.env.SB_CALLER_CWD;
+process.env.SB_CALLER_CWD = "/home/u/projects";
+ok(expand("work/x") === "/home/u/projects/work/x" && expand("/abs") === "/abs", "a relative path is from the caller's folder (SB_CALLER_CWD), an absolute one as it is", expand("work/x"));
+process.env.SB_CALLER_CWD = "relative/nope";
+ok(expand("w") === join(process.cwd(), "w"), "SB_CALLER_CWD that isn't absolute is ignored");
+if (was === undefined) delete process.env.SB_CALLER_CWD; else process.env.SB_CALLER_CWD = was;
 done();

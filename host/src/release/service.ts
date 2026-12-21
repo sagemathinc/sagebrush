@@ -18,7 +18,8 @@
 import { createHash } from "node:crypto";
 import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join, resolve } from "node:path";
+import { isAbsolute, join, resolve } from "node:path";
+import { readState, writeState, type StateFormat } from "../state-file.ts";
 import { SERVICE_ENV } from "./admin.ts";
 import { compareVersions, exeOf, isInstalled, layout, linkVersion, switchTo } from "./upgrade.ts";
 import { VERSION } from "./version.ts";
@@ -32,11 +33,12 @@ export const launchdLabel = (name: string) => (name === DEFAULT_NAME ? "space.sa
 export const defaultDir = () => process.env.SB_HOST_DIR || join(homedir(), ".sagebrush-host");
 export const relayTokenFile = (dir: string) => join(dir, "state", "relay-token");
 
-// ---- systemd: a word of ExecStart= in double quotes when it needs them (\ and " escaped), % as %% (specifiers) and $
-//      as $$ (variables) always; a line break can't be in one
-export function systemdQuote(s: string): string {
+// ---- systemd: a word of ExecStart= in double quotes when it needs them (\ and " escaped), % as %% (specifiers) always,
+//      and $ as $$ (variables) in an argument; the executable's own path isn't expanded, so its $ stays as it is (a $$
+//      there would name another file). A line break can't be in one.
+export function systemdQuote(s: string, executable = false): string {
   if (/[\n\r\0]/.test(s)) throw new Error(`a line break in ${JSON.stringify(s)}`);
-  const t = s.replace(/%/g, "%%").replace(/\$/g, "$$$$");
+  const t = executable ? s.replace(/%/g, "%%") : s.replace(/%/g, "%%").replace(/\$/g, "$$$$");
   return /^[A-Za-z0-9_\/.:,=@+-]+$/.test(t) ? t : `"${t.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
 }
 const envLine = (k: string, v: string) => {
@@ -44,18 +46,27 @@ const envLine = (k: string, v: string) => {
   return `Environment="${`${k}=${v}`.replace(/%/g, "%%").replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
 };
 export type ServiceSpec = { exec: string; args: string[]; env: Record<string, string>; dir: string; name: string; log?: string };
+// (each unit and plist this installer writes names the host folder it's for, in a comment: a service it didn't write,
+//  or another host's, is never overwritten or removed)
+const markOf = (dir: string) => `sagebrush-host dir=${encodeURIComponent(dir).replace(/-/g, "%2D")}`;
+/** The host folder a unit or plist was written for, or null: not one this installer wrote. */
+export function serviceOwner(text: string): string | null {
+  const m = /(?:^# |<!-- )sagebrush-host dir=([A-Za-z0-9%._~!*'()]+)(?: -->)?$/m.exec(text);
+  try { return m ? decodeURIComponent(m[1]) : null; } catch { return null; }
+}
 /** The systemd user unit: the host at <dir>/bin/current, restarted whenever it ends (an upgrade's exit too), with no
  *  limit on restarts (a version that won't start is rolled back by its own third start). */
 export function systemdUnit(s: ServiceSpec): string {
   const env = { ...s.env, [SERVICE_ENV]: "1" };
   return [
+    `# ${markOf(s.dir)}`,
     "[Unit]",
     `Description=Sagebrush agent host on ${s.dir.replace(/%/g, "%%")}`,
     "StartLimitIntervalSec=0",
     "",
     "[Service]",
     "Type=simple",
-    `ExecStart=${[s.exec, ...s.args].map(systemdQuote).join(" ")}`,
+    `ExecStart=${[systemdQuote(s.exec, true), ...s.args.map((a) => systemdQuote(a))].join(" ")}`,
     "Restart=always",
     "RestartSec=2",
     "UMask=0077",
@@ -74,6 +85,7 @@ export function launchdPlist(s: ServiceSpec): string {
   return [
     `<?xml version="1.0" encoding="UTF-8"?>`,
     `<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">`,
+    `<!-- ${markOf(s.dir)} -->`,
     `<plist version="1.0">`,
     `<dict>`,
     `  <key>Label</key>${str(launchdLabel(s.name))}`,
@@ -113,10 +125,31 @@ export function takeOpts(argv: string[], withValue: string[], flags: string[]) {
   }
   return { got, multi, rest };
 }
-const expand = (p: string) => resolve(p.replace(/^~(?=$|\/)/, homedir()));
+/** A path the person gave, absolute: ~ is their home, and a relative one is from the folder they ran the command in
+ *  (SB_CALLER_CWD, which install.sh sets: it runs this from a temporary folder of its own). */
+export const expand = (p: string) => {
+  const base = process.env.SB_CALLER_CWD && isAbsolute(process.env.SB_CALLER_CWD) ? process.env.SB_CALLER_CWD : process.cwd();
+  return resolve(base, p.replace(/^~(?=$|\/)/, homedir()));
+};
 const run = (cmd: string[]) => { const r = Bun.spawnSync(cmd, { stdout: "pipe", stderr: "pipe" }); return { ok: r.exitCode === 0, out: (r.stdout.toString() + r.stderr.toString()).trim() }; };
-export const readConfig = (dir: string): Record<string, any> => { try { return JSON.parse(readFileSync(join(dir, "config.json"), "utf8")); } catch { return {}; } };
-const writeConfig = (dir: string, c: unknown) => { const f = join(dir, "config.json"), tmp = `${f}.tmp`; writeFileSync(tmp, JSON.stringify(c, null, 2) + "\n", { mode: 0o600 }); renameSync(tmp, f); };
+// (config.json is a host state file (state-file.ts): one that isn't, or one a newer host wrote, is refused and left as
+//  it is, never overwritten)
+export type HostConfig = { update_url?: string; service?: { name: string; args: string[]; installed: string; version: string } };
+const isMap = (x: unknown): x is Record<string, unknown> => !!x && typeof x === "object" && !Array.isArray(x);
+export const CONFIG: StateFormat<HostConfig> = {
+  name: "host config", version: 1, initial: () => ({}),
+  migrations: { 0: (d) => { if (!isMap(d)) throw new Error("not an object"); return d; } },
+  check: (d) => {
+    if (!isMap(d)) throw new Error("not an object");
+    if (d.update_url !== undefined && typeof d.update_url !== "string") throw new Error("update_url isn't a string");
+    if (d.service !== undefined && (!isMap(d.service) || typeof d.service.name !== "string" || !Array.isArray(d.service.args))) throw new Error("service isn't one");
+    return d as HostConfig;
+  },
+};
+export const configFile = (dir: string) => join(dir, "config.json");
+/** The host's config.json; throws (a StateFileError) if it isn't one this host can read. */
+export const readConfig = (dir: string): HostConfig => readState(configFile(dir), CONFIG);
+const writeConfig = (dir: string, c: HostConfig) => writeState(configFile(dir), CONFIG, c);
 /** Is this the compiled sagebrush-host (a file that can be copied), not bun running the sources? */
 export const compiled = () => Bun.main.startsWith("/$bunfs/") || /^[A-Za-z]:\\~BUN\\/.test(Bun.main);
 const sha256Of = (f: string) => createHash("sha256").update(readFileSync(f)).digest("hex");
@@ -143,14 +176,21 @@ export async function install(argv: string[]) {
   if (!NAME_RE.test(name)) throw new Error(`a service name of letters, digits, _ . @ - (not ${name})`);
   const url = got["--update-url"] ? String(got["--update-url"]).replace(/\/+$/, "") : undefined;
   if (url && !/^https:\/\/[^\s]+$/.test(url) && !/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?(\/|$)/.test(url)) throw new Error(`the update URL must be https (or http on this computer): ${url}`);
+  // (everything checked before anything changes: the config readable, and the unit or plist, if there, this host's own)
+  const cfg = readConfig(dir);
+  const f = process.platform === "linux" ? unitPath(name) : plistPath(name);
+  if (existsSync(f)) {
+    const owner = serviceOwner(readFileSync(f, "utf8"));
+    if (owner !== dir) throw new Error(owner ? `the service ${name} is the host in ${owner}, not ${dir}: choose another --name, or uninstall that one first (sagebrush-host uninstall --dir ${owner})` : `${f} wasn't written by sagebrush-host: left as it is (choose another --name)`);
+  }
   placeSelf(dir);
   switchTo(dir, VERSION);
   const L = layout(dir);
-  const cfg = readConfig(dir);
   if (url) cfg.update_url = url;
-  // (the host's options under the service: its folder, and what was given here)
+  // (the host's options under the service: its folder, and what was given here; a folder given as a path made absolute
+  //  from where this was run, as the person meant it)
   const args = ["--dir", dir];
-  for (const k of HOST_VALUE_OPTS) for (const v of multi[k] ?? []) args.push(k === "--name-host" ? "--name" : k, v);
+  for (const k of HOST_VALUE_OPTS) for (const v of multi[k] ?? []) args.push(k === "--name-host" ? "--name" : k, k === "--work" ? expand(v) : v);
   const env: Record<string, string> = {};
   for (const k of PASS_ENV) if (process.env[k]) env[k] = process.env[k]!;
   if (process.env.SB_RELAY_TOKEN) {
@@ -167,7 +207,6 @@ export async function install(argv: string[]) {
   console.log(`Installed sagebrush-host ${VERSION} in ${dir}: ${L.current} -> versions/${VERSION}/sagebrush-host`);
   console.log(cfg.update_url ? `New versions download from ${cfg.update_url} (checked hourly; each signature checked against the key built in); \`sagebrush-host upgrade\` installs one.` : "No update URL: nothing downloads by itself (install again with --update-url URL).");
   if (process.platform === "linux") {
-    const f = unitPath(name);
     mkdirSync(join(f, ".."), { recursive: true });
     writeFileSync(f, systemdUnit(spec));
     console.log(`Wrote ${f}`);
@@ -177,7 +216,7 @@ export async function install(argv: string[]) {
     console.log(`${start ? "Started. " : ""}Its pairing link and log: journalctl --user -u ${name} -f`);
     console.log(`To keep it running while you're logged out (and start at boot): loginctl enable-linger ${process.env.USER ?? "$USER"}`);
   } else {
-    const f = plistPath(name), label = launchdLabel(name), uid = process.getuid?.() ?? 0;
+    const label = launchdLabel(name), uid = process.getuid?.() ?? 0;
     mkdirSync(join(f, ".."), { recursive: true }); mkdirSync(join(dir, "logs"), { recursive: true, mode: 0o700 });
     writeFileSync(f, launchdPlist(spec));
     console.log(`Wrote ${f}`);
@@ -209,25 +248,37 @@ export async function adopt(argv: string[]) {
   console.log(`sagebrush-host ${VERSION} is now current in ${dir}${was ? ` (it was ${was}, now bin/previous)` : ""}`);
 }
 
+/** sagebrush-host uninstall [--dir D] [--name N] [--force]: the service of the host in D stopped and removed. Only a
+ *  unit or plist written for D is touched; if the service won't stop, nothing is removed (--force removes it anyway). */
 export async function uninstall(argv: string[]) {
-  const { got, rest } = takeOpts(argv, ["--dir", "--name"], []);
+  const { got, rest } = takeOpts(argv, ["--dir", "--name"], ["--force"]);
   if (rest.length) throw new Error(`uninstall doesn't know ${rest.join(" ")}`);
+  if (process.platform !== "linux" && process.platform !== "darwin") throw new Error("uninstall is for Linux and macOS");
   const dir = expand(String(got["--dir"] ?? defaultDir()));
   const cfg = readConfig(dir);
-  const name = String(got["--name"] ?? cfg.service?.name ?? DEFAULT_NAME);
+  if (!cfg.service) throw new Error(`no host service is installed from ${dir} (its config.json names none): nothing removed`);
+  const name = String(got["--name"] ?? cfg.service.name ?? DEFAULT_NAME);
   if (!NAME_RE.test(name)) throw new Error(`not a service name: ${name}`);
-  if (process.platform === "linux") {
-    const f = unitPath(name);
-    const r = run(["systemctl", "--user", "disable", "--now", `${name}.service`]);
-    if (!r.ok) console.log(`systemctl --user disable --now ${name}: ${r.out}`);
-    if (existsSync(f)) { rmSync(f); console.log(`Removed ${f}`); } else console.log(`No ${f}`);
-    run(["systemctl", "--user", "daemon-reload"]);
-  } else if (process.platform === "darwin") {
-    const f = plistPath(name);
-    run(["launchctl", "bootout", `gui/${process.getuid?.() ?? 0}/${launchdLabel(name)}`]);
-    if (existsSync(f)) { rmSync(f); console.log(`Removed ${f}`); } else console.log(`No ${f}`);
-  } else throw new Error("uninstall is for Linux and macOS");
-  if (cfg.service) { delete cfg.service; writeConfig(dir, cfg); }
+  const f = process.platform === "linux" ? unitPath(name) : plistPath(name);
+  if (existsSync(f)) {
+    const owner = serviceOwner(readFileSync(f, "utf8"));
+    if (owner !== dir) throw new Error(owner ? `the service ${name} is the host in ${owner}, not ${dir}: left as it is` : `${f} wasn't written by sagebrush-host: left as it is`);
+    // (stopped first: one that won't stop is left installed, so it can still be managed)
+    const r = process.platform === "linux"
+      ? run(["systemctl", "--user", "disable", "--now", `${name}.service`])
+      : run(["launchctl", "bootout", `gui/${process.getuid?.() ?? 0}/${launchdLabel(name)}`]);
+    const notLoaded = process.platform === "darwin" && /No such process|Could not find|not find service|Boot-out failed: (3|36|113)\b/i.test(r.out);
+    if (!r.ok && !notLoaded && !got["--force"]) {
+      process.exitCode = 1;
+      console.error(`The service ${name} didn't stop (${r.out || "no reason given"}): nothing removed. Stop it yourself (${process.platform === "linux" ? `systemctl --user disable --now ${name}` : `launchctl bootout gui/$(id -u)/${launchdLabel(name)}`}), then run uninstall again, or run it with --force.`);
+      return;
+    }
+    rmSync(f);
+    console.log(`Removed ${f}`);
+    if (process.platform === "linux") run(["systemctl", "--user", "daemon-reload"]);
+  } else console.log(`No ${f}`);
+  delete cfg.service;
+  writeConfig(dir, cfg);
   console.log(`The host's folder ${dir} is still there (its conversations, versions/ and bin/).`);
 }
 
@@ -250,6 +301,14 @@ export async function upgradeCli(argv: string[], rollback = false) {
   const dir = expand(String(got["--dir"] ?? defaultDir()));
   const s0 = await adminCall(dir, "status");
   if (!s0) {
+    // (no host running: --status says so, read only; --check and --cancel need one; a plain rollback switches the links)
+    if (got["--status"]) {
+      const L = layout(dir);
+      console.log(isInstalled(dir) ? `No sagebrush-host is running on ${dir}. bin/current is ${linkVersion(L.current)}${linkVersion(L.previous) ? `, bin/previous ${linkVersion(L.previous)}` : ""}.` : `No sagebrush-host is installed or running on ${dir}.`);
+      process.exitCode = 1;
+      return;
+    }
+    if (got["--check"] || got["--cancel"]) throw new Error(`no sagebrush-host is running on ${dir}`);
     if (rollback && isInstalled(dir)) {
       // (no host running: the links switched, for its next start)
       const prev = linkVersion(layout(dir).previous);
@@ -261,7 +320,12 @@ export async function upgradeCli(argv: string[], rollback = false) {
     throw new Error(`no sagebrush-host is running on ${dir}`);
   }
   if (got["--status"]) { console.log(showStatus(s0)); return; }
-  if (got["--check"]) { const s = await adminCall(dir, "check", {}, 30 * 60_000); console.log(s ? showStatus(s) : "the check failed"); return; }
+  if (got["--check"]) {
+    const s = await adminCall(dir, "check", {}, 30 * 60_000);
+    console.log(s ? showStatus(s) : "the check failed");
+    if (!s || /^error\b/.test(String(s.status))) process.exitCode = 1;
+    return;
+  }
   const r = await adminCall(dir, "upgrade", { when: got["--now"] ? "now" : "idle", ...(rollback ? { rollback: true } : {}), ...(got["--cancel"] ? { cancel: true } : {}) });
   if (!r) throw new Error("the host didn't answer");
   if (!r.ok) { console.error(r.error); process.exitCode = 1; return; }
@@ -277,6 +341,12 @@ export async function upgradeCli(argv: string[], rollback = false) {
     if (s && s.pid !== s0.pid) {
       console.log(s.version === r.to ? `Restarted: sagebrush-host ${s.version}.` : `Restarted as ${s.version}, not ${r.to}${s.note ? ` (${s.note.text})` : ""}.`);
       if (s.version !== r.to) process.exitCode = 1;
+      return;
+    }
+    // (the same host, no longer draining: the upgrade was cancelled, or didn't go ahead)
+    if (s && s.pid === s0.pid && !s.draining) {
+      console.log(`The ${rollback ? "rollback" : "upgrade"} to ${r.to} didn't go ahead (cancelled, or it no longer checked out): still sagebrush-host ${s.version}.`);
+      process.exitCode = 1;
       return;
     }
     const line = s ? (s.draining ? `waiting for ${s.draining.waiting} turn(s)` : "") : "restarting…";

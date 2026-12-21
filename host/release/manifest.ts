@@ -1,6 +1,10 @@
 // The release's manifest, UNSIGNED: written by the release workflow's build job, beside the executables it lists, and
 // signed by its separate signing job (sign.sh, with OpenSSL; no Bun or npm code runs next to the key):
-//   bun host/release/manifest.ts --version 0.1.N --channel dev|stable [--valid-days 45] --out DIR PLATFORM=FILE...
+//   bun host/release/manifest.ts --version 0.1.N --channel dev|stable [--valid-days 45] --published URL --out DIR
+//        PLATFORM=FILE...
+// --published is the channel's release folder: the version published there must be older than this one. Only "nothing
+// published yet" (404) counts as none: any other answer that doesn't say which version is published (an HTTP error,
+// a manifest that isn't one, another channel's) refuses, so a release is never made over one it can't see.
 // {format, channel, version, created, valid_until, files: {platform: {name, sha256, size}}}; each FILE is published
 // under its own name. A manifest is valid for --valid-days (default 45, at most 400): releases are re-signed before
 // then (sign.sh --renew), so a host notices a replayed or frozen one when it expires.
@@ -8,7 +12,28 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { CHANNELS } from "../src/release/key.ts";
-import { FORMAT, VERSION_RE, type Manifest } from "../src/release/upgrade.ts";
+import { FORMAT, VERSION_RE, compareVersions, type Manifest } from "../src/release/upgrade.ts";
+
+/** The version published in the channel's release folder `url`: null if nothing is (a 404); throws if that can't be
+ *  established. Its signature isn't checked here (the build has no key): this is only about ordering. */
+export async function publishedVersion(url: string, channel: string, fetcher: typeof fetch = fetch): Promise<string | null> {
+  let res: Response;
+  try { res = await fetcher(`${url.replace(/\/+$/, "")}/manifest.json`, { signal: AbortSignal.timeout(30_000), redirect: "follow" }); }
+  catch (e: any) { throw new Error(`can't tell which version is published in ${url}: ${e?.message ?? e}`); }
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(`can't tell which version is published in ${url}: HTTP ${res.status}`);
+  let m: any;
+  try { m = JSON.parse(await res.text()); } catch { throw new Error(`can't tell which version is published in ${url}: its manifest.json isn't JSON`); }
+  if (!m || m.format !== FORMAT || typeof m.version !== "string" || !VERSION_RE.test(m.version)) throw new Error(`can't tell which version is published in ${url}: its manifest.json isn't a release manifest`);
+  if (m.channel !== channel) throw new Error(`${url} publishes the ${m.channel} channel, not ${channel}`);
+  return m.version;
+}
+/** Refuses unless `version` is newer than what's published (or nothing is). */
+export async function checkNewer(version: string, url: string, channel: string, fetcher: typeof fetch = fetch): Promise<string | null> {
+  const have = await publishedVersion(url, channel, fetcher);
+  if (have && !(compareVersions(version, have) > 0)) throw new Error(`${version} isn't newer than ${have}, published in ${url}`);
+  return have;
+}
 
 export const isoSeconds = (ms: number) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, "Z");
 export function unsignedManifest(o: { version: string; channel: string; validDays: number; files: Record<string, string>; now?: number }): Manifest {
@@ -31,7 +56,10 @@ if (import.meta.main) {
   const arg = (k: string) => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] : undefined; };
   const die = (s: string): never => { console.error(`release manifest: ${s}`); process.exit(1); };
   const out = arg("--out") ?? die("--out DIR");
-  const files = Object.fromEntries(argv.filter((a, i) => a.includes("=") && !a.startsWith("--") && !["--version", "--out", "--channel", "--valid-days"].includes(argv[i - 1])).map((p) => [p.slice(0, p.indexOf("=")), p.slice(p.indexOf("=") + 1)]));
+  const published = arg("--published") ?? die("--published URL (the channel's release folder: this version must be newer than what's there)");
+  const files = Object.fromEntries(argv.filter((a, i) => a.includes("=") && !a.startsWith("--") && !["--version", "--out", "--channel", "--valid-days", "--published"].includes(argv[i - 1])).map((p) => [p.slice(0, p.indexOf("=")), p.slice(p.indexOf("=") + 1)]));
+  try { const have = await checkNewer(arg("--version") ?? "", published, arg("--channel") ?? ""); console.log(have ? `published: ${have}` : "nothing published yet in this channel"); }
+  catch (e: any) { die(e.message); }
   let m: Manifest;
   try { m = unsignedManifest({ version: arg("--version") ?? die("--version 0.1.N"), channel: arg("--channel") ?? die("--channel dev|stable"), validDays: Number(arg("--valid-days") ?? 45), files }); }
   catch (e: any) { die(e.message); throw e; }

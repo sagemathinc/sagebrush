@@ -5,10 +5,11 @@
 //   bun host/test/test-release-e2e.mjs
 // ci: checks.1 order=70 runner=bun
 import { generateKeyPairSync, createHash } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { buildHost } from "../build.ts";
-import { FORMAT, exeOf, linkVersion, layout, platformKey, readNote, readPending, signManifest } from "../src/release/upgrade.ts";
+import { FORMAT, exeOf, linkVersion, layout, platformKey, readFailed, readNote, readPending, signManifest, switchTo, writePending } from "../src/release/upgrade.ts";
+import { serviceOwner, unitPath } from "../src/release/service.ts";
 import { check, spawnTracked, tempHome, until } from "./kit.mjs";
 
 const { ok, done } = check("release-e2e");
@@ -20,8 +21,8 @@ const home = tempHome("sbrel-"), out = join(home, "build"), dir = join(home, "ho
 const keys = { active: testKey, recovery };
 const [v1] = buildHost({ version: "0.1.1", out: join(out, "1"), targets: [platformKey()], keys });
 const [v2] = buildHost({ version: "0.1.2", out: join(out, "2"), targets: [platformKey()], keys });
-const exec = async (bin, args, env = {}) => {
-  const p = Bun.spawn([bin, ...args], { env: { HOME: home, PATH: process.env.PATH, ...env }, stdout: "pipe", stderr: "pipe" });
+const exec = async (bin, args, env = {}, cwd = undefined) => {
+  const p = Bun.spawn([bin, ...args], { cwd, env: { HOME: home, PATH: process.env.PATH, ...env }, stdout: "pipe", stderr: "pipe" });
   const [o, e, code] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text(), p.exited]);
   return { code, out: o + e };
 };
@@ -75,4 +76,53 @@ stopping = true;
 child?.kill("SIGTERM");
 await until(() => starts.at(-1).code !== undefined, 5000);
 srv.stop(true);
+
+// ---- with no host running
+r = await exec(layout(dir).current, ["rollback", "--status", "--dir", dir]);
+ok(r.code !== 0 && /No sagebrush-host is running/.test(r.out) && linkVersion(layout(dir).current) === "0.1.1", "rollback --status with no host running: says so, read only (nothing switched)", r.out);
+// (a new version that rejects the service's options still counts its starts, and is rolled back after the last)
+switchTo(dir, "0.1.2");
+writePending(dir, { from: "0.1.1", to: "0.1.2", attempts: 0, at: Date.now() });
+for (let i = 1; i <= 3; i++) r = await exec(layout(dir).current, ["run", "--dir", dir, "--no-such-option"]);
+ok(linkVersion(layout(dir).current) === "0.1.1" && readFailed(dir).includes("0.1.2") && !readPending(dir), "a pending version that exits on its options at every start is still rolled back on its third start, and remembered as failed", { current: linkVersion(layout(dir).current), failed: readFailed(dir), out: r.out });
+
+// ---- install and uninstall (systemd --user; no service started: --no-start, and a stand-in systemctl)
+if (process.platform === "linux") {
+  const caller = join(home, "caller"), dirI = join(home, "inst"), unit = unitPath("sagebrush-host", home);
+  mkdirSync(caller, { recursive: true });
+  r = await exec(v1, ["install", "--no-start", "--dir", "inst", "--work", "./project"], {}, home);
+  const cfgOf = (d) => JSON.parse(readFileSync(join(d, "config.json"), "utf8"));
+  ok(r.code === 0 && existsSync(unit) && serviceOwner(readFileSync(unit, "utf8")) === dirI, "install: the unit is written for its host folder (a relative --dir from where it ran)", r.out);
+  r = await exec(v1, ["install", "--no-start", "--dir", dirI, "--work", "./project"], { SB_CALLER_CWD: caller }, home);
+  const args = cfgOf(dirI).data?.service?.args ?? [];
+  ok(r.code === 0 && args.includes("--work") && args[args.indexOf("--work") + 1] === join(caller, "project"), "a relative --work is from the caller's folder (SB_CALLER_CWD), made absolute for the service", { args, out: r.out });
+  // (a unit this installer didn't write, or another host's: refused, nothing changed)
+  const foreign = join(home, ".config", "systemd", "user", "other.service"), theirs = "[Unit]\nDescription=someone else's\n[Service]\nExecStart=/usr/bin/true\n";
+  writeFileSync(foreign, theirs);
+  const dirJ = join(home, "inst2");
+  r = await exec(v1, ["install", "--no-start", "--dir", dirJ, "--name", "other"]);
+  ok(r.code !== 0 && readFileSync(foreign, "utf8") === theirs && !existsSync(dirJ), "install over a unit sagebrush-host didn't write: refused, the unit and the folder untouched", r.out);
+  const before = readFileSync(unit, "utf8");
+  r = await exec(v1, ["install", "--no-start", "--dir", dirJ]);
+  ok(r.code !== 0 && /is the host in/.test(r.out) && readFileSync(unit, "utf8") === before && !existsSync(dirJ), "install over another host's unit (the same name): refused, nothing changed", r.out);
+  // (a config.json that isn't one, or one a newer host wrote: refused, left as it is)
+  const dirK = join(home, "inst3");
+  mkdirSync(dirK, { recursive: true });
+  for (const bad of ["not json {", JSON.stringify({ v: 99, data: { future: true } })]) {
+    writeFileSync(join(dirK, "config.json"), bad);
+    r = await exec(v1, ["install", "--no-start", "--dir", dirK, "--name", "k"]);
+    ok(r.code !== 0 && readFileSync(join(dirK, "config.json"), "utf8") === bad && !existsSync(join(dirK, "versions")) && !existsSync(unitPath("k", home)), `install over a config.json it can't read (${bad.slice(0, 12)}): refused, left as it is`, r.out);
+  }
+  // (uninstall: only a host installed from that folder; a service that won't stop is left installed)
+  r = await exec(v1, ["uninstall", "--dir", join(home, "nowhere")]);
+  ok(r.code !== 0 && existsSync(unit), "uninstall from a folder with no host installed: refused, the default host's unit untouched", r.out);
+  const stubs = join(home, "stubs");
+  mkdirSync(stubs, { recursive: true });
+  writeFileSync(join(stubs, "systemctl"), "#!/bin/sh\necho 'Failed to connect to bus' >&2\nexit 1\n", { mode: 0o755 });
+  r = await exec(v1, ["uninstall", "--dir", dirI], { PATH: `${stubs}:${process.env.PATH}` });
+  ok(r.code !== 0 && /didn't stop/.test(r.out) && existsSync(unit) && cfgOf(dirI).data?.service, "uninstall when the service won't stop: nothing removed, it says how to go on", r.out);
+  writeFileSync(join(stubs, "systemctl"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+  r = await exec(v1, ["uninstall", "--dir", dirI], { PATH: `${stubs}:${process.env.PATH}` });
+  ok(r.code === 0 && !existsSync(unit) && cfgOf(dirI).v === 1 && !cfgOf(dirI).data.service, "uninstall once it stops: the unit and the service's record removed", r.out);
+}
 done();

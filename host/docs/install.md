@@ -7,7 +7,8 @@ code in one file, so nothing else needs installing (`host/build.ts`). The platfo
 linux-arm64, darwin-arm64 and darwin-x64. The same program is the host (`sagebrush-host run`, or no command), its
 installer and upgrader (`install`, `uninstall`, `upgrade`, `rollback`, `adopt`), and the agents' MCP server
 (`tools-server`, which each agent starts). `sagebrush host ...` runs it too: the `sagebrush` command hands its
-arguments to the `sagebrush-host` it finds beside itself or on the PATH.
+arguments to the `sagebrush-host` it finds beside itself, on the PATH, or where the installer put it
+(`~/.sagebrush-host/bin/current`, or `$SB_HOST_DIR/bin/current`); only a file that can run counts.
 
 Why a program of its own rather than inside the `sagebrush` bundle: the host runs on Bun (its servers, processes and
 the compiled single file), while the `sagebrush` command's bundle runs on Node or Deno; one name for the person, two
@@ -29,7 +30,8 @@ filled in (the repository's copy has none, and installs nothing). `install.sh`:
 3. downloads this platform's executable, and refuses it unless its sha256 and size are the ones in the manifest's own
    entry for this platform (another entry naming the same bytes doesn't count);
 4. runs `sagebrush-host install --update-url $B` with the options given (`--dir`, `--name`, `--no-start`, and the
-   host's own: `--relay`, `--site`, `--origin`, `--port`, `--work`);
+   host's own: `--relay`, `--site`, `--origin`, `--port`, `--work`); a relative `--dir` or `--work` is from the folder
+   `install.sh` was run in;
 5. prints the pairing link from the host's log: open it in the browser to pair (the pairing is in the `#fragment`,
    so it never reaches a server).
 
@@ -48,6 +50,12 @@ No root anywhere. `install` copies the executable into `~/.sagebrush-host/versio
   sagebrush-host -f` shows its log and link). `loginctl enable-linger $USER` keeps it running when logged out.
 - **macOS:** a LaunchAgent, `~/Library/LaunchAgents/space.sagebrush.host.plist`, its log in
   `~/.sagebrush-host/logs/host.log`.
+
+Each unit or plist names the host folder it was written for (a comment). `install` refuses to overwrite one that names
+another folder, or one it didn't write (choose another `--name`); `uninstall [--dir D]` removes only the service of the
+host installed from D, and if that service won't stop it removes nothing and says how to go on (`--force` removes it
+anyway). `config.json` is a versioned state file: one that isn't, or one a newer host wrote, is refused and left as it
+is.
 
 Both restart the host whenever it exits, set `SB_HOST_SERVICE=1` (so the host knows a restart will happen), and give
 the host a private umask (077). A relay sign-in token (`SB_RELAY_TOKEN` in the installing shell) is kept in
@@ -80,13 +88,19 @@ again after exit 75.
   checking its size and sha256 while it comes and at the end. Nothing is installed by a download.
 - **Installing:** `sagebrush-host upgrade` (or the page's "Restart to update", `host.upgrade`) drains: no new messages
   are taken, and the running turns end (or, with `--now`, are interrupted). Then `bin/current` switches to the new
-  version (`bin/previous` keeps the old one), the pending upgrade is written, and the host exits with 75 for its
-  service to start the new one. Only under a service: otherwise nothing would start it again.
+  version (`bin/previous` keeps the old one), the pending upgrade is written (first: if it can't be, nothing is
+  switched), and the host exits with 75 for its service to start the new one. Only under a service: otherwise nothing
+  would start it again. While it drains, the version it's going to isn't pruned; an upgrade and a rollback never turn
+  into each other (cancel one first: `upgrade --cancel`); `upgrade` waiting for the restart says so at once if the
+  upgrade is cancelled. A version `bin/current` or `bin/previous` runs is never replaced in place by a download.
 - **Health and rollback:** each start of the new version counts as an attempt until it's up (its pairing link
-  printed). A third start that never got there switches back to the previous version, with a note; that version
-  isn't offered again (a newer one is). `sagebrush-host rollback` goes back by hand.
+  printed), counted before the host even reads its options. A third start that never got there switches back to the
+  previous version, with a note; every version rolled back this way is remembered (`state/failed-versions.json`) and
+  isn't offered again (a newer one is). `sagebrush-host rollback` goes back by hand; with no host running it switches
+  the links only (`rollback --status` just says what's there).
 - **The admin endpoint** the command line uses listens on 127.0.0.1 only; its port and a token new at each start are
-  in `state/admin.json` (0600).
+  in `state/admin.json` (0600). A second host started on the same folder while the first runs leaves the first's
+  file alone (`upgrade` keeps reaching the first), and a host removes the file at exit only if it's still its own.
 
 ## Releases
 
@@ -94,7 +108,9 @@ again after exit 75.
 when the key appears:
 1. **build** (no secret): the four executables (`host/build.ts`, the production keys built in), the release's
    `install.sh` (`release/install-sh.ts`), and the UNSIGNED manifest (`release/manifest.ts`: channel, version,
-   created, valid_until, each executable's sha256 and size), uploaded as an artifact;
+   created, valid_until, each executable's sha256 and size), uploaded as an artifact. It refuses unless the version is
+   newer than the one published in the channel's folder (`HOST_RELEASE_BASE/<channel>`), and that version can be read:
+   only a 404 counts as "nothing published yet";
 2. **sign** (the `host-release` environment, with required reviewers): checks out `release/sign.sh` alone, downloads the
    artifact, and signs with OpenSSL: `sign.sh` recomputes each executable's sha256 and size against the manifest
    first. The key is written from the environment's secret into a 0600 file for that one step, and removed by a trap.

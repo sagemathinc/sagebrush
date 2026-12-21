@@ -28,7 +28,7 @@ import { startTransport } from "./transport.ts";
 import { startAdmin, type Admin } from "./release/admin.ts";
 import { builtInChannel, builtInKeys, type Channel } from "./release/key.ts";
 import { readConfig, relayTokenFile } from "./release/service.ts";
-import { RESTART_CODE, Updater, markHealthy, readNote, startupCheck } from "./release/upgrade.ts";
+import { RESTART_CODE, Updater, markHealthy, readFailed, readNote, startupCheck } from "./release/upgrade.ts";
 import { VERSION } from "./release/version.ts";
 import { registerChatVerbs } from "./verbs/chat.ts";
 import { obj, str, VerbError } from "./verbs.ts";
@@ -93,7 +93,7 @@ export function startHost(o: HostOptions) {
   let updater: Updater | null = null, admin: Admin | null = null;
   if (o.release) {
     const r = o.release;
-    if (r.updateUrl) updater = new Updater({ dir: o.dir, version: r.version, url: () => r.updateUrl, keys: r.keys, channel: r.channel, log, failed: () => { const n = readNote(o.dir); return n?.kind === "rolled-back" ? n.to : undefined; }, onStatus: () => transport?.notify("host.status", admin?.status()) });
+    if (r.updateUrl) updater = new Updater({ dir: o.dir, version: r.version, url: () => r.updateUrl, keys: r.keys, channel: r.channel, log, failed: () => readFailed(o.dir, log), onStatus: () => transport?.notify("host.status", admin?.status()) });
     admin = startAdmin({ dir: o.dir, version: r.version, chats, updater, service: r.service, exit: r.exit, log, onStatus: (s) => transport?.notify("host.status", s), beforeRestart: () => { transport?.stop(); chats?.stopAll(); endpoint.stop(); } });
     verbs.register({ name: "host.status", params: () => ({}), handler: () => admin!.status() });
     verbs.register({
@@ -120,28 +120,44 @@ export function startHost(o: HostOptions) {
   };
 }
 
+const RUN_OPTIONS = {
+  dir: { type: "string" }, name: { type: "string" }, work: { type: "string" }, port: { type: "string" },
+  origin: { type: "string", multiple: true }, relay: { type: "string" }, site: { type: "string" }, "update-url": { type: "string" },
+} as const;
+
 /** `sagebrush-host [run]`: the host in this terminal, or under its service (service.ts). Before anything else, a pending
  *  upgrade is counted (release/upgrade.ts startupCheck), and one that never came up healthy is rolled back. */
+/** The host's folder from its arguments (--dir D or --dir=D), read before anything else is: a new version that rejects
+ *  its options must still count the start (and so be rolled back). */
+export function dirOf(argv: string[]): string {
+  let d: string | undefined;
+  for (let i = 0; i < argv.length; i++) {
+    if (argv[i] === "--dir" && i + 1 < argv.length) d = argv[++i];
+    else if (argv[i].startsWith("--dir=")) d = argv[i].slice(6);
+  }
+  return resolve(d ?? process.env.SB_HOST_DIR ?? join(homedir(), ".sagebrush-host"));
+}
+
 export function runHost(argv: string[]) {
-  const { values: v } = parseArgs({
-    args: argv,
-    options: {
-      dir: { type: "string" }, name: { type: "string" }, work: { type: "string" }, port: { type: "string" },
-      origin: { type: "string", multiple: true }, relay: { type: "string" }, site: { type: "string" }, "update-url": { type: "string" },
-    },
-  });
-  const port = v.port === undefined ? 0 : Number(v.port);
-  if (!Number.isInteger(port) || port < 0 || port > 65535) { console.error("--port: a port number"); process.exit(2); }
-  if (v.relay && !/^wss?:\/\//.test(v.relay)) { console.error("--relay: a ws:// or wss:// URL"); process.exit(2); }
-  const dir = resolve(v.dir ?? process.env.SB_HOST_DIR ?? join(homedir(), ".sagebrush-host"));
+  // (a pending upgrade counted first, before the options are even read: every failed start counts)
   const service = !!process.env.SB_HOST_SERVICE;
-  const start = startupCheck(dir, VERSION);
+  const start = startupCheck(dirOf(argv), VERSION);
   if (start.action === "rolled-back") {
     console.log(`[upgrade] ${start.to} didn't come up healthy: back to ${start.from}${service ? ", restarting" : " (start the host again)"}`);
     process.exit(service ? RESTART_CODE : 1);
   }
   if (start.action === "trial") console.log(`[upgrade] ${VERSION}: start ${start.attempts} after the upgrade`);
-  const cfg = readConfig(dir);
+  const v = (() => {
+    try { return parseArgs({ args: argv, options: RUN_OPTIONS }).values; }
+    catch (e: any) { console.error(`sagebrush-host: ${e?.message ?? e}`); process.exit(2); }
+  })();
+  const port = v.port === undefined ? 0 : Number(v.port);
+  if (!Number.isInteger(port) || port < 0 || port > 65535) { console.error("--port: a port number"); process.exit(2); }
+  if (v.relay && !/^wss?:\/\//.test(v.relay)) { console.error("--relay: a ws:// or wss:// URL"); process.exit(2); }
+  const dir = dirOf(argv);
+  let cfg: { update_url?: string } = {};
+  try { cfg = readConfig(dir); }
+  catch (e: any) { console.error(`[upgrade] ${e?.message ?? e}: running without it (no update URL from it)`); }
   const updateUrl = v["update-url"] ?? process.env.SB_UPDATE_URL ?? (typeof cfg.update_url === "string" ? cfg.update_url : undefined);
   // (the relay's sign-in token: the environment, else the file install keeps it in; never the command line)
   let token = process.env.SB_RELAY_TOKEN?.trim() || undefined;

@@ -22,6 +22,7 @@
 import { createHash, createPublicKey, randomBytes, sign, verify, type KeyObject } from "node:crypto";
 import { chmodSync, closeSync, existsSync, fsyncSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync, writeSync } from "node:fs";
 import { join } from "node:path";
+import { readState, writeState, type StateFormat } from "../state-file.ts";
 import { CHANNELS, isKey, type Channel } from "./key.ts";
 
 /** The exit code that asks the service (systemd's Restart=always, launchd's KeepAlive, the Docker entrypoint's loop) to
@@ -233,6 +234,22 @@ export const readPending = (dir: string) => readJson<Pending>(layout(dir).pendin
 export const writePending = (dir: string, p: Pending) => writeJson(layout(dir).pending, p);
 export const readNote = (dir: string) => readJson<Note>(layout(dir).note);
 export const writeNote = (dir: string, n: Note) => writeJson(layout(dir).note, n);
+// (the versions rolled back here because they didn't come up healthy: never offered again, however many there are)
+const FAILED: StateFormat<string[]> = {
+  name: "failed releases", version: 1, initial: () => [],
+  check: (d) => { if (!Array.isArray(d) || !d.every((v) => typeof v === "string" && VERSION_RE.test(v))) throw new Error("a list of versions"); return d as string[]; },
+};
+const failedFile = (dir: string) => join(dir, "state", "failed-versions.json");
+/** The versions rolled back here (startupCheck); none if the file can't be read (said in `log`). */
+export function readFailed(dir: string, log?: (s: string) => void): string[] {
+  try { return readState(failedFile(dir), FAILED); } catch (e: any) { log?.(`[upgrade] ${e?.message ?? e}`); return []; }
+}
+export function addFailed(dir: string, v: string) {
+  const have = readFailed(dir);
+  if (have.includes(v)) return;
+  mkdirSync(join(dir, "state"), { recursive: true, mode: 0o700 });
+  writeState(failedFile(dir), FAILED, [...have, v].slice(-100));
+}
 /** How many starts a new version gets to come up healthy; the next one rolls it back. */
 export const MAX_ATTEMPTS = 2;
 export type Startup = { action: "none" } | { action: "trial"; attempts: number } | { action: "rolled-back"; from: string; to: string };
@@ -250,6 +267,7 @@ export function startupCheck(dir: string, running: string): Startup {
     writeNote(dir, { kind: "failed", from: String(p.from), to: p.to, at: Date.now(), text: `the upgrade to ${p.to} didn't come up healthy, and ${p.from} isn't there to go back to` });
     return { action: "none" };
   }
+  try { addFailed(dir, p.to); } catch {}
   switchTo(dir, p.from);
   writeNote(dir, { kind: "rolled-back", from: p.from, to: p.to, at: Date.now(), text: `the upgrade to ${p.to} failed; rolled back to ${p.from}` });
   return { action: "rolled-back", from: p.from, to: p.to };
@@ -344,8 +362,8 @@ export type UpdaterOpts = {
   /** The channel this host follows. */
   channel: Channel;
   platform?: string; maxBytes?: number;
-  /** A version rolled back here (the note's): never offered again; a newer one is. */
-  failed?: () => string | undefined;
+  /** The versions rolled back here (readFailed): never offered again; a newer one is. */
+  failed?: () => string | ReadonlyArray<string> | undefined;
   timeoutMs?: number; idleMs?: number;
   log?: (s: string) => void; onStatus?: (s: UpdateStatus) => void;
 };
@@ -354,6 +372,11 @@ export class Updater {
   ready?: string;
   checked?: number;
   private timers: ReturnType<typeof setTimeout>[] = [];
+  /** Versions an upgrade under way is going to (admin.ts): never pruned while held. */
+  private held = new Set<string>();
+  hold(v: string) { this.held.add(v); }
+  unhold(v: string) { this.held.delete(v); }
+  private isFailed(v: string) { const f = this.o.failed?.(); return typeof f === "string" ? f === v : !!f?.includes(v); }
   private busy: Promise<UpdateStatus> | null = null;
   constructor(private o: UpdaterOpts) {
     // (a newer version downloaded before: ready only if its kept manifest still checks out: recheck)
@@ -371,14 +394,14 @@ export class Updater {
     } catch { return false; }
   }
   /** Which downloaded version is ready, checked again (at start, after a key statement, before an upgrade): newer ones
-   *  that no longer check out are removed (never the one bin/current runs). */
+   *  that no longer check out are removed (never the one bin/current runs, nor bin/previous: what a rollback runs). */
   recheck(): string | undefined {
-    const current = linkVersion(layout(this.o.dir).current);
+    const L = layout(this.o.dir), current = linkVersion(L.current), previous = linkVersion(L.previous);
     this.ready = undefined;
     for (const v of installedVersions(this.o.dir)) {
       if (!(compareVersions(v, this.o.version) > 0) || v === current) continue;
-      if (v !== this.o.failed?.() && this.releasable(v)) { this.ready ??= v; continue; }
-      if (v === this.o.failed?.()) continue;
+      if (!this.isFailed(v) && this.releasable(v)) { this.ready ??= v; continue; }
+      if (this.isFailed(v) || this.held.has(v) || v === previous) continue;
       try { rmSync(join(layout(this.o.dir).versions, v), { recursive: true, force: true }); this.o.log?.(`[upgrade] ${v} no longer checks out (its signing key, channel or validity): removed`); } catch {}
     }
     if (this.ready) this.status = `ready ${this.ready}`;
@@ -420,13 +443,19 @@ export class Updater {
       const v = verifyManifest(bytes, new TextDecoder().decode(sig), acceptedKeys(this.o.dir, this.o.keys, this.o.log), this.o.version, { channel: this.o.channel, maxBytes });
       if (!v.ok) { this.set(v.upToDate ? (this.ready ? `ready ${this.ready}` : "up to date") : `error ${v.why}`); return this.snapshot(); }
       const m = v.manifest, plat = this.o.platform ?? platformKey(), e = m.files[plat];
-      if (m.version === this.o.failed?.()) { this.set(`up to date (${m.version} was rolled back here; waiting for a newer one)`); return this.snapshot(); }
+      if (this.isFailed(m.version)) { this.set(`up to date (${m.version} was rolled back here; waiting for a newer one)`); return this.snapshot(); }
       if (!e) { this.set(`error ${m.version} has no build for ${plat}`); return this.snapshot(); }
       if (this.ready && compareVersions(this.ready, m.version) > 0) { this.set(`ready ${this.ready}`); return this.snapshot(); }
-      const dest = exeOf(this.o.dir, m.version);
+      const dest = exeOf(this.o.dir, m.version), L = layout(this.o.dir);
       if (!matches(dest, e)) {
+        // (a version bin/current or bin/previous runs is never replaced in place: a failed download would leave nothing
+        //  to run or to roll back to; other bytes under its number aren't this release's)
+        if (existsSync(dest) && [linkVersion(L.current), linkVersion(L.previous)].includes(m.version)) {
+          this.set(`error ${m.version} is already here (bin/current or bin/previous) with other bytes than the release's: not replaced`);
+          return this.snapshot();
+        }
         this.set(`downloading ${m.version}`);
-        try { if (existsSync(dest)) unlinkSync(dest); } catch {}
+        // (downloaded beside it and renamed over it only once verified: a failure leaves what was there)
         await downloadVerified(`${base}/${e.name}`, e, dest, { maxBytes, timeoutMs: this.o.timeoutMs, idleMs: this.o.idleMs });
       }
       // (its manifest kept beside it, as it came, so it's checked again before it's installed)
@@ -443,10 +472,11 @@ export class Updater {
     }
     return this.snapshot();
   }
-  /** Versions no longer needed: all but this one, current, previous, the one ready and a pending upgrade's. */
+  /** Versions no longer needed: all but this one, current, previous, the one ready, a pending upgrade's and the one an
+   *  upgrade under way is going to. */
   prune() {
     const L = layout(this.o.dir), p = readPending(this.o.dir);
-    const keep = new Set([this.o.version, linkVersion(L.current), linkVersion(L.previous), this.ready, p?.from, p?.to].filter(Boolean) as string[]);
+    const keep = new Set([this.o.version, linkVersion(L.current), linkVersion(L.previous), this.ready, p?.from, p?.to, ...this.held].filter(Boolean) as string[]);
     let names: string[] = [];
     try { names = readdirSync(L.versions); } catch {}
     for (const v of names) if (VERSION_RE.test(v) && !keep.has(v)) { try { rmSync(join(L.versions, v), { recursive: true, force: true }); this.o.log?.(`[upgrade] removed version ${v}`); } catch {} }

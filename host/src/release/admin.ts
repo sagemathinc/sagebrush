@@ -10,7 +10,7 @@
 //     its service to start the new one. Only under a service (SB_HOST_SERVICE, set by the units service.ts writes, and
 //     by the Docker entrypoint): without one, nothing would start the host again.
 import { randomBytes, timingSafeEqual } from "node:crypto";
-import { mkdirSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { Drain, RESTART_CODE, isInstalled, layout, linkVersion, readNote, switchTo, writePending, type Updater, type When } from "./upgrade.ts";
 
@@ -34,6 +34,8 @@ export type AdminOptions = {
   beforeRestart?: () => void;
   /** default: process.exit */
   exit?: (code: number) => void;
+  /** whether a process is alive (default: signal 0); a test's own */
+  alive?: (pid: number) => boolean;
   log?: (s: string) => void;
 };
 export type Admin = ReturnType<typeof startAdmin>;
@@ -59,6 +61,7 @@ export function startAdmin(o: AdminOptions) {
     if (r.cancel) {
       if (!upgrading) return { ok: false, error: "no upgrade is under way" };
       upgrading.drain.cancel();
+      o.updater?.unhold?.(upgrading.to);
       upgrading = null;
       o.chats.paused = null;
       log("[upgrade] cancelled: messages are taken again");
@@ -67,6 +70,8 @@ export function startAdmin(o: AdminOptions) {
     }
     const when: When = r.when === "now" ? "now" : "idle";
     if (upgrading) {
+      // (an upgrade under way and a rollback asked for, or the other way round: refused, never turned into the other)
+      if (!!r.rollback !== upgrading.rollback) return { ok: false, error: `${upgrading.rollback ? "a rollback" : "an upgrade"} to ${upgrading.to} is under way: cancel it first (sagebrush-host upgrade --cancel)` };
       if (when === "now") upgrading.drain.escalate();
       return { ok: true, to: upgrading.to, waiting: o.chats.busy() };
     }
@@ -77,29 +82,37 @@ export function startAdmin(o: AdminOptions) {
     if (to === o.version) return { ok: false, error: `${to} is the version running` };
     const drain = new Drain({ busy: () => o.chats.busy(), when, interrupt: () => o.chats.interruptAll() });
     upgrading = { drain, to, rollback: !!r.rollback };
+    // (the target kept while the turns drain: a newer download meanwhile doesn't prune it)
+    o.updater?.hold?.(to);
+    const over = () => { o.updater?.unhold?.(to); upgrading = null; o.chats.paused = null; changed(); };
     o.chats.paused = `the host is restarting (${r.rollback ? "rolling back" : "upgrading"} to ${to}): send again in a minute`;
     log(`[upgrade] ${r.rollback ? "rolling back" : "upgrading"} ${o.version} → ${to} (${when}): no new messages; ${o.chats.busy()} turn(s) running`);
     changed();
     // (a moment first, even when there's nothing to wait for: the caller gets its answer before the host exits)
     void drain.wait().then((res) => new Promise<typeof res>((ok) => setTimeout(() => ok(res), 250))).then((res) => {
-      if (res === "cancelled" || upgrading?.drain !== drain) return;
+      if (res === "cancelled" || upgrading?.drain !== drain) { o.updater?.unhold?.(to); return; }
       // (checked once more just before the switch: its signer still accepted, its manifest still valid)
       if (!r.rollback && !(o.updater?.releasable(to) ?? false)) {
         log(`[upgrade] ${to} no longer checks out against the accepted release keys: not installed`);
+        o.updater?.unhold?.(to);
         o.updater?.recheck();
-        upgrading = null;
-        o.chats.paused = null;
-        changed();
+        over();
+        return;
+      }
+      // (the pending record first: if it can't be written, nothing is switched; if the switch then fails, it's removed)
+      try {
+        writePending(o.dir, { from: o.version, to, attempts: 0, at: Date.now() });
+      } catch (e: any) {
+        log(`[upgrade] couldn't record the upgrade to ${to}, so nothing is switched: ${e?.message ?? e}`);
+        over();
         return;
       }
       try {
         switchTo(o.dir, to);
-        writePending(o.dir, { from: o.version, to, attempts: 0, at: Date.now() });
       } catch (e: any) {
         log(`[upgrade] couldn't switch to ${to}: ${e?.message ?? e}`);
-        upgrading = null;
-        o.chats.paused = null;
-        changed();
+        try { unlinkSync(layout(o.dir).pending); } catch {}
+        over();
         return;
       }
       log(`[upgrade] bin/current is ${to}: restarting`);
@@ -127,16 +140,28 @@ export function startAdmin(o: AdminOptions) {
     },
   });
   const file = layout(o.dir).admin;
-  mkdirSync(join(file, ".."), { recursive: true, mode: 0o700 });
-  const tmp = `${file}.tmp-${randomBytes(4).toString("hex")}`;
-  writeFileSync(tmp, JSON.stringify({ port: server.port, token, pid: process.pid }) + "\n", { mode: 0o600 });
-  renameSync(tmp, file);
+  // (another host running on this folder, its admin file there: left alone, so it stays manageable; this one isn't
+  //  reachable by `sagebrush-host upgrade`, and says so)
+  const alive = o.alive ?? ((pid: number) => { try { process.kill(pid, 0); return true; } catch (e: any) { return e?.code === "EPERM"; } });
+  let other: number | null = null;
+  try { const a = JSON.parse(readFileSync(file, "utf8")); if (Number.isSafeInteger(a?.pid) && a.pid !== process.pid && alive(a.pid)) other = a.pid; } catch {}
+  if (other) log(`[upgrade] another host (pid ${other}) is running on ${o.dir}: \`sagebrush-host upgrade\` reaches that one, not this`);
+  else {
+    mkdirSync(join(file, ".."), { recursive: true, mode: 0o700 });
+    const tmp = `${file}.tmp-${randomBytes(4).toString("hex")}`;
+    writeFileSync(tmp, JSON.stringify({ port: server.port, token, pid: process.pid }) + "\n", { mode: 0o600 });
+    renameSync(tmp, file);
+  }
+  // (only our own file is removed at stop: never one another host wrote since)
+  const ours = () => { try { return JSON.parse(readFileSync(file, "utf8"))?.token === token; } catch { return false; } };
 
   return {
     port: server.port,
     status,
     upgrade,
     get upgrading() { return upgrading ? { to: upgrading.to, when: upgrading.drain.when } : null; },
-    stop() { server.stop(true); try { unlinkSync(file); } catch {} },
+    /** whether `sagebrush-host upgrade` reaches this host (its admin file is this one's) */
+    get reachable() { return ours(); },
+    stop() { server.stop(true); if (ours()) try { unlinkSync(file); } catch {} },
   };
 }
