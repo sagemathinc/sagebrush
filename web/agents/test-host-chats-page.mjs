@@ -111,6 +111,9 @@ try {
   await pick(".hc-model", "gpt-stub");
   const cxid = () => H.chats.list().find((c) => c.agent === "codex")?.id;
   ok(await seen(P, `document.querySelector(".hc-model")?.value === "gpt-stub"`, 5000) && H.chats.get(cxid())?.meta.effort === undefined, "M-4: another model that doesn't list that level: the level goes back to the default, on the host too", H.chats.get(cxid())?.meta.effort);
+  // (a level chosen, then another model chosen before the host has echoed that level: decided from the person's choice)
+  await P.ev(`(() => { const e = document.querySelector(".hc-effort"); e.value = "medium"; e.dispatchEvent(new Event("change")); const s = document.querySelector(".hc-model"); s.value = "gpt-stub-mini"; s.dispatchEvent(new Event("change")); return true; })()`);
+  ok(await seen(P, `document.querySelector(".hc-model")?.value === "gpt-stub-mini"`, 5000) && await (async () => { for (let i = 0; i < 50; i++) { const meta = H.chats.get(cxid())?.meta; if (meta?.model === "gpt-stub-mini" && meta.effort === undefined) return true; await new Promise((r) => setTimeout(r, 100)); } return false; })(), "M-5: a level chosen, then a model that doesn't list it, before the host echoed the level: the host ends with the default level", H.chats.get(cxid())?.meta);
   // (back to the first chat: its unsent text is there again)
   await P.ev(`([...document.querySelectorAll(".hc-item")].find((b) => !/Codex/.test(b.textContent)).click(), true)`);
   ok(await seen(P, `document.querySelector(".hc-text").value === "draft A"`, 5000), "D-2: back in the first chat, its unsent text is there");

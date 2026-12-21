@@ -75,6 +75,8 @@ export async function openHostChats(id: string) {
   const state = q<HTMLElement>(".hc-state"), list = q<HTMLElement>(".hc-list"), head = q<HTMLElement>(".hc-head"), log = q<HTMLElement>(".hc-log");
   const ask = q<HTMLElement>(".hc-ask"), text = q<HTMLTextAreaElement>(".hc-text"), steer = q<HTMLInputElement>(".hc-steer");
   let shown: string | null = null, l: Live | null = null, closed = false;
+  /** the person's model and thinking choices per conversation, until the host's list says the same */
+  const pending = new Map<string, { model?: string; effort?: string }>();
   let queued = false;
   const redraw = () => { if (closed || queued) return; queued = true; requestAnimationFrame(() => { queued = false; if (!closed) draw(); }); };
   /** The host's connection, opened again if it dropped: false (and said) when it can't be. */
@@ -104,25 +106,34 @@ export async function openHostChats(id: string) {
     if (!c || !t) { head.innerHTML = `<p class="muted">Pick a chat, or start one.</p>`; log.replaceChildren(); ask.hidden = true; return; }
     const m = l!.models;
     const models = c.agent === "claude" ? m?.claude.models ?? [] : m?.codex.models ?? [];
-    const efforts = c.agent === "claude" ? m?.claude.efforts ?? [] : models.find((x) => x.slug === c.model)?.efforts ?? [];
+    // (the person's own latest choice counts until the host's list says the same: a choice made before the host has
+    //  echoed the last one is decided from what the person chose, never from an older echo)
+    const pend = pending.get(c.id) ?? {};
+    for (const k of ["model", "effort"] as const) if (pend[k] !== undefined && (pend[k] || undefined) === c[k]) delete pend[k];
+    if (pend.model === undefined && pend.effort === undefined) pending.delete(c.id);
+    const model = pend.model ?? c.model ?? "", effort = pend.effort ?? c.effort ?? "";
+    const levelsOf = (slug: string) => (c.agent === "claude" ? m?.claude.efforts ?? [] : (slug ? models.find((x) => x.slug === slug) : models.find((x) => x.isDefault))?.efforts ?? []);
+    const efforts = levelsOf(model);
     const opt = (v: string, label: string, on: boolean) => `<option value="${esc(v)}"${on ? " selected" : ""}>${esc(label)}</option>`;
     head.innerHTML = `<b class="hc-title">${esc(c.title || "New chat")}</b> <span class="muted small">${esc(AGENT_NAMES[c.agent] ?? c.agent)}</span><span class="hc-grow"></span>
-      <select class="hc-model" aria-label="Model">${opt("", "Default model", !c.model)}${models.map((x) => opt(x.slug, x.name, x.slug === c.model)).join("")}</select>
-      ${efforts.length ? `<select class="hc-effort" aria-label="Thinking">${opt("", "Default thinking", !c.effort)}${efforts.map((e) => opt(e, e, e === c.effort)).join("")}</select>` : ""}
+      <select class="hc-model" aria-label="Model">${opt("", "Default model", !model)}${models.map((x) => opt(x.slug, x.name, x.slug === model)).join("")}</select>
+      ${efforts.length ? `<select class="hc-effort" aria-label="Thinking">${opt("", "Default thinking", !effort)}${efforts.map((e) => opt(e, e, e === effort)).join("")}</select>` : ""}
       <button type="button" class="ghost hc-remove" title="Remove this chat from the host (its folder is kept aside there)">Remove</button>`;
     const sel = (cls: string, key: "model" | "effort") => {
       const s = head.querySelector(cls) as HTMLSelectElement | null;
       if (!s) return;
       s.onchange = async () => {
-        if (!(await ensure())) return;
+        const mine = pending.get(c.id) ?? {};
+        const nowEffort = mine.effort ?? c.effort ?? "";
+        mine[key] = s.value;
+        // (another model: its thinking level goes with it in the same change, which the host takes whole: the one
+        //  chosen, or the default if the new model doesn't list it)
         const change: { model?: string; effort?: string } = { [key]: s.value };
-        // (another model: a thinking level it doesn't list goes back to the default, in the same change)
-        if (key === "model" && c.agent === "codex" && c.effort) {
-          const levels = s.value ? models.find((x) => x.slug === s.value)?.efforts ?? [] : models.find((x) => x.isDefault)?.efforts ?? [];
-          if (!levels.includes(c.effort)) change.effort = "";
-        }
+        if (key === "model") { change.effort = nowEffort && levelsOf(s.value).includes(nowEffort) ? nowEffort : ""; mine.effort = change.effort; }
+        pending.set(c.id, mine);
+        if (!(await ensure())) { pending.delete(c.id); draw(); return; }
         const err = await l!.chats.set(c.id, change);
-        if (err) toast(err, 4000);
+        if (err) { pending.delete(c.id); toast(err, 4000); draw(); }
       };
     };
     sel(".hc-model", "model"); sel(".hc-effort", "effort");
