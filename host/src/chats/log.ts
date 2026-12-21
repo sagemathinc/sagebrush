@@ -7,7 +7,7 @@
 // An event is {seq, t, method, params}: "chat.message" (a message, the person's or an agent's), "chat.receipt" (what
 // became of a message: delivered into a running turn, queued for the next one, or dropped by an interrupt) or
 // "turn.event" (a turn's event, as the drivers emit them, with the agent that ran it). The line format's version is meta's `log`; a log newer than this host reads is refused.
-import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, truncateSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { readState, writeState, type StateFormat } from "../state-file.ts";
 import { AGENT_KINDS, type AgentKind } from "../agents/programs.ts";
@@ -64,6 +64,8 @@ export class ConversationLog {
   onEvent: ((e: LogEvent) => void) | null = null;
   /** each chunk as it closes (Cloud keeps it) */
   onChunk: ((file: string) => void) | null = null;
+  /** a chunk that didn't close when an event filled it (the event itself is on disk; the chunk closes later) */
+  onCloseError: ((e: Error) => void) | null = null;
 
   /** Open a conversation's log; with `meta`, make a new one. */
   constructor(dir: string, meta?: ChatMeta) {
@@ -86,8 +88,11 @@ export class ConversationLog {
     if (existsSync(lf)) {
       // (a line cut short by a crash is dropped, and everything before it stands; the file is cut back to its whole
       //  lines at once, so the next event starts a line of its own and its number follows the last whole one)
+      // (lines a closed chunk already holds are skipped, never taken as the end: a chunk whose live.jsonl couldn't be
+      //  emptied leaves its events there, and every whole event after them stands)
+      const committed = this.last;
       const text = readFileSync(lf, "utf8");
-      let kept = 0;
+      let kept = 0, skipped = false;
       for (let at = 0; at < text.length;) {
         const nl = text.indexOf("\n", at);
         if (nl < 0) break;
@@ -95,15 +100,22 @@ export class ConversationLog {
         let e: LogEvent | null = null;
         if (l.trim()) { try { e = JSON.parse(l); } catch { break; } }
         if (e) {
-          if (!Number.isSafeInteger(e?.seq) || e.seq <= this.last || typeof e.method !== "string") break;
-          this.live.push(e); this.last = e.seq;
+          if (!Number.isSafeInteger(e?.seq) || typeof e.method !== "string") break;
+          if (e.seq <= committed) skipped = true;
+          else if (e.seq !== this.last + 1) break;
+          else { this.live.push(e); this.last = e.seq; }
         }
         at = kept = nl + 1;
       }
-      if (kept < text.length) {
-        writeFileSync(lf + ".part", text.slice(0, kept), { mode: 0o600 });
+      if (kept < text.length || skipped) {
+        // (live.jsonl is written again holding exactly the live events: the part cut short is cut, and what a chunk
+        //  holds is left out)
+        writeFileSync(lf + ".part", this.live.map((e) => JSON.stringify(e) + "\n").join(""), { mode: 0o600 });
         renameSync(lf + ".part", lf);
       }
+      // (the list's order: the last event counts, even one whose meta wasn't written after it)
+      const t = this.live.at(-1)?.t;
+      if (Number.isSafeInteger(t) && t! > this.meta.updated) this.meta.updated = t!;
     }
   }
 
@@ -113,27 +125,40 @@ export class ConversationLog {
   /** A new event: numbered, and on disk before anyone hears of it. */
   append(method: string, params: Record<string, unknown>): LogEvent {
     const e: LogEvent = { seq: this.last + 1, t: Date.now(), method, params: { ...params, conversation: this.meta.id } };
-    appendFileSync(join(this.dir, "live.jsonl"), JSON.stringify(e) + "\n", { mode: 0o600 });
+    const lf = join(this.dir, "live.jsonl");
+    let size = 0;
+    try { size = statSync(lf).size; } catch {}
+    try { appendFileSync(lf, JSON.stringify(e) + "\n", { mode: 0o600 }); }
+    catch (err) {
+      // (an append that failed part way leaves no part of its line behind, or the next event would run into it)
+      try { if (existsSync(lf) && statSync(lf).size > size) truncateSync(lf, size); } catch {}
+      throw err;
+    }
     this.live.push(e);
     this.last = e.seq;
     this.meta.updated = e.t;
     try { this.onEvent?.(e); } catch {}
-    if (this.live.length >= CHUNK_EVENTS) this.close();
+    // (the event is on disk: a chunk that can't close now doesn't undo it, and closes later; the caller goes on)
+    if (this.live.length >= CHUNK_EVENTS) { try { this.close(); } catch (err) { try { this.onCloseError?.(err as Error); } catch {} } }
     return e;
   }
 
-  /** The live events become a closed chunk (at a turn's end, and every CHUNK_EVENTS events). */
+  /** The live events become a closed chunk (at a turn's end, and every CHUNK_EVENTS events). Once the chunk is in
+   *  place its events are closed, whatever follows: emptying live.jsonl and writing the meta are tried, and a reader
+   *  of the folder skips what a chunk already holds. */
   close() {
     if (!this.live.length) { this.saveMeta(); return; }
     const a = this.live[0].seq, b = this.live.at(-1)!.seq;
     const file = join(this.dir, "chunks", `${pad(a)}-${pad(b)}.jsonl`);
     writeFileSync(file + ".part", this.live.map((e) => JSON.stringify(e)).join("\n") + "\n", { mode: 0o600 });
     renameSync(file + ".part", file);
-    writeFileSync(join(this.dir, "live.jsonl"), "", { mode: 0o600 });
     this.chunks.push({ a, b, file });
     this.live = [];
-    this.saveMeta();
     try { this.onChunk?.(file); } catch {}
+    let failed: Error | null = null;
+    try { writeFileSync(join(this.dir, "live.jsonl"), "", { mode: 0o600 }); } catch (e) { failed = e as Error; }
+    try { this.saveMeta(); } catch (e) { failed ??= e as Error; }
+    if (failed) throw failed;
   }
 
   /** Events after `n`, in order, at most `max` of them and about `maxBytes` of JSON (always at least one): the rest
