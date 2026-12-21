@@ -336,17 +336,6 @@
   },
   {
     "suite": "node",
-    "name": "ConjugacyClasses of a cyclic group in a 96 MiB heap: each list kept alive with the next either fits or is refused by the memory guard, never a fatal heap error",
-    "file": "dist/test/magma.test.js",
-    "issue": 14398,
-    "since": "2026-12-13",
-    "expires": "2026-12-20",
-    "evidence": [
-      49120641853
-    ]
-  },
-  {
-    "suite": "node",
     "name": "the nmod ops' largest requests stay within their peaks in wasm, after a large reply and a filled cache",
     "file": "dist/test/nmod-fp-wasm.test.js",
     "issue": 14393,

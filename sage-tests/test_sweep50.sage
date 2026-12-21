@@ -1,4 +1,4 @@
-# Five Sage wrong answers from astra2's sweep (4c2b6ee1), as Sage 10.10:
+# Five Sage wrong answers from the correctness review's sweep (4c2b6ee1), as Sage 10.10:
 # elementary_divisors over ZZ has one entry per row (a tall matrix's free
 # zero factors) and over QQ min(rows, columns) (1 per unit of rank, a 1-by-1
 # matrix its entry); the zero polynomial is squarefree over a field, not

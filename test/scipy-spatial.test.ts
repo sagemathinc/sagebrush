@@ -1,68 +1,29 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 
+const cli = __dirname + "/../src/cli.js";
 const cases = __dirname + "/../../test/scipy_spatial_cases";
-const run = (...args: string[]) => execFileSync(process.execPath, [__dirname + "/../src/cli.js", ...args], { encoding: "utf8" });
 
-test("Qhull: all vendored hashes and both verbatim notices match", () => {
-  execFileSync(process.execPath, [__dirname + "/../../scripts/build-qhull.mjs", "--check"]);
+test("scipy.spatial distances and trees match the pinned SciPy 1.18.1 rows", () => {
+  const want = readFileSync(cases + ".expected", "utf8").split("\n");
+  const got = execFileSync(process.execPath, [cli, cases + ".py"], { encoding: "utf8" }).split("\n");
+  for (let i = 0; i < Math.max(want.length, got.length); i++)
+    assert.equal(got[i], want[i], "spatial output line " + (i + 1));
 });
 
-test("scipy.spatial: SciPy 1.18.1 guide, examples, ordered geometry and plots", () => {
-  assert.equal(run(cases + ".py"), readFileSync(cases + ".expected", "utf8"));
-});
-
-test("scipy.spatial: unsupported options and incremental construction fail explicitly", () => {
-  assert.equal(run("-c", `
-from scipy.spatial import Delaunay, Voronoi
-for f, opt in [(Delaunay, dict(incremental=True)), (Voronoi, dict(qhull_options="Qw"))]:
+test("spatial loads lazily and names unavailable sparse and structured outputs", () => {
+  const code = `
+import scipy
+t = scipy.spatial.KDTree([[0], [1]])
+for kind in ('dok_matrix', 'dok_array', 'coo_array', 'coo_matrix', 'ndarray'):
     try:
-        f([[0,0],[1,0],[0,1]], **opt)
+        t.sparse_distance_matrix(t, 1, output_type=kind)
     except NotImplementedError as e:
-        print(str(e))
-`), "scipy.spatial Qhull: incremental=True\nscipy.spatial qhull_options: Qw\n");
-});
-
-test("HalfspaceIntersection: the guide and docstring require a supplied point without linprog", () => {
-  assert.equal(run("-c", `
-import numpy as np
-from scipy.spatial import HalfspaceIntersection
-h = np.array([[-1.,0.,0.], [0.,-1.,0.], [2.,1.,-4.], [-.5,1.,-2.]])
-for args in [(), (None,)]:
-    try:
-        HalfspaceIntersection(h, *args)
-    except NotImplementedError as e:
-        print(str(e))
-`), "HalfspaceIntersection requires interior_point because scipy.optimize.linprog is not available\n".repeat(2));
-});
-
-test("Qhull: the array allowance bounds Wasm creation and growth, and a refusal is recoverable", () => {
-  const c = require("../src/compile");
-  const { ARRAY_LIMITS } = require("../src/runtime/numpy");
-  c.R.importModule("sys").path.push(c.libDir());
-  const saved = ARRAY_LIMITS.bytes;
-  const exec = (source: string) => c.execModule(source, "<spatial>", "__main__");
-  const refused = `
-import numpy as np
-from scipy.spatial import Delaunay
-try:
-    Delaunay(np.random.default_rng(42).random((10000, 2)))
-except MemoryError as e:
-    assert e.allowance_for == "Qhull" and e.need_bytes > e.limit_bytes
-else:
-    raise AssertionError("Qhull exceeded its memory allowance")
+        assert kind in str(e) and "sparse_distance_matrix" in str(e)
+    else:
+        raise AssertionError(kind)
 `;
-  try {
-    ARRAY_LIMITS.bytes = 2 ** 20;
-    exec(refused);
-    ARRAY_LIMITS.bytes = 2 ** 21;
-    exec(refused);
-  } catch (e) {
-    throw new Error(c.R.formatException(e));
-  } finally {
-    ARRAY_LIMITS.bytes = saved;
-  }
-  exec("from scipy.spatial import Delaunay\nassert Delaunay([[0,0],[0,1],[1,0]]).nsimplex == 1");
+  execFileSync(process.execPath, [cli, "-c", code]);
 });

@@ -706,10 +706,12 @@ export function delName(ns: any, k: string): void {
 // sage: Sage source, which exec and eval compile in Sage mode
 // (mode "frame": a frame's f_code, sys._getframe's, which has no code to run)
 export class CodeObject {
+  // (the filename object compile() was given when it is not the plain string: a str subclass, kept as CPython keeps it)
+  filenameObj: any = undefined;
   constructor(public src: string, public filename: string, public mode: string, public sage = false, public name = "<module>") {}
 }
 const codeType = Ty.builtinTypeFor("code", CodeObject, "builtins", () => raise(T.TypeError, "cannot create 'code' objects"));
-Ty.getset(codeType, "co_filename", (c) => c.filename);
+Ty.getset(codeType, "co_filename", (c) => c.filenameObj ?? c.filename);
 Ty.getset(codeType, "co_name", (c) => c.name);
 
 function bytesSource(b: Uint8Array, utf8: () => string): string {
@@ -747,17 +749,74 @@ export function evalIn(src: any, globals: any, locals: any, g: any, callerLocals
   }
   return M.loader.exec(text.replace(/^[ \t]+/, ""), ns, "eval", filename, { sage, warned: src instanceof CodeObject });
 }
-function compileSource(src: any, filename: any, mode: any, sage: boolean): CodeObject {
+// (compile()'s filename as CPython's PyUnicode_FSDecoder takes it: a str or str subclass kept as the object itself
+// (co_filename is it), bytes decoded as os.fsdecode does, or an os.PathLike's __fspath__ result; a NUL anywhere is
+// ValueError; anything else is CPython's TypeError, its type names cut at 200 characters as CPython's %.200s does.
+// A __fspath__ that is None, or whose lookup raises, is no path (PyOS_FSPath's TypeError); an error raised by the
+// method itself propagates. String() of a str subclass or bytes object was "[object Object]")
+function fsTypeName(o: any): string {
+  return typeName(o).slice(0, 200);
+}
+function compileFilename(f: any): [string, any] {
+  let o = f;
+  if (typeof o !== "string" && !Obj.isinstance(o, T.str) && !Obj.isinstance(o, T.bytes)) {
+    const noPath = () => raise(T.TypeError, `expected str, bytes or os.PathLike object, not ${fsTypeName(f)}`);
+    const tf = Obj.typeOf(f);
+    const raw = Obj.lookupType(tf, "__fspath__");
+    if (raw === undefined || raw === null) noPath();
+    if (typeof raw === "function" || (typeof raw === "object" && raw.asDunder !== undefined)) o = O.lookupSpecial(f, "__fspath__")(f);
+    else {
+      // (a descriptor bound first, as _PyObject_LookupSpecial binds it: an error there, or a None result, is no path;
+      // only then called, so an error inside the method itself propagates)
+      let bound: any;
+      try {
+        const get = Obj.lookupType(Obj.typeOf(raw), "__get__");
+        bound = get !== undefined ? Obj.callObj(get, [raw, f, tf]) : raw;
+      } catch {
+        bound = null;
+      }
+      if (bound === null || bound === undefined) noPath();
+      o = Obj.callObj(bound, []);
+    }
+    if (typeof o !== "string" && !Obj.isinstance(o, T.str) && !Obj.isinstance(o, T.bytes)) raise(T.TypeError, `expected ${fsTypeName(f)}.__fspath__() to return str or bytes, not ${fsTypeName(o)}`);
+  }
+  let text: string;
+  let obj: any = o;
+  if (typeof o === "string") text = o;
+  else if (Obj.isinstance(o, T.str)) text = Obj.unbox(o);
+  else {
+    const raw = new Uint8Array(O.bufferOf(o)!);
+    if (raw.includes(0)) raise(T.ValueError, "embedded null character");
+    text = Ty.decode(new Obj.PyBytes(raw), "utf-8", "surrogateescape");
+    obj = text;
+  }
+  if (text.includes("\0")) raise(T.ValueError, "embedded null character");
+  return [text, obj];
+}
+function compileSource(src: any, rawFilename: any, mode: any, sage: boolean): CodeObject {
+  const [filename, filenameObj] = compileFilename(rawFilename);
+  if (typeof mode !== "string" && !Obj.isinstance(mode, T.str)) raise(T.TypeError, `compile() argument 'mode' must be str, not ${mode === null ? "None" : typeName(mode)}`);
+  if (typeof mode !== "string") mode = Obj.unbox(mode);
   // ("cell", Sage code only: a notebook cell's rule, its final expression shown through the display hook (compile.ts
   //  displayLast), for a LaTeX sageblock's last-line value; compile() itself keeps CPython's three modes)
   // (the mode checked before the source is read, as CPython's: a coding declaration's error comes after it)
   if (mode !== "exec" && mode !== "eval" && mode !== "single" && !(sage && mode === "cell")) raise(T.ValueError, "compile() mode must be 'exec', 'eval' or 'single'");
   const [text] = sourceOf(src, "compile");
-  M.loader.exec(text, null, mode === "eval" ? "check-eval" : mode === "single" ? "check-single" : "check", String(filename), { sage });
-  return new CodeObject(text, String(filename), mode, sage);
+  M.loader.exec(text, null, mode === "eval" ? "check-eval" : mode === "single" ? "check-single" : "check", filename, { sage });
+  const code = new CodeObject(text, filename, mode, sage);
+  if (filenameObj !== filename) code.filenameObj = filenameObj;
+  return code;
 }
-function compileBuiltin(src: any, filename: any, mode: any): CodeObject {
-  return compileSource(src, filename, mode, false);
+// (compile(source, filename, mode, flags=0, dont_inherit=False, optimize=-1): the argument count checked before any
+// argument is converted, as CPython's argument clinic does, so a missing mode never runs a filename's __fspath__)
+const COMPILE_ARGS = ["source", "filename", "mode"];
+function compileArgs(args: any[], name: string): void {
+  if (args.length > 6) raise(T.TypeError, `${name}() takes at most 6 positional arguments (${args.length} given)`);
+  for (let i = 0; i < 3; i++) if (args[i] === undefined) raise(T.TypeError, `${name}() missing required argument '${COMPILE_ARGS[i]}' (pos ${i + 1})`);
+}
+function compileBuiltin(...args: any[]): CodeObject {
+  compileArgs(args, "compile");
+  return compileSource(args[0], args[1], args[2], false);
 }
 Obj.builtin(compileBuiltin, "compile");
 B.builtins.compile = compileBuiltin;

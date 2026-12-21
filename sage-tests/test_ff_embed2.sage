@@ -1,8 +1,8 @@
 # Finite-field maps, second part (PR #53 review): hom needs a subfield of
-# its degree in the target, check or not (astra CORR-PR53-1); subfields
+# its degree in the target, check or not (the correctness review CORR-PR53-1); subfields
 # names its fields as Sage does (CORR-PR53-2); Hom lists the embeddings in
 # Sage's order (CORR-PR53-3); prime fields' hom and subfields. Expected
-# output from Sage 10.9 (astra's adversarial and more probes, and ours).
+# output from Sage 10.9 (the correctness review's adversarial and more probes, and ours).
 def t(label, f):
     try:
         print(label, f())

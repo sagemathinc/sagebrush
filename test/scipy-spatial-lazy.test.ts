@@ -21,7 +21,24 @@ test("Qhull: startup and imports do not fetch the module, two constructions fetc
     assert.equal(fetches, 0);
     exec("import scipy");
     assert.equal(fetches, 0);
-    exec("from scipy.spatial import ConvexHull");
+    exec(`
+import sys, scipy
+sp = scipy.spatial
+assert sp.KDTree([[0], [1]]).query([0])[1] == 0
+assert "ConvexHull" in dir(sp) and "voronoi_plot_2d" in dir(sp)
+assert "scipy.spatial._qhull" not in sys.modules
+assert "scipy.spatial._plotutils" not in sys.modules
+for module in (sp, sp.distance):
+    try:
+        module.unavailable
+    except AttributeError as e:
+        assert module.__name__ + ".unavailable is not in Sagebrush yet" in str(e)
+    else:
+        raise AssertionError(module)
+from scipy.spatial import ConvexHull
+assert ConvexHull is sp.ConvexHull
+assert "scipy.spatial._plotutils" not in sys.modules
+`);
     assert.equal(fetches, 0);
     for (let i = 0; i < 2; i++) {
       exec("from scipy.spatial import ConvexHull\nassert ConvexHull([[0,0],[1,0],[0,1]]).volume == 0.5");

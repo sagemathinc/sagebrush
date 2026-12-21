@@ -666,7 +666,7 @@ export class Emitter {
     // function returning a near-no-op writer, in a tight loop, costs 1.114
     // times the same code without the site (7 rounds of best-of-5, VM1;
     // 15.75 against 14.22 ns a call, 1.53 ns more), over the 1.01 gate;
-    // every other gate passes.  /scratch/sagebrush-reviews/fv-gates-r3-vm1/
+    // every other gate passes.  A review evidence folder, fv-gates-r3-vm1/
     // g6-nosite.json)
     const call = this.site("siteCall", "write", 1);
     const [to, tf, tm, th, tobj, tv] = [this.temp(), this.temp(), this.temp(), this.temp(), this.temp(), this.temp()];
@@ -1831,7 +1831,7 @@ const RUNTIME_NAMES = [
 
 // Whether evaluating e can suspend its frame (yield, yield from, await),
 // outside a lambda's body, which is its own frame; a lambda's defaults are
-// evaluated in this one, so they count (astra2's CORR-FV-R3-2)
+// evaluated in this one, so they count (the correctness review's CORR-FV-R3-2)
 function suspends(e: any): boolean {
   if (e === null || typeof e !== "object") return false;
   if (Array.isArray(e)) return e.some(suspends);
