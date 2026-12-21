@@ -7,7 +7,8 @@
 // everything in memory, and a tab that goes away leaves its last changes in a journal the next page merges.
 //   bun web/workspace/agent-chat/test-thread-store.mjs
 const { mergeThread, mergeEntries } = await import("./thread-merge.ts");
-const { ChatStore, memoryBackend, LEGACY_KEY, JOURNAL_PREFIX, INDEX_KEY } = await import("./thread-store.ts");
+const { ChatStore, memoryBackend, LEGACY_KEY, JOURNAL_PREFIX, INDEX_KEY, LIVE_PREFIX, MAX_WAIT_MS } = await import("./thread-store.ts");
+const { mergeSeq } = await import("./thread-merge.ts");
 
 const results = [];
 const check = (ok, what, detail) => { results.push([!!ok, what]); if (!ok) console.log("FAIL", what, JSON.stringify(detail)?.slice(0, 700)); };
@@ -310,6 +311,134 @@ const storedThread = async (env, id) => { const r = await stored(env, id); retur
   const p3 = texts(await storedThread(env, "p"));
   check(p3.includes("classic one") && p3.includes("next one") && p3.includes("classic again") && !!(await storedThread(env, "r")) && env.local.getItem(LEGACY_KEY) === JSON.stringify(later), "the classic page's later changes come in at the next load, the next UI's kept, the old key untouched", { p3, keys: [...env.local.m.keys()] });
   check(![...env.backend.meta.map.keys()].some((k) => k.startsWith("legacy-")), "…and still no backups piling up in the store");
+}
+
+// ---- found in a review (Dec 21): each a case that went wrong before
+{
+  // (a chat deleted here while a write of it (merging another tab's change) is under way: it stays deleted)
+  const env = { backend: memoryBackend(), bus: bus(), local: kv() };
+  const A = await tab(env); A.state.threads.push(thread("X", [user("1", "one")]), thread("Y", [])); A.state.current = "Y"; await A.store.flush();
+  const B = await tab(env, { channel: null });
+  B.x("X").entries.push(user("b", "from B")); B.store.save(B.state); await B.store.flush();
+  A.x("X").entries.push(user("a", "from A")); A.store.save(A.state);
+  const real = env.backend.update; let gate; const held = new Promise((r) => (gate = r));
+  env.backend.update = async (ids, fn) => { await held; return real(ids, fn); };
+  const p = A.store.flush();
+  await sleep(5);
+  A.state.threads.splice(A.state.threads.findIndex((t) => t.id === "X"), 1); A.store.save(A.state);
+  gate(); await p; env.backend.update = real; await A.store.flush();
+  check(!A.state.threads.some((t) => t.id === "X") && (await stored(env, "X"))?.deleted !== undefined, "a chat deleted while its write was under way stays deleted (not taken back by the merge)", { here: A.state.threads.map((t) => t.id), stored: await stored(env, "X") });
+}
+{
+  // (another tab's change merged in: this tab's message objects are kept, so a queued message the session marks sent is
+  //  stored as sent)
+  const env = { backend: memoryBackend(), bus: bus(), local: kv() };
+  const A = await tab(env); A.state.threads.push(thread("X", [user("1", "one")])); A.store.save(A.state); await A.store.flush();
+  const B = await tab(env);
+  const q = user("q", "queued msg", { mode: "queued" }); A.x("X").entries.push(q); A.store.save(A.state); await A.store.flush();
+  await sleep(60); await B.store.takeRemote();
+  B.x("X").title = "renamed in B"; B.store.save(B.state); await B.store.flush();
+  await sleep(60); await A.store.takeRemote();
+  check(A.x("X").entries.includes(q) && A.x("X").title === "renamed in B", "a merge keeps this tab's message objects (the session holds them)", A.x("X").entries.map((e) => e.id));
+  q.mode = "sent"; A.store.save(A.state); await A.store.flush();
+  check((await storedThread(env, "X")).entries.find((e) => e.id === "q").mode === "sent", "…so a queued message marked sent after it is stored as sent");
+}
+{
+  // (keepLegacy: a tab the classic page had closed, reopened in the next UI, stays open at the next load)
+  const env = { backend: memoryBackend(), bus: bus(), local: kv() };
+  const art = (id) => ({ id, kind: "code", title: id, body: "", turn_id: "" });
+  env.local.setItem(LEGACY_KEY, JSON.stringify({ threads: [thread("p", [user("1", "hi")], { artifacts: [art("a")], closed: ["a"] })], current: "p" }));
+  const T = await tab(env, { keepLegacy: true }); await T.store.flush();
+  T.x("p").closed = []; T.store.save(T.state); await T.store.flush();
+  const T2 = await tab(env, { keepLegacy: true });
+  check(JSON.stringify(T2.x("p").closed ?? []) === "[]", "keepLegacy: a tab reopened in the next UI isn't closed again by the old key at the next load", T2.x("p").closed);
+  // (the classic page deletes q and renames p (it writes the old key): the next UI takes both at its next load)
+  const env2 = { backend: memoryBackend(), bus: bus(), local: kv() };
+  env2.local.setItem(LEGACY_KEY, JSON.stringify({ threads: [thread("p", [user("1", "a")], { title: "P" }), thread("q", [user("2", "b")], { title: "Q" })], current: "p" }));
+  const U = await tab(env2, { keepLegacy: true }); await U.store.flush();
+  env2.local.setItem(LEGACY_KEY, JSON.stringify({ threads: [thread("p", [user("1", "a")], { title: "Renamed in classic" })], current: "p" }));
+  const U2 = await tab(env2, { keepLegacy: true }); await U2.store.flush();
+  check(U2.state.threads.map((t) => t.id + ":" + t.title).join() === "p:Renamed in classic" && (await stored(env2, "q"))?.deleted !== undefined, "keepLegacy: a chat deleted and one renamed on the classic page since: both taken by the next UI", U2.state.threads.map((t) => t.id + ":" + t.title));
+  // (a title the next UI changed, which the classic page didn't: kept)
+  U2.x("p").title = "Next title"; U2.store.save(U2.state); await U2.store.flush();
+  const U3 = await tab(env2, { keepLegacy: true });
+  check(U3.x("p").title === "Next title", "…and a title only the next UI changed since isn't undone by the old key", U3.x("p").title);
+}
+{
+  // (a corrupt copy elsewhere (the old key, a journal) never stops the store opening)
+  for (const [label, setup] of [
+    ["the old key's entry is null", (env) => { env.backend.recs.set("p", { id: "p", rev: 1, at: 1, json: JSON.stringify(thread("p", [user("1", "hi")])) }); env.local.setItem(LEGACY_KEY, JSON.stringify({ threads: [thread("p", [null])], current: "p" })); }],
+    ["the old key's artifacts aren't a list", (env) => { env.backend.recs.set("p", { id: "p", rev: 1, at: 1, json: JSON.stringify(thread("p", [user("1", "hi")])) }); env.local.setItem(LEGACY_KEY, JSON.stringify({ threads: [thread("p", [], { artifacts: {} })], current: "p" })); }],
+    ["a journal's entry is a number", (env) => { env.backend.recs.set("p", { id: "p", rev: 1, at: 1, json: JSON.stringify(thread("p", [user("1", "hi")])) }); env.local.setItem(JOURNAL_PREFIX + "x", JSON.stringify({ at: 1, tab: "x", seq: 1, items: [{ born: 1, rev: 0, thread: thread("p", [5]) }], deleted: [] })); }],
+  ]) {
+    const env = { backend: memoryBackend(), bus: bus(), local: kv() };
+    setup(env);
+    let ok = false, got;
+    try { const T = await tab(env, { keepLegacy: true }); got = T.state.threads.map((t) => t.id + ":" + t.entries.length); ok = T.state.threads.some((t) => t.id === "p" && t.entries.some((e) => e?.text === "hi")); } catch (e) { got = String(e); }
+    check(ok, `a corrupt copy elsewhere (${label}): the store opens, the stored chat kept`, got);
+  }
+}
+{
+  // (the index merge is linear: a tab whose index lists 20,000 chats it doesn't have writes quickly)
+  const env = { backend: memoryBackend(), bus: bus(), local: kv() };
+  env.local.setItem(INDEX_KEY, JSON.stringify({ threads: Array.from({ length: 20000 }, (_, i) => ({ id: "z" + i, title: "t" })) }));
+  const T = await tab(env);
+  const t0 = performance.now(); T.store.save(T.state); await T.store.flush(); const ms = performance.now() - t0;
+  check(ms < 1500, `an index of 20,000 chats this tab lacks: written in ${ms.toFixed(0)} ms`);
+  const a = Array.from({ length: 5 }, (_, i) => "a" + i), b = ["a0", "n1", "a2", "n2", "n3", "a4", "n4"];
+  check(mergeSeq(a, b, (x) => x).join() === "a0,a1,n1,a2,a3,n2,n3,a4,n4" && mergeSeq(a, b, (x) => x, undefined, undefined, true).join() === "a0,n1,a1,a2,n2,n3,a3,a4,n4", "mergeSeq: new items placed as before (before the next known one; or after the last, `after`)", [mergeSeq(a, b, (x) => x), mergeSeq(a, b, (x) => x, undefined, undefined, true)]);
+}
+{
+  // (a change waits for the next, but never more than MAX_WAIT_MS: a streaming turn doesn't hold back the message sent)
+  const env = { backend: memoryBackend(), bus: bus(), local: kv() };
+  const T = await tab(env); T.state.threads.push(thread("X", [user("m", "SECOND-MESSAGE")])); T.store.save(T.state);
+  const t0 = Date.now();
+  let written = false;
+  while (Date.now() - t0 < MAX_WAIT_MS + 600) {
+    T.x("X").entries.push(user("s" + (Date.now() - t0), "stream")); T.store.save(T.state); await sleep(100);
+    if (!written && (await stored(env, "X"))?.json?.includes("SECOND-MESSAGE")) written = true;
+  }
+  check(written, `changes every 100 ms: the message is still written within ${MAX_WAIT_MS} ms`);
+}
+{
+  // (storage full: leaving would lose what's waiting, so the page asks first; once a write works, it doesn't)
+  const env = { backend: memoryBackend({ limit: 50 }), bus: bus(), local: kv() };
+  const T = await tab(env); T.state.threads.push(thread("X", [user("m", "x".repeat(200))])); T.store.save(T.state); await T.store.flush();
+  kv.full = 10;
+  check(T.failed.length > 0 && T.store.leaveAtRisk() === true, "a write failed and the journal can't be kept either: leaving is at risk (the page asks)", T.failed.length);
+  kv.full = 0;
+  env.backend = memoryBackend();
+  const T2 = await tab(env); T2.state.threads.push(thread("Y", [user("m", "ok")])); T2.store.save(T2.state); await T2.store.flush();
+  check(T2.store.leaveAtRisk() === false, "…and with nothing waiting, leaving isn't");
+}
+{
+  // (a chat deleted in another tab while this tab writes in it: this tab is told (removed), never a silent drop)
+  const env = { backend: memoryBackend(), bus: bus(), local: kv() };
+  const A = await tab(env); A.state.threads.push(thread("X", [user("1", "one")]), thread("Y", [])); A.store.save(A.state); await A.store.flush();
+  const B = await tab(env, { channel: null });
+  B.state.threads.splice(B.state.threads.findIndex((t) => t.id === "X"), 1); B.store.save(B.state); await B.store.flush();
+  A.x("X").entries.push(user("2", "sent after the delete")); A.store.save(A.state); await A.store.flush();
+  check(!A.state.threads.some((t) => t.id === "X") && A.changed.some((c) => c.removed.includes("X")), "a chat deleted in another tab, written in here: removed here and said (changed, removed)", A.changed);
+}
+{
+  // (another tab's running turn isn't ended as interrupted by a tab that opens meanwhile)
+  const env = { backend: memoryBackend(), bus: bus(), local: kv() };
+  const A = await tab(env); A.store.setLive(["T1"]);
+  const B = await tab(env);
+  check(B.store.liveElsewhere().has("T1") && !A.store.liveElsewhere().has("T1"), "a turn another tab runs is live elsewhere (not to the tab running it)");
+  A.store.setLive([]);
+  check(!B.store.liveElsewhere().has("T1"), "…and not once it ends");
+  env.local.setItem(LIVE_PREFIX + "old", JSON.stringify({ at: Date.now() - 10 * 60_000, turns: ["T9"] }));
+  check(!B.store.liveElsewhere().has("T9") && env.local.getItem(LIVE_PREFIX + "old") === null, "a tab that stopped saying it (gone): its turns aren't live, its word removed");
+}
+{
+  // (a cleanup removes a journal only if it's still what was read: one written again since is merged next time)
+  const env = { backend: memoryBackend(), bus: bus(), local: kv() };
+  env.local.setItem(JOURNAL_PREFIX + "j", JSON.stringify({ at: 1, tab: "j", seq: 1, items: [{ born: 1, rev: 0, thread: thread("p", [user("1", "from journal")]) }], deleted: [] }));
+  const T = await tab(env);
+  env.local.setItem(JOURNAL_PREFIX + "j", JSON.stringify({ at: 2, tab: "j", seq: 2, items: [{ born: 1, rev: 0, thread: thread("p", [user("2", "written again")]) }], deleted: [] }));
+  await T.store.flush();
+  check(env.local.getItem(JOURNAL_PREFIX + "j") !== null, "a journal written again after it was read isn't removed unread");
 }
 
 const failed = results.filter(([ok]) => !ok).length;

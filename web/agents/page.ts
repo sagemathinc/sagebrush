@@ -238,8 +238,11 @@ addEventListener("keydown", (e) => {
   }
 });
 
-// (a turn that was running when the page closed can't go on: it ends interrupted)
-session.endInterrupted();
+// (a turn that was running when the page closed can't go on: it ends interrupted; the next UI: not one another tab of
+//  this browser is running now, which is left to it)
+{ const elsewhere = chatStore?.liveElsewhere(); session.endInterrupted(elsewhere ? (id) => elsewhere.has(id) : undefined); }
+// (the next UI: leaving while changes can't be kept (a write failed and storage is full): the browser asks first)
+if (chatStore) addEventListener("beforeunload", (e) => { if (chatStore!.leaveAtRisk()) { e.preventDefault(); e.returnValue = ""; } });
 // (A14: a reload record of this page waiting for its restore says this page was connected: no demo, even before the
 // workspace is open and the restore decided; only its page is read here (another page's record, left in the tab for that
 // page, A5, says nothing about this one))

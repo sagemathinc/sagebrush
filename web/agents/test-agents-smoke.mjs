@@ -147,6 +147,35 @@ try {
     ok(`SM-${ui}-macros`, ui === "next" ? m.katex >= 2 && m.errs === 0 : m.errs > 0, ui === "next" ? "a macro defined in the chat, and \\QQ, render without errors" : "classic: as before, the macros are unknown to the chat's math", m);
     ok(`SM-${ui}-no-errors`, exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
   }
+  // (S3, the next UI: a second tab of the page opened while the first runs a turn: the turn runs on to its end in the
+  //  first, its words all there; the second tab never ends it as interrupted)
+  {
+    await fresh(1600, { query: "&ui=next", speed: 0.1 });
+    await say("plot a Fourier series", `!document.querySelector('#stop').hidden`);
+    await until(`window.__sbChatStore.read().then((r) => r.threads.some((t) => t.entries.some((e) => e.kind === 'turn')))`, 30000);
+    let t2;
+    for (let i = 0; i < 100 && !t2; i++) t2 = await fetch(`http://127.0.0.1:${cdpPort}/json/new?about:blank`, { method: "PUT" }).then((r) => r.json(), () => sleep(100).then(() => undefined));
+    const b = new WebSocket(t2.webSocketDebuggerUrl);
+    await new Promise((r) => (b.onopen = r));
+    let bn = 0; const bw = new Map();
+    b.onmessage = (e) => { const m = JSON.parse(e.data); if (m.id && bw.has(m.id)) (bw.get(m.id)(m.result ?? m.error), bw.delete(m.id)); };
+    const bsend = (method, params = {}) => new Promise((r) => { const id = ++bn; bw.set(id, r); b.send(JSON.stringify({ id, method, params })); });
+    await bsend("Page.enable");
+    await bsend("Page.navigate", { url: `${origin}/agents/?speed=0.1&ui=next` });
+    await send("Page.bringToFront");
+    // (watched as it runs: the turn is never seen ended as interrupted, stored or drawn, while the first tab runs it)
+    let seenInterrupted = null;
+    for (const t0 = Date.now(); Date.now() - t0 < 90000; await sleep(250)) {
+      const v = await ev(`(async () => { const r = await window.__sbChatStore.read(); const t = r.threads.find((x) => x.id === r.current); const tu = t?.entries.filter((e) => e.kind === 'turn').at(-1); return { outcome: tu?.outcome ?? null, drawn: !!document.querySelector('#log .turn')?.innerText.includes('Interrupted'), stop: document.querySelector('#stop').hidden }; })()`);
+      if ((v.outcome === "interrupted" || v.drawn) && !seenInterrupted) seenInterrupted = v;
+      if (v.stop) break;
+    }
+    await sleep(1500);
+    const end = await ev(`(async () => { await window.__sbChatStore.flush(); const r = await window.__sbChatStore.read(); const t = r.threads.find((x) => x.id === r.current); const tu = t.entries.filter((e) => e.kind === 'turn').at(-1); return { outcome: tu?.outcome, text: tu?.parts.filter((p) => p.kind === 'message').map((p) => p.text).join(' ').slice(0, 40), shown: document.querySelector('#log .turn')?.innerText.includes('Interrupted') }; })()`);
+    ok("SM-two-tabs", !seenInterrupted && end.outcome === "completed" && /^Here's a script/.test(end.text) && !end.shown, "a second tab opened mid-turn: the turn completes in the first, its reply whole, never ended as interrupted", { seenInterrupted, end });
+    b.close();
+    await fetch(`http://127.0.0.1:${cdpPort}/json/close/${t2.id}`).catch(() => {});
+  }
   console.log(`${checks - fails}/${checks} passed${fails ? "" : ", all passed"}`);
   code = fails ? 1 : 0;
 } finally {

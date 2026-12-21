@@ -27,27 +27,33 @@ export function mergeSeq<T>(first: T[], second: T[], key: (x: T) => string, pick
   const out = first.slice();
   const secondBy = new Map(second.map((x) => [key(x), x]));
   for (let i = 0; i < out.length; i++) { const s = secondBy.get(key(out[i])); if (s !== undefined && s !== out[i]) out[i] = pick(out[i], s); }
-  let pos = new Map(out.map((x, i) => [key(x), i]));
+  // (each new item grouped by the item of `first` it goes next to, then all laid out once: linear, however many there
+  //  are (an index of thousands of chats this tab lacks))
+  const pos = new Map(out.map((x, i) => [key(x), i]));
+  const groups = new Map<number, T[]>();
+  const add = (at: number, x: T) => { const g = groups.get(at); if (g) g.push(x); else groups.set(at, [x]); };
   if (after) {
     let at = -1;
     for (const x of second) {
       const p = pos.get(key(x));
       if (p !== undefined) { at = p; continue; }
       if (only && !only(x)) continue;
-      out.splice(++at, 0, x);
-      pos = new Map(out.map((y, i) => [key(y), i]));
+      add(at, x);
     }
-  } else {
-    let at = out.length;
-    for (let i = second.length - 1; i >= 0; i--) {
-      const x = second[i], p = pos.get(key(x));
-      if (p !== undefined) { at = p; continue; }
-      if (only && !only(x)) continue;
-      out.splice(at, 0, x);
-      pos = new Map(out.map((y, j) => [key(y), j]));
-    }
+    const res: T[] = [...(groups.get(-1) ?? [])];
+    for (let i = 0; i < out.length; i++) { res.push(out[i]); const g = groups.get(i); if (g) res.push(...g); }
+    return res;
   }
-  return out;
+  let at = out.length;
+  for (let i = second.length - 1; i >= 0; i--) {
+    const x = second[i], p = pos.get(key(x));
+    if (p !== undefined) { at = p; continue; }
+    if (only && !only(x)) continue;
+    add(at, x);
+  }
+  const res: T[] = [];
+  for (let i = 0; i <= out.length; i++) { const g = groups.get(i); if (g) for (let k = g.length - 1; k >= 0; k--) res.push(g[k]); if (i < out.length) res.push(out[i]); }
+  return res;
 }
 
 const RECEIPT: Record<string, number> = { steering: 1, queued: 2, delivered: 3, rejected: 3 };
