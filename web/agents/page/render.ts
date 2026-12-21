@@ -17,7 +17,7 @@ import { agentName, current, isRunning, queues, session } from "./session";
 import { renderSidebar } from "./sidebar";
 import { LINUX_PROTO, setOpenArtifact, workspace } from "./state";
 import { uiNext } from "./ui-flag";
-import { chatMacros, withoutDefinitions } from "../chat-macros";
+import { chatMacros, chatTex } from "../chat-macros";
 
 // ---------------------------------------------------------------------------
 // Rendering
@@ -30,7 +30,7 @@ export function schedule() {
   });
 }
 
-let mathModule: Promise<{ typeset(el: Element, o?: { macros?: Record<string, string>; tex?: (s: string) => string }): void }> | null = null;
+let mathModule: Promise<{ typeset(el: Element, o?: { macros?: Record<string, string>; tex?: (s: string) => string }): void; defines?(name: string): boolean }> | null = null;
 /** A chat's messages' text (the person's and its agents' replies), for the macros defined in them. */
 function chatTexts(thread: Thread): string[] {
   const out: string[] = [];
@@ -48,14 +48,16 @@ const chatMacroKeys = new Map<string, string>();
 export function typeset(el: Element, thread?: Thread) {
   if (!el.querySelector(".math[data-tex]")) return;
   mathModule ??= import(new URL("../sagebrush-math.js", import.meta.url).href);
-  const macros = thread && uiNext() ? chatMacros(chatTexts(thread)) : null;
   mathModule.then((m) => {
-    m.typeset(el, macros ? { macros, tex: withoutDefinitions } : {});
+    // (a chat's macros never redefine KaTeX's own commands; a formula too large with them is a note, not typeset)
+    const macros = thread && uiNext() ? chatMacros(chatTexts(thread), typeof m.defines === "function" ? m.defines : undefined) : null;
+    const tex = macros ? (s: string) => chatTex(s, macros) : undefined;
+    m.typeset(el, macros ? { macros, tex } : {});
     if (!thread || !macros) return;
     const key = JSON.stringify(macros), was = chatMacroKeys.get(thread.id);
     chatMacroKeys.set(thread.id, key);
     const log = document.getElementById("log");
-    if (was !== undefined && was !== key && thread.id === current().id && log && log !== el) m.typeset(log, { macros, tex: withoutDefinitions });
+    if (was !== undefined && was !== key && thread.id === current().id && log && log !== el) m.typeset(log, { macros, tex });
   }).catch(() => {});
 }
 
