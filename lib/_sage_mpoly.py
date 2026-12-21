@@ -2985,9 +2985,9 @@ def _int_content(f):
     return g
 
 
-def _primitive_int(h):
+def _primitive_int(h, key=None):
     """h (over QQ) scaled to integer coefficients with content 1 and a
-    positive leading coefficient."""
+    positive leading coefficient in the given order (default: the parent's)."""
     d = 1
     for c in h._d.values():
         d = d * c.denominator // math.gcd(d, c.denominator)
@@ -2995,7 +2995,7 @@ def _primitive_int(h):
     g = 0
     for c in cs.values():
         g = math.gcd(g, c)
-    lc = cs[h._leading()[0]]
+    lc = cs[h._leading()[0] if key is None else max(cs, key=key)]
     s = -1 if lc < 0 else 1
     return MPolynomial(h._ring, {e: _F(s * c // g) for e, c in cs.items()})
 
@@ -5525,11 +5525,12 @@ Ideal = ideal
 
 def AffineSpace(n, R=None, names="x", **kwds):
     """The affine plane over QQ with the given coordinate names."""
+    from _sage_poly import ring_names
     if n is _sa().QQ:
         n, R = R, n
     if R is not _sa().QQ or n != 2 or kwds:
         raise NotImplementedError("AffineSpace is available only for the affine plane over QQ")
-    return _AffinePlane(MPolynomialRing(R, 2, names))
+    return _AffinePlane(MPolynomialRing(R, 2, ring_names("x" if names is None else names, 2)))
 
 
 class _AffinePlane:
@@ -5538,6 +5539,19 @@ class _AffinePlane:
 
     def __repr__(self):
         return "Affine Space of dimension 2 over %r" % self._ring.base_ring()
+
+    def __eq__(self, other):
+        return (isinstance(other, _AffinePlane) and self.base_ring() == other.base_ring()
+                and self._ring.variable_names() == other._ring.variable_names())
+
+    def __hash__(self):
+        return hash((self.base_ring(), self._ring.variable_names()))
+
+    def dimension(self):
+        return self._ring.ngens()
+
+    def base_ring(self):
+        return self._ring.base_ring()
 
     def coordinate_ring(self):
         return self._ring
@@ -5549,24 +5563,57 @@ class _AffinePlane:
         return self.gens()[:k]
 
 
-def Curve(f, *args, **kwds):
+def Curve(f, A=None):
     """The affine plane curve defined by a bivariate polynomial over QQ."""
-    if (args or kwds or not isinstance(f, MPolynomial) or
+    if A is not None and not isinstance(A, _AffinePlane):
+        raise TypeError("ambient space must be either an affine or projective space")
+    if isinstance(f, (tuple, list)):
+        if A is None:
+            if not f:
+                raise TypeError("universe of F must be a multivariate polynomial ring")
+            if all(isinstance(g, MPolynomial) and g.parent().ngens() == 2
+                   and g.is_homogeneous() for g in f):
+                raise TypeError("%s does not define a curve in one-dimensional projective space" % (f,))
+        if len(f) != 1:
+            raise TypeError("need a single nonconstant polynomial to define a plane curve")
+        f = f[0]
+    if (not isinstance(f, MPolynomial) or
             f.parent().ngens() != 2 or f.parent().base_ring() is not _sa().QQ):
         raise NotImplementedError("Curve is available only for affine plane curves over QQ")
-    if not f:
+    if A is not None and f.parent() != A.coordinate_ring():
+        raise TypeError("need a list of polynomials of the coordinate ring of %s" % A)
+    if A is None and not f:
         raise ValueError("defining polynomial of curve must be nonzero")
     if f.is_constant():
         raise TypeError("need a single nonconstant polynomial to define a plane curve")
-    return _PlaneCurve(f.parent().ideal(f))
+    return _PlaneCurve(f.parent().ideal(f), A)
 
 
 class _PlaneSubscheme:
-    def __init__(self, I):
+    def __init__(self, I, ambient=None):
         self._ideal = I
+        self._ambient = _AffinePlane(I.ring()) if ambient is None else ambient
+
+    def _comparison_ideal(self):
+        # Term order affects the basis, but is not part of the affine space.
+        R = self._ideal.ring()
+        S = R.change_ring(order="degrevlex")
+        return self._ideal if R == S else self._ideal.change_ring(S)
+
+    def __eq__(self, other):
+        return isinstance(other, _PlaneSubscheme) and self._comparison_ideal() == other._comparison_ideal()
+
+    def __hash__(self):
+        return hash(self._comparison_ideal())
+
+    def dimension(self):
+        return self._ideal.dimension()
+
+    def base_ring(self):
+        return self._ambient.base_ring()
 
     def ambient_space(self):
-        return _AffinePlane(self._ideal.ring())
+        return self._ambient
 
     def defining_ideal(self):
         return self._ideal
@@ -5582,8 +5629,8 @@ class _PlaneSubscheme:
         I = self._ideal
         R = I.ring()
         gens = I.gens()
-        # The common factors give all curve components. After division,
-        # keep only isolated points off those curves.
+        # Sage also reports the closed points of the residual ideal,
+        # including embedded points on the common curve components.
         h = gens[0]
         for g in gens[1:]:
             h = h.gcd(g)
@@ -5591,8 +5638,7 @@ class _PlaneSubscheme:
         if len(gens) > 1:
             J = R.ideal([_exact_div(g, h) for g in gens])
             for P in _closed_points(J):
-                if h not in P:
-                    parts.append([_primitive_int(g) for g in reversed(P.groebner_basis())])
+                parts.append([_primitive_int(g) for g in reversed(P.groebner_basis())])
 
         def compare(a, b):
             # Compare polynomials by the leading coefficient of the difference.
@@ -5603,7 +5649,7 @@ class _PlaneSubscheme:
             return len(a) - len(b)
 
         parts.sort(key=cmp_to_key(compare))
-        return _Sequence([_PlaneSubscheme(R.ideal(part)) for part in parts])
+        return _Sequence([_PlaneSubscheme(R.ideal(part), self._ambient) for part in parts])
 
 
 class _PlaneCurve(_PlaneSubscheme):
@@ -5620,11 +5666,14 @@ class _PlaneCurve(_PlaneSubscheme):
 
     def __add__(self, other):
         self._check_plane(other)
-        return Curve(_primitive_int(self.defining_polynomial().lcm(other.defining_polynomial())))
+        # Choose the sign in degree reverse lexicographic order even when
+        # the result is displayed in a lexicographic coordinate ring.
+        f = self.defining_polynomial().lcm(other.defining_polynomial())
+        return Curve(_primitive_int(f, key=_order_key("degrevlex")), self._ambient)
 
     def intersection(self, other):
         self._check_plane(other)
-        return _PlaneSubscheme(self._ideal + other._ideal)
+        return _PlaneSubscheme(self._ideal + other._ideal, self._ambient)
 
 
 def _closed_points(I):

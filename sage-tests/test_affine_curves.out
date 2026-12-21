@@ -39,3 +39,49 @@ Closed subscheme of Affine Space of dimension 2 over Rational Field defined by:
   u + v,
   v^2 - 2
 ]
+[[y, x], [x]]
+[[y, x], [x]]
+[[y, x], [x]]
+[[y, x], [x]]
+[[y], [y, x], [x]]
+[[y], [y, x - 1], [x]]
+[[y, x - 1], [x]]
+[[y, x - 1], [y, x], [x]]
+[[y - 1, x], [y, x], [x]]
+[[y - 1, x - 1], [y - 1, x], [y, x - 1], [y, x], [x]]
+[[y, x], [x + y]]
+[[y - 1, x - 1], [y + 1, x - 1], [x - 1]]
+[[y - 1, x - 1], [y - 1, x], [y], [y, x - 1], [y, x], [x]]
+[[y], [y, x^2 - 2]]
+[[x], [x, y^2 + 1]]
+[[y], [x]]
+(True, True, True, True, True)
+(False, False, True, True, False)
+(True, True, True)
+-u + v^2 -u*v + v^3
+u - v
+v^2 - u v^3 - u*v
+u - v
+ValueError: variable name 'u' appears more than once
+ValueError: variable name must be nonempty
+ValueError: variable name '0' does not start with a letter
+ValueError: variable name must be nonempty
+ValueError: variable name must be nonempty
+ValueError: variable name 'x-y' is not alphanumeric
+ValueError: variable name '1a0' does not start with a letter
+ValueError: variable name '_x' does not start with a letter
+IndexError: the number of names must equal the number of generators
+IndexError: the number of names must equal the number of generators
+(xx0, xx1)
+(x, y)
+(u, v)
+(x0, x1)
+Affine Plane Curve over Rational Field defined by x
+True
+Affine Plane Curve over Rational Field defined by x + y Affine Plane Curve over Rational Field defined by x + y + 1
+TypeError: [x + y] does not define a curve in one-dimensional projective space
+TypeError: (x + y,) does not define a curve in one-dimensional projective space
+TypeError: [x^2 + y^2] does not define a curve in one-dimensional projective space
+TypeError: need a list of polynomials of the coordinate ring of Affine Space of dimension 2 over Rational Field
+2 1 Rational Field
+0 -1
