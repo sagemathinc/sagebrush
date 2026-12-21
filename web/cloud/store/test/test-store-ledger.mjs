@@ -262,7 +262,10 @@ try {
   {
     await mf.dispose();
     await start({ LEDGER_TEST_GRACE_MS: "1500" });
-    const v = await volume();
+    // (with the test-only grace set, the Worker itself refuses to serve; the ledger objects are reached directly)
+    const h = await call(B + "/v1/health");
+    ok(h.status === 500, "(alarm) with LEDGER_TEST_GRACE_MS set, the Worker answers 500 to every request", h.status);
+    const v = { volume: "v_alarmtest" };
     const L = await ledgerOf(v.volume);
     const key = `vols/${v.volume}/repo/data/al/lost`;
     const res = await L.reserve({ bucket: "sb", key, bytes: 64, epoch: 0, limits: { bytes: 1000, objects: 100 } });
