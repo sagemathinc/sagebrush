@@ -10,9 +10,9 @@
 // - A notification that comes while a catch-up is under way makes it ask again when it's done, so none is lost; a page
 //   too big for the connection is asked for again in smaller pages, and one that still fails is said (problem()).
 // - The thread is drawn as the page draws its own: a steer the agent took shows inside its turn, where it went in; a
-//   message queued behind a turn that was stopped is shown as not sent; a steer that ran as its own turn, or whose turn
-//   ended, is settled; each turn names its agent; a turn the host never finished (it stopped while the turn ran) ends
-//   when the next one starts.
+//   message Stop dropped (the host's "dropped" receipt) is shown as not sent; a steer that ran as its own turn, or
+//   whose turn ended, is settled; each turn names the agent the host says ran it; a turn the host never finished (it
+//   stopped while the turn ran) ends when the next one starts.
 // - Nothing here touches the page: it calls `on.list` and `on.change(conversation)` and the page draws.
 import { apply, newThread, runningTurn, type Thread, type Turn, type UserEntry } from "../agent-chat/events";
 import type { Reply } from "./host-client";
@@ -197,7 +197,7 @@ export class HostChats {
         } else if (p.state === "queued") {
           if (u.mode === "steer") { u.receipt = "queued"; if (typeof p.reason === "string") u.receipt_reason = p.reason; }
           else u.mode = "queued";
-        } else if (p.state === "dropped") dropped(u);
+        } else if (p.state === "dropped") dropped(u); // (Stop dropped it before it ran: the host says which, each one)
         break;
       }
       case "chat.ask":
@@ -215,7 +215,7 @@ export class HostChats {
         c.turnSeq += 1;
         apply(t, { ...ev, seq: c.turnSeq, turn_id: p.turn_id } as Parameters<typeof apply>[1], e.t);
         const turn = t.entries.find((x): x is Turn => x.kind === "turn" && x.turn_id === p.turn_id);
-        // (each turn names its agent: the one the host says, else the conversation's own)
+        // (each turn names the agent the host logged with it; a log from before that, the conversation's own)
         if (turn && !turn.agent) {
           const kind = (typeof p.agent === "string" ? p.agent : this.chats.find((x) => x.id === t.id)?.agent) as AgentKind | undefined;
           turn.agent = (kind && AGENT_NAMES[kind]) || "the host's agent";
@@ -225,8 +225,6 @@ export class HostChats {
             if (x.kind !== "user") continue;
             // (a steer still without its receipt when the turn ended is no longer said to be on its way)
             if (x.mode === "steer" && (!x.receipt || x.receipt === "steering")) x.settled = true;
-            // (stopping a turn drops what waited for it: not sent)
-            if (turn?.outcome === "interrupted" && (x.mode === "queued" || (x.mode === "steer" && x.receipt === "queued"))) dropped(x);
           }
         }
         break;

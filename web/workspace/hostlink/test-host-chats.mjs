@@ -175,6 +175,27 @@ try {
   process.off("unhandledRejection", onRej);
   ok(rejections === 0, "…and nothing is thrown when that turn ends", rejections);
 
+  // ---- each turn names the agent the host logged with it, also after the conversation switched agents
+  const sw = await C.create("claude");
+  const tsw = await C.open(sw.id);
+  await C.send(sw.id, "on claude");
+  ok(await until(() => turns(tsw)[0]?.state === "completed", 10_000), "(a Claude Code turn)");
+  ok((await C.set(sw.id, { agent: "codex" })) === null, "(the conversation switches to Codex)");
+  await C.send(sw.id, "on codex");
+  ok(await until(() => turns(tsw).length === 2 && turns(tsw)[1].state === "completed", 15_000), "(a Codex turn)");
+  const fresh5 = new HostChats(client);
+  await fresh5.refresh();
+  const t5 = await fresh5.open(sw.id);
+  ok(turns(t5).map((x) => x.agent).join() === "Claude Code,Codex", "read back afresh, each turn names the agent that ran it, not the conversation's agent now", turns(t5).map((x) => x.agent));
+
+  // ---- a "dropped" receipt (the host's word for a message Stop dropped): shown as not sent
+  const cid = "bcdefghijklmnopq";
+  const dev = (seq, method, params) => ({ seq, t: seq, method, params: { conversation: cid, ...params } });
+  const log5 = [dev(1, "chat.message", { id: "q1", author: "person", text: "waits" }), dev(2, "chat.receipt", { id: "q1", state: "queued" }), dev(3, "chat.receipt", { id: "q1", state: "dropped" })];
+  const D = new HostChats({ call: (m, p) => Promise.resolve(m === "chat.events" ? { result: { events: log5.filter((x) => x.seq > p.after), last: 3 } } : { result: { chats: [] } }) });
+  const td = await D.open(cid);
+  ok(users(td)[0]?.mode === "note", "a message the host says was dropped is shown as not sent", users(td)[0]?.mode);
+
   // ---- a notification during a catch-up: asked again when it's done, so it isn't lost
   const conv = "abcdefghijklmnop";
   const ev = (seq, mid) => ({ seq, t: seq, method: "chat.message", params: { conversation: conv, id: mid, author: "person", text: mid } });
