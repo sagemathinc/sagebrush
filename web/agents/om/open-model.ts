@@ -77,22 +77,39 @@ const memKeys = new Map<string, string>();
 /** A key's slot: "openrouter", or an endpoint's base URL (its origin and path, no query). */
 export const keySlot = (m: Pick<OpenModel, "provider" | "base">) => (m.provider === "openrouter" ? "openrouter" : (() => { try { const u = new URL(m.base ?? ""); return u.origin + u.pathname.replace(/\/+$/, ""); } catch { return String(m.base ?? ""); } })());
 function storedKeys(): Record<string, string> { try { const v = JSON.parse(localStorage.getItem(OM_KEYS) ?? "{}"); return v && typeof v === "object" && !Array.isArray(v) ? v : {}; } catch { return {}; } }
+/** The shortest key kept or sent: anything shorter isn't a key (and every key kept is then long enough to be found in
+ *  a provider's words and scrubbed). The one exception: a server on this computer (Ollama, LM Studio, llama.cpp) often
+ *  takes a placeholder ("ollama", "local"): a shorter key is taken for an endpoint at localhost, 127.0.0.1 or ::1, kept
+ *  for this tab only (never in the browser's storage, Remember or not); a provider's words are still scrubbed of it. */
+export const KEY_MIN = 8;
+export const NOT_A_KEY = `That's not a key: a key is at least ${KEY_MIN} characters.`;
+/** A key slot that's an endpoint on this computer: localhost, 127.0.0.1 or [::1]. */
+export const loopbackSlot = (slot: string) => { if (slot === "openrouter") return false; try { return ["localhost", "127.0.0.1", "[::1]"].includes(new URL(slot).hostname); } catch { return false; } };
+/** Whether `key` may be kept and sent for `slot`: KEY_MIN characters or more, or (an endpoint on this computer) any. */
+export const keyAllowed = (slot: string, key: string) => key.trim().length >= KEY_MIN || (!!key.trim() && loopbackSlot(slot));
 export function keyFor(slot: string): string {
-  const k = memKeys.get(slot) ?? storedKeys()[slot];
-  return typeof k === "string" ? k : "";
+  const m = memKeys.get(slot);
+  if (m !== undefined) return keyAllowed(slot, m) ? m : "";
+  const k = storedKeys()[slot];
+  return typeof k === "string" && k.trim().length >= KEY_MIN ? k : "";
 }
-/** Keep a key: in this browser's storage (`remember`), else in this tab's memory only. An empty key forgets it. */
-export function setKey(slot: string, key: string, remember: boolean) {
+/** Keep a key: in this browser's storage (`remember`), else in this tab's memory only. An empty key forgets it; one
+ *  not allowed for the slot (keyAllowed) is refused (false), and what was kept stays; a short one allowed (an endpoint
+ *  on this computer) is kept for this tab only. */
+export function setKey(slot: string, key: string, remember: boolean): boolean {
   key = key.trim();
+  if (key && !keyAllowed(slot, key)) return false;
+  if (key.length < KEY_MIN) remember = false;
   const all = storedKeys();
   memKeys.delete(slot); delete all[slot];
   if (key && remember) all[slot] = key;
   else if (key) memKeys.set(slot, key);
   try { if (Object.keys(all).length) localStorage.setItem(OM_KEYS, JSON.stringify(all)); else localStorage.removeItem(OM_KEYS); } catch { if (key) memKeys.set(slot, key); }
+  return true;
 }
 export const keyRemembered = (slot: string) => !!storedKeys()[slot];
 /** Every key this browser keeps (in its storage, or this tab's memory): what a provider's words are scrubbed of. */
-export const allKeys = (): string[] => [...Object.values(storedKeys()).filter((k): k is string => typeof k === "string"), ...memKeys.values()];
+export const allKeys = (): string[] => [...Object.values(storedKeys()).filter((k): k is string => typeof k === "string"), ...memKeys.values()]; // (any length: a short one planted in storage too)
 /** A key forgotten in this browser (kept or for this tab). */
 export function forgetKey(slot: string) { setKey(slot, "", false); }
 

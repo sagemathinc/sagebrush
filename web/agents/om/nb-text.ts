@@ -173,22 +173,34 @@ export function notebookFromText(name: string, text: string, old: string | null)
   const cells = cellsOfText(name, text);
   const prev = was?.cells ?? [];
   const key = cellKey;
-  // (the cells the same at the start and at the end, in place, first: an edit of one cell (or a few together) keeps
-  //  every other cell where it was, so a changed cell takes its own place, never its identical neighbour's id and
-  //  outputs; then, between them, the longest run of cells the same in order)
+  // (which old cell each new one is: the most cells the same, in order; where several ways match as many, the one that
+  //  moves cells least (the sum of |new place - old place|), so an unchanged cell keeps its own place, id and outputs:
+  //  a changed cell never takes its identical neighbour's, and an appended copy of a cell ("print(x)" again) never takes
+  //  the original's. The cells the same at the start are matched in place first (the cheap common case))
   const n = cells.length, m = prev.length;
-  let pre = 0, suf = 0;
+  let pre = 0;
   while (pre < n && pre < m && key(cells[pre]) === key(prev[pre])) pre++;
-  while (suf < n - pre && suf < m - pre && key(cells[n - 1 - suf]) === key(prev[m - 1 - suf])) suf++;
   const pairs: [number, number][] = [];
   for (let k = 0; k < pre; k++) pairs.push([k, k]);
   {
-    const ni = n - pre - suf, mj = m - pre - suf;
-    const L: number[][] = Array.from({ length: ni + 1 }, () => new Array(mj + 1).fill(0));
-    for (let i = ni - 1; i >= 0; i--) for (let j = mj - 1; j >= 0; j--) L[i][j] = key(cells[pre + i]) === key(prev[pre + j]) ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
-    for (let i = 0, j = 0; i < ni && j < mj; ) { if (key(cells[pre + i]) === key(prev[pre + j])) { pairs.push([pre + i, pre + j]); i++; j++; } else if (L[i + 1][j] > L[i][j + 1]) i++; else j++; }
+    const ni = n - pre, mj = m - pre;
+    // (C: cells matched from (i, j) on; K: their total move, the lesser for as many)
+    const C: number[][] = Array.from({ length: ni + 1 }, () => new Array(mj + 1).fill(0));
+    const K: number[][] = Array.from({ length: ni + 1 }, () => new Array(mj + 1).fill(0));
+    const same = (i: number, j: number) => key(cells[pre + i]) === key(prev[pre + j]);
+    const better = (c1: number, k1: number, c2: number, k2: number) => c1 > c2 || (c1 === c2 && k1 < k2);
+    for (let i = ni - 1; i >= 0; i--) for (let j = mj - 1; j >= 0; j--) {
+      let c = C[i + 1][j], k = K[i + 1][j];
+      if (better(C[i][j + 1], K[i][j + 1], c, k)) { c = C[i][j + 1]; k = K[i][j + 1]; }
+      if (same(i, j) && better(C[i + 1][j + 1] + 1, K[i + 1][j + 1] + Math.abs(i - j), c, k)) { c = C[i + 1][j + 1] + 1; k = K[i + 1][j + 1] + Math.abs(i - j); }
+      C[i][j] = c; K[i][j] = k;
+    }
+    for (let i = 0, j = 0; i < ni && j < mj; ) {
+      if (same(i, j) && C[i][j] === C[i + 1][j + 1] + 1 && K[i][j] === K[i + 1][j + 1] + Math.abs(i - j)) { pairs.push([pre + i, pre + j]); i++; j++; }
+      else if (C[i][j] === C[i + 1][j] && K[i][j] === K[i + 1][j]) i++;
+      else j++;
+    }
   }
-  for (let k = suf; k > 0; k--) pairs.push([n - k, m - k]);
   const out: Cell[] = cells.map((c) => ({ ...c, id: cellId(), ...(c.type ? {} : { outputs: [], n: null }) }));
   const used = new Set<number>();
   const keep = (i: number, j: number, same: boolean) => {

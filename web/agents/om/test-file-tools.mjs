@@ -479,6 +479,20 @@ ok(r.isError, "a path that isn't text: an error result", r.text);
     ok(!q.isError && c[0].id === "one" && !c[0].outputs.length && c[1].id === "two" && c[1].outputs.length === 1, "r1-9: print(1) changed to print(2) beside print(2): the first keeps its id (outputs cleared), the second its id and outputs", c.map((x) => [x.id, x.source.join(""), x.outputs.length]));
   }
 
+  // r2-29: examples appended after the cells (an "x = 2" and a second "print(x)"): the original print cell keeps its id,
+  //  metadata, count and output; the appended copy is new, never run
+  {
+    const show = { id: "show", cell_type: "code", metadata: { tags: ["keep"] }, source: "print(x)", execution_count: 2, outputs: [{ output_type: "stream", name: "stdout", text: "1\n" }] };
+    const L = stand("n", { name: "lab" }, { "/e.ipynb": nbOf([mdc("h", "# Draft"), { ...code("x1", "x = 1"), execution_count: 1 }, show]) });
+    const T = fileTools({ ...AS, locations: () => [L], writeHosts: () => true });
+    let q = await T.call("read", { path: "lab:/e.ipynb" });
+    const body = q.text.split("\n").slice(2).filter((l) => /^\s+\d+\t/.test(l)).map((l) => l.replace(/^\s+\d+\t/, "")).join("\n");
+    const next = body.replace("# Draft", "# Two examples") + "\n```{code-cell} python\nx = 2\n```\n\n```{code-cell} python\nprint(x)\n```\n";
+    q = await T.call("write", { path: "lab:/e.ipynb", content: next, expected_revision: revOf(q.text) });
+    const c = JSON.parse(L.now("/e.ipynb")).cells;
+    ok(!q.isError && c.length === 5 && c[2].id === "show" && c[2].execution_count === 2 && c[2].outputs.length === 1 && c[2].metadata?.tags?.[0] === "keep" && c[4].id !== "show" && !c[4].outputs.length && c[4].execution_count == null, "r2-29: an appended copy of an executed cell: the original keeps its id, metadata, count and output; the copy is new, with none", c.map((x) => [x.id, x.source.join(""), x.execution_count, x.outputs?.length]));
+  }
+
   // r1-10: an edit that leaves a fence open in a Markdown cell, before a code cell: refused, the code cell kept
   {
     const L = stand("n", { name: "lab" }, { "/f.ipynb": nbOf([mdc("m", "Intro"), code("c", "y = 2", "2\n")]) });
@@ -507,11 +521,14 @@ ok(r.isError, "a path that isn't text: an error result", r.text);
       "/crlf.ipynb": nbOf([mdc("m", "$x$\r\n$y$")]),
       "/fence.ipynb": nbOf([mdc("m", "An example:\n```text\nfirst\n$fracN_p$\nwith a literal \\n here\n```\nafter")]),
       "/many.ipynb": nbOf([mdc("m", "$fracN_p$ ".repeat(110))]),
+      "/empty-fence.ipynb": nbOf([mdc("m", "```\n```\nThen $fracN_p$.")]),
     });
     let q = await T.call("notebook_check", { path: "browser:/crlf.ipynb" });
     ok(!q.isError && /no problems found/.test(q.text), "r1-12: Markdown with Windows line ends: no lost escape reported", q.text);
     q = await T.call("notebook_check", { path: "browser:/fence.ipynb" });
     ok(!q.isError && /no problems found/.test(q.text), "r1-13: a multiline fenced example (fracN_p, a literal \\n on its later lines): ignored as code", q.text);
+    q = await T.call("notebook_check", { path: "browser:/empty-fence.ipynb" });
+    ok(!q.isError && /frac/.test(q.text) && /1 Markdown cell with problems/.test(q.text), "r2-backlog: an empty fenced block closes at once: $fracN_p$ after it is still checked", q.text);
     q = await T.call("notebook_check", { path: "browser:/many.ipynb" });
     ok(!q.isError && /cell 1 \(Markdown\): .*frac/.test(q.text) && q.text.length <= RESULT_MAX, "r1-14: one cell with 110 problems: its line is shown (the first problems, the rest counted)", { n: q.text.length, head: q.text.slice(0, 300) });
   }
