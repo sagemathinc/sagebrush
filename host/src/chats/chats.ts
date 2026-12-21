@@ -243,20 +243,24 @@ export class Chats {
     l.append("chat.notice", { text: text.slice(0, 2000) });
   }
 
-  /** A wake from this host (P7: a watch, a sensor or a schedule fired): logged as the host's message, given to the
-   *  turn as the host's (never as the person's words), waiting for the next turn if one runs. `id` makes a wake sent
-   *  again one message. false: there's no such conversation. Throws if it can't be taken now (the caller holds it). */
-  wake(chat: string, m: { id: string; text: string }): boolean {
+  /** A wake from this host (P7: a watch, a sensor or a schedule fired): logged as the host's message and starting a
+   *  turn of its own, given to the agent as the host's (never as the person's words). "busy": a turn runs or messages
+   *  wait, so nothing is written (the caller holds it and tries when the conversation is free); false: there's no
+   *  such conversation; true: it's in the conversation. A turn that then can't start is said to the person as a
+   *  notice, and the wake counts as delivered (never written again). Throws if it can't be taken now. */
+  wake(chat: string, m: { id: string; text: string }): boolean | "busy" {
     if (this.paused) throw new Error(this.paused);
     const l = this.logs.get(chat);
     if (!l) return false;
+    if (this.running.has(chat) || this.queued.get(chat)?.length) return "busy";
     const seen = this.seenIds(l);
     if (seen.has(m.id)) return true;
     const text = m.text.slice(0, MAX_MESSAGE);
     this.payOwed(l);
     l.append("chat.message", { id: m.id, author: "host", text });
     seen.add(m.id);
-    this.queueOrStart(l, chat, { id: m.id, text });
+    try { this.queueOrStart(l, chat, { id: m.id, text }); }
+    catch (e) { this.notice(chat, `A wake from this host is above, but its turn couldn't start: ${String((e as Error)?.message ?? e).slice(0, 300)}. Send a message to continue.`); }
     return true;
   }
 

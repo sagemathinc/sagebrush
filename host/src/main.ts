@@ -216,7 +216,7 @@ export function startHost(o: HostOptions) {
       if (!abs) return null;
       try { const r = realpathSync(abs); return within(work, r) && !hidden.some((h) => within(h, r)) ? r : null; } catch { return abs; }
     };
-    watches = openWatches({ dir: wdir, checker, hostPath, budget, deliver: (chat, id, text) => ch.wake(chat, { id, text }), log, changed: () => transport?.notify("sensor.changed", {}) });
+    watches = openWatches({ dir: wdir, checker, hostPath, inside: (real) => within(work, real) && !hidden.some((h) => within(h, real)), budget, deliver: (chat, id, text) => ch.wake(chat, { id, text }), log, changed: () => transport?.notify("sensor.changed", {}) });
     registerWatchTools(tools, watches);
     registerSensorVerbs(verbs, watches, budget);
     if (o.release) {
