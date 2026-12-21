@@ -54,14 +54,19 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
   const div = document.createElement("div");
   div.className = "turn";
   const parts: string[] = [];
-  for (let pi = 0; pi < turn.parts.length; pi++) {
-    const p = turn.parts[pi];
+  // (a thinking block's key: the event that began it (`at`); one kept from before has none, so its count among the
+  //  turn's thinking blocks; never its place among all the parts, which moves when a steer revises the reply)
+  let thinkN = 0;
+  for (const p of turn.parts) {
     if (p.kind === "thinking") {
       // (never an empty disclosure: one kept from before #1789 may have no text)
       //  (data-k: its key for keepDetails, below; each disclosure in a turn has one)
-      if (p.text.trim()) parts.push(`<details class="thinking" data-k="think:${pi}"><summary>Thinking</summary><div>${esc(p.text)}</div></details>`);
+      if (!p.text.trim()) continue;
+      thinkN++;
+      parts.push(`<details class="thinking" data-k="think:${typeof p.at === "number" ? p.at : `n${thinkN}`}"><summary>Thinking</summary><div>${esc(p.text)}</div></details>`);
     } else if (p.kind === "prep") {
-      parts.push(prepHtml(p));
+      // (a model getting ready on this browser's GPU: the next UI's card; the classic view draws nothing new)
+      if (h.next) parts.push(prepHtml(p));
     } else if (p.kind === "message") {
       parts.push(`<div class="msg board-text">${h.md(p.text)}${p.truncated ? `<div class="tag">(cut at 256 KiB)</div>` : ""}</div>`);
     } else if (p.kind === "tool") {
@@ -98,7 +103,7 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
       : !turn.outcome && turn.away
         ? `<div class="status">The connection to the agent was lost while this ran. Connect again to see how it went.</div>`
       : !turn.outcome
-        ? `<div class="status working"><span class="spinner"></span>Working…${liveWords(turn)}</div>`
+        ? `<div class="status working"><span class="spinner"></span>Working…${h.next ? liveWords(turn) : ""}</div>`
         : turn.usage
           ? turnMeta(turn, !!h.next)
           : "";
@@ -182,7 +187,7 @@ export function toolHtml(t: ToolCall, next = false): string {
   const meta = [t.status !== "running" && t.status !== "ok" ? cls(t.status, TOOL_STATUSES) : "", count(t.duration_ms) !== undefined ? `${(count(t.duration_ms)! / 1000).toFixed(1)} s` : ""].filter(Boolean).join(" · ");
   // (what it ran (a Python call's code), then what came back; its leading blank lines dropped: a model's code may start
   //  with some, and a pre's first newline is lost anyway)
-  const input = typeof t.input === "string" && t.input.trim() ? `<pre class="in">${esc(t.input.replace(/^(?:[ \t]*(?:\r\n|\n|\r))+/, ""))}</pre>` : "";
+  const input = next && typeof t.input === "string" && t.input.trim() ? `<pre class="in">${esc(t.input.replace(/^(?:[ \t]*(?:\r\n|\n|\r))+/, ""))}</pre>` : "";
   const body = input + (t.diff ? diffHtml(t.diff.before, t.diff.after) : t.output ? `<pre class="out">${esc(t.output)}${t.body_cut ? "\n… (cut)" : ""}</pre>` : "");
   // (open while it runs, so its output streams in view; closed once it's done)
   return `<details class="tool ${cls(t.status, TOOL_STATUSES)}" data-k="tool:${esc(String(t.call))}"${t.status === "running" ? " open" : ""}><summary>${state}<span class="ti">${icon}</span>${label}${meta ? `<span class="meta">${esc(meta)}</span>` : ""}</summary>${body}</details>`;
@@ -244,7 +249,7 @@ function turnMeta(turn: Turn, next = false): string {
   const raw = turn.usage!;
   const u = { input_tokens: num(raw.input_tokens), output_tokens: num(raw.output_tokens), ...(raw.cache_read_tokens !== undefined ? { cache_read_tokens: num(raw.cache_read_tokens) } : {}), ...(raw.cache_write_tokens !== undefined ? { cache_write_tokens: num(raw.cache_write_tokens) } : {}) };
   // (the turn's own time: a model's download and load onto this browser's GPU are said on its card, not counted here)
-  const secs = ((turn.finished ?? 0) - turn.started - num(turn.prep_ms)) / 1000;
+  const secs = ((turn.finished ?? 0) - turn.started - (next ? num(turn.prep_ms) : 0)) / 1000;
   const fmt = (n: number) => num(n).toLocaleString();
   const total = u.input_tokens + u.output_tokens + (u.cache_read_tokens ?? 0) + (u.cache_write_tokens ?? 0);
   const when = new Date(turn.started);
