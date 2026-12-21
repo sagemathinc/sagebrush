@@ -62,8 +62,9 @@ try {
   await send("Page.enable");
   await send("Emulation.setDeviceMetricsOverride", { width: 1400, height: 900, deviceScaleFactor: 1, mobile: false });
 
-  /** A fresh page: chats cleared, then `threads` (a chats' record, the old single key the store merges in) if given. */
-  const fresh = async ({ query = "&ui=next", speed = 20, threads = null } = {}) => {
+  /** A fresh page: chats cleared, then `threads` (a chats' record, the old single key the store merges in) if given.
+   *  (the chat, not Home, which the next UI opens on (page/home.ts): ?chat, the current chat) */
+  const fresh = async ({ query = "&ui=next&chat", speed = 20, threads = null } = {}) => {
     const url = `${origin}/agents/?speed=${speed}${query}`;
     await send("Page.navigate", { url });
     await until(`location.origin === ${JSON.stringify(origin)} && document.readyState === 'complete'`);

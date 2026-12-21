@@ -381,7 +381,8 @@ try {
     await click("#threads .thread");
     await until(`!document.body.classList.contains('file-main') && !!document.querySelector('#threads .thread.on')`, 5000);
     await sleep(500);
-    await click(`#side-files-body .frow[data-path=${JSON.stringify(f.tabs[0])}]`);
+    // (the next UI's Files tree (N3, web/workspace/files-tree.ts): the file's row in This browser's place)
+    await click(`#side-files-body .ft-row[data-place="browser"][data-path=${JSON.stringify(f.tabs[0])}]`);
     await until(`document.body.classList.contains('has-artifact') && !!document.querySelector('#artifacts [data-tab]')`, 10000).catch(() => {});
     const bc = await ev(`({ home: document.body.classList.contains('file-main'), main: document.querySelector('main').getBoundingClientRect().width, pane: document.getElementById('artifacts').getBoundingClientRect().width, search: location.search, toHome: !!document.querySelector('#artifacts #to-home'), x: ${vis("#chat-close")} })`);
     ok("N1-file-beside-chat", !bc.home && bc.main > 400 && bc.pane > 300 && /[?&]chat=/.test(bc.search) && bc.toHome && !bc.x, "from the chat, a file in the sidebar opens beside the chat (with ⇱ to Home), the chat's ✕ giving way to the pane's", bc);
