@@ -144,8 +144,9 @@ export function toDtype(x: any, dflt: DType | null = null, bigEndianOk = false):
     if (n) return D[n];
     if (strSpec(x) !== null || /^>U *\d*$/.test(x)) strRefuse();
     if (objSpec(x)) objRefuse();
-    // (a datetime64 or timedelta64 dtype, which NumPy has and this numpy doesn't: refused, never "not understood")
-    if (/^[<>=|]?(M8|m8|M|m|datetime64|timedelta64)(\[(\d*)(Y|M|W|D|h|m|s|ms|us|μs|ns|ps|fs|as)\])?$/.test(x)) {
+    // (a datetime64 or timedelta64 dtype, which NumPy has and this numpy doesn't: refused, never "not understood";
+    // the micro sign written as an escape, so the file stays one-byte Latin-1 in V8, test/runtime-source-latin1)
+    if (/^[<>=|]?(M8|m8|M|m|datetime64|timedelta64)(\[(\d*)(Y|M|W|D|h|m|s|ms|us|\u03bcs|ns|ps|fs|as)\])?$/.test(x)) {
       raise(T.NotImplementedError, `dtype '${x}': datetime64 and timedelta64 are not supported by sagebrush's numpy yet`);
     }
     // (bytes and void dtypes: refused too)
@@ -2511,8 +2512,17 @@ function setitem(a: NDArray, key: any, value: any) {
     return (src = value instanceof NDArray ? value : isWide(a.dt) || noneInto(a.dt, value) ? fromPy(value, a.dt) : operand(value).arr);
   };
   const r = resolveIndex(a, key, (shape) => (skip = fancyValueCheck(a.shape, key, shape, valueShape(value, () => conv(false)))));
-  if ("view" in r) return assign(r.view, viewValueCheck(r.view.shape, conv(true)));
   if (skip) return;
+  // (an object or string array is cast to the target dtype only for a nonempty assignment, after the index
+  // and the original shape have been checked: an object's truth, int() or float(), a string parsed or its truth)
+  if (value instanceof ObjArray || value instanceof StrArray) {
+    if ("view" in r) {
+      viewValueCheck(r.view.shape, value);
+      if (!r.view.size) return;
+    }
+    src = (value instanceof ObjArray ? objAstype(value, a.dt) : strAstype(value, a.dt)) as NDArray;
+  }
+  if ("view" in r) return assign(r.view, viewValueCheck(r.view.shape, conv(true)));
   const tmp = empty(r.shape, a.dt);
   assign(tmp, conv(false));
   // (float32 by its bits, as assign's)
@@ -7906,7 +7916,10 @@ function objAstype(a: ObjArray, dtype: any): ObjArray | StrArray | NDArray {
 // another array's elements, or any Python value (a sequence as np.array(x,
 // dtype=object) makes it, its shape discovered (ragged data NumPy's
 // ValueError, a range never made into a list there); anything else a 0-d
-// element). Data with a string among its elements, anywhere, is NumPy's
+// element; a NumPy scalar a 0-d array of its dtype first, so the object loop
+// sees the Python value its cast to object gives: np.int64(1) an int,
+// np.str_('x') a str, as NumPy's). Data with a string among its elements,
+// anywhere, is NumPy's
 // asarray of it first, cast to object: a string array of the same elements
 // (each its text with trailing NULs dropped, so np.str_('\0') and '\0' meet
 // '' as '', a number its str: [1, np.str_('\0')] is ['1', '']), or the
@@ -7917,11 +7930,21 @@ const objOperand = (v: any): ObjArray => {
   if (v instanceof ObjArray) return v;
   if (v instanceof NDArray || v instanceof StrArray) return toObj(v);
   const seen = { obj: false };
-  const o = objFromPy(v, true, seen);
+  const o = objFromPy(npScalarPlain(v), true, seen);
   if (seen.obj || !o.data.some(strLike) || o.data.some((e) => e instanceof ObjArray)) return o;
   const r: any = fromPy(o.data, null, undefined, true);
   return r instanceof StrArray ? toObj(strReshape(r, o.shape)) : o;
 };
+function npScalarPlain(v: any): any {
+  if (v === null || typeof v !== "object") return v;
+  if (strScalar !== null && v instanceof Obj.PrimBox && Obj.typeOf(v) === strScalar) return Obj.unbox(v);
+  const w = pyScalar(v, true);
+  if (w === null || w.dt === null) return v;
+  if (w.dt.cplx) return new PyComplex(w.v, w.im ?? 0);
+  if (w.dt.kind === "b") return w.v !== 0;
+  if (w.dt.kind === "f") return O.mkfloat(w.v);
+  return intOf(w.big ?? w.v);
+}
 
 function objGetitem(a: ObjArray, key: any): any {
   const r = resolveIndex(NO(a), key);
@@ -8256,6 +8279,15 @@ newBuiltinModule("_numpy", (m) => {
     return arrayFunctionDispatch(f, names, String(label));
   }, "array_function_dispatch");
   const fn = (name: string, f: any, s: Obj.Signature | null = null) => (m[name] = Obj.builtin(f, name, s));
+  // (numpy's ufuncs ask this first, NEP 13: true when no operand's type defines __array_ufunc__, which a Python or NumPy
+  // scalar, a list and a plain value never do; an ndarray or other object by its type's lookup)
+  fn("_no_override", (...xs: any[]) => {
+    for (const v of xs) {
+      if (v === null || typeof v !== "object" || Array.isArray(v) || pyScalar(v, true) !== null) continue;
+      if (Obj.lookupType(Obj.typeOf(v), "__array_ufunc__") !== undefined) return false;
+    }
+    return true;
+  });
   const opt = (x: any) => (x === undefined ? null : x);
   // (np.seterr's 'invalid' mode, for the casts' warning)
   fn("_set_invalid_mode", (mode: any, divide: any, over: any, under: any) => {
@@ -8526,20 +8558,43 @@ newBuiltinModule("_numpy", (m) => {
     if (!scalar) square64Cached = true;
     return unary(f, a, { target, scalar });
   }
+  // (NumPy's binop override, NEP 13: an operand whose type defines __array_ufunc__ takes the operation through the
+  // ufunc, np.add(a, o) for a + o, which asks its __array_ufunc__; __array_ufunc__ = None defers to its reflected
+  // method (NotImplemented), and an in-place operator refuses it. An ndarray, a Python or NumPy scalar or a list is
+  // never asked: a type lookup only for other objects)
+  const overrideOf = (o: any): any => (o === null || typeof o !== "object" || Array.isArray(o)
+    || (o instanceof NDArray ? Obj.typeOf(o) === A : pyScalar(o, true) !== null) ? undefined : Obj.lookupType(Obj.typeOf(o), "__array_ufunc__"));
+  const viaUfunc = (name: string, args: any[], out?: any) => {
+    const f = Obj.getattr(Obj.hooks.importModule("numpy"), name);
+    const r = out === undefined ? Obj.callObj(f, args) : Obj.callKw(f, args, ["out"], [tuple([out])]);
+    // (what an override returns may be any array, an operand's own: never a fresh temporary to reuse)
+    O.FRESH.v = null;
+    return r;
+  };
+  const auRefuse = (o: any) => raise(T.TypeError, `operand '${typeName(o)}' does not support ufuncs (__array_ufunc__=None)`);
   for (const [py, op] of BINOPS) {
     const pick = (a: any, b: any) => {
       const both = operand(a).arr.dt.kind === "b" && operand(b).arr.dt.kind === "b";
       return both ? boolOp(op) : op;
     };
     M(`__${py}__`, (a: NDArray, o: any) => {
+      const au = overrideOf(o);
+      if (au !== undefined) return au === null ? NotImplemented : viaUfunc(op, [a, o]);
       o = sageArray(o) ?? o;
       if (isO(a) || isO(o)) objRefuse();
       if (!isOperand(o)) return stdNumber(o) && !isS(a) ? stdNumberLoop(a, o, (x, y) => O.binaryDunder(x, y, py), false) : NotImplemented;
       const f = py === "pow" ? fastScalarPower(a, o) : null;
       return (O.FRESH.v = f !== null ? arrayPower(f, a) : binary(pick(a, o), a, o));
     }).$fresh = true;
-    M(`__r${py}__`, (a: NDArray, o: any) => ((o = sageArray(o) ?? o), isO(a) || isO(o) ? objRefuse() : isOperand(o) ? (O.FRESH.v = binary(pick(o, a), o, a)) : stdNumber(o) && !isS(a) ? stdNumberLoop(a, o, (x, y) => O.binaryDunder(y, x, py), false) : NotImplemented)).$fresh = true;
+    M(`__r${py}__`, (a: NDArray, o: any) => {
+      const au = overrideOf(o);
+      if (au !== undefined) return au === null ? auRefuse(o) : viaUfunc(op, [o, a]);
+      o = sageArray(o) ?? o;
+      return isO(a) || isO(o) ? objRefuse() : isOperand(o) ? (O.FRESH.v = binary(pick(o, a), o, a)) : stdNumber(o) && !isS(a) ? stdNumberLoop(a, o, (x, y) => O.binaryDunder(y, x, py), false) : NotImplemented;
+    }).$fresh = true;
     M(`__i${py}__`, (a: NDArray, o: any) => {
+      const au = overrideOf(o);
+      if (au !== undefined) return au === null ? auRefuse(o) : viaUfunc(op, [a, o], a);
       o = sageArray(o) ?? o;
       if (isO(a) || isO(o)) objRefuse();
       // (the object loop's result can't be cast back into a numeric array: NumPy's error)
@@ -8570,7 +8625,12 @@ newBuiltinModule("_numpy", (m) => {
   M("__divmod__", (a: NDArray, o: any) => tuple([binary("floor_divide", a, o), binary("remainder", a, o)]));
   const CMPS: [string, string][] = [["eq", "equal"], ["ne", "not_equal"], ["lt", "less"], ["le", "less_equal"], ["gt", "greater"], ["ge", "greater_equal"]];
   const CMP_PY: Record<string, (x: any, y: any) => any> = { eq: O.eq, ne: O.ne, lt: O.lt, le: O.le, gt: O.gt, ge: O.ge };
-  for (const [py, op] of CMPS) M(`__${py}__`, (a: NDArray, o: any) => ((o = sageArray(o) ?? o), isO(a) ? objCompareOut(op, a, o) : isO(o) ? objCompareOut(op, o, a, true) : isS(a) ? strCompareOut(op, a, o) : isOperand(o) ? binary(op, a, o) : stdNumber(o) ? stdNumberLoop(a, o, (x, y) => O.truth(CMP_PY[py](x, y)), true) : py === "eq" ? false : py === "ne" ? true : NotImplemented));
+  for (const [py, op] of CMPS) M(`__${py}__`, (a: NDArray, o: any) => {
+    const au = overrideOf(o);
+    if (au !== undefined) return au === null ? NotImplemented : viaUfunc(op, [a, o]);
+    o = sageArray(o) ?? o;
+    return isO(a) ? objCompareOut(op, a, o) : isO(o) ? objCompareOut(op, o, a, true) : isS(a) ? strCompareOut(op, a, o) : isOperand(o) ? binary(op, a, o) : stdNumber(o) ? stdNumberLoop(a, o, (x, y) => O.truth(CMP_PY[py](x, y)), true) : py === "eq" ? false : py === "ne" ? true : NotImplemented;
+  });
   M("__neg__", (a: NDArray) => (O.FRESH.v = unary("negative", a))).$fresh = true;
   // reuse a temporary operand t (see FRESH in ops.ts) for t op o or o op t
   const REUSE: Record<string, string> = { add: "add", sub: "subtract", mul: "multiply", truediv: "true_divide" };
@@ -8897,7 +8957,12 @@ newBuiltinModule("_numpy", (m) => {
   // operations
   // (a comparison ufunc of an object array: each pair by Python's operator, as the operators; any other refuses)
   for (const op of Object.keys(BIN)) fn("u_" + op, (x: any, y: any) => (isO(x) ? (OBJ_CMP[op] ? objCompareOut(op, x, y) : objRefuse()) : isO(y) ? (OBJ_CMP[op] ? objCompareOut(op, y, x, true) : objRefuse()) : binary(op, x, y)));
-  for (const op of Object.keys(UN)) fn("u_" + op, (x: any, operator: boolean = false) => {
+  // (a ufunc's own call, ufunc true: NotImplemented where an operand's type defines __array_ufunc__, NEP 13, so that the
+  // ufunc asks it; a Python or NumPy scalar, a list and a plain value are passed without a type lookup)
+  const overrides = (v: any) => !(v === null || typeof v !== "object" || Array.isArray(v)
+    || (v instanceof NDArray ? Obj.typeOf(v) === A : pyScalar(v, true) !== null))
+    && Obj.lookupType(Obj.typeOf(v), "__array_ufunc__") !== undefined;
+  for (const op of Object.keys(UN)) fn("u_" + op, (x: any, operator: boolean = false, ufunc: boolean = false) => {
     // (an np.float64 or a Python float: unaryRaw's float64 0-d path on one-element buffers, the same kernels and
     // bits, without making the arrays, #4191)
     const v = O.f64Scalar(x);
@@ -8905,6 +8970,7 @@ newBuiltinModule("_numpy", (m) => {
       const r = f64Unary(op, v);
       if (r !== undefined) return O.f64Make(r);
     }
+    if (ufunc && overrides(x)) return NotImplemented;
     if (UN_BIG[op] !== undefined) {
       const w = pyScalar(x, true);
       if (w?.dt && isWide(w.dt)) {
@@ -8918,7 +8984,8 @@ newBuiltinModule("_numpy", (m) => {
     if (op === "square" && r.dt === D.complex64 && !mulHint?.sources) square64Cached = true;
     return x instanceof NDArray ? r : r.ndim === 0 ? pyScalarOf(r.dt, r.data, 0) : r;
   });
-  fn("binary", (op: string, x: any, y: any, operator: boolean = false) => {
+  fn("binary", (op: string, x: any, y: any, operator: boolean = false, ufunc: boolean = false) => {
+    if (ufunc && (overrides(x) || overrides(y))) return NotImplemented;
     if (op === "divmod" || BIG_OPS[op] || CMP_OPS[op] || op === "true_divide") {
       const a = pyScalar(x, true), b = pyScalar(y, true);
       if (a && b && integralScalar(a) && integralScalar(b) && ((a.dt && isWide(a.dt)) || (b.dt && isWide(b.dt)))) {
@@ -9239,7 +9306,16 @@ newBuiltinModule("_numpy", (m) => {
     return matmul(a, b, !c, k === "dot" ? "dot" : c || k === "plain" ? "none" : "matmul");
   });
   fn("concatenate", (arrays: any, axis: any = 0) => {
-    const xs = O.toArray(arrays);
+    // (a sequence whose array is an object array, [None] say, is that object array, as np.asarray makes it; not
+    // bytes, which NumPy's 'S' dtype, not here yet, would promote as strings; a numeric array is kept too, so an
+    // __array__ in the sequence is called once, as NumPy's)
+    const given = O.toArray(arrays), anyObj = given.some(isO);
+    const xs = given.map((x: any) => {
+      if (anyObj || anyArray(x) || !isSeq(x) || strArg(x)) return x;
+      const r: any = fromPy(x, null, undefined, true);
+      if (r instanceof NDArray) return r;
+      return r instanceof ObjArray && !r.data.some((v: any) => v instanceof Obj.PyBytes) ? r : x;
+    });
     // (an object array among them: an object array of every element, as NumPy's)
     if (xs.some(isO)) {
       if (axis === null) return objConcat(xs.map((x: any) => objReshape(objOperand(x), [objOperand(x).size])), 0);
@@ -9938,6 +10014,23 @@ newBuiltinModule("_numpy", (m) => {
   fn("_rk_error_norm", RK.rkErrorNorm);
   fn("_rk_scale", RK.rkScale);
   fn("_rk_interp_q", RK.rkInterpQ);
+  // Radau's stage transforms and BDF's difference updates. The pinned BLAS
+  // accumulates these small real matrix products with one FMA per term.
+  fn("_ivp_dot", (a: NDArray, b: NDArray) => {
+    if (!(a instanceof NDArray && b instanceof NDArray && a.ndim === 2 && b.ndim === 2 &&
+          a.dt === D.float64 && b.dt === D.float64 && a.shape[1] === b.shape[0]))
+      return raise(T.TypeError, "_ivp_dot requires compatible float64 matrices");
+    const [m, k] = a.shape, n = b.shape[1], out = empty([m, n], D.float64);
+    if (!out.size) return out;
+    for (let i = 0; i < m; i++) for (let j = 0; j < n; j++) {
+      let s = 0;
+      for (let l = 0, x = a.offset + i * a.strides[0], y = b.offset + j * b.strides[1]; l < k;
+           l++, x += a.strides[1], y += b.strides[0])
+        s = fma64(a.data[x], b.data[y], s);
+      out.data[i * n + j] = s;
+    }
+    return out;
+  });
   // (scipy.integrate.odeint's LSODA core, native and bit-identical to lib/scipy/_lsoda.py's port; odeint.ts, #4276)
   OD.bindOdeint(A, (n: number) => empty([n], D.float64));
   fn("_odeint_drive", OD.odeintDrive);

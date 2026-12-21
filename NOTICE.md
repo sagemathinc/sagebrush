@@ -356,6 +356,14 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ### SciPy (BSD 3-Clause)
 
+`lib/scipy/spatial/` adapts SciPy 1.18.1's spatial distance functions,
+validation, pairwise kernels, k-d tree construction and queries, Procrustes
+analysis and spherical interpolation (scipy/spatial/distance.py, src/,
+_kdtree.py, _ckdtree.pyx, ckdtree/src/, _procrustes.py and _geometric_slerp.py).
+The spatial tests include examples from that release's docstrings and
+spatial tutorial. The directed Hausdorff algorithm follows _hausdorff.pyx,
+Copyright (C) Tyler Reddy, Richard Gowers, and Max Linke, 2016.
+
 `lib/_matlab_ode.py` (ode45 and ode23) takes its step size control from
 SciPy's `scipy/integrate/_ivp/rk.py` and `common.py` (1.18): the starting
 step (`select_initial_step`, after Hairer, Norsett and Wanner) and the
@@ -370,6 +378,11 @@ Hairer's), and the argument handling of `quad`, `nquad`, `odeint`,
 `trapezoid`, `cumulative_trapezoid` and `simpson`. `src/runtime/rkode.ts`
 is that Runge-Kutta solver's restart and steps for `ode.integrate`, in
 TypeScript, statement by statement, which `ode` runs by default.
+
+The dense Radau and BDF solvers in `lib/scipy/integrate.py` and
+`lib/scipy/_ivp.py` port SciPy 1.18.1's `scipy/integrate/_ivp/radau.py`,
+`bdf.py`, `common.py` and `base.py`, including the Newton iterations,
+step and order control, dense output and numerical Jacobian.
 
 `lib/scipy/_lsoda.py` is a Python port of SciPy 1.18.1's LSODA
 (`scipy/integrate/src/lsoda.c`, its C rewrite of ODEPACK's DLSODA, with

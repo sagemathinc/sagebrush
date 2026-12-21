@@ -112,6 +112,10 @@ export const CLOUD_WORD_AS_DATA = [
   { path: "web/workspace/cloud-mount.ts", text: 'URLSearchParams(search).get("cloud")' },
   { path: "web/index.html", text: 'URLSearchParams(location.search).has("cloud")' },
   { path: "web/workspace/cloud-boot.ts", text: 'url.searchParams.set("cloud", vid);' },
+  // (the Cloud drive's place name in addresses, cloud:/path; no module of web/cloud/ is loaded)
+  { path: "host/src/address.ts", text: 'export const CLOUD_PLACE = "cloud";' },
+  // (its test pins the reserved name on its own, not only through the constant)
+  { path: "host/test/test-address.mjs", text: 'const RESERVED_PLACE = "cloud";' },
 ];
 const SEGMENT = /(^|["'`\/])cloud($|["'`\/])/m;
 const CONFIG = /(^|\/)(package\.json|tsconfig[^/]*\.json|jsconfig[^/]*\.json|pnpm-workspace\.yaml)$/;
