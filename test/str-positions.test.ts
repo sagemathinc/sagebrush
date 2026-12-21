@@ -115,7 +115,7 @@ test("joining a lone high surrogate to a lone low one is refused, not read as on
 // An equal string that is another object (each json.dumps result) costs one
 // full comparison with the string last indexed, not one per position:
 // json.loads of a new dumps was 25 times slower from its second call on
-// (sage2's report, perf-json-loads-slowdown)
+// (the engine review's report, perf-json-loads-slowdown)
 test("indexing a new string equal to the last one indexed is not slower: json.loads of each new json.dumps", () => {
   const code = [
     "import json, time",

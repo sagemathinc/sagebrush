@@ -1,4 +1,5 @@
 [
+  "test_interp1d_history.py",
   "test_interpolate.py",
   "test_ivp.py",
   "test_odeint.py",
@@ -8,6 +9,7 @@
   "test_optimize_lbfgsb_memory.py",
   "test_optimize_memory.py",
   "test_quad.py",
+  "test_roots_linalg.py",
   "test_samples.py",
   "test_signal.py",
   "test_special.py",

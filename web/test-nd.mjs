@@ -46,7 +46,7 @@ const ready = () => until("document.querySelector('#status')?.textContent.starts
 async function runCode(code) {
   await ev(`(() => { const cs = [...document.querySelectorAll('.cell')]; let c = cs.at(-1); if (c.querySelector('textarea').value.trim()) { document.querySelector('#add').click(); c = [...document.querySelectorAll('.cell')].at(-1); } const ta = c.querySelector('textarea'); ta.value = ${JSON.stringify(code)}; ta.dispatchEvent(new Event('input', {bubbles: true})); c.querySelector('[data-a=run]').click(); })()`);
   const last = "[...document.querySelectorAll('.cell')].filter(c => c.querySelector('textarea').value.trim()).at(-1)";
-  await until(`(() => /\\[\\d+\\]/.test(${last}.querySelector('.n').textContent))()`);
+  await until(`(() => ${last}.querySelector('.time').textContent.endsWith(' ms'))()`);
   return ev(`${last}.querySelector('.out').textContent`);
 }
 // the module's requests, seen (and, to test the check, answered) here

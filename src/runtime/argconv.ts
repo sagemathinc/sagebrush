@@ -1,7 +1,7 @@
 // Builtins' argument conversions, as CPython's Argument Clinic converters
 // (Python/getargs.c and the clinic-generated parsers): one place for each
 // check and its message, so a builtin cannot take an argument CPython
-// refuses and give a plausible answer (@sagebrush-astra3's sweep, A08-A12).
+// refuses and give a plausible answer (the correctness review's sweep, A08-A12).
 
 import { T, raise, typeName, unbox, PyBytes } from "./object";
 import * as O from "./ops";

@@ -95,7 +95,7 @@ try {
 
   // UI-0CC-1: far out, the band too small on screen, a title is never drawn
   // over its group's members: above the group where nothing is, else not
-  // at all (zooms 0.3 down to 0.05; astra's group, its child 600 and 2000 wide)
+  // at all (zooms 0.3 down to 0.05; the correctness review's group, its child 600 and 2000 wide)
   for (const w of [600, 2000]) {
     const LOW = { title: "Low", nodes: [{ id: "g", kind: "group", title: "Group title above its child", children: [{ id: "a", title: "Child", w, h: 300 }] }] };
     await ev(`window.sagebrush.board.load(${JSON.stringify(LOW)}).then(() => 1)`);
@@ -108,7 +108,7 @@ try {
       if (w === 2000 && z <= 0.2) check(t.some((d) => d.y < g.y), `UI-0CC-1: width ${w}, zoom ${z}: drawn above the group, where nothing is: ` + JSON.stringify(t.map((d) => [d.t, Math.round(d.y), g.y])));
     }
   }
-  // a title drawn above its group: hovered and clicked where it is drawn (astra, on ec472da)
+  // a title drawn above its group: hovered and clicked where it is drawn (the correctness review, on ec472da)
   {
     const LOW = { title: "Low", nodes: [{ id: "g", kind: "group", title: "Group title above its child", children: [{ id: "a", title: "Child", w: 2000, h: 300 }] }] };
     await ev(`window.sagebrush.board.load(${JSON.stringify(LOW)}).then(() => 1)`);
