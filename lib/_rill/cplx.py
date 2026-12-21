@@ -1,5 +1,6 @@
 """Complex arithmetic (design/rill.md §4), loaded by base.arith at the first complex operand: R 4.5.3's
-multiplication, division and power, fitted black-box (rill-tests/arith/test_4.R), and Re() and Im().
+multiplication, division and power, fitted black-box (rill-tests/arith/test_4.R), and Re() and Im(); and (plan80
+family 2, rill-tests/math/test_7.R) Mod, Arg and Conj, and sqrt and exp of a complex vector.
 
 Each operation works on the parts as doubles, a missing part (R's NA) as None.  Where a step's result is NaN or NA,
 it is the first such operand's, sign included, as R's arithmetic gives on x86-64 (_nan): that is decided here, not
@@ -9,6 +10,7 @@ and Annex G's recovery of infinities; ^ is a whole power by repeated multiplicat
 with C's complex log and exp.
 """
 
+import cmath
 import math
 
 from . import mem
@@ -286,5 +288,92 @@ def _part(imag):
     return f
 
 
+def _csqrt(x, y):
+    """C's complex square root as R 4.5.3 gives it (2006 values agreed to the last bit): on the imaginary axis both
+    parts are sqrt(|y| / 2), else Python's cmath.sqrt, which follows C's Annex G at the infinities and NaNs."""
+    if x == 0 and y == y and not math.isinf(y):
+        # (|y| / 2 taken at 2^108 times its size, where halving is exact even for a subnormal y, and the root brought
+        # back by 2^54, exactly: the same bits as sqrt(|y| / 2) wherever that is exact, R 4.5.3's sqrt(5e-324i) is
+        # 1.571728e-162+1.571728e-162i, not 0)
+        r = math.ldexp(math.sqrt(math.ldexp(abs(y), 108) / 2), -54)
+        return r, math.copysign(r, y)
+    z = cmath.sqrt(complex(x, y))
+    return z.real, z.imag
+
+
+_UNARY = {"sqrt": _csqrt, "exp": _cexp}
+
+
+def unary(name, sess, call, x):
+    """sqrt(x) or exp(x) of a complex vector: NA for an element with a missing part; a NaN part from parts that
+    weren't NaN warns 'NaNs produced in function "exp"' in the call (R 4.5.3: exp(complex(real = 1, imaginary =
+    Inf))).  The attributes are kept."""
+    f = _UNARY[name]
+    with mem.reserve(len(x.data), "complex"):
+        out, nan = [], False
+        for z in x.data:
+            a, b = cplx_parts(z)
+            if a is None or b is None:
+                out.append(None)
+                continue
+            r, i = f(a, b)
+            if (r != r or i != i) and a == a and b == b:
+                nan = True
+            out.append(complex(r, i))
+        if nan:
+            sess.warn('NaNs produced in function "%s"' % name, call)
+        return RVector("complex", out, dict(x.attrs) if x.attrs else None)
+
+
+def _number(v, call, name):
+    """Mod's, Arg's or Conj's argument, checked: R's error for a string or list, a refusal for a classed value."""
+    if not isinstance(v, RVector) or v.type == "character":
+        raise RError("non-numeric argument to function", call)
+    if v.attrs and "class" in v.attrs:
+        raise NotSupported("%s() of a classed value" % name)
+    return v
+
+
+def _doubles(v):
+    return [None if e is None else (1.0 if e else 0.0) if v.type == "logical" else float(e) for e in v.data]
+
+
+def _mod_arg(name):
+    """Mod() and Arg(): doubles with the argument's attributes; of a number, its absolute value, or 0 for one that
+    is >= 0 (-0 too) and pi for a negative one (R 4.5.3)."""
+    def f(sess, call, args):
+        v = _number(args[0][1], call, name)
+        # (a number's values are first copied as doubles, _doubles: held with the result)
+        copy = [] if v.type in ("complex", "double") else [(len(v.data), "double")]
+        with mem.reserve(len(v.data), "double", *copy):
+            if v.type == "complex":
+                data = []
+                for z in v.data:
+                    a, b = cplx_parts(z)
+                    data.append(None if a is None or b is None else
+                                math.hypot(a, b) if name == "Mod" else math.atan2(b, a))
+            elif name == "Mod":
+                data = [None if e is None else abs(e) for e in _doubles(v)]
+            else:
+                data = [e if e is None or e != e else (0.0 if e >= 0 else math.pi) for e in _doubles(v)]
+            return RVector("double", data, dict(v.attrs) if v.attrs else None)
+    return f
+
+
+def conj(sess, call, args):
+    """Conj(): a complex vector's conjugates; a number's values as doubles (R 4.5.3: Conj(-2L) is double)."""
+    v = _number(args[0][1], call, "Conj")
+    attrs = dict(v.attrs) if v.attrs else None
+    if v.type != "complex":
+        with mem.reserve(len(v.data), "double"):
+            return RVector("double", _doubles(v), attrs)
+    with mem.reserve(len(v.data), "complex"):
+        out = []
+        for z in v.data:
+            a, b = cplx_parts(z)
+            out.append(cplx_of(a, None if b is None else -b))
+        return RVector("complex", out, attrs)
+
+
 # the builtins base.py registers, by R name (each reached through base._lazy at its first call)
-ENTRIES = {"Re": _part(False), "Im": _part(True)}
+ENTRIES = {"Re": _part(False), "Im": _part(True), "Mod": _mod_arg("Mod"), "Arg": _mod_arg("Arg"), "Conj": conj}
