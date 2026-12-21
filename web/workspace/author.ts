@@ -63,3 +63,23 @@ export function stepText(author: unknown, step: unknown): string | null {
   if (!a) return null;
   return step === "before" ? `before the change by ${authorText(a)}` : `changed by ${authorText(a)}`;
 }
+
+/** A version's line in a history list (S6), from the list's metas, oldest first (each {author, step}, or nothing):
+ * stepText's, except a "before" with no result of the same change after it (no "after" by the same author before
+ * that author's next "before": the change didn't complete, or its result's version was missed), which says so. Null
+ * for a version with no valid author. Only the versions themselves are read: no field beyond author and step. */
+export function versionLine(metas: ReadonlyArray<unknown>, i: number): string | null {
+  const m = metas[i] as { author?: unknown; step?: unknown } | null | undefined;
+  const a = authorOf(m?.author);
+  if (!a) return null;
+  if (m!.step !== "before") return stepText(a, m!.step);
+  const who = authorText(a);
+  for (let j = i + 1; j < metas.length; j++) {
+    const n = metas[j] as { author?: unknown; step?: unknown } | null | undefined;
+    const b = authorOf(n?.author);
+    if (!b || authorText(b) !== who) continue;
+    if (n!.step === "after") return stepText(a, "before");
+    if (n!.step === "before") break;
+  }
+  return `before a change by ${who}; TimeTravel has no version of its result (it didn't complete, or its version wasn't kept)`;
+}

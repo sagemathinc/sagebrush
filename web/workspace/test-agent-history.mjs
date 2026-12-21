@@ -7,6 +7,8 @@
 //   4. old rows and a malformed author (as a server could send): read as before, shown with no attribution;
 //   5. a change too large to sync with its author: refused, nothing written;
 //   6. the file tools: every write in this browser carries the author; without one nothing is written.
+//   7. a result's version missed (the write made, TimeTravel refusing it then): the person told on the turn; the lone
+//      "before" labelled as a change whose result has no version; the notebook's next open records it as the agent's.
 // Refused writes (a stale revision, no TimeTravel, a plain view's author, a malformed one) keep nothing.
 //   CHROME=google-chrome bun web/workspace/test-agent-history.mjs
 import { spawn } from "node:child_process";
@@ -229,6 +231,59 @@ try {
   })()`);
   check(big.bound, "the authored patch bound is under a sealed patch's payload bound");
   check(big.cells[0] === 5 && !big.versions.includes("after"), "an agent change too large to sync with its author: nothing written, no version of it: " + JSON.stringify(big));
+
+  // ---- 7. a result's version missed (the write made, TimeTravel refusing its version then): the person told on the
+  // turn; the lone "before" labelled as a change with no result kept; the next open records the result as the agent's
+  const miss = await A.ev(`(async () => {
+    const r = {};
+    await w.create("/m.ipynb", { content: ${JSON.stringify(nbDoc(["m = 1"]))} });
+    const ref = await refOf("/m.ipynb");
+    // (this tab's hook, its "after" refused once)
+    const open = T.NB_HISTORY_HOOK.open;
+    T.NB_HISTORY_HOOK.open = async (id) => { const h = await open(id); return { ...h, keep: (doc, meta) => (meta.step === "after" ? Promise.reject(new Error("refused for the test")) : h.keep(doc, meta)) }; };
+    const told = [];
+    const t = T.fileTools({ locations: () => [loc], author: () => author, missed: (shown, why) => told.push(T.missedNotice(shown) + " | " + why) });
+    const rd = await t.call("read", { path: "browser:/m.ipynb" });
+    const rev = /revision (sha256:[0-9a-f]+)/.exec(rd.text)?.[1];
+    const ed = await t.call("edit", { path: "browser:/m.ipynb", old_string: "m = 1", new_string: "m = 2", expected_revision: rev });
+    T.NB_HISTORY_HOOK.open = open;
+    r.answer = ed.text;
+    r.told = told;
+    r.cells = (await w.read("/m.ipynb")).content.cells.map((c) => c.code);
+    const metas = (await versionsOf(ref)).map((v) => v.meta);
+    r.steps = metas.map((m) => m?.step ?? null);
+    r.lone = T.versionLine(metas, 0);
+    // (the next open: its version of the notebook as stored, recognised, recorded as the agent's)
+    const h = await new T.NotebookHistory(new T.IdbPatchStore(hdb, ref)).init();
+    const doc = (await w.read("/m.ipynb")).content;
+    h.record(doc, h.docOfHead(), T.takeMissed(ref, h.versionKey(doc)) ?? undefined);
+    await h.store.appending;
+    const all = h.versions().map((v) => h.metaOf(v.time));
+    r.after = all.map((m) => m?.step ?? null);
+    r.lines = all.map((m, i) => T.versionLine(all, i));
+    r.noteGone = T.takeMissed(ref, h.versionKey(doc)) === null;
+    h.close();
+    // (a note for another state of the notebook (the person typed since): not taken as the agent's)
+    localStorage.setItem("sb-agent-missed:" + ref, JSON.stringify({ key: "other", author }));
+    r.otherKey = T.takeMissed(ref, "mine") === null && localStorage.getItem("sb-agent-missed:" + ref) === null;
+    return r;
+  })()`);
+  check(JSON.stringify(miss.cells) === JSON.stringify(["m = 2"]) && /Note: TimeTravel didn't keep this change as its own version/.test(miss.answer), "a missed result's version: the write stands, and the agent is told: " + miss.answer);
+  check(miss.told.length === 1 && miss.told[0].startsWith("⚠ The change to `browser:/m.ipynb` was made, but TimeTravel didn't keep a version of its result; the state before it is there."), "a missed result's version: the person is told on the agent's turn: " + JSON.stringify(miss.told));
+  check(JSON.stringify(miss.steps) === JSON.stringify(["before"]) && /^before a change by Qwen Test, an agent in this browser, for Ada; TimeTravel has no version of its result/.test(miss.lone ?? ""), "a lone \"before\" (no result of its change kept): labelled so: " + JSON.stringify(miss));
+  check(JSON.stringify(miss.after) === JSON.stringify(["before", "after"]) && miss.lines[0] === "before the change by Qwen Test, an agent in this browser, for Ada" && miss.lines[1] === "changed by Qwen Test, an agent in this browser, for Ada" && miss.noteGone, "the next open records the missed result as the agent's version, and the before is then whole: " + JSON.stringify(miss.lines));
+  check(miss.otherKey, "a missed-result note for another state of the notebook isn't taken as the agent's, and is let go");
+  const lines = await A.ev(`(() => {
+    const a = author, b = { ...author, actor: "agent:other", label: "Other" };
+    const M = (au, step) => ({ author: au, step });
+    return [
+      T.versionLine([M(a, "before"), null, M(a, "after")], 0),
+      T.versionLine([M(a, "before"), M(b, "after"), M(a, "before"), M(a, "after")], 0),
+      T.versionLine([M(a, "before"), M(a, "after")], 1),
+      T.versionLine([null], 0),
+    ];
+  })()`);
+  check(/^before the change by Qwen Test/.test(lines[0]) && /has no version of its result/.test(lines[1]) && /^changed by Qwen Test/.test(lines[2]) && lines[3] === null, "a \"before\" is whole when its author's \"after\" follows (another's version between is fine); lone when that author's next is another \"before\": " + JSON.stringify(lines));
 
   // ---- 6. the file tools: every write in this browser carries the author; without one, nothing is written
   const tools = await A.ev(`(async () => {

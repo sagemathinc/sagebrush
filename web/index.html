@@ -906,9 +906,9 @@ import { shareStatus, signInUrl, uploadCollection, AttemptError } from "./share-
 import { createShareDialog } from "./share-client/dialog.ts";
 import { docsHref } from "./docs-link.ts";
 import { createDownloadDialog } from "./share-client/download.ts";
-import { stepText } from "./workspace/author.ts";
+import { versionLine } from "./workspace/author.ts";
 import { uiNextOn } from "./workspace/ui-next-read.ts";
-import { installAgentHistory, Workspace, migrate, freePath, safeName, splitExt, nameOf, parentOf, LIMITS, askToKeep, startMigrator, showReloadNotice, showLossNotice, showBusyNotice, SyncOwner, registerJournalWriter, DocSync, pageDocKeys, readJournal, docSyncAllowed, untilAllowed, enableDocSync, docSyncChannel, DOC_SYNC_RELOAD } from "./workspace/index.ts";
+import { installAgentHistory, takeMissed, Workspace, migrate, freePath, safeName, splitExt, nameOf, parentOf, LIMITS, askToKeep, startMigrator, showReloadNotice, showLossNotice, showBusyNotice, SyncOwner, registerJournalWriter, DocSync, pageDocKeys, readJournal, docSyncAllowed, untilAllowed, enableDocSync, docSyncChannel, DOC_SYNC_RELOAD } from "./workspace/index.ts";
 import { mountBrowser } from "./workspace/browser.ts";
 import { mountAccount } from "./workspace/account.ts";
 // (the LaTeX editor's entry; a build without it takes this line out before bundling: web/build.ts)
@@ -939,7 +939,7 @@ import { preloadSoon, preloadStop, preloadState, latexExtra, importTops, pkgInte
 const session = pageSession({
   get nb() { return nb; }, get kernels() { return kernels; }, get journalPage() { return journalPage; }, get journal() { return journal; },
   get ttEl() { return ttEl; }, ttRefresh: (toEnd) => ttRefresh(toEnd), get historyDbReady() { return historyDbReady; },
-  loadHistory: () => loadHistory(), agentHistoryIdle: (id) => agentHistory?.idle(id), IdbPatchStore, get current() { return current; }, anchorOf, restoreAnchor,
+  loadHistory: () => loadHistory(), agentHistoryIdle: (id) => agentHistory?.idle(id), agentMissed: (id, key) => (key ? takeMissed(id, key) : null), IdbPatchStore, get current() { return current; }, anchorOf, restoreAnchor,
   open: (store, id, kind) => open(store, id, kind), storeFor: (id, initial) => storeFor(id, initial), get ws() { return ws; },
   navLease: () => navLease(), get trashTest() { return trashTest; },
   get writerBar() { return writerBar; }, writerBarHeight: () => writerBarHeight(), get statusEl() { return statusEl; },
@@ -2326,7 +2326,7 @@ function ttShowVersion() {
   if (!v) { $("#ttinfo").textContent = ttUnavailable || (nbHistory ? "No versions yet." : "Loading the history…"); ttView?.load({ mode: nb.mode, cells: [] }); return; }
   // (the next UI: a version an agent's change kept says who made it, and whether it is the state before the change or
   // its result (S6); an author that isn't one (a synced patch's, say) shows the version without it)
-  const meta = uiNextOn() ? nbHistory.metaOf?.(v.time) : null, by = meta ? stepText(meta.author, meta.step) : null;
+  const by = uiNextOn() && nbHistory.metaOf ? versionLine(vs.map((x) => nbHistory.metaOf(x.time)), v.index) : null;
   $("#ttinfo").textContent = `Version ${v.index + 1} of ${vs.length} · ${new Date(v.ms).toLocaleString()}${by ? ` · ${by}` : ""}`;
   const doc = nbHistory.docAt(v.time);
   const firstView = !ttView;

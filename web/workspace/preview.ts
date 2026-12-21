@@ -14,7 +14,7 @@ import { learnMore } from "../docs-link";
 import { restoreServerVersion, serverVersionBytes, serverVersions } from "./server-versions";
 import { PixelBudget, imageSizeOf } from "../image-size";
 import { svgPreviewWhy } from "./svg-budget";
-import { stepText } from "./author";
+import { versionLine } from "./author";
 import { uiNextOn } from "./ui-next-read";
 // (the LaTeX editor's define: true only in a build with it, web/build.ts; false or absent, its hook folds away)
 declare const __SB_LATEX__: boolean | undefined;
@@ -76,7 +76,7 @@ const fmtTime = (t: number) => new Date(t).toLocaleString(undefined, { month: "s
 const who = (by: string) => (by === "person" ? "you" : by === "agent:page" ? "an agent in this page" : by.startsWith("agent:") ? `an agent (${by.slice(6)})` : by);
 // (the next UI: a version kept around an agent's change says who made it and which side of the change it is (S6); an
 // author that isn't one (a row from elsewhere) is passed over, the row read as before)
-const whoOf = (v: Version) => (uiNextOn() ? stepText(v.author, v.step) : null) ?? who(v.by);
+const whoOf = (list: Version[], i: number) => (uiNextOn() ? versionLine(list, i) : null) ?? who(list[i].by);
 
 const STYLE = `
 .sbfprev { position: fixed; inset: 0; z-index: 900; background: rgba(20,24,21,.38); display: flex; align-items: center; justify-content: center; font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
@@ -353,7 +353,7 @@ async function drawVersions(w: Workspace, e: Entry, el: HTMLElement, host: Previ
   // (newest first; each by its id, which stays its own while older ones are dropped)
   for (let i = list.length - 1; i >= 0; i--) {
     const v = list[i];
-    const r = h("div", { className: "vr" }, h("span", { textContent: `${fmtTime(v.t)} · ${whoOf(v)} · ${fmtSize(v.size)}` }));
+    const r = h("div", { className: "vr" }, h("span", { textContent: `${fmtTime(v.t)} · ${whoOf(list, i)} · ${fmtSize(v.size)}` }));
     r.dataset.version = String(v.id);
     r.append(
       button("Download", async () => {

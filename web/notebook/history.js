@@ -165,11 +165,14 @@ export class NotebookHistory extends PatchHistory {
    * merge of `base`, the head and `doc`, so a change the head has and the page doesn't show yet is kept, never
    * recorded back out (William's reverted edit, Nov 13: a lagging device's run recorded its stale text over another's
    * typing); a base older than that is no base (test-record-base.mjs, row 0).  No base: refused. */
-  record(doc, base) {
+  record(doc, base, meta) {
     if (!base) throw new Error("history: a version needs the document its edit was made from");
     if (!this.session) return null;
-    return this.commit(this.mergedWith(doc, base));
+    return this.commit(this.mergedWith(doc, base), meta);
   }
+  /** What a version of `doc` holds, as a short key (S6: the result of an agent's change whose version was missed,
+   * recognised when the notebook's next open records it). */
+  versionKey(doc) { return textHash(JSON.stringify(recordsOf(doc))); }
   /** The head with what `doc` changed from `base` merged in (record's version, before it is committed). */
   mergedWith(doc, base) {
     // (versioned records only: the journal's records stay as they are)

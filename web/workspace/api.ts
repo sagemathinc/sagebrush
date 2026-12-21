@@ -465,7 +465,7 @@ export const JOURNAL_HOOK: { afterFence?: (db: string) => void; unopened?: (db: 
 /** A notebook's TimeTravel as an agent's write keeps versions in it (S6): `keep(doc, meta)` keeps `doc` as a version
  * with `meta` (its author and step), resolving once it is stored, rejecting (with why) if it isn't (paused, refused,
  * too large); `close()` once done. */
-export type AuthoredHistory = { keep(doc: unknown, meta: { author: Author; step: Step }): Promise<unknown>; fits?(from: unknown, doc: unknown, meta: { author: Author; step: Step }): boolean; close(): void };
+export type AuthoredHistory = { keep(doc: unknown, meta: { author: Author; step: Step }): Promise<unknown>; fits?(from: unknown, doc: unknown, meta: { author: Author; step: Step }): boolean; missed?(doc: unknown, author: Author): void; close(): void };
 /** The page's (the history's classes are in its own bundle): the notebook `ref`'s TimeTravel, the page's own when it
  * shows that notebook; null where there is none (no storage for it).  Unset: an agent's write of a notebook kept by
  * this browser is refused, nothing written. */
@@ -1718,7 +1718,11 @@ export class Workspace {
           // (its result: the record as this write left it (the same notebook, at this write's revision))
           const after = await record();
           if (!after || after.rev !== out.rev || out.entry.ref !== ref) return { ...out, late: "TimeTravel didn't keep this change as its own version: the notebook changed again at once" };
-          try { await h.keep(after, { author, step: "after" }); } catch (x) { return { ...out, late: `TimeTravel didn't keep this change as its own version (${why(x)}); it is kept with the notebook's next version` }; }
+          try { await h.keep(after, { author, step: "after" }); } catch (x) {
+            // (noted, so the notebook's next open, recording it, says whose change it was: agent-history.ts)
+            try { h.missed?.(after, author); } catch {}
+            return { ...out, late: `TimeTravel didn't keep this change as its own version (${why(x)}); it is kept with the notebook's next version` };
+          }
           return out;
         } finally { h.close(); }
     };

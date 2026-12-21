@@ -50,6 +50,11 @@ export const shortName = (name: string, id: string) => (name.replace(/^[^:]{1,40
 /** Who the model is, in one line, before its system prompt. */
 export const identityOf = (m: OpenModel) => `You are ${m.name.replace(/\s*\(free\)\s*$/i, "")} (${m.model}), served by ${m.provider === "openrouter" ? "OpenRouter" : `your endpoint ${whereOf(m)}`}, working as a Sagebrush agent in the person's browser.`;
 
+/** What the person is told, on the agent's turn, when a change was written but its file's history missed its result's
+ *  version (S6): plain text, the file's address as code (its backticks dropped). */
+export const missedNotice = (shown: string) =>
+  `⚠ The change to \`${shown.replace(/[`\n\r]/g, "")}\` was made, but TimeTravel didn't keep a version of its result; the state before it is there. The notebook's next open records the result.`;
+
 /** Who an open model's changes are by, in the files' history (S6, web/workspace/author.ts): its name as the person
  * configured it (its id where that isn't plain text), "agent:" its id as a name, this browser, the person; null if no
  * author can be made of them (the file tools then change nothing). */
@@ -266,7 +271,7 @@ export function openModels(d: OMDeps) {
       // (changes outside this browser only as this chat's model's setting says now, read at each call: off by default)
       // (who its changes are by, in the files' history (S6): this chat's model as the person configured it, in this
       //  browser, for the signed-in person; never anything the model says)
-      const files = d.files && m.tools !== false ? { ...d.files, writeHosts: () => { const now = of(chat); return !!now && modelKey(now) === modelKey(m) && now.writeHosts === true; }, author: () => authorFor(m, d.files?.person?.() ?? null) } : null;
+      const files = d.files && m.tools !== false ? { ...d.files, writeHosts: () => { const now = of(chat); return !!now && modelKey(now) === modelKey(m) && now.writeHosts === true; }, author: () => authorFor(m, d.files?.person?.() ?? null), missed: (shown: string) => say(missedNotice(shown)) } : null;
       const tools = files ? fileTools(files) : { async call(name: string) { return { text: `no tool ${name}`, isError: true }; } };
       const rowOf = new WeakMap<Step, string>();
       let callNo = 0;

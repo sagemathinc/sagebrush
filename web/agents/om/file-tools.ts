@@ -40,6 +40,8 @@ export type FileToolsDeps = {
   open?(loc: FileLocation, entry: LocationEntry, shown: string): void;
   /** told after the agent changed a file (what, where), for the turn's row */
   wrote?(shown: string, what: "created" | "wrote" | "edited"): void;
+  /** told when a change was written but its history missed its result's version (S6: `why`), to say so to the person */
+  missed?(shown: string, why: string): void;
   /** KaTeX, for notebook_check's math (null: math not checked) */
   katex?(): Promise<Katex | null>;
   /** whether the person allowed this chat's model to change files outside this browser (its Model settings; unset: no) */
@@ -234,6 +236,7 @@ export function fileTools(d: FileToolsDeps = {}): Tools {
       if ("conflict" in w) throw new EditError(`${r.shown} changed while you wrote it: it's at revision ${shaRev(w.current.sha256)} now. Nothing was written: read it again, then redo your change.`);
       if ("missing" in w) throw new EditError(`${r.shown} was removed while you wrote it. Nothing was written.`);
       d.wrote?.(r.shown, "wrote");
+      if (w.late) d.missed?.(r.shown, w.late);
       return `Wrote ${r.shown} (${MB(bytes.length)}; revision ${shaRev(w.sha256)}).${lateNote(w)}${verifyHint(r.shown)}`;
     },
     async edit(a) {
@@ -259,6 +262,7 @@ export function fileTools(d: FileToolsDeps = {}): Tools {
       if ("conflict" in w) throw new EditError(`${r.shown} changed while you edited it: it's at revision ${shaRev(w.current.sha256)} now. Nothing was written: read it again, then redo your change.`);
       if ("missing" in w) throw new EditError(`${r.shown} was removed while you edited it. Nothing was written.`);
       d.wrote?.(r.shown, "edited");
+      if (w.late) d.missed?.(r.shown, w.late);
       return `Edited ${r.shown}: ${n} change${n === 1 ? "" : "s"}, from line ${line} (revision ${shaRev(w.sha256)}).${lateNote(w)}${verifyHint(r.shown)}`;
     },
     async open(a) {

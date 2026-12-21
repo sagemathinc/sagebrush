@@ -6,9 +6,27 @@
 // writes, shared by them while any is under way (api.ts runs them one at a time per notebook), and closed after the
 // last. Another tab's history of the notebook hears its versions on the channel, as it hears any tab's.
 import { NB_HISTORY_HOOK, type AuthoredHistory } from "./api";
+import { authorOf, type Author } from "./author";
+
+// (an agent's change whose result's version was missed (written, TimeTravel refusing it then): noted per notebook in
+// this browser, its version's key and author, so the notebook's next open, recording that version, records it as the
+// agent's (takeMissed); one per notebook, the latest)
+const MISSED = "sb-agent-missed:";
+function noteMissed(ref: string, key: string, author: Author) {
+  try { localStorage.setItem(MISSED + ref, JSON.stringify({ key, author })); } catch {}
+}
+/** The meta of the version the notebook `ref`'s open records, when it is an agent's change whose version was missed
+ * (its key `key`, as history.js versionKey makes it): {author, step: "after"}, else null. The note is let go either
+ * way: only the first version recorded after it can be that change's. */
+export function takeMissed(ref: string, key: string): { author: Author; step: "after" } | null {
+  let note: any = null;
+  try { note = JSON.parse(localStorage.getItem(MISSED + ref) ?? "null"); localStorage.removeItem(MISSED + ref); } catch { return null; }
+  const author = authorOf(note?.author);
+  return author && typeof note?.key === "string" && note.key === key ? { author, step: "after" } : null;
+}
 
 /** A notebook's TimeTravel as this needs it: history.js NotebookHistory (init, keep, close). */
-type History = { init(): Promise<unknown>; keep(doc: unknown, meta: unknown): Promise<unknown>; fits(from: unknown, doc: unknown, meta: unknown): boolean; close(): void };
+type History = { init(): Promise<unknown>; keep(doc: unknown, meta: unknown): Promise<unknown>; fits(from: unknown, doc: unknown, meta: unknown): boolean; versionKey(doc: unknown): string; close(): void };
 export type AgentHistoryDeps = {
   /** the history's classes (the page's sagebrush-history.js) */
   load: () => Promise<{ NotebookHistory: new (store: unknown) => History }>;
@@ -26,7 +44,7 @@ export function installAgentHistory(d: AgentHistoryDeps): { uninstall(): void; i
   const open = new Map<string, { h: Promise<History>; users: number; done: Promise<void>; end: () => void }>();
   NB_HISTORY_HOOK.open = async (ref: string): Promise<AuthoredHistory | null> => {
     const own = d.shown?.(ref) ?? null;
-    if (own) return { keep: (doc, meta) => own.keep(doc, meta), fits: (from, doc, meta) => own.fits(from, doc, meta), close() {} };
+    if (own) return { keep: (doc, meta) => own.keep(doc, meta), fits: (from, doc, meta) => own.fits(from, doc, meta), missed: (doc, a) => noteMissed(ref, own.versionKey(doc), a), close() {} };
     let o = open.get(ref);
     if (!o) {
       let end!: () => void;
@@ -51,7 +69,7 @@ export function installAgentHistory(d: AgentHistoryDeps): { uninstall(): void; i
     let h: History;
     try { h = await mine.h; } catch (e) { release(); throw e; }
     let closed = false;
-    return { keep: (doc, meta) => h.keep(doc, meta), fits: (from, doc, meta) => h.fits(from, doc, meta), close() { if (!closed) { closed = true; release(); } } };
+    return { keep: (doc, meta) => h.keep(doc, meta), fits: (from, doc, meta) => h.fits(from, doc, meta), missed: (doc, a) => noteMissed(ref, h.versionKey(doc), a), close() { if (!closed) { closed = true; release(); } } };
   };
   return {
     uninstall() { if (NB_HISTORY_HOOK.open) NB_HISTORY_HOOK.open = undefined; },
