@@ -452,11 +452,13 @@ export class ChatStore {
       // (journals: tabs that went away with a write still waiting)
       for (const k of localKeys(local, JOURNAL_PREFIX)) {
         const jraw = local.getItem(k), j = parse(jraw) as Journal | null;
-        this.extras.keys.push(k); this.extras.raws.set(k, jraw);
-        if (!j || !Array.isArray(j.items)) continue;
+        // (removed once what it holds is written: unless a change in it can't be made whole here (below))
+        let keep = false;
+        const done1 = () => { if (!keep) { this.extras.keys.push(k); this.extras.raws.set(k, jraw); } };
+        if (!j || !Array.isArray(j.items)) { done1(); continue; }
         // (its write finished after all: nothing in it that isn't stored)
         const mark = done.get(j.tab);
-        if (typeof mark === "number" && mark >= j.seq) continue;
+        if (typeof mark === "number" && mark >= j.seq) { done1(); continue; }
         for (const d of Array.isArray(j.deleted) ? j.deleted : []) {
           if (typeof d?.id !== "string" || typeof d.at !== "number") continue;
           if ((this.dead.get(d.id) ?? -1) < d.at) this.dead.set(d.id, d.at);
@@ -464,8 +466,20 @@ export class ChatStore {
           // (a tombstone not written yet: written with the next write)
           this.present.add(d.id);
         }
-        // (an item of only what changed: made whole from the stored copy first)
-        for (const it of j.items) take(it?.delta ? fromDelta(it.thread, threads.get((it.thread as { id?: unknown } | null)?.id as string)) : it?.thread, typeof it?.born === "number" ? it.born : 0, typeof it?.rev === "number" ? it.rev : -1, it?.base && typeof it.base === "object" ? it.base : undefined);
+        // (an item of only what changed: made whole from the stored copy first. One whose chat's record this page
+        //  can't read (it's in the other backend: written with IndexedDB, opened now on the localStorage fallback, or
+        //  site data partly cleared) is left out, never restored partial, and its journal is kept: removed only by a
+        //  page that reads that record and writes what the journal adds to it)
+        for (const it of j.items) {
+          let raw: unknown = it?.thread;
+          if (it?.delta) {
+            const id = (it.thread as { id?: unknown } | null)?.id;
+            raw = fromDelta(it.thread, typeof id === "string" ? threads.get(id) : undefined);
+            if (raw === null) { if (typeof id === "string" && !this.dead.has(id)) keep = true; continue; }
+          }
+          take(raw, typeof it?.born === "number" ? it.born : 0, typeof it?.rev === "number" ? it.rev : -1, it?.base && typeof it.base === "object" ? it.base : undefined);
+        }
+        done1();
       }
     }
     const index = this.readIndex();

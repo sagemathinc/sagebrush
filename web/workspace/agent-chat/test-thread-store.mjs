@@ -610,6 +610,31 @@ for (const live of [true, false]) {
   check(!B.x("P") || texts(B.x("P")).join() === "earlier,later", "a journal's delta without its record: no partial chat restored", B.x("P") && texts(B.x("P")));
 }
 
+for (const order of ["IndexedDB, then a reopen on the fallback, then IndexedDB", "the fallback, then a reopen on IndexedDB, then the fallback, then IndexedDB"]) {
+  // (`first` written, `last` added, the page left before its write (its journal: `last` only, over the record); the next
+  //  reopen uses the other backend, which doesn't have that record; then the first backend again: the journal is kept
+  //  until its change is written to a record a reopen reads, so `last` is never lost)
+  const ls = kv();
+  const envI = { backend: memoryBackend(), bus: bus(), local: ls }, envF = { backend: localBackend(ls), bus: bus(), local: ls };
+  const [first, other] = order.startsWith("IndexedDB") ? [envI, envF] : [envF, envI];
+  const A = await tab(first);
+  A.state.threads.push(thread("J", [user("f", "first")]));
+  A.store.save(A.state); await A.store.flush();
+  A.x("J").entries.push(user("l", "last")); A.store.save(A.state);
+  const real = first.backend.update;
+  first.backend.update = () => new Promise(() => {});
+  A.store.pagehide();
+  await sleep(10);
+  first.backend.update = real;
+  const O = await tab(other); O.store.save(O.state); await O.store.flush();
+  const seen = [texts(O.x("J") ?? { entries: [] }).join()];
+  if (first === envF) { const F = await tab(envF); F.store.save(F.state); await F.store.flush(); seen.push(texts(F.x("J") ?? { entries: [] }).join()); }
+  const I = await tab(envI); I.store.save(I.state); await I.store.flush();
+  const I2 = await tab(envI);
+  seen.push(texts(I.x("J") ?? { entries: [] }).join(), texts(I2.x("J") ?? { entries: [] }).join());
+  check(seen.at(-1) === "first,last" && seen.at(-2) === "first,last" && seen.every((x) => x === "" || x === "first,last"), `the journal written on ${order}: \`last\` never lost, on every reopen that has the chat`, seen);
+}
+
 const failed = results.filter(([ok]) => !ok).length;
 console.log(`${results.length - failed}/${results.length} passed`);
 process.exit(failed ? 1 : 0);
