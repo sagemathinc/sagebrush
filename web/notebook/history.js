@@ -157,6 +157,13 @@ export function textHash(s) {
   return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
 }
 
+const keyOfRecords = (records) => textHash(records.map(canon).join("\n"));
+// (the content key of the last version an agent's change kept for a notebook, in this browser, any tab: S6's
+// "before" not kept again when another tab's history hasn't merged that version yet)
+const KEPT = "sb-tt-kept:";
+const lastKept = (id) => { try { return localStorage.getItem(KEPT + id); } catch { return null; } };
+const setLastKept = (id, key) => { try { localStorage.setItem(KEPT + id, key); } catch {} };
+
 export class NotebookHistory extends PatchHistory {
   /** @param store a patchflow PatchStore, with clear() */
   constructor(store) { super(store, codec); }
@@ -200,17 +207,31 @@ export class NotebookHistory extends PatchHistory {
     if (paused()) throw new Error(this.session ? "TimeTravel is paused for this notebook" : "its TimeTravel isn't open");
     await this.store.allowed?.();
     if (paused()) throw new Error("TimeTravel is paused for this notebook");
+    // (the state before a change, already kept: the last version an agent's change kept here (any tab's, which this
+    // history may not have merged yet), or one of the latest versions; told by content keys, before any merge, which
+    // costs on a large notebook)
+    const key = this.versionKey(doc);
+    if (meta?.step === "before" && (lastKept(this.store.id) === key || this.recentKeys().has(key))) return null;
     const next = this.mergedWith(doc, this.docOfHead());
     if (next.isEqual(this.committed())) return null;
-    // (no larger than a sealed patch can be with its author: refused, nothing kept)
-    this.admit = (env) => (authoredTooLarge(env) ? { refused: "this version with its author is too large for TimeTravel to sync" } : null);
-    let env;
-    try { env = this.commit(next, meta); } finally { this.admit = undefined; }
+    // (a classic history isn't synced: no sealed patch's bound; the store's own bound for one version stays)
+    const env = this.commit(next, meta);
     if (!env) throw new Error("its TimeTravel isn't open");
-    if (env.notAdmitted) throw new Error(env.notAdmitted.refused);
     await this.store.appending;
-    if (this.refusedTime === env.time || !(await this.store.has?.(env.time))) throw new Error("TimeTravel didn't keep it (your files are busy, or the workspace refused it)");
+    if (this.refusedTime === env.time || !(await this.store.has?.(env.time))) throw new Error("TimeTravel didn't keep it (the version may be too large to keep, or your files are busy)");
+    setLastKept(this.store.id, key);
     return env.time;
+  }
+  /** What a version of `doc` holds, as a short key: its versioned records, each as canonical JSON (S6). */
+  versionKey(doc) { return keyOfRecords(recordsOf(doc)); }
+  /** The keys of the latest `n` versions' contents (each made once). */
+  recentKeys(n = 8) {
+    this.keyOf ??= new Map();
+    return new Set(this.editTimes().slice(-n).map((t) => {
+      let k = this.keyOf.get(t);
+      if (k === undefined) { const v = this.valueAt(t); k = keyOfRecords([...v.get({ type: "settings" }), ...v.get({ type: "cell" })]); this.keyOf.set(t, k); }
+      return k;
+    }));
   }
   /** Whether `doc`'s version after `from`, with `meta`, fits a sealed patch (S6: checked before an agent's write, so
    * one too large to sync with its author is refused before anything is written; keep's own check stays). */

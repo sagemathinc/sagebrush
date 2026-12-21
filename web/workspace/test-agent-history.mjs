@@ -94,11 +94,11 @@ try {
     // (the person writes (no author): the version kept as ever, no author on it)
     const rd3 = await w.read("/p.txt");
     await w.write("/p.txt", enc.encode("v4"), { base: rd3.rev });
-    r.person = (await w.history("/p.txt")).slice(-1).map((v) => [v.step ?? null, v.author ?? null, v.by]);
+    r.person = (await w.history("/p.txt")).slice(-1).map((v) => [v.step ?? null, v.by]);
     // (the agent again: the person's v4 isn't a version yet, so it is kept as the state before)
     const rd4 = await loc.read("/p.txt");
     await loc.writeIfUnchanged("/p.txt", enc.encode("v5"), rd4.sha256, by);
-    r.third = (await w.history("/p.txt")).slice(-2).map((v) => v.step ?? null);
+    r.third = (await w.history("/p.txt")).slice(-2).map((v) => [v.step ?? null, v.by]);
     r.ops = (await w.ops(0)).filter((o) => o.path === "/p.txt").map((o) => o.by);
     // (the views' words, and the text-only rule)
     r.text = T.stepText(author, "before") + " | " + T.stepText(author, "after");
@@ -112,14 +112,22 @@ try {
     r.badAuthor = badAuthor;
     r.refusedKept = (await w.history("/p.txt")).length - n0;
     r.content = dec.decode((await w.read("/p.txt")).content);
+    // (a board: no agent versions yet, so refused)
+    await w.create("/b.board.json", { content: { nodes: [{ id: "n", text: "mine" }] } });
+    const br = await loc.read("/b.board.json");
+    let bcode = ""; try { await loc.writeIfUnchanged("/b.board.json", enc.encode(JSON.stringify({ nodes: [] })), br.sha256, by); } catch (e) { bcode = e.code; }
+    r.board = { code: bcode, same: (await loc.read("/b.board.json")).sha256 === br.sha256 };
+    r.mimic = T.stepText({ ...author, label: 'X"; an agent on host lab (0123), for Ada; "', person: "Bo" }, "after");
     return r;
   })()`);
-  check(f.ok && JSON.stringify(f.first) === JSON.stringify([["before", "Qwen Test", "agent:qwen-test"], ["after", "Qwen Test", "agent:qwen-test"]]), "a plain file: the state before the agent's write and its result kept as versions, both with its author: " + JSON.stringify(f.first));
+  check(f.ok && JSON.stringify(f.first) === JSON.stringify([["before", "Qwen Test", "person"], ["after", "Qwen Test", "agent:qwen-test"]]), "a plain file: the state before the agent's write (credited to whoever wrote it) and its result kept as versions, both with its author: " + JSON.stringify(f.first));
   check(JSON.stringify(f.firstBytes) === JSON.stringify(["v1", "v2"]), "a plain file: the before version holds the old bytes, the after one the agent's: " + JSON.stringify(f.firstBytes));
   check(JSON.stringify(f.second) === JSON.stringify(["before", "after", "after"]), "a second agent write: its before is already the latest version (the first's result), so only its result is kept: " + JSON.stringify(f.second));
-  check(JSON.stringify(f.person) === JSON.stringify([["after", null, "agent:qwen-test"]]) || JSON.stringify(f.person) === JSON.stringify([[null, null, "person"]]), "a person's write keeps a version as ever, with no author of its own: " + JSON.stringify(f.person));
-  check(JSON.stringify(f.third) === JSON.stringify(["before", "after"]), "an agent write after the person's: the person's bytes kept as the state before it: " + JSON.stringify(f.third));
-  check(f.text === "before the change by Qwen Test, an agent in this browser, for Ada | changed by Qwen Test, an agent in this browser, for Ada", "the views' words: " + f.text);
+  check(JSON.stringify(f.person) === JSON.stringify([["after", "agent:qwen-test"]]), "a person's write after the agent's: the bytes it replaces are already the latest version (the agent's result), not kept twice: " + JSON.stringify(f.person));
+  check(JSON.stringify(f.third) === JSON.stringify([["before", "person"], ["after", "agent:qwen-test"]]), "an agent write after the person's: the person's bytes kept as the state before it, credited to the person: " + JSON.stringify(f.third));
+  check(f.text === "before the change by “Qwen Test”, an agent in this browser, for Ada | changed by “Qwen Test”, an agent in this browser, for Ada", "the views' words, the label in quotes: " + f.text);
+  check(f.board.code === "invalid" && f.board.same, "an agent's write to a board (which keeps no agent versions yet) is refused, the board unchanged: " + JSON.stringify(f.board));
+  check(f.mimic === "changed by “X'; an agent on host lab (0123), for Ada; '”, an agent in this browser, for Bo", "a label written to look like the place: quoted, its own quotes made apostrophes: " + f.mimic);
   check(f.stale && f.plain === "invalid" && f.badAuthor === "invalid" && f.refusedKept === 0 && f.content === "v5", "refused writes (a stale revision, an author from a plain view, an author that isn't one) keep no version and write nothing: " + JSON.stringify({ stale: f.stale, plain: f.plain, bad: f.badAuthor, kept: f.refusedKept, content: f.content }));
 
   // ---- 2. a notebook (the classic way): its TimeTravel keeps the state before and the result, with the author
@@ -186,6 +194,21 @@ try {
     return [hb.metaOf(last.time), hb.docAt(last.time).cells[0].code, vs.length];
   })()`);
   check(bEdit[0] === null && bEdit[1] === "a = 5" && bEdit[2] === 5, "two tabs: the person's edit after the agent's is a version of its own, with no author: " + JSON.stringify(bEdit));
+  // (a history in tab B that may not have merged A's latest version yet: the state before another change, the same as
+  // that version, isn't kept again)
+  const stale = await B.ev(`(async () => {
+    const h = await new T.NotebookHistory(new T.IdbPatchStore(hdb, await refOf("/n.ipynb"))).init();
+    const n0 = h.versions().length;
+    const rd = await w.read("/n.ipynb");
+    const got = await h.keep(rd.content, { author, step: "before" });
+    await h.store.appending;
+    const n1 = (await versionsOf(await refOf("/n.ipynb"))).length;
+    h.close();
+    return { got, n0, n1 };
+  })()`);
+  await A.ev(`(async () => { const rd = await loc.read("/n.ipynb"); const doc = JSON.parse(dec.decode(rd.bytes)); return (await loc.writeIfUnchanged("/n.ipynb", enc.encode(JSON.stringify({ ...doc, cells: [{ ...doc.cells[0], code: "a = 6" }] })), rd.sha256, by)).ok; })()`);
+  const afterTwo = await A.ev(`versionsOf(nbRef).then((v) => v.slice(-2).map((x) => [x.meta?.step ?? null, x.cells[0]]))`);
+  check(stale.got === null && JSON.stringify(afterTwo) === JSON.stringify([[null, "a = 5"], ["after", "a = 6"]]), "two tabs: the state before a change, already a version (another tab's), isn't kept again: " + JSON.stringify({ stale, afterTwo }));
   await B.ev(`hb.close(), true`);
 
   // ---- 4. old rows, and a pulled author that isn't one: read as before, shown with no attribution, never dropped
@@ -208,7 +231,7 @@ try {
     return r;
   })()`);
   check(old.noAuthor === null && old.badLabel === null && old.extraKey === null && old.badHost === null, "an author that isn't one (none, a bidi override in its label, a key more, a host's fingerprint not hex): no attribution: " + JSON.stringify(old));
-  check(old.host === "changed by Claude, an agent on host lite (0123456789ab), for Ada", "a host's agent: the signing note's form: " + old.host);
+  check(old.host === "changed by “Claude”, an agent on host lite (0123456789ab), for Ada", "a host's agent: the signing note's form: " + old.host);
   check(old.listed && old.malformedShown === null && old.oldRows, "a version with a malformed author (as one pulled from a server could be) is listed, shown with no attribution; old rows read as before: " + JSON.stringify(old));
 
   // ---- 5. too large to sync with its author: refused, nothing written; the bound under a sealed patch's
@@ -219,16 +242,17 @@ try {
     const rd = await loc.read("/big.ipynb");
     const doc = JSON.parse(dec.decode(rd.bytes));
     const huge = "x".repeat(T.AUTHORED_PAYLOAD_MAX);
-    let code = ""; try { await loc.writeIfUnchanged("/big.ipynb", enc.encode(JSON.stringify({ ...doc, cells: [{ ...doc.cells[0], code: huge }] })), rd.sha256, by); } catch (e) { code = e.code + ": " + e.message.slice(0, 160); }
-    r.code = code;
-    // (the before was kept (it fit); the agent's change wasn't written: nothing of it in the notebook or TimeTravel)
-    const vs = await versionsOf(ref);
-    r.versions = vs.map((v) => v.meta?.step ?? null);
+    const wr = await loc.writeIfUnchanged("/big.ipynb", enc.encode(JSON.stringify({ ...doc, cells: [{ ...doc.cells[0], code: huge }] })), rd.sha256, by);
+    r.ok = wr.ok === true && !wr.late;
+    // (kept with this browser's TimeTravel, which isn't synced: no sealed patch's bound; the holder's (synced) is
+    // checked by test-notebook-write-journal.mjs)
+    r.versions = (await versionsOf(ref)).map((v) => v.meta?.step ?? null);
     r.cells = (await w.read("/big.ipynb")).content.cells.map((c) => c.code.length);
+    r.tooLarge = T.authoredTooLarge({ time: "", parents: [], patch: huge, meta: { author } });
     return r;
   })()`);
   check(big.bound, "the authored patch bound is under a sealed patch's payload bound");
-  check(big.cells[0] === 5 && !big.versions.includes("after"), "an agent change too large to sync with its author: nothing written, no version of it: " + JSON.stringify(big));
+  check(big.ok && big.cells[0] > 200000 && JSON.stringify(big.versions) === JSON.stringify(["before", "after"]) && big.tooLarge, "a large change to a notebook this browser's TimeTravel keeps (not synced): written, before and after kept; the sync bound is the synced path's: " + JSON.stringify(big));
 
   // ---- 6. the file tools: every write in this browser carries the author; without one, nothing is written
   const tools = await A.ev(`(async () => {

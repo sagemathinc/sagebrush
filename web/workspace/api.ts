@@ -473,6 +473,8 @@ export const NB_HISTORY_HOOK: { open?: (ref: string) => Promise<AuthoredHistory 
 // (agents' writes of one notebook kept by TimeTravel, one at a time in this tab: each one's before, write and after
 // together, so a second one's "before" is the first one's result, never a head read in between)
 const nbAuthoring = new Map<string, Promise<unknown>>();
+/** The operations read back for who last wrote a file (S6: the state before an agent's change, credited to them). */
+const LAST_WRITER_SCAN = 2000;
 /** Records deleted per transaction by a reset's cleanup (the hardening review's L2 on 2a4e53a8: never one transaction
  * over the whole workspace). */
 export const RESET_PAGE = 500;
@@ -1645,7 +1647,7 @@ export class Workspace {
     try {
       // (an agent's write of a notebook kept by this browser's TimeTravel: the version before it and its result, each
       // with its author, around the write (authoredNotebook); a data file's are kept in the write's own transaction)
-      const nb = opts.author ? await this.authoredNotebook(p, opts.author, opts.base, admitOf(opts.admit), c) : null;
+      const nb = opts.author ? await this.authoredNotebook(p, opts.author, opts.base, admitOf(opts.admit)) : null;
       out = nb ? await nb.around(() => this.writeLocked(p, c, opts)) : await this.writeLocked(p, c, opts);
     } catch (e) {
       if (!(e instanceof ToJournal)) throw e;
@@ -1693,7 +1695,7 @@ export class Workspace {
    * The result kept after the write: two databases, so not one transaction with it; if it isn't kept, the write
    * stands and `late` says so (the notebook's next open records it, as its catch-up does, without the author).  Null
    * for anything else (a data file: writeFile keeps its versions in the write's own transaction). */
-  private async authoredNotebook(p: string, author: Author, base: number | undefined, admit: ((c: AdmitCheck) => void) | undefined, content: unknown): Promise<{ around(write: () => Promise<{ entry: Entry; rev: number }>): Promise<{ entry: Entry; rev: number; late?: string }> } | null> {
+  private async authoredNotebook(p: string, author: Author, base: number | undefined, admit: ((c: AdmitCheck) => void) | undefined): Promise<{ around(write: () => Promise<{ entry: Entry; rev: number }>): Promise<{ entry: Entry; rev: number; late?: string }> } | null> {
     // (the host's admission first, as the write's own: a write it refuses keeps nothing, and says nothing of the path)
     const e = await this.lockedFor(p, async () => { await this.admitAt(admit, "write", "target", path(p)); return this.stat(p); });
     if (!e || e.kind !== "notebook" || !e.ref || !this.main || e.remote || e.trashed) return null;
@@ -1708,9 +1710,6 @@ export class Workspace {
           // anyway (its base not the record's revision now): so a refused write keeps nothing)
           const before = await record();
           if (base !== undefined && (before?.rev ?? 0) !== base) throw new WorkspaceError("conflict", `${e.path} was changed elsewhere`, before ?? null);
-          // (its result's version, with the author, no larger than a sealed patch: else refused here, nothing written)
-          const planned = nbDoc(content) as any;
-          if (planned && Array.isArray(planned.cells) && h.fits && !h.fits(before, { ...planned, cells: withCellIds(ref, planned.cells) }, { author, step: "after" })) throw new WorkspaceError("limit", `${e.path}: this change with its author is too large for TimeTravel to keep and sync as one version: nothing was written`);
           if (before) {
             try { await h.keep(before, { author, step: "before" }); } catch (x) { throw new WorkspaceError("storage", `${e.path}: TimeTravel couldn't keep the notebook as it is before this change (${why(x)}): nothing was written`); }
           }
@@ -1813,10 +1812,12 @@ export class Workspace {
     // its versions in: the writer lock free now))
     const noHolder = async () => {
       const free = await locks.request(lock, { ifAvailable: true }, async (l: unknown) => !!l);
+      // (a holder that let go after making an earlier ask's write: what the record holds decides first)
+      if (free && (await verified())) return true;
       if (free) throw new WorkspaceError("busy", `${path(p)}: an agent's change to a notebook is kept in its TimeTravel by the tab that has it open, and no tab of this browser has it open: open it, then ask again. Nothing was written`);
     };
     for (let i = 0; i < 3; i++) {
-      if (opts.author) await noHolder();
+      if (opts.author && (await noHolder())) { const ok = await verified(); if (ok) return ok; }
       const rev = opts.author ? null : await direct();
       if (rev !== null) {
         const ok = await verified();
@@ -1842,6 +1843,9 @@ export class Workspace {
       if (e.trashed || within(e.path, TRASH)) throw new WorkspaceError("invalid", "restore it from Trash first");
       if (opts.fid !== undefined && (e.kind !== "file" || e.fid !== opts.fid)) throw new WorkspaceError("conflict", `${e.path} is another file now`);
       if (opts.expect && (e.kind !== opts.expect.kind || e.fid !== opts.expect.fid || e.created !== opts.expect.created || (e.kind !== "file" && (e.ref ?? null) !== (opts.expect.ref ?? null)))) throw new WorkspaceError("conflict", `${e.path} is another file now`);
+      // (an agent's write with its author: only where its versions are kept, a data file's (writeFile) or a notebook's
+      // (TimeTravel: authoredNotebook, writeJournaled); any other kind (a board) refused, nothing written)
+      if (opts.author && e.kind !== "file" && e.kind !== "notebook") throw new WorkspaceError("invalid", `${e.path}: a ${e.kind} doesn't keep an agent's versions yet, so agents don't change it: nothing was written`);
       if (e.kind === "file") return this.writeFile(await this.migrateOne(e), content, opts, guard);
       if (guard) throw new WorkspaceError("invalid", "a guarded save is of a data file");
       // (a document listed from the server: its content comes in slice 2, read-only until then)
@@ -2019,6 +2023,8 @@ export class Workspace {
     // the same bytes again change nothing, so nothing is kept for them)
     const author = opts.author ?? null;
     for (const v of [version, pinnedVersion]) if (v && author) Object.assign(v, { author, step: "before" as const });
+    // (the state before an agent's change is credited, as its bytes, to whoever wrote them: set in the transaction)
+    const byOld = async (tx: IDBTransaction, v: Version) => { if (author) v.by = await this.lastWriter(tx, e.path); return v; };
     const result = author && !same ? await this.versionOf({ ...e, fid }, b, sha256) : null;
     if (result) Object.assign(result, { author, step: "after" as const });
     let entry: Entry, collapsed: { ns: string; epoch: number } | null = null;
@@ -2042,12 +2048,14 @@ export class Workspace {
           const still = collapsed ? ((await req(tx.objectStore("pins").get([pin.id, pin.seq]))) as Pin | undefined) : pin;
           const v = version ?? pinnedVersion;
           if (still && v && (await room())) {
-            const vid = await this.putVersion(tx, { ...v, pinned: true }, old!);
+            const vid = await this.putVersion(tx, await byOld(tx, { ...v, pinned: true }), old!);
             kept = await charge(tx, still, { version: vid }, cap, true);
           } else if (still) await release(tx, still, true, true);
         }
         // (an agent's write: the state before it not kept again when the file's latest version already holds it)
-        if (version && !kept && !(author && (await this.latestVersionSha(tx, fid)) === version.sha256)) await this.putVersion(tx, version, old!);
+        // (any write: bytes already the latest version when it is an agent's change's result (its "after"), not kept again)
+        const latest = version && !kept ? await this.latestVersion(tx, fid) : null;
+        if (version && !kept && !(latest?.sha256 === version.sha256 && (author || latest.step === "after"))) await this.putVersion(tx, await byOld(tx, version), old!);
         if (result) await this.putVersion(tx, result, b);
         tx.objectStore("fileBytes").put(b, fid);
         if (oldMark) tx.objectStore("meta").put(oldMark, staleKey(where, e.ref!));
@@ -3308,10 +3316,26 @@ export class Workspace {
     if (bytes.length > this.limits.maxVersionBytes) throw new WorkspaceError("limit", `${e.path}'s present bytes are too large to keep as a version, so it isn't written over`);
     return { fid, t: this.now(), size: bytes.length, sha256: sha256 ?? (await bytesHash(bytes)), by: this.actor, device: this.device };
   }
-  /** The SHA-256 of the file `fid`'s latest kept version, in `tx` (with "versions"), or null if it has none. */
-  private async latestVersionSha(tx: IDBTransaction, fid: string): Promise<string | null> {
+  /** The file `fid`'s latest kept version, in `tx` (with "versions"), or null if it has none. */
+  private async latestVersion(tx: IDBTransaction, fid: string): Promise<Version | null> {
     const c = (await req(tx.objectStore("versions").index("byFile").openCursor(IDBKeyRange.bound([fid, -Infinity], [fid, Infinity]), "prev"))) as IDBCursorWithValue | null;
-    return (c?.value as Version | undefined)?.sha256 ?? null;
+    return (c?.value as Version | undefined) ?? null;
+  }
+  /** Who last wrote or made `p`, from the operation log in `tx` (with "ops"), its latest LAST_WRITER_SCAN operations
+   * read newest first; "unknown" when none of them is. */
+  private async lastWriter(tx: IDBTransaction, p: string): Promise<string> {
+    return new Promise((ok) => {
+      let n = 0;
+      const r = tx.objectStore("ops").openCursor(null, "prev");
+      r.onsuccess = () => {
+        const c = r.result;
+        if (!c || ++n > LAST_WRITER_SCAN) return ok("unknown");
+        const o = c.value as Op & { by?: string };
+        if ((o.op === "write" || o.op === "create") && o.path === p && typeof o.by === "string") return ok(o.by);
+        c.continue();
+      };
+      r.onerror = () => ok("unknown");
+    });
   }
   /** The version `v` (its `bytes`) kept in `tx` (with VERSION_STORES), and the oldest dropped past the bounds:
    * a bounded few, the rest left to the cleanup (versionsSlice). */
