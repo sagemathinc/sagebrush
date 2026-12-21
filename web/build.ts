@@ -734,6 +734,14 @@ const SHIPPED_BOARDS = JSON.stringify(Object.fromEntries(boardFiles().filter(([f
   rmSync(nosyncDir, { recursive: true, force: true });
   writeFileSync(join(here, "dist", "frame", "board", "index.html"), frameHtml(readFileSync(join(here, "board", "index.html"), "utf8"), nosync, readFileSync(join(here, "dist", "sagebrush-math.js"), "utf8"), css));
 }
+// The next UI's open models (web/agents/om): Pi's agent loop, the OpenAI SDK, the model picker, a chunk of their own
+// (/agents/open-models.js), fetched by the Agents page (page/open-models.ts) only when a chat in this browser needs it.
+// Built here, so that its packages are in the notices below; copied into /agents/ with the page.
+{
+  const r = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "agents", "om", "chunk.ts")], outdir: join(here, "dist", ".agents-om"), naming: "open-models.js", target: "browser", format: "esm", minify: true });
+  if (!r.success) { for (const l of r.logs) console.error(l); process.exit(1); }
+  builds.push(["the Agents page's open models (agents/open-models.js)", r]);
+}
 // The npm packages the bundles above contain (their metafiles' inputs) and
 // KaTeX (its stylesheet and fonts, copied): web/js-dependencies.json, from
 // which scripts/third-party-notices.mjs writes their notices; the page and
@@ -965,13 +973,9 @@ if (hasSite) rmSync(join(siteDir, "public", "agents"), { recursive: true, force:
     for (const l of r.logs) console.error(l);
     process.exit(1);
   }
-  // (the next UI's open models (web/agents/om): Pi's agent loop, the OpenAI SDK, the model picker, a chunk of their own
-  //  (/agents/open-models.js), fetched by page/open-models.ts only when a chat in this browser needs it)
-  const omr = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "agents", "om", "chunk.ts")], outdir: join(here, "dist", "agents"), naming: "open-models.js", target: "browser", format: "esm", minify: true });
-  if (!omr.success) {
-    for (const l of omr.logs) console.error(l);
-    process.exit(1);
-  }
+  // (the next UI's open models' chunk, built above with the bundles whose packages the notices list: /agents/open-models.js)
+  copyFileSync(join(here, "dist", ".agents-om", "open-models.js"), join(here, "dist", "agents", "open-models.js"));
+  rmSync(join(here, "dist", ".agents-om"), { recursive: true, force: true });
   // (and "How to connect your agent to Sagebrush", a static page with no inline script: /agents/connect/, a directory's
   // index so that every host serves it without a .html: the site's assets and the preview Worker alike)
   mkdirSync(join(here, "dist", "agents", "connect"), { recursive: true });

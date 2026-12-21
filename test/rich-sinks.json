@@ -130,6 +130,10 @@
   }
  },
  "sinks": {
+  "web/agents/om/settings.ts :: span :: const gear = span(\"om-l-gear\", \"\"); gear.innerHTML = GEAR; #0": {
+   "kind": "host",
+   "owner": "host"
+  },
   "web/agents/page/pane-hosts.ts :: keepFocus :: h.el.innerHTML = `<div class=\"file-path\">${esc(a.path)} <span class=\"saved\"></span> </div><div class=\"file-body\"></div>`; #0": {
    "kind": "host",
    "owner": "host"

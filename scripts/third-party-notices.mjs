@@ -23,7 +23,7 @@
 // Also copies LICENSE-Artistic-2.0.txt (Cremona's ecdata) into the packages
 // that bundle the data.
 import { execFileSync } from "node:child_process";
-import { readFileSync, writeFileSync, readdirSync, existsSync } from "node:fs";
+import { readFileSync, writeFileSync, readdirSync, existsSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
@@ -223,10 +223,21 @@ function webSection() {
   for (const d of deps) {
     checkLicense(`${d.name} ${d.version}`, d.license);
     const dir = join(root, d.path);
-    const files = readdirSync(dir).filter((f) => LICENSE_FILE.test(f)).sort();
-    if (!files.length) throw new Error(`${d.name} ${d.version}: no license file in ${d.path}`);
-    out.push(`${d.name} ${d.version}: ${d.license} (in ${d.in.join(", ")})${d.license_from_version ? ` [vendored by another package; license text from ${d.license_from_version}]` : ""}`);
+    const files = readdirSync(dir, { withFileTypes: true }).filter((e) => e.isFile() && LICENSE_FILE.test(e.name)).map((e) => e.name).sort();
+    // (a package that ships no license file (the Pi packages): an MIT one gets the standard MIT text with its
+    //  package.json author, as a crate without one does above; any other license still fails)
+    const standard = !files.length && /^MIT$/.test(String(d.license ?? "").trim());
+    if (!files.length && !standard) throw new Error(`${d.name} ${d.version}: no license file in ${d.path}`);
+    out.push(`${d.name} ${d.version}: ${d.license} (in ${d.in.join(", ")})${d.license_from_version ? ` [vendored by another package; license text from ${d.license_from_version}]` : ""}${standard ? " [no license file in the package: the standard MIT text, with its author]" : ""}`);
     for (const f of files) texts.push(["-".repeat(72), `${d.name} ${d.version} (${f})`, "-".repeat(72), "", readFileSync(join(dir, f), "utf8").replace(/\r\n/g, "\n").trim(), ""]);
+    if (standard) {
+      const a = JSON.parse(readFileSync(join(dir, "package.json"), "utf8")).author;
+      const owner = (typeof a === "string" ? a : a?.name) || `the ${d.name} authors`;
+      texts.push(["-".repeat(72), `${d.name} ${d.version} (MIT, standard text)`, "-".repeat(72), "", MIT_TEXT.replace("%AUTHORS%", owner), ""]);
+    }
+    // (the notices a package carries for code it bundles itself: its THIRD_PARTY_NOTICES folder's files)
+    const tp = join(dir, "THIRD_PARTY_NOTICES");
+    if (existsSync(tp) && statSync(tp).isDirectory()) for (const f of readdirSync(tp).sort()) texts.push(["-".repeat(72), `${d.name} ${d.version} (THIRD_PARTY_NOTICES/${f})`, "-".repeat(72), "", readFileSync(join(tp, f), "utf8").replace(/\r\n/g, "\n").trim(), ""]);
   }
   // KaTeX's fonts carry their own license (not KaTeX's MIT): from their name tables
   const katex = deps.find((d) => d.name === "katex");
