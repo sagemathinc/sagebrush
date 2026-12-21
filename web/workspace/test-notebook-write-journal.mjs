@@ -1,4 +1,4 @@
-// ci: web-runner order=486 chrome
+// ci: web-runner order=486 chrome env=SB_TEST_SITE=web/dist-hooks
 // An agent's whole write of a notebook (Workspace.write: sagebrush-mcp's workspace_write, through the paired page) with
 // notebook sync on in this browser (sync's journal: the notebooks' fence and both histories' in phase "journal", as
 // Workspace.activateJournal leaves them).  The write goes through the journal, as a person's typing does:
@@ -15,23 +15,33 @@
 //      the whole document compared (an output or metadata changed is a change: W5c, W9b, W9c); at most 64 under way (W11).
 //  W12-W13d (S6, S6c), an agent's write with its author: kept in TimeTravel before and after, attributed, by the tab
 //      holding the notebook or, with none, by the agent's own page (headless); refused, nothing written, where it can't be.
-// W13b-c step into the headless write through a test build's seam (web/workspace/api.ts __sbTestHeadless), so build
-// web/dist as a test build and serve it first:
-//   SAGEBRUSH_TEST_HOOKS=1 bun web/build.ts && python3 web/serve.py 8765
-//   node web/workspace/test-notebook-write-journal.mjs
+// W13b-c step into the headless write through a test build's seam (web/workspace/api.ts __sbTestHeadless), so it runs
+// on a test build, in a folder of its own beside web/dist (which stays the build that ships), served here on its own
+// port (web/serve.py with SB_DIST):
+//   SAGEBRUSH_TEST_HOOKS=1 SAGEBRUSH_OUT_DIR=web/dist-hooks bun web/build.ts
+//   SB_TEST_SITE=web/dist-hooks node web/workspace/test-notebook-write-journal.mjs
+// Without SB_TEST_SITE it takes the site already served at SB_URL (default http://127.0.0.1:8765/, web/dist), which
+// must then be a test build itself (SAGEBRUSH_TEST_HOOKS=1 bun web/build.ts).
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { devtoolsPort } from "../test-port.mjs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { devtoolsPort, startServe } from "../test-port.mjs";
 
-const base = process.env.SB_URL ?? "http://127.0.0.1:8765/";
+const here = dirname(fileURLToPath(import.meta.url));
+let server = null;
+process.on("exit", () => { try { server?.kill(); } catch {} });
+const base = process.env.SB_TEST_SITE
+  ? `http://127.0.0.1:${await startServe(() => (server = spawn("python3", [join(here, "..", "serve.py"), "0"], { stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, SB_DIST: resolve(process.env.SB_TEST_SITE) } }))).port}/`
+  : process.env.SB_URL ?? "http://127.0.0.1:8765/";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const J = JSON.stringify;
 // (the served build must have the seams: version.json's testHooks, web/build.ts; any other build has none to step into)
 {
   const v = await fetch(new URL("version.json", base)).then((r) => r.json()).catch(() => null);
-  if (v?.testHooks !== true) { console.log(`FAIL the served build is a test build (${new URL("version.json", base)} testHooks: ${J(v?.testHooks ?? null)}): rebuild with SAGEBRUSH_TEST_HOOKS=1 bun web/build.ts`); process.exit(1); }
+  const how = process.env.SB_TEST_SITE ? `SAGEBRUSH_TEST_HOOKS=1 SAGEBRUSH_OUT_DIR=${process.env.SB_TEST_SITE} bun web/build.ts` : "SAGEBRUSH_TEST_HOOKS=1 bun web/build.ts, or a test build in its own folder given as SB_TEST_SITE";
+  if (v?.testHooks !== true) { console.log(`FAIL the served build is a test build (${new URL("version.json", base)} testHooks: ${J(v?.testHooks ?? null)}): rebuild with ${how}`); process.exit(1); }
 }
 const profile = mkdtempSync(join(tmpdir(), "sb-write-journal-"));
 const chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sandbox", "--remote-debugging-port=0", "--window-size=1280,860", `--user-data-dir=${profile}`, "about:blank"], { stdio: "ignore" });
@@ -627,6 +637,7 @@ try {
 } finally {
   for (const x of tabs) await x.close().catch(() => {});
   chrome.kill();
+  server?.kill();
   await sleep(300);
   try { rmSync(profile, { recursive: true, force: true }); } catch {}
 }
