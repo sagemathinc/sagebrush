@@ -49,13 +49,15 @@ export function startTransport(o: TransportOptions) {
   const byKey = new Map<string, Set<Live>>();
   const connIdleMs = o.connIdleMs ?? DEFAULTS.connIdleMs, helloMs = o.helloMs ?? DEFAULTS.helloMs, maxInflight = o.maxInflight ?? DEFAULTS.maxInflight;
 
-  /** One message to a connection. False if it couldn't go (too large for the channel, or the connection is gone). */
-  const send = (l: Live, m: unknown): boolean => {
+  /** One message to a connection: "sent", or why it couldn't go: "json" (it isn't JSON, e.g. a BigInt or a cycle), or
+   *  "size" (too large for the channel, or the connection is gone). */
+  const trySend = (l: Live, m: unknown): "sent" | "json" | "size" => {
     let text: string;
-    try { text = JSON.stringify(m); } catch { return false; }
+    try { text = JSON.stringify(m); } catch { return "json"; }
     // (the channel refuses a text over MAX_TEXT bytes by throwing, before any piece goes)
-    try { l.conn.send(text); return true; } catch { return false; }
+    try { l.conn.send(text); return "sent"; } catch { return "size"; }
   };
+  const send = (l: Live, m: unknown): boolean => trySend(l, m) === "sent";
   const notify = (method: string, params: unknown, except?: Live) => { for (const l of states.values()) if (l.paired && l !== except) send(l, { jsonrpc: "2.0", method, params }); };
   const kill = (l: Live, code: number, reason: string) => { l.conn.close(code, reason); };
 
@@ -100,8 +102,10 @@ export function startTransport(o: TransportOptions) {
       const r = await o.verbs.call(method, params, ctx);
       if (states.get(conn) !== l) return;
       if ("error" in r) send(l, { jsonrpc: "2.0", id, error: r.error });
-      else if (!send(l, { jsonrpc: "2.0", id, result: r.result ?? null }))
-        send(l, { jsonrpc: "2.0", id, error: { code: -32603, message: `the reply is larger than the channel's ${MAX_TEXT} bytes` } });
+      else {
+        const how = trySend(l, { jsonrpc: "2.0", id, result: r.result ?? null });
+        if (how !== "sent") send(l, { jsonrpc: "2.0", id, error: { code: -32603, message: how === "json" ? `${method}'s reply isn't JSON` : `the reply is larger than the channel's ${MAX_TEXT} bytes` } });
+      }
     } finally { l.aborts.delete(ac); l.inflight--; }
   }
 
