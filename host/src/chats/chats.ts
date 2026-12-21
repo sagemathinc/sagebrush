@@ -47,6 +47,8 @@ export class Chats {
   private seen = new Map<string, Set<string>>();
   private running = new Map<string, Turn>();
   private queued = new Map<string, { id: string; text: string }[]>();
+  /** Why no message is taken now (the host is restarting for an upgrade: release/admin.ts), or null. */
+  paused: string | null = null;
   /** receipts that couldn't be written yet, written before the conversation's next event */
   private owed = new Map<string, Record<string, unknown>[]>();
   /** the choices a running turn started with (a change applies from the next turn, never to one under way) */
@@ -176,6 +178,7 @@ export class Chats {
 
   /** A message from the person (`id` is the client's own, so a resend is harmless). */
   send(chat: string, m: { id: string; text: string; steer?: boolean }): SendResult {
+    if (this.paused) throw new Error(this.paused);
     const l = this.logs.get(chat);
     if (!l) throw new Error("no such conversation");
     const seen = this.seenIds(l);
@@ -312,6 +315,11 @@ export class Chats {
     this.o.onList?.();
     return true;
   }
+
+  /** How many turns are running. */
+  busy() { return this.running.size; }
+  /** Every running turn ended, and what was queued dropped (an upgrade that can't wait). */
+  interruptAll() { for (const chat of [...this.running.keys()]) this.interrupt(chat); }
 
   /** Every agent process ends now (the host is stopping). */
   stopAll() {

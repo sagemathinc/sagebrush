@@ -10,7 +10,40 @@ slice. The prototype at `landing-spec-2026-12-20` (host `ce8d52e`, page `10ff415
 slice is cut fresh from master, not rebased from the prototype. It is licensed like the rest of Sagebrush: Apache-2.0
 OR MIT.
 
-## Status: P2b, the agent drivers, conversations, tools and the host itself
+## Status: P3, installing, the service and signed upgrades
+
+`sagebrush-host` is one executable per platform; `install.sh` installs it as a service of the user, and new versions
+download signed and install when the person asks, rolling back by themselves if they don't come up
+([docs/install.md](docs/install.md)).
+
+| file | what |
+|---|---|
+| `src/cli.ts` | the executable's commands: `run`, `install`, `uninstall`, `upgrade`, `rollback`, `adopt`, `version`, `tools-server` |
+| `src/release/upgrade.ts` | the signed manifest, the install layout (`versions/`, `bin/current`, `bin/previous`), a pending upgrade's health and rollback, draining, verified downloads, the updater |
+| `src/release/admin.ts` | upgrading the running host: the local admin endpoint (127.0.0.1, a token in a 0600 file) and `host.status` / `host.upgrade` |
+| `src/release/service.ts` | the systemd user unit and the LaunchAgent, `install`, `uninstall`, `adopt`, and the `upgrade` / `rollback` commands |
+| `src/release/key.ts`, `version.ts` | the active and recovery keys and the channel a build embeds (a release build refuses the prototype's key), and its version |
+| `build.ts` | `bun build --compile`, one executable per platform |
+| `install.sh` | the one-line installer: the manifest's signature, the executable's sha256, then `install` |
+| `docker/` | the container: its Dockerfile and the entrypoint that restarts the host for an upgrade |
+| `release/manifest.ts`, `release/install-sh.ts` | a release's unsigned manifest, and its install.sh with the production keys filled in |
+| `release/sign.sh`, `release/workflow.yml` | the signer (OpenSSL only: manifests, and key statements by the recovery key), and the proposed two-job release workflow |
+
+## P4, this host's files
+
+The person's clients reach this host's files with the `fs.*` verbs, and its agents with the file tools, both over
+one rule: the host's own folder (its keys, devices, admin token, conversations) is never reachable
+([docs/files.md](docs/files.md)).
+
+| file | what |
+|---|---|
+| `src/files/place.ts` | the files: read, write (atomic, etag-guarded), list and pages in the tree's order, move, copy, the Trash, search; the host's folder refused by real path |
+| `src/files/watch.ts` | folder watches: one OS watch a folder, capped per connection and per host, ended with the connection |
+| `src/files/edit.ts` | revisions (a file's SHA-256) and exact edits, so an agent never writes over a change it hasn't read |
+| `src/verbs/fs.ts` | `fs.home`, `fs.list`, `fs.stat`, `fs.read`, `fs.write`, `fs.mkdir`, `fs.rename`, `fs.copy`, `fs.trash`, `fs.trashList`, `fs.restore`, `fs.watch`, `fs.unwatch`, `fs.search`; `fs.changed` to the watching connection |
+| `src/tools/file-tools.ts` | the agents' `ls`, `read`, `write`, `edit`, `search`, `copy`, `move`, `trash`, by address (`<place>:~/…`, `<place>:/…`) |
+
+## P2b, the agent drivers, conversations, tools and the host itself
 
 The drivers (`src/agents/`) run each conversation on Claude Code or Codex ([docs/agents.md](docs/agents.md)); the
 conversations themselves, and their verbs, are in `src/chats/` and `src/verbs/chat.ts` ([docs/chats.md](docs/chats.md)).

@@ -1,0 +1,615 @@
+// This host's files, for the person's clients (the fs.* verbs, verbs/fs.ts) and the host's MCP file tools
+// (tools/file-tools.ts). The host runs as the person's own OS user, with the rights of their ssh session, so its files
+// are that user's whole filesystem, as that user sees it. One part is never reachable through here: the host's own
+// folder (its keys, devices, admin token and conversations), whose secrets would let a reader act as the host.
+//   - Paths are absolute and normalised (address.ts's normPath); a control character, a relative path or one going
+//     above the root is refused before anything is touched.
+//   - The host's folder is refused for every operation (reading, listing, stat, writing, watching, searching) by its
+//     path as configured, by its real path when the host started, and by its real path now; a path is refused if its
+//     real path is inside any of them. A link leading into it is refused the same way, whatever its name. A path
+//     that exists but whose real path can't be resolved is refused, never taken as written.
+//   - Nothing is ever overwritten by a move, a copy, a restore or a create; a write replaces a file only atomically (a
+//     temporary file beside it, renamed over it), and with an etag only over the version that was read. A move or a
+//     trash across disks is refused (copy, then trash the original), so nothing is ever half moved.
+//   - The root, the home folder and any folder holding the host's (as configured or as real) are never moved or
+//     trashed.
+//   - The Trash is <host folder>/trash: what's trashed is moved there whole, with its original path recorded first,
+//     and is only reached through trash, trashList and restore.
+//   - Work over many files (a copy, a search, a listing) is bounded in entries, bytes and time, and yields to the
+//     host's other work as it goes.
+// What this protects: the host's secrets from a client's request or an MCP file tool's call. A check and the
+// operation it guards run in one synchronous step, so another request can't change the path in between. It does NOT
+// protect against the person's own processes, which run as the same user: Claude Code, Codex and their shells among
+// them (their own file tools and commands aren't these). Isolation profiles (separate users, containers) are what keep
+// agents out of the host's folder.
+import { closeSync, copyFileSync, existsSync, rmdirSync, fstatSync, linkSync, lstatSync, mkdirSync, openSync, opendirSync, readFileSync, readSync, readdirSync, readlinkSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync, chmodSync, constants as FS, type Stats } from "node:fs";
+import { cp, lstat, readdir } from "node:fs/promises";
+import { randomBytes } from "node:crypto";
+import { basename, dirname, join } from "node:path";
+import { normPath } from "../address.ts";
+
+export type Reason = "not_found" | "exists" | "conflict" | "not_a_folder" | "is_a_folder" | "not_empty" | "denied" | "too_large" | "refused";
+/** A file operation refused or failed, plainly: `reason` for a client to act on, the message for a person. */
+export class FsError extends Error { constructor(msg: string, readonly reason: Reason = "refused") { super(msg); } }
+
+export type Kind = "file" | "dir" | "link";
+export type Entry = { name: string; kind: Kind; target?: "file" | "dir"; size: number; mtime: number };
+export type TrashItem = { id: string; path: string; time: number; kind: Kind; size: number };
+
+export const LIST_MAX = 5000, PAGE_DEFAULT = 500, PAGE_NAMES_MAX = 200_000, READ_MAX = 16 << 20, WRITE_MAX = 64 << 20, SEARCH_MAX = 200, SEARCH_DEPTH = 8, SEARCH_FOLDERS_MAX = 20_000;
+export const COPY_ENTRIES_MAX = 50_000, COPY_BYTES_MAX = 4 * 1024 ** 3, COUNT_ENTRIES_MAX = 20_000;
+const KEEP_MS = 5 * 60_000, KEEP_MAX = 16;
+const SKIP = new Set(["node_modules", ".git"]);
+const NO_HARD_LINKS = ["EPERM", "ENOTSUP", "EOPNOTSUPP", "EMLINK", "ENOSYS"];
+
+/** A file's version: its inode, size, and both times (the change time moves with any write, even one that puts the
+ *  modification time back), so a change in place is never taken for the version that was read. */
+export const etagOf = (st: Stats) => `${st.ino}-${st.size}-${st.mtimeMs}-${st.ctimeMs}`;
+/** A private name beside `dir`'s entries for work in progress: short (any file name fits the 255-byte limit), and a
+ *  dot file (left out of listings). */
+const scratchName = (dir: string, kind: string) => join(dir, `.sb-${randomBytes(6).toString("hex")}.${kind}`);
+/** `s` cut to at most `n` bytes of UTF-8, never in the middle of a character. */
+export function bytesCut(s: string, n: number): string {
+  let out = "", used = 0;
+  for (const ch of s) { const b = Buffer.byteLength(ch); if (used + b > n) break; out += ch; used += b; }
+  return out;
+}
+/** A test's hook into the steps where another process could act: called with the step's name. */
+export type Race = (step: string) => void;
+const kindOf = (st: Stats): Kind => (st.isSymbolicLink() ? "link" : st.isDirectory() ? "dir" : "file");
+/** File systems where case doesn't tell names apart (macOS's and Windows' usual ones): compared without case there. */
+const FOLD = process.platform === "darwin" || process.platform === "win32";
+const fold = (p: string) => (FOLD ? p.toLowerCase() : p);
+export const under = (p: string, root: string) => { const a = fold(p), r = fold(root); return a === r || a.startsWith(r === "/" ? "/" : r + "/"); };
+const tick = () => new Promise<void>((r) => setImmediate(r));
+/** An OS error as an FsError: its reason, and words a person reads (never the OS's own message: it may name paths). */
+export function fsError(e: unknown): FsError {
+  if (e instanceof FsError) return e;
+  const code = (e as any)?.code;
+  const map: Record<string, [Reason, string]> = {
+    ENOENT: ["not_found", "no such file or folder"], EACCES: ["denied", "permission denied"], EPERM: ["denied", "permission denied"],
+    ENOTDIR: ["not_a_folder", "not a folder"], EISDIR: ["is_a_folder", "it's a folder"], EEXIST: ["exists", "it already exists"],
+    ENOTEMPTY: ["not_empty", "the folder isn't empty"], ELOOP: ["refused", "too many links in the path"], ENAMETOOLONG: ["refused", "the name is too long"],
+    EXDEV: ["refused", "it's on another disk"], ENOSPC: ["refused", "the disk is full"], EROFS: ["denied", "the disk is read-only"],
+    EBUSY: ["refused", "it's in use"], EMFILE: ["refused", "too many files are open"],
+  };
+  const m = typeof code === "string" ? map[code] : undefined;
+  if (m) return new FsError(m[1], m[0]);
+  return new FsError(typeof code === "string" && /^E[A-Z]{2,15}$/.test(code) ? `the operation failed (${code})` : "the operation failed", "refused");
+}
+
+/** A path from a client or an agent: absolute and normalised, or FsError. */
+export function absOf(p: unknown): string {
+  if (typeof p !== "string" || !p) throw new FsError("give an absolute path");
+  if (/[\u0000-\u001f\u007f-\u009f]/.test(p)) throw new FsError("a path can't have control characters");
+  if (!p.startsWith("/")) throw new FsError(`"${p.slice(0, 200)}" isn't an absolute path`);
+  const n = normPath(p);
+  if (n === null) throw new FsError("that path goes above the root, or is too long");
+  return n;
+}
+const exists = (p: string) => { try { lstatSync(p); return true; } catch { return false; } };
+/** The real path of `abs`, whether it exists or not: its deepest existing folder's real path, and the rest. With
+ *  `entry`, the last component itself isn't followed (a link is itself, not where it leads). A link that leads
+ *  nowhere is followed by what it says (so a link to "<host folder>/x (deleted)" is still the host's); a path that
+ *  exists but can't be resolved otherwise (a loop, a folder it can't search) is refused, never taken as written. */
+export function realish(abs: string, entry = false, depth = 0): string {
+  if (entry && abs !== "/") return join(realish(dirname(abs), false, depth), basename(abs));
+  if (depth > 40) throw new FsError(`${abs}: too many links in the path`, "denied");
+  let at = abs; const rest: string[] = [];
+  for (;;) {
+    try { const r = realpathSync(at); return rest.length ? join(r, ...rest.reverse()) : r; }
+    catch {
+      let l: Stats | null = null; try { l = lstatSync(at); } catch {}
+      if (l) {
+        if (!l.isSymbolicLink()) throw new FsError(`${abs} can't be resolved to a real path`, "denied");
+        let t: string; try { t = readlinkSync(at); } catch { throw new FsError(`${abs} can't be resolved to a real path`, "denied"); }
+        const next = normPath(t.startsWith("/") ? t : join(dirname(at), t));
+        if (next === null) throw new FsError(`${abs} can't be resolved to a real path`, "denied");
+        return realish(rest.length ? join(next, ...rest.reverse()) : next, false, depth + 1);
+      }
+      if (at === "/") return abs;
+      rest.push(basename(at)); at = dirname(at);
+    }
+  }
+}
+
+export function natCmp(a: string, b: string): number {
+  const n = a.length, m = b.length;
+  let i = 0, j = 0;
+  while (i < n && j < m) {
+    let x = a.charCodeAt(i), y = b.charCodeAt(j);
+    if (x >= 48 && x <= 57 && y >= 48 && y <= 57) {
+      while (i < n && a.charCodeAt(i) === 48) i++;
+      while (j < m && b.charCodeAt(j) === 48) j++;
+      const si = i, sj = j;
+      while (i < n && a.charCodeAt(i) >= 48 && a.charCodeAt(i) <= 57) i++;
+      while (j < m && b.charCodeAt(j) >= 48 && b.charCodeAt(j) <= 57) j++;
+      if (i - si !== j - sj) return i - si - (j - sj);
+      for (let t = 0; t < i - si; t++) { const d = a.charCodeAt(si + t) - b.charCodeAt(sj + t); if (d) return d; }
+      continue;
+    }
+    if (x >= 65 && x <= 90) x += 32; else if (x < 128 && !(x >= 48 && x <= 57) && !(x >= 97 && x <= 122)) x -= 128;
+    if (y >= 65 && y <= 90) y += 32; else if (y < 128 && !(y >= 48 && y <= 57) && !(y >= 97 && y <= 122)) y -= 128;
+    if (x !== y) return x - y;
+    i++; j++;
+  }
+  if (n - i !== m - j) return n - i - (m - j);
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
+type Kept = { names: string[]; kinds: Uint8Array; version: string; mtime: number; ctime: number; at: number; used: number; truncated: boolean };
+let seq = 0;
+
+export type PlaceOptions = {
+  /** the person's home folder (the Files tree starts there; "~/" addresses are under it) */
+  home: string;
+  /** the host's own folder: never reachable through here (its trash/ is the Trash) */
+  dir: string;
+  /** a copy's bounds (default COPY_ENTRIES_MAX entries, COPY_BYTES_MAX bytes) */
+  copyMax?: { entries: number; bytes: number };
+  /** tests only: called at the steps where another process could act (Race) */
+  race?: Race;
+};
+
+export class Place {
+  readonly home: string;
+  readonly dir: string;
+  readonly trashDir: string;
+  /** the host's folder's real path when the host started (kept: moving a link's parent later doesn't change it) */
+  private dirAtStart: string;
+  private kept = new Map<string, Kept>();
+  private copyMax: { entries: number; bytes: number };
+  private race: Race;
+  constructor(o: PlaceOptions) {
+    this.race = o.race ?? (() => {});
+    this.copyMax = o.copyMax ?? { entries: COPY_ENTRIES_MAX, bytes: COPY_BYTES_MAX };
+    const h = normPath(o.home), d = normPath(o.dir);
+    if (!h || !d) throw new Error("the home folder and the host's folder must be absolute paths");
+    this.home = h; this.dir = d;
+    this.trashDir = join(d, "trash");
+    this.dirAtStart = realish(d);
+  }
+  /** The host's folder: as configured, as it was when the host started, and its real path now. */
+  private roots(): string[] {
+    let now = this.dirAtStart; try { now = realish(this.dir); } catch {}
+    return [...new Set([this.dir, this.dirAtStart, now])];
+  }
+  private inRoots(p: string) { return this.roots().some((r) => under(p, r)); }
+
+  // ---- the rule
+  /** `abs` checked: refused if it, or its real path (the entry itself, with `entry`), is in the host's folder. Its
+   *  real path. */
+  private reach(abs: string, entry = false): string {
+    const r = realish(abs, entry);
+    if (this.inRoots(abs) || this.inRoots(r) || (!entry && this.inRoots(realish(abs, true)))) throw new FsError(`${abs} is this host's own folder: it isn't reachable through Files or an agent's file tools`, "denied");
+    return r;
+  }
+  /** Why `abs` can't be moved away or trashed: the root, the home folder, or a folder holding the host's (as
+   *  configured or as real). */
+  private movable(abs: string) {
+    if (abs === "/") throw new FsError("not the whole filesystem", "refused");
+    const r = this.reach(abs, true);
+    if (abs === this.home || r === realish(this.home)) throw new FsError("not the home folder itself", "refused");
+    if (this.roots().some((d) => under(d, r) || under(d, abs))) throw new FsError(`not ${abs}: this host's own folder is inside it`, "refused");
+    return r;
+  }
+  /** Whether `abs` may be reached (for a caller deciding without throwing): null, or why not. */
+  whyNot(abs: string): string | null { try { this.reach(absOf(abs)); return null; } catch (e) { return fsError(e).message; } }
+
+  // ---- reading
+  stat(p: unknown) {
+    const abs = absOf(p);
+    this.reach(abs);
+    try {
+      const l = lstatSync(abs);
+      let st = l, target: "file" | "dir" | undefined;
+      if (l.isSymbolicLink()) { try { st = statSync(abs); target = st.isDirectory() ? "dir" : "file"; } catch { st = l; } }
+      return { path: abs, kind: kindOf(l), ...(target ? { target } : {}), size: st.size, mtime: st.mtimeMs, etag: etagOf(st) };
+    } catch (e) { throw fsError(e); }
+  }
+  /** An entry of a folder. A link whose target is the host's (or can't be resolved): only the link itself is told. */
+  private entryOf(dir: string, name: string): Entry | null {
+    const f = join(dir, name);
+    try {
+      const l = lstatSync(f);
+      if (l.isSymbolicLink()) {
+        let hidden = false; try { hidden = this.inRoots(realish(f)); } catch { hidden = true; }
+        let s: Stats | null = null; if (!hidden) { try { s = statSync(f); } catch {} }
+        return { name, kind: "link", ...(s ? { target: s.isDirectory() ? "dir" as const : "file" as const } : {}), size: s ? s.size : 0, mtime: s ? s.mtimeMs : l.mtimeMs };
+      }
+      return { name, kind: l.isDirectory() ? "dir" : "file", size: l.size, mtime: l.mtimeMs };
+    } catch { return null; }
+  }
+  /** A folder's entries, folders first then names (the tree's order), at most LIST_MAX; the host's folder never one. */
+  list(p: unknown) {
+    const abs = absOf(p);
+    const real = this.reach(abs);
+    let st: Stats; try { st = statSync(abs); } catch (e) { throw fsError(e); }
+    if (!st.isDirectory()) throw new FsError("not a folder", "not_a_folder");
+    const names: string[] = [];
+    let truncated = false;
+    try {
+      const h = opendirSync(abs);
+      try { for (let e; (e = h.readSync()); ) { if (names.length >= LIST_MAX) { truncated = true; break; } names.push(e.name); } } finally { h.closeSync(); }
+    } catch (e) { throw fsError(e); }
+    const entries = names.filter((n) => !this.inRoots(join(real, n)) && !this.inRoots(join(abs, n))).map((n) => this.entryOf(abs, n)).filter((e): e is Entry => !!e);
+    const isDir = (e: Entry) => e.kind === "dir" || e.target === "dir";
+    entries.sort((a, b) => Number(isDir(b)) - Number(isDir(a)) || natCmp(a.name, b.name));
+    return { path: abs, entries, ...(truncated ? { truncated: true } : {}) };
+  }
+  /** A page of a folder, in the tree's order: every page of one listing (one `version`) is a slice of the same order.
+   *  The names (at most PAGE_NAMES_MAX) are read once and kept while the folder's mtime and ctime are the same (5
+   *  minutes at most); only the slice asked for is stat'ed. `find`: where each of these names is in the order. */
+  page(p: unknown, o: { offset?: unknown; limit?: unknown; hidden?: unknown; find?: unknown }) {
+    const abs = absOf(p);
+    const real = this.reach(abs);
+    let st: Stats; try { st = statSync(abs); } catch (e) { throw fsError(e); }
+    if (!st.isDirectory()) throw new FsError("not a folder", "not_a_folder");
+    const k = this.order(abs, real, st, o.hidden === true);
+    const total = k.names.length;
+    const offset = Number.isSafeInteger(o.offset) && (o.offset as number) > 0 ? Math.min(o.offset as number, total) : 0;
+    const limit = Number.isSafeInteger(o.limit) && (o.limit as number) > 0 ? Math.min(o.limit as number, LIST_MAX) : PAGE_DEFAULT;
+    const entries: Entry[] = [];
+    for (let i = offset; i < Math.min(total, offset + limit); i++) {
+      const name = k.names[i];
+      // (one gone since the folder was read: as it was read, so the slice's indexes stay the order's)
+      entries.push(this.entryOf(abs, name) ?? { name, kind: k.kinds[i] === 1 ? "dir" : k.kinds[i] === 2 ? "link" : "file", size: 0, mtime: 0 });
+    }
+    let found: Record<string, number> | undefined;
+    if (Array.isArray(o.find) && o.find.length) {
+      found = {};
+      for (const n of o.find.slice(0, 50)) if (typeof n === "string") { const at = k.names.indexOf(n); if (at >= 0) found[n] = at; }
+    }
+    return { path: abs, entries, offset, total, version: k.version, ...(k.truncated ? { truncated: true } : {}), ...(found ? { found } : {}) };
+  }
+  private order(abs: string, real: string, st: Stats, hidden: boolean): Kept {
+    const key = `${hidden ? 1 : 0}${abs}`;
+    const k = this.kept.get(key);
+    if (k && k.mtime === st.mtimeMs && k.ctime === st.ctimeMs && Date.now() - k.at < KEEP_MS) { k.used = Date.now(); return k; }
+    const dirs: string[] = [], files: string[] = [], kind = new Map<string, number>();
+    let truncated = false;
+    try {
+      const h = opendirSync(abs);
+      try {
+        for (let de; (de = h.readSync()); ) {
+          if (dirs.length + files.length >= PAGE_NAMES_MAX) { truncated = true; break; }
+          const name = String(de.name);
+          if (!hidden && name.startsWith(".")) continue;
+          if (this.inRoots(join(real, name)) || this.inRoots(join(abs, name))) continue;
+          const t = de.isDirectory() ? 1 : de.isSymbolicLink() ? 2 : 0;
+          let isDir = t === 1;
+          if (t === 2) { try { isDir = statSync(join(abs, name)).isDirectory(); } catch {} }
+          (isDir ? dirs : files).push(name);
+          kind.set(name, t);
+        }
+      } finally { h.closeSync(); }
+    } catch (e) { throw fsError(e); }
+    dirs.sort(natCmp); files.sort(natCmp);
+    const names = dirs.concat(files);
+    const kinds = new Uint8Array(names.length);
+    for (let i = 0; i < names.length; i++) kinds[i] = kind.get(names[i])!;
+    const out: Kept = { names, kinds, version: `${Math.round(st.mtimeMs)}-${names.length}-${++seq}`, mtime: st.mtimeMs, ctime: st.ctimeMs, at: Date.now(), used: Date.now(), truncated };
+    this.kept.set(key, out);
+    for (const [kk, v] of this.kept) if (Date.now() - v.at > KEEP_MS) this.kept.delete(kk);
+    while (this.kept.size > KEEP_MAX) { let old: string | null = null, t = Infinity; for (const [kk, v] of this.kept) if (v.used < t) { t = v.used; old = kk; } if (old === null) break; this.kept.delete(old); }
+    return out;
+  }
+  /** Bytes of a file: from `offset`, at most `length` (READ_MAX at most); `more` if there's more after. */
+  read(p: unknown, offset?: unknown, length?: unknown) {
+    const abs = absOf(p);
+    this.reach(abs);
+    let fd: number;
+    // (opened first, then checked: the size and kind are the open file's, not a path's that may change meanwhile;
+    //  non-blocking, so a FIFO is refused at once)
+    try { fd = openSync(abs, FS.O_RDONLY | (FS.O_NONBLOCK ?? 0)); } catch (e) { throw fsError(e); }
+    try {
+      let fst: Stats; try { fst = fstatSync(fd); } catch (e) { throw fsError(e); }
+      if (fst.isDirectory()) throw new FsError("it's a folder", "is_a_folder");
+      if (!fst.isFile()) throw new FsError("not a file", "refused");
+      const off = Number.isSafeInteger(offset) && (offset as number) >= 0 ? (offset as number) : 0;
+      const want = Number.isSafeInteger(length) && (length as number) >= 0 ? Math.min(length as number, READ_MAX) : READ_MAX;
+      const n = Math.max(0, Math.min(want, fst.size - off));
+      const buf = Buffer.alloc(n);
+      let got = 0;
+      try { while (got < n) { const k = readSync(fd, buf, got, n - got, off + got); if (!k) break; got += k; } } catch (e) { throw fsError(e); }
+      const data = got < n ? buf.subarray(0, got) : buf;
+      return { path: abs, data, offset: off, size: fst.size, mtime: fst.mtimeMs, etag: etagOf(fst), ...(off + got < fst.size ? { more: true } : {}) };
+    } finally { try { closeSync(fd); } catch {} }
+  }
+
+  // ---- writing
+  /** Bytes to a file, atomically (a temporary file beside it, renamed over it). With `etag`: only if the file is still
+   *  that version, else {conflict, etag}. With `create`: only if there's no such entry (a link to the name in between
+   *  fails too). A link to a file: its target is written. `parents`: missing folders made. */
+  write(p: unknown, data: Uint8Array, o: { etag?: string; create?: boolean; parents?: boolean } = {}): { etag: string; created: boolean } | { conflict: true; etag: string | null } {
+    if (data.length > WRITE_MAX) throw new FsError(`at most ${WRITE_MAX >> 20} MB at once`, "too_large");
+    let abs = absOf(p);
+    this.reach(abs);
+    let cur: Stats | null = null;
+    try { cur = statSync(abs); } catch (e: any) { if (e?.code !== "ENOENT" && e?.code !== "ENOTDIR") throw fsError(e); }
+    const lexists = !!cur || exists(abs);
+    if (o.create && lexists) throw new FsError(`${abs} already exists`, "exists");
+    if (typeof o.etag === "string" && (!cur || etagOf(cur) !== o.etag)) return { conflict: true, etag: cur ? etagOf(cur) : null };
+    if (cur && !cur.isFile()) throw new FsError(cur.isDirectory() ? "it's a folder" : "not a file", cur.isDirectory() ? "is_a_folder" : "refused");
+    // (a dangling link, without create: refused, never written through to wherever it points)
+    if (!cur && lexists) throw new FsError(`${abs} is a link to nothing: it isn't written through`, "refused");
+    if (cur) { try { abs = realpathSync(abs); } catch (e) { throw fsError(e); } this.reach(abs); }
+    const parent = dirname(abs);
+    if (o.parents) { this.reach(parent); try { mkdirSync(parent, { recursive: true }); } catch (e) { throw fsError(e); } }
+    else if (!existsSync(parent)) throw new FsError(`no folder ${parent}`, "not_found");
+    const tmp = scratchName(parent, "tmp");
+    /** `tmp` to `abs`, never over anything: a hard link (fails if the name is taken, however late); without hard
+     *  links, an exclusive copy (removed again if it can't be made whole). False if the name is taken. */
+    const place = (): boolean => {
+      try { linkSync(tmp, abs); return true; }
+      catch (e: any) {
+        if (e?.code === "EEXIST") return false;
+        if (!NO_HARD_LINKS.includes(e?.code)) throw e;
+        try { copyFileSync(tmp, abs, FS.COPYFILE_EXCL); return true; }
+        catch (x: any) { if (x?.code === "EEXIST") return false; try { unlinkSync(abs); } catch {} throw x; }
+      }
+    };
+    let held: string | null = null;
+    try {
+      writeFileSync(tmp, data, { flag: "wx", mode: cur ? cur.mode & 0o7777 : 0o666 });
+      if (cur) { try { chmodSync(tmp, cur.mode & 0o7777); } catch {} }
+      if (o.create || !cur) {
+        if (!place()) throw new FsError(`${abs} already exists`, "exists");
+        unlinkSync(tmp);
+      } else if (typeof o.etag === "string") {
+        // (only over the version read: the file now is taken aside in one step, so what's compared is exactly what is
+        //  replaced; a newer one is put back. Then the new bytes go in without replacing anything that appeared
+        //  meanwhile: a write after ours wins, and ours says conflict. For that moment the name is absent)
+        // (the version is checked just before it's taken aside, then the one taken aside must be that same file,
+        //  unchanged: a rename moves its change time, so it's compared by inode, size and modification time)
+        this.race("write:before-capture");
+        let pre: Stats | null = null; try { pre = statSync(abs); } catch {}
+        if (!pre || etagOf(pre) !== o.etag) { try { unlinkSync(tmp); } catch {} return { conflict: true, etag: pre ? etagOf(pre) : null }; }
+        this.race("write:checked");
+        held = scratchName(parent, "held");
+        try { renameSync(abs, held); } catch (e: any) { held = null; if (e?.code === "ENOENT") { try { unlinkSync(tmp); } catch {} return { conflict: true, etag: null }; } throw e; }
+        const h = lstatSync(held);
+        if (h.ino !== pre.ino || h.dev !== pre.dev || h.size !== pre.size || h.mtimeMs !== pre.mtimeMs) {
+          putBack(held, abs); held = null;
+          let now: string | null = null; try { now = etagOf(statSync(abs)); } catch {}
+          try { unlinkSync(tmp); } catch {}
+          return { conflict: true, etag: now };
+        }
+        this.race("write:after-capture");
+        if (!place()) {
+          let now: string | null = null; try { now = etagOf(statSync(abs)); } catch {}
+          try { unlinkSync(tmp); } catch {}
+          try { unlinkSync(held); } catch {} held = null;
+          return { conflict: true, etag: now };
+        }
+        unlinkSync(tmp);
+        try { unlinkSync(held); } catch {} held = null;
+      } else {
+        // (no version given: a plain atomic replace)
+        renameSync(tmp, abs);
+      }
+    } catch (e: any) {
+      try { unlinkSync(tmp); } catch {}
+      if (held) { try { putBack(held, abs); } catch {} }
+      if (e instanceof FsError) throw e;
+      if (e?.code === "EEXIST") throw new FsError(`${abs} already exists`, "exists");
+      throw fsError(e);
+    }
+    return { etag: etagOf(statSync(abs)), created: !cur };
+  }
+  mkdir(p: unknown) {
+    const abs = absOf(p);
+    this.reach(abs);
+    try { if (!statSync(abs).isDirectory()) throw new FsError(`${abs} is a file`, "exists"); return { path: abs, existed: true }; }
+    catch (e: any) { if (e instanceof FsError) throw e; if (e?.code !== "ENOENT") throw fsError(e); }
+    try { mkdirSync(abs, { recursive: true }); } catch (e) { throw fsError(e); }
+    return { path: abs, existed: false };
+  }
+  private refuseTaken(to: string) { if (exists(to)) throw new FsError(`${to} already exists; nothing is overwritten`, "exists"); }
+  private refuseInside(from: string, to: string) { const rf = realish(from, true), rt = realish(to); if (under(rt, rf) || under(to, from)) throw new FsError(`${to} is inside ${from}`, "refused"); }
+  /** A move on one disk; never over anything. Across disks it's refused: copy, then trash the original. */
+  rename(f: unknown, t: unknown) {
+    const from = absOf(f), to = absOf(t);
+    if (!exists(from)) throw new FsError("no such file or folder", "not_found");
+    this.movable(from); this.reach(to, true); this.reach(dirname(to));
+    this.refuseTaken(to); this.refuseInside(from, to);
+    if (!existsSync(dirname(to))) throw new FsError(`no folder ${dirname(to)}`, "not_found");
+    moveNoReplace(from, to, this.race);
+    return { from, to };
+  }
+  /** A copy on this computer, recursive, links copied as links; never over anything. Bounded (COPY_ENTRIES_MAX,
+   *  COPY_BYTES_MAX), counted before anything is copied, and asynchronous: the host's other work goes on. */
+  async copy(f: unknown, t: unknown) {
+    const from = absOf(f), to = absOf(t);
+    if (!exists(from)) throw new FsError("no such file or folder", "not_found");
+    this.reach(from); this.reach(to, true); this.reach(dirname(to));
+    // (nothing of the host's folder inside what's copied either)
+    const rf = realish(from);
+    if (this.roots().some((d) => under(d, rf) || under(d, from))) throw new FsError(`not ${from}: this host's own folder is inside it`, "refused");
+    this.refuseTaken(to); this.refuseInside(from, to);
+    if (!existsSync(dirname(to))) throw new FsError(`no folder ${dirname(to)}`, "not_found");
+    // (what's copied is the real path checked, by identity: if that path is something else by the end (a folder
+    //  swapped meanwhile), the copy is removed and refused. Inside it, links are copied as links, never followed)
+    const id0 = lstatSync(rf);
+    const n = await countAsync(rf, this.copyMax);
+    if (n.over) throw new FsError(`${from} is too big to copy here (more than ${this.copyMax.entries} entries or ${Math.round(this.copyMax.bytes / 1024 ** 2)} MB)`, "too_large");
+    const part = scratchName(dirname(to), "part");
+    const same = () => { try { const a = lstatSync(rf); return a.ino === id0.ino && a.dev === id0.dev && realish(from) === rf; } catch { return false; } };
+    try {
+      if (!same()) throw new FsError(`${from} changed while it was being copied; nothing was copied`, "conflict");
+      await cp(rf, part, { recursive: true, errorOnExist: true, force: false, verbatimSymlinks: true, preserveTimestamps: true });
+      if (!same()) throw new FsError(`${from} changed while it was being copied; nothing was copied`, "conflict");
+      this.reach(to, true); this.reach(dirname(to));
+      this.race("copy:before-place");
+      moveNoReplace(part, to, this.race);
+    } catch (e) { try { rmSync(part, { recursive: true, force: true }); } catch {} throw fsError(e); }
+    return { from, to, files: n.files, dirs: n.dirs, bytes: n.bytes };
+  }
+
+  // ---- the Trash: <host folder>/trash/<id>, its original path in <host folder>/trash/.meta/<id>.json
+  /** To the Trash, whole: on the Trash's disk only (another disk's files are refused, never half moved). */
+  async trash(p: unknown): Promise<TrashItem> {
+    const abs = absOf(p);
+    let l: Stats; try { l = lstatSync(abs); } catch (e) { throw fsError(e); }
+    this.movable(abs);
+    try { mkdirSync(join(this.trashDir, ".meta"), { recursive: true, mode: 0o700 }); } catch (e) { throw fsError(e); }
+    if (l.dev !== statSync(this.trashDir).dev) throw new FsError(`${abs} is on another disk than this host's Trash: it isn't trashed (move it to the same disk first, or remove it yourself)`, "refused");
+    const size = l.isDirectory() ? await countAsync(abs, { entries: COUNT_ENTRIES_MAX, bytes: Infinity }).then((c) => (c.over ? -1 : c.bytes)) : l.size;
+    // (checked again after the count, in the same step as the move)
+    this.movable(abs);
+    const base = bytesCut(basename(abs).replace(/[\u0000-\u001f]/g, ""), 150) || "item";
+    let id = `${Date.now()}-${base}`;
+    for (let i = 2; exists(join(this.trashDir, id)) || exists(join(this.trashDir, ".meta", id + ".json")); i++) id = `${Date.now()}-${i}-${base}`;
+    const item: TrashItem = { id, path: abs, time: Date.now(), kind: kindOf(l), size };
+    // (the record first, written whole; the item moved; a move that fails takes the record back)
+    const meta = join(this.trashDir, ".meta", id + ".json"), tmp = `${meta}.${process.pid}.part`;
+    writeFileSync(tmp, JSON.stringify(item), { mode: 0o600 });
+    renameSync(tmp, meta);
+    try { moveNoReplace(abs, join(this.trashDir, id), this.race); } catch (e) { try { unlinkSync(meta); } catch {} throw fsError(e); }
+    return item;
+  }
+  trashList(): TrashItem[] {
+    let names: string[] = []; try { names = readdirSync(join(this.trashDir, ".meta")); } catch {}
+    return names.filter((n) => n.endsWith(".json")).flatMap((n) => {
+      try {
+        const it = JSON.parse(readFileSync(join(this.trashDir, ".meta", n), "utf8"));
+        return it && typeof it.id === "string" && `${it.id}.json` === n && typeof it.path === "string" && exists(join(this.trashDir, it.id)) ? [it as TrashItem] : [];
+      } catch { return []; }
+    }).sort((a, b) => b.time - a.time);
+  }
+  /** An item back where it was, exactly (a link as the same link); if something is there now, beside it as "NAME
+   *  (restored)". Never over anything. */
+  restore(id: unknown) {
+    if (typeof id !== "string" || !id || id.length > 300 || id.includes("/") || id.startsWith(".") || /[\u0000-\u001f]/.test(id)) throw new FsError("which item of the Trash?");
+    const metaF = join(this.trashDir, ".meta", id + ".json");
+    let item: TrashItem; try { item = JSON.parse(readFileSync(metaF, "utf8")); } catch { throw new FsError(`nothing in the Trash is ${id}`, "not_found"); }
+    if (!exists(join(this.trashDir, id))) throw new FsError(`nothing in the Trash is ${id}`, "not_found");
+    const orig = absOf(item.path);
+    const m = /^(.*?)(\.[^./]{1,12})?$/.exec(basename(orig))!;
+    let to = orig;
+    // (the name beside: its stem cut, by bytes, so the whole fits a file name's 255 bytes)
+    for (let i = 1; exists(to); i++) { const tail = ` (restored${i > 1 ? " " + i : ""})${m[2] ?? ""}`; to = join(dirname(orig), bytesCut(m[1], 255 - Buffer.byteLength(tail)) + tail); }
+    this.reach(to, true); this.reach(dirname(to));
+    try { mkdirSync(dirname(to), { recursive: true }); } catch (e) { throw fsError(e); }
+    moveNoReplace(join(this.trashDir, id), to, this.race);
+    try { unlinkSync(metaF); } catch {}
+    return { id, path: to, ...(to !== orig ? { was: orig } : {}) };
+  }
+
+  // ---- search: names under a folder (all the words, any case), shallow first; never into the host's folder
+  async search(query: unknown, p?: unknown, o: { max?: number; depth?: number; ms?: number } = {}) {
+    const root = p === undefined || p === null || p === "" ? this.home : absOf(p);
+    this.reach(root);
+    const terms = String(query ?? "").toLowerCase().split(/\s+/).filter(Boolean);
+    if (!terms.length) throw new FsError("search for what?");
+    if (terms.length > 10) throw new FsError("at most 10 words in a search", "refused");
+    const max = o.max ?? SEARCH_MAX, depth = o.depth ?? SEARCH_DEPTH, until = Date.now() + (o.ms ?? 5000);
+    const results: { path: string; kind: Kind }[] = [];
+    let level = [root], truncated = false;
+    for (let lv = 0; lv <= depth && level.length && results.length < max && !truncated; lv++) {
+      const next: string[] = [];
+      for (const dir of level) {
+        if (Date.now() > until) { truncated = true; break; }
+        // (each folder checked and read in one synchronous step: no request can swap it in between; the host's other
+        //  work runs between folders)
+        await tick();
+        let rdir: string, ents;
+        try { rdir = realish(dir); if (this.inRoots(rdir) || this.inRoots(dir)) continue; ents = readdirSync(dir, { withFileTypes: true }); } catch { continue; }
+        for (const e of ents) {
+          const name = String(e.name), f = dir === "/" ? "/" + name : dir + "/" + name;
+          if (this.inRoots(join(rdir, name)) || this.inRoots(f)) continue;
+          const kind: Kind = e.isSymbolicLink() ? "link" : e.isDirectory() ? "dir" : "file";
+          if (terms.every((t) => name.toLowerCase().includes(t))) { results.push({ path: f, kind }); if (results.length >= max) { truncated = true; break; } }
+          if (kind === "dir" && !SKIP.has(name) && !(dir === "/" && (name === "proc" || name === "sys" || name === "dev"))) {
+            if (next.length >= SEARCH_FOLDERS_MAX) truncated = true; else next.push(f);
+          }
+        }
+        if (results.length >= max || Date.now() > until) { truncated = true; break; }
+      }
+      level = next;
+    }
+    return { path: root, results, ...(truncated ? { truncated: true } : {}) };
+  }
+}
+
+/** Files, folders and bytes under a path (links counted, not followed), asynchronously; `over` once a cap is passed
+ *  (the count stops there). */
+export async function countAsync(abs: string, cap: { entries: number; bytes: number }): Promise<{ files: number; dirs: number; bytes: number; over: boolean }> {
+  const n = { files: 0, dirs: 0, bytes: 0, over: false };
+  const stack: [string, number][] = [[abs, 0]];
+  while (stack.length) {
+    const [p, depth] = stack.pop()!;
+    let l; try { l = await lstat(p); } catch { continue; }
+    if (l.isDirectory()) {
+      n.dirs++;
+      if (depth > 64) continue;
+      let ds: string[] = []; try { ds = await readdir(p); } catch {}
+      for (const d of ds) stack.push([join(p, d), depth + 1]);
+    } else { n.files++; n.bytes += l.size; }
+    if (n.files + n.dirs > cap.entries || n.bytes > cap.bytes) { n.over = true; break; }
+  }
+  return n;
+}
+
+/** `held` (a file or link taken aside) back to `name` without replacing anything: if something is at `name` now, it
+ *  stays, and `held` is kept beside it as "NAME (kept N)". */
+function putBack(held: string, name: string) {
+  const l = lstatSync(held);
+  const tryAt = (to: string): boolean => {
+    if (l.isSymbolicLink()) { if (exists(to)) return false; renameSync(held, to); return true; }
+    try { linkSync(held, to); unlinkSync(held); return true; } catch (e: any) { if (e?.code === "EEXIST") return false; if (!NO_HARD_LINKS.includes(e?.code)) throw e; }
+    if (exists(to)) return false;
+    renameSync(held, to); return true;
+  };
+  if (tryAt(name)) return;
+  const m = /^(.*?)(\.[^./]{1,12})?$/.exec(basename(name))!;
+  for (let i = 1; i < 1000; i++) { const tail = ` (kept${i > 1 ? " " + i : ""})${m[2] ?? ""}`; if (tryAt(join(dirname(name), bytesCut(m[1], 255 - Buffer.byteLength(tail)) + tail))) return; }
+}
+
+/** A move on one disk that never replaces anything, and never loses a change made while it runs:
+ *  - a file or a link: first taken aside under a private name in its own folder (one atomic step: exactly that
+ *    version is moved, and a save made to the old name afterwards is a new file there, untouched); then a hard link at
+ *    the new name (a link: made again with the same text), which fails if the name is taken, however late; then the
+ *    private name removed. If the new name can't be made, it's put back (never over a newer save);
+ *  - a folder: the new name reserved first by making it (fails if it's taken), then the folder renamed onto that empty
+ *    reservation (a rename never replaces a folder that isn't empty).
+ *  Across disks it's refused (EXDEV): nothing is copied, nothing removed. */
+export function moveNoReplace(from: string, to: string, race: Race = () => {}) {
+  let l: Stats; try { l = lstatSync(from); } catch (e) { throw fsError(e); }
+  const taken = () => new FsError(`${to} already exists; nothing is overwritten`, "exists");
+  const otherDisk = () => new FsError(`${to} is on another disk than ${from}: copy it, then trash the original`, "refused");
+  if (l.isDirectory()) {
+    race("move:before-reserve");
+    try { mkdirSync(to, { mode: 0o700 }); } catch (e: any) { if (e?.code === "EEXIST") throw taken(); throw fsError(e); }
+    race("move:reserved");
+    try { renameSync(from, to); }
+    catch (e: any) {
+      try { rmdirSync(to); } catch {}
+      if (e?.code === "EXDEV") throw otherDisk();
+      if (e?.code === "ENOTEMPTY" || e?.code === "EEXIST") throw taken();
+      throw fsError(e);
+    }
+    return;
+  }
+  const held = scratchName(dirname(from), "moving");
+  try { renameSync(from, held); } catch (e) { throw fsError(e); }
+  race("move:captured");
+  try {
+    if (l.isSymbolicLink()) symlinkSync(readlinkSync(held), to);
+    else {
+      try { linkSync(held, to); }
+      catch (e: any) {
+        if (!NO_HARD_LINKS.includes(e?.code)) throw e;
+        // (no hard links here: an exclusive copy on the same disk; a failed copy leaves nothing at the new name)
+        if (statSync(dirname(to)).dev !== l.dev) throw Object.assign(new Error("EXDEV"), { code: "EXDEV" });
+        try { copyFileSync(held, to, FS.COPYFILE_EXCL); } catch (x: any) { if (x?.code !== "EEXIST") { try { unlinkSync(to); } catch {} } throw x; }
+      }
+    }
+  } catch (e: any) {
+    try { putBack(held, from); } catch {}
+    if (e?.code === "EEXIST") throw taken();
+    if (e?.code === "EXDEV") throw otherDisk();
+    throw fsError(e);
+  }
+  try { unlinkSync(held); } catch {}
+}

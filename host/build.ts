@@ -1,0 +1,59 @@
+// The sagebrush-host executables: one self-contained program per platform (bun build --compile: the Bun runtime and
+// the host's code in one file, nothing else to install).
+//   bun host/build.ts [--version 0.1.N] [--channel dev|stable] [--out DIR] [--targets linux-x64,...|native]
+//                     [--keys ACTIVE,RECOVERY]
+// Each is written as DIR/sagebrush-host-<platform>; --version stamps release/version.ts (without it: 0.1.0-dev, older than
+// every release), --channel the release channel the host follows (default dev). The default targets are the four a
+// release publishes; a test builds only this computer's.
+// The keys the host trusts (release/key.ts): without --keys, the production keys, and the build refuses while they're
+// unset, or if one is the prototype's key (a released host must never trust it). --keys (a test's or a developer's
+// own keys) is never used by the release workflow.
+import { mkdirSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { CHANNELS, PRODUCTION, isKey, releaseKeysProblem } from "./src/release/key.ts";
+import { VERSION_RE } from "./src/release/upgrade.ts";
+
+export const RELEASE_TARGETS = ["linux-x64", "linux-arm64", "darwin-arm64", "darwin-x64"];
+const here = new URL(".", import.meta.url).pathname;
+
+/** The keys a build embeds: the given ones (a test's, a developer's), else the production keys, checked. */
+export function buildKeys(given?: { active: string; recovery: string }, production = PRODUCTION): { active: string; recovery: string } {
+  if (given) {
+    if (!isKey(given.active) || (given.recovery !== "" && !isKey(given.recovery))) throw new Error("--keys: ACTIVE,RECOVERY, Ed25519 public keys in base64");
+    return given;
+  }
+  const why = releaseKeysProblem(production);
+  if (why) throw new Error(`a release build can't be made: ${why}`);
+  return { active: production.active, recovery: production.recovery };
+}
+
+export function buildHost(o: { version?: string; channel?: string; out: string; targets: string[]; keys?: { active: string; recovery: string } }): string[] {
+  if (o.version !== undefined && !VERSION_RE.test(o.version)) throw new Error(`not a version: ${o.version}`);
+  const channel = o.channel ?? "dev";
+  if (!(CHANNELS as readonly string[]).includes(channel)) throw new Error(`--channel: ${CHANNELS.join(" or ")}`);
+  const keys = buildKeys(o.keys);
+  mkdirSync(o.out, { recursive: true });
+  const made: string[] = [];
+  for (const t of o.targets) {
+    if (!/^(linux|darwin|windows)-(x64|arm64)$/.test(t)) throw new Error(`not a target: ${t}`);
+    const exe = join(o.out, `sagebrush-host-${t}${t.startsWith("windows") ? ".exe" : ""}`);
+    const args = ["build", "--compile", `--target=bun-${t}`, "--minify-syntax", "--minify-whitespace",
+      ...(o.version ? ["--define", `SB_BUILD_VERSION=${JSON.stringify(o.version)}`] : []),
+      "--define", `SB_ACTIVE_KEY=${JSON.stringify(keys.active)}`, "--define", `SB_RECOVERY_KEY=${JSON.stringify(keys.recovery)}`,
+      "--define", `SB_CHANNEL=${JSON.stringify(channel)}`,
+      join(here, "src", "cli.ts"), "--outfile", exe];
+    const r = Bun.spawnSync([process.execPath, ...args], { stdout: "pipe", stderr: "pipe" });
+    if (r.exitCode !== 0) throw new Error(`bun build for ${t} failed (exit ${r.exitCode}):\n${r.stdout}${r.stderr}`);
+    made.push(exe);
+  }
+  return made;
+}
+
+if (import.meta.main) {
+  const argv = process.argv.slice(2);
+  const arg = (k: string) => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] : undefined; };
+  const native = `${process.platform === "win32" ? "windows" : process.platform}-${process.arch}`;
+  const targets = (arg("--targets") ?? RELEASE_TARGETS.join(",")).split(",").map((t) => (t === "native" ? native : t));
+  const k = arg("--keys")?.split(",");
+  for (const f of buildHost({ version: arg("--version"), channel: arg("--channel"), out: resolve(arg("--out") ?? "dist/host"), targets, keys: k ? { active: k[0] ?? "", recovery: k[1] ?? "" } : undefined })) console.log(f);
+}

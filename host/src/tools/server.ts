@@ -47,7 +47,8 @@ async function handle(m: any) {
   out({ jsonrpc: "2.0", id: m.id, error: { code: -32601, message: `no method ${String(m.method).slice(0, 64)}` } });
 }
 
-if (import.meta.main) {
+/** The server's loop on stdin (`bun host/src/tools/server.ts`, or the packaged `sagebrush-host tools-server`). */
+export async function runToolServer() {
   let buf = "";
   const dec = new TextDecoder();
   for await (const chunk of Bun.stdin.stream()) {
@@ -62,3 +63,5 @@ if (import.meta.main) {
     if (buf.length > 4 << 20) buf = ""; // (a line that never ends: dropped)
   }
 }
+
+if (import.meta.main) await runToolServer();

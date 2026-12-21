@@ -53,7 +53,7 @@ export function registerChatVerbs(t: VerbTable, chats: Chats, models?: { get(): 
       if (!text.trim()) throw new VerbError(ERR.BAD_PARAMS, "text: a message");
       return { conversation: convOf(o), id, text, steer: o.steer === true };
     },
-    handler: (p) => { known(p.conversation); return { state: chats.send(p.conversation, { id: p.id, text: p.text, steer: p.steer }) }; },
+    handler: (p) => { known(p.conversation); if (chats.paused) throw new VerbError(ERR.NOT_ALLOWED, chats.paused); return { state: chats.send(p.conversation, { id: p.id, text: p.text, steer: p.steer }) }; },
   });
   t.register({
     name: "chat.events",
