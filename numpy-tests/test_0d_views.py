@@ -108,7 +108,7 @@ for x in (np.arange(3.), np.arange(3, dtype=np.int8), np.array(['p', 'q', 'r']),
 row(lambda: [repr(np.arange(6).reshape(2, 3)[np.array(1), np.array(2)])])
 
 
-# (Codex review of 741a7361) a 0-d integer array index's element is NumPy's scalar of the dtype, with its arithmetic,
+# (review) a 0-d integer array index's element is NumPy's scalar of the dtype, with its arithmetic,
 # methods and bits; arithmetic on a 0-d view gives scalars; a 0-d view refuses what NumPy refuses, the array unchanged
 def int8_precision():
     x = np.array([127], dtype='int8')[np.array(0)]
@@ -219,7 +219,7 @@ row(nested_component_base)
 
 
 # A ufunc's 0-d result is a NumPy scalar, and a NumPy scalar's comparisons and arithmetic take a list or tuple as NumPy's
-# do: converted and broadcast, so the mask indexes elementwise (Codex round 2, finding 1)
+# do: converted and broadcast, so the mask indexes elementwise (review round 2, finding 1)
 def scalar_mask_list():
     a = np.array([10, 20])
     x = np.array(1) + 1
@@ -245,7 +245,7 @@ def scalar_arith_sequences():
 row(scalar_arith_sequences)
 
 
-# where= and out= of the scalar methods, as the 0-d array's (Codex round 2, findings 2-4)
+# where= and out= of the scalar methods, as the 0-d array's (review round 2, findings 2-4)
 def scalar_any_all_where():
     return (np.int64(3).any(where=False), np.int64(0).all(where=False), np.float64(0).any(where=True),
             np.array([[1, 0], [0, 0]]).any(axis=1, where=[False, True]), np.array(0).all(where=False))
