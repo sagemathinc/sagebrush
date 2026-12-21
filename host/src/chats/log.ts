@@ -4,17 +4,18 @@
 //   meta.json             what the conversation is: a versioned state file (state-file.ts, CHAT_META)
 //   live.jsonl            the events since the last closed chunk, one JSON object per line, appended
 //   chunks/<a>-<b>.jsonl  closed chunks of events a..b, never changed again (Cloud keeps them as they close)
-// An event is {seq, t, method, params}: "chat.message" (a message, the person's or an agent's), "chat.receipt" (what
-// became of a message: delivered into a running turn, queued for the next one, or dropped by an interrupt) or
-// "turn.event" (a turn's event, as the drivers emit them, with the agent that ran it). The line format's version is meta's `log`; a log newer than this host reads is refused.
-import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, truncateSync, writeFileSync } from "node:fs";
+// An event is {seq, t, method, params}: "chat.message" (a message, the person's or an agent's; one that starts a turn of
+// its own names it, turn_id), "chat.receipt" (what became of a message: delivered into a running turn, queued for the
+// next one, started with the next one, or dropped) or "turn.event" (a turn's event, as the drivers emit them, with the
+// agent that ran it). Messages and receipts are synced to disk as they're written (what a restart recovers from). The line format's version is meta's `log`; a log newer than this host reads is refused.
+import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, statSync, truncateSync, writeFileSync, writeSync } from "node:fs";
 import { join } from "node:path";
 import { readState, writeState, type StateFormat } from "../state-file.ts";
-import { AGENT_KINDS, type AgentKind } from "../agents/programs.ts";
+import { CHAT_AGENTS, type ChatAgent } from "../agents/programs.ts";
 
 export type LogEvent = { seq: number; t: number; method: string; params: Record<string, unknown> };
 export type ChatMeta = {
-  id: string; title: string; agent: AgentKind; created: number; updated: number;
+  id: string; title: string; agent: ChatAgent; created: number; updated: number;
   /** the line format of live.jsonl and chunks/ */
   log: number;
   /** Claude Code's session for it (a UUID), and whether Claude Code has started it */
@@ -40,7 +41,7 @@ export const MAX_ASK = 4000;
 const CHUNK_EVENTS = 500;
 
 const isMeta = (m: any): m is ChatMeta => !!m && typeof m === "object"
-  && CHAT_ID_RE.test(m.id) && typeof m.title === "string" && m.title.length <= 200 && AGENT_KINDS.includes(m.agent)
+  && CHAT_ID_RE.test(m.id) && typeof m.title === "string" && m.title.length <= 200 && CHAT_AGENTS.includes(m.agent)
   && Number.isSafeInteger(m.created) && Number.isSafeInteger(m.updated) && Number.isSafeInteger(m.log) && m.log >= 1
   && typeof m.session === "string" && SESSION_RE.test(m.session) && typeof m.started === "boolean"
   && (m.thread === undefined || (typeof m.thread === "string" && THREAD_RE.test(m.thread)))
@@ -127,13 +128,23 @@ export class ConversationLog {
   /** Write the meta (or `next`, which becomes the meta only once it's on disk). */
   saveMeta(next: ChatMeta = this.meta) { writeState(join(this.dir, "meta.json"), CHAT_META, next); this.meta = next; }
 
-  /** A new event: numbered, and on disk before anyone hears of it. */
-  append(method: string, params: Record<string, unknown>): LogEvent {
+  /** A new event: numbered, and on disk before anyone hears of it; with `sync` (messages and receipts, what a restart
+   *  recovers from), synced to the disk too before this returns. */
+  append(method: string, params: Record<string, unknown>, sync = false): LogEvent {
     const e: LogEvent = { seq: this.last + 1, t: Date.now(), method, params: { ...params, conversation: this.meta.id } };
     const lf = join(this.dir, "live.jsonl");
-    let size = 0;
-    try { size = statSync(lf).size; } catch {}
-    try { appendFileSync(lf, JSON.stringify(e) + "\n", { mode: 0o600 }); }
+    let size = 0, isNew = false;
+    try { size = statSync(lf).size; } catch { isNew = true; }
+    try {
+      const fd = openSync(lf, "a", 0o600);
+      try {
+        const buf = Buffer.from(JSON.stringify(e) + "\n");
+        for (let at = 0; at < buf.length;) at += writeSync(fd, buf, at, buf.length - at);
+        if (sync) fsyncSync(fd);
+      } finally { closeSync(fd); }
+      // (a new live.jsonl: its folder's entry too, so the file itself survives a power cut)
+      if (sync && isNew) { try { const d = openSync(this.dir, "r"); try { fsyncSync(d); } finally { closeSync(d); } } catch {} }
+    }
     catch (err) {
       // (an append that failed part way leaves no part of its line behind, or the next event would run into it)
       try { if (existsSync(lf) && statSync(lf).size > size) truncateSync(lf, size); } catch {}

@@ -1,6 +1,6 @@
 // Helpers for the relay and transport suites: a WebSocket as a queue of messages, and a raw host registration.
 import { ed25519 } from "@noble/curves/ed25519.js";
-import { acceptText, b64u, registerText, signer } from "../src/relay/wire.ts";
+import { acceptText, b64u, idOf, registerText, signer } from "../src/relay/wire.ts";
 
 /** A WebSocket whose messages queue up: next() takes one (or null after `ms`), closed resolves to {code, reason}. */
 export function sock(url, protocols, closeMs = 10_000) {
@@ -34,11 +34,12 @@ export function sock(url, protocols, closeMs = 10_000) {
 export const newSigner = () => signer(ed25519.utils.randomSecretKey());
 
 /** A host's control socket registered at `relay` (signed for `origin`, by default the relay's own). Its token: a
- *  default one unless `token` is given; given as undefined, the register has no token field at all. */
+ *  default one unless `token` is given; given as undefined, the register has no token field at all. `want`: the id
+ *  named in the URL (?host=), true for the key's own id, a string for another; none by default. */
 export async function registerRaw(relayUrl, s, opts = {}) {
-  const { origin, mangle } = opts;
+  const { origin, mangle, want } = opts;
   const token = "token" in opts ? opts.token : "t".repeat(32);
-  const c = sock(`${relayUrl}/v1/host`);
+  const c = sock(`${relayUrl}/v1/host${want ? `?host=${want === true ? idOf(s.pub) : want}` : ""}`);
   const ch = await c.json();
   let msg = { t: "register", pub: b64u(s.pub), sig: s.sign(registerText(origin ?? ch?.origin, ch?.nonce)), ...(token === undefined ? {} : { token }) };
   if (mangle) msg = mangle(msg, ch);
@@ -57,8 +58,8 @@ export function connectRaw(relayUrl, id, ...rest) {
 }
 
 /** Take a pipe the relay opened on a control socket, as the host would. */
-export async function acceptRaw(relayUrl, s, id, pipe, origin) {
-  const a = sock(`${relayUrl}/v1/accept?pipe=${pipe}`);
+export async function acceptRaw(relayUrl, s, id, pipe, origin, want) {
+  const a = sock(`${relayUrl}/v1/accept?pipe=${pipe}${want ? `&host=${want}` : ""}`);
   await a.opened;
   a.send(JSON.stringify({ t: "accept", id, sig: s.sign(acceptText(origin, pipe)) }));
   return a;

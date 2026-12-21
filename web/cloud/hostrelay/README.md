@@ -1,0 +1,90 @@
+# The hosted relay for Sagebrush hosts
+
+The relay that `sagebrush host` dials by default, on Cloudflare, close to the person: the same protocol as the
+self-hosted relay program (`host/src/relay/`, `bun host/src/relay/main.ts`), which any site can run itself.
+
+- `relay.ts`: the `HostRelay` Durable Object. One per host id: the host's control socket and the pipes to it.
+  WebSocket hibernation: every socket's state is in its attachment, a pipe's messages held before the host accepts are
+  in the object's storage, and every deadline is an alarm. So an idle host costs nothing between pipes, and an
+  eviction loses nothing.
+- `server.ts`: the routes, on the site's own origin. The relay URL a host uses is the site's origin plus `/relay`,
+  for example `wss://dev.sagebrush.space/relay`, so a browser on the site needs no other origin in its CSP:
+  - `/relay/v1/{host,accept,connect}`: the sockets. The site doesn't route a bare `/v1/*`, so the relay's address is
+    always its **base URL**, origin and path (`host/src/relay/address.ts`): the host's pairing link names it whole
+    (`relay=wss://dev.sagebrush.space/relay`), and the host and the page both join `/v1/...` onto it.
+    `test-hostrelay-site.mjs` pairs through the site Worker's own routing with exactly the link's relay field;
+  - `/api/relay/v1/tokens`: a person's relay tokens, made signed in on the site, and revoked there.
+- `tokens.ts`: token lookups, and who may use the relay.
+- Migration `0023_relay_tokens.sql`: tokens (stored as SHA-256 only) and metering per account and day.
+
+**Admission:**
+- **A host:** a relay token.
+- **A browser on the site:** its session (same origin, signed in).
+- **A terminal or app client:** a relay token.
+- **A pipe** only to a host registered by the client's own account; any other gets 4403, and the host isn't told.
+- **Allowed accounts:** `HOST_RELAY_ACCOUNTS`, either `*` or a comma-separated list.
+- **Revoking a token** (or removing its account from the list) ends the host registration it admitted, and every open
+  pipe to that host: at once for the registration that used the token last, and at the next pipe asked for, for any
+  other.  A revoke also ends every pipe admitted under the token, whether or not the registration that admitted it is
+  still connected or was replaced since.
+
+**Limits:**
+- **The self-hosted relay's** (`host/src/defaults.ts`), per host.
+- **Sockets counted by kind,** only while not closed:
+  - a client's socket not yet admitted has its own small cap (`connectsPending`, then 429);
+  - a host's control socket is never refused: past `hostsPending`, the oldest unregistered one is closed instead;
+  - an accept socket opens only for a pipe the object is waiting on.
+
+  So unauthenticated sockets can't keep a host off the relay.
+- **Held messages:** a pipe may hold `heldFrames` messages as well as `heldBytes` before its host accepts, and they're
+  always deleted with the pipe.
+- **Per IP:** rate limits on socket opens and on registrations.
+
+**Not bounded: a reader that stopped reading.** A Worker's WebSocket has no `bufferedAmount`, so the relay can't see
+how much waits to be sent to a socket whose peer stopped reading: what's sent to it isn't bounded by the relay (the
+peer is admitted, so it's the host's own account). Durable Objects may share an isolate and its memory, so that isn't
+only that host's object's concern. A per-pipe cap needs acknowledgements in the
+protocol, and the relay forwards opaque Noise messages, so it has none. Measuring this on Cloudflare, and a flow-control
+message in the channel if needed, are open items.
+
+## Known gap: the page sends no relay token
+
+The Agents page never sends a relay token: `hostLinkAuth.token` in `web/agents/page/hosts.ts` is declared, and the
+client sends `{"t":"connect","token"}` when it's set, but nothing sets it. So a browser is admitted only by its session,
+which `server.ts` accepts only when the socket's `Origin` is the relay's own origin. That's enough for a page on the
+same site as the relay (`dev.sagebrush.space`, its page and its relay). A page on another origin can't use a hosted
+relay: a self-hosted Sagebrush site, or a page served locally, gets 4403 ("not admitted: sign in") even with the relay's
+origin in its `SAGEBRUSH_RELAY_ORIGINS`. Closing it needs the page to get a client token for the relay's account (made
+on the relay's site, `POST /api/relay/v1/tokens`) and keep it, which is a sign-in design of its own.
+
+TODO (issue to be filed: "Agents page: a relay token for a hosted relay on another origin"): not implemented here.
+
+## Deploying to DEV (by the coordinator, in a turn with the Cloudflare connector)
+
+Nothing here is bound until these are added. Until then every route answers 404.
+
+1. **Apply the D1 migration** `0023_relay_tokens.sql` to `sagebrush-share-dev`, the same way as the others
+   (`web/cloud/deploy/d1-migrate.mjs`).
+2. **In `web/cloud/site/cloudflare.config.ts`, for the dev Worker `sagebrush-site-dev`:**
+   - `HOST_RELAY`: `bindings.durableObject({ worker: "sagebrush-site-dev", exportName: "HostRelay" })`, plus the
+     export `HostRelay: exports.durableObject({ storage: "sqlite" })`. This is a new class, so a new migration tag in
+     the generated config.
+   - `HOST_RELAY_ACCOUNTS`: a text binding, for example the team's account ids.
+   - `HOST_RELAY_PREAUTH`: a rate-limit binding (a new namespace id), about 120 a minute per IP.
+   - `HOST_RELAY_REG`: a rate-limit binding (a new namespace id), about 30 a minute per IP.
+   - Update `dev-output.expected.json` and the deploy fixtures to match.
+3. **No new secrets.** The relay uses the site's existing ones (`SESSION_KEY` for sessions).
+4. **Routes:** none new. `/relay/*` and `/api/relay/v1/*` are the site Worker's own paths on `dev.sagebrush.space`.
+5. **The Agents page:** nothing to set. The page allows the relay on its own origin on the hosts named by the build's
+   `SAGEBRUSH_RELAY_SELF_HOSTS` (`web/csp-policy.mts`), which is `dev.sagebrush.space` unless set. It's a list of hosts,
+   checked against the page's location when it runs, because one build serves DEV and is then promoted to production
+   unchanged: production's page doesn't use `wss://sagebrush.space/relay` until its host is added there. The CSP needs
+   nothing either: the page's own origin as `wss:` is `'self'` in `connect-src`. (`SAGEBRUSH_RELAY_ORIGINS` is for
+   relays on other origins, which a build names exactly; their links then need a relay token, below.)
+6. **Smoke test:**
+   - make a token on the site (`POST /api/relay/v1/tokens`);
+   - start a host with the relay URL `wss://dev.sagebrush.space/relay` and the token in `SB_RELAY_TOKEN`;
+   - pair from the page;
+   - check a call, and the `relay_usage` row.
+   - Confirm on real Cloudflare what Miniflare couldn't: that a socket which never sends anything is closed at its
+     register deadline, not later.
