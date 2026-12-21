@@ -6,7 +6,7 @@ from .strings import CHAR_BYTES, _as_chars
 from .values import NULL, RList, RVector, chr_, has_class
 
 
-def warning(sess, call, args):
+def warning(sess, call, args, *, parent=None):
     show_call, parts = True, []
     for name, v in args:
         if name in ("call.", "immediate.", "noBreaks."):
@@ -30,7 +30,7 @@ def warning(sess, call, args):
         text = ["NA" if s is None else s for v in parts for s in _as_chars(v, "warning()")]
         with mem.reserve(1, "character", extra_bytes=CHAR_BYTES * sum(len(s) for s in text)):
             message = "".join(text)
-            sess.warn(message, caller=show_call)
+            sess.warn(message, parent if show_call else None, caller=show_call)
             sess.visible = False
             return chr_([message])
 
@@ -81,9 +81,15 @@ def print_warnings(sess, value):
     # batch, omits trailing padding and wraps after column 81 (R 4.5.3).
     if not value.data:
         return
+    names = value.attrs.get("names")
+    if names is None and any(c is not NULL for c in value.data):
+        raise NotSupported("printing warnings with calls and no names")
     single = len(value.data) == 1
     sess.write_out("Warning message:\n" if single else "Warning messages:\n")
-    for i, (c, message) in enumerate(zip(value.data, value.attrs["names"].data), 1):
+    for i, c in enumerate(value.data, 1):
+        message = names.data[i - 1] if names is not None else ""
+        if message is None:
+            message = "NA"
         prefix = "" if single else "%d: " % i
         if c is not NULL:
             lines = fmt.deparse_lines(c, scipen=sess.options["scipen"])

@@ -329,11 +329,11 @@ class Session:
             call = warning_call(self)
         if caller is not False and call is None:
             call = self._context_call(explicit=caller)
-        # (R 4.5.3 keeps a warning's first 1000 bytes, then " [... truncated]"; a character cut there leaves its
-        # bytes' places to as many characters of that suffix: 999 bytes of "é" end "é  [... truncated]")
+        # R 4.5.3 drops a split character in warning(). Builtin diagnostics
+        # (e.g. sprintf) fill its remaining bytes with the start of the suffix.
         if len(message) > 250 and len(message.encode("utf-8")) > 1000:
             kept = message.encode("utf-8")[:1000].decode("utf-8", "ignore")
-            cut = 1000 - len(kept.encode("utf-8"))
+            cut = 1000 - len(kept.encode("utf-8")) if caller is None else 0
             message = kept + " [... truncated]"[:cut] + " [... truncated]"
         self.warnings.append((call, message))
 
@@ -1021,6 +1021,9 @@ class Session:
                 frames.append(getattr((getattr(frame.call, "shown", None) or frame.call).fn, "name", "<Anonymous>"))
             elif k[0] == "callback" and k[1].frame_call is not None:
                 names = k[1].frame_names
+                if names == () and getattr(k[1].frame_call.fn, "name", None) == "withCallingHandlers":
+                    # suppressWarnings hides the handler and everything below it on the Calls line.
+                    break
                 if names is None:
                     names = (getattr(k[1].frame_call.fn, "name", "<Anonymous>"),)
                 frames.extend(_aliased(k[1].frame_call, names))
@@ -1084,10 +1087,9 @@ class Session:
         """The call stop() names: as R's sys.call(-1), the innermost function running, a promise's forcing included,
         so g <- function(x) x; g(stop("boom")) is "Error in g(stop(\"boom\"))", not the frame the promise is
         evaluated in (R 4.5.3, #16776)."""
-        c = self._callback_call()
-        if c is not None:
-            return c
         c = self._context_call()
+        if c is None:
+            c = self._callback_call()
         if c is not None:
             return c
         return self.frame.call if self.frame is not None else None
@@ -1117,7 +1119,17 @@ class Session:
                     # (an argument of a builtin that is a closure in R runs in that closure's context: R 4.5.3,
                     # f <- function() mean(as.integer("a")) warns in mean(as.integer("a")), sum(...) in f(); through
                     # another name, the call as written, g(as.integer("a")))
+                    if k[1].fn.name == "warning":
+                        _, _, _, _, i, plan, order = k
+                        if plan[order[i - 1]] is None and plan.count(None) > 1:
+                            from .messages import TEXT_CALL
+                            return TEXT_CALL
                     return getattr(k[1], "written", k[1])
+                # Both explicit and coercion warnings name the handler. A
+                # stop() still names the enclosing call of try itself.
+                if explicit is not False and k[0] in ("catching", "catch_error"):
+                    from .tries import HANDLER_CALL
+                    return HANDLER_CALL
                 if k[0] == "callback":
                     # (a closure-in-R builtin's frame call; another builtin running callbacks, lapply() or do.call()
                     # calling as.integer, R names by its own call, which Rill doesn't keep (#11572): no call)
@@ -1365,7 +1377,12 @@ class Session:
         args = self._expand_dots(e.args, builtin=True)
         if args != e.args:
             # (still named as its caller wrote it: l <- lapply; f <- function(...) l(...) is "Calls: f -> l -> FUN")
-            e = _AliasCall(name, args, e.alias, e.shown) if isinstance(e, _AliasCall) else Lang(e.fn, args)
+            if isinstance(e, _AliasCall):
+                e = _AliasCall(name, args, e.alias, e.shown)
+            elif name == "warning":
+                e = _AliasCall(name, args, name, written)
+            else:
+                e = Lang(e.fn, args)
         f = self.function(name, e)
         if name == "$":
             if len(args) != 2:
@@ -1471,7 +1488,7 @@ class Session:
                     uncalled = True
         if self._eval_level > 1:
             raise _LoopJump(call, scope, (closure, sequence, opaque, uncalled))
-        error_call = closure or (call if sequence and not uncalled else None)
+        error_call = closure or (call if sequence and not uncalled else self._callback_call())
         raise RError("no loop for break/next, jumping to top level", error_call)
 
     def _r_closure(self, fn):
@@ -1789,6 +1806,10 @@ def _argument_order(name, sig, plan, count):
             order = [j for j in order if plan[j] is not None]
         if name in FORMAL_ORDER:
             fs = sig.formals
+            # warning checks a lone argument for a condition before forcing its
+            # flags. With several arguments it forces the flags before the dots.
+            if name == "warning" and plan.count(None) > 1:
+                fs = (*fs[1:], "...")
             order.sort(key=lambda j: fs.index(plan[j] or "..."))
         if name == "list2env":
             # (R 4.5.3's list2env forces envir first, then hash, parent and size only for new.env() when envir is

@@ -77,12 +77,15 @@ def _warning_lines(sess):
     from . import fmt
     warnings, scipen = sess.warnings, sess.options["scipen"]
     # R's default nwarnings is 50. Quiet statements leave the last reported batch intact.
-    sess.last_warnings = warnings[:50]
+    # A synthetic call (e.g. do.call with a vector) may have no complete
+    # deparse. Keep the warning but omit that call from both reports.
+    sess.last_warnings = [(fmt.warning_call(c), m) for c, m in warnings[:50]]
     n = len(warnings)
     if n >= 50:
         return "There were 50 or more warnings (use warnings() to see the first 50)\n"
     if n > 10:
         return "There were %d warnings (use warnings() to see them)\n" % n
+    warnings = sess.last_warnings
     if n == 1:
         call, message = warnings[0]
         if call is None:

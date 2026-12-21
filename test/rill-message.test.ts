@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 
 // message() (lib/_rill/messages.py): its arguments as as.character() makes them, every element joined with
-// nothing between, written to stderr with a final newline unless appendLF = FALSE; the arguments evaluated and made
-// text in order, appendLF after them; arrays and tables as their elements; an invisible NULL. Expected
+// nothing between, written to stderr with a final newline unless appendLF = FALSE; all the arguments evaluated before
+// conversion, appendLF after them; arrays and tables as their elements; an invisible NULL. Expected
 // outputs: the oracle's (R 4.5.3, LC_ALL=C.UTF-8), stdout and stderr each. Before this, the program failed at its
 // first line: message was not implemented.
 
@@ -34,4 +34,20 @@ test("message, as R", { timeout: 300000 }, () => {
     assert.equal(status, 1, p);
     assert.ok(err.includes("doesn't support " + what), p + " " + err);
   });
+});
+
+const ORDER: [string, string, string, number][] = [
+  ["message(1e6,{options(scipen=20);\"!\"})\n",
+   "", "1000000!\n", 0],
+  ["message(1e6,{options(scipen=20);\"!\"},appendLF={options(scipen=0);TRUE})\n",
+   "", "1000000!\n", 0],
+  ["message(\"a\",warning(\"x\")); warnings()[[1]]\n",
+   "lapply(list(...), as.character)\n", "ax\nWarning message:\nIn lapply(list(...), as.character) : x\n", 0],
+  ["message(\"x\",stop(\"bad\"))\n",
+   "", "Error in lapply(list(...), as.character) : bad\nCalls: message -> .makeMessage -> lapply\n", 1],
+];
+
+test("message argument order, as R 4.5.3", { timeout: 300000 }, () => {
+  const got = run(ORDER.map(([p]) => p));
+  ORDER.forEach(([p, out, err, status], i) => assert.deepEqual(got[i], [out, err, status], p));
 });
