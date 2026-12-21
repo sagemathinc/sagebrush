@@ -325,17 +325,6 @@
   },
   {
     "suite": "node",
-    "name": "every Magma index example prints what it shows, in a fresh session",
-    "file": "dist/test/magma-examples.test.js",
-    "issue": 14398,
-    "since": "2026-12-21",
-    "expires": "2026-12-28",
-    "evidence": [
-      48261164741
-    ]
-  },
-  {
-    "suite": "node",
     "name": "the nmod ops' largest requests stay within their peaks in wasm, after a large reply and a filled cache",
     "file": "dist/test/nmod-fp-wasm.test.js",
     "issue": 14393,
