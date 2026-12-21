@@ -16,7 +16,7 @@ import { capsOf, CREDIT_LIMIT, DEFAULT_CAPS, FREE_LIMITED, keyInfoOf, NO_CREDITS
 import { errText, type Msg, type Step } from "./harness";
 import { piOpenAI, runAgentPi, trimSession, WEB_TURN_MAX, type PiSpec, type WebUse } from "./pi-harness";
 import type { AgentMessage } from "@earendil-works/pi-agent-core";
-import { isBatch, isFree, labelOf, normalizeSaved, unbatch, whereOf, type OMThread, type OpenModel, type Provider } from "./label";
+import { isBatch, labelOf, normalizeSaved, whereOf, type OMThread, type OpenModel } from "./label";
 export { isBatch, isFree, labelOf, normalizeSaved, unbatch, whereOf, type OMThread, type OpenModel, type OMSession, type Provider } from "./label";
 import type { Draft, Thread, Turn, UserEntry } from "../../workspace/agent-chat/events";
 import type { LocalTurn } from "../../workspace/agent-chat/session";
