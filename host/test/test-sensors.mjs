@@ -496,4 +496,30 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   ok(where.startsWith(join(tmpdir(), "sb-sensor-")) && !where.startsWith(k.dir) && !where.startsWith(work), "the run file itself is in the run's own temp folder (its parents the temp folder's, not the host's or the agents')", where);
   k.ss.stop(); k.ws.stop();
 }
+{
+  // (review round 2: a run whose taking can't be saved doesn't start (still owed, run once later); a new version
+  //  approved while the old one's run waited under the pause runs at its own first time)
+  const { ws, ss, dir } = harness("round2");
+  const fillers = () => { for (let i = 0; i < 4; i++) { const f = approved(ss, "c1", { kind: "script", title: `x${i}${Math.random()}`, language: "sh", script: "sleep 1", schedule: { kind: "interval", minutes: 60 } }); ss.runNow(f.id); } };
+  if (process.getuid?.() !== 0) {
+    const m = join(work, "dequeue.out");
+    const q = approved(ss, "c1", { kind: "script", title: "dq", language: "sh", script: `echo ran >> "${m}"`, schedule: { kind: "interval", minutes: 1 } });
+    fillers(); t += 60_000; ss.tick();
+    chmodSync(dir, 0o500);
+    await sleep(1_600);
+    chmodSync(dir, 0o700);
+    ok(lines(m).length === 0 && q.due === true, "a waiting run whose taking can't be saved: it doesn't start, and is still owed", { ran: lines(m), due: q.due });
+    ss.tick(); await ss.idle();
+    ok(lines(m).length === 1, "…and runs once when it can be saved", lines(m));
+  }
+  const m2 = join(work, "replaced-paused.out");
+  const old = approved(ss, "c1", { kind: "script", title: "old", language: "sh", script: `echo old >> "${m2}"`, schedule: { kind: "interval", minutes: 1 } });
+  fillers(); t += 60_000; ss.tick(); ws.setPaused(true);
+  const v = ss.propose("c1", { kind: "script", title: "new", language: "sh", script: `echo new >> "${m2}"`, schedule: { kind: "daily", times: ["18:00"], timezone: "UTC" } }, old.id);
+  ss.approve(old.id, v.sensor.proposal.sha);
+  await sleep(1_300);
+  t = old.next + 1_000; ws.setPaused(false); ss.tick(); await ss.idle();
+  ok(lines(m2).join() === "new", "a new version approved while the old one's run waited under the pause: at its first time, the new one runs once", { ran: lines(m2), next: new Date(old.next).toISOString(), t: new Date(t).toISOString(), state: old.state, due: old.due, runs: old.runs });
+  ss.stop(); ws.stop();
+}
 done();

@@ -262,9 +262,12 @@ export function openSensors(o: SensorsOptions) {
   async function runOne(s: Sensor, by: "person" | undefined, sha: string) {
     // (a run owed under an approval since replaced, or of a sensor no longer active, is dropped: a new version runs
     //  on its own schedule)
-    if (s.approved?.sha !== sha || s.state === "ended" || (!by && s.state !== "active")) { s.due = false; saveSoon(); return; }
+    //  (a run owed under the new version is the new version's: left owed)
+    if (s.approved?.sha !== sha) return;
+    if (s.state === "ended" || (!by && s.state !== "active")) { s.due = false; saveSoon(); return; }
     // (taken: no longer owed, on disk before it starts, so a host stopped mid-run doesn't run it again)
-    if (!by && s.due) { s.due = false; flush(); }
+    // (if that can't be saved, it doesn't start: still owed, it's tried again next tick, never run twice)
+    if (!by && s.due) { s.due = false; if (!flush()) { s.due = true; return; } }
     const v = approvedSpec(s);
     const t0 = now();
     if (!v.ok) {
@@ -353,7 +356,10 @@ export function openSensors(o: SensorsOptions) {
   }
   // (at most 4 at once; the rest wait their turn, none refused; a sensor already running isn't queued twice)
   function enqueue(s: Sensor, by?: "person") {
-    if (!s.approved || running.has(s.id) || queue.some((q) => q.s.id === s.id)) return;
+    if (!s.approved || running.has(s.id)) return;
+    // (one waiting run per sensor; one waiting under an approval since replaced gives way to this one)
+    const i = queue.findIndex((q) => q.s.id === s.id);
+    if (i >= 0) { if (queue[i].sha === s.approved.sha) return; queue.splice(i, 1); }
     queue.push({ s, by, sha: s.approved.sha });
     pump();
   }
@@ -361,6 +367,8 @@ export function openSensors(o: SensorsOptions) {
   function pump() {
     while (active < LIMITS.concurrent && queue.length && !stopped && !o.watches.isPaused()) {
       const { s, by, sha } = queue.shift()!;
+      // (a run waiting under an approval since replaced is dropped here, before it takes a slot)
+      if (s.approved?.sha !== sha) continue;
       active++; running.add(s.id);
       void runOne(s, by, sha).catch((e) => log(`[sensors] ${s.id}: ${(e as Error).message}`)).finally(() => { active--; running.delete(s.id); pump(); });
     }
