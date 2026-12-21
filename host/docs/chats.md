@@ -28,8 +28,10 @@ conversations open as usual.
 
 **Events:**
 - `chat.message`: a message, the person's or an agent's.
-- `chat.receipt`: what became of a message sent while a turn ran, delivered into it or queued for the next turn.
-- `turn.event`: a turn's event, as the drivers emit it, with its `turn_id`.
+- `chat.receipt`: what became of a message sent while a turn ran: delivered into it, queued for the next turn, or
+  dropped (an interrupt drops what was queued, each message with its own receipt).
+- `turn.event`: a turn's event, as the drivers emit it, with its `turn_id` and the `agent` that ran it (`claude` or
+  `codex`), so a turn read back after the conversation switched agents keeps its own.
 
 Every event carries its conversation's id.
 

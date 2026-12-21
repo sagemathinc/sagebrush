@@ -75,11 +75,21 @@ ok(C.interrupt(m.id) === true, "interrupt: the running turn ends");
 await sleep(1500);
 ok(finishedTurns(L).at(-1).params.event.outcome === "interrupted" && !L.after(0).some((e) => e.params.event?.text === "stub reply to: never runs") && !C.isRunning(m.id), "…and what was queued is dropped");
 ok(C.interrupt(m.id) === false, "interrupting with nothing running: false");
+ok(L.after(0).some((e) => e.method === "chat.receipt" && e.params.id === "m6" && e.params.state === "dropped") && !L.after(0).some((e) => e.method === "chat.receipt" && e.params.state === "dropped" && e.params.id !== "m6"), "…each dropped message with its own 'dropped' receipt (and no other)");
+// (a message queued after the interrupt, while the turn is still ending: not dropped, it runs)
+C.send(m.id, { id: "m6b", text: "slow once more" });
+await sleep(300);
+C.send(m.id, { id: "m6c", text: "dropped too" });
+C.interrupt(m.id);
+const late = C.send(m.id, { id: "m6d", text: "after the interrupt" });
+ok(await until(() => L.after(0).some((e) => e.params.event?.text === "stub reply to: after the interrupt") && finishedTurns(L).length === 6 && !C.isRunning(m.id)), "a message sent just after an interrupt runs", late);
+ok(L.after(0).some((e) => e.params.id === "m6c" && e.params.state === "dropped") && !L.after(0).some((e) => e.params.id === "m6d" && e.params.state === "dropped"), "…and only what was queued before the interrupt is reported dropped");
+ok(L.after(0).filter((e) => e.method === "turn.event").every((e) => e.params.agent === "claude"), "every turn event names the agent that ran it");
 
 // (choices at the next turn; the session resumed)
 C.set(m.id, { model: "opus", title: "renamed" });
 C.send(m.id, { id: "m7", text: "with opus" });
-ok(await until(() => finishedTurns(L).length === 5));
+ok(await until(() => finishedTurns(L).length === 7), "(the turn with the new model ran)");
 const last = argvs().at(-1);
 ok(last.includes("--resume") && last[last.indexOf("--resume") + 1] === m.session && last[last.indexOf("--model") + 1] === "opus" && C.get(m.id).meta.title === "renamed", "a model chosen: the next turn runs it, resuming the same session; the title changed", last);
 let e = null; try { C.set(m.id, { model: "bad model!" }); } catch (x) { e = x; }
