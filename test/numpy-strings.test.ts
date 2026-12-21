@@ -127,3 +127,51 @@ test("Unicode operations respect ufunc overrides, output width and masked truth 
     "['!a', '!'] [True, False]",
   ]);
 });
+
+// NumPy 2.5.1. A dtype change keeps the source axis order, and only the
+// sort path of isin and non-object concatenation promote numbers to text.
+test("Unicode promotion across ordered casts, membership and protocol inputs", () => {
+  const got = run([
+    "import numpy as np",
+    "a = np.arange(12).reshape(2, 2, 3).transpose(1, 2, 0)[:, ::-1]",
+    "for x, dtype in ((a, 'U3'), (a.astype(object), float)):",
+    "    b = np.asarray(x, dtype=dtype, order='A', copy=True)",
+    "    print(b.strides, b.flags.owndata, b[0, :, 0].tolist())",
+    "print(np.asarray(a, order='A', copy=True).strides)",
+    "for n in (9, 10):",
+    "    print(np.isin(['1'], np.arange(n), kind='sort', invert=True).tolist())",
+    "calls = []",
+    "class Row(list):",
+    "    def __array__(self, dtype=None, copy=None):",
+    "        calls.append(1)",
+    "        return np.array([42], dtype=dtype)",
+    "for tail in (([b'y'],), ([b'y'], [None])):",
+    "    print(np.concatenate((Row(), ['x']) + tail).tolist(), len(calls))",
+  ].join("\n"));
+  assert.deepEqual(got, [
+    "(36, 12, 72) True ['2', '1', '0']",
+    "(24, 8, 48) True [2.0, 1.0, 0.0]",
+    "(48, 16, 8)",
+    "[True]",
+    "[False]",
+    "['42', 'x', 'y'] 1",
+    "[42, 'x', b'y', None] 2",
+  ]);
+});
+
+// NumPy 2.5.1 returns [b'42', b'a'] with dtype S21. Until byte strings
+// are supported, refuse that result instead of silently returning objects.
+test("concatenation distinguishes byte-string output from explicit object output", () => {
+  const got = run([
+    "import numpy as np",
+    "try:",
+    "    print(np.concatenate(([42], [b'a'])).tolist())",
+    "except NotImplementedError as e:",
+    "    print(type(e).__name__, e)",
+    "print(np.concatenate(([42], [b'a']), dtype=object).tolist())",
+  ].join("\n"));
+  assert.deepEqual(got, [
+    "NotImplementedError dtype 'S': bytes arrays are not supported by sagebrush's numpy yet",
+    "[42, b'a']",
+  ]);
+});
