@@ -173,6 +173,7 @@ try {
   await press(`[...document.querySelectorAll('.pane-bar button')].find((b) => /Keep mine/.test(b.textContent))`);
   await until(`window.__testLoc.files.get("/notes.md").t.endsWith("plus mine again")`, 5000);
   ok("LF-rw-keep-mine", await ev(`document.querySelector('.pane-bar').hidden`), "Keep mine: written over theirs, the bar gone");
+  ok("LF-no-guard-when-saved", !(await ev(`(() => { const e = new Event("beforeunload", { cancelable: true }); dispatchEvent(e); return e.defaultPrevented; })()`)), "everything written: leaving the page isn't held (the leave guard is there only while text is unwritten)");
   // (again, now Reload theirs: the person's unsaved text dropped by their choice, the file's shown)
   await ev(`document.querySelector('#artifacts textarea.lf-edit').focus()`);
   await send("Input.insertText", { text: " dropped" });
