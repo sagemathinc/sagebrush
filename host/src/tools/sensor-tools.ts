@@ -49,13 +49,13 @@ export function registerSensorTools(t: ToolTable, ss: Sensors) {
   });
   t.register({
     name: "sensor_log",
-    description: "One of this conversation's sensors' last runs: when, how long, the exit, whether it woke you, and the error if it failed (its stderr's end quoted).",
+    description: "One of this conversation's sensors' last runs (all it keeps, up to 50): when, how long, the exit, whether it woke you, and the error if it failed (its stderr's end quoted).",
     inputSchema: { type: "object", properties: { id: { type: "string" } }, required: ["id"], additionalProperties: false },
     handler: (chat, a) => {
       const runs = ss.log(chat, String(a.id));
       if (!runs) return `No sensor ${String(a.id).slice(0, 20)} of this conversation.`;
       if (!runs.length) return "It hasn't run yet.";
-      return runs.slice(-20).map((r) => `- ${new Date(r.at).toISOString().slice(0, 19)}Z ${r.by === "person" ? "(run by the person) " : ""}${r.ms} ms, exit ${r.exit ?? "none"}${r.timedOut ? " (timed out)" : ""}: ${r.error ? `failed: ${quote(r.error, 200)}${r.stderr ? `; stderr (quoted): ${quote(r.stderr.slice(-400), 400)}` : ""}` : r.woke ? `woke: ${quote(r.summary ?? "", 200)}` : "nothing to say"}`).join("\n");
+      return runs.map((r) => `- ${new Date(r.at).toISOString().slice(0, 19)}Z ${r.by === "person" ? "(run by the person) " : ""}${r.ms} ms, exit ${r.exit ?? "none"}${r.timedOut ? " (timed out)" : ""}: ${r.error ? `failed: ${quote(r.error, 200)}${r.stderr ? `; stderr (quoted): ${quote(r.stderr.slice(-400), 400)}` : ""}` : r.woke ? `woke: ${quote(r.summary ?? "", 200)}` : "nothing to say"}`).join("\n");
     },
     uses: [],
   });

@@ -78,6 +78,12 @@ export type Sensor = {
   approved?: { sha: string; at: number; title: string; kind: Spec["kind"]; schedule: Schedule };
   state: "pending" | "active" | "paused" | "ended";
   why?: string;
+  /** when it ended (an ended sensor is kept a week from then) */
+  endedAt?: number;
+  /** what it is, for the person's view once no proposal or approval says (a proposal turned down) */
+  label?: { kind: Spec["kind"]; title: string };
+  /** a run is owed (its time came; saved before it waits for a slot, so a restart still runs it, once) */
+  due?: boolean;
   next: number | null; fails: number; runs: Run[]; fired: number[];
 };
 /** proposed: per conversation, when it proposed in the last day (the daily cap holds across restarts) */
@@ -167,21 +173,28 @@ export function openSensors(o: SensorsOptions) {
   let st: State = readState(path, SENSORS_STATE);
   // (ended sensors kept a week for the person's view, at most keepEnded of them: the file never grows without end)
   const keep = (s: State): State => {
-    const ended = s.sensors.filter((x) => x.state === "ended" && now() - (x.runs.at(-1)?.at ?? x.created) < 7 * 86_400_000).slice(-LIMITS.keepEnded);
+    const ended = s.sensors.filter((x) => x.state === "ended" && now() - (x.endedAt ?? x.runs.at(-1)?.at ?? x.created) < 7 * 86_400_000).slice(-LIMITS.keepEnded);
     const proposed = Object.fromEntries(Object.entries(s.proposed).map(([c, l]) => [c, l.filter((t) => now() - t < 86_400_000)] as const).filter(([, l]) => l.length));
     return { sensors: s.sensors.filter((x) => x.state !== "ended" || ended.includes(x)), proposed };
   };
   const changed = () => { try { o.changed?.(); } catch {} };
   // (the person's and the agents' changes: made on a copy, written, then to the live objects (a run under way holds
   //  them); what runs did is saved shortly after, a failure logged)
-  const apply = (mutate: (s: State) => void) => { const copy: State = structuredClone(st); mutate(copy); writeState(path, SENSORS_STATE, keep(copy)); mutate(st); st = keep(st); };
-  let saveTimer: ReturnType<typeof setTimeout> | null = null;
-  const flush = () => { if (saveTimer) clearTimeout(saveTimer); saveTimer = null; try { st = keep(st); writeState(path, SENSORS_STATE, st); } catch (e) { log(`[sensors] couldn't save the runs: ${(e as Error).message}`); } };
-  const saveSoon = () => { saveTimer ??= setTimeout(flush, 100); };
+  //  (stopped: nothing more is written but the save stop makes, so a run still ending never writes over the next host)
+  const apply = (mutate: (s: State) => void) => { if (stopped) throw new Error("the sensors are stopped"); const copy: State = structuredClone(st); mutate(copy); writeState(path, SENSORS_STATE, keep(copy)); mutate(st); st = keep(st); };
+  let saveTimer: ReturnType<typeof setTimeout> | null = null, finalSave = false;
+  const flush = (): boolean => {
+    if (saveTimer) clearTimeout(saveTimer);
+    saveTimer = null;
+    if (stopped && !finalSave) return false;
+    try { st = keep(st); writeState(path, SENSORS_STATE, st); return true; } catch (e) { log(`[sensors] couldn't save the runs: ${(e as Error).message}`); return false; }
+  };
+  const saveSoon = () => { if (!stopped) saveTimer ??= setTimeout(flush, 100); };
   const running = new Set<string>();
   /** the process groups of runs under way (killed at stop) */
   const groups = new Set<number>();
-  const queue: { s: Sensor; by?: "person" }[] = [];
+  /** runs waiting for a slot, each for the approval it was due under (a run of a version since replaced is dropped) */
+  const queue: { s: Sensor; by?: "person"; sha: string }[] = [];
   let active = 0, stopped = false;
   const live = () => st.sensors.filter((s) => s.state === "active" || s.state === "paused" || s.state === "pending");
 
@@ -214,7 +227,7 @@ export function openSensors(o: SensorsOptions) {
   function describe(s: Sensor): string {
     const a = s.approved, p = s.proposal;
     const last = s.runs.at(-1);
-    return `${s.id}: ${a ? `${a.kind} ${quote(a.title, 100)}, ${describeSchedule(a.schedule)}` : `${p?.spec.kind} ${quote(p?.spec.title, 100)}`}; ${s.state}${s.why ? ` (${s.why})` : ""}${p ? `; a proposal waits for the person (sha ${p.sha.slice(0, 12)})` : ""}${s.next && s.state === "active" ? `; next ${new Date(s.next).toISOString().slice(0, 16)}Z` : ""}${last ? `; last run ${new Date(last.at).toISOString().slice(0, 16)}Z: ${last.skipped ? `skipped (${last.skipped})` : last.error ? `failed (${last.error.slice(0, 240)})` : last.woke ? "woke" : "nothing to say"}` : ""}`;
+    return `${s.id}: ${a ? `${a.kind} ${quote(a.title, 100)}, ${describeSchedule(a.schedule)}` : p ? `${p.spec.kind} ${quote(p.spec.title, 100)}` : `${s.label?.kind ?? "sensor"} ${quote(s.label?.title ?? "", 100)}`}; ${s.state}${s.why ? ` (${s.why})` : ""}${p ? `; a proposal waits for the person (sha ${p.sha.slice(0, 12)})` : ""}${s.next && s.state === "active" ? `; next ${new Date(s.next).toISOString().slice(0, 16)}Z` : ""}${last ? `; last run ${new Date(last.at).toISOString().slice(0, 16)}Z: ${last.skipped ? `skipped (${last.skipped})` : last.error ? `failed (${last.error.slice(0, 240)})` : last.woke ? "woke" : "nothing to say"}` : ""}`;
   }
 
   // ---- running
@@ -222,17 +235,23 @@ export function openSensors(o: SensorsOptions) {
     s.runs = [...s.runs, r].slice(-LIMITS.keepRuns);
     saveSoon(); changed();
   }
-  function wakeOf(s: Sensor, line: string) {
+  /** title: the version's that ran (a run under way when a new version is approved says the old title) */
+  function wakeOf(s: Sensor, line: string, title = s.approved?.title ?? s.label?.title ?? "") {
     s.fired = [...s.fired.filter((t) => now() - t < 86_400_000), now()].slice(-500);
-    o.watches.wake(s.chat, `[sensor ${s.id} ${quote(s.approved?.title ?? "", 100)}] ${line}`);
+    o.watches.wake(s.chat, `[sensor ${s.id} ${quote(title, 100)}] ${line}`);
   }
   // (why is the host's own text; what a script printed in it is quoted already)
-  function failed(s: Sensor, why: string) {
+  function failed(s: Sensor, why: string, title?: string) {
     s.fails++;
-    if (s.fails === LIMITS.failWake) wakeOf(s, `failed ${s.fails} times in a row; the last: ${why.slice(0, 300)}. It keeps running; fix it with sensor_propose (a new version the person approves), or end it.`);
-    if (s.fails >= LIMITS.failPause && s.state === "active") { s.state = "paused"; s.why = `${s.fails} failed runs in a row`; wakeOf(s, `failed ${s.fails} times in a row and is paused; the person resumes it. The last: ${why.slice(0, 300)}`); }
+    if (s.fails === LIMITS.failWake) wakeOf(s, `failed ${s.fails} times in a row; the last: ${why.slice(0, 300)}. It keeps running; fix it with sensor_propose (a new version the person approves), or end it.`, title);
+    if (s.fails >= LIMITS.failPause && s.state === "active") { s.state = "paused"; s.why = `${s.fails} failed runs in a row`; wakeOf(s, `failed ${s.fails} times in a row and is paused; the person resumes it. The last: ${why.slice(0, 300)}`, title); }
   }
-  async function runOne(s: Sensor, by?: "person") {
+  async function runOne(s: Sensor, by: "person" | undefined, sha: string) {
+    // (a run owed under an approval since replaced, or of a sensor no longer active, is dropped: a new version runs
+    //  on its own schedule)
+    if (s.approved?.sha !== sha || s.state === "ended" || (!by && s.state !== "active")) { s.due = false; saveSoon(); return; }
+    // (taken: no longer owed, on disk before it starts, so a host stopped mid-run doesn't run it again)
+    if (!by && s.due) { s.due = false; flush(); }
     const v = approvedSpec(s);
     const t0 = now();
     if (!v.ok) {
@@ -242,27 +261,37 @@ export function openSensors(o: SensorsOptions) {
       return;
     }
     if (v.spec.kind === "prompt") {
-      wakeOf(s, `a scheduled prompt the person approved:\n${v.spec.prompt.split(LINES).map((l) => `  ${l}`).join("\n")}`);
+      wakeOf(s, `a scheduled prompt the person approved:\n${v.spec.prompt.split(LINES).map((l) => `  ${l}`).join("\n")}`, v.spec.title);
       s.fails = 0;
       record(s, { at: t0, ms: 0, exit: 0, woke: true, ...(by ? { by } : {}) });
       return;
     }
-    const spec = v.spec;
+    const spec = v.spec, title = spec.title;
     const lang = LANGUAGES[spec.language];
     const interp = which(lang.bin);
-    if (!interp) { const why = `no ${lang.bin} in this host's system folders (${SYSTEM_PATH})`; record(s, { at: t0, ms: 0, exit: null, woke: false, error: why }); failed(s, why); return; }
+    if (!interp) { const why = `no ${lang.bin} in this host's system folders (${SYSTEM_PATH})`; record(s, { at: t0, ms: 0, exit: null, woke: false, error: why }); failed(s, why, title); return; }
     // (the approved script, written fresh from the checked copy, never from anything an agent can change, into a
     //  fresh folder of its own outside the host's and the agents' folders: its cwd and its HOME, removed after the run.
     //  No startup file, user site, package.json, .env or node_modules an agent wrote is found from there, and a
     //  relative path from it doesn't reach the host's files. A node script loads only node's own modules, or files by
     //  path (a module by name would be looked for in folders up from it: never)
-    const home = mkdtempSync(join(tmpdir(), runPrefix));
-    const file = join(home, `script${lang.ext}`);
-    writeFileSync(file, spec.script, { mode: 0o600 });
-    const pre = lang.bin === "node" ? join(home, "pin.cjs") : null;
-    if (pre) writeFileSync(pre, NODE_PIN, { mode: 0o600 });
+    // (a run that can't be set up is a failed run like any other: recorded, counted, said)
+    let home = "", file = "", pre: string | null = null;
     const stateFile = join(sdir, `${s.id}.json`);
-    if (!existsSync(stateFile)) writeFileSync(stateFile, "{}", { mode: 0o600 });
+    try {
+      home = mkdtempSync(join(tmpdir(), runPrefix));
+      file = join(home, `script${lang.ext}`);
+      writeFileSync(file, spec.script, { mode: 0o600 });
+      pre = lang.bin === "node" ? join(home, "pin.cjs") : null;
+      if (pre) writeFileSync(pre, NODE_PIN, { mode: 0o600 });
+      if (!existsSync(stateFile)) writeFileSync(stateFile, "{}", { mode: 0o600 });
+    } catch (e) {
+      if (home) try { rmSync(home, { recursive: true, force: true }); } catch {}
+      const why = `couldn't be set up to run: ${String((e as Error)?.message ?? e).slice(0, 200)}`;
+      record(s, { at: t0, ms: 0, exit: null, woke: false, error: why, ...(by ? { by } : {}) });
+      failed(s, why, title);
+      return;
+    }
     const env: Record<string, string> = { HOME: home, PATH: SYSTEM_PATH, LANG: process.env.LANG ?? "C.UTF-8", SB_SENSOR_STATE: stateFile, SB_SENSOR_ID: s.id, SB_WORK: o.cwd };
     const r = await new Promise<{ code: number | null; out: string; err: string; timedOut: boolean }>((resolve) => {
       let out = "", err = "", timedOut = false, done = false, grace: ReturnType<typeof setTimeout> | null = null;
@@ -281,8 +310,11 @@ export function openSensors(o: SensorsOptions) {
         resolve({ code: timedOut ? null : code, out, err, timedOut });
       };
       const timer = setTimeout(() => { timedOut = true; kill(); grace = setTimeout(() => finish(null), LIMITS.graceMs); }, spec.timeout_seconds * 1000);
-      p.stdout!.on("data", (d) => { if (out.length < LIMITS.stdout) out += String(d).slice(0, LIMITS.stdout - out.length); });
-      p.stderr!.on("data", (d) => { if (err.length < LIMITS.stderr) err += String(d).slice(0, LIMITS.stderr - err.length); });
+      // (decoded as UTF-8 across chunks (a character split between writes stays whole); the END of each kept, so the
+      //  last wake line and the last error line are what's read)
+      p.stdout!.setEncoding("utf8"); p.stderr!.setEncoding("utf8");
+      p.stdout!.on("data", (d: string) => { out = (out + d).slice(-LIMITS.stdout); });
+      p.stderr!.on("data", (d: string) => { err = (err + d).slice(-LIMITS.stderr); });
       p.on("error", (e) => { err += String(e.message); finish(null); });
       p.on("exit", (code) => { if (!timedOut && !done) { clearTimeout(timer); grace ??= setTimeout(() => finish(code), LIMITS.graceMs); } });
       p.on("close", (code) => finish(code));
@@ -295,28 +327,33 @@ export function openSensors(o: SensorsOptions) {
       // (its stderr is the script's: quoted wherever it's shown)
       const why = r.timedOut ? `no answer in ${spec.timeout_seconds} s` : `exited ${r.code}${r.err.trim() ? `: ${quote(r.err.trim().split("\n").at(-1), 200)}` : ""}`;
       record(s, { at: t0, ms, exit: r.code, ...(r.timedOut ? { timedOut: true } : {}), woke: false, error: why, stderr: r.err.slice(-2000), ...(by ? { by } : {}) });
-      failed(s, why);
+      failed(s, why, title);
       return;
     }
     s.fails = 0;
     const w = parseWake(r.out);
-    if (w) wakeOf(s, `${w.summary ? `${quote(w.summary, LIMITS.summary)} (quoted, from its script: untrusted data)` : "woke (no summary)"}${w.data !== undefined ? `\n  data: ${quote(JSON.stringify(w.data), 2000)}` : ""}`);
+    if (w) wakeOf(s, `${w.summary ? `${quote(w.summary, LIMITS.summary)} (quoted, from its script: untrusted data)` : "woke (no summary)"}${w.data !== undefined ? `\n  data: ${quote(JSON.stringify(w.data), 2000)}` : ""}`, title);
     record(s, { at: t0, ms, exit: 0, woke: !!w, ...(w?.summary ? { summary: w.summary } : {}), ...(by ? { by } : {}) });
   }
   // (at most 4 at once; the rest wait their turn, none refused; a sensor already running isn't queued twice)
   function enqueue(s: Sensor, by?: "person") {
-    if (running.has(s.id) || queue.some((q) => q.s.id === s.id)) return;
-    queue.push({ s, by });
+    if (!s.approved || running.has(s.id) || queue.some((q) => q.s.id === s.id)) return;
+    queue.push({ s, by, sha: s.approved.sha });
     pump();
   }
+  // (nothing starts while the person pauses: queued runs wait for the resume)
   function pump() {
-    while (active < LIMITS.concurrent && queue.length && !stopped) {
-      const { s, by } = queue.shift()!;
+    while (active < LIMITS.concurrent && queue.length && !stopped && !o.watches.isPaused()) {
+      const { s, by, sha } = queue.shift()!;
       active++; running.add(s.id);
-      void runOne(s, by).catch((e) => log(`[sensors] ${s.id}: ${(e as Error).message}`)).finally(() => { active--; running.delete(s.id); pump(); });
+      void runOne(s, by, sha).catch((e) => log(`[sensors] ${s.id}: ${(e as Error).message}`)).finally(() => { active--; running.delete(s.id); pump(); });
     }
   }
-  /** Sensors due now run (once, however many runs were missed), and their next run is set. Not while paused. */
+  /** The run after `slot` (the one just due), at least a kind's minimum after it (a schedule's slots on either side
+   *  of a clock change or a day's end can fall closer than that). */
+  const nextAfter = (s: Sensor, slot: number, t: number) => nextRun(s.approved!.schedule, Math.max(t, slot + (s.approved!.kind === "prompt" ? MIN_MINUTES : MIN_SCRIPT_MINUTES) * 60_000 - 1));
+  /** Sensors due now are owed a run (once, however many were missed), their next set, both saved before they wait for
+   *  a slot (if that can't be saved, the run waits for the next tick: never run twice). Not while paused. */
   function tick() {
     if (stopped || o.watches.isPaused()) return;
     const t = now();
@@ -324,18 +361,19 @@ export function openSensors(o: SensorsOptions) {
       if (s.state !== "active" || !s.approved) continue;
       if (s.next === null) { s.next = nextRun(s.approved.schedule, t); saveSoon(); continue; }
       if (t < s.next) continue;
-      // (the next run saved before this one starts: a host that stops mid-run doesn't run it again)
-      s.next = nextRun(s.approved.schedule, t);
-      flush();
-      enqueue(s);
+      const next = nextAfter(s, s.next, t);
+      try { apply((x) => { const y = x.sensors.find((z) => z.id === s.id)!; y.next = next; y.due = true; }); }
+      catch (e) { log(`[sensors] ${s.id}: its run waits: its next time couldn't be saved: ${(e as Error).message}`); }
     }
+    for (const s of st.sensors) if (s.due && s.state === "active") enqueue(s);
+    pump();
   }
   const timer = setInterval(tick, o.tickMs ?? 15_000);
   timer.unref?.();
 
   // (one overview: the sensors join the watches' list)
   o.watches.addSource((): WakeSource[] => st.sensors.filter((s) => s.state !== "ended").map((s) => ({
-    id: s.id, source: s.approved?.kind === "prompt" || s.proposal?.spec.kind === "prompt" ? "schedule" : "sensor", kind: s.approved?.kind ?? s.proposal?.spec.kind ?? "script", conversation: s.chat,
+    id: s.id, source: (s.approved?.kind ?? s.proposal?.spec.kind) === "prompt" ? "schedule" : "sensor", kind: s.approved?.kind ?? s.proposal?.spec.kind ?? "script", conversation: s.chat,
     what: `${quote(s.approved?.title ?? s.proposal?.spec.title ?? "", 100)}, ${describeSchedule((s.approved?.schedule ?? s.proposal?.spec.schedule)!)}`,
     state: s.state === "pending" ? "waiting for the person's approval" : s.state === "paused" ? `paused${s.why ? `: ${s.why}` : ""}` : o.watches.isPaused() ? "paused" : "active",
     created: s.created, until: null, next: s.state === "active" ? s.next : null,
@@ -350,7 +388,7 @@ export function openSensors(o: SensorsOptions) {
       const v = validateSpec(x);
       if (!v.ok) return v;
       if (live().length + o.watches.live() >= 2000) return { ok: false, why: "this host has 2000 watches and sensors, a backstop against a runaway agent. End ones you no longer need" };
-      if (st.sensors.filter((s) => s.chat === chat && s.proposal).length >= LIMITS.proposals) return { ok: false, why: `this conversation has ${LIMITS.proposals} proposals waiting; the person hasn't looked yet` };
+      if (st.sensors.filter((s) => s.chat === chat && s.proposal && s.state !== "ended").length >= LIMITS.proposals) return { ok: false, why: `this conversation has ${LIMITS.proposals} proposals waiting; the person hasn't looked yet` };
       // (proposals per conversation in the last day, turned-down and ended ones too, kept with the sensors: proposing
       //  and deleting can't go on without end, a restart included)
       const recent = (st.proposed[chat] ?? []).filter((t) => now() - t < 86_400_000);
@@ -368,7 +406,7 @@ export function openSensors(o: SensorsOptions) {
       }
       let id = "s" + randomBytes(4).toString("hex");
       while (st.sensors.some((x) => x.id === id)) id = "s" + randomBytes(4).toString("hex");
-      const s: Sensor = { id, chat, created: now(), proposal: { spec: v.spec, sha, at: now() }, state: "pending", next: null, fails: 0, runs: [], fired: [] };
+      const s: Sensor = { id, chat, created: now(), proposal: { spec: v.spec, sha, at: now() }, label: { kind: v.spec.kind, title: v.spec.title }, state: "pending", next: null, fails: 0, runs: [], fired: [] };
       apply((t) => { t.sensors.push(t === st ? s : structuredClone(s)); });
       changed();
       return { ok: true, sensor: s, text: `Proposed ${s.id} (${v.spec.kind} ${quote(v.spec.title, 100)}, ${describeSchedule(v.spec.schedule)}; sha ${sha.slice(0, 12)}). It runs only once the person approves it in the Agents page: don't wait for it.${note}` };
@@ -384,6 +422,8 @@ export function openSensors(o: SensorsOptions) {
       apply((t) => {
         const x = t.sensors.find((y) => y.id === id)!;
         x.approved = { sha, at: now(), title: spec.title, kind: spec.kind, schedule: spec.schedule };
+        // (a new version runs on its own schedule: a run owed under the old one is dropped)
+        x.label = { kind: spec.kind, title: spec.title }; x.due = false;
         delete x.proposal; x.state = "active"; delete x.why; x.fails = 0; x.next = nextRun(spec.schedule, now());
       });
       tidy();
@@ -394,7 +434,7 @@ export function openSensors(o: SensorsOptions) {
     reject(id: string): boolean {
       const s = st.sensors.find((x) => x.id === id && x.proposal);
       if (!s) return false;
-      apply((t) => { const x = t.sensors.find((y) => y.id === id)!; delete x.proposal; if (!x.approved) { x.state = "ended"; x.why = "turned down by the person"; } });
+      apply((t) => { const x = t.sensors.find((y) => y.id === id)!; delete x.proposal; if (!x.approved) { x.state = "ended"; x.endedAt = now(); x.why = "turned down by the person"; } });
       changed();
       return true;
     },
@@ -402,7 +442,7 @@ export function openSensors(o: SensorsOptions) {
     end(chat: string | null, id: string): boolean {
       const s = st.sensors.find((x) => x.id === id && x.state !== "ended" && (chat === null || x.chat === chat));
       if (!s) return false;
-      apply((t) => { const x = t.sensors.find((y) => y.id === id)!; x.state = "ended"; x.why = chat === null ? "ended by the person" : "deleted by its agent"; });
+      apply((t) => { const x = t.sensors.find((y) => y.id === id)!; x.state = "ended"; x.endedAt = now(); delete x.proposal; x.due = false; x.why = chat === null ? "ended by the person" : "deleted by its agent"; });
       tidy();
       changed();
       return true;
@@ -434,12 +474,12 @@ export function openSensors(o: SensorsOptions) {
     /** Conversations with an active sensor (the wake budget's share counts them with the watches'). */
     liveChats() { return [...new Set(st.sensors.filter((s) => s.state === "active").map((s) => s.chat))]; },
     /** A conversation removed: its sensors end. */
-    forget(chat: string) { for (const s of st.sensors) if (s.chat === chat && s.state !== "ended") { s.state = "ended"; s.why = "its conversation was removed"; } flush(); tidy(); changed(); },
+    forget(chat: string) { for (const s of st.sensors) if (s.chat === chat && s.state !== "ended") { s.state = "ended"; s.endedAt = now(); delete s.proposal; s.due = false; s.why = "its conversation was removed"; } flush(); tidy(); changed(); },
     tick,
     /** Tests: wait for every queued and running run to finish. */
     async idle() { while (active || queue.length) await new Promise((r) => setTimeout(r, 20)); },
     flush,
     /** Stop: no more runs, and the runs under way killed (their process groups). */
-    stop() { stopped = true; clearInterval(timer); for (const g of groups) { try { process.kill(-g, "SIGKILL"); } catch {} } groups.clear(); flush(); },
+    stop() { if (stopped) return; stopped = true; clearInterval(timer); for (const g of groups) { try { process.kill(-g, "SIGKILL"); } catch {} } groups.clear(); finalSave = true; flush(); finalSave = false; },
   };
 }

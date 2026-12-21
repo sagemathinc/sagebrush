@@ -106,13 +106,22 @@ function wall(t: number, tz: string) {
   return { y: g("year"), mo: g("month"), d: g("day"), h: g("hour"), mi: g("minute"), s: g("second") };
 }
 const asUtc = (w: { y: number; mo: number; d: number; h: number; mi: number; s: number }) => Date.UTC(w.y, w.mo - 1, w.d, w.h, w.mi, w.s);
-/** The instant of a local date's minute in a zone. A time skipped when clocks spring forward runs just after the gap. */
+/** The instant of a local date's minute in a zone. A time skipped when clocks spring forward runs as the gap ends
+ *  (the first instant whose local time is past it); a time that happens twice runs the first time. */
 function at(y: number, mo: number, d: number, minute: number, tz: string): number {
   const want = Date.UTC(y, mo - 1, d, Math.floor(minute / 60), minute % 60);
   let t = want;
   for (let i = 0; i < 3; i++) t += want - asUtc(wall(t, tz));
-  const shown = asUtc(wall(t, tz));
-  return shown < want ? t + (want - shown) : t;
+  if (asUtc(wall(t, tz)) === want) {
+    // (the earlier of a repeated hour's two instants)
+    for (const back of [3_600_000, 1_800_000, 7_200_000]) if (asUtc(wall(t - back, tz)) === want) return t - back;
+    return t;
+  }
+  // (in a gap: the first minute, within the few hours around, whose local time is at or past the one asked for)
+  let lo = want - 14 * 3_600_000, hi = want + 14 * 3_600_000;
+  lo -= lo % 60_000; hi -= hi % 60_000;
+  while (hi - lo > 60_000) { const mid = lo + Math.floor((hi - lo) / 120_000) * 60_000; if (asUtc(wall(mid, tz)) >= want) hi = mid; else lo = mid; }
+  return hi;
 }
 /** A local date `k` days from the one at `t` in a zone: its y, mo, d and weekday. */
 function dayFrom(t: number, tz: string, k: number) {
@@ -130,8 +139,11 @@ export function nextRun(s: Schedule, after: number): number | null {
       const first = new Date(Date.UTC(w.y, w.mo - 1 + k, 1, 12)), y = first.getUTCFullYear(), mo = first.getUTCMonth() + 1;
       if (!months.has(mo)) continue;
       const last = new Date(Date.UTC(y, mo, 0, 12)).getUTCDate();
-      for (const d of [...new Set(s.dates.map((x) => Math.min(x, last)))].sort((a, b) => a - b))
-        for (const t of s.times) { const r = at(y, mo, d, minuteOf(t), tz); if (r > after) return r; }
+      for (const d of [...new Set(s.dates.map((x) => Math.min(x, last)))].sort((a, b) => a - b)) {
+        let best: number | null = null;
+        for (const t of s.times) { const r = at(y, mo, d, minuteOf(t), tz); if (r > after && (best === null || r < best)) best = r; }
+        if (best !== null) return best;
+      }
     }
     return null;
   }
@@ -144,7 +156,10 @@ export function nextRun(s: Schedule, after: number): number | null {
     let slots: number[];
     if (s.kind === "daily") slots = s.times.map(minuteOf);
     else { slots = []; const a = s.window ? minuteOf(s.window.start) : 0, b = s.window ? minuteOf(s.window.end) : 1439; for (let m = a; m <= b; m += s.minutes) slots.push(m); }
-    for (const m of slots) { if (k === 0 && m < now0) continue; const r = at(day.y, day.mo, day.d, m, tz); if (r > after) return r; }
+    // (the earliest of the day's slots after `after`: a slot moved by a clock change can come after a later one)
+    let best: number | null = null;
+    for (const m of slots) { if (k === 0 && m < now0) continue; const r = at(day.y, day.mo, day.d, m, tz); if (r > after && (best === null || r < best)) best = r; if (best !== null && r > best + 3 * 3_600_000) break; }
+    if (best !== null) return best;
   }
   return null;
 }

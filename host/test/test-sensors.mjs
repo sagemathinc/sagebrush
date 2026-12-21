@@ -5,13 +5,15 @@
 //   bun host/test/test-sensors.mjs
 // ci: checks.1 order=74 runner=bun
 import { execFileSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { Checker } from "../src/checks/checks.ts";
 import { startHost } from "../src/main.ts";
 import { checkSchedule, describeSchedule, nextRun } from "../src/sensors/schedule.ts";
 import { openSensors, parseWake, shaOf, SYSTEM_PATH, validateSpec } from "../src/sensors/sensors.ts";
 import { openWatches } from "../src/watches/watches.ts";
+import { builtInChannel, builtInKeys } from "../src/release/key.ts";
+import { RESTART_CODE, exeOf, layout, switchTo } from "../src/release/upgrade.ts";
 import { newDevice, pairedClient } from "./client.mjs";
 import { check, tempHome, until } from "./kit.mjs";
 
@@ -308,5 +310,170 @@ const approved = (ss, chat, spec) => { const p = ss.propose(chat, spec); if (!p.
   ok(sl.runs.length === 0 && sl.fails === 0, "a run the host's stop ended: not recorded, not a failure", { runs: sl.runs, fails: sl.fails });
   ws.stop();
   process.env.TMPDIR = oldTmp ?? ""; if (oldTmp === undefined) delete process.env.TMPDIR;
+}
+// ---- review round 1
+const lines = (f) => { try { return readFileSync(f, "utf8").trim().split("\n").filter(Boolean); } catch { return []; } };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+{
+  // (a script's background child, in its group, outlives no timeout: the whole group is killed)
+  const { ws, ss } = harness("group");
+  const pidf = join(work, "group-child.pid");
+  const g = approved(ss, "c1", { kind: "script", title: "g", language: "sh", script: `sleep 60 &\necho $! > "${pidf}"\nsleep 60`, schedule: { kind: "interval", minutes: 1 }, timeout_seconds: 1 });
+  ss.runNow(g.id); await ss.idle();
+  const child = Number(readFileSync(pidf, "utf8").trim());
+  ok(g.runs.at(-1)?.timedOut && await until(() => !pidAlive(child), 2_000), "a background child (not in a session of its own) past the timeout: killed with its group", child);
+  if (pidAlive(child)) process.kill(child, "SIGKILL");
+  ss.stop(); ws.stop();
+}
+{
+  // (runs waiting for a slot: not while paused; a replaced version's owed run dropped; kept across a restart)
+  const { ws, ss } = harness("queue");
+  const mk = (title, script, schedule = { kind: "interval", minutes: 1 }) => approved(ss, "c1", { kind: "script", title, language: "sh", script, schedule });
+  const fill = () => { for (let i = 0; i < 4; i++) { const f = mk(`fill${i}${Math.random()}`, "sleep 1"); ss.runNow(f.id); } };
+  const m1 = join(work, "queued-paused.out");
+  const q1 = mk("q1", `echo ran >> "${m1}"`);
+  fill(); t += 60_000; ss.tick(); ws.setPaused(true);
+  await sleep(1_600);
+  ok(lines(m1).length === 0, "a run waiting for a slot when the person pauses: it doesn't start while paused");
+  ws.setPaused(false); ss.tick(); await ss.idle();
+  ok(lines(m1).length === 1, "…and runs once they resume");
+  const m2 = join(work, "queued-replaced.out");
+  const q2 = mk("q2", `echo old >> "${m2}"`);
+  fill(); t += 60_000; ss.tick();
+  const v2 = ss.propose("c1", { kind: "script", title: "q2", language: "sh", script: `echo new >> "${m2}"`, schedule: { kind: "daily", times: ["18:00"], timezone: "UTC" } }, q2.id);
+  ss.approve(q2.id, v2.sensor.proposal.sha);
+  await ss.idle();
+  ok(lines(m2).length === 0 && new Date(q2.next).toISOString().endsWith("T18:00:00.000Z"), "a new version approved while a run of the old one waited: neither runs now; the new one on its own schedule", { ran: lines(m2), next: new Date(q2.next).toISOString() });
+  ss.stop(); ws.stop();
+  const m3 = join(work, "queued-restart.out");
+  const h3 = harness("queue2");
+  const q3 = approved(h3.ss, "c1", { kind: "script", title: "q3", language: "sh", script: `echo ran >> "${m3}"`, schedule: { kind: "interval", minutes: 5 } });
+  for (let i = 0; i < 4; i++) { const f = approved(h3.ss, "c1", { kind: "script", title: `f${i}`, language: "sh", script: "sleep 5", schedule: { kind: "interval", minutes: 60 } }); h3.ss.runNow(f.id); }
+  t += 5 * 60_000; h3.ss.tick(); h3.ss.stop(); h3.ws.stop();
+  const again = harness("queue2");
+  again.ss.tick(); await again.ss.idle(); again.ss.tick(); await again.ss.idle();
+  ok(lines(m3).length === 1, "a run waiting for a slot as the host stops: run once after the restart", lines(m3));
+  again.ss.stop(); again.ws.stop();
+}
+{
+  // (a run under way: an approval meanwhile leaves its files alone, and its wake carries the title it ran under)
+  const { ws, ss, delivered } = harness("during");
+  const a = approved(ss, "c1", { kind: "script", title: "old", language: "sh", script: 'sleep 0.4; test -f "$0" || exit 4; echo \'{"wake": true, "summary": "old result"}\'', schedule: { kind: "interval", minutes: 60 } });
+  ss.runNow(a.id); await sleep(100);
+  approved(ss, "c1", { kind: "prompt", title: "other", prompt: "x", schedule: { kind: "interval", minutes: 60 } });
+  const v = ss.propose("c1", { kind: "script", title: "new", language: "sh", script: "echo new", schedule: { kind: "interval", minutes: 60 } }, a.id);
+  ss.approve(a.id, v.sensor.proposal.sha);
+  await ss.idle(); await settle();
+  ok(a.runs.at(-1)?.exit === 0, "approvals while a script runs: its file is left alone", a.runs.at(-1));
+  ok(delivered.some((d) => /\[sensor s[0-9a-f]{8} "old"\] "old result"/.test(d.text)), "…and its wake carries the title it ran under", delivered.map((d) => d.text.slice(-80)));
+  ss.stop(); ws.stop();
+}
+{
+  // (a stopped host never writes over the next one's state)
+  const { ws, ss } = harness("overwrite");
+  const a = approved(ss, "c1", { kind: "script", title: "a", language: "sh", script: "sleep 0.5", schedule: { kind: "interval", minutes: 60 } });
+  ss.runNow(a.id); await sleep(100);
+  ss.stop(); ws.stop();
+  const b = harness("overwrite");
+  ok(b.ss.propose("c1", { kind: "prompt", title: "later", prompt: "y", schedule: { kind: "interval", minutes: 60 } }).ok && b.ss.end(null, a.id), "the next host: a proposal, and the first sensor ended");
+  b.ss.stop(); b.ws.stop();
+  await sleep(700);
+  const c = harness("overwrite");
+  ok(c.ss.get(a.id)?.state === "ended" && c.ss.pending().length === 1, "…still so after the stopped one's run ended", { state: c.ss.get(a.id)?.state, pending: c.ss.pending().length });
+  c.ss.stop(); c.ws.stop();
+}
+{
+  // (a prompt of 8,000 characters: all of it said)
+  const { ws, ss, delivered } = harness("longprompt");
+  const pr = approved(ss, "c1", { kind: "prompt", title: "reminder", prompt: "a".repeat(7996) + "TAIL", schedule: { kind: "interval", minutes: 60 } });
+  ss.runNow(pr.id); await ss.idle(); await settle();
+  ok(delivered.some((d) => d.text.includes("a".repeat(7996) + "TAIL")), "a prompt of 8,000 characters: delivered whole", delivered.map((d) => d.text.length));
+  ss.stop(); ws.stop();
+}
+{
+  // (clocks springing forward: the day's earliest slot after now, a skipped time run as the gap ends; prompts never
+  //  closer than five minutes)
+  const NY = "America/New_York";
+  const d = checkSchedule({ kind: "daily", times: ["02:45", "03:15"], timezone: NY }, 1).value;
+  ok(nextRun(d, Date.parse("2026-03-08T07:10:00Z")) === Date.parse("2026-03-08T07:15:00Z") && nextRun(checkSchedule({ kind: "daily", times: ["02:30"], timezone: NY }, 1).value, Date.parse("2026-03-08T05:00:00Z")) === Date.parse("2026-03-08T07:00:00Z"), "spring forward: 03:15 isn't skipped for 02:45 (which runs as the gap ends, 03:00)");
+  t = Date.parse("2026-03-08T06:58:00Z");
+  const { ws, ss } = harness("gap");
+  const pr = approved(ss, "c1", { kind: "prompt", title: "p", prompt: "x", schedule: { kind: "daily", times: ["01:59", "03:00"], timezone: NY } });
+  t = Date.parse("2026-03-08T06:59:10Z"); ss.tick(); await ss.idle();
+  ok(pr.runs.length === 1 && pr.next - Date.parse("2026-03-08T06:59:00Z") >= 5 * 60_000, "a prompt's two times a minute apart across the change: the second isn't run a minute after the first", new Date(pr.next).toISOString());
+  ss.stop(); ws.stop();
+  t = Date.parse("2026-12-26T12:00:00Z");
+}
+{
+  // (proposals deleted don't count as waiting; a run that can't be set up is a failure; a save that fails holds the run)
+  const { ws, ss, delivered, dir } = harness("quota");
+  for (let i = 0; i < 50; i++) { const p = ss.propose("c9", { kind: "prompt", title: `p${i}`, prompt: "y", schedule: { kind: "interval", minutes: 60 } }); ss.end("c9", p.sensor.id); }
+  ok(ss.propose("c9", { kind: "prompt", title: "p51", prompt: "y", schedule: { kind: "interval", minutes: 60 } }).ok, "50 proposals deleted: none waiting, the 51st taken");
+  const oldTmp = process.env.TMPDIR;
+  process.env.TMPDIR = join(home, "no-such-tmp");
+  const f = approved(ss, "c1", { kind: "script", title: "f", language: "sh", script: "echo hi", schedule: { kind: "interval", minutes: 1 } });
+  for (let i = 0; i < 10; i++) { t += 60_000; ss.tick(); await ss.idle(); }
+  await settle();
+  process.env.TMPDIR = oldTmp ?? ""; if (oldTmp === undefined) delete process.env.TMPDIR;
+  ok(f.runs.length === 10 && f.state === "paused" && /couldn't be set up/.test(f.runs.at(-1).error) && delivered.filter((d) => d.text.includes(f.id)).length >= 2, "a run that can't be set up: a failed run (counted, said at 3, paused at 10)", { runs: f.runs.length, state: f.state });
+  if (process.getuid?.() !== 0) {
+    const m = join(work, "persist-fail.out");
+    const g = approved(ss, "c1", { kind: "script", title: "g", language: "sh", script: `echo ran >> "${m}"`, schedule: { kind: "interval", minutes: 1 } });
+    chmodSync(dir, 0o500);
+    t += 60_000; ss.tick(); await ss.idle();
+    chmodSync(dir, 0o700);
+    ok(lines(m).length === 0, "its next time can't be saved: the run waits (never run without it on disk)");
+    ss.tick(); await ss.idle();
+    ok(lines(m).length === 1, "…and runs once it can be", lines(m));
+  }
+  ss.stop(); ws.stop();
+}
+{
+  // (output: a character split between writes stays whole; the end of a long output is what's read)
+  const { ws, ss, delivered } = harness("output");
+  const u = approved(ss, "c1", { kind: "script", title: "u", language: "sh", script: "printf '{\"wake\": true, \"summary\": \"cost \\342'; sleep 0.1; printf '\\202\\254 9\"}\\n'", schedule: { kind: "interval", minutes: 60 } });
+  ss.runNow(u.id); await ss.idle(); await settle();
+  ok(delivered.some((d) => d.text.includes('"cost € 9"')), "a character split between two writes: whole in the wake", delivered.map((d) => d.text.slice(-40)));
+  const e = approved(ss, "c1", { kind: "script", title: "e", language: "sh", script: "printf '%17000s' '' >&2; echo FINAL >&2; exit 1", schedule: { kind: "interval", minutes: 60 } });
+  ss.runNow(e.id); await ss.idle();
+  ok(/exited 1: "FINAL"/.test(e.runs.at(-1)?.error ?? ""), "17,000 characters of stderr, then the last line: the last line is what's said", e.runs.at(-1)?.error);
+  const two = approved(ss, "c1", { kind: "script", title: "two", language: "sh", script: "echo '{\"wake\": true, \"summary\": \"first\"}'; printf '%263000s\\n' ''; echo '{\"wake\": true, \"summary\": \"last\"}'", schedule: { kind: "interval", minutes: 60 } });
+  ss.runNow(two.id); await ss.idle();
+  ok(two.runs.at(-1)?.summary === "last", "two wake lines 263,000 characters apart: the last wins", two.runs.at(-1));
+  ss.stop(); ws.stop();
+}
+{
+  // (the overview, an ended sensor's week, a turned-down proposal's name)
+  const { ws, ss } = harness("view");
+  const a = approved(ss, "c1", { kind: "script", title: "s", language: "sh", script: "echo", schedule: { kind: "interval", minutes: 60 } });
+  ss.propose("c1", { kind: "prompt", title: "as prompt", prompt: "x", schedule: { kind: "interval", minutes: 60 } }, a.id);
+  ok(ws.overview().find((x) => x.id === a.id)?.source === "sensor", "an active script with a prompt version waiting: still a sensor in the overview");
+  const old = approved(ss, "c1", { kind: "script", title: "old", language: "sh", script: "echo", schedule: { kind: "interval", minutes: 60 } });
+  t += 8 * 86_400_000;
+  ss.end(null, old.id); ss.flush();
+  ok(ss.get(old.id)?.state === "ended", "a sensor eight days old, ended now: kept (a week from its end)");
+  const j = ss.propose("c1", { kind: "script", title: "job", language: "sh", script: "echo", schedule: { kind: "interval", minutes: 60 } });
+  ss.reject(j.sensor.id);
+  ok(/script "job"; ended/.test(ss.describe(ss.get(j.sensor.id))), "a turned-down proposal: still named in the view", ss.describe(ss.get(j.sensor.id)));
+  ss.stop(); ws.stop();
+}
+{
+  // (a rollback's restart: the runs under way are killed first)
+  const dir = join(home, "state-r"), marker = join(work, "rollback.out");
+  for (const v of ["0.1.1", "0.1.2"]) { mkdirSync(join(dir, "versions", v), { recursive: true }); writeFileSync(exeOf(dir, v), "#!/bin/sh\n", { mode: 0o755 }); }
+  switchTo(dir, "0.1.1"); switchTo(dir, "0.1.2");
+  const exits = [];
+  const H = startHost({ dir, name: "lite", work: join(home, "hw-r"), port: 0, origins: [], site: "https://sagebrush.space/", given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, log: () => {}, release: { version: "0.1.2", keys: builtInKeys(), channel: builtInChannel(), service: true, exit: (c) => exits.push(c) } });
+  try {
+    const id = H.chats.create("claude", "r").id;
+    const p = H.sensors.propose(id, { kind: "script", title: "slow", language: "sh", script: `sleep 1; echo done > "${marker}"`, schedule: { kind: "interval", minutes: 60 } });
+    H.sensors.approve(p.sensor.id, p.sensor.proposal.sha); H.sensors.runNow(p.sensor.id);
+    await sleep(200);
+    const a = JSON.parse(readFileSync(layout(dir).admin, "utf8"));
+    await fetch(`http://127.0.0.1:${a.port}/admin/upgrade`, { method: "POST", headers: { authorization: `Bearer ${a.token}` }, body: JSON.stringify({ rollback: true, when: "now" }) });
+    await until(() => exits.length > 0, 5_000);
+    await sleep(1_500);
+    ok(exits[0] === RESTART_CODE && !existsSync(marker), "a rollback's restart: a script under way is killed before the host exits", { exits, marker: existsSync(marker) });
+  } finally { H.stop(); }
 }
 done();
