@@ -41,6 +41,8 @@ import "../notebook/permissions.js";
 import "../workspace/git-branch";
 import { openReviewDialog, showWhenBranches } from "../workspace/review/open-dialog";
 import { Workspace } from "../workspace/api";
+import { installAgentHistory } from "../workspace/agent-history";
+import { IdbPatchStore, openHistoryDb } from "../notebook/stores.js";
 import "../workspace/db";
 import "./notebook-artifact";
 import { mountComposer } from "../workspace/agent-chat/composer";
@@ -259,6 +261,15 @@ renderHeader();
 // The workspace, and the pairing with an agent on this computer (a ?pair=CODE&port=N link opens it at once).
 // (a workspace that can't be opened is said, in words, with its error and a [Retry]: never a silent demo, which hid
 // exactly this; the chats here still work as a preview)
+// (an agent's write of a notebook here keeps the version before it and its result in the notebook's TimeTravel, with
+// who made it (S6): this page shows no notebook, so the history is one opened for the write, from TimeTravel's own
+// bundle beside this page's)
+let historyDb: Promise<IDBDatabase | null> | null = null;
+installAgentHistory({
+  load: () => import(/* @vite-ignore */ new URL("../sagebrush-history.js", import.meta.url).href),
+  db: () => (historyDb ??= openHistoryDb({ onVersionChange: () => { historyDb = null; } }).catch(() => null)),
+  IdbPatchStore: IdbPatchStore as any,
+});
 let retrying = false;
 let stopReviewButton: (() => void) | null = null; // (the "Review changes" button shown while a branch exists)
 async function openWorkspace(again = false): Promise<boolean> {

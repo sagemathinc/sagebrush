@@ -32,6 +32,7 @@ const SCRIPTS = {
   READIT: [{ read: { path: "browser:/notes.md" } }],
   EDITSTALE: [{ edit: { path: "browser:/notes.md", old_string: "alpha", new_string: "OMEGA", expected_revision: "sha256:0000000000000000" } }],
   NOTEBOOK: [{ write: { path: "browser:/spiral.ipynb", content: NB_TEXT } }, { notebook_check: { path: "browser:/spiral.ipynb" } }],
+  NBEDIT: [{ read: { path: "browser:/spiral.ipynb" } }, { edit: { path: "browser:/spiral.ipynb", old_string: "x = 1", new_string: "x = 2", expected_revision: "@REV@" } }],
   OPENIT: [{ open: { path: "browser:/notes.md" } }],
   READUP: [{ read: { path: "@UPLOAD@" } }],
   READNB: [{ read: { path: "@UPLOADNB@" } }],
@@ -59,7 +60,9 @@ const stub = createServer((req, res) => {
     res.writeHead(200, { ...CORS, "content-type": "text/event-stream" });
     if (tools.length < script.length) {
       const [name, args] = Object.entries(script[tools.length])[0];
-      const a = JSON.parse(JSON.stringify(args).replace("@UPLOAD@", upload).replace("@UPLOADNB@", uploadNb));
+      // (@REV@: the revision the last tool's answer gave, as a model reads it back)
+      const rev = /revision (sha256:[0-9a-f]+)/.exec(results.at(-1) ?? "")?.[1] ?? "";
+      const a = JSON.parse(JSON.stringify(args).replace("@UPLOAD@", upload).replace("@UPLOADNB@", uploadNb).replace("@REV@", rev));
       res.write(chunk({ role: "assistant", content: null, tool_calls: [{ index: 0, id: `call${tools.length}`, type: "function", function: { name, arguments: JSON.stringify(a) } }] }));
       res.write(chunk({}, "tool_calls", { usage: { prompt_tokens: 40, completion_tokens: 5 } }));
     } else {
@@ -157,6 +160,13 @@ try {
   let cells = null; try { cells = JSON.parse(nb).cells; } catch {}
   ok("F-nb-json", Array.isArray(cells) && cells.length === 2 && cells[0].type === "markdown" && /\$r = \\theta\$/.test(cells[0].code) && !cells[1].type && cells[1].code === "x = 1", "a notebook written as Markdown is a notebook document in this browser (as the notebook page keeps one)", nb?.slice(0, 300));
   ok("F-nb-check", /2 cells \(1 Markdown, 1 code/.test(results.at(-1) ?? "") && /no problems found/.test(results.at(-1) ?? ""), "notebook_check reports its cells", results.at(-1));
+
+  // ---- S6: the agent edits the notebook: its TimeTravel keeps the state before (x = 1) and the result (x = 2), each
+  // attributed to the chat's model, in this browser, for the person (here signed out: "you")
+  await say("then NBEDIT", `/done NBEDIT after 2 tool calls/.test(document.getElementById('log').innerText) && document.querySelector('#stop').hidden`);
+  const tt = await ev(`new Promise((ok) => { const r = indexedDB.open("sagebrush-history"); r.onsuccess = () => { const db = r.result, q = db.transaction("history").objectStore("history").getAll(); q.onsuccess = () => { ok(q.result.filter((x) => x.env?.meta?.author).map((x) => ({ step: x.env.meta.step, label: x.env.meta.author.label, place: x.env.meta.author.place, actor: x.env.meta.author.actor }))); db.close(); }; }; r.onerror = () => ok(null); })`);
+  ok("F-nb-history", /Edited browser:\/spiral\.ipynb/.test(results.at(-1) ?? "") && Array.isArray(tt) && tt.length === 2 && tt[0].step === "before" && tt[1].step === "after" && tt.every((v) => /Agent 1B/.test(v.label) && v.place === "this browser" && v.actor === "agent:tiny-agent-1b"),
+    "the agent's edit of a notebook: its TimeTravel keeps the state before and the result, attributed to the chat's model in this browser", { r: results.at(-1), tt });
 
   // ---- open: shown beside the chat
   await say("OPENIT", `/done OPENIT/.test(document.getElementById('log').innerText) && document.querySelector('#stop').hidden`);

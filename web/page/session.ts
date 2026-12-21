@@ -42,6 +42,9 @@ export function pageSession(p: PageContext) {
     let NotebookHistory: any;
     try { ({ NotebookHistory, textHash: p.textHashFn } = await p.loadHistory()); } catch (e) { return console.warn("history:", e); }
     if (p.current.id !== id) return;
+    // (one history of a notebook per tab: an agent's write's own, opened while the page didn't show it, closed first)
+    await p.agentHistoryIdle?.(id);
+    if (p.current.id !== id) return;
     const h = new NotebookHistory(new p.IdbPatchStore(hdb, id));
     await h.init();
     if (p.current.id !== id) return h.close(); // another notebook opened meanwhile

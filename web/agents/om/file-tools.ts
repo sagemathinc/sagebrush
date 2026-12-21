@@ -9,10 +9,12 @@
 //     then writeIfUnchanged on the sha it read: refused, with nothing written, if the file changed meanwhile);
 //   - edit needs expected_revision always, and old_string unique (or replace_all), then writeIfUnchanged likewise;
 //   - a location that isn't writable (Cloud, for now) is said so, never worked around;
-//   - outside this browser (a machine's or Cloud's place) nothing is changed unless the place keeps history of agents'
-//     changes (caps.history: none does yet) and the person allowed this chat's model to (its Model settings, off by
-//     default), and even then never a hidden file or folder (".bashrc", ".ssh/…"), nor anything outside the agents'
-//     folder where the location names one.
+//   - nothing is changed where the place keeps no history of agents' changes (caps.history: this browser's does, S6),
+//     and every change is made with who it's by (the page's author: the chat's model, this browser, the person), so
+//     the place keeps the version before it and its result, credited to the agent;
+//   - outside this browser (a machine's or Cloud's place) nothing is changed unless, too, the person allowed this
+//     chat's model to (its Model settings, off by default), and even then never a hidden file or folder (".bashrc",
+//     ".ssh/…"), nor anything outside the agents' folder where the location names one.
 // A notebook (.ipynb) is read, edited and written as Markdown text (nb-text.ts: MyST, {code-cell} fences), never as
 // its JSON; cells left as they were keep their outputs. notebook_check checks its Markdown cells (nb-check.ts); its
 // code cells aren't run here.
@@ -21,7 +23,8 @@
 // change still needs the revision the model read, so text in a file can never make it overwrite something unread.
 import { AddressError, addressable, addressOf, BROWSER_PLACE, CLOUD_PLACE, dirOf, quoted, resolve, type Resolved } from "../../workspace/address";
 import { applyEdit, checkRevision, EditError, REVISION_HELP, revisionOf, verifyHint } from "../../workspace/file-edit";
-import { locations, type FileLocation, type LocationEntry } from "../../workspace/locations";
+import { locations, type ChangeBy, type FileLocation, type LocationEntry } from "../../workspace/locations";
+import { authorOf, type Author } from "../../workspace/author";
 import { RESULT_MAX, type ToolOut, type ToolSpec, type Tools } from "./harness";
 import { markdownLines } from "./nb-check";
 import { cellsOfText, looksLikeJson, notebookFromText, NotebookTextError, notebookText, readOnlyBlocks, roundTrips, sameCells } from "./nb-text";
@@ -43,6 +46,11 @@ export type FileToolsDeps = {
   writeHosts?(): boolean;
   /** the folder of a location's where agents may change files, if it names one ("~/agents", say); null: none known */
   agentsFolder?(loc: FileLocation): string | null;
+  /** the signed-in person's name (who the agent works for), or null: the page's */
+  person?(): string | null;
+  /** who this agent is, as history shows its changes (S6: its label, where it runs, the person), given by the page from
+   *  the chat's model as the person configured it, never from what the model says; none: no file is changed */
+  author?(): Author | null;
 };
 
 const ADDR = "an address: browser:/notes.md (this browser) or cloud:/My files/x.tex (a Cloud volume)";
@@ -93,6 +101,8 @@ function arg(a: Record<string, unknown>, k: string): string {
   if (typeof v !== "string" || !v.trim()) throw new EditError(`give ${k}`);
   return v;
 }
+// (what the file's history missed of a change that was written (S6): said, so the agent can tell the person)
+const lateNote = (w: { late?: string }) => (w.late ? ` Note: ${w.late}.` : "");
 const said = (e: unknown) => (e instanceof AddressError || e instanceof EditError ? e.message : e instanceof Error ? e.message.slice(0, 300) : String(e).slice(0, 300));
 
 /** The tools, run: each answers text (isError when refused), never throws. */
@@ -114,19 +124,27 @@ export function fileTools(d: FileToolsDeps = {}): Tools {
     if (got.bytes.length > PAGE_READ_MAX) throw tooBig(r, got.bytes.length);
     return { bytes: got.bytes, sha256: got.sha256, rev: shaRev(got.sha256) };
   }
-  const mustWrite = (r: Resolved) => {
+  /** Who the change is by (S6), for the location's history of it; refused, nothing written, without one. */
+  const changeBy = (r: Resolved): ChangeBy => {
+    const author = authorOf(d.author?.() ?? null);
+    if (!author) throw new EditError(`${r.shown}: this page doesn't say who you are for the file's history, so files aren't changed here. Nothing was written.`);
+    return { author };
+  };
+  const mustWrite = (r: Resolved): ChangeBy => {
     if (r.loc.status() !== "online") throw new EditError(`${r.shown}: ${r.loc.label} is ${r.loc.status()} now: try again once it's back`);
     if (!r.loc.writable()) throw new EditError(`${r.shown}: ${r.loc.label} takes no changes from here (read only for now)`);
+    // (no agent write where the place keeps no history of it (this browser keeps it: S6), and none without who it's by)
+    if (r.loc.caps?.history !== true) throw new EditError(`${r.shown}: ${r.loc.label} doesn't keep history yet (a version of a file before and after each change, credited to you), so files there aren't changed by agents. Nothing was written.`);
+    const by = changeBy(r);
     // (outside this browser: only with the person's leave, for this chat's model; never a hidden file or folder; only in
     //  the agents' folder where the location names one)
     if (r.loc.kind !== "browser") {
-      // (no agent write where the place keeps no history of it: a version before and after, credited to the agent)
-      if (r.loc.caps?.history !== true) throw new EditError(`${r.shown}: ${r.loc.label} doesn't keep history yet (a version of a file before and after each change, credited to you), so files there aren't changed by agents. Nothing was written.`);
       if (!d.writeHosts?.()) throw new EditError(`${r.shown}: you may change files only in this browser (${BROWSER_PLACE}:/…) unless the person allows more. Nothing was written. The person can let this model change files on ${r.loc.label} in its Model settings ("Let it change files outside this browser").`);
       if (r.path.split("/").some((x) => x.startsWith("."))) throw new EditError(`${r.shown}: hidden files and folders (a name starting with ".", such as .bashrc or .ssh) are never changed outside this browser. Nothing was written.`);
       const home = d.agentsFolder?.(r.loc) ?? null;
       if (home && !(r.path === home || r.path.startsWith(home.replace(/\/$/, "") + "/"))) throw new EditError(`${r.shown}: on ${r.loc.label}, files are changed only in its agents' folder (${addressOf(r.loc, home) ?? home}). Nothing was written.`);
     }
+    return by;
   };
   /** A notebook's bytes as its .ipynb text. This browser's location keeps a notebook as the page's own document (its
    *  JSON: cells of { type, code, outputs }), the .ipynb made from it; a machine's or Cloud's file is the .ipynb. */
@@ -203,25 +221,25 @@ export function fileTools(d: FileToolsDeps = {}): Tools {
     async write(a) {
       const r = where(arg(a, "path"));
       if (typeof a.content !== "string") throw new EditError("give content");
-      mustWrite(r);
+      const by = mustWrite(r);
       const now = await current(r);
       checkRevision(r.shown, now?.rev ?? null, a.expected_revision, { mayOverwrite: false });
       const bytes = toBytes(r, a.content, now?.bytes ?? null);
       if (!now) {
-        try { await r.loc.create(r.path, bytes); } catch (e) { throw new EditError(`${r.shown} wasn't made: ${said(e)} (if it's there now, read it and give its revision)`); }
+        try { await r.loc.create(r.path, bytes, by); } catch (e) { throw new EditError(`${r.shown} wasn't made: ${said(e)} (if it's there now, read it and give its revision)`); }
         d.wrote?.(r.shown, "created");
         return `Made ${r.shown} (${MB(bytes.length)}).${verifyHint(r.shown)}`;
       }
-      const w = await r.loc.writeIfUnchanged(r.path, bytes, now.sha256);
+      const w = await r.loc.writeIfUnchanged(r.path, bytes, now.sha256, by);
       if ("conflict" in w) throw new EditError(`${r.shown} changed while you wrote it: it's at revision ${shaRev(w.current.sha256)} now. Nothing was written: read it again, then redo your change.`);
       if ("missing" in w) throw new EditError(`${r.shown} was removed while you wrote it. Nothing was written.`);
       d.wrote?.(r.shown, "wrote");
-      return `Wrote ${r.shown} (${MB(bytes.length)}; revision ${shaRev(w.sha256)}).${verifyHint(r.shown)}`;
+      return `Wrote ${r.shown} (${MB(bytes.length)}; revision ${shaRev(w.sha256)}).${lateNote(w)}${verifyHint(r.shown)}`;
     },
     async edit(a) {
       const r = where(arg(a, "path"));
       if (a.expected_revision === undefined || a.expected_revision === null || a.expected_revision === "") throw new EditError(`give expected_revision: the revision read gave for ${r.shown}`);
-      mustWrite(r);
+      const by = mustWrite(r);
       const now = await current(r);
       checkRevision(r.shown, now?.rev ?? null, a.expected_revision, { mayOverwrite: true });
       if (!now) throw new EditError(`${r.shown} isn't there`);
@@ -237,11 +255,11 @@ export function fileTools(d: FileToolsDeps = {}): Tools {
         if (sameCells(cellsOfText(nameOf(r.path), text), cellsOfText(nameOf(r.path), next))) throw new EditError(`${r.shown}: that edit changes no cell (only read-only text: the head line or an output comment). Nothing was written.`);
       }
       const bytes = toBytes(r, next, now.bytes);
-      const w = await r.loc.writeIfUnchanged(r.path, bytes, now.sha256);
+      const w = await r.loc.writeIfUnchanged(r.path, bytes, now.sha256, by);
       if ("conflict" in w) throw new EditError(`${r.shown} changed while you edited it: it's at revision ${shaRev(w.current.sha256)} now. Nothing was written: read it again, then redo your change.`);
       if ("missing" in w) throw new EditError(`${r.shown} was removed while you edited it. Nothing was written.`);
       d.wrote?.(r.shown, "edited");
-      return `Edited ${r.shown}: ${n} change${n === 1 ? "" : "s"}, from line ${line} (revision ${shaRev(w.sha256)}).${verifyHint(r.shown)}`;
+      return `Edited ${r.shown}: ${n} change${n === 1 ? "" : "s"}, from line ${line} (revision ${shaRev(w.sha256)}).${lateNote(w)}${verifyHint(r.shown)}`;
     },
     async open(a) {
       const r = where(arg(a, "path"));

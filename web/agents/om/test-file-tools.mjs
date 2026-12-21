@@ -43,13 +43,15 @@ function stand(id, place, files = {}, o = {}) {
   return Object.assign(L, o);
 }
 
+// (who the agent is, as the page gives it (S6): every write carries it; without one nothing is written (test-agent-history.mjs))
+const AS = { author: () => ({ kind: "agent", actor: "agent:test", label: "Test", place: "this browser", person: null }) };
 const B = stand("browser", { name: "browser" }, { "/notes.md": "alpha\nbeta\ngamma\n", "/dup.txt": "x x\n", "/bin.dat": "\u0000\u0001\u0002" }, { kind: "browser" });
 const C = stand(`${CLOUD_PLACE}:v1`, { name: CLOUD_PLACE, dir: "/My files" }, { "/r.md": "read only\n" }, { canWrite: false, kind: CLOUD_PLACE });
 const M = stand("lite", { name: "lite" }, {});
 const opened = [], wrote = [];
 // (whether the person allowed this model to change files outside this browser: its Model settings)
 let allowHosts = false;
-const T = fileTools({ locations: () => [B, C, M], open: (loc, e, shown) => opened.push(shown), wrote: (s, w) => wrote.push(`${w} ${s}`), writeHosts: () => allowHosts });
+const T = fileTools({ ...AS, locations: () => [B, C, M], open: (loc, e, shown) => opened.push(shown), wrote: (s, w) => wrote.push(`${w} ${s}`), writeHosts: () => allowHosts });
 const call = (n, a) => T.call(n, a, new AbortController().signal);
 const revOf = (t) => /\(revision (sha256:[0-9a-f]{16})\)/.exec(t)?.[1];
 
@@ -165,7 +167,7 @@ ok(r.isError, "a path that isn't text: an error result", r.text);
     { id: "c2", code: "print(2)", outputs: [{ output_type: "stream", name: "stdout", text: "2\n" }], n: 2 },
   ] });
   const BW = stand("browser", { name: "browser" }, { "/d.ipynb": DOC }, { kind: "browser" });
-  const T2 = fileTools({ locations: () => [BW] });
+  const T2 = fileTools({ ...AS, locations: () => [BW] });
   let q = await T2.call("read", { path: "browser:/d.ipynb" });
   ok(!q.isError && /```\{code-cell\} python\n\s+\d+\tprint\(1\)/.test(q.text) && /# Doc \$x\^2\$/.test(q.text), "this browser's notebook document is read as Markdown", q.text.slice(0, 400));
   q = await T2.call("edit", { path: "browser:/d.ipynb", old_string: "print(2)", new_string: "print(3)", expected_revision: revOf(q.text) });
@@ -180,7 +182,7 @@ ok(r.isError, "a path that isn't text: an error result", r.text);
   const R1 = stand(`${CLOUD_PLACE}:r1`, { name: CLOUD_PLACE, dir: "/Research" }, {}, { kind: CLOUD_PLACE, label: "Research" });
   const R2 = stand(`${CLOUD_PLACE}:r2`, { name: CLOUD_PLACE, dir: "/Research" }, {}, { kind: CLOUD_PLACE, label: "Research" });
   const AB = stand(`${CLOUD_PLACE}:ab`, undefined, {}, { kind: CLOUD_PLACE, label: "a/b" });
-  const q = await fileTools({ locations: () => [B, R1, R2, AB] }).call("volumes", {});
+  const q = await fileTools({ ...AS, locations: () => [B, R1, R2, AB] }).call("volumes", {});
   ok(/browser:\//.test(q.text) && !/cloud:\/Research —/.test(q.text) && /Not reachable by address:[\s\S]*"Research" and "Research": two volumes share one name[\s\S]*"a\/b": a volume whose name can't be part of an address/.test(q.text), "volumes lists the reachable places, then what isn't reachable and why", q.text);
 }
 
@@ -194,7 +196,7 @@ ok(r.isError, "a path that isn't text: an error result", r.text);
     { cell_type: "code", id: "c1", metadata: {}, source: ["keep_me = 1"], outputs: [{ output_type: "stream", name: "stdout", text: ["k\n"] }], execution_count: 1 },
   ]);
   const BT = stand("m", { name: "lite" }, { "/t.ipynb": tricky });
-  const TT = fileTools({ locations: () => [BT], writeHosts: () => true });
+  const TT = fileTools({ ...AS, locations: () => [BT], writeHosts: () => true });
   let q = await TT.call("read", { path: "lite:/t.ipynb" });
   ok(!q.isError && /```\\\{code-cell\} python/.test(q.text) && /\\\+\+\+/.test(q.text) && /\\<!-- sagebrush-output/.test(q.text), "a cell's own fence, +++ and sagebrush comment lines are escaped in the plain form", q.text);
   q = await TT.call("edit", { path: "lite:/t.ipynb", old_string: "done", new_string: "DONE", expected_revision: revOf(q.text) });
@@ -203,14 +205,14 @@ ok(r.isError, "a path that isn't text: an error result", r.text);
   // (a Markdown cell with a fence left open: the plain form would read the code cell after it into it; refused, never
   //  cells lost)
   const BC = stand("m2", { name: "lite2" }, { "/c.ipynb": NB2([{ cell_type: "markdown", id: "m1", metadata: {}, source: ["An open fence:\n", "```python\n", "x = 1"] }, { cell_type: "code", id: "c2", metadata: {}, source: ["y = 2"], outputs: [], execution_count: null }]) });
-  const TC = fileTools({ locations: () => [BC], writeHosts: () => true });
+  const TC = fileTools({ ...AS, locations: () => [BC], writeHosts: () => true });
   q = await TC.call("read", { path: "lite2:/c.ipynb" });
   ok(q.isError && /can't be shown in the plain form/.test(q.text), "a notebook the plain form can't give back exactly: read refuses it, saying why", q.text);
   q = await TC.call("edit", { path: "lite2:/c.ipynb", old_string: "y = 2", new_string: "y = 3", expected_revision: "sha256:" + (await sha(enc.encode(BC.now("/c.ipynb")))).slice(0, 16) });
   ok(q.isError && /can't be shown in the plain form/.test(q.text) && JSON.parse(BC.now("/c.ipynb")).cells.length === 2, "…and it's never changed through it", q.text);
   // (a code cell holding the read-only comment's start: escaped in a code cell too, so it's given back exactly)
   const BK = stand("m3", { name: "lite3" }, { "/k.ipynb": NB2([{ cell_type: "code", id: "c1", metadata: {}, source: ["s = '''\n", "<!-- sagebrush-output\n", "-->\n", "'''"], outputs: [], execution_count: null }, { cell_type: "code", id: "c2", metadata: {}, source: ["y = 2"], outputs: [{ output_type: "stream", name: "stdout", text: ["2\n"] }], execution_count: 1 }]) });
-  const TK = fileTools({ locations: () => [BK], writeHosts: () => true });
+  const TK = fileTools({ ...AS, locations: () => [BK], writeHosts: () => true });
   q = await TK.call("read", { path: "lite3:/k.ipynb" });
   q = await TK.call("edit", { path: "lite3:/k.ipynb", old_string: "s = ", new_string: "t = ", expected_revision: revOf(q.text) });
   const kj = JSON.parse(BK.now("/k.ipynb"));
@@ -221,7 +223,7 @@ ok(r.isError, "a path that isn't text: an error result", r.text);
 {
   const H = stand("host", { name: "lab" }, { "/home/u/x.txt": "x\n", "/home/u/.bashrc": "alias\n" });
   let allow = false;
-  const TH = fileTools({ locations: () => [B, H], writeHosts: () => allow });
+  const TH = fileTools({ ...AS, locations: () => [B, H], writeHosts: () => allow });
   let q = await TH.call("read", { path: "lab:/home/u/x.txt" });
   const hrev = revOf(q.text);
   q = await TH.call("write", { path: "lab:/home/u/new.txt", content: "n" });
@@ -238,18 +240,18 @@ ok(r.isError, "a path that isn't text: an error result", r.text);
   ok(q.isError && /hidden files/.test(q.text) && H.writes === 1, "…nor anything in a dot-folder (~/.ssh/x)", q.text);
   q = await TH.call("write", { path: "lab:/home/u/.config/app/x", content: "x" });
   ok(q.isError && /hidden files/.test(q.text), "…at any depth (.config/…)", q.text);
-  const TA = fileTools({ locations: () => [H], writeHosts: () => true, agentsFolder: () => "/home/u/agents" });
+  const TA = fileTools({ ...AS, locations: () => [H], writeHosts: () => true, agentsFolder: () => "/home/u/agents" });
   q = await TA.call("write", { path: "lab:/home/u/elsewhere.txt", content: "x" });
   ok(q.isError && /agents' folder/.test(q.text) && H.now("/home/u/elsewhere.txt") === null, "…and where the location names an agents' folder, nothing outside it", q.text);
   q = await TA.call("write", { path: "lab:/home/u/agents/a.txt", content: "x" });
   ok(!q.isError && H.now("/home/u/agents/a.txt") === "x", "…inside it, allowed", q.text);
   // (a place that keeps no history of agents' changes: refused even when allowed, the first thing said)
   const NH = stand("nohist", { name: "nh" }, { "/a.txt": "a\n" }, { caps: {} });
-  q = await fileTools({ locations: () => [NH], writeHosts: () => true }).call("write", { path: "nh:/b.txt", content: "b" });
+  q = await fileTools({ ...AS, locations: () => [NH], writeHosts: () => true }).call("write", { path: "nh:/b.txt", content: "b" });
   ok(q.isError && /doesn't keep history yet/.test(q.text) && NH.now("/b.txt") === null, "a place that doesn't keep history (no caps.history): an agent's write refused even when the person allowed it", q.text);
-  q = await fileTools({ locations: () => [NH], writeHosts: () => false }).call("write", { path: "nh:/b.txt", content: "b" });
+  q = await fileTools({ ...AS, locations: () => [NH], writeHosts: () => false }).call("write", { path: "nh:/b.txt", content: "b" });
   ok(q.isError && /doesn't keep history yet/.test(q.text), "…and said first when not allowed either (allowing it wouldn't help)", q.text);
-  q = await fileTools({ locations: () => [B] }).call("write", { path: "browser:/mine.txt", content: "m" });
+  q = await fileTools({ ...AS, locations: () => [B] }).call("write", { path: "browser:/mine.txt", content: "m" });
   ok(!q.isError && B.now("/mine.txt") === "m", "this browser's files need no allowance");
 }
 
@@ -260,7 +262,7 @@ ok(r.isError, "a path that isn't text: an error result", r.text);
   const etag = (sha) => `W/"${sha.slice(0, 6)}-x"`;
   E.read = async (p) => { const g = await base.read(p); return { ...g, sha256: etag(g.sha256) }; };
   E.writeIfUnchanged = async (p, bytes, b) => { const now = await base.read(p); if (etag(now.sha256) !== b) return { conflict: true, current: { version: "", sha256: etag(now.sha256) } }; const w = await base.writeIfUnchanged(p, bytes, now.sha256); return "ok" in w ? { ...w, sha256: etag(w.sha256) } : w; };
-  const TE = fileTools({ locations: () => [E] });
+  const TE = fileTools({ ...AS, locations: () => [E] });
   let q = await TE.call("read", { path: "browser:/e.txt" });
   const erev = revOf(q.text);
   ok(/^sha256:[0-9a-f]{16}$/.test(erev ?? ""), "an opaque version (an etag) gives a revision of the one form", q.text);
@@ -274,7 +276,7 @@ ok(r.isError, "a path that isn't text: an error result", r.text);
 {
   const big = Array.from({ length: 300 }, (_, i) => `line ${i} of some ordinary source text here`).join("\n") + "\n";
   const BB = stand("b", { name: "browser" }, { "/big.txt": big }, { kind: "browser" });
-  const TB = fileTools({ locations: () => [BB] });
+  const TB = fileTools({ ...AS, locations: () => [BB] });
   let q = await TB.call("read", { path: "browser:/big.txt" });
   ok(q.text.length <= RESULT_MAX && /^\(revision sha256:[0-9a-f]{16}\)/.test(q.text) && /read on with offset (\d+)/.test(q.text), "a 300-line file: the answer fits the clip, its revision first and where to read on last", { n: q.text.length, tail: q.text.slice(-120) });
   const next = Number(/read on with offset (\d+)/.exec(q.text)?.[1]);
@@ -290,7 +292,7 @@ ok(r.isError, "a path that isn't text: an error result", r.text);
 {
   const DOC = JSON.stringify({ name: "Title kept", mode: "python", autorun: "always", seed: "abcd", here: true, cells: [{ id: "a1", type: "markdown", code: "# T" }, { id: "c1", code: "x = 1", outputs: [{ output_type: "stream", name: "stdout", text: "1\n" }], n: 1, hide: true }] });
   const BN = stand("b", { name: "browser" }, { "/n.ipynb": DOC }, { kind: "browser" });
-  const TN = fileTools({ locations: () => [BN] });
+  const TN = fileTools({ ...AS, locations: () => [BN] });
   let q = await TN.call("read", { path: "browser:/n.ipynb" });
   q = await TN.call("edit", { path: "browser:/n.ipynb", old_string: "# T", new_string: "# Title", expected_revision: revOf(q.text) });
   const nj = JSON.parse(BN.now("/n.ipynb"));
@@ -304,7 +306,7 @@ ok(r.isError, "a path that isn't text: an error result", r.text);
     { id: "m", cell_type: "markdown", metadata: {}, source: "important notes" },
     { id: "c2", cell_type: "code", metadata: {}, source: "y = 2", outputs: [], execution_count: null }] });
   const R = stand("r", { name: "lab" }, { "/e.ipynb": NB3 });
-  const TR = fileTools({ locations: () => [R], writeHosts: () => true });
+  const TR = fileTools({ ...AS, locations: () => [R], writeHosts: () => true });
   let q = await TR.call("read", { path: "lab:/e.ipynb" });
   const rv = revOf(q.text);
   q = await TR.call("edit", { path: "lab:/e.ipynb", old_string: "RESULT\n-->", new_string: "RESULT", expected_revision: rv });
@@ -325,7 +327,7 @@ ok(r.isError, "a path that isn't text: an error result", r.text);
     { id: "first", cell_type: "code", metadata: {}, source: "print(x)", execution_count: 1, outputs: [{ output_type: "stream", name: "stdout", text: "ONE\n" }] },
     { id: "second", cell_type: "code", metadata: {}, source: "print(x)", execution_count: 3, outputs: [{ output_type: "stream", name: "stdout", text: "TWO\n" }] }] });
   const I = stand("i", { name: "lab" }, { "/d.ipynb": D });
-  const TI = fileTools({ locations: () => [I], writeHosts: () => true });
+  const TI = fileTools({ ...AS, locations: () => [I], writeHosts: () => true });
   let q = await TI.call("read", { path: "lab:/d.ipynb" });
   const body = q.text.split("\n").slice(2).filter((l) => /^\s+\d+\t/.test(l)).map((l) => l.replace(/^\s+\d+\t/, "")).join("\n");
   q = await TI.call("write", { path: "lab:/d.ipynb", content: body.replace("print(x)", "print(y)"), expected_revision: revOf(q.text) });
@@ -342,7 +344,7 @@ ok(r.isError, "a path that isn't text: an error result", r.text);
     { id: "c2", cell_type: "code", metadata: {}, source: "z = 0", outputs: [], execution_count: null },
     { id: "m2", cell_type: "markdown", metadata: {}, source: "+++ {\"a\": 1}\nnot metadata" }] });
   const WL = stand("w", { name: "lab" }, { "/w.ipynb": W });
-  const TW = fileTools({ locations: () => [WL], writeHosts: () => true });
+  const TW = fileTools({ ...AS, locations: () => [WL], writeHosts: () => true });
   let q = await TW.call("read", { path: "lab:/w.ipynb" });
   ok(!q.isError, "a notebook with blank Markdown cells, Windows line ends and a \"+++ {json}\" line reads", q.text);
   q = await TW.call("edit", { path: "lab:/w.ipynb", old_string: "z = 0", new_string: "z = 1", expected_revision: revOf(q.text) });
@@ -357,11 +359,11 @@ ok(r.isError, "a path that isn't text: an error result", r.text);
   const zlist = Z.list;
   Z.list = async (dir) => (await zlist(dir)).map((e) => (e.path === "/huge.bin" ? { ...e, size: 9_000_000 } : e));
   const zread = Z.read; Z.read = async (p) => { reads++; return zread(p); };
-  let q = await fileTools({ locations: () => [Z] }).call("read", { path: "lab:/huge.bin" });
+  let q = await fileTools({ ...AS, locations: () => [Z] }).call("read", { path: "lab:/huge.bin" });
   ok(q.isError && /9\.0 MB/.test(q.text) && /8\.0 MB/.test(q.text) && reads === 0, "a file over the 8 MB cap (the attachments' cap too) is refused by its size, before it's read", { q: q.text, reads });
   const many = JSON.stringify({ nbformat: 4, nbformat_minor: 5, metadata: {}, cells: Array.from({ length: 400 }, (_, i) => ({ id: `m${i}`, cell_type: "markdown", metadata: {}, source: `cell ${i} with a literal \\n escape and \fbox` })) });
   const NBK = stand("k", { name: "browser" }, { "/many.ipynb": many }, { kind: "browser" });
-  q = await fileTools({ locations: () => [NBK] }).call("notebook_check", { path: "browser:/many.ipynb" });
+  q = await fileTools({ ...AS, locations: () => [NBK] }).call("notebook_check", { path: "browser:/many.ipynb" });
   ok(!q.isError && q.text.length <= RESULT_MAX && /more lines not shown/.test(q.text) && /400 Markdown cells with problems/.test(q.text), "notebook_check's answer fits in what the model reads, the rest counted", { n: q.text.length, tail: q.text.slice(-200) });
 }
 

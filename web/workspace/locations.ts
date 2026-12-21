@@ -4,6 +4,7 @@
 // (location-browser.ts); Cloud registers itself from web/cloud-volume/ behind CLOUD_VOLUMES; machines follow.
 // Their folders open in place in the panel; a file opens where the page says (BrowserHost.openLocation: the Agents page
 // shows it beside the chat); a page that doesn't say draws them without an open action.
+import type { Author } from "./author";
 
 /** One entry of a location's folder. size and mtime are required: the size step, Keep on this device and the rows'
  * times read them without a read. `version` is opaque, compared for equality only: a file replaced at the same path
@@ -26,7 +27,11 @@ export type LocationEntry = {
 
 /** What writeIfUnchanged answers, never thrown: written; refused because the file changed since `baseSha` (with what's
  * there now); or refused because there's no file at that path (nothing written: a new file is `create`'s). */
-export type WriteResult = { ok: true; version: string; sha256: string } | { conflict: true; current: { version: string; sha256: string } } | { missing: true };
+/** `late` (S6): written, but the history it keeps of an agent's change missed a part of it (said to the agent). */
+export type WriteResult = { ok: true; version: string; sha256: string; late?: string } | { conflict: true; current: { version: string; sha256: string } } | { missing: true };
+/** Who a change is by (S6), given by the page for an agent's change: where the location keeps history (caps.history),
+ *  the versions it keeps around the change say so. */
+export type ChangeBy = { author: Author };
 
 export type LocationStatus = "online" | "offline" | "locked";
 
@@ -61,9 +66,9 @@ export interface FileLocation {
   readRange?(path: string, start: number, end: number): Promise<Uint8Array>;
   /** each path's version now, or missing */
   versions(paths: string[]): Promise<({ path: string; version: string } | { path: string; missing: true })[]>;
-  writeIfUnchanged(path: string, bytes: Uint8Array, baseSha: string): Promise<WriteResult>;
+  writeIfUnchanged(path: string, bytes: Uint8Array, baseSha: string, by?: ChangeBy): Promise<WriteResult>;
   /** a new file; refused if the name is taken */
-  create(path: string, bytes: Uint8Array): Promise<LocationEntry>;
+  create(path: string, bytes: Uint8Array, by?: ChangeBy): Promise<LocationEntry>;
   rename(from: string, to: string): Promise<LocationEntry>;
   /** to the location's Trash; where it went there */
   trash(path: string): Promise<LocationEntry>;

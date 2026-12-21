@@ -4,11 +4,14 @@
 // upward (index.html's shell block).
 import { mountAccount } from "../../workspace/account";
 
-let mounted = false;
+let mounted = false, signedInName: string | null = null;
 /** The account in the sidebar's foot (#acctslot), once. */
 export function mountSideAccount() {
   const slot = document.getElementById("acctslot");
   if (mounted || !slot) return;
   mounted = true;
-  mountAccount(slot);
+  void mountAccount(slot).ready.then((a) => { signedInName = a.state === "in" ? a.name : null; }, () => {});
 }
+/** The signed-in person's name as the account shows it, or null (not signed in, or not known yet): who an agent's
+ *  changes are for, in history (S6). */
+export const personName = () => signedInName;

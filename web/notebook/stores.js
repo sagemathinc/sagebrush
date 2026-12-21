@@ -714,6 +714,12 @@ export class IdbPatchStore {
     if (why) throw new Error(`not done: ${why}`);
   }
   range() { return IDBKeyRange.bound([this.id, ""], [this.id, "\uffff"]); }
+  /** Whether the patch `time` is stored here (S6: a classic append's outcome, read back once `appending` settles: its
+   * write is refused, by the fence or the workspace, without an answer). */
+  async has(time) {
+    if (!this.db) return false;
+    return (await idb(this.db, "history", "readonly", (st) => st.getKey([this.id, time])).catch(() => undefined)) !== undefined;
+  }
   async loadInitial() {
     // (the rows and the fence they belong with, in one transaction)
     const both = this.db ? await new Promise((ok, no) => {

@@ -17,6 +17,7 @@ import { capsOf, CREDIT_LIMIT, DEFAULT_CAPS, FREE_LIMITED, keyInfoOf, NO_CREDITS
 import { errText, type Msg, type Step } from "./harness";
 import { piOpenAI, runAgentPi, trimSession, WEB_TURN_MAX, type PiSpec, type WebUse } from "./pi-harness";
 import { fileTools, FILE_TOOLS, FILES_INSTRUCTION, type FileToolsDeps } from "./file-tools";
+import { authorOf, type Author } from "../../workspace/author";
 import type { AgentMessage } from "@earendil-works/pi-agent-core";
 import { isBatch, labelOf, normalizeSaved, whereOf, type OMThread, type OpenModel } from "./label";
 export { isBatch, isFree, labelOf, normalizeSaved, unbatch, whereOf, type OMThread, type OpenModel, type OMSession, type Provider } from "./label";
@@ -48,6 +49,15 @@ export const stepsWords = (m: Pick<OpenModel, "maxSteps">) => (m.maxSteps === UN
 export const shortName = (name: string, id: string) => (name.replace(/^[^:]{1,40}:\s*/, "").replace(/\s*\(free\)\s*$/i, "").trim() || id.split("/").pop() || id).slice(0, 60);
 /** Who the model is, in one line, before its system prompt. */
 export const identityOf = (m: OpenModel) => `You are ${m.name.replace(/\s*\(free\)\s*$/i, "")} (${m.model}), served by ${m.provider === "openrouter" ? "OpenRouter" : `your endpoint ${whereOf(m)}`}, working as a Sagebrush agent in the person's browser.`;
+
+/** Who an open model's changes are by, in the files' history (S6, web/workspace/author.ts): its name as the person
+ * configured it (its id where that isn't plain text), "agent:" its id as a name, this browser, the person; null if no
+ * author can be made of them (the file tools then change nothing). */
+export function authorFor(m: Pick<OpenModel, "name" | "model">, person: string | null): Author | null {
+  const clean = (s: unknown, max: number) => (typeof s === "string" ? s.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu, " ").replace(/\s+/g, " ").trim().slice(0, max) : "");
+  const name = clean(m.model, 200).replace(/[^\w.-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 64) || "open-model";
+  return authorOf({ kind: "agent", actor: `agent:${name}`, label: clean(m.name, 80) || clean(m.model, 80) || "An open model", place: "this browser", person: clean(person, 120) || null });
+}
 
 // ---- keys: the person's, in this browser only
 const OM_KEYS = "sb-open-model-keys-v1";
@@ -254,7 +264,9 @@ export function openModels(d: OMDeps) {
       const identity = identityOf(m);
       // (the file tools, for a model that calls tools and a page that gives them; each call a row in the turn)
       // (changes outside this browser only as this chat's model's setting says now, read at each call: off by default)
-      const files = d.files && m.tools !== false ? { ...d.files, writeHosts: () => { const now = of(chat); return !!now && modelKey(now) === modelKey(m) && now.writeHosts === true; } } : null;
+      // (who its changes are by, in the files' history (S6): this chat's model as the person configured it, in this
+      //  browser, for the signed-in person; never anything the model says)
+      const files = d.files && m.tools !== false ? { ...d.files, writeHosts: () => { const now = of(chat); return !!now && modelKey(now) === modelKey(m) && now.writeHosts === true; }, author: () => authorFor(m, d.files?.person?.() ?? null) } : null;
       const tools = files ? fileTools(files) : { async call(name: string) { return { text: `no tool ${name}`, isError: true }; } };
       const rowOf = new WeakMap<Step, string>();
       let callNo = 0;

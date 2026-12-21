@@ -17,6 +17,7 @@ import { current, interrupt, isRunning, save, state } from "./session";
 import { setPageAgent } from "./state";
 import { uiNext } from "./ui-flag";
 import { openLocationFile } from "./location-file";
+import { personName } from "./account";
 import type { FileLocation, LocationEntry } from "../../workspace/locations";
 
 type Chunk = typeof import("../om/chunk");
@@ -27,10 +28,12 @@ function modelOf(chat: string): OpenModel | null {
   if (m && normalizeSaved(m)) save();
   return m;
 }
-/** The file tools' page side: a file the agent opens is shown beside the chat (S4's location pane); KaTeX, for
- *  notebook_check's math, from the page's math bundle when it has it (a LaTeX build's), else none. */
+/** The file tools' page side: a file the agent opens is shown beside the chat (S4's location pane); the person the
+ *  agent works for (the signed-in account's name: its changes' history says so); KaTeX, for notebook_check's math,
+ *  from the page's math bundle when it has it (a LaTeX build's), else none. */
 const fileDeps = {
   open: (loc: FileLocation, e: LocationEntry) => openLocationFile(loc, e),
+  person: personName,
   katex: () => (import(new URL("../sagebrush-math.js", import.meta.url).href) as Promise<{ renderToString?: (tex: string, o: Record<string, unknown>) => string }>)
     .then((m) => (typeof m.renderToString === "function" ? { renderToString: m.renderToString } : null), () => null),
 };

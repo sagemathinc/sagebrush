@@ -31,7 +31,8 @@
 //
 // A run's code is the cell's input at version `at` (or `code`, for the
 // console's).  Only hashes of files are kept; their bytes are elsewhere.
-import { NO_VERSIONS, PatchHistory, createImmerDbCodec, decodePatchId } from "./patch-history.js";
+import { NO_VERSIONS, PatchHistory, createImmerDbCodec, decodePatchId, authoredTooLarge, AUTHORED_PAYLOAD_MAX } from "./patch-history.js";
+export { authoredTooLarge, AUTHORED_PAYLOAD_MAX };
 import { dbMerge3, mergeDbStrings } from "./db-merge3.ts";
 import { diffMain, encodePatchId, mergeStrings3, MemoryPatchStore } from "patchflow";
 import { BUNDLE } from "./bundle.js";
@@ -187,6 +188,35 @@ export class NotebookHistory extends PatchHistory {
       next = next.set(r);
     }
     return next;
+  }
+  /** An agent's change's version (S6): `doc` kept exactly, as a version from the head (record's merge, from the head
+   * itself: nothing of the head undone), its patch marked with `meta` ({author, step}: web/workspace/author.ts).
+   * Resolves with its id once its row is stored, or null when the head already is `doc` (nothing to keep); rejects,
+   * saying why, when it can't be kept: no session, TimeTravel paused, the store refusing (allowed(): the fence, the
+   * page's gate), the patch too large to sync with its author, or its row not stored once the store's queue is done.
+   * Classic stores only: a journal's versions are its saves' (web/journal/store.js). */
+  async keep(doc, meta) {
+    const paused = () => !this.session || this.paused || !!this.tail;
+    if (paused()) throw new Error(this.session ? "TimeTravel is paused for this notebook" : "its TimeTravel isn't open");
+    await this.store.allowed?.();
+    if (paused()) throw new Error("TimeTravel is paused for this notebook");
+    const next = this.mergedWith(doc, this.docOfHead());
+    if (next.isEqual(this.committed())) return null;
+    // (no larger than a sealed patch can be with its author: refused, nothing kept)
+    this.admit = (env) => (authoredTooLarge(env) ? { refused: "this version with its author is too large for TimeTravel to sync" } : null);
+    let env;
+    try { env = this.commit(next, meta); } finally { this.admit = undefined; }
+    if (!env) throw new Error("its TimeTravel isn't open");
+    if (env.notAdmitted) throw new Error(env.notAdmitted.refused);
+    await this.store.appending;
+    if (this.refusedTime === env.time || !(await this.store.has?.(env.time))) throw new Error("TimeTravel didn't keep it (your files are busy, or the workspace refused it)");
+    return env.time;
+  }
+  /** Whether `doc`'s version after `from`, with `meta`, fits a sealed patch (S6: checked before an agent's write, so
+   * one too large to sync with its author is refused before anything is written; keep's own check stays). */
+  fits(from, doc, meta) {
+    const patch = this.codec.makePatch(toRecords(from ?? { cells: [] }), toRecords(doc));
+    return !authoredTooLarge({ time: "", parents: [], wall: Date.now(), patch, userId: 0, version: this.version, meta });
   }
   /** The head as a document (no outputs): the base of a catch-up of the history to a document that is newer. */
   docOfHead() { const c = this.committed(); return c && (c.get({ type: "settings" }).length || c.get({ type: "cell" }).length) ? fromRecords(c) : NO_VERSIONS; }

@@ -124,6 +124,39 @@ try {
     check(J(codesOf(r2)) === J(["y = 2  # agent", "z = 1  # person"]), "W2: …and the workspace's copy has both", codesOf(r2));
     await B.close();
   }
+  // W12 (S6): an agent's write with its author, the notebook open in another tab: that tab's TimeTravel keeps its result
+  // as a version of its own, attributed, right after the version that holds the notebook as it was
+  const AUTHOR = { kind: "agent", actor: "agent:qwen-test", label: "Qwen Test", place: "this browser", person: "Ada" };
+  const authored = (x, p, doc, b) => x.ev(`window.__sbTestWs.asAgent(${J(AUTHOR)}).write(${J(p)}, ${J(doc)}, { base: ${b} }).then((r) => ({ ok: true, rev: r.rev, late: r.late ?? null }), (e) => ({ ok: false, code: e.code ?? null, msg: e.message }))`);
+  {
+    const p = "/w12.ipynb";
+    await create(A, p, nbJson(["k = 1"]));
+    const ref = await refOf(A, p);
+    const B = await tab(`${base}?nb=${ref}`);
+    tabs.push(B);
+    const writer = await B.until(`!!(${NB}.store.journaled && ${NB}.store.writer && ${NB}.store.ready && ${NB}.store.history?.head())`, 15000);
+    const H = `${NB}.store.history`;
+    const n0 = await B.ev(`${H}.versions().length`);
+    const r = await read(A, p);
+    const w = await authored(A, p, nbJson(["k = 2  # agent"]), r.rev);
+    const kept = await B.until(`${H}.versions().length === ${n0} + 1`, 10000);
+    const last = await B.ev(`(() => { const h = ${H}, vs = h.versions(), v = vs[vs.length - 1], b = vs[vs.length - 2]; return { meta: h.metaOf(v.time), code: h.docAt(v.time).cells[0]?.code, before: b ? h.docAt(b.time).cells[0]?.code : null, beforeMeta: b ? h.metaOf(b.time) : null }; })()`);
+    check(writer && w.ok && !w.late && kept && last.meta?.step === "after" && last.meta?.author?.label === "Qwen Test" && last.meta?.author?.person === "Ada" && last.code === "k = 2  # agent" && last.before === "k = 1",
+      "W12: an agent's write with its author, the notebook open in another tab: its TimeTravel keeps the state before (k = 1, already its latest version) and the agent's result as a version of its own, attributed", { writer, w, kept, last });
+    // W12b: the same, the person's typing in that tab not yet a version (TimeTravel not holding the notebook as it is):
+    // ... and W12c, an old tab's holder (an ask of an unknown shape) is covered by W6's shape rule: no answer, nothing written
+    await B.close();
+  }
+  // W13 (S6): an agent's write with its author and no tab holding the notebook: refused, nothing written
+  {
+    const p = "/w13.ipynb";
+    await create(A, p, nbJson(["m = 1"]));
+    const r = await read(A, p);
+    const w = await authored(A, p, nbJson(["m = 2  # agent"]), r.rev);
+    const r2 = await read(A, p);
+    check(!w.ok && w.code === "busy" && /no tab of this browser has it open/.test(w.msg) && J(codesOf(r2)) === J(["m = 1"]) && r2.rev === r.rev,
+      "W13: an agent's write with its author, no tab holding the notebook: refused (open it first), nothing written", { w, read: codesOf(r2) });
+  }
   // W3: the agent's own page shows the notebook (it is its writer)
   {
     const p = "/w3.ipynb";
