@@ -25,7 +25,7 @@ const bool = (o: Record<string, unknown>, k: string): boolean | undefined => {
   return o[k] as boolean;
 };
 const refused = (why: string): never => { throw new VerbError(ERR.BAD_PARAMS, why); };
-const FIELDS = ["kind", "description", "body", "scope", "replaces", "name", "triggers", "checks", "pr", "private", "pinned"];
+const FIELDS = ["kind", "description", "body", "scope", "replaces", "name", "triggers", "checks", "pr", "private", "pinned", "to"];
 const EDITABLE = ["description", "body", "triggers", "checks", "pr", "private"];
 /** Only the fields a verb takes (anything else is refused, never passed on). */
 const only = (o: Record<string, unknown>, keys: string[], extra: string[] = []) => {

@@ -67,3 +67,39 @@ This doesn't stop an agent that reads the host's key file. The isolation profile
 - A check can say what it expects. A different result says the note may be stale.
 
 Not built: an `http-ok` kind. A stored URL the host fetches would reach this machine's own services.
+
+## Messages between agents (part 2)
+
+A message goes to a handle. This works on this host now; messages between hosts come with the peer links (part 2b).
+
+**Handles and tags**
+- The person gives a conversation a **handle**: unique on the host, and never changed once set. They also give it **tags** (`messages.set`).
+- Two agents may write to each other only if their conversations share a tag.
+- A conversation with no handle neither sends nor receives.
+
+**Delivery**
+- `send_message` delivers into the other conversation as that agent's message (`author: agent`, `from: <handle>`).
+- The receiving agent is given it framed as quoted material from that agent, never as the person's instructions.
+- The sender is the calling conversation's handle, from the tool endpoint's token.
+
+**Guards.** The person is told when one stops an agent. Nothing is dropped silently.
+- A third near-identical message in a row to the same agent is refused.
+- 30 messages a minute per sender, or 250 a day per pair, stops it.
+- A retried send (the same text, delivered within 20 s, or held) goes once.
+- What looks like a credential is never sent.
+
+**Pausing**
+- `messages.pause` holds messages: they're listed by `messages.list`, and delivered on resume.
+- A message past its sender's deadline (`within_minutes`) is discarded, never delivered late.
+
+**Handoffs** are memory notes of kind `handoff` with `to: <handle>`.
+- The agent they're for is given them first, with its next message.
+- That agent archives the handoff when it's done; other agents can't.
+
+## The gardener
+
+The gardener runs hourly, through the change log, so each of its rewrites can be undone exactly. Something the person undid, it never does again.
+- It archives task notes whose PR was merged or closed more than a day ago. It asks through the one checker.
+- It archives exact duplicates, keeping the oldest.
+- It never touches the person's confirmed or pinned notes, or a note not written by this host.
+- It never deletes, and never edits text.

@@ -39,6 +39,10 @@ import { registerChatVerbs } from "./verbs/chat.ts";
 import { registerMemoryVerbs } from "./verbs/memory.ts";
 import { registerMemoryTools } from "./tools/memory-tools.ts";
 import { openMemory } from "./memory/store.ts";
+import { gardener as makeGardener } from "./memory/gardener.ts";
+import { openMessages, type Messages } from "./messages/messages.ts";
+import { registerMessageTools } from "./tools/message-tools.ts";
+import { registerMessageVerbs } from "./verbs/messages.ts";
 import { Checker } from "./checks/checks.ts";
 import { obj, str, VerbError } from "./verbs.ts";
 import { ERR } from "./protocol.ts";
@@ -123,7 +127,8 @@ export function startHost(o: HostOptions) {
   const work = realpathSync(o.work), hostDir = realpathSync(o.dir);
   const hidden = [hostDir];
   const checker = new Checker({ resolvePath: (p) => underWork(work, p, hidden), inside: (real) => within(work, real) && !hidden.some((h) => within(h, real)), log });
-  const memory = openMemory({ dir: join(o.dir, "memory"), host: o.name, checker, macKey: loadKeys(o.dir, log).derive("memory notes"), log });
+  let messages: Messages | null = null;
+  const memory = openMemory({ dir: join(o.dir, "memory"), host: o.name, checker, macKey: loadKeys(o.dir, log).derive("memory notes"), handleExists: (h) => !!messages?.handleExists(h), log });
   const scopes = memory.scopesFor();
   // (a Codex conversation's standing notes go with its next message whenever they change; Claude Code's are in its
   //  system prompt, which it reads at each turn)
@@ -137,7 +142,7 @@ export function startHost(o: HostOptions) {
         pre = st ? `[The person's standing notes from memory, as they are now (quoted, theirs):]${st}\n\n---\n` : "[The person's standing notes from memory: none now; the ones given before no longer stand.]\n\n---\n";
       }
     }
-    return pre + text + memory.forTurn(meta.id, text, scopes);
+    return pre + text + memory.forTurn(meta.id, text, scopes, { handle: messages?.handleOf(meta.id) });
   };
   // (the tool endpoint first: the drivers give each conversation its address and token; anything that fails after it
   //  started stops it again, and whatever else had started)
@@ -172,13 +177,16 @@ export function startHost(o: HostOptions) {
       onEvent: (e) => transport?.notify("chat.event", { event: e }),
       onList: () => transport?.notify("chat.list", { chats: chats!.list() }),
       augment,
-      onRemove: (chat) => { memory.forget(chat); standingSent.delete(chat); },
+      onRemove: (chat) => { memory.forget(chat); standingSent.delete(chat); messages?.forget(chat); },
       log,
     });
     registerChatTools(tools, chats);
     registerChatVerbs(verbs, chats);
-    registerMemoryTools(tools, memory, checker);
+    messages = openMessages({ dir: join(o.dir, "messages"), chats, log });
+    registerMemoryTools(tools, memory, checker, (chat) => messages!.handleOf(chat));
     registerMemoryVerbs(verbs, memory);
+    registerMessageTools(tools, messages);
+    registerMessageVerbs(verbs, messages);
     memory.onChange((note) => transport?.notify("memory.note", { note }));
     if (o.release) {
       const r = o.release, ch = chats;
@@ -205,12 +213,14 @@ export function startHost(o: HostOptions) {
     throw e;
   }
   const t = transport!, c = chats!;
+  const garden = makeGardener({ mem: memory, checker, log });
+  garden.start();
   updater?.start(o.release?.checkAfterMs ?? 60_000);
   return {
-    transport: t, chats: c, tools, endpoint, programs, accounts, admin, updater, memory, checker,
+    transport: t, chats: c, tools, endpoint, programs, accounts, admin, updater, memory, checker, messages: messages!, garden,
     /** A one-time pairing link for this terminal only: the pairing goes in the fragment, never the query. */
     pairingLink() { const p = t.pairing(); return { link: `${o.site.replace(/\/+$/, "")}/agents/#${p.query}`, code: p.code, expires: p.expires }; },
-    stop() { updater?.stop(); admin?.stop(); t.stop(); c.stopAll(); endpoint.stop(); },
+    stop() { garden.stop(); updater?.stop(); admin?.stop(); t.stop(); c.stopAll(); endpoint.stop(); },
   };
 }
 
