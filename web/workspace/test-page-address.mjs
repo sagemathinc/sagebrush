@@ -22,7 +22,7 @@ const all = [B, C1, C2, M];
 
 // ---- the parser is the host's
 ok(parse === host.parse, "parse is the host's own function (no second copy)");
-ok(machinePlace("Browser") === "host-browser" && machinePlace("Lite.local") === "lite-local" && machinePlace("cloud") === "host-cloud", "a machine's place: the host's rule, with browser reserved too", [machinePlace("Browser"), machinePlace("cloud")]);
+ok(machinePlace("Browser") === "host-browser" && machinePlace("Lite.local") === "lite-local" && machinePlace(CLOUD) === "host-" + CLOUD, "a machine's place: the host's rule, with browser reserved too", [machinePlace("Browser"), machinePlace(CLOUD)]);
 
 // ---- resolve
 let r = resolve("browser:/notes.md", all);
