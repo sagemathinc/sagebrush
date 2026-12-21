@@ -9244,7 +9244,10 @@ def _coefficient_list(f, where, i=None):
     # beyond the degree likewise gives zero regardless of the generator.
     coeffs = f.list()
     if _is_ff(f) and (i is None or i < len(coeffs)) and any(coeffs[1:]):
-        _ffwrap(f.parent())._require_basis(where)
+        F = _ffwrap(f.parent())
+        F._require_basis(where)
+        if F.tower_gen is not None:
+            return _ffsub.coordinates(f, _sff.GF(F.p), [_ffsub.WORK], _ff_work("Eltseq", f), gen=F.tower_gen)
     return coeffs
 
 
@@ -11421,10 +11424,12 @@ def RootsInSplittingField(*args):
 
 
 def _ff_absolute(what, x):
-    """Trace, Norm, MinimalPolynomial or CharacteristicPolynomial of x over
-    its prime field."""
-    p = _ffsub.pnq(x.parent())[0]
-    P = _sff.GF(p)
+    """One-argument field invariants. Norm and trace default to the
+    immediate base of an explicit tower."""
+    U = _ffwrap(x.parent())
+    if what in ("Trace", "Norm") and U.tower_base is not None:
+        return _ff_relative(what, x, U.tower_base)
+    P = _sff.GF(U.p)
     refuse = _ff_work(what, x)
     if what == "Trace":
         return P(_ffsub.trace(x, [_ffsub.WORK], refuse))
@@ -11442,12 +11447,13 @@ def _ff_relative(what, x, F, name=None):
     if not isinstance(F, _MFinField):
         raise _bad_types(name, (x, F), _call_pos(name))
     K = x.parent()
-    if not _ffsub.is_subfield(F.K, K):
+    U = _ffwrap(K)
+    if not _ffsub.is_subfield(F.K, K) or _ff_unrelated(F, U):
         raise _fferr("Argument 2 is not a subfield of the parent of argument 1", name)
-    if F.K is not K and F.n == _ffwrap(K).n:
-        raise _fferr("%s between different field presentations is not supported yet" % name, name)
+    refuse = _ff_refuse(name, U, F, "'%s'" % name, _call_pos(name))
+    img = _ff_tower_image_for(U, F, refuse) if F is not U else None
     kind = {"Trace": "trace", "Norm": "norm", "MinimalPolynomial": "minpoly"}.get(what, "charpoly")
-    r = _ffsub.relative(kind, x, F.K, [_ffsub.WORK], _ff_refuse(name, _ffwrap(K), F, "'%s'" % name, _call_pos(name)))
+    r = _ffsub.relative(kind, x, F.K, [_ffsub.WORK], refuse, img)
     return _ff_poly(F.K, r) if isinstance(r, list) else r
 
 
@@ -11469,7 +11475,7 @@ def Generator(F, sub=None):
         if not _ffsub.is_subfield(sub.K, F.K):
             raise _fferr("Argument 2 is not a subfield of argument 1", "Generator")
     F._require_basis("'Generator'")
-    return F.K(1) if F.n == 1 else F.K.gen()
+    return F.K(1) if F.n == 1 else F._magma_gen(1)
 
 
 def DefiningPolynomial(F, sub=None):
@@ -11496,8 +11502,10 @@ def DefiningPolynomial(F, sub=None):
         return _ff_poly(P if sub is None else sub.K, [F.p - 1, 1])
     F._require_basis("'DefiningPolynomial'")
     if sub is None or sub.n == 1:
+        if F.tower_gen is not None:
+            return _ff_absolute("MinimalPolynomial", F.tower_gen)
         return _ff_poly(P if sub is None else sub.K, F.K._f)
-    return _ff_relative("MinimalPolynomial", F.K.gen(), sub, "DefiningPolynomial")
+    return _ff_relative("MinimalPolynomial", F._magma_gen(1), sub, "DefiningPolynomial")
 
 
 def _check_ff_presentation(F, K, name):
@@ -12296,9 +12304,17 @@ class _MFinField:
         self.explicit = tower_base is not None and tower_base.n == 1
         self.q, self.p, self.n = int(K.order()), int(K.characteristic()), int(K.degree())
         self.name = None  # the generator's name, once assigned
-        self.tower_image = None
-        if tower_base is not None and not self.explicit and self.q <= _ffsub.EMBED_MAX:
-            self.tower_image = _ff_tower_image(tower_base, K)
+        self.tower_image = self.tower_gen = None
+        self.print_powers = tower_base is None
+        if tower_base is not None and not self.explicit:
+            work = [_ffsub.WORK]
+            if self.q <= _ffsub.EMBED_MAX:
+                self.tower_image = _ff_tower_image(tower_base, K, work)
+            if tower_base.explicit:
+                self.tower_gen = _ff_tower_generator(tower_base, K, self.tower_image, work)
+                if self.tower_image is not None and _ffsub.conway_ok(tower_base.K):
+                    tower_base.print_powers = True
+                    self.print_powers = self.tower_gen is None
 
     def __repr__(self):
         return "Finite field of size %d" % self.p if self.n == 1 else "Finite field of size %d^%d" % (self.p, self.n)
@@ -12328,7 +12344,7 @@ class _MFinField:
         if i != 1:
             raise MagmaError("Bad argument types", "'.'")
         self._require_basis("'.'")
-        return self.K.gen()
+        return self.K.gen() if self.tower_gen is None else self.tower_gen
 
     def _magma_card(self):
         return self.q
@@ -12396,7 +12412,7 @@ class _MFinField:
                     if self.n > 1 and not any(int(c) % self.p for c in v[1:]):
                         return self.K(int(v[0]))
                     self._require_basis("'!'")
-                    return sum((self.K(int(c)) * self.K.gen() ** i for i, c in enumerate(v)), self.K(0))
+                    return sum((self.K(int(c)) * self._magma_gen(1) ** i for i, c in enumerate(v)), self.K(0))
                 raise MagmaError("coercion of a sequence of %d coefficients into a field of degree %d is not supported yet" % (len(v), self.n), "'!'", False)
             if v and any(_is_ff(c) for c in v) and all(_is_ff(c) or (isinstance(c, int) and not isinstance(c, bool)) for c in v):
                 # (a sequence of finite fields' elements, integers among them:
@@ -12453,22 +12469,46 @@ def _ff_desc(W):
     return "GF(%d)" % W.p if W.n == 1 else "GF(%d^%d)" % (W.p, W.n)
 
 
-def _ff_tower_image(F, K):
+def _ff_tower_image(F, K, work):
     """Fix the explicit root once, then transport that same choice to every
     higher step. Never put a presentation-specific root in the Conway cache."""
-    if not F.explicit:
-        if F.tower_image is None:
+    if not F.explicit or _ffsub.conway_ok(F.K):
+        # An explicit Conway modulus still has a distinct parent, but
+        # its root must map to the compatible power, not a conjugate.
+        root = F.K.gen() if F.explicit else F.tower_image
+        if root is None:
             return None
         cost = _ffsub.up_cost(F.K, F.p, int(K.degree()), set())
         if cost > _ffsub.WORK:
             return None
-        return _ffsub.up(F.tower_image, K, [cost], ValueError)
+        return _ffsub.up(root, K, work, ValueError)
     P = F.tower_base.K
     cost, _ = _ffsub.split_cost(P, int(K.degree()), [(F.n, 1)], False)
     if cost > _ffsub.WORK:
         return None
+    work[0] -= cost
     factors = [([P(c) for c in F.K._f], 1)]
     return _ffsub.split_roots(factors, P, K, [cost], ValueError, False)[0][0]
+
+
+def _ff_tower_generator(F, K, img, work):
+    """The named relative generator need not be the primitive element of
+    the underlying Conway field. Use the simple relative equations for
+    the two GF(9) presentations checked with Magma 2.18-5."""
+    if F.q != 9:
+        return None
+    d = int(K.degree()) // F.n
+    if not (d == 2 and _ffsub.conway_ok(F.K) or d == 3 and F.K._f == [1, 0, 1]):
+        return None
+    cost, _ = _ffsub.split_cost(K, int(K.degree()), [(d, 1)], False)
+    if img is None or cost > work[0]:
+        raise MagmaError("the tower generator is not supported yet (work)", "ext< ... >")
+    # X^2 + v for the primitive root v. For the trace-zero root s,
+    # X^3 - X + (s - 1) is irreducible by the Artin-Schreier criterion
+    # and has the required trace and norm.
+    coeffs = [img, K(0), K(1)] if d == 2 else [img - 1, K(-1), K(0), K(1)]
+    P = _sff.PolynomialRing_ff(K, "x")
+    return -_sff._edf(P(coeffs), 1, int(K.order()))[0]._c[0]
 
 
 def _ff_cover(Ws, refuse):
@@ -12476,26 +12516,31 @@ def _ff_cover(Ws, refuse):
     return _ffsub.cover([W.K for W in Ws if not W.explicit], refuse)
 
 
+def _ff_tower_image_for(U, S, refuse):
+    if not S.explicit:
+        return None
+    if U.tower_image is None:
+        raise refuse()
+    return U.tower_image
+
+
 def _ff_up(x, U, budget, refuse):
-    if x.parent() is not U.K and _ffwrap(x.parent()).explicit:
-        if U.tower_image is None:
-            raise refuse()
-        return _ffsub.apply(x, U.K, U.tower_image, budget, refuse)
+    S = _ffwrap(x.parent())
+    if S is not U and S.explicit:
+        img = _ff_tower_image_for(U, S, refuse)
+        return _ffsub.apply(x, U.K, img, budget, refuse)
     return _ffsub.up(x, U.K, budget, refuse)
 
 
 def _ff_down(x, S, budget, refuse):
-    if S.explicit:
-        c = _ff_tower_coordinates(x, S, budget, refuse)
-        return None if any(c[1:]) else c[0]
-    return _ffsub.down(x, S.K, budget, refuse)
+    img = _ff_tower_image_for(_ffwrap(x.parent()), S, refuse)
+    return _ffsub.down(x, S.K, budget, refuse, img)
 
 
 def _ff_tower_coordinates(x, S, budget, refuse):
-    img = _ffwrap(x.parent()).tower_image if S.explicit else None
-    if S.explicit and img is None:
-        raise refuse()
-    return _ffsub.coordinates(x, S.K, budget, refuse, img)
+    U = _ffwrap(x.parent())
+    img = _ff_tower_image_for(U, S, refuse)
+    return _ffsub.coordinates(x, S.K, budget, refuse, img, U.tower_gen)
 
 
 def _ff_in_sub(x, S, budget, refuse):
@@ -12619,12 +12664,12 @@ def _ff_str(x):
         return str(c[0])
     F._require_basis("'Sprint'")
     name = F._gen_name()
-    if F.tower_base is not None and not F.explicit:
-        if x == F.K.gen():
+    if F.tower_base is not None and not F.explicit and not F.print_powers:
+        if x == F._magma_gen(1):
             return name
         c = _ff_tower_coordinates(x, F.tower_base, [_ffsub.WORK], _ff_work("Sprint", x))
         return _ff_poly_terms(c, name)
-    if F.q <= _FF_POWERS_MAX and not F.explicit:
+    if F.q <= _FF_POWERS_MAX and F.print_powers:
         k = int(x.log(F.K.gen()))
         return name if k == 1 else "%s^%d" % (name, k)
     terms = []

@@ -28,7 +28,7 @@
   "class": "none",
   "owner": "finite fields + configuration"
  },
- "lib/_sage_ffsub.py :: coordinates :: def coordinates(x, F, budget, refuse, img=None): #0": {
+ "lib/_sage_ffsub.py :: coordinates :: def coordinates(x, F, budget, refuse, img=None, gen=None): #0": {
   "class": "none",
   "owner": "finite fields + configuration",
   "reason": "An optional generator image selects the basis under the existing coordinates work allowance."
@@ -43,6 +43,16 @@
   "owner": "finite fields",
   "row": "inv-3"
  },
+ "lib/_sage_ffsub.py :: down :: c = coordinates(x, S, budget, refuse, img) #0": {
+  "class": "none",
+  "owner": "finite fields + configuration",
+  "reason": "Passes the existing work allowance and generator image to the same coordinate descent."
+ },
+ "lib/_sage_ffsub.py :: down :: def down(x, S, budget, refuse, img=None): #0": {
+  "class": "none",
+  "owner": "finite fields + configuration",
+  "reason": "Passes the existing work allowance and generator image to the same coordinate descent."
+ },
  "lib/_sage_ffsub.py :: embed_max_text :: \"\"\"EMBED_MAX in refusals: 2^20 (the number when it isn't a power of 2), #0": {
   "class": "none",
   "owner": "finite fields + configuration"
@@ -54,6 +64,20 @@
  "lib/_sage_ffsub.py :: embed_max_text :: or 10^7, the Conway search's cutoff, when ff.embed_max is unlimited.\"\"\" #0": {
   "class": "none",
   "owner": "finite fields + configuration"
+ },
+ "lib/_sage_ffsub.py :: relative :: charge(budget, relative_cost(what, K, F, img), refuse) #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "ff.work"
+   }
+  },
+  "owner": "finite fields + configuration"
+ },
+ "lib/_sage_ffsub.py :: relative :: def relative(what, x, F, budget, refuse, img=None): #0": {
+  "class": "none",
+  "owner": "finite fields + configuration",
+  "reason": "Passes the existing work allowance and generator image to the same coordinate descent."
  },
  "lib/_sage_ffsub.py :: subfields_admit :: map or result is made or any cache touched (the limits review LIMIT-PR53-1): #0": {
   "class": "none",

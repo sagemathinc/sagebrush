@@ -338,7 +338,7 @@
   "owner": "Magma compatibility",
   "row": "inv-25"
  },
- "lib/_magma.py :: _MFinField.__init__ :: if tower_base is not None and not self.explicit and self.q <= _ffsub.EMBED_MAX: #0": {
+ "lib/_magma.py :: _MFinField.__init__ :: if self.q <= _ffsub.EMBED_MAX: #0": {
   "class": "3",
   "disposition": {
    "3": {
@@ -561,7 +561,7 @@
   "owner": "Magma compatibility",
   "reason": "shares the existing ff.work reservation across a collection of coefficients"
  },
- "lib/_magma.py :: _ff_down :: c = _ff_tower_coordinates(x, S, budget, refuse) #0": {
+ "lib/_magma.py :: _ff_down :: return _ffsub.down(x, S.K, budget, refuse, img) #0": {
   "class": "none",
   "owner": "Magma compatibility",
   "reason": "Passes the existing ff.work allowance through the explicit tower embedding or coordinate conversion."
@@ -594,17 +594,17 @@
   },
   "owner": "finite fields + configuration"
  },
- "lib/_magma.py :: _ff_str :: if F.q <= _FF_POWERS_MAX and not F.explicit: #0": {
+ "lib/_magma.py :: _ff_str :: if F.q <= _FF_POWERS_MAX and F.print_powers: #0": {
   "class": "none",
   "owner": "Magma compatibility",
-  "reason": "Chooses a display format. Explicit roots print in their power basis even for small fields."
+  "reason": "Selects power notation for compatible generators under the existing display bound."
  },
  "lib/_magma.py :: _ff_tower_coordinates :: def _ff_tower_coordinates(x, S, budget, refuse): #0": {
   "class": "none",
   "owner": "Magma compatibility",
   "reason": "Passes the existing ff.work allowance through the explicit tower embedding or coordinate conversion."
  },
- "lib/_magma.py :: _ff_tower_coordinates :: return _ffsub.coordinates(x, S.K, budget, refuse, img) #0": {
+ "lib/_magma.py :: _ff_tower_coordinates :: return _ffsub.coordinates(x, S.K, budget, refuse, img, U.tower_gen) #0": {
   "class": "none",
   "owner": "Magma compatibility",
   "reason": "Passes the existing ff.work allowance through the explicit tower embedding or coordinate conversion."
@@ -619,7 +619,7 @@
   "owner": "Magma compatibility",
   "reason": "Use the collection walk's existing memory allowance for tuple slots and field witnesses before comparing universes."
  },
- "lib/_magma.py :: _ff_up :: return _ffsub.apply(x, U.K, U.tower_image, budget, refuse) #0": {
+ "lib/_magma.py :: _ff_up :: return _ffsub.apply(x, U.K, img, budget, refuse) #0": {
   "class": "none",
   "owner": "Magma compatibility",
   "reason": "Passes the existing ff.work allowance through the explicit tower embedding or coordinate conversion."

@@ -144,6 +144,81 @@ E2<b> := ext<K | 2>; <z in E2, E2!z eq z, (b+z)-b eq z>;
 `), "<true, true, true, false, true>\n<true, true, true, true>\n<true, true, true>\n");
 });
 
+test("tower images and relative invariants in one session (Magma 2.18-5)", () => {
+  assert.equal(run(`P<x> := PolynomialRing(GF(2)); F<w> := ext<GF(2) | x^2+x+1>; E<a> := ext<F | 2>; u := E!w;
+u; Norm(u, F); Trace(u, F); MinimalPolynomial(u, F); Evaluate(MinimalPolynomial(u, F), w);
+Norm(a, F); Trace(a, F); MinimalPolynomial(a, F);
+Norm(u); Trace(u);
+P3<y> := PolynomialRing(GF(3)); G<v> := ext<GF(3) | y^2+2*y+2>; E3<b> := ext<G | 2>; t := E3!v;
+Norm(t, G); Trace(t, G); MinimalPolynomial(t, G);
+Norm(b, G); Trace(b, G); MinimalPolynomial(b, G);
+H<s> := ext<GF(3) | y^2+1>; E4<c> := ext<H | 3>; r := E4!s;
+Norm(r, H); Trace(r, H); MinimalPolynomial(r, H); Norm(c, H); Trace(c, H);
+`), `a^5
+w^2
+0
+$.1 + w
+0
+w
+1
+$.1^2 + $.1 + w
+w^2
+0
+v^2
+v^5
+$.1 + v^5
+v
+0
+$.1^2 + v
+2*s
+0
+$.1 + 2*s
+2*s + 1
+0
+`);
+});
+
+test("every element of an explicit quadratic base has the same image for arithmetic and descent", () => {
+  // Enumerate in the polynomial basis, including zero and nonprimitive roots.
+  assert.equal(run(`procedure CheckTower(F, w, p)
+    for d in [2,3] do
+        E<a> := ext<F | d>;
+        for x in [F!i + j*w : i,j in [0..p-1]] do
+            u := E!x;
+            assert x in E and u in F and F!u eq x;
+            assert a+x eq a+u and x*a eq u*a;
+            assert Evaluate(MinimalPolynomial(u,F),x) eq 0;
+            assert Norm(u,F) eq x^d and Trace(u,F) eq d*x;
+        end for;
+        assert Evaluate(MinimalPolynomial(a,F),a) eq 0;
+        assert Generator(E) eq a and DefiningPolynomial(E,F) eq MinimalPolynomial(a,F);
+        assert E!Eltseq(a) eq a;
+        assert Norm(a) eq Norm(a,F) and Trace(a) eq Trace(a,F);
+        print p, d, #F;
+    end for;
+end procedure;
+P<x> := PolynomialRing(GF(2)); F<w> := ext<GF(2) | x^2+x+1>; CheckTower(F,w,2);
+P3<y> := PolynomialRing(GF(3)); G<v> := ext<GF(3) | y^2+2*y+2>; CheckTower(G,v,3);
+H<s> := ext<GF(3) | y^2+1>; CheckTower(H,s,3);
+P5<z> := PolynomialRing(GF(5)); B<h> := ext<GF(5) | z^2+2>; CheckTower(B,h,5);
+`), `2 2 4
+2 3 4
+3 2 9
+3 3 9
+3 2 9
+3 3 9
+5 2 25
+5 3 25
+`);
+});
+
+test("relative invariants reject a different presentation, even for an embedded scalar", () => {
+  const out = run(towerFields + `Norm(a,K); Trace(E!1,K); MinimalPolynomial(a,K);
+`).replace(/\s+/g, " ");
+  assert.deepEqual([...out.matchAll(/Runtime error in '([^']+)': Argument 2 is not a subfield of the parent of argument 1/g)]
+    .map(m => m[1]), ["Norm", "Trace", "MinimalPolynomial"], out);
+});
+
 test("nested extensions keep their ancestors through identity extensions and element parents", () => {
   assert.equal(run(`P<x> := PolynomialRing(GF(3)); F<w> := ext<GF(3) | x^2 + 1>; K<z> := GF(9);
 E := ext<F | 2>; T := ext<E | 2>; H := ext<F | 1>;

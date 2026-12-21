@@ -316,15 +316,21 @@ def descendable(W, S):
     return wq <= EMBED_MAX and wn % sn == 0 and conway_ok(S) and conway_ok(W)
 
 
-def down(x, S, budget, refuse):
+def down(x, S, budget, refuse, img=None):
     """x, an element of a field W over S (Conway-compatible, deg S | deg W),
-    as an element of S, or None when it isn't one: for S prime by x^p = x;
+    as an element of S, or None when it isn't one. With an explicit
+    image use its coordinates, otherwise for S prime use x^p = x;
     else by the discrete log k of x to W's generator (D(q, n) +
     2 bits(p^m) M(m), charged before it), x lying in S when
     (q_W - 1)/(q_S - 1) divides k."""
     W = x.parent()
     if W is S:
         return x
+    if img is not None:
+        # The constant coordinate in the tower's actual embedding. A
+        # degree-only logarithm would silently identify conjugate roots.
+        c = coordinates(x, S, budget, refuse, img)
+        return None if any(c[1:]) else c[0]
     if not descendable(W, S):
         raise refuse()
     if not x:
@@ -648,12 +654,14 @@ def is_subfield(F, K):
     return pf == pk and nk % mf == 0
 
 
-def _down_cost(K, F):
+def _down_cost(K, F, img=None):
     """An upper bound on one down() from K to its proper subfield F."""
+    if img is not None:
+        return coordinates_cost(K, F)
     return dlog_cost(K) + 2 * pnq(F)[2].bit_length() * m(F)
 
 
-def relative_cost(what, K, F):
+def relative_cost(what, K, F, img=None):
     """The closed-form cops of a relative Trace, Norm, MinimalPolynomial or
     CharacteristicPolynomial ('trace', 'norm', 'minpoly', 'charpoly') of an
     element of K over its proper subfield F (1 < deg F < deg K, K of at
@@ -664,16 +672,16 @@ def relative_cost(what, K, F):
     mm, qf = pnq(F)[1], pnq(F)[2]
     r, M = n // mm, mn(p, n)
     if what == "trace":
-        return (r - 1) * (pow_cost(qf, M) + n * w(p)) + _down_cost(K, F)
+        return (r - 1) * (pow_cost(qf, M) + n * w(p)) + _down_cost(K, F, img)
     if what == "norm":
-        return pow_cost((q - 1) // (qf - 1), M) + _down_cost(K, F)
-    c = (r - 1) * pow_cost(qf, M) + r * r * (M + n * w(p)) + (r + 1) * _down_cost(K, F)
+        return pow_cost((q - 1) // (qf - 1), M) + _down_cost(K, F, img)
+    c = (r - 1) * pow_cost(qf, M) + r * r * (M + n * w(p)) + (r + 1) * _down_cost(K, F, img)
     if what == "charpoly":
         c += 2 * r ** 3 * (mn(p, mm) + mm * w(p))
     return c
 
 
-def relative(what, x, F, budget, refuse):
+def relative(what, x, F, budget, refuse, img=None):
     """The relative Trace, Norm (elements of F), MinimalPolynomial or
     CharacteristicPolynomial (coefficient lists over F, constant first) of
     x over F, a subfield of x's field K (is_subfield(F, K), checked by the
@@ -681,7 +689,8 @@ def relative(what, x, F, budget, refuse):
     over K itself x, x and X - x; else, for K of at most EMBED_MAX elements
     (Conway, as F1), the sum, power or product over the orbit of x under
     x -> x^(q_F), its coefficients descended to F, the whole cost
-    (relative_cost) charged first.  refuse() past the bounds.
+    (relative_cost) charged first. With an explicit generator image img,
+    descend each result through that same image. refuse() past the bounds.
 
         sage: import _sage_ffsub as S
         sage: F, K = GF(4), GF(16)
@@ -700,21 +709,21 @@ def relative(what, x, F, budget, refuse):
         return [F(c) for c in f]
     if mm == n:
         return x if what in ("trace", "norm") else [-x, K.one()]
-    if not descendable(K, F):
+    if img is None and not descendable(K, F):
         raise refuse()
-    charge(budget, relative_cost(what, K, F), refuse)
+    charge(budget, relative_cost(what, K, F, img), refuse)
     qf = pnq(F)[2]
     # (the descents' share of what was charged, prepaid to down())
-    sub = [(1 if what in ("trace", "norm") else n // mm + 1) * _down_cost(K, F)]
+    sub = [(1 if what in ("trace", "norm") else n // mm + 1) * _down_cost(K, F, img)]
     if what == "trace":
         s = y = x
         for _ in range(n // mm - 1):
             y = y ** qf
             s = s + y
-        return down(s, F, sub, refuse)
+        return down(s, F, sub, refuse, img)
     if what == "norm":
-        return down(x ** ((pnq(K)[2] - 1) // (qf - 1)), F, sub, refuse)
-    f = [down(c, F, sub, refuse) for c in _from_roots(_orbit(x, qf, n // mm), K.one())]
+        return down(x ** ((pnq(K)[2] - 1) // (qf - 1)), F, sub, refuse, img)
+    f = [down(c, F, sub, refuse, img) for c in _from_roots(_orbit(x, qf, n // mm), K.one())]
     if what == "charpoly":
         f = _poly_pow(f, (n // mm) // (len(f) - 1), lambda u, v: u * v, lambda u, v: u + v, F(0))
     return f
@@ -799,10 +808,10 @@ def _solve_mod_p(cols, x, p):
     return [a[i][n] for i in range(n)]
 
 
-def coordinates(x, F, budget, refuse, img=None):
+def coordinates(x, F, budget, refuse, img=None, gen=None):
     """The coordinates [c_0, ..., c_{r-1}] (elements of F) of x, an element
     of K, in the basis 1, g, ..., g^(r-1) of K over its subfield F, g =
-    K.gen(), r = deg K / deg F: x = sum c_i g^i (Sage's RingExtension
+    gen (default K.gen()), r = deg K / deg F: x = sum c_i g^i (Sage's RingExtension
     vector() and printing over F).  Over the prime field, x's own
     coefficients; over K, [x]; else, for K of at most EMBED_MAX elements
     (F1's bound), by solving over GF(p) in the basis f^j g^i (f the image
@@ -817,7 +826,7 @@ def coordinates(x, F, budget, refuse, img=None):
     mm = pnq(F)[1]
     if mm == n:
         return [x]
-    if mm == 1:
+    if mm == 1 and gen is None:
         v = [int(c) for c in x.list()] if n > 1 else [int(x)]
         return [F(c) for c in v + [0] * (n - len(v))]
     # A tower with an explicit base supplies the actual root of its
@@ -826,7 +835,8 @@ def coordinates(x, F, budget, refuse, img=None):
         raise refuse()
     charge(budget, coordinates_cost(K, F), refuse)
     r = n // mm
-    f, g = image(F, K) if img is None else img, K.gen()
+    f = K.one() if mm == 1 else (image(F, K) if img is None else img)
+    g = K.gen() if gen is None else gen
     pad = lambda y: [int(c) for c in y.list()] + [0] * (n - len(y.list()))
     cols, gi = [], K.one()
     for i in range(r):
@@ -838,6 +848,8 @@ def coordinates(x, F, budget, refuse, img=None):
     c = _solve_mod_p(cols, pad(x), p)
     # (column i m + j is f^j g^i: c_i = sum_j c[i m + j] f^j, an element of F
     # in its own power basis, as F1's Conway embedding sends F.gen() to f)
+    if mm == 1:
+        return [F(v) for v in c]
     return [F._make(c[i * mm:(i + 1) * mm]) for i in range(r)]
 
 
