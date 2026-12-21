@@ -43,6 +43,10 @@ import { gardener as makeGardener } from "./memory/gardener.ts";
 import { openMessages, type Messages } from "./messages/messages.ts";
 import { registerMessageTools } from "./tools/message-tools.ts";
 import { registerMessageVerbs } from "./verbs/messages.ts";
+import { openXchat, type Xchat } from "./xchat/xchat.ts";
+import { registerXchatTools } from "./tools/xchat-tools.ts";
+import { registerXchatVerbs } from "./verbs/xchat.ts";
+import { contextNote, validateContext } from "./xchat/context-note.ts";
 import { Checker } from "./checks/checks.ts";
 import { obj, str, VerbError } from "./verbs.ts";
 import { ERR } from "./protocol.ts";
@@ -127,7 +131,7 @@ export function startHost(o: HostOptions) {
   const work = realpathSync(o.work), hostDir = realpathSync(o.dir);
   const hidden = [hostDir];
   const checker = new Checker({ resolvePath: (p) => underWork(work, p, hidden), inside: (real) => within(work, real) && !hidden.some((h) => within(h, real)), log });
-  let messages: Messages | null = null;
+  let messages: Messages | null = null, xchat: Xchat | null = null;
   // (the host's own secrets, by value: its relay token and its agents' tool tokens; never in a note or a message)
   const knownSecrets = () => [...(o.relay?.token ? [o.relay.token] : []), ...(chats ? chats.list().map((m) => endpoint.tokenFor(m.id)) : [])];
   const memory = openMemory({ dir: join(o.dir, "memory"), host: o.name, checker, macKey: loadKeys(o.dir, log).derive("memory notes"), handleExists: (h) => !!messages?.handleExists(h), mayHandOff: (conv, to) => !!messages?.mayHandOff(conv, to), known: knownSecrets, log });
@@ -135,7 +139,7 @@ export function startHost(o: HostOptions) {
   // (a Codex conversation's standing notes go with its next message whenever they change; Claude Code's are in its
   //  system prompt, which it reads at each turn)
   const standingSent = new Map<string, string>();
-  const augment = (meta: { id: string; agent: AgentKind }, text: string) => {
+  const augment = (meta: { id: string; agent: AgentKind }, text: string, context?: unknown) => {
     let pre = "";
     if (meta.agent === "codex") {
       const st = memory.standing(scopes), h = String(Bun.hash(st));
@@ -144,7 +148,8 @@ export function startHost(o: HostOptions) {
         pre = st ? `[The person's standing notes from memory, as they are now (quoted, theirs):]${st}\n\n---\n` : "[The person's standing notes from memory: none now; the ones given before no longer stand.]\n\n---\n";
       }
     }
-    return pre + text + memory.forTurn(meta.id, text, scopes, { handle: messages?.handleOf(meta.id) });
+    const ctx = context === undefined ? undefined : validateContext(context);
+    return pre + text + (ctx?.ok ? contextNote(ctx.value) : "") + memory.forTurn(meta.id, text, scopes, { handle: messages?.handleOf(meta.id) });
   };
   // (the tool endpoint first: the drivers give each conversation its address and token; anything that fails after it
   //  started stops it again, and whatever else had started)
@@ -179,7 +184,7 @@ export function startHost(o: HostOptions) {
       onEvent: (e) => transport?.notify("chat.event", { event: e }),
       onList: () => transport?.notify("chat.list", { chats: chats!.list() }),
       augment,
-      onRemove: (chat) => { memory.forget(chat); standingSent.delete(chat); messages?.forget(chat); },
+      onRemove: (chat) => { memory.forget(chat); standingSent.delete(chat); messages?.forget(chat); xchat?.forget(chat); },
       log,
     });
     registerChatTools(tools, chats);
@@ -190,6 +195,10 @@ export function startHost(o: HostOptions) {
     registerMemoryVerbs(verbs, memory);
     registerMessageTools(tools, messages);
     registerMessageVerbs(verbs, messages);
+    const msgs = messages;
+    xchat = openXchat({ dir: join(o.dir, "xchat"), chats, handleOf: (c) => msgs.handleOf(c), known: knownSecrets, log });
+    registerXchatTools(tools, xchat);
+    registerXchatVerbs(verbs, xchat);
     memory.onChange((note) => transport?.notify("memory.note", { note }));
     if (o.release) {
       const r = o.release, ch = chats;
@@ -221,7 +230,7 @@ export function startHost(o: HostOptions) {
   garden.start();
   updater?.start(o.release?.checkAfterMs ?? 60_000);
   return {
-    transport: t, chats: c, tools, endpoint, programs, accounts, admin, updater, memory, checker, messages: messages!, garden,
+    transport: t, chats: c, tools, endpoint, programs, accounts, admin, updater, memory, checker, messages: messages!, xchat: xchat!, garden,
     /** A one-time pairing link for this terminal only: the pairing goes in the fragment, never the query. */
     pairingLink() { const p = t.pairing(); return { link: `${o.site.replace(/\/+$/, "")}/agents/#${p.query}`, code: p.code, expires: p.expires }; },
     stop() { garden.stop(); messages?.stop(); updater?.stop(); admin?.stop(); t.stop(); c.stopAll(); endpoint.stop(); },

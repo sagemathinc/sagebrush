@@ -107,3 +107,23 @@ The gardener runs hourly, through the change log, so each of its rewrites can be
 - It archives exact duplicates, keeping the oldest.
 - It never touches the person's confirmed or pinned notes, or a note not written by this host.
 - It never deletes, and never edits text.
+
+## Reading other chats, chat search, context notes (part 3)
+
+**Reading other chats.** An agent may list, read and search the host's other conversations (`chat_list`, `chat_read`, `chat_search`). That way it can see what another agent did or found, without the person carrying it between them.
+
+**The person's controls**
+- `xchat.set {agents}` turns reading other chats on or off for the host. It's on by default: agents could read the logs with a shell anyway, so the setting says what the person wants; it isn't a sandbox.
+- `xchat.private` marks a chat private. It's left out of every other agent's list, reads and searches, and the tools say how many chats they left out. Its own agent still reads it.
+- The person's own search (`xchat.search`) covers every chat, private ones too.
+
+**What an agent reads**
+- What comes back is quoted: every line after `> `, so nothing in it can close the quote.
+- Control and invisible characters are dropped.
+- Credentials (`src/secrets.ts`, and the host's own secrets by value) are replaced by `[key]`.
+
+**Context notes**
+- `chat.send` may carry `context`: what's open beside the chat (`{open: [{address, kind?, shown?}], folder?}`, checked).
+- The agent gets it as a note after the message, facts only: `[Sagebrush: shown beside this chat: "…"; also open: …; current folder: "…".]`.
+- With nothing open and no folder, there's no note at all.
+- The log keeps the message as it was sent.

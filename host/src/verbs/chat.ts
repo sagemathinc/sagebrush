@@ -2,7 +2,8 @@
 // from a paired device of the person's (the transport checks that before any verb runs); a peer host can't call these.
 //   chat.create {agent: "claude"|"codex", title?}          -> {conversation}   (its meta)
 //   chat.list {}                                           -> {chats: [meta + last, running, queued]}
-//   chat.send {conversation, id, text, steer?}             -> {state: started|delivered|queued|duplicate}
+//   chat.send {conversation, id, text, steer?, context?}   -> {state: started|delivered|queued|duplicate}  (context:
+//                                                             what's open beside the chat, xchat/context-note.ts)
 //   chat.events {conversation, after, max?}                -> {events, last}   (in order, a page at most max events and
 //                                                             about 4 MiB; ask again after the last one given)
 //   chat.interrupt {conversation}                          -> {interrupted}
@@ -16,6 +17,7 @@ import { AGENT_KINDS, type AgentKind } from "../agents/programs.ts";
 import { ERR } from "../protocol.ts";
 import { int, obj, str, VerbError, type VerbTable } from "../verbs.ts";
 import { MAX_MESSAGE } from "../chats/chats.ts";
+import { validateContext } from "../xchat/context-note.ts";
 
 const MSG_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 /** a chat.events page's JSON, at most (well under the channel's 16 MiB, whatever the events hold) */
@@ -49,9 +51,12 @@ export function registerChatVerbs(t: VerbTable, chats: Chats) {
       if (o.steer !== undefined && typeof o.steer !== "boolean") throw new VerbError(ERR.BAD_PARAMS, "steer: true or false");
       const text = str(o, "text", { max: MAX_MESSAGE });
       if (!text.trim()) throw new VerbError(ERR.BAD_PARAMS, "text: a message");
-      return { conversation: convOf(o), id, text, steer: o.steer === true };
+      // (what's open beside the chat (P6): checked here, given to the agent as a note after the message; never logged)
+      let context: unknown;
+      if (o.context !== undefined) { const v = validateContext(o.context); if (!v.ok) throw new VerbError(ERR.BAD_PARAMS, v.why); context = v.value; }
+      return { conversation: convOf(o), id, text, steer: o.steer === true, context };
     },
-    handler: (p) => { known(p.conversation); if (chats.paused) throw new VerbError(ERR.NOT_ALLOWED, chats.paused); return { state: chats.send(p.conversation, { id: p.id, text: p.text, steer: p.steer }) }; },
+    handler: (p) => { known(p.conversation); if (chats.paused) throw new VerbError(ERR.NOT_ALLOWED, chats.paused); return { state: chats.send(p.conversation, { id: p.id, text: p.text, steer: p.steer, ...(p.context !== undefined ? { context: p.context } : {}) }) }; },
   });
   t.register({
     name: "chat.events",
