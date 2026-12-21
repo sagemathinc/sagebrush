@@ -1,0 +1,60 @@
+// What the relay (relay.ts) and a host's link to it (link/relaylink.ts) agree on: a host's relay id, the relay's origin,
+// and the exact texts a host signs. Ed25519 through pinned @noble (the same library the page's Noise adapter uses),
+// verified strictly: RFC 8032's encoding rules (not ZIP-215's), and no small-order public key.
+import { createHash } from "node:crypto";
+import { ed25519 } from "@noble/curves/ed25519.js";
+
+const B32 = "abcdefghijklmnopqrstuvwxyz234567";
+export const b32lower = (b: Uint8Array) => { let bits = 0, v = 0, out = ""; for (const x of b) { v = ((v << 8) | x) & 0xffff; bits += 8; while (bits >= 5) { out += B32[(v >>> (bits - 5)) & 31]; bits -= 5; } } if (bits) out += B32[(v << (5 - bits)) & 31]; return out; };
+
+/** A host's relay id: 26 base32 letters from its Ed25519 public key, so only that key's holder can register it. */
+export const idOf = (pub: Uint8Array) => b32lower(createHash("sha256").update("sb-relay/1 id ").update(pub).digest()).slice(0, 26);
+export const ID_RE = /^[a-z2-7]{26}$/;
+/** A pipe's id: 16 random bytes, base64url. */
+export const PIPE_RE = /^[A-Za-z0-9_-]{22}$/;
+
+/** A relay's origin, as both sides name it: ws: or wss:, the host in lower case, no default port, no path.
+ *  (http: and https: are taken as ws: and wss:, so a relay URL may be written either way.) */
+export function relayOrigin(url: string): string {
+  const u = new URL(url);
+  const scheme = { "ws:": "ws:", "http:": "ws:", "wss:": "wss:", "https:": "wss:" }[u.protocol];
+  if (!scheme) throw new Error(`a relay URL is ws:, wss:, http: or https:, not ${u.protocol}`);
+  const port = u.port && !((scheme === "ws:" && u.port === "80") || (scheme === "wss:" && u.port === "443")) ? `:${u.port}` : "";
+  return `${scheme}//${u.hostname.toLowerCase()}${port}`;
+}
+
+/** What a host signs to register: bound to the relay's own origin and the fresh nonce of this one connection, so a
+ *  signature made for one relay, or for an earlier connection, proves nothing at another or later. */
+export const registerText = (origin: string, nonce: string) => `sb-relay/1 register ${origin} ${nonce}`;
+/** What a host signs to take one pipe (a pipe id is random and used once). */
+export const acceptText = (origin: string, pipe: string) => `sb-relay/1 accept ${origin} ${pipe}`;
+
+const te = new TextEncoder();
+export const b64u = (b: Uint8Array) => Buffer.from(b).toString("base64url");
+/** base64url text to bytes, or null when it isn't exactly canonical base64url of `len` bytes. */
+export function unb64u(s: unknown, len: number): Uint8Array | null {
+  if (typeof s !== "string" || !/^[A-Za-z0-9_-]*$/.test(s)) return null;
+  const b = new Uint8Array(Buffer.from(s, "base64url"));
+  return b.length === len && b64u(b) === s ? b : null;
+}
+
+/** An Ed25519 signing key from its 32-byte seed. */
+export function signer(seed: Uint8Array) {
+  if (seed.length !== 32) throw new Error("an Ed25519 seed is 32 bytes");
+  const sk = Uint8Array.from(seed);
+  const pub = ed25519.getPublicKey(sk);
+  return Object.freeze({ pub, sign: (text: string) => b64u(ed25519.sign(te.encode(text), sk)) });
+}
+
+/** A strict check of a signature over `text`; false (never a throw) for anything malformed. */
+// (written for the pinned @noble/curves 1.x (package.json): under 2.x, Point.fromHex takes other input, so this check
+// returns false for every signature (it fails closed, and nothing registers). Port it before bumping the pin; the relay
+// suite's valid-signature rows catch a bump that wasn't.)
+export function verifySig(pub: Uint8Array, text: string, sig: unknown): boolean {
+  const s = unb64u(sig, 64);
+  if (!s || pub.length !== 32) return false;
+  try {
+    if (ed25519.Point.fromHex(pub).isSmallOrder()) return false;
+    return ed25519.verify(s, te.encode(text), pub, { zip215: false });
+  } catch { return false; }
+}
