@@ -4,7 +4,7 @@
 //   bun host/test/test-files.mjs
 // ci: checks.1 order=58 runner=bun
 import { closeSync, existsSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, readlinkSync, renameSync, rmSync, statSync, symlinkSync, unlinkSync, utimesSync, writeFileSync, writeSync } from "node:fs";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { absOf, FsError, fsError, moveNoReplace, natCmp, Place } from "../src/files/place.ts";
 import { FolderWatches, WatchHub, WATCH_MAX } from "../src/files/watch.ts";
@@ -376,6 +376,54 @@ ok(!leaked && swaps > 0, "a search racing swaps of its folder with a link to the
     const f = join(rd3, "r3c.txt"); writeFileSync(f, "old");
     const w = R.write(f, Buffer.from("new"), { etag: R.stat(f).etag });
     ok(!("conflict" in w) && w.etag === R.stat(f).etag && !("conflict" in R.write(f, Buffer.from("newer"), { etag: w.etag })), "a guarded write's etag is the file's now: the next write with it goes in", w);
+  }
+  // (r4) under a real file-size limit (32 KB, SIGXFSZ ignored, in a child process): nothing anyone saved is lost.
+  //      A save to the version taken aside (in place, through a descriptor opened earlier) once ours is in: a
+  //      conflict, and that version (64 KB, over the limit) renamed back whole, never copied; the same save at the
+  //      moment it's being removed (after its proof, before the unlink: best effort): an explicit error, ours at the
+  //      name, nothing half-written left; ours over the limit: an error, the file as it was
+  {
+    const lim = join(rd3, "limit"); mkdirSync(lim);
+    const big = "a".repeat(65536);
+    const underLimit = (f, step, size) => {
+      const script = `import { Place } from ${JSON.stringify(new URL("../src/files/place.ts", import.meta.url).pathname)};
+        import { openSync, writeSync } from "node:fs";
+        const fd = openSync(${JSON.stringify(f)}, "r+");
+        const R = new Place({ home: ${JSON.stringify(home)}, dir: ${JSON.stringify(dir)}, race: (s) => { if (s === ${JSON.stringify(step)}) writeSync(fd, "save1", 0); } });
+        const e = R.stat(${JSON.stringify(f)}).etag;
+        try { console.log(JSON.stringify(R.write(${JSON.stringify(f)}, Buffer.alloc(${size}, 98), { etag: e }))); }
+        catch (x) { console.log(JSON.stringify({ error: x?.reason ?? "not FsError", message: String(x?.message) })); }`.replace(/\n\s*/g, " ");
+      const r = spawnSync("bash", ["-c", `trap '' XFSZ; ulimit -f 32; exec ${JSON.stringify(process.execPath)} -e ${JSON.stringify(script)}`], { encoding: "utf8" });
+      try { return JSON.parse(r.stdout.trim().split("\n").pop()); } catch { return { raw: r.stdout + r.stderr }; }
+    };
+    const clean = (d) => !readdirSync(d).some((n) => n.startsWith(".sb-") || n.includes("(kept"));
+    const sub = (n) => { const d = join(lim, n); mkdirSync(d); return d; };
+    const d1 = sub("1"), d2 = sub("2"), d3 = sub("3");
+    const f1 = join(d1, "big1.txt"); writeFileSync(f1, big);
+    const r1 = underLimit(f1, "write:placed", 8192);
+    ok(r1.conflict === true && text(f1) === "save1" + big.slice(5) && clean(d1), "under a file-size limit, a save to the version taken aside once ours is in: a conflict, that version renamed back whole (never copied)", { r1, size: existsSync(f1) ? statSync(f1).size : null, left: readdirSync(d1) });
+    const f2 = join(d2, "big2.txt"); writeFileSync(f2, big);
+    const r2 = underLimit(f2, "drop:opened", 8192);
+    ok(r2.error === "refused" && /couldn't be kept/.test(r2.message ?? "") && text(f2) === "b".repeat(8192) && clean(d2), "…that save at the moment it's being removed (best effort): an explicit error, ours at the name, nothing half-written left", { r2, now: text(f2)?.slice(0, 10), left: readdirSync(d2) });
+    const f3 = join(d3, "big3.txt"); writeFileSync(f3, big);
+    const r3l = underLimit(f3, "none", 40960);
+    ok(typeof r3l.error === "string" && text(f3) === big && clean(d3), "…ours over the limit: an error, the file as it was, nothing left", { r3l, left: readdirSync(d3) });
+  }
+  // (r5) the version taken aside swapped (once ours is in) for a link to the host's keys: never followed, so nothing of
+  //      the host's folder is read or copied out; a conflict
+  {
+    const d5 = join(rd3, "r5"); mkdirSync(d5);
+    const f = join(d5, "r5.txt"); writeFileSync(f, "old");
+    const e5 = R.stat(f).etag;
+    hook = (step) => {
+      if (step !== "write:placed") return;
+      const h = readdirSync(d5).find((n) => n.endsWith(".held"));
+      if (h) { renameSync(join(d5, h), join(d5, "moved-away")); symlinkSync(join(dir, "host-keys.json"), join(d5, h)); }
+    };
+    const w5 = R.write(f, Buffer.from("ours"), { etag: e5 });
+    hook = () => {};
+    const leaked = readdirSync(d5).filter((n) => { try { return !lstatSync(join(d5, n)).isSymbolicLink() && /never shown/.test(readFileSync(join(d5, n), "utf8")); } catch { return false; } });
+    ok(w5.conflict === true && leaked.length === 0 && readFileSync(join(dir, "host-keys.json"), "utf8") === '{"secret":"never shown"}', "the version taken aside swapped for a link to the host's keys: never followed, nothing of them copied out; a conflict", { w5, leaked, files: readdirSync(d5) });
   }
   // (r3d) a file whose version can't be checked (it can't be read): not replaced, said
   if (process.getuid?.() !== 0) {

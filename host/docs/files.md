@@ -36,16 +36,20 @@ target) for a link that leads into it. The folder, or any folder holding it, is 
   of its times, so a change in place that puts the modification time back is still a change. The file is checked
   (its etag, and its bytes' digest between two checks of the etag), then taken aside in one step and compared again
   (inode, size, modification time and digest) before the new bytes go in, without replacing anything that appeared
-  meanwhile: a write made by someone else during ours wins, and ours says conflict. Nothing is removed on a guess:
-  the version taken aside is removed only once it's proven to be the version read after it's gone (it's opened,
-  unlinked, then read through that descriptor, so a save that landed while it still had a name is seen). Saved to
-  meanwhile, its bytes come back at the name, ours is taken back the same way (removed only if proven byte for byte
-  ours; a save made to ours comes back at the name instead), whatever can't go back at the name is kept beside it as
-  "NAME (kept)", and ours says conflict. A save through a descriptor after the file is gone from every name writes to
-  a file no longer anywhere, as with any replace. A file whose version can't be checked by its bytes (over 256 MB, or
+  meanwhile: a write made by someone else during ours wins, and ours says conflict. Nothing is removed on a guess,
+  and nothing is copied then removed: the version taken aside is removed only once it's proven to be the version
+  read (opened without following a link, checked, unlinked, then checked once more through that descriptor). Not
+  proven: it's renamed back (never copied, so a full disk or a size limit loses nothing), ours is taken back the same
+  way (removed only if proven byte for byte ours; a save made to ours is renamed back instead), whatever can't go
+  back at the name is kept beside it as "NAME (kept)", and ours says conflict. A save landing between that proof
+  and the unlink is looked for once more; if its bytes can't be written back (the disk full), the answer is an
+  explicit error, and ours stays at the name. A file whose version can't be checked by its bytes (over 256 MB, or
   not readable) isn't replaced with an etag. The etag answered is the file's after the write. (For that moment the
   name is absent; a plain write with no etag is a single atomic rename.) A failure after
   a file is taken aside (a write's, a move's or a trash's) puts it back.
+- **The contract for saves made while a guarded write runs.** Writes through a file descriptor opened before a
+  guarded write are detected best-effort. A save made through the file's path is never silently lost. On any doubt
+  both versions are kept and the answer is a conflict.
 - `edit` needs the revision read (`expected_revision`); a string found twice, overlapping or not, is ambiguous.
 - Moves, copies, restores and creates never replace anything that exists, however late the name is taken: where the
   system has it (Linux's `renameat2` with `RENAME_NOREPLACE`, macOS's `RENAME_EXCL`), in one step that fails if the
