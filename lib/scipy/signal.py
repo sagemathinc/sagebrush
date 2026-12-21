@@ -1,7 +1,7 @@
 """scipy.signal for Sagebrush: peak finding (find_peaks, peak_prominences,
-peak_widths), as SciPy 1.18.1 finds them.
+peak_widths) and detrend (constant or piecewise linear).
 
-The results are SciPy's to the last bit: the same peaks (a flat plateau's
+The peak results are SciPy's to the last bit: the same peaks (a flat plateau's
 middle index, rounded down), the same properties dict with the same keys in
 the same order and the same dtypes, and the same errors.  The rest of
 scipy.signal (filters, spectral analysis, windows, convolution, ...) is not
@@ -12,7 +12,38 @@ import math as _math
 import warnings as _warnings
 import numpy as np
 
-__all__ = ["find_peaks", "peak_prominences", "peak_widths"]
+__all__ = ["find_peaks", "peak_prominences", "peak_widths", "detrend"]
+
+
+def detrend(data, axis=-1, type="linear", bp=0, overwrite_data=False):
+    """Subtract a constant or a piecewise least-squares line along an axis."""
+    if type not in ("linear", "l", "constant", "c"):
+        raise ValueError("Trend type must be 'linear' or 'constant'.")
+    data = np.asarray(data)
+    if type in ("constant", "c"):
+        return data - np.mean(data, axis=axis, keepdims=True)
+    from scipy.linalg import lstsq
+    x = np.moveaxis(data, axis, 0)
+    shape = x.shape
+    breaks = np.unique(np.concatenate((np.atleast_1d(0), np.atleast_1d(bp), np.atleast_1d(len(x)))))
+    if breaks[-1] > len(x):
+        raise ValueError("Breakpoints must be less than length of data along given axis.")
+    x = x.reshape(len(x), -1)
+    if x.dtype.kind not in "fc" or x.dtype.name == "float16":
+        x = x.astype(float)
+    elif not overwrite_data:
+        x = x.copy()
+    for start, stop in zip(breaks, breaks[1:]):
+        # Solve for the line on (0, 1] for all series at once. The solver
+        # checks finiteness before the write and scales large right sides.
+        n = stop - start
+        design = np.ones((n, 2), dtype=x.dtype)
+        design[:, 0] = np.arange(1, n + 1, dtype=x.real.dtype) / n
+        y = x[start:stop]
+        if y.shape[1]:
+            coef = lstsq(design, y)[0]
+            y -= design @ coef
+    return np.moveaxis(x.reshape(shape), 0, axis)
 
 
 class _PeakPropertyWarning(RuntimeWarning):
