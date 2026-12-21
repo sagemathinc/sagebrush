@@ -19,6 +19,7 @@ from fractions import Fraction as _Fraction
 from copy import copy, deepcopy  # (globals in Sage)
 
 __all__ = [
+    "AbelianGroup", "GL", "MatrixGroup", "Sp",
     # permutation groups (Sagebrush's engine)
     "PermutationGroup", "PermutationGroupElement", "SymmetricGroup", "AlternatingGroup",
     "CyclicPermutationGroup", "DihedralGroup", "MathieuGroup", "PSL", "PGL", "KleinFourGroup", "TransitiveGroup", "TransitiveGroups",
@@ -5750,20 +5751,32 @@ def _side_by_side(v):
     if not any("\n" in r for r in reprs):
         return None
     blocks = [r.split("\n") for r in reprs]
-    h = max(len(b) for b in blocks)
     widths = [max(len(l) for l in b) for b in blocks]
     rows = []
-    for i in range(h):
-        line = ""
-        for k, b in enumerate(blocks):
-            off = h - len(b)
-            line += (b[i - off] if i >= off else "").ljust(widths[k])
-            if k < len(blocks) - 1:
-                line += ", " if i == h - 1 else "  "
-        rows.append(line)
-    width = max(len(r) for r in rows)
+    start = 0
+    while start < len(blocks):
+        end = start + 1
+        width = widths[start]
+        while end < len(blocks) and width + 2 + widths[end] <= 70:
+            width += 2 + widths[end]
+            end += 1
+        if start:
+            rows.append("")
+        h = max(len(b) for b in blocks[start:end])
+        for i in range(h):
+            line = ""
+            for k in range(start, end):
+                b = blocks[k]
+                off = h - len(b)
+                line += (b[i - off] if i >= off else "").ljust(widths[k])
+                if k < end - 1:
+                    line += ", " if i == h - 1 else "  "
+            if i == h - 1 and end < len(blocks):
+                line += ","
+            rows.append(line)
+        start = end
     o, c = ("(", ")") if type(v) is tuple else ("[", "]")
-    return o + "\n" + "\n".join(r.ljust(width) for r in rows) + "\n" + c
+    return o + "\n" + "\n".join(rows) + "\n" + c
 
 
 def _sorted_dict_repr(d, seen=()):
