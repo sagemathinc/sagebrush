@@ -37,6 +37,7 @@ NAMES = {
     'EuclideanSpace': '_sage_manifolds',
     'FiniteField': '_sage_ff',
     'FiniteRankFreeModule': '_sage_manifolds',
+    'FractionField': '_sage_frac',
     'GF': '_sage_ff',
     'Gamma0': '_sage_modular',
     'Graph': '_sage_graph',
@@ -136,6 +137,7 @@ NAMES = {
     'attrcall': '_sage_combinat',
     'bar_chart': 'sage_plot',
     'bell_number': '_sage_combinat',
+    'bessel_I': '_sage_expr',
     'beta': '_sage_expr',
     'block_diagonal_matrix': '_sage_matrix',
     'block_matrix': '_sage_matrix',
@@ -146,6 +148,8 @@ NAMES = {
     'ceil': '_sage_expr',
     'ceiling': '_sage_expr',
     'channels': '_sage_coding',
+    'chebyshev_T': '_sage_expr',
+    'chebyshev_U': '_sage_expr',
     'circle': 'sage_plot',
     'codes': '_sage_coding',
     'colormaps': 'sage_plot_fields',
@@ -320,7 +324,9 @@ OVERRIDES = {
 
 # public name -> the NAMES name sage_all binds it to (the same object)
 ALIASES = {
+    'Frac': 'FractionField',
     'Matrix': 'matrix',
+    'Reals': 'RealField',
     'i': 'I',
 }
 
@@ -356,6 +362,8 @@ ALL = (
     'Factorization',
     'FiniteField',
     'FiniteRankFreeModule',
+    'Frac',
+    'FractionField',
     'GF',
     'Gamma0',
     'Graph',
@@ -414,6 +422,7 @@ ALL = (
     'RealField',
     'RealIntervalField',
     'RealNumber',
+    'Reals',
     'RootSystem',
     'SR',
     'Sandpile',
@@ -469,6 +478,7 @@ ALL = (
     'bar_chart',
     'bell_number',
     'bernoulli',
+    'bessel_I',
     'beta',
     'binomial',
     'block_diagonal_matrix',
@@ -483,6 +493,8 @@ ALL = (
     'ceil',
     'ceiling',
     'channels',
+    'chebyshev_T',
+    'chebyshev_U',
     'checkbox',
     'choice',
     'circle',

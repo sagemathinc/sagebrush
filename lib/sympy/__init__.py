@@ -1,7 +1,7 @@
 """sympy in Sagebrush: a small subset of SymPy's interface over Sagebrush's
 own symbolic engine.
 
-It covers symbols (sympy.abc's letters and symbols()), exact Rational
+It covers symbols (sympy.abc's letters and symbols()), undefined functions of one variable, exact Rational
 numbers, N and evalf (also .n), sqrt, pi, sympify of a string, comparisons
 of numbers, arithmetic with integer and float powers, diff (partial
 derivatives too), subs, expand, solve of a polynomial in one symbol with
@@ -1324,6 +1324,9 @@ def _engine(x):
     """The engine value of an operand, or None."""
     if isinstance(x, Expr):
         return x._e
+    # Exact quotients in Sage mode, including coefficients of function calls.
+    if isinstance(x, _E._Fraction):
+        return _E.SR(x)
     v = _number(x)
     if v is None:
         return None
@@ -2246,6 +2249,25 @@ def _symbol(name):
     complex roots rather than dropping them for an expression in the plain
     symbol (#8522 final review)."""
     return Symbol(name, real=True) if name in _REAL_NAMES and name not in _PLAIN_NAMES else Symbol(name)
+
+
+def Function(name, **options):
+    """An undefined function of one symbolic argument."""
+    if (options or not isinstance(name, str) or not name.isidentifier()
+            or name in _E._functions or name in ("add", "mul", "pow")):
+        raise _not_covered("Function(%r)" % (name,))
+
+    def apply(*args):
+        if len(args) != 1:
+            raise _not_covered("Function(%r) with multiple or no arguments" % name)
+        x = args[0]
+        e = x if isinstance(x, _E.Expression) else _engine(x)
+        if e is None:
+            raise _not_covered("Function(%r) with this argument" % name)
+        return _wrap(_E._one("fun", name, e._s))
+
+    apply.__name__ = name
+    return apply
 
 
 class Symbol(Expr):
@@ -3352,7 +3374,9 @@ def _gen_key(g):
         if b.is_symbol() and x.is_numeric():
             v = _num(x)
             return (1, str(b), v[0] / v[1] if isinstance(v, tuple) else float(v), 1)
-    return (2, str(g), 0.0, 0)
+    if g._op()[0].startswith("fun:"):
+        return (2, _opname(g), tuple(_factor_key(a) for a in g.operands()))
+    return (3, str(g), 0.0, 0)
 
 
 def _term_gen_key(g):
@@ -3591,6 +3615,8 @@ class _Printer(object):
             return self.mul(e)
         if op == "pow":
             return self.pow(e)
+        if not self.latex and e._op()[0].startswith("fun:"):
+            return "%s(%s)" % (op, ", ".join(self.expr(a) for a in e.operands()))
         raise _not_covered("printing of %s" % (e,))
 
     def add(self, e):

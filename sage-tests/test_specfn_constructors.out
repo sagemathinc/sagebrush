@@ -1,0 +1,27 @@
+Power Series Ring in x over Real Field with 24 bits of precision
+1.00000 - 6.28319*x + 29.6088*x^2 - 124.025*x^3 + O(x^4)
+3.142 3.14159265359
+True
+(Real Field with 17 bits of precision, Real Field with 42 bits of precision)
+3.0416015625000000000000000000
+True
+bessel_I(1, 1)
+0.56515910399248502720769602760986330732889962162109200948029448947925564096
+0.565159103992485
+0.167089499251049
+2.27958530233607
+1.5906368546373290633822544250
+0.25789430539089631636247965952321 1.56515910399249
+[1, x, 2*x^2 - 1, 4*x^3 - 3*x, 8*x^4 - 8*x^2 + 1]
+16*x^5 - 20*x^3 + 5*x
+[True, True, True, True, True, True]
+8*x^3 - 4*x Univariate Polynomial Ring in x over Rational Field
+4*x^2 - 1 Symbolic Ring
+16*x^5 - 20*x^3 + 5*x
+Vector space of dimension 3 over Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+3 Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+(0, [3/2/(x - 1), 1/2/(x + 1)])
+u(n)/2 - 3*u(n + 1)/2 + u(n + 2)
+u(3) 0
+u(n) - u(n + 2) + u(n + 10)
+u(n)/2 - 3*u(n + 1)/2 + u(n + 2)

@@ -16,6 +16,14 @@ def _sa():
 _FIELDS = {}
 
 
+def FractionField(R):
+    """The fraction field supplied by R, also called Frac."""
+    field = getattr(R, "fraction_field", None)
+    if field is None:
+        raise NotImplementedError("FractionField of %r is not available in sagebrush yet" % (R,))
+    return field()
+
+
 def FractionField_(R):
     """The fraction field of the polynomial ring R (cached).
 

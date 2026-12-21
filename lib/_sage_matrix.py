@@ -3763,6 +3763,11 @@ class _AmbientOther:
     def __init__(self, R, n):
         self._R, self._n = R, n
 
+    def dimension(self):
+        return _sa().Integer(self._n)
+
+    rank = degree = dimension
+
     def __repr__(self):
         if repr(self._R) == "Symbolic Ring":
             return "Vector space of dimension %d over Symbolic Ring" % self._n

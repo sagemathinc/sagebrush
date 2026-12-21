@@ -677,5 +677,15 @@
   "class": "coverage",
   "owner": "Sage-mode symbolic sums",
   "reason": "a sum from -oo is refused as Sage refuses it (Maxima asks for the summand's sign), and its doctest: an unsupported question, not a cap"
+ },
+ "lib/_sage_expr.py :: _chebyshev :: raise NotImplementedError(\"%s needs a nonnegative integer degree and a polynomial or symbolic argument\" % name) #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "Unsupported argument domains for symbolic constructors or fraction fields, or an unavailable numerical backend."
+ },
+ "lib/_sage_expr.py :: bessel_I :: raise NotImplementedError(\"bessel_I needs an integer order and a real number\") #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "Unsupported argument domains for symbolic constructors or fraction fields, or an unavailable numerical backend."
  }
 }

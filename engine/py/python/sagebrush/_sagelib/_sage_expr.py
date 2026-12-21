@@ -1744,7 +1744,8 @@ class Expression:
         if self._s.startswith("F4:@max") and self._op()[0] == "fun:max":
             return max(t.n(prec, digits) for t in self.operands())
         import _sage_real
-        if digits is not None or (prec is not None and int(prec) != 53):
+        # Modified Bessel calls use the MP evaluator even at 53 bits.
+        if digits is not None or (prec is not None and int(prec) != 53) or "@bessel_I2{" in self._s:
             return _sage_real.N(self, prec, digits)
         v = _sage_real._certified_n(self, 53)
         if v is not None:
@@ -6155,6 +6156,48 @@ def _small_int(v):
     if w is not None and not _inexact(w) and w == int(w):
         return int(w)
     return None
+
+
+def _chebyshev(n, x, second):
+    name = "chebyshev_U" if second else "chebyshev_T"
+    k = _small_int(n)
+    if k is None or k < 0 or not (isinstance(x, Expression) or _is_poly(x)):
+        raise NotImplementedError("%s needs a nonnegative integer degree and a polynomial or symbolic argument" % name)
+    from _sage_poly import _admit_terms
+    _admit_terms(k * (1 if isinstance(x, Expression) else max(0, x.degree())) + 1, name)
+    a = x.parent()(1)
+    if not k:
+        return a
+    b = 2 * x if second else x
+    for j in range(1, k):
+        a, b = b, 2 * x * b - a
+        if isinstance(b, Expression):
+            b = b.expand()
+    return b
+
+
+def chebyshev_T(n, x):
+    """The Chebyshev polynomial of the first kind, T_0 = 1, T_1 = x."""
+    return _chebyshev(n, x, False)
+
+
+def chebyshev_U(n, x):
+    """The Chebyshev polynomial of the second kind, U_0 = 1, U_1 = 2*x."""
+    return _chebyshev(n, x, True)
+
+
+def bessel_I(n, x):
+    """Modified Bessel function of the first kind, symbolic at exact arguments."""
+    from _sage_real import RealNumberMP
+    k = _small_int(n)
+    if k is None or not isinstance(x, (int, _Fraction, float, RealNumberMP)):
+        raise NotImplementedError("bessel_I needs an integer order and a real number")
+    if x == 0 and not _inexact(x):
+        return _expr(int(k == 0))
+    value = _one("fun", "bessel_I", _expr(k)._s, _expr(x)._s)
+    if _inexact(x):
+        return value.n(x.prec() if isinstance(x, RealNumberMP) else 53)
+    return value
 
 
 def _legendre_poly(k, t):
