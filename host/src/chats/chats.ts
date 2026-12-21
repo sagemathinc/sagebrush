@@ -13,6 +13,9 @@
 //     disk: the message naming its turn, or its receipt. If that can't be written, the send fails with an error and
 //     the message isn't taken (sending it again is no duplicate); a restart reads a logged message with neither as
 //     dropped (and a message whose own turn logged nothing as never run).
+//   - A steer is recorded ("dispatching", synced) before the agent is given it, so it never runs twice: if that can't
+//     be written it isn't given (the send fails, and sending it again runs it once); once it is, the message counts as
+//     sent, and a restart that finds no outcome after it says "possibly_delivered" and doesn't run it again.
 //   - Once a message is accepted, nothing after can lose it: a later receipt that can't be written yet is written
 //     before the conversation's next event.
 //   - Removing a conversation stops its agent and moves its folder aside (.removed/), never deleting it outright.
@@ -91,7 +94,7 @@ export class Chats {
     //  says it started or was delivered), it was dropped, or it was still waiting when the host last stopped, or it
     //  was never accepted (logged, but neither its turn nor its receipt was); those last two are dropped now, with
     //  their receipts, and sending one again runs it)
-    const seen = new Set<string>(), state = new Map<string, { s: "ran" | "waiting" | "unsettled" | "dropped"; turn?: string }>();
+    const seen = new Set<string>(), state = new Map<string, { s: "ran" | "waiting" | "unsettled" | "dropped" | "dispatching"; turn?: string }>();
     if (!made) {
       const own = new Map<string, string>();
       for (const e of l.after(0, Number.MAX_SAFE_INTEGER)) {
@@ -108,13 +111,19 @@ export class Chats {
           if (turn) own.set(turn, id);
         } else if (e.method === "chat.receipt" && state.has(id)) {
           const r = state.get(id)!, st = e.params.state;
-          r.s = st === "queued" ? "waiting" : st === "dropped" ? "dropped" : st === "started" || st === "delivered" ? "ran" : r.s;
+          r.s = st === "queued" ? "waiting" : st === "dropped" ? "dropped" : st === "dispatching" ? "dispatching"
+            : st === "started" || st === "delivered" || st === "possibly_delivered" ? "ran" : r.s;
         }
       }
     }
-    for (const [id, r] of state) if (r.s === "ran") seen.add(id);
+    for (const [id, r] of state) if (r.s === "ran" || r.s === "dispatching") seen.add(id);
     this.seen.set(l.meta.id, seen);
-    for (const [id, r] of state) if (r.s === "waiting" || r.s === "unsettled") this.receipt(l, { id, state: "dropped", reason: "restart" });
+    for (const [id, r] of state) {
+      if (r.s === "waiting" || r.s === "unsettled") this.receipt(l, { id, state: "dropped", reason: "restart" });
+      // (a steer on its way to the agent when the host stopped: it may have reached it, so it isn't run again, and
+      //  sending it again is a duplicate; the receipt says so)
+      else if (r.s === "dispatching") this.receipt(l, { id, state: "possibly_delivered", reason: "restart" });
+    }
   }
   private seenIds(l: ConversationLog): Set<string> { return this.seen.get(l.meta.id)!; }
   /** A receipt now, or, if it can't be written yet, before the conversation's next event (in the order they came). */
@@ -132,8 +141,8 @@ export class Chats {
     this.owed.delete(l.meta.id);
     return null;
   }
-  /** A receipt that accepts a message ("delivered", "queued"): written and synced now, or the message isn't taken (it's
-   *  forgotten as sent, so sending it again runs it, and dropped, its receipt owed), and the send fails. */
+  /** A receipt that accepts a message ("dispatching", "queued"): written and synced now, or the message isn't taken
+   *  (it's forgotten as sent, so sending it again runs it, and dropped, its receipt owed), and the send fails. */
   private accept(l: ConversationLog, r: Record<string, unknown> & { id: string }) {
     try { l.append("chat.receipt", r, true); }
     catch (e) {
@@ -231,10 +240,15 @@ export class Chats {
       }
       return "started";
     }
-    // (delivered: the turn has it; if its receipt can't be written, the log isn't taking the turn's events either, and
-    //  the turn ends without it seen: it isn't taken, and sending it again runs it where it can be seen)
-    if (m.steer && t.steer(text)) { this.accept(l, { id: m.id, state: "delivered", turn_id: t.id }); return "delivered"; }
-    // (queued only once its receipt is on disk: a restart finds it waiting by that receipt alone)
+    if (m.steer) {
+      // (a steer is recorded before the agent has it: if that can't be written, the agent never gets it, and sending
+      //  it again runs it once; once it is, it's sent: a restart that finds no outcome says it was possibly delivered,
+      //  and it never runs twice)
+      this.accept(l, { id: m.id, state: "dispatching", turn_id: t.id });
+      if (t.steer(text)) { this.receipt(l, { id: m.id, state: "delivered", turn_id: t.id }); return "delivered"; }
+    }
+    // (queued only once its receipt is on disk: a restart finds it waiting by that receipt alone; a steer the agent
+    //  refused (it never had it) is queued too, or, if that can't be written, isn't taken and can be sent again)
     this.accept(l, { id: m.id, state: "queued", ...(m.steer ? { reason: "no_steer" } : {}) });
     const q = this.queued.get(chat) ?? [];
     q.push({ id: m.id, text });

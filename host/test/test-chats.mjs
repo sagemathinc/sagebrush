@@ -474,6 +474,70 @@ C.stopAll();
       Q2.stopAll();
     }
   }
+  // (round 4, item 13: a steer is recorded ("dispatching", synced) before the agent is given it, so it never runs twice:
+  //  its record can't be written: not given, and the same id again runs it once; given, then the log fails: 'delivered',
+  //  and the same id again is a duplicate; a crash between the record and the agent: not run again, and the reopened
+  //  log says "possibly_delivered")
+  for (const agent of ["claude", "codex"]) {
+    const D5 = join(home, `r4-${agent}`);
+    const Q = R3(D5);
+    let onSteer = null;
+    const drv = Q[agent], turnOf = drv.turn.bind(drv);
+    drv.turn = (...a) => { const t = turnOf(...a), steer = t.steer.bind(t); t.steer = (x) => (onSteer ? onSteer(x, steer) : steer(x)); return t; };
+    const c = Q.create(agent, "steers");
+    const L = Q.get(c.id), live = join(L.dir, "live.jsonl");
+    // (how many times the agent answered `text`, each answer its own message)
+    const answered = (text) => new Set(L.after(0, 1e9).filter((e) => e.params.event?.type === "text_delta" && e.params.event.text.endsWith(`: ${text}`)).map((e) => e.params.event.message)).size;
+    const slow = async (id, text) => { Q.send(c.id, { id, text }); await sleep(400); };
+    Q.send(c.id, { id: "v0", text: "hello" });
+    await until(() => finishedTurns(L).length === 1 && !Q.isRunning(c.id));
+
+    // (a) the record can't be written
+    await slow("v1", "slow work a");
+    hook = (e) => { if (e.method === "chat.message" && e.params.id === "s1") { hook = null; limitWrites(live); } };
+    let r = null, err = null;
+    try { r = Q.send(c.id, { id: "s1", text: "steer one", steer: true }); } catch (x) { err = x; } finally { restoreWrites(); }
+    ok(r === null && /wasn't taken/.test(err?.message ?? ""), `${agent}: a steer whose record can't be written: an error, and the agent isn't given it`, { r, err: err?.message });
+    const again = Q.send(c.id, { id: "s1", text: "steer one", steer: true });
+    ok(["delivered", "queued", "started"].includes(again), `…the same id again: taken (${again})`, again);
+    await until(() => !Q.isRunning(c.id) && answered("steer one") >= 1);
+    await until(() => !Q.isRunning(c.id));
+    ok(answered("steer one") === 1, "…and it ran once", answered("steer one"));
+
+    // (b) recorded and given, then the log fails before its "delivered": still delivered, and the same id is a duplicate
+    await slow("v2", "slow work b");
+    onSteer = (x, steer) => { onSteer = null; limitWrites(live); return steer(x); };
+    r = null; err = null;
+    try { r = Q.send(c.id, { id: "s2", text: "steer two", steer: true }); } catch (x) { err = x; } finally { restoreWrites(); onSteer = null; }
+    ok(r === "delivered", `${agent}: a steer given to the agent, its "delivered" not written: 'delivered'`, { r, err: err?.message });
+    ok(Q.send(c.id, { id: "s2", text: "steer two", steer: true }) === "duplicate", "…the same id again: a duplicate");
+    ok(Q.send(c.id, { id: "s3", text: "steer three", steer: true }) === "delivered" && Q.send(c.id, { id: "s3", text: "steer three", steer: true }) === "duplicate", "…a steer delivered with every write: the same id again, a duplicate");
+    await until(() => !Q.isRunning(c.id) && answered("steer two") >= 1 && answered("steer three") >= 1);
+    await until(() => !Q.isRunning(c.id));
+    ok(answered("steer two") === 1 && answered("steer three") === 1 && JSON.stringify(receipts3(L, "s3")) === '["dispatching","delivered"]', "…each ran once; its receipts: dispatching, then delivered", { two: answered("steer two"), three: answered("steer three"), receipts: receipts3(L, "s3") });
+
+    // (c) a steer the agent refuses (it never had it): queued, and runs next, once
+    await slow("v3", "slow work c");
+    onSteer = () => { onSteer = null; return false; };
+    ok(Q.send(c.id, { id: "s4", text: "steer four", steer: true }) === "queued", `${agent}: a steer the agent refuses: queued`);
+    await until(() => !Q.isRunning(c.id) && answered("steer four") >= 1);
+    await until(() => !Q.isRunning(c.id));
+    ok(answered("steer four") === 1 && JSON.stringify(receipts3(L, "s4")) === '["dispatching","queued:no_steer","started"]', "…it ran once, as the next turn", receipts3(L, "s4"));
+
+    // (d) a crash after the record, before the agent has it: reopened, it says "possibly_delivered", isn't run, and the
+    //     same id is a duplicate
+    await slow("v4", "slow work d");
+    const snap = join(home, `r4-crash-${agent}`);
+    onSteer = (x, steer) => { onSteer = null; mkdirSync(snap, { recursive: true }); cpSync(L.dir, join(snap, c.id), { recursive: true }); return steer(x); };
+    Q.send(c.id, { id: "s5", text: "steer five", steer: true });
+    const Qc = R3(snap), Lc = Qc.get(c.id);
+    ok(JSON.stringify(receipts3(Lc, "s5")) === '["dispatching","possibly_delivered:restart"]', `${agent}: a crash between a steer's record and the agent: reopened, it's possibly delivered`, receipts3(Lc, "s5"));
+    ok(Qc.send(c.id, { id: "s5", text: "steer five", steer: true }) === "duplicate" && !Qc.isRunning(c.id) && Qc.list().find((x) => x.id === c.id).queued === 0, "…not run again: the same id is a duplicate");
+    Qc.stopAll();
+    await until(() => !Q.isRunning(c.id));
+    Q.stopAll();
+  }
+
   // (a message that started a turn of its own whose turn logged nothing (a crash before it began): a restart drops it,
   //  and it can be sent again; one whose turn logged events stays a duplicate)
   {
