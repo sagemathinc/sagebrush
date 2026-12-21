@@ -51,6 +51,7 @@ export class VolumeLedger extends DurableObject<Record<string, unknown>> {
   current(epoch: number): Promise<boolean> { return this.core.current(epoch); }
   key(key: string): Promise<KeyRec | null> { return this.core.key(key); }
   fence(): Promise<number> { return this.core.fence(); }
+  setBudget(b: { q?: number | null; b?: number | null; l?: number | null; snapshot?: string | null }) { return this.core.setBudget(b); }
   abandon(id: number): Promise<void> { return this.core.abandon(id); }
   deleted(key: string): Promise<number | null> { return this.core.deleted(key); }
   async deleting(key: string, epoch: number): Promise<boolean> {
@@ -63,7 +64,7 @@ export class VolumeLedger extends DurableObject<Record<string, unknown>> {
     if ((await this.core.state()).checking > 0) await this.arm();
   }
 
-  async reserve(o: { bucket: string; key: string; bytes: number; epoch: number; limits: Limits }): Promise<ReserveResult> {
+  async reserve(o: { bucket: string; key: string; bytes: number; epoch: number; limits: Limits; bindH?: string | null }): Promise<ReserveResult> {
     await this.name(o.bucket);
     const r = await this.core.reserve(o);
     if (r.ok) await this.arm();

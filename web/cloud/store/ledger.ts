@@ -17,16 +17,24 @@
 // Admission: the stored bytes, plus every open reservation, plus this one, must fit the volume's byte limit; likewise
 // objects. A token minted before the volume's epoch (fence) is refused for every new write and every delete.
 //
+// Four quantities are kept apart: P, the physical bytes stored (counted here); Q, the logical size the volume is
+// authorized for; B, the funded physical ceiling; and L, the logical size of the volume's current snapshot, as the admin
+// measured it (never as a writer claims it). Q and B are set by the admin; with Q set and B not, B is K_HEADROOM times
+// Q plus an allowance (a save staged before the last prune: about 4Q at peak), else the store's default limit.
+//
+// A bases/<client>.json record is bound to the host claim of its first writer: only that host may write it again.
+//
 // The ledger counts the objects it has seen written: an object stored before the ledger existed isn't in its records.
 
-export interface LedgerState { epoch: number; bytes: number; objects: number; nextId: number; outstanding: number; open: number; checking: number }
-export interface Reservation { id: number; key: string; bytes: number; newObject: boolean; epoch: number; at: number }
+export interface Budget { q?: number; b?: number; l?: number; snapshot?: string }
+export interface LedgerState { epoch: number; bytes: number; objects: number; nextId: number; outstanding: number; open: number; checking: number; budget: Budget; ceiling: number | null }
+export interface Reservation { id: number; key: string; bytes: number; newObject: boolean; epoch: number; at: number; h?: string }
 export interface KeyRec { size: number; etag: string; h?: string }
 export interface Limits { bytes: number; objects: number }
 
 export type ReserveResult =
   | { ok: true; id: number; deadline: number }
-  | { ok: false; why: "epoch" | "bytes" | "objects"; message: string };
+  | { ok: false; why: "epoch" | "bytes" | "objects" | "owner"; message: string };
 
 /** A transactional key-value store for one ledger: a Durable Object's storage, or a SQLite table. */
 export interface LedgerStore {
@@ -43,7 +51,12 @@ export type Look = { etag: string; size: number } | null | "error";
 export const GRACE_MS = 10 * 60_000;
 export const DEADLINE_MARGIN_MS = 60_000;
 
-interface Meta { epoch: number; bytes: number; objects: number; nextId: number }
+/** B from Q when only Q is set: K_HEADROOM saves of Q, plus an allowance for metadata and abandoned uploads. */
+export const K_HEADROOM = 4;
+export const ceilingFrom = (b: Budget): number | null =>
+  b.b ?? (b.q !== undefined ? K_HEADROOM * b.q + Math.max(64 * 2 ** 20, Math.ceil(b.q / 10)) : null);
+
+interface Meta { epoch: number; bytes: number; objects: number; nextId: number; budget?: Budget }
 // (r: open reservations; k: what the ledger counts for a key; q: a key's sequence; c: keys to check)
 const META = "meta", R = "r:", K = "k:", Q = "q:", C = "c:";
 
@@ -74,7 +87,8 @@ export class LedgerCore {
     const m = await this.meta();
     let outstanding = 0, open = 0;
     for (const r of (await this.s.list<Reservation>(R)).values()) { outstanding += r.bytes; open++; }
-    return { ...m, outstanding, open, checking: (await this.s.list(C)).size };
+    const { budget, ...rest } = m;
+    return { ...rest, outstanding, open, checking: (await this.s.list(C)).size, budget: budget ?? {}, ceiling: ceilingFrom(budget ?? {}) };
   }
 
   /** Whether a token of this epoch may still write or delete. */
@@ -82,9 +96,17 @@ export class LedgerCore {
     return epoch >= (await this.meta()).epoch;
   }
 
-  async reserve(o: { key: string; bytes: number; epoch: number; limits: Limits }): Promise<ReserveResult> {
+  async reserve(o: { key: string; bytes: number; epoch: number; limits: Limits; bindH?: string | null }): Promise<ReserveResult> {
     const m = await this.meta();
     if (o.epoch < m.epoch) return { ok: false, why: "epoch", message: "the token predates the volume's current epoch; mint a new one" };
+    // (a record bound to its first writer's host: bindH is the writer's host claim, null when it has none)
+    if (o.bindH !== undefined) {
+      const rec = await this.s.get<KeyRec>(K + o.key);
+      const other = (await this.openOn(o.key)).some((r) => r.h !== o.bindH);
+      if (o.bindH === null || (rec && rec.h !== o.bindH) || (!rec && other)) return { ok: false, why: "owner", message: "this record belongs to another host" };
+    }
+    const ceiling = ceilingFrom(m.budget ?? {});
+    const limits = { bytes: ceiling ?? o.limits.bytes, objects: o.limits.objects };
     let outBytes = 0, outObjects = 0;
     const pendingKeys = new Set<string>();
     for (const r of (await this.s.list<Reservation>(R)).values()) {
@@ -93,14 +115,14 @@ export class LedgerCore {
       if (r.newObject && !pendingKeys.has(r.key)) { outObjects++; pendingKeys.add(r.key); }
     }
     const newObject = !(await this.s.get<KeyRec>(K + o.key));
-    if (m.bytes + outBytes + o.bytes > o.limits.bytes) {
-      return { ok: false, why: "bytes", message: `the volume's quota is ${o.limits.bytes} bytes; it stores ${m.bytes}, with ${outBytes} more on their way` };
+    if (m.bytes + outBytes + o.bytes > limits.bytes) {
+      return { ok: false, why: "bytes", message: `the volume's quota is ${limits.bytes} bytes; it stores ${m.bytes}, with ${outBytes} more on their way` };
     }
-    if (newObject && !pendingKeys.has(o.key) && m.objects + outObjects + 1 > o.limits.objects) {
-      return { ok: false, why: "objects", message: `the volume's quota is ${o.limits.objects} objects` };
+    if (newObject && !pendingKeys.has(o.key) && m.objects + outObjects + 1 > limits.objects) {
+      return { ok: false, why: "objects", message: `the volume's quota is ${limits.objects} objects` };
     }
     const id = m.nextId, at = this.now();
-    await this.s.put(R + id, { id, key: o.key, bytes: o.bytes, newObject, epoch: o.epoch, at } satisfies Reservation);
+    await this.s.put(R + id, { id, key: o.key, bytes: o.bytes, newObject, epoch: o.epoch, at, ...(o.bindH ? { h: o.bindH } : {}) } satisfies Reservation);
     await this.s.put(META, { ...m, nextId: id + 1 });
     return { ok: true, id, deadline: at + this.graceMs - DEADLINE_MARGIN_MS };
   }
@@ -151,6 +173,18 @@ export class LedgerCore {
   /** The key's record: its size, etag and the writer's host claim, if the ledger saw it written. */
   async key(key: string): Promise<KeyRec | null> {
     return (await this.s.get<KeyRec>(K + key)) ?? null;
+  }
+
+  /** The admin sets the volume's Q, B and L (each optional; null clears one). Returns the budget as it now is. */
+  async setBudget(b: { q?: number | null; b?: number | null; l?: number | null; snapshot?: string | null }): Promise<Budget> {
+    const m = await this.meta();
+    const next: Budget = { ...(m.budget ?? {}) };
+    for (const f of ["q", "b", "l", "snapshot"] as const) {
+      if (b[f] === null) delete next[f];
+      else if (b[f] !== undefined) (next as Record<string, unknown>)[f] = b[f];
+    }
+    await this.s.put(META, { ...m, budget: next });
+    return next;
   }
 
   /** A new epoch: every token minted before it is refused for new writes and deletes from now on. */
@@ -228,7 +262,8 @@ export class MemStore implements LedgerStore {
 export interface Ledger {
   state(): Promise<LedgerState>;
   current(epoch: number): Promise<boolean>;
-  reserve(o: { key: string; bytes: number; epoch: number; limits: Limits }): Promise<ReserveResult>;
+  reserve(o: { key: string; bytes: number; epoch: number; limits: Limits; bindH?: string | null }): Promise<ReserveResult>;
+  setBudget(b: { q?: number | null; b?: number | null; l?: number | null; snapshot?: string | null }): Promise<Budget>;
   commit(o: { id: number; etag: string; size: number; h?: string }, key?: string): Promise<void>;
   abandon(id: number): Promise<void>;
   deleting(key: string, epoch: number): Promise<boolean>;
@@ -255,6 +290,7 @@ export class MemLedgers {
       state: () => run((c) => c.state()),
       current: (epoch) => run((c) => c.current(epoch)),
       reserve: (o) => run((c) => c.reserve(o)),
+      setBudget: (b) => run((c) => c.setBudget(b)),
       commit: (o, key) => run((c) => c.commit(o, key)),
       abandon: (id) => run((c) => c.abandon(id)),
       deleting: (key, epoch) => run((c) => c.deleting(key, epoch)),
