@@ -1,0 +1,92 @@
+// The Files section's locations (the left panel's Files section, with Cloud's optional verbs):
+// each place files live (this browser, a machine, Cloud) is one FileLocation, registered here, and the file browser
+// (browser.ts) draws each registered one as a top-level node of its Files section. "This browser" is the first
+// (location-browser.ts); Cloud registers itself from web/cloud-volume/ behind CLOUD_VOLUMES; machines follow.
+// Rows of locations other than the browser's own have no open action yet: Cloud's row actions come with Cloud.
+
+/** One entry of a location's folder. size and mtime are required: the size step, Keep on this device and the rows'
+ * times read them without a read. `version` is opaque, compared for equality only: a file replaced at the same path
+ * is a new version. A location's Trash, where it has one, is listed at "/Trash". */
+export type LocationEntry = {
+  /** "/"-separated, from the location's top ("/a/b.txt") */
+  path: string;
+  kind: "file" | "folder";
+  size: number;
+  mtime_ms: number;
+  version: string;
+  /** kept on this device / how much of it is here (caps.pin only) */
+  pinned?: boolean;
+  cached?: "none" | "partial" | "all";
+  /** a write on its way (uploading), waiting, or failed: shown on the row, told through onChange */
+  pending?: "uploading" | "pending" | "error";
+};
+
+/** What writeIfUnchanged answers, never thrown: written; refused because the file changed since `baseSha` (with what's
+ * there now); or refused because there's no file at that path (nothing written: a new file is `create`'s). */
+export type WriteResult = { ok: true; version: string; sha256: string } | { conflict: true; current: { version: string; sha256: string } } | { missing: true };
+
+export type LocationStatus = "online" | "offline" | "locked";
+
+/** The optional abilities a location may have; the browser offers each only where it's true. */
+export type LocationCaps = { range?: boolean; pin?: boolean; restore?: boolean };
+
+export interface FileLocation {
+  /** unique among the registered: "browser", "cloud:<vid>", "machine:<id>" */
+  readonly id: string;
+  /** the node's heading: "This browser", a volume's name, a machine's name */
+  readonly label: string;
+  readonly kind: "browser" | "machine" | "cloud";
+  readonly caps: LocationCaps;
+  writable(): boolean;
+  status(): LocationStatus;
+  /** Told when anything shown may have changed (its files, its status, a pending state); returns the unsubscribe. */
+  onChange(cb: () => void): () => void;
+
+  list(dir: string): Promise<LocationEntry[]>;
+  read(path: string): Promise<{ bytes: Uint8Array; version: string; sha256: string }>;
+  /** caps.range: bytes [start, end) of a file, without reading the rest */
+  readRange?(path: string, start: number, end: number): Promise<Uint8Array>;
+  /** each path's version now, or missing */
+  versions(paths: string[]): Promise<({ path: string; version: string } | { path: string; missing: true })[]>;
+  writeIfUnchanged(path: string, bytes: Uint8Array, baseSha: string): Promise<WriteResult>;
+  /** a new file; refused if the name is taken */
+  create(path: string, bytes: Uint8Array): Promise<LocationEntry>;
+  rename(from: string, to: string): Promise<LocationEntry>;
+  /** to the location's Trash; where it went there */
+  trash(path: string): Promise<LocationEntry>;
+  /** caps.restore: back from Trash */
+  restore?(path: string): Promise<LocationEntry>;
+  mkdir(path: string): Promise<LocationEntry>;
+  /** gone for good (only what's in Trash) */
+  unlink(path: string): Promise<void>;
+  /** caps.pin: keep on this device, or stop */
+  pin?(path: string, on: boolean): Promise<void>;
+}
+
+const registered = new Map<string, FileLocation>();
+const watchers = new Set<() => void>();
+const tell = () => { for (const f of [...watchers]) f(); };
+
+/** Register a location: drawn as a node of the Files section until the returned unregister is called. An id already
+ * registered is refused (a second Cloud volume of the same id is a bug, never a silent replacement). */
+export function registerLocation(loc: FileLocation): () => void {
+  if (registered.has(loc.id)) throw new Error(`A location ${loc.id} is already registered`);
+  registered.set(loc.id, loc);
+  tell();
+  let done = false;
+  return () => {
+    if (done || registered.get(loc.id) !== loc) return;
+    done = true;
+    registered.delete(loc.id);
+    tell();
+  };
+}
+
+/** The registered locations, in the order they were registered. */
+export function locations(): FileLocation[] { return [...registered.values()]; }
+
+/** Told when a location is registered or unregistered; returns the unsubscribe. */
+export function onLocations(cb: () => void): () => void {
+  watchers.add(cb);
+  return () => void watchers.delete(cb);
+}

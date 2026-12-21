@@ -424,8 +424,22 @@ class Polynomial:
             (x - 3) * (x^2 + x - 1)^2
             sage: ModularSymbols(37).hecke_polynomial(2).factor()
             (x - 3) * x^2 * (x + 2)^2
+
+        With a character, over its cyclotomic field::
+
+            sage: e = DirichletGroup(13).0^2
+            sage: ModularSymbols(e, 2).T(2).charpoly('x').factor()
+            (x - zeta6 - 2) * (x - 2*zeta6 - 1) * (x + zeta6 + 1)^2
         """
-        raise NotImplementedError("factoring polynomials over ZZ is not available in sagebrush yet")
+        from sage_all import ZZ, PolynomialRing
+        if self._m <= 2:
+            return PolynomialRing(ZZ, self._var)(self.list()).factor()
+        # (over the number field Q(zeta_n) itself: the coefficients' power
+        # basis coordinates are the field's own)
+        import _sage_nf
+        K = _sage_nf.CyclotomicField(self._n)
+        cs = [_sage_nf.NumberFieldElement(K, _Cyc(self._m, c).to_field(self._n).c) for c in self._c]
+        return PolynomialRing(K, self._var)(cs).factor()
 
 
 # ------------------------------------------------------------------ groups and characters

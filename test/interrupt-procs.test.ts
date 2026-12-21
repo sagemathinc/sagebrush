@@ -33,7 +33,7 @@ const stubborn = (delay = 0) => spawn("script", ["-qfec", "sh -c '" + (delay ? "
 // the fake is ready once its shell is ARMED: the pid it wrote after its trap is in script's session
 // tree; its pid, or 0 if it never armed in 10 s.  (Two entries in the tree weren't enough: under
 // load the second could still be the wrapper shell, before the trap or before the inner shell
-// existed, and the wrapper dies of the pty's HUP; grader, master c4104b7e, 4 of 30 under load.)
+// existed, and the wrapper dies of the pty's HUP; the test review, master c4104b7e, 4 of 30 under load.)
 const ready = async (p) => { for (let k = 0; k < 200; k++) { let q = 0; try { q = Number(readFileSync(ARM + "/armed", "utf8")); } catch {} if (q > 0 && sessionTree(p.pid).includes(q)) return q; await sleep(50); } return 0; };
 // whether a process ignores SIGHUP (bit 0 of SigIgn in /proc/PID/status)
 const ignoresHup = (q) => { try { return (BigInt("0x" + /SigIgn:\\s*([0-9a-f]+)/.exec(readFileSync("/proc/" + q + "/status", "utf8"))[1]) & 1n) === 1n; } catch { return false; } };

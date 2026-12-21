@@ -12,7 +12,7 @@
 // A talk's Share… (the LaTeX editor's File menu, `talk`): the same dialog for the talk's folder, as a talk's code can
 // read its folder's files (the share page mounts only them).  Its talks are chapters too, the talk's own link first;
 // the open talk is saved first, and a save that fails (or doesn't hold the text on screen) shares nothing.  A talk at
-// the top of the files isn't shared: its folder would be all of them (@sagebrush's ruling, Nov 12).
+// the top of the files isn't shared: its folder would be all of them (the coordinator's ruling, Nov 12).
 import { folderPlan, shareFolderUpload, chapterLink, linksText, goneChapters, type PlanEntry, type FolderShare } from "./folder";
 import { findSecret, secretName, secretWarning, SCANNED } from "./secrets";
 import { uploadCollection, AttemptError, shareStatus, signInUrl, AUTHOR_HINT, type LazyFile } from "./upload";
