@@ -134,12 +134,16 @@ console.log(`${pass} passed`);
   console.log("ok   R notebooks: by IRkernel's exact kernelspec only, a Python language staying Python");
 }
 
-// The fallback runtimes (web/notebook/fallback-kernel.js): a notebook in Python (CPython) or R (GNU R) exports the
-// standard kernelspec (python3, ir), which Jupyter opens, with Sagebrush's note of the runtime, which Sagebrush reopens
+// The fallback runtimes (web/notebook/fallback-kernel.js): a notebook exports the
+// standard kernelspec (python3, ir, octave), which Jupyter opens, with Sagebrush's note of the runtime, which Sagebrush reopens
 // it in; the note only where its kernelspec is that runtime's language, and gone when the notebook leaves the runtime.
 {
   const round = (mode, md) => { const j = JSON.parse(toIpynb({ mode, cells: [{ id: "a", code: "1" }], ...(md ? { metadata: md } : {}) })); return { j, back: fromFile("n.ipynb", JSON.stringify(j)).mode }; };
-  const py = round("cpython"), r = round("gnur");
+  const py = round("cpython"), r = round("gnur"), oct = round("octave");
+  assert.deepEqual([oct.j.metadata.kernelspec, oct.j.metadata.language_info.name, oct.back],
+    [{ name: "octave", display_name: "Octave", language: "octave" }, "octave", "octave"]);
+  assert.equal(scriptFile("octave").ext, ".m");
+  assert.equal(toScript({ mode: "octave", cells: [{ type: "markdown", code: "Hi" }, { code: "disp(2)" }] }), "%% [markdown]\n% Hi\n\n%%\ndisp(2)\n");
   assert.deepEqual([py.j.metadata.kernelspec.name, py.j.metadata.language_info.name, py.j.metadata.sagebrush?.mode, py.back], ["python3", "python", "cpython", "cpython"]);
   assert.deepEqual([r.j.metadata.kernelspec.name, r.j.metadata.language_info.name, r.j.metadata.sagebrush?.mode, r.back], ["ir", "R", "gnur", "gnur"]);
   // (reopened and exported again: the same)
@@ -149,18 +153,18 @@ console.log(`${pass} passed`);
   assert.deepEqual([left.j.metadata.sagebrush, left.back], [{ other: 1 }, "python"]);
   // (the ordinary case: the note is all of Sagebrush's metadata. Reopened, switched to Sagebrush's Python (or R), exported
   //  again: no note left, and it reopens in Python (or R))
-  for (const [fb, base] of [["cpython", "python"], ["gnur", "r"]]) {
+  for (const [fb, base] of [["cpython", "python"], ["gnur", "r"], ["octave", "matlab"]]) {
     const opened = fromFile("n.ipynb", JSON.stringify(round(fb).j));
     const again = JSON.parse(toIpynb({ ...opened, mode: base }));
     assert.deepEqual([again.metadata.sagebrush, fromFile("n.ipynb", JSON.stringify(again)).mode], [undefined, base], `${fb} switched to ${base}`);
   }
   // (a share link names the runtime, and reads it back)
-  for (const m of ["cpython", "gnur", "r", "sage"]) assert.equal(linkMode(`#m=${m}&z=abc`), m);
+  for (const m of ["cpython", "gnur", "octave", "r", "sage"]) assert.equal(linkMode(`#m=${m}&z=abc`), m);
   assert.deepEqual([linkMode("#z=abc"), linkMode("#m=toString&z=1"), LINK_MODES.includes("cpython") && LINK_MODES.includes("gnur")], ["python", "python", true]);
   // (a note that doesn't match its kernelspec's language, or isn't a runtime: the kernelspec's language)
   const odd = (kernelspec, mode) => fromFile("k.ipynb", JSON.stringify({ cells: [], metadata: { kernelspec, sagebrush: { mode } }, nbformat: 4, nbformat_minor: 5 })).mode;
   assert.deepEqual([odd({ name: "ir", language: "R" }, "cpython"), odd({ name: "python3", language: "python" }, "gnur"), odd({ name: "python3", language: "python" }, "toString"), odd({ name: "python3", language: "python" }, "__proto__")], ["r", "python", "python", "python"]);
   // (a script download: R (GNU R) is an .R file, Python (CPython) a .py)
   assert.deepEqual([scriptFile("gnur").ext, scriptFile("cpython").ext], [".R", ".py"]);
-  console.log("ok   fallback runtimes: Python (CPython) and R (GNU R) export the standard kernelspec and reopen in their runtime; scripts .py and .R");
+  console.log("ok   fallback runtimes: Python, R and Octave export the standard kernelspec and reopen in their runtime; scripts .py, .R and .m");
 }
