@@ -519,6 +519,16 @@ export class Machine extends CoreMachine {
       // (read as readArgString reads it, untrimmed: the name's spaces matter to the file looked for)
       const opt = this.readOptRaw(); const raw = this.toks2str(this.nextLong() ? this.readArgRaw() : this.shortArg()), cls = raw.trim();
       this.mark({ k: "cls", cls, opt: opt ? this.toks2str(opt) : "" }); this.setS("sb:cls", cls, true);
+      // (a class that loads natbib, as pdflatex's \ifdefined\citeauthor reports: acmart unless its last natbib= setting is
+      //  false (natbib={false} too); other classes ignore that option. elsarticle's citations are natbib's numbers unless
+      //  [authoryear], and it doesn't load natbib at all with [nonatbib])
+      if (NATBIB_CLASSES.test(cls)) {
+        const co = opt ? this.toks2str(opt) : "";
+        const off = (cls === "acmart" && lastClassOpt(co, "natbib") === "false") || (cls === "elsarticle" && lastClassOpt(co, "nonatbib") !== null);
+        // (elsarticle passes its sort, compress and sort&compress on to natbib, as pdflatex's [see 1–3, p. 5] shows)
+        const pass = cls === "elsarticle" ? ["sort", "compress", "sort&compress"].filter((o) => lastClassOpt(co, o) !== null) : [];
+        if (!off) { this.setS("sb:natbib", "1", true); if (cls === "elsarticle" && lastClassOpt(co, "authoryear") === null) this.mark({ k: "natbib", opt: ["numbers", ...pass].join(",") }); }
+      }
       if (cls === "book") for (const nm of ["frontmatter", "mainmatter", "backmatter"]) this.defineMacro(nm, meaning("macro", { pre: [], delims: [], body: [this.csTok("sb@" + nm)], long: false, prot: false }), true);
       { const u = urlOwners(URL_CLASSES, cls); if (u) this.defineUrl(u); }
       // (a class not TeX Live's: asked of the host by its file name, as \input asks; marked for latex check only when the
@@ -567,7 +577,7 @@ export class Machine extends CoreMachine {
     //  the core's
     const usePkg = (core) => function (t) {
       const opt = this.readOptRaw(); const names = this.readArgString();
-      if (names.split(",").some((x) => x.trim() === "natbib")) this.mark({ k: "natbib", opt: opt ? this.toks2str(opt) : "" });
+      if (names.split(",").some((x) => x.trim() === "natbib")) { this.mark({ k: "natbib", opt: opt ? this.toks2str(opt) : "" }); this.setS("sb:natbib", "1", true); }
       // (geometry's options, its page: page.mjs)
       // (and \geometry defined, as the package defines it: a document's own \geometry, without the package, stays its own)
       if (names.split(",").some((x) => x.trim() === "geometry")) {
@@ -633,11 +643,35 @@ export class Machine extends CoreMachine {
     //  \citet*, \citep*, with every author and still linked (not marked). \eqref has none, as in LaTeX)
     const STARRED = new Set(["ref", "pageref", "autoref", "nameref", "cref", "Cref", "cite", "citep", "citet"]);
     const CITES = new Set(["cite", "citep", "citet"]);
+    // (the classes that load natbib themselves, exactly those probed with pdflatex (\ifdefined\citeauthor just after each
+    //  loads; the same set as the generated table of classes' implied packages). It goes when that table lands: then
+    //  natbib's loading is asked of it, the package and the classes in one place)
+    const NATBIB_CLASSES = /^(revtex4-1|revtex4-2|acmart|aastex631|aastex701|achemso|elsarticle)$/;
+    // (a class option's last setting, key=value with the value's braces taken off ({false}); "key" alone is "true"; null if
+    //  not given. Split at the commas outside braces)
+    const lastClassOpt = (s, key) => {
+      const items = []; let d = 0, cur = "";
+      for (const ch of s) { if (ch === "{") d++; else if (ch === "}") d--; if (ch === "," && d === 0) { items.push(cur); cur = ""; } else cur += ch; }
+      items.push(cur);
+      let v = null;
+      for (const it of items) { const m = /^\s*([^=\s]+)\s*(?:=\s*([\s\S]*?))?\s*$/.exec(it); if (!m || m[1] !== key) continue; let x = m[2] ?? "true"; const g = /^\{([\s\S]*)\}$/.exec(x); if (g) x = g[1].trim(); v = x; }
+      return v;
+    };
+    // (a note that is one group, [{}] or [{p.~5}]: natbib reads it without its braces, so [{}] is an empty note, left out)
+    const ungroup = (ts) => {
+      if (!ts || ts.length < 2 || isCs(ts[0]) || catOf(ts[0]) !== CAT.BGROUP) return ts;
+      let d = 0; for (let i = 0; i < ts.length; i++) { const x = ts[i]; if (isCs(x)) continue; const c = catOf(x); if (c === CAT.BGROUP) d++; else if (c === CAT.EGROUP && --d === 0 && i < ts.length - 1) return ts; }
+      return ts.slice(1, -1);
+    };
     for (const nm of ["ref", "eqref", "pageref", "cite", "cref", "Cref", "autoref", "citep", "citet", "nameref"]) P.prim(nm, function () {
       const s = STARRED.has(nm) ? this.nextRaw() : null, star = s !== null && !isCs(s) && codeOf(s) === 42;
       if (s !== null && !star) this.back(s);
-      const opt = this.readOptRaw(); const key = this.readArgString();
-      this.mark({ k: "ref", cmd: nm, key, opt: opt ? this.toks2str(opt) : null, ...(star && !CITES.has(nm) ? { star: true } : {}) });
+      let opt = this.readOptRaw(), pre = null;
+      // (natbib's two notes, \citep[see][p.~5]{k}: the first before the citation, the second after it; one alone is the
+      //  note after. Only where natbib is loaded: elsewhere LaTeX's \cite takes one)
+      if (opt !== null && CITES.has(nm) && this.getS("sb:natbib") === "1") { const o2 = this.readOptRaw(); if (o2 !== null) { pre = opt; opt = o2; } pre = ungroup(pre); opt = ungroup(opt); }
+      const key = this.readArgString();
+      this.mark({ k: "ref", cmd: nm, key, opt: opt ? this.toks2str(opt) : null, ...(pre ? { pre: this.toks2str(pre) } : {}), ...(star && !CITES.has(nm) ? { star: true } : {}) });
     });
     // \newcommand (and \newcommand*) on a name that already has a meaning: LaTeX's "already defined" error, and the old
     // meaning stays (the core's own prim reported E-ALREADY-DEFINED but redefined anyway); the arguments are consumed
