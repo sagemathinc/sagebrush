@@ -30,7 +30,7 @@ for a in bases:
             continue
         print(repr(a), repr(b), show(a, b))
         n += 1
-# sage2's cases and some ordinary values
+# the engine review's cases and some ordinary values
 for a, b in [(complex(inf), complex(3, 0)), (complex(inf), complex(0, 1)), (complex(inf), complex(0.5, 0)), (complex(-inf), complex(-1, 0)),
              (complex(-2, 0), complex(0, 1)), (2j, 3.5 + 1j), (1 + 1j, 1 + 1j), (-1 - 1j, 0.25), (3, 1j), (1j, 1j), (0.5 + 0.5j, -2.5)]:
     print(repr(a), repr(b), show(a, b))

@@ -33,7 +33,7 @@ const stubborn = (delay = 0) => spawn("script", ["-qfec", "sh -c '" + (delay ? "
 // the fake is ready once its shell is ARMED: the pid it wrote after its trap is in script's session
 // tree; its pid, or 0 if it never armed in 10 s.  (Two entries in the tree weren't enough: under
 // load the second could still be the wrapper shell, before the trap or before the inner shell
-// existed, and the wrapper dies of the pty's HUP; grader, master c4104b7e, 4 of 30 under load.)
+// existed, and the wrapper dies of the pty's HUP; the test review, master c4104b7e, 4 of 30 under load.)
 const ready = async (p) => { for (let k = 0; k < 200; k++) { let q = 0; try { q = Number(readFileSync(ARM + "/armed", "utf8")); } catch {} if (q > 0 && sessionTree(p.pid).includes(q)) return q; await sleep(50); } return 0; };
 // whether a process ignores SIGHUP (bit 0 of SigIgn in /proc/PID/status)
 const ignoresHup = (q) => { try { return (BigInt("0x" + /SigIgn:\\s*([0-9a-f]+)/.exec(readFileSync("/proc/" + q + "/status", "utf8"))[1]) & 1n) === 1n; } catch { return false; } };
@@ -86,7 +86,7 @@ test("a process orphaned before the kill is still killed, from the pids remember
   assert.deepEqual(r.left, []);
 });
 
-// grader's race made certain: a fake that waits 1 s before its trap.  ready() returns only once
+// the test review's race made certain: a fake that waits 1 s before its trap.  ready() returns only once
 // the shell it names ignores HUP, and that shell, orphaned, is still killed.  (The old ready(),
 // two entries in the tree, returned during the wait: this test fails on it every time.)
 test("a fake slow to arm is waited for, and its armed shell, orphaned, is still killed", { skip: !hasScript && "no script(1)" }, () => {
@@ -185,7 +185,7 @@ test("a target read with another start time than it was selected with is a sampl
   assert.deepEqual(r.none, { exiting: true, why: "no target process" });
 });
 
-// daybreak2's r3 review: only a genuine disappearance is "no target"; a table or a command line that couldn't be read,
+// the hardening review's r3 review: only a genuine disappearance is "no target"; a table or a command line that couldn't be read,
 // or a selected target without a decimal start time, is a sample error, so the row's leak check is INVALID even when
 // it is the final sample; a whole table with no launcher stays exiting, droppable only as the final sample
 test("the prompt sample fails closed: an unreadable table or command line, or a bad start, is a sample error (INVALID); no launcher is exiting", () => {
