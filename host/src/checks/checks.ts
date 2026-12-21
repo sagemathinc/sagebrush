@@ -93,8 +93,11 @@ export const commandOf = (c: Check) => (c.kind === "file-exists" ? `file-exists 
 /** A check's cache key: what it runs (two checks that differ only in what they expect share a result). */
 export const checkKey = (c: Check) => commandOf(c);
 
-/** Untrusted text as data: one line, no control characters, at most `n` characters, as a JSON string. */
-export const quote = (s: unknown, n = 160) => JSON.stringify(String(s ?? "").replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, " ").replace(/\s+/g, " ").trim().slice(0, n));
+/** Characters that don't show (format, bidi, zero-width, tags, variation selectors) and controls but tab and
+ *  newline: removed from untrusted text, so what an agent reads is what a person would see. One list, shared. */
+export const INVISIBLE = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\p{Cf}\u{E0000}-\u{E007F}\uFE00-\uFE0F]/gu;
+/** Untrusted text as data: one line, nothing invisible, at most `n` characters, as a JSON string. */
+export const quote = (s: unknown, n = 160) => JSON.stringify(String(s ?? "").replace(/[\t\n\r\u0085\u2028\u2029]+/g, " ").replace(INVISIBLE, "").replace(/\s+/g, " ").trim().slice(0, n));
 
 /** A PR's checks (statusCheckRollup), summed up: "passing (3)", "failing (1 of 4)", "pending (2 of 4)", "none". */
 export function rollup(r: unknown): string {

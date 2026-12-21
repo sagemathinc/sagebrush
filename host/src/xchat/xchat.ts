@@ -19,7 +19,8 @@ import { scrubCredentials } from "../secrets.ts";
 
 // (control characters but newline and tab, every format character (bidi controls, zero-width ones, the soft hyphen,
 //  U+061C, the BOM), the tag characters that can spell hidden text, and variation selectors)
-export const INVISIBLE = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\p{Cf}\u{E0000}-\u{E007F}\uFE00-\uFE0F]/gu;
+export { INVISIBLE } from "../checks/checks.ts";
+import { INVISIBLE } from "../checks/checks.ts";
 export const READ_DEFAULT = 40, READ_MAX = 200, SEARCH_MAX = 50, OUT_CHARS = 24_000, SEARCH_MS = 2000, CACHE_CHARS = 32 * 1024 * 1024;
 
 type Settings = { agents: boolean; private: string[] };

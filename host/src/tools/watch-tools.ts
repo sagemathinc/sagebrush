@@ -40,6 +40,7 @@ export function registerWatchTools(t: ToolTable, ws: Watches) {
     description: "End one of this conversation's watches, by its id (watches lists them).",
     inputSchema: { type: "object", properties: { id: { type: "string" } }, required: ["id"], additionalProperties: false },
     handler: (chat, a) => (ws.cancel(chat, String(a.id)) ? `Ended ${a.id}.` : `No live watch ${String(a.id).slice(0, 20)} of this conversation.`),
+    uses: [],
   });
   t.register({
     name: "watches",
@@ -48,7 +49,8 @@ export function registerWatchTools(t: ToolTable, ws: Watches) {
     handler: (chat) => {
       const mine = ws.list(chat);
       if (!mine.length) return "This conversation has no watches. watch sets one.";
-      return (ws.isPaused() ? "The person has paused wake-ups on this host: watches keep watching, and what they see is held until they resume.\n" : "") + mine.map((w) => `- ${ws.describe(w)}`).join("\n");
+      return (ws.isPaused() ? "The person has paused wake-ups on this host: nothing is checked or sent until they resume, and a wake already on its way is held.\n" : "") + mine.map((w) => `- ${ws.describe(w)}`).join("\n");
     },
+    uses: [],
   });
 }
