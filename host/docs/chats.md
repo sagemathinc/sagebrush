@@ -17,8 +17,9 @@ costs only what's new.
   - Codex's thread;
   - the person's model and thinking level;
   - the log's line format.
-- `live.jsonl`: the events since the last closed chunk, appended one per line. A line cut short by a crash is dropped,
-  and everything before it stands.
+- `live.jsonl`: the events since the last closed chunk, appended one per line. A line cut short by a crash is cut
+  off the file when the log is opened, and everything before it stands. The next event's number follows the last
+  whole line, so numbers are never reused.
 - `chunks/<a>-<b>.jsonl`: closed chunks, never changed again. A chunk closes at each turn's end, and every 500 events
   in a long turn.
 
@@ -34,17 +35,24 @@ Every event carries its conversation's id.
 
 ## Messages and turns
 
-Each message has the client's own id, so sending it again is harmless (`duplicate`). A message:
+Each message has the client's own id, so sending it again is harmless (`duplicate`). A message counts as sent only
+once it's on disk: one that couldn't be written can be sent again. A message:
 - starts a turn, if none is running (`started`);
 - or, while one runs, is steered into it, if the client asked to steer and the agent takes it (`delivered`);
-- or else is queued (`queued`). Queued messages run together as the next turn when this one ends.
+- or else is queued (`queued`). Queued messages run together as the next turn when this one ends, before anything
+  sent later, even if the turn's chunk couldn't be closed (it stays in `live.jsonl` and closes later).
+
+If a turn's events can't be written (the disk is full, or the folder isn't writable), the turn ends rather than run
+on where no client can see it.
 
 **Interrupting** ends the running turn and drops what was queued.
 
-**The person's choices** (a model, a thinking level, the agent itself) take effect at the next turn. The agent's
-process restarts on the same session or thread. The agent can't be changed while a turn runs.
+**The person's choices** (a model, a thinking level, the agent itself) take effect at the next turn, never in a turn
+already under way. A change is all or nothing: one bad choice refuses the whole change. The agent's process restarts
+on the same session or thread. Another agent can't be chosen while a turn runs.
 
-**Removing** a conversation stops its agent and moves its folder into `.removed/`. It is never deleted outright.
+**Removing** a conversation moves its folder into `.removed/` first, then stops its agent. It is never deleted
+outright. If the move fails, the conversation stays as it was and removing can be tried again.
 
 ## The verbs
 
@@ -62,5 +70,6 @@ chat.remove {conversation}                                  -> {removed}
 - `chat.event {event}`, for each new event;
 - `chat.list {chats}`, when the list changes.
 
-A client that was away asks `chat.events` from its last seq. Only the person's own devices may call these verbs: the
+A client that was away asks `chat.events` from its last seq. A page holds at most `max` events and about 4 MiB of
+them, so it always fits the channel; the client asks again after the last event given until it reaches `last`. Only the person's own devices may call these verbs: the
 transport checks the device before any verb runs, and a peer host can't call them.
