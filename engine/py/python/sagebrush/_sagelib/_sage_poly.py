@@ -172,6 +172,9 @@ class _Ring:
             return x._integer_()
         # (Sage's conversion: integral reals, whole rationals, strings with a
         # prefix or in a base, None as 0; TypeError otherwise)
+        ff = _sys.modules.get("_sage_ff")
+        if ff is not None and isinstance(x, ff.IntegerMod):
+            return ff._integer_lift(x.lift())
         return _sa().Integer(x, *base)
 
     def __getitem__(self, names):
@@ -486,7 +489,10 @@ def _algebraic_extension(R, gens):
         emb = repr(_sage_qqbar.AA(a)) if a._is_real() else repr(a)
         if emb in ("I", "-I"):
             emb = emb[:-1] + "1*I"  # (as Sage prints the embeddings of QQ[I], QQ[-I])
-        return _sage_nf._unique(_sage_nf.NumberField_absolute(f, name, emb))
+        K = _sage_nf._unique(_sage_nf.NumberField_absolute(f, name, emb))
+        if isinstance(cs[0], _sage_expr.Expression):
+            K._generator_expr = cs[0]
+        return K
     except (TypeError, ValueError, NotImplementedError) as e:
         # (e.g. a minimal polynomial with non-integral coefficients, as for
         # cos(2*pi/5): Sage's field is defined by x^2 + 1/2*x - 1/4)
@@ -659,9 +665,11 @@ class PolynomialRing_(_ParentMethods):
         Univariate Polynomial Ring in x over Integer Ring
     """
 
-    def __init__(self, base, name):
+    def __init__(self, base, name, sparse=False, implementation=None):
         self._base = base
         self._name = name
+        self._sparse = sparse
+        self._implementation = implementation
 
     def _repr_name(self):
         # the variable's name in printed polynomials (Magma mode's rings
@@ -671,7 +679,19 @@ class PolynomialRing_(_ParentMethods):
     def __repr__(self):
         if self._name == "$.1":
             return "Univariate Polynomial Ring over %r" % (self._base,)
-        return "Univariate Polynomial Ring in %s over %r" % (self._name, self._base)
+        prefix = "Sparse " if self._sparse else ""
+        suffix = " (using NTL)" if self._implementation == "NTL" else ""
+        return "%sUnivariate Polynomial Ring in %s over %r%s" % (prefix, self._name, self._base, suffix)
+
+    def is_sparse(self):
+        """Whether this parent was requested as sparse (storage is dense).
+
+        EXAMPLES::
+
+            sage: PolynomialRing(ZZ, 'u', sparse=True).is_sparse()
+            True
+        """
+        return self._sparse
 
     def _latex_(self):
         """LaTeX, as Sage writes it.
@@ -684,10 +704,11 @@ class PolynomialRing_(_ParentMethods):
         return "\\Bold{%s}[%s]" % ("Q" if self._base is QQ else "Z", _latex_variable_name(self._name))
 
     def __eq__(self, other):
-        return isinstance(other, PolynomialRing_) and other._base is self._base and other._name == self._name
+        return (isinstance(other, PolynomialRing_) and other._base is self._base and other._name == self._name
+                and other._sparse == self._sparse and other._implementation == self._implementation)
 
     def __hash__(self):
-        return hash((self._name, self._base._name))
+        return hash((self._name, self._base._name, self._sparse, self._implementation))
 
     def base_ring(self):
         """The base ring.
@@ -707,7 +728,7 @@ class PolynomialRing_(_ParentMethods):
             sage: PolynomialRing(ZZ, 'x').change_ring(GF(5))
             Univariate Polynomial Ring in x over Finite Field of size 5
         """
-        return _sa().PolynomialRing(R, self._name, _internal=True)
+        return _sa().PolynomialRing(R, self._name, sparse=self._sparse, _internal=True)
 
     def variable_name(self):
         """The name of the variable.
@@ -771,6 +792,10 @@ class PolynomialRing_(_ParentMethods):
         EXAMPLES::
 
             sage: R.<x> = QQ[]
+            sage: u = var('u'); QQ['u']((u-1)^2/5)
+            1/5*u^2 - 2/5*u + 1/5
+            sage: QQ['u']((u^4-1)/(u^2+1)-u^2)
+            -1
             sage: R([1, 2, 3]), R(5), R(x^2 + 1)
             (3*x^2 + 2*x + 1, 5, x^2 + 1)
             sage: R({0: 2, 3: 1/2, 5: 0})
@@ -786,6 +811,14 @@ class PolynomialRing_(_ParentMethods):
             ....:     print(str(e).splitlines()[1])
             Converting this polynomial of degree 2000000 to a dense one needs about 17 MB, but Sagebrush has a fixed limit of about 8.3 MB for this conversion.
         """
+        if isinstance(x, _sa()._Expr):
+            return Polynomial(self, _expression_coeffs(self, x))
+        ff = _sys.modules.get("_sage_ff")
+        if ff is not None and isinstance(x, ff.Polynomial_ff):
+            # Reuse the budgeted prime-subfield conversion, then rename.
+            return self(x.change_ring(self._base))
+        if type(x).__name__ in ("PolynomialInexact", "Polynomial_nf"):
+            return Polynomial(self, [self._base(c) for c in x.list()])
         if isinstance(x, dict):
             return Polynomial(self, _dict_coeffs(self._base, x))
         if isinstance(x, Polynomial):
@@ -926,6 +959,220 @@ def _dict_coefficient(B, c):
     return B(c)
 
 
+def _is_matrix(x):
+    return type(x).__name__ in ("Matrix", "PadicMatrix") or getattr(x, "_is_ffmatrix", False)
+
+
+def _zero_matrix(x):
+    return _is_matrix(x) and x.is_zero()
+
+
+def _substitution_base(B, P):
+    """Find the common coefficient ring before converting any entries."""
+    S = P.base_ring()
+    if B is S or S is ZZ:
+        return B
+    if B is ZZ:
+        return S
+    from _sage_padic import _is_padic_ring, _pushout
+    if _is_padic_ring(B) or _is_padic_ring(S):
+        if B is QQ or S is QQ:
+            return (S if B is QQ else B).fraction_field()
+        if _is_padic_ring(B) and _is_padic_ring(S) and B.prime() == S.prime():
+            return _pushout(B, S)
+        raise TypeError("incompatible coefficient rings for substitution")
+    from _sage_ffmat import _vector_pushout, _num_kind, _complexified
+    if getattr(B, "_emb", None) and _num_kind(S) is not None:
+        return _complexified(S) if "I" in B._emb else S
+    if getattr(S, "_emb", None) and _num_kind(B) is not None:
+        return _complexified(B) if "I" in S._emb else B
+    if type(P).__name__ == "PolynomialRingInexact" and _num_kind(B) is not None:
+        # The point is the polynomial, the original coefficients are scalars.
+        from _sage_rpoly import _meet_scalar, _info
+        return _meet_scalar(S, _info(B))
+    if (B is QQ and type(P).__name__ == "_FractionField"
+            and type(S).__name__ == "IntegerModRing_" and S.is_field()):
+        return S
+    # Two symbolic generators related by an invertible rational affine
+    # change describe the same embedded field. Evaluate in the value's base.
+    if hasattr(B, "_generator_expr") and hasattr(S, "_generator_expr"):
+        from _sage_nf import _affine_part
+        if _affine_part(B._generator_expr)[2] == _affine_part(S._generator_expr)[2]:
+            return S
+    T = _vector_pushout(B, S)
+    if T is None:
+        raise TypeError("no common canonical parent for objects with parents: '%s' and '%s'" % (B, P))
+    return T
+
+
+def _substitution_entries(v, T):
+    """Convert a matrix or polynomial using its chosen embedding, if needed."""
+    S = v.parent().base_ring()
+    if S is not T and hasattr(S, "_as_expression"):
+        return [T(S._as_expression(c)) for c in v.list()]
+    return v.list()
+
+
+def _univariate_subs(f, args, kwds):
+    """Only a positional substitution can be empty. A keyword or mapping
+    supplies an evaluation point even if all of its entries are zero."""
+    R = f.parent()
+    B = R.base_ring()
+    if len(args) > 1:
+        raise TypeError("Wrong number of arguments")
+    extension = type(B).__name__ == "FiniteField_ext" and not R.is_sparse()
+    v = args[0] if args else None
+    if _zero_matrix(v) or not v or (type(v).__name__ in ("Vector", "FFVector") and not any(v)):
+        v = kwds.get(R.variable_name())
+        if v is None and extension:
+            raise TypeError("expected one substitution value")
+    elif isinstance(v, dict):
+        if len(v) != 1 or R.gen() not in v:
+            raise TypeError("keys do not match self's parent")
+        v = v[R.gen()]
+    elif kwds and (R.is_sparse() or type(f).__name__ in ("Polynomial_ff", "Polynomial_nf", "Polynomial_padic")
+                   or getattr(R, "_implementation", None)):
+        raise TypeError("multiple substitution values")
+    if type(v) in (list, tuple) and (args or extension):
+        if len(v) != 1:
+            raise TypeError("Wrong number of arguments")
+        v = v[0]
+    if v is None:
+        return f
+    if type(v) in (list, tuple, dict):
+        raise TypeError("no common canonical parent for substitution")
+    matrix = _is_matrix(v)
+    if type(v).__name__ in ("Vector", "FFVector") or (matrix and v.nrows() != v.ncols()):
+        # Only ZZ acts on a module without an identity. A constant term
+        # requires one, even if a dot product would yield a scalar.
+        if B is not ZZ or f[0] or (matrix and f.degree() > 1):
+            raise TypeError("no common canonical parent for substitution")
+        if not f:
+            return v * 0
+        r = f.leading_coefficient()
+        for c in reversed(f.list()[:-1]):
+            r = r * v
+            if c:
+                r = r + c
+        return r
+    if matrix:
+        T = _substitution_base(B, v.parent())
+        if T is not v.base_ring():
+            v = _sa().matrix(T, v.nrows(), v.ncols(), _substitution_entries(v, T))
+        one = v ** 0
+        cs = _substitution_entries(f, T)
+        r = one * T(cs[-1] if cs else 0)
+        for c in reversed(cs[:-1]):
+            r = r * v + one * T(c)
+        return r
+    if type(v).__name__ in ("Polynomial", "Polynomial_ff", "Polynomial_nf", "PolynomialInexact",
+                            "Polynomial_padic", "MPolynomial", "FractionFieldElement"):
+        S = v.parent()
+        T = _substitution_base(B, S)
+        # Frac(ZZ[x]) already accepts rational coefficients. Only evaluation
+        # of a nonconstant polynomial at a reciprocal promotes to Frac(QQ[x]).
+        keep_fraction = (type(v).__name__ == "FractionFieldElement" and B is QQ and S.base_ring() is ZZ
+                         and (v.numerator() != 1 or f.degree() <= 0))
+        if T is not S.base_ring() and not keep_fraction:
+            if type(v).__name__ == "MPolynomial":
+                v = v.change_ring(T)
+            elif type(v).__name__ == "FractionFieldElement":
+                from _sage_frac import FractionField_
+                P = S.ring()
+                L = FractionField_(PolynomialRing(T, P.variable_name(), sparse=P.is_sparse()))
+                if hasattr(P.base_ring(), "_as_expression"):
+                    v = L(_substitution_entries(v.numerator(), T), _substitution_entries(v.denominator(), T))
+                else:
+                    v = L(v)
+            else:
+                v = PolynomialRing(T, S.variable_name(), sparse=S.is_sparse())(_substitution_entries(v, T))
+            S = v.parent()
+        r = S(0)
+        for c in reversed(_substitution_entries(f, T)):
+            r = r * v + S(T(c))
+        return r
+    if type(v).__name__ == "Expression":
+        if type(f).__name__ == "Polynomial_ff":
+            raise TypeError("positive characteristic not allowed in symbolic computations")
+        if type(f).__name__ == "Polynomial_nf":
+            r = _sa().SR(0)
+            for c in reversed(f.list()):
+                r = r * v + B._as_expression(c)
+            return r
+    return f(v)
+
+
+def _preferred_parent(a, b):
+    """Same base and variable. Prefer dense, then the default implementation."""
+    if a._sparse != b._sparse:
+        return b if a._sparse else a
+    if a._implementation != b._implementation:
+        if a._implementation is None:
+            return a
+        if b._implementation is None:
+            return b
+        return PolynomialRing(a._base, a._name, _internal=True)
+    return a
+
+
+def _check_integral_terms(Q, x):
+    """ZZ checks rational factors before combining a sum of fractions.
+    Strip the content of both polynomials even when the denominator is
+    not monic. A common rational factor cancels within the term."""
+    from math import gcd
+
+    def content(p):
+        d, cs = Q(p)._integral()
+        g = 0
+        for c in cs:
+            g = gcd(g, c)
+        return _F(g, d)
+
+    for term in x.operands():
+        n, d = term.numerator_denominator()
+        if d.variables():
+            ZZ(content(n) / content(d))
+
+
+def _expression_coeffs(P, x):
+    """Convert by variable name, validating each coefficient in the target base."""
+    from _sage_rpoly import _admit
+    name = P.variable_name()
+    for v in x.variables():
+        if str(v) != name:
+            raise TypeError("%s is not a variable of %r" % (v, P))
+    B = P.base_ring()
+    try:
+        d = x.degree(name)
+        _admit(d + 1, "Converting an expression of degree %d to a dense polynomial" % d)
+        cs = x.list(name)
+    except ValueError:
+        # An outer sum can hide denominators in individual terms.
+        if type(B).__name__ == "IntegerModRing_" and not B.is_field():
+            raise TypeError("self must be an integral domain")
+        Q = PolynomialRing(QQ, name) if B is ZZ else P
+        if B is ZZ and x._op()[0] == "add":
+            _check_integral_terms(Q, x)
+        reduced = x.simplify_rational()
+        num, den = reduced.numerator_denominator()
+        if den.variables():
+            # Simplification may leave a common polynomial factor. Divide
+            # exactly over the fraction field, then check integrality in ZZ.
+            q, r = Q(num).quo_rem(Q(den))
+            if r:
+                if type(B).__name__ == "IntegerModRing_" and B.order() != 2 and not P.is_sparse() and P._implementation is None:
+                    raise ValueError("not integral")
+                raise TypeError("fraction must have unit denominator")
+            return [B(c) for c in q.list()]
+        if reduced._s != x._s:
+            return _expression_coeffs(P, reduced)
+        target = "an integer" if B is ZZ else "a rational"
+        raise TypeError("unable to convert %s to %s" % (x, target))
+    if B is ZZ or B is QQ or type(B).__name__ in ("IntegerModRing_", "FiniteField_ext"):
+        return [B(c.pyobject()) for c in cs]
+    return [B(c) for c in cs]
+
+
 def _mpoly_coeffs(x, name):
     """Sparse univariate coefficients, rejecting any other active variable."""
     names = x._ring._names
@@ -1051,7 +1298,7 @@ def _check_implementation(base, implementation, sparse):
     EXAMPLES::
 
         sage: PolynomialRing(ZZ, 'x', implementation='NTL')
-        Univariate Polynomial Ring in x over Integer Ring
+        Univariate Polynomial Ring in x over Integer Ring (using NTL)
         sage: PolynomialRing(QQ, 'x', implementation='FLINT')
         Traceback (most recent call last):
         ...
@@ -1072,10 +1319,18 @@ def _check_implementation(base, implementation, sparse):
     elif base is QQ:
         known = ("generic", "singular")
     else:
-        import _sage_nfpoly
-        if not _sage_nfpoly.is_number_field(base):
+        import _sage_ff, _sage_nfpoly, _sage_rpoly
+        if isinstance(base, _sage_ff.IntegerModRing_):
+            if implementation == "GF2X" and base._n != 2:
+                raise ValueError("GF2X only supports modulus 2")
+            known = ("generic", "singular", "FLINT", "NTL", "GF2X")
+        elif isinstance(base, _sage_ff.FiniteField_ext):
+            known = ("generic", "singular", "NTL")
+        elif (_sage_nfpoly.is_number_field(base) or _sage_rpoly.is_inexact_field(base)
+              or type(base).__name__ in ("pAdicRingCappedRelative", "pAdicFieldCappedRelative")):
+            known = ("generic", "singular")
+        else:
             return
-        known = ("generic", "singular")
     if implementation not in known:
         raise ValueError("unknown implementation %r for dense polynomial rings over %s" % (implementation, base))
 
@@ -1163,27 +1418,30 @@ def PolynomialRing(base, *args, **kwds):
     if isinstance(names, (tuple, list)):
         names = names[0]
     names = str(names).strip()
-    _check_implementation(base, kwds.get("implementation"), kwds.get("sparse"))
+    sparse = bool(kwds.get("sparse"))
+    impl = kwds.get("implementation")
+    _check_implementation(base, impl, sparse)
     # A rational Hecke polynomial, for example, needs none of the
     # other coefficient rings. Keep their modules lazy.
     if base is ZZ or base is QQ:
-        key = (base._name, names)
+        if impl == "FLINT" or sparse or (base is QQ and impl == "generic"):
+            impl = None
+        key = (base._name, names, sparse, impl)
         if key not in _RINGS:
-            _RINGS[key] = PolynomialRing_(base, names)
+            _RINGS[key] = PolynomialRing_(base, names, sparse, impl)
         return _RINGS[key]
     import _sage_ff
     if _sage_ff._is_ff_base(base):
-        # (an internal ring, _t, is built without the user-name check)
-        return _sage_ff.PolynomialRing_ff(base, names) if internal else _sage_ff._poly_ring_from_names(base, names)
+        return _sage_ff.PolynomialRing_ff(base, names, sparse, impl)
     import _sage_nfpoly
     if _sage_nfpoly.is_number_field(base):
-        return _sage_nfpoly.PolynomialRing_nf(base, names)
+        return _sage_nfpoly.PolynomialRing_nf(base, names, sparse)
     if type(base).__name__ in ("pAdicRingCappedRelative", "pAdicFieldCappedRelative"):
         import _sage_padic_ext
-        return _sage_padic_ext.PolynomialRing_padic(base, names)
+        return _sage_padic_ext.PolynomialRing_padic(base, names, sparse)
     import _sage_rpoly
     if _sage_rpoly.is_inexact_field(base):
-        return _sage_rpoly.PolynomialRing_inexact(base, names)
+        return _sage_rpoly.PolynomialRing_inexact(base, names, sparse)
     raise NotImplementedError("polynomial rings over %r are not available in sagebrush yet" % (base,))
 
 
@@ -1508,11 +1766,21 @@ class Polynomial:
                 return Polynomial(self._ring, [other])
         return None
 
+    def _result_ring(self, other):
+        a, b = self._ring, other._ring
+        if a is b:
+            return a
+        if a._base is not b._base:
+            z, q = (a, b) if a._base is ZZ else (b, a)
+            if z._implementation == "NTL" and q._sparse:
+                raise TypeError("no common canonical parent for objects with parents: '%r' and '%r'" % (a, b))
+            return PolynomialRing(QQ, a._name, sparse=a._sparse and b._sparse, _internal=True)
+        return _preferred_parent(a, b)
+
     def _make(self, coeffs, other=None):
-        ring = self._ring
-        if other is not None and other._ring._base is QQ:
-            ring = other._ring
-        return Polynomial(ring, coeffs)
+        # (with no other operand the result stays in self's ring, as callers
+        # outside the binary operations, such as the Magma layer, expect)
+        return Polynomial(self._ring if other is None else self._result_ring(other), coeffs)
 
     def _inexact(self, other):
         # (an inexact number moves the polynomial to its field: QQ[t] times RR(1.5) is
@@ -1527,7 +1795,7 @@ class Polynomial:
             return NotImplemented if L is None else L + other
         # (in the engine: sagebrush.poly.qadd, refused past its caps)
         from _sagebrush_lib import poly
-        ring = o._ring if o._ring._base is QQ else self._ring
+        ring = self._result_ring(o)
         return _from_tokens(ring, poly.qadd(self._c, o._c, raw=True))
 
     def __radd__(self, other):
@@ -1552,7 +1820,7 @@ class Polynomial:
             return NotImplemented if L is None else L - other
         # (in the engine: sagebrush.poly.qsub, one call)
         from _sagebrush_lib import poly
-        ring = o._ring if o._ring._base is QQ else self._ring
+        ring = self._result_ring(o)
         return _from_tokens(ring, poly.qsub(self._c, o._c, raw=True))
 
     def __rsub__(self, other):
@@ -1561,7 +1829,7 @@ class Polynomial:
             L = self._inexact(other)
             return NotImplemented if L is None else other - L
         from _sagebrush_lib import poly
-        ring = self._ring if self._ring._base is QQ else o._ring
+        ring = o._result_ring(self)
         return _from_tokens(ring, poly.qsub(o._c, self._c, raw=True))
 
     def __mul__(self, other):
@@ -1577,7 +1845,7 @@ class Polynomial:
             # order: each coefficient scaled in the engine (qpoly_scale),
             # with no common denominator to clear
             f, c = (self, o._c[0]) if len(o._c) == 1 else (o, self._c[0])
-            ring = o._ring if o._ring._base is QQ else self._ring
+            ring = self._result_ring(o)
             return _from_tokens(ring, poly.qscale(f._c, c, raw=True))
         # every product in the engine, by the ring: ZZ[x] by poly_mul (one
         # integer product), QQ[x] by qpoly_mul (the common denominators, the
@@ -1586,7 +1854,7 @@ class Polynomial:
             # (the engine's coefficients are already ints, trailing zeros
             # dropped: Polynomial's normalization pass would change nothing)
             r = Polynomial.__new__(Polynomial)
-            r._ring = self._ring
+            r._ring = self._result_ring(o)
             r._c = poly.mul(self._c, o._c)
             return r
         return self._make(poly.qmul(self._c, o._c), o)
@@ -1725,15 +1993,13 @@ class Polynomial:
             raise TypeError("no common canonical parent for this polynomial and the divisor")
         if not o._c:
             raise ZeroDivisionError("division by zero polynomial")
-        if self._ring._base is ZZ and o._ring._base is ZZ:
-            # (Sage's rule in ZZ[x], in the engine: sagebrush.poly.zdivrem)
-            from _sagebrush_lib import poly
-            q, r = poly.zdivrem(self._c, o._c)
-            return Polynomial(self._ring, q), Polynomial(self._ring, r)
-        # (exact division in QQ[x], in the engine: sagebrush.poly.qdivrem)
         from _sagebrush_lib import poly
-        q, r = poly.qdivrem(self._c, o._c)
-        return Polynomial(self._qq_ring(), q), Polynomial(self._qq_ring(), r)
+        ring = self._result_ring(o)
+        divide = poly.zdivrem if ring._base is ZZ else poly.qdivrem
+        q, r = divide(self._c, o._c)
+        if ring._sparse and ring._base is ZZ and len(r) >= len(o._c):
+            raise ArithmeticError("Division non exact (consider coercing to polynomials over the fraction field)")
+        return Polynomial(ring, q), Polynomial(ring, r)
 
     def _floor_divisor(self, other):
         """other as an int when it is an integer (its class int or derived
@@ -1761,6 +2027,16 @@ class Polynomial:
             sage: (3*t + 5)//2, (-t - 1)//3, divmod(-t - 1, 3)
             (t + 2, -t - 1, (0, -t - 1))
         """
+        # Sparse // takes a divisor from a different parent as a
+        # scalar. quo_rem and divmod still use the common ring.
+        if self._ring._sparse and _is_polynomial(other) and other._ring is not self._ring:
+            if other.degree() > 0:
+                if self._ring._base is QQ and other._ring._base is ZZ:
+                    raise TypeError("cannot convert nonconstant polynomial")
+                raise TypeError("%s is not a constant polynomial" % other)
+            other = self._ring._base(other)
+            if not other and self._ring._base is ZZ:
+                raise ZeroDivisionError("Integer division by zero")
         if self._ring._base is ZZ:
             n = self._floor_divisor(other)
             if n is not None:
@@ -1837,10 +2113,9 @@ class Polynomial:
         if not o._c:
             raise ZeroDivisionError("fraction field element division by zero")
         import _sage_frac
-        if self._ring._base is ZZ and o._ring._base is ZZ:
-            return _sage_frac.FractionFieldElement(self, o)
-        a = self if self._ring._base is QQ else Polynomial(self._qq_ring(), self._c)
-        b = o if o._ring._base is QQ else Polynomial(self._qq_ring(), o._c)
+        R = self._result_ring(o)
+        a = self if self._ring is R else R(self)
+        b = o if o._ring is R else R(o)
         return _sage_frac.FractionFieldElement(a, b)
 
     def __rtruediv__(self, other):
@@ -1858,7 +2133,7 @@ class Polynomial:
         if not self._c:
             raise ZeroDivisionError("fraction field element division by zero")
         import _sage_frac
-        R = self._qq_ring() if o._ring._base is QQ else self._ring
+        R = self._result_ring(o)
         return _sage_frac.FractionFieldElement(Polynomial(R, o._c), Polynomial(R, self._c))
 
     # ---- evaluation and calculus
@@ -1934,7 +2209,24 @@ class Polynomial:
             r = r * v + a
         return self._out(_norm(r)) if isinstance(r, (int, _F)) else r
 
-    subs = __call__
+    def subs(self, *args, **kwds):
+        """Substitute a value, ignoring a positional zero matrix.
+
+        EXAMPLES::
+
+            sage: polygen(QQ, 'u').subs(matrix([[0]]))
+            u
+            sage: x = QQ['x'].gen()
+            sage: (x + 1).change_ring(RR).subs(x=1/x)
+            (x + 1.00000000000000)/x
+            sage: K = QQ[sqrt(2)]; J = QQ[1+sqrt(2)]
+            sage: (J['t'].gen() + J.gen()).subs(t=matrix(K, [[K.gen()]]))
+            [2*sqrt2 + 1]
+            sage: y = ZZ['y'].gen()
+            sage: (K['t'].gen() + K.gen()).subs(t=1/y)  # sagebrush only (Sage raises TypeError)
+            (sqrt2*y + 1)/y
+        """
+        return _univariate_subs(self, args, kwds)
 
     def derivative(self, *args):
         """The derivative.
@@ -2000,12 +2292,15 @@ class Polynomial:
             m = int(R.characteristic())
             fail = lambda c: ZeroDivisionError("inverse of Mod(%d, %d) does not exist" % (int(c.denominator) % m, m))
             cs = S.from_rationals(self._c, R, [S.WORK], refuse, fail)
-            return _sage_ff.PolynomialRing_ff(R, self._ring._name)(cs)
+            return self._ring.change_ring(R)(cs)
         import _sage_nfpoly
         if _sage_nfpoly.is_number_field(R):
-            return _sage_nfpoly.PolynomialRing_nf(R, self._ring._name)(self._c)
+            return self._ring.change_ring(R)(self._c)
         if isinstance(R, _sage_nfpoly.PolynomialRing_nf_):
             return R(self._c)
+        import _sage_rpoly
+        if _sage_rpoly.is_inexact_field(R):
+            return self._ring.change_ring(R)(self)
         raise NotImplementedError("change_ring to %r" % (R,))
 
     def map_coefficients(self, f, new_base_ring=None):
@@ -2089,20 +2384,21 @@ class Polynomial:
         o = self._coerce(other)
         if o is None:
             raise TypeError("unsupported operand for gcd")
-        over_zz = self._ring._base is ZZ and o._ring._base is ZZ
+        ring = self._result_ring(o)
+        over_zz = ring._base is ZZ
         if not self._c or not o._c:
             # Sage returns the other one unchanged (monic over QQ)
             a = o if not self._c else self
             if over_zz or not a._c:
-                return Polynomial(self._ring if over_zz else a._ring, a._c)
-            return a.change_ring(QQ).monic()
+                return Polynomial(ring, a._c)
+            return ring(a).monic()
         from _sagebrush_lib import poly
         da, ca = self._integral()
         db, cb = o._integral()
         g = poly.gcd(ca, cb)
         if over_zz:
-            return Polynomial(self._ring, g)
-        return Polynomial(self._qq_ring(), g).monic()
+            return Polynomial(ring, g)
+        return Polynomial(ring, g).monic()
 
     def lcm(self, other):
         """The least common multiple.
@@ -2143,7 +2439,7 @@ class Polynomial:
             raise TypeError("unsupported operand for xgcd")
         if self._ring._base is not QQ and o._ring._base is not QQ:
             raise NotImplementedError("xgcd of polynomials over %s is not available in sagebrush yet" % (self._ring._base,))
-        R = self._qq_ring()
+        R = self._result_ring(o)
         a, b = R(self._c), R(o._c)
         zero, one = R(0), R(1)
         if not a._c and not b._c:
@@ -2615,7 +2911,7 @@ class PolyFactorization(list):
         ([(2, 1), (x - 1, 1), (x + 1, 1)], 1)
     """
 
-    def __init__(self, items, unit=1, field=False, constant=None, constant_value=None, by_exponent=False):
+    def __init__(self, items, unit=1, field=False, constant=None, constant_value=None, by_exponent=False, sort_key=None):
         # Sage's order: degree, then exponent, then the factor (a square-free
         # decomposition's, one factor for each exponent: by the exponent)
         def key(it):
@@ -2625,7 +2921,7 @@ class PolyFactorization(list):
             if isinstance(f, Polynomial):
                 return (f.degree(), e, [_F(a) for a in reversed(f._c)])
             return (0, e, [_F(f)])
-        super().__init__(sorted(items, key=key))
+        super().__init__(sorted(items, key=sort_key or key))
         self._unit = unit
         self._field = field
         self._constant = constant

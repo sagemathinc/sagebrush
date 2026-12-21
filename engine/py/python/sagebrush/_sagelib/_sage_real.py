@@ -2321,6 +2321,8 @@ class RealNumberMP:
         number; infinities by their sign (a finite number, however large,
         is below +infinity: no float conversion)."""
         o = _rr_big_mp(o) or o
+        if type(o) is _sa().Rational:
+            o = self._R(o)
         if isinstance(o, RealNumberMP):
             if o._special or self._special:
                 return _cmp_special(self._special, o._special)
@@ -5448,7 +5450,7 @@ class ComplexNumberMP:
             sage: ComplexField(100)(1, 2).n(20)
             1.0000 + 2.0000*I
         """
-        if digits is not None:
+        if prec is None and digits is not None:
             prec = digits_to_prec(digits)
         return ComplexField(prec or 53)(self) if (prec or 53) != 53 else _sa().CC(complex(self))
 

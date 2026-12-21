@@ -165,6 +165,28 @@ def _exact_int(x, what):
     return int(q.numerator)
 
 from _parents import ParentMethods as _ParentMethods  # Sage's generic parent methods (defaults)
+
+
+def _affine_part(x):
+    """Write x = q + r*u with rational q, r and a normalized symbolic u.
+    Keep I in u when a product has a purely imaginary coefficient."""
+    q, r = 0, 1
+    if x._op()[0] == "add":
+        for term in x.operands():
+            if term._op()[0] == "rational":
+                q = term.pyobject()
+                x = x - q
+                break
+    if x._op()[0] == "mul":
+        for term in x.operands():
+            op = term._op()[0]
+            if op == "rational":
+                r = term.pyobject()
+            elif op == "complex" and term.real().is_trivial_zero():
+                r = term.imag().pyobject()
+    return q, r, (x / r)._s
+
+
 class NumberField_absolute(_ParentMethods):
     """K = Q[x]/(f), f irreducible over Q; the arithmetic on the integral
     monic model h of f (_monic_model), the generator a = y/d for h's root y.
@@ -270,6 +292,8 @@ class NumberField_absolute(_ParentMethods):
             sage: K.<a> = NumberField(x^2 - 2)
             sage: K(3), K([1, 2]), K(x^2 + x)
             (3, 2*a + 1, a + 2)
+            sage: QQ[1+sqrt(2)](sqrt(2)), I in QuadraticField(-1, 'j')
+            (a - 1, True)
 
         A real number converts through QQ, as in Sage (the simplest rational at its precision);
         QQ's refusals stand, past its precision bound and for a decimal literal after x + 0 or
@@ -320,7 +344,45 @@ class NumberField_absolute(_ParentMethods):
             c = x[0]
             # (from another field, through QQ: Sage's message names the rational)
             return c if c._K is self else self(c._rational_())
+        if isinstance(x, _sa()._Expr) and not x.variables():
+            return self._from_expression(x)
         return self._element_class(self, [_real_to_q(x)] + [_F(0)] * (self._n - 1))
+
+    def _as_expression(self, x):
+        """Evaluate power-basis coordinates at the chosen symbolic root."""
+        root = getattr(self, "_generator_expr", None)
+        if root is None:
+            if not self._emb or self._n != 2 or self._uf[1] or self._uf[2] != 1:
+                raise TypeError("no symbolic embedding of %r" % self)
+            root = _sa().sqrt(-_q(self._uf[0]))
+            if self._emb.startswith("-"):
+                root = -root
+        r = _sa().SR(0)
+        for c in reversed(x.list()):
+            r = r * root + c
+        return r
+
+    def _from_expression(self, x):
+        """Evaluate exact expressions in the chosen embedding only."""
+        gen = getattr(self, "_generator_expr", None)
+        if gen is not None and x._s == gen._s:
+            return self.gen()
+        op = x._op()[0]
+        if gen is not None and op != "rational":
+            a, b, u = _affine_part(gen)
+            c, d, v = _affine_part(x)
+            if u == v:
+                return (self.gen() - a) * d / b + c
+        if op == "complex" and self._uf == (1, 0, 1) and self._emb in ("1*I", "-1*I"):
+            y = x.imag().pyobject()
+            return self([x.real().pyobject(), y if self._emb == "1*I" else -y])
+        if op in ("add", "mul"):
+            result = self(0 if op == "add" else 1)
+            for term in x.operands():
+                a = self._from_expression(term)
+                result = result + a if op == "add" else result * a
+            return result
+        return self(x.pyobject())
 
     def has_coerce_map_from(self, S):
         """Whether there is a canonical map from S: the field itself, ZZ and QQ
@@ -401,6 +463,12 @@ class NumberField_absolute(_ParentMethods):
         return hash((self._uf, self._name, getattr(self, "_emb", None), getattr(self, "_cyclotomic_order", None)))
 
     def __contains__(self, x):
+        if x is _sa().I:
+            try:
+                self(x)
+                return True
+            except (TypeError, ValueError):
+                return False
         return isinstance(x, NumberFieldElement) and x._K is self
 
     def _latex_(self):
@@ -1279,6 +1347,8 @@ class NumberFieldElement:
     def __hash__(self):
         if all(x == 0 for x in self._c[1:]):
             return hash(self._c[0])
+        if self._c == [0, 1] and self._K._uf == (1, 0, 1) and self._K._emb == "1*I":
+            return hash(_sa().I)
         return hash(tuple(self._c))
 
     def __eq__(self, other):
@@ -1351,7 +1421,16 @@ class NumberFieldElement:
         _refuse_inexact(self, other, "-", True)
         return (-self) + other
 
+    def _gaussian_product(self, other):
+        if self._K._uf == (1, 0, 1) and self._K._emb == "1*I" and _sa()._real_kind(other) in ("rr", "rdf"):
+            from _sage_rpoly import _field, _info
+            double, _, p = _info(other.parent())
+            return _field(double, True, p)(*self._c) * other
+
     def __mul__(self, other):
+        z = self._gaussian_product(other)
+        if z is not None:
+            return z
         _refuse_inexact(self, other, "*")
         try:
             o = self._coerce(other)
@@ -1360,6 +1439,9 @@ class NumberFieldElement:
         return type(self)(self._K, _reduce(_polmul(self._c, o._c), self._K._f))
 
     def __rmul__(self, other):
+        z = self._gaussian_product(other)
+        if z is not None:
+            return z
         _refuse_inexact(self, other, "*", True)
         return self.__mul__(other)
 

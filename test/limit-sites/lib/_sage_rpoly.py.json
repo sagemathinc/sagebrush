@@ -24,10 +24,20 @@
   "owner": "polynomials over inexact fields",
   "reason": "Sage's coercion refusal (TypeError) for polynomials over an inexact field with another ring or a Python complex, in Sage's text; refuses nothing for size"
  },
- "lib/_sage_rpoly.py :: PolynomialInexact.roots :: raise NotImplementedError(\"roots of inexact polynomials require RR or CC, or CDF over CDF\") #0": {
+ "lib/_sage_rpoly.py :: PolynomialInexact.roots :: raise NotImplementedError(\"root finding for this polynomial not implemented\") #0": {
   "class": "coverage",
   "owner": "polynomials over inexact fields",
-  "reason": "Roots support RR and CC, and CDF with CDF as target."
+  "reason": "Sage 10.10 refuses roots of the zero polynomial over an inexact field with an exact target."
+ },
+ "lib/_sage_rpoly.py :: PolynomialInexact.roots :: raise NotImplementedError(\"roots in %s are not available in sagebrush yet\" % R) #0": {
+  "class": "coverage",
+  "owner": "polynomials over inexact fields",
+  "reason": "Unsupported target ring or missing section from a complex field to the rationals."
+ },
+ "lib/_sage_rpoly.py :: PolynomialInexact.roots :: raise NotImplementedError((\"embedding of {} into {} has no implemented section\", R, base)) #0": {
+  "class": "coverage",
+  "owner": "polynomials over inexact fields",
+  "reason": "Unsupported target ring or missing section from a complex field to the rationals."
  },
  "lib/_sage_rpoly.py :: PolynomialRingInexact.__call__ :: Converting an expression of degree 1048577 to a dense polynomial needs about 8.4 MB, but Sagebrush has a fixed limit of about 8.3 MB for one polynomial. #0": {
   "class": "none",

@@ -846,6 +846,27 @@ class UnitGroupElement_:
         return self._e
 
 
+_lift_type = None
+
+
+def _integer_lift(n):
+    """Reuse the package's Integer type for explicit conversion to ZZ.
+    The Sage-mode runtime normally extends int in place, losing the
+    distinct class and the exact division of a converted integer.
+    """
+    global _lift_type
+    if _lift_type is None:
+        sa = _sa()
+        if isinstance(sa.Integer, type):
+            _lift_type = sa.Integer
+        else:
+            import _sage_integer
+            from _sage_lang import _integer_class
+            _lift_type = _integer_class(sa, _sage_integer.METHODS)
+            _lift_type.__module__ = "sage.rings.integer"
+    return _lift_type(n)
+
+
 class IntegerMod:
     """An element of Z/nZ.
 
@@ -4327,13 +4348,31 @@ class PolynomialRing_ff_(_ParentMethods):
         Univariate Polynomial Ring in x over Finite Field of size 7
     """
 
-    def __init__(self, base, name):
+    def __init__(self, base, name, sparse=False, implementation=None):
         self._base = base
         self._name = name
+        self._sparse = sparse
+        self._implementation = implementation
+
+    def is_sparse(self):
+        """Whether this parent was requested as sparse.
+
+        EXAMPLES::
+
+            sage: PolynomialRing(GF(7), 'v', sparse=True).is_sparse()
+            True
+        """
+        return self._sparse
 
     def __repr__(self):
-        gf2 = " (using GF2X)" if getattr(self._base, "is_field", lambda: False)() and int(self._base.order()) == 2 else ""
-        return "Univariate Polynomial Ring in %s over %r%s" % (self._name, self._base, gf2)
+        prefix = "Sparse " if self._sparse else ""
+        suffix = ""
+        if not self._sparse:
+            if self._implementation == "NTL":
+                suffix = " (using NTL)"
+            elif self._implementation is None and self._base.order() == 2:
+                suffix = " (using GF2X)"
+        return "%sUnivariate Polynomial Ring in %s over %r%s" % (prefix, self._name, self._base, suffix)
 
     def base_ring(self):
         """The coefficient field.
@@ -4363,7 +4402,7 @@ class PolynomialRing_ff_(_ParentMethods):
             sage: GF(4, 'a')['t'].change_ring(GF(2))
             Univariate Polynomial Ring in t over Finite Field of size 2 (using GF2X)
         """
-        return _sa().PolynomialRing(R, self._name, _internal=True)
+        return _sa().PolynomialRing(R, self._name, sparse=self._sparse, _internal=True)
 
     def variable_name(self):
         """The variable name.
@@ -4504,7 +4543,10 @@ class PolynomialRing_ff_(_ParentMethods):
         if isinstance(x, str):
             r = _eval_str(x, self._name, self.gen(), lambda n: Polynomial_ff(self, [B(n)]))
             return r if isinstance(r, Polynomial_ff) and r._ring is self else self(r)
-        if _has_coefficients(x) or _is_symbolic(x):
+        if _is_symbolic(x):
+            from _sage_poly import _expression_coeffs
+            return Polynomial_ff(self, _expression_coeffs(self, x))
+        if _has_coefficients(x):
             return Polynomial_ff(self, [B(c) for c in x.list()])
         if hasattr(x, "list") and hasattr(x, "degree") and not isinstance(x, (FiniteFieldElement, IntegerMod, int, float)):
             # (another object that only looks like a polynomial converts as an integer by its __index__ or _integer_,
@@ -4518,10 +4560,12 @@ class PolynomialRing_ff_(_ParentMethods):
         return Polynomial_ff(self, [B(x)])
 
     def __eq__(self, other):
-        return isinstance(other, PolynomialRing_ff_) and other._base is self._base and other._name == self._name
+        return (isinstance(other, PolynomialRing_ff_) and other._base is self._base
+                and other._name == self._name and other._sparse == self._sparse
+                and other._implementation == self._implementation)
 
     def __hash__(self):
-        return hash((self._name, repr(self._base)))
+        return hash((self._name, repr(self._base), self._sparse, self._implementation))
 
     def random_element(self, degree=2):
         """A random polynomial of the given degree.
@@ -4641,7 +4685,7 @@ class PolynomialRing_ff_(_ParentMethods):
         raise NotImplementedError("iterated polynomial rings")
 
 
-def PolynomialRing_ff(base, name="x"):
+def PolynomialRing_ff(base, name="x", sparse=False, implementation=None):
     """The univariate polynomial ring over a finite field or Z/nZ (what
     PolynomialRing(GF(q), name) and GF(q)[name] return).
 
@@ -4650,9 +4694,15 @@ def PolynomialRing_ff(base, name="x"):
         sage: PolynomialRing(GF(5), 'z')  # indirect doctest
         Univariate Polynomial Ring in z over Finite Field of size 5
     """
-    key = (id(base), name)
+    if sparse or implementation in ("GF2X", "singular"):
+        implementation = None
+    elif implementation == "NTL" and (isinstance(base, FiniteField_ext) or base._n == 2):
+        implementation = None
+    elif implementation == "FLINT" and base._n != 2:
+        implementation = None
+    key = (id(base), name, sparse, implementation)
     if key not in _POLY_RINGS:
-        _POLY_RINGS[key] = (base, PolynomialRing_ff_(base, name))
+        _POLY_RINGS[key] = (base, PolynomialRing_ff_(base, name, sparse, implementation))
     return _POLY_RINGS[key][1]
 
 
@@ -4900,13 +4950,20 @@ class Polynomial_ff:
         return poly_hash({((n, i),) if i else (): c for i, c in enumerate(self._c)})
 
     # ---- arithmetic
+    def _common_ring(self, b):
+        if self._ring is b._ring:
+            return self._ring
+        # Dense wins over sparse. Between two dense implementations
+        # (default and NTL), both coercions exist and the left wins.
+        return b._ring if self._ring._sparse else self._ring
+
     def _coerce(self, b):
         R = self._ring
         if _inexact_polynomial(b):
             # (the polynomial over RR, CC, ... decides, refusing the pair as Sage)
             return None
         if isinstance(b, Polynomial_ff):
-            if b._ring is R or b._ring == R:
+            if b._ring._base is R._base and b._ring._name == R._name:
                 return b
             raise TypeError("unsupported operand parent(s): '%r' and '%r'" % (R, b._ring))
         try:
@@ -4984,6 +5041,9 @@ class Polynomial_ff:
         self, b = self._pair(b, "+")
         if b is None:
             return NotImplemented
+        if b._ring is not self._ring:
+            R = self._common_ring(b)
+            return R(self) + R(b)
         n = max(len(self._c), len(b._c))
         z = self._ring._base.zero()
         return Polynomial_ff(self._ring, [(self._c[i] if i < len(self._c) else z) + (b._c[i] if i < len(b._c) else z) for i in range(n)])
@@ -5014,6 +5074,9 @@ class Polynomial_ff:
             return self
         if b is None:
             return NotImplemented
+        if b._ring is not self._ring:
+            R = self._common_ring(b)
+            return R(self) * R(b)
         la, lb = _flen(self), _flen(b)
         if not la or not lb:
             return Polynomial_ff(self._ring, [])
@@ -5149,6 +5212,9 @@ class Polynomial_ff:
             (x^2 + 5*x + 4, 0)
         """
         b = self._coerce(b)
+        if b._ring is not self._ring:
+            R = self._common_ring(b)
+            return R(self).quo_rem(R(b))
         la, lb = _flen(self), _flen(b)
         if not lb:
             raise ZeroDivisionError("division by zero polynomial")
@@ -5175,6 +5241,10 @@ class Polynomial_ff:
         return Polynomial_ff(self._ring, q), Polynomial_ff(self._ring, a[:db])
 
     def __floordiv__(self, b):
+        if self._ring._sparse and isinstance(b, Polynomial_ff) and b._ring is not self._ring:
+            if b.degree() > 0:
+                raise TypeError("%s is not a constant polynomial" % b)
+            b = b[0]
         return self.quo_rem(b)[0]
 
     def __mod__(self, b):
@@ -5216,7 +5286,10 @@ class Polynomial_ff:
         import _sage_poly
         if not isinstance(b, Polynomial_ff) and not _sage_poly._is_polynomial(b) and b2.degree() <= 0:
             return self * (1 / b2[0])
-        return self._fraction(b2)
+        # Coercion to a fraction field starts with the divisor (dense wins
+        # over sparse between two implementations of one ring).
+        R = b2._common_ring(self)
+        return R(self)._fraction(R(b2))
 
     def __rtruediv__(self, b):
         if _inexact(b) is None and not self._ring.is_integral_domain():
@@ -5290,16 +5363,28 @@ class Polynomial_ff:
     differentiate = derivative
 
     def gcd(self, b):
-        """The monic gcd.
+        """The monic gcd, except that the default dense implementation
+        returns the other operand unchanged when one is zero.
 
         EXAMPLES::
 
             sage: R.<x> = GF(7)[]; (x^2 - 1).gcd(x^2 + 3*x + 2)
             x + 1
+            sage: (2*x + 1).gcd(R(0))
+            2*x + 1
         """
         a, b = self, self._coerce(b)
+        if b is None:
+            raise TypeError("incompatible polynomial parents for gcd")
+        if b._ring is not self._ring:
+            R = self._common_ring(b)
+            return R(self).gcd(R(b))
+        if not self._ring._sparse and self._ring._implementation is None and (not a or not b):
+            return b if not a else a
         B = self._ring._base
-        p = _engine_prime(B) if b is not None and isinstance(B, IntegerModRing_) else None
+        if self._ring._implementation == "NTL" and not B.is_field():
+            raise NotImplementedError("gcd over a composite modulus with NTL")
+        p = _engine_prime(B) if isinstance(B, IntegerModRing_) else None
         la, lb = (_flen(a), _flen(b)) if p else (0, 0)
         if la and lb:
             if la <= _ENGINE_POLY_GCD_MAX and lb <= _ENGINE_POLY_GCD_MAX and la * lb >= _ENGINE_POLY_MIN_WORK:
@@ -5322,6 +5407,18 @@ class Polynomial_ff:
         """
         R = self._ring
         r0, r1 = self, self._coerce(b)
+        if r1 is None:
+            raise TypeError("incompatible polynomial parents for xgcd")
+        if r1._ring is not R:
+            R = self._common_ring(r1)
+            return R(self).xgcd(R(r1))
+        if not R._sparse and R._implementation is None:
+            if not r0:
+                return r1, R(0), R(1)
+            if not r1:
+                return r0, R(1), R(0)
+        if R._implementation == "NTL" and not R._base.is_field():
+            raise NotImplementedError("xgcd over a composite modulus with NTL")
         s0, s1 = R(1), R(0)
         t0, t1 = R(0), R(1)
         while r1:
@@ -5343,6 +5440,10 @@ class Polynomial_ff:
             x^2 + 6
         """
         b = self._coerce(b)
+        if b is None:
+            raise TypeError("incompatible polynomial parents for lcm")
+        if not self or not b:
+            return self._common_ring(b)(0)
         return (self * b // self.gcd(b)).monic()
 
     def inverse_mod(self, m):
@@ -6020,7 +6121,7 @@ class Polynomial_ff:
         is moved), else Sage's error.  A zero polynomial goes anywhere.
         """
         sa, S = _sa(), _ffsub()
-        P = sa.PolynomialRing(R, self._ring._name, _internal=True)
+        P = self._ring.change_ring(R)
         # (the polynomial's own coefficient list: not copied, converted or
         # visited before its work is charged; the hardening review LIMIT-F3-2)
         cs, B = self._c, self._ring._base
@@ -6213,17 +6314,19 @@ class Polynomial_ff:
         S.charge(budget, S.degree_cost(_ff_degree(B), p, ln, set()), refuse)
         return L, FiniteFieldHomomorphism(B, L, S.image(B, L))
 
-    def subs(self, x=None, **kwds):
+    def subs(self, *args, **kwds):
         """Substitute for the variable.
 
         EXAMPLES::
 
             sage: R.<x> = GF(7)[]; (x^2 + 1).subs(x=2), (x^2 + 1).subs(3)
             (5, 3)
+            sage: (x^2 + 1).subs(x=zero_matrix(GF(7), 2))
+            [1 0]
+            [0 1]
         """
-        if kwds:
-            x = kwds.get(self._ring._name, x)
-        return self(x)
+        from _sage_poly import _univariate_subs
+        return _univariate_subs(self, args, kwds)
 
     substitute = subs
 

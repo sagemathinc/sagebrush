@@ -104,6 +104,10 @@
   "owner": "finite fields + configuration",
   "reason": "Incompatible operands for polynomial arithmetic, independent of input size."
  },
+ "lib/_sage_ff.py :: Polynomial_ff.gcd :: raise NotImplementedError(\"gcd over a composite modulus with NTL\") #0": {
+  "class": "coverage",
+  "owner": "finite fields"
+ },
  "lib/_sage_ff.py :: Polynomial_ff.is_irreducible :: if p and _flen(self) <= _ENGINE_IRRED_MAX_LEN: #0": {
   "class": "none",
   "owner": "finite fields + configuration",
@@ -127,6 +131,10 @@
  "lib/_sage_ff.py :: Polynomial_ff.splitting_field :: most EMBED_MAX elements (ff.embed_max, unlimited by default) checked on #0": {
   "class": "none",
   "owner": "finite fields + configuration"
+ },
+ "lib/_sage_ff.py :: Polynomial_ff.xgcd :: raise NotImplementedError(\"xgcd over a composite modulus with NTL\") #0": {
+  "class": "coverage",
+  "owner": "finite fields"
  },
  "lib/_sage_ff.py :: _eval_str.dec :: _DEC_EXP_MAX // 2, \"a decimal in a polynomial string\", fixed=True) #0": {
   "class": "2",
