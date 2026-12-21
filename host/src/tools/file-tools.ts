@@ -15,6 +15,8 @@ const READ_BUDGET = 56_000;
 /** A file is read in slices of this size; a revision is given for files up to REV_MAX bytes (hashed whole). */
 const SLICE = 1 << 20, REV_MAX = 256 << 20;
 const MB = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(n >= 1e7 ? 0 : 1)} MB` : n >= 1e3 ? `${(n / 1e3).toFixed(n >= 1e4 ? 0 : 1)} kB` : `${n} bytes`);
+/** `s`'s first `n` UTF-16 units, never ending in half a character (a high surrogate dropped). */
+const cutAt = (s: string, n: number) => { const c = s.charCodeAt(n - 1); return c >= 0xd800 && c <= 0xdbff ? s.slice(0, n - 1) : s.slice(0, n); };
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
 
 type Res = Address & { abs: string; addr: string };
@@ -80,6 +82,9 @@ export function registerFileTools(t: ToolTable, o: { place: Place; placeName: ()
       // (the file read in slices, from the start: every line counted, the lines asked for kept until the answer's
       //  budget is used, and the whole file hashed for its revision)
       const hash = createHash("sha256");
+      // (the answer's notes (the address twice at most, the lines, where to go on, the revision) come out of the
+      //  budget first, so a long address never pushes the revision past the cap)
+      const budget = Math.max(4000, READ_BUDGET - 2 * r.addr.length - 400);
       let off = 0, line = 1, size = st.size, binary = false, pending = Buffer.alloc(0), used = 0, cut = false;
       const out: string[] = [];
       let lastShown = first - 1, etag0: string | null = null;
@@ -95,8 +100,8 @@ export function registerFileTools(t: ToolTable, o: { place: Place; placeName: ()
       const emit = (b: Buffer) => {
         if (line >= first && line < first + want && !cut) {
           let l = b.toString("utf8"); if (l.endsWith("\r")) l = l.slice(0, -1);
-          const text = `${String(line).padStart(6)}\t${l.length > LINE_MAX ? `${l.slice(0, LINE_MAX)}… (the line goes on: ${l.length} characters)` : l}`;
-          if (used + text.length + 1 > READ_BUDGET && out.length) cut = true;
+          const text = `${String(line).padStart(6)}\t${l.length > LINE_MAX ? `${cutAt(l, LINE_MAX)}… (the line goes on: ${l.length} characters)` : l}`;
+          if (used + text.length + 1 > budget && out.length) cut = true;
           else { out.push(text); used += text.length + 1; lastShown = line; }
         }
         line++;
@@ -152,7 +157,8 @@ export function registerFileTools(t: ToolTable, o: { place: Place; placeName: ()
       if (rd.more) throw new FsError(`${r.addr} is too big to edit this way`, "too_large");
       // (text only: a file that isn't UTF-8, or has a NUL, would be changed in bytes the edit never named)
       let text: string;
-      try { text = new TextDecoder("utf-8", { fatal: true }).decode(rd.data); } catch { throw new EditError(`${r.addr} isn't UTF-8 text: edit changes text files only (write replaces a whole file)`); }
+      // (a byte order mark kept as it is: it's part of the text, and written back)
+      try { text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(rd.data); } catch { throw new EditError(`${r.addr} isn't UTF-8 text: edit changes text files only (write replaces a whole file)`); }
       if (text.includes("\u0000")) throw new EditError(`${r.addr} is a binary file: edit changes text files only`);
       checkRevision(r.addr, revisionOf(rd.data), a.expected_revision, { mayOverwrite: true, required: true });
       const { next, n, line } = applyEdit(r.addr, text, a);

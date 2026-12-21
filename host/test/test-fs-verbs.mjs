@@ -4,7 +4,7 @@
 // closes.
 //   bun host/test/test-fs-verbs.mjs
 // ci: checks.1 order=59 runner=bun
-import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ERR } from "../src/protocol.ts";
 import { startHost } from "../src/main.ts";
@@ -73,6 +73,11 @@ ok(Buffer.from(b13b.result?.data ?? "", "base64").length === 4 << 20 && !b13b.re
 const w13 = await A.call("fs.write", { path: join(home, "big2.bin"), data: Buffer.alloc(10 << 20, 2).toString("base64") }, 20000);
 ok(w13.error?.code === ERR.BAD_PARAMS && /8 MB/.test(w13.error.message), "fs.write of 10 MiB (it fits the channel): refused plainly, at most 8 MB a write", w13.error);
 ok(!existsSync(join(home, "big2.bin")), "…nothing written");
+// (round 2) the limit is 8 MiB of bytes exactly: one byte over refused, 8 MiB itself written
+const w13c = await A.call("fs.write", { path: join(home, "big3.bin"), data: Buffer.alloc((8 << 20) + 1, 3).toString("base64") }, 20000);
+ok(w13c.error?.code === ERR.BAD_PARAMS && !existsSync(join(home, "big3.bin")), "fs.write of 8 MiB and one byte: refused, nothing written", w13c.error);
+const w13d = await A.call("fs.write", { path: join(home, "big4.bin"), data: Buffer.alloc(8 << 20, 4).toString("base64") }, 20000);
+ok(typeof w13d.result?.etag === "string" && existsSync(join(home, "big4.bin")) && statSync(join(home, "big4.bin")).size === 8 << 20, "fs.write of 8 MiB exactly: written", w13d.error);
 // (20) listing options without offset or limit: a page, filtered, with find
 mkdirSync(join(home, "opts")); writeFileSync(join(home, "opts", ".dot"), "d"); writeFileSync(join(home, "opts", "file"), "f");
 const l20 = await r(A, "fs.list", { path: join(home, "opts"), hidden: false, find: ["file"] });

@@ -38,6 +38,7 @@ one rule: the host's own folder (its keys, devices, admin token, conversations) 
 | file | what |
 |---|---|
 | `src/files/place.ts` | the files: read, write (atomic, etag-guarded), list and pages in the tree's order, move, copy, the Trash, search; the host's folder refused by real path |
+| `src/files/noreplace.ts` | a rename that never replaces anything, in one step where the system has it (Linux `renameat2`, macOS `renameatx_np`, through Bun's FFI) |
 | `src/files/watch.ts` | folder watches: one OS watch a folder, capped per connection and per host, ended with the connection |
 | `src/files/edit.ts` | revisions (a file's SHA-256) and exact edits, so an agent never writes over a change it hasn't read |
 | `src/verbs/fs.ts` | `fs.home`, `fs.list`, `fs.stat`, `fs.read`, `fs.write`, `fs.mkdir`, `fs.rename`, `fs.copy`, `fs.trash`, `fs.trashList`, `fs.restore`, `fs.watch`, `fs.unwatch`, `fs.search`; `fs.changed` to the watching connection |
