@@ -166,11 +166,35 @@ try {
   const c2 = seen.slice(before2).find((s) => s.method === "POST" && s.url === "/api/v1/chat/completions");
   ok("OM-history", !!c2 && /hello there/.test(c2.body), "the next turn carries the conversation so far");
 
-  // ---- stop using it: the chat back to the page's own agent
+  // ---- stop using it, while a turn runs: the turn stopped at once, and its transcript never saved back
+  await say("SLOW once more", `/thinking slowly/.test(document.getElementById('log').innerText.split('SLOW once more').at(-1))`);
   await ev(`(document.getElementById('who').click(), document.querySelector('#who-info .om-who-stop').click(), true)`);
   await until(`!/Agent 1B/.test(document.getElementById('who').textContent) && !document.querySelector('#agent-opts .om-line')`);
-  await sleep(600); // (the chats' save)
-  ok("OM-stop-using", !/"openModel"/.test(await store()), "Stop using it: the chat's model forgotten");
+  let stoppedAtOnce = true;
+  try { await until(`document.querySelector('#stop').hidden`, 5000); } catch { stoppedAtOnce = false; }
+  ok("OM-stop-using-running", stoppedAtOnce, "Stop using it during a turn: the turn stopped at once");
+  await sleep(1500); // (the chats' save, and any late end of the stopped turn)
+  const s3 = await store();
+  ok("OM-stop-using", !/"openModel"/.test(s3) && !/"omSession"/.test(s3), "Stop using it: the chat's model and its transcript forgotten, not written back by the stopped turn");
+
+  // ---- an endpoint's saved key: never carried to another endpoint typed after it
+  await open("&ui=next", `localStorage.setItem('sb-open-model-last-tab', 'endpoint'); localStorage.setItem('sb-open-model-keys-v1', JSON.stringify({ 'http://10.0.0.1/v1': 'sk-A-SAVED' }));`);
+  const carried = await ev(`(async () => {
+    const { pickOpenModel } = await import('/agents/open-models.js');
+    const p = pickOpenModel(null);
+    await new Promise((r) => setTimeout(r, 300));
+    const url = document.querySelector('.om-dlg .om-url'), model = document.querySelector('.om-dlg .om-model'), key = document.querySelector('.om-dlg .om-key');
+    const set = (el, v) => { el.value = v; el.dispatchEvent(new Event('input')); };
+    set(url, 'http://10.0.0.1/v1');
+    const filled = key.value;
+    set(url, 'https://other.example.net/v1');
+    const after = key.value;
+    set(model, 'm1');
+    document.querySelector('.om-dlg .om-use').click();
+    await p;
+    return { filled, after, keys: JSON.parse(localStorage.getItem('sb-open-model-keys-v1') ?? '{}') };
+  })()`);
+  ok("OM-key-carry", carried.filled === "sk-A-SAVED" && carried.after === "" && !Object.values(carried.keys).filter((k) => k === "sk-A-SAVED").slice(1).length && !carried.keys["https://other.example.net/v1"], "a key filled in for one endpoint goes again when the URL names another, and is never saved for it", carried);
 
   // ---- the classic UI (the default): none of it, and nothing asked of the endpoint
   const before3 = seen.length;

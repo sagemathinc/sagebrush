@@ -74,6 +74,18 @@ export const keyRemembered = (slot: string) => !!storedKeys()[slot];
 /** A key forgotten in this browser (kept or for this tab). */
 export function forgetKey(slot: string) { setKey(slot, "", false); }
 
+/** An endpoint's base, as the host takes it (the same rule both sides): https, or plain http only to this computer or
+ *  a private or .local address; no user, password, query or fragment. Null if not allowed. */
+const LOCAL_HOST = /^(localhost|127(?:\.\d{1,3}){3}|\[::1\]|10(?:\.\d{1,3}){3}|192\.168(?:\.\d{1,3}){2}|172\.(?:1[6-9]|2\d|3[01])(?:\.\d{1,3}){2}|[a-z0-9-]+\.local)$/i;
+export function endpointBase(raw: string): string | null {
+  try {
+    const u = new URL(String(raw).trim());
+    if (u.username || u.password || u.search || u.hash) return null;
+    if (u.protocol !== "https:" && !(u.protocol === "http:" && LOCAL_HOST.test(u.hostname))) return null;
+    return u.origin + u.pathname.replace(/\/+$/, "");
+  } catch { return null; }
+}
+
 /** A stand-in's base URL for tests, from this browser's storage: only one on this computer (http://localhost or
  *  127.0.0.1), so a value planted in storage can never send the person's key to another site. */
 export function loopbackOverride(item: string): string | null {
@@ -110,10 +122,15 @@ export type OMDeps = {
  *  OpenAI SDK; our error words and retries; OpenRouter's privacy routing and web search). */
 export function piSpecOf(m: OpenModel): PiSpec {
   if (m.provider === "webllm") throw new Error("A model on this browser's GPU runs through its own backend.");
-  const base = m.provider === "openrouter" ? openRouterBase() : String(m.base ?? "");
-  if (!/^https?:\/\//.test(base)) throw new Error("This chat's endpoint has no URL: choose its model again.");
+  const base = m.provider === "openrouter" ? openRouterBase() : endpointBase(String(m.base ?? ""));
+  if (!base) throw new Error("This chat's endpoint URL isn't allowed (https, or http only to this computer or a private address): choose its model again.");
   const slot = keySlot(m);
   return piOpenAI({ base, key: () => keyFor(slot), model: m.model, caps: m.caps ?? DEFAULT_CAPS, name: m.name, label: labelOf(m), context: m.context, openrouter: m.provider === "openrouter", ...(m.provider === "openrouter" ? { privacy: () => ({ allowCollection: m.allowCollection, zdr: m.zdr }), web: () => webOn(m) } : {}) });
+}
+/** The model's own transcript kept with a chat, when it's of this model since the last "Context cleared" and not empty
+ *  (a trimmed-away one: the chat's plain history is given instead, so the model is never left with nothing). */
+export function ownTranscript(kept: { model: string; clears: number; messages: unknown[] } | undefined, key: string, clears: number) {
+  return kept && kept.model === key && kept.clears === clears && kept.messages.length ? kept.messages as AgentMessage[] : undefined;
 }
 /** Which model a transcript is of. */
 export const modelKey = (m: OpenModel) => `${m.provider}|${m.base ?? ""}|${m.model}`;
@@ -209,7 +226,7 @@ export function openModels(d: OMDeps) {
       // (the chat's own model's transcript (Pi's), while it's the same model and no "Context cleared" came since; else
       //  what the chat said so far, one marked block before the message)
       const key = modelKey(m), clears = clearsOf(t);
-      const own = t.omSession && t.omSession.model === key && t.omSession.clears === clears ? t.omSession.messages : undefined;
+      const own = ownTranscript(t.omSession, key, clears);
       let text = prompt;
       if (!own) {
         const earlier = earlierOf(t);
@@ -276,6 +293,9 @@ export function openModels(d: OMDeps) {
       };
       const keep = (r: { stop: string; session: AgentMessage[] }) => {
         // (the transcript kept with the chat for its next turn, after a turn that ran (not a failed or stopped one))
+        // (and only while this chat still has this model: "Stop using it" or another model meanwhile wins)
+        const still = of(chat);
+        if (!still || modelKey(still) !== modelKey(m)) return;
         if (r.stop !== "error" && r.stop !== "aborted" && !ac.signal.aborted) { t.omSession = { model: modelKey(m), clears, messages: trimSession(r.session) }; d.save(); }
       };
       const usage = () => emit({ type: "turn_usage", usage: { input_tokens: tin, output_tokens: tout, ...(cost ? { cost_usd: cost } : {}), ...speeds() } });

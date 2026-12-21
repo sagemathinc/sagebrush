@@ -13,7 +13,7 @@ import { $, toast } from "./dom";
 import { hooks } from "./hooks";
 import { renderHeader } from "./header";
 import { renderAll } from "./render";
-import { current, save, state } from "./session";
+import { current, interrupt, isRunning, save, state } from "./session";
 import { setPageAgent } from "./state";
 import { uiNext } from "./ui-flag";
 
@@ -67,6 +67,7 @@ export async function chooseOpenModel(t = current()) {
   try { got = await load(); } catch (e) { toast(`Couldn't load the open models: ${String((e as Error)?.message ?? e).slice(0, 200)}`, 8000); return; }
   const m = await got.c.pickOpenModel(modelOf(t.id));
   if (!m) return;
+  if (isRunning(t)) interrupt(t);
   got.om.set(t as OMThread, m);
   renderAll();
   renderHeader();
@@ -75,6 +76,8 @@ export async function chooseOpenModel(t = current()) {
 /** The chat back to the page's usual agent: its open model forgotten (its key stays in this browser). */
 function stopOpenModel(t = current()) {
   const tt = t as OMThread;
+  // (a turn still running on the model is stopped first: it spends from the key, and must not save its transcript back)
+  if (isRunning(t)) interrupt(t);
   delete tt.openModel; delete tt.omSession;
   save();
   renderAll();
