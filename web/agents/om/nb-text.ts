@@ -90,13 +90,14 @@ export function notebookText(name: string, ipynb: string): string | null {
   try { doc = fromFile(name, ipynb) as Doc; } catch { return null; }
   const lang = LANG[doc.mode] ?? "python";
   const out: string[] = [headLine(name, lang), ""];
+  const comments = outputComments(doc.cells);
   doc.cells.forEach((c, i) => {
     // (a blank Markdown cell: "+++ {}", which keeps it a cell; a "+++" before any other that follows a cell)
     if (c.type === "markdown") { if (!c.code.trim()) out.push("+++ {}", ""); else if (i > 0) out.push("+++", ""); out.push(escapeLines(c.code), ""); return; }
     const body = escapeLines(c.code, c.type !== "raw");
     const f = fenceFor(body);
     out.push(`${f}{${c.type === "raw" ? "raw-cell" : "code-cell"}}${c.type === "raw" ? "" : " " + lang}`, ...(body ? [body] : []), f, "");
-    if (c.type !== "raw" && c.outputs?.length) { const t = outputsText(c.outputs); if (t) out.push(`${OUT} (read only):`, t, "-->", ""); }
+    if (comments[i]) out.push(comments[i]!, "");
   });
   return out.join("\n").replace(/\n+$/, "\n");
 }
@@ -189,12 +190,19 @@ function outputRefs(name: string, text: string, cells: Cell[]): (string | null)[
   } catch { /* (as none) */ }
   return cells.map(() => null);
 }
-/** A code cell's output comment as read gives it (null: none, as a cell that never ran or printed nothing). */
-const outputComment = (c: Cell): string | null => {
-  if (c.type || !c.outputs?.length) return null;
-  const t = outputsText(c.outputs);
-  return t ? `${OUT} (read only):\n${t}\n-->`.replace(/\r\n?/g, "\n") : null;
-};
+/** A silent run still carries execution state. Summaries can coincide (two different PNGs, truncated streams, etc.).
+ *  Distinguish those comments by cell number in the revision read, never by their position in the edited text. */
+function outputComments(cells: Cell[]): (string | null)[] {
+  const counts = new Map<string, number>();
+  const summaries = cells.map((c) => {
+    if (c.type || (!c.outputs?.length && c.n == null && c.ms == null)) return null;
+    const summary = outputsText(c.outputs ?? []).replace(/\r\n?/g, "\n") || "[no visible output]";
+    counts.set(summary, (counts.get(summary) ?? 0) + 1);
+    return summary;
+  });
+  return summaries.map((s, i) => s === null ? null :
+    `${OUT}${counts.get(s)! > 1 ? ` cell ${i + 1}` : ""} (read only):\n${s}\n-->`);
+}
 
 /** Whether a notebook's plain text gives back exactly its cells (each one's kind and text): if not (a code cell whose
  *  text the plain form can't hold, say), the notebook mustn't be read or written in this form, or cells would be lost. */
@@ -230,13 +238,12 @@ export function notebookFromText(name: string, text: string, old: string | null)
   //  moves cells least)
   const refs = outputRefs(name, text, cells);
   const n = cells.length, m = prev.length;
-  const prevOut = prev.map(outputComment);
+  const prevOut = outputComments(prev);
   const eq = (i: number, j: number) => {
     const c = cells[i], p = prev[j];
     if (key(c) !== key(p)) return false;
     if (c.type) return true;
-    if (refs[i] !== null) return refs[i] === prevOut[j];
-    return prevOut[j] === null && p.n == null;
+    return refs[i] === prevOut[j];
   };
   let pre = 0;
   while (pre < n && pre < m && eq(pre, pre)) pre++;
@@ -280,7 +287,28 @@ export function notebookFromText(name: string, text: string, old: string | null)
     const [i0, j0] = anchors[k], [i1, j1] = anchors[k + 1];
     // (only where as many cells stand between them as before (each one changed in place): never a cell taken out's id
     //  and metadata given to the one after it)
-    if (i1 - i0 !== j1 - j0) continue;
+    if (i1 - i0 !== j1 - j0) {
+      // A caption edit plus an insertion can still identify the Markdown cell by its attachment link.
+      // Require one owner and one destination within the gap, even if the insertion precedes the caption.
+      const owners = new Map<string, number>();
+      for (let j = j0 + 1; j < j1; j++) {
+        const p = prev[j];
+        if (p.type !== "markdown") continue;
+        for (const name of Object.keys(p.attachments ?? {})) {
+          const link = `(attachment:${name})`;
+          if (p.code.includes(link)) owners.set(link, owners.has(link) ? -1 : j);
+        }
+      }
+      const targets = new Map<number, number>();
+      for (let i = i0 + 1; i < i1; i++) {
+        if (out[i].type !== "markdown") continue;
+        for (const [link, j] of owners) if (j >= 0 && out[i].code.includes(link)) {
+          targets.set(j, targets.has(j) && targets.get(j) !== i ? -1 : i);
+        }
+      }
+      for (const [j, i] of targets) if (i >= 0 && ![...targets].some(([other, dest]) => other !== j && dest === i)) keep(i, j, false);
+      continue;
+    }
     for (let i = i0 + 1, j = j0 + 1; i < i1 && j < j1; i++, j++) if ((out[i].type ?? "code") === (prev[j].type ?? "code") && !used.has(j)) keep(i, j, false);
   }
   const doc: Doc = { name: name.replace(/\.ipynb$/i, ""), mode: was?.mode ?? "python", cells: out.length ? out : [{ id: cellId(), code: "", outputs: [], n: null }], ...(was?.metadata ? { metadata: was.metadata } : {}), ...(was?.nbformat_minor ? { nbformat_minor: was.nbformat_minor } : {}) };

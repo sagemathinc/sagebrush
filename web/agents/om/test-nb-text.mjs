@@ -127,6 +127,36 @@ ok(ml.bad === 1 && ml.lines[0] === "cell 1 (Markdown): ok" && /^cell 4 \(Markdow
   ok(readOnlyBlocks(t).length === 2 && readOnlyBlocks(t).every((b) => b.startsWith("<!-- sagebrush-output") && b.endsWith("-->")), "readOnlyBlocks: each output comment whole", readOnlyBlocks(t));
 }
 
+// ---- executed cells with indistinguishable or absent output summaries, and an edited attachment (#21554, 31–33)
+{
+  const code = (id, source, execution_count, outputs = []) => ({ id, cell_type: "code", source, execution_count, outputs, metadata: { tags: [id] } });
+  const image = (data) => [{ output_type: "display_data", data: { "image/png": data }, metadata: {} }];
+  const edit = (cells, change) => {
+    const old = JSON.stringify({ nbformat: 4, nbformat_minor: 5, metadata: {}, cells });
+    return JSON.parse(notebookFromText("test.ipynb", change(notebookText("test.ipynb", old)), old)).cells;
+  };
+  const display = "display(Image(path))";
+  const images = [code("red", 'path = "red.png"', 1), code("first", display, 2, image("cmVk")), code("blue", 'path = "blue.png"', 3), code("second", display, 4, image("Ymx1ZQ=="))];
+  const blue = edit(images, t => t.slice(t.lastIndexOf("```{code-cell}", t.indexOf("blue.png"))));
+  ok(blue.length === 2 && blue[1].id === "second" && blue[1].execution_count === 4 && blue[1].outputs[0]?.data["image/png"] === "Ymx1ZQ==", "31: deleting the first image preserves the second image despite identical summaries", blue);
+  // Without the path assignments there is no neighboring cell to break a tie between identical summaries.
+  const onlySecond = edit([images[1], images[3]], t => t.slice(t.lastIndexOf("```{code-cell}")));
+  ok(onlySecond.length === 1 && onlySecond[0].id === "second" && onlySecond[0].outputs[0]?.data["image/png"] === "Ymx1ZQ==", "31: identical adjacent display calls retain the surviving image", onlySecond);
+  const silent = [code("setup", "x = 1", 1), code("blank", "print()", 2, [{ output_type: "stream", name: "stdout", text: "\n" }])];
+  silent[0].metadata.tags = ["parameters"];
+  for (const heading of ["", "# Intro\n\n"]) {
+    const [setup, blank] = edit(silent, t => t.replace("\n```{code-cell}", "\n" + heading + "```{code-cell}")).slice(-2);
+    ok(setup.id === "setup" && setup.execution_count === 1 && setup.metadata.tags?.[0] === "parameters" && blank.id === "blank" && blank.execution_count === 2 && [].concat(blank.outputs[0]?.text).join("") === "\n", "32: silent runs and newline outputs survive " + (heading ? "a heading inserted" : "an unchanged write"), { setup, blank });
+  }
+  const plot = { id: "plot", cell_type: "markdown", source: "![Plot](attachment:plot.png)", metadata: { tags: ["plot"] }, attachments: { "plot.png": { "image/png": "AAAA" } } };
+  for (const before of [false, true]) {
+    const caption = "![Result](attachment:plot.png)";
+    const changed = edit([plot, images[1]], t => t.replace(plot.source, (before ? ["Discussion.", caption] : [caption, "Discussion."]).join("\n\n+++\n\n")));
+    const result = changed[Number(before)];
+    ok(result.id === "plot" && result.attachments?.["plot.png"]?.["image/png"] === "AAAA" && result.metadata.tags?.[0] === "plot" && !changed[Number(!before)].attachments, "33: changed caption keeps the attachment with discussion inserted " + (before ? "before" : "after"), changed);
+  }
+}
+
 // ---- outputs never move (#21554 r3-30): random deletes, inserts, duplicates, code changes and dropped comments over
 //      code cells (from a few sources, so copies are common), each with its own output. Written back, every output is
 //      on the cell it was produced by (that cell, its code as it was), or dropped: never on another cell.
