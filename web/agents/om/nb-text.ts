@@ -190,6 +190,32 @@ function outputRefs(name: string, text: string, cells: Cell[]): (string | null)[
   } catch { /* (as none) */ }
   return cells.map(() => null);
 }
+/** An edit may drop comments. If it changes their order, each must still follow its original code, once. */
+export function preservesOutputComments(name: string, before: string, after: string): boolean {
+  const old = readOnlyBlocks(before), next = readOnlyBlocks(after);
+  let j = 0;
+  if (next.every(block => {
+    while (j < old.length && old[j] !== block) j++;
+    return j++ < old.length;
+  })) return true;
+
+  const remaining = new Set(old);
+  if (!next.every(block => remaining.delete(block))) return false;
+  const owners = new Map<string, string>();
+  const prev = cellsOfText(name, before), cells = cellsOfText(name, after);
+  outputRefs(name, before, prev).forEach((ref, i) => {
+    if (ref !== null) owners.set(ref, cellKey(prev[i]));
+  });
+  let matched = 0;
+  for (const [i, ref] of outputRefs(name, after, cells).entries()) {
+    if (ref === null) continue;
+    if (owners.get(ref) !== cellKey(cells[i])) return false;
+    owners.delete(ref);
+    matched++;
+  }
+  return matched === next.length;
+}
+
 /** A silent run still carries execution state. Summaries can coincide (two different PNGs, truncated streams, etc.).
  *  Distinguish those comments by cell number in the revision read, never by their position in the edited text. */
 function outputComments(cells: Cell[]): (string | null)[] {
@@ -269,10 +295,11 @@ export function notebookFromText(name: string, text: string, old: string | null)
     }
   }
   const out: Cell[] = cells.map((c) => ({ ...c, id: cellId(), ...(c.type ? {} : { outputs: [], n: null }) }));
-  const used = new Set<number>();
+  const used = new Set<number>(), kept = new Set<number>();
   const keep = (i: number, j: number, same: boolean) => {
     const p = prev[j], c = out[i];
     used.add(j);
+    kept.add(i);
     c.id = p.id;
     if (p.metadata && !c.metadata) c.metadata = p.metadata;
     if (c.type === "markdown" && p.attachments) c.attachments = p.attachments;
@@ -281,6 +308,24 @@ export function notebookFromText(name: string, text: string, old: string | null)
     if (same && !c.type) { c.outputs = p.outputs ?? []; c.n = p.n ?? null; if (p.ms != null) c.ms = p.ms; }
   };
   for (const [i, j] of pairs) keep(i, j, true);
+  // A move can cross an ordered pair. Recover exact matches left on both sides, without using
+  // crossing pairs as anchors for changed cells. A repeated key without a unique match is ambiguous.
+  const unmatched = (list: Cell[], comments: (string | null)[], taken: Set<number>) => {
+    const byKey = new Map<string, number>();
+    list.forEach((cell, index) => {
+      if (taken.has(index)) return;
+      const id = JSON.stringify([key(cell), comments[index]]);
+      byKey.set(id, byKey.has(id) ? -1 : index);
+    });
+    return byKey;
+  };
+  if (pairs.length < Math.min(n, m)) {
+    const old = unmatched(prev, prevOut, used);
+    for (const [id, i] of unmatched(cells, refs, kept)) {
+      const j = old.get(id);
+      if (i >= 0 && j !== undefined && j >= 0) keep(i, j, true);
+    }
+  }
   // (between two kept cells, a changed cell of the same kind takes the old one's place: its id and metadata)
   const anchors: [number, number][] = [[-1, -1], ...pairs, [n, m]];
   for (let k = 0; k + 1 < anchors.length; k++) {
@@ -293,7 +338,7 @@ export function notebookFromText(name: string, text: string, old: string | null)
       const owners = new Map<string, number>();
       for (let j = j0 + 1; j < j1; j++) {
         const p = prev[j];
-        if (p.type !== "markdown") continue;
+        if (used.has(j) || p.type !== "markdown") continue;
         for (const name of Object.keys(p.attachments ?? {})) {
           const link = `(attachment:${name})`;
           if (p.code.includes(link)) owners.set(link, owners.has(link) ? -1 : j);
@@ -301,7 +346,7 @@ export function notebookFromText(name: string, text: string, old: string | null)
       }
       const targets = new Map<number, number>();
       for (let i = i0 + 1; i < i1; i++) {
-        if (out[i].type !== "markdown") continue;
+        if (kept.has(i) || out[i].type !== "markdown") continue;
         for (const [link, j] of owners) if (j >= 0 && out[i].code.includes(link)) {
           targets.set(j, targets.has(j) && targets.get(j) !== i ? -1 : i);
         }
@@ -309,7 +354,7 @@ export function notebookFromText(name: string, text: string, old: string | null)
       for (const [j, i] of targets) if (i >= 0 && ![...targets].some(([other, dest]) => other !== j && dest === i)) keep(i, j, false);
       continue;
     }
-    for (let i = i0 + 1, j = j0 + 1; i < i1 && j < j1; i++, j++) if ((out[i].type ?? "code") === (prev[j].type ?? "code") && !used.has(j)) keep(i, j, false);
+    for (let i = i0 + 1, j = j0 + 1; i < i1 && j < j1; i++, j++) if (!kept.has(i) && (out[i].type ?? "code") === (prev[j].type ?? "code") && !used.has(j)) keep(i, j, false);
   }
   const doc: Doc = { name: name.replace(/\.ipynb$/i, ""), mode: was?.mode ?? "python", cells: out.length ? out : [{ id: cellId(), code: "", outputs: [], n: null }], ...(was?.metadata ? { metadata: was.metadata } : {}), ...(was?.nbformat_minor ? { nbformat_minor: was.nbformat_minor } : {}) };
   return toIpynb(doc);
