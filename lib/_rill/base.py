@@ -1695,6 +1695,8 @@ def _lazy(module, name):
             from .workspace import ENTRIES
         elif module == "lm":
             from .lm import ENTRIES
+        elif module == "specfn":
+            from .specfn import ENTRIES
         elif module == "library":
             from .library import ENTRIES
         elif module == "sysenv":
@@ -2261,6 +2263,16 @@ BUILTINS["is.integer"] = is_integer
 BUILTINS["is.double"] = is_double
 BUILTINS["is.complex"] = is_complex
 BUILTINS["Re"] = Re_
+# (plan80 family 2: Mod, Arg and Conj, cplx.py)
+Mod_ = _lazy("cplx", "Mod")
+Arg_ = _lazy("cplx", "Arg")
+Conj_ = _lazy("cplx", "Conj")
+BUILTINS["Mod"] = Mod_
+BUILTINS["Arg"] = Arg_
+BUILTINS["Conj"] = Conj_
+FORMALS["Mod"] = Primitive("z")
+FORMALS["Arg"] = Primitive("z")
+FORMALS["Conj"] = Primitive("z")
 BUILTINS["isTRUE"] = isTRUE_
 BUILTINS["isFALSE"] = isFALSE_
 BUILTINS["all.equal"] = all_equal_
@@ -2291,8 +2303,8 @@ BUILTINS["eapply"] = eapply_
 library_ = _lazy("library", "library")
 require_ = _lazy("library", "require")
 suppress_startup_ = _lazy("library", "suppressPackageStartupMessages")
-BUILTINS["library"] = library_
 data_ = _lazy("datasets", "data")
+BUILTINS["library"] = library_
 BUILTINS["data"] = data_
 BUILTINS["require"] = require_
 BUILTINS["search"] = search
@@ -2368,6 +2380,37 @@ BUILTINS["ceiling"] = ceiling_
 BUILTINS["trunc"] = trunc_
 BUILTINS["round"] = round_
 BUILTINS["signif"] = signif_
+# (plan80 family 2, the elementary functions: mathfn.py)
+sin_ = _lazy("mathfn", "sin")
+cos_ = _lazy("mathfn", "cos")
+tan_ = _lazy("mathfn", "tan")
+asin_ = _lazy("mathfn", "asin")
+acos_ = _lazy("mathfn", "acos")
+atan_ = _lazy("mathfn", "atan")
+sinpi_ = _lazy("mathfn", "sinpi")
+cospi_ = _lazy("mathfn", "cospi")
+tanpi_ = _lazy("mathfn", "tanpi")
+sign_ = _lazy("mathfn", "sign")
+BUILTINS["sin"] = sin_
+BUILTINS["cos"] = cos_
+BUILTINS["tan"] = tan_
+BUILTINS["asin"] = asin_
+BUILTINS["acos"] = acos_
+BUILTINS["atan"] = atan_
+BUILTINS["sinpi"] = sinpi_
+BUILTINS["cospi"] = cospi_
+BUILTINS["tanpi"] = tanpi_
+BUILTINS["sign"] = sign_
+FORMALS["sin"] = Primitive("x")
+FORMALS["cos"] = Primitive("x")
+FORMALS["tan"] = Primitive("x")
+FORMALS["asin"] = Primitive("x")
+FORMALS["acos"] = Primitive("x")
+FORMALS["atan"] = Primitive("x")
+FORMALS["sinpi"] = Primitive("x")
+FORMALS["cospi"] = Primitive("x")
+FORMALS["tanpi"] = Primitive("x")
+FORMALS["sign"] = Primitive("x")
 BUILTINS["cor"] = cor_
 BUILTINS["cov"] = cov_
 BUILTINS["lm"] = lm_
@@ -2581,6 +2624,19 @@ def is_function(sess, call, args):
 
 
 FORMALS["is.function"] = Primitive("x")
+# (plan80 family 2, gamma, factorial, choose and zapsmall: specfn.py, loaded at the first call)
+gamma_ = _lazy("specfn", "gamma")
+factorial_ = _lazy("specfn", "factorial")
+choose_ = _lazy("specfn", "choose")
+zapsmall_ = _lazy("specfn", "zapsmall")
+BUILTINS["gamma"] = gamma_
+BUILTINS["factorial"] = factorial_
+BUILTINS["choose"] = choose_
+BUILTINS["zapsmall"] = zapsmall_
+FORMALS["gamma"] = Primitive("x")
+FORMALS["factorial"] = Closure("x", required=("x",))
+FORMALS["choose"] = Closure("n", "k", required=("n", "k"))
+FORMALS["zapsmall"] = Closure("x", "digits", "mFUN", "min.d", required=("x",))
 BUILTINS["is.function"] = is_function
 FORMALS["sqrt"] = Primitive("x")
 FORMALS["apply"] = Closure("X", "MARGIN", "FUN", DOTS, "simplify", required=("X", "MARGIN", "FUN"))
@@ -2660,7 +2716,8 @@ TABLE_BUILTINS = frozenset((
     "rep_len", "seq", "seq_along", "seq_len", "startsWith", "substr", "substring", "sum", "table", "terms",
     "tolower", "toupper", "trimws", "typeof", "unique", "unlist", "which", "which.max", "which.min", "%in%", "$",
     # (the mathematical functions: a table's counts, its dim, dimnames and class kept, mathfn.py)
-    "sqrt", "exp", "expm1", "log", "log10", "log2", "log1p", "floor", "ceiling", "trunc", "round", "signif"))
+    "sqrt", "exp", "expm1", "log", "log10", "log2", "log1p", "floor", "ceiling", "trunc", "round", "signif",
+    "sin", "cos", "tan", "asin", "acos", "atan", "sinpi", "cospi", "tanpi", "sign"))
 
 # (the builtins an array of one dimension or of three and more may reach, each checked on one against R 4.5.3:
 # rill-tests/arr/; eval._array_checked refuses the rest)
