@@ -90,7 +90,10 @@ fn ap_kernels_stop_everywhere_and_change_nothing_otherwise() {
 
     // 2. aplist(2e7): checks in the sieve and at every prime; the longest gap
     // between two checks, and between two WebAssembly host polls, is short.
-    let (v, counts, gap, poll, (t, what)) = traced(&["ap.sieve", "ap.aplist"], || aplist(&e, 20_000_000));
+    // (on one thread, as WebAssembly runs it: a thread's CPU time between polls means nothing across threads,
+    // and aplist runs in parallel over chunks of primes natively)
+    let (v, counts, gap, poll, (t, what)) =
+        traced(&["ap.sieve", "ap.aplist"], || sagebrush_par::install(1, || aplist(&e, 20_000_000)));
     assert_eq!(digest(&v), (1270607, -851781, 4957559860084813400), "aplist(2e7) unchanged");
     eprintln!("aplist(2e7): sieve {} checks, aplist {} checks; longest gap {gap:.2} ms, poll gap {poll:.2} ms", counts[0], counts[1]);
     // Exact, and deterministic (the sieve runs on one thread): from n and
