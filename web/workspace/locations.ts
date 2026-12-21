@@ -30,9 +30,9 @@ export type WriteResult = { ok: true; version: string; sha256: string } | { conf
 
 export type LocationStatus = "online" | "offline" | "locked";
 
-/** The optional abilities a location may have; the browser offers each only where it's true. */
-/** history: it keeps a version of a file before and after each change an agent makes, credited to the agent (an
- *  agent's write outside this browser is refused where it doesn't: no agent write without history). */
+/** The optional abilities a location may have; the browser offers each only where it's true. history: it keeps a
+ *  version of a file before and after each change an agent makes, credited to the agent (an agent's write outside this
+ *  browser is refused where it doesn't: no agent write without history). */
 export type LocationCaps = { range?: boolean; pin?: boolean; restore?: boolean; history?: boolean };
 
 export interface FileLocation {
