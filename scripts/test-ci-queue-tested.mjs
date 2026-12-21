@@ -211,8 +211,7 @@ for (const files of [["src/compile.ts"], ["web/notebook/x.ts"], ["engine/poly/sr
       assert.deepEqual(AFFECTED.filter((j) => run.has(j)), pinned, `${files.join()}: ${mode}, a pull request runs its affected examples, web-browser and engine-cpython jobs`);
     }
     assert.equal(on.pr_light, "true", files.join());
-    // (checks and size-base where checks would have run anyway; a Rust-only change never ran them and still doesn't: its
-    // engine suites are left to the merge_group run, like every other suite)
+    // (checks and size-base where checks would have run anyway; a Rust-only change never ran them and still doesn't)
     const checks = [off.node, off.web, off.size_inputs].includes("true");
     // (and node-tests, with the former engine-node: every pull request, light or not; William, Dec 2 2026; and the
     // census job, in seconds with no build, the same way: the coordinator, Dec 3 2026)
@@ -220,7 +219,10 @@ for (const files of [["src/compile.ts"], ["web/notebook/x.ts"], ["engine/poly/sr
     // pull request selects without light, and engine-cpython on its own paths; never engine-clippy; and web-runner,
     // web-export and web-lookalike the same way, the only jobs of their suites, #6039)
     const offRun = runSet(off, PR);
-    const affected = [...["examples", "examples-census", "web-browser", "web-runner", "web-export", "web-lookalike"].filter((j) => offRun.has(j)), ...(on.engine_cpython === "true" ? ["engine-cpython"] : [])];
+    // (and, since Dec 21 2026, the engine's Rust jobs where a Rust source, a crate manifest or a lock file changed: light
+    // must not leave a Rust change uncompiled until its train; the same jobs a pull request selects without light)
+    const rust = on.engine_smoke === "true" ? ["engine-rust", "engine-wasm", "engine-nd-neon", "interrupt-matrix"].filter((j) => offRun.has(j)) : [];
+    const affected = [...["examples", "examples-census", "web-browser", "web-runner", "web-export", "web-lookalike"].filter((j) => offRun.has(j)), ...(on.engine_cpython === "true" ? ["engine-cpython"] : []), ...rust];
     const want = [...(checks ? LIGHT : ["changes", "ci", "records", "size-gate"]), ...(off.wasm_build === "true" ? ["wasm-modules"] : []),
       "node-tests", "census", ...affected].sort();
     assert.deepEqual([...runSet(on, PR)].sort(), want, `${files.join()}: light runs checks, the size gate, the modules' build, the node suites and the affected examples, web-browser, web-runner, web-export, web-lookalike and engine-cpython jobs`);
