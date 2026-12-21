@@ -27,7 +27,7 @@ import { LIMITS as FRAME_PROTOCOL } from "../output-shell/protocol.js";
 import { analysisFromWire } from "../../src/analysis-wire.ts";
 export { safeSvg };
 import { cellId } from "./ipynb.js";
-import { withCellIds } from "./nbformat.js";
+import { FALLBACK_BASE, withCellIds } from "./nbformat.js";
 import { PLOTLY, figureJSON } from "../plotly/figure.mjs";
 import "../plotly/output.js";
 import { Reactive, SCOPE_SEP, renameFlags, renameTaken } from "../../src/notebook-reactive.ts";
@@ -310,14 +310,14 @@ export function createNotebook(root, opts = {}) {
   const runOver = (cell) => { if (runsUnderWay.has(cell)) { const owner = runsUnderWay.get(cell); runsUnderWay.delete(cell); emit("running", false, owner); } };
   const isSage = () => mode === "sage";
   const isMagma = () => mode === "magma";
-  const isMatlab = () => mode === "matlab";
-  // (a fallback runtime's mode (fallback-kernel.js: "cpython", "gnur") is its base language's for everything but where
+  const isMatlab = () => lang() === "matlab";
+  // (a fallback runtime's mode (fallback-kernel.js: "cpython", "gnur", "octave") is its base language's for everything but where
   //  it runs: highlighting, indentation, the reactive analysis)
-  const lang = () => (mode === "cpython" ? "python" : mode === "gnur" ? "r" : mode);
+  const lang = () => FALLBACK_BASE[mode] ?? mode;
   const isR = () => lang() === "r";
-  // (a fallback runtime (web/notebook/fallback-kernel.js): the browser's own CPython or GNU R, chosen as the notebook's
+  // (a fallback runtime (web/notebook/fallback-kernel.js): CPython, GNU R or GNU Octave, chosen as the notebook's
   //  language; it runs in this page whatever interpreter is selected, a remote one included)
-  const isFallback = () => mode === "cpython" || mode === "gnur";
+  const isFallback = () => Object.hasOwn(FALLBACK_BASE, mode);
   const remoteRuns = () => !!kernel?.remote && !isFallback();
 
   root.classList.add("sbnb");
@@ -1732,7 +1732,7 @@ export function createNotebook(root, opts = {}) {
           const key = mode + "\0" + code;
           if (!analyses.has(key)) {
             if (analyses.size > 2000) analyses.clear();
-            analyses.set(key, opts.analyzer.analyze(code, lang()).then((a) => {
+            analyses.set(key, opts.analyzer.analyze(code, lang(), mode === "octave").then((a) => {
               // (the analyzer failed, not the code: not kept, so that the next run asks again)
               if (a.error?.kind === "analyzer") analyses.delete(key);
               return a.error ? a : analysisFromWire(a);
@@ -1792,7 +1792,7 @@ export function createNotebook(root, opts = {}) {
           },
         } : {}),
         // page-order scoping (src/rename.ts in the analyzer's worker)
-        ...(opts.analyzer?.rename ? { rename: (q) => opts.analyzer.rename({ ...q, mode: lang(), sep: SCOPE_SEP }) } : {}),
+        ...(opts.analyzer?.rename ? { rename: (q) => opts.analyzer.rename({ ...q, mode: lang(), octave: mode === "octave", sep: SCOPE_SEP }) } : {}),
         status(id, st) {
           if (!shown()) return;
           // (out of the reactive notebook: nothing is shown for its runs, and a cell it had queued is runnable again)
@@ -2032,7 +2032,7 @@ export function createNotebook(root, opts = {}) {
   // one match or a longer common prefix is inserted, several are listed below
   // the caret and filtered as you type: ↑/↓ choose, Tab/Enter accept, Esc closes.
   let comp = null; // { cell, start, matches, sel }
-  const LANG_NAME = { cpython: "Python (CPython)", gnur: "R (GNU R)", python: "Python", sage: "Sage", magma: "Magma", matlab: "MATLAB", r: "R" };
+  const LANG_NAME = { cpython: "Python (CPython)", gnur: "R (GNU R)", octave: "MATLAB (GNU Octave)", python: "Python", sage: "Sage", magma: "Magma", matlab: "MATLAB", r: "R" };
   let tabAsked = 0; // the latest Tab's number: only its answer takes the loading note away
   function closeCompleter() {
     comp = null;
@@ -3802,7 +3802,7 @@ export function createNotebook(root, opts = {}) {
   }
   function setMode(m, notify = true) {
     const before = mode, wasReactive = reactive();
-    mode = ["python", "sage", "magma", "matlab", "r", "cpython", "gnur"].includes(m) ? m : "python";
+    mode = ["python", "sage", "magma", "matlab", "r", "cpython", "gnur", "octave"].includes(m) ? m : "python";
     gateCfg = null;
     for (const c of cells()) paint(c);
     // (a rendered Markdown cell's unlabelled fences are highlighted in the notebook's language: only they are highlighted
