@@ -33,8 +33,9 @@ download signed and install when the person asks, rolling back by themselves if 
 
 A third agent beside Claude Code and Codex: any OpenAI-compatible model (OpenRouter's, or an endpoint of the person's),
 run on Pi's agent loop in the host's own process, with the person's key kept on the host and never given back to a
-client. On a shared host an open model's `run` can read that key (it is bash as the host's user); strict mode has no
-`run` ([docs/openmodels.md](docs/openmodels.md)).
+client. Open models are strict by default (their file tools in the working folder only, no `run`); `run` is the
+person's per-model choice, and on a shared host it can read that key, as the docs and the model's settings say
+([docs/openmodels.md](docs/openmodels.md)).
 
 | file | what |
 |---|---|

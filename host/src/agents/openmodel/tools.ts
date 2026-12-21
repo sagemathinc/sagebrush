@@ -2,15 +2,16 @@
 // these, plus the host's own tools for agents (tools/table.ts: ask_person and the rest), called in this process for
 // its conversation, as an agent's MCP server would call them.
 //
-// The isolation profile is said plainly (docs/openmodels.md):
-//   - shared host (profile 1, the default): the tools act as this host's user, as Claude Code's and Codex's do: any
+// The isolation profile is said plainly (docs/openmodels.md). An open model is strict unless the person turned run on
+// for it (models.ts `run`); a host may refuse run to all of them (--open-models-strict).
+//   - run on, on a shared host (profile 1): the tools act as this host's user, as Claude Code's and Codex's do: any
 //     file the user can read or write, and run runs bash in the working folder. An agent on a shared host is as
 //     trusted as the person's own shell. The FILE tools never reach the host's own folder, and the keys and the host's
 //     own secrets are kept out of run's environment and scrubbed from what the model is shown; but run is bash as the
 //     same user: it CAN read the host's folder (its keys, the stored model keys) and send them anywhere, past any
 //     scrubbing (base64 is enough). Scrubbing only stops accidental display; it is not a boundary.
-//   - strict (the person's opt-in, per host): the file tools work inside the working folder only (no "..", no link
-//     out of it, no dotfiles), and there's no run. Strict mode (or separate users, later) is the boundary.
+//   - strict (the default): the file tools work inside the working folder only (no "..", no link out of it, no
+//     dotfiles), and there's no run. Strict mode (or separate users, later) is the boundary.
 // A notebook (.ipynb) is read and written as MyST Markdown text (notebook-text.ts), never its JSON: LaTeX in a
 // Markdown string inside the notebook's JSON inside a tool call's JSON is two levels of escaping, which models get wrong.
 import { spawn } from "node:child_process";

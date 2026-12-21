@@ -2,9 +2,12 @@
 // a paired device of the person's (the transport checks that first); a peer host can't call these. A key comes in
 // once, over the host's encrypted channel, and never goes back out (models.ts).
 //   models.list {}                                                       -> {models: [view], strict}
-//   models.add {provider: "openrouter"|"endpoint", model, base?, name?, key?, allowCollection?, zdr?, web?}
+//   models.add {provider: "openrouter"|"endpoint", model, base?, name?, key?, allowCollection?, zdr?, web?, run?}
 //                                                                        -> {model: view}
-//   models.set {id, name?, allowCollection?, zdr?, web?}                 -> {model: view}   (all of it, or none)
+//   models.set {id, name?, allowCollection?, zdr?, web?, run?}           -> {model: view}   (all of it, or none)
+// Open models are strict by default (their file tools in the working folder only, no run): `run` is the person's
+// per-model opt-in, and a view with run on carries `warning` (models.ts RUN_WARNING). `strict` in models.list: this
+// host refuses run to every open model (--open-models-strict), whatever a model's choice.
 //   models.remove {id}                                                   -> {removed}
 import type { ModelStore } from "../agents/openmodel/models.ts";
 import { OPEN_MODEL_ID_RE } from "../agents/openmodel/models.ts";
@@ -35,7 +38,7 @@ export function registerModelVerbs(t: VerbTable, d: { models: ModelStore; strict
         provider: provider as "openrouter" | "endpoint", model: str(o, "model", { max: 128 }),
         base: o.base === undefined ? undefined : str(o, "base", { max: 500 }), name: o.name === undefined ? undefined : str(o, "name", { max: 60 }),
         key: o.key === undefined ? undefined : str(o, "key", { max: 400 }),
-        allowCollection: bool(o, "allowCollection"), zdr: bool(o, "zdr"), web: bool(o, "web"),
+        allowCollection: bool(o, "allowCollection"), zdr: bool(o, "zdr"), web: bool(o, "web"), run: bool(o, "run"),
       };
     },
     handler: (p) => {
@@ -47,7 +50,7 @@ export function registerModelVerbs(t: VerbTable, d: { models: ModelStore; strict
   });
   t.register({
     name: "models.set",
-    params: (raw) => { const o = obj(raw); return { id: idOf(o), name: o.name === undefined ? undefined : str(o, "name", { max: 60 }), allowCollection: bool(o, "allowCollection"), zdr: bool(o, "zdr"), web: bool(o, "web") }; },
+    params: (raw) => { const o = obj(raw); return { id: idOf(o), name: o.name === undefined ? undefined : str(o, "name", { max: 60 }), allowCollection: bool(o, "allowCollection"), zdr: bool(o, "zdr"), web: bool(o, "web"), run: bool(o, "run") }; },
     handler: (p) => ({ model: plain(() => d.models.set(p.id, p)) }),
   });
   t.register({ name: "models.remove", params: (raw) => ({ id: idOf(obj(raw)) }), handler: (p) => ({ removed: plain(() => d.models.remove(p.id)) }) });

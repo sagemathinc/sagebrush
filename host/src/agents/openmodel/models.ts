@@ -21,11 +21,16 @@ export type ModelEntry = {
   allowCollection?: boolean; zdr?: boolean;
   /** OpenRouter's web search for this model's turns (on unless the person turned it off) */
   web?: boolean;
+  /** run (bash as the host's user) for this model: the person's explicit opt-in; absent or false, the model is strict
+   *  (its file tools in the working folder only, no run). @sagebrush's ruling for P8a: open models default to strict. */
+  run?: boolean;
   /** the model's reasoning settings and the room a reply needs (from OpenRouter's catalogue, or given) */
   reasoning?: Record<string, unknown>; maxTokens?: number;
 };
 /** What a client sees of a model: never its key. */
-export type ModelView = Omit<ModelEntry, "key"> & { key: string | null; where: string; label: string; web: boolean };
+export type ModelView = Omit<ModelEntry, "key" | "run"> & { key: string | null; where: string; label: string; web: boolean; run: boolean; warning?: string };
+/** Said wherever run is on for a model: the person turned it on knowing this. */
+export const RUN_WARNING = "Run is on: on a shared host, this model's commands run as you and can read this host's keys and the stored model keys; text the model reads (web pages, files) could steer it.";
 
 export const MODEL_ID_RE = /^[A-Za-z0-9._:\/@-]{1,128}$/;
 export const OPEN_MODEL_ID_RE = /^om[0-9a-f]{8}$/;
@@ -43,6 +48,7 @@ function checkEntry(v: unknown): ModelEntry {
   if (!MODEL_ID_RE.test(v.model)) throw new Error("a model id");
   if (v.provider === "endpoint" && baseOf(v.base) !== v.base) throw new Error("an endpoint's URL");
   if (v.key.length > 400 || /\s/.test(v.key)) throw new Error("a model's key");
+  if (v.run !== undefined && typeof v.run !== "boolean") throw new Error("a model's run choice");
   if (!Number.isSafeInteger(v.added)) throw new Error("a model's added time");
   return v as ModelEntry;
 }
@@ -81,7 +87,8 @@ export class ModelStore {
   private save(next: ModelEntry[]) { writeState(this.file, OPEN_MODELS, { models: next }); this.all = next; }
   view(m: ModelEntry): ModelView {
     const { key, ...rest } = m;
-    return { ...rest, key: key ? (key.length >= 16 ? `…${key.slice(-4)}` : "set") : null, where: where(m), label: modelLabel(m), web: m.web !== false };
+    const { run, ...shown } = rest;
+    return { ...shown, key: key ? (key.length >= 16 ? `…${key.slice(-4)}` : "set") : null, where: where(m), label: modelLabel(m), web: m.web !== false, run: run === true, ...(run === true ? { warning: RUN_WARNING } : {}) };
   }
   list(): ModelView[] { return this.all.map((m) => this.view(m)); }
   private raw(id: string) { return this.all.find((x) => x.id === id) ?? null; }
@@ -91,7 +98,7 @@ export class ModelStore {
   keys(): string[] { return this.all.map((m) => m.key).filter((k) => k.length >= 8); }
 
   /** A model added by the person: the same provider, base and model replace one (its key kept if none is given). */
-  add(p: { provider: "openrouter" | "endpoint"; model: string; base?: string; name?: string; key?: string; allowCollection?: boolean; zdr?: boolean; web?: boolean; reasoning?: Record<string, unknown>; maxTokens?: number }): ModelView {
+  add(p: { provider: "openrouter" | "endpoint"; model: string; base?: string; name?: string; key?: string; allowCollection?: boolean; zdr?: boolean; web?: boolean; run?: boolean; reasoning?: Record<string, unknown>; maxTokens?: number }): ModelView {
     const model = p.model.trim();
     if (!MODEL_ID_RE.test(model)) throw new Error("model: a model id (letters, digits, . _ : / @ -)");
     if (isBatchId(model)) throw new Error(BATCH_ONLY);
@@ -107,19 +114,21 @@ export class ModelStore {
       id: was?.id ?? `om${randomBytes(4).toString("hex")}`, provider: p.provider, base, model, name, key: key || was?.key || "", added: Date.now(),
       ...((p.allowCollection ?? was?.allowCollection) ? { allowCollection: true } : {}), ...((p.zdr ?? was?.zdr) ? { zdr: true } : {}),
       ...((p.web ?? was?.web) === false ? { web: false } : {}),
+      ...((p.run ?? was?.run) === true ? { run: true } : {}),
       ...(p.reasoning ?? was?.reasoning ? { reasoning: p.reasoning ?? was!.reasoning } : {}), ...(p.maxTokens ?? was?.maxTokens ? { maxTokens: p.maxTokens ?? was!.maxTokens } : {}),
     };
     this.save([...this.all.filter((x) => x !== was), m]);
     return this.view(m);
   }
   /** Its routing and search choices, changed by the person; all of them or none (a refused change changes nothing). */
-  set(id: string, p: { allowCollection?: boolean; zdr?: boolean; web?: boolean; name?: string }): ModelView {
+  set(id: string, p: { allowCollection?: boolean; zdr?: boolean; web?: boolean; run?: boolean; name?: string }): ModelView {
     const m = this.raw(id);
     if (!m) throw new Error("no such open model on this host");
     const next: ModelEntry = { ...m };
     if (p.allowCollection !== undefined) { if (p.allowCollection) next.allowCollection = true; else delete next.allowCollection; }
     if (p.zdr !== undefined) { if (p.zdr) next.zdr = true; else delete next.zdr; }
     if (p.web !== undefined) { if (p.web) delete next.web; else next.web = false; }
+    if (p.run !== undefined) { if (p.run) next.run = true; else delete next.run; }
     if (p.name !== undefined) { const n = p.name.trim().replace(/[\u0000-\u001f\u007f]/g, " ").slice(0, 60); if (!n) throw new Error("name: a name"); next.name = n; }
     this.save(this.all.map((x) => (x === m ? next : x)));
     return this.view(next);

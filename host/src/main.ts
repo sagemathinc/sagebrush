@@ -86,16 +86,18 @@ export function startHost(o: HostOptions) {
   const dirs = (k: AgentKind) => () => programs.find(k)?.pathDirs ?? [];
   const accounts = accountChoice(o.dir, log);
   const models = new ModelStore(o.dir, { openRouterBase: o.openModels?.openRouterBase });
-  const strict = () => !!o.openModels?.strict;
+  // (open models are strict unless the person turned run on for that model; this host may refuse run to all of them)
+  const hostStrict = () => !!o.openModels?.strict;
+  const strict = (m: ModelEntry) => hostStrict() || m.run !== true;
   // (the isolation profile, said plainly at every start: docs/openmodels.md)
-  log(strict()
-    ? "[open models] strict mode: their file tools work in the working folder only, and they can't run commands"
-    : "[open models] shared host (profile 1): open models' tools act as this user, as Claude Code's and Codex's do; their run can read this host's keys and the stored model keys and send them anywhere: give it only scoped, low-value keys, or use --open-models-strict");
+  log(hostStrict()
+    ? "[open models] strict on this host: their file tools work in the working folder only, and none can run commands"
+    : "[open models] strict by default: their file tools work in the working folder only, and they can't run commands; run is the person's per-model choice, and on this shared host (profile 1) a model with run runs as this user and can read this host's keys and the stored model keys");
   const secrets = () => [...models.keys(), ...(o.relay?.token ? [o.relay.token] : [])];
   // (strict mode's working folder: never the whole home folder (its dotfiles are what other programs run and trust),
   //  so a host working in the home folder gives open models a folder of their own in it)
-  const omWork = strict() && resolve(o.work) === resolve(homedir()) ? join(homedir(), "sagebrush-open-models") : o.work;
-  mkdirSync(omWork, { recursive: true });
+  const omStrictWork = resolve(o.work) === resolve(homedir()) ? join(homedir(), "sagebrush-open-models") : o.work;
+  mkdirSync(omStrictWork, { recursive: true });
   const server = o.server ?? defaultServer();
   const chatsDir = join(o.dir, "chats");
   // (the program's own record of a conversation, kept in the conversation's folder: written whole, then renamed in)
@@ -143,7 +145,7 @@ export function startHost(o: HostOptions) {
       open: {
         models, standing: SYSTEM_TEXT, hostName: o.name, strict, maxSteps: o.openModels?.maxSteps, secrets, log,
         ...(o.openModels?.spec ? { spec: o.openModels.spec } : {}),
-        tools: (chat) => { const t = { cwd: omWork, strict, table: tools, secrets, hostDir: o.dir }; return { tools: openTools(chat, t), specs: toolSpecs(t) }; },
+        tools: (chat, isStrict) => { const t = { cwd: isStrict ? omStrictWork : o.work, strict: () => isStrict, table: tools, secrets, hostDir: o.dir }; return { tools: openTools(chat, t), specs: toolSpecs(t) }; },
       },
       account: (meta) => accounts.account(meta),
       onLimited: (meta) => accounts.limited(meta),
@@ -153,7 +155,7 @@ export function startHost(o: HostOptions) {
     });
     registerChatTools(tools, chats);
     registerChatVerbs(verbs, chats);
-    registerModelVerbs(verbs, { models, strict, log });
+    registerModelVerbs(verbs, { models, strict: hostStrict, log });
     if (o.release) {
       const r = o.release, ch = chats;
       if (r.updateUrl) updater = new Updater({ dir: o.dir, version: r.version, url: () => r.updateUrl, keys: r.keys, channel: r.channel, log, failed: () => readFailed(o.dir, log), onStatus: () => transport?.notify("host.status", admin?.status()) });

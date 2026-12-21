@@ -40,20 +40,23 @@ A paired device sends it once, over the host's encrypted channel (`models.add`).
 
 ## Isolation, said plainly
 
-Every start of the host prints which profile its open models run in.
+Every start of the host prints this. Claude Code and Codex keep their own defaults; open models are strict unless the
+person turns run on for a model.
 
-- **Shared host (profile 1, the default):** the tools act as the host's user, as Claude Code's and Codex's do: any
-  file the user can reach, and `run` runs bash in the working folder. An agent here is as trusted as the person's own
-  shell. **On a shared host, an open model with `run` can read the host's keys and the stored model keys and send
-  them anywhere** (`run` is bash as the same user; `base64 ~/.sagebrush-host/open-models.json` gets past any
-  scrubbing). The file tools never reach the host's own folder, and the keys and the host's own secrets
+- **Strict (the default for every open model):** the file tools work inside the working folder only (no `..`, no
+  link out of it, nothing whose name starts with "."), never in the host's own folder, and there is no `run`. A host
+  working in the home folder gives its strict models `~/sagebrush-open-models` instead (the home folder's dotfiles are
+  what other programs run and trust). A model stored before this choice existed loads strict.
+- **Run on (the person's choice, per model: `models.set {id, run: true}`):** the model also gets `run` (bash in the
+  host's working folder) and the file tools act as the host's user, as Claude Code's and Codex's do. Its view then
+  carries a plain warning: on a shared host (profile 1), its commands run as you and **can read this host's keys and
+  the stored model keys and send them anywhere** (`base64 ~/.sagebrush-host/open-models.json` gets past any
+  scrubbing), and text the model reads (web pages, files) could steer it. The keys and the host's own secrets
   (`SB_`/`SAGEBRUSH_` tokens) are kept out of `run`'s environment and scrubbed from what the model is shown, but that
-  only stops accidental display: it is not a boundary. Strict mode (below), or separate users later, is the boundary.
-  Give a shared host only scoped, low-value keys (a credit limit, an expiry).
-- **Strict (`--open-models-strict`, or `SB_OPEN_MODELS_STRICT=1`):** the file tools work inside the working folder
-  only (no `..`, no link out of it, nothing whose name starts with "."), never in the host's own folder, and there is
-  no `run`. A host working in the home folder gives its open models `~/sagebrush-open-models` instead (the home
-  folder's dotfiles are what other programs run and trust). Commands get a boundary of their own with the isolation
+  only stops accidental display: it is not a boundary. Give such a model only scoped, low-value keys.
+  `models.set {id, run: false}` turns it off again.
+- **Strict on this host (`--open-models-strict`, or `SB_OPEN_MODELS_STRICT=1`):** no open model on the host gets run,
+  whatever its choice (`models.list` says `strict: true`). Commands get a boundary of their own with the isolation
   profiles (separate users, containers: P8b).
 
 What a tool gives back (a file, a command's output, a web page) can contain text written to steer the model. The

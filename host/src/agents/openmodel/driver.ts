@@ -25,12 +25,13 @@ export type OpenModelOptions = {
   models: ModelStore;
   /** the conversation's folder (its agent/ folder holds the session) */
   dir(chat: string): string;
-  /** the conversation's tools, and what the model is told of them */
-  tools(chat: string): { tools: Tools; specs: ToolSpec[] };
+  /** the conversation's tools for a model strict or not, and what the model is told of them */
+  tools(chat: string, strict: boolean): { tools: Tools; specs: ToolSpec[] };
   /** the host's standing instructions to its agents */
   standing: string;
   hostName: string;
-  strict(): boolean;
+  /** whether this model is strict now (its own choice, and the host's) */
+  strict(m: ModelEntry): boolean;
   /** the step cap (0: none; the loop's repeat and failure guards still end a run that spins) */
   maxSteps?: number;
   /** every other secret to keep out of what is shown (the host's own) */
@@ -170,10 +171,10 @@ export class OpenModelDriver {
     catch (e) { emit({ type: "turn_error", code: "persist", message: `The model's earlier session couldn't be read (${errText(e)}): this turn starts afresh.` }); }
     let session: AgentMessage[] | undefined = stored && stored.model === model ? stored.messages : undefined;
     const handover = stored && stored.model !== model ? handoverOf(stored.messages) : "";
-    const given = this.o.tools(chat), specs = given.specs;
+    const strict = this.o.strict(m);
+    const given = this.o.tools(chat, strict), specs = given.specs;
     // (what a tool gives back is scrubbed before the model sees it: a key read by mistake never reaches its provider)
     const tools: Tools = { call: async (name, args, signal) => { const r = await given.tools.call(name, args, signal); return { ...r, text: this.scrub(r.text) }; } };
-    const strict = this.o.strict();
     const system = systemFor({ identity: identityOf(m, this.o.hostName), standing: this.o.standing, small: isSmall(m), strict });
     // (the model's text, a message per model turn; a turn's text taken back if it was a tool call written as text)
     let runs = 0, tin = 0, tout = 0, cost = 0, prefillMs = 0, decodeMs = 0, inSp = 0, outSp = 0;
