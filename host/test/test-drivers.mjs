@@ -7,7 +7,7 @@
 // ci: checks.1 order=64 runner=bun
 import { existsSync, mkdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { ClaudeDriver, placeTranscript, transcriptPath } from "../src/agents/claude.ts";
+import { ClaudeDriver, placeTranscript, privateMode, transcriptPath } from "../src/agents/claude.ts";
 import { CodexDriver, findRollout } from "../src/agents/codex.ts";
 import { check, tempHome } from "./kit.mjs";
 
@@ -127,6 +127,8 @@ const textOf = (ev) => { const by = new Map(); for (const e of ev) if (e.type ==
   mkdirSync(join(priv, "c11"), { mode: 0o755 });
   await within(D.turn("c11", "t13", "hello", collect().emit).done);
   ok((statSync(join(priv, "c11")).mode & 0o777) === 0o700, "one of this user's that others could read: made private (0700) before anything goes in");
+
+  ok(privateMode(0o40700, "linux") && !privateMode(0o40750, "linux") && !privateMode(0o40707, "darwin") && privateMode(0o40666, "win32"), "private by its mode bits: owner only, on Linux and macOS; on Windows the bits don't reflect ACLs and aren't read");
 
   // (drop: an idle process ends now; one mid-turn ends when its turn does)
   D.drop("c1");

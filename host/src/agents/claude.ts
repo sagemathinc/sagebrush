@@ -34,6 +34,12 @@ export function placeTranscript(from: string, cwd: string, session: string, conf
   if (existsSync(from) && (!existsSync(to) || statSync(from).mtimeMs > statSync(to).mtimeMs)) copyFileSync(from, to);
 }
 
+/** Whether a folder's mode bits say only its owner can use it. On Windows they don't reflect its ACLs (a folder reads as
+ *  about 0o40666 whatever its ACLs say), so there the owner check alone stands and the bits aren't read. */
+export function privateMode(mode: number, platform: string = process.platform): boolean {
+  return platform === "win32" || (mode & 0o077) === 0;
+}
+
 type TurnState = { emit: Emit; ended: boolean; limited: boolean; calls: Map<string, { at: number; tool: string; on: string; input: string }>; end(outcome: string, message?: string): void };
 type Proc = {
   p: Subprocess<"pipe", "pipe", "pipe">; account: Account; opts: string; owner: TurnState | null; pending: number;
@@ -98,7 +104,7 @@ export class ClaudeDriver {
     const st = lstatSync(dir);
     if (!st.isDirectory() || (process.getuid && st.uid !== process.getuid())) refuse();
     try { chmodSync(dir, 0o700); } catch {}
-    if ((lstatSync(dir).mode & 0o077) !== 0) refuse();
+    if (!privateMode(lstatSync(dir).mode)) refuse();
     const f = join(dir, name);
     // (never through a link left there: a new file, created exclusively, renamed into place)
     const tmp = `${f}.${process.pid}.part`;
