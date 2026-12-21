@@ -59,8 +59,14 @@ export const missedNotice = (shown: string) =>
  * configured it (its id where that isn't plain text), "agent:" its id as a name, this browser, the person; null if no
  * author can be made of them (the file tools then change nothing). */
 export function authorFor(m: Pick<OpenModel, "name" | "model">, person: string | null): Author | null {
-  // (cut by code point, so a character outside the BMP is never cut in half)
-  const clean = (s: unknown, max: number) => (typeof s === "string" ? Array.from(s.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu, " ").replace(/\s+/g, " ").trim()).slice(0, max).join("").trim() : "");
+  // (cut to at most `max` UTF-16 units, as author.ts counts them, by whole code points, so a character outside the BMP
+  //  is never cut in half nor counted past the bound)
+  const clean = (s: unknown, max: number) => {
+    if (typeof s !== "string") return "";
+    let out = "";
+    for (const ch of s.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu, " ").replace(/\s+/g, " ").trim()) { if (out.length + ch.length > max) break; out += ch; }
+    return out.trim();
+  };
   const name = clean(m.model, 200).replace(/[^\w.-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 64) || "open-model";
   return authorOf({ kind: "agent", actor: `agent:${name}`, label: clean(m.name, 80) || clean(m.model, 80) || "An open model", place: "this browser", person: clean(person, 120) || null });
 }
