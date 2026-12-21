@@ -1,0 +1,232 @@
+random integer (True, 5, 6, True, True, 0)
+random rational (True, 5, 6, True, True, 0)
+random prime (True, 5, 6, True, True, 0)
+random real (True, 5, 6, True, True, 0)
+bounds 3*w^4 + 3*w^3 + 3*w^2 + 3*w + 3
+negative ValueError degree (=-3) must be at least -1
+empty interval ValueError minimum degree must be less or equal than maximum degree
+bad interval ValueError degree argument must be an integer or a tuple of 2 integers (min_degree, max_degree)
+quotient (True, 5, 6, True, True, 0)
+quotient base True
+quotient print s^2 + (vbar + 1)*s + 3
+rational 2/3*u^2 - 1/3*u + 2
+prime 4*v^2 + 3*v + 2
+empty 0
+one point 4
+duplicate rational ZeroDivisionError rational division by zero
+duplicate prime ZeroDivisionError inverse of Mod(0, 5) does not exist
+degree [z, z + 1, z + 2, 2*z, 2*z + 1, 2*z + 2]
+bounded [0, 1, 2, z, z + 1, z + 2, 2*z, 2*z + 1, 2*z + 2]
+constants [1, 2]
+minus one [0]
+both degrees ValueError you should pass exactly one of of_degree and max_degree
+no degree ValueError you should pass exactly one of of_degree and max_degree
+conjugate (-j + 1)*t^3 + j
+sparse 2*u^3 - 2
+real map 2.00000000000000*r^2 + 6.00000000000000
+compose u^4 - u^2 - 2
+field Number Field in b with defining polynomial u^2 - 7
+linear Rational Field
+reducible ValueError polynomial must be irreducible
+field relation -2
+real roots [(-0.500000000000000?, 2), (0, 1), (3.000000000000000?, 2)]
+linear parts [(-0.50000000000000000?, 2), (3, 1)]
+fraction ((7/3) * (u + 1)^-3 * (u - 2)^2, 7/3, True)
+fraction constant (2/3, 2/3, True)
+fraction primes (5^-1 * 2 * 3 * (w + 2)^-1 * (w + 1), 1, True)
+fraction finite ((3) * (v + 3)^-1 * (v + 2), 3, True)
+fraction zero ArithmeticError factorization of 0 is not defined
+collect ((a + 2*b)*c^2 + a*b*c - b, -b*c^2 + a*b*c + a + 2*b)
+coefficient ring Univariate Polynomial Ring in a over Multivariate Polynomial Ring in b, c over Rational Field
+nonvariable ValueError var must be one of the generators of the parent polynomial ring
+variables (b, c)
+no variable IndexError tuple index out of range
+indexed substitution 23*b + 18
+bad keys TypeError keys do not match self's parent
+map base b
+mod polynomial 3*b^3
+mod ideal b + c
+mod list b + c
+lift [-b, 1]
+unit lift [-1/6, 1/6, -1/3]
+zero lift [0, 0]
+nonmember ValueError polynomial is not in the ideal
+finite lift ([-s, r], True, 0)
+indexed parent (Infinite polynomial ring in p, q over Integer Ring, p_*, True)
+indexed product -p_10 + p_5*p_2 + p_5*q_2 + p_2*q_5 + q_5*q_2
+indexed compare (True, True, p_5^2 + 2*p_5*q_2 + q_2^2)
+negative index ValueError the index (= -2) must be nonnegative
+indexed integer (True, False, True)
+variables ((u,), ())
+sparse digits [d^3, d^3 + 1, d^3 + d, d^3 + d + 1, d^3 + d^2, d^3 + d^2 + 1, d^3 + d^2 + d, d^3 + d^2 + d + 1]
+extension order [k*s, k*s + k, k*s + k + 1, k*s + 1, (k + 1)*s, (k + 1)*s + k, (k + 1)*s + k + 1, (k + 1)*s + 1, s, s + k, s + k + 1, s + 1]
+cofactor order [1/2*a - 1/2*b, 1/2*a + 1/2*b]
+duplicate generator [0, 1]
+zero ideal a
+one remaining Univariate Polynomial Ring in m over Rational Field
+factor parent Rational Field
+rational bounds True
+fractional degree TypeError unsupported operand parent(s) for *: '<class 'list'>' and 'Rational Field'
+eager validation ValueError you should pass exactly one of of_degree and max_degree
+rational degree TypeError unsupported operand parent(s) for *: '<class 'list'>' and 'Rational Field'
+integer interval TypeError x must be < y
+denominator bound TypeError x must be < y
+prime variables ((v,), ())
+integer interpolation AttributeError 'PolynomialRing_integral_domain_with_category' object has no attribute 'lagrange_polynomial'
+point conversion 2*u
+neville [9, 5*u - 6, 3/2*u^2 - 5/2*u + 3]
+resume neville [3, -2*u + 7]
+interpolation algorithm ValueError algorithm can be 'divided_difference', 'neville' or 'pari'
+content linear ValueError polynomial must be irreducible
+content quadratic ValueError polynomial must be irreducible
+prime constant Rational Field
+real conjugate h
+mixed signature ValueError Complex conjugation is only well-defined for fields contained in CM fields.
+negative reverse ValueError degree argument must be a nonnegative integer, got -1
+fractional reverse ValueError degree argument must be a nonnegative integer, got 3/2
+low precision map 2*x + 2
+constant factors (-1 * 2 * 3, Rational Field, Rational Field, True)
+rational factors (2 * 3^-1, Integer Ring, Rational Field, True)
+integer factors (2 * (w + 1), Univariate Polynomial Ring in w over Rational Field, Univariate Polynomial Ring in w over Rational Field, True)
+quotient dict vbar*s^2 + 1
+quotient variable True
+quotient domain True
+collector True
+outer variable n
+outer dict 3*n^2 + 1
+collect back m*n + m + n
+collect equality (True, True)
+collect arithmetic m*n + n^2
+collect unit False
+other generator TypeError The input degrees must be a dictionary of variables to exponents.
+subs parent True
+subs conflict 3
+subs characteristic TypeError unsupported operand parent(s) for *: 'Rational Field' and 'Finite Field of size 5'
+subs index IndexError list index out of range
+mod parent m
+empty lift []
+foreign lift TypeError no canonical coercion from Multivariate Polynomial Ring in y, z over Rational Field to Multivariate Polynomial Ring in m, n over Rational Field
+integer lift [1]
+integer remainder -1
+indexed cache (True, True, True)
+indexed hash (True, True)
+indexed signs (True, True, True)
+indexed names (a_*, b_*, c_*)
+indexed empty ValueError Infinite Polynomial Rings must have at least one generator
+indexed invalid ValueError generator names must be alphanumeric strings not starting with a digit, but , is not
+indexed repeat ValueError the variable names must be distinct
+indexed exponent ValueError not a 2nd power
+indexed negative TypeError Could not find a mapping of the passed element to this ring.
+indexed fraction ValueError the index (= 3/2) must be an integer
+indexed structure (('p', 'q'), 2, 0, False)
+indexed degrees (-1, 2, 3)
+indexed variables (p_5, p_1, q_0)
+indexed units (True, True, False, False)
+indexed promotion (p_1 + 1/2, Rational Field, p_4 - 1)
+indexed division 1/2*p_1 + 1/2*q_0
+indexed subset 2*p_1
+indexed conversion (p_1, p_1)
+indexed order x_0^3 + x_2
+tower order [(False, False, True), (True, True, True)]
+prime tower [(False, False, True), (True, True, True)]
+tower source False
+close order (True, True)
+close display [(1.000000000000000?, 1), (1.000000000000001?, 1)]
+separated display [(1.000000000000000?, 1), (3.000000000000000?, 1)]
+defining variable (False, False, True)
+absent index (0, 0)
+nongenerator degree TypeError argument is not a generator
+fractional bound TypeError no conversion of this rational to integer
+scalar parents (Rational Field, Multivariate Polynomial Ring in x, y over Rational Field, Finite Field of size 5, Multivariate Polynomial Ring in x, y over Integer Ring)
+iteration ['NotImplementedError', 'NotImplementedError', 'NotImplementedError', 'NotImplementedError', 'NotImplementedError', 'NotImplementedError']
+inner variable (u, m)
+collected order z^2
+collected division (x, 0)
+residue constants (True, True, True, True)
+residue units NotImplementedError The base ring (=Integer Ring) is not a field
+indexed comparisons (True, False, False, True)
+indexed operands ('TypeError', False, 'TypeError')
+indexed prime division -2*p_1
+residue bounds 3
+constant validation TypeError x must be < y
+rational image 2*t^2 + 2*t + 3
+integer ideals ([1, 1], 0, [-y, x], 0)
+reducible unnamed ValueError polynomial must be irreducible
+pari duplicate PariError impossible inverse in dvmdii: 0
+nearby dyadics [(1.0000000000000?, 1), (1.0000000000001?, 1)]
+prime root field Univariate Quotient Polynomial Ring in a over Finite Field of size 5 with modulus v^2 + 2
+prime neville [2, 4*v + 4, v^2 + v + 1]
+dictionary substitution u^2 + 2*u + 3
+mixed substitution TypeError unsupported mix of keyword and positional arguments
+cyclotomic conjugate -zeta5^3 - zeta5^2 - zeta5 - 1
+inner derivative 1
+indexed expression p_0 + q_2
+indexed real (p_1 + 2.00000000000000, Real Field with 53 bits of precision)
+fractional denominator TypeError no conversion of this rational to integer
+finite residues [0, 1, 2, k, k + 1, k + 2, 2*k, 2*k + 1, 2*k + 2]
+tower coercions (s, v)
+coefficient division [(3*x, 2*x), (1, 0)]
+trivial units [False, True, True]
+pari duplicate one PariError impossible inverse in gdiv: 0
+adjacent intervals [[1.000000000000?, 1.000000000001?], [1.0000000000000?, 1.0000000000001?], [1.00000000000000?, 1.0000000000001?], [1.000000000000000?, 1.00000000000001?], [1.000000000000000?, 1.000000000000001?]]
+shifted dyadics [(10.00000000000000?, 1), (10.00000000000003?, 1)]
+rational multivariate (Multivariate Polynomial Ring in jx, jy over Rational Field, (1/2*jx + 1/2*jy + 1/2, 0))
+rational keyword (Multivariate Polynomial Ring in jx, jy over Rational Field, jx^2 - 2*jx*jy + jy^2 + 1)
+rational positional (Full MatrixSpace of 2 by 2 dense matrices over Rational Field, [2 2]
+[0 2])
+rational constant (Multivariate Polynomial Ring in jx, jy over Rational Field, 0)
+rational incompatible TypeError no common canonical parent for objects with parents: 'Rational Field' and 'Finite Field of size 5'
+finite dictionary (Univariate Polynomial Ring in z over Finite Field of size 5, z^2 + z + 1)
+finite keyword (Multivariate Polynomial Ring in jx, jy over Finite Field of size 5, jx + jy + 1)
+extension composition (Univariate Polynomial Ring in v over Finite Field in g of size 5^2, v + 1)
+residue composition (Multivariate Polynomial Ring in jx, jy over Ring of integers modulo 6, jx + jy + 1)
+number field dictionary (Multivariate Polynomial Ring in jx, jy over Number Field in j with defining polynomial x^2 - 2 with j = 1.414213562373095?, jx + jy + 1)
+real dictionary (Multivariate Polynomial Ring in jx, jy over Real Field with 53 bits of precision, jx + jy + 1.00000000000000)
+complex dictionary (Multivariate Polynomial Ring in jx, jy over Complex Field with 53 bits of precision, jx + jy + 1.00000000000000)
+conflicting keys TypeError only the generator can be substituted, use __call__ instead
+vanishing term (Multivariate Polynomial Ring in jx, jy over Finite Field of size 5, 1)
+unused variable (Integer Ring, 2)
+multi promotion (Multivariate Polynomial Ring in jx, jy over Rational Field, jx^2 + 2*jx*jy + jy^2 + 1)
+multi positional (Multivariate Polynomial Ring in jx, jy over Rational Field, jx + jy + 1)
+prime reduction (Univariate Polynomial Ring in u over Finite Field of size 5, u + 3)
+zero numerator bound 3
+prime pari duplicate PariError impossible inverse in Fl_inv: Mod(0, 5)
+integer nonunit lift [1, 1]
+integer nonunit mod 0
+integer gcd pair [-jy, jx]
+integer residues jx - jy
+collected mixed (2*b, 2)
+collected nonexact ValueError not integral
+tower finite source s
+indexed leading zeros 2*x_1
+indexed rational x_1 + 2
+indexed real signs x_1 - 2.00000000000000
+short dyadics [1.0000000000000?, 1.0000009536743?]
+embedded argument (Real Field with 53 bits of precision, 1.41421356237309)
+embedded coefficient (Complex Field with 53 bits of precision, 3.41421356237309)
+embedded multiple (Real Field with 53 bits of precision, 3.00000000000000)
+zero multivariate (Finite Field of size 5, 0)
+partial matrix (Full MatrixSpace of 2 by 2 dense matrices over Multivariate Polynomial Ring in jx, jy over Integer Ring, [  jy + 2 2*jy + 4]
+[       0   jy + 2])
+partial complex (Multivariate Polynomial Ring in jx, jy over Complex Field with 53 bits of precision, (2.00000000000000 + 1.00000000000000*I)*jy + 4.00000000000000 + 4.00000000000000*I)
+key order 3
+common variable (Multivariate Polynomial Ring in jx, jy over Rational Field, jx + jy)
+prime common variable (Multivariate Polynomial Ring in jx, jy over Finite Field of size 5, jx*jy + jy)
+prime mixed product TypeError
+rational matrix quotient (Full MatrixSpace of 2 by 2 dense matrices over Multivariate Polynomial Ring in jx, jy over Rational Field, [jy - 1     -2]
+[    -3 jy - 4], (1/2*jy - 1/2, 0))
+rational matrix unit (Full MatrixSpace of 1 by 1 dense matrices over Multivariate Polynomial Ring in jx, jy over Rational Field, [jy - 1])
+rational scalar quotient (1/2*jy - 1/2, 0)
+prime matrix (Full MatrixSpace of 1 by 1 dense matrices over Multivariate Polynomial Ring in jx, jy over Finite Field of size 5, [jy - 2])
+real matrix (Full MatrixSpace of 1 by 1 dense matrices over Multivariate Polynomial Ring in jx, jy over Real Field with 53 bits of precision, [jy - 0.500000000000000])
+complex matrix (Full MatrixSpace of 1 by 1 dense matrices over Multivariate Polynomial Ring in jx, jy over Complex Field with 53 bits of precision, [jy + 1.00000000000000*I])
+reduced matrix (Full MatrixSpace of 1 by 1 dense matrices over Multivariate Polynomial Ring in x, y over Finite Field of size 5, [y + 2])
+mixed precision matrix (Full MatrixSpace of 1 by 1 dense matrices over Multivariate Polynomial Ring in x, y over Complex Field with 53 bits of precision, [y + 1.00000000000000])
+complex over real (Multivariate Polynomial Ring in r, s over Complex Field with 53 bits of precision, r + s + 1.00000000000000, 1.00000000000000*I)
+double complex over real (Multivariate Polynomial Ring in r, s over Complex Double Field, r + s + 1.0)
+real over double complex (Multivariate Polynomial Ring in r, s over Complex Double Field, r + s + 1.0)
+complex over high real (Multivariate Polynomial Ring in r, s over Complex Field with 100 bits of precision, r + s + 1.0000000000000000000000000000)
+lower precision (Multivariate Polynomial Ring in r, s over Real Field with 53 bits of precision, r + s + 1.00000000000000)
+higher precision (Multivariate Polynomial Ring in r, s over Real Field with 53 bits of precision, r + s + 1.00000000000000)
+double over high real (Multivariate Polynomial Ring in r, s over Real Field with 53 bits of precision, r + s + 1.00000000000000)
+real over complex (Multivariate Polynomial Ring in r, s over Complex Field with 53 bits of precision, r + 1.00000000000000)

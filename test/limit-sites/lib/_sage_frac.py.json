@@ -4,6 +4,14 @@
   "owner": "number theory",
   "reason": "dispatch for the maximal ideal predicate in ZZ, no resource check"
  },
+ "lib/_sage_frac.py :: QuotientRing_.__iter__ :: raise NotImplementedError(\"not possible to iterate through infinite quotient\") #0": {
+  "class": "coverage",
+  "owner": "Sage polynomials"
+ },
+ "lib/_sage_frac.py :: QuotientRing_.__iter__ :: return (self(p) for p in self._R.polynomials(max_degree=self.degree()-1)) #0": {
+  "class": "none",
+  "owner": "Sage polynomials"
+ },
  "lib/_sage_frac.py :: _divisible_mod :: S.charge(budget, w * (len(a) + len(b)) * (n.bit_length() + 2 * len(a) + 3), refuse) #0": {
   "class": "3",
   "disposition": {

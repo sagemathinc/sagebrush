@@ -44,6 +44,10 @@
   "owner": "finite fields + configuration",
   "reason": "domain refusals: the unit-group and roots-of-unity methods of Z/n with n composite (Sage's values there are not modelled), and lift_centered of a vector over a non-prime field; not a size or work limit"
  },
+ "lib/_sage_ff.py :: PolynomialRing_ff_.__iter__ :: raise NotImplementedError(\"object does not support iteration\") #0": {
+  "class": "coverage",
+  "owner": "Sage polynomials"
+ },
  "lib/_sage_ff.py :: PolynomialRing_ff_.irreducible_element :: raise NotImplementedError(\"irreducible_element with algorithm=%r is not supported yet (only 'first_lexicographic')\" % algorithm) #0": {
   "class": "none",
   "owner": "finite fields + configuration",
@@ -73,6 +77,30 @@
   "class": "none",
   "owner": "finite fields + configuration",
   "reason": "monics(max_degree=...) is Sage's argument: the caller's degree bound for the enumeration, not a size or work limit"
+ },
+ "lib/_sage_ff.py :: PolynomialRing_ff_.polynomials :: def polynomials(self, of_degree=None, max_degree=None): #0": {
+  "class": "none",
+  "owner": "Sage polynomials"
+ },
+ "lib/_sage_ff.py :: PolynomialRing_ff_.polynomials :: if (of_degree is None) == (max_degree is None): #0": {
+  "class": "none",
+  "owner": "Sage polynomials"
+ },
+ "lib/_sage_ff.py :: PolynomialRing_ff_.polynomials :: if max_degree is not None: #0": {
+  "class": "none",
+  "owner": "Sage polynomials"
+ },
+ "lib/_sage_ff.py :: PolynomialRing_ff_.polynomials :: raise ValueError(\"you should pass exactly one of of_degree and max_degree\") #0": {
+  "class": "none",
+  "owner": "Sage polynomials"
+ },
+ "lib/_sage_ff.py :: PolynomialRing_ff_.polynomials :: return self._polynomials(range(_degree_index(max_degree) + 1), True) #0": {
+  "class": "none",
+  "owner": "Sage polynomials"
+ },
+ "lib/_sage_ff.py :: PolynomialRing_ff_.polynomials :: sage: list(GF(2)['v'].polynomials(max_degree=1)) #0": {
+  "class": "none",
+  "owner": "Sage polynomials"
  },
  "lib/_sage_ff.py :: Polynomial_ff :: TypeError: unsupported operand parent(s) for +: 'Univariate Polynomial Ring in x over Finite Field of size 7' and 'Rational Field' #0": {
   "class": "none",
