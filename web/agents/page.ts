@@ -40,7 +40,7 @@ import "../workspace/git-branch";
 import { openReviewDialog, showWhenBranches } from "../workspace/review/open-dialog";
 import { Workspace } from "../workspace/api";
 import { installAgentHistory } from "../workspace/agent-history";
-import { IdbPatchStore, openHistoryDb } from "../notebook/stores.js";
+import { IdbPatchStore, IdbStore, openHistoryDb } from "../notebook/stores.js";
 import "../workspace/db";
 import "./notebook-artifact";
 import { mountComposer } from "../workspace/agent-chat/composer";
@@ -268,6 +268,7 @@ installAgentHistory({
   load: () => import(/* @vite-ignore */ new URL("../sagebrush-history.js", import.meta.url).href),
   db: () => (historyDb ??= openHistoryDb({ onVersionChange: () => { historyDb = null; } }).catch(() => null)),
   IdbPatchStore: IdbPatchStore as any,
+  IdbStore,
 });
 let retrying = false;
 let stopReviewButton: (() => void) | null = null; // (the "Review changes" button shown while a branch exists)

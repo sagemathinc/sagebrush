@@ -30,7 +30,7 @@ import { TERM_KEPT_KEY, keepable, termKeptOf, type TermKept } from "./term-kept"
 import { inTx, req, hex, openWorkspaceDb, WS_DB, type JournalState, type OpenInfo } from "./db";
 import { best, decide, newer, placeOf, readLocal, readOpfs, resolveReset, writeLocal, writeOpfs, type Held, type Place, type ResetKind, type State, type Witness } from "./witness";
 import { TRASH, PathError, freePath, join, kindOf, nameOf, normPath, parentOf, splitExt, within, type Kind } from "./paths";
-import { IdbStore, bytesHash, openDb as openMainDb, openHistoryDb, openBoardHistoryDb, FENCE, deleteNotebookRecord, tellAcked } from "../notebook/stores.js";
+import { IdbStore, heldFor, bytesHash, openDb as openMainDb, openHistoryDb, openBoardHistoryDb, FENCE, deleteNotebookRecord, tellAcked } from "../notebook/stores.js";
 import { dropRows } from "../notebook/journal-rows.js";
 import { SYNC_NB } from "../notebook/sync-rows.js";
 import { isBoard } from "../board/doc";
@@ -470,6 +470,11 @@ export type AuthoredHistory = { keep(doc: unknown, meta: { author: Author; step:
  * shows that notebook; null where there is none (no storage for it).  Unset: an agent's write of a notebook kept by
  * this browser is refused, nothing written. */
 export const NB_HISTORY_HOOK: { open?: (ref: string) => Promise<AuthoredHistory | null> } = {};
+/** A notebook's journal store as an agent's write with no tab holding the notebook makes it (S6c): the page's (its
+ * classes are in its history bundle), a fresh one for each write, over the workspace's notebooks database `main` (the
+ * journal's JournalStore: acquire, load, loadRecord, recordingHolds, authorNext, save, release, history, patches).
+ * Unset: such a write is refused, nothing written. */
+export const NB_JOURNAL_HOOK: { store?: (main: IDBDatabase, ref: string) => Promise<any> } = {};
 // (agents' writes of one notebook kept by TimeTravel, one at a time in this tab: each one's before, write and after
 // together, so a second one's "before" is the first one's result, never a head read in between)
 const nbAuthoring = new Map<string, Promise<unknown>>();
@@ -1814,16 +1819,54 @@ export class Workspace {
         ch.close();
       }
     };
-    // (an agent's write with no tab holding the notebook: refused, nothing written (no holder, no TimeTravel to keep
-    // its versions in: the writer lock free now))
-    const noHolder = async () => {
-      const free = await locks.request(lock, { ifAvailable: true }, async (l: unknown) => !!l);
-      // (a holder that let go after making an earlier ask's write: what the record holds decides first)
-      if (free && (await verified())) return true;
-      if (free) throw new WorkspaceError("busy", `${path(p)}: an agent's change to a notebook is kept in its TimeTravel by the tab that has it open, and no tab of this browser has it open: open it, then ask again. Nothing was written`);
+    // (an agent's write with no tab holding the notebook: made by this tab as its writer, headless (a fresh journal
+    // store of its own, never one the page shows): the writer's lock taken only if free (else a holder has it: null,
+    // and the holder is asked); its load (recovery: the notebook as it is kept as a version first, as any writer's
+    // load keeps it); the base checked against the record it loaded; then, holding the workspace's lock, the path and
+    // the grant checked again and the save made, its version marked with the author; the store let go whatever
+    // happens; and the ok from the record, as every write's.  Refused, nothing written, where it can't be made)
+    const testStage = async (stage: string) => { const f = (globalThis as any).__sbTestHeadless; if (typeof f === "function" && /^(localhost|127\.0\.0\.1)$/.test((globalThis as any).location?.hostname ?? "")) await f(stage, ref); };
+    const headless = async (): Promise<{ entry: Entry; rev: number; late?: string } | null> => {
+      const author = opts.author!, meta = { author, step: "after" as const };
+      const make = NB_JOURNAL_HOOK.store;
+      if (!make || !this.main) throw new WorkspaceError("busy", `${path(p)}: no tab of this browser has it open, and this page can't write it itself: open it, then ask again. Nothing was written`);
+      await testStage("acquire");
+      const store = await make(this.main, ref);
+      let late: string | undefined;
+      try {
+        if (!(await store.acquire())) return null;
+        // (the base checked against the record as the agent read it, before the load: the load's own writes (a record
+        // from before cell ids normalized, recovery's stamp) keep its value, and are any writer's, not a change)
+        const before = await this.mainTx("notebooks", "readonly", (st) => st.get(ref));
+        if (!before) throw new WorkspaceError("missing", `${path(p)} isn't there`);
+        if (base !== undefined && before.rev !== base) throw new WorkspaceError("conflict", `${path(p)} was changed elsewhere`, before);
+        try { await testStage("load"); await store.load(); } catch (x) { throw new WorkspaceError("busy", `${path(p)}: couldn't open the notebook to write it (${String((x as Error)?.message ?? x).slice(0, 200)}). Nothing was written`); }
+        const rec = await store.loadRecord();
+        if (!rec) throw new WorkspaceError("missing", `${path(p)} isn't there`);
+        const valueOf = (r: any) => docValue({ ...r, cells: withCellIds(ref, Array.isArray(r.cells) ? r.cells : []) }, true);
+        if (rec.rev !== before.rev && valueOf(rec) !== valueOf(before)) throw new WorkspaceError("conflict", `${path(p)} was changed elsewhere`, rec);
+        if (!(await store.recordingHolds(rec))) throw new WorkspaceError("storage", `${path(p)}: TimeTravel isn't recording this notebook now (paused, or still catching up), so an agent's change to it couldn't be kept in its history. Nothing was written`);
+        const out = await this.lockedFor(p, async () => {
+          const e = await target();
+          const mode = want.mode ?? rec.mode ?? e.mode;
+          const doc = { ...want, ...(mode !== undefined ? { mode } : {}), name: splitExt(nameOf(e.path))[0], baseRev: rec.rev };
+          if (store.history?.fitsCommit && !store.history.fitsCommit(doc, rec, meta)) throw new WorkspaceError("limit", `${path(p)}: this change with its author is too large for TimeTravel to keep and sync as one version. Nothing was written`);
+          const mark = store.authorNext(doc, meta);
+          return { saved: await heldFor([store, store.patches], () => store.save(doc, { lockHeld: true })), mark };
+        }, undefined, collect);
+        if (typeof out.saved === "string") throw new WorkspaceError("storage", `not saved: ${out.saved.slice(0, 300)}`);
+        if (out.saved?.conflict) throw new WorkspaceError("conflict", `${path(p)} was changed elsewhere`, out.saved.conflict);
+        if (!out.mark.time) late = "TimeTravel didn't keep this change as a version of its own: it is kept with the notebook's next version";
+      } finally {
+        await store.release();
+      }
+      const ok = await verified();
+      if (!ok) throw new WorkspaceError("busy", `couldn't confirm the write of ${path(p)}: its record no longer matches it (read it again)`);
+      return late ? { ...ok, late } : ok;
     };
     for (let i = 0; i < 3; i++) {
-      if (opts.author && (await noHolder())) { const ok = await verified(); if (ok) return ok; }
+      // (an agent's write: made here if no tab holds the notebook; else the holder is asked, as any write's)
+      if (opts.author) { const done = await headless(); if (done) return done; }
       const rev = opts.author ? null : await direct();
       if (rev !== null) {
         const ok = await verified();

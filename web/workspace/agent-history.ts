@@ -5,7 +5,7 @@
 // stale head. So it is the page's own when the page shows that notebook (`shown`), else one this tab opens for agents'
 // writes, shared by them while any is under way (api.ts runs them one at a time per notebook), and closed after the
 // last. Another tab's history of the notebook hears its versions on the channel, as it hears any tab's.
-import { NB_HISTORY_HOOK, type AuthoredHistory } from "./api";
+import { NB_HISTORY_HOOK, NB_JOURNAL_HOOK, type AuthoredHistory } from "./api";
 import { authorOf, type Author } from "./author";
 
 // (an agent's change whose result's version was missed (written, TimeTravel refusing it then): noted per notebook in
@@ -29,11 +29,13 @@ export function takeMissed(ref: string, key: string): { author: Author; step: "a
 type History = { init(): Promise<unknown>; keep(doc: unknown, meta: unknown): Promise<unknown>; fits(from: unknown, doc: unknown, meta: unknown): boolean; missedKey(doc: unknown): string; close(): void };
 export type AgentHistoryDeps = {
   /** the history's classes (the page's sagebrush-history.js) */
-  load: () => Promise<{ NotebookHistory: new (store: unknown) => History }>;
+  load: () => Promise<{ NotebookHistory: new (store: unknown) => History; journalClasses?: (stores: { IdbStore: unknown; IdbPatchStore: unknown }) => { JournalStore: new (db: IDBDatabase, hdb: IDBDatabase, id: string, initial: unknown, mod: unknown) => unknown } }>;
   /** TimeTravel's database ("sagebrush-history"), or null where there is none */
   db: () => Promise<IDBDatabase | null>;
   /** the page's IdbPatchStore (notebook/stores.js: its gate, its queue and the workspace's lock are the page's) */
   IdbPatchStore: new (db: IDBDatabase, id: string) => unknown;
+  /** the page's IdbStore (notebook/stores.js): with IdbPatchStore, the journal's stores for a write no tab holds */
+  IdbStore?: unknown;
   /** the page's own history of `ref`, when the page shows that notebook and keeps it the classic way; else null */
   shown?: (ref: string) => History | null;
 };
@@ -71,8 +73,18 @@ export function installAgentHistory(d: AgentHistoryDeps): { uninstall(): void; i
     let closed = false;
     return { keep: (doc, meta) => h.keep(doc, meta), fits: (from, doc, meta) => h.fits(from, doc, meta), missed: (doc, a) => noteMissed(ref, h.missedKey(doc), a), close() { if (!closed) { closed = true; release(); } } };
   };
+  // (an agent's write of a notebook under sync's journal that no tab holds: a fresh journal store for it, of the
+  // page's own classes and stores (api.ts NB_JOURNAL_HOOK), never one the page shows)
+  let kit: { JournalStore: new (db: IDBDatabase, hdb: IDBDatabase, id: string, initial: unknown, mod: unknown) => unknown } | null = null;
+  if (d.IdbStore) NB_JOURNAL_HOOK.store = async (main: IDBDatabase, ref: string) => {
+    const [mod, db] = await Promise.all([d.load(), d.db()]);
+    if (!db) throw new Error("TimeTravel needs this browser's storage, which isn't available here");
+    if (typeof mod.journalClasses !== "function") throw new Error("this page's TimeTravel can't write a notebook under sync's journal");
+    kit ??= mod.journalClasses({ IdbStore: d.IdbStore, IdbPatchStore: d.IdbPatchStore });
+    return new kit.JournalStore(main, db, ref, undefined, mod);
+  };
   return {
-    uninstall() { if (NB_HISTORY_HOOK.open) NB_HISTORY_HOOK.open = undefined; },
+    uninstall() { if (NB_HISTORY_HOOK.open) NB_HISTORY_HOOK.open = undefined; NB_JOURNAL_HOOK.store = undefined; },
     idle: (ref) => open.get(ref)?.done ?? Promise.resolve(),
   };
 }

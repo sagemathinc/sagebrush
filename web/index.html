@@ -6517,7 +6517,7 @@ const historyDbReady = openHistoryDb({ onVersionChange: () => { nbHistory?.close
 // (an agent's write of a notebook keeps the version before it and its result in the notebook's TimeTravel, with who
 // made it (S6, web/workspace/agent-history.ts): this page's own history when it shows that notebook the classic way,
 // else one opened for the write)
-agentHistory = installAgentHistory({ load: () => loadHistory(), db: () => historyDbReady.catch(() => null), IdbPatchStore, shown: (ref) => (current?.id === ref && nbHistory && !nbHistory.store?.journal && typeof nbHistory.keep === "function" ? nbHistory : null) });
+agentHistory = installAgentHistory({ load: () => loadHistory(), db: () => historyDbReady.catch(() => null), IdbPatchStore, IdbStore, shown: (ref) => (current?.id === ref && nbHistory && !nbHistory.store?.journal && typeof nbHistory.keep === "function" ? nbHistory : null) });
 (async () => {
   db = await dbReady;
   // (the workspace opened first, at most a few seconds: its fence in the notebooks' store is there before any

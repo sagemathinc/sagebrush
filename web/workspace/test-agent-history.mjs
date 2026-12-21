@@ -172,6 +172,22 @@ try {
   check(nb.versions.length === 2 && nb.versions[0].meta?.step === "before" && nb.versions[1].meta?.step === "after" && nb.versions.every((v) => v.meta?.author?.label === "Qwen Test" && v.meta?.author?.person === "Ada" && v.meta?.author?.place === "this browser") && nb.versions[0].cells[0] === "a = 1" && nb.versions[1].cells[0] === "a = 2", "a notebook: TimeTravel lists the state before (a = 1) and the agent's result (a = 2), both attributed: " + JSON.stringify(nb.versions));
   check(JSON.stringify(nb.again) === JSON.stringify([["before", "a = 1"], ["after", "a = 2"], ["after", "a = 3"]]), "a second agent edit of the notebook: only its result kept (its before is the latest version): " + JSON.stringify(nb.again));
   check(nb.stale, "a notebook's refused write (a stale revision) keeps no version");
+  // (the store's own outcome for the version (stores.js appended): refused once queued, the write refused, nothing
+  // written and nothing said kept)
+  const outcome = await A.ev(`(async () => {
+    class Refusing extends T.IdbPatchStore { appended(t) { return super.appended(t).then((o) => (window.refuseAppends ? { refused: "refused for the test" } : o)); } }
+    T.installAgentHistory({ load: async () => T, db: async () => hdb, IdbPatchStore: Refusing });
+    await w.create("/out.ipynb", { content: ${JSON.stringify(nbDoc(["o = 1"]))} });
+    const rd = await loc.read("/out.ipynb");
+    const doc = JSON.parse(dec.decode(rd.bytes));
+    window.refuseAppends = true;
+    let code = "", msg = "";
+    try { await loc.writeIfUnchanged("/out.ipynb", enc.encode(JSON.stringify({ ...doc, cells: [{ ...doc.cells[0], code: "o = 2" }] })), rd.sha256, by); } catch (e) { code = e.code; msg = e.message; }
+    window.refuseAppends = false;
+    window.hook = T.installAgentHistory({ load: async () => T, db: async () => hdb, IdbPatchStore: T.IdbPatchStore });
+    return { code, msg, cells: (await w.read("/out.ipynb")).content.cells.map((c) => c.code) };
+  })()`);
+  check(outcome.code === "storage" && /refused for the test/.test(outcome.msg) && JSON.stringify(outcome.cells) === JSON.stringify(["o = 1"]), "TimeTravel's store refusing the version once queued (its append's outcome): the agent's write refused, said why, nothing written: " + JSON.stringify(outcome));
 
   // ---- 3. two tabs: B has the notebook's history open (as a page showing it); A's agent writes; B lists both, attributed;
   // B's own edit after is the person's (no author)

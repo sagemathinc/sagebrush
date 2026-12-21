@@ -220,8 +220,12 @@ export class NotebookHistory extends PatchHistory {
     // (a classic history isn't synced: no sealed patch's bound; the store's own bound for one version stays)
     const env = this.commit(next, meta);
     if (!env) throw new Error("its TimeTravel isn't open");
-    await this.store.appending;
-    if (this.refusedTime === env.time || !(await this.store.has?.(env.time))) throw new Error("TimeTravel didn't keep it (the version may be too large to keep, or your files are busy)");
+    // (the append's own outcome, asked for at once (stores.js appended): {kept}, or {refused} with why; a store without
+    // it, its row read back once its queue is done)
+    const out = typeof this.store.appended === "function"
+      ? await this.store.appended(env.time)
+      : (await this.store.appending, (await this.store.has?.(env.time)) ? { kept: true } : { refused: "that version wasn't kept" });
+    if (this.refusedTime === env.time || !out?.kept) throw new Error(`TimeTravel didn't keep it (${String(out?.refused ?? "the version may be too large to keep, or your files are busy").slice(0, 200)})`);
     setLastKept(this.store.id, { key, time: env.time });
     return env.time;
   }

@@ -13,6 +13,8 @@
 //      shape (no answer), the grant withdrawn while it prepares (no commit); its answer late (one revision, ok from
 //      the record); two writes from one revision (one wins); a forged answer (no ok); the workspace not held meanwhile;
 //      the whole document compared (an output or metadata changed is a change: W5c, W9b, W9c); at most 64 under way (W11).
+//  W12-W13d (S6, S6c), an agent's write with its author: kept in TimeTravel before and after, attributed, by the tab
+//      holding the notebook or, with none, by the agent's own page (headless); refused, nothing written, where it can't be.
 // Serve web/dist first (python3 web/serve.py 8765), then
 //   node web/workspace/test-notebook-write-journal.mjs
 import { spawn } from "node:child_process";
@@ -194,15 +196,75 @@ try {
     await C.close();
     await B.close();
   }
-  // W13 (S6): an agent's write with its author and no tab holding the notebook: refused, nothing written
+  // W13 (S6c): an agent's write with its author and no tab holding the notebook: made by the agent's page itself,
+  // headless (the journal's writer's lock taken if free, its load, the base checked, the save with the author), its
+  // TimeTravel then holding the notebook as it was and the agent's result, attributed
+  const versionsIn = async (ref) => {
+    const B = await tab(`${base}?nb=${ref}`);
+    tabs.push(B);
+    await B.until(`!!(${NB}.store.journaled && ${NB}.store.ready && ${NB}.store.history?.head())`, 15000);
+    const v = await B.ev(`(() => { const h = ${NB}.store.history; return h.versions().map((x) => ({ step: h.metaOf(x.time)?.step ?? null, label: h.metaOf(x.time)?.author?.label ?? null, code: h.docAt(x.time).cells[0]?.code })); })()`);
+    await B.close();
+    return v;
+  };
+  const headlessStage = (stage, js) => A.ev(`(window.__sbTestHeadless = async (s) => { if (s === ${J(stage)}) { ${js} } }, true)`);
+  const noStage = () => A.ev(`(delete window.__sbTestHeadless, true)`);
   {
     const p = "/w13.ipynb";
     await create(A, p, nbJson(["m = 1"]));
+    const ref = await refOf(A, p);
     const r = await read(A, p);
     const w = await authored(A, p, nbJson(["m = 2  # agent"]), r.rev);
     const r2 = await read(A, p);
-    check(!w.ok && w.code === "busy" && /no tab of this browser has it open/.test(w.msg) && J(codesOf(r2)) === J(["m = 1"]) && r2.rev === r.rev,
-      "W13: an agent's write with its author, no tab holding the notebook: refused (open it first), nothing written", { w, read: codesOf(r2) });
+    const vs = await versionsIn(ref);
+    const last = vs.at(-1), prev = vs.at(-2);
+    check(w.ok && !w.late && J(codesOf(r2)) === J(["m = 2  # agent"]) && last?.step === "after" && last?.label === "Qwen Test" && last?.code === "m = 2  # agent" && prev?.code === "m = 1",
+      "W13: an agent's write with its author, no tab holding the notebook: written by its own page, its TimeTravel keeping the notebook as it was and the agent's result, attributed", { w, read: codesOf(r2), vs });
+  }
+  // W13b: a tab takes the notebook while the agent's page is about to: the agent's page doesn't get the writer's
+  // lock, so it asks that tab, which makes the write
+  {
+    const p = "/w13b.ipynb";
+    await create(A, p, nbJson(["q = 1"]));
+    const ref = await refOf(A, p);
+    // (opened once first, as a notebook is before anyone edits it: its first load's own writes (cell ids, the journal's
+    // stamp) made, so the revision the agent reads is the one the next tab loads)
+    await versionsIn(ref);
+    const r = await read(A, p);
+    let B = null;
+    await headlessStage("acquire", "await new Promise((ok) => { window.__w13bGo = ok; });");
+    const pending = authored(A, p, nbJson(["q = 2  # agent"]), r.rev);
+    await sleep(300);
+    B = await tab(`${base}?nb=${ref}`);
+    tabs.push(B);
+    const writer = await B.until(`!!(${NB}.store.journaled && ${NB}.store.writer && ${NB}.store.ready && ${NB}.store.history?.head())`, 15000);
+    await A.ev(`(window.__w13bGo?.(), true)`);
+    const w = await pending;
+    await noStage();
+    const shownThere = await B.until(`${NB}.snapshot().cells[0]?.code === "q = 2  # agent"`, 10000);
+    const last = await B.ev(`(() => { const h = ${NB}.store.history, vs = h.versions(); return h.metaOf(vs[vs.length - 1].time); })()`);
+    check(writer && w.ok && shownThere && last?.step === "after" && last?.author?.label === "Qwen Test", "W13b: a tab that takes the notebook first makes the agent's write (the agent's page asks it), attributed", { writer, w, shownThere, last });
+    await B.close();
+  }
+  // W13c: the headless load fails: refused, nothing written
+  {
+    const p = "/w13c.ipynb";
+    await create(A, p, nbJson(["s = 1"]));
+    const r = await read(A, p);
+    await headlessStage("load", "throw new Error('load failed for the test');");
+    const w = await authored(A, p, nbJson(["s = 2  # agent"]), r.rev);
+    await noStage();
+    const r2 = await read(A, p);
+    check(!w.ok && w.code === "busy" && /load failed for the test/.test(w.msg) && J(codesOf(r2)) === J(["s = 1"]) && r2.rev === r.rev, "W13c: the agent's page can't load the notebook to write it: refused, nothing written", { w, read: codesOf(r2) });
+  }
+  // W13d: the base isn't the record's revision: a conflict, nothing written
+  {
+    const p = "/w13d.ipynb";
+    await create(A, p, nbJson(["t = 1"]));
+    const r = await read(A, p);
+    const w = await authored(A, p, nbJson(["t = 2  # agent"]), r.rev + 5);
+    const r2 = await read(A, p);
+    check(!w.ok && w.code === "conflict" && J(codesOf(r2)) === J(["t = 1"]), "W13d: an agent's write from a revision that isn't the record's, no tab holding it: a conflict, nothing written", { w, read: codesOf(r2) });
   }
   // W3: the agent's own page shows the notebook (it is its writer)
   {
