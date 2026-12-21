@@ -167,11 +167,28 @@ const deadRelay = `ws://127.0.0.1:${dead.port}`;
   const p = readPairing(pairingUrl("https://sagebrush.example", H.pairing().query)).pairing;
   let r; try { r = await pairFromLink(p, { ...opts, device: await deviceKey(memStore()), storage: full }); } catch (e) { r = { threw: e.message }; }
   ok(r?.ok === false && /full/.test(r.message) && devices() === n0, "C8: storage full: refused before pairing, with why, and the host has no new device", r);
-  const m = memStorage(); let writes = 0;
-  const flaky = { ...m, setItem: (k, v) => { if (++writes >= 2) throw new DOMException("quota", "QuotaExceededError"); m.setItem(k, v); } };
+  // (a storage that takes the room check, then fails the record's own write: the room left between confirming and saving)
+  const failing = (m) => { let writes = 0; return { ...m, setItem: (k, v) => { if (++writes >= 2) throw new DOMException("quota", "QuotaExceededError"); m.setItem(k, v); } }; };
+  // (a NEW pairing whose record can't be written: the host keeps the key, the person is told, and the same link,
+  //  opened again once there's room, finishes it: nothing is lost, and no key is left that can never pair again)
+  const m = memStorage(), dev = await deviceKey(memStore());
   const p2 = readPairing(pairingUrl("https://sagebrush.example", H.pairing().query)).pairing;
-  let r2; try { r2 = await pairFromLink(p2, { ...opts, device: await deviceKey(memStore()), storage: flaky }); } catch (e) { r2 = { threw: e.message }; }
-  ok(r2?.ok === false && /undone/.test(r2.message) && await until(() => devices() === n0, 5000), "C8: storage failing after hello: the pairing is undone at the host, and the person is told", { r2, devices: devices(), n0 });
+  let r2; try { r2 = await pairFromLink(p2, { ...opts, device: dev, storage: failing(m) }); } catch (e) { r2 = { threw: e.message }; }
+  ok(r2?.ok === false && /open the same link again/.test(r2.message) && devices() === n0 + 1, "C8: a new pairing whose record can't be written: the host keeps it, and the person is told to open the link again", { r2, devices: devices(), n0 });
+  let r3; try { r3 = await pairFromLink(p2, { ...opts, device: dev, storage: m }); } catch (e) { r3 = { threw: e.message }; }
+  ok(r3?.ok === true && hostRecords(m).some((x) => x.id === p2.host) && devices() === n0 + 1, "C8 (Codex round 2, backlog): …the same link, once there's room, finishes the pairing (no second device)", { r3, devices: devices() });
+  // (Codex round 2, item 8: a browser ALREADY paired pairs again with a fresh link, and its record's write fails:
+  //  its pairing at the host stays, its record stays, and it still connects; a later fresh link works)
+  const before = devices();
+  const p4 = readPairing(pairingUrl("https://sagebrush.example", H.pairing().query)).pairing;
+  let r4; try { r4 = await pairFromLink(p4, { ...opts, device: dev, storage: failing(m) }); } catch (e) { r4 = { threw: e.message }; }
+  ok(r4?.ok === false && /still paired/.test(r4.message) && devices() === before && hostRecords(m).some((x) => x.id === p4.host), "C8 (Codex round 2, item 8): an already-paired browser whose record can't be rewritten keeps its pairing at the host and its record", { r4, devices: devices(), before });
+  const again = await openHost(hostRecords(m).find((x) => x.id === p4.host), { ...opts, device: dev });
+  ok("client" in again && again.hello.result?.paired === "known", "…and it still connects with its key", "client" in again ? "ok" : again);
+  if ("client" in again) again.client.close();
+  const p5 = readPairing(pairingUrl("https://sagebrush.example", H.pairing().query)).pairing;
+  let r5; try { r5 = await pairFromLink(p5, { ...opts, device: dev, storage: m }); } catch (e) { r5 = { threw: e.message }; }
+  ok(r5?.ok === true && devices() === before, "…and a fresh link pairs it again once there's room (never refused as removed)", r5);
 }
 {
   // (C5 for Forget: past a relay that never answers, the host still drops this browser)
