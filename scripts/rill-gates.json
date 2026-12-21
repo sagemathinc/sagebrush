@@ -1054,6 +1054,14 @@
    "decision": "internal",
    "why": "writes its arguments' text to the session's stderr stream; R values only"
   },
+  "builtin:try": {
+   "decision": "internal",
+   "why": "evaluates an expression in the caller's frame under tryCatch() and turns an R error into a try-error value; R values only"
+  },
+  "builtin:identical": {
+   "decision": "internal",
+   "why": "compares two R values (types, elements, attributes) and answers TRUE or FALSE; R values only"
+  },
   "builtin:stopifnot": {
    "decision": "internal",
    "why": "evaluates its arguments in the caller's frame and raises an R error when one is not all TRUE; R values only"
