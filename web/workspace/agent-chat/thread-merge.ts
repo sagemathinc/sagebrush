@@ -17,7 +17,7 @@
 import type { Artifact, Part, Thread, Turn, UserEntry } from "./events";
 
 type Entry = UserEntry | Turn;
-const entryKey = (e: Entry) => (e.kind === "turn" ? "t:" + e.turn_id : "u:" + e.id);
+export const entryKey = (e: Entry) => (e.kind === "turn" ? "t:" + e.turn_id : "u:" + e.id);
 
 /** `first` with what only `second` has put in: every item of both, once; `pick` chooses between the two copies of an
  *  item both have; `only`, which of second's may go in. Each goes just before the item that follows it in `second`
@@ -64,16 +64,21 @@ const partKey = (p: Part, i: number) => {
   const x = p as { kind: string; id?: string; call?: string };
   return x.kind + ":" + (x.id ?? x.call ?? "#" + i);
 };
-/** How far on a copy of a turn is: finished, then the number of its parts, then how much it holds. */
-function turnRank(t: Turn): [number, number, number] {
-  return [t.outcome ? 1 : 0, t.parts.length, JSON.stringify(t).length];
+/** How far on a copy of a turn is: finished, then its messages' revisions (a revision starts a message over, often
+ *  shorter: "OK" after "long answer" is further on), then the number of its parts, then how much it holds. */
+function turnRank(t: Turn): number[] {
+  const rev = new Map<string, number>();
+  for (const p of t.parts) if (p.kind === "message") rev.set(p.id, Math.max(rev.get(p.id) ?? 0, p.revision || 0));
+  let revs = 0;
+  for (const r of rev.values()) revs += r;
+  return [t.outcome ? 1 : 0, revs, t.parts.length, JSON.stringify(t).length];
 }
 function furtherTurn(m: Turn, t: Turn): Turn {
   if (m === t) return m;
   const a = turnRank(m), b = turnRank(t);
   // (as far on: theirs)
   let win = t, lose = m;
-  for (let i = 0; i < 3; i++) if (a[i] !== b[i]) { if (a[i] > b[i]) { win = m; lose = t; } break; }
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) { if (a[i] > b[i]) { win = m; lose = t; } break; }
   // (a steer drawn inside the turn in one copy only: kept there, where it went in)
   if (!lose.parts.some((p) => p.kind === "steer" && !win.parts.some((q) => q.kind === "steer" && q.id === p.id))) return win;
   const keyed = (ps: Part[]) => ps.map((p, i) => [p, partKey(p, i)] as const);

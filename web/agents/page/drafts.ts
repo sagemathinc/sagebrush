@@ -2,6 +2,7 @@
 import type { Thread } from "../../workspace/agent-chat/events";
 import { chatStore, current, state } from "./session";
 import { STORE, dictation, draftOf, editor, setDraftOf } from "./state";
+import { INDEX_KEY } from "../../workspace/agent-chat/thread-store";
 
 // The composer's draft, by chat, in this browser (as CoCalc keeps one, #1615): kept as it is typed, back when its chat is
 // shown again (after another chat, Files or a reload), gone once sent. One localStorage record; each chat's draft is
@@ -48,6 +49,12 @@ export function flushDrafts() {
     const v = JSON.parse(localStorage.getItem(STORE) ?? "null");
     if (v && Array.isArray(v.threads)) record = v;
     stored = new Set(record ? record.threads.map((t) => t?.id) : []);
+    // (the classic page: the next UI's chats are kept in its own store, not in the old key; its index lists them, so
+    //  their drafts stay for when the next UI is on again)
+    try {
+      const ix = JSON.parse(localStorage.getItem(INDEX_KEY) ?? "null");
+      if (ix && Array.isArray(ix.threads)) for (const t of ix.threads) if (t && typeof t.id === "string") stored.add(t.id);
+    } catch {}
   } catch {}
   // (a chat with a draft is stored too: a first visit's chat isn't until something happens in it, and its draft would
   //  come back to no chat. Added to the record as stored, not this tab's chats written over it, which would undo

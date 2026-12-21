@@ -461,6 +461,110 @@ const storedThread = async (env, id) => { const r = await stored(env, id); retur
   check(env.local.getItem(JOURNAL_PREFIX + "j") !== null, "a journal written again after it was read isn't removed unread");
 }
 
+// ---- found in the final review round: each a case that went wrong before (data lost, or a wrong result)
+const { localBackend } = await import("./thread-store.ts");
+const { apply } = await import("./events.ts");
+/** Each backend a page may use: IndexedDB's stand-in (shared records in memory) and the localStorage fallback. */
+const backends = () => { const ls = kv(); return [["memory", { backend: memoryBackend(), bus: bus(), local: kv() }], ["local", { backend: localBackend(ls), bus: bus(), local: ls }]]; };
+for (const [kind, env] of backends()) {
+  // (a message revised to a shorter text (revision 1 "OK" over revision 0 "long answer"), then a stale tab pins the
+  //  chat: the revision stays, and the next delta of it applies)
+  const msg = (text, revision) => ({ kind: "message", id: "m", revision, text, truncated: false });
+  const A = await tab(env);
+  A.state.threads.push(thread("V", [user("u", "q"), { ...turn("tv", []), parts: [msg("long answer", 0)] }], { applied_seq: 4 }));
+  A.store.save(A.state); await A.store.flush();
+  const S = await tab(env, { channel: null });
+  apply(A.x("V"), { seq: 5, turn_id: "tv", type: "message_revised", message: "m", revision: 1 });
+  apply(A.x("V"), { seq: 6, turn_id: "tv", type: "text_delta", message: "m", revision: 1, text: "OK" });
+  A.store.save(A.state); await A.store.flush();
+  S.x("V").pinned = true; S.store.save(S.state); await S.store.flush();
+  const v1 = await storedThread(env, "V"), p1 = v1.entries[1].parts[0];
+  check(v1.pinned === true && p1.revision === 1 && p1.text === "OK", `${kind}: a revised message, then a stale tab's pin: pinned, the revision kept`, { pinned: v1.pinned, p1 });
+  await sleep(60); await A.store.takeRemote();
+  apply(A.x("V"), { seq: 7, turn_id: "tv", type: "text_delta", message: "m", revision: 1, text: "!" });
+  A.store.save(A.state); await A.store.flush();
+  const p2 = (await storedThread(env, "V")).entries[1].parts[0];
+  check(A.x("V").pinned === true && p2.text === "OK!", `${kind}: …and the next delta applies to it`, p2);
+}
+for (const [kind, env] of backends()) {
+  // (the write of `first` under way, `last` added, the page left (pagehide), and only the earlier write finishes: the
+  //  journal, which has `last`, is kept for the next page, not marked done by the earlier write)
+  const A = await tab(env);
+  A.state.threads.push(thread("J", [user("f", "first")]));
+  const real = env.backend.update; let gate, calls = 0; const held = new Promise((r) => (gate = r));
+  env.backend.update = async (ids, fn) => { if (calls++ === 0) { await held; return real(ids, fn); } return new Promise(() => {}); };
+  A.store.save(A.state); const p = A.store.flush();
+  await sleep(5);
+  A.x("J").entries.push(user("l", "last")); A.store.save(A.state);
+  A.store.pagehide();
+  gate(); await p; await sleep(10);
+  env.backend.update = real;
+  const B = await tab(env);
+  check(texts(B.x("J") ?? { entries: [] }).join() === "first,last", `${kind}: an earlier write finishing after the page left: the journal's later change is still loaded`, texts(B.x("J") ?? { entries: [] }));
+}
+for (const note of ["a message", "a part of the turn"]) {
+  // (a chat with a 6 MiB tool output, written; a note added; the page leaves before its write finishes: the journal
+  //  keeps what changed, not the whole chat, which wouldn't fit in localStorage)
+  const env = { backend: memoryBackend(), bus: bus(), local: kv() };
+  const A = await tab(env);
+  const big = "x".repeat(6 * 1024 * 1024);
+  A.state.threads.push(thread("L", [user("u", "run it"), turn("tl", ["ran"], { tools: { c1: { call: "c1", tool: "bash", name: "bash", status: "ok", output: big } } })]));
+  A.x("L").entries[1].parts.push({ kind: "tool", call: "c1" });
+  A.store.save(A.state); await A.store.flush();
+  if (note === "a message") A.x("L").entries.push(user("n", "note"));
+  else A.x("L").entries[1].parts.push({ kind: "message", id: "n", revision: 0, text: "note", truncated: false });
+  A.store.save(A.state);
+  const real = env.backend.update;
+  env.backend.update = () => new Promise(() => {});
+  kv.full = 5 * 1024 * 1024;
+  const risk = A.store.leaveAtRisk();
+  A.store.pagehide();
+  await sleep(10);
+  kv.full = 0;
+  env.backend.update = real;
+  const B = await tab(env), L = B.x("L"), tl = L?.entries.find((e) => e.kind === "turn");
+  const got = { risk, texts: L && texts(L), parts: tl?.parts.map((x) => x.kind + ":" + (x.text ?? x.call)), out: tl?.tools.c1?.output.length };
+  check(!risk && tl?.tools.c1?.output === big && (note === "a message" ? texts(L).join() === "run it,note" : tl.parts.at(-1)?.text === "note" && tl.parts.length === 3), `a 6 MiB chat, ${note} added, the page gone before its write: both loaded after (the journal holds the change only)`, got);
+}
+for (const [kind, env] of backends()) {
+  // (another tab makes chat D; this tab's read of it is delayed until after D is deleted there; the deletion's notice
+  //  comes; then this tab pins its stale copy: the tombstone stays, D isn't brought back)
+  const A = await tab(env), B = await tab(env);
+  B.state.threads.push(thread("D", [user("d", "made in B")])); B.store.save(B.state); await B.store.flush();
+  const real = env.backend.get; let gate; const held = new Promise((r) => (gate = r));
+  env.backend.get = async (ids) => { const r = await real(ids); await held; return r; };
+  await sleep(60);
+  B.state.threads.splice(B.state.threads.findIndex((t) => t.id === "D"), 1); B.store.save(B.state); await B.store.flush();
+  await sleep(5);
+  env.backend.get = real; gate();
+  await sleep(60); await A.store.takeRemote();
+  const d = A.x("D");
+  if (d) { d.pinned = true; A.store.save(A.state); }
+  await A.store.flush();
+  const rec = await stored(env, "D");
+  check(rec?.deleted !== undefined && !A.x("D"), `${kind}: a delayed read of a chat deleted since, its deletion heard, a pin of the stale copy: the tombstone stays`, { rec, here: A.state.threads.map((t) => t.id) });
+}
+for (const live of [true, false]) {
+  // (classic tab A loaded artifact `report` as print(1); a later turn (another classic tab's) updates it to print(2),
+  //  which the next UI imports; then stale A renames the chat (its save has print(1)): print(2) and its turn are kept,
+  //  the rename comes in)
+  const env = { backend: memoryBackend(), bus: bus(), local: kv() };
+  const art = (body, turn_id) => ({ id: "report", kind: "code", title: "report", body, turn_id });
+  const P1 = thread("p", [user("1", "hi"), turn("t1", ["a"], { outcome: "completed" })], { title: "P", artifacts: [art("print(1)", "t1")] });
+  const P2 = { ...clone(P1), entries: [...clone(P1.entries), user("2", "again"), turn("t2", ["b"], { outcome: "completed" })], artifacts: [art("print(2)", "t2")] };
+  const rawA = JSON.stringify({ threads: [{ ...clone(P1), title: "Renamed in A" }], current: "p" });
+  env.local.setItem(LEGACY_KEY, JSON.stringify({ threads: [P1], current: "p" }));
+  const N1 = await tab(env, { keepLegacy: true }); await N1.store.flush();
+  const raw2 = JSON.stringify({ threads: [P2], current: "p" });
+  env.local.setItem(LEGACY_KEY, raw2);
+  let N = N1;
+  if (live) { await N1.store.takeLegacy(raw2); await N1.store.flush(); } else { N = await tab(env, { keepLegacy: true }); await N.store.flush(); }
+  env.local.setItem(LEGACY_KEY, rawA);
+  if (live) { await N.store.takeLegacy(rawA); await N.store.flush(); } else { N = await tab(env, { keepLegacy: true }); await N.store.flush(); }
+  const s = await storedThread(env, "p"), a = N.x("p").artifacts[0];
+  check(a?.body === "print(2)" && a?.turn_id === "t2" && s.artifacts[0]?.body === "print(2)" && s.artifacts[0]?.turn_id === "t2" && s.title === "Renamed in A" && texts(s).join() === "hi,again", `keepLegacy (${live ? "heard live" : "at the next load"}): a stale classic save doesn't take an artifact back to an earlier turn's content`, { here: a, stored: s.artifacts, title: s.title });
+}
+
 const failed = results.filter(([ok]) => !ok).length;
 console.log(`${results.length - failed}/${results.length} passed`);
 process.exit(failed ? 1 : 0);

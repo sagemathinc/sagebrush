@@ -147,6 +147,39 @@ try {
     ok(`SM-${ui}-macros`, ui === "next" ? m.katex >= 2 && m.errs === 0 : m.errs > 0, ui === "next" ? "a macro defined in the chat, and \\QQ, render without errors" : "classic: as before, the macros are unknown to the chat's math", m);
     ok(`SM-${ui}-no-errors`, exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
   }
+  // (S3: a draft in the next UI's chat; the classic page then, a chat of its own and a draft in it; the next UI again:
+  //  both drafts kept, the next UI's in its composer. The classic page never knew the next UI's chat (it's in the next
+  //  UI's store, not the old key) and took its draft for one of a deleted chat)
+  {
+    const go = async (q) => {
+      await send("Page.navigate", { url: `${origin}/agents/?speed=20${q}` });
+      await sleep(500);
+      await until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb') && document.getElementById('sep-side').hasAttribute('aria-valuenow')`);
+      await sleep(300);
+    };
+    const type = async (text) => {
+      if (!(await ev(`!!document.querySelector('#editor textarea')`))) {
+        const [x, y] = await ev(`(() => { const r = document.querySelector('#editor .mb-block').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+        for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
+      }
+      await until(`!!document.querySelector('#editor textarea')`);
+      await ev(`document.querySelector('#editor textarea').focus()`);
+      await send("Input.insertText", { text });
+      await sleep(1200); // (the draft's write, 300 ms after the last key; the chat's, a moment after)
+    };
+    const drafts = () => ev(`Object.values(JSON.parse(localStorage.getItem('sagebrush-agents-drafts-v1') ?? '{}')).sort()`);
+    await fresh(1600, { query: "&ui=next" });
+    await type("next draft");
+    await go("&ui=classic");
+    await ev(`(document.getElementById('new').click(), true)`);
+    await sleep(400);
+    await type("classic draft");
+    const mid = await drafts();
+    await go("&ui=next");
+    const end = await drafts();
+    const shown = await ev(`(document.querySelector('#editor textarea')?.value ?? document.querySelector('#editor').innerText).trim()`);
+    ok("SM-drafts-across-uis", JSON.stringify(end) === JSON.stringify(["classic draft", "next draft"]) && shown === "next draft", "a next UI draft, then a classic chat and draft, then the next UI: both drafts kept, the first in its composer", { mid, end, shown });
+  }
   // (S3, the next UI: a second tab of the page opened while the first runs a turn: the turn runs on to its end in the
   //  first, its words all there; the second tab never ends it as interrupted)
   {

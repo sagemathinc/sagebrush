@@ -25,8 +25,8 @@
 // A small index (the chats' ids, titles and pins, in order, and the chat shown last) is kept in localStorage, for the
 // order at load and for the notebook page's list of chats. Where IndexedDB won't open, the same records go into
 // localStorage, one key per chat (and the next page that opens IndexedDB moves them there).
-import { mergeSeq, mergeThread } from "./thread-merge";
-import type { Thread } from "./events";
+import { entryKey, mergeSeq, mergeThread } from "./thread-merge";
+import type { Thread, Turn, UserEntry } from "./events";
 import type { Saved } from "./session";
 
 /** One chat's record: `json` its thread, or `deleted` the time it was deleted (a tombstone). */
@@ -252,10 +252,69 @@ export function broadcastChannel(name = CHANNEL_NAME): Channel | null {
 }
 
 /** A tab's journal: what it hadn't written when it went away (`seq`: its write that would have; `rev`: each chat's record
- *  as that tab last read or wrote it). */
-type Journal = { at: number; tab: string; seq: number; items: { born: number; rev: number; base?: Partial<Thread>; thread: Thread }[]; deleted: { id: string; at: number }[] };
+ *  as that tab last read or wrote it). An item's `thread` is the whole chat, or (`delta`) only what changed in it (Delta). */
+type Journal = { at: number; tab: string; seq: number; items: { born: number; rev: number; base?: Partial<Thread>; delta?: true; thread: Thread | Delta }[]; deleted: { id: string; at: number }[] };
 /** A chat's own fields, without its entries and tabs (a journal's base for them: the merge's three ways, small). */
 const fieldsOf = (t: Thread): Partial<Thread> => { const { entries: _e, artifacts: _a, ...rest } = t; return rest; };
+
+type Entry = UserEntry | Turn;
+/** The old key's copy's artifacts (`t`, a classic page's save) against this page's copy (`had`): every artifact of
+ *  both; of one both have, the old key's, unless this page's is from a later turn (a stale classic tab saves an
+ *  artifact as an earlier turn left it: `report` as print(1), after a later turn made it print(2)). */
+function legacyArtifacts(t: Thread, had: Thread): Thread["artifacts"] {
+  const pos = new Map<string, number>();
+  had.entries.forEach((e, i) => { if (e.kind === "turn") pos.set(e.turn_id, i); });
+  t.entries.forEach((e, i) => { if (e.kind === "turn" && !pos.has(e.turn_id)) pos.set(e.turn_id, had.entries.length + i); });
+  const at = (id: string) => (id ? pos.get(id) ?? -1 : -1);
+  return mergeSeq(t.artifacts ?? [], had.artifacts ?? [], (a) => a.id, (old, here) => (at(here.turn_id) > at(old.turn_id) ? here : old));
+}
+/** A chat as changed since the record this tab last read or wrote (its journal's copy): its own fields; the keys of all
+ *  its entries, in order; only the entries that changed or are new (of a turn, only the tool calls that changed, with
+ *  `toolsDelta`); its tabs only if they changed. The rest is the record's, put back at load (fromDelta): a chat with a
+ *  large tool output, a note added just before the page left, fits in localStorage (its whole copy wouldn't). */
+type Delta = Omit<Thread, "entries" | "artifacts"> & { entries: (Entry & { toolsDelta?: true })[]; order: string[]; artifacts?: Thread["artifacts"] };
+const same = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.stringify(b);
+function deltaOf(t: Thread, base: Thread): Delta {
+  const by = new Map(base.entries.map((e) => [entryKey(e), e]));
+  const entries: Delta["entries"] = [];
+  for (const e of t.entries) {
+    const b = by.get(entryKey(e));
+    if (!b) { entries.push(e); continue; }
+    if (same(e, b)) continue;
+    if (e.kind === "turn" && b.kind === "turn") {
+      // (own keys only, an id like "__proto__" an ordinary one: fromEntries)
+      const bt = (b.tools ?? {}) as Record<string, unknown>;
+      const tools = Object.fromEntries(Object.entries(e.tools ?? {}).filter(([k, v]) => !(Object.hasOwn(bt, k) && same(v, bt[k]))));
+      entries.push({ ...e, tools: tools as Turn["tools"], toolsDelta: true });
+    } else entries.push(e);
+  }
+  const { entries: _e, artifacts, ...rest } = t;
+  return { ...rest, entries, order: t.entries.map(entryKey), ...(same(artifacts, base.artifacts) ? {} : { artifacts }) };
+}
+/** A journal's Delta made a whole chat again, from `had` (the record as stored now, which has every entry the delta
+ *  left out, as far on or further). Anything else as it is. */
+function fromDelta(d: unknown, had: Thread | undefined): unknown {
+  const x = d as Delta | null;
+  if (!x || typeof x !== "object" || !Array.isArray(x.entries) || !Array.isArray(x.order)) return d;
+  const { order, ...rest } = x;
+  const hadBy = new Map((had?.entries ?? []).map((e) => [entryKey(e), e]));
+  const mine = new Map<string, Entry>();
+  for (const e0 of x.entries) {
+    if (!e0 || typeof e0 !== "object") continue;
+    let e: Entry = e0;
+    if (e0.kind === "turn" && e0.toolsDelta) {
+      const { toolsDelta: _t, ...t } = e0;
+      const h = hadBy.get("t:" + t.turn_id);
+      const tools = [...Object.entries(h?.kind === "turn" && h.tools && typeof h.tools === "object" ? h.tools : {}), ...Object.entries(t.tools && typeof t.tools === "object" ? t.tools : {})];
+      e = { ...t, tools: Object.fromEntries(tools) as Turn["tools"] };
+    }
+    mine.set(entryKey(e), e);
+  }
+  const entries: Entry[] = [], keys = new Set<string>();
+  for (const k of order) { if (typeof k !== "string" || keys.has(k)) continue; const e = mine.get(k) ?? hadBy.get(k); if (e) { entries.push(e); keys.add(k); } }
+  for (const [k, e] of mine) if (!keys.has(k)) entries.push(e);
+  return { ...rest, entries, artifacts: Array.isArray(x.artifacts) ? x.artifacts : had?.artifacts ?? [] };
+}
 
 // ---- the store
 
@@ -358,8 +417,9 @@ export class ChatStore {
       // (the old key's copy: against the copy of it last merged, so the classic page's changes since win, and what it
       //  never changed doesn't undo this page's)
       const base = seen ?? (rev !== undefined && revs.get(t.id) === rev ? had : fields ? ({ ...fields, entries: [], artifacts: [] } as unknown as Thread) : undefined);
-      // (the old key's copy never takes an artifact away: a stale classic tab's save lacks the ones made since)
-      const mine = seen && had ? { ...t, artifacts: mergeSeq(t.artifacts ?? [], had.artifacts ?? [], (a) => a.id) } : t;
+      // (the old key's copy never takes an artifact away, nor back to an earlier turn's content: a stale classic tab's
+      //  save lacks the ones made since, and has older copies of the ones updated since)
+      const mine = seen && had ? { ...t, artifacts: legacyArtifacts(t, had) } : t;
       try { threads.set(t.id, had ? mergeThread(base, mine, had) : t); } catch { return; }
       if (!this.born.has(t.id)) this.born.set(t.id, Math.max(born, d === undefined ? 0 : d + 1));
     };
@@ -392,7 +452,8 @@ export class ChatStore {
           // (a tombstone not written yet: written with the next write)
           this.present.add(d.id);
         }
-        for (const it of j.items) take(it?.thread, typeof it?.born === "number" ? it.born : 0, typeof it?.rev === "number" ? it.rev : -1, it?.base && typeof it.base === "object" ? it.base : undefined);
+        // (an item of only what changed: made whole from the stored copy first)
+        for (const it of j.items) take(it?.delta ? fromDelta(it.thread, threads.get((it.thread as { id?: unknown } | null)?.id as string)) : it?.thread, typeof it?.born === "number" ? it.born : 0, typeof it?.rev === "number" ? it.rev : -1, it?.base && typeof it.base === "object" ? it.base : undefined);
       }
       // (records kept in localStorage while IndexedDB wouldn't open)
       if (this.env.backend.kind !== "local") for (const k of localKeys(local, LOCAL_PREFIX)) {
@@ -492,6 +553,9 @@ export class ChatStore {
     const s = this.state;
     if (!s) return;
     const { snaps, gone, ids } = this.pending(s);
+    // (this tab's journal as it is now, which this write covers (what it holds is in `snaps`): a journal written after
+    //  this point (the page left while this write was under way) holds changes this write lacks, and stays)
+    const jseq = this.journaled ? this.seq : 0;
     this.writeIndex(s);
     const extras = this.extras.legacy !== null || this.extras.keys.length > 0;
     if (!snaps.size && !gone.length && !extras) return;
@@ -527,7 +591,7 @@ export class ChatStore {
       // (the old key's backup, once; and this tab's journal marked done, if it left one)
       // (kept for the classic page: the copy of the old key merged now, so the next merge tells its later changes apart)
       const seenMeta = backup && legacy !== null && this.env.keepLegacy && legacy !== this.legacySeen ? [{ key: "classic-seen", value: legacy }] : [];
-      return { put, meta: [...(backup && legacy !== null && !this.env.keepLegacy ? [{ key: `legacy-${now}`, value: legacy }] : []), ...seenMeta, ...(backup && this.journaled ? [{ key: "tab:" + this.tab, value: this.seq }] : [])] };
+      return { put, meta: [...(backup && legacy !== null && !this.env.keepLegacy ? [{ key: `legacy-${now}`, value: legacy }] : []), ...seenMeta, ...(backup && jseq ? [{ key: "tab:" + this.tab, value: jseq }] : [])] };
     });
     let pendingOut = new Map<string, { rec?: Rec; drop?: number }>();
     let failed: unknown = null;
@@ -557,7 +621,7 @@ export class ChatStore {
       try { if (!this.env.keepLegacy && this.extras.legacy !== null && this.env.local.getItem(LEGACY_KEY) === this.extras.legacy) this.env.local.removeItem(LEGACY_KEY); } catch {}
       // (each only if it's still what was read: one written again since (a tab leaving once more) is merged next time)
       for (const k of this.extras.keys) { try { const was = this.extras.raws.get(k); if (was === undefined || this.env.local.getItem(k) === was) this.env.local.removeItem(k); } catch {} }
-      if (this.journaled) { try { this.env.local.removeItem(JOURNAL_PREFIX + this.tab); } catch {} this.journaled = false; }
+      if (jseq && this.journaled && this.seq === jseq) { try { this.env.local.removeItem(JOURNAL_PREFIX + this.tab); } catch {} this.journaled = false; }
     }
     if (failed === null) this.extras = { legacy: null, keys: [], raws: new Map() };
     const changed: string[] = [], removed: string[] = [];
@@ -587,14 +651,15 @@ export class ChatStore {
   }
 
   /** Another tab's copy (`theirs`), merged into this tab's memory against `base` (this tab's copy as last synced).
-   *  `older`: where the two differ and can't be ranked, this tab's (the old key's copy, from a page before this one). */
-  private absorb(id: string, base: string | undefined, theirs: Thread, older = false): boolean {
+   *  `older`: where the two differ and can't be ranked, this tab's (the old key's copy, from a page before this one).
+   *  `born`: for a chat new here, when its copy began (its record's time), else now. */
+  private absorb(id: string, base: string | undefined, theirs: Thread, older = false, born?: number): boolean {
     const s = this.state!;
     const t = s.threads.find((x) => x.id === id);
     if (!t) {
       s.threads.push(theirs);
       this.present.add(id);
-      if (!this.born.has(id)) this.born.set(id, this.now());
+      if (!this.born.has(id)) this.born.set(id, born ?? this.now());
       return true;
     }
     const merged = older ? mergeThread(undefined, theirs, t) : mergeThread(base ? (JSON.parse(base) as Thread) : undefined, t, theirs);
@@ -667,9 +732,14 @@ export class ChatStore {
       }
       // (deleted here, its tombstone not written yet: not taken back)
       if (!here && this.present.has(id)) continue;
+      // (a read older than a deletion heard already (a read delayed past it): not taken)
+      const d = this.dead.get(id);
+      if (d !== undefined && c.at <= d) continue;
       const theirs = parse(c.json);
       if (!valid(theirs)) continue;
-      this.absorb(id, b?.json, theirs);
+      // (a chat new here: its copy as old as its record, so a deletion made after that record (its notice still to
+      //  come) removes it, and a change here never writes it back over the tombstone)
+      this.absorb(id, b?.json, theirs, false, c.at);
       this.base.set(id, { rev: c.rev, json: c.json! });
       changed.push(id);
       // (this tab had something the stored copy lacks: written back with the next write)
@@ -699,7 +769,7 @@ export class ChatStore {
         //  can't be ranked)
         // (and never takes an artifact away, as at load)
         const hereT = here ? s.threads.find((x) => x.id === t.id)! : null;
-        const t2 = hereT ? { ...t, artifacts: mergeSeq(t.artifacts ?? [], hereT.artifacts ?? [], (a) => a.id) } : t;
+        const t2 = hereT ? { ...t, artifacts: legacyArtifacts(t, hereT) } : t;
         try { if (base && here) this.absorb(t.id, JSON.stringify(base), t2); else this.absorb(t.id, undefined, t2, true); } catch { continue; }
         changed.push(t.id);
       }
@@ -721,9 +791,12 @@ export class ChatStore {
     const { snaps, gone } = this.pending(s);
     if (!snaps.size && !gone.length) return true;
     if (!local) return false;
+    // (the index too, at once: a chat new here is listed (the classic page keeps its draft by it) before its write)
+    this.writeIndex(s);
     const now = this.now();
     this.seq++;
-    const j: Journal = { at: now, tab: this.tab, seq: this.seq, items: s.threads.filter((t) => snaps.has(t.id)).map((t) => { const b = this.base.get(t.id); return { born: this.born.get(t.id) ?? now, rev: b?.rev ?? 0, ...(b ? { base: fieldsOf(JSON.parse(b.json) as Thread) } : {}), thread: t }; }), deleted: gone.map((id) => ({ id, at: now })) };
+    // (a chat this tab read or wrote: only what changed since (Delta), the rest being in its record; a new one, whole)
+    const j: Journal = { at: now, tab: this.tab, seq: this.seq, items: s.threads.filter((t) => snaps.has(t.id)).map((t) => { const b = this.base.get(t.id), bt = b ? (JSON.parse(b.json) as Thread) : null; return { born: this.born.get(t.id) ?? now, rev: b?.rev ?? 0, ...(bt ? { base: fieldsOf(bt), delta: true as const, thread: deltaOf(t, bt) } : { thread: t }) }; }), deleted: gone.map((id) => ({ id, at: now })) };
     try { local.setItem(JOURNAL_PREFIX + this.tab, JSON.stringify(j)); this.journaled = true; return true; } catch { return false; }
   }
 
