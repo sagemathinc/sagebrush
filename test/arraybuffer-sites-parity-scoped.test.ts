@@ -30,7 +30,7 @@ test("the scoped parity check: tsc 7 agrees with every kind in the changed censu
   t.diagnostic(`scoped parity files: ${JSON.stringify(files)}`);
   if (tooSlow.length) t.diagnostic(`left to the long tier's full check (too slow for tsc 7's walk): ${JSON.stringify(tooSlow)}`);
   if (!files.length) return;
-  const r = await withBudget(P.checkParity(ROOT, { files }), BUDGET_MS, () => P.stopParity());
+  const r: any = await withBudget<any>(P.checkParity(ROOT, { files }), BUDGET_MS, () => P.stopParity());
   // (in scope: the changed files the census program has; the others are reported, never checked by a guess)
   const tracked = new Set<string>(r.censusFiles);
   const inScope = files.filter((f: string) => tracked.has(f));
