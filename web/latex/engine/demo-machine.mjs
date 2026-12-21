@@ -514,6 +514,7 @@ export class Machine extends CoreMachine {
       // (read as readArgString reads it, untrimmed: the name's spaces matter to the file looked for)
       const opt = this.readOptRaw(); const raw = this.toks2str(this.nextLong() ? this.readArgRaw() : this.shortArg()), cls = raw.trim();
       this.mark({ k: "cls", cls, opt: opt ? this.toks2str(opt) : "" }); this.setS("sb:cls", cls, true);
+      if (cls === "book") for (const nm of ["frontmatter", "mainmatter", "backmatter"]) this.defineMacro(nm, meaning("macro", { pre: [], delims: [], body: [this.csTok("sb@" + nm)], long: false, prot: false }), true);
       { const u = urlOwners(URL_CLASSES, cls); if (u) this.defineUrl(u); }
       // (a class not TeX Live's: asked of the host by its file name, as \input asks; marked for latex check only when the
       //  host found no such file (absent), never when it couldn't look (outside the folder, too many files, not read yet).
@@ -554,11 +555,20 @@ export class Machine extends CoreMachine {
     // \penalty<number>: a line-breaking hint, nothing to see in the preview (BibTeX's plainnat writes "156:\penalty0 2399");
     // the number read as TeX reads it, and dropped
     P.prim("penalty", function () { this.scanInt(); });
+    // \sb@geometry, the package's \geometry{...} (defined when it is loaded): in the preamble, its options, as
+    //  \usepackage[...]{geometry}'s (geometry's own is the preamble's only)
+    P.prim("sb@geometry", function () { const a = this.toks2str(this.readArgRaw()); if (!this.getS("sb:indoc")) this.mark({ k: "geom", opt: a }); });
     // \usepackage and \RequirePackage: natbib's options marked (how its citations look: numbers, sort, compress), then
     //  the core's
     const usePkg = (core) => function (t) {
       const opt = this.readOptRaw(); const names = this.readArgString();
       if (names.split(",").some((x) => x.trim() === "natbib")) this.mark({ k: "natbib", opt: opt ? this.toks2str(opt) : "" });
+      // (geometry's options, its page: page.mjs)
+      // (and \geometry defined, as the package defines it: a document's own \geometry, without the package, stays its own)
+      if (names.split(",").some((x) => x.trim() === "geometry")) {
+        this.mark({ k: "geom", opt: opt ? this.toks2str(opt) : "" });
+        this.defineMacro("geometry", meaning("macro", { pre: [], delims: [], body: [this.csTok("sb@geometry")], long: false, prot: false }), true);
+      }
       // (the names, for check: render.mjs says each package the preview neither draws nor ignores, packages.mjs. Only a
       //  name as written (\usepackage{\loadme} is a macro's, not said). A package beside the .tex (a conference's style
       //  file) is the document's own: asked of the host as an \input's file is, and said only once the host has looked
@@ -666,13 +676,20 @@ export class Machine extends CoreMachine {
       P.prim(nm, function () {
         const s = this.skipSpacesRaw(); const star = s === mkChar(CAT.OTHER, 42); if (!star && s !== null) this.back(s);
         const o = this.readOptRaw(), arg = this.readArgShortRaw();
-        if (ctr && !star && this.counterReg(ctr) >= 0) this.stepCounterRef(ctr);
+        // (book's \frontmatter and \backmatter: a chapter there unnumbered, its counter not stepped (\thechapter and
+        //  \ref follow), still in the contents)
+        const nonum = nm === "chapter" && !star && (this.getS("sb:matter") ?? "main") !== "main";
+        if (ctr && !star && !nonum && this.counterReg(ctr) >= 0) this.stepCounterRef(ctr);
         // (the short form, \section[short]{..}, as written: beamer's headlines show it)
-        this.mark({ k: "sec", cmd: nm, star, short: o ? this.toks2str(o) : null });
+        this.mark({ k: "sec", cmd: nm, star, short: o ? this.toks2str(o) : null, ...(nonum ? { nonum } : {}) });
         this.pushList(arg.concat([this.csTok("sb@eot")]));
       });
     }
     P.prim("sb@eot", function () { this.mark({ k: "eot" }); });
+    // (book's matter switches, \sb@frontmatter...: \frontmatter and the others defined as them by the book class only
+    //  (documentclass), so a document's own \frontmatter elsewhere is its own; amsbook, memoir and scrbook number their
+    //  matter their own ways: as before)
+    for (const [nm, v] of [["frontmatter", "front"], ["mainmatter", "main"], ["backmatter", "back"]]) P.prim("sb@" + nm, function () { this.setS("sb:matter", v, true); });
     // \@startsection{name}{level}{indent}{beforeskip}{afterskip}{style}, as a class or a preamble defines a heading with
     // it (\renewcommand{\paragraph}{\@startsection{paragraph}{4}\z@{..}{-.5em}{\bfseries}}): a heading at its level, a
     // standard name's the renderer's own (its numbering), another's numbered by its own counter (\newcounter{hsec}), its
