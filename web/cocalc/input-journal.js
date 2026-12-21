@@ -17,19 +17,18 @@ const offset = (ta) => ta.selectionDirection === "backward" ? ta.selectionStart 
 // A run's error lines: the locations its error names in the cell, never text that only looks like one (#16225).
 // - A raised error's own output (a <pre> marked sbKind "error", web/notebook/notebook.js appendText): its message
 //   (sbError.evalue) taken out, then traceback frames and IPython cell headers (indented as IPython prints them).
-// - In a MATLAB or Magma notebook, also that runtime's own error shapes, raised or on stderr; prose on stderr never
-//   counts, nor a MATLAB shape in another language's cell (#18305):
-//   - MATLAB's stack (lib/_matlab.py report_cell: each "Error in f (line N)" after an empty line), only for a function
-//     the cell defines: a path function's line is another file's, and a message's own text names no function of the
-//     cell (#18306);
-//   - a MATLAB syntax error (src/matlab.ts matlabSyntaxMessage: "line N", the message, an empty line, the line and its
-//     caret, #18256);
+// - A MATLAB or Magma run's own error shapes, raised or on stderr, only in a run of that language: prose on stderr in
+//   another language's cell never counts (#18305). The run's language and source are the ones it was sent with, so an
+//   edit or a language switch while it runs changes nothing.
+//   - MATLAB's stack (lib/_matlab.py report_cell: each "Error in f (line N)" after an empty line);
+//   - a MATLAB syntax error (src/matlab.ts matlabSyntaxMessage: "line N", the message, an empty line, then the run's
+//     own line N exactly as sent and its caret, #18256): text in that shape that doesn't quote the run's line N is
+//     not one;
 //   - a Magma syntax error (src/notebook-session.ts: the ">>" line, the caret line, then "User error: bad syntax: ...
 //     (line N)").
 const FRAMES = /^\s*File "[^"\n]+", line (\d+)\b|^\s*Cell In\[\d*\], line (\d+)\s*$/gm;
-const MATLAB = /\n\nError in ([^\n]*?) \(line (\d+)\)(?=\n|$)/g;
-const MATLAB_SYNTAX = /^line (\d+)\n[^\n]+\n\n[^\n]*\n *\^$/gm;
-const MATLAB_FUNCTION = /^[ \t]*function\b[ \t]*(?:(?:\[[^\]\n]*\]|[A-Za-z]\w*)[ \t]*=[ \t]*)?([A-Za-z]\w*)/gm;
+const MATLAB = /\n\nError in [^\n]*? \(line (\d+)\)(?=\n|$)/g;
+const MATLAB_SYNTAX = /^line (\d+)\n[^\n]+\n\n([^\n]*)\n *\^$/gm;
 const MAGMA = /^>> [^\n]*\n *\^\nUser error: bad syntax: [^\n]* \(line (\d+)\)$/gm;
 export function errorLines(el, { mode = null, source = "" } = {}) {
   let text = String(el.textContent ?? "");
@@ -43,9 +42,9 @@ export function errorLines(el, { mode = null, source = "" } = {}) {
     for (const m of text.matchAll(FRAMES)) found.push(m[1] ?? m[2]);
   }
   if (mode === "matlab") {
-    const own = new Set([...String(source).matchAll(MATLAB_FUNCTION)].map((m) => m[1]));
-    for (const m of text.matchAll(MATLAB)) if (own.has(m[1])) found.push(m[2]);
-    for (const m of text.matchAll(MATLAB_SYNTAX)) found.push(m[1]);
+    for (const m of text.matchAll(MATLAB)) found.push(m[1]);
+    const lines = String(source).split("\n");
+    for (const m of text.matchAll(MATLAB_SYNTAX)) if (lines[Number(m[1]) - 1] === m[2]) found.push(m[1]);
   } else if (mode === "magma") for (const m of text.matchAll(MAGMA)) found.push(m[1]);
   return found.map(Number).filter((n) => Number.isSafeInteger(n) && n > 0);
 }
@@ -181,13 +180,14 @@ export class InputJournal {
     this.add(null, "agent:" + name, id, this.recorder.history.changedChars(lf(from), lf(to)));
   }
 
-  // (`mode`: the notebook's language, which says which runtime's error shapes its output can hold)
-  run(cell, failed, mode = null) {
+  // (`sent`: the run as it was sent, {mode, source}: its language says which runtime's error shapes its output can
+  //  hold, whatever the page shows by the time it ends)
+  run(cell, failed, sent = {}) {
     if (this.closed) return;
     const lines = new Set();
     if (failed) for (const el of cell.out.querySelectorAll("pre.txt")) {
       if (el.sbKind !== "error" && !el.querySelector(".e")) continue;
-      for (const n of errorLines(el, { mode, source: cell.ta?.value ?? "" })) lines.add(n);
+      for (const n of errorLines(el, { mode: sent?.mode ?? null, source: sent?.source ?? "" })) lines.add(n);
     }
     this.add(null, "run", cell.id, [...lines]);
   }
