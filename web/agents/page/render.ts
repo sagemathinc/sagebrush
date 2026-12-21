@@ -18,6 +18,7 @@ import { renderSidebar } from "./sidebar";
 import { LINUX_PROTO, pageAgent, setOpenArtifact, workspace } from "./state";
 import { uiNext } from "./ui-flag";
 import { chatMacros, chatTex } from "../chat-macros";
+import { retryTurn, retryableOf } from "./chat-polish";
 
 // ---------------------------------------------------------------------------
 // Rendering
@@ -114,7 +115,7 @@ export function renderThread() {
     seen.add(eid);
     const steers = entry.kind === "turn" ? entry.parts.filter((p) => p.kind === "steer").map((p) => { const u = inline.get((p as { id: string }).id); return u ? `${u.receipt ?? ""}|${!!u.settled}` : ""; }) : [];
     // (the next UI: the Working line's live figures redraw the turn too)
-    const key = entry.kind === "user" ? `${entry.mode}|${entry.receipt ?? ""}|${!!entry.settled}` : JSON.stringify([entry.parts, entry.tools, entry.attention, entry.state, entry.error, !!entry.away, steers, ...(uiNext() ? [entry.live ?? null, entry.usage ?? null] : [])]);
+    const key = entry.kind === "user" ? `${entry.mode}|${entry.receipt ?? ""}|${!!entry.settled}` : JSON.stringify([entry.parts, entry.tools, entry.attention, entry.state, entry.error, !!entry.away, steers, ...(uiNext() ? [entry.live ?? null, entry.usage ?? null, !!entry.retried, entry.outcome === "error" || entry.outcome === "interrupted" ? JSON.stringify(retryableOf(thread, entry)) : ""] : [])]);
     let r = rendered.get(eid);
     if (!r || r.key !== key) {
       const node = entry.kind === "user" ? userNode(entry) : turnNode(thread, entry);
@@ -146,7 +147,7 @@ function turnNode(thread: Thread, turn: Turn): HTMLElement {
     answer: (att, approve, turnId, instance) => answer(thread, att, approve, turnId, instance),
     openArtifact: (id) => { setOpenArtifact(id); renderArtifacts(); },
     md,
-    ...(uiNext() ? { next: true } : {}),
+    ...(uiNext() ? { next: true, retryable: (t: Turn) => retryableOf(thread, t), retry: (t: Turn, other: boolean) => void retryTurn(thread, t, other) } : {}),
   });
   // (a steer shown inside the turn keeps its own Copy, as it had as a message of its own)
   for (const el of node.querySelectorAll<HTMLElement>(".inline-steer[data-steer]")) {

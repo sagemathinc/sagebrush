@@ -869,6 +869,37 @@ const turnOf = (t, id) => t.entries.find((e) => e.kind === "turn" && e.turn_id =
   check(h.demos.length === 1 && h.demos[0].prompt === "again", "…and answered in the page", h.demos.map((d) => d.prompt));
 }
 
+// Retry (the next UI, N6a): a failed or interrupted turn's message sent again as a new turn, to the chat's agent in this
+// page as it is now; never while a turn runs, never to the paired agent, never a second copy of the message
+{
+  let agentNow = "Model A · OpenRouter in browser";
+  const { h, host: hs } = host();
+  hs.inPage = (x) => x.id === "om";
+  hs.localAgent = (id) => (id === "om" ? agentNow : null);
+  h.kept = { threads: [{ id: "om", title: "OM", entries: [{ kind: "user", id: "m1", text: "factor 2^64+1", mode: "sent", time: 1 }, { kind: "turn", turn_id: "T1", state: "error", outcome: "error", parts: [], tools: {}, attention: {}, started: 1, finished: 2, agent: "Model A · OpenRouter in browser" }], artifacts: [], applied_seq: 2 }], current: "om" };
+  const s = new ChatSession(hs);
+  const t = s.state.threads[0];
+  agentNow = "Model B · OpenRouter in browser";
+  check(s.canRetry(t) && s.retry(t, t.entries[0]) === true, "retry: a failed turn's message is sent again");
+  await tick();
+  check(h.demos.length === 1 && h.demos[0].prompt === "factor 2^64+1" && t.entries.filter((e) => e.kind === "user").length === 1, "…to the page's agent, the same words, never a second copy of the message", { demos: h.demos.map((d) => d.prompt), entries: t.entries.length });
+  h.demos[0].emit({ type: "turn_started" });
+  const nt = t.entries.at(-1);
+  check(nt.kind === "turn" && nt.turn_id !== "T1" && nt.agent === "Model B · OpenRouter in browser", "…a new turn below, its agent the chat's as it is now (another model chosen)", nt);
+  check(!s.canRetry(t) && s.retry(t, t.entries[0]) === false && h.demos.length === 1, "…and not while that one runs");
+  h.demos[0].finish();
+  await tick();
+  check(s.canRetry(t), "…once it has ended, it could be again");
+  // (the paired agent's chat, connected: no Retry; it keeps its own log of the conversation)
+  const p = host();
+  p.h.kept = { threads: [{ id: "pc", title: "P", entries: [{ kind: "user", id: "m1", text: "hi", mode: "sent", time: 1 }, { kind: "turn", turn_id: "T1", state: "interrupted", outcome: "interrupted", parts: [], tools: {}, attention: {}, started: 1, agent: "Claude" }], artifacts: [], applied_seq: 2, agent: true }], current: "pc" };
+  p.h.pairing = { state: "granted", hello: { features: [] }, notifyWhy: () => "ok", notify() {} };
+  p.h.mayDemo = () => false;
+  const sp = new ChatSession(p.host);
+  const tp = sp.state.threads[0];
+  check(!sp.canRetry(tp) && sp.retry(tp, tp.entries[0]) === false && p.h.demos.length === 0, "retry: never the paired agent's chat");
+}
+
 const failed = results.filter(([ok]) => !ok).length;
 console.log(failed ? `test-session: ${failed} failed` : `ok: the agents chat's session, ${results.length} checks`);
 process.exit(failed ? 1 : 0);

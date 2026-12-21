@@ -298,6 +298,8 @@ export function openModels(d: OMDeps) {
         const earlier = earlierOf(t);
         if (earlier) text = `${earlier}\n\n${NEW_MESSAGE}${prompt}`;
       }
+      // (a clone's summary of the chat it came from (chat-clone.ts): with its first message, once)
+      if (m.preamble) { text = `${m.preamble}\n\n---\n\n${NEW_MESSAGE}\n${prompt}`; delete m.preamble; d.save(); }
       let spec: PiSpec;
       // (this browser's model: its step under the engine's lock, reloaded and tried again once if the GPU drops it; its
       //  history fitted to its context: tool results but the last two cut to a line, the rest shortened past the
@@ -321,17 +323,18 @@ export function openModels(d: OMDeps) {
       const streamed = new Set<string>();
       const stream = (turn: number, delta: string) => { const id = `p${runs}-${turn}`; if (!streamed.has(id)) { streamed.add(id); emit({ type: "message_revised", message: id, revision: 1 }); } emit({ type: "text_delta", message: id, revision: 1, text: delta }); };
       // (a question in the turn, Continue or Stop: an attention card the person answers; Stop (or the Stop button) ends it)
-      const ask = (id: string, title: string, summary: string) => new Promise<boolean>((resolve) => {
+      // (its buttons' words, and what the card says once answered: a question, not a permission)
+      const ask = (id: string, title: string, summary: string, words = { buttons: "two" as const, allow: "Continue", deny: "Stop", allowed: "Continued", denied: "Stopped" }) => new Promise<boolean>((resolve) => {
         if (ac.signal.aborted) return resolve(false);
-        emit({ type: "attention", id, kind: "question", state: "open", title, summary });
+        emit({ type: "attention", id, kind: "question", state: "open", title, summary, ...words });
         const onAbort = () => answerIt(false);
-        const answerIt = (go: boolean) => { if (!pending.has(id)) return; pending.delete(id); ac.signal.removeEventListener("abort", onAbort); emit({ type: "attention", id, kind: "question", state: go ? "approved" : "denied", title, summary }); resolve(go); };
+        const answerIt = (go: boolean) => { if (!pending.has(id)) return; pending.delete(id); ac.signal.removeEventListener("abort", onAbort); emit({ type: "attention", id, kind: "question", state: go ? "approved" : "denied", title, summary, ...words }); resolve(go); };
         pending.set(id, answerIt);
         ac.signal.addEventListener("abort", onAbort);
       });
       // (no step cap: the same call REPEAT_PAUSE times in a row pauses the turn (William, Dec 20): Continue or Stop)
       const askRepeat = async (tool: string, times: number) => {
-        const go = await ask(`repeat-${++asks}`, `The agent seems stuck repeating ${tool}`, `It made the same ${tool} call, with the same arguments, ${times} times in a row. Allow: continue. Deny: stop.`);
+        const go = await ask(`repeat-${++asks}`, `The agent seems stuck repeating ${tool}`, `It made the same ${tool} call, with the same arguments, ${times} times in a row.`);
         if (!go) { repeatStop = tool; ac.abort(); }
         return go;
       };
