@@ -1,6 +1,6 @@
 // The verbs of conversations (P2): what the person's clients do with the host's chats (chats/chats.ts). Every call is
 // from a paired device of the person's (the transport checks that before any verb runs); a peer host can't call these.
-//   chat.create {agent: "claude"|"codex", title?}          -> {conversation}   (its meta)
+//   chat.create {agent: "claude"|"codex"|"open", title?}   -> {conversation}   (its meta; "open": an open model, chat.set model: its id)
 //   chat.list {}                                           -> {chats: [meta + last, running, queued]}
 //   chat.send {conversation, id, text, steer?}             -> {state: started|delivered|queued|duplicate}
 //   chat.events {conversation, after, max?}                -> {events, last}   (in order, a page at most max events and
@@ -13,7 +13,7 @@
 // {chats} (when the list changes). A client that missed some (it was offline) asks chat.events after its last seq.
 import type { Chats } from "../chats/chats.ts";
 import { CHAT_ID_RE } from "../chats/log.ts";
-import { AGENT_KINDS, type AgentKind } from "../agents/programs.ts";
+import { CHAT_AGENTS, type ChatAgent } from "../agents/programs.ts";
 import { ERR } from "../protocol.ts";
 import { int, obj, str, VerbError, type VerbTable } from "../verbs.ts";
 import { MAX_MESSAGE } from "../chats/chats.ts";
@@ -22,9 +22,9 @@ import type { Models } from "../agents/models.ts";
 const MSG_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 /** a chat.events page's JSON, at most (well under the channel's 16 MiB, whatever the events hold) */
 export const EVENTS_BYTES = 4 * 1024 * 1024;
-const agentOf = (v: unknown): AgentKind => {
-  if (!AGENT_KINDS.includes(v as AgentKind)) throw new VerbError(ERR.BAD_PARAMS, `agent: one of ${AGENT_KINDS.join(", ")}`);
-  return v as AgentKind;
+const agentOf = (v: unknown): ChatAgent => {
+  if (!CHAT_AGENTS.includes(v as ChatAgent)) throw new VerbError(ERR.BAD_PARAMS, `agent: one of ${CHAT_AGENTS.join(", ")}`);
+  return v as ChatAgent;
 };
 const convOf = (o: Record<string, unknown>) => {
   const c = str(o, "conversation", { max: 16 });

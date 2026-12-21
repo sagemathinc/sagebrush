@@ -6,8 +6,10 @@
 export type Emit = (event: Record<string, unknown>) => void;
 
 /** A running turn. `done` resolves with its outcome: "completed", "interrupted" or "error". `limited`: the
- *  subscription said it's out (a rate limit), so the pool can move the conversation to another account. */
-export type Turn = { id: string; readonly ended: boolean; readonly limited: boolean; steer(text: string): boolean; interrupt(): void; done: Promise<string> };
+ *  subscription said it's out (a rate limit), so the pool can move the conversation to another account. `canSteer`:
+ *  whether steer() would be taken now (the host asks before it records a steer, so one the turn can't take is queued,
+ *  never left recorded as on its way). */
+export type Turn = { id: string; readonly ended: boolean; readonly limited: boolean; canSteer(): boolean; steer(text: string): boolean; interrupt(): void; done: Promise<string> };
 
 /** A subscription: its id, and its own config folder (CLAUDE_CONFIG_DIR, CODEX_HOME), or none for the program's
  *  default. */

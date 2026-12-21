@@ -44,6 +44,23 @@ one rule: the host's own folder (its keys, devices, admin token, conversations) 
 | `src/verbs/fs.ts` | `fs.home`, `fs.list`, `fs.stat`, `fs.read`, `fs.write`, `fs.mkdir`, `fs.rename`, `fs.copy`, `fs.trash`, `fs.trashList`, `fs.restore`, `fs.watch`, `fs.unwatch`, `fs.search`; `fs.changed` to the watching connection |
 | `src/tools/file-tools.ts` | the agents' `ls`, `read`, `write`, `edit`, `search`, `copy`, `move`, `trash`, by address (`<place>:~/…`, `<place>:/…`) |
 
+## P8a, open models
+
+A third agent beside Claude Code and Codex: any OpenAI-compatible model (OpenRouter's, or an endpoint of the person's),
+run on Pi's agent loop in the host's own process, with the person's key kept on the host and never given back to a
+client. Open models are strict by default (their file tools in the working folder only, no `run`); `run` is the
+person's per-model choice, and on a shared host it can read that key, as the docs and the model's settings say
+([docs/openmodels.md](docs/openmodels.md)).
+
+| file | what |
+|---|---|
+| `src/agents/openmodel/models.ts` | the host's open models and their keys (`open-models.json`, 0600); a client sees "…1234", never a key |
+| `src/agents/openmodel/pi.ts` | Pi's loop with our requests (data policy, web search, retries) and guards (step cap, empty reply, a call written as text, the same call again) |
+| `src/agents/openmodel/driver.ts` | the driver: one turn at a time per conversation, its session kept with the conversation, a switch's handover |
+| `src/agents/openmodel/tools.ts`, `notebook-text.ts` | its tools (`ls`, `read`, `write`, `edit`, `run`, and the host's tools); notebooks as Markdown; strict mode |
+| `src/agents/openmodel/prompt.ts`, `words.ts` | what the model is told (a lean form for small models), and providers' failures in the person's words |
+| `src/verbs/models.ts` | `models.list`, `models.add`, `models.set`, `models.remove` |
+
 ## P2b, the agent drivers, conversations, tools and the host itself
 
 The drivers (`src/agents/`) run each conversation on Claude Code or Codex ([docs/agents.md](docs/agents.md)); the
@@ -57,6 +74,7 @@ conversations themselves, and their verbs, are in `src/chats/` and `src/verbs/ch
 | `src/agents/turn.ts`, `tools.ts` | the turn events' shapes, and tool calls in words |
 | `src/chats/log.ts`, `chats.ts` | conversations: the numbered event log on disk, messages starting, steering or queueing turns ([docs/chats.md](docs/chats.md)) |
 | `src/verbs/chat.ts` | `chat.create`, `chat.list`, `chat.send`, `chat.events`, `chat.interrupt`, `chat.set`, `chat.remove`, and the `chat.event` / `chat.list` notifications |
+| `src/memory/store.ts`, `src/checks/checks.ts` | memory: notes as files, the person's word vs an agent's, what a turn is given; checks: the one allowlisted, cached way to check a PR, a run or a file ([docs/memory.md](docs/memory.md)) |
 | `src/tools/` | the agents' tools over MCP: the table, the loopback endpoint (a conversation's own token), the MCP server the agents start, how each program is told, `ask_person` ([docs/tools.md](docs/tools.md)) |
 | `src/agents/accounts.ts` | which subscription a turn runs on: the pool (`src/pool.ts`), sticky per conversation, a limited one left for another |
 | `src/main.ts` | `sagebrush host` assembled: transport, verbs, conversations, tools; the pairing link (in the fragment) in its own terminal |
@@ -73,10 +91,11 @@ encrypted:
 | `src/relay/relay.ts`, `main.ts` | the relay: hosts register by an Ed25519 challenge, clients ask for a host by id, pipes are spliced; gated (admission), metered, bounded (below) |
 | `src/relay/admission.ts` | the admission hook's self-hosted form: a token list (hashes only), re-read when it changes |
 | `src/relay/wire.ts` | a host's relay id, a relay's origin, the texts a host signs (bound to the relay's origin and a fresh nonce) |
+| `src/relay/address.ts` | a relay's base URL (its origin and the path it answers under: none for this relay, `/relay` for the hosted one on a site), and the routes joined onto it |
 | `src/link/keys.ts` | the host's keys (Ed25519 for the relay, X25519 for Noise), a versioned state file at 0600; the prototype's migrated |
 | `src/link/channel.mjs` | the channel on master's Noise core (`web/workspace/fleet/channel/noise-core.mjs`): IK, AES-GCM, text in pieces |
 | `src/link/conn.ts`, `relaylink.ts`, `loopback.ts` | a connection is its device key, by either way in: the relay's pipes, or loopback with the same Noise channel |
-| `src/link/pair-link.ts` | the pairing link for the host's own terminal or panel: the site's Agents page, the pairing in the URL's fragment (never its query) |
+| `src/link/pair-link.ts` | the pairing link for the host's own terminal or panel: the site's Agents page, the pairing in the URL's fragment (never its query), its relay the base URL the host dials |
 | `src/sessions.ts` | the person's devices: the one-time pairing code, adding with a fingerprint confirmation, removal, the idle limit |
 | `src/verbs/device.ts` | `hello`, `device.add`, `device.remove`, `device.list` |
 | `src/transport.ts` | the glue: JSON-RPC on each connection, hello first, every call checked against the device list |

@@ -113,7 +113,7 @@ when the key appears:
    created, valid_until, each executable's sha256 and size), uploaded as an artifact. It refuses unless the version is
    newer than the one published in the channel's folder (`HOST_RELEASE_BASE/<channel>`), and that version can be read:
    only a 404 counts as "nothing published yet";
-2. **sign** (the `host-release` environment, with required reviewers): checks out `release/sign.sh` alone, downloads the
+2. **sign** (the `host-release` environment, with required reviewers): checks out `release/sign.sh` and `src/release/key.ts` alone (the key the hosts trust, read as plain text), downloads the
    artifact, and signs with OpenSSL: `sign.sh` recomputes each executable's sha256 and size against the manifest
    first. The key is written from the environment's secret into a 0600 file for that one step, and removed by a trap.
    No Bun or npm code runs in this job.
