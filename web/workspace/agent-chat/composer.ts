@@ -99,3 +99,6 @@ function keysShown(v: string) {
 
 /** The chat's Stop, named after the agent (the notebook has a Stop of its own). */
 export const stopLabel = (agent: string) => `Stop ${agent}`;
+/** The Agents page's next UI (the prototype's): the button says just "Stop", and which agent it stops is in its
+ *  tooltip (William, Dec 19: a long model name made it huge). */
+export const stopTitle = (agent: string) => `Stop ${agent}`;

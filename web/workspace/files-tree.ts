@@ -38,6 +38,8 @@ export interface TreeHooks {
   /** the 3D view, where this page offers it: a folder's 3D view (`kind` "folder") and a notebook's View in 3D
    *  ("notebook"), by ⋯ and right-click */
   view3d?(a: TreeAddr, kind: "folder" | "notebook"): void;
+  /** whether the 3D view opens a place's files (none: every place's) */
+  view3dIn?(place: string): boolean;
   examples?(): void;
   /** New is near (its menu opened): what it opens with, loaded now */
   warm?(): void;
@@ -1199,7 +1201,7 @@ export function createFiles(hooks: TreeHooks) {
     // (a place the person can't change files in: what would change it, off)
     const ro = p?.pl.writable === false;
     // (the 3D view: a folder's (a place's top, any folder), and a notebook's, its cells laid out by what each reads)
-    const v3 = hooks.view3d && !r.off ? hooks.view3d : null;
+    const v3 = hooks.view3d && !r.off && (hooks.view3dIn?.(r.place) ?? true) ? hooks.view3d : null;
     const nb3d = v3 && isFile && /\.ipynb$/i.test(r.path), dir3d = v3 && (r.kind === "dir" || r.kind === "place") && !!r.path;
     hooks.warm?.();
     popMenu(x, y, [

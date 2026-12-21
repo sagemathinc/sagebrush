@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
+<!-- (the chats, read from IndexedDB while the rest loads: chats-early.js, the next UI's) -->
+<script src="/agents/chats-early.js" async></script>
 <title>Sagebrush agents (preview)</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 fill=%22%23AE472A%22/%3E%3Cpath fill=%22%23FADEB6%22 d=%22M4.4 30.8 L7.4 30.8 L10.6 30.6 L13.7 30.2 L16.7 29.6 L19.3 28.8 L21.6 27.7 L23.3 25.9 L23.9 23.4 L22.9 21.3 L21.2 20.1 L19.5 19.4 L17.7 18.9 L16.1 18.4 L14.9 18.0 L14.4 17.6 L14.2 17.1 L14.3 16.8 L14.5 16.4 L14.8 16.1 L15.4 15.6 L16.0 15.2 L16.7 14.8 L17.4 14.3 L18.0 13.7 L18.3 13.3 L18.4 12.8 L18.3 12.4 L18.1 12.0 L17.7 11.7 L17.2 11.6 L16.8 11.7 L16.4 11.9 L15.9 12.3 L15.4 12.6 L14.7 13.0 L13.9 13.5 L13.1 14.0 L12.3 14.8 L11.7 15.8 L11.4 17.3 L11.9 19.2 L13.3 20.5 L14.9 21.4 L16.6 22.0 L18.3 22.6 L19.5 23.2 L20.1 23.7 L20.1 23.8 L20.1 23.9 L19.5 24.3 L18.0 24.9 L15.8 25.4 L13.2 25.7 L10.3 25.8 L7.4 25.8 L4.6 25.6 L3.6 25.8 L2.7 26.3 L2.1 27.1 L1.9 28.1 L2.1 29.1 L2.6 30.0 L3.4 30.6 Z%22/%3E%3Cpath fill=%22%23BAC49E%22 d=%22M16.4 13.8C13.6 8.6 17.6 4.2 28.4 3C28.2 10.4 24 15 16.4 13.8Z%22/%3E%3C/svg%3E">
 <meta name="description" content="A preview of Sagebrush's agents chat: a full-page chat with artifacts, driven by a scripted agent.">
@@ -49,6 +51,10 @@
   #threads .trow .thread { flex: 1; min-width: 0; }
   #threads .trow .thread-more { visibility: hidden; border: 0; background: none; cursor: pointer; padding: 4px 8px; border-radius: 6px; color: var(--muted); font-size: 15px; }
   #threads .trow:hover .thread-more, #threads .trow .thread.on ~ .thread-more, #threads .trow .thread-more:focus-visible { visibility: visible; }
+  /* (the next UI, as the prototype: ⋯ on any chat with the focus in its row too; on a touch screen (no hover, and a
+     right-click is hard) on every chat) */
+  body.ui-next #threads .trow:focus-within .thread-more { visibility: visible; }
+  @media (hover: none), (pointer: coarse) { body.ui-next #threads .trow .thread-more { visibility: visible; } }
   #threads .trow .thread-more:hover { background: #e2ded2; color: var(--ink); }
   #threads .tpin { font-size: 11px; opacity: .6; }
   #threads .tgroup { font-size: 12px; color: var(--muted); padding: 8px 9px 2px; }
@@ -77,6 +83,13 @@
   /* (the side panel's toggle, as the files' corner button on the other pages (William, Nov 12: the same in every mode):
      the panel icon alone; in the chat list's header while it is shown, at the left of the top bar while it is hidden) */
   .sb-side-toggle { display: inline-grid; place-items: center; flex: none; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 8px; background: none; color: #5d645f; cursor: pointer; }
+  /* (a newer build of this page is ready (page/page-version.ts, the next UI): a small dot on every side-panel toggle, and
+     Reload beside the brand; light green, as the update dialog's, never red: it's news, not an error) */
+  body.page-stale .sb-side-toggle { position: relative; }
+  body.page-stale .sb-side-toggle::after { content: ""; position: absolute; top: 5px; right: 5px; width: 7px; height: 7px; border-radius: 50%; background: #4caf6a; box-shadow: 0 0 0 2px var(--side, #f3f1ec); pointer-events: none; }
+  #page-reload { margin-left: auto; font: inherit; font-size: 12px; font-weight: 500; padding: 2px 8px; border: 1px solid #b9dcc3; border-radius: 999px; background: #eaf6ee; color: #2f6b40; cursor: pointer; }
+  #page-reload:hover { background: #dcefe2; }
+  #page-reload[hidden] { display: none; }
   .top #menu.sb-side-toggle, nav.side #sidetoggle { border: 0; background: none; }
   .top #menu.sb-side-toggle:hover, nav.side #sidetoggle:hover, .sb-side-toggle:hover { background: rgba(0, 0, 0, .07); color: var(--fg, #1f2421); }
   .sb-side-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
@@ -415,6 +428,9 @@
   .pane-body .diff { padding: 8px 0; }
 
   #toast { position: fixed; bottom: 90px; left: 50%; transform: translateX(-50%); background: var(--ink); color: #fff; padding: 6px 14px; border-radius: 8px; font-size: 13px; z-index: 30; }
+  #toast.near { left: 12px; bottom: 14px; transform: none; max-width: min(420px, 90vw); } /* (beside the side panel's foot, off the document's middle) */
+  #toast .toast-x { background: none; border: 0; color: inherit; opacity: .7; cursor: pointer; margin-left: 8px; font-size: 12px; } #toast .toast-x:hover { opacity: 1; }
+  #toast .toast-act { margin-left: 12px; border: 0; background: none; color: #9cc3ff; font: inherit; font-weight: 650; cursor: pointer; padding: 0; }
 
   @media (max-width: 900px) {
     nav.side { position: fixed; z-index: 15; top: 0; bottom: 0; left: 0; transform: translateX(-100%); transition: transform .15s; }
@@ -553,8 +569,9 @@
   /* (the tab shown: its background and a line under it, never bolder text, so no tab changes width (A4)) */
   body.ui-next .tab.on { font-weight: inherit; }
   body.ui-next .tab-wrap.on { box-shadow: 0 0 0 1px var(--line), inset 0 -2px 0 #4a6b49; }
-  /* (the agent chooser's Open model card (page/linux.ts): Pi's mark in the text's colour, "on Pi" under its line) */
-  .lp-opt.om-open-opt .lp-logo { color: inherit; display: inline-flex !important; align-items: center; justify-content: center; font-size: 26px; height: 30px; }
+  /* (the agent chooser's Open model card (page/linux.ts): Pi's mark in the cards' grey-green, as the prototype's
+     chooser draws it, "on Pi" under its line) */
+  .lp-opt.om-open-opt .lp-logo { color: #5b6656; display: inline-flex !important; align-items: center; justify-content: center; font-size: 26px; height: 30px; }
   .lp-opt.om-open-opt .om-on-pi { display: block; font-size: 12px; color: var(--muted, #666); margin-top: 2px; }
   .om-where-note { margin: 10px 2px 0; font-size: 13px; color: var(--muted); }
   .pi-mark { vertical-align: -0.12em; }
@@ -613,9 +630,6 @@
   /* (the file shown beside the chat: its row marked, as VS Code marks the open editor's) */
   .ft-row.shown { background: rgba(74,107,73,.10); } .ft-row.shown .ft-name { font-weight: 600; } .ft-row.shown.sel { background: rgba(26,115,232,.14); }
   /* (the tree's messages, near the Files panel, with Undo) */
-  .ft-toast { position: fixed; left: 12px; bottom: 64px; z-index: 40; max-width: min(420px, 90vw); display: flex; align-items: center; gap: 12px; background: var(--ink); color: #fff; padding: 7px 12px; border-radius: 8px; font-size: 13px; box-shadow: 0 4px 16px rgba(0,0,0,.2); }
-  .ft-toast[hidden] { display: none; }
-  .ft-toast .ft-undo { border: 0; background: none; color: #9fd09a; font: inherit; font-weight: 650; cursor: pointer; padding: 0 2px; }
   /* (a place's Trash, over the page) */
   .ft-trash.host-dlg { position: fixed; inset: 0; z-index: 50; background: rgba(0,0,0,.35); display: flex; align-items: center; justify-content: center; }
   .ft-trash .host-box { background: var(--bg, #fff); border-radius: 14px; padding: 20px 22px; box-shadow: 0 12px 40px rgba(0,0,0,.25); max-height: 88vh; overflow: auto; }
@@ -650,7 +664,7 @@
 <div class="ws-error" id="ws-error" role="alert" hidden><span id="ws-error-text"></span> <span class="ws-why" id="ws-error-why"></span> <button id="ws-retry">Retry</button></div>
 <div class="app">
   <nav class="side" id="chats" aria-label="Chats">
-    <div class="brand"><button id="sidetoggle" class="sb-side-toggle" aria-controls="chats"></button><span class="brand-name">Agents</span><button id="brand" class="brand-name" type="button" title="Home: your files, and where to start">Sagebrush</button></div>
+    <div class="brand"><button id="sidetoggle" class="sb-side-toggle" aria-controls="chats"></button><span class="brand-name">Agents</span><button id="brand" class="brand-name" type="button" title="Home: your files, and where to start">Sagebrush</button><button id="page-reload" type="button" hidden>Reload</button></div>
     <!-- (two sections, as one sidebar: the agents (chats and tasks) and the files, each folding to its heading; a file
          opened here opens in the pane beside the chat, so the chat and its agent stay as they are) -->
     <section class="side-sec open" id="side-agents">
