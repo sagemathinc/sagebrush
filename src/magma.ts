@@ -1891,45 +1891,49 @@ class Parser {
 
   selectExpr(): string {
     const c = this.orExpr();
-    if (this.eat("select")) {
-      // Record reads as in comprehension sets, so a binder inside an
-      // arm (e.g. [f : f in S]) can mark its own names. Nested selects
-      // contribute their reads to the outer check.
-      const check = this.atTop(), from = this.uses.length;
-      const hoist = this.hoisted[this.hoisted.length - 1], mark = hoist.length;
-      let a: string, b: string;
-      if (check) this.compRead++;
-      try {
-        a = this.deeper(() => this.selectExpr());
-        this.expect("else");
-        b = this.deeper(() => this.selectExpr());
-      } finally {
-        if (check) this.compRead--;
-      }
-      // Look up free names after the condition has bound any witnesses.
-      // Both arms need declared names, but only the chosen arm runs.
-      const names: string[] = [];
-      if (check) {
-        const seen = new Set<string>();
-        for (const u of this.uses.slice(from)) {
-          if (u.done || u.bound || seen.has(u.name)) continue;
-          // A nested quantifier binds its witness when its arm runs.
-          if (u.kind === "w") seen.add(u.name);
-          if ((u.kind !== "r" && u.kind !== "s") || !u.tok) continue;
-          seen.add(u.name);
-          names.push(`_m._read_at(lambda: ${u.name}, (${u.tok.line}, ${u.tok.col}))`);
-        }
-        this.resolveTopReads(from);
-        const resolve = (s: string) => this.resolveUses(s, from, this.uses.length);
-        a = resolve(a);
-        b = resolve(b);
-        for (let k = mark; k < hoist.length; k++) hoist[k] = resolve(hoist[k]);
-        this.uses.length = from;
-      }
-      const cond = names.length ? `(${c}, ${names.join(", ")})[0]` : c;
-      return `(${a} if _m._bool(${cond}) else ${b})`;
+    // (the arms in their own method: every parenthesis passes through this
+    // frame, so its size bounds how deep a 250 KB stack reaches before the
+    // nesting limit refuses the statement)
+    return this.eat("select") ? this.selectArms(c) : c;
+  }
+
+  selectArms(c: string): string {
+    // Record reads as in comprehension sets, so a binder inside an
+    // arm (e.g. [f : f in S]) can mark its own names. Nested selects
+    // contribute their reads to the outer check.
+    const check = this.atTop(), from = this.uses.length;
+    const hoist = this.hoisted[this.hoisted.length - 1], mark = hoist.length;
+    let a: string, b: string;
+    if (check) this.compRead++;
+    try {
+      a = this.deeper(() => this.selectExpr());
+      this.expect("else");
+      b = this.deeper(() => this.selectExpr());
+    } finally {
+      if (check) this.compRead--;
     }
-    return c;
+    // Look up free names after the condition has bound any witnesses.
+    // Both arms need declared names, but only the chosen arm runs.
+    const names: string[] = [];
+    if (check) {
+      const seen = new Set<string>();
+      for (const u of this.uses.slice(from)) {
+        if (u.done || u.bound || seen.has(u.name)) continue;
+        // A nested quantifier binds its witness when its arm runs.
+        if (u.kind === "w") seen.add(u.name);
+        if ((u.kind !== "r" && u.kind !== "s") || !u.tok) continue;
+        seen.add(u.name);
+        names.push(`_m._read_at(lambda: ${u.name}, (${u.tok.line}, ${u.tok.col}))`);
+      }
+      this.resolveTopReads(from);
+      const resolve = (s: string) => this.resolveUses(s, from, this.uses.length);
+      a = resolve(a);
+      b = resolve(b);
+      for (let k = mark; k < hoist.length; k++) hoist[k] = resolve(hoist[k]);
+      this.uses.length = from;
+    }
+    const cond = names.length ? `(${c}, ${names.join(", ")})[0]` : c;
+    return `(${a} if _m._bool(${cond}) else ${b})`;
   }
 
   orExpr(): string {
