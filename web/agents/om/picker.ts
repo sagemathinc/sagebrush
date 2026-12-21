@@ -172,18 +172,20 @@ export function pickOpenModel(now?: OpenModel | null): Promise<OpenModel | null>
     cancel.onclick = () => close(null);
     let pick: (() => Picked | null) | null = null;
     const setPick = (f: (() => Picked | null) | null, words = "") => { pick = f; use.disabled = !f; chosenLine.textContent = words; };
-    use.onclick = () => { const m = pick?.(); if (m) close(m); };
-    // (each tab's pane, drawn afresh: what one that's no longer shown finishes later (OpenRouter's catalogue, choosing
-    //  the chat's model in it; the GPU's probe) never sets the choice, nor presses Use)
+    // (Use gives the model of the tab shown, as it is now: never one an earlier tab's late callback chose)
+    use.onclick = () => { const m = pick?.(); if (m && m.provider === tab) close(m); };
+    // (each tab's pane, drawn afresh, with its own pick setter, dead once another tab is drawn: what one that's no
+    //  longer shown finishes later (OpenRouter's catalogue, choosing the chat's model in it; the GPU's probe) never sets
+    //  the choice, nor presses Use)
     let drawn = 0;
     const draw = () => {
       try { localStorage.setItem(LAST, tab); } catch {}
       tabBar.replaceChildren(...tabs.map(([k, label]) => { const b = el("button", { type: "button", textContent: label }); b.setAttribute("role", "tab"); b.setAttribute("aria-selected", String(k === tab)); b.dataset.tab = k; b.onclick = () => { tab = k; draw(); }; return b; }));
+      const mine = ++drawn, live = () => mine === drawn && dlg.isConnected;
       setPick(null);
+      const sp = (f: (() => Picked | null) | null, w?: string) => { if (live()) setPick(f, w); };
       detBody.replaceChildren(para(about, "om-about"));
-      const mine = ++drawn, shown = () => mine === drawn && dlg.isConnected;
-      const sp: typeof setPick = (f, w) => { if (shown()) setPick(f, w); };
-      const go = () => { if (shown()) use.click(); };
+      const go = () => { if (live()) use.click(); };
       if (tab === "openrouter") drawOpenRouter(pane, now, sp, go, det);
       else if (tab === "webllm") drawWebLLM(pane, now, sp, det);
       else drawEndpoint(pane, now, sp, det);
@@ -199,17 +201,28 @@ export function pickOpenModel(now?: OpenModel | null): Promise<OpenModel | null>
   });
 }
 
+/** The person's Remember, per key slot, as they last set it in this tab (a slot with a key: where that key is kept). */
+const remChoice = new Map<string, boolean>();
+const rememberFor = (slot: string) => (keyFor(slot) ? keyRemembered(slot) : remChoice.get(slot) ?? true);
 /** The key row. With a key kept in this browser: ONE quiet line, "Key saved in this browser · $1.97 left of $2 · expires
  *  Dec 20" (its warnings amber), with Replace (the field back, with Remember, focused) and Clear (a one-line "Forget
  *  this key?", then gone); the key itself never put back in the page (William, Dec 20: "Once the key is entered ... the
  *  input box for the key can go away"). Without one: a masked field (secretInput) and Remember. On a host's form: the
- *  field alone (its key goes there). `note`: where the key goes, for Details. */
-function keyRow(slot: string, label: string, where: string, optional = false, toHost?: string, info = false) {
-  const stored = toHost ? "" : keyFor(slot);
+ *  field alone (its key goes there). `note`: where the key goes, for Details.
+ *  A key belongs to one slot (an endpoint's base): the row is of the slot shown (setSlot, as the URL changes), a key
+ *  typed for one slot is cleared when another is shown, Remember starts as the person left it for that slot, and only
+ *  that slot is ever written; an empty field forgets nothing (Clear does). */
+function keyRow(slot0: string, label: string, where: string, optional = false, toHost?: string, info = false) {
+  let slot = slot0;
+  let stored = toHost ? "" : keyFor(slot);
   const k = secretInput("om-key", optional ? "Key (optional)" : label);
   k.setAttribute("aria-label", label);
-  const rem = el("input", { type: "checkbox", checked: keyRemembered(slot) || !stored });
+  const rem = el("input", { type: "checkbox", checked: rememberFor(slot) });
+  rem.onchange = () => { if (slot) remChoice.set(slot, rem.checked); };
   const remL = el("label", { title: "Remember the key in this browser" }, rem, "Remember");
+  // (the slot the key in the field was typed for: "" while no endpoint was named, bound then to the first one named)
+  let typedFor: string | null = null;
+  k.addEventListener("input", () => { typedFor = k.value.trim() ? slot : null; });
   const inputRow = toHost ? el("div", { className: "om-row om-key-row" }, k) : el("div", { className: "om-row om-key-row" }, k, remL);
   const state = el("span", { className: "om-key-state" });
   const replace = el("button", { type: "button", className: "om-key-replace om-small", textContent: "Replace" });
@@ -229,14 +242,14 @@ function keyRow(slot: string, label: string, where: string, optional = false, to
     state.replaceChildren(parts.join(" · "), ...warns.map((w) => el("span", { className: "om-warn om-key-warn", textContent: ` · ${w}` })));
   };
   if (saved) { paint(undefined); if (info) void keyInfoCached(stored).then((i) => { if (saved) paint(i); }); }
-  replace.onclick = () => { saved = false; k.value = ""; show(); k.focus(); };
+  replace.onclick = () => { saved = false; k.value = ""; typedFor = null; show(); k.focus(); };
   clear.onclick = () => {
     const yes = el("button", { type: "button", className: "om-key-forget om-small", textContent: "Forget it" });
     const no = el("button", { type: "button", className: "om-small", textContent: "Cancel" });
     const ask = el("div", { className: "om-row om-key-confirm" }, el("span", { textContent: "Forget this key in this browser?" }), yes, no);
     savedRow.hidden = true; block.prepend(ask);
     no.onclick = () => { ask.remove(); show(); clear.focus(); };
-    yes.onclick = () => { ask.remove(); forgetKey(slot); saved = false; k.value = ""; rem.checked = true; show(); k.focus(); };
+    yes.onclick = () => { ask.remove(); forgetKey(slot); stored = ""; saved = false; k.value = ""; typedFor = null; rem.checked = rememberFor(slot); show(); k.focus(); };
     no.focus();
   };
   show();
@@ -245,10 +258,27 @@ function keyRow(slot: string, label: string, where: string, optional = false, to
     row: block, note, input: k,
     /** the key a model chosen now uses: the one typed, else the one kept (only while it's shown as kept) */
     value: () => k.value.trim() || (saved ? stored : ""),
-    /** kept as the person said: a key typed (or a field emptied, with none kept) replaces what was kept */
-    keep: (s = slot) => { if (toHost || saved) return; setKey(s, k.value, rem.checked); },
-    /** another slot (an endpoint's URL changed): its own field, the kept line no longer shown */
-    unsave: () => { if (saved) { saved = false; show(); } },
+    /** kept as the person said, for this row's slot only (`s`, the slot of the model chosen, must be it): a key typed
+     *  replaces what was kept there; an empty field changes nothing */
+    keep: (s = slot) => { if (toHost || saved || s !== slot || !slot) return; const v = k.value.trim(); if (v) setKey(slot, v, rem.checked); },
+    /** the slot shown now (an endpoint's URL changed): a key typed for another slot cleared; this slot's kept key
+     *  shown as kept (never put in the field); Remember as the person left it for this slot */
+    setSlot: (s: string) => {
+      if (s === slot) return;
+      // (a key typed before any endpoint was named stays, with its Remember, until the URL settles (bind); a key typed
+      //  for another endpoint is cleared)
+      const typed = !!k.value.trim(), unbound = typed && typedFor === "";
+      slot = s;
+      if (typed && !unbound) { k.value = ""; typedFor = null; }
+      stored = toHost || !s ? "" : keyFor(s);
+      saved = !!stored && !unbound;
+      if (!unbound) rem.checked = rememberFor(s);
+      if (saved) paint(undefined);
+      show();
+    },
+    /** the URL settled (its field left): a key typed before it was named is now that endpoint's */
+    bind: () => { if (typedFor === "" && slot) typedFor = slot; },
+    slot: () => slot,
     saved: () => saved,
     onShow: (f: () => void) => listeners.push(f),
   };
@@ -269,7 +299,10 @@ export type BestRow = { m: CatModel; why: string; more: { m: CatModel; why: stri
 export function bestRows(ms: CatModel[], query = ""): BestRow[] {
   const by = new Map(ms.map((m) => [m.id, m]));
   const r = rankModels(ms.map((m) => m.raw ?? { id: m.id, name: m.name, context_length: m.context, pricing: { prompt: m.inPerM / 1e6, completion: m.outPerM / 1e6 }, supported_parameters: m.tools ? ["tools"] : [] }), query);
-  const why = (e: Ranked) => `${e.reason}${e.basis !== "rated" && !/estimat/i.test(e.reason) ? " (quality estimated from related versions)" : ""}`;
+  // (its cost a step in the row's own words (STEP_IN in, STEP_OUT out, as the row and Cheapest say), never a second
+  //  estimate beside it)
+  const stepSaid = (m: CatModel | undefined) => { if (!m) return null; const c = stepCost(m); return Number.isFinite(c) ? (c > 0 ? `≈${stepWords(c)} a step` : "free") : null; };
+  const why = (e: Ranked, m?: CatModel) => { const s = stepSaid(m); const reason = s ? e.reason.replace(/≈\S+ a step/, s) : e.reason; return `${reason}${e.basis !== "rated" && !/estimat/i.test(e.reason) ? " (quality estimated from related versions)" : ""}`; };
   const seen = new Set<string>(), out: BestRow[] = [];
   for (const e of r.entries) {
     const m = by.get(e.id);
@@ -280,10 +313,10 @@ export function bestRows(ms: CatModel[], query = ""): BestRow[] {
     variants(e, shortName(m.name, m.id));
     for (const o of e.older) {
       const x = by.get(o.id);
-      if (x && !seen.has(o.id)) { seen.add(o.id); more.push({ m: x, why: `an older version of ${shortName(m.name, m.id)} · ${why(o)}` }); }
+      if (x && !seen.has(o.id)) { seen.add(o.id); more.push({ m: x, why: `an older version of ${shortName(m.name, m.id)} · ${why(o, x)}` }); }
       variants(o, x ? shortName(x.name, x.id) : o.id);
     }
-    out.push({ m, why: why(e), more });
+    out.push({ m, why: why(e, m), more });
   }
   const dropped = new Map(r.dropped.map((d) => [d.id, d.why]));
   for (const m of byKey(stepCost)(ms)) if (!seen.has(m.id)) out.push({ m, why: `not ranked for agents: ${dropped.get(m.id) ?? "no evidence"}`, more: [] });
@@ -383,10 +416,13 @@ function drawOpenRouter(pane: HTMLElement, now: OpenModel | null | undefined, se
     if (!cat) return;
     const words = q.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
     const shown = cat.filter((m) => (freeOnly.checked ? zeroPriced(m) : !freeModel(m)) && (!openOnly.checked || m.open) && (!perm.checked || (m.open && PERMISSIVE.test(known(m) ?? ""))) && words.every((w) => `${m.id} ${m.name}`.toLowerCase().includes(w)));
+    // (the chosen model hidden by a filter (Free only, a name): no longer chosen, Use off; one typed by hand, not in
+    //  the list, stays)
+    if (sel && cat.some((x) => x.id === sel!.id) && !shown.some((x) => x.id === sel!.id)) { sel = null; setPick(null); }
     const ms = sortBy(shown, sort.value, q.value.trim());
     count.textContent = `${ms.length}${freeOnly.checked ? " free" : ""} model${ms.length === 1 ? "" : "s"}`;
     freeNote.hidden = !freeOnly.checked;
-    catWords.textContent = `OpenRouter's list, now: ${cat.length} models, ${cat.filter((m) => m.open).length} with open weights, ${cat.filter((m) => zeroPriced(m)).length} free. Batch-API-only variants (":batch") aren't listed: they can't be used in a chat.`;
+    catWords.textContent = `OpenRouter's list, now: ${cat.length} models, ${cat.filter((m) => m.open).length} with open weights, ${cat.filter((m) => zeroPriced(m)).length} free. Batch-API-only entries (":batch", or served by the Batch API alone) aren't listed: they can't be used in a chat.`;
     if (sort.value === "best") {
       // (each line's newest version, its older versions and variants folded under it: "3 older versions", opened on a
       //  click and kept open while the list is drawn again; the chat's own model's group opened)
@@ -429,7 +465,9 @@ function drawOpenRouter(pane: HTMLElement, now: OpenModel | null | undefined, se
     if (e.key !== "Enter") return;
     const id = unbatch(q.value.trim());
     if (!/^[\w.-]+\/[\w.:-]+$/.test(id)) return;
-    const m = cat?.find((x) => x.id === id) ?? { id, name: id, context: 0, inPerM: 0, outPerM: 0, caps: { json: "json_schema", stop: true }, tools: false, open: false } as CatModel;
+    // (one not in the list: its prices unknown (NaN: never "free", never a question about training), so the chat asks
+    //  for the default privacy, providers that don't store or train on the prompts)
+    const m = cat?.find((x) => x.id === id) ?? { id, name: id, context: 0, inPerM: NaN, outPerM: NaN, caps: { json: "json_schema", stop: true }, tools: false, open: false } as CatModel;
     choose(m);
   };
   if (!key.value() && !toHost) noKey();
@@ -500,24 +538,22 @@ function drawEndpoint(pane: HTMLElement, now: OpenModel | null | undefined, setP
     err.textContent = url.value.trim() && !okBase ? "The URL is the endpoint's base: https://, or http:// only to this computer or a private address (ending in /v1 as a rule)." : "";
     if (!okBase || !model.value.trim()) return setPick(null);
     const base = okBase, id = model.value.trim().slice(0, 128);
-    setPick(() => { const m: Picked = { provider: "endpoint", base, model: id, name: id.split("/").pop()!.slice(0, 60), ...(toHost && key.value() ? { _key: key.value() } : {}) }; key.keep(keySlot(m)); return m; }, `${id} at ${new URL(base).host}`);
+    setPick(() => {
+      const m: Picked = { provider: "endpoint", base, model: id, name: id.split("/").pop()!.slice(0, 60) };
+      // (the key row is of the endpoint shown: a key for any other is never given or kept for this one)
+      if (key.slot() !== keySlot(m)) return null;
+      if (toHost && key.value()) m._key = key.value();
+      key.keep(keySlot(m));
+      return m;
+    }, `${id} at ${new URL(base).host}`);
   };
-  // (its key's field shows the key kept for the URL typed)
-  const slot0 = was ? keySlot(was) : "";
-  // (a key filled in for a URL goes again as soon as the URL names another endpoint: a key is only ever used, and kept,
-  //  for the endpoint it was saved for; a URL that isn't a whole allowed base fills nothing)
-  let filledFor = "";
-  url.oninput = () => {
-    if (!toHost) {
-      const b = endpointBase(url.value), s = b ? keySlot({ provider: "endpoint", base: b }) : "";
-      if (s !== slot0) key.unsave();
-      if (filledFor && filledFor !== s) { key.input.value = ""; filledFor = ""; }
-      const k = s ? keyFor(s) : "";
-      if (k && !key.input.value && s !== slot0) { key.input.value = k; filledFor = s; }
-    }
-    refresh();
-  };
-  model.oninput = refresh; key.input.oninput = () => { filledFor = ""; refresh(); };
+  // (a key belongs to the endpoint it was typed or kept for: the key row follows the URL's endpoint (its kept key shown
+  //  as kept, never put in the field); a key typed for one endpoint is cleared when the URL names another; a URL that
+  //  isn't a whole allowed base names none)
+  const slotOf = () => { const b = endpointBase(url.value); return b ? keySlot({ provider: "endpoint", base: b }) : ""; };
+  url.oninput = () => { key.setSlot(slotOf()); refresh(); };
+  url.onchange = () => { key.setSlot(slotOf()); key.bind(); refresh(); };
+  model.oninput = refresh; key.input.addEventListener("input", refresh);
   pane.replaceChildren(el("p", { className: "om-note", textContent: "Any OpenAI-compatible server (Ollama, LM Studio, vLLM, llama.cpp)." }), el("div", { className: "om-row" }, url), el("div", { className: "om-row" }, model), key.row, err);
   det(toHost ? `${toHost} calls it, so ${toHost} must reach it.` : "It's called from this tab, so it must allow this page's origin (CORS).", key.note);
   refresh();

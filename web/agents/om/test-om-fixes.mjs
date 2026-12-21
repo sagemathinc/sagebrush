@@ -1,22 +1,36 @@
 // ci: web-runner order=610 runner=bun
 // Open models in the page (om/): a refused request is never retried without bound; a key never follows a redirect; an
 // endpoint's base follows the host's rule (https, or plain http only to this computer or a private address); a model's
-// transcript trimmed to nothing is never given as its whole history.
+// transcript trimmed to nothing is never given as its whole history, and a long one keeps its newest exchanges; a
+// provider's error never carries a key; a chat's zero retention outlives a change of its model; Stop during the paid
+// version's lookup stops at once; an entry served by the Batch API only isn't listed; a row's cost a step is the one its
+// tooltip says. Fake keys only, and stand-ins on this computer.
 //   bun web/agents/om/test-om-fixes.mjs
 import { createServer } from "node:http";
-import { endpointBase, ownTranscript } from "./open-model.ts";
-import { piOpenAI, runAgentPi, trimSession, withoutReasoning } from "./pi-harness.ts";
+// (this browser's storage, as the page has it: the keys, and OpenRouter's base pointed at a stand-in)
+const mem = new Map();
+globalThis.localStorage = { getItem: (k) => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, String(v)), removeItem: (k) => mem.delete(k), clear: () => mem.clear() };
+globalThis.__sbRetryMs = 1;
+const { catalogue, endpointBase, openModels, ownTranscript, setKey } = await import("./open-model.ts");
+const { piOpenAI, runAgentPi, trimSession, withoutReasoning } = await import("./pi-harness.ts");
+const { bestRows, stepCost, stepWords } = await import("./picker.ts");
 
 let failures = 0;
 const ok = (c, msg, extra) => { console.log((c ? "ok   " : "FAIL ") + msg + (!c && extra !== undefined ? " " + JSON.stringify(extra).slice(0, 600) : "")); if (!c) failures++; };
 
 /** A stand-in endpoint answering every request with `answer(n)` ({status, body, headers}); counts the requests. */
 async function stand(answer) {
-  const s = { n: 0, bodies: [] };
+  const s = { n: 0, bodies: [], urls: [], auths: [] };
   const srv = createServer((req, res) => {
     let b = "";
     req.on("data", (c) => (b += c));
-    req.on("end", () => { s.n++; s.bodies.push(b); const a = answer(s.n); res.writeHead(a.status, { "content-type": "application/json", ...(a.headers ?? {}) }); res.end(JSON.stringify(a.body ?? {})); });
+    req.on("end", async () => {
+      s.n++; s.bodies.push(b); s.urls.push(req.url); s.auths.push(req.headers.authorization ?? "");
+      const a = await answer(s.n, req, b);
+      if (res.destroyed) return;
+      res.writeHead(a.status, { "content-type": a.sse ? "text/event-stream" : "application/json", ...(a.headers ?? {}) });
+      res.end(a.sse ?? JSON.stringify(a.body ?? {}));
+    });
   });
   await new Promise((r) => srv.listen(0, "127.0.0.1", r));
   s.base = `http://127.0.0.1:${srv.address().port}/v1`;
@@ -88,6 +102,99 @@ for (const [raw, want, why] of [
   ok(ownTranscript({ model: "k", clears: 0, messages: trimmed }, "k", 0) === undefined, "an empty kept transcript: not used, so the chat's own history is given");
   ok(ownTranscript({ model: "k", clears: 0, messages: long }, "k", 0)?.length === 2, "a kept transcript of this model: used");
   ok(ownTranscript({ model: "k", clears: 0, messages: long }, "other", 0) === undefined && ownTranscript({ model: "k", clears: 0, messages: long }, "k", 1) === undefined, "another model's, or one from before a Context cleared: not used");
+}
+
+// ---- a long transcript: its newest whole exchanges kept, as Pi records them (a prompt's content is a list of parts)
+{
+  const part = "y".repeat(4800);
+  const s = [];
+  for (let i = 1; i <= 7; i++) s.push({ role: "user", content: [{ type: "text", text: `q${i} ${part}` }], timestamp: i }, { role: "assistant", content: [{ type: "text", text: `a${i} ${part}` }], timestamp: i });
+  const per = JSON.stringify(s.slice(0, 2)).length;
+  const t = trimSession(s);
+  ok(per > 9000 && per < 10500 && t.length === 12 && /q2 /.test(JSON.stringify(t[0])) && /a7 /.test(JSON.stringify(t.at(-1))), "seven exchanges of ~9.7k characters: the newest six kept, never none", { per, kept: t.length });
+  const steer = [{ role: "user", content: [{ type: "text", text: "go " + part }], timestamp: 1 }, { role: "user", content: "The person adds, while you work: " + part, timestamp: 2 }, { role: "assistant", content: [{ type: "text", text: "a" }], timestamp: 3 }];
+  const t2 = trimSession(steer, 6000);
+  ok(t2.length === 0 || t2[0].role === "user" && !String(t2[0].content).startsWith("The person adds"), "a steer is never where a kept transcript starts", t2.map((m) => m.role));
+}
+
+// ---- a provider's error that repeats the key: the key in none of the run's errors, nor in the chat's error
+const FAKE = "sk-fake-" + "0a1b2c3d4e5f".repeat(4);
+{
+  const s = await stand((_n, req) => ({ status: 400, body: { error: { message: `bad request: Authorization: ${req.headers.authorization}; key=${FAKE}; also Bearer abcDEF0123456789abcDEF0123456789` } } }));
+  const r = await runFor(piOpenAI({ base: s.base, key: () => FAKE, model: "m" }), [], 3000);
+  const all = JSON.stringify([r.errors, r.steps]);
+  ok(r.stop === "error" && !all.includes(FAKE.slice(8)) && !all.includes("abcDEF0123456789abcDEF"), "the run's errors: no key, nothing shaped like a bearer token", all.slice(0, 400));
+  s.close();
+}
+{
+  const OTHER = "sk-fake-other-" + "9z8y7x6w5v4u".repeat(3);
+  const s = await stand((_n, req) => ({ status: 400, body: { error: { message: `bad request: ${req.headers.authorization} (other: ${OTHER})` } } }));
+  mem.clear(); setKey("https://other.example.net/v1", OTHER, true); setKey(s.base, FAKE, false);
+  const t = { id: "c1", title: "x", entries: [], artifacts: [], applied_seq: 0, openModel: { provider: "endpoint", base: s.base, model: "m", name: "m" } };
+  const om = openModels({ thread: (id) => (id === "c1" ? t : undefined), save() {} });
+  const evs = [];
+  await om.turn("hi", (d) => evs.push(d), "c1").done;
+  const err = evs.find((d) => d.type === "turn_error");
+  ok(!!err && /HTTP 400/.test(err.message) && !JSON.stringify(evs).includes(FAKE.slice(8)) && !JSON.stringify(evs).includes(OTHER.slice(14)), "the chat's error: said, with no key of this browser's in it", err);
+  s.close();
+}
+
+// ---- zero retention: kept when the chat's model is chosen again (a new key, the same model), and in its next request
+{
+  const sse = `data: ${JSON.stringify({ id: "x", object: "chat.completion.chunk", choices: [{ index: 0, delta: { role: "assistant", content: "ok" }, finish_reason: null }] })}\n\ndata: ${JSON.stringify({ id: "x", object: "chat.completion.chunk", choices: [{ index: 0, delta: {}, finish_reason: "stop" }], usage: { prompt_tokens: 1, completion_tokens: 1 } })}\n\ndata: [DONE]\n\n`;
+  const s = await stand(() => ({ status: 200, sse }));
+  mem.clear(); localStorage.setItem("sb-open-model-openrouter", s.base); setKey("openrouter", FAKE, true);
+  const t = { id: "z", title: "x", entries: [], artifacts: [], applied_seq: 0, openModel: { provider: "openrouter", model: "a/b", name: "B", zdr: true, web: false, temperature: 0.3 } };
+  const om = openModels({ thread: (id) => (id === "z" ? t : undefined), save() {} });
+  om.set(t, { provider: "openrouter", model: "a/b", name: "B" });
+  await om.turn("hi", () => {}, "z").done;
+  const body = s.bodies.find((b) => b.includes('"messages"')) ?? "";
+  ok(t.openModel.zdr === true && /"zdr":true/.test(body) && t.openModel.temperature === 0.3, "zero retention, then the same model chosen again: kept, and the next request asks for it", { zdr: t.openModel.zdr, provider: body.match(/"provider":\{[^}]*\}/)?.[0] });
+  s.close();
+}
+
+// ---- Stop while the paid version is looked up: the turn stops at once, interrupted
+{
+  let modelsAsked = 0;
+  const s = await stand(async (_n, req) => {
+    if (req.url.endsWith("/models")) { modelsAsked++; await new Promise((r) => setTimeout(r, 1500)); return { status: 200, body: { data: [{ id: "a/b", name: "A: B", pricing: { prompt: "0.000001", completion: "0.000001" }, supported_parameters: ["tools"] }] } }; }
+    return { status: 429, headers: { "retry-after": "60" }, body: { error: { code: 429, message: "rate limited" } } };
+  });
+  mem.clear(); localStorage.setItem("sb-open-model-openrouter", s.base); setKey("openrouter", FAKE, true);
+  const t = { id: "f", title: "x", entries: [], artifacts: [], applied_seq: 0, openModel: { provider: "openrouter", model: "a/b:free", name: "B", web: false } };
+  const om = openModels({ thread: (id) => (id === "f" ? t : undefined), save() {} });
+  const evs = [];
+  const lt = om.turn("hi", (d) => evs.push(d), "f");
+  for (let i = 0; i < 200 && !modelsAsked; i++) await new Promise((r) => setTimeout(r, 10));
+  const t0 = Date.now();
+  lt.interrupt();
+  await lt.done;
+  const ms = Date.now() - t0, end = evs.find((d) => d.type === "turn_finished");
+  ok(modelsAsked === 1 && ms < 500 && end?.outcome === "interrupted", "Stop during the paid version's lookup: stopped at once, interrupted", { modelsAsked, ms, end });
+  s.close();
+}
+
+// ---- OpenRouter's list: an entry served only by the Batch API (its endpoints have no chat) isn't listed
+{
+  const CHAT = ["/api/v1/chat/completions"];
+  const s = await stand(() => ({ status: 200, body: { data: [
+    { id: "a/chat-1", name: "A: Chat 1", pricing: { prompt: "0.000001", completion: "0.000001" }, endpoints: CHAT },
+    { id: "a/batch-only", name: "A: Batch only", pricing: { prompt: "0.000001", completion: "0.000001" }, endpoints: ["/api/v1/batches"] },
+    { id: "a/batch-1:batch", name: "A: Batch 1", pricing: { prompt: "0.000001", completion: "0.000001" } },
+    { id: "a/no-list", name: "A: No list", pricing: { prompt: "0.000001", completion: "0.000001" } },
+  ] } }));
+  const ids = (await catalogue(s.base)).map((m) => m.id);
+  ok(ids.join() === "a/chat-1,a/no-list", "an entry the Batch API alone serves (no chat in its endpoints, or :batch) isn't listed", ids);
+  s.close();
+}
+
+// ---- a row's cost a step and its tooltip's: the same estimate (10k tokens in, 1k out, at the model's prices)
+{
+  const m = { id: "qwen/qwen3-8b", name: "Qwen: Qwen3 8B", context: 32768, inPerM: 1, outPerM: 1, caps: { json: "none", stop: true }, tools: true, open: true,
+    raw: { id: "qwen/qwen3-8b", name: "Qwen: Qwen3 8B", context_length: 32768, pricing: { prompt: "0.000001", completion: "0.000001" }, supported_parameters: ["tools"], is_open_weight: true, endpoints: ["/api/v1/chat/completions"], architecture: { output_modalities: ["text"] } } };
+  const row = stepWords(stepCost(m)), why = bestRows([m])[0]?.why ?? "";
+  const said = [...why.matchAll(/≈(\$[\d.]+|<\$[\d.]+|free)/g)].map((x) => x[1]);
+  ok(row === "$0.011" && said.length > 0 && said.every((x) => x === row), "$1 per million tokens in and out: the row and its tooltip both say $0.011 a step", { row, why });
 }
 
 console.log(failures ? `${failures} failed` : "all passed");

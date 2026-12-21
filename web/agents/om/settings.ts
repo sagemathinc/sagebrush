@@ -81,10 +81,16 @@ export type LineParts = {
 /** The line, drawn into `box` (the composer's #agent-opts); a click opens the dialog. */
 export function drawLine(box: HTMLElement, p: LineParts, open: () => void): HTMLButtonElement {
   style();
+  // (the same line again (the page redraws as an answer streams): the button kept, so a click on it, pressed while a
+  //  redraw comes, still lands)
+  const sig = JSON.stringify([p.chat, p.label, p.bits.filter(Boolean), p.warns]);
+  const was = box.querySelector<HTMLButtonElement>(":scope > .om-line");
+  if (was && was.dataset.sig === sig) { was.onclick = open; box.hidden = false; return was; }
   const span = (cls: string, text: string) => Object.assign(document.createElement("span"), { className: cls, textContent: text });
   const [name, ...where] = p.label.split(" · ");
   const b = Object.assign(document.createElement("button"), { type: "button", className: "om-line" });
   b.dataset.chat = p.chat;
+  b.dataset.sig = sig;
   b.setAttribute("aria-label", "Model settings");
   b.setAttribute("aria-haspopup", "dialog");
   const bits = p.bits.filter(Boolean);

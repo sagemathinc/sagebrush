@@ -185,16 +185,17 @@ try {
     await new Promise((r) => setTimeout(r, 300));
     const url = document.querySelector('.om-dlg .om-url'), model = document.querySelector('.om-dlg .om-model'), key = document.querySelector('.om-dlg .om-key');
     const set = (el, v) => { el.value = v; el.dispatchEvent(new Event('input')); };
+    const savedShown = () => !document.querySelector('.om-dlg .om-key-saved').hidden;
     set(url, 'http://10.0.0.1/v1');
-    const filled = key.value;
+    const shown = savedShown(), filled = key.value;
     set(url, 'https://other.example.net/v1');
-    const after = key.value;
+    const shownAfter = savedShown(), after = key.value;
     set(model, 'm1');
     document.querySelector('.om-dlg .om-use').click();
     await p;
-    return { filled, after, keys: JSON.parse(localStorage.getItem('sb-open-model-keys-v1') ?? '{}') };
+    return { shown, filled, shownAfter, after, keys: JSON.parse(localStorage.getItem('sb-open-model-keys-v1') ?? '{}') };
   })()`);
-  ok("OM-key-carry", carried.filled === "sk-A-SAVED" && carried.after === "" && !Object.values(carried.keys).filter((k) => k === "sk-A-SAVED").slice(1).length && !carried.keys["https://other.example.net/v1"], "a key filled in for one endpoint goes again when the URL names another, and is never saved for it", carried);
+  ok("OM-key-carry", carried.shown && carried.filled === "" && !carried.shownAfter && carried.after === "" && !Object.values(carried.keys).filter((k) => k === "sk-A-SAVED").slice(1).length && !carried.keys["https://other.example.net/v1"], "an endpoint's kept key shown as kept (never put in the field) for its URL only, and never saved for another", carried);
 
   // ---- the classic UI (the default): none of it, and nothing asked of the endpoint
   const before3 = seen.length;

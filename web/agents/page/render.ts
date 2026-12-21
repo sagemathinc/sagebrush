@@ -68,14 +68,21 @@ export function md(src: string): string {
   return markdown(src, { remote: "click", highlight: (code, lang) => (code.length <= CODE_COLOR_MAX ? colorBlock(code, lang) : null) });
 }
 
+let headerFor = "";
 export function renderAll() {
   renderSidebar();
   renderThread();
   renderArtifacts();
   renderComposer();
   // (the prototype, and a page with its own agents (the next UI): each chat its own agent, so the header says the shown
-  //  chat's)
-  if (LINUX_PROTO || pageAgent) renderHeader();
+  //  chat's. With the page's own agents: redrawn when the chat shown or its agent changes, not on each streamed piece
+  //  of an answer, as a redraw replaces the popover's buttons and the settings line, and a click pressed on one while a
+  //  redraw comes would be lost; what else changes the header draws it itself)
+  if (LINUX_PROTO) renderHeader();
+  else if (pageAgent) {
+    const id = current().id, k = `${id}\n${pageAgent.label(id) ?? ""}`;
+    if (k !== headerFor) { headerFor = k; renderHeader(); }
+  }
 }
 
 

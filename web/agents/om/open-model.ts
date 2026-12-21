@@ -12,13 +12,13 @@
 //     if they say not to remember it), sent only to the endpoint they're for, in its Authorization header; never in a
 //     chat, never logged, never to a host.
 import type { RawModel } from "./model-rank";
-import { capsOf, CREDIT_LIMIT, DEFAULT_CAPS, FREE_LIMITED, keyInfoOf, NO_CREDITS, NO_PROVIDER, OPENROUTER, type Caps, type KeyInfo } from "./core-backends";
+import { capsOf, CREDIT_LIMIT, DEFAULT_CAPS, FREE_LIMITED, keyInfoOf, NO_CREDITS, NO_PROVIDER, OPENROUTER, scrubSecrets, type Caps, type KeyInfo } from "./core-backends";
 import { errText, type Msg, type Step } from "./harness";
 import { NEW_MESSAGE, piOpenAI, piOverBackend, runAgentPi, trimSession, WEB_TURN_MAX, type PiSpec, type WebUse } from "./pi-harness";
 import { CONTEXTS, contextFor, ensureLocal, recoveringLocal, withEngine, type Prep } from "./webllm/engine";
 import { pinned } from "./webllm/pins";
 import type { AgentMessage } from "@earendil-works/pi-agent-core";
-import { isBatch, labelOf, normalizeSaved, whereOf, type OMThread, type OpenModel } from "./label";
+import { batchOnly, labelOf, normalizeSaved, whereOf, type OMThread, type OpenModel } from "./label";
 export { isBatch, isFree, labelOf, normalizeSaved, unbatch, whereOf, type OMThread, type OpenModel, type OMSession, type Provider } from "./label";
 import type { Draft, Thread, Turn, UserEntry } from "../../workspace/agent-chat/events";
 import type { LocalTurn } from "../../workspace/agent-chat/session";
@@ -71,6 +71,8 @@ export function setKey(slot: string, key: string, remember: boolean) {
   try { if (Object.keys(all).length) localStorage.setItem(OM_KEYS, JSON.stringify(all)); else localStorage.removeItem(OM_KEYS); } catch { if (key) memKeys.set(slot, key); }
 }
 export const keyRemembered = (slot: string) => !!storedKeys()[slot];
+/** Every key this browser keeps (in its storage, or this tab's memory): what a provider's words are scrubbed of. */
+export const allKeys = (): string[] => [...Object.values(storedKeys()).filter((k): k is string => typeof k === "string"), ...memKeys.values()];
 /** A key forgotten in this browser (kept or for this tab). */
 export function forgetKey(slot: string) { setKey(slot, "", false); }
 
@@ -190,7 +192,8 @@ export function openModels(d: OMDeps) {
     const done = new Promise<void>((r) => (doneR = r));
     const finish = (outcome: "completed" | "interrupted" | "error", err?: { code: string; message: string }) => {
       if (ended) return; ended = true;
-      if (err) emit({ type: "turn_error", ...err });
+      // (an error's words, shown and kept with the chat: never with a key in them (a provider may repeat one back))
+      if (err) emit({ type: "turn_error", code: err.code, message: scrubSecrets(err.message, allKeys()) });
       emit({ type: "turn_finished", outcome });
       doneR();
     };
@@ -309,7 +312,9 @@ export function openModels(d: OMDeps) {
         //  switched to it and the turn taken up again where it stopped)
         if (r.stop === "error" && /:free$/.test(m.model) && /^(turn \d+: )?The free version of .+ is rate-limited right now\./.test(r.errors.at(-1) ?? "")) {
           const base = m.model.replace(/:free$/, "");
-          const paid = await catalogue(openRouterBase()).then((c) => c.find((x) => x.id === base) ?? null, () => null);
+          // (Stop while it's looked up: the lookup is dropped and the turn ends at once, interrupted)
+          const paid = await catalogue(openRouterBase(), ac.signal).then((c) => c.find((x) => x.id === base) ?? null, () => null);
+          if (ac.signal.aborted) return finish("interrupted");
           if (paid) {
             const step = (10_000 * paid.inPerM + 1_000 * paid.outPerM) / 1e6;
             const words = step < 0.00001 ? "<$0.00001" : `$${step >= 0.01 ? step.toFixed(3) : Number(step.toPrecision(2))}`;
@@ -354,7 +359,8 @@ export function openModels(d: OMDeps) {
     const or = m.provider === "openrouter";
     const ctx = m.provider === "webllm" ? [m.context ? `context ${m.context.toLocaleString()}` : "context auto"] : [];
     const paint = (i: KeyInfo | null) => drawLine(box, { chat, label: labelOf(m), bits: [`temp ${m.temperature ?? 0}`, stepsWords(m), ...ctx, ...(webOn(m) ? ["web"] : []), leftWords(i)], warns: lineWarnings({ keyInfo: i, allowCollection: or && !!m.allowCollection }) }, () => openSettings(box, chat, change, i));
-    paint(null);
+    // (what's already known of the key's limit, at once: a redraw paints the line as it was)
+    paint(or ? keyInfoKnown(keyFor("openrouter")) : null);
     // (an OpenRouter key's limit: asked of OpenRouter with the key, which stays in this browser; the line repainted if
     //  it's still this chat's)
     if (or) void keyInfoCached(keyFor("openrouter")).then((i) => { if (lineOf(box, chat) && of(chat) === m) paint(i); });
@@ -417,8 +423,15 @@ export function openModels(d: OMDeps) {
     drawOptions,
     /** The chat back to no open model: its model forgotten (its key stays, for another chat). */
     clear(t: OMThread) { delete t.openModel; delete t.omSession; d.save(); },
-    /** set (or change) a chat's model; settings it had stay */
-    set(t: OMThread, m: OpenModel) { const was = t.openModel; t.openModel = { ...m, ...(was ? { temperature: was.temperature, maxSteps: was.maxSteps } : {}) }; d.save(); },
+    /** set (or change) a chat's model; settings it had stay: its temperature and steps, web search on the same
+     *  provider, and zero data retention for any OpenRouter model (a stricter privacy is never dropped by a change) */
+    set(t: OMThread, m: OpenModel) {
+      const was = t.openModel;
+      t.openModel = { ...m, ...(was ? { temperature: was.temperature, maxSteps: was.maxSteps } : {}),
+        ...(was?.web !== undefined && was.provider === m.provider ? { web: was.web } : {}),
+        ...(was?.zdr && m.provider === "openrouter" ? { zdr: true } : {}) };
+      d.save();
+    },
   };
 }
 export type OpenModels = ReturnType<typeof openModels>;
@@ -431,16 +444,19 @@ export function keyInfoWords(i: KeyInfo | null | undefined): { text: string; war
   const day = (s: string) => { const d = new Date(s); return Number.isFinite(d.getTime()) ? d.toLocaleDateString("en-US", { month: "short", day: "numeric" }) : s; };
   return { text: [`key limit ${usd(i.limit)}`, ...(i.remaining !== null ? [`${usd(i.remaining)} left${i.reset ? ` (resets ${i.reset})` : ""}`] : []), ...(i.expires ? [`expires ${day(i.expires)}`] : [])].join(" · "), warn: i.remaining !== null && i.remaining <= 0 };
 }
-const keyInfos = new Map<string, Promise<KeyInfo | null>>();
+const keyInfos = new Map<string, Promise<KeyInfo | null>>(), keyInfosGot = new Map<string, KeyInfo | null>();
 /** A key's info, asked of OpenRouter once a while per key (10 min). */
 export function keyInfoCached(key: string): Promise<KeyInfo | null> {
   if (!key) return Promise.resolve(null);
   const p = keyInfos.get(key);
   if (p) return p;
   const q = keyInfoOf(openRouterBase(), key).catch(() => null);
-  keyInfos.set(key, q); setTimeout(() => keyInfos.delete(key), 600_000);
+  void q.then((i) => { if (keyInfos.get(key) === q) keyInfosGot.set(key, i); });
+  keyInfos.set(key, q); setTimeout(() => { keyInfos.delete(key); keyInfosGot.delete(key); }, 600_000);
   return q;
 }
+/** A key's info if it has already come (keyInfoCached), else null. */
+export const keyInfoKnown = (key: string): KeyInfo | null => (key ? keyInfosGot.get(key) ?? null : null);
 /** OpenRouter's catalogue (public: no key), from `base`: each model's id, name, context, prices and Caps, open weights. */
 export type CatModel = { id: string; name: string; context: number; inPerM: number; outPerM: number; caps: Caps; tools: boolean; open: boolean; hf?: string; created?: number;
   /** the catalogue's own row, trimmed to what the picker's "Best for agents" order (model-rank.ts) reads */
@@ -463,7 +479,8 @@ export async function catalogue(base = openRouterBase(), signal?: AbortSignal): 
   const r = await fetch(`${base}/models`, { signal, credentials: "omit", referrerPolicy: "no-referrer" });
   if (!r.ok) throw new Error(`OpenRouter's models: HTTP ${r.status}`);
   const data = (await r.json())?.data;
-  return (Array.isArray(data) ? data : []).filter((m: any) => m && typeof m.id === "string" && !isBatch(m.id)).slice(0, 2000).map((m: any) => ({
+  // (an entry the Batch API alone serves (":batch", or no chat in its endpoints) can't answer a chat: not listed)
+  return (Array.isArray(data) ? data : []).filter((m: any) => m && typeof m.id === "string" && !batchOnly(m)).slice(0, 2000).map((m: any) => ({
     id: String(m.id).slice(0, 128), name: String(m.name ?? m.id).slice(0, 120), context: Number(m.context_length) || 0,
     inPerM: Number(m.pricing?.prompt ?? 0) * 1e6, outPerM: Number(m.pricing?.completion ?? 0) * 1e6,
     caps: capsOf(m), tools: (m.supported_parameters ?? []).includes("tools"), open: !!m.is_open_weight, ...(typeof m.hugging_face_id === "string" && m.hugging_face_id ? { hf: m.hugging_face_id } : {}),

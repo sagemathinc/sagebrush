@@ -62,6 +62,8 @@ export const labelOf = (m: OpenModel) => (m.provider === "webllm" ? `${m.name} Â
  *  chat/completions endpoint"): never listed, and a saved one is its base model. */
 export const isBatch = (id: string) => /:batch$/.test(id);
 export const unbatch = (id: string) => id.replace(/:batch$/, "");
+/** A catalogue entry the Batch API alone serves: a ":batch" id, or endpoints listed without chat/completions. */
+export const batchOnly = (m: { id: string; endpoints?: unknown }) => isBatch(m.id) || (Array.isArray(m.endpoints) && m.endpoints.length > 0 && !m.endpoints.includes("/api/v1/chat/completions"));
 /** A chat's saved model as it can run: a ":batch" choice made its base model ("(batch)" out of its name). */
 export function normalizeSaved(m: OpenModel): boolean {
   if (m.provider !== "openrouter" || !isBatch(m.model)) return false;
