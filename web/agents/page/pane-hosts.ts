@@ -1,0 +1,185 @@
+// The Agents page (web/agents/page.ts): what each of the pane's hosts holds.
+import { spaceOffered } from "../../workspace/space-gate";
+import type { Artifact } from "../../workspace/agent-chat/events";
+import { diffHtml } from "../../workspace/agent-chat/view";
+import type { SpaceHost } from "../../workspace/space3d";
+import { mountNotebook, type NotebookUi } from "../notebook-artifact";
+import { $, esc, toast } from "./dom";
+import { mountFile, mountTexFrame } from "./files";
+import { hooks } from "./hooks";
+import { type Host, renderArtifacts, renderBar, shownHost } from "./pane";
+import { md, typeset } from "./render";
+import { agentName, current } from "./session";
+import { agentCellsByPath, hosts, setHeadKey, workspace } from "./state";
+
+// (the LaTeX editor, in builds that have it: web/build.ts's define)
+declare const __SB_LATEX__: boolean | undefined;
+
+// (the 3D view, in builds that have it and where ../workspace/space-gate.ts offers it (web/build.ts's SPACE_DEFINE and
+//  SPACE_HOSTS, never the desktop app); its code is a chunk of its own, fetched when a .space.json is shown)
+declare const __SB_SPACE__: boolean | undefined;
+
+// What an artifact's host holds: a notebook, a workspace file (Markdown, LaTeX, code), or the artifact's own text.
+export function mountHost(threadId: string, a: Artifact, h: Host) {
+  const before = document.activeElement as HTMLElement | null;
+  const keepFocus = () => {
+    // (an artifact opened by the agent never takes the composer's focus: BAP-6)
+    if (before && document.activeElement !== before && $("#artifacts").contains(document.activeElement)) before.focus();
+  };
+  const own = hooks.paneHosts.find((p) => p.claims(a));
+  if (own) {
+    own.mount(threadId, a, h);
+    keepFocus();
+    return;
+  }
+  if (a.kind === "notebook" && a.path && workspace) {
+    h.el.innerHTML = `<div class="file-path">${esc(a.path)} <span class="saved"></span> </div><div class="file-body"></div>`;
+    const saved = $(".saved", h.el);
+    const ui: NotebookUi = {
+      saved: (t) => (saved.textContent = t),
+      // (kept with this host, shown when it is the host shown: a hidden notebook's warning waits for it)
+      bar: (b) => {
+        if (hosts.get(h.key) !== h) return;
+        h.bar = b;
+        if (shownHost() === h) renderBar(h);
+      },
+      agentName,
+      running: (on) => {
+        h.running = on;
+        setHeadKey("");
+        if (current().id === threadId) renderArtifacts();
+      },
+      notice: (text) => toast(text, 8000),
+    };
+    // (the handle at once: closing never waits for the mount, nor for any read it makes, ART-C2)
+    const nb = mountNotebook(workspace, a.path, $(".file-body", h.el), ui, agentCellsByPath.get(a.path) ?? Promise.resolve(null));
+    h.nb = nb;
+    h.copy = nb.copyText;
+    h.flush = nb.flush;
+    h.release = nb.release;
+    h.dispose = nb.dispose;
+    h.download = nb.download;
+    nb.hidden(shownHost() !== h);
+    void nb.ready.then(() => hosts.get(h.key) === h && keepFocus());
+    return;
+  }
+  // (a board the person opened from the sidebar: the board page itself in a frame of this site, as a .tex is the LaTeX
+  //  editor's page (William, Dec 15: a .board.json "should work the same as .tex or .ipynb"). Only on the person's own
+  //  click (an artifact of no turn): a board the agent made stays the card below, opened by the person, as reviewed.
+  //  A board it can't find in the workspace says so. Copy: the board's JSON, read at open)
+  if (a.kind === "board" && a.path && workspace && !a.turn_id) {
+    const ws = workspace, path = a.path, name = path.split("/").pop()!;
+    const head = document.createElement("div"), body = document.createElement("div");
+    head.className = "file-path";
+    head.append(path);
+    body.className = "file-body";
+    h.el.replaceChildren(head, body);
+    void ws.stat(path).catch(() => undefined).then((e) => {
+      if (hosts.get(h.key) !== h) return;
+      if (e?.kind !== "board" || !e.ref) return void (body.textContent = "Couldn't find this board in your files.");
+      const frame = document.createElement("iframe");
+      frame.className = "board-frame";
+      frame.title = name;
+      frame.style.cssText = "display:block;width:100%;height:100%;border:0;background:#fff";
+      frame.src = "/board/?doc=local:" + encodeURIComponent(e.ref) + "&embed=1";
+      // (in a host the pane's layout fills, as the LaTeX editor's frame is: the frame takes the pane's whole height)
+      const host = document.createElement("div");
+      host.className = "board-host";
+      host.append(frame);
+      body.append(host);
+    });
+    let json: string | null = null;
+    void ws.read(path).then((r) => { json = JSON.stringify(r.content, null, 2); }, () => {});
+    h.copy = () => json ?? "";
+    keepFocus();
+    return;
+  }
+  // (a board the agent made: said as what the agent did, with Open, a link to the board page in a tab of its own, so
+  //  the person's click opens it as any link (where its code runs), and View source for its JSON)
+  if (a.kind === "board" && a.path && workspace) {
+    const ws = workspace, path = a.path, name = path.split("/").pop()!;
+    // (built as elements, its words as text: nothing of the agent's name or the file's is read as markup)
+    const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, text = "") => Object.assign(document.createElement(tag), { className: cls, textContent: text });
+    const who = el("span", "who", `${agentName()} made `), b = el("b", "", name);
+    who.append(b);
+    const open = el("a", "open-board", "Open"), view = el("button", "view-source", "View source"), src = el("pre", "code board-source");
+    open.target = "_blank"; open.rel = "noopener"; open.setAttribute("aria-disabled", "true");
+    view.type = "button"; src.hidden = true;
+    const row = el("div", "board-made");
+    row.append(who, open, view);
+    h.el.replaceChildren(row, src);
+    // (its address is its id, read from the workspace: a board it can't find there (removed, or not a board now, or the
+    //  lookup failed) says so, with no Open)
+    void ws.stat(path).catch(() => undefined).then((e) => {
+      if (e?.kind === "board" && e.ref) {
+        open.href = "/board/?doc=local:" + encodeURIComponent(e.ref);
+        open.removeAttribute("aria-disabled");
+      } else open.replaceWith(Object.assign(document.createElement("span"), { className: "gone", textContent: "Couldn't find this board in your files." }));
+    });
+    view.onclick = () => {
+      if (!src.hidden) { src.hidden = true; view.textContent = "View source"; return; }
+      void ws.read(path).then((r) => { src.textContent = JSON.stringify(r.content, null, 2); src.hidden = false; view.textContent = "Hide source"; }, (e) => toast(`Couldn't read ${name}: ${String(e?.message ?? e)}`, 6000));
+    };
+    // (Copy: the board's JSON, read now, as View source shows it; what View source shows if that read failed)
+    let json: string | null = null;
+    void ws.read(path).then((r) => { json = JSON.stringify(r.content, null, 2); }, () => {});
+    h.copy = () => json ?? src.textContent ?? "";
+    keepFocus();
+    return;
+  }
+  // (a .space.json, where this build and host offer the 3D view: the viewer in a frame, following the file as the agent
+  //  writes it, and the person's selection written back to it; web/workspace/space3d.ts's mountSpace)
+  if (__SB_SPACE__ && a.path && workspace && spaceOffered() && /\.space\.json$/i.test(a.path)) {
+    const ws = workspace, path = a.path;
+    let m: SpaceHost | null = null, gone = false;
+    h.copy = () => m?.copy() ?? "";
+    h.dispose = async () => { gone = true; await m?.dispose(); };
+    h.release = async () => {
+      if (m?.dirty()) return { ok: false, why: "Unsaved changes in the 3D view. Save the space before closing." };
+      await h.dispose();
+      return { ok: true };
+    };
+    void (import(new URL("../sagebrush-space3d.js", import.meta.url).href) as Promise<typeof import("../../workspace/space3d")>).then(
+      (mod) => { if (!gone) m = mod.mountSpace(ws, path, h.el); },
+      (e) => { if (!gone) h.el.replaceChildren(`Couldn't load the 3D view: ${String(e?.message ?? e)}`); });
+    keepFocus();
+    return;
+  }
+  // (a .tex, in a build with the LaTeX editor's page (on wherever it is built): that
+  //  page in a frame, embedded (web/latex page.ts's embed): Run, the PDF, comments and its leave guard, as on the LaTeX
+  //  page; mountTexFrame. Elsewhere (the CLI's page) the editor itself, in mountFile)
+  if (a.path && workspace && __SB_LATEX__ && /\.tex$/i.test(a.path)) {
+    const head = document.createElement("div"), body = document.createElement("div");
+    head.className = "file-path";
+    head.append(a.path);
+    body.className = "file-body";
+    h.el.replaceChildren(head, body);
+    const f = mountTexFrame(a.path, body);
+    h.copy = f.text;
+    h.flush = f.flush;
+    h.release = f.release;
+    h.dispose = f.dispose;
+    h.download = f.download;
+    keepFocus();
+    return;
+  }
+  if (a.path && workspace) {
+    h.el.innerHTML = `<div class="file-path">${esc(a.path)} <span class="saved"></span></div><div class="file-body"></div>`;
+    const f = mountFile(a, $(".file-body", h.el), $(".saved", h.el));
+    h.copy = f.text;
+    h.flush = f.flush;
+    h.release = f.release;
+    h.dispose = f.dispose;
+    h.download = f.download;
+    keepFocus();
+    return;
+  }
+  if (a.kind === "markdown") h.el.innerHTML = `<div class="doc board-text">${md(a.body)}</div>`;
+  else if (a.kind === "diff") {
+    const d = JSON.parse(a.body) as { before: string; after: string };
+    h.el.innerHTML = diffHtml(d.before, d.after);
+    h.copy = () => d.after;
+  } else h.el.innerHTML = `<pre class="code">${esc(a.body)}</pre>`;
+  typeset(h.el);
+}
+
