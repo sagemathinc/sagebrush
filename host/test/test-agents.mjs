@@ -85,6 +85,16 @@ ok(atLeast("2.1.300", "2.1.300") && atLeast("2.2.0", "2.1.999") && !atLeast("2.1
   const R = agentPrograms({ dir: dir4, log, pins: pinsWith({}), platform: "test-x", which: () => null });
   e = null; try { await R.install("codex"); } catch (x) { e = x; }
   ok(e && /bigger than the pinned package/.test(e.message) && readdirSync(join(dir4, "agents")).length === 0, "a download bigger than the pinned size: refused before it's all taken", e?.message);
+  // (the pin's size is the tarball's exact size: one byte over is refused while it comes, one under after)
+  served = Buffer.concat([bytes, Buffer.from("x")]);
+  const R2 = agentPrograms({ dir: join(home, "h4b"), log, pins: pinsWith({}), platform: "test-x", which: () => null });
+  e = null; try { await R2.install("codex"); } catch (x) { e = x; }
+  ok(e && /bigger than the pinned package/.test(e.message), "a download one byte over the pinned size: refused (no slack)", e?.message);
+  served = bytes;
+  const R3 = agentPrograms({ dir: join(home, "h4c"), log, pins: pinsWith({ size: bytes.length + 1 }), platform: "test-x", which: () => null });
+  e = null; try { await R3.install("codex"); } catch (x) { e = x; }
+  ok(e && /isn't the pinned package's size/.test(e.message) && readdirSync(join(home, "h4c", "agents")).length === 0, "a download shorter than the pinned size: refused, nothing left", e?.message);
+  ok(Object.values(PINS).every((k) => Object.values(k.platforms).every((pl) => pl.size > 0 && pl.unpacked > pl.size)), "every pin's size is the tarball's (smaller than its unpacked size, kept beside it)");
   served = bytes;
   const S = agentPrograms({ dir: join(home, "h5"), log, pins: pinsWith({}), platform: "test-x", which: () => null });
   const [a, b] = [S.install("codex"), S.install("codex")];
@@ -121,7 +131,9 @@ ok(atLeast("2.1.300", "2.1.300") && atLeast("2.2.0", "2.1.999") && !atLeast("2.1
   ok(JSON.stringify(toolWords("shell", "bash -lc 'make test'")) === '["Ran command","make test"]', "Codex's command: the command itself, not bash -lc");
   ok(JSON.stringify(toolWords("mcp__sagebrush__read", { path: "lite:~/a.py" })) === '["Read","lite:~/a.py"]' && JSON.stringify(toolWords("sagebrush.read", '{"path":"x"}')) === '["Read","x"]', "the host's own tools, as either agent names them");
   ok(JSON.stringify(toolWords("web_search", { action: { type: "open_page", url: "https://e.org" } })) === '["Opened","https://e.org"]', "Codex's web search by what it did");
+  ok(JSON.stringify(toolWords("web_search", { action: { type: "openPage", url: "https://e.org" } })) === '["Opened","https://e.org"]' && JSON.stringify(toolWords("web_search", { action: { type: "findInPage", url: "https://e.org", pattern: "x" } })) === '["Looked in","https://e.org for “x”"]', "…as the app server names its actions (openPage, findInPage)");
   ok(JSON.stringify(toolWords("mcp__other__do_thing", {})) === '["do thing",""]', "a tool it doesn't know: its name, readable");
   ok(toolOutcome("Bash", "line one\nline two", true) === "line one" && toolOutcome("Bash", "boom\nmore", false) === "boom" && toolOutcome("x", '{"a":1}', true) === "", "an outcome is a first line, never JSON");
+  ok(toolOutcome("Write", '{"error":"disk full"}', false) === "disk full" && toolOutcome("x", '{"message":"no access"}', false) === "no access" && toolOutcome("x", '{"code":3}', false) === "failed", "a failure given as JSON: its words, never the JSON");
 }
 done();

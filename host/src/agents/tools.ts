@@ -12,8 +12,9 @@ const WORDS: Record<string, (a: Args) => [string, string]> = {
   WebFetch: (a) => ["Fetched", s(a.url)], WebSearch: (a) => ["Searched the web for", s(a.query)], TodoWrite: () => ["Updated its plan", ""],
   // (Codex's own items: a command, an edit, a web search by what it did)
   shell: (a) => ["Ran command", s(a.command)], edit: (a) => ["Edited", s(a.path)],
-  web_search: (a) => a.action?.type === "open_page" ? ["Opened", s(a.action.url)]
-    : a.action?.type === "find_in_page" ? ["Looked in", `${s(a.action.url)}${a.action.pattern ? ` for “${s(a.action.pattern)}”` : ""}`]
+  // (the app server names its actions openPage and findInPage; open_page and find_in_page are accepted too)
+  web_search: (a) => /^open_?page$/i.test(s(a.action?.type)) ? ["Opened", s(a.action.url)]
+    : /^find_?in_?page$/i.test(s(a.action?.type)) ? ["Looked in", `${s(a.action.url)}${a.action.pattern ? ` for “${s(a.action.pattern)}”` : ""}`]
     : ["Searched the web for", s(a.action?.query ?? a.query)],
   // (the host's own tools over MCP, by address)
   volumes: () => ["Listed the places", ""], ls: (a) => ["Listed files", s(a.path)], read: (a) => ["Read", s(a.path)], write: (a) => ["Wrote", s(a.path)],
@@ -43,7 +44,13 @@ export function toolWords(name: string, input: unknown): [string, string] {
  *  nothing (the row then says what was done, to what); never JSON. */
 export function toolOutcome(_name: string, text: string, ok: boolean): string {
   const t = String(text ?? "");
-  if (!ok) return t.split("\n")[0].slice(0, 160);
-  try { const j = JSON.parse(t); if (j && typeof j === "object") return ""; } catch {}
+  let j: any = null;
+  try { j = JSON.parse(t); } catch {}
+  if (!ok) {
+    // (a failure given as JSON: its words (error, or message), never the JSON)
+    if (j && typeof j === "object") { const w = [j.error, j.message, j.error?.message].find((x) => typeof x === "string" && x.trim()); return w ? w.split("\n")[0].slice(0, 160) : "failed"; }
+    return t.split("\n")[0].slice(0, 160);
+  }
+  if (j && typeof j === "object") return "";
   return t.split("\n").find((l) => l.trim())?.slice(0, 120) ?? "";
 }

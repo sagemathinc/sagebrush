@@ -5,7 +5,7 @@
 // never in argv, and Codex's thread, token use and rate limits.
 //   bun host/test/test-drivers.mjs
 // ci: checks.1 order=64 runner=bun
-import { existsSync, mkdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ClaudeDriver, placeTranscript, privateMode, transcriptPath } from "../src/agents/claude.ts";
 import { CodexDriver, findRollout } from "../src/agents/codex.ts";
@@ -93,10 +93,12 @@ const textOf = (ev) => { const by = new Map(); for (const e of ev) if (e.type ==
   ok((await within(ti.done)) === "interrupted" && !D.running("c3"), "interrupted: the turn ends 'interrupted' and its process is stopped");
   await sleep(1800);
   ok(!i.ev.some((e) => e.type === "text_delta"), "nothing from the stopped process arrives after");
+  ok(!i.ev.some((e) => e.type === "turn_error"), "an interrupted turn: no turn_error (only an error says one)");
 
   // (errors)
   const f = collect();
   ok((await within(D.turn("c4", "t6", "fail now", f.emit).done)) === "error" && f.ev.find((e) => e.type === "turn_error")?.message === "stub failure", "an error result: turn_error with its words, then error");
+  ok(f.ev.filter((e) => e.type === "turn_error").length === 1 && !a.ev.some((e) => e.type === "turn_error"), "exactly one turn_error for an error, none for a completed turn");
   const c = collect();
   ok((await within(D.turn("c5", "t7", "crash", c.emit).done)) === "error" && /something broke/.test(c.ev.find((e) => e.type === "turn_error")?.message ?? ""), "the program stops mid-turn: an error with the last of its stderr", c.ev.find((e) => e.type === "turn_error"));
   const l = collect();
@@ -120,6 +122,10 @@ const textOf = (ev) => { const by = new Map(); for (const e of ev) if (e.type ==
   const w2 = collect();
   await within(D.turn("c9", "t11", "tool link.txt", w2.emit).done);
   ok(!w2.ev.some((e) => e.type === "artifact"), "a file reached through a link out of the working folder: never shown");
+  const w3 = collect();
+  writeFileSync(join(cwd, "notes", "denied.md"), "already there\n");
+  await within(D.turn("c9b", "t11b", "toolfail notes/denied.md", w3.emit).done);
+  ok(w3.ev.find((e) => e.type === "tool_call_finished")?.status === "error" && /permission denied/.test(w3.ev.find((e) => e.type === "tool_call_finished")?.summary ?? "") && !w3.ev.some((e) => e.type === "artifact"), "a Write that failed: an error row in words, and no file shown beside the chat", w3.ev.filter((e) => e.type.startsWith("tool")));
   ok(transcripts.length === 0 || transcripts.every(([, f]) => f.startsWith(join(home))), "(transcripts are only read where Claude Code keeps them)");
 
   // (a private folder that isn't this user's own real folder: refused, nothing written there)
@@ -209,5 +215,204 @@ const textOf = (ev) => { const by = new Map(); for (const e of ev) if (e.type ==
   ok(threads.get("k1") !== th && logLines().filter((l) => l.method === "thread/start").length === 2, "a thread Codex no longer has: a new thread started, and kept");
   delete process.env.STUB_NO_RESUME;
   D3.stopAll();
+}
+// ================= Claude Code: turns one at a time, each owning its own output (review round 1)
+{
+  const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+  const cwd = join(home, "work-r1"), priv = join(home, "private-r1"), cfg = join(home, "cfg-r1");
+  mkdirSync(cwd, { recursive: true });
+  const sessions = new Map(), transcripts = [];
+  let throwTranscript = false, throwLimit = false;
+  const mkD = (o = {}) => new ClaudeDriver({
+    cwd, bin: () => join(STUBS, "claude"), privateDir: priv, mcp: () => "{}", system: "stub",
+    session: (chat) => sessions.get(chat) ?? (sessions.set(chat, { id: `00000000-0000-4000-9000-${String(sessions.size).padStart(12, "0")}`, started: false }), sessions.get(chat)),
+    started: (chat) => { sessions.get(chat).started = true; },
+    onTranscript: (chat, f) => { if (throwTranscript) throw new Error("disk full"); transcripts.push([chat, f]); },
+    onRateLimit: () => { if (throwLimit) throw new Error("pool file unwritable"); },
+    ...o,
+  });
+  const D = mkD();
+  const acct = { id: "r1", configDir: cfg };
+
+  // (item 1: an error while a steer is still owed; the next turn gets only its own reply)
+  const a = collect();
+  const ta = D.turn("r1a", "t1", "slow fail now", a.emit, acct);
+  await sleep(300);
+  ok(ta.steer("extra words") === true, "(a steer while the first line is still running)");
+  ok((await within(ta.done)) === "error", "the turn fails on its first line's error");
+  const b = collect();
+  ok((await within(D.turn("r1a", "t2", "next please", b.emit, acct).done)) === "completed", "the next turn completes");
+  const bt = [...textOf(b.ev).values()];
+  ok(bt.length > 0 && bt.every((x) => x === "stub reply to: next please"), "…with only its own reply: the failed turn's owed answer never reaches it", bt);
+
+  // (item 2: a turn asked for while one runs waits for it; both settle, each with its own reply)
+  const c1 = collect(), c2 = collect();
+  const t1 = D.turn("r1b", "t3", "slow first", c1.emit, acct), t2 = D.turn("r1b", "t4", "second", c2.emit, acct);
+  const [o1, o2] = await Promise.all([within(t1.done), within(t2.done)]);
+  ok(o1 === "completed" && o2 === "completed", "two turns at once in one conversation: both settle", [o1, o2]);
+  const x1 = [...textOf(c1.ev).values()], x2 = [...textOf(c2.ev).values()];
+  ok(x1.every((x) => x === "stub reply to: slow first") && x2.every((x) => x === "stub reply to: second") && x1.length && x2.length, "…each with only its own reply", [x1, x2]);
+  ok(c2.ev.findIndex((e) => e.type === "turn_started") >= 0 && c1.ev.at(-1).type === "turn_finished", "the second starts only after the first ended");
+
+  // (item 3: a late interrupt of an ended turn never touches the next one)
+  const tA = D.turn("r1c", "t5", "quick", collect().emit, acct);
+  await within(tA.done);
+  const cb = collect();
+  const tB = D.turn("r1c", "t6", "slow new", cb.emit, acct);
+  await sleep(300);
+  tA.interrupt();
+  ok((await within(tB.done)) === "completed" && [...textOf(cb.ev).values()].includes("stub reply to: slow new"), "an ended turn's interrupt, while the next runs: the next completes");
+
+  // (item 4: drop, then stop: the turn ends interrupted at once, its process ends, nothing after)
+  const D2 = mkD();
+  const cs = collect();
+  const ts = D2.turn("r1d", "t7", "slow and dropped", cs.emit, acct);
+  await sleep(300);
+  const pid = logLines().filter((l) => l.argv).at(-1).pid;
+  D2.drop("r1d");
+  const t0 = Date.now();
+  D2.stopAll();
+  ok((await within(ts.done, 1000)) === "interrupted" && Date.now() - t0 < 500, "dropped mid-turn, then the host stops: the turn ends interrupted at once");
+  await sleep(1800);
+  ok(!cs.ev.some((e) => e.type === "text_delta") && !alive(pid), "…its process ended, and nothing is delivered after", pid);
+  ok((await within(D2.turn("r1d", "t8", "hello", collect().emit, acct).done, 2000)) === "interrupted", "a turn asked for after the host stopped: ends at once");
+
+  // (item 6: the host's callbacks failing: the turn still settles, and says what wasn't kept)
+  throwTranscript = true;
+  const cp = collect();
+  ok((await within(D.turn("r1e", "t9", "hello", cp.emit, acct).done)) === "completed" && cp.ev.some((e) => e.type === "turn_error" && e.code === "persist" && /disk full/.test(e.message)), "the transcript can't be kept: the turn settles, and says so", cp.ev.filter((e) => e.type === "turn_error"));
+  throwTranscript = false;
+  throwLimit = true;
+  const tl = D.turn("r1f", "t10", "limit me", collect().emit, acct);
+  ok((await within(tl.done)) === "error" && tl.limited === true, "the pool's callback failing: the limited turn still settles, limited");
+  throwLimit = false;
+
+  // (item 8: a working folder longer than Claude Code keeps in a project folder's name: its transcript found, and put
+  //  back for a restart)
+  let longCwd = home;
+  while (longCwd.length < 344) longCwd = join(longCwd, "deep-folder-name-for-a-long-path".slice(0, Math.min(32, 344 - longCwd.length)));
+  mkdirSync(longCwd, { recursive: true });
+  const kept = join(home, "kept-long.jsonl");
+  const lt = [];
+  const mkL = () => mkD({ cwd: longCwd, onTranscript: (chat, f) => { lt.push(f); copyFileSync(f, kept); }, kept: () => kept });
+  const L1 = mkL();
+  ok((await within(L1.turn("r1g", "t11", "hello", collect().emit, acct).done)) === "completed" && lt.length === 1 && lt[0].length > 0, "a long working folder: the transcript is found where Claude Code put it", [longCwd.length, lt]);
+  L1.stopAll();
+  const L2 = mkL();
+  const lr = collect();
+  ok((await within(L2.turn("r1g", "t12", "after restart", lr.emit, acct).done)) === "completed" && [...textOf(lr.ev).values()].includes("stub reply to: after restart"), "…and a restart resumes it (no ENAMETOOLONG)", lr.ev.find((e) => e.type === "turn_error"));
+  L2.stopAll();
+  D.stopAll();
+}
+
+// ================= Codex: turns one at a time, each its own process's and account's (review round 1)
+{
+  const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+  const cwd = join(home, "cx-r1");
+  mkdirSync(cwd, { recursive: true });
+  const threads = new Map(), rollouts = [];
+  let throwRollout = false;
+  const mk = (o = {}) => new CodexDriver({
+    cwd, bin: () => join(STUBS, "codex"), overrides: [],
+    thread: (chat) => threads.get(chat), setThread: (chat, th) => threads.set(chat, th),
+    onRollout: (chat, f, rel) => { if (throwRollout) throw new Error("disk full"); rollouts.push([chat, f, rel]); },
+    ...o,
+  });
+  const h1 = join(home, "cx-acct1"), h2 = join(home, "cx-acct2");
+  const A1 = { id: "a1", configDir: h1 }, A2 = { id: "a2", configDir: h2 };
+  const D = mk();
+
+  // (overlap: the second waits; both settle with their own replies)
+  const c1 = collect(), c2 = collect();
+  const t1 = D.turn("x1", "t1", "slow one", c1.emit, A1), t2 = D.turn("x1", "t2", "hello two", c2.emit, A1);
+  const [o1, o2] = await Promise.all([within(t1.done), within(t2.done)]);
+  ok(o1 === "completed" && o2 === "completed" && [...textOf(c1.ev).values()].every((x) => x === "codex reply to: slow one") && [...textOf(c2.ev).values()].every((x) => x === "codex reply to: hello two"), "Codex: two turns at once in one conversation both settle, each with its own reply", [o1, o2]);
+
+  // (a late interrupt never touches the next turn)
+  const tA = D.turn("x1", "t3", "quick", collect().emit, A1);
+  await within(tA.done);
+  const cb = collect();
+  const tB = D.turn("x1", "t4", "slow b", cb.emit, A1);
+  await sleep(400);
+  tA.interrupt();
+  ok((await within(tB.done)) === "completed" && [...textOf(cb.ev).values()].includes("codex reply to: slow b"), "Codex: an ended turn's interrupt, while the next runs: the next completes");
+
+  // (item 5: each turn's rollout from its own process's account)
+  rollouts.length = 0;
+  const tOld = D.turn("x2", "t5", "slow old", collect().emit, A1);
+  await sleep(400);
+  D.drop("x2");
+  const tNew = D.turn("x2", "t6", "replacement", collect().emit, A2);
+  await within(Promise.all([tOld.done, tNew.done]));
+  ok(rollouts.length === 2 && rollouts[0][1].startsWith(h1) && rollouts[1][1].startsWith(h2), "a dropped turn on one account, then a turn on another: each rollout is its own account's", rollouts.map((r) => r[1]));
+
+  // (item 4: drop, then stop: interrupted at once, the process ends, nothing after)
+  const D2 = mk();
+  const cs = collect();
+  const ts = D2.turn("x3", "t7", "slow and dropped", cs.emit, A1);
+  await sleep(400);
+  const pid = logLines().filter((l) => l.argv && l.argv.at(-1) === "app-server").at(-1).pid;
+  D2.drop("x3");
+  const t0 = Date.now();
+  D2.stopAll();
+  ok((await within(ts.done, 1000)) === "interrupted" && Date.now() - t0 < 500, "Codex: dropped mid-turn, then the host stops: interrupted at once");
+  await sleep(1800);
+  ok(!cs.ev.some((e) => e.type === "text_delta") && !alive(pid), "…its app server ended, and nothing is delivered after", pid);
+
+  // (item 6: the rollout can't be kept, or Codex's sessions folder is a file: the turn settles and says so)
+  throwRollout = true;
+  const cp = collect();
+  ok((await within(D.turn("x1", "t8", "hello", cp.emit, A1).done)) === "completed" && cp.ev.some((e) => e.type === "turn_error" && e.code === "persist" && /disk full/.test(e.message)), "Codex: the rollout can't be kept: the turn settles, and says so");
+  throwRollout = false;
+  const h3 = join(home, "cx-acct3");
+  mkdirSync(h3, { recursive: true }); writeFileSync(join(h3, "sessions"), "a file, not a folder");
+  const cf = collect();
+  ok((await within(D.turn("x4", "t9", "hello", cf.emit, { id: "a3", configDir: h3 }).done)) === "completed" && cf.ev.some((e) => e.type === "turn_error" && e.code === "persist"), "…or its sessions folder is a file: the same");
+
+  // (item 9: steers Codex refused run next in the order they were sent)
+  process.env.STUB_STEER_HOLD = "1";
+  const D3 = mk();
+  const tsr = D3.turn("x5", "t10", "slow steered", collect().emit, A1);
+  await sleep(400);
+  ok(tsr.steer("first") && tsr.steer("second"), "(two steers while the turn runs)");
+  ok((await within(tsr.done)) === "completed", "the turn completes, with the refused steers run after it");
+  const starts = logLines().filter((l) => l.method === "turn/start").map((l) => l.params.input?.[0]?.text);
+  ok(starts.includes("first\n\nsecond") && !starts.includes("second\n\nfirst"), "…as one message, in the order they were sent (refusals came last first)", starts.slice(-3));
+  delete process.env.STUB_STEER_HOLD;
+  D3.stopAll();
+
+  // (item 10: Codex's structured rate limit: the turn is limited)
+  const tr = D.turn("x1", "t11", "ratelimited", collect().emit, A1);
+  ok((await within(tr.done)) === "error" && tr.limited === true, "Codex's rateLimitExceeded (and a full window): the turn is limited");
+
+  // (Codex's error notification: its words when the turn fails without its own)
+  const ce = collect();
+  ok((await within(D.turn("x1", "t12", "errnote", ce.emit, A1).done)) === "error" && ce.ev.find((e) => e.type === "turn_error")?.message === "upstream broke", "Codex's error notification: the failed turn says its words", ce.ev.find((e) => e.type === "turn_error"));
+
+  // (item 7: a passing resume failure keeps the conversation's thread; the turn says why)
+  D.stopAll();
+  const th = threads.get("x1"), startsBefore = logLines().filter((l) => l.method === "thread/start").length;
+  process.env.STUB_RESUME_ERR = "database is locked";
+  const D4 = mk();
+  const cr = collect();
+  ok((await within(D4.turn("x1", "t13", "hello", cr.emit, A1).done)) === "error" && /database is locked/.test(cr.ev.find((e) => e.type === "turn_error")?.message ?? "") && threads.get("x1") === th && logLines().filter((l) => l.method === "thread/start").length === startsBefore, "a passing resume failure: the thread stays the conversation's, no new one, and the turn says why", cr.ev.find((e) => e.type === "turn_error"));
+  delete process.env.STUB_RESUME_ERR;
+  D4.stopAll();
+
+  // (the kept rollout put back for a new account; never one whose path climbs out)
+  const keptFile = join(home, "kept-rollout.jsonl");
+  writeFileSync(keptFile, '{"kept":1}\n');
+  const h5 = join(home, "cx-acct5");
+  const D5 = mk({ kept: () => ({ file: keptFile, rel: "sessions/2026/12/20/rollout-kept.jsonl" }) });
+  await within(D5.turn("x6", "t14", "hello", collect().emit, { id: "a5", configDir: h5 }).done);
+  const placed = join(h5, "sessions/2026/12/20/rollout-kept.jsonl");
+  ok(existsSync(placed) && readFileSync(placed, "utf8") === '{"kept":1}\n', "the host's kept rollout: put back under the account's CODEX_HOME");
+  D5.stopAll();
+  const h6 = join(home, "cx-acct6");
+  const D6 = mk({ kept: () => ({ file: keptFile, rel: "../escaped/rollout.jsonl" }) });
+  await within(D6.turn("x7", "t15", "hello", collect().emit, { id: "a6", configDir: h6 }).done);
+  ok(!existsSync(join(home, "escaped")), "a kept rollout whose path climbs out of CODEX_HOME (..): never written");
+  D6.stopAll();
+  D.stopAll();
 }
 done();
