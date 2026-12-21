@@ -52,10 +52,11 @@ nothing after can lose it: it runs, or waits, or is dropped with its receipt, an
 yet is written before the conversation's next event (a send that finds them still unwritable fails, and can be
 retried). A dropped message isn't a duplicate: sending it again (the same id) runs it. A message:
 - starts a turn, if none is running (`started`);
-- or, while one runs, is steered into it, if the client asked to steer and the agent takes it (`delivered`). The
-  steer is recorded (`dispatching`) before the agent is given it: if that can't be written the agent never gets it
-  and the send fails (sending it again runs it once); once it is, it's sent (sending it again is a duplicate), and a
-  restart that finds no outcome after it reports it `possibly_delivered` and doesn't run it again;
+- or, while one runs, is steered into it, if the client asked to steer and the agent takes it (`delivered`). A
+  steer the turn can take now is recorded (`dispatching`) before the agent is given it (one it can't take is queued
+  like any message, never recorded as on its way): if that can't be written the agent never gets it and the send
+  fails (sending it again runs it once); once it is, it's sent (sending it again is a duplicate), and a restart that
+  finds no outcome after it reports it `possibly_delivered` and doesn't run it again;
 - or else is queued (`queued`). Queued messages run together as the next turn when this one ends, before anything
   sent later, even if the turn's chunk couldn't be closed (it stays in `live.jsonl` and closes later).
 
