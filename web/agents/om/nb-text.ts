@@ -248,6 +248,41 @@ export function cellsOfIpynb(name: string, ipynb: string): Cell[] | null {
   try { return (fromFile(name, ipynb) as Doc).cells; } catch { return null; }
 }
 
+/** Attachments belong to Markdown cells. A link can identify a cell across moved code, but the
+ *  same filename in two cells may refer to completely different bytes. For a complete permutation
+ *  use the original texts. Otherwise pair surviving occurrences in order so a renumbered caption
+ *  cannot claim the next figure's identity. Leave insertions/deletions to the ordinary matcher. */
+function attachmentKeys(prev: Cell[], cells: Cell[]): Map<Cell, string> {
+  const keys = new Map<Cell, string>();
+  const names = new Set(prev.flatMap(c => Object.keys(c.attachments ?? {})));
+  if (!names.size) return keys;
+  const groups = (list: Cell[]) => {
+    const byLinks = new Map<string, Cell[]>();
+    for (const c of list) {
+      if (c.type !== "markdown") continue;
+      const links = [...c.code.matchAll(/\(attachment:([^)\n]+)\)/g)].map(m => m[1]).filter(name => names.has(name));
+      if (!links.length) continue;
+      const signature = JSON.stringify([...new Set(links)].sort());
+      if (!byLinks.has(signature)) byLinks.set(signature, []);
+      byLinks.get(signature)!.push(c);
+    }
+    return byLinks;
+  };
+  const current = groups(cells);
+  for (const [signature, old] of groups(prev)) {
+    const next = current.get(signature);
+    if (!next || old.length !== next.length) continue;
+    const before = old.map(cellKey).sort(), after = next.map(cellKey).sort();
+    if (before.every((text, i) => text === after[i])) continue;
+    old.forEach((c, i) => {
+      const id = `attachment:${signature}:${i}`;
+      keys.set(c, id);
+      keys.set(next[i], id);
+    });
+  }
+  return keys;
+}
+
 /** The .ipynb text of the plain text `text`, the file's cells as it is now (`old`, its .ipynb text; null: a new
  *  notebook) matched to keep their ids, metadata and outputs. */
 export function notebookFromText(name: string, text: string, old: string | null): string {
@@ -255,7 +290,8 @@ export function notebookFromText(name: string, text: string, old: string | null)
   if (old && old.trim()) { try { was = fromFile(name, old) as Doc; } catch { was = null; } }
   const cells = cellsOfText(name, text);
   const prev = was?.cells ?? [];
-  const key = cellKey;
+  const attachments = attachmentKeys(prev, cells);
+  const key = (c: Cell) => attachments.get(c) ?? cellKey(c);
   // (which old cell each new one is. A code cell is the same as an old one only when its code is the same AND it is
   //  surely that cell: the output comment read gave it follows it, unchanged; with no comment after it, only an old
   //  cell that never ran (no outputs, no count). Never a guess from the code alone: the same code once more (an
@@ -304,7 +340,7 @@ export function notebookFromText(name: string, text: string, old: string | null)
     if (p.metadata && !c.metadata) c.metadata = p.metadata;
     if (c.type === "markdown" && p.attachments) c.attachments = p.attachments;
     // (the same cell: its text as it was, byte for byte, and a code cell's outputs)
-    if (same) c.code = p.code;
+    if (same && cellKey(c) === cellKey(p)) c.code = p.code;
     if (same && !c.type) { c.outputs = p.outputs ?? []; c.n = p.n ?? null; if (p.ms != null) c.ms = p.ms; }
   };
   for (const [i, j] of pairs) keep(i, j, true);
