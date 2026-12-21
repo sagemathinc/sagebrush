@@ -183,6 +183,13 @@ export async function install(argv: string[]) {
     const owner = serviceOwner(readFileSync(f, "utf8"));
     if (owner !== dir) throw new Error(owner ? `the service ${name} is the host in ${owner}, not ${dir}: choose another --name, or uninstall that one first (sagebrush-host uninstall --dir ${owner})` : `${f} wasn't written by sagebrush-host: left as it is (choose another --name)`);
   }
+  // (one service per host folder: installing it again under another name while the first is still installed would leave
+  //  that one running with no record to manage it by)
+  const was = cfg.service?.name;
+  if (was && was !== name && NAME_RE.test(was)) {
+    const wf = process.platform === "linux" ? unitPath(was) : plistPath(was);
+    if (existsSync(wf) && serviceOwner(readFileSync(wf, "utf8")) === dir) throw new Error(`the host in ${dir} is already installed as the service ${was}: uninstall it first (sagebrush-host uninstall --dir ${dir}), or install again with --name ${was}`);
+  }
   placeSelf(dir);
   switchTo(dir, VERSION);
   const L = layout(dir);
@@ -259,6 +266,9 @@ export async function uninstall(argv: string[]) {
   if (!cfg.service) throw new Error(`no host service is installed from ${dir} (its config.json names none): nothing removed`);
   const name = String(got["--name"] ?? cfg.service.name ?? DEFAULT_NAME);
   if (!NAME_RE.test(name)) throw new Error(`not a service name: ${name}`);
+  // (only the service this folder's record names: another name (a typo, say) changes nothing, so the installed one stays
+  //  manageable)
+  if (name !== cfg.service.name) throw new Error(`the host in ${dir} is installed as the service ${cfg.service.name}, not ${name}: nothing removed (sagebrush-host uninstall --name ${cfg.service.name})`);
   const f = process.platform === "linux" ? unitPath(name) : plistPath(name);
   if (existsSync(f)) {
     const owner = serviceOwner(readFileSync(f, "utf8"));

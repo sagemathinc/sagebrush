@@ -244,11 +244,13 @@ const failedFile = (dir: string) => join(dir, "state", "failed-versions.json");
 export function readFailed(dir: string, log?: (s: string) => void): string[] {
   try { return readState(failedFile(dir), FAILED); } catch (e: any) { log?.(`[upgrade] ${e?.message ?? e}`); return []; }
 }
+/** `v` added to the failed releases; a file this host can't read (malformed, or a newer host's) is never replaced: it
+ *  throws (a StateFileError), and the file stays as it was. */
 export function addFailed(dir: string, v: string) {
-  const have = readFailed(dir);
+  const have = readState(failedFile(dir), FAILED);
   if (have.includes(v)) return;
   mkdirSync(join(dir, "state"), { recursive: true, mode: 0o700 });
-  writeState(failedFile(dir), FAILED, [...have, v].slice(-100));
+  writeState(failedFile(dir), FAILED, [...have, v]);
 }
 /** How many starts a new version gets to come up healthy; the next one rolls it back. */
 export const MAX_ATTEMPTS = 2;
@@ -267,9 +269,12 @@ export function startupCheck(dir: string, running: string): Startup {
     writeNote(dir, { kind: "failed", from: String(p.from), to: p.to, at: Date.now(), text: `the upgrade to ${p.to} didn't come up healthy, and ${p.from} isn't there to go back to` });
     return { action: "none" };
   }
-  try { addFailed(dir, p.to); } catch {}
+  // (a failed-releases file this host can't read is left as it is; the rollback still happens, and the note says the
+  //  failure wasn't recorded)
+  let unrecorded = "";
+  try { addFailed(dir, p.to); } catch (e: any) { unrecorded = ` (not recorded as failed: ${e?.message ?? e})`; }
   switchTo(dir, p.from);
-  writeNote(dir, { kind: "rolled-back", from: p.from, to: p.to, at: Date.now(), text: `the upgrade to ${p.to} failed; rolled back to ${p.from}` });
+  writeNote(dir, { kind: "rolled-back", from: p.from, to: p.to, at: Date.now(), text: `the upgrade to ${p.to} failed; rolled back to ${p.from}${unrecorded}` });
   return { action: "rolled-back", from: p.from, to: p.to };
 }
 /** The host is up (its link printed): a pending upgrade to this version succeeded. */
