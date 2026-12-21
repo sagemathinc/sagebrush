@@ -161,6 +161,28 @@ try {
     ok(looked.join() === "sb:vols/v1/p" && s2.open === 0, "Bun: reconcileAll finds the volume from the database after a restart, and settles it", { looked, s2 });
     B2.close();
   }
+  // ---- budgets and records bound to their writer ----
+  {
+    const { ceilingFrom, K_HEADROOM } = await import("../ledger.ts");
+    const L = new LedgerCore(new MemStore(), now);
+    ok(ceilingFrom({}) === null && ceilingFrom({ b: 5 }) === 5 && ceilingFrom({ q: 1000 }) === K_HEADROOM * 1000 + 64 * 2 ** 20 && ceilingFrom({ q: 2 ** 40 }) === 4 * 2 ** 40 + Math.ceil(2 ** 40 / 10),
+      "B from Q: 4 Q plus the larger of 64 MiB and Q/10; an explicit B wins");
+    await L.setBudget({ b: 300, q: 100, l: 70, snapshot: "abcd1234" });
+    let r = await L.reserve({ key: "a", bytes: 400, epoch: 0, limits: { bytes: 10_000, objects: 10 } });
+    ok(!r.ok && r.why === "bytes", "the volume's B (300) is what admission uses, not the store's default", r);
+    let st = await L.state();
+    ok(st.budget.q === 100 && st.budget.l === 70 && st.budget.snapshot === "abcd1234" && st.ceiling === 300, "L, Q and B kept apart in the state", st);
+    await L.setBudget({ b: null });
+    ok((await L.state()).ceiling === 4 * 100 + 64 * 2 ** 20, "B cleared: the ceiling from Q");
+    const a = await L.reserve({ key: "bases/c.json", bytes: 1, epoch: 0, limits: lim, bindH: "AAAA" });
+    const b = await L.reserve({ key: "bases/c.json", bytes: 1, epoch: 0, limits: lim, bindH: "BBBB" });
+    ok(a.ok && !b.ok && b.why === "owner", "a new bases/ record: a second host's write while the first's is open is refused", b);
+    await L.commit({ id: a.id, etag: "e", size: 1 }, "bases/c.json");
+    const c = await L.reserve({ key: "bases/c.json", bytes: 1, epoch: 0, limits: lim, bindH: "BBBB" });
+    const d = await L.reserve({ key: "bases/c.json", bytes: 1, epoch: 0, limits: lim, bindH: null });
+    const e = await L.reserve({ key: "bases/c.json", bytes: 1, epoch: 0, limits: lim, bindH: "AAAA" });
+    ok(!c.ok && !d.ok && e.ok, "…after it's written: another host and a token with no host refused, its own host admitted", { c, d, e });
+  }
 } finally {
   rmSync(T, { recursive: true, force: true });
 }

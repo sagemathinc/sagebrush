@@ -45,7 +45,8 @@ function wire(w: WorkerEnv): Env {
       fence: () => stub.fence(),
     };
   };
-  const env: Env = { ...(w as unknown as Env), backend: new R2Backend(bucket), ledger };
+  // (prune's age guard is fixed on the Worker: whatever a binding says, the default)
+  const env: Env = { ...(w as unknown as Env), backend: new R2Backend(bucket), ledger, pruneGraceMs: undefined };
   wired = { from: w, env };
   return env;
 }

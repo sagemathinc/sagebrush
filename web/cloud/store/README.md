@@ -17,6 +17,20 @@ It is separate from `/api/cloud/v1` (`web/cloud/sync/`), which serves the browse
 | `worker.ts`, `worker-config.ts` | the Cloudflare Worker entry (R2, the ledger's Durable Objects), and its configuration check |
 | `serve.ts` | the Bun entry (a directory on disk): self-hosting and development |
 
+## Volumes, budgets and guards
+
+- **The ledger** (`ledger.ts`) admits every write against what the volume stores plus what's on its way, and keeps the count exact.
+- **Four quantities are kept apart:**
+  - P, the physical bytes stored;
+  - Q, the logical size the volume is authorized for;
+  - B, the funded physical ceiling;
+  - L, the current snapshot's logical size as the admin measured it.
+
+  The admin sets Q, B and L (`POST /v1/budget`). With Q and no B, the ceiling is four saves of Q plus an allowance.
+- **Prune** deletes no repository object younger than 48 hours, by the store's clock. A prune token lives at most an hour.
+- **A `bases/<client>.json` record** belongs to the host that first wrote it.
+- **A new epoch** (`POST /v1/epoch`) refuses every older token's reads, writes and deletes.
+
 ## Tests
 
 | Test | CI | What |
@@ -24,7 +38,7 @@ It is separate from `/api/cloud/v1` (`web/cloud/sync/`), which serves the browse
 | `test/test-store-unit.mjs` | web-sync.13 (Bun) | the handler on the disk backend with a fake clock, through an independent SigV4 signer (`test/store-sign.mjs`) |
 | `test/test-store-legacy.mjs` | web-sync.13 (Bun) | the legacy `lock/vols/` prefix, and cleanup |
 | `test/test-store-ledger.mjs` | web-sync.13 (Bun + Miniflare) | the ledger as a Durable Object through the Worker: concurrent admission, a restart, epochs, reconcile, racing deletes and CAS writers |
-| `test/test-store-ledger-core.mjs` | web-sync.13 (Bun) | the ledger's core, the races on one key, exact lengths and the upload deadline, and the SQLite form |
+| `test/test-store-ledger-core.mjs` | web-sync.13 (Bun) | the ledger's core, the races on one key, exact lengths and the upload deadline, budgets, records bound to their writer, and the SQLite form |
 | `test/test-store-worker.mjs` | web-sync.13 (Bun + Miniflare) | the Worker entry in workerd with R2 simulated |
 | `test/test-store-sbcloud-e2e.mjs` | by hand for now (`SBCLOUD_BIN=…`) | the real `sb-cloud` binary against the store (disk, or Miniflare with `SB_STORE_MINIFLARE=<miniflare dir>`) |
 

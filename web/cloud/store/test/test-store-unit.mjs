@@ -19,9 +19,12 @@ const ok = (c, m, d) => { console.log((c ? "ok   " : "FAIL ") + m + (!c && d !==
 const T = mkdtempSync(join(tmpdir(), "sbstore-u-"));
 const B = "http://store.test";
 let clock = Date.UTC(2026, 11, 18, 12, 0, 0);
+// (the disk backend's objects report an old LastModified here, so prune's age guard (48 h) stays out of the rows that
+//  aren't about it; the age guard's own rows use the plain backend)
+const aged = (be) => Object.assign(Object.create(be), { head: async (b, k) => { const h = await be.head(b, k); return h && { ...h, lastModified: new Date(0) }; } });
 const mkEnv = (extra = {}) => ({
   STORE_KEY: Buffer.alloc(32, 7).toString("base64url"), ADMIN_KEY: Buffer.alloc(32, 9).toString("base64url"), OPEN_CREATE: "1",
-  backend: new DiskBackend(join(T, "data-" + Math.random().toString(36).slice(2))), now: () => clock, ...extra,
+  backend: aged(new DiskBackend(join(T, "data-" + Math.random().toString(36).slice(2)))), now: () => clock, ...extra,
 });
 
 // ---- the independent signer (web/cloud/store/test/store-sign.mjs) ----
@@ -349,7 +352,7 @@ try {
     // (5) the object quota counts bases/ records too
     {
       const e2 = mkEnv({ QUOTA_OBJECTS: 2 });
-      const v2 = await newVolume(e2), t2 = await mint(e2, v2, "rw");
+      const v2 = await newVolume(e2), t2 = await mint(e2, v2, "rw", { extra: { host: "laptop" } });
       const st = [];
       for (let i = 0; i < 4; i++) st.push((await s3(e2, t2, "PUT", `vols/${v2.volume}/bases/${i}.json`, { body: "" })).status);
       ok(st[0] === 200 && st[1] === 200 && st[2] === 403 && st[3] === 403, "the object quota applies to new bases/ records", st);
@@ -499,6 +502,80 @@ try {
     const ts = Math.floor(clock / 1000);
     const u = await (await handle(new Request(B + `/v1/usage?volume=${vol.volume}`, { headers: { "x-sb-time": String(ts), authorization: "SBOwner " + ownerSig(vol.ownerKey, `sb-usage\n${vol.volume}\n${ts}`) } }), env)).json();
     ok(u.stored?.outstanding === 0 && u.stored?.bytes === 0, "…and the ledger holds nothing for them (released, not left outstanding)", u.stored);
+  }
+  // ---------- part 3: prune's age guard, records bound to their writer, budgets ----------
+  {
+    {
+      const { RateLimiter } = await import("../usage.ts");
+      let t = 1_000_000;
+      const rl = new RateLimiter(() => t);
+      rl.take("k", 1, 1);
+      t -= 10_000;
+      rl.take("k", 1, 1);
+      t += 1000;
+      ok(rl.take("k", 1, 1), "a rate limit after the clock stepped back: refills from where it stands (never below zero)");
+    }
+    let offset = 0;
+    const realNow = () => Date.now() + offset;
+    const env = mkEnv({ backend: new DiskBackend(join(T, "age-" + Math.random().toString(36).slice(2))), now: realNow });
+    const at = () => realNow();
+    const mintAt = async (vol, mode, extra = {}) => {
+      const t = Math.floor(at() / 1000), body = JSON.stringify({ volume: vol.volume, mode, ...extra });
+      return (await handle(new Request(B + "/v1/tokens", { method: "POST", headers: { "x-sb-time": String(t), authorization: "SBOwner " + ownerSig(vol.ownerKey, `sb-mint\n${vol.volume}\n${mode}\n${t}\n${sha(body)}`) }, body }), env)).json();
+    };
+    const s3at = (cred, method, path, o = {}) => handle(sign(cred, method, "/s3/sb/" + path, { at: at(), ...o }), env);
+    const vol = await (await handle(new Request(B + "/v1/volumes", { method: "POST", body: "{}" }), env)).json();
+    const P = `vols/${vol.volume}/`;
+    let rw = await mintAt(vol, "rw", { host: "laptop" }), pr = await mintAt(vol, "prune", { ttlSec: 21600 });
+    ok(pr.expires <= Math.floor(at() / 1000) + 3600, "a prune token lives at most 1 h (a longer ttl is cut)", pr.expires - Math.floor(at() / 1000));
+    await s3at(rw, "PUT", P + "repo/data/aa/fresh", { body: "f", headers: { "if-none-match": "*" } });
+    let r = await s3at(pr, "DELETE", P + "repo/data/aa/fresh");
+    ok(r.status === 403 && /younger than 48 h/.test(await r.text()), "prune: a repository object younger than 48 h isn't deleted", r.status);
+    r = await handle(sign(pr, "POST", "/s3/sb/?delete", { at: at(), body: `<Delete><Object><Key>${P}repo/data/aa/fresh</Key></Object></Delete>` }), env);
+    ok(/<Error><Key>[^<]*fresh<\/Key><Code>AccessDenied<\/Code><Message>prune deletes no repository object younger/.test(await r.text()), "…nor through DeleteObjects");
+    await s3at(pr, "PUT", P + "prune.lock", { body: "{}", headers: { "if-none-match": "*" } });
+    ok((await s3at(pr, "DELETE", P + "prune.lock")).status === 204, "…while prune.lock, fresh, is released as before");
+    offset = 49 * 3600_000;
+    pr = await mintAt(vol, "prune");
+    ok((await s3at(pr, "DELETE", P + "repo/data/aa/fresh")).status === 204, "…and 49 h later the object is deleted");
+    offset = 0;
+    rw = await mintAt(vol, "rw", { host: "laptop" });
+
+    // bases/<client>.json: bound to the host that first wrote it
+    const other = await mintAt(vol, "rw", { host: "desktop" }), anon = await mintAt(vol, "rw");
+    r = await s3at(rw, "PUT", P + "bases/c1.json", { body: "{\"a\":1}" });
+    ok(r.status === 200, "bases/c1.json written by its first host (laptop)", r.status);
+    r = await s3at(other, "PUT", P + "bases/c1.json", { body: "{\"b\":2}" });
+    ok(r.status === 403 && /another host/.test(await r.text()), "…another host can't overwrite it", r.status);
+    r = await s3at(anon, "PUT", P + "bases/c1.json", { body: "{}" });
+    ok(r.status === 403, "…nor a token with no host", r.status);
+    r = await s3at(rw, "PUT", P + "bases/c1.json", { body: "{\"a\":2}" });
+    ok(r.status === 200, "…while its own host overwrites it", r.status);
+    ok((await s3at(rw, "GET", P + "bases/c1.json").then((x) => x.text())) === "{\"a\":2}", "…and the record is its host's");
+    const [x, y] = await Promise.all([
+      s3at(rw, "PUT", P + "bases/c2.json", { body: "{}" }),
+      s3at(other, "PUT", P + "bases/c2.json", { body: "{}" }),
+    ]);
+    ok([x.status, y.status].sort().join() === "200,403", "two hosts writing a new bases/ record at once: one owns it, the other is refused", [x.status, y.status]);
+
+    // budgets: B admits; null clears; the usage answer shows them
+    const adminSig = (what, body) => createHmac("sha256", Buffer.from(env.ADMIN_KEY, "base64url")).update(`${what}\n${Math.floor(at() / 1000)}\n${sha(body)}`).digest("base64url");
+    const budget = (obj) => { const body = JSON.stringify(obj); return handle(new Request(B + "/v1/budget", { method: "POST", headers: { "x-sb-time": String(Math.floor(at() / 1000)), authorization: "SBAdmin " + adminSig("sb-admin-budget", body) }, body }), env); };
+    const bv = await (await handle(new Request(B + "/v1/volumes", { method: "POST", body: "{}" }), env)).json();
+    const brw = await mintAt(bv, "rw");
+    let j = await (await budget({ volume: bv.volume, b: 500, q: 100, l: 90, snapshot: "abcdef0123" })).json();
+    ok(j.ceiling === 500 && j.budget.q === 100 && j.budget.l === 90, "the admin sets a volume's B (and Q, L, the snapshot)", j);
+    r = await handle(sign(brw, "PUT", `/s3/sb/vols/${bv.volume}/big`, { at: at(), body: "x".repeat(600), headers: { "if-none-match": "*" } }), env);
+    ok(r.status === 403 && (await code(r)) === "QuotaExceeded", "a 600-byte write over B = 500: refused", r.status);
+    r = await handle(sign(brw, "PUT", `/s3/sb/vols/${bv.volume}/small`, { at: at(), body: "x".repeat(400), headers: { "if-none-match": "*" } }), env);
+    ok(r.status === 200, "…a 400-byte one fits", r.status);
+    j = await (await budget({ volume: bv.volume, b: null })).json();
+    ok(j.ceiling === 4 * 100 + 64 * 2 ** 20 && j.budget.b === undefined, "B cleared: the ceiling is 4 Q plus the allowance", j);
+    j = await (await budget({ volume: bv.volume, q: -1 })).json();
+    ok(j.error === "InvalidArgument", "a negative size is refused", j);
+    const owner = JSON.stringify({ volume: bv.volume, b: 1 });
+    r = await handle(new Request(B + "/v1/budget", { method: "POST", headers: { "x-sb-time": String(Math.floor(at() / 1000)), authorization: "SBOwner " + ownerSig(bv.ownerKey, "x") }, body: owner }), env);
+    ok(r.status === 403, "an owner can't set a budget (admin only)", r.status);
   }
 } finally {
   rmSync(T, { recursive: true, force: true });

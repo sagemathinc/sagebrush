@@ -142,7 +142,7 @@ export class LedgerCore {
     const k = r?.key ?? key;
     if (!k) return;
     const doubt = !r || (await this.openOn(k, o.id)).length > 0 || (await this.s.get(C + k)) !== undefined;
-    await this.record(k, o.etag, o.size, o.h);
+    await this.record(k, o.etag, o.size, o.h ?? r?.h);
     if (r) await this.s.delete(R + o.id);
     if (doubt) await this.check(k);
   }
@@ -215,7 +215,7 @@ export class LedgerCore {
       if (l === "error" || !(await this.s.get<Reservation>(R + r.id)) || (await this.seq(r.key)) !== before) { remaining++; continue; }
       const rec = await this.s.get<KeyRec>(K + r.key);
       if (l && (!rec || rec.etag !== l.etag || rec.size !== l.size)) {
-        await this.record(r.key, l.etag, l.size, rec?.h);
+        await this.record(r.key, l.etag, l.size, r.h ?? rec?.h);
         committed++;
       } else released++;
       await this.s.delete(R + r.id);
