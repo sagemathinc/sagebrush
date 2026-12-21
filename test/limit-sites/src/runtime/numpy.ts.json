@@ -189,7 +189,7 @@
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: normAxis's 'max'; it refuses an axis out of bounds for a 0-d array viewed as one element, as NumPy's cumsum"
  },
- "src/runtime/numpy.ts :: cutArray :: for (let i = 1; i < f.ndim && shape.length < OBJ_MAXDIMS; i++) shape.push(f.shape[i]); #0": {
+ "src/runtime/numpy.ts :: cutArray :: for (let i = 1; i < f.ndim && shape.length < OBJ_MAXDIMS; i++) { #0": {
   "class": "none",
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: OBJ_MAXDIMS, NumPy's NPY_MAXDIMS (64) for object data, bounds the trailing dimensions an empty array among object data keeps; NumPy's semantics, not a Sagebrush limit"

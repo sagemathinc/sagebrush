@@ -473,3 +473,64 @@ def mat_mappings():
 
 
 case("MAT mappings", mat_mappings)
+
+
+class ArrayLike:
+    def __array__(self, dtype=None, copy=None):
+        return np.arange(3)
+
+
+class ArrayWithFields(ArrayLike):
+    def __init__(self):
+        self.x = 10
+
+
+def ellipsis_assignment():
+    scalar = np.empty((), object)
+    vector = np.empty(1, object)
+    for v in ([1], [1, 2], (3, 4), np.array(5, object), np.array([6])):
+        scalar[...] = v
+        vector[0, ...] = v
+        print(scalar.item() is v, vector.item() is v, scalar.item(), vector.item())
+
+
+def byte_strings(value):
+    mat_element(value)
+    a = sio.loadmat(BytesIO(saved("5", value)))["x"]
+    print(a.shape, [x.tolist() for x in a.ravel()] if a.dtype.kind == "O" else a.tolist())
+
+
+def ambiguous_align():
+    with warnings.catch_warnings(record=True) as w:
+        warnings.simplefilter("always")
+        try:
+            print(np.dtype("i4", align=np.array([0, 1])))
+        finally:
+            print([(x.category.__name__, str(x.message)) for x in w])
+
+
+case("MAT array protocol", lambda: mat_element(ArrayLike()))
+case("MAT array protocol with fields", lambda: mat_element(ArrayWithFields()))
+case("object ellipsis assignment", ellipsis_assignment)
+case("MAT mixed undecodable bytes", lambda: byte_strings([b"\xff", "b"]))
+case("MAT mixed ASCII bytes", lambda: byte_strings(["b", b"a"]))
+case("MAT blank bytes", lambda: byte_strings([b"", b""]))
+case("MAT raw bytes", lambda: byte_strings([b"\xff"]))
+case("MAT raw byte padding", lambda: byte_strings([b"a\xff", b""]))
+case("MAT raw bytes and numeric", lambda: byte_strings([b"\xff", 1]))
+case("MAT ragged empty strings", lambda: mat_element([[], np.empty((0, 1), "U1")]))
+case("MAT ragged empty strings reversed", lambda: mat_element([np.empty((0, 1), "U1"), []]))
+case("MAT ragged empty prefix", lambda: mat_element([np.zeros((0, 2)), np.zeros((0, 2, 3))]))
+case("MAT ragged empty suffix", lambda: mat_element([np.zeros((0, 2, 3)), np.zeros((0, 2, 4))]))
+case("MAT Unicode digit field", lambda: mat_element({"٢a": 1}))
+case("dtype missing argument", lambda: print(np.dtype(align=True)))
+case("dtype ambiguous align", ambiguous_align)
+case("dtype scalar align", lambda: print(np.dtype(dtype="i4", align=True)))
+case("dtype list field", lambda: print(np.dtype([["f", "i4"]])))
+case("dtype short field", lambda: print(np.dtype([("f",)])))
+case("dtype invalid field type", lambda: print(np.dtype([("f", "bad")])))
+case("dtype invalid comma string", lambda: print(np.dtype("bad,foo")))
+case("dtype invalid second format", lambda: print(np.dtype("i4,bad")))
+case("dtype duplicate field", lambda: print(np.dtype([("a", "i4"), ("a", "f8")])))
+case("dtype invalid field shape", lambda: print(np.dtype([("a", "i4", -1)])))
+case("dtype invalid mapping format", lambda: print(np.dtype({"names": ["a"], "formats": ["bad"]})))

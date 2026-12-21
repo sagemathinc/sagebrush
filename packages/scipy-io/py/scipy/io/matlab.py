@@ -172,7 +172,7 @@ class _Loader:
         if cls == 4:
             tag, data = r.element()
             if tag == miUTF8:
-                text = data.decode("utf-8")
+                text = data.decode("utf-8", "replace")
             elif tag in (miUTF16, miUTF32):
                 encoding = "utf-16" if tag == miUTF16 else "utf-32"
                 text = data.decode(encoding + ("-le" if r.e == "<" else "-be"))
@@ -408,12 +408,12 @@ def _vector_dimensions(size, oned_as):
     raise ValueError('1-D option "%s" is strange' % oned_as)
 
 
-def _characters(a, v4_order=None):
+def _characters(a, v4_order=None, raw_bytes=False):
     width = a.itemsize // 4 if a.dtype.kind == "U" else a.itemsize
     rows = a.ravel(order="F").tolist()
     if a.dtype.kind == "S":
         rows = [s.decode("ascii") for s in rows]
-    if v4_order is None and not any(rows):
+    if v4_order is None and not raw_bytes and not any(rows):
         return (0, 0), ""
     if v4_order is not None and width == 1:
         return _dimensions(a, v4_order), "".join(s or "\0" for s in rows)
@@ -458,7 +458,7 @@ class _Writer:
         for k in obj:
             if not isinstance(k, str):
                 continue
-            if k[0] == "_" or k[0].isdigit():
+            if k[0] in "_0123456789":
                 warnings.warn("Starting field name with a underscore or a digit (%s) is ignored" % k, MatWriteWarning)
             else:
                 names.append(k)
@@ -474,7 +474,8 @@ class _Writer:
     def matrix(self, name, obj):
         if isinstance(obj, mat_struct):
             obj = {k: getattr(obj, k) for k in obj._fieldnames}
-        elif not isinstance(obj, (Mapping, np.ndarray, np.generic)) and hasattr(obj, "__dict__"):
+        elif (not isinstance(obj, (Mapping, np.ndarray, np.generic))
+              and hasattr(obj, "__dict__") and not hasattr(obj, "__array__")):
             obj = {k: v for k, v in vars(obj).items() if not k.startswith("_")}
         if isinstance(obj, Mapping):
             flags, dims, data = 2, (1, 1), self.fields(obj)
@@ -485,19 +486,25 @@ class _Writer:
         else:
             if obj is None:
                 raise TypeError("Could not convert None (type <class 'NoneType'>) to array")
-            # NumPy promotes byte strings alongside numeric or text
-            # scalars to a character array. Preserve explicit cells.
-            if (isinstance(obj, (list, tuple)) and any(isinstance(x, bytes) for x in obj)
-                    and all(isinstance(x, (bytes, str, int, float, complex, np.number)) for x in obj)):
-                obj = [x.decode("ascii") if isinstance(x, bytes) else x for x in obj]
+            # Without text, NumPy promotes bytes and numbers to fixed-width
+            # bytes. Use a one-to-one Latin-1 view for width and padding.
+            # With text, failed ASCII conversion falls back to the original
+            # objects as cells, just like other failed array conversions.
+            raw_bytes = False
             try:
-                a = np.asarray(obj)
+                values = obj
+                if (isinstance(obj, (list, tuple)) and any(isinstance(x, bytes) for x in obj)
+                        and all(isinstance(x, (bytes, str, int, float, complex, np.number)) for x in obj)):
+                    raw_bytes = not any(isinstance(x, str) for x in obj)
+                    codec = "latin1" if raw_bytes else "ascii"
+                    values = [x.decode(codec) if isinstance(x, bytes) else x for x in obj]
+                a = np.asarray(values)
             except ValueError:
                 a = np.asarray(obj, dtype=object)
             kind = a.dtype.kind
             if kind in "SU":
-                dims, text = _characters(a)
-                flags, data = 4, _elem(miUTF8, text.encode("utf-8"))
+                dims, text = _characters(a, raw_bytes=raw_bytes)
+                flags, data = 4, _elem(miUTF8, text.encode("latin1" if raw_bytes else "utf-8"))
             else:
                 dims = _dimensions(a, self.oned_as)
                 if kind == "O":
