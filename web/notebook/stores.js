@@ -820,7 +820,6 @@ export class IdbPatchStore {
     const t = this.expect(time);
     this.queue(async () => {
       const env = JSON.parse(text);
-      getHistoryChannel()?.postMessage({ from: tabId, id: this.id, env });
       if (this.owned && this.fence === undefined) this.bindFence((await idb(this.db, "history", "readonly", (st) => st.get([FENCE, ""])).catch(() => undefined))?.fence);
       await underLock(!this.owned || lockedUpdates.has(this), async () => {
       const why = this.owned ? await primaryRefusal(this.db, this.fence) : null;
@@ -835,7 +834,12 @@ export class IdbPatchStore {
           st.put({ nb: this.id, time: env.time, env });
           out = { kept: true };
         };
-        tx.oncomplete = () => { t.settle(out ?? { refused: "that version wasn't kept" }); ok(undefined); };
+        tx.oncomplete = () => {
+          t.settle(out ?? { refused: "that version wasn't kept" });
+          ok(undefined);
+          // A subscriber can immediately base its next edit on this patch.
+          if (out?.kept) getHistoryChannel()?.postMessage({ from: tabId, id: this.id, env });
+        };
         tx.onabort = () => { t.settle({ refused: `not kept: ${tx.error?.message ?? "the write was stopped"}` }); ok(undefined); };
         tx.onerror = () => { console.warn("history:", tx.error); };
       });

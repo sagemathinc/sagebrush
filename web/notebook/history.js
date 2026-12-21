@@ -34,7 +34,7 @@
 import { NO_VERSIONS, PatchHistory, createImmerDbCodec, decodePatchId, authoredTooLarge, AUTHORED_PAYLOAD_MAX } from "./patch-history.js";
 export { authoredTooLarge, AUTHORED_PAYLOAD_MAX };
 import { dbMerge3, mergeDbStrings } from "./db-merge3.ts";
-import { diffMain, encodePatchId, mergeStrings3, MemoryPatchStore } from "patchflow";
+import { diffMain, encodePatchId, makeClientId, mergeStrings3, MemoryPatchStore } from "patchflow";
 import { BUNDLE } from "./bundle.js";
 export { NO_VERSIONS, decodePatchId };
 // (this module is the sagebrush-history.js bundle: boards load the shared history from it)
@@ -218,14 +218,21 @@ export class NotebookHistory extends PatchHistory {
     const next = this.mergedWith(doc, this.docOfHead());
     if (next.isEqual(this.committed())) return null;
     // (a classic history isn't synced: no sealed patch's bound; the store's own bound for one version stays)
-    const env = this.commit(next, meta);
-    if (!env) throw new Error("its TimeTravel isn't open");
+    // Stage the classic patch outside the live graph. Until IndexedDB commits,
+    // no edit in the shown notebook can take it as a parent. A separate client
+    // id leaves the session free to issue an edit in the very same millisecond.
+    const session = this.session;
+    const preview = session.previewCommit(next, { meta });
+    session.cancelPreview(preview);
+    const env = { ...preview, time: encodePatchId(decodePatchId(preview.time).timeMs, makeClientId()) };
+    if (this.store.append(env) === false) throw new Error("TimeTravel couldn't keep this version");
     // (the append's own outcome, asked for at once (stores.js appended): {kept}, or {refused} with why; a store without
     // it, its row read back once its queue is done)
     const out = typeof this.store.appended === "function"
       ? await this.store.appended(env.time)
       : (await this.store.appending, (await this.store.has?.(env.time)) ? { kept: true } : { refused: "that version wasn't kept" });
     if (this.refusedTime === env.time || !out?.kept) throw new Error(`TimeTravel didn't keep it (${String(out?.refused ?? "the version may be too large to keep, or your files are busy").slice(0, 200)})`);
+    if (this.session === session) session.applyRemote(env);
     setLastKept(this.store.id, { key, time: env.time });
     return env.time;
   }
