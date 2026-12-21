@@ -331,3 +331,25 @@ def ellipsis_writes(x, value):
 
 for x, value in [(np.arange(2), 7), (np.array(["a", "b"]), "z"), (np.array([1, "b"], object), "z")]:
     row(lambda: ellipsis_writes(x, value))
+
+
+# The view stays an array for out= and overrides. Native 0-d operations return scalars.
+def view_dispatch():
+    class Override:
+        def __array_ufunc__(self, ufunc, method, *inputs, **kwargs):
+            return v
+
+    a = np.array([0.0])
+    v = a[..., 0]
+    r = np.array(2.75).round(out=v)
+    return (r is v, a.tolist(), (Override() - v) is v, (v == Override()) is v,
+            type(4 - v).__name__, type(v == 3).__name__, type(-v).__name__)
+row(view_dispatch)
+
+
+# A scalar index yields integer coordinates, even if it came from an ellipsis view.
+def unravel_views():
+    v = np.array([4])[..., 0]
+    return [tuple((type(x).__name__, x.tolist()) for x in np.unravel_index(i, (2, 3), order=order))
+            for i, order in [(4, "C"), (v, "F"), ([4], "F")]]
+row(unravel_views)
