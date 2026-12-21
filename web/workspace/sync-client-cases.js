@@ -1979,9 +1979,11 @@ async function rebuildExclusive() {
     try {
       check(await until(async () => (await ctl("log")).rebuilt.length === 1), `${what}: announced, its answer held`);
       const t1 = (await ctl("log")).rebuilt[0].at, d0 = c.stats.deferred, r0 = c.stats.resumed;
+      let noticeHead;
       if (via === "notice") {
         const r = await ctl("probe", { ops: [{ dseq: 1, t: Date.now(), by: "person", op: "mkdir", path: "/theirs", kind: "folder", fid: "00000000000000b1" }] });
-        await ctl("notice", { head: r.ack.ops[0].seq });
+        noticeHead = r.ack.ops[0].seq;
+        await ctl("notice", { head: noticeHead });
       }
       if (via === "idle") await clock.advance(W.CLIENT.idlePullMs + 1000);
       if (via === "ops") await w.mkdir("/mine");
@@ -1990,8 +1992,10 @@ async function rebuildExclusive() {
       const during = (await ctl("log")).sent.filter((m) => m.at >= t1 && m.t !== "rebuilt").map((m) => m.t);
       const waited = via === "ops" || c.stats.deferred > d0;
       check(during.length === 0 && waited, `${what}: nothing else sent while the answer is held (${J({ sent: during, deferred: c.stats.deferred - d0 })})`);
+      if (via === "notice") check(c.debug().cursor < noticeHead, `${what}: the announced op is still ahead of the cursor`);
       await ctl("release");
-      check(await until(async () => settled(w, c), 15_000), `${what}: answered, and converged`);
+      // An index reply leaves the pending requests before its page is applied. The cursor advances after application.
+      check(await until(async () => (via !== "notice" || c.debug().cursor >= noticeHead) && await settled(w, c), 15_000), `${what}: answered, and converged`);
       const after = (await ctl("log")).sent.filter((m) => m.at >= t1 && m.t !== "rebuilt").map((m) => m.t);
       const ran = via === "ops" ? after.includes("ops") && !!(await w.stat("/mine")) : c.stats.resumed - r0 === 1 && after.includes("pull_index");
       check(ran && (via !== "notice" || !!(await w.stat("/theirs"))), `${what}: what waited ran after the answer${via === "ops" ? "" : ", the pull resumed once"} (${J({ resumed: c.stats.resumed - r0, after })})`);
