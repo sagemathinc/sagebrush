@@ -1,7 +1,8 @@
-"""scipy.stats for Sagebrush in the browser: the distributions William's
-QRPM book corpus uses (norm, t, f, chi2, cauchy, levy and binom), as SciPy
-1.18's: frozen or not, loc and scale, NumPy's broadcasting, SciPy's values at
-the support's ends and nan for an invalid parameter.  The statistics
+"""scipy.stats for Sagebrush in the browser: continuous and discrete
+distributions, their frozen forms and generic methods, as SciPy 1.18's.
+The numerical fallbacks follow scipy/stats/_distn_infrastructure.py and
+the distribution formulas _continuous_distns.py and _discrete_distns.py
+(BSD 3-Clause, see NOTICE.md).  The statistics
 functions (skew, kurtosis, pearsonr, spearmanr, linregress, rankdata,
 ttest_ind, levene, bartlett, fligner, fisher_exact, jarque_bera, describe,
 zscore, iqr, sem, kendalltau) are lib/_scipy_stats_py.py's,
@@ -11,7 +12,7 @@ itself.)
 The values come from scipy.special (lib/_special.py and
 lib/_special_ibeta.py), each tail computed directly rather than as 1 minus
 the other: a cdf of 1e-300 or an sf of 1e-300 keeps its digits.  Where
-Sagebrush computes no value (levy_stable, the fit methods, ...) it raises
+Sagebrush computes no value (levy_stable, some fit methods, ...) it raises
 NotImplementedError, never a guess."""
 
 try:
@@ -26,6 +27,7 @@ import numpy as np
 import scipy.special as _sc
 
 __all__ = ["norm", "t", "f", "chi2", "cauchy", "levy", "binom",
+           "uniform", "expon", "gamma", "truncnorm", "hypergeom", "chisquare",
            "rv_continuous", "rv_discrete", "rv_frozen", "levy_stable", "genextreme", "genpareto",
            "skew", "kurtosis", "pearsonr", "spearmanr", "linregress", "rankdata", "ttest_ind", "levene", "bartlett",
            "fligner", "fisher_exact", "jarque_bera", "describe", "zscore", "iqr", "sem", "kendalltau", "bootstrap", "BootstrapResult",
@@ -77,7 +79,7 @@ def _done(out, shape):
 
 def _unsupported(what):
     return NotImplementedError("scipy.stats.%s is not in Sagebrush yet (the distributions here: %s)"
-                               % (what, ", ".join(__all__[:7])))
+                               % (what, ", ".join(d for d in __all__ if isinstance(globals().get(d), _Dist))))
 
 
 class rv_frozen:
@@ -85,11 +87,35 @@ class rv_frozen:
     rv_continuous_frozen / rv_discrete_frozen)"""
 
     def __init__(self, dist, *args, **kwds):
-        self.dist = dist
         self.args = args
         self.kwds = kwds
+        self.dist = type(dist)(**dist._ctor_param)
+        shapes, _, _ = self.dist._parse(args, kwds, not dist.discrete)
+        self.a, self.b = self.dist._support(*shapes)
+
+    @property
+    def random_state(self):
+        return self.dist.random_state
+
+    @random_state.setter
+    def random_state(self, seed):
+        self.dist.random_state = seed
+
+    def expect(self, func=None, lb=None, ub=None, conditional=False, **kwds):
+        args, loc, scale = self.dist._parse(self.args, self.kwds, not self.dist.discrete)
+        if not self.dist.discrete:
+            kwds["scale"] = scale
+        return self.dist.expect(func, args=args, loc=loc, lb=lb, ub=ub, conditional=conditional, **kwds)
+
+    def __dir__(self):
+        # Include forwarded methods and the CPython class metadata absent in the browser.
+        names = set(object.__dir__(self)) - {"__getattr__", "__sagebrush_missing__"}
+        names.update(("__annotate_func__", "__class_getitem__", "__sizeof__", "__static_attributes__", "__weakref__"))
+        return names.union(self.dist._frozen_methods)
 
     def __getattr__(self, name):
+        if name not in self.dist._frozen_methods:
+            raise AttributeError(name)
         method = getattr(self.dist, name)
         if name in ("pdf", "logpdf", "pmf", "logpmf", "cdf", "logcdf", "sf", "logsf", "ppf", "isf"):
             return lambda x: method(x, *self.args, **self.kwds)
@@ -103,7 +129,6 @@ class rv_frozen:
             return lambda size=None, random_state=None: method(*self.args, size=size, random_state=random_state, **self.kwds)
         if name == "moment":
             return lambda order: method(order, *self.args, **self.kwds)
-        raise AttributeError("'rv_frozen' object has no attribute %r" % name)
 
 
 class _Dist:
@@ -112,6 +137,128 @@ class _Dist:
     name = ""
     shapes = ()
     discrete = False
+    _specialized = False
+    _frozen_methods = ("cdf", "logcdf", "sf", "logsf", "ppf", "isf", "mean", "var", "std", "median",
+                       "entropy", "support", "stats", "interval", "rvs", "moment")
+
+    def _configure(self, name, shapes, badvalue, seed):
+        # The original generators already declare shape names as class tuples
+        # and have vectorized stats implementations with their own edge cases.
+        self.name = name if name is not None else self.name or "Distribution"
+        self.badvalue = _NAN if badvalue is None else badvalue
+        self._random_state = None if seed is None else _random_state(seed)
+        if self._specialized:
+            names = self.shapes or ()
+            self._stats_has_moments = False
+        else:
+            from _scipy_rv import shape_names
+            import inspect
+            names = shape_names(shapes, self._pmf if self.discrete else self._pdf, self._cdf)
+            params = inspect.signature(self._stats).parameters
+            self._stats_has_moments = "moments" in params or any(p.kind == p.VAR_KEYWORD for p in params.values())
+        self._names = tuple(names)
+        self.numargs = len(names)
+        if not self._specialized:
+            self.shapes = ", ".join(names) or None
+
+    @property
+    def random_state(self):
+        return _random_state(None) if self._random_state is None else self._random_state
+
+    @random_state.setter
+    def random_state(self, seed):
+        self._random_state = _random_state(seed)
+
+    def _get_support(self, *args):
+        return self.a, self.b
+
+    def _support(self, *args):
+        return self._get_support(*args)
+
+    def _support_mask(self, x, *args):
+        a, b = self._support(*args)
+        return (a <= x) & (x <= b)
+
+    def _open_support_mask(self, x, *args):
+        a, b = self._support(*args)
+        return (a < x) & (x < b)
+
+    def _sf(self, x, *args):
+        return 1 - self._cdf(x, *args)
+
+    def _stats(self, *args):
+        return None, None, None, None
+
+    def _summary(self, moments, args):
+        if self._stats_has_moments:
+            return self._stats(*args, moments=moments)
+        return self._stats(*args)
+
+    def _optional(self, args, value, default, name):
+        # The last optional positional argument of _parse_args_stats / _parse_args_rvs.
+        if len(args) == self.numargs + (2 if self.discrete else 3):
+            if value != default:
+                raise TypeError("multiple values for argument '%s'" % name)
+            return args[:-1], args[-1]
+        return args, value
+
+    def _parameters(self, args, kwds):
+        args, loc, scale = self._parse(args, kwds, not self.discrete)
+        shape, (loc, scale, *shp) = _flat(loc, scale, *args)
+        ok = (scale > 0) & self._argcheck(*shp) & (loc == loc)
+        return shape, ok, loc[ok], scale[ok], [s[ok] for s in shp]
+
+    def _generic_stats(self, args, kwds, moments):
+        from _scipy_rv import complete_stats
+        args, moments = self._optional(args, moments, "mv", "moments")
+        shape, ok, loc, scale, shp = self._parameters(args, kwds)
+        out = []
+        if np.any(ok):
+            values = complete_stats(self, shp, moments)
+        for i, c in enumerate("mvsk"):
+            if c in moments:
+                r = np.full(ok.shape, self.badvalue, dtype=float)
+                if np.any(ok):
+                    v = values[i]
+                    r[ok] = v * scale + loc if c == "m" else v * scale * scale if c == "v" else v
+                out.append(_done(r, shape))
+        return out[0] if len(out) == 1 else tuple(out)
+
+    def moment(self, order, *args, **kwds):
+        from _scipy_rv import shifted_moment
+        if order != _math.floor(order):
+            raise ValueError("Moment must be an integer.")
+        if order < 0:
+            raise ValueError("Moment must be positive.")
+        shape, ok, loc, scale, shp = self._parameters(args, kwds)
+        out = np.full(ok.shape, self.badvalue, dtype=float)
+        if np.any(ok):
+            out[ok] = shifted_moment(self, int(order), shp, loc, scale)
+        return _done(out, shape)
+
+    def entropy(self, *args, **kwds):
+        from _scipy_rv import map_scalar
+        shape, ok, loc, scale, shp = self._parameters(args, kwds)
+        out = np.full(ok.shape, self.badvalue, dtype=float)
+        if np.any(ok):
+            h = map_scalar(self._entropy, *shp) if shp else self._entropy()
+            out[ok] = h + np.log(scale)
+        return _done(out, shape)
+
+    def nnlf(self, theta, x):
+        n = 1 if self.discrete else 2
+        if len(theta) < n:
+            raise ValueError("Not enough input arguments.")
+        args, loc = theta[:-n], theta[-n]
+        scale = 1 if self.discrete else theta[-1]
+        if not self._argcheck(*args) or scale <= 0:
+            return _INF
+        z = (np.asarray(x) - loc) / scale
+        if not np.all(self._support_mask(z, *args)):
+            return _INF
+        logp = self._logpmf if self.discrete else self._logpdf
+        return -np.sum(logp(z, *args), axis=0) + len(z) * np.log(scale)
+
 
     def __call__(self, *args, **kwds):
         return rv_frozen(self, *args, **kwds)
@@ -120,18 +267,21 @@ class _Dist:
         return rv_frozen(self, *args, **kwds)
 
     def _parse(self, args, kwds, scale_ok=True):
-        n = len(self.shapes)
+        n = self.numargs
         kwds = dict(kwds)
         args = list(args)
-        for i, s in enumerate(self.shapes):
-            if s in kwds:
-                if i < len(args):
+        if not scale_ok and "scale" in kwds:
+            raise TypeError("_parse_args() got an unexpected keyword argument 'scale'")
+        for i, s in enumerate(self._names):
+            if i < len(args):
+                if s in kwds:
                     raise TypeError("_parse_args() got multiple values for argument '%s'" % s)
+            elif s in kwds:
                 args.append(kwds.pop(s))
-        if len(args) < n:
-            missing = self.shapes[len(args):]
-            raise TypeError("_parse_args() missing %d required positional argument%s: %s"
-                            % (len(missing), "" if len(missing) == 1 else "s", ", ".join("'%s'" % m for m in missing)))
+            else:
+                missing = [k for k in self._names[i:] if k not in kwds]
+                raise TypeError("_parse_args() missing %d required positional argument%s: %s"
+                                % (len(missing), "" if len(missing) == 1 else "s", " and ".join(repr(k) for k in missing)))
         extra = args[n:]
         args = args[:n]
         for i, kw in enumerate(("loc", "scale")[:len(extra)]):
@@ -168,11 +318,15 @@ class _Dist:
             ok = bool(self._argcheck(*fargs)) and (self.discrete or float(scale) > 0)
             if not ok:
                 # (SciPy's: two Python floats, nan, for invalid parameters)
-                return _NAN, _NAN
+                return self.badvalue, self.badvalue
         if self.discrete:
             raw = [np.asarray(x) for x in args]
             ra, rb = self._support_raw(*raw)
             lo, hi = np.asarray(ra) + np.asarray(loc), np.asarray(rb) + np.asarray(loc)
+        elif not self._specialized:
+            ra, rb = self._support(*[np.asarray(x) for x in args])
+            lo = np.asarray(loc) + np.asarray(scale) * ra
+            hi = np.asarray(loc) + np.asarray(scale) * rb
         else:
             lo = np.asarray(loc, dtype=float) + np.asarray(scale, dtype=float) * a
             hi = np.asarray(loc, dtype=float) + np.asarray(scale, dtype=float) * b
@@ -180,8 +334,8 @@ class _Dist:
         shape = np.broadcast_arrays(np.asarray(lo), np.asarray(hi), np.asarray(ok))[0].shape
         lo, hi, ok = [np.broadcast_to(np.asarray(v), shape) for v in (lo, hi, ok)]
         if not np.all(ok):
-            lo = np.where(ok, lo.astype(float), _NAN)
-            hi = np.where(ok, hi.astype(float), _NAN)
+            lo = np.where(ok, lo.astype(float), self.badvalue)
+            hi = np.where(ok, hi.astype(float), self.badvalue)
         return _scalar_or(np.array(lo)), _scalar_or(np.array(hi))
 
     def fit(self, *args, **kwds):
@@ -211,9 +365,110 @@ class rv_continuous(_Dist):
     _pdf, _cdf, _sf, _ppf, _isf (and their logs where they lose digits) of
     each subclass, with loc and scale applied here"""
     _pdf_at_ends = False
+    _frozen_methods = _Dist._frozen_methods + ("pdf", "logpdf")
 
-    def _support(self, *args):
-        return -_INF, _INF
+    def __init__(self, momtype=1, a=None, b=None, xtol=1e-14, badvalue=None, name=None,
+                 longname=None, shapes=None, seed=None):
+        self._ctor_param = dict(momtype=momtype, a=a, b=b, xtol=xtol, badvalue=badvalue,
+                                name=name, longname=longname, shapes=shapes, seed=seed)
+        self.a = -_INF if a is None else a
+        self.b = _INF if b is None else b
+        self.xtol = xtol
+        self.moment_type = momtype
+        self._configure(name, shapes, badvalue, seed)
+
+    def _pdf(self, x, *args):
+        # SciPy's five-point derivative, including the order of the additions.
+        dx = 1e-5
+        value = 0.0
+        for i, w in enumerate((1, -8, 0, 8, -1)):
+            value = value + (w / 12.0) * self._cdf(x + (i - 2) * dx, *args)
+        return value / dx
+
+    def _cdf_single(self, x, *args):
+        from scipy.integrate import quad
+        return quad(self._pdf, self._support(*args)[0], x, args=args)[0]
+
+    def _cdf(self, x, *args):
+        from _scipy_rv import map_scalar
+        return map_scalar(self._cdf_single, x, *args)
+
+    def _ppf_single(self, q, *args):
+        from scipy.optimize import brentq
+        a, b = self._support(*args)
+
+        def residual(x):
+            if x <= a:
+                return -q
+            if x >= b:
+                return 1 - q
+            return self.cdf(x, *args) - q
+
+        left, right = a, b
+        if not _math.isfinite(left):
+            left = min(-10., right)
+            while residual(left) > 0:
+                left, right = left * 10, left
+        if not _math.isfinite(right):
+            right = max(10., left)
+            while residual(right) < 0:
+                left, right = right, right * 10
+        return brentq(residual, left, right, xtol=self.xtol)
+
+    def _ppf(self, q, *args):
+        from _scipy_rv import map_scalar
+        return map_scalar(self._ppf_single, q, *args)
+
+    def _munp(self, n, *args):
+        from scipy.integrate import quad
+        from _scipy_rv import map_scalar
+
+        def raw(*params):
+            if self.moment_type == 0:
+                a, b = self._support(*params)
+                return quad(lambda x: x**n * self.pdf(x, *params), a, b)[0]
+            return quad(lambda q: self.ppf(q, *params)**n, 0., 1.)[0]
+
+        return map_scalar(raw, *args) if args else raw()
+
+    def _entropy(self, *args):
+        from scipy.integrate import quad
+        a, b = self._support(*args)
+        return quad(lambda x: _sc.entr(self._pdf(x, *args)), a, b)[0]
+
+    def expect(self, func=None, args=(), loc=0, scale=1, lb=None, ub=None, conditional=False, **kwds):
+        from scipy.integrate import quad
+        a, b = self._support(*args)
+        if lb is None:
+            lb = loc + scale * a
+        if ub is None:
+            ub = loc + scale * b
+
+        def integrand(x):
+            return (x if func is None else func(x)) * self.pdf(x, *args, loc=loc, scale=scale)
+
+        # Split off the tails to integrate even when a bound is infinite.
+        lo, hi = self.cdf([lb, ub], *args, loc=loc, scale=scale)
+        mass = hi - lo
+        c, d = self.ppf(lo + mass * np.array([.05, .95]), *args, loc=loc, scale=scale)
+        value = sum(quad(integrand, l, r, **kwds)[0] for l, r in ((lb, c), (c, d), (d, ub)))
+        return _scalar_or(value / mass if conditional else value)
+
+    def fit_loc_scale(self, data, *args):
+        m, v = self.stats(*args)
+        scale = np.sqrt(np.var(data) / v)
+        loc = np.mean(data) - scale * m
+        return (loc if np.isfinite(loc) else 0, scale if np.isfinite(scale) and scale > 0 else 1)
+
+    def _fitstart(self, data):
+        from _scipy_rv import fit_start
+        return fit_start(self, data)
+
+    def fit(self, *args, **kwds):
+        if self._specialized:
+            raise _unsupported("%s.fit" % self.name)
+        from _scipy_rv import fit
+        return fit(self, *args, **kwds)
 
     def _logpdf(self, z, *args):
         with np.errstate(divide="ignore"):
@@ -248,12 +503,15 @@ class rv_continuous(_Dist):
         shape, x, loc, scale, shp, ok, a, b = self._prep(x, args, kwds)
         with np.errstate(invalid="ignore", divide="ignore", over="ignore"):
             z = (x - loc) / scale
-        out = np.full(x.shape, _NAN)
+        out = np.full(x.shape, self.badvalue, dtype=float)
         lo = ok & (z <= a) & (z == z)
         hi = ok & (z >= b) & (z == z)
         mid = ok & (z > a) & (z < b)
         out[lo] = below
         out[hi] = above
+        if not self._specialized and which in ("pdf", "logpdf"):
+            mid = ok & self._support_mask(z, *shp)
+            out[ok & (z == z) & ~mid] = below
         if self._pdf_at_ends and which in ("pdf", "logpdf"):
             # (SciPy evaluates these distributions' density formula at the support's ends, 0 and inf: inf, a
             # value, 0 or nan by the shape, as chi2.pdf(0, 1) = inf, f.pdf(inf, 3, 7.5) = nan)
@@ -292,7 +550,7 @@ class rv_continuous(_Dist):
 
     def _quantile(self, q, args, kwds, inner, end0, end1):
         shape, q, loc, scale, shp, ok, a, b = self._prep(q, args, kwds)
-        out = np.full(q.shape, _NAN)
+        out = np.full(q.shape, self.badvalue, dtype=float)
         e0 = ok & (q == 0)
         e1 = ok & (q == 1)
         mid = ok & (q > 0) & (q < 1)
@@ -309,6 +567,8 @@ class rv_continuous(_Dist):
         return self._quantile(q, args, kwds, self._isf, lambda a, b: b, lambda a, b: a)
 
     def stats(self, *args, moments="mv", **kwds):
+        if not self._specialized:
+            return self._generic_stats(args, kwds, moments)
         args, loc, scale = self._parse(args, kwds)
         shape, arrs = _flat(loc, scale, *args)
         loc, scale = arrs[:2]
@@ -332,19 +592,25 @@ class rv_continuous(_Dist):
         return res[0] if len(res) == 1 else tuple(res)
 
     def rvs(self, *args, size=None, random_state=None, **kwds):
+        if not self._specialized:
+            args, size = self._optional(args, size, None, "size")
         args, loc, scale = self._parse(args, kwds)
         shape, z_args = _rvs_shape(self, args, loc, scale, size, True)
-        rs = _random_state(random_state)
-        z = self._rvs(rs, shape, *[np.broadcast_to(np.asarray(a, dtype=float), shape) for a in args])
+        rs = self.random_state if random_state is None else _random_state(random_state)
+        if not self._specialized and np.all(np.asarray(scale) == 0):
+            z = np.zeros(shape)
+        else:
+            z = self._rvs(*z_args, size=shape, random_state=rs)
         out = np.asarray(z, dtype=float) * np.asarray(scale, dtype=float) + np.asarray(loc, dtype=float)
         return _scalar_or(np.asarray(out, dtype=float).reshape(shape))
 
-    def _rvs(self, rs, shape, *args):
+    def _rvs(self, *args, size=None, random_state=None):
+        rs, shape = random_state, size
         # (by inversion of a uniform draw: SciPy's own default, rv_continuous._rvs, so the same seed gives
         # SciPy's numbers)
         u = rs.uniform(size=None if shape == () else shape)
         flat = np.asarray(u, dtype=float).reshape(-1)
-        return np.asarray(self._ppf(flat, *[np.asarray(a, dtype=float).reshape(-1) for a in args]), dtype=float).reshape(shape)
+        return np.asarray(self._ppf(flat, *[np.broadcast_to(a, shape).reshape(-1) for a in args]), dtype=float).reshape(shape)
 
 
 _DOMAIN = ("Domain error in arguments. The `scale` parameter must be positive for all distributions, and many "
@@ -355,10 +621,17 @@ def _rvs_shape(dist, args, loc, scale, size, continuous):
     """the sample's shape (size, else the parameters' broadcast shape) after SciPy's checks: every parameter in its
     domain (ValueError otherwise) and the parameters broadcasting to size"""
     fargs = [np.asarray(a, dtype=float) for a in args]
-    ok = dist._argcheck(*fargs) & (np.asarray(scale, dtype=float) > 0 if continuous else True)
+    scales = np.asarray(scale, dtype=float)
+    ok = dist._argcheck(*fargs)
+    if continuous:
+        ok = ok & (scales > 0 if dist._specialized else scales >= 0)
     if not np.all(ok):
         raise ValueError(_DOMAIN % dist.name)
     bshape = np.broadcast_arrays(np.asarray(loc), np.asarray(scale), *fargs)[0].shape
+    if not dist._specialized:
+        while bshape and bshape[0] == 1:
+            bshape = bshape[1:]
+        fargs = [a.reshape(bshape) for a in np.broadcast_arrays(*fargs, np.asarray(loc), scales)[:-2]]
     if size is None:
         return bshape, fargs
     # (SciPy's, from NumPy's: a scalar bool is refused; an array gives its elements, a sequence its items, a bool
@@ -399,7 +672,7 @@ def _rvs_shape(dist, args, loc, scale, size, continuous):
 
 
 def _no_sampler(name, method):
-    def f(self, rs, shape, *args):
+    def f(self, *args, size=None, random_state=None):
         raise NotImplementedError("scipy.stats.%s.rvs is not in Sagebrush yet: Sagebrush's numpy.random has no %s, "
                                   "SciPy's sampler for it" % (name, method))
     return f
@@ -424,7 +697,11 @@ def _random_state(seed):
 class norm_gen(rv_continuous):
     """the normal distribution: Phi by ndtr, its log by log_ndtr, the
     quantile by ndtri, each tail directly"""
+    _specialized = True
     name = "norm"
+
+    def _entropy(self):
+        return .5 * (np.log(2*np.pi) + 1)
 
     def _pdf(self, z):
         return np.exp(-0.5 * z * z - _LOG_SQRT_2PI)
@@ -453,8 +730,8 @@ class norm_gen(rv_continuous):
     def _stats(self):
         return 0.0, 1.0, 0.0, 0.0
 
-    def _rvs(self, rs, shape):
-        return rs.standard_normal(None if shape == () else shape)
+    def _rvs(self, size=None, random_state=None):
+        return random_state.standard_normal(None if size == () else size)
 
 
 norm = norm_gen()
@@ -469,8 +746,16 @@ class t_gen(rv_continuous):
     would round to 1 (DLMF 8.17.4's symmetry, each form where its argument
     keeps its digits); the quantile by the inverse of the same form; df = inf
     is the standard normal, the limit, as SciPy's"""
+    _specialized = True
     name = "t"
     shapes = ("df",)
+
+    def _entropy(self, df):
+        if df >= 100:
+            return (norm._entropy() + 1/df + df**-2./4 - df**-3./6
+                    - df**-4./8 + 3/10*df**-5. + df**-6./4)
+        a, b = df/2, (df+1)/2
+        return b*(_sc.digamma(b) - _sc.digamma(a)) + np.log(np.sqrt(df)*_sc.beta(a, .5))
 
     def _by_df(self, finite, normal, z, df):
         # (df = inf is the standard normal, its limit, as SciPy's; the other elements by the finite formulas)
@@ -924,9 +1209,15 @@ def _special_betaln(a, b):
 class f_gen(rv_continuous):
     """the F distribution: cdf I_w(dfn/2, dfd/2), w = dfn x/(dfn x + dfd), and
     sf I_(1-w)(dfd/2, dfn/2) with 1 - w = dfd/(dfn x + dfd) formed directly"""
+    _specialized = True
     name = "f"
     shapes = ("dfn", "dfd")
     _pdf_at_ends = True
+
+    def _entropy(self, dfn, dfd):
+        a, b, c = dfn/2, dfd/2, (dfn + dfd)/2
+        return (np.log(dfd) - np.log(dfn) + _sc.betaln(a, b)
+                + (1-a)*_sc.psi(a) - (1+b)*_sc.psi(b) + c*_sc.psi(c))
 
     def _support(self, dfn, dfd):
         return 0.0, _INF
@@ -1001,7 +1292,7 @@ class f_gen(rv_continuous):
     _rvs = _no_sampler("f", "f")
 
 
-f = f_gen()
+f = f_gen(a=0.)
 
 
 # ------------------------------------------------------------------ chi-squared
@@ -1009,9 +1300,18 @@ f = f_gen()
 class chi2_gen(rv_continuous):
     """the chi-squared distribution: P(df/2, x/2) and Q(df/2, x/2), the
     quantile by their inverses"""
+    _specialized = True
     name = "chi2"
     shapes = ("df",)
     _pdf_at_ends = True
+
+    def _entropy(self, df):
+        a = df / 2
+        if a < 125:
+            return a + np.log(2) + _sc.gammaln(a) + (1-a)*_sc.psi(a)
+        h = .5/a
+        c = np.log(2) + norm._entropy()
+        return h*(-2/3 + h*(-1/3 + h*(-4/45 + h/7.5))) + .5*np.log(a) + c
 
     def _support(self, df):
         return 0.0, _INF
@@ -1040,7 +1340,7 @@ class chi2_gen(rv_continuous):
     _rvs = _no_sampler("chi2", "chisquare")
 
 
-chi2 = chi2_gen()
+chi2 = chi2_gen(a=0.)
 
 
 # ------------------------------------------------------------------ Cauchy
@@ -1048,7 +1348,11 @@ chi2 = chi2_gen()
 class cauchy_gen(rv_continuous):
     """the Cauchy distribution: 1/2 + atan(x)/pi, each tail as atan(1/|x|)/pi
     where it is the smaller (no 1 - ... for large |x|)"""
+    _specialized = True
     name = "cauchy"
+
+    def _entropy(self):
+        return np.log(4*np.pi)
 
     def _pdf(self, z):
         # (SciPy's 1/pi/(1 + z^2), which keeps pdf(1e154) = 3.183098861837906e-309, a subnormal, where
@@ -1092,6 +1396,7 @@ class levy_gen(rv_continuous):
     """the Levy distribution: cdf erfc(1/sqrt(2x)), sf erf(1/sqrt(2x)) (by
     erfc's complement only where that is the larger), the quantile
     1/(2 erfcinv(q)^2)"""
+    _specialized = True
     name = "levy"
 
     def _support(self):
@@ -1119,7 +1424,7 @@ class levy_gen(rv_continuous):
 
 
 
-levy = levy_gen()
+levy = levy_gen(a=0.)
 
 
 # ------------------------------------------------------------------ binomial
@@ -1128,6 +1433,131 @@ class rv_discrete(_Dist):
     """A discrete distribution on the integers, as SciPy's rv_discrete: loc
     shifts it; there is no scale"""
     discrete = True
+    _frozen_methods = _Dist._frozen_methods + ("pmf", "logpmf")
+
+    def __init__(self, a=0, b=_INF, name=None, badvalue=None, moment_tol=1e-8, values=None,
+                 inc=1, longname=None, shapes=None, seed=None):
+        self.a, self.b = a, b
+        self.inc, self.moment_tol = inc, moment_tol
+        self._sample = values is not None
+        self._ctor_param = dict(a=a, b=b, name=name, badvalue=badvalue, moment_tol=moment_tol,
+                                values=values, inc=inc, longname=longname, shapes=shapes, seed=seed)
+        if self._sample:
+            x, p = [np.asarray(v) for v in values]
+            if x.shape != p.shape:
+                raise ValueError("xk and pk must have the same shape.")
+            if np.any(p < 0):
+                raise ValueError("All elements of pk must be non-negative.")
+            if not np.allclose(np.sum(p), 1):
+                raise ValueError("The sum of provided pk is not 1.")
+            order = np.argsort(x.ravel())
+            self.xk, self.pk = x.ravel()[order], p.ravel()[order]
+            if np.any(self.xk[1:] == self.xk[:-1]):
+                raise ValueError("xk may not contain duplicate values.")
+            self.a, self.b = self.xk[0], self.xk[-1]
+            self.qvals = np.cumsum(self.pk)
+            shapes = " "
+        self._configure(name, shapes, badvalue, seed)
+
+    def _support_raw(self, *args):
+        return self._support(*args)
+
+    def _nonzero(self, k, *args):
+        return k == np.floor(k)
+
+    def _pmf(self, k, *args):
+        if self._sample:
+            i = np.searchsorted(self.xk, k)
+            return np.where(self.xk[i] == k, self.pk[i], 0.)
+        return self._cdf(k, *args) - self._cdf(k - 1, *args)
+
+    def _logpmf(self, k, *args):
+        with np.errstate(divide="ignore"):
+            return np.log(self._pmf(k, *args))
+
+    def _cdf(self, k, *args):
+        from _scipy_rv import map_scalar
+        if self._sample:
+            return self.qvals[np.searchsorted(self.xk, k, side="right") - 1]
+
+        def cumulative(x, *params):
+            a, _ = self._support(*params)
+            if not _math.isfinite(a):
+                raise _unsupported("rv_discrete.cdf with unbounded lower support")
+            return np.sum(self._pmf(np.arange(a, np.floor(x) + 1), *params))
+
+        return map_scalar(cumulative, k, *args)
+
+    def _ppf(self, q, *args):
+        from _scipy_rv import map_scalar
+        if self._sample:
+            # First cumulative mass >= q, including exact hits and zero-mass ties.
+            # As in SciPy's argmax, an all-false row selects the first point.
+            i = np.searchsorted(self.qvals, q)
+            return self.xk[np.where(i == len(self.xk), 0, i)]
+
+        def quantile(p, *params):
+            a, b = self._support(*params)
+            lo, hi = a - 1, b
+            if not _math.isfinite(lo):
+                lo = min(-10., b - 1)
+                while self._cdf(lo, *params) >= p:
+                    lo *= 2.
+                    if not _math.isfinite(lo):
+                        raise ValueError("Could not bracket the discrete quantile.")
+            if not _math.isfinite(hi):
+                hi = max(a, 1)
+                while self._cdf(hi, *params) < p:
+                    hi *= 2.
+                    if not _math.isfinite(hi):
+                        raise ValueError("Could not bracket the discrete quantile.")
+            while hi - lo > 1:
+                mid = (hi + lo) // 2
+                if mid == lo or mid == hi:
+                    raise _unsupported("rv_discrete.ppf outside integer precision")
+                if self._cdf(mid, *params) >= p:
+                    hi = mid
+                else:
+                    lo = mid
+            return hi
+
+        return map_scalar(quantile, q, *args)
+
+    def _rvs(self, *args, size=None, random_state=None):
+        return self._ppf(random_state.uniform(size=size), *args)
+
+    def expect(self, func=None, args=(), loc=0, lb=None, ub=None, conditional=False,
+               maxcount=1000, tolerance=1e-10, chunksize=32):
+        from _scipy_rv import discrete_sum
+        a, b = self._support(*args)
+        lo = a if lb is None else lb - loc
+        hi = b if ub is None else ub - loc
+
+        def term(x):
+            return (x + loc if func is None else func(x + loc)) * self.pmf(x, *args)
+        if self._sample:
+            value = np.sum(term(self.xk[(self.xk >= lo) & (self.xk <= hi)]))
+        else:
+            value = discrete_sum(self, term, args, lo, hi, maxcount, tolerance, chunksize)
+        if conditional:
+            value /= self.sf(lo - 1, *args) - self.sf(hi, *args)
+        return value
+
+    def _munp(self, n, *args):
+        from _scipy_rv import map_scalar
+        if self._sample:
+            return np.sum(self.xk**n * self.pk)
+
+        def raw(*params):
+            return self.expect(lambda x: x**n, args=params, tolerance=self.moment_tol)
+        return map_scalar(raw, *args) if args else raw()
+
+    def _entropy(self, *args):
+        if self._sample:
+            return np.sum(_sc.entr(self.pk / np.sum(self.pk)))
+        a, b = self._support(*args)
+        from _scipy_rv import discrete_sum
+        return discrete_sum(self, lambda x: _sc.entr(self.pmf(x, *args)), args, a, b, tolerance=self.moment_tol)
 
     def _prep(self, k, args, kwds, shift=True):
         args, loc, _ = self._parse(args, kwds, scale_ok=False)
@@ -1140,76 +1570,78 @@ class rv_discrete(_Dist):
 
     def pmf(self, k, *args, **kwds):
         shape, k, loc, shp, ok, a, b = self._prep(k, args, kwds)
-        out = np.where(ok & (k == k), 0.0, _NAN)
-        mid = ok & (k >= a) & (k <= b) & (k == np.floor(k))
+        out = np.where(ok & (k == k), 0.0, self.badvalue)
+        mid = ok & (k >= a) & (k <= b) & (self._sample | self._nonzero(k, *shp))
         if np.any(mid):
-            out[mid] = self._pmf(k[mid], *[s[mid] for s in shp])
+            v = self._pmf(k[mid], *[s[mid] for s in shp])
+            out[mid] = v if self._specialized else np.clip(v, 0, 1)
         return _done(out, shape)
 
     def logpmf(self, k, *args, **kwds):
         shape, k, loc, shp, ok, a, b = self._prep(k, args, kwds)
-        out = np.where(ok & (k == k), -_INF, _NAN)
-        mid = ok & (k >= a) & (k <= b) & (k == np.floor(k))
+        out = np.where(ok & (k == k), -_INF, self.badvalue)
+        mid = ok & (k >= a) & (k <= b) & (self._sample | self._nonzero(k, *shp))
         if np.any(mid):
             out[mid] = self._logpmf(k[mid], *[s[mid] for s in shp])
         return _done(out, shape)
 
-    def cdf(self, k, *args, **kwds):
+    def _logcdf(self, k, *args):
+        with np.errstate(divide="ignore"):
+            return np.log(self._cdf(k, *args))
+
+    def _logsf(self, k, *args):
+        with np.errstate(divide="ignore"):
+            return np.log(self._sf(k, *args))
+
+    def _tail(self, k, args, kwds, inner, upper, log):
         shape, k, loc, shp, ok, a, b = self._prep(k, args, kwds)
-        k = np.floor(k)
-        out = np.full(k.shape, _NAN)
-        out[ok & (k < a)] = 0.0
-        out[ok & (k >= b)] = 1.0
+        out = np.full(k.shape, self.badvalue, dtype=float)
+        zero, one = (-_INF, 0.) if log else (0., 1.)
+        out[ok & (k < a)] = one if upper else zero
+        # SciPy's logcdf is zero above support even for invalid parameters.
+        out[(k >= b) & (ok | (log and not upper))] = zero if upper else one
         mid = ok & (k >= a) & (k < b)
         if np.any(mid):
-            out[mid] = self._cdf(k[mid], *[s[mid] for s in shp])
+            v = inner(k[mid], *[s[mid] for s in shp])
+            out[mid] = v if log or self._specialized else np.clip(v, 0, 1)
         return _done(out, shape)
+
+    def cdf(self, k, *args, **kwds):
+        return self._tail(k, args, kwds, self._cdf, False, False)
 
     def sf(self, k, *args, **kwds):
-        shape, k, loc, shp, ok, a, b = self._prep(k, args, kwds)
-        k = np.floor(k)
-        out = np.full(k.shape, _NAN)
-        out[ok & (k < a)] = 1.0
-        out[ok & (k >= b)] = 0.0
-        mid = ok & (k >= a) & (k < b)
-        if np.any(mid):
-            out[mid] = self._sf(k[mid], *[s[mid] for s in shp])
-        return _done(out, shape)
+        return self._tail(k, args, kwds, self._sf, True, False)
 
     def logcdf(self, k, *args, **kwds):
-        # (SciPy's: log(cdf), and 0 at k >= the support's end even where the parameters are invalid)
-        shape, kk, loc, shp, ok, a, b = self._prep(k, args, kwds)
-        with np.errstate(divide="ignore"):
-            out = np.log(np.asarray(self.cdf(k, *args, **kwds), dtype=float)).reshape(-1)
-        out[np.floor(kk) >= b] = 0.0
-        return _done(out, shape)
+        return self._tail(k, args, kwds, self._logcdf, False, True)
 
     def logsf(self, k, *args, **kwds):
-        # (SciPy's: log(sf), and 0 below the support's start even where the parameters are invalid)
-        shape, kk, loc, shp, ok, a, b = self._prep(k, args, kwds)
-        with np.errstate(divide="ignore"):
-            out = np.log(np.asarray(self.sf(k, *args, **kwds), dtype=float)).reshape(-1)
-        out[ok & (np.floor(kk) < a)] = 0.0
-        return _done(out, shape)
+        return self._tail(k, args, kwds, self._logsf, True, True)
 
-    def ppf(self, q, *args, **kwds):
-        # (the least k with cdf(k) >= q; SciPy's: a - 1 at q = 0, b at q = 1, nan outside [0, 1])
+    def _quantile(self, q, args, kwds, inner, upper):
         shape, q, loc, shp, ok, a, b = self._prep(q, args, kwds, shift=False)
-        out = np.full(q.shape, _NAN)
-        e0 = ok & (q == 0)
-        e1 = ok & (q == 1)
-        out[e0] = (a - 1)[e0]
-        out[e1] = b[e1]
+        out = np.full(q.shape, self.badvalue, dtype=float)
+        low = ok & (q == (1 if upper else 0))
+        high = ok & (q == (0 if upper else 1))
+        out[low] = (a - 1 + loc)[low]
+        out[high] = (b + loc)[high]
         mid = ok & (q > 0) & (q < 1)
         if np.any(mid):
-            out[mid] = self._ppf(q[mid], *[s[mid] for s in shp])
-        return _done(out + loc, shape)
+            out[mid] = inner(q[mid], *[s[mid] for s in shp]) + loc[mid]
+        return _done(out, shape)
+
+    def _isf(self, q, *args):
+        return self.ppf(1. - q, *args)
+
+    def ppf(self, q, *args, **kwds):
+        return self._quantile(q, args, kwds, self._ppf, False)
 
     def isf(self, q, *args, **kwds):
-        # (SciPy's: ppf(1 - q), 1 - q rounded)
-        return self.ppf(1 - np.asarray(q, dtype=float), *args, **kwds)
+        return self._quantile(q, args, kwds, self._isf, True)
 
     def stats(self, *args, moments="mv", **kwds):
+        if not self._specialized:
+            return self._generic_stats(args, kwds, moments)
         args, loc, _ = self._parse(args, kwds, scale_ok=False)
         shape, arrs = _flat(loc, *args)
         loc = arrs[0]
@@ -1226,10 +1658,18 @@ class rv_discrete(_Dist):
         return res[0] if len(res) == 1 else tuple(res)
 
     def rvs(self, *args, size=None, random_state=None, **kwds):
+        if not self._specialized:
+            args, size = self._optional(args, size, None, "size")
         args, loc, _ = self._parse(args, kwds, scale_ok=False)
         shape, fargs = _rvs_shape(self, args, loc, 1, size, False)
-        rs = _random_state(random_state)
-        z = self._rvs(rs, shape, *[np.broadcast_to(np.asarray(a), shape) for a in args])
+        rs = self.random_state if random_state is None else _random_state(random_state)
+        if self._specialized:
+            fargs = [np.broadcast_to(np.asarray(a), shape) for a in args]
+        z = self._rvs(*fargs, size=shape, random_state=rs)
+        if self._sample:
+            return _scalar_or(np.asarray(z + np.asarray(loc)).reshape(shape))
+        if not self._specialized and not shape:
+            return int((np.asarray(z) + np.asarray(loc)).reshape(()))
         return _scalar_or(np.asarray(np.asarray(z) + np.asarray(loc), dtype=np.int64).reshape(shape))
 
 
@@ -1373,6 +1813,7 @@ class binom_gen(rv_discrete):
     error of q (rigorous bounds, then exact sums at a tie, for any n). The cdf is a few ulps from the exact value, so
     ppf(cdf(k)) is not always k: where the computed cdf(k) is above the exact
     one, the least k with the exact cdf(k) >= q is k + 1 (#2533)"""
+    _specialized = True
     name = "binom"
     shapes = ("n", "p")
 
@@ -1391,9 +1832,11 @@ class binom_gen(rv_discrete):
         return np.exp(self._logpmf(k, n, p))
 
     def _cdf(self, k, n, p):
+        k = np.floor(k)
         return _sc.betaincc(k + 1, n - k, p)
 
     def _sf(self, k, n, p):
+        k = np.floor(k)
         return _sc.betainc(k + 1, n - k, p)
 
     def _search(self, q, n, p, upper):
@@ -1441,15 +1884,300 @@ class binom_gen(rv_discrete):
             g2 = 1.0 / var - 6.0 / n
         return mu, var, g1, g2
 
-    def _rvs(self, rs, shape, n, p):
+    def _rvs(self, n, p, size=None, random_state=None):
         # (SciPy's: the random state's binomial, NumPy's draws)
-        return rs.binomial(n, p, shape)
+        return random_state.binomial(n, p, size)
 
     def _support_raw(self, n, p):
         return np.zeros_like(n), n
 
 
 binom = binom_gen()
+
+
+# ------------------------------------------------------------------ examples in the probability distributions guide
+
+class _uniform_gen(rv_continuous):
+    def _entropy(self):
+        return 0.
+
+    def fit(self, data, *args, **kwds):
+        from _scipy_rv import fit_simple
+        return fit_simple(self, data, *args, **kwds)
+
+    def _pdf(self, x):
+        return np.ones_like(x)
+
+    def _cdf(self, x):
+        return x
+
+    def _ppf(self, q):
+        return q
+
+    def _stats(self):
+        return .5, 1./12, 0., -1.2
+
+
+class _expon_gen(rv_continuous):
+    def _entropy(self):
+        return 1.
+
+    def fit(self, data, *args, **kwds):
+        from _scipy_rv import fit_simple
+        return fit_simple(self, data, *args, **kwds)
+
+    def _pdf(self, x):
+        return np.exp(-x)
+
+    def _logpdf(self, x):
+        return -x
+
+    def _cdf(self, x):
+        return -np.expm1(-x)
+
+    def _sf(self, x):
+        return np.exp(-x)
+
+    def _logsf(self, x):
+        return -x
+
+    def _ppf(self, q):
+        return -np.log1p(-q)
+
+    def _isf(self, q):
+        return -np.log(q)
+
+    def _stats(self):
+        return 1., 1., 2., 6.
+
+    def _rvs(self, size=None, random_state=None):
+        return random_state.standard_exponential(size)
+
+
+class _gamma_gen(rv_continuous):
+    def _fitstart(self, data):
+        from _scipy_rv import fit_start
+        centered = np.asarray(data) - np.mean(data)
+        skew = np.mean(centered**3) / np.power(np.mean(centered**2), 1.5)
+        return fit_start(self, data, (4 / (1e-8 + skew**2),))
+
+    def fit(self, data, *args, **kwds):
+        from _scipy_rv import fit_gamma
+        return fit_gamma(self, data, *args, **kwds)
+
+    def _entropy(self, a):
+        if a < 250:
+            return _sc.psi(a)*(1-a) + a + _sc.gammaln(a)
+        return (.5*(1. + np.log(2*np.pi) + np.log(a)) - 1/(3*a)
+                - a**-2./12 - a**-3./90 + a**-4./120)
+
+    def _pdf(self, x, a):
+        return np.exp(self._logpdf(x, a))
+
+    def _logpdf(self, x, a):
+        return _sc.xlogy(a - 1, x) - x - _sc.gammaln(a)
+
+    def _cdf(self, x, a):
+        return _sc.gammainc(a, x)
+
+    def _sf(self, x, a):
+        return _sc.gammaincc(a, x)
+
+    def _ppf(self, q, a):
+        return _sc.gammaincinv(a, q)
+
+    def _isf(self, q, a):
+        return _sc.gammainccinv(a, q)
+
+    def _stats(self, a):
+        return a, a, 2 / np.sqrt(a), 6 / a
+
+    def _rvs(self, a, size=None, random_state=None):
+        if not hasattr(random_state, "standard_gamma"):
+            raise _unsupported("gamma.rvs with this generator")
+        return random_state.standard_gamma(a, size)
+
+
+def _normal_logmass(a, b):
+    # Reflect the right tail into the left before differencing log probabilities.
+    x = _sc.log_ndtr(np.where(a > 0, -a, b))
+    y = _sc.log_ndtr(np.where(a > 0, -b, a))
+    with np.errstate(divide="ignore", invalid="ignore"):
+        return np.where((a <= 0) & (b > 0), np.log1p(-_sc.ndtr(a) - _sc.ndtr(-b)),
+                        x + np.log(-np.expm1(y - x)))
+
+
+class _truncnorm_gen(rv_continuous):
+    def _fitstart(self, data):
+        from _scipy_rv import fit_start
+        return fit_start(self, data, (np.min(data), np.max(data)))
+
+    def _entropy(self, a, b):
+        z = _sc.ndtr(b) - _sc.ndtr(a)
+        return (np.log(np.sqrt(2*np.pi*np.e) * z)
+                + (a*norm._pdf(a) - b*norm._pdf(b)) / (2*z))
+
+    def _stats(self, a, b):
+        # Boundary terms in the first two moments, including infinite limits.
+        pa, pb = self._pdf(a, a, b), self._pdf(b, a, b)
+        mu = pa - pb
+        with np.errstate(invalid="ignore"):
+            var = 1 + (np.where(pa == 0, 0., (a-mu)*pa) - np.where(pb == 0, 0., (b-mu)*pb))
+        return mu, var, None, None
+
+    def _ppf(self, q, a, b):
+        from _scipy_rv import map_scalar
+        left = a < 0
+        x = _sc.log_ndtr(np.where(left, a, -b))
+        mass = _normal_logmass(a, b)
+        # Match the normal kernels used in the two terms when a < 0 < b.
+        # Even a one-ulp shift can dominate the sum for q close to one.
+        central = left & (b > 0)
+        if np.any(central):
+            from _scipy_rv import normal_left_logmass, normal_left_mass
+            t = -a[central] * np.sqrt(.5)
+            p = _sc.ndtr(a[central])
+            tail = (t >= 1) & (t < 8)
+            p[tail] = map_scalar(normal_left_mass, t[tail])
+            near = a[central] >= -1
+            p[near] = .5 * _sc.erfc(-a[central][near] / np.sqrt(2.))
+            logp = x[central]
+            logp[near] = np.log(p[near])
+            scaled = ~near & (t < 8)
+            logp[scaled] = map_scalar(normal_left_logmass, t[scaled])
+            x[central] = logp
+            mass[central] = np.log1p(-p - _sc.ndtr(-b[central]))
+        y = np.where(left, np.log(q), np.log1p(-q)) + mass
+        z = map_scalar(_sc._ndtri_exp, _sc.logsumexp([x, y], axis=0))
+        return np.where(left, z, -z)
+
+    def _isf(self, q, a, b):
+        from _scipy_rv import map_scalar
+        left = b < 0
+        x = _sc.log_ndtr(np.where(left, b, -a))
+        y = np.where(left, np.log(q), np.log1p(-q)) + _normal_logmass(a, b)
+        # Real part of SciPy's complex logsumexp(x, y + pi*1j).
+        # The imaginary component remains significant when exp(y-x) rounds to 1.
+        r = np.exp(y - x)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            logp = x + np.where(r < .5, np.log1p(-r), np.log(np.hypot(1 - r, r * _math.sin(_math.pi))))
+        z = map_scalar(_sc._ndtri_exp, logp)
+        return np.where(left, z, -z)
+
+    def _argcheck(self, a, b):
+        return a < b
+
+    def _get_support(self, a, b):
+        return a, b
+
+    def _logpdf(self, x, a, b):
+        return norm._logpdf(x) - _normal_logmass(a, b)
+
+    def _pdf(self, x, a, b):
+        return np.exp(self._logpdf(x, a, b))
+
+    def _logcdf(self, x, a, b):
+        mass = _normal_logmass(a, b)
+        left = _normal_logmass(a, x) - mass
+        right = _normal_logmass(x, b) - mass
+        with np.errstate(divide="ignore", invalid="ignore"):
+            return np.where(left > -.1, np.log1p(-np.exp(right)), left)
+
+    def _logsf(self, x, a, b):
+        return self._logcdf(-x, -b, -a)
+
+    def _cdf(self, x, a, b):
+        return np.exp(self._logcdf(x, a, b))
+
+    def _sf(self, x, a, b):
+        return np.exp(self._logsf(x, a, b))
+
+
+class _hypergeom_gen(rv_discrete):
+    def _entropy(self, M, n, N):
+        lo, hi = self._get_support(M, n, N)
+        return np.sum(_sc.entr(self.pmf(np.arange(lo, hi + 1), M, n, N)))
+
+    def _logpmf(self, k, M, n, N):
+        bad = M - n
+        return (_sc.betaln(n+1, 1) + _sc.betaln(bad+1, 1) + _sc.betaln(M-N+1, N+1)
+                - _sc.betaln(k+1, n-k+1) - _sc.betaln(N-k+1, bad-N+k+1) - _sc.betaln(M+1, 1))
+
+    def _logtail(self, k, M, n, N, upper):
+        from _scipy_rv import map_scalar
+
+        def tail(x, total, good, draws):
+            # Sum the smaller tail directly, using log1p for its complement.
+            lo, hi = self._get_support(total, good, draws)
+            d = (x + .5)*(total + .5) - (good - .5)*(draws - .5)
+            right = d > 0 or (d == 0 and upper)
+            # Only integer steps outside the support have zero mass in
+            # the betaln formula. Fractional steps continue up to draws.
+            end = hi if x == np.floor(x) else draws
+            points = np.arange(x + 1, end + 1) if right else np.arange(lo, x + 1)
+            logp = _sc.logsumexp(self._logpmf(points, total, good, draws))
+            return logp if right == upper else np.log1p(-np.exp(logp))
+
+        return map_scalar(tail, k, M, n, N)
+
+    def _logcdf(self, k, M, n, N):
+        return self._logtail(k, M, n, N, False)
+
+    def _logsf(self, k, M, n, N):
+        return self._logtail(k, M, n, N, True)
+
+    def _get_support(self, M, n, N):
+        return np.maximum(N - (M - n), 0), np.minimum(n, N)
+
+    def _argcheck(self, M, n, N):
+        return ((M > 0) & (n >= 0) & (N >= 0) & (n <= M) & (N <= M)
+                & (M == np.floor(M)) & (n == np.floor(n)) & (N == np.floor(N)))
+
+    def _evaluate(self, method, k, M, n, N):
+        # Share Fisher's exact test's scalar hypergeometric probabilities.
+        from _scipy_rv import map_scalar
+
+        def evaluate(x, total, good, draws):
+            # SciPy's hypergeometric cdf and sf reject fractional counts
+            # inside the support, after subtracting loc.
+            if x != int(x):
+                return _NAN
+            return method(int(x), int(total), int(good), int(draws))
+
+        return map_scalar(evaluate, k, M, n, N)
+
+    def _pmf(self, k, M, n, N):
+        from _scipy_stats_py import _hypergeom_pmf
+        return self._evaluate(_hypergeom_pmf, k, M, n, N)
+
+    def _cdf(self, k, M, n, N):
+        from _scipy_stats_py import _hypergeom_cdf
+        return self._evaluate(_hypergeom_cdf, k, M, n, N)
+
+    def _sf(self, k, M, n, N):
+        from _scipy_stats_py import _hypergeom_sf
+        return self._evaluate(_hypergeom_sf, k, M, n, N)
+
+    def _stats(self, M, n, N):
+        product = n * N * (M - N) * (M - n)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            v = product / (M*M * (M - 1))
+            skew = (M - 2*n) * (M - 2*N) * np.sqrt(M - 1) / ((M - 2) * np.sqrt(product))
+            excess = (M*(M + 1) - 6*N*(M - N) - 6*n*(M - n)) * (M - 1) * M*M
+            excess = (excess + 6*product*(5*M - 6)) / (product * (M - 2) * (M - 3))
+        return n*N/M, v, skew, excess
+
+    def _rvs(self, M, n, N, size=None, random_state=None):
+        if not hasattr(random_state, "hypergeometric"):
+            raise _unsupported("hypergeom.rvs with this generator")
+        return random_state.hypergeometric(n.astype(np.int64), (M - n).astype(np.int64), N.astype(np.int64), size=size)
+
+
+hypergeom = _hypergeom_gen(name="hypergeom")
+uniform = _uniform_gen(a=0., b=1., name="uniform")
+expon = _expon_gen(a=0., name="expon")
+gamma = _gamma_gen(a=0., name="gamma")
+truncnorm = _truncnorm_gen(name="truncnorm")
 
 
 # ------------------------------------------------------------------ not in Sagebrush yet
@@ -1484,6 +2212,7 @@ def _py(name):
     return f
 
 
+chisquare = _py("chisquare")
 skew = _py("skew")
 kurtosis = _py("kurtosis")
 pearsonr = _py("pearsonr")
