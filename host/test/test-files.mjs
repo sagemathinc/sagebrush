@@ -339,8 +339,53 @@ ok(!leaked && swaps > 0, "a search racing swaps of its folder with a link to the
     const w1c = R.write(f1c, Buffer.from("ours"), { etag: e1c });
     hook = () => {}; closeSync(fd1c);
     ok(w1c.conflict === true && text(f1c) === "save2" && text(kept1c) === "oldsave1" && noSb(rd3), `a save to the version taken aside and another to the name (${how}) after ours went in: a conflict, both saves kept`, { w1c, now: text(f1c), kept: text(kept1c) });
+    ok(w1c.etag === R.stat(f1c).etag, `…(${how}) the conflict's etag is the file's now (a write with it goes in)`, { answered: w1c.etag, now: R.stat(f1c).etag });
   }
   rmSync(join(rd3, "c1c (kept).txt"), { force: true });
+  // (r3) the version taken aside, saved to through a descriptor opened earlier at the moment it's being removed (after
+  //      it's opened, before it's unlinked): seen, it comes back at the name, ours is taken back; a conflict
+  {
+    const f = join(rd3, "r3.txt"); writeFileSync(f, "old");
+    const e3 = R.stat(f).etag;
+    const fd3 = openSync(f, "r+");
+    hook = (step) => { if (step === "drop:opened") writeSync(fd3, "two", 0); };
+    const w3 = R.write(f, Buffer.from("abc"), { etag: e3 });
+    hook = () => {}; closeSync(fd3);
+    ok(w3.conflict === true && text(f) === "two" && !existsSync(join(rd3, "r3 (kept).txt")) && noSb(rd3), "a save to the version taken aside as it's being removed: a conflict, the save back at the name, ours taken back", { w3, now: text(f) });
+    ok(w3.etag === R.stat(f).etag, "…and the etag answered is the file's now", { answered: w3.etag, now: R.stat(f).etag });
+  }
+  // (r3b) ours taken back after a conflict, saved to through a descriptor opened on it at the moment it's being removed:
+  //       that save back at the name, the version taken aside (saved to as well) kept beside it
+  {
+    const f = join(rd3, "r3b.txt"), kept = join(rd3, "r3b (kept).txt");
+    writeFileSync(f, "old");
+    const e3b = R.stat(f).etag;
+    const fdOld = openSync(f, "r+");
+    let fdOurs = -1;
+    hook = (step) => {
+      if (step === "write:placed") { writeSync(fdOld, "save1", 3); fdOurs = openSync(f, "r+"); }
+      if (step === "takeback:aside") writeSync(fdOurs, "save2", 0);
+    };
+    const w3b = R.write(f, Buffer.from("ours-data"), { etag: e3b });
+    hook = () => {}; closeSync(fdOld); if (fdOurs >= 0) closeSync(fdOurs);
+    ok(w3b.conflict === true && text(f) === "save2data" && text(kept) === "oldsave1" && noSb(rd3), "a save to ours as it's being taken back: a conflict, that save at the name, the other kept beside it", { w3b, now: text(f), kept: text(kept) });
+    rmSync(kept, { force: true });
+  }
+  // (r3c) a guarded write answers the etag the file has after it (the temporary name gone first)
+  {
+    const f = join(rd3, "r3c.txt"); writeFileSync(f, "old");
+    const w = R.write(f, Buffer.from("new"), { etag: R.stat(f).etag });
+    ok(!("conflict" in w) && w.etag === R.stat(f).etag && !("conflict" in R.write(f, Buffer.from("newer"), { etag: w.etag })), "a guarded write's etag is the file's now: the next write with it goes in", w);
+  }
+  // (r3d) a file whose version can't be checked (it can't be read): not replaced, said
+  if (process.getuid?.() !== 0) {
+    const f = join(rd3, "r3d.txt"); writeFileSync(f, "secret-ish");
+    execFileSync("chmod", ["200", f]);
+    const e = R.stat(f).etag;
+    const why = reason(() => R.write(f, Buffer.from("x"), { etag: e }));
+    execFileSync("chmod", ["644", f]);
+    ok(why === "denied" && text(f) === "secret-ish" && noSb(rd3), "a guarded write over a file that can't be read (its version can't be checked): denied, the file as it was", why);
+  }
   // (etag) a change that moves only the change time (same size, modification time put back): another etag
   writeFileSync(join(rd3, "et.txt"), "one"); utimesSync(join(rd3, "et.txt"), c1t, c1t);
   const et1 = R.stat(join(rd3, "et.txt")).etag;
