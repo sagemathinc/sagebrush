@@ -786,7 +786,7 @@ def outer(x1, x2, /):
 
 
 def cross(x1, x2, /, *, axis=-1):
-    return _np.cross(x1, x2)
+    return _np.cross(x1, x2, axis=axis)
 
 
 def matmul(x1, x2, /):

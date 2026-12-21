@@ -58,6 +58,9 @@
   Access-Control-Allow-Origin: *
 /alpha-banner.js
   Cross-Origin-Resource-Policy: cross-origin
+# Octave runtime files are named by the SHA-256 of their compressed bytes.
+/vendor/octave/*
+  Cache-Control: public, max-age=31536000, immutable, no-transform
 /lib/*
   Access-Control-Allow-Origin: *
   Cache-Control: public, max-age=31536000, immutable

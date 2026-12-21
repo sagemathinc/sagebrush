@@ -27,7 +27,9 @@ def _series_ring_from_list(base, names):
     flat = []
     for t in names:
         flat += [u.strip() for u in str(t).split(",")] if "," in str(t) else [str(t)]
-    names = _sage_poly.ring_names(flat) if flat else ["x"]
+    if not flat:
+        raise TypeError("power series rings must have at least one variable")
+    names = _sage_poly.ring_names(flat)
     if len(names) > 1:
         raise NotImplementedError("multivariate power series rings are not available in sagebrush yet")
     return PowerSeriesRing(base, names[0])

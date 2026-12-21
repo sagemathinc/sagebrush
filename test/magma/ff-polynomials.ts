@@ -170,8 +170,56 @@ function productRows(rows: string[][]) {
   assert.equal(r.stdout, rows.map(([, expected]) => expected).join(""));
 }
 
+const incompatible = (s: string) => [s, `\n>> ${s}\n${" ".repeat(3 + s.indexOf("cat"))}^\nRuntime error in 'cat': Incompatible sequences\n\n`];
+
+test("tuple concatenation promotes each coordinate separately (Magma 2.18-5)", () => {
+  const fq = "Cartesian Product<Finite field of size 7, Rational Field>\n";
+  productRows([
+    ["F := GF(7);", ""],
+    ["S := [<F!1,2>] cat [<F!2,1/2>]; S; Universe(S);", "[ <1, 2>, <2, 1/2> ]\n" + fq],
+    ["T := [<1,2>] cat [<F!2,1/2>]; T; Universe(T);", "[ <1, 2>, <2, 1/2> ]\n" + fq],
+    ["U := [<F!1,9>] cat [<F!3,1/2>]; U; Universe(U);", "[ <1, 9>, <3, 1/2> ]\n" + fq],
+    ["V := [<1,2>] cat [<1/2,3>]; V; Universe(V);", "[ <1, 2>, <1/2, 3> ]\nCartesian Product<Rational Field, Integer Ring>\n"],
+    incompatible("W := [<F!1,2>] cat [<1/2,3>];"),
+    incompatible("X := [<1,2>] cat [<2,3,4>];"),
+    incompatible("Y := [<F!1,2>] cat [<GF(5)!1,3>];"),
+    ["Z := [<1,2>, <F!1, 1/3>]; Z; Universe(Z);", "[ <1, 2>, <1, 1/3> ]\n" + fq],
+    ["Parent(T[1][1]) eq F and Parent(T[1][2]) eq Rationals();", "true\n"],
+    ["Parent(V[1][1]) eq Rationals() and Parent(V[1][2]) eq Integers();", "true\n"],
+    incompatible("A:=[]; A[1]:=<1,2,3>; Remove(~A,1); A cat [<1,2>];"),
+    incompatible("S:=[1]; Remove(~S,1); S cat [<1,2>];"),
+    ["#([<1,2>] cat [<1.5,3>]);", "2\n"],
+    ["#([<1.5,3>] cat [<1,2>]);", "2\n"],
+    ["K<w> := QuadraticField(5); #([<1,2>] cat [<w,3>]);", "2\n"],
+    ["M := Parent(Matrix(Rationals(),2,2,[1,0,0,1])); #([<1,2>] cat [<M!1,3>]);", "2\n"],
+    ["F:=GF(7); A:=[]; A[1]:=<1,2>; B:=[]; B[1]:=<F!2,1/2>; A cat B;", "[ <1, 2>, <2, 1/2> ]\n"],
+    ["A2:=[<1,F!1>]; A2[1][2]:=9; T:=A2 cat [<2,F!1>]; print T[1][2],Parent(T[1][2]);", "2 Finite field of size 7\n"],
+  ]);
+});
+
+test("tuple concatenation retains the product fixed by the first write (Magma 2.18-5)", () => {
+  productRows([
+    ["F:=GF(7); A:=Append([],<9,F!1>); A[1][2]:=9; B:=Append([],<F!1,10>); T:=A cat B; print T,Parent(T[1][2]);",
+      "[ <2, 2>, <1, 3> ]\nFinite field of size 7\n"],
+    ["A:=[]; A[3]:=<9,F!1>; A[3][2]:=9; B:=[]; B[1]:=<F!1,10>; T:=A cat B; print T[3],T[4],Parent(T[3][2]);",
+      "<2, 2> <1, 3> Finite field of size 7\n"],
+  ]);
+});
+
+test("product equality compares coordinate parents and arity (Magma 2.18-5)", () => {
+  productRows([
+    ["A:=[<1,2>]; B:=[<1.5,3>]; P:=A cat B; Q:=B cat A; print Parent(P[1][1]) eq Parent(Q[1][1]), Parent(P[1][2]) eq Parent(Q[1][2]), Universe(P) eq Universe(Q);",
+      "true true true\n"],
+    ["Universe(A cat B) eq Universe(A cat B);", "true\n"],
+    ["U:=Universe(P); V:=Universe(Q); print U ne V, U ne Universe(A), Universe(A) ne Universe([<1,2,3>]);", "false true true\n"],
+    ["M:=Parent(Matrix(Rationals(),2,2,[1,0,0,1])); B:=[<M!1,3>]; P:=A cat B; Q:=B cat A;", ""],
+    ["U:=Universe(P); V:=Universe(Q); print U eq V, U ne V;", "true false\n"],
+    ["print Universe(P cat Q) eq U, Universe(Append(P,Q[1])) eq V, Universe(Include(P,Q[1])) eq V;", "true true true\n"],
+    ["print U in {V}, #Include({U},V), #Append([U],V), #Include([U],V);", "true 1 2 1\n"],
+  ]);
+});
+
 test("root concatenation finds a common product even with empty operands (Magma 2.18-5)", () => {
-  const incompatible = (s: string) => [s, `\n>> ${s}\n${" ".repeat(3 + s.indexOf("cat"))}^\nRuntime error in 'cat': Incompatible sequences\n\n`];
   productRows([
     ["Z<y> := PolynomialRing(Integers()); Q<x> := PolynomialRing(Rationals());", ""],
     ["Roots(y-1) cat Roots(2*x-1);", "[ <1, 1>, <1/2, 1> ]\n"],
