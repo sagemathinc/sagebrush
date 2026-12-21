@@ -348,6 +348,14 @@ IN THE SOFTWARE.
 
 ### SciPy (BSD 3-Clause)
 
+`lib/scipy/spatial/` adapts SciPy 1.18.1's spatial distance functions,
+validation, pairwise kernels, k-d tree construction and queries, Procrustes
+analysis and spherical interpolation (scipy/spatial/distance.py, src/,
+_kdtree.py, _ckdtree.pyx, ckdtree/src/, _procrustes.py and _geometric_slerp.py).
+The spatial tests include examples from that release's docstrings and
+spatial tutorial. The directed Hausdorff algorithm follows _hausdorff.pyx,
+Copyright (C) Tyler Reddy, Richard Gowers, and Max Linke, 2016.
+
 `lib/_matlab_ode.py` (ode45 and ode23) takes its step size control from
 SciPy's `scipy/integrate/_ivp/rk.py` and `common.py` (1.18): the starting
 step (`select_initial_step`, after Hairer, Norsett and Wanner) and the
@@ -362,6 +370,11 @@ Hairer's), and the argument handling of `quad`, `nquad`, `odeint`,
 `trapezoid`, `cumulative_trapezoid` and `simpson`. `src/runtime/rkode.ts`
 is that Runge-Kutta solver's restart and steps for `ode.integrate`, in
 TypeScript, statement by statement, which `ode` runs by default.
+
+The dense Radau and BDF solvers in `lib/scipy/integrate.py` and
+`lib/scipy/_ivp.py` port SciPy 1.18.1's `scipy/integrate/_ivp/radau.py`,
+`bdf.py`, `common.py` and `base.py`, including the Newton iterations,
+step and order control, dense output and numerical Jacobian.
 
 `lib/scipy/_lsoda.py` is a Python port of SciPy 1.18.1's LSODA
 (`scipy/integrate/src/lsoda.c`, its C rewrite of ODEPACK's DLSODA, with
@@ -383,8 +396,11 @@ statement (the driver's loop, `lsoda`, `stoda` and their helpers), which
 handling of `comb`, `perm` and `factorial` and the formula of `polygamma`
 (`_basic.py`), `logsumexp`, `softmax` and `log_softmax` (`_logsumexp.py`),
 and the formulas of `log_ndtr` (`_faddeeva.cxx`); its ufuncs' type
-resolution, poles and domains follow SciPy's behaviour. Three of its
-functions are ported from xsf, SciPy's special-function library (below).
+resolution, poles and domains follow SciPy's behaviour. Its integer-degree
+polynomial evaluators, Gauss quadrature conventions and spherical Bessel
+reflection follow SciPy 1.18.1's orthogonal_eval, _orthogonal and
+_spherical_bessel modules. Additional scalar kernels are ported from
+xsf, SciPy's special-function library (below).
 
 `lib/_scipy_stats_py.py` follows SciPy 1.18's `scipy/stats`: the formulas
 and argument handling of its statistics functions (`_stats_py.py` and
@@ -539,6 +555,132 @@ DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
 THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
+
+### xsf (BSD 3-Clause, SciPy's special-function library)
+
+`lib/scipy/special.py` ports functions of xsf
+(github.com/scipy/xsf, commit b6cb4259): `binom`'s algorithm
+(`include/xsf/binom.h`), the integer-degree Legendre polynomial,
+`eval_legendre_l` (`include/xsf/orthogonal_eval.h`), and Cephes's `ndtri`
+with its coefficients (`include/xsf/cephes/ndtri.h`, as SciPy 1.18.1 carries it).
+
+The additional routines in `lib/scipy/special.py` and
+`lib/scipy/_special_kernels.py` follow SciPy 1.18.1's xsf headers
+`legendre.h`, `sph_bessel.h` and the Cephes headers `airy.h`,
+`expn.h`, `fresnl.h`, `ellpj.h`, `ellik.h`, `ellie.h`,
+`scipy_iv.h` and `struve.h`, including the polynomial coefficients.
+Cephes copyright 1984, 1985, 1987, 1989, 1993, 2000 Stephen L. Moshier.
+Incomplete elliptic integrals copyright 2014 Eric W. Moore.
+Modified Bessel functions copyright 2009 Pauli Virtanen (SciPy license)
+and copyright 2006 Xiaogang Zhang (Boost Software License 1.0 below).
+
+For the Struve function:
+
+```
+Copyright (C) 2013  Pauli Virtanen
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+a. Redistributions of source code must retain the above copyright notice,
+   this list of conditions and the following disclaimer.
+b. Redistributions in binary form must reproduce the above copyright
+   notice, this list of conditions and the following disclaimer in the
+   documentation and/or other materials provided with the distribution.
+c. Neither the name of Enthought nor the names of the SciPy Developers
+   may be used to endorse or promote products derived from this software
+   without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDERS OR CONTRIBUTORS
+BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY,
+OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF
+THE POSSIBILITY OF SUCH DAMAGE.
+```
+
+`lib/_special_ibeta.py` (the incomplete beta function, its inverse and the
+incomplete gamma function's inverse): its power series and its two continued
+fractions (`_betainc_series`, `_betainc_frac`) follow Cephes's `incbet`
+(`include/xsf/cephes/incbet.h`: pseries, incbcf, incbd and the choice among
+them) closely. Its methods for large parameters are DiDonato and Morris's,
+from their paper ("Significant digit computation of the incomplete beta
+function ratios", ACM TOMS 18, 1992): the cancellation-free prefactor, the
+expansion for large a and the continued fraction in lambda, derived from the
+mathematics and written in Sagebrush's own form, not translated from the
+paper's Fortran (Algorithm 708). The inverses are Sagebrush's, with Numerical
+Recipes' starting values (invbetai, invgammp), formulas only.
+
+```
+BSD 3-Clause License
+
+Copyright (c) 2024, SciPy
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this
+   list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice,
+   this list of conditions and the following disclaimer in the documentation
+   and/or other materials provided with the distribution.
+
+3. Neither the name of the copyright holder nor the names of its
+   contributors may be used to endorse or promote products derived from
+   this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
+
+### Boost.Math (Boost Software License 1.0, as SciPy carries it)
+
+`lib/_scipy_stats_py.py`'s hypergeometric pmf, cdf and sf (`_hg_pdf` and
+`_hg_cdf`, for `fisher_exact`) port Boost.Math's
+`boost/math/distributions/detail/hypergeometric_pdf.hpp` (the factorial
+and prime-power evaluations) and `hypergeometric_cdf.hpp`, as SciPy 1.18.1
+carries them in `subprojects/boost_math`. Copyright 2008 Gautam Sewani and
+John Maddock.
+
+```
+Boost Software License - Version 1.0 - August 17th, 2003
+
+Permission is hereby granted, free of charge, to any person or organization
+obtaining a copy of the software and accompanying documentation covered by
+this license (the "Software") to use, reproduce, display, distribute,
+execute, and transmit the Software, and to prepare derivative works of the
+Software, and to permit third-parties to whom the Software is furnished to
+do so, all subject to the following:
+
+The copyright notices in the Software and this entire statement, including
+the above license grant, this restriction and the following disclaimer,
+must be included in all copies of the Software, in whole or in part, and
+all derivative works of the Software, unless such copies or derivative
+works are solely in the form of machine-executable object code generated by
+a source language processor.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE, TITLE AND NON-INFRINGEMENT. IN NO EVENT
+SHALL THE COPYRIGHT HOLDERS OR ANYONE DISTRIBUTING THE SOFTWARE BE LIABLE
+FOR ANY DAMAGES OR OTHER LIABILITY, WHETHER IN CONTRACT, TORT OR OTHERWISE,
+ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
 ```
 
 ### ODEPACK (public domain)
@@ -10156,7 +10298,7 @@ limitations under the License.
 
 == JavaScript packages in the notebook page's bundles (22) ==
 
-(from web/js-dependencies.json ac401616caddcebd)
+(from web/js-dependencies.json d72a7281941fc21f)
 
 @cocalc/diff-match-patch 1.1.1: Apache-2.0 (in TimeTravel)
 @isomorphic-git/idb-keyval 3.3.2: Apache-2.0 (in Push to GitHub's worker)
@@ -10177,7 +10319,7 @@ katex 0.19.0: MIT (in KaTeX's stylesheet and fonts (copied), math, the atlas)
 lru-cache 11.2.4: BlueOak-1.0.0 (in TimeTravel) [vendored by another package; license text from 11.5.3]
 marked 18.0.14: MIT (in the board, the notebook component, the notebook page, the shared collection page)
 mathjax-full 3.2.2: Apache-2.0 (in the command line's board render (math))
-pako 1.0.11: (MIT AND Zlib) (in Push to GitHub's worker)
+pako 1.0.11: (MIT AND Zlib) (in MAT v5 compression, Push to GitHub's worker)
 patchflow 0.16.0: MIT (in TimeTravel, the board, the notebook page)
 pify 4.0.1: MIT (in Push to GitHub's worker)
 

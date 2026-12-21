@@ -1,0 +1,60 @@
+solver (1.7320508075688112, True, 9, 10, True, 'converged')
+double 53
+complex 4.5 - 0.25*I
+member (True, False, True)
+literal 2.61237534868549
+zeta 1.0369277551433699263313654864570341680570809195019128
+pole +infinity
+norm 11.0
+column [0.0, 0.0, -9.0, 0.0, 0.0, -2.0, 0.0, 5.0, -1.0]
+mpf -0.38461538461538461538461538461538461538461541
+round trip 0.058823529411764705882352941176470588
+exact True
+piecewise 0.75
+wide exponent True
+small exponent True
+root 9
+zeta digits 25229775264726758894297191308875867
+tangent (1.0, 'No extra data')
+root options 1.4142133199955025
+root var TypeError find_root() got an unexpected keyword argument 'var'
+reverse 8
+xtol ValueError xtol too small (0 <= 0)
+rtol ValueError rtol too small (0 < 8.88178e-16)
+iterations ValueError maxiter must be >= 0
+coincident ZeroDivisionError division by zero
+nan bounds RuntimeError f appears to have no zero on the interval
+nan inside ValueError The function value at x=1.0 is NaN; solver cannot continue.
+tiny signs (0.9999999713002414, 'No extra data')
+constant root 3
+constant miss RuntimeError no zero in the interval, since constant expression is not 0.
+relation ValueError Symbolic equation must be an equality.
+dimension NotImplementedError root finding currently only implemented in 1 dimension.
+imaginary 0.0
+complex miss ValueError complex fast-callable function result 1.0*I for arguments (0.0,)
+arity TypeError
+membership [[False, False, False, False, True, True], [False, False, False, False, True, True]]
+zeta rounding [(False, -0.50001), (True, -0.50000), (False, -0.50000), (False, -0.50000)]
+zeta dispatch (True, 1.00000000000000, -6.87233763418254e310)
+constants (mpf('3.1415926535897932384626433832795028841982'), mpf('1.414213562373095048801688724209698078569'))
+empty max ValueError number of arguments must be > 0
+singleton TypeError 'sage.symbolic.expression.Expression' object is not iterable
+reduce max(x, y, 3)
+nested max 3
+complex max 1
+symbolic max (max(pi, 3), 3.14159265358979, Symbolic Ring)
+operator True
+negative ValueError column number must be between 0 and 1 (inclusive), not -1
+empty column ValueError column number must be between 0 and -1 (inclusive), not 0
+exact columns [[1, 0, 2, 0], [1, 0, 2, 0], [1, 0, 2, 0]]
+incompatible TypeError Cannot set column with Rational Field elements over Integer Ring, use change_ring first.
+pole bracket NotImplementedError Brent's method failed to find a zero for f on the interval
+jump NotImplementedError Brent's method failed to find a zero for f on the interval
+boundary ValueError complex fast-callable function result -1.0 + 1e-08*I for arguments (-1.0,)
+custom boundary ValueError complex fast-callable function result -1.0 + 0.01*I for arguments (-1.0,)
+text tolerance TypeError '<=' not supported between instances of 'str' and 'int'
+iteration overflow RuntimeError Unable to parse arguments
+log endpoint (1.0, 10, 11, True)
+tiny scale (1.1999999999999997, 3, 4, True)
+iterable (Symbolic Ring, 0)
+column keyword [None, None, None, None]

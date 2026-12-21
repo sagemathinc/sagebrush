@@ -87,6 +87,11 @@ let INPUT_RESOLVE = null, INPUT_JOB = null;
 //  \let to them, core/machine.mjs extMean; none until it is set)
 let EXT_KNOWN = null;
 export function setExtKnown(f) { EXT_KNOWN = f; }
+// (the document's own packages: read while LOCAL_STY is on; the names read, for the pipeline, which renders the document
+//  again without them when one of them takes the expansion past a bound, pipeline.mjs)
+let LOCAL_STY = true, STY_READ = [];
+export function setLocalSty(on) { LOCAL_STY = !!on; STY_READ = []; }
+export function localStyRead() { return STY_READ.slice(); }
 export function setInputResolver(f, jobname = null) { INPUT_RESOLVE = f; INPUT_JOB = typeof jobname === "string" && jobname ? jobname : null; }
 const INPUT_NEST = 16;
 
@@ -514,6 +519,17 @@ export class Machine extends CoreMachine {
       // (read as readArgString reads it, untrimmed: the name's spaces matter to the file looked for)
       const opt = this.readOptRaw(); const raw = this.toks2str(this.nextLong() ? this.readArgRaw() : this.shortArg()), cls = raw.trim();
       this.mark({ k: "cls", cls, opt: opt ? this.toks2str(opt) : "" }); this.setS("sb:cls", cls, true);
+      // (a class that loads natbib, as pdflatex's \ifdefined\citeauthor reports: acmart unless its last natbib= setting is
+      //  false (natbib={false} too); other classes ignore that option. elsarticle's citations are natbib's numbers unless
+      //  [authoryear], and it doesn't load natbib at all with [nonatbib])
+      if (NATBIB_CLASSES.test(cls)) {
+        const co = opt ? this.toks2str(opt) : "";
+        const off = (cls === "acmart" && lastClassOpt(co, "natbib") === "false") || (cls === "elsarticle" && lastClassOpt(co, "nonatbib") !== null);
+        // (elsarticle passes its sort, compress and sort&compress on to natbib, as pdflatex's [see 1–3, p. 5] shows)
+        const pass = cls === "elsarticle" ? ["sort", "compress", "sort&compress"].filter((o) => lastClassOpt(co, o) !== null) : [];
+        if (!off) { this.setS("sb:natbib", "1", true); if (cls === "elsarticle" && lastClassOpt(co, "authoryear") === null) this.mark({ k: "natbib", opt: ["numbers", ...pass].join(",") }); }
+      }
+      if (cls === "book") for (const nm of ["frontmatter", "mainmatter", "backmatter"]) this.defineMacro(nm, meaning("macro", { pre: [], delims: [], body: [this.csTok("sb@" + nm)], long: false, prot: false }), true);
       { const u = urlOwners(URL_CLASSES, cls); if (u) this.defineUrl(u); }
       // (a class not TeX Live's: asked of the host by its file name, as \input asks; marked for latex check only when the
       //  host found no such file (absent), never when it couldn't look (outside the folder, too many files, not read yet).
@@ -554,11 +570,20 @@ export class Machine extends CoreMachine {
     // \penalty<number>: a line-breaking hint, nothing to see in the preview (BibTeX's plainnat writes "156:\penalty0 2399");
     // the number read as TeX reads it, and dropped
     P.prim("penalty", function () { this.scanInt(); });
+    // \sb@geometry, the package's \geometry{...} (defined when it is loaded): in the preamble, its options, as
+    //  \usepackage[...]{geometry}'s (geometry's own is the preamble's only)
+    P.prim("sb@geometry", function () { const a = this.toks2str(this.readArgRaw()); if (!this.getS("sb:indoc")) this.mark({ k: "geom", opt: a }); });
     // \usepackage and \RequirePackage: natbib's options marked (how its citations look: numbers, sort, compress), then
     //  the core's
     const usePkg = (core) => function (t) {
       const opt = this.readOptRaw(); const names = this.readArgString();
-      if (names.split(",").some((x) => x.trim() === "natbib")) this.mark({ k: "natbib", opt: opt ? this.toks2str(opt) : "" });
+      if (names.split(",").some((x) => x.trim() === "natbib")) { this.mark({ k: "natbib", opt: opt ? this.toks2str(opt) : "" }); this.setS("sb:natbib", "1", true); }
+      // (geometry's options, its page: page.mjs)
+      // (and \geometry defined, as the package defines it: a document's own \geometry, without the package, stays its own)
+      if (names.split(",").some((x) => x.trim() === "geometry")) {
+        this.mark({ k: "geom", opt: opt ? this.toks2str(opt) : "" });
+        this.defineMacro("geometry", meaning("macro", { pre: [], delims: [], body: [this.csTok("sb@geometry")], long: false, prot: false }), true);
+      }
       // (the names, for check: render.mjs says each package the preview neither draws nor ignores, packages.mjs. Only a
       //  name as written (\usepackage{\loadme} is a macro's, not said). A package beside the .tex (a conference's style
       //  file) is the document's own: asked of the host as an \input's file is, and said only once the host has looked
@@ -572,7 +597,7 @@ export class Machine extends CoreMachine {
         // (there, or there but unreadable (too large, a link outside): the document's own; only "not found" is absent)
         if (r.key || (r.why && !/^not found/.test(r.why) && r.why !== "not read yet")) where[n] = "local"; else if (r.why === "not read yet") where[n] = "pending";
         // (read, as LaTeX reads a package: in order, each once, with @ a letter: only a .sty the host has given)
-        if (r.key && /\.sty$/i.test(r.key) && this.files.has(r.key)) reads.push(r.key);
+        if (LOCAL_STY && r.key && /\.sty$/i.test(r.key) && this.files.has(r.key)) { reads.push(r.key); if (STY_READ.length < 64) STY_READ.push(n); }
       }
       this.mark({ k: "pkg", names: list, where });
       this.pushArg(names);
@@ -583,6 +608,16 @@ export class Machine extends CoreMachine {
     //  time, so a package's own \RequirePackage runs inside it, before its later lines, as in LaTeX; the line's last one
     //  read, @ goes back to what it was before the line)
     P.prim("sb@nextpkg", function () { this.nextPkg(); });
+    // (a package's own size commands, \renewcommand\normalsize{\@setfontsize\normalsize\@xpt\@xipt}, and LaTeX 2.09's
+    //  \@setsize\small{11pt}\ixpt\@ixpt: their arguments read, as LaTeX reads them, and the size passed on to the
+    //  renderer unexpanded, which draws \normalsize and the rest itself; expanded, the size would run its own definition
+    //  again, without end)
+    //  (each argument read whole, braced or not; only LaTeX's own sizes go on, a document's own (\mysize) is nothing, the
+    //  font size not drawn)
+    const SIZES = new Set(["tiny", "scriptsize", "footnotesize", "small", "normalsize", "large", "Large", "LARGE", "huge", "Huge"]);
+    const sizeOf = (m, a) => { const t = a.filter((x) => !(!isCs(x) && catOf(x) === CAT.SPACE)); return t.length === 1 && isCs(t[0]) && SIZES.has(m.intern.name(t[0])) ? t[0] : null; };
+    P.prim("@setfontsize", function () { const cs = sizeOf(this, this.readArgRaw()); this.readArgRaw(); this.readArgRaw(); if (cs !== null) this.emit(cs); });
+    P.prim("@setsize", function () { const cs = sizeOf(this, this.readArgRaw()); this.readArgRaw(); this.readArgRaw(); this.readArgRaw(); if (cs !== null) this.emit(cs); });
     P.prim("usepackage", usePkg(coreUse));
     // (a package file's own declarations, read in the document's own packages above: the preview keeps no options, so
     //  each takes its arguments and does nothing)
@@ -608,11 +643,35 @@ export class Machine extends CoreMachine {
     //  \citet*, \citep*, with every author and still linked (not marked). \eqref has none, as in LaTeX)
     const STARRED = new Set(["ref", "pageref", "autoref", "nameref", "cref", "Cref", "cite", "citep", "citet"]);
     const CITES = new Set(["cite", "citep", "citet"]);
+    // (the classes that load natbib themselves, exactly those probed with pdflatex (\ifdefined\citeauthor just after each
+    //  loads; the same set as the generated table of classes' implied packages). It goes when that table lands: then
+    //  natbib's loading is asked of it, the package and the classes in one place)
+    const NATBIB_CLASSES = /^(revtex4-1|revtex4-2|acmart|aastex631|aastex701|achemso|elsarticle)$/;
+    // (a class option's last setting, key=value with the value's braces taken off ({false}); "key" alone is "true"; null if
+    //  not given. Split at the commas outside braces)
+    const lastClassOpt = (s, key) => {
+      const items = []; let d = 0, cur = "";
+      for (const ch of s) { if (ch === "{") d++; else if (ch === "}") d--; if (ch === "," && d === 0) { items.push(cur); cur = ""; } else cur += ch; }
+      items.push(cur);
+      let v = null;
+      for (const it of items) { const m = /^\s*([^=\s]+)\s*(?:=\s*([\s\S]*?))?\s*$/.exec(it); if (!m || m[1] !== key) continue; let x = m[2] ?? "true"; const g = /^\{([\s\S]*)\}$/.exec(x); if (g) x = g[1].trim(); v = x; }
+      return v;
+    };
+    // (a note that is one group, [{}] or [{p.~5}]: natbib reads it without its braces, so [{}] is an empty note, left out)
+    const ungroup = (ts) => {
+      if (!ts || ts.length < 2 || isCs(ts[0]) || catOf(ts[0]) !== CAT.BGROUP) return ts;
+      let d = 0; for (let i = 0; i < ts.length; i++) { const x = ts[i]; if (isCs(x)) continue; const c = catOf(x); if (c === CAT.BGROUP) d++; else if (c === CAT.EGROUP && --d === 0 && i < ts.length - 1) return ts; }
+      return ts.slice(1, -1);
+    };
     for (const nm of ["ref", "eqref", "pageref", "cite", "cref", "Cref", "autoref", "citep", "citet", "nameref"]) P.prim(nm, function () {
       const s = STARRED.has(nm) ? this.nextRaw() : null, star = s !== null && !isCs(s) && codeOf(s) === 42;
       if (s !== null && !star) this.back(s);
-      const opt = this.readOptRaw(); const key = this.readArgString();
-      this.mark({ k: "ref", cmd: nm, key, opt: opt ? this.toks2str(opt) : null, ...(star && !CITES.has(nm) ? { star: true } : {}) });
+      let opt = this.readOptRaw(), pre = null;
+      // (natbib's two notes, \citep[see][p.~5]{k}: the first before the citation, the second after it; one alone is the
+      //  note after. Only where natbib is loaded: elsewhere LaTeX's \cite takes one)
+      if (opt !== null && CITES.has(nm) && this.getS("sb:natbib") === "1") { const o2 = this.readOptRaw(); if (o2 !== null) { pre = opt; opt = o2; } pre = ungroup(pre); opt = ungroup(opt); }
+      const key = this.readArgString();
+      this.mark({ k: "ref", cmd: nm, key, opt: opt ? this.toks2str(opt) : null, ...(pre ? { pre: this.toks2str(pre) } : {}), ...(star && !CITES.has(nm) ? { star: true } : {}) });
     });
     // \newcommand (and \newcommand*) on a name that already has a meaning: LaTeX's "already defined" error, and the old
     // meaning stays (the core's own prim reported E-ALREADY-DEFINED but redefined anyway); the arguments are consumed
@@ -666,13 +725,20 @@ export class Machine extends CoreMachine {
       P.prim(nm, function () {
         const s = this.skipSpacesRaw(); const star = s === mkChar(CAT.OTHER, 42); if (!star && s !== null) this.back(s);
         const o = this.readOptRaw(), arg = this.readArgShortRaw();
-        if (ctr && !star && this.counterReg(ctr) >= 0) this.stepCounterRef(ctr);
+        // (book's \frontmatter and \backmatter: a chapter there unnumbered, its counter not stepped (\thechapter and
+        //  \ref follow), still in the contents)
+        const nonum = nm === "chapter" && !star && (this.getS("sb:matter") ?? "main") !== "main";
+        if (ctr && !star && !nonum && this.counterReg(ctr) >= 0) this.stepCounterRef(ctr);
         // (the short form, \section[short]{..}, as written: beamer's headlines show it)
-        this.mark({ k: "sec", cmd: nm, star, short: o ? this.toks2str(o) : null });
+        this.mark({ k: "sec", cmd: nm, star, short: o ? this.toks2str(o) : null, ...(nonum ? { nonum } : {}) });
         this.pushList(arg.concat([this.csTok("sb@eot")]));
       });
     }
     P.prim("sb@eot", function () { this.mark({ k: "eot" }); });
+    // (book's matter switches, \sb@frontmatter...: \frontmatter and the others defined as them by the book class only
+    //  (documentclass), so a document's own \frontmatter elsewhere is its own; amsbook, memoir and scrbook number their
+    //  matter their own ways: as before)
+    for (const [nm, v] of [["frontmatter", "front"], ["mainmatter", "main"], ["backmatter", "back"]]) P.prim("sb@" + nm, function () { this.setS("sb:matter", v, true); });
     // \@startsection{name}{level}{indent}{beforeskip}{afterskip}{style}, as a class or a preamble defines a heading with
     // it (\renewcommand{\paragraph}{\@startsection{paragraph}{4}\z@{..}{-.5em}{\bfseries}}): a heading at its level, a
     // standard name's the renderer's own (its numbering), another's numbered by its own counter (\newcounter{hsec}), its

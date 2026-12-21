@@ -1,0 +1,10 @@
+ValueError cannot specify n for multiple symbol names
+ValueError the number of variables should be a positive integer
+ValueError The name "for" is not a valid Python identifier.
+ValueError The name "a b" is not a valid Python identifier.
+2*I
+(i0, i1) False
+{J}_{0} + {J}_{1} 2*I
+(spare, i) False
+2*i (i,)
+2*i (i,)
