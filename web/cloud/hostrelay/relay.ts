@@ -34,11 +34,13 @@ import { DEFAULTS } from "../../../host/src/defaults.ts";
 import { acceptText, b64u, ID_RE, idOf, PIPE_RE, registerText, unb64u, verifySig } from "../../../host/src/relay/wire.ts";
 import { accountAllowed, tokenAccount, tokenById, type HostRelayEnv } from "./tokens.ts";
 export type { HostRelayEnv };
-type Limits = { -readonly [K in keyof typeof DEFAULTS.relay]: number } & { connectsPending: number; hostsPending: number; heldFrames: number };
+type Limits = { -readonly [K in keyof typeof DEFAULTS.relay]: number } & { connectsPending: number; connectsPendingPerIp: number; hostsPending: number; heldFrames: number };
 export const HOST_RELAY_LIMITS: Limits = {
   ...DEFAULTS.relay,
-  /** clients' sockets not yet admitted, at once (refused past it, 429) */
+  /** clients' sockets not yet admitted, at once (refused past it, 429; a same-site browser with a session isn't counted) */
   connectsPending: 32,
+  /** …and from one IP address */
+  connectsPendingPerIp: 8,
   /** hosts' control sockets not yet registered, at once (the oldest closed past it: a host's own is never refused) */
   hostsPending: 16,
   /** messages a pipe may hold before the host accepts (as well as heldBytes: an empty message counts here) */
@@ -48,7 +50,7 @@ export const HOST_RELAY_LIMITS: Limits = {
 // (`by`: the deadline of a socket that must say something (register, connect, accept) or of a pipe the host must take,
 // in ms; the alarm enforces it)
 type HostAtt = { k: "host"; state: "new" | "checking" | "registered" | "closed"; nonce: string; origin: string; by?: number; opened?: number; pub?: string; account?: string; tokenId?: string };
-type ConnAtt = { k: "connect"; state: "new" | "checking" | "open" | "closed"; origin: string; by?: number; session?: string; pipe?: string; account?: string; taken?: boolean; openedAt?: number; last?: number; up?: number; down?: number; held?: number; frames?: number; seq?: number };
+type ConnAtt = { k: "connect"; state: "new" | "checking" | "open" | "closed"; origin: string; by?: number; ip?: string; session?: string; pipe?: string; account?: string; taken?: boolean; openedAt?: number; last?: number; up?: number; down?: number; held?: number; frames?: number; seq?: number };
 type AcceptAtt = { k: "accept"; state: "new" | "taken" | "closed"; origin: string; by?: number; pipe: string };
 type Att = HostAtt | ConnAtt | AcceptAtt;
 
@@ -104,9 +106,11 @@ export class HostRelay extends DurableObject<HostRelayEnv> {
     }
     if (req.headers.get("upgrade")?.toLowerCase() !== "websocket") return new Response("a WebSocket upgrade", { status: 426 });
     // (counts by kind, of sockets not closed: a host's control socket is never refused, and others can't fill its slots)
-    if (url.pathname === "/connect") {
-      const pending = this.live("connect").filter((w) => this.att(w).state !== "open").length;
-      if (pending >= this.L.connectsPending) return new Response("too many connections", { status: 429 });
+    if (url.pathname === "/connect" && !req.headers.get("x-hr-account")) {
+      // (a same-site browser with a session (the Worker checked it) isn't counted: others can't fill its slots)
+      const pending = this.live("connect").filter((w) => { const a = this.att(w) as ConnAtt; return a.state !== "open" && !a.session; });
+      const ip = req.headers.get("x-hr-ip") ?? "?";
+      if (pending.length >= this.L.connectsPending || pending.filter((w) => (this.att(w) as ConnAtt).ip === ip).length >= this.L.connectsPendingPerIp) return new Response("too many connections", { status: 429 });
     } else if (url.pathname === "/host") {
       const pending = this.live("host").filter((w) => this.att(w).state !== "registered").sort((x, y) => ((this.att(x) as HostAtt).opened ?? 0) - ((this.att(y) as HostAtt).opened ?? 0));
       for (const old of pending.slice(0, Math.max(0, pending.length - this.L.hostsPending + 1))) { this.set(old, { ...this.att(old), state: "closed" } as Att); close(old, 4408, "too many registrations at once"); }
@@ -131,7 +135,7 @@ export class HostRelay extends DurableObject<HostRelayEnv> {
     } else if (url.pathname === "/connect") {
       const session = req.headers.get("x-hr-account") ?? undefined;
       this.ctx.acceptWebSocket(ws, ["connect"]);
-      this.set(ws, { k: "connect", state: "new", origin, by: Date.now() + this.L.registerMs, ...(session ? { session } : {}) });
+      this.set(ws, { k: "connect", state: "new", origin, by: Date.now() + this.L.registerMs, ip: req.headers.get("x-hr-ip") ?? "?", ...(session ? { session } : {}) });
     } else return new Response("not found", { status: 404 });
     await this.arm(Date.now() + this.L.registerMs);
     return new Response(null, { status: 101, webSocket: pair[0] });
@@ -140,9 +144,9 @@ export class HostRelay extends DurableObject<HostRelayEnv> {
   async webSocketMessage(ws: WebSocket, m: string | ArrayBuffer) {
     const a = this.att(ws);
     if (a.state === "closed") return;
-    if (size(m) > this.L.maxFrame) { this.fail(ws, a, 1009, "message too big"); return; }
+    if (size(m) > this.L.maxFrame) { await this.fail(ws, a, 1009, "message too big"); return; }
     // (a deadline already passed whose alarm hasn't run yet: it's enforced here as the alarm would)
-    if (a.by !== undefined && a.state === "new" && Date.now() > a.by) { this.fail(ws, a, 4408, "too slow"); return; }
+    if (a.by !== undefined && a.state === "new" && Date.now() > a.by) { await this.fail(ws, a, 4408, "too slow"); return; }
     if (a.k === "host") { if (a.state === "new") await this.register(ws, a, m); return; }
     if (a.k === "accept") {
       if (a.state === "new") { await this.accept(ws, a, m); return; }
@@ -154,7 +158,7 @@ export class HostRelay extends DurableObject<HostRelayEnv> {
     if (a.state === "checking") {
       const p = this.pre.get(ws) ?? { msgs: [], bytes: 0 };
       p.bytes += size(m);
-      if (p.bytes > this.L.heldBytes || p.msgs.length >= this.L.heldFrames) { this.pre.delete(ws); this.fail(ws, a, 4413, "too much before the host answered"); return; }
+      if (p.bytes > this.L.heldBytes || p.msgs.length >= this.L.heldFrames) { this.pre.delete(ws); await this.fail(ws, a, 4413, "too much before the host answered"); return; }
       p.msgs.push(m); this.pre.set(ws, p);
       return;
     }
@@ -177,9 +181,9 @@ export class HostRelay extends DurableObject<HostRelayEnv> {
     if (Object.keys(put).length) await this.ctx.storage.put(put);
   }
 
-  fail(ws: WebSocket, a: Att, code: number, reason: string) {
-    if (a.k === "connect" && a.pipe) { void this.endPipe(a.pipe, code, reason); return; }
-    if (a.k === "accept" && a.state === "taken") { void this.endPipe(a.pipe, code, reason); return; }
+  async fail(ws: WebSocket, a: Att, code: number, reason: string) {
+    if (a.k === "connect" && a.pipe) { await this.endPipe(a.pipe, code, reason, ws); return; }
+    if (a.k === "accept" && a.state === "taken") { await this.endPipe(a.pipe, code, reason, ws); return; }
     this.set(ws, { ...a, state: "closed" } as Att);
     close(ws, code, reason);
   }
@@ -189,20 +193,23 @@ export class HostRelay extends DurableObject<HostRelayEnv> {
     const r = jsonOf(m);
     const pub = unb64u(r?.pub, 32);
     const id = await this.idOfThis();
-    if (r?.t !== "register" || !pub || idOf(pub) !== id || !verifySig(pub, registerText(a.origin, a.nonce), r.sig)) { this.fail(ws, a, 4401, "bad registration"); return; }
+    if (r?.t !== "register" || !pub || idOf(pub) !== id || !verifySig(pub, registerText(a.origin, a.nonce), r.sig)) { await this.fail(ws, a, 4401, "bad registration"); return; }
     let who: { account: string; id: string } | null = null;
     try { who = await tokenAccount(this.env, r.token); } catch { who = null; }
     const now = this.att(ws);
     if (now.state !== "checking") return; // (closed, or out of time, while admission was asked)
-    if (!who) { this.fail(ws, now, 4403, "not admitted: sign in"); return; }
-    // (the token's id goes on the socket first, then it's checked once more: a revoke that ran during the first check
-    // either finds it here (revoke-token) or has already marked the token revoked in the database)
+    if (!who) { await this.fail(ws, now, 4403, "not admitted: sign in"); return; }
+    // (the token's id goes on the socket, and this host into the token's list of hosts, before it's checked once more
+    // and acknowledged: a revoke then either finds it (revoke-token, sent to every host in the list) or has already
+    // marked the token revoked, which the second check sees)
     this.set(ws, { ...(now as HostAtt), tokenId: who.id });
+    try { await this.env.SHARE_DB!.prepare("INSERT OR IGNORE INTO relay_token_hosts (token_id, host, account_id) VALUES (?1, ?2, ?3)").bind(who.id, id, who.account).run(); }
+    catch { if (this.att(ws).state === "checking") await this.fail(ws, this.att(ws), 4403, "not admitted: try again"); return; }
     let still = false;
     try { still = !!(await tokenById(this.env, who.id)); } catch { still = false; }
     const now2 = this.att(ws);
     if (now2.state !== "checking") return;
-    if (!still) { this.fail(ws, now2, 4403, "not admitted: the token was revoked"); return; }
+    if (!still) { await this.fail(ws, now2, 4403, "not admitted: the token was revoked"); return; }
     for (const old of this.live("host")) if (old !== ws && this.att(old).state === "registered") { this.set(old, { ...(this.att(old) as HostAtt), state: "closed" }); close(old, 4409, "replaced by a newer registration"); }
     this.set(ws, { ...a, state: "registered", by: undefined, pub: b64u(pub), account: who.account, tokenId: who.id });
     ws.send(JSON.stringify({ t: "ok", id }));
@@ -213,7 +220,7 @@ export class HostRelay extends DurableObject<HostRelayEnv> {
   async connect(ws: WebSocket, a: ConnAtt, m: string | ArrayBuffer) {
     this.set(ws, { ...a, state: "checking" });
     const r = jsonOf(m);
-    if (r?.t !== "connect") { this.fail(ws, a, 4400, "say connect first"); return; }
+    if (r?.t !== "connect") { await this.fail(ws, a, 4400, "say connect first"); return; }
     // (the host's token first, checked again at each pipe asked for, whoever asks: a token revoked, or an account no
     // longer allowed, since the host registered ends its registration here, and every pipe to it)
     const h0 = this.registered();
@@ -228,7 +235,7 @@ export class HostRelay extends DurableObject<HostRelayEnv> {
     try { who = a.session ? (accountAllowed(this.env, a.session) ? a.session : null) : (await tokenAccount(this.env, r.token))?.account ?? null; } catch { who = null; }
     let now = this.att(ws) as ConnAtt;
     if (now.state !== "checking") { this.pre.delete(ws); return; }
-    const no = (code: number, why: string) => { this.pre.delete(ws); this.fail(ws, this.att(ws), code, why); };
+    const no = (code: number, why: string) => { this.pre.delete(ws); return this.fail(ws, this.att(ws), code, why); };
     if (!who) return no(4403, "not admitted: sign in");
     // (after the awaits: the host now registered; a pipe only to a host of the client's own account: another account's
     // hosts aren't reachable, nor billed)
@@ -259,7 +266,7 @@ export class HostRelay extends DurableObject<HostRelayEnv> {
     const h = this.registered();
     const id = await this.idOfThis();
     const pub = h ? unb64u((this.att(h) as HostAtt).pub, 32) : null;
-    if (r?.t !== "accept" || r.id !== id || !c || !ca || ca.state !== "open" || ca.taken || !pub || !verifySig(pub, acceptText(a.origin, a.pipe), r.sig)) { this.fail(ws, a, 4401, "bad accept"); return; }
+    if (r?.t !== "accept" || r.id !== id || !c || !ca || ca.state !== "open" || ca.taken || !pub || !verifySig(pub, acceptText(a.origin, a.pipe), r.sig)) { await this.fail(ws, a, 4401, "bad accept"); return; }
     this.set(ws, { ...a, state: "taken", by: undefined });
     this.set(c, { ...ca, taken: true, by: undefined, last: Date.now() });
     await this.arm(Date.now() + this.L.pipeIdleMs);
@@ -278,13 +285,15 @@ export class HostRelay extends DurableObject<HostRelayEnv> {
     this.set(client, { ...ca, last: Date.now(), up: (ca.up ?? 0) + (up ? n : 0), down: (ca.down ?? 0) + (up ? 0 : n) });
   }
 
-  async endPipe(pipe: string, code: number, reason: string) {
+  /** End a pipe: both its sides (every accept socket for it, taken or pending) closed with `code` when it's one a peer
+   *  may see (4000-4999), else 1000; `from`, the side that caused it, gets `code` itself (1009 for its own frame). */
+  async endPipe(pipe: string, code: number, reason: string, from?: WebSocket) {
     const c = this.clientOf(pipe);
-    const h = this.live("accept").find((w) => (this.att(w) as AcceptAtt).pipe === pipe);
+    const hs = this.live("accept").filter((w) => (this.att(w) as AcceptAtt).pipe === pipe);
     const ca = c ? (this.att(c) as ConnAtt) : null;
-    const cc = code >= 4000 && code < 5000 ? code : code === 1009 ? 1009 : 1000;
-    if (c && ca) { this.set(c, { ...ca, state: "closed" }); close(c, cc, reason); }
-    if (h) { this.set(h, { ...(this.att(h) as AcceptAtt), state: "closed" }); close(h, cc, reason); }
+    const cc = code >= 4000 && code < 5000 ? code : 1000;
+    if (c && ca) { this.set(c, { ...ca, state: "closed" }); close(c, c === from ? code : cc, reason); }
+    for (const h of hs) { const ha = this.att(h) as AcceptAtt; this.set(h, { ...ha, state: "closed" }); close(h, h === from ? code : ha.state === "taken" ? cc : 4408, reason); }
     if (ca?.account && ca.openedAt) this.meter(ca.account, ca.up ?? 0, ca.down ?? 0);
     // (always by prefix: a pipe's held messages go with it, whatever its counts say)
     const held = await this.ctx.storage.list({ prefix: `h:${pipe}:` });
@@ -294,7 +303,8 @@ export class HostRelay extends DurableObject<HostRelayEnv> {
   meter(account: string, up: number, down: number) {
     const db = this.env.SHARE_DB;
     if (!db) return;
-    this.ctx.waitUntil(db.prepare("INSERT INTO relay_usage (account_id, day, pipes, bytes_up, bytes_down) VALUES (?1, ?2, 1, ?3, ?4) ON CONFLICT (account_id, day) DO UPDATE SET pipes = pipes + 1, bytes_up = bytes_up + ?3, bytes_down = bytes_down + ?4")
+    // (only while the account has relay tokens: a pipe that outlives its account's purge (which deletes them) leaves no row)
+    this.ctx.waitUntil(db.prepare("INSERT INTO relay_usage (account_id, day, pipes, bytes_up, bytes_down) SELECT ?1, ?2, 1, ?3, ?4 WHERE EXISTS (SELECT 1 FROM relay_tokens WHERE account_id = ?1) ON CONFLICT (account_id, day) DO UPDATE SET pipes = pipes + 1, bytes_up = bytes_up + ?3, bytes_down = bytes_down + ?4")
       .bind(account, day(Date.now()), up, down).run().catch(() => {}));
   }
 

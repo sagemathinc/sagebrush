@@ -6,7 +6,7 @@
 //                                           origin, signed in), a terminal or app client by a relay token
 //   POST /api/relay/v1/tokens               {label} -> {id, token}: a new relay token (the token shown only here)
 //   GET  /api/relay/v1/tokens               -> {tokens: [{id, label, created, last_used, last_host, revoked}]}
-//   POST /api/relay/v1/tokens/revoke        {id} -> {ok}: it admits nothing from now on, and its live registration ends
+//   POST /api/relay/v1/tokens/revoke        {id} -> {ok}: it admits nothing from now on, and every host it admitted ends
 // The token routes are the site's: signed in, same origin, an allowed account (HOST_RELAY_ACCOUNTS).
 // A host's relay URL is this site's origin plus /relay (wss://dev.sagebrush.space/relay); hosts sign for the origin
 // (host/src/relay/wire.ts relayOrigin), so a signature made for another relay fails here.
@@ -64,7 +64,7 @@ async function socket(req: Request, env: HostRelayServerEnv, ctx: Ctx, url: URL)
   if (env.HOST_RELAY_PREAUTH && !(await env.HOST_RELAY_PREAUTH.limit({ key: ip })).success) return err(429, "too many connections");
   if (leg === "host" && env.HOST_RELAY_REG && !(await env.HOST_RELAY_REG.limit({ key: ip })).success) return err(429, "too many registrations");
   // (only headers set here reach the object: a client's own x-hr-* are never copied)
-  const headers: Record<string, string> = { upgrade: "websocket", "x-hr-id": id, "x-hr-origin": relayOrigin(url.origin) };
+  const headers: Record<string, string> = { upgrade: "websocket", "x-hr-id": id, "x-hr-origin": relayOrigin(url.origin), "x-hr-ip": ip };
   if (leg === "connect" && sameSite(req)) {
     // (a browser on this site: its session, when it has one; one without, or another site's page, says connect
     // with a relay token like any other client)
@@ -94,22 +94,31 @@ async function tokens(req: Request, env: HostRelayServerEnv, ctx: Ctx, url: URL)
   if (url.pathname === "/api/relay/v1/tokens") {
     const label = typeof b?.label === "string" ? b.label.trim() : "";
     if (!label || label.length > 100 || /[\u0000-\u001f\u007f]/.test(label)) return err(400, "a label is 1 to 100 printable characters");
-    const n = await db.prepare("SELECT COUNT(*) AS n FROM relay_tokens WHERE account_id = ?1 AND revoked IS NULL").bind(s.id).first<{ n: number }>();
-    if ((n?.n ?? 0) >= MAX_TOKENS) return err(409, `at most ${MAX_TOKENS} tokens: revoke one first`);
     // (revoked tokens' rows stay for the person's list, but not without end: the oldest past MAX_REVOKED go now)
     await db.prepare("DELETE FROM relay_tokens WHERE account_id = ?1 AND revoked IS NOT NULL AND id NOT IN (SELECT id FROM relay_tokens WHERE account_id = ?1 AND revoked IS NOT NULL ORDER BY revoked DESC LIMIT ?2)").bind(s.id, MAX_REVOKED).run();
     const token = "sbr_" + b64u(random(32));
     const id = "rt" + b64u(random(12));
-    await db.prepare("INSERT INTO relay_tokens (id, hash, account_id, label, created) VALUES (?1, ?2, ?3, ?4, ?5)").bind(id, await tokenHash(token), s.id, label, now).run();
+    // (one statement, so it's atomic: under the cap of active tokens, and only while the session is live and its account
+    // isn't being deleted, so a creation that overlaps a purge can't leave a row after it)
+    const ins = await db.prepare(`INSERT INTO relay_tokens (id, hash, account_id, label, created)
+      SELECT ?1, ?2, ?3, ?4, ?5
+      WHERE (SELECT COUNT(*) FROM relay_tokens WHERE account_id = ?3 AND revoked IS NULL) < ?6
+        AND EXISTS (SELECT 1 FROM sessions s JOIN accounts a ON a.account_id = s.account_id WHERE s.token_hash = ?7 AND s.account_id = ?3 AND a.deleting IS NULL)`)
+      .bind(id, await tokenHash(token), s.id, label, now, MAX_TOKENS, s.session).run();
+    if (!((ins as { meta?: { changes?: number } }).meta?.changes)) {
+      const live = await db.prepare("SELECT 1 AS x FROM sessions s JOIN accounts a ON a.account_id = s.account_id WHERE s.token_hash = ?1 AND s.account_id = ?2 AND a.deleting IS NULL").bind(s.session, s.id).first();
+      return live ? err(409, `at most ${MAX_TOKENS} tokens: revoke one first`) : err(401, "not signed in");
+    }
     return json({ id, token });
   }
   if (url.pathname === "/api/relay/v1/tokens/revoke") {
     if (typeof b?.id !== "string" || !/^rt[A-Za-z0-9_-]{16}$/.test(b.id)) return err(400, "invalid_request");
-    const row = await db.prepare("UPDATE relay_tokens SET revoked = ?1 WHERE id = ?2 AND account_id = ?3 AND revoked IS NULL RETURNING last_host").bind(now, b.id, s.id).first<{ last_host: string | null }>();
+    const row = await db.prepare("UPDATE relay_tokens SET revoked = ?1 WHERE id = ?2 AND account_id = ?3 AND revoked IS NULL RETURNING id").bind(now, b.id, s.id).first<{ id: string }>();
     if (!row) return err(404, "no such token");
-    // (its live registration ends now, not at the host's next reconnect)
-    if (row.last_host && ID_RE.test(row.last_host))
-      await env.HOST_RELAY!.get(env.HOST_RELAY!.idFromName(row.last_host)).fetch(`https://relay/revoke-token?token=${b.id}`, { headers: { "x-hr-id": row.last_host } }).catch(() => {});
+    // (every host it admitted ends now, not at its next reconnect: each wrote its id here before it was acknowledged)
+    const hosts = await db.prepare("SELECT host FROM relay_token_hosts WHERE token_id = ?1").bind(b.id).all<{ host: string }>();
+    await Promise.all(((hosts as { results?: { host: string }[] }).results ?? []).filter((h) => ID_RE.test(h.host)).map((h) =>
+      env.HOST_RELAY!.get(env.HOST_RELAY!.idFromName(h.host)).fetch(`https://relay/revoke-token?token=${b.id}`, { headers: { "x-hr-id": h.host } }).catch(() => {})));
     return json({ ok: true });
   }
   return err(404, "not found");
@@ -123,6 +132,7 @@ export async function purgeHostRelay(env: ShareEnv, account: string): Promise<vo
     await db.batch([
       db.prepare("DELETE FROM relay_tokens WHERE account_id = ?1").bind(account),
       db.prepare("DELETE FROM relay_usage WHERE account_id = ?1").bind(account),
+      db.prepare("DELETE FROM relay_token_hosts WHERE account_id = ?1").bind(account),
     ]);
   } catch (e) {
     if (!/no such table/i.test(String((e as Error)?.message))) throw e;

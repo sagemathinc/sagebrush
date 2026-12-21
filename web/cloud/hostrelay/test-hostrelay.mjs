@@ -289,7 +289,25 @@ const tokB = (await newToken(cb, "host B")).body;
   ok(stolen.status === 404 && !stolen.leg, "another host can't take this host's pipe (its object knows no such pipe: 404)");
   const big = new Uint8Array(65_536);
   c2.leg.send(big);
-  ok((await c2.leg.closedWith()) === 1009, "a frame over the most (65,535 bytes): 1009");
+  ok((await c2.leg.closedWith()) === 1009, "a frame over the most (65,535 bytes): 1009 to its sender");
+  ok((await good.leg.closedWith()) === 1000, "…and 1000 to its peer, as the self-hosted relay does");
+  // (the other way: the host's side sends it)
+  const c3 = await connect(id, { cookie: ca }); const o3 = await h.L.json();
+  const a3 = await accept(s, id, o3.pipe);
+  c3.leg.send("x"); await a3.leg.next();
+  a3.leg.send(big);
+  ok((await a3.leg.closedWith()) === 1009 && (await c3.leg.closedWith()) === 1000, "from the host's side: 1009 to it, 1000 to the client");
+  // (overlapping accepts: one pending (it never says accept), so a second for the same pipe isn't opened; the pending one
+  // takes the pipe; a close by the client then reaches it with the client's own code)
+  const c4 = await connect(id, { cookie: ca }); const o4 = await h.L.json();
+  const pend = await dial(`/relay/v1/accept?pipe=${o4.pipe}&host=${id}`);
+  const second = await accept(s, id, o4.pipe);
+  ok(pend.status === 101 && second.status === 404, "a second accept for a pipe whose first is still pending: 404");
+  pend.leg.send(JSON.stringify({ t: "accept", id, sig: s.sign(acceptText(ORIGIN, o4.pipe)) }));
+  c4.leg.send("y");
+  ok(await pend.leg.next() === "y", "(the pending accept takes the pipe)");
+  c4.leg.close(4123);
+  ok((await pend.leg.closedWith()) === 4123, "the client's close reaches the connected host side with its code (4123)");
   h9.L.close();
   h.L.close();
 }
@@ -404,6 +422,93 @@ const tokB = (await newToken(cb, "host B")).body;
   for (let i = 0; i < 31; i++) c3.leg.send("");
   ok((await c3.leg.closedWith()) === 4413, "past heldFrames (empty messages count): 4413");
   h.L.close();
+}
+
+// ---- one empty message held, text or binary: none left after the client's close, or after the accept deadline
+{
+  const s = newSigner(), id = idOf(s.pub);
+  const lim = { "x-test-limits": JSON.stringify({ acceptMs: 300 }) };
+  const h = await register(s, tokA.token, { headers: lim });
+  for (const [empty, how] of [["", "text"], [new Uint8Array(0), "binary"]]) {
+    const c = await connect(id, { cookie: ca, headers: lim }); await h.L.json();
+    c.leg.send(empty);
+    await sleep(80);
+    ok(await (await dispatch(mf, `${SITE}/__held?host=${id}`)).text() === "1", `(one empty ${how} message held)`);
+    c.leg.close();
+    await sleep(200);
+    ok(await (await dispatch(mf, `${SITE}/__held?host=${id}`)).text() === "0", `one empty ${how} message, then the client's close: none left`);
+    const c2 = await connect(id, { cookie: ca, headers: lim }); await h.L.json();
+    c2.leg.send(empty);
+    await c2.leg.closedWith(3000);
+    await sleep(200);
+    ok(await (await dispatch(mf, `${SITE}/__held?host=${id}`)).text() === "0", `one empty ${how} message, then the accept deadline: none left`);
+  }
+  h.L.close();
+}
+
+// ---- a same-site browser with a session isn't kept out by others' pending sockets, and one IP has a share
+{
+  const s = newSigner(), id = idOf(s.pub);
+  const lim = { "x-test-limits": JSON.stringify({ connectsPending: 6, connectsPendingPerIp: 3 }) };
+  const h = await register(s, tokA.token, { headers: lim });
+  const mine = [];
+  for (let i = 0; i < 3; i++) mine.push((await dial(`/relay/v1/connect?host=${id}`, { ...lim, "cf-connecting-ip": "198.51.100.1" })).leg);
+  ok((await dial(`/relay/v1/connect?host=${id}`, { ...lim, "cf-connecting-ip": "198.51.100.1" })).status === 429, "one IP's share of the pending slots (3): 429 past it");
+  for (let i = 0; i < 3; i++) mine.push((await dial(`/relay/v1/connect?host=${id}`, { ...lim, "cf-connecting-ip": `198.51.100.${10 + i}` })).leg);
+  ok((await dial(`/relay/v1/connect?host=${id}`, { ...lim, "cf-connecting-ip": "198.51.100.99" })).status === 429, "the pending slots full (6): 429 to another client without a session");
+  const c = await connect(id, { cookie: ca, headers: lim });
+  ok(c.status === 101 && (await h.L.json())?.t === "open", "…but the owner's browser, same-site with its session, still gets a pipe");
+  for (const l of mine) l?.close();
+  h.L.close();
+}
+
+// ---- a token used by two hosts: a revoke reaches both at once (each wrote itself into the token's hosts first)
+{
+  const t = (await newToken(ca, "two at once")).body;
+  const h1 = await register(newSigner(), t.token), h2 = await register(newSigner(), t.token);
+  await sleep(50);
+  const hosts = await db.prepare("SELECT COUNT(*) AS n FROM relay_token_hosts WHERE token_id = ?1").bind(t.id).first();
+  ok(hosts.n === 2, "the token's hosts: both, written before their registrations were acknowledged", hosts);
+  await post("/api/relay/v1/tokens/revoke", { id: t.id }, { cookie: ca });
+  ok((await h1.L.closedWith()) === 4403 && (await h2.L.closedWith()) === 4403, "a revoke ends both hosts at once, 4403 (not only the last)");
+}
+
+// ---- metering after an account's purge, and the cap on active tokens under concurrent creates
+{
+  const C = "33333333-3333-4333-8333-333333333333";
+  const cc = await session(C);
+  const e = { "x-test-accounts": `${A}, ${B}, ${C}` };
+  const tC = (await (await post("/api/relay/v1/tokens", { label: "c" }, { cookie: cc, ...e })).json());
+  const s = newSigner(), id = idOf(s.pub);
+  const h = await register(s, tC.token, { headers: e });
+  const c = await connect(id, { token: tC.token, headers: e }); const o = await h.L.json();
+  const a = await accept(s, id, o?.pipe);
+  c.leg.send("abc"); await a.leg.next();
+  await dispatch(mf, `${SITE}/__purge?account=${C}`);
+  c.leg.close();
+  await a.leg.closedWith();
+  await sleep(200);
+  const use = await db.prepare("SELECT COUNT(*) AS n FROM relay_usage WHERE account_id = ?1").bind(C).first();
+  ok(use.n === 0, "a pipe closed after its account's purge leaves no usage row", use);
+  // (49 active, then two creates at once: one 200, one 409, 50 active)
+  const D = "44444444-4444-4444-8444-444444444444";
+  const cd = await session(D);
+  const ed = { "x-test-accounts": `${A}, ${B}, ${D}` };
+  for (let i = 0; i < 49; i++) await post("/api/relay/v1/tokens", { label: `d${i}` }, { cookie: cd, ...ed });
+  const bar = { ...ed, "x-test-insert-barrier": "2" };
+  const both = await Promise.all([post("/api/relay/v1/tokens", { label: "x" }, { cookie: cd, ...bar }), post("/api/relay/v1/tokens", { label: "y" }, { cookie: cd, ...bar })]);
+  const n = await db.prepare("SELECT COUNT(*) AS n FROM relay_tokens WHERE account_id = ?1 AND revoked IS NULL").bind(D).first();
+  ok(both.map((r) => r.status).sort().join() === "200,409" && n.n === 50, "two creates at once at 49 active: one 200, one 409, and 50 active (the cap is in the insert)", { s: both.map((r) => r.status), n: n.n });
+}
+{
+  // (a create that overlaps the account's deletion: the deletion completes between its checks and its insert (the hook
+  // x-test-purge-before-insert runs it there); the insert then finds no live session, and leaves no row)
+  const E = "55555555-5555-4555-8555-555555555555";
+  const ce = await session(E);
+  const ee = { "x-test-accounts": `${A}, ${B}, ${E}` };
+  const r = await post("/api/relay/v1/tokens", { label: "late" }, { cookie: ce, ...ee, "x-test-purge-before-insert": E });
+  const n = await db.prepare("SELECT COUNT(*) AS n FROM relay_tokens WHERE account_id = ?1").bind(E).first();
+  ok(r.status !== 200 && n.n === 0, "a token create overlapping the account's purge: refused, and no token row survives the purge", { status: r.status, n: n.n });
 }
 
 // ---- a revoke ends the host's open pipes too

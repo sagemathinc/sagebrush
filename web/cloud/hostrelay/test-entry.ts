@@ -20,6 +20,9 @@ export class TestHostRelay extends HostRelay {
   }
 }
 
+let arrived = 0;
+const waiting: (() => void)[] = [];
+
 export default {
   async fetch(req: Request, env: HostRelayServerEnv, ctx: { waitUntil(p: Promise<unknown>): void }) {
     const url = new URL(req.url);
@@ -31,6 +34,24 @@ export default {
       HOST_RELAY_REG: { limit: async () => ({ success: req.headers.get("x-test-reg") !== "deny" }) },
     };
     if (req.headers.get("x-test-unbound")) e = { ...e, HOST_RELAY: undefined };
+    // (x-test-purge-before-insert: ACCOUNT: the account's deletion completes (its sessions gone, its relay rows purged)
+    // just before a relay token's insert runs, as a create overlapping a purge would see it)
+    // (x-test-insert-barrier: N: a relay token's insert waits until N requests have reached theirs, so two creates'
+    // checks both run before either inserts)
+    const purgeFor = req.headers.get("x-test-purge-before-insert");
+    const barrier = Number(req.headers.get("x-test-insert-barrier") ?? "0");
+    if ((purgeFor || barrier) && env.SHARE_DB) {
+      const db = env.SHARE_DB;
+      const hook = async () => {
+        if (barrier) { arrived++; if (arrived >= barrier) { for (const w of waiting.splice(0)) w(); } else await new Promise<void>((r) => waiting.push(r)); }
+        if (purgeFor) { await db.prepare("DELETE FROM sessions WHERE account_id = ?1").bind(purgeFor).run(); await purgeHostRelay(env as ShareEnv, purgeFor); }
+      };
+      e = { ...e, SHARE_DB: { batch: (st: unknown[]) => db.batch(st as never), prepare(sql: string) {
+        const st = db.prepare(sql);
+        if (!sql.trimStart().startsWith("INSERT INTO relay_tokens")) return st;
+        return { bind: (...a: unknown[]) => { const b = st.bind(...a); return { run: async () => { await hook(); return b.run(); }, first: (...x: unknown[]) => (b.first as (...y: unknown[]) => unknown)(...x), all: () => b.all() }; } } as unknown as ReturnType<typeof db.prepare>;
+      } } as typeof db };
+    }
     const accounts = req.headers.get("x-test-accounts");
     if (accounts !== null) e = { ...e, HOST_RELAY_ACCOUNTS: accounts };
     // (the limits and accounts for this test reach the object as headers the Worker passes on: wrap the namespace's fetch)

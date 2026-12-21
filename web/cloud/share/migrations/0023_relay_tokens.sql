@@ -2,9 +2,10 @@
 -- for a terminal or app client), signed in on the site; a host gives it to the relay when it registers, and the relay
 -- admits the token's account.  Only the token's SHA-256 is stored, never the token.  A revoked token admits nothing
 -- (its row stays, revoked, so the person's list says what it was).  last_host: the relay id that last registered with
--- it, so a revoke can end that registration at once.
+-- it (shown in the person's list).  relay_token_hosts: every relay id that registered with it, written before the
+-- registration is acknowledged, so a revoke reaches every host it admitted.
 -- relay_usage: each account's pipes and bytes per UTC day, as the relay meters them (no payload, no address).
--- Additive only: two new tables, read by no older code.
+-- Additive only: three new tables, read by no older code.
 CREATE TABLE relay_tokens (
   id TEXT PRIMARY KEY,          -- a random id, shown in the person's list (never the token)
   hash TEXT NOT NULL UNIQUE,    -- sha256(token), hex
@@ -16,6 +17,13 @@ CREATE TABLE relay_tokens (
   revoked INTEGER               -- seconds, or NULL while it admits
 );
 CREATE INDEX relay_tokens_account ON relay_tokens(account_id);
+CREATE TABLE relay_token_hosts (
+  token_id TEXT NOT NULL,       -- relay_tokens.id
+  host TEXT NOT NULL,           -- a relay id that registered with it
+  account_id TEXT NOT NULL,     -- the token's account, for its purge
+  PRIMARY KEY (token_id, host)
+);
+CREATE INDEX relay_token_hosts_account ON relay_token_hosts(account_id);
 CREATE TABLE relay_usage (
   account_id TEXT NOT NULL,
   day TEXT NOT NULL,            -- UTC, YYYY-MM-DD
