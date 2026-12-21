@@ -60,7 +60,9 @@ export class LocalEngine {
       this.pending.delete(m.id);
       if (m.error) { const x: any = new Error(String(m.error.message ?? "the model failed")); x.name = String(m.error.name ?? "Error"); if (m.error.lost) x.lost = m.error.lost; p.reject(x); } else p.resolve(m.result);
     };
-    w.onerror = (e) => { const why = `the model's worker failed: ${e.message || "an error"}`; for (const p of this.pending.values()) p.reject(new Error(why)); this.pending.clear(); this.model = ""; };
+    // (a worker that failed (its script didn't load, it crashed) is let go: its pending requests fail, and the next
+    //  request makes a new one, never posting to a dead worker that would never answer)
+    w.onerror = (e) => { if (this.w === w) this.terminate(`the model's worker failed: ${e.message || "an error"}`); };
     return w;
   }
   get started() { return !!this.w; }
@@ -73,6 +75,19 @@ export class LocalEngine {
 
 /** A step's longest wait: a 4B model on a laptop answers in well under this; past it, the step is stopped. */
 const TURN_MS = 240_000;
+/** A download given up after this long with no bytes; a GPU load (shaders included) after this long in all. */
+export const STALL_MS = 120_000, LOAD_MS = 600_000;
+/** `p`, ended at once by Stop, or when `over()` says why (checked each second): either way `onStop` is called (the
+ *  worker told to stop its fetches, or ended during a load). */
+function bounded<T>(p: Promise<T>, signal: AbortSignal, onStop: () => void, over: () => string): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const ab = () => { onStop(); reject(stopped()); };
+    if (signal.aborted) return ab();
+    const t = setInterval(() => { const why = over(); if (why) { onStop(); reject(new Error(why)); } }, 1000);
+    signal.addEventListener("abort", ab, { once: true });
+    p.then(resolve, reject).finally(() => { clearInterval(t); signal.removeEventListener("abort", ab); });
+  });
+}
 function withAbort<T>(p: Promise<T>, signal: AbortSignal, onAbort: () => void, ms = TURN_MS): Promise<T> {
   return new Promise((resolve, reject) => {
     const t = setTimeout(() => { onAbort(); reject(new Error(`no reply in ${ms / 1000} s`)); }, ms);
@@ -113,13 +128,38 @@ export async function contextFor(m: { model: string; context?: number }, gpu?: {
   if (m.context) return Math.min(m.context, max);
   if (!pin || pin.vram_required_MB < 3000) return max;
   const g = gpu === undefined ? await gpuInfo().then((x) => (x.ok ? x : null), () => null) : gpu;
-  const laptop = !g || g.integrated || g.deviceMemoryGB == null || g.deviceMemoryGB <= 16;
+  // (navigator.deviceMemory is capped at 8 GB in Chrome, so it can't tell a laptop: an integrated GPU, or one that
+  //  can't be probed, is what gets the smaller context)
+  const laptop = !g || g.integrated;
   return laptop ? Math.min(4096, max) : max;
 }
-// (one WebLLM request at a time from this page: a step's load-then-generate is never split by another chat's load (the
-//  worker queues its requests too); a turn waiting here sees its Stop as soon as it's its turn)
+// (one WebLLM request at a time from this page, and across this browser's tabs (Web Locks where there are): a step's
+//  load-then-generate is never split by another chat's load (the worker queues its requests too). A turn stopped while
+//  it waits leaves at once, and never runs. When a tab starts loading a model, the other tabs' idle engines are let go,
+//  so two tabs never hold models on one GPU (theirs reload from this browser's cache when they're used next).)
 let lock: Promise<unknown> = Promise.resolve();
-export function withEngine<T>(fn: () => Promise<T>): Promise<T> { const p = lock.then(fn, fn); lock = p.catch(() => {}); return p; }
+let busy = 0;
+const stopped = () => new DOMException("stopped", "AbortError");
+export function withEngine<T>(fn: () => Promise<T>, signal?: AbortSignal): Promise<T> {
+  const locks = (globalThis.navigator as any)?.locks;
+  const body = async (): Promise<T> => {
+    if (signal?.aborted) throw stopped();
+    busy++;
+    try { return locks?.request ? await locks.request("sagebrush-webllm", signal ? { signal } : {}, () => (signal?.aborted ? Promise.reject(stopped()) : fn())) : await fn(); }
+    finally { busy--; }
+  };
+  const run = lock.then(body, body);
+  lock = run.catch(() => {});
+  if (!signal) return run;
+  return new Promise<T>((resolve, reject) => {
+    const ab = () => reject(stopped());
+    if (signal.aborted) return ab();
+    signal.addEventListener("abort", ab, { once: true });
+    run.then(resolve, reject).finally(() => signal.removeEventListener("abort", ab));
+  });
+}
+const tabs: BroadcastChannel | null = typeof BroadcastChannel !== "undefined" ? new BroadcastChannel("sagebrush-webllm") : null;
+if (tabs) tabs.onmessage = (e) => { if (e.data?.loading && !busy && engine?.started) engine.terminate("another tab is using the GPU"); };
 const secs = (ms: number) => (ms < 10_000 ? (ms / 1000).toFixed(1) : String(Math.round(ms / 1000)));
 /** A model loaded on this browser's GPU (downloaded and checked first, once), at its context; how far it got said as
  *  model_prep events: the download's bytes, the GPU load's fraction, the shaders; then ready, with how long it took. */
@@ -143,19 +183,26 @@ export async function ensureLocal(m: { model: string; name: string; context?: nu
     say(shaders ? { state: "shaders", text: `${why}Compiling shaders${n ? ` · ${n[1]}/${n[2]}` : ""}`, ...frac } : { state: "load", text: `${why}Loading ${name} onto the GPU`, ...frac });
   };
   say({ state: "load", text: `${why}Getting ${name} ready on this browser's GPU` });
+  tabs?.postMessage({ loading: m.model });
   // (Stop during a download: the worker told at once ("stop" isn't queued behind it), its fetches aborted; nothing half
-  //  fetched is cached, each file being checked before it is)
-  const stop = () => void eng.rpc("stop").catch(() => {});
-  signal.addEventListener("abort", stop, { once: true });
+  //  fetched is cached, each file being checked before it is. A download that makes no progress for STALL_MS is given
+  //  up. Stop during the GPU load: the worker is ended (WebLLM's load can't be interrupted), and a load longer than
+  //  LOAD_MS too; the next step makes a new worker, the model's files already in this browser.)
+  let touched = performance.now();
+  const touch = (p: any) => { touched = performance.now(); progress(p); };
   try {
-    if (signal.aborted) throw new DOMException("stopped", "AbortError");
-    await eng.rpc("download", { model: m.model }, progress);
-    if (signal.aborted) throw new DOMException("stopped", "AbortError");
-    await eng.rpc("load", { model: m.model, context }, progress);
+    if (signal.aborted) throw stopped();
+    await bounded(eng.rpc("download", { model: m.model }, touch), signal, () => void eng.rpc("stop").catch(() => {}), () => performance.now() - touched > STALL_MS ? `the download made no progress for ${STALL_MS / 1000} s` : "");
+    if (signal.aborted) throw stopped();
+    const t1 = performance.now();
+    await bounded(eng.rpc("load", { model: m.model, context }, progress), signal, () => eng.terminate("stopped while loading the model"), () => performance.now() - t1 > LOAD_MS ? `loading it onto the GPU took over ${LOAD_MS / 60_000} minutes` : "");
   } catch (e) {
+    // (the worker unloads the model it had before it loads another: whatever happened, this page no longer knows a
+    //  loaded model, so the next step loads its own)
+    eng.model = ""; eng.context = 0;
     if (!signal.aborted) prep({ state: "failed", text: `${name} couldn't get ready: ${errText(e)}` });
     throw e;
-  } finally { signal.removeEventListener("abort", stop); }
+  }
   eng.model = m.model; eng.context = context;
   const ms = Math.round(performance.now() - t0);
   if (why) { prep({ state: "ready", text: `The GPU dropped ${name} (likely out of memory): reloaded it from this browser in ${secs(ms)} s (context ${context.toLocaleString()} tokens) and tried that step again.`, ms }); return; }
@@ -171,10 +218,20 @@ const TOO_BIG = (said: string, twice: boolean) => `This model is too big for thi
  *  loss) and generates, under one lock; a step the GPU drops is reloaded from this browser's cache and tried again,
  *  once a turn, said on the model's card; a second loss is said plainly, with what to do. */
 export function recoveringLocal(m: { model: string; name: string; context?: number }, prep: (p: Prep) => void, onReply?: (r: Reply) => void): Backend {
+  // (the engine a step used: a reset marks it, and the retry, under the lock, ends it only if it's still this page's
+  //  engine. Two chats whose steps failed on one loss: the first retry ends it and makes a new one, the second finds
+  //  the new one and uses it; never a worker left running orphaned)
+  let used: LocalEngine | null = null, stale: LocalEngine | null = null;
   return recoveringBackend(`WebLLM ${m.model}`,
-    (msgs, o, why = "") => withEngine(async () => { await ensureLocal(m, prep, o.signal, why); return localBackend(theEngine()).chat(msgs, o); }),
+    (msgs, o, why = "") => withEngine(async () => {
+      if (stale && engine === stale) { stale.terminate("the GPU dropped the model"); engine = null; }
+      stale = null;
+      const e = (used = theEngine());
+      await ensureLocal(m, prep, o.signal, why, e);
+      return localBackend(e).chat(msgs, o);
+    }, o.signal),
     // (a new worker: a lost device's engine can't be used again)
-    () => { theEngine().terminate("the GPU dropped the model"); engine = null; },
+    () => { stale = used; },
     onReply);
 }
 /** recoveringLocal's logic, its step and its reset given (tests' stand-ins). */

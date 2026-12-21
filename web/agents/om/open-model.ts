@@ -222,7 +222,7 @@ export function openModels(d: OMDeps) {
       const ctxTokens = local ? await contextFor(m) : 0;
       try {
         spec = local
-          ? piOverBackend(recoveringLocal(m, prepEmit, (r) => { const u = r.usage ?? {}; if (u.prefill_tps && u.prompt_tokens) addSpeed(u.prompt_tokens, (u.prompt_tokens / u.prefill_tps) * 1000, 0, 0); if (u.decode_tps && u.completion_tokens) addSpeed(0, 0, u.completion_tokens, (u.completion_tokens / u.decode_tps) * 1000); }), m.model, { keepResults: 2, budgetChars: Math.max(4000, (ctxTokens - (m.maxTokens ?? LOCAL_MAX_TOKENS) - 300) * 3) })
+          ? piOverBackend(recoveringLocal(m, prepEmit, (r) => { const u = r.usage ?? {}; if (u.prefill_tps && u.prompt_tokens) addSpeed(u.prompt_tokens, (u.prompt_tokens / u.prefill_tps) * 1000, 0, 0); if (u.decode_tps && u.completion_tokens) addSpeed(0, 0, u.completion_tokens, (u.completion_tokens / u.decode_tps) * 1000); }), m.model, { keepResults: 2, budgetChars: Math.max(1000, (ctxTokens - (m.maxTokens ?? LOCAL_MAX_TOKENS) - 300) * 3) })
           : piSpecOf(m);
       } catch (e) { return finish("error", { code: "no_model", message: errText(e) }); }
       // (each request's web searches: a "Searched the web" row in the turn, its pages and cost; counted afresh a turn)

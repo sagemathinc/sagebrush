@@ -14,8 +14,8 @@
 import { PERMISSIVE, type KeyInfo } from "./core-backends";
 import { leftWords, lineWarnings } from "./settings";
 import { rankModels, signalSources, type Ranked } from "./model-rank";
-import { fitOf, gpuInfo, WEBLLM_MODELS } from "./webllm/engine";
-import { cacheState, totalBytes } from "./webllm/pins";
+import { fitOf, gpuInfo, theEngine, withEngine, WEBLLM_MODELS } from "./webllm/engine";
+import { cacheState, items, totalBytes } from "./webllm/pins";
 import { catalogue, forgetKey, unbatch, keyFor, keyInfoCached, keyInfoWords, keyRemembered, keySlot, loopbackOverride, openRouterBase, setKey, shortName, type CatModel, type OpenModel, type Provider } from "./open-model";
 
 
@@ -448,14 +448,26 @@ function drawWebLLM(pane: HTMLElement, now: OpenModel | null | undefined, setPic
       const f = g.ok ? fitOf(m.vram_required_MB, g) : null;
       const verdict = !g.ok || !g.f16 ? { v: "no", w: g.ok ? "needs shader-f16" : "no WebGPU here" } : { v: f!.verdict, w: f!.verdict === "fits" ? "likely fits this GPU" : f!.why };
       const have = el("span", { className: "om-badge om-have", hidden: true, textContent: "downloaded" });
+      // (a downloaded model can be removed from this browser: its files deleted from the cache, after any step using it)
+      const rm = el("button", { type: "button", className: "om-rm", hidden: true, textContent: "Remove from this browser", title: `Delete ${m.label}'s ${GB(totalBytes(m))} from this browser (it's downloaded again if used)` });
+      rm.onclick = (e) => {
+        e.stopPropagation();
+        if (!confirm(`Remove ${m.label} (${GB(totalBytes(m))}) from this browser? It's downloaded again if a chat uses it.`)) return;
+        rm.disabled = true;
+        void withEngine(async () => {
+          const eng = theEngine();
+          if (eng.model === m.id) eng.terminate("the model was removed from this browser");
+          for (const it of items(m)) await (await caches.open(it.scope)).delete(it.url);
+        }).finally(() => cacheState(m).then((c) => { have.hidden = rm.hidden = c.files === 0; rm.disabled = false; if (c.files !== c.of) have.hidden = true; }, () => {}));
+      };
       const d = el("div", { className: "om-item", role: "option" }, el("b", { textContent: m.label }), el("span", { className: "om-id", textContent: m.id }),
         el("div", { className: "om-facts" }, `${GB(totalBytes(m))} download · ~${(m.vram_required_MB / 1024).toFixed(1)} GB of GPU memory · context up to ${m.context.toLocaleString()}`,
           el("span", { className: "om-badge perm", textContent: m.licence, title: `The weights' licence (${m.base} on Hugging Face)` }), have,
-          el("span", { className: `om-badge ${verdict.v}`, textContent: verdict.v === "no" ? "can't run here" : verdict.v, title: verdict.w })));
+          el("span", { className: `om-badge ${verdict.v}`, textContent: verdict.v === "no" ? "can't run here" : verdict.v, title: verdict.w }), rm));
       d.dataset.id = m.id;
       d.setAttribute("aria-selected", String(now?.provider === "webllm" && now.model === m.id));
       // (whether it's already in this browser: read from the Cache API alone, WebLLM not loaded)
-      void cacheState(m).then((c) => { have.hidden = c.files !== c.of; }, () => {});
+      void cacheState(m).then((c) => { have.hidden = c.files !== c.of; rm.hidden = c.files === 0; }, () => {});
       d.onclick = () => {
         for (const x of list.querySelectorAll<HTMLElement>(".om-item")) x.setAttribute("aria-selected", String(x === d));
         if (verdict.v === "no") { setPick(null, `${m.label} can't run in this browser: ${verdict.w}.`); return; }

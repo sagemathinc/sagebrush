@@ -382,6 +382,18 @@ export function fitMsgs(msgs: Msg[], keep = Infinity, budget = Infinity): Msg[] 
   for (let i = 2; i < out.length - 1 && size() > budget; i++) {
     if (out[i].content.length > 200) out[i].content = `${out[i].content.slice(0, 200)}… [cut to fit the model's context]`;
   }
+  // (still over: the oldest steps between the first message and the last left out, one at a time (a note says so), then
+  //  the long messages kept to their newest part, the last message's start kept too; the system prompt stays whole, so a
+  //  request is within its budget unless the system prompt alone isn't)
+  let dropped = 0;
+  // (room left for the note that says so)
+  while (size() + (dropped || size() > budget ? 70 : 0) > budget && out.length > 3) { out.splice(2, 1); dropped++; }
+  if (dropped && out.length > 2) out[1] = { ...out[1], content: `${out[1].content}\n\n[${dropped} earlier step${dropped === 1 ? "" : "s"} left out to fit the model's context]` };
+  for (let i = 1; i < out.length && size() > budget; i++) {
+    const over = size() - budget, c = out[i].content, keep = Math.max(200, c.length - over - 60);
+    if (keep >= c.length) continue;
+    out[i] = { ...out[i], content: i === out.length - 1 ? `${c.slice(0, Math.floor(keep / 2))}… [cut to fit the model's context] …${c.slice(c.length - Math.ceil(keep / 2))}` : `[earlier part cut to fit the model's context] …${c.slice(c.length - keep)}` };
+  }
   return out;
 }
 export function jsonStepStreamFn(backend: Backend, o: { maxTokens: number; temperature: number } & JsonStepOpts): StreamFn {

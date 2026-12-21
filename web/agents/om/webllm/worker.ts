@@ -34,7 +34,9 @@ const lostSoon = (ms: number) => (lost ? Promise.resolve() : new Promise<void>((
   if (requestDevice) A.requestDevice = async function (this: unknown, ...a: unknown[]) {
     const d = await requestDevice.apply(this, a);
     lost = null;
-    d.lost.then((info: { reason?: string; message?: string }) => { lost = { reason: String(info?.reason ?? "unknown").slice(0, 40), message: String(info?.message ?? "").slice(0, 500) }; post({ gpuLost: lost }); for (const w of lostWaiters.splice(0)) w(); });
+    // (reason "destroyed": the device was ended on purpose (WebLLM's unload on a model switch); only "unknown" is the GPU
+    //  dropping it (out of memory, a driver reset))
+    d.lost.then((info: { reason?: string; message?: string }) => { if (info?.reason === "destroyed") return; lost = { reason: String(info?.reason ?? "unknown").slice(0, 40), message: String(info?.message ?? "").slice(0, 500) }; post({ gpuLost: lost }); for (const w of lostWaiters.splice(0)) w(); });
     d.addEventListener?.("uncapturederror", (e: any) => post({ gpuError: `${e?.error?.constructor?.name ?? "GPUError"}: ${String(e?.error?.message ?? "").slice(0, 400)}` }));
     return d;
   };
@@ -62,7 +64,10 @@ async function download(m: Pin, id: number) {
   let done = 0, last = 0;
   const tell = (file: string) => { const t = performance.now(); if (t - last > 250) { last = t; post({ id, progress: { done, total, file } }); } };
   const queue: Item[] = [];
-  for (const it of all) { if (await (await caches.open(it.scope)).match(it.url)) done += it.bytes; else queue.push(it); }
+  for (const it of all) { if (await cachedOk(it)) done += it.bytes; else queue.push(it); }
+  // (room for what's left, said plainly before a byte is fetched)
+  const need = queue.reduce((a, it) => a + it.bytes, 0), est = await (navigator as any).storage?.estimate?.().catch(() => null);
+  if (need && est?.quota) { const free = est.quota - (est.usage ?? 0); if (free < need * 1.05) throw new Error(`not enough room in this browser's storage: ${(free / 1e9).toFixed(1)} GB free, ${(need / 1e9).toFixed(1)} GB needed. Remove a model you don't use (the model chooser), or free space`); }
   post({ id, progress: { done, total, file: "" } });
   const one = async (it: Item) => {
     const r = await fetch(it.url, { signal, credentials: "omit", cache: "no-store", referrerPolicy: "no-referrer" });
@@ -88,23 +93,36 @@ async function download(m: Pin, id: number) {
   return cacheState(m);
 }
 
-/** Entries in WebLLM's caches that aren't pinned URLs (something fetched past our check). */
+/** A cached pinned file that's really there: its size as pinned, and its sha256 too when it's small (the configs, the
+ *  tokenizer, tensor-cache.json: what WebLLM reads to know the rest). A file that isn't is deleted, to be fetched again. */
+const SMALL = 64 << 20;
+async function cachedOk(it: Item): Promise<boolean> {
+  const c = await caches.open(it.scope), r = await c.match(it.url);
+  if (!r) return false;
+  const b = await r.blob();
+  const ok = b.size === it.bytes && (it.bytes > SMALL || hex(await crypto.subtle.digest("SHA-256", await b.arrayBuffer())) === it.sha);
+  if (!ok) await c.delete(it.url);
+  return ok;
+}
+/** Entries in WebLLM's caches that aren't pinned URLs (an older revision's files, or something fetched past our check):
+ *  deleted, so they neither linger nor load. */
 async function audit() {
   const pinned = new Set(PINS.models.flatMap((m) => items(m).map((i) => i.url)));
-  const extra: string[] = [];
-  for (const s of ["webllm/model", "webllm/config", "webllm/wasm"]) for (const k of await (await caches.open(s)).keys()) if (!pinned.has(k.url)) extra.push(k.url);
-  return extra;
+  const removed: string[] = [];
+  for (const s of ["webllm/model", "webllm/config", "webllm/wasm"]) { const c = await caches.open(s); for (const k of await c.keys()) if (!pinned.has(k.url)) { await c.delete(k); removed.push(k.url); } }
+  return removed;
 }
 
 let engine: any = null, loaded = "";
 async function load(m: Pin, context: number, id: number, chunk?: number) {
-  const st = await cacheState(m);
-  if (st.files !== st.of) await download(m, id);
+  await audit();
+  // (every file checked again before WebLLM reads it; anything missing or wrong fetched, checked and cached first)
+  if (!(await Promise.all(items(m).map(cachedOk))).every(Boolean)) await download(m, id);
   if (engine) { await engine.unload().catch(() => {}); engine = null; loaded = ""; }
   const t0 = performance.now();
   engine = await webllm.CreateMLCEngine(m.id, { appConfig: appConfig(m, context, chunk) as any, logLevel: "WARN", initProgressCallback: (r: { text: string; progress: number }) => post({ id, progress: { text: String(r.text).slice(0, 200), frac: r.progress } }) });
   loaded = m.id;
-  return { ms: Math.round(performance.now() - t0), unpinned: await audit(), context, chunk: chunk ?? null };
+  return { ms: Math.round(performance.now() - t0), removed: (await audit()).length, context, chunk: chunk ?? null };
 }
 
 async function chat(a: { messages: unknown[]; schema: object | null; max_tokens: number; temperature: number }) {

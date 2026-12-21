@@ -8,7 +8,7 @@
 // - one request at a time from the page (withEngine); the pinned models' weights all permissively licensed;
 // - the lean prompt, a fraction of the full one.
 //   bun web/agents/om/test-om-webllm.mjs
-const { CONTEXTS, contextFor, ensureLocal, fitOf, isGpuLoss, LocalEngine, localBackend, recoveringBackend, RELOAD_WHY, withEngine, WEBLLM_MODELS } = await import("./webllm/engine.ts");
+const { CONTEXTS, contextFor, ensureLocal, fitOf, isGpuLoss, LocalEngine, localBackend, recoveringBackend, recoveringLocal, RELOAD_WHY, setWorkerUrl, withEngine, WEBLLM_MODELS } = await import("./webllm/engine.ts");
 const { PINS, items, totalBytes } = await import("./webllm/pins.ts");
 const { OM_SYSTEM_CHAT, OM_SYSTEM_LEAN, LOCAL_MAX_TOKENS } = await import("./open-model.ts");
 const { labelOf, whereOf } = await import("./label.ts");
@@ -40,7 +40,8 @@ ok(LOCAL_MAX_TOKENS === 512, "a step's reply on this browser's GPU: at most 512 
 {
   const four = PINS.models.find((m) => m.vram_required_MB >= 3000), small = PINS.models.find((m) => m.vram_required_MB < 3000);
   ok(await contextFor({ model: four.id }, { integrated: true, deviceMemoryGB: 8 }) === Math.min(4096, four.context), "auto: a 4B-class model on an integrated GPU gets 4096 tokens");
-  ok(await contextFor({ model: four.id }, { integrated: false, deviceMemoryGB: null }) === Math.min(4096, four.context), "auto: a computer that doesn't say its memory counts as a laptop");
+  ok(await contextFor({ model: four.id }, null) === Math.min(4096, four.context), "auto: a GPU that can't be probed counts as a laptop's");
+  ok(await contextFor({ model: four.id }, { integrated: false, deviceMemoryGB: 8 }) === four.context, "auto: a discrete GPU gets the pinned context, whatever deviceMemory says (Chrome caps it at 8 GB)");
   ok(await contextFor({ model: four.id }, { integrated: false, deviceMemoryGB: 32 }) === four.context, "auto: a big computer's discrete GPU gets the model's pinned context");
   ok(await contextFor({ model: small.id }, { integrated: true, deviceMemoryGB: 4 }) === small.context, "auto: a small model gets its pinned context, on any GPU");
   ok(await contextFor({ model: four.id, context: 2048 }, { integrated: false, deviceMemoryGB: 32 }) === 2048, "the person's choice wins");
@@ -173,8 +174,91 @@ Object.defineProperty(globalThis.navigator, "gpu", { value: {}, configurable: tr
 // ---- the history fitted to a small context
 {
   const msgs = [{ role: "system", content: "s" }, { role: "user", content: "q" }, ...Array.from({ length: 6 }, (_, i) => ({ role: "user", content: `Result of read:\n${"x".repeat(2000)}${i}` }))];
-  const f = fitMsgs(msgs, 2, 5000);
+  const f = fitMsgs(msgs, 2, 6000);
   ok(f.length === msgs.length && f.slice(2, 6).every((m) => m.content.length < 600) && f.at(-1).content.length > 1900, "older tool results cut to a line, the last two kept whole");
+}
+
+// ---- review rows: a failed worker, Stop during a load or a wait, a failed load, the history's bound
+{
+  const sleep2 = (ms) => new Promise((r) => setTimeout(r, ms));
+  Object.defineProperty(globalThis.navigator, "gpu", { value: {}, configurable: true });
+  const pinA = PINS.models.find((m) => m.vram_required_MB < 3000), pinB = PINS.models.find((m) => m.id !== pinA.id && m.vram_required_MB < 4000);
+  const A = { model: pinA.id, name: "A" }, B = { model: pinB.id, name: "B" };
+  const Real = globalThis.Worker;
+  // a worker whose script failed to load: 'error' once, then never answers
+  let deadMade = 0;
+  class Dead { constructor() { deadMade++; setTimeout(() => this.onerror?.({ message: "" }), 5); } postMessage() {} terminate() {} }
+  globalThis.Worker = Dead;
+  {
+    const eng = new LocalEngine("x");
+    const e1 = await ensureLocal(A, () => {}, new AbortController().signal, "", eng).catch((e) => e);
+    const ac = new AbortController(); let st = "pending";
+    ensureLocal(A, () => {}, ac.signal, "", eng).then(() => (st = "resolved"), (e) => (st = "rejected"));
+    await sleep2(100); ac.abort(); await sleep2(50);
+    ok(/worker failed/.test(e1?.message ?? "") && st === "rejected" && deadMade === 2, "a worker that failed is let go: the next turn makes a new one, and its Stop ends it at once", { e1: e1?.message, st, deadMade });
+  }
+  // a load that hangs (a shader compile, a stalled fetch): Stop ends it at once, and the lock is free again
+  class Hang { constructor() { this.engine = null; } send(m, x) { setTimeout(() => !this.dead && this.onmessage?.({ data: { id: m.id, ...x } }), 1); }
+    postMessage(m) { if (m.op === "load" && Hang.hang) return; if (m.op === "load" && Hang.fail === m.model) return this.send(m, { error: { name: "Error", message: "load failed" } }); if (m.op === "load") { this.engine = m.model; return this.send(m, { result: {} }); } if (m.op === "chat") return this.send(m, this.engine ? { result: { content: "ok", usage: {} } } : { error: { name: "Error", message: "no model loaded" } }); this.send(m, { result: true }); }
+    terminate() { this.dead = true; } }
+  globalThis.Worker = Hang;
+  {
+    Hang.hang = true;
+    const eng = new LocalEngine("x"), ac = new AbortController(); let st = "pending", other = "pending";
+    withEngine(() => ensureLocal(A, () => {}, ac.signal, "", eng)).then(() => (st = "resolved"), () => (st = "rejected"));
+    await sleep2(30); ac.abort(); await sleep2(30);
+    withEngine(async () => "x").then(() => (other = "ran"));
+    await sleep2(30);
+    ok(st === "rejected" && other === "ran" && !eng.started, "Stop during the GPU load: the turn ends at once (the worker ended), and the next request isn't held behind it", { st, other });
+    Hang.hang = false;
+  }
+  {
+    // a chat waiting for another's long step: its Stop ends its wait at once, and it never runs
+    let release; const first = withEngine(() => new Promise((r) => (release = r)));
+    const ac = new AbortController(); let ran = false, st = "pending";
+    withEngine(async () => { ran = true; }, ac.signal).then(() => (st = "resolved"), () => (st = "rejected"));
+    await sleep2(10); ac.abort(); await sleep2(10);
+    release(); await first; await sleep2(10);
+    ok(st === "rejected" && !ran, "a turn stopped while it waits for another chat's step leaves at once and never runs", { st, ran });
+  }
+  {
+    // a failed load of B leaves no stale A: going back to A reloads it
+    const eng = new LocalEngine("x"), sig = new AbortController().signal;
+    await ensureLocal(A, () => {}, sig, "", eng);
+    Hang.fail = B.model;
+    await ensureLocal(B, () => {}, sig, "", eng).catch(() => {});
+    const states = [];
+    await ensureLocal(A, (p) => states.push(p.state), sig, "", eng);
+    const r = await localBackend(eng).chat([{ role: "user", content: "hi" }], { schema: null, maxTokens: 8, temperature: 0, signal: sig }).catch((e) => e);
+    ok(eng.model === A.model && states.includes("ready") && r.content === "ok", "a failed load forgets the model loaded before (the worker unloaded it): going back to it reloads it, and its chat works", { states, r: r.message ?? r.content });
+    Hang.fail = null;
+  }
+  {
+    // two chats lose the GPU on one step each: both recover, on ONE new worker, and no worker is left running
+    let made = 0, live = 0;
+    class Lossy { constructor() { this.n = ++made; live++; this.chats = 0; } send(m, x, d = 1) { setTimeout(() => !this.dead && this.onmessage?.({ data: { id: m.id, ...x } }), d); }
+      postMessage(m) { if (m.op === "load") return this.send(m, { result: {} }, 5); if (m.op === "chat") { if (this.n === 1 && this.chats++ > 0) return this.send(m, { error: { name: "OperationError", message: "mapAsync: Buffer was unmapped", lost: { reason: "unknown", message: "oom" } } }, 3); return this.send(m, { result: { content: "ok", usage: {} } }, 10); } this.send(m, { result: true }); }
+      terminate() { if (!this.dead) live--; this.dead = true; } }
+    globalThis.Worker = Lossy;
+    setWorkerUrl("x");
+    const o = (s) => ({ schema: null, maxTokens: 8, temperature: 0, signal: s ?? new AbortController().signal });
+    const X = recoveringLocal(A, () => {}), Y = recoveringLocal(A, () => {});
+    await X.chat([], o());
+    const rs = await Promise.all([X.chat([], o()).then(() => "ok", (e) => e.message), Y.chat([], o()).then(() => "ok", (e) => e.message)]);
+    ok(rs.every((r) => r === "ok") && made === 2 && live === 1, "two chats lose the GPU at once: both recover, on one new worker, none left running", { rs, made, live });
+    setWorkerUrl("stand-in.js");
+  }
+  globalThis.Worker = Real;
+  // the history: always within its budget (but the system prompt), whatever the chat
+  {
+    const size = (ms) => ms.reduce((a, m) => a + m.content.length, 0);
+    const earlier = "[Earlier in this conversation ...\nAgent: " + "a".repeat(15900) + "]";
+    const a = fitMsgs([{ role: "system", content: "sys" }, { role: "user", content: earlier + "\n\nThe person's new message:\nhi" }], 2, 4000);
+    ok(size(a) <= 4000 && /hi$/.test(a.at(-1).content), "a chat switched to a small model: its earlier conversation (one long message) is cut to the budget, the new message kept", size(a));
+    const many = [{ role: "system", content: "sys" }, ...Array.from({ length: 120 }, (_, i) => ({ role: i % 2 ? "assistant" : "user", content: "q".repeat(190) + i }))];
+    const budget = (4096 - 512 - 300) * 3, b = fitMsgs(many, 2, budget);
+    ok(size(b) <= budget && b.at(-1).content.endsWith("119") && /earlier steps? left out/.test(b[1].content), "a long chat of short messages: the oldest steps left out (and said), within the budget, the newest kept", { size: size(b), budget });
+  }
 }
 
 console.log(failures ? `${failures} failed` : "all passed");
