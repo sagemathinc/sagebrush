@@ -33,16 +33,24 @@ target) for a link that leads into it. The folder, or any folder holding it, is 
 - A write goes to a temporary file beside the target and is renamed over it, so a reader never sees half a file.
 - With an etag (`fs.write`) or a revision (`write`, `edit`), the write is made only over the version that was read;
   otherwise the answer says it changed, with its etag or revision now. An etag is the file's inode, size, and both
-  of its times, so a change in place that puts the modification time back is still a change. The file is checked,
-  then taken aside in one step and compared again before the new bytes go in, without replacing anything that
-  appeared meanwhile: a write made by someone else during ours wins, and ours says conflict. (For that moment the
-  name is absent; a plain write with no etag is a single atomic rename.)
+  of its times, so a change in place that puts the modification time back is still a change. The file is checked
+  (its etag, and its bytes' digest between two checks of the etag), then taken aside in one step and compared again
+  (inode, size, modification time and digest) before the new bytes go in, without replacing anything that appeared
+  meanwhile: a write made by someone else during ours wins, and ours says conflict. A save to the version taken
+  aside (through a file it had open) is found by its size, both times and digest, before and after ours goes in:
+  ours is taken back and the save put back, and ours says conflict. Files over 256 MB are compared by their stat
+  only. (For that moment the name is absent; a plain write with no etag is a single atomic rename.) A failure after
+  a file is taken aside (a write's, a move's or a trash's) puts it back.
 - `edit` needs the revision read (`expected_revision`); a string found twice, overlapping or not, is ambiguous.
-- Moves, copies, restores and creates never replace anything that exists, however late the name is taken: a file is
-  taken aside, then linked at its new name (which fails if the name is taken); a folder's new name is reserved by
-  making it first. A save to a file while it's moved stays at the old name.
+- Moves, copies, restores and creates never replace anything that exists, however late the name is taken: where the
+  system has it (Linux's `renameat2` with `RENAME_NOREPLACE`, macOS's `RENAME_EXCL`), in one step that fails if the
+  name is taken; else a file is taken aside, then linked at its new name (which fails if the name is taken), and a
+  folder's new name is reserved by making it first, then used only if it's still that empty folder. A save to a file
+  while it's moved stays at the old name. A trash moves only the entry it counted: one replaced meanwhile is a
+  conflict.
 - A move or a trash across disks is refused (copy, then trash the original), so nothing is ever half moved; a link is
-  moved as the same link (its text kept), so a relative link means what it meant.
+  moved as the same link (its text kept, byte for byte), so a relative link means what it meant, and a link moved to
+  another disk is refused too. A copy of a link is a link with the same text (dangling or not).
 - A copy is bounded (50,000 entries, 4 GB), counted before anything is copied, and runs without holding up the
   host; if what it copies is swapped for something else meanwhile, the copy is removed and refused.
 - The root, the home folder, and any folder holding the host's are never moved or trashed.
@@ -51,9 +59,10 @@ target) for a link that leads into it. The folder, or any folder holding it, is 
 
 ## Sizes
 
-One verb call carries at most 8 MiB of a file's bytes (`fs.read` gives a slice and `more`; `fs.write` refuses
-more), so a request or reply always fits the channel. The agents' `read` gives at most about 56,000 characters of
-lines and says where to go on; any line of any file up to 256 MB can be read, with its revision.
+One verb call carries at most 8 MiB (8,388,608 bytes) of a file's bytes (`fs.read` gives a slice and `more`;
+`fs.write` refuses a byte more), so a request or reply always fits the channel. The agents' `read` gives at most about 56,000 characters of
+lines (less for a long address, so the answer, its continuation and its revision always fit) and says where to go
+on; a line is cut at 2,000 characters, never in the middle of one; any line of any file up to 256 MB can be read, with its revision.
 
 ## Errors
 
@@ -67,7 +76,9 @@ Parameters that aren't what a verb takes are `-32602`.
 recursive). One OS watch serves every connection watching a folder. A connection watches at most 50 folders, the host
 at most 500. A connection's watches end when it closes; a folder that is removed ends its watch. A folder removed
 and made again, or replaced by another, is told as a change and watched on (the new folder checked as a new watch
-would be); one replaced by a file, or by a link into the host's folder, ends its watch.
+would be); one replaced by a file, or by a link into the host's folder, ends its watch. A folder is known by its
+device, number and birth time, so one given a removed folder's number is still another. A folder moved with its
+parent isn't told by the system: every watch is checked every 2 seconds, and when a client watches it again.
 
 ## Addresses (the agents' tools)
 

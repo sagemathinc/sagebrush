@@ -79,6 +79,8 @@ export function registerFsVerbs(verbs: VerbTable, o: { place: Place; placeName: 
     const bad = () => new VerbError(ERR.BAD_PARAMS, `data: the bytes, base64 with its padding (at most ${VERB_WRITE_MAX >> 20} MB)`);
     if (typeof data !== "string" || data.length > Math.ceil(VERB_WRITE_MAX / 3) * 4 || data.length % 4 !== 0 || !/^[A-Za-z0-9+/]*={0,2}$/.test(data)) throw bad();
     if (Buffer.from(data, "base64").toString("base64") !== data) throw bad();
+    // (the bytes it decodes to, exactly: at most VERB_WRITE_MAX)
+    if ((data.length / 4) * 3 - (data.endsWith("==") ? 2 : data.endsWith("=") ? 1 : 0) > VERB_WRITE_MAX) throw bad();
     if (p.etag !== undefined && (typeof p.etag !== "string" || p.etag.length > 100)) throw new VerbError(ERR.BAD_PARAMS, "etag: as stat or read gave it");
     return { path: path(p), data, etag: p.etag as string | undefined, create: optBool(p, "create") };
   }, (p) => {
