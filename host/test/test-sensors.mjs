@@ -6,6 +6,7 @@
 // ci: checks.1 order=74 runner=bun
 import { execFileSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Checker } from "../src/checks/checks.ts";
 import { startHost } from "../src/main.ts";
@@ -475,5 +476,24 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await sleep(1_500);
     ok(exits[0] === RESTART_CODE && !existsSync(marker), "a rollback's restart: a script under way is killed before the host exits", { exits, marker: existsSync(marker) });
   } finally { H.stop(); }
+}
+{
+  // (a node without module.registerHooks: node scripts refused, said why, the script never run; the run file itself
+  //  is in the run's own temp folder)
+  const nohooks = join(home, "nohooks.cjs");
+  writeFileSync(nohooks, 'const M = require("node:module"); try { delete M.registerHooks; } catch {} if (typeof M.registerHooks === "function") M.registerHooks = undefined;\n');
+  const wrap = join(home, "old-node"); writeFileSync(wrap, `#!/bin/sh\nexec ${Bun.which("node", { PATH: SYSTEM_PATH })} --require "${nohooks}" "$@"\n`, { mode: 0o755 });
+  const marker = join(work, "old-node-ran.out");
+  const h = harness("oldnode", { which: (n) => (n === "node" ? wrap : Bun.which(n, { PATH: SYSTEM_PATH })) });
+  const s1 = approved(h.ss, "c1", { kind: "script", title: "n", language: "node", script: `require("node:fs").writeFileSync(${JSON.stringify(marker)}, "ran")`, schedule: { kind: "interval", minutes: 60 } });
+  h.ss.runNow(s1.id); await h.ss.idle();
+  ok(/has no module\.registerHooks/.test(s1.runs.at(-1)?.error ?? "") && !existsSync(marker), "a node without module.registerHooks: node scripts refused, with why; the script never runs", s1.runs.at(-1));
+  h.ss.stop(); h.ws.stop();
+  const k = harness("runfile");
+  const s2 = approved(k.ss, "c1", { kind: "script", title: "where", language: "node", script: "console.log(JSON.stringify({ wake: true, summary: __filename }))", schedule: { kind: "interval", minutes: 60 } });
+  k.ss.runNow(s2.id); await k.ss.idle();
+  const where = s2.runs.at(-1)?.summary ?? "";
+  ok(where.startsWith(join(tmpdir(), "sb-sensor-")) && !where.startsWith(k.dir) && !where.startsWith(work), "the run file itself is in the run's own temp folder (its parents the temp folder's, not the host's or the agents')", where);
+  k.ss.stop(); k.ws.stop();
 }
 done();

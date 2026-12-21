@@ -29,7 +29,7 @@
 // Kept in <host>/sensors/sensors.json (a versioned state file, written before memory changes) and the approved copies
 // in <host>/sensors/approved/<id>.<sha>.json (0600; written before the state names them, so a crash between leaves
 // the approved one running).
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -45,13 +45,15 @@ export const LIMITS = { script: 32_000, prompt: 8_000, title: 100, purpose: 1_00
  *  and the script file's extension (.cjs: node never looks up a package.json to decide how to load it). */
 export const LANGUAGES = { sh: { bin: "sh", args: [], ext: ".sh" }, python: { bin: "python3", args: ["-I"], ext: ".py" }, node: { bin: "node", args: [], ext: ".cjs" } } as const;
 /** A node script's preload (host-written, into its run folder): modules by name are node's own only; a file is
- *  loaded by its path. Covers require and import (module.registerHooks, node 22.15 and later). */
+ *  loaded by its path. Covers require and import (module.registerHooks, node 22.15 and later); a node without it
+ *  isn't used for sensors at all (checked before a run, and again here: fail closed). */
 const NODE_PIN = `"use strict";
 const M = require("node:module");
 const own = (s) => typeof s === "string" && (s.startsWith("node:") || (M.isBuiltin ? M.isBuiltin(s) : M.builtinModules.includes(s)));
 const byPath = (s) => typeof s === "string" && (s.startsWith("/") || s.startsWith("./") || s.startsWith("../") || s.startsWith("file:"));
 const refuse = (s) => Object.assign(new Error("a sensor's script loads node's own modules, or files by their path: not " + JSON.stringify(String(s)).slice(0, 80)), { code: "ERR_MODULE_NOT_FOUND" });
-if (typeof M.registerHooks === "function") M.registerHooks({ resolve(s, ctx, next) { if (!own(s) && !byPath(s)) throw refuse(s); return next(s, ctx); } });
+if (typeof M.registerHooks !== "function") { process.stderr.write("this node has no module.registerHooks (node 22.15 or later): a sensor's node script isn't run\\n"); process.exit(70); }
+M.registerHooks({ resolve(s, ctx, next) { if (!own(s) && !byPath(s)) throw refuse(s); return next(s, ctx); } });
 const resolve = M._resolveFilename;
 M._resolveFilename = function (s, ...rest) { if (!own(s) && !byPath(s)) throw refuse(s); return resolve.call(this, s, ...rest); };
 `;
@@ -170,6 +172,17 @@ export function openSensors(o: SensorsOptions) {
   const now = o.now ?? Date.now;
   const log = o.log ?? (() => {});
   const which = o.which ?? ((n: string) => Bun.which(n, { PATH: SYSTEM_PATH }));
+  // (whether a node has module.registerHooks: asked once per interpreter, from a neutral folder)
+  const hooks = new Map<string, boolean>();
+  const nodeHooks = (interp: string) => {
+    let ok = hooks.get(interp);
+    if (ok === undefined) {
+      const r = spawnSync(interp, ["-e", "process.exit(typeof require('node:module').registerHooks === 'function' ? 0 : 3)"], { cwd: tmpdir(), env: { PATH: SYSTEM_PATH, HOME: tmpdir() }, timeout: 15_000, stdio: "ignore" });
+      ok = r.status === 0;
+      hooks.set(interp, ok);
+    }
+    return ok;
+  };
   let st: State = readState(path, SENSORS_STATE);
   // (ended sensors kept a week for the person's view, at most keepEnded of them: the file never grows without end)
   const keep = (s: State): State => {
@@ -269,7 +282,10 @@ export function openSensors(o: SensorsOptions) {
     const spec = v.spec, title = spec.title;
     const lang = LANGUAGES[spec.language];
     const interp = which(lang.bin);
-    if (!interp) { const why = `no ${lang.bin} in this host's system folders (${SYSTEM_PATH})`; record(s, { at: t0, ms: 0, exit: null, woke: false, error: why }); failed(s, why, title); return; }
+    // (node must be able to pin what a script loads, for import as for require: an older node is refused like a
+    //  missing one)
+    const why0 = !interp ? `no ${lang.bin} in this host's system folders (${SYSTEM_PATH})` : lang.bin === "node" && !nodeHooks(interp) ? `the node in this host's system folders (${interp}) has no module.registerHooks (node 22.15 or later), so node scripts aren't run` : "";
+    if (why0) { record(s, { at: t0, ms: 0, exit: null, woke: false, error: why0, ...(by ? { by } : {}) }); failed(s, why0, title); return; }
     // (the approved script, written fresh from the checked copy, never from anything an agent can change, into a
     //  fresh folder of its own outside the host's and the agents' folders: its cwd and its HOME, removed after the run.
     //  No startup file, user site, package.json, .env or node_modules an agent wrote is found from there, and a
