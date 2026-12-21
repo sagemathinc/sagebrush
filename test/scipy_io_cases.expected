@@ -772,6 +772,9 @@ False False 6 6
 ValueError could not broadcast input array from shape (0,1) into shape (0,)
 > MAT ragged empty strings reversed
 ValueError could not broadcast input array from shape (0,1) into shape (0,)
+> MAT matching empty strings
+[('x', (0, 0), 'char')]
+0e0000003800000006000000080000000400000000000000050000000c0000000000000000000000000000000000000001000100780000001000000000000000
 > MAT ragged empty prefix
 ValueError could not broadcast input array from shape (0,2,3) into shape (0,2)
 > MAT ragged empty suffix
@@ -789,6 +792,8 @@ int32
 TypeError Field elements must be 2- or 3-tuples, got '['f', 'i4']'
 > dtype short field
 TypeError Field elements must be 2- or 3-tuples, got '('f',)'
+> dtype long field
+TypeError Field elements must be tuples with at most 3 elements, got '('a', 'i4', 1, 2)'
 > dtype invalid field type
 TypeError data type 'bad' not understood
 > dtype invalid comma string

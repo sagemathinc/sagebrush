@@ -166,8 +166,10 @@ function checkRecord(spec: any) {
     return;
   }
   for (const field of spec) {
-    if (!Array.isArray(field) || !(field as any).$t || (field.length !== 2 && field.length !== 3))
+    if (!Array.isArray(field) || !(field as any).$t || field.length < 2)
       raise(T.TypeError, `Field elements must be 2- or 3-tuples, got '${F.repr(field)}'`);
+    if (field.length > 3)
+      raise(T.TypeError, `Field elements must be tuples with at most 3 elements, got '${F.repr(field)}'`);
     let name = field[0];
     if (Array.isArray(name) && (name as any).$t) {
       if (name.length !== 2) raise(T.TypeError, `If a tuple, the first element of a field tuple must have two elements, not ${name.length}`);

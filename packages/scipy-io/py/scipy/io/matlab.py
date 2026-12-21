@@ -414,7 +414,8 @@ def _characters(a, v4_order=None, raw_bytes=False):
     if a.dtype.kind == "S":
         rows = [s.decode("ascii") for s in rows]
     if v4_order is None and not raw_bytes and not any(rows):
-        return (0, 0), ""
+        # Empty character data keeps the array rank, with all extents zero.
+        return (0,) * max(2, a.ndim), ""
     if v4_order is not None and width == 1:
         return _dimensions(a, v4_order), "".join(s or "\0" for s in rows)
     # MATLAB uses space padding and stores the character axis last.
