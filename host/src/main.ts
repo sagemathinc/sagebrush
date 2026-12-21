@@ -51,7 +51,9 @@ import { Checker } from "./checks/checks.ts";
 import { WakeBudget } from "./watches/budget.ts";
 import { openWatches, type Watches } from "./watches/watches.ts";
 import { registerWatchTools } from "./tools/watch-tools.ts";
-import { registerSensorVerbs } from "./verbs/sensor.ts";
+import { registerSensorApprovalVerbs, registerSensorVerbs } from "./verbs/sensor.ts";
+import { openSensors, type Sensors } from "./sensors/sensors.ts";
+import { registerSensorTools } from "./tools/sensor-tools.ts";
 import { obj, str, VerbError } from "./verbs.ts";
 import { ERR } from "./protocol.ts";
 import { VerbTable } from "./verbs.ts";
@@ -136,7 +138,7 @@ export function startHost(o: HostOptions) {
   const work = realpathSync(o.work), hostDir = realpathSync(o.dir);
   const hidden = [hostDir];
   const checker = new Checker({ resolvePath: (p) => underWork(work, p, hidden), inside: (real) => within(work, real) && !hidden.some((h) => within(h, real)), log });
-  let messages: Messages | null = null, xchat: Xchat | null = null, watches: Watches | null = null;
+  let messages: Messages | null = null, xchat: Xchat | null = null, watches: Watches | null = null, sensors: Sensors | null = null;
   // (the host's own secrets, by value: its relay token and its agents' tool tokens; never in a note or a message)
   const knownSecrets = () => [...(o.relay?.token ? [o.relay.token] : []), ...(chats ? chats.list().map((m) => endpoint.tokenFor(m.id)) : [])];
   const memory = openMemory({ dir: join(o.dir, "memory"), host: o.name, checker, macKey: loadKeys(o.dir, log).derive("memory notes"), handleExists: (h) => !!messages?.handleExists(h), mayHandOff: (conv, to) => !!messages?.mayHandOff(conv, to), known: knownSecrets, log });
@@ -190,7 +192,7 @@ export function startHost(o: HostOptions) {
       onList: () => transport?.notify("chat.list", { chats: chats!.list() }),
       augment,
       steerNote: (_meta, context) => { const v = validateContext(context); return v.ok ? contextNote(v.value) : ""; },
-      onRemove: (chat) => { memory.forget(chat); standingSent.delete(chat); messages?.forget(chat); xchat?.forget(chat); watches?.forget(chat); },
+      onRemove: (chat) => { memory.forget(chat); standingSent.delete(chat); messages?.forget(chat); xchat?.forget(chat); watches?.forget(chat); sensors?.forget(chat); },
       log,
     });
     registerChatTools(tools, chats);
@@ -210,15 +212,19 @@ export function startHost(o: HostOptions) {
     //  folder, never the host's own; wakes are the host's messages, held by the person's pause and the wake budget)
     const wdir = join(o.dir, "watches");
     mkdirSync(wdir, { recursive: true, mode: 0o700 });
-    const budget = new WakeBudget({ file: join(wdir, "budget.json"), active: () => watches?.liveChats() ?? [], log });
+    const budget = new WakeBudget({ file: join(wdir, "budget.json"), active: () => [...new Set([...(watches?.liveChats() ?? []), ...(sensors?.liveChats() ?? [])])], log });
     const hostPath = (p: string) => {
       const abs = underWork(work, p, hidden);
       if (!abs) return null;
       try { const r = realpathSync(abs); return within(work, r) && !hidden.some((h) => within(h, r)) ? r : null; } catch { return abs; }
     };
-    watches = openWatches({ dir: wdir, checker, hostPath, budget, deliver: (chat, id, text) => ch.wake(chat, { id, text }), log, changed: () => transport?.notify("sensor.changed", {}) });
+    watches = openWatches({ dir: wdir, checker, hostPath, budget, deliver: (chat, id, text) => ch.wake(chat, { id, text }), others: () => sensors?.live() ?? 0, log, changed: () => transport?.notify("sensor.changed", {}) });
     registerWatchTools(tools, watches);
-    registerSensorVerbs(verbs, watches, budget);
+    // (sensors: an agent proposes, the person approves the exact spec, and only the host's approved copy runs)
+    const ss = (sensors = openSensors({ dir: join(o.dir, "sensors"), watches, cwd: work, log, changed: () => transport?.notify("sensor.changed", {}) }));
+    registerSensorTools(tools, ss);
+    registerSensorVerbs(verbs, watches, budget, [(id) => ss.end(null, id)]);
+    registerSensorApprovalVerbs(verbs, ss);
     if (o.release) {
       const r = o.release, ch = chats;
       if (r.updateUrl) updater = new Updater({ dir: o.dir, version: r.version, url: () => r.updateUrl, keys: r.keys, channel: r.channel, log, failed: () => readFailed(o.dir, log), onStatus: () => transport?.notify("host.status", admin?.status()) });
@@ -239,6 +245,7 @@ export function startHost(o: HostOptions) {
   } catch (e) {
     try { messages?.stop(); } catch {}
     try { watches?.stop(); } catch {}
+    try { sensors?.stop(); } catch {}
     try { admin?.stop(); } catch {}
     try { transport?.stop(); } catch {}
     try { chats?.stopAll(); } catch {}
@@ -250,10 +257,10 @@ export function startHost(o: HostOptions) {
   garden.start();
   updater?.start(o.release?.checkAfterMs ?? 60_000);
   return {
-    transport: t, chats: c, tools, endpoint, programs, accounts, admin, updater, memory, checker, messages: messages!, xchat: xchat!, watches: watches!, garden,
+    transport: t, chats: c, tools, endpoint, programs, accounts, admin, updater, memory, checker, messages: messages!, xchat: xchat!, watches: watches!, sensors: sensors!, garden,
     /** A one-time pairing link for this terminal only: the pairing goes in the fragment, never the query. */
     pairingLink() { const p = t.pairing(); return { link: `${o.site.replace(/\/+$/, "")}/agents/#${p.query}`, code: p.code, expires: p.expires }; },
-    stop() { garden.stop(); messages?.stop(); watches?.stop(); updater?.stop(); admin?.stop(); t.stop(); c.stopAll(); endpoint.stop(); },
+    stop() { garden.stop(); messages?.stop(); sensors?.stop(); watches?.stop(); updater?.stop(); admin?.stop(); t.stop(); c.stopAll(); endpoint.stop(); },
   };
 }
 

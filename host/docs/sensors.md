@@ -45,11 +45,43 @@ A watch is data, never a command. An agent sets one with the `watch` tool. It be
 - **One overview** (`sensor.list`): everything that can wake the person's agents, from every source (watches, and sensors and schedules as they register), with its conversation, what it watches, its state, its last wake and when it was last checked.
 - **The backstop:** 2,000 watches and sensors on a host together, against a runaway agent. It's not a quota.
 
+## Sensors (`src/sensors/sensors.ts`, `schedule.ts`)
+
+A sensor is the agent on a schedule. Things that execute are written only through attributed verbs.
+
+- **The agent proposes** with `sensor_propose`, for the calling conversation.
+- **The person approves** the exact proposal they were shown, by its sha256 (`sensor.pending` gives the whole spec and its sha; `sensor.approve {id, sha}` refuses any other).
+- **Only the host's approved copy ever runs:**
+  - it's kept in `<host>/sensors/approved/<id>.json`, under the host's own folder, which agents' file tools can't reach;
+  - it's checked against the approved sha before every run;
+  - a copy that changed doesn't run: the sensor is paused, the agent is told, and the person approves it again;
+  - a changed version is a new proposal, and the approved one keeps running until the person approves the change.
+
+| kind | what runs |
+|---|---|
+| `script {title, purpose, language: sh \| python \| node, script, schedule, timeout_seconds?}` | the program, in the agents' folder (see the run details below) |
+| `prompt {title, prompt, schedule}` | the prompt, sent as the host's message on its schedule (a paid turn each time, so at most every 5 minutes) |
+
+- **A script's run:**
+  - a fresh environment of five variables: `HOME`, `PATH`, `LANG`, `SB_SENSOR_STATE` (a JSON file it may keep state in) and `SB_SENSOR_ID`; never the host's own secrets;
+  - its own process group, killed whole at its timeout (default 60 s, at most 300);
+  - its output capped;
+  - it wakes its agent by printing `{"wake": true, "summary": "...", "data": {...}}` (the last such line wins). The summary and data are quoted to the agent as untrusted data.
+- **Schedules:** `{kind: "interval", minutes}`, `{kind: "daily", times, timezone}`, `{kind: "monthly", dates, times, timezone}`, optionally with days and a window.
+- **Missed runs:** a run missed while the host was down, or while wakes were paused, runs once when it's back.
+- **Never silent:** 3 failed runs in a row wake once with the error; 10 pause it and wake again.
+- **The person** resumes it (`sensor.resume`), runs it now (`sensor.run`), turns a proposal down (`sensor.reject`) or ends it (`sensor.end`).
+- **Limits:** at most 4 scripts run at once, and the rest wait their turn. Each sensor keeps its last 50 runs (`sensor_log`).
+- **The overview:** sensors (scripts) and schedules (prompts) join `sensor.list` beside the watches, and their wakes go through the same delivery, pause and budget.
+- **Not built yet:** fresh runs, where a wake starts a short fresh session of the agent instead of waking the conversation's.
+
 ## Kept
 
 - **Files:**
   - `<host>/watches/watches.json`: the watches, the pause, held wakes;
-  - `<host>/watches/budget.json`: the wake budget.
+  - `<host>/watches/budget.json`: the wake budget;
+  - `<host>/sensors/sensors.json`: the sensors and their runs;
+  - `<host>/sensors/approved/<id>.json`: each sensor's approved copy (0600).
 
   Both are versioned state files; one that isn't one is refused at start and left as it is.
 - **Adding, ending and the pause** are written before they apply.
