@@ -309,11 +309,11 @@
   "owner": "Sage kernel",
   "reason": "Admit the size of the exact cardinality against a quarter of the heap before shifting."
  },
- "lib/_sage_combinat.py :: CombinatorialFreeModule.__init__ :: raise NotImplementedError(\"CombinatorialFreeModule requires distinct basis keys\") #0": {
+ "lib/_sage_combinat.py :: CombinatorialFreeModule.__new__ :: raise NotImplementedError(\"CombinatorialFreeModule requires distinct basis keys\") #0": {
   "class": "coverage",
   "owner": "Sage kernel"
  },
- "lib/_sage_combinat.py :: CombinatorialFreeModule.__init__ :: raise NotImplementedError(\"CombinatorialFreeModule supports finite bases over QQ with default options\") #0": {
+ "lib/_sage_combinat.py :: CombinatorialFreeModule.__new__ :: raise NotImplementedError(\"CombinatorialFreeModule supports finite bases over QQ with default options\") #0": {
   "class": "coverage",
   "owner": "Sage kernel"
  },

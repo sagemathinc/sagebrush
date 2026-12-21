@@ -65,3 +65,74 @@ print(lower(v), diag(v), diag(v-v))
 F = CombinatorialFreeModule(QQ, [1,2])
 f = E.module_morphism(on_basis=lambda i: F.term(1, i), codomain=F)
 print(f(v), f.parent() == Hom(E,F), f.parent() == H)
+
+# A span uses the ambient space. A subspace checks containment.
+U = (QQ^2).span([[1,0]])
+for B in ([[0,1]], [[1,1]], [[1,0],[0,1]]):
+    S = U.span(B)
+    print(S.dimension(), S.basis_matrix().list())
+try:
+    U.subspace([[0,1]])
+except ArithmeticError as e:
+    print(type(e).__name__)
+U = VectorSpace(QQ,3).subspace([[1,2,0],[0,0,1]])
+print(U.span([[0,1,0]]).basis_matrix().list())
+for A, outside, inside in (([[1,0]], [[1,0]], [[0,1]]),
+                           ([[1,2,0],[2,4,0]], [[0,1,0]], [[0,0,1]])):
+    for R in (QQ, ZZ, SR):
+        K = matrix(R,A).right_kernel()
+        print(R, K.span(outside).basis_matrix().list())
+    print(K.span(inside), K.subspace(inside))
+    print(K.coordinate_vector(K.basis()[0]))
+x = var('x')
+K = matrix(SR, [[1,x,0]]).right_kernel()
+print(K.subspace([[0,0,x]]).basis_matrix().list(), K.coordinate_vector(K.gen(0)))
+try:
+    K.subspace([[1,0,0]])
+except ArithmeticError as e:
+    print(type(e).__name__)
+
+# Copy on addition, including the initial zero of sum().
+v = vector([1,2])
+for w in (v + 0, 0 + v):
+    w[0] = 9
+    print(v, w)
+M = ZZ^2
+L = M.submodule([[2,0]])
+print(L.gen(0).parent().rank(), L([2,0]).parent().rank())
+U = (QQ^3).span_of_basis([[0,1,0],[1,0,0]])
+v = U.gen(0)
+print(v.parent().coordinates(v), (v+0).parent().coordinates(v))
+print([(w.parent() is U, U.coordinates(w)) for w in (-v, v+v, v-v, 2*v, v/2)])
+print((2*L.gen(0)).parent() is L, (L.gen(0)/2).base_ring())
+print(0 in M, [2,0] in L, M([2,0]) in L, M([1,0]) in L)
+print([1,0] in (QQ^2), [0,1,0] in U, 0 in U, QQ(0) in L)
+print(L.coordinates([1/2,0]))
+try:
+    print(M.coordinates([1/2,0]))
+except ArithmeticError as e:
+    print(type(e).__name__, str(e))
+print(L.span_of_basis([[0,1]]).rank())
+print(L.zero(), L(0), 0 in L, L.zero().parent() is L, L.coordinates(0))
+for f in (lambda: M.gen(1/2), lambda: L.coordinates([1,0,0])):
+    try:
+        print(f())
+    except TypeError as e:
+        print(type(e).__name__, str(e))
+for T in (M, QQ^2, L, U):
+    a = T.gen(0)
+    try:
+        a[0] = 9
+    except ValueError as e:
+        print(type(e).__name__, a, a.is_immutable(), T(0).is_immutable())
+
+E = CombinatorialFreeModule(QQ, [1,2])
+z = E.term(1) - E.term(1)
+print(bool(z), z == 0, z == QQ(0), bool(E.term(1)))
+d = E.module_morphism(diagonal=lambda i: i, codomain=E)
+print(d.parent() == Hom(E,E), d(E.term(2)))
+H = Hom(E,E)
+H.rename('H')
+F = CombinatorialFreeModule(QQ, [1,2])
+print(H is Hom(F,F), str(Hom(F,F)) == 'H', E is F)
+print(E.dimension(), E.base_ring(), len(E.basis()), E.term(1)/2, 0-E.term(1))
