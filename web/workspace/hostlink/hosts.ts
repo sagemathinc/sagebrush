@@ -74,17 +74,23 @@ export async function pairFromLink(p: Pairing, o: PairOptions): Promise<PairResu
     const c = await connect(a, { ...o, device });
     if ("failed" in c) { last = c.failed.reason || `closed (${c.failed.code})`; continue; }
     const r = await hello(c.client, { code: p.code, name: o.name });
-    const res = r.result as { host?: { id: string; name: string }; device?: { fingerprint: string } } | undefined;
+    const res = r.result as { host?: { id: string; name: string }; device?: { fingerprint: string }; paired?: string } | undefined;
     if (!res?.host || res.host.id !== p.host) { c.client.close(1000, "refused"); return { ok: false, message: r.error?.message ?? (r.closed || r.timeout ? "the host closed the connection while pairing" : "the host refused the pairing"), reply: r }; }
     const record: HostRecord = { id: p.host, name: String(res.host.name ?? "").slice(0, 80) || "a host", key: p.key, ...(p.relay ? { relay: p.relay } : {}), ...(p.port ? { port: p.port } : {}), paired: (o.now ?? Date.now)() };
     let kept = false, why = "";
     try { kept = keepHost(record, storage); } catch (e) { why = String((e as Error)?.message ?? e).slice(0, 200); }
     if (!kept) {
-      // (paired at the host, but not remembered here: the host is asked to drop this browser again, so nothing is
-      //  left half done, and pairing again with a new link works)
-      await c.client.call("device.remove", { key: b64u(device.publicRaw) }, 5000);
+      // (the host has this browser, but this browser couldn't write its record. The host's side is left as it is: a
+      //  removed key can never pair again, and a browser already paired before must stay paired. The same link,
+      //  opened again once there's room, finishes the pairing: the host already knows this browser's key.)
       c.client.close(1000, "not kept");
-      return { ok: false, message: `This browser couldn't remember the host${why ? ` (${why})` : ""}, so the pairing was undone. Free some space for this site, then pair again with a new link.` };
+      const where = why ? ` (${why})` : "";
+      return {
+        ok: false,
+        message: known || res.paired === "known"
+          ? `This browser couldn't update what it remembers about the host${where}. It's still paired. Free some space for this site to save the change.`
+          : `The host now knows this browser, but this browser couldn't remember the host${where}. Free some space for this site, then open the same link again to finish.`,
+      };
     }
     c.client.close(1000, "paired");
     return { ok: true, record, fingerprint: res.device?.fingerprint ?? "" };
