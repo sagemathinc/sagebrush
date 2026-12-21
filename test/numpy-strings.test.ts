@@ -175,3 +175,45 @@ test("concatenation distinguishes byte-string output from explicit object output
     "[42, b'a']",
   ]);
 });
+
+// NumPy 2.5.1
+test("ordered constructors preserve singleton and permuted strides across dtypes", () => {
+  const got = run([
+    "import numpy as np",
+    "for dtype in ('U2', 'float32', object):",
+    "    a = np.array([[1], [2], [3]], dtype=dtype, order='F')",
+    "    b = np.array(a, ndmin=3, order='F')",
+    "    print(a.strides, b.strides, b.flags.owndata)",
+    "    x = np.arange(12).reshape(2, 2, 3).transpose(1, 2, 0)",
+    "    y = np.asarray(x, dtype=dtype, order='A', copy=True)",
+    "    print(np.array(y, ndmin=4, order='K').strides)",
+    "v = np.arange(5)[::-1]",
+    "print(np.array(v, copy=None, ndmin=3).strides, np.array([], ndmin=2).strides)",
+  ].join("\n"));
+  assert.deepEqual(got, [
+    "(8, 24) (8, 8, 24) False",
+    "(48, 24, 8, 48)",
+    "(4, 12) (4, 4, 12) False",
+    "(24, 12, 4, 24)",
+    "(8, 24) (8, 8, 24) False",
+    "(48, 24, 8, 48)",
+    "(-40, -40, -8) (0, 0)",
+  ]);
+});
+
+// NumPy 2.5.1
+test("explicit order controls both direct Unicode output and numeric ufunc layout", () => {
+  const got = run([
+    "import numpy as np",
+    "for o in ('C', 'F'):",
+    "    s = np.array([['a', 'b'], ['c', 'd']], order='F')",
+    "    out = np.array([['1234', 'abcd'], ['WXYZ', '0000']], order='F')",
+    "    t = np.add(s, '!', order=o, out=out)",
+    "    n = np.array([[1, 2], [3, 4]], order='F')",
+    "    print(t is out, t.tolist(), np.add(n, 2, order=o).strides, (5 - n).strides, (n >= 2).strides)",
+  ].join("\n"));
+  assert.deepEqual(got, [
+    "True [['a!', 'b!'], ['c!', 'd!']] (16, 8) (8, 16) (1, 2)",
+    "True [['a!34', 'b!cd'], ['c!YZ', 'd!00']] (8, 16) (8, 16) (1, 2)",
+  ]);
+});

@@ -9776,7 +9776,10 @@ newBuiltinModule("_numpy", (m) => {
     if (copyFlag === false) bufferNoCopy(obj, dtype);
     if (copyFlag === false && (strLike(obj) || (isSeq(obj) ? !protocolSeq(obj) : !hasArrayProtocol(obj)))) raise(T.ValueError, NO_COPY_ERROR);
     const r: any = fromPy(obj, dtype, asArray && copyFlag === null ? undefined : copyFlag, true);
-    if ((order === "F" && !fContig(r)) || (order === "C" && !cContig(r))) {
+    // A newly constructed column can be both C and F contiguous. Its singleton
+    // stride still needs the requested layout, unlike an existing array's.
+    const freshF = order === "F" && r.ndim > 1 && isSeq(obj) && !protocolSeq(obj);
+    if (freshF || (order === "F" && !fContig(r)) || (order === "C" && !cContig(r))) {
       if (copyFlag === false) raise(T.ValueError, NO_COPY_ERROR);
       if (isS(r)) return strOrderedCopy(r, r.dt, order);
       return isO(r) ? objCopy(r, order) : copyOrder(r, r.dt, order);
@@ -9786,22 +9789,19 @@ newBuiltinModule("_numpy", (m) => {
   fn("array", (obj: any, dtype: any = null, copyFlag: any = true, ndmin: any = 0, order = "K") => dtypeScope(() => {
     // (ndmin checked first, as NumPy's: before any conversion or protocol call)
     if (Number(ndmin) > MAX_DIMS) raise(T.ValueError, `ndmin must be <= ndmax (${MAX_DIMS})`);
-    let r = arrayInput(obj, dtype, copyFlag, order, false);
-    if (isS(r) && r.ndim < Number(ndmin)) {
-      // ndmin prepends singleton dimensions with the span of the first
-      // axis in C order, or one element in Fortran order.
-      const stride = !r.ndim || order === "F" || (fContig(N(r)) && !cContig(N(r))) ? 1 : r.strides[0] * r.shape[0];
-      while (r.ndim < Number(ndmin)) {
-        r = strGetitem(r, null);
-        r.strides[0] = stride;
-      }
-    } else if (r instanceof NDArray && r.ndim > 0 && r.ndim < Number(ndmin) && (order === "F" || (!r.isC() && fContig(r)))) {
-      // Fortran layout prepends singleton axes with unit stride, retaining the original view.
-      const ones = new Array(Number(ndmin) - r.ndim).fill(1);
-      r = viewOf(new NDArray(r.dt, r.data, [...ones, ...r.shape], [...ones, ...r.strides], r.offset, r.base ?? r), r);
-    }
-    while (r.ndim < Number(ndmin)) r = rs(r, [1, ...r.shape]);
-    return r;
+    const r = arrayInput(obj, dtype, copyFlag, order, false);
+    const extra = Number(ndmin) - r.ndim;
+    if (extra <= 0) return r;
+    // Prepend singleton axes as a view, keeping even negative or permuted
+    // strides. Each new axis spans the first axis, or one element in F order.
+    const unit = !r.ndim || order === "F" || (fContig(r) && !cContig(r));
+    const shape = [...new Array(extra).fill(1), ...r.shape];
+    const ex = exStrides(r);
+    const strides = ex === null
+      ? [...new Array(extra).fill(unit ? 1 : r.strides[0] * r.shape[0]), ...r.strides]
+      : fromExact([...new Array(extra).fill(unit ? 1n : ex[0] * BigInt(r.shape[0])), ...ex]);
+    const v = viewOf(new NDArray(r.dt, r.data, shape, strides, r.offset, r.base ?? r), r);
+    return isS(r) ? strView(v) : isO(r) ? objView(v) : v;
   }));
   fn("asarray", (obj: any, dtype: any = null, copyFlag: any = null, order = "K") =>
     dtypeScope(() => arrayInput(obj, dtype, copyFlag, order, true)));
