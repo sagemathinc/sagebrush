@@ -6,6 +6,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ACCOUNTS, accountChoice } from "../src/agents/accounts.ts";
+import { CLAUDE_MODELS, codexCatalog } from "../src/agents/models.ts";
 import { startHost } from "../src/main.ts";
 import { writeState } from "../src/state-file.ts";
 import { newDevice, pairedClient } from "./client.mjs";
@@ -39,6 +40,14 @@ process.env.STUB_LOG = join(home, "stub.log");
   ok(refused([{ id: "../x", agent: "claude" }]) && refused([{ id: "x", agent: "gemini" }]) && refused([{ id: "x", agent: "claude", configDir: "" }]), "an id with odd characters, an unknown program, an empty config folder: refused");
 }
 
+// ================= the models a client may choose
+{
+  ok(codexCatalog("not json").length === 0 && codexCatalog("{}").length === 0 && codexCatalog(JSON.stringify({ models: "x" })).length === 0, "Codex's catalog: output that isn't a catalog gives no models (its default only)");
+  const many = codexCatalog(JSON.stringify({ models: Array.from({ length: 60 }, (_, i) => ({ slug: `m${i}`, visibility: "list", priority: i })) }));
+  ok(many.length === 40 && many[0].slug === "m0", "…at most 40 models, by priority");
+  ok(codexCatalog(JSON.stringify({ models: [{ slug: "-m", visibility: "list" }, { slug: "ok", visibility: "list", display_name: "x".repeat(200) }] })).map((m) => `${m.slug}:${m.name.length}`).join() === "ok:60", "…a slug that could be read as a flag left out; names cut to 60 characters");
+}
+
 // ================= the host, in this process
 {
   const H = startHost({ dir: join(home, "state"), name: "test host", work: join(home, "work"), port: 0, origins: [], site: "https://sagebrush.space/", given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, log: () => {} });
@@ -58,6 +67,11 @@ process.env.STUB_LOG = join(home, "stub.log");
   // (the agent's own tool, through the host's endpoint, for its conversation)
   const r = await H.tools.call(id, "ask_person", { question: "Shall I go on?" });
   ok(/finish your turn/.test(r.text) && await until(() => client.notes.some((n) => n.method === "chat.event" && n.params.event.method === "chat.ask")), "ask_person: the question reaches the client as a chat.event");
+  // (what a client may choose per conversation: Claude's aliases and levels, Codex's catalog from the program itself)
+  const models = (await client.call("chat.models", {})).result;
+  ok(models?.claude?.models?.map((m) => m.slug).join() === CLAUDE_MODELS.map((m) => m.slug).join() && models.claude.efforts.includes("high"), "chat.models: Claude Code's model aliases and thinking levels", models);
+  ok(models?.codex?.models?.map((m) => m.slug).join() === "gpt-stub,gpt-stub-mini" && models.codex.models[0].isDefault === true, "…and Codex's own catalog (its listed models, by priority; a hidden one and one that isn't a plain option left out)", models?.codex);
+  ok(models?.codex?.models?.[0]?.efforts?.join() === "medium", "…each Codex model with its levels, a level that isn't a plain option left out");
   const list = await client.call("chat.list", {});
   ok(list.result?.chats?.[0]?.asking === "Shall I go on?", "…and chat.list shows the conversation waiting for the person");
   H.stop();

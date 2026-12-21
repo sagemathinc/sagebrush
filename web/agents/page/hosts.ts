@@ -1,6 +1,6 @@
 // The Agents page's hosts (P1): pairing this browser with one of the person's hosts from the link the host shows in its
-// own terminal or panel, and the hosts this browser is paired with (web/workspace/hostlink). Chats on hosts come in a
-// later slice; until then the list is behind the "Agent hosts (preview)" switch (localStorage sb-hosts-preview = 1),
+// own terminal or panel, and the hosts this browser is paired with (web/workspace/hostlink), each with its chats
+// (host-chats.ts). The list is behind the "Agent hosts (preview)" switch (localStorage sb-hosts-preview = 1),
 // while a pairing link always works.
 //
 // - The link's fields are in its fragment (never sent to a server); they are taken out of the address bar as soon as
@@ -39,8 +39,12 @@ function hostsList(d: HTMLDialogElement) {
   const box = d.querySelector(".sb-hosts-list") as HTMLElement | null;
   if (!box) return;
   box.innerHTML = list.length
-    ? list.map((h) => `<div class="arts-item" data-id="${esc(h.id)}"><span>🖥</span><span><b>${esc(h.name)}</b><br><small class="muted">${esc(h.relay ? `through ${h.relay}` : `on this computer, port ${h.port}`)}</small></span><button type="button" class="sb-forget">Forget</button></div>`).join("")
+    ? list.map((h) => `<div class="arts-item" data-id="${esc(h.id)}"><span>🖥</span><span><b>${esc(h.name)}</b><br><small class="muted">${esc(h.relay ? `through ${h.relay}` : `on this computer, port ${h.port}`)}</small></span><span class="sb-host-acts"><button type="button" class="sb-chats">Chats</button> <button type="button" class="sb-forget">Forget</button></span></div>`).join("")
     : `<p class="muted">This browser isn't paired with any host yet.</p>`;
+  // (a host's chats: a module of their own, loaded when first opened)
+  for (const b of box.querySelectorAll<HTMLButtonElement>(".sb-chats")) {
+    b.onclick = () => { const id = (b.closest("[data-id]") as HTMLElement).dataset.id!; d.close(); void import("./host-chats").then((m) => m.openHostChats(id)); };
+  }
   for (const b of box.querySelectorAll<HTMLButtonElement>(".sb-forget")) {
     b.onclick = async () => {
       const id = (b.closest("[data-id]") as HTMLElement).dataset.id!;

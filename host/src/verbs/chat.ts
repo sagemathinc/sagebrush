@@ -7,6 +7,7 @@
 //   chat.interrupt {conversation}                          -> {interrupted}
 //   chat.set {conversation, title?, model?, effort?, agent?} -> {conversation}
 //   chat.remove {conversation}                             -> {removed}
+//   chat.models {}                                         -> what chat.set may choose, per agent (agents/models.ts)
 // Notifications to every paired client: chat.event {event} (each new event, as chat.events gives it) and chat.list
 // {chats} (when the list changes). A client that missed some (it was offline) asks chat.events after its last seq.
 import type { Chats } from "../chats/chats.ts";
@@ -15,6 +16,7 @@ import { AGENT_KINDS, type AgentKind } from "../agents/programs.ts";
 import { ERR } from "../protocol.ts";
 import { int, obj, str, VerbError, type VerbTable } from "../verbs.ts";
 import { MAX_MESSAGE } from "../chats/chats.ts";
+import type { Models } from "../agents/models.ts";
 
 const MSG_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 const agentOf = (v: unknown): AgentKind => {
@@ -28,7 +30,7 @@ const convOf = (o: Record<string, unknown>) => {
 };
 const plain = (f: () => unknown) => { try { return f(); } catch (e) { if (e instanceof VerbError) throw e; throw new VerbError(ERR.BAD_PARAMS, (e as Error).message); } };
 
-export function registerChatVerbs(t: VerbTable, chats: Chats) {
+export function registerChatVerbs(t: VerbTable, chats: Chats, models?: { get(): Promise<Models> }) {
   const known = (c: string) => { const l = chats.get(c); if (!l) throw new VerbError(ERR.BAD_PARAMS, "no such conversation on this host"); return l; };
 
   t.register({
@@ -83,5 +85,10 @@ export function registerChatVerbs(t: VerbTable, chats: Chats) {
     name: "chat.remove",
     params: (raw) => ({ conversation: convOf(obj(raw)) }),
     handler: (p) => ({ removed: chats.remove(p.conversation) }),
+  });
+  t.register({
+    name: "chat.models",
+    params: (raw) => (obj(raw), {}),
+    handler: async () => (models ? await models.get() : { claude: { models: [], efforts: [] }, codex: { models: [] } }),
   });
 }

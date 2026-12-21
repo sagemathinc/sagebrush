@@ -16,6 +16,8 @@ import { homedir, hostname } from "node:os";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { accountChoice } from "./agents/accounts.ts";
+import { modelChoices } from "./agents/models.ts";
+import { agentEnv } from "./agents/turn.ts";
 import { agentPrograms, type AgentKind } from "./agents/programs.ts";
 import { Chats } from "./chats/chats.ts";
 import { claudeMcpConfig, codexMcpEnv, codexMcpOverrides, defaultServer, type ServerCommand } from "./tools/agent-config.ts";
@@ -77,7 +79,7 @@ export function startHost(o: HostOptions) {
     log,
   });
   registerChatTools(tools, chats);
-  registerChatVerbs(verbs, chats);
+  registerChatVerbs(verbs, chats, modelChoices({ codexBin: bin("codex"), env: () => agentEnv(), log }));
   try {
     transport = startTransport({ stateDir: o.dir, verbs, host: { name: o.name }, relay: o.relay, loopback: o.port === undefined ? undefined : { port: o.port, origins: o.origins }, log });
   } catch (e) { endpoint.stop(); chats.stopAll(); throw e; }

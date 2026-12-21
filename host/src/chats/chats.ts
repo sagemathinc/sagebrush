@@ -111,7 +111,7 @@ export class Chats {
       if (c[k] === undefined) continue;
       if (c[k] === "") delete l.meta[k];
       else if (validOption(c[k]!)) l.meta[k] = c[k];
-      else throw new Error(`${k}: letters, digits and . _ : / - only, at most 64`);
+      else throw new Error(`${k}: a letter or digit first, then letters, digits and . _ : / - only, at most 64`);
     }
     if (c.title !== undefined) l.meta.title = c.title.slice(0, 200);
     // (another agent for the conversation: the old one's process ends; the new one starts from what's in the log)

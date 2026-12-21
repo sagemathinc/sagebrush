@@ -1,0 +1,150 @@
+// Chats on the person's hosts (P2, the page's side): for a paired host (hosts.ts), its conversations (the host's chat.*
+// verbs, through workspace/hostlink/host-chats.ts), each drawn as the page draws every chat (agent-chat/view.ts), with a
+// composer that sends, steers into the running turn and stops it, the conversation's model and thinking level, and
+// what the agent asked the person (ask_person: the person's next message answers it).
+//
+// Until the install slice (P3), this is behind the "Agent hosts (preview)" switch, as the Hosts list is: it opens from
+// a host's row there, as a window of its own. Folding the host's chats into the page's chat list is a later step.
+import { HostChats, type AgentKind, type ChatSummary, type Models } from "../../workspace/hostlink/host-chats";
+import { hostRecords, openHost, type HostRecord } from "../../workspace/hostlink/hosts";
+import type { HostClient } from "../../workspace/hostlink/host-client";
+import { turnNode, userNode } from "../../workspace/agent-chat/view";
+import { esc, toast } from "./dom";
+import { render as markdown } from "../../markdown";
+import { colorBlock } from "../code-color";
+import { hostLinkAuth, RELAYS } from "./hosts";
+
+type Live = { record: HostRecord; client: HostClient | null; chats: HostChats; models: Models | null; down?: string };
+const live = new Map<string, Live>();
+
+/** The host's connection and its chats: opened once, kept while the page is open, opened again after it drops. */
+async function connect(record: HostRecord, redraw: () => void): Promise<Live> {
+  let l = live.get(record.id);
+  if (l?.client) return l;
+  if (!l) {
+    const proxy = { call: (m: string, p?: unknown, ms?: number) => (l!.client ? l!.client.call(m, p, ms) : Promise.resolve({ closed: { code: 1006, reason: l!.down ?? "not connected" } })) };
+    l = { record, client: null, chats: null as unknown as HostChats, models: null };
+    l.chats = new HostChats(proxy, { list: redraw, change: redraw });
+    live.set(record.id, l);
+  }
+  const h = await openHost(record, {
+    relays: RELAYS, token: hostLinkAuth.token,
+    onNotify: (method, params) => l!.chats.notify(method, params),
+    onClose: (c) => { l!.client = null; l!.down = c.reason || `closed (${c.code})`; redraw(); },
+  });
+  if ("failed" in h) { l.down = h.failed; return l; }
+  l.client = h.client; l.down = undefined;
+  await l.chats.resume();
+  l.models ??= await l.chats.models();
+  return l;
+}
+
+// (the page's Markdown, as render.ts's md: code blocks in colour up to 64k characters, remote pictures click-to-load)
+const md = (src: string) => markdown(src, { remote: "click", highlight: (code, lang) => (code.length <= 65536 ? colorBlock(code, lang) : null) });
+const AGENT_NAMES: Record<AgentKind, string> = { claude: "Claude Code", codex: "Codex" };
+const when = (t: number) => new Date(t).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+
+/** The window of one host's chats. */
+export async function openHostChats(id: string) {
+  const record = hostRecords().find((r) => r.id === id);
+  if (!record) { toast("That host isn't paired with this browser."); return; }
+  const d = document.createElement("dialog");
+  d.className = "arts-dlg sb-hostchats";
+  d.innerHTML = `<div class="hc-top"><h3>Chats on ${esc(record.name)}</h3><span class="hc-state muted small" role="status"></span><button type="button" class="hc-close ghost" aria-label="Close">✕</button></div>
+    <div class="hc-body">
+      <aside class="hc-side"><div class="hc-new"><select class="hc-agent" aria-label="Agent"><option value="claude">Claude Code</option><option value="codex">Codex</option></select><button type="button" class="hc-create">New chat</button></div><div class="hc-list" role="list"></div></aside>
+      <section class="hc-main">
+        <div class="hc-head"></div>
+        <div class="hc-log" aria-live="polite"></div>
+        <div class="hc-ask" hidden></div>
+        <form class="hc-compose"><textarea class="hc-text" rows="3" placeholder="Message the agent on this host…"></textarea>
+          <div class="hc-row"><label class="hc-steer-l" hidden><input type="checkbox" class="hc-steer" checked> Steer into the running turn</label><span class="hc-grow"></span><button type="button" class="hc-stop" hidden>Stop</button><button type="submit" class="primary hc-send">Send</button></div></form>
+      </section>
+    </div>`;
+  document.body.append(d);
+  const q = <T extends HTMLElement>(s: string) => d.querySelector(s) as T;
+  const state = q<HTMLElement>(".hc-state"), list = q<HTMLElement>(".hc-list"), head = q<HTMLElement>(".hc-head"), log = q<HTMLElement>(".hc-log");
+  const ask = q<HTMLElement>(".hc-ask"), text = q<HTMLTextAreaElement>(".hc-text"), steer = q<HTMLInputElement>(".hc-steer");
+  let shown: string | null = null, l: Live | null = null, closed = false;
+  let queued = false;
+  const redraw = () => { if (closed || queued) return; queued = true; requestAnimationFrame(() => { queued = false; if (!closed) draw(); }); };
+
+  const summary = (): ChatSummary | undefined => (shown ? l?.chats.chats.find((c) => c.id === shown) : undefined);
+  function draw() {
+    if (!l) return;
+    state.textContent = l.client ? "" : `Not connected: ${l.down ?? "connecting…"}`;
+    state.classList.toggle("hc-down", !l.client);
+    const chats = [...l.chats.chats].sort((a, b) => b.updated - a.updated);
+    list.innerHTML = chats.length
+      ? chats.map((c) => `<button type="button" role="listitem" class="hc-item${c.id === shown ? " on" : ""}" data-id="${esc(c.id)}"><b>${esc(c.title || "New chat")}</b><small class="muted">${esc(AGENT_NAMES[c.agent] ?? c.agent)} · ${esc(when(c.updated))}${c.running ? " · working" : ""}${c.asking ? " · needs you" : ""}</small></button>`).join("")
+      : `<p class="muted small">No chats on this host yet.</p>`;
+    for (const b of list.querySelectorAll<HTMLButtonElement>(".hc-item")) b.onclick = () => show(b.dataset.id!);
+    drawChat();
+  }
+  function drawChat() {
+    const c = summary(), t = shown ? l?.chats.thread(shown) : undefined;
+    q<HTMLFormElement>(".hc-compose").hidden = !c;
+    if (!c || !t) { head.innerHTML = `<p class="muted">Pick a chat, or start one.</p>`; log.replaceChildren(); ask.hidden = true; return; }
+    const m = l!.models;
+    const models = c.agent === "claude" ? m?.claude.models ?? [] : m?.codex.models ?? [];
+    const efforts = c.agent === "claude" ? m?.claude.efforts ?? [] : models.find((x) => x.slug === c.model)?.efforts ?? [];
+    const opt = (v: string, label: string, on: boolean) => `<option value="${esc(v)}"${on ? " selected" : ""}>${esc(label)}</option>`;
+    head.innerHTML = `<b class="hc-title">${esc(c.title || "New chat")}</b> <span class="muted small">${esc(AGENT_NAMES[c.agent] ?? c.agent)}</span><span class="hc-grow"></span>
+      <select class="hc-model" aria-label="Model">${opt("", "Default model", !c.model)}${models.map((x) => opt(x.slug, x.name, x.slug === c.model)).join("")}</select>
+      ${efforts.length ? `<select class="hc-effort" aria-label="Thinking">${opt("", "Default thinking", !c.effort)}${efforts.map((e) => opt(e, e, e === c.effort)).join("")}</select>` : ""}
+      <button type="button" class="ghost hc-remove" title="Remove this chat from the host (its folder is kept aside there)">Remove</button>`;
+    const sel = (cls: string, key: "model" | "effort") => {
+      const s = head.querySelector(cls) as HTMLSelectElement | null;
+      if (s) s.onchange = async () => { const err = await l!.chats.set(c.id, { [key]: s.value }); if (err) toast(err, 4000); };
+    };
+    sel(".hc-model", "model"); sel(".hc-effort", "effort");
+    (head.querySelector(".hc-remove") as HTMLButtonElement).onclick = async () => {
+      if (!confirm(`Remove "${c.title || "this chat"}" from ${record!.name}?`)) return;
+      const err = await l!.chats.remove(c.id);
+      if (err) toast(err, 4000); else { shown = null; draw(); }
+    };
+    const stick = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
+    const hooks = { answer: () => {}, openArtifact: () => {}, md };
+    log.replaceChildren(...t.entries.map((e) => (e.kind === "user" ? userNode(e, md) : turnNode(t, e, hooks))));
+    if (stick) log.scrollTop = log.scrollHeight;
+    const asking = l!.chats.asking(c.id);
+    ask.hidden = !asking;
+    if (asking) ask.innerHTML = `<b>The agent asks:</b> ${esc(asking)}<br><small class="muted">Your next message answers it.</small>`;
+    const running = !!c.running || t.entries.some((e) => e.kind === "turn" && e.state === "running");
+    q<HTMLElement>(".hc-stop").hidden = !running;
+    q<HTMLElement>(".hc-steer-l").hidden = !running;
+  }
+  async function show(id: string) {
+    shown = id;
+    draw();
+    await l!.chats.open(id);
+    draw();
+  }
+
+  q<HTMLButtonElement>(".hc-close").onclick = () => d.close();
+  d.addEventListener("close", () => { closed = true; d.remove(); });
+  q<HTMLButtonElement>(".hc-create").onclick = async () => {
+    if (!l?.client) l = await connect(record, redraw);
+    if (!l.client) { toast(`Can't reach ${record.name}: ${l.down}`, 4000); return; }
+    const r = await l.chats.create(q<HTMLSelectElement>(".hc-agent").value as AgentKind);
+    if ("failed" in r) toast(r.failed, 4000); else await show(r.id);
+  };
+  q<HTMLButtonElement>(".hc-stop").onclick = async () => { if (shown) { const err = await l!.chats.interrupt(shown); if (err) toast(err, 4000); } };
+  q<HTMLFormElement>(".hc-compose").onsubmit = async (ev) => {
+    ev.preventDefault();
+    const msg = text.value.trim();
+    if (!msg || !shown || !l) return;
+    const running = !q<HTMLElement>(".hc-stop").hidden;
+    const r = await l.chats.send(shown, msg, { steer: running && steer.checked });
+    if ("failed" in r) { toast(`Not sent: ${r.failed}`, 4000); return; }
+    text.value = "";
+  };
+  text.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); q<HTMLFormElement>(".hc-compose").requestSubmit(); } });
+
+  d.showModal();
+  state.textContent = "Connecting…";
+  l = await connect(record, redraw);
+  if (!l.client) state.textContent = `Not connected: ${l.down}`;
+  draw();
+}
+
