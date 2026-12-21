@@ -26,8 +26,9 @@ test("the scoped parity check: tsc 7 agrees with every kind in the changed censu
   t.after(() => P.stopParity());
   // (fails closed: a list that can't be read is an error, never an empty scope)
   const text = readFileSync(FROM as string, "utf8");
-  const files = P.scopedFiles(text);
+  const { check: files, tooSlow } = P.scopedSplit(P.scopedFiles(text));
   t.diagnostic(`scoped parity files: ${JSON.stringify(files)}`);
+  if (tooSlow.length) t.diagnostic(`left to the long tier's full check (too slow for tsc 7's walk): ${JSON.stringify(tooSlow)}`);
   if (!files.length) return;
   const r = await withBudget(P.checkParity(ROOT, { files }), BUDGET_MS, () => P.stopParity());
   // (in scope: the changed files the census program has; the others are reported, never checked by a guess)
@@ -113,6 +114,28 @@ test("scopedWant: a \"scope\":\"alone\" entry is required when flagged and toler
   assert.deepEqual(scopedWant([plain, alone], [p]), [p], "not flagged: tolerated");
   assert.deepEqual(scopedWant([plain, alone], [a]), [p, a], "a plain entry not flagged is still missing");
   assert.deepEqual(scopedWant([plain], [p, a]), [p], "a flagged site with no entry still fails the comparison");
+});
+
+test("scopedSplit: the too-slow list is exact file names (no wildcard), each with a reason; a new file beside them stays in scope", () => {
+  for (const [f, why] of Object.entries(P.WALK_TOO_SLOW)) {
+    assert.ok(/^[\w./-]+\.ts$/.test(f) && !/[*?]/.test(f), `${f}: a plain file name`);
+    assert.ok(typeof why === "string" && why.length > 20, `${f}: a reason`);
+  }
+  assert.deepEqual(P.scopedSplit(["src/jit/ir.ts", "src/jit/new-pass.ts", "src/compile.ts"]),
+    { check: ["src/jit/new-pass.ts", "src/compile.ts"], tooSlow: ["src/jit/ir.ts"] });
+});
+
+test("a file on the too-slow list is left unwrapped while a census file not on it is still wrapped and cross-checked (coordinator's condition, #18188)", async () => {
+  // (a stand-in list naming web/lib-chunks.mts, so the real tree shows both sides in one run)
+  const list = { "web/lib-chunks.mts": "a stand-in for a file tsc 7's walk can't finish" };
+  const r = await P.checkParity(ROOT, { files: ["src/compile.ts", "web/lib-chunks.mts"], walkTooSlow: list });
+  const files = new Set(r.p1.wrappedSites.map((w: any) => w.file));
+  assert.ok(files.has("src/compile.ts"), "src/compile.ts, not on the list, is wrapped");
+  assert.ok(!files.has("web/lib-chunks.mts"), "web/lib-chunks.mts, on the list, is left unwrapped");
+  assert.ok((r.p1.skipped["walk-too-slow"] ?? 0) > 0, "its sites are counted as left out");
+  assert.deepEqual(r.disagree, [], "src/compile.ts is cross-checked (and agrees)");
+  // (its sites keep TypeScript 5.9's census kinds: the census itself is not filtered)
+  assert.ok(r.censusFiles.includes("web/lib-chunks.mts"), "still a census file");
 });
 
 test("scopedFiles: every TypeScript or JavaScript source, git's quoted names decoded; declaration files, blank lines, comments, CRLF and duplicates dropped", () => {

@@ -217,7 +217,7 @@ export async function parityAsync(root = ROOT, opts = {}) {
   return finish(p, errors);
 }
 
-function prepare(root, { control = null, reveal = null, plain = false, c: given = null } = {}) {
+function prepare(root, { control = null, reveal = null, plain = false, c: given = null, walkTooSlow = WALK_TOO_SLOW } = {}) {
   const c = given ?? census(root);
   const dir = mkdtempSync(join(tmpdir(), "ab-parity-"));
   const byFile = new Map();
@@ -232,6 +232,11 @@ function prepare(root, { control = null, reveal = null, plain = false, c: given 
     for (const s of spans) {
       if (s.skip || plain) {
         skipped[s.skip] = (skipped[s.skip] ?? 0) + 1;
+        continue;
+      }
+      // (a file tsc 7's walk can't finish in time: left unwrapped, its census kinds stand)
+      if (Object.hasOwn(walkTooSlow, file)) {
+        skipped["walk-too-slow"] = (skipped["walk-too-slow"] ?? 0) + 1;
         continue;
       }
       let kind = s.kind;
@@ -362,6 +367,27 @@ export function scopedFiles(text) {
   return [...out].sort();
 }
 
+// Files both parity checks leave unwrapped, by name (no wildcard: a new file next to them stays in scope), each with its
+// reason. tsc 7's side of the check is a type-level walk to a depth cap with no visited set; on these files' wide,
+// recursive types its first pass runs for minutes (a probe, Dec 21 2026: five past 600 s, python-ops.ts 442 s, every
+// other file of #18188's 28 in 4-10 s), and the full check wraps every census file. Their sites keep TypeScript 5.9's
+// census kinds (the census itself is unchanged); only tsc 7's cross-check of them is skipped (coordinator's ruling on
+// #18188, Dec 21). Making the walk cheaper is the issue filed for it; that brings them back.
+const JIT_WALK = "tsc 7's type-level walk takes minutes on the JIT IR and emitter types (pass 1); its sites keep TypeScript 5.9's census kinds";
+export const WALK_TOO_SLOW = Object.freeze({
+  "src/jit/compiler.ts": JIT_WALK,
+  "src/jit/emit-js.ts": JIT_WALK,
+  "src/jit/ir.ts": JIT_WALK,
+  "src/jit/python-ops.ts": JIT_WALK,
+  "src/jit/python.ts": JIT_WALK,
+  "src/jit/structured.ts": JIT_WALK,
+});
+
+// The scoped files split into those checked and those left out (WALK_TOO_SLOW)
+export function scopedSplit(files, list = WALK_TOO_SLOW) {
+  return { check: files.filter((f) => !Object.hasOwn(list, f)), tooSlow: files.filter((f) => Object.hasOwn(list, f)) };
+}
+
 // The reviewed parity entries for these files: the table's parity section, keyed "file :: ..."
 export function parityEntriesFor(table, files) {
   const set = new Set(files);
@@ -375,7 +401,8 @@ export async function checkParity(root = ROOT, opts = {}) {
   const c = census(root, opts.files ? { only: new Set(opts.files) } : {});
   timing.census = Date.now() - t0;
   const known = new Set(Object.keys(readTable(root).parity ?? {}));
-  const expected = c.spans.filter((s) => known.has(s.key) && !s.skip);
+  const slow = opts.walkTooSlow ?? WALK_TOO_SLOW;
+  const expected = c.spans.filter((s) => known.has(s.key) && !s.skip && !Object.hasOwn(slow, s.file));
   const atOf = (w) => `${w.file}:${w.start}`;
   const lap = (k, p) => { const t = Date.now(); return p.then((v) => ((timing[k] = Date.now() - t), v)); };
   const [p1, early, base] = await Promise.all([
