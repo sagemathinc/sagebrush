@@ -21,7 +21,7 @@ import { homedir } from "node:os";
 import { createHash } from "node:crypto";
 import type { ToolTable } from "../../tools/table.ts";
 import { agentEnv } from "../turn.ts";
-import { looksLikeJson, notebookFromText, notebookText } from "./notebook-text.ts";
+import { looksLikeJson, notebookFromText, notebookText, readOnlyRanges, roundTrips } from "./notebook-text.ts";
 import type { ToolOut, ToolSpec, Tools } from "./pi.ts";
 import { errText } from "./words.ts";
 
@@ -35,7 +35,7 @@ export const FILE_TOOLS: ToolSpec[] = [
 export const RUN_TOOL: ToolSpec = { name: "run", args: { command: S }, required: ["command"], doc: "run a bash command in your working folder, as this host's user; 120 s limit; its output and exit code" };
 
 /** What one read shows at most: the model is given up to pi.ts's RESULT_MAX, so this fits, its "read on" note too. */
-export const READ_OUT = 9000, FILE_MAX = 64 * 1024 * 1024, NOTEBOOK_MAX = 16 * 1024 * 1024, WRITE_MAX = 1024 * 1024, RUN_MS = 120_000, RUN_OUT = 64_000;
+export const HEAD_OUT = 4000, TAIL_OUT = 4000, READ_OUT = 9000, FILE_MAX = 64 * 1024 * 1024, NOTEBOOK_MAX = 16 * 1024 * 1024, WRITE_MAX = 1024 * 1024, RUN_MS = 120_000, RUN_OUT = 64_000;
 const revOf = (b: Buffer | string) => `sha256:${createHash("sha256").update(b).digest("hex").slice(0, 16)}`;
 
 /** A path's real form: the deepest part that exists, its real path (a link anywhere on the way followed), the rest. */
@@ -116,10 +116,26 @@ function ls(p: string): ToolOut {
 }
 
 const isNotebook = (p: string) => /\.ipynb$/i.test(p);
-/** The file as the model sees it: a notebook's text form, else the file's text. */
-function textForm(p: string, bytes: Buffer): string {
-  if (isNotebook(p)) { const t = notebookText(p.split(sep).pop()!, bytes.toString("utf8")); if (t !== null) return t; }
-  return bytes.toString("utf8");
+const nameOf = (p: string) => p.split(sep).pop()!;
+/** A notebook's text form, if it gives back exactly its cells (notebook-text.ts roundTrips); else null: the notebook is
+ *  read and edited as its JSON, so no cell or output is ever lost to the text form. */
+function notebookForm(p: string, raw: string): string | null {
+  const t = notebookText(nameOf(p), raw);
+  return t !== null && roundTrips(nameOf(p), raw, t) ? t : null;
+}
+/** The file as the model sees it: a notebook's text form (when it round-trips), else the file's text. */
+function textForm(p: string, bytes: Buffer): { text: string; note?: string } {
+  if (isNotebook(p)) {
+    const raw = bytes.toString("utf8"), t = notebookForm(p, raw);
+    if (t !== null) return { text: t };
+    if (notebookText(nameOf(p), raw) !== null) return { text: raw, note: "this notebook's Markdown form would lose some of its cells, so it's given as its .ipynb JSON: edit it as JSON" };
+  }
+  return { text: bytes.toString("utf8") };
+}
+/** Text as UTF-8, or null (a file in another encoding, or binary: edited only whole, never by a replacement in it). */
+function utf8(bytes: Buffer): string | null {
+  if (bytes.subarray(0, 8000).includes(0)) return null;
+  try { return new TextDecoder("utf-8", { fatal: true }).decode(bytes); } catch { return null; }
 }
 
 function read(p: string, a: Record<string, unknown>): ToolOut {
@@ -129,7 +145,8 @@ function read(p: string, a: Record<string, unknown>): ToolOut {
   if (st.size > FILE_MAX || (isNotebook(p) && st.size > NOTEBOOK_MAX)) return { text: `${p} is ${st.size} bytes: too big to read here${isNotebook(p) ? "" : "; look at part of it with run (head, sed -n)"}`, isError: true };
   const bytes = readFileSync(p);
   if (bytes.subarray(0, 8000).includes(0)) return { text: `${p} is a binary file (${bytes.length} bytes)`, isError: true };
-  const lines = textForm(p, bytes).split("\n");
+  const form = textForm(p, bytes);
+  const lines = form.text.split("\n");
   const from = Math.max(1, Number.isSafeInteger(a.offset) ? Number(a.offset) : 1);
   const n = Math.min(2000, Math.max(1, Number.isSafeInteger(a.limit) ? Number(a.limit) : 2000));
   let out = "", i = from;
@@ -139,7 +156,7 @@ function read(p: string, a: Record<string, unknown>): ToolOut {
     out += line;
   }
   const more = i <= lines.length ? `\n[lines ${i}-${lines.length} not shown: read with offset ${i}]` : "";
-  return { text: `${p} (revision ${revOf(bytes)}, ${lines.length} lines)\n${out}${more}` };
+  return { text: `${p} (revision ${revOf(bytes)}, ${lines.length} lines${form.note ? `; ${form.note}` : ""})\n${out}${more}` };
 }
 
 /** Written whole beside it, then renamed in: a failure leaves the old file as it was. */
@@ -152,11 +169,20 @@ function put(p: string, text: string) {
 }
 function checkRevision(p: string, a: Record<string, unknown>, replacing: boolean): ToolOut | null {
   const exists = existsSync(p);
+  // (a revision given for a file that's gone: it was removed after it was read; never made again by a stale write)
+  if (!exists && typeof a.expected_revision === "string") return { text: `${p} doesn't exist any more (it was removed after you read it): write it without expected_revision to make it anew`, isError: true };
   if (exists && !lstatSync(p).isFile()) return { text: `${p} isn't a regular file`, isError: true };
   if (exists && statSync(p).size > (isNotebook(p) ? NOTEBOOK_MAX : FILE_MAX)) return { text: `${p} is too big to change here`, isError: true };
   if (exists && replacing && typeof a.expected_revision !== "string") return { text: `${p} exists: read it first, then write with expected_revision`, isError: true };
   if (exists && typeof a.expected_revision === "string" && a.expected_revision !== revOf(readFileSync(p))) return { text: `${p} changed since you read it (revision ${revOf(readFileSync(p))}): read it again`, isError: true };
   return null;
+}
+/** A notebook's .ipynb JSON as given: a real notebook (cells, nbformat 4), or a reason it isn't. */
+function notebookJson(p: string, text: string): string | null {
+  let v: any;
+  try { v = JSON.parse(text); } catch { return "isn't valid JSON"; }
+  if (!v || typeof v !== "object" || Array.isArray(v) || !Array.isArray(v.cells) || !Number.isInteger(v.nbformat) || v.nbformat < 4) return "isn't a notebook's JSON (cells, nbformat 4)";
+  return notebookText(nameOf(p), text) === null ? "isn't a notebook this host can read" : null;
 }
 function write(p: string, a: Record<string, unknown>): ToolOut {
   if (typeof a.content !== "string") return { text: "content: the file's text", isError: true };
@@ -164,7 +190,17 @@ function write(p: string, a: Record<string, unknown>): ToolOut {
   const bad = checkRevision(p, a, true);
   if (bad) return bad;
   const old = existsSync(p) ? readFileSync(p, "utf8") : null;
-  const text = isNotebook(p) && !looksLikeJson(a.content) ? notebookFromText(p.split(sep).pop()!, a.content, old) : a.content;
+  let text = a.content;
+  if (isNotebook(p)) {
+    // (JSON that parses: a notebook's own, checked; anything else is the Markdown form (even one that starts with "{"))
+    let json = false;
+    if (looksLikeJson(a.content)) { try { JSON.parse(a.content); json = true; } catch {} }
+    if (json) { const why = notebookJson(p, a.content); if (why) return { text: `${p}: that ${why}; write the notebook in its Markdown form`, isError: true }; }
+    else {
+      if (old !== null && notebookText(nameOf(p), old) !== null && notebookForm(p, old) === null) return { text: `${p}: this notebook's Markdown form would lose some of its cells: write it as its .ipynb JSON`, isError: true };
+      text = notebookFromText(nameOf(p), a.content, old);
+    }
+  }
   put(p, text);
   return { text: `${old === null ? "Wrote" : "Replaced"} ${p} (revision ${revOf(text)})` };
 }
@@ -173,15 +209,20 @@ function edit(p: string, a: Record<string, unknown>): ToolOut {
   if (!existsSync(p)) return { text: `${p} doesn't exist`, isError: true };
   const bad = checkRevision(p, a, false);
   if (bad) return bad;
-  const raw = readFileSync(p).toString("utf8");
-  // (a notebook is edited in its text form, then written back as .ipynb, its unchanged cells' outputs kept)
-  const nb = isNotebook(p) ? notebookText(p.split(sep).pop()!, raw) : null;
+  const raw = utf8(readFileSync(p));
+  if (raw === null) return { text: `${p} isn't UTF-8 text (another encoding, or binary): edit would change bytes it shouldn't; write it whole, or change it with run`, isError: true };
+  // (a notebook is edited in its text form when that round-trips, then written back as .ipynb, its unchanged cells'
+  //  outputs kept; otherwise as its JSON, which is then checked to still be a notebook)
+  const nb = isNotebook(p) ? notebookForm(p, raw) : null;
   const form = nb ?? raw;
   const at = form.indexOf(a.old_string);
   if (at < 0) return { text: `old_string isn't in ${p}: read it again`, isError: true };
   if (form.indexOf(a.old_string, at + 1) >= 0) return { text: `old_string is in ${p} more than once: give more of it`, isError: true };
+  if (nb !== null && readOnlyRanges(nb).some(([s, e]) => at < e && at + a.old_string.length > s)) return { text: `that's in a read-only part of ${p} (its head line, or a cell's last outputs): change the cell's code, and run it`, isError: true };
   const next = form.slice(0, at) + a.new_string + form.slice(at + a.old_string.length);
-  const text = nb !== null ? notebookFromText(p.split(sep).pop()!, next, raw) : next;
+  let text = next;
+  if (nb !== null) text = notebookFromText(nameOf(p), next, raw);
+  else if (isNotebook(p) && notebookText(nameOf(p), raw) !== null) { const why = notebookJson(p, next); if (why) return { text: `${p}: after that edit the notebook ${why}: nothing changed`, isError: true }; }
   put(p, text);
   return { text: `Edited ${p} (revision ${revOf(text)})` };
 }
@@ -194,9 +235,16 @@ function run(command: string, o: OpenToolsOptions, signal: AbortSignal): Promise
   const env: Record<string, string> = {};
   for (const [k, v] of Object.entries(agentEnv())) if (typeof v === "string" && !secrets.some((s) => s.length >= 8 && v.includes(s))) env[k] = v;
   return new Promise((done) => {
-    let out = "", settled = false;
+    // (the first HEAD_OUT characters and the last TAIL_OUT, however long it runs: a long output keeps its end)
+    let head = "", tail = "", total = 0, settled = false;
+    let out = "";
     const p = spawn("bash", ["-c", command], { cwd: o.cwd, env, stdio: ["ignore", "pipe", "pipe"], detached: true });
-    const add = (b: Buffer) => { if (out.length < RUN_OUT) out += b.toString(); };
+    const add = (b: Buffer) => {
+      const t = b.toString();
+      total += t.length;
+      if (head.length < HEAD_OUT) { const take = t.slice(0, HEAD_OUT - head.length); head += take; tail = (tail + t.slice(take.length)).slice(-TAIL_OUT); }
+      else tail = (tail + t).slice(-TAIL_OUT);
+    };
     p.stdout!.on("data", add); p.stderr!.on("data", add);
     // (the whole process group: a command's children end with it)
     const kill = () => { try { process.kill(-p.pid!, "SIGKILL"); } catch { try { p.kill("SIGKILL"); } catch {} } };
@@ -209,7 +257,8 @@ function run(command: string, o: OpenToolsOptions, signal: AbortSignal): Promise
     //  a moment after is kept, then the pipes are let go)
     p.on("exit", (code, sig) => setTimeout(() => {
       try { p.stdout?.destroy(); p.stderr?.destroy(); } catch {}
-      const text = out.length > 8000 ? out.slice(0, 4000) + `\n[... ${out.length - 8000} characters cut ...]\n` + out.slice(-4000) : out;
+      const cut = total - head.length - tail.length;
+      const text = head + (cut > 0 ? `\n[... ${cut} characters cut ...]\n` : "") + tail + out;
       finish({ text: `${text.trim() || "(no output)"}\n[exit ${code ?? sig ?? "killed"}]`, ...(code !== 0 ? { isError: true } : {}) });
     }, 200));
   });

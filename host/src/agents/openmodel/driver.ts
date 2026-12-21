@@ -17,7 +17,7 @@ import { randomBytes } from "node:crypto";
 import type { AgentMessage } from "@earendil-works/pi-agent-core";
 import { toolBody, type Emit, type Turn } from "../turn.ts";
 import type { ModelEntry, ModelStore } from "./models.ts";
-import { piOpenAI, runAgentPi, trimSession, type PiSpec, type Step, type Tools, type ToolSpec, type WebUse } from "./pi.ts";
+import { EMPTY_NUDGE, LAST_REPLY, piOpenAI, runAgentPi, STEER_PREFIX, TEXT_CALL_NUDGE, textToolCall, trimSession, type PiSpec, type Step, type Tools, type ToolSpec, type WebUse } from "./pi.ts";
 import { identityOf, isSmall, systemFor } from "./prompt.ts";
 import { BATCH_ONLY, errText, isBatchId, scrub, WordsError } from "./words.ts";
 
@@ -50,20 +50,53 @@ const sessionModel = (m: Pick<ModelEntry, "provider" | "base" | "model">) => `${
 const textOfMsg = (m: any): string => (typeof m?.content === "string" ? m.content : Array.isArray(m?.content) ? m.content.filter((c: any) => c?.type === "text").map((c: any) => c.text).join("") : "").trim();
 const ROW: Record<string, string> = { ls: "Listed", read: "Read", write: "Wrote", edit: "Edited", run: "Ran", ask_person: "Asked you" };
 
-/** A transcript handed to another model: the person's messages and the final answers, and the files its tools wrote. */
-export function handoverOf(msgs: AgentMessage[]): string {
+const HANDOVER_HEAD = "[Earlier in this conversation (another model), for context only: answer only the new message below.\n";
+const HANDOVER_SPLIT = "\n\nThe person's new message:\n";
+const FILES_LINE = /\n\nFiles created or changed in this conversation: ([^\n]*)\]$/;
+
+/** A transcript handed to another model: the person's messages (their steers too), the final answers, and the files its
+ *  tools wrote, never the tool calls (a model takes those for its own: a tool call written as text included). The
+ *  harness's own nudges are left out, matched exactly, never a person's words that happen to start the same way. A
+ *  handover handed on again (a second switch) keeps what it carried. */
+export function handoverOf(msgs: AgentMessage[], tools: Map<string, Set<string>> = new Map([["write", new Set(["path", "content", "expected_revision"])], ["edit", new Set(["path", "old_string", "new_string", "expected_revision"])]])): string {
   const lines: string[] = [], files = new Set<string>();
   const ok = new Set(msgs.filter((m: any) => m?.role === "toolResult" && !m.isError).map((m: any) => m.toolCallId));
-  for (const m of msgs as any[]) {
-    if (m?.role === "user") { const t = textOfMsg(m); if (t && !/^The person adds|^Your last reply|^You have one reply left/.test(t)) lines.push(`Person: ${t.slice(0, 2000)}`); }
-    else if (m?.role === "assistant") {
+  const list = msgs as any[];
+  for (let i = 0; i < list.length; i++) {
+    const m = list[i];
+    if (m?.role === "user") {
+      const t = textOfMsg(m);
+      if (!t || t === EMPTY_NUDGE || t === LAST_REPLY || t.startsWith(TEXT_CALL_NUDGE)) continue;
+      if (t.startsWith(STEER_PREFIX)) { lines.push(`Person: ${t.slice(STEER_PREFIX.length).slice(0, 4000)}`); continue; }
+      if (t.startsWith(HANDOVER_HEAD) && t.includes(HANDOVER_SPLIT)) {
+        // (an earlier handover: its lines and files carried on, then the message it brought)
+        const at = t.lastIndexOf(HANDOVER_SPLIT), inner = t.slice(HANDOVER_HEAD.length, at), fm = FILES_LINE.exec(inner);
+        const body = (fm ? inner.slice(0, fm.index) : inner).replace(/^\(earlier parts left out\)\n/, "");
+        if (body.trim()) lines.push(body);
+        if (fm && fm[1] !== "none") for (const f of fm[1].split(", ")) if (f) files.add(f);
+        const said = t.slice(at + HANDOVER_SPLIT.length);
+        if (said.trim()) lines.push(`Person: ${said.slice(0, 4000)}`);
+        continue;
+      }
+      lines.push(`Person: ${t.slice(0, 4000)}`);
+    } else if (m?.role === "assistant") {
       for (const c of m.content ?? []) if (c?.type === "toolCall" && (c.name === "write" || c.name === "edit") && ok.has(c.id) && typeof c.arguments?.path === "string") files.add(c.arguments.path);
-      if (!(m.content ?? []).some((c: any) => c?.type === "toolCall")) { const t = textOfMsg(m); if (t) lines.push(`Agent: ${t.slice(0, 2000)}`); }
+      if ((m.content ?? []).some((c: any) => c?.type === "toolCall")) continue;
+      const t = textOfMsg(m);
+      if (!t) continue;
+      // (a tool call written as text, run for it: not an answer; its file counts if it went well)
+      const tc = textToolCall(t, tools);
+      if (tc) {
+        const next = list[i + 1], nt = next?.role === "user" ? textOfMsg(next) : "";
+        if ((tc.name === "write" || tc.name === "edit") && typeof tc.args.path === "string" && nt.startsWith(TEXT_CALL_NUDGE) && !nt.slice(TEXT_CALL_NUDGE.length).startsWith("\nIts result (an error)")) files.add(tc.args.path);
+        continue;
+      }
+      lines.push(`Agent: ${t.slice(0, 4000)}`);
     }
   }
   if (!lines.length && !files.size) return "";
   const text = lines.join("\n\n");
-  return `[Earlier in this conversation (another model), for context only: answer only the new message below.\n${text.length > 16000 ? "(earlier parts left out)\n" + text.slice(-16000) : text}\n\nFiles created or changed in this conversation: ${files.size ? [...files].join(", ") : "none"}]\n\nThe person's new message:\n`;
+  return `${HANDOVER_HEAD}${text.length > 16000 ? "(earlier parts left out)\n" + text.slice(-16000) : text}\n\nFiles created or changed in this conversation: ${files.size ? [...files].join(", ") : "none"}]${HANDOVER_SPLIT}`;
 }
 
 /** A turn's state. `dropped`: its conversation was dropped or the host is stopping: nothing of it is kept after. */
@@ -91,7 +124,8 @@ export class OpenModelDriver {
   private keepSession(chat: string, model: string, messages: AgentMessage[]) {
     const f = this.file(chat), tmp = `${f}.${process.pid}.part`;
     mkdirSync(join(this.o.dir(chat), "agent"), { recursive: true, mode: 0o700 });
-    writeFileSync(tmp, JSON.stringify({ v: SESSION_FORMAT, model, messages: trimSession(messages) }), { mode: 0o600 });
+    // (scrubbed of keys as everything shown is: what it keeps is what a later model is given)
+    writeFileSync(tmp, this.scrub(JSON.stringify({ v: SESSION_FORMAT, model, messages: trimSession(messages) })), { mode: 0o600 });
     renameSync(tmp, f);
   }
   private scrub(s: string) { return scrub(s, [...this.o.models.keys(), ...(this.o.secrets?.() ?? [])]); }
@@ -202,6 +236,8 @@ export class OpenModelDriver {
       emit({ type: "tool_call_started", call: id, tool: "web_search", name: "Searched the web", summary: `${w.searches} search${w.searches === 1 ? "" : "es"}` });
       emit({ type: "tool_call_finished", call: id, status: "ok", summary: `${w.sources.length} page${w.sources.length === 1 ? "" : "s"}`, ...toolBody("", w.sources.map((s) => `${s.title || s.url}\n${s.url}`).join("\n\n")), duration_ms: 0, ...(w.cost !== null ? { cost_usd: w.cost } : {}) });
     };
+    // (the web search allowance is the turn's, whatever runs it takes)
+    spec.webTurn();
     let text = handover + prompt;
     try {
       for (;;) {
@@ -243,11 +279,13 @@ export class OpenModelDriver {
         if (r.stop === "aborted" || t.ac.signal.aborted) return t.end("interrupted");
         if (r.stop === "error") {
           const why = r.errors.at(-1) ?? "the model didn't answer";
-          const code = /credit limit|out of credits/.test(why) ? "credit_limit" : /promises not to store/.test(why) ? "no_provider" : /free version .* rate-limited/.test(why) ? "free_rate_limited" : "open_model";
+          const code = /credit limit|out of credits/.test(why) ? "credit_limit" : /promises not to store/.test(why) ? "no_provider" : /free version .* rate-limited/.test(why) ? "free_rate_limited" : /the key was refused/.test(why) ? "key_refused" : "open_model";
           return t.end("error", code, why);
         }
+        if (r.answer !== null && r.truncated) { say(`om${runs}-cut-${turnId.slice(-6)}`, "\n\n_(The answer was cut off: the model reached its output limit.)_"); flush(); }
         if (r.answer === null) {
-          const note = r.stop === "stuck" ? `_I stopped: ${(r.errors.at(-1) ?? "").replace(/^stopped: /, "")}._` : r.stop === "cap" ? `_I stopped after ${this.o.maxSteps ?? 50} steps without an answer._` : "_The model gave no answer._";
+          const cap = this.o.maxSteps ?? 50;
+          const note = r.stop === "stuck" ? `_I stopped: ${(r.errors.at(-1) ?? "").replace(/^stopped: /, "")}._` : r.stop === "cap" && cap > 0 && r.turns >= cap ? `_I stopped after ${cap} steps without an answer._` : "_The model gave no answer._";
           say(`om${runs}-end-${turnId.slice(-6)}`, note);
           flush();
         }

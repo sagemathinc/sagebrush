@@ -5,7 +5,7 @@
 //   bun host/test/test-openmodel.mjs
 // ci: checks.1 order=58 runner=bun
 import { execSync } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ModelStore, baseOf, RUN_WARNING } from "../src/agents/openmodel/models.ts";
 import { pathFor, openTools, toolSpecs } from "../src/agents/openmodel/tools.ts";
@@ -26,8 +26,10 @@ const STUBS = new URL("./stubs/", import.meta.url).pathname;
 // ================= words, prompts, the loop's helpers
 ok(scrub(`key ${KEY} and sk-ant-${"x".repeat(30)} and mine-secret-123`, ["mine-secret-123"]) === "key [key] and [key] and [key]", "scrub: a known secret, and anything shaped like a provider's key, out of text");
 ok(isBatchId("openai/gpt-oss-20b:batch") && !isBatchId("openai/gpt-oss-20b"), "a :batch id is known as one");
-const names = new Set(["write", "turn_meta"]);
+const names = new Map([["write", new Set(["path", "content"])], ["turn_meta", new Set(["subject", "priority"])], ["read", new Set(["path", "offset", "limit"])], ["ls", new Set(["path"])]]);
 ok(JSON.stringify(textToolCall('{"turn_meta": {"subject": "x"}}', names)) === '{"name":"turn_meta","args":{"subject":"x"}}' && textToolCall('{"name": "write", "arguments": "{\\"path\\": \\"a\\"}"}', names)?.args.path === "a" && textToolCall('{"name": "rm", "arguments": {}}', names) === null && textToolCall("Hello there", names) === null, "a tool call written as text is recognized only for a tool the model has");
+ok(textToolCall('{"name":"read","args":{"path":"a.txt"}}', names)?.args.path === "a.txt" && textToolCall('{"tool":"read","arguments":{"path":"a.txt"}}', names)?.args.path === "a.txt", "a text call's arguments are kept in either spelling (args, arguments; name, tool)");
+ok(textToolCall('{"name":"ls","description":"lists files"}', names) === null && textToolCall('{"ls": {"description": "lists files"}}', names) === null && textToolCall('{"name":"ls"}', names) === null, "an ordinary JSON answer naming a tool is never taken for a call (only the explicit forms, with that tool's own arguments)");
 const sess = [{ role: "user", content: "one " + "x".repeat(400) }, { role: "assistant", content: [{ type: "text", text: "a" }] }, { role: "user", content: "two" }, { role: "assistant", content: [{ type: "text", text: "b" }] }];
 ok(JSON.stringify(trimSession(sess, 200)) === JSON.stringify(sess.slice(2)) && trimSession(sess, 10).length === 0, "trimSession drops whole exchanges from the start");
 ok(isSmall({ model: "qwen/qwen3.5-4b" }) && !isSmall({ model: "deepseek/deepseek-v4.1-flash" }) && isSmall({ model: "x" }, 8192), "a small model: a few billion parameters by its id, or a small context");
@@ -123,6 +125,45 @@ ok(/Never tell the person to run a command/.test(big) && /never as \.ipynb JSON/
   const part = await tools.call("read", { path: "big.txt", offset: 500_000, limit: 3 }, sig);
   const whole = await tools.call("read", { path: "big.txt" }, sig);
   ok(/500000\tline 500000/.test(part.text) && whole.text.length < 10_000 && /read with offset \d+/.test(whole.text), "read: a large file by line range; a whole read stays under the model's limit, its read-on note kept", part.text.slice(0, 120));
+  // (10) an unchanged cell with \r\n keeps its source, count and outputs when only the title is edited
+  writeFileSync(join(cwd, "crlf.ipynb"), JSON.stringify({ cells: [{ cell_type: "markdown", metadata: {}, source: ["# T"] }, { cell_type: "code", metadata: {}, execution_count: 1, outputs: [{ output_type: "stream", name: "stdout", text: ["4\n"] }], source: ["x = 2\r\n", "print(x+x)"] }], metadata: {}, nbformat: 4, nbformat_minor: 5 }));
+  const cr = await tools.call("read", { path: "crlf.ipynb" }, sig);
+  await tools.call("edit", { path: "crlf.ipynb", old_string: "# T", new_string: "# Title", expected_revision: /revision (sha256:[0-9a-f]+)/.exec(cr.text)?.[1] }, sig);
+  const crlf = JSON.parse(readFileSync(join(cwd, "crlf.ipynb"), "utf8")).cells[1];
+  ok(crlf.source.join("") === "x = 2\r\nprint(x+x)" && crlf.execution_count === 1 && crlf.outputs?.[0]?.text?.join("") === "4\n", "(10) a code cell with \\r\\n line ends, unchanged: its source, count and outputs kept", crlf);
+  // (11) a notebook whose Markdown form would merge cells: given as JSON, and an edit keeps every cell
+  const fence = { cells: [{ cell_type: "markdown", metadata: {}, source: ["# Head\n", "```python\n", "unclosed example"] }, { cell_type: "code", metadata: {}, execution_count: 2, outputs: [{ output_type: "stream", name: "stdout", text: ["7\n"] }], source: ["print(7)"] }, { cell_type: "markdown", metadata: {}, source: ["+++ More"] }], metadata: {}, nbformat: 4, nbformat_minor: 5 };
+  writeFileSync(join(cwd, "fence.ipynb"), JSON.stringify(fence));
+  const fr = await tools.call("read", { path: "fence.ipynb" }, sig);
+  const fe = await tools.call("edit", { path: "fence.ipynb", old_string: "# Head", new_string: "# Header", expected_revision: /revision (sha256:[0-9a-f]+)/.exec(fr.text)?.[1] }, sig);
+  const fx = JSON.parse(readFileSync(join(cwd, "fence.ipynb"), "utf8"));
+  ok(/as its \.ipynb JSON/.test(fr.text) && !fe.isError && fx.cells.length === 3 && fx.cells[1].outputs[0].text.join("") === "7\n" && fx.cells[2].source.join("") === "+++ More", "(11) a notebook whose Markdown form would merge or drop cells is read and edited as its JSON: every cell and output kept", { fr: fr.text.slice(0, 160), fe });
+  // (12) Markdown starting with "{" is the text form; JSON that isn't a notebook is refused
+  const w12 = await tools.call("write", { path: "set.ipynb", content: "{x, y} is a set.\n\n```{code-cell} python\n1+1\n```\n" }, sig);
+  const v12 = (() => { try { return JSON.parse(readFileSync(join(cwd, "set.ipynb"), "utf8")); } catch { return { cells: [] }; } })();
+  const bad12 = await tools.call("write", { path: "bad.ipynb", content: '{"cells":[]}' }, sig);
+  ok(!w12.isError && v12.cells.length === 2 && v12.cells[0].source.join("").startsWith("{x, y} is a set.") && bad12.isError && !existsSync(join(cwd, "bad.ipynb")), "(12) Markdown that starts with \"{\" makes a real notebook; JSON that isn't a notebook is refused", { w12, bad12 });
+  // (13) an edit inside a read-only output summary is refused
+  const or = await tools.call("read", { path: "crlf.ipynb" }, sig);
+  const before13 = readFileSync(join(cwd, "crlf.ipynb"), "utf8");
+  const e13 = await tools.call("edit", { path: "crlf.ipynb", old_string: "4\n-->", new_string: "5\n-->", expected_revision: /revision (sha256:[0-9a-f]+)/.exec(or.text)?.[1] }, sig);
+  ok(e13.isError && /read-only/.test(e13.text) && readFileSync(join(cwd, "crlf.ipynb"), "utf8") === before13, "(13) an edit in a cell's read-only output summary is refused, nothing changed", e13);
+  // (14) a stale revision never makes a deleted file again
+  writeFileSync(join(cwd, "gone.txt"), "v1");
+  const g = await tools.call("read", { path: "gone.txt" }, sig);
+  rmSync(join(cwd, "gone.txt"));
+  const g2 = await tools.call("write", { path: "gone.txt", content: "v2", expected_revision: /revision (sha256:[0-9a-f]+)/.exec(g.text)?.[1] }, sig);
+  ok(g2.isError && !existsSync(join(cwd, "gone.txt")), "(14) a write with the revision of a file deleted since: refused, the file not made again", g2);
+  // (15) an edit of a file that isn't UTF-8 is refused, its bytes untouched
+  writeFileSync(join(cwd, "latin1.txt"), Buffer.from([0x63, 0x61, 0x66, 0xe9, 0x3a, 0x20, 0x6f, 0x6e, 0x65]));
+  const e15 = await tools.call("edit", { path: "latin1.txt", old_string: "one", new_string: "two" }, sig);
+  ok(e15.isError && /UTF-8/.test(e15.text) && readFileSync(join(cwd, "latin1.txt")).equals(Buffer.from([0x63, 0x61, 0x66, 0xe9, 0x3a, 0x20, 0x6f, 0x6e, 0x65])), "(15) an edit of a Latin-1 file is refused, every byte kept", e15);
+  // (17) a long output keeps its last lines
+  const r17 = await tools.call("run", { command: 'seq 1 100000; echo "last line"; exit 3' }, sig);
+  ok(/last line\n\[exit 3\]/.test(r17.text) && /characters cut/.test(r17.text) && r17.text.length < 10_000, "(17) a long output keeps its end: the last line and the exit code", r17.text.slice(-60));
+  // (strict mode's boundary, pinned: "..", an absolute path, "~", a link out)
+  const bnd = ["../x.txt", join(home, "elsewhere.txt"), "~/x.txt", "link-out/x.txt"].map((pth) => { try { pathFor(pth, cwd, true); return "allowed"; } catch (e) { return /strict mode/.test(e.message) ? "refused" : e.message; } });
+  ok(bnd.every((x) => x === "refused"), "strict mode refuses each way out: \"..\", an absolute path, \"~\", a link", bnd);
   const H0 = join(home, "hostdir");
   mkdirSync(H0, { recursive: true }); writeFileSync(join(H0, "open-models.json"), "secret");
   const shared = openTools("c", { ...T(false), hostDir: H0 }), strictT = openTools("c", { ...T(true), hostDir: H0 });
@@ -140,8 +181,9 @@ let script = () => ({ text: "Hello!" }), gate = null;
 const sse = (o) => {
   const chunks = [];
   const ch = (delta, finish = null, extra = {}) => `data: ${JSON.stringify({ id: "c1", object: "chat.completion.chunk", created: 1, model: "m", choices: [{ index: 0, delta, finish_reason: finish }], ...extra })}\n\n`;
-  if (o.call) chunks.push(ch({ role: "assistant", tool_calls: [{ index: 0, id: `call_${seen.length}`, type: "function", function: { name: o.call.name, arguments: JSON.stringify(o.call.args) } }] }), ch({}, "tool_calls"));
-  else { for (const t of o.pieces ?? (o.text ? [o.text] : [])) chunks.push(ch({ role: "assistant", content: t, ...(o.annotations ? { annotations: o.annotations } : {}) })); chunks.push(ch({}, "stop")); }
+  const calls = o.calls ?? (o.call ? [o.call] : null);
+  if (calls) chunks.push(ch({ role: "assistant", tool_calls: calls.map((c, i) => ({ index: i, id: `call_${seen.length}_${i}`, type: "function", function: { name: c.name, arguments: JSON.stringify(c.args) } })) }), ch({}, "tool_calls"));
+  else { for (const t of o.pieces ?? (o.text ? [o.text] : [])) chunks.push(ch({ role: "assistant", content: t, ...(o.annotations ? { annotations: o.annotations } : {}) })); chunks.push(ch({}, o.finish ?? "stop")); }
   chunks.push(`data: ${JSON.stringify({ id: "c1", object: "chat.completion.chunk", created: 1, model: "m", choices: [], usage: { prompt_tokens: 100, completion_tokens: 10, cost: 0.001, ...(o.searches ? { server_tool_use_details: { web_search_requests: o.searches } } : {}) } })}\n\n`, "data: [DONE]\n\n");
   return new Response(chunks.join(""), { headers: { "content-type": "text/event-stream" } });
 };
@@ -344,6 +386,106 @@ const newChat = (title, model = m.id) => { const c = H.chats.create("open", titl
   ok(await until(() => finished(L).length === 1), "(a read written as text)");
   const nudge = seen.at(-1).body.messages.map((x) => textOf(x.content)).find((t) => t.startsWith(TEXT_CALL_NUDGE)) ?? "";
   ok(/Its result:[\s\S]*hi there/.test(nudge), "a tool call written as text is run before the model goes on, and its result is told to it", nudge.slice(0, 300));
+}
+
+{
+  // ================= review round 1: a row for each item
+  const allText = (L) => events(L).filter((e) => e.type === "text_delta").map((e) => e.text).join("");
+  // (1) a refused "reasoning" isn't retried by the prompt's words
+  let n0 = seen.length;
+  script = () => ({ status: 400, error: { error: { message: "Reasoning not supported" } } });
+  let c = newChat("c1");
+  H.chats.send(c.id, { id: "x1", text: "reasoning" });
+  ok(await until(() => finished(c.L).length === 1) && seen.length - n0 === 1, "(1) a 400 about reasoning, with no reasoning setting in the request: one request, never retried by the prompt's words", seen.length - n0);
+  // (2) a key in a reply: not in the kept session, not in a switch's handover
+  script = () => ({ text: `here: ${KEY}` });
+  c = newChat("c2");
+  H.chats.send(c.id, { id: "x2", text: "say it" });
+  ok(await until(() => finished(c.L).length === 1), "(2a)");
+  const sessFile = join(home, "state", "chats", c.id, "agent", "openmodel-session.json");
+  const mB = H.models.add({ provider: "openrouter", model: "other/model-b", name: "B", key: KEY });
+  H.chats.set(c.id, { model: mB.id });
+  script = () => ({ text: "ok" });
+  H.chats.send(c.id, { id: "x2b", text: "next" });
+  ok(await until(() => finished(c.L).length === 2), "(2b)");
+  ok(!readFileSync(sessFile, "utf8").includes(KEY) && !JSON.stringify(seen.at(-1).body).includes(KEY), "(2) a key in a reply is scrubbed from the kept session too, so a switch's handover never carries it");
+  // (3) a steer accepted near the step cap reaches the model
+  // (4) a steer's continuation doesn't get a fresh web search allowance
+  let release; gate = new Promise((r) => (release = r));
+  script = (b) => ({ text: "first answer", searches: 5 });
+  c = newChat("c4");
+  H.chats.send(c.id, { id: "x4", text: "search a lot" });
+  ok(await until(() => seen.length > 0 && events(c.L).some((e) => e.type === "turn_started")), "(4a)");
+  await new Promise((r) => setTimeout(r, 100));
+  const st4 = H.chats.send(c.id, { id: "x4s", text: "Use centimeters.", steer: true });
+  gate = null; release();
+  ok(await until(() => finished(c.L).length === 1), "(4b)");
+  const after4 = seen.at(-1).body;
+  ok(st4 === "delivered" && textOf(after4.messages.at(-1)?.content).includes("Use centimeters.") && !after4.tools.some((t) => t.type === "openrouter:web_search"), "(3)(4) a steer delivered as the turn ends reaches the model, and the turn's 5 searches aren't offered again", { st4, tools: after4.tools?.map((t) => t.type) });
+  // (5) the failure guard stops the rest of the same reply's calls
+  script = (b) => (b.messages.at(-1)?.role === "tool" ? { text: "done" } : { calls: [{ name: "read", args: { path: "nope.txt" } }, { name: "read", args: { path: "nope.txt" } }, { name: "read", args: { path: "nope.txt" } }, { name: "write", args: { path: "after-guard.txt", content: "x" } }] });
+  c = newChat("c5");
+  H.chats.send(c.id, { id: "x5", text: "go" });
+  ok(await until(() => finished(c.L).length === 1), "(5a)");
+  ok(!existsSync(join(work, "after-guard.txt")) && /failed the same way three times/.test(allText(c.L)), "(5) after the third identical failure, no later call of the same reply runs", allText(c.L));
+  // (6)(7) a switch's handover: text-form calls aren't answers and their files count; the person's words are kept
+  script = (b) => (b.messages.some((x) => x.role === "user" && textOf(x.content).startsWith(TEXT_CALL_NUDGE)) ? { text: "x".repeat(1900) } : { text: '{"name": "write", "arguments": {"path": "via-text.txt", "content": "t"}}' });
+  c = newChat("c6");
+  H.chats.send(c.id, { id: "x6", text: "Your last reply is wrong. Use centimeters." });
+  ok(await until(() => finished(c.L).length === 1), "(6a)");
+  const mC = H.models.add({ provider: "openrouter", model: "other/model-c", name: "C", key: KEY });
+  H.chats.set(c.id, { model: mB.id });
+  script = () => ({ text: "noted" });
+  H.chats.send(c.id, { id: "x6b", text: "second message" });
+  ok(await until(() => finished(c.L).length === 2), "(6b)");
+  H.chats.set(c.id, { model: mC.id });
+  H.chats.send(c.id, { id: "x6c", text: "third message" });
+  ok(await until(() => finished(c.L).length === 3), "(6c)");
+  const h6 = lastUser(seen.at(-1).body);
+  ok(/Use centimeters/.test(h6) && /second message/.test(h6) && /third message/.test(h6) && /Files created or changed in this conversation: via-text\.txt/.test(h6) && !/"arguments"/.test(h6), "(6)(7) a handover: a tool call written as text is no answer, its file counts; the person's words are kept (even ones that start like a nudge), across two switches", h6.slice(0, 400));
+  // (16) Retry-After far ahead, as a date: not waited; a 401 saying "rate limit": never retried
+  n0 = seen.length;
+  script = () => ({ status: 503, headers: { "retry-after": new Date(Date.now() + 90_000).toUTCString() }, error: { error: { message: "busy" } } });
+  c = newChat("c16");
+  H.chats.send(c.id, { id: "x16", text: "hi" });
+  ok(await until(() => finished(c.L).length === 1) && seen.length - n0 === 1, "(16a) a Retry-After date beyond 30 s isn't waited: no retry", seen.length - n0);
+  n0 = seen.length;
+  script = () => ({ status: 401, error: { error: { message: "rate limit exceeded" } } });
+  c = newChat("c16b");
+  H.chats.send(c.id, { id: "x16b", text: "hi" });
+  ok(await until(() => finished(c.L).length === 1) && seen.length - n0 === 1 && events(c.L).find((e) => e.type === "turn_error")?.code === "key_refused", "(16b) a 401 is never retried, whatever its words", seen.length - n0);
+  // (18) two empty replies; a reply cut off by the output limit
+  script = () => ({ text: "" });
+  c = newChat("c18");
+  H.chats.send(c.id, { id: "x18", text: "hi" });
+  ok(await until(() => finished(c.L).length === 1) && /The model gave no answer/.test(allText(c.L)) && !/steps without an answer/.test(allText(c.L)), "(18a) two empty replies: \"no answer\", not a step cap", allText(c.L));
+  script = () => ({ text: "2+2 = ", finish: "length" });
+  c = newChat("c18b");
+  H.chats.send(c.id, { id: "x18b", text: "hi" });
+  ok(await until(() => finished(c.L).length === 1) && /cut off/.test(allText(c.L)), "(18b) an answer cut off by the output limit says so", allText(c.L));
+}
+
+{
+  // (3)(4) near the step cap: a host whose cap is 2 steps, then 1
+  for (const [cap, label] of [[2, "3"], [1, "4"]]) {
+    const HC = startHost({ dir: join(home, `cap${cap}`), name: "cap", work, origins: [], site: "https://sagebrush.space", given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, openModels: { openRouterBase: OR, maxSteps: cap }, log: () => {} });
+    const mm = HC.models.add({ provider: "openrouter", model: "deepseek/deepseek-v4.1-flash", key: KEY });
+    const cc = HC.chats.create("open", "cap"); HC.chats.set(cc.id, { model: mm.id });
+    const LL = HC.chats.get(cc.id);
+    let rel; gate = new Promise((r) => (rel = r));
+    const n0 = seen.length;
+    script = (b) => (cap === 2 && !b.messages.some((x) => x.role === "tool") ? { call: { name: "ls", args: { path: "." } } } : { text: "an answer", searches: 5 });
+    HC.chats.send(cc.id, { id: "k1", text: "go" });
+    ok(await until(() => seen.length > n0), `(${label}a)`);
+    const st = HC.chats.send(cc.id, { id: "k2", text: "Use centimeters.", steer: true });
+    gate = null; rel();
+    ok(await until(() => finished(LL).length === 1, 15_000), `(${label}b)`);
+    const reqs = seen.slice(n0);
+    const reached = reqs.some((q) => q.body.messages.some((x) => x.role === "user" && textOf(x.content).includes("Use centimeters.")));
+    if (cap === 2) ok(st === "delivered" && reached, "(3) a steer delivered as the step cap nears reaches the model", { st, n: reqs.length });
+    else ok(st === "delivered" && reached && !reqs.at(-1).body.tools.some((t) => t.type === "openrouter:web_search"), "(4) a steer answered past the step cap: it reaches the model, and the turn's 5 searches aren't offered again", { st, n: reqs.length, tools: reqs.at(-1).body.tools?.map((t) => t.type) });
+    HC.stop();
+  }
 }
 
 // ================= the models.* verbs over the real transport: a key never comes back

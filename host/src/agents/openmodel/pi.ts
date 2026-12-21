@@ -23,7 +23,8 @@ export type Tools = { call(name: string, args: Record<string, unknown>, signal: 
 /** One step of a run: a model turn's tool call (or its answer, tool "final"), and what it gave. */
 export type Step = { turn: number; tool?: string; args?: Record<string, unknown>; thought?: string; result?: ToolOut; error?: string; note?: string };
 export type RunStop = "final" | "cap" | "stuck" | "error" | "aborted";
-export type RunResult = { answer: string | null; stop: RunStop; steps: Step[]; turns: number; tokensIn: number; tokensOut: number; cost: number; errors: string[]; session: AgentMessage[] };
+/** `truncated`: the answer was cut off by the model's output limit (finish_reason "length"). */
+export type RunResult = { answer: string | null; stop: RunStop; steps: Step[]; turns: number; tokensIn: number; tokensOut: number; cost: number; errors: string[]; session: AgentMessage[]; truncated?: boolean };
 /** One model request's web searches: how many, the pages they gave, and the request's whole cost if OpenRouter said. */
 export type WebUse = { searches: number; sources: { url: string; title: string }[]; cost: number | null };
 
@@ -87,11 +88,20 @@ export function webTap(done: (w: WebUse) => void): (ev: any) => void {
   };
 }
 
+/** A Retry-After header in ms: seconds, or an HTTP date; null if absent or unreadable (a negative wait is none). */
+export function retryAfterMs(h: string | null, now = Date.now()): number | null {
+  if (!h) return null;
+  const n = Number(h);
+  if (Number.isFinite(n)) return n > 0 ? n * 1000 : null;
+  const t = Date.parse(h);
+  return Number.isFinite(t) ? Math.max(0, t - now) : null;
+}
+
 /** The fetch our model requests go by (pi-ai gives it to the OpenAI SDK). */
 function ourFetch(who: string, isOR: boolean, privacy: (() => Privacy) | undefined, said: (m: string) => void, tapOf?: (body: string | undefined) => ((ev: any) => void) | null): typeof fetch {
   return (async (url: RequestInfo | URL, init?: RequestInit) => {
     const t0 = performance.now();
-    let body = typeof init?.body === "string" ? init.body : undefined, tries = 0, attempts = 0, freeWaited = 0, freeTries = 0;
+    let body = typeof init?.body === "string" ? init.body : undefined, tries = 0, attempts = 0, freeWaited = 0, freeTries = 0, droppedReasoning = false;
     const freeModel = (() => { try { return /:free$/.test(String(JSON.parse(body ?? "{}")?.model ?? "")); } catch { return false; } })();
     // (the OpenAI SDK's own x-stainless-* headers dropped: nothing needs them, and an endpoint of the person's own
     //  (a proxy) may refuse them)
@@ -113,22 +123,28 @@ function ourFetch(who: string, isOR: boolean, privacy: (() => Privacy) | undefin
       if (privacy && /data policy|privacy|data.collection|zero.data.retention|\bzdr\b/i.test(msg)) fail(new WordsError("no_provider", NO_PROVIDER));
       if ((r.status === 402 || r.status === 403) && (src === "openrouter_key_limit" || (r.status === 402 && !src && /key limit|credit limit/i.test(msg)))) fail(new WordsError("credit_limit", CREDIT_LIMIT));
       if (r.status === 402 && (src === "openrouter_credits" || (!src && /insufficient credits|more credits/i.test(msg)))) fail(new WordsError("credit_limit", NO_CREDITS));
+      if (r.status === 401) fail(new WordsError("key_refused", `${isOR ? "OpenRouter" : "the endpoint"}: the key was refused (401)`));
       const refused = r.status === 400 || r.status === 404 || r.status === 422;
-      if (refused && body && /reason/i.test(msg) && /"reasoning"/.test(body)) { try { const b = JSON.parse(body); delete b.reasoning; body = JSON.stringify(b); continue; } catch {} }
-      const ra = Number(r.headers.get("retry-after"));
-      const after = Number.isFinite(ra) && ra > 0 ? ra * 1000 : null;
-      if (freeModel && (r.status === 429 || /rate.?limit/i.test(msg))) {
+      // (a reasoning setting the endpoint refuses: dropped, once; only if the request has one, never by its prompt's words)
+      if (refused && body && !droppedReasoning && /reason/i.test(msg)) {
+        let b: any = null;
+        try { b = JSON.parse(body); } catch {}
+        if (b && typeof b === "object" && Object.hasOwn(b, "reasoning")) { delete b.reasoning; body = JSON.stringify(b); droppedReasoning = true; continue; }
+      }
+      const after = retryAfterMs(r.headers.get("retry-after"));
+      if (freeModel && (r.status === 429 || (r.status >= 500 && /rate.?limit/i.test(msg)))) {
         // (at least a second between tries, and at most FREE_TRIES of them, whatever Retry-After says)
         const wait = Math.max(after ?? retryMs() * 2 ** freeTries, FREE_MIN_WAIT());
         if (freeTries < FREE_TRIES && freeWaited + wait <= FREE_WAIT_MAX) { freeWaited += wait; freeTries++; await sleep(wait, init?.signal); continue; }
         fail(new WordsError("free_rate_limited", FREE_LIMITED(who)));
       }
-      if ((r.status >= 500 || r.status === 429 || src === "openrouter_in_flight_budget" || /provider returned error|overloaded|timed? ?out|rate.?limit|too many requests/i.test(msg)) && tries < MAX_RETRIES && (after === null || after <= RETRY_AFTER_MAX)) {
+      // (tried again only for a passing failure by its status (5xx, 429, 408) or OpenRouter's in-flight budget, never by
+      //  a message's words; a wait asked for that's longer than RETRY_AFTER_MAX isn't waited)
+      if ((r.status >= 500 || r.status === 429 || r.status === 408 || src === "openrouter_in_flight_budget") && tries < MAX_RETRIES && (after === null || after <= RETRY_AFTER_MAX)) {
         tries++;
         await sleep(after ?? retryMs() * 2 ** tries, init?.signal);
         continue;
       }
-      if (r.status === 401) fail(new WordsError("key_refused", `${isOR ? "OpenRouter" : "the endpoint"}: the key was refused (401)`));
       fail(new Error(providerFailure(who, r.status, j ?? { error: { message: msg } }, attempts, performance.now() - t0)));
     }
   }) as typeof fetch;
@@ -176,19 +192,28 @@ export const TEXT_CALL_NUDGE = "Your last reply was a tool call written as text,
 export const LAST_REPLY = "You have one reply left: give your final answer now.";
 export const STEER_PREFIX = "The person adds, while you work: ";
 
-/** A reply whose whole text is a tool call written as JSON (gpt-oss: {"turn_meta": {...}}, or {"name": "write",
- *  "arguments": {...}}): the tool and its arguments, if the tool is one of `names`; else null. */
-export function textToolCall(text: string, names: Set<string>): { name: string; args: Record<string, unknown> } | null {
+/** A reply whose whole text is a tool call written as JSON, in one of the explicit forms models use for it: gpt-oss's
+ *  {"turn_meta": {...}}, or {"name"|"tool": "write", "arguments"|"args": {...} or its JSON text}. Its tool must be one
+ *  of `tools` (name -> its argument names), and every argument one of that tool's: an ordinary JSON answer (say
+ *  {"name": "ls", "description": "lists files"}) is never taken for a call. Else null. */
+export function textToolCall(text: string, tools: Map<string, Set<string>>): { name: string; args: Record<string, unknown> } | null {
   const t = text.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
   if (!t.startsWith("{") || !t.endsWith("}") || t.length > 20000) return null;
   let v: any;
   try { v = JSON.parse(t); } catch { return null; }
   if (!v || typeof v !== "object" || Array.isArray(v)) return null;
   const obj = (x: unknown) => (x && typeof x === "object" && !Array.isArray(x) ? (x as Record<string, unknown>) : null);
-  for (const [nk, ak] of [["name", "arguments"], ["tool", "args"], ["name", "args"], ["tool", "arguments"]] as const)
-    if (typeof v[nk] === "string" && names.has(v[nk])) { const a = typeof v[ak] === "string" ? (() => { try { return JSON.parse(v[ak]); } catch { return null; } })() : v[ak]; const args = obj(a ?? {}); if (args) return { name: v[nk], args }; }
+  const fits = (name: string, args: Record<string, unknown>) => { const known = tools.get(name); return !!known && Object.keys(args).every((k) => known.has(k)); };
   const keys = Object.keys(v);
-  if (keys.length === 1 && names.has(keys[0]) && obj(v[keys[0]])) return { name: keys[0], args: v[keys[0]] as Record<string, unknown> };
+  const nk = keys.find((k) => k === "name" || k === "tool"), ak = keys.find((k) => k === "arguments" || k === "args");
+  // (the named form: exactly a name and its arguments (a "type" or an "id" beside them allowed), nothing else)
+  if (nk && ak && typeof v[nk] === "string" && keys.every((k) => k === nk || k === ak || k === "type" || k === "id")) {
+    const a = typeof v[ak] === "string" ? (() => { try { return JSON.parse(v[ak]); } catch { return null; } })() : v[ak];
+    const args = obj(a);
+    return args && fits(v[nk], args) ? { name: v[nk], args } : null;
+  }
+  // (gpt-oss's form: the tool's name as the only key, its arguments the value)
+  if (keys.length === 1 && obj(v[keys[0]]) && fits(keys[0], v[keys[0]])) return { name: keys[0], args: v[keys[0]] as Record<string, unknown> };
   return null;
 }
 
@@ -212,17 +237,18 @@ export type RunOpts = {
 /** Runs `prompt` on Pi's Agent with our tools. */
 export async function runAgentPi(spec: PiSpec, tools: Tools, prompt: string, o: RunOpts): Promise<RunResult> {
   const steps: Step[] = [], errors: string[] = [];
-  let tokensIn = 0, tokensOut = 0, cost = 0, answer: string | null = null, stop: RunStop = "cap", calls = 0, nudged = false, textCalls = 0;
+  let tokensIn = 0, tokensOut = 0, cost = 0, answer: string | null = null, stop: RunStop = "cap", calls = 0, nudged = false, textCalls = 0, truncated = false;
   const cap = o.maxSteps > 0 ? o.maxSteps : Infinity;
-  const toolNames = new Set(o.specs.map((t) => t.name));
+  const toolArgs = new Map(o.specs.map((t) => [t.name, new Set(Object.keys(t.args))]));
   const byId = new Map<string, Step>();
   const failing = new Map<string, number>();
   let stuck: string | null = null, lastKey = "", streak = 0;
   const callKey = (tool: string, args: unknown) => { try { return tool + " " + JSON.stringify(args ?? {}).replace(/\s+/g, " "); } catch { return tool; } };
-  spec.webTurn();
   const agentTools: AgentTool<any>[] = o.specs.map((t) => ({
     name: t.name, label: t.name, description: t.doc, parameters: paramsOf(t), executionMode: "sequential",
     async execute(_id: string, params: Record<string, unknown>, signal?: AbortSignal) {
+      // (the run is stopping (a guard tripped): no later call of the same reply runs)
+      if (stuck) return { content: [{ type: "text", text: "Not run: the run is stopping." }], details: {}, isError: true };
       const k = callKey(t.name, params);
       if (k === lastKey) streak++; else { lastKey = k; streak = 1; }
       if (streak >= REPEAT_STOP) {
@@ -239,12 +265,15 @@ export async function runAgentPi(spec: PiSpec, tools: Tools, prompt: string, o: 
     initialState: { systemPrompt: o.system, model: spec.model, thinkingLevel: "off", tools: agentTools, messages: (o.session ?? []).filter((m) => (m as { role?: string }).role !== "system") },
     streamFn: spec.stream({ maxTokens: o.maxTokens, temperature: o.temperature }),
     toolExecution: "sequential",
+    // (every queued message goes in at the next model turn: one at a time would leave a person's steer behind a nudge,
+    //  and lose it when the run ends at the step cap)
+    steeringMode: "all",
     identity: null as any,
     finishTurn: async ({ message, toolResults }) => {
       if (message.stopReason === "error" || message.stopReason === "aborted") return;
       const noCall = !toolResults.length && !message.content.some((c) => c.type === "toolCall");
       if (noCall && !textOf(message) && !nudged && calls < cap) { nudged = true; agent.steer({ role: "user", content: EMPTY_NUDGE, timestamp: Date.now() }); return { action: "continue" }; }
-      const tc = noCall ? textToolCall(textOf(message), toolNames) : null;
+      const tc = noCall ? textToolCall(textOf(message), toolArgs) : null;
       if (tc && textCalls < 2 && calls < cap) {
         textCalls++;
         answer = null;
@@ -299,7 +328,7 @@ export async function runAgentPi(spec: PiSpec, tools: Tools, prompt: string, o: 
       if (!tcs.length) {
         const s: Step = { turn: calls, tool: "final", args: { answer: text } };
         if (!text) { s.error = `an empty reply (${m.stopReason})`; s.note = nudged ? "an empty reply again" : "an empty reply: asked again"; }
-        else { answer = text; stop = "final"; }
+        else { answer = text; stop = "final"; if (m.stopReason === "length") truncated = true; }
         steps.push(s); o.onStep?.(s);
         return;
       }
@@ -330,7 +359,7 @@ export async function runAgentPi(spec: PiSpec, tools: Tools, prompt: string, o: 
   if (o.signal.aborted) stop = "aborted";
   else if (stuck && stop !== "final") { stop = "stuck"; errors.push(`stopped: ${stuck}`); }
   if (stop === "cap") errors.push(answer === null && calls < cap ? "ended without an answer" : `no final answer in ${o.maxSteps} steps`);
-  return { answer, stop, steps, turns: calls, tokensIn, tokensOut, cost, errors, session: agent.state.messages.filter((m) => (m as { role?: string }).role !== "system") };
+  return { answer, stop, steps, turns: calls, tokensIn, tokensOut, cost, errors, ...(truncated ? { truncated: true } : {}), session: agent.state.messages.filter((m) => (m as { role?: string }).role !== "system") };
 }
 
 /** A conversation's Pi transcript, kept with it: at most `chars` characters of JSON, whole exchanges dropped from the

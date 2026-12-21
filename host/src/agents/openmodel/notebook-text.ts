@@ -69,6 +69,37 @@ export function notebookText(name: string, ipynb: string): string | null {
   return out.join("\n").replace(/\n+$/, "\n");
 }
 
+/** A cell as compared: its kind and its text, line ends as \n and without the blank lines before and after it (which
+ *  the text form doesn't keep). */
+const cellKey = (c: Cell) => `${c.type ?? "code"}\u0000${c.code.replace(/\r\n?/g, "\n").replace(/^\n+|\n+$/g, "")}`;
+
+/** Whether a notebook's text form gives back exactly its cells (their kinds and texts). Some notebooks don't: a
+ *  Markdown cell with an unclosed code fence, or a line "+++" in one, would merge or split cells; those are never
+ *  edited in the text form (the tools fall back to their JSON). */
+export function roundTrips(name: string, ipynb: string, text: string): boolean {
+  let doc: Doc;
+  try { doc = fromFile(name, ipynb) as Doc; } catch { return false; }
+  let back: Cell[];
+  try { back = cellsOfText(name, text); } catch { return false; }
+  if (back.length !== doc.cells.length) return false;
+  return back.every((c, i) => cellKey(c) === cellKey(doc.cells[i]));
+}
+
+/** Where the text form is read only: its head line, and each outputs' comment (offsets into `text`). */
+export function readOnlyRanges(text: string): [number, number][] {
+  const out: [number, number][] = [];
+  let at = 0, open = -1;
+  for (const line of text.split("\n")) {
+    const end = at + line.length;
+    if (open < 0 && line.startsWith(HEAD) && line.trimEnd().endsWith("-->")) out.push([at, end]);
+    else if (open < 0 && line.startsWith(OUT)) open = at;
+    else if (open >= 0 && line.trim() === "-->") { out.push([open, end]); open = -1; }
+    at = end + 1;
+  }
+  if (open >= 0) out.push([open, text.length]);
+  return out;
+}
+
 /** The plain text without what's read only (its head line, the outputs' comments). */
 function stripReadOnly(text: string): string {
   const lines = text.replace(/\r\n?/g, "\n").split("\n"), keep: string[] = [];
@@ -96,7 +127,7 @@ export function notebookFromText(name: string, text: string, old: string | null)
   const cells = cellsOfText(name, text);
   const prev = was?.cells ?? [];
   // (a cell's text as compared: without the blank lines before and after it, which the text form doesn't keep)
-  const key = (c: Cell) => `${c.type ?? "code"}\u0000${c.code.replace(/^\n+|\n+$/g, "")}`;
+  const key = cellKey;
   const n = cells.length, m = prev.length;
   const pairs: [number, number][] = [];
   const keys = cells.map(key), pkeys = prev.map(key);
