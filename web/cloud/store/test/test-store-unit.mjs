@@ -1,0 +1,437 @@
+// ci: web-sync.13 order=58 runner=bun
+// sb-store's handler alone (web/cloud/store/handler.ts on the disk backend, a fake clock), with its own small SigV4 signer
+// (node:crypto, written from the AWS spec, not the store's code): SigV4 verified; expired, tampered, wrong-volume and
+// wrong-bucket tokens refused; create-only PUTs; HEAD/TRASH/init.lock by compare-and-swap; bases/ overwritten;
+// DELETE only for prune (and only its keys); ro can't write; quotas, rate limits and the body cap with their own
+// codes; owner-HMAC minting (time skew, a wrong key, a volume that doesn't exist); admin minting (bucket, prefixes,
+// role, the session-token form); Range, ListObjectsV2 paging, DeleteObjects, the usage record.
+//   bun web/cloud/store/test/test-store-unit.mjs
+import { createHmac } from "node:crypto";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { handle } from "../handler.ts";
+import { DiskBackend } from "../backend-disk.ts";
+import { sha, signRequest } from "./store-sign.mjs";
+
+let failures = 0, passes = 0;
+const ok = (c, m, d) => { console.log((c ? "ok   " : "FAIL ") + m + (!c && d !== undefined ? "  " + JSON.stringify(d).slice(0, 400) : "")); if (c) passes++; else failures++; };
+const T = mkdtempSync(join(tmpdir(), "sbstore-u-"));
+const B = "http://store.test";
+let clock = Date.UTC(2026, 11, 18, 12, 0, 0);
+const mkEnv = (extra = {}) => ({
+  STORE_KEY: Buffer.alloc(32, 7).toString("base64url"), ADMIN_KEY: Buffer.alloc(32, 9).toString("base64url"),
+  backend: new DiskBackend(join(T, "data-" + Math.random().toString(36).slice(2))), now: () => clock, ...extra,
+});
+
+// ---- the independent signer (web/cloud/store/test/store-sign.mjs) ----
+function sign(cred, method, pathAndQuery, { tamperPath, at = clock, ...o } = {}) {
+  const [, init] = signRequest(cred, method, B + pathAndQuery, { at, ...o });
+  return new Request(B + (tamperPath ?? pathAndQuery), init);
+}
+const s3 = (env, cred, method, path, o) => handle(sign(cred, method, "/s3/sb/" + path, o), env);
+const s3b = (env, cred, method, bucket, path, o) => handle(sign(cred, method, `/s3/${bucket}/` + path, o), env);
+const code = async (r) => (await r.text()).match(/<Code>([^<]*)<\/Code>/)?.[1] ?? r.headers.get("x-sb-error");
+
+// ---- the owner side ----
+const ownerSig = (ownerKey, msg, asString = false) => createHmac("sha256", asString ? ownerKey : Buffer.from(ownerKey, "base64url")).update(msg).digest("base64url");
+async function newVolume(env) { return (await handle(new Request(B + "/v1/volumes", { method: "POST", body: "{}" }), env)).json(); }
+async function mintRaw(env, vol, mode, { t = Math.floor(clock / 1000), key = vol.ownerKey, asString = false, extra = {}, signedBody } = {}) {
+  const body = JSON.stringify({ volume: vol.volume, mode, ...extra });
+  return handle(new Request(B + "/v1/tokens", { method: "POST", headers: { "x-sb-time": String(t), authorization: "SBOwner " + ownerSig(key, `sb-mint\n${vol.volume}\n${mode}\n${t}\n${sha(signedBody ?? body)}`, asString) }, body }), env);
+}
+const mint = async (env, vol, mode, o) => (await mintRaw(env, vol, mode, o)).json();
+async function adminMint(env, body, t = Math.floor(clock / 1000)) {
+  const text = JSON.stringify(body);
+  const sig = createHmac("sha256", Buffer.from(env.ADMIN_KEY, "base64url")).update(`sb-admin\n${t}\n${text}`).digest("base64url");
+  return handle(new Request(B + "/v1/tokens", { method: "POST", headers: { "x-sb-time": String(t), authorization: "SBAdmin " + sig }, body: text }), env);
+}
+
+try {
+  const env = mkEnv();
+  // ---------- volumes and minting ----------
+  const vol = await newVolume(env);
+  ok(/^v_[a-z2-7]{22}$/.test(vol.volume) && Buffer.from(vol.ownerKey, "base64url").length === 32 && vol.endpoint === B + "/s3" && vol.bucket === "sb" && vol.region === "auto", "POST /v1/volumes: a v_<22 base32> volume, a 32-byte owner key, endpoint S/s3, bucket sb, region auto", vol);
+  const rw = await mint(env, vol, "rw", { extra: { host: "laptop.example.org" } });
+  ok(rw.accessKeyId.startsWith("SBT1") && rw.accessKeyId.length <= 128 && !rw.sessionToken && rw.prefix === `vols/${vol.volume}/` && rw.bucket === "sb" && rw.expires === Math.floor(clock / 1000) + 3600, "an rw token: SBT1, at most 128 characters, no session token, prefix vols/<volume>/, 1 h by default", rw);
+  const ro = await mint(env, vol, "ro"), pr = await mint(env, vol, "prune");
+  ok(!!ro.accessKeyId && !!pr.accessKeyId, "ro and prune tokens minted");
+  ok((await mintRaw(env, vol, "rw", { asString: true })).status === 200, "minting also accepts the owner key string's own bytes as the HMAC key");
+  let r = await mintRaw(env, vol, "rw", { t: Math.floor(clock / 1000) - 301 });
+  ok(r.status === 403 && (await r.json()).error === "AccessDenied", "minting with X-SB-Time 301 s off: refused");
+  ok((await mintRaw(env, vol, "rw", { t: Math.floor(clock / 1000) + 299 })).status === 200, "…299 s off: accepted");
+  const other = await newVolume(env);
+  ok((await mintRaw(env, vol, "rw", { key: other.ownerKey })).status === 403, "minting with another volume's owner key: refused");
+  ok((await mintRaw(env, { volume: "v_nosuchvolumexxxxxxxxxxx", ownerKey: vol.ownerKey }, "rw")).status === 403, "minting for a volume the key isn't for: refused");
+  ok((await mintRaw(env, vol, "admin")).status === 400, "an unknown mode: refused");
+  ok((await mint(env, vol, "rw", { extra: { ttlSec: 999999 } })).expires === Math.floor(clock / 1000) + 6 * 3600, "ttlSec is capped at 6 h");
+  ok((await mintRaw(env, vol, "rw", { extra: { bucket: "other", prefixes: ["x/"] } }).then((x) => x.json())).bucket === "sb", "an owner can't choose the bucket or prefixes (ignored)");
+
+  // ---------- SigV4 ----------
+  const V = `vols/${vol.volume}`;
+  r = await s3(env, rw, "GET", `${V}/nothing`);
+  ok(r.status === 404 && (await code(r)) === "NoSuchKey", "a signed GET of a missing key: 404 NoSuchKey");
+  r = await s3(env, rw, "PUT", `${V}/repo/config`, { body: "cfg" });
+  ok(r.status === 200 && r.headers.get("etag") === `"${sha("cfg")}"` && !!r.headers.get("date"), "a signed PUT: 200, ETag = the body's SHA-256, a Date header");
+  r = await s3(env, { ...rw, secretAccessKey: rw.secretAccessKey.replace(/^./, (c) => (c === "A" ? "B" : "A")) }, "GET", `${V}/repo/config`);
+  ok(r.status === 403 && (await code(r)) === "SignatureDoesNotMatch", "a wrong secret: SignatureDoesNotMatch");
+  r = await handle(sign(rw, "GET", `/s3/sb/${V}/repo/config`, { tamperPath: `/s3/sb/${V}/repo/keys` }), env);
+  ok(r.status === 403 && (await code(r)) === "SignatureDoesNotMatch", "a path changed after signing: SignatureDoesNotMatch");
+  r = await handle(sign(rw, "GET", `/s3/sb/${V}/repo/config`, { host: "elsewhere.test" }), env);
+  ok(r.status === 403 && (await code(r)) === "SignatureDoesNotMatch", "signed for another Host: SignatureDoesNotMatch");
+  const [cl, mac] = rw.accessKeyId.slice(4).split(".");
+  const claims = JSON.parse(Buffer.from(cl, "base64url"));
+  const forged = "SBT1" + Buffer.from(JSON.stringify({ ...claims, v: other.volume })).toString("base64url") + "." + mac;
+  r = await s3(env, { accessKeyId: forged, secretAccessKey: rw.secretAccessKey }, "GET", `vols/${other.volume}/HEAD`);
+  ok(r.status === 403 && (await code(r)) === "InvalidAccessKeyId", "claims edited to another volume (the MAC no longer holds): InvalidAccessKeyId");
+  const upgraded = "SBT1" + Buffer.from(JSON.stringify({ ...JSON.parse(Buffer.from(ro.accessKeyId.slice(4).split(".")[0], "base64url")), m: "prune" })).toString("base64url") + "." + ro.accessKeyId.split(".")[1];
+  r = await s3(env, { accessKeyId: upgraded, secretAccessKey: ro.secretAccessKey }, "DELETE", `${V}/repo/config`);
+  ok(r.status === 403 && (await code(r)) === "InvalidAccessKeyId", "a ro token edited to prune: InvalidAccessKeyId");
+  r = await s3(env, rw, "GET", `vols/${other.volume}/HEAD`);
+  ok(r.status === 403 && (await code(r)) === "AccessDenied", "a valid token on another volume's key: AccessDenied");
+  r = await s3(env, rw, "GET", `vols/${vol.volume}x/HEAD`);
+  ok(r.status === 403, "…or a volume whose name only starts with ours: AccessDenied");
+  r = await s3(env, rw, "GET", `_sb/volumes/${vol.volume}.json`);
+  ok(r.status === 403, "the store's own records (_sb/): AccessDenied");
+  r = await s3b(env, rw, "GET", "other", `${V}/repo/config`);
+  ok(r.status === 403 && (await code(r)) === "AccessDenied", "the right key in another bucket: AccessDenied");
+  r = await s3(env, rw, "GET", `${V}/repo/config`, { at: clock - 16 * 60 * 1000 });
+  ok(r.status === 403 && (await code(r)) === "RequestTimeTooSkewed", "signed 16 minutes ago: RequestTimeTooSkewed");
+  r = await s3(env, rw, "PUT", `${V}/repo/data/aa/x1`, { body: "abc", payload: sha("abd") });
+  ok(r.status === 400 && (await code(r)) === "XAmzContentSHA256Mismatch", "a body that doesn't match its signed SHA-256: refused, nothing stored");
+  ok((await s3(env, rw, "HEAD", `${V}/repo/data/aa/x1`)).status === 404, "…and nothing was stored");
+  ok((await s3(env, rw, "PUT", `${V}/repo/data/aa/x2`, { body: "abc", payload: "UNSIGNED-PAYLOAD" })).status === 200, "UNSIGNED-PAYLOAD: accepted (the body is stored as sent)");
+  r = await handle(new Request(B + "/s3/sb", { method: "HEAD" }), env);
+  ok(r.status === 200 && !!r.headers.get("date") && (await r.text()) === "", "an unsigned HEAD of the bucket: 200 with a Date header and no body (prune's server clock)");
+  r = await handle(new Request(B + `/s3/sb/${V}/repo/config`), env);
+  ok(r.status === 403 && (await code(r)) === "AccessDenied" && !!r.headers.get("date"), "any other unsigned request: AccessDenied (with a Date)");
+  ok((await handle(new Request(B + `/s3/sb/${V}/repo/config`, { method: "HEAD" }), env)).status === 403, "…an unsigned HEAD of an object too");
+  {
+    const saved = clock;
+    clock += 3601 * 1000;
+    r = await s3(env, rw, "GET", `${V}/repo/config`);
+    ok(r.status === 403 && (await code(r)) === "ExpiredToken", "an expired token (its own valid signature): ExpiredToken");
+    clock = saved;
+  }
+
+  // ---------- create-only, CAS, bases, deletes ----------
+  r = await s3(env, rw, "PUT", `${V}/repo/config`, { body: "cfg2" });
+  ok(r.status === 412 && (await code(r)) === "PreconditionFailed", "PUT over an existing repo key with no condition: 412 (create-only)");
+  r = await s3(env, rw, "PUT", `${V}/repo/config`, { body: "cfg2", headers: { "if-none-match": "*" } });
+  ok(r.status === 412, "…with If-None-Match: *: 412");
+  r = await s3(env, rw, "PUT", `${V}/repo/config`, { body: "cfg2", headers: { "if-match": `"${sha("cfg")}"` } });
+  ok(r.status === 403 && (await code(r)) === "AccessDenied", "…with the right If-Match: AccessDenied (repo keys are write-once)");
+  ok((await (await s3(env, rw, "GET", `${V}/repo/config`)).text()) === "cfg", "…and it still holds the first body");
+  r = await s3(env, rw, "PUT", `${V}/HEAD`, { body: "h1", headers: { "if-none-match": "*" } });
+  const e1 = r.headers.get("etag");
+  ok(r.status === 200 && !!e1, "HEAD created with If-None-Match: *");
+  ok((await s3(env, rw, "PUT", `${V}/HEAD`, { body: "h1b", headers: { "if-none-match": "*" } })).status === 412, "HEAD created again: 412");
+  ok((await s3(env, rw, "PUT", `${V}/HEAD`, { body: "h1c" })).status === 412, "HEAD written with no condition: 412 (never a blind overwrite)");
+  r = await s3(env, rw, "PUT", `${V}/HEAD`, { body: "h2", headers: { "if-match": e1 } });
+  const e2 = r.headers.get("etag");
+  ok(r.status === 200 && e2 !== e1, "HEAD moved by If-Match (compare-and-swap)");
+  r = await s3(env, rw, "PUT", `${V}/HEAD`, { body: "h3", headers: { "if-match": e1 } });
+  ok(r.status === 412 && (await code(r)) === "PreconditionFailed", "HEAD moved with a stale If-Match: 412");
+  ok((await s3(env, rw, "GET", `${V}/HEAD`, { headers: { "if-match": e1 } })).status === 412, "GET HEAD with a stale If-Match: 412");
+  r = await s3(env, rw, "GET", `${V}/HEAD`, { headers: { "if-match": e2 } });
+  ok(r.status === 200 && (await r.text()) === "h2", "GET HEAD with the current If-Match: its body");
+  r = await s3(env, rw, "HEAD", `${V}/HEAD`);
+  ok(r.status === 200 && r.headers.get("etag") === e2 && r.headers.get("content-length") === "2" && !!r.headers.get("last-modified"), "HEAD (stat): ETag, Content-Length, Last-Modified");
+  ok((await s3(env, rw, "PUT", `${V}/missing-cas`, { body: "x", headers: { "if-match": e2 } })).status === 403, "If-Match on a key that isn't a CAS key: AccessDenied");
+  for (const k of ["TRASH", "init.lock"]) {
+    const a = await s3(env, rw, "PUT", `${V}/${k}`, { body: "1", headers: { "if-none-match": "*" } });
+    const b = await s3(env, rw, "PUT", `${V}/${k}`, { body: "2", headers: { "if-match": a.headers.get("etag") } });
+    ok(a.status === 200 && b.status === 200, `${k}: created, then replaced by If-Match`);
+  }
+  for (const k of ["forgotten.json", "prune.lock"]) {
+    r = await s3(env, rw, "PUT", `${V}/${k}`, { body: "1", headers: { "if-none-match": "*" } });
+    ok(r.status === 403 && (await code(r)) === "AccessDenied", `${k}: an rw token can't write it (the hub's)`);
+  }
+  ok((await s3(env, rw, "PUT", `${V}/bases/abc.json`, { body: "1" })).status === 200 && (await s3(env, rw, "PUT", `${V}/bases/abc.json`, { body: "22" })).status === 200, "bases/<client>.json: overwritten unconditionally by rw");
+  ok((await s3(env, rw, "PUT", `${V}/bases/sub/abc.json`, { body: "1" })).status === 200 && (await s3(env, rw, "PUT", `${V}/bases/sub/abc.json`, { body: "2" })).status === 412, "…but only directly under bases/ (deeper: create-only)");
+  r = await s3(env, rw, "DELETE", `${V}/repo/data/aa/x2`);
+  ok(r.status === 403 && (await code(r)) === "AccessDenied", "DELETE with an rw token: AccessDenied");
+  ok((await s3(env, rw, "HEAD", `${V}/repo/data/aa/x2`)).status === 200, "…and the object is still there");
+  ok((await s3(env, ro, "PUT", `${V}/repo/data/bb/y`, { body: "x" })).status === 403, "PUT with a ro token: AccessDenied");
+  ok((await s3(env, ro, "PUT", `${V}/HEAD`, { body: "x", headers: { "if-match": e2 } })).status === 403, "…even a CAS of HEAD");
+  ok((await s3(env, ro, "GET", `${V}/HEAD`)).status === 200, "GET with a ro token: allowed");
+  ok((await s3(env, pr, "DELETE", `${V}/repo/data/aa/x2`)).status === 204 && (await s3(env, rw, "HEAD", `${V}/repo/data/aa/x2`)).status === 404, "DELETE of a pack with a prune token: done");
+  ok((await s3(env, pr, "DELETE", `${V}/HEAD`)).status === 403, "prune can't DELETE HEAD");
+  ok((await s3(env, pr, "DELETE", `vols/${other.volume}/repo/data/aa/x`)).status === 403, "prune can't DELETE outside its volume");
+  r = await s3(env, pr, "PUT", `${V}/prune.lock`, { body: "lease", headers: { "if-none-match": "*" } });
+  ok(r.status === 200 && (await s3(env, pr, "PUT", `${V}/prune.lock`, { body: "lease2", headers: { "if-match": r.headers.get("etag") } })).status === 200 && (await s3(env, pr, "DELETE", `${V}/prune.lock`)).status === 204, "prune.lock: created, renewed by If-Match, deleted, by a prune token");
+  ok((await s3(env, pr, "PUT", `${V}/forgotten.json`, { body: "[]", headers: { "if-none-match": "*" } })).status === 200, "forgotten.json: written by a prune token");
+  for (const p of ["index/i1", "snapshots/s1", "data/cc/p1", "data/cc/p2"]) await s3(env, rw, "PUT", `${V}/repo/${p}`, { body: p });
+  const del = `<Delete><Object><Key>${V}/repo/data/cc/p1</Key></Object><Object><Key>${V}/repo/keys/k</Key></Object><Object><Key>vols/${other.volume}/repo/data/cc/p1</Key></Object></Delete>`;
+  r = await handle(sign(pr, "POST", "/s3/sb?delete", { body: del }), env);
+  const dx = await r.text();
+  ok(r.status === 200 && dx.includes(`<Deleted><Key>${V}/repo/data/cc/p1</Key>`) && (dx.match(/<Code>AccessDenied<\/Code>/g) ?? []).length === 2, "DeleteObjects (prune): a pack deleted; a key file and another volume's pack refused", dx);
+  r = await handle(sign(rw, "POST", "/s3/sb?delete", { body: `<Delete><Object><Key>${V}/repo/data/cc/p2</Key></Object></Delete>` }), env);
+  ok((await r.text()).includes("AccessDenied") && (await s3(env, rw, "HEAD", `${V}/repo/data/cc/p2`)).status === 200, "DeleteObjects with an rw token: every key refused");
+  ok((await s3(env, rw, "PUT", `${V}/repo/data/cc/p3?uploads`, { body: "" })).status === 501, "multipart uploads: NotImplemented");
+  ok((await s3(env, rw, "PUT", `${V}/repo/data/cc/p4`, { body: "", headers: { "x-amz-copy-source": `sb/${V}/HEAD` } })).status === 501, "server-side copy: NotImplemented");
+  ok((await s3(env, rw, "PUT", `${V}/a/../HEAD`, { body: "x" })).status !== 200, "a key with .. : refused");
+
+  // ---------- reads: Range, list ----------
+  await s3(env, rw, "PUT", `${V}/repo/data/dd/r`, { body: "0123456789" });
+  r = await s3(env, rw, "GET", `${V}/repo/data/dd/r`, { headers: { range: "bytes=2-5" } });
+  ok(r.status === 206 && (await r.text()) === "2345" && r.headers.get("content-range") === "bytes 2-5/10" && r.headers.get("content-length") === "4", "Range bytes=2-5: 206, the bytes, Content-Range and Content-Length");
+  r = await s3(env, rw, "GET", `${V}/repo/data/dd/r`, { headers: { range: "bytes=-3" } });
+  ok(r.status === 206 && (await r.text()) === "789", "Range bytes=-3 (suffix)");
+  r = await s3(env, rw, "GET", `${V}/repo/data/dd/r`, { headers: { range: "bytes=7-" } });
+  ok(r.status === 206 && (await r.text()) === "789", "Range bytes=7- (open-ended)");
+  ok((await s3(env, rw, "GET", `${V}/repo/data/dd/r`, { headers: { range: "bytes=20-" } })).status === 416, "a range past the end: 416");
+  for (let i = 0; i < 5; i++) await s3(env, rw, "PUT", `${V}/repo/snapshots/z${i}`, { body: String(i) });
+  const listQ = (qs) => s3(env, rw, "GET", `?${qs}`).then((x) => x.text());
+  let x = await listQ(`list-type=2&prefix=${encodeURIComponent(V + "/repo/snapshots/")}&max-keys=2`);
+  const keys = [...x.matchAll(/<Key>([^<]*)<\/Key>/g)].map((m) => m[1]);
+  const tok = x.match(/<NextContinuationToken>([^<]*)</)?.[1];
+  ok(keys.length === 2 && x.includes("<IsTruncated>true</IsTruncated>") && !!tok && x.includes("<LastModified>") && x.includes("<ETag>"), "ListObjectsV2: a page of 2, truncated, a continuation token, LastModified and ETag", x);
+  const all = [...keys];
+  for (let t = tok; t;) {
+    x = await listQ(`list-type=2&prefix=${encodeURIComponent(V + "/repo/snapshots/")}&max-keys=2&continuation-token=${encodeURIComponent(t)}`);
+    all.push(...[...x.matchAll(/<Key>([^<]*)<\/Key>/g)].map((m) => m[1]));
+    t = x.match(/<NextContinuationToken>([^<]*)</)?.[1];
+  }
+  ok(all.length === 6 && new Set(all).size === 6 && all.join() === [...all].sort().join(), "…every key once, in order, across pages (s1, z0..z4)", all);
+  x = await listQ(`list-type=2&prefix=${encodeURIComponent(V + "/repo/")}&delimiter=%2F`);
+  const cps = [...x.matchAll(/<Prefix>([^<]*)<\/Prefix>/g)].map((m) => m[1]).slice(1);
+  ok(cps.join() === ["data/", "index/", "snapshots/"].map((p) => `${V}/repo/${p}`).join() && x.includes(`<Key>${V}/repo/config</Key>`), "a delimiter: common prefixes (data/, index/, snapshots/) and the keys at that level", x);
+  r = await s3(env, rw, "GET", `?list-type=2&prefix=${encodeURIComponent(`vols/${other.volume}/`)}`);
+  ok(r.status === 403, "listing another volume: AccessDenied");
+  ok((await s3(env, rw, "GET", `?list-type=2&prefix=vols%2F`)).status === 403, "listing all volumes: AccessDenied");
+
+  // ---------- usage ----------
+  const usageReq = (v, ownerKey, day) => {
+    const t = Math.floor(clock / 1000);
+    return handle(new Request(B + `/v1/usage?volume=${v}${day ? "&day=" + day : ""}`, { headers: { "x-sb-time": String(t), authorization: "SBOwner " + ownerSig(ownerKey, `sb-usage\n${v}\n${t}`) } }), env);
+  };
+  r = await usageReq(vol.volume, vol.ownerKey);
+  const u = await r.json();
+  ok(r.status === 200 && u.day === "2026-12-18" && u.A > 20 && u.B > 5 && u.bytesAdded > 0 && u.bytesRemoved > 0 && u.stored.objects > 10 && u.stored.bytes > 0, "GET /v1/usage: the day's class A and B counts, bytes added and removed, what the volume stores", u);
+  ok((await usageReq(vol.volume, other.ownerKey)).status === 403, "usage with another volume's owner key: refused");
+
+  // ---------- quotas, rate limits, the body cap ----------
+  {
+    const e = mkEnv({ QUOTA_BYTES: 100, QUOTA_OBJECTS: 3 });
+    const v = await newVolume(e), t = await mint(e, v, "rw"), P = `vols/${v.volume}`;
+    ok((await s3(e, t, "PUT", `${P}/repo/data/aa/1`, { body: "x".repeat(60) })).status === 200, "quota: 60 of 100 bytes stored");
+    r = await s3(e, t, "PUT", `${P}/repo/data/aa/2`, { body: "x".repeat(50) });
+    ok(r.status === 403 && (await code(r)) === "QuotaExceeded", "quota: 50 more bytes refused with QuotaExceeded (not AccessDenied)");
+    await s3(e, t, "PUT", `${P}/repo/data/aa/3`, { body: "y" });
+    await s3(e, t, "PUT", `${P}/repo/data/aa/4`, { body: "z" });
+    r = await s3(e, t, "PUT", `${P}/repo/data/aa/5`, { body: "w" });
+    ok(r.status === 403 && (await code(r)) === "QuotaExceeded", "quota: a 4th object refused (3 objects)");
+    const p2 = await mint(e, v, "prune");
+    await s3(e, p2, "DELETE", `${P}/repo/data/aa/1`);
+    ok((await s3(e, t, "PUT", `${P}/repo/data/aa/5`, { body: "w" })).status === 200, "quota: room again after prune deleted one");
+  }
+  {
+    const e = mkEnv({ RATE_RPS: 1, RATE_BURST: 3 });
+    const v = await newVolume(e), t = await mint(e, v, "rw"), P = `vols/${v.volume}`;
+    const st = [];
+    for (let i = 0; i < 5; i++) st.push((await s3(e, t, "GET", `${P}/HEAD`)).status);
+    r = await s3(e, t, "GET", `${P}/HEAD`);
+    ok(st.slice(0, 3).every((s) => s === 404) && r.status === 503 && (await code(r)) === "SlowDown" && r.headers.get("retry-after") === "1", "rate limit: a burst of 3, then 503 SlowDown with Retry-After", st);
+    clock += 2000;
+    ok((await s3(e, t, "GET", `${P}/HEAD`)).status === 404, "rate limit: requests again after a pause");
+  }
+  {
+    const e = mkEnv({ MAX_BODY_BYTES: 10 });
+    const v = await newVolume(e), t = await mint(e, v, "rw");
+    r = await s3(e, t, "PUT", `vols/${v.volume}/repo/data/aa/big`, { body: "x".repeat(11) });
+    ok(r.status === 400 && (await code(r)) === "EntityTooLarge", "a body over the cap: EntityTooLarge");
+  }
+  {
+    const e = mkEnv({ CREATE_PER_MIN: 2 });
+    const st = [];
+    for (let i = 0; i < 3; i++) st.push((await handle(new Request(B + "/v1/volumes", { method: "POST", body: "{}" }), e, { clientIp: "10.0.0.1" })).status);
+    const other = (await handle(new Request(B + "/v1/volumes", { method: "POST", body: "{}" }), e, { clientIp: "10.0.0.2" })).status;
+    ok(st.join() === "200,200,429" && other === 200, "volume creation: rate-limited per IP", st);
+  }
+
+  // ---------- behind a front proxy at <public>/sb-store ----------
+  {
+    const e = mkEnv({ PUBLIC_URL: "http://localhost:41959/sb-store" });
+    const v = await (await handle(new Request("http://127.0.0.1:41981/v1/volumes", { method: "POST", body: "{}" }), e)).json();
+    ok(v.endpoint === "http://localhost:41959/sb-store/s3", "with PUBLIC_URL: the endpoint handed out is the public one", v);
+    const t = await (await handle(new Request("http://127.0.0.1:41981/sb-store/v1/tokens", (() => { const ts = Math.floor(clock / 1000); return { method: "POST", headers: { "x-sb-time": String(ts), authorization: "SBOwner " + ownerSig(v.ownerKey, `sb-mint\n${v.volume}\nrw\n${ts}\n${sha(JSON.stringify({ volume: v.volume, mode: "rw" }))}`) }, body: JSON.stringify({ volume: v.volume, mode: "rw" }) }; })()), e)).json();
+    const pub = `http://localhost:41959/sb-store/s3/sb/vols/${v.volume}/HEAD`;
+    for (const [label, sendUrl] of [["the prefix kept, Host rewritten", `http://127.0.0.1:41981/sb-store/s3/sb/vols/${v.volume}/HEAD`], ["the prefix stripped, Host rewritten", `http://127.0.0.1:41981/s3/sb/vols/${v.volume}/HEAD`]]) {
+      const [, init] = signRequest(t, "PUT", pub, { at: clock, body: "h", headers: { "if-none-match": "*" } });
+      r = await handle(new Request(sendUrl, init), e);
+      ok(r.status === 200 || r.status === 412, `signed for the public URL, arriving through a proxy (${label}): verified`, r.status);
+    }
+    const [, init] = signRequest(t, "GET", pub.replace("/HEAD", "/TRASH"), { at: clock });
+    r = await handle(new Request(`http://127.0.0.1:41981/s3/sb/vols/${v.volume}/HEAD`, init), e);
+    ok(r.status === 403 && (await code(r)) === "SignatureDoesNotMatch", "…but not when the proxy changed the object key");
+  }
+
+  // ---------- admin minting: bucket, prefixes, role (CoCalc) ----------
+  {
+    const id = "6f1c2a9e-1111-4c4c-9d9d-0123456789ab";
+    r = await adminMint(env, { volume: id, mode: "rw", role: "home", bucket: "cc-vmhome-wnam", prefixes: [`vols/${id}/`, `lock/vols/${id}/`], ttlSec: 7200 });
+    const t = await r.json();
+    ok(r.status === 200 && t.accessKeyId.startsWith("SBT2") && t.accessKeyId.length <= 128 && !!t.sessionToken && t.bucket === "cc-vmhome-wnam" && t.prefixes.length === 2 && t.role === "home", "admin mint: SBT2 (claims in the session token), its bucket, two prefixes, a role", t);
+    ok((await s3b(env, t, "PUT", "cc-vmhome-wnam", `vols/${id}/x`, { body: "1" })).status === 200, "…writes under its volume prefix in its own bucket");
+    ok((await s3b(env, t, "PUT", "cc-vmhome-wnam", `lock/vols/${id}/y`, { body: "1" })).status === 403, "…but the legacy prefix (lock/vols/) is read-only (lite2, Dec 18)");
+    // (cleanup: a deleted volume's every key, both prefixes; the hub's only; no writes; lite2, Dec 18)
+    const cl = await (await adminMint(env, { volume: id, mode: "cleanup", bucket: "cc-vmhome-wnam", prefixes: [`vols/${id}/`, `lock/vols/${id}/`] })).json();
+    ok(!!cl.accessKeyId && (await s3b(env, cl, "DELETE", "cc-vmhome-wnam", `vols/${id}/x`)).status === 204, "cleanup (hub-minted): deletes a key that isn't repo data");
+    ok((await s3b(env, cl, "PUT", "cc-vmhome-wnam", `vols/${id}/z`, { body: "1" })).status === 403, "…and writes nothing");
+    { const ov = await newVolume(env); ok((await mintRaw(env, ov, "cleanup")).status === 403, "an owner can't mint a cleanup token"); }
+    ok((await s3b(env, t, "GET", "sb", `vols/${id}/x`)).status === 403, "…but not in the sb bucket");
+    const noTok = { accessKeyId: t.accessKeyId, secretAccessKey: t.secretAccessKey };
+    r = await s3b(env, noTok, "GET", "cc-vmhome-wnam", `lock/vols/${id}/x`);
+    ok(r.status === 403 && (await code(r)) === "InvalidToken", "…and without its session token: InvalidToken");
+    const fake = { ...t, sessionToken: Buffer.from(JSON.stringify({ ...JSON.parse(Buffer.from(t.sessionToken, "base64url")), m: "prune" })).toString("base64url") };
+    ok((await s3b(env, fake, "DELETE", "cc-vmhome-wnam", `vols/${id}/repo/data/aa/x`)).status === 403, "…a session token edited to prune: refused");
+    const t2 = await adminMint(env, { volume: id, mode: "rw" }, Math.floor(clock / 1000) - 400);
+    ok(t2.status === 403, "admin mint with a skewed time: refused");
+    const bad = await handle(new Request(B + "/v1/tokens", { method: "POST", headers: { "x-sb-time": String(Math.floor(clock / 1000)), authorization: "SBAdmin " + "A".repeat(43) }, body: JSON.stringify({ volume: id, mode: "rw" }) }), env);
+    ok(bad.status === 403, "admin mint with a wrong signature: refused");
+    const t3 = await (await adminMint(env, { volume: id, mode: "ro", role: "ckpt", bucket: "cc-vmhome-wnam", prefixes: [`vols/${id}/`] })).json();
+    await s3b(env, t3, "GET", "cc-vmhome-wnam", `vols/${id}/HEAD`);
+    const ts = Math.floor(clock / 1000);
+    const asig = createHmac("sha256", Buffer.from(env.ADMIN_KEY, "base64url")).update(`sb-admin-usage\n${id}\n${ts}`).digest("base64url");
+    const au = await (await handle(new Request(B + `/v1/usage?volume=${id}&bucket=cc-vmhome-wnam&day=2026-12-18`, { headers: { "x-sb-time": String(ts), authorization: "SBAdmin " + asig } }), env)).json();
+    ok(au.roles?.home?.A >= 1 && au.roles?.ckpt?.B >= 1, "usage by role (home, ckpt), read by the admin", au);
+  }
+  // ---------- the pre-review's findings, each as a row ----------
+  {
+    const { Usage } = await import("../usage.ts");
+    const { ipKey } = await import("../handler.ts");
+    const env = mkEnv();
+    const vol = await newVolume(env);
+    const rw = await mint(env, vol, "rw"), pr = await mint(env, vol, "prune");
+    const P = `vols/${vol.volume}/`;
+    const total = async () => JSON.parse(await new Response((await env.backend.get("sb", `_sb/usage/sb/${vol.volume}/total.json`)).body).text());
+    const usageNow = async () => {
+      const ts = Math.floor(clock / 1000);
+      return (await handle(new Request(B + `/v1/usage?volume=${vol.volume}`, { headers: { "x-sb-time": String(ts), authorization: "SBOwner " + ownerSig(vol.ownerKey, `sb-usage\n${vol.volume}\n${ts}`) } }), env)).json();
+    };
+    // (1) a flush with nothing to do doesn't stop later flushes
+    await s3(env, rw, "PUT", P + "repo/data/aa/u1", { body: "x".repeat(100), headers: { "if-none-match": "*" } });
+    await usageNow(); await usageNow();
+    await s3(env, rw, "PUT", P + "repo/data/aa/u2", { body: "y".repeat(200), headers: { "if-none-match": "*" } });
+    await usageNow();
+    ok((await total()).bytes === 300, "usage: a flush with nothing pending doesn't stop later ones (the total has both writes)", await total());
+
+    // (2) a failed day-record merge doesn't count the total twice
+    {
+      const disk = env.backend;
+      let failDay = true;
+      const flaky = Object.create(disk);
+      flaky.put = (b, k, body, o) => (failDay && /\/\d{4}-\d{2}-\d{2}\.json$/.test(k) ? (failDay = false, Promise.reject(new Error("transient"))) : disk.put(b, k, body, o));
+      const U = new Usage(flaky, "sb", () => clock);
+      U.count("sb", "vZ", undefined, "A", { added: 1000, objects: 1 });
+      await U.flush(); await U.flush();
+      const t = JSON.parse(await new Response((await disk.get("sb", "_sb/usage/sb/vZ/total.json")).body).text());
+      ok(t.bytes === 1000 && t.objects === 1, "usage: a day record that fails once leaves the total counted once", t);
+    }
+
+    // (3) totals never go below zero
+    {
+      const U = new Usage(env.backend, "sb", () => clock);
+      U.count("sb", "vN", undefined, "A", { removed: 9000, objects: -9 });
+      await U.flush();
+      const t = await U.stored("sb", "vN");
+      ok(t.bytes === 0 && t.objects === 0, "usage: a total that drifted below zero is kept at zero", t);
+    }
+
+    // (4) a long Content-Type doesn't break the object or its listing
+    let r = await s3(env, rw, "PUT", P + "junk", { body: "j", headers: { "if-none-match": "*", "content-type": '"'.repeat(150) } });
+    ok(r.status === 200, "a PUT with a 150-quote Content-Type is stored", r.status);
+    ok((await s3(env, rw, "GET", P + "junk")).status === 200, "…and reads back", null);
+    r = await handle(sign(rw, "GET", `/s3/sb/?list-type=2&prefix=${encodeURIComponent(P)}`), env);
+    ok(r.status === 200, "…and the volume still lists", r.status);
+
+    // (5) the object quota counts bases/ records too
+    {
+      const e2 = mkEnv({ QUOTA_OBJECTS: 2 });
+      const v2 = await newVolume(e2), t2 = await mint(e2, v2, "rw");
+      const st = [];
+      for (let i = 0; i < 4; i++) st.push((await s3(e2, t2, "PUT", `vols/${v2.volume}/bases/${i}.json`, { body: "" })).status);
+      ok(st[0] === 200 && st[1] === 200 && st[2] === 403 && st[3] === 403, "the object quota applies to new bases/ records", st);
+    }
+
+    // (6) a reversed range is ignored (the whole object), as S3 does
+    r = await s3(env, rw, "GET", P + "repo/data/aa/u1", { headers: { range: "bytes=5-2" } });
+    ok(r.status === 200 && (await r.text()).length === 100, "Range: bytes=5-2: 200, the whole object", r.status);
+    // (6c) a character reference outside Unicode in DeleteObjects: 400, not 500
+    {
+      const xml = `<Delete><Object><Key>&#x110000;</Key></Object></Delete>`;
+      r = await handle(sign(pr, "POST", "/s3/sb/?delete", { body: xml }), env);
+      ok(r.status === 400 && (await code(r)) === "MalformedXML", "DeleteObjects with &#x110000;: 400 MalformedXML", r.status);
+    }
+
+    // (7) object subresources are refused
+    r = await s3(env, rw, "PUT", P + "bases/c.json?tagging", { body: "<Tagging/>" });
+    ok(r.status === 501, "PUT …?tagging: 501, the object untouched", r.status);
+    r = await s3(env, rw, "GET", P + "repo/data/aa/u1?versionId=x");
+    ok(r.status === 501, "GET …?versionId: 501", r.status);
+    r = await s3(env, rw, "GET", P + "repo/data/aa/u1?x-id=GetObject");
+    ok(r.status === 200, "…while ?x-id (sent by AWS SDKs) is fine", r.status);
+
+    // (8) rate-limit keys: IPv6 by /64; behind a trusted proxy, its X-Forwarded-For
+    ok(ipKey("2001:db8:1:2:aaaa::1") === ipKey("2001:db8:1:2:bbbb:cccc:dddd:eeee") && ipKey("2001:db8:1:3::1") !== ipKey("2001:db8:1:2::1"), "IPv6 addresses share a key within a /64, not across", [ipKey("2001:db8:1:2:aaaa::1"), ipKey("2001:db8:1:3::1")]);
+    ok(ipKey("198.51.100.7") === "198.51.100.7", "IPv4 as it is");
+    {
+      const e3 = mkEnv({ TRUST_FORWARDED: "1", CREATE_PER_MIN: 1 });
+      const mk = (xff) => handle(new Request(B + "/v1/volumes", { method: "POST", body: "{}", headers: { "x-forwarded-for": xff } }), e3, { clientIp: "10.0.0.1" });
+      const a = (await mk("203.0.113.1")).status, b = (await mk("203.0.113.2")).status, c = (await mk("203.0.113.1")).status;
+      ok(a === 200 && b === 200 && c === 429, "behind a trusted proxy, each client has its own volume-creation limit", [a, b, c]);
+    }
+
+    // (9) a mint body declared too large is refused before it's read
+    r = await handle(new Request(B + "/v1/tokens", { method: "POST", headers: { "content-length": "100000" }, body: "x".repeat(100000) }), env);
+    ok(r.status === 400, "POST /v1/tokens with a 100 KB body: 400 before any signature check", r.status);
+
+    // (10) one failing key in DeleteObjects is that key's error; the others are deleted
+    {
+      const e4 = mkEnv();
+      const v4 = await newVolume(e4), w4 = await mint(e4, v4, "rw"), p4 = await mint(e4, v4, "prune");
+      for (const n of ["a", "b"]) await s3(e4, w4, "PUT", `vols/${v4.volume}/repo/data/aa/${n}`, { body: n, headers: { "if-none-match": "*" } });
+      const disk = e4.backend, del = disk.delete.bind(disk);
+      disk.delete = (b, k) => (k.endsWith("/a") ? Promise.reject(new Error("transient")) : del(b, k));
+      const xml = `<Delete><Object><Key>vols/${v4.volume}/repo/data/aa/a</Key></Object><Object><Key>vols/${v4.volume}/repo/data/aa/b</Key></Object></Delete>`;
+      r = await handle(sign(p4, "POST", "/s3/sb/?delete", { body: xml }), e4);
+      const t = await r.text();
+      ok(r.status === 200 && /<Error><Key>[^<]*\/a<\/Key><Code>InternalError/.test(t) && /<Deleted><Key>[^<]*\/b<\/Key>/.test(t), "DeleteObjects: a failing key is its own <Error>, the rest deleted", t.slice(0, 300));
+    }
+
+    // (11) the owner's mint signature binds the body
+    r = await mintRaw(env, vol, "rw", { extra: { ttlSec: 21600 }, signedBody: JSON.stringify({ volume: vol.volume, mode: "rw" }) });
+    ok(r.status === 403, "a mint signature made for one body doesn't mint another (a longer ttl)", r.status);
+
+    // (12) conditional headers must be signed when sent
+    {
+      const h = await s3(env, rw, "PUT", P + "HEAD", { body: "h1", headers: { "if-none-match": "*" } });
+      const [u, init] = signRequest(rw, "PUT", B + "/s3/sb/" + P + "HEAD", { body: "h0", at: clock });
+      init.headers["if-match"] = h.headers.get("etag");
+      r = await handle(new Request(u, init), env);
+      ok(r.status === 403, "an If-Match that isn't signed: refused", r.status);
+    }
+
+    // (13) a key segment too long for a file name: 400; keys outside the BMP page in S3's order
+    r = await s3(env, rw, "PUT", P + "repo/data/aa/" + "z".repeat(300), { body: "1", headers: { "if-none-match": "*" } });
+    ok(r.status === 400 && (await code(r)) === "KeyTooLongError", "a 300-byte key segment: 400 KeyTooLongError", r.status);
+    {
+      const names = ["\u{1F600}", "｡", "a"];
+      for (const n of names) await s3(env, rw, "PUT", P + "p/" + n, { body: "1", headers: { "if-none-match": "*" } });
+      const seen = [];
+      let tok = "";
+      for (let i = 0; i < 5; i++) {
+        const t = await (await handle(sign(rw, "GET", `/s3/sb/?list-type=2&max-keys=1&prefix=${encodeURIComponent(P + "p/")}${tok ? "&continuation-token=" + encodeURIComponent(tok) : ""}`), env)).text();
+        seen.push(...[...t.matchAll(/<Key>([^<]*)<\/Key>/g)].map((m) => m[1]));
+        tok = t.match(/<NextContinuationToken>([^<]*)</)?.[1] ?? "";
+        if (!tok) break;
+      }
+      ok(seen.length === 3 && new Set(seen).size === 3, "keys outside the BMP: each listed once across pages", seen);
+    }
+  }
+} finally {
+  rmSync(T, { recursive: true, force: true });
+}
+console.log(failures ? `${failures} FAILED, ${passes} passed` : `all ${passes} passed`);
+process.exit(failures ? 1 : 0);

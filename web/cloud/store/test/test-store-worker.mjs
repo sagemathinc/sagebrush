@@ -1,0 +1,126 @@
+// ci: web-sync.13 order=60 runner=bun
+// sb-store's Worker entry (web/cloud/store/worker.ts, bundled) in workerd through Miniflare, with R2 simulated: the same
+// requests the handler's unit suite makes on the disk backend, here through the R2 backend:
+//   a volume is made; tokens minted with the owner key (rw, ro, prune); a create-only PUT, and the second one refused
+//   (412); HEAD moved by compare-and-swap, a stale If-Match refused; a Range GET; ListObjectsV2; rw and ro can't
+//   delete; prune deletes a pack but not HEAD; a wrong secret and an unsigned request are refused.
+//   bun web/cloud/store/test/test-store-worker.mjs      (Miniflare from web/cloud/site: `cd web/cloud/site && npm ci`;
+//                                                        or SB_MINIFLARE_DIR=<a miniflare package directory>)
+import { createRequire } from "node:module";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { randomBytes } from "node:crypto";
+import { ownerSig, sha, signRequest } from "./store-sign.mjs";
+import { dispatch } from "../../../miniflare-dispatch.mjs";
+
+const HERE = new URL(".", import.meta.url).pathname;
+let failures = 0, passes = 0;
+const ok = (c, m, d) => {
+  console.log((c ? "ok   " : "FAIL ") + m + (!c && d !== undefined ? "  " + (typeof d === "string" ? d : JSON.stringify(d)).slice(0, 400) : ""));
+  if (c) passes++;
+  else failures++;
+};
+
+const T = mkdtempSync(join(tmpdir(), "sbstore-w-"));
+const built = await Bun.build({ entrypoints: [join(HERE, "../worker.ts")], target: "browser", format: "esm" });
+if (!built.success) {
+  console.log("FAIL the Worker entry doesn't bundle", built.logs);
+  process.exit(1);
+}
+const script = await built.outputs[0].text();
+
+const req = process.env.SB_MINIFLARE_DIR
+  ? createRequire(join(process.env.SB_MINIFLARE_DIR, "package.json"))
+  : createRequire(join(HERE, "../../site/package.json"));
+const { Miniflare, convertV4MiniflareOptions } = req("miniflare");
+const mf = new Miniflare(convertV4MiniflareOptions({
+  host: "127.0.0.1", port: 0,
+  r2Persist: join(T, "r2"),
+  workers: [{
+    name: "store", modules: true, script, compatibilityDate: "2026-10-01",
+    r2Buckets: ["BUCKET"],
+    bindings: { STORE_KEY: randomBytes(32).toString("base64url") },
+  }],
+}));
+const B = (await mf.ready).origin;
+const call = async (url, init) => {
+  const r = await dispatch(mf, url, init);
+  return { status: r.status, headers: r.headers, text: await r.text() };
+};
+const codeOf = (r) => r.text.match(/<Code>([^<]*)<\/Code>/)?.[1] ?? r.headers.get("x-sb-error");
+
+try {
+  // ---- a volume, and its owner's tokens ----
+  const v = await call(B + "/v1/volumes", { method: "POST", body: "{}" });
+  ok(v.status === 200, "a volume is made", v.text);
+  const vol = JSON.parse(v.text);
+  ok(/^v_[a-z2-7]{22}$/.test(vol.volume) && vol.bucket === "sb" && vol.endpoint === B + "/s3", "…with its id, bucket and endpoint", vol);
+  const mint = async (mode) => {
+    const t = String(Math.floor(Date.now() / 1000));
+    const body = JSON.stringify({ volume: vol.volume, mode });
+    const r = await call(B + "/v1/tokens", {
+      method: "POST", body,
+      headers: { "x-sb-time": t, authorization: "SBOwner " + ownerSig(vol.ownerKey, `sb-mint\n${vol.volume}\n${mode}\n${t}\n${sha(body)}`) },
+    });
+    ok(r.status === 200, `a ${mode} token is minted with the owner key`, r.text);
+    return JSON.parse(r.text);
+  };
+  const rw = await mint("rw"), ro = await mint("ro"), prune = await mint("prune");
+  const P = `${B}/s3/sb/vols/${vol.volume}/`;
+  const s3 = (cred, method, rel, o = {}) => call(...signRequest(cred, method, P + rel, o));
+
+  // ---- writes ----
+  const pack = randomBytes(5000).toString("hex");
+  let r = await s3(rw, "PUT", "repo/data/ab/pack1", { body: pack, headers: { "if-none-match": "*" } });
+  ok(r.status === 200 && /^"[^"]+"$/.test(r.headers.get("etag") ?? ""), "a create-only PUT of a pack (R2)", r.text);
+  r = await s3(rw, "PUT", "repo/data/ab/pack1", { body: pack, headers: { "if-none-match": "*" } });
+  ok(r.status === 412, "the same key again: 412, never replaced", r.status);
+  r = await s3(rw, "PUT", "HEAD", { body: "h1", headers: { "if-none-match": "*" } });
+  const e1 = r.headers.get("etag");
+  ok(r.status === 200, "HEAD created");
+  r = await s3(rw, "PUT", "HEAD", { body: "h2", headers: { "if-match": e1 } });
+  ok(r.status === 200, "HEAD moved by compare-and-swap");
+  r = await s3(rw, "PUT", "HEAD", { body: "h3", headers: { "if-match": e1 } });
+  ok(r.status === 412, "a stale If-Match: 412", r.status);
+  r = await s3(ro, "GET", "HEAD");
+  ok(r.status === 200 && r.text === "h2", "ro reads HEAD as the winner wrote it", r.text);
+
+  // ---- R2's own checksum: a body that isn't the signed SHA-256 is the request's error (400), not the store's ----
+  r = await s3(rw, "PUT", "repo/data/ab/badsum", { body: "the real body", payload: sha("another body"), headers: { "if-none-match": "*" } });
+  ok(r.status === 400 && codeOf(r) === "XAmzContentSHA256Mismatch", "a body that doesn't match its signed SHA-256: 400 XAmzContentSHA256Mismatch", [r.status, r.text.slice(0, 200)]);
+  r = await s3(ro, "HEAD", "repo/data/ab/badsum");
+  ok(r.status === 404, "…and nothing is stored", r.status);
+
+  // ---- reads ----
+  r = await s3(ro, "GET", "repo/data/ab/pack1", { headers: { range: "bytes=10-19" } });
+  ok(r.status === 206 && r.text === pack.slice(10, 20) && r.headers.get("content-range") === `bytes 10-19/${pack.length}`, "a Range GET", r.headers.get("content-range"));
+  r = await call(...signRequest(ro, "GET", `${B}/s3/sb/?list-type=2&prefix=${encodeURIComponent(`vols/${vol.volume}/repo/`)}`));
+  ok(r.status === 200 && r.text.includes(`<Key>vols/${vol.volume}/repo/data/ab/pack1</Key>`), "ListObjectsV2 within the volume", r.text.slice(0, 300));
+  r = await call(...signRequest(ro, "GET", `${B}/s3/sb/?list-type=2&prefix=vols/`));
+  ok(r.status === 403, "…and not outside it", r.status);
+
+  // ---- deletes ----
+  r = await s3(rw, "DELETE", "repo/data/ab/pack1");
+  ok(r.status === 403 && codeOf(r) === "AccessDenied", "rw can't delete", r.text);
+  r = await s3(ro, "DELETE", "repo/data/ab/pack1");
+  ok(r.status === 403, "ro can't delete");
+  r = await s3(prune, "DELETE", "HEAD");
+  ok(r.status === 403, "prune can't delete HEAD");
+  r = await s3(prune, "DELETE", "repo/data/ab/pack1");
+  ok(r.status === 204, "prune deletes a pack", r.status);
+  r = await s3(ro, "HEAD", "repo/data/ab/pack1");
+  ok(r.status === 404, "…and it's gone");
+
+  // ---- tokens ----
+  r = await call(...signRequest({ ...rw, secretAccessKey: rw.secretAccessKey.slice(0, -2) + "AA" }, "GET", P + "HEAD"));
+  ok(r.status === 403 && codeOf(r) === "SignatureDoesNotMatch", "a wrong secret: SignatureDoesNotMatch", r.text);
+  r = await call(P + "HEAD", { method: "GET" });
+  ok(r.status === 403, "an unsigned GET: refused");
+  ok(sha("") === "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", "(the test's own signer hashes as SigV4 needs)");
+} finally {
+  await mf.dispose();
+  rmSync(T, { recursive: true, force: true });
+}
+console.log(failures ? `${failures} FAILED, ${passes} passed` : `all ${passes} passed`);
+process.exit(failures ? 1 : 0);
