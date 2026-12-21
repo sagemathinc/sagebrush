@@ -6,7 +6,7 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
-import { absOf, FsError, natCmp, Place } from "../src/files/place.ts";
+import { absOf, FsError, moveAcross, natCmp, Place } from "../src/files/place.ts";
 import { FolderWatches, WatchHub, WATCH_MAX } from "../src/files/watch.ts";
 import { check, tempHome, until } from "./kit.mjs";
 
@@ -94,6 +94,16 @@ const c = P.copy(join(home, "proj", "sub"), join(home, "proj", "sub2"));
 ok(c.dirs >= 1 && existsSync(join(home, "proj", "sub2")), "a folder copied, with its count", c);
 P.rename(join(home, "proj", "b.txt"), join(home, "proj", "c.txt"));
 ok(!existsSync(join(home, "proj", "b.txt")) && readFileSync(join(home, "proj", "c.txt"), "utf8") === "bee", "a move");
+
+// (the move itself never replaces, even when the name is taken after the check: a file, a link, a folder)
+writeFileSync(join(home, "m1"), "one"); writeFileSync(join(home, "m2"), "two");
+ok(reason(() => moveAcross(join(home, "m1"), join(home, "m2"))) === "exists" && readFileSync(join(home, "m1"), "utf8") === "one" && readFileSync(join(home, "m2"), "utf8") === "two", "a file moved onto a taken name at the last moment: exists, both as they were");
+symlinkSync(join(home, "m1"), join(home, "m-link"));
+ok(reason(() => moveAcross(join(home, "m-link"), join(home, "m2"))) === "exists" && readFileSync(join(home, "m2"), "utf8") === "two", "a link moved onto a taken name: exists");
+mkdirSync(join(home, "d1")); mkdirSync(join(home, "d2")); writeFileSync(join(home, "d2", "inside"), "x");
+ok(reason(() => moveAcross(join(home, "d1"), join(home, "d2"))) === "exists" && existsSync(join(home, "d2", "inside")) && existsSync(join(home, "d1")), "a folder moved onto a taken name: exists, both as they were");
+moveAcross(join(home, "m1"), join(home, "m3"));
+ok(!existsSync(join(home, "m1")) && readFileSync(join(home, "m3"), "utf8") === "one", "a move to a free name: moved");
 
 // ================= the Trash
 const it = P.trash(join(home, "proj", "c.txt"));

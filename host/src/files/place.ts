@@ -427,15 +427,37 @@ export function countOf(abs: string): { files: number; dirs: number; bytes: numb
   walk(abs, 0);
   return n;
 }
-/** A rename; across devices, a copy, then the original removed only once the copy is whole. */
+/** A move that never replaces anything; across devices, a copy, then the original removed only once the copy is
+ *  whole. A file or a link is moved by a hard link to the new name (which fails if the name is taken, however late)
+ *  and the old name removed; a folder by a rename, after checking the name is free (a rename never replaces a folder
+ *  that isn't empty, and refuses a file). */
 export function moveAcross(from: string, to: string) {
-  try { renameSync(from, to); return; }
-  catch (e: any) { if (e?.code !== "EXDEV") throw fsError(e); }
+  let l: Stats; try { l = lstatSync(from); } catch (e) { throw fsError(e); }
+  const exists = () => new FsError(`${to} already exists; nothing is overwritten`, "exists");
+  if (!l.isDirectory()) {
+    try { linkSync(from, to); unlinkSync(from); return; }
+    catch (e: any) {
+      if (e?.code === "EEXIST") throw exists();
+      // (no hard links on this file system, or another device: a copy, made exclusively, below)
+      if (!["EXDEV", "EPERM", "ENOTSUP", "EOPNOTSUPP", "EMLINK", "ENOSYS"].includes(e?.code)) throw fsError(e);
+    }
+    if (l.isSymbolicLink()) {
+      let taken = false; try { lstatSync(to); taken = true; } catch {}
+      if (taken) throw exists();
+      try { renameSync(from, to); return; } catch (e: any) { if (e?.code !== "EXDEV") throw fsError(e); }
+    }
+  } else {
+    let taken = false; try { lstatSync(to); taken = true; } catch {}
+    if (taken) throw exists();
+    try { renameSync(from, to); return; }
+    catch (e: any) { if (e?.code === "ENOTEMPTY" || e?.code === "EEXIST") throw exists(); if (e?.code !== "EXDEV") throw fsError(e); }
+  }
   const part = `${to}.sb-${randomBytes(4).toString("hex")}.part`;
   try {
-    if (lstatSync(from).isFile()) copyFileSync(from, part, FS.COPYFILE_EXCL);
+    if (l.isFile()) copyFileSync(from, part, FS.COPYFILE_EXCL);
     else cpSync(from, part, { recursive: true, errorOnExist: true, force: false, verbatimSymlinks: true, preserveTimestamps: true });
-    renameSync(part, to);
+    if (l.isDirectory()) { let taken = false; try { lstatSync(to); taken = true; } catch {} if (taken) throw exists(); renameSync(part, to); }
+    else { try { linkSync(part, to); } catch (e: any) { if (e?.code === "EEXIST") throw exists(); renameSync(part, to); } try { unlinkSync(part); } catch {} }
   } catch (e) { try { rmSync(part, { recursive: true, force: true }); } catch {} throw fsError(e); }
   rmSync(from, { recursive: true, force: true });
 }
