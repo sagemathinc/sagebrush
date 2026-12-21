@@ -193,6 +193,10 @@
   "owner": "Sage-mode matrices (shape and exponent checks)",
   "reason": "Sage's TypeError for a sum, difference or product of matrices and vectors of incompatible shapes (Sage's parent wording); it was zipped or truncated, a wrong answer; refuses nothing Sage computes"
  },
+ "lib/_sage_matrix.py :: Matrix.denominator :: raise NotImplementedError(\"matrix denominator requires ZZ, QQ or SR\") #0": {
+  "class": "coverage",
+  "owner": "Sage arithmetic"
+ },
  "lib/_sage_matrix.py :: Matrix.eigenmatrix_right :: NotImplementedError: generalized eigenvector decomposition is implemented for RDF and CDF, but not for Rational Field #0": {
   "class": "none",
   "owner": "Sage kernel",
@@ -442,5 +446,10 @@
   "class": "none",
   "owner": "matrices (constructor allocation)",
   "reason": "row-reading helpers' limit parameters, docstrings and a machine-size check, not caps"
+ },
+ "lib/_sage_matrix.py :: _sr_rational_form :: raise NotImplementedError(\"matrix denominator with a negative symbolic exponent\") #0": {
+  "class": "coverage",
+  "owner": "Sage arithmetic",
+  "reason": "The symbolic engine combines the quotient of symbolic powers that the matrix denominator needs to preserve."
  }
 }

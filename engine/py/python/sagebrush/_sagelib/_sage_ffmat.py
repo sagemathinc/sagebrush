@@ -1666,6 +1666,13 @@ class FFVector:
     def __copy__(self):
         return FFVector(self._base, self._e)
 
+    def __deepcopy__(self, memo):
+        # Preserve the parent: rebuilding field elements can produce a
+        # different extension field with the same defining polynomial.
+        v = self.__copy__()
+        v._immutable, v._space = self._immutable, self._space
+        return v
+
     def __getattr__(self, name):
         if name in _MORE_VECTOR and _load_more():
             return getattr(self, name)
@@ -3083,6 +3090,12 @@ class FFMatrix:
             raise ArithmeticError("charpoly of non-square matrix not defined")
         n = self.nrows()
         R = _ff.PolynomialRing_ff(self._base, var)
+        if n == 2 and self._base is _sa().RDF:
+            # Evaluate the constant via Cayley-Hamilton in the last
+            # diagonal entry, preserving the rounding of the trace.
+            (a, b), (c, d) = self._rows
+            trace = a + d
+            return R([d * trace - (b * c + d * d), -trace, self._base.one()])
         p = _engine_prime(self._base)
         if p and 0 < n <= _ENGINE_CHARPOLY_MAX_N:
             # in Rust (engine/arith nmod_mat: Krylov or Hessenberg)
@@ -4058,7 +4071,7 @@ class FFVectorSpace:
         return hash((repr(self._base), self._n))
 
 
-class _Basis(list):
+class _KernelBasis(list):
     """A basis: a list, whose str (print) has one vector per line, as
     Sage's sequences of basis vectors, and immutable, as Sage's.
 
@@ -4082,22 +4095,28 @@ class _Basis(list):
     def _immutable(self, *a, **k):
         raise ValueError("object is immutable; please change a copy instead.")
 
-    __setitem__ = __delitem__ = __iadd__ = __imul__ = _immutable
-    append = extend = insert = pop = remove = sort = reverse = clear = _immutable
+    # Sage 10.10 reports an immutable kernel basis but leaves clear,
+    # deletion and in-place list operators available on the sequence.
+    __setitem__ = append = extend = insert = pop = remove = sort = reverse = _immutable
 
     def __copy__(self):
         # (built from its items: the generic copy appends to an empty one, which it refuses)
         return type(self)(list(self))
 
     def __deepcopy__(self, memo):
-        # (each vector copied as itself, keeping its own field: a generic deep copy of a finite-field element
-        # rebuilt its field, so GF(9)'s a came back from another field; Sage's deep copy keeps the parents.
-        # Pickling still refuses, as before)
         import copy
-        return type(self)([copy.copy(v) for v in self])
+        return type(self)(copy.deepcopy(v, memo) for v in self)
 
     def is_immutable(self):
         return True
+
+    def is_mutable(self):
+        return False
+
+
+class _Basis(_KernelBasis):
+    # Retain the stronger protection of other basis lists.
+    __delitem__ = __iadd__ = __imul__ = clear = _KernelBasis._immutable
 
 
 class FFSubspace(FFVectorSpace):
@@ -4158,7 +4177,14 @@ class FFSubspace(FFVectorSpace):
             sage: V = VectorSpace(GF(2), 3); V.subspace([V([1, 1, 0])]).basis()
             [(1, 1, 0)]
         """
-        return _Basis([FFVector(self._base, r) for r in self._basis])
+        return _KernelBasis(self.gens())
+
+    def gens(self):
+        """The tuple of basis vectors."""
+        vectors = tuple(FFVector(self._base, r) for r in self._basis)
+        for v in vectors:
+            v.set_immutable()
+        return vectors
 
     def basis_matrix(self):
         """The basis as the rows of a matrix.

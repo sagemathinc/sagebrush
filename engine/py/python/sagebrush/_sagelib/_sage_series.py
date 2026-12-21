@@ -635,6 +635,13 @@ def _poly_base(B):
     return type(B).__name__ in ("PolynomialRing_", "MPolynomialRing_", "PolynomialRing_ff_", "PolynomialRing_nf_")
 
 
+def _coefficient_order(B):
+    # A polynomial ring itself has infinite order even in finite characteristic.
+    while _poly_base(B):
+        B = B.base_ring()
+    return int(B.order())
+
+
 def _poly_unit(c, B):
     """Whether c is a unit of the polynomial ring B: a constant unit of its coefficient ring."""
     try:
@@ -2152,6 +2159,83 @@ class Series:
         c = [R._zero() if self._v + i + 1 == 0 else div(self._c[i], self._v + i + 1) for i in range(len(self._c))]
         return Series(R, self._v + 1, c, self._prec + 1 if self._prec is not None else None)
 
+    def _residue(self):
+        """The coefficient of the inverse of the Laurent generator."""
+        return self[-1]
+
+    @property
+    def residue(self):
+        if not self._R._laurent:
+            raise AttributeError("'sage.rings.power_series_poly.PowerSeries_poly' object has no attribute 'residue'")
+        return self._residue
+
+    def _trig(self, prec, sine):
+        name = "sin" if sine else "cos"
+        if not _is_zero(self[0]):
+            raise ValueError("can only apply %s to formal power series with zero constant term" % name)
+        if not self._c and self._prec is None:
+            raise TypeError("unsupported operand parent(s) for //: 'The Infinity Ring' and 'The Infinity Ring'")
+        if prec is not None and not isinstance(prec, int):
+            # Clamp before conversion. For a truncation at the leading
+            # term Sage needs an index, beyond it an exact integer.
+            if self._prec is not None and self._prec <= prec:
+                prec = self._prec
+            elif prec <= (self._v if sine else 0) + 1:
+                if not hasattr(prec, "__index__"):
+                    raise TypeError("'%s' object cannot be interpreted as an integer" % _sage_type_name(prec))
+                prec = prec.__index__()
+            else:
+                p = _sa()._int_value(prec)
+                if _sa()._real_kind(prec) == "rr":
+                    raise TypeError("unsupported operand parent(s) for //: '%s' and '%s'" % (prec.parent(), prec.parent()))
+                prec = p
+        p = self._target_prec(prec)
+        x = self.add_bigoh(p)
+        term = x if sine else self._R.one().add_bigoh(p)
+        if not x._c:
+            return term
+        # Each successive Taylor term gains twice the valuation. Include
+        # the term at the precision boundary for factorial invertibility.
+        last = p // x._v
+        first = 3 if sine else 2
+        if last < first:
+            return term
+        self._admit_terms(p, name)
+        last -= (last - first) % 2
+        self._divides_char(last + 1)
+        # Over ZZ[a] factorials need not be units. Accumulate in its
+        # fraction field from the first division, including the initial term.
+        B = self._R._base
+        if _poly_base(B) and B.base_ring() is _sa().ZZ:
+            x = x._over(_frac(B))
+            term = term._over(x._R._base)
+        square = (x * x).add_bigoh(p)
+        result = term
+        for k in range(first, last + 1, 2):
+            term = -(term * square).add_bigoh(p) / (k * (k - 1))
+            result += term
+        return result
+
+    def _sin(self, prec=None):
+        """Sine of a power series with zero constant term."""
+        return self._trig(prec, True)
+
+    def _cos(self, prec=None):
+        """Cosine of a power series with zero constant term."""
+        return self._trig(prec, False)
+
+    @property
+    def sin(self):
+        if self._R._laurent:
+            raise AttributeError("'sage.rings.laurent_series_ring_element.LaurentSeries' object has no attribute 'sin'")
+        return self._sin
+
+    @property
+    def cos(self):
+        if self._R._laurent:
+            raise AttributeError("'sage.rings.laurent_series_ring_element.LaurentSeries' object has no attribute 'cos'")
+        return self._cos
+
     def _exp_impl(self, prec=None):
         """exp(self), for a series with constant term 0.
 
@@ -2244,7 +2328,7 @@ class Series:
         c = int(B.characteristic())
         if c and c < p:
             # (Sage's two messages: a prime field's residue, an extension's field)
-            if int(B.order()) == c:
+            if _coefficient_order(B) == c:
                 raise ZeroDivisionError("inverse of Mod(0, %d) does not exist" % c)
             raise ZeroDivisionError("division by zero in finite field")
 
@@ -2258,7 +2342,9 @@ class Series:
             return
         B = self._R._base
         c = int(B.characteristic())
-        per = (p * p.bit_length() if not c else int(B.order()).bit_length()) // 8 + 64
+        per = (p * p.bit_length() if not c else _coefficient_order(B).bit_length()) // 8 + 64
+        if c and _poly_base(B):
+            per *= p  # allow for degree growth in successive powers
         need = 2 * p * per
         import _capacity
         limit = _capacity.heap_figure() // 4

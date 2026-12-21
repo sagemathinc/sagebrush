@@ -1,0 +1,243 @@
+Z05 [-2, -1, 0, -1, 0, -1]
+Z09 [-1, 0, -1, -1, 0, -1]
+Z45 -742
+Z46 [0, 0, -1]
+digits [[0, 0, -1, 0, -1], [0, -2], [-4, -1], [], [], [], [1, 1, 1, 1, 1], [1, 3], [15, 1]]
+bits [[0, 0, 0, -1], [], [1], [0, 1, 0, 0, 1]]
+padding [-3, -2, 0, 0, 0]
+symbols (['7', '8'], ['b', 'a', 'b'])
+list alphabet [10, 11]
+bad base ValueError base must be >= 2
+Z17 -27
+odd [-3, 0, 1, 3, 7]
+Z37 3/7
+remove [0, -15, 1, 1/5]
+Z38 +Infinity
+orders [1, +Infinity, +Infinity]
+Z42 1
+mod [3, 4, 0, 1]
+nonunit ArithmeticError The inverse of 2 modulo 4 is not defined.
+unsigned OverflowError can't convert negative value to unsigned long
+N42 987/610
+cf [([-3; 1, 2], -7/3), ([0], 0), ([5], 5), ([0; 7], 1/7)]
+R05 -0.800000000000000
+frac [-0.000000000000000, 0.000000000000000, 0.750000000000000, 0.750000000000000]
+R17 311/99
+bounded [-22/7, 1/2, 0, 7/5]
+ties [-1, 0, 0, 1]
+error 201/64
+endpoint 1
+zero error 6004799503160661/18014398509481984
+no bound ValueError Must specify exactly one of max_error or max_denominator in nearby_rational()
+R25 '101.1000000000000000000000000000000000000'
+binary ['-1.000000000', '0.000000000', '0.1000000000', '0.00001000000000', '1.000000000e-6', '100000.0000', '1.000000000e6', '0.01010101011']
+round ['10.00', '1.111', '10.00', '1.111']
+scientific '-1.1000e0'
+short binary ['-1.1', '0.', '1e6', '1e-6', '100000.']
+R41 4
+complex [1, 2, 4, +Infinity, +Infinity]
+unknown NotImplementedError order of element not known
+P23 AttributeError 'sage.rings.polynomial.polynomial_integer_dense_flint.Polynomial_integer_dense_flint' object has no attribute 'primitive_part'
+rational polynomial AttributeError 'sage.rings.polynomial.polynomial_rational_flint.Polynomial_rational_flint' object has no attribute 'primitive_part'
+F23 AttributeError 'sage.rings.finite_rings.element_givaro.FiniteField_givaroElement' object has no attribute 'vector'
+other field AttributeError 'sage.rings.finite_rings.element_givaro.FiniteField_givaroElement' object has no attribute 'vector'
+M03 [
+(1, -2, 0)
+]
+M04 [
+(1, -1, -1)
+]
+empty basis [
+
+]
+two vectors [
+(1, 0, -1/3),
+(0, 1, -2/3)
+]
+M15 [ 3 -1]
+[-2  4]
+singular [  2  -1]
+[ -1 1/2]
+adjugates [[], [1], [0 0]
+[0 0]]
+adjugate3 [  6 -12   0]
+[ -6  12   0]
+[ -6  12   0]
+rectangular ValueError must be a square matrix
+M23 6
+denominators [1, 1, 12]
+M31 [3*z3^2 + z3 + 3, 5*z3^2 + 4*z3 + 6, 6*z3^2 + 2*z3 + 4]
+quadratics [[z2 + 1, 2*z2 + 2], [z2 + 3, 6*z2 + 4]]
+mixed [4, z2 + 3, 6*z2 + 4]
+ground field [4]
+repeated [z2 + 3, z2 + 3, 6*z2 + 4, 6*z2 + 4]
+M41 x^2 - 7.0*x + 11.0
+M43 True
+M44 [            2.0             0.0]
+[            0.5 1.6583123951777]
+unit coefficient x^2 - x
+positive [ 3.0  0.0]
+[-1.0  2.0]
+monic [1.0, x, x^2]
+definite False
+factor ValueError matrix is not Hermitian
+definite False
+factor ValueError matrix is not positive definite
+definite False
+factor ValueError matrix is not Hermitian
+definite True
+factor []
+bad curve algorithm ValueError algorithm 'bogus' is not known
+E42 323
+extensions [19, 4864, 83011, 19]
+another curve 108
+T08 t - 1/6*t^3 + 1/120*t^5 - 1/5040*t^7 + O(t^8)
+T09 1 - 1/2*t^2 + 1/24*t^4 - 1/720*t^6 + O(t^8)
+sin 2*t^2 - 4/3*t^6 + O(t^7)
+cos 1 - 2*t^4 + O(t^7)
+sin t + t^2 - 1/6*t^3 - 1/2*t^4 - 59/120*t^5 + O(t^6)
+cos 1 - 1/2*t^2 - t^3 - 11/24*t^4 + 1/6*t^5 + O(t^6)
+sin O(t^4)
+cos 1 + O(t^4)
+sin ValueError can only apply sin to formal power series with zero constant term
+cos ValueError can only apply cos to formal power series with zero constant term
+zero TypeError unsupported operand parent(s) for //: 'The Infinity Ring' and 'The Infinity Ring'
+precision (t - 1/6*t^3 + O(t^5), 1 - 1/2*t^2 + O(t^3), 1 - 1/2*t^4 + O(t^8))
+promote (u - 1/6*u^3 + 1/120*u^5 + O(u^6), 1 - 1/2*u^2 + 1/24*u^4 + O(u^6))
+characteristic v^2 + 4*v^6 + O(v^7)
+nonunit factorial ZeroDivisionError inverse of Mod(0, 5) does not exist
+T33 4
+residues (0, -2)
+unknown coefficient IndexError coefficient not known
+zero symbols ([], ['a', 'a', 'a'])
+empty binary ([-1, 0, -1, 0], [1, 0, 1])
+empty zero IndexError list index out of range
+empty ternary IndexError list index out of range
+short binary IndexError list index out of range
+alphabet padding [['b', 'a', 'b', 'a'], ['b', 'c', 'a', 'a']]
+bad factor ValueError p must be at least 2.
+string factor TypeError Cannot convert str to sage.rings.integer.Integer
+string modulus TypeError an integer is required
+largest modulus 1
+modulus overflow OverflowError value too large to convert to int
+long overflow OverflowError Python int too large to convert to C long
+two bounds ValueError Must specify exactly one of max_error or max_denominator in nearby_rational()
+RNDN [-1, 1, -1, 1]
+RNDZ [-1, 1, -4/5, 4/5]
+RNDU [-1, 6/5, -4/5, 1]
+RNDD [-6/5, 1, -1, 4/5]
+special binary ['NaN', '+infinity', '-infinity']
+complex precision 4
+binary pair [z2 + 1, z2]
+large field pair [256*z2 + 6, z2]
+large field shift [z2 + 1, 256*z2 + 7]
+binary cubic [z3^2 + z3, z3^2, z3]
+ternary cubic [z3 + 1, z3 + 2, z3]
+bad eigen algorithm ValueError algorithm value not recognized
+real degree NotImplementedError non-integral exponents not supported
+integer degree 27
+near symmetric True
+near factor [1.0, 0.0, 1e-12, 1.0]
+near symmetric False
+near factor ValueError matrix is not Hermitian
+near symmetric False
+near factor ValueError matrix is not Hermitian
+immutable factor True
+small coefficient [[0.0, -1.0, 1.0], [2.220446049250313e-16, -1.0000000000000002, 1.0]]
+symbolic denominators [1, 6]
+generators (((2, -1),), ())
+immutable basis (True, False, True)
+basis slice ((2, -1), False)
+append basis ValueError object is immutable; please change a copy instead.
+change vector ValueError vector is immutable; please change a copy instead (use copy())
+polynomial sine (w - 1/6*w^3 + 1/120*w^5 + O(w^7), Fraction Field of Univariate Polynomial Ring in a over Integer Ring)
+polynomial cosine (1 - 1/2*w^2 + 1/24*w^4 - 1/720*w^6 + O(w^7), Fraction Field of Univariate Polynomial Ring in a over Integer Ring)
+polynomial coefficient a*w - a^3/6*w^3 + O(w^5)
+fractional sin TypeError unable to convert rational 3/2 to an integer
+fractional cos TypeError no conversion of this rational to integer
+integral rational 1 - 1/2*t^2 + O(t^4)
+Laurent sine AttributeError 'sage.rings.laurent_series_ring_element.LaurentSeries' object has no attribute 'sin'
+Laurent cosine AttributeError 'sage.rings.laurent_series_ring_element.LaurentSeries' object has no attribute 'cos'
+power residue AttributeError 'sage.rings.power_series_poly.PowerSeries_poly' object has no attribute 'residue'
+real precision TypeError unsupported operand parent(s) for //: 'Real Field with 53 bits of precision' and 'Real Field with 53 bits of precision'
+clamped precision 1 + O(t^2)
+small trace [5.551115123125783e-17, -0.6666666666666667, 1.0]
+symbolic parent Symbolic Ring
+finite generators (((0, 1),), True, False)
+rational factor TypeError Cannot convert sage.rings.rational.Rational to sage.rings.integer.Integer
+kernel clear (0, True)
+kernel replace ValueError object is immutable; please change a copy instead.
+shallow vector ((2, -1), False, True)
+deep vector ((2, -1), True, True)
+pickled vector ((2, -1), True, True)
+deep basis ((2, -1), True, True)
+shallow vector ((1, -1/2), False, True)
+deep vector ((1, -1/2), True, True)
+pickled vector ((1, -1/2), True, True)
+deep basis ((1, -1/2), True, True)
+shallow vector ((1, 2), False, True)
+deep vector ((1, 2), True, True)
+deep basis ((1, 2), True, True)
+shallow vector ((1, 1), False, True)
+deep vector ((1, 1), True, True)
+deep basis ((1, 1), True, True)
+symbolic lcm 2
+symbolic lcm 6
+symbolic lcm x
+symbolic lcm 6*x
+symbolic lcm x*y
+symbolic lcm x^2
+symbolic lcm x^2 - 1
+symbolic lcm (x + 1)*(x - 1)
+symbolic lcm 3*x + 3
+coarse error -1
+double error 6004799503160661/18014398509481984
+finite polynomial sine t + 4*t^3 + O(t^4)
+finite polynomial cosine 1 + 2*t^2 + O(t^4)
+finite coefficient a*t + 4*a^3*t^3 + O(t^4)
+finite factorial ZeroDivisionError inverse of Mod(0, 5) does not exist
+large field cubic [30*z3^2 + 171*z3 + 120, 42*z3^2 + 88*z3 + 168, 185*z3^2 + 255*z3 + 226]
+large field cubic [155*z3^2 + 165*z3 + 123, 169*z3^2 + 107*z3 + 207, 214*z3^2 + 266*z3 + 208]
+prime divisors 1
+prime range 1
+nonfinite definite None
+nonfinite factor ValueError array must not contain infs or NaNs
+nonfinite definite None
+nonfinite factor ValueError array must not contain infs or NaNs
+nonfinite definite False
+nonfinite factor ValueError matrix is not Hermitian
+padding type TypeError unsupported operand parent(s) for *: '<class 'list'>' and 'Rational Field'
+padding type TypeError can't multiply sequence by non-int of type 'sage.rings.real_mpfr.RealNumber'
+unused padding [0, 1, 1]
+zero padding TypeError can't multiply sequence by non-int of type 'sage.rings.real_mpfr.RealNumber'
+symbolic entry 2
+symbolic entry sqrt(x)
+symbolic entry 6
+symbolic entry x^(3/2)
+symbolic entry sqrt(x) + 2
+symbolic entry 6*sqrt(x)
+symbolic entry 6
+symbolic entry sqrt(x)
+symbolic pair 4*x + 4
+symbolic pair 4*x + 4
+symbolic pair 2*x
+symbolic pair 2*x + 2
+symbolic pair 2*(x + 2)*(x + 1)
+symbolic pair sqrt(x)
+symbolic pair sqrt(x)
+symbolic pair x^2
+symbolic pair 6*sqrt(x)
+symbolic pair 3*sqrt(x) + 3
+directed RNDD [4/5, -1, 1, -1]
+directed RNDD [4/5, -1, 1, -1]
+directed RNDD [1, -1, 1, -1]
+directed RNDU [1, -4/5, 1, -1]
+directed RNDU [1, -4/5, 1, -1]
+directed RNDU [1, -1, 1, -1]
+directed RNDZ [4/5, -4/5, 1, -1]
+directed RNDZ [4/5, -4/5, 1, -1]
+directed RNDZ [1, -1, 1, -1]
+mixed sum 4*(x + 1)*sqrt(x)
+function pair 4*(cos(x) + 1)*(sin(x) + 1)
+repeated factor x^2 + 2*x + 1
+three entries 8*x + 8

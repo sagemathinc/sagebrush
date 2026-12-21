@@ -54,6 +54,142 @@ def _sr_rational(x):
     return x
 
 
+def _sr_rational_form(x):
+    """Return a rational function and substitutions to restore its powers."""
+    # Polynomial factoring cannot clear coefficients in e.g. sqrt(x)/2 + 1.
+    # Replace nonintegral powers by independent symbols, keeping reciprocals
+    # on the denominator side. In particular sqrt(x) and x are independent
+    # during reduction, even though they combine when the symbols go back.
+    names = set(x._names())
+    replace, restore = {}, {}
+    i = 0
+    pending = [x]
+    while pending:
+        t = pending.pop()
+        op = t._op()[0]
+        if op in ("add", "mul"):
+            pending.extend(t.operands())
+            continue
+        inverse = False
+        if op.startswith("fun:"):
+            atom = t
+        elif op == "pow":
+            b, p = t.operands()
+            q = _sr_rational(p)
+            if isinstance(q, int):
+                pending.append(b)
+                continue
+            # (1/x)^r is x^(-r), including when r is fractional.
+            if isinstance(q, _F) and b._op()[0] == "pow":
+                base, exponent = b.operands()
+                if _sr_rational(exponent) == -1:
+                    b, p, q = base, -p, -q
+            inverse = isinstance(q, _F) and q < 0
+            if p._op()[0] == "mul" and b._s != _sa().e._s:
+                c = _sr_rational(p.operands()[0])
+                if isinstance(c, (int, _F)) and c < 0:
+                    raise NotImplementedError("matrix denominator with a negative symbolic exponent")
+            atom = b ** (-p if inverse else p)
+        else:
+            continue
+        if atom not in replace:
+            while "_den%d" % i in names:
+                i += 1
+            symbol = _sa().SR.var("_den%d" % i)
+            i += 1
+            replace[atom] = symbol
+            restore[symbol] = atom
+        replace[t] = 1 / replace[atom] if inverse else replace[atom]
+    return x.subs(replace), restore
+
+
+def _sr_denominator(x):
+    """Reduce one entry before combining it with the matrix denominator."""
+    fraction, restore = _sr_rational_form(x)
+    den = fraction.factor().denominator()
+    # Keep a common denominator in its original form, e.g. x^2 - 1.
+    if fraction._op()[0] == "add":
+        raw = _sa().SR(1)
+        for term in fraction.operands():
+            raw = _sr_lcm(raw, term.denominator())
+        scale = _sr_rational((raw / den).factor())
+        if isinstance(scale, (int, _F)):
+            if scale == 1:
+                den = raw
+            else:
+                if raw._op()[0] == "add":
+                    den = raw / scale
+                if isinstance(scale, int):
+                    # An integer in a product does not cancel against a sum.
+                    numerator = (fraction * raw).factor().expand()
+                    if (numerator._op()[0] == "add") != (raw._op()[0] == "add"):
+                        den = raw
+    else:
+        raw = fraction.denominator()
+        if raw._s != den._s and raw._op()[0] == "add" and raw._s == den.expand()._s:
+            den = raw
+        elif raw._op()[0] == den._op()[0] == "mul" and raw.factor()._s == den._s:
+            # Preserve products of sums unless factoring extracted content.
+            if not isinstance(_sr_rational(den.operands()[0]), int):
+                den = raw
+    return den.subs(restore)
+
+
+def _sr_den_factors(d):
+    """Integer content and powers of the irreducible factors of d."""
+    form, restore = _sr_rational_form(d)
+    f = form.factor()
+    content, powers = 1, {}
+    for t in f.operands() if f._op()[0] == "mul" else [f]:
+        t = t.subs(restore)
+        n = _sr_rational(t)
+        if isinstance(n, int):
+            content = n
+            continue
+        if t._op()[0] == "pow":
+            base, p = t.operands()
+            exponent = _sr_rational(p)
+            if isinstance(exponent, (int, _F)):
+                powers[base] = exponent
+                continue
+        powers[t] = 1
+    return content, powers, {restore.get(v, v) for v in form.variables()}
+
+
+def _sr_lcm(d, den):
+    """Extend the symbolic LCM, preserving the form of each denominator."""
+    one = _sa().SR(1)
+    if d._s == one._s:
+        return den
+    if den._s == one._s or d._s == den._s:
+        return d
+    a, left, vars_d = _sr_den_factors(d)
+    b, right, vars_den = _sr_den_factors(den)
+    # An integer does not divide a sum in the symbolic gcd, even when
+    # it divides every coefficient. Two sums in the same variables can
+    # share content, and proportional sums keep the latter representative.
+    add_d = d._op()[0] == "add"
+    add_den = den._op()[0] == "add"
+    common = _math.gcd(a, b)
+    if (add_d or add_den) and not (add_d and add_den and vars_d == vars_den):
+        common = 1
+    gcd = one
+    shared = {}
+    for base in left.keys() & right.keys():
+        m, n = left[base], right[base]
+        # A bare base divides any power of itself, including a root.
+        power = 1 if m == 1 or n == 1 else min(m, n)
+        shared[base] = power
+        gcd *= base ** power
+    # When a sum divides the other expression, keep the original multiple.
+    # For a product against a sum, its factors are compared individually.
+    if add_d and left == shared and (add_den or right != shared):
+        return den
+    if add_den and right == shared:
+        return d if add_d else _math.lcm(a, b) * (d / a)
+    return (a * b // common) * ((d / a) * (den / b) / gcd)
+
+
 def _is_sr_scalar(x):
     """A symbolic expression (not a relation): a scalar of M + c, c - M."""
     return type(x).__name__ == "Expression" and hasattr(x, "_s") and not x.is_relational()
@@ -151,10 +287,16 @@ class Vector(list):
 
     __hash__ = list.__hash__
 
+    def is_immutable(self):
+        return False
+
+    def is_mutable(self):
+        return not self.is_immutable()
+
     def __getitem__(self, i):
         x = list.__getitem__(self, i)
         if isinstance(i, slice):
-            if type(self) is not Vector:
+            if type(self) not in (Vector, _BasisVector):
                 return x
             # (a slice is a vector over the same ring, as in Sage)
             w = Vector(x)
@@ -2464,7 +2606,7 @@ class Matrix:
         return _sage_matrix_sr
 
     def adjugate(self):
-        """The adjugate (the transposed cofactor matrix), over SR.
+        """The adjugate (the transposed cofactor matrix).
 
         EXAMPLES::
 
@@ -2474,10 +2616,43 @@ class Matrix:
             [ y -1]
             [-1  x]
         """
+        if self._base is _sa().ZZ or self._base is _sa().QQ:
+            if not self.is_square():
+                raise ValueError("must be a square matrix")
+            # Cayley-Hamilton, also valid for singular matrices.
+            n = self.nrows()
+            I = identity_matrix(self._base, n)
+            if n < 2:
+                return I
+            c = self.charpoly().list()
+            P = I
+            for k in range(n - 1, 0, -1):
+                P = P * self + I * c[k]
+            return P if n % 2 else -P
         S = self._symbolic("adjugate")
         if not self.is_square():
             raise ValueError("self must be a square matrix")
         return S.adjugate(self)
+
+    def denominator(self):
+        """The least common denominator of the entries."""
+        if self._base is _sa().ZZ:
+            return _sa().Integer(1)
+        if self._base is _sa().SR:
+            d = _sa().SR(1)
+            for row in self._rows:
+                for x in row:
+                    if isinstance(x, int):
+                        continue
+                    d = _sr_lcm(d, _sr_denominator(_sa().SR(x)))
+            return d
+        if self._base is not _sa().QQ:
+            raise NotImplementedError("matrix denominator requires ZZ, QQ or SR")
+        d = 1
+        for row in self._rows:
+            for x in row:
+                d = _math.lcm(d, _F(x).denominator)
+        return _sa().Integer(d)
 
     def subs(self, *args, **kw):
         """Substitution in each entry (also substitute).
@@ -3416,9 +3591,11 @@ class FreeModule_:
             sage: matrix(QQ, [[1, 2, 3], [2, 4, 6]]).right_kernel().basis()
             [(1, 0, -1/3), (0, 1, -2/3)]
         """
-        return [Vector(_norm(x) for x in r) for r in self._basis]
+        return _ffmat()._KernelBasis(self.gens())
 
-    gens = basis
+    def gens(self):
+        """The generators as a tuple of immutable vectors."""
+        return tuple(_BasisVector(self._base, r) for r in self._basis)
 
     def dimension(self):
         """The dimension (rank).
@@ -3510,6 +3687,30 @@ class FreeModule_:
             c = Matrix(_sa().QQ, self._basis, self._degree).solve_left(Vector(_F(x) for x in v))
             return all(_F(x).denominator == 1 for x in c)
         return True
+
+
+class _BasisVector(Vector):
+    def __init__(self, base, row):
+        super().__init__(_norm(x) for x in row)
+        self._ring = base
+
+    def is_immutable(self):
+        return True
+
+    def _immutable(self, *args, **kwds):
+        raise ValueError("vector is immutable; please change a copy instead (use copy())")
+
+    __setitem__ = __delitem__ = __iadd__ = __imul__ = _immutable
+    append = extend = insert = pop = remove = sort = reverse = clear = _immutable
+
+    def __reduce__(self):
+        # Rebuild all entries at construction: appending later is forbidden.
+        return type(self), (self._ring, list(self))
+
+    def __copy__(self):
+        v = Vector(self)
+        v._ring = self._ring
+        return v
 
 
 class _Sequence(list):
@@ -5915,6 +6116,11 @@ class ComplexNumber(complex):
             (53, 53)
         """
         return 53
+
+    def multiplicative_order(self):
+        """The multiplicative order if known."""
+        from _sage_real import _complex_order
+        return _complex_order(self)
 
     def norm(self):
         """The norm, real^2 + imag^2, as Sage's: three roundings to 53 bits (each square, then their sum), in RR,
