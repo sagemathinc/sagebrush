@@ -12,7 +12,8 @@ import { $, esc } from "./dom";
 import { hooks } from "./hooks";
 import { type Host, renderArtifacts, renderBar, shownHost } from "./pane";
 import { md, typeset } from "./render";
-import { current, save } from "./session";
+import { current, save, state } from "./session";
+import { kindOf } from "../../workspace/paths";
 import { hosts, setOpenArtifact } from "./state";
 import { uiNext } from "./ui-flag";
 // (?cloud=: the word as data (the license fence, scripts/check-no-server-imports.mjs))
@@ -31,10 +32,25 @@ const extOf = (p: string) => (/\.([A-Za-z0-9]+)$/.exec(p)?.[1] ?? "").toLowerCas
 /** An artifact's id for a location's file: one tab per file, whichever chat opened it. */
 export const locationArtifactId = (locId: string, path: string) => `loc:${locId}:${path}`;
 
-/** Open a location's file beside the chat shown (the Files tree's open action, BrowserHost.openLocation). */
-export function openLocationFile(loc: FileLocation, e: LocationEntry) {
+/** Open a location's file beside a chat: the chat shown (the Files tree's open action, BrowserHost.openLocation), or
+ *  `threadId`'s (an agent's open: the chat whose agent asked, even if another is shown by the time it answers; its
+ *  tab is there when that chat is shown again). This browser's notebook or board opens as the Files section opens it
+ *  (the notebook itself), never as its document's JSON. */
+export function openLocationFile(loc: FileLocation, e: LocationEntry, threadId?: string) {
+  const thread = threadId === undefined ? current() : state.threads.find((t) => t.id === threadId);
+  if (!thread) return;
+  const shown = thread === current();
+  const kind = loc.kind === "browser" ? kindOf(e.path) : "file";
+  if (kind !== "file") {
+    if (!thread.artifacts.some((a) => a.id === e.path)) {
+      const title = e.path.split("/").pop()!;
+      thread.artifacts.push(kind === "notebook" ? { id: e.path, kind: "notebook", title, path: e.path, body: "notebook", turn_id: "" } : { id: e.path, kind: "board", title, path: e.path, body: "board", turn_id: "" });
+      save();
+    }
+    if (shown) { setOpenArtifact(e.path); renderArtifacts(); }
+    return;
+  }
   const id = locationArtifactId(loc.id, e.path);
-  const thread = current();
   if (!thread.artifacts.some((a) => a.id === id)) {
     const title = e.path.split("/").pop()!;
     const ext = extOf(e.path);
@@ -42,6 +58,7 @@ export function openLocationFile(loc: FileLocation, e: LocationEntry) {
     thread.artifacts.push(TEXT_KINDS.has(ext) ? { id, kind: "markdown", title, path: e.path, location: loc.id, body: "", turn_id: "" } : { id, kind: "code", title, path: e.path, location: loc.id, body: "", turn_id: "", lang: ext });
     save();
   }
+  if (!shown) return;
   setOpenArtifact(id);
   renderArtifacts();
 }

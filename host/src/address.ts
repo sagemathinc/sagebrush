@@ -166,7 +166,8 @@ function checked(a: Address, home?: string | null): Address {
   let path = normAddrPath(a.path);
   if (path === null) throw new AddressError(`"${a.path}" isn't an absolute path (or one under ~)`);
   if (isHomePath(path)) checkHome(a.place, `${a.place}:${path}`);
-  else if (a.place !== CLOUD_PLACE) path = homeRelative(path, home);
+  // (Cloud and a browser page have no home folder: their paths are never written ~/…, which neither reads)
+  else if (a.place !== CLOUD_PLACE && a.place !== BROWSER_PLACE) path = homeRelative(path, home);
   if (a.lines) linesOf(String(a.lines[0]), String(a.lines[1]));
   return { place: a.place, path, ...(a.lines ? { lines: [a.lines[0], a.lines[1]] as [number, number] } : {}) };
 }

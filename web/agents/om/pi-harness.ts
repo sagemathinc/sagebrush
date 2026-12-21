@@ -20,7 +20,7 @@ import { Agent, type AgentEvent, type AgentMessage, type AgentTool, type StreamF
 import { createAssistantMessageEventStream, getCurrentSystemPrompt, getCurrentTools, type AssistantMessage, type Model, type ToolCall } from "@earendil-works/pi-ai";
 import { openAICompletionsApi } from "@earendil-works/pi-ai/api/openai-completions.lazy";
 import { errText, parseStep, RESULT_MAX, sig, stepSchema, type Backend, type Msg, type Reply, type RunOpts, type RunResult, type Step, type ToolSpec, type Tools, type Usage } from "./harness";
-import { CREDIT_LIMIT, CreditError, FREE_LIMITED, FREE_WAIT_MAX, FreeLimitError, NO_CREDITS, NO_PROVIDER, PolicyError, providerFailure, providerOf, retryMs, type Caps, type Privacy } from "./core-backends";
+import { CREDIT_LIMIT, CreditError, FREE_LIMITED, FREE_WAIT_MAX, FreeLimitError, NO_CREDITS, NO_PROVIDER, PolicyError, providerFailure, providerOf, retryMs, scrubSecrets, type Caps, type Privacy } from "./core-backends";
 
 /** What a Pi run is driven by: the model (pi-ai's Model), how a turn is streamed, its reasoning level, and the last
  *  request's failure in our words (the fetch below says it; Pi's own message would be the SDK's "Connection error."). */
@@ -92,6 +92,9 @@ function ourFetch(who: string, isOR: boolean, privacy: (() => Privacy) | undefin
     const headers = new Headers(init?.headers);
     for (const k of [...headers.keys()]) if (/^x-stainless/i.test(k)) headers.delete(k);
     init = { ...init, headers };
+    // (a provider's error words never carry the request's key, nor anything like one: some echo the headers back)
+    const own = (headers.get("authorization") ?? "").replace(/^\s*bearer\s+/i, "");
+    const clean = (x: string) => scrubSecrets(x, [own]);
     for (;;) {
       attempts++;
       const r = await fetch(url, { ...init, ...(body !== undefined ? { body } : {}), credentials: "omit", referrerPolicy: "no-referrer", redirect: "error" });
@@ -101,8 +104,9 @@ function ourFetch(who: string, isOR: boolean, privacy: (() => Privacy) | undefin
         if (!tap || !r.body) return r;
         return new Response(tapSSE(r.body, tap), { status: r.status, statusText: r.statusText, headers: r.headers });
       }
-      const j = await r.json().catch(() => null);
-      const msg = String(j?.error?.message ?? j?.message ?? `HTTP ${r.status}`).slice(0, 400);
+      const j0 = await r.json().catch(() => null);
+      const j = j0 === null ? null : (() => { try { return JSON.parse(clean(JSON.stringify(j0))); } catch { return { error: { message: clean(String(j0?.error?.message ?? j0?.message ?? "")) } }; } })();
+      const msg = clean(String(j?.error?.message ?? j?.message ?? `HTTP ${r.status}`)).slice(0, 400);
       const src = String(j?.error?.metadata?.limit_source ?? "");
       const fail = (e: Error) => { said(e.message); throw e; };
       if (privacy && /data policy|privacy|data.collection|zero.data.retention|\bzdr\b/i.test(msg)) fail(new PolicyError(NO_PROVIDER));
@@ -178,6 +182,7 @@ const textOf = (m: AssistantMessage) => m.content.filter((c): c is { type: "text
 const clip = (s: string) => (s.length > RESULT_MAX ? s.slice(0, RESULT_MAX) + `\n[... cut: ${s.length - RESULT_MAX} more characters]` : s);
 /** What an empty reply is answered with, once. */
 export const EMPTY_NUDGE = "Your last reply was empty. Reply to the person now: call a tool if you still need one, or give your answer.";
+export const ONE_LEFT = "You have one reply left: give your final answer now.";
 export const TEXT_CALL_NUDGE = "Your last reply was a tool call written as text, not a call: it has been run for you. Now reply to the person in plain words (or call a tool the proper way).";
 /** A reply whose whole text is a tool call written as JSON (gpt-oss does this, e.g. {"turn_meta": {...}} or
  *  {"name": "write", "arguments": {...}}): the tool and its arguments, if the tool is one of `names`; else null. */
@@ -222,7 +227,9 @@ export async function runAgentPi(spec: PiSpec, tools: Tools, prompt: string, o: 
   const t0 = performance.now();
   const steps: Step[] = [], errors: string[] = [], providers: string[] = [];
   let tokensIn = 0, tokensOut = 0, cost = 0, answer: string | null = null, stop: RunResult["stop"] = "cap", calls = 0, nudged = false, textCalls = 0;
-  const toolNames = new Set(o.specs.filter((t) => t.name !== "final").map((t) => t.name));
+  // (the tools a call written as text is run for: only those that change nothing (read, ls…); a write or an edit written
+  //  as text is the model's words (a JSON example the person asked for, say), shown as its answer, never run)
+  const toolNames = new Set(o.specs.filter((t) => t.name !== "final" && !t.changes).map((t) => t.name));
   const byId = new Map<string, Step>();
   // (the same call failing again and again (the same tool and arguments): after the third time, the run ends ("stuck",
   //  as our harness's guard ends it), rather than spending the rest of the step cap on it)
@@ -265,7 +272,7 @@ export async function runAgentPi(spec: PiSpec, tools: Tools, prompt: string, o: 
       // (a tool call written as text instead of made (gpt-oss: {"turn_meta": {...}} as its whole reply): never shown as
       //  the answer; the call is made for it (its result goes to the log), and the model is asked to go on, at most twice)
       const tc = !toolResults.length && !message.content.some((c) => c.type === "toolCall") ? textToolCall(textOf(message), toolNames) : null;
-      if (tc && textCalls < 2 && calls < o.maxSteps) {
+      if (tc && textCalls < 2 && calls < o.maxSteps && !o.signal.aborted) {
         textCalls++;
         answer = null;
         // (the text it streamed is taken back: it was a call, not words for the person)
@@ -279,7 +286,7 @@ export async function runAgentPi(spec: PiSpec, tools: Tools, prompt: string, o: 
       if (stuck) return { action: "end" };
       // (the step cap: as our harness, a model turn is a step; one turn before it, the same note ours gives)
       if (calls >= o.maxSteps) return { action: "end" };
-      if (toolResults.length && calls === o.maxSteps - 1) agent.steer({ role: "user", content: "You have one reply left: give your final answer now.", timestamp: Date.now() });
+      if (toolResults.length && calls === o.maxSteps - 1) agent.steer({ role: "user", content: ONE_LEFT, timestamp: Date.now() });
       for (const t of o.steer?.() ?? []) agent.steer({ role: "user", content: `The person adds, while you work: ${t}`, timestamp: Date.now() });
       return undefined;
     },
@@ -359,11 +366,20 @@ export async function runAgentPi(spec: PiSpec, tools: Tools, prompt: string, o: 
 }
 
 /** A chat's Pi transcript, kept with it: at most `chars` characters of it (JSON), whole exchanges dropped from the
- *  start (an exchange: from a person's message to the next one), so a tool call never loses its result. */
+ *  start (an exchange: from a person's message to the next one), so a tool call never loses its result. A person's
+ *  message is as Pi records a prompt (its content a list of parts) or as a history's (a string); a steer ("The person
+ *  adds …") or one of our own nudges is in the middle of an exchange, never where one starts. */
+const userTextOf = (m: AgentMessage): string | null => {
+  const x = m as { role?: string; content?: unknown };
+  if (x.role !== "user") return null;
+  if (typeof x.content === "string") return x.content;
+  return Array.isArray(x.content) ? x.content.map((c) => (c && typeof c === "object" && (c as { type?: unknown }).type === "text" ? String((c as { text?: unknown }).text ?? "") : "")).join("") : null;
+};
+const NOT_A_START = new Set([EMPTY_NUDGE, TEXT_CALL_NUDGE, ONE_LEFT]);
 export function trimSession(s: AgentMessage[], chars = 60_000): AgentMessage[] {
   let out = s;
   while (JSON.stringify(out).length > chars) {
-    const next = out.findIndex((m, i) => i > 0 && (m as { role?: string }).role === "user" && typeof (m as { content?: unknown }).content === "string" && !String((m as { content: string }).content).startsWith("The person adds") && String((m as { content: string }).content) !== EMPTY_NUDGE);
+    const next = out.findIndex((m, i) => { if (i === 0) return false; const t = userTextOf(m); return t !== null && !t.startsWith("The person adds") && !NOT_A_START.has(t); });
     if (next <= 0) return [];
     out = out.slice(next);
   }

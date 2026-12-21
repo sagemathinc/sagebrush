@@ -367,5 +367,218 @@ ok(r.isError, "a path that isn't text: an error result", r.text);
   ok(!q.isError && q.text.length <= RESULT_MAX && /more lines not shown/.test(q.text) && /400 Markdown cells with problems/.test(q.text), "notebook_check's answer fits in what the model reads, the rest counted", { n: q.text.length, tail: q.text.slice(-200) });
 }
 
+// ---- the second review's rows (#21554 r1-N: the finding each one holds)
+{
+  const nbOf = (cells) => JSON.stringify({ nbformat: 4, nbformat_minor: 5, metadata: {}, cells });
+  const code = (id, src, out) => ({ id, cell_type: "code", metadata: {}, source: src, execution_count: out ? 1 : null, outputs: out ? [{ output_type: "stream", name: "stdout", text: out }] : [] });
+  const mdc = (id, src) => ({ id, cell_type: "markdown", metadata: {}, source: src });
+  const fresh = (files, o = {}) => { const L = stand("b", { name: "browser" }, files, { kind: "browser", ...o }); return { L, T: fileTools({ ...AS, locations: () => [L] }) }; };
+
+  // r1-2: this browser's /Cloud/ folder is a Cloud volume's (synced): never changed by an agent
+  {
+    const { L, T } = fresh({ "/Cloud/vol-1/report.txt": "theirs\n" });
+    let q = await T.call("write", { path: "browser:/Cloud/vol-1/note.txt", content: "example" });
+    ok(q.isError && /Cloud/.test(q.text) && L.now("/Cloud/vol-1/note.txt") === null && L.writes === 0, "r1-2: a write into this browser's /Cloud/ folder (a mounted volume's) is refused, nothing made", q.text);
+    q = await T.call("read", { path: "browser:/Cloud/vol-1/report.txt" });
+    q = await T.call("edit", { path: "browser:/Cloud/vol-1/report.txt", old_string: "theirs", new_string: "mine", expected_revision: revOf(q.text) });
+    ok(q.isError && L.now("/Cloud/vol-1/report.txt") === "theirs\n", "r1-2: …and an edit there too", q.text);
+  }
+
+  // r1-3: a refusal never hands out the revision a file has now; a change is made only on a revision read gave
+  {
+    const { L, T } = fresh({ "/b.dat": "\u0000\u0001\u0002", "/a.txt": "original\n" });
+    let q = await T.call("write", { path: "browser:/b.dat", content: "X" });
+    const leaked = /sha256:[0-9a-f]{16}/.exec(q.text)?.[0];
+    ok(q.isError && !leaked, "r1-3: the refusal of a write over a file that's there says no revision", q.text);
+    const real = "sha256:" + (await sha(enc.encode("\u0000\u0001\u0002"))).slice(0, 16);
+    q = await T.call("write", { path: "browser:/b.dat", content: "X", expected_revision: real });
+    ok(q.isError && /hasn't read/.test(q.text) && L.now("/b.dat") === "\u0000\u0001\u0002", "r1-3: a binary file unread, even with its right revision: never replaced", q.text);
+    q = await T.call("edit", { path: "browser:/a.txt", old_string: "original", new_string: "blind", expected_revision: "sha256:" + (await sha(enc.encode("original\n"))).slice(0, 16) });
+    ok(q.isError && /hasn't read/.test(q.text) && L.now("/a.txt") === "original\n", "r1-3: …nor a text file this chat never read", q.text);
+    q = await T.call("read", { path: "browser:/a.txt" });
+    const r0 = revOf(q.text);
+    L.theirs("/a.txt", "the person's\n");
+    q = await T.call("write", { path: "browser:/a.txt", content: "agent's\n", expected_revision: r0 });
+    ok(q.isError && (q.text.match(/sha256:[0-9a-f]{16}/g) ?? []).every((x) => x === r0) && L.now("/a.txt") === "the person's\n", "r1-3: a stale write's refusal names no newer revision to retry with", q.text);
+    // (a revision read in one turn serves the next: the page keeps them per chat)
+    const kept = new Set();
+    const T1 = fileTools({ ...AS, locations: () => [L], seen: kept });
+    q = await T1.call("read", { path: "browser:/a.txt" });
+    q = await fileTools({ ...AS, locations: () => [L], seen: kept }).call("edit", { path: "browser:/a.txt", old_string: "person's", new_string: "agreed", expected_revision: revOf(q.text) });
+    ok(!q.isError && L.now("/a.txt") === "the agreed\n", "r1-3: a revision this chat read in an earlier turn is taken", q.text);
+    q = await fileTools({ ...AS, locations: () => [L], seen: kept }).call("edit", { path: "browser:/a.txt", old_string: "agreed", new_string: "again", expected_revision: /revision (sha256:[0-9a-f]{16})/.exec(q.text)?.[1] });
+    ok(!q.isError && L.now("/a.txt") === "the again\n", "r1-3: …and the revision of its own last change", q.text);
+    q = await T.call("write", { path: "browser:/made.txt", content: "one" });
+    const made = /revision (sha256:[0-9a-f]{16})/.exec(q.text)?.[1];
+    q = await T.call("write", { path: "browser:/made.txt", content: "two", expected_revision: made });
+    ok(made && !q.isError && L.now("/made.txt") === "two", "r1-3: …and of a file it just made", q.text);
+  }
+
+  // r1-4: a turn stopped while the version is looked up: nothing written
+  {
+    const { L } = fresh({});
+    const ac = new AbortController();
+    const v0 = L.versions;
+    L.versions = async (ps) => { ac.abort(); return v0(ps); };
+    const q = await fileTools({ ...AS, locations: () => [L] }).call("write", { path: "browser:/late.txt", content: "x" }, ac.signal);
+    ok(q.isError && /stopped/.test(q.text) && L.now("/late.txt") === null && L.writes === 0, "r1-4: stopped while its version is looked up: the file isn't made", q.text);
+  }
+
+  // r1-5: opaque versions that share their first 16 characters: distinct revisions, the stale write refused
+  {
+    const { L, T } = fresh({ "/o.txt": "first\n" });
+    const r0 = L.read, w0 = L.writeIfUnchanged;
+    const ver = () => (L.now("/o.txt") === "first\n" ? "202612210000000001" : "202612210000000002");
+    L.read = async (p) => ({ ...(await r0(p)), sha256: ver() });
+    L.writeIfUnchanged = async (p, b, base) => { if (base !== ver()) return { conflict: true, current: { version: "", sha256: ver() } }; const g = await r0(p); const w = await w0(p, b, g.sha256); return "ok" in w ? { ...w, sha256: ver() } : w; };
+    let q = await T.call("read", { path: "browser:/o.txt" });
+    const ra = revOf(q.text);
+    L.theirs("/o.txt", "second\n");
+    q = await T.call("read", { path: "browser:/o.txt" });
+    const rb = revOf(q.text);
+    q = await T.call("write", { path: "browser:/o.txt", content: "stale\n", expected_revision: ra });
+    ok(ra !== rb && q.isError && L.now("/o.txt") === "second\n", "r1-5: versions 202612210000000001 and …02: two revisions, the write on the first refused", { ra, rb, q: q.text });
+  }
+
+  // r1-6: overlapping matches are ambiguous
+  {
+    const { L, T } = fresh({ "/d.txt": "---" });
+    let q = await T.call("read", { path: "browser:/d.txt" });
+    q = await T.call("edit", { path: "browser:/d.txt", old_string: "--", new_string: "=", expected_revision: revOf(q.text) });
+    ok(q.isError && /more than once/.test(q.text) && L.now("/d.txt") === "---", "r1-6: \"--\" in \"---\" (two overlapping places): refused, nothing written", q.text);
+  }
+
+  // r1-7: a byte-order mark kept through an edit
+  {
+    const bom = new Uint8Array([0xef, 0xbb, 0xbf, ...enc.encode("one,two\r\n1,2\r\n")]);
+    const { L, T } = fresh({});
+    L.theirs("/c.csv", "");
+    L.read = ((r0) => async (p) => (p === "/c.csv" && !L.touched ? { bytes: bom.slice(), version: "1", sha256: await sha(bom) } : r0(p)))(L.read);
+    L.writeIfUnchanged = async (p, b, base) => { if (base !== (await sha(bom))) return { conflict: true, current: { version: "", sha256: "" } }; L.touched = b; return { ok: true, version: "2", sha256: await sha(b) }; };
+    let q = await T.call("read", { path: "browser:/c.csv" });
+    q = await T.call("edit", { path: "browser:/c.csv", old_string: "two", new_string: "six", expected_revision: revOf(q.text) });
+    const out = L.touched instanceof Uint8Array ? [...L.touched.subarray(0, 3)] : null;
+    ok(!q.isError && out?.join() === "239,187,191" && new TextDecoder("utf-8", { ignoreBOM: true }).decode(L.touched) === "﻿one,six\r\n1,2\r\n", "r1-7: an edit of a BOM-prefixed CSV keeps its EF BB BF and every other byte", { q: q.text, out });
+  }
+
+  // r1-8: an edit whose result is over the cap: refused before anything is written
+  {
+    const { L, T } = fresh({ "/a.txt": "a".repeat(100_001) });
+    let q = await T.call("read", { path: "browser:/a.txt" });
+    q = await T.call("edit", { path: "browser:/a.txt", old_string: "a", new_string: "b".repeat(80), replace_all: true, expected_revision: revOf(q.text) });
+    ok(q.isError && /over the 8\.0 MB/.test(q.text) && L.writes === 0, "r1-8: 100,001 replacements making 8 MB: refused, nothing written", q.text);
+  }
+
+  // r1-9: the first of two different code cells changed to match the second: each keeps its own id and outputs
+  {
+    const L = stand("n", { name: "lab" }, { "/p.ipynb": nbOf([code("one", "print(1)", "1\n"), code("two", "print(2)", "2\n")]) });
+    const T = fileTools({ ...AS, locations: () => [L], writeHosts: () => true });
+    let q = await T.call("read", { path: "lab:/p.ipynb" });
+    q = await T.call("edit", { path: "lab:/p.ipynb", old_string: "print(1)", new_string: "print(2)", expected_revision: revOf(q.text) });
+    const c = JSON.parse(L.now("/p.ipynb")).cells;
+    ok(!q.isError && c[0].id === "one" && !c[0].outputs.length && c[1].id === "two" && c[1].outputs.length === 1, "r1-9: print(1) changed to print(2) beside print(2): the first keeps its id (outputs cleared), the second its id and outputs", c.map((x) => [x.id, x.source.join(""), x.outputs.length]));
+  }
+
+  // r1-10: an edit that leaves a fence open in a Markdown cell, before a code cell: refused, the code cell kept
+  {
+    const L = stand("n", { name: "lab" }, { "/f.ipynb": nbOf([mdc("m", "Intro"), code("c", "y = 2", "2\n")]) });
+    const T = fileTools({ ...AS, locations: () => [L], writeHosts: () => true });
+    const before = L.now("/f.ipynb");
+    let q = await T.call("read", { path: "lab:/f.ipynb" });
+    q = await T.call("edit", { path: "lab:/f.ipynb", old_string: "Intro", new_string: "Intro\n```python\nx = 1", expected_revision: revOf(q.text) });
+    ok(q.isError && /isn't closed/.test(q.text) && L.now("/f.ipynb") === before, "r1-10: a fence opened in Markdown and not closed before a code cell: refused, the code cell and its output kept", q.text);
+  }
+
+  // r1-11: write over a notebook read refuses (the plain form can't give it back): refused too
+  {
+    const L = stand("n", { name: "lab" }, { "/u.ipynb": nbOf([mdc("m", "An open fence:\n```python\nx = 1"), code("c", "y = 2")]) });
+    const kept = new Set();
+    const T = fileTools({ ...AS, locations: () => [L], writeHosts: () => true, seen: kept });
+    const before = L.now("/u.ipynb");
+    const rev = "sha256:" + (await sha(enc.encode(before))).slice(0, 16);
+    kept.add(JSON.stringify([L.id, "/u.ipynb", rev]));
+    const q = await T.call("write", { path: "lab:/u.ipynb", content: "# Short\n", expected_revision: rev });
+    ok(q.isError && /can't be shown in the plain form/.test(q.text) && L.now("/u.ipynb") === before, "r1-11: write with its current revision over a notebook read refuses: refused, both cells kept", q.text);
+  }
+
+  // r1-12, 13, 14: notebook_check: Windows line ends, fenced examples, one cell with many problems
+  {
+    const { T } = fresh({
+      "/crlf.ipynb": nbOf([mdc("m", "$x$\r\n$y$")]),
+      "/fence.ipynb": nbOf([mdc("m", "An example:\n```text\nfirst\n$fracN_p$\nwith a literal \\n here\n```\nafter")]),
+      "/many.ipynb": nbOf([mdc("m", "$fracN_p$ ".repeat(110))]),
+    });
+    let q = await T.call("notebook_check", { path: "browser:/crlf.ipynb" });
+    ok(!q.isError && /no problems found/.test(q.text), "r1-12: Markdown with Windows line ends: no lost escape reported", q.text);
+    q = await T.call("notebook_check", { path: "browser:/fence.ipynb" });
+    ok(!q.isError && /no problems found/.test(q.text), "r1-13: a multiline fenced example (fracN_p, a literal \\n on its later lines): ignored as code", q.text);
+    q = await T.call("notebook_check", { path: "browser:/many.ipynb" });
+    ok(!q.isError && /cell 1 \(Markdown\): .*frac/.test(q.text) && q.text.length <= RESULT_MAX, "r1-14: one cell with 110 problems: its line is shown (the first problems, the rest counted)", { n: q.text.length, head: q.text.slice(0, 300) });
+  }
+
+  // r1-15: a long line read on with column
+  {
+    ok(FILE_TOOLS.find((t) => t.name === "read").args.column !== undefined, "r1-15: read takes column (the schema says so)");
+    const { T } = fresh({ "/long.txt": "a".repeat(2000) + "TAIL\n" });
+    let q = await T.call("read", { path: "browser:/long.txt" });
+    const m = /offset (\d+) and column (\d+)/.exec(q.text);
+    q = await T.call("read", { path: "browser:/long.txt", offset: Number(m?.[1]), column: Number(m?.[2]) });
+    ok(m && /\tTAIL/.test(q.text) && !/aaaa/.test(q.text), "r1-15: the suggested offset and column give the rest of the line", q.text.slice(0, 200));
+  }
+
+  // r1-16: deep paths: the answer, its continuation included, fits what the model reads
+  {
+    const deep = "/" + ["d".repeat(200), "e".repeat(200), "f".repeat(200)].join("/") + "/x.txt";
+    const { T } = fresh({ [deep]: Array.from({ length: 90 }, () => "z".repeat(100)).join("\n") + "\n" });
+    const q = await T.call("read", { path: "browser:" + deep });
+    ok(q.text.length <= RESULT_MAX && /read on with offset \d+/.test(q.text), "r1-16: 90 lines under three 200-character folders: the continuation inside the answer's 6,000 characters", { n: q.text.length });
+  }
+
+  // r1-17: minified JSON shown pretty-printed keeps its numbers exactly
+  {
+    const { T } = fresh({ "/big.json": `{"id":9007199254740993,"description":"${"x".repeat(2001)}"}` });
+    const q = await T.call("read", { path: "browser:/big.json" });
+    ok(/pretty-printed/.test(q.text) && /9007199254740993/.test(q.text) && !/9007199254740992/.test(q.text), "r1-17: an integer past 2^53 shown as the file has it", q.text.slice(0, 300));
+  }
+
+  // r1-18: a range read's continuation is an address that reads back
+  {
+    const { T } = fresh({ "/lines.txt": "1\n2\n3\n4\n" });
+    let q = await T.call("read", { path: "browser:/lines.txt:1-2" });
+    ok(/^browser:\/lines\.txt:1-2$/m.test(q.text) && /or browser:\/lines\.txt:3-4\)/.test(q.text) && !/:1-2:/.test(q.text), "r1-18: lines 1-2 read: shown as browser:/lines.txt:1-2, read on at browser:/lines.txt:3-4", q.text);
+    q = await T.call("read", { path: "browser:/lines.txt:3-4" });
+    ok(/\t3\n\s+4\t4/.test(q.text), "r1-18: …which gives lines 3-4", q.text);
+  }
+
+  // r1-21: volumes: a volume whose name ends like a line number, and a machine without history
+  {
+    const Q = stand(`${CLOUD_PLACE}:q`, { name: CLOUD_PLACE, dir: "/Q:10" }, {}, { kind: CLOUD_PLACE, label: "Q:10" });
+    const NH = stand("nh", { name: "nh" }, {}, { caps: {} });
+    const q = await fileTools({ ...AS, locations: () => [B, Q, NH], writeHosts: () => true }).call("volumes", {});
+    ok(!/null/.test(q.text) && /"Q:10": its name can't be written as an address[\s\S]*rename/.test(q.text) && /nh:\/ — "nh": online, read only for you \(it doesn't keep history/.test(q.text), "r1-21: no \"null\" address (rename said instead), and a place without history isn't said to take changes", q.text);
+  }
+
+  // r1-26: open of a folder: refused (ls lists it), nothing shown
+  {
+    const shown = [];
+    const L = stand("b", { name: "browser" }, { "/dir/x.txt": "x" }, { kind: "browser" });
+    L.versions = async (ps) => ps.map((p) => ({ path: p, version: "d" }));
+    const q = await fileTools({ ...AS, locations: () => [L], open: (l, e, s) => shown.push(s) }).call("open", { path: "browser:/dir" });
+    ok(q.isError && /is a folder/.test(q.text) && !shown.length, "r1-26: open of a folder: refused, saying ls lists it", q.text);
+  }
+}
+
+// r1-1: a write written as text (a JSON example in the reply) is the model's words, never run; a read written so still is
+{
+  const { runAgentPi, piOverBackend } = await import("./pi-harness.ts");
+  const ran = [];
+  const tools = { async call(name, args) { ran.push(name); return { text: "ok" }; } };
+  const example = '{"write":{"path":"browser:/example.txt","content":"example"}}';
+  const backend = (answer) => ({ label: "x", async chat() { return { content: JSON.stringify({ thought: "", tool: "final", args: { answer } }), ms: 0, usage: {} }; } });
+  const r = await runAgentPi(piOverBackend(backend(example), "x"), tools, "a JSON example of a write, please", { maxSteps: 4, maxTokens: 100, temperature: 0, signal: new AbortController().signal, specs: FILE_TOOLS, system: "s" });
+  ok(!ran.includes("write") && r.answer === example, "r1-1: a write written as text in the reply: shown as the answer, never run", { ran, answer: r.answer });
+  ok(["write", "edit", "open"].every((n) => FILE_TOOLS.find((t) => t.name === n).changes === true) && ["volumes", "ls", "read", "notebook_check"].every((n) => !FILE_TOOLS.find((t) => t.name === n).changes), "r1-1: write, edit and open are the tools that change something");
+}
+
 console.log(`\n${checks - fails}/${checks} passed`);
 if (fails) process.exit(1);

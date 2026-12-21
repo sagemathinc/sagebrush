@@ -10,7 +10,9 @@ type Katex = { renderToString(tex: string, o: Record<string, unknown>): string }
 /** A Markdown text's math: $…$, $$…$$, \(…\) and \[…\], outside code (fenced blocks and inline code spans). */
 /** A Markdown text with its code (fenced blocks, inline spans) blanked out, its other characters where they were. */
 function withoutCode(md: string): string {
-  const t = md.replace(/^ {0,3}(`{3,}|~{3,})[^\n]*\n[\s\S]*?(?:\n {0,3}\1[`~]*[ \t]*(?=\n|$)|$)/gm, (m) => m.replace(/[^\n]/g, " "));
+  // (a fence's block to its closing line, or to the end of the text where it isn't closed: (?![\s\S]), as "$" here is
+  //  each line's end)
+  const t = md.replace(/^ {0,3}(`{3,}|~{3,})[^\n]*\n[\s\S]*?(?:\n {0,3}\1[`~]*[ \t]*(?=\n|(?![\s\S]))|(?![\s\S]))/gm, (m) => m.replace(/[^\n]/g, " "));
   return t.replace(/(`+)[^`\n][\s\S]*?\1/g, (m) => " ".repeat(m.length));
 }
 export function mathSpans(md: string): { tex: string; display: boolean }[] {
@@ -56,6 +58,8 @@ const near = (s: string, at: number) => JSON.stringify(s.slice(Math.max(0, at - 
 /** What's wrong in one Markdown cell's text (none: it's fine). */
 export function markdownProblems(md: string, katex: Katex | null): string[] {
   const p: string[] = [];
+  // (Windows line ends are line ends, never a lost \r)
+  md = md.replace(/\r\n/g, "\n");
   for (const [ch, what] of Object.entries(CTRL)) { const i = md.indexOf(ch); if (i >= 0) p.push(`${what} near ${near(md, i)}`); }
   for (const m of md.matchAll(/[\u0000-\u0007\u000e-\u001f\u007f]/g)) { p.push(`a control character U+${m[0].charCodeAt(0).toString(16).padStart(4, "0").toUpperCase()} near ${near(md, m.index!)}`); break; }
   // (in the prose and math, not in code, where a tab or a "\n" is code's own)
@@ -73,6 +77,8 @@ export function markdownProblems(md: string, katex: Katex | null): string[] {
   return p;
 }
 
+/** The most problems said of one cell (its line), the rest counted. */
+const PER_CELL = 6;
 /** notebook_check's lines for a notebook's Markdown cells (`cells`, in the notebook's order, each with its number):
  *  "cell N (Markdown): ok", or its problems. None when it has no Markdown cells. */
 export function markdownLines(cells: { index: number; code: string }[], katex: Katex | null): { lines: string[]; bad: number } {
@@ -80,7 +86,9 @@ export function markdownLines(cells: { index: number; code: string }[], katex: K
   const lines = cells.map((c) => {
     const p = markdownProblems(c.code, katex);
     if (p.length) bad++;
-    return `cell ${c.index + 1} (Markdown): ${p.length ? p.join("; ") : "ok"}`;
+    // (a cell's first problems, the rest counted: one cell's line never so long that none of it is shown)
+    const shown = p.slice(0, PER_CELL).join("; ") + (p.length > PER_CELL ? `; and ${p.length - PER_CELL} more` : "");
+    return `cell ${c.index + 1} (Markdown): ${p.length ? shown : "ok"}`;
   });
   return { lines, bad };
 }

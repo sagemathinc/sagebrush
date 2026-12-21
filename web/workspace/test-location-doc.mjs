@@ -346,6 +346,45 @@ const until = async (f, ms = 2000) => { const t = Date.now(); while (Date.now() 
   await d.retry();
   ok(d.state().kind === "clean" && shown.at(-1) === "hi", "…Try again: read and shown");
 }
+// P6 (#21554 r1-27): typing while Reload theirs is on its way is newer than the choice: kept, and asked
+{
+  const L = stand({ "/p6.txt": "base" });
+  const { d, shown } = open(L, "/p6.txt");
+  await until(() => d.state().kind === "clean");
+  d.edit("mine"); await L.theirs("/p6.txt", "theirs"); await until(() => d.state().kind === "conflict");
+  L.readDelay = 60;
+  const reload = d.reloadTheirs();
+  await sleep(10);
+  d.edit("typed after the choice");
+  await reload; L.readDelay = 0;
+  ok(d.text() === "typed after the choice" && d.state().kind === "conflict" && shown.at(-1) !== "theirs", "P6: typing while Reload theirs is on its way: the typing kept, asked (never replaced by theirs, never marked clean)", { st: d.state(), text: d.text(), shown: shown.at(-1) });
+}
+// P6b (#21554 r1-27): typing after a read failed (away), then Try again: the typing kept, asked
+{
+  const L = stand({ "/p6b.txt": "base" });
+  const { d, shown } = open(L, "/p6b.txt");
+  await until(() => d.state().kind === "clean");
+  const r = L.read; L.read = async () => { throw new Error("offline"); };
+  await L.theirs("/p6b.txt", "theirs");
+  await until(() => d.state().kind === "away");
+  d.edit("typed while away");
+  L.read = r;
+  await d.retry();
+  ok(d.text() === "typed while away" && d.unsaved() && d.state().kind === "conflict" && shown.at(-1) !== "theirs", "P6b: typing after a failed read, then Try again: the typing kept, asked (never replaced, never clean)", { st: d.state(), text: d.text(), shown: shown.at(-1) });
+}
+// P7 (#21554 r1-28): a save on its way, the person undoes back to the file's text, then closes: the file ends as shown
+{
+  const L = stand({ "/p7.txt": "start" });
+  const { d } = open(L, "/p7.txt");
+  await until(() => d.state().kind === "clean");
+  L.writeDelay = 60;
+  d.edit("mine"); const s = d.save();
+  await sleep(10);
+  d.edit("start");
+  const kept = await d.close();
+  await s; await sleep(100); L.writeDelay = 0;
+  ok(kept === null && L.now("/p7.txt") === "start", "P7: undo to the file's text while a save is on its way, then Close: the file has the text shown (start), never the undone one", { kept, file: L.now("/p7.txt"), writes: L.writes });
+}
 // close bounded: a location that never answers a create never holds Close forever; the text handed back
 {
   const L = stand({ "/q.txt": "a" });

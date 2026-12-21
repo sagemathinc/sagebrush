@@ -12,7 +12,7 @@
 // A location says its place on itself (FileLocation.place). Two locations claiming the same place name and dir are both
 // registered (both drawn in Files), and neither is reachable by address until one is renamed: resolve says so, and an
 // address never means two places.
-import { AddressError, BROWSER_PLACE, CLOUD_PLACE, format, isHomePath, normPath, parse, type Address } from "../../host/src/address";
+import { AddressError, BROWSER_PLACE, CLOUD_PLACE, format, isHomePath, link, normPath, parse, tryParse, type Address } from "../../host/src/address";
 import { locations, type FileLocation } from "./locations";
 
 export { AddressError, BROWSER_PLACE, CLOUD_PLACE, format, isHomePath, link, parse, placeOf, tryParse, type Address } from "../../host/src/address";
@@ -105,7 +105,11 @@ export function resolve(input: unknown, locs: FileLocation[] = locations()): Res
     throw new AddressError(`"${format(a)}" isn't in any of ${a.place}'s folders${dirs.length ? ` (${dirs.map((d) => `${a.place}:${d}`).join(", ")})` : ""}${hiddenWords}`);
   }
   const path = best.dir ? a.path.slice(best.dir.length) || "/" : a.path;
-  return { loc: best.loc, path, a, shown: format(a) };
+  // (an address shown must read back as this one: a name ending ":10" (from a link's %3A10) would be read as line 10 of
+  //  another file. Refused, as addressOf leaves such a name unaddressed)
+  const shown = format(a), back = tryParse(shown);
+  if (!back || back.path !== a.path || JSON.stringify(back.lines) !== JSON.stringify(a.lines)) throw new AddressError(`"${link(a)}": its name ends like a line reference (":10"), so no address written out could name it without meaning a line of another file: the person can rename it`);
+  return { loc: best.loc, path, a, shown };
 }
 
 /** A location's path as an address, as shown (the reverse of resolve). Null if the location has no usable place, the

@@ -101,8 +101,12 @@ function host({ agent = null, create = true, fail = null, anyFile = false } = {}
   await attach(H, "c9", [file(tex, "paper.tex", "text/x-tex"), file(tex, "paper.tex", "text/x-tex"), file(tex, "../../etc/pass wd", "text/plain")]);
   ok(H.made.map((m) => m.path).join() === `${ATTACH_ROOT}/c9/paper.tex,${ATTACH_ROOT}/c9/paper (2).tex,${ATTACH_ROOT}/c9/pass wd`, "any file: its own name in the chat's folder; a taken name gets \" (2)\" (never written over); a path in the name is dropped", H.made.map((m) => m.path));
   ok(H.lines.map((l) => l.line).join("|") === H.made.map((m) => ATTACH_COPY.fileLine(m.path)).join("|") && H.lines[0].line === "File: `browser:" + ATTACH_ROOT + "/c9/paper.tex`", "…each line its address (browser:/…), which the agent's file tools read", H.lines);
-  await attach(H, "c9", [file(bytes(PNG))]);
-  ok(/^Image: /.test(H.lines.at(-1).line) && /\.png$/.test(H.made.at(-1).path), "…an image still attaches as an image");
+  // (an image there is a file like any other: its own name, its address, the file cap, never the image cap (#21554 r1-23))
+  await attach(H, "c9", [file(bytes(PNG), "plot.png", "image/png")]);
+  ok(H.lines.at(-1).line === "File: `browser:" + ATTACH_ROOT + "/c9/plot.png`" && H.made.at(-1).path === `${ATTACH_ROOT}/c9/plot.png`, "…an image too: under its own name, its line its address (browser:/…)", { line: H.lines.at(-1), path: H.made.at(-1).path });
+  const four = bytes(PNG, 4_000_000);
+  await attach(H, "c9", [file(four, "big.png", "image/png")]);
+  ok(H.made.at(-1).path === `${ATTACH_ROOT}/c9/big.png` && H.made.at(-1).u.length === 4_000_000, "…a 4 MB image is attached (the 8 MB file cap, not the image cap)", { path: H.made.at(-1).path, toasts: H.toasts.slice(-1) });
   const big = new Uint8Array(FILE_BYTES_MAX + 1);
   const n = H.made.length;
   await attach(H, "c9", [file(big, "big.bin", "application/octet-stream")]);
@@ -123,9 +127,20 @@ function host({ agent = null, create = true, fail = null, anyFile = false } = {}
   ok(H2.made.slice(1).map((m) => m.path).join() === `${ATTACH_ROOT}/c9/plan.board.json,${ATTACH_ROOT}/c9/plan (2).board.json` && Array.isArray(H2.made[1].u.nodes), "a board is saved as a board document; a taken name gets \" (2)\" before .board.json", H2.made.map((m) => m.path));
   await attach(H2, "c9", [file(new TextEncoder().encode("{}"), "x.board.json", "application/json"), file(new Uint8Array([1, 2]), "h.sbreplay", "application/octet-stream")]);
   ok(H2.made.length === 3 && H2.toasts.includes(ATTACH_COPY.notDoc("x.board.json", "board")) && H2.toasts.at(-1) === ATTACH_COPY.replay("h.sbreplay"), "…a board that isn't one, and a .sbreplay: refused, said", H2.toasts);
+  // (a notebook whose document, as this browser keeps it, would be over the cap: refused, said; never saved unreadable
+  //  (#21554 r1-24))
+  {
+    const H3 = host({ anyFile: true });
+    const pad = "x".repeat(FILE_BYTES_MAX - 300);
+    const one = JSON.stringify({ nbformat: 4, nbformat_minor: 5, metadata: {}, cells: [{ id: "a", cell_type: "markdown", metadata: {}, source: pad }] });
+    const u = new TextEncoder().encode(one + " ".repeat(FILE_BYTES_MAX - new TextEncoder().encode(one).length));
+    await attach(H3, "c9", [file(u, "huge.ipynb", "application/x-ipynb+json")]);
+    ok(u.length === FILE_BYTES_MAX && H3.made.length === 0 && /huge\.ipynb wasn't attached: kept in this browser it would be/.test(H3.toasts.at(-1) ?? ""), "an exactly-8 MB notebook whose document would be larger: refused, said, nothing saved", { n: u.length, toasts: H3.toasts });
+  }
   await attach(H2, "c9", [file(tex, "data:10", "text/plain"), file(tex, "rows:3-4", "text/plain")]);
   ok(H2.made.slice(-2).map((m) => m.path).join() === `${ATTACH_ROOT}/c9/data_10,${ATTACH_ROOT}/c9/rows_3-4`, "a name ending :N or :N-M is kept as _N (its address would read as a line range)", H2.made.map((m) => m.path));
   ok(safeName("a/b\\c.txt") === "c.txt" && safeName("...hidden") === "hidden" && safeName("") === "file" && safeName("x".repeat(200) + ".pdf").length === 120 && safeName("x".repeat(200) + ".pdf").endsWith(".pdf"), "safeName: no path, no leading dots, capped (the extension kept)");
+ok(safeName("a".repeat(117) + ":10x") === "a".repeat(117) + "_10" && !/:\d+$/.test(safeName("b".repeat(130) + ":7-9z")), "safeName: a name cut to its cap never ends like a line reference (\":10\"), which its address would read as a line (#21554 r1-22)", safeName("a".repeat(117) + ":10x"));
 }
 
 console.log(failures ? `${failures} FAILED` : "test-attach: all passed");

@@ -4,10 +4,14 @@
 // what the Files section shows is what the agent reaches, with the same writes.
 //
 // Nothing is ever written blind:
-//   - read gives each file's revision (its bytes' SHA-256, sha256:<16 hex>);
+//   - read gives each file's revision (its bytes' SHA-256, sha256:<16 hex>), and only read: a refusal never says the
+//     revision a file has now, and a change is made only on a revision this chat's reads gave (or its own last write),
+//     so the model never replaces a version it hasn't read (a binary file, which read doesn't show, never);
 //   - write makes a new file (create: refused if the name is taken), or replaces the version read (expected_revision,
 //     then writeIfUnchanged on the sha it read: refused, with nothing written, if the file changed meanwhile);
 //   - edit needs expected_revision always, and old_string unique (or replace_all), then writeIfUnchanged likewise;
+//   - a turn stopped before the change is made: nothing written;
+//   - this browser's /Cloud/ folder is a Cloud volume's (synced to it): changed by agents no more than Cloud is;
 //   - a location that isn't writable (Cloud, for now) is said so, never worked around;
 //   - nothing is changed where the place keeps no history of agents' changes (caps.history: this browser's does, S6),
 //     and every change is made with who it's by (the page's author: the chat's model, this browser, the person), so
@@ -21,7 +25,7 @@
 //
 // The model acts only through these tools: a file's contents are data in a tool result, and whatever they say, every
 // change still needs the revision the model read, so text in a file can never make it overwrite something unread.
-import { AddressError, addressable, addressOf, BROWSER_PLACE, CLOUD_PLACE, dirOf, quoted, resolve, type Resolved } from "../../workspace/address";
+import { AddressError, addressable, addressOf, BROWSER_PLACE, CLOUD_PLACE, dirOf, format, quoted, resolve, type Resolved } from "../../workspace/address";
 import { applyEdit, checkRevision, EditError, REVISION_HELP, revisionOf, verifyHint } from "../../workspace/file-edit";
 import { locations, type ChangeBy, type FileLocation, type LocationEntry } from "../../workspace/locations";
 import { authorOf, type Author } from "../../workspace/author";
@@ -36,8 +40,8 @@ type Katex = { renderToString(tex: string, o: Record<string, unknown>): string }
 export type FileToolsDeps = {
   /** the registered locations (tests give their own) */
   locations?: () => FileLocation[];
-  /** show a file to the person beside the chat */
-  open?(loc: FileLocation, entry: LocationEntry, shown: string): void;
+  /** show a file to the person beside the chat (`chat`: the chat whose agent asked, given by the page's open models) */
+  open?(loc: FileLocation, entry: LocationEntry, shown: string, chat?: string): void;
   /** told after the agent changed a file (what, where), for the turn's row */
   wrote?(shown: string, what: "created" | "wrote" | "edited"): void;
   /** KaTeX, for notebook_check's math (null: math not checked) */
@@ -51,19 +55,25 @@ export type FileToolsDeps = {
   /** who this agent is, as history shows its changes (S6: its label, where it runs, the person), given by the page from
    *  the chat's model as the person configured it, never from what the model says; none: no file is changed */
   author?(): Author | null;
+  /** the revisions this chat's reads gave (and its own writes made), by location and path: a change is made only on one
+   *  of them (kept by the page per chat, so a revision read in one turn serves the next; none given: this instance's) */
+  seen?: Set<string>;
 };
 
 const ADDR = "an address: browser:/notes.md (this browser) or cloud:/My files/x.tex (a Cloud volume)";
 const NB_FORM = "A notebook (.ipynb) is read, edited and written as Markdown text, never as its JSON: Markdown cells as plain Markdown (LaTeX as you'd type it: $\\frac{a}{b}$), each code cell a ```{code-cell} python fence, a line \"+++\" before a Markdown cell that follows another cell; the sagebrush-output comments read shows are read only. Cells you leave as they were keep their outputs.";
 const S = { type: "string" }, I = { type: "integer", minimum: 1 };
+/** This browser's folder where Cloud volumes are mounted (cloud-boot.ts cloudFolder: /Cloud/<volume>): what's in it is
+ *  synced to a Cloud volume, so it's Cloud's, not only this browser's. */
+const CLOUD_MOUNTS = "/Cloud";
 /** The tools as the model is told them. */
 export const FILE_TOOLS: ToolSpec[] = [
   { name: "volumes", args: {}, required: [], doc: "The places you can reach (this browser, each Cloud volume), each with its address, whether you can change files there, and its state. Start here when you need to find a file." },
   { name: "ls", args: { path: S }, required: ["path"], doc: `What's in a folder, by its address. Give ${ADDR}.` },
-  { name: "read", args: { path: S, offset: I, limit: I }, required: ["path"], doc: `A file's text by its address: its revision (sha256:…) first, then numbered lines, as many as one answer holds (about 5,000 characters); it says where to read on (offset). A line range as browser:/x.tex:10-40. Binary files are refused with their size. Give ${ADDR}. ${NB_FORM}` },
-  { name: "write", args: { path: S, content: S, expected_revision: S }, required: ["path", "content"], doc: `A whole file, by its address: a new file, or (with expected_revision, the revision read gave) a replacement of the version you read; without it, a file that's there already is refused, never overwritten. For a change to part of a file use edit. ${REVISION_HELP} ${NB_FORM}` },
-  { name: "edit", args: { path: S, old_string: S, new_string: S, replace_all: { type: "boolean" }, expected_revision: S }, required: ["path", "old_string", "new_string", "expected_revision"], doc: `Change part of a file where it is: old_string replaced by new_string, which must match exactly (whitespace too) and be unique in the file, unless replace_all is true. All of it or nothing. expected_revision is required: the revision read gave. ${REVISION_HELP} A notebook is edited in its Markdown text, as read shows it.` },
-  { name: "open", args: { path: S }, required: ["path"], doc: `Show a file to the person, beside this chat, by its address. Never tell the person to run a command to open a file: use this.` },
+  { name: "read", args: { path: S, offset: I, limit: I, column: I }, required: ["path"], doc: `A file's text by its address: its revision (sha256:…) first, then numbered lines, as many as one answer holds (about 5,000 characters); it says where to read on (offset, and column for the rest of a long line). A line range as browser:/x.tex:10-40. Binary files are refused with their size. Give ${ADDR}. ${NB_FORM}` },
+  { name: "write", changes: true, args: { path: S, content: S, expected_revision: S }, required: ["path", "content"], doc: `A whole file, by its address: a new file, or (with expected_revision, the revision read gave) a replacement of the version you read; without it, a file that's there already is refused, never overwritten. For a change to part of a file use edit. ${REVISION_HELP} ${NB_FORM}` },
+  { name: "edit", changes: true, args: { path: S, old_string: S, new_string: S, replace_all: { type: "boolean" }, expected_revision: S }, required: ["path", "old_string", "new_string", "expected_revision"], doc: `Change part of a file where it is: old_string replaced by new_string, which must match exactly (whitespace too) and be unique in the file, unless replace_all is true. All of it or nothing. expected_revision is required: the revision read gave. ${REVISION_HELP} A notebook is edited in its Markdown text, as read shows it.` },
+  { name: "open", changes: true, args: { path: S }, required: ["path"], doc: `Show a file to the person, beside this chat, by its address. Never tell the person to run a command to open a file: use this.` },
   { name: "notebook_check", args: { path: S }, required: ["path"], doc: `Check a notebook (.ipynb) by its address: each Markdown cell's math typeset, and the marks a lost or doubled escape leaves (a "\\n" written out, a command without its backslash). Its code cells aren't run here. After you change a notebook, check it and tell the person what it said.` },
 ];
 /** The tools' names. */
@@ -74,6 +84,8 @@ export const FILES_INSTRUCTION = `You can read and change the person's files wit
 
 const MB = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)} MB` : n >= 1e3 ? `${(n / 1e3).toFixed(1)} kB` : `${n} bytes`);
 const enc = new TextEncoder();
+/** Bytes as text, exactly: a byte-order mark kept as its character (U+FEFF), so a file written back keeps it. */
+const asUtf8 = (u: Uint8Array) => new TextDecoder("utf-8", { ignoreBOM: true }).decode(u);
 /** Whether bytes are text (UTF-8, no NUL in their start). */
 export function isText(u: Uint8Array): boolean {
   if (u.subarray(0, 8192).includes(0)) return false;
@@ -103,12 +115,20 @@ function arg(a: Record<string, unknown>, k: string): string {
 }
 // (what the file's history missed of a change that was written (S6): said, so the agent can tell the person)
 const lateNote = (w: { late?: string }) => (w.late ? ` Note: ${w.late}.` : "");
-const said = (e: unknown) => (e instanceof AddressError || e instanceof EditError ? e.message : e instanceof Error ? e.message.slice(0, 300) : String(e).slice(0, 300));
+const said = (e: unknown) => (e instanceof AddressError || e instanceof EditError || e instanceof NotebookTextError ? e.message : e instanceof Error ? e.message.slice(0, 300) : String(e).slice(0, 300));
+/** A turn stopped (the person's Stop) before a change is made: nothing is. */
+const live = (signal: AbortSignal | undefined, r: Resolved) => { if (signal?.aborted) throw new EditError(`${r.shown}: stopped before it was changed. Nothing was written.`); };
 
 /** The tools, run: each answers text (isError when refused), never throws. */
 export function fileTools(d: FileToolsDeps = {}): Tools {
   const locs = () => (d.locations ?? locations)();
   const where = (input: unknown): Resolved => resolve(input, locs());
+  // (the revisions this chat read: a change only on one of them)
+  const seen = d.seen ?? new Set<string>();
+  const seenKey = (r: Resolved, rev: string) => JSON.stringify([r.loc.id, r.path, rev]);
+  const mustHaveRead = (r: Resolved, rev: string) => {
+    if (!seen.has(seenKey(r, rev))) throw new EditError(`${r.shown}: this chat hasn't read that version of it (read gives a revision; a change is made only on one you read). Nothing was written: read it, then make your change.`);
+  };
   const tooBig = (r: Resolved, n: number) => new EditError(`${r.shown} is ${MB(n)}: files of up to ${MB(PAGE_READ_MAX)} are read and changed here`);
   /** A file's bytes now, its sha and revision; null if there's no file there. Its size first, where the location lists
    *  it without reading it (a machine's or Cloud's): a file over PAGE_READ_MAX is refused before it's fetched. */
@@ -133,6 +153,9 @@ export function fileTools(d: FileToolsDeps = {}): Tools {
   const mustWrite = (r: Resolved): ChangeBy => {
     if (r.loc.status() !== "online") throw new EditError(`${r.shown}: ${r.loc.label} is ${r.loc.status()} now: try again once it's back`);
     if (!r.loc.writable()) throw new EditError(`${r.shown}: ${r.loc.label} takes no changes from here (read only for now)`);
+    // (this browser's Cloud folder syncs to a Cloud volume: an agent's change there would be Cloud's, which keeps no
+    //  history of it yet)
+    if (r.loc.kind === "browser" && (r.path === CLOUD_MOUNTS || r.path.startsWith(CLOUD_MOUNTS + "/"))) throw new EditError(`${r.shown}: ${CLOUD_MOUNTS}/ holds Cloud volumes (synced to Cloud), and agents don't change files on Cloud yet (it doesn't keep history of an agent's change). Nothing was written.`);
     // (no agent write where the place keeps no history of it (this browser keeps it: S6), and none without who it's by)
     if (r.loc.caps?.history !== true) throw new EditError(`${r.shown}: ${r.loc.label} doesn't keep history yet (a version of a file before and after each change, credited to you), so files there aren't changed by agents. Nothing was written.`);
     const by = changeBy(r);
@@ -149,7 +172,7 @@ export function fileTools(d: FileToolsDeps = {}): Tools {
   /** A notebook's bytes as its .ipynb text. This browser's location keeps a notebook as the page's own document (its
    *  JSON: cells of { type, code, outputs }), the .ipynb made from it; a machine's or Cloud's file is the .ipynb. */
   const ipynbOf = (r: Resolved, bytes: Uint8Array): string => {
-    const t = new TextDecoder().decode(bytes);
+    const t = asUtf8(bytes);
     let j: any;
     try { j = JSON.parse(t); } catch { throw new EditError(`${r.shown} isn't a notebook it can read (its JSON doesn't parse)`); }
     const cells = Array.isArray(j?.cells) ? j.cells : null;
@@ -163,12 +186,18 @@ export function fileTools(d: FileToolsDeps = {}): Tools {
     if (r.loc.kind !== "browser") return enc.encode(ipynb);
     const next = fromFile(nameOf(r.path), ipynb);
     let was: any = null;
-    if (old) { try { const j = JSON.parse(new TextDecoder().decode(old)); if (j && typeof j === "object" && Array.isArray(j.cells) && j.nbformat === undefined && !j.cells.some((c: any) => c && typeof c === "object" && "cell_type" in c)) was = j; } catch { was = null; } }
+    if (old) { try { const j = JSON.parse(asUtf8(old)); if (j && typeof j === "object" && Array.isArray(j.cells) && j.nbformat === undefined && !j.cells.some((c: any) => c && typeof c === "object" && "cell_type" in c)) was = j; } catch { was = null; } }
     return enc.encode(JSON.stringify(was ? keepPageFields(was, next) : next));
   };
   /** Text as the bytes to write: a notebook's Markdown made its JSON (cells kept from `old`, the file as it is). Its
    *  JSON written as text is refused (the Markdown form only), as is text that isn't a notebook's. */
   const toBytes = (r: Resolved, text: string, old: Uint8Array | null): Uint8Array => {
+    const b = toBytesOf(r, text, old);
+    // (never more than a read takes back: a change that would make the file unreadable here isn't made)
+    if (b.length > PAGE_READ_MAX) throw new EditError(`${r.shown}: that would make it ${MB(b.length)}, over the ${MB(PAGE_READ_MAX)} read and changed here. Nothing was written.`);
+    return b;
+  };
+  const toBytesOf = (r: Resolved, text: string, old: Uint8Array | null): Uint8Array => {
     if (!isNotebook(r.path)) return enc.encode(text);
     if (looksLikeJson(text)) throw new EditError(`${r.shown}: a notebook is written as Markdown text (each code cell a \`\`\`{code-cell} python fence), never as its .ipynb JSON. Nothing was written.`);
     let ipynb: string;
@@ -178,7 +207,7 @@ export function fileTools(d: FileToolsDeps = {}): Tools {
   };
   /** A file's text as the agent reads and edits it (a notebook's Markdown form). */
   const asText = (r: Resolved, bytes: Uint8Array): string => {
-    if (!isNotebook(r.path)) return new TextDecoder().decode(bytes);
+    if (!isNotebook(r.path)) return asUtf8(bytes);
     const ipynb = ipynbOf(r, bytes);
     // (a notebook whose cells the plain form wouldn't give back exactly is never read or changed in it: cells lost)
     if (!roundTrips(nameOf(r.path), ipynb)) throw new EditError(`${r.shown} can't be shown in the plain form without changing its cells (a cell holds text the form uses for its own structure): it isn't read or changed here`);
@@ -187,15 +216,18 @@ export function fileTools(d: FileToolsDeps = {}): Tools {
     return nb;
   };
 
-  const run: Record<string, (a: Record<string, unknown>) => Promise<string>> = {
+  const run: Record<string, (a: Record<string, unknown>, signal?: AbortSignal) => Promise<string>> = {
     async volumes() {
       const all = locs(), { ok, clashes } = addressable(all);
-      const can = (l: FileLocation) => !l.writable() ? "read only" : l.kind === "browser" || d.writeHosts?.() ? "you can change files" : "read only for you (the person can allow changes in Model settings)";
-      const rows = ok.map(({ loc: l }) => `- ${addressOf(l, "/")} — ${quoted(l.label)}: ${l.status()}, ${can(l)}`);
+      // (as mustWrite has it: outside this browser, only a place that keeps history, and only with the person's leave)
+      const can = (l: FileLocation) => !l.writable() ? "read only" : l.kind === "browser" ? "you can change files (not in /Cloud/, which is Cloud's)" : l.caps?.history !== true ? "read only for you (it doesn't keep history of agents' changes yet)" : d.writeHosts?.() ? "you can change files" : "read only for you (the person can allow changes in Model settings)";
+      const at = ok.map(({ loc }) => ({ loc, addr: addressOf(loc, "/") }));
+      const rows = at.filter((x) => x.addr !== null).map(({ loc: l, addr }) => `- ${addr} — ${quoted(l.label)}: ${l.status()}, ${can(l)}`);
       // (what the Files section shows but no address reaches, and why: so the agent can tell the person; names quoted)
       const unreachable = [
         ...clashes.map((c) => `- ${c.labels.map(quoted).join(" and ")}: two ${c.name === CLOUD_PLACE ? "volumes" : "places"} share one name; the person must rename one before either can be reached`),
         ...all.filter((l) => l.kind === CLOUD_PLACE && (!l.place || dirOf(l) === null)).map((l) => `- ${quoted(l.label)}: a volume whose name can't be part of an address (it has a "/", is "." or "..", or is blank); the person must rename it`),
+        ...at.filter((x) => x.addr === null).map(({ loc: l }) => `- ${quoted(l.label)}: its name can't be written as an address (it ends like a line number, ":10", or has a character an address can't hold); the person must rename it`),
       ];
       return (rows.length ? `Places:\n${rows.join("\n")}` : "No places are open in this page yet.") + (unreachable.length ? `\nNot reachable by address:\n${unreachable.join("\n")}` : "");
     },
@@ -213,30 +245,43 @@ export function fileTools(d: FileToolsDeps = {}): Tools {
       if (!now) throw new EditError(`${r.shown} isn't there (read a folder with ls)`);
       if (!isNotebook(r.path) && !isText(now.bytes)) return `${r.shown}: a binary file, ${MB(now.bytes.length)}: not read as text.`;
       const text = asText(r, now.bytes);
+      seen.add(seenKey(r, now.rev));
       // (its revision first, and the lines that fit in what the model reads of an answer, with where to read on last:
-      //  never cut off)
-      const head = `(revision ${now.rev})`;
-      return `${head}\n${formatRead(r.shown, enc.encode(text), { offset: a.offset, limit: a.limit, lines: r.a.lines }, false, RESULT_MAX - head.length - 400)}`;
+      //  never cut off. The file's address without the lines asked for (formatRead adds the lines it gives); what's
+      //  said around the lines (the address up to three times) taken from the room for them)
+      const head = `(revision ${now.rev})`, addr = format({ place: r.a.place, path: r.a.path });
+      return `${head}\n${formatRead(addr, enc.encode(text), { offset: a.offset, limit: a.limit, lines: r.a.lines, column: a.column }, false, RESULT_MAX - head.length - 3 * addr.length - 400)}`;
     },
-    async write(a) {
+    async write(a, signal) {
       const r = where(arg(a, "path"));
       if (typeof a.content !== "string") throw new EditError("give content");
       const by = mustWrite(r);
       const now = await current(r);
       checkRevision(r.shown, now?.rev ?? null, a.expected_revision, { mayOverwrite: false });
+      if (now) {
+        // (a notebook the plain form can't give back exactly is never replaced through it, as it's never read in it)
+        if (isNotebook(r.path)) asText(r, now.bytes);
+        mustHaveRead(r, now.rev);
+      }
       const bytes = toBytes(r, a.content, now?.bytes ?? null);
+      live(signal, r);
       if (!now) {
         try { await r.loc.create(r.path, bytes, by); } catch (e) { throw new EditError(`${r.shown} wasn't made: ${said(e)} (if it's there now, read it and give its revision)`); }
         d.wrote?.(r.shown, "created");
-        return `Made ${r.shown} (${MB(bytes.length)}).${verifyHint(r.shown)}`;
+        // (its revision, if what's there is what was written: the agent's own, so it may change it without a read)
+        const back = await current(r).catch(() => null);
+        const mine = !!back && back.bytes.length === bytes.length && back.bytes.every((x, i) => x === bytes[i]);
+        if (back && mine) seen.add(seenKey(r, back.rev));
+        return `Made ${r.shown} (${MB(bytes.length)}${back && mine ? `; revision ${back.rev}` : ""}).${verifyHint(r.shown)}`;
       }
       const w = await r.loc.writeIfUnchanged(r.path, bytes, now.sha256, by);
-      if ("conflict" in w) throw new EditError(`${r.shown} changed while you wrote it: it's at revision ${shaRev(w.current.sha256)} now. Nothing was written: read it again, then redo your change.`);
+      if ("conflict" in w) throw new EditError(`${r.shown} changed while you wrote it. Nothing was written: read it again, then redo your change.`);
       if ("missing" in w) throw new EditError(`${r.shown} was removed while you wrote it. Nothing was written.`);
+      seen.add(seenKey(r, shaRev(w.sha256)));
       d.wrote?.(r.shown, "wrote");
       return `Wrote ${r.shown} (${MB(bytes.length)}; revision ${shaRev(w.sha256)}).${lateNote(w)}${verifyHint(r.shown)}`;
     },
-    async edit(a) {
+    async edit(a, signal) {
       const r = where(arg(a, "path"));
       if (a.expected_revision === undefined || a.expected_revision === null || a.expected_revision === "") throw new EditError(`give expected_revision: the revision read gave for ${r.shown}`);
       const by = mustWrite(r);
@@ -249,23 +294,33 @@ export function fileTools(d: FileToolsDeps = {}): Tools {
       if (isNotebook(r.path)) {
         // (the output comments are read only: an edit may remove one whole (with its cell), never change one or leave one
         //  open; and an edit that changes no cell (only read-only text) is said so, never reported done)
-        let was: string[], then: string[];
-        try { was = readOnlyBlocks(text); then = readOnlyBlocks(next); } catch (e) { if (e instanceof NotebookTextError) throw new EditError(`${r.shown}: ${e.message}. Nothing was written.`); throw e; }
-        if (!someOf(then, was)) throw new EditError(`${r.shown}: that edit changes a sagebrush-output comment, which is read only (the last run's outputs). Nothing was written: change only the cells (a code cell's outputs go when its code changes).`);
-        if (sameCells(cellsOfText(nameOf(r.path), text), cellsOfText(nameOf(r.path), next))) throw new EditError(`${r.shown}: that edit changes no cell (only read-only text: the head line or an output comment). Nothing was written.`);
+        let same: boolean;
+        try {
+          if (!someOf(readOnlyBlocks(next), readOnlyBlocks(text))) throw new EditError(`${r.shown}: that edit changes a sagebrush-output comment, which is read only (the last run's outputs). Nothing was written: change only the cells (a code cell's outputs go when its code changes).`);
+          same = sameCells(cellsOfText(nameOf(r.path), text), cellsOfText(nameOf(r.path), next));
+        } catch (e) { if (e instanceof NotebookTextError) throw new EditError(`${r.shown}: ${e.message}. Nothing was written.`); throw e; }
+        if (same) throw new EditError(`${r.shown}: that edit changes no cell (only read-only text: the head line or an output comment). Nothing was written.`);
       }
+      mustHaveRead(r, now.rev);
       const bytes = toBytes(r, next, now.bytes);
+      live(signal, r);
       const w = await r.loc.writeIfUnchanged(r.path, bytes, now.sha256, by);
-      if ("conflict" in w) throw new EditError(`${r.shown} changed while you edited it: it's at revision ${shaRev(w.current.sha256)} now. Nothing was written: read it again, then redo your change.`);
+      if ("conflict" in w) throw new EditError(`${r.shown} changed while you edited it. Nothing was written: read it again, then redo your change.`);
       if ("missing" in w) throw new EditError(`${r.shown} was removed while you edited it. Nothing was written.`);
+      seen.add(seenKey(r, shaRev(w.sha256)));
       d.wrote?.(r.shown, "edited");
       return `Edited ${r.shown}: ${n} change${n === 1 ? "" : "s"}, from line ${line} (revision ${shaRev(w.sha256)}).${lateNote(w)}${verifyHint(r.shown)}`;
     },
-    async open(a) {
+    async open(a, signal) {
       const r = where(arg(a, "path"));
       const v = (await r.loc.versions([r.path]))[0];
       if (!v || "missing" in v) throw new EditError(`${r.shown} isn't there`);
+      // (a folder isn't a file to show: its entries are ls's)
+      const cut = r.path.lastIndexOf("/"), parent = cut > 0 ? r.path.slice(0, cut) : r.path.startsWith("~") && cut < 0 ? "~" : "/";
+      const e = r.path === "/" || r.path === "~" ? { kind: "folder" } : await r.loc.list(parent).then((es) => es.find((x) => x.path === r.path), () => undefined);
+      if (e?.kind === "folder") throw new EditError(`${r.shown} is a folder: list it with ls, and open a file in it`);
       if (!d.open) return `${r.shown} can't be shown in this page.`;
+      if (signal?.aborted) throw new EditError(`${r.shown}: stopped before it was shown.`);
       d.open(r.loc, { path: r.path, kind: "file", size: 0, mtime_ms: 0, version: v.version }, r.shown);
       return `Shown beside the chat: ${r.shown}.`;
     },
@@ -282,17 +337,21 @@ export function fileTools(d: FileToolsDeps = {}): Tools {
       // (what fits in one answer: the rest counted, never cut off mid-line)
       const shown: string[] = [];
       let size = 0;
-      for (const l of lines) { if (size + l.length + 1 > CHECK_TEXT_MAX) break; shown.push(l); size += l.length + 1; }
+      for (const l of lines) {
+        // (a line longer than the room left: its start, said cut, when nothing else is shown yet; never no line at all)
+        if (size + l.length + 1 > CHECK_TEXT_MAX) { if (!shown.length) { const t = l.slice(0, CHECK_TEXT_MAX - 40) + " … (cut)"; shown.push(t); size += t.length + 1; } break; }
+        shown.push(l); size += l.length + 1;
+      }
       if (shown.length < lines.length) shown.push(`(${lines.length - shown.length} more lines not shown: fix these, then check again)`);
       return `${r.shown}: ${cells.length} cells (${md.length} Markdown, ${code} code; code cells aren't run here).\n${shown.join("\n") || "(no Markdown cells)"}\n${bad ? `${bad} Markdown cell${bad === 1 ? "" : "s"} with problems: fix them, then check again.` : "Markdown cells: no problems found."}${md.length && !k ? " (Math wasn't typeset here.)" : ""}`;
     },
   };
 
   return {
-    async call(name: string, args: Record<string, unknown>, _signal?: AbortSignal): Promise<ToolOut> {
+    async call(name: string, args: Record<string, unknown>, signal?: AbortSignal): Promise<ToolOut> {
       const f = Object.hasOwn(run, name) ? run[name] : null;
       if (!f) return { text: `no tool ${name}`, isError: true };
-      try { return { text: await f(args && typeof args === "object" ? args : {}) }; }
+      try { return { text: await f(args && typeof args === "object" ? args : {}, signal) }; }
       catch (e) { return { text: said(e), isError: true }; }
     },
   };

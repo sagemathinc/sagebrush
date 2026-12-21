@@ -9,6 +9,34 @@ const bytes = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)} MB` : n >= 1e3
 export const PAGE_READ_MAX = 8_000_000;
 const READ_LINES = 2000, READ_BYTES = 256 << 10, LINE_MAX = 2000;
 
+/** JSON text (valid: parsed first) laid out a value a line, one space a level, as JSON.stringify(v, null, 1) would,
+ *  but from its own characters: every number, string and escape exactly as the file has them (a parse and stringify
+ *  would round an integer past 2^53, 9007199254740993 shown as …992, and rewrite escapes). */
+export function reindent(json: string): string {
+  let out = "", depth = 0, i = 0;
+  const nl = () => "\n" + " ".repeat(depth);
+  while (i < json.length) {
+    const c = json[i];
+    if (c === '"') {
+      let j = i + 1;
+      while (j < json.length && json[j] !== '"') j += json[j] === "\\" ? 2 : 1;
+      out += json.slice(i, j + 1);
+      i = j + 1;
+    } else if (c === "{" || c === "[") {
+      // (an empty object or array stays {} or [])
+      let j = i + 1;
+      while (j < json.length && /\s/.test(json[j])) j++;
+      if (json[j] === (c === "{" ? "}" : "]")) { out += c + json[j]; i = j + 1; continue; }
+      depth++; out += c + nl(); i++;
+    } else if (c === "}" || c === "]") { depth--; out += nl() + c; i++; }
+    else if (c === ",") { out += "," + nl(); i++; }
+    else if (c === ":") { out += ": "; i++; }
+    else if (/\s/.test(c)) i++;
+    else out += json[i++];
+  }
+  return out;
+}
+
 /** A file's bytes as the agents' read tool answers (the host's fstools.ts read, the same text): its address with the
  *  lines given, then each line numbered; past what one answer holds, where to read on. `addr`: its canonical address,
  *  `a`: the tool's own arguments (offset, limit) or the address's lines; `cut`: the file is longer than `raw`. */
@@ -19,7 +47,7 @@ export function formatRead(addr: string, raw: Uint8Array, a: { offset?: unknown;
   let text = new TextDecoder().decode(raw), view = "";
   // (JSON on lines too long to read (a minified .space.json, say): shown pretty-printed, a value a line, and said so)
   if (/\.json$/i.test(addr.replace(/:\d+(-\d+)?$/, "")) && !cut && text.split("\n").some((l) => l.length > LINE_MAX)) {
-    try { text = JSON.stringify(JSON.parse(text), null, 1); view = `(${addr} is ${bytes(raw.length)} of JSON on long lines: shown here pretty-printed, a value a line; the line numbers are this view's.)\n`; } catch { /* (not JSON: as it is) */ }
+    try { JSON.parse(text); text = reindent(text); view = `(${addr} is ${bytes(raw.length)} of JSON on long lines: shown here pretty-printed, a value a line; the line numbers are this view's.)\n`; } catch { /* (not JSON: as it is) */ }
   }
   const all = text.split("\n");
   if (all.length > 1 && all.at(-1) === "") all.pop();
