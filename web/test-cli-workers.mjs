@@ -20,6 +20,7 @@
 //   scripts/build-cli.mjs puts beside it in dist/)
 import { spawn, spawnSync } from "node:child_process";
 import { request } from "node:http";
+import { once } from "node:events";
 import { connect, createServer } from "node:net";
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -108,6 +109,18 @@ require("http").createServer((q, s) => {
 }).listen(Number(port), "127.0.0.1", () => console.log("http://127.0.0.1:" + port + "/?token=" + "ab".repeat(24)));
 `;
 
+// GET /events creates the session. Finishing the request locally says nothing
+// about whether the server has seen it yet: a POST on another socket can race
+// ahead and get a 404. Both waits are covered by the notebook check's deadline.
+async function sendCell(events, base, cookie, cell) {
+  const opened = once(events, "response");
+  events.end();
+  const [stream] = await opened;
+  if (stream.statusCode !== 200) throw new Error(`events: HTTP ${stream.statusCode}`);
+  const sent = await fetch(`${base}/send`, { method: "POST", headers: { cookie }, body: JSON.stringify(cell) });
+  if (!sent.ok) throw new Error(`send: HTTP ${sent.status}`);
+}
+
 // ---- `sagebrush notebook` through the launcher, end to end as its page does it: a session's
 // events, then a Sage cell `2+3` sent to it; its output is the stream "5\n", and it is done without an error
 function notebookRuns(r, cmd, args, port, dir, ms = 90_000, stats = {}) {
@@ -162,8 +175,7 @@ function notebookRuns(r, cmd, args, port, dir, ms = 90_000, stats = {}) {
           });
         });
         events.on("error", (e) => done(`the events: ${e.message}`));
-        events.end();
-        await fetch(`${base}/send`, { method: "POST", headers: { cookie }, body: JSON.stringify({ id: 1, code: "2+3", sage: true }) });
+        await sendCell(events, base, cookie, { id: 1, code: "2+3", sage: true });
       } catch (e) {
         done(String(e?.message ?? e));
       }
@@ -227,8 +239,7 @@ function notebookStopsSleep(r, cmd, args, port, dir, ms = 90_000, startMs = 60_0
           });
         });
         events.on("error", (e) => done(`the events: ${e.message}`));
-        events.end();
-        await fetch(`${base}/send`, { method: "POST", headers: { cookie }, body: JSON.stringify({ id: 1, code: "import time\ntry:\n    print('sleeping', flush=True)\n    time.sleep(30)\nexcept KeyboardInterrupt:\n    print('KI')" }) });
+        await sendCell(events, base, cookie, { id: 1, code: "import time\ntry:\n    print('sleeping', flush=True)\n    time.sleep(30)\nexcept KeyboardInterrupt:\n    print('KI')" });
         // (Stop once the cell is inside the try: it said so; a loud failure if it never does)
         let late = null;
         const inside = await Promise.race([sleeping.then(() => true), new Promise((res) => { late = setTimeout(() => res(false), startMs); })]);
