@@ -28,9 +28,9 @@ test("the scoped parity check: tsc 7 agrees with every kind in the changed censu
   const text = readFileSync(FROM as string, "utf8");
   const { check: files, tooSlow } = P.scopedSplit(P.scopedFiles(text));
   t.diagnostic(`scoped parity files: ${JSON.stringify(files)}`);
-  if (tooSlow.length) t.diagnostic(`left to the long tier's full check (too slow for tsc 7's walk): ${JSON.stringify(tooSlow)}`);
+  if (tooSlow.length) t.diagnostic(`census kinds kept, tsc 7 cross-check deferred (WALK_TOO_SLOW, #21608): ${JSON.stringify(tooSlow)}`);
   if (!files.length) return;
-  const r: any = await withBudget<any>(P.checkParity(ROOT, { files }), BUDGET_MS, () => P.stopParity());
+  const r: any = await withBudget<any>(() => P.checkParity(ROOT, { files }), BUDGET_MS, () => P.stopParity());
   // (in scope: the changed files the census program has; the others are reported, never checked by a guess)
   const tracked = new Set<string>(r.censusFiles);
   const inScope = files.filter((f: string) => tracked.has(f));
@@ -47,28 +47,41 @@ test("the scoped parity check: tsc 7 agrees with every kind in the changed censu
   for (const [k, v] of entries as [string, any][]) assert.ok(v.scope === undefined || v.scope === "alone", `${k}: scope is "alone" or absent`);
 });
 
-// p, or a failure once ms have passed, after onTimeout (which stops the work p waits on).
-async function withBudget<T>(p: Promise<T>, ms: number, onTimeout: () => void): Promise<T> {
+// run()'s value, or a failure once ms have passed since run() was called: its synchronous part (the census) counts
+// too, so the timer gets only what is left, and a run that ends late still fails. onTimeout stops the work run waits on.
+async function withBudget<T>(run: () => Promise<T>, ms: number, onTimeout: () => void): Promise<T> {
+  const t0 = Date.now();
+  const p = run();
+  const over = () => new Error(`the scoped parity check ran past its budget of ${ms / 1000} s; its tsc runs were stopped`);
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<never>((_, reject) => {
     timer = setTimeout(() => {
       onTimeout();
-      reject(new Error(`the scoped parity check ran past its budget of ${ms / 1000} s; its tsc runs were stopped`));
-    }, ms);
+      reject(over());
+    }, Math.max(0, ms - (Date.now() - t0)));
   });
   try {
-    return await Promise.race([p, late]);
+    const v = await Promise.race([p, late]);
+    if (Date.now() - t0 > ms) {
+      onTimeout();
+      throw over();
+    }
+    return v;
   } finally {
     clearTimeout(timer);
   }
 }
 
-test("withBudget: a run past the budget fails at once and calls onTimeout; a run within it returns its value", async () => {
+test("withBudget: a run past the budget fails and calls onTimeout, its synchronous start counted; a run within it returns its value", async () => {
   let stopped = 0;
-  await assert.rejects(withBudget(new Promise(() => {}), 20, () => stopped++), /past its budget/);
+  await assert.rejects(withBudget(() => new Promise(() => {}), 20, () => stopped++), /past its budget/);
   assert.equal(stopped, 1);
-  assert.equal(await withBudget(Promise.resolve(7), 1000, () => stopped++), 7);
-  assert.equal(stopped, 1);
+  // (a run whose synchronous part alone outlasts the budget, as the census can, still fails: Codex on #21638)
+  const busy = () => { const t = Date.now(); while (Date.now() - t < 60) { /* (sync work) */ } return Promise.resolve(1); };
+  await assert.rejects(withBudget(busy, 30, () => stopped++), /past its budget/);
+  assert.equal(stopped, 2);
+  assert.equal(await withBudget(() => Promise.resolve(7), 1000, () => stopped++), 7);
+  assert.equal(stopped, 2);
 });
 
 test("stopParity kills a running tsc's whole process group (a shell script's grandchild too), and the run ends", async () => {
@@ -91,6 +104,28 @@ test("stopParity kills a running tsc's whole process group (a shell script's gra
     assert.ok(r instanceof Error, "a killed run is an error, never a pass");
     await new Promise((res) => setTimeout(res, 100));
     assert.throws(() => process.kill(child, 0), "the script's own child (the compiler's stand-in) is gone too");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a runner killed from outside (SIGKILL to its process group) takes its tsc runs with it: they are not detached (Codex on #21638)", async () => {
+  const { mkdtempSync, writeFileSync, chmodSync, rmSync, existsSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { spawn } = await import("node:child_process");
+  const dir = mkdtempSync(join(tmpdir(), "parity-runner-"));
+  try {
+    const bin = join(dir, "fake-tsc");
+    writeFileSync(bin, `#!/bin/sh\nsleep 300 &\necho $! > "${dir}/child.pid"\nwait\n`);
+    chmodSync(bin, 0o755);
+    const script = join(ROOT, "scripts/arraybuffer-sites-parity.mjs");
+    // (a runner in its own group, as node --test's child is in CI's shell)
+    const runner = spawn(process.execPath, ["-e", `import(${JSON.stringify(script)}).then((P) => P.runTscAsync(${JSON.stringify(bin)}, ${JSON.stringify(dir)}))`], { detached: true, stdio: "ignore" });
+    for (let i = 0; i < 200 && !existsSync(join(dir, "child.pid")); i++) await new Promise((r) => setTimeout(r, 50));
+    const child = Number(readFileSync(join(dir, "child.pid"), "utf8"));
+    process.kill(-(runner.pid as number), "SIGKILL");
+    await new Promise((r) => setTimeout(r, 300));
+    assert.throws(() => process.kill(child, 0), "the compiler's stand-in died with its runner");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -136,6 +171,8 @@ test("a file on the too-slow list is left unwrapped while a census file not on i
   assert.deepEqual(r.disagree, [], "src/compile.ts is cross-checked (and agrees)");
   // (its sites keep TypeScript 5.9's census kinds: the census itself is not filtered)
   assert.ok(r.censusFiles.includes("web/lib-chunks.mts"), "still a census file");
+  // (the long tier's own check: every skip reason is a known one, walk-too-slow included; Codex on #21638)
+  for (const k of Object.keys(r.p1.skipped)) assert.ok(P.SKIPS.includes(k), `skip reason ${k} is in SKIPS`);
 });
 
 test("scopedFiles: every TypeScript or JavaScript source, git's quoted names decoded; declaration files, blank lines, comments, CRLF and duplicates dropped", () => {
