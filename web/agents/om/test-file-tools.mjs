@@ -564,6 +564,44 @@ ok(r.isError, "a path that isn't text: an error result", r.text);
       ok(ambiguous.result.isError && /ambiguous/.test(ambiguous.result.text) && ambiguous.writes === 0 &&
         JSON.stringify(ambiguous.saved) === JSON.stringify(colors), `38 (${how}): original images untouched after ${reason}`, ambiguous);
     }
+    const figureCell = id => {
+      const control = id.startsWith("control"), file = control ? "plot.png" : "image.png";
+      return { ...mdc(id, `![${control ? "Control" : id}](attachment:${file})`), metadata: { tags: [id] },
+        attachments: { [file]: { "image/png": id === "control1" ? red : id === "control2" ? blue : png } } };
+    };
+    for (const [label, from, to] of [
+      ["A", "Delta control1 Alpha Beta Echo control2", "Alpha Beta control1 control2 Delta Echo"],
+      ["B", "Alpha control1 Beta control2 Delta Echo", "Beta control1 Delta control2 Alpha Echo"],
+    ]) {
+      const original = from.split(" ").map(figureCell);
+      const expected = to.split(" ").map(figureCell);
+      const sorted = await move(original, body => {
+        const blocks = body.split(divider);
+        return expected.map(c => blocks[original.findIndex(o => o.id === c.id)]).join(divider).replace("Echo]", "Echo baseline]");
+      });
+      ok(!sorted.result.isError && sorted.saved.length === expected.length && expected.every((c, i) => {
+        const saved = sorted.saved[i];
+        return saved.id === c.id && saved.metadata.tags?.[0] === c.id && saved.source.join("") === c.source.replace("Echo]", "Echo baseline]") &&
+          JSON.stringify(saved.attachments) === JSON.stringify(c.attachments);
+      }), `39${label} (${how}): identical Control captions keep their original relative order and ownership`, sorted);
+    }
+    const shared = [figureCell("control1"), figureCell("Echo"), figureCell("control2")];
+    for (const c of shared) {
+      c.source = c.source.replace("plot.png", "image.png");
+      c.attachments = { "image.png": c.attachments["plot.png"] ?? c.attachments["image.png"] };
+    }
+    const renamed = await move(shared, body => body.replace("Echo]", "Echo baseline]"));
+    ok(!renamed.result.isError && renamed.saved.every((c, i) => c.id === shared[i].id && imageOf(c) === imageOf(shared[i])),
+      `39 (${how}): one caption can change alongside duplicate captions using the same filename`, renamed);
+    const dangling = [{ ...plot, attachments: {} }];
+    const damaged = await move(dangling, body => body.replace("Plot", "Result"));
+    ok(damaged.result.isError && /cannot verify/.test(damaged.result.text) && damaged.writes === 0 &&
+      JSON.stringify(damaged.saved) === JSON.stringify(dangling), `39 (${how}): prewrite check refuses a source missing its referenced bytes`, damaged);
+    for (const link of ["![Lost](attachment:unknown.png)", '<img src="attachment:unknown.png">', "![Copy](attachment:image.png)"]) {
+      const missing = await move(colors, body => body + divider + link);
+      ok(missing.result.isError && missing.writes === 0 && JSON.stringify(missing.saved) === JSON.stringify(colors),
+        `39 (${how}): no write for an attachment link without a source cell: ${link}`, missing);
+    }
     if (how === "edit") {
       const pair = [code("a", "print(1)", "1\n"), code("b", "print(2)", "2\n")];
       for (const duplicate of [false, true]) {
