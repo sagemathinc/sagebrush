@@ -178,7 +178,8 @@ export const LATEX_LAZY_CAPS = {
   //  pin's 21,254 / 8,788 at the same toolchain, so 22,502 / 9,252, + 64; the page module 1,070 / 304 less)
   // (22,566 / 9,306: Dec 18 2026, merged with master after the figures chunk: 22,502 / 9,242 measured, + 64)
   // Dec 20, theorem alert steps in rendered slides (22,557 / 9,265 measured, + 64 each)
-  TOOLS: { label: "the LaTeX agent tools' chunk", raw: 22621, gzip: 9329 },
+  // Dec 20, the local .sty bound fallback's checks merged with master (23,071 / 9,412 measured, + 64 each)
+  TOOLS: { label: "the LaTeX agent tools' chunk", raw: 23135, gzip: 9476 },
   // (the presenter: web/latex/present.ts with overlay.ts, fetched only when Present is pressed)
   PRESENT: { label: "the LaTeX presenter's chunk", raw: 16 * 1024, gzip: 6 * 1024 },
   // (a published document opened read only, doc.ts: fetched only for a /?tex-doc= link, the articles';
