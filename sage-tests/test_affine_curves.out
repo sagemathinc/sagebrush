@@ -85,3 +85,29 @@ TypeError: [x^2 + y^2] does not define a curve in one-dimensional projective spa
 TypeError: need a list of polynomials of the coordinate ring of Affine Space of dimension 2 over Rational Field
 2 1 Rational Field
 0 -1
+(True, True, True, a, 1)
+(True, True)
+Degree reverse lexicographic term order
+TypeError: need a list of polynomials of the coordinate ring of Affine Space of dimension 2 over Rational Field
+(True, True, True, y^2, x, 1)
+Lexicographic term order Degree reverse lexicographic term order
+Lexicographic term order Lexicographic term order
+ValueError: other (=Affine Plane Curve over Rational Field defined by a) must be in the same ambient space as self
+ValueError: other (=Affine Plane Curve over Rational Field defined by a) must be in the same ambient space as self
+TypeError: Intersection is only available for ideals of the same ring.
+TypeError: right must be a system over same ring as self.
+True Degree reverse lexicographic term order
+TypeError: need a list of polynomials of the coordinate ring of Affine Space of dimension 2 over Rational Field
+TypeError: need a list of polynomials of the coordinate ring of Affine Space of dimension 2 over Rational Field
+TypeError: need a list of polynomials of the coordinate ring of Affine Space of dimension 2 over Rational Field
+TypeError: need a single nonconstant polynomial to define a plane curve
+TypeError: need a single nonconstant polynomial to define a plane curve
+TypeError: F (=0) must be a multivariate polynomial
+TypeError: universe of F must be a multivariate polynomial ring
+ValueError: defining polynomial of curve must be nonzero
+Projective Line over Rational Field 1 Ideal (0) of Multivariate Polynomial Ring in x, y over Rational Field True
+Projective Line over Rational Field 1 Ideal (0) of Multivariate Polynomial Ring in x, y over Rational Field True
+Projective Line over Rational Field 1 Ideal (0, 0) of Multivariate Polynomial Ring in x, y over Rational Field True
+TypeError: universe of F must be a multivariate polynomial ring
+Projective Space of dimension 1 over Rational Field ('x', 'y') 1
+Lexicographic term order Degree reverse lexicographic term order

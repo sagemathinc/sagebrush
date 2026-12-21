@@ -5530,31 +5530,46 @@ def AffineSpace(n, R=None, names="x", **kwds):
         n, R = R, n
     if R is not _sa().QQ or n != 2 or kwds:
         raise NotImplementedError("AffineSpace is available only for the affine plane over QQ")
-    return _AffinePlane(MPolynomialRing(R, 2, ring_names("x" if names is None else names, 2)))
+    ring = MPolynomialRing(R, 2, ring_names("x" if names is None else names, 2))
+    return _AffinePlane._from_ring(ring, update=False)
 
 
-class _AffinePlane:
+class _CoordinateSpace:
+    _spaces = {}
+
+    @classmethod
+    def _from_ring(cls, ring, update=True):
+        # Term order belongs to the coordinate ring, not the space. A
+        # polynomial supplies a new ring even for an existing space, but
+        # looking up the space by name must leave its current ring alone.
+        key = (cls, ring.ngens(), ring.base_ring(), ring.variable_names())
+        if key not in cls._spaces:
+            cls._spaces[key] = cls(ring)
+        elif update:
+            cls._spaces[key]._ring = ring
+        return cls._spaces[key]
+
     def __init__(self, ring):
         self._ring = ring
 
-    def __repr__(self):
-        return "Affine Space of dimension 2 over %r" % self._ring.base_ring()
-
     def __eq__(self, other):
-        return (isinstance(other, _AffinePlane) and self.base_ring() == other.base_ring()
+        return (type(self) is type(other) and self.base_ring() == other.base_ring()
                 and self._ring.variable_names() == other._ring.variable_names())
 
     def __hash__(self):
         return hash((self.base_ring(), self._ring.variable_names()))
-
-    def dimension(self):
-        return self._ring.ngens()
 
     def base_ring(self):
         return self._ring.base_ring()
 
     def coordinate_ring(self):
         return self._ring
+
+    def variable_names(self):
+        return self._ring.variable_names()
+
+    def dimension_relative(self):
+        return self.dimension()
 
     def gens(self):
         return self._ring.gens()
@@ -5563,36 +5578,100 @@ class _AffinePlane:
         return self.gens()[:k]
 
 
+class _AffinePlane(_CoordinateSpace):
+    def __repr__(self):
+        return "Affine Space of dimension 2 over %r" % self.base_ring()
+
+    def dimension(self):
+        return self._ring.ngens()
+
+
+class _ProjectiveSpace(_CoordinateSpace):
+    def __repr__(self):
+        return "Projective Space of dimension 1 over %r" % self.base_ring()
+
+    def dimension(self):
+        return self._ring.ngens() - 1
+
+
+class _ProjectiveLine:
+    """The whole projective line, cut out by zero homogeneous equations."""
+    def __init__(self, I):
+        self._ideal = I
+        self._ambient = _ProjectiveSpace._from_ring(I.ring())
+
+    def __repr__(self):
+        return "Projective Line over %r" % self.base_ring()
+
+    def __eq__(self, other):
+        return isinstance(other, _ProjectiveLine) and self._ambient == other._ambient
+
+    def __hash__(self):
+        return hash(self._ambient)
+
+    def dimension(self):
+        return self._ambient.dimension()
+
+    def base_ring(self):
+        return self._ambient.base_ring()
+
+    def ambient_space(self):
+        return self._ambient
+
+    def coordinate_ring(self):
+        return self._ideal.ring()
+
+    def defining_ideal(self):
+        return self._ideal
+
+    def defining_polynomial(self):
+        return self._ideal.gen(0)
+
+    def defining_polynomials(self):
+        return tuple(self._ideal.gens())
+
+
 def Curve(f, A=None):
-    """The affine plane curve defined by a bivariate polynomial over QQ."""
-    if A is not None and not isinstance(A, _AffinePlane):
-        raise TypeError("ambient space must be either an affine or projective space")
+    """A plane curve over QQ, or the projective line for zero homogeneous equations."""
+    if A is not None:
+        if not isinstance(A, _AffinePlane):
+            raise TypeError("ambient space must be either an affine or projective space")
+        equations = f if isinstance(f, (tuple, list)) else [f]
+        if any(isinstance(g, (int, _F)) or g.parent() != A.coordinate_ring() for g in equations):
+            raise TypeError("need a list of polynomials of the coordinate ring of %s" % A)
     if isinstance(f, (tuple, list)):
         if A is None:
-            if not f:
+            if not any(isinstance(g, MPolynomial) for g in f):
                 raise TypeError("universe of F must be a multivariate polynomial ring")
-            if all(isinstance(g, MPolynomial) and g.parent().ngens() == 2
-                   and g.is_homogeneous() for g in f):
+            if all(g.is_homogeneous() and g.parent().ngens() == 2 for g in f):
+                R = f[0].parent()
+                if R.base_ring() is _sa().QQ and not any(f):
+                    if any(g.parent().base_ring() is not R.base_ring()
+                           or g.parent().variable_names() != R.variable_names() for g in f):
+                        raise TypeError("universe of F must be a multivariate polynomial ring")
+                    return _ProjectiveLine(R.ideal(f))
                 raise TypeError("%s does not define a curve in one-dimensional projective space" % (f,))
         if len(f) != 1:
             raise TypeError("need a single nonconstant polynomial to define a plane curve")
         f = f[0]
-    if (not isinstance(f, MPolynomial) or
-            f.parent().ngens() != 2 or f.parent().base_ring() is not _sa().QQ):
+    if not isinstance(f, MPolynomial):
+        raise TypeError("F (=%s) must be a multivariate polynomial" % (f,))
+    R = f.parent()
+    if R.ngens() != 2 or R.base_ring() is not _sa().QQ:
         raise NotImplementedError("Curve is available only for affine plane curves over QQ")
-    if A is not None and f.parent() != A.coordinate_ring():
-        raise TypeError("need a list of polynomials of the coordinate ring of %s" % A)
-    if A is None and not f:
-        raise ValueError("defining polynomial of curve must be nonzero")
+    if A is None:
+        if not f:
+            raise ValueError("defining polynomial of curve must be nonzero")
+        A = _AffinePlane._from_ring(R)
     if f.is_constant():
         raise TypeError("need a single nonconstant polynomial to define a plane curve")
-    return _PlaneCurve(f.parent().ideal(f), A)
+    return _PlaneCurve(R.ideal(f), A)
 
 
 class _PlaneSubscheme:
-    def __init__(self, I, ambient=None):
+    def __init__(self, I, ambient):
         self._ideal = I
-        self._ambient = _AffinePlane(I.ring()) if ambient is None else ambient
+        self._ambient = ambient
 
     def _comparison_ideal(self):
         # Term order affects the basis, but is not part of the affine space.
@@ -5660,20 +5739,27 @@ class _PlaneCurve(_PlaneSubscheme):
         return "Affine Plane Curve over %r defined by %r" % (
             self._ideal.ring().base_ring(), self.defining_polynomial())
 
-    def _check_plane(self, other):
-        if not isinstance(other, _PlaneCurve) or self._ideal.ring() != other._ideal.ring():
+    def _check_plane(self, other, ring_error):
+        if not isinstance(other, _PlaneCurve):
             raise NotImplementedError("curve operations require the same affine plane over QQ")
+        if self._ambient != other._ambient:
+            raise ValueError("other (=%s) must be in the same ambient space as self" % other)
+        if self._ideal.ring() != other._ideal.ring():
+            raise TypeError(ring_error)
 
     def __add__(self, other):
-        self._check_plane(other)
+        self._check_plane(other, "Intersection is only available for ideals of the same ring.")
         # Choose the sign in degree reverse lexicographic order even when
         # the result is displayed in a lexicographic coordinate ring.
         f = self.defining_polynomial().lcm(other.defining_polynomial())
-        return Curve(_primitive_int(f, key=_order_key("degrevlex")), self._ambient)
+        R = self._ambient.coordinate_ring()
+        return Curve(R(_primitive_int(f, key=_order_key("degrevlex"))), self._ambient)
 
     def intersection(self, other):
-        self._check_plane(other)
-        return _PlaneSubscheme(self._ideal + other._ideal, self._ambient)
+        self._check_plane(other, "right must be a system over same ring as self.")
+        R = self._ambient.coordinate_ring()
+        I = R.ideal(self.defining_polynomial(), other.defining_polynomial())
+        return _PlaneSubscheme(I, self._ambient)
 
 
 def _closed_points(I):

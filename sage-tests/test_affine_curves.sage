@@ -74,3 +74,52 @@ except TypeError as e:
     print(type(e).__name__ + ":", str(e))
 print(A.dimension(), C.dimension(), C.base_ring())
 print(C.intersection(D).dimension(), C.intersection(Curve(x-1)).dimension())
+
+# A curve creates the named plane with its own term order.
+a, b = PolynomialRing(QQ, 'a,b', order='lex').gens()
+F = Curve(a-b^2)
+B = AffineSpace(2, QQ, 'ab')
+p, q = B.gens()
+print((F.ambient_space() is B, B is AffineSpace(QQ, 2, ('a', 'b')),
+       B.coordinate_ring() is a.parent(), (p-q^2).lm(), (p-q^2).lc()))
+
+# An existing plane takes the new coordinate ring. Old generators and
+# defining ideals keep their parents until a new scheme is constructed.
+print((A is AffineSpace(2, QQ, 'xy'), Curve(x).ambient_space() is A))
+u, v = PolynomialRing(QQ, 'x,y', order='lex').gens()
+print(A.coordinate_ring().term_order())
+try:
+    print(Curve(u, A))
+except TypeError as e:
+    print(type(e).__name__ + ":", str(e))
+G = Curve(u-v^2)
+p, q = AffineSpace(2, QQ, 'xy').gens()
+print((G.ambient_space() is A, C.ambient_space() is A, A.coordinate_ring() is u.parent(),
+       (x-y^2).lm(), (p-q^2).lm(), (p-q^2).lc()))
+print(A.coordinate_ring().term_order(), C.defining_polynomial().parent().term_order())
+print((C+C).defining_polynomial().parent().term_order(),
+      C.intersection(D).defining_ideal().ring().term_order())
+
+# Different names versus different term orders on the same plane.
+for H in [Curve(a), Curve(u)]:
+    for op in [lambda: C+H, lambda: C.intersection(H)]:
+        try:
+            print(op())
+        except (TypeError, ValueError) as e:
+            print(type(e).__name__ + ":", str(e))
+
+print(Curve(x).ambient_space() is A, A.coordinate_ring().term_order())
+for equation in [0, [1], (0,), x-x, [x-x]]:
+    try:
+        print(Curve(equation, A))
+    except TypeError as e:
+        print(type(e).__name__ + ":", str(e))
+for equation in [0, [1], x-x, [x-x], (x-x,), [x-x, y-y], [x-x, a-a]]:
+    try:
+        L = Curve(equation)
+        print(L, L.dimension(), L.defining_ideal(), L.coordinate_ring() is x.parent())
+    except (TypeError, ValueError) as e:
+        print(type(e).__name__ + ":", str(e))
+L = Curve([u-u, x-x])
+print(L.ambient_space(), L.ambient_space().variable_names(), L.ambient_space().dimension_relative())
+print(L.coordinate_ring().term_order(), A.coordinate_ring().term_order())
