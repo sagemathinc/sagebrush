@@ -1,0 +1,80 @@
+\documentclass[11pt,addpoints]{exam}
+\usepackage{amsmath,amssymb}
+\printanswers
+
+\pagestyle{headandfoot}
+\firstpageheader{Math 101: Calculus I}{Midterm Exam}{Fall Term}
+\runningheader{Math 101}{Midterm, page \thepage\ of \numpages}{}
+\firstpagefooter{}{}{}
+\runningfooter{}{\iflastpage{End of exam}{Please go on to the next page}}{}
+
+\pointpoints{point}{points}
+\qformat{\textbf{Question \thequestion} \dotfill \thepoints}
+
+\begin{document}
+
+\begin{center}
+\fbox{\fbox{\parbox{5.5in}{\centering
+Answer the questions in the spaces provided. Show your work: an answer
+without justification receives no credit. No calculators.}}}
+\end{center}
+
+\vspace{0.1in}
+\makebox[\textwidth]{Name and student number:\enspace\hrulefill}
+
+\begin{center}
+\gradetable[h][questions]
+\end{center}
+
+\begin{questions}
+
+\question[10] Compute the following limits, or show that they do not exist.
+\begin{parts}
+\part[4] $\displaystyle \lim_{x\to 2} \frac{x^2-4}{x-2}$
+\begin{solution}
+Factor the numerator: $\frac{(x-2)(x+2)}{x-2} = x+2$ for $x\neq 2$, so the limit is $4$.
+\end{solution}
+
+\part[6] $\displaystyle \lim_{x\to 0} \frac{\sin 3x}{x}$
+\begin{solution}
+Write $\frac{\sin 3x}{x} = 3\cdot\frac{\sin 3x}{3x}$; the limit is $3$.
+\end{solution}
+\end{parts}
+
+\question[15] Let $f(x) = x^3 - 3x + 1$.
+\begin{parts}
+\part[5] Find $f'(x)$.
+\begin{solution}
+$f'(x) = 3x^2 - 3$.
+\end{solution}
+
+\part[5] Find the critical points of $f$ and classify each one.
+\begin{solution}
+$f'(x) = 0$ at $x = \pm 1$. Since $f''(x) = 6x$, $x=-1$ is a local maximum and $x=1$ a local minimum.
+\end{solution}
+
+\part[5] On which intervals is $f$ increasing?
+\begin{solution}
+On $(-\infty,-1)$ and on $(1,\infty)$.
+\end{solution}
+\end{parts}
+
+\question[5] State the Mean Value Theorem.
+\begin{solution}[1in]
+If $f$ is continuous on $[a,b]$ and differentiable on $(a,b)$, then there is a
+$c\in(a,b)$ with $f'(c) = \frac{f(b)-f(a)}{b-a}$.
+\end{solution}
+
+\bonusquestion[5] Show that the equation $x^3 - 3x + 1 = 0$ has exactly three real roots.
+\begin{solution}
+By the Intermediate Value Theorem there is a root in each of $(-2,-1)$, $(0,1)$ and $(1,2)$,
+and a cubic has at most three roots.
+\end{solution}
+
+\end{questions}
+
+\begin{center}
+Total: \numpoints\ points in \numquestions\ questions, plus \numbonuspoints\ bonus points.
+\end{center}
+
+\end{document}

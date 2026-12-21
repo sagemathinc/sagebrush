@@ -508,6 +508,14 @@ export class Emitter {
     return e === null ? "null" : this.ex(e);
   }
 
+  // (whether bool(e) is the plain truth(ex(e)) below, not one of its boolean-context forms)
+  plainTruth(e: A.Expr): boolean {
+    if (e.k === "UnaryOp" && e.op === "not") return false;
+    if (e.k === "BoolOp") return false;
+    if (e.k === "Const" && e.value.t === "bool") return false;
+    if (e.k === "Compare" && e.ops.length === 1 && ["is", "is not", "in", "not in"].includes(e.ops[0])) return false;
+    return true;
+  }
   // A JS boolean for a Python truth test.
   bool(e: A.Expr): string {
     if (e.k === "UnaryOp" && e.op === "not") return `!${this.bool(e.operand)}`;
@@ -658,7 +666,7 @@ export class Emitter {
     // function returning a near-no-op writer, in a tight loop, costs 1.114
     // times the same code without the site (7 rounds of best-of-5, VM1;
     // 15.75 against 14.22 ns a call, 1.53 ns more), over the 1.01 gate;
-    // every other gate passes.  /scratch/sagebrush-reviews/fv-gates-r3-vm1/
+    // every other gate passes.  A review evidence folder, fv-gates-r3-vm1/
     // g6-nosite.json)
     const call = this.site("siteCall", "write", 1);
     const [to, tf, tm, th, tobj, tv] = [this.temp(), this.temp(), this.temp(), this.temp(), this.temp(), this.temp()];
@@ -1020,9 +1028,16 @@ export class Emitter {
     // The element is compiled after the targets, so the comprehension
     // variables count as assigned.
     if (eager === "tuple" || eager === "list" || eager === "frozenset") body = `${r}.push(${this.ex(e.elt)});`;
-    else if (eager === "set") body = `setAdd(${r}, ${this.ex(e.elt)});`;
-    else if (eager === "sum") body = `${r}.push(${this.ex(e.elt)});`; // (R.sumAcc: the builtin's own total, item by item)
-    else if (eager === "any") body = `if (${this.bool(e.elt)}) return true;`;
+    // (the consumer's own step, the set's hash, the sum's add, any/all's truth, runs outside the generator in CPython:
+    // $c marks it so that a StopIteration from it is not PEP 479's; the element itself is the generator's)
+    else if (eager === "set") body = `$v = ${this.ex(e.elt)}; $c = 1; setAdd(${r}, $v); $c = 0;`;
+    else if (eager === "sum") body = `$v = ${this.ex(e.elt)}; $c = 1; ${r}.push($v); $c = 0;`; // (R.sumAcc: the builtin's own total, item by item)
+    // (any/all over an element whose truth test is a plain truth(elt): that test is the consumer's own step; an
+    // element that is a not, an and/or or an is/in test keeps its boolean-context compile, whose jumps are CPython's,
+    // so a short-circuited operand's __bool__ runs once, and its truth tests are the generator's)
+    else if ((eager === "any" || eager === "all") && this.plainTruth(e.elt)) {
+      body = eager === "any" ? `$v = ${this.ex(e.elt)}; $c = 1; if (truth($v)) return true; $c = 0;` : `$v = ${this.ex(e.elt)}; $c = 1; if (!truth($v)) return false; $c = 0;`;
+    } else if (eager === "any") body = `if (${this.bool(e.elt)}) return true;`;
     else if (eager === "all") body = `if (!${this.bool(e.elt)}) return false;`;
     else if (e.kind === "gen") body = `yield ${this.ex(e.elt)};`;
     else if (e.kind === "list") body = `${r}.push(${this.ex(e.elt)});`;
@@ -1040,7 +1055,7 @@ export class Emitter {
       // (PEP 479: a StopIteration from the element, a condition or an inner iterable leaves the generator
       // expression as RuntimeError, as it would leave the generator it stands for; the first iterable is
       // evaluated outside, as CPython's is)
-      return `(function $genexpr$$($it0) { try { ${inner2} } catch ($e) { throw R.genStopped($e); } })(${first})`;
+      return `(function $genexpr$$($it0) { let $c = 0, $v; try { ${inner2} } catch ($e) { throw $c ? $e : R.genStopped($e); } })(${first})`;
     }
     const inner = `${decls.length ? `let ${decls.join(", ")}; ` : ""}${e.kind === "gen" ? "" : `const ${r} = ${e.kind === "list" ? "[]" : e.kind === "set" ? "newSet()" : "newDict()"}; `}${loops.join(" ")} ${body} ${closes.reverse().join(" ")}${e.kind === "gen" ? "" : ` return ${r};`}`;
     this.fn = saved;
@@ -1816,7 +1831,7 @@ const RUNTIME_NAMES = [
 
 // Whether evaluating e can suspend its frame (yield, yield from, await),
 // outside a lambda's body, which is its own frame; a lambda's defaults are
-// evaluated in this one, so they count (astra2's CORR-FV-R3-2)
+// evaluated in this one, so they count (the correctness review's CORR-FV-R3-2)
 function suspends(e: any): boolean {
   if (e === null || typeof e !== "object") return false;
   if (Array.isArray(e)) return e.some(suspends);

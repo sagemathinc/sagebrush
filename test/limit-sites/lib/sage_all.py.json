@@ -1,4 +1,9 @@
 {
+ "lib/sage_all.py ::  :: \"diff\", \"derivative\", \"integrate\", \"integral\", \"integrate_steps\", \"numerical_integral\", \"integral_numerical\", \"max_symbolic\", #0": {
+  "class": "none",
+  "owner": "Sage numerics",
+  "reason": "The symbolic maximum is a mathematical operation."
+ },
  "lib/sage_all.py ::  :: _CF_MAX_BITS = 10**6 #0": {
   "class": "2+3",
   "owner": "continued fractions",
@@ -53,6 +58,11 @@
   "class": "3",
   "owner": "real/rational arithmetic",
   "row": "inv-15"
+ },
+ "lib/sage_all.py ::  :: derivative, integrate, integral, integrate_steps, numerical_integral, integral_numerical, max_symbolic, desolve, #0": {
+  "class": "none",
+  "owner": "Sage numerics",
+  "reason": "The symbolic maximum is a mathematical operation."
  },
  "lib/sage_all.py :: Primes.__getitem__ :: raise NotImplementedError(\"Primes()[a:b] needs 0 <= a <= b (a finite slice)\") #0": {
   "class": "coverage",
@@ -398,20 +408,10 @@
   "owner": "Sage layer (binomial)",
   "reason": "a real k whose exact rational can't be had (exact_rational's exponent limit) counts as not fractional, as Sage's binomial(True, RR(2)^-2097152): catches, refuses nothing"
  },
- "lib/sage_all.py :: is_prime :: NotImplementedError (no ECPP or APR-CL yet). #0": {
-  "class": "coverage",
-  "owner": "sage layer (is_prime proofs)",
-  "reason": "a primality proof not yet implemented for this n (Pocklington needs n - 1 factored past sqrt n; ECPP or an N+1 test would cover more): the probable answer stays available with proof=False; never a probable answer passed off as proved"
- },
- "lib/sage_all.py :: is_prime :: NotImplementedError: a primality proof of this n is not implemented: n passes BPSW, which is not a proof, and n - 1 does not factor far enough here, or no witness was found, for Pocklington's criterion (call is_prime with proof=False) #0": {
-  "class": "coverage",
-  "owner": "sage layer (is_prime proofs)",
-  "reason": "a primality proof not yet implemented for this n (Pocklington needs n - 1 factored past sqrt n; ECPP or an N+1 test would cover more): the probable answer stays available with proof=False; never a probable answer passed off as proved"
- },
- "lib/sage_all.py :: is_prime :: raise NotImplementedError(\"a primality proof of this n is not implemented: n passes BPSW, which is not a proof, and n - 1 does \" #0": {
-  "class": "coverage",
-  "owner": "sage layer (is_prime proofs)",
-  "reason": "a primality proof not yet implemented for this n (Pocklington needs n - 1 factored past sqrt n; ECPP or an N+1 test would cover more): the probable answer stays available with proof=False; never a probable answer passed off as proved"
+ "lib/sage_all.py :: is_prime :: raises a resource error. #0": {
+  "class": "none",
+  "owner": "number theory",
+  "reason": "Primality documentation (is_prime's docstring names the resource error), not a site"
  },
  "lib/sage_all.py :: prime_pi :: if _PRIME_PI_ENGINE_MIN <= n <= _PRIME_PI_ENGINE_MAX and _prime_pi_engine_bytes(n) <= _prime_cells(): #0": {
   "class": "none",

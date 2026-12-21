@@ -174,7 +174,7 @@ const jit = pathsOf("mod-jit");
 ok(jit.length === 1 && itemUrls("modules").includes(jit[0]) && st.verified.includes(jit[0].slice(1)), "JIT compiler verified with Other Python modules");
 ok(st.present.includes("sagebrush-plotly.js"), "Plotly: explicit download all fetches the lazy renderer");
 
-// (the MyST documents item, @sagebrush's ruling (a): download all fetched the renderer; removing the item removes
+// (the MyST documents item, the coordinator's ruling (a): download all fetched the renderer; removing the item removes
 // only it, and fetching it brings it back)
 {
   ok(st.present.includes("sagebrush-myst.js"), "myst: download all fetched sagebrush-myst.js");

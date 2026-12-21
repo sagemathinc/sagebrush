@@ -3,7 +3,7 @@ variables indexed by arbitrary keys, linear functions and constraints
 (also chained, 1 <= x + y <= 4), objectives, and an exact solver: a
 two-phase simplex method over the rationals (Bland's rule) for the linear
 relaxations, and branch and bound for the integer and binary variables.
-Values are returned as floats, as Sage's GLPK backend does.
+Values are returned as floats, as Sage's default HiGHS backend does.
 
 EXAMPLES::
 
@@ -36,7 +36,7 @@ class MIPSolverException(RuntimeError):
         ....:     p.solve()
         ....: except MIPSolverException as e:
         ....:     print(e)
-        GLPK: Problem has no feasible solution
+        HiGHS: Problem is infeasible
     """
 
 
@@ -394,6 +394,8 @@ class MixedIntegerLinearProgram:
 
     def __init__(self, solver=None, maximization=True, constraint_generation=False, check_redundant=False, base_ring=None):
         self._max = bool(maximization)
+        self._highs = solver is None or str(solver).lower() == "highs"
+        self._default_variable = None
         self._types, self._lo, self._hi, self._names = [], [], [], []
         self._rows = []          # (name, LinearFunction without constant, lower, upper)
         self._obj = None
@@ -420,6 +422,19 @@ class MixedIntegerLinearProgram:
         obj = "no objective" if self._obj is None else ("maximization" if self._max else "minimization")
         m = len(self._rows)
         return "%s (%s, %d variable%s, %d constraint%s)" % (kind, obj, n, "" if n == 1 else "s", m, "" if m == 1 else "s")
+
+    def __getitem__(self, key):
+        """Index the program's own family of unrestricted real variables.
+
+        EXAMPLES::
+
+            sage: p = MixedIntegerLinearProgram()
+            sage: p['a'], p.new_variable()['a'], p['a']
+            (x_0, x_1, x_0)
+        """
+        if self._default_variable is None:
+            self._default_variable = self.new_variable()
+        return self._default_variable[key]
 
     def new_variable(self, binary=False, integer=False, real=False, nonnegative=False, name="", indices=None, **kwds):
         """A new family of variables (real by default, unbounded unless
@@ -501,6 +516,8 @@ class MixedIntegerLinearProgram:
         _CHAIN[0] = None
         c = linear_function
         if isinstance(c, LinearConstraint):
+            if min is not None or max is not None:
+                raise ValueError("min and max must not be specified for (in)equalities")
             ts = [LinearFunction._of(t) for t in c._terms]
             if c._op == "==":
                 d = ts[0] - ts[1]
@@ -511,6 +528,10 @@ class MixedIntegerLinearProgram:
                 d = a - b
                 self._add_row(name, d, None, -d._k)
             return
+        if isinstance(c, bool):
+            raise ValueError("argument must be a linear function or constraint, got %s" % c)
+        if min is None and max is None:
+            raise ValueError('at least one of "max" or "min" must be set')
         f = LinearFunction._of(c)
         self._add_row(name, f, None if min is None else min - f._k, None if max is None else max - f._k)
 
@@ -748,8 +769,24 @@ class MixedIntegerLinearProgram:
         lo = [None if b is None else _frac(b) for b in self._lo]
         hi = [None if b is None else _frac(b) for b in self._hi]
         ints = [i for i, t in enumerate(self._types) if t != "real"]
-        best = _branch_and_bound(c, rows, lo, hi, ints)
+        try:
+            best = _branch_and_bound(c, rows, lo, hi, ints)
+        except _Unbounded:
+            if self._highs:
+                # An unbounded relaxation does not prove integer feasibility:
+                # look for any integer point (zero objective, a bounded search).
+                status = "unbounded"
+                if ints:
+                    try:
+                        point = _branch_and_bound([_F(0)] * n, rows, lo, hi, ints, limit=20000)
+                    except MIPSolverException:
+                        point = True
+                    status = "infeasible" if point is None else "unbounded or infeasible"
+                raise MIPSolverException("HiGHS: Problem is " + status) from None
+            raise MIPSolverException("GLPK: The LP (relaxation) problem has no dual feasible solution") from None
         if best is None:
+            if self._highs:
+                raise MIPSolverException("HiGHS: Problem is infeasible")
             raise MIPSolverException("GLPK: Problem has no feasible solution")
         val, x = best
         self._values = x
@@ -873,7 +910,7 @@ class _Unbounded(Exception):
 def _lp(c, rows, lo, hi):
     """Maximize c.x subject to lower <= a.x <= upper for the rows and
     lo <= x <= hi: (value, x) exactly, None if infeasible; raises
-    MIPSolverException if unbounded."""
+    _Unbounded if unbounded."""
     n = len(c)
     for i in range(n):
         if lo[i] is not None and hi[i] is not None and lo[i] > hi[i]:
@@ -926,10 +963,7 @@ def _lp(c, rows, lo, hi):
         const += c[j] * o
         for k, s in ys:
             cy[k] += s * c[j]
-    try:
-        r = _simplex(cy, le, eq, m)
-    except _Unbounded:
-        raise MIPSolverException("GLPK: The LP (relaxation) problem has no dual feasible solution")
+    r = _simplex(cy, le, eq, m)
     if r is None:
         return None
     val, y = r

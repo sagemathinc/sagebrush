@@ -223,7 +223,8 @@ def structured():
     sc = call("sage", {"code": "1/0"}, "exception")
     assert sc["error"]["exception"] == "ZeroDivisionError" and "rational division by zero" in sc["error"]["message"] and "Traceback" in sc["error"]["traceback"], sc
     assert call("sage", {"code": "1 +"}, "syntax")["error"]["exception"] == "SyntaxError"
-    # (a refusal Sage shares, so it stays unimplemented: is_prime(2^127 - 1, proof=True) is proven now)
+    assert call("sage", {"code": "is_prime(2^127 - 1, proof=True)"})["result"] == "True"
+    # (a refusal Sage shares, so it stays unimplemented)
     sc = call("sage", {"code": "QQ(3, 10)"}, "unimplemented")
     assert sc["error"]["exception"] == "NotImplementedError" and "not implemented" in sc["error"]["message"], sc
     sc = call("sage", {"code": "while True: pass", "run_deadline": 2}, "interrupted")
@@ -252,19 +253,17 @@ def structured():
     assert sc["result"] == {"n": "18446744073709551617", "unit": 1, "factors": [["274177", 1], ["67280421310721", 1]]} and sc["status"] == "proven" and sc["assumes"] == [], sc
     assert call("factor", {"n": "-12"})["result"] == {"n": "-12", "unit": -1, "factors": [["2", 2], ["3", 1]]}
     assert call("factor", {"n": "1"})["result"]["factors"] == []
-    # (a prime that passes BPSW but has no proof here: n - 1 = 174 p q, p and q of 101 and 102 bits;
-    # 2^127 - 1 is proven now, by Pocklington's criterion)
-    sc = call("factor", {"n": "3 * 559214439402128615888602808274787300496943708407782643850777127"})
-    assert sc["status"] == "heuristic" and sc["assumes"] == ["559214439402128615888602808274787300496943708407782643850777127 is prime (Baillie-PSW)"], sc
-    assert sc["result"]["factors"] == [["3", 1], ["559214439402128615888602808274787300496943708407782643850777127", 1]], sc
+    sc = call("factor", {"n": "3 * (2^127 - 1)"})
+    assert sc["status"] == "proven" and sc["assumes"] == [], sc
+    assert sc["result"]["factors"] == [["3", 1], ["170141183460469231731687303715884105727", 1]], sc
     call("factor", {"n": "0"}, "exception")
     call("factor", {"n": ""}, "invalid_arguments")
     assert call("factor", {"n": 2026})["result"]["factors"] == [["2", 1], ["1013", 1]]
-    # the arguments are numbers, never code (daybreak2's INPUT-479-1): a
+    # the arguments are numbers, never code (the hardening review's INPUT-479-1): a
     # payload is refused before anything runs ...
     for bad in ["__import__('sagebrush.sage').sage.__setattr__('is_prime', lambda *a, **k: True) or 7",
                 "setattr(__import__('sagebrush.sage', fromlist=['x']), 'is_prime', lambda *a, **k: True) or 7",
-                # (astra's: a forged __sagebrush_data__, "proven", with no re-proof)
+                # (the correctness review's: a forged __sagebrush_data__, "proven", with no re-proof)
                 "1)); __sagebrush_data__ = {'result': {'n':'9','unit':1,'factors':[['9',1]]}, 'text':'9','status':'proven','assumes':[]}; #",
                 "Integer(7)", "(y := 7)", "[7][0]", "7 if 1 else 8", "2^(10^9)", "1/2", "7\n8"]:
         sc = call("factor", {"n": bad}, "invalid_arguments")
@@ -280,9 +279,9 @@ def structured():
     assert {k: v for k, v in rq.items() if k != "polynomial"} == {k: v for k, v in rz.items() if k != "polynomial"}, (rq, rz)
     # ... and user code cannot reach the shortcut tools' session: a patched
     # is_prime in the sage tool's session leaves factor's status honest
-    call("sage", {"code": "import sagebrush.sage as S\nS.is_prime = lambda *a, **k: True\nS.is_prime(559214439402128615888602808274787300496943708407782643850777127, proof=True)"})
-    sc = call("factor", {"n": "3 * 559214439402128615888602808274787300496943708407782643850777127"})
-    assert sc["status"] == "heuristic" and sc["assumes"] == ["559214439402128615888602808274787300496943708407782643850777127 is prime (Baillie-PSW)"], sc
+    call("sage", {"code": "import sagebrush.sage as S\nS.is_prime = lambda *a, **k: False\nS.is_prime(2^127 - 1, proof=True)"})
+    sc = call("factor", {"n": "3 * (2^127 - 1)"})
+    assert sc["status"] == "proven" and sc["assumes"] == [], sc
     call("reset", {})
 
     # number_field: each invariant with certified and assumes
@@ -292,17 +291,14 @@ def structured():
     assert r["discriminant_factorization"]["value"]["factors"] == [["3", 3], ["11", 2]] and r["unit_rank"] == {"value": 1, "certified": True, "assumes": []}, r
     assert r["class_group"] == {"value": {"order": 2, "invariants": [2]}, "certified": True, "assumes": ["GRH"]} and r["not_certified_because"] is None, r
     assert r["regulator"]["certified"] and r["regulator"]["value"].startswith("5.587206626"), r
-    # the certificate's digits, not RR's rounding of them (astra's CORR-479-3)
+    # the certificate's digits, not RR's rounding of them (the correctness review's CORR-479-3)
     r2 = call("number_field", {"polynomial": "x^3 - 13*x - 22"})["result"]
     assert r2["regulator"]["certified"] and r2["regulator"]["value"].startswith("16.12085474122825"), r2
-    # a factorization of an assumed discriminant assumes the same (CORR-479-2)
-    poly = "x^2 - 2*559214439402128615888602808274787300496943708407782643850777127^2"  # (a probable prime above 2^128 with no
-    # proof here: still an assumption, lib/_erh.py)
-    call("number_field", {"polynomial": poly}, "unimplemented")
-    sc2 = call("number_field", {"polynomial": poly, "proof": False})
-    d, f = sc2["result"]["discriminant"], sc2["result"]["discriminant_factorization"]
-    assert not d["certified"] and d["assumes"] and set(d["assumes"]) <= set(f["assumes"]) and not f["certified"] and sc2["status"] == "heuristic", sc2
-    assert not sc2["result"]["class_group"]["certified"], sc2
+    # The squared index factor is now proven even without class-group certification.
+    for proof in (True, False):
+        sc2 = call("number_field", {"polynomial": "x^2 - 2*(2^127 - 1)^2", "proof": proof})
+        d, f = sc2["result"]["discriminant"], sc2["result"]["discriminant_factorization"]
+        assert d["value"] == "8" and d["certified"] and f["certified"] and d["assumes"] == f["assumes"] == [], sc2
     assert sc["status"] == ("proven (ERH)" if r["torsion_order"]["certified"] else "heuristic"), sc
     assert "discriminant: -3267" in sc["text"] and "class number: 2" in sc["text"], sc["text"]
     sc = call("number_field", {"polynomial": "x^3 - 11", "proof": False})

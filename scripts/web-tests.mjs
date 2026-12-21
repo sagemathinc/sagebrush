@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // The web and script test suites, found by their own headers rather than
 // listed in the workflows.  Each test file (web/**/test-*.mjs,
-// scripts/test-*.mjs) says near its top where CI runs it, one line per run:
+// scripts/test-*.mjs, host/**/test-*.mjs) says near its top where CI runs it, one line per run:
 //
 //   // ci: web-runner order=120 runner=bun chrome
 //   // ci: web-browser/board-a order=30 env=NO_EDIT=1 -- examples/primes.board.json
@@ -46,6 +46,7 @@ export function suites() {
       "web/**/test-*.mjs",
       "web/test-*.mjs",
       "scripts/test-*.mjs",
+      "host/**/test-*.mjs",
     ],
     { encoding: "utf8" },
   );
@@ -250,7 +251,7 @@ function runEnv(r) {
 // suites start; the ones running finish and are printed, and the first
 // failure's code is the run's.  A SIGTERM or SIGINT closes the queue first,
 // then goes to the suites running; they finish (and are printed), and the
-// run's code is the signal's (143, 130), whatever theirs (astra's
+// run's code is the signal's (143, 130), whatever theirs (the correctness review's
 // RUNNER-SIGNAL-1: a suite that cleaned up and exited 0 let the next start).
 // A solo suite (its header's "solo": one that asserts the main thread's
 // blocking or a wall-clock bound, which suites beside it would skew: #801's

@@ -59,6 +59,9 @@ importers:
       mathjax-full:
         specifier: 3.2.2
         version: 3.2.2
+      pako:
+        specifier: 1.0.11
+        version: 1.0.11
       parse5:
         specifier: ^8.0.1
         version: 8.0.1

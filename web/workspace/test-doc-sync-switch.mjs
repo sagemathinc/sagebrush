@@ -226,7 +226,7 @@ check(["    own: ownNotebook,", "    readOnlyNow: shownReadOnly,", "    reopen: 
 check(J(using(/activateJournal\(\)/).filter((p) => p !== "workspace/api.ts")) === J(["index.html"]) && new RegExp(PAGE_THEN.source + "[\\s\\S]*activate: \\(\\) => w\\.activateJournal\\(\\)").test(page), "only the page's switch activates the journal, after the gate");
 check(J(using(/followDocSync(<[^>]*>)?\(/)) === J(["board/page.ts", "workspace/doc-sync-switch.ts"]) && /if \(!allowed\) return;\s*await followDocSync\(\{/.test(board) && /if \(!NO_SYNC\) void docSyncHere\(ws\)/.test(board), "the board page carries notebooks (followDocSync) only after the gate");
 
-// ---- enableDocSync (astra's DEVSW-2, daybreak3): every failure, injected; what it returns, DOC_SYNC, the owner, the
+// ---- enableDocSync (the correctness review's DEVSW-2, the hardening review): every failure, injected; what it returns, DOC_SYNC, the owner, the
 // notebook's read-only, the order of the lasting step
 function enableRig(over = {}) {
   const t = { log: [], ro: [], docs: [], kicks: [], all: 0, posted: [], DOC: { on: false, saved: null }, begun: false, roNow: false, reload: 0, onAtReopen: null, warned: 0, released: 0 };
@@ -314,7 +314,7 @@ for (const [what, over, want, asked] of failures) {
   }
 }
 {
-  // (astra's DEVSW-2-R2: while a session is being recreated the switch waits to own the notebook: nothing read-only,
+  // (the correctness review's DEVSW-2-R2: while a session is being recreated the switch waits to own the notebook: nothing read-only,
   // flushed or activated until it ends; then it goes on)
   let ended;
   const replay = new Promise((r) => { ended = r; });
@@ -328,7 +328,7 @@ for (const [what, over, want, asked] of failures) {
 }
 check(typeof DOC_SYNC_RELOAD === "string" && /reload this page/.test(DOC_SYNC_RELOAD) && docSyncChannel("ws1") === "sagebrush-docsync:ws1", "enable: the reload text, and the channel's name");
 
-// ---- followDocSync (astra's DEVSW-1): a board page's connection carries notebooks once the journal is active
+// ---- followDocSync (the correctness review's DEVSW-1): a board page's connection carries notebooks once the journal is active
 function followRig(active) {
   const t = { active, made: 0, set: [], kicks: [], all: [], warned: 0, asks: 0 };
   const ch = { onmessage: null, postMessage() {} };

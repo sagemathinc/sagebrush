@@ -9,11 +9,11 @@
 //   5. "Back to the book's version" shows the original, whose edits aren't kept; "Open your copy" goes back;
 //   6. "Open my copy" opens the copy in the notebook page, and it runs there in its own folder (#634), reading the
 //      data copied beside it.
-//   7. a deleted copy is forgotten: the next visit opens the book's version (grader's B11).
+//   7. a deleted copy is forgotten: the next visit opens the book's version (the test review's B11).
 //   8. "Copy to my workspace" (no edit needed) makes the copy and opens it in the notebook page; the next visit's button
 //      reads "Open my copy" and opens that same copy, never a second one; a copy deleted while the page shows it is made
 //      again by the button; the button pressed while an edit's copy is still being made opens that one copy.
-//   Also in 1: a ?f= of a data file opens the first notebook, and says so (grader's B8).
+//   Also in 1: a ?f= of a data file opens the first notebook, and says so (the test review's B8).
 //   bun web/build.ts && node web/share/test-share-copy.mjs
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -213,7 +213,7 @@ try {
   const raced = await ev(mine("/Book/ch1.ipynb"));
   ok(raced && raced.cells.some((c) => /raced/.test(c)) && (await ev(mine("/Book/ch1 (2).ipynb"))) === null, "…one copy, holding the edit, opened in the notebook page; no second copy");
 
-  // (files switched in one page: from a notebook with a copy to one without, the button follows: grader's K5)
+  // (files switched in one page: from a notebook with a copy to one without, the button follows: the test review's K5)
   await send("Page.navigate", { url: link + "?f=ch1.ipynb" });
   await until("!!document.querySelector('#nb .cell') && document.querySelector('#mine').textContent === 'Open my copy'", 30000);
   ok((await ev(`import(new URL("/sagebrush-share-copy.js", location.href).href).then((m) => m.openWorkspace()).then((w) => w.remove("/Book/ch2.ipynb")).then(() => true)`)) === true, "(ch1, with its copy: \"Open my copy\"; ch2's copy deleted)");
