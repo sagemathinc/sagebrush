@@ -1,4 +1,9 @@
 {
+ "lib/sage_all.py ::  :: \"diff\", \"derivative\", \"integrate\", \"integral\", \"integrate_steps\", \"numerical_integral\", \"integral_numerical\", \"max_symbolic\", #0": {
+  "class": "none",
+  "owner": "Sage numerics",
+  "reason": "The symbolic maximum is a mathematical operation."
+ },
  "lib/sage_all.py ::  :: _CF_MAX_BITS = 10**6 #0": {
   "class": "2+3",
   "owner": "continued fractions",
@@ -54,10 +59,10 @@
   "owner": "real/rational arithmetic",
   "row": "inv-15"
  },
- "lib/sage_all.py ::  :: desolve_rk4, piecewise, taylor, limit, #0": {
+ "lib/sage_all.py ::  :: derivative, integrate, integral, integrate_steps, numerical_integral, integral_numerical, max_symbolic, desolve, #0": {
   "class": "none",
-  "owner": "Sage symbolic ring",
-  "reason": "Import of the symbolic limit function."
+  "owner": "Sage numerics",
+  "reason": "The symbolic maximum is a mathematical operation."
  },
  "lib/sage_all.py :: Primes.__getitem__ :: raise NotImplementedError(\"Primes()[a:b] needs 0 <= a <= b (a finite slice)\") #0": {
   "class": "coverage",
@@ -412,5 +417,10 @@
   "class": "none",
   "owner": "sage layer (prime_pi engine route)",
   "reason": "the engine route's range and its tables' fit in the prime sieve's heap share: otherwise the sieve answers, with its own admission (_admit_prime_sieve); refuses nothing"
+ },
+ "lib/sage_all.py ::  :: desolve_rk4, piecewise, taylor, limit, #0": {
+  "class": "none",
+  "owner": "Sage symbolic ring",
+  "reason": "Import of the symbolic limit function."
  }
 }

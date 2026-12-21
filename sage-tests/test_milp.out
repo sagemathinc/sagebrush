@@ -1,0 +1,21 @@
+x_0 x_1 x_2 True True 3
+None None 0.0 True
+9.0 9.0 [-4.0, 3.0, 1.0] {'a': 3.0}
+10.0 [-6.0, 1.0, 1.0]
+MIPSolverException HiGHS: Problem is unbounded
+-7.0 -3.0 4.0
+MIPSolverException HiGHS: Problem is infeasible
+1.5 1.5
+MIPSolverException HiGHS: Problem is infeasible
+MIPSolverException HiGHS: Problem is infeasible
+ValueError at least one of "max" or "min" must be set
+ValueError min and max must not be specified for (in)equalities
+ValueError argument must be a linear function or constraint, got False
+2
+MIPSolverException HiGHS: Problem is unbounded or infeasible
+MIPSolverException GLPK: The LP (relaxation) problem has no dual feasible solution
+MIPSolverException GLPK: Problem has no feasible solution
+MIPSolverException: HiGHS: Problem is infeasible
+MIPSolverException: HiGHS: Problem is infeasible
+MIPSolverException: HiGHS: Problem is unbounded or infeasible
+MIPSolverException: HiGHS: Problem is unbounded
