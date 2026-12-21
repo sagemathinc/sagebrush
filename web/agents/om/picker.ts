@@ -16,7 +16,7 @@ import { leftWords, lineWarnings } from "./settings";
 import { rankModels, signalSources, type Ranked } from "./model-rank";
 import { fitOf, gpuInfo, theEngine, withEngine, WEBLLM_MODELS } from "./webllm/engine";
 import { cacheState, items, totalBytes } from "./webllm/pins";
-import { catalogue, endpointBase, forgetKey, unbatch, keyFor, keyInfoCached, keyInfoWords, keyRemembered, keySlot, loopbackOverride, openRouterBase, setKey, shortName, type CatModel, type OpenModel, type Provider } from "./open-model";
+import { catalogue, endpointBase, forgetKey, unbatch, keyFor, keyInfoCached, keyAllowed, keyInfoWords, keyRemembered, keySlot, KEY_MIN, loopbackOverride, NOT_A_KEY, openRouterBase, setKey, shortName, type CatModel, type OpenModel, type Provider } from "./open-model";
 
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, props: Record<string, unknown> = {}, ...kids: (Node | string | null)[]): HTMLElementTagNameMap[K] { const e = document.createElement(tag); Object.assign(e, props); e.append(...kids.filter((k): k is Node | string => k !== null)); return e; }
@@ -228,7 +228,10 @@ function keyRow(slot0: string, label: string, where: string, optional = false, t
   const replace = el("button", { type: "button", className: "om-key-replace om-small", textContent: "Replace" });
   const clear = el("button", { type: "button", className: "om-key-clear om-small", textContent: "Clear" });
   const savedRow = el("div", { className: "om-row om-key-saved" }, state, replace, clear);
-  const block = el("div", { className: "om-key-block" }, savedRow, inputRow);
+  // (a key too short to be one: said under the field, and the model not chosen)
+  const bad = el("p", { className: "om-err om-key-bad", hidden: true });
+  k.addEventListener("input", () => { bad.hidden = true; });
+  const block = el("div", { className: "om-key-block" }, savedRow, inputRow, bad);
   let saved = !!stored;
   const listeners: (() => void)[] = [];
   const show = () => { savedRow.hidden = !saved; inputRow.hidden = saved; for (const f of listeners) f(); };
@@ -244,12 +247,18 @@ function keyRow(slot0: string, label: string, where: string, optional = false, t
   if (saved) { paint(undefined); if (info) void keyInfoCached(stored).then((i) => { if (saved) paint(i); }); }
   replace.onclick = () => { saved = false; k.value = ""; typedFor = null; show(); k.focus(); };
   clear.onclick = () => {
+    // (the key asked about is the slot's shown now: Forget it forgets that one, even if the URL names another meanwhile)
+    const of = slot;
     const yes = el("button", { type: "button", className: "om-key-forget om-small", textContent: "Forget it" });
     const no = el("button", { type: "button", className: "om-small", textContent: "Cancel" });
     const ask = el("div", { className: "om-row om-key-confirm" }, el("span", { textContent: "Forget this key in this browser?" }), yes, no);
     savedRow.hidden = true; block.prepend(ask);
     no.onclick = () => { ask.remove(); show(); clear.focus(); };
-    yes.onclick = () => { ask.remove(); forgetKey(slot); stored = ""; saved = false; k.value = ""; typedFor = null; rem.checked = rememberFor(slot); show(); k.focus(); };
+    yes.onclick = () => {
+      ask.remove(); forgetKey(of);
+      if (slot === of) { stored = ""; saved = false; k.value = ""; typedFor = null; rem.checked = rememberFor(slot); }
+      show(); (saved ? clear : k).focus();
+    };
     no.focus();
   };
   show();
@@ -258,9 +267,11 @@ function keyRow(slot0: string, label: string, where: string, optional = false, t
     row: block, note, input: k,
     /** the key a model chosen now uses: the one typed, else the one kept (only while it's shown as kept) */
     value: () => k.value.trim() || (saved ? stored : ""),
+    /** whether the key typed (if any) can be one: else NOT_A_KEY said under the field, and it focused */
+    ok: () => { const v = k.value.trim(); if (!v || keyAllowed(slot, v)) { bad.hidden = true; return true; } bad.textContent = NOT_A_KEY; bad.hidden = false; k.focus(); return false; },
     /** kept as the person said, for this row's slot only (`s`, the slot of the model chosen, must be it): a key typed
      *  replaces what was kept there; an empty field changes nothing */
-    keep: (s = slot) => { if (toHost || saved || s !== slot || !slot) return; const v = k.value.trim(); if (v) setKey(slot, v, rem.checked); },
+    keep: (s = slot) => { if (toHost || saved || s !== slot || !slot) return; const v = k.value.trim(); if (keyAllowed(slot, v)) setKey(slot, v, rem.checked && v.length >= KEY_MIN); },
     /** the slot shown now (an endpoint's URL changed): a key typed for another slot cleared; this slot's kept key
      *  shown as kept (never put in the field); Remember as the person left it for this slot */
     setSlot: (s: string) => {
@@ -358,6 +369,8 @@ function drawOpenRouter(pane: HTMLElement, now: OpenModel | null | undefined, se
   const list = el("div", { className: "om-list", role: "listbox" });
   list.setAttribute("aria-label", "OpenRouter's models");
   let sel: CatModel | null = null;
+  // (a free model's question, open: asked again in its row each time the list is drawn (a licence that lands redraws it))
+  let asking: { m: CatModel; answer: (a: "chat" | "model" | null) => void } | null = null;
   const openGroups = new Set<string>();
   const privNote = el("p", { className: "om-privacy-note", textContent: "Sagebrush asks OpenRouter for providers that don't store or train on your prompts (data_collection: deny); a model none of whose providers promise that says so in its chat. OpenRouter's catalogue doesn't list providers' data policies, so every model is listed." });
   // (the order, said and chosen: cheapest per agent step (10k tokens in, 1k out), newest, or the largest context;
@@ -378,10 +391,16 @@ function drawOpenRouter(pane: HTMLElement, now: OpenModel | null | undefined, se
     para(`Best for agents puts each model's newest version first, by how well it does as an agent (Agent Arena's votes on coding-agent sessions) for its cost per step; a model with no rating of its own is estimated from related versions, and its tooltip says so. Hover a model for why it's where it is. ${signalSources().lines.join(" ")}`),
     catWords);
   const choose = (m: CatModel) => {
+    asking = null;
+    // (Free only: a model not priced at nothing (a paid one, or one whose prices aren't known yet) is never chosen)
+    if (freeOnly.checked && !zeroPriced(m)) { sel = null; setPick(null); for (const x of list.querySelectorAll<HTMLElement>(".om-item")) x.setAttribute("aria-selected", "false"); return; }
     sel = m;
     for (const x of list.querySelectorAll<HTMLElement>(".om-item")) x.setAttribute("aria-selected", String(x.dataset.id === m.id));
     const pickWith = (allow: "chat" | "model" | null) => setPick(() => {
       if (!key.value()) { key.input.focus(); key.input.placeholder = "Enter your OpenRouter key first"; return null; }
+      if (!key.ok()) return null;
+      // (Free only: a model that isn't priced at nothing is never given (its prices unknown, or not free))
+      if (freeOnly.checked && !zeroPriced(m)) return null;
       key.keep();
       if (allow === "model" && !toHost) allowAlways(m.id);
       return { provider: "openrouter", model: m.id, name: shortName(m.name, m.id), caps: m.caps, tools: m.tools, open: m.open, ...(m.inPerM === 0 && m.outPerM === 0 ? { free: true } : {}), ...(m.hf ? { hf: m.hf, licence: known(m) ?? null } : {}), ...(toHost ? { _key: key.value() } : {}), ...(allow ? { allowCollection: true, _allow: allow } : {}) };
@@ -390,7 +409,9 @@ function drawOpenRouter(pane: HTMLElement, now: OpenModel | null | undefined, se
     if (freeModel(m) && !(!toHost && allowedAlways().includes(m.id))) {
       setPick(null);
       const row = list.querySelector<HTMLElement>(`.om-item[data-id="${CSS.escape(m.id)}"]`) ?? list;
-      askTrain(row, shortName(m.name, m.id), (a) => { if (a) { pickWith(a); go(); } else { sel = null; for (const x of list.querySelectorAll<HTMLElement>(".om-item")) x.setAttribute("aria-selected", "false"); } });
+      const answer = (a: "chat" | "model" | null) => { asking = null; if (a) { pickWith(a); go(); } else { sel = null; for (const x of list.querySelectorAll<HTMLElement>(".om-item")) x.setAttribute("aria-selected", "false"); } };
+      asking = { m, answer };
+      askTrain(row, shortName(m.name, m.id), answer);
     } else pickWith(freeModel(m) ? "model" : null);
     if (m.open && m.hf && !(m.hf in lic)) void licence(m.hf).then(() => fill());
   };
@@ -418,7 +439,7 @@ function drawOpenRouter(pane: HTMLElement, now: OpenModel | null | undefined, se
     const shown = cat.filter((m) => (freeOnly.checked ? zeroPriced(m) : !freeModel(m)) && (!openOnly.checked || m.open) && (!perm.checked || (m.open && PERMISSIVE.test(known(m) ?? ""))) && words.every((w) => `${m.id} ${m.name}`.toLowerCase().includes(w)));
     // (the chosen model hidden by a filter (Free only, a name): no longer chosen, Use off; one typed by hand, not in
     //  the list, stays)
-    if (sel && cat.some((x) => x.id === sel!.id) && !shown.some((x) => x.id === sel!.id)) { sel = null; setPick(null); }
+    if (sel && cat.some((x) => x.id === sel!.id) && !shown.some((x) => x.id === sel!.id)) { sel = null; asking = null; setPick(null); }
     const ms = sortBy(shown, sort.value, q.value.trim());
     count.textContent = `${ms.length}${freeOnly.checked ? " free" : ""} model${ms.length === 1 ? "" : "s"}`;
     freeNote.hidden = !freeOnly.checked;
@@ -440,6 +461,7 @@ function drawOpenRouter(pane: HTMLElement, now: OpenModel | null | undefined, se
       list.replaceChildren(...nodes);
     } else list.replaceChildren(...ms.slice(0, 300).map((m) => item(m)));
     if (ms.length > 300) list.append(el("p", { className: "om-note", textContent: `…and ${ms.length - 300} more: filter by name.` }));
+    if (asking) { const a = asking, row = list.querySelector<HTMLElement>(`.om-item[data-id="${CSS.escape(a.m.id)}"]`); if (row) askTrain(row, shortName(a.m.name, a.m.id), a.answer); }
   };
   q.oninput = fill; openOnly.onchange = fill;
   // (permissive only: each open model's licence looked up, a few at a time, then the list filtered)
@@ -542,6 +564,7 @@ function drawEndpoint(pane: HTMLElement, now: OpenModel | null | undefined, setP
       const m: Picked = { provider: "endpoint", base, model: id, name: id.split("/").pop()!.slice(0, 60) };
       // (the key row is of the endpoint shown: a key for any other is never given or kept for this one)
       if (key.slot() !== keySlot(m)) return null;
+      if (!key.ok()) return null;
       if (toHost && key.value()) m._key = key.value();
       key.keep(keySlot(m));
       return m;
