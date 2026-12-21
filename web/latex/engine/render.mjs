@@ -1928,7 +1928,8 @@ class Renderer {
     // (the body's context: a fresh style, and what the preamble set that lasts (beamer's colours, engine/beamer.mjs))
     // (a page break in the body ends its page: the title's notes and the footnotes set so far go there, as LaTeX sets them
     //  at the page's foot)
-    flow.onBreak = (f) => this.flushFootnotes(f);
+    // (inside a minipage, a break leaves the page's footnotes where they are: they are the page's, not the minipage's)
+    flow.onBreak = (f) => { if (!this.inMini) this.flushFootnotes(f); };
     this.walk(body, { st: { al: "" }, bcol: ctx.bcol, btpl: ctx.btpl }, flow);
     // (the AMS classes' author addresses: at the article's end, before the first page's notes and footnotes)
     if (this.ams() && this.meta.info?.length) flow.block(this.authorInfoHtml());
@@ -2123,11 +2124,10 @@ const CMDS = {
   // (amsthm's \qedhere in a proof's text or list: the end-of-proof symbol here, not again at the proof's end; outside a
   //  proof, nothing. In math: math())
   qedhere: function (nodes, i, ctx, flow) { if (this.qed && !this.qed.here) { this.qed.here = true; flow.html(this.qed.symbol, ctx.st); } return i; },
-  // (an explicit page break: the page's footnotes first, at its foot, as TeX sets them, then the break; inside a
-  //  minipage, the page's footnotes stay where they are)
-  newpage: function (nodes, i, ctx, flow) { if (!flow.inline) { if (!this.inMini) this.flushFootnotes(flow); flow.pageBreak(); } return i; },
-  clearpage: function (nodes, i, ctx, flow) { if (!flow.inline) { if (!this.inMini) this.flushFootnotes(flow); flow.pageBreak(); } return i; },
-  cleardoublepage: function (nodes, i, ctx, flow) { if (!flow.inline) { if (!this.inMini) this.flushFootnotes(flow); flow.pageBreak(); } return i; },
+  // (an explicit page break: the page's footnotes are set first by the flow's break (onBreak), as TeX sets them)
+  newpage: function (nodes, i, ctx, flow) { if (!flow.inline) flow.pageBreak(); return i; },
+  clearpage: function (nodes, i, ctx, flow) { if (!flow.inline) flow.pageBreak(); return i; },
+  cleardoublepage: function (nodes, i, ctx, flow) { if (!flow.inline) flow.pageBreak(); return i; },
   pagebreak: function (nodes, i, ctx, flow) {
     const [a, j] = this.opt(nodes, i);
     if ((a ? this.str(a).trim() : "4") !== "4" || flow.inline) return j;
