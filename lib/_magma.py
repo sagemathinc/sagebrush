@@ -1525,27 +1525,23 @@ def _cyc_items(items, where):
         c = next((x for x in items if isinstance(x, _MNFElt)), None)
     if c is None:
         return items
-    if not _cyc_elt(c):
-        P = c._magma_parent()
-        for x in items:
-            if x is _UNDEF:
-                continue
-            if not (_num(x) or isinstance(x, _MNFElt)):
-                return items
-            P = _nf_universe(P, Parent(x))
-            if P is None:
-                return items
-        return _into_universe(items, P, "seq")
+    # Even a cyclotomic order element has the field as its engine parent.
+    # Combine the Magma parents as for cat, keeping the order until a lift.
+    P = Parent(c)
     for x in items:
-        if x is _UNDEF or (isinstance(x, (int, _Fraction)) and not isinstance(x, bool)) or (_cyc_elt(x) and x.parent() is c.parent()):
+        if x is _UNDEF:
             continue
+        if _num(x) or isinstance(x, _MNFElt):
+            P = _nf_universe(P, Parent(x))
+            if P is not None:
+                continue
+        if not _cyc_elt(c):
+            return items
         if where == "[ ... ]" and ((isinstance(x, _MNFElt) and not _cyc_elt(x)) or isinstance(x, _sp.Polynomial)):
             raise MagmaError("No valid universe containing all elements", "[ ... ]")
         what = "another cyclotomic field's element" if _cyc_elt(x) else "a %s" % _type_of(x)
         raise MagmaError("a collection of a cyclotomic field's elements and %s is not supported yet" % what, where)
-    # (the integers and rationals among them are the field's, as Magma's
-    # [z, 1]: the correctness review CORR-E65-2)
-    return _nf_items(items, c.parent(), "seq")
+    return _into_universe(items, P, "seq")
 
 
 def _no_common_universe(items, kind):

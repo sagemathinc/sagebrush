@@ -348,3 +348,51 @@ Runtime error in 'in': No valid universe containing all elements
 
 `);
 });
+
+test("literals and cat keep maximal orders until a field element occurs", () => {
+  // Magma 2.18-5 transcript for CyclotomicField(4). For the two NumberField
+  // cases the decomposition rows above give V = [5, 2 + z] at 5.
+  for (const [field, orderType, fieldType, norm5, normV, normZ] of [
+    ["CyclotomicField(4)", "RngCyc", "FldCyc", 25, 5, 1],
+    ["NumberField(x^2+1)", "RngOrd", "FldNum", 25, 5, 1],
+    ["NumberField(x^3-2)", "RngOrd", "FldNum", 125, 10, 2],
+  ] as const) {
+    assert.equal(run(
+      `C<z> := ${field};`,
+      "D := MaximalOrder(C);",
+      "V := Generators(Decomposition(D,5)[1][1]);",
+      "v := V[2];",
+      `Type(Universe([v])) eq ${orderType};`,
+      "Type(Universe([v])); Type(Universe(V)); Type(Universe([v, 1])); Type(Universe([D | 2]));",
+      "W := [u : u in V]; Type(Universe(W));",
+      "N := [Norm(u) : u in V]; N; Universe(N) eq Integers();",
+      "T := V cat [v]; #T; Type(Universe(T));",
+      "S := [v]; Append(~S,1/2);",
+      "#S; [t in D : t in S]; [Norm(t) : t in S];",
+      "X := [v, z]; Type(Universe(X)); [Norm(t) : t in X];",
+      "Type(Universe([1] cat [v])); Type(Universe([v] cat [z]));",
+    ), `true
+${orderType}
+${orderType}
+${orderType}
+${orderType}
+${orderType}
+[ ${norm5}, ${normV} ]
+true
+3
+${orderType}
+
+>> S := [v]; Append(~S,1/2);
+                   ^
+Runtime error in 'Append': Cannot coerce element into the universe
+
+1
+[ true ]
+[ ${normV} ]
+${fieldType}
+[ ${normV}, ${normZ} ]
+${orderType}
+${fieldType}
+`, field);
+  }
+});
