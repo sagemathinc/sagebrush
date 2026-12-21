@@ -16,6 +16,10 @@ export const CLOUD_READ_ONLY = "Cloud takes changes through its sync, not here y
  *  scripts/check-no-server-imports.mjs, lists this one line). */
 export const CLOUD_KIND = "cloud";
 
+/** Whether a volume's name can be its folder in agents' addresses: one clean folder name (not empty once trimmed, no
+ *  "/", not "." or "..", no control characters). A volume named otherwise is drawn, but no address reaches it. */
+export const addressableName = (name: string): boolean => typeof name === "string" && name.trim() !== "" && !name.includes("/") && name !== "." && name !== ".." && !/[\u0000-\u001f\u007f-\u009f]/.test(name);
+
 /** A path that isn't in the volume (or not in its Trash): `read` and `readRange` throw this. */
 export class CloudNotFound extends Error {
   readonly code = "not_found";
@@ -109,8 +113,9 @@ export async function cloudLocation(src: CloudSource, vol: { vid: string; name: 
     id: `cloud:${vid}`,
     label: vol.name,
     kind: CLOUD_KIND,
-    // (its place in agents' addresses: the Cloud place, at the volume's folder: cloud:/My files/x is this volume's /x)
-    place: { name: CLOUD_KIND, dir: "/" + vol.name },
+    // (its place in agents' addresses: the Cloud place, at the volume's folder: cloud:/My files/x is this volume's /x;
+    //  only for a name that is one clean folder name, else it's drawn in Files but no address reaches it)
+    ...(addressableName(vol.name) ? { place: { name: CLOUD_KIND, dir: "/" + vol.name } } : {}),
     caps: { range: true, pin: true },
     trashDir: CLOUD_TRASH_DIR,
     writable: () => false,

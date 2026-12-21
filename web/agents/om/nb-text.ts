@@ -50,6 +50,30 @@ function outputsText(outputs: any[]): string {
   return t.replace(/-->/g, "-- >").replace(/<!--/g, "< !--");
 }
 
+// (a Markdown or raw cell's lines that the plain form would read as its own structure: a cell fence ({code-cell} or
+//  {raw-cell}), "+++", or a line starting "<!-- sagebrush-" (read-only comments). Escaped on the way out with one more
+//  backslash where it can't be mistaken (after a fence's backticks, so the fence still pairs as a Markdown code block;
+//  before "+++" and "<!--"), and the escape taken back as the text is read: a line already escaped gets one more, so the
+//  round trip is exact.)
+const FENCE_ESC = /^( {0,3}(?:`{3,}|~{3,}))(\\*)(\{(?:code-cell|raw-cell)\}.*)$/;
+const LINE_ESC = /^(\\*)(\+\+\+\s*|<!-- sagebrush-.*)$/;
+function escapeLines(code: string): string {
+  return code.split("\n").map((l) => {
+    const f = FENCE_ESC.exec(l);
+    if (f) return `${f[1]}\\${f[2]}${f[3]}`;
+    const m = LINE_ESC.exec(l);
+    return m ? `\\${l}` : l;
+  }).join("\n");
+}
+function unescapeLines(code: string): string {
+  return code.split("\n").map((l) => {
+    const f = FENCE_ESC.exec(l);
+    if (f) return f[2] ? `${f[1]}${f[2].slice(1)}${f[3]}` : l;
+    const m = LINE_ESC.exec(l);
+    return m && m[1] ? l.slice(1) : l;
+  }).join("\n");
+}
+
 /** A notebook's .ipynb text as the plain text an agent reads (null: not a notebook this can read). */
 export function notebookText(name: string, ipynb: string): string | null {
   let doc: Doc;
@@ -57,9 +81,10 @@ export function notebookText(name: string, ipynb: string): string | null {
   const lang = LANG[doc.mode] ?? "python";
   const out: string[] = [headLine(name, lang), ""];
   doc.cells.forEach((c, i) => {
-    if (c.type === "markdown") { if (i > 0) out.push("+++", ""); out.push(c.code, ""); return; }
-    const f = fenceFor(c.code);
-    out.push(`${f}{${c.type === "raw" ? "raw-cell" : "code-cell"}}${c.type === "raw" ? "" : " " + lang}`, ...(c.code ? [c.code] : []), f, "");
+    if (c.type === "markdown") { if (i > 0) out.push("+++", ""); out.push(escapeLines(c.code), ""); return; }
+    const body = c.type === "raw" ? escapeLines(c.code) : c.code;
+    const f = fenceFor(body);
+    out.push(`${f}{${c.type === "raw" ? "raw-cell" : "code-cell"}}${c.type === "raw" ? "" : " " + lang}`, ...(body ? [body] : []), f, "");
     if (c.type !== "raw" && c.outputs?.length) { const t = outputsText(c.outputs); if (t) out.push(`${OUT} (read only):`, t, "-->", ""); }
   });
   return out.join("\n").replace(/\n+$/, "\n");
@@ -81,7 +106,21 @@ function stripReadOnly(text: string): string {
 export function cellsOfText(name: string, text: string): Cell[] {
   const body = stripReadOnly(text).replace(/^\n+/, "");
   const d = fromMyst(name.replace(/\.ipynb$/i, ".md"), FRONT + body, cellId) as Doc;
-  return d.cells.filter((c, i) => !(d.cells.length === 1 && i === 0 && c.type === "markdown" && !c.code)).map((c) => ({ id: c.id, ...(c.type ? { type: c.type } : {}), code: c.code, ...(c.metadata && Object.keys(c.metadata).length ? { metadata: c.metadata } : {}) }));
+  return d.cells.filter((c, i) => !(d.cells.length === 1 && i === 0 && c.type === "markdown" && !c.code)).map((c) => ({ id: c.id, ...(c.type ? { type: c.type } : {}), code: c.type ? unescapeLines(c.code) : c.code, ...(c.metadata && Object.keys(c.metadata).length ? { metadata: c.metadata } : {}) }));
+}
+
+/** Whether a notebook's plain text gives back exactly its cells (each one's kind and text): if not (a code cell whose
+ *  text the plain form can't hold, say), the notebook mustn't be read or written in this form, or cells would be lost. */
+export function roundTrips(name: string, ipynb: string): boolean {
+  let doc: Doc;
+  try { doc = fromFile(name, ipynb) as Doc; } catch { return false; }
+  const text = notebookText(name, ipynb);
+  if (text === null) return false;
+  const back = cellsOfText(name, text);
+  const key = (c: { type?: string; code: string }) => `${c.type ?? "code"}\u0000${c.code.replace(/^\n+|\n+$/g, "")}`;
+  // (a notebook of one empty Markdown cell reads back as none)
+  const want = doc.cells.filter((c) => !(doc.cells.length === 1 && c.type === "markdown" && !c.code.trim()));
+  return want.length === back.length && want.every((c, i) => key(c) === key(back[i]));
 }
 
 /** The .ipynb text of the plain text `text`, the file's cells as it is now (`old`, its .ipynb text; null: a new

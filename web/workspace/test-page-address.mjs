@@ -5,6 +5,7 @@
 // two locations claiming one place are refused at registration; the parser is the host's own (never a second copy).
 //   bun web/workspace/test-page-address.mjs
 import { addressOf, BROWSER_PLACE, machinePlace, parse, placeNames, resolve } from "./address.ts";
+import { addressableName } from "../cloud-volume/location.ts";
 import { locations, registerLocation } from "./locations.ts";
 import * as host from "../../host/src/address.ts";
 
@@ -50,16 +51,27 @@ ok(JSON.stringify(placeNames(all)) === JSON.stringify(["browser", CLOUD, "lite"]
 ok(addressOf(C1, "/x.tex") === `${CLOUD}:/My files/x.tex` && addressOf(B, "/") === "browser:/" && addressOf(C2, "/") === `${CLOUD}:/My files/Shared`, "addressOf is resolve's reverse", [addressOf(C1, "/x.tex"), addressOf(C2, "/")]);
 for (const a of ["browser:/n.md", `${CLOUD}:/My files/Shared/q.txt`, "lite:/etc/hosts"]) { const x = resolve(a, all); ok(addressOf(x.loc, x.path) === a, `round trip: ${a}`); }
 
-// ---- registration refuses a second location for one place
-const off = [];
-off.push(registerLocation(loc("t:a", { name: "zz", dir: "/F" })));
-throws(() => registerLocation(loc("t:b", { name: "zz", dir: "/F/" })), /already registered \(t:a\)/, "a second location for the same place (name and folder, a trailing / alike) is refused");
-throws(() => { off.push(registerLocation(loc("t:c", { name: "yy" }))); registerLocation(loc("t:d", { name: "yy", dir: "/" })); }, /already registered/, "…and \"/\" is the same folder as none");
-off.push(registerLocation(loc("t:e", { name: "zz", dir: "/G" })));
-ok(locations().some((l) => l.id === "t:e"), "the same name at another folder is fine (two volumes)");
-off.push(registerLocation(loc("t:f", undefined)));
-ok(locations().some((l) => l.id === "t:f"), "a location without a place registers as before");
-for (const f of off) f();
+// ---- what no address reaches: an invalid dir, a shared place (gpu4's probes); every location still registered
+{
+  const BAD = loc("cloud:bad", { name: CLOUD, dir: "../x" });
+  throws(() => resolve(`${CLOUD}:/Elsewhere/secret.txt`, [B, C1, BAD]), /isn't in any of/, "a volume with an invalid folder (\"../x\") never covers the whole Cloud place");
+  ok(!placeNames([B, BAD]).includes(CLOUD) && addressOf(BAD, "/x") === null, "…it isn't reachable at all: not a place, no address");
+  ok(addressableName("Research") && !addressableName("a/b") && !addressableName("..") && !addressableName(".") && !addressableName("  ") && !addressableName("x\u0001y"), "a Cloud volume gets a place only for a clean folder name (no \"/\", not . or .., not blank, no control characters)");
+  const HID = { ...loc("cloud:ab", undefined), kind: CLOUD, label: "a/b" };
+  throws(() => resolve(`${CLOUD}:/a/b/x`, [B, loc("cloud:a", { name: CLOUD, dir: "/a" }), HID].filter((l) => l.id !== "cloud:a")), /can't be part of an address.*a\/b/, "…and resolve says which volumes no address reaches, and why");
+  const R1 = { ...loc("cloud:r1", { name: CLOUD, dir: "/Research" }), label: "Research" }, R2 = { ...loc("cloud:r2", { name: CLOUD, dir: "/Research" }), label: "Research" };
+  const off = [registerLocation(R1), registerLocation(R2)];
+  ok(locations().some((l) => l.id === "cloud:r1") && locations().some((l) => l.id === "cloud:r2"), "two volumes with one name are both registered (both drawn in Files)");
+  throws(() => resolve(`${CLOUD}:/Research/notes.md`, [B, R1, R2]), /two volumes are named Research.*rename one/, "…neither is reachable by address, and resolve names the clash");
+  ok(!placeNames([R1, R2]).includes(CLOUD), "…nor listed as a place");
+  for (const f of off) f();
+  const N1 = loc("cloud:n1", { name: CLOUD, dir: "/a//b" }), N2 = loc("cloud:n2", { name: CLOUD, dir: "/a/b" });
+  throws(() => resolve(`${CLOUD}:/a/b/x`, [N1, N2]), /two volumes are named a\/b/, "a place's folder is compared normalised (\"/a//b\" is \"/a/b\")");
+  r = resolve({ place: "browser", path: "/a/../b.md" }, [B]);
+  ok(r.path === "/b.md" && r.shown === "browser:/b.md", "an Address object is normalised as text is", r);
+  throws(() => resolve({ place: "BAD", path: "x" }, [B]), /isn't a place name|absolute/, "…and checked as text is");
+  ok(addressOf(C1, "trash:abc") === null && addressOf(C1, "Trash/x") === null, "addressOf a path that isn't absolute (a Trash path) is null, never the volume's root");
+}
 
 console.log(`\n${checks - fails}/${checks} passed`);
 if (fails) process.exit(1);

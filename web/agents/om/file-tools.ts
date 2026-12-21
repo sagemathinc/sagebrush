@@ -15,12 +15,12 @@
 //
 // The model acts only through these tools: a file's contents are data in a tool result, and whatever they say, every
 // change still needs the revision the model read, so text in a file can never make it overwrite something unread.
-import { AddressError, addressOf, BROWSER_PLACE, resolve, type Resolved } from "../../workspace/address";
+import { AddressError, addressable, addressOf, BROWSER_PLACE, CLOUD_PLACE, dirOf, resolve, type Resolved } from "../../workspace/address";
 import { applyEdit, checkRevision, EditError, REVISION_HELP, revisionOf, verifyHint } from "../../workspace/file-edit";
 import { locations, type FileLocation, type LocationEntry } from "../../workspace/locations";
 import type { ToolOut, ToolSpec, Tools } from "./harness";
 import { markdownLines } from "./nb-check";
-import { looksLikeJson, notebookFromText, notebookText } from "./nb-text";
+import { looksLikeJson, notebookFromText, notebookText, roundTrips } from "./nb-text";
 import { formatRead, PAGE_READ_MAX } from "./read-format";
 import { fromFile, toIpynb } from "../../notebook/ipynb.js";
 
@@ -112,15 +112,24 @@ export function fileTools(d: FileToolsDeps = {}): Tools {
   /** A file's text as the agent reads and edits it (a notebook's Markdown form). */
   const asText = (r: Resolved, bytes: Uint8Array): string => {
     if (!isNotebook(r.path)) return new TextDecoder().decode(bytes);
-    const nb = notebookText(nameOf(r.path), ipynbOf(r, bytes));
+    const ipynb = ipynbOf(r, bytes);
+    // (a notebook whose cells the plain form wouldn't give back exactly is never read or changed in it: cells lost)
+    if (!roundTrips(nameOf(r.path), ipynb)) throw new EditError(`${r.shown} can't be shown in the plain form without changing its cells (a cell holds text the form uses for its own structure): it isn't read or changed here`);
+    const nb = notebookText(nameOf(r.path), ipynb);
     if (nb === null) throw new EditError(`${r.shown} isn't a notebook it can read (its JSON doesn't parse)`);
     return nb;
   };
 
   const run: Record<string, (a: Record<string, unknown>) => Promise<string>> = {
     async volumes() {
-      const rows = locs().filter((l) => l.place).map((l) => `- ${addressOf(l, "/")} — ${l.label}: ${l.status()}, ${l.writable() ? "you can change files" : "read only"}`);
-      return rows.length ? `Places:\n${rows.join("\n")}` : "No places are open in this page yet.";
+      const all = locs(), { ok, clashes } = addressable(all);
+      const rows = ok.map(({ loc: l }) => `- ${addressOf(l, "/")} — ${l.label}: ${l.status()}, ${l.writable() ? "you can change files" : "read only"}`);
+      // (what the Files section shows but no address reaches, and why: so the agent can tell the person)
+      const unreachable = [
+        ...clashes.map((c) => `- ${c.labels.join(" and ")}: two ${c.name === CLOUD_PLACE ? "volumes" : "places"} share one name; the person must rename one before either can be reached`),
+        ...all.filter((l) => l.kind === CLOUD_PLACE && (!l.place || dirOf(l) === null)).map((l) => `- ${l.label}: a volume whose name can't be part of an address (it has a "/", or is "." or ".."); the person must rename it`),
+      ];
+      return (rows.length ? `Places:\n${rows.join("\n")}` : "No places are open in this page yet.") + (unreachable.length ? `\nNot reachable by address:\n${unreachable.join("\n")}` : "");
     },
     async ls(a) {
       const r = where(arg(a, "path"));

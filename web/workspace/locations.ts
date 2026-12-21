@@ -45,7 +45,8 @@ export interface FileLocation {
   readonly trashDir?: string;
   /** Its place in agents' addresses (address.ts): "browser" for this browser; the Cloud place with the volume's folder as `dir`
    *  for a Cloud volume (cloud:/My files/x is the volume whose dir is "/My files"); a machine's place name. A location
-   *  without one isn't reachable by address. */
+   *  without one, with a dir that isn't a clean absolute path, or sharing its place with another, isn't reachable by
+   *  address (it's still drawn in Files). */
   readonly place?: { name: string; dir?: string };
   writable(): boolean;
   status(): LocationStatus;
@@ -81,18 +82,12 @@ const G = globalThis as unknown as Record<symbol, Registry | undefined>;
 const { registered, watchers } = (G[KEY] ??= { registered: new Map(), watchers: new Set() });
 const tell = () => { for (const f of [...watchers]) f(); };
 
-// (a place's key: its name and its dir, "/" and none being the same)
-const placeKey = (p: { name: string; dir?: string }) => `${p.name}\u0000${p.dir && p.dir !== "/" ? p.dir.replace(/\/+$/, "") : ""}`;
-
 /** Register a location: drawn as a node of the Files section until the returned unregister is called. An id already
- * registered is refused (a second Cloud volume of the same id is a bug, never a silent replacement), and so is a second
- * location claiming the same place (name and dir): an address must never mean two places. */
+ * registered is refused (a second Cloud volume of the same id is a bug, never a silent replacement). Two locations
+ * claiming one place (name and folder) are both registered and drawn; neither is reachable by address while both are
+ * (address.ts says so), so an address never means two places. */
 export function registerLocation(loc: FileLocation): () => void {
   if (registered.has(loc.id)) throw new Error(`A location ${loc.id} is already registered`);
-  if (loc.place) {
-    const k = placeKey(loc.place);
-    for (const o of registered.values()) if (o.place && placeKey(o.place) === k) throw new Error(`A location for ${loc.place.name}:${loc.place.dir ?? "/"} is already registered (${o.id})`);
-  }
   registered.set(loc.id, loc);
   tell();
   let done = false;

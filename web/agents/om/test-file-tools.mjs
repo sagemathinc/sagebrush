@@ -166,5 +166,39 @@ ok(r.isError, "a path that isn't text: an error result", r.text);
   ok(!q.isError && /3 cells \(1 Markdown, 2 code/.test(q.text), "…and checked", q.text);
 }
 
+// ---- volumes says what Files shows but no address reaches: two volumes of one name, a name with "/"
+{
+  const R1 = stand(`${CLOUD_PLACE}:r1`, { name: CLOUD_PLACE, dir: "/Research" }, {}, { kind: CLOUD_PLACE, label: "Research" });
+  const R2 = stand(`${CLOUD_PLACE}:r2`, { name: CLOUD_PLACE, dir: "/Research" }, {}, { kind: CLOUD_PLACE, label: "Research" });
+  const AB = stand(`${CLOUD_PLACE}:ab`, undefined, {}, { kind: CLOUD_PLACE, label: "a/b" });
+  const q = await fileTools({ locations: () => [B, R1, R2, AB] }).call("volumes", {});
+  ok(/browser:\//.test(q.text) && !/cloud:\/Research —/.test(q.text) && /Not reachable by address:[\s\S]*Research and Research: two volumes share one name[\s\S]*a\/b: a volume whose name can't be part of an address/.test(q.text), "volumes lists the reachable places, then what isn't reachable and why", q.text);
+}
+
+// ---- the plain form's own structure inside a cell: escaped on the way out, given back exactly (never cells lost)
+{
+  const NB2 = (cells) => JSON.stringify({ cells, metadata: { kernelspec: { name: "python3", language: "python", display_name: "Python 3" } }, nbformat: 4, nbformat_minor: 5 });
+  // (i) a Markdown cell showing a {code-cell} example, and (ii) one with a line starting "<!-- sagebrush-output", then code
+  const tricky = NB2([
+    { cell_type: "markdown", id: "m1", metadata: {}, source: ["Write a cell like this:\n", "```{code-cell} python\n", "x = 1\n", "```\n", "+++\n", "done"] },
+    { cell_type: "markdown", id: "m2", metadata: {}, source: ["<!-- sagebrush-output (read only):\n", "not really an output\n", "-->\n", "still mine"] },
+    { cell_type: "code", id: "c1", metadata: {}, source: ["keep_me = 1"], outputs: [{ output_type: "stream", name: "stdout", text: ["k\n"] }], execution_count: 1 },
+  ]);
+  const BT = stand("m", { name: "lite" }, { "/t.ipynb": tricky });
+  const TT = fileTools({ locations: () => [BT] });
+  let q = await TT.call("read", { path: "lite:/t.ipynb" });
+  ok(!q.isError && /```\\\{code-cell\} python/.test(q.text) && /\\\+\+\+/.test(q.text) && /\\<!-- sagebrush-output/.test(q.text), "a cell's own fence, +++ and sagebrush comment lines are escaped in the plain form", q.text);
+  q = await TT.call("edit", { path: "lite:/t.ipynb", old_string: "done", new_string: "DONE", expected_revision: revOf(q.text) });
+  const tj = JSON.parse(BT.now("/t.ipynb"));
+  ok(!q.isError && tj.cells.length === 3 && tj.cells[0].source.join("") === "Write a cell like this:\n```{code-cell} python\nx = 1\n```\n+++\nDONE" && tj.cells[1].source.join("") === "<!-- sagebrush-output (read only):\nnot really an output\n-->\nstill mine" && tj.cells[2].source.join("") === "keep_me = 1" && tj.cells[2].outputs?.length === 1, "(i) the {code-cell} example stays in its Markdown cell, and (ii) the comment-like line and the code cell after it are kept, outputs too", { q: q.text, cells: tj.cells.map((c) => [c.cell_type, c.source.join("")]) });
+  // (a code cell holding the read-only comment's start: the plain form can't give it back; refused, never cells lost)
+  const BC = stand("m2", { name: "lite2" }, { "/c.ipynb": NB2([{ cell_type: "code", id: "c1", metadata: {}, source: ["s = '''\n", "<!-- sagebrush-output\n", "-->\n", "'''"], outputs: [], execution_count: null }, { cell_type: "code", id: "c2", metadata: {}, source: ["y = 2"], outputs: [], execution_count: null }]) });
+  const TC = fileTools({ locations: () => [BC] });
+  q = await TC.call("read", { path: "lite2:/c.ipynb" });
+  ok(q.isError && /can't be shown in the plain form/.test(q.text), "a notebook the plain form can't give back exactly: read refuses it, saying why", q.text);
+  q = await TC.call("edit", { path: "lite2:/c.ipynb", old_string: "y = 2", new_string: "y = 3", expected_revision: "sha256:0000000000000000" });
+  ok(q.isError && JSON.parse(BC.now("/c.ipynb")).cells.length === 2, "…and it's never changed through it", q.text);
+}
+
 console.log(`\n${checks - fails}/${checks} passed`);
 if (fails) process.exit(1);
