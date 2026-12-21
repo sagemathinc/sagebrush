@@ -10,7 +10,19 @@ slice. The prototype at `landing-spec-2026-12-20` (host `ce8d52e`, page `10ff415
 slice is cut fresh from master, not rebased from the prototype. It is licensed like the rest of Sagebrush: Apache-2.0
 OR MIT.
 
-## Status: P1, transport
+## Status: P2b, the agent drivers
+
+The drivers (`src/agents/`) run each conversation on Claude Code or Codex. See [docs/agents.md](docs/agents.md).
+
+| file | what |
+|---|---|
+| `src/agents/programs.ts`, `pins.json` | which program runs (given, the host's copy, the PATH), and installing the pinned version (sha512, size) |
+| `src/agents/claude.ts` | Claude Code: stream-json, one process per conversation on its session, streaming, steering, artifacts |
+| `src/agents/codex.ts` | Codex: `app-server`, the conversation's thread, steering, rate limits |
+| `src/agents/turn.ts`, `tools.ts` | the turn events' shapes, and tool calls in words |
+| `test/stubs/` | stand-in programs (no model) for the suites |
+
+## P1, transport
 
 Nothing a person sees has changed yet: the page's side of the channel, and `sagebrush host` itself, come in later
 PRs. P1 adds how a client (a browser, the terminal client, the app) reaches a host and talks to it end to end

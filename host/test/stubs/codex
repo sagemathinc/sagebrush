@@ -1,0 +1,82 @@
+#!/usr/bin/env bun
+// A stand-in for Codex (no model), for the host's suites: --version, login status/logout, and `app-server` (JSON-RPC
+// 2.0, one message per line), as the driver (host/src/agents/codex.ts) uses it. Each run's argv and each method it's
+// asked go to $STUB_LOG. A turn's text picks what happens:
+//   "slow …"   it completes after 1.5 s (a steer adds "steered: <text>" first; an interrupt ends it "interrupted")
+//   "fail …"   the turn fails, with an error
+//   "cmd …"    a command runs (started, then completed with its output) before the reply
+//   otherwise  a reply quoting the text
+// Every turn reports token use and the rate limits (42% of the 5-hour window used), and writes the thread's rollout
+// under $CODEX_HOME/sessions.
+import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+
+const argv = process.argv.slice(2);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+if (argv[0] === "--version") { console.log("codex-cli 0.171.0"); process.exit(0); }
+if (argv[0] === "login" && argv[1] === "status") { console.error(process.env.STUB_SIGNED_IN === "0" ? "Not logged in" : "Logged in using ChatGPT"); process.exit(0); }
+if (argv[0] === "logout") process.exit(0);
+const log = (m) => { if (process.env.STUB_LOG) appendFileSync(process.env.STUB_LOG, JSON.stringify(m) + "\n"); };
+log({ argv, cwd: process.cwd(), env: { CODEX_HOME: process.env.CODEX_HOME, SB_CHAT: process.env.SB_CHAT }, pid: process.pid });
+if (argv.at(-1) !== "app-server") { console.error("stub codex: only app-server"); process.exit(2); }
+
+const send = (m) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", ...m }) + "\n");
+const note = (method, params) => send({ method, params });
+let thread = null, turnN = 0;
+const turns = new Map();
+function rollout() {
+  const d = join(process.env.CODEX_HOME, "sessions", "2026", "12", "21");
+  mkdirSync(d, { recursive: true });
+  writeFileSync(join(d, `rollout-2026-12-21T00-00-00-${thread}.jsonl`), JSON.stringify({ thread }) + "\n");
+}
+async function runTurn(id, text) {
+  const t = turns.get(id);
+  if (text.startsWith("cmd")) {
+    note("item/started", { turnId: id, item: { type: "commandExecution", id: `${id}-c`, command: "bash -lc 'echo hi'" } });
+    note("item/completed", { turnId: id, item: { type: "commandExecution", id: `${id}-c`, command: "bash -lc 'echo hi'", aggregatedOutput: "hi\n", exitCode: 0, status: "completed" } });
+  }
+  if (text.startsWith("slow")) await sleep(1500);
+  if (t.interrupted) return;
+  for (const s of t.steers) note("item/completed", { turnId: id, item: { type: "agentMessage", id: `${id}-s${s.n}`, text: `steered: ${s.text}` } });
+  note("thread/tokenUsage/updated", { turnId: id, tokenUsage: { last: { inputTokens: 10, cachedInputTokens: 4, outputTokens: 3 } } });
+  note("account/rateLimits/updated", { rateLimits: { primary: { usedPercent: 42, resetsAt: 1800000000 }, secondary: { usedPercent: 7, resetsAt: 1800500000 } } });
+  if (text.startsWith("fail")) { note("turn/completed", { turn: { id, status: "failed", error: { message: "stub failed" } } }); }
+  else {
+    note("item/completed", { turnId: id, item: { type: "agentMessage", id: `${id}-m`, text: `codex reply to: ${text}` } });
+    note("turn/completed", { turn: { id, status: "completed" } });
+  }
+  t.done = true;
+  rollout();
+}
+let buf = "";
+for await (const chunk of process.stdin) {
+  buf += new TextDecoder().decode(chunk);
+  for (let i; (i = buf.indexOf("\n")) >= 0;) {
+    const line = buf.slice(0, i); buf = buf.slice(i + 1);
+    if (!line.trim()) continue;
+    let m; try { m = JSON.parse(line); } catch { continue; }
+    if (m.method) log({ method: m.method, params: m.params });
+    if (m.id === undefined) continue;
+    const p = m.params ?? {};
+    if (m.method === "initialize") send({ id: m.id, result: { userAgent: "stub" } });
+    else if (m.method === "thread/start") { thread = `th${process.pid}x${Date.now()}`; send({ id: m.id, result: { thread: { id: thread } } }); }
+    else if (m.method === "thread/resume") {
+      if (process.env.STUB_NO_RESUME === "1") send({ id: m.id, error: { code: -32000, message: "no such thread" } });
+      else { thread = p.threadId; send({ id: m.id, result: { thread: { id: thread } } }); }
+    } else if (m.method === "turn/start") {
+      const id = `tu${++turnN}`;
+      const text = String(p.input?.[0]?.text ?? "");
+      turns.set(id, { steers: [], interrupted: false, done: false });
+      send({ id: m.id, result: { turn: { id } } });
+      void runTurn(id, text);
+    } else if (m.method === "turn/steer") {
+      const t = turns.get(p.expectedTurnId);
+      if (!t || t.done) send({ id: m.id, error: { code: -32000, message: "no active turn" } });
+      else { t.steers.push({ n: t.steers.length + 1, text: String(p.input?.[0]?.text ?? "") }); send({ id: m.id, result: {} }); }
+    } else if (m.method === "turn/interrupt") {
+      const t = turns.get(p.turnId);
+      if (t && !t.done) { t.interrupted = true; t.done = true; note("turn/completed", { turn: { id: p.turnId, status: "interrupted" } }); }
+      send({ id: m.id, result: {} });
+    } else send({ id: m.id, error: { code: -32601, message: `stub: no ${m.method}` } });
+  }
+}
