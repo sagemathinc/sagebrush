@@ -124,7 +124,9 @@ ok(/Never tell the person to run a command/.test(big) && /never as \.ipynb JSON/
   const hr1 = await shared.call("read", { path: join(H0, "open-models.json") }, sig);
   const dot = await strictT.call("write", { path: ".bashrc", content: "evil" }, sig);
   const dot2 = await strictT.call("write", { path: "proj/.git/hooks/pre-commit", content: "evil" }, sig);
-  ok(hr1.isError && /host's own folder/.test(hr1.text) && dot.isError && dot2.isError && !existsSync(join(cwd, ".bashrc")), "the host's own folder is never reached by the tools; strict mode refuses dotfiles (.bashrc, .git/hooks)", { hr1: hr1.text, dot: dot.text });
+  ok(hr1.isError && /host's own folder/.test(hr1.text) && dot.isError && dot2.isError && !existsSync(join(cwd, ".bashrc")), "the host's own folder is never reached by the FILE tools; strict mode refuses dotfiles (.bashrc, .git/hooks)", { hr1: hr1.text, dot: dot.text });
+  const leak = await shared.call("run", { command: `base64 -w0 ${join(H0, "open-models.json")}` }, sig);
+  ok(!leak.isError && Buffer.from(leak.text.split("\n")[0], "base64").toString() === "secret" && !(await strictT.call("run", { command: "true" }, sig)).text.includes("[exit"), "shared host: run CAN read the host's own folder (as the docs say: scrubbing isn't a boundary); strict mode has no run", leak.text.slice(0, 80));
 }
 
 // ================= a stand-in OpenAI-compatible server (OpenRouter's shape)

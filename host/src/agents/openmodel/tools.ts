@@ -5,11 +5,12 @@
 // The isolation profile is said plainly (docs/openmodels.md):
 //   - shared host (profile 1, the default): the tools act as this host's user, as Claude Code's and Codex's do: any
 //     file the user can read or write, and run runs bash in the working folder. An agent on a shared host is as
-//     trusted as the person's own shell. What it can't see: the open models' keys (never in run's environment, and
-//     scrubbed out of every result), and the host's own secrets (agentEnv).
+//     trusted as the person's own shell. The FILE tools never reach the host's own folder, and the keys and the host's
+//     own secrets are kept out of run's environment and scrubbed from what the model is shown; but run is bash as the
+//     same user: it CAN read the host's folder (its keys, the stored model keys) and send them anywhere, past any
+//     scrubbing (base64 is enough). Scrubbing only stops accidental display; it is not a boundary.
 //   - strict (the person's opt-in, per host): the file tools work inside the working folder only (no "..", no link
-//     out of it), and there's no run. That is the whole of strict mode until the isolation profiles (separate users,
-//     containers) give commands a boundary of their own.
+//     out of it, no dotfiles), and there's no run. Strict mode (or separate users, later) is the boundary.
 // A notebook (.ipynb) is read and written as MyST Markdown text (notebook-text.ts), never its JSON: LaTeX in a
 // Markdown string inside the notebook's JSON inside a tool call's JSON is two levels of escaping, which models get wrong.
 import { spawn } from "node:child_process";
@@ -45,7 +46,8 @@ function realOf(abs: string): string {
 const inside = (root: string, p: string) => { const rel = relative(root, p); return rel === "" || !(rel.startsWith("..") || isAbsolute(rel)); };
 
 /** A path as the model gave it, resolved: "~/x" in the user's home, a relative one in the working folder. The host's
- *  own folder (its keys, devices and conversations) is refused in every mode. In strict mode: only inside the working
+ *  own folder (its keys, devices and conversations) is refused to these file tools in every mode (run, on a shared
+ *  host, is not bound by this: see the top of this file). In strict mode: only inside the working
  *  folder (its real path: a link out of it is refused), and nothing in it whose name starts with "." (a .bashrc,
  *  .git/hooks, .ssh: what other programs run or trust). */
 export function pathFor(raw: unknown, cwd: string, strict: boolean, hostDir?: string): string {
@@ -71,7 +73,7 @@ export type OpenToolsOptions = {
   hostTools?: string[];
   /** every secret to keep out of run's environment and of what the model is shown */
   secrets: () => string[];
-  /** the host's own folder: never reached by the tools */
+  /** the host's own folder: never reached by the file tools (run, on a shared host, can) */
   hostDir?: string;
 };
 

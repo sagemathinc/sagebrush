@@ -90,7 +90,7 @@ export function startHost(o: HostOptions) {
   // (the isolation profile, said plainly at every start: docs/openmodels.md)
   log(strict()
     ? "[open models] strict mode: their file tools work in the working folder only, and they can't run commands"
-    : "[open models] shared host (profile 1): open models' tools act as this user, as Claude Code's and Codex's do; give this host only keys you'd give that user");
+    : "[open models] shared host (profile 1): open models' tools act as this user, as Claude Code's and Codex's do; their run can read this host's keys and the stored model keys and send them anywhere: give it only scoped, low-value keys, or use --open-models-strict");
   const secrets = () => [...models.keys(), ...(o.relay?.token ? [o.relay.token] : [])];
   // (strict mode's working folder: never the whole home folder (its dotfiles are what other programs run and trust),
   //  so a host working in the home folder gives open models a folder of their own in it)

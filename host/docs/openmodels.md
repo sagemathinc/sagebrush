@@ -15,7 +15,7 @@ A paired device sends it once, over the host's encrypted channel (`models.add`).
 | kept | in `open-models.json` in the host's folder (a versioned state file, 0600), nowhere else |
 | shown | as its last four characters, "…1234"; never sent back to any client |
 | sent | to its own endpoint only, in the `Authorization` header |
-| never | in a conversation's log or session, on a command line, or in `run`'s environment; errors, tool results and replies have every key, and anything shaped like a provider's key, replaced by `[key]` (a streamed reply is scrubbed whole, a key split across pieces too) |
+| never | in a conversation's log or session, on a command line, or in `run`'s environment; errors, tool results and replies have every key, and anything shaped like a provider's key, replaced by `[key]` (a streamed reply is scrubbed whole, a key split across pieces too). That stops accidental display only: on a shared host, `run` can read the key file (below) |
 | refused | an endpoint on plain http outside this computer or the person's own network (the key would cross the internet in the clear); a key of fewer than 8 characters |
 
 ## What a turn does
@@ -44,10 +44,12 @@ Every start of the host prints which profile its open models run in.
 
 - **Shared host (profile 1, the default):** the tools act as the host's user, as Claude Code's and Codex's do: any
   file the user can reach, and `run` runs bash in the working folder. An agent here is as trusted as the person's own
-  shell. The file tools never reach the host's own folder, and the keys and the host's own secrets (`SB_`/`SAGEBRUSH_`
-  tokens) are kept out of `run`'s environment and scrubbed from what the model is shown; but that is a safeguard
-  against accidents, not a boundary: `run` runs as the same user, and can read the host's folder (for example
-  `base64 ~/.sagebrush-host/open-models.json`). Give this host only scoped, low-value keys you'd give that user.
+  shell. **On a shared host, an open model with `run` can read the host's keys and the stored model keys and send
+  them anywhere** (`run` is bash as the same user; `base64 ~/.sagebrush-host/open-models.json` gets past any
+  scrubbing). The file tools never reach the host's own folder, and the keys and the host's own secrets
+  (`SB_`/`SAGEBRUSH_` tokens) are kept out of `run`'s environment and scrubbed from what the model is shown, but that
+  only stops accidental display: it is not a boundary. Strict mode (below), or separate users later, is the boundary.
+  Give a shared host only scoped, low-value keys (a credit limit, an expiry).
 - **Strict (`--open-models-strict`, or `SB_OPEN_MODELS_STRICT=1`):** the file tools work inside the working folder
   only (no `..`, no link out of it, nothing whose name starts with "."), never in the host's own folder, and there is
   no `run`. A host working in the home folder gives its open models `~/sagebrush-open-models` instead (the home
