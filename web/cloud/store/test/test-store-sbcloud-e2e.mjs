@@ -39,7 +39,7 @@ try {
   // ---- the store ----
   const MF = process.env.SB_STORE_MINIFLARE;
   if (MF) {
-    const b = spawnSync("bun", ["build", join(ROOT, "worker.ts"), "--target", "browser", "--format", "esm", "--outfile", join(T, "worker.js")], { encoding: "utf8" });
+    const b = spawnSync("bun", ["build", join(ROOT, "worker.ts"), "--target", "browser", "--format", "esm", "--external", "cloudflare:workers", "--outfile", join(T, "worker.js")], { encoding: "utf8" });
     if (b.status !== 0) throw new Error("bun build: " + b.stderr);
     const port = String(42000 + Math.floor(Math.random() * 6000));
     server = spawn("node", [join(ROOT, "test/store-miniflare-run.mjs"), MF, join(T, "worker.js"), port, crt, key, join(T, "r2")], { stdio: ["ignore", "pipe", "pipe"] });

@@ -432,7 +432,7 @@ try {
   }
   // ---------- volume creation, admin keys, key rotation, prefixes ----------
   {
-    const { configProblem, default: worker } = await import("../worker.ts");
+    const { configProblem } = await import("../worker-config.ts");
     const K1 = Buffer.alloc(32, 7).toString("base64url"), K2 = Buffer.alloc(32, 8).toString("base64url");
     const AK = Buffer.alloc(32, 9).toString("base64url"), BK = Buffer.alloc(32, 10).toString("base64url");
     const adminSig = (key, what, body, t = Math.floor(clock / 1000)) => createHmac("sha256", Buffer.from(key, "base64url")).update(`${what}\n${t}\n${sha(body)}`).digest("base64url");
@@ -456,8 +456,6 @@ try {
 
     // the Worker refuses to serve with TRUST_FORWARDED set
     ok(configProblem({ TRUST_FORWARDED: "1" }) !== null && configProblem({}) === null, "the Worker's config check: TRUST_FORWARDED is a problem");
-    r = await worker.fetch(new Request(B + "/v1/health"), { TRUST_FORWARDED: "1", STORE_KEY: K1, BUCKET: null }, { waitUntil() {} });
-    ok(r.status === 500, "…and the Worker answers 500 to every request while it's set", r.status);
 
     // key rotation: tokens and owner keys from the previous key keep working during the window, and stop after it
     const e1 = mkEnv({ STORE_KEY: K1 });
@@ -484,6 +482,23 @@ try {
     ok(r.status === 400, "…another volume's prefix: 400", r.status);
     r = await adminMint(e1, { volume: vid, mode: "ro", prefixes: [`home/`] });
     ok(r.status === 400, "…any other prefix: 400", r.status);
+  }
+  // ---------- exact lengths (the ledger's reservation is released when the body isn't what it declared) ----------
+  {
+    const env = mkEnv();
+    const vol = await newVolume(env), rw = await mint(env, vol, "rw");
+    const P = `vols/${vol.volume}/`;
+    const streamOf = (n) => new ReadableStream({ start(c) { c.enqueue(new Uint8Array(n).fill(65)); c.close(); } });
+    for (const [label, sent, declared] of [["longer", 100, 50], ["shorter", 30, 50]]) {
+      const [u, init] = signRequest(rw, "PUT", B + "/s3/sb/" + P + "repo/data/ee/" + label, { payload: "UNSIGNED-PAYLOAD", headers: { "if-none-match": "*" }, at: clock });
+      init.headers["content-length"] = String(declared);
+      const r = await handle(new Request(u, { ...init, body: streamOf(sent), duplex: "half" }), env);
+      ok(r.status === 400 && (await code(r)) === "IncompleteBody", `a body ${label} than its Content-Length: 400 IncompleteBody`, r.status);
+      ok((await s3(env, rw, "HEAD", P + "repo/data/ee/" + label)).status === 404, `…nothing stored (${label})`);
+    }
+    const ts = Math.floor(clock / 1000);
+    const u = await (await handle(new Request(B + `/v1/usage?volume=${vol.volume}`, { headers: { "x-sb-time": String(ts), authorization: "SBOwner " + ownerSig(vol.ownerKey, `sb-usage\n${vol.volume}\n${ts}`) } }), env)).json();
+    ok(u.stored?.outstanding === 0 && u.stored?.bytes === 0, "…and the ledger holds nothing for them (released, not left outstanding)", u.stored);
   }
 } finally {
   rmSync(T, { recursive: true, force: true });

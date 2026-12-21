@@ -1,0 +1,203 @@
+// ci: web-sync.13 order=61 runner=bun
+// The volume ledger (ledger.ts, as the Durable Object in ledger-do.ts) through the Worker entry in Miniflare, R2 and the
+// objects' storage kept on disk so the store can be restarted:
+//   (a) two writes that each fit alone but not together: exactly one admitted; outstanding bytes survive a restart and
+//       still count; a new epoch refuses the old tokens' writes and deletes at once; a write admitted before the epoch
+//       that completes after it is still counted;
+//   (b) a write whose reply was lost is counted exactly once by reconcile; reconcile never releases inside its grace,
+//       and an error looking releases nothing; a late commit and reconcile don't double count; ten racing deletes of
+//       one object uncount it once; multipart stays refused;
+//   (c) racing compare-and-swap writers of HEAD: exactly one wins, the other 412, nothing left outstanding.
+//   bun web/cloud/store/test/test-store-ledger.mjs     (Miniflare from web/cloud/site, or SB_MINIFLARE_DIR=<dir>)
+import { createRequire } from "node:module";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createHmac, randomBytes } from "node:crypto";
+import { ownerSig, sha, signRequest } from "./store-sign.mjs";
+import { dispatch } from "../../../miniflare-dispatch.mjs";
+
+const HERE = new URL(".", import.meta.url).pathname;
+let failures = 0, passes = 0;
+const ok = (c, m, d) => {
+  console.log((c ? "ok   " : "FAIL ") + m + (!c && d !== undefined ? "  " + (typeof d === "string" ? d : JSON.stringify(d)).slice(0, 400) : ""));
+  if (c) passes++;
+  else failures++;
+};
+
+const T = mkdtempSync(join(tmpdir(), "sbstore-l-"));
+const STORE_KEY = randomBytes(32).toString("base64url"), ADMIN = randomBytes(32).toString("base64url");
+const built = await Bun.build({ entrypoints: [join(HERE, "../worker.ts")], target: "browser", format: "esm", external: ["cloudflare:workers"] });
+if (!built.success) {
+  console.log("FAIL the Worker entry doesn't bundle", built.logs);
+  process.exit(1);
+}
+const script = await built.outputs[0].text();
+const req = process.env.SB_MINIFLARE_DIR
+  ? createRequire(join(process.env.SB_MINIFLARE_DIR, "package.json"))
+  : createRequire(join(HERE, "../../site/package.json"));
+const { Miniflare, convertV4MiniflareOptions } = req("miniflare");
+
+let mf, B;
+async function start(extra = {}) {
+  mf = new Miniflare(convertV4MiniflareOptions({
+    host: "127.0.0.1", port: 0,
+    resourcePersistencePath: join(T, "persist"),
+    workers: [{
+      name: "store", modules: true, script, compatibilityDate: "2026-10-01",
+      r2Buckets: ["BUCKET"],
+      durableObjects: { LEDGER: { className: "VolumeLedger", useSQLite: true } },
+      bindings: { STORE_KEY, ADMIN_KEY: ADMIN, OPEN_CREATE: "1", QUOTA_BYTES: "1000", QUOTA_OBJECTS: "100", ...extra },
+    }],
+  }));
+  B = (await mf.ready).origin;
+}
+const call = async (url, init) => {
+  const r = await dispatch(mf, url, init);
+  return { status: r.status, headers: r.headers, text: await r.text() };
+};
+const codeOf = (r) => r.text.match(/<Code>([^<]*)<\/Code>/)?.[1] ?? JSON.parse(r.text || "{}").error;
+const ledgerOf = async (vol) => {
+  const ns = await mf.getDurableObjectNamespace("LEDGER", "store");
+  return ns.get(ns.idFromName(`sb/${vol}`));
+};
+const bucket = async () => mf.getR2Bucket("BUCKET", "store");
+
+async function volume() {
+  const v = JSON.parse((await call(B + "/v1/volumes", { method: "POST", body: "{}" })).text);
+  return v;
+}
+async function mint(vol, mode) {
+  const t = String(Math.floor(Date.now() / 1000));
+  const body = JSON.stringify({ volume: vol.volume, mode });
+  const r = await call(B + "/v1/tokens", { method: "POST", body, headers: { "x-sb-time": t, authorization: "SBOwner " + ownerSig(vol.ownerKey, `sb-mint\n${vol.volume}\n${mode}\n${t}\n${sha(body)}`) } });
+  if (r.status !== 200) throw new Error("mint: " + r.text);
+  return JSON.parse(r.text);
+}
+async function admin(path, obj) {
+  const t = String(Math.floor(Date.now() / 1000));
+  const body = JSON.stringify(obj);
+  const what = path === "/v1/epoch" ? "sb-admin-epoch" : "sb-admin-owner";
+  const sig = createHmac("sha256", Buffer.from(ADMIN, "base64url")).update(`${what}\n${t}\n${sha(body)}`).digest("base64url");
+  return call(B + path, { method: "POST", body, headers: { "x-sb-time": t, authorization: "SBAdmin " + sig } });
+}
+const s3 = (vol, cred, method, rel, o = {}) => call(...signRequest(cred, method, `${B}/s3/sb/vols/${vol.volume}/${rel}`, o));
+const claimsOf = (t) => JSON.parse(Buffer.from((t.sessionToken ?? t.accessKeyId.slice(4).split(".")[0]), "base64url"));
+
+try {
+  await start();
+
+  // ---------- (a) admission ----------
+  {
+    let exactlyOne = 0;
+    const runs = 5;
+    for (let i = 0; i < runs; i++) {
+      const v = await volume(), rw = await mint(v, "rw");
+      const [x, y] = await Promise.all([
+        s3(v, rw, "PUT", "repo/data/aa/one", { body: "1".repeat(600), headers: { "if-none-match": "*" } }),
+        s3(v, rw, "PUT", "repo/data/aa/two", { body: "2".repeat(600), headers: { "if-none-match": "*" } }),
+      ]);
+      const st = [x.status, y.status].sort();
+      if (st[0] === 200 && st[1] === 403 && [x, y].some((r) => codeOf(r) === "QuotaExceeded")) exactlyOne++;
+    }
+    ok(exactlyOne === runs, `(a) two concurrent 600-byte writes under a 1000-byte quota: exactly one admitted, ${runs} times of ${runs}`, exactlyOne);
+  }
+  {
+    const v = await volume(), rw = await mint(v, "rw");
+    const L = await ledgerOf(v.volume);
+    const res = await L.reserve({ bucket: "sb", key: `vols/${v.volume}/repo/data/aa/inflight`, bytes: 700, epoch: 0, limits: { bytes: 1000, objects: 100 } });
+    ok(res.ok, "(a) a 700-byte write admitted, its reply never comes (the reservation stays open)", res);
+    await mf.dispose();
+    await start();
+    const st = await (await ledgerOf(v.volume)).state();
+    ok(st.outstanding === 700 && st.open === 1, "(a) after the store restarts, the open 700 bytes are still counted", st);
+    const r = await s3(v, rw, "PUT", "repo/data/aa/more", { body: "m".repeat(400), headers: { "if-none-match": "*" } });
+    ok(r.status === 403 && codeOf(r) === "QuotaExceeded", "(a) …so a 400-byte write is refused (700 on their way + 400 > 1000)", [r.status, r.text.slice(0, 200)]);
+    const r2 = await s3(v, rw, "PUT", "repo/data/aa/fits", { body: "f".repeat(300), headers: { "if-none-match": "*" } });
+    ok(r2.status === 200, "(a) …and a 300-byte one fits", r2.status);
+  }
+  {
+    const v = await volume(), rw = await mint(v, "rw"), pr = await mint(v, "prune");
+    await s3(v, rw, "PUT", "repo/data/aa/x", { body: "x", headers: { "if-none-match": "*" } });
+    const L = await ledgerOf(v.volume);
+    const early = await L.reserve({ bucket: "sb", key: `vols/${v.volume}/repo/data/aa/late`, bytes: 50, epoch: 0, limits: { bytes: 1000, objects: 100 } });
+    const e = await admin("/v1/epoch", { volume: v.volume });
+    ok(e.status === 200 && JSON.parse(e.text).epoch === 1, "(a) the admin starts the volume's epoch 1", e.text);
+    let r = await s3(v, rw, "PUT", "repo/data/aa/y", { body: "y", headers: { "if-none-match": "*" } });
+    ok(r.status === 403 && codeOf(r) === "AccessDenied", "(a) a token from epoch 0 writes nothing now", [r.status, r.text.slice(0, 200)]);
+    r = await s3(v, pr, "DELETE", "repo/data/aa/x");
+    ok(r.status === 403, "(a) …nor deletes", r.status);
+    const rw1 = await mint(v, "rw");
+    ok(claimsOf(rw1).n === 1, "(a) a token minted now carries epoch 1", claimsOf(rw1));
+    r = await s3(v, rw1, "PUT", "repo/data/aa/y", { body: "y", headers: { "if-none-match": "*" } });
+    ok(r.status === 200, "(a) …and writes", r.status);
+    // (the write admitted before the epoch completes after it: still counted, exactly once)
+    const before = await L.state();
+    await (await bucket()).put(`vols/${v.volume}/repo/data/aa/late`, "L".repeat(50));
+    const h = await (await bucket()).head(`vols/${v.volume}/repo/data/aa/late`);
+    await L.commit({ id: early.id, etag: h.etag, size: 50 });
+    await L.commit({ id: early.id, etag: h.etag, size: 50 });
+    const after = await L.state();
+    ok(after.bytes === before.bytes + 50 && after.open === 0, "(a) a write admitted before the epoch and completed after it: counted once", { before, after });
+  }
+
+  // ---------- (b) exact accounting ----------
+  {
+    const v = await volume();
+    const L = await ledgerOf(v.volume);
+    const key = `vols/${v.volume}/repo/data/bb/lost`;
+    const res = await L.reserve({ bucket: "sb", key, bytes: 120, epoch: 0, limits: { bytes: 1000, objects: 100 } });
+    await (await bucket()).put(key, "z".repeat(120));
+    let rc = await L.reconcile(10 * 60_000);
+    ok(rc.remaining === 1 && rc.committed === 0 && rc.released === 0, "(b) inside its grace, reconcile settles nothing (the object may still be arriving)", rc);
+    rc = await L.reconcile(0);
+    let st = await L.state();
+    ok(rc.committed === 1 && st.bytes === 120 && st.objects === 1 && st.open === 0, "(b) a write whose reply was lost: reconcile counts it, once", { rc, st });
+    rc = await L.reconcile(0);
+    st = await L.state();
+    ok(rc.committed === 0 && st.bytes === 120, "(b) reconcile again: nothing more", { rc, st });
+    await L.commit({ id: res.id, etag: "late", size: 120 });
+    ok((await L.state()).bytes === 120, "(b) the lost reply's commit, arriving after reconcile: no second count");
+
+    const res2 = await L.reserve({ bucket: "sb", key: `vols/${v.volume}/repo/data/bb/never`, bytes: 80, epoch: 0, limits: { bytes: 1000, objects: 100 } });
+    rc = await L.reconcile(0);
+    st = await L.state();
+    ok(res2.ok && rc.released === 1 && st.outstanding === 0 && st.bytes === 120, "(b) a write that never landed: released after its grace, nothing counted", { rc, st });
+  }
+  {
+    const v = await volume(), rw = await mint(v, "rw"), pr = await mint(v, "prune");
+    await s3(v, rw, "PUT", "repo/data/cc/gone", { body: "g".repeat(500), headers: { "if-none-match": "*" } });
+    const rs = await Promise.all(Array.from({ length: 10 }, () => s3(v, pr, "DELETE", "repo/data/cc/gone")));
+    const st = await (await ledgerOf(v.volume)).state();
+    ok(rs.every((r) => r.status === 204) && st.bytes === 0 && st.objects === 0, "(b) ten racing deletes of one 500-byte object: uncounted once (0 bytes, 0 objects, never below)", st);
+    const r = await s3(v, rw, "PUT", "repo/data/cc/mp?uploads", { body: "" });
+    ok(r.status === 501, "(b) multipart stays refused: nothing reaches the bucket around the ledger", r.status);
+  }
+
+  // ---------- (c) racing compare-and-swap writers ----------
+  {
+    const v = await volume(), rw = await mint(v, "rw");
+    const h0 = await s3(v, rw, "PUT", "HEAD", { body: "h0", headers: { "if-none-match": "*" } });
+    const e0 = h0.headers.get("etag");
+    const [x, y] = await Promise.all([
+      s3(v, rw, "PUT", "HEAD", { body: "from-x", headers: { "if-match": e0 } }),
+      s3(v, rw, "PUT", "HEAD", { body: "from-y", headers: { "if-match": e0 } }),
+    ]);
+    const st = [x.status, y.status].sort();
+    const head = await s3(v, rw, "GET", "HEAD");
+    const winner = x.status === 200 ? "from-x" : "from-y";
+    const L = await (await ledgerOf(v.volume)).state();
+    ok(st[0] === 200 && st[1] === 412 && head.text === winner && L.open === 0, "(c) two writers move HEAD from one ETag: one wins, the other 412, HEAD is the winner's, nothing outstanding", { st, head: head.text, L });
+  }
+
+  // ---------- the Worker refuses to serve with TRUST_FORWARDED ----------
+  await mf.dispose();
+  await start({ TRUST_FORWARDED: "1" });
+  const r = await call(B + "/v1/health");
+  ok(r.status === 500, "with TRUST_FORWARDED set, the Worker answers 500 to every request", r.status);
+} finally {
+  await mf?.dispose();
+  rmSync(T, { recursive: true, force: true });
+}
+console.log(failures ? `${failures} FAILED, ${passes} passed` : `all ${passes} passed`);
+process.exit(failures ? 1 : 0);

@@ -1,0 +1,7 @@
+// The Worker entry's own configuration check (worker.ts), kept apart so it can be tested without the Workers runtime.
+
+/** Why this Worker's configuration can't serve, or null. Cloudflare is the front: no forwarded header is trusted here. */
+export function configProblem(w: Record<string, unknown>): string | null {
+  if (w.TRUST_FORWARDED !== undefined && w.TRUST_FORWARDED !== "") return "TRUST_FORWARDED is never set on the Worker";
+  return null;
+}
