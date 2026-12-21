@@ -404,9 +404,12 @@ export class Place {
         this.race("write:placed");
         const back = dropIfSame(held, asRead, this.race, "drop:opened"); held = null;
         if (back) {
-          if (placed) takeBackOurs(abs, placed, data, this.race);
+          // (theirs is put back whatever happens to ours; a failure taking ours back is said after)
+          let failed: unknown = null;
+          if (placed) { try { takeBackOurs(abs, placed, data, this.race); } catch (e) { failed = e; } }
           placed = null;
           putBack(back, abs);
+          if (failed) throw failed;
           return { conflict: true, etag: now() };
         }
         placed = null;
@@ -417,7 +420,9 @@ export class Place {
     } catch (e: any) {
       // (an unexpected failure with the version taken aside: ours taken back if it went in (removed only if proven
       //  ours), and it renamed back (beside, as "NAME (kept)", if the name is taken))
-      if (held) { if (placed) { try { takeBackOurs(abs, placed, data, this.race); } catch {} } try { putBack(held, abs); } catch {} }
+      // (if the version taken aside is gone (a save to it at the last moment that couldn't be kept), ours stays at the
+      //  name: the name is never left empty by a failure)
+      if (held && exists(held)) { if (placed) { try { takeBackOurs(abs, placed, data, this.race); } catch {} } try { putBack(held, abs); } catch {} }
       try { unlinkSync(tmp); } catch {}
       if (e instanceof FsError) throw e;
       if (e?.code === "EEXIST") throw new FsError(`${abs} already exists`, "exists");
@@ -610,20 +615,31 @@ function putBack(held: string, name: string) {
   for (let i = 1; i < 1000; i++) { const tail = ` (kept${i > 1 ? " " + i : ""})${m[2] ?? ""}`; if (tryAt(join(dirname(name), bytesCut(m[1], 255 - Buffer.byteLength(tail)) + tail))) return; }
 }
 
-/** `path` (a private name: nothing writes to it by that name) removed only if `same` proves its bytes after it's gone:
- *  it's opened, unlinked, then read through the descriptor, so a write that landed while it still had a name is seen
- *  (one through a descriptor after that writes to a file no longer anywhere, as with any replace). Not the same: its
- *  bytes as they are now (mode kept) made again as a new private file beside it, whose name is returned. */
+/** `path` (a private name: nothing writes to it by that name) removed only if `same` proves its bytes, never copied
+ *  then removed: opened without following a link (anything but a regular file is kept), proven, unlinked, then
+ *  proven once more through the descriptor. Not proven before the unlink: it stays where it is, and its name is
+ *  returned (the caller renames it back; nothing is copied, so a full disk or a size limit loses nothing). Changed
+ *  between the proof and the unlink (a write through a descriptor opened earlier, best effort): its bytes made again
+ *  as a new private file beside it, whose name is returned; if that can't be written (the disk full), an explicit
+ *  error. Null: removed. */
 function dropIfSame(path: string, same: (fd: number) => boolean, race: Race, step: string): string | null {
-  const fd = openSync(path, FS.O_RDONLY | (FS.O_NONBLOCK ?? 0));
+  let fd: number;
+  try { fd = openSync(path, FS.O_RDONLY | (FS.O_NONBLOCK ?? 0) | (FS.O_NOFOLLOW ?? 0)); } catch { return path; }
   try {
+    let st: Stats; try { st = fstatSync(fd); } catch { return path; }
+    if (!st.isFile()) return path;
+    let ok = false; try { ok = same(fd); } catch {}
+    if (!ok) return path;
     race(step);
     unlinkSync(path);
-    let ok = false; try { ok = same(fd); } catch {}
-    return ok ? null : remake(fd, dirname(path));
+    let still = false; try { still = same(fd); } catch {}
+    if (still) return null;
+    try { return remake(fd, dirname(path)); }
+    catch (e) { throw new FsError(`a save made through an open file at the moment ${basename(path)} was replaced couldn't be kept (${fsError(e).message})`, "refused"); }
   } finally { try { closeSync(fd); } catch {} }
 }
-/** The open file's bytes as a new private file in `dir` (its mode kept): its name. */
+/** The open file's bytes as a new private file in `dir` (its mode kept): its name. A copy that can't be made whole is
+ *  removed (it's ours, private), and the failure thrown. */
 function remake(fd: number, dir: string): string {
   const st = fstatSync(fd), to = scratchName(dir, "back");
   const out = openSync(to, "wx", st.mode & 0o7777);
@@ -631,7 +647,8 @@ function remake(fd: number, dir: string): string {
     const buf = Buffer.alloc(1 << 20);
     for (let off = 0; ; ) { const k = readSync(fd, buf, 0, buf.length, off); if (!k) break; for (let w = 0; w < k; ) w += writeSync(out, buf, w, k - w, off + w); off += k; }
     try { fchmodSync(out, st.mode & 0o7777); } catch {}
-  } finally { closeSync(out); }
+  } catch (e) { try { closeSync(out); } catch {} try { unlinkSync(to); } catch {} throw e; }
+  closeSync(out);
   return to;
 }
 /** Ours taken back from `abs` after a conflict: what's there taken aside in one step (a save to the name afterwards is
