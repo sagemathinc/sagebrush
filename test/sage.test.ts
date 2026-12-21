@@ -335,6 +335,28 @@ test("a quotient ring keeps at most a few sum quotients for reuse (HARD-ACE-1)",
   assert.ok(Date.now() - t < WALL(60000));
 });
 
+test("free modules over ZZ refuse fractional generators", () => {
+  // Sagebrush cannot preserve the entry ring of a fractional lattice.
+  // Refuse at construction, before membership or arithmetic can use it.
+  const src = `
+M = ZZ^2
+K = matrix(ZZ, [[0,1]]).right_kernel()
+def check(f, rows):
+    try:
+        print(f(rows))
+    except TypeError as e:
+        print(type(e).__name__, e)
+for B in ([[1/2,0]], [[1/2,0],[1/3,0]], [[2/3,1],[1,0]],
+          [[1,1/2],[0,1]], [[1/2,0],[0,1]], [[2,0],[0,1/3]]):
+    check(M.span, B)
+check(K.span, [[1/2,0]])
+check(M.submodule, [[1/2,0]])
+check(M.span_of_basis, [[1/2,0]])
+check(M.span([[2,0]]).submodule, [[1,0],[0,1/3]])
+`;
+  assert.equal(cli("--sage", "-c", src), "TypeError no conversion of this rational to integer\n".repeat(10));
+});
+
 test("matrix() over a number field is built by elimination over K; a ring of integers is refused before anything is read (HARD-541-1)", () => {
   // (matrix(K, 0, 0, []) iterated K[0], K[1], ... until the heap ran out;
   // number fields now take QQbar's generic field path, and an order, which

@@ -270,11 +270,15 @@ for f in (lambda: M(D), lambda: M.submodule([D]).basis_matrix(),
     except TypeError as e:
         print(type(e).__name__)
 
-# Rational generators of a ZZ-span still use integer row operations.
-for B in ([[1/2,0]], [[1/2,0],[1/3,0]], [[2/3,1],[1,0]]):
-    T = M.span(B)
-    print(T.basis_matrix().list(), T.coordinates([1,0]), T.base_ring())
-    print(T.gen(0), T.gen(0) in T, vector(QQ,[1/2,0]) in T)
+# Integral rational generators over ZZ and fractional generators over QQ.
+print(M.span([[QQ(2),0]]).basis_matrix().list())
+print(M.submodule([[QQ(2),0]]).basis_matrix().list())
+try:
+    print(L.submodule([[1,0]]))
+except ArithmeticError as e:
+    print(type(e).__name__)
+print(V.span([[1/2,0],[1/3,0]]).basis_matrix().list())
+print(V.span_of_basis([[1/2,0]]).coordinates([1,0]))
 print(M.span([[2,0]]).coordinates([1,0]))
 
 # An explicit ring or shape overrides the module vector's default row.
@@ -308,16 +312,10 @@ for R in (ZZ, QQ):
 print(V == V.span([[1,0],[0,1]]), V.span([[1,0],[0,1]]) == V)
 print(vector(D), vector(ZZ,{1:8}), vector(GF(5),D), D in V)
 print(M.submodule([0]).rank(), M.submodule(L).basis_matrix(), V.span_of_basis(U).basis_matrix())
-print(matrix(ZZ,[[0,1]]).right_kernel().span([[1/2,0]]).coordinates([1,0]))
-T = M.span([[1,1/2],[0,1]])
-print(T == M, M == T, (-T.gen(0)).parent() is T)
 A = PowerSeriesRing(QQ, 't')
 w = vector(A,[1,A.gen()])
 print(w*vector([2,3]), vector([2,3])*w, w*M([2,3]), M([2,3])*w)
 
-for B in ([[1/2,0]], [[1/2,0],[0,1]], [[2,0],[0,1/3]]):
-    T = M.span(B)
-    print(2*M.gen(0) in T, 2*T.gen(0) in M, vector(QQ,[2,0]) in T)
 z = (ZZ^0).zero()
 print(matrix(z).dimensions(), matrix(z,ncols=2).dimensions(), matrix(z,ring=QQ).base_ring())
 

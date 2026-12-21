@@ -3741,18 +3741,24 @@ def _module_rows(gens, degree):
             yield _module_entries(row)
 
 
-def _generators(module, gens, check=False, ring=None):
+def _generators(module, gens, check=False, user_basis=False):
     rows = _read_rows(_module_rows(gens, module.degree()))
     if any(len(r) != module.degree() for r in rows):
         raise TypeError("each element of basis must be in the ambient vector space")
+    # A span reads rational entries (including strings) over QQ. Require
+    # integral ZZ generators before testing containment in a submodule.
+    m = None
+    if module.base_ring() is _sa().ZZ and not user_basis:
+        m = Matrix(_sa().QQ, rows, module.degree())
+        m = Matrix(_sa().ZZ, m._rows, module.degree())
     if check and any(not module._contains_entries(r) for r in rows):
         raise ArithmeticError("argument gens (= %s) does not generate a submodule of self" % gens)
-    return Matrix(module.base_ring() if ring is None else ring, rows, module.degree())
+    return m if m is not None else Matrix(module.base_ring(), rows, module.degree())
 
 
 def _span_of_basis(module, basis):
     """Span with the specified ordered basis, without echelonizing it."""
-    m = _generators(module, basis)
+    m = _generators(module, basis, user_basis=True)
     if m.rank() != m.nrows():
         raise ValueError("the given basis vectors must be linearly independent")
     cls = _BasedSpace if module.base_ring() is _sa().QQ else _BasedModule
@@ -3936,26 +3942,8 @@ class _BasedModule:
         return self._span(gens, check=False)
 
     def _span(self, gens, check):
-        m = _generators(self, gens, check, _sa().QQ)
-        if not m.nrows() or not m.ncols():
-            return type(self)(self._base, self._degree, [])
-        # A ZZ-span in QQ^n needs integer row operations. Clear a common
-        # denominator before Hermite reduction and undo it on the basis.
-        d = 1
-        if self._base is _sa().ZZ:
-            for r in m._rows:
-                for x in r:
-                    if not isinstance(x, int):
-                        d = _math.lcm(d, _F(x).denominator)
-            if d != 1:
-                _check_allocation("Scaled lattice basis", m.nrows() * m.ncols() * ((d.bit_length() + 7) // 8),
-                                  _allocation_allowance(), "one matrix")
-                m = Matrix(self._base, [[x * d for x in r] for r in m._rows])
-            else:
-                m = Matrix(self._base, m._rows)
-        rows = m.row_space()._basis
-        if d != 1:
-            rows = [[_norm(_F(x, d)) for x in r] for r in rows]
+        m = _generators(self, gens, check)
+        rows = m.row_space()._basis if m.nrows() and m.ncols() else []
         return type(self)(self._base, self._degree, rows)
 
     def _echelon_basis(self):
