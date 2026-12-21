@@ -138,6 +138,40 @@ const make = () => mockCloud({ now, volumes: [{ vid: "v1", name: "Research", fil
   ok((await code(loc.read("/never-listed.txt"))) === "offline", "…one never seen: offline");
 }
 
+// ---- offline, a file changed elsewhere: its bytes and its version always agree (never the new bytes under the old
+//      version); what's remembered follows versions() and reads
+{
+  const m = mockCloud({ now, volumes: [{ vid: "v", name: "V", files: { "/d/a.txt": "old" } }] });
+  const loc = await cloudLocation(m.source, { vid: "v", name: "V" });
+  await loc.pin("/d", true);
+  m.setCached("v", "/d/a.txt", "all");
+  const r0 = await loc.read("/d/a.txt");
+  m.commit("v", { "/d/a.txt": "new" }, { device: "laptop" });
+  m.setCached("v", "/d/a.txt", "all");
+  await loc.list("/");
+  // (what's remembered is still generation 0's entry: offline, that version isn't the one here, so it's refused)
+  m.setState("v", "offline");
+  const stale = await loc.read("/d/a.txt").then((r) => ({ text: dec.decode(r.bytes), version: r.version }), (e) => e.code);
+  ok(dec.decode(r0.bytes) === "old" && r0.version === "0" && stale === "offline", "offline, the remembered version (0) not the one here (1): refused, never 'new' as version 0", stale);
+  m.setState("v", "ok");
+  const [v] = await loc.versions(["/d/a.txt"]);
+  m.setState("v", "offline");
+  const now1 = await loc.read("/d/a.txt").then((r) => ({ text: dec.decode(r.bytes), version: r.version }), (e) => e.code);
+  ok(v.version === "1" && now1.text === "new" && now1.version === "1", "…once versions() has seen version 1: offline it reads 'new' as version 1", now1);
+  ok(dec.decode(await loc.readRange("/d/a.txt", 1, 3)) === "ew", "…and a range of it, of that version");
+}
+
+// ---- a path inside Trash is never listed as a live folder
+{
+  const m = mockCloud({ now, volumes: [{ vid: "v", name: "V", files: { "/x/f.txt": "f" } }] });
+  const loc = await cloudLocation(m.source, { vid: "v", name: "V" });
+  const when = clock + 1000;
+  const m2 = mockCloud({ now, volumes: [{ vid: "w", name: "W", files: { [`/trash:${when}/x/live.txt`]: "live", "/x/gone.txt": "g" } }] });
+  const loc2 = await cloudLocation(m2.source, { vid: "w", name: "W" });
+  clock = when; m2.commit("w", { "/x/gone.txt": null }, { trash: true });
+  ok((await code(loc2.list(`trash:${when}/x`))) === "not_found" && (await code(loc.list("trash:1/x"))) === "not_found", "listing a path inside Trash: not found, never the live folder named like it");
+}
+
 // ---- Trash entries are never live paths: one named like a live file in a folder called trash:, two of one name
 {
   const m = mockCloud({ now, volumes: [{ vid: "v", name: "V", files: { "/trash:/x.txt": "live", "/x.txt": "gone", "/a/x.txt": "a", "/b/x.txt": "b" } }] });

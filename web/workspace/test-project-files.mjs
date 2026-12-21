@@ -636,6 +636,17 @@ try {
       target.dispatchEvent(new DragEvent("drop", { dataTransfer: dt2, bubbles: true, cancelable: true }));
       r.rowDropSaid = await until2(() => [...box.querySelectorAll(".ftoast")].some((t) => t.textContent.includes("nothing was moved or uploaded")));
       box.querySelectorAll(".ftoast button").forEach((b) => b.textContent === "✕" && b.click());
+      // (a line said in another location's place ("Nothing here yet."): a drop there refused too, never into this browser)
+      const unE = registerLocation({ id: "cloud:empty", label: "Empty", kind: "machine", caps: {}, writable: () => false, status: () => "online", onChange: () => () => {}, list: async () => [] });
+      await until2(() => [...box.querySelectorAll('.fempty[data-location="cloud:empty"]')].some((x) => x.textContent === "Nothing here yet."));
+      const emptyLine = [...box.querySelectorAll('.fempty[data-location="cloud:empty"]')].find((x) => x.textContent === "Nothing here yet.");
+      const dt3 = new DataTransfer(); dt3.items.add(new File(["x"], "dropped2.txt"));
+      const over3 = new DragEvent("dragover", { dataTransfer: dt3, bubbles: true, cancelable: true });
+      emptyLine.dispatchEvent(over3);
+      emptyLine.dispatchEvent(new DragEvent("drop", { dataTransfer: dt3, bubbles: true, cancelable: true }));
+      r.noteDrop = { marked: !!box.querySelector(".drop"), said: await until2(() => [...box.querySelectorAll(".ftoast")].some((t) => t.textContent.includes("Empty doesn't take files from here yet"))) };
+      box.querySelectorAll(".ftoast button").forEach((b) => b.textContent === "✕" && b.click());
+      unE();
       box.querySelectorAll(".ftoast button").forEach((b) => b.textContent === "✕" && b.click());
       unP(); unQ();
     }
@@ -680,6 +691,7 @@ try {
   check(lr.trashNoKeep, "Trash's rows: no Keep");
   check(lr.keepFocus, "Keep pressed from the keyboard: the focus stays on its toggle once the row is drawn again");
   check(lr.dropOver.prevented && !lr.dropOver.marked && lr.dropSaid && !lr.dropUploaded, "a file dropped on another location's row: refused there (no drop shown, nothing uploaded), and said: " + JSON.stringify({ over: lr.dropOver, said: lr.dropSaid, uploaded: lr.dropUploaded }));
+  check(!lr.noteDrop.marked && lr.noteDrop.said, "a file dropped on another location's \"Nothing here yet.\" line: refused and said, as on its rows: " + JSON.stringify(lr.noteDrop));
   check(lr.rowDropSaid, "a row of this browser dropped on another location's row: refused and said, nothing moved");
   check(JSON.stringify(lr.afterFirst) === '["browser"]' && JSON.stringify(lr.after) === "[]", "two browsers on separate handles of one workspace: 'browser' kept while one is mounted, gone with the last: " + JSON.stringify({ afterFirst: lr.afterFirst, after: lr.after }));
 
