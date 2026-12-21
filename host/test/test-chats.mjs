@@ -7,7 +7,7 @@
 //   bun host/test/test-chats.mjs
 // ci: checks.1 order=65 runner=bun
 import { randomUUID } from "node:crypto";
-import { appendFileSync, chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { Chats } from "../src/chats/chats.ts";
 import { ConversationLog, validOption } from "../src/chats/log.ts";
@@ -247,6 +247,150 @@ C.stopAll();
   ok(rest[0].seq === page.at(-1).seq + 1, "…and asking again after the last one given goes on from there");
   ok(L8.after(0, 500, 10).length === 1, "…a page always holds at least one event");
   Q.stopAll();
+}
+
+// ================= what goes wrong (review round 2): a chunk in place whose live log couldn't be emptied, a chunk that
+// can't close when an event fills it, and queued messages across a restart or a log that stops taking events
+{
+  const mk = (name) => {
+    const ld = join(home, "r2", name);
+    return { ld, L: new ConversationLog(ld, { id: name, title: "", agent: "claude", created: 1, updated: 1, log: 1, session: randomUUID(), started: false }) };
+  };
+  const seqs = (l) => l.after(0, 1e9).map((e) => e.seq).join();
+
+  // (a) a chunk in place, but live.jsonl couldn't be emptied: nothing after it is lost, and no number is used twice
+  {
+    const { ld, L } = mk("aaaaaaaaaaaaaaac");
+    L.append("chat.message", { id: "m1", text: "one" });
+    chmodSync(join(ld, "live.jsonl"), 0o400);
+    let ec = null; try { L.close(); } catch (x) { ec = x; }
+    chmodSync(join(ld, "live.jsonl"), 0o600);
+    ok(ec && readdirSync(join(ld, "chunks")).length === 1, "a chunk in place whose live log couldn't be emptied: an error, the chunk written");
+    L.append("chat.message", { id: "m2", text: "two" });
+    const R1 = new ConversationLog(ld);
+    ok(seqs(R1) === "1,2" && R1.last === 2 && R1.append("chat.message", { id: "m3", text: "three" }).seq === 3, "…reopened: [1,2], and the next number is 3 (the event after it is kept, nothing reused)", seqs(R1));
+    const { ld: ld2, L: K } = mk("aaaaaaaaaaaaaaad");
+    for (let i = 1; i <= 12; i++) K.append("chat.message", { id: `k${i}`, text: String(i) });
+    chmodSync(join(ld2, "live.jsonl"), 0o400);
+    try { K.close(); } catch {}
+    chmodSync(join(ld2, "live.jsonl"), 0o600);
+    K.append("chat.message", { id: "k13", text: "13" });
+    K.append("chat.message", { id: "k14", text: "14" });
+    K.close();
+    K.append("chat.message", { id: "k15", text: "15" });
+    const R2 = new ConversationLog(ld2);
+    ok(seqs(K) === Array.from({ length: 15 }, (_, i) => i + 1).join() && seqs(R2) === seqs(K) && R2.last === 15, "…and another chunk closed before reopening: 1..15 once each, in memory and reopened (no event twice)", seqs(R2));
+  }
+
+  // (b) an event fills a chunk that can't close: the event stands, the caller goes on, and the chunk closes later
+  {
+    const { ld, L } = mk("aaaaaaaaaaaaaaae");
+    for (let i = 1; i <= 499; i++) L.append("turn.event", { i });
+    chmodSync(join(ld, "chunks"), 0o500);
+    let e500 = null, r500 = null; try { r500 = L.append("chat.message", { id: "x", text: "fills it" }); } catch (x) { e500 = x; }
+    chmodSync(join(ld, "chunks"), 0o700);
+    ok(!e500 && r500?.seq === 500 && L.last === 500, "an event that fills a chunk which can't close: it stands, no error to the caller");
+    L.append("turn.event", { i: 501 });
+    ok(readdirSync(join(ld, "chunks")).filter((f) => f.endsWith(".jsonl")).length === 1 && seqs(new ConversationLog(ld)).split(",").length === 501, "…the chunk closes at the next event, and a reopen has all 501");
+  }
+
+  // (c) a failed append leaves no part of its line behind
+  {
+    const { ld, L } = mk("aaaaaaaaaaaaaaaf");
+    L.append("chat.message", { id: "p1", text: "one" });
+    chmodSync(join(ld, "live.jsonl"), 0o400);
+    try { L.append("chat.message", { id: "p2", text: "two" }); } catch {}
+    chmodSync(join(ld, "live.jsonl"), 0o600);
+    L.append("chat.message", { id: "p2", text: "two" });
+    ok(seqs(new ConversationLog(ld)) === "1,2", "a failed append, then the same event again: [1,2] on reopening");
+  }
+
+  const D = join(home, "chats-r2");
+  const R = (dir = D) => new Chats({
+    dir,
+    claude: { cwd: join(home, "work"), bin: () => join(STUBS, "claude"), privateDir: join(home, "private"), mcp: () => '{"mcpServers":{}}', system: "stub instructions" },
+    codex: { cwd: join(home, "work"), bin: () => join(STUBS, "codex"), overrides: [] },
+    account: () => ({ id: "default", configDir: join(home, "codex-home") }),
+    log: () => {},
+  });
+  // (a turn started for `id`: one began right after its last chat.message; the stand-in can't always answer a resend,
+  //  as a session interrupted before it saved can't be resumed, so this counts the start, not the reply)
+  const ranAgain = (l, id) => { const ev = l.after(0, 1e9); const i = ev.findLastIndex((e) => e.method === "chat.message" && e.params.id === id); return i >= 0 && ev.slice(i + 1).some((e) => e.params.event?.type === "turn_started"); };
+  const receipts = (l, id) => l.after(0, 1e9).filter((e) => e.method === "chat.receipt" && e.params.id === id).map((e) => e.params.state + (e.params.reason ? `:${e.params.reason}` : ""));
+  // (g) the list's order after a reopen follows the last event, even one whose meta wasn't written after it (Codex
+  //     round 2, item 10: B updated, then an event in A, reopened: A first)
+  {
+    const { ld, L } = mk("aaaaaaaaaaaaaaag");
+    const ev = L.append("chat.receipt", { id: "x", state: "queued" });
+    ok(new ConversationLog(ld).meta.updated === ev.t && ev.t > 1, "a reopen takes the last event's time as the conversation's (the list puts it first), though its meta wasn't written after it");
+  }
+
+  for (const agent of ["claude", "codex"]) {
+    // (d) queued, then the host stops (orderly, or a crash): the message is dropped with its receipt, and sending it
+    //     again runs it
+    for (const how of ["stopAll", "crash"]) {
+      let Q = R();
+      const c = Q.create(agent, `queued ${how}`);
+      Q.send(c.id, { id: "w1", text: "slow work" });
+      ok(Q.send(c.id, { id: "w2", text: "after that" }) === "queued");
+      await sleep(150);
+      // (a crash: the folder as it was at that moment, opened by a new host; nothing after it ran)
+      const crashDir = join(home, `r2-crash-${agent}`);
+      if (how === "crash") { mkdirSync(crashDir, { recursive: true }); cpSync(Q.get(c.id).dir, join(crashDir, c.id), { recursive: true }); }
+      Q.stopAll();
+      await sleep(300);
+      Q = how === "crash" ? R(crashDir) : R();
+      const L = Q.get(c.id);
+      ok(receipts(L, "w2").at(-1)?.startsWith("dropped"), `${agent}, ${how} with a message queued: it's dropped, with its receipt`, receipts(L, "w2"));
+      ok(Q.send(c.id, { id: "w2", text: "after that" }) === "started" && await until(() => ranAgain(Q.get(c.id), "w2")), `…and sending it again (the same id) runs it`);
+      await until(() => !Q.isRunning(c.id));
+      Q.stopAll();
+    }
+
+    // (e) the live log stops taking events during a reply with a message queued: the turn ends, the queued message is
+    //     dropped (its receipt written once the log takes events again), and sending it again runs it; then a reopen
+    //     holds every event
+    {
+      const Q = R();
+      const c = Q.create(agent, "log stops");
+      const L = Q.get(c.id);
+      Q.send(c.id, { id: "q1", text: "slow one" });
+      ok(Q.send(c.id, { id: "q2", text: "second" }) === "queued");
+      await sleep(250);
+      chmodSync(join(L.dir, "live.jsonl"), 0o400);
+      ok(await until(() => !Q.isRunning(c.id), 8000), `${agent}: the live log stops taking events: the turn ends`);
+      chmodSync(join(L.dir, "live.jsonl"), 0o600);
+      ok(Q.send(c.id, { id: "q2", text: "second" }) === "started" && await until(() => ranAgain(L, "q2")), "…the queued message wasn't lost: sending it again runs it (not 'duplicate')");
+      ok(receipts(L, "q2")[0] === "queued" && receipts(L, "q2").includes("dropped:storage"), "…and its receipts say it was queued, then dropped (written once the log took events again)", receipts(L, "q2"));
+      await until(() => !Q.isRunning(c.id));
+      ok(Q.send(c.id, { id: "q3", text: "third" }) === "started" && await until(() => ranAgain(L, "q3")), "…and a later message runs too");
+      await until(() => !Q.isRunning(c.id));
+      Q.send(c.id, { id: "q4", text: "slow third" });
+      await sleep(250);
+      const snap = new ConversationLog(L.dir);
+      ok(seqs(snap) === seqs(L) && snap.after(0, 1e9).some((e) => e.params.id === "q4"), `${agent}: a reopen during the next turn holds every event, the last message too, each number once`, { disk: seqs(snap), mem: seqs(L) });
+      await until(() => !Q.isRunning(c.id));
+      Q.stopAll();
+    }
+
+    // (f) a conversation with 499 events: the message that fills its chunk (which can't close) still runs, once
+    {
+      const Q = R();
+      const c = Q.create(agent, "full chunk");
+      const L = Q.get(c.id);
+      for (let i = 0; i < 499; i++) L.append("turn.event", { turn_id: "old", agent, event: { type: "note", i } });
+      chmodSync(join(L.dir, "chunks"), 0o500);
+      let e6 = null, r6 = null; try { r6 = Q.send(c.id, { id: "f1", text: "task" }); } catch (x) { e6 = x; }
+      chmodSync(join(L.dir, "chunks"), 0o700);
+      ok(!e6 && r6 === "started", `${agent}: the message that fills a chunk which can't close: 'started', no error`, e6?.message);
+      const dup = Q.send(c.id, { id: "f1", text: "task" });
+      const turnsAfter = () => { const ev = L.after(0, 1e9); const i = ev.findIndex((e) => e.method === "chat.message" && e.params.id === "f1"); return ev.slice(i + 1).filter((e) => e.params.event?.type === "turn_started").length; };
+      ok(dup === "duplicate" && await until(() => !Q.isRunning(c.id)) && turnsAfter() === 1, "…the same message again is a duplicate, and it ran once", { dup, turns: turnsAfter() });
+      ok(L.after(0, 1e9).filter((e) => e.method === "chat.message" && e.params.id === "f1").length === 1, "…logged once");
+      await until(() => !Q.isRunning(c.id));
+      Q.stopAll();
+    }
+  }
 }
 
 // ================= the verbs, over the transport
