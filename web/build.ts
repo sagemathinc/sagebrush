@@ -965,6 +965,13 @@ if (hasSite) rmSync(join(siteDir, "public", "agents"), { recursive: true, force:
     for (const l of r.logs) console.error(l);
     process.exit(1);
   }
+  // (the next UI's open models (web/agents/om): Pi's agent loop, the OpenAI SDK, the model picker, a chunk of their own
+  //  (/agents/open-models.js), fetched by page/open-models.ts only when a chat in this browser needs it)
+  const omr = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "agents", "om", "chunk.ts")], outdir: join(here, "dist", "agents"), naming: "open-models.js", target: "browser", format: "esm", minify: true });
+  if (!omr.success) {
+    for (const l of omr.logs) console.error(l);
+    process.exit(1);
+  }
   // (and "How to connect your agent to Sagebrush", a static page with no inline script: /agents/connect/, a directory's
   // index so that every host serves it without a .html: the site's assets and the preview Worker alike)
   mkdirSync(join(here, "dist", "agents", "connect"), { recursive: true });
@@ -995,7 +1002,7 @@ if (hasSite) rmSync(join(siteDir, "public", "agents"), { recursive: true, force:
     mkdirSync(join(siteDir, "public", "agents"), { recursive: true });
     mkdirSync(join(siteDir, "public", "agents", "connect"), { recursive: true });
     mkdirSync(join(siteDir, "public", "agents", "fleet"), { recursive: true });
-    for (const f of ["index.html", "agents.js", "connect/index.html", "connect/copy.js", "connect.md", "fleet/index.html", "fleet/fleet.js", "fleet/host.js"]) copyFileSync(join(here, "dist", "agents", f), join(siteDir, "public", "agents", f));
+    for (const f of ["index.html", "agents.js", "open-models.js", "connect/index.html", "connect/copy.js", "connect.md", "fleet/index.html", "fleet/fleet.js", "fleet/host.js"]) copyFileSync(join(here, "dist", "agents", f), join(siteDir, "public", "agents", f));
   }
 }
 // a space in 3D (web/space, /space/): the viewer, its page and the format's description. Its code loads only there:

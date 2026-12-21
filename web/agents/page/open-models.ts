@@ -1,0 +1,123 @@
+// The Agents page (web/agents/page.ts): open models as a chat's agent, in this browser (the next UI, ?ui=next; in the
+// classic UI nothing here runs). A chat may be answered by a model on OpenRouter or the person's own OpenAI-compatible
+// endpoint (om/open-model.ts, Pi's loop in this tab); the person chooses it in the header's popover ("Use an open model
+// in this browser…") and changes its settings from the quiet line under the composer (om/settings.ts). Such a chat's
+// messages go to its model whatever else is connected (page/state.ts pageAgent, read by the chat session).
+//
+// The loop, the picker and the OpenAI SDK are a chunk of their own (om/chunk.ts, dist/agents/open-models.js), fetched
+// the first time a chat needs them; the page's bundle carries only the chat's model's name (om/label.ts).
+import type { Draft } from "../../workspace/agent-chat/events";
+import type { LocalTurn } from "../../workspace/agent-chat/session";
+import { labelOf, normalizeSaved, type OMThread, type OpenModel } from "../om/label";
+import { $, toast } from "./dom";
+import { hooks } from "./hooks";
+import { renderHeader } from "./header";
+import { renderAll } from "./render";
+import { current, save, state } from "./session";
+import { setPageAgent } from "./state";
+import { uiNext } from "./ui-flag";
+
+type Chunk = typeof import("../om/chunk");
+const thread = (id: string) => state.threads.find((t) => t.id === id) as OMThread | undefined;
+/** The chat's open model, if it has one (a saved ":batch" choice made its base model, and kept so). */
+function modelOf(chat: string): OpenModel | null {
+  const m = thread(chat)?.openModel ?? null;
+  if (m && normalizeSaved(m)) save();
+  return m;
+}
+let chunk: Promise<{ c: Chunk; om: ReturnType<Chunk["openModels"]> }> | null = null;
+/** The chunk, fetched once (a failed fetch tried again next time). */
+function load() {
+  chunk ??= (import(new URL("./open-models.js", import.meta.url).href) as Promise<Chunk>).then(
+    (c) => ({ c, om: c.openModels({ thread, save: () => save() }) }),
+    (e) => { chunk = null; throw e; },
+  );
+  return chunk;
+}
+
+/** A turn answered by the chunk's loop, started at once (the session needs its handle now): what the person does
+ *  before the chunk is here (Stop, a steer) is kept and given to it. */
+function turn(prompt: string, emit: (d: Draft) => void, chat: string): LocalTurn {
+  let inner: LocalTurn | null = null, stopped = false;
+  const steers: string[] = [];
+  let doneR!: () => void;
+  const done = new Promise<void>((r) => (doneR = r));
+  load().then(({ om }) => {
+    if (stopped) { emit({ type: "turn_started" }); emit({ type: "turn_finished", outcome: "interrupted" }); return doneR(); }
+    inner = om.turn(prompt, emit, chat);
+    for (const s of steers.splice(0)) inner.steer?.(s);
+    void inner.done.then(doneR);
+  }, (e) => {
+    emit({ type: "turn_started" });
+    emit({ type: "turn_error", code: "load", message: `The open model's code couldn't be loaded (${String((e as Error)?.message ?? e).slice(0, 200)}). Check your connection and try again.` });
+    emit({ type: "turn_finished", outcome: "error" });
+    doneR();
+  });
+  return {
+    interrupt() { if (inner) inner.interrupt(); else stopped = true; },
+    answer(id, approve) { inner?.answer(id, approve); },
+    done,
+    steer(text) { if (inner) return inner.steer?.(text) ?? false; if (stopped) return false; steers.push(text); return true; },
+  };
+}
+
+/** Choose (or change) the open model of a chat: the picker, then the chat's agent set and the page drawn for it. */
+export async function chooseOpenModel(t = current()) {
+  let got: Awaited<ReturnType<typeof load>>;
+  try { got = await load(); } catch (e) { toast(`Couldn't load the open models: ${String((e as Error)?.message ?? e).slice(0, 200)}`, 8000); return; }
+  const m = await got.c.pickOpenModel(modelOf(t.id));
+  if (!m) return;
+  got.om.set(t as OMThread, m);
+  renderAll();
+  renderHeader();
+}
+
+/** The chat back to the page's usual agent: its open model forgotten (its key stays in this browser). */
+function stopOpenModel(t = current()) {
+  const tt = t as OMThread;
+  delete tt.openModel; delete tt.omSession;
+  save();
+  renderAll();
+  renderHeader();
+}
+
+/** The header for a chat whose agent is an open model: its name, "in your browser"; the popover's buttons to choose
+ *  one or change it; and the line under the composer (its settings). */
+function drawForChat(t: { id: string }) {
+  const m = modelOf(t.id);
+  const opts = $("#agent-opts");
+  if (m) {
+    const who = $("#who");
+    const dot = document.createElement("span");
+    dot.className = "conn on";
+    const small = document.createElement("small");
+    small.textContent = "in your browser";
+    who.replaceChildren(dot, document.createTextNode(labelOf(m) + " "), small);
+    void load().then(({ om }) => { if (current().id === t.id && modelOf(t.id) === m) { opts.hidden = false; om.drawOptions(opts, t.id, () => void chooseOpenModel()); } }, () => {});
+  } else if (opts.querySelector(":scope > .om-line")) {
+    opts.replaceChildren();
+    opts.hidden = true;
+  }
+  const info = $("#who-info");
+  info.querySelector(".om-who")?.remove();
+  const box = document.createElement("p");
+  box.className = "om-who";
+  const b = (cls: string, text: string, run: () => void) => { const x = document.createElement("button"); x.type = "button"; x.className = cls; x.textContent = text; x.onclick = () => { info.hidden = true; run(); }; return x; };
+  if (m) {
+    info.textContent = `This chat's agent is ${labelOf(m)}, running in this tab (only while it's open). Your key stays in this browser.`;
+    box.append(b("om-who-change", "Change the model…", () => void chooseOpenModel()), " ", b("om-who-stop", "Stop using it", () => stopOpenModel()));
+  } else {
+    box.append(b("om-who-use", "Use an open model in this browser…", () => void chooseOpenModel()));
+  }
+  info.append(box);
+}
+
+if (uiNext()) {
+  setPageAgent({
+    has: (chat) => !!modelOf(chat),
+    name: (chat) => { const m = modelOf(chat); return m ? `${labelOf(m)} in browser` : null; },
+    label: (chat) => { const m = modelOf(chat); return m ? labelOf(m) : null; },
+    turn,
+  });
+  hooks.headerRender.push(drawForChat);
+}

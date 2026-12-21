@@ -72,6 +72,8 @@ import { submit } from "./page/send";
 import { agentName, current, interrupt, isRunning, live, save, session, state, storeWaiting } from "./page/session";
 import { mountSideFiles, mountSideSplit, mountSideToggle, newFromFiles, toFiles } from "./page/side";
 import { mountSideAccount } from "./page/account";
+// (the next UI's open models as a chat's agent in this browser: registers itself, under ?ui=next only)
+import "./page/open-models";
 import { watchSidebarPress } from "./page/sidebar";
 import { LINUX_PROTO, STORE, draftOf, fullscreen, openArtifact, pairing, setChatHereSection, setConnectedHere, setConnectingTo, setDelegateTasks, setDelegateUi, setDictation, setDraftOf, setEditor, setFullscreen, setOpenArtifact, setPersonIn, setPlaceholderTo, setWaitingFor, setWorkspace, workspace } from "./page/state";
 

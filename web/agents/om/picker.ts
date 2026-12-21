@@ -1,0 +1,454 @@
+// "Open model…": the picker for a chat's open model (open-model.ts), in the agent chooser of a chat in this browser
+// (the next UI, ?ui=next). Two ways, one tab each:
+//   - OpenRouter: its live catalogue (public, no key), filterable by name, open weights and a permissive licence, each
+//     model's context, prices and per-step cost, ordered "Best for agents" by default (model-rank.ts), and (open
+//     weights) its Hugging Face card and licence; the person's key, kept only in this browser;
+//   - Your endpoint: any OpenAI-compatible URL (Ollama, LM Studio, vLLM, llama.cpp's server), a model id, an optional key.
+// Plain DOM; it resolves with the chosen model (no key in it), or null.
+// Read top to bottom at a person's pace (William, Dec 20: "Imagine the human slowly ... reading the modal from top to
+// bottom"): a title, one short line, the tabs, the key, the filter and its sort, the list; every longer explanation in
+// one "Details" disclosure, closed. Keys are typed into a masked TEXT field (-webkit-text-security: Chrome, Safari,
+// Firefox 114+), never a password field, so no browser offers to save or update a "password" after using it.
+import { PERMISSIVE, type KeyInfo } from "./core-backends";
+import { leftWords, lineWarnings } from "./settings";
+import { rankModels, signalSources, type Ranked } from "./model-rank";
+import { catalogue, forgetKey, unbatch, keyFor, keyInfoCached, keyInfoWords, keyRemembered, keySlot, loopbackOverride, openRouterBase, setKey, shortName, type CatModel, type OpenModel, type Provider } from "./open-model";
+
+
+function el<K extends keyof HTMLElementTagNameMap>(tag: K, props: Record<string, unknown> = {}, ...kids: (Node | string | null)[]): HTMLElementTagNameMap[K] { const e = document.createElement(tag); Object.assign(e, props); e.append(...kids.filter((k): k is Node | string => k !== null)); return e; }
+/** A field for a key or token: a masked TEXT field (never type=password: no browser's "save/update password?"), with
+ *  every password manager told to leave it alone. */
+function secretInput(cls: string, placeholder: string, value = ""): HTMLInputElement {
+  const k = el("input", { type: "text", className: `${cls} om-masked`, placeholder, value, autocomplete: "off", spellcheck: false });
+  k.setAttribute("autocapitalize", "off"); k.setAttribute("autocorrect", "off");
+  k.setAttribute("data-1p-ignore", ""); k.setAttribute("data-lpignore", "true"); k.setAttribute("data-bwignore", ""); k.setAttribute("data-form-type", "other");
+  return k;
+}
+/** The "Details" disclosure's body for a tab: its longer explanations, replaced when the tab is drawn. */
+type Det = (...n: (Node | string)[]) => void;
+const para = (text: string, cls = "") => el("p", { className: cls, textContent: text });
+const per = (x: number) => (x === 0 ? "free" : `$${x < 0.1 ? x.toFixed(3) : x.toFixed(2)}`);
+const LAST = "sb-open-model-last-tab";
+
+let styled = false;
+function style() {
+  if (styled) return; styled = true;
+  document.head.append(el("style", { textContent: `
+  .om-dlg { position: fixed; inset: 0; background: rgba(0,0,0,.35); z-index: 2100; display: flex; align-items: center; justify-content: center; font: 14px system-ui, sans-serif; }
+  .om-box { background: var(--card, #fff); color: var(--ink, #111); border-radius: 14px; box-shadow: 0 12px 40px #0004; width: min(720px, calc(100vw - 24px)); max-height: calc(100vh - 40px); display: flex; flex-direction: column; padding: 16px 18px 12px; box-sizing: border-box; }
+  .om-box h2 { margin: 0 0 2px; font-size: 18px; }
+  .om-box p.om-sub { margin: 0 0 10px; color: var(--muted, #666); font-size: 13px; }
+  .om-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line, #ddd); margin-bottom: 10px; }
+  .om-tabs button { border: 0; background: none; padding: 7px 12px; font: inherit; cursor: pointer; border-bottom: 2px solid transparent; color: var(--muted, #666); }
+  .om-tabs button[aria-selected=true] { color: var(--ink, #111); border-bottom-color: var(--accent, #2a6df4); font-weight: 600; }
+  .om-pane { display: flex; flex-direction: column; gap: 8px; min-height: 0; flex: 1 1 auto; }
+  .om-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .om-row input[type=text], .om-row input[type=url] { flex: 1 1 220px; padding: 6px 8px; border: 1px solid var(--line, #ccc); border-radius: 8px; font: inherit; background: var(--bg, #fff); color: inherit; }
+  .om-row label { display: inline-flex; gap: 5px; align-items: center; font-size: 13px; }
+  .om-note { color: var(--muted, #666); font-size: 12px; margin: 0; }
+  .om-dlg [hidden] { display: none !important; }
+  .om-masked { -webkit-text-security: disc; }
+  .om-key-saved, .om-key-confirm { font-size: 13px; color: var(--muted, #666); gap: 6px 8px; }
+  .om-key-saved .om-key-state { margin-right: auto; }
+  .om-key-confirm > span { margin-right: auto; color: var(--ink, #111); }
+  .om-small { padding: 3px 10px; border-radius: 7px; border: 1px solid var(--line, #ccc); background: var(--card, #fff); color: inherit; font: inherit; font-size: 12.5px; cursor: pointer; }
+  .om-small.om-key-forget { border-color: #b3412f; color: #b3412f; }
+  .om-row select.om-sort { padding: 5px 6px; border: 1px solid var(--line, #ccc); border-radius: 8px; font: inherit; font-size: 13px; background: var(--card, #fff); color: inherit; }
+  .om-filters { gap: 4px 14px; }
+  .om-row.om-q-row { flex-wrap: nowrap; }
+  .om-row.om-q-row input[type=text] { flex: 1 1 0; min-width: 0; }
+  .om-row.om-q-row select { flex: none; }
+  .om-details { margin-top: 8px; font-size: 12.5px; color: var(--muted, #666); }
+  .om-details > summary { cursor: pointer; width: max-content; }
+  .om-details[open] > summary { margin-bottom: 6px; }
+  .om-details .om-details-body { display: flex; flex-direction: column; gap: 6px; max-height: 30vh; overflow: auto; }
+  .om-details p { margin: 0; }
+  .om-list { overflow: auto; border: 1px solid var(--line, #ddd); border-radius: 10px; min-height: 120px; max-height: 46vh; }
+  .om-item { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; padding: 7px 10px; border-bottom: 1px solid var(--line, #eee); cursor: pointer; }
+  .om-item:last-child { border-bottom: 0; }
+  .om-item.om-older { padding-left: 26px; background: color-mix(in srgb, var(--side, #f4f6f8) 55%, transparent); }
+  .om-more { display: block; width: 100%; text-align: left; border: 0; border-bottom: 1px solid var(--line, #eee); background: none; color: var(--muted, #666); font: inherit; font-size: 12px; padding: 3px 10px 3px 26px; cursor: pointer; }
+  .om-more:hover { color: inherit; }
+  .om-item:hover { background: var(--side, #f4f6f8); }
+  .om-item[aria-selected=true] { background: color-mix(in srgb, var(--accent, #2a6df4) 9%, transparent); }
+  .om-item b { font-weight: 600; }
+  .om-item .om-id { color: var(--muted, #666); font-size: 12px; font-family: ui-monospace, monospace; }
+  .om-item .om-facts { grid-column: 1 / -1; font-size: 12px; color: var(--muted, #666); display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  .om-badge { font-size: 11px; padding: 1px 6px; border-radius: 999px; border: 1px solid var(--line, #ccc); color: var(--ink, #333); white-space: nowrap; }
+  .om-badge.open { border-color: #3a9d5d; color: #23774a; }
+  .om-badge.perm { background: #e6f5ec; border-color: #3a9d5d; color: #23774a; }
+  .om-badge.lic { border-color: #b08a2a; color: #86661a; }
+  .om-badge.fits { background: #e6f5ec; border-color: #3a9d5d; color: #23774a; }
+  .om-badge.tight { background: #fff6e0; border-color: #c9a23a; color: #86661a; }
+  .om-badge.unlikely, .om-badge.no { background: #fdecec; border-color: #c55; color: #a33; }
+  .om-foot { display: flex; gap: 8px; justify-content: flex-end; align-items: center; margin-top: 10px; }
+  .om-foot .om-chosen { margin-right: auto; font-size: 13px; color: var(--muted, #666); }
+  .om-foot button { padding: 6px 14px; border-radius: 8px; border: 1px solid var(--line, #ccc); background: var(--card, #fff); color: inherit; font: inherit; cursor: pointer; }
+  .om-foot button.primary { background: var(--accent, #2a6df4); border-color: var(--accent, #2a6df4); color: #fff; }
+  .om-foot button:disabled { opacity: .5; cursor: default; }
+  .om-err { color: #a33; font-size: 13px; }
+  .om-keyinfo { color: var(--muted, #666); font-size: 12px; }
+  .om-train { grid-column: 1 / -1; margin-top: 6px; padding: 6px 6px 6px 10px; border-left: 3px solid #c9a23a; background: color-mix(in srgb, #c9a23a 9%, transparent); border-radius: 0 7px 7px 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; cursor: default; }
+  .om-train-text { flex: 1 1 180px; font-size: 12.5px; color: var(--ink, #333); }
+  .om-train-btns { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-left: auto; }
+  .om-train-btns button { white-space: nowrap; }
+  .om-train button { padding: 3px 10px; border-radius: 7px; border: 1px solid var(--line, #ccc); background: var(--card, #fff); color: inherit; font: inherit; font-size: 12.5px; cursor: pointer; }
+  .om-train button.primary { background: var(--accent, #2a6df4); color: #fff; border-color: var(--accent, #2a6df4); }
+  .om-train button.om-train-no { border: 0; background: none; padding: 2px 6px; font-size: 16px; line-height: 1; color: var(--muted, #666); }
+  .om-keyinfo.om-warn, .om-warn { color: #a3530f; }
+  .lp-opt.om-open-opt .lp-logo { color: inherit; display: inline-flex; align-items: center; justify-content: center; font-size: 26px; }
+  .lp-opt.om-open-opt .om-on-pi { font-size: 12px; color: var(--muted, #666); margin-top: 2px; }
+  ` }));
+}
+
+const usd = (x: number) => `$${x >= 100 ? x.toFixed(0) : x < 10 && x % 1 ? x.toFixed(2) : String(+x.toFixed(2))}`;
+const dayOf = (s: string) => { const d = new Date(s); return Number.isFinite(d.getTime()) ? d.toLocaleDateString("en-US", { month: "short", day: "numeric" }) : s; };
+
+// (licences, from each open model's Hugging Face card: kept in this browser a week)
+const LIC_KEY = "sb-open-model-licences";
+const lic: Record<string, { l: string | null; t: number }> = (() => { try { return JSON.parse(localStorage.getItem(LIC_KEY) ?? "{}"); } catch { return {}; } })();
+const hfBase = () => loopbackOverride("sb-open-model-hf") ?? "https://huggingface.co";
+async function licence(hf: string): Promise<string | null> {
+  const c = lic[hf];
+  if (c && Date.now() - c.t < 7 * 864e5) return c.l;
+  const l = await fetch(`${hfBase()}/api/models/${hf.split("/").map(encodeURIComponent).join("/")}`, { credentials: "omit", referrerPolicy: "no-referrer" })
+    .then((r) => (r.ok ? r.json() : null)).then((j) => (j ? String(j.cardData?.license ?? (j.tags ?? []).find((t: string) => t.startsWith("license:"))?.slice(8) ?? "") || null : null)).catch(() => null);
+  lic[hf] = { l, t: Date.now() };
+  try { localStorage.setItem(LIC_KEY, JSON.stringify(lic)); } catch {}
+  return l;
+}
+const known = (m: CatModel) => (m.hf && m.hf in lic ? lic[m.hf].l : undefined);
+
+let cat: CatModel[] | null = null, catFor = "";
+
+type Picked = OpenModel & { _key?: string; _allow?: "chat" | "model" };
+/** A free model (its providers, OpenRouter's free ones, may store or train on prompts): shown on request, chosen with
+ *  one inline yes (for this chat, or for this model always). */
+const zeroPriced = (m: { inPerM: number; outPerM: number }) => m.inPerM === 0 && m.outPerM === 0;
+const freeModel = (m: { id: string; inPerM?: number; outPerM?: number; name?: string }) => /:free$/.test(m.id) || (m.inPerM === 0 && m.outPerM === 0) || /\(free\)\s*$/i.test(m.name ?? "");
+/** The models this browser allows, always, to use providers that may store or train on its prompts. */
+const ALWAYS = "sb-open-model-allow-always";
+export const allowedAlways = (): string[] => { try { const v = JSON.parse(localStorage.getItem(ALWAYS) ?? "[]"); return Array.isArray(v) ? v.filter((x) => typeof x === "string") : []; } catch { return []; } };
+const allowAlways = (id: string) => { try { localStorage.setItem(ALWAYS, JSON.stringify([...new Set([...allowedAlways(), id])])); } catch {} };
+/** The one inline question, one short line (the row above already names the model; the advice in its tooltip): allow
+ *  for this chat (the primary), or always for this model; × (or another row) picks another. */
+function askTrain(at: HTMLElement, _name: string, done: (a: "chat" | "model" | null) => void) {
+  at.querySelector(".om-train")?.remove();
+  const b = (cls: string, t: string, a: "chat" | "model" | null, title = "") => { const x = el("button", { type: "button", className: cls, textContent: t, title }); x.onclick = (e) => { e.stopPropagation(); box.remove(); done(a); }; return x; };
+  const no = b("om-train-no", "×", null, "Not this one");
+  no.setAttribute("aria-label", "Not this one");
+  const box = el("div", { className: "om-train" },
+    el("span", { className: "om-train-text", textContent: "Its providers may train on your prompts.", title: "Fine for public data, such as big tables of mathematical data." }),
+    el("div", { className: "om-train-btns" }, b("om-train-chat primary", "Allow for this chat", "chat"), b("om-train-model", "Always allow this model", "model"), no));
+  box.onclick = (e) => e.stopPropagation();
+  at.append(box);
+}
+/** The picker: resolves with the model chosen (and its key kept as the person said), or null. `now`: the chat's model.
+ *  The models IN this browser: only while this tab is open; the key stays here. */
+export function pickOpenModel(now?: OpenModel | null): Promise<OpenModel | null> {
+  style();
+  return new Promise((done) => {
+    const dlg = el("div", { className: "om-dlg" });
+    dlg.setAttribute("role", "dialog"); dlg.setAttribute("aria-label", "Open model");
+    const close = (v: OpenModel | null) => { dlg.remove(); done(v); };
+    const box = el("div", { className: "om-box" });
+    const tabs: [Provider, string][] = [["openrouter", "OpenRouter"], ["endpoint", "Your endpoint"]];
+    let tab: Provider = now?.provider ?? ((() => { try { return localStorage.getItem(LAST) as Provider | null; } catch { return null; } })() ?? "openrouter");
+    if (!tabs.some(([k]) => k === tab)) tab = tabs[0][0];
+    const tabBar = el("div", { className: "om-tabs", role: "tablist" });
+    const pane = el("div", { className: "om-pane" });
+    // (every longer explanation, closed: what it is and does first, then the tab's own)
+    const detBody = el("div", { className: "om-details-body" });
+    const details = el("details", { className: "om-details" }, el("summary", { textContent: "Details" }), detBody);
+    const about = "It runs in this tab, and only while this tab is open: no sensors, nothing on its own. In this version it chats (with web search on OpenRouter); it can't read or change your files yet.";
+    const det: Det = (...n) => detBody.append(...n.map((x) => (typeof x === "string" ? para(x) : x)));
+    const chosenLine = el("span", { className: "om-chosen" });
+    const use = el("button", { type: "button", className: "primary om-use", textContent: "Use this model", disabled: true });
+    const cancel = el("button", { type: "button", textContent: "Cancel" });
+    cancel.onclick = () => close(null);
+    let pick: (() => Picked | null) | null = null;
+    const setPick = (f: (() => Picked | null) | null, words = "") => { pick = f; use.disabled = !f; chosenLine.textContent = words; };
+    use.onclick = () => { const m = pick?.(); if (m) close(m); };
+    const draw = () => {
+      try { localStorage.setItem(LAST, tab); } catch {}
+      tabBar.replaceChildren(...tabs.map(([k, label]) => { const b = el("button", { type: "button", textContent: label }); b.setAttribute("role", "tab"); b.setAttribute("aria-selected", String(k === tab)); b.dataset.tab = k; b.onclick = () => { tab = k; draw(); }; return b; }));
+      setPick(null);
+      detBody.replaceChildren(para(about, "om-about"));
+      if (tab === "openrouter") drawOpenRouter(pane, now, setPick, () => use.click(), det);
+      else drawEndpoint(pane, now, setPick, det);
+    };
+    box.append(el("h2", { textContent: "Open model in this browser" }),
+      el("p", { className: "om-sub", textContent: "Runs in this tab. Your key stays in this browser." }),
+      tabBar, pane, details, el("div", { className: "om-foot" }, chosenLine, cancel, use));
+    dlg.append(box);
+    dlg.onpointerdown = (e) => { if (e.target === dlg) close(null); };
+    dlg.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); close(null); } });
+    document.body.append(dlg);
+    draw();
+  });
+}
+
+/** The key row. With a key kept in this browser: ONE quiet line, "Key saved in this browser · $1.97 left of $2 · expires
+ *  Dec 20" (its warnings amber), with Replace (the field back, with Remember, focused) and Clear (a one-line "Forget
+ *  this key?", then gone); the key itself never put back in the page (William, Dec 20: "Once the key is entered ... the
+ *  input box for the key can go away"). Without one: a masked field (secretInput) and Remember. On a host's form: the
+ *  field alone (its key goes there). `note`: where the key goes, for Details. */
+function keyRow(slot: string, label: string, where: string, optional = false, toHost?: string, info = false) {
+  const stored = toHost ? "" : keyFor(slot);
+  const k = secretInput("om-key", optional ? "Key (optional)" : label);
+  k.setAttribute("aria-label", label);
+  const rem = el("input", { type: "checkbox", checked: keyRemembered(slot) || !stored });
+  const remL = el("label", { title: "Remember the key in this browser" }, rem, "Remember");
+  const inputRow = toHost ? el("div", { className: "om-row om-key-row" }, k) : el("div", { className: "om-row om-key-row" }, k, remL);
+  const state = el("span", { className: "om-key-state" });
+  const replace = el("button", { type: "button", className: "om-key-replace om-small", textContent: "Replace" });
+  const clear = el("button", { type: "button", className: "om-key-clear om-small", textContent: "Clear" });
+  const savedRow = el("div", { className: "om-row om-key-saved" }, state, replace, clear);
+  const block = el("div", { className: "om-key-block" }, savedRow, inputRow);
+  let saved = !!stored;
+  const listeners: (() => void)[] = [];
+  const show = () => { savedRow.hidden = !saved; inputRow.hidden = saved; for (const f of listeners) f(); };
+  // (the line: kept where, and (OpenRouter) its limit, what's left and its expiry, asked of OpenRouter; warnings amber)
+  const paint = (i: KeyInfo | null | undefined) => {
+    const head = keyRemembered(slot) ? "Key saved in this browser" : "Key kept until this tab closes";
+    const parts = [head];
+    if (i && i.limit !== null) parts.push(`${leftWords(i).replace(/ left$/, "")} left of ${usd(i.limit)}`);
+    if (i?.expires) parts.push(`expires ${dayOf(i.expires)}`);
+    const warns = i ? [...(i.limit === null ? ["no credit limit"] : []), ...lineWarnings({ keyInfo: i })] : [];
+    state.replaceChildren(parts.join(" · "), ...warns.map((w) => el("span", { className: "om-warn om-key-warn", textContent: ` · ${w}` })));
+  };
+  if (saved) { paint(undefined); if (info) void keyInfoCached(stored).then((i) => { if (saved) paint(i); }); }
+  replace.onclick = () => { saved = false; k.value = ""; show(); k.focus(); };
+  clear.onclick = () => {
+    const yes = el("button", { type: "button", className: "om-key-forget om-small", textContent: "Forget it" });
+    const no = el("button", { type: "button", className: "om-small", textContent: "Cancel" });
+    const ask = el("div", { className: "om-row om-key-confirm" }, el("span", { textContent: "Forget this key in this browser?" }), yes, no);
+    savedRow.hidden = true; block.prepend(ask);
+    no.onclick = () => { ask.remove(); show(); clear.focus(); };
+    yes.onclick = () => { ask.remove(); forgetKey(slot); saved = false; k.value = ""; rem.checked = true; show(); k.focus(); };
+    no.focus();
+  };
+  show();
+  const note = el("p", { className: "om-key-where", textContent: toHost ? `Your key goes to ${toHost} over this page's encrypted connection and is kept there (a file only ${toHost}'s user reads): never shown back, never in a chat, never given to the agent's tools. ${toHost} sends it only to ${where}.` : `Your key stays in this browser: it goes only to ${where}, never into a chat, never to your hosts.` });
+  return {
+    row: block, note, input: k,
+    /** the key a model chosen now uses: the one typed, else the one kept (only while it's shown as kept) */
+    value: () => k.value.trim() || (saved ? stored : ""),
+    /** kept as the person said: a key typed (or a field emptied, with none kept) replaces what was kept */
+    keep: (s = slot) => { if (toHost || saved) return; setKey(s, k.value, rem.checked); },
+    /** another slot (an endpoint's URL changed): its own field, the kept line no longer shown */
+    unsave: () => { if (saved) { saved = false; show(); } },
+    saved: () => saved,
+    onShow: (f: () => void) => listeners.push(f),
+  };
+}
+
+
+// (the sorts, in the Sort menu's order: "Cheapest" is an agent step's estimated cost, 10k tokens in and 1k out;
+//  "Newest", the catalogue's created; "Largest context"; ties by name. Another order (e.g. a ranking for agents) is one
+//  more entry here, put first: the menu and the list read only SORTS and sortBy.)
+const SORT = "sb-open-model-sort", DEFAULT_SORT = "best", STEP_IN = 10_000, STEP_OUT = 1_000;
+export const stepCost = (m: Pick<CatModel, "inPerM" | "outPerM">) => (STEP_IN * m.inPerM + STEP_OUT * m.outPerM) / 1e6;
+export const stepWords = (x: number) => (x <= 0 ? "free" : x < 0.00001 ? "<$0.00001" : `$${x >= 0.01 ? x.toFixed(3).replace(/0+$/, "").replace(/\.$/, "") : Number(x.toPrecision(2))}`);
+const byKey = (key: (m: CatModel) => number) => (ms: CatModel[]) => [...ms].sort((a, b) => key(a) - key(b) || a.name.localeCompare(b.name));
+/** "Best for agents" (model-rank.ts): each current line's newest version first, by agent quality for the price; its
+ *  older versions and variants (":tee", "~…-latest") in `more`, under it; what the order can't rank (no tool calling,
+ *  retired) after all of them, each with why. The models given are already filtered; `query` only orders them. */
+export type BestRow = { m: CatModel; why: string; more: { m: CatModel; why: string }[] };
+export function bestRows(ms: CatModel[], query = ""): BestRow[] {
+  const by = new Map(ms.map((m) => [m.id, m]));
+  const r = rankModels(ms.map((m) => m.raw ?? { id: m.id, name: m.name, context_length: m.context, pricing: { prompt: m.inPerM / 1e6, completion: m.outPerM / 1e6 }, supported_parameters: m.tools ? ["tools"] : [] }), query);
+  const why = (e: Ranked) => `${e.reason}${e.basis !== "rated" && !/estimat/i.test(e.reason) ? " (quality estimated from related versions)" : ""}`;
+  const seen = new Set<string>(), out: BestRow[] = [];
+  for (const e of r.entries) {
+    const m = by.get(e.id);
+    if (!m || seen.has(e.id)) continue;
+    seen.add(e.id);
+    const more: BestRow["more"] = [];
+    const variants = (r: Ranked, of: string) => { for (const v of r.variants) { const x = by.get(v.id); if (x && !seen.has(v.id)) { seen.add(v.id); more.push({ m: x, why: `${v.kind === "tee" ? "the same model on a provider with a trusted execution environment" : v.kind === "latest" ? "an alias for the newest version" : "the free variant"} (${of})` }); } } };
+    variants(e, shortName(m.name, m.id));
+    for (const o of e.older) {
+      const x = by.get(o.id);
+      if (x && !seen.has(o.id)) { seen.add(o.id); more.push({ m: x, why: `an older version of ${shortName(m.name, m.id)} · ${why(o)}` }); }
+      variants(o, x ? shortName(x.name, x.id) : o.id);
+    }
+    out.push({ m, why: why(e), more });
+  }
+  const dropped = new Map(r.dropped.map((d) => [d.id, d.why]));
+  for (const m of byKey(stepCost)(ms)) if (!seen.has(m.id)) out.push({ m, why: `not ranked for agents: ${dropped.get(m.id) ?? "no evidence"}`, more: [] });
+  return out;
+}
+export const SORTS: { v: string; label: string; order: (ms: CatModel[], query?: string) => CatModel[] }[] = [
+  { v: "best", label: "Best for agents", order: (ms, query) => bestRows(ms, query).flatMap((r) => [r.m, ...r.more.map((x) => x.m)]) },
+  { v: "cheap", label: "Cheapest", order: byKey(stepCost) },
+  { v: "new", label: "Newest", order: byKey((m) => -(m.created ?? 0)) },
+  { v: "ctx", label: "Largest context", order: byKey((m) => -m.context) },
+];
+/** The models in the order `by` (a SORTS entry's v; an unknown one: the default). */
+export function sortBy(ms: CatModel[], by: string, query = ""): CatModel[] {
+  return (SORTS.find((x) => x.v === by) ?? SORTS.find((x) => x.v === DEFAULT_SORT)!).order(ms, query);
+}
+(globalThis as any).__sbOmSort = { stepCost, stepWords, sortBy, bestRows };
+
+function drawOpenRouter(pane: HTMLElement, now: OpenModel | null | undefined, setPick: (f: (() => Picked | null) | null, w?: string) => void, go: () => void, det: Det, toHost?: string) {
+  const key = keyRow("openrouter", "Your OpenRouter key", "OpenRouter (openrouter.ai)", false, toHost, true);
+  // (a key just for this: OpenRouter's own limits (a credit limit, a reset, an expiry) are what it's worth)
+  const mk = el("p", { className: "om-key-advice" }, el("a", { href: "https://openrouter.ai/settings/keys", target: "_blank", rel: "noopener noreferrer", textContent: "Make a key" }), toHost ? ` just for ${toHost}, with a credit limit (e.g. $5) and an expiry. Any agent on ${toHost} can read it, so the limit is what it's worth.` : " just for this browser, with a credit limit (e.g. $5) and an expiry. Pages of this site in this browser could read it, so the limit is what it's worth.");
+  // (in this browser: its limit, asked of OpenRouter with it as it's typed; on a host, the host asks once it has it)
+  const kinfo = el("p", { className: "om-note om-keyinfo" });
+  // (no key yet: where to make one, in a few words (the advice in Details))
+  const noKey = () => { kinfo.classList.remove("om-warn"); kinfo.replaceChildren(...(toHost ? [] : ["No key yet: ", el("a", { href: "https://openrouter.ai/settings/keys", target: "_blank", rel: "noopener noreferrer", className: "om-make-key", textContent: "Make a key" }), " (with a credit limit)."])); };
+  let kt = 0;
+  const askInfo = () => { clearTimeout(kt); kinfo.hidden = key.saved(); if (toHost || key.saved()) return; kt = window.setTimeout(() => { const k = key.input.value.trim(); if (!k) { noKey(); return; } void keyInfoCached(k).then((i) => { if (key.input.value.trim() !== k) return; const w = keyInfoWords(i); kinfo.textContent = w.text; kinfo.classList.toggle("om-warn", w.warn); }); }, 400); };
+  key.input.addEventListener("input", askInfo); key.onShow(askInfo); askInfo();
+  const q = el("input", { type: "text", placeholder: "Filter: a name or id (qwen, llama, 3b…)", spellcheck: false });
+  q.setAttribute("aria-label", "Filter models");
+  const openOnly = el("input", { type: "checkbox", checked: true }), perm = el("input", { type: "checkbox" });
+  // (the three filters, each one narrowing the list (AND): open weights only, a permissive licence only, free only. Free
+  //  models (both prices 0: OpenRouter's ":free" variants and any zero-priced entry) are rate-limited and their
+  //  providers may train on the prompts: hidden unless "Free only" is ticked, which shows them alone, with that said)
+  const freeOnly = el("input", { type: "checkbox", className: "om-free-only", title: "Only free models: rate-limited, and their providers may train on your prompts" });
+  freeOnly.onchange = () => fill();
+  const freeNote = el("p", { className: "om-note om-warn om-free-note", textContent: "Free models are rate-limited, and their providers may train on your prompts.", hidden: true });
+  const count = el("p", { className: "om-note", textContent: "Loading OpenRouter's list…" });
+  const list = el("div", { className: "om-list", role: "listbox" });
+  list.setAttribute("aria-label", "OpenRouter's models");
+  let sel: CatModel | null = null;
+  const openGroups = new Set<string>();
+  const privNote = el("p", { className: "om-privacy-note", textContent: "Sagebrush asks OpenRouter for providers that don't store or train on your prompts (data_collection: deny); a model none of whose providers promise that says so in its chat. OpenRouter's catalogue doesn't list providers' data policies, so every model is listed." });
+  // (the order, said and chosen: cheapest per agent step (10k tokens in, 1k out), newest, or the largest context;
+  //  remembered in this browser)
+  const sort = el("select", { className: "om-sort" });
+  sort.setAttribute("aria-label", "Sort");
+  for (const x of SORTS) sort.append(new Option(x.label, x.v));
+  sort.value = (() => { try { const v = localStorage.getItem(SORT); return v && SORTS.some((x) => x.v === v) ? v : DEFAULT_SORT; } catch { return DEFAULT_SORT; } })();
+  sort.onchange = () => { try { localStorage.setItem(SORT, sort.value); } catch {} fill(); };
+  const catWords = el("p", { className: "om-cat-words" });
+  pane.replaceChildren(key.row, kinfo,
+    el("div", { className: "om-row om-q-row" }, q, sort),
+    el("div", { className: "om-row om-filters" }, el("label", {}, openOnly, "Open weights"), el("label", {}, perm, "Permissive licence"), el("label", { className: "om-free-only-row" }, freeOnly, "Free only")),
+    freeNote, count, list);
+  det(key.note, mk, privNote,
+    para("Free models (OpenRouter's free variants, both prices 0) are rate-limited, and their providers may store or train on your prompts: they're hidden unless you tick Free only, and choosing one asks you first. Fine for public data, such as big tables of mathematical data."),
+    para(`Cheapest sorts by an agent step's estimated cost: ${STEP_IN / 1000}k tokens in and ${STEP_OUT / 1000}k out, at the model's prices.`),
+    para(`Best for agents puts each model's newest version first, by how well it does as an agent (Agent Arena's votes on coding-agent sessions) for its cost per step; a model with no rating of its own is estimated from related versions, and its tooltip says so. Hover a model for why it's where it is. ${signalSources().lines.join(" ")}`),
+    catWords);
+  const choose = (m: CatModel) => {
+    sel = m;
+    for (const x of list.querySelectorAll<HTMLElement>(".om-item")) x.setAttribute("aria-selected", String(x.dataset.id === m.id));
+    const pickWith = (allow: "chat" | "model" | null) => setPick(() => {
+      if (!key.value()) { key.input.focus(); key.input.placeholder = "Enter your OpenRouter key first"; return null; }
+      key.keep();
+      if (allow === "model" && !toHost) allowAlways(m.id);
+      return { provider: "openrouter", model: m.id, name: shortName(m.name, m.id), caps: m.caps, tools: m.tools, open: m.open, ...(m.inPerM === 0 && m.outPerM === 0 ? { free: true } : {}), ...(m.hf ? { hf: m.hf, licence: known(m) ?? null } : {}), ...(toHost ? { _key: key.value() } : {}), ...(allow ? { allowCollection: true, _allow: allow } : {}) };
+    }, `${shortName(m.name, m.id)} on OpenRouter${allow ? ` · free · may train (allowed ${allow === "model" ? "for this model, always" : "for this chat"})` : ""}`);
+    // (a free model: once, inline, whether its providers may store or train on the prompts; never for one allowed always)
+    if (freeModel(m) && !(!toHost && allowedAlways().includes(m.id))) {
+      setPick(null);
+      const row = list.querySelector<HTMLElement>(`.om-item[data-id="${CSS.escape(m.id)}"]`) ?? list;
+      askTrain(row, shortName(m.name, m.id), (a) => { if (a) { pickWith(a); go(); } else { sel = null; for (const x of list.querySelectorAll<HTMLElement>(".om-item")) x.setAttribute("aria-selected", "false"); } });
+    } else pickWith(freeModel(m) ? "model" : null);
+    if (m.open && m.hf && !(m.hf in lic)) void licence(m.hf).then(() => fill());
+  };
+  const item = (m: CatModel, why?: string, older?: boolean) => {
+    const l = known(m);
+    const free = m.inPerM === 0 && m.outPerM === 0;
+    const cost = el("span", { className: "om-step", textContent: free ? "" : `≈${stepWords(stepCost(m))}/step`, title: `${per(m.inPerM)} in, ${per(m.outPerM)} out per million tokens; a step ≈ ${STEP_IN / 1000}k in + ${STEP_OUT / 1000}k out` });
+    const facts = el("div", { className: "om-facts" },
+      free ? el("span", { className: "om-badge", textContent: "free (rate-limited)", title: "Free on OpenRouter: rate-limited. Sagebrush asks for providers that don't store or train on your prompts; if none of this model's do, the chat says so." }) : null,
+      `${Math.round(m.context / 1000)}k context${free ? "" : " · "}`, free ? null : cost,
+      m.caps.json === "json_schema" ? el("span", { className: "om-badge", textContent: "schema", title: "Its turns are held to the step schema (structured outputs)" }) : null,
+      m.open ? el("span", { className: "om-badge open", textContent: "open weights", title: m.hf ? `Hugging Face: ${m.hf}` : "open weights" }) : null,
+      l ? el("span", { className: `om-badge ${PERMISSIVE.test(l) ? "perm" : "lic"}`, textContent: l, title: PERMISSIVE.test(l) ? "A permissive licence" : "Check its terms before training on its outputs" }) : null);
+    const d = el("div", { className: `om-item${older ? " om-older" : ""}`, role: "option" }, el("b", { textContent: shortName(m.name, m.id) }), el("span", { className: "om-id", textContent: m.id }), facts);
+    d.dataset.id = m.id;
+    if (why) d.title = why;
+    d.setAttribute("aria-selected", String(sel?.id === m.id));
+    d.onclick = () => choose(m);
+    d.ondblclick = () => { choose(m); go(); };
+    return d;
+  };
+  const fill = () => {
+    if (!cat) return;
+    const words = q.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const shown = cat.filter((m) => (freeOnly.checked ? zeroPriced(m) : !freeModel(m)) && (!openOnly.checked || m.open) && (!perm.checked || (m.open && PERMISSIVE.test(known(m) ?? ""))) && words.every((w) => `${m.id} ${m.name}`.toLowerCase().includes(w)));
+    const ms = sortBy(shown, sort.value, q.value.trim());
+    count.textContent = `${ms.length}${freeOnly.checked ? " free" : ""} model${ms.length === 1 ? "" : "s"}`;
+    freeNote.hidden = !freeOnly.checked;
+    catWords.textContent = `OpenRouter's list, now: ${cat.length} models, ${cat.filter((m) => m.open).length} with open weights, ${cat.filter((m) => zeroPriced(m)).length} free. Batch-API-only variants (":batch") aren't listed: they can't be used in a chat.`;
+    if (sort.value === "best") {
+      // (each line's newest version, its older versions and variants folded under it: "3 older versions", opened on a
+      //  click and kept open while the list is drawn again; the chat's own model's group opened)
+      const rows = bestRows(shown, q.value.trim()).slice(0, 300), nodes: HTMLElement[] = [];
+      for (const r of rows) {
+        nodes.push(item(r.m, r.why));
+        if (!r.more.length) continue;
+        const isOpen = openGroups.has(r.m.id) || r.more.some((x) => x.m.id === sel?.id);
+        const tog = el("button", { type: "button", className: "om-more", textContent: `${isOpen ? "▾" : "▸"} ${r.more.length} older version${r.more.length === 1 ? "" : "s"} and variants` });
+        tog.setAttribute("aria-expanded", String(isOpen));
+        tog.onclick = (e) => { e.stopPropagation(); if (openGroups.has(r.m.id)) openGroups.delete(r.m.id); else openGroups.add(r.m.id); fill(); };
+        nodes.push(tog);
+        if (isOpen) for (const x of r.more) nodes.push(item(x.m, x.why, true));
+      }
+      list.replaceChildren(...nodes);
+    } else list.replaceChildren(...ms.slice(0, 300).map((m) => item(m)));
+    if (ms.length > 300) list.append(el("p", { className: "om-note", textContent: `…and ${ms.length - 300} more: filter by name.` }));
+  };
+  q.oninput = fill; openOnly.onchange = fill;
+  // (permissive only: each open model's licence looked up, a few at a time, then the list filtered)
+  perm.onchange = async () => {
+    if (perm.checked && cat) {
+      const todo = cat.filter((m) => m.open && m.hf && !(m.hf in lic));
+      let i = 0;
+      count.textContent = `Looking up ${todo.length} licences on Hugging Face…`;
+      await Promise.all(Array.from({ length: 6 }, async () => { while (i < todo.length) await licence(todo[i++].hf!); }));
+    }
+    fill();
+  };
+  const base = openRouterBase();
+  (cat && catFor === base ? Promise.resolve(cat) : catalogue(base).then((c) => { cat = c; catFor = base; return cat; }))
+    .then(() => {
+      fill();
+      // (the chat's model; a saved ":batch" choice as its base model, if listed)
+      const was = now?.provider === "openrouter" ? cat!.find((m) => m.id === unbatch(now.model)) : undefined;
+      if (was) { if (!was.open) openOnly.checked = false; if (zeroPriced(was)) freeOnly.checked = true; fill(); choose(was); list.querySelector<HTMLElement>("[aria-selected=true]")?.scrollIntoView({ block: "nearest" }); }
+    }, (e) => { count.className = "om-err"; count.textContent = `OpenRouter's list didn't load (${String((e as Error)?.message ?? e).slice(0, 200)}). Type a model id in the filter and press Enter to use it as typed.`; });
+  q.onkeydown = (e) => {
+    if (e.key !== "Enter") return;
+    const id = unbatch(q.value.trim());
+    if (!/^[\w.-]+\/[\w.:-]+$/.test(id)) return;
+    const m = cat?.find((x) => x.id === id) ?? { id, name: id, context: 0, inPerM: 0, outPerM: 0, caps: { json: "json_schema", stop: true }, tools: false, open: false } as CatModel;
+    choose(m);
+  };
+  if (!key.value() && !toHost) noKey();
+  setTimeout(() => (key.value() ? q : key.input).focus(), 0);
+}
+
+
+function drawEndpoint(pane: HTMLElement, now: OpenModel | null | undefined, setPick: (f: (() => Picked | null) | null, w?: string) => void, det: Det, toHost?: string) {
+  const was = now?.provider === "endpoint" ? now : null;
+  const url = el("input", { type: "url", placeholder: "http://localhost:11434/v1", value: was?.base ?? "", spellcheck: false });
+  url.setAttribute("aria-label", "Endpoint URL");
+  url.className = "om-url";
+  const model = el("input", { type: "text", placeholder: "Model id (qwen3:8b)", value: was?.model ?? "", spellcheck: false });
+  model.setAttribute("aria-label", "Model id");
+  model.className = "om-model";
+  const err = el("p", { className: "om-err" });
+  const key = keyRow(was ? keySlot(was) : "", "Key (optional)", "that endpoint", true, toHost);
+  const refresh = () => {
+    let ok = false;
+    try { ok = /^https?:$/.test(new URL(url.value.trim()).protocol); } catch {}
+    err.textContent = url.value.trim() && !ok ? "The URL is the endpoint's base, http:// or https://, ending in /v1 as a rule." : "";
+    if (!ok || !model.value.trim()) return setPick(null);
+    const base = url.value.trim().replace(/\/+$/, ""), id = model.value.trim().slice(0, 128);
+    setPick(() => { const m: Picked = { provider: "endpoint", base, model: id, name: id.split("/").pop()!.slice(0, 60), ...(toHost && key.value() ? { _key: key.value() } : {}) }; key.keep(keySlot(m)); return m; }, `${id} at ${new URL(base).host}`);
+  };
+  // (its key's field shows the key kept for the URL typed)
+  const slot0 = was ? keySlot(was) : "";
+  url.oninput = () => { refresh(); if (toHost) return; try { const s = keySlot({ provider: "endpoint", base: url.value.trim() }); if (s !== slot0) key.unsave(); const k = keyFor(s); if (k && !key.input.value && s !== slot0) key.input.value = k; } catch {} };
+  model.oninput = refresh; key.input.oninput = refresh;
+  pane.replaceChildren(el("p", { className: "om-note", textContent: "Any OpenAI-compatible server (Ollama, LM Studio, vLLM, llama.cpp)." }), el("div", { className: "om-row" }, url), el("div", { className: "om-row" }, model), key.row, err);
+  det(toHost ? `${toHost} calls it, so ${toHost} must reach it.` : "It's called from this tab, so it must allow this page's origin (CORS).", key.note);
+  refresh();
+  setTimeout(() => url.focus(), 0);
+}

@@ -1,0 +1,401 @@
+// Open models as a chat's agent in the Agents page (the next UI, ?ui=next): a chat in this browser may be answered by
+// any model on OpenRouter, or by any OpenAI-compatible endpoint of the person's own (its URL, a model id, an optional
+// key). The chat then runs Pi's agent loop (pi-harness.ts, @earendil-works/pi-agent-core: native tool calls,
+// streamed) in this tab. Its turns are the chat's turns: the answer streamed, its tokens and cost, OpenRouter's web
+// searches as rows with their pages. This slice gives the model no file tools yet (the next one does: the agent's
+// tools on this browser's files); the system prompt says so, so it never claims a file it can't touch.
+//
+// What is kept where:
+//   - the chat's choice (provider, model id, endpoint URL, label, settings): on the chat (its record in this browser),
+//     as `openModel`; never a key;
+//   - keys: the PERSON's, entered in the page, kept only in this browser (localStorage, OM_KEYS, or this tab's memory
+//     if they say not to remember it), sent only to the endpoint they're for, in its Authorization header; never in a
+//     chat, never logged, never to a host.
+import type { RawModel } from "./model-rank";
+import { capsOf, CREDIT_LIMIT, DEFAULT_CAPS, FREE_LIMITED, keyInfoOf, NO_CREDITS, NO_PROVIDER, OPENROUTER, type Caps, type KeyInfo } from "./core-backends";
+import { errText, type Msg, type Step } from "./harness";
+import { piOpenAI, runAgentPi, trimSession, WEB_TURN_MAX, type PiSpec, type WebUse } from "./pi-harness";
+import type { AgentMessage } from "@earendil-works/pi-agent-core";
+import { isBatch, isFree, labelOf, normalizeSaved, unbatch, whereOf, type OMThread, type OpenModel, type Provider } from "./label";
+export { isBatch, isFree, labelOf, normalizeSaved, unbatch, whereOf, type OMThread, type OpenModel, type OMSession, type Provider } from "./label";
+import type { Draft, Thread, Turn, UserEntry } from "../../workspace/agent-chat/events";
+import type { LocalTurn } from "../../workspace/agent-chat/session";
+import { drawLine, leftWords, lineOf, lineWarnings, note, row, settingsDialog, tick, type Section } from "./settings";
+
+/** The step cap: a chat that never chose one gets DEFAULT_STEPS (50 since Dec 20; was 12: a chat that chose 12 or 40
+ *  keeps it); 0 is unlimited (William, Dec 20: "it's my money, and i'm running this in my browser watching it"): until
+ *  the model answers, the person presses Stop, or the key's limit is reached; never the default. */
+export const DEFAULT_STEPS = 50, UNLIMITED = 0;
+export const stepCap = (m: Pick<OpenModel, "maxSteps">) => (m.maxSteps === UNLIMITED ? Infinity : m.maxSteps ?? DEFAULT_STEPS);
+/** Web search for new chats: on unless the person last turned it off (William, Dec 20: "YES" on by default, "a
+ *  checkbox so the user can turn it off, either to save money or for privacy or benchmarking"). */
+const WEB_PREF = "sb-open-model-web";
+export const webDefault = () => { try { return localStorage.getItem(WEB_PREF) !== "off"; } catch { return true; } };
+export const webOn = (m: Pick<OpenModel, "provider" | "web" | "tools">) => m.provider === "openrouter" && m.tools !== false && (m.web ?? webDefault());
+export const setWebPref = (on: boolean) => { try { localStorage.setItem(WEB_PREF, on ? "on" : "off"); } catch {} };
+/** A search row's words: how many searches, its pages, and what the request cost. */
+export function webRow(w: WebUse): { summary: string; body: string } {
+  const n = w.searches, pages = w.sources.length;
+  const host = (u: string) => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return u.slice(0, 60); } };
+  const summary = `${n} search${n === 1 ? "" : "es"}${pages ? ` · ${pages} page${pages === 1 ? "" : "s"}${pages ? `: ${[...new Set(w.sources.map((x) => host(x.url)))].slice(0, 3).join(", ")}` : ""}` : ""}`;
+  const body = [...w.sources.map((x) => `${x.title ? `${x.title} — ` : ""}${x.url}`), ...(w.cost !== null ? [`(this request: $${w.cost.toFixed(4)}, searches and tokens; about $0.007 a search)`] : [])].join("\n");
+  return { summary, body: body || "(no pages listed)" };
+}
+export const stepsWords = (m: Pick<OpenModel, "maxSteps">) => (m.maxSteps === UNLIMITED ? "∞ steps" : `${stepCap(m)} steps`);
+/** A catalogue name without its maker ("Qwen: Qwen3.5-9B" is "Qwen3.5-9B") and without "(free)" (the label says it). */
+export const shortName = (name: string, id: string) => (name.replace(/^[^:]{1,40}:\s*/, "").replace(/\s*\(free\)\s*$/i, "").trim() || id.split("/").pop() || id).slice(0, 60);
+/** Who the model is, in one line, before its system prompt. */
+export const identityOf = (m: OpenModel) => `You are ${m.name.replace(/\s*\(free\)\s*$/i, "")} (${m.model}), served by ${m.provider === "openrouter" ? "OpenRouter" : `your endpoint ${whereOf(m)}`}, working as a Sagebrush agent in the person's browser.`;
+
+// ---- keys: the person's, in this browser only
+const OM_KEYS = "sb-open-model-keys-v1";
+const memKeys = new Map<string, string>();
+/** A key's slot: "openrouter", or an endpoint's base URL (its origin and path, no query). */
+export const keySlot = (m: Pick<OpenModel, "provider" | "base">) => (m.provider === "openrouter" ? "openrouter" : (() => { try { const u = new URL(m.base ?? ""); return u.origin + u.pathname.replace(/\/+$/, ""); } catch { return String(m.base ?? ""); } })());
+function storedKeys(): Record<string, string> { try { const v = JSON.parse(localStorage.getItem(OM_KEYS) ?? "{}"); return v && typeof v === "object" && !Array.isArray(v) ? v : {}; } catch { return {}; } }
+export function keyFor(slot: string): string {
+  const k = memKeys.get(slot) ?? storedKeys()[slot];
+  return typeof k === "string" ? k : "";
+}
+/** Keep a key: in this browser's storage (`remember`), else in this tab's memory only. An empty key forgets it. */
+export function setKey(slot: string, key: string, remember: boolean) {
+  key = key.trim();
+  const all = storedKeys();
+  memKeys.delete(slot); delete all[slot];
+  if (key && remember) all[slot] = key;
+  else if (key) memKeys.set(slot, key);
+  try { if (Object.keys(all).length) localStorage.setItem(OM_KEYS, JSON.stringify(all)); else localStorage.removeItem(OM_KEYS); } catch { if (key) memKeys.set(slot, key); }
+}
+export const keyRemembered = (slot: string) => !!storedKeys()[slot];
+/** A key forgotten in this browser (kept or for this tab). */
+export function forgetKey(slot: string) { setKey(slot, "", false); }
+
+/** A stand-in's base URL for tests, from this browser's storage: only one on this computer (http://localhost or
+ *  127.0.0.1), so a value planted in storage can never send the person's key to another site. */
+export function loopbackOverride(item: string): string | null {
+  try {
+    const b = localStorage.getItem(item);
+    if (!b) return null;
+    const u = new URL(b);
+    return (u.protocol === "http:" || u.protocol === "https:") && (u.hostname === "localhost" || u.hostname === "127.0.0.1") ? b.replace(/\/+$/, "") : null;
+  } catch { return null; }
+}
+/** OpenRouter's API base: its own, or a local stand-in (tests). */
+export const openRouterBase = (): string => loopbackOverride("sb-open-model-openrouter") ?? OPENROUTER;
+
+// ---- what the model is told: in this slice it has no file tools
+export const OM_SYSTEM_CHAT = `You are an assistant in Sagebrush, inside the person's web browser. In this version you have no tools for their files or for running code: you can't read, write or run anything, so never say you did, and never claim a file exists. If the person asks for that, say plainly that this chat's model can't reach their files yet, and help with what you can (explain, write code for them to run, answer from what they pasted).
+
+Rules:
+- Answer the message directly; quote numbers and facts only when you are sure of them, and say when you aren't.
+- If a web search is available to you, use it for current facts, and say where they came from.
+- Math in replies is KaTeX ($…$, $$…$$). Built-in shorthands: \\QQ \\ZZ \\RR \\CC \\FF. To use any other macro, define it first in your reply, e.g. $\\newcommand{\\LL}{\\mathcal{L}}$. Never use an undefined macro.`;
+
+/** What the page gives the open models. */
+export type OMDeps = {
+  thread(id: string): OMThread | undefined;
+  save(): void;
+};
+
+/** A chat's model as the loop drives it: OpenRouter's or an endpoint's, through pi-ai's OpenAI-compatible API (its
+ *  OpenAI SDK; our error words and retries; OpenRouter's privacy routing and web search). */
+export function piSpecOf(m: OpenModel): PiSpec {
+  const base = m.provider === "openrouter" ? openRouterBase() : String(m.base ?? "");
+  if (!/^https?:\/\//.test(base)) throw new Error("This chat's endpoint has no URL: choose its model again.");
+  const slot = keySlot(m);
+  return piOpenAI({ base, key: () => keyFor(slot), model: m.model, caps: m.caps ?? DEFAULT_CAPS, name: m.name, label: labelOf(m), context: m.context, openrouter: m.provider === "openrouter", ...(m.provider === "openrouter" ? { privacy: () => ({ allowCollection: m.allowCollection, zdr: m.zdr }), web: () => webOn(m) } : {}) });
+}
+/** Which model a transcript is of. */
+export const modelKey = (m: OpenModel) => `${m.provider}|${m.base ?? ""}|${m.model}`;
+const clearsOf = (t: Thread) => t.entries.filter((e) => e.kind === "user" && e.marker === "context-cleared").length;
+
+// ---- a chat's conversation so far, as the model's own turns (its answers as the final calls it made)
+const MAX_HISTORY = 10, HISTORY_CHARS = 16_000;
+const textOf = (t: Turn) => t.parts.filter((p): p is Extract<typeof p, { kind: "message" }> => p.kind === "message").map((p) => p.text).join("\n\n").trim();
+/** The conversation before the message being answered, as one marked block of plain text (the person's messages and
+ *  the agent's FINAL answers of completed turns only: no failed tool chatter, no "I stopped" notes), capped; never as
+ *  the model's own replies, which a small model copies. "" when there's none. */
+export function earlierOf(t: Thread): string {
+  const h = historyOf(t);
+  if (!h.length) return "";
+  const lines = h.map((m) => m.role === "user" ? `Person: ${m.content}` : `Agent: ${(() => { try { return String(JSON.parse(m.content).args.answer); } catch { return m.content; } })()}`);
+  let text = lines.join("\n\n");
+  if (text.length > HISTORY_CHARS) text = "(earlier parts left out)\n" + text.slice(-HISTORY_CHARS);
+  return `[Earlier in this conversation, for context only (answer only the new message below):\n${text}]`;
+}
+/** The exchanges before the message being answered (after a "Context cleared" line, none from before it). */
+export function historyOf(t: Thread): Msg[] {
+  let es = t.entries;
+  const cut = es.map((e) => e.kind === "user" && e.marker === "context-cleared").lastIndexOf(true);
+  if (cut >= 0) es = es.slice(cut + 1);
+  // (the message now being answered, and any after it, aren't history: everything up to the last finished turn is)
+  const lastTurn = es.map((e) => e.kind === "turn" && !!e.outcome).lastIndexOf(true);
+  const out: Msg[] = [];
+  for (const e of es.slice(0, lastTurn + 1)) {
+    if (e.kind === "user") { if (e.mode !== "note" && !e.marker && e.text.trim()) out.push({ role: "user", content: e.text }); continue; }
+    // (a completed turn's answer only: a failed or interrupted one, and our own "_I stopped …_" notes, aren't history)
+    if (e.outcome !== "completed") continue;
+    const text = textOf(e).split("\n\n").filter((x) => !/^_.*_$/s.test(x.trim())).join("\n\n").trim();
+    if (text) out.push({ role: "assistant", content: JSON.stringify({ thought: "", tool: "final", args: { answer: text } }) });
+  }
+  // (two user messages in a row (one whose turn failed): kept, the model sees both; at most the last exchanges, capped)
+  let msgs = out.slice(-MAX_HISTORY * 2);
+  while (msgs.length > 1 && msgs.reduce((a, m) => a + m.content.length, 0) > HISTORY_CHARS) msgs = msgs.slice(1);
+  if (msgs[0]?.role === "assistant") msgs = msgs.slice(1);
+  return msgs;
+}
+
+/** The words a person reads for a request's web searches: a "Searched the web" row, its pages and cost. */
+const webRowId = () => `w${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+
+export const OM_ACTOR = "Open model";
+/** Open models' chats in this page: their agents, turns and settings. */
+export function openModels(d: OMDeps) {
+  const of = (chat: string): OpenModel | null => { const m = d.thread(chat)?.openModel ?? null; if (m && normalizeSaved(m)) d.save(); return m; };
+
+  function turn(prompt: string, emit: (d: Draft) => void, chat: string): LocalTurn {
+    const ac = new AbortController();
+    const steers: string[] = [];
+    // (the turn's open questions (the repeat pause's, the paid version's), answered by the card's buttons)
+    const pending = new Map<string, (go: boolean) => void>();
+    let asks = 0, repeatStop = "";
+    let ended = false, doneR!: () => void;
+    const done = new Promise<void>((r) => (doneR = r));
+    const finish = (outcome: "completed" | "interrupted" | "error", err?: { code: string; message: string }) => {
+      if (ended) return; ended = true;
+      if (err) emit({ type: "turn_error", ...err });
+      emit({ type: "turn_finished", outcome });
+      doneR();
+    };
+    emit({ type: "turn_started" });
+    const m = of(chat), t = d.thread(chat);
+    void (async () => {
+      if (!m || !t) return finish("error", { code: "no_agent", message: "This chat has no open model: choose one (the agent's name in the header)." });
+      emit({ type: "turn_info", model: m.model.replace(/[^A-Za-z0-9._:\/@-]/g, "-").slice(0, 128) });
+      if (m.provider === "openrouter" && !keyFor(keySlot(m))) return finish("error", { code: "no_key", message: "OpenRouter needs your key: choose the model again (its name in the header) and enter it. It stays in this browser." });
+      let mid = 0;
+      const say = (text: string) => { const id = `m${++mid}`; emit({ type: "message_revised", message: id, revision: 1 }); emit({ type: "text_delta", message: id, revision: 1, text }); };
+      // (the chat's own model's transcript (Pi's), while it's the same model and no "Context cleared" came since; else
+      //  what the chat said so far, one marked block before the message)
+      const key = modelKey(m), clears = clearsOf(t);
+      const own = t.omSession && t.omSession.model === key && t.omSession.clears === clears ? t.omSession.messages : undefined;
+      let text = prompt;
+      if (!own) {
+        const earlier = earlierOf(t);
+        if (earlier) text = `${earlier}\n\nThe person's new message:\n${prompt}`;
+      }
+      let spec: PiSpec;
+      try { spec = piSpecOf(m); } catch (e) { return finish("error", { code: "no_model", message: errText(e) }); }
+      // (each request's web searches: a "Searched the web" row in the turn, its pages and cost; counted afresh a turn)
+      spec.webTurn?.();
+      const onWeb = (w: WebUse) => {
+        const id = webRowId(), r = webRow(w);
+        emit({ type: "tool_call_started", call: id, tool: "web_search", name: "Searched the web", summary: r.summary });
+        emit({ type: "tool_call_finished", call: id, status: "ok", duration_ms: 0, body: r.body.slice(0, 8000) });
+      };
+      spec.onWeb = onWeb;
+      let tin = 0, tout = 0, cost = 0, answered = false, runs = 0;
+      // (the model's text, streamed as it comes: a message per model turn)
+      const streamed = new Set<string>();
+      const stream = (turn: number, delta: string) => { const id = `p${runs}-${turn}`; if (!streamed.has(id)) { streamed.add(id); emit({ type: "message_revised", message: id, revision: 1 }); } emit({ type: "text_delta", message: id, revision: 1, text: delta }); };
+      // (a question in the turn, Continue or Stop: an attention card the person answers; Stop (or the Stop button) ends it)
+      const ask = (id: string, title: string, summary: string) => new Promise<boolean>((resolve) => {
+        if (ac.signal.aborted) return resolve(false);
+        emit({ type: "attention", id, kind: "question", state: "open", title, summary });
+        const onAbort = () => answerIt(false);
+        const answerIt = (go: boolean) => { if (!pending.has(id)) return; pending.delete(id); ac.signal.removeEventListener("abort", onAbort); emit({ type: "attention", id, kind: "question", state: go ? "approved" : "denied", title, summary }); resolve(go); };
+        pending.set(id, answerIt);
+        ac.signal.addEventListener("abort", onAbort);
+      });
+      // (no step cap: the same call REPEAT_PAUSE times in a row pauses the turn (William, Dec 20): Continue or Stop)
+      const askRepeat = async (tool: string, times: number) => {
+        const go = await ask(`repeat-${++asks}`, `The agent seems stuck repeating ${tool}`, `It made the same ${tool} call, with the same arguments, ${times} times in a row. Allow: continue. Deny: stop.`);
+        if (!go) { repeatStop = tool; ac.abort(); }
+        return go;
+      };
+      const identity = identityOf(m);
+      const run = async (msg: string, session: AgentMessage[] | undefined) => {
+        runs++;
+        const r = await runAgentPi(spec, { async call(name) { return { text: `no tool ${name}`, isError: true }; } }, msg, {
+          maxSteps: stepCap(m), maxTokens: m.maxTokens ?? 1024, temperature: m.temperature ?? 0, signal: ac.signal,
+          specs: [], system: OM_SYSTEM_CHAT, identity, chat: true, ...(session ? { session } : {}),
+          steer: () => steers.splice(0), onText: stream,
+          ...(stepCap(m) === Infinity ? { onRepeat: askRepeat } : {}),
+          onRetract: (turn: number) => { const id = `p${runs}-${turn}`; if (streamed.has(id)) emit({ type: "message_revised", message: id, revision: 2 }); },
+          onStep: (s: Step) => {
+            if (s.tool !== "final") return;
+            const a = String(s.args?.answer ?? "");
+            if (a) { answered = true; if (!streamed.has(`p${runs}-${s.turn}`)) say(a); }
+          },
+        });
+        tin += r.tokensIn; tout += r.tokensOut; cost += r.cost;
+        return r;
+      };
+      const keep = (r: { stop: string; session: AgentMessage[] }) => {
+        // (the transcript kept with the chat for its next turn, after a turn that ran (not a failed or stopped one))
+        if (r.stop !== "error" && r.stop !== "aborted" && !ac.signal.aborted) { t.omSession = { model: modelKey(m), clears, messages: trimSession(r.session) }; d.save(); }
+      };
+      const usage = () => emit({ type: "turn_usage", usage: { input_tokens: tin, output_tokens: tout } });
+      try {
+        let r = await run(text, own);
+        // (the person's words that came after the model's last step: answered too, in this turn)
+        while (r.stop === "final" && steers.length && !ac.signal.aborted) r = await run(steers.splice(0).join("\n\n"), r.session);
+        usage(); keep(r);
+        if (r.stop === "aborted" || ac.signal.aborted) { if (repeatStop) say(`_Stopped: the agent kept repeating ${repeatStop}._`); return finish("interrupted"); }
+        // (a ":free" model rate-limited past a short wait: its paid version offered (William, Dec 20), one click: the chat
+        //  switched to it and the turn taken up again where it stopped)
+        if (r.stop === "error" && /:free$/.test(m.model) && /^(turn \d+: )?The free version of .+ is rate-limited right now\./.test(r.errors.at(-1) ?? "")) {
+          const base = m.model.replace(/:free$/, "");
+          const paid = await catalogue(openRouterBase()).then((c) => c.find((x) => x.id === base) ?? null, () => null);
+          if (paid) {
+            const step = (10_000 * paid.inPerM + 1_000 * paid.outPerM) / 1e6;
+            const words = step < 0.00001 ? "<$0.00001" : `$${step >= 0.01 ? step.toFixed(3) : Number(step.toPrecision(2))}`;
+            const go = await ask(`paid-${++asks}`, FREE_LIMITED(labelOf(m).split(" · ")[0]), `Its paid version, ${base}, isn't rate-limited this way: about ${words} a step, from your key. Allow: use it for this chat.`);
+            if (go && !ac.signal.aborted) {
+              m.model = base; m.name = paid.name ? shortName(paid.name, base) : base; delete m.free; m.allowCollection = false; m.caps = paid.caps; m.tools = paid.tools;
+              d.save();
+              try { spec = piSpecOf(m); } catch (e) { return finish("error", { code: "no_model", message: errText(e) }); }
+              spec.webTurn?.(); spec.onWeb = onWeb;
+              const grown = r.session.length > (own?.length ?? 0);
+              r = await run(grown ? "Go on where you stopped: the model was switched to its paid version." : text, grown ? r.session : own);
+              while (r.stop === "final" && steers.length && !ac.signal.aborted) r = await run(steers.splice(0).join("\n\n"), r.session);
+              usage(); keep(r);
+              if (r.stop === "aborted" || ac.signal.aborted) return finish("interrupted");
+            }
+          }
+        }
+        if (r.stop === "error") {
+          const m0 = r.errors.at(-1)?.replace(/^turn \d+: /, "") ?? "the model didn't answer", credit = [CREDIT_LIMIT, NO_CREDITS].find((w) => m0.includes(w));
+          // (a key whose credits are used up, no provider under the privacy asked: said plainly, never the raw error)
+          return finish("error", credit ? { code: "credit_limit", message: credit } : m0.includes(NO_PROVIDER) ? { code: "no_provider", message: NO_PROVIDER } : { code: "model", message: m0 });
+        }
+        if (!answered) say(r.stop === "cap" && r.turns >= stepCap(m) ? `_I stopped after ${stepCap(m)} steps without an answer. Ask again, or raise Max steps in the model's settings (the line under the composer)._` : "_The model ended its turn without an answer (an empty reply). Ask again, or try another model._");
+        finish("completed");
+      } catch (e) {
+        finish(ac.signal.aborted ? "interrupted" : "error", ac.signal.aborted ? undefined : { code: "harness", message: errText(e) });
+      }
+    })();
+    return {
+      interrupt() { ac.abort(); },
+      answer(id: string, approve: boolean) { pending.get(id)?.(approve); },
+      done,
+      steer(text: string) { if (ended) return false; steers.push(text); return true; },
+    };
+  }
+
+  /** Under the composer: one quiet line (the model, its temperature and steps, what's left of its key, a warning only
+   *  when it matters) that opens the "Model settings" dialog (settings.ts). */
+  function drawOptions(box: HTMLElement, chat: string, change: () => void) {
+    const m = of(chat);
+    if (!m) { box.replaceChildren(); box.hidden = true; return; }
+    const or = m.provider === "openrouter";
+    const paint = (i: KeyInfo | null) => drawLine(box, { chat, label: labelOf(m), bits: [`temp ${m.temperature ?? 0}`, stepsWords(m), ...(webOn(m) ? ["web"] : []), leftWords(i)], warns: lineWarnings({ keyInfo: i, allowCollection: or && !!m.allowCollection }) }, () => openSettings(box, chat, change, i));
+    paint(null);
+    // (an OpenRouter key's limit: asked of OpenRouter with the key, which stays in this browser; the line repainted if
+    //  it's still this chat's)
+    if (or) void keyInfoCached(keyFor("openrouter")).then((i) => { if (lineOf(box, chat) && of(chat) === m) paint(i); });
+  }
+  /** The dialog: the model (Change…), its temperature, its step cap, web search, its key's limit and OpenRouter's
+   *  privacy routing (per chat's model, off by default each); every change kept at once and the line redrawn. */
+  function openSettings(box: HTMLElement, chat: string, change: () => void, info: KeyInfo | null) {
+    const m = of(chat);
+    if (!m) return;
+    const or = m.provider === "openrouter";
+    const kept = () => { d.save(); drawOptions(box, chat, change); };
+    const sel = (cls: string, label: string, opts: [string, string][], value: string, set: (v: string) => void) => { const s = document.createElement("select"); s.className = cls; s.setAttribute("aria-label", label); for (const [v, l] of opts) s.append(new Option(l, v, false, v === value)); s.onchange = () => { set(s.value); kept(); }; return s; };
+    const temp = sel("om-temp", "Temperature", [["0", "0"], ["0.3", "0.3"], ["0.7", "0.7"], ["1", "1"]], String(m.temperature ?? 0), (v) => (m.temperature = Number(v)));
+    const stepOpts: [string, string][] = [["6", "6"], ["12", "12"], ["24", "24"], ["40", "40"], ["50", "50"], ["100", "100"], [String(UNLIMITED), "Unlimited"]];
+    const cur = String(m.maxSteps === UNLIMITED ? UNLIMITED : stepCap(m));
+    if (!stepOpts.some(([v]) => v === cur)) stepOpts.splice(-1, 0, [cur, cur]);
+    const steps = sel("om-steps", "Steps", stepOpts, cur, (v) => (m.maxSteps = Number(v)));
+    const chg = Object.assign(document.createElement("button"), { type: "button", className: "om-change", textContent: "Change…", title: "Choose another open model for this chat" });
+    const sections: Section[] = [
+      { title: "Model", cls: "om-set-model", body: [row(Object.assign(document.createElement("span"), { className: "om-set-val", textContent: labelOf(m) }), chg)] },
+      { title: "Temperature", body: [row(temp), note("0 gives the steadiest answers; higher ones vary more.")] },
+      { title: "Max steps", body: [row(steps), note("The most model steps in one turn before it must answer. Unlimited: until it answers, you press Stop, or your key's limit is reached.")] },
+      { title: "Web search", cls: "om-set-web", body: or && m.tools !== false
+        ? [tick("om-web", "Let the model search the web", webOn(m), (v) => { m.web = v; setWebPref(v); kept(); }),
+          note(`OpenRouter's search (about $0.007 a search, from your key), at most ${WEB_TURN_MAX} a turn; each shown in the chat with its pages. Off: to save money, for privacy, or to benchmark the model alone.`)]
+        : [(() => { const l = tick("om-web", "Let the model search the web", false, () => {}); l.querySelector("input")!.disabled = true; return l; })(), note("Needs an OpenRouter model with tool calling.")] },
+    ];
+    if (or) {
+      const kw = Object.assign(document.createElement("p"), { className: "om-set-val om-keyinfo", textContent: "Asking OpenRouter…" });
+      const paintKey = (i: KeyInfo | null) => { const w = keyInfoWords(i); const lw = lineWarnings({ keyInfo: i }); kw.textContent = `${w.text || "OpenRouter didn't say."}${lw.length ? ` · ${lw.map((x) => x.replace(/^key /, "")).join(", ")}` : ""}`; kw.classList.toggle("om-warn", w.warn || lw.length > 0); };
+      if (info) paintKey(info); else void keyInfoCached(keyFor("openrouter")).then(paintKey);
+      sections.push({ title: "Key", cls: "om-set-key", body: [kw, note("Your OpenRouter key is kept in this browser only. To use another, choose Change… above.")] });
+      // (whether its providers may store or train on the prompts, for this chat; zero data retention, for this chat)
+      sections.push({ title: "Privacy", cls: "om-set-priv", body: [
+        tick("om-train-toggle", "Allow providers that may store or train on my prompts", !!m.allowCollection, (v) => { m.allowCollection = v; kept(); }),
+        note("Off: only providers that promise not to store or train on your prompts (this chat)."),
+        tick("om-zdr", "Zero data retention only", !!m.zdr, (v) => { m.zdr = v; kept(); }),
+        note("Only providers that keep nothing once they've answered. Fewer models qualify."),
+      ] });
+    }
+    const dlg = settingsDialog(sections, () => lineOf(box, chat));
+    chg.onclick = () => { dlg.close(); change(); };
+  }
+
+  return {
+    of,
+    /** the chat's agent for the session (its turns are marked with it): "<label> in browser" */
+    agentName: (chat: string) => { const m = of(chat); return m ? `${labelOf(m)} in browser` : null; },
+    label: (chat: string) => { const m = of(chat); return m ? labelOf(m) : null; },
+    turn,
+    drawOptions,
+    /** The chat back to no open model: its model forgotten (its key stays, for another chat). */
+    clear(t: OMThread) { delete t.openModel; delete t.omSession; d.save(); },
+    /** set (or change) a chat's model; settings it had stay */
+    set(t: OMThread, m: OpenModel) { const was = t.openModel; t.openModel = { ...m, ...(was ? { temperature: was.temperature, maxSteps: was.maxSteps } : {}) }; d.save(); },
+  };
+}
+export type OpenModels = ReturnType<typeof openModels>;
+
+/** An OpenRouter key's limit in words: "key limit $2 · $1.73 left · expires Dec 20"; with no limit, a quiet warning. */
+export function keyInfoWords(i: KeyInfo | null | undefined): { text: string; warn: boolean } {
+  if (!i) return { text: "", warn: false };
+  if (i.limit === null) return { text: "this key has no credit limit", warn: true };
+  const usd = (x: number) => `$${x >= 100 ? x.toFixed(0) : x < 10 && x % 1 ? x.toFixed(2) : String(+x.toFixed(2))}`;
+  const day = (s: string) => { const d = new Date(s); return Number.isFinite(d.getTime()) ? d.toLocaleDateString("en-US", { month: "short", day: "numeric" }) : s; };
+  return { text: [`key limit ${usd(i.limit)}`, ...(i.remaining !== null ? [`${usd(i.remaining)} left${i.reset ? ` (resets ${i.reset})` : ""}`] : []), ...(i.expires ? [`expires ${day(i.expires)}`] : [])].join(" · "), warn: i.remaining !== null && i.remaining <= 0 };
+}
+const keyInfos = new Map<string, Promise<KeyInfo | null>>();
+/** A key's info, asked of OpenRouter once a while per key (10 min). */
+export function keyInfoCached(key: string): Promise<KeyInfo | null> {
+  if (!key) return Promise.resolve(null);
+  const p = keyInfos.get(key);
+  if (p) return p;
+  const q = keyInfoOf(openRouterBase(), key).catch(() => null);
+  keyInfos.set(key, q); setTimeout(() => keyInfos.delete(key), 600_000);
+  return q;
+}
+/** OpenRouter's catalogue (public: no key), from `base`: each model's id, name, context, prices and Caps, open weights. */
+export type CatModel = { id: string; name: string; context: number; inPerM: number; outPerM: number; caps: Caps; tools: boolean; open: boolean; hf?: string; created?: number;
+  /** the catalogue's own row, trimmed to what the picker's "Best for agents" order (model-rank.ts) reads */
+  raw?: RawModel };
+/** A catalogue row as model-rank.ts reads it: only those fields, strings and lists bounded. */
+const rawOf = (m: any): RawModel => {
+  const str = (x: unknown, n = 160) => (typeof x === "string" ? x.slice(0, n) : undefined);
+  const strs = (x: unknown) => (Array.isArray(x) ? x.filter((v): v is string => typeof v === "string").slice(0, 64).map((v) => v.slice(0, 80)) : undefined);
+  const p = m.pricing ?? {};
+  return {
+    id: String(m.id).slice(0, 128), name: str(m.name, 120), canonical_slug: str(m.canonical_slug), created: Number(m.created) || undefined,
+    expiration_date: str(m.expiration_date, 40) ?? null, hugging_face_id: str(m.hugging_face_id) ?? null, is_open_weight: !!m.is_open_weight,
+    supported_parameters: strs(m.supported_parameters), context_length: Number(m.context_length) || 0,
+    reasoning: m.reasoning && typeof m.reasoning === "object" ? { mandatory: !!m.reasoning.mandatory, supported_efforts: strs(m.reasoning.supported_efforts) } : null,
+    pricing: { prompt: p.prompt, completion: p.completion, input_cache_read: p.input_cache_read }, endpoints: strs(m.endpoints),
+    architecture: { output_modalities: strs(m.architecture?.output_modalities) },
+  };
+};
+export async function catalogue(base = openRouterBase(), signal?: AbortSignal): Promise<CatModel[]> {
+  const r = await fetch(`${base}/models`, { signal, credentials: "omit", referrerPolicy: "no-referrer" });
+  if (!r.ok) throw new Error(`OpenRouter's models: HTTP ${r.status}`);
+  const data = (await r.json())?.data;
+  return (Array.isArray(data) ? data : []).filter((m: any) => m && typeof m.id === "string" && !isBatch(m.id)).slice(0, 2000).map((m: any) => ({
+    id: String(m.id).slice(0, 128), name: String(m.name ?? m.id).slice(0, 120), context: Number(m.context_length) || 0,
+    inPerM: Number(m.pricing?.prompt ?? 0) * 1e6, outPerM: Number(m.pricing?.completion ?? 0) * 1e6,
+    caps: capsOf(m), tools: (m.supported_parameters ?? []).includes("tools"), open: !!m.is_open_weight, ...(typeof m.hugging_face_id === "string" && m.hugging_face_id ? { hf: m.hugging_face_id } : {}),
+    ...(Number.isFinite(Number(m.created)) && Number(m.created) > 0 ? { created: Number(m.created) } : {}),
+    raw: rawOf(m),
+  }));
+}
+export type { UserEntry };

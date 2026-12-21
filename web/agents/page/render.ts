@@ -15,7 +15,7 @@ import { renderArtifacts } from "./pane";
 import { answer } from "./send";
 import { agentName, current, isRunning, queues, session } from "./session";
 import { renderSidebar } from "./sidebar";
-import { LINUX_PROTO, setOpenArtifact, workspace } from "./state";
+import { LINUX_PROTO, pageAgent, setOpenArtifact, workspace } from "./state";
 
 // ---------------------------------------------------------------------------
 // Rendering
@@ -47,8 +47,9 @@ export function renderAll() {
   renderThread();
   renderArtifacts();
   renderComposer();
-  // (the prototype: each chat its own agent, so the header says the shown chat's)
-  if (LINUX_PROTO) renderHeader();
+  // (the prototype, and a page with its own agents (the next UI): each chat its own agent, so the header says the shown
+  //  chat's)
+  if (LINUX_PROTO || pageAgent) renderHeader();
 }
 
 

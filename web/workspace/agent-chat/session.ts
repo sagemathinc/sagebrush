@@ -35,6 +35,9 @@ export interface SessionHost {
   localAgent?(threadId: string): string | null;
   /** whether a thread may still be answered by the scripted turn (never once a real agent was in it) */
   mayDemo(t: Thread): boolean;
+  /** a chat whose agent runs in this page (demo answers it), whatever is connected: its messages never go to the paired
+   *  agent */
+  inPage?(t: Thread): boolean;
   /** an event was applied to a thread (the page draws it, opens an artifact, ...); `replayed`: it came from the agent's
    *  log after a reconnect, not live (the page records it but doesn't move the pane for it) */
   emitted(thread: Thread, d: Draft, replayed?: boolean): void;
@@ -261,7 +264,11 @@ export class ChatSession {
 
   private send(thread: Thread, entry: UserEntry) {
     const pairing = this.host.pairing();
-    if (this.live() && pairing) {
+    if (this.host.demo && this.host.inPage?.(thread)) {
+      const now = this.host.localAgent?.(thread.id);
+      if (now) entry.agent = now;
+      this.startLocal(thread, entry.text, entry.agent);
+    } else if (this.live() && pairing) {
       this.mark(thread);
       this.liveRunning.add(thread.id);
       const sent = pairing.notifyWhy("chat.message", { conversation: thread.id, id: entry.id, author: "person", text: entry.text });
