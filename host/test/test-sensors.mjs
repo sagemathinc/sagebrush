@@ -159,7 +159,7 @@ const due = async (ss) => { ss.tick(); await ss.idle(); await settle(); };
     ok((await client.call("sensor.list", {})).result.budget.limit === 75, "the wake budget counts a conversation whose only live thing is a sensor (50 + 25)");
     ok((await client.call("sensor.end", { id: pend[0].id })).result.ended === true, "sensor.end: the person ends a sensor too");
     ok(H.tools.using("gh").sort().join() === "memory_read,watch", "the tools that read through the host's GitHub sign-in are tagged (an open model's list leaves them out)", H.tools.using("gh"));
-    ok(H.tools.using("run").join() === "sensor_propose" && ["sensor_propose", "sensors", "sensor_delete", "sensor_log"].every((n) => Array.isArray(H.tools.tools.get(n)?.uses)), "sensor_propose is tagged run (an open model gets it only where running is allowed for it); every sensor tool says what it reaches", H.tools.using("run"));
+    ok(H.tools.using("run").join() === "sensor_propose" && ["sensors", "sensor_delete", "sensor_log"].every((n) => H.tools.uses(n)?.length === 0), "sensor_propose is tagged run (an open model gets it only where running is allowed for it); every sensor tool says what it reaches", H.tools.using("run"));
   } finally { H.stop(); }
 }
 // ---- hardening
