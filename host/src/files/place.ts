@@ -27,7 +27,7 @@ import { cp, lstat, readdir } from "node:fs/promises";
 import { createHash, randomBytes } from "node:crypto";
 import { basename, dirname, join } from "node:path";
 import { normPath } from "../address.ts";
-import { renameNoReplace } from "./noreplace.ts";
+import { letGo, readLease, renameNoReplace } from "./noreplace.ts";
 
 export type Reason = "not_found" | "exists" | "conflict" | "not_a_folder" | "is_a_folder" | "not_empty" | "denied" | "too_large" | "refused";
 /** A file operation refused or failed, plainly: `reason` for a client to act on, the message for a person. */
@@ -394,25 +394,26 @@ export class Place {
           // (a new file at the name meanwhile: ours not written; the version taken aside removed if it's still the
           //  version read, else kept beside the new one)
           try { unlinkSync(tmp); } catch {}
-          const back = dropIfSame(held, asRead, this.race, "drop:opened"); held = null;
-          if (back) putBack(back, abs);
+          const f = proveAndDrop(held, asRead, this.race, "drop:opened"); held = null;
+          if (!f.dropped) putBack(f.at, abs);
           return { conflict: true, etag: now() };
         }
         // (ours under one name only, so its change time (in the etag answered) moves no more)
         unlinkSync(tmp);
         try { placed = lstatSync(abs); } catch {}
         this.race("write:placed");
-        const back = dropIfSame(held, asRead, this.race, "drop:opened"); held = null;
-        if (back) {
-          // (theirs is put back whatever happens to ours; a failure taking ours back is said after)
-          let failed: unknown = null;
-          if (placed) { try { takeBackOurs(abs, placed, data, this.race); } catch (e) { failed = e; } }
-          placed = null;
-          putBack(back, abs);
-          if (failed) throw failed;
+        const f = proveAndDrop(held, asRead, this.race, "drop:opened");
+        if (!f.dropped) {
+          // (changed, or it can't be proven (someone has it open for writing): both kept, a conflict)
+          const theirs = f.at, mine = placed; held = null; placed = null;
+          settle(abs, theirs, mine, data, this.race);
           return { conflict: true, etag: now() };
         }
-        placed = null;
+        held = null;
+        this.race("drop:done");
+        // (the etag answered is ours, as it went in: a save through the name since then is another version, and a
+        //  write with this etag over it is a conflict)
+        if (placed) { const answer = etagOf(placed); placed = null; return { etag: answer, created: false }; }
       } else {
         // (no version given: a plain atomic replace)
         renameSync(tmp, abs);
@@ -422,7 +423,7 @@ export class Place {
       //  ours), and it renamed back (beside, as "NAME (kept)", if the name is taken))
       // (if the version taken aside is gone (a save to it at the last moment that couldn't be kept), ours stays at the
       //  name: the name is never left empty by a failure)
-      if (held && exists(held)) { if (placed) { try { takeBackOurs(abs, placed, data, this.race); } catch {} } try { putBack(held, abs); } catch {} }
+      if (held && exists(held)) { try { settle(abs, held, placed, data, this.race); } catch {} }
       try { unlinkSync(tmp); } catch {}
       if (e instanceof FsError) throw e;
       if (e?.code === "EEXIST") throw new FsError(`${abs} already exists`, "exists");
@@ -615,26 +616,32 @@ function putBack(held: string, name: string) {
   for (let i = 1; i < 1000; i++) { const tail = ` (kept${i > 1 ? " " + i : ""})${m[2] ?? ""}`; if (tryAt(join(dirname(name), bytesCut(m[1], 255 - Buffer.byteLength(tail)) + tail))) return; }
 }
 
-/** `path` (a private name: nothing writes to it by that name) removed only if `same` proves its bytes, never copied
- *  then removed: opened without following a link (anything but a regular file is kept), proven, unlinked, then
- *  proven once more through the descriptor. Not proven before the unlink: it stays where it is, and its name is
- *  returned (the caller renames it back; nothing is copied, so a full disk or a size limit loses nothing). Changed
- *  between the proof and the unlink (a write through a descriptor opened earlier, best effort): its bytes made again
- *  as a new private file beside it, whose name is returned; if that can't be written (the disk full), an explicit
- *  error. Null: removed. */
-function dropIfSame(path: string, same: (fd: number) => boolean, race: Race, step: string): string | null {
+type Fate = { dropped: true } | { dropped: false; at: string; changed: boolean };
+/** `path` (a private name: nothing writes to it by that name) removed only if `same` proves its bytes, and nothing
+ *  copied then removed. It's opened without following a link (anything but a regular file is kept). Where a read
+ *  lease can be had (readLease), it's taken first: someone with the file open for writing means it can't be proven
+ *  (kept, changed: false); granted, no one can write to it until it's proven and unlinked. Where it can't (another
+ *  system, a file this user doesn't own), best effort: proven, unlinked, proven once more through the descriptor; a
+ *  write landing in between is written back as a new private file if the disk allows, else an explicit error. Kept:
+ *  where it is now (`at`, renamed back by the caller), and whether its bytes changed. */
+function proveAndDrop(path: string, same: (fd: number) => boolean, race: Race, step: string): Fate {
   let fd: number;
-  try { fd = openSync(path, FS.O_RDONLY | (FS.O_NONBLOCK ?? 0) | (FS.O_NOFOLLOW ?? 0)); } catch { return path; }
+  try { fd = openSync(path, FS.O_RDONLY | (FS.O_NONBLOCK ?? 0) | (FS.O_NOFOLLOW ?? 0)); } catch { return { dropped: false, at: path, changed: false }; }
   try {
-    let st: Stats; try { st = fstatSync(fd); } catch { return path; }
-    if (!st.isFile()) return path;
-    let ok = false; try { ok = same(fd); } catch {}
-    if (!ok) return path;
-    race(step);
-    unlinkSync(path);
+    let st: Stats; try { st = fstatSync(fd); } catch { return { dropped: false, at: path, changed: false }; }
+    if (!st.isFile()) return { dropped: false, at: path, changed: false };
+    const lease = readLease(fd);
+    if (lease === "busy") return { dropped: false, at: path, changed: false };
+    try {
+      let ok = false; try { ok = same(fd); } catch {}
+      if (!ok) return { dropped: false, at: path, changed: true };
+      race(step);
+      unlinkSync(path);
+      if (lease === "granted") return { dropped: true };
+    } finally { if (lease === "granted") letGo(fd); }
     let still = false; try { still = same(fd); } catch {}
-    if (still) return null;
-    try { return remake(fd, dirname(path)); }
+    if (still) return { dropped: true };
+    try { return { dropped: false, at: remake(fd, dirname(path)), changed: true }; }
     catch (e) { throw new FsError(`a save made through an open file at the moment ${basename(path)} was replaced couldn't be kept (${fsError(e).message})`, "refused"); }
   } finally { try { closeSync(fd); } catch {} }
 }
@@ -651,16 +658,32 @@ function remake(fd: number, dir: string): string {
   closeSync(out);
   return to;
 }
-/** Ours taken back from `abs` after a conflict: what's there taken aside in one step (a save to the name afterwards is
- *  a new file there); if it isn't ours (another inode) it's renamed back; if it is, removed only if proven byte for byte
- *  ours after it's gone (dropIfSame), else its bytes (someone's save to ours) put back at the name. */
-function takeBackOurs(abs: string, placed: Stats, data: Uint8Array, race: Race) {
-  const aside = scratchName(dirname(abs), "ours");
-  try { renameSync(abs, aside); } catch { return; }
-  const a = lstatSync(aside);
-  if (a.ino !== placed.ino || a.dev !== placed.dev) { putBack(aside, abs); return; }
-  const back = dropIfSame(aside, (fd) => sameBytes(fd, data), race, "takeback:aside");
-  if (back) putBack(back, abs);
+/** A conflict once ours is in, by renames only: what's at the name taken aside in one step. A save through the name
+ *  (a new file there, or ours changed in place) keeps the name, and `theirs` (the version taken aside, changed or
+ *  unproven) goes beside it as "NAME (kept)". Else ours is removed if it's proven byte for byte ours (proveAndDrop),
+ *  `theirs` goes back at the name, and ours, if it can't be proven, beside it as "NAME (kept)". `theirs` is put back
+ *  whatever happens to ours; a failure taking ours back is thrown after. */
+function settle(abs: string, theirs: string, placed: Stats | null, data: Uint8Array, race: Race) {
+  let aside: string | null = null, notOurs = false, mine: Fate | null = null, failed: unknown = null;
+  if (placed) {
+    aside = scratchName(dirname(abs), "ours");
+    try { renameSync(abs, aside); } catch { aside = null; }
+    if (aside) {
+      try {
+        const a = lstatSync(aside);
+        if (a.ino !== placed.ino || a.dev !== placed.dev) notOurs = true;
+        else mine = proveAndDrop(aside, (fd) => sameBytes(fd, data), race, "takeback:aside");
+      } catch (e) { failed = e; if (exists(aside)) notOurs = true; }
+    }
+  }
+  if (aside && (notOurs || (mine && !mine.dropped && mine.changed))) {
+    putBack(notOurs ? aside : (mine as { at: string }).at, abs);
+    putBack(theirs, abs);
+  } else {
+    putBack(theirs, abs);
+    if (mine && !mine.dropped) putBack(mine.at, abs);
+  }
+  if (failed) throw failed;
 }
 /** Whether the open file's bytes are exactly `data`. */
 function sameBytes(fd: number, data: Uint8Array): boolean {
