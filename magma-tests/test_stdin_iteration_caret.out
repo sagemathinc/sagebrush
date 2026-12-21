@@ -1,0 +1,55 @@
+
+>> [ Order(g) : g in gens ];
+                ^
+Runtime error in for: Iteration is not possible over this object
+
+>> x := 5; S := [ y^2 : y in x ];
+                        ^
+Runtime error in for: Iteration is not possible over this object
+
+>> { y : y in 7 };
+         ^
+Runtime error in for: Iteration is not possible over this object
+
+>> [ <i, j> : i in [1..2], j in gens ];
+                           ^
+Runtime error in for: Iteration is not possible over this object
+
+>> [ [ j : j in i ] : i in [1, 2] ];
+           ^
+Runtime error in for: Iteration is not possible over this object
+
+>> &+[ g : g in gens ];
+           ^
+Runtime error in for: Iteration is not possible over this object
+
+>> exists(t){ g : g in gens | g gt 0 };
+                  ^
+Runtime error in for: Iteration is not possible over this object
+
+>> forall{ g : g in gens | g gt 0 };
+               ^
+Runtime error in for: Iteration is not possible over this object
+
+>> #{ g : g in gens };
+          ^
+Runtime error in for: Iteration is not possible over this object
+
+>> {* g : g in gens *};
+          ^
+Runtime error in for: Iteration is not possible over this object
+
+>> for g in gens do g; end for;
+       ^
+Runtime error in for: Iteration is not possible over this object
+
+>> [ g :   g    in   gens ];
+           ^
+Runtime error in for: Iteration is not possible over this object
+
+f(
+    x: 4
+)
+>> f := func< x | [ y : y in x ] >; f(4);
+                        ^
+Runtime error in for: Iteration is not possible over this object

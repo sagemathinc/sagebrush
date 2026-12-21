@@ -2395,17 +2395,17 @@ def _writable_in(v):
     return seen
 
 
-def _loop_iter(s):
+def _loop_iter(s, pos=None):
     """A for statement sees the collection's value at loop entry: the collection is held until the loop ends (by
     its end, a break or an error), and a write into a container in it copies that container first (_cow). Nothing
     is looked at or copied until a write."""
     if not _is_copied(s):
-        yield from _iter(s)
+        yield from _iter(s, pos)
         return
     entry = [s, None]
     _ACTIVE.append(entry)
     try:
-        yield from _iter(s)
+        yield from _iter(s, pos)
     finally:
         for k in range(len(_ACTIVE) - 1, -1, -1):
             if _ACTIVE[k] is entry:
@@ -2472,20 +2472,22 @@ def _cow(obj):
     return obj
 
 
-def _iter(s):
+def _iter(s, pos=None):
+    # A source loop supplies its binder's position. Magma 2.18-5 adds no trailing blank line
+    # to this error there. Keep the usual spacing for internal calls without a binder.
     if isinstance(s, (MSeq, MRange, MTuple, list, tuple)):
         return iter(s)
     if isinstance(s, MSet):
         return iter(list(s))
     if isinstance(s, str):
-        raise MagmaError("Iteration is not possible over this object", "for")
+        raise MagmaError("Iteration is not possible over this object", "for", pos is None, pos)
     t = _type_name(s)
     if (isinstance(s, (int, _Fraction, MReal, _sp.Polynomial, _sp.PolynomialRing_, _MFFPolyRing, _IntegerRing, _RationalField,
                        RealField_, _snf.NumberField_absolute, _MFunRat))
             or (t and t.endswith("Elt")) or t in _NO_ITERATION):
         # (an element (a number, a polynomial, a finite field's or a residue ring's), or an infinite structure: Magma's
         # words, as Magma 2.18-5 says them)
-        raise MagmaError("Iteration is not possible over this object", "for")
+        raise MagmaError("Iteration is not possible over this object", "for", pos is None, pos)
     if hasattr(s, "__iter__"):
         return iter(s)
     # (a group and other structures Magma enumerates, in an order not modelled)
@@ -5353,8 +5355,8 @@ def _in(x, s, pos=None, op="in"):
             raise
     if isinstance(s, str):
         return x in s
-    if isinstance(s, (MTuple, MList)):
-        raise _bad_types(op, (x, s), pos)  # (Magma has no membership in a tuple or a list)
+    if type(s) is int or isinstance(s, (MTuple, MList)):
+        raise _bad_types(op, (x, s), pos)  # (Magma has no membership in an integer, tuple or list)
     if isinstance(s, (MSeq, MRange, MSet)) and isinstance(getattr(s, "universe", None), _MVectorSpace):
         # (over a declared vector space: x coerced into it first, as V!x,
         # then compared; one that doesn't go in is Magma's error)
