@@ -20,7 +20,7 @@ export type TurnEvent = { seq: number; turn_id: string } & (
   | { type: "text_delta"; message: string; revision: number; text: string }
   | { type: "message_truncated"; message: string; revision: number }
   | { type: "thinking_delta"; text: string }
-  | { type: "tool_call_started"; call: string; tool: string; name?: string; summary?: string }
+  | { type: "tool_call_started"; call: string; tool: string; name?: string; summary?: string; input?: string }
   | { type: "tool_output"; call: string; text: string }
   | {
       type: "tool_call_finished";
@@ -34,12 +34,21 @@ export type TurnEvent = { seq: number; turn_id: string } & (
     }
   | { type: "attention"; id: string; kind: string; state: "open" | "approved" | "denied"; title: string; summary?: string; detail?: string; instance?: string }
   | { type: "artifact"; id: string; kind: "markdown" | "code" | "diff" | "notebook" | "board"; title: string; lang?: string; body: string; path?: string }
-  | { type: "turn_usage"; usage: { input_tokens: number; output_tokens: number; cache_read_tokens?: number; cache_write_tokens?: number } }
+  | { type: "turn_usage"; usage: { input_tokens: number; output_tokens: number; cache_read_tokens?: number; cache_write_tokens?: number; cost_usd?: number; prefill_tps?: number; decode_tps?: number } }
+  // (a model getting ready on this browser's GPU (WebLLM): its download, its load onto the GPU, its shaders; then ready
+  //  (how long it took, and whether it was downloaded or loaded from this browser) or failed (why). One card in the turn,
+  //  its line and bar replaced by each event, never appended; nothing of it in Thinking)
+  | { type: "model_prep"; state: PrepState; text: string; done?: number; total?: number; frac?: number; ms?: number }
+  // (how the turn's model is doing right now, for the Working line: waiting for its first token (or, a model that
+  //  answers all at once, generating), streaming at a speed, or running a tool; ms: since that phase began)
+  | { type: "turn_speed"; phase: "waiting" | "generating" | "streaming" | "tool"; ms?: number; tokens?: number; tps?: number }
   // (W3: the model and thinking level the turn runs with, as the agent's backend reported them; either may be absent)
   | { type: "turn_info"; model?: string; effort?: string }
   | { type: "turn_error"; code: string; message: string }
   | { type: "turn_finished"; outcome: TurnOutcome; code?: string }
 );
+export type PrepState = "download" | "load" | "shaders" | "ready" | "failed";
+export const PREP_STATES: readonly PrepState[] = ["download", "load", "shaders", "ready", "failed"];
 // An event without the stream's own fields, which the page (or the session) assigns.
 export type Draft = TurnEvent extends infer E ? (E extends unknown ? Omit<E, "seq" | "turn_id"> : never) : never;
 
@@ -72,6 +81,8 @@ export interface ToolCall {
   tool: string;
   name?: string;
   summary?: string;
+  /** what it was given to run (a Python call's code), shown above its output; capped at TOOL_INPUT_MAX */
+  input?: string;
   status: string; // "running" until finished
   output: string;
   body_cut?: boolean;
@@ -116,7 +127,9 @@ export type Part =
   | { kind: "artifact"; id: string }
   // (the person's message steered into this turn, where it went in: the turn shows it there (William, Dec 15: "The
   //  steer message needs to be shown inline in the right spot in the conversation"); the UserEntry of that id)
-  | { kind: "steer"; id: string };
+  | { kind: "steer"; id: string }
+  // (the model getting ready on this browser's GPU: one per turn, updated in place)
+  | { kind: "prep"; state: PrepState; text: string; done?: number; total?: number; frac?: number; ms?: number };
 
 export interface Turn {
   kind: "turn";
@@ -127,7 +140,11 @@ export interface Turn {
   attention: Record<string, Attention>;
   outcome?: TurnOutcome;
   error?: { code: string; message: string };
-  usage?: { input_tokens: number; output_tokens: number; cache_read_tokens?: number; cache_write_tokens?: number };
+  usage?: { input_tokens: number; output_tokens: number; cache_read_tokens?: number; cache_write_tokens?: number; cost_usd?: number; prefill_tps?: number; decode_tps?: number };
+  /** the time this turn spent getting its model ready (model_prep's ready events): not counted as the turn's own time */
+  prep_ms?: number;
+  /** the Working line's live figures (turn_speed), while it runs */
+  live?: { phase: "waiting" | "generating" | "streaming" | "tool"; ms?: number; tokens?: number; tps?: number };
   // (W3: the model and thinking level of this turn, from its turn_info events: each field as the last one that carried
   //  it said; absent until one comes, and never carried from another turn)
   info?: { model?: string; effort?: string };
@@ -206,6 +223,16 @@ const oneOf = <T extends string>(v: unknown, xs: readonly T[]): v is T => typeof
 export const langOf = (v: unknown): string | undefined => (typeof v === "string" && /^[A-Za-z0-9+#._-]{1,32}$/.test(v) ? v : undefined);
 /** A count or a duration as a number the view can show: finite and not negative; anything else, none. */
 export const count = (v: unknown): number | undefined => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : undefined);
+
+/** The most of a tool's input (its code) a thread keeps. */
+export const TOOL_INPUT_MAX = 16_000;
+/** A Python call's row line: its first line of code that says something (not blank, not only a comment), else its
+ *  first comment, else none. A model's code may start with a blank line ("\nimport re"), and the row then read "Ran
+ *  Python" with an empty chip. */
+export function codeLine(code: unknown): string {
+  const lines = String(code ?? "").split(/\r\n|\n|\r/).map((l) => l.trim()).filter(Boolean);
+  return (lines.find((l) => !l.startsWith("#")) ?? lines[0] ?? "").slice(0, 120);
+}
 /** A record's own entry for `k`, never one inherited (an id like "__proto__" or "toString"). */
 export const own = <T,>(rec: Record<string, T> | undefined, k: string): T | undefined => (rec && Object.hasOwn(rec, k) ? rec[k] : undefined);
 
@@ -271,7 +298,7 @@ export function apply(thread: Thread, e: TurnEvent, time = Date.now()): boolean 
       else if (e.text.trim()) turn.parts.push({ kind: "thinking", text: e.text });
       break;
     case "tool_call_started":
-      put(turn.tools, e.call, { call: e.call, tool: e.tool, name: e.name, summary: webSummary(e.name, e.summary), status: "running", output: "" });
+      put(turn.tools, e.call, { call: e.call, tool: e.tool, name: e.name, summary: webSummary(e.name, e.summary), ...(typeof e.input === "string" && e.input ? { input: e.input.slice(0, TOOL_INPUT_MAX) } : {}), status: "running", output: "" });
       turn.parts.push({ kind: "tool", call: e.call });
       break;
     case "tool_output": {
@@ -316,9 +343,31 @@ export function apply(thread: Thread, e: TurnEvent, time = Date.now()): boolean 
       if (count(e.usage?.output_tokens) !== undefined) {
         // (the cache counts only when the agent reports them (C12: the breakdown behind the token count))
         const cr = count(e.usage.cache_read_tokens), cw = count(e.usage.cache_write_tokens);
-        turn.usage = { input_tokens: count(e.usage.input_tokens) ?? 0, output_tokens: count(e.usage.output_tokens)!, ...(cr !== undefined ? { cache_read_tokens: cr } : {}), ...(cw !== undefined ? { cache_write_tokens: cw } : {}) };
+        // (what the turn cost, where its agent says (an open model on OpenRouter: its reported cost, in dollars)), and how
+        //  fast it read and wrote (a model on this browser's GPU most of all)
+        const usd = typeof e.usage.cost_usd === "number" && Number.isFinite(e.usage.cost_usd) && e.usage.cost_usd >= 0 && e.usage.cost_usd < 1e4 ? e.usage.cost_usd : undefined;
+        const pt = count(e.usage.prefill_tps), dt = count(e.usage.decode_tps);
+        turn.usage = { input_tokens: count(e.usage.input_tokens) ?? 0, output_tokens: count(e.usage.output_tokens)!, ...(cr !== undefined ? { cache_read_tokens: cr } : {}), ...(cw !== undefined ? { cache_write_tokens: cw } : {}), ...(usd !== undefined ? { cost_usd: usd } : {}), ...(pt && pt < 1e6 ? { prefill_tps: pt } : {}), ...(dt && dt < 1e6 ? { decode_tps: dt } : {}) };
       }
       break;
+    case "model_prep": {
+      if (!oneOf(e.state, PREP_STATES) || typeof e.text !== "string") break;
+      const frac = typeof e.frac === "number" && e.frac >= 0 && e.frac <= 1 ? e.frac : undefined;
+      const done = count(e.done), total = count(e.total), ms = count(e.ms);
+      const value: Extract<Part, { kind: "prep" }> = { kind: "prep", state: e.state, text: e.text.slice(0, 300), ...(done !== undefined ? { done } : {}), ...(total !== undefined ? { total } : {}), ...(frac !== undefined ? { frac } : {}), ...(ms !== undefined ? { ms } : {}) };
+      // (one card per turn, replaced in place; a second preparation (a reload after the GPU dropped the model) too)
+      const i = turn.parts.findIndex((p) => p.kind === "prep");
+      if (i >= 0) turn.parts[i] = value;
+      else turn.parts.push(value);
+      if (e.state === "ready" && ms !== undefined) turn.prep_ms = (turn.prep_ms ?? 0) + ms;
+      break;
+    }
+    case "turn_speed": {
+      if (turn.outcome || !oneOf(e.phase, ["waiting", "generating", "streaming", "tool"] as const)) break;
+      const ms = count(e.ms), tokens = count(e.tokens), tps = count(e.tps);
+      turn.live = { phase: e.phase, ...(ms !== undefined ? { ms } : {}), ...(tokens !== undefined ? { tokens } : {}), ...(tps !== undefined && tps < 1e6 ? { tps } : {}) };
+      break;
+    }
     case "turn_info": {
       if (turn.outcome) break; // (a finished turn's info is what it ran with: nothing said after its end)
       // (only well-formed fields, as the agent bounds them: a model id as given, never mapped to a name)
@@ -335,6 +384,7 @@ export function apply(thread: Thread, e: TurnEvent, time = Date.now()): boolean 
       turn.state = turn.outcome;
       turn.finished = time;
       delete turn.away;
+      delete turn.live;
       for (const tool of Object.values(turn.tools)) if (tool.status === "running") tool.status = "unknown";
       break;
   }

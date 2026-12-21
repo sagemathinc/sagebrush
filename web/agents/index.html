@@ -497,6 +497,20 @@
   body.ui-next nav.side .side-acct { flex: none; border-top: 1px solid var(--line); padding-top: 8px; margin-top: auto; }
   body.ui-next nav.side .side-acct .sbacct-menu { top: auto; bottom: calc(100% + 6px); right: auto; left: 0; }
   /* ==== end of the next UI's shell ==== */
+  /* ==== the next UI's chat view (page landing S2): classes only the new parts use (a tool's code, a model getting ready
+     on this browser's GPU, a turn's speeds and cost), so the classic page draws as it did ==== */
+  details.tool pre.in { margin: 0; padding: 8px 12px; border-top: 1px solid var(--line); background: var(--code); color: inherit; max-height: 220px; overflow: auto; white-space: pre-wrap; font-size: 13px; }
+  details.tool pre.in:last-child { border-radius: 0 0 8px 8px; }
+  .model-prep { margin: 6px 0 10px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); font-size: 13.5px; }
+  .model-prep .prep-line { display: flex; align-items: flex-start; gap: 7px; }
+  .model-prep .prep-line .spinner { flex: none; margin-top: 3px; }
+  .model-prep .prep-text { flex: 1; min-width: 0; }
+  .model-prep .prep-line small { color: var(--muted); }
+  .model-prep progress { display: block; width: 100%; height: 6px; margin-top: 7px; accent-color: var(--accent2); }
+  .model-prep.ready { padding: 0; border: 0; background: none; color: var(--muted); font-size: 13px; }
+  .model-prep.failed { color: var(--bad); border-color: var(--bad); }
+  .status .speed, .status .cost { white-space: nowrap; }
+  /* ==== end of the next UI's chat view ==== */
 </style>
 </head>
 <body class="agents-host">
