@@ -1,5 +1,5 @@
 //! Sagebrush's decision-tree kernel for its scikit-learn subset (the design
-//! note sklearn-trees r3).
+//! note on decision trees, r3).
 //!
 //! The kernel ports scikit-learn 1.9.1's C-level tree code line by line
 //! (BSD-3-Clause, Copyright (c) 2007-2026 The scikit-learn developers;

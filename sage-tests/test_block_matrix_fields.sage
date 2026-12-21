@@ -174,3 +174,16 @@ for name, f in [("block_matrix([[Z, GF(5)(2), float(2)]])", lambda: block_matrix
                 ("block_matrix([[G, complex(2)]])", lambda: block_matrix([[G, complex(2)]], subdivide=False)),
                 ("block_matrix([[G, int(2)]])", lambda: block_matrix([[G, int(2)]], subdivide=False))]:
     show(name, f)
+# (a Python float or complex beside floating-point blocks keeps master's path: the blocks' field, as in Sage; with a
+# finite field and a symbolic entry, Sage's positive-characteristic refusal, #19238)
+for name, f in [("block_matrix([[matrix(RR, [[1]]), float(2)]])", lambda: block_matrix([[matrix(RR, [[1]]), float(2)]], subdivide=False)),
+                ("block_matrix([[matrix(RDF, [[1]]), float(2)]])", lambda: block_matrix([[matrix(RDF, [[1]]), float(2)]], subdivide=False)),
+                ("block_matrix([[matrix(CDF, [[1]]), complex(2)]])", lambda: block_matrix([[matrix(CDF, [[1]]), complex(2)]], subdivide=False)),
+                ("block_matrix([[matrix(CC, [[1]]), complex(2)]])", lambda: block_matrix([[matrix(CC, [[1]]), complex(2)]], subdivide=False)),
+                ("block_matrix([[float(2), SR.var('x'), G]])", lambda: block_matrix([[float(2), SR.var('x'), G]], subdivide=False))]:
+    show(name, f)
+# (one floating-point field, its entry first, with integers or rationals besides: that field, as in Sage)
+for name, f in [("block_matrix([[matrix(RealField(10), [[1]]), float(1.0001)]])", lambda: block_matrix([[matrix(RealField(10), [[1]]), float(1.0001)]], subdivide=False)),
+                ("block_matrix([[matrix(CDF, [[1]]), float(2.5)]])", lambda: block_matrix([[matrix(CDF, [[1]]), float(2.5)]], subdivide=False)),
+                ("block_matrix([[matrix(RR, [[1]]), 3, 1/2, float(2.5)]])", lambda: block_matrix([[matrix(RR, [[1]]), 3, 1/2, float(2.5)]], subdivide=False))]:
+    show(name, f)
