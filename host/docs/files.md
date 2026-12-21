@@ -44,16 +44,18 @@ target) for a link that leads into it. The folder, or any folder holding it, is 
   (never copied, so a full disk or a size limit loses nothing), and ours is taken back the same way (removed only if
   proven byte for byte ours; a save through the name, a new file there or ours changed in place, keeps the name);
   whatever can't go back at the name is kept beside it as "NAME (kept)", and ours says conflict. The etag answered
-  is ours as it went in, so a save through the name since then is another version: a write with that etag over it is
-  a conflict. Where a lease can't be had (macOS, a file the host's user doesn't own, a disk without leases), best
+  is our own file's (the fstat of the descriptor we wrote it through, kept open; never a stat of the path, which
+  another writer's save may name by then), checked byte for byte ours; a save through the name into ours meanwhile
+  makes it the etag ours had before it was placed, which matches nothing. So a save through the name at any moment is
+  another version: a write with our etag over it is a conflict, and both are kept. Where a lease can't be had (macOS, a file the host's user doesn't own, a disk without leases), best
   effort: the version is proven, removed, then looked at once more through its descriptor, and a save landing in
   between is written back if the disk allows, else the answer is an explicit error. A file whose version can't be
   checked by its bytes (over 256 MB, or
   not readable) isn't replaced with an etag. The etag answered is the file's after the write. (For that moment the
   name is absent; a plain write with no etag is a single atomic rename.) A failure after
   a file is taken aside (a write's, a move's or a trash's) puts it back.
-- **The contract for saves made while a guarded write runs.** Writes through a file descriptor opened before a
-  guarded write are detected best-effort. A save made through the file's path is never silently lost. On any doubt
+- **The contract for saves made while a guarded write runs.** Writes through a file descriptor opened before or
+  during a guarded write are detected best-effort. A save made through the file's path is never silently lost. On any doubt
   both versions are kept and the answer is a conflict.
 - `edit` needs the revision read (`expected_revision`); a string found twice, overlapping or not, is ambiguous.
 - Moves, copies, restores and creates never replace anything that exists, however late the name is taken: where the

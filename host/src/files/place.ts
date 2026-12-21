@@ -341,23 +341,50 @@ export class Place {
     if (o.parents) { this.reach(parent); try { mkdirSync(parent, { recursive: true }); } catch (e) { throw fsError(e); } }
     else if (!existsSync(parent)) throw new FsError(`no folder ${parent}`, "not_found");
     const tmp = scratchName(parent, "tmp");
+    const mode = cur ? cur.mode & 0o7777 : 0o666;
+    // (ours: written through a descriptor kept open to the end, so the etag answered is always the fstat of our own
+    //  file, never a stat of the path afterwards, which another writer's save may name by then)
+    let mine = -1;
+    const writeAll = (fd: number) => { for (let off = 0; off < data.length; ) off += writeSync(fd, data, off, data.length - off); };
     /** `tmp` to `abs`, never over anything: a hard link (fails if the name is taken, however late); without hard
-     *  links, an exclusive copy (removed again if it can't be made whole). False if the name is taken. */
+     *  links, ours written again into a file made exclusively at `abs` (removed again if it can't be made whole),
+     *  whose descriptor is then ours. False if the name is taken. */
     const place = (): boolean => {
       try { linkSync(tmp, abs); return true; }
       catch (e: any) {
         if (e?.code === "EEXIST") return false;
         if (!NO_HARD_LINKS.includes(e?.code)) throw e;
-        try { copyFileSync(tmp, abs, FS.COPYFILE_EXCL); return true; }
-        catch (x: any) { if (x?.code === "EEXIST") return false; try { unlinkSync(abs); } catch {} throw x; }
+        let out: number;
+        try { out = openSync(abs, "wx+", mode); } catch (x: any) { if (x?.code === "EEXIST") return false; throw x; }
+        try { writeAll(out); if (cur) { try { fchmodSync(out, mode); } catch {} } }
+        catch (x) { try { closeSync(out); } catch {} try { unlinkSync(abs); } catch {} throw x; }
+        try { closeSync(mine); } catch {}
+        mine = out;
+        return true;
       }
     };
-    let held: string | null = null, placed: Stats | null = null;
+    let held: string | null = null, placed: Stats | null = null, before: Stats | null = null;
+    /** The etag answered: our file's, as it is once in place, if it's still byte for byte ours, unchanged while that's
+     *  read; else (a save through the name into ours meanwhile) the one it had before it was placed, which matches
+     *  nothing there now, so a write with it is a conflict (both kept) */
+    const answer = (): string => {
+      const e1 = fstatSync(mine);
+      let ours = false; try { ours = sameBytes(mine, data); } catch {}
+      const e2 = fstatSync(mine);
+      return ours && etagOf(e1) === etagOf(e2) ? etagOf(e2) : etagOf(before!);
+    };
     try {
-      writeFileSync(tmp, data, { flag: "wx", mode: cur ? cur.mode & 0o7777 : 0o666 });
-      if (cur) { try { chmodSync(tmp, cur.mode & 0o7777); } catch {} }
+    try {
+      mine = openSync(tmp, "wx+", mode);
+      writeAll(mine);
+      if (cur) { try { fchmodSync(mine, mode); } catch {} }
+      before = fstatSync(mine);
+      // (from here ours is only read: a descriptor of ours open for writing would keep ours from being proven (no read
+      //  lease while a writer has it open))
+      { const ro = openSync(tmp, FS.O_RDONLY | (FS.O_NOFOLLOW ?? 0)); if (fstatSync(ro).ino !== before.ino) { closeSync(ro); throw new FsError("our temporary file was replaced", "refused"); } closeSync(mine); mine = ro; }
       if (o.create || !cur) {
         if (!place()) throw new FsError(`${abs} already exists`, "exists");
+        this.race("write:linked");
         unlinkSync(tmp);
       } else if (typeof o.etag === "string") {
         // (only over the version read, and nothing ever removed on a guess:
@@ -398,38 +425,42 @@ export class Place {
           if (!f.dropped) putBack(f.at, abs);
           return { conflict: true, etag: now() };
         }
+        this.race("write:linked");
         // (ours under one name only, so its change time (in the etag answered) moves no more)
         unlinkSync(tmp);
-        try { placed = lstatSync(abs); } catch {}
+        placed = fstatSync(mine);
         this.race("write:placed");
         const f = proveAndDrop(held, asRead, this.race, "drop:opened");
         if (!f.dropped) {
           // (changed, or it can't be proven (someone has it open for writing): both kept, a conflict)
-          const theirs = f.at, mine = placed; held = null; placed = null;
-          settle(abs, theirs, mine, data, this.race);
+          const theirs = f.at, ours = placed; held = null; placed = null;
+          try { closeSync(mine); } catch {} mine = -1;
+          settle(abs, theirs, ours, data, this.race);
           return { conflict: true, etag: now() };
         }
         held = null;
         this.race("drop:done");
         // (the etag answered is ours, as it went in: a save through the name since then is another version, and a
         //  write with this etag over it is a conflict)
-        if (placed) { const answer = etagOf(placed); placed = null; return { etag: answer, created: false }; }
+        placed = null;
       } else {
         // (no version given: a plain atomic replace)
         renameSync(tmp, abs);
+        this.race("write:linked");
       }
     } catch (e: any) {
       // (an unexpected failure with the version taken aside: ours taken back if it went in (removed only if proven
       //  ours), and it renamed back (beside, as "NAME (kept)", if the name is taken))
       // (if the version taken aside is gone (a save to it at the last moment that couldn't be kept), ours stays at the
       //  name: the name is never left empty by a failure)
-      if (held && exists(held)) { try { settle(abs, held, placed, data, this.race); } catch {} }
+      if (held && exists(held)) { if (mine >= 0) { try { closeSync(mine); } catch {} mine = -1; } try { settle(abs, held, placed, data, this.race); } catch {} }
       try { unlinkSync(tmp); } catch {}
       if (e instanceof FsError) throw e;
       if (e?.code === "EEXIST") throw new FsError(`${abs} already exists`, "exists");
       throw fsError(e);
     }
-    return { etag: etagOf(statSync(abs)), created: !cur };
+    return { etag: answer(), created: !cur };
+    } finally { if (mine >= 0) { try { closeSync(mine); } catch {} } }
   }
   mkdir(p: unknown) {
     const abs = absOf(p);
