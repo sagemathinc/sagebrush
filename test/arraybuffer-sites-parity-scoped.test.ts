@@ -18,13 +18,18 @@ const G = require(join(ROOT, "scripts/arraybuffer-sites-check.mjs"));
 
 const FROM = process.env.SAGEBRUSH_PARITY_FILES_FROM;
 
-test("the scoped parity check: tsc 7 agrees with every kind in the changed census files, and their reviewed entries are exact", { timeout: 180_000, skip: FROM === undefined ? "SAGEBRUSH_PARITY_FILES_FROM is unset (CI's pull-request tier sets it)" : false }, async (t) => {
+// The check's own budget: past it every tsc run is killed (its whole process group) and the test fails at once,
+// never leaving a compiler running for node --test to wait on (#18188's shard waited 36 minutes after a timeout).
+const BUDGET_MS = 180_000;
+
+test("the scoped parity check: tsc 7 agrees with every kind in the changed census files, and their reviewed entries are exact", { timeout: BUDGET_MS + 30_000, skip: FROM === undefined ? "SAGEBRUSH_PARITY_FILES_FROM is unset (CI's pull-request tier sets it)" : false }, async (t) => {
+  t.after(() => P.stopParity());
   // (fails closed: a list that can't be read is an error, never an empty scope)
   const text = readFileSync(FROM as string, "utf8");
   const files = P.scopedFiles(text);
   t.diagnostic(`scoped parity files: ${JSON.stringify(files)}`);
   if (!files.length) return;
-  const r = await P.checkParity(ROOT, { files });
+  const r = await withBudget(P.checkParity(ROOT, { files }), BUDGET_MS, () => P.stopParity());
   // (in scope: the changed files the census program has; the others are reported, never checked by a guess)
   const tracked = new Set<string>(r.censusFiles);
   const inScope = files.filter((f: string) => tracked.has(f));
@@ -39,6 +44,55 @@ test("the scoped parity check: tsc 7 agrees with every kind in the changed censu
   // (each in-scope entry's reason is the reviewed one, as the full check requires)
   for (const [k, v] of entries as [string, any][]) assert.ok(P.PARITY_REASONS[v.tsc7] && v.reason === P.parityReason(k, v.tsc7), k);
   for (const [k, v] of entries as [string, any][]) assert.ok(v.scope === undefined || v.scope === "alone", `${k}: scope is "alone" or absent`);
+});
+
+// p, or a failure once ms have passed, after onTimeout (which stops the work p waits on).
+async function withBudget<T>(p: Promise<T>, ms: number, onTimeout: () => void): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      onTimeout();
+      reject(new Error(`the scoped parity check ran past its budget of ${ms / 1000} s; its tsc runs were stopped`));
+    }, ms);
+  });
+  try {
+    return await Promise.race([p, late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+test("withBudget: a run past the budget fails at once and calls onTimeout; a run within it returns its value", async () => {
+  let stopped = 0;
+  await assert.rejects(withBudget(new Promise(() => {}), 20, () => stopped++), /past its budget/);
+  assert.equal(stopped, 1);
+  assert.equal(await withBudget(Promise.resolve(7), 1000, () => stopped++), 7);
+  assert.equal(stopped, 1);
+});
+
+test("stopParity kills a running tsc's whole process group (a shell script's grandchild too), and the run ends", async () => {
+  const { mkdtempSync, writeFileSync, chmodSync, rmSync, existsSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const dir = mkdtempSync(join(tmpdir(), "parity-stop-"));
+  try {
+    // (a stand-in for .bin/tsc: a shell script that starts a long-running child and waits, as the script starts
+    // node and node the compiler; the child's pid is written out so the test can see it gone)
+    const bin = join(dir, "fake-tsc");
+    writeFileSync(bin, `#!/bin/sh\nsleep 300 &\necho $! > "${dir}/child.pid"\nwait\n`);
+    chmodSync(bin, 0o755);
+    const t0 = Date.now();
+    const run = P.runTscAsync(bin, dir).then(() => null, (e: Error) => e);
+    for (let i = 0; i < 100 && !existsSync(join(dir, "child.pid")); i++) await new Promise((r) => setTimeout(r, 50));
+    const child = Number(readFileSync(join(dir, "child.pid"), "utf8"));
+    P.stopParity();
+    const r = await run;
+    assert.ok(Date.now() - t0 < 10_000, "the run ended soon after stopParity");
+    assert.ok(r instanceof Error, "a killed run is an error, never a pass");
+    await new Promise((res) => setTimeout(res, 100));
+    assert.throws(() => process.kill(child, 0), "the script's own child (the compiler's stand-in) is gone too");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 // The reviewed entries the scoped check expects, given what tsc 7 flagged (got).  An entry marked "scope":"alone"

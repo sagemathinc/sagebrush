@@ -122,20 +122,41 @@ export function runTsc(bin, dir, { spawn = spawnSync, maxBuffer = 1 << 28 } = {}
 // The same run without blocking, so parity's passes can run at once: its result {status, signal, error, stdout,
 // stderr} is spawnSync's, admitted by the same rules.  Past maxBuffer the child is killed and the run is the error
 // spawnSync gives (ENOBUFS).
+// The tsc runs still going (each its own process group: .bin/tsc is a shell script that starts node, which
+// starts the native compiler, and killing only the script would leave the compiler running).
+const LIVE = new Set();
+
+function killGroup(ch, sig = "SIGKILL") {
+  try {
+    process.kill(-ch.pid, sig);
+  } catch {
+    try { ch.kill(sig); } catch { /* (already gone) */ }
+  }
+}
+
+// Stops every tsc run still going, the whole process group of each (the scoped test calls it when its budget runs
+// out: a run past the budget must fail fast, never leave a compiler running that node --test then waits for).
+export function stopParity() {
+  for (const ch of LIVE) killGroup(ch);
+  LIVE.clear();
+}
+
 export function runTscAsync(bin, dir, { maxBuffer = 1 << 28 } = {}) {
   return new Promise((resolve, reject) => {
-    const ch = spawnAsync(bin, ["-p", dir, "--pretty", "false"], { cwd: dir });
+    const ch = spawnAsync(bin, ["-p", dir, "--pretty", "false"], { cwd: dir, detached: true });
+    LIVE.add(ch);
     const out = [], err = [];
     let size = 0, error = null;
     const take = (into) => (b) => {
       size += b.length;
-      if (size > maxBuffer && !error) (error = Object.assign(new Error(`spawn ${bin} ENOBUFS`), { code: "ENOBUFS" })), ch.kill("SIGTERM");
+      if (size > maxBuffer && !error) (error = Object.assign(new Error(`spawn ${bin} ENOBUFS`), { code: "ENOBUFS" })), killGroup(ch, "SIGTERM");
       into.push(b);
     };
     ch.stdout.on("data", take(out));
     ch.stderr.on("data", take(err));
     ch.on("error", (e) => (error ??= e));
     ch.on("close", (status, signal) => {
+      LIVE.delete(ch);
       const r = { status: error ? null : status, signal: error ? null : signal, error, stdout: Buffer.concat(out).toString("utf8"), stderr: Buffer.concat(err).toString("utf8") };
       try { resolve(admitTsc(r)); } catch (e) { reject(e); }
     });
