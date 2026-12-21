@@ -95,7 +95,8 @@ try {
     writeFileSync(GHLOG, "");
     const { ws } = harness("shared");
     for (let i = 0; i < 3; i++) ws.add(`c${i}`, { kind: "pr", repo: "acme/app", number: 501 });
-    await settle(); writeFileSync(GHLOG, "");
+    // (each new watch's first read done before the log is cleared: one still running would count in this poll)
+    ok(await firstReads(ws), "three watches on one PR: their first reads done"); writeFileSync(GHLOG, "");
     await ws.pollNow(); await settle();
     ok(ghCalls().filter((a) => a[0] === "pr").length === 1, "three watches on one PR: gh asked once per poll", ghCalls());
     ws.stop();
@@ -106,7 +107,7 @@ try {
     gh({ prs: { 502: pr({ state: "CLOSED" }) } });
     const { ws, delivered } = harness("closed");
     ws.add("c1", { kind: "pr", repo: "acme/app", number: 502 });
-    await settle(); await ws.pollNow(); await settle();
+    await firstReads(ws); await until(() => delivered.length > 0, 5_000);
     ok(/already closed/.test(delivered[0]?.text ?? "") && ws.list("c1")[0].state === "ended", "a PR already closed: said at once, and the watch ends");
     ws.stop();
   }
@@ -213,7 +214,7 @@ try {
     gh({ prs: { 503: pr() } });
     const { ws, delivered } = harness("midpoll");
     const w = ws.add("c1", { kind: "pr", repo: "acme/app", number: 503 }).watch;
-    await settle(); await ws.pollNow(); await settle();
+    await firstReads(ws); await ws.pollNow(); await settle();
     gh({ prs: { 503: pr({ headRefOid: "ccccccc3333333" }) } });
     const p = ws.pollNow();
     ok(ws.cancel("c1", w.id), "unwatch while a poll is under way");
@@ -527,6 +528,20 @@ try {
     const lab = delivered.filter((d) => d.chat === "c2").map((d) => d.text).join("\n");
     ok((lab.match(/labelled/g) ?? []).length === 5 && /and 1 more labels added/.test(lab), "six labels at once: five said, the sixth counted", lab);
     ws.stop();
+  }
+  {
+    // (a poll asked for while a timer's poll is still reading (a slow gh): it waits for that one, then reads itself,
+    //  so what changed before it was asked is seen when it returns)
+    process.env.GH_STUB_ANSWER_MS = "150";
+    gh({ api: { "repos/acme/slow/issues": [{ number: 1, title: "first" }] } });
+    const { ws, delivered } = harness("slowpoll", { every: { repo: 40 } });
+    ws.add("c1", { kind: "repo", repo: "acme/slow", events: ["issue"] });
+    await firstReads(ws); await ws.pollNow();
+    gh({ api: { "repos/acme/slow/issues": [{ number: 2, title: "second" }, { number: 1, title: "first" }] } });
+    await ws.pollNow(); await settle();
+    ok(delivered.some((d) => /#2 "second"/.test(d.text)), "a poll asked for while a timer's poll reads: it still reads what changed before it was asked", delivered.map((d) => d.text.slice(-60)));
+    ws.stop();
+    delete process.env.GH_STUB_ANSWER_MS;
   }
   {
     // (a watch record missing what its kind needs: the file is refused at start, never read half)

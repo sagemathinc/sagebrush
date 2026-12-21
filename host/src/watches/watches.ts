@@ -307,11 +307,15 @@ export function openWatches(o: WatchesOptions) {
   // (a new watch's first look is read fresh, never an older cached read: its baseline is what's there as it's armed)
   const ghJson = (argv: string[], ms: number, fresh = false) => o.checker.ghJson(argv, fresh ? 0 : o.every?.read ?? Math.max(0, ms - 1000));
   const halted = () => stopped || st.paused;
-  let prsBusy = false, reposBusy = false;
+  // (a timer's poll is skipped while one runs; pollNow waits for it, then polls itself, so what it asks for is read
+  //  after it was asked)
+  let prsBusy: Promise<void> | null = null, reposBusy: Promise<void> | null = null;
   async function pollPrs(keys?: string[]) {
     if (st.paused || stopped || (prsBusy && !keys)) return;
-    if (!keys) prsBusy = true;
-    try { await pollPrsNow(keys); } finally { if (!keys) prsBusy = false; }
+    if (keys) return pollPrsNow(keys);
+    const p = pollPrsNow().finally(() => { prsBusy = null; });
+    prsBusy = p;
+    return p;
   }
   async function pollPrsNow(keys?: string[]) {
     const groups = new Map<string, Watch[]>();
@@ -378,8 +382,10 @@ export function openWatches(o: WatchesOptions) {
 
   async function pollRepos(only?: string[]) {
     if (st.paused || stopped || (reposBusy && !only)) return;
-    if (!only) reposBusy = true;
-    try { await pollReposNow(only); } finally { if (!only) reposBusy = false; }
+    if (only) return pollReposNow(only);
+    const p = pollReposNow().finally(() => { reposBusy = null; });
+    reposBusy = p;
+    return p;
   }
   async function pollReposNow(only?: string[]) {
     const groups = new Map<string, Watch[]>();
@@ -634,7 +640,7 @@ export function openWatches(o: WatchesOptions) {
     /** What's held, by conversation (for the person). */
     held() { return Object.entries(st.held).filter(([, l]) => l.length).map(([conversation, l]) => ({ conversation, n: l.length + (st.lost[conversation] ?? 0), oldest: Math.min(...l.map((x) => x.at)), why: st.paused ? "wake-ups are paused" : o.budget?.why(conversation) || (failing.has(conversation) ? "delivery failed; trying again" : "waiting to be sent") })); },
     /** Tests: run the polls and the tick now. */
-    async pollNow() { await pollPrs(); await pollRepos(); tick(); },
+    async pollNow() { while (prsBusy) await prsBusy; await pollPrs(); while (reposBusy) await reposBusy; await pollRepos(); tick(); },
     tick,
     flush,
     // (what's waiting stays held, on disk: sent after the next start)
