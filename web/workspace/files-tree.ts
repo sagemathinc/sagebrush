@@ -237,6 +237,32 @@ const firstBytes = (name: string) => (/\.ipynb$/i.test(name) ? new TextEncoder()
 /** Where a name's extension starts (a two-part one, .space.json or .board.json, whole), or -1. */
 const extAt = (n: string) => { const m = /\.(?:space|board)\.json$/i.exec(n); return m ? m.index : n.lastIndexOf("."); };
 const DND = "application/x-sb-files";
+/** This browser's own mark on a drag of the tree's rows (made once, kept in this site's storage, which no other site
+ *  reads): a drop of DND from another tab of this site carries it; one without it (any page can set a drag's types) is
+ *  ignored. */
+const DND_TOKEN = "sb-files-dnd-token-v1";
+let dndMem = "";
+function dndToken(): string {
+  try { const t = localStorage.getItem(DND_TOKEN); if (t && /^[0-9a-f]{32}$/.test(t)) return t; } catch {}
+  if (!dndMem) dndMem = [...crypto.getRandomValues(new Uint8Array(16))].map((x) => x.toString(16).padStart(2, "0")).join("");
+  try { localStorage.setItem(DND_TOKEN, dndMem); } catch {}
+  return dndMem;
+}
+/** A drag's items, each checked: a place the tree has, a file, folder or link, a clean absolute path; null if any isn't
+ *  (or there are none, or too many). */
+function dragItems(v: unknown, places: string[]): { place: string; path: string; kind: string; size: number }[] | null {
+  if (!Array.isArray(v) || !v.length || v.length > 1000) return null;
+  const out: { place: string; path: string; kind: string; size: number }[] = [];
+  for (const x of v) {
+    if (!x || typeof x !== "object") return null;
+    const { place, path, kind, size } = x as Record<string, unknown>;
+    if (typeof place !== "string" || !places.includes(place)) return null;
+    if (kind !== "file" && kind !== "dir" && kind !== "link") return null;
+    if (typeof path !== "string" || !path.startsWith("/") || path === "/" || path.length > 4096 || /[\u0000-\u001f\u007f]/.test(path) || path.split("/").slice(1).some((n) => !n || n === "." || n === "..")) return null;
+    out.push({ place, path, kind, size: typeof size === "number" && Number.isFinite(size) && size >= 0 ? size : 0 });
+  }
+  return out;
+}
 
 export function createFiles(hooks: TreeHooks) {
   /** A place by its key: its files, how it's doing. */
@@ -1363,7 +1389,7 @@ export function createFiles(hooks: TreeHooks) {
       dragging = sel.map((x) => ({ place: x.place, path: x.path, kind: x.kind, size: x.size ?? 0 }));
       dragKeys.clear(); for (const x of sel) dragKeys.add(x.key);
       e.dataTransfer.effectAllowed = "copyMove";
-      e.dataTransfer.setData(DND, JSON.stringify(dragging));
+      e.dataTransfer.setData(DND, JSON.stringify({ token: dndToken(), items: dragging }));
       e.dataTransfer.setData("text/plain", dragging.map((x) => shownAddress({ place: x.place, path: x.path })).join("\n"));
       for (const x of sel) elOf(x.key)?.classList.add("dragging");
     });
@@ -1416,8 +1442,13 @@ export function createFiles(hooks: TreeHooks) {
       const d = dropRow(e.target);
       clearDrop();
       if (!dt || !d) return;
-      let items = dragging;
-      if (!items && dt.types.includes(DND)) { try { items = JSON.parse(dt.getData(DND)); } catch {} }
+      // (this tree's own drag; else one from another tab of this site, carrying this browser's mark, each item checked.
+      //  Anything else of that type (another site's page can set it on what it asks the person to drag) does nothing)
+      let items = dragging ? dragItems(dragging, placeNames()) : null;
+      if (!dragging && dt.types.includes(DND)) {
+        try { const v = JSON.parse(dt.getData(DND)); if (v && typeof v === "object" && typeof v.token === "string" && v.token === dndToken()) items = dragItems(v.items, placeNames()); } catch {}
+        if (!items) { e.preventDefault(); return; }
+      }
       if (items && items.length) {
         e.preventDefault();
         dragging = null;
