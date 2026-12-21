@@ -51,6 +51,15 @@ try {
   ok(papers.badge === "kept on this device, not all here yet" && papers.keep === "true", "a kept folder, not all here yet: said, its Keep pressed", papers);
   await P.ev(`(${rowOf("README.txt")}.querySelector('.lkeep').click(), true)`);
   ok(await waitFor(`${rowOf("README.txt")}?.querySelector('.lkeep')?.getAttribute('aria-pressed') === "true"`), "Keep on README.txt: kept (the location's answer)");
+  // (at the panel's own width: each name still shown, its state cut short rather than the name, Keep inside the panel)
+  const fit = await P.ev(`(() => { const side = document.querySelector('#wssidebar').getBoundingClientRect(); return ["papers/", "README.txt"].map((n) => { const r = ${rowOf("__N__")}; const name = r.querySelector('.n').getBoundingClientRect(), keep = r.querySelector('.lkeep').getBoundingClientRect(); return { n, side: Math.round(side.width), name: Math.round(name.width), keepRight: Math.round(keep.right), sideRight: Math.round(side.right) }; }); })()`.replace('"__N__"', "n"));
+  ok(fit.every((f) => f.name >= 24 && f.keepRight <= f.sideRight), "at the panel's width: each kept row's name shown, Keep inside the panel", fit);
+  // (the system's dark preference, no theme chosen: the state and error words in their dark colours)
+  await P.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: "dark" }] });
+  const dark = await P.ev(`({ theme: document.documentElement.dataset.theme ?? null, badge: getComputedStyle(${rowOf("papers/")}.querySelector('.lbadge')).color })`);
+  const errColor = await P.ev(`(() => { const s = document.createElement('span'); s.className = 'lerr'; document.querySelector('#wssidebar .ftree').append(s); const c = getComputedStyle(s).color; s.remove(); return c; })()`);
+  ok((dark.theme === null || dark.theme === "system") && dark.badge === "rgb(179, 186, 178)" && errColor === "rgb(255, 138, 128)", "the system's dark preference: state words #b3bab2, error words #ff8a80", { ...dark, errColor });
+  await P.send("Emulation.setEmulatedMedia", { features: [] });
   await P.ev(`(document.querySelector('#wssidebar .ltrash[data-location="cloud:mock-research"]').click(), true)`);
   ok(await waitFor(`[...document.querySelectorAll('#wssidebar .lrow[data-trash]')].map((r) => r.querySelector('.n').textContent).join() === "notes.txt"`), "its Trash opens in place: what went there");
 
