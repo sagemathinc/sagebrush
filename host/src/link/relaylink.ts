@@ -42,7 +42,7 @@ export function relayLink(o: RelayLinkOptions) {
 
   function pipe(id: string) {
     if (pipes.size >= (o.maxPipes ?? DEFAULTS.linkPipes)) return;
-    const ws = new WebSocket(wsUrl(o.relay, `/v1/accept?pipe=${id}`));
+    const ws = new WebSocket(wsUrl(o.relay, `/v1/accept?pipe=${id}&host=${keys.id}`));
     ws.binaryType = "arraybuffer";
     pipes.add(ws);
     const raw: RawSock = {
@@ -58,7 +58,7 @@ export function relayLink(o: RelayLinkOptions) {
 
   async function run() {
     for (let backoff = 1000; !stopped; backoff = Math.min(backoff * 2, 60_000)) {
-      const ws = new WebSocket(wsUrl(o.relay, "/v1/host"));
+      const ws = new WebSocket(wsUrl(o.relay, `/v1/host?host=${keys.id}`));
       control = ws;
       const closed = new Promise<{ code: number; reason: string }>((resolve) => { ws.onclose = (e) => resolve({ code: e.code, reason: e.reason }); ws.onerror = () => {}; });
       ws.onmessage = (e) => {
