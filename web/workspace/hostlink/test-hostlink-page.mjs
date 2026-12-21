@@ -2,7 +2,9 @@
 // The page's side of P1 in headless Chromium, with real WebCrypto and IndexedDB: this browser's device key kept
 // non-extractable across loads (exportKey of its private half fails, and no fallback), the Agents page's pairing link
 // taken out of the address bar at once with the person asked first and told where a link may come from, a link with
-// its pairing in the query refused, and pairing from the page through the relay program to a real host.
+// its pairing in the query refused, and pairing from the page through the relay program to a real host. Signing out
+// (the account menu's Sign out) forgets this browser's hosts: the records, the device key and every open host link, in
+// this tab and the site's others; signed in again, no hosts, and the old record can't reach the host.
 //   CHROME=google-chrome bun web/workspace/hostlink/test-hostlink-page.mjs
 import { join } from "node:path";
 import { browser } from "../../agents/a14-cases.mjs";
@@ -17,8 +19,16 @@ const entry = join(here, "test-hostlink-page-entry.ts");
 const built = await Bun.build({ entrypoints: [entry], target: "browser", format: "esm", define: { __SB_RELAYS__: "[]" } });
 if (!built.success) throw new Error("the test entry didn't build: " + built.logs.join("\n"));
 const js = await built.outputs[0].text();
-const html = `<!doctype html><html><head></head><body><div class="top"><span class="top-actions"></span></div><div id="toast" hidden></div><script type="module" src="/entry.js"></script></body></html>`;
-const server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: (r) => new URL(r.url).pathname === "/entry.js" ? new Response(js, { headers: { "content-type": "text/javascript" } }) : new Response(html, { headers: { "content-type": "text/html" } }) });
+const html = `<!doctype html><html><head></head><body><div class="top"><span class="top-actions"></span><span id="acct"></span></div><div id="toast" hidden></div><script type="module" src="/entry.js"></script></body></html>`;
+// (the site's account: signed in or out, and its sign-out, as the account menu (../account.ts) asks them)
+let signedIn = false, logouts = 0;
+const server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: (r) => {
+  const path = new URL(r.url).pathname;
+  if (path === "/entry.js") return new Response(js, { headers: { "content-type": "text/javascript" } });
+  if (path === "/api/share/me") return signedIn ? Response.json({ account_id: "acct-1", name: "Ada", email: "ada@example.com", usage: 0, limits: null }) : new Response("{}", { status: 401 });
+  if (path === "/auth/logout" && r.method === "POST") { logouts++; signedIn = false; return Response.json({}); }
+  return new Response(html, { headers: { "content-type": "text/html" } });
+} });
 const site = `http://127.0.0.1:${server.port}`;
 
 // (a relay program, open: the page's sign-in token for a hosted relay comes with that relay; a host linked to it)
@@ -98,6 +108,62 @@ try {
     ok(await seen(P, `JSON.parse(localStorage.getItem("sb-hosts-v1") ?? "[]").length === 0`, 10_000) && await until(() => H.sessions.list().devices.length === 0, 5000), "P-9: Forget: the host drops this browser's key, and the page forgets the host");
     ok(await seen(P, `!document.querySelector("dialog.sb-hosts-dlg[open] .arts-item")`, 5000), "C9: …and the list shows it gone");
     ok(P.errors.length === 0, "C9: no exceptions on the page through pairing and Forget", P.errors);
+  }
+  // ---- signing out forgets this browser's hosts, in every tab
+  {
+    signedIn = true;
+    const A = await B.tab();
+    // (a new device key first: Forget above had the host drop this one, and a dropped key is refused from then on)
+    await go(A, site + "/agents/"); await A.ev(`h.resetKey()`);
+    await go(A, pairingUrl(site, H.pairing().query));
+    ok(await seen(A, `!!document.querySelector("dialog.sb-hosts-dlg[open] .sb-yes")`, 5000), "S-0: signed in, a pairing link: the person is asked");
+    await A.ev(`document.querySelector("dialog.sb-hosts-dlg[open] .sb-yes").click()`);
+    ok(await seen(A, `h.records().length === 1`, 10_000), "S-0: …and pairs with the host", await A.ev(`document.querySelector("dialog.sb-hosts-dlg .sb-hosts-msg")?.textContent`));
+    const old = await A.ev(`h.records()[0]`), key = await A.ev(`h.publicKey()`);
+    const before = H.sessions.list().devices.length;
+    // (a second tab of the site, with a link to the host open and its Hosts list showing)
+    const T = await B.tab(); await go(T, site + "/agents/");
+    ok((await A.ev(`h.open()`))?.open === 1 && (await T.ev(`h.open()`))?.open === 1, "S-0: a link to the host open in this tab and in a second tab");
+    await T.ev(`localStorage.setItem("sb-hosts-preview", "1"); window.hooksRun(); document.getElementById("sb-hosts-btn").click()`);
+    ok(await seen(T, `[...document.querySelectorAll("dialog.sb-hosts-dlg[open] .arts-item")].some((x) => /lab box/.test(x.textContent))`, 5000), "S-0: …whose Hosts list shows it");
+    // (Sign out, from the account menu)
+    ok(await seen(A, `!!document.querySelector(".sbacct-btn")`, 5000), "S-1: the account menu, signed in");
+    const n = A.loads;
+    await A.ev(`(() => { document.querySelector(".sbacct-btn").click(); [...document.querySelectorAll(".sbacct-menu [role=menuitem]")].find((b) => b.textContent === "Sign out").click(); })()`);
+    await settle(A, n);
+    ok(logouts === 1 && A.loads > n, "S-1: Sign out asks the server to sign out, and the page reloads", { logouts });
+    const after = await A.ev(`(async () => ({ kept: localStorage.getItem("sb-hosts-v1"), records: h.records().length, db: await h.hasDeviceDb() }))()`);
+    ok(after.kept === null && after.records === 0 && after.db === false, "S-2: signed out, this browser keeps no host records (no pinned host keys) and no device key", after);
+    // (the second tab: its link closed, its list emptied, by the sign-out in the first)
+    ok(await seen(T, `h.ended()[0]?.reason === "signed out"`, 5000), "S-3: the second tab's open link to the host is closed", await T.ev(`h.ended()`));
+    ok(await seen(T, `!document.querySelector("dialog.sb-hosts-dlg[open] .arts-item") && /isn't paired/.test(document.querySelector("dialog.sb-hosts-dlg[open]")?.textContent ?? "")`, 5000), "S-3: …and its Hosts list shows no hosts");
+    ok((await T.ev(`h.records().length`)) === 0, "S-3: …and it finds no records either");
+    // (signed in again: no hosts)
+    signedIn = true;
+    const m = A.loads; await A.send("Page.reload", {}); await settle(A, m);
+    ok(await seen(A, `!!document.querySelector(".sbacct-btn")`, 5000), "S-4: signed in again");
+    await A.ev(`localStorage.setItem("sb-hosts-preview", "1"); window.hooksRun(); document.getElementById("sb-hosts-btn").click()`);
+    ok(await seen(A, `/isn't paired with any host/.test(document.querySelector("dialog.sb-hosts-dlg[open]")?.textContent ?? "")`, 5000) && (await A.ev(`h.records().length`)) === 0, "S-4: …and the Hosts list shows no hosts");
+    // (even with the old record put back, as someone who copied it might: this browser's key is a new one, and the
+    //  host refuses it)
+    ok((await A.ev(`h.plant(${JSON.stringify(old)})`)) === true, "S-5: the old record put back by hand");
+    const again = await A.ev(`h.open()`);
+    ok(again?.failed && (await A.ev(`h.publicKey()`)) !== key && H.sessions.list().devices.length === before, "S-5: …can't reach the host: this browser's device key is new, and the host doesn't know it", again);
+    await A.ev(`h.forget()`);
+    ok(A.errors.length === 0 && T.errors.length === 0, "S-6: no exceptions in either tab through the sign-out", [A.errors, T.errors]);
+  }
+  // ---- forgetHosts in a tab: its own open links closed; nothing paired, or twice: safe
+  {
+    const P = await B.tab(); await go(P, site + "/agents/");
+    const { query } = H.pairing();
+    const paired = await P.ev(`(async () => { location.hash = ${JSON.stringify(query)}; for (let i = 0; i < 100 && !document.querySelector("dialog.sb-hosts-dlg[open] .sb-yes"); i++) await new Promise((r) => setTimeout(r, 50)); document.querySelector("dialog.sb-hosts-dlg[open] .sb-yes").click(); for (let i = 0; i < 200 && !h.records().length; i++) await new Promise((r) => setTimeout(r, 50)); return h.records().length; })()`);
+    ok(paired === 1 && (await P.ev(`h.open()`))?.open === 1, "F-1: paired again, a link open in this tab");
+    const e0 = await P.ev(`h.epoch()`);
+    await P.ev(`h.forget()`);
+    const r = await P.ev(`(async () => ({ ended: h.ended(), records: h.records().length, kept: localStorage.getItem("sb-hosts-v1"), db: await h.hasDeviceDb(), epoch: h.epoch() }))()`);
+    ok(r.ended[0]?.reason === "signed out" && r.records === 0 && r.kept === null && r.db === false && r.epoch > e0, "F-1: forgetHosts closes this tab's own link, and forgets the records and the device key", r);
+    const twice = await P.ev(`(async () => { try { await h.forget(); await h.forget(); return { ok: true, records: h.records().length, db: await h.hasDeviceDb() }; } catch (e) { return { ok: false, e: String(e) }; } })()`);
+    ok(twice.ok && twice.records === 0 && twice.db === false && P.errors.length === 0, "F-2: with nothing paired, and called again: nothing thrown, nothing left", twice);
   }
 } finally {
   await B.close();

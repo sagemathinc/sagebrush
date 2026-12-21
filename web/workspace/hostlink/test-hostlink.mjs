@@ -2,7 +2,8 @@
 // The page's side of P1 (web/workspace/hostlink): this browser's device key (non-extractable WebCrypto X25519, no
 // fallback), the pairing link (in the fragment only), and the page's client against the real relay program and a real
 // host transport (host/src): pairing with the host's code through the relay, the host's key pinned from the link,
-// reconnecting by the device key alone, over loopback too, and forgetting a host (the host drops the key).
+// reconnecting by the device key alone, over loopback too, forgetting a host (the host drops the key), and sign-out's
+// forgetHosts closing every open connection (and a pairing under way keeping nothing).
 //   bun web/workspace/hostlink/test-hostlink.mjs
 import { x25519 } from "@noble/curves/ed25519.js";
 import { join } from "node:path";
@@ -15,6 +16,7 @@ import { check, cleanup, freePort, spawnTracked, tempHome, until } from "../../.
 import { deviceKey } from "./device-key.ts";
 import { b64u, connectHost, hello } from "./host-client.ts";
 import { forgetHost, hostRecords, openHost, pairFromLink } from "./hosts.ts";
+import { forgetHosts, linkEpoch } from "./sign-out.ts";
 import { allowedRelay, readPairing, scrubbed } from "./pair-url.ts";
 
 const { ok, done } = check("hostlink");
@@ -196,6 +198,35 @@ const deadRelay = `ws://127.0.0.1:${dead.port}`;
   ok(f !== "still pending" && f.removedAtHost, "C5: Forget past a relay that never answers: bounded, and the host drops the key over loopback", f);
 }
 dead.stop(true);
+{
+  // (sign-out: forgetHosts closes every open host connection, through the relay and over loopback. A browser of its
+  //  own: Forget above had the host drop this one's key)
+  const so = { ...opts, device: await deviceKey(memStore()), storage: memStorage() };
+  const paired = await pairFromLink(readPairing(pairingUrl("https://sagebrush.example", H.pairing().query)).pairing, so);
+  const r0 = paired.ok ? paired.record : null;
+  const a = r0 ? await openHost(r0, so) : {}, b = r0 ? await openHost({ ...r0, relay: undefined, port: H.loopbackPort }, so) : {};
+  ok("client" in a && "client" in b, "S: two connections to the host open", { paired, a, b });
+  const e0 = linkEpoch();
+  await forgetHosts();
+  const ends = await within(Promise.all([a.client.closed, b.client.closed]), 2000);
+  ok(Array.isArray(ends) && ends.every((c) => c.reason === "signed out") && linkEpoch() > e0, "S: forgetHosts closes both at once", ends);
+  ok((await a.client.call("chat.echo", { text: "hi" })).closed?.reason === "signed out", "S: …and a call on one answers closed, never reaching the host");
+  // (a pairing under way when the sign-out comes: no socket, nothing kept)
+  const p = readPairing(pairingUrl("https://sagebrush.example", H.pairing().query)).pairing;
+  const m = memStorage();
+  const count = () => H.sessions.list().devices.length, n0 = count();
+  const under = pairFromLink(p, { ...opts, device: await deviceKey(memStore()), storage: m });
+  await forgetHosts();
+  const r = await under;
+  ok(!r.ok && /Signed out while pairing/.test(r.message) && hostRecords(m).length === 0 && count() === n0, "S: a pairing under way at a sign-out keeps nothing, and the host isn't given the code", r);
+  // (nothing open, and again: nothing thrown)
+  let threw = null; try { await forgetHosts(); await forgetHosts(); } catch (e) { threw = String(e); }
+  ok(threw === null, "S: forgetHosts with nothing open, twice: safe", threw);
+  // (the record is still usable afterwards here: the stand-in storage and key aren't the page's)
+  const c = await openHost(r0, so);
+  ok("client" in c, "S: …and a connection opened after it is a new one, not closed by it");
+  if ("client" in c) c.client.close();
+}
 {
   const f = await forgetHost(rec, opts);
   ok(hostRecords(storage).length === 0, "forgetting the host: the record goes (the host dropped this browser's key just before)", f);

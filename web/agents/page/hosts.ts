@@ -9,6 +9,7 @@
 //   terminal or panel, never from a message.
 import { forgetHost, hostRecords, pairFromLink, type HostRecord } from "../../workspace/hostlink/hosts";
 import { readPairing, scrubbed, type Pairing } from "../../workspace/hostlink/pair-url";
+import { HOSTS_FORGOTTEN } from "../../workspace/hostlink/sign-out";
 import { esc, toast } from "./dom";
 import { hooks } from "./hooks";
 
@@ -51,6 +52,11 @@ function hostsList(d: HTMLDialogElement) {
       toast(r.removedAtHost ? `Forgot ${h.name}: it no longer accepts this browser.` : `Forgot ${h.name} here. It couldn't be reached, so remove this browser on the host too.`, 4000);
     };
   }
+}
+
+// (a sign-out, in this tab or another, forgot every host: an open Hosts list shows that)
+if (typeof window !== "undefined") {
+  window.addEventListener(HOSTS_FORGOTTEN, () => { for (const d of document.querySelectorAll<HTMLDialogElement>("dialog.sb-hosts-dlg")) hostsList(d); });
 }
 
 /** The hosts this browser is paired with, each with Forget. */

@@ -6,9 +6,10 @@
 import { deviceKey, type DeviceKey } from "./device-key";
 import { b64u, connectHost, hello, type ConnectOptions, type HostAddress, type HostClient, type Reply } from "./host-client";
 import { allowedRelay, HOST_ID, NOISE_KEY, relayOrigin, type Pairing } from "./pair-url";
+import { HOSTS_KEY, linkEpoch } from "./sign-out";
 
 export type HostRecord = { id: string; name: string; key: string; relay?: string; port?: number; paired: number };
-const KEY = "sb-hosts-v1";
+const KEY = HOSTS_KEY;
 
 function valid(r: Partial<HostRecord>): r is HostRecord {
   return typeof r.id === "string" && HOST_ID.test(r.id) && typeof r.key === "string" && NOISE_KEY.test(r.key) && typeof r.name === "string" && r.name.length <= 80
@@ -61,6 +62,7 @@ export type PairResult = { ok: true; record: HostRecord; fingerprint: string } |
 /** Pair with the host a link names: its code at hello, over the first way in that opens; kept on success. */
 export async function pairFromLink(p: Pairing, o: PairOptions): Promise<PairResult> {
   const storage = o.storage ?? localStorage;
+  const epoch = linkEpoch();
   if (!p.code) return { ok: false, message: "This link has no pairing code. Make a new one on the host." };
   if (p.relay && !allowedRelay(p.relay, o.relays)) return { ok: false, message: `This page doesn't use the relay ${p.relay}. Pair from the host's own site, or on this computer.` };
   const known = hostRecords(storage).find((x) => x.id === p.host);
@@ -70,12 +72,16 @@ export async function pairFromLink(p: Pairing, o: PairOptions): Promise<PairResu
   try { device = o.device ?? (await deviceKey()); } catch (e) { return { ok: false, message: (e as Error).message }; }
   const connect = o.connect ?? connectHost;
   let last = "the host couldn't be reached";
+  const signedOut: PairResult = { ok: false, message: "Signed out while pairing, so this browser didn't pair with the host." };
   for (const a of addressesOf(p)) {
+    // (signed out while pairing (sign-out.ts): the host isn't given the code, and nothing is kept)
+    if (linkEpoch() !== epoch) return signedOut;
     const c = await connect(a, { ...o, device });
     if ("failed" in c) { last = c.failed.reason || `closed (${c.failed.code})`; continue; }
     const r = await hello(c.client, { code: p.code, name: o.name });
     const res = r.result as { host?: { id: string; name: string }; device?: { fingerprint: string }; paired?: string } | undefined;
     if (!res?.host || res.host.id !== p.host) { c.client.close(1000, "refused"); return { ok: false, message: r.error?.message ?? (r.closed || r.timeout ? "the host closed the connection while pairing" : "the host refused the pairing"), reply: r }; }
+    if (linkEpoch() !== epoch) { c.client.close(1000, "signed out"); return signedOut; }
     const record: HostRecord = { id: p.host, name: String(res.host.name ?? "").slice(0, 80) || "a host", key: p.key, ...(p.relay ? { relay: p.relay } : {}), ...(p.port ? { port: p.port } : {}), paired: (o.now ?? Date.now)() };
     let kept = false, why = "";
     try { kept = keepHost(record, storage); } catch (e) { why = String((e as Error)?.message ?? e).slice(0, 200); }

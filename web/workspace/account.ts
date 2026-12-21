@@ -4,6 +4,7 @@
 // them, Sign out); for any other answer (another status, a parse or network
 // error, or the 10 s timeout), nothing. Read once as the page loads: a sign-in or a sign-out reloads the page.
 import { signInUrl, type ShareStatus } from "../share-client/upload";
+import { forgetHosts } from "./hostlink/sign-out";
 
 /** The account's endpoint: a 2xx with JSON means signed in, 401 signed out; anything else (another status, a parse or
  * network error, or the 10 s timeout) hides the control. */
@@ -256,7 +257,11 @@ export function mountAccount(slot: HTMLElement, host: AccountHost = {}): { ready
 /** This browser's site keys (fleet-site-key.ts's database): deleted at sign-out, so a binding made for them can sign
  *  nothing more from this browser (it lapses at its own end, at most 7 days). By name, so no fleet code loads here. */
 const SITE_KEY_DB = "sagebrush-site-key-v1";
+/** Sign out: this browser's paired hosts forgotten first (hostlink/sign-out.ts: their records, the device key, every
+ *  open host connection in every tab of this site), so the next person to sign in here can't reach them; then the
+ *  server's sign-out, the site keys, and the reload. */
 async function signOut(): Promise<void> {
+  await forgetHosts();
   try { await fetch(SIGN_OUT_URL, { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: "{}" }); } catch {}
   await new Promise<void>((done) => { try { const r = indexedDB.deleteDatabase(SITE_KEY_DB); r.onsuccess = r.onerror = r.onblocked = () => done(); } catch { done(); } });
   location.reload();

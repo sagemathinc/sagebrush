@@ -1,10 +1,15 @@
 // The page entry for test-hostlink-page.mjs: the Agents page's hosts module (its pairing link handling and dialogs),
 // after the agent link's reader (../pair-link.ts, first, as the Agents page imports it), and this browser's device key,
-// with a few probes the test calls.
+// with a few probes the test calls. The account menu (../account.ts), whose Sign out forgets this browser's hosts
+// (sign-out.ts), in the bar where the page has it.
 import { pairLink } from "../pair-link";
 import "../../agents/page/hosts";
 import { hooks } from "../../agents/page/hooks";
-import { deviceKey } from "./device-key";
+import { mountAccount } from "../account";
+import { deviceKey, resetDeviceKey } from "./device-key";
+import type { HostClient } from "./host-client";
+import { hostRecords, keepHost, openHost, type HostRecord } from "./hosts";
+import { forgetHosts, linkEpoch } from "./sign-out";
 
 const DB = "sagebrush-host-device-v1";
 const kept = () => new Promise<CryptoKeyPair | undefined>((resolve, reject) => {
@@ -26,5 +31,27 @@ const kept = () => new Promise<CryptoKeyPair | undefined>((resolve, reject) => {
     try { await deviceKey(store); return { message: "", kept: store.k !== undefined }; } catch (e) { return { message: (e as Error).message, kept: store.k !== undefined }; } finally { (crypto.subtle as any).generateKey = real; }
   },
 };
+// (this tab's open host links, and how each ended)
+const links: { client: HostClient; ended: { code: number; reason: string } | null }[] = [];
+(window as any).h = {
+  records: () => hostRecords(),
+  plant: (r: HostRecord) => keepHost(r),
+  epoch: () => linkEpoch(),
+  forget: () => forgetHosts(),
+  resetKey: () => resetDeviceKey(),
+  async open(r?: HostRecord) {
+    const o = await openHost(r ?? hostRecords()[0], { relays: [] });
+    if ("failed" in o) return { failed: o.failed };
+    const l = { client: o.client, ended: null as { code: number; reason: string } | null };
+    void o.client.closed.then((c) => { l.ended = c; });
+    links.push(l);
+    return { open: links.length };
+  },
+  ended: () => links.map((l) => l.ended),
+  publicKey: () => deviceKey().then((d) => [...d.publicRaw].join(",")),
+  hasDeviceDb: () => indexedDB.databases().then((d) => d.some((x) => x.name === DB)),
+};
+const slot = document.getElementById("acct");
+if (slot) mountAccount(slot);
 (window as any).hooksRun = () => { for (const f of hooks.headerRender) f(undefined as any); };
 (window as any).ready = true;
