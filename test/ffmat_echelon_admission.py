@@ -115,9 +115,12 @@ def rand_matrix(F, r, c, seed=1, big=False):
     import random
     g = random.Random(seed)
     p = int(F.order())
+    # (from elements: the rows form these JSON-route cases measure; a
+    # matrix built from plain ints is held packed, and its rows, made at
+    # the first read, would count in the measured call)
     if big:
-        return matrix(F, r, c, [p - 1 - g.randrange(1000) for _ in range(r * c)])
-    return matrix(F, r, c, [g.randrange(p) for _ in range(r * c)])
+        return matrix(F, r, c, [F(p - 1 - g.randrange(1000)) for _ in range(r * c)])
+    return matrix(F, r, c, [F(g.randrange(p)) for _ in range(r * c)])
 
 
 def rank_r(F, m, n, r, seed=2):
@@ -469,7 +472,7 @@ def case_mem_W():
             base = sys._sagebrush_heap_used()
         pk = measure(lambda: FM._engine_echelon(rows, F, c, p, True))
         m = pk.value[0]
-        del pk.value  # (only the rows stay alive: astra2's note)
+        del pk.value  # (only the rows stay alive: the correctness review's note)
         if PYJS:
             held = sys._sagebrush_heap_used()
             del m

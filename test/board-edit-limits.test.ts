@@ -64,7 +64,7 @@ test("board open limits: the cross-field checks, at their exact bounds", () => {
   refused(["SAVE_QUIET_MS=5001", "SAVE_MAX_DELAY_MS=5000"], {}, /SAVE_MAX_DELAY_MS/);
   ok(["MEMORY_MAX=134217728", "EDIT_MAX=16777216", "BODY_MAX=65536"]);
   refused(["MEMORY_MAX=134217727", "EDIT_MAX=16777216", "BODY_MAX=65536", "QUEUE_BYTES=1048576"], {}, /8 x EDIT_MAX/);
-  // (daybreak3, Oct 24: an edit of a board EDIT_MAX allows fits MERGE_WORK; EDIT_MAX's whole range reachable)
+  // (the hardening review, Oct 24: an edit of a board EDIT_MAX allows fits MERGE_WORK; EDIT_MAX's whole range reachable)
   ok(["MERGE_WORK=134217728", "EDIT_MAX=16777216"]);
   refused(["MERGE_WORK=134217727", "EDIT_MAX=16777216"], {}, /8 x EDIT_MAX/);
   ok(["FILE_MAX=134217728", "EDIT_MAX=134217728", "MEMORY_MAX=1073741824", "MERGE_WORK=1073741824"]);

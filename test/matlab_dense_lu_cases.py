@@ -2,7 +2,7 @@
 # lib/_matlab.py _lu_engine and src/runtime/numpy_linalg.ts lu_factors / lu_solve.  Below 256 rows
 # the factors are lu_'s own elimination's, bit for bit, in every output form (ties, zero and
 # subnormal pivots, signed zeros, rectangular A); from 256 rows (engine/nd's blocked dgetrf,
-# @sagebrush's ruling of Dec 8) the row order and det's sign are exact and the factors agree
+# the coordinator's ruling of Dec 8) the row order and det's sign are exact and the factors agree
 # normwise within 1e-13.  Run under the engine by test/matlab-lu.test.ts: each check prints one
 # "ok ..." line, and any failure raises.
 import struct

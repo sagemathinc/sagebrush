@@ -88,7 +88,7 @@ for (const status of [204, 205, 304]) {
   ok(r.status === 201 && r.statusText === "Made" && r.headers.get("content-type") === "text/plain", "status, statusText and headers are kept");
   ok(JSON.stringify(r.headers.getSetCookie()) === JSON.stringify(["a=1; Path=/", "b=2; Path=/"]), "each set-cookie is kept, separately");
 }
-// ---- no cookie from a user-content host (sec2 U1, C3): with redirects not followed, it throws; the app may set one
+// ---- no cookie from a user-content host (the security review U1, C3): with redirects not followed, it throws; the app may set one
 {
   const cookie = (status = 200) => new Response(status === 204 || status === 304 ? null : "x", { status, headers: { "set-cookie": "s=1; Path=/" } });
   const K = "abcdefghijklmnopqrstuvwxyz".slice(0, 20) + "234567";

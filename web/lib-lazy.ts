@@ -11,7 +11,11 @@
 // module compiles from its source.
 //
 // The packages' files (packages/, src/compile.ts) are fetched the same way,
-// as globalThis.__SAGEBRUSH_PACKAGES__ {registry, files}.
+// as globalThis.__SAGEBRUSH_PACKAGES__ {registry, files}. The worker carries
+// each package's registry entry without its per-file pins and the package's
+// directory, not each file: the pins are in the package's own src chunk, read
+// from the same checked bytes as its files when the chunk is installed, and
+// held to them strictly (pkgChunk).
 //
 // It must be imported before src/compile.ts, which reads __PYJS_LIB__ and
 // __SAGEBRUSH_PACKAGES__ when it is loaded.
@@ -25,6 +29,45 @@ const M = __SB_LIB__;
 type Kind = "src" | "pre";
 const sources: Record<string, string> = Object.create(null);
 const pkgSources: Record<string, string> = Object.create(null);
+// (each installed package group's pins: "<dir>/<path>" -> SHA-256, from its src chunk)
+const pkgPins: Record<string, Record<string, string>> = Object.create(null);
+const DIRS: Record<string, string> = M.packages.dirs;
+const HEX64 = /^[0-9a-f]{64}$/;
+// The package group a package path "<dir>/<path>" is in, by its directory, or undefined: only a well-formed path (no
+// empty, "." or ".." segment, no leading "/", backslash or NUL) of a known directory, matched at the segment boundary,
+// and never a path the library owns
+function pkgGroupOf(path: unknown): string | undefined {
+  if (typeof path !== "string" || path.startsWith("/") || path.includes("\\") || path.includes("\0")) return undefined;
+  const parts = path.split("/");
+  if (parts.length < 2 || parts.some((x) => x === "" || x === "." || x === "..")) return undefined;
+  if (!Object.hasOwn(DIRS, parts[0]) || Object.hasOwn(M.files, path)) return undefined;
+  return DIRS[parts[0]];
+}
+// A package's src chunk, checked whole before any of it is used: its pins an object of its own paths -> 64 hex
+// digits, exactly its files (a file without a pin, or a pin without its file, refuses the package), every path its
+// own directory's
+function pkgChunk(group: string, c: any): { files: Record<string, string>; pins: Record<string, string> } {
+  const files = c?.files, pins = c?.pins?.files;
+  const bad = (why: string) => new Error(`the package chunk ${group} is refused: ${why}`);
+  if (files === null || typeof files !== "object" || Array.isArray(files)) throw bad("no files");
+  if (pins === null || typeof pins !== "object" || Array.isArray(pins)) throw bad("no pins");
+  const reg: any = M.packages.registry;
+  const id = c.pins.id;
+  if (typeof id !== "string" || !Object.hasOwn(reg?.packages ?? {}, id) || DIRS[reg.packages[id].dir] !== group) throw bad("its pins are not this package's");
+  // (the pins are the registry's, by the path in the package; its files are "<dir>/<path>")
+  const dir: string = reg.packages[id].dir;
+  for (const [path, pin] of Object.entries(pins)) {
+    if (typeof pin !== "string" || !HEX64.test(pin)) throw bad(`${path}'s pin is not 64 hex digits`);
+    if (pkgGroupOf(dir + "/" + path) !== group) throw bad(`${path} is not one of its own paths`);
+    if (!Object.hasOwn(files, dir + "/" + path)) throw bad(`${path} is pinned but not there`);
+  }
+  for (const [path, text] of Object.entries(files)) {
+    if (typeof text !== "string") throw bad(`${path} is not text`);
+    if (pkgGroupOf(path) !== group) throw bad(`${path} is not one of its own paths`);
+    if (!Object.hasOwn(pins, path.slice(dir.length + 1))) throw bad(`${path} has no pin`);
+  }
+  return { files, pins };
+}
 const installed = new Set<string>(); // group + "." + kind
 const precompiled = { build: M.build, modules: Object.create(null) };
 g.__SAGEBRUSH_PRECOMPILED__ = precompiled;
@@ -62,15 +105,22 @@ function install(group: string, kind: Kind, bytes: Uint8Array) {
   if (installed.has(group + "." + kind)) return;
   const c = JSON.parse(new TextDecoder().decode(bytes));
   if (c?.build !== M.build || c.group !== group || c.kind !== kind) throw new Error("not this build's chunk");
-  if (kind === "src") {
+  if (kind === "src" && Object.values(DIRS).includes(group)) {
+    // (a package's: checked whole first, so a refused one installs nothing)
+    const { files, pins } = pkgChunk(group, c);
+    for (const [path, text] of Object.entries(files)) pkgSources[path] = text as string;
+    pkgPins[group] = pins;
+  } else if (kind === "src") {
     for (const [path, text] of Object.entries(c.files ?? {})) {
       if (typeof text !== "string") continue;
       if (Object.hasOwn(M.files, path) && M.files[path] === group) sources[path] = text;
-      else if (Object.hasOwn(M.packages.files, path) && M.packages.files[path] === group) pkgSources[path] = text;
     }
   } else {
+    // (a package's compiled code only once its sources are installed, checked whole: never for a refused package. The
+    // async prefetch may have it first; it is then installed after the sources, by the next use, loadSync)
+    if (Object.values(DIRS).includes(group) && !installed.has(group + ".src")) return;
     // (a library file's, or a package file's: "pkg:<dir>/<path>", src/compile.ts)
-    const groupOf = (p: unknown) => (typeof p !== "string" ? undefined : p.startsWith("pkg:") ? (Object.hasOwn(M.packages.files, p.slice(4)) ? M.packages.files[p.slice(4)] : undefined) : Object.hasOwn(M.files, p) ? M.files[p] : undefined);
+    const groupOf = (p: unknown) => (typeof p !== "string" ? undefined : p.startsWith("pkg:") ? pkgGroupOf(p.slice(4)) : Object.hasOwn(M.files, p) ? M.files[p] : undefined);
     for (const [key, m] of Object.entries<any>(c.modules ?? {})) if (m && groupOf(m.path) === group) precompiled.modules[key] = m;
   }
   installed.add(group + "." + kind);
@@ -151,16 +201,52 @@ for (const [path, group] of Object.entries(M.files))
     },
   });
 g.__PYJS_LIB__ = lib;
-const pkgFiles: Record<string, string> = {};
-for (const [path, group] of Object.entries(M.packages.files))
-  Object.defineProperty(pkgFiles, path, {
-    enumerable: true,
+// (a package's files and pins: its group fetched the first time either is asked for, src/compile.ts mountPackage)
+const pkgLoaded = (group: string) => {
+  if (!installed.has(group + ".src")) loadSync(group);
+};
+const pkgFiles = new Proxy(Object.create(null) as Record<string, string>, {
+  get(_t, key) {
+    const group = pkgGroupOf(key);
+    if (group === undefined) return undefined;
+    pkgLoaded(group);
+    return pkgSources[key as string];
+  },
+  has(_t, key) {
+    const group = pkgGroupOf(key);
+    if (group === undefined) return false;
+    pkgLoaded(group);
+    return Object.hasOwn(pkgSources, key as string);
+  },
+  // (the files installed so far: enumerating fetches nothing)
+  ownKeys() {
+    return Object.keys(pkgSources);
+  },
+  getOwnPropertyDescriptor(_t, key) {
+    const group = pkgGroupOf(key);
+    if (group === undefined) return undefined;
+    pkgLoaded(group);
+    return Object.hasOwn(pkgSources, key as string) ? { value: pkgSources[key as string], enumerable: true, configurable: true, writable: false } : undefined;
+  },
+});
+const reg: any = M.packages.registry;
+const pkgEntries: Record<string, unknown> = {};
+for (const [id, entry] of Object.entries<any>(reg?.packages ?? {})) {
+  const e = { ...entry };
+  const group = DIRS[entry.dir];
+  // (not enumerable: the registry's JSON, for importlib.metadata and the docs search (src/compile.ts
+  // __pyjs_package_registry__), never asks for it, so a query about one package fetches no package's chunk)
+  Object.defineProperty(e, "files", {
+    enumerable: false,
     get() {
-      if (!(path in pkgSources)) loadSync(group);
-      return pkgSources[path];
+      if (group === undefined) throw new Error(`the package ${id} has no chunk in this worker`);
+      pkgLoaded(group);
+      return pkgPins[group];
     },
   });
-g.__SAGEBRUSH_PACKAGES__ = { registry: M.packages.registry, files: pkgFiles };
+  pkgEntries[id] = e;
+}
+g.__SAGEBRUSH_PACKAGES__ = { registry: { ...reg, packages: pkgEntries }, files: pkgFiles };
 
 // The pinned zone data (web/tzdata-chunks.mts), for the browser's time
 // (lib/_pytime.py, through _time._pinned): a zone's TZif file, or null where
