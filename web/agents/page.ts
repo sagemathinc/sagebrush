@@ -22,6 +22,7 @@ import { CLOUD_KIND } from "../cloud-volume/location";
 import "../workspace/pair-link";
 // (a host's pairing link: its fragment read and taken out of the address bar before anything else reads the URL)
 import "./page/hosts";
+import "./page/host-files";
 import "../workspace/space-gate";
 import "../board/blocks";
 import "../markdown";

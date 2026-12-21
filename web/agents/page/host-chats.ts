@@ -6,47 +6,49 @@
 // Until the install slice (P3), this is behind the "Agent hosts (preview)" switch, as the Hosts list is: it opens from
 // a host's row there, as a window of its own. Folding the host's chats into the page's chat list is a later step.
 import { AGENT_NAMES, HostChats, type AgentKind, type ChatSummary, type Models } from "../../workspace/hostlink/host-chats";
-import { hostRecords, openHost, type HostRecord } from "../../workspace/hostlink/hosts";
+import { hostRecords, type HostRecord } from "../../workspace/hostlink/hosts";
 import type { HostClient } from "../../workspace/hostlink/host-client";
 import { turnNode, userNode } from "../../workspace/agent-chat/view";
 import type { Thread, UserEntry } from "../../workspace/agent-chat/events";
 import { esc, toast } from "./dom";
 import { render as markdown } from "../../markdown";
 import { colorBlock } from "../code-color";
-import { hostLinkAuth, RELAYS } from "./hosts";
+import { linkOf, openLink, type HostLink } from "./host-live";
 
-// (redraw: the window shown now; a window opened again takes it over, so its chats stay live)
-type Live = { record: HostRecord; client: HostClient | null; chats: HostChats; models: Models | null; down?: string; redraw: () => void; opening: Promise<void> | null };
+// (redraw: the window shown now; a window opened again takes it over, so its chats stay live. The connection is the
+//  host's one link (host-live.ts), shared with its files; `gen`: the link's opening these chats last caught up after)
+type Live = { record: HostRecord; readonly client: HostClient | null; readonly down?: string; chats: HostChats; models: Models | null; redraw: () => void; gen: number };
 const live = new Map<string, Live>();
 /** the person's unsent text per conversation (host id, conversation id), kept while the page is open */
 const drafts = new Map<string, string>();
 
+/** After the link (re)opened: the list, each open conversation's events since, and the host's model choices. */
+async function catchUp(L: Live, link: HostLink) {
+  if (!link.client || L.gen === link.gen) return;
+  L.gen = link.gen;
+  await L.chats.resume();
+  L.models ??= await L.chats.models();
+}
+
 /** The host's connection and its chats: opened once, kept while the page is open, opened again after it drops (by
- *  whatever the person does next: Send, Stop, a choice, another chat). */
+ *  whatever the person does next: Send, Stop, a choice, another chat; or by the host's files, which share it). */
 async function connect(record: HostRecord, redraw: () => void): Promise<Live> {
+  const link = linkOf(record);
   let l = live.get(record.id);
   if (!l) {
-    const proxy = { call: (m: string, p?: unknown, ms?: number) => (l!.client ? l!.client.call(m, p, ms) : Promise.resolve({ closed: { code: 1006, reason: l!.down ?? "not connected" } })) };
-    l = { record, client: null, chats: null as unknown as HostChats, models: null, redraw, opening: null };
-    l.chats = new HostChats(proxy, { list: () => l!.redraw(), change: () => l!.redraw() });
-    live.set(record.id, l);
+    const proxy = { call: (m: string, p?: unknown, ms?: number) => (link.client ? link.client.call(m, p, ms) : Promise.resolve({ closed: { code: 1006, reason: link.down ?? "not connected" } })) };
+    const L: Live = { record, get client() { return link.client; }, get down() { return link.down; }, chats: null as unknown as HostChats, models: null, redraw, gen: 0 };
+    L.chats = new HostChats(proxy, { list: () => L.redraw(), change: () => L.redraw() });
+    link.notify.add((method, params) => L.chats.notify(method, params));
+    // (opened or closed, by these chats or by anything else using the link: drawn, and caught up if it opened)
+    link.state.add(() => { L.redraw(); void catchUp(L, link); });
+    live.set(record.id, L);
+    l = L;
   }
   l.redraw = redraw;
-  if (l.client) return l;
-  const L = l;
-  L.opening ??= (async () => {
-    const h = await openHost(record, {
-      relays: RELAYS, token: hostLinkAuth.token,
-      onNotify: (method, params) => L.chats.notify(method, params),
-      onClose: (c) => { L.client = null; L.down = c.reason || `closed (${c.code})`; L.redraw(); },
-    });
-    if ("failed" in h) { L.down = h.failed; return; }
-    L.client = h.client; L.down = undefined;
-    await L.chats.resume();
-    L.models ??= await L.chats.models();
-  })().finally(() => { L.opening = null; });
-  await L.opening;
-  return L;
+  await openLink(record);
+  await catchUp(l, link);
+  return l;
 }
 
 // (the page's Markdown, as render.ts's md: code blocks in colour up to 64k characters, remote pictures click-to-load)
@@ -81,7 +83,7 @@ export async function openHostChats(id: string) {
   const redraw = () => { if (closed || queued) return; queued = true; requestAnimationFrame(() => { queued = false; if (!closed) draw(); }); };
   /** The host's connection, opened again if it dropped: false (and said) when it can't be. */
   const ensure = async (): Promise<boolean> => {
-    if (!l?.client) l = await connect(record!, redraw);
+    l = await connect(record!, redraw);
     if (!l.client) { toast(`Can't reach ${record!.name}: ${l.down}`, 4000); draw(); return false; }
     return true;
   };

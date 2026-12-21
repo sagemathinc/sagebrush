@@ -1,0 +1,266 @@
+// A paired host's files as a Files location (locations.ts): the host's home folder is the location's top, and its
+// fs.* verbs (host/src/verbs/fs.ts) answer every read and write over the host's one connection (host-conn). So a host
+// folder opens in place in the Files panel, its files open beside the chat, and they're edited as any location's are
+// (location-doc.ts: written only over the version the shown text came from).
+//
+// - Versions: a file's version is the host's etag (its inode, size and both times). It's also what writeIfUnchanged's
+//   base is: an opaque token, given back as it came, so a change in place that keeps the time is still a change.
+// - Nothing is thrown away by a refusal: writeIfUnchanged answers {conflict} with what's there now, or {missing}; any
+//   other refusal (the host's own folder, a permission, the host unreachable) is an Error whose message a person
+//   reads, and the person's text stays where it is.
+// - Changes: each folder listed is watched (fs.watch, this connection only; the oldest let go past WATCH_MAX), watched
+//   again after the connection comes back, and fs.changed tells the panel to read again. While the host can't be
+//   reached and the location is shown, it's tried again now and then, so a host that comes back is shown again.
+// - The host's Trash: listed at "trash:" (outside the home folder's own paths, so it hides no folder), one entry per
+//   item at trash:/<id>/<where it was>, so two items from one path never collide; restore takes that path.
+import type { FileLocation, LocationEntry, LocationStatus, WriteResult } from "../locations";
+import type { Reply } from "./host-client";
+
+/** The host's connection, as this location needs it (the page shares one per host with its chats). */
+export type HostConn = {
+  call(method: string, params?: unknown, ms?: number): Promise<Reply>;
+  online(): boolean;
+  /** connected now, or connect (one attempt; false when the host can't be reached) */
+  ensure(): Promise<boolean>;
+  onNotify(cb: (method: string, params: unknown) => void): () => void;
+  /** told when the connection opens or closes */
+  onState(cb: () => void): () => void;
+};
+
+export const HOST_TRASH_DIR = "trash:";
+export const WATCH_MAX = 40;
+export const RETRY_MIN_MS = 5_000, RETRY_MAX_MS = 60_000;
+/** what one read of a file may total (a text file's editor; bigger files aren't opened here) */
+export const READ_MAX = 64 << 20;
+/** what one save may carry (the host's own limit for one call) */
+export const WRITE_MAX = 8 << 20;
+
+type HostEntry = { name: string; kind: "file" | "dir" | "link"; target?: "file" | "dir"; size: number; mtime: number };
+type TrashItem = { id: string; path: string; time: number; kind: "file" | "dir" | "link"; size: number };
+
+/** A host's refusal, as an Error a person reads (data.reason kept for callers that act on it). */
+export class HostFileError extends Error {
+  constructor(message: string, readonly reason?: string) { super(message); }
+}
+function failure(r: Reply): HostFileError {
+  if (r.error) return new HostFileError(r.error.message, (r.error.data as { reason?: string } | undefined)?.reason);
+  if (r.closed) return new HostFileError(`the host's connection closed${r.closed.reason ? ` (${r.closed.reason})` : ""}`, "offline");
+  if (r.timeout) return new HostFileError("the host didn't answer in time", "offline");
+  return new HostFileError("no answer from the host", "offline");
+}
+const b64 = (b: Uint8Array) => { let s = ""; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000)); return btoa(s); };
+const unb64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+const isPath = (p: string) => p === "/" || (p.startsWith("/") && !p.endsWith("/") && !p.split("/").slice(1).some((s) => s === "" || s === "." || s === ".."));
+
+export type HostLocationOptions = {
+  /** the host's id (the location's id is machine:<id>) */
+  id: string;
+  /** the node's heading: the host's name */
+  label: string;
+  /** the address name agents use for this host (host/src/address.ts placeOf) */
+  place: string;
+};
+
+export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocation & { readonly place: { name: string }; close(): void } {
+  let home: string | null = null;
+  const listeners = new Set<() => void>();
+  const tell = () => { for (const f of [...listeners]) { try { f(); } catch {} } };
+  // (folders watched on this connection, oldest first; watched again when the connection comes back)
+  const watched: string[] = [];
+
+  // (while it can't be reached and something shows it: tried again now and then (5 s, doubling to a minute), so a host
+  //  that comes back is shown again without the person having to do anything)
+  let retry: ReturnType<typeof setTimeout> | null = null, backoff = RETRY_MIN_MS, closed = false;
+  const tryAgain = () => {
+    if (retry || closed || conn.online() || listeners.size === 0) return;
+    retry = setTimeout(async () => {
+      retry = null;
+      if (closed || conn.online()) return;
+      if (await conn.ensure().catch(() => false)) backoff = RETRY_MIN_MS;
+      else { backoff = Math.min(backoff * 2, RETRY_MAX_MS); tryAgain(); }
+    }, backoff);
+  };
+
+  async function call<T>(method: string, params: unknown): Promise<T> {
+    if (!conn.online() && !(await conn.ensure())) { tryAgain(); throw new HostFileError(`${o.label} isn't connected`, "offline"); }
+    const r = await conn.call(method, params);
+    if (r.result === undefined) throw failure(r);
+    return r.result as T;
+  }
+  async function top(): Promise<string> {
+    if (home !== null && conn.online()) return home;
+    const h = await call<{ home: string }>("fs.home", {});
+    if (typeof h?.home !== "string" || !h.home.startsWith("/")) throw new HostFileError("the host didn't say where its home folder is");
+    home = h.home.replace(/\/+$/, "") || "/";
+    return home;
+  }
+  const abs = async (p: string) => {
+    if (!isPath(p)) throw new HostFileError(`not a path here: ${p}`);
+    const h = await top();
+    return p === "/" ? h : (h === "/" ? p : h + p);
+  };
+  const rel = (a: string): string | null => {
+    const h = home ?? "/";
+    if (a === h) return "/";
+    if (h === "/") return a;
+    return a.startsWith(h + "/") ? a.slice(h.length) : null;
+  };
+  const join = (dir: string, name: string) => (dir === "/" ? "/" + name : dir + "/" + name);
+  const version = (e: { mtime: number; size: number }) => `m${e.mtime}:${e.size}`;
+
+  async function watch(dir: string) {
+    const i = watched.indexOf(dir);
+    if (i >= 0) { watched.splice(i, 1); watched.push(dir); return; }
+    watched.push(dir);
+    while (watched.length > WATCH_MAX) { const old = watched.shift()!; void conn.call("fs.unwatch", { path: await abs(old).catch(() => old) }).catch(() => {}); }
+    try { await call("fs.watch", { path: await abs(dir) }); } catch { const k = watched.indexOf(dir); if (k >= 0) watched.splice(k, 1); }
+  }
+
+  const offNotify = conn.onNotify((method, params) => {
+    if (method !== "fs.changed") return;
+    const p = (params as { path?: unknown } | null)?.path;
+    if (typeof p === "string" && rel(p) !== null) tell();
+  });
+  let wasOnline = conn.online();
+  const offState = conn.onState(() => {
+    const now = conn.online();
+    if (now === wasOnline) return;
+    wasOnline = now;
+    if (!now) tryAgain();
+    else {
+      backoff = RETRY_MIN_MS;
+      // (a new connection has none of the old one's watches)
+      home = null;
+      const again = [...watched];
+      watched.length = 0;
+      void (async () => { for (const d of again) await watch(d); })();
+    }
+    tell();
+  });
+
+  async function stat(p: string): Promise<{ kind: string; target?: string; size: number; mtime: number; etag: string }> {
+    return call("fs.stat", { path: await abs(p) });
+  }
+  async function entryOf(p: string): Promise<LocationEntry> {
+    const s = await stat(p);
+    const folder = s.kind === "dir" || s.target === "dir";
+    return { path: p, kind: folder ? "folder" : "file", size: folder ? 0 : s.size, mtime_ms: s.mtime, version: version(s) };
+  }
+  const trashPath = (t: TrashItem) => { const r = rel(t.path) ?? t.path; return `${HOST_TRASH_DIR}/${t.id}${r}`; };
+  const trashId = (p: string) => {
+    if (!p.startsWith(HOST_TRASH_DIR + "/")) return null;
+    const id = p.slice(HOST_TRASH_DIR.length + 1).split("/")[0];
+    return id && !id.startsWith(".") ? id : null;
+  };
+
+  return {
+    id: `machine:${o.id}`,
+    label: o.label,
+    kind: "machine",
+    place: { name: o.place },
+    caps: { restore: true },
+    trashDir: HOST_TRASH_DIR,
+    writable: () => conn.online(),
+    status: (): LocationStatus => (conn.online() ? "online" : "offline"),
+    onChange(cb) { listeners.add(cb); return () => void listeners.delete(cb); },
+
+    async list(dir) {
+      if (dir === HOST_TRASH_DIR) {
+        const r = await call<{ items: TrashItem[] }>("fs.trashList", {});
+        return (Array.isArray(r?.items) ? r.items : []).map((t) => ({ path: trashPath(t), kind: t.kind === "dir" ? "folder" as const : "file" as const, size: t.size, mtime_ms: t.time, version: `t${t.id}` }));
+      }
+      const r = await call<{ entries: HostEntry[] }>("fs.list", { path: await abs(dir) });
+      void watch(dir);
+      const out: LocationEntry[] = [];
+      for (const e of Array.isArray(r?.entries) ? r.entries : []) {
+        if (typeof e?.name !== "string" || !e.name || e.name.includes("/")) continue;
+        // (a link is shown as what it leads to; one that leads nowhere this host shows (gone, or into the host's own
+        //  folder) isn't a file anyone can open here)
+        const kind = e.kind === "dir" || e.target === "dir" ? "folder" : e.kind === "file" || e.target === "file" ? "file" : null;
+        if (!kind) continue;
+        out.push({ path: join(dir, e.name), kind, size: kind === "folder" ? 0 : e.size, mtime_ms: e.mtime, version: version(e) });
+      }
+      return out;
+    },
+
+    async read(p) {
+      const path = await abs(p);
+      // (in slices of the host's own size; the same version from first to last, or read again once)
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const parts: Uint8Array[] = [];
+        let total = 0, etag: string | null = null, offset = 0, same = true;
+        for (;;) {
+          const r = await call<{ data: string; size: number; etag: string; more?: boolean }>("fs.read", { path, offset });
+          if (etag === null) etag = r.etag;
+          else if (r.etag !== etag) { same = false; break; }
+          if (r.size > READ_MAX) throw new HostFileError(`${p} is too big to open here (${r.size} bytes)`, "too_large");
+          const b = unb64(r.data);
+          parts.push(b); total += b.length; offset += b.length;
+          if (!r.more || b.length === 0) break;
+        }
+        if (!same) continue;
+        const bytes = new Uint8Array(total);
+        let at = 0; for (const b of parts) { bytes.set(b, at); at += b.length; }
+        return { bytes, version: etag!, sha256: etag! };
+      }
+      throw new HostFileError(`${p} kept changing while it was read`, "conflict");
+    },
+
+    async versions(paths) {
+      const out: ({ path: string; version: string } | { path: string; missing: true })[] = [];
+      for (const p of paths) {
+        try { out.push({ path: p, version: (await stat(p)).etag }); }
+        catch (e) { if ((e as HostFileError).reason === "not_found") out.push({ path: p, missing: true }); else throw e; }
+      }
+      return out;
+    },
+
+    async writeIfUnchanged(p, bytes, baseSha): Promise<WriteResult> {
+      if (bytes.length > WRITE_MAX) throw new HostFileError(`too big to save to a host in one go (${bytes.length} bytes; ${WRITE_MAX} at most)`, "too_large");
+      const path = await abs(p);
+      let r: { etag?: string; conflict?: boolean };
+      try { r = await call("fs.write", { path, data: b64(bytes), etag: baseSha }); }
+      catch (e) { if ((e as HostFileError).reason === "not_found") return { missing: true }; throw e; }
+      // (a conflict with no version now: the file isn't there)
+      if (r.conflict) return r.etag ? { conflict: true, current: { version: r.etag, sha256: r.etag } } : { missing: true };
+      if (typeof r.etag !== "string") throw new HostFileError("the host didn't say what it wrote");
+      tell();
+      return { ok: true, version: r.etag, sha256: r.etag };
+    },
+
+    async create(p, bytes) {
+      if (bytes.length > WRITE_MAX) throw new HostFileError(`too big to save to a host in one go (${bytes.length} bytes)`, "too_large");
+      await call("fs.write", { path: await abs(p), data: b64(bytes), create: true });
+      tell();
+      return entryOf(p);
+    },
+    async rename(from, to) {
+      await call("fs.rename", { from: await abs(from), to: await abs(to) });
+      tell();
+      return entryOf(to);
+    },
+    async trash(p) {
+      const r = await call<{ id: string; path: string }>("fs.trash", { path: await abs(p) });
+      tell();
+      return { path: trashPath({ id: r.id, path: r.path, time: Date.now(), kind: "file", size: 0 }), kind: "file", size: 0, mtime_ms: Date.now(), version: `t${r.id}` };
+    },
+    async restore(p) {
+      const id = trashId(p);
+      if (!id) throw new HostFileError(`not in this host's Trash: ${p}`);
+      const r = await call<{ path: string }>("fs.restore", { id });
+      tell();
+      const back = rel(r.path);
+      if (back === null) return { path: r.path, kind: "file", size: 0, mtime_ms: Date.now(), version: "" };
+      return entryOf(back);
+    },
+    async mkdir(p) {
+      await call("fs.mkdir", { path: await abs(p) });
+      tell();
+      return entryOf(p);
+    },
+    async unlink() {
+      throw new HostFileError("emptying a host's Trash isn't possible from here yet", "refused");
+    },
+    close() { closed = true; if (retry) clearTimeout(retry); retry = null; offNotify(); offState(); listeners.clear(); },
+  };
+}
