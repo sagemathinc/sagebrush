@@ -17,6 +17,7 @@ import { MAX_TEXT } from "./link/channel.mjs";
 import { noiseServer, type Conn, type ConnHandlers } from "./link/conn.ts";
 import { loadKeys } from "./link/keys.ts";
 import { startLoopback } from "./link/loopback.ts";
+import { pairingQuery } from "./link/pair-link.ts";
 import { relayLink } from "./link/relaylink.ts";
 import { DEFAULTS } from "./defaults.ts";
 import { ERR } from "./protocol.ts";
@@ -171,10 +172,8 @@ export function startTransport(o: TransportOptions) {
     /** A new pairing code, and the link's parameters, for the host's own terminal or panel only. */
     pairing() {
       const { code, expires } = sessions.newCode();
-      const q = new URLSearchParams({ pair: code, host: keys.id, key: b64u(keys.noise.raw) });
-      if (o.relay) q.set("relay", o.relay.url);
-      if (loop) q.set("port", String(loop.port));
-      return { code, expires, query: q.toString() };
+      const query = pairingQuery({ code, host: keys.id, key: b64u(keys.noise.raw), relay: o.relay?.url, port: loop?.port });
+      return { code, expires, query };
     },
     notify,
     /** connections open now, paired or not */

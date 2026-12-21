@@ -41,7 +41,21 @@ export function addressesOf(r: { id?: string; host?: string; key: string; relay?
   return [...(r.relay ? [{ host, key: r.key, way: { relay: r.relay } }] : []), ...(r.port ? [{ host, key: r.key, way: { port: r.port } }] : [])];
 }
 
-export type PairOptions = Omit<ConnectOptions, "device"> & { device?: DeviceKey; relays: readonly string[]; storage?: Storage; name?: string; now?: () => number };
+export type PairOptions = Omit<ConnectOptions, "device"> & {
+  device?: DeviceKey; relays: readonly string[]; storage?: Storage; name?: string; now?: () => number;
+  /** (tests: a stand-in for connectHost) */
+  connect?: typeof connectHost;
+};
+
+/** Whether this browser can keep one more host record (a full localStorage is found before the host is asked). */
+function roomFor(storage: Storage): boolean {
+  const before = storage.getItem(KEY);
+  try {
+    storage.setItem(KEY, JSON.stringify([...hostRecords(storage), { id: "a".repeat(26), name: "x".repeat(80), key: "A".repeat(43), relay: "wss://" + "r".repeat(60), port: 65535, paired: Date.now() }]));
+    return true;
+  } catch { return false; }
+  finally { try { if (before === null) storage.removeItem(KEY); else storage.setItem(KEY, before); } catch {} }
+}
 export type PairResult = { ok: true; record: HostRecord; fingerprint: string } | { ok: false; message: string; reply?: Reply };
 
 /** Pair with the host a link names: its code at hello, over the first way in that opens; kept on success. */
@@ -51,18 +65,28 @@ export async function pairFromLink(p: Pairing, o: PairOptions): Promise<PairResu
   if (p.relay && !allowedRelay(p.relay, o.relays)) return { ok: false, message: `This page doesn't use the relay ${p.relay}. Pair from the host's own site, or on this computer.` };
   const known = hostRecords(storage).find((x) => x.id === p.host);
   if (known && known.key !== p.key) return { ok: false, message: "This browser already knows that host with another key. Forget it first, then pair again." };
+  if (!roomFor(storage)) return { ok: false, message: "This browser's storage for this site is full, so it couldn't remember the host. Free some space (or clear this site's data), then pair again." };
   let device: DeviceKey;
   try { device = o.device ?? (await deviceKey()); } catch (e) { return { ok: false, message: (e as Error).message }; }
+  const connect = o.connect ?? connectHost;
   let last = "the host couldn't be reached";
   for (const a of addressesOf(p)) {
-    const c = await connectHost(a, { ...o, device });
+    const c = await connect(a, { ...o, device });
     if ("failed" in c) { last = c.failed.reason || `closed (${c.failed.code})`; continue; }
     const r = await hello(c.client, { code: p.code, name: o.name });
-    c.client.close(1000, "paired");
     const res = r.result as { host?: { id: string; name: string }; device?: { fingerprint: string } } | undefined;
-    if (!res?.host || res.host.id !== p.host) return { ok: false, message: r.error?.message ?? "the host refused the pairing", reply: r };
+    if (!res?.host || res.host.id !== p.host) { c.client.close(1000, "refused"); return { ok: false, message: r.error?.message ?? (r.closed || r.timeout ? "the host closed the connection while pairing" : "the host refused the pairing"), reply: r }; }
     const record: HostRecord = { id: p.host, name: String(res.host.name ?? "").slice(0, 80) || "a host", key: p.key, ...(p.relay ? { relay: p.relay } : {}), ...(p.port ? { port: p.port } : {}), paired: (o.now ?? Date.now)() };
-    if (!keepHost(record, storage)) return { ok: false, message: "this pairing couldn't be kept in this browser" };
+    let kept = false, why = "";
+    try { kept = keepHost(record, storage); } catch (e) { why = String((e as Error)?.message ?? e).slice(0, 200); }
+    if (!kept) {
+      // (paired at the host, but not remembered here: the host is asked to drop this browser again, so nothing is
+      //  left half done, and pairing again with a new link works)
+      await c.client.call("device.remove", { key: b64u(device.publicRaw) }, 5000);
+      c.client.close(1000, "not kept");
+      return { ok: false, message: `This browser couldn't remember the host${why ? ` (${why})` : ""}, so the pairing was undone. Free some space for this site, then pair again with a new link.` };
+    }
+    c.client.close(1000, "paired");
     return { ok: true, record, fingerprint: res.device?.fingerprint ?? "" };
   }
   return { ok: false, message: `The host couldn't be reached: ${last}.` };
@@ -72,13 +96,16 @@ export async function pairFromLink(p: Pairing, o: PairOptions): Promise<PairResu
 export async function openHost(r: HostRecord, o: Omit<PairOptions, "storage" | "name">): Promise<{ client: HostClient; hello: Reply } | { failed: string }> {
   let device: DeviceKey;
   try { device = o.device ?? (await deviceKey()); } catch (e) { return { failed: (e as Error).message }; }
+  const connect = o.connect ?? connectHost;
   let last = "the host couldn't be reached";
   for (const a of addressesOf(r)) {
     if ("relay" in a.way && !allowedRelay(a.way.relay, o.relays)) continue;
-    const c = await connectHost(a, { ...o, device });
+    const c = await connect(a, { ...o, device });
     if ("failed" in c) { last = c.failed.reason || `closed (${c.failed.code})`; continue; }
     const h = await hello(c.client);
     if (h.error) { c.client.close(1000, "refused"); return { failed: h.error.message }; }
+    // (no answer to hello (the connection closed, or timed out): this way didn't work; the next is tried)
+    if (h.result === undefined) { c.client.close(1000, "no hello"); last = h.closed ? (h.closed.reason || `closed (${h.closed.code})`) : "the host didn't answer"; continue; }
     return { client: c.client, hello: h };
   }
   return { failed: last };

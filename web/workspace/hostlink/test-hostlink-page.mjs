@@ -17,7 +17,7 @@ const entry = join(here, "test-hostlink-page-entry.ts");
 const built = await Bun.build({ entrypoints: [entry], target: "browser", format: "esm", define: { __SB_RELAYS__: "[]" } });
 if (!built.success) throw new Error("the test entry didn't build: " + built.logs.join("\n"));
 const js = await built.outputs[0].text();
-const html = `<!doctype html><html><head></head><body><div class="top"><span class="top-actions"></span></div><script type="module" src="/entry.js"></script></body></html>`;
+const html = `<!doctype html><html><head></head><body><div class="top"><span class="top-actions"></span></div><div id="toast" hidden></div><script type="module" src="/entry.js"></script></body></html>`;
 const server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: (r) => new URL(r.url).pathname === "/entry.js" ? new Response(js, { headers: { "content-type": "text/javascript" } }) : new Response(html, { headers: { "content-type": "text/html" } }) });
 const site = `http://127.0.0.1:${server.port}`;
 
@@ -60,6 +60,18 @@ try {
     ok(await seen(P, `!!document.querySelector("dialog.sb-hosts-dlg[open]")`, 5000), "L-1: a link with its pairing in the query: a dialog");
     const d = await P.ev(`({ text: document.querySelector("dialog.sb-hosts-dlg").textContent, href: location.href })`);
     ok(/can't be used/.test(d.text) && /servers can log/.test(d.text) && !/pair=|key=|host=/.test(d.href), "L-1: …saying it can't be used, and why; the fields gone from the address bar", d);
+    ok((await P.ev(`JSON.stringify(t.pairLink())`)) === "null", "C1: …and the agent link's reader (the older Connect dialog's) takes nothing from it: no code to fill in");
+  }
+  // ---- a pairing link opened in a tab already on the page (only the fragment changes)
+  {
+    const P = await B.tab();
+    await go(P, `${site}/agents/`);
+    const { query, code } = H.pairing();
+    await P.ev(`location.hash = ${JSON.stringify(query)}`);
+    ok(await seen(P, `!!document.querySelector("dialog.sb-hosts-dlg[open]")`, 5000), "C2: a pairing link opened in a tab already on the page: the person is asked");
+    const href = await P.ev(`location.href`);
+    ok(!href.includes(code) && !/pair=|key=/.test(href), "C2: …and the code is out of the address bar", href);
+    await P.ev(`document.querySelector("dialog.sb-hosts-dlg[open] .sb-no").click()`);
   }
   // ---- pairing from the page: asked first, told where a link may come from
   {
@@ -72,7 +84,8 @@ try {
     ok(!d.href.includes(code) && !/pair=|key=/.test(d.href), "P-2: the code left the address bar before anything else (as the page loaded)", d.href);
     ok(/only use a pairing link from your host's own terminal or panel/i.test(d.text) && /never use one that someone sent you/i.test(d.text), "P-3: the dialog says a pairing link comes only from the host's own terminal or panel", d.text);
     ok(d.kept === null, "P-4: nothing paired before the person says so");
-    await P.ev(`document.querySelector("dialog.sb-hosts-dlg .sb-yes").click()`);
+    const cancelWhilePairing = await P.ev(`(() => { document.querySelector("dialog.sb-hosts-dlg .sb-yes").click(); return document.querySelector("dialog.sb-hosts-dlg .sb-no").disabled; })()`);
+    ok(cancelWhilePairing === true, "C7: while pairing, Cancel can't be pressed (the pairing is under way at the host)");
     ok(await seen(P, `!!localStorage.getItem("sb-hosts-v1")`, 10_000), "P-5: Pair: the page pairs through the relay with the host's code");
     const rec = await P.ev(`JSON.parse(localStorage.getItem("sb-hosts-v1"))[0]`);
     ok(rec?.name === "lab box" && rec.id === H.keys.id && rec.relay === front && !JSON.stringify(rec).includes(code), "P-6: the host kept by its name, its pinned key and relay, no code or secret", rec);
@@ -83,6 +96,8 @@ try {
     ok(await seen(P, `[...document.querySelectorAll("dialog.sb-hosts-dlg[open] .arts-item")].some((x) => /lab box/.test(x.textContent))`, 5000), "P-8: with the preview on, Hosts lists the host");
     await P.ev(`document.querySelector("dialog.sb-hosts-dlg[open] .sb-forget").click()`);
     ok(await seen(P, `JSON.parse(localStorage.getItem("sb-hosts-v1") ?? "[]").length === 0`, 10_000) && await until(() => H.sessions.list().devices.length === 0, 5000), "P-9: Forget: the host drops this browser's key, and the page forgets the host");
+    ok(await seen(P, `!document.querySelector("dialog.sb-hosts-dlg[open] .arts-item")`, 5000), "C9: …and the list shows it gone");
+    ok(P.errors.length === 0, "C9: no exceptions on the page through pairing and Forget", P.errors);
   }
 } finally {
   await B.close();

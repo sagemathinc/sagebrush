@@ -1,5 +1,7 @@
-// The page entry for test-hostlink-page.mjs: the Agents page's hosts module (its pairing link handling and dialogs)
-// and this browser's device key, with a few probes the test calls.
+// The page entry for test-hostlink-page.mjs: the Agents page's hosts module (its pairing link handling and dialogs),
+// after the agent link's reader (../pair-link.ts, first, as the Agents page imports it), and this browser's device key,
+// with a few probes the test calls.
+import { pairLink } from "../pair-link";
 import "../../agents/page/hosts";
 import { hooks } from "../../agents/page/hooks";
 import { deviceKey } from "./device-key";
@@ -13,6 +15,7 @@ const kept = () => new Promise<CryptoKeyPair | undefined>((resolve, reject) => {
 });
 
 (window as any).t = {
+  pairLink: () => pairLink(),
   deviceKey: () => deviceKey(),
   async kept() { const k = await kept(); return k ? { extractable: k.privateKey.extractable, alg: k.privateKey.algorithm.name } : null; },
   async exportPrivate(format: "pkcs8" | "jwk" | "raw") { const k = await kept(); return crypto.subtle.exportKey(format, k!.privateKey); },
