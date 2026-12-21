@@ -168,7 +168,8 @@ ok(ml.bad === 1 && ml.lines[0] === "cell 1 (Markdown): ok" && /^cell 4 \(Markdow
   const fence = (src) => "```{code-cell} python\n" + src + "\n```\n";
   const comment = (k) => `<!-- sagebrush-output (read only):\nout-${k}\n-->\n`;
   let bad = null, trials = 0, moved = 0, kept = 0;
-  for (let t = 0; t < 400 && !bad; t++) {
+  for (let t = 0; t < 800 && !bad; t++) {
+    if (t === 400) seed = 30;
     const n = 2 + Math.floor(rnd() * 6);
     const orig = Array.from({ length: n }, (_, k) => ({ k, src: pick(POOL) }));
     const ipynb = JSON.stringify({ nbformat: 4, nbformat_minor: 5, metadata: {}, cells: [{ id: "md", cell_type: "markdown", metadata: {}, source: "# T" }, ...orig.map((c) => ({ id: `c${c.k}`, cell_type: "code", metadata: {}, source: c.src, execution_count: c.k + 1, outputs: [{ output_type: "stream", name: "stdout", text: `out-${c.k}\n` }] }))] });
@@ -184,6 +185,8 @@ ok(ml.bad === 1 && ml.lines[0] === "cell 1 (Markdown): ok" && /^cell 4 \(Markdow
       else if (op === "change" && blocks.length) { const src = pick(POOL.filter((x) => x !== blocks[i].src)); blocks[i] = { ...blocks[i], src, same: blocks[i].k !== null && src === orig[blocks[i].k].src }; }
       else if (op === "uncomment" && blocks.length) blocks[i] = { ...blocks[i], comment: false };
     }
+    // Replay the same edits with the surviving blocks in reverse order, comments still attached.
+    if (t >= 400) blocks.reverse();
     trials++;
     const cells = JSON.parse(notebookFromText("p.ipynb", render(blocks), ipynb)).cells.filter((c) => c.cell_type === "code");
     const outs = cells.map((c) => (c.outputs ?? []).map((o) => [].concat(o.text ?? []).join("")).join(""));
@@ -193,7 +196,7 @@ ok(ml.bad === 1 && ml.lines[0] === "cell 1 (Markdown): ok" && /^cell 4 \(Markdow
     if (!ok1 || wrong >= 0 || new Set(outs.filter(Boolean)).size !== outs.filter(Boolean).length) bad = { t, blocks, outs, src: cells.map((c) => [].concat(c.source).join("")) };
     kept += outs.filter(Boolean).length; moved += blocks.filter((b) => b.k !== null && b.same && b.comment).length;
   }
-  ok(!bad && trials === 400, "outputs never move: 400 random edits (delete, insert, duplicate, change, comment dropped), every output on its own cell or dropped", bad);
+  ok(!bad && trials === 800, "outputs never move: 400 random edits and their reversals (delete, insert, duplicate, change, comment dropped), every output on its own cell or dropped", bad);
   ok(!bad && kept === moved, "…and every cell left as read gave it (its code and its output comment) keeps its output", { kept, untouched: moved });
 }
 
