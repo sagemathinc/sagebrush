@@ -333,11 +333,13 @@ try {
     r.refused = nw.isError && /Nothing was written/.test(nw.text) && (await w.history("/p.txt")).length === n1 && dec.decode((await w.read("/p.txt")).content) === "tools";
     r.caps = loc.caps.history === true;
     r.authorFor = T.authorFor({ name: "Qwen3 Coder (free)\u0007", model: "qwen/qwen3-coder:free" }, "Ada");
+    r.emoji = [T.authorFor({ name: "x".repeat(79) + "\u{1F600}", model: "m" }, null)?.label?.length ?? null, T.authorFor({ name: "x".repeat(80) + "\u{1F600}", model: "m" }, null)?.label?.length ?? null];
     return r;
   })()`);
   check(tools.wrote && JSON.stringify(tools.kept) === JSON.stringify([["after", "Qwen Test"]]), "the file tools: an agent's write in this browser keeps its result attributed (its before already the latest version): " + JSON.stringify(tools.kept));
   check(tools.refused, "the file tools without an author: nothing written, nothing kept");
   check(tools.caps, "this browser's location keeps history (caps.history)");
+  check(JSON.stringify(tools.emoji) === JSON.stringify([79, 80]), "an open model's label at the bound with a character outside the BMP: a valid author, the character left out whole: " + JSON.stringify(tools.emoji));
   check(tools.authorFor?.actor === "agent:qwen-qwen3-coder-free" && tools.authorFor?.label === "Qwen3 Coder (free)" && tools.authorFor?.person === "Ada", "an open model's author: its configured name, its id as the actor, control characters dropped: " + JSON.stringify(tools.authorFor));
   A.close(); B.close();
 } catch (e) {
