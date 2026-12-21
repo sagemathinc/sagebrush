@@ -93,7 +93,7 @@ try {
     const url = `${origin}/agents/?speed=20${query}`;
     await send("Page.navigate", { url });
     await until(`location.origin === ${JSON.stringify(origin)} && document.readyState === 'complete'`);
-    if (setup !== null) await ev(`(() => { localStorage.clear(); ${setup} })()`);
+    if (setup !== null) await ev(`(async () => { localStorage.clear(); await new Promise((r) => { const q = indexedDB.deleteDatabase("sagebrush-agents-chats"); q.onsuccess = q.onerror = q.onblocked = () => r(); }); ${setup} })()`);
     exceptions = [];
     await send("Page.navigate", { url });
     await until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb')`);
@@ -112,7 +112,8 @@ try {
     await sleep(500); // (the chats' save, 300 ms after the last change)
   };
   const logText = () => ev(`document.getElementById('log').innerText`);
-  const store = () => ev(`localStorage.getItem(${JSON.stringify(STORE)}) ?? ''`);
+  // (the chats as stored: the next UI keeps them in IndexedDB (agent-chat/thread-store.ts), the classic page in localStorage)
+  const store = () => ev(`(async () => { if (window.__sbChatStore) { await window.__sbChatStore.flush(); const r = await window.__sbChatStore.read(); return JSON.stringify({ current: r.current, threads: r.threads }); } return localStorage.getItem(${JSON.stringify(STORE)}) ?? ""; })()`);
   const SETUP = `localStorage.setItem('sb-open-model-openrouter', ${JSON.stringify(`${STUB}/api/v1`)}); localStorage.setItem('sb-open-model-keys-v1', JSON.stringify({ openrouter: ${JSON.stringify(KEY)} }));`;
 
   // ---- the next UI: choose an open model from the header's popover

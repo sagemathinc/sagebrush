@@ -124,7 +124,7 @@ try {
     const url = `${origin}/agents/?speed=20${query}`;
     await send("Page.navigate", { url });
     await until(`location.origin === ${JSON.stringify(origin)} && document.readyState === 'complete'`);
-    if (setup !== null) await ev(`(async () => { localStorage.clear(); await caches.delete("sb-test-webllm"); ${setup} })()`);
+    if (setup !== null) await ev(`(async () => { localStorage.clear(); await caches.delete("sb-test-webllm"); await new Promise((r) => { const q = indexedDB.deleteDatabase("sagebrush-agents-chats"); q.onsuccess = q.onerror = q.onblocked = () => r(); }); ${setup} })()`);
     exceptions = [];
     await send("Page.navigate", { url });
     await until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb')`);
@@ -142,6 +142,8 @@ try {
     if (wait) await until(wait, ms);
     await sleep(500); // (the chats' save, 300 ms after the last change)
   };
+  // (the chats as stored: the next UI keeps them in IndexedDB (agent-chat/thread-store.ts), the classic page in localStorage)
+  const stored = () => ev(`(async () => { if (window.__sbChatStore) { await window.__sbChatStore.flush(); const r = await window.__sbChatStore.read(); return JSON.stringify({ current: r.current, threads: r.threads }); } return localStorage.getItem(${JSON.stringify(STORE)}) ?? ""; })()`);
   const lastTurn = `[...document.querySelectorAll('#log .turn')].at(-1)`;
   const idle = `document.querySelector('#stop').hidden`;
 
@@ -189,7 +191,7 @@ try {
   ok("W-answer", /local: hello there/.test(t1.text), "the model's answer");
   ok("W-speeds", /input 40 at 200 tok\/s · output 8 at 6(\.0)? tok\/s/.test(t1.text), "the footer: how fast it read and wrote", t1.text.slice(-300));
   ok("W-worker", workerFetches() === 1, "WebLLM's worker fetched once, when the chat first used the model");
-  ok("W-kept", /"openModel":\{[^}]*"provider":"webllm"/.test(await ev(`localStorage.getItem(${JSON.stringify(STORE)}) ?? ''`)), "the chat keeps its model");
+  ok("W-kept", /"openModel":\{[^}]*"provider":"webllm"/.test(await stored()), "the chat keeps its model");
 
   // ---- the next turn: already loaded, no card; while it works, "generating"
   let generating = false;
