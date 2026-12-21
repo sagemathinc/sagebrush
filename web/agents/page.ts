@@ -159,7 +159,8 @@ const delegateUi = mountDelegate({
   tasks: delegateTasks,
   agent: agentName,
   mayRun: () => pairing?.grant?.run === true,
-  openPath: () => current().artifacts.find((x) => x.id === openArtifact)?.path ?? null,
+  // (a workspace file only: a file of another place (a.location) isn't this browser's workspace's to hand over)
+  openPath: () => { const a = current().artifacts.find((x) => x.id === openArtifact); return a && !a.location ? (a.path ?? null) : null; },
   draft: () => editor.value,
   // (the Pair chat shown, once something has been said in it: a brief is drafted from it, the agent saying if it can't)
   conversation: () => { const t = current(); return t.entries.some((e) => e.kind === "turn" || e.kind === "user") ? t.id : null; },
