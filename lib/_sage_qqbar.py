@@ -598,9 +598,6 @@ class _AlgebraicField(_ParentMethods):
             return AlgebraicNumber(a._gen, a._c, a._civ, a._gauss)
         return a
 
-    def __getitem__(self, names):
-        return _sa().PolynomialRing(self, names)
-
     def zeta(self, n=_DEFAULT_ZETA):
         """The principal primitive n-th root of unity (default I, or -1 in AA)."""
         if n is _DEFAULT_ZETA:
