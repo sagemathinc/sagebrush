@@ -64,6 +64,7 @@ ok(await until(() => link.up), "the relay's ok for this host's id: the link is u
 for (const [what, m] of [
   ["no pipe id", { t: "open" }],
   ["a pipe id that isn't a string", { t: "open", pipe: 12345 }],
+  ["a pipe id that's an array holding a well-formed id", { t: "open", pipe: ["A".repeat(22)] }],
   ["a pipe id with characters outside base64url", { t: "open", pipe: "A".repeat(21) + "!" }],
   ["a pipe id that's too short", { t: "open", pipe: "A".repeat(21) }],
   ["a pipe id that's too long", { t: "open", pipe: "A".repeat(23) }],
