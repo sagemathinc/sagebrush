@@ -378,6 +378,24 @@ adm.stop();
   const st2 = await upd(H, { failed: () => readFailed(H) }).check();
   ok(!st2.ready && /rolled back here/.test(st2.status), "an earlier failed version (0.1.2, after 0.1.3 failed too) isn't offered again", st2);
   ok(upd(H, { failed: () => readFailed(H) }).ready === undefined, "…nor found ready on disk", readFailed(H));
+  // (a failed-releases file this host can't read (a newer host's, or malformed) is never replaced by a rollback: the
+  //  rollback still happens, and its note says the failure wasn't recorded)
+  for (const bad of [JSON.stringify({ v: 99, data: { future: true } }), "not json ["]) {
+    H = host("failnewer");
+    mkdirSync(join(H, "state"), { recursive: true }); writeFileSync(join(H, "state", "failed-versions.json"), bad);
+    mkdirSync(join(H, "versions", "0.1.2"), { recursive: true }); writeFileSync(exeOf(H, "0.1.2"), "#!/bin/sh\n", { mode: 0o755 });
+    switchTo(H, "0.1.2"); writePending(H, { from: "0.1.1", to: "0.1.2", attempts: 0, at: Date.now() });
+    let last; for (let i = 0; i <= MAX_ATTEMPTS; i++) last = startupCheck(H, "0.1.2");
+    ok(last.action === "rolled-back" && linkVersion(layout(H).current) === "0.1.1" && readFileSync(join(H, "state", "failed-versions.json"), "utf8") === bad && /not recorded as failed/.test(readNote(H)?.text ?? ""), `a failed-releases file it can't read (${bad.slice(0, 10)}): rolled back, the file left as it was, the note says so`, { last, note: readNote(H) });
+  }
+  // (every failed release is remembered: no cap that would offer the oldest again)
+  H = host("fail101");
+  mkdirSync(join(H, "state"), { recursive: true });
+  writeFileSync(join(H, "state", "failed-versions.json"), JSON.stringify({ v: 1, data: Array.from({ length: 101 }, (_, i) => `0.2.${i}`) }));
+  mkdirSync(join(H, "versions", "0.3.0"), { recursive: true }); writeFileSync(exeOf(H, "0.3.0"), "#!/bin/sh\n", { mode: 0o755 });
+  switchTo(H, "0.3.0"); writePending(H, { from: "0.1.1", to: "0.3.0", attempts: MAX_ATTEMPTS, at: Date.now() });
+  startupCheck(H, "0.3.0");
+  ok(readFailed(H).length === 102 && readFailed(H)[0] === "0.2.0", "past 100 failed releases, the oldest is still remembered", readFailed(H).length);
 
   // (13) a release reusing bin/previous's version number with other bytes, its download failing: previous is kept
   H = host("prev");
