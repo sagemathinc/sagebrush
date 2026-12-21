@@ -1,0 +1,66 @@
+# Conversations on a host
+
+A conversation is a folder in the host's chats folder, named by its id (16 base32 characters). Its agent is Claude
+Code or Codex (see `agents.md`). The person's clients reach it through the chat verbs (`src/verbs/chat.ts`); the
+model is in `src/chats/`.
+
+## The log
+
+The host is the only writer of a conversation's log, and numbers every event: `seq`, from 1, never reused. A client
+keeps its own copy and asks for everything after the last seq it has. Nothing is edited in place, so catching up
+costs only what's new.
+
+**On disk:**
+- `meta.json`: what the conversation is. It is a versioned state file holding:
+  - its title and agent;
+  - Claude Code's session and whether it started;
+  - Codex's thread;
+  - the person's model and thinking level;
+  - the log's line format.
+- `live.jsonl`: the events since the last closed chunk, appended one per line. A line cut short by a crash is dropped,
+  and everything before it stands.
+- `chunks/<a>-<b>.jsonl`: closed chunks, never changed again. A chunk closes at each turn's end, and every 500 events
+  in a long turn.
+
+A log whose format is newer than this host reads is not opened, and this is said in the host's log. The other
+conversations open as usual.
+
+**Events:**
+- `chat.message`: a message, the person's or an agent's.
+- `chat.receipt`: what became of a message sent while a turn ran, delivered into it or queued for the next turn.
+- `turn.event`: a turn's event, as the drivers emit it, with its `turn_id`.
+
+Every event carries its conversation's id.
+
+## Messages and turns
+
+Each message has the client's own id, so sending it again is harmless (`duplicate`). A message:
+- starts a turn, if none is running (`started`);
+- or, while one runs, is steered into it, if the client asked to steer and the agent takes it (`delivered`);
+- or else is queued (`queued`). Queued messages run together as the next turn when this one ends.
+
+**Interrupting** ends the running turn and drops what was queued.
+
+**The person's choices** (a model, a thinking level, the agent itself) take effect at the next turn. The agent's
+process restarts on the same session or thread. The agent can't be changed while a turn runs.
+
+**Removing** a conversation stops its agent and moves its folder into `.removed/`. It is never deleted outright.
+
+## The verbs
+
+```
+chat.create {agent: "claude"|"codex", title?}               -> {conversation}
+chat.list {}                                                -> {chats: [meta + last, running, queued]}
+chat.send {conversation, id, text, steer?}                  -> {state: started|delivered|queued|duplicate}
+chat.events {conversation, after, max?}                     -> {events, last}
+chat.interrupt {conversation}                               -> {interrupted}
+chat.set {conversation, title?, model?, effort?, agent?}    -> {conversation}
+chat.remove {conversation}                                  -> {removed}
+```
+
+**Notifications to every paired client:**
+- `chat.event {event}`, for each new event;
+- `chat.list {chats}`, when the list changes.
+
+A client that was away asks `chat.events` from its last seq. Only the person's own devices may call these verbs: the
+transport checks the device before any verb runs, and a peer host can't call them.
