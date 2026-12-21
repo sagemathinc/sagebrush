@@ -249,6 +249,22 @@ Object.defineProperty(globalThis.navigator, "gpu", { value: {}, configurable: tr
     setWorkerUrl("stand-in.js");
   }
   globalThis.Worker = Real;
+  {
+    // the pre-load check: files checked one at a time, only the small ones read and hashed, the shards size-checked
+    const { allCached, HASHED_MAX } = await import("./webllm/cache-check.ts");
+    const { items } = await import("./webllm/pins.ts");
+    const pin = PINS.models.find((m) => m.vram_required_MB >= 3000) ?? PINS.models[0];
+    let out = 0, maxOut = 0, readBig = 0, readSmall = 0;
+    const entry = (it) => ({ headers: new Headers({ "content-length": String(it.bytes) }),
+      async arrayBuffer() { out++; maxOut = Math.max(maxOut, out); if (it.bytes > HASHED_MAX) readBig++; else readSmall++; await sleep(2); out--; return new ArrayBuffer(it.bytes); },
+      async blob() { return { size: it.bytes }; } });
+    const store = new Map(items(pin).map((it) => [it.url, entry(it)]));
+    const cs = { open: async () => ({ match: async (u) => store.get(u), delete: async (u) => store.delete(u) }) };
+    const all = await allCached(pin, cs);
+    const small = items(pin).filter((it) => it.bytes <= HASHED_MAX).length, big = items(pin).length - small;
+    // (the stand-in's bytes are zeros: the small files fail their sha256 and are deleted, as a changed file would be)
+    ok(maxOut === 1 && readBig === 0 && readSmall === small && big > 0 && !all, "the pre-load check reads one file at a time, never a shard's bytes (shards size-checked, small files hashed; a wrong one deleted)", { maxOut, readBig, readSmall, small, big });
+  }
   // the history: always within its budget (but the system prompt), whatever the chat
   {
     const size = (ms) => ms.reduce((a, m) => a + m.content.length, 0);

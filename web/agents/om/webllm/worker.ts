@@ -15,6 +15,7 @@
 /// <reference lib="webworker" />
 import * as webllm from "@mlc-ai/web-llm";
 import { PINS, cacheState, items, pinOf, type Item, type Pin } from "./pins";
+import { allCached, cachedOk } from "./cache-check";
 
 const post = (m: unknown) => (self as unknown as Worker).postMessage(m);
 const hex = (b: ArrayBuffer) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("");
@@ -93,17 +94,6 @@ async function download(m: Pin, id: number) {
   return cacheState(m);
 }
 
-/** A cached pinned file that's really there: its size as pinned, and its sha256 too when it's small (the configs, the
- *  tokenizer, tensor-cache.json: what WebLLM reads to know the rest). A file that isn't is deleted, to be fetched again. */
-const SMALL = 64 << 20;
-async function cachedOk(it: Item): Promise<boolean> {
-  const c = await caches.open(it.scope), r = await c.match(it.url);
-  if (!r) return false;
-  const b = await r.blob();
-  const ok = b.size === it.bytes && (it.bytes > SMALL || hex(await crypto.subtle.digest("SHA-256", await b.arrayBuffer())) === it.sha);
-  if (!ok) await c.delete(it.url);
-  return ok;
-}
 /** Entries in WebLLM's caches that aren't pinned URLs (an older revision's files, or something fetched past our check):
  *  deleted, so they neither linger nor load. */
 async function audit() {
@@ -116,8 +106,9 @@ async function audit() {
 let engine: any = null, loaded = "";
 async function load(m: Pin, context: number, id: number, chunk?: number) {
   await audit();
-  // (every file checked again before WebLLM reads it; anything missing or wrong fetched, checked and cached first)
-  if (!(await Promise.all(items(m).map(cachedOk))).every(Boolean)) await download(m, id);
+  // (every file checked again before WebLLM reads it, one at a time (cache-check.ts); anything missing or wrong fetched,
+  //  checked and cached first)
+  if (!(await allCached(m))) await download(m, id);
   if (engine) { await engine.unload().catch(() => {}); engine = null; loaded = ""; }
   const t0 = performance.now();
   engine = await webllm.CreateMLCEngine(m.id, { appConfig: appConfig(m, context, chunk) as any, logLevel: "WARN", initProgressCallback: (r: { text: string; progress: number }) => post({ id, progress: { text: String(r.text).slice(0, 200), frac: r.progress } }) });
