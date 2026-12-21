@@ -164,7 +164,7 @@ export function pickOpenModel(now?: OpenModel | null): Promise<OpenModel | null>
     // (every longer explanation, closed: what it is and does first, then the tab's own)
     const detBody = el("div", { className: "om-details-body" });
     const details = el("details", { className: "om-details" }, el("summary", { textContent: "Details" }), detBody);
-    const about = "It runs in this tab, and only while this tab is open: no sensors, nothing on its own. In this version it chats (with web search on OpenRouter); it can't read or change your files yet.";
+    const about = "It runs in this tab, and only while this tab is open: no sensors, nothing on its own. A model that calls tools reads and changes your files by address (in this browser; elsewhere only if you allow it in its settings), runs Python in this browser, and on OpenRouter can search the web.";
     const det: Det = (...n) => detBody.append(...n.map((x) => (typeof x === "string" ? para(x) : x)));
     const chosenLine = el("span", { className: "om-chosen" });
     const use = el("button", { type: "button", className: "primary om-use", textContent: "Use this model", disabled: true });

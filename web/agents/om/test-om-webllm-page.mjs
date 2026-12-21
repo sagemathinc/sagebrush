@@ -8,7 +8,10 @@
 //   ("input N at X tok/s · output M at Y tok/s"); while it works, "generating" on the Working line;
 // - the GPU dropping the model: reloaded and the step tried again (said on the card); dropped again: a plain error;
 // - the Context setting: "auto" (4,096 tokens for a 4B model on a laptop's GPU), and a choice kept;
-// - WebLLM's worker fetched only when a chat uses such a model; the classic UI (the default) fetches nothing of it.
+// - WebLLM's worker fetched only when a chat uses such a model; the classic UI (the default) fetches nothing of it;
+// - N2: at the 2,048-token context, the model's steps call run_python (real Python in this browser: a spiral drawn with
+//   matplotlib, the PNG saved in the chat's working folder) and write; its step is offered the lean tools, and its whole
+//   request fits the context's budget; the tool rows are drawn.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/om/test-om-webllm-page.mjs
 import { spawn } from "node:child_process";
 import { createServer } from "node:http";
@@ -55,7 +58,20 @@ async function handle(m) {
     }
     if (op === "chat") {
       const users = m.messages.filter((x) => x.role === "user");
-      const last = String(users.at(-1)?.content ?? "").split("\\n").filter(Boolean).at(-1) ?? "";
+      // (the person's words, without the context note the page adds after them)
+      const said = String(users.at(-1)?.content ?? "").replace(/\\n\\n\\[Sagebrush: [\\s\\S]*\\]$/, "");
+      const last = said.split("\\n").filter(Boolean).at(-1) ?? "";
+      // (a spiral: Python first, then a write, then the answer with what the request held)
+      const all = m.messages.map((x) => x.content).join("\\n");
+      if (/SPIRAL/.test(all)) {
+        const names = (m.schema?.anyOf ?? []).map((a) => a.properties?.tool?.enum?.[0]).join(",");
+        const size = m.messages.reduce((a, x) => a + x.content.length, 0);
+        const step = (tool, args) => post({ id, result: { content: JSON.stringify({ thought: "", tool, args }), finish: "stop", usage: { prompt_tokens: 600, completion_tokens: 40, prefill_tps: 200, decode_tps: 6 } } });
+        if (!/Result of run_python/.test(all)) return step("run_python", { code: 'import numpy as np\\nimport matplotlib.pyplot as plt\\nt = np.linspace(0, 6 * np.pi, 300)\\nplt.plot(t * np.cos(t), t * np.sin(t))\\nplt.savefig("spiral.png")\\nprint("points", len(t))' });
+        const folder = /\\[saved: (browser:\\/Agents\\/[^\\]]*\\/)spiral\\.png\\]/.exec(all)?.[1] ?? "browser:/Agents/none/";
+        if (!/Result of write/.test(all)) return step("write", { path: folder + "spiral.md", content: "A spiral, r = t." });
+        return step("final", { answer: "spiral done: saved=" + folder + "|tools=" + names + "|size=" + size + "|sys=" + m.messages[0].content.length });
+      }
       const lost = { reason: "unknown", message: "out of memory (stand-in)" };
       if (/LOSE ALWAYS/.test(last)) return post({ id, error: { name: "OperationError", message: "mapAsync: Buffer was unmapped before mapping was resolved", lost } });
       if (/LOSE ONCE/.test(last) && !(await mark("lost-once"))) { await mark("lost-once", true); return post({ id, error: { name: "OperationError", message: "mapAsync: Buffer was unmapped before mapping was resolved", lost } }); }
@@ -225,6 +241,19 @@ try {
   await say("after reload", `/local: after reload/.test(${lastTurn}?.innerText ?? '') && ${idle}`);
   const t5 = await ev(`[...${lastTurn}.querySelectorAll('.model-prep')].map((c) => c.dataset.prep + ':' + c.innerText)`);
   ok("W-cached", t5.length === 1 && /^ready:Qwen3\.5 4B ready \(loaded from this browser, [\d.]+ s; context 2,048 tokens\)/.test(t5[0]), "after a reload: loaded from this browser (nothing downloaded), at the chosen context", t5);
+
+  // ---- N2: draw a spiral, at 2,048 tokens: run_python (real Python in this browser), then write, then the answer
+  await say("draw a SPIRAL please", `/spiral done/.test(${lastTurn}?.innerText ?? '') && ${idle}`, 180000);
+  const sp = await ev(`(() => { const t = ${lastTurn}; return { text: t.innerText }; })()`);
+  const said = /spiral done: saved=([^|]+)\|tools=([^|]+)\|size=(\d+)\|sys=(\d+)/.exec(sp.text);
+  const budget = (2048 - 512 - 300) * 3;
+  ok("W-lean-tools", said && said[2] === "ls,read,write,edit,open,notebook_check,run_python,search,final" && Number(said[4]) + 1500 <= budget && Number(said[3]) <= budget, "its steps are offered the lean tools, the system prompt leaves room for a turn, and each request fits the 2,048-token budget", said?.slice(1));
+  const REG = `globalThis[Symbol.for('sagebrush.file-locations.v1')].registered.get('browser')`;
+  const folder = said?.[1]?.slice("browser:".length) ?? "";
+  const png = folder ? await ev(`${REG}.read(${JSON.stringify(folder + "spiral.png")}).then((r) => [...r.bytes.slice(0, 4)], () => null)`) : null;
+  const md = folder ? await ev(`${REG}.read(${JSON.stringify(folder + "spiral.md")}).then((r) => new TextDecoder().decode(r.bytes), () => null)`) : null;
+  ok("W-spiral", /^\/Agents\/[^/]+\/$/.test(folder) && JSON.stringify(png) === "[137,80,78,71]" && md === "A spiral, r = t.", "the in-browser model drew the spiral: Python's PNG saved in the chat's working folder, and its write made a file there", { folder, png, md });
+  ok("W-spiral-rows", /Ran Python/.test(sp.text) && /Wrote/.test(sp.text), "its tool rows are drawn: Ran Python, Wrote", sp.text.slice(0, 400));
 
   // ---- the picker opened on a chat's OpenRouter model, "This browser" chosen before OpenRouter's catalogue arrives:
   //      the catalogue's late answer never brings the OpenRouter model back (Codex's review, Dec 21: Use chose it)

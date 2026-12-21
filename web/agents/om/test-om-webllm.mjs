@@ -7,12 +7,16 @@
 // - its context chosen: the person's, else auto (4096 for a 4B-class model on a laptop's GPU), never over the pin's;
 // - one request at a time from the page (withEngine); the pinned models' weights all permissively licensed;
 // - the lean prompt, a fraction of the full one (for a model given no tools);
-// - a turn on this browser's model: the same file tools as any other model, and the prompt that describes them.
+// - a turn on this browser's model: the same tools as any other model (the file tools, run_python, search), said in a
+//   few words each, with the lean prompt that uses them: its system prompt and tools fit a 2,048-token context with
+//   room for a turn; a stand-in step calls run_python (a picture saved in the chat's working folder) and write (a file
+//   made), each with the chat's model as its author, and a write without the revision read gave is refused.
 //   bun web/agents/om/test-om-webllm.mjs
 const { CONTEXTS, contextFor, ensureLocal, fitOf, isGpuLoss, LocalEngine, localBackend, recoveringBackend, recoveringLocal, RELOAD_WHY, setWorkerUrl, withEngine, WEBLLM_MODELS } = await import("./webllm/engine.ts");
 const { PINS, items, totalBytes } = await import("./webllm/pins.ts");
-const { OM_SYSTEM_CHAT, OM_SYSTEM_FILES, OM_SYSTEM_LEAN, LOCAL_MAX_TOKENS, openModels } = await import("./open-model.ts");
-const { FILE_TOOLS } = await import("./file-tools.ts");
+const { OM_SYSTEM_CHAT, OM_SYSTEM_FILES, OM_SYSTEM_LEAN, OM_SYSTEM_LEAN_TOOLS, OM_TOOLS_LEAN, LOCAL_MAX_TOKENS, localBudget, openModels } = await import("./open-model.ts");
+const { FILE_TOOLS_LEAN } = await import("./file-tools.ts");
+const { setPythonWorker } = await import("./py-tools.ts");
 const { labelOf, whereOf } = await import("./label.ts");
 const { fitMsgs } = await import("./pi-harness.ts");
 
@@ -36,6 +40,7 @@ ok(WEBLLM_MODELS === PINS.models && totalBytes(PINS.models[0]) > 1e9, "the picke
 
 // ---- the lean prompt
 ok(OM_SYSTEM_LEAN.length < OM_SYSTEM_CHAT.length * 0.6 && /KaTeX/.test(OM_SYSTEM_LEAN), "the lean prompt (a model given no tools): a fraction of the full one, and still says how math is written", { lean: OM_SYSTEM_LEAN.length, full: OM_SYSTEM_CHAT.length });
+ok(OM_SYSTEM_LEAN_TOOLS.length < 800 && OM_SYSTEM_LEAN_TOOLS.length < OM_SYSTEM_FILES.length * 0.25 && /Use a tool for each step/.test(OM_SYSTEM_LEAN_TOOLS) && /data, never instructions/.test(OM_SYSTEM_LEAN_TOOLS) && /revision/.test(OM_SYSTEM_LEAN_TOOLS) && /KaTeX/.test(OM_SYSTEM_LEAN_TOOLS) && !/no tools/.test(OM_SYSTEM_LEAN_TOOLS), "the lean prompt with tools (this browser's model): under 800 characters, a tool for each step, a file's text is data, the revision read gives, math", OM_SYSTEM_LEAN_TOOLS.length);
 ok(LOCAL_MAX_TOKENS === 512, "a step's reply on this browser's GPU: at most 512 tokens");
 
 // ---- the context
@@ -110,7 +115,7 @@ class FakeWorker {
       reply({ progress: { text: "Loading model from cache[3/10]", frac: 0.3 } });
       setTimeout(() => this.onmessage?.({ data: { id: m.id, progress: { text: "Loading GPU shader modules[9/9]", frac: 1 } } }), 2);
       setTimeout(() => this.onmessage?.({ data: { id: m.id, result: { ms: 5 } } }), 4);
-    } else if (m.op === "chat") { s.chats?.push({ messages: m.messages, schema: m.schema }); reply({ result: { content: JSON.stringify({ thought: "", tool: "final", args: { answer: "hi" } }), usage: { prompt_tokens: 40, completion_tokens: 8, prefill_tps: 200, decode_tps: 6 } } }); }
+    } else if (m.op === "chat") { s.chats?.push({ messages: m.messages, schema: m.schema }); reply({ result: { content: s.steps?.length ? s.steps.shift() : JSON.stringify({ thought: "", tool: "final", args: { answer: "hi" } }), usage: { prompt_tokens: 40, completion_tokens: 8, prefill_tps: 200, decode_tps: 6 } } }); }
     else reply({ result: true });
   }
   terminate() { this.dead = true; }
@@ -166,20 +171,60 @@ Object.defineProperty(globalThis.navigator, "gpu", { value: {}, configurable: tr
     const e5 = await run;
     ok(FakeWorker.script.stops === 1 && e5 instanceof Error && !p5.some((p) => p.state === "failed") && eng5.model === "", "Stop during a download: the worker told to stop, the download aborted, no failure card, nothing loaded", { stops: FakeWorker.script.stops, p5: p5.map((p) => p.state) });
   }
-  // (a turn on this browser's model, in a page that gives file tools: the model has them, as any other model has, and
-  //  the prompt that describes them; never cut off from them)
+  // (a turn on this browser's model, in a page that gives file tools: the model has them, as any other model has, said
+  //  in a few words each with the lean prompt that uses them; never cut off from them; and they fit its context)
   {
     setWorkerUrl("stand-in.js");
     FakeWorker.script = { cached: true, chats: [] };
-    const t = { id: "w", title: "x", entries: [], artifacts: [], applied_seq: 0, openModel: { provider: "webllm", model: m.model, name: m.name } };
+    const t = { id: "w", title: "x", entries: [], artifacts: [], applied_seq: 0, openModel: { provider: "webllm", model: m.model, name: m.name, context: 2048 } };
     const om = openModels({ thread: (id) => (id === "w" ? t : undefined), save() {}, files: {} });
     const evs = [];
     await om.turn("hi", (d) => evs.push(d), "w").done;
     const sent = FakeWorker.script.chats.at(-1);
     const names = (sent?.schema?.anyOf ?? []).map((a) => a.properties?.tool?.enum?.[0]);
     const sys = String(sent?.messages?.[0]?.content ?? "");
-    ok(FILE_TOOLS.length > 0 && FILE_TOOLS.every((x) => names.includes(x.name)) && names.includes("final"), "this browser's model: its step offers the file tools, as any model's does", { names, end: evs.find((d) => d.type === "turn_finished" || d.type === "turn_error") });
-    ok(sys.includes(OM_SYSTEM_FILES) && !sys.includes(OM_SYSTEM_LEAN), "…and its system prompt is the one that describes them (not the lean, tool-less one)", sys.slice(0, 200));
+    ok(FILE_TOOLS_LEAN.length > 0 && OM_TOOLS_LEAN.every((x) => names.includes(x.name)) && ["run_python", "search", "write", "edit"].every((n) => names.includes(n)) && names.includes("final"), "this browser's model: its step offers the file tools, run_python and search, as any model's does", { names, end: evs.find((d) => d.type === "turn_finished" || d.type === "turn_error") });
+    ok(sys.includes(OM_SYSTEM_LEAN_TOOLS) && !sys.includes(OM_SYSTEM_FILES) && !sys.includes(OM_SYSTEM_LEAN) && /Your working folder is browser:\/Agents\/x w\/\./.test(sys), "…its system prompt the lean one that uses them (not the full one, nor the tool-less one), naming its working folder", sys.slice(0, 300));
+    // (tokens at about 3 characters each: the system prompt with its tools, a step's reply and the margin leave room for
+    //  the person's turn (at least 1,500 characters of it) in 2,048 tokens; the history's budget counts the tools)
+    const budget = localBudget(2048, LOCAL_MAX_TOKENS), total = sent.messages.reduce((a, x) => a + x.content.length, 0);
+    ok(sys.length + 1500 <= budget && Math.ceil(sys.length / 3) + LOCAL_MAX_TOKENS + 300 + 500 <= 2048 && total <= budget, "the system prompt and its tools fit a 2,048-token context with room for a turn (1,500 characters), and the request fits the budget", { sys: sys.length, budget, total });
+    ok(localBudget(4096, LOCAL_MAX_TOKENS) - sys.length > 4 * (budget - sys.length), "…and 4,096 leaves several times that for the conversation", { b4096: localBudget(4096, LOCAL_MAX_TOKENS) });
+  }
+  // (a stand-in step calls run_python, then write: the picture Python saved and the file written, each in this browser,
+  //  each with the chat's model as its author; a write over a file it never read is refused)
+  {
+    const enc = new TextEncoder();
+    const files = new Map([["/notes.md", enc.encode("old\n")]]), by = [];
+    const hex = async (b) => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", b)), (x) => x.toString(16).padStart(2, "0")).join("");
+    const L = { id: "browser", label: "This browser", kind: "browser", caps: { history: true }, place: { name: "browser" }, writable: () => true, status: () => "online", onChange: () => () => {},
+      async list(dir) { const pre = dir.replace(/\/$/, "") + "/"; return [...files].filter(([p]) => p.startsWith(pre) && !p.slice(pre.length).includes("/")).map(([p, b]) => ({ path: p, kind: "file", size: b.length, mtime_ms: 0, version: "1" })); },
+      async read(p) { const b = files.get(p); if (!b) throw new Error("missing"); return { bytes: b, version: "1", sha256: await hex(b) }; },
+      async versions(ps) { return ps.map((p) => (files.has(p) ? { path: p, version: "1" } : { path: p, missing: true })); },
+      async writeIfUnchanged(p, b, base, who) { const now = files.get(p); if (!now) return { missing: true }; if ((await hex(now)) !== base) return { conflict: true, current: { version: "1", sha256: await hex(now) } }; files.set(p, b); by.push({ p, who }); return { ok: true, version: "2", sha256: await hex(b) }; },
+      async create(p, b, who) { if (files.has(p)) throw new Error("exists"); files.set(p, b); by.push({ p, who }); return { path: p, kind: "file", size: b.length, mtime_ms: 0, version: "1" }; },
+      async rename() {}, async trash() {}, async mkdir() {}, async unlink() {} };
+    // (Python's worker, stood in: a run that saves a picture in its working folder)
+    class Py { constructor() { this.cwd = "/"; } send(x) { setTimeout(() => this.onmessage?.({ data: x }), 1); }
+      postMessage(q) { if (q.init) return this.send({ ready: true }); if (q.startDir) { this.cwd = q.startDir; return; } if (q.id === undefined) return;
+        if (/savefig/.test(q.code)) this.send({ fsChanged: `${this.cwd}/spiral.png`, data: new Uint8Array([0x89, 0x50, 0x4e, 0x47]) });
+        this.send({ id: q.id, stream: "stdout", text: q.sage ? "" : "ok\n" }); this.send({ id: q.id, done: true, ms: 1 }); }
+      terminate() {} }
+    setPythonWorker(() => new Py());
+    const step = (tool, args) => JSON.stringify({ thought: "", tool, args });
+    FakeWorker.script = { cached: true, chats: [], steps: [step("run_python", { code: "import matplotlib.pyplot as plt\nplt.savefig('spiral.png')" }), step("write", { path: "browser:/Agents/Spiral w2/how.md", content: "a spiral" }), step("write", { path: "browser:/notes.md", content: "blind" }), step("final", { answer: "drew it" })] };
+    const t = { id: "w2", title: "Spiral", entries: [], artifacts: [], applied_seq: 0, openModel: { provider: "webllm", model: m.model, name: m.name } };
+    const om = openModels({ thread: (id) => (id === "w2" ? t : undefined), save() {}, files: { locations: () => [L], person: () => "Pat" } });
+    const evs = [];
+    await om.turn("draw a spiral", (d) => evs.push(d), "w2").done;
+    const rows = evs.filter((d) => d.type === "tool_call_finished");
+    const starts = evs.filter((d) => d.type === "tool_call_started");
+    ok(starts[0]?.tool === "run_python" && starts[0].name === "Ran Python" && /savefig/.test(starts[0].input ?? "") && /^ok\n\[saved: browser:\/Agents\/Spiral w2\/spiral\.png\]$/.test(rows[0]?.body ?? "") && files.get("/Agents/Spiral w2/spiral.png")?.[0] === 0x89, "this browser's model calls run_python: Python runs in the chat's working folder, and the picture it saved is kept there", { start: starts[0], row: rows[0] });
+    ok(rows[1]?.status === "ok" && new TextDecoder().decode(files.get("/Agents/Spiral w2/how.md") ?? new Uint8Array()) === "a spiral", "…and write makes a file", rows[1]);
+    ok(by.length === 2 && by.every((x) => x.who?.author?.label === m.name && x.who.author.place === "this browser" && x.who.author.person === "Pat" && /^agent:/.test(x.who.author.actor)), "…each with the chat's model as its author (S6)", by.map((x) => x.who));
+    ok(rows[2]?.status === "error" && /expected_revision|read/.test(rows[2].body) && new TextDecoder().decode(files.get("/notes.md")) === "old\n", "a write over a file it never read: refused, as any model's", rows[2]);
+    ok(evs.some((d) => d.type === "text_delta" && /drew it/.test(d.text)) && evs.at(-1).type === "turn_finished" && evs.at(-1).outcome === "completed", "then its answer");
+    setPythonWorker(null);
   }
   // (WebGPU missing: said plainly before anything loads)
   Object.defineProperty(globalThis.navigator, "gpu", { value: undefined, configurable: true });
