@@ -257,6 +257,22 @@
       "search": "scipy.linalg"
     },
     {
+      "id": "scipy-image-processing",
+      "title": "Image processing (scipy.ndimage)",
+      "catalog": {
+        "files": [
+          "scipy-ndimage.json"
+        ],
+        "tags": []
+      },
+      "suites": [
+        "scipy-tests/test_ndimage.py",
+        "scipy-tests/test_ndimage_examples.py",
+        "scipy-tests/test_ndimage_guide.py"
+      ],
+      "search": "scipy.ndimage"
+    },
+    {
       "id": "special-functions",
       "title": "Special functions (scipy.special)",
       "catalog": {
