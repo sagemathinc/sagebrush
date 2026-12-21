@@ -411,4 +411,102 @@ const textOf = (ev) => { const by = new Map(); for (const e of ev) if (e.type ==
   D6.stopAll();
   D.stopAll();
 }
+
+// ================= review round 2: a turn that ends while waiting never lets the next start beside a running one;
+// interrupts, stops and drops at the edges; resumes; long folders under a new account; host callbacks failing
+{
+  const own = (c, want) => { const v = [...textOf(c.ev).values()]; return v.length > 0 && v.every((x) => x === want); };
+  for (const [name, mk, reply] of [
+    ["Claude Code", (o = {}) => new ClaudeDriver({ cwd: join(home, "r2-cl"), bin: () => join(STUBS, "claude"), privateDir: join(home, "r2-priv"), mcp: () => "{}", system: "stub", session: (chat) => ({ id: `00000000-0000-4000-a000-${chat.padStart(12, "0")}`, started: false }), started: () => {}, ...o }), "stub reply to: "],
+    ["Codex", (o = {}) => { const th = new Map(); return new CodexDriver({ cwd: join(home, "r2-cx"), bin: () => join(STUBS, "codex"), overrides: [], thread: (c) => th.get(c), setThread: (c, t) => th.set(c, t), ...o }); }, "codex reply to: "],
+  ]) {
+    mkdirSync(join(home, "r2-cl"), { recursive: true }); mkdirSync(join(home, "r2-cx"), { recursive: true });
+    // (item 21: A runs, B and C wait; B is interrupted while waiting: C still waits for A, and each gets its own reply)
+    const D = mk();
+    const a = collect(), b = collect(), c = collect();
+    const tA = D.turn("000021", "a", "slow A", a.emit), tB = D.turn("000021", "b", "hello B", b.emit), tC = D.turn("000021", "c", "hello C", c.emit);
+    tB.interrupt();
+    const outs = await within(Promise.all([tA.done, tB.done, tC.done]), 8000);
+    ok(Array.isArray(outs) && outs.join() === "completed,interrupted,completed", `${name}: a waiting turn interrupted: the one running and the one after it both complete`, outs);
+    ok(own(a, reply + "slow A") && own(c, reply + "hello C") && !b.ev.some((e) => e.type === "turn_started"), `${name}: …each with only its own reply (the third never starts beside the first)`, [[...textOf(a.ev).values()], [...textOf(c.ev).values()]]);
+    // (item 24: stop or drop at once after a turn is asked for, on a fresh process and on one already running)
+    const D2 = mk();
+    const s1 = D2.turn("000024", "s1", "hello", collect().emit);
+    D2.stopAll();
+    ok((await within(s1.done, 4000)) === "interrupted", `${name}: the host stops as a turn starts (a new process): interrupted, not an error`);
+    const D3 = mk();
+    await within(D3.turn("000025", "w", "warm up", collect().emit).done);
+    const s2 = D3.turn("000025", "s2", "hello", collect().emit);
+    D3.stopAll();
+    ok((await within(s2.done, 4000)) === "interrupted", `${name}: …and on a process already running: interrupted`);
+    const D4 = mk();
+    const cd = collect();
+    const s3 = D4.turn("000026", "s3", "dropped at once", cd.emit);
+    D4.drop("000026");
+    ok((await within(s3.done)) === "completed" && own(cd, reply + "dropped at once"), `${name}: dropped just as its turn starts (a new process): the turn finishes`);
+    await within(D4.turn("000027", "w", "warm up", collect().emit).done);
+    const ce = collect();
+    const s4 = D4.turn("000027", "s4", "dropped at once too", ce.emit);
+    D4.drop("000027");
+    ok((await within(s4.done)) === "completed" && own(ce, reply + "dropped at once too"), `${name}: …and on a process already running: the turn finishes`);
+    for (const d of [D, D2, D3, D4]) d.stopAll();
+  }
+
+  // (item 22: Codex refuses an interrupt late, the turn still running: the next turn waits for that answer, then
+  //  completes on its own process; never killed under it)
+  process.env.STUB_INTERRUPT_REFUSE_MS = "600";
+  const th = new Map();
+  const X = new CodexDriver({ cwd: join(home, "r2-cx"), bin: () => join(STUBS, "codex"), overrides: [], thread: (c) => th.get(c), setThread: (c, t) => th.set(c, t) });
+  const xa = X.turn("x22", "a", "slow a", collect().emit);
+  await sleep(400);
+  xa.interrupt();
+  const xb = collect();
+  const tb = X.turn("x22", "b", "slow b", xb.emit);
+  ok((await within(xa.done, 1000)) === "interrupted", "Codex: the interrupted turn ends at once");
+  ok((await within(tb.done, 8000)) === "completed" && own(xb, "codex reply to: slow b"), "Codex: its interrupt refused late: the next turn still completes, with its own reply", xb.ev.filter((e) => e.type !== "text_delta" && e.type !== "message_revised"));
+  delete process.env.STUB_INTERRUPT_REFUSE_MS;
+  X.stopAll();
+
+  // (item 23: a resume that fails for a reason other than a missing thread keeps the thread, and the turn says why)
+  for (const why of ["model provider not found", "working directory does not exist"]) {
+    const th2 = new Map([["x23", "thKept"]]);
+    const starts = logLines().filter((l) => l.method === "thread/start").length;
+    process.env.STUB_RESUME_ERR = why;
+    const Y = new CodexDriver({ cwd: join(home, "r2-cx"), bin: () => join(STUBS, "codex"), overrides: [], thread: (c) => th2.get(c), setThread: (c, t) => th2.set(c, t) });
+    const cy = collect();
+    ok((await within(Y.turn("x23", "a", "hello", cy.emit).done)) === "error" && th2.get("x23") === "thKept" && logLines().filter((l) => l.method === "thread/start").length === starts && (cy.ev.find((e) => e.type === "turn_error")?.message ?? "").includes(why), `Codex: resume fails with "${why}": the thread is kept, no new one, and the turn says why`, cy.ev.find((e) => e.type === "turn_error"));
+    delete process.env.STUB_RESUME_ERR;
+    Y.stopAll();
+  }
+
+  // (item 25: a long working folder resumed under a NEW account: the transcript goes back where Claude Code will look)
+  let longCwd = join(home, "r2-long");
+  while (longCwd.length < 330) longCwd = join(longCwd, "another-long-folder-name-segment".slice(0, Math.min(32, 330 - longCwd.length)));
+  mkdirSync(longCwd, { recursive: true });
+  const keptL = join(home, "r2-kept-long.jsonl"), sess = { id: "00000000-0000-4000-b000-000000000025", started: false };
+  const mkL = () => new ClaudeDriver({ cwd: longCwd, bin: () => join(STUBS, "claude"), privateDir: join(home, "r2-priv"), mcp: () => "{}", system: "stub", session: () => sess, started: () => { sess.started = true; }, onTranscript: (chat, f) => copyFileSync(f, keptL), kept: () => keptL });
+  const L1 = mkL();
+  ok((await within(L1.turn("l25", "a", "hello", collect().emit, { id: "first", configDir: join(home, "r2-cfgA") }).done)) === "completed" && existsSync(keptL), "(a long folder's turn on one account, its transcript kept)");
+  L1.stopAll();
+  const L2 = mkL(), cl = collect();
+  ok((await within(L2.turn("l25", "b", "on a new account", cl.emit, { id: "second", configDir: join(home, "r2-cfgB") }).done)) === "completed" && own(cl, "stub reply to: on a new account"), "Claude Code: a long working folder resumed under a new account: the kept transcript is put back, and it resumes", cl.ev.find((e) => e.type === "turn_error"));
+  L2.stopAll();
+
+  // (item 26: the session lookup failing as a result is handled, and the session-start callback failing: the turn
+  //  settles, and says what wasn't kept)
+  let lookups = 0, throwAfter = Infinity;
+  const P = new ClaudeDriver({ cwd: join(home, "r2-cl"), bin: () => join(STUBS, "claude"), privateDir: join(home, "r2-priv"), mcp: () => "{}", system: "stub",
+    session: () => { if (++lookups > throwAfter) throw new Error("state unreadable"); return { id: "00000000-0000-4000-c000-000000000026", started: false }; },
+    started: () => {}, onTranscript: () => {} });
+  throwAfter = 1;
+  const cp = collect();
+  const tp = P.turn("p26", "a", "hello", cp.emit);
+  ok((await within(tp.done, 5000)) === "completed" && cp.ev.some((e) => e.type === "turn_error" && e.code === "persist" && /state unreadable/.test(e.message)), "Claude Code: the session lookup fails at the result: the turn settles, with a persist error", cp.ev.filter((e) => e.type === "turn_error"));
+  P.stopAll();
+  const Q = new ClaudeDriver({ cwd: join(home, "r2-cl"), bin: () => join(STUBS, "claude"), privateDir: join(home, "r2-priv"), mcp: () => "{}", system: "stub",
+    session: () => ({ id: "00000000-0000-4000-c000-000000000027", started: false }), started: () => { throw new Error("meta unwritable"); } });
+  const cq = collect();
+  ok((await within(Q.turn("q26", "a", "hello", cq.emit).done)) === "completed" && cq.ev.some((e) => e.type === "turn_error" && e.code === "persist" && /meta unwritable/.test(e.message)), "Claude Code: the session-start callback fails: the turn says so (a persist error)", cq.ev.filter((e) => e.type === "turn_error"));
+  Q.stopAll();
+}
 done();

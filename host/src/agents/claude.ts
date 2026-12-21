@@ -53,11 +53,22 @@ export function findTranscript(session: string, configDir?: string): string | nu
   } catch {}
   return best;
 }
+/** The project folder a kept transcript came from (its name only), noted beside the host's copy: for a working folder
+ *  longer than Claude Code keeps in a name, that name ends in a hash of Claude Code's own, which a new account can't
+ *  find any other way. */
+export const projectNote = (kept: string) => `${kept}.project`;
+const PROJECT_RE = /^[A-Za-z0-9-]{1,255}$/;
 /** The host's copy of a transcript, put back where Claude Code looks for it, when it's newer than what's there (a new
  *  account, or a new host restoring the conversation). False when there's nowhere it can go (never a throw). */
 export function placeTranscript(from: string, cwd: string, session: string, configDir?: string): boolean {
   try {
-    const to = transcriptPath(cwd, session, configDir);
+    let to = transcriptPath(cwd, session, configDir);
+    // (a long folder new to this account: the project folder named as where the transcript came from, if that's this
+    //  folder's cut name and a hash)
+    if (!to && existsSync(projectNote(from))) {
+      const name = readFileSync(projectNote(from), "utf8").trim(), cut = projectName(cwd).slice(0, PROJECT_NAME_MAX);
+      if (PROJECT_RE.test(name) && name.startsWith(cut + "-")) to = join(configBase(configDir), "projects", name, `${session}.jsonl`);
+    }
     if (!to || !existsSync(from)) return false;
     mkdirSync(join(to, ".."), { recursive: true });
     if (!existsSync(to) || statSync(from).mtimeMs > statSync(to).mtimeMs) copyFileSync(from, to);
@@ -113,8 +124,9 @@ export class ClaudeDriver {
   private procs = new Map<string, Proc>();
   /** every process still running, the conversation's current one or one dropped mid-turn */
   private all = new Set<Proc>();
-  /** each conversation's last turn, done or not: the next one waits for it */
-  private last = new Map<string, Promise<unknown>>();
+  /** each conversation's place in line: resolved when the last turn asked for is done with the process (one that ended
+   *  while still waiting passes on its own wait, so a turn after it never starts beside a running one) */
+  private last = new Map<string, Promise<void>>();
   /** turns waiting their go, to end if the host stops */
   private waiting = new Set<TurnState>();
   private stopped = false;
@@ -205,7 +217,13 @@ export class ClaudeDriver {
           if (!line.trim()) continue;
           let m: any; try { m = JSON.parse(line); } catch { continue; }
           // (one line's handling never stops the reading: a throw is logged as the turn's, and the next line is read)
-          try { if (!me.dead) this.line(chat, me, m); } catch (e: any) { me.owner?.emit({ type: "turn_error", code: "host", message: String(e?.message ?? e).slice(0, 2000) }); }
+          try { if (!me.dead) this.line(chat, me, m); }
+          catch (e: any) {
+            const t = me.owner, why = String(e?.message ?? e).slice(0, 2000);
+            // (a result's handling failing still ends its turn: never one left waiting)
+            if (t && !t.ended && m?.type === "result") this.release(chat, me, t, "error", why);
+            else t?.emit({ type: "turn_error", code: "host", message: why });
+          }
         }
       }
       this.all.delete(me);
@@ -224,7 +242,8 @@ export class ClaudeDriver {
     }
     if (m.type === "system" && m.subtype === "init") {
       if (typeof m.model === "string") { me.model = m.model.slice(0, 64); me.owner?.emit({ type: "turn_info", model: me.model }); }
-      safely(() => this.o.started(chat));
+      const bad = safely(() => this.o.started(chat));
+      if (bad) me.owner?.emit({ type: "turn_error", code: "persist", message: `Couldn't keep that the conversation's session started: ${bad}`.slice(0, 2000) });
     }
     const t = me.owner;
     if (!t || t.ended) return;
@@ -263,8 +282,12 @@ export class ClaudeDriver {
       me.pending = Math.max(0, me.pending - 1);
       // (the session's transcript, kept by the host, before the turn ends: a failure to keep it is said, never a hang)
       if (this.o.onTranscript) {
-        const f = findTranscript(this.o.session(chat).id, me.account.configDir);
-        const bad = f ? safely(() => this.o.onTranscript!(chat, f)) : null;
+        const bad = safely(() => {
+          const f = findTranscript(this.o.session(chat).id, me.account.configDir);
+          if (!f) return;
+          this.o.onTranscript!(chat, f);
+          if (this.o.kept) writeFileSync(projectNote(this.o.kept(chat)), basename(join(f, "..")) + "\n", { mode: 0o600 });
+        });
         if (bad) t.emit({ type: "turn_error", code: "persist", message: `Couldn't keep Claude Code's transcript: ${bad}`.slice(0, 2000) });
       }
       if (m.is_error) this.release(chat, me, t, "error", String(m.result ?? m.subtype ?? "error"));
@@ -337,12 +360,16 @@ export class ClaudeDriver {
     const done = new Promise<string>((r) => (finish = r));
     let me: Proc | null = null, began = false;
     const self = this;
+    let freeSlot!: () => void;
+    const slot = new Promise<void>((r) => (freeSlot = r));
+    const before = this.last.get(chat);
     const t: TurnState = {
       emit, ended: false, limited: false, calls: new Map(),
       end(outcome, message) {
         if (t.ended) return;
         t.ended = true;
         self.waiting.delete(t);
+        if (began || !before) freeSlot(); else void before.then(freeSlot, freeSlot);
         if (outcome === "error") emit({ type: "turn_error", code: "claude", message: String(message ?? "Claude Code's turn failed.").slice(0, 2000) });
         emit({ type: "turn_finished", outcome });
         finish(outcome);
@@ -361,9 +388,8 @@ export class ClaudeDriver {
       me.pending++;
       try { self.write(me, prompt); } catch (e: any) { self.release(chat, me, t, "error", `Couldn't reach Claude Code: ${e?.message ?? e}`); }
     };
-    const before = this.last.get(chat);
-    this.last.set(chat, done);
-    void done.then(() => { if (this.last.get(chat) === done) this.last.delete(chat); });
+    this.last.set(chat, slot);
+    void slot.then(() => { if (this.last.get(chat) === slot) this.last.delete(chat); });
     if (before) { this.waiting.add(t); void before.then(begin, begin); } else begin();
     return {
       id: turnId,
