@@ -308,5 +308,33 @@
   },
   "owner": "Sage kernel",
   "reason": "Admit the size of the exact cardinality against a quarter of the heap before shifting."
+ },
+ "lib/_sage_combinat.py :: CombinatorialFreeModule.__init__ :: raise NotImplementedError(\"CombinatorialFreeModule requires distinct basis keys\") #0": {
+  "class": "coverage",
+  "owner": "Sage kernel"
+ },
+ "lib/_sage_combinat.py :: CombinatorialFreeModule.__init__ :: raise NotImplementedError(\"CombinatorialFreeModule supports finite bases over QQ with default options\") #0": {
+  "class": "coverage",
+  "owner": "Sage kernel"
+ },
+ "lib/_sage_combinat.py :: CombinatorialFreeModule._hom :: raise NotImplementedError(\"Hom requires finite combinatorial free modules over QQ with basis\") #0": {
+  "class": "coverage",
+  "owner": "Sage kernel"
+ },
+ "lib/_sage_combinat.py :: CombinatorialFreeModule.module_morphism :: raise NotImplementedError(\"diagonal module_morphism requires the same basis and no triangular option\") #0": {
+  "class": "coverage",
+  "owner": "Sage kernel"
+ },
+ "lib/_sage_combinat.py :: CombinatorialFreeModule.module_morphism :: raise NotImplementedError(\"module_morphism requires on_basis or diagonal and a codomain\") #0": {
+  "class": "coverage",
+  "owner": "Sage kernel"
+ },
+ "lib/_sage_combinat.py :: CombinatorialFreeModule.term :: raise NotImplementedError(\"CombinatorialFreeModule.term outside the basis index set\") #0": {
+  "class": "coverage",
+  "owner": "Sage kernel"
+ },
+ "lib/_sage_combinat.py :: _ModuleMorphism.__call__ :: raise NotImplementedError(\"module_morphism requires an element of its domain\") #0": {
+  "class": "coverage",
+  "owner": "Sage kernel"
  }
 }

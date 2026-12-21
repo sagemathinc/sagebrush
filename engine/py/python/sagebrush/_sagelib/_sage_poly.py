@@ -272,7 +272,7 @@ class _Ring:
             sage: QQ^3
             Vector space of dimension 3 over Rational Field
         """
-        return _sa().VectorSpace(self, n)
+        return _sa().FreeModule(self, n)
 
     def random_element(self, x=None, y=None, distribution=None):
         """A random element: ZZ.random_element(n) is uniform in [0, n),
