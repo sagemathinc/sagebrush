@@ -45,7 +45,7 @@ ok(JSON.stringify(top.map((e) => e.path)) === JSON.stringify(["/data", "/papers"
 const papers = await research.list("/papers");
 ok(papers.every((e) => e.pinned) && papers.find((e) => e.path === "/papers/draft.tex").pending === "uploading" && papers.find((e) => e.path === "/papers/refs.bib").cached === "all", "a folder kept on this device, a file going up, one all here", papers);
 ok((await research.list("/data")).find((e) => e.path === "/data/old-run.bin").error?.includes("damaged"), "a damaged file says so");
-ok((await research.list(research.trashDir)).map((e) => e.path).join() === "trash:/notes.txt", "something in Trash");
+ok((await research.list(research.trashDir)).map((e) => e.path.replace(/^trash:\d+/, "trash:")).join() === "trash:/notes.txt", "something in Trash");
 let lockedSaid = "";
 try { await locked.list("/"); } catch (e) { lockedSaid = e.code; }
 ok(lockedSaid === "locked", "the locked one refuses (never empty)");

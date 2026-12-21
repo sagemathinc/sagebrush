@@ -238,6 +238,11 @@ const STYLE = `
 .sbfiles .lrow[aria-expanded="true"]::before { content: "▾"; }
 .sbfiles .lrow[aria-expanded], .sbfiles .lrow.lopen { cursor: pointer; }
 .sbfiles .lkeep { margin-left: 8px; font-size: 12px; padding: 0 6px; }
+/* (another location's row in a narrow panel: its name keeps room; its state and error words give way, cut short with
+   an ellipsis (whole in the row's accessible name and title); Keep never shrinks) */
+.sbfiles .lrow .n { flex: 1 1 40%; min-width: 3em; }
+.sbfiles .lrow .lbadge, .sbfiles .lrow .lerr { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.sbfiles .lrow .lkeep { flex: none; }
 .sbfiles .ftoastslot { flex: none; }
 .sbfiles .ftoast { margin: 6px 10px; padding: 6px 10px; background: #1f2421; color: #fff; border-radius: 6px; font-size: 13px; display: flex; gap: 10px; align-items: center; box-shadow: 0 2px 8px rgba(0,0,0,.12); }
 .sbfiles .ftoast span { flex: 1; min-width: 0; }
@@ -276,6 +281,8 @@ const STYLE = `
   :root:not([data-theme="light"]) .sbfmenu hr { border-top-color: #39403a; }
   :root:not([data-theme="light"]) .sbfiles .fagents { background: #262b27; border-color: #39403a; }
   :root:not([data-theme="light"]) .sbfiles .fwho { color: #b3bab2; }
+  :root:not([data-theme="light"]) .sbfiles .lerr { color: #ff8a80; }
+  :root:not([data-theme="light"]) .sbfiles .lbadge { color: #b3bab2; }
 }
 `;
 let styled = false;
@@ -753,9 +760,13 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
     const fp = a && tree.contains(a) ? a.dataset.path : undefined;
     // (another location's Trash row focused: focused again once drawn)
     const ft = a && tree.contains(a) && a.classList.contains("ltrash") ? a.dataset.location : undefined;
+    // (a Keep toggle focused: the same row's toggle focused again once drawn)
+    const kr = a && tree.contains(a) && a.classList.contains("lkeep") ? a.closest<HTMLElement>(".lrow") : null;
+    const fk = kr ? { id: kr.dataset.location!, path: kr.dataset.lpath! } : undefined;
     renderTree();
     if (fp !== undefined && !tree.contains(document.activeElement)) tree.querySelector<HTMLElement>(`.frow[data-path="${CSS.escape(fp)}"]`)?.focus();
     if (ft !== undefined && !tree.contains(document.activeElement)) tree.querySelector<HTMLElement>(`.ltrash[data-location="${CSS.escape(ft)}"]`)?.focus();
+    if (fk !== undefined && !tree.contains(document.activeElement)) tree.querySelector<HTMLElement>(`.lrow[data-location="${CSS.escape(fk.id)}"][data-lpath="${CSS.escape(fk.path)}"] .lkeep`)?.focus();
   }
   function renderTree() {
     if (renamingNow) return;
@@ -1219,7 +1230,17 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
   // folder's path, or for the list itself where the drop lands: a file row's own folder, else the top folder)
   function dropTarget(el: HTMLElement, folder: string | ((ev: DragEvent) => string)) {
     const at = (ev: DragEvent) => (typeof folder === "string" ? folder : folder(ev));
+    // (over another location's node or rows: they take nothing yet, so neither files nor this list's rows are dropped
+    //  there (never moved or uploaded into this browser's own folders instead), and a drop says so)
+    const elsewhere = (ev: DragEvent) => (ev.target as Element | null)?.closest?.<HTMLElement>("[data-location]")?.dataset.location;
+    const refuse = (ev: DragEvent) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      if (ev.dataTransfer) ev.dataTransfer.dropEffect = "none";
+      tree.querySelectorAll(".drop").forEach((x) => x.classList.remove("drop"));
+    };
     el.addEventListener("dragover", (ev) => {
+      if (elsewhere(ev)) return refuse(ev);
       const types = ev.dataTransfer?.types ?? [];
       const rows = types.includes(MOVE_TYPE);
       if (!types.includes("Files") && !rows) return;
@@ -1232,6 +1253,12 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
     });
     el.addEventListener("dragleave", () => el.classList.remove("drop"));
     el.addEventListener("drop", (ev) => {
+      const id = elsewhere(ev);
+      if (id) {
+        refuse(ev);
+        dragging = null;
+        return say(`${others.get(id)?.loc.label ?? "That location"} doesn't take files from here yet: nothing was moved or uploaded`);
+      }
       if (ev.dataTransfer?.types.includes(MOVE_TYPE)) {
         ev.preventDefault();
         ev.stopPropagation();
@@ -1394,7 +1421,7 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
     }
     r.append(h("span", { className: "n", textContent: name }));
     const state = rowState(e);
-    if (state) r.append(h("span", { className: "lbadge", textContent: state }));
+    if (state) r.append(h("span", { className: "lbadge", textContent: state, title: state }));
     if (e.error) {
       r.append(h("span", { className: "lerr", textContent: e.error }));
       r.title = e.error;
@@ -1408,12 +1435,16 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
       k.setAttribute("aria-pressed", String(on));
       // (a toggle's name stays the same; aria-pressed says whether it's on)
       k.setAttribute("aria-label", `Keep ${name} on this device`);
+      // (one request at a time: marked busy, not disabled, so the focus stays on it while the location answers)
+      let busy = false;
       k.onclick = async (ev) => {
         ev.stopPropagation();
-        k.disabled = true;
+        if (busy) return;
+        busy = true;
+        k.setAttribute("aria-disabled", "true");
         try { await pin(e.path, !on); }
         catch (err) { sayError(`${nameOf(e.path)}: ${String((err as Error)?.message ?? err)}`); }
-        finally { k.disabled = false; }
+        finally { busy = false; k.removeAttribute("aria-disabled"); }
         void loadLocation(id);
       };
       r.append(k);
