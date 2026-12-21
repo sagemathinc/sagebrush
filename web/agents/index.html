@@ -641,6 +641,24 @@
   .avatar[data-agent="open"] { color: inherit; font-size: 14px; }
   .pi-mark { vertical-align: -0.12em; }
   /* ==== end of the next UI's chat polish ==== */
+  /* ==== the next UI's file addresses in chat (page landing N6b, page/addresses.ts, chips.ts, at-menu.ts): an address
+     as a chip (its file's name, place and folder; a machine's live or offline), marked as it's typed, and the
+     composer's @ files menu ==== */
+  .sb-chip { display: inline-flex; align-items: baseline; gap: 4px; max-width: 100%; padding: 0 7px; margin: 0 1px; border: 1px solid #c9d7ee; background: #eef3fb; border-radius: 6px; font-size: .92em; line-height: 1.5; cursor: pointer; vertical-align: baseline; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--ink); }
+  .sb-chip:hover, .sb-chip:focus-visible { background: #e1eaf8; outline: none; border-color: #9fb8e2; }
+  .sb-chip .chip-name { font-weight: 600; } .sb-chip .chip-lines { color: #3a5a8c; }
+  .sb-chip .chip-place { color: #3a5a8c; font-size: .9em; } .sb-chip .chip-dir { color: var(--muted); font-size: .88em; overflow: hidden; text-overflow: ellipsis; }
+  .sb-chip .chip-badge { width: 7px; height: 7px; border-radius: 50%; align-self: center; flex: none; } .sb-chip .chip-badge.live { background: #2e9d4f; }
+  .sb-chip .chip-badge.off { width: auto; height: auto; border-radius: 4px; font-size: .78em; color: var(--muted); padding: 0 4px; border: 1px solid var(--line); }
+  .sb-chip.offline { background: #f2f1ed; border-color: var(--line); }
+  #editor .addr-hl { background: #e1eaf8; border-radius: 4px; box-shadow: 0 0 0 1px #c9d7ee; }
+  .at-menu { position: absolute; z-index: 40; max-height: 260px; overflow-y: auto; min-width: 260px; max-width: min(560px, 92vw); border: 1px solid var(--line); border-radius: 10px; background: var(--bg, #fff); box-shadow: 0 6px 24px rgba(0,0,0,.15); }
+  .at-menu button { display: flex; flex-direction: column; align-items: flex-start; width: 100%; border: 0; background: transparent; font: inherit; text-align: left; padding: 7px 12px; cursor: pointer; }
+  .at-menu button.on, .at-menu button:hover { background: rgba(0,0,0,.06); } .at-menu button span { font-size: 12px; color: var(--muted); }
+  .at-menu button b, .at-menu button span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .at-menu .at-sec { font-size: 11px; font-weight: 650; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); padding: 6px 12px 2px; }
+  .at-menu .at-hint { font-size: 12.5px; color: var(--muted); padding: 4px 12px 8px; }
+  /* ==== end of the next UI's file addresses ==== */
 </style>
 </head>
 <body class="agents-host">

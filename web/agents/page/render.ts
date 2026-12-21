@@ -125,6 +125,7 @@ export function renderThread() {
     if (!r || r.key !== key) {
       made = true;
       const node = entry.kind === "user" ? userNode(entry) : turnNode(thread, entry);
+      for (const f of hooks.entryNode) f(node, thread);
       if (r) r.node.replaceWith(node);
       r = { node, key };
       rendered.set(eid, r);

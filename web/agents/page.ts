@@ -80,6 +80,8 @@ import { mountSideAccount } from "./page/account";
 import { hasOpenModel } from "./page/open-models";
 // (the next UI's find in this chat, Search chats and the Turns view: registers itself, under ?ui=next only)
 import "./page/search-turns";
+// (the next UI's file addresses in chat: chips, the composer's @ files menu; registers itself, under ?ui=next only)
+import { composerHighlight, composerRender } from "./page/addresses";
 import { watchSidebarPress } from "./page/sidebar";
 import { escapeStops, mountChatPolish } from "./page/chat-polish";
 import { LINUX_PROTO, STORE, draftOf, fullscreen, openArtifact, pairing, setChatHereSection, setConnectedHere, setConnectingTo, setDelegateTasks, setDelegateUi, setDictation, setDraftOf, setEditor, setFullscreen, setOpenArtifact, setPersonIn, setPlaceholderTo, setWaitingFor, setWorkspace, workspace } from "./page/state";
@@ -114,7 +116,9 @@ wireConnBar();
 const editor: ReturnType<typeof mountComposer> = mountComposer({
   submit,
   stop: () => interrupt(current()),
-  render: md,
+  // (the next UI: an address in what's written is a chip, as in the chat, and marked as it's typed: page/addresses.ts)
+  render: uiNext() ? composerRender : md,
+  ...(uiNext() ? { highlight: composerHighlight } : {}),
   typeset: (el) => typeset(el),
   changed: (v) => { if (draftOf) putDraft(draftOf, v); },
   smartPaste: uiNext(),
