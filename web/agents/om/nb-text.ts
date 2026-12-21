@@ -9,9 +9,8 @@
 // it, as "Open as a notebook" does a MyST file). A code cell's outputs from its last run follow it, summarized, in an
 // HTML comment that is read only: written back, it's dropped, never a cell.
 //
-// Written back (notebookFromText), the cells are matched to the file's as it is, in order: a cell with the same kind
-// and text keeps its id, metadata and (a code cell) its outputs; a changed one between two kept ones keeps its id and
-// metadata (its outputs dropped: its code changed); the rest are new. The notebook's own metadata (its kernel) stays.
+// Unchanged cells may move. Only an isolated replacement between the same unchanged neighbors
+// inherits an old cell's identity. Every input attachment must survive under its original cell ID.
 import { fromFile, toIpynb, cellId } from "../../notebook/ipynb.js";
 import { fromMyst } from "../../notebook/myst.js";
 
@@ -248,202 +247,154 @@ export function cellsOfIpynb(name: string, ipynb: string): Cell[] | null {
   try { return (fromFile(name, ipynb) as Doc).cells; } catch { return null; }
 }
 
-/** Attachments belong to cells, even when several cells use the same filename. Match whole
- *  moves first, then use unchanged neighbors to resolve caption edits without guessing. */
-function attachmentKeys(prev: Cell[], cells: Cell[]): Map<Cell, string> {
-  const keys = new Map<Cell, string>();
-  const names = new Set(prev.flatMap(c => Object.keys(c.attachments ?? {})));
-  if (!names.size) return keys;
-  const groups = (list: Cell[]) => {
-    const byLinks = new Map<string, Cell[]>();
-    for (const c of list) {
-      if (c.type !== "markdown") continue;
-      const links = [...c.code.matchAll(/\(attachment:([^)\n]+)\)/g)].map(m => m[1]).filter(name => names.has(name));
-      if (!links.length) continue;
-      const signature = JSON.stringify([...new Set(links)].sort());
-      if (!byLinks.has(signature)) byLinks.set(signature, []);
-      byLinks.get(signature)!.push(c);
-    }
-    return byLinks;
-  };
-  function ambiguous(): never {
-    throw new NotebookTextError("ambiguous attachment ownership: move complete cells or edit one caption at a time");
-  }
-  // Positions separated by an unchanged cell are distinct places for a caption edit.
-  const region = new Map<Cell, number>();
-  let boundary = 0;
-  cells.forEach((c, i) => {
-    region.set(c, boundary);
-    if (prev[i]) {
-      region.set(prev[i], boundary);
-      if (cellKey(c) === cellKey(prev[i])) boundary++;
-    }
-  });
-  const current = groups(cells);
-  for (const [signature, old] of groups(prev)) {
-    const next = current.get(signature);
-    if (!next) continue;
-    if (old.length === next.length && old.every((c, i) => cellKey(c) === cellKey(next[i]))) continue;
-    const unique = (list: Cell[]) => {
-      const byText = new Map<string, number>();
-      list.forEach((c, i) => {
-        const text = cellKey(c);
-        if (byText.has(text)) ambiguous();
-        byText.set(text, i);
-      });
-      return byText;
-    };
-    const before = unique(old), after = unique(next);
-    const pair = (i: number, j: number) => {
-      const id = `attachment:${signature}:${j}`;
-      keys.set(old[j], id);
-      keys.set(next[i], id);
-    };
-    // Keep complete permutations, even across a heading. A chain of partial matches can
-    // instead be a renumbering (1, 2 -> 2, 3). Leave the whole chain for the position check.
-    const exact = new Map<number, number>();
-    for (const [text, i] of after) {
-      const j = before.get(text);
-      if (j !== undefined) exact.set(i, j);
-    }
-    if (old.length === next.length) {
-      for (const [text, start] of before) {
-        if (after.has(text)) continue;
-        let i = start;
-        while (exact.has(i)) {
-          const j = exact.get(i)!;
-          exact.delete(i);
-          i = j;
-        }
-      }
-    }
-    for (const [i, j] of exact) pair(i, j);
-    const left = old.map((_, j) => j).filter(j => !keys.has(old[j]));
-    const right = next.map((_, i) => i).filter(i => !keys.has(next[i]));
-    if (!left.length || !right.length) continue;
-    if (left.length !== right.length) ambiguous();
-    if (left.length > 1) {
-      const seen = new Set<number>();
-      for (const [k, j] of left.entries()) {
-        const place = region.get(old[j]);
-        if (place === undefined || place !== region.get(next[right[k]]) || seen.has(place)) ambiguous();
-        seen.add(place);
-      }
-    }
-    right.forEach((i, k) => pair(i, left[k]));
-  }
-  return keys;
+/** Notebook Markdown uses both Markdown links and HTML images (including pasted HiDPI images).
+ *  Include missing names: checking only names the old file knows would let dangling references pass. */
+function attachmentRefs(c: Cell): string[] {
+  if (c.type !== "markdown") return [];
+  const refs = new Set<string>();
+  for (const m of c.code.matchAll(/(?:\(\s*|<|\]:\s*|\bsrc\s*=\s*["']?\s*)attachment:([^\s)"'<>]+)/gi)) refs.add(m[1]);
+  return [...refs].sort();
 }
 
-/** The .ipynb text of the plain text `text`, the file's cells as it is now (`old`, its .ipynb text; null: a new
- *  notebook) matched to keep their ids, metadata and outputs. */
+function refuse(): never {
+  throw new NotebookTextError("ambiguous notebook change: cannot verify cell ownership or attachment bytes. Move and edit in two separate operations.");
+}
+
+function refuseCollision(): never {
+  throw new NotebookTextError("ambiguous notebook change: a move or deletion also fits an in-place edit. Delete first, then renumber or edit in two separate operations. If deletion alone is ambiguous, give each image a distinct attachment name in the notebook editor.");
+}
+
+/** Match exact source first, consuming repeated occurrences in order. A run comment is
+ *  additional evidence for duplicate code. An omitted comment clears the run, not the ID. */
+function matchCells(prev: Cell[], cells: Cell[], comments: (string | null)[], refs: (string | null)[]) {
+  const source = new Map<number, number>(), used = new Set<number>();
+  const keys = prev.map(cellKey), wanted = cells.map(cellKey);
+  const runs = new Map<string, number>();
+  comments.forEach((comment, j) => { if (comment !== null) runs.set(comment, j); });
+  const bind = (i: number, j: number) => {
+    if (used.has(j) || source.has(i)) refuse();
+    used.add(j);
+    source.set(i, j);
+  };
+  refs.forEach((ref, i) => {
+    if (ref === null) return;
+    const j = runs.get(ref);
+    if (j !== undefined && keys[j] === wanted[i]) bind(i, j);
+  });
+  // Build queues backwards so taking the earliest remaining source is constant time.
+  const byText = new Map<string, number[]>();
+  for (let j = prev.length - 1; j >= 0; j--) {
+    if (used.has(j)) continue;
+    if (!byText.has(keys[j])) byText.set(keys[j], []);
+    byText.get(keys[j])!.push(j);
+  }
+  wanted.forEach((key, i) => {
+    if (source.has(i)) return;
+    const j = byText.get(key)?.pop();
+    if (j !== undefined) bind(i, j);
+  });
+
+  const exact = new Map(source);
+  // Conflicting run comments cannot override stable occurrence order, nor can a
+  // comment from a different cell silently clear the run of an unchanged cell.
+  const last = new Map<string, number>();
+  wanted.forEach((key, i) => {
+    const j = exact.get(i);
+    if (j === undefined) return;
+    if (j <= (last.get(key) ?? -1) || (refs[i] !== null && refs[i] !== comments[j])) refuse();
+    last.set(key, j);
+  });
+  // Only unchanged neighbors or the notebook boundaries can frame a replacement.
+  // Never let one changed cell provide evidence for the next one.
+  cells.forEach((cell, i) => {
+    const left = i === 0 ? -1 : exact.get(i - 1);
+    const right = i + 1 === cells.length ? prev.length : exact.get(i + 1);
+    if (left === undefined || right !== left + 2) return;
+    const j = left + 1;
+    if (used.has(j) || cell.type !== prev[j].type) return;
+    // An exact move and an edit of the vacant slot can produce identical
+    // text. Neither caption wording nor attachment names resolve ownership.
+    if (exact.has(i)) {
+      // A matching read-only run comment already identifies its source.
+      if (refs[i] === null && keys[j] !== wanted[i]) refuseCollision();
+      return; // Identical duplicates retain stable occurrence order.
+    }
+    bind(i, j);
+  });
+  // A simultaneous disappearance and addition could be a moved, edited cell.
+  // Never infer ownership from an attachment name or the new cell's index.
+  if (source.size < cells.length && used.size < prev.length) refuse();
+  // At either edge of a deleted run, an exact match could instead be
+  // a deleted neighbor edited to the same caption. If that neighbor
+  // also owns the referenced files, text alone cannot select the bytes.
+  for (const [i, j] of exact) {
+    if (used.has(j - 1) && used.has(j + 1)) continue;
+    const links = attachmentRefs(cells[i]);
+    if (!links.length) continue;
+    for (const step of [-1, 1]) {
+      for (let k = j + step; k >= 0 && k < prev.length && !used.has(k); k += step) {
+        const files = prev[k].attachments;
+        if (prev[k].type !== cells[i].type || !files || Object.keys(files).length < links.length) continue;
+        if (links.every(link => Object.hasOwn(files, link))) refuseCollision();
+      }
+    }
+  }
+  return source;
+}
+
+/** Convert the proposed notebook text only if its cells have a verifiable source. */
 export function notebookFromText(name: string, text: string, old: string | null): string {
-  let was: Doc | null = null;
-  if (old && old.trim()) { try { was = fromFile(name, old) as Doc; } catch { was = null; } }
+  const was = old?.trim() ? fromFile(name, old) as Doc : null;
   const cells = cellsOfText(name, text);
   const prev = was?.cells ?? [];
-  const attachments = attachmentKeys(prev, cells);
-  const key = (c: Cell) => attachments.get(c) ?? cellKey(c);
-  // (which old cell each new one is. A code cell is the same as an old one only when its code is the same AND it is
-  //  surely that cell: the output comment read gave it follows it, unchanged; with no comment after it, only an old
-  //  cell that never ran (no outputs, no count). Never a guess from the code alone: the same code once more (an
-  //  appended copy), a cell taken out between two others, a comment moved or dropped leave a cell new, with no output,
-  //  never another cell's. Then the most cells the same, in order; where several ways match as many, the one that
-  //  moves cells least)
-  const refs = outputRefs(name, text, cells);
-  const n = cells.length, m = prev.length;
-  const prevOut = outputComments(prev);
-  const eq = (i: number, j: number) => {
-    const c = cells[i], p = prev[j];
-    if (key(c) !== key(p)) return false;
-    if (c.type) return true;
-    return refs[i] === prevOut[j];
-  };
-  let pre = 0;
-  while (pre < n && pre < m && eq(pre, pre)) pre++;
-  const pairs: [number, number][] = [];
-  for (let k = 0; k < pre; k++) pairs.push([k, k]);
-  {
-    const ni = n - pre, mj = m - pre;
-    // (C: cells matched from (i, j) on; K: their total move, the lesser for as many)
-    const C: number[][] = Array.from({ length: ni + 1 }, () => new Array(mj + 1).fill(0));
-    const K: number[][] = Array.from({ length: ni + 1 }, () => new Array(mj + 1).fill(0));
-    const same = (i: number, j: number) => eq(pre + i, pre + j);
-    const better = (c1: number, k1: number, c2: number, k2: number) => c1 > c2 || (c1 === c2 && k1 < k2);
-    for (let i = ni - 1; i >= 0; i--) for (let j = mj - 1; j >= 0; j--) {
-      let c = C[i + 1][j], k = K[i + 1][j];
-      if (better(C[i][j + 1], K[i][j + 1], c, k)) { c = C[i][j + 1]; k = K[i][j + 1]; }
-      if (same(i, j) && better(C[i + 1][j + 1] + 1, K[i + 1][j + 1] + Math.abs(i - j), c, k)) { c = C[i + 1][j + 1] + 1; k = K[i + 1][j + 1] + Math.abs(i - j); }
-      C[i][j] = c; K[i][j] = k;
+  const refs = outputRefs(name, text, cells), prevOut = outputComments(prev);
+  const source = matchCells(prev, cells, prevOut, refs);
+  const out: Cell[] = cells.map((cell, i) => {
+    const j = source.get(i);
+    if (j === undefined) return { ...cell, id: cellId() };
+    const p = prev[j], unchanged = cellKey(cell) === cellKey(p);
+    const c: Cell = { ...cell, id: p.id, metadata: p.metadata, attachments: p.attachments };
+    // Restore source bytes lost to the text format (line endings and exterior blank lines).
+    if (unchanged) c.code = p.code;
+    if (!c.type && unchanged && refs[i] === prevOut[j]) {
+      c.outputs = p.outputs;
+      c.n = p.n;
+      c.ms = p.ms;
     }
-    for (let i = 0, j = 0; i < ni && j < mj; ) {
-      if (same(i, j) && C[i][j] === C[i + 1][j + 1] + 1 && K[i][j] === K[i + 1][j + 1] + Math.abs(i - j)) { pairs.push([pre + i, pre + j]); i++; j++; }
-      else if (C[i][j] === C[i + 1][j] && K[i][j] === K[i + 1][j]) i++;
-      else j++;
-    }
-  }
-  const out: Cell[] = cells.map((c) => ({ ...c, id: cellId(), ...(c.type ? {} : { outputs: [], n: null }) }));
-  const used = new Set<number>(), kept = new Set<number>();
-  const keep = (i: number, j: number, same: boolean) => {
-    const p = prev[j], c = out[i];
-    used.add(j);
-    kept.add(i);
-    c.id = p.id;
-    if (p.metadata && !c.metadata) c.metadata = p.metadata;
-    if (c.type === "markdown" && p.attachments) c.attachments = p.attachments;
-    // (the same cell: its text as it was, byte for byte, and a code cell's outputs)
-    if (same && cellKey(c) === cellKey(p)) c.code = p.code;
-    if (same && !c.type) { c.outputs = p.outputs ?? []; c.n = p.n ?? null; if (p.ms != null) c.ms = p.ms; }
-  };
-  for (const [i, j] of pairs) keep(i, j, true);
-  // A move can cross an ordered pair. Recover exact matches left on both sides, without using
-  // crossing pairs as anchors for changed cells. A repeated key without a unique match is ambiguous.
-  const unmatched = (list: Cell[], comments: (string | null)[], taken: Set<number>) => {
-    const byKey = new Map<string, number>();
-    list.forEach((cell, index) => {
-      if (taken.has(index)) return;
-      const id = JSON.stringify([key(cell), comments[index]]);
-      byKey.set(id, byKey.has(id) ? -1 : index);
-    });
-    return byKey;
-  };
-  if (pairs.length < Math.min(n, m)) {
-    const old = unmatched(prev, prevOut, used);
-    for (const [id, i] of unmatched(cells, refs, kept)) {
-      const j = old.get(id);
-      if (i >= 0 && j !== undefined && j >= 0) keep(i, j, true);
-    }
-  }
-  // (between two kept cells, a changed cell of the same kind takes the old one's place: its id and metadata)
-  const anchors: [number, number][] = [[-1, -1], ...pairs, [n, m]];
-  for (let k = 0; k + 1 < anchors.length; k++) {
-    const [i0, j0] = anchors[k], [i1, j1] = anchors[k + 1];
-    // (only where as many cells stand between them as before (each one changed in place): never a cell taken out's id
-    //  and metadata given to the one after it)
-    if (i1 - i0 !== j1 - j0) {
-      // A caption edit plus an insertion can still identify the Markdown cell by its attachment link.
-      // Require one owner and one destination within the gap, even if the insertion precedes the caption.
-      const owners = new Map<string, number>();
-      for (let j = j0 + 1; j < j1; j++) {
-        const p = prev[j];
-        if (used.has(j) || p.type !== "markdown") continue;
-        for (const name of Object.keys(p.attachments ?? {})) {
-          const link = `(attachment:${name})`;
-          if (p.code.includes(link)) owners.set(link, owners.has(link) ? -1 : j);
-        }
-      }
-      const targets = new Map<number, number>();
-      for (let i = i0 + 1; i < i1; i++) {
-        if (kept.has(i) || out[i].type !== "markdown") continue;
-        for (const [link, j] of owners) if (j >= 0 && out[i].code.includes(link)) {
-          targets.set(j, targets.has(j) && targets.get(j) !== i ? -1 : i);
-        }
-      }
-      for (const [j, i] of targets) if (i >= 0 && ![...targets].some(([other, dest]) => other !== j && dest === i)) keep(i, j, false);
-      continue;
-    }
-    for (let i = i0 + 1, j = j0 + 1; i < i1 && j < j1; i++, j++) if (!kept.has(i) && (out[i].type ?? "code") === (prev[j].type ?? "code") && !used.has(j)) keep(i, j, false);
-  }
+    return c;
+  });
   const doc: Doc = { name: name.replace(/\.ipynb$/i, ""), mode: was?.mode ?? "python", cells: out.length ? out : [{ id: cellId(), code: "", outputs: [], n: null }], ...(was?.metadata ? { metadata: was.metadata } : {}), ...(was?.nbformat_minor ? { nbformat_minor: was.nbformat_minor } : {}) };
-  return toIpynb(doc);
+  const serialized = toIpynb(doc);
+  // Check the actual serialized cells against the source plan, before either file tool can write.
+  // Every inherited ID is single-use. No execution state travels without its code and comment.
+  const saved = (fromFile(name, serialized) as Doc).cells;
+  const matched = new Set<number>();
+  const ids = new Set<string>(), oldIds = new Set(prev.map(c => c.id));
+  const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+  const outputs = (c: Cell) => (c.outputs ?? []).map(o => o.output_type === "stream" ? { ...o, text: textOf(o.text) } : o);
+  if (saved.length !== doc.cells.length) refuse();
+
+  saved.forEach((c, i) => {
+    if (!out.length) return; // The format supplies one blank cell for an empty document.
+    const j = source.get(i), p = j === undefined ? undefined : prev[j];
+    if (ids.has(c.id) || c.code !== out[i].code || c.type !== cells[i].type) refuse();
+    ids.add(c.id);
+    if (p && j !== undefined) {
+      if (matched.has(j)) refuse();
+      matched.add(j);
+      if (c.id !== p.id || c.type !== p.type || !same(c.metadata ?? {}, p.metadata ?? {})) refuse();
+    } else if (oldIds.has(c.id) || !same(c.metadata?.tags, cells[i].metadata?.tags)) refuse();
+    const links = attachmentRefs(c);
+    if (links.length && !p) refuse();
+    for (const link of links) {
+      const data = c.attachments?.[link];
+      if (!Object.hasOwn(c.attachments ?? {}, link) || !data || typeof data !== "object" || !Object.keys(data).length) refuse();
+    }
+    if (!same(c.attachments ?? null, p?.attachments ?? null)) refuse();
+    if (!c.type) {
+      const run = p && j !== undefined && cellKey(c) === cellKey(p) && refs[i] === prevOut[j] ? p : undefined;
+      if (c.n !== (run?.n ?? null) || c.ms !== run?.ms || !same(outputs(c), run ? outputs(run) : [])) refuse();
+    }
+  });
+  return serialized;
 }

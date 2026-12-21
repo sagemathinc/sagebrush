@@ -47,7 +47,13 @@ ok(e.cells[1].id === "c1" && e.cells[1].outputs.length === 0 && e.cells[1].metad
 ok(e.cells[2].id === "c2" && e.cells[2].outputs.length === 1 && e.cells[2].execution_count === 2, "…the cell it didn't change keeps its outputs", e.cells[2]);
 // ---- a cell added, one removed
 const added = text.replace("+++\n\nA second note.", "+++\n\nA new note, with $\\sim C_E$.\n\n```{code-cell} sage\nprint(2)\n```\n\n+++\n\nA second note.").replace(/````\{code-cell\} sage\ns = '''\n```\n'''\n````\n/, "");
-const a = parse(notebookFromText("rank.ipynb", added, IPYNB));
+const refused = fn => {
+  try { fn(); return false; }
+  catch (e) { if (!(e instanceof NotebookTextError)) throw e; return /two separate operations/.test(e.message); }
+};
+ok(refused(() => notebookFromText("rank.ipynb", added, IPYNB)), "a replacement by multiple cells has no unique source");
+const reduced = notebookFromText("rank.ipynb", text.replace(/````\{code-cell\} sage\ns = '''\n```\n'''\n````\n/, ""), IPYNB);
+const a = parse(notebookFromText("rank.ipynb", added, reduced));
 ok(a.cells.map((c) => c.cell_type).join(",") === "markdown,code,markdown,code,markdown,raw" && a.cells[1].outputs.length === 1 && a.cells[4].id === "m2", "cells added and one removed: the others keep their ids and outputs", a.cells.map((c) => [c.cell_type, c.id, c.source.join("").slice(0, 20)]));
 ok(a.cells[2].source.join("") === "A new note, with $\\sim C_E$." && JSON.stringify(a).includes('"A new note, with $\\\\sim C_E$."'), "…the new Markdown's LaTeX written as it was typed: \\sim (one backslash in the cell, the JSON's own escape in the file)", a.cells[2]);
 // ---- a new notebook from text alone
@@ -151,10 +157,89 @@ ok(ml.bad === 1 && ml.lines[0] === "cell 1 (Markdown): ok" && /^cell 4 \(Markdow
   const plot = { id: "plot", cell_type: "markdown", source: "![Plot](attachment:plot.png)", metadata: { tags: ["plot"] }, attachments: { "plot.png": { "image/png": "AAAA" } } };
   for (const before of [false, true]) {
     const caption = "![Result](attachment:plot.png)";
-    const changed = edit([plot, images[1]], t => t.replace(plot.source, (before ? ["Discussion.", caption] : [caption, "Discussion."]).join("\n\n+++\n\n")));
+    const insert = t => t.replace(plot.source, (before ? ["Discussion.", caption] : [caption, "Discussion."]).join("\n\n+++\n\n"));
+    ok(refused(() => edit([plot, images[1]], insert)), "33: caption change plus adjacent insertion has no unchanged frame");
+    const renamed = edit([plot, images[1]], t => t.replace(plot.source, caption));
+    const changed = edit(renamed, t => insert(t.replace(caption, plot.source)));
     const result = changed[Number(before)];
     ok(result.id === "plot" && result.attachments?.["plot.png"]?.["image/png"] === "AAAA" && result.metadata.tags?.[0] === "plot" && !changed[Number(!before)].attachments, "33: changed caption keeps the attachment with discussion inserted " + (before ? "before" : "after"), changed);
   }
+}
+
+// Attachment ownership across arbitrary permutations. Identical captions are indistinguishable in
+// the text, so the expected source is the next original occurrence, independent of the shuffle.
+{
+  let seed = 39, trials = 0, bad = null;
+  const pick = n => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) % n);
+  for (let t = 0; t < 500 && !bad; t++) {
+    const cells = Array.from({ length: 4 + pick(8) }, (_, i) => {
+      const id = `fig${i}`, label = i < 2 ? 0 : pick(5), file = label % 2 ? "plot.png" : "image.png";
+      const source = t % 2 ? `![Caption ${label}](attachment:${file})` : `<img src="attachment:${file}" alt="Caption ${label}">`;
+      return { cell_type: "markdown", id, source, metadata: { tags: [id] }, attachments: { [file]: { "image/png": btoa(`${t}-${id}`) } } };
+    });
+    const shuffled = cells.map(c => c.source);
+    for (let i = shuffled.length - 1; i > 0; i--) {
+      const j = pick(i + 1);
+      [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+    }
+    const old = JSON.stringify({ nbformat: 4, nbformat_minor: 5, metadata: {}, cells });
+    const saved = JSON.parse(notebookFromText("p.ipynb", shuffled.join("\n\n+++\n\n"), old)).cells;
+    const remaining = [...cells];
+    if (saved.length !== cells.length || saved.some((c, i) => {
+      const [owner] = remaining.splice(remaining.findIndex(p => p.source === shuffled[i]), 1);
+      return c.source.join("") !== owner.source || c.id !== owner.id || c.metadata.tags?.[0] !== owner.id ||
+        JSON.stringify(c.attachments) !== JSON.stringify(owner.attachments);
+    })) bad = { t, shuffled, ids: saved.map(c => c.id) };
+    trials++;
+  }
+  ok(!bad && trials === 500, "39: 500 shuffled notebooks with duplicate captions retain source IDs, tags and exact attachment bytes in stable order", bad);
+}
+
+// Every successful operation must conserve the entire attachment map of each surviving source ID, including
+// unreferenced data. Exercise deletion, moves, link removal, ambiguous changes and shifted frames.
+{
+  let seed = 41, accepted = 0, rejected = 0, bad = null;
+  const pick = n => Math.floor(((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2 ** 32) * n);
+  for (let t = 0; t < 700 && !bad; t++) {
+    const cells = Array.from({ length: 4 + pick(8) }, (_, i) => ({
+      id: `source${i}`, cell_type: "markdown", metadata: { tags: [`tag${i}`], slideshow: { slide_type: "slide" } },
+      source: `Caption ${i}\n![Plot](attachment:plot.png)`,
+      attachments: { "plot.png": { "image/png": btoa(`png-${t}-${i}`) }, "extra.svg": { "image/svg+xml": `<svg id="s${i}"/>` } },
+    }));
+    // Keep the original shared-name deletions as ambiguous cases. Repeat
+    // deletion with distinct links so no neighbor can supply the same image.
+    const op = t < 600 ? t % 6 : 6;
+    if (op === 6) cells.forEach((c, k) => {
+      const name = `plot-${k}.png`;
+      c.source = c.source.replace("plot.png", name);
+      c.attachments[name] = c.attachments["plot.png"];
+      delete c.attachments["plot.png"];
+    });
+    const old = JSON.stringify({ nbformat: 4, nbformat_minor: 5, metadata: {}, cells });
+    const order = [...cells], i = 1 + pick(cells.length - 2);
+    if (op === 0 || op === 6) order.splice(i, 1);
+    if (op === 1) [order[0], order[i]] = [order[i], order[0]];
+    if (op === 2) order.unshift({ source: "# Overview" });
+    const proposed = order.map(c => c.source);
+    const index = order.indexOf(cells[i]);
+    if (index >= 0) proposed[index] = op === 3 ? "Caption revised" : proposed[index].replace("Plot", "Updated");
+    if (op === 4) proposed[index + 1] += " changed";
+    const ambiguous = [0, 1, 4].includes(op);
+    try {
+      const saved = JSON.parse(notebookFromText("p.ipynb", proposed.join("\n\n+++\n\n"), old)).cells;
+      accepted++;
+      if (ambiguous || saved.length !== proposed.length || cells.some(c => {
+        const k = order.indexOf(c), got = saved[k];
+        if (k < 0) return saved.some(s => s.id === c.id);
+        return got?.id !== c.id || got.source.join("") !== proposed[k] ||
+          JSON.stringify(got.metadata) !== JSON.stringify(c.metadata) || JSON.stringify(got.attachments) !== JSON.stringify(c.attachments);
+      })) bad = { t, ids: saved.map(c => c.id) };
+    } catch (e) {
+      if (!ambiguous || !(e instanceof NotebookTextError) || !/two separate operations/.test(e.message)) throw e;
+      rejected++;
+    }
+  }
+  ok(!bad && accepted === 400 && rejected === 300, "every success preserves surviving attachment bytes under the original ID (400 edits, 300 refusals)", bad);
 }
 
 // ---- outputs never move (#21554 r3-30): random deletes, inserts, duplicates, code changes and dropped comments over
@@ -167,7 +252,7 @@ ok(ml.bad === 1 && ml.lines[0] === "cell 1 (Markdown): ok" && /^cell 4 \(Markdow
   const POOL = ["x = 1", "print(x)", "x += 1", "y = x", "print(y)"];
   const fence = (src) => "```{code-cell} python\n" + src + "\n```\n";
   const comment = (k) => `<!-- sagebrush-output (read only):\nout-${k}\n-->\n`;
-  let bad = null, trials = 0, moved = 0, kept = 0;
+  let bad = null, trials = 0, moved = 0, kept = 0, rejected = 0;
   for (let t = 0; t < 800 && !bad; t++) {
     if (t === 400) seed = 30;
     const n = 2 + Math.floor(rnd() * 6);
@@ -188,7 +273,16 @@ ok(ml.bad === 1 && ml.lines[0] === "cell 1 (Markdown): ok" && /^cell 4 \(Markdow
     // Replay the same edits with the surviving blocks in reverse order, comments still attached.
     if (t >= 400) blocks.reverse();
     trials++;
-    const cells = JSON.parse(notebookFromText("p.ipynb", render(blocks), ipynb)).cells.filter((c) => c.cell_type === "code");
+    // Deletions and permutations of intact cells in stable duplicate order must succeed.
+    const intact = blocks.every((b, i) => b.same && b.comment && b.k !== null &&
+      blocks.slice(0, i).every(a => a.src !== b.src || a.k < b.k));
+    let cells;
+    try { cells = JSON.parse(notebookFromText("p.ipynb", render(blocks), ipynb)).cells.filter((c) => c.cell_type === "code"); }
+    catch (e) {
+      if (intact || !(e instanceof NotebookTextError) || !/two separate operations/.test(e.message)) throw e;
+      rejected++;
+      continue;
+    }
     const outs = cells.map((c) => (c.outputs ?? []).map((o) => [].concat(o.text ?? []).join("")).join(""));
     const ok1 = cells.length === blocks.length && cells.every((c, i) => [].concat(c.source).join("") === blocks[i].src);
     // (an output only on the block it came from, that block's code unchanged; each output at most once)
@@ -196,7 +290,7 @@ ok(ml.bad === 1 && ml.lines[0] === "cell 1 (Markdown): ok" && /^cell 4 \(Markdow
     if (!ok1 || wrong >= 0 || new Set(outs.filter(Boolean)).size !== outs.filter(Boolean).length) bad = { t, blocks, outs, src: cells.map((c) => [].concat(c.source).join("")) };
     kept += outs.filter(Boolean).length; moved += blocks.filter((b) => b.k !== null && b.same && b.comment).length;
   }
-  ok(!bad && trials === 800, "outputs never move: 400 random edits and their reversals (delete, insert, duplicate, change, comment dropped), every output on its own cell or dropped", bad);
+  ok(!bad && trials === 800 && kept > 0, `outputs never move: 400 random edits and their reversals (${trials - rejected} accepted, ${rejected} refused)`, bad);
   ok(!bad && kept === moved, "…and every cell left as read gave it (its code and its output comment) keeps its output", { kept, untouched: moved });
 }
 
