@@ -158,6 +158,19 @@ ok(/Never tell the person to run a command/.test(big) && /never as \.ipynb JSON/
   writeFileSync(join(cwd, "latin1.txt"), Buffer.from([0x63, 0x61, 0x66, 0xe9, 0x3a, 0x20, 0x6f, 0x6e, 0x65]));
   const e15 = await tools.call("edit", { path: "latin1.txt", old_string: "one", new_string: "two" }, sig);
   ok(e15.isError && /UTF-8/.test(e15.text) && readFileSync(join(cwd, "latin1.txt")).equals(Buffer.from([0x63, 0x61, 0x66, 0xe9, 0x3a, 0x20, 0x6f, 0x6e, 0x65])), "(15) an edit of a Latin-1 file is refused, every byte kept", e15);
+  // (r2.1) an edit of a UTF-8 file with a byte order mark keeps the mark: only the edited bytes change
+  writeFileSync(join(cwd, "bom.csv"), Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from("café,one\r\n")]));
+  const eb = await tools.call("edit", { path: "bom.csv", old_string: "one", new_string: "two" }, sig);
+  ok(!eb.isError && readFileSync(join(cwd, "bom.csv")).toString("hex") === "efbbbf636166c3a92c74776f0d0a", "(r2.1) an edit of a UTF-8 file with a byte order mark keeps the mark, every other byte but the edit's kept", { eb, hex: readFileSync(join(cwd, "bom.csv")).toString("hex") });
+  // (r2.2) an edit that leaves a ``` fence open in Markdown would take in the code cell after it: refused, nothing changed
+  writeFileSync(join(cwd, "open.ipynb"), JSON.stringify({ cells: [{ cell_type: "markdown", metadata: {}, source: ["# Title"] }, { cell_type: "code", metadata: {}, execution_count: 1, outputs: [{ output_type: "stream", name: "stdout", text: ["4\n"] }], source: ["print(2+2)"] }], metadata: {}, nbformat: 4, nbformat_minor: 5 }));
+  const before22 = readFileSync(join(cwd, "open.ipynb"), "utf8");
+  const or22 = await tools.call("read", { path: "open.ipynb" }, sig), rev22 = /revision (sha256:[0-9a-f]+)/.exec(or22.text)?.[1];
+  const e22 = await tools.call("edit", { path: "open.ipynb", old_string: "# Title", new_string: "# Title\n\n```python\nexample()", expected_revision: rev22 }, sig);
+  const same22 = readFileSync(join(cwd, "open.ipynb"), "utf8") === before22;
+  const ok22 = await tools.call("edit", { path: "open.ipynb", old_string: "# Title", new_string: "# Title\n\n```python\nexample()\n```", expected_revision: rev22 }, sig);
+  const v22 = JSON.parse(readFileSync(join(cwd, "open.ipynb"), "utf8"));
+  ok(e22.isError && /merge or drop cells/.test(e22.text) && same22 && !ok22.isError && v22.cells.length === 2 && v22.cells[1].outputs?.[0]?.text?.join("") === "4\n", "(r2.2) an edit leaving a ``` fence open in Markdown (it would take in the code cell after it) is refused, the notebook unchanged; with the fence closed it's made, the code cell and its output kept", { e22, same22, ok22, cells: v22.cells.length });
   // (17) a long output keeps its last lines
   const r17 = await tools.call("run", { command: 'seq 1 100000; echo "last line"; exit 3' }, sig);
   ok(/last line\n\[exit 3\]/.test(r17.text) && /characters cut/.test(r17.text) && r17.text.length < 10_000, "(17) a long output keeps its end: the last line and the exit code", r17.text.slice(-60));

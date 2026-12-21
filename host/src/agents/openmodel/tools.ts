@@ -21,7 +21,7 @@ import { homedir } from "node:os";
 import { createHash } from "node:crypto";
 import type { ToolTable } from "../../tools/table.ts";
 import { agentEnv } from "../turn.ts";
-import { looksLikeJson, notebookFromText, notebookText, readOnlyRanges, roundTrips } from "./notebook-text.ts";
+import { editKeepsCells, looksLikeJson, notebookFromText, notebookText, readOnlyRanges, roundTrips } from "./notebook-text.ts";
 import type { ToolOut, ToolSpec, Tools } from "./pi.ts";
 import { errText } from "./words.ts";
 
@@ -136,10 +136,11 @@ function textForm(p: string, bytes: Buffer): { text: string; note?: string } {
   }
   return { text: bytes.toString("utf8") };
 }
-/** Text as UTF-8, or null (a file in another encoding, or binary: edited only whole, never by a replacement in it). */
+/** Text as UTF-8, or null (a file in another encoding, or binary: edited only whole, never by a replacement in it).
+ *  A byte order mark stays in the text (ignoreBOM), so it's written back: the file's bytes change only where edited. */
 function utf8(bytes: Buffer): string | null {
   if (bytes.subarray(0, 8000).includes(0)) return null;
-  try { return new TextDecoder("utf-8", { fatal: true }).decode(bytes); } catch { return null; }
+  try { return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes); } catch { return null; }
 }
 
 function read(p: string, a: Record<string, unknown>): ToolOut {
@@ -225,6 +226,9 @@ function edit(p: string, a: Record<string, unknown>): ToolOut {
   if (nb !== null && readOnlyRanges(nb).some(([s, e]) => at < e && at + a.old_string.length > s)) return { text: `that's in a read-only part of ${p} (its head line, or a cell's last outputs): change the cell's code, and run it`, isError: true };
   const next = form.slice(0, at) + a.new_string + form.slice(at + a.old_string.length);
   let text = next;
+  // (an edit changes only the cells it touches: one that would merge or drop another (an unclosed ``` fence in
+  //  Markdown takes in the cells after it) is refused, so no cell or output is lost to it)
+  if (nb !== null && !editKeepsCells(nameOf(p), nb, at, at + a.old_string.length, next)) return { text: `${p}: that edit would merge or drop cells it doesn't touch (a \`\`\` fence left open in Markdown takes in the cells after it): close the fence, or edit those cells too: nothing changed`, isError: true };
   if (nb !== null) text = notebookFromText(nameOf(p), next, raw);
   else if (isNotebook(p) && notebookText(nameOf(p), raw) !== null) { const why = notebookJson(p, next); if (why) return { text: `${p}: after that edit the notebook ${why}: nothing changed`, isError: true }; }
   put(p, text);

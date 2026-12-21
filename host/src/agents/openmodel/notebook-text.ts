@@ -85,6 +85,25 @@ export function roundTrips(name: string, ipynb: string, text: string): boolean {
   return back.every((c, i) => cellKey(c) === cellKey(doc.cells[i]));
 }
 
+/** Whether an edit of a notebook's text form (`text`, one that round-trips; its [at, end) replaced, giving `next`)
+ *  keeps every cell it doesn't touch: the cells wholly before the lines it changes, and those wholly after, the same
+ *  (kind and text) in `next`. A cell is counted by reading the text up to a line's start, so the cells around the
+ *  edit's lines count as touched. */
+export function editKeepsCells(name: string, text: string, at: number, end: number, next: string): boolean {
+  let was: Cell[], now: Cell[], upTo: number, through: number;
+  try {
+    was = cellsOfText(name, text); now = cellsOfText(name, next);
+    const from = text.lastIndexOf("\n", at - 1) + 1, nl = text.indexOf("\n", Math.max(at, end - 1)), to = nl < 0 ? text.length : nl + 1;
+    upTo = Math.max(0, cellsOfText(name, text.slice(0, from)).length - 1);
+    through = to >= text.length ? was.length : cellsOfText(name, text.slice(0, to)).length;
+  } catch { return false; }
+  const after = Math.max(0, was.length - through);
+  if (now.length < upTo + after) return false;
+  for (let i = 0; i < upTo; i++) if (cellKey(now[i]) !== cellKey(was[i])) return false;
+  for (let i = 1; i <= after; i++) if (cellKey(now[now.length - i]) !== cellKey(was[was.length - i])) return false;
+  return true;
+}
+
 /** Where the text form is read only: its head line, and each outputs' comment (offsets into `text`). */
 export function readOnlyRanges(text: string): [number, number][] {
   const out: [number, number][] = [];
