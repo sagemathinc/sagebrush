@@ -243,6 +243,23 @@ export class Chats {
     l.append("chat.notice", { text: text.slice(0, 2000) });
   }
 
+  /** A wake from this host (P7: a watch, a sensor or a schedule fired): logged as the host's message, given to the
+   *  turn as the host's (never as the person's words), waiting for the next turn if one runs. `id` makes a wake sent
+   *  again one message. false: there's no such conversation. Throws if it can't be taken now (the caller holds it). */
+  wake(chat: string, m: { id: string; text: string }): boolean {
+    if (this.paused) throw new Error(this.paused);
+    const l = this.logs.get(chat);
+    if (!l) return false;
+    const seen = this.seenIds(l);
+    if (seen.has(m.id)) return true;
+    const text = m.text.slice(0, MAX_MESSAGE);
+    this.payOwed(l);
+    l.append("chat.message", { id: m.id, author: "host", text });
+    seen.add(m.id);
+    this.queueOrStart(l, chat, { id: m.id, text });
+    return true;
+  }
+
   /** The agent asks the person something (its ask_person tool). It never waits for the answer: the question goes in
    *  the conversation (chat.ask), the conversation is marked as waiting for the person until their next message, and
    *  the agent is told to finish its turn. */

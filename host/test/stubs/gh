@@ -12,12 +12,21 @@
 //   pr 93         MERGED two days ago; pr 92 CLOSED an hour ago
 //   other prs     OPEN, head abcdef1234567890, passing checks, mergeable
 //   run <id>      completed, success, head 1234567abcdef
-import { appendFileSync } from "node:fs";
+// Watches' reads (P7): with $GH_STUB_STATE (a JSON file the test rewrites between polls), `pr view N` answers
+// state.prs[N] when it's there, and `api <path>` answers state.api[<path without its query>] (else exit 1, Not Found).
+import { appendFileSync, readFileSync } from "node:fs";
 
 const argv = process.argv.slice(2);
 if (process.env.GH_STUB_LOG) appendFileSync(process.env.GH_STUB_LOG, JSON.stringify({ argv, at: Date.now() }) + "\n");
 const out = (x) => { process.stdout.write(typeof x === "string" ? x : JSON.stringify(x)); };
 if (argv[0] === "auth" && argv[1] === "status") process.exit(Number(process.env.GH_STUB_AUTH ?? 0));
+const S = process.env.GH_STUB_STATE ? JSON.parse(readFileSync(process.env.GH_STUB_STATE, "utf8")) : {};
+if (argv[0] === "pr" && argv[1] === "view" && S.prs?.[argv[2]] !== undefined) { out(S.prs[argv[2]]); process.exit(0); }
+if (argv[0] === "api") {
+  const key = String(argv[1] ?? "").split("?")[0];
+  if (S.api?.[key] !== undefined) { out(S.api[key]); process.exit(0); }
+  process.stderr.write("gh: Not Found (HTTP 404)\n"); process.exit(1);
+}
 if (argv[0] === "pr" && argv[1] === "view") {
   const n = Number(argv[2]);
   if (n === 99) await Bun.sleep(30_000);
