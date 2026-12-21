@@ -4,7 +4,8 @@
 //   sensor.end {id}                         -> {ended}                          (any watch on this host)
 //   sensor.pause {paused}                   -> {paused}                         (every wake held, or sent again)
 //   sensor.budget {daily?: n|null, raise?}  -> {budget}                         (the person's number, or +50 today)
-//   sensor.pending {}                       -> {proposals}   (each with its whole spec and sha: what the person approves)
+//   sensor.pending {}                       -> {proposals}   (each with its whole spec and sha: what the person approves;
+//                                                             invisible characters in it counted and marked)
 //   sensor.approve {id, sha}                -> {approved}    (only the proposal with that sha: the one they saw)
 //   sensor.reject {id}, sensor.resume {id}, sensor.run {id}
 import { ERR } from "../protocol.ts";

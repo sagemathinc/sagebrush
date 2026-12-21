@@ -2,16 +2,22 @@
 // through attributed verbs: an agent PROPOSES (its own conversation, from the tool endpoint's token), the PERSON
 // approves the exact bytes they were shown, and only the host's stored, approved copy ever runs.
 //   - script {title, purpose, language: sh | python | node, script, schedule, timeout_seconds?}: a small program, run on
-//     its schedule in the agents' folder with a fresh environment of five variables (HOME, PATH, LANG,
-//     SB_SENSOR_STATE: a JSON file it may keep state in, SB_SENSOR_ID), a timeout (default 60 s, at most 300) and its
-//     output capped. It wakes its agent by printing a line {"wake": true, "summary": "...", "data": {...}} (the last
-//     such line wins); most runs print nothing and wake no one.
+//     its schedule by the system's interpreter (from the system's own folders, never one an agent can write), in a
+//     folder of its own under the host's folder, with a fresh environment of six variables (HOME: that folder, PATH:
+//     the system's, LANG, SB_SENSOR_STATE: a JSON file it may keep state in, SB_SENSOR_ID, SB_WORK: the agents'
+//     folder), a timeout (default 60 s, at most 300) and its output capped. Python runs isolated (-I: no user site,
+//     no PYTHON* variables). It wakes its agent by printing a line {"wake": true, "summary": "...", "data": {...}} (the
+//     last such line wins); most runs print nothing and wake no one.
+//   - A script runs as this host's user, with that user's access to files; the environment carries no secrets. The
+//     approved-copy check keeps agents' file tools from changing what runs; isolation profiles (later) are what
+//     confine a script. A process a script starts in a session of its own (setsid) can outlive the timeout; the run
+//     ends at its timeout all the same, so it never holds a run slot.
 //   - prompt {title, prompt, schedule}: a prompt, sent on its schedule as the host's message (a paid turn each time, so
 //     at most every 5 minutes).
 //   - Approval binds the spec's sha256 (its canonical JSON): the person approves {id, sha} of the proposal they saw, so
-//     a proposal changed after they looked is refused. The approved copy is stored under the host's own folder (never
-//     a file an agent's file tools can reach) and checked against its sha before every run: a copy that changed doesn't
-//     run. A changed version is a new proposal; the approved one keeps running until the person approves the change.
+//     a proposal changed after they looked is refused. The approved copy is stored under the host's own folder (where
+//     agents' file tools aren't pointed), with a MAC from the host's keys, and checked against its sha and MAC before
+//     every run: a copy that changed doesn't run. A changed version is a new proposal; the approved one keeps running until the person approves the change.
 //   - Never silent: 3 failed runs in a row (exit not 0, or a timeout) wake once with the error; 10 pause it and wake.
 //     A run due while the host was down, or while the person paused wakes, runs once when it's back.
 //   - Wakes go through the watches' delivery (watches.ts wake): batched, held by the pause and the wake budget,
@@ -19,19 +25,33 @@
 //   - At most 4 scripts run at once; the rest wait their turn (none refused). Each sensor keeps its last 50 runs.
 // Not built here: fresh runs (a wake that starts a fresh session of the agent instead of waking it): a later part.
 // Kept in <host>/sensors/sensors.json (a versioned state file, written before memory changes) and the approved copies
-// in <host>/sensors/approved/<id>.json (0600).
+// in <host>/sensors/approved/<id>.<sha>.json (0600; written before the state names them, so a crash between leaves
+// the approved one running).
 import { spawn } from "node:child_process";
-import { createHash, randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { quote } from "../checks/checks.ts";
+import { INVISIBLE, quote } from "../checks/checks.ts";
 import { readState, type StateFormat, writeFileAtomic, writeState } from "../state-file.ts";
 import type { WakeSource, Watches } from "../watches/watches.ts";
 import { checkSchedule, describeSchedule, MIN_MINUTES, MIN_SCRIPT_MINUTES, nextRun, type Schedule } from "./schedule.ts";
 
 const LINES = /\r\n|[\n\r\u0085\u2028\u2029]/;
-export const LIMITS = { script: 32_000, prompt: 8_000, title: 100, purpose: 1_000, summary: 500, data: 16_000, stdout: 256 << 10, stderr: 16 << 10, keepRuns: 50, concurrent: 4, failWake: 3, failPause: 10, timeout: 300, proposals: 50 };
-export const LANGUAGES = { sh: ["sh"], python: ["python3", "python"], node: ["node", "bun"] } as const;
+export const LIMITS = { script: 32_000, prompt: 8_000, title: 100, purpose: 1_000, summary: 500, data: 16_000, stdout: 256 << 10, stderr: 16 << 10, keepRuns: 50, concurrent: 4, failWake: 3, failPause: 10, timeout: 300, proposals: 50, proposalsPerDay: 100, keepEnded: 200, graceMs: 500 };
+/** Each language's interpreter (never a stand-in: bun as node would load .env and bunfig.toml files), how it's run,
+ *  and the script file's extension (.cjs: node never looks up a package.json to decide how to load it). */
+export const LANGUAGES = { sh: { bin: "sh", args: [], ext: ".sh" }, python: { bin: "python3", args: ["-I"], ext: ".py" }, node: { bin: "node", args: [], ext: ".cjs" } } as const;
+/** Where interpreters are found, and the scripts' PATH: the system's own folders (not ~/.local/bin, nothing an agent
+ *  can write). */
+export const SYSTEM_PATH = "/usr/local/bin:/usr/bin:/bin";
+/** Characters a person can't see: refused in a title or purpose; counted and marked in a script or prompt. */
+const HIDDEN = new RegExp(INVISIBLE.source, "gu");
+export function invisibleIn(x: string): { n: number; marks: { line: number; column: number; code: string }[] } {
+  const marks: { line: number; column: number; code: string }[] = [];
+  let n = 0;
+  x.split("\n").forEach((l, i) => { for (const m of l.matchAll(HIDDEN)) { if (m[0] === "\r" && m.index === l.length - 1) continue; n++; if (marks.length < 20) marks.push({ line: i + 1, column: m.index! + 1, code: "U+" + m[0].codePointAt(0)!.toString(16).toUpperCase().padStart(4, "0") }); } });
+  return { n, marks };
+}
 export type ScriptSpec = { kind: "script"; title: string; purpose: string; language: keyof typeof LANGUAGES; script: string; schedule: Schedule; timeout_seconds: number };
 export type PromptSpec = { kind: "prompt"; title: string; prompt: string; schedule: Schedule };
 export type Spec = ScriptSpec | PromptSpec;
@@ -64,7 +84,9 @@ const text = (x: unknown, max: number) => (typeof x === "string" ? x : "").slice
 export function validateSpec(x: unknown): { ok: true; spec: Spec } | { ok: false; why: string } {
   if (!isObj(x)) return { ok: false, why: "a sensor is an object: {kind: script | prompt, ...}" };
   const title = text(x.title, LIMITS.title).trim();
-  if (!title || /[\p{Cc}\p{Zl}\p{Zp}]/u.test(title)) return { ok: false, why: `title is one line, at most ${LIMITS.title} characters` };
+  if (!title || /[\p{Cc}\p{Zl}\p{Zp}]/u.test(title) || invisibleIn(title).n) return { ok: false, why: `title is one line of visible text, at most ${LIMITS.title} characters` };
+  const purpose = text(x.purpose, LIMITS.purpose);
+  if (/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u2028\u2029]/.test(purpose) || invisibleIn(purpose).n) return { ok: false, why: "purpose is visible text (no control or invisible characters)" };
   if (x.kind === "script") {
     if (!Object.hasOwn(LANGUAGES, x.language)) return { ok: false, why: `language is one of ${Object.keys(LANGUAGES).join(", ")}` };
     if (typeof x.script !== "string" || !x.script.trim() || x.script.length > LIMITS.script) return { ok: false, why: `script is the program, at most ${LIMITS.script} characters` };
@@ -72,7 +94,7 @@ export function validateSpec(x: unknown): { ok: true; spec: Spec } | { ok: false
     if (!sc.ok) return sc;
     const t = x.timeout_seconds === undefined ? 60 : x.timeout_seconds;
     if (typeof t !== "number" || !Number.isInteger(t) || t < 1 || t > LIMITS.timeout) return { ok: false, why: `timeout_seconds is 1 to ${LIMITS.timeout}` };
-    return { ok: true, spec: { kind: "script", title, purpose: text(x.purpose, LIMITS.purpose), language: x.language, script: x.script, schedule: sc.value, timeout_seconds: t } };
+    return { ok: true, spec: { kind: "script", title, purpose, language: x.language, script: x.script, schedule: sc.value, timeout_seconds: t } };
   }
   if (x.kind === "prompt") {
     if (typeof x.prompt !== "string" || !x.prompt.trim() || x.prompt.length > LIMITS.prompt) return { ok: false, why: `prompt is the message, at most ${LIMITS.prompt} characters` };
@@ -101,8 +123,10 @@ export type SensorsOptions = {
   watches: Watches;
   /** where scripts run: the agents' folder */
   cwd: string;
-  /** an interpreter's path, or null (tests: a stand-in) */
+  /** an interpreter's path, or null (default: found in SYSTEM_PATH only) */
   which?: (name: string) => string | null;
+  /** the host's key for approvals' MACs (from its keys: a copy of an approval made without it never runs) */
+  macKey?: Uint8Array;
   now?: () => number;
   log?: (s: string) => void;
   changed?: () => void;
@@ -112,40 +136,63 @@ export type SensorsOptions = {
 export type Sensors = ReturnType<typeof openSensors>;
 
 export function openSensors(o: SensorsOptions) {
-  const dir = o.dir, adir = join(dir, "approved"), sdir = join(dir, "state");
-  for (const d of [dir, adir, sdir]) mkdirSync(d, { recursive: true, mode: 0o700 });
+  const dir = o.dir, adir = join(dir, "approved"), sdir = join(dir, "state"), rdir = join(dir, "run");
+  for (const d of [dir, adir, sdir, rdir]) mkdirSync(d, { recursive: true, mode: 0o700 });
   const path = join(dir, "sensors.json");
   const now = o.now ?? Date.now;
   const log = o.log ?? (() => {});
-  const which = o.which ?? ((n: string) => Bun.which(n, { PATH: process.env.PATH ?? "" }));
+  const which = o.which ?? ((n: string) => Bun.which(n, { PATH: SYSTEM_PATH }));
   let st: State = readState(path, SENSORS_STATE);
+  // (ended sensors kept a week for the person's view, at most keepEnded of them: the file never grows without end)
+  const keep = (s: State): State => {
+    const ended = s.sensors.filter((x) => x.state === "ended" && now() - (x.runs.at(-1)?.at ?? x.created) < 7 * 86_400_000).slice(-LIMITS.keepEnded);
+    return { sensors: s.sensors.filter((x) => x.state !== "ended" || ended.includes(x)) };
+  };
   const changed = () => { try { o.changed?.(); } catch {} };
   // (the person's and the agents' changes: made on a copy, written, then to the live objects (a run under way holds
   //  them); what runs did is saved shortly after, a failure logged)
-  const apply = (mutate: (s: State) => void) => { const copy: State = structuredClone(st); mutate(copy); writeState(path, SENSORS_STATE, copy); mutate(st); };
+  const apply = (mutate: (s: State) => void) => { const copy: State = structuredClone(st); mutate(copy); writeState(path, SENSORS_STATE, keep(copy)); mutate(st); st = keep(st); };
   let saveTimer: ReturnType<typeof setTimeout> | null = null;
-  const flush = () => { if (saveTimer) clearTimeout(saveTimer); saveTimer = null; try { writeState(path, SENSORS_STATE, st); } catch (e) { log(`[sensors] couldn't save the runs: ${(e as Error).message}`); } };
+  const flush = () => { if (saveTimer) clearTimeout(saveTimer); saveTimer = null; try { st = keep(st); writeState(path, SENSORS_STATE, st); } catch (e) { log(`[sensors] couldn't save the runs: ${(e as Error).message}`); } };
   const saveSoon = () => { saveTimer ??= setTimeout(flush, 100); };
   const running = new Set<string>();
+  /** the process groups of runs under way (killed at stop) */
+  const groups = new Set<number>();
+  /** proposals per conversation in the last day (ended ones too: proposing and deleting can't go on without end) */
+  const proposedAt = new Map<string, number[]>();
   const queue: { s: Sensor; by?: "person" }[] = [];
   let active = 0, stopped = false;
   const live = () => st.sensors.filter((s) => s.state === "active" || s.state === "paused" || s.state === "pending");
 
   // ---- the approved copy: written by the host when the person approves, checked before every run
-  const copyPath = (id: string) => join(adir, `${id}.json`);
+  const copyPath = (id: string, sha: string) => join(adir, `${id}.${sha}.json`);
+  const macOf = (id: string, sha: string) => createHmac("sha256", Buffer.from(o.macKey!)).update(`sagebrush sensor approval v1\0${id}\0${sha}`).digest("hex");
+  const macOk = (id: string, sha: string, mac: unknown) => {
+    if (!o.macKey) return true;
+    if (typeof mac !== "string" || !/^[0-9a-f]{64}$/.test(mac)) return false;
+    return timingSafeEqual(Buffer.from(macOf(id, sha), "hex"), Buffer.from(mac, "hex"));
+  };
   function approvedSpec(s: Sensor): { ok: true; spec: Spec } | { ok: false; why: string } {
     if (!s.approved) return { ok: false, why: "not approved" };
     let j: any;
-    try { j = JSON.parse(readFileSync(copyPath(s.id), "utf8")); } catch { return { ok: false, why: "its approved copy is missing or unreadable" }; }
+    try { j = JSON.parse(readFileSync(copyPath(s.id, s.approved.sha), "utf8")); } catch { return { ok: false, why: "its approved copy is missing or unreadable" }; }
     const v = validateSpec(j?.spec);
-    if (!v.ok || j.sha !== s.approved.sha || shaOf(v.spec) !== s.approved.sha) return { ok: false, why: "its approved copy changed since the person approved it" };
+    if (!v.ok || j.sha !== s.approved.sha || shaOf(v.spec) !== s.approved.sha || !macOk(s.id, s.approved.sha, j.mac)) return { ok: false, why: "its approved copy changed since the person approved it" };
     return { ok: true, spec: v.spec };
   }
+  /** Approved copies no sensor names (a version replaced, an ended sensor, a crash between writes), and run files a
+   *  stopped host left: removed. */
+  function tidy() {
+    const named = new Set(st.sensors.filter((s) => s.approved && s.state !== "ended").map((s) => `${s.id}.${s.approved!.sha}.json`));
+    try { for (const f of readdirSync(adir)) if (!named.has(f)) rmSync(join(adir, f), { force: true }); } catch {}
+    try { for (const f of readdirSync(sdir)) if (/\.run\./.test(f)) rmSync(join(sdir, f), { force: true }); } catch {}
+  }
+  tidy();
 
   function describe(s: Sensor): string {
     const a = s.approved, p = s.proposal;
     const last = s.runs.at(-1);
-    return `${s.id}: ${a ? `${a.kind} ${quote(a.title, 100)}, ${describeSchedule(a.schedule)}` : `${p?.spec.kind} ${quote(p?.spec.title, 100)}`}; ${s.state}${s.why ? ` (${s.why})` : ""}${p ? `; a proposal waits for the person (sha ${p.sha.slice(0, 12)})` : ""}${s.next && s.state === "active" ? `; next ${new Date(s.next).toISOString().slice(0, 16)}Z` : ""}${last ? `; last run ${new Date(last.at).toISOString().slice(0, 16)}Z: ${last.skipped ? `skipped (${last.skipped})` : last.error ? `failed (${last.error.slice(0, 120)})` : last.woke ? "woke" : "nothing to say"}` : ""}`;
+    return `${s.id}: ${a ? `${a.kind} ${quote(a.title, 100)}, ${describeSchedule(a.schedule)}` : `${p?.spec.kind} ${quote(p?.spec.title, 100)}`}; ${s.state}${s.why ? ` (${s.why})` : ""}${p ? `; a proposal waits for the person (sha ${p.sha.slice(0, 12)})` : ""}${s.next && s.state === "active" ? `; next ${new Date(s.next).toISOString().slice(0, 16)}Z` : ""}${last ? `; last run ${new Date(last.at).toISOString().slice(0, 16)}Z: ${last.skipped ? `skipped (${last.skipped})` : last.error ? `failed (${last.error.slice(0, 240)})` : last.woke ? "woke" : "nothing to say"}` : ""}`;
   }
 
   // ---- running
@@ -157,10 +204,11 @@ export function openSensors(o: SensorsOptions) {
     s.fired = [...s.fired.filter((t) => now() - t < 86_400_000), now()].slice(-500);
     o.watches.wake(s.chat, `[sensor ${s.id} ${quote(s.approved?.title ?? "", 100)}] ${line}`);
   }
+  // (why is the host's own text; what a script printed in it is quoted already)
   function failed(s: Sensor, why: string) {
     s.fails++;
-    if (s.fails === LIMITS.failWake) wakeOf(s, `failed ${s.fails} times in a row; the last: ${quote(why, 300)}. It keeps running; fix it with sensor_propose (a new version the person approves), or end it.`);
-    if (s.fails >= LIMITS.failPause && s.state === "active") { s.state = "paused"; s.why = `${s.fails} failed runs in a row`; wakeOf(s, `failed ${s.fails} times in a row and is paused; the person resumes it. The last: ${quote(why, 300)}`); }
+    if (s.fails === LIMITS.failWake) wakeOf(s, `failed ${s.fails} times in a row; the last: ${why.slice(0, 300)}. It keeps running; fix it with sensor_propose (a new version the person approves), or end it.`);
+    if (s.fails >= LIMITS.failPause && s.state === "active") { s.state = "paused"; s.why = `${s.fails} failed runs in a row`; wakeOf(s, `failed ${s.fails} times in a row and is paused; the person resumes it. The last: ${why.slice(0, 300)}`); }
   }
   async function runOne(s: Sensor, by?: "person") {
     const v = approvedSpec(s);
@@ -178,30 +226,48 @@ export function openSensors(o: SensorsOptions) {
       return;
     }
     const spec = v.spec;
-    const interp = LANGUAGES[spec.language].map((n) => which(n)).find((p): p is string => !!p);
-    if (!interp) { const why = `no ${spec.language} interpreter on this host`; record(s, { at: t0, ms: 0, exit: null, woke: false, error: why }); failed(s, why); return; }
+    const lang = LANGUAGES[spec.language];
+    const interp = which(lang.bin);
+    if (!interp) { const why = `no ${lang.bin} in this host's system folders (${SYSTEM_PATH})`; record(s, { at: t0, ms: 0, exit: null, woke: false, error: why }); failed(s, why); return; }
     // (the approved script, written fresh from the checked copy into the host's own folder, never from anything an
-    //  agent can change)
-    const file = join(sdir, `${s.id}.run.${randomBytes(4).toString("hex")}`);
+    //  agent can change; it runs in a folder of its own there, which is its HOME too: no startup file, user site,
+    //  package.json or .env an agent wrote is found by the interpreter)
+    const file = join(sdir, `${s.id}.run.${randomBytes(4).toString("hex")}${lang.ext}`);
     writeFileSync(file, spec.script, { mode: 0o600 });
     const stateFile = join(sdir, `${s.id}.json`);
     if (!existsSync(stateFile)) writeFileSync(stateFile, "{}", { mode: 0o600 });
-    const env: Record<string, string> = { HOME: process.env.HOME ?? "/", PATH: process.env.PATH ?? "/usr/bin:/bin", LANG: process.env.LANG ?? "C.UTF-8", SB_SENSOR_STATE: stateFile, SB_SENSOR_ID: s.id };
+    const home = join(rdir, s.id);
+    mkdirSync(home, { recursive: true, mode: 0o700 });
+    const env: Record<string, string> = { HOME: home, PATH: SYSTEM_PATH, LANG: process.env.LANG ?? "C.UTF-8", SB_SENSOR_STATE: stateFile, SB_SENSOR_ID: s.id, SB_WORK: o.cwd };
     const r = await new Promise<{ code: number | null; out: string; err: string; timedOut: boolean }>((resolve) => {
-      let out = "", err = "", timedOut = false;
-      const p = spawn(interp, [file], { cwd: o.cwd, env, stdio: ["ignore", "pipe", "pipe"], detached: true });
-      const kill = () => { try { process.kill(-p.pid!, "SIGKILL"); } catch { try { p.kill("SIGKILL"); } catch {} } };
-      const timer = setTimeout(() => { timedOut = true; kill(); }, spec.timeout_seconds * 1000);
+      let out = "", err = "", timedOut = false, done = false, grace: ReturnType<typeof setTimeout> | null = null;
+      const p = spawn(interp, [...lang.args, file], { cwd: home, env, stdio: ["ignore", "pipe", "pipe"], detached: true });
+      const pid = p.pid;
+      if (pid) groups.add(pid);
+      const kill = () => { if (!pid) return; try { process.kill(-pid, "SIGKILL"); } catch { try { p.kill("SIGKILL"); } catch {} } };
+      // (the run ends when its process exits (what it printed is read for a moment more), or at its timeout: never
+      //  later, whatever else still holds its output open)
+      const finish = (code: number | null) => {
+        if (done) return;
+        done = true; clearTimeout(timer); if (grace) clearTimeout(grace);
+        kill(); if (pid) groups.delete(pid);
+        try { p.stdout?.destroy(); } catch {}
+        try { p.stderr?.destroy(); } catch {}
+        resolve({ code: timedOut ? null : code, out, err, timedOut });
+      };
+      const timer = setTimeout(() => { timedOut = true; kill(); grace = setTimeout(() => finish(null), LIMITS.graceMs); }, spec.timeout_seconds * 1000);
       p.stdout!.on("data", (d) => { if (out.length < LIMITS.stdout) out += String(d).slice(0, LIMITS.stdout - out.length); });
       p.stderr!.on("data", (d) => { if (err.length < LIMITS.stderr) err += String(d).slice(0, LIMITS.stderr - err.length); });
-      p.on("error", (e) => { clearTimeout(timer); resolve({ code: null, out, err: err + String(e.message), timedOut }); });
-      p.on("close", (code) => { clearTimeout(timer); kill(); resolve({ code, out, err, timedOut }); });
+      p.on("error", (e) => { err += String(e.message); finish(null); });
+      p.on("exit", (code) => { if (!timedOut && !done) { clearTimeout(timer); grace ??= setTimeout(() => finish(code), LIMITS.graceMs); } });
+      p.on("close", (code) => finish(code));
     });
     try { rmSync(file, { force: true }); } catch {}
     const ms = now() - t0;
     if (s.state === "ended") return; // (ended while it ran: nothing more from it)
     if (r.timedOut || r.code !== 0) {
-      const why = r.timedOut ? `no answer in ${spec.timeout_seconds} s` : `exited ${r.code}${r.err.trim() ? `: ${r.err.trim().split("\n").at(-1)!.slice(0, 200)}` : ""}`;
+      // (its stderr is the script's: quoted wherever it's shown)
+      const why = r.timedOut ? `no answer in ${spec.timeout_seconds} s` : `exited ${r.code}${r.err.trim() ? `: ${quote(r.err.trim().split("\n").at(-1), 200)}` : ""}`;
       record(s, { at: t0, ms, exit: r.code, ...(r.timedOut ? { timedOut: true } : {}), woke: false, error: why, stderr: r.err.slice(-2000), ...(by ? { by } : {}) });
       failed(s, why);
       return;
@@ -232,8 +298,9 @@ export function openSensors(o: SensorsOptions) {
       if (s.state !== "active" || !s.approved) continue;
       if (s.next === null) { s.next = nextRun(s.approved.schedule, t); saveSoon(); continue; }
       if (t < s.next) continue;
+      // (the next run saved before this one starts: a host that stops mid-run doesn't run it again)
       s.next = nextRun(s.approved.schedule, t);
-      saveSoon();
+      flush();
       enqueue(s);
     }
   }
@@ -258,18 +325,25 @@ export function openSensors(o: SensorsOptions) {
       if (!v.ok) return v;
       if (live().length + o.watches.live() >= 2000) return { ok: false, why: "this host has 2000 watches and sensors, a backstop against a runaway agent. End ones you no longer need" };
       if (st.sensors.filter((s) => s.chat === chat && s.proposal).length >= LIMITS.proposals) return { ok: false, why: `this conversation has ${LIMITS.proposals} proposals waiting; the person hasn't looked yet` };
+      const recent = (proposedAt.get(chat) ?? []).filter((t) => now() - t < 86_400_000);
+      if (recent.length >= LIMITS.proposalsPerDay) return { ok: false, why: `this conversation proposed ${LIMITS.proposalsPerDay} sensors in the last day; wait for the person` };
+      proposedAt.set(chat, [...recent, now()]);
       const sha = shaOf(v.spec);
+      const hidden = invisibleIn(v.spec.kind === "script" ? v.spec.script : v.spec.prompt);
+      const note = hidden.n ? ` It has ${hidden.n} invisible character${hidden.n === 1 ? "" : "s"} (bidi controls, zero-width characters and the like), marked for the person: they may turn it down for that.` : "";
       if (replaces !== undefined) {
         const s = st.sensors.find((x) => x.id === replaces && x.chat === chat && x.state !== "ended");
         if (!s) return { ok: false, why: `no sensor ${String(replaces).slice(0, 20)} of this conversation` };
         apply((t) => { t.sensors.find((x) => x.id === s.id)!.proposal = { spec: v.spec, sha, at: now() }; });
         changed();
-        return { ok: true, sensor: s, text: `Proposed a new version of ${s.id} (sha ${sha.slice(0, 12)}). The person approves it in the Agents page; until then the approved version runs as it is.` };
+        return { ok: true, sensor: s, text: `Proposed a new version of ${s.id} (sha ${sha.slice(0, 12)}). The person approves it in the Agents page; until then the approved version runs as it is.${note}` };
       }
-      const s: Sensor = { id: "s" + randomBytes(4).toString("hex"), chat, created: now(), proposal: { spec: v.spec, sha, at: now() }, state: "pending", next: null, fails: 0, runs: [], fired: [] };
+      let id = "s" + randomBytes(4).toString("hex");
+      while (st.sensors.some((x) => x.id === id)) id = "s" + randomBytes(4).toString("hex");
+      const s: Sensor = { id, chat, created: now(), proposal: { spec: v.spec, sha, at: now() }, state: "pending", next: null, fails: 0, runs: [], fired: [] };
       apply((t) => { t.sensors.push(t === st ? s : structuredClone(s)); });
       changed();
-      return { ok: true, sensor: s, text: `Proposed ${s.id} (${v.spec.kind} ${quote(v.spec.title, 100)}, ${describeSchedule(v.spec.schedule)}; sha ${sha.slice(0, 12)}). It runs only once the person approves it in the Agents page: don't wait for it.` };
+      return { ok: true, sensor: s, text: `Proposed ${s.id} (${v.spec.kind} ${quote(v.spec.title, 100)}, ${describeSchedule(v.spec.schedule)}; sha ${sha.slice(0, 12)}). It runs only once the person approves it in the Agents page: don't wait for it.${note}` };
     },
     /** The person approves the proposal they saw (its sha): the approved copy written, then it runs on its schedule. */
     approve(id: string, sha: string): { ok: true } | { ok: false; why: string } {
@@ -277,12 +351,14 @@ export function openSensors(o: SensorsOptions) {
       if (!s?.proposal) return { ok: false, why: "no proposal waits for that sensor" };
       if (s.proposal.sha !== sha) return { ok: false, why: "that isn't the proposal waiting now (it changed since it was shown): look again" };
       const spec = s.proposal.spec;
-      writeFileAtomic(copyPath(id), JSON.stringify({ sha, spec }));
+      // (the copy first, under a name of its own; then the state names it; then the copy it replaced goes)
+      writeFileAtomic(copyPath(id, sha), JSON.stringify({ sha, spec, ...(o.macKey ? { mac: macOf(id, sha) } : {}) }));
       apply((t) => {
         const x = t.sensors.find((y) => y.id === id)!;
         x.approved = { sha, at: now(), title: spec.title, kind: spec.kind, schedule: spec.schedule };
         delete x.proposal; x.state = "active"; delete x.why; x.fails = 0; x.next = nextRun(spec.schedule, now());
       });
+      tidy();
       changed();
       return { ok: true };
     },
@@ -299,7 +375,7 @@ export function openSensors(o: SensorsOptions) {
       const s = st.sensors.find((x) => x.id === id && x.state !== "ended" && (chat === null || x.chat === chat));
       if (!s) return false;
       apply((t) => { const x = t.sensors.find((y) => y.id === id)!; x.state = "ended"; x.why = chat === null ? "ended by the person" : "deleted by its agent"; });
-      try { rmSync(copyPath(id), { force: true }); } catch {}
+      tidy();
       changed();
       return true;
     },
@@ -321,7 +397,7 @@ export function openSensors(o: SensorsOptions) {
       return true;
     },
     /** Proposals waiting for the person, with everything they approve: the whole spec and its sha. */
-    pending() { return st.sensors.filter((s) => s.proposal && s.state !== "ended").map((s) => ({ id: s.id, conversation: s.chat, replaces: !!s.approved, sha: s.proposal!.sha, spec: s.proposal!.spec, at: s.proposal!.at })); },
+    pending() { return st.sensors.filter((s) => s.proposal && s.state !== "ended").map((s) => { const sp = s.proposal!.spec; return { id: s.id, conversation: s.chat, replaces: !!s.approved, sha: s.proposal!.sha, spec: sp, at: s.proposal!.at, invisible: invisibleIn(sp.kind === "script" ? sp.script : sp.prompt) }; }); },
     list(chat: string) { return st.sensors.filter((s) => s.chat === chat); },
     get(id: string) { return st.sensors.find((s) => s.id === id) ?? null; },
     describe,
@@ -330,11 +406,12 @@ export function openSensors(o: SensorsOptions) {
     /** Conversations with an active sensor (the wake budget's share counts them with the watches'). */
     liveChats() { return [...new Set(st.sensors.filter((s) => s.state === "active").map((s) => s.chat))]; },
     /** A conversation removed: its sensors end. */
-    forget(chat: string) { for (const s of st.sensors) if (s.chat === chat && s.state !== "ended") { s.state = "ended"; s.why = "its conversation was removed"; try { rmSync(copyPath(s.id), { force: true }); } catch {} } flush(); changed(); },
+    forget(chat: string) { for (const s of st.sensors) if (s.chat === chat && s.state !== "ended") { s.state = "ended"; s.why = "its conversation was removed"; } flush(); tidy(); changed(); },
     tick,
     /** Tests: wait for every queued and running run to finish. */
     async idle() { while (active || queue.length) await new Promise((r) => setTimeout(r, 20)); },
     flush,
-    stop() { stopped = true; clearInterval(timer); flush(); },
+    /** Stop: no more runs, and the runs under way killed (their process groups). */
+    stop() { stopped = true; clearInterval(timer); for (const g of groups) { try { process.kill(-g, "SIGKILL"); } catch {} } groups.clear(); flush(); },
   };
 }

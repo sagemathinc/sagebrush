@@ -56,29 +56,36 @@ A watch is data, never a command. An agent sets one with the `watch` tool. It be
 
 A sensor is the agent on a schedule. Things that execute are written only through attributed verbs.
 
-- **The agent proposes** with `sensor_propose`, for the calling conversation.
+- **The agent proposes** with `sensor_propose`, for the calling conversation. The tool is tagged `uses: ["run"]`: an open model is offered it only where the person allows that model to run things. The person's approval of a sensor doesn't stand in for that allowance.
 - **The person approves** the exact proposal they were shown, by its sha256 (`sensor.pending` gives the whole spec and its sha; `sensor.approve {id, sha}` refuses any other).
+  - A title or purpose with a control or invisible character (bidi controls, zero-width characters) is refused.
+  - A script or prompt with them is proposed, but they're counted and marked by line and column in `sensor.pending`, and the agent is told so.
 - **Only the host's approved copy ever runs:**
-  - it's kept in `<host>/sensors/approved/<id>.json`, under the host's own folder, which agents' file tools can't reach;
-  - it's checked against the approved sha before every run;
+  - it's kept in `<host>/sensors/approved/<id>.<sha>.json`, under the host's own folder, with a MAC from the host's keys;
+  - it's checked against the approved sha and the MAC before every run;
   - a copy that changed doesn't run: the sensor is paused, the agent is told, and the person approves it again;
   - a changed version is a new proposal, and the approved one keeps running until the person approves the change.
 
 | kind | what runs |
 |---|---|
-| `script {title, purpose, language: sh \| python \| node, script, schedule, timeout_seconds?}` | the program, in the agents' folder (see the run details below) |
+| `script {title, purpose, language: sh \| python \| node, script, schedule, timeout_seconds?}` | the program, by the system's interpreter, in a folder of its own (see the run details below) |
 | `prompt {title, prompt, schedule}` | the prompt, sent as the host's message on its schedule (a paid turn each time, so at most every 5 minutes) |
 
+- **What a script can do:** a script runs as this host's user, with that user's access to files; the environment carries no secrets. The approved-copy check keeps agents' file tools from changing what runs, and isolation profiles (later) are what confine a script.
 - **A script's run:**
-  - a fresh environment of five variables: `HOME`, `PATH`, `LANG`, `SB_SENSOR_STATE` (a JSON file it may keep state in) and `SB_SENSOR_ID`; never the host's own secrets;
-  - its own process group, killed whole at its timeout (default 60 s, at most 300);
-  - its output capped;
+  - the interpreter is `sh`, `python3` or `node` from the system's folders (`/usr/local/bin:/usr/bin:/bin`), never one found earlier on a PATH or in the agents' folder; with no `node` there, a node script fails and says so (no other runtime stands in: bun would load `.env` and `bunfig.toml` files);
+  - Python runs isolated (`-I`: no user site, no `PYTHON*` variables, not the script's folder on its path); a node script is a `.cjs` file, so no `package.json` decides how it loads;
+  - it runs in a folder of its own under the host's folder (`<host>/sensors/run/<id>`), which is also its `HOME`, so no startup file, user site, `.env` or `package.json` an agent wrote there is read. The trade-off: a script doesn't see the user's own home settings (a CLI's sign-in in `~/.config`, say); it reaches the agents' folder through `SB_WORK`;
+  - a fresh environment of six variables: `HOME`, `PATH` (the system's), `LANG`, `SB_SENSOR_STATE` (a JSON file it may keep state in), `SB_SENSOR_ID` and `SB_WORK` (the agents' folder); never the host's own secrets;
+  - its own process group, killed whole at its timeout (default 60 s, at most 300) and when the host stops;
+  - the run ends when the script exits (what it printed is read for half a second more) or at its timeout, whichever comes first. A process the script starts in a session of its own (`setsid`) leaves the group and can outlive the timeout; it no longer holds a run slot or the run. A cgroup or systemd scope that ends it too comes with isolation profiles;
+  - its output capped; its stderr's last line is quoted wherever it's shown;
   - it wakes its agent by printing `{"wake": true, "summary": "...", "data": {...}}` (the last such line wins). The summary and data are quoted to the agent as untrusted data.
 - **Schedules:** `{kind: "interval", minutes}`, `{kind: "daily", times, timezone}`, `{kind: "monthly", dates, times, timezone}`, optionally with days and a window.
 - **Missed runs:** a run missed while the host was down, or while wakes were paused, runs once when it's back.
 - **Never silent:** 3 failed runs in a row wake once with the error; 10 pause it and wake again.
 - **The person** resumes it (`sensor.resume`), runs it now (`sensor.run`), turns a proposal down (`sensor.reject`) or ends it (`sensor.end`).
-- **Limits:** at most 4 scripts run at once, and the rest wait their turn. Each sensor keeps its last 50 runs (`sensor_log`).
+- **Limits:** at most 4 scripts run at once, and the rest wait their turn. Each sensor keeps its last 50 runs (`sensor_log`). A conversation may have 50 proposals waiting, and propose at most 100 a day (turned-down ones count). Ended sensors are kept a week, at most 200.
 - **The overview:** sensors (scripts) and schedules (prompts) join `sensor.list` beside the watches, and their wakes go through the same delivery, pause and budget.
 - **Not built yet:** fresh runs, where a wake starts a short fresh session of the agent instead of waking the conversation's.
 
@@ -88,8 +95,8 @@ A sensor is the agent on a schedule. Things that execute are written only throug
   - `<host>/watches/watches.json`: the watches, the pause, held wakes;
   - `<host>/watches/budget.json`: the wake budget;
   - `<host>/sensors/sensors.json`: the sensors and their runs;
-  - `<host>/sensors/approved/<id>.json`: each sensor's approved copy (0600).
+  - `<host>/sensors/approved/<id>.<sha>.json`: each sensor's approved copy (0600). A new approval writes its copy first and then the state that names it, so a crash between leaves the approved one running; copies no sensor names, and run files a stopped host left, are removed at start.
 
-  Both are versioned state files; one that isn't one is refused at start and left as it is.
-- **Adding, ending and the pause** are written before they apply.
+  The three state files are versioned; one that isn't one is refused at start and left as it is.
+- **Adding, ending and the pause** are written before they apply. A sensor's next run is written before a run starts, so a host stopped mid-run doesn't run it again.
 - **What a watch has seen** (a PR's head, the comments and labels known, a file's offset) is saved shortly after. A failure to save it is logged, and a restart may then see that change again.

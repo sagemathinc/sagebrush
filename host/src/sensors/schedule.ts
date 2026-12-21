@@ -93,8 +93,15 @@ export function describeSchedule(s: Schedule): string {
 }
 
 // ---- local wall time ⇄ UTC, in a zone (DST settled with Intl)
+// (one formatter per zone, made once: making one is most of the cost of a look)
+const formats = new Map<string, Intl.DateTimeFormat>();
+function formatOf(tz: string) {
+  let f = formats.get(tz);
+  if (!f) { f = new Intl.DateTimeFormat("en-CA", { timeZone: tz, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" }); formats.set(tz, f); }
+  return f;
+}
 function wall(t: number, tz: string) {
-  const p = new Intl.DateTimeFormat("en-CA", { timeZone: tz, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" }).formatToParts(new Date(t));
+  const p = formatOf(tz).formatToParts(new Date(t));
   const g = (k: string) => Number(p.find((x) => x.type === k)?.value ?? 0);
   return { y: g("year"), mo: g("month"), d: g("day"), h: g("hour"), mi: g("minute"), s: g("second") };
 }
@@ -129,13 +136,15 @@ export function nextRun(s: Schedule, after: number): number | null {
     return null;
   }
   const ok = new Set(s.days ?? [0, 1, 2, 3, 4, 5, 6]);
+  // (today's slots well before the local time now are past whatever the clocks did: skipped without a look)
+  const w0 = wall(after, tz), now0 = w0.h * 60 + w0.mi - 180;
   for (let k = 0; k <= 8; k++) {
     const day = dayFrom(after, tz, k);
     if (!ok.has(day.wd)) continue;
     let slots: number[];
     if (s.kind === "daily") slots = s.times.map(minuteOf);
     else { slots = []; const a = s.window ? minuteOf(s.window.start) : 0, b = s.window ? minuteOf(s.window.end) : 1439; for (let m = a; m <= b; m += s.minutes) slots.push(m); }
-    for (const m of slots) { const r = at(day.y, day.mo, day.d, m, tz); if (r > after) return r; }
+    for (const m of slots) { if (k === 0 && m < now0) continue; const r = at(day.y, day.mo, day.d, m, tz); if (r > after) return r; }
   }
   return null;
 }
