@@ -149,6 +149,7 @@ try {
   const merged = M.write({ kind: "task", description: "Land the thing", pr: { repo: "a/b", number: 93 } }, A).note;
   const closedRecent = M.write({ kind: "task", description: "Another thing", pr: { repo: "a/b", number: 92 } }, A).note;
   const open = M.write({ kind: "task", description: "Still open", pr: { repo: "a/b", number: 5 } }, A).note;
+  const reopened = M.write({ kind: "task", description: "Reopened later", pr: { repo: "a/b", number: 91 } }, A).note;
   const d1 = M.write({ kind: "fact", description: "The cache lives in /data", body: "x" }, A).note;
   const d2 = M.write({ kind: "fact", description: "The cache lives in /data", body: "x", scope: "global" }, A).note;
   const pin = M.write({ kind: "decision", description: "Ship on Tuesdays" }, { by: "person" }).note;
@@ -156,6 +157,7 @@ try {
   const G = gardener({ mem: M, checker: C, graceMs: 86_400_000 });
   const r = await G.run();
   ok(M.get(merged.id).archived && !M.get(closedRecent.id).archived && !M.get(open.id).archived, "a task whose PR was merged more than a day ago: archived; closed an hour ago, or open: kept", r);
+  ok(!M.get(reopened.id).archived, "a task whose PR is open again (reopened after it was closed two days ago): kept");
   ok(!M.get(d1.id).archived && !M.get(d2.id).archived && !M.get(pin.id).archived && !M.get(personTask.id).archived, "notes in different scopes aren't duplicates; the person's notes (a decision, a task) are never touched");
   const entry = M.changes().find((e) => e.action === "garden");
   ok(entry?.by === "gardener" && /its PR a\/b#93 is merged/.test(entry.summary), "its rewrite is in the change log, saying why");
