@@ -310,6 +310,21 @@ try {
   })()`);
   ok("H1-short-key", r1s.m === "open" && /not a key/i.test(r1s.said) && !r1s.keys.includes("k3y9Z"), "a key under 8 characters: refused with a plain word, never kept", r1s);
 
+  // ---- a short placeholder key for an endpoint on this computer: taken, for this tab only (never remembered)
+  const r1l = await ev(`(async () => { ${PRE}
+    localStorage.setItem('sb-open-model-last-tab', 'endpoint');
+    const p = pickOpenModel(null);
+    await wait(200);
+    set($d('.om-url'), 'http://127.0.0.1:11434/v1'); set($d('.om-model'), 'qwen3:8b');
+    set($d('.om-key'), 'ollama');
+    const rem = $d('.om-key-row input[type=checkbox]'); if (!rem.checked) rem.click();
+    $d('.om-use').click();
+    const m = await Promise.race([p, wait(300).then(() => 'open')]);
+    if (m === 'open') [...document.querySelectorAll('.om-dlg .om-foot button')].find((b) => b.textContent === 'Cancel')?.click();
+    return { m, keys: keys() };
+  })()`);
+  ok("H1-short-key-local", r1l.m?.provider === "endpoint" && !r1l.keys.includes("ollama"), "a short key for an endpoint on this computer: taken, and never written to the browser's storage, even with Remember", r1l);
+
   // ---- 15: Clear opened for endpoint A, the URL changed to B, then Forget it: A forgotten, B kept
   const r15 = await ev(`(async () => { ${PRE}
     localStorage.setItem('sb-open-model-keys-v1', JSON.stringify({ 'http://10.0.0.11/v1': 'sk-fake-saved-A-121212121212', 'http://10.0.0.12/v1': 'sk-fake-saved-B-343434343434' }));

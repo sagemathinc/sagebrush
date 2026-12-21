@@ -54,18 +54,28 @@ const memKeys = new Map<string, string>();
 export const keySlot = (m: Pick<OpenModel, "provider" | "base">) => (m.provider === "openrouter" ? "openrouter" : (() => { try { const u = new URL(m.base ?? ""); return u.origin + u.pathname.replace(/\/+$/, ""); } catch { return String(m.base ?? ""); } })());
 function storedKeys(): Record<string, string> { try { const v = JSON.parse(localStorage.getItem(OM_KEYS) ?? "{}"); return v && typeof v === "object" && !Array.isArray(v) ? v : {}; } catch { return {}; } }
 /** The shortest key kept or sent: anything shorter isn't a key (and every key kept is then long enough to be found in
- *  a provider's words and scrubbed). */
+ *  a provider's words and scrubbed). The one exception: a server on this computer (Ollama, LM Studio, llama.cpp) often
+ *  takes a placeholder ("ollama", "local"): a shorter key is taken for an endpoint at localhost, 127.0.0.1 or ::1, kept
+ *  for this tab only (never in the browser's storage, Remember or not); a provider's words are still scrubbed of it. */
 export const KEY_MIN = 8;
 export const NOT_A_KEY = `That's not a key: a key is at least ${KEY_MIN} characters.`;
+/** A key slot that's an endpoint on this computer: localhost, 127.0.0.1 or [::1]. */
+export const loopbackSlot = (slot: string) => { if (slot === "openrouter") return false; try { return ["localhost", "127.0.0.1", "[::1]"].includes(new URL(slot).hostname); } catch { return false; } };
+/** Whether `key` may be kept and sent for `slot`: KEY_MIN characters or more, or (an endpoint on this computer) any. */
+export const keyAllowed = (slot: string, key: string) => key.trim().length >= KEY_MIN || (!!key.trim() && loopbackSlot(slot));
 export function keyFor(slot: string): string {
-  const k = memKeys.get(slot) ?? storedKeys()[slot];
+  const m = memKeys.get(slot);
+  if (m !== undefined) return keyAllowed(slot, m) ? m : "";
+  const k = storedKeys()[slot];
   return typeof k === "string" && k.trim().length >= KEY_MIN ? k : "";
 }
 /** Keep a key: in this browser's storage (`remember`), else in this tab's memory only. An empty key forgets it; one
- *  under KEY_MIN characters is refused (false), and what was kept stays. */
+ *  not allowed for the slot (keyAllowed) is refused (false), and what was kept stays; a short one allowed (an endpoint
+ *  on this computer) is kept for this tab only. */
 export function setKey(slot: string, key: string, remember: boolean): boolean {
   key = key.trim();
-  if (key && key.length < KEY_MIN) return false;
+  if (key && !keyAllowed(slot, key)) return false;
+  if (key.length < KEY_MIN) remember = false;
   const all = storedKeys();
   memKeys.delete(slot); delete all[slot];
   if (key && remember) all[slot] = key;

@@ -209,5 +209,25 @@ const FAKE = "sk-fake-" + "0a1b2c3d4e5f".repeat(4);
   ok(keyFor("http://10.0.0.9/v1") === "" && keyFor("http://10.0.0.8/v1") === "" && keyFor("http://10.0.0.7/v1") === "", "a key under 8 characters: never kept (in the tab or the browser), and one planted in storage never used", [keyFor("http://10.0.0.9/v1"), keyFor("http://10.0.0.8/v1"), keyFor("http://10.0.0.7/v1")]);
 }
 
+// ---- your own endpoint: no key sends no Authorization header; a short placeholder key ("ollama") only for one on this
+//      computer (localhost, 127.0.0.1, ::1), and then only for this tab, never remembered
+{
+  const sse = `data: ${JSON.stringify({ id: "x", object: "chat.completion.chunk", choices: [{ index: 0, delta: { role: "assistant", content: "ok" }, finish_reason: null }] })}\n\ndata: ${JSON.stringify({ id: "x", object: "chat.completion.chunk", choices: [{ index: 0, delta: {}, finish_reason: "stop" }], usage: { prompt_tokens: 1, completion_tokens: 1 } })}\n\ndata: [DONE]\n\n`;
+  const s = await stand(() => ({ status: 200, sse }));
+  mem.clear();
+  const t = { id: "e", title: "x", entries: [], artifacts: [], applied_seq: 0, openModel: { provider: "endpoint", base: s.base, model: "m", name: "m" } };
+  const om = openModels({ thread: (id) => (id === "e" ? t : undefined), save() {} });
+  await om.turn("hi", () => {}, "e").done;
+  ok(s.n >= 1 && s.auths.every((a) => a === ""), "your endpoint with no key: no Authorization header at all", s.auths);
+  const n0 = s.n;
+  const kept = setKey(s.base, "ollama", true);
+  await om.turn("again", () => {}, "e").done;
+  ok(kept && keyFor(s.base) === "ollama" && !(localStorage.getItem("sb-open-model-keys-v1") ?? "").includes("ollama") && s.auths.slice(n0).every((a) => a === "Bearer ollama"), "a short key for an endpoint on this computer: used, for this tab only (never remembered)", { kept, auths: s.auths.slice(n0), stored: localStorage.getItem("sb-open-model-keys-v1") });
+  const far = ["https://api.example.com/v1", "http://10.0.0.6/v1", "openrouter"].map((slot) => [setKey(slot, "local", false), keyFor(slot)]);
+  ok(far.every(([k, v]) => k === false && v === ""), "…and refused for any other endpoint, and for OpenRouter", far);
+  for (const h of ["http://localhost:8080/v1", "http://[::1]:8080/v1"]) ok(setKey(h, "local", true) && keyFor(h) === "local" && !(localStorage.getItem("sb-open-model-keys-v1") ?? "").includes('"local"'), `a short key for ${h}: kept for this tab only`);
+  s.close();
+}
+
 console.log(failures ? `${failures} failed` : "all passed");
 process.exit(failures ? 1 : 0);

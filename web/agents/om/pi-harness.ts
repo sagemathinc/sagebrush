@@ -81,7 +81,7 @@ export function webTap(done: (w: WebUse) => void): (ev: any) => void {
     }
   };
 }
-function ourFetch(who: string, isOR: boolean, privacy: (() => Privacy) | undefined, said: (m: string) => void, tapOf?: (body: string | undefined) => ((ev: any) => void) | null): typeof fetch {
+function ourFetch(who: string, isOR: boolean, privacy: (() => Privacy) | undefined, said: (m: string) => void, tapOf?: (body: string | undefined) => ((ev: any) => void) | null, keyless?: () => boolean): typeof fetch {
   return (async (url: RequestInfo | URL, init?: RequestInit) => {
     const t0 = performance.now();
     let body = typeof init?.body === "string" ? init.body : undefined, tries = 0, attempts = 0, freeWaited = 0, freeTries = 0, stripped = false;
@@ -91,6 +91,8 @@ function ourFetch(who: string, isOR: boolean, privacy: (() => Privacy) | undefin
     //  may not allow them across origins, and a browser's preflight would then fail the request; nothing needs them)
     const headers = new Headers(init?.headers);
     for (const k of [...headers.keys()]) if (/^x-stainless/i.test(k)) headers.delete(k);
+    // (no key: no Authorization header at all (the SDK's stand-in "none" never sent): an endpoint without keys)
+    if (keyless?.()) headers.delete("authorization");
     init = { ...init, headers };
     // (a provider's error words never carry the request's key, nor anything like one: some echo the headers back)
     const own = (headers.get("authorization") ?? "").replace(/^\s*bearer\s+/i, "");
@@ -160,7 +162,7 @@ export function piOpenAI(o: { base: string; key: () => string; model: string; ca
   let turnSearches = 0;
   const webNow = () => isOR && !!o.web?.() && turnSearches < WEB_TURN_MAX;
   const f = ourFetch((o.label ?? o.name ?? o.model).split(" · ")[0], isOR, o.privacy, (m) => (last = m),
-    (body) => (body && body.includes('"openrouter:web_search"') ? webTap((w) => { turnSearches += w.searches; spec.onWeb?.(w); }) : null));
+    (body) => (body && body.includes('"openrouter:web_search"') ? webTap((w) => { turnSearches += w.searches; spec.onWeb?.(w); }) : null), () => !o.key());
   const spec: PiSpec = {
     label: `${o.label ?? `${isOR ? "OpenRouter" : base} ${o.model}`}`, model, thinking: "off",
     failure: () => last,

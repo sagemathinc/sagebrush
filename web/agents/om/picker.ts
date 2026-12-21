@@ -12,7 +12,7 @@
 import { PERMISSIVE, type KeyInfo } from "./core-backends";
 import { leftWords, lineWarnings } from "./settings";
 import { rankModels, signalSources, type Ranked } from "./model-rank";
-import { catalogue, endpointBase, forgetKey, unbatch, keyFor, keyInfoCached, keyInfoWords, keyRemembered, keySlot, KEY_MIN, loopbackOverride, NOT_A_KEY, openRouterBase, setKey, shortName, type CatModel, type OpenModel, type Provider } from "./open-model";
+import { catalogue, endpointBase, forgetKey, unbatch, keyFor, keyInfoCached, keyAllowed, keyInfoWords, keyRemembered, keySlot, KEY_MIN, loopbackOverride, NOT_A_KEY, openRouterBase, setKey, shortName, type CatModel, type OpenModel, type Provider } from "./open-model";
 
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, props: Record<string, unknown> = {}, ...kids: (Node | string | null)[]): HTMLElementTagNameMap[K] { const e = document.createElement(tag); Object.assign(e, props); e.append(...kids.filter((k): k is Node | string => k !== null)); return e; }
@@ -261,10 +261,10 @@ function keyRow(slot0: string, label: string, where: string, optional = false, t
     /** the key a model chosen now uses: the one typed, else the one kept (only while it's shown as kept) */
     value: () => k.value.trim() || (saved ? stored : ""),
     /** whether the key typed (if any) can be one: else NOT_A_KEY said under the field, and it focused */
-    ok: () => { const v = k.value.trim(); if (!v || v.length >= KEY_MIN) { bad.hidden = true; return true; } bad.textContent = NOT_A_KEY; bad.hidden = false; k.focus(); return false; },
+    ok: () => { const v = k.value.trim(); if (!v || keyAllowed(slot, v)) { bad.hidden = true; return true; } bad.textContent = NOT_A_KEY; bad.hidden = false; k.focus(); return false; },
     /** kept as the person said, for this row's slot only (`s`, the slot of the model chosen, must be it): a key typed
      *  replaces what was kept there; an empty field changes nothing */
-    keep: (s = slot) => { if (toHost || saved || s !== slot || !slot) return; const v = k.value.trim(); if (v.length >= KEY_MIN) setKey(slot, v, rem.checked); },
+    keep: (s = slot) => { if (toHost || saved || s !== slot || !slot) return; const v = k.value.trim(); if (keyAllowed(slot, v)) setKey(slot, v, rem.checked && v.length >= KEY_MIN); },
     /** the slot shown now (an endpoint's URL changed): a key typed for another slot cleared; this slot's kept key
      *  shown as kept (never put in the field); Remember as the person left it for this slot */
     setSlot: (s: string) => {
