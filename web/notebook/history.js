@@ -157,8 +157,8 @@ export function textHash(s) {
   return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
 }
 
-// (line endings as the page reads them: a version's key the same whether its text has CRLF or LF)
-const keyOfRecords = (records) => textHash(records.map(canon).join("\n").replace(/\\r\\n|\\r/g, "\\n"));
+// (exact: two versions have one key only when their records are the same, character for character)
+const keyOfRecords = (records) => textHash(records.map(canon).join("\n"));
 // (the content key of the last version an agent's change kept for a notebook, in this browser, any tab: S6's
 // "before" not kept again when another tab's history hasn't merged that version yet)
 const KEPT = "sb-tt-kept:";
