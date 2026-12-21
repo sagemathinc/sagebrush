@@ -30,7 +30,9 @@ if (!built.success) {
 }
 writeFileSync(join(out, "index.html"), `<!doctype html><meta charset="utf-8"><title>project files test</title><div id="box" style="width:400px;height:700px"></div>
 <script type="module">
-import { mountBrowser } from "/browser.js";
+import { mountBrowser, registerLocation, locations } from "/browser.js";
+window.registerLocation = registerLocation;
+window.locationIds = () => locations().map((l) => l.id);
 import { ProjectFiles } from "/project-files.js";
 import { fakeSession } from "/fake-session.js";
 window.fakeSession = fakeSession;
@@ -461,6 +463,91 @@ try {
     return { before, stale: after.includes("/target/old.txt") };
   })()`);
   check(capped.before && !capped.stale, "a folder past the cap shows nothing of what it held after a listing that didn't reach it: " + JSON.stringify(capped));
+
+  // the Files section's locations (locations.ts): this browser's workspace registered by its browser; a second
+  // location drawn as its own node with its entries, drawn again when it says it changed, its status said, and gone
+  // when it unregisters; with none but this browser's, nothing more drawn
+  const lr = await ev(`(async () => {
+    const tick = (ms = 0) => new Promise((r) => setTimeout(r, ms));
+    const until2 = async (c) => { for (let i = 0; i < 100 && !c(); i++) await tick(20); return c(); };
+    const box = document.createElement("div"); box.style.cssText = "width:400px;height:400px"; document.body.append(box);
+    const es = [{ path: "/p.ipynb", kind: "notebook", ref: "r1", created: 1, updated: 1 }];
+    const ws = new Proxy({ list: async () => es, watch: () => () => {}, contentIds: async () => ({ notebook: new Set(), board: new Set() }), pathOf: async () => null }, { get: (t, k) => (k in t ? t[k] : async () => null) });
+    const r = { before: locationIds() };
+    const b2 = mountBrowser(box, { ws, open: () => {} });
+    await b2.refresh();
+    r.own = locationIds();
+    r.noNode = !box.querySelector(".floc") && !box.querySelector(".lrow");
+    r.rowsBefore = [...box.querySelectorAll(".frow[data-sel]")].map((x) => x.dataset.path);
+    let entries = [{ path: "/results", kind: "folder", size: 3, mtime_ms: 1, version: "1" }, { path: "/a.csv", kind: "file", size: 3, mtime_ms: 1, version: "1" }], status = "online";
+    // (every browser on the page listens to it: the project's browser too)
+    const listening = new Set();
+    const tellIt = () => { for (const f of [...listening]) f(); };
+    const loc = { id: "cloud:t", label: "Cloud test", kind: "machine", caps: {}, writable: () => false, status: () => status, onChange: (cb) => { listening.add(cb); return () => void listening.delete(cb); }, list: async () => entries.slice() };
+    const unregister = registerLocation(loc);
+    const rows = () => [...box.querySelectorAll('.lrow[data-location="cloud:t"]')].map((x) => x.textContent);
+    r.drawn = await until2(() => box.querySelector('.floc[data-location="cloud:t"]')?.textContent === "Cloud test" && rows().length === 2);
+    r.rows = rows();
+    entries = [...entries, { path: "/b.txt", kind: "file", size: 1, mtime_ms: 2, version: "1" }];
+    tellIt();
+    r.redrawn = await until2(() => rows().length === 3);
+    status = "offline"; tellIt();
+    r.offline = await until2(() => [...box.querySelectorAll(".fempty")].some((x) => x.textContent.includes("Cloud test can't be reached (offline)")));
+    unregister();
+    r.gone = await until2(() => !box.querySelector('.floc[data-location="cloud:t"]') && rows().length === 0);
+    r.unsubscribed = listening.size === 0;
+    r.rowsAfter = [...box.querySelectorAll(".frow[data-sel]")].map((x) => x.dataset.path);
+    // (an older listing answering late never replaces a newer one; a change to locked drawn at once,
+    //  its entries hidden before the next listing answers; past the row limit, the rest counted, not drawn)
+    {
+      const held = [], tells = new Set();
+      // (every browser on the page reads it: the project's and this one)
+      const loc2 = { id: "cloud:h", label: "Held", kind: "machine", caps: {}, writable: () => false, status: () => st2, onChange: (cb) => { tells.add(cb); return () => void tells.delete(cb); }, list: () => new Promise((res) => held.push(res)) };
+      let st2 = "online";
+      const tell2 = () => { for (const f of [...tells]) f(); };
+      const un2 = registerLocation(loc2);
+      const rows2 = () => [...box.querySelectorAll('.lrow[data-location="cloud:h"]')].map((x) => x.textContent);
+      await until2(() => held.length === tells.size && tells.size >= 1);
+      const first = held.length;
+      tell2();
+      await until2(() => held.length === 2 * first);
+      for (const res of held.slice(first)) res([{ path: "/fresh.txt", kind: "file", size: 1, mtime_ms: 1, version: "2" }]);
+      await until2(() => rows2().join() === "fresh.txt");
+      for (const res of held.slice(0, first)) res([{ path: "/old.txt", kind: "file", size: 1, mtime_ms: 1, version: "1" }]);
+      await tick(100);
+      await b2.refresh(); // (any later drawing: still the newest)
+      r.newestKept = rows2().join();
+      st2 = "locked"; tell2();
+      await tick(30);
+      r.lockedAtOnce = { rows: rows2(), said: [...box.querySelectorAll(".fempty")].some((x) => x.textContent.includes("Held: this device can't open it yet")) };
+      for (const res of held.slice(2 * first)) res([]);
+      un2();
+      const many = Array.from({ length: 1001 }, (_, i) => ({ path: "/f" + String(i).padStart(4, "0"), kind: "file", size: 1, mtime_ms: 1, version: "1" }));
+      const un3 = registerLocation({ id: "cloud:m", label: "Many", kind: "machine", caps: {}, writable: () => false, status: () => "online", onChange: () => () => {}, list: async () => many });
+      await until2(() => box.querySelectorAll('.lrow[data-location="cloud:m"]').length > 0);
+      r.capped = { drawn: box.querySelectorAll('.lrow[data-location="cloud:m"]').length, more: [...box.querySelectorAll(".fempty")].some((x) => x.textContent === "1 more not shown") };
+      un3();
+    }
+    // (two browsers on separate handles of one workspace: "browser" stays registered until the last of them goes)
+    const ws3 = new Proxy({ list: async () => es, watch: () => () => {}, contentIds: async () => ({ notebook: new Set(), board: new Set() }), pathOf: async () => null }, { get: (t, k) => (k in t ? t[k] : async () => null) });
+    const box3 = document.createElement("div"); document.body.append(box3);
+    const b3 = mountBrowser(box3, { ws: ws3, open: () => {} });
+    b2.destroy(); box.remove();
+    r.afterFirst = locationIds();
+    b3.destroy(); box3.remove();
+    r.after = locationIds();
+    return r;
+  })()`);
+  check(JSON.stringify(lr.before) === "[]" && JSON.stringify(lr.own) === '["browser"]' && lr.noNode, "this browser's workspace registers itself as the location 'browser', and alone draws nothing more: " + JSON.stringify({ before: lr.before, own: lr.own, noNode: lr.noNode }));
+  check(lr.drawn && JSON.stringify(lr.rows) === JSON.stringify(["results/", "a.csv"]), "a second location: its own node, its top folder's entries: " + JSON.stringify(lr.rows));
+  check(lr.redrawn, "its onChange draws it again");
+  check(lr.offline, "its status said (offline), not an empty list");
+  check(lr.gone && lr.unsubscribed, "unregister: its node gone, its onChange unsubscribed: " + JSON.stringify({ gone: lr.gone, unsubscribed: lr.unsubscribed }));
+  check(JSON.stringify(lr.rowsBefore) === JSON.stringify(lr.rowsAfter), "this browser's rows the same throughout: " + JSON.stringify({ before: lr.rowsBefore, after: lr.rowsAfter }));
+  check(lr.newestKept === "fresh.txt", "an older listing answering late never replaces the newer: " + lr.newestKept);
+  check(lr.lockedAtOnce.rows.length === 0 && lr.lockedAtOnce.said, "a change to locked drawn at once: entries hidden, said, before the next listing: " + JSON.stringify(lr.lockedAtOnce));
+  check(lr.capped.drawn === 1000 && lr.capped.more, "past the row limit: 1,000 drawn, the rest counted: " + JSON.stringify(lr.capped));
+  check(JSON.stringify(lr.afterFirst) === '["browser"]' && JSON.stringify(lr.after) === "[]", "two browsers on separate handles of one workspace: 'browser' kept while one is mounted, gone with the last: " + JSON.stringify({ afterFirst: lr.afterFirst, after: lr.after }));
 
   // writes on (S7): only New folder, Rename and Move, and Move to Trash offered, each working from the panel
   const wr = await ev(`(async () => {

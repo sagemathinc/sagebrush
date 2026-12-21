@@ -90,7 +90,7 @@ def jcs_number(x):
     return (s if k == 1 else s[0] + "." + s[1:]) + "e" + ("+" if e > 0 else "-") + str(abs(e))
 
 
-# RFC 8785 Appendix B's IEEE-754 cases (and astra's from the PR #62 review): the oracle checks itself against them.
+# RFC 8785 Appendix B's IEEE-754 cases (and the correctness review's from the PR #62 review): the oracle checks itself against them.
 RFC8785_NUMBERS = [
     ("0000000000000000", "0"),
     ("8000000000000000", "0"),
@@ -464,7 +464,7 @@ def main():
         ("notebook", {"type": "cell", "id": "c3", NUL + "top": None, "e": [], "o": {}}),
         ("board", {"type": "item", "page": "", "id": "i1", "text": None, "x": None, "title": "T", "tags": [None]}),
         ("board", {"type": "doc", "page": "", "id": "", "title": "é😀", "intro": None}),
-        # (astra's CORR-175-1: "__proto__" is an ordinary JSON key, at the record and nested; constructor and prototype the controls)
+        # (the correctness review's CORR-175-1: "__proto__" is an ordinary JSON key, at the record and nested; constructor and prototype the controls)
         ("notebook", {"type": "cell", "id": "c", "__proto__": {"kept": 7, "n": None}, "x": {"__proto__": {"kept": 7}, "other": 2}}),
         ("notebook", {"type": "cell", "id": "c", "constructor": 1, "prototype": {"a": None}, "toString": "s"}),
     ]
@@ -545,7 +545,7 @@ def main():
         {"for": "pull", "when": "another epoch than the document's (its history was cleared)", "shape": refusal_shape("epoch", {"message": "string", "epoch": "number", "head": head})},
         {"for": "doc_claim", "when": "another epoch than the document's", "shape": refusal_shape("stale_epoch", {"message": "string", "epoch": "number", "head": head})},
     ]
-    # (checkpoints, BH-0 server design r9 (83f3dd5a; astra's and daybreak2's DESIGN CLEAR): what a client of the
+    # (checkpoints, BH-0 server design r9 (83f3dd5a; the correctness review's and the hardening review's DESIGN CLEAR): what a client of the
     # checkpoint protocol may send, the refusals and the answers it reads, and the old front's exchange, which stays
     # byte for byte what it was.  Under their own key, so the five snapshot refusals and six answers above, which the
     # cloud's 2b-7 tests match exactly, are unchanged)

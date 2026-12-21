@@ -265,3 +265,24 @@ try:
     flat_reads()
 except Exception as e:
     print(type(e).__name__, str(e))
+
+
+# Direct ufuncs pass the iterator itself to an override. Its comparison
+# operator passes the live C-order array. Arithmetic has no flatiter slot.
+class Override:
+    def __array_ufunc__(self, ufunc, method, *args, **kw):
+        x = args[1] if args[0] is self else args[0]
+        return ufunc.__name__, x is f, np.asarray(x).tolist()
+
+
+a = np.arange(4).reshape(2, 2).T
+f = a.flat
+a[1, 0] = 13
+o = Override()
+for case in (lambda: np.add(f, o), lambda: np.equal(o, f, where=True), lambda: f == o,
+             lambda: f + o, lambda: o + f, lambda: np.negative(f).tolist(),
+             lambda: np.add(f, 1).tolist(), lambda: np.cumsum(f).tolist()):
+    try:
+        print("flat dispatch", case())
+    except Exception as e:
+        print("flat dispatch", type(e).__name__)
