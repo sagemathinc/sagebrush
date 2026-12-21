@@ -275,6 +275,32 @@ Object.defineProperty(globalThis.navigator, "gpu", { value: {}, configurable: tr
     const budget = (4096 - 512 - 300) * 3, b = fitMsgs(many, 2, budget);
     ok(size(b) <= budget && b.at(-1).content.endsWith("119") && /earlier steps? left out/.test(b[1].content), "a long chat of short messages: the oldest steps left out (and said), within the budget, the newest kept", { size: size(b), budget });
   }
+  // the current request is never cut (Codex's review, Dec 21: switching to a 2,048-token model dropped the instruction
+  // and its "new message" marker, keeping old history instead)
+  {
+    const { NEW_MESSAGE, piOverBackend, runAgentPi } = await import("./pi-harness.ts");
+    const size = (ms) => ms.reduce((a, m) => a + m.content.length, 0);
+    const budget = Math.max(1000, (2048 - LOCAL_MAX_TOKENS - 300) * 3);
+    let sent = null;
+    const backend = { label: "stand-in", async chat(msgs) { sent = msgs; return { content: JSON.stringify({ thought: "", tool: "final", args: { answer: "ok" } }), usage: {} }; } };
+    const turn = (prompt, session) => runAgentPi(piOverBackend(backend, "stand-in", { keepResults: 2, budgetChars: budget }), { async call() { return { text: "", isError: true }; } }, prompt,
+      { maxSteps: 2, maxTokens: LOCAL_MAX_TOKENS, temperature: 0, specs: [], system: OM_SYSTEM_LEAN, identity: "You are a stand-in.", chat: true, signal: new AbortController().signal, ...(session ? { session } : {}) });
+    // (a chat that changed models: its earlier conversation said as one block before the new message)
+    const req = "Summarize in French: " + "x".repeat(1800);
+    await turn(`[Earlier in this conversation:\nPerson: ${"A".repeat(4000)}\nAgent: OK]\n\n${NEW_MESSAGE}${req}`);
+    ok(sent && sent.at(-1).content.endsWith(NEW_MESSAGE + req) && sent[0].content.includes(OM_SYSTEM_LEAN) && size(sent) <= budget, "a switch to a 2,048-token model: the new message whole, with its marker, and the system prompt; the earlier conversation cut, within the budget", { size: sent && size(sent), budget, tail: sent?.at(-1).content.slice(0, 160) });
+    // (a chat of several turns: the oldest turn left out first, the newer ones and the current request kept)
+    const user = (content) => ({ role: "user", content, timestamp: 1 });
+    const said = (text) => ({ role: "assistant", content: [{ type: "text", text }], api: "json-step", provider: "sagebrush", model: "stand-in", usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } }, stopReason: "stop", timestamp: 1 });
+    const prose = "Please explain, step by step and in plain words, why every finite integral domain is a field, then give an example over Z/7Z. ".repeat(14);
+    await turn(prose, [user("FIRST " + "b".repeat(3000)), said("first answer"), ...Array.from({ length: 10 }, (_, k) => [user(`question ${k + 1} ` + "c".repeat(500)), said(`answer ${k + 1}`)]).flat()]);
+    const flat = sent?.map((m) => m.content).join("\n") ?? "";
+    ok(sent && sent.at(-1).content.endsWith(prose) && /question 10 /.test(flat) && /answer 10/.test(flat) && !/FIRST/.test(flat) && sent[1].role === "user" && /earlier steps? left out/.test(flat) && size(sent) <= budget, "several turns: the oldest left out first (and said), the newer turn and the current request kept whole", { size: sent && size(sent), budget, roles: sent?.map((m) => `${m.role}:${m.content.slice(0, 30)}`) });
+    // (the current request itself over the budget: kept whole, the rest left out; the model says if it can't take it)
+    const huge = "Summarize: " + "y".repeat(budget + 500);
+    await turn(`[Earlier in this conversation:\nPerson: hi\nAgent: hello]\n\n${NEW_MESSAGE}${huge}`);
+    ok(sent && sent.at(-1).content.endsWith(NEW_MESSAGE + huge) && sent[0].content.includes(OM_SYSTEM_LEAN), "a request longer than the budget: never cut (nor the system prompt)");
+  }
 }
 
 console.log(failures ? `${failures} failed` : "all passed");

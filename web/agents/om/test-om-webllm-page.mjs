@@ -11,6 +11,7 @@
 // - WebLLM's worker fetched only when a chat uses such a model; the classic UI (the default) fetches nothing of it.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/om/test-om-webllm-page.mjs
 import { spawn } from "node:child_process";
+import { createServer } from "node:http";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -76,6 +77,20 @@ writeFileSync(workerFile, WORKER);
 writeFileSync(overrides, JSON.stringify({ "/agents/webllm-worker.js": { file: workerFile } }));
 writeFileSync(log, "");
 const workerFetches = () => readFileSync(log, "utf8").split("\n").filter((l) => l.includes("webllm-worker.js")).length;
+
+// ---- OpenRouter's catalogue, stood in (CORS, as OpenRouter answers a browser): held while `held` is set, as a slow
+//      network would hold it
+const CORS = { "access-control-allow-origin": "*", "access-control-allow-headers": "authorization, content-type", "access-control-allow-methods": "GET, POST, OPTIONS" };
+const CATALOGUE = { data: [{ id: "tiny/agent-1b", name: "Tiny: Agent 1B", context_length: 32768, pricing: { prompt: "0.00000002", completion: "0.00000004" }, supported_parameters: ["tools", "stop"], is_open_weight: true, created: 1766000000 }] };
+let held = null, catAsked = 0, catAnswered = 0;
+const stub = createServer(async (req, res) => {
+  if (req.method === "OPTIONS") { res.writeHead(204, CORS); return res.end(); }
+  if (req.url === "/api/v1/models") { catAsked++; if (held) await held.promise; catAnswered++; res.writeHead(200, { ...CORS, "content-type": "application/json" }); return res.end(JSON.stringify(CATALOGUE)); }
+  if (req.url === "/api/v1/key") { res.writeHead(200, { ...CORS, "content-type": "application/json" }); return res.end(JSON.stringify({ data: { limit: 2, limit_remaining: 1.5, usage: 0.5 } })); }
+  res.writeHead(404, CORS); res.end();
+});
+await new Promise((r) => stub.listen(0, "127.0.0.1", r));
+const STUB = `http://127.0.0.1:${stub.address().port}`;
 
 let server;
 const port = await startServe(() => (server = spawn("python3", [join(here, "..", "..", "serve.py"), "0"], { stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, SB_SERVE_LOG: log, SB_SERVE_OVERRIDES: overrides } }))).port;
@@ -209,12 +224,45 @@ try {
   const t5 = await ev(`[...${lastTurn}.querySelectorAll('.model-prep')].map((c) => c.dataset.prep + ':' + c.innerText)`);
   ok("W-cached", t5.length === 1 && /^ready:Qwen3\.5 4B ready \(loaded from this browser, [\d.]+ s; context 2,048 tokens\)/.test(t5[0]), "after a reload: loaded from this browser (nothing downloaded), at the chosen context", t5);
 
+  // ---- the picker opened on a chat's OpenRouter model, "This browser" chosen before OpenRouter's catalogue arrives:
+  //      the catalogue's late answer never brings the OpenRouter model back (Codex's review, Dec 21: Use chose it)
+  await open("&ui=next", `localStorage.setItem('sb-open-model-openrouter', ${JSON.stringify(`${STUB}/api/v1`)}); localStorage.setItem('sb-open-model-keys-v1', JSON.stringify({ openrouter: 'sk-or-stand-in' }));`);
+  await ev(`(document.getElementById('who').click(), document.querySelector('#who-info .om-who-use').click(), true)`);
+  await until(`!!document.querySelector('.om-dlg .om-item[data-id="tiny/agent-1b"]')`);
+  await ev(`(document.querySelector('.om-dlg .om-item[data-id="tiny/agent-1b"]').click(), true)`);
+  await until(`!document.querySelector('.om-dlg .om-use').disabled`);
+  await ev(`(document.querySelector('.om-dlg .om-use').click(), true)`);
+  await until(`!document.querySelector('.om-dlg') && /Agent 1B · OpenRouter/.test(document.getElementById('who').textContent)`);
+  await sleep(500); // (the chats' save)
+  let release;
+  held = { promise: new Promise((r) => (release = r)) };
+  const asked = catAsked;
+  await open("&ui=next", null);
+  await until(`/Agent 1B · OpenRouter/.test(document.getElementById('who').textContent)`);
+  await ev(`(document.getElementById('who').click(), document.querySelector('#who-info .om-who-change').click(), true)`);
+  await until(`!!document.querySelector('.om-dlg .om-tabs [data-tab="openrouter"][aria-selected=true]')`);
+  for (let i = 0; i < 100 && catAsked === asked; i++) await sleep(50);
+  await ev(`(document.querySelector('.om-dlg .om-tabs [data-tab="webllm"]').click(), true)`);
+  await until(`!!document.querySelector('.om-dlg .om-item[data-id="${four}"]')`);
+  await ev(`(document.querySelector('.om-dlg .om-item[data-id="${four}"]').click(), true)`);
+  await until(`/in this browser/.test(document.querySelector('.om-dlg .om-chosen').textContent)`);
+  const answered = catAnswered;
+  release(); held = null;
+  for (let i = 0; i < 100 && catAnswered === answered; i++) await sleep(50);
+  await sleep(600);
+  const chosen = await ev(`document.querySelector('.om-dlg .om-chosen').textContent`);
+  await ev(`(document.querySelector('.om-dlg .om-use').click(), true)`);
+  await sleep(300);
+  const who = await ev(`document.querySelector('.om-dlg') ? 'still open' : document.getElementById('who').textContent`);
+  ok("W-late-catalogue", catAsked > asked && catAnswered > answered && /in this browser/.test(chosen) && /Qwen3\.5 4B · this browser/.test(who), "This browser chosen while OpenRouter's catalogue was loading: its late answer leaves the choice, and Use takes the model in this browser", { chosen, who, catAsked, asked });
+
   ok("W-no-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
   console.log(`${checks - fails}/${checks} passed${fails ? "" : ", all passed"}`);
   code = fails ? 1 : 0;
 } finally {
   chrome.kill("SIGKILL");
   server?.kill("SIGKILL");
+  stub.close(); stub.closeAllConnections?.();
   await sleep(200);
   rmSync(profile, { recursive: true, force: true });
   rmSync(tmp, { recursive: true, force: true });

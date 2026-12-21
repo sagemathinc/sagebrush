@@ -173,14 +173,20 @@ export function pickOpenModel(now?: OpenModel | null): Promise<OpenModel | null>
     let pick: (() => Picked | null) | null = null;
     const setPick = (f: (() => Picked | null) | null, words = "") => { pick = f; use.disabled = !f; chosenLine.textContent = words; };
     use.onclick = () => { const m = pick?.(); if (m) close(m); };
+    // (each tab's pane, drawn afresh: what one that's no longer shown finishes later (OpenRouter's catalogue, choosing
+    //  the chat's model in it; the GPU's probe) never sets the choice, nor presses Use)
+    let drawn = 0;
     const draw = () => {
       try { localStorage.setItem(LAST, tab); } catch {}
       tabBar.replaceChildren(...tabs.map(([k, label]) => { const b = el("button", { type: "button", textContent: label }); b.setAttribute("role", "tab"); b.setAttribute("aria-selected", String(k === tab)); b.dataset.tab = k; b.onclick = () => { tab = k; draw(); }; return b; }));
       setPick(null);
       detBody.replaceChildren(para(about, "om-about"));
-      if (tab === "openrouter") drawOpenRouter(pane, now, setPick, () => use.click(), det);
-      else if (tab === "webllm") drawWebLLM(pane, now, setPick, det);
-      else drawEndpoint(pane, now, setPick, det);
+      const mine = ++drawn, shown = () => mine === drawn && dlg.isConnected;
+      const sp: typeof setPick = (f, w) => { if (shown()) setPick(f, w); };
+      const go = () => { if (shown()) use.click(); };
+      if (tab === "openrouter") drawOpenRouter(pane, now, sp, go, det);
+      else if (tab === "webllm") drawWebLLM(pane, now, sp, det);
+      else drawEndpoint(pane, now, sp, det);
     };
     box.append(el("h2", { textContent: "Open model in this browser" }),
       el("p", { className: "om-sub", textContent: "Runs in this tab. Your key stays in this browser." }),
@@ -416,7 +422,8 @@ function drawOpenRouter(pane: HTMLElement, now: OpenModel | null | undefined, se
       fill();
       // (the chat's model; a saved ":batch" choice as its base model, if listed)
       const was = now?.provider === "openrouter" ? cat!.find((m) => m.id === unbatch(now.model)) : undefined;
-      if (was) { if (!was.open) openOnly.checked = false; if (zeroPriced(was)) freeOnly.checked = true; fill(); choose(was); list.querySelector<HTMLElement>("[aria-selected=true]")?.scrollIntoView({ block: "nearest" }); }
+      // (only if the person hasn't chosen one meanwhile: a typed id)
+      if (was && !sel) { if (!was.open) openOnly.checked = false; if (zeroPriced(was)) freeOnly.checked = true; fill(); choose(was); list.querySelector<HTMLElement>("[aria-selected=true]")?.scrollIntoView({ block: "nearest" }); }
     }, (e) => { count.className = "om-err"; count.textContent = `OpenRouter's list didn't load (${String((e as Error)?.message ?? e).slice(0, 200)}). Type a model id in the filter and press Enter to use it as typed.`; });
   q.onkeydown = (e) => {
     if (e.key !== "Enter") return;

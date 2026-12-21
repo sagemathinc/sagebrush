@@ -14,7 +14,7 @@
 import type { RawModel } from "./model-rank";
 import { capsOf, CREDIT_LIMIT, DEFAULT_CAPS, FREE_LIMITED, keyInfoOf, NO_CREDITS, NO_PROVIDER, OPENROUTER, type Caps, type KeyInfo } from "./core-backends";
 import { errText, type Msg, type Step } from "./harness";
-import { piOpenAI, piOverBackend, runAgentPi, trimSession, WEB_TURN_MAX, type PiSpec, type WebUse } from "./pi-harness";
+import { NEW_MESSAGE, piOpenAI, piOverBackend, runAgentPi, trimSession, WEB_TURN_MAX, type PiSpec, type WebUse } from "./pi-harness";
 import { CONTEXTS, contextFor, ensureLocal, recoveringLocal, withEngine, type Prep } from "./webllm/engine";
 import { pinned } from "./webllm/pins";
 import type { AgentMessage } from "@earendil-works/pi-agent-core";
@@ -230,7 +230,7 @@ export function openModels(d: OMDeps) {
       let text = prompt;
       if (!own) {
         const earlier = earlierOf(t);
-        if (earlier) text = `${earlier}\n\nThe person's new message:\n${prompt}`;
+        if (earlier) text = `${earlier}\n\n${NEW_MESSAGE}${prompt}`;
       }
       let spec: PiSpec;
       // (this browser's model: its step under the engine's lock, reloaded and tried again once if the GPU drops it; its
