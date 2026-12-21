@@ -752,7 +752,7 @@ fn poll_host_now() {
 //   once per default budget.  Top-level factorizations are serialized in
 //   one host worker; concurrent native top-level factorizations would each
 //   get the share, which is per factorization, not aggregate: they would
-//   need their own aggregate admission review (daybreak2, D0 r2).
+//   need their own aggregate admission review (the hardening review, D0 r2).
 
 /// No share: u64::MAX.
 static MEMORY_SHARE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(u64::MAX);

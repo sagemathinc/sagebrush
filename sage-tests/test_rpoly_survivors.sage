@@ -1,4 +1,4 @@
-# Polynomial rings over inexact fields: the rows for the grader's r784 survivors (Q1 X1 X2 X3 C1 H1), as Sage 10.10.
+# Polynomial rings over inexact fields: the rows for the test review's r784 survivors (Q1 X1 X2 X3 C1 H1), as Sage 10.10.
 # Q1 equality compares the whole polynomial; X1 another variable is Sage's TypeError, naming the first; X3 a
 # negative shift drops the low terms; X2 a polynomial over QQ times the symbolic I (its value: its parent is the
 # Symbolic Ring here and QQ[I] in Sage, the sage functionality todo's L21, so it is not printed); C1 a zero
@@ -36,7 +36,7 @@ for w in [CDF(-0.0, -0.0), CDF(-0.0, 0), CDF(0, -0.0), CDF(-0.0), CDF(1, -0.0), 
     print(repr(w), [w], w.real(), w.imag())
 show("hash CC['t']([1, 2]) == hash RR['t']([1, 2])", lambda: hash(CC['t']([1, 2])) == hash(RR['t']([1, 2])))
 show("CC['t']([1, 2]) == RR['t']([1, 2])", lambda: CC['t']([1, 2]) == RR['t']([1, 2]))
-# The hash goes through doubles, as Sage's (grader's r784d H1): equal polynomials over ComplexField(100) and
+# The hash goes through doubles, as Sage's (the test review's r784d H1): equal polynomials over ComplexField(100) and
 # RealField(100) hash alike, and one over RealField(100) or ComplexField(100) with a coefficient past the doubles
 # (2^60 + 1) is equal to, but hashes unlike, the same polynomial over ZZ or QQ.
 N = 2^60 + 1
