@@ -46,18 +46,25 @@ export const MESSAGES_STATE: StateFormat<State> = {
   },
 };
 
-type Rates = { recent: Record<string, string[]>; sentAt: Record<string, number[]> };
+type Send = { id: string; at: number; state: "delivered" | "queued" | "held" | "failed"; n: number };
+/** the guards' counts, the recent sends (for deduplication) and when the person was last told, kept across restarts */
+type Rates = { recent: Record<string, string[]>; sentAt: Record<string, number[]>; sends: Record<string, Send>; alerted: Record<string, number> };
+const isSend = (x: any) => !!x && typeof x.id === "string" && Number.isFinite(x.at) && ["delivered", "queued", "held", "failed"].includes(x.state) && Number.isFinite(x.n);
 const RATES_STATE: StateFormat<Rates> = {
-  name: "agent message rates", version: 1, initial: () => ({ recent: {}, sentAt: {} }),
+  name: "agent message rates", version: 2, initial: () => ({ recent: {}, sentAt: {}, sends: {}, alerted: {} }),
+  migrations: { 1: (d: any) => ({ ...d, sends: {}, alerted: {} }) },
   check: (d: any) => {
-    if (!d || typeof d.recent !== "object" || typeof d.sentAt !== "object") throw new Error("not {recent, sentAt}");
+    if (!d || typeof d.recent !== "object" || typeof d.sentAt !== "object" || !d.sends || typeof d.sends !== "object" || !d.alerted || typeof d.alerted !== "object") throw new Error("not {recent, sentAt, sends, alerted}");
+    if (!Object.values(d.sends).every(isSend) || !Object.values(d.alerted).every((x) => Number.isFinite(x))) throw new Error("bad sends or alerted");
     for (const v of Object.values(d.recent)) if (!Array.isArray(v) || !v.every((x) => typeof x === "string")) throw new Error("bad recent");
     for (const v of Object.values(d.sentAt)) if (!Array.isArray(v) || !v.every((x) => Number.isFinite(x))) throw new Error("bad sentAt");
     return d as Rates;
   },
 };
 
-export type MessagesOptions = { dir: string; chats: Chats; log?: (s: string) => void; alert?: (conversation: string, text: string) => void; now?: () => number; retryMs?: number;
+/** what messages need of the conversations (Chats) */
+type ChatsLike = Pick<Chats, "get" | "send" | "isQueued" | "messageState" | "exists">;
+export type MessagesOptions = { dir: string; chats: ChatsLike; log?: (s: string) => void; alert?: (conversation: string, text: string) => void; now?: () => number; retryMs?: number;
   /** the host's own secrets (its relay token, its agents' tool tokens): never sent, by value */
   known?: () => readonly string[] };
 export type Messages = ReturnType<typeof openMessages>;
@@ -73,7 +80,9 @@ export function openMessages(o: MessagesOptions) {
   // (a conversation removed while the host was down, or before its handle was retired: retired now, what's held to or
   //  from it discarded)
   {
-    const gone = Object.keys(st.agents).filter((c) => !o.chats.get(c));
+    // (gone: its folder isn't on this host (removed). One that's there but couldn't be opened now (unreadable, a newer
+    //  log format) keeps its handle and what's held for it)
+    const gone = Object.keys(st.agents).filter((c) => !o.chats.exists(c));
     if (gone.length) {
       const agents = Object.fromEntries(Object.entries(st.agents).filter(([c]) => !gone.includes(c)));
       const held = st.held.filter((m) => !gone.includes(m.fromConversation) && !gone.includes(m.toConversation));
@@ -81,17 +90,24 @@ export function openMessages(o: MessagesOptions) {
     }
   }
   // (the guards' counts, kept in rates.json so a restart doesn't reset them)
+  const alertedAt = new Map<string, number>();
   const ratesPath = join(o.dir, "rates.json");
-  let rates: Rates = { recent: {}, sentAt: {} };
-  try { rates = readState(ratesPath, RATES_STATE); } catch (e) { log(`[messages] the rate counts can't be read (${(e as Error).message}): starting again`); }
+  let rates: Rates = RATES_STATE.initial();
+  // (a file this host can't read (a newer version, damage) is left as it is: counted afresh in memory, never written over)
+  let ratesWritable = true;
+  try { rates = readState(ratesPath, RATES_STATE); } catch (e) { ratesWritable = false; log(`[messages] the rate counts can't be read (${(e as Error).message}): counted afresh, the file left as it is`); }
   const recent = new Map<string, string[]>(Object.entries(rates.recent)), sentAt = new Map<string, number[]>(Object.entries(rates.sentAt));
+  const sends = new Map<string, Send>(Object.entries(rates.sends));
+  for (const [k, v] of Object.entries(rates.alerted)) alertedAt.set(k, v);
   const keepRates = () => {
     const t = now();
     const s2: Record<string, number[]> = {};
     for (const [k, v] of sentAt) { const live = v.filter((x) => t - x < 86_400_000); if (live.length) s2[k] = live; else sentAt.delete(k); }
-    try { writeState(ratesPath, RATES_STATE, { recent: Object.fromEntries(recent), sentAt: s2 }); } catch (e) { log(`[messages] the rate counts weren't written: ${(e as Error).message}`); }
+    for (const [k, v] of sends) if (t - v.at > DEDUPE_MS && v.state !== "held") sends.delete(k);
+    for (const [k, v] of alertedAt) if (t - v > 86_400_000) alertedAt.delete(k);
+    if (!ratesWritable) return;
+    try { writeState(ratesPath, RATES_STATE, { recent: Object.fromEntries(recent), sentAt: s2, sends: Object.fromEntries(sends), alerted: Object.fromEntries(alertedAt) }); } catch (e) { log(`[messages] the rate counts weren't written: ${(e as Error).message}`); }
   };
-  const sends = new Map<string, { id: string; at: number; state: "delivered" | "queued" | "held" | "failed"; n: number }>();
 
   const convOf = (handle: string) => Object.entries(st.agents).find(([, e]) => e.handle === handle)?.[0];
   const entry = (conversation: string) => st.agents[conversation];
@@ -131,14 +147,15 @@ export function openMessages(o: MessagesOptions) {
   /** Whether two conversations' agents may write to each other now: both have their handles, and share a tag. */
   const mayWrite = (from: string, to: string, fromHandle?: string, toHandle?: string) => {
     const a = entry(from), b = entry(to);
-    return !!a && !!b && !!o.chats.get(from) && !!o.chats.get(to) && from !== to && (!fromHandle || a.handle === fromHandle) && (!toHandle || b.handle === toHandle) && b.tags.some((t) => a.tags.includes(t));
+    return !!a && !!b && o.chats.exists(from) && o.chats.exists(to) && from !== to && (!fromHandle || a.handle === fromHandle) && (!toHandle || b.handle === toHandle) && b.tags.some((t) => a.tags.includes(t));
   };
-  const alertedAt = new Map<string, number>();
+
   /** Tell the person once per window (a minute, or a day for a pair's limit), never at every refused send. */
   const alertOnce = (key: string, windowMs: number, conversation: string, text: string) => {
     const t = now();
     if (t - (alertedAt.get(key) ?? -Infinity) < windowMs) return;
     alertedAt.set(key, t);
+    keepRates();
     try { o.alert?.(conversation, text); } catch {}
   };
   function deliver(conversation: string, m: Held): { ok: true; queued: boolean } | { ok: false; why: string } {
@@ -171,10 +188,17 @@ export function openMessages(o: MessagesOptions) {
     const same = st.held.find((x) => x.fromConversation === fromConversation && x.toConversation === toConv && x.text === text);
     if (same && !(same.expires && same.expires < t)) return `This same message to @${them.handle} is already held; it goes once.`;
     const prev = sends.get(key);
-    // (queued: the same while it still waits in the recipient's queue (not if Stop dropped it); delivered: within 20 s)
-    if (prev && ((prev.state === "queued" && o.chats.isQueued(toConv, prev.id)) || (prev.state === "delivered" && t - prev.at < DEDUPE_DELIVERED_MS))) {
-      prev.n++;
-      return prev.state === "queued" ? `This same message to @${them.handle} already waits in its queue; it goes once.` : `Delivered to @${them.handle} ${Math.round((t - prev.at) / 1000)} s ago already: the same message isn't sent twice.`;
+    // (queued: the same while it still waits in the recipient's queue, or within 20 s of its turn starting (not if Stop
+    //  dropped it); delivered: within 20 s. Kept across restarts)
+    if (prev?.state === "queued") {
+      const ms = o.chats.messageState(toConv, prev.id);
+      if (ms?.state === "queued") { prev.n++; return `This same message to @${them.handle} already waits in its queue; it goes once.`; }
+      if (ms?.state === "started" && ms.at !== undefined) { sends.set(key, { ...prev, state: "delivered", at: ms.at }); }
+    }
+    const p2 = sends.get(key);
+    if (p2 && p2.state === "delivered" && t - p2.at < DEDUPE_DELIVERED_MS) {
+      p2.n++;
+      return `Delivered to @${them.handle} ${Math.round((t - p2.at) / 1000)} s ago already: the same message isn't sent twice.`;
     }
     // (the guards)
     const pair = `${me.handle}>${them.handle}`, n = norm(text), last = recent.get(pair) ?? [];
@@ -216,12 +240,13 @@ export function openMessages(o: MessagesOptions) {
     for (const m of st.held) {
       // (each message's deadline checked as it's reached: delivering the ones before takes time)
       const t = now();
-      const settle = (state: "delivered" | null) => { for (const [k, v] of sends) if (v.id === m.id) { if (state) sends.set(k, { ...v, state, at: t }); else sends.delete(k); } };
+      const settle = (state: "delivered" | "queued" | null) => { for (const [k, v] of sends) if (v.id === m.id) { if (state) sends.set(k, { ...v, state, at: t }); else sends.delete(k); } };
       if (m.expires && m.expires < t) { discarded++; settle(null); log(`[messages] discarded at its deadline: ${m.id} from @${m.from} to @${m.to}`); continue; }
       if (!mayWrite(m.fromConversation, m.toConversation, m.from, m.to)) { discarded++; settle(null); log(`[messages] discarded: @${m.from} may no longer write to @${m.to} (${m.id})`); continue; }
       const r = deliver(m.toConversation, m);
-      if (r.ok) { delivered++; settle(r.queued ? null : "delivered"); } else { log(`[messages] a held message wasn't delivered (${r.why}): kept for the next try`); keep.push(m); }
+      if (r.ok) { delivered++; settle(r.queued ? "queued" : "delivered"); } else { log(`[messages] a held message wasn't delivered (${r.why}): kept for the next try`); keep.push(m); }
     }
+    keepRates();
     if (keep.length !== st.held.length) { try { commit({ ...st, held: keep }); } catch (e) { log(`[messages] what was delivered couldn't be recorded (${(e as Error).message})`); } }
     return { delivered, discarded, kept: keep.length };
   }
@@ -244,6 +269,7 @@ export function openMessages(o: MessagesOptions) {
     directory: () => Object.entries(st.agents).map(([conversation, e]) => ({ conversation, ...e })),
     handleOf: (conversation: string) => st.agents[conversation]?.handle,
     tagsOf: (conversation: string) => st.agents[conversation]?.tags ?? [],
+    tagsOfHandle: (handle: string) => { const c = convOf(handle); return c ? st.agents[c].tags : []; },
     handleExists: (h: string) => !!convOf(h),
     /** whether a conversation's agent may hand off to a handle (memory's handoffs: the same rule as a message) */
     mayHandOff: (conversation: string, to: string) => { const c = convOf(to); return !!c && mayWrite(conversation, c); },

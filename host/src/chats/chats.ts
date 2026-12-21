@@ -42,7 +42,8 @@ export type ChatsOptions = {
   /** what a turn's agent is given for the person's message (memory appended, P6); the log keeps the message as sent.
    *  A failure gives the agent the message as it is. */
   augment?: (meta: ChatMeta, text: string) => string;
-  /** a turn given augment's additions started, or failed to start (memory counts what it gave only once it started) */
+  /** a turn given augment's additions reached its agent (it completed), or didn't (it failed to start, or ended
+   *  otherwise): memory counts what it gave as shown only when it did */
   onStarted?: (meta: ChatMeta, ok: boolean) => void;
   /** a conversation was removed */
   onRemove?: (chat: string) => void;
@@ -127,8 +128,24 @@ export class Chats {
   /** Messages that won't run: forgotten as sent (so sending one again runs it), each with a "dropped" receipt. */
   private drop(l: ConversationLog, msgs: { id: string }[], reason?: string) {
     const seen = this.seen.get(l.meta.id);
-    for (const d of msgs) { seen?.delete(d.id); this.receipt(l, { id: d.id, state: "dropped", ...(reason ? { reason } : {}) }); }
+    for (const d of msgs) { seen?.delete(d.id); this.fate(l.meta.id, d.id, "dropped"); this.receipt(l, { id: d.id, state: "dropped", ...(reason ? { reason } : {}) }); }
   }
+  /** What became of a queued message (started, when; or dropped): the latest few thousand, in memory. */
+  private fates = new Map<string, { state: "started" | "dropped"; at: number }>();
+  private fate(chat: string, id: string, state: "started" | "dropped") {
+    const k = `${chat}\0${id}`;
+    this.fates.delete(k);
+    this.fates.set(k, { state, at: Date.now() });
+    if (this.fates.size > 5000) this.fates.delete(this.fates.keys().next().value!);
+  }
+  /** A message's state in its conversation: waiting in the queue, started (when), dropped, or unknown. */
+  messageState(chat: string, id: string): { state: "queued" | "started" | "dropped"; at?: number } | null {
+    if (this.queued.get(chat)?.some((m) => m.id === id)) return { state: "queued" };
+    return this.fates.get(`${chat}\0${id}`) ?? null;
+  }
+  /** Whether a conversation is on this host: open, or its folder there even if it couldn't be opened now (unreadable
+   *  meta, a log format this host can't read yet): only a removed one is gone. */
+  exists(chat: string) { return this.logs.has(chat) || (CHAT_ID_RE.test(chat) && existsSync(join(this.o.dir, chat))); }
   private driver(agent: AgentKind) { return agent === "codex" ? this.codex : this.claude; }
   private optsOf(chat: string) {
     const o = this.turnOpts.get(chat);
@@ -292,12 +309,14 @@ export class Chats {
     if (this.o.augment) { try { given = this.o.augment(l.meta, text); } catch (e) { this.o.log?.(`[chats] ${chat}: the message's additions failed (${(e as Error).message}); it's sent as it is`); } }
     try { t = this.driver(l.meta.agent).turn(chat, turnId, given, emit, account); }
     catch (e) { try { this.o.onStarted?.(l.meta, false); } catch {} throw e; }
-    try { this.o.onStarted?.(l.meta, true); } catch {}
-    for (const x of msgs) if (x.id !== own) this.receipt(l, { id: x.id, state: "started", turn_id: turnId });
+    for (const x of msgs) { this.fate(chat, x.id, "started"); if (x.id !== own) this.receipt(l, { id: x.id, state: "started", turn_id: turnId }); }
     const mine = t;
     this.running.set(chat, mine);
     this.o.onList?.();
-    void mine.done.then(() => {
+    void mine.done.then((outcome) => {
+      // (what memory gave counts as shown only once the agent had it: the turn completed. A turn whose start failed
+      //  (the program missing, its process dying) gives it again next time)
+      try { this.o.onStarted?.(l.meta, outcome === "completed"); } catch {}
       if (this.running.get(chat) === mine) { this.running.delete(chat); this.turnOpts.delete(chat); }
       if (!live()) return; // (removed while it ran: its folder is aside, nothing more is written)
       if (mine.limited) { try { this.o.onLimited?.(l.meta); } catch {} }

@@ -84,7 +84,8 @@ A message goes to a handle. This works on this host now; messages between hosts 
 
 **Guards.** The person is told when one stops an agent. Nothing is dropped silently.
 - A third near-identical message in a row to the same agent is refused.
-- 30 messages a minute per sender, or 250 a day per pair, stops it.
+- 30 messages a minute per sender, or 250 a day from one agent to another (each direction counted on its own), stops it.
+- The counts, recent sends and when the person was last told are kept across restarts (`messages/rates.json`); a retry is the same message within 20 s of its delivery (or of its turn starting, if it waited in a queue).
 - A retried send (the same text, delivered within 20 s, or held) goes once.
 - What looks like a credential is never sent.
 
@@ -97,7 +98,8 @@ A message goes to a handle. This works on this host now; messages between hosts 
 **Credentials.** Credentials are never kept in a note or sent in a message. `src/secrets.ts` is one shared list of credential patterns (including OpenRouter's `sk-or-v1-…`, the relay's `sbr_…` and `Bearer …`), plus the host's own secrets by value (its relay token and its agents' tool tokens).
 
 **Handoffs** are memory notes of kind `handoff` with `to: <handle>`.
-- The agent they're for is given them first, with its next message.
+- The agent they're for is given them first, with the message that starts its next turn (not with a steer), and again with the next one if that turn didn't reach the agent (it failed to start).
+- In a group scope, the recipient (and an agent writing it) must be in that group: a handoff it could never read is refused.
 - That agent archives the handoff when it's done; other agents can't.
 
 ## The gardener
