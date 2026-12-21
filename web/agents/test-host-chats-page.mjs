@@ -26,7 +26,8 @@ const site = `http://127.0.0.1:${server.port}`;
 const home = tempHome();
 const STUBS = new URL("../../host/test/stubs/", import.meta.url).pathname;
 process.env.STUB_LOG = join(home, "stub.log");
-const H = startHost({ dir: join(home, "state"), name: "lab box", work: join(home, "work"), port: 0, origins: [site], site, given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, log: () => {} });
+const hostOpts = { dir: join(home, "state"), name: "lab box", work: join(home, "work"), origins: [site], site, given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, log: () => {} };
+let H = startHost({ ...hostOpts, port: 0 });
 
 const B = await browser();
 const seen = async (P, expr, ms = 10_000) => { try { await P.until(expr, ms); return true; } catch { return false; } };
@@ -54,10 +55,22 @@ try {
   await type(P, "hello host");
   ok(await seen(P, `/stub reply to: hello host/.test(document.querySelector(".hc-log").textContent)`, 15_000), "C-4: a message and the agent's reply, in the chat");
   ok(await seen(P, `/hello host/.test(document.querySelector(".hc-log").textContent) && document.querySelector(".hc-text").value === ""`), "C-5: the person's message is shown, and the composer cleared");
+  ok(await P.ev(`!document.querySelector(".hc-log .demo:not(.live)") && /Claude Code/.test(document.querySelector(".hc-log .turn")?.textContent ?? "")`), "C-6: the turn is the host's Claude Code, never labelled a demo");
+  // ---- a document the agent wrote: its card opens it
+  await type(P, "tool probe.md");
+  ok(await seen(P, `!!document.querySelector(".hc-log .artifact-card")`, 15_000), "(the agent writes probe.md: a card)");
+  await click(P, ".hc-log .artifact-card");
+  ok(await seen(P, `!!document.querySelector("dialog.sb-hostart[open]") && /probe\.md/.test(document.querySelector("dialog.sb-hostart h3").textContent)`, 5000), "C-7: the card opens the document");
+  await P.ev(`(document.querySelector("dialog.sb-hostart .hc-close")?.click(), true)`);
 
   // ---- a running turn: Stop and the steer switch, a queued message
   await type(P, "slow and long");
   ok(await seen(P, `!document.querySelector(".hc-stop").hidden && !document.querySelector(".hc-steer-l").hidden`, 5000), "R-1: while a turn runs: Stop, and the steer switch");
+  await type(P, "steer inline");
+  ok(await seen(P, `/steer inline/.test(document.querySelector(".hc-log .turn .inline-steer")?.textContent ?? "") && ![...document.querySelectorAll(".hc-log > .user")].some((u) => /steer inline/.test(u.textContent))`, 5000), "R-1b: a steer the agent took is shown inside its turn, where it went in, and not again on its own");
+  ok(await seen(P, `document.querySelector(".hc-stop").hidden`, 10_000), "(that turn ends)");
+  await type(P, "slow again");
+  ok(await seen(P, `!document.querySelector(".hc-stop").hidden`, 5000), "(another slow turn)");
   await P.ev(`(document.querySelector(".hc-steer").checked = false, true)`);
   await type(P, "queued behind");
   ok(await seen(P, `/stub reply to: queued behind/.test(document.querySelector(".hc-log").textContent)`, 15_000), "R-2: steer off: the message waits, then runs as the next turn");
@@ -81,12 +94,45 @@ try {
   await type(P, "the 2025 one");
   ok(await seen(P, `document.querySelector(".hc-ask").hidden`, 5000), "A-3: the person's next message answers it");
 
-  // ---- a second chat, the list per host
+  // ---- a second chat, the list per host; each chat keeps its own unsent text
+  await P.ev(`(() => { const f = document.querySelector(".hc-text"); f.value = "draft A"; f.dispatchEvent(new Event("input")); return true; })()`);
   await P.ev(`(document.querySelector(".hc-agent").value = "codex", true)`);
   await click(P, ".hc-create");
   ok(await seen(P, `document.querySelectorAll(".hc-item").length === 2 && /Codex/.test(document.querySelector(".hc-item.on").textContent)`), "L-1: a Codex chat beside it, in this host's list");
   const codexModels = await P.ev(`[...document.querySelectorAll(".hc-model option")].map((o) => o.value).join()`);
   ok(codexModels === ",gpt-stub,gpt-stub-mini", "L-2: a Codex chat's model menu: the host's Codex catalog", codexModels);
+  ok(await P.ev(`document.querySelector(".hc-text").value === ""`), "D-1: the new chat's composer doesn't carry the other chat's unsent text");
+  // (a model whose thinking levels don't include the one set: it goes back to the default, in the same change)
+  const pick = (sel, v) => P.ev(`(() => { const s = document.querySelector(${JSON.stringify(sel)}); s.value = ${JSON.stringify(v)}; s.dispatchEvent(new Event("change")); return true; })()`);
+  await pick(".hc-model", "gpt-stub-mini");
+  ok(await seen(P, `!!document.querySelector('.hc-effort option[value="high"]')`, 5000), "(gpt-stub-mini: low and high)");
+  await pick(".hc-effort", "high");
+  ok(await seen(P, `document.querySelector(".hc-effort")?.value === "high"`, 5000), "(high, set)");
+  await pick(".hc-model", "gpt-stub");
+  const cxid = () => H.chats.list().find((c) => c.agent === "codex")?.id;
+  ok(await seen(P, `document.querySelector(".hc-model")?.value === "gpt-stub"`, 5000) && H.chats.get(cxid())?.meta.effort === undefined, "M-4: another model that doesn't list that level: the level goes back to the default, on the host too", H.chats.get(cxid())?.meta.effort);
+  // (back to the first chat: its unsent text is there again)
+  await P.ev(`([...document.querySelectorAll(".hc-item")].find((b) => !/Codex/.test(b.textContent)).click(), true)`);
+  ok(await seen(P, `document.querySelector(".hc-text").value === "draft A"`, 5000), "D-2: back in the first chat, its unsent text is there");
+  // (text typed while a send is on its way stays when the send is answered)
+  await P.ev(`(() => { const f = document.querySelector(".hc-text"); f.value = "sent one"; document.querySelector(".hc-compose").requestSubmit(); f.value = "typed meanwhile"; f.dispatchEvent(new Event("input")); return true; })()`);
+  ok(await seen(P, `/stub reply to: sent one/.test(document.querySelector(".hc-log").textContent)`, 15_000) && await P.ev(`document.querySelector(".hc-text").value === "typed meanwhile"`), "D-3: what was typed while a send was on its way is kept when the send is answered");
+
+  // ---- the window closed and opened again: still live
+  await click(P, ".hc-close");
+  await P.ev(`(t.open(${JSON.stringify(H.transport.keys.id)}), true)`);
+  ok(await seen(P, `!!document.querySelector("dialog.sb-hostchats[open]") && document.querySelectorAll(".hc-item").length === 2`, 5000), "(the window, opened again)");
+  await P.ev(`([...document.querySelectorAll(".hc-item")].find((b) => !/Codex/.test(b.textContent)).click(), true)`);
+  await P.ev(`(() => { const f = document.querySelector(".hc-text"); f.value = "reopened"; document.querySelector(".hc-compose").requestSubmit(); return true; })()`);
+  ok(await seen(P, `/stub reply to: reopened/.test(document.querySelector(".hc-log").textContent)`, 15_000), "O-1: opened again, the chat still updates by itself");
+
+  // ---- the host restarted while the window is open: Send connects again
+  const port = H.transport.loopbackPort;
+  H.stop();
+  ok(await seen(P, `/Not connected/.test(document.querySelector(".hc-state").textContent)`, 10_000), "(the host stops: the window says so)");
+  H = startHost({ ...hostOpts, port });
+  await type(P, "after restart");
+  ok(await seen(P, `/stub reply to: after restart/.test(document.querySelector(".hc-log").textContent) && document.querySelector(".hc-state").textContent === ""`, 15_000), "S-1: after the host restarts, Send connects again and the reply comes");
 } finally {
   await B.close();
   H.stop();

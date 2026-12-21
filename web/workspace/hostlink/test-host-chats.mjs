@@ -41,6 +41,7 @@ try {
   ok(await until(() => text(t) === "stub reply to: hello host" && turns(t)[0]?.state === "completed", 15_000), "the turn's reply arrives in the thread, and the turn completes", text(t));
   ok(users(t).length === 1 && users(t)[0].text === "hello host" && users(t)[0].mode === "sent", "the person's message is in the thread, before the turn");
   ok(changed > 0, "each change is told to the page");
+  ok(turns(t)[0].agent === "Claude Code", "the turn names the agent that ran it (Claude Code), never a demo's", turns(t)[0].agent);
 
   // ---- the same message again (its own id): harmless
   const again = await C.send(id, "hello host", { id: s1.id });
@@ -56,6 +57,31 @@ try {
   ok(await until(() => text(t).includes("stub reply to: after that"), 15_000), "the queued message runs as the next turn");
   ok(users(t).find((u) => u.text === "after that")?.mode === "sent", "…and is no longer said to be waiting");
 
+  // ---- a steer the agent takes: shown inside its turn, where it went in
+  await C.send(id, "slow steered run");
+  ok(await until(() => turns(t).at(-1)?.state === "running", 5000), "(a slow turn runs)");
+  const sx = await C.send(id, "extra", { steer: true });
+  const extra = () => users(t).find((u) => u.text === "extra");
+  ok(sx.state === "delivered" && await until(() => extra()?.receipt === "delivered", 3000), "a steer delivered: its receipt", sx);
+  const steeredTurn = turns(t).at(-1);
+  ok(steeredTurn.parts.some((x) => x.kind === "steer" && x.id === extra()?.id), "…and it's in the running turn's parts, where it went in (so it's drawn before what the agent says after it)", steeredTurn.parts.map((x) => x.kind));
+  ok(await until(() => steeredTurn.state === "completed", 10_000), "(that turn completes)");
+  // ---- a steer with no turn running starts one: not left "steering"
+  await C.send(id, "steer while idle", { steer: true });
+  ok(await until(() => text(t).includes("stub reply to: steer while idle") && turns(t).at(-1)?.state === "completed", 10_000), "a steer sent while nothing runs starts a turn");
+  ok(users(t).find((u) => u.text === "steer while idle")?.mode === "sent" && !users(t).some((u) => u.mode === "steer" && !u.settled && (u.receipt === "steering" || u.receipt === "queued")), "…and no message is left said to be steering or queued once the turns are done", users(t).map((u) => `${u.mode}:${u.receipt ?? ""}`));
+
+  // ---- a message queued behind a turn that's stopped: dropped, and said so
+  await C.send(id, "slow drop base");
+  ok(await until(() => turns(t).at(-1)?.state === "running", 5000), "(a slow turn runs)");
+  const dq = await C.send(id, "drop me");
+  ok(dq.state === "queued", "(a message queued behind it)", dq);
+  await C.interrupt(id);
+  ok(await until(() => turns(t).at(-1)?.state === "interrupted", 5000), "(Stop: interrupted)");
+  await C.send(id, "after the drop");
+  ok(await until(() => text(t).includes("stub reply to: after the drop"), 10_000), "(another message runs)");
+  ok(users(t).find((u) => u.text === "drop me")?.mode === "note", "the message dropped by Stop stays shown as not sent, even after another turn starts", users(t).find((u) => u.text === "drop me")?.mode);
+
   // ---- Stop
   await C.send(id, "slow stop me");
   ok(await until(() => turns(t).at(-1)?.state === "running", 5000), "another slow turn runs");
@@ -64,6 +90,7 @@ try {
   // ---- model, thinking level
   ok((await C.set(id, { model: "opus", effort: "high" })) === null && C.chats.find((c) => c.id === id)?.model === "opus" && C.chats.find((c) => c.id === id)?.effort === "high", "the conversation's model and thinking level are set, and listed");
   ok(/letter or digit|option/i.test((await C.set(id, { model: "--add-dir" })) ?? ""), "a model that could be read as a flag: refused, with why");
+  ok(!!(await C.set(id, { model: "haiku", effort: "bad effort" })) && C.chats.find((c) => c.id === id)?.model === "opus", "a change with one bad choice: refused whole (the model stays as it was)", C.chats.find((c) => c.id === id)?.model);
   const m = await C.models();
   ok(m?.claude.models.some((x) => x.slug === "opus") && m.codex.models.some((x) => x.slug === "gpt-stub"), "the choices: Claude's aliases, Codex's catalog", m);
 
@@ -95,14 +122,71 @@ try {
   await fresh2.refresh();
   const tb = await fresh2.open(bigConv.id);
   ok(users(tb).length === 30, "a conversation of big events (more than one page's bytes): a fresh page reads all of them, asking until it's caught up", users(tb).length);
+  // (a page too big for the connection: asked again in smaller pages, never silently empty)
+  const small = { call: (m, p, ms) => (m === "chat.events" && p.max > 4 ? Promise.resolve({ error: { code: -32603, message: "a reply too big for the channel" } }) : client.call(m, p, ms)) };
+  const fresh3 = new HostChats(small);
+  await fresh3.refresh();
+  ok(users(await fresh3.open(bigConv.id)).length === 30 && fresh3.problem(bigConv.id) === undefined, "a page too big for the connection: the page asks again in smaller pages and reads all of them");
+  const broken = new HostChats({ call: (m, p, ms) => (m === "chat.events" ? Promise.resolve({ error: { code: -32000, message: "the log can't be read" } }) : client.call(m, p, ms)) });
+  await broken.refresh();
+  await broken.open(bigConv.id);
+  ok(/can't be read/.test(broken.problem(bigConv.id) ?? ""), "…and history that can't be read is said, not shown as empty", broken.problem(bigConv.id));
+
+  // ---- a send that timed out after the host took it: sent again with the same id, run once
+  const tc0 = await C.create("claude");
+  const tt = await C.open(tc0.id);
+  let drop = true;
+  const late = new HostChats({ call: async (m, p, ms) => { const r = await client.call(m, p, ms); if (m === "chat.send" && drop) { drop = false; return { timeout: true }; } return r; } });
+  await late.refresh();
+  const lt = await late.open(tc0.id);
+  const first = await late.send(tc0.id, "only once");
+  const second = await late.send(tc0.id, "only once");
+  ok("failed" in first && second.state === "duplicate" && second.id === first.id, "a send that timed out after the host took it, sent again: the same id, and the host says duplicate", [first, second]);
+  ok(await until(() => turns(tt).length === 1 && turns(tt)[0].state === "completed", 10_000) && users(tt).length === 1, "…so it ran once", [turns(tt).length, users(tt).length]);
+  void lt;
+
+  // ---- a turn the host never finished (it stopped while the turn ran): ended when the next starts
+  H.chats.get(tc0.id).append("turn.event", { turn_id: "tdead00", event: { type: "turn_started" } });
+  await C.send(tc0.id, "after the crash");
+  ok(await until(() => text(tt).includes("stub reply to: after the crash") && turns(tt).at(-1)?.state === "completed", 10_000), "(another turn completes)");
+  const fresh4 = new HostChats(client);
+  await fresh4.refresh();
+  const t4 = await fresh4.open(tc0.id);
+  ok(!turns(t4).some((x) => x.state === "running") && turns(t4).find((x) => x.turn_id === "tdead00")?.outcome === "error", "a turn the log never finished isn't left running once another starts", turns(t4).map((x) => x.state));
 
   // ---- a Codex conversation, and removing
   const cx = await C.create("codex");
   const tc = await C.open(cx.id);
   await C.send(cx.id, "hi codex");
   ok(await until(() => text(tc).length > 0 && turns(tc)[0]?.state === "completed", 15_000), "a Codex conversation: its turn's reply in its thread", text(tc));
+  ok(turns(tc)[0].agent === "Codex", "…its turn names Codex", turns(tc)[0].agent);
   ok((await C.remove(cx.id)) === null && !C.chats.some((c) => c.id === cx.id) && C.thread(cx.id) === undefined, "remove: gone from the list and from this page");
   ok(/no such conversation/.test((await C.send(cx.id, "x")).failed ?? ""), "…and the host no longer takes messages for it");
+  // (removing one while its turn runs: removed, nothing thrown afterwards)
+  let rejections = 0;
+  const onRej = () => rejections++;
+  process.on("unhandledRejection", onRej);
+  const rx = await C.create("claude");
+  await C.open(rx.id);
+  await C.send(rx.id, "slow then removed");
+  await new Promise((r) => setTimeout(r, 150));
+  ok((await C.remove(rx.id)) === null, "removing a conversation while its turn runs: removed");
+  await new Promise((r) => setTimeout(r, 2500));
+  process.off("unhandledRejection", onRej);
+  ok(rejections === 0, "…and nothing is thrown when that turn ends", rejections);
+
+  // ---- a notification during a catch-up: asked again when it's done, so it isn't lost
+  const conv = "abcdefghijklmnop";
+  const ev = (seq, mid) => ({ seq, t: seq, method: "chat.message", params: { conversation: conv, id: mid, author: "person", text: mid } });
+  let release, calls = 0;
+  const held = { call: (m, p) => { if (m !== "chat.events") return Promise.resolve({ result: { chats: [] } }); calls++; if (calls === 1) return new Promise((r) => { release = () => r({ result: { events: [ev(1, "a")], last: 1 } }); }); return Promise.resolve({ result: { events: [ev(1, "a"), ev(2, "b")].filter((x) => x.seq > p.after), last: 2 } }); } };
+  const F = new HostChats(held);
+  const opening = F.open(conv);
+  await until(() => !!release, 1000);
+  F.notify("chat.event", { event: ev(2, "b") });
+  release();
+  const tf = await opening;
+  ok(users(tf).map((u) => u.text).join() === "a,b", "a notification that comes during a catch-up isn't lost: [1, 2], once each", users(tf).map((u) => u.text));
 } finally {
   clearInterval(pump);
   client.close?.();

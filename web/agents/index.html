@@ -410,6 +410,10 @@
   .sb-hostchats .hc-ask { border-left: 3px solid var(--warn, #c08a00); padding: 6px 10px; background: var(--card); border-radius: 6px; }
   .sb-hostchats .hc-text { width: 100%; box-sizing: border-box; font: inherit; }
   @media (max-width: 700px) { .sb-hostchats .hc-body { grid-template-columns: 1fr; grid-template-rows: auto 1fr; } .sb-hostchats .hc-list { max-height: 22vh; } }
+  dialog.sb-hostart { width: min(900px, 94vw); max-height: 88vh; padding: 10px 14px; }
+  .sb-hostart .hc-top { display: flex; align-items: center; gap: 10px; }
+  .sb-hostart .hc-top h3 { margin: 0; flex: 1; }
+  .sb-hostart .hc-code { overflow: auto; max-height: 72vh; }
   dialog.arts-dlg .arts-item .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   dialog.arts-dlg .arts-item small { color: var(--muted); }
   dialog.arts-dlg menu { display: flex; justify-content: flex-end; padding: 0; margin: 10px 0 0; }

@@ -5,43 +5,52 @@
 //
 // Until the install slice (P3), this is behind the "Agent hosts (preview)" switch, as the Hosts list is: it opens from
 // a host's row there, as a window of its own. Folding the host's chats into the page's chat list is a later step.
-import { HostChats, type AgentKind, type ChatSummary, type Models } from "../../workspace/hostlink/host-chats";
+import { AGENT_NAMES, HostChats, type AgentKind, type ChatSummary, type Models } from "../../workspace/hostlink/host-chats";
 import { hostRecords, openHost, type HostRecord } from "../../workspace/hostlink/hosts";
 import type { HostClient } from "../../workspace/hostlink/host-client";
 import { turnNode, userNode } from "../../workspace/agent-chat/view";
+import type { Thread, UserEntry } from "../../workspace/agent-chat/events";
 import { esc, toast } from "./dom";
 import { render as markdown } from "../../markdown";
 import { colorBlock } from "../code-color";
 import { hostLinkAuth, RELAYS } from "./hosts";
 
-type Live = { record: HostRecord; client: HostClient | null; chats: HostChats; models: Models | null; down?: string };
+// (redraw: the window shown now; a window opened again takes it over, so its chats stay live)
+type Live = { record: HostRecord; client: HostClient | null; chats: HostChats; models: Models | null; down?: string; redraw: () => void; opening: Promise<void> | null };
 const live = new Map<string, Live>();
+/** the person's unsent text per conversation (host id, conversation id), kept while the page is open */
+const drafts = new Map<string, string>();
 
-/** The host's connection and its chats: opened once, kept while the page is open, opened again after it drops. */
+/** The host's connection and its chats: opened once, kept while the page is open, opened again after it drops (by
+ *  whatever the person does next: Send, Stop, a choice, another chat). */
 async function connect(record: HostRecord, redraw: () => void): Promise<Live> {
   let l = live.get(record.id);
-  if (l?.client) return l;
   if (!l) {
     const proxy = { call: (m: string, p?: unknown, ms?: number) => (l!.client ? l!.client.call(m, p, ms) : Promise.resolve({ closed: { code: 1006, reason: l!.down ?? "not connected" } })) };
-    l = { record, client: null, chats: null as unknown as HostChats, models: null };
-    l.chats = new HostChats(proxy, { list: redraw, change: redraw });
+    l = { record, client: null, chats: null as unknown as HostChats, models: null, redraw, opening: null };
+    l.chats = new HostChats(proxy, { list: () => l!.redraw(), change: () => l!.redraw() });
     live.set(record.id, l);
   }
-  const h = await openHost(record, {
-    relays: RELAYS, token: hostLinkAuth.token,
-    onNotify: (method, params) => l!.chats.notify(method, params),
-    onClose: (c) => { l!.client = null; l!.down = c.reason || `closed (${c.code})`; redraw(); },
-  });
-  if ("failed" in h) { l.down = h.failed; return l; }
-  l.client = h.client; l.down = undefined;
-  await l.chats.resume();
-  l.models ??= await l.chats.models();
-  return l;
+  l.redraw = redraw;
+  if (l.client) return l;
+  const L = l;
+  L.opening ??= (async () => {
+    const h = await openHost(record, {
+      relays: RELAYS, token: hostLinkAuth.token,
+      onNotify: (method, params) => L.chats.notify(method, params),
+      onClose: (c) => { L.client = null; L.down = c.reason || `closed (${c.code})`; L.redraw(); },
+    });
+    if ("failed" in h) { L.down = h.failed; return; }
+    L.client = h.client; L.down = undefined;
+    await L.chats.resume();
+    L.models ??= await L.chats.models();
+  })().finally(() => { L.opening = null; });
+  await L.opening;
+  return L;
 }
 
 // (the page's Markdown, as render.ts's md: code blocks in colour up to 64k characters, remote pictures click-to-load)
 const md = (src: string) => markdown(src, { remote: "click", highlight: (code, lang) => (code.length <= 65536 ? colorBlock(code, lang) : null) });
-const AGENT_NAMES: Record<AgentKind, string> = { claude: "Claude Code", codex: "Codex" };
 const when = (t: number) => new Date(t).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 
 /** The window of one host's chats. */
@@ -68,11 +77,19 @@ export async function openHostChats(id: string) {
   let shown: string | null = null, l: Live | null = null, closed = false;
   let queued = false;
   const redraw = () => { if (closed || queued) return; queued = true; requestAnimationFrame(() => { queued = false; if (!closed) draw(); }); };
+  /** The host's connection, opened again if it dropped: false (and said) when it can't be. */
+  const ensure = async (): Promise<boolean> => {
+    if (!l?.client) l = await connect(record!, redraw);
+    if (!l.client) { toast(`Can't reach ${record!.name}: ${l.down}`, 4000); draw(); return false; }
+    return true;
+  };
+  const draftKey = (conv: string) => `${record!.id}:${conv}`;
 
   const summary = (): ChatSummary | undefined => (shown ? l?.chats.chats.find((c) => c.id === shown) : undefined);
   function draw() {
     if (!l) return;
-    state.textContent = l.client ? "" : `Not connected: ${l.down ?? "connecting…"}`;
+    const problem = shown ? l.chats.problem(shown) : undefined;
+    state.textContent = l.client ? problem ?? "" : `Not connected: ${l.down ?? "connecting…"}`;
     state.classList.toggle("hc-down", !l.client);
     const chats = [...l.chats.chats].sort((a, b) => b.updated - a.updated);
     list.innerHTML = chats.length
@@ -95,49 +112,87 @@ export async function openHostChats(id: string) {
       <button type="button" class="ghost hc-remove" title="Remove this chat from the host (its folder is kept aside there)">Remove</button>`;
     const sel = (cls: string, key: "model" | "effort") => {
       const s = head.querySelector(cls) as HTMLSelectElement | null;
-      if (s) s.onchange = async () => { const err = await l!.chats.set(c.id, { [key]: s.value }); if (err) toast(err, 4000); };
+      if (!s) return;
+      s.onchange = async () => {
+        if (!(await ensure())) return;
+        const change: { model?: string; effort?: string } = { [key]: s.value };
+        // (another model: a thinking level it doesn't list goes back to the default, in the same change)
+        if (key === "model" && c.agent === "codex" && c.effort) {
+          const levels = s.value ? models.find((x) => x.slug === s.value)?.efforts ?? [] : models.find((x) => x.isDefault)?.efforts ?? [];
+          if (!levels.includes(c.effort)) change.effort = "";
+        }
+        const err = await l!.chats.set(c.id, change);
+        if (err) toast(err, 4000);
+      };
     };
     sel(".hc-model", "model"); sel(".hc-effort", "effort");
     (head.querySelector(".hc-remove") as HTMLButtonElement).onclick = async () => {
       if (!confirm(`Remove "${c.title || "this chat"}" from ${record!.name}?`)) return;
+      if (!(await ensure())) return;
       const err = await l!.chats.remove(c.id);
       if (err) toast(err, 4000); else { shown = null; draw(); }
     };
     const stick = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
-    const hooks = { answer: () => {}, openArtifact: () => {}, md };
-    log.replaceChildren(...t.entries.map((e) => (e.kind === "user" ? userNode(e, md) : turnNode(t, e, hooks))));
+    const hooks = { answer: () => {}, openArtifact: (aid: string) => openArtifact(t, aid), md };
+    // (a steer shown inside the turn it went into isn't shown again on its own)
+    const inline = new Set<string>();
+    for (const e of t.entries) if (e.kind === "turn") for (const p of e.parts) if (p.kind === "steer") inline.add(p.id);
+    log.replaceChildren(...t.entries.filter((e) => !(e.kind === "user" && inline.has(e.id))).map((e) => (e.kind === "user" ? userNode(e as UserEntry, md) : turnNode(t, e, hooks))));
     if (stick) log.scrollTop = log.scrollHeight;
     const asking = l!.chats.asking(c.id);
     ask.hidden = !asking;
     if (asking) ask.innerHTML = `<b>The agent asks:</b> ${esc(asking)}<br><small class="muted">Your next message answers it.</small>`;
-    const running = !!c.running || t.entries.some((e) => e.kind === "turn" && e.state === "running");
+    // (the host says whether a turn runs; while it can't be asked, the thread's last turn)
+    const running = l!.client ? !!c.running : t.entries.some((e) => e.kind === "turn" && e.state === "running");
     q<HTMLElement>(".hc-stop").hidden = !running;
     q<HTMLElement>(".hc-steer-l").hidden = !running;
   }
   async function show(id: string) {
+    // (each conversation keeps its own unsent text)
+    if (shown) drafts.set(draftKey(shown), text.value);
     shown = id;
+    text.value = drafts.get(draftKey(id)) ?? "";
     draw();
+    if (!(await ensure())) return;
     await l!.chats.open(id);
     draw();
+  }
+  /** An artifact of the conversation, opened from its card: a document's text, a file's code, or where a notebook is. */
+  function openArtifact(t: Thread, aid: string) {
+    const a = t.artifacts.find((x) => x.id === aid);
+    if (!a) return;
+    const v = document.createElement("dialog");
+    v.className = "arts-dlg sb-hostart";
+    const body = a.kind === "markdown" ? `<div class="hc-doc">${md(a.body)}</div>`
+      : a.kind === "notebook" ? `<p class="muted">A notebook on ${esc(record!.name)}${a.path ? `: <code>${esc(a.path)}</code>` : ""}. Opening a host's notebooks here comes with notebooks on hosts.</p>`
+      : `<pre class="hc-code">${a.body.length <= 65536 ? colorBlock(a.body, a.lang ?? "") ?? esc(a.body) : esc(a.body)}</pre>`;
+    v.innerHTML = `<div class="hc-top"><h3>${esc(a.title)}</h3>${a.path ? `<span class="muted small">${esc(a.path)}</span>` : ""}<button type="button" class="hc-close ghost" aria-label="Close">✕</button></div>${body}`;
+    (v.querySelector(".hc-close") as HTMLButtonElement).onclick = () => v.close();
+    v.addEventListener("close", () => v.remove());
+    document.body.append(v);
+    v.showModal();
   }
 
   q<HTMLButtonElement>(".hc-close").onclick = () => d.close();
   d.addEventListener("close", () => { closed = true; d.remove(); });
   q<HTMLButtonElement>(".hc-create").onclick = async () => {
-    if (!l?.client) l = await connect(record, redraw);
-    if (!l.client) { toast(`Can't reach ${record.name}: ${l.down}`, 4000); return; }
-    const r = await l.chats.create(q<HTMLSelectElement>(".hc-agent").value as AgentKind);
+    if (!(await ensure())) return;
+    const r = await l!.chats.create(q<HTMLSelectElement>(".hc-agent").value as AgentKind);
     if ("failed" in r) toast(r.failed, 4000); else await show(r.id);
   };
-  q<HTMLButtonElement>(".hc-stop").onclick = async () => { if (shown) { const err = await l!.chats.interrupt(shown); if (err) toast(err, 4000); } };
+  q<HTMLButtonElement>(".hc-stop").onclick = async () => { if (shown && (await ensure())) { const err = await l!.chats.interrupt(shown); if (err) toast(err, 4000); } };
+  text.addEventListener("input", () => { if (shown) drafts.set(draftKey(shown), text.value); });
   q<HTMLFormElement>(".hc-compose").onsubmit = async (ev) => {
     ev.preventDefault();
-    const msg = text.value.trim();
-    if (!msg || !shown || !l) return;
+    const conv = shown, raw = text.value, msg = raw.trim();
+    if (!msg || !conv) return;
     const running = !q<HTMLElement>(".hc-stop").hidden;
-    const r = await l.chats.send(shown, msg, { steer: running && steer.checked });
+    if (!(await ensure())) return;
+    const r = await l!.chats.send(conv, msg, { steer: running && steer.checked });
     if ("failed" in r) { toast(`Not sent: ${r.failed}`, 4000); return; }
-    text.value = "";
+    // (cleared only if it's still what was sent: text typed meanwhile, here or in another chat, stays)
+    if (drafts.get(draftKey(conv)) === raw) drafts.delete(draftKey(conv));
+    if (shown === conv && text.value === raw) text.value = "";
   };
   text.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); q<HTMLFormElement>(".hc-compose").requestSubmit(); } });
 
