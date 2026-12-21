@@ -329,10 +329,6 @@
   "class": "coverage",
   "owner": "Sage kernel"
  },
- "lib/_sage_combinat.py :: CombinatorialFreeModule.term :: raise NotImplementedError(\"CombinatorialFreeModule.term outside the basis index set\") #0": {
-  "class": "coverage",
-  "owner": "Sage kernel"
- },
  "lib/_sage_combinat.py :: _ModuleMorphism.__call__ :: raise NotImplementedError(\"module_morphism requires an element of its domain\") #0": {
   "class": "coverage",
   "owner": "Sage kernel"

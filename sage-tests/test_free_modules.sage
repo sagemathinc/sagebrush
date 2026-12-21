@@ -1,3 +1,6 @@
+# A symbolic vector cannot be coerced into a proper lattice.
+print(vector(SR, [1,2]) in (ZZ^2).span([[1,2]]), vector(SR, [1,2]) in (ZZ^2))
+
 # Sage 10.10. Tutorial, interactive_shell 070-072.
 M = FreeModule(IntegerRing(), 2)
 M0, M1 = M.gens()
@@ -67,7 +70,7 @@ f = E.module_morphism(on_basis=lambda i: F.term(1, i), codomain=F)
 print(f(v), f.parent() == Hom(E,F), f.parent() == H)
 
 # A span uses the ambient space. A subspace checks containment.
-U = (QQ^2).span([[1,0]])
+U = (QQ^2).span_of_basis([[1,0]])
 for B in ([[0,1]], [[1,1]], [[1,0],[0,1]]):
     S = U.span(B)
     print(S.dimension(), S.basis_matrix().list())
@@ -84,16 +87,9 @@ for A, outside, inside in (([[1,0]], [[1,0]], [[0,1]]),
         print(R, K.span(outside).basis_matrix().list())
     print(K.span(inside), K.subspace(inside))
     print(K.coordinate_vector(K.basis()[0]))
-x = var('x')
-K = matrix(SR, [[1,x,0]]).right_kernel()
-print(K.subspace([[0,0,x]]).basis_matrix().list(), K.coordinate_vector(K.gen(0)))
-try:
-    K.subspace([[1,0,0]])
-except ArithmeticError as e:
-    print(type(e).__name__)
 
 # Copy on addition, including the initial zero of sum().
-v = vector([1,2])
+v = (ZZ^2)([1,2])
 for w in (v + 0, 0 + v):
     w[0] = 9
     print(v, w)
@@ -106,7 +102,7 @@ print(v.parent().coordinates(v), (v+0).parent().coordinates(v))
 print([(w.parent() is U, U.coordinates(w)) for w in (-v, v+v, v-v, 2*v, v/2)])
 print((2*L.gen(0)).parent() is L, (L.gen(0)/2).base_ring())
 print(0 in M, [2,0] in L, M([2,0]) in L, M([1,0]) in L)
-print([1,0] in (QQ^2), [0,1,0] in U, 0 in U, QQ(0) in L)
+print([1,0] in M, [0,1,0] in U, 0 in U, QQ(0) in L)
 print(L.coordinates([1/2,0]))
 try:
     print(M.coordinates([1/2,0]))
@@ -119,7 +115,7 @@ for f in (lambda: M.gen(1/2), lambda: L.coordinates([1,0,0])):
         print(f())
     except TypeError as e:
         print(type(e).__name__, str(e))
-for T in (M, QQ^2, L, U):
+for T in (M, L, U):
     a = T.gen(0)
     try:
         a[0] = 9
@@ -136,3 +132,80 @@ H.rename('H')
 F = CombinatorialFreeModule(QQ, [1,2])
 print(H is Hom(F,F), str(Hom(F,F)) == 'H', E is F)
 print(E.dimension(), E.base_ring(), len(E.basis()), E.term(1)/2, 0-E.term(1))
+
+# Existing vector, matrix and kernel paths.
+v = vector(QQ, [])
+print(matrix(v).dimensions(), matrix(v).base_ring(), matrix(v, sparse=True).base_ring())
+print([vector(R, [1,2]) in (QQ^2) for R in (RR, RDF)])
+v = vector(RR, [1,2])
+print(v in (QQ^2).span([[1,2]]), [v in matrix(R, [[2,-1]]).right_kernel() for R in (QQ, ZZ)])
+for R in (QQ, ZZ, SR):
+    K = matrix(R, [[1,0,0]]).right_kernel()
+    for w in (vector([0,1]), vector([0,1,1,1])):
+        try:
+            print(K.coordinate_vector(w))
+        except ArithmeticError as e:
+            print(type(e).__name__)
+
+# In-place arithmetic rebinds and preserves the parent.
+v = L([2,0])
+old = v
+v += v
+print(old, v, v.parent() is L)
+v *= 3
+v -= old
+print(v, v.parent() is L, v * old)
+for R in (ZZ, QQ):
+    P = R^2
+    U = P.span_of_basis([[0,1],[1,0]])
+    a = U.gen(0)
+    print((a+P.zero()).parent().coordinates(a), (a-P.zero()).parent() is U, P == U, U == P)
+    w = U([0,1])
+    w += a
+    print(w, w.parent() is U, U.coordinates(w))
+
+# Assignment converts entries but does not change the vector's parent.
+v = L([2,0])
+try:
+    v[0] = 1/2
+except TypeError as e:
+    print(type(e).__name__, v, v.base_ring())
+v[1] = 1
+print(v in L, vector(ZZ, list(v)) in L)
+try:
+    v[:] = [1]
+except IndexError as e:
+    print(type(e).__name__, v)
+w = U([0,1])
+w[0] = 1/2
+print(w, w.base_ring())
+for T in (M, L, U):
+    a = T.gen(0)
+    print(T(a) is a, T(a).is_immutable(), T.zero().is_immutable(), T(0).is_immutable())
+    print(T.basis() is T.basis(), T.basis()[0] is a, T.gens()[0] is a)
+print(M is FreeModule(ZZ,2), M.zero() is M.zero(), L.gen(0) is L.gen(0))
+print(vector(GF(5), [2,0]) in L, vector(GF(5), [1,0]) in L)
+
+# Canonical elements and defining data of morphisms.
+print(E.basis() == E.basis(), E.basis() is E.basis(), E.basis()[1] is E.basis()[1], E.zero() is E.zero())
+f = E.module_morphism(on_basis=E.term, codomain=E)
+g = E.module_morphism(on_basis=E.term, codomain=E)
+h = E.module_morphism(on_basis=E.term, codomain=E, triangular='lower')
+print(f == g, f == h, f == E.module_morphism(on_basis=lambda i: E.term(i), codomain=E))
+d = lambda i: i
+print(E.module_morphism(diagonal=d, codomain=E) == E.module_morphism(diagonal=d, codomain=E))
+
+print(M(), M.gen(0)-0, 0-M.gen(0))
+try:
+    print(M.subspace([[1,0]]).rank())
+except AttributeError as e:
+    print(type(e).__name__)
+print(repr(CombinatorialFreeModule(QQ, [(1,2)]).term((1,2))))
+print(E.term(1) in E, E.term(3))
+
+# Integer module elements in a symbolic kernel.
+K = matrix(SR, [[1,0,0]]).right_kernel()
+print((ZZ^3)([0,1,0]) in K, (ZZ^3).gen(1) in K)
+T = (ZZ^3).span_of_basis([[0,1,0],[1,0,0]])
+print(T.gen(0) in K, T.gen(1) in K)
+print((ZZ^3).span_of_basis([[0,1,0]]).gen(0) in K)

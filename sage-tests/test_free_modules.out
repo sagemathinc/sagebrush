@@ -1,3 +1,4 @@
+False True
 Ambient free module of rank 2 over the principal ideal domain Integer Ring ((1, 0), (0, 1))
 Free module of degree 2 and rank 2 over Integer Ring
 Echelon basis matrix:
@@ -56,8 +57,6 @@ Basis matrix:
 Basis matrix:
 [0 0 1]
 (1, 0)
-[0, 0, 1] (1, 0)
-ArithmeticError
 (1, 2) (9, 2)
 (1, 2) (9, 2)
 1 1
@@ -73,10 +72,46 @@ ArithmeticError The given vector does not belong to this free module
 TypeError unable to convert rational 1/2 to an integer
 TypeError entries must be a list of length 2
 ValueError (1, 0) True False
-ValueError (1, 0) True False
 ValueError (2, 0) True False
 ValueError (0, 1, 0) True False
 False True False True
 False 2*B[2]
 True True True
 2 Rational Field 2 1/2*B[1] -B[1]
+(0, 0) Integer Ring Integer Ring
+[True, True]
+True [True, True]
+ArithmeticError
+ArithmeticError
+ArithmeticError
+ArithmeticError
+ArithmeticError
+ArithmeticError
+(2, 0) (4, 0) True
+(10, 0) True 20
+[1, 0] True True True
+(0, 2) True [2, 0]
+[1, 0] True True True
+(0, 2) True [2, 0]
+TypeError (2, 0) Integer Ring
+True False
+IndexError (2, 1)
+(1/2, 1) Rational Field
+True True True False
+True True True
+True True True False
+True True True
+True True True False
+True True True
+True True True
+True False
+True True True True
+True False False
+True
+(0, 0) (1, 0) (-1, 0)
+AttributeError
+B[(1, 2)]
+True B[3]
+False False
+False False
+True

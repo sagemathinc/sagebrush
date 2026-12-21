@@ -1877,6 +1877,8 @@ class CombinatorialFreeModule:
         if len(self._indices) != len(self._keys):
             raise NotImplementedError("CombinatorialFreeModule requires distinct basis keys")
         self._homs = {}
+        self._basis = _ModuleBasis(self)
+        self._zero = _ModuleElement(self, {})
 
         def forget(dead):
             if cls._modules.get(keys) is dead:
@@ -1901,16 +1903,17 @@ class CombinatorialFreeModule:
         return _qq_with_basis
 
     def basis(self):
-        return _ModuleBasis(self)
+        return self._basis
 
     def term(self, index, coeff=1):
-        if index not in self._indices:
-            raise NotImplementedError("CombinatorialFreeModule.term outside the basis index set")
         c = _sa().QQ(coeff)
         return _ModuleElement(self, {index: c} if c else {})
 
     def zero(self):
-        return _ModuleElement(self, {})
+        return self._zero
+
+    def __contains__(self, v):
+        return isinstance(v, _ModuleElement) and v.parent() is self
 
     def _hom(self, target, category):
         if category is None:
@@ -1933,15 +1936,15 @@ class CombinatorialFreeModule:
         if diagonal is not None:
             if triangular is not None or codomain != self:
                 raise NotImplementedError("diagonal module_morphism requires the same basis and no triangular option")
-            on_basis = lambda i: codomain.term(i, diagonal(i))
         # Triangularity describes the basis images. Forward application
         # uses the same linear extension for either orientation.
-        return _ModuleMorphism(parent, on_basis)
+        return _ModuleMorphism(parent, on_basis, diagonal, triangular)
 
 
 class _ModuleBasis:
     def __init__(self, module):
         self._module = module
+        self._elements = {}
 
     def __len__(self):
         return len(self._module._keys)
@@ -1949,7 +1952,9 @@ class _ModuleBasis:
     def __getitem__(self, key):
         if key not in self._module._indices:
             raise KeyError(key)
-        return self._module.term(key)
+        if key not in self._elements:
+            self._elements[key] = self._module.term(key)
+        return self._elements[key]
 
     def __iter__(self):
         return (self[k] for k in self._module._keys)
@@ -1972,7 +1977,7 @@ class _ModuleElement:
         for k in sorted(self._terms, key=_key):
             c = self._terms[k]
             sign = (" - " if c < 0 else " + ") if parts else ("-" if c < 0 else "")
-            parts.append(sign + ("" if abs(c) == 1 else "%s*" % abs(c)) + "B[%r]" % k)
+            parts.append(sign + ("" if abs(c) == 1 else "%s*" % abs(c)) + "B[%r]" % (k,))
         return "".join(parts) or "0"
 
     def __bool__(self):
@@ -2036,8 +2041,14 @@ class _ModuleHomset:
 
 
 class _ModuleMorphism:
-    def __init__(self, parent, on_basis):
+    def __init__(self, parent, on_basis, diagonal, triangular):
         self._parent, self._on_basis = parent, on_basis
+        self._diagonal, self._triangular = diagonal, triangular
+
+    def __eq__(self, other):
+        return (isinstance(other, _ModuleMorphism) and self._parent == other._parent
+                and self._on_basis == other._on_basis and self._diagonal == other._diagonal
+                and self._triangular == other._triangular)
 
     def parent(self):
         return self._parent
@@ -2053,5 +2064,8 @@ class _ModuleMorphism:
             raise NotImplementedError("module_morphism requires an element of its domain")
         out = self._parent._codomain.zero()
         for i, c in v._terms.items():
-            out += self._on_basis(i) * c
+            if self._diagonal is None:
+                out += self._on_basis(i) * c
+            else:
+                out += self._parent._codomain.term(i, self._diagonal(i)) * c
         return out
