@@ -139,7 +139,7 @@ export function copyText(text: () => string | Promise<string>, done = "Copied") 
 /** The files the chat's agent wrote: their addresses on this site, where the workspace has them. */
 export async function fileLinks(thread: Thread): Promise<(path: string) => string | null> {
   const ws = workspace, links = new Map<string, string>();
-  if (ws) for (const a of thread.artifacts) if (a.path && !links.has(a.path)) {
+  if (ws) for (const a of thread.artifacts) if (a.path && !a.location && !links.has(a.path)) {
     const e = await ws.stat(a.path).catch(() => null);
     const url = e && entryUrl(e);
     if (url) links.set(a.path, new URL(url, location.href).href);

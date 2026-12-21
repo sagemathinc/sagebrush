@@ -605,8 +605,10 @@ try {
       const nq = box.querySelector('.lrow[data-location="cloud:nopin"]');
       r.noPinCap = { keep: !!nq.querySelector(".lkeep"), badge: nq.querySelector(".lbadge")?.textContent };
       const nameBefore = prow("/plain.txt").querySelector(".lkeep").getAttribute("aria-label");
+      prow("/plain.txt").querySelector(".lkeep").focus();
       prow("/plain.txt").querySelector(".lkeep").click();
       r.pinOn = await until2(() => say("/plain.txt").keep === "Kept" && say("/plain.txt").pressed === "true");
+      r.keepFocus = document.activeElement === prow("/plain.txt").querySelector(".lkeep");
       r.keepName = { before: nameBefore, after: prow("/plain.txt").querySelector(".lkeep").getAttribute("aria-label") };
       r.pinAsked = JSON.stringify(asked);
       prow("/kept.txt").querySelector(".lkeep").click();
@@ -618,6 +620,22 @@ try {
       box.querySelector('.ltrash[data-location="cloud:pin"]').click();
       await until2(() => box.querySelector('.lrow[data-location="cloud:pin"][data-trash]'));
       r.trashNoKeep = !box.querySelector('.lrow[data-location="cloud:pin"][data-trash] .lkeep');
+      // (a file dropped from outside, and a row of this browser's dragged, onto another location's row: refused there
+      //  (no drop shown, nothing uploaded or moved into this browser's folders), and said)
+      box.querySelectorAll(".ftoast button").forEach((b) => b.textContent === "✕" && b.click());
+      const target = prow("/plain.txt");
+      const dt = new DataTransfer(); dt.items.add(new File(["x"], "dropped.txt"));
+      const over = new DragEvent("dragover", { dataTransfer: dt, bubbles: true, cancelable: true });
+      target.dispatchEvent(over);
+      r.dropOver = { prevented: over.defaultPrevented, marked: !!box.querySelector(".drop"), effect: dt.dropEffect };
+      target.dispatchEvent(new DragEvent("drop", { dataTransfer: dt, bubbles: true, cancelable: true }));
+      r.dropSaid = await until2(() => [...box.querySelectorAll(".ftoast")].some((t) => t.textContent.includes("Pins doesn't take files from here yet")));
+      r.dropUploaded = [...box.querySelectorAll(".ftoast")].some((t) => /Uploaded|Moved|upload/i.test(t.textContent) && !t.textContent.includes("doesn't take"));
+      box.querySelectorAll(".ftoast button").forEach((b) => b.textContent === "✕" && b.click());
+      const dt2 = new DataTransfer(); dt2.setData("application/x-sagebrush-paths", JSON.stringify(["/p.ipynb"]));
+      target.dispatchEvent(new DragEvent("drop", { dataTransfer: dt2, bubbles: true, cancelable: true }));
+      r.rowDropSaid = await until2(() => [...box.querySelectorAll(".ftoast")].some((t) => t.textContent.includes("nothing was moved or uploaded")));
+      box.querySelectorAll(".ftoast button").forEach((b) => b.textContent === "✕" && b.click());
       box.querySelectorAll(".ftoast button").forEach((b) => b.textContent === "✕" && b.click());
       unP(); unQ();
     }
@@ -660,6 +678,9 @@ try {
   check(lr.pinOff, "Kept pressed again: no longer kept (still on this device)");
   check(lr.pinRefused && lr.pinRefusedRow.keep === "Keep" && lr.pinRefusedRow.pressed === "false", "a refusal (this device full): said as an error, the row unchanged: " + JSON.stringify(lr.pinRefusedRow));
   check(lr.trashNoKeep, "Trash's rows: no Keep");
+  check(lr.keepFocus, "Keep pressed from the keyboard: the focus stays on its toggle once the row is drawn again");
+  check(lr.dropOver.prevented && !lr.dropOver.marked && lr.dropSaid && !lr.dropUploaded, "a file dropped on another location's row: refused there (no drop shown, nothing uploaded), and said: " + JSON.stringify({ over: lr.dropOver, said: lr.dropSaid, uploaded: lr.dropUploaded }));
+  check(lr.rowDropSaid, "a row of this browser dropped on another location's row: refused and said, nothing moved");
   check(JSON.stringify(lr.afterFirst) === '["browser"]' && JSON.stringify(lr.after) === "[]", "two browsers on separate handles of one workspace: 'browser' kept while one is mounted, gone with the last: " + JSON.stringify({ afterFirst: lr.afterFirst, after: lr.after }));
 
   // writes on (S7): only New folder, Rename and Move, and Move to Trash offered, each working from the panel

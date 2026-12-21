@@ -909,6 +909,19 @@
   "web/fallback/octave-checks.mjs :: result :: const doc = new DOMParser().parseFromString(html, \"text/html\"); #0": {
    "kind": "none",
    "owner": "host"
+  },
+  "web/agents/page/location-file.ts :: mount :: h.el.innerHTML = `<div class=\"file-path\">${esc(path)}</div><div class=\"file-body\"><p class=\"muted\" style=\"padding:12px\">This file is from another place in your Files; it opens in the new Agents page (add <code>?ui=next</code> to the address).</p></div>`; #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/agents/page/location-file.ts :: mount :: h.el.innerHTML = `<div class=\"file-path\"><span class=\"lf-where\"></span>${esc(path)} <span class=\"saved\"></span></div><div class=\"file-body\"></div>`; #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/agents/page/location-file.ts :: drawView :: if (a.kind === \"markdown\") { view.className = \"doc board-text\"; view.innerHTML = md(t); typeset(view); } #0": {
+   "kind": "rich",
+   "owner": "phase-5",
+   "readers": []
   }
  }
 }
