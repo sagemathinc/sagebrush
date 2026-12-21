@@ -636,11 +636,16 @@ const fastSwitch = (() => {
 // (what engine/py/test_audit.py checks Sage behaviour of: kept in engine-cpython even on a fast pull request)
 const sageAuditPaths = [/^lib\/_sage/, /^lib\/sage_all\.py$/, /^engine\/py\/test_audit\.py$/];
 const prFast = event === "pull_request" && process.env.GITHUB_BASE_REF === "master" && !trainPr && fastSwitch && !labels.includes("full-ci");
+// (and the engine's Rust jobs when a Rust source, a crate manifest or the lock file changed, test-only changes included:
+// light skips unaffected suites, it must not leave a Rust change uncompiled until its train; the coordinator, Dec 21 2026)
+const lightRustPaths = [/^engine\/.*\.rs$/, /^engine\/(?:.*\/)?Cargo\.toml$/, /^Cargo\.lock$/, /^engine\/Cargo\.lock$/];
 if (prLight) {
   const checksRan = outputs.node === true || outputs.web === true || outputs.size_inputs === true;
+  const keepRust = outputs.engine_smoke === true && matches(lightRustPaths);
   for (const key of ["full", "node", "web", "modes", "engine_smoke", "engine_full", "engine_cpython", "webkit", "web_runner", "web_export",
     "web_lookalike", "web_share", "census", "unsafe_sweep", "slow_tests"]) outputs[key] = false;
   outputs.engine_cpython = matches(cpythonPaths);
+  outputs.engine_smoke = keepRust;
   Object.assign(outputs, { web_runner: webRunner, web_export: webExport, web_lookalike: webLookalike, slow_scope: "" });
   // (checks and size-base run on size_inputs; where checks would have run, they still do, and the gate measures)
   outputs.size_inputs = checksRan;

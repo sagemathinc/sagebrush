@@ -1266,13 +1266,22 @@ test("PR CI light (CI_PR_LIGHT exactly \"true\"): a pull request keeps checks' a
   // (since batch merging, Dec 7 2026: no merge_group run follows, so the affected-only examples, web-browser groups and
   // engine-cpython stay, exactly as an ordinary pull request selects them)
   // (and web-runner, web-export and web-lookalike, each the only job of its `ci:` suites, #6039)
-  const affected = ["examples_ids", "examples_matrix", "web_groups", "web_matrix", "web_runner", "web_export", "web_lookalike", "engine_cpython"];
+  const affected = ["examples_ids", "examples_matrix", "web_groups", "web_matrix", "web_runner", "web_export", "web_lookalike", "engine_cpython", "engine_smoke"];
   const kept = new Set(["shadow_plan", "size_inputs", "wasm_build", "pr_light", "node_tests", "census", "queue_tested", "mpmath_backends", "web_sync_shards", "files", "docs_only", "app_only", "optional_only", "long", "node_tests_shards", ...affected]);
   for (const [k, v] of Object.entries(on)) if (!kept.has(k)) assert.ok(v === "false" || v === "[]" || v === "", `${k}=${v}`);
   assert.deepEqual([on.size_inputs, on.wasm_build], ["true", off.wasm_build]);
   for (const k of affected) assert.equal(on[k], off[k], k);
   assert.notEqual(on.examples_ids, "[]");
   assert.notEqual(on.web_groups, "[]");
+  // (a Rust change keeps the engine's Rust jobs under light, test-only ones included; nothing else does)
+  assert.equal(on.engine_smoke, "true");
+  for (const f of ["engine/ap/tests/stop.rs", "engine/ap/src/lib.rs", "engine/ap/Cargo.toml", "Cargo.lock", "engine/Cargo.lock"]) {
+    const o = classify([f], "", { CI_PR_LIGHT: "true" });
+    assert.deepEqual([o.pr_light, o.engine_smoke, o.engine_full], ["true", classify([f]).engine_smoke, "false"], f);
+    assert.equal(o.engine_smoke, "true", f);
+  }
+  for (const f of ["engine/py/test_remote_fd.py", "engine/py/python/sagebrush/x.py", "design/x.md", "src/compile.ts"])
+    assert.equal(classify([f], "", { CI_PR_LIGHT: "true" }).engine_smoke, "false", f);
   // (#5267's case: an engine/py/ test alone keeps engine-cpython; #5449's: a src/ change alone keeps its examples)
   assert.equal(classify(["engine/py/test_remote_fd.py"], "", { CI_PR_LIGHT: "true" }).engine_cpython, "true");
   // (engine-clippy has its own flag: engine-cpython's selection off light, never under light)
