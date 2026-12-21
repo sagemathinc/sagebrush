@@ -124,14 +124,16 @@ ok(JSON.stringify(Object.keys(JSON.parse(ld.chunks.get(ld.manifest.chunks["mod-l
 // module level is in that one's group (_sage_crystals in _sage_lie's), unless that one is a start's; what isn't a
 // _sage_<x> or sage_<x> module, the sagebrush package say, stays in sage-more)
 const ec = libChunks({ "core.py": "", "sage_all.py": "", "_sage_ec_ff.py": "E = 1\n", "_sage_ec.py": "", "_sage_ec_cubic.py": "", "_sage_lazy.py": "",
-  "_sage_lie.py": "", "_sage_crystals.py": "", "_sage_ff.py": "", "_sage_frac.py": "", "sagebrush/__init__.py": "" },
-  { py: rec({ "py|core": mod("core.py") }), sage: rec({ "py|core": mod("core.py"), "py|sage_all": mod("sage_all.py"), "py|_sage_frac": mod("_sage_frac.py") }) }, "b");
+  "_sage_lie.py": "", "_sage_crystals.py": "", "_sage_ff.py": "", "_sage_frac.py": "", "_sage_matrix.py": "", "_sage_free_module.py": "", "sagebrush/__init__.py": "" },
+  { py: rec({ "py|core": mod("core.py") }), sage: rec({ "py|core": mod("core.py"), "py|sage_all": mod("sage_all.py"), "py|_sage_frac": mod("_sage_frac.py"), "py|_sage_matrix": mod("_sage_matrix.py") }) }, "b");
 const fe = ec.manifest.files;
 ok(fe["_sage_ec_ff.py"] === "mod-sage-ec-ff", "_sage_ec_ff: mod-sage-ec-ff");
 ok(fe["_sage_ec.py"] === "mod-sage-ec" && fe["_sage_ec_cubic.py"] === "mod-sage-ec-cubic" && fe["_sage_lazy.py"] === "mod-sage-lazy" && fe["sage_all.py"] === "sage" && fe["_sage_frac.py"] === "sage",
   "each Sage domain no start uses a group of its own, sage_all and the start's in sage: " + JSON.stringify(fe));
 ok(fe["_sage_crystals.py"] === "mod-sage-lie" && fe["_sage_lie.py"] === "mod-sage-lie", "_sage_crystals (DEPS: _sage_lie) in _sage_lie's group: " + JSON.stringify(fe));
 ok(fe["_sage_ff.py"] === "mod-sage-ff", "_sage_ff (DEPS: _sage_frac, a start's) a group of its own: " + JSON.stringify(fe));
+ok(fe["_sage_free_module.py"] === "mod-sage-free-module" && fe["_sage_matrix.py"] === "sage" &&
+  !ec.manifest.modes.sage.includes("mod-sage-free-module"), "free modules stay in their own lazy group though they import the matrix module");
 // (Graph imports sage_plot at module level, but keeps its own group: plot()'s users don't fetch it)
 const noStart = { sage: new Set(["_sage_frac.py"]) };
 ok(sageDomainRoot("_sage_graph", noStart, { _sage_graph: ["sage_plot"] }) === "_sage_graph" && sageDomainRoot("_sage_crystals", noStart, { _sage_crystals: ["_sage_lie"] }) === "_sage_lie",

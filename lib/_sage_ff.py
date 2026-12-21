@@ -4095,7 +4095,7 @@ def Hom(X, Y, category=None):
     """
     if _is_finite_field(X) and _is_finite_field(Y):
         return FiniteFieldHomset(X, Y)
-    from _sage_combinat import CombinatorialFreeModule
+    from _sage_free_module import CombinatorialFreeModule
     if isinstance(X, CombinatorialFreeModule):
         return X._hom(Y, category)
     raise NotImplementedError("Hom of %r and %r is not supported yet" % (X, Y))

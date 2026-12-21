@@ -1,8 +1,4 @@
 {
- "lib/_sage_matrix.py :: FreeModule :: raise NotImplementedError(\"FreeModule over %r with options %s is not available in sagebrush yet\" % (base, sorted(kwds))) #0": {
-  "class": "coverage",
-  "owner": "Sage kernel"
- },
  "lib/_sage_matrix.py :: ComplexField_.__call__ :: NotImplementedError: CC of a number beyond the range of doubles is not available in sagebrush yet #0": {
   "class": "none",
   "owner": "Sage-mode complex numbers (CC's double range)",
@@ -446,9 +442,5 @@
   "class": "none",
   "owner": "matrices (constructor allocation)",
   "reason": "row-reading helpers' limit parameters, docstrings and a machine-size check, not caps"
- },
- "lib/_sage_matrix.py :: _symbolic_entries :: raise NotImplementedError(\"symbolic submodule membership requires exact rational entries\") #0": {
-  "class": "coverage",
-  "owner": "Sage kernel"
  }
 }
