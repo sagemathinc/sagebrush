@@ -38,6 +38,11 @@ import { registerChatVerbs } from "./verbs/chat.ts";
 import { obj, str, VerbError } from "./verbs.ts";
 import { ERR } from "./protocol.ts";
 import { VerbTable } from "./verbs.ts";
+import { ModelStore, SWITCH_OF } from "./agents/openmodel/models.ts";
+import { openTools, toolSpecs } from "./agents/openmodel/tools.ts";
+import type { PiSpec } from "./agents/openmodel/pi.ts";
+import type { ModelEntry } from "./agents/openmodel/models.ts";
+import { registerModelVerbs } from "./verbs/models.ts";
 
 export const DEFAULT_ORIGINS = ["https://sagebrush.space", "https://dev.sagebrush.space"];
 export const SYSTEM_TEXT = [
@@ -58,6 +63,9 @@ export type HostOptions = {
   server?: ServerCommand;
   /** upgrades (release/): the admin endpoint, and the updater when there's an update URL */
   release?: { version: string; updateUrl?: string; keys: { active: string; recovery: string }; channel: Channel; service?: boolean; exit?: (code: number) => void; checkAfterMs?: number };
+  /** open models (agents/openmodel/): strict mode (the person's per-host opt-in), the step cap, and for tests a
+   *  stand-in OpenRouter or model */
+  openModels?: { strict?: boolean; maxSteps?: number; openRouterBase?: string; spec?: (m: ModelEntry, web: () => boolean) => PiSpec };
   /** how programs are found and pinned (tests: a stand-in PATH or registry) */
   programs?: Pick<ProgramsOptions, "which" | "pins" | "platform">;
   log?: (s: string) => void;
@@ -77,6 +85,19 @@ export function startHost(o: HostOptions) {
   };
   const dirs = (k: AgentKind) => () => programs.find(k)?.pathDirs ?? [];
   const accounts = accountChoice(o.dir, log);
+  const models = new ModelStore(o.dir, { openRouterBase: o.openModels?.openRouterBase });
+  // (open models are strict unless the person turned run on for that model; this host may refuse run to all of them)
+  const hostStrict = () => !!o.openModels?.strict;
+  const strict = (m: ModelEntry) => hostStrict() || m.run !== true;
+  // (the isolation profile, said plainly at every start: docs/openmodels.md)
+  log(hostStrict()
+    ? "[open models] strict on this host: their file tools work in the working folder only, and none can run commands"
+    : "[open models] strict by default: their file tools work in the working folder only, and they can't run commands; run is the person's per-model choice, and on this shared host (profile 1) a model with run runs as this user and can read this host's keys and the stored model keys");
+  const secrets = () => [...models.keys(), ...(o.relay?.token ? [o.relay.token] : [])];
+  // (strict mode's working folder: never the whole home folder (its dotfiles are what other programs run and trust),
+  //  so a host working in the home folder gives open models a folder of their own in it)
+  const omStrictWork = resolve(o.work) === resolve(homedir()) ? join(homedir(), "sagebrush-open-models") : o.work;
+  mkdirSync(omStrictWork, { recursive: true });
   const server = o.server ?? defaultServer();
   const chatsDir = join(o.dir, "chats");
   // (the program's own record of a conversation, kept in the conversation's folder: written whole, then renamed in)
@@ -121,6 +142,17 @@ export function startHost(o: HostOptions) {
         },
         onRateLimit: (account, info) => accounts.report("codex", account, info),
       },
+      open: {
+        models, standing: SYSTEM_TEXT, hostName: o.name, strict, maxSteps: o.openModels?.maxSteps, secrets, log,
+        ...(o.openModels?.spec ? { spec: o.openModels.spec } : {}),
+        tools: (chat, isStrict, m) => {
+          // (the host's tools it may get: those that reach nothing beyond the conversation, and those whose every reach
+          //  the person turned on for this model; none of them on a host that refuses all reaches)
+          const allow = new Set(hostStrict() ? [] : Object.entries(SWITCH_OF).filter(([, k]) => m[k] === true).map(([tag]) => tag));
+          const t = { cwd: isStrict ? omStrictWork : o.work, strict: () => isStrict, table: tools, secrets, hostDir: o.dir, allow };
+          return { tools: openTools(chat, t), specs: toolSpecs(t) };
+        },
+      },
       account: (meta) => accounts.account(meta),
       onLimited: (meta) => accounts.limited(meta),
       onEvent: (e) => transport?.notify("chat.event", { event: e }),
@@ -129,6 +161,7 @@ export function startHost(o: HostOptions) {
     });
     registerChatTools(tools, chats);
     registerChatVerbs(verbs, chats);
+    registerModelVerbs(verbs, { models, strict: hostStrict, log });
     if (o.release) {
       const r = o.release, ch = chats;
       if (r.updateUrl) updater = new Updater({ dir: o.dir, version: r.version, url: () => r.updateUrl, keys: r.keys, channel: r.channel, log, failed: () => readFailed(o.dir, log), onStatus: () => transport?.notify("host.status", admin?.status()) });
@@ -156,7 +189,7 @@ export function startHost(o: HostOptions) {
   const t = transport!, c = chats!;
   updater?.start(o.release?.checkAfterMs ?? 60_000);
   return {
-    transport: t, chats: c, tools, endpoint, programs, accounts, admin, updater,
+    transport: t, chats: c, tools, endpoint, programs, accounts, admin, updater, models,
     /** A one-time pairing link for this terminal only: the pairing goes in the fragment, never the query. */
     pairingLink() { const p = t.pairing(); return { link: `${o.site.replace(/\/+$/, "")}/agents/#${p.query}`, code: p.code, expires: p.expires }; },
     stop() { updater?.stop(); admin?.stop(); t.stop(); c.stopAll(); endpoint.stop(); },
@@ -166,6 +199,7 @@ export function startHost(o: HostOptions) {
 const RUN_OPTIONS = {
   dir: { type: "string" }, name: { type: "string" }, work: { type: "string" }, port: { type: "string" },
   origin: { type: "string", multiple: true }, relay: { type: "string" }, site: { type: "string" }, "update-url": { type: "string" },
+  "open-models-strict": { type: "boolean" },
 } as const;
 
 /** The host's folder from its arguments (--dir D or --dir=D), read before anything else is: a new version that rejects
@@ -212,6 +246,7 @@ export function runHost(argv: string[]) {
     port,
     origins: v.origin?.length ? v.origin : DEFAULT_ORIGINS,
     relay: v.relay ? { url: v.relay, ...(token ? { token } : {}) } : undefined,
+    openModels: { strict: v["open-models-strict"] === true || process.env.SB_OPEN_MODELS_STRICT === "1" },
     site: v.site ?? DEFAULT_ORIGINS[0],
     given: { ...(process.env.SB_CLAUDE ? { claude: process.env.SB_CLAUDE } : {}), ...(process.env.SB_CODEX ? { codex: process.env.SB_CODEX } : {}) },
     release: { version: VERSION, updateUrl, keys: builtInKeys(), channel: builtInChannel(), service },
