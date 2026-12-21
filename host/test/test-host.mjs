@@ -1,0 +1,144 @@
+// `sagebrush host` assembled (host/src/main.ts): the transport, the device and conversation verbs, the conversations
+// on the drivers, and the agents' tool endpoint, in one process; the pairing link (its pairing in the fragment only);
+// and the subscription each turn runs on (agents/accounts.ts: the pool, sticky, a limited one left for another).
+//   bun host/test/test-host.mjs
+// ci: checks.1 order=57 runner=bun
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { ACCOUNTS, accountChoice } from "../src/agents/accounts.ts";
+import { startHost } from "../src/main.ts";
+import { writeState } from "../src/state-file.ts";
+import { newDevice, pairedClient } from "./client.mjs";
+import { check, spawnTracked, tempHome, until } from "./kit.mjs";
+
+const { ok, done } = check("host");
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const home = tempHome();
+const STUBS = new URL("./stubs/", import.meta.url).pathname;
+process.env.STUB_LOG = join(home, "stub.log");
+
+// ================= the subscriptions
+{
+  const dir = join(home, "acct");
+  const none = accountChoice(join(home, "acct-none"));
+  const meta = (id, agent = "claude") => ({ id, agent, title: "", created: 0, updated: 0, log: 1, session: "", started: false });
+  ok(none.account(meta("aaaaaaaaaaaaaaaa")).id === "default", "no subscriptions listed: the program's own default sign-in");
+  mkdirSync(dir, { recursive: true });
+  writeState(join(dir, "accounts.json"), ACCOUNTS, { accounts: [{ id: "work", agent: "claude", configDir: "/tmp/cw" }, { id: "home", agent: "claude", configDir: "/tmp/ch" }, { id: "gpt", agent: "codex" }] });
+  const A = accountChoice(dir);
+  const first = A.account(meta("aaaaaaaaaaaaaaaa"));
+  ok(["work", "home"].includes(first.id) && first.configDir?.startsWith("/tmp/c"), "a Claude conversation: one of the Claude subscriptions, with its config folder", first);
+  ok(A.account(meta("aaaaaaaaaaaaaaaa")).id === first.id, "the next turn: the same one (sticky)");
+  ok(A.account(meta("bbbbbbbbbbbbbbbb", "codex")).id === "gpt", "a Codex conversation: a Codex subscription");
+  A.limited(meta("aaaaaaaaaaaaaaaa"));
+  const moved = A.account(meta("aaaaaaaaaaaaaaaa"));
+  ok(moved.id !== first.id && ["work", "home"].includes(moved.id), "its turn ended limited: the next turn moves to the other", moved);
+  A.limited(meta("aaaaaaaaaaaaaaaa"));
+  ok(["work", "home"].includes(A.account(meta("aaaaaaaaaaaaaaaa")).id), "both limited: it keeps one (the turn says why), never none");
+  const refused = (accounts) => { const d = join(home, `bad-${Math.random().toString(36).slice(2)}`); mkdirSync(d); writeFileSync(join(d, "accounts.json"), JSON.stringify({ v: 1, data: { accounts } })); try { accountChoice(d); return null; } catch (x) { return x; } };
+  ok(/twice/.test(refused([{ id: "x", agent: "claude" }, { id: "x", agent: "claude" }])?.message ?? ""), "an id listed twice for one program: the file is refused");
+  ok(refused([{ id: "../x", agent: "claude" }]) && refused([{ id: "x", agent: "gemini" }]) && refused([{ id: "x", agent: "claude", configDir: "" }]), "an id with odd characters, an unknown program, an empty config folder: refused");
+}
+
+// ================= the host, in this process
+{
+  const H = startHost({ dir: join(home, "state"), name: "test host", work: join(home, "work"), port: 0, origins: [], site: "https://sagebrush.space/", given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, log: () => {} });
+  const p = H.pairingLink();
+  const u = new URL(p.link);
+  ok(u.origin === "https://sagebrush.space" && u.pathname === "/agents/" && u.search === "" && new URLSearchParams(u.hash.slice(1)).get("pair") === p.code && new URLSearchParams(u.hash.slice(1)).get("host") === H.transport.keys.id, "the pairing link: the page, with the pairing in the fragment only (never the query)", p.link);
+  ok(H.tools.names().includes("ask_person") && H.endpoint.url.startsWith("http://127.0.0.1:"), "the agents' tools: ask_person, on a loopback endpoint");
+  const at = { url: `ws://127.0.0.1:${H.transport.loopbackPort}/sagebrush`, hostId: H.transport.keys.id, hostKey: H.transport.keys.noise.raw };
+  const { client, reply } = await pairedClient({ ...at, device: newDevice() }, { kind: "browser", code: p.code });
+  ok(reply?.result?.paired === "new", "a browser pairs with the link's code", reply);
+  const cr = await client.call("chat.create", { agent: "claude", title: "first" });
+  const id = cr.result?.conversation?.id;
+  ok(/^[a-z2-7]{16}$/.test(id ?? ""), "chat.create works on the assembled host", cr);
+  await client.call("chat.send", { conversation: id, id: "m1", text: "hello host" });
+  ok(await until(() => client.notes.some((n) => n.method === "chat.event" && n.params.event.params.event?.type === "turn_finished"), 15_000), "a turn runs on the stub agent, its events notified to the client");
+  ok(client.notes.some((n) => n.method === "chat.event" && n.params.event.params.event?.text === "stub reply to: hello host"), "…with the reply");
+  // (the agent's own tool, through the host's endpoint, for its conversation)
+  const r = await H.tools.call(id, "ask_person", { question: "Shall I go on?" });
+  ok(/finish your turn/.test(r.text) && await until(() => client.notes.some((n) => n.method === "chat.event" && n.params.event.method === "chat.ask")), "ask_person: the question reaches the client as a chat.event");
+  const list = await client.call("chat.list", {});
+  ok(list.result?.chats?.[0]?.asking === "Shall I go on?", "…and chat.list shows the conversation waiting for the person");
+  H.stop();
+  ok(await until(async () => { try { await fetch(`${H.endpoint.url}/tools/list`, { method: "POST" }); return false; } catch { return true; } }, 5000), "stop(): the tool endpoint is closed");
+}
+
+// ================= review round 1 (the assembled host): history across subscriptions, switching programs, reported
+// limits, account ids, programs below their minimum, the pool's file failing, a failed start
+{
+  const finished = (L) => L.after(0, 1e9).filter((e) => e.method === "turn.event" && e.params.event.type === "turn_finished");
+  const textsOf = (L) => L.after(0, 1e9).filter((e) => e.params.event?.type === "text_delta").map((e) => e.params.event.text);
+  const dir = join(home, "r1"), cfgA = join(home, "r1-cfgA"), cfgB = join(home, "r1-cfgB"), cx = join(home, "r1-codex");
+  mkdirSync(dir, { recursive: true });
+  writeState(join(dir, "accounts.json"), ACCOUNTS, { accounts: [{ id: "a", agent: "claude", configDir: cfgA }, { id: "b", agent: "claude", configDir: cfgB }, { id: "gpt", agent: "codex", configDir: cx }] });
+  // (Codex's only subscription starts limited)
+  writeFileSync(join(dir, "pool-codex.json"), JSON.stringify({ v: 1, data: { members: [{ id: "gpt", limited_until: Date.now() + 3_600_000, limited_by: "five_hour" }], samples: [] } }));
+  const H = startHost({ dir, name: "r1", work: join(home, "r1-work"), origins: [], site: "https://sagebrush.space", given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, log: () => {} });
+  const c = H.chats.create("claude", "subscriptions"), L = H.chats.get(c.id);
+  H.chats.send(c.id, { id: "m1", text: "hello" });
+  ok(await until(() => finished(L).length === 1), "(a turn on the first subscription)");
+  H.chats.send(c.id, { id: "m2", text: "limit me" });
+  ok(await until(() => finished(L).length === 2), "(a turn its subscription limits)");
+  const pool = JSON.parse(readFileSync(join(dir, "pool-claude.json"), "utf8")).data.members;
+  const lim = pool.find((m) => m.limited_until);
+  ok(lim?.five_hour?.resets_at === 1800000000 && lim.limited_by === "five_hour" && lim.limited_until > Date.now() + 6 * 86_400_000, "the limit Claude Code reported is kept: its own window and reset (held at most a week), not a guessed five hours", lim);
+  H.chats.send(c.id, { id: "m3", text: "continue" });
+  ok(await until(() => finished(L).length === 3), "(the next turn, on the other subscription)");
+  ok(finished(L).at(-1).params.event.outcome === "completed" && textsOf(L).includes("stub reply to: continue"), "on the other subscription the conversation resumes (its transcript kept and put back)", L.after(0, 1e9).filter((e) => e.params.event?.type === "turn_error").map((e) => e.params.event.message));
+  ok(existsSync(join(dir, "chats", c.id, "agent", "claude-transcript.jsonl")), "…the transcript kept in the conversation's own folder");
+  // (switched to the other program while its only subscription is limited: a turn starts there, never a stranded one)
+  H.chats.set(c.id, { agent: "codex" });
+  let r = null; try { r = H.chats.send(c.id, { id: "m4", text: "on codex now" }); } catch (e) { r = e.message; }
+  ok(r === "started" && await until(() => finished(L).length === 4), "switched to Codex, whose subscription is limited: the turn starts (and says why if it can't), never an error", r);
+  ok(textsOf(L).includes("codex reply to: on codex now"), "…and runs on Codex's subscription, never the Claude one it had");
+  // (that Codex turn: its rollout kept, and the usage Codex reported in its pool)
+  ok(existsSync(join(dir, "chats", c.id, "agent", "codex-rollout.jsonl")) && existsSync(join(dir, "chats", c.id, "agent", "codex-rollout.rel")), "a Codex turn: its rollout kept in the conversation's folder");
+  const cpool = existsSync(join(dir, "pool-codex.json")) ? JSON.parse(readFileSync(join(dir, "pool-codex.json"), "utf8")).data.members : [];
+  ok(cpool.find((m) => m.id === "gpt")?.five_hour?.utilization === 0.42, "…and the usage Codex reported is in its pool", cpool);
+  // (the pool's file can't be written: a limited turn still ends, and the queued message runs)
+  rmSync(join(dir, "pool-claude.json"), { force: true }); mkdirSync(join(dir, "pool-claude.json"));
+  const q = H.chats.create("claude", "pool unwritable"), Q = H.chats.get(q.id);
+  H.chats.send(q.id, { id: "q1", text: "slow limit again" });
+  await sleep(300);
+  ok(H.chats.send(q.id, { id: "q2", text: "queued after" }) === "queued", "(a message queued behind a limited turn)");
+  ok(await until(() => textsOf(Q).includes("stub reply to: queued after")), "the pool's file can't be written: the limited turn ends, and the queued message still runs");
+  H.stop();
+  // (account ids that aren't strings: the file is refused)
+  const bad = (accounts) => { const d = join(home, `r1bad-${Math.random().toString(36).slice(2)}`); mkdirSync(d); writeFileSync(join(d, "accounts.json"), JSON.stringify({ v: 1, data: { accounts } })); try { accountChoice(d); return null; } catch (x) { return x; } };
+  ok(bad([{ agent: "claude" }]) && bad([{ id: 23, agent: "claude" }]), "an account with no id, or a number for one: the file is refused");
+  // (only a program the host checked: one on the PATH below its minimum is never run; the turn says so)
+  const old = join(home, "r1-old");
+  mkdirSync(old, { recursive: true });
+  writeFileSync(join(old, "claude"), `#!/bin/sh\nif [ "$1" = "--version" ]; then echo "2.1.100 (Claude Code)"; exit 0; fi\nexec ${join(STUBS, "claude")} "$@"\n`, { mode: 0o755 });
+  const runsBefore = readFileSync(process.env.STUB_LOG, "utf8").split("\n").filter((l) => l.includes('"argv":["-p"')).length;
+  const H2 = startHost({ dir: join(home, "r1-old-state"), name: "old", work: join(home, "r1-work"), origins: [], site: "https://sagebrush.space", programs: { which: (n) => (n === "claude" ? join(old, "claude") : null), platform: "none-none" }, log: () => {} });
+  const o = H2.chats.create("claude", "old"), O = H2.chats.get(o.id);
+  H2.chats.send(o.id, { id: "o1", text: "hello" });
+  ok(await until(() => finished(O).length === 1), "(a turn with only an old Claude Code on the PATH)");
+  const err = O.after(0, 1e9).find((e) => e.params.event?.type === "turn_error")?.params.event.message ?? "";
+  const runsAfter = readFileSync(process.env.STUB_LOG, "utf8").split("\n").filter((l) => l.includes('"argv":["-p"')).length;
+  ok(/isn't installed|older than 2\.1\.300/.test(err) && runsAfter === runsBefore, "only an old Claude Code on the PATH: never run; the turn says so (and the pinned one is installed)", err);
+  H2.stop();
+  // (a start that fails after the tool endpoint is up: nothing is left listening, and the process can exit)
+  const sdir = join(home, "r1-fail");
+  mkdirSync(sdir, { recursive: true }); writeFileSync(join(sdir, "chats"), "a file where the chats folder goes");
+  const main = new URL("../src/main.ts", import.meta.url).pathname;
+  const p = spawnTracked(process.execPath, ["-e", `const { startHost } = await import(${JSON.stringify(main)}); try { startHost({ dir: ${JSON.stringify(sdir)}, name: "x", work: ${JSON.stringify(join(home, "r1-work"))}, origins: [], site: "https://sagebrush.space", log: () => {} }); console.log("started"); } catch (e) { console.log("failed:", e.code ?? e.message); }`], { stdio: ["ignore", "pipe", "pipe"] });
+  let pout = ""; p.stdout.on("data", (d) => { pout += d; });
+  ok(await until(() => p.exitCode !== null, 4000) && /failed/.test(pout), "a start that fails after the tool endpoint is up: it throws, and nothing is left running (the process exits)", [pout, p.exitCode]);
+  if (p.exitCode === null) p.kill("SIGKILL");
+}
+
+// ================= the command line
+{
+  const p = spawnTracked(process.execPath, [new URL("../src/main.ts", import.meta.url).pathname, "--dir", join(home, "cli"), "--work", join(home, "cliwork"), "--port", "0", "--origin", "http://localhost:9", "--name", "cli host"], { env: { ...process.env, SB_CLAUDE: join(STUBS, "claude"), SB_CODEX: join(STUBS, "codex"), SB_RELAY_TOKEN: "never-on-argv" }, stdio: ["ignore", "pipe", "pipe"] });
+  let out = "";
+  p.stdout.on("data", (d) => { out += d; });
+  ok(await until(() => /#[^ \n]*pair=/.test(out), 15_000) && !/\?[^ \n]*pair=/.test(out), "`sagebrush host` prints the pairing link, its pairing in the fragment", out);
+  ok(/loopback port \d+/.test(out), "…and the loopback port");
+  p.kill("SIGTERM");
+  ok(await until(() => p.exitCode !== null, 5000) && p.exitCode === 0, "SIGTERM: it stops cleanly", p.exitCode);
+}
+done();

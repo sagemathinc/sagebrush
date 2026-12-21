@@ -10,7 +10,7 @@ slice. The prototype at `landing-spec-2026-12-20` (host `ce8d52e`, page `10ff415
 slice is cut fresh from master, not rebased from the prototype. It is licensed like the rest of Sagebrush: Apache-2.0
 OR MIT.
 
-## Status: P2b, the agent drivers and conversations
+## Status: P2b, the agent drivers, conversations, tools and the host itself
 
 The drivers (`src/agents/`) run each conversation on Claude Code or Codex ([docs/agents.md](docs/agents.md)); the
 conversations themselves, and their verbs, are in `src/chats/` and `src/verbs/chat.ts` ([docs/chats.md](docs/chats.md)).
@@ -23,6 +23,9 @@ conversations themselves, and their verbs, are in `src/chats/` and `src/verbs/ch
 | `src/agents/turn.ts`, `tools.ts` | the turn events' shapes, and tool calls in words |
 | `src/chats/log.ts`, `chats.ts` | conversations: the numbered event log on disk, messages starting, steering or queueing turns ([docs/chats.md](docs/chats.md)) |
 | `src/verbs/chat.ts` | `chat.create`, `chat.list`, `chat.send`, `chat.events`, `chat.interrupt`, `chat.set`, `chat.remove`, and the `chat.event` / `chat.list` notifications |
+| `src/tools/` | the agents' tools over MCP: the table, the loopback endpoint (a conversation's own token), the MCP server the agents start, how each program is told, `ask_person` ([docs/tools.md](docs/tools.md)) |
+| `src/agents/accounts.ts` | which subscription a turn runs on: the pool (`src/pool.ts`), sticky per conversation, a limited one left for another |
+| `src/main.ts` | `sagebrush host` assembled: transport, verbs, conversations, tools; the pairing link (in the fragment) in its own terminal |
 | `test/stubs/` | stand-in programs (no model) for the suites |
 
 ## P1, transport

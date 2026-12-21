@@ -27,7 +27,7 @@ import { CodexDriver, type CodexOptions } from "../agents/codex.ts";
 import type { AgentKind } from "../agents/programs.ts";
 import type { Account, Turn } from "../agents/turn.ts";
 import { b32lower } from "../relay/wire.ts";
-import { CHAT_ID_RE, ConversationLog, LOG_FORMAT, validOption, type ChatMeta, type LogEvent } from "./log.ts";
+import { CHAT_ID_RE, ConversationLog, LOG_FORMAT, MAX_ASK, validOption, type ChatMeta, type LogEvent } from "./log.ts";
 
 export type SendResult = "started" | "delivered" | "queued" | "duplicate";
 export const MAX_MESSAGE = 64_000;
@@ -227,6 +227,9 @@ export class Chats {
     //  runs, or waits, or is dropped with its receipt, or (its receipt not written) isn't taken and can be sent again)
     l.append("chat.message", { id: m.id, author: "person", text, ...(m.steer ? { steer: true } : {}), ...(turnId ? { turn_id: turnId } : {}) }, true);
     seen.add(m.id);
+    // (once the message is taken (started, delivered or queued), the question is answered, even if the meta can't be
+    //  written now; a message that isn't taken leaves it asked)
+    const answered = () => { if (l.meta.asking !== undefined) { this.markAsking(l, undefined); this.o.onList?.(); } };
     if (!t) {
       // (with no turn running, anything still waiting goes first, in the order it came)
       const q = this.queued.get(chat) ?? [];
@@ -238,14 +241,16 @@ export class Chats {
         this.o.onList?.();
         throw e;
       }
+      answered();
       return "started";
     }
-    if (m.steer) {
-      // (a steer is recorded before the agent has it: if that can't be written, the agent never gets it, and sending
-      //  it again runs it once; once it is, it's sent: a restart that finds no outcome says it was possibly delivered,
-      //  and it never runs twice)
+    // (a steer the turn can take now is recorded before the agent has it: if that can't be written, the agent never
+    //  gets it, and sending it again runs it once; once it is, it's sent: a restart that finds no outcome says it was
+    //  possibly delivered, and it never runs twice. One the turn can't take is never recorded as on its way: it's
+    //  queued, below, like any message)
+    if (m.steer && t.canSteer()) {
       this.accept(l, { id: m.id, state: "dispatching", turn_id: t.id });
-      if (t.steer(text)) { this.receipt(l, { id: m.id, state: "delivered", turn_id: t.id }); return "delivered"; }
+      if (t.steer(text)) { this.receipt(l, { id: m.id, state: "delivered", turn_id: t.id }); answered(); return "delivered"; }
     }
     // (queued only once its receipt is on disk: a restart finds it waiting by that receipt alone; a steer the agent
     //  refused (it never had it) is queued too, or, if that can't be written, isn't taken and can be sent again)
@@ -253,8 +258,36 @@ export class Chats {
     const q = this.queued.get(chat) ?? [];
     q.push({ id: m.id, text });
     this.queued.set(chat, q);
+    answered();
     this.o.onList?.();
     return "queued";
+  }
+
+  /** The agent asks the person something (its ask_person tool). It never waits for the answer: the question goes in
+   *  the conversation (chat.ask), the conversation is marked as waiting for the person until their next message, and
+   *  the agent is told to finish its turn. */
+  ask(chat: string, question: string): string {
+    const l = this.logs.get(chat);
+    if (!l) throw new Error("no such conversation");
+    const text = question.trim().slice(0, MAX_ASK);
+    if (!text) throw new Error("a question can't be empty");
+    const t = this.running.get(chat);
+    const owing = this.payOwed(l);
+    if (owing) throw new Error(`the question wasn't asked: the conversation's log can't be written (${owing.message})`);
+    l.append("chat.ask", { text, ...(t ? { turn_id: t.id } : {}) });
+    // (the question is on disk: the mark on the conversation follows it, on disk too when the meta can be written)
+    this.markAsking(l, text);
+    this.o.onList?.();
+    return "Asked. The person sees your question in this conversation and answers in their own time: don't wait for it; finish your turn now.";
+  }
+
+  /** The conversation's "waiting for the person" mark: set (the question) or cleared (undefined). It holds in memory
+   *  at once; on disk now, or with the next meta written if it can't be now. */
+  private markAsking(l: ConversationLog, text: string | undefined) {
+    const next = { ...l.meta };
+    if (text === undefined) delete next.asking; else next.asking = text;
+    try { l.saveMeta(next); }
+    catch (e) { l.meta = next; this.o.log?.(`[chats] ${l.meta.id}: the conversation's meta wasn't written (${(e as Error).message}): it's written with the next one`); }
   }
 
   /** A turn for `msgs` (each queued one gets its "started" receipt; `own`, a message that started it, needs none). */
@@ -335,7 +368,10 @@ export class Chats {
 
   /** Every agent process ends now (the host is stopping). */
   stopAll() {
-    // (what was waiting won't run: dropped, each with its receipt, so it can be sent again)
+    // (receipts still owed are written now if the log takes them (a message that wasn't taken is dropped on disk too,
+    //  so the next start doesn't read it otherwise); then what was waiting won't run: dropped, each with its receipt,
+    //  so it can be sent again)
+    for (const l of this.logs.values()) this.payOwed(l);
     for (const [chat, q] of this.queued) { const l = this.logs.get(chat); if (l) this.drop(l, q, "stopped"); }
     this.queued.clear();
     this.claude.stopAll();

@@ -14,7 +14,8 @@ as the page sees them, the MCP tools and the subscription pool come in the next 
 2. **The host's own copy**, in `<host folder>/agents/<kind>-<version>/`.
 3. **One on the PATH**, if `--version` says it is at least the oldest the host works with (Claude Code 2.1.300,
    Codex 0.170.0).
-4. **Otherwise none yet.** The pinned version (`src/agents/pins.json`) is installed on first use:
+4. **Otherwise none yet.** The host never runs a program it didn't find this way (an older one on the PATH is left
+   alone): a turn then ends saying so, and the pinned version (`src/agents/pins.json`) is installed on first use:
    - it is the platform's npm package, fetched from the registry with no npm needed;
    - the pin's `size` is the tarball's exact size in bytes: a download a byte bigger is refused as it arrives, and
      one that ends short is refused too (`unpacked` beside it is the package's size once unpacked, for information);
@@ -101,6 +102,16 @@ Anyone on the computer can see a process's argv (`ps`). So these go to Claude Co
 
 The files are only this user's: mode 0600, in a 0700 folder. Each is created fresh, never written through a link
 left in its place.
+
+Codex is told about the host's MCP server with `-c` overrides, which are on its argv, so they carry no secret:
+- the overrides name the server's program and list the variables it inherits **by name only**
+  (`mcp_servers.sagebrush.env_vars=["SB_HOST_URL","SB_HOST_TOKEN"]`);
+- the values are in Codex's own environment (the driver's `env` option), which other users can't read
+  (`/proc/<pid>/environ` is the process owner's only);
+- `test/test-tools.mjs` checks that no element of Codex's argv contains the token.
+
+Each conversation's token is its own (`src/tools/endpoint.ts`), so an agent holding one can only act as its own
+conversation.
 
 A file the agent wrote is shown beside the chat only if it really is inside the working folder: a link pointing out
 of the folder is not followed.

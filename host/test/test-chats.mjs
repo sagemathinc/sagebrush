@@ -404,8 +404,8 @@ C.stopAll();
 {
   const pid = String(process.pid);
   let limited = null;
-  const limitWrites = (file) => {
-    try { execFileSync("prlimit", ["--pid", pid, `--fsize=${statSync(file).size + 80}:`]); limited = "fsize"; }
+  const limitWrites = (file, room = 80) => {
+    try { execFileSync("prlimit", ["--pid", pid, `--fsize=${statSync(file).size + room}:`]); limited = "fsize"; }
     catch { chmodSync(file, 0o400); limited = file; }
   };
   const restoreWrites = () => {
@@ -536,6 +536,50 @@ C.stopAll();
     Qc.stopAll();
     await until(() => !Q.isRunning(c.id));
     Q.stopAll();
+  }
+
+  // (MCP branch round 3, item 13: a steer the turn can't take is never recorded as on its way: it's queued, its receipt
+  //  synced, and runs once, also across an orderly restart. Codex's sequence: the steer sent while the driver can't take
+  //  it, 250 bytes of room after the message, writes restored, idle, stopped cleanly, reopened, the same id again; and
+  //  without the restart. Then a steer the turn could take but refused at the last moment, when its "queued" can't be
+  //  written: an error, and the same id runs once, also after an orderly restart. The 250 bytes need RLIMIT_FSIZE.)
+  let fsizeOk = false;
+  try { execFileSync("prlimit", ["--pid", pid, "--fsize=unlimited:"]); fsizeOk = true; } catch {}
+  for (const agent of ["claude", "codex"]) {
+    for (const [what, restart] of [["can't take it", true], ["can't take it", false], ["refuses it", true], ["refuses it", false]]) {
+      const label = `${agent}, a steer the turn ${what}, ${restart ? "then an orderly restart" : "no restart"}`;
+      if (!fsizeOk) { ok(true, `${label}: skipped (needs prlimit for RLIMIT_FSIZE)`); continue; }
+      const D6 = join(home, `r5-${agent}-${what === "refuses it" ? "refused" : "cant"}-${restart ? "restart" : "live"}`);
+      let Q = R3(D6);
+      let mode = null;
+      const drv = Q[agent], turnOf = drv.turn.bind(drv);
+      drv.turn = (...a) => {
+        const t = turnOf(...a), steer = t.steer.bind(t), can = t.canSteer?.bind(t);
+        t.canSteer = () => (mode === "cant" ? false : can ? can() : true);
+        t.steer = (x) => (mode ? false : steer(x));
+        return t;
+      };
+      const c = Q.create(agent, label);
+      let L = Q.get(c.id);
+      const answered = (Lx, text) => new Set(Lx.after(0, 1e9).filter((e) => e.params.event?.type === "text_delta" && e.params.event.text.endsWith(`: ${text}`)).map((e) => e.params.event.message)).size;
+      Q.send(c.id, { id: "v0", text: "hello" });
+      await until(() => finishedTurns(L).length === 1 && !Q.isRunning(c.id));
+      Q.send(c.id, { id: "v1", text: "slow work" });
+      await sleep(400);
+      mode = what === "refuses it" ? "refuse" : "cant";
+      hook = (e) => { if (e.method === "chat.message" && e.params.id === "s1") { hook = null; limitWrites(join(L.dir, "live.jsonl"), 250); } };
+      let r = null, err = null;
+      try { r = Q.send(c.id, { id: "s1", text: "steer one", steer: true }); } catch (x) { err = x; } finally { restoreWrites(); mode = null; }
+      if (what === "can't take it") ok(r === "queued" && JSON.stringify(receipts3(L, "s1")) === '["queued:no_steer"]', `${label}: queued, its receipt on disk (never recorded as on its way)`, { r, err: err?.message, receipts: receipts3(L, "s1") });
+      else ok(r === null && /wasn't taken/.test(err?.message ?? ""), `${label}, its "queued" not written: an error, the same id can be sent again`, { r, err: err?.message });
+      await until(() => !Q.isRunning(c.id), 10_000);
+      if (restart) { Q.stopAll(); await sleep(300); Q = R3(D6); L = Q.get(c.id); }
+      const again = Q.send(c.id, { id: "s1", text: "steer one", steer: true });
+      await until(() => !Q.isRunning(c.id) && answered(L, "steer one") >= 1);
+      await until(() => !Q.isRunning(c.id));
+      ok((what === "can't take it" ? again === "duplicate" : again === "started") && answered(L, "steer one") === 1, `…${restart ? "reopened, " : ""}the same id again: ${what === "can't take it" ? "a duplicate" : "taken"}, and it ran once`, { again, answers: answered(L, "steer one"), receipts: receipts3(L, "s1") });
+      Q.stopAll();
+    }
   }
 
   // (a message that started a turn of its own whose turn logged nothing (a crash before it began): a restart drops it,
