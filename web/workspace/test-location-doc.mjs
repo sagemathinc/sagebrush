@@ -50,6 +50,7 @@ function stand(files = {}, o = {}) {
     // (test helpers: a change made elsewhere)
     async theirs(p, t) { if (t === null) f.delete(p); else { const x = f.get(p); if (x) { x.bytes = enc.encode(t); x.v = ++gen; } else f.set(p, { bytes: enc.encode(t), v: ++gen }); } tell(); },
     now: (p) => (f.has(p) ? dec.decode(f.get(p).bytes) : null),
+    poke: () => tell(),
     subs: () => subs.size,
   };
   Object.assign(L, o);
@@ -394,6 +395,29 @@ const until = async (f, ms = 2000) => { const t = Date.now(); while (Date.now() 
   await sleep(30);
   ok(d.state().kind === "clean", "unreachable when a change is looked at: nothing said, still clean", d.state());
   d.dispose();
+}
+
+// text typed while away (a refusal), then Try again: never read over it. The file as it was: the text written; changed
+// elsewhere meanwhile: asked, the text kept; a change told while away and unsaved, the file as it was: written
+{
+  const denied = async () => { throw Object.assign(new Error("permission denied"), { code: "denied" }); };
+  for (const how of ["unchanged", "changed", "told"]) {
+    const L = stand({ "/q.txt": "abc" });
+    const { d } = open(L, "/q.txt");
+    await until(() => d.state().kind === "clean");
+    const realVersions = L.versions;
+    L.versions = denied;
+    L.poke();
+    await until(() => d.state().kind === "away");
+    d.edit("abc mine"); await d.save();
+    L.versions = realVersions;
+    if (how === "changed") { L.quiet = true; await L.theirs("/q.txt", "DEF"); L.quiet = false; }
+    if (how === "told") L.poke(); else await d.retry();
+    await sleep(30);
+    if (how === "changed") ok(d.state().kind === "conflict" && d.text() === "abc mine" && L.now("/q.txt") === "DEF", "away with text unsaved, the file changed meanwhile, Try again: asked, the text kept, theirs untouched", { st: d.state(), text: d.text(), file: L.now("/q.txt") });
+    else ok(await until(() => L.now("/q.txt") === "abc mine" && d.state().kind === "clean"), `away with text unsaved, the file as it was, ${how === "told" ? "a change told" : "Try again"}: the text written`, { st: d.state(), file: L.now("/q.txt") });
+    d.dispose();
+  }
 }
 
 console.log(fails ? `${fails} of ${checks} FAILED` : `all ${checks} passed`);

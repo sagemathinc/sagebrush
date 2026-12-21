@@ -198,7 +198,7 @@ export class LocationDoc {
     if (this.st.kind === "conflict") return; // (already asking)
     if (this.writing) { this.recheck = true; return; } // (maybe our own write: looked at once it answers)
     // (away: the location may be back; read again unless the person has text unsaved, then asked)
-    if (this.st.kind === "away" || !this.base) { if (this.unsaved()) this.set({ kind: "conflict", why: "changed" }); else await this.read(this.base ? "auto" : "first"); return; }
+    if (this.st.kind === "away" || !this.base) { if (this.unsaved()) await this.line(() => this.recover()); else await this.read(this.base ? "auto" : "first"); return; }
     const before = this.done;
     let v;
     // (the location couldn't say: unreachable (offline), nothing changes here; refused (a permission): said, as a file
@@ -221,6 +221,21 @@ export class LocationDoc {
     if (v.version === this.base.version) { if (this.st.kind === "failed" && this.unsaved() && this.loc.writable()) void this.save(); return; }
     if (this.unsaved() || this.st.kind === "saving" || this.st.kind === "failed") { this.set({ kind: "conflict", why: "changed" }); return; }
     await this.read("auto");
+  }
+
+  /** Away, with the person's text unsaved (the place back, or Try again): the file's version looked at, never its text
+   *  read over theirs. Still the version their text came from: written; another, or gone: asked (Keep mine / Reload
+   *  theirs, or Save as new); still can't be looked at: away, said. In the line of writes. */
+  private async recover(): Promise<void> {
+    if (!this.alive || this.st.kind !== "away" || !this.base || !this.unsaved()) return;
+    let v;
+    try { v = (await this.loc.versions([this.path]))[0]; }
+    catch (e) { if (this.alive && this.st.kind === "away") this.set({ kind: "away", why: msg(e) }); return; }
+    if (!this.alive || this.st.kind !== "away" || !this.base) return;
+    if (!v || "missing" in v) { this.set({ kind: "conflict", why: "missing" }); return; }
+    if (v.version !== this.base.version) { this.theirs = null; this.set({ kind: "conflict", why: "changed" }); return; }
+    this.st = { kind: "saving" };
+    await this.writeNow(++this.writeNo);
   }
 
   /** Reload theirs: the person's unsaved text dropped by their choice, the file as it is now shown. */
@@ -287,6 +302,8 @@ export class LocationDoc {
 
   /** Try again: a failed write written; a file that couldn't be read, read. */
   retry(): Promise<void> {
+    // (away with the person's text unsaved: never read over it; looked at as a change is (recover))
+    if (this.st.kind === "away" && this.unsaved()) return this.line(() => this.recover());
     if (this.st.kind === "away") return this.line(async () => { await this.read(this.base ? "reload" : "first"); });
     if (this.st.kind === "failed") this.st = { kind: "saving" };
     return this.save();

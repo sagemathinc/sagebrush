@@ -149,11 +149,21 @@ try {
   const savedWord = `document.querySelector('#artifacts .saved')?.textContent ?? ""`;
   // ---- a permission taken away from the file's folder: said (not "deleted"); given back: the file now shown
   await until(`/Saved/.test(${savedWord})`, 10000);
+  const beforeMine = readFileSync(file, "utf8");
   execFileSync("chmod", ["000", join(home, "proj")]);
   const deniedSaid = await seen(`/permission denied/i.test(${savedWord})`, 10000);
   const deniedWord = await ev(savedWord);
-  execFileSync("chmod", ["755", join(home, "proj")]);
   ok("HF-denied", deniedSaid && !/deleted/.test(deniedWord), "a permission taken away from the file's folder: said, never \"deleted or moved\"", deniedWord);
+  // (typed meanwhile, the permission given back, then Try again: the text written, never read over)
+  if (await ev(`!document.querySelector('#artifacts textarea.lf-edit')`)) await press(toggle);
+  await until(`!!document.querySelector('#artifacts textarea.lf-edit')`, 5000);
+  await ev(`(() => { const ta = document.querySelector('#artifacts textarea.lf-edit'); ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); return true; })()`);
+  await send("Input.insertText", { text: " mine" });
+  await sleep(1000);
+  execFileSync("chmod", ["755", join(home, "proj")]);
+  // (Try again, if the permission given back hasn't already been looked at as a change)
+  await ev(`([...document.querySelectorAll('.pane-bar button')].find((b) => /Try again/.test(b.textContent))?.click(), true)`);
+  ok("HF-denied-retry", await savedOnHost(beforeMine + " mine", 10000), "typed while it couldn't be read, then Try again once it can: the text written, never read over", { file: readFileSync(file, "utf8"), said: await ev(savedWord) });
   writeFileSync(file, "# Notes\n\nDEF");
   ok("HF-denied-back", await seen(`/DEF/.test(${artText}) && /Saved/.test(${savedWord})`, 10000), "…given back, and the file changed: its text now shown", await ev(savedWord));
 
@@ -240,12 +250,15 @@ try {
 
   console.log(`${checks - fails}/${checks} passed${fails ? "" : ", all passed"}`);
   code = fails ? 1 : 0;
+} catch (e) {
+  console.log("FAIL (stopped): " + String(e?.stack ?? e).slice(0, 600));
 } finally {
   try { H.stop(); } catch {}
   chrome.kill("SIGKILL");
   server?.kill("SIGKILL");
   await sleep(200);
   rmSync(profile, { recursive: true, force: true });
+  try { execFileSync("chmod", ["-R", "u+rwx", home]); } catch {}
   if (process.env.KEEP !== "1") rmSync(home, { recursive: true, force: true });
 }
 process.exit(code);
