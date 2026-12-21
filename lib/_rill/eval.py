@@ -65,7 +65,7 @@ LAZY_DOTS = {"outer", "rm", "with", "transform", "det", "aggregate", "plot"} | C
 UNEVALUATED = {"library", "require", "suppressPackageStartupMessages", "suppressWarnings", "warnings",
                "curve", "data", "local", "delayedAssign",
                # (colSums and the rest force x, then dims, then na.rm, as R's closures do: rowcol.py)
-               "colSums", "colMeans", "rowSums", "rowMeans", "stopifnot"} | HELP_FORMS
+               "colSums", "colMeans", "rowSums", "rowMeans", "stopifnot", "message", "try", "identical"} | HELP_FORMS
 UNFORCED = object()
 EMPTY_DOT = object()
 
@@ -146,11 +146,34 @@ class _InEnvironment:
         self.returns = returns
 
 
-class _ErrorCondition:
-    __slots__ = ("message",)
+class _Catching:
+    """expr evaluated with an R error in it caught (a builtin's own handler, no R function: try()): the evaluator
+    returns a Caught for the error instead of raising it (Callback.catching)."""
+    __slots__ = ("expr",)
 
-    def __init__(self, message):
+    def __init__(self, expr):
+        self.expr = expr
+
+
+class Caught:
+    """The error a _Catching expression raised (its message and call), as its value."""
+    __slots__ = ("message", "call")
+
+    def __init__(self, message, call):
         self.message = message
+        self.call = call
+
+
+_CATCH = object()
+
+
+class _ErrorCondition:
+    """An R error as tryCatch()'s handler gets it: its message and its call (None when it has none)."""
+    __slots__ = ("message", "call")
+
+    def __init__(self, message, call=None):
+        self.message = message
+        self.call = call
 
 
 class Callback:
@@ -184,6 +207,11 @@ class Callback:
                 raise NotSupported("evaluating in an environment whose parents end at base or the empty environment")
             f = f.parent
         return _InEnvironment(expr, env.frame, returns)
+
+    @staticmethod
+    def catching(expr):
+        """expr evaluated with an R error in it caught: its value, or a Caught (try())."""
+        return _Catching(expr)
 
 
 class LazyArg:
@@ -458,6 +486,10 @@ class Session:
                                 self.frame, expr = e.env, e.expr
                         elif isinstance(e, _Literal):
                             val, self.visible, mode = e.value, True, "return"
+                        elif isinstance(e, _Catching):
+                            konts.append(("catching",))
+                            self.depth += 1
+                            expr = e.expr
                         elif isinstance(e, _InEnvironment):
                             konts.append(("environment", self.frame, self.scopes, self.data_columns,
                                           e.frame if e.returns else UNFORCED))
@@ -521,6 +553,8 @@ class Session:
                         continue
                     elif kind == "catch_error":
                         pass
+                    elif kind == "catching":
+                        self.depth -= 1
                     elif kind == "if":
                         _, e = k
                         index = 1 if _condition(val, e) else 2
@@ -645,6 +679,9 @@ class Session:
                         k = konts[i]
                         if k[0] == "catch_error":
                             stop, handler = i, k[1]
+                            break
+                        if k[0] == "catching":
+                            stop, handler = i + 1, _CATCH
                             break
                     mode, expr, val = self._transfer(err, stop, handler, konts)
         finally:
@@ -948,8 +985,10 @@ class Session:
                 return self._loop_step(handler, konts)
             self.visible = False
             return "return", None, NULL
+        if handler is _CATCH:
+            return "return", None, Caught(signal.message, signal.call)
         if handler is not None:
-            return "eval", Callback.call(handler, [(None, _ErrorCondition(signal.message))]), None
+            return "eval", Callback.call(handler, [(None, _ErrorCondition(signal.message, signal.call))]), None
         raise signal
 
     def _discard(self, konts, stop):

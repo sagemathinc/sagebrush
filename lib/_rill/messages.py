@@ -1,0 +1,53 @@
+"""message(), as R 4.5.3 gives it (black-box: R's documentation and the oracle's outputs only). A first-use module:
+Rill's start doesn't carry it (base._lazy).
+- Its arguments are evaluated in order and each made text at once, as as.character() makes it (a factor's labels,
+  NA as "NA", numbers to 15 significant digits, under the options of that moment); every element of every one is
+  joined with nothing between: message("a", 1:3) is "a123". Then appendLF is evaluated, and the text is written to
+  stderr with a final newline unless it is FALSE. No argument, or NULL, is an empty line.
+- The value is NULL, invisible.
+- The elements' strings and the joined text are reserved (mem) before they are made.
+Refused: domain (R formats the text otherwise with one), lists and other values as.character() isn't written for
+here, and an appendLF that is not TRUE or FALSE. A message isn't a condition here: suppressMessages() and
+tryCatch(message =) aren't Rill's yet."""
+import contextlib
+
+from . import mem
+from .eval import Callback, LazyArg, NotSupported
+from .strings import CHAR_BYTES, _as_chars
+from .values import NULL, RVector
+
+
+def _steps(sess, call, args):
+    if any(name == "domain" for name, _ in args):
+        raise NotSupported("message(domain =)")
+    lf = None
+    pieces = []
+    with contextlib.ExitStack() as held:
+        for name, a in args:
+            if name == "appendLF":
+                lf = a
+                continue
+            v = (yield a.expr) if isinstance(a, LazyArg) else a
+            if isinstance(v, RVector):
+                # (its strings, held until the text is written)
+                held.enter_context(mem.reserve(0, "character", (len(v.data), "character"),
+                                               extra_bytes=mem.text_extra(v)))
+            pieces.extend("NA" if s is None else s for s in _as_chars(v, "message()"))
+        flag = True
+        if lf is not None:
+            v = (yield lf.expr) if isinstance(lf, LazyArg) else lf
+            if not (isinstance(v, RVector) and v.type == "logical" and len(v.data) == 1 and v.data[0] is not None):
+                raise NotSupported("message(appendLF =) other than TRUE or FALSE")
+            flag = v.data[0]
+        with mem.reserve(1, "character", extra_bytes=CHAR_BYTES * (sum(len(s) for s in pieces) + 1)):
+            text = "".join(pieces) + ("\n" if flag else "")
+            sess.write_err(text)
+    sess.visible = False
+    return NULL
+
+
+def message(sess, call, args):
+    return Callback(_steps(sess, call, args), preserve_visibility=True, frame_call=call, frame_names=("message",))
+
+
+ENTRIES = {"message": message}
