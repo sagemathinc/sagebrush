@@ -337,19 +337,24 @@ _RINGS = {}
 
 def _normalize_names(n, names):
     if isinstance(names, (list, tuple)):
-        names = [str(x) for x in names]
-        if n is not None and len(names) == 1 and n > 1:
-            return [names[0] + str(i) for i in range(n)]
-        return names
+        return [str(x) for x in names]
     s = str(names)
     if "," in s:
         return [t.strip() for t in s.split(",") if t.strip()]
     if n is None or n == 1:
         return [s]
-    if len(s) == n and n > 1 and s.isalpha():
-        # (one letter per variable only when all are letters, as Sage:
+    if len(s) == n and n > 1 and s.isalpha() and len(set(s)) == n:
+        # (one letter per variable only for distinct letters, as Sage:
         # PolynomialRing(QQ, 2, 'a1') is in a10, a11)
         return list(s)
+    # Generated names, the duplicate check's set, and the list and
+    # tuple of references all coexist during ring construction.
+    import _capacity
+    need = n * (160 + 4 * (len(s) + len(str(n))))
+    allowance = _capacity.heap_figure() // 4
+    if need > allowance:
+        import _memguard
+        raise _memguard.memory_guard("Generating polynomial variable names", need, allowance, "one polynomial ring")
     return [s + str(i) for i in range(n)]
 
 
@@ -412,7 +417,7 @@ class MPolynomialRing_(_ParentMethods):
                 self._mstr = ",".join(str(int(c)) for c in base._f)
 
     def __repr__(self):
-        return "Multivariate Polynomial Ring in %s over %r" % (", ".join(self._names), self._base)
+        return "Multivariate Polynomial Ring in %s over %r" % (", ".join(self._names) or "no variables", self._base)
 
     def _latex_(self):
         return "%s[%s]" % (getattr(self._base, "_latex_", lambda: repr(self._base))(), ", ".join(self._names))
@@ -5223,24 +5228,26 @@ class MPolynomialIdeal:
         n = Q._n
         xs = [coords(Q.gen(i)) for i in range(n)]
         one = coords(Q(1))
-        # (one of these values of c separates the points; the first nearly
-        # always does, and each try reduces D products, so the tries are
-        # capped)
-        for c in range(1, min((n - 1) * D * (D - 1) // 2 + 2, _VARIETY_MAX_TRIES + 1)):
-            # t = x_0 + c x_1 + c^2 x_2 + ...: two points have the same t for
-            # at most n - 1 values of c, so one of these c separates them all
-            # (the first one, almost always)
-            t = sum((c ** i) * Q.gen(i) for i in range(n))
+
+        def project(t):
             M = [coords(t * b) for b in B]  # column j: t * B[j]
             P = [one]
             for _ in range(D):
                 v = P[-1]
                 P.append([sum(M[j][r] * v[j] for j in range(D)) for r in range(D)])
             V = [[P[k][r] for k in range(D)] for r in range(D)]
-            sol = _solve_columns(V, [P[D]] + xs)
-            if sol is not None:
-                break
-        else:
+            return _solve_columns(V, [P[D]] + xs)
+
+        # Try the last coordinate separately to keep roots of unity in
+        # their cyclotomic field. If it fails, keep all finite projections:
+        # each pair of points collides for at most n-1 values of c.
+        sol = project(Q.gen(n - 1)) if ring is qb.QQbar else None
+        if sol is None:
+            for c in range(1, min((n - 1) * D * (D - 1) // 2 + 2, _VARIETY_MAX_TRIES + 1)):
+                sol = project(sum((c ** i) * Q.gen(i) for i in range(n)))
+                if sol is not None:
+                    break
+        if sol is None:
             if (n - 1) * D * (D - 1) // 2 + 1 > _VARIETY_MAX_TRIES:
                 raise NotImplementedError("variety over %r: no separating linear form among the first %d tried" % (ring, _VARIETY_MAX_TRIES))
             raise RuntimeError("internal error: no separating linear form found")
@@ -5306,6 +5313,10 @@ def _clean_algebraic(v):
             return a
         return qb.QQbar(q) if a == q else a
     try:
+        # Neither component can vanish if its disk misses both axes.
+        x, y, err = v._ball(20)
+        if abs(x) > err and abs(y) > err:
+            return v
         im = v.imag()
         if im == 0:
             return qb.QQbar(rat(v.real()))
