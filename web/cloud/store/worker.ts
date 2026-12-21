@@ -35,7 +35,7 @@ function wire(w: WorkerEnv): Env {
       state: () => stub.state(),
       epoch: () => stub.epoch(),
       current: (epoch) => stub.current(epoch),
-      reserve: (o: { key: string; bytes: number; epoch: number; limits: Limits; bindH?: string | null }) => stub.reserve({ ...o, bucket: b }),
+      reserve: (o: { key: string; bytes: number; epoch: number; limits: Limits; bindH?: string | null; pruning?: boolean }) => stub.reserve({ ...o, bucket: b }),
       setBudget: (x) => stub.setBudget(x),
       commit: (o, key) => stub.commit(o, key),
       abandon: (id) => stub.abandon(id),

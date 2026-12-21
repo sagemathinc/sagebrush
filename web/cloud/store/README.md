@@ -28,7 +28,8 @@ It is separate from `/api/cloud/v1` (`web/cloud/sync/`), which serves the browse
 
   The admin sets Q, B and L (`POST /v1/budget`). With Q and no B, the ceiling is four saves of Q plus an allowance.
 - **Prune** deletes no repository object younger than 48 hours, by the store's clock. A prune token lives at most an hour.
-- **A `bases/<client>.json` record** belongs to the host that first wrote it.
+- **A `bases/<client>.json` record** belongs to the host that first wrote it. A record with no host (one written before the ledger, or by a token without a host) is bound by its next write that has one.
+- **A write that doesn't grow the volume is always admitted, and so is prune's own writing** (its lease, new index files) within an allowance. So a volume over its ceiling can always be pruned back under it.
 - **A new epoch** (`POST /v1/epoch`) refuses every older token's reads, writes and deletes.
 
 ## Tests

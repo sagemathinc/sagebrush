@@ -53,6 +53,8 @@ export const DEADLINE_MARGIN_MS = 60_000;
 
 /** B from Q when only Q is set: K_HEADROOM saves of Q, plus an allowance for metadata and abandoned uploads. */
 export const K_HEADROOM = 4;
+/** What prune may write above the ceiling (its lease, new index files). */
+export const PRUNE_ALLOWANCE = 64 * 2 ** 20;
 export const ceilingFrom = (b: Budget): number | null =>
   b.b ?? (b.q !== undefined ? K_HEADROOM * b.q + Math.max(64 * 2 ** 20, Math.ceil(b.q / 10)) : null);
 
@@ -101,17 +103,20 @@ export class LedgerCore {
     return epoch >= (await this.meta()).epoch;
   }
 
-  async reserve(o: { key: string; bytes: number; epoch: number; limits: Limits; bindH?: string | null }): Promise<ReserveResult> {
+  async reserve(o: { key: string; bytes: number; epoch: number; limits: Limits; bindH?: string | null; pruning?: boolean }): Promise<ReserveResult> {
     const m = await this.meta();
     if (o.epoch < m.epoch) return { ok: false, why: "epoch", message: "the token predates the volume's current epoch; mint a new one" };
     // (a record bound to its first writer's host: bindH is the writer's host claim, null when it has none)
     if (o.bindH !== undefined) {
       const rec = await this.s.get<KeyRec>(K + o.key);
       const other = (await this.openOn(o.key)).some((r) => r.h !== o.bindH);
-      if (o.bindH === null || (rec && rec.h !== o.bindH) || (!rec && other)) return { ok: false, why: "owner", message: "this record belongs to another host" };
+      // (a record with no host is unbound: the next write with a host binds it)
+      if (o.bindH === null || (rec?.h !== undefined && rec.h !== o.bindH) || (!rec?.h && other)) return { ok: false, why: "owner", message: "this record belongs to another host" };
     }
     const ceiling = ceilingFrom(m.budget ?? {});
-    const limits = { bytes: ceiling ?? o.limits.bytes, objects: o.limits.objects };
+    // (prune's own small writes, its lease and new index files, get an allowance above the ceiling: a volume over its
+    //  ceiling can always be pruned back under it)
+    const limits = { bytes: o.pruning ? Math.max(ceiling ?? o.limits.bytes, m.bytes + PRUNE_ALLOWANCE) : ceiling ?? o.limits.bytes, objects: o.limits.objects };
     let outBytes = 0, outObjects = 0;
     const pendingKeys = new Set<string>();
     for (const r of (await this.s.list<Reservation>(R)).values()) {
@@ -119,8 +124,11 @@ export class LedgerCore {
       // (an open reservation on a new key may become an object; two on one key become one at most)
       if (r.newObject && !pendingKeys.has(r.key)) { outObjects++; pendingKeys.add(r.key); }
     }
-    const newObject = !(await this.s.get<KeyRec>(K + o.key));
-    if (m.bytes + outBytes + o.bytes > limits.bytes) {
+    const prev = await this.s.get<KeyRec>(K + o.key);
+    const newObject = !prev;
+    // (a write that doesn't grow the volume (an overwrite no larger than what it replaces) is always admitted)
+    const growth = o.bytes - (prev?.size ?? 0);
+    if (growth > 0 && m.bytes + outBytes + o.bytes > limits.bytes) {
       return { ok: false, why: "bytes", message: `the volume's quota is ${limits.bytes} bytes; it stores ${m.bytes}, with ${outBytes} more on their way` };
     }
     if (newObject && !pendingKeys.has(o.key) && m.objects + outObjects + 1 > limits.objects) {
@@ -268,7 +276,7 @@ export interface Ledger {
   state(): Promise<LedgerState>;
   epoch(): Promise<number>;
   current(epoch: number): Promise<boolean>;
-  reserve(o: { key: string; bytes: number; epoch: number; limits: Limits; bindH?: string | null }): Promise<ReserveResult>;
+  reserve(o: { key: string; bytes: number; epoch: number; limits: Limits; bindH?: string | null; pruning?: boolean }): Promise<ReserveResult>;
   setBudget(b: { q?: number | null; b?: number | null; l?: number | null; snapshot?: string | null }): Promise<Budget>;
   commit(o: { id: number; etag: string; size: number; h?: string }, key?: string): Promise<void>;
   abandon(id: number): Promise<void>;

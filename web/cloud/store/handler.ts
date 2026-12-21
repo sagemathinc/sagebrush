@@ -4,7 +4,7 @@
 // R2) and under Bun (web/cloud/store/serve.ts, a directory on disk).
 //
 //   POST <S>/v1/volumes   {}  -> {volume, ownerKey, endpoint, bucket, region}             (open; rate-limited per IP)
-//   POST <S>/v1/tokens    {volume, mode, host?, role?, ttlSec?}  Authorization: SBOwner …   -> S3 credentials
+//   POST <S>/v1/tokens    {volume, mode, host?, role?, ttlSec?}  (host: needed to write bases/ records)  Authorization: SBOwner …   -> S3 credentials
 //   GET  <S>/v1/usage?volume=…&day=YYYY-MM-DD                   Authorization: SBOwner …   -> the day's usage
 //   <S>/s3/<bucket>/<key>  an S3 subset (SigV4): GET (Range), HEAD, PUT (If-None-Match: *, If-Match), DELETE,
 //                          ListObjectsV2, DeleteObjects; every rule in web/cloud/store/policy.ts enforced here.
@@ -442,7 +442,7 @@ async function mint(req: Request, env: Env, st: State, publicUrl: string): Promi
   const expires = Math.floor((env.now ?? Date.now)() / 1000) + ttl;
   const claims: Claims = { v: volume, m: mode as Mode, e: expires };
   // (the host as a short hash: a token's access key id stays short enough for S3 clients)
-  if (b.host) claims.h = b64uEncode(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(b.host))).subarray(0, 6));
+  if (b.host) claims.h = b64uEncode(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(b.host))).subarray(0, 9));
   if (b.role) claims.r = b.role;
   if (bucket !== DEFAULT_BUCKET) claims.b = bucket;
   const epoch = (await st.ledger(bucket, volume).state()).epoch;
@@ -610,7 +610,7 @@ async function s3(req: Request, env: Env, st: State, u: URL, routed: string, fwd
     const led = st.ledger(bucket, vol);
     // (a bases/<client>.json record belongs to the host that first wrote it)
     const bind = /^bases\/[^/]+\.json$/.test(rel) ? { bindH: claims.h ?? null } : {};
-    const res = await led.reserve({ key, bytes: size, epoch: claims.n ?? 0, limits: { bytes: c.quotaBytes, objects: c.quotaObjects }, ...bind });
+    const res = await led.reserve({ key, bytes: size, epoch: claims.n ?? 0, limits: { bytes: c.quotaBytes, objects: c.quotaObjects }, ...bind, ...(claims.m === "prune" ? { pruning: true } : {}) });
     if (!res.ok) {
       await req.body?.cancel().catch(() => {});
       return res.why === "epoch" || res.why === "owner" ? s3Error(403, "AccessDenied", res.message, method) : s3Error(403, "QuotaExceeded", res.message, method);
@@ -644,9 +644,10 @@ async function s3(req: Request, env: Env, st: State, u: URL, routed: string, fwd
   if (method === "DELETE") {
     const d = decideDelete(claims.m, rel, isLegacyPrefix(prefix));
     if (!d.ok) return s3Error(403, "AccessDenied", d.why, method);
+    const led = st.ledger(bucket, vol);
+    if (!(await led.current(claims.n ?? 0))) return s3Error(403, "AccessDenied", "the token predates the volume's current epoch; mint a new one", method);
     const soon = await pruneTooSoon(env, bucket, key, rel, claims.m);
     if (soon) return s3Error(403, "AccessDenied", soon, method);
-    const led = st.ledger(bucket, vol);
     // (refused for a token from before the epoch; otherwise the key is marked to check until the delete is settled)
     if (!(await led.deleting(key, claims.n ?? 0))) return s3Error(403, "AccessDenied", "the token predates the volume's current epoch; mint a new one", method);
     const size = await env.backend.delete(bucket, key);
@@ -723,7 +724,13 @@ async function deleteObjects(req: Request, env: Env, claims: Claims, bucket: str
     const prefix = validKey(key) ? scoped(key) : undefined;
     const d = prefix === undefined ? { ok: false as const, why: "outside this token's volume" } : decideDelete(claims.m, key.slice(prefix.length), isLegacyPrefix(prefix));
     if (!d.ok) { out.push(`<Error><Key>${xmlEsc(key)}</Key><Code>AccessDenied</Code><Message>${xmlEsc(d.why)}</Message></Error>`); continue; }
-    const soon = await pruneTooSoon(env, bucket, key, key.slice(prefix!.length), claims.m);
+    let soon: string | null;
+    try {
+      soon = await pruneTooSoon(env, bucket, key, key.slice(prefix!.length), claims.m);
+    } catch {
+      out.push(`<Error><Key>${xmlEsc(key)}</Key><Code>InternalError</Code><Message>the delete failed; try again</Message></Error>`);
+      continue;
+    }
     if (soon) { out.push(`<Error><Key>${xmlEsc(key)}</Key><Code>AccessDenied</Code><Message>${xmlEsc(soon)}</Message></Error>`); continue; }
     if (!(await led.deleting(key, claims.n ?? 0))) {
       out.push(`<Error><Key>${xmlEsc(key)}</Key><Code>AccessDenied</Code><Message>the token predates the volume's current epoch; mint a new one</Message></Error>`);

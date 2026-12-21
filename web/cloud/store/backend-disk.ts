@@ -1,7 +1,7 @@
 // sb-store's disk backend: objects as files, for self-hosting and dev (Bun/Node: node:fs).
 //
 // Layout: <root>/buckets/<bucket>/<seg>/.../<last>~ ; each key segment is percent-encoded (everything but
-// A-Z a-z 0-9 - _ and a non-leading "."), and a file's name ends in "~" (which an encoded segment never holds), so
+// a-z 0-9 - _ and a non-leading "."), and a file's name ends in "~" (which an encoded segment never holds), so
 // the keys "a" and "a/b" can both exist. A file is a 256-byte header ("SBO1" + JSON {etag, ct}, space-padded) and
 // then the object's bytes. ETags are the body's SHA-256 (hex).
 //
@@ -20,7 +20,8 @@ function encSeg(s: string): string {
   let o = "";
   for (const b of new TextEncoder().encode(s)) {
     const c = String.fromCharCode(b);
-    o += /[A-Za-z0-9_-]/.test(c) || (c === "." && o.length > 0) ? c : "%" + b.toString(16).toUpperCase().padStart(2, "0");
+    // (upper-case letters escaped too: on a case-insensitive filesystem, "C" and "c" must still be two keys)
+    o += /[a-z0-9_-]/.test(c) || (c === "." && o.length > 0) ? c : "%" + b.toString(16).toUpperCase().padStart(2, "0");
   }
   return o;
 }

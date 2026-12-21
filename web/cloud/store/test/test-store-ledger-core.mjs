@@ -183,6 +183,24 @@ try {
     const e = await L.reserve({ key: "bases/c.json", bytes: 1, epoch: 0, limits: lim, bindH: "AAAA" });
     ok(!c.ok && !d.ok && e.ok, "…after it's written: another host and a token with no host refused, its own host admitted", { c, d, e });
   }
+  // ---- a volume over its ceiling can still shrink; a record with no host is bound by the next hosted write ----
+  {
+    const L = new LedgerCore(new MemStore(), now);
+    const w = await L.reserve({ key: "repo/data/big", bytes: 950, epoch: 0, limits: { bytes: 10_000, objects: 10 } });
+    await L.commit({ id: w.id, etag: "b", size: 950 }, "repo/data/big");
+    const b0 = await L.reserve({ key: "bases/c.json", bytes: 50, epoch: 0, limits: { bytes: 10_000, objects: 10 } });
+    await L.commit({ id: b0.id, etag: "c", size: 50 }, "bases/c.json");
+    await L.setBudget({ b: 500 });
+    const grow = await L.reserve({ key: "repo/data/more", bytes: 10, epoch: 0, limits: lim });
+    const shrink = await L.reserve({ key: "bases/c.json", bytes: 2, epoch: 0, limits: lim, bindH: "AAAA" });
+    const lease = await L.reserve({ key: "prune.lock", bytes: 2, epoch: 0, limits: lim, pruning: true });
+    const index = await L.reserve({ key: "repo/index/i1", bytes: 100, epoch: 0, limits: { bytes: 1000, objects: 10 }, pruning: true });
+    ok(!grow.ok && shrink.ok && lease.ok && index.ok, "over its ceiling (950 > 500): a growing write refused; a shrinking overwrite, prune's lease and its index files admitted", { grow, shrink, lease, index });
+    ok(shrink.ok, "…and a bases/ record written with no host was bound by the first hosted write (AAAA)");
+    await L.commit({ id: shrink.id, etag: "c2", size: 2 }, "bases/c.json");
+    const other = await L.reserve({ key: "bases/c.json", bytes: 2, epoch: 0, limits: lim, bindH: "BBBB" });
+    ok(!other.ok && other.why === "owner", "…after which another host can't write it", other);
+  }
 } finally {
   rmSync(T, { recursive: true, force: true });
 }

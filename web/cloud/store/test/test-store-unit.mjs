@@ -577,6 +577,32 @@ try {
     r = await handle(new Request(B + "/v1/budget", { method: "POST", headers: { "x-sb-time": String(Math.floor(at() / 1000)), authorization: "SBOwner " + ownerSig(bv.ownerKey, "x") }, body: owner }), env);
     ok(r.status === 403, "an owner can't set a budget (admin only)", r.status);
   }
+  // ---------- part 3's pre-review: the epoch before the age guard; one key's failed look in DeleteObjects ----------
+  {
+    const env = mkEnv({ backend: new DiskBackend(join(T, "pr3-" + Math.random().toString(36).slice(2))), now: () => Date.now() });
+    const t = () => Math.floor(Date.now() / 1000);
+    const mintNow = async (vol, mode, extra = {}) => { const tt = t(), body = JSON.stringify({ volume: vol.volume, mode, ...extra }); return (await handle(new Request(B + "/v1/tokens", { method: "POST", headers: { "x-sb-time": String(tt), authorization: "SBOwner " + ownerSig(vol.ownerKey, `sb-mint\n${vol.volume}\n${mode}\n${tt}\n${sha(body)}`) }, body }), env)).json(); };
+    const vol = await (await handle(new Request(B + "/v1/volumes", { method: "POST", body: "{}" }), env)).json();
+    const P = `vols/${vol.volume}/`;
+    const rw = await mintNow(vol, "rw", { host: "h1" }), pr = await mintNow(vol, "prune");
+    const sNow = (cred, method, path, o = {}) => handle(sign(cred, method, path, { at: Date.now(), ...o }), env);
+    await sNow(rw, "PUT", "/s3/sb/" + P + "repo/data/aa/f", { body: "f", headers: { "if-none-match": "*" } });
+    const adminBody = JSON.stringify({ volume: vol.volume }), tt = t();
+    const eb = await handle(new Request(B + "/v1/epoch", { method: "POST", headers: { "x-sb-time": String(tt), authorization: "SBAdmin " + createHmac("sha256", Buffer.from(env.ADMIN_KEY, "base64url")).update(`sb-admin-epoch\n${tt}\n${sha(adminBody)}`).digest("base64url") }, body: adminBody }), env);
+    ok(eb.status === 200, "(the admin starts a new epoch)", eb.status);
+    const r = await sNow(pr, "DELETE", "/s3/sb/" + P + "repo/data/aa/f");
+    ok(r.status === 403 && /predates the volume/.test(await r.text()), "a pre-epoch prune token is told about the epoch, not the object's age");
+    // (DeleteObjects: a look that fails for one key is that key's error)
+    const env2 = mkEnv();
+    const v2 = await newVolume(env2), w2 = await mint(env2, v2, "rw"), p2 = await mint(env2, v2, "prune");
+    for (const n of ["a", "b", "c"]) await s3(env2, w2, "PUT", `vols/${v2.volume}/repo/data/aa/${n}`, { body: n, headers: { "if-none-match": "*" } });
+    const be = env2.backend, head = be.head.bind(be);
+    be.head = (b, k) => (k.endsWith("/b") ? Promise.reject(new Error("look failed")) : head(b, k));
+    const xml = `<Delete>${["a", "b", "c"].map((n) => `<Object><Key>vols/${v2.volume}/repo/data/aa/${n}</Key></Object>`).join("")}</Delete>`;
+    const d = await handle(sign(p2, "POST", "/s3/sb/?delete", { body: xml }), env2);
+    const txt = await d.text();
+    ok(d.status === 200 && /<Error><Key>[^<]*\/b<\/Key><Code>InternalError/.test(txt) && /<Deleted><Key>[^<]*\/a</.test(txt) && /<Deleted><Key>[^<]*\/c</.test(txt), "DeleteObjects: a key whose look fails is its own error; the others are deleted", txt.slice(0, 300));
+  }
 } finally {
   rmSync(T, { recursive: true, force: true });
 }

@@ -65,7 +65,7 @@ export class VolumeLedger extends DurableObject<Record<string, unknown>> {
     if ((await this.core.state()).checking > 0) await this.arm();
   }
 
-  async reserve(o: { bucket: string; key: string; bytes: number; epoch: number; limits: Limits; bindH?: string | null }): Promise<ReserveResult> {
+  async reserve(o: { bucket: string; key: string; bytes: number; epoch: number; limits: Limits; bindH?: string | null; pruning?: boolean }): Promise<ReserveResult> {
     await this.name(o.bucket);
     const r = await this.core.reserve(o);
     if (r.ok) await this.arm();
