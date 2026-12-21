@@ -1,0 +1,115 @@
+# host/: the Sagebrush agent host
+
+The agent host is the program a person runs on their own computers: laptops, servers and cloud VMs. It runs their
+agents (Claude Code, Codex and open models) with their own subscriptions and keys, on their own files, autonomously:
+sensors, schedules, messages between agents, and memory. The Agents page connects to it over an end-to-end encrypted
+channel.
+
+This folder is landing from a working prototype (the sb-host prototype, used daily by William in December 2026), slice by
+slice. The prototype at `landing-spec-2026-12-20` (host `ce8d52e`, page `10ff4155f3`) is the specification; each
+slice is cut fresh from master, not rebased from the prototype. It is licensed like the rest of Sagebrush: Apache-2.0
+OR MIT.
+
+## Status: P1, transport
+
+Nothing a person sees has changed yet: the page's side of the channel, and `sagebrush host` itself, come in later
+PRs. P1 adds how a client (a browser, the terminal client, the app) reaches a host and talks to it end to end
+encrypted:
+
+| file | what |
+|---|---|
+| `src/relay/relay.ts`, `main.ts` | the relay: hosts register by an Ed25519 challenge, clients ask for a host by id, pipes are spliced; gated (admission), metered, bounded (below) |
+| `src/relay/admission.ts` | the admission hook's self-hosted form: a token list (hashes only), re-read when it changes |
+| `src/relay/wire.ts` | a host's relay id, a relay's origin, the texts a host signs (bound to the relay's origin and a fresh nonce) |
+| `src/link/keys.ts` | the host's keys (Ed25519 for the relay, X25519 for Noise), a versioned state file at 0600; the prototype's migrated |
+| `src/link/channel.mjs` | the channel on master's Noise core (`web/workspace/fleet/channel/noise-core.mjs`): IK, AES-GCM, text in pieces |
+| `src/link/conn.ts`, `relaylink.ts`, `loopback.ts` | a connection is its device key, by either way in: the relay's pipes, or loopback with the same Noise channel |
+| `src/sessions.ts` | the person's devices: the one-time pairing code, adding with a fingerprint confirmation, removal, the idle limit |
+| `src/verbs/device.ts` | `hello`, `device.add`, `device.remove`, `device.list` |
+| `src/transport.ts` | the glue: JSON-RPC on each connection, hello first, every call checked against the device list |
+| `src/defaults.ts` | every default limit and time of the above, in one table, each with why |
+
+### Sessions are device keys
+
+A client's device key is its Noise static key (a browser's is a non-extractable WebCrypto key, in the page's PR). The
+host knows a device by that key whichever way it comes, the relay or loopback; nothing is trusted because it's
+local (on a shared computer every agent and every user is local).
+- **Pairing:** an unknown key is let in only with the host's one-time code, which the host shows in its own terminal
+  or panel, never in a message. The code works once, for 5 minutes, and after 5 wrong tries pairing locks until a new
+  code is made on the host.
+- **Adding from a device the host knows** (`device.add`) is two calls, never one: the request answers the new key's
+  fingerprint, the person compares it with the one the new device shows, and only a second call with that
+  fingerprint adds it. A new device is announced to the connected ones (`device.added`) and in the host's log.
+- **Removing** (`device.remove`) ends that key's connections at once, and the key is refused from then on (that
+  device makes a new key to come back).
+- A device unused for 90 days is let go (it pairs again); each device's last use is in `device.list`. A connection
+  that sends nothing for 30 minutes is closed.
+
+### The relay: what it sees
+
+The relay is a small program anyone can run (`bun host/src/relay/main.ts --origin wss://relay.example --tokens
+FILE`); it won't start without a token list or an explicit `--open` (a self-hosted test relay). Hosts and clients
+both show a sign-in token: a host when it registers, a client when it asks for a host, before any pipe opens. Everything a client and a host say to each
+other through it is Noise ciphertext: it can't read it, change it, or stand in for the host. What it does see:
+- the IP address of each socket (kept in memory for the limits below; never logged);
+- which host ids are registered, which host id each client asks for, and the account each sign-in token belongs to
+  (the token itself is never logged or stored, only its hash in the token list);
+- when each pipe opens and closes, to which host id, and how many bytes pass each way (metered per account).
+
+It logs host ids, accounts and refusals, and once an hour each account's pipes and bytes: never a payload, a token
+or an address. Its limits: WebSocket connections per IP and in all, registrations per IP per minute, pipes per host
+id open at once and opened per minute (a token bucket), frame size (one Noise message), deadlines to register and to accept, pipe idle time, bytes held before the host
+accepts and bytes buffered for a reader that stopped reading.
+
+## P0, foundations
+
+| file | what |
+|---|---|
+| `src/protocol.ts` | version negotiation at `hello`; the method families each slice owns; bound contexts for wrapped keys (`wrapAad`, `wrapKey`, `unwrapKey`) |
+| `src/verbs.ts` | the verb table: each method registered by its own module, in its family, once |
+| `src/state-file.ts` | versioned state files: `{v, data}`, migrations, newer versions refused, atomic writes at mode 0600 |
+| `src/pool.ts` | several Claude subscriptions used in turn (CoCalc's Auto pool, re-implemented), its file versioned |
+| `src/address.ts` | addresses (`place:~/path:line`), one name per file everywhere |
+| `src/safe-regex.ts` | the linear-time matcher for patterns agents give watches |
+| `test/kit.mjs` | the test kit: temp HOME, free ports, children killed with their process group, a reporter |
+
+## The slices
+
+These are from the landing plan. Each is one to three PRs, reviewed in the usual lanes, with SEC first where it
+matters.
+
+| slice | contents |
+|---|---|
+| P0 | foundations |
+| P1 | transport: the Noise channel (master's `web/workspace/fleet/channel`), relay, pairing, sessions (this; the page's side next) |
+| P2 | host core: conversations, the Claude Code and Codex drivers, pinned installs, MCP, terminal; the page's `page.ts` split first |
+| P3 | install, service, signed upgrades, releases; `sagebrush host` in the `sagebrush` executable |
+| P4 | files and addresses on hosts |
+| P5 | notebooks on hosts |
+| P6 | agents together: messages, memory, cross-chat reading, search |
+| P7 | sensors |
+| P8 | open models (Pi's agent loop) and isolation profiles |
+| P9 | the store as a Worker (spending cap, retention) |
+| P10 | Cloud on hosts |
+| P11 | Cloud in the browser and accounts (on master's signed device chain) |
+| P12 | later: agents in 3D and in a tab, the needs-you inbox, and more |
+
+## Rules for code here
+
+- **The protocol has one file and one owner.** Methods are named in `protocol.ts`'s families, and their types are
+  added there in the slice's own PR.
+- **Verbs are registered, never switched on.** Each area's verbs live in `src/verbs/<area>.ts` and register
+  themselves in the table, so slices don't edit the same lines.
+- **Every state file is versioned** (`state-file.ts`). A file from a newer host is refused, never read as if it were
+  older. The prototype's unversioned files are version 0, with a migration.
+- **Every wrapped key is bound to its context:** purpose, version, account, which key it is and its generation, and
+  whom it's for. A wrap never opens in another slot.
+- **No real agent runs in tests.** Suites use stub agents and fake APIs, start hosts in a temp HOME, and kill what
+  they started by PID.
+
+## Tests
+
+Each suite says where CI runs it in its `// ci:` header (`scripts/web-tests.mjs` finds `host/**/test-*.mjs`).
+
+    bun host/test/test-protocol.mjs     # or any other suite
+    node scripts/web-tests.mjs plan checks.1
