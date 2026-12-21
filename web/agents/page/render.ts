@@ -1,0 +1,154 @@
+// The Agents page (web/agents/page.ts): drawing the chat.
+import { render as markdown } from "../../markdown";
+import { colorBlock } from "../code-color";
+import type { Thread, Turn, UserEntry } from "../../workspace/agent-chat/events";
+import { userNode as viewUserNode, turnNode as viewTurnNode } from "../../workspace/agent-chat/view";
+import { renderComposerState } from "../../workspace/agent-chat/composer";
+import { entryUrl } from "../../workspace/entry-url";
+import { turnMarkdown, userMarkdown } from "../../workspace/agent-chat/transcript";
+import { renderConn } from "./connection";
+import { $, toast } from "./dom";
+import { showDraft } from "./drafts";
+import { renderHeader } from "./header";
+import { hooks } from "./hooks";
+import { renderArtifacts } from "./pane";
+import { answer } from "./send";
+import { agentName, current, isRunning, queues, session } from "./session";
+import { renderSidebar } from "./sidebar";
+import { LINUX_PROTO, setOpenArtifact, workspace } from "./state";
+
+// ---------------------------------------------------------------------------
+// Rendering
+
+let frame = 0;
+export function schedule() {
+  if (!frame) frame = requestAnimationFrame(() => {
+    frame = 0;
+    renderAll();
+  });
+}
+
+let mathModule: Promise<{ typeset(el: Element): void }> | null = null;
+export function typeset(el: Element) {
+  if (!el.querySelector(".math[data-tex]")) return;
+  mathModule ??= import(new URL("../sagebrush-math.js", import.meta.url).href);
+  mathModule.then((m) => m.typeset(el)).catch(() => {});
+}
+
+// (a message's code blocks in colour, up to CODE_COLOR_MAX characters each: a longer one, re-rendered as it streams,
+//  stays plain)
+const CODE_COLOR_MAX = 64 * 1024;
+export function md(src: string): string {
+  return markdown(src, { remote: "click", highlight: (code, lang) => (code.length <= CODE_COLOR_MAX ? colorBlock(code, lang) : null) });
+}
+
+export function renderAll() {
+  renderSidebar();
+  renderThread();
+  renderArtifacts();
+  renderComposer();
+  // (the prototype: each chat its own agent, so the header says the shown chat's)
+  if (LINUX_PROTO) renderHeader();
+}
+
+
+// What's in the DOM, by entry, so a streaming turn re-renders alone.
+const rendered = new Map<string, { node: HTMLElement; key: string }>();
+let renderedThread = "";
+
+export function renderThread() {
+  const thread = current();
+  const log = $("#log");
+  if (renderedThread !== thread.id) {
+    for (const r of rendered.values()) r.node.remove();
+    rendered.clear();
+    renderedThread = thread.id;
+  }
+  $("#empty").hidden = thread.entries.length > 0;
+  $("#log-tools").hidden = thread.entries.length === 0;
+  // (#1792: everything the chat has made, to open again, even with the pane closed)
+  $("#all-arts-chat").hidden = !thread.artifacts.length;
+  const nearEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 80;
+  const seen = new Set<string>();
+  let prev: HTMLElement | null = null;
+  // (a steer shown inside the turn it went into isn't shown again on its own; that turn redraws when its tag changes)
+  const inline = new Map<string, UserEntry>();
+  for (const e of thread.entries) if (e.kind === "turn") for (const p of e.parts) if (p.kind === "steer") { const u = thread.entries.find((x): x is UserEntry => x.kind === "user" && x.id === p.id); if (u) inline.set(u.id, u); }
+  for (const entry of thread.entries) {
+    if (entry.kind === "user" && inline.has(entry.id)) continue;
+    const eid = entry.kind === "user" ? entry.id : entry.turn_id;
+    seen.add(eid);
+    const steers = entry.kind === "turn" ? entry.parts.filter((p) => p.kind === "steer").map((p) => { const u = inline.get((p as { id: string }).id); return u ? `${u.receipt ?? ""}|${!!u.settled}` : ""; }) : [];
+    const key = entry.kind === "user" ? `${entry.mode}|${entry.receipt ?? ""}|${!!entry.settled}` : JSON.stringify([entry.parts, entry.tools, entry.attention, entry.state, entry.error, !!entry.away, steers]);
+    let r = rendered.get(eid);
+    if (!r || r.key !== key) {
+      const node = entry.kind === "user" ? userNode(entry) : turnNode(thread, entry);
+      if (r) r.node.replaceWith(node);
+      else if (prev) prev.after(node);
+      else log.append(node);
+      r = { node, key };
+      rendered.set(eid, r);
+      typeset(node);
+    }
+    prev = r.node;
+  }
+  for (const [k, r] of rendered) if (!seen.has(k)) (r.node.remove(), rendered.delete(k));
+  if (nearEnd) scrollToEnd(false);
+  for (const f of hooks.threadRender) f(thread);
+}
+
+export function scrollToEnd(force: boolean) {
+  const log = $("#log");
+  if (force || log.scrollHeight - log.scrollTop - log.clientHeight < 200) log.scrollTop = log.scrollHeight;
+}
+
+function userNode(e: UserEntry): HTMLElement {
+  return e.marker ? viewUserNode(e, md) : withCopy(viewUserNode(e, md), () => userMarkdown(e));
+}
+
+function turnNode(thread: Thread, turn: Turn): HTMLElement {
+  const node = viewTurnNode(thread, turn, {
+    answer: (att, approve, turnId, instance) => answer(thread, att, approve, turnId, instance),
+    openArtifact: (id) => { setOpenArtifact(id); renderArtifacts(); },
+    md,
+  });
+  // (a steer shown inside the turn keeps its own Copy, as it had as a message of its own)
+  for (const el of node.querySelectorAll<HTMLElement>(".inline-steer[data-steer]")) {
+    const u = thread.entries.find((x): x is UserEntry => x.kind === "user" && x.id === el.dataset.steer);
+    if (u) withCopy(el, () => userMarkdown(u));
+  }
+  return withCopy(node, async () => turnMarkdown(thread, turn, { agent: agentName(), link: await fileLinks(thread) }));
+}
+
+// Copy, as Markdown (decided Nov 19 2026): one message (its Copy, shown on hover), or the whole chat (the header's Copy
+// chat), the files the agent wrote as links to them on this site
+function withCopy(node: HTMLElement, text: () => string | Promise<string>): HTMLElement {
+  const b = document.createElement("button");
+  b.className = "copy-msg";
+  b.type = "button";
+  b.textContent = "Copy";
+  b.title = "Copy this message as Markdown";
+  b.onclick = () => void copyText(text);
+  node.append(b);
+  return node;
+}
+export function copyText(text: () => string | Promise<string>, done = "Copied") {
+  return Promise.resolve().then(text).then((t) => navigator.clipboard.writeText(t)).then(() => toast(done), () => toast("Couldn't copy"));
+}
+/** The files the chat's agent wrote: their addresses on this site, where the workspace has them. */
+export async function fileLinks(thread: Thread): Promise<(path: string) => string | null> {
+  const ws = workspace, links = new Map<string, string>();
+  if (ws) for (const a of thread.artifacts) if (a.path && !links.has(a.path)) {
+    const e = await ws.stat(a.path).catch(() => null);
+    const url = e && entryUrl(e);
+    if (url) links.set(a.path, new URL(url, location.href).href);
+  }
+  return (path) => links.get(path) ?? null;
+}
+
+export function renderComposer() {
+  showDraft();
+  renderComposerState(isRunning(current()), queues.get(current().id)?.length ?? 0, session.isAway(current()), session.canSteer(current()));
+  renderConn();
+}
+
