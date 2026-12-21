@@ -64,7 +64,7 @@ const FENCE_ESC = /^( {0,3}(?:`{3,}|~{3,}))(\\*)(\{(?:code-cell|raw-cell)\}.*)$/
 const LINE_ESC = /^(\\*)(\+\+\+.*|<!-- sagebrush-.*)$/;
 const CODE_ESC = /^(\\*)(\+\+\+[ \t]*id.*|<!-- sagebrush-.*)$/;
 function escapeLines(code: string, inCode = false): string {
-  return code.split("\n").map((l) => {
+  return code.replace(/\r\n?/g, "\n").split("\n").map((l) => {
     const f = inCode ? null : FENCE_ESC.exec(l);
     if (f) return `${f[1]}\\${f[2]}${f[3]}`;
     const m = (inCode ? CODE_ESC : LINE_ESC).exec(l);
@@ -92,8 +92,7 @@ function readDoc(name: string, text: string): Doc {
   const ids = withCellIds(name, cells);
   doc.cells.forEach((cell, i) => {
     cell.id = ids[i].id;
-    // The shared serializer only supports Markdown attachments. Include
-    // any others in the final ownership check so loss fails closed.
+    // Include even nonstandard code attachments in the ownership check.
     if (ids[i].attachments) cell.attachments = ids[i].attachments;
   });
   return doc;
@@ -170,10 +169,11 @@ function parseCells(name: string, text: string, mark: boolean): { cells: Cell[];
   // Use the separators recognized by MyST, so a marker belongs to the
   // following cell even when its body is a code or raw fence.
   const { seps, tail }: { seps: string[]; tail: string } = d.metadata.sagebrush.myst;
+  // MyST supplies a placeholder cell without a separator for an empty body.
   const markerLine = /^\+\+\+[ \t]*id\b/;
   d.cells.forEach((cell, i) => {
     let inFence = false;
-    for (const line of seps[i].split("\n")) {
+    for (const line of (seps[i] ?? "").split("\n")) {
       if (/^ {0,3}(`{3,}|~{3,})\{(?:code-cell|raw-cell)\}/.test(line)) inFence = true;
       if (!markerLine.test(line)) continue;
       const match = /^\+\+\+ id=([a-zA-Z0-9_-]{1,64})[ \t]*$/.exec(line);
