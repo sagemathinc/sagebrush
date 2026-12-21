@@ -990,7 +990,7 @@ class Expression:
         self._s, self._repr, self._fast, self._h = s, None, None, None
 
     def __reduce__(self):
-        return (_gaussian_expr if self._gaussian else Expression, (self._s,))
+        return (_gaussian_expr if getattr(self, "_gaussian", False) else Expression, (self._s,))
 
     def parent(self):
         """The symbolic ring SR.
@@ -1018,7 +1018,7 @@ class Expression:
             if r is not None:
                 return r
         r = _one(op, o, self._s) if rev else _one(op, self._s, o)
-        if self._gaussian and r._s.startswith(("n", "z")):
+        if getattr(self, "_gaussian", False) and r._s.startswith(("n", "z")):
             r._gaussian = isinstance(other, (int, _Fraction)) or getattr(other, "_gaussian", False)
         if r._s == "c?" and op in _SIGN_ERRORS and ("c+" in (o, self._s) or "c-" in (o, self._s)):
             # oo*0, oo - oo: Sage's infinity raises (SignError), where the
@@ -1054,7 +1054,7 @@ class Expression:
         if self._s[:1] == "R":
             return _rel_arith("mul", self, Expression(_to_s(-1)), False)
         r = _one("neg", self._s)
-        r._gaussian = self._gaussian
+        r._gaussian = getattr(self, "_gaussian", False)
         return r
     def __pos__(self): return self
     def __abs__(self):
@@ -2725,7 +2725,7 @@ class Expression:
             # straddles a cut. Conjugate the result of each refinement.
             return _one("fun", "conjugate", self._s)
         r = self.real() - Expression(_call("const", "I")[0]) * self.imag()
-        if self._gaussian and r._s.startswith(("n", "z")):
+        if getattr(self, "_gaussian", False) and r._s.startswith(("n", "z")):
             # (the conjugate of a Gaussian value is Gaussian: a sequence of
             # z and z.conjugate() stays in Sage's complex field)
             r._gaussian = True
@@ -3337,7 +3337,7 @@ class _SymbolicRing:
             sage: SR(AA(2).sqrt()*AA['a,b'].gen())
             1.414213562373095?*a
         """
-        if isinstance(v, Expression) and v._gaussian:
+        if isinstance(v, Expression) and getattr(v, "_gaussian", False):
             return Expression(v._s)
         # A decimal literal keeps its digits for subsequent conversion to QQ.
         if type(v) is complex or (isinstance(v, float) and type(v).__name__ == "_RealLiteral"):
