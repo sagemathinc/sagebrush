@@ -79,11 +79,20 @@ function furtherTurn(m: Turn, t: Turn): Turn {
   // (as far on: theirs)
   let win = t, lose = m;
   for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) { if (a[i] > b[i]) { win = m; lose = t; } break; }
+  // (a tool call or a card only the other copy has: kept, never dropped with that copy (a copy recovered from only
+  //  what changed may lack the calls that didn't))
+  const extra = (k: "tools" | "attention") => {
+    const w = (win[k] ?? {}) as Record<string, unknown>, l = (lose[k] ?? {}) as Record<string, unknown>;
+    const more = Object.entries(l).filter(([id]) => !Object.hasOwn(w, id));
+    return more.length ? Object.fromEntries([...Object.entries(w), ...more]) : null;
+  };
+  const tools = extra("tools"), attention = extra("attention");
+  const out = tools || attention ? { ...win, ...(tools ? { tools: tools as Turn["tools"] } : {}), ...(attention ? { attention: attention as Turn["attention"] } : {}) } : win;
   // (a steer drawn inside the turn in one copy only: kept there, where it went in)
-  if (!lose.parts.some((p) => p.kind === "steer" && !win.parts.some((q) => q.kind === "steer" && q.id === p.id))) return win;
+  if (!lose.parts.some((p) => p.kind === "steer" && !win.parts.some((q) => q.kind === "steer" && q.id === p.id))) return out;
   const keyed = (ps: Part[]) => ps.map((p, i) => [p, partKey(p, i)] as const);
   const parts = mergeSeq(keyed(win.parts), keyed(lose.parts), (x) => x[1], (w) => w, (x) => x[0].kind === "steer", true).map((x) => x[0]);
-  return { ...win, parts };
+  return { ...out, parts };
 }
 function furtherEntry(m: Entry, t: Entry): Entry {
   if (m.kind === "turn" && t.kind === "turn") return furtherTurn(m, t);

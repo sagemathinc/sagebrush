@@ -565,6 +565,51 @@ for (const live of [true, false]) {
   check(a?.body === "print(2)" && a?.turn_id === "t2" && s.artifacts[0]?.body === "print(2)" && s.artifacts[0]?.turn_id === "t2" && s.title === "Renamed in A" && texts(s).join() === "hi,again", `keepLegacy (${live ? "heard live" : "at the next load"}): a stale classic save doesn't take an artifact back to an earlier turn's content`, { here: a, stored: s.artifacts, title: s.title });
 }
 
+{
+  // (the localStorage fallback: tool `calc` output 42 written; the turn completes ("Done" and 1,000 dots); the page
+  //  leaves, its journal kept but its write failing (storage full); the next page opens IndexedDB: the journal's change
+  //  is made whole from the record left in localStorage, so 42 stays, now and after another reload)
+  const ls = kv();
+  const env1 = { backend: localBackend(ls), bus: bus(), local: ls };
+  const A = await tab(env1);
+  A.state.threads.push(thread("T", [user("u", "calc"), turn("tc", [], { tools: { calc: { call: "calc", tool: "python", name: "python", status: "ok", output: "42" } } })]));
+  A.x("T").entries[1].parts.push({ kind: "tool", call: "calc" });
+  A.store.save(A.state); await A.store.flush();
+  const tc = A.x("T").entries[1];
+  tc.parts.push({ kind: "message", id: "m", revision: 0, text: "Done" + ".".repeat(1000), truncated: false });
+  tc.outcome = "completed"; tc.state = "completed";
+  A.store.save(A.state);
+  const real = env1.backend.update;
+  env1.backend.update = async () => { const e = new Error("quota"); e.name = "QuotaExceededError"; throw e; };
+  A.store.pagehide();
+  await sleep(10);
+  env1.backend.update = real;
+  const env2 = { backend: memoryBackend(), bus: bus(), local: ls };
+  const out = (T) => { const t = T.x("T")?.entries.find((e) => e.kind === "turn"); return { output: t?.tools?.calc?.output, outcome: t?.outcome, reply: t?.parts.find((p) => p.kind === "message")?.text.slice(0, 4) }; };
+  const B = await tab(env2); await B.store.flush();
+  const C = await tab(env2);
+  const b = out(B), c = out(C);
+  check(b.output === "42" && b.outcome === "completed" && b.reply === "Done" && c.output === "42" && c.reply === "Done", "a fallback journal whose write failed, recovered with IndexedDB: the saved tool output kept with the completed reply, and after another reload", { b, c });
+}
+{
+  // (a journal's delta whose record is gone (site data partly cleared): never a partial chat (its earlier messages
+  //  missing))
+  const env = { backend: memoryBackend(), bus: bus(), local: kv() };
+  const A = await tab(env);
+  A.state.threads.push(thread("P", [user("p1", "earlier"), turn("tp", ["reply"], { outcome: "completed" })]));
+  A.store.save(A.state); await A.store.flush();
+  A.x("P").entries.push(user("p2", "later"));
+  A.store.save(A.state);
+  const real = env.backend.update;
+  env.backend.update = async () => { throw new Error("page gone"); };
+  A.store.pagehide();
+  await sleep(10);
+  env.backend.update = real;
+  env.backend.recs.delete("P");
+  const B = await tab(env);
+  check(!B.x("P") || texts(B.x("P")).join() === "earlier,later", "a journal's delta without its record: no partial chat restored", B.x("P") && texts(B.x("P")));
+}
+
 const failed = results.filter(([ok]) => !ok).length;
 console.log(`${results.length - failed}/${results.length} passed`);
 process.exit(failed ? 1 : 0);

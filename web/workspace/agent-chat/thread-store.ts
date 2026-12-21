@@ -297,6 +297,9 @@ function fromDelta(d: unknown, had: Thread | undefined): unknown {
   const x = d as Delta | null;
   if (!x || typeof x !== "object" || !Array.isArray(x.entries) || !Array.isArray(x.order)) return d;
   const { order, ...rest } = x;
+  // (its record gone (site data partly cleared): whole only if it holds every entry, whole, and its tabs; else
+  //  nothing, never a partial chat)
+  if (!had && !(Array.isArray(x.artifacts) && !x.entries.some((e) => !e || (e as { toolsDelta?: true }).toolsDelta) && order.every((k) => x.entries.some((e) => entryKey(e) === k)))) return null;
   const hadBy = new Map((had?.entries ?? []).map((e) => [entryKey(e), e]));
   const mine = new Map<string, Entry>();
   for (const e0 of x.entries) {
@@ -437,6 +440,15 @@ export class ChatStore {
         const seen = this.seenThreads();
         for (const t of v.threads) take(t, 0, undefined, undefined, seen?.get((t as Thread | null)?.id ?? ""));
       }
+      // (records kept in localStorage while IndexedDB wouldn't open: before the journals, whose changes may be over
+      //  them (a journal's delta is made whole from its chat's record, wherever that is))
+      if (this.env.backend.kind !== "local") for (const k of localKeys(local, LOCAL_PREFIX)) {
+        const rraw = local.getItem(k), r = parse(rraw) as Rec | null;
+        this.extras.keys.push(k); this.extras.raws.set(k, rraw);
+        if (!r || typeof r.id !== "string") continue;
+        if (r.deleted !== undefined) { if ((this.dead.get(r.id) ?? -1) < r.deleted) { this.dead.set(r.id, r.deleted); threads.delete(r.id); this.present.add(r.id); } continue; }
+        take(parse(r.json), 0);
+      }
       // (journals: tabs that went away with a write still waiting)
       for (const k of localKeys(local, JOURNAL_PREFIX)) {
         const jraw = local.getItem(k), j = parse(jraw) as Journal | null;
@@ -454,14 +466,6 @@ export class ChatStore {
         }
         // (an item of only what changed: made whole from the stored copy first)
         for (const it of j.items) take(it?.delta ? fromDelta(it.thread, threads.get((it.thread as { id?: unknown } | null)?.id as string)) : it?.thread, typeof it?.born === "number" ? it.born : 0, typeof it?.rev === "number" ? it.rev : -1, it?.base && typeof it.base === "object" ? it.base : undefined);
-      }
-      // (records kept in localStorage while IndexedDB wouldn't open)
-      if (this.env.backend.kind !== "local") for (const k of localKeys(local, LOCAL_PREFIX)) {
-        const rraw = local.getItem(k), r = parse(rraw) as Rec | null;
-        this.extras.keys.push(k); this.extras.raws.set(k, rraw);
-        if (!r || typeof r.id !== "string") continue;
-        if (r.deleted !== undefined) { if ((this.dead.get(r.id) ?? -1) < r.deleted) { this.dead.set(r.id, r.deleted); threads.delete(r.id); this.present.add(r.id); } continue; }
-        take(parse(r.json), 0);
       }
     }
     const index = this.readIndex();
