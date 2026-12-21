@@ -89,7 +89,12 @@
   "owner": "Sage numerics",
   "reason": "The subdivision count and convergence thresholds are quadrature parameters."
  },
- "lib/_sage_expr.py :: Expression.subs :: return _reduce_maxima(result) if \"F4:@max\" in result._s else result #0": {
+ "lib/_sage_expr.py :: Expression.subs :: if \"F4:@max\" in result._s: #0": {
+  "class": "none",
+  "owner": "Sage numerics",
+  "reason": "Symbolic maximum evaluation."
+ },
+ "lib/_sage_expr.py :: Expression.subs :: result = _reduce_calls(result, \"F4:@max\", {\"fun:max\": _symbolic_max}) #0": {
   "class": "none",
   "owner": "Sage numerics",
   "reason": "Symbolic maximum evaluation."
@@ -337,26 +342,6 @@
   "class": "none",
   "owner": "sage kernel",
   "reason": "an expression QQbar can't read (a variable, a transcendental constant, a failed identification) is not a non-real algebraic constant: the order stays SR's, it refuses nothing"
- },
- "lib/_sage_expr.py :: _reduce_maxima :: args[i] = _reduce_maxima(t) #0": {
-  "class": "none",
-  "owner": "Sage numerics",
-  "reason": "Symbolic maximum evaluation."
- },
- "lib/_sage_expr.py :: _reduce_maxima :: def _reduce_maxima(expr): #0": {
-  "class": "none",
-  "owner": "Sage numerics",
-  "reason": "Symbolic maximum evaluation."
- },
- "lib/_sage_expr.py :: _reduce_maxima :: if \"F4:@max\" in t._s: #0": {
-  "class": "none",
-  "owner": "Sage numerics",
-  "reason": "Symbolic maximum evaluation."
- },
- "lib/_sage_expr.py :: _reduce_maxima :: if op[0] == \"fun:max\": #0": {
-  "class": "none",
-  "owner": "Sage numerics",
-  "reason": "Symbolic maximum evaluation."
  },
  "lib/_sage_expr.py :: _ring_roots :: except (TypeError, ValueError, NotImplementedError, ArithmeticError): #0": {
   "class": "none",
@@ -678,7 +663,7 @@
   "owner": "Sage-mode symbolic sums",
   "reason": "a sum from -oo is refused as Sage refuses it (Maxima asks for the summand's sign), and its doctest: an unsupported question, not a cap"
  },
- "lib/_sage_expr.py :: _chebyshev :: raise NotImplementedError(\"%s needs a nonnegative integer degree and a polynomial or symbolic argument\" % name) #0": {
+ "lib/_sage_expr.py :: _chebyshev :: raise NotImplementedError(\"%s needs a nonnegative integer degree and a polynomial, exact or symbolic argument\" % name) #0": {
   "class": "coverage",
   "owner": "Sage kernel",
   "reason": "Unsupported argument domains for symbolic constructors or fraction fields, or an unavailable numerical backend."

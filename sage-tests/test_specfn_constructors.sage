@@ -165,9 +165,37 @@ print("Sage symbol", u(z).diff(z), u(z).subs(z,3))
 n = SR.var('n')
 print(u(n+2) - (3/2)*u(n+1) + (1/2)*u(n))
 
+from sympy import false, true
+n = symbols('n')
+r = n.subs(n,False)
+print("false result", bool(r), r == False, r is false, r == 0, u(r) == u(0))
+r = n.subs(n,True)
+print("true result", bool(r), r == True, r is true, r == 1, u(r) == u(1))
+
+x = SR.var('x')
+print("shifted", chebyshev_T(2,x+1e8).subs(x=-10^8), chebyshev_U(2,x+1e8).subs(x=-10^8))
+print("degree doubling", chebyshev_T(50,x+0.9).subs(x=0), chebyshev_U(50,x+0.9).subs(x=0))
+print("endpoint", (chebyshev_T(50,SR(1.0)), chebyshev_U(50,SR(1.0))))
+for h in (chebyshev_T, chebyshev_U):
+    print("exact", h(50,x+1/3).subs(x=0), h(5,SR(1/3)), h(5,SR(2)), h(5,1/3), h(5,2))
+y = SR.var('y')
+print("partial", chebyshev_T(50,x+y).subs(y=0).subs(x=0.9), chebyshev_U(50,x+y).subs(y=0).subs(x=0.9))
+print("nested", (1 + chebyshev_T(2,chebyshev_U(2,x+1))).subs(x=-1))
+
+print("constant keys", u(pi+e).subs({pi:3,e:2}), u(pi+e).subs({e:2,pi:3}), u(pi).subs(e,2))
+constants = (pi, e, I, euler_gamma, oo)
+print("constant atoms", [u(c).subs(pi,7) for c in constants])
+print("imaginary key", u(e+I).subs({e:3,I:4}), u(I*x).subs({I:3,x:2}))
+print("constant dictionary", [u(c).subs({pi:2,e:3,I:4,euler_gamma:5,oo:6}) for c in constants])
+
+print("parsed Bessel", SR('bessel_I(1,1)').subs({bessel_I(1,1):3}), SR(str(bessel_I(1,1))) - bessel_I(1,1))
+print("parsed substitution", SR('bessel_I(1,x)').subs(x=0), SR('bessel_I(1,x)').subs(x=1.0))
+print("parsed sum", SR('2*bessel_I(1,1)+bessel_I(0,2)').subs({bessel_I(1,1):3}))
+
 # function also binds its name in the session.
 builtin = bessel_I
 f = function('bessel_I')
+print("rebound", SR('bessel_I(1,1)').subs({builtin(1,1):3}), SR('bessel_I(1,1)').subs({f(1,1):3}))
 print("distinct", bool(f(1,1) == builtin(1,1)), f(z).operator()(z), builtin(1,1).n())
 try:
     f(1,1).n()

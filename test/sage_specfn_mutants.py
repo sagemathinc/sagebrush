@@ -5,6 +5,10 @@ from sage_numerics_mutants import check, fault
 if __name__ == "__main__":
     space = "import _sage_matrix as m\nm._FractionFieldSpace."
     check("specfn_constructors", [
+        ("false result", fault("sympy._BooleanAtom.__bool__", "return self is true", "return True")),
+        ("degree doubling", fault("expr._chebyshev_value", "2 * a * a - 1", "2 * a * a + 1")),
+        ("constant keys", fault("sympy._key", 'return ("constant", e._s)', 'return ("constant",)')),
+        ("parsed Bessel", fault("expr._expr", 'if "@bessel_I" in e._s:', "if False:")),
         ("mixed products", fault("matrix.Vector.__init__", "not any(isinstance(x, _sa()._Expr) for x in items)", "True")),
         ("undefined", fault("expr.function", 'return _one("fun", _n,',
                             'return _one("fun", _BESSEL_I if _n == "bessel_I" and len(args) == 2 else _n,')),

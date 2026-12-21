@@ -1410,6 +1410,8 @@ def _engine_number(e):
 def _wrap(e):
     """A SymPy value for engine expression e: an Integer, Rational or Float
     when it is a number, an Expr otherwise."""
+    if e._s in _BOOLEAN_ATOMS:
+        return _BOOLEAN_ATOMS[e._s]
     if e.is_numeric():
         k = _engine_number(e)
         if isinstance(k, int):
@@ -2255,13 +2257,34 @@ def _symbol(name):
 # and the arithmetic operator names used by this module.
 _UNDEFINED = "sympy:"
 _BOOLEAN = "sympy.bool:"
+_IMAGINARY_UNIT = _E._one("fun", "sympy.const:I")
+
+
+class _BooleanAtom(Expr):
+    def __bool__(self):
+        return self is true
+
+    def __eq__(self, other):
+        return self is other or (isinstance(other, bool) and bool(self) == other)
+
+    def __hash__(self):
+        return hash(bool(self))
+
+
+false = _BooleanAtom(_E._one("fun", _BOOLEAN + "False"))
+true = _BooleanAtom(_E._one("fun", _BOOLEAN + "True"))
+_BOOLEAN_ATOMS = {a._e._s: a for a in (false, true)}
 
 
 def _function_arg(x):
     # Booleans in calls are atoms, even though _number treats them as integers.
     if isinstance(x, bool):
-        return _E._one("fun", _BOOLEAN + str(x))
-    return x if isinstance(x, _E.Expression) else _engine(x)
+        return (true if x else false)._e
+    if isinstance(x, _E.Expression):
+        # Keep I atomic through successive substitutions. Otherwise replacing
+        # e in e + I by 3 would fold 3 + I into one complex number.
+        return x.subs({_E.I: _IMAGINARY_UNIT}) if _E.I._s in x._s else x
+    return _engine(x)
 
 
 def Function(name, **options):
@@ -2434,6 +2457,12 @@ def _is_number(e):
     return e.is_numeric() and e.operator() is None
 
 
+# SymPy class and printed names for ordering and displaying constant keys.
+_CONSTANTS = {_E.pi._s: ("Pi", "pi"), _E.e._s: ("Exp1", "E"),
+              _E.euler_gamma._s: ("EulerGamma", "EulerGamma"), _IMAGINARY_UNIT._s: ("ImaginaryUnit", "I"),
+              "c+": ("Infinity", "oo"), "c-": ("NegativeInfinity", "-oo")}
+
+
 def _kind(e):
     if _is_number(e):
         return "num"
@@ -2453,6 +2482,9 @@ def _key(e):
         return ("i", v) if isinstance(v, int) else ("f", v)
     if k == "sym":
         return ("s", str(e))
+    if k is None:
+        # Constants have neither an operator nor operands.
+        return ("constant", e._s)
     if e._s.startswith("D"):
         # The operator alone omits the order and argument indices.
         k = e._s.partition("{")[0]
@@ -2815,6 +2847,10 @@ def _class_key(e):
     if k == "pow":
         e = e.operands()[0]
         k = _kind(e)
+    if e._s in ("c+", "c-"):
+        return (1, 0, "Number")
+    if e._s in _CONSTANTS:
+        return (2, 0, _CONSTANTS[e._s][0])
     keys = {"num": (1, 0, "Number"), "sym": (2, 0, "Symbol"), "add": (3, 1, "Add"), "mul": (3, 0, "Mul")}
     return keys.get(k, (9,))
 
@@ -2823,6 +2859,10 @@ def _sort_key(e):
     """SymPy's default_sort_key of e for numbers, symbols, and products of
     powers of symbols with number exponents; None for anything else."""
     k = _kind(e)
+    if e._s in ("c+", "c-"):
+        return (_class_key(e), (0, ()), (), float("inf" if e._s == "c+" else "-inf"))
+    if e._s in _CONSTANTS:
+        return (_class_key(e), (1, (_CONSTANTS[e._s][1],)), _ONE_KEY, 1)
     if k == "num":
         v = _frac(e)
         return ((1, 0, "Number"), (0, ()), (), float(_num(e)) if v is None else v)
@@ -3407,6 +3447,8 @@ def _gen_key(g):
         if b.is_symbol() and x.is_numeric():
             v = _num(x)
             return (1, str(b), v[0] / v[1] if isinstance(v, tuple) else float(v), 1)
+    if g._s == _IMAGINARY_UNIT._s:
+        return (4,)
     if g._op()[0].startswith("fun:") and not g._s.startswith("D"):
         return (2, _opname(g), tuple(_factor_key(a) for a in g.operands()))
     return (3, str(g), 0.0, 0)
@@ -3449,7 +3491,7 @@ def _expr_sort_key(e):
 
 def _expr_sort_key_of(e):
     k = _kind(e)
-    if k == "num":
+    if k == "num" or e._s in _CONSTANTS:
         return _sort_key(e)
     coeff, factors = 1, [e]
     if k == "mul":
@@ -3531,6 +3573,10 @@ def _monomial(t):
 
 def _ordered_terms(e, gen_key=None):
     terms = list(e.operands())
+    # A sum of real number symbols and numbers is printed in numeric order.
+    if any(t._s in _CONSTANTS for t in terms) and all(
+            t.is_numeric() or t._s in (_E.pi._s, _E.e._s, _E.euler_gamma._s) for t in terms):
+        return sorted(terms, key=float)
     mons = [_monomial(t) for t in terms]
     gens = {}
     for m in mons:
@@ -3635,6 +3681,8 @@ class _Printer(object):
     # expressions
 
     def expr(self, e):
+        if not self.latex and e._s in _CONSTANTS:
+            return _CONSTANTS[e._s][1]
         if e._s == _E.pi._s:
             return "\\pi" if self.latex else "pi"
         if e.is_numeric():

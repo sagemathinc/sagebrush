@@ -108,5 +108,22 @@ Boolean False False u(True) u(False)
 Boolean subs u(True) u(False) u(5)
 Sage symbol Derivative(u(z), z) u(3)
 u(n)/2 - 3*u(n + 1)/2 + u(n + 2)
+false result False True True False False
+true result True True True False False
+shifted -1 -1
+degree doubling -0.847153099844809 -1.94425122574664
+endpoint (1.00000000000000, 51.0000000000000)
+exact 203160711589551869872313/717897987691852588770249 241/243 362 241/243 362
+exact -40279025819534204641685/717897987691852588770249 230/243 780 230/243 780
+partial -0.847153099844809 -1.94425122574664
+nested 2
+constant keys u(5) u(5) u(pi)
+constant atoms [u(7), u(E), u(I), u(EulerGamma), u(oo)]
+imaginary key u(7) u(6)
+constant dictionary [u(2), u(3), u(4), u(5), u(6)]
+parsed Bessel 3 0
+parsed substitution 0 0.565159103992485
+parsed sum bessel_I(0, 2) + 6
+rebound bessel_I(1, 1) 3
 distinct False bessel_I(z) 0.565159103992485
 undefined True

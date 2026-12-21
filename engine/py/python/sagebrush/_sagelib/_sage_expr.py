@@ -40,8 +40,9 @@ def _call(op, *args):
     raise _ERRORS.get(r[1], RuntimeError)(r[2] if len(r) > 2 else "symbolic engine error")
 
 
-# A private engine name keeps this operator distinct from function("bessel_I").
+# Private engine names distinguish built-ins from calls made by function().
 _BESSEL_I = "sage:bessel_I"
+_CHEBYSHEV = "sage:chebyshev_"
 
 
 def _one(op, *args):
@@ -304,6 +305,11 @@ def _expr(v):
         return v
     if isinstance(v, str):
         e = Expression(_call("parse", v)[0])
+        if "@bessel_I" in e._s:
+            # An explicit function('bessel_I') binding shadows the built-in.
+            main = _sys.modules.get("__main__")
+            if getattr(main, "bessel_I", bessel_I) is bessel_I:
+                e = _reduce_calls(e, "@bessel_I", {"fun:bessel_I": _rebuild_bessel})
         _SYM_NAMES.update(e._names())
         return e
     if _is_symbolic_function(v) and not v._vec:
@@ -1378,13 +1384,13 @@ class Expression:
     # --- printing
     def __repr__(self):
         if self._repr is None:
-            self._repr = _call("str", self._s)[0].replace(_BESSEL_I, "bessel_I")
+            self._repr = _call("str", self._s)[0].replace(_BESSEL_I, "bessel_I").replace(_CHEBYSHEV, "chebyshev_")
         return self._repr
 
     __str__ = __repr__
 
     def _latex_(self):
-        t = _call("latex", self._s)[0].replace(_BESSEL_I, "bessel_I")
+        t = _call("latex", self._s)[0].replace(_BESSEL_I, "bessel_I").replace(_CHEBYSHEV, "chebyshev_")
         for n, l in _LATEX_NAMES.items():
             # (the symbol alone, as written or as rendered: _y is _{y})
             if n not in _LATEX_SYM:
@@ -1678,7 +1684,11 @@ class Expression:
                 keys.add(rk._s)
                 extra.extend((rk._s, _one("pow", pairs[i + 1], _to_s(-1))._s))
         result = _one("subs", self._s, *(pairs + extra))
-        return _reduce_maxima(result) if "F4:@max" in result._s else result
+        if "sage:" in result._s:
+            result = _reduce_calls(result, "sage:", _BUILTIN_CALLS)
+        if "F4:@max" in result._s:
+            result = _reduce_calls(result, "F4:@max", {"fun:max": _symbolic_max})
+        return result
 
     substitute = subs
 
@@ -6164,25 +6174,47 @@ def _small_int(v):
     return None
 
 
-def _chebyshev(n, x, second):
+def _chebyshev_value(k, x, second, one):
+    # Degree doubling keeps the argument intact and avoids cancellation
+    # between large monomials. Only adjacent degrees at each level are needed.
+    values = {0: one, 1: 2 * x if second else x}
+
+    def value(j):
+        if j not in values:
+            h = j // 2
+            a = value(h)
+            if second:
+                b = value(h - 1)
+                values[j] = 2 * a * (x * a - b) if j % 2 else a * a - b * b
+            else:
+                values[j] = 2 * a * value(h + 1) - x if j % 2 else 2 * a * a - 1
+        return values[j]
+
+    return value(k)
+
+
+def _chebyshev(n, x, second, held=False):
     name = "chebyshev_U" if second else "chebyshev_T"
     k = _small_int(n)
-    if k is None or k < 0 or not (isinstance(x, Expression) or _is_poly(x)):
-        raise NotImplementedError("%s needs a nonnegative integer degree and a polynomial or symbolic argument" % name)
+    exact = isinstance(x, (int, _Fraction)) and not isinstance(x, bool)
+    if k is None or k < 0 or not (exact or isinstance(x, Expression) or _is_poly(x)):
+        raise NotImplementedError("%s needs a nonnegative integer degree and a polynomial, exact or symbolic argument" % name)
     from _sage_poly import _admit_terms
-    _admit_terms(k * (1 if isinstance(x, Expression) else max(0, x.degree())) + 1, name)
-    a = x.parent()(1)
+    _admit_terms(k * (max(0, x.degree()) if _is_poly(x) else 1) + 1, name)
+    a = x.parent()(1) if hasattr(x, "parent") else 1
     if not k:
         return a
-    # Expand the recurrence over the integers before inserting a composite
-    # argument. Expanding (x + 1e8)^2 first would round away the constant.
-    t = Expression(_sym_s("_t_chebyshev")) if isinstance(x, Expression) and not x.is_symbol() else x
-    b = 2 * t if second else t
+    if held or exact or (isinstance(x, Expression) and not x.is_symbol()):
+        # Hold a composite argument until substitution has evaluated it.
+        if isinstance(x, Expression) and x._names() and k > 1:
+            return _one("fun", "sage:" + name, _expr(k)._s, x._s)
+        return _chebyshev_value(k, x, second, a)
+    b = 2 * x if second else x
     for j in range(1, k):
-        a, b = b, 2 * t * b - a
+        a, b = b, 2 * x * b - a
         if isinstance(b, Expression):
             b = b.expand()
-    return b if t is x else b.subs({t: x})
+    return b
 
 
 def chebyshev_T(n, x):
@@ -6222,7 +6254,21 @@ def bessel_I(n, x):
     return _expr(value) if symbolic else value
 
 
+def _rebuild_bessel(args):
+    if len(args) != 2:
+        raise TypeError("bessel_I takes two arguments")
+    n, x = args
+    if n._names() or x._names():
+        return _one("fun", _BESSEL_I, n._s, x._s)
+    return bessel_I(n, x)
+
+
 _OPERATORS[_BESSEL_I] = bessel_I
+_OPERATORS[_CHEBYSHEV + "T"] = chebyshev_T
+_OPERATORS[_CHEBYSHEV + "U"] = chebyshev_U
+_BUILTIN_CALLS = {"fun:" + _BESSEL_I: _rebuild_bessel,
+                  "fun:" + _CHEBYSHEV + "T": lambda args: _chebyshev(*args, second=False, held=True),
+                  "fun:" + _CHEBYSHEV + "U": lambda args: _chebyshev(*args, second=True, held=True)}
 
 
 def _legendre_poly(k, t):
@@ -8485,16 +8531,17 @@ def _symbolic_max(terms):
     return _one("fun", "max", *[v._s for v in terms])
 
 
-def _reduce_maxima(expr):
+def _reduce_calls(expr, marker, handlers):
+    """Rebuild marked calls from the inside out, including calls in sums."""
     op = expr._op()
     args = [Expression(s) for s in op[1:]]
     rules = []
     for i, t in enumerate(args):
-        if "F4:@max" in t._s:
-            args[i] = _reduce_maxima(t)
+        if marker in t._s:
+            args[i] = _reduce_calls(t, marker, handlers)
             rules.extend((t._s, args[i]._s))
-    if op[0] == "fun:max":
-        return _symbolic_max(args)
+    if op[0] in handlers and expr._s.startswith("F"):
+        return handlers[op[0]](args)
     return _one("subs", expr._s, *rules) if rules else expr
 
 
