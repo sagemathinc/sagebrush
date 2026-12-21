@@ -47,6 +47,9 @@ export const ERR = {
   UNKNOWN_METHOD: -32601,
   BAD_PARAMS: -32602,
   NOT_ALLOWED: -32003,
+  /** a file operation that couldn't be done: data.reason says why (not_found, exists, conflict, not_a_folder,
+   *  is_a_folder, not_empty, denied, too_large, refused) */
+  FILE: -32004,
   INTERNAL: -32603,
 } as const;
 

@@ -40,13 +40,14 @@ export type TransportOptions = {
   maxInflight?: number;
 };
 
-type Live = { conn: Conn; paired: boolean; kind?: ClientKind; protocol: number; inflight: number; busy: boolean; aborts: Set<AbortController>; idle?: ReturnType<typeof setTimeout>; hello?: ReturnType<typeof setTimeout> };
+type Live = { conn: Conn; paired: boolean; kind?: ClientKind; protocol: number; inflight: number; busy: boolean; aborts: Set<AbortController>; idle?: ReturnType<typeof setTimeout>; hello?: ReturnType<typeof setTimeout>; closed?: boolean; onClose?: (() => void)[]; id: string };
 
 export function startTransport(o: TransportOptions) {
   const out = o.log ?? ((s: string) => console.log(`[transport] ${s}`));
   const log = (s: string) => { try { out(s); } catch {} };
   const keys = loadKeys(o.stateDir, log);
   const states = new Map<Conn, Live>();
+  let connSeq = 0;
   const byKey = new Map<string, Set<Live>>();
   const connIdleMs = o.connIdleMs ?? DEFAULTS.connIdleMs, helloMs = o.helloMs ?? DEFAULTS.helloMs, maxInflight = o.maxInflight ?? DEFAULTS.maxInflight;
 
@@ -88,7 +89,7 @@ export function startTransport(o: TransportOptions) {
       protocol: l.protocol,
       signal: ac.signal,
       conn: {
-        key: conn.key, via: conn.via,
+        key: conn.key, via: conn.via, id: l.id,
         get paired() { return l.paired; },
         pair: (kind, protocol) => {
           l.paired = true; l.kind = kind; l.protocol = protocol;
@@ -96,6 +97,11 @@ export function startTransport(o: TransportOptions) {
           conn.setLimit(MAX_TEXT);
           const set = byKey.get(conn.key) ?? new Set();
           set.add(l); byKey.set(conn.key, set);
+        },
+        notify: (method, params) => l.paired && !l.closed && states.get(conn) === l && send(l, { jsonrpc: "2.0", method, params }),
+        onClose: (f) => {
+          if (l.closed) { try { f(); } catch (e) { log(`a close hook failed: ${(e as Error)?.message ?? e}`); } return; }
+          (l.onClose ??= []).push(f);
         },
       },
     };
@@ -112,7 +118,7 @@ export function startTransport(o: TransportOptions) {
 
   const handlers: ConnHandlers = {
     open(conn) {
-      const l: Live = { conn, paired: false, protocol: 0, inflight: 0, busy: false, aborts: new Set() };
+      const l: Live = { conn, paired: false, protocol: 0, inflight: 0, busy: false, aborts: new Set(), id: `c${++connSeq}` };
       states.set(conn, l);
       conn.setLimit(DEFAULTS.helloBytes);
       l.hello = setTimeout(() => { if (!l.paired) kill(l, 4408, "hello first"); }, helloMs);
@@ -157,6 +163,9 @@ export function startTransport(o: TransportOptions) {
       states.delete(conn);
       clearTimeout(l.idle); clearTimeout(l.hello);
       for (const ac of l.aborts) ac.abort();
+      // (what verbs keep per connection (folder watches) ends with it; a failing hook never stops the others)
+      l.closed = true;
+      for (const f of l.onClose?.splice(0) ?? []) { try { f(); } catch (e) { log(`a close hook failed: ${(e as Error)?.message ?? e}`); } }
       const set = byKey.get(conn.key);
       set?.delete(l);
       if (set && !set.size) byKey.delete(conn.key);

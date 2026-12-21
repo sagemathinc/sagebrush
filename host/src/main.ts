@@ -26,6 +26,10 @@ import { agentName, agentPrograms, MIN_VERSION, type AgentKind, type ProgramsOpt
 import { Chats } from "./chats/chats.ts";
 import { claudeMcpConfig, codexMcpEnv, codexMcpOverrides, defaultServer, type ServerCommand } from "./tools/agent-config.ts";
 import { registerChatTools } from "./tools/chat-tools.ts";
+import { registerFileTools } from "./tools/file-tools.ts";
+import { Place } from "./files/place.ts";
+import { registerFsVerbs } from "./verbs/fs.ts";
+import { placeOf } from "./address.ts";
 import { startToolEndpoint } from "./tools/endpoint.ts";
 import { ToolTable } from "./tools/table.ts";
 import { startTransport } from "./transport.ts";
@@ -60,6 +64,8 @@ export type HostOptions = {
   dir: string;
   name: string;
   work: string;
+  /** the person's home folder (default: this OS user's): the Files tree and "~/" addresses start there */
+  home?: string;
   port?: number;
   origins: string[];
   relay?: { url: string; token?: string };
@@ -165,6 +171,7 @@ export function startHost(o: HostOptions) {
   const endpoint = startToolEndpoint({ tools, known: (c) => !!chats?.get(c), log });
   // (upgrades: the updater downloads, the admin endpoint and host.upgrade install; host.status for the page)
   let updater: Updater | null = null, admin: Admin | null = null;
+  let place: Place | null = null, files: ReturnType<typeof registerFsVerbs> | null = null;
   try {
     const verbs = new VerbTable(log);
     chats = new Chats({
@@ -209,6 +216,11 @@ export function startHost(o: HostOptions) {
     });
     registerChatTools(tools, chats);
     registerChatVerbs(verbs, chats);
+    // (this host's files: the person's clients (fs.*) and the agents' tools; the host's own folder is never reachable)
+    place = new Place({ home: o.home ?? homedir(), dir: o.dir });
+    const placeName = () => placeOf(o.name);
+    files = registerFsVerbs(verbs, { place, placeName, log });
+    registerFileTools(tools, { place, placeName });
     registerMemoryTools(tools, memory, checker);
     registerMemoryVerbs(verbs, memory);
     memory.onChange((note) => transport?.notify("memory.note", { note }));
@@ -233,6 +245,7 @@ export function startHost(o: HostOptions) {
   } catch (e) {
     try { admin?.stop(); } catch {}
     try { transport?.stop(); } catch {}
+    try { files?.stop(); } catch {}
     try { chats?.stopAll(); } catch {}
     endpoint.stop();
     throw e;
@@ -240,10 +253,10 @@ export function startHost(o: HostOptions) {
   const t = transport!, c = chats!;
   updater?.start(o.release?.checkAfterMs ?? 60_000);
   return {
-    transport: t, chats: c, tools, endpoint, programs, accounts, admin, updater, memory, checker, models,
+    transport: t, chats: c, tools, endpoint, programs, accounts, admin, updater, memory, checker, models, place: place!, files: files!,
     /** A one-time pairing link for this terminal only: the pairing goes in the fragment, never the query. */
     pairingLink() { const p = t.pairing(); return { link: `${o.site.replace(/\/+$/, "")}/agents/#${p.query}`, code: p.code, expires: p.expires }; },
-    stop() { updater?.stop(); admin?.stop(); t.stop(); c.stopAll(); endpoint.stop(); },
+    stop() { updater?.stop(); admin?.stop(); t.stop(); files?.stop(); c.stopAll(); endpoint.stop(); },
   };
 }
 
