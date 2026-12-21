@@ -2,11 +2,12 @@
 // each place files live (this browser, a machine, Cloud) is one FileLocation, registered here, and the file browser
 // (browser.ts) draws each registered one as a top-level node of its Files section. "This browser" is the first
 // (location-browser.ts); Cloud registers itself from web/cloud-volume/ behind CLOUD_VOLUMES; machines follow.
-// Rows of locations other than the browser's own have no open action yet: Cloud's row actions come with Cloud.
+// Their folders open in place in the panel; a file opens where the page says (BrowserHost.openLocation: the Agents page
+// shows it beside the chat); a page that doesn't say draws them without an open action.
 
 /** One entry of a location's folder. size and mtime are required: the size step, Keep on this device and the rows'
  * times read them without a read. `version` is opaque, compared for equality only: a file replaced at the same path
- * is a new version. A location's Trash, where it has one, is listed at "/Trash". */
+ * is a new version. A location's Trash, where it has one, is listed at its `trashDir`. */
 export type LocationEntry = {
   /** "/"-separated, from the location's top ("/a/b.txt") */
   path: string;
@@ -19,6 +20,8 @@ export type LocationEntry = {
   cached?: "none" | "partial" | "all";
   /** a write on its way (uploading), waiting, or failed: shown on the row, told through onChange */
   pending?: "uploading" | "pending" | "error";
+  /** what's wrong with it, in the panel's words (a Cloud file damaged or missing in Cloud): shown on the row */
+  error?: string;
 };
 
 /** What writeIfUnchanged answers, never thrown: written; refused because the file changed since `baseSha` (with what's
@@ -37,6 +40,9 @@ export interface FileLocation {
   readonly label: string;
   readonly kind: "browser" | "machine" | "cloud";
   readonly caps: LocationCaps;
+  /** Where its Trash is listed (`list(trashDir)`), if it has one: "/Trash" for this browser; Cloud's is outside the
+   *  volume's own paths, so it never hides a folder of that name. */
+  readonly trashDir?: string;
   writable(): boolean;
   status(): LocationStatus;
   /** Told when anything shown may have changed (its files, its status, a pending state); returns the unsubscribe. */
@@ -63,8 +69,12 @@ export interface FileLocation {
   pin?(path: string, on: boolean): Promise<void>;
 }
 
-const registered = new Map<string, FileLocation>();
-const watchers = new Set<() => void>();
+// (one registry per page, whichever bundle asks: the page's own and a lazy chunk (sagebrush-cloud.js, built apart, with
+//  its own copy of this module) register into, and the Files section reads from, the same one)
+type Registry = { registered: Map<string, FileLocation>; watchers: Set<() => void> };
+const KEY = Symbol.for("sagebrush.file-locations.v1");
+const G = globalThis as unknown as Record<symbol, Registry | undefined>;
+const { registered, watchers } = (G[KEY] ??= { registered: new Map(), watchers: new Set() });
 const tell = () => { for (const f of [...watchers]) f(); };
 
 /** Register a location: drawn as a node of the Files section until the returned unregister is called. An id already
