@@ -49,7 +49,13 @@ export function providerFailure(who: string, status: number, body: any, tries: n
  *  credential (a bearer or basic token, an sk-/rk-/pk- key, a "key=…" or "token: …" value), each "[key]". */
 export function scrubSecrets(text: string, keys: readonly string[] = []): string {
   let s = String(text ?? "");
-  for (const k of [...new Set(keys.map((x) => String(x ?? "").trim()))].sort((a, b) => b.length - a.length)) if (k.length >= 6) s = s.split(k).join("[key]");
+  // (every key, whatever its length: a long one wherever it is; a short one as its exact text, a word of its own (never
+  //  inside a longer one, so "abc" never eats a word))
+  for (const k of [...new Set(keys.map((x) => String(x ?? "").trim()))].sort((a, b) => b.length - a.length)) {
+    if (!k) continue;
+    if (k.length >= 6) s = s.split(k).join("[key]");
+    else s = s.replace(new RegExp(`(?<![A-Za-z0-9_-])${k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![A-Za-z0-9_-])`, "g"), "[key]");
+  }
   return s
     .replace(/\b(bearer|basic)(\s+)[A-Za-z0-9._~+/=-]{6,}/gi, "$1$2[key]")
     .replace(/\b(?:sk|rk|pk)-[A-Za-z0-9_-]{8,}/g, "[key]")
