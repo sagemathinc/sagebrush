@@ -58,7 +58,7 @@ export const PRUNE_ALLOWANCE = 64 * 2 ** 20;
 export const ceilingFrom = (b: Budget): number | null =>
   b.b ?? (b.q !== undefined ? K_HEADROOM * b.q + Math.max(64 * 2 ** 20, Math.ceil(b.q / 10)) : null);
 
-interface Meta { epoch: number; bytes: number; objects: number; nextId: number; budget?: Budget }
+interface Meta { pruneBase?: number; epoch: number; bytes: number; objects: number; nextId: number; budget?: Budget }
 // (r: open reservations; k: what the ledger counts for a key; q: a key's sequence; c: keys to check)
 const META = "meta", R = "r:", K = "k:", Q = "q:", C = "c:";
 
@@ -71,6 +71,10 @@ export class LedgerCore {
 
   private async openOn(key: string, except?: number): Promise<Reservation[]> {
     return [...(await this.s.list<Reservation>(R)).values()].filter((r) => r.key === key && r.id !== except);
+  }
+
+  async writing(key: string): Promise<boolean> {
+    return (await this.openOn(key)).length > 0;
   }
 
   private async seq(key: string): Promise<number> {
@@ -89,7 +93,7 @@ export class LedgerCore {
     const m = await this.meta();
     let outstanding = 0, open = 0;
     for (const r of (await this.s.list<Reservation>(R)).values()) { outstanding += r.bytes; open++; }
-    const { budget, ...rest } = m;
+    const { budget, pruneBase: _base, ...rest } = m;
     return { ...rest, outstanding, open, checking: (await this.s.list(C)).size, budget: budget ?? {}, ceiling: ceilingFrom(budget ?? {}) };
   }
 
@@ -109,14 +113,23 @@ export class LedgerCore {
     // (a record bound to its first writer's host: bindH is the writer's host claim, null when it has none)
     if (o.bindH !== undefined) {
       const rec = await this.s.get<KeyRec>(K + o.key);
-      const other = (await this.openOn(o.key)).some((r) => r.h !== o.bindH);
+      // Records from the previous format hold the first six bytes of the same digest.
+      // A successful write upgrades the record to the full nine-byte claim.
+      const matches = (h?: string) => h === o.bindH ||
+        (h?.length === 8 && o.bindH?.length === 12 && o.bindH.startsWith(h));
+      const other = (await this.openOn(o.key)).some((r) => !matches(r.h));
       // (a record with no host is unbound: the next write with a host binds it)
-      if (o.bindH === null || (rec?.h !== undefined && rec.h !== o.bindH) || (!rec?.h && other)) return { ok: false, why: "owner", message: "this record belongs to another host" };
+      if (o.bindH === null || (rec?.h !== undefined && !matches(rec.h)) || other) return { ok: false, why: "owner", message: "this record belongs to another host" };
     }
     const ceiling = ceilingFrom(m.budget ?? {});
     // (prune's own small writes, its lease and new index files, get an allowance above the ceiling: a volume over its
     //  ceiling can always be pruned back under it)
-    const limits = { bytes: o.pruning ? Math.max(ceiling ?? o.limits.bytes, m.bytes + PRUNE_ALLOWANCE) : ceiling ?? o.limits.bytes, objects: o.limits.objects };
+    // Pin the starting usage across commits and restarts. Only actual shrinkage
+    // or a changed ceiling can reset the baseline, never another reservation.
+    const base = Math.min(m.pruneBase ?? m.bytes, m.bytes);
+    const cap = ceiling ?? o.limits.bytes;
+    const lease = o.pruning && /^(?:vols\/[^/]+\/)?prune\.lock$/.test(o.key);
+    const limits = { bytes: o.pruning ? Math.max(cap, base) + PRUNE_ALLOWANCE : cap, objects: o.limits.objects };
     let outBytes = 0, outObjects = 0;
     const pendingKeys = new Set<string>();
     for (const r of (await this.s.list<Reservation>(R)).values()) {
@@ -131,12 +144,12 @@ export class LedgerCore {
     if (growth > 0 && m.bytes + outBytes + o.bytes > limits.bytes) {
       return { ok: false, why: "bytes", message: `the volume's quota is ${limits.bytes} bytes; it stores ${m.bytes}, with ${outBytes} more on their way` };
     }
-    if (newObject && !pendingKeys.has(o.key) && m.objects + outObjects + 1 > limits.objects) {
+    if (!lease && newObject && !pendingKeys.has(o.key) && m.objects + outObjects + 1 > limits.objects) {
       return { ok: false, why: "objects", message: `the volume's quota is ${limits.objects} objects` };
     }
     const id = m.nextId, at = this.now();
     await this.s.put(R + id, { id, key: o.key, bytes: o.bytes, newObject, epoch: o.epoch, at, ...(o.bindH ? { h: o.bindH } : {}) } satisfies Reservation);
-    await this.s.put(META, { ...m, nextId: id + 1 });
+    await this.s.put(META, { ...m, ...(o.pruning ? { pruneBase: base } : {}), nextId: id + 1 });
     return { ok: true, id, deadline: at + this.graceMs - DEADLINE_MARGIN_MS };
   }
 
@@ -212,6 +225,7 @@ export class LedgerCore {
       if (b[f] === null) delete next[f];
       else if (b[f] !== undefined) (next as Record<string, unknown>)[f] = b[f];
     }
+    if (ceilingFrom(next) !== ceilingFrom(m.budget ?? {})) delete m.pruneBase;
     await this.s.put(META, { ...m, budget: next });
     return next;
   }
@@ -238,7 +252,9 @@ export class LedgerCore {
       // (after the look: settled meanwhile, or the key changed under it, means this look says nothing)
       if (l === "error" || !(await this.s.get<Reservation>(R + r.id)) || (await this.seq(r.key)) !== before) { remaining++; continue; }
       const rec = await this.s.get<KeyRec>(K + r.key);
-      if (l && (!rec || rec.etag !== l.etag || rec.size !== l.size)) {
+      // An identical overwrite of an inventoried record can lose its commit
+      // too. In doubt preserve the only admitted host, even for equal bytes.
+      if (l && (!rec || rec.etag !== l.etag || rec.size !== l.size || (r.h && !rec.h))) {
         await this.record(r.key, l.etag, l.size, r.h ?? rec?.h);
         committed++;
       } else released++;
@@ -297,6 +313,7 @@ export interface Ledger {
   adopt(items: { key: string; etag: string; size: number }[]): Promise<number>;
   commit(o: { id: number; etag: string; size: number; h?: string }, key?: string): Promise<void>;
   abandon(id: number): Promise<void>;
+  prune?(key: string, epoch: number, cutoff: number): Promise<number | null | "young" | "busy" | "epoch">;
   deleting(key: string, epoch: number): Promise<boolean>;
   deleted(key: string): Promise<number | null>;
   key(key: string): Promise<KeyRec | null>;

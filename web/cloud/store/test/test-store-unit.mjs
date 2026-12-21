@@ -7,7 +7,7 @@
 // role, the session-token form); Range, ListObjectsV2 paging, DeleteObjects, the usage record.
 //   bun web/cloud/store/test/test-store-unit.mjs
 import { createHmac } from "node:crypto";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { handle } from "../handler.ts";
@@ -21,7 +21,7 @@ const B = "http://store.test";
 let clock = Date.UTC(2026, 11, 18, 12, 0, 0);
 // (the disk backend's objects report an old LastModified here, so prune's age guard (48 h) stays out of the rows that
 //  aren't about it; the age guard's own rows use the plain backend)
-const aged = (be) => Object.assign(Object.create(be), { head: async (b, k) => { const h = await be.head(b, k); return h && { ...h, lastModified: new Date(0) }; } });
+const aged = (be) => Object.assign(Object.create(be), { metaOf: async (p, k) => { const h = await be.metaOf(p, k); return h && { ...h, lastModified: new Date(0) }; } });
 const mkEnv = (extra = {}) => ({
   STORE_KEY: Buffer.alloc(32, 7).toString("base64url"), ADMIN_KEY: Buffer.alloc(32, 9).toString("base64url"), OPEN_CREATE: "1",
   backend: aged(new DiskBackend(join(T, "data-" + Math.random().toString(36).slice(2)))), now: () => clock, ...extra,
@@ -72,6 +72,22 @@ try {
 
   // ---------- SigV4 ----------
   const V = `vols/${vol.volume}`;
+  {
+    const root = join(T, "upgrade"), dir = join(root, "buckets", "sb", V);
+    mkdirSync(dir, { recursive: true });
+    const header = ("SBO1" + JSON.stringify({ etag: sha("abc") })).padEnd(256);
+    writeFileSync(join(dir, "HEAD~"), header + "abc");
+    const upgraded = mkEnv({ backend: new DiskBackend(root) });
+    const get = await s3(upgraded, rw, "GET", V + "/HEAD");
+    const put = await s3(upgraded, rw, "PUT", V + "/HEAD", { body: "xyz", headers: { "if-none-match": "*" } });
+    ok(get.status === 200 && await get.text() === "abc" && put.status === 412, "pre-upgrade HEAD is readable and still protected by create-only");
+    if (upgraded.backend.encSeg("A") === "A") {
+      const long = await s3(upgraded, rw, "PUT", V + "/" + "A".repeat(85), { body: "long" });
+      ok(long.status === 200, "an 85-letter uppercase segment still fits on a case-sensitive disk");
+    }
+    const lower = await s3(upgraded, rw, "PUT", V + "/head", { body: "lower" });
+    ok(lower.status === 200 && await (await s3(upgraded, rw, "GET", V + "/HEAD")).text() === "abc", "case-distinct keys remain independent");
+  }
   r = await s3(env, rw, "GET", `${V}/nothing`);
   ok(r.status === 404 && (await code(r)) === "NoSuchKey", "a signed GET of a missing key: 404 NoSuchKey");
   r = await s3(env, rw, "PUT", `${V}/repo/config`, { body: "cfg" });
@@ -395,8 +411,8 @@ try {
       const e4 = mkEnv();
       const v4 = await newVolume(e4), w4 = await mint(e4, v4, "rw"), p4 = await mint(e4, v4, "prune");
       for (const n of ["a", "b"]) await s3(e4, w4, "PUT", `vols/${v4.volume}/repo/data/aa/${n}`, { body: n, headers: { "if-none-match": "*" } });
-      const disk = e4.backend, del = disk.delete.bind(disk);
-      disk.delete = (b, k) => (k.endsWith("/a") ? Promise.reject(new Error("transient")) : del(b, k));
+      const disk = e4.backend, del = disk.deleteBefore.bind(disk);
+      disk.deleteBefore = (b, k, cutoff) => (k.endsWith("/a") ? Promise.reject(new Error("transient")) : del(b, k, cutoff));
       const xml = `<Delete><Object><Key>vols/${v4.volume}/repo/data/aa/a</Key></Object><Object><Key>vols/${v4.volume}/repo/data/aa/b</Key></Object></Delete>`;
       r = await handle(sign(p4, "POST", "/s3/sb/?delete", { body: xml }), e4);
       const t = await r.text();
@@ -534,6 +550,16 @@ try {
     ok(r.status === 403 && /younger than 48 h/.test(await r.text()), "prune: a repository object younger than 48 h isn't deleted", r.status);
     r = await handle(sign(pr, "POST", "/s3/sb/?delete", { at: at(), body: `<Delete><Object><Key>${P}repo/data/aa/fresh</Key></Object></Delete>` }), env);
     ok(/<Error><Key>[^<]*fresh<\/Key><Code>AccessDenied<\/Code><Message>prune deletes no repository object younger/.test(await r.text()), "…nor through DeleteObjects");
+    // The preliminary lookup saw an old version. The version under the
+    // lock is fresh, even if its payload and ETag happen to be identical.
+    const head = env.backend.head.bind(env.backend);
+    env.backend.head = async (b, k) => ({ ...await head(b, k), lastModified: new Date(0) });
+    const fresh = P + "repo/data/aa/fresh";
+    const one = await s3at(pr, "DELETE", fresh);
+    const many = await handle(sign(pr, "POST", "/s3/sb/?delete", { at: at(), body: `<Delete><Object><Key>${fresh}</Key></Object></Delete>` }), env);
+    env.backend.head = head;
+    ok(one.status === 403 && /AccessDenied/.test(await many.text()) && await (await s3at(rw, "GET", fresh)).text() === "f",
+      "single and batch prune recheck the version under the key lock");
     await s3at(pr, "PUT", P + "prune.lock", { body: "{}", headers: { "if-none-match": "*" } });
     ok((await s3at(pr, "DELETE", P + "prune.lock")).status === 204, "…while prune.lock, fresh, is released as before");
     offset = 49 * 3600_000;
@@ -598,6 +624,23 @@ try {
     ok(eb.status === 200, "(the admin starts a new epoch)", eb.status);
     const r = await sNow(pr, "DELETE", "/s3/sb/" + P + "repo/data/aa/f");
     ok(r.status === 403 && /predates the volume/.test(await r.text()), "a pre-epoch prune token is told about the epoch, not the object's age");
+    {
+      const { MemLedgers } = await import("../ledger.ts");
+      const ledgers = new MemLedgers(() => clock);
+      const batch = mkEnv({ ledger: (b, v) => ledgers.for(b, v) });
+      const v = await newVolume(batch), token = await mint(batch, v, "prune");
+      const key = `vols/${v.volume}/repo/data/aa/`;
+      const disk = batch.backend, del = disk.deleteBefore.bind(disk);
+      disk.deleteBefore = async (...args) => {
+        const size = await del(...args);
+        await ledgers.for("sb", v.volume).fence();
+        return size;
+      };
+      disk.head = async (_, k) => k.endsWith("/b") ? { lastModified: new Date(clock) } : null;
+      const body = `<Delete><Object><Key>${key}a</Key></Object><Object><Key>${key}b</Key></Object></Delete>`;
+      const resp = await handle(sign(token, "POST", "/s3/sb/?delete", { body }), batch);
+      ok(/predates the volume/.test(await resp.text()), "a mid-batch fence takes priority over age on the next key");
+    }
     // (DeleteObjects: a look that fails for one key is that key's error)
     const env2 = mkEnv();
     const v2 = await newVolume(env2), w2 = await mint(env2, v2, "rw"), p2 = await mint(env2, v2, "prune");

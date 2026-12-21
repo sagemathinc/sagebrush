@@ -30,7 +30,8 @@ It is separate from `/api/cloud/v1` (`web/cloud/sync/`), which serves the browse
 - **Prune** deletes no repository object younger than 48 hours, by the store's clock. A prune token lives at most an hour.
 - **A `bases/<client>.json` record** belongs to the host that first wrote it. A token without a host can't write one, new or old.
 - **A record created before the ledger existed** (counted by the inventory) has no host, so the first token with a host to write it claims it. Where several writers share a volume, whichever writes such a record first owns it from then on.
-- **A write that doesn't grow the volume is always admitted, and so is prune's own writing** (its lease, new index files) within an allowance. So a volume over its ceiling can always be pruned back under it.
+- **A write that doesn't grow the volume is always admitted, and so is prune's own writing** (its lease, new index files) within a shared 64 MiB allowance above the larger of the ceiling and starting usage. Outstanding and committed writes share this space. The lease may be created even at the object limit.
+- **Disk upgrades** keep the existing names on case-sensitive filesystems. On a case-insensitive filesystem the first startup escapes uppercase letters in existing object paths. Back up the directory before upgrading. A conflicting destination or a segment too long after escaping stops startup without replacing that object.
 - **A new epoch** (`POST /v1/epoch`) refuses every older token's reads, writes and deletes.
 - **Objects stored before the ledger existed** are counted by an inventory: `POST /v1/inventory` (admin), one page of 1000 keys per call, once per volume when the ledger is new (and for `lock/vols/` with `legacy: true`). Run again, it counts nothing twice.
 

@@ -215,6 +215,23 @@ try {
     ok(r.status === 501, "(b) multipart stays refused: nothing reaches the bucket around the ledger", r.status);
   }
 
+  {
+    const v = await volume(), L = await ledgerOf(v.volume), b = await bucket();
+    const key = `vols/${v.volume}/repo/index/inventory`;
+    const h = await b.put(key, "four");
+    await L.adopt([{ key, size: 4, etag: h.etag }], "sb");
+    await L.deleting(key, 0);
+    await b.delete(key);
+    await L.reconcile(0);
+    const st = await L.state();
+    ok(st.bytes === 0 && st.objects === 0, "inventory alone supplies the location for reconciliation", st);
+    const r = await L.reserve({ bucket: "sb", key, bytes: 4, epoch: 0, limits: { bytes: 1000, objects: 10 } });
+    await b.put(key, "four");
+    ok(await L.prune("sb", key, 0, Date.now() + 1000) === "busy" && !!await b.head(key), "prune waits for admitted writes to settle");
+    await L.commit({ id: r.id, size: 4, etag: h.etag }, key);
+    ok(await L.prune("sb", key, 0, Date.now() + 1000) === 4 && !await b.head(key), "serialized prune removes an eligible object");
+  }
+
   // ---------- (c) racing compare-and-swap writers ----------
   {
     const v = await volume(), rw = await mint(v, "rw");

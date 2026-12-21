@@ -22,6 +22,33 @@ const now = () => clock;
 const lim = { bytes: 1000, objects: 3 };
 
 try {
+  {
+    const store = new MemStore(), L = new LedgerCore(store, now);
+    await L.setBudget({ b: 0 });
+    const bytes = 64 * 2 ** 20;
+    const index = { bytes, epoch: 0, limits: lim, pruning: true };
+    const r = await L.reserve({ ...index, key: "repo/index/a" });
+    await L.commit({ id: r.id, size: bytes, etag: "a" });
+    const next = await new LedgerCore(store, now).reserve({ ...index, key: "repo/index/b" });
+    ok(r.ok && !next.ok && next.why === "bytes", "committed indexes still consume the prune allowance after restart");
+    await L.deleted("repo/index/a");
+    await L.adopt([{ key: "data", size: 100, etag: "d" }]);
+    const lease = await L.reserve({ key: "prune.lock", bytes: 2, epoch: 0, limits: { ...lim, objects: 1 }, pruning: true });
+    ok(lease.ok, "prune can take its lease at the object limit");
+  }
+  {
+    const L = new LedgerCore(new MemStore(), now, 10);
+    const key = "bases/c.json", opts = { key, bytes: 2, epoch: 0, limits: lim };
+    await L.adopt([{ key, size: 2, etag: "same" }]);
+    const r = await L.reserve({ ...opts, bindH: "abcdefgh" });
+    clock += 11;
+    await L.reconcile(async () => ({ size: 2, etag: "same" }));
+    const other = await L.reserve({ ...opts, bindH: "otherhost123" });
+    const same = await L.reserve({ ...opts, bindH: "abcdefghijkl" });
+    ok(r.ok && !other.ok && same.ok && (await L.state()).bytes === 2, "identical lost commit binds the writer and accepts its longer claim");
+    await L.commit({ id: same.id, etag: "same", size: 2 });
+    ok((await L.key(key)).h === "abcdefghijkl", "the upgraded claim persists");
+  }
   // ---- admission, commit, abandon, deleted ----
   {
     const L = new LedgerCore(new MemStore(), now);

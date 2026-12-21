@@ -82,14 +82,32 @@ export const PRUNE_GRACE_MS = 48 * 3600_000;
 /** A prune token's longest life. */
 export const PRUNE_TTL_S = 3600;
 
-/** Why a prune token may not delete this key yet (an object of the repository younger than the grace), or null. */
-async function pruneTooSoon(env: Env, bucket: string, key: string, rel: string, mode: string): Promise<string | null> {
-  if (mode !== "prune" || !/^repo\//.test(rel)) return null;
-  const h = await env.backend.head(bucket, key);
-  if (!h) return null;
+// One path for single and batched deletes. A preliminary HEAD can reject
+// early, but only the serialized check may authorize removal.
+async function removeKey(env: Env, led: Ledger, bucket: string, key: string, rel: string, claims: Claims): Promise<number | null | string> {
+  const epoch = claims.n ?? 0;
+  const stale = "the token predates the volume's current epoch; mint a new one";
+  if (!(await led.current(epoch))) return stale;
+  const guarded = claims.m === "prune" && rel.startsWith("repo/");
   const grace = typeof env.pruneGraceMs === "number" && env.pruneGraceMs >= 0 ? env.pruneGraceMs : PRUNE_GRACE_MS;
-  const age = (env.now ?? Date.now)() - h.lastModified.getTime();
-  return age < grace ? `prune deletes no repository object younger than ${grace / 3600_000} h` : null;
+  const cutoff = (env.now ?? Date.now)() - grace;
+  const young = `prune deletes no repository object younger than ${grace / 3600_000} h`;
+  if (guarded && led.prune) {
+    const r = await led.prune(key, epoch, cutoff);
+    if (r === "epoch") return stale;
+    if (r === "busy") return "a write is in progress; retry the prune";
+    return r === "young" ? young : r;
+  }
+  if (guarded) {
+    if (!env.backend.deleteBefore) throw new Error("guarded delete unavailable");
+    const h = await env.backend.head(bucket, key);
+    if (h && h.lastModified.getTime() > cutoff) return young;
+  }
+  if (!(await led.deleting(key, epoch))) return stale;
+  const size = guarded ? await env.backend.deleteBefore!(bucket, key, cutoff) : await env.backend.delete(bucket, key);
+  if (size === "young") return young;
+  await led.deleted(key).catch(() => {});
+  return size;
 }
 
 /** How long a read may rely on a volume's epoch as last read: a new epoch refuses old tokens' reads within this. */
@@ -632,7 +650,7 @@ async function s3(req: Request, env: Env, st: State, u: URL, routed: string, fwd
     const led = st.ledger(bucket, vol);
     // (a bases/<client>.json record belongs to the host that first wrote it)
     const bind = /^bases\/[^/]+\.json$/.test(rel) ? { bindH: claims.h ?? null } : {};
-    const res = await led.reserve({ key, bytes: size, epoch: claims.n ?? 0, limits: { bytes: c.quotaBytes, objects: c.quotaObjects }, ...bind, ...(claims.m === "prune" ? { pruning: true } : {}) });
+    const res = await led.reserve({ key, bytes: size, epoch: claims.n ?? 0, limits: { bytes: c.quotaBytes, objects: c.quotaObjects }, ...bind, ...(claims.m === "prune" && (rel === "prune.lock" || rel.startsWith("repo/index/")) ? { pruning: true } : {}) });
     if (!res.ok) {
       await req.body?.cancel().catch(() => {});
       return res.why === "epoch" || res.why === "owner" ? s3Error(403, "AccessDenied", res.message, method) : s3Error(403, "QuotaExceeded", res.message, method);
@@ -667,14 +685,8 @@ async function s3(req: Request, env: Env, st: State, u: URL, routed: string, fwd
     const d = decideDelete(claims.m, rel, isLegacyPrefix(prefix));
     if (!d.ok) return s3Error(403, "AccessDenied", d.why, method);
     const led = st.ledger(bucket, vol);
-    if (!(await led.current(claims.n ?? 0))) return s3Error(403, "AccessDenied", "the token predates the volume's current epoch; mint a new one", method);
-    const soon = await pruneTooSoon(env, bucket, key, rel, claims.m);
-    if (soon) return s3Error(403, "AccessDenied", soon, method);
-    // (refused for a token from before the epoch; otherwise the key is marked to check until the delete is settled)
-    if (!(await led.deleting(key, claims.n ?? 0))) return s3Error(403, "AccessDenied", "the token predates the volume's current epoch; mint a new one", method);
-    const size = await env.backend.delete(bucket, key);
-    // (uncounted once, by the ledger's own record of its size; if this doesn't reach it, the mark settles it later)
-    await led.deleted(key).catch(() => {});
+    const size = await removeKey(env, led, bucket, key, rel, claims);
+    if (typeof size === "string") return s3Error(403, "AccessDenied", size, method);
     count("A", size === null ? {} : { removed: size, objects: -1 });
     return new Response(null, { status: 204 });
   }
@@ -746,22 +758,13 @@ async function deleteObjects(req: Request, env: Env, claims: Claims, bucket: str
     const prefix = validKey(key) ? scoped(key) : undefined;
     const d = prefix === undefined ? { ok: false as const, why: "outside this token's volume" } : decideDelete(claims.m, key.slice(prefix.length), isLegacyPrefix(prefix));
     if (!d.ok) { out.push(`<Error><Key>${xmlEsc(key)}</Key><Code>AccessDenied</Code><Message>${xmlEsc(d.why)}</Message></Error>`); continue; }
-    let soon: string | null;
+    let size: number | null | string;
     try {
-      soon = await pruneTooSoon(env, bucket, key, key.slice(prefix!.length), claims.m);
-    } catch {
-      out.push(`<Error><Key>${xmlEsc(key)}</Key><Code>InternalError</Code><Message>the delete failed; try again</Message></Error>`);
-      continue;
-    }
-    if (soon) { out.push(`<Error><Key>${xmlEsc(key)}</Key><Code>AccessDenied</Code><Message>${xmlEsc(soon)}</Message></Error>`); continue; }
-    if (!(await led.deleting(key, claims.n ?? 0))) {
-      out.push(`<Error><Key>${xmlEsc(key)}</Key><Code>AccessDenied</Code><Message>the token predates the volume's current epoch; mint a new one</Message></Error>`);
-      continue;
-    }
-    let size: number | null;
-    try {
-      size = await env.backend.delete(bucket, key);
-      await led.deleted(key).catch(() => {});
+      size = await removeKey(env, led, bucket, key, key.slice(prefix!.length), claims);
+      if (typeof size === "string") {
+        out.push(`<Error><Key>${xmlEsc(key)}</Key><Code>AccessDenied</Code><Message>${xmlEsc(size)}</Message></Error>`);
+        continue;
+      }
     } catch {
       // (one key's failure is that key's answer; the rest of the batch goes on)
       out.push(`<Error><Key>${xmlEsc(key)}</Key><Code>InternalError</Code><Message>the delete failed; try again</Message></Error>`);
