@@ -376,7 +376,7 @@ try {
     ok((await client.call("sensor.pause", { paused: true })).result.paused === true && (await client.call("sensor.list", {})).result.items[0].state === "paused", "sensor.pause: the person's pause");
     ok((await client.call("sensor.budget", { daily: 0 })).error?.code === -32602 && (await client.call("sensor.budget", { daily: 7 })).result.budget.limit === 7, "sensor.budget: the person's number (a bad one refused)");
     ok(H.tools.using("gh").includes("watch") && H.tools.using("gh").includes("memory_read") && !H.tools.using("gh").includes("unwatch"), "the tools that read through the host's GitHub sign-in are tagged (an open model's list can leave them out)", H.tools.using("gh"));
-    ok(["watch", "unwatch", "watches"].every((n) => Array.isArray(H.tools.tools.get(n)?.uses)), "every watch tool says what it reaches (a tool that doesn't say is never offered to an open model)");
+    ok(H.tools.uses("watch")?.join() === "gh" && ["unwatch", "watches"].every((n) => H.tools.uses(n)?.length === 0), "every watch tool says what it reaches (a tool that doesn't say is never offered to an open model)");
     const wid = list.items[0].id;
     ok((await client.call("sensor.end", { id: wid })).result.ended === true && (await client.call("sensor.end", { id: "../x" })).error?.code === -32602, "sensor.end: the person ends any watch; a bad id refused");
     // (a wake delivered as the host's message, waiting for the next turn if one runs)
