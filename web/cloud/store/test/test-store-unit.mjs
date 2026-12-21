@@ -456,6 +456,7 @@ try {
 
     // the Worker refuses to serve with TRUST_FORWARDED set
     ok(configProblem({ TRUST_FORWARDED: "1" }) !== null && configProblem({}) === null, "the Worker's config check: TRUST_FORWARDED is a problem");
+    ok(configProblem({ LEDGER_TEST_GRACE_MS: "1500" }) !== null, "…and so is the ledger's test-only grace (LEDGER_TEST_GRACE_MS)");
 
     // key rotation: tokens and owner keys from the previous key keep working during the window, and stop after it
     const e1 = mkEnv({ STORE_KEY: K1 });
