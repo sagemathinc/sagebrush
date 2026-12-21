@@ -234,7 +234,7 @@ const STYLE = `
 .sbfiles .fempty { padding: 12px; color: #5d645f; font-size: 13px; }
 .sbfiles .lerr { margin-left: 8px; color: #a1260d; font-size: 12px; }
 .sbfiles .lbadge { margin-left: 8px; color: #5d645f; font-size: 12px; }
-.sbfiles .lrow[aria-expanded]::before { content: "▸"; color: #5d645f; width: 1.1em; display: inline-block; }
+.sbfiles .lrow[aria-expanded]::before { content: "▸"; color: #5d645f; width: 1.1em; display: inline-block; flex: none; }
 .sbfiles .lrow[aria-expanded="true"]::before { content: "▾"; }
 .sbfiles .lrow[aria-expanded], .sbfiles .lrow.lopen { cursor: pointer; }
 .sbfiles .lkeep { margin-left: 8px; font-size: 12px; padding: 0 6px; }
@@ -270,6 +270,7 @@ const STYLE = `
 :root[data-theme="dark"] .sbfiles .fwho { color: #b3bab2; }
 :root[data-theme="dark"] .sbfiles .lerr { color: #ff8a80; }
 :root[data-theme="dark"] .sbfiles .lbadge { color: #b3bab2; }
+:root[data-theme="dark"] .sbfiles .lrow[aria-expanded]::before { color: #b3bab2; }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) .sbfiles { --sbf-bg: #1d211e; --sbf-fg: #e4e6e1; }
   :root:not([data-theme="light"]) .sbfiles .fsearch { background: #161917; color: #e4e6e1; border-color: #39403a; }
@@ -283,6 +284,7 @@ const STYLE = `
   :root:not([data-theme="light"]) .sbfiles .fwho { color: #b3bab2; }
   :root:not([data-theme="light"]) .sbfiles .lerr { color: #ff8a80; }
   :root:not([data-theme="light"]) .sbfiles .lbadge { color: #b3bab2; }
+  :root:not([data-theme="light"]) .sbfiles .lrow[aria-expanded]::before { color: #b3bab2; }
 }
 `;
 let styled = false;
@@ -838,7 +840,8 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
               n++;
               if (e.kind !== "folder" || !x.open.has(e.path)) continue;
               const kids = x.kids.get(e.path), err = x.kidError.get(e.path);
-              const note = (t: string) => { const d = h("div", { className: "fempty", textContent: t }); d.style.paddingLeft = 8 + (depth + 1) * 12 + "px"; tree.append(d); };
+              // (its notes are the location's too (data-location): a drop over one is refused as over its rows)
+              const note = (t: string) => { const d = h("div", { className: "fempty", textContent: t }); d.dataset.location = id; d.style.paddingLeft = 8 + (depth + 1) * 12 + "px"; tree.append(d); };
               if (err) note(err);
               else if (!kids) note("Loading…");
               else if (!kids.length) note("Empty folder");
