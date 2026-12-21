@@ -1,4 +1,4 @@
-# number fields in the series pushout, as Sage 10.9 (daybreak3's review of #760): QQ and ZZ coerce into a number field K, so
+# number fields in the series pushout, as Sage 10.9 (the hardening review's review of #760): QQ and ZZ coerce into a number field K, so
 # a series over QQ['x'], ZZ['x'] or QQ['a'] meets K['x'], K['a'] and K in K['x'][[t]] (or K['a'][[t]]); GF(5)['x'] meets none (TypeError).
 def show(label, f):
     try:

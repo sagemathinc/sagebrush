@@ -49,7 +49,7 @@ proof, and push authorization remain prerequisites for the first batch-2 preview
 
 Use this project with Node 22+, Bun, installed repository
 packages and the normal pinned wasm inputs. Each of the four build subprocesses runs through the approved
-`/home/user/sagebrush-coord/bin/ptest -m 30 --` wrapper. Preparation, credential
+resource-limited `ptest -m 30 --` wrapper (a local process wrapper). Preparation, credential
 loading and R2 requests stay in the publisher parent, outside that wrapper. This script deliberately
 runs no tests, package install, Rust build or deployment tool. It invokes:
 
@@ -290,14 +290,14 @@ wall-clock completion promise is made for a stalled build or filesystem.
 
 The present `test/limit_sites.py` census covers lib, engine, src and two named web
 files; it does not scan these scripts/web files. No baseline or registry entry was
-changed. The explicit bounds above are in the review scope for daybreak2.
+changed. The explicit bounds above are in the review scope for the hardening review.
 
 Static checks performed: `node --check` on every JS/MJS file,
 `bash -n scripts/preview.sh`, and `git diff --check`. Under Ruling 6, the local
 runtime suite was also run through the project wrapper:
 
 ```sh
-/home/user/sagebrush-coord/bin/ptest -m 3 -- node --test web/preview/test-preview.mjs
+ptest -m 3 -- node --test web/preview/test-preview.mjs
 ```
 
 The latest pre-freeze run passed all 23 tests with 0 failures, including the upload pool, hash skipping, a peer failing while another request is in HEAD, the 8 x 16 MiB active-input control, deployment-entry export shape and separate HTML/non-HTML byte boundaries. Exact output is included in the review packet.

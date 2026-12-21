@@ -158,7 +158,7 @@ jobs:
     # (not in the merge queue: up to 12 groups each wanted a macos-latest build against the account's few macOS slots,
     #  and the queue waited on them. The desktop builds run on pull requests that change the app, on every push to master
     #  that does, and nightly; a master failure is fixed forward. The native engine's addon builds are elsewhere and
-    #  unaffected. @sagebrush's ruling, Dec 2 2026)
+    #  unaffected. The coordinator's ruling, Dec 2 2026)
     if: ${{ !cancelled() && github.repository == 'sagemathinc/sagebrush' && github.event_name != 'merge_group' && needs.page.result == 'success' }}
     needs: page
     strategy:

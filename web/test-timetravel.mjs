@@ -173,7 +173,7 @@ try {
   ok(true, "an edit in the other tab is a version here too");
   await a.ev("document.querySelector('#ttclose').click()");
 
-  // the language menu's tooltip follows the language however it changes (sage's n8 walkthrough; grader's D5-D7 on
+  // the language menu's tooltip follows the language however it changes (the Sage agent's n8 walkthrough; the test review's D5-D7 on
   // #695): a change made in another tab, a version restored, a notebook opened (a reload)
   const tip = "document.querySelector('#mode').title";
   const choose = (t, m) => t.ev(`(() => { window.confirm = () => true; const s = document.querySelector('#mode'); s.value = ${JSON.stringify(m)}; s.dispatchEvent(new Event('change')); return 1; })()`);

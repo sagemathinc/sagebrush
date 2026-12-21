@@ -22,7 +22,7 @@
 // matlab-more, magma-more; MATLAB's sparse LU, _matlab_lu and _matlab_colamd,
 // is matlab-lu, and its matrix functions, _matlab_matfun, matlab-matfun) or are a group of their own (mod-<name>: a
 // top-level module or package, its name in lowercase letters, digits and
-// "-"; scipy.special, scipy.stats, scipy.optimize, scipy.linalg and scipy.ndimage
+// "-"; scipy.special, scipy.stats, scipy.optimize, scipy.linalg, scipy.ndimage and scipy.spatial
 // each get mod-scipy-<name>; numpy._ufunc_loops is mod-numpy-ufunc-loops;
 // fredapi, yfinance and _sbdata_live together are mod-live-data).  Each package (packages/<name>/, scripts/packages.mjs) is a group too,
 // pkg-<name>, its files by "<name>/<path>", with its compiled code too if a
@@ -83,7 +83,7 @@ export function familyViolation(path: string, group: string): string | null {
 // the service worker and the manifest name one group, not eight; the CLI embeds the same files lazily,
 // scripts/lazy-lib.mjs. None may be in a mode's start: libChunks refuses the build if one is.)
 const PATHLIB_FAMILY = new Set(["pathlib", "glob", "fnmatch", "stat", "ntpath", "genericpath", "errno", "_os_lazy"]);
-// (the xml package and the parser under it, pyexpat (P3c): one group, mod-xml, as daybreak2's SIZE design clear has
+// (the xml package and the parser under it, pyexpat (P3c): one group, mod-xml, as the hardening review's SIZE design clear has
 // it; xml.etree needs the parser always, so two groups would only add a fetch. Lazily embedded in the CLI too)
 const XML_FAMILY = new Set(["xml", "pyexpat"]);
 
@@ -135,7 +135,7 @@ export function groupOf(path: string, sets: Record<string, Set<string>>): string
   if (/^_matlab/.test(top)) return "matlab-more";
   if (/^_magma/.test(top)) return "magma-more";
   // (keep these submodules separate so importing one doesn't fetch the others)
-  const sub = /^scipy\/(special|stats|optimize|linalg|ndimage)(?:\.py$|\/)/.exec(path);
+  const sub = /^scipy\/(special|stats|optimize|linalg|ndimage|spatial)(?:\.py$|\/)/.exec(path);
   if (sub) return "mod-scipy-" + sub[1];
   // (numpy._ufunc_loops, the ufunc loop selection, imported by a ufunc call's first dtype=, signature= or casting='no'
   // or 'equiv': a group of its own, mod-numpy-ufunc-loops, apart from numpy's other lazy files (mod-numpy), so that

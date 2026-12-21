@@ -1937,6 +1937,8 @@ const BUNDLED_PACKAGES: Record<string, { version: string; importers: string[] }>
   "mathjax-full": { version: "3.2.2", importers: ["src/board-math.ts"] },
   // (`sagebrush latex`'s math: src/latex-cli.ts, in its own lazily loaded file, LAZY_REVIEWED below)
   "katex": { version: "0.19.0", importers: ["src/latex-cli.ts"] },
+  // (scipy.io's compressed MAT v5 writes: required lazily inside zlib._deflate, pinned exactly in package.json)
+  "pako": { version: "1.0.11", importers: ["src/runtime/zlib.ts"] },
 };
 /** The closure's reviewed lazily loaded modules: file -> {fn, target, sha256}. `sagebrush latex`'s module,
  * src/latex-cli.ts, is built as its own file beside the bundle (scripts/build-cli.mjs) and loaded by path only by
