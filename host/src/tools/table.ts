@@ -16,7 +16,8 @@ export type ToolSpec = {
   handler: (chat: string, args: Record<string, unknown>) => ToolResult | string | Promise<ToolResult | string>;
   /** what the tool reaches beyond its conversation, for agents that get it only by the person's choice (an open model,
    *  agents/openmodel/tools.ts): "gh" (GitHub, as this host's sign-in), "chats" (the host's other conversations),
-   *  "run" (runs a program). None: nothing beyond the conversation (ask_person and the like). */
+   *  "run" (runs a program). [] says it reaches nothing beyond its conversation (ask_person and the like). Absent: never
+   *  offered to an open model (a forgotten tag fails closed). Claude Code and Codex get every tool, whatever it says. */
   uses?: string[];
 };
 export const TOOL_NAME_RE = /^[a-z][a-z0-9_]{0,63}$/;
@@ -61,7 +62,7 @@ export class ToolTable {
   }
   names() { return [...this.tools.keys()]; }
   /** Each tool with what it reaches (`uses`), for an agent whose tools are filtered by it. */
-  withUses() { return [...this.tools.values()].map(({ name, description, inputSchema, uses }) => ({ name, description, inputSchema, uses: uses ?? [] })); }
+  withUses() { return [...this.tools.values()].map(({ name, description, inputSchema, uses }) => ({ name, description, inputSchema, uses: Array.isArray(uses) ? [...uses] : null })); }
   /** What the agent is told (MCP tools/list). */
   list() { return [...this.tools.values()].map(({ name, description, inputSchema }) => ({ name, description, inputSchema })); }
 

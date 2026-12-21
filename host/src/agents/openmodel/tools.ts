@@ -83,7 +83,8 @@ export type OpenToolsOptions = {
 /** The tools an open model is told of, for one conversation. */
 export function toolSpecs(o: OpenToolsOptions): ToolSpec[] {
   const allow = o.allow ?? new Set<string>();
-  const host = (o.table?.withUses() ?? []).filter((t) => t.uses.every((u) => allow.has(u))).map((t) => {
+  // (a tool that doesn't say what it reaches (no `uses`) is never offered: a forgotten tag fails closed)
+  const host = (o.table?.withUses() ?? []).filter((t) => t.uses !== null && t.uses.every((u) => allow.has(u))).map((t) => {
     const s = t.inputSchema as { properties?: Record<string, unknown>; required?: string[] };
     return { name: t.name, args: s.properties ?? {}, required: s.required ?? [], doc: t.description };
   });

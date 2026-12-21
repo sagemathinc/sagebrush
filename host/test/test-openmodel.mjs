@@ -262,13 +262,15 @@ const newChat = (title, model = m.id) => { const c = H.chats.create("open", titl
   H.tools.register({ name: "chat_peek", description: "read another conversation", inputSchema: { type: "object", properties: { chat: { type: "string" } } }, uses: ["chats"], handler: (c, a) => { called.push("chat_peek"); return "other chat's text"; } });
   H.tools.register({ name: "gh_peek", description: "read a PR", inputSchema: { type: "object", properties: { pr: { type: "integer" } } }, uses: ["gh"], handler: () => { called.push("gh_peek"); return "PR text"; } });
   H.tools.register({ name: "odd_peek", description: "reaches something unnamed", inputSchema: { type: "object", properties: {} }, uses: ["satellite"], handler: () => { called.push("odd_peek"); return "x"; } });
+  H.tools.register({ name: "untagged_peek", description: "says nothing of its reach", inputSchema: { type: "object", properties: {} }, handler: () => { called.push("untagged_peek"); return "x"; } });
+  H.tools.register({ name: "local_note", description: "reaches nothing beyond the conversation", inputSchema: { type: "object", properties: {} }, uses: [], handler: () => "noted" });
   const offered = (b) => b.tools.filter((t) => t.type === "function").map((t) => t.function.name);
   script = (b) => (b.messages.at(-1)?.role === "tool" ? { text: "done" } : { call: { name: "chat_peek", args: { chat: "x" } } });
   const { id, L } = newChat("reach");
   H.chats.send(id, { id: "re1", text: "peek" });
   ok(await until(() => finished(L).length === 1), "(a strict model asking for another chat)");
   const o1 = offered(seen.at(-1).body);
-  ok(o1.includes("ask_person") && !o1.includes("chat_peek") && !o1.includes("gh_peek") && !o1.includes("odd_peek") && !called.length && events(L).some((e) => e.type === "tool_call_finished" && e.status === "error"), "a strict model: the host's tools that reach nothing beyond its conversation (ask_person) only; a chats or gh tool isn't offered, and a direct call to one is refused", o1);
+  ok(o1.includes("ask_person") && o1.includes("local_note") && !o1.includes("untagged_peek") && !o1.includes("chat_peek") && !o1.includes("gh_peek") && !o1.includes("odd_peek") && !called.length && events(L).some((e) => e.type === "tool_call_finished" && e.status === "error"), "a strict model: the host's tools that reach nothing beyond its conversation (ask_person) only; a chats or gh tool isn't offered, and a direct call to one is refused", o1);
   const on = H.models.set(m.id, { readChats: true });
   H.chats.send(id, { id: "re2", text: "peek now" });
   ok(await until(() => finished(L).length === 2), "(readChats on)");
@@ -278,7 +280,8 @@ const newChat = (title, model = m.id) => { const c = H.chats.create("open", titl
   H.chats.send(id, { id: "re3", text: "and gh" });
   ok(await until(() => finished(L).length === 3), "(every switch on)");
   const o3 = offered(seen.at(-1).body);
-  ok(on2.warnings.includes(GH_WARNING) && on2.warnings.length === 3 && o3.includes("gh_peek") && !o3.includes("odd_peek"), "ghReads on: the gh tools offered; a tool with an unknown reach is never offered, whatever is on", o3);
+  ok(on2.warnings.includes(GH_WARNING) && on2.warnings.length === 3 && o3.includes("gh_peek") && !o3.includes("odd_peek") && !o3.includes("untagged_peek"), "ghReads on: the gh tools offered; a tool with an unknown reach, or none said (no uses), is never offered, whatever is on", o3);
+  ok(H.tools.names().includes("untagged_peek") && H.tools.list().some((t) => t.name === "untagged_peek"), "(Claude Code and Codex still get every tool: the MCP list is unchanged)");
   H.models.set(m.id, { readChats: false, ghReads: false, run: false });
 }
 {

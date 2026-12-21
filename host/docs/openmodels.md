@@ -66,7 +66,9 @@ person turns run on for a model.
   | `gh` | `ghReads` | GitHub as the host's sign-in sees it, private repositories included |
   | `run` | `run` | running a program (a script sensor, as `run` itself) |
 
-  A tool with a tag none of these name is never offered to an open model; a call to a tool not offered is refused.
+  A tool meant for strict models says so with `uses: []`. A tool with no `uses` at all, or with a tag none of these
+  name, is never offered to an open model (a forgotten tag fails closed); a call to a tool not offered is refused.
+  Claude Code and Codex get every host tool, whatever its tags.
 - **Strict on this host (`--open-models-strict`, or `SB_OPEN_MODELS_STRICT=1`):** no open model on the host gets run
   or any of these reaches, whatever its choices (`models.list` says `strict: true`). Commands get a boundary of their own with the isolation
   profiles (separate users, containers: P8b).
