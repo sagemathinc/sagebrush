@@ -33,8 +33,9 @@ export function codexCatalog(out: string): ModelChoice[] {
     }));
 }
 
-/** The host's choices: Claude's fixed list, and Codex's catalog, asked of `codexBin` once (a host without Codex, or a
- *  Codex without a catalog, offers its default model only: an empty list). */
+/** The host's choices: Claude's fixed list, and Codex's catalog, asked of `codexBin` until it gives a non-empty one (a
+ *  host without Codex, or a Codex without a catalog, offers its default model only: an empty list, asked again next
+ *  time). */
 export function modelChoices(o: { codexBin: () => string; env?: () => Record<string, string | undefined>; log?: (s: string) => void }) {
   let codex: Promise<ModelChoice[]> | null = null;
   const read = async (): Promise<ModelChoice[]> => {
@@ -52,7 +53,10 @@ export function modelChoices(o: { codexBin: () => string; env?: () => Record<str
   return {
     async get(): Promise<Models> {
       codex ??= read();
-      return { claude: { models: CLAUDE_MODELS, efforts: CLAUDE_EFFORTS }, codex: { models: await codex } };
+      const models = await codex;
+      // (an empty catalog isn't kept: Codex may be installed, or log in, after the first ask)
+      if (!models.length) codex = null;
+      return { claude: { models: CLAUDE_MODELS, efforts: CLAUDE_EFFORTS }, codex: { models } };
     },
   };
 }

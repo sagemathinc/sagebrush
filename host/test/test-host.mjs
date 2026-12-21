@@ -6,7 +6,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ACCOUNTS, accountChoice } from "../src/agents/accounts.ts";
-import { CLAUDE_MODELS, codexCatalog } from "../src/agents/models.ts";
+import { CLAUDE_MODELS, codexCatalog, modelChoices } from "../src/agents/models.ts";
 import { startHost } from "../src/main.ts";
 import { writeState } from "../src/state-file.ts";
 import { newDevice, pairedClient } from "./client.mjs";
@@ -16,6 +16,15 @@ const { ok, done } = check("host");
 const home = tempHome();
 const STUBS = new URL("./stubs/", import.meta.url).pathname;
 process.env.STUB_LOG = join(home, "stub.log");
+
+// ================= the model choices: an empty Codex catalog isn't kept (Codex installed after the first ask)
+{
+  let bin = join(home, "no-codex-here");
+  const choices = modelChoices({ codexBin: () => bin });
+  ok((await choices.get()).codex.models.length === 0, "no Codex yet: no Codex models");
+  bin = join(STUBS, "codex");
+  ok((await choices.get()).codex.models.map((m) => m.slug).join() === "gpt-stub,gpt-stub-mini", "Codex installed later: its catalog is read on the next ask, without a restart");
+}
 
 // ================= the subscriptions
 {
