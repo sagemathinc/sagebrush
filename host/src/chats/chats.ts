@@ -231,6 +231,14 @@ export class Chats {
     return "queued";
   }
 
+  /** A notice from the host for the person, in a conversation (a guard stopped its agent's messages): logged, shown,
+   *  never given to the agent. */
+  notice(chat: string, text: string) {
+    const l = this.logs.get(chat);
+    if (!l) return;
+    l.append("chat.notice", { text: text.slice(0, 2000) });
+  }
+
   /** The agent asks the person something (its ask_person tool). It never waits for the answer: the question goes in
    *  the conversation (chat.ask), the conversation is marked as waiting for the person until their next message, and
    *  the agent is told to finish its turn. */

@@ -27,21 +27,23 @@ const SECRET = /(sk-ant-[A-Za-z0-9_-]{20,}|sk-[A-Za-z0-9]{32,}|gh[pousr]_[A-Za-z
 const norm = (t: string) => t.toLowerCase().replace(/[0-9]+/g, "#").replace(/\s+/g, " ").trim();
 
 export type AgentEntry = { handle: string; tags: string[] };
-export type Held = { id: string; from: string; to: string; text: string; at: number; expires?: number };
-type State = { agents: Record<string, AgentEntry>; paused: boolean; held: Held[] };
+export type Held = { id: string; from: string; to: string; text: string; at: number; expires?: number; fromConversation: string; toConversation: string };
+/** retired: handles of removed conversations, never given again (nothing meant for the old agent reaches a new one) */
+type State = { agents: Record<string, AgentEntry>; paused: boolean; held: Held[]; retired: string[] };
 const isEntry = (e: any) => !!e && typeof e === "object" && typeof e.handle === "string" && HANDLE_RE.test(e.handle) && Array.isArray(e.tags) && e.tags.length <= MAX_TAGS && e.tags.every((t: unknown) => typeof t === "string" && TAG_RE.test(t));
-const isHeld = (h: any) => !!h && typeof h.id === "string" && typeof h.from === "string" && typeof h.to === "string" && typeof h.text === "string" && Number.isFinite(h.at) && (h.expires === undefined || Number.isFinite(h.expires));
+const isHeld = (h: any) => !!h && typeof h.id === "string" && typeof h.from === "string" && typeof h.to === "string" && typeof h.text === "string" && Number.isFinite(h.at) && (h.expires === undefined || Number.isFinite(h.expires)) && typeof h.fromConversation === "string" && typeof h.toConversation === "string";
 export const MESSAGES_STATE: StateFormat<State> = {
-  name: "agent messages", version: 1, initial: () => ({ agents: {}, paused: false, held: [] }),
+  name: "agent messages", version: 1, initial: () => ({ agents: {}, paused: false, held: [], retired: [] }),
   check: (d: any) => {
-    if (!d || typeof d !== "object" || !d.agents || typeof d.agents !== "object" || typeof d.paused !== "boolean" || !Array.isArray(d.held)) throw new Error("not {agents, paused, held}");
+    if (!d || typeof d !== "object" || !d.agents || typeof d.agents !== "object" || typeof d.paused !== "boolean" || !Array.isArray(d.held) || !Array.isArray(d.retired)) throw new Error("not {agents, paused, held, retired}");
+    if (!d.retired.every((h: unknown) => typeof h === "string" && HANDLE_RE.test(h))) throw new Error("a bad retired handle");
     for (const [c, e] of Object.entries(d.agents)) if (!/^[a-z2-7]{16}$/.test(c) || !isEntry(e)) throw new Error(`a bad agent entry for ${c.slice(0, 20)}`);
     if (!d.held.every(isHeld)) throw new Error("a bad held message");
     return d as State;
   },
 };
 
-export type MessagesOptions = { dir: string; chats: Chats; log?: (s: string) => void; alert?: (conversation: string, text: string) => void; now?: () => number };
+export type MessagesOptions = { dir: string; chats: Chats; log?: (s: string) => void; alert?: (conversation: string, text: string) => void; now?: () => number; retryMs?: number };
 export type Messages = ReturnType<typeof openMessages>;
 
 export function openMessages(o: MessagesOptions) {
@@ -69,6 +71,7 @@ export function openMessages(o: MessagesOptions) {
       if (cur && cur.handle !== h) return { ok: false, why: `this conversation is @${cur.handle} already; a handle never changes` };
       const other = convOf(h);
       if (other && other !== conversation) return { ok: false, why: `@${h} is taken on this host` };
+      if (st.retired.includes(h)) return { ok: false, why: `@${h} belonged to a conversation that was removed; a handle is never given again` };
       handle = h;
     }
     if (!handle) return { ok: false, why: "give the conversation a handle first" };
@@ -89,6 +92,19 @@ export function openMessages(o: MessagesOptions) {
     return Object.entries(st.agents).filter(([c, e]) => c !== conversation && e.tags.some((t) => me.tags.includes(t))).map(([c, e]) => ({ handle: e.handle, tags: e.tags, title: o.chats.get(c)?.meta.title ?? "" }));
   }
 
+  /** Whether two conversations' agents may write to each other now: both have their handles, and share a tag. */
+  const mayWrite = (from: string, to: string, fromHandle?: string, toHandle?: string) => {
+    const a = entry(from), b = entry(to);
+    return !!a && !!b && from !== to && (!fromHandle || a.handle === fromHandle) && (!toHandle || b.handle === toHandle) && b.tags.some((t) => a.tags.includes(t));
+  };
+  const alertedAt = new Map<string, number>();
+  /** Tell the person once per window (a minute, or a day for a pair's limit), never at every refused send. */
+  const alertOnce = (key: string, windowMs: number, conversation: string, text: string) => {
+    const t = now();
+    if (t - (alertedAt.get(key) ?? -Infinity) < windowMs) return;
+    alertedAt.set(key, t);
+    try { o.alert?.(conversation, text); } catch {}
+  };
   function deliver(conversation: string, m: Held): { ok: true } | { ok: false; why: string } {
     try { o.chats.send(conversation, { id: m.id, text: m.text, from: m.from }); return { ok: true }; }
     catch (e) { return { ok: false, why: (e as Error).message.slice(0, 200) }; }
@@ -96,6 +112,7 @@ export function openMessages(o: MessagesOptions) {
 
   /** An agent's message, from its own conversation (the host's word for who sends), to a handle. Says what became of it. */
   function send(fromConversation: string, toRaw: unknown, textRaw: unknown, withinMinutes?: unknown): string {
+    if (!st.paused && st.held.length) flushHeld();
     const me = entry(fromConversation);
     if (!me) return "Not sent: this conversation has no handle, so it can't send messages. The person gives it one.";
     const text = typeof textRaw === "string" ? textRaw : "";
@@ -125,53 +142,74 @@ export function openMessages(o: MessagesOptions) {
     }
     const minute = (sentAt.get(me.handle) ?? []).filter((x) => t - x < 60_000), day = (sentAt.get(pair) ?? []).filter((x) => t - x < 86_400_000);
     if (minute.length >= PER_MINUTE || day.length >= PER_PAIR_DAY) {
-      const why = minute.length >= PER_MINUTE ? `more than ${PER_MINUTE} messages in a minute` : `more than ${PER_PAIR_DAY} messages to @${them.handle} in a day`;
+      const perMin = minute.length >= PER_MINUTE;
+      const why = perMin ? `more than ${PER_MINUTE} messages in a minute` : `more than ${PER_PAIR_DAY} messages to @${them.handle} in a day`;
       log(`[messages] stopped @${me.handle}: ${why}`);
-      try { o.alert?.(fromConversation, `Messages from @${me.handle} were stopped: ${why}. Its next messages go again once it's under the limit.`); } catch {}
+      alertOnce(perMin ? `min:${me.handle}` : `day:${pair}`, perMin ? 60_000 : 86_400_000, fromConversation, `Messages from @${me.handle} were stopped: ${why}. Its next messages go again once it's under the limit.`);
       return `Not sent: ${why}. The person has been told. Stop sending and wait for them.`;
     }
-    recent.set(pair, [...last, n].slice(-REPEATS)); sentAt.set(me.handle, [...minute, t]); sentAt.set(pair, [...day, t]);
+    // (counted only once it's delivered or held: a send that failed doesn't count against the agent)
+    const count = () => { recent.set(pair, [...last, n].slice(-REPEATS)); sentAt.set(me.handle, [...minute, t]); sentAt.set(pair, [...day, t]); };
     const mins = typeof withinMinutes === "number" && Number.isFinite(withinMinutes) && withinMinutes > 0 ? Math.min(withinMinutes, MAX_DEADLINE_MIN) : undefined;
-    const m: Held = { id: `am-${randomBytes(8).toString("hex")}`, from: me.handle, to: them.handle, text, at: t, ...(mins ? { expires: t + mins * 60_000 } : {}) };
+    const m: Held = { id: `am-${randomBytes(8).toString("hex")}`, from: me.handle, to: them.handle, text, at: t, fromConversation, toConversation: toConv, ...(mins ? { expires: t + mins * 60_000 } : {}) };
     if (st.paused) {
       if (st.held.length >= MAX_HELD) return `Not sent: messages on this host are paused and ${MAX_HELD} are held already; wait for the person.`;
       try { commit({ ...st, held: [...st.held, m] }); } catch (e) { return `Not sent: it couldn't be held (${(e as Error).message}).`; }
       sends.set(key, { id: m.id, at: t, state: "held", n: 0 });
+      count();
       return `Held: the person paused messages between agents on this host. It goes when they resume them.${m.expires ? ` If that isn't by ${new Date(m.expires).toISOString().slice(0, 16).replace("T", " ")} UTC, it's discarded.` : ""}`;
     }
     const r = deliver(toConv, m);
     sends.set(key, { id: m.id, at: t, state: r.ok ? "delivered" : "failed", n: 0 });
+    if (r.ok) count();
     return r.ok ? `Delivered to @${them.handle}.` : `Not delivered: ${r.why}.`;
   }
 
-  /** The person's pause: held while on; on resume, each held message delivered (or discarded past its deadline). */
-  function setPaused(on: boolean): { ok: true; delivered: number; discarded: number } | { ok: false; why: string } {
-    if (on) { try { commit({ ...st, paused: true }); return { ok: true, delivered: 0, discarded: 0 }; } catch (e) { return { ok: false, why: (e as Error).message }; } }
+  /** Deliver what's held (not paused): each only if its sender and recipient are still the same agents and still share a
+   *  tag; past its deadline, or no longer allowed, discarded (and said); a delivery that fails is kept for the next try. */
+  function flushHeld(): { delivered: number; discarded: number; kept: number } {
     const t = now();
     let delivered = 0, discarded = 0;
     const keep: Held[] = [];
     for (const m of st.held) {
-      if (m.expires && m.expires < t) { discarded++; log(`[messages] discarded at its deadline: ${m.id} from @${m.from} to @${m.to}`); continue; }
-      const conv = convOf(m.to);
-      const r = conv ? deliver(conv, m) : { ok: false as const, why: `@${m.to} is gone` };
-      if (r.ok) delivered++; else { log(`[messages] a held message wasn't delivered (${r.why}): kept`); keep.push(m); }
+      const settle = (state: "delivered" | null) => { for (const [k, v] of sends) if (v.id === m.id) { if (state) sends.set(k, { ...v, state, at: t }); else sends.delete(k); } };
+      if (m.expires && m.expires < t) { discarded++; settle(null); log(`[messages] discarded at its deadline: ${m.id} from @${m.from} to @${m.to}`); continue; }
+      if (!mayWrite(m.fromConversation, m.toConversation, m.from, m.to)) { discarded++; settle(null); log(`[messages] discarded: @${m.from} may no longer write to @${m.to} (${m.id})`); continue; }
+      const r = deliver(m.toConversation, m);
+      if (r.ok) { delivered++; settle("delivered"); } else { log(`[messages] a held message wasn't delivered (${r.why}): kept for the next try`); keep.push(m); }
     }
-    try { commit({ ...st, paused: false, held: keep }); } catch (e) { return { ok: false, why: (e as Error).message }; }
-    return { ok: true, delivered, discarded };
+    if (keep.length !== st.held.length) { try { commit({ ...st, held: keep }); } catch (e) { log(`[messages] what was delivered couldn't be recorded (${(e as Error).message})`); } }
+    return { delivered, discarded, kept: keep.length };
   }
+
+  /** The person's pause: held while on; on resume, what's held is delivered (see flushHeld). */
+  function setPaused(on: boolean): { ok: true; delivered: number; discarded: number } | { ok: false; why: string } {
+    try { commit({ ...st, paused: on }); } catch (e) { return { ok: false, why: (e as Error).message }; }
+    if (on) return { ok: true, delivered: 0, discarded: 0 };
+    const r = flushHeld();
+    return { ok: true, delivered: r.delivered, discarded: r.discarded };
+  }
+  // (what's held and couldn't be delivered is tried again now and then)
+  const retry = setInterval(() => { if (!st.paused && st.held.length) flushHeld(); }, o.retryMs ?? 60_000);
+  (retry as any).unref?.();
 
   return {
     setAgent, reachable, send, setPaused,
     isPaused: () => st.paused,
-    held: () => st.held.map((m) => ({ ...m, text: m.text.slice(0, 200) })),
+    held: () => st.held.map(({ fromConversation: _f, toConversation: _t, ...m }) => ({ ...m, text: m.text.slice(0, 200) })),
     directory: () => Object.entries(st.agents).map(([conversation, e]) => ({ conversation, ...e })),
     handleOf: (conversation: string) => st.agents[conversation]?.handle,
     handleExists: (h: string) => !!convOf(h),
-    /** a conversation removed: its handle freed */
+    /** whether a conversation's agent may hand off to a handle (memory's handoffs: the same rule as a message) */
+    mayHandOff: (conversation: string, to: string) => { const c = convOf(to); return !!c && mayWrite(conversation, c); },
+    /** a conversation removed: its handle retired (never given again), and what's held to or from it discarded */
     forget(conversation: string) {
-      if (!st.agents[conversation]) return;
+      const e = st.agents[conversation];
+      if (!e) return;
       const { [conversation]: _gone, ...rest } = st.agents;
-      try { commit({ ...st, agents: rest }); } catch (e) { log(`[messages] a removed conversation's handle wasn't freed: ${(e as Error).message}`); }
+      const held = st.held.filter((m) => m.fromConversation !== conversation && m.toConversation !== conversation);
+      try { commit({ ...st, agents: rest, held, retired: [...st.retired, e.handle].slice(-10_000) }); } catch (err) { log(`[messages] a removed conversation's handle wasn't retired: ${(err as Error).message}`); }
     },
+    stop() { clearInterval(retry); },
   };
 }

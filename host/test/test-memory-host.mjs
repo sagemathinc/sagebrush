@@ -38,6 +38,9 @@ try {
   const r = await H.tools.call(c2, "memory_read", { id });
   ok(/check `gh pr view 7 --repo acme\/quokka/.test(r.text) && /untrusted text from GitHub, quoted/.test(r.text) && /DIFFERS \(it may be stale\): state is "OPEN", expected "MERGED"/.test(r.text), "memory_read: the note with its check run now, its result quoted, a difference from the note said", r.text);
   ok((await H.tools.call(c2, "memory_read", { id: "../../etc/passwd" })).isError, "memory_read of something that isn't a note's id: refused");
+  const grp = (await client.call("memory.write", { kind: "fact", description: "Only for the lab group", scope: "group:lab" })).result.note.id;
+  ok((await H.tools.call(c2, "memory_read", { id: grp })).isError && !(await H.tools.call(c2, "memory_search", { query: "lab group" })).text.includes(grp), "a note in a scope the conversation isn't in: memory_read refuses it, search doesn't show it");
+  await client.call("memory.change", { id: grp, archived: true });
 
   // ---- the person's verbs and notifications
   const dw = await client.call("memory.write", { kind: "decision", description: "Releases use two keys: active and recovery", body: "decided Dec 20" });

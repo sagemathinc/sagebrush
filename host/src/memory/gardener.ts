@@ -19,13 +19,16 @@ export function gardener(o: { mem: Memory; checker?: Checker; log?: (s: string) 
   async function pass(): Promise<GardenRun> {
     const done: string[] = [];
     let deferred = 0;
-    const act = (n: Note, why: string, key: string) => {
+    const act = (seen: Note, why: string, key: string) => {
       if (done.length >= PER_RUN) { deferred++; return; }
+      // (the note as it is now: changed since it was looked at (the person edited it meanwhile), it's left alone)
+      const n = o.mem.get(seen.id);
+      if (!n || n.version !== seen.version || !current(n) || !touchable(n)) return;
       const r = o.mem.garden(`archived ${n.kind} ${n.id}: ${why}`, [{ id: n.id, before: n, after: { ...n, archived: true, updated: now(), version: n.version + 1 } }], key);
       if (r.ok) done.push(r.entry.id); else if (!/undid this once/.test(r.why)) log(`[gardener] ${n.id}: ${r.why}`);
     };
     // (tasks whose PR is done)
-    const tasks = o.mem.all().filter((n) => n.kind === "task" && n.pr && current(n) && !n.untrusted);
+    const tasks = o.mem.all().filter((n) => n.kind === "task" && n.pr && current(n) && touchable(n));
     if (o.checker && tasks.length) {
       const results = await o.checker.runAll(tasks.map((n) => ({ kind: "gh-pr" as const, repo: n.pr!.repo, number: n.pr!.number })));
       for (const n of tasks) {

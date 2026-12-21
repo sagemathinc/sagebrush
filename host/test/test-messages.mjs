@@ -8,7 +8,7 @@ import { chmodSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { startHost } from "../src/main.ts";
 import { gardener } from "../src/memory/gardener.ts";
-import { PER_MINUTE, REPEATS } from "../src/messages/messages.ts";
+import { openMessages, PER_MINUTE, REPEATS } from "../src/messages/messages.ts";
 import { newDevice, pairedClient } from "./client.mjs";
 import { check, tempHome, until } from "./kit.mjs";
 
@@ -72,22 +72,68 @@ try {
   let last;
   for (let i = 0; i <= PER_MINUTE; i++) last = await tool(b, "send_message", { to: "lite-docs", text: `distinct note ${"abcdefghijklmnopqrstuvwxyz"[i % 26]}${i}` });
   ok(/more than 30 messages in a minute/.test(last.text) && /person has been told/.test(last.text), `past ${PER_MINUTE} a minute: stopped, and the person told`, last.text);
+  await tool(b, "send_message", { to: "lite-docs", text: "one more after the stop" });
+  const notices = (await client.call("chat.events", { conversation: b, after: 0 })).result.events.filter((e) => e.method === "chat.notice");
+  ok(notices.length === 1 && /were stopped: more than 30 messages in a minute/.test(notices[0].params.text), "…the person is told in the sender's conversation (a notice, never given to the agent), once per window", notices);
 
   // ---- handoffs in memory
+  ok(/share no tag|no handle/.test((await tool(c, "memory_write", { kind: "handoff", to: "lite-tests", description: "from the loner" })).text), "a handoff to an agent it shares no tag with: refused (the same rule as a message)");
   const hw = await tool(a, "memory_write", { kind: "handoff", to: "@lite-tests", description: "Finish the quokka rerun", body: "it's half done" });
   const hid = /Kept as (\S+?) /.exec(hw.text)?.[1];
   ok(hid && H.memory.get(hid)?.to === "lite-tests", "a handoff for an agent by its handle", hw.text);
   ok((await tool(a, "memory_write", { kind: "handoff", to: "nobody-here", description: "x" })).isError, "a handoff for a handle that doesn't exist: refused");
   const turnFor = H.memory.forTurn(b, "anything at all", H.memory.scopesFor(), { handle: "lite-tests" });
-  ok(turnFor.includes("HANDOFF for you") && turnFor.includes(hid), "the handoff reaches its agent with its next message, first", turnFor);
+  ok(turnFor.includes("HANDOFF for you") && turnFor.includes(hid) && turnFor.includes("from @lite-docs"), "the handoff reaches its agent with its next message, first, saying who it's from", turnFor);
+  ok(!(await tool(c, "memory_search", { query: "quokka rerun" })).text.includes(hid) && (await tool(c, "memory_read", { id: hid })).isError, "an agent it isn't for (or from) doesn't find or read it");
   ok(!H.memory.forTurn(c, "finish the quokka rerun", H.memory.scopesFor(), { handle: "lone-wolf" }).includes("HANDOFF for you"), "another agent isn't told it's for them");
   ok((await tool(c, "memory_archive", { id: hid })).isError && !(await tool(b, "memory_archive", { id: hid })).isError, "the agent it's for archives it when done; others can't");
 
-  // ---- removing a conversation frees its handle
+  // ---- removing a conversation retires its handle
   await client.call("chat.remove", { conversation: c });
-  ok(!(await client.call("messages.list", {})).result.agents.some((x) => x.handle === "lone-wolf"), "a removed conversation's handle is freed");
+  ok(!(await client.call("messages.list", {})).result.agents.some((x) => x.handle === "lone-wolf"), "a removed conversation's handle is gone from the list");
+  const d = await mk("newcomer");
+  ok((await client.call("messages.set", { conversation: d, handle: "lone-wolf", tags: ["solo"] })).error?.code === -32602, "…and never given again (nothing meant for the old agent reaches a new one)");
 } finally {
   H.stop();
+}
+
+// ---- held messages, on their own (a stand-in for the conversations)
+{
+  const sent = [];
+  let fail = false;
+  const chats = { get: (c) => ({ meta: { title: c } }), send: (c, m) => { if (fail) throw new Error("not started"); sent.push([c, m.text]); return "started"; } };
+  const conv = (x) => x.repeat(16);
+  const M = openMessages({ dir: join(home, "hm"), chats, retryMs: 50 });
+  M.setAgent(conv("a"), { handle: "alpha", tags: ["t"] });
+  M.setAgent(conv("b"), { handle: "beta", tags: ["t"] });
+  M.setPaused(true);
+  M.send(conv("a"), "beta", "secret plan");
+  M.setAgent(conv("b"), { tags: ["other"] });
+  const r = M.setPaused(false);
+  ok(r.delivered === 0 && r.discarded === 1 && sent.length === 0, "held, then the tags changed so they no longer share one: discarded on resume, not delivered", r);
+  M.setAgent(conv("b"), { tags: ["t"] });
+  M.setPaused(true);
+  M.send(conv("a"), "beta", "ping now", 0.0001);
+  await new Promise((x) => setTimeout(x, 20));
+  M.setPaused(false);
+  ok(/^Delivered/.test(M.send(conv("a"), "beta", "ping now")), "a message discarded at its deadline can be sent again (not 'already held')");
+  fail = true;
+  for (let i = 0; i < 2; i++) M.send(conv("a"), "beta", "run tests");
+  fail = false;
+  ok(/^Delivered/.test(M.send(conv("a"), "beta", "run tests")), "sends that failed don't count toward the repeat guard");
+  M.setPaused(true);
+  M.send(conv("a"), "beta", "later please");
+  fail = true;
+  M.setPaused(false);
+  ok(M.held().length === 1, "a held message whose delivery fails on resume is kept");
+  fail = false;
+  await new Promise((x) => setTimeout(x, 200));
+  ok(M.held().length === 0 && sent.some(([, t]) => /later please/.test(t)), "…and delivered on the next try, without the person pausing again");
+  M.setPaused(true);
+  M.send(conv("a"), "beta", "for the old beta only");
+  M.forget(conv("b"));
+  ok(M.held().length === 0, "a removed conversation: what's held to it is discarded");
+  M.stop();
 }
 
 // ---- the gardener (on its own: a task whose PR is done, exact duplicates, the person's undo)
@@ -103,15 +149,21 @@ try {
   const d1 = M.write({ kind: "fact", description: "The cache lives in /data", body: "x" }, A).note;
   const d2 = M.write({ kind: "fact", description: "The cache lives in /data", body: "x", scope: "global" }, A).note;
   const pin = M.write({ kind: "decision", description: "Ship on Tuesdays" }, { by: "person" }).note;
+  const personTask = M.write({ kind: "task", description: "The person's own task", pr: { repo: "a/b", number: 93 } }, { by: "person" }).note;
   const G = gardener({ mem: M, checker: C, graceMs: 86_400_000 });
   const r = await G.run();
   ok(M.get(merged.id).archived && !M.get(closedRecent.id).archived && !M.get(open.id).archived, "a task whose PR was merged more than a day ago: archived; closed an hour ago, or open: kept", r);
-  ok(!M.get(d1.id).archived && !M.get(d2.id).archived && !M.get(pin.id).archived, "notes in different scopes aren't duplicates; the person's decision is never touched");
+  ok(!M.get(d1.id).archived && !M.get(d2.id).archived && !M.get(pin.id).archived && !M.get(personTask.id).archived, "notes in different scopes aren't duplicates; the person's notes (a decision, a task) are never touched");
   const entry = M.changes().find((e) => e.action === "garden");
   ok(entry?.by === "gardener" && /its PR a\/b#93 is merged/.test(entry.summary), "its rewrite is in the change log, saying why");
   ok(M.undo(entry.id).ok && !M.get(merged.id).archived, "the person undoes it exactly");
   await G.run();
   ok(!M.get(merged.id).archived, "what the person undid, the gardener doesn't do again");
+  // (an edit made while the gardener waits for its checks wins: the gardener leaves the note alone)
+  const t2 = M.write({ kind: "task", description: "Edited meanwhile", body: "old", pr: { repo: "a/b", number: 93 } }, A).note;
+  const slowChecker = { runAll: async (cs) => { const r = await C.runAll(cs); M.edit(t2.id, { body: "the person's new text" }); return r; } };
+  await gardener({ mem: M, checker: slowChecker, graceMs: 86_400_000 }).run();
+  ok(M.get(t2.id).body === "the person's new text" && !M.get(t2.id).archived, "a note the person edited while the gardener waited: left alone, the edit kept");
 }
 
 done();

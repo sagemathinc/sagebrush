@@ -171,7 +171,25 @@ const S = new Set(["global", "host"]);
   ok(M2.change(forged.id, { archived: true }, { by: "agent", conversation: "aaaaaaaaaaaaaaaa" }).ok === false, "an agent can't act on it as its own either");
   const w = M2.write({ kind: "decision", description: "x", replaces: forged.id }, P);
   ok(w.ok && M2.get(forged.id).untrusted === true && !/"mac"/.test(readFileSync(join(dir, "notes", `${forged.id}.md`), "utf8")), "a change the host makes to it on its own (superseded): it stays untrusted");
+  // (a hand-written note that claims to be agent A's own: A's new version still doesn't supersede it at once)
+  const fake = dec(file);
+  Object.assign(fake, { id: "zzzzzzzz-22222222", kind: "fact", description: "Hand-written fact", provenance: "agent", author: { by: "agent", host: "lite" }, source: { conversation: "aaaaaaaaaaaaaaaa" } });
+  delete fake.mac;
+  writeFileSync(join(dir, "notes", `${fake.id}.md`), `---\n${JSON.stringify({ ...fake, body: undefined }, null, 1)}\n---\n\n`);
+  const M3 = open(dir, { macKey: key });
+  const v = M3.write({ kind: "fact", description: "A's real fact", replaces: fake.id }, { by: "agent", conversation: "aaaaaaaaaaaaaaaa" });
+  ok(v.ok && !M3.get(fake.id).superseded_by && /only once the person confirms/.test(v.warn), "an untrusted note that claims to be the agent's own: its version waits for the person (never supersedes at once)", v.warn);
   ok(M2.edit(real.id, { description: "Ship on Tuesdays (checked)" }).ok && !M2.get(real.id).untrusted && M2.standing(S).includes("Ship on Tuesdays (checked)"), "the person's own edit vouches for it: the host's again");
+}
+
+// ================= handoffs: duplicates by recipient, the person's archived by the agent it's for
+{
+  const M = open(join(home, "m9"), { handleExists: () => true, mayHandOff: () => true });
+  const toA = M.write({ kind: "handoff", to: "alpha", description: "Review PR 12" }, { by: "person" });
+  const toB = M.write({ kind: "handoff", to: "beta", description: "Review PR 12" }, { by: "person" });
+  ok(toA.ok && toB.ok, "the same handoff to two agents: two notes (not a duplicate)");
+  ok(M.change(toB.note.id, { archived: true }, { by: "agent", conversation: "bbbbbbbbbbbbbbbb", handle: "beta" }).ok, "the agent a person's handoff is for archives it when done");
+  ok(!M.change(toA.note.id, { archived: true }, { by: "agent", conversation: "bbbbbbbbbbbbbbbb", handle: "beta" }).ok, "…never one for another agent");
 }
 
 // ================= the rate limits
