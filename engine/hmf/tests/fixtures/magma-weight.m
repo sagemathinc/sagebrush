@@ -81,7 +81,7 @@ for g in [3+w, 2*(3+w), 6+0*w, 5+0*w, 7+2*w, 3*(3+w), 4+0*w] do
     end for;
   end for;
 end for;
-// More H lines (daybreak TEST-DDD-3): the full-space characteristic
+// More H lines (the hardening review TEST-DDD-3): the full-space characteristic
 // polynomials, where HeckeOperator works, at the 42 spaces at prime levels
 // where NewSubspace or Eigenform raised an error (the E lines below), so
 // that Sagebrush's old and new parts there are checked against Magma; and
