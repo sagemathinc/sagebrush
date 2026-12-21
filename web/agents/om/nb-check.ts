@@ -12,7 +12,8 @@ type Katex = { renderToString(tex: string, o: Record<string, unknown>): string }
 function withoutCode(md: string): string {
   // (a fence's block to its closing line, or to the end of the text where it isn't closed: (?![\s\S]), as "$" here is
   //  each line's end)
-  const t = md.replace(/^ {0,3}(`{3,}|~{3,})[^\n]*\n[\s\S]*?(?:\n {0,3}\1[`~]*[ \t]*(?=\n|(?![\s\S]))|(?![\s\S]))/gm, (m) => m.replace(/[^\n]/g, " "));
+  //  (its body may be empty: "```" then "```" closes at once, never reading on into the Markdown after it)
+  const t = md.replace(/^ {0,3}(`{3,}|~{3,})[^\n]*(?:\n[\s\S]*?)??(?:\n {0,3}\1[`~]*[ \t]*(?=\n|(?![\s\S]))|(?![\s\S]))/gm, (m) => m.replace(/[^\n]/g, " "));
   return t.replace(/(`+)[^`\n][\s\S]*?\1/g, (m) => " ".repeat(m.length));
 }
 export function mathSpans(md: string): { tex: string; display: boolean }[] {
