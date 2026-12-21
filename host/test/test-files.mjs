@@ -8,7 +8,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { absOf, FsError, fsError, moveNoReplace, natCmp, Place } from "../src/files/place.ts";
 import { FolderWatches, WatchHub, WATCH_MAX } from "../src/files/watch.ts";
-import { withoutRenameNoReplace } from "../src/files/noreplace.ts";
+import { withoutLeases, withoutRenameNoReplace } from "../src/files/noreplace.ts";
 import { check, tempHome, until } from "./kit.mjs";
 
 const { ok, done } = check("files");
@@ -342,22 +342,31 @@ ok(!leaked && swaps > 0, "a search racing swaps of its folder with a link to the
     ok(w1c.etag === R.stat(f1c).etag, `…(${how}) the conflict's etag is the file's now (a write with it goes in)`, { answered: w1c.etag, now: R.stat(f1c).etag });
   }
   rmSync(join(rd3, "c1c (kept).txt"), { force: true });
-  // (r3) the version taken aside, saved to through a descriptor opened earlier at the moment it's being removed (after
-  //      it's opened, before it's unlinked): seen, it comes back at the name, ours is taken back; a conflict
-  {
-    const f = join(rd3, "r3.txt"); writeFileSync(f, "old");
+  // (r3) a writer holds the original open (a descriptor opened before the write): with a read lease, it can't be proven
+  //      unchanged, so both are kept: a conflict, the original back at the name (ours, proven, taken back), and the
+  //      writer's save, even one made after the answer, lands in the file at the name. Without leases (best effort):
+  //      a save at the moment it's being removed is seen and comes back at the name
+  for (const leases of [true, false]) {
+    withoutLeases(!leases);
+    const f = join(rd3, `r3-${leases}.txt`); writeFileSync(f, "old");
     const e3 = R.stat(f).etag;
     const fd3 = openSync(f, "r+");
     hook = (step) => { if (step === "drop:opened") writeSync(fd3, "two", 0); };
     const w3 = R.write(f, Buffer.from("abc"), { etag: e3 });
-    hook = () => {}; closeSync(fd3);
-    ok(w3.conflict === true && text(f) === "two" && !existsSync(join(rd3, "r3 (kept).txt")) && noSb(rd3), "a save to the version taken aside as it's being removed: a conflict, the save back at the name, ours taken back", { w3, now: text(f) });
-    ok(w3.etag === R.stat(f).etag, "…and the etag answered is the file's now", { answered: w3.etag, now: R.stat(f).etag });
+    hook = () => {};
+    const etagNow = R.stat(f).etag;
+    if (leases) writeSync(fd3, "two", 0);
+    closeSync(fd3);
+    ok(w3.conflict === true && text(f) === "two" && !readdirSync(rd3).some((n) => n.startsWith(`r3-${leases} (kept`)) && noSb(rd3), leases ? "a writer holding the original open: a conflict, the original back at the name, its save (after the answer too) in it" : "without leases, a save to the version taken aside as it's being removed: a conflict, the save back at the name", { w3, now: text(f) });
+    ok(w3.etag === etagNow, `…(${leases ? "leases" : "best effort"}) and the conflict's etag is the file's then`, { answered: w3.etag, now: etagNow });
   }
-  // (r3b) ours taken back after a conflict, saved to through a descriptor opened on it at the moment it's being removed:
-  //       that save back at the name, the version taken aside (saved to as well) kept beside it
-  {
-    const f = join(rd3, "r3b.txt"), kept = join(rd3, "r3b (kept).txt");
+  withoutLeases(false);
+  // (r3b) writers hold both the original and ours open, and both save: with leases neither can be proven, both kept
+  //       (the original, saved to, at the name; ours beside it); without leases, the save to ours as it's being taken
+  //       back keeps the name and the other is kept beside it
+  for (const leases of [true, false]) {
+    withoutLeases(!leases);
+    const f = join(rd3, `r3b-${leases}.txt`), kept = join(rd3, `r3b-${leases} (kept).txt`);
     writeFileSync(f, "old");
     const e3b = R.stat(f).etag;
     const fdOld = openSync(f, "r+");
@@ -368,8 +377,21 @@ ok(!leaked && swaps > 0, "a search racing swaps of its folder with a link to the
     };
     const w3b = R.write(f, Buffer.from("ours-data"), { etag: e3b });
     hook = () => {}; closeSync(fdOld); if (fdOurs >= 0) closeSync(fdOurs);
-    ok(w3b.conflict === true && text(f) === "save2data" && text(kept) === "oldsave1" && noSb(rd3), "a save to ours as it's being taken back: a conflict, that save at the name, the other kept beside it", { w3b, now: text(f), kept: text(kept) });
+    const want = leases ? ["oldsave1", "ours-data"] : ["save2data", "oldsave1"];
+    ok(w3b.conflict === true && text(f) === want[0] && text(kept) === want[1] && noSb(rd3), leases ? "writers holding both the original and ours: a conflict, the original (saved to) at the name, ours kept beside it" : "without leases, a save to ours as it's being taken back: a conflict, that save at the name, the other kept beside it", { w3b, now: text(f), kept: text(kept) });
     rmSync(kept, { force: true });
+  }
+  withoutLeases(false);
+  // (r3e) item 14: a save through the name once ours is in (by a new file, or in place), then a write with the etag
+  //       our answer gave: a conflict, that save kept (the etag answered is ours as it went in, not the name's now)
+  for (const step of ["write:placed", "drop:done"]) for (const how of ["new file", "in place"]) {
+    const f = join(rd3, "r3e.txt"); writeFileSync(f, "old");
+    hook = (s2) => { if (s2 !== step) return; if (how === "new file") { writeFileSync(f + ".new", "newer"); renameSync(f + ".new", f); } else writeFileSync(f, "newer"); };
+    const first = R.write(f, Buffer.from("abc"), { etag: R.stat(f).etag });
+    hook = () => {};
+    const second = "conflict" in first ? first : R.write(f, Buffer.from("abc!"), { etag: first.etag });
+    ok(second.conflict === true && text(f) === "newer" && noSb(rd3), `a save through the name (${how}, at ${step}) after ours went in, then a write with our answer's etag: a conflict, that save kept`, { first, second, now: text(f) });
+    rmSync(f, { force: true });
   }
   // (r3c) a guarded write answers the etag the file has after it (the temporary name gone first)
   {
@@ -385,13 +407,13 @@ ok(!leaked && swaps > 0, "a search racing swaps of its folder with a link to the
   {
     const lim = join(rd3, "limit"); mkdirSync(lim);
     const big = "a".repeat(65536);
-    const underLimit = (f, step, size) => {
+    const underLimit = (f, step, size, openAt = null, later = false) => {
       const script = `import { Place } from ${JSON.stringify(new URL("../src/files/place.ts", import.meta.url).pathname)};
         import { openSync, writeSync } from "node:fs";
-        const fd = openSync(${JSON.stringify(f)}, "r+");
-        const R = new Place({ home: ${JSON.stringify(home)}, dir: ${JSON.stringify(dir)}, race: (s) => { if (s === ${JSON.stringify(step)}) writeSync(fd, "save1", 0); } });
+        let fd = ${openAt ? "-1" : `openSync(${JSON.stringify(f)}, "r+")`};
+        const R = new Place({ home: ${JSON.stringify(home)}, dir: ${JSON.stringify(dir)}, race: (s) => { if (s === ${JSON.stringify(openAt)}) fd = openSync(${JSON.stringify(f)}, "r+"); if (s === ${JSON.stringify(step)}) writeSync(fd, "save1", 0); } });
         const e = R.stat(${JSON.stringify(f)}).etag;
-        try { console.log(JSON.stringify(R.write(${JSON.stringify(f)}, Buffer.alloc(${size}, 98), { etag: e }))); }
+        try { const w = R.write(${JSON.stringify(f)}, Buffer.alloc(${size}, 98), { etag: e }); ${later ? `writeSync(fd, "later", 0);` : ""} console.log(JSON.stringify(w)); }
         catch (x) { console.log(JSON.stringify({ error: x?.reason ?? "not FsError", message: String(x?.message) })); }`.replace(/\n\s*/g, " ");
       const r = spawnSync("bash", ["-c", `trap '' XFSZ; ulimit -f 32; exec ${JSON.stringify(process.execPath)} -e ${JSON.stringify(script)}`], { encoding: "utf8" });
       try { return JSON.parse(r.stdout.trim().split("\n").pop()); } catch { return { raw: r.stdout + r.stderr }; }
@@ -402,9 +424,11 @@ ok(!leaked && swaps > 0, "a search racing swaps of its folder with a link to the
     const f1 = join(d1, "big1.txt"); writeFileSync(f1, big);
     const r1 = underLimit(f1, "write:placed", 8192);
     ok(r1.conflict === true && text(f1) === "save1" + big.slice(5) && clean(d1), "under a file-size limit, a save to the version taken aside once ours is in: a conflict, that version renamed back whole (never copied)", { r1, size: existsSync(f1) ? statSync(f1).size : null, left: readdirSync(d1) });
+    // (item 15: the writer's descriptor opened after the guarded write starts; its save made once ours is in, and
+    //  another after the answer: the version it writes to is at the name, whole, with both saves)
     const f2 = join(d2, "big2.txt"); writeFileSync(f2, big);
-    const r2 = underLimit(f2, "drop:opened", 8192);
-    ok(r2.error === "refused" && /couldn't be kept/.test(r2.message ?? "") && text(f2) === "b".repeat(8192) && clean(d2), "…that save at the moment it's being removed (best effort): an explicit error, ours at the name, nothing half-written left", { r2, now: text(f2)?.slice(0, 10), left: readdirSync(d2) });
+    const r2 = underLimit(f2, "drop:opened", 8192, "write:checked", true);
+    ok(r2.conflict === true && text(f2) === "later" + big.slice(5) && clean(d2), "…a writer that opened the file after the guarded write started, under the limit: a conflict, the file it writes to renamed back whole at the name, its saves (one after the answer too) in it", { r2, now: text(f2)?.slice(0, 10), size: existsSync(f2) ? statSync(f2).size : null, left: readdirSync(d2) });
     const f3 = join(d3, "big3.txt"); writeFileSync(f3, big);
     const r3l = underLimit(f3, "none", 40960);
     ok(typeof r3l.error === "string" && text(f3) === big && clean(d3), "…ours over the limit: an error, the file as it was, nothing left", { r3l, left: readdirSync(d3) });

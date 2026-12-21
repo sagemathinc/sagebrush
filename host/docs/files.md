@@ -38,12 +38,17 @@ target) for a link that leads into it. The folder, or any folder holding it, is 
   (inode, size, modification time and digest) before the new bytes go in, without replacing anything that appeared
   meanwhile: a write made by someone else during ours wins, and ours says conflict. Nothing is removed on a guess,
   and nothing is copied then removed: the version taken aside is removed only once it's proven to be the version
-  read (opened without following a link, checked, unlinked, then checked once more through that descriptor). Not
-  proven: it's renamed back (never copied, so a full disk or a size limit loses nothing), ours is taken back the same
-  way (removed only if proven byte for byte ours; a save made to ours is renamed back instead), whatever can't go
-  back at the name is kept beside it as "NAME (kept)", and ours says conflict. A save landing between that proof
-  and the unlink is looked for once more; if its bytes can't be written back (the disk full), the answer is an
-  explicit error, and ours stays at the name. A file whose version can't be checked by its bytes (over 256 MB, or
+  read, under a read lease (Linux): the lease is granted only while no one has the file open for writing, and while
+  it's held no one can open it for writing, so nothing can be written to it between the proof and the removal.
+  Someone holding it open for writing means it can't be proven: both are kept. Not removed, it's renamed back
+  (never copied, so a full disk or a size limit loses nothing), and ours is taken back the same way (removed only if
+  proven byte for byte ours; a save through the name, a new file there or ours changed in place, keeps the name);
+  whatever can't go back at the name is kept beside it as "NAME (kept)", and ours says conflict. The etag answered
+  is ours as it went in, so a save through the name since then is another version: a write with that etag over it is
+  a conflict. Where a lease can't be had (macOS, a file the host's user doesn't own, a disk without leases), best
+  effort: the version is proven, removed, then looked at once more through its descriptor, and a save landing in
+  between is written back if the disk allows, else the answer is an explicit error. A file whose version can't be
+  checked by its bytes (over 256 MB, or
   not readable) isn't replaced with an etag. The etag answered is the file's after the write. (For that moment the
   name is absent; a plain write with no etag is a single atomic rename.) A failure after
   a file is taken aside (a write's, a move's or a trash's) puts it back.
