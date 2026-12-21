@@ -1,8 +1,11 @@
 // Codex, native on the host: `codex app-server` (JSON-RPC 2.0, one message per line), one process per conversation.
 // The conversation's own Codex thread is started once (thread/start) and resumed in a new process (thread/resume). A
 // message sent while a turn runs steers it (turn/steer); one Codex refuses (its turn had just ended) runs next, within
-// the same turn. Its settings are -c overrides: the person's own config (~/.codex/config.toml, or an account's
-// CODEX_HOME) is never written. Codex's account/rateLimits/updated feeds the same subscription pool as Claude's.
+// the same turn, in the order they were sent. Its settings are -c overrides: the person's own config
+// (~/.codex/config.toml, or an account's CODEX_HOME) is never written. Codex's account/rateLimits/updated feeds the
+// same subscription pool as Claude's. A conversation's turns run one at a time (one asked for while another runs waits
+// for it); a thread Codex can't resume for a passing reason (a busy database) stays the conversation's, and the turn
+// says why; only a thread Codex no longer has is replaced.
 import { spawn, type Subprocess } from "bun";
 import { copyFileSync, existsSync, mkdirSync, readdirSync, statSync } from "node:fs";
 import { homedir } from "node:os";
@@ -11,6 +14,17 @@ import { agentEnv, tailOf, toolBody, type Account, type Emit, type Turn } from "
 import { toolOutcome, toolWords } from "./tools.ts";
 
 export const THREAD_RE = /^[0-9A-Za-z][0-9A-Za-z_-]{0,127}$/;
+// (what Codex says of a thread it doesn't have: only then is a new one started for the conversation)
+const NO_THREAD_RE = /not found|no such thread|unknown thread|does not exist|no rollout/i;
+/** Whether an error Codex reports is its subscription's limit: its structured kind first, then its words. */
+export function isLimitError(err: any): boolean {
+  if (!err) return false;
+  const info = err.codexErrorInfo ?? err.data?.codexErrorInfo;
+  const kind = typeof info === "string" ? info : info && typeof info === "object" ? Object.keys(info).join(" ") : "";
+  if (/rateLimit|usageLimit/i.test(kind)) return true;
+  return /usage limit|rate limit|too many requests|\b429\b/i.test(String(err.message ?? err));
+}
+const safely = (f: () => void): string | null => { try { f(); return null; } catch (e: any) { return String(e?.message ?? e); } };
 type Msg = { method?: string; params?: any; id?: unknown; result?: any; error?: any };
 type Hooks = { onNote(m: Msg): void; end(outcome: string, message?: string): void };
 type Proc = {
@@ -58,10 +72,16 @@ export type CodexOptions = {
 
 export class CodexDriver {
   private procs = new Map<string, Proc>();
+  /** every process still running, the conversation's current one or one dropped mid-turn */
+  private all = new Set<Proc>();
+  /** each conversation's last turn, done or not: the next one waits for it */
+  private last = new Map<string, Promise<unknown>>();
+  private waiting = new Set<() => void>();
+  private stopped = false;
   constructor(private o: CodexOptions) {}
 
   running(chat: string) { return this.procs.has(chat); }
-  private kill(me: Proc) { me.dead = true; try { me.p.kill(9); } catch {} }
+  private kill(me: Proc) { me.dead = true; this.all.delete(me); try { me.p.kill(9); } catch {} }
 
   drop(chat: string) {
     const me = this.procs.get(chat);
@@ -69,7 +89,15 @@ export class CodexDriver {
     this.procs.delete(chat);
     if (me.turn) me.stale = true; else this.kill(me);
   }
-  stopAll() { for (const [chat, me] of [...this.procs]) { this.procs.delete(chat); me.turn?.end("interrupted"); this.kill(me); } }
+  /** Every process ends now, a dropped one finishing its turn too, and every turn running or waiting ends interrupted
+   *  (the host is stopping): nothing is delivered after. */
+  stopAll() {
+    this.stopped = true;
+    for (const stop of [...this.waiting]) stop();
+    this.waiting.clear();
+    this.procs.clear();
+    for (const me of [...this.all]) { const h = me.turn; me.turn = null; this.kill(me); h?.end("interrupted"); }
+  }
 
   private async ensure(chat: string, account: Account): Promise<Proc> {
     const have = this.procs.get(chat);
@@ -104,6 +132,7 @@ export class CodexDriver {
       note: (method, params) => { try { send({ jsonrpc: "2.0", method, ...(params ? { params } : {}) }); } catch {} },
     };
     this.procs.set(chat, me);
+    this.all.add(me);
     (async () => { for await (const b of p.stderr) me.errTail = (me.errTail + new TextDecoder().decode(b)).slice(-4000); })().catch(() => {});
     (async () => {
       const dec = new TextDecoder();
@@ -117,15 +146,19 @@ export class CodexDriver {
           if (m.id !== undefined && !m.method && me.wait.has(m.id as number)) { me.wait.get(m.id as number)!(m); me.wait.delete(m.id as number); continue; }
           // (a request from Codex (an approval): none is expected with approvals off; answered no, so nothing waits)
           if (m.id !== undefined && m.method) { try { send({ jsonrpc: "2.0", id: m.id, error: { code: -32601, message: "not supported here" } }); } catch {} continue; }
-          if (m.method === "account/rateLimits/updated") this.rateLimits(account.id, m.params?.rateLimits ?? m.params);
-          me.turn?.onNote(m);
+          if (me.dead) continue;
+          if (m.method === "account/rateLimits/updated") safely(() => this.rateLimits(account.id, m.params?.rateLimits ?? m.params));
+          try { me.turn?.onNote(m); } catch {}
         }
       }
+      const killed = me.dead;
       me.dead = true;
+      this.all.delete(me);
       if (this.procs.get(chat) === me) this.procs.delete(chat);
       for (const r of me.wait.values()) r({ error: { message: "Codex stopped." } });
       me.wait.clear();
-      me.turn?.end("error", tailOf(me.errTail, "Codex stopped."));
+      const h = me.turn; me.turn = null;
+      if (!killed) h?.end("error", tailOf(me.errTail, "Codex stopped."));
     })().catch(() => {});
     me.ready = (async () => {
       const init = await me.req("initialize", { clientInfo: { name: "sagebrush-host", version: "1" } });
@@ -134,12 +167,15 @@ export class CodexDriver {
       const opts = { cwd, approvalPolicy: "never", sandbox: "danger-full-access" };
       const known = this.o.thread(chat);
       let r: Msg | null = known && THREAD_RE.test(known) ? await me.req("thread/resume", { threadId: known, ...opts, excludeTurns: true }) : null;
+      // (a passing failure (a busy database, a stopped process) keeps the conversation's thread: the turn fails and says
+      //  why, and the next one tries again; only a thread Codex no longer has is replaced)
+      if (r?.error && !NO_THREAD_RE.test(String(r.error.message ?? ""))) throw new Error(`Couldn't resume the conversation's Codex thread: ${String(r.error.message ?? "error")}`);
       if (!r || r.error) r = await me.req("thread/start", opts);
       if (r.error) throw new Error(String(r.error.message));
       const thread = r.result?.thread?.id;
       if (typeof thread !== "string" || !THREAD_RE.test(thread)) throw new Error("Codex didn't start a thread");
       me.thread = thread;
-      if (this.procs.get(chat) === me) this.o.setThread(chat, thread);
+      if (this.procs.get(chat) === me) { const bad = safely(() => this.o.setThread(chat, thread)); if (bad) throw new Error(`Couldn't keep the conversation's Codex thread: ${bad}`); }
     })();
     try { await me.ready; }
     catch (e) { if (this.procs.get(chat) === me) this.procs.delete(chat); this.kill(me); throw e; }
@@ -156,27 +192,34 @@ export class CodexDriver {
     }
   }
 
+  /** A turn: `prompt` to the conversation's thread, its events to `emit`. A turn asked for while another runs in the
+   *  same conversation waits for it to end. */
   turn(chat: string, turnId: string, prompt: string, emit: Emit, account: Account = { id: "default" }): Turn {
     let finishP!: (o: string) => void;
     const done = new Promise<string>((r) => (finishP = r));
     const calls = new Map<string, { at: number; tool: string; on: string; input: string }>();
-    const st = { ended: false, limited: false };
-    let mine: Proc | null = null, codexTurn: string | null = null, lastError: string | null = null, early: Msg[] = [], steering = 0, ended: { status: string; err?: string } | null = null;
-    const followUps: string[] = [];
+    const st = { ended: false, limited: false, began: false };
+    let mine: Proc | null = null, codexTurn: string | null = null, lastError: string | null = null, early: Msg[] = [], steering = 0, ended: { status: string; err?: string; limit?: boolean } | null = null;
+    // (steers Codex refused, by the order they were sent, run next as one message)
+    const followUps: { n: number; text: string }[] = [];
+    let steerN = 0, sawFull = false;
     const used = { inputTokens: 0, cachedInputTokens: 0, outputTokens: 0 };
     let usedAny = false;
 
     const end = (outcome: string, message?: string) => {
       if (st.ended) return;
       st.ended = true;
-      if (message && outcome === "error") emit({ type: "turn_error", code: "codex", message: String(message).slice(0, 2000) });
+      // (Codex's record of the thread, kept with the conversation, before the turn ends: always this turn's own process
+      //  (its account's CODEX_HOME); a failure to keep it is said, never a hang)
+      const me = mine;
+      if (st.began && me?.thread && this.o.onRollout) {
+        const bad = safely(() => { const home = codexHome(me.account), f = findRollout(home, me.thread!); if (f) this.o.onRollout!(chat, f, relative(home, f)); });
+        if (bad) emit({ type: "turn_error", code: "persist", message: `Couldn't keep Codex's record of the conversation: ${bad}`.slice(0, 2000) });
+      }
+      if (outcome === "error") emit({ type: "turn_error", code: "codex", message: String(message ?? "Codex's turn failed.").slice(0, 2000) });
       emit({ type: "turn_finished", outcome });
-      // (Codex's record of the thread, kept with the conversation: for Cloud, and for another account or host)
-      const me = this.procs.get(chat) ?? mine;
-      if (me?.thread && this.o.onRollout) { const home = codexHome(me.account), f = findRollout(home, me.thread); if (f) this.o.onRollout(chat, f, relative(home, f)); }
       finishP(outcome);
     };
-    emit({ type: "turn_started" });
     const toolStarted = (id: string, tool: string, input: string) => {
       if (calls.has(id)) return;
       const [what, on] = toolWords(tool, input);
@@ -198,20 +241,35 @@ export class CodexDriver {
       : it.type === "webSearch" ? JSON.stringify({ query: it.query || it.action?.query || "", ...(it.action ? { action: it.action } : {}) }) : "";
     const textOf = (x: any) => Array.isArray(x) ? x.map((y) => (typeof y === "string" ? y : y?.text ?? "")).join("\n") : typeof x === "string" ? x : "";
 
-    const finish = (status: string, err?: string) => {
+    // (this turn lets go of its process: a dropped one ends now)
+    const letGo = () => {
+      const me = mine;
+      if (me?.turn === hooks) me.turn = null;
+      if (me?.stale && !me.turn) this.kill(me);
+    };
+    const finish = (status: string, err?: string, limit = false) => {
       if (st.ended) return;
-      if (mine?.turn === hooks) mine.turn = null;
-      if (mine?.stale && !mine.turn) this.kill(mine);
+      letGo();
       if (usedAny) { const cached = Math.min(used.cachedInputTokens, used.inputTokens); emit({ type: "turn_usage", usage: { input_tokens: used.inputTokens - cached, output_tokens: used.outputTokens, cache_read_tokens: cached } }); }
       if (status === "completed") end("completed");
       else if (status === "interrupted") end("interrupted");
-      else { if (/usage limit|rate limit|429/i.test(err ?? lastError ?? "")) st.limited = true; end("error", err ?? lastError ?? "Codex's turn failed."); }
+      else {
+        const words = err ?? lastError ?? "Codex's turn failed.";
+        if (limit || sawFull || isLimitError({ message: words })) st.limited = true;
+        end("error", words);
+      }
     };
     const hooks: Hooks = {
       end: (outcome, message) => finish(outcome === "error" ? "failed" : outcome, message),
       onNote(m) {
         if (st.ended) return;
         const pr = m.params ?? {};
+        // (the subscription full while this turn runs: a failure then is its limit)
+        if (m.method === "account/rateLimits/updated") {
+          const rl = pr.rateLimits ?? pr;
+          if ([rl?.primary, rl?.secondary].some((w: any) => typeof w?.usedPercent === "number" && w.usedPercent >= 100)) sawFull = true;
+          return;
+        }
         // (notes that come before turn/start answers are held, then replayed for this turn)
         if (!codexTurn) { early.push(m); return; }
         if (pr.turnId && pr.turnId !== codexTurn) return;
@@ -231,47 +289,74 @@ export class CodexDriver {
           for (const key of Object.keys(used) as (keyof typeof used)[]) used[key] += Number(pr.tokenUsage.last[key]) || 0;
         } else if (m.method === "error" && pr.error?.message && !pr.willRetry) {
           lastError = String(pr.error.message);
-          if (/usage limit|rate limit/i.test(lastError)) st.limited = true;
-        } else if (m.method === "turn/completed" && pr.turn && pr.turn.id === codexTurn) { ended = { status: pr.turn.status, err: pr.turn.error?.message }; settle(); }
+          if (isLimitError(pr.error)) st.limited = true;
+        } else if (m.method === "turn/completed" && pr.turn && pr.turn.id === codexTurn) {
+          ended = { status: pr.turn.status, err: pr.turn.error?.message, limit: isLimitError(pr.turn.error) };
+          settle();
+        }
       },
     };
     const settle = () => {
       if (st.ended || !ended || steering > 0) return;
-      if (ended.status === "completed" && followUps.length) { ended = null; void start(followUps.splice(0).join("\n\n")); return; }
-      finish(ended.status, ended.err);
+      if (ended.status === "completed" && followUps.length) {
+        ended = null;
+        const next = followUps.splice(0).sort((a, b) => a.n - b.n).map((f) => f.text).join("\n\n");
+        void start(next);
+        return;
+      }
+      finish(ended.status, ended.err, ended.limit || st.limited);
     };
     const start = async (t: string) => {
       codexTurn = null; early = [];
       const o = this.o.opts?.(chat) ?? {};
       const r = await mine!.req("turn/start", { threadId: mine!.thread, input: [{ type: "text", text: t }], ...(o.model ? { model: o.model } : {}), ...(o.effort ? { effort: o.effort } : {}) });
-      if (r.error) return finish("failed", String(r.error.message));
+      if (st.ended) return;
+      if (r.error) return finish("failed", String(r.error.message), isLimitError(r.error));
       codexTurn = r.result?.turn?.id ?? null;
       if (!codexTurn) return finish("failed", "Codex didn't start a turn");
       const held = early; early = [];
       for (const m of held) { const pr = m.params ?? {}; const of = pr.turnId ?? pr.turn?.id; if (!of || of === codexTurn) hooks.onNote(m); }
     };
-    (async () => {
-      mine = await this.ensure(chat, account);
+    const stopWaiting = () => end("interrupted");
+    const begin = async () => {
+      this.waiting.delete(stopWaiting);
       if (st.ended) return;
-      mine.turn = hooks;
-      await start(prompt);
-    })().catch((e) => end("error", `Couldn't start Codex: ${e?.message ?? e}`));
+      if (this.stopped) return end("interrupted");
+      st.began = true;
+      emit({ type: "turn_started" });
+      try {
+        const me = await this.ensure(chat, account);
+        if (st.ended) return;
+        mine = me;
+        me.turn = hooks;
+        await start(prompt);
+      } catch (e: any) { end("error", `Couldn't start Codex: ${e?.message ?? e}`); }
+    };
+    const before = this.last.get(chat);
+    this.last.set(chat, done);
+    void done.then(() => { if (this.last.get(chat) === done) this.last.delete(chat); });
+    if (before) { this.waiting.add(stopWaiting); void before.then(begin, begin); } else void begin();
     const self = this;
     return {
       id: turnId,
       get ended() { return st.ended; },
       get limited() { return st.limited; },
+      // (only this turn's own process, and only while this turn runs: a late interrupt never touches a later turn)
       interrupt() {
+        if (st.ended) return;
         const me = mine;
-        if (me && codexTurn) void me.req("turn/interrupt", { threadId: me.thread, turnId: codexTurn }).then((r) => { if (r.error) self.kill(me); });
-        else if (me) { if (self.procs.get(chat) === me) self.procs.delete(chat); self.kill(me); }
-        if (me?.turn === hooks) me.turn = null;
+        if (me && me.turn === hooks) {
+          me.turn = null;
+          if (codexTurn && !me.stale && !me.dead) void me.req("turn/interrupt", { threadId: me.thread, turnId: codexTurn }).then((r) => { if (r.error) { if (self.procs.get(chat) === me) self.procs.delete(chat); self.kill(me); } });
+          else { if (self.procs.get(chat) === me) self.procs.delete(chat); self.kill(me); }
+        }
         end("interrupted");
       },
       steer(t: string) {
         if (st.ended || !mine || mine.dead || mine.turn !== hooks || !codexTurn) return false;
+        const n = ++steerN;
         steering++;
-        void mine.req("turn/steer", { threadId: mine.thread, expectedTurnId: codexTurn, input: [{ type: "text", text: t }] }).then((r) => { steering--; if (r.error) followUps.push(t); settle(); });
+        void mine.req("turn/steer", { threadId: mine.thread, expectedTurnId: codexTurn, input: [{ type: "text", text: t }] }).then((r) => { steering--; if (r.error) followUps.push({ n, text: t }); settle(); });
         return true;
       },
       done,
