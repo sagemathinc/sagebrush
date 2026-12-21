@@ -13,9 +13,9 @@ import { startTransport } from "../../../host/src/transport.ts";
 import { VerbTable } from "../../../host/src/verbs.ts";
 import { check, cleanup, freePort, spawnTracked, tempHome, until } from "../../../host/test/kit.mjs";
 import { deviceKey } from "./device-key.ts";
-import { b64u, connectHost, hello } from "./host-client.ts";
+import { b64u, connectHost, hello, socketUrl } from "./host-client.ts";
 import { forgetHost, hostRecords, openHost, pairFromLink } from "./hosts.ts";
-import { allowedRelay, readPairing, scrubbed } from "./pair-url.ts";
+import { allowedRelay, pageRelays, readPairing, relayAddress, scrubbed } from "./pair-url.ts";
 
 const { ok, done } = check("hostlink");
 const memStore = () => { let k; return { get: async () => k, put: async (p) => (k ? "exists" : ((k = p), "put")), clear: async () => { k = undefined; } }; };
@@ -69,6 +69,34 @@ const rejects = async (p) => { try { await p; return false; } catch { return tru
   ];
   const bad = shapes.filter(([w, want]) => { const r = readPairing(pairingUrl("https://sagebrush.example", pairingQuery({ ...base, ...w }))); return !r.pairing || r.pairing.relay !== want || r.pairing.port !== w.port || r.pairing.code !== base.code || (want && !allowedRelay(r.pairing.relay, ["wss://relay.example", "wss://relay.example:8443"])); });
   ok(bad.length === 0, "C3: every link shape the host makes (relay as wss:/https:/ws:/http:, with or without a port) is one the page reads and allows", bad);
+  // (a relay under a base path, as the hosted relay is under /relay on its site: the link names the base whole, the page
+  //  keeps it, allows it by its origin, and dials the connect path joined onto it, never the bare origin's /v1/connect)
+  const site = readPairing(pairingUrl("https://sagebrush.example", pairingQuery({ ...base, relay: "https://dev.sagebrush.example/relay/" }))).pairing;
+  ok(site?.relay === "wss://dev.sagebrush.example/relay", "a relay with a base path: the page reads the base whole (wss://.../relay)", site);
+  ok(allowedRelay(site.relay, ["wss://dev.sagebrush.example"]) && !allowedRelay(site.relay, ["wss://other.example"]), "…allowed by its origin's being named, and not otherwise");
+  const dial = socketUrl({ host: base.host, key: base.key, way: { relay: site.relay } });
+  ok(dial === `wss://dev.sagebrush.example/relay/v1/connect?host=${base.host}`, "…and the page dials <base>/v1/connect", dial);
+  ok(socketUrl({ host: base.host, key: base.key, way: { relay: "wss://relay.example" } }) === `wss://relay.example/v1/connect?host=${base.host}`, "a relay at its root: <origin>/v1/connect, as before");
+  // (the page's own origin as a relay, on the hosts its build names (DEV's): over https: only, and only there)
+  const dev = { protocol: "https:", host: "dev.sagebrush.example", hostname: "dev.sagebrush.example" };
+  const mine = pageRelays([], ["dev.sagebrush.example"], dev);
+  ok(JSON.stringify(mine) === '["wss://dev.sagebrush.example"]' && allowedRelay(site.relay, mine), "on a host named for it, the page's own origin is an allowed relay (wss://<host>/relay)", mine);
+  ok(pageRelays(["wss://r.example"], ["dev.sagebrush.example"], { protocol: "https:", host: "sagebrush.example", hostname: "sagebrush.example" }).join() === "wss://r.example" && !allowedRelay("wss://sagebrush.example/relay", pageRelays([], ["dev.sagebrush.example"], { protocol: "https:", host: "sagebrush.example", hostname: "sagebrush.example" })), "on any other host, only the named origins (production's page doesn't use its own)");
+  ok(pageRelays([], ["dev.sagebrush.example"], { ...dev, protocol: "http:" }).length === 0 && pageRelays([], ["dev.sagebrush.example"], undefined).length === 0, "…and not over http:, nor with no location");
+  ok(JSON.stringify(pageRelays([], ["dev.sagebrush.example"], { protocol: "https:", host: "dev.sagebrush.example:8443", hostname: "dev.sagebrush.example" })) === '["wss://dev.sagebrush.example:8443"]', "…its own origin exactly, port and all");
+  // (Codex #21808 r1: a link's relay that the URL parser would resolve to another base, or that has an empty query or
+  //  fragment delimiter, is refused, never normalised: by relayAddress, by readPairing, and so never saved or dialed)
+  const tricky = ["wss://r.example/relay/%2e%2e", "wss://r.example/relay/%2E%2E", "wss://r.example/relay/%2e.", "wss://r.example/relay/.%2E", "wss://r.example/relay/%2E/child",
+    "wss://r.example/relay?", "wss://r.example/relay#", "wss://r.example?", "wss://r.example#", "wss://r.example/relay/..", "wss://r.example/relay/.", "wss://r.example/relay/./child",
+    "wss://r.example/a/../relay", "ws://127.0.0.1:41970/relay/%2e%2e", "ws://127.0.0.1:41970/relay?"];
+  const kept = tricky.filter((r) => relayAddress(r) !== null);
+  ok(kept.length === 0, "relayAddress refuses encoded or plain dot segments and empty ? or # delimiters (remote and loopback)", kept);
+  const readOk = tricky.filter((r) => !readPairing(url.replace("wss%3A%2F%2Frelay.example", encodeURIComponent(r))).refused);
+  ok(readOk.length === 0, "…and a pairing link naming any of them is refused", readOk);
+  ok(tricky.every((r) => !allowedRelay(r, ["wss://r.example"])), "…and none is an allowed relay, even on an allowed origin");
+  const saved = (relay) => { const st = memStorage(); st.setItem("sb-hosts-v1", JSON.stringify([{ id: base.host, name: "x", key: base.key, relay, paired: 1 }])); return hostRecords(st).length; };
+  ok(saved("wss://r.example/relay/%2e%2e") === 0 && saved("wss://r.example/relay?") === 0 && saved("wss://r.example/relay") === 1, "…and a saved record holding one is dropped (a clean base is kept)");
+  ok(["wss%3A%2F%2Fr.example%2Frelay%3Fx%3D1", "wss%3A%2F%2Fr.example%2Frelay%23x", "wss%3A%2F%2Fu%3Ap%40r.example%2Frelay"].every((r) => readPairing(url.replace("wss%3A%2F%2Frelay.example", r)).refused), "a link's relay with a query, a fragment or credentials: refused");
 }
 
 // ---- against the relay program and a host

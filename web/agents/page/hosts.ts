@@ -8,14 +8,19 @@
 // - Pairing is never automatic: the person confirms, told plainly that a pairing link comes only from the host's own
 //   terminal or panel, never from a message.
 import { forgetHost, hostRecords, pairFromLink, type HostRecord } from "../../workspace/hostlink/hosts";
-import { readPairing, scrubbed, type Pairing } from "../../workspace/hostlink/pair-url";
+import { pageRelays, readPairing, scrubbed, type Pairing } from "../../workspace/hostlink/pair-url";
 import { esc, toast } from "./dom";
 import { hooks } from "./hooks";
 
 declare const __SB_RELAYS__: string[] | undefined;
-/** The relays this site's build names (the same exact origins as its policy's connect-src). */
-export const RELAYS: readonly string[] = typeof __SB_RELAYS__ === "undefined" ? [] : __SB_RELAYS__;
-/** The relay's admission: the account's sign-in token for it, when the site has one (set by the sign-in code). */
+declare const __SB_RELAY_SELF_HOSTS__: string[] | undefined;
+/** The relays this page may use: the origins this site's build names (the same exact origins as its policy's
+ *  connect-src), and this page's own origin on the hosts the build names for that (DEV's: the site serves the hosted
+ *  relay under /relay, and 'self' already admits it). */
+export const RELAYS: readonly string[] = pageRelays(typeof __SB_RELAYS__ === "undefined" ? [] : __SB_RELAYS__,
+  typeof __SB_RELAY_SELF_HOSTS__ === "undefined" ? [] : __SB_RELAY_SELF_HOSTS__, typeof location === "undefined" ? undefined : location);
+/** The relay's admission: the account's sign-in token for it, when the site has one. TODO: nothing sets it yet, so a
+ *  relay admits this page only by its session, on the relay's own origin (web/cloud/hostrelay/README.md, "Known gap"). */
 export const hostLinkAuth: { token?: () => Promise<string | undefined> } = {};
 
 const WARNING = "Only use a pairing link from your host's own terminal or panel. Never use one that someone sent you in a message, an email or a chat: whoever made that link would get your browser instead of you getting theirs.";

@@ -11,6 +11,7 @@
 // - A call resolves to {result} or {error}, or {closed}/{timeout}; it never throws. Messages from the host that aren't
 //   replies (device.added, ...) go to onNotify.
 // The Noise modules are loaded when a connection first opens (a chunk of their own), never at a page's start.
+import { relayUrl } from "../../../host/src/relay/address.ts";
 import type { DeviceKey } from "./device-key";
 
 export type Way = { relay: string } | { port: number };
@@ -37,9 +38,10 @@ export type HostClient = {
 const unb64u = (s: string) => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
 export const b64u = (b: Uint8Array) => btoa(String.fromCharCode(...b)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 
-/** The socket's address for `a`: the relay's connect path for the host, or the host's loopback port. */
+/** The socket's address for `a`: the relay's connect path for the host, joined onto the relay's base URL as the
+ *  pairing link names it (path and all: wss://dev.sagebrush.space/relay/v1/connect), or the host's loopback port. */
 export function socketUrl(a: HostAddress): string {
-  if ("relay" in a.way) return `${a.way.relay.replace(/\/$/, "")}/v1/connect?host=${encodeURIComponent(a.host)}`;
+  if ("relay" in a.way) return relayUrl(a.way.relay, `/v1/connect?host=${encodeURIComponent(a.host)}`);
   return `ws://127.0.0.1:${a.way.port}/sagebrush`;
 }
 
