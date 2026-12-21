@@ -25,6 +25,7 @@
 //      DeepSeek's lines), then whole-word matches, then the rest; within each, current lines before older generations,
 //      by score. An older version the query matches but whose line's head doesn't is listed on its own.
 import BAKED from "./model-signals.json";
+import { batchOnly } from "./label";
 
 /** A row of OpenRouter's catalogue, as /api/v1/models gives it (only what the order reads). */
 export type RawModel = {
@@ -163,7 +164,7 @@ export function rankModels(rows: RawModel[], query = "", opts: RankOptions = {})
     if (!m || typeof m.id !== "string") continue;
     if (opts.keep && !opts.keep(m)) continue;
     const exp = m.expiration_date ? Date.parse(`${m.expiration_date.slice(0, 10)}T13:00:00Z`) : NaN;
-    const why = /:batch$/.test(m.id) || (Array.isArray(m.endpoints) && m.endpoints.length && !m.endpoints.includes("/api/v1/chat/completions")) ? "Batch API only: no chat"
+    const why = batchOnly(m) ? "Batch API only: no chat"
       : Number.isFinite(exp) && exp <= now ? `retired ${m.expiration_date}`
       : requireTools && Array.isArray(m.supported_parameters) && !m.supported_parameters.includes("tools") ? "no tool calling"
       : Array.isArray(m.architecture?.output_modalities) && !m.architecture.output_modalities.includes("text") ? "no text out" : null;
