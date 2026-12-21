@@ -15,6 +15,16 @@ import { md, typeset } from "./render";
 import { current, save } from "./session";
 import { hosts, setOpenArtifact } from "./state";
 import { uiNext } from "./ui-flag";
+// (?cloud=: the word as data (the license fence, scripts/check-no-server-imports.mjs))
+import { CLOUD_KIND } from "../../cloud-volume/location";
+import type { Workspace } from "../../workspace/api";
+
+/** The next UI: ?cloud= loads the Cloud chunk as the notebook page does (?cloud=mock: the mock Cloud's volumes as Files
+ *  locations), so the Files tree beside the chat shows them. */
+export function bootCloudFromAddress(ws: Workspace) {
+  if (!new URLSearchParams(location.search).has(CLOUD_KIND)) return;
+  import(/* @vite-ignore */ new URL("../sagebrush-cloud.js", import.meta.url).href).then((m) => m.bootCloud(ws, { search: location.search })).catch((e) => console.warn("cloud:", e));
+}
 
 const TEXT_KINDS = new Set(["md", "markdown"]);
 const extOf = (p: string) => (/\.([A-Za-z0-9]+)$/.exec(p)?.[1] ?? "").toLowerCase();
@@ -45,9 +55,19 @@ type Kept = { text: string; base: string | null };
 const keptKey = (locId: string, path: string) => KEPT + JSON.stringify([locId, path]);
 function readKept(k: string): Kept | null { try { const v = JSON.parse(sessionStorage.getItem(k) ?? "null"); return v && typeof v.text === "string" ? v : null; } catch { return null; } }
 function writeKept(k: string, v: Kept | null) { try { if (v) sessionStorage.setItem(k, JSON.stringify(v)); else sessionStorage.removeItem(k); } catch {} }
-// (while any location file has text that isn't written (unsaved, refused, failed): leaving the page asks first)
+// (while any location file has text that isn't written (unsaved, refused, failed): leaving the page asks first. The
+//  listener is there only while such text is: a page with a beforeunload listener at all is treated differently by the
+//  browser on a reload (the paired agent's reconnect after a reload was lost with one always present), so a page with
+//  nothing unwritten has none, exactly as before)
 const unsavedDocs = new Set<() => boolean>();
-addEventListener("beforeunload", (ev) => { for (const f of unsavedDocs) if (f()) { ev.preventDefault(); ev.returnValue = ""; return; } });
+const onLeave = (ev: BeforeUnloadEvent) => { ev.preventDefault(); ev.returnValue = ""; };
+let guarding = false;
+function guardLeave() {
+  const any = [...unsavedDocs].some((f) => f());
+  if (any && !guarding) addEventListener("beforeunload", onLeave);
+  else if (!any && guarding) removeEventListener("beforeunload", onLeave);
+  guarding = any;
+}
 
 function mount(threadId: string, a: Artifact, h: Host) {
   const path = a.path!;
@@ -86,7 +106,7 @@ function mount(threadId: string, a: Artifact, h: Host) {
     else { view.className = ""; const pre = document.createElement("pre"); pre.className = "code"; pre.textContent = t; view.replaceChildren(pre); }
   };
   const key = keptKey(loc.id, path);
-  const keep = () => { const st = doc.state(); writeKept(key, doc.unsaved() || st.kind === "conflict" || st.kind === "failed" ? { text: doc.text(), base: doc.baseSha() } : null); };
+  const keep = () => { const st = doc.state(); writeKept(key, doc.unsaved() || st.kind === "conflict" || st.kind === "failed" ? { text: doc.text(), base: doc.baseSha() } : null); guardLeave(); };
   const doc = new LocationDoc(loc, path, {
     // (the file's text, shown: only ever when nothing of the person's is unsaved, so it never replaces their typing)
     text: (t) => { drawView(t); if (ta.value !== t) ta.value = t; },
@@ -140,7 +160,7 @@ function mount(threadId: string, a: Artifact, h: Host) {
     clearTimeout(timer);
     if (mode === "edit") doc.edit(ta.value);
     const kept = await doc.close();
-    if (!kept) { writeKept(key, null); unsavedDocs.delete(isUnsaved); }
+    if (!kept) { writeKept(key, null); unsavedDocs.delete(isUnsaved); guardLeave(); }
     if (kept) {
       keptText = kept.text;
       closing = false;
@@ -149,7 +169,7 @@ function mount(threadId: string, a: Artifact, h: Host) {
     }
     return { ok: true };
   };
-  h.dispose = async () => { clearTimeout(timer); unsavedDocs.delete(isUnsaved); writeKept(key, null); doc.dispose(); };
+  h.dispose = async () => { clearTimeout(timer); unsavedDocs.delete(isUnsaved); guardLeave(); writeKept(key, null); doc.dispose(); };
   h.download = () => (keptText === null ? null : { name: path.split("/").pop()!.replace(/^(.*?)(\.[^.]*)?$/, "$1 (copy)$2"), text: keptText, type: "text/plain;charset=utf-8" });
 }
 
