@@ -4332,7 +4332,7 @@ class PolynomialRing_ff_(_ParentMethods):
         self._name = name
 
     def __repr__(self):
-        gf2 = " (using GF2X)" if getattr(self._base, "is_field", lambda: False)() and int(self._base.order()) == 2 else ""
+        gf2 = " (using GF2X)" if _is_ff_base(self._base) and self._base.order() == 2 else ""
         return "Univariate Polynomial Ring in %s over %r%s" % (self._name, self._base, gf2)
 
     def base_ring(self):
@@ -4921,6 +4921,8 @@ class Polynomial_ff:
             mon = name if i == 1 else "%s^%d" % (name, i)
             if s == "1":
                 terms.append(mon)
+            elif s == "-1":
+                terms.append("-" + mon)
             else:
                 if " " in s:
                     s = "(" + s + ")"
@@ -4971,6 +4973,10 @@ class Polynomial_ff:
             if b._ring is R or b._ring == R:
                 return b
             raise TypeError("unsupported operand parent(s): '%r' and '%r'" % (R, b._ring))
+        if getattr(R._base, "_use_generic_polynomials", False) and _has_coefficients(b):
+            if not hasattr(b, "variable_name") or b.variable_name() != R._name:
+                return None
+            return R(b)
         try:
             return Polynomial_ff(R, [R._base(b)])
         except (TypeError, ValueError, ZeroDivisionError):
@@ -5163,6 +5169,9 @@ class Polynomial_ff:
         # A zero base after initial reduction stays zero (except in
         # GF2X). A nonzero base whose power vanishes has no reciprocal.
         if e < 0:
+            if not b and mod is None and getattr(B, "_use_generic_polynomials", False):
+                # (over a field such as AA or QQbar a zero polynomial has no reciprocal, as Sage's)
+                raise ZeroDivisionError("division by zero in algebraic field")
             if not b and not binary:
                 return b
             if not self._ring.is_integral_domain():
@@ -5293,6 +5302,11 @@ class Polynomial_ff:
             return refuse_inexact(self, b, "==")
         if isinstance(b, Polynomial_ff) and b._ring._name != self._ring._name:
             return False
+        if (isinstance(b, Polynomial_ff) and b._ring is not self._ring
+                and {type(self._ring.base_ring()).__name__, type(b._ring.base_ring()).__name__}
+                <= {"_AlgebraicField", "_AlgebraicRealField"}):
+            # (AA[t] and QQbar[t]: one coerces into the other, so compare coefficients, as Sage's)
+            return len(self._c) == len(b._c) and all(x == y for x, y in zip(self._c, b._c))
         self, b = self._pair(b, "==")
         if b is None:
             return NotImplemented
@@ -5457,6 +5471,12 @@ class Polynomial_ff:
         if not B.is_field():
             raise NotImplementedError("%s over %r, which is not a field" % (what, B))
 
+    def _finite_order(self):
+        B = self._ring._base
+        if not _is_ff_base(B):
+            raise NotImplementedError("this polynomial algorithm requires a finite field")
+        return int(B.order())
+
     def resultant(self, other):
         """The resultant of self and other, by the Euclidean algorithm.
 
@@ -5556,7 +5576,7 @@ class Polynomial_ff:
         # product of the squarefree parts without the unit; otherwise
         # f // gcd(f, f'), which keeps the leading coefficient)
         p = int(self._ring._base.characteristic())
-        r = self._ring(1) if p <= self.degree() else self._ring(self._c[-1])
+        r = self._ring(1) if 0 < p <= self.degree() else self._ring(self._c[-1])
         for g, _ in _sqf_items(self.monic()):
             r = r * g
         return r
@@ -5695,7 +5715,7 @@ class Polynomial_ff:
             sage: R.<x> = GF(101)[]; (5*x^3).is_monomial(), x.is_monomial(), R(1).is_monomial()
             (False, True, True)
         """
-        return bool(self._c) and self._c[-1].is_one() and sum(1 for c in self._c if c) == 1
+        return bool(self._c) and self._c[-1] == 1 and sum(1 for c in self._c if c) == 1
 
     def is_term(self):
         """Whether self is a nonzero multiple of a power of x.
@@ -5715,7 +5735,7 @@ class Polynomial_ff:
             sage: R.<x> = GF(101)[]; x.is_gen(), (x + 1).is_gen()
             (True, False)
         """
-        return len(self._c) == 2 and not self._c[0] and self._c[1].is_one()
+        return len(self._c) == 2 and not self._c[0] and self._c[1] == 1
 
     def trailing_coefficient(self):
         """The coefficient of the lowest nonzero term.
@@ -5870,7 +5890,7 @@ class Polynomial_ff:
             raise ValueError("n (=%d) must be positive" % n)
         if n == 1 or not self._c:
             return self
-        q = int(self._ring._base.order())
+        q = self._finite_order()
         g = _m.gcd(n, q - 1)
         # (Sage's checks, in its order: the power of x, the constant term
         # left after it, then the rest)
@@ -5906,7 +5926,7 @@ class Polynomial_ff:
         n = self.degree()
         if n <= 0 or not self.is_irreducible():
             return False
-        q = int(self._ring._base.order())
+        q = self._finite_order()
         N = q ** n - 1
         x = self._ring.gen()
         if n == 1 and not self._c[0]:
@@ -6077,7 +6097,7 @@ class Polynomial_ff:
             if w is not None:
                 return bool(w[0][0])
         f = self.monic()
-        q = int(self._ring._base.order())
+        q = self._finite_order()
         x = self._ring.gen()
         h = x
         for i in range(1, n // 2 + 1):
@@ -6124,6 +6144,10 @@ class Polynomial_ff:
                     raise TypeError("not in prime subfield")
                 return P(vs)
             S.charge(budget, len(cs), refuse)
+            if getattr(B, "_use_generic_polynomials", False):
+                # No integer lifts in characteristic zero. In particular
+                # int(AA(1/2)) would silently drop a nonzero coefficient.
+                return P([R(c) for c in cs])
             return P([int(c) for c in cs])
         if _is_finite_field(B) and _is_finite_field(R) and (_ff_embeds(B, R) or _ff_embeds(R, B)):
             fail = lambda x: ValueError("%s is not in the image of (map internal to coercion system -- copy before use)\nRing morphism:\n  From: %r\n  To:   %r" % (x, R, B))
