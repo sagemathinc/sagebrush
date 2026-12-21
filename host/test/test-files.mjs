@@ -231,18 +231,72 @@ ok(!leaked && swaps > 0, "a search racing swaps of its folder with a link to the
   writeFileSync(join(rd2, ascii), "a");
   const ta = await R.trash(join(rd2, ascii)); writeFileSync(join(rd2, ascii), "b");
   ok(existsSync(R.restore(ta.id).path), "a 254-character name restored beside a newer one");
-  // (16) a watched folder removed and made again: a fresh watch, changes told again
+  // (16) a watched folder removed and made again at once (the disk may give the new one the old one's number): the
+  //      replacement told, the watch armed again on the new folder, its changes told (no need to watch it again)
+  const hostRule = (abs) => { const why = P.whyNot(abs); if (why) throw new FsError(why, "denied"); };
   const hub5 = new WatchHub(), told5 = [];
-  const W5 = new FolderWatches(hub5, (p) => told5.push(p), () => {}, 30);
+  const W5 = new FolderWatches(hub5, (p) => told5.push(p), hostRule, 30);
   const re = join(rd2, "re"); mkdirSync(re);
   W5.add(re);
   rmSync(re, { recursive: true }); mkdirSync(re);
-  await until(() => W5.size === 0, 2000);
-  W5.add(re);
+  ok(await until(() => told5.includes(re), 3000) && W5.size === 1 && hub5.size === 1, "a watched folder removed and made again at once: told as a change, still watched", { told5, w: W5.size, hub: hub5.size });
+  await new Promise((r) => setTimeout(r, 100));
   told5.length = 0;
   writeFileSync(join(re, "after"), "x");
-  ok(await until(() => told5.includes(re), 3000) && hub5.size === 1, "a watched folder removed and made again: watched afresh, its changes told", { told5, size: hub5.size });
+  ok(await until(() => told5.includes(re), 3000) && hub5.size === 1, "…and the new folder's changes told", { told5, size: hub5.size });
+  // (16b) replaced several times quickly: one watch still, on the last folder
+  for (let i = 0; i < 8; i++) { rmSync(re, { recursive: true }); mkdirSync(re); }
+  await new Promise((r) => setTimeout(r, 300));
+  told5.length = 0;
+  writeFileSync(join(re, "after-many"), "x");
+  ok(await until(() => told5.includes(re), 3000) && W5.size === 1 && hub5.size === 1, "a watched folder replaced 8 times quickly: one watch, on the last folder, its changes told", { told5, w: W5.size, hub: hub5.size });
+  // (16c) replaced by a file: the watch ends, told once more
+  told5.length = 0;
+  rmSync(re, { recursive: true }); writeFileSync(re, "a file now");
+  ok(await until(() => W5.size === 0 && hub5.size === 0, 3000) && await until(() => told5.includes(re), 3000), "a watched folder replaced by a file: told, and its watch ended", { told5, w: W5.size, hub: hub5.size });
+  // (16d) replaced by a link to the host's folder: never armed on it (the watch ends), nothing in it ever told
+  rmSync(re); mkdirSync(re);
+  W5.add(re);
+  told5.length = 0;
+  rmSync(re, { recursive: true }); symlinkSync(dir, re);
+  ok(await until(() => W5.size === 0 && hub5.size === 0, 3000), "a watched folder replaced by a link to the host's folder: its watch ended", { w: W5.size, hub: hub5.size });
+  await new Promise((r) => setTimeout(r, 100));
+  told5.length = 0;
+  writeFileSync(join(dir, "watched-secret"), "x");
+  await new Promise((r) => setTimeout(r, 300));
+  ok(told5.length === 0 && reason(() => W5.add(re)) === "denied", "…a change in the host's folder never told, and watching the link: denied", told5);
+  rmSync(re, { recursive: true, force: true }); rmSync(join(dir, "watched-secret"), { force: true });
   W5.closeAll();
+  // (16e) a folder swapped for a link to the host's folder while its watch is armed again (after the check, before the
+  //       OS watch): never armed on the host's folder
+  let armHook = () => {};
+  const hub6 = new WatchHub(undefined, (step) => armHook(step)), told6 = [];
+  const W6 = new FolderWatches(hub6, (p) => told6.push(p), hostRule, 30);
+  mkdirSync(re);
+  W6.add(re);
+  let swapped = false;
+  armHook = (step) => { if (step === "watch:checked") { armHook = () => {}; rmSync(re, { recursive: true }); symlinkSync(dir, re); swapped = true; } };
+  rmSync(re, { recursive: true }); mkdirSync(re);
+  ok(await until(() => swapped && W6.size === 0 && hub6.size === 0, 3000), "a folder swapped for a link to the host's folder during its re-arm: its watch ended", { swapped, w: W6.size, hub: hub6.size });
+  await new Promise((r) => setTimeout(r, 100));
+  told6.length = 0;
+  writeFileSync(join(dir, "watched-secret2"), "x");
+  await new Promise((r) => setTimeout(r, 300));
+  ok(told6.length === 0, "…and a change in the host's folder is never told", told6);
+  rmSync(re, { recursive: true, force: true }); rmSync(join(dir, "watched-secret2"), { force: true });
+  W6.closeAll();
+  // (16f) the watch closed while it's armed again: no OS watch left, nothing told after
+  const hub7 = new WatchHub(undefined, (step) => armHook(step)), told7 = [];
+  const W7 = new FolderWatches(hub7, (p) => told7.push(p), hostRule, 30);
+  mkdirSync(re);
+  W7.add(re);
+  let closedInArm = false;
+  armHook = (step) => { if (step === "watch:checked") { armHook = () => {}; W7.closeAll(); closedInArm = true; } };
+  rmSync(re, { recursive: true }); mkdirSync(re);
+  ok(await until(() => closedInArm, 3000) && hub7.size === 0 && W7.size === 0, "a watch closed during its re-arm: no watch left", { closedInArm, hub: hub7.size, w: W7.size });
+  writeFileSync(join(re, "after-close"), "x");
+  await new Promise((r) => setTimeout(r, 300));
+  ok(told7.length === 0 && hub7.size === 0, "…and nothing told after", told7);
 }
 
 // ================= pages of a folder, in the tree's order
