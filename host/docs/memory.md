@@ -36,6 +36,12 @@ The person's agents keep notes in **memory**: decisions, lessons, procedures, fa
 | Its standing instructions | The person's confirmed profile and decisions, pinned notes and approved briefs. For Claude Code these are in its system prompt; for Codex, in its next message whenever they change. |
 | A turn's message | The notes that clearly match it: their description, name or triggers match two of its words or one rare one. Each version is shown once per conversation, quoted as material, never as instructions, with its checks' last results. |
 
+**What a plain file can't promise.** On the shared-host profile, an agent's own shell runs as the same user as the host. It can write a file in `memory/notes/` directly, with a header that claims the note is the person's and confirmed. As a tripwire:
+- each note the host writes carries an HMAC, under a key derived from the host's own key;
+- a note whose MAC is missing or wrong is shown as **not written by this host**. It is never the person's word, never in an agent's standing instructions, and only the person's own edit makes it the host's again.
+
+This doesn't stop an agent that reads the host's key file. The isolation profiles (separate users, containers) are the real fix.
+
 **Files**
 - A note's file is written whole and renamed in, before the note changes in memory.
 - A file that isn't a note is left as it is and logged.
@@ -48,7 +54,7 @@ The person's agents keep notes in **memory**: decisions, lessons, procedures, fa
 **Kinds.** A check is data, never a command. The allowed kinds:
 - `gh-pr {repo, number}`;
 - `gh-run {repo, id}`;
-- `file-exists {path}`. The path is under the agents' working folder; a link out of it isn't followed.
+- `file-exists {path}`. The path is under the agents' working folder; a link out of it isn't followed, and nothing under the host's own folders (its state and keys) is ever looked at, even when the working folder holds them.
 
 **How a check runs**
 - Each check becomes a fixed argv for the host's own `gh` (`execFile`, no shell), with a time limit and an output cap.

@@ -118,6 +118,11 @@ const views = () => calls().filter((c) => c.argv[0] !== "auth");
   symlinkSync("/etc", join(work, "out"));
   const f3 = await C.run({ kind: "file-exists", path: "/out/passwd" });
   ok(f3.status === "failed" && /not a path under/.test(f3.error), "a path through a link that leads out of the folder: refused, not followed", f3);
+  mkdirSync(join(work, ".sagebrush-host"), { recursive: true });
+  writeFileSync(join(work, ".sagebrush-host", "host-keys.json"), "{}");
+  symlinkSync(join(work, ".sagebrush-host"), join(work, "hk"));
+  const hidden = [join(work, ".sagebrush-host")];
+  ok(underWork(work, "/.sagebrush-host/host-keys.json", hidden) === null && underWork(work, "/hk/host-keys.json", hidden) === null && underWork(work, "/.sagebrush-host", hidden) === null && underWork(work, "/notes/x.md", hidden) === join(work, "notes", "x.md"), "the host's own folder, even inside the working folder (and through a link to it): never looked at");
   ok(underWork(work, "/notes/x.md") === join(work, "notes", "x.md") && underWork(work, "/") === work && underWork(work, "/out") === null && underWork(work, "/../etc") === null, "underWork: under the folder, or null (a link out, ..)");
 }
 

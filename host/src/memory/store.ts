@@ -22,7 +22,11 @@
 //
 // Files are written whole and renamed in (state-file.ts). A note is changed in memory only once its file is written.
 // A file that isn't a note (bad header, an id that isn't its name) is left as it is and logged, never deleted.
-import { createHash, randomBytes } from "node:crypto";
+// Each note the host writes carries an HMAC (a key derived from the host's own key). The files are plain, and on a
+// shared host an agent's shell can write one with a header claiming "person" and "confirmed": the MAC is a tripwire
+// for that. A note whose MAC doesn't match is shown as "not written by this host": never the person's word, never in
+// an agent's standing instructions. It doesn't stop an agent that reads the host's key file; the isolation profiles do.
+import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { type Check, type CheckResult, type Checker, checkKey, renderCheck, validateCheck, validateChecks } from "../checks/checks.ts";
@@ -52,6 +56,10 @@ export type Note = {
   checks?: Check[];
   /** the person's edits of it in place (the text before each is in the change log) */
   edits?: { at: number; fields: string[] }[];
+  /** the host's HMAC over the note's file (everything but this) */
+  mac?: string;
+  /** (in memory only, never written) its file wasn't written by this host: its MAC is missing or wrong */
+  untrusted?: true;
 };
 export type Who = { by: "person" } | { by: "agent"; conversation: string };
 export type R<T> = ({ ok: true } & T) | { ok: false; why: string };
@@ -80,7 +88,10 @@ export const fingerprint = (n: { description: string; body: string }) => createH
 /** Whether a note's words look like a credential. */
 export const hasSecret = (n: Partial<Note>) => SECRET.test(JSON.stringify([n.description ?? "", n.body ?? "", n.name ?? "", n.triggers ?? [], n.checks ?? [], n.pr ?? null]));
 
-const enc = (n: Note) => { const { body, ...head } = n; return `---\n${JSON.stringify(head, null, 1)}\n---\n${body}\n`; };
+const enc = (n: Note) => { const { body, untrusted: _u, ...head } = n; return `---\n${JSON.stringify(head, null, 1)}\n---\n${body}\n`; };
+/** What a note's MAC covers: its fields in a fixed order (not its MAC, not the in-memory mark). */
+const macText = (n: Note) => { const { mac: _m, untrusted: _u, ...rest } = n; return JSON.stringify(sortedDeep(rest)); };
+const sortedDeep = (x: unknown): unknown => Array.isArray(x) ? x.map(sortedDeep) : x && typeof x === "object" ? Object.fromEntries(Object.keys(x as object).sort().map((k) => [k, sortedDeep((x as any)[k])])) : x;
 /** A note file's text as a note, or null if it isn't one (a shape the host can't trust is never loaded). */
 export function dec(text: string): Note | null {
   const m = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/.exec(text);
@@ -103,6 +114,8 @@ export function dec(text: string): Note | null {
   if (n.edits !== undefined && (!Array.isArray(n.edits) || !n.edits.every((e) => e && Number.isFinite(e.at) && Array.isArray(e.fields)))) return null;
   for (const k of ["replaces", "superseded_by"] as const) if (n[k] !== undefined && (typeof n[k] !== "string" || !ID_RE.test(n[k]!))) return null;
   for (const k of ["pinned", "archived", "private"] as const) if (n[k] !== undefined && typeof n[k] !== "boolean") return null;
+  if (n.mac !== undefined && (typeof n.mac !== "string" || !/^[0-9a-f]{64}$/.test(n.mac))) return null;
+  delete (n as any).untrusted;
   return n;
 }
 
@@ -151,13 +164,15 @@ const LOG_FORMAT: StateFormat<LogEntry[]> = {
  *  conversation's and nobody vouched for it (not confirmed, pinned or an approved brief). */
 export function supersedesAtOnce(old: Note, who: Who): boolean {
   if (who.by === "person") return true;
-  return old.author.by === "agent" && old.source?.conversation === who.conversation && old.provenance !== "confirmed" && !old.pinned && !(old.kind === "brief" && old.approved);
+  return !old.untrusted && old.author.by === "agent" && old.source?.conversation === who.conversation && old.provenance !== "confirmed" && !old.pinned && !(old.kind === "brief" && old.approved);
 }
 
 export type MemoryOptions = {
   dir: string;
   host: string;
   checker?: Checker;
+  /** the key of the notes' MACs (the host's derived key); without one, every note counts as the host's (tests) */
+  macKey?: Uint8Array;
   log?: (s: string) => void;
   /** an agent's writes stopped at the backstop: the person is told, in its conversation */
   alert?: (conversation: string, text: string) => void;
@@ -170,6 +185,8 @@ export function openMemory(o: MemoryOptions) {
   const log = o.log ?? (() => {});
   const now = o.now ?? Date.now;
   const notesDir = join(o.dir, "notes"), logPath = join(o.dir, "changes.json");
+  const macOf = (n: Note) => createHmac("sha256", Buffer.from(o.macKey!)).update(macText(n)).digest("hex");
+  const macOk = (n: Note) => { if (!o.macKey) return true; if (!n.mac) return false; const a = Buffer.from(macOf(n), "hex"), b = Buffer.from(n.mac, "hex"); return a.length === b.length && timingSafeEqual(a, b); };
   mkdirSync(notesDir, { recursive: true, mode: 0o700 });
   const notes = new Map<string, Note>();
   for (const f of readdirSync(notesDir)) {
@@ -178,6 +195,7 @@ export function openMemory(o: MemoryOptions) {
     let n: Note | null = null;
     try { n = dec(readFileSync(join(notesDir, f), "utf8")); } catch {}
     if (!n || n.id !== id) { log(`[memory] ${f} isn't a note this host can read: left as it is`); continue; }
+    if (!macOk(n)) { n.untrusted = true; log(`[memory] ${f} wasn't written by this host (its MAC doesn't match): shown as such, never as the person's word`); }
     notes.set(id, n);
   }
   // (a new version written whose old one wasn't marked (a crash between the two writes): marked now)
@@ -194,10 +212,15 @@ export function openMemory(o: MemoryOptions) {
   const writesBy = new Map<string, number[]>(), alerted = new Map<string, number>();
   const shownIn = new Map<string, Record<string, number>>();
 
-  /** Write a note's file, then keep it: memory changes only once the file is written. */
-  function save(n: Note) {
-    writeFileAtomic(join(notesDir, `${n.id}.md`), enc(n));
-    notes.set(n.id, n);
+  /** Write a note's file (with the host's MAC), then keep it: memory changes only once the file is written. A note the
+   *  host writes is the host's again (the person's edit of an untrusted note vouches for it). */
+  function save(n: Note, vouch = false) {
+    const { untrusted: _u, mac: _m, ...clean } = n;
+    // (a note that wasn't the host's stays so through any change but the person's own)
+    const keep = !!n.untrusted && !vouch;
+    const out: Note = o.macKey && !keep ? { ...clean, mac: macOf(clean) } : clean;
+    writeFileAtomic(join(notesDir, `${n.id}.md`), enc(out));
+    notes.set(n.id, keep ? { ...out, untrusted: true } : out);
   }
   const tell = (n: Note) => { for (const f of listeners) { try { f(n); } catch (e) { log(`[memory] a listener failed: ${(e as Error).message}`); } } };
   const newId = () => {
@@ -218,7 +241,7 @@ export function openMemory(o: MemoryOptions) {
     for (const c of e.changes) if (c.after && hasSecret(c.after)) return { ok: false, why: `it would keep what looks like a credential in ${c.id}; notes never hold secrets` };
     const done: { id: string; before: Note | null }[] = [];
     try {
-      for (const c of e.changes) { if (c.after) { save(c.after); done.push({ id: c.id, before: c.before }); } }
+      for (const c of e.changes) { if (c.after) { save(c.after, e.by !== "gardener"); done.push({ id: c.id, before: c.before }); } }
       const entry: LogEntry = { id: `c-${randomBytes(6).toString("hex")}`, at: now(), ...e };
       const next = trimLog([...history, entry]);
       writeState(logPath, LOG_FORMAT, next);
@@ -226,7 +249,7 @@ export function openMemory(o: MemoryOptions) {
       for (const c of e.changes) if (c.after) tell(c.after);
       return { ok: true, entry };
     } catch (err) {
-      for (const d of done.reverse()) { if (d.before) { try { save(d.before); } catch {} } }
+      for (const d of done.reverse()) { if (d.before) { try { save(d.before, !d.before.untrusted); } catch {} } }
       return { ok: false, why: `it couldn't be saved: ${(err as Error).message}` };
     }
   }
@@ -409,7 +432,7 @@ export function openMemory(o: MemoryOptions) {
       if (!what.approve && n.approved) { delete next.approved; changed = true; }
     }
     if (!changed) return { ok: false, why: "nothing changed" };
-    try { save(next); } catch (e) { return { ok: false, why: `it couldn't be saved: ${(e as Error).message}` }; }
+    try { save(next, who.by === "person"); } catch (e) { return { ok: false, why: `it couldn't be saved: ${(e as Error).message}` }; }
     tell(next);
     // (a relayed note, confirmed: now it supersedes the one it replaces)
     if (what.confirm && next.replaces) {
@@ -438,7 +461,7 @@ export function openMemory(o: MemoryOptions) {
         if (tf) { s += Math.log(1 + tf) * idf; why.push(w); }
       }
       if (n.superseded_by && !(n.kind === "brief" && n.approved)) s *= 0.2;
-      if (n.kind === "decision" && n.provenance === "confirmed") s *= 1.3;
+      if (n.kind === "decision" && n.provenance === "confirmed" && !n.untrusted) s *= 1.3;
       const inHead = why.filter((w) => d.some((x) => x === w || (w.length >= 3 && x.startsWith(w))));
       // (rare: a word matched exactly that few notes have; a prefix match is never rare)
       return { n, s, why, inHead, rare: exact.filter((w) => w.length >= 5 && (df.get(w) ?? 0) <= Math.max(1, N / 4)) };
@@ -447,7 +470,7 @@ export function openMemory(o: MemoryOptions) {
   }
 
   const age = (t: number) => { const d = Math.floor((now() - t) / 86_400_000); return d <= 0 ? "today" : d === 1 ? "1 day ago" : `${d} days ago`; };
-  const prov = (n: Note) => (n.provenance === "confirmed" ? "confirmed by the person" : n.provenance === "relayed" ? "relayed by an agent, not confirmed" : "by an agent");
+  const prov = (n: Note) => (n.untrusted ? "NOT written by this host (a hand-written file): never the person's word" : n.provenance === "confirmed" ? "confirmed by the person" : n.provenance === "relayed" ? "relayed by an agent, not confirmed" : "by an agent");
   const briefState = (n: Note) => (n.kind !== "brief" ? "" : n.approved && n.approved.fingerprint === fingerprint(n) ? (n.superseded_by ? `, APPROVED (a newer draft ${n.superseded_by} waits)` : ", APPROVED") : n.superseded_by ? ", old draft, never approved" : ", DRAFT: not approved");
   /** A note's one line, as agents and the person read it. */
   const line = (n: Note, withAge = true) => `[${n.id}] ${n.kind}${n.name ? ` "${n.name}"` : ""}${n.pr ? ` for ${n.pr.repo}#${n.pr.number}` : ""}${briefState(n)}${n.superseded_by && n.kind !== "brief" ? ", SUPERSEDED by " + n.superseded_by : ""} (${prov(n)}${withAge ? `, ${age(n.created)}` : ""}${n.private ? "; PRIVATE: never quote it in a PR, commit, issue or anything that leaves this host" : ""}): ${oneLine(n.description)}`;
@@ -458,7 +481,7 @@ export function openMemory(o: MemoryOptions) {
     const nm = String(name).trim().toLowerCase();
     const all = [...notes.values()].filter((n) => n.kind === "brief" && n.name === nm && visible(n, scopes)).sort((a, b) => b.created - a.created);
     if (!all.length) return { ok: false, why: `no brief ${JSON.stringify(nm.slice(0, 40))}` };
-    const ok = all.find((n) => n.approved && n.approved.fingerprint === fingerprint(n));
+    const ok = all.find((n) => !n.untrusted && n.approved && n.approved.fingerprint === fingerprint(n));
     if (!ok) return { ok: false, why: `the brief "${nm}" isn't approved by the person (yet); ask them to approve it in Memory` };
     const newer = all.filter((n) => n.id !== ok.id && !n.approved && (n.created > ok.created || n.replaces === ok.id));
     return { ok: true, note: ok, text: `Brief "${ok.name}": ${oneLine(ok.description)}\n(approved by the person ${age(ok.approved!.at)}; fingerprint ${ok.approved!.fingerprint.slice(0, 12)})\n\n${ok.body}${newer.length ? `\n\n(A newer draft, ${newer[0].id}, waits for the person's approval; this is the approved one.)` : ""}` };
@@ -467,7 +490,7 @@ export function openMemory(o: MemoryOptions) {
   /** The standing part of an agent's instructions: the person's confirmed profile and decisions, pinned notes, approved
    *  briefs. It changes only when one of them does. */
   function standing(scopes: Set<string>): string {
-    const cur = [...notes.values()].filter((n) => visible(n, scopes) && !n.superseded_by).sort((a, b) => a.created - b.created);
+    const cur = [...notes.values()].filter((n) => visible(n, scopes) && !n.superseded_by && !n.untrusted).sort((a, b) => a.created - b.created);
     // (each within its budget: a note that doesn't fit is left out (and counted), never one that ends the rest)
     const fit = <T>(xs: T[], size: (x: T) => number, budget: number) => { const out: T[] = []; let used = 0; for (const x of xs) { const k = size(x); if (used + k <= budget) { out.push(x); used += k; } } return { out, left: xs.length - out.length }; };
     const profile = fit(cur.filter((n) => n.kind === "profile" && n.provenance === "confirmed"), (n) => n.description.length + n.body.length + 8, PROFILE_BUDGET);

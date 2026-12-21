@@ -29,6 +29,7 @@ import { registerChatTools } from "./tools/chat-tools.ts";
 import { startToolEndpoint } from "./tools/endpoint.ts";
 import { ToolTable } from "./tools/table.ts";
 import { startTransport } from "./transport.ts";
+import { loadKeys } from "./link/keys.ts";
 import { startAdmin, type Admin } from "./release/admin.ts";
 import { builtInChannel, builtInKeys, type Channel } from "./release/key.ts";
 import { readConfig, relayTokenFile } from "./release/service.ts";
@@ -68,15 +69,18 @@ export type HostOptions = {
   log?: (s: string) => void;
 };
 
-/** A check's path ("/notes/x.md", from the working folder's root) as a real path under it, or null: no "..", and a link
- *  that leads out of the folder isn't followed. */
-export function underWork(work: string, p: string): string | null {
+const within = (root: string, p: string) => p === root || p.startsWith(root + sep);
+/** A check's path ("/notes/x.md", from the working folder's root) as a real path under it, or null: no "..", a link
+ *  that leads out of the folder isn't followed, and nothing under the host's own folders (`hidden`: its state, its
+ *  keys) is ever looked at, even when the working folder holds them (it's the home folder by default). */
+export function underWork(work: string, p: string, hidden: string[] = []): string | null {
   const abs = resolve(work, "." + p);
   if (abs !== work && !abs.startsWith(work + sep)) return null;
+  if (hidden.some((h) => within(h, abs))) return null;
   // (the nearest part of it that exists must really be in the folder)
   let at = abs;
   for (;;) {
-    try { const real = realpathSync(at); return real === work || real.startsWith(work + sep) ? abs : null; }
+    try { const real = realpathSync(at); return within(work, real) && !hidden.some((h) => within(h, real)) ? abs : null; }
     catch (e) { if ((e as NodeJS.ErrnoException).code !== "ENOENT" && (e as NodeJS.ErrnoException).code !== "ENOTDIR") return null; }
     const up = resolve(at, "..");
     if (up === at) return null;
@@ -116,9 +120,10 @@ export function startHost(o: HostOptions) {
   let chats: Chats | null = null, transport: ReturnType<typeof startTransport> | null = null;
   // (memory (P6): notes as files under the host's folder; checks of a note's PR, run or file through the one checker, a
   //  file's path only under the agents' working folder, its real path too (a link out of it isn't followed))
-  const work = realpathSync(o.work);
-  const checker = new Checker({ resolvePath: (p) => underWork(work, p), inside: (real) => real === work || real.startsWith(work + sep), log });
-  const memory = openMemory({ dir: join(o.dir, "memory"), host: o.name, checker, log });
+  const work = realpathSync(o.work), hostDir = realpathSync(o.dir);
+  const hidden = [hostDir];
+  const checker = new Checker({ resolvePath: (p) => underWork(work, p, hidden), inside: (real) => within(work, real) && !hidden.some((h) => within(h, real)), log });
+  const memory = openMemory({ dir: join(o.dir, "memory"), host: o.name, checker, macKey: loadKeys(o.dir, log).derive("memory notes"), log });
   const scopes = memory.scopesFor();
   // (a Codex conversation's standing notes go with its next message whenever they change; Claude Code's are in its
   //  system prompt, which it reads at each turn)
