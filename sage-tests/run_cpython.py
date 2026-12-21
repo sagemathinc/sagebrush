@@ -29,6 +29,32 @@ if "--regen" in sys.argv:
     sys.exit(0)
 
 files = sorted(f for f in os.listdir(PRE) if f.startswith("test_") and f.endswith(".py"))
+
+# Known divergences of the bare native wheel (no NumPy, no mpmath), each an
+# open issue: {file: {1-based .out line: (the native line, issue)}}.  Such a
+# line may print either its .out value or exactly the native one.
+KNOWN_NATIVE = {
+    "test_numeric_coercion.py": {
+        261: ("NotImplementedError", 21527),
+        265: ("ModuleNotFoundError", 21527),
+    },
+}
+
+
+def known_only(f, ref, out):
+    """The issues behind out's lines that differ from ref, if every one is a
+    known native divergence; else None."""
+    known = KNOWN_NATIVE.get(f)
+    a, b = ref.splitlines(), out.splitlines()
+    if not known or len(a) != len(b):
+        return None
+    issues = set()
+    for i, (x, y) in enumerate(zip(a, b), 1):
+        if x != y:
+            if i not in known or y != known[i][0]:
+                return None
+            issues.add(known[i][1])
+    return issues
 own = "--own" in sys.argv
 workers = min(4, max(1, int(os.environ.get("SAGEBRUSH_CPUS", "4"))))
 
@@ -53,7 +79,12 @@ bad = 0
 with cf.ThreadPoolExecutor(workers) as ex:
     for f, ref, code, out, err in ex.map(one, files):
         ok = code == 0 and out == ref
-        print("%-24s %s  (%d lines)" % (f, "ok" if ok else "DIFF", ref.count("\n")))
+        note = ""
+        if not ok and code == 0:
+            issues = known_only(f, ref, out)
+            if issues:
+                ok, note = True, "  known native divergence: " + ", ".join("#%d" % n for n in sorted(issues))
+        print("%-24s %s  (%d lines)%s" % (f, "ok" if ok else "DIFF", ref.count("\n"), note))
         if not ok:
             bad += 1
             if verbose:
