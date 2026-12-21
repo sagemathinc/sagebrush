@@ -6,7 +6,8 @@
 // with chat.events, and bad params refused.
 //   bun host/test/test-chats.mjs
 // ci: checks.1 order=65 runner=bun
-import { appendFileSync, existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { appendFileSync, chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { Chats } from "../src/chats/chats.ts";
 import { ConversationLog, validOption } from "../src/chats/log.ts";
@@ -18,6 +19,8 @@ import { newDevice, pairedClient } from "./client.mjs";
 import { check, freePort, tempHome } from "./kit.mjs";
 
 const { ok, done } = check("chats");
+const unhandled = [];
+process.on("unhandledRejection", (e) => unhandled.push(String(e?.message ?? e)));
 const home = tempHome();
 const STUBS = new URL("./stubs/", import.meta.url).pathname;
 const STUB_LOG = join(home, "stub.log");
@@ -124,6 +127,118 @@ ok(!C.get(x.id) && C.get(m.id) && logged.some((l) => l.includes(x.id) && /newer 
 ok(C.remove(m.id) === true && !C.get(m.id) && !existsSync(L3.dir) && readdirSync(join(dir, ".removed")).some((n) => n.startsWith(m.id)), "removing: gone from the list, its folder moved aside (not deleted)");
 C.stopAll();
 
+// ================= what goes wrong (review round 1): a crash's cut line, removing a running conversation, choices and
+// a turn under way, all-or-nothing settings, storage that fails and comes back, and a catch-up page that fits
+{
+  // (1) a cut line is cut off on reopening, so later events start lines of their own and numbers are never reused
+  const ld = join(home, "torn", "aaaaaaaaaaaaaaab");
+  const meta = { id: "aaaaaaaaaaaaaaab", title: "", agent: "claude", created: 1, updated: 1, log: 1, session: randomUUID(), started: false };
+  const L1 = new ConversationLog(ld, meta);
+  L1.append("chat.message", { id: "e1", text: "one" });
+  appendFileSync(join(ld, "live.jsonl"), '{"seq": 2, "t": 1, "method": "chat.mess');
+  const L2r = new ConversationLog(ld);
+  ok(L2r.last === 1 && readFileSync(join(ld, "live.jsonl"), "utf8").split("\n").filter(Boolean).length === 1, "a crash's cut line: cut off the file on reopening (one whole line left)");
+  L2r.append("chat.message", { id: "e2", text: "two" });
+  L2r.append("chat.message", { id: "e3", text: "three" });
+  const L3r = new ConversationLog(ld);
+  ok(L3r.last === 3 && L3r.after(0).map((e) => e.seq).join() === "1,2,3" && L3r.append("chat.message", { id: "e4", text: "four" }).seq === 4, "…events after it are kept on the next reopen, and numbering goes on from the last whole one (never reused)", L3r.after(0).map((e) => e.seq));
+
+  const D = join(home, "chats-r1");
+  const R = () => new Chats({
+    dir: D,
+    claude: { cwd: join(home, "work"), bin: () => join(STUBS, "claude"), privateDir: join(home, "private"), mcp: () => '{"mcpServers":{}}', system: "stub instructions" },
+    codex: { cwd: join(home, "work"), bin: () => join(STUBS, "codex"), overrides: [] },
+    account: () => ({ id: "default", configDir: join(home, "codex-home") }),
+    log: () => {},
+  });
+  let Q = R();
+
+  // (2) removing a conversation while its turn runs: removed, and its turn ends without an unhandled error
+  const a = Q.create("claude", "removed while running");
+  Q.send(a.id, { id: "a1", text: "slow one" });
+  await sleep(150);
+  const before2 = unhandled.length;
+  ok(Q.remove(a.id) === true && !Q.get(a.id), "removing a conversation whose turn runs: removed");
+  await sleep(2000);
+  ok(unhandled.length === before2 && !Q.isRunning(a.id), "…its turn ends, with no unhandled error (nothing written into the moved folder)", unhandled.slice(before2));
+
+  // (3) choices are fixed when a turn starts: a change applies from the next turn, even on a fresh Codex process
+  const k3 = Q.create("codex", "choices");
+  Q.set(k3.id, { model: "old", effort: "low" });
+  const mark = existsSync(STUB_LOG) ? readFileSync(STUB_LOG, "utf8").length : 0;
+  Q.send(k3.id, { id: "c1", text: "slow first" });
+  Q.set(k3.id, { model: "new", effort: "high" });
+  Q.send(k3.id, { id: "c2", text: "second" });
+  ok(await until(() => finishedTurns(Q.get(k3.id)).length === 2), "both turns run");
+  const starts = readFileSync(STUB_LOG, "utf8").slice(mark).split("\n").filter(Boolean).map((l) => JSON.parse(l)).filter((l) => l.turnStart).map((l) => `${l.turnStart.model}/${l.turnStart.effort}`);
+  ok(starts.join() === "old/low,new/high", "a choice made just after a turn started: not that turn's (old/low), the next one's (new/high)", starts);
+
+  // (4) settings are all or nothing
+  let e4 = null; try { Q.set(k3.id, { model: "newer", effort: "bad effort" }); } catch (x) { e4 = x; }
+  ok(e4 && /effort:/.test(e4.message) && Q.get(k3.id).meta.model === "new" && JSON.parse(readFileSync(join(Q.get(k3.id).dir, "meta.json"), "utf8")).data.model === "new", "a set with one bad choice: refused whole (the model stays, in memory and on disk)");
+
+  // (9) the model itself refuses another agent while a turn runs (not only the verb)
+  Q.send(k3.id, { id: "c3", text: "slow again" });
+  await sleep(200);
+  let e9 = null; try { Q.set(k3.id, { agent: "claude" }); } catch (x) { e9 = x; }
+  ok(e9 && /running/.test(e9.message) && Q.get(k3.id).meta.agent === "codex", "another agent while a turn runs: refused by the model, the agent unchanged");
+  ok(Q.set(k3.id, { agent: "codex", model: "gpt-x" }) === true, "…the same agent, with a new model, while it runs: accepted (it applies next turn)");
+  await until(() => !Q.isRunning(k3.id));
+
+  // (5) a send that couldn't be written isn't remembered: sending it again starts the turn
+  const f5 = Q.create("claude", "storage");
+  const f5dir = Q.get(f5.id).dir;
+  chmodSync(f5dir, 0o500);
+  let e5 = null; try { Q.send(f5.id, { id: "s1", text: "a" }); } catch (x) { e5 = x; }
+  chmodSync(f5dir, 0o700);
+  ok(e5 && Q.send(f5.id, { id: "s1", text: "a" }) === "started", "a message that couldn't be written: an error, and the same message again starts the turn (not 'duplicate')");
+  ok(await until(() => finishedTurns(Q.get(f5.id)).length === 1));
+
+  // (6) a chunk that can't close at a turn's end: what was queued still runs next, before anything sent later
+  const L6 = Q.get(f5.id);
+  const before6 = unhandled.length;
+  Q.send(f5.id, { id: "s2", text: "slow turn" });
+  ok(Q.send(f5.id, { id: "s3", text: "second" }) === "queued");
+  chmodSync(join(f5dir, "chunks"), 0o500);
+  ok(await until(() => L6.after(0, 1e9).some((e) => e.params.event?.text === "stub reply to: slow turn")), "the slow turn answers");
+  ok(await until(() => L6.after(0, 1e9).some((e) => e.params.event?.text === "stub reply to: second")), "…its chunk couldn't close, and the queued message still ran next");
+  chmodSync(join(f5dir, "chunks"), 0o700);
+  await until(() => !Q.isRunning(f5.id));
+  Q.send(f5.id, { id: "s4", text: "third" });
+  ok(await until(() => L6.after(0, 1e9).some((e) => e.params.event?.text === "stub reply to: third")));
+  const order = L6.after(0, 1e9).filter((e) => e.params.event?.type === "text_delta").map((e) => e.params.event.text);
+  ok(order.indexOf("stub reply to: second") < order.indexOf("stub reply to: third") && unhandled.length === before6, "…second before third, and no unhandled error", order);
+  await until(() => !Q.isRunning(f5.id));
+
+  // (6b) the live log can't be written during a reply: the turn ends instead of running on unseen
+  Q.send(f5.id, { id: "s5", text: "slow unseen" });
+  await sleep(200);
+  chmodSync(join(f5dir, "live.jsonl"), 0o400);
+  ok(await until(() => !Q.isRunning(f5.id), 6000), "events that can't be written end the turn (it doesn't run on unseen)");
+  chmodSync(join(f5dir, "live.jsonl"), 0o600);
+
+  // (7) a removal that fails leaves the conversation listed and whole, and can be retried
+  const g7 = Q.create("claude", "removal fails");
+  mkdirSync(join(D, ".removed"), { recursive: true });
+  chmodSync(join(D, ".removed"), 0o500);
+  let e7 = null; try { Q.remove(g7.id); } catch (x) { e7 = x; }
+  ok(e7 && Q.get(g7.id) && Q.list().some((c) => c.id === g7.id), "a removal that fails: an error, and the conversation is still there and listed");
+  chmodSync(join(D, ".removed"), 0o700);
+  ok(Q.remove(g7.id) === true && !Q.get(g7.id), "…removing it again works");
+
+  // (8) a catch-up page fits the channel: big events come a few MiB at a time, the rest on asking again
+  const h8 = Q.create("claude", "big");
+  const L8 = Q.get(h8.id);
+  for (let i = 0; i < 30; i++) L8.append("chat.message", { id: `b${i}`, text: "文".repeat(64_000) });
+  const page = L8.after(0, 500, 4 * 1024 * 1024);
+  const pageBytes = page.reduce((n, e) => n + Buffer.byteLength(JSON.stringify(e)), 0);
+  ok(page.length > 0 && page.length < 30 && pageBytes <= 4 * 1024 * 1024, "a catch-up page of big events: at most about 4 MiB of them", { n: page.length, pageBytes });
+  const rest = L8.after(page.at(-1).seq, 500, 4 * 1024 * 1024);
+  ok(rest[0].seq === page.at(-1).seq + 1, "…and asking again after the last one given goes on from there");
+  ok(L8.after(0, 500, 10).length === 1, "…a page always holds at least one event");
+  Q.stopAll();
+}
+
 // ================= the verbs, over the transport
 {
   const verbs = new VerbTable();
@@ -166,10 +281,17 @@ C.stopAll();
     const r = await client.call(method, params);
     ok(r.error?.code === ERR.BAD_PARAMS, `${what}: refused (BAD_PARAMS)`, r);
   }
+  // (a catch-up page over the channel: big events don't make the reply too big for it)
+  const LW = C2.get(id);
+  for (let i = 0; i < 30; i++) LW.append("chat.message", { id: `big${i}`, text: "文".repeat(64_000) });
+  const big = await client.call("chat.events", { conversation: id, after: 0 });
+  ok(big.result && big.result.events.length > 0 && big.result.events.length < big.result.last, "chat.events over big events: a page that fits the channel (fewer events, ask again for the rest)", big.error ?? big.result?.events.length);
   const slow = await client.call("chat.send", { conversation: id, id: "w2", text: "slow one" });
   await sleep(200);
   const swap = await client.call("chat.set", { conversation: id, agent: "codex" });
   ok(slow.result?.state === "started" && swap.error?.code === ERR.NOT_ALLOWED, "changing the agent while a turn runs: refused (interrupt or wait first)", swap);
+  const same = await client.call("chat.set", { conversation: id, agent: "claude", model: "opus" });
+  ok(same.result?.conversation?.model === "opus", "…naming the same agent, with a new model, while it runs: accepted", same);
   ok((await client.call("chat.interrupt", { conversation: id })).result?.interrupted === true, "chat.interrupt");
   ok((await client.call("chat.remove", { conversation: id })).result?.removed === true && (await client.call("chat.list", {})).result.chats.length === 0, "chat.remove");
   client.close();
