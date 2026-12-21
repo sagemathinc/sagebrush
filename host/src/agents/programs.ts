@@ -21,7 +21,9 @@ export const agentName = (k: AgentKind) => NAMES[k];
 /** The oldest version on the PATH this host works with; an older one is left alone and the pinned one installed. */
 export const MIN_VERSION: Record<AgentKind, string> = { claude: "2.1.300", codex: "0.170.0" };
 
-export type Pin = { version: string; platforms: Record<string, { tarball: string; integrity: string; bin: string; path?: string; size?: number }> };
+/** A platform's pinned package: its tarball, the tarball's sha512 and exact size in bytes (`size`: what's downloaded, the
+ *  most that's ever taken), its program's path in it, and, for information, its size once unpacked. */
+export type Pin = { version: string; platforms: Record<string, { tarball: string; integrity: string; bin: string; path?: string; size?: number; unpacked?: number }> };
 export type Pins = Record<AgentKind, Pin>;
 export type Found = { bin: string; version: string; how: "given" | "host" | "path"; /** folders its helpers are in, for its PATH */ pathDirs: string[] };
 export type SignInStatus = { signedIn: boolean; who?: string };
@@ -130,10 +132,11 @@ export function agentPrograms(o: ProgramsOptions) {
         let got = 0, said = 0;
         for await (const chunk of res.body as unknown as AsyncIterable<Uint8Array>) {
           parts.push(chunk); hash.update(chunk); got += chunk.length;
-          // (a pin's size is the most it may be: a bigger download is refused before it fills the disk)
-          if (p.size && got > p.size * 1.01 + 1024) throw new Error("the download is bigger than the pinned package: not installed");
+          // (the pin's size is the tarball's exact size: a byte more is refused while it's still coming, before it fills the disk)
+          if (p.size && got > p.size) throw new Error("the download is bigger than the pinned package: not installed");
           if (total && got / total >= said + 0.25) { said = Math.floor((got / total) * 4) / 4; progress(`${Math.round(said * 100)}% of ${(total / 1e6).toFixed(0)} MB`); }
         }
+        if (p.size && got !== p.size) throw new Error("the download isn't the pinned package's size: not installed");
         if (`sha512-${hash.digest("base64")}` !== p.integrity) throw new Error("what was downloaded doesn't match the pinned sha512: not installed");
         const tgz = join(tmp, "package.tgz");
         writeFileSync(tgz, Buffer.concat(parts), { mode: 0o600 });

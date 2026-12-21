@@ -16,7 +16,8 @@ as the page sees them, the MCP tools and the subscription pool come in the next 
    Codex 0.170.0).
 4. **Otherwise none yet.** The pinned version (`src/agents/pins.json`) is installed on first use:
    - it is the platform's npm package, fetched from the registry with no npm needed;
-   - a download bigger than the pinned size is refused as it arrives;
+   - the pin's `size` is the tarball's exact size in bytes: a download a byte bigger is refused as it arrives, and
+     one that ends short is refused too (`unpacked` beside it is the package's size once unpacked, for information);
    - the sha512 is checked against the pin before anything is unpacked;
    - tar unpacks it in a private folder, which is moved into place whole.
 
@@ -45,11 +46,25 @@ message replaces them as revision 2 of the same id, so nothing is shown twice.
 
 **Steering:** a message sent while a turn runs is steered into it.
 - Claude Code gets one more user line into the same process.
-- Codex gets `turn/steer`. A steer Codex refuses because its turn had just ended runs next, within the same turn.
+- Codex gets `turn/steer`. Steers Codex refuses because its turn had just ended run next, within the same turn, as one
+  message in the order they were sent.
 - The turn ends once, after everything sent has its answer.
 
-**Interrupting** ends the turn as "interrupted". For Claude Code it also stops the process; Codex is sent
-`turn/interrupt`.
+**One turn at a time:** a turn asked for while another runs in the same conversation waits for it to end. Each turn
+owns what its process writes. A Claude Code turn that ends with lines still unanswered (an error, the idle wait, an
+interrupt) ends its process too, so a late answer can never reach the next turn; the next one resumes the session in a
+new process.
+
+**Interrupting** ends the turn as "interrupted", only while that turn runs: an interrupt of a turn that already ended
+does nothing. For Claude Code it also stops the process; Codex is sent `turn/interrupt`.
+
+**Stopping:** `drop` ends a conversation's process now if it's idle, else when its turn ends. `stopAll` (the host
+stopping) ends every process at once, a dropped one too, and every turn running or waiting ends "interrupted";
+nothing is delivered after.
+
+**The host's own callbacks** (keeping a transcript or rollout, the subscription pool) never hold up a turn: a failure
+to keep something is said in the turn (`turn_error` with code `persist`), and the turn still settles. A Codex
+rollout is always kept from the turn's own process and account.
 
 **Errors:**
 - An error result, or the program stopping mid-turn, ends the turn with `turn_error`, giving the program's own words

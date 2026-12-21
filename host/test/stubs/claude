@@ -3,15 +3,20 @@
 // stream-json both ways, as the driver (host/src/agents/claude.ts) uses it. Each run's argv, folder and a few of its
 // environment's names go to $STUB_LOG (one JSON line), so a suite can check how it was started. What a user line says
 // picks what happens:
-//   "slow …"    the reply comes after 1.5 s (a steer or an interrupt can land first)
+//   "slow …"    the reply comes after 1.5 s (a steer or an interrupt can land first); what follows "slow" then picks
+//               the rest ("slow fail …" fails after the wait)
 //   "fail …"    the result is an error
 //   "limit …"   a rate-limit event (rejected), then an error result
 //   "crash"     a line on stderr, then it exits 3 with no result
 //   "think …"   a thinking block before the text
 //   "tool P"    it writes the file P (relative to its folder) with a Write tool call and its result
+//   "toolfail P" a Write tool call to P whose result is an error (nothing written)
 //   otherwise   a reply quoting the text, streamed in two pieces, then the whole message
-import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
-import { dirname, resolve } from "node:path";
+// With CLAUDE_CONFIG_DIR set, each result is appended to the session's transcript where Claude Code keeps it
+// (projects/<the folder's name>/<session>.jsonl; a name over 200 characters cut, with a short hash after it), and
+// --resume needs that transcript to be there.
+import { appendFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 
 const argv = process.argv.slice(2);
 const out = (m) => process.stdout.write(JSON.stringify(m) + "\n");
@@ -25,7 +30,17 @@ if (argv[0] === "auth" && argv[1] === "logout") process.exit(0);
 if (process.env.STUB_LOG) appendFileSync(process.env.STUB_LOG, JSON.stringify({ argv, cwd: process.cwd(), env: { CLAUDE_CONFIG_DIR: process.env.CLAUDE_CONFIG_DIR, DISABLE_AUTOUPDATER: process.env.DISABLE_AUTOUPDATER, PATH0: (process.env.PATH ?? "").split(":")[0] }, pid: process.pid }) + "\n");
 const opt = (name) => { const i = argv.indexOf(name); return i >= 0 ? argv[i + 1] : undefined; };
 const model = opt("--model") ?? "stub-model";
-out({ type: "system", subtype: "init", session_id: opt("--session-id") ?? opt("--resume"), model });
+const session = opt("--session-id") ?? opt("--resume");
+let transcript = null;
+if (process.env.CLAUDE_CONFIG_DIR && session) {
+  let name = process.cwd().replace(/[^A-Za-z0-9]/g, "-");
+  if (name.length > 200) { let h = 5381; for (const c of process.cwd()) h = ((h * 33) ^ c.charCodeAt(0)) >>> 0; name = `${name.slice(0, 200)}-${h.toString(36)}`; }
+  transcript = join(process.env.CLAUDE_CONFIG_DIR, "projects", name, `${session}.jsonl`);
+  if (opt("--resume") && !existsSync(transcript)) { process.stderr.write(`No conversation found with session ID: ${session}\n`); process.exit(1); }
+  mkdirSync(dirname(transcript), { recursive: true });
+}
+out({ type: "system", subtype: "init", session_id: session, model });
+const result = (m) => { if (transcript) appendFileSync(transcript, JSON.stringify({ type: "result", is_error: m.is_error }) + "\n"); out(m); };
 
 let n = 0;
 const queue = [];
@@ -35,12 +50,18 @@ async function handle(text) {
   const id = `msg${process.pid}-${n}`;
   if (text === "crash") { process.stderr.write("stub: something broke\n"); process.exit(3); }
   if (text.startsWith("slow")) await sleep(1500);
-  if (text.startsWith("limit")) {
+  const rest = text.replace(/^slow\s*/, "");
+  if (rest.startsWith("limit")) {
     out({ type: "rate_limit_event", rate_limit_info: { status: "rejected", rateLimitType: "five_hour", resetsAt: 1800000000 } });
-    out({ type: "result", subtype: "error", is_error: true, result: "usage limit reached" });
+    result({ type: "result", subtype: "error", is_error: true, result: "usage limit reached" });
     return;
   }
-  if (text.startsWith("fail")) { out({ type: "result", subtype: "error", is_error: true, result: "stub failure" }); return; }
+  if (rest.startsWith("fail")) { result({ type: "result", subtype: "error", is_error: true, result: "stub failure" }); return; }
+  if (rest.startsWith("toolfail ")) {
+    const path = rest.slice(9).trim();
+    out({ type: "assistant", message: { id: `${id}t`, content: [{ type: "tool_use", id: `call${n}`, name: "Write", input: { file_path: path, content: "x" } }] } });
+    out({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: `call${n}`, is_error: true, content: "Error: EACCES: permission denied" }] } });
+  }
   if (text.startsWith("tool ")) {
     const path = text.slice(5).trim();
     const abs = resolve(process.cwd(), path);
@@ -56,7 +77,7 @@ async function handle(text) {
   out({ type: "stream_event", event: { type: "message_stop" } });
   const content = [...(text.startsWith("think") ? [{ type: "thinking", thinking: "stub thinking" }] : []), { type: "text", text: reply }];
   out({ type: "assistant", message: { id, content } });
-  out({ type: "result", subtype: "success", is_error: false, result: reply, usage: { input_tokens: 11, output_tokens: 7, cache_read_input_tokens: 3, cache_creation_input_tokens: 2 } });
+  result({ type: "result", subtype: "success", is_error: false, result: reply, usage: { input_tokens: 11, output_tokens: 7, cache_read_input_tokens: 3, cache_creation_input_tokens: 2 } });
 }
 async function pump() {
   if (busy) return;

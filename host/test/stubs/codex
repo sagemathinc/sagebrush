@@ -5,7 +5,11 @@
 //   "slow …"   it completes after 1.5 s (a steer adds "steered: <text>" first; an interrupt ends it "interrupted")
 //   "fail …"   the turn fails, with an error
 //   "cmd …"    a command runs (started, then completed with its output) before the reply
+//   "ratelimited"  the subscription is full (100% of the 5-hour window) and the turn fails as Codex's rate limit
+//   "errnote"  an error notification, then the turn fails with no words of its own
 //   otherwise  a reply quoting the text
+// STUB_RESUME_ERR: thread/resume fails with that message (-32603). STUB_STEER_HOLD=1: steers are answered only after
+// the turn ends, refused, the last one first.
 // Every turn reports token use and the rate limits (42% of the 5-hour window used), and writes the thread's rollout
 // under $CODEX_HOME/sessions.
 import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
@@ -25,10 +29,13 @@ const note = (method, params) => send({ method, params });
 let thread = null, turnN = 0;
 const turns = new Map();
 function rollout() {
-  const d = join(process.env.CODEX_HOME, "sessions", "2026", "12", "21");
-  mkdirSync(d, { recursive: true });
-  writeFileSync(join(d, `rollout-2026-12-21T00-00-00-${thread}.jsonl`), JSON.stringify({ thread }) + "\n");
+  try {
+    const d = join(process.env.CODEX_HOME, "sessions", "2026", "12", "21");
+    mkdirSync(d, { recursive: true });
+    writeFileSync(join(d, `rollout-2026-12-21T00-00-00-${thread}.jsonl`), JSON.stringify({ thread }) + "\n");
+  } catch {}
 }
+const held = [];
 async function runTurn(id, text) {
   const t = turns.get(id);
   if (text.startsWith("cmd")) {
@@ -37,16 +44,30 @@ async function runTurn(id, text) {
   }
   if (text.startsWith("slow")) await sleep(1500);
   if (t.interrupted) return;
+  if (text === "ratelimited") {
+    note("account/rateLimits/updated", { rateLimits: { primary: { usedPercent: 100, resetsAt: 1800000000 } } });
+    note("error", { turnId: id, willRetry: false, error: { message: "Too many requests", codexErrorInfo: "rateLimitExceeded" } });
+    note("turn/completed", { turn: { id, status: "failed", error: { message: "Too many requests", codexErrorInfo: "rateLimitExceeded" } } });
+    t.done = true; return;
+  }
+  if (text === "errnote") {
+    note("error", { turnId: id, willRetry: false, error: { message: "upstream broke" } });
+    note("turn/completed", { turn: { id, status: "failed" } });
+    t.done = true; return;
+  }
   for (const s of t.steers) note("item/completed", { turnId: id, item: { type: "agentMessage", id: `${id}-s${s.n}`, text: `steered: ${s.text}` } });
   note("thread/tokenUsage/updated", { turnId: id, tokenUsage: { last: { inputTokens: 10, cachedInputTokens: 4, outputTokens: 3 } } });
   note("account/rateLimits/updated", { rateLimits: { primary: { usedPercent: 42, resetsAt: 1800000000 }, secondary: { usedPercent: 7, resetsAt: 1800500000 } } });
+  // (Codex writes the thread's rollout as it goes: it's there before the turn is said to be over)
+  rollout();
   if (text.startsWith("fail")) { note("turn/completed", { turn: { id, status: "failed", error: { message: "stub failed" } } }); }
   else {
     note("item/completed", { turnId: id, item: { type: "agentMessage", id: `${id}-m`, text: `codex reply to: ${text}` } });
     note("turn/completed", { turn: { id, status: "completed" } });
   }
   t.done = true;
-  rollout();
+  // (steers held: refused now, the last one first)
+  for (const h of held.splice(0).reverse()) send({ id: h, error: { code: -32000, message: "no active turn" } });
 }
 let buf = "";
 for await (const chunk of process.stdin) {
@@ -62,6 +83,7 @@ for await (const chunk of process.stdin) {
     else if (m.method === "thread/start") { thread = `th${process.pid}x${Date.now()}`; send({ id: m.id, result: { thread: { id: thread } } }); }
     else if (m.method === "thread/resume") {
       if (process.env.STUB_NO_RESUME === "1") send({ id: m.id, error: { code: -32000, message: "no such thread" } });
+      else if (process.env.STUB_RESUME_ERR) send({ id: m.id, error: { code: -32603, message: process.env.STUB_RESUME_ERR } });
       else { thread = p.threadId; send({ id: m.id, result: { thread: { id: thread } } }); }
     } else if (m.method === "turn/start") {
       const id = `tu${++turnN}`;
@@ -71,7 +93,8 @@ for await (const chunk of process.stdin) {
       void runTurn(id, text);
     } else if (m.method === "turn/steer") {
       const t = turns.get(p.expectedTurnId);
-      if (!t || t.done) send({ id: m.id, error: { code: -32000, message: "no active turn" } });
+      if (process.env.STUB_STEER_HOLD === "1" && t && !t.done) held.push(m.id);
+      else if (!t || t.done) send({ id: m.id, error: { code: -32000, message: "no active turn" } });
       else { t.steers.push({ n: t.steers.length + 1, text: String(p.input?.[0]?.text ?? "") }); send({ id: m.id, result: {} }); }
     } else if (m.method === "turn/interrupt") {
       const t = turns.get(p.turnId);
