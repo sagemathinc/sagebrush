@@ -2,6 +2,7 @@
   "test_argminmax_out_diff.py",
   "test_arith.py",
   "test_array_from_f64_scalars.py",
+  "test_array_priority.py",
   "test_array_protocol.py",
   "test_array_ufunc_override.py",
   "test_average_returned.py",
@@ -98,6 +99,7 @@
   "test_reshape_shape_copy.py",
   "test_review.py",
   "test_search_examples_fixes.py",
+  "test_searchsorted_nan.py",
   "test_shape.py",
   "test_sklearn_draws.py",
   "test_stack_append.py",
@@ -117,6 +119,7 @@
   "test_uint64_full_str.py",
   "test_unique_axis.py",
   "test_unique_zeros.py",
+  "test_upstream_issue_guards.py",
   "test_wide_scalar_warn_caller.py",
   "test_zlib_stream.py"
 ]
