@@ -4,7 +4,7 @@
 // driver wrote, its server started as Claude Code would, a call, and the conversation marked as waiting for the person.
 //   bun host/test/test-tools.mjs
 // ci: checks.1 order=56 runner=bun
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { chmodSync, existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { Chats } from "../src/chats/chats.ts";
 import { claudeMcpConfig, codexMcpEnv, codexMcpOverrides, defaultServer, ENV_TOKEN, ENV_URL } from "../src/tools/agent-config.ts";
@@ -164,6 +164,22 @@ function mcp(env) {
   ok((await tools.call(m.id, "ask_person", { question: "q".repeat(5000) })) && C.get(m.id).meta.asking.length === 4000, "a long question: kept to 4000 characters");
   C.send(m.id, { id: "m2", text: "use the second one" });
   ok(C.get(m.id).meta.asking === undefined, "the person's next message: no longer waiting for them");
+  // (Codex round 2, #21406 item 29: the answer is on disk but the meta can't be replaced: the answer still runs, once,
+  //  and the question is answered; the meta follows on disk once it can be written)
+  const answered = async (conv, label) => {
+    await until(() => !C.isRunning(conv), 15_000);
+    await tools.call(conv, "ask_person", { question: "Which one?" });
+    const Lc = C.get(conv), dirc = Lc.dir;
+    chmodSync(dirc, 0o500);
+    let err = null, r = null; try { r = C.send(conv, { id: `ans-${label}`, text: "the first" }); } catch (x) { err = x; }
+    chmodSync(dirc, 0o700);
+    ok(!err && r === "started" && Lc.meta.asking === undefined, `${label}: an answer whose meta can't be written: 'started', no error, the question answered`, err?.message ?? r);
+    ok(C.send(conv, { id: `ans-${label}`, text: "the first" }) === "duplicate", `…the same answer again: a duplicate`);
+    await until(() => !C.isRunning(conv), 15_000);
+    const ev = Lc.after(0, 1e9), i = ev.findIndex((e) => e.params.id === `ans-${label}`);
+    ok(ev.slice(i + 1).filter((e) => e.params.event?.type === "turn_started").length === 1 && JSON.parse(readFileSync(join(dirc, "meta.json"), "utf8")).data.asking === undefined, `…it ran once, and the meta on disk no longer says the conversation waits`);
+  };
+  await answered(m.id, "claude");
   // (Codex: the token in its environment, never its argv)
   const k = C.create("codex", "codex");
   C.send(k.id, { id: "k1", text: "hello" });
@@ -172,6 +188,7 @@ function mcp(env) {
   const crun = stubRuns().find((r) => r.argv.at(-1) === "app-server");
   ok(crun && crun.argv.every((a) => !a.includes(ktoken)) && crun.argv.some((a) => a.startsWith("mcp_servers.sagebrush.env_vars=")), "Codex's argv: the MCP server and its variables' names, no token", crun?.argv);
   ok(crun.sbNames?.includes(ENV_TOKEN) && crun.sbNames.includes(ENV_URL), "…the token is in Codex's environment (for its MCP server to inherit)", crun?.sbNames);
+  await answered(k.id, "codex");
   C.stopAll(); EP.stop();
 }
 E.stop();
