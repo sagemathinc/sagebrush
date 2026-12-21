@@ -36,6 +36,8 @@ const SCRIPTS = {
   OPENIT: [{ open: { path: "browser:/notes.md" } }],
   READUP: [{ read: { path: "@UPLOAD@" } }],
   READNB: [{ read: { path: "@UPLOADNB@" } }],
+  OPENNB: [{ open: { path: "browser:/spiral.ipynb" } }],
+  OPENLATE: [{ open: { path: "browser:/other.md" } }],
 };
 const results = [];
 const chunk = (delta, finish = null, extra = {}) => `data: ${JSON.stringify({ id: "sb", object: "chat.completion.chunk", model: "stand-in", choices: [{ index: 0, delta, finish_reason: finish }], ...extra })}\n\n`;
@@ -171,6 +173,33 @@ try {
   // ---- open: shown beside the chat
   await say("OPENIT", `/done OPENIT/.test(document.getElementById('log').innerText) && document.querySelector('#stop').hidden`);
   ok("F-open", await ev(`[...document.querySelectorAll('#artifacts *')].some((e) => /notes\\.md/.test(e.textContent ?? ''))`), "a file the agent opens is shown beside the chat");
+  const tabs = () => ev(`[...document.querySelectorAll('#artifacts [data-tab]')].map((b) => b.dataset.tab)`);
+
+  // ---- this browser's notebook, opened by the agent: the notebook itself, never its document's JSON (#21554 r1-26)
+  await say("OPENNB", `/done OPENNB/.test(document.getElementById('log').innerText) && document.querySelector('#stop').hidden`);
+  await sleep(500);
+  {
+    const t = await tabs(), body = await ev(`document.getElementById('artifacts').innerText`);
+    ok("F-open-nb", t.includes("/spiral.ipynb") && !t.some((x) => x.startsWith("loc:")  && /spiral/.test(x)) && !/"cells"|"type":/.test(body), "a notebook the agent opens is shown as a notebook (the Files section's way), not as its JSON", { t, body: body.slice(0, 300) });
+  }
+
+  // ---- open answered after the person switched to another chat: the file goes to the chat whose agent asked (#21554 r1-25)
+  await ev(`${REG}.create('/other.md', new TextEncoder().encode('other\\n')).then(() => true)`);
+  await ev(`(() => { const L = ${REG}, v0 = L.versions.bind(L); globalThis.__gate = new Promise((r) => (globalThis.__release = r)); L.versions = async (ps) => { if (ps.includes('/other.md')) await globalThis.__gate; return v0(ps); }; return true; })()`);
+  const chatA = await ev(`document.querySelector('#threads .thread.on')?.dataset.thread ?? ''`);
+  await say("OPENLATE", `/Opened[\\s\\S]{0,80}other\\.md/.test(document.getElementById('log').innerText)`);
+  await ev(`(document.getElementById('new').click(), true)`);
+  await until(`(document.querySelector('#threads .thread.on')?.dataset.thread ?? '') !== ${JSON.stringify(chatA)}`);
+  const chatB = await ev(`document.querySelector('#threads .thread.on').dataset.thread`);
+  await ev(`(globalThis.__release(), true)`);
+  for (let i = 0; i < 300 && !results.some((x) => /Shown beside the chat: browser:\/other\.md/.test(x)); i++) await sleep(50);
+  await sleep(500);
+  const inB = await tabs();
+  await ev(`(document.querySelector('#threads .thread[data-thread=${JSON.stringify(chatA)}]').click(), true)`);
+  await until(`document.querySelector('#threads .thread.on')?.dataset.thread === ${JSON.stringify(chatA)}`);
+  await sleep(500);
+  const inA = await tabs();
+  ok("F-open-chat", chatA && chatB !== chatA && inA.some((x) => /other\.md$/.test(x)) && !inB.some((x) => /other\.md$/.test(x)), "an open that answers after the person switched chats: shown in the chat whose agent asked, never the one shown", { chatA, chatB, inA, inB });
 
   // ---- a file attached through the composer's +: its own name in the chat's folder, its address in the draft
   const chat = await ev(`new URL(location.href).searchParams.get('chat') ?? ''`);

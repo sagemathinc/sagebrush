@@ -128,10 +128,21 @@ const stripReadOnly = (text: string) => splitReadOnly(text).keep;
 /** The output comments of a notebook's plain text, each whole, in order (throws NotebookTextError for one left open). */
 export const readOnlyBlocks = (text: string) => splitReadOnly(text).blocks;
 
-/** The cells of the plain text, as a notebook's (myst.js's reading). */
+/** A line of a Markdown or raw cell, as the text form gives it, that is the form's own structure unescaped (a cell
+ *  fence, "+++"): the form never writes one there (escapeLines), so one read there means a fence left open in the
+ *  Markdown before it took in what follows (the next cells, a code cell's outputs gone with it). */
+const SWALLOWED = /^(?: {0,3}(?:`{3,}|~{3,})\{(?:code-cell|raw-cell)\}|\+\+\+)/;
+
+/** The cells of the plain text, as a notebook's (myst.js's reading). Throws NotebookTextError where a Markdown or raw
+ *  cell took in the cells after it (a fence opened in its Markdown and never closed): never read as fewer cells. */
 export function cellsOfText(name: string, text: string): Cell[] {
   const body = stripReadOnly(text).replace(/^\n+/, "");
   const d = fromMyst(name.replace(/\.ipynb$/i, ".md"), FRONT + body, cellId) as Doc;
+  for (const c of d.cells) {
+    if (c.type !== "markdown" && c.type !== "raw") continue;
+    const l = c.code.split("\n").find((x) => SWALLOWED.test(x));
+    if (l !== undefined) throw new NotebookTextError(`a fence opened in a ${c.type === "raw" ? "raw" : "Markdown"} cell (a \`\`\` or ~~~ line) isn't closed before the cell line ${JSON.stringify(l.slice(0, 60))}, so it would take in the cells after it (their code and outputs): close the fence where its block ends`);
+  }
   // (an empty text's one blank Markdown cell is none; a "+++ {}" one, written for a blank cell, is kept)
   return d.cells.filter((c, i) => !(d.cells.length === 1 && i === 0 && c.type === "markdown" && !c.code && !c.metadata)).map((c) => ({ id: c.id, ...(c.type ? { type: c.type } : {}), code: unescapeLines(c.code, c.type !== "markdown" && c.type !== "raw"), ...(c.metadata && Object.keys(c.metadata).length ? { metadata: c.metadata } : {}) }));
 }
@@ -162,13 +173,22 @@ export function notebookFromText(name: string, text: string, old: string | null)
   const cells = cellsOfText(name, text);
   const prev = was?.cells ?? [];
   const key = cellKey;
-  // (the longest run of cells the same in order: kept whole; where two ways keep as many, the later old cell is kept for
-  //  a later new one, so a changed cell takes its own place, never its identical neighbour's id and outputs)
+  // (the cells the same at the start and at the end, in place, first: an edit of one cell (or a few together) keeps
+  //  every other cell where it was, so a changed cell takes its own place, never its identical neighbour's id and
+  //  outputs; then, between them, the longest run of cells the same in order)
   const n = cells.length, m = prev.length;
-  const L: number[][] = Array.from({ length: n + 1 }, () => new Array(m + 1).fill(0));
-  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) L[i][j] = key(cells[i]) === key(prev[j]) ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+  let pre = 0, suf = 0;
+  while (pre < n && pre < m && key(cells[pre]) === key(prev[pre])) pre++;
+  while (suf < n - pre && suf < m - pre && key(cells[n - 1 - suf]) === key(prev[m - 1 - suf])) suf++;
   const pairs: [number, number][] = [];
-  for (let i = 0, j = 0; i < n && j < m; ) { if (key(cells[i]) === key(prev[j])) { pairs.push([i, j]); i++; j++; } else if (L[i + 1][j] > L[i][j + 1]) i++; else j++; }
+  for (let k = 0; k < pre; k++) pairs.push([k, k]);
+  {
+    const ni = n - pre - suf, mj = m - pre - suf;
+    const L: number[][] = Array.from({ length: ni + 1 }, () => new Array(mj + 1).fill(0));
+    for (let i = ni - 1; i >= 0; i--) for (let j = mj - 1; j >= 0; j--) L[i][j] = key(cells[pre + i]) === key(prev[pre + j]) ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+    for (let i = 0, j = 0; i < ni && j < mj; ) { if (key(cells[pre + i]) === key(prev[pre + j])) { pairs.push([pre + i, pre + j]); i++; j++; } else if (L[i + 1][j] > L[i][j + 1]) i++; else j++; }
+  }
+  for (let k = suf; k > 0; k--) pairs.push([n - k, m - k]);
   const out: Cell[] = cells.map((c) => ({ ...c, id: cellId(), ...(c.type ? {} : { outputs: [], n: null }) }));
   const used = new Set<number>();
   const keep = (i: number, j: number, same: boolean) => {

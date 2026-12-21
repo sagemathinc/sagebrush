@@ -108,6 +108,8 @@ ok(isHostPlace("lite") && !isHostPlace(C), "cloud is reserved: no host's place")
 ok(placeOf("Lite") === "lite" && placeOf("lite.local") === "lite-local" && placeOf(C) === `host-${C}` && placeOf("x") === "host-x" && placeOf("") === "host" && placeOf("My Mac_Book!") === "my-mac-book" && placeOf("--a--") === "host-a", "placeOf: a host's name made a place name", ["Lite", "lite.local", C, "x", "", "My Mac_Book!", "--a--"].map(placeOf));
 ok(isHostPlace(placeOf("Cloud")) && isHostPlace(placeOf("é")), "placeOf always gives a host's place name");
 ok(B === "browser" && !isHostPlace(B) && placeOf("Browser") === `host-${B}` && isHostPlace(placeOf(B)) && tryParse(B + ":~") === null && tryParse(B + ":~/x") === null && tryParse(B + ":/x")?.place === B, "a browser page's place name is reserved as the Cloud drive's is: no host's, no home folder", [placeOf("Browser")]);
+// (a browser page has no home folder: its address is never written ~/… under a home given, which parse would refuse)
+{ const a = { place: B, path: "/home/u/x.md" }; const f = format(a, "/home/u"), l = link(a, "/home/u"); ok(f === "browser:/home/u/x.md" && tryParse(f)?.path === a.path && tryParse(l)?.path === a.path, "format and link of a browser address under a home given: absolute, and each reads back", [f, l]); }
 // normPath
 ok(normPath("/a/../b") === "/b" && normPath("a") === null && normPath("/..") === null && normPath("/a\u0000") === null && normPath("/") === "/" && normPath("//a//") === "/a", "normPath");
 

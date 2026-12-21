@@ -44,6 +44,17 @@ export function providerFailure(who: string, status: number, body: any, tries: n
   const hint = code === 429 || /rate.?limit/i.test(`${msg} ${raw}`) ? " Free models are rate-limited: wait a minute, or pick a paid model." : code >= 500 || /overloaded|provider returned error/i.test(`${msg} ${raw}`) ? " The provider is overloaded: Retry, or try another model." : "";
   return `${who}'s provider${prov ? ` (${prov})` : ""} failed: ${what.length > 300 ? what.slice(0, 299) + "…" : what}. HTTP ${code}. Tried ${tries} time${tries === 1 ? "" : "s"} over ${Math.max(1, Math.round(ms / 1000))} s.${hint}`;
 }
+/** A provider's words (an error's message, its raw body) with no secret left in them, before they're shown or kept
+ *  anywhere: each of `keys` (the request's own, and every key this browser keeps) and anything shaped like a
+ *  credential (a bearer or basic token, an sk-/rk-/pk- key, a "key=…" or "token: …" value), each "[key]". */
+export function scrubSecrets(text: string, keys: readonly string[] = []): string {
+  let s = String(text ?? "");
+  for (const k of [...new Set(keys.map((x) => String(x ?? "").trim()))].sort((a, b) => b.length - a.length)) if (k.length >= 6) s = s.split(k).join("[key]");
+  return s
+    .replace(/\b(bearer|basic)(\s+)[A-Za-z0-9._~+/=-]{6,}/gi, "$1$2[key]")
+    .replace(/\b(?:sk|rk|pk)-[A-Za-z0-9_-]{8,}/g, "[key]")
+    .replace(/\b(api[_-]?key|x-api-key|key|token|access[_-]?token|secret|password)(["']?\s*[:=]\s*["']?)(?!\[key\])[A-Za-z0-9._~+/-]{12,}/gi, "$1$2[key]");
+}
 /** No provider of this model serves it under the request's data policy (data_collection deny, zdr). */
 export const NO_PROVIDER = "No provider for this model promises not to store your prompts. Allow it in this model's settings, or pick another";
 /** A ":free" model's provider rate-limiting it past what a short wait (FREE_WAIT_MAX, Retry-After honoured) gets
