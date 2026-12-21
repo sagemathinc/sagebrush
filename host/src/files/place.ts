@@ -22,7 +22,7 @@
 // protect against the person's own processes, which run as the same user: Claude Code, Codex and their shells among
 // them (their own file tools and commands aren't these). Isolation profiles (separate users, containers) are what keep
 // agents out of the host's folder.
-import { closeSync, copyFileSync, existsSync, fchmodSync, rmdirSync, fstatSync, writeSync, linkSync, lstatSync, mkdirSync, openSync, opendirSync, readFileSync, readSync, readdirSync, readlinkSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync, chmodSync, constants as FS, type Stats } from "node:fs";
+import { closeSync, existsSync, fchmodSync, rmdirSync, fstatSync, writeSync, linkSync, lstatSync, mkdirSync, openSync, opendirSync, readFileSync, readSync, readdirSync, readlinkSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync, chmodSync, constants as FS, type Stats } from "node:fs";
 import { cp, lstat, readdir } from "node:fs/promises";
 import { createHash, randomBytes } from "node:crypto";
 import { basename, dirname, join } from "node:path";
@@ -44,6 +44,10 @@ const KEEP_MS = 5 * 60_000, KEEP_MAX = 16;
 export const DIGEST_MAX = 256 << 20;
 const SKIP = new Set(["node_modules", ".git"]);
 const NO_HARD_LINKS = ["EPERM", "ENOTSUP", "EOPNOTSUPP", "EMLINK", "ENOSYS"];
+/** tests only: as if this disk had no hard links */
+let noHardLinks = false;
+/** Tests only: do without hard links (as on a disk that has none). */
+export function withoutHardLinks(on: boolean) { noHardLinks = on; }
 
 /** A file's version: its inode, size, and both times (the change time moves with any write, even one that puts the
  *  modification time back), so a change in place is never taken for the version that was read. */
@@ -340,52 +344,62 @@ export class Place {
     const parent = dirname(abs);
     if (o.parents) { this.reach(parent); try { mkdirSync(parent, { recursive: true }); } catch (e) { throw fsError(e); } }
     else if (!existsSync(parent)) throw new FsError(`no folder ${parent}`, "not_found");
-    const tmp = scratchName(parent, "tmp");
+    let tmp = scratchName(parent, "tmp");
     const mode = cur ? cur.mode & 0o7777 : 0o666;
     // (ours: written through a descriptor kept open to the end, so the etag answered is always the fstat of our own
     //  file, never a stat of the path afterwards, which another writer's save may name by then)
     let mine = -1;
     const writeAll = (fd: number) => { for (let off = 0; off < data.length; ) off += writeSync(fd, data, off, data.length - off); };
-    /** `tmp` to `abs`, never over anything: a hard link (fails if the name is taken, however late); without hard
-     *  links, ours written again into a file made exclusively at `abs` (removed again if it can't be made whole),
-     *  whose descriptor is then ours. False if the name is taken. */
+    /** `tmp` (ours, whole) to `abs`, never over anything, and never written at the name: a hard link (fails if the
+     *  name is taken, however late); without hard links, a rename in one step that never replaces; with neither,
+     *  refused (nothing written: on such a disk ours could only be written where another's save may already be).
+     *  False if the name is taken. */
+    let method: "link" | "rename" | null = null;
     const place = (): boolean => {
-      try { linkSync(tmp, abs); return true; }
-      catch (e: any) {
-        if (e?.code === "EEXIST") return false;
-        if (!NO_HARD_LINKS.includes(e?.code)) throw e;
-        let out: number;
-        try { out = openSync(abs, "wx+", mode); } catch (x: any) { if (x?.code === "EEXIST") return false; throw x; }
-        try { writeAll(out); if (cur) { try { fchmodSync(out, mode); } catch {} } }
-        catch (x) { try { closeSync(out); } catch {} try { unlinkSync(abs); } catch {} throw x; }
-        try { closeSync(mine); } catch {}
-        mine = out;
-        return true;
-      }
+      try {
+        if (method === "link") { linkSync(tmp, abs); return true; }
+        if (method === "rename" && renameNoReplace(tmp, abs)) return true;
+      } catch (e: any) { if (e?.code === "EEXIST") return false; throw e; }
+      throw new FsError(`${abs} can't be written here without risking another program's save to it (this disk has neither hard links nor a rename that never replaces); nothing was written`, "refused");
     };
-    let held: string | null = null, placed: Stats | null = null, before: Stats | null = null;
-    /** The etag answered: our file's, as it is once in place, if it's still byte for byte ours, unchanged while that's
-     *  read; else (a save through the name into ours meanwhile) the one it had before it was placed, which matches
-     *  nothing there now, so a write with it is a conflict (both kept) */
-    const answer = (): string => {
+    /** Our temporary name removed, only if it's still ours (a hard link to ours, or ours not placed): never anything
+     *  else that might be there. Gone already (renamed into place): nothing to do. */
+    const dropTmp = () => { try { const t = lstatSync(tmp); if (mineId && t.ino === mineId.ino && t.dev === mineId.dev) unlinkSync(tmp); } catch {} };
+    let held: string | null = null, placed: Stats | null = null, before: Stats | null = null, mineId: Stats | null = null;
+    /** The answer once ours is in: success, with our own file's etag (the fstat of our descriptor, never a stat of the
+     *  path), only if the name still holds our file, byte for byte ours and unchanged while that's read. Else the name
+     *  holds another's save (a new file there, or written into ours): it's kept there, and the answer is a conflict
+     *  with its etag (a new file: exists). */
+    const result = (): { etag: string; created: boolean } | { conflict: true; etag: string | null } => {
       const e1 = fstatSync(mine);
       let ours = false; try { ours = sameBytes(mine, data); } catch {}
       const e2 = fstatSync(mine);
-      return ours && etagOf(e1) === etagOf(e2) ? etagOf(e2) : etagOf(before!);
+      let at: Stats | null = null; try { at = lstatSync(abs); } catch {}
+      if (ours && etagOf(e1) === etagOf(e2) && at && at.ino === e2.ino && at.dev === e2.dev) return { etag: etagOf(e2), created: !cur };
+      if (o.create) throw new FsError(`${abs} was saved by another at the same moment; theirs is kept there`, "exists");
+      return { conflict: true, etag: at ? etagOf(at) : null };
     };
     try {
     try {
       mine = openSync(tmp, "wx+", mode);
+      mineId = fstatSync(mine);
       writeAll(mine);
       if (cur) { try { fchmodSync(mine, mode); } catch {} }
       before = fstatSync(mine);
+      this.race("write:staged");
       // (from here ours is only read: a descriptor of ours open for writing would keep ours from being proven (no read
       //  lease while a writer has it open))
       { const ro = openSync(tmp, FS.O_RDONLY | (FS.O_NOFOLLOW ?? 0)); if (fstatSync(ro).ino !== before.ino) { closeSync(ro); throw new FsError("our temporary file was replaced", "refused"); } closeSync(mine); mine = ro; }
+      // (how ours can be put at the name without ever being written there, found before anything is touched: a hard
+      //  link, else a rename in one step that never replaces; this disk having neither, refused now, the file as it was)
+      if (o.create || !cur || typeof o.etag === "string") {
+        method = placeMethod(parent, tmp);
+        if (method === null) throw new FsError(`${abs} can't be written here without risking another program's save to it (this disk has neither hard links nor a rename that never replaces); nothing was written`, "refused");
+      }
       if (o.create || !cur) {
         if (!place()) throw new FsError(`${abs} already exists`, "exists");
         this.race("write:linked");
-        unlinkSync(tmp);
+        dropTmp();
       } else if (typeof o.etag === "string") {
         // (only over the version read, and nothing ever removed on a guess:
         //  - the version is checked by its etag (inode, size, both times), and its bytes' digest taken between two such
@@ -402,17 +416,17 @@ export class Place {
         //  For that moment the name is absent)
         this.race("write:before-capture");
         const v = versionOf(abs, o.etag);
-        if (!v.ok) { try { unlinkSync(tmp); } catch {} return { conflict: true, etag: v.etag }; }
+        if (!v.ok) { dropTmp(); return { conflict: true, etag: v.etag }; }
         const pre = v.st, digest = v.digest;
-        if (digest === null) { try { unlinkSync(tmp); } catch {} throw new FsError(pre.size > DIGEST_MAX ? `${abs} is over ${DIGEST_MAX >> 20} MB: its version can't be checked, so it isn't replaced (write it whole without an etag)` : `${abs} can't be read, so its version can't be checked; it isn't replaced`, pre.size > DIGEST_MAX ? "too_large" : "denied"); }
+        if (digest === null) { dropTmp(); throw new FsError(pre.size > DIGEST_MAX ? `${abs} is over ${DIGEST_MAX >> 20} MB: its version can't be checked, so it isn't replaced (write it whole without an etag)` : `${abs} can't be read, so its version can't be checked; it isn't replaced`, pre.size > DIGEST_MAX ? "too_large" : "denied"); }
         const now = () => { try { return etagOf(statSync(abs)); } catch { return null; } };
         this.race("write:checked");
         held = scratchName(parent, "held");
-        try { renameSync(abs, held); } catch (e: any) { held = null; if (e?.code === "ENOENT") { try { unlinkSync(tmp); } catch {} return { conflict: true, etag: null }; } throw e; }
+        try { renameSync(abs, held); } catch (e: any) { held = null; if (e?.code === "ENOENT") { dropTmp(); return { conflict: true, etag: null }; } throw e; }
         const h = lstatSync(held);
         if (h.ino !== pre.ino || h.dev !== pre.dev || h.size !== pre.size || h.mtimeMs !== pre.mtimeMs || digestOf(held, h.size) !== digest) {
           putBack(held, abs); held = null;
-          try { unlinkSync(tmp); } catch {}
+          dropTmp();
           return { conflict: true, etag: now() };
         }
         const asRead = (fd: number) => fstatSync(fd).size === pre.size && digestFd(fd) === digest;
@@ -420,14 +434,14 @@ export class Place {
         if (!place()) {
           // (a new file at the name meanwhile: ours not written; the version taken aside removed if it's still the
           //  version read, else kept beside the new one)
-          try { unlinkSync(tmp); } catch {}
+          dropTmp();
           const f = proveAndDrop(held, asRead, this.race, "drop:opened"); held = null;
           if (!f.dropped) putBack(f.at, abs);
           return { conflict: true, etag: now() };
         }
         this.race("write:linked");
         // (ours under one name only, so its change time (in the etag answered) moves no more)
-        unlinkSync(tmp);
+        dropTmp();
         placed = fstatSync(mine);
         this.race("write:placed");
         const f = proveAndDrop(held, asRead, this.race, "drop:opened");
@@ -454,12 +468,13 @@ export class Place {
       // (if the version taken aside is gone (a save to it at the last moment that couldn't be kept), ours stays at the
       //  name: the name is never left empty by a failure)
       if (held && exists(held)) { if (mine >= 0) { try { closeSync(mine); } catch {} mine = -1; } try { settle(abs, held, placed, data, this.race); } catch {} }
-      try { unlinkSync(tmp); } catch {}
+      // (only our temporary name: nothing at the name is ever removed by a failure)
+      dropTmp();
       if (e instanceof FsError) throw e;
       if (e?.code === "EEXIST") throw new FsError(`${abs} already exists`, "exists");
       throw fsError(e);
     }
-    return { etag: answer(), created: !cur };
+    return result();
     } finally { if (mine >= 0) { try { closeSync(mine); } catch {} } }
   }
   mkdir(p: unknown) {
@@ -634,13 +649,33 @@ export async function countAsync(abs: string, cap: { entries: number; bytes: num
 
 /** `held` (a file or link taken aside) back to `name` without replacing anything: if something is at `name` now, it
  *  stays, and `held` is kept beside it as "NAME (kept N)". */
+/** How a file can be put at a new name in `dir` (on its disk) without being written there and without replacing
+ *  anything: "link" (hard links), "rename" (a rename in one step that never replaces), or null (neither: such a move
+ *  or write is refused before anything is touched). Found with private probe names, removed only if still ours. */
+function placeMethod(dir: string, file: string): "link" | "rename" | null {
+  const f = lstatSync(file);
+  if (!noHardLinks) {
+    const probe = scratchName(dir, "probe");
+    try { linkSync(file, probe); try { const t = lstatSync(probe); if (t.ino === f.ino && t.dev === f.dev) unlinkSync(probe); } catch {} return "link"; }
+    catch (e: any) { if (!NO_HARD_LINKS.includes(e?.code) && e?.code !== "EXDEV") throw e; }
+  }
+  const a = scratchName(dir, "probe"), b = scratchName(dir, "probe");
+  let id: Stats;
+  try { writeFileSync(a, "", { flag: "wx" }); id = lstatSync(a); } catch { return null; }
+  let ok = false;
+  try { ok = renameNoReplace(a, b); } catch {}
+  for (const n of [a, b]) { try { const t = lstatSync(n); if (t.ino === id.ino && t.dev === id.dev) unlinkSync(n); } catch {} }
+  return ok ? "rename" : null;
+}
 function putBack(held: string, name: string) {
   const l = lstatSync(held);
+  // (each try never replaces anything: a rename in one step that never replaces; else a hard link (a link: made
+  //  again from its text), then the private name removed; with neither, refused, and it stays at its private name)
   const tryAt = (to: string): boolean => {
-    if (l.isSymbolicLink()) { if (exists(to)) return false; renameSync(held, to); return true; }
-    try { linkSync(held, to); unlinkSync(held); return true; } catch (e: any) { if (e?.code === "EEXIST") return false; if (!NO_HARD_LINKS.includes(e?.code)) throw e; }
-    if (exists(to)) return false;
-    renameSync(held, to); return true;
+    try { if (renameNoReplace(held, to)) return true; } catch (e: any) { if (e?.code === "EEXIST") return false; throw e; }
+    if (l.isSymbolicLink()) { try { symlinkSync(readlinkSync(held, { encoding: "buffer" }), to); } catch (e: any) { if (e?.code === "EEXIST") return false; throw e; } unlinkSync(held); return true; }
+    if (!noHardLinks) { try { linkSync(held, to); unlinkSync(held); return true; } catch (e: any) { if (e?.code === "EEXIST") return false; if (!NO_HARD_LINKS.includes(e?.code)) throw e; } }
+    throw new FsError(`it couldn't be put back at ${basename(to)} without risking another file there (this disk has neither hard links nor a rename that never replaces); it's kept as ${basename(held)} beside it`, "refused");
   };
   if (tryAt(name)) return;
   const m = /^(.*?)(\.[^./]{1,12})?$/.exec(basename(name))!;
@@ -680,12 +715,12 @@ function proveAndDrop(path: string, same: (fd: number) => boolean, race: Race, s
  *  removed (it's ours, private), and the failure thrown. */
 function remake(fd: number, dir: string): string {
   const st = fstatSync(fd), to = scratchName(dir, "back");
-  const out = openSync(to, "wx", st.mode & 0o7777);
+  const out = openSync(to, "wx", st.mode & 0o7777), id = fstatSync(out);
   try {
     const buf = Buffer.alloc(1 << 20);
     for (let off = 0; ; ) { const k = readSync(fd, buf, 0, buf.length, off); if (!k) break; for (let w = 0; w < k; ) w += writeSync(out, buf, w, k - w, off + w); off += k; }
     try { fchmodSync(out, st.mode & 0o7777); } catch {}
-  } catch (e) { try { closeSync(out); } catch {} try { unlinkSync(to); } catch {} throw e; }
+  } catch (e) { try { closeSync(out); } catch {} try { const t = lstatSync(to); if (t.ino === id.ino && t.dev === id.dev) unlinkSync(to); } catch {} throw e; }
   closeSync(out);
   return to;
 }
@@ -800,6 +835,10 @@ export function moveNoReplace(from: string, to: string, race: Race = () => {}, e
     }
     return;
   }
+  // (how it can be put at the new name without replacing anything, found before it's taken aside: neither, refused)
+  let way: "link" | "rename" | null = "link";
+  if (!l.isSymbolicLink()) { try { way = placeMethod(dirname(to), from); } catch (e) { throw fsError(e); } }
+  if (way === null) throw new FsError(`${to} can't be made here without risking another file (this disk has neither hard links nor a rename that never replaces); nothing was moved`, "refused");
   const held = scratchName(dirname(from), "moving");
   try { renameSync(from, held); } catch (e) { throw fsError(e); }
   try {
@@ -809,11 +848,13 @@ export function moveNoReplace(from: string, to: string, race: Race = () => {}, e
     if (!renameNoReplace(held, to)) {
       if (l.isSymbolicLink()) symlinkSync(readlinkSync(held, { encoding: "buffer" }), to);
       else {
+        // (no hard links and no rename that never replaces: refused, it's put back; never a copy at the new name, which
+        //  a failure would have to remove whatever is there by then)
+        if (noHardLinks) throw new FsError(`${to} can't be made here without risking another file (this disk has neither hard links nor a rename that never replaces); nothing was moved`, "refused");
         try { linkSync(held, to); }
         catch (e: any) {
           if (!NO_HARD_LINKS.includes(e?.code)) throw e;
-          // (no hard links here: an exclusive copy on the same disk; a failed copy leaves nothing at the new name)
-          try { copyFileSync(held, to, FS.COPYFILE_EXCL); } catch (x: any) { if (x?.code !== "EEXIST") { try { unlinkSync(to); } catch {} } throw x; }
+          throw new FsError(`${to} can't be made here without risking another file (this disk has neither hard links nor a rename that never replaces); nothing was moved`, "refused");
         }
       }
       try { unlinkSync(held); } catch {}
