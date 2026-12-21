@@ -16,6 +16,7 @@ import { handleGhPage, handleSharePage } from "./preview.ts";
 import { handleAdmin, type AdminEnv } from "./admin/server.ts";
 import { handleActive, type ActiveEnv } from "./active.ts";
 import { handleRemote, type RemoteEnv } from "../../remote/server.ts";
+import { handleHostRelay, type HostRelayServerEnv } from "../../hostrelay/server.ts";
 import { handleFleet, type FleetEnv } from "../../fleet/server.ts";
 import { shareSession } from "../../fleet/person.ts";
 import { publicSignedWriteRefusal } from "../../share/signer.ts";
@@ -54,6 +55,10 @@ export default {
     // (remotes, web/remote: enrollment (b1); inert, 404, until its bindings are set)
     const remote = await handleRemote(request, env as RemoteEnv, ctx);
     if (remote) return remote;
+    // (the hosted relay for Sagebrush hosts, web/cloud/hostrelay: /relay/v1/* and /api/relay/v1/*; inert, 404, until
+    // its bindings are set)
+    const hostRelay = await handleHostRelay(request, env as HostRelayServerEnv, ctx);
+    if (hostRelay) return hostRelay;
     // (the fleet, core's web/cloud/fleet: only /api/fleet/v1/*, and inert, 404, until its D1 is bound (cloudflare.config.ts
     // fleetBindings); the person's routes read the site's own session, as fleet/worker.ts does)
     if (url.pathname.startsWith("/api/fleet/v1/") && (env as FleetEnv).FLEET_DB) {

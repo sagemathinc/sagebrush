@@ -16,9 +16,9 @@
 //       entrypoint, which starts bin/current again whenever it exits with RESTART_CODE).
 // The unit and plist are made by pure functions (systemdUnit, launchdPlist), tested on their own.
 import { createHash } from "node:crypto";
-import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { isAbsolute, join, resolve } from "node:path";
+import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { readState, writeState, type StateFormat } from "../state-file.ts";
 import { SERVICE_ENV } from "./admin.ts";
 import { compareVersions, exeOf, isInstalled, layout, linkVersion, switchTo } from "./upgrade.ts";
@@ -131,6 +131,26 @@ export const expand = (p: string) => {
   const base = process.env.SB_CALLER_CWD && isAbsolute(process.env.SB_CALLER_CWD) ? process.env.SB_CALLER_CWD : process.cwd();
   return resolve(base, p.replace(/^~(?=$|\/)/, homedir()));
 };
+/** A folder as the file system knows it: its real path (each symlink followed), or, for one that isn't there yet, its
+ *  nearest existing parent's real path with the rest as given. */
+export function realFolder(p: string): string {
+  const rest: string[] = [];
+  for (let head = resolve(p); ; head = dirname(head)) {
+    try { return join(realpathSync(head), ...rest); } catch {}
+    if (dirname(head) === head) return resolve(p);
+    rest.unshift(basename(head));
+  }
+}
+/** Are a and b the same folder, however each is spelled (a symlink, a .., another case where the file system ignores
+ *  case)? Both there: the same device and inode; otherwise their real paths (realFolder) the same. */
+export function sameFolder(a: string, b: string): boolean {
+  if (a === b) return true;
+  try {
+    const x = statSync(a, { bigint: true }), y = statSync(b, { bigint: true });
+    return x.dev === y.dev && x.ino === y.ino;
+  } catch {}
+  return realFolder(a) === realFolder(b);
+}
 const run = (cmd: string[]) => { const r = Bun.spawnSync(cmd, { stdout: "pipe", stderr: "pipe" }); return { ok: r.exitCode === 0, out: (r.stdout.toString() + r.stderr.toString()).trim() }; };
 // (config.json is a host state file (state-file.ts): one that isn't, or one a newer host wrote, is refused and left as
 //  it is, never overwritten)
@@ -181,14 +201,16 @@ export async function install(argv: string[]) {
   const f = process.platform === "linux" ? unitPath(name) : plistPath(name);
   if (existsSync(f)) {
     const owner = serviceOwner(readFileSync(f, "utf8"));
-    if (owner !== dir) throw new Error(owner ? `the service ${name} is the host in ${owner}, not ${dir}: choose another --name, or uninstall that one first (sagebrush-host uninstall --dir ${owner})` : `${f} wasn't written by sagebrush-host: left as it is (choose another --name)`);
+    if (owner === null || !sameFolder(owner, dir)) throw new Error(owner ? `the service ${name} is the host in ${owner}, not ${dir}: choose another --name, or uninstall that one first (sagebrush-host uninstall --dir ${owner})` : `${f} wasn't written by sagebrush-host: left as it is (choose another --name)`);
   }
   // (one service per host folder: installing it again under another name while the first is still installed would leave
-  //  that one running with no record to manage it by)
+  //  that one running with no record to manage it by; the same folder however it's spelled: a symlink to it, a .., the
+  //  folder it's run from)
   const was = cfg.service?.name;
   if (was && was !== name && NAME_RE.test(was)) {
     const wf = process.platform === "linux" ? unitPath(was) : plistPath(was);
-    if (existsSync(wf) && serviceOwner(readFileSync(wf, "utf8")) === dir) throw new Error(`the host in ${dir} is already installed as the service ${was}: uninstall it first (sagebrush-host uninstall --dir ${dir}), or install again with --name ${was}`);
+    const wo = existsSync(wf) ? serviceOwner(readFileSync(wf, "utf8")) : null;
+    if (wo !== null && sameFolder(wo, dir)) throw new Error(`the host in ${dir} is already installed as the service ${was}: uninstall it first (sagebrush-host uninstall --dir ${dir}), or install again with --name ${was}`);
   }
   placeSelf(dir);
   switchTo(dir, VERSION);
@@ -272,7 +294,7 @@ export async function uninstall(argv: string[]) {
   const f = process.platform === "linux" ? unitPath(name) : plistPath(name);
   if (existsSync(f)) {
     const owner = serviceOwner(readFileSync(f, "utf8"));
-    if (owner !== dir) throw new Error(owner ? `the service ${name} is the host in ${owner}, not ${dir}: left as it is` : `${f} wasn't written by sagebrush-host: left as it is`);
+    if (owner === null || !sameFolder(owner, dir)) throw new Error(owner ? `the service ${name} is the host in ${owner}, not ${dir}: left as it is` : `${f} wasn't written by sagebrush-host: left as it is`);
     // (stopped first: one that won't stop is left installed, so it can still be managed)
     const r = process.platform === "linux"
       ? run(["systemctl", "--user", "disable", "--now", `${name}.service`])

@@ -31,10 +31,11 @@ A log whose format is newer than this host reads is not opened, and this is said
 conversations open as usual.
 
 **Events:**
-- `chat.message`: a message, the person's or an agent's.
-- `chat.receipt`: what became of a message sent while a turn ran: `delivered` into it, `queued` for the next turn,
-  `started` (a queued message, when its turn begins), or `dropped`, with a `reason` when it wasn't an interrupt
-  (`stopped`, `restart`, `storage`, `not_started`). A dropped message never ran.
+- `chat.message`: a message, the person's or an agent's. One that starts a turn of its own names it (`turn_id`).
+- `chat.receipt`: what became of a message sent while a turn ran: `dispatching` (a steer, recorded before the agent
+  is given it), `delivered` into it, `queued` for the next turn, `started` (a queued message, when its turn begins),
+  `possibly_delivered` (a steer whose outcome a restart didn't find: never run again), or `dropped`, with a `reason`
+  when it wasn't an interrupt (`stopped`, `restart`, `storage`, `not_started`). A dropped message never ran.
 - `turn.event`: a turn's event, as the drivers emit it, with its `turn_id` and the `agent` that ran it (`claude` or
   `codex`), so a turn read back after the conversation switched agents keeps its own.
 
@@ -42,12 +43,20 @@ Every event carries its conversation's id.
 
 ## Messages and turns
 
-Each message has the client's own id, so sending it again is harmless (`duplicate`). A message counts as sent only
-once it's on disk: one that couldn't be written can be sent again. Once it is on disk, nothing after can lose it:
-it runs, or waits, or is dropped with its receipt, and a receipt that can't be written yet is written with the
-conversation's next event. A dropped message isn't a duplicate: sending it again (the same id) runs it. A message:
+Each message has the client's own id, so sending it again is harmless (`duplicate`). Messages and receipts are synced
+to disk as they're written. A message is accepted (`started`, `delivered`, `queued`) only once what a restart needs
+to find it is on disk: the message line naming its own turn, or its `dispatching` (a steer) or `queued` receipt. If
+that can't be written, the send fails with an error, the message isn't taken, and sending it again (the same id) is
+no duplicate; a `dropped` receipt (`storage`) follows when the log takes writes again. Once a message is accepted,
+nothing after can lose it: it runs, or waits, or is dropped with its receipt, and a receipt that can't be written
+yet is written before the conversation's next event (a send that finds them still unwritable fails, and can be
+retried). A dropped message isn't a duplicate: sending it again (the same id) runs it. A message:
 - starts a turn, if none is running (`started`);
-- or, while one runs, is steered into it, if the client asked to steer and the agent takes it (`delivered`);
+- or, while one runs, is steered into it, if the client asked to steer and the agent takes it (`delivered`). A
+  steer the turn can take now is recorded (`dispatching`) before the agent is given it (one it can't take is queued
+  like any message, never recorded as on its way): if that can't be written the agent never gets it and the send
+  fails (sending it again runs it once); once it is, it's sent (sending it again is a duplicate), and a restart that
+  finds no outcome after it reports it `possibly_delivered` and doesn't run it again;
 - or else is queued (`queued`). Queued messages run together as the next turn when this one ends, before anything
   sent later, even if the turn's chunk couldn't be closed (it stays in `live.jsonl` and closes later).
 
@@ -55,7 +64,8 @@ If a turn's events can't be written (the disk is full, or the folder isn't writa
 on where no client can see it, and what was queued behind it is dropped (`storage`), so it can be sent again.
 
 **Interrupting** ends the running turn and drops what was queued. When the host stops, what was queued is dropped
-(`stopped`); a message still queued when the host last stopped (a crash) is dropped when it starts (`restart`).
+(`stopped`); a message still queued when the host last stopped (a crash) is dropped when it starts (`restart`), and
+so is a logged message that was never accepted (no receipt, or its own turn logged nothing).
 
 **The person's choices** (a model, a thinking level, the agent itself) take effect at the next turn, never in a turn
 already under way. A change is all or nothing: one bad choice refuses the whole change. The agent's process restarts

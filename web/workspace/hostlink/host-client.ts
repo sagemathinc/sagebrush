@@ -1,0 +1,148 @@
+// One connection from this browser to one of the person's hosts (P1): the Noise channel (host/src/link/channel.mjs on
+// master's reviewed Noise core, the same file the host runs) over the relay or the host's loopback port, and JSON-RPC
+// 2.0 on it, the host's verbs (host/src/verbs/device.ts: hello first, then device.*).
+//
+// - The host's static key is the one pinned from its pairing link (pair-url.ts): nothing in the path can stand in
+//   for it. This browser's static key is its device key (device-key.ts, non-extractable WebCrypto X25519): the host
+//   binds this browser's session to it, so there's no session secret anywhere in the page.
+// - Through the relay, the socket's first message is the relay's connect, with the account's sign-in token when there
+//   is one (the relay admits clients; host/src/relay/relay.ts), then the Noise handshake. On loopback, the handshake
+//   at once.
+// - A call resolves to {result} or {error}, or {closed}/{timeout}; it never throws. Messages from the host that aren't
+//   replies (device.added, ...) go to onNotify.
+// The Noise modules are loaded when a connection first opens (a chunk of their own), never at a page's start.
+import { relayUrl } from "../../../host/src/relay/address.ts";
+import type { DeviceKey } from "./device-key";
+
+export type Way = { relay: string } | { port: number };
+export type HostAddress = { host: string; key: string; way: Way };
+export type Reply = { result?: unknown; error?: { code: number; message: string; data?: unknown }; closed?: { code: number; reason: string }; timeout?: true };
+export type ConnectOptions = {
+  device: DeviceKey;
+  /** the relay's admission: the account's sign-in token, if any (a self-hosted relay may admit without one) */
+  token?: () => Promise<string | undefined>;
+  WebSocketImpl?: typeof WebSocket;
+  onNotify?: (method: string, params: unknown) => void;
+  onClose?: (c: { code: number; reason: string }) => void;
+  /** how long the way in may take to open (the relay's sign-in, the socket and the handshake): then it fails, and the
+   *  next way is tried; a relay that takes the socket but never answers can't hold anything up */
+  handshakeMs?: number;
+};
+export const HANDSHAKE_MS = 10_000;
+export type HostClient = {
+  call(method: string, params?: unknown, ms?: number): Promise<Reply>;
+  close(code?: number, reason?: string): void;
+  readonly closed: Promise<{ code: number; reason: string }>;
+};
+
+const unb64u = (s: string) => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+export const b64u = (b: Uint8Array) => btoa(String.fromCharCode(...b)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+
+/** The socket's address for `a`: the relay's connect path for the host, joined onto the relay's base URL as the
+ *  pairing link names it (path and all: wss://dev.sagebrush.space/relay/v1/connect), or the host's loopback port. */
+export function socketUrl(a: HostAddress): string {
+  if ("relay" in a.way) return relayUrl(a.way.relay, `/v1/connect?host=${encodeURIComponent(a.host)}`);
+  return `ws://127.0.0.1:${a.way.port}/sagebrush`;
+}
+
+/** Open the channel to `a`: resolves once it's up, or with {failed} when the socket closes (or the handshake fails)
+ *  first. */
+export async function connectHost(a: HostAddress, o: ConnectOptions): Promise<{ client: HostClient } | { failed: { code: number; reason: string } }> {
+  const [{ makeNoise }, { nobleCrypto }, { initiate }] = await Promise.all([
+    import("../fleet/channel/noise-core.mjs"), import("../fleet/channel/crypto-noble.mjs"), import("../../../host/src/link/channel.mjs"),
+  ]);
+  const rs = unb64u(a.key);
+  if (rs.length !== 32) return { failed: { code: 4400, reason: "the host's key isn't 32 bytes" } };
+  const s = await o.device.noiseKey([rs]);
+  const noise = makeNoise(nobleCrypto);
+  const hs = initiate(noise, { s, rs, hostId: a.host });
+  const viaRelay = "relay" in a.way;
+  const limit = o.handshakeMs ?? HANDSHAKE_MS;
+  // (the relay's sign-in: a failed or slow one fails this way in only, so the caller tries the next (loopback))
+  let token: string | undefined;
+  if (viaRelay && o.token) {
+    try {
+      token = await Promise.race([o.token(), new Promise<never>((_, no) => setTimeout(() => no(new Error("it took too long")), limit))]);
+    } catch (e) {
+      return { failed: { code: 4401, reason: `the relay's sign-in failed: ${String((e as Error)?.message ?? e).slice(0, 200)}` } };
+    }
+  }
+  const WS = o.WebSocketImpl ?? WebSocket;
+  const ws = new WS(socketUrl(a));
+  ws.binaryType = "arraybuffer";
+
+  type Chan = { seal(text: string): Uint8Array[]; open(m: Uint8Array): string | null };
+  let ch: Chan | null = null, n = 0, ended: { code: number; reason: string } | null = null;
+  const waiting = new Map<number, (r: Reply) => void>();
+  let resolveUp!: (v: { client: HostClient } | { failed: { code: number; reason: string } }) => void;
+  const up = new Promise<{ client: HostClient } | { failed: { code: number; reason: string } }>((r) => { resolveUp = r; });
+  let resolveClosed!: (c: { code: number; reason: string }) => void;
+  const closed = new Promise<{ code: number; reason: string }>((r) => { resolveClosed = r; });
+  const end = (code: number, reason: string) => {
+    if (ended) return;
+    ended = { code, reason };
+    for (const f of waiting.values()) f({ closed: ended });
+    waiting.clear();
+    resolveUp({ failed: ended });
+    resolveClosed(ended);
+    try { o.onClose?.(ended); } catch {}
+  };
+  const kill = (code: number, reason: string) => { try { ws.close(code, reason); } catch {} end(code, reason); };
+  // (the handshake has `limit` to finish: a socket that opens but never answers fails, and the next way is tried)
+  const shake = setTimeout(() => { if (!ch) kill(4408, "the host didn't answer in time"); }, limit);
+  void up.then(() => clearTimeout(shake));
+
+  // (the messages in, one at a time: message 2 needs one more WebCrypto step before the core may read it)
+  let queue: Promise<void> = Promise.resolve();
+  ws.onopen = () => {
+    if (viaRelay) ws.send(JSON.stringify(token ? { t: "connect", token } : { t: "connect" }));
+    ws.send(hs.message as Uint8Array<ArrayBuffer>);
+  };
+  ws.onmessage = (e: MessageEvent) => {
+    queue = queue.then(async () => {
+      if (ended) return;
+      if (!(e.data instanceof ArrayBuffer)) { kill(4400, "not a channel message"); return; }
+      const b = new Uint8Array(e.data);
+      try {
+        if (!ch) {
+          await s.learn(b.subarray(0, 32));
+          ch = hs.finish(b) as Chan;
+          resolveUp({ client });
+          return;
+        }
+        const text = ch.open(b);
+        if (text === null) return;
+        const m = JSON.parse(text);
+        if (m && typeof m === "object" && m.id !== undefined && waiting.has(m.id)) { const f = waiting.get(m.id)!; waiting.delete(m.id); f(m); }
+        else if (m && typeof m.method === "string" && m.id === undefined) { try { o.onNotify?.(m.method, m.params); } catch {} }
+      } catch {
+        // (anything that isn't this host's next message: the channel ends, for good)
+        kill(4400, "a bad channel message");
+      }
+    });
+  };
+  ws.onerror = () => {};
+  ws.onclose = (e: CloseEvent) => end(e.code, e.reason);
+
+  const client: HostClient = {
+    closed,
+    call(method, params = {}, ms = 15_000) {
+      if (ended) return Promise.resolve({ closed: ended });
+      if (!ch) return Promise.resolve({ closed: { code: 4400, reason: "the channel isn't open" } });
+      const id = ++n;
+      return new Promise<Reply>((resolve) => {
+        const t = setTimeout(() => { waiting.delete(id); resolve({ timeout: true }); }, ms);
+        waiting.set(id, (r) => { clearTimeout(t); resolve(r); });
+        try { for (const m of ch!.seal(JSON.stringify({ jsonrpc: "2.0", id, method, params }))) ws.send(m as Uint8Array<ArrayBuffer>); }
+        catch { waiting.delete(id); clearTimeout(t); resolve({ error: { code: -32603, message: "the call is too large to send" } }); }
+      });
+    },
+    close(code = 1000, reason = "") { kill(code, reason); },
+  };
+  return up;
+}
+
+/** hello: the first call on a connection. With `code`, a new pairing; without, this browser's device key known. */
+export function hello(c: HostClient, o: { code?: string; name?: string } = {}): Promise<Reply> {
+  return c.call("hello", { protocol: { min: 1, max: 1 }, client: { kind: "browser", ...(o.name ? { name: o.name.slice(0, 80) } : {}) }, ...(o.code ? { code: o.code } : {}) });
+}

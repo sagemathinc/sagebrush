@@ -1,0 +1,144 @@
+// The hosted relay's routes (relay.ts is its Durable Object), on the site's own origin, so a browser on the site
+// reaches it with its session and the page's CSP needs no other origin:
+//   GET  /relay/v1/host?host=I              (WebSocket) a host's control socket, to HostRelay I
+//   GET  /relay/v1/accept?pipe=P&host=I     (WebSocket) the host's side of pipe P
+//   GET  /relay/v1/connect?host=I           (WebSocket) a client's side: a browser on this site by its session (same
+//                                           origin, signed in), a terminal or app client by a relay token
+//   POST /api/relay/v1/tokens               {label} -> {id, token}: a new relay token (the token shown only here)
+//   GET  /api/relay/v1/tokens               -> {tokens: [{id, label, created, last_used, last_host, revoked}]}
+//   POST /api/relay/v1/tokens/revoke        {id} -> {ok}: it admits nothing from now on, and every host it admitted ends
+// The token routes are the site's: signed in, same origin, an allowed account (HOST_RELAY_ACCOUNTS).
+// A host's relay URL is this site's origin plus /relay (wss://dev.sagebrush.space/relay); hosts sign for the origin
+// (host/src/relay/wire.ts relayOrigin), so a signature made for another relay fails here.
+// Inert, 404, until bound: HOST_RELAY (the Durable Object), SHARE_DB (migration 0023) and HOST_RELAY_ACCOUNTS. Sockets
+// are limited per IP by HOST_RELAY_PREAUTH (opens per minute) and registrations by HOST_RELAY_REG, when bound.
+// It logs nothing about a socket: no token, no address, no payload.
+import { relayOrigin, ID_RE, PIPE_RE } from "../../../host/src/relay/wire.ts";
+import { sessionResult, type Ctx, type ShareEnv } from "../share/server.ts";
+import { accountAllowed, tokenHash, type HostRelayEnv } from "./tokens.ts";
+
+type Limiter = { limit(o: { key: string }): Promise<{ success: boolean }> };
+export interface HostRelayServerEnv extends ShareEnv, HostRelayEnv {
+  /** the HostRelay Durable Object (relay.ts), one per host id */
+  HOST_RELAY?: DurableObjectNamespace;
+  /** WebSocket opens per IP per minute */
+  HOST_RELAY_PREAUTH?: Limiter;
+  /** host registrations per IP per minute */
+  HOST_RELAY_REG?: Limiter;
+}
+
+const NOSNIFF = { "x-content-type-options": "nosniff" } as const;
+const json = (v: unknown, status = 200) => new Response(JSON.stringify(v), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", ...NOSNIFF } });
+const err = (status: number, error: string) => json({ error }, status);
+const sameSite = (req: Request) => req.headers.get("origin") === new URL(req.url).origin;
+const isUpgrade = (req: Request) => req.headers.get("upgrade")?.toLowerCase() === "websocket";
+const b64u = (b: Uint8Array) => btoa(String.fromCharCode(...b)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const random = (n: number) => crypto.getRandomValues(new Uint8Array(n));
+export const MAX_TOKENS = 50;
+export const MAX_REVOKED = 50;
+
+const bound = (env: HostRelayServerEnv) => !!(env.HOST_RELAY && env.SHARE_DB && env.HOST_RELAY_ACCOUNTS !== undefined);
+
+async function signedIn(req: Request, env: HostRelayServerEnv, ctx: Ctx) {
+  const r = await sessionResult(req, env, ctx);
+  return r.kind === "ok" ? r : r.kind === "unavailable" ? "unavailable" : null;
+}
+
+/** The hosted relay's and its tokens' routes, or null when the request isn't one of them (or they aren't bound). */
+export async function handleHostRelay(req: Request, env: HostRelayServerEnv, ctx: Ctx): Promise<Response | null> {
+  const url = new URL(req.url);
+  const p = url.pathname;
+  if (!p.startsWith("/relay/v1/") && !p.startsWith("/api/relay/v1/")) return null;
+  if (!bound(env)) return null;
+  if (p.startsWith("/relay/v1/")) return socket(req, env, ctx, url);
+  return tokens(req, env, ctx, url);
+}
+
+async function socket(req: Request, env: HostRelayServerEnv, ctx: Ctx, url: URL): Promise<Response> {
+  if (!isUpgrade(req)) return err(426, "a WebSocket upgrade");
+  const leg = url.pathname.slice("/relay/v1/".length);
+  const id = url.searchParams.get("host") ?? "";
+  if (!["host", "accept", "connect"].includes(leg) || !ID_RE.test(id)) return err(404, "not found");
+  if (leg === "accept" && !PIPE_RE.test(url.searchParams.get("pipe") ?? "")) return err(404, "not found");
+  const ip = req.headers.get("cf-connecting-ip") ?? "?";
+  if (env.HOST_RELAY_PREAUTH && !(await env.HOST_RELAY_PREAUTH.limit({ key: ip })).success) return err(429, "too many connections");
+  if (leg === "host" && env.HOST_RELAY_REG && !(await env.HOST_RELAY_REG.limit({ key: ip })).success) return err(429, "too many registrations");
+  // (only headers set here reach the object: a client's own x-hr-* are never copied)
+  const headers: Record<string, string> = { upgrade: "websocket", "x-hr-id": id, "x-hr-origin": relayOrigin(url.origin), "x-hr-ip": ip };
+  if (leg === "connect" && sameSite(req)) {
+    // (a browser on this site: its session, when it has one; one without, or another site's page, says connect
+    // with a relay token like any other client)
+    const s = await signedIn(req, env, ctx);
+    if (s === "unavailable") return err(503, "sign-in can't be checked right now; try again soon");
+    if (s && accountAllowed(env, s.id)) headers["x-hr-account"] = s.id;
+  }
+  const q = leg === "accept" ? `?pipe=${url.searchParams.get("pipe")}` : "";
+  return env.HOST_RELAY!.get(env.HOST_RELAY!.idFromName(id)).fetch(`https://relay/${leg}${q}`, { headers });
+}
+
+async function tokens(req: Request, env: HostRelayServerEnv, ctx: Ctx, url: URL): Promise<Response> {
+  const db = env.SHARE_DB!;
+  const s = await signedIn(req, env, ctx);
+  if (s === "unavailable") return err(503, "sign-in can't be checked right now; try again soon");
+  if (!s) return err(401, "not signed in");
+  if (!accountAllowed(env, s.id)) return err(403, "the relay isn't enabled for this account");
+  const now = Math.floor(Date.now() / 1000);
+  if (url.pathname === "/api/relay/v1/tokens" && req.method === "GET") {
+    const rows = await db.prepare("SELECT id, label, created, last_used, last_host, revoked FROM relay_tokens WHERE account_id = ?1 ORDER BY created DESC").bind(s.id).all();
+    return json({ tokens: (rows as { results?: unknown[] }).results ?? [] });
+  }
+  if (req.method !== "POST") return err(405, "method not allowed");
+  if (!sameSite(req)) return err(403, "cross-site request");
+  let b: { label?: unknown; id?: unknown };
+  try { b = await req.json(); } catch { return err(400, "invalid_request"); }
+  if (url.pathname === "/api/relay/v1/tokens") {
+    const label = typeof b?.label === "string" ? b.label.trim() : "";
+    if (!label || label.length > 100 || /[\u0000-\u001f\u007f]/.test(label)) return err(400, "a label is 1 to 100 printable characters");
+    // (revoked tokens' rows stay for the person's list, but not without end: the oldest past MAX_REVOKED go now, and
+    // their hosts' rows with them, in the same batch)
+    await db.batch([
+      db.prepare("DELETE FROM relay_tokens WHERE account_id = ?1 AND revoked IS NOT NULL AND id NOT IN (SELECT id FROM relay_tokens WHERE account_id = ?1 AND revoked IS NOT NULL ORDER BY revoked DESC LIMIT ?2)").bind(s.id, MAX_REVOKED),
+      db.prepare("DELETE FROM relay_token_hosts WHERE account_id = ?1 AND token_id NOT IN (SELECT id FROM relay_tokens WHERE account_id = ?1)").bind(s.id),
+    ]);
+    const token = "sbr_" + b64u(random(32));
+    const id = "rt" + b64u(random(12));
+    // (one statement, so it's atomic: under the cap of active tokens, and only while the session is live and its account
+    // isn't being deleted, so a creation that overlaps a purge can't leave a row after it)
+    const ins = await db.prepare(`INSERT INTO relay_tokens (id, hash, account_id, label, created)
+      SELECT ?1, ?2, ?3, ?4, ?5
+      WHERE (SELECT COUNT(*) FROM relay_tokens WHERE account_id = ?3 AND revoked IS NULL) < ?6
+        AND EXISTS (SELECT 1 FROM sessions s JOIN accounts a ON a.account_id = s.account_id WHERE s.token_hash = ?7 AND s.account_id = ?3 AND a.deleting IS NULL)`)
+      .bind(id, await tokenHash(token), s.id, label, now, MAX_TOKENS, s.session).run();
+    if (!((ins as { meta?: { changes?: number } }).meta?.changes)) {
+      const live = await db.prepare("SELECT 1 AS x FROM sessions s JOIN accounts a ON a.account_id = s.account_id WHERE s.token_hash = ?1 AND s.account_id = ?2 AND a.deleting IS NULL").bind(s.session, s.id).first();
+      return live ? err(409, `at most ${MAX_TOKENS} tokens: revoke one first`) : err(401, "not signed in");
+    }
+    return json({ id, token });
+  }
+  if (url.pathname === "/api/relay/v1/tokens/revoke") {
+    if (typeof b?.id !== "string" || !/^rt[A-Za-z0-9_-]{16}$/.test(b.id)) return err(400, "invalid_request");
+    const row = await db.prepare("UPDATE relay_tokens SET revoked = ?1 WHERE id = ?2 AND account_id = ?3 AND revoked IS NULL RETURNING id").bind(now, b.id, s.id).first<{ id: string }>();
+    if (!row) return err(404, "no such token");
+    // (every host it admitted ends now, not at its next reconnect: each wrote its id here before it was acknowledged)
+    const hosts = await db.prepare("SELECT host FROM relay_token_hosts WHERE token_id = ?1").bind(b.id).all<{ host: string }>();
+    await Promise.all(((hosts as { results?: { host: string }[] }).results ?? []).filter((h) => ID_RE.test(h.host)).map((h) =>
+      env.HOST_RELAY!.get(env.HOST_RELAY!.idFromName(h.host)).fetch(`https://relay/revoke-token?token=${b.id}`, { headers: { "x-hr-id": h.host } }).catch(() => {})));
+    return json({ ok: true });
+  }
+  return err(404, "not found");
+}
+
+/** An account's relay rows, for its deletion (share/server.ts's purge); nothing where migration 0023 isn't applied. */
+export async function purgeHostRelay(env: ShareEnv, account: string): Promise<void> {
+  const db = env.SHARE_DB;
+  if (!db) return;
+  try {
+    await db.batch([
+      db.prepare("DELETE FROM relay_tokens WHERE account_id = ?1").bind(account),
+      db.prepare("DELETE FROM relay_usage WHERE account_id = ?1").bind(account),
+      db.prepare("DELETE FROM relay_token_hosts WHERE account_id = ?1").bind(account),
+    ]);
+  } catch (e) {
+    if (!/no such table/i.test(String((e as Error)?.message))) throw e;
+  }
+}

@@ -6,6 +6,7 @@
 #       optionally renewed (created now, valid_until DAYS from now: re-signing a release before it expires), then
 #       signed: DIR/manifest.sig, an Ed25519 signature (base64) over the manifest's exact bytes; and DIR/install.sh,
 #       if there, signed too (install.sh.sig) with its sha256 beside it (install.sh.sha256), for checking by hand.
+#   (either form: with SB_EXPECT_PUB=<base64 public key>, refuses unless the key file's public half is that key)
 #   SB_SIGN_KEY_FILE=recovery.pem sh sign.sh keys FILE
 #       a key statement (FILE: keys.json) checked for its shape, then signed by the recovery key: FILE's .sig beside it
 #       (keys.sig).
@@ -15,6 +16,12 @@ die() { echo "sign.sh: $*" >&2; exit 1; }
 key=${SB_SIGN_KEY_FILE:-}; [ -n "$key" ] && [ -f "$key" ] || die "SB_SIGN_KEY_FILE names no key file"
 case $(ls -l "$key" | cut -c5-10) in ------) ;; *) die "the key file is readable by others: chmod 600 it" ;; esac
 command -v jq >/dev/null 2>&1 || die "jq is needed"
+# (SB_EXPECT_PUB, the public key this signing must be made with (base64, 32 bytes): the release workflow passes the
+#  key.ts PRODUCTION key, so a mis-set secret fails here instead of producing a release every host refuses)
+if [ -n "${SB_EXPECT_PUB:-}" ]; then
+  pub=$(openssl pkey -in "$key" -pubout -outform DER 2>/dev/null | tail -c 32 | base64 | tr -d '\n') || die "the key file isn't an Ed25519 private key"
+  [ "$pub" = "$SB_EXPECT_PUB" ] || die "the key file's public half isn't the expected key (SB_EXPECT_PUB): wrong secret?"
+fi
 sum() { if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d' ' -f1; }
 sign() { openssl pkeyutl -sign -inkey "$key" -rawin -in "$1" -out "$1.sigbin" || die "openssl couldn't sign $1"; base64 <"$1.sigbin" | tr -d '\n' >"$2"; echo >>"$2"; rm -f "$1.sigbin"; }
 mode=${1:-}; shift || true

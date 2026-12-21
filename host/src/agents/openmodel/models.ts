@@ -1,0 +1,160 @@
+// The host's open models: each an OpenAI-compatible model (OpenRouter's, or an endpoint of the person's: Ollama, LM
+// Studio, vLLM, llama.cpp's server) with the KEY the person gave it, from a paired device, over the host's encrypted
+// channel (verbs/models.ts). The keys stay on this host (the agent-credentials model: the host is the trust boundary;
+// the person makes a scoped, low-value key for it, e.g. an OpenRouter key with a credit limit and an expiry):
+//   - kept in state/open-models.json (a versioned state file, 0600), and nowhere else;
+//   - never sent back: a client sees "…1234" (the last four characters), never the key;
+//   - never in a conversation's log, on a command line, in a tool's environment, or in what a model is shown
+//     (words.ts scrub: every known key, and anything shaped like one, out of tool results, errors and replies);
+//   - sent to its own endpoint only, in the Authorization header.
+import { join } from "node:path";
+import { randomBytes } from "node:crypto";
+import { readState, writeState, type StateFormat } from "../../state-file.ts";
+import { BATCH_ONLY, isBatchId, keyInfoOf, OPENROUTER, type KeyInfo } from "./words.ts";
+
+export type ModelEntry = {
+  id: string; provider: "openrouter" | "endpoint"; base: string; model: string; name: string; key: string; added: number;
+  /** OpenRouter's word on its key (GET /key, asked here: a client never sees the key again) */
+  keyInfo?: KeyInfo | null;
+  /** OpenRouter privacy routing: providers that may store or train on prompts allowed (off: data_collection deny);
+   *  zero-data-retention endpoints only */
+  allowCollection?: boolean; zdr?: boolean;
+  /** OpenRouter's web search for this model's turns (on unless the person turned it off) */
+  web?: boolean;
+  /** run (bash as the host's user) for this model: the person's explicit opt-in; absent or false, the model is strict
+   *  (its file tools in the working folder only, no run): open models default to strict. */
+  run?: boolean;
+  /** the host's tools that read its other conversations ("chats"), and that read GitHub as this host's sign-in sees it
+   *  ("gh"): each the person's own switch, off by default */
+  readChats?: boolean; ghReads?: boolean;
+  /** the model's reasoning settings and the room a reply needs (from OpenRouter's catalogue, or given) */
+  reasoning?: Record<string, unknown>; maxTokens?: number;
+};
+/** What a client sees of a model: never its key. */
+export type ModelView = Omit<ModelEntry, "key" | "run" | "readChats" | "ghReads"> & { key: string | null; where: string; label: string; web: boolean; run: boolean; readChats: boolean; ghReads: boolean; warnings: string[] };
+/** Said wherever a switch is on for a model: the person turned it on knowing this. */
+export const RUN_WARNING = "Run is on: on a shared host, this model's commands run as you and can read this host's keys and the stored model keys; text the model reads (web pages, files) could steer it.";
+export const CHATS_WARNING = "Reading chats is on: this model can read and search this host's other conversations (not private ones); what it reads there could steer it.";
+export const GH_WARNING = "GitHub reads are on: this model's tools can read GitHub as this host's sign-in sees it, private repositories included; what it reads there could steer it.";
+/** The switches, by the tag a host tool carries (tools/table.ts `uses`): a tool with a tag none of these name is never
+ *  offered to an open model. */
+export const SWITCH_OF: Record<string, "run" | "readChats" | "ghReads"> = { run: "run", chats: "readChats", gh: "ghReads" };
+
+export const MODEL_ID_RE = /^[A-Za-z0-9._:\/@-]{1,128}$/;
+export const OPEN_MODEL_ID_RE = /^om[0-9a-f]{8}$/;
+const MAX_MODELS = 50;
+const where = (m: Pick<ModelEntry, "provider" | "base">) => (m.provider === "openrouter" ? "OpenRouter" : (() => { try { return new URL(m.base).host; } catch { return "an endpoint"; } })());
+export const isFree = (m: Pick<ModelEntry, "model">) => /:free$/.test(m.model);
+export const modelLabel = (m: Pick<ModelEntry, "provider" | "base" | "name" | "model">) => `${m.name} · ${where(m)}${isFree(m) ? ", free" : ""}`;
+
+const isObj = (v: unknown): v is Record<string, any> => !!v && typeof v === "object" && !Array.isArray(v);
+function checkEntry(v: unknown): ModelEntry {
+  if (!isObj(v)) throw new Error("a model must be an object");
+  if (typeof v.id !== "string" || !OPEN_MODEL_ID_RE.test(v.id)) throw new Error("a model's id");
+  if (v.provider !== "openrouter" && v.provider !== "endpoint") throw new Error("a model's provider");
+  for (const k of ["base", "model", "name", "key"]) if (typeof v[k] !== "string") throw new Error(`a model's ${k}`);
+  if (!MODEL_ID_RE.test(v.model)) throw new Error("a model id");
+  if (v.provider === "endpoint" && baseOf(v.base) !== v.base) throw new Error("an endpoint's URL");
+  if (v.key.length > 400 || /\s/.test(v.key)) throw new Error("a model's key");
+  for (const k of ["run", "readChats", "ghReads"]) if (v[k] !== undefined && typeof v[k] !== "boolean") throw new Error(`a model's ${k} choice`);
+  if (!Number.isSafeInteger(v.added)) throw new Error("a model's added time");
+  return v as ModelEntry;
+}
+export const OPEN_MODELS: StateFormat<{ models: ModelEntry[] }> = {
+  name: "open models", version: 1,
+  initial: () => ({ models: [] }),
+  check: (d) => {
+    if (!isObj(d) || !Array.isArray(d.models) || d.models.length > MAX_MODELS) throw new Error("models: a list");
+    const models = d.models.map(checkEntry);
+    if (new Set(models.map((m) => m.id)).size !== models.length) throw new Error("a model id twice");
+    return { models };
+  },
+};
+
+/** A host a key may go to over plain http: this computer, a private network address, or a .local name (an Ollama on the
+ *  person's own network). Anything else: https only, so a key never crosses the internet in the clear. */
+const LOCAL_HOST = /^(localhost|127(?:\.\d{1,3}){3}|\[::1\]|10(?:\.\d{1,3}){3}|192\.168(?:\.\d{1,3}){2}|172\.(?:1[6-9]|2\d|3[01])(?:\.\d{1,3}){2}|[a-z0-9-]+\.local)$/i;
+/** A base URL as kept: https (http for a local one), no credentials in it, no query or fragment, no trailing slash. */
+export function baseOf(raw: string): string | null {
+  try {
+    const u = new URL(raw.trim());
+    if (u.username || u.password || u.search || u.hash) return null;
+    if (u.protocol !== "https:" && !(u.protocol === "http:" && LOCAL_HOST.test(u.hostname))) return null;
+    return u.origin + u.pathname.replace(/\/+$/, "");
+  } catch { return null; }
+}
+
+export class ModelStore {
+  private all: ModelEntry[];
+  private readonly file: string;
+  constructor(stateDir: string, private o: { openRouterBase?: string; keyInfo?: typeof keyInfoOf } = {}) {
+    this.file = join(stateDir, "open-models.json");
+    this.all = readState(this.file, OPEN_MODELS).models;
+  }
+  /** (written whole, then put in place: a failed write leaves the models as they were, in memory too) */
+  private save(next: ModelEntry[]) { writeState(this.file, OPEN_MODELS, { models: next }); this.all = next; }
+  view(m: ModelEntry): ModelView {
+    const { key, ...rest } = m;
+    const { run, readChats, ghReads, ...shown } = rest;
+    const warnings = [...(run === true ? [RUN_WARNING] : []), ...(readChats === true ? [CHATS_WARNING] : []), ...(ghReads === true ? [GH_WARNING] : [])];
+    return { ...shown, key: key ? (key.length >= 16 ? `…${key.slice(-4)}` : "set") : null, where: where(m), label: modelLabel(m), web: m.web !== false, run: run === true, readChats: readChats === true, ghReads: ghReads === true, warnings };
+  }
+  list(): ModelView[] { return this.all.map((m) => this.view(m)); }
+  private raw(id: string) { return this.all.find((x) => x.id === id) ?? null; }
+  /** A model as used: an OpenRouter model always goes to this host's OpenRouter (whatever its file says). */
+  get(id: string): ModelEntry | null { const m = this.all.find((x) => x.id === id); return m ? (m.provider === "openrouter" ? { ...m, base: this.o.openRouterBase ?? OPENROUTER } : m) : null; }
+  /** Every key, for scrubbing what's shown. */
+  keys(): string[] { return this.all.map((m) => m.key).filter((k) => k.length >= 8); }
+
+  /** A model added by the person: the same provider, base and model replace one (its key kept if none is given). */
+  add(p: { provider: "openrouter" | "endpoint"; model: string; base?: string; name?: string; key?: string; allowCollection?: boolean; zdr?: boolean; web?: boolean; run?: boolean; readChats?: boolean; ghReads?: boolean; reasoning?: Record<string, unknown>; maxTokens?: number }): ModelView {
+    const model = p.model.trim();
+    if (!MODEL_ID_RE.test(model)) throw new Error("model: a model id (letters, digits, . _ : / @ -)");
+    if (isBatchId(model)) throw new Error(BATCH_ONLY);
+    const base = p.provider === "openrouter" ? (this.o.openRouterBase ?? OPENROUTER) : baseOf(p.base ?? "");
+    if (!base) throw new Error("base: the endpoint's URL: https:// (http:// only on this computer or your own network), with no user, query or fragment (ending in /v1 as a rule)");
+    const key = (p.key ?? "").trim();
+    if (key.length > 400 || /\s/.test(key) || (key && key.length < 8)) throw new Error("key: that doesn't look like a key (at least 8 characters, or none for an endpoint that takes none)");
+    const was = this.all.find((m) => m.provider === p.provider && m.base === base && m.model === model);
+    if (p.provider === "openrouter" && !key && !was?.key) throw new Error("key: OpenRouter needs your key");
+    if (!was && this.all.length >= MAX_MODELS) throw new Error(`at most ${MAX_MODELS} open models on a host`);
+    const name = (p.name?.trim() || model.split("/").pop()!).replace(/[\u0000-\u001f\u007f]/g, " ").slice(0, 60);
+    const m: ModelEntry = {
+      id: was?.id ?? `om${randomBytes(4).toString("hex")}`, provider: p.provider, base, model, name, key: key || was?.key || "", added: Date.now(),
+      ...((p.allowCollection ?? was?.allowCollection) ? { allowCollection: true } : {}), ...((p.zdr ?? was?.zdr) ? { zdr: true } : {}),
+      ...((p.web ?? was?.web) === false ? { web: false } : {}),
+      ...((p.run ?? was?.run) === true ? { run: true } : {}),
+      ...((p.readChats ?? was?.readChats) === true ? { readChats: true } : {}),
+      ...((p.ghReads ?? was?.ghReads) === true ? { ghReads: true } : {}),
+      ...(p.reasoning ?? was?.reasoning ? { reasoning: p.reasoning ?? was!.reasoning } : {}), ...(p.maxTokens ?? was?.maxTokens ? { maxTokens: p.maxTokens ?? was!.maxTokens } : {}),
+    };
+    this.save([...this.all.filter((x) => x !== was), m]);
+    return this.view(m);
+  }
+  /** Its routing and search choices, changed by the person; all of them or none (a refused change changes nothing). */
+  set(id: string, p: { allowCollection?: boolean; zdr?: boolean; web?: boolean; run?: boolean; readChats?: boolean; ghReads?: boolean; name?: string }): ModelView {
+    const m = this.raw(id);
+    if (!m) throw new Error("no such open model on this host");
+    const next: ModelEntry = { ...m };
+    if (p.allowCollection !== undefined) { if (p.allowCollection) next.allowCollection = true; else delete next.allowCollection; }
+    if (p.zdr !== undefined) { if (p.zdr) next.zdr = true; else delete next.zdr; }
+    if (p.web !== undefined) { if (p.web) delete next.web; else next.web = false; }
+    for (const k of ["run", "readChats", "ghReads"] as const) if (p[k] !== undefined) { if (p[k]) next[k] = true; else delete next[k]; }
+    if (p.name !== undefined) { const n = p.name.trim().replace(/[\u0000-\u001f\u007f]/g, " ").slice(0, 60); if (!n) throw new Error("name: a name"); next.name = n; }
+    this.save(this.all.map((x) => (x === m ? next : x)));
+    return this.view(next);
+  }
+  remove(id: string): boolean {
+    if (!this.raw(id)) return false;
+    this.save(this.all.filter((m) => m.id !== id));
+    return true;
+  }
+  /** Its key's limit and usage, asked of OpenRouter now (kept with the model; not a secret). Never throws. */
+  async refreshKey(id: string): Promise<void> {
+    const m = this.raw(id);
+    if (!m || m.provider !== "openrouter" || !m.key) return;
+    const info = await Promise.race([(this.o.keyInfo ?? keyInfoOf)(this.o.openRouterBase ?? OPENROUTER, m.key), new Promise<null>((r) => setTimeout(() => r(null), 8000))]).catch(() => null);
+    const now = this.raw(id);
+    if (info && now) { try { this.save(this.all.map((x) => (x === now ? { ...now, keyInfo: info } : x))); } catch {} }
+  }
+}
