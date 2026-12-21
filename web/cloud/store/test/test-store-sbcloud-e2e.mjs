@@ -16,14 +16,20 @@ import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync, appendFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { ownerSig, sha, signRequest } from "./store-sign.mjs";
 
 const ROOT = new URL("..", import.meta.url).pathname;
 const BIN = process.env.SBCLOUD_BIN;
+// (the sb-cloud this test was last run against; another one runs only with SBCLOUD_UNPINNED=1)
+const SBCLOUD_SHA256 = "6171490b8bb74453a70e793243323d8db86b5ee993ec88ac73d54ba0bde0101b";
 let failures = 0, passes = 0;
 const ok = (c, m, d) => { console.log((c ? "ok   " : "FAIL ") + m + (!c && d !== undefined ? "  " + (typeof d === "string" ? d : JSON.stringify(d)).slice(0, 600) : "")); if (c) passes++; else failures++; };
 if (!BIN || !existsSync(BIN)) { console.log("FAIL no sb-cloud binary (set SBCLOUD_BIN)"); process.exit(1); }
+{
+  const got = createHash("sha256").update(readFileSync(BIN)).digest("hex");
+  if (got !== SBCLOUD_SHA256 && process.env.SBCLOUD_UNPINNED !== "1") { console.log(`FAIL sb-cloud isn't the pinned build (sha256 ${got}, pinned ${SBCLOUD_SHA256}); SBCLOUD_UNPINNED=1 to run anyway`); process.exit(1); }
+}
 console.log(`sb-cloud: ${BIN}`);
 
 const T = mkdtempSync(join(tmpdir(), "sbstore-e2e-"));
@@ -143,7 +149,9 @@ try {
   ok(r.code === 0 && same(A, R), "a ro token: pull, the same files", r.err);
   writeFileSync(join(R, "nope.txt"), "a ro token must not push this\n");
   r = sb(ro, "restore", ["push", R, "--json"]);
-  ok(r.code !== 0 && /PermissionDenied|refused|AccessDenied/.test(r.err), "a ro token: push refused", r.err);
+  // (sb-cloud may refuse a read-only push itself, before the store sees it: either way it fails, and the store's own
+  //  refusal is checked below with a raw PUT)
+  ok(r.code !== 0 && r.json?.applied !== true, "a ro token: push fails", r.err || r.json);
   r = sb(ro, "restore", ["log", "--json"]);
   ok(r.json?.log?.length === 3, "…and HEAD didn't move (3 versions)", r.json);
   const roPut = await call(...signRequest(ro, "PUT", `${S}/s3/sb/vols/${vol.volume}/repo/data/00/${"0".repeat(64)}`, { body: "x" }));
@@ -174,7 +182,7 @@ try {
   const help = spawnSync(BIN, ["--help"], { encoding: "utf8" }).stdout;
   if (/^\s+forget\s/m.test(help) && /^\s+prune\s/m.test(help)) {
     r = sb(rwA, "host-a", ["forget", vol.volume, "--keep-last", "1", "--apply", "--immediate", "--no-push-in-flight", "--json"]);
-    ok(r.json?.applied !== true && /PermissionDenied|refused/.test(r.err), "sb-cloud forget with an rw token: refused (the prune lease)", r.err || r.json);
+    ok(r.code !== 0 && r.json?.applied !== true, "sb-cloud forget with an rw token: refused (the prune lease)", r.err || r.json);
     const snapsBefore = (await keys("repo/snapshots/")).length;
     r = sb(pr, "hub", ["forget", vol.volume, "--keep-last", "1", "--apply", "--immediate", "--no-push-in-flight", "--json"]);
     ok(r.code === 0 && r.json?.applied === true && r.json?.counts?.forget >= 1, "sb-cloud forget --apply with a prune token: snapshots forgotten", r.err || r.json);

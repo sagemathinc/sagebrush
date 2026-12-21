@@ -36,15 +36,23 @@ export class VolumeLedger extends DurableObject<Record<string, unknown>> {
       list: (prefix) => st.list({ prefix }),
     };
     this.store = store;
-    this.core = new LedgerCore(store);
+    // (LEDGER_TEST_GRACE_MS: tests only, to see the alarm work in seconds; never set on a deployed Worker)
+    const g = Number(env.LEDGER_TEST_GRACE_MS);
+    this.grace = Number.isFinite(g) && g > 0 ? g : GRACE_MS;
+    this.core = new LedgerCore(store, Date.now, this.grace);
   }
+
+  private grace: number;
+
+  /** When the alarm is set to run, or null (tests). */
+  alarmAt(): Promise<number | null> { return this.storage.getAlarm(); }
 
   private async name(bucket: string) {
     if ((await this.storage.get<string>("bucket")) !== bucket) await this.storage.put("bucket", bucket);
   }
 
   private async arm() {
-    if ((await this.storage.getAlarm()) === null) await this.storage.setAlarm(Date.now() + GRACE_MS);
+    if ((await this.storage.getAlarm()) === null) await this.storage.setAlarm(Date.now() + this.grace);
   }
 
   state(): Promise<LedgerState> { return this.core.state(); }
@@ -72,7 +80,7 @@ export class VolumeLedger extends DurableObject<Record<string, unknown>> {
   }
 
   /** Settle what can be settled now (the alarm's work; also callable directly, `graceMs` for tests). */
-  async reconcile(graceMs = GRACE_MS): Promise<{ committed: number; released: number; checked: number; remaining: number }> {
+  async reconcile(graceMs = this.grace): Promise<{ committed: number; released: number; checked: number; remaining: number }> {
     const bucket = await this.storage.get<string>("bucket");
     const b = bucket ? bucketBinding(this.env, bucket) : undefined;
     const look = async (key: string): Promise<Look> => {
@@ -84,9 +92,9 @@ export class VolumeLedger extends DurableObject<Record<string, unknown>> {
         return "error";
       }
     };
-    const core = graceMs === GRACE_MS ? this.core : new LedgerCore(this.store, Date.now, graceMs);
+    const core = graceMs === this.grace ? this.core : new LedgerCore(this.store, Date.now, graceMs);
     const r = await core.reconcile(look);
-    if (r.remaining > 0) await this.storage.setAlarm(Date.now() + 60_000);
+    if (r.remaining > 0) await this.storage.setAlarm(Date.now() + Math.min(60_000, this.grace));
     return r;
   }
 

@@ -500,6 +500,54 @@ try {
     const u = await (await handle(new Request(B + `/v1/usage?volume=${vol.volume}`, { headers: { "x-sb-time": String(ts), authorization: "SBOwner " + ownerSig(vol.ownerKey, `sb-usage\n${vol.volume}\n${ts}`) } }), env)).json();
     ok(u.stored?.outstanding === 0 && u.stored?.bytes === 0, "…and the ledger holds nothing for them (released, not left outstanding)", u.stored);
   }
+  // ---------- the ledger's mechanisms at the handler: the deadline, an unknown outcome, the length check ----------
+  {
+    const { MemLedgers } = await import("../ledger.ts");
+    const withTimeout = (p, ms) => Promise.race([p, new Promise((r) => setTimeout(() => r("timed out"), ms))]);
+    // (the deadline: a grace of 60.05 s less the 60 s margin leaves a write 50 ms to arrive)
+    {
+      const led = new MemLedgers(() => Date.now(), 60_050);
+      const env = mkEnv({ now: () => Date.now(), ledger: (b, v) => led.for(b, v) });
+      const t = () => Math.floor(Date.now() / 1000);
+      const vol = await newVolume(env);
+      const mintBody = JSON.stringify({ volume: vol.volume, mode: "rw" }), tt = t();
+      const rw = await (await handle(new Request(B + "/v1/tokens", { method: "POST", headers: { "x-sb-time": String(tt), authorization: "SBOwner " + ownerSig(vol.ownerKey, `sb-mint\n${vol.volume}\nrw\n${tt}\n${sha(mintBody)}`) }, body: mintBody }), env)).json();
+      const [u, init] = signRequest(rw, "PUT", B + `/s3/sb/vols/${vol.volume}/repo/data/aa/slow`, { payload: "UNSIGNED-PAYLOAD", headers: { "if-none-match": "*" }, at: Date.now() });
+      init.headers["content-length"] = "100";
+      const stalled = new ReadableStream({ start(c) { c.enqueue(new Uint8Array(10)); } });
+      const r = await withTimeout(handle(new Request(u, { ...init, body: stalled, duplex: "half" }), env), 3000);
+      ok(r !== "timed out" && r.status === 400 && (await code(r)) === "RequestTimeout", "a write still arriving at its reservation's deadline is cut off: 400 RequestTimeout", r === "timed out" ? r : r.status);
+      const st = await led.for("sb", vol.volume).state();
+      const h = await env.backend.head("sb", `vols/${vol.volume}/repo/data/aa/slow`);
+      ok(!h && st.open === 0 && st.bytes === 0, "…nothing stored, and its reservation released", { h, st });
+    }
+    // (an unknown outcome: the backend fails with something that isn't a bad body)
+    {
+      const env = mkEnv({ QUOTA_BYTES: 1000 });
+      const vol = await newVolume(env), rw = await mint(env, vol, "rw");
+      const be = env.backend, put = be.put.bind(be);
+      let fail = true;
+      be.put = (...a) => (fail && a[1].endsWith("/lost") ? (fail = false, Promise.reject(new Error("connection reset"))) : put(...a));
+      let r = await s3(env, rw, "PUT", `vols/${vol.volume}/repo/data/aa/lost`, { body: "L".repeat(700), headers: { "if-none-match": "*" } });
+      ok(r.status === 500, "a write whose outcome is unknown (the store's call failed): 500", r.status);
+      r = await s3(env, rw, "PUT", `vols/${vol.volume}/repo/data/aa/next`, { body: "N".repeat(400), headers: { "if-none-match": "*" } });
+      ok(r.status === 403 && (await code(r)) === "QuotaExceeded", "…its 700 bytes still count: a 400-byte write that fits only without them is refused", r.status);
+      r = await s3(env, rw, "PUT", `vols/${vol.volume}/repo/data/aa/fits`, { body: "F".repeat(300), headers: { "if-none-match": "*" } });
+      ok(r.status === 200, "…a 300-byte one fits", r.status);
+    }
+    // (the length check is the handler's own: a backend that doesn't check lengths still gets nothing too long)
+    {
+      const env = mkEnv();
+      const vol = await newVolume(env), rw = await mint(env, vol, "rw");
+      const be = env.backend;
+      let stored = null, received = 0;
+      be.put = async (_b, _k, body) => { const r = body.getReader(); let n = 0; for (;;) { const { done, value } = await r.read(); if (done) break; n += value.length; received = n; } stored = n; return { ok: true, etag: "e", size: n, prevSize: null }; };
+      const [u, init] = signRequest(rw, "PUT", B + `/s3/sb/vols/${vol.volume}/repo/data/aa/long`, { payload: "UNSIGNED-PAYLOAD", headers: { "if-none-match": "*" }, at: clock });
+      init.headers["content-length"] = "50";
+      const r = await handle(new Request(u, { ...init, body: new ReadableStream({ start(c) { c.enqueue(new Uint8Array(40)); c.enqueue(new Uint8Array(60)); c.close(); } }), duplex: "half" }), env);
+      ok(r.status === 400 && (await code(r)) === "IncompleteBody" && stored === null && received <= 50, "a body longer than its Content-Length, to a backend that doesn't check: cut off at its length (nothing past it passed on), 400, nothing stored", { status: r.status, stored, received });
+    }
+  }
 } finally {
   rmSync(T, { recursive: true, force: true });
 }

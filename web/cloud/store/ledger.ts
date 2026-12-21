@@ -246,11 +246,11 @@ export interface Ledger {
 /** Ledgers kept in memory, one call at a time per volume (the handler's default: tests, and a store with no ledger). */
 export class MemLedgers {
   private stores = new Map<string, { core: LedgerCore; chain: Promise<unknown> }>();
-  constructor(private now: () => number = Date.now) {}
+  constructor(private now: () => number = Date.now, private graceMs = GRACE_MS) {}
   for(bucket: string, volume: string): Ledger {
     const id = `${bucket}/${volume}`;
     let e = this.stores.get(id);
-    if (!e) this.stores.set(id, (e = { core: new LedgerCore(new MemStore(), this.now), chain: Promise.resolve() }));
+    if (!e) this.stores.set(id, (e = { core: new LedgerCore(new MemStore(), this.now, this.graceMs), chain: Promise.resolve() }));
     const entry = e;
     const run = <T>(f: (c: LedgerCore) => Promise<T>): Promise<T> => {
       const p = entry.chain.then(() => f(entry.core));

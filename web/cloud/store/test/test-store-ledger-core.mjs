@@ -161,6 +161,29 @@ try {
     ok(looked.join() === "sb:vols/v1/p" && s2.open === 0, "Bun: reconcileAll finds the volume from the database after a restart, and settles it", { looked, s2 });
     B2.close();
   }
+  // ---- the sequence guard: a look the key changed under is discarded, not applied ----
+  {
+    const L = new LedgerCore(new MemStore(), now, 60_000);
+    const r1 = await L.reserve({ key: "s", bytes: 10, epoch: 0, limits: { bytes: 10_000, objects: 10 } });
+    clock += 120_000;
+    const r2 = await L.reserve({ key: "s", bytes: 500, epoch: 0, limits: { bytes: 10_000, objects: 10 } });
+    const rc = await L.reconcile(async () => { await L.commit({ id: r2.id, etag: "E2", size: 500 }, "s"); return { etag: "E1", size: 10 }; });
+    const rec = await L.key("s"), st = await L.state();
+    ok(rc.committed === 0 && rc.remaining >= 1 && rec?.etag === "E2" && rec.size === 500 && st.bytes === 500 && st.open === 1,
+      "a commit on the key during reconcile's look: the look is discarded (remaining), the commit stands", { rc, rec, st });
+    ok(r1.ok, "(the first reservation is still open, for the next pass)");
+  }
+  {
+    const L = new LedgerCore(new MemStore(), now, 60_000);
+    const w = await L.reserve({ key: "d", bytes: 100, epoch: 0, limits: { bytes: 10_000, objects: 10 } });
+    await L.commit({ id: w.id, etag: "D0", size: 100 }, "d");
+    const r1 = await L.reserve({ key: "d", bytes: 100, epoch: 0, limits: { bytes: 10_000, objects: 10 } });
+    clock += 120_000;
+    const rc = await L.reconcile(async () => { await L.deleted("d"); return { etag: "D1", size: 100 }; });
+    const st = await L.state();
+    ok(rc.committed === 0 && rc.remaining >= 1 && !(await L.key("d")) && st.bytes === 0, "a delete of the key during reconcile's look: the look is discarded, the delete stands", { rc, st });
+    ok(r1.ok, "(admitted)");
+  }
 } finally {
   rmSync(T, { recursive: true, force: true });
 }
