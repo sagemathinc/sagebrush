@@ -271,14 +271,17 @@
     },
     {
       "id": "spatial",
-      "title": "Spatial data structures (scipy.spatial)",
+      "title": "Spatial data structures, distances and Qhull geometry (scipy.spatial)",
       "catalog": {
         "files": [
           "scipy-spatial.json"
         ],
         "tags": []
       },
-      "suites": [],
+      "suites": [
+        "test/scipy_spatial_cases.py",
+        "test/scipy_spatial_qhull_cases.py"
+      ],
       "search": "scipy.spatial"
     },
     {

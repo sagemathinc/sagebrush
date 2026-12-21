@@ -26,6 +26,7 @@ import "./raster";
 import "./plot3d";
 import "./mpcore";
 import "./skltree";
+import "./qhull";
 import "./ld80";
 import * as Cx from "./complex";
 import * as FO from "./file-once";

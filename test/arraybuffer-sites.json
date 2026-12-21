@@ -54,6 +54,7 @@
   "lib:lib.dom.d.ts :: Memory.buffer (read)": {"class":"wasm-domain","reason":"a WebAssembly.Memory's buffer: the wasm domain's store (r5 2.1), not js-arraybuffer's","returns":"existing-store-possible"},
   "lib:lib.dom.d.ts :: Memory.grow": {"class":"wasm-domain","reason":"grows a WebAssembly.Memory: the wasm domain","returns":"no-store"},
   "lib:lib.dom.d.ts :: MessageEvent.data (read)": {"class":"reserved","reason":"a message's data: r5 1.5's inbound route (adoption), reserved and validated there","returns":"existing-store-possible"},
+  "lib:lib.dom.d.ts :: Module.imports": {"class":"no-new-store","reason":"enumerates module import descriptors containing strings only","returns":"no-store"},
   "lib:lib.dom.d.ts :: Module.new": {"class":"no-new-store","reason":"compiles a WebAssembly module from existing bytes; a module is not a store","returns":"no-store"},
   "lib:lib.dom.d.ts :: compile": {"class":"no-new-store","reason":"compiles a WebAssembly module from existing bytes, off the thread (WebAssembly.compile, the notebook worker's warm-up); a module is not a store","returns":"no-store"},
   "lib:lib.dom.d.ts :: Performance.now": {"class":"no-new-store","reason":"every call's result type is store-free and opaque-free, and it takes no function: it makes no new JS store this realm can see (reviewed member by member)","returns":"no-store"},

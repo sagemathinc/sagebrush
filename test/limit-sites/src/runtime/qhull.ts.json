@@ -1,0 +1,82 @@
+{
+ "src/runtime/qhull.ts ::  :: import { admitWork, ARRAY_LIMITS, NDArray, empty, toDtype } from \"./numpy\"; #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "qhull-footprint"
+   }
+  },
+  "owner": "spatial",
+  "reason": "The imported WebAssembly memory cannot grow past the engine and array allowances less retired debt. A refusal goes through memoryGuard."
+ },
+ "src/runtime/qhull.ts :: workspace :: arena = new WebAssembly.Memory({ initial: INITIAL, maximum }); #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "qhull-footprint"
+   }
+  },
+  "owner": "spatial",
+  "reason": "The imported WebAssembly memory cannot grow past the engine and array allowances less retired debt. A refusal goes through memoryGuard."
+ },
+ "src/runtime/qhull.ts :: workspace :: const bytes = Math.min(2 ** 32, ARRAY_LIMITS.bytes, Number(moduleAllowance())); #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "qhull-footprint"
+   }
+  },
+  "owner": "spatial",
+  "reason": "The imported WebAssembly memory cannot grow past the engine and array allowances less retired debt. A refusal goes through memoryGuard."
+ },
+ "src/runtime/qhull.ts :: workspace :: if (arena && (pages > maximum || pages + arena.buffer.byteLength / PAGE < maximum)) { #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "qhull-footprint"
+   }
+  },
+  "owner": "spatial",
+  "reason": "The imported WebAssembly memory cannot grow past the engine and array allowances less retired debt. A refusal goes through memoryGuard."
+ },
+ "src/runtime/qhull.ts :: workspace :: if (maximum < INITIAL) { #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "qhull-footprint"
+   }
+  },
+  "owner": "spatial",
+  "reason": "The imported WebAssembly memory cannot grow past the engine and array allowances less retired debt. A refusal goes through memoryGuard."
+ },
+ "src/runtime/qhull.ts :: workspace :: let maximum = Math.floor((bytes - debt.bytes()) / PAGE); #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "qhull-footprint"
+   }
+  },
+  "owner": "spatial",
+  "reason": "The imported WebAssembly memory cannot grow past the engine and array allowances less retired debt. A refusal goes through memoryGuard."
+ },
+ "src/runtime/qhull.ts :: workspace :: maximum = Math.floor((bytes - debt.bytes()) / PAGE); #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "qhull-footprint"
+   }
+  },
+  "owner": "spatial",
+  "reason": "The imported WebAssembly memory cannot grow past the engine and array allowances less retired debt. A refusal goes through memoryGuard."
+ },
+ "src/runtime/qhull.ts :: workspace :: pages = maximum; #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "qhull-footprint"
+   }
+  },
+  "owner": "spatial",
+  "reason": "The imported WebAssembly memory cannot grow past the engine and array allowances less retired debt. A refusal goes through memoryGuard."
+ }
+}

@@ -8,7 +8,7 @@ names = {"module_shas", "pin_shas", "fetch_pinned", "unpinned", "restore_modules
 tree = ast.parse(src)
 body = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in names]
 mods_node = [n for n in tree.body if isinstance(n, ast.Assign) and getattr(n.targets[0], "id", "") in ("MODULES", "UNREADABLE")]
-MODULES = ["sagebrush-engine.wasm", "sagebrush-raster.wasm", "sagebrush-mp.wasm", "sagebrush-nd.wasm", "sagebrush-skltree.wasm", "sagebrush-cloud-core.wasm"]
+MODULES = ["sagebrush-engine.wasm", "sagebrush-raster.wasm", "sagebrush-mp.wasm", "sagebrush-nd.wasm", "sagebrush-skltree.wasm", "sagebrush-qhull.wasm", "sagebrush-cloud-core.wasm"]
 sha = lambda b: hashlib.sha256(b).hexdigest()
 results = []
 

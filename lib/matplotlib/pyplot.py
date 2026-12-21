@@ -3998,6 +3998,36 @@ class Axes:
             if ncx > 1 and ncy > 1 and ncx != ncy:
                 refused(k, "x has %d columns but y has %d columns" % (ncx, ncy))
 
+    def triplot(self, x, y, triangles=None, **kw):
+        """Draw the edges of an explicit triangulation."""
+        import numpy as np
+        if triangles is None or kw:
+            raise NotImplementedError("triplot: only explicit triangles without styling")
+        x = np.asarray(x, dtype=np.float64)
+        y = np.asarray(y, dtype=np.float64)
+        if x.ndim != 1 or x.shape != y.shape:
+            raise ValueError("x and y must be equal-length 1D arrays, but "
+                             f"found shapes {x.shape!r} and {y.shape!r}")
+        triangles = np.asarray(triangles, dtype=np.int32)
+        if triangles.ndim != 2 or triangles.shape[1] != 3:
+            raise NotImplementedError("triplot: expected explicit (N, 3) triangles")
+        high = triangles.max()
+        low = triangles.min()
+        if high >= len(x) or low < 0:
+            invalid = high if high >= len(x) else low
+            raise ValueError("triangles are indices into the points and must be in the "
+                             f"range 0 <= i < {len(x)} but found value {invalid}")
+        edges = set()
+        for a, b, c in triangles.tolist():
+            for i, j in ((a, b), (b, c), (c, a)):
+                edges.add((max(i, j), min(i, j)))
+        # A single path with breaks between edges and a separate marker artist.
+        xx, yy = [], []
+        for i, j in sorted(edges):
+            xx.extend([x[i], x[j], np.nan])
+            yy.extend([y[i], y[j], np.nan])
+        return self.plot(xx, yy) + self.plot([], [], linestyle="None")
+
     def plot(self, *args, **kw):
         # (an alias given with its name is matplotlib's TypeError, before anything is made)
         if "color" in kw and "c" in kw:
@@ -9672,7 +9702,7 @@ def _forward(name):
     return f
 
 
-for _name in ("plot", "bar", "barh", "hist", "fill_between", "fill", "errorbar", "step", "stem", "quiver",
+for _name in ("plot", "triplot", "bar", "barh", "hist", "fill_between", "fill", "errorbar", "step", "stem", "quiver",
               "axhline", "axvline", "hlines", "vlines", "text", "annotate", "pie", "grid", "legend", "axis", "arrow",
               "table",
               "semilogx", "semilogy", "loglog"):

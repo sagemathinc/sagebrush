@@ -137,7 +137,7 @@ const oldUnpublishedOnly = (error) => {
 };
 
 await test("every module: 1, several or all of them unpublished are eligible (the four-module classifier refused them)", async () => {
-  assert.equal(MODULES.length, 6);
+  assert.equal(MODULES.length, 7);
   const one = failure(missing("sagebrush-skltree.wasm"));
   const two = failure(missing("sagebrush-skltree.wasm"), missing("sagebrush-engine.wasm"));
   const all = failure(...MODULES.map(missing));
@@ -145,7 +145,7 @@ await test("every module: 1, several or all of them unpublished are eligible (th
     assert.equal(unpublishedOnly(e), true, e.message.split("\n")[0]);
     assert.equal(oldUnpublishedOnly(e), false, e.message.split("\n")[0]);
   }
-  // and a 1-of-6 404 falls back to the source build, which then checks every pin
+  // and a 1-of-7 404 falls back to the source build, which then checks every pin
   let builds = 0, checked = null;
   assert.equal(await fob({ root: "/base", env: {}, log: () => {}, fetch: async () => { throw one; }, build: () => builds++, check: ({ modules }) => ((checked = modules), ["all pinned"]) }), "built");
   assert.deepEqual([builds, checked], [1, MODULES]);
@@ -167,7 +167,7 @@ await test("the header must be exactly the fetched set's: other totals, counts, 
   assert.equal(unpublishedOnly(failure(m, "sagebrush-nd.wasm: https://get.example/y: wrong sha256")), false);
 });
 
-await test("a base that pins four modules is fetched, checked and built as four (its own set), not as this checkout's six", async () => {
+await test("a base that pins four modules is fetched, checked and built as four (its own set), not as this checkout's seven", async () => {
   const four = MODULES.slice(0, 4);
   let fetched = null, checked = null, builds = 0;
   assert.equal(await fetchOrBuild({ root: "/base", env: {}, log: () => {}, state: () => "current", modulesOf: () => four,
@@ -187,7 +187,7 @@ await test("size-base's call on a real four-module base root: its own four are f
     let fetched = null;
     assert.equal(await fetchOrBuild({ root: dir, env: {}, log: () => {}, state: () => "current", fetch: async ({ root, modules }) => { assert.equal(root, dir); fetched = modules; } }), "fetched");
     assert.deepEqual(fetched, four);
-    // (and the six-module head's own root: all six)
+    // (and the seven-module head's own root: all seven)
     writeFileSync(join(dir, "wasm", "pins.json"), JSON.stringify({ v: 1, modules: Object.fromEntries(MODULES.map((n) => [n, { sha256: "0".repeat(64), bytes: 1 }])) }));
     assert.equal(await fetchOrBuild({ root: dir, env: {}, log: () => {}, state: () => "current", fetch: async ({ modules }) => { fetched = modules; } }), "fetched");
     assert.deepEqual(fetched, MODULES);

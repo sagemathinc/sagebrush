@@ -1,0 +1,512 @@
+== guide
+array([3, 1, 0], dtype=int32)
+array([[1. , 1. ],
+       [0. , 1.1],
+       [0. , 0. ]])
+array([-1,  0, -1], dtype=int32)
+array([0. , 1.1])
+array([[2, 3, 0],
+       [3, 1, 0]], dtype=int32) array([[[1. , 0. ],
+        [1. , 1. ],
+        [0. , 0. ]],
+
+       [[1. , 1. ],
+        [0. , 1.1],
+        [0. , 0. ]]])
+3f2c0c70bd20da3f3f2c0c70bd20da3f3f2c0c70bd20eabf00000000000000807fc0049fdb79d73f2b245bc261b1dc3f55f2afb09e15eabf0000000000000080
+simplices array([[2, 3, 0],
+       [3, 1, 0]], dtype=int32)
+neighbors array([[ 1, -1, -1],
+       [-1,  0, -1]], dtype=int32)
+equations array([[ 0.40824829,  0.40824829, -0.81649658, -0.        ],
+       [ 0.36681262,  0.44832653, -0.81513915, -0.        ]])
+coplanar array([], shape=(0, 3), dtype=int32)
+good array([1, 1], dtype=int32)
+0.5 -0.0
+array([[2, 0],
+       [2, 3],
+       [1, 0],
+       [3, 1]], dtype=int32) array([0, 1, 0, 0], dtype=int32) (array([ 0,  3,  5,  7, 10], dtype=int32), array([2, 3, 1, 3, 0, 3, 0, 2, 0, 1], dtype=int32))
+array([ 1, -1,  1], dtype=int32)
+array([[3, 1, 0],
+       [3, 1, 0]], dtype=int32)
+array([[ 0.1       ,  0.09090909,  0.80909091],
+       [ 1.5       , -0.90909091,  0.40909091],
+       [ 0.5       ,  0.5       ,  0.        ]])
+array([[[ 1.        , -1.        ],
+        [ 0.        ,  1.        ],
+        [ 0.        ,  0.        ]],
+
+       [[ 1.        ,  0.        ],
+        [-0.90909091,  0.90909091],
+        [ 0.        ,  0.        ]]]) array([[0.1    , 0.2    , 0.025  ],
+       [1.5    , 0.5    , 1.25   ],
+       [0.5    , 1.05   , 0.67625]]) array([[ 0.10206207,  0.10596809],
+       [-0.20412415, -0.24454174],
+       [ 0.08062904,  0.10291132]])
+array(1, dtype=int32) array([ 1, -1,  1], dtype=int32)
+array([1, 1], dtype=int32)
+== coplanar
+array([0, 1, 2, 3], dtype=int32)
+array([[4, 0, 3]], dtype=int32)
+simplices array([[3, 1, 0],
+       [2, 3, 0]], dtype=int32)
+neighbors array([[-1,  1, -1],
+       [ 0, -1, -1]], dtype=int32)
+equations array([[ 0.38235956,  0.38235956, -0.84119102, -0.        ],
+       [ 0.38235956,  0.38235956, -0.84119102, -0.        ]])
+coplanar array([[4, 0, 3]], dtype=int32)
+good array([1, 1], dtype=int32)
+0.45454545454545453 -0.0
+array([[1, 0],
+       [3, 1],
+       [2, 0],
+       [2, 3]], dtype=int32) array([0, 0, 1, 0, 3], dtype=int32) (array([ 0,  3,  5,  7, 10, 10], dtype=int32), array([3, 1, 2, 3, 0, 3, 0, 1, 0, 2], dtype=int32))
+array([[[1, 0],
+        [1, 1],
+        [0, 0]],
+
+       [[1, 1],
+        [1, 1],
+        [1, 0]],
+
+       [[1, 1],
+        [0, 1],
+        [0, 0]],
+
+       [[0, 1],
+        [1, 1],
+        [1, 1]]])
+simplices array([[2, 4, 0],
+       [3, 4, 2],
+       [4, 1, 0],
+       [1, 4, 3]], dtype=int32)
+neighbors array([[ 2, -1,  1],
+       [ 0, -1,  3],
+       [-1,  0,  3],
+       [ 1, -1,  2]], dtype=int32)
+equations array([[ 4.08248290e-01,  4.08248290e-01, -8.16496581e-01,
+         3.83526544e-12],
+       [ 8.30612417e-01,  2.49031328e-01, -4.98062657e-01,
+        -5.81581089e-01],
+       [ 4.08248290e-01,  4.08248290e-01, -8.16496581e-01,
+         3.83520993e-12],
+       [ 2.82209635e-01,  7.75750352e-01, -5.64419270e-01,
+        -4.93540717e-01]])
+coplanar array([], shape=(0, 3), dtype=int32)
+good array([1, 1, 1, 1], dtype=int32)
+0.5000000000114851 -6.967221723717178e-22
+array([[2, 0],
+       [3, 2],
+       [1, 0],
+       [1, 3]], dtype=int32) array([0, 2, 0, 1, 0], dtype=int32) (array([ 0,  3,  6,  9, 12, 16], dtype=int32), array([2, 4, 1, 4, 0, 3, 4, 0, 3, 4, 2, 1, 2, 0, 3, 1], dtype=int32))
+== visible
+[[1 0]
+ [1 2]
+ [3 0]
+ [3 2]]
+[False  True False False]
+simplices array([[1, 0],
+       [1, 2],
+       [3, 0],
+       [3, 2]], dtype=int32)
+neighbors array([[2, 1],
+       [3, 0],
+       [0, 3],
+       [1, 2]], dtype=int32)
+equations array([[-1. ,  0. ,  0.2],
+       [-0. ,  1. , -0.4],
+       [-0. , -1. ,  0.2],
+       [ 1. ,  0. , -0.4]])
+coplanar array([], shape=(0, 3), dtype=int32)
+good array([False,  True, False, False])
+array([1, 0, 3, 2], dtype=int32) 0.04 0.8
+simplices array([[1, 0],
+       [1, 2],
+       [3, 0],
+       [3, 2]], dtype=int32)
+neighbors array([[2, 1],
+       [3, 0],
+       [0, 3],
+       [1, 2]], dtype=int32)
+equations array([[-1. ,  0. ,  0.2],
+       [-0. ,  1. , -0.4],
+       [-0. , -1. ,  0.2],
+       [ 1. ,  0. , -0.4]])
+coplanar array([], shape=(0, 3), dtype=int32)
+good array([ True, False,  True,  True])
+array([1, 0, 3, 2], dtype=int32) 0.04 0.8
+== grid
+array([[0.5, 0.5],
+       [0.5, 1.5],
+       [1.5, 0.5],
+       [1.5, 1.5]])
+[[], [-1, 0], [-1, 1], [1, -1, 0], [3, -1, 2], [-1, 3], [-1, 2], [0, 1, 3, 2], [2, -1, 0], [3, -1, 1]]
+[[-1, 0], [-1, 0], [-1, 1], [-1, 1], [0, 1], [-1, 3], [-1, 2], [2, 3], [-1, 3], [-1, 2], [1, 3], [0, 2]]
+array([[0, 3],
+       [0, 1],
+       [2, 5],
+       [2, 1],
+       [1, 4],
+       [7, 8],
+       [7, 6],
+       [7, 4],
+       [8, 5],
+       [6, 3],
+       [4, 5],
+       [4, 3]], dtype=int32)
+array([1, 3, 2, 8, 7, 9, 6, 4, 5])
+{(0, 3): [-1, 0], (0, 1): [-1, 0], (2, 5): [-1, 1], (2, 1): [-1, 1], (1, 4): [0, 1], (7, 8): [-1, 3], (7, 6): [-1, 2], (7, 4): [2, 3], (8, 5): [-1, 3], (6, 3): [-1, 2], (4, 5): [1, 3], (4, 3): [0, 2]}
+== halfspaces
+2 4 [[1, 0], [1, 2], [3, 0], [3, 2]] array([0, 1, 2, 3])
+3.6571428571428566 8.264429862215472
+array([[-2.        ,  0.        ],
+       [ 0.        , -2.        ],
+       [ 0.8       ,  0.4       ],
+       [-0.28571429,  0.57142857]]) array([[-0.70710678, -0.70710678, -1.41421356],
+       [ 0.9486833 , -0.31622777, -0.63245553],
+       [-0.31622777,  0.9486833 , -0.63245553],
+       [ 0.15596257,  0.98776297, -0.51987524]]) array([[0. , 0. ],
+       [2. , 0. ],
+       [0. , 2. ],
+       [0.8, 2.4]])
+array([-1., -1., -4.]) array([2., 1., 0.])
+== 3D hull
+simplices array([[3, 2, 0],
+       [3, 2, 4],
+       [1, 2, 0],
+       [1, 2, 4],
+       [1, 3, 0],
+       [1, 3, 4]], dtype=int32)
+neighbors array([[2, 4, 1],
+       [3, 5, 0],
+       [0, 4, 3],
+       [1, 5, 2],
+       [0, 2, 5],
+       [1, 3, 4]], dtype=int32)
+equations array([[-1.        , -0.        , -0.        ,  0.        ],
+       [-0.48507125,  0.72760688,  0.48507125, -1.45521375],
+       [ 0.        ,  0.        , -1.        , -0.        ],
+       [ 0.66666667,  0.33333333, -0.66666667, -0.66666667],
+       [-0.        , -1.        , -0.        ,  0.        ],
+       [ 0.74420841, -0.62017367,  0.24806947, -0.74420841]])
+coplanar array([], shape=(0, 3), dtype=int32)
+good None
+array([0, 1, 2, 3, 4], dtype=int32) 3.6666666666666665 16.654234499766936
+== 3D delaunay
+simplices array([[5, 3, 2, 4],
+       [5, 1, 3, 4],
+       [5, 3, 2, 0],
+       [5, 1, 2, 4],
+       [5, 1, 2, 0],
+       [5, 1, 3, 0]], dtype=int32)
+neighbors array([[-1,  3,  1,  2],
+       [-1,  0,  3,  5],
+       [-1,  4,  5,  0],
+       [-1,  0,  1,  4],
+       [-1,  2,  5,  3],
+       [-1,  2,  4,  1]], dtype=int32)
+equations array([[ 3.54801349e-02,  4.77369087e-01,  5.70907625e-01,
+        -6.67026535e-01, -3.48350415e-01],
+       [ 4.59320792e-01,  5.63583794e-02,  5.66401713e-01,
+        -6.81936391e-01, -3.04335249e-01],
+       [-5.24024911e-01,  2.99442806e-01,  4.49164209e-01,
+        -6.58774174e-01, -4.16333634e-17],
+       [ 5.61410016e-01,  5.04123280e-01,  3.43720418e-02,
+        -6.55360264e-01, -4.12464502e-01],
+       [ 1.73135840e-01,  3.46271681e-01, -5.19407521e-01,
+        -7.61797697e-01,  1.38777878e-17],
+       [ 1.76998081e-01, -2.83196930e-01,  5.30994244e-01,
+        -7.78791558e-01, -0.00000000e+00]])
+coplanar array([], shape=(0, 3), dtype=int32)
+good array([1, 1, 1, 1, 1, 1], dtype=int32)
+0.22727272727272727 -0.0
+array([[3, 2, 4],
+       [1, 3, 4],
+       [3, 2, 0],
+       [1, 2, 4],
+       [1, 2, 0],
+       [1, 3, 0]], dtype=int32) array([2, 1, 0, 0, 0, 0], dtype=int32) (array([ 0,  4,  9, 14, 19, 23, 28], dtype=int32), array([5, 3, 2, 1, 5, 3, 4, 2, 0, 5, 3, 4, 0, 1, 5, 2, 4, 1, 0, 5, 3, 2,
+       1, 3, 2, 4, 1, 0], dtype=int32))
+== 3D voronoi
+array([[ 0.11702128,  1.57446809,  1.88297872],
+       [ 1.48181818,  0.18181818,  1.82727273],
+       [-1.75      ,  1.        ,  1.5       ],
+       [ 1.88461538,  1.69230769,  0.11538462],
+       [ 0.5       ,  1.        , -1.5       ],
+       [ 0.5       , -0.8       ,  1.5       ]])
+[[], [0, 1, 2, 3, 4, 5], [-1, 0, 1, 2, 5], [-1, 0, 2, 3, 4], [-1, 0, 1, 3], [-1, 1, 3, 4, 5], [-1, 2, 4, 5]]
+[[0, 1, 5, 2], [0, 3, 4, 2], [0, 3, 1], [1, 3, 4, 5], [2, 4, 5], [-1, 5, 1], [-1, 2, 5], [-1, 2, 0], [-1, 0, 1], [-1, 4, 3], [-1, 2, 4], [-1, 0, 3], [-1, 3, 1], [-1, 4, 5]]
+array([[5, 3],
+       [5, 2],
+       [5, 4],
+       [5, 1],
+       [5, 0],
+       [3, 1],
+       [3, 0],
+       [3, 2],
+       [3, 4],
+       [2, 1],
+       [2, 0],
+       [2, 4],
+       [4, 1],
+       [1, 0]], dtype=int32)
+array([6, 5, 3, 2, 4, 1])
+{(5, 3): [0, 1, 5, 2], (5, 2): [0, 3, 4, 2], (5, 4): [0, 3, 1], (5, 1): [1, 3, 4, 5], (5, 0): [2, 4, 5], (3, 1): [-1, 5, 1], (3, 0): [-1, 2, 5], (3, 2): [-1, 2, 0], (3, 4): [-1, 0, 1], (2, 1): [-1, 4, 3], (2, 0): [-1, 2, 4], (2, 4): [-1, 0, 3], (4, 1): [-1, 3, 1], (1, 0): [-1, 4, 5]}
+== furthest
+array([[2., 1.],
+       [1., 2.]])
+[[], [-1, 0], [-1, 1, 0], [-1, 1], [-1, 0, 1]]
+[[-1, 0], [-1, 0], [0, 1], [-1, 1], [-1, 1]]
+array([[1, 3],
+       [1, 0],
+       [0, 3],
+       [0, 2],
+       [2, 3]], dtype=int32)
+array([2, 1, 3, 4, 0])
+{(1, 3): [-1, 0], (1, 0): [-1, 0], (0, 3): [0, 1], (0, 2): [-1, 1], (2, 3): [-1, 1]}
+== upper
+simplices array([[1, 3, 0],
+       [3, 2, 0]], dtype=int32)
+neighbors array([[ 1, -1, -1],
+       [-1,  0, -1]], dtype=int32)
+equations array([[-0.53452248, -0.26726124,  0.80178373, -0.        ],
+       [-0.26726124, -0.53452248,  0.80178373, -0.        ]])
+coplanar array([], shape=(0, 3), dtype=int32)
+good array([1, 1], dtype=int32)
+0.16666666666666666 -0.0
+array([[1, 0],
+       [1, 3],
+       [2, 0],
+       [3, 2]], dtype=int32) array([ 0,  0,  1,  0, -1], dtype=int32) (array([ 0,  3,  5,  7, 10, 10], dtype=int32), array([1, 3, 2, 3, 0, 3, 0, 1, 0, 2], dtype=int32))
+== explicit
+simplices array([[4, 1, 0],
+       [2, 4, 0],
+       [4, 2, 3],
+       [1, 4, 3]], dtype=int32)
+neighbors array([[-1,  1,  3],
+       [ 0, -1,  2],
+       [-1,  3,  1],
+       [ 2, -1,  0]], dtype=int32)
+equations array([[-1.43502894e-01,  2.87005789e-01, -9.47119104e-01,
+        -1.38777878e-17],
+       [ 2.87005789e-01, -1.43502894e-01, -9.47119104e-01,
+        -1.38777878e-17],
+       [ 4.24250216e-01,  4.24250216e-01, -8.00014693e-01,
+        -3.63643042e-01],
+       [ 4.24250216e-01,  4.24250216e-01, -8.00014693e-01,
+        -3.63643042e-01]])
+coplanar array([], shape=(0, 3), dtype=int32)
+good array([1, 1, 1, 1], dtype=int32)
+0.15151515151515152 -0.0
+array([[1, 0],
+       [2, 0],
+       [2, 3],
+       [1, 3]], dtype=int32) array([0, 0, 1, 2, 0], dtype=int32) (array([ 0,  3,  6,  9, 12, 16], dtype=int32), array([4, 1, 2, 4, 0, 3, 4, 0, 3, 4, 2, 1, 1, 0, 2, 3], dtype=int32))
+== Qbb in place
+array([[0.        , 0.        ],
+       [2.        , 0.        ],
+       [0.        , 2.        ],
+       [2.        , 2.        ],
+       [1.        , 1.33333333]]) array([[0.        , 0.        ],
+       [2.        , 0.        ],
+       [0.        , 2.        ],
+       [2.        , 2.        ],
+       [1.        , 1.33333333]]) array([2., 2.])
+simplices array([[1, 0],
+       [2, 0],
+       [3, 1],
+       [3, 2]], dtype=int32)
+neighbors array([[1, 2],
+       [0, 3],
+       [0, 3],
+       [1, 2]], dtype=int32)
+equations array([[-0., -1.,  0.],
+       [-1.,  0., -0.],
+       [ 1., -0., -2.],
+       [ 0.,  1., -2.]])
+coplanar array([], shape=(0, 3), dtype=int32)
+good None
+array([0, 1, 3, 2], dtype=int32) 4.0 8.0
+== cube
+[[5, 4, 3], [5, 4, 0], [2, 4, 3], [2, 4, 0], [1, 5, 0], [1, 5, 3], [1, 2, 0], [1, 2, 3]] array([0, 1, 2, 3, 4, 5]) array([[-1., -1., -1.],
+       [ 1., -1., -1.],
+       [-1., -1.,  1.],
+       [ 1., -1.,  1.],
+       [ 1.,  1., -1.],
+       [-1.,  1., -1.],
+       [ 1.,  1.,  1.],
+       [-1.,  1.,  1.]])
+simplices array([[5, 4, 1],
+       [5, 1, 0],
+       [3, 1, 0],
+       [3, 2, 0],
+       [7, 5, 0],
+       [7, 2, 0],
+       [6, 4, 1],
+       [6, 3, 1],
+       [6, 5, 4],
+       [6, 7, 5],
+       [6, 3, 2],
+       [6, 7, 2]], dtype=int32)
+neighbors array([[ 6,  1,  8],
+       [ 2,  4,  0],
+       [ 1,  3,  7],
+       [ 5,  2, 10],
+       [ 1,  5,  9],
+       [ 3,  4, 11],
+       [ 0,  7,  8],
+       [ 2,  6, 10],
+       [ 0,  6,  9],
+       [ 4,  8, 11],
+       [ 3, 11,  7],
+       [ 5, 10,  9]], dtype=int32)
+equations array([[-0., -0., -1., -1.],
+       [-0., -0., -1., -1.],
+       [ 0., -1.,  0., -1.],
+       [ 0., -1.,  0., -1.],
+       [-1.,  0.,  0., -1.],
+       [-1.,  0.,  0., -1.],
+       [ 1.,  0.,  0., -1.],
+       [ 1.,  0.,  0., -1.],
+       [ 0.,  1.,  0., -1.],
+       [ 0.,  1.,  0., -1.],
+       [ 0.,  0.,  1., -1.],
+       [ 0.,  0.,  1., -1.]])
+coplanar array([], shape=(0, 3), dtype=int32)
+good None
+array([0, 1, 2, 3, 4, 5, 6, 7], dtype=int32) 8.0 24.0
+== too few
+QhullError QH6214 qhull input error: not enough points(2) to construct initial simplex (need 4)
+== flat
+QhullError QH6154 Qhull precision error: Initial simplex is flat (facet 1 is coplanar with the interior point)
+== infeasible
+QhullError QH6023 qhull input error: feasible point is not clearly inside halfspace
+== bad QG
+QhullError QH6150 qhull input error: either QGn or QVn point is > p4
+== wrong hull rank
+IndexError tuple index out of range
+== wrong input rank
+ValueError Input points array must have 2 dimensions.
+== wrong dimension
+ValueError Need at least 2-D data
+== wrong query
+ValueError wrong dimensionality in xi
+== wrong plane
+ValueError xi has different dimensionality than triangulation
+== wrong feasible
+ValueError Feasible point must be a (ndim-1,) array
+== closed
+RuntimeError incremental mode not enabled or already closed
+== 3D plot
+ValueError Delaunay triangulation is not 2-D
+== 3D hull plot
+ValueError Convex hull is not 2-D
+== 3D diagram plot
+ValueError Voronoi diagram is not 2-D
+== tri plot
+True 0
+[0.0, 0.0, nan, 2.0, 0.0, nan, 3.0, 0.0, nan, 3.0, 2.0, nan, 0.5, 0.0, nan, 0.5, 0.0, nan, 0.5, 2.0, nan, 0.5, 3.0, nan] [2.0, 0.0, nan, 0.0, 0.0, nan, 3.0, 2.0, nan, 3.0, 0.0, nan, 0.5, 0.0, nan, 0.5, 2.0, nan, 0.5, 0.0, nan, 0.5, 3.0, nan]
+[-0.30000000000000004, 3.3] [-0.30000000000000004, 3.3]
+== hull plot
+True 1
+[-0.30000000000000004, 3.3] [-0.30000000000000004, 3.3]
+[[[0.0, 2.0], [0.0, 0.0]], [[0.0, 2.0], [3.0, 3.0]], [[2.0, 0.0], [0.0, 0.0]], [[2.0, 0.0], [3.0, 3.0]]]
+== vor plot
+True 2
+[-0.2, 2.2] [-0.2, 2.2]
+[[[0.5, 0.5], [0.5, 1.5]], [[1.5, 0.5], [1.5, 1.5]], [[0.5, 1.5], [1.5, 1.5]], [[0.5, 0.5], [1.5, 0.5]]]
+[[[0.5, 0.5], [0.5, -1.5]], [[0.5, 0.5], [-1.5, 0.5]], [[0.5, 1.5], [0.5, 3.5]], [[0.5, 1.5], [-1.5, 1.5]], [[1.5, 1.5], [3.5, 1.5]], [[1.5, 0.5], [3.5, 0.5]], [[1.5, 1.5], [1.5, 3.5]], [[1.5, 0.5], [1.5, -1.5]]]
+== new axes
+1
+== 5D ordered cloud
+array([[4, 6, 0, 5, 3, 1],
+       [4, 6, 0, 5, 2, 1],
+       [4, 6, 0, 5, 2, 3]], dtype=int32) array([[-1, -1, -1, -1,  1,  2],
+       [-1, -1, -1, -1,  0,  2],
+       [-1, -1, -1, -1,  0,  1]], dtype=int32)
+1795917cd0c8d43f4c19a349b254d83fd416d92bcd10cc3f16ce25e18479d53f3e9bdf0855add63fb7c310ccedcae5bfa89c38bef31be2bff4c64a412c1bb03f41bc19b3b79fd83fb08d71233f46e43f6a37142fa00dc93fe4b4ae639b94c03f6e714c33c205e4bfa44c00e041b8dabfda0bb34c7209d83fae0968da04b2d73f649ffa961d63cd3f1d6faa9f36b7d73f91abb2231f54d13f2046a1f433abe5bf7def0d15e3a8e1bf
+680db4680868e13fdd07b4cc5b60e43f0fa1c8d91181d73f4830959e04fce13fef0f248acdfde23f5c0cf51da75cbd3f18b000f0eb71e63f4afb096bfa7af23fd088b3b61ad6d63ff8b03ac8073ace3f2be60eeccf3ee43ff6a827e32cf5e33f67248c976ec0d83f8622f0e68cf9e33fdbfec924c030dd3f
+[[-1, 0, 1, 2], [-1, 0, 1, 2], [-1, 0, 1, 2], [-1, 1, 2], [-1, 0, 2], [-1, 0, 1], [-1, 0, 1, 2], []] [] array([], shape=(0, 2), dtype=int32)
+== duplicate regions
+array([[0.5, 1. ],
+       [0. , 0.5],
+       [1. , 0.5],
+       [0.5, 0. ]])
+[[], [3, 1, 0, 2], [1, -1, 0], [2, -1, 0], [3, -1, 1], [3, -1, 2]]
+[[0, 1], [0, 2], [1, 3], [2, 3], [-1, 0], [-1, 1], [-1, 2], [-1, 3]]
+array([[5, 1],
+       [5, 2],
+       [5, 0],
+       [5, 3],
+       [1, 2],
+       [1, 0],
+       [2, 3],
+       [0, 3]], dtype=int32)
+array([4, 2, 3, 5, 4, 1, 1])
+{(5, 1): [0, 1], (5, 2): [0, 2], (5, 0): [1, 3], (5, 3): [2, 3], (1, 2): [-1, 0], (1, 0): [-1, 1], (2, 3): [-1, 2], (0, 3): [-1, 3]}
+== lattice simplices
+3 58 [9, 4, 10, 13]
+93d18e678ceec47f4bec6957acf44671aef098c62e13e80a11a2344ed19b78d3
+4 198 [31, 10, 30, 26]
+3e43bed9509f557a31876b5be38d1aba5bd5d8c5ead159763c2c2cd54f33f349
+== lattice regions
+3 [12, 15] 19 [7, 0, 3, 6]
+0d6781c324374b7b1977fea9733cc46e521ba3cdb9ba8afa069fd21ecb63f64a
+4 [45, 41] 61 [1, 8, 15, 14]
+d9feddf26de8d30fd2b5a47b7a838dac4a983dae0ccf551aa7635657dfc87ea1
+== locate vertices
+[[[100.99999999994546, -101.99999999994492], [-99.999999999946, 100.99999999994546], [0.0, 0.0]]]
+[0 0 0] [0 0 0] [0 0 0]
+[0 0 0]
+[ 0 -1]
+[-1 -1 -1  0]
+[0 0 0]
+[ 0 -1]
+[-1 -1 -1  0]
+9 42
+[[[0.2857142857142857, 0.5714285714285714, 0.14285714285714285, 0.14285714285714285], [1.2857142857142856, 1.8214285714285714, 0.14285714285714288, -0.10714285714285716], [-0.7142857142857144, -1.1785714285714288, 0.14285714285714282, -0.10714285714285714], [-0.28571428571428575, -0.8214285714285715, -0.14285714285714288, 0.10714285714285715], [1.0, 6.0, 1.0, 2.0]]]
+== explicit triangles
+ValueError triangles are indices into the points and must be in the range 0 <= i < 3 but found value -1
+ValueError triangles are indices into the points and must be in the range 0 <= i < 3 but found value 3
+ValueError x and y must be equal-length 1D arrays, but found shapes (3,) and (4,)
+2 [1.0, 0.0, nan, 0.0, 0.0, nan, 0.0, 1.0, nan]
+== read-only properties
+AttributeError property 'points' of 'ConvexHull' object has no setter
+AttributeError property 'vertices' of 'ConvexHull' object has no setter
+AttributeError property 'halfspaces' of 'HalfspaceIntersection' object has no setter
+AttributeError property 'dual_vertices' of 'HalfspaceIntersection' object has no setter
+AttributeError property 'points' of 'Voronoi' object has no setter
+AttributeError property 'ridge_dict' of 'Voronoi' object has no setter
+AttributeError property 'points' of 'Delaunay' object has no setter
+AttributeError property 'transform' of 'Delaunay' object has no setter
+AttributeError property 'convex_hull' of 'Delaunay' object has no setter
+AttributeError property 'vertex_to_simplex' of 'Delaunay' object has no setter
+AttributeError property 'vertex_neighbor_vertices' of 'Delaunay' object has no setter
+== simplex vertices
+6 4a2762403b4771c66e3296624c5c6ff9ba8ce1e62bbe961c8eb7f257b8feb774
+[0 0 0 0 0 0 0] [0 0 0 0 0 0 0] [0 0 0 0 0 0 0]
+0 0
+7 c016422a711499f1049059f29c6a2d0277a0eaded33a637c57e592c51676fe33
+[0 1 1 1 0 0 7 7 7 7] [0 1 0 0 0 0 1 0 3 0] [0 1 1 1 0 0 7 7 7 7]
+0 0
+8 3ba5c61c69cbd9f0fbd9800d8c91301d794814bc1471359ec867462a0e7a8732
+[0 0 0 0 0 0 0 0 0] [0 0 0 0 0 0 0 0 0] [0 0 0 0 0 0 0 0 0]
+0 0
+== simplex faces
+2852da48d8326817b91584135fe1ae7a70965e3df153b9db9b9966b52620cf48
+[0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+[0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+[0, 1, 1, 1, 15, 15, 15, 15, 15, 15]
+[0, 1, 1, 1, 4, 1, 1, 1, 4, 4]
+[0, 1, 2, 3, 4, 5, 6, 7, -1, 9]
+[0, 1, 2, 3, 4, 5, 6, 7, -1, 9]
+[-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1]
+[-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1]
+== simplex panels
+13 b7a41550af90f0b47a7586121f193cce831bf11e3ad1efd38248b4a27ae00730
+16 2f4b6bdfede0deb3c898ed3d74eea09aa3d3a9871605719db8115aa2855d5d61
+27 a1596ecd5744a455aa34604ff4a0107a6017b791c39a11263ffa6dd67be79e36
+== simplex reciprocal condition
+0 [0 0 0 0] [0 0 0 0]
+12 [-1 -1 -1 -1] [-1 -1 -1 -1]

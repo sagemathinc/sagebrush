@@ -451,8 +451,8 @@ async function lane(a, key, jobs, commit, port, pin = null) {
   return { jobs: out, log, logs, error: out.length ? null : last || "no report" };
 }
 
-// The five modules build-engine.mjs writes, as wasm/pins.json names them
-export const WASM = ["sagebrush-engine.wasm", "sagebrush-raster.wasm", "sagebrush-mp.wasm", "sagebrush-nd.wasm", "sagebrush-skltree.wasm", "sagebrush-cloud-core.wasm"];
+// The modules build-engine.mjs writes, as wasm/pins.json names them
+export const WASM = ["sagebrush-engine.wasm", "sagebrush-raster.wasm", "sagebrush-mp.wasm", "sagebrush-nd.wasm", "sagebrush-skltree.wasm", "sagebrush-qhull.wasm", "sagebrush-cloud-core.wasm"];
 
 // The tree's own engine, once: build-engine.mjs in a clone of its own at the snapshot, the modules kept in
 // <work>/engine-build (a failure is the run's: the tree's engine doesn't build)

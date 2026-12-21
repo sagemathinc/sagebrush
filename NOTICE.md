@@ -354,6 +354,56 @@ ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
+### Qhull (Qhull license)
+
+`engine/qhull/libqhull_r` contains unmodified files of Qhull 2020.2 as
+distributed in SciPy 1.18.1. Original sources are available from
+www.qhull.org. See `engine/qhull/libqhull_r/COPYING.txt`, reproduced in
+the distributed notices. The WebAssembly module also links the WASI C
+library from Zig 0.17.1 (see `engine/qhull/WASI-NOTICES.txt`).
+
+```text
+                    Qhull, Copyright (c) 1993-2020
+                    
+                            C.B. Barber
+                           Arlington, MA 
+                          
+                               and
+
+       The National Science and Technology Research Center for
+        Computation and Visualization of Geometric Structures
+                        (The Geometry Center)
+                       University of Minnesota
+
+                       email: qhull@qhull.org
+
+This software includes Qhull from C.B. Barber and The Geometry Center.  
+Files derived from Qhull 1.0 are copyrighted by the Geometry Center.  The
+remaining files are copyrighted by C.B. Barber.  Qhull is free software 
+and may be obtained via http from www.qhull.org.  It may be freely copied, 
+modified, and redistributed under the following conditions:
+
+1. All copyright notices must remain intact in all files.
+
+2. A copy of this text file must be distributed along with any copies 
+   of Qhull that you redistribute; this includes copies that you have 
+   modified, or copies of programs or other software products that 
+   include Qhull.
+
+3. If you modify Qhull, you must include a notice giving the
+   name of the person performing the modification, the date of
+   modification, and the reason for such modification.
+
+4. When distributing modified versions of Qhull, or other software 
+   products that include Qhull, you must provide notice that the original 
+   source code may be obtained as noted above.
+
+5. There is no warranty or other guarantee of fitness for Qhull, it is 
+   provided solely "as is".  Bug reports or fixes may be sent to 
+   qhull_bug@qhull.org; the authors may or may not act on them as 
+   they desire.
+```
+
 ### SciPy (BSD 3-Clause)
 
 `lib/scipy/spatial/` adapts SciPy 1.18.1's spatial distance functions,
@@ -363,6 +413,10 @@ _kdtree.py, _ckdtree.pyx, ckdtree/src/, _procrustes.py and _geometric_slerp.py).
 The spatial tests include examples from that release's docstrings and
 spatial tutorial. The directed Hausdorff algorithm follows _hausdorff.pyx,
 Copyright (C) Tyler Reddy, Richard Gowers, and Max Linke, 2016.
+
+`engine/qhull/bridge.c` and `lib/scipy/spatial` adapt SciPy 1.18.1's
+`spatial/_qhull.pyx`, `qhull_misc.c` and `_plotutils.py` to Qhull in
+an isolated WebAssembly instance and Sagebrush's NumPy and matplotlib.
 
 `lib/_matlab_ode.py` (ode45 and ode23) takes its step size control from
 SciPy's `scipy/integrate/_ivp/rk.py` and `common.py` (1.18): the starting

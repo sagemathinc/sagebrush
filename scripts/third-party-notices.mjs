@@ -48,6 +48,7 @@ const PARTS = {
   numpy: () => section("NumPy"),
   pocketfft: () => section("pocketfft"),
   scipy: () => ["SciPy", "xsf", "Boost.Math"].map(section).join("\n\n"),
+  qhull: () => section("Qhull") + "\n\n" + readFileSync(join(root, "engine", "qhull", "WASI-NOTICES.txt"), "utf8").trimEnd(),
   odepack: () => section("ODEPACK"),
   sklearn: () => section("scikit-learn"),
   matplotlib: () => section("matplotlib"),
@@ -85,7 +86,7 @@ const PACKAGES = [
   // the desktop app's native code (app/src-tauri: Tauri, Wry, Tao, its
   // plugins, the platforms' bindings); its page carries the notebook's notices
   { file: "app/THIRD-PARTY-NOTICES-native.txt", what: "the desktop app's native code (app/src-tauri)", manifest: "app/src-tauri", crates: ["sagebrush-app"], parts: [], mpl: true, native: true },
-  { file: "packages/sagebrush/THIRD-PARTY-NOTICES.txt", what: "the npm package `sagebrush`, its native addon packages (@sagebrush/native-*), its standalone executables, the notebook page (sagebrush.space, the desktop app)", crates: ["sagebrush-web", "sagebrush-raster", "sagebrush-node"], also: [{ manifest: "cloud-core", crates: ["sagebrush-cloud-core"] }], parts: ["cpython", "expat", "numpy", "pocketfft", "dragon4", "scipy", "odepack", "sklearn", "matplotlib", "seaborn", "arm", "fdlibm", "marimo", "lapack", "smalljac", "psage", "cremona", "turbo", "dejavu", "plotly", "pdfjs", ...PYPI_PARTS], artistic: "packages/sagebrush", web: true },
+  { file: "packages/sagebrush/THIRD-PARTY-NOTICES.txt", what: "the npm package `sagebrush`, its native addon packages (@sagebrush/native-*), its standalone executables, the notebook page (sagebrush.space, the desktop app)", crates: ["sagebrush-web", "sagebrush-raster", "sagebrush-node"], also: [{ manifest: "cloud-core", crates: ["sagebrush-cloud-core"] }], parts: ["cpython", "expat", "numpy", "pocketfft", "dragon4", "scipy", "qhull", "odepack", "sklearn", "matplotlib", "seaborn", "arm", "fdlibm", "marimo", "lapack", "smalljac", "psage", "cremona", "turbo", "dejavu", "plotly", "pdfjs", ...PYPI_PARTS], artistic: "packages/sagebrush", web: true },
 ];
 
 const metas = new Map();
@@ -208,9 +209,12 @@ function render(pkg) {
     ...(standard ? ["-".repeat(72), "The Apache License 2.0 (standard text, for the crates above without license files)", "-".repeat(72), "", APACHE_TEXT, ""] : []),
     ...(pkg.web ? webSection() : []),
   ];
-  // (no trailing whitespace on any line: some license texts carry it, and
-  // git diff --check refuses it)
-  return out.join("\n").replace(/[ \t]+$/gm, "").replace(/\n{3,}/g, "\n\n").trimEnd() + "\n";
+  // Preserve the verbatim Qhull notice, including its trailing spaces.
+  const normalize = (s) => s.replace(/[ \t]+$/gm, "").replace(/\n{3,}/g, "\n\n").trimEnd();
+  const text = normalize(out.join("\n")) + "\n";
+  if (!pkg.parts.includes("qhull")) return text;
+  const copying = readFileSync(join(root, "engine", "qhull", "libqhull_r", "COPYING.txt"), "utf8");
+  return text.replace(normalize(copying) + "\n", copying);
 }
 
 // The npm packages in the notebook page's bundles, and KaTeX's fonts.

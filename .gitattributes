@@ -4,3 +4,7 @@ packages/pypi-*/overlay.patch -whitespace
 app/src-tauri/tests/fleet-fixtures.json eol=lf
 # Preserve literal GLSL strings in the byte-pinned generated Plotly vendor bundle.
 web/vendor/plotly/plotly-sagebrush.min.js -whitespace
+# Keep upstream Qhull files byte-identical, including its copyright text.
+engine/qhull/libqhull_r/* -text -whitespace
+NOTICE.md -whitespace
+packages/sagebrush/THIRD-PARTY-NOTICES.txt -whitespace

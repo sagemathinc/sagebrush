@@ -534,5 +534,194 @@
     ],
     "status": "partial",
     "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.spatial.Delaunay",
+    "kind": "class",
+    "signature": "(points, furthest_site=False, incremental=False, qhull_options=None)",
+    "summary": "Triangulate points in N dimensions and locate queries by simplex.",
+    "examples": [
+      {
+        "code": "from scipy.spatial import Delaunay\nDelaunay([[0,0],[0,2],[2,0],[3,3],[.5,.5]]).simplices",
+        "expected": "array([[4, 1, 0],\n       [2, 4, 0],\n       [4, 2, 3],\n       [1, 4, 3]], dtype=int32)\n"
+      }
+    ],
+    "differs": [
+      "Batch mode only. Qhull options are limited to QJ, Pp, Qt, Qbb, Qc, Qz, Qx, Q12 and QG with a point index.",
+      "Qhull errors report the primary diagnostic. A joggle that needs a restart fails.",
+      "Transform rounding follows the small-matrix OpenBLAS kernels in the Linux SciPy wheel and may differ on other backends."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.spatial.ConvexHull",
+    "kind": "class",
+    "signature": "(points, incremental=False, qhull_options=None)",
+    "summary": "Compute hull vertices, simplicial facets, supporting planes, area and volume.",
+    "examples": [
+      {
+        "code": "from scipy.spatial import ConvexHull\nConvexHull([[0,0],[0,2],[2,0],[3,3],[.5,.5]]).vertices",
+        "expected": "array([1, 0, 2, 3], dtype=int32)\n"
+      }
+    ],
+    "differs": [
+      "Batch mode only. Qhull options are limited to QJ, Pp, Qt, Qbb, Qc, Qz, Qx, Q12 and QG with a point index.",
+      "Qhull errors report the primary diagnostic. A joggle that needs a restart fails."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.spatial.Voronoi",
+    "kind": "class",
+    "signature": "(points, furthest_site=False, incremental=False, qhull_options=None)",
+    "summary": "Partition space into nearest or furthest point regions.",
+    "examples": [
+      {
+        "code": "from scipy.spatial import Voronoi\nVoronoi([[0,0],[0,2],[2,0],[3,3],[.5,.5]]).ridge_points",
+        "expected": "array([[4, 1],\n       [4, 0],\n       [4, 2],\n       [1, 0],\n       [1, 3],\n       [0, 2],\n       [2, 3]], dtype=int32)\n"
+      }
+    ],
+    "differs": [
+      "Batch mode only. Qhull options are limited to QJ, Pp, Qt, Qbb, Qc, Qz, Qx, Q12 and QG with a point index.",
+      "Qhull errors report the primary diagnostic. A joggle that needs a restart fails."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.spatial.HalfspaceIntersection",
+    "kind": "class",
+    "signature": "(halfspaces, interior_point=None, incremental=False, qhull_options=None)",
+    "summary": "Intersect linear inequalities given a strictly interior point.",
+    "examples": [
+      {
+        "code": "from scipy.spatial import HalfspaceIntersection\nh = np.array([[-1.,0,0],[0.,-1,0],[1.,1,-1]])\nHalfspaceIntersection(h, np.array([.25,.25])).intersections",
+        "expected": "array([[-5.55111512e-17,  1.00000000e+00],\n       [ 0.00000000e+00,  0.00000000e+00],\n       [ 1.00000000e+00,  0.00000000e+00]])\n"
+      }
+    ],
+    "differs": [
+      "Omitting interior_point or passing None raises NotImplementedError. scipy.optimize.linprog is not available.",
+      "Batch mode only. Qhull options are limited to QJ, Pp, Qt, Qbb, Qc, Qz, Qx, Q12 and QG with a point index.",
+      "Qhull errors report the primary diagnostic. A joggle that needs a restart fails."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.spatial.QhullError",
+    "kind": "class",
+    "signature": "(message)",
+    "summary": "Exception for geometric failures in Qhull.",
+    "examples": [
+      {
+        "code": "from scipy.spatial import QhullError\nissubclass(QhullError, RuntimeError)",
+        "expected": "True\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.spatial.tsearch",
+    "kind": "function",
+    "signature": "(tri, xi)",
+    "summary": "Locate points in a Delaunay triangulation, returning -1 for points outside.",
+    "examples": [
+      {
+        "code": "from scipy.spatial import Delaunay, tsearch\ntsearch(Delaunay([[0,0],[0,2],[2,0],[3,3],[.5,.5]]), [[1,1],[4,4]])",
+        "expected": "array([ 3, -1], dtype=int32)\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.spatial.delaunay_plot_2d",
+    "kind": "function",
+    "signature": "(tri, ax=None)",
+    "summary": "Draw a planar Delaunay triangulation and return the figure.",
+    "examples": [
+      {
+        "code": "from scipy.spatial import Delaunay, delaunay_plot_2d\nimport matplotlib.pyplot as plt\nfig = delaunay_plot_2d(Delaunay([[0,0],[0,2],[2,0],[3,3],[.5,.5]]))\nplt.close(fig)\nlen(fig.axes)",
+        "expected": "1\n"
+      }
+    ],
+    "differs": [
+      "Uses the available Sagebrush matplotlib artists and styles."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.spatial.convex_hull_plot_2d",
+    "kind": "function",
+    "signature": "(hull, ax=None)",
+    "summary": "Draw a planar convex hull and return the figure.",
+    "examples": [
+      {
+        "code": "from scipy.spatial import ConvexHull, convex_hull_plot_2d\nimport matplotlib.pyplot as plt\nfig = convex_hull_plot_2d(ConvexHull([[0,0],[0,2],[2,0],[3,3],[.5,.5]]))\nplt.close(fig)\nlen(fig.axes)",
+        "expected": "1\n"
+      }
+    ],
+    "differs": [
+      "Uses the available Sagebrush matplotlib artists and styles."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.spatial.voronoi_plot_2d",
+    "kind": "function",
+    "signature": "(vor, ax=None, **kw)",
+    "summary": "Draw a planar Voronoi diagram and return the figure.",
+    "examples": [
+      {
+        "code": "from scipy.spatial import Voronoi, voronoi_plot_2d\nimport matplotlib.pyplot as plt\nfig = voronoi_plot_2d(Voronoi([[0,0],[0,2],[2,0],[3,3],[.5,.5]]))\nplt.close(fig)\nlen(fig.axes)",
+        "expected": "1\n"
+      }
+    ],
+    "differs": [
+      "Uses the available Sagebrush matplotlib artists and styles."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "matplotlib.pyplot.triplot",
+    "kind": "function",
+    "signature": "(x, y, triangles=None, **kw)",
+    "summary": "Draw each edge of a triangulation once.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nlines = plt.triplot([0,1,0], [0,0,1], [[0,1,2]])\nplt.close()\nlen(lines)",
+        "expected": "2\n"
+      }
+    ],
+    "differs": [
+      "Requires explicit triangles and default styling."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.axes.Axes.triplot",
+    "kind": "method",
+    "signature": "(x, y, triangles=None, **kw)",
+    "summary": "Draw each edge of a triangulation once.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nlines = plt.gca().triplot([0,1,0], [0,0,1], [[0,1,2]])\nplt.close()\nlen(lines)",
+        "expected": "2\n"
+      }
+    ],
+    "differs": [
+      "Requires explicit triangles and default styling."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
   }
 ]

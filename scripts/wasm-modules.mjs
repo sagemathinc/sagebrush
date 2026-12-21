@@ -1,4 +1,4 @@
-// The six WebAssembly modules in wasm/ and their pins (design/wasm-artifacts.md).
+// The WebAssembly modules in wasm/ and their pins (design/wasm-artifacts.md).
 // wasm/pins.json holds each module's sha256 and exact length; bytes match a pin
 // when both are equal.  This module reads the pins, says what state each file
 // in wasm/ is in, and checks a run's modules against its mode:
@@ -16,13 +16,14 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
-export const MODULES = ["sagebrush-engine.wasm", "sagebrush-raster.wasm", "sagebrush-mp.wasm", "sagebrush-nd.wasm", "sagebrush-skltree.wasm", "sagebrush-cloud-core.wasm"];
+export const MODULES = ["sagebrush-engine.wasm", "sagebrush-raster.wasm", "sagebrush-mp.wasm", "sagebrush-nd.wasm", "sagebrush-skltree.wasm", "sagebrush-qhull.wasm", "sagebrush-cloud-core.wasm"];
 export const BUILDERS = {
   "sagebrush-engine.wasm": "node scripts/build-engine.mjs",
   "sagebrush-raster.wasm": "node scripts/build-engine.mjs (or scripts/build-raster.mjs)",
   "sagebrush-mp.wasm": "node scripts/build-mp.mjs",
   "sagebrush-nd.wasm": "node scripts/build-engine.mjs (or scripts/build-nd.mjs)",
   "sagebrush-skltree.wasm": "node scripts/build-engine.mjs (or scripts/build-skltree.mjs)",
+  "sagebrush-qhull.wasm": "node scripts/build-engine.mjs (or scripts/build-qhull.mjs)",
   "sagebrush-cloud-core.wasm": "node scripts/build-engine.mjs (or scripts/build-cloud-core.mjs)",
 };
 const MAX_BYTES = 64 << 20; // no module comes near this; a pin above it is a mistake
@@ -48,6 +49,8 @@ export const SOURCE_PATHS = [
   "scripts/build-raster.mjs",
   "scripts/build-mp.mjs",
   "scripts/build-skltree.mjs",
+  "scripts/build-qhull.mjs",
+  "scripts/native-build-requirements.txt",
   "scripts/install-engine-wasm.mjs",
   "cloud-core", // the browser cloud core (sagebrush-cloud-core.wasm), with its rust-toolchain.toml
   "scripts/build-cloud-core.mjs",
@@ -401,7 +404,7 @@ export function runMode(env = process.env) {
   return "pinned";
 }
 
-// Check all six modules for a run in `mode`, immediately before reading them.  Returns
+// Check all modules for a run in `mode`, immediately before reading them.  Returns
 // one line per module for the run's log; throws, naming every module that fails.
 // (pending pins may omit a module new in MODULES, readPins: it never passes as pinned; only a local build in local
 // mode uses it, labelled, and otherwise the error names it and says how to build it)

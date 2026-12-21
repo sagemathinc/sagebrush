@@ -257,7 +257,7 @@ function luSolve(L: { lu: Float64Array; piv: number[] }, n: number, B: Float64Ar
 // ||A^-1||_1 (ACM TOMS 14, 1988, Algorithm 674; LAPACK's dlacn2), the same steps; the solves here are row
 // dot products in one running sum, so the rounding is this backend's own. 0 if anorm is 0 or the estimate is
 // not finite or 0. The TypeScript path of mldivide, where engine/nd doesn't run.
-function gecon(L: Float64Array, n: number, anorm: number): number {
+export function gecon(L: Float64Array, n: number, anorm: number): number {
   if (n === 0) return Infinity;
   if (anorm === 0) return 0;
   return invNormEst(n, (x: Float64Array, t: boolean) => {
