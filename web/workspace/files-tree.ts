@@ -1,0 +1,1534 @@
+// The Files tree (spec r1, Dec 18 2026), in the sidebar, as VS Code has it: each place files live (This browser, a Cloud
+// volume, a machine: the Files section's registered locations, web/workspace/locations.ts, each seen through
+// place-io.ts's placeIOOf), each with a line saying whether it's live, read only or offline. Folders open and close as
+// they're asked for, and an open folder follows what changes in it (the location's onChange). Files open beside the
+// chat; every row has Copy address (the canonical `place:/path`, address.ts's addressOf).
+// What it does to files: New (notebook, Markdown, LaTeX, whiteboard, whitespace, any file, folder), Upload (and drop),
+// Rename (in place), Delete (to that place's Trash, with Undo), Cut, Copy and Paste (within a place by its own rename;
+// across places by reading the file and writing it there), with Ctrl/Cmd+C, X, V and Delete on the focused tree.
+// A place that's offline is greyed, with what was last seen of it (kept small, in this browser).
+// Ported from the Agents prototype's files-tree.ts (its hosts' fs.* verbs and Cloud's store are the locations' verbs
+// here; its Cloud History, host terminals and "Move to Cloud" parts are left for their own slices).
+import { byTree, sortTree } from "./name-order";
+
+export type HostState = "connected" | "connecting" | "offline";
+export type Entry = { name: string; kind: "file" | "dir" | "link"; size: number; mtime?: number; target?: string };
+/** A place the tree shows (one per registered location): its key (`place`, the location's id), its heading, its files,
+ *  how it is (`state`, and its line's words), its icon, and whether the person can change files there. */
+export type TreePlace = { place: string; label: string; io: PlaceIO; state: HostState; line: string; icon?: string; writable: boolean; kind?: string };
+/** A file or folder of a place, as the tree names it: its place's key and its path there. */
+export type TreeAddr = { place: string; path: string };
+/** What the tree's Trash shows of a place's Trash: each entry's name, where it is in the Trash, the folder it was in
+ *  (when the place says), when it went, its size; put back (what's said) and, a file, read to be shown. */
+export type TrashItem = { name: string; path: string; from: string; time: number; size?: () => Promise<string>; restore: (() => Promise<string>) | null; restoreLabel?: string; read?: () => Promise<Uint8Array> };
+export interface TreeHooks {
+  /** the places, in the order they're drawn */
+  places(): TreePlace[];
+  /** a file opened (from the tree: editable). `preview`: a single click in the tree, a preview tab (the next single
+   *  click replaces it, as VS Code has it); `pin`: a double click, a normal tab */
+  open(a: TreeAddr, how: { readOnly?: boolean; preview?: boolean; pin?: boolean }): void;
+  /** a file or folder about to be moved or renamed: what's open of it saved first (its tabs follow it after: moved) */
+  moving?(a: TreeAddr): Promise<void>;
+  /** a file or folder moved or renamed (`from` → `to`, either a place's): its open tabs follow it */
+  moved?(from: TreeAddr, to: TreeAddr): void;
+  toast(text: string, o?: { ms?: number; undo?: () => unknown; near?: boolean }): void;
+  copyText(text: string): void;
+  /** a deleted file shown, read only, in `box` (a notebook as a notebook, Markdown drawn, text as text) */
+  preview?(box: HTMLElement, name: string, bytes: Uint8Array): void;
+  /** the 3D view, where this page offers it: a folder's 3D view (`kind` "folder") and a notebook's View in 3D
+   *  ("notebook"), by ⋯ and right-click */
+  view3d?(a: TreeAddr, kind: "folder" | "notebook"): void;
+  examples?(): void;
+  /** New is near (its menu opened): what it opens with, loaded now */
+  warm?(): void;
+  /** the file shown beside the chat now, highlighted in the tree (null: none) */
+  shown?(): TreeAddr | null;
+}
+const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = "", text = "") => Object.assign(document.createElement(tag), { className: cls, textContent: text });
+export const sizeText = (n: number) => (n < 1024 ? `${n} B` : n < 1 << 20 ? `${(n / 1024).toFixed(n < 10240 ? 1 : 0)} KB` : n < 1 << 30 ? `${(n / (1 << 20)).toFixed(n < 10 << 20 ? 1 : 0)} MB` : `${(n / (1 << 30)).toFixed(2)} GB`);
+const ago = (t: number) => { const s = Math.max(0, Math.round((Date.now() - t) / 1000)); return s < 60 ? "just now" : s < 3600 ? `${Math.round(s / 60)} min ago` : s < 86400 ? `${Math.round(s / 3600)} h ago` : new Date(t).toLocaleDateString(); };
+const joinPath = (dir: string, name: string) => (dir === "/" ? "/" + name : `${dir}/${name}`);
+const parentOf = (p: string) => p.replace(/\/[^/]*$/, "") || "/";
+const baseOf = (p: string) => p.split("/").pop() || p;
+const errText = (e: unknown) => String((e as Error)?.message ?? e).slice(0, 200);
+const badName = (n: string) => !n || n === "." || n === ".." || /[/\x00-\x1f]/.test(n);
+// (a place that doesn't say how large a file it takes (PlaceIO.maxBytes): files of up to 9 MB are written to it from
+//  here)
+const WRITE_MAX = 9_000_000;
+// ---- what this browser keeps (small): the listings last seen of each place's open folders (for when it's offline), the
+//      places seen (each opens the first time it's seen)
+const KEEP = "sb-files-v1", OPEN = "sb-files-open-v1", HIDDEN = "sb-files-hidden", RECENT = "sb-files-recent-v1", SEEN = "sb-files-seen-v1";
+type Kept = { lists: Record<string, { at: number; entries: Entry[] }> };
+const readJSON = <T>(k: string, d: T): T => { try { const v = JSON.parse(localStorage.getItem(k) ?? "null"); return v ?? d; } catch { return d; } };
+const kept: Kept = (() => { const k = readJSON<Kept>(KEEP, { lists: {} }); return { lists: k.lists && typeof k.lists === "object" ? k.lists : {} }; })();
+let keepTimer = 0;
+function keep() {
+  clearTimeout(keepTimer);
+  keepTimer = window.setTimeout(() => {
+    // (at most ~150 KB: the oldest listings go first)
+    let text = JSON.stringify(kept);
+    if (text.length > 150_000) {
+      const keys = Object.keys(kept.lists).sort((a, b) => kept.lists[a].at - kept.lists[b].at);
+      while (text.length > 150_000 && keys.length) { delete kept.lists[keys.shift()!]; text = JSON.stringify(kept); }
+    }
+    try { localStorage.setItem(KEEP, text); } catch {}
+  }, 300);
+}
+/** The files opened last (addresses, newest first): the @ picker shows them first. */
+export function recentFiles(): string[] { const v = readJSON<string[]>(RECENT, []); return Array.isArray(v) ? v.filter((x) => typeof x === "string") : []; }
+/** A file opened: its address (the canonical text) first among the recent ones. */
+export function noteRecent(t: string) {
+  try { localStorage.setItem(RECENT, JSON.stringify([t, ...recentFiles().filter((x) => x !== t)].slice(0, 30))); } catch {}
+}
+
+// ---- a place's files: what the tree, the editors and Paste do with them
+export interface PlaceIO {
+  place: string;
+  label: string;
+  live(): boolean;
+  /** whether the person can change files there now (absent: yes) */
+  writable?(): boolean;
+  list(path: string): Promise<{ entries: Entry[]; truncated?: boolean }>;
+  /** A page of a folder (a host's fs.list by pages: in the tree's order, every page of one `version` the same order;
+   *  `hidden`: dot files counted and shown; `found`: where the names in `find` are). `full`: the host lists folders
+   *  whole (an older host): its listing, as list() has it. */
+  listPage?(path: string, o: { offset: number; limit: number; hidden: boolean; find?: string[] }): Promise<ListPage | { full: true; entries: Entry[]; truncated?: boolean }>;
+  /** (`fresh`: shown from what this browser kept; settles once read live: true if it had changed) */
+  read(path: string): Promise<{ bytes: Uint8Array; etag?: string; mime?: string; fresh?: Promise<boolean> }>;
+  /** written: `etag` the version it replaces (a conflict if the file isn't that one now); `create` only if it isn't there;
+   *  `queued`: told as soon as a read would find it (My files: queued for its next version, before that's saved) */
+  write(path: string, bytes: Uint8Array, o?: { etag?: string; create?: boolean; queued?: () => void }): Promise<{ etag?: string; conflict?: boolean }>;
+  exists(path: string): Promise<boolean>;
+  /** why `path` can't be read here yet, while the place is up (Cloud: its folder's key not open yet, as while the
+   *  account's keychain opens after a sign-in); null when it can */
+  whyNot?(path: string): string | null;
+  stat?(path: string): Promise<{ etag?: string; size?: number; kind?: string }>;
+  mkdir(path: string): Promise<void>;
+  /** to the place's Trash; what undoes it */
+  trash(path: string): Promise<() => Promise<unknown>>;
+  rename?(from: string, to: string): Promise<void>;
+  copy?(from: string, to: string): Promise<{ files?: number; bytes?: number }>;
+  /** Many writes into a place that saves versions (My files): queued, saved a batch at a time (a version per 500
+   *  files or 64 MB, or at the end), not one version per file; done() saves what's left and waits for all of it.
+   *  Only for what can't be there already (a folder this copy just made). Null: write one by one. */
+  batch?(path: string): Batch | null;
+  /** the canonical address of a path there (`place:/path`), or null if it has none */
+  address?(path: string): string | null;
+  /** what's in its Trash, where it has one */
+  trashList?(): Promise<TrashItem[]>;
+  /** told when anything in it may have changed; returns the unsubscribe */
+  onChange?(cb: () => void): () => void;
+  /** the largest file written to it from here (absent: WRITE_MAX) */
+  maxBytes?: number;
+}
+export type ListPage = { entries: Entry[]; offset: number; total: number; version: string; found?: Record<string, number> };
+export type Batch = { write(path: string, bytes: Uint8Array): void; mkdir(path: string): void; done(): Promise<void> };
+/** A new notebook's .ipynb (nbformat 4): one empty code cell, in `mode`'s kernel (Python by default). What a new
+ *  notebook is made with, and what an empty .ipynb (0 bytes) opens as. */
+export function emptyNotebook(mode: "python" | "sage" = "python"): string {
+  const ks = mode === "sage" ? { name: "sagemath", display_name: "SageMath", language: "sage" } : { name: "python3", display_name: "Python 3", language: "python" };
+  const id = crypto.randomUUID().replace(/-/g, "").slice(0, 8);
+  return JSON.stringify({ cells: [{ cell_type: "code", execution_count: null, id, metadata: {}, outputs: [], source: [] }], metadata: { kernelspec: ks, language_info: { name: ks.language } }, nbformat: 4, nbformat_minor: 5 }, null, 1) + "\n";
+}
+/** A name free in that folder: the name, else "name (copy).ext", "name (copy 2).ext", ... */
+async function freeName(io: PlaceIO, to: string): Promise<string> {
+  if (!(await io.exists(to))) return to;
+  const m = /^(.*?)(\.[^./]*)?$/.exec(to)!;
+  for (let i = 1; i < 100; i++) { const t = `${m[1]} (copy${i > 1 ? ` ${i}` : ""})${m[2] ?? ""}`; if (!(await io.exists(t))) return t; }
+  throw new Error("no free name for it");
+}
+/** How a copy is going: files and bytes so far; `tick` told after each file; `batch` its writes' (dst.batch). */
+type Copying = { files: number; bytes: number; tick?: (n: Copying) => void; batch?: Batch | null; cancelled?: () => boolean };
+/** A file or folder copied from one place to another, by reading and writing; how many files and bytes. In a folder it
+ *  made itself (`fresh`), its files are read a few at a time and written in the place's batches (My files: a version per
+ *  batch, not per file: William, Dec 19, 175 files made 175 versions). */
+async function copyAcross(src: PlaceIO, from: string, kind: string, dst: PlaceIO, to: string, n: Copying = { files: 0, bytes: 0 }, fresh = false): Promise<Copying> {
+  const b = fresh ? n.batch ?? null : null;
+  if (kind === "dir") {
+    if (b) b.mkdir(to); else await dst.mkdir(to);
+    const es = (await src.list(from)).entries.filter((e) => e.kind !== "link");
+    // (its files a few at a time; its folders one after another)
+    const files = es.filter((e) => e.kind !== "dir");
+    let at = 0;
+    await Promise.all(Array.from({ length: Math.min(6, files.length) }, async () => {
+      while (at < files.length) {
+        const e = files[at++];
+        if (n.cancelled?.()) throw new Error("cancelled");
+        if (n.files > 20000) throw new Error("more than 20,000 files: copy fewer at once");
+        await copyAcross(src, joinPath(from, e.name), e.kind, dst, joinPath(to, e.name), n, true);
+      }
+    }));
+    for (const e of es) if (e.kind === "dir") { if (n.cancelled?.()) throw new Error("cancelled"); await copyAcross(src, joinPath(from, e.name), e.kind, dst, joinPath(to, e.name), n, true); }
+    return n;
+  }
+  const r = await src.read(from);
+  if (b) b.write(to, r.bytes);
+  else { const w = await dst.write(to, r.bytes, { create: true }); if (w.conflict) throw new Error(`${baseOf(to)} is already there`); }
+  n.files++; n.bytes += r.bytes.length;
+  n.tick?.(n);
+  return n;
+}
+/** copyAcross, its writes batched where the place batches them, and all of them saved when it returns. */
+async function copyAll(src: PlaceIO, from: string, kind: string, dst: PlaceIO, to: string, tick?: (n: Copying) => void, cancelled?: () => boolean): Promise<Copying> {
+  const n: Copying = { files: 0, bytes: 0, tick, cancelled, batch: kind === "dir" ? dst.batch?.(to) ?? null : null };
+  // (a folder at a free name (Paste's, a drop's): nothing there to keep, so it's written whole in the batches too)
+  try { await copyAcross(src, from, kind, dst, to, n, !!n.batch); }
+  finally { if (n.batch) await n.batch.done(); }
+  return n;
+}
+/** How many files are under `path` (a folder; at most `max`): a copy's "42 of 175". */
+async function countFiles(io: PlaceIO, path: string, max = 20000): Promise<number> {
+  let n = 0;
+  const walk = async (p: string, depth: number): Promise<void> => {
+    if (n > max || depth > 32) return;
+    for (const e of (await io.list(p)).entries) { if (e.kind === "dir") await walk(joinPath(p, e.name), depth + 1); else if (e.kind !== "link") n++; }
+  };
+  await walk(path, 0);
+  return n;
+}
+
+type Clip = { cut: boolean; items: { place: string; path: string; kind: string; size: number }[] };
+type Row = { key: string; place: string; path: string; kind: "place" | "dir" | "file" | "link" | "note" | "trash" | "slot"; depth: number; name: string; size?: number; off: boolean; editing?: Editing; target?: string; action?: { label: string; run: () => void }; pending?: boolean; pendingWhat?: string;
+  /** a host's folder in Cloud: its line, and its lock's words */
+  status?: string; lock?: string;
+  /** a folder: how many entries it has, when that's known (a large one says so: "huge (100,000 items)") */
+  count?: number;
+  /** a row of a folder listed by pages: its index there (a "slot" is one not fetched yet; its `path` is the folder's) */
+  at?: number;
+  /** the file shown beside the chat */
+  shown?: boolean };
+/** A name being typed in the tree: a rename, or a new file or folder (`initial`: the name offered, e.g. Untitled.ipynb) */
+type Editing = { kind: "rename" | "file" | "folder"; place: string; dir: string; path?: string; initial?: string; whole?: boolean };
+/** What "+" makes in a folder: a notebook, a Markdown file, a LaTeX document, a whiteboard, a whitespace, any file
+ *  (named by the person), a folder */
+export type NewKind = "notebook" | "markdown" | "latex" | "whiteboard" | "whitespace" | "file" | "folder";
+const NEW_NAME: Record<NewKind, [string, string]> = { notebook: ["Untitled", ".ipynb"], markdown: ["Untitled", ".md"], latex: ["Untitled", ".tex"], whiteboard: ["Untitled", ".board.json"], whitespace: ["Untitled", ".space.json"], file: ["untitled", ".txt"], folder: ["New folder", ""] };
+/** The New section, one list for every place it's shown (William, Dec 19: the "+" menu and ⋯ had drifted apart): Files'
+ *  "+" and each folder's, ⋯ and right-click on a row. The same items in the same order, in sentence case; an ellipsis
+ *  exactly where the item asks for more (a name typed whole, a file chosen, an example picked); the extension made, as
+ *  quiet text on the right of a menu's item. `null`: the rule between making and bringing in. */
+export type NewKey = NewKind | "upload" | "examples";
+export const NEW_SECTION: ({ key: NewKey; label: string; ext?: string; title: string } | null)[] = [
+  { key: "notebook", label: "New notebook", ext: ".ipynb", title: "A Jupyter notebook: code and its output, math and text" },
+  { key: "markdown", label: "New Markdown file", ext: ".md", title: "A Markdown document, with math" },
+  { key: "latex", label: "New LaTeX document", ext: ".tex", title: "A LaTeX document, built in this browser as you type" },
+  { key: "whiteboard", label: "New whiteboard", ext: ".board.json", title: "A whiteboard: notes, math and code on an endless page" },
+  { key: "whitespace", label: "New whitespace (3D)", ext: ".space.json", title: "A whitespace: notes, math and code as a space in 3D, to walk or fly through" },
+  { key: "file", label: "New file…", title: "A file of any kind: type its whole name" },
+  { key: "folder", label: "New folder", title: "A folder" },
+  null,
+  { key: "upload", label: "Upload…", title: "Files from this computer" },
+  { key: "examples", label: "Examples…", title: "Notebooks, whiteboards and documents to start from" },
+];
+/** A new LaTeX document's text (as Home's New LaTeX document makes it). */
+export const NEW_TEX = "\\documentclass{article}\n\\begin{document}\n\n\\end{document}\n";
+/** A new whitespace's text (New whitespace (3D)): one note, saying what to do (web/space/format.md). */
+export const NEW_SPACE = JSON.stringify({
+  format: "sagebrush-space", version: 1, title: "A new whitespace",
+  nodes: [{ id: "start", kind: "note", title: "Start here", group: "notes",
+    text: "# A new whitespace\n\nA board in 3D. Press **I** (or **Edit**) to add notes and code, link them and move them around; notes are Markdown with math, such as $e^{i\\pi} + 1 = 0$.\n\n**Save** writes it back to this file." }],
+  edges: [], selected: null,
+}, null, 1) + "\n";
+/** A new whiteboard's text (New whiteboard): an empty board (web/board-format.md). */
+export const NEW_BOARD = JSON.stringify({ format: "sagebrush-board", version: 1, title: "Untitled", nodes: [], edges: [] }, null, 1) + "\n";
+/** A new file's first bytes: a notebook is a real one (nbformat 4, one empty code cell), a LaTeX document, a whiteboard
+ *  and a whitespace their first text, the rest empty. */
+const firstBytes = (name: string) => (/\.ipynb$/i.test(name) ? new TextEncoder().encode(emptyNotebook()) : /\.tex$/i.test(name) ? new TextEncoder().encode(NEW_TEX) : /\.space\.json$/i.test(name) ? new TextEncoder().encode(NEW_SPACE) : /\.board\.json$/i.test(name) ? new TextEncoder().encode(NEW_BOARD) : new Uint8Array());
+/** Where a name's extension starts (a two-part one, .space.json or .board.json, whole), or -1. */
+const extAt = (n: string) => { const m = /\.(?:space|board)\.json$/i.exec(n); return m ? m.index : n.lastIndexOf("."); };
+const DND = "application/x-sb-files";
+
+export function createFiles(hooks: TreeHooks) {
+  /** A place by its key: its files, how it's doing. */
+  function placeOf(name: string): { io: PlaceIO; pl: TreePlace } | null {
+    const pl = hooks.places().find((p) => p.place === name);
+    return pl ? { io: pl.io, pl } : null;
+  }
+  const placeNames = () => hooks.places().map((p) => p.place);
+  const labelOf = (place: string) => placeOf(place)?.pl.label ?? place;
+  // (every place's files start at its top)
+  const rootOf = (place: string) => (placeOf(place) ? "/" : null);
+  // ---- listings: in memory, and the open folders' kept for when a host is offline. A host's folder is listed by pages
+  //      (Dec 19 2026: a folder of 100,000 files): its first page, then each page as it's scrolled into view (`paged`:
+  //      the host's order and count, the entries fetched so far by index); Cloud's are listed whole (decoded once).
+  type Pages = { total: number; version: string; hidden: boolean; slots: (Entry | undefined)[]; asked: Set<number> };
+  type Listing = { entries: Entry[]; truncated?: boolean; paged?: Pages };
+  const lists = new Map<string, Listing | "loading" | { error: string }>();
+  const PAGE = 500;
+  const pagedOf = (key: string) => { const l = lists.get(key); return l && typeof l === "object" && "entries" in l ? l.paged ?? null : null; };
+  /** A folder's entries, when it's listed: the count (a paged one's total), else undefined. */
+  const countOf = (key: string) => { const l = lists.get(key); return l && typeof l === "object" && "entries" in l ? (l.paged ? l.paged.total : l.entries.length) : undefined; };
+  // (the large folders seen (1,000 entries or more), with their counts, kept in this browser: "Loading 100,000 entries…"
+  //  while one is listed again, and its count on its row before)
+  const BIG = 1000, BIGS = "sb-files-big-v1";
+  const bigSeen: Record<string, number> = (() => { const v = readJSON<Record<string, number>>(BIGS, {}); return v && typeof v === "object" ? v : {}; })();
+  const noteCount = (key: string, n: number) => {
+    if ((n >= BIG ? bigSeen[key] === n : !(key in bigSeen))) return;
+    if (n >= BIG) bigSeen[key] = n; else delete bigSeen[key];
+    const ks = Object.keys(bigSeen); for (const x of ks.slice(0, Math.max(0, ks.length - 200))) delete bigSeen[x];
+    try { localStorage.setItem(BIGS, JSON.stringify(bigSeen)); } catch {}
+  };
+  /** What a folder being listed says: how many entries it's loading, when known; how much a large one has to decode. */
+  const loadingText = (place: string, path: string) => {
+    const n = bigSeen[k(place, path)];
+    if (n) return `Loading ${n.toLocaleString("en")} entries…`;
+    return "Loading…";
+  };
+  // (a file or folder just made here, shown at once and kept shown until a listing has it: a listing asked for before it
+  //  was made, or Cloud's from the drive before the sync, never makes it blink out)
+  const pendingNew = new Map<string, { place: string; dir: string; entry: Entry; at: number; what?: string }>();
+  // (a file or folder being moved: hidden where it was at once, shown where it goes (greyed, "moving…"), until it's
+  //  done; put back, with a toast, if it fails (William, Dec 19: a move "took about 10s for anything to happen"))
+  const movingAway = new Map<string, number>();
+  // ---- transfers running (William, Dec 19: the progress toast sat "right in the middle of the document I'm looking
+  //      at"): shown in the Files panel, a strip at its foot (a thin bar, what and how far, Cancel, and ✕ to hide it
+  //      while it goes on), the target folder's row, and Files' Activity; one short toast near the panel at the end
+  type Transfer = { id: number; what: string; done: number; total: number; bytes: number; started: number; hidden: boolean; cancelled: boolean };
+  const transfers = new Map<number, Transfer>();
+  let transferSeq = 0;
+  const transferWatchers = new Set<() => void>();
+  const stripSlot = el("div", "ft-transfers");
+  function drawStrip() {
+    const shown = [...transfers.values()].filter((t) => !t.hidden && Date.now() - t.started >= 400);
+    stripSlot.replaceChildren(...shown.map((t) => {
+      const row = el("div", "ft-transfer");
+      row.dataset.transfer = String(t.id);
+      const bar = el("div", "ft-transfer-bar"), fill = el("div", "ft-transfer-fill");
+      fill.style.width = t.total ? `${Math.min(100, Math.round((100 * t.done) / t.total))}%` : "0%";
+      bar.append(fill);
+      if (!t.total) bar.classList.add("busy");
+      const text = el("span", "ft-transfer-text", t.cancelled ? `${t.what}: cancelling…` : `${t.what}: ${t.total ? `${t.done.toLocaleString("en")} of ${t.total.toLocaleString("en")} files` : `${t.done.toLocaleString("en")} files`}${t.bytes ? `, ${sizeText(t.bytes)}` : ""}…`);
+      const cancel = el("button", "ft-transfer-cancel", "Cancel"); cancel.type = "button"; cancel.title = "Stop it after the file it's on (what's copied stays)"; cancel.disabled = t.cancelled;
+      cancel.onclick = () => cancelTransfer(t.id);
+      const hide = el("button", "ft-transfer-hide", "✕"); hide.type = "button"; hide.title = "Hide this (it goes on; Files' Activity shows it)"; hide.setAttribute("aria-label", hide.title);
+      hide.onclick = () => { t.hidden = true; drawStrip(); };
+      row.append(bar, text, cancel, hide);
+      return row;
+    }));
+    for (const f of transferWatchers) try { f(); } catch {}
+  }
+  const beginTransfer = (what: string): Transfer => { const t: Transfer = { id: ++transferSeq, what, done: 0, total: 0, bytes: 0, started: Date.now(), hidden: false, cancelled: false }; transfers.set(t.id, t); setTimeout(drawStrip, 450); return t; };
+  let stripFrame = 0;
+  const transferMoved = () => { if (!stripFrame) stripFrame = requestAnimationFrame(() => { stripFrame = 0; drawStrip(); }); };
+  const endTransfer = (t: Transfer) => { transfers.delete(t.id); drawStrip(); };
+  function cancelTransfer(id: number) { const t = transfers.get(id); if (t) { t.cancelled = true; drawStrip(); } }
+  /** folders a copy is filling now (their keys): never "(empty)" while it does */
+  const filling = new Set<string>();
+  const inFilling = (place: string, path: string) => { for (const f of filling) { const [pl, pa] = f.split("\u0000"); if (pl === place && (path === pa || path.startsWith(pa + "/"))) return true; } return false; };
+  const k = (place: string, path: string) => `${place}\u0000${path}`;
+  const open = new Set<string>(readJSON<string[]>(OPEN, []));
+  const saveOpen = () => { try { localStorage.setItem(OPEN, JSON.stringify([...open].slice(-300))); } catch {} };
+  let showHidden = (() => { try { return localStorage.getItem(HIDDEN) === "1"; } catch { return false; } })();
+  /** A folder listed (again); `reveal`: a name in it to scroll to once it's drawn (a file renamed: in its new place in
+   *  the order, maybe a page not fetched yet). */
+  async function load(place: string, path: string, reveal?: string) {
+    const p = placeOf(place);
+    if (!p || !p.io.live()) return;
+    const key = k(place, path);
+    if (!lists.has(key)) lists.set(key, "loading");
+    try {
+      // (what's shown being made or moved here: found in the host's whole listing, not only in the page fetched)
+      const pre = path === "/" ? key : key + "/";
+      const names = [...(reveal ? [reveal] : []), ...[...pendingNew.values()].filter((pn) => pn.place === place && pn.dir === path).map((pn) => pn.entry.name),
+        ...[...movingAway.keys()].filter((mk) => mk.startsWith(pre) && !mk.slice(pre.length).includes("/")).map((mk) => mk.slice(pre.length))];
+      let r: Listing, has: (name: string) => boolean;
+      const first = p.io.listPage ? await p.io.listPage(path, { offset: 0, limit: PAGE, hidden: showHidden, find: names.slice(0, 50) }) : null;
+      if (first && !("full" in first) && first.total > first.entries.length) {
+        // (a large folder: its first page now, the rest as it's scrolled to; the pages on screen now asked for again)
+        const pg: Pages = { total: first.total, version: first.version, hidden: showHidden, slots: new Array(first.total), asked: new Set([0]) };
+        first.entries.forEach((e, i) => { pg.slots[first.offset + i] = e; });
+        r = { entries: first.entries.slice(), paged: pg };
+        const found = first.found ?? {};
+        has = (n) => n in found || r.entries.some((e) => e.name === n);
+        const shownNow = pagesShown(key);
+        lists.set(key, r);
+        for (const i of shownNow) if (i) void loadPage(place, path, i);
+        // (a row made here, found in the listing: its page fetched, and it shown if it's focused)
+        for (const [n, at] of Object.entries(found)) { const pk = k(place, joinPath(path, n)); if (pendingNew.has(pk) || n === reveal) { void loadPage(place, path, Math.floor(at / PAGE)); if (focusKey === pk) revealWanted = pk; } }
+      } else {
+        if (reveal && focusKey === k(place, joinPath(path, reveal))) revealWanted = focusKey;
+        const got = first ? first : await p.io.list(path);
+        // (sorted once, as it arrives, if it isn't already: folders first, then names, numbers as numbers)
+        r = { entries: sortTree(got.entries), ...("truncated" in got && got.truncated ? { truncated: true } : {}) };
+        has = (n) => r.entries.some((e) => e.name === n);
+        lists.set(key, r);
+      }
+      noteCount(key, countOf(key) ?? 0);
+      for (const [pk, pn] of pendingNew) if (pn.place === place && pn.dir === path && !pn.what && (has(pn.entry.name) || Date.now() - pn.at > 120_000)) pendingNew.delete(pk);
+      for (const [mk, until] of movingAway) { const i = mk.lastIndexOf("/"); if ((mk.slice(0, i) === key || (path === "/" && mk.slice(0, i + 1) === k(place, "/"))) && (Date.now() > until || !has(mk.slice(i + 1)))) movingAway.delete(mk); }
+      if (placeOf(place)?.pl.kind !== "browser") { kept.lists[key] = { at: Date.now(), entries: r.entries.filter((e) => !e.name.startsWith(".")).slice(0, 300).map((e) => ({ name: e.name, kind: e.kind, size: e.size })) }; keep(); }
+    } catch (e) { lists.set(key, { error: errText(e) }); }
+    drawSoon();
+  }
+  /** Page `i` of a folder listed by pages, fetched (once); a folder changed meanwhile (another version): listed again. */
+  async function loadPage(place: string, path: string, i: number) {
+    const key = k(place, path), pg = pagedOf(key), io = placeOf(place)?.io;
+    if (!pg || pg.asked.has(i) || !io?.listPage || !io.live() || i * PAGE >= pg.total) return;
+    pg.asked.add(i);
+    try {
+      const r = await io.listPage(path, { offset: i * PAGE, limit: PAGE, hidden: pg.hidden });
+      const l = lists.get(key);
+      if (!l || typeof l !== "object" || !("entries" in l) || l.paged !== pg) return;
+      if ("full" in r || r.version !== pg.version || r.total !== pg.total) { relist(place, path); return; }
+      r.entries.forEach((e, j) => { pg.slots[r.offset + j] = e; });
+      l.entries = pg.slots.filter((e): e is Entry => !!e);
+      // (a row focused before its entry came: the entry focused)
+      if (focusKey?.startsWith(key + "\u0001slot")) {
+        const at = Number(focusKey.slice(key.length + 5)), e = pg.slots[at];
+        if (e) { const nk = k(place, joinPath(path, e.name)); if (selected.delete(focusKey)) selected.add(nk); if (anchorKey === focusKey) anchorKey = nk; focusKey = nk; }
+      }
+      drawSoon();
+    } catch { pg.asked.delete(i); }
+  }
+  // (listings the tree asks for by itself (a host connecting, the page loading): one at a time, once the page has
+  //  settled, so they never hold up what the person is doing; a folder opened by hand is listed at once)
+  const bgQueue: [string, string][] = [];
+  let bgRunning = false, settledAt = Date.now() + 1500;
+  function bgLoad(place: string, path: string) {
+    if (!bgQueue.some(([a, b]) => a === place && b === path)) bgQueue.push([place, path]);
+    if (!bgRunning) void (async () => {
+      bgRunning = true;
+      try {
+        const wait = settledAt - Date.now();
+        if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+        while (bgQueue.length) { const [pl, pa] = bgQueue.shift()!; await load(pl, pa); }
+      } finally { bgRunning = false; }
+    })();
+  }
+  // (a large folder that keeps changing is listed again a second after the last change, not every 120 ms)
+  const relist = (() => { const t = new Map<string, number>(); return (place: string, path: string) => { const key = k(place, path); clearTimeout(t.get(key)); t.set(key, window.setTimeout(() => { t.delete(key); void load(place, path); }, (countOf(key) ?? 0) > 5000 ? 1000 : 120)); }; })();
+
+  // ---- each place's changes followed (its location's onChange): its folders shown listed again
+  const watched = new Map<string, { io: PlaceIO; off: () => void }>();
+  function syncHosts() {
+    const now = new Set<string>();
+    for (const { place, io } of hooks.places()) {
+      now.add(place);
+      const w = watched.get(place);
+      if (w && w.io === io) continue;
+      w?.off();
+      const off = io.onChange?.(() => placeChanged(place)) ?? (() => {});
+      watched.set(place, { io, off });
+    }
+    for (const [place, w] of watched) if (!now.has(place)) { w.off(); watched.delete(place); }
+  }
+  /** A place changed: its folders that are listed or open listed again (one that went offline: drawn as it is now). */
+  function placeChanged(place: string) {
+    const pre = place + "\u0000";
+    for (const key of new Set([...lists.keys(), ...open])) if (key.startsWith(pre) && (lists.has(key) || placeOf(place)?.io.live())) relist(place, key.slice(pre.length));
+    for (const f of fileWatchers) f(place, "/");
+    // (its state may have changed too: back online, its open folders listed again)
+    refresh();
+  }
+  const fileWatchers = new Set<(place: string, path: string) => void>();
+
+  // ---- the tree
+  let root: HTMLElement | null = null;
+  let focusKey: string | null = null, anchorKey: string | null = null;
+  const selected = new Set<string>();
+  let editing: Editing | null = null;
+  let clip: Clip | null = null;
+  let rows: Row[] = [];
+  let pending = false;
+  /** a drop's highlight, drawn again after a redraw (the tree redraws as listings and lines change, mid-drag too) */
+  let relight: (() => void) | null = null;
+
+  function entriesOf(place: string, path: string, off: boolean): Entry[] | "loading" | { error: string } | null {
+    const l = lists.get(k(place, path));
+    if (off || !l) { const kk = kept.lists[k(place, path)]; return kk ? kk.entries : off ? null : "loading"; }
+    return l === "loading" ? "loading" : "error" in l ? l : l.entries;
+  }
+  function buildRows(): Row[] {
+    const out: Row[] = [];
+    /** An entry's row (and, a folder open, its rows). */
+    const entryRow = (place: string, path: string, depth: number, off: boolean, e: Entry, isNew: boolean, at?: number) => {
+      const p = joinPath(path, e.name), key = k(place, p);
+      const ed = editing?.kind === "rename" && editing.place === place && editing.path === p ? editing : undefined;
+      const row: Row = { key, place, path: p, kind: e.kind, depth, name: e.name, size: e.size, off, editing: ed, target: e.target, ...(at !== undefined ? { at } : {}), ...(isNew && pendingNew.has(key) ? { pending: true, pendingWhat: pendingNew.get(key)!.what } : {}) };
+      if (e.kind === "dir") { const n = countOf(key) ?? bigSeen[key]; if (n !== undefined) row.count = n; }
+      out.push(row);
+      if (e.kind === "dir" && open.has(key)) children(place, p, depth + 1, off);
+    };
+    /** A folder listed by pages: what's made or moved here first (until its page has it), then each entry by its index,
+     *  a "slot" for one not fetched yet (fetched as it's scrolled into view). */
+    const pagedRows = (place: string, path: string, depth: number, pg: Pages, loaded: Entry[]) => {
+      const fk = k(place, path);
+      const have = new Set<string>();
+      for (const pn of pendingNew.values()) if (pn.place === place && pn.dir === path) have.add(pn.entry.name);
+      if (have.size) { for (const e of loaded) have.delete(e.name); for (const pn of pendingNew.values()) if (pn.place === place && pn.dir === path && have.has(pn.entry.name)) entryRow(place, path, depth, false, pn.entry, true); }
+      if (!pg.total && !have.size) out.push({ key: fk + "\u0001empty", place, path, kind: "note", depth, name: inFilling(place, path) ? "copying…" : "(empty)", off: false });
+      const moving = movingAway.size > 0, now = Date.now();
+      for (let i = 0; i < pg.total; i++) {
+        const e = pg.slots[i];
+        if (!e) { out.push({ key: fk + "\u0001slot" + i, place, path, kind: "slot", depth, name: "", off: false, at: i }); continue; }
+        if (moving) { const u = movingAway.get(k(place, joinPath(path, e.name))); if (u && now <= u) continue; }
+        entryRow(place, path, depth, false, e, false, i);
+      }
+    };
+    const children = (place: string, path: string, depth: number, off: boolean) => {
+      if (editing && editing.kind !== "rename" && editing.place === place && editing.dir === path) out.push({ key: "\u0002new", place, path, kind: editing.kind === "folder" ? "dir" : "file", depth, name: "", off, editing });
+      const l = entriesOf(place, path, off);
+      if (l === null) return out.push({ key: k(place, path) + "\u0001none", place, path, kind: "note", depth, name: "(not seen yet)", off });
+      if (l === "loading") {
+        for (const pn of pendingNew.values()) if (pn.place === place && pn.dir === path) { const p = joinPath(path, pn.entry.name); out.push({ key: k(place, p), place, path: p, kind: pn.entry.kind, depth, name: pn.entry.name, size: pn.entry.size, off, pending: true, pendingWhat: pn.what }); }
+        return out.push({ key: k(place, path) + "\u0001loading", place, path, kind: "note", depth, name: loadingText(place, path), off });
+      }
+      if ("error" in l) return out.push({ key: k(place, path) + "\u0001err", place, path, kind: "note", depth, name: `Couldn't list it: ${l.error}`, off });
+      const pg = off ? null : pagedOf(k(place, path));
+      if (pg) return pagedRows(place, path, depth, pg, l);
+      const extra = [...pendingNew.values()].filter((pn) => pn.place === place && pn.dir === path && !l.some((e) => e.name === pn.entry.name)).map((pn) => pn.entry);
+      const all = extra.length ? [...l, ...extra].sort(byTree) : l;
+      const es0 = movingAway.size ? all.filter((e) => { const u = movingAway.get(k(place, joinPath(path, e.name))); return !u || Date.now() > u; }) : all;
+      const es = showHidden ? es0 : es0.filter((e) => !e.name.startsWith("."));
+      if (!es.length && !(editing && editing.kind !== "rename" && editing.place === place && editing.dir === path)) out.push({ key: k(place, path) + "\u0001empty", place, path, kind: "note", depth, name: inFilling(place, path) ? "copying…" : "(empty)", off });
+      // (every entry: only the rows in view are drawn)
+      const pend = extra.length ? new Set(extra.map((e) => e.name)) : null;
+      for (const e of es) entryRow(place, path, depth, off, e, pend?.has(e.name) ?? false);
+      const lt = lists.get(k(place, path));
+      if (lt && typeof lt === "object" && "truncated" in lt && lt.truncated) out.push({ key: k(place, path) + "\u0001more", place, path, kind: "note", depth, name: "(more not shown)", off });
+    };
+    // each place: its top, its files, and its Trash (while it's live and has one)
+    for (const pl of hooks.places()) {
+      const off = pl.state !== "connected";
+      const key = k(pl.place, "/");
+      out.push({ key, place: pl.place, path: "/", kind: "place", depth: 0, name: pl.label, off });
+      if (!open.has(key)) continue;
+      children(pl.place, "/", 1, off);
+      if (!off && pl.io.trashList) out.push({ key: key + "\u0001trash", place: pl.place, path: "/", kind: "trash", depth: 1, name: "Trash", off });
+    }
+    // (the file shown beside the chat: its row highlighted)
+    const sh = hooks.shown?.();
+    if (sh) { const sk = k(sh.place, sh.path); for (const r of out) if (r.key === sk) r.shown = true; }
+    return out;
+  }
+  const statusOf = (r: Row): string => placeOf(r.place)?.pl.line ?? "";
+  const addrOf = (r: Row): TreeAddr => ({ place: r.place, path: r.path || "/" });
+  const iconOf = (r: Row) => (r.kind === "trash" ? "🗑" : r.kind === "place" ? placeOf(r.place)?.pl.icon ?? "🖥" : r.kind === "dir" ? (open.has(r.key) ? "📂" : "📁") : r.kind === "link" ? "↪" : /\.ipynb$/i.test(r.name) ? "📓" : /\.(png|jpe?g|gif|webp|svg)$/i.test(r.name) ? "🖼" : /\.tex$/i.test(r.name) ? "∑" : /\.space\.json$/i.test(r.name) ? "🪐" : /\.board\.json$/i.test(r.name) ? "▦" : "📄");
+
+  // (redrawn once a frame at most, as listings arrive)
+  let frame = 0;
+  function drawSoon() { if (!frame) frame = requestAnimationFrame(() => { frame = 0; draw(); }); }
+  // (not redrawn while a button is held on it: a redraw between the press and the release would take the row pressed
+  //  away, and the click with it; drawn on the release)
+  let pressed = false;
+  /** a row to scroll to once it's drawn (a file made in a large folder, found in the host's listing) */
+  let revealWanted: string | null = null;
+  function draw() {
+    if (!root) return;
+    if (frame) { cancelAnimationFrame(frame); frame = 0; }
+    if (pending) return;
+    if (pressed) return;
+    // (a name being typed: not redrawn under the typing; its end redraws)
+    if (root.querySelector("input.ft-input") && editing) { pending = false; return; }
+    syncHosts();
+    rows = buildRows();
+    keyIndex = null;
+    if (focusKey && indexOfKey(focusKey) < 0) focusKey = null;
+    // (a name to type: its row scrolled into view first; a row asked for, once it's there)
+    const ed = editing ? rows.findIndex((r) => r.editing) : -1;
+    if (ed >= 0) scrollToIndex(ed);
+    else if (revealWanted && indexOfKey(revealWanted) >= 0) { scrollToIndex(indexOfKey(revealWanted)); revealWanted = null; }
+    paint();
+  }
+
+  // ---- drawn: only the rows in view (Dec 19 2026: a folder of 100,000 entries drew 100,000 rows). Every row is in
+  //      `rows`, each with a height (measured once drawn, else the usual row's); the tree is two spacers and the rows
+  //      between them that the scroller shows, and a few more each side. A row's element is kept while it's drawn the
+  //      same (its signature): a press, the focus and a drag's source survive a scroll. Up to FULL rows: all drawn.
+  const FULL = 300, OVER = 24;
+  let keyIndex: Map<string, number> | null = null;
+  /** a row's index in `rows`, by its key (-1: none) */
+  const indexOfKey = (key: string | null | undefined) => {
+    if (!key) return -1;
+    if (rows.length < 64) return rows.findIndex((r) => r.key === key);
+    if (!keyIndex) { keyIndex = new Map(); rows.forEach((r, i) => keyIndex!.set(r.key, i)); }
+    return keyIndex.get(key) ?? -1;
+  };
+  const heights = new Map<string, number>();
+  let rowH = 26, tops = new Float64Array(1), topsFor: Row[] | null = null, topsStale = true;
+  const padTop = el("div", "ft-pad"), padEnd = el("div", "ft-pad");
+  padTop.setAttribute("aria-hidden", "true"); padEnd.setAttribute("aria-hidden", "true");
+  /** the rows' elements drawn now, by key, with what each was drawn from */
+  const drawn = new Map<string, { sig: string; el: HTMLElement }>();
+  /** the rows being dragged (their elements are kept, hidden, while scrolled away: the drag's events are theirs) */
+  const dragKeys = new Set<string>();
+  let win = { s: 0, e: 0 };
+  let scrollEl: HTMLElement | null = null;
+  /** the element that scrolls the tree: the nearest scrolling ancestor (#files-tree) */
+  const scroller = (): HTMLElement => {
+    if (scrollEl && root && scrollEl.contains(root)) return scrollEl;
+    for (let e: HTMLElement | null = root?.parentElement ?? null; e; e = e.parentElement) { const o = getComputedStyle(e).overflowY; if (o === "auto" || o === "scroll") { scrollEl = e; break; } }
+    return scrollEl ?? (document.scrollingElement as HTMLElement) ?? document.body;
+  };
+  const heightOf = (r: Row) => heights.get(r.key) ?? (r.kind === "place" ? rowH + 24 : r.status || r.lock ? rowH + 16 : rowH);
+  function measureTops() {
+    const n = rows.length;
+    if (tops.length !== n + 1) tops = new Float64Array(n + 1);
+    for (let i = 0; i < n; i++) tops[i + 1] = tops[i] + heightOf(rows[i]);
+    topsFor = rows; topsStale = false;
+  }
+  /** the first row whose bottom is below y (in the tree's own coordinates) */
+  const rowAt = (y: number) => { let lo = 0, hi = rows.length; while (lo < hi) { const m = (lo + hi) >> 1; if (tops[m + 1] <= y) lo = m + 1; else hi = m; } return lo; };
+  /** what the scroller shows, in the tree's coordinates */
+  const view = () => { const sc = scroller(), y0 = sc.getBoundingClientRect().top + sc.clientTop - root!.getBoundingClientRect().top; return { sc, y0, y1: y0 + sc.clientHeight }; };
+  /** row i brought into view (the nearest edge), then drawn */
+  function scrollToIndex(i: number) {
+    if (!root || i < 0 || i >= rows.length) return;
+    if (rows.length > FULL) {
+      if (topsFor !== rows || topsStale) measureTops();
+      const { sc, y0, y1 } = view();
+      if (tops[i] < y0) sc.scrollTop -= y0 - tops[i];
+      else if (tops[i + 1] > y1) sc.scrollTop += Math.min(tops[i] - y0, tops[i + 1] - y1);
+      paint();
+    }
+    elOf(rows[i].key)?.scrollIntoView({ block: "nearest" });
+  }
+  /** What a row is drawn from: drawn again only when that changed (its selection is set on it, not redrawn). */
+  const sigOf = (r: Row) => [r.key, r.name, r.kind, r.off ? 1 : 0, r.size, r.depth, r.path, r.target ?? "", r.count ?? "", r.editing?.kind ?? "", r.pending ? 1 : 0, r.pendingWhat ?? "", r.action?.label ?? "", open.has(r.key) ? 1 : 0,
+    clip?.cut && clip.items.some((x) => k(x.place, x.path) === r.key) ? 1 : 0, r.shown ? 1 : 0,
+    r.kind === "place" ? [statusOf(r), placeOf(r.place)?.pl.state, placeOf(r.place)?.pl.label, placeOf(r.place)?.pl.writable ? 1 : 0].join("\u0004") : "", r.status ?? "", r.lock ?? ""].join("\u0003");
+  /** The rows in view drawn (the elements of those drawn the same kept), the spacers sized; the folders' pages in view
+   *  asked for. */
+  function paint(again = 0, hadFocus?: boolean, wasChanged = false) {
+    if (!root) return;
+    if (root.querySelector("input.ft-input") && editing) return;
+    if (topsFor !== rows || topsStale) measureTops();
+    const n = rows.length;
+    let s = 0, e = n;
+    // (scrolled to the end (a jump there, or a list growing under it): kept at the end once the rows there are measured)
+    let atEnd = false;
+    if (n > FULL) { const { sc, y0, y1 } = view(); atEnd = sc.scrollTop > 0 && sc.scrollTop + sc.clientHeight >= sc.scrollHeight - 2; s = Math.max(0, rowAt(y0) - OVER); e = Math.min(n, rowAt(y1) + 1 + OVER); }
+    win = { s, e };
+    // (a second pass, after heights were measured: what the first found, the focus before it and what it changed)
+    const had = hadFocus ?? root.contains(document.activeElement);
+    let changed = wasChanged;
+    const want: HTMLElement[] = [padTop], keep = new Set<string>();
+    for (let i = s; i < e; i++) {
+      const r = rows[i], sig = sigOf(r);
+      let x = drawn.get(r.key);
+      if (!x || x.sig !== sig) { x = { sig, el: rowEl(r) }; drawn.set(r.key, x); changed = true; }
+      if (x.el.hidden) x.el.hidden = false;
+      want.push(x.el); keep.add(r.key);
+    }
+    want.push(padEnd);
+    for (const key of dragKeys) { const x = drawn.get(key); if (x && !keep.has(key)) { x.el.hidden = true; want.push(x.el); keep.add(key); } }
+    for (const key of [...drawn.keys()]) if (!keep.has(key)) drawn.delete(key);
+    // (the tree's children made what's wanted, in order, without moving what stays: a focused row keeps its focus)
+    const wanted = new Set<Element>(want);
+    for (const c of [...root.children]) if (!wanted.has(c)) { c.remove(); changed = true; }
+    let at = root.firstElementChild;
+    for (const x of want) { if (at === x) { at = at.nextElementSibling; continue; } root.insertBefore(x, at); changed = true; }
+    padTop.style.height = `${tops[s]}px`; padEnd.style.height = `${tops[n] - tops[e]}px`;
+    // (each drawn row's selection and focus, as they are now)
+    const fk = focusKey && keep.has(focusKey) ? focusKey : null;
+    let first: HTMLElement | null = null;
+    for (let i = s; i < e; i++) {
+      const r = rows[i], d = drawn.get(r.key)!.el, sel = selected.has(r.key);
+      if (d.classList.contains("sel") !== sel) d.classList.toggle("sel", sel);
+      if (dragKeys.size && d.classList.contains("dragging") !== dragKeys.has(r.key)) d.classList.toggle("dragging", dragKeys.has(r.key));
+      if (d.hasAttribute("aria-selected") && d.getAttribute("aria-selected") !== String(sel)) d.setAttribute("aria-selected", String(sel));
+      const ti = r.key === fk ? 0 : -1;
+      if (d.tabIndex !== ti) d.tabIndex = ti;
+      if (!first && r.kind !== "note") first = d;
+    }
+    if (!fk && first && !focusKey) first.tabIndex = 0;
+    // (the tree itself takes the focus while the focused row is scrolled away, so the keys still work)
+    root.tabIndex = fk || (first && !focusKey) ? -1 : 0;
+    // (heights measured: a row drawn taller or shorter than guessed moves what's after it. The usual row's height, every
+    //  row not drawn yet, is the height most of the plain rows drawn have: one icon's glyph a pixel taller never moves
+    //  100,000 rows)
+    let moved = false;
+    const plain = new Map<number, number>();
+    for (let i = s; i < e; i++) {
+      const r = rows[i], d = drawn.get(r.key)!.el;
+      const h = d.offsetHeight + (r.kind === "place" ? parseFloat(getComputedStyle(d).marginTop) || 0 : 0);
+      if (!h) continue;
+      if ((r.kind === "file" || r.kind === "slot") && !r.editing && !r.pending) plain.set(h, (plain.get(h) ?? 0) + 1);
+      if (h !== heightOf(r)) { if (h === rowH) heights.delete(r.key); else heights.set(r.key, h); moved = true; }
+      else if (h === rowH && heights.has(r.key)) heights.delete(r.key);
+    }
+    let most = 0, usual = rowH;
+    for (const [h, c] of plain) if (c > most) { most = c; usual = h; }
+    if (most >= 8 && usual !== rowH) { for (const [key, h] of heights) if (h === usual) heights.delete(key); rowH = usual; moved = true; }
+    if (moved) { topsStale = true; if (again < 2) return paint(again + 1, had, changed); measureTops(); padTop.style.height = `${tops[s]}px`; padEnd.style.height = `${tops[n] - tops[e]}px`; }
+    if (atEnd && again < 3) { const sc = scroller(); if (sc.scrollTop + sc.clientHeight < sc.scrollHeight - 2) { sc.scrollTop = sc.scrollHeight; return paint(again + 1, had, changed); } }
+    if (changed) {
+      relight?.();
+      const f = focusKey ?? rows[0]?.key, fe = elOf(f);
+      const input = root.querySelector<HTMLInputElement>("input.ft-input");
+      if (had && !input) { if (fe) { if (document.activeElement !== fe) fe.focus({ preventScroll: true }); } else if (!root.contains(document.activeElement)) root.focus({ preventScroll: true }); }
+      input?.focus();
+    } else if (document.activeElement === root && fk) elOf(fk)?.focus({ preventScroll: true });
+    // (the pages of the folders in view, fetched)
+    let last = "";
+    for (let i = s; i < e; i++) { const r = rows[i]; if (r.kind === "slot") { const p = Math.floor(r.at! / PAGE), id = `${r.place}\u0000${r.path}\u0000${p}`; if (id !== last) { last = id; void loadPage(r.place, r.path, p); } } }
+  }
+  /** The pages of folder `key` (listed by pages) whose rows are drawn now: asked for again when it's listed again. */
+  function pagesShown(key: string): number[] {
+    const out = new Set<number>();
+    for (let i = win.s; i < Math.min(win.e, rows.length); i++) {
+      const r = rows[i];
+      if (r.at === undefined) continue;
+      const dir = r.kind === "slot" ? r.path : parentOf(r.path);
+      if (k(r.place, dir) === key) out.add(Math.floor(r.at / PAGE));
+    }
+    return [...out];
+  }
+  function rowEl(r: Row): HTMLElement {
+    const d = el("div", `ft-row ft-${r.kind === "trash" ? "trashrow" : r.kind}${r.off ? " off" : ""}${selected.has(r.key) ? " sel" : ""}${r.pending ? " pending" : ""}${clip?.cut && clip.items.some((x) => k(x.place, x.path) === r.key) ? " cut" : ""}${dragKeys.has(r.key) ? " dragging" : ""}`);
+    d.dataset.key = r.key;
+    // (its place and path, as data, for what reads the tree from outside it (tests, the page))
+    d.dataset.place = r.place; d.dataset.path = r.path;
+    if (r.shown) d.classList.add("shown");
+    // (an entry of a large folder not fetched yet: its place, kept, until its page comes)
+    if (r.kind === "slot") { d.tabIndex = -1; d.style.paddingLeft = `${4 + r.depth * 14}px`; d.setAttribute("role", "treeitem"); d.setAttribute("aria-busy", "true"); d.setAttribute("aria-level", String(r.depth + 1)); d.append(el("span", "ft-caret"), el("span", "ft-ic"), el("span", "ft-name", "…")); return d; }
+    // (a file or folder is dragged onto a folder: moved there, or copied with Ctrl or Alt held)
+    if ((r.kind === "file" || r.kind === "dir" || r.kind === "link") && !r.off && !r.editing && !r.pending) d.draggable = true;
+    d.tabIndex = -1;
+    d.style.paddingLeft = `${4 + r.depth * 14}px`;
+    if (r.kind !== "note") {
+      d.setAttribute("role", "treeitem");
+      d.setAttribute("aria-level", String(r.depth + 1));
+      d.setAttribute("aria-selected", String(selected.has(r.key)));
+      if (r.kind === "dir" || r.kind === "place") d.setAttribute("aria-expanded", String(open.has(r.key)));
+    }
+    if (r.action) { const b = el("button", "ft-link", r.action.label); b.type = "button"; b.onclick = (e) => { e.stopPropagation(); r.action!.run(); }; d.append(el("span", "ft-caret"), el("span", "ft-name", r.name + " "), b); return d; }
+    const caret = el("span", "ft-caret", r.kind === "dir" || r.kind === "place" ? (open.has(r.key) ? "▾" : "▸") : "");
+    d.append(caret, el("span", "ft-ic", r.kind === "note" ? "" : iconOf(r)));
+    if (r.editing) {
+      const inp = Object.assign(el("input", "ft-input"), { value: r.editing.kind === "rename" ? r.name : r.editing.initial ?? "", placeholder: r.editing.kind === "folder" ? "New folder's name" : "New file's name" }) as HTMLInputElement;
+      inp.setAttribute("aria-label", inp.placeholder);
+      let done = false;
+      const finish = (commit: boolean) => { if (done) return; done = true; const ed = editing; editing = null; if (commit && ed) void commitEdit(ed, inp.value.trim(), r.name); else draw(); };
+      inp.onkeydown = (e) => { e.stopPropagation(); if (e.key === "Enter") { e.preventDefault(); finish(true); } else if (e.key === "Escape") { e.preventDefault(); finish(false); } };
+      inp.onblur = () => finish(!!inp.value.trim() && inp.value.trim() !== r.name);
+      // (a rename, or a new file's offered name: the name selected, without its extension, so typing replaces it)
+      queueMicrotask(() => { const v = inp.value; if (!v) return; const dot = extAt(v); inp.setSelectionRange(0, dot > 0 && r.kind !== "dir" && !r.editing?.whole ? dot : v.length); });
+      d.append(inp);
+      return d;
+    }
+    // (a place's row: its heading; its addresses' place beside, in its title)
+    const label = r.name;
+    const name = el("span", "ft-name", label);
+    if (r.kind === "place") { const at = placeOf(r.place)?.io.address?.("/"); name.title = at ? `${label}: its files' addresses are ${at.replace(/\/$/, "")}/…` : label; }
+    d.append(name);
+    if (r.kind === "place") {
+      d.append(el("span", "ft-root", ""));
+      const acts = el("span", "ft-acts");
+      const act = (t: string, title: string, f: () => void) => { const b = el("button", "ft-act", t); b.type = "button"; b.title = title; b.setAttribute("aria-label", title); b.tabIndex = -1; b.onclick = (e) => { e.stopPropagation(); f(); }; return b; };
+      const plus = act("＋", `New notebook, Markdown file, LaTeX document, whiteboard${hooks.view3d ? ", whitespace" : ""}, file or folder (in the folder selected here)`, () => newMenu(plusTarget(r), plus));
+      plus.setAttribute("aria-haspopup", "menu"); plus.classList.add("ft-plus");
+      // (a place the person can't change files in (Cloud, for now): no "+", no upload)
+      if (placeOf(r.place)?.pl.writable !== false) acts.append(plus, act("🗀", "New folder", () => startNew(plusTarget(r), "folder")), act("⇪", "Upload", () => pickUpload(plusTarget(r))));
+      d.append(acts);
+      const st = el("div", `ft-status${r.off ? " off" : ""}`, statusOf(r));
+      { const state = placeOf(r.place)?.pl.state; const dot = el("span", `ft-dot ${state === "connected" ? "on" : state === "connecting" ? "wait" : "off"}`); st.prepend(dot); }
+      d.append(st);
+    }
+    // (every folder (a host's, one in Cloud, My files, a subfolder): its own "+", on hover or focus (William, Dec 19:
+    //  "there's no way to make a new file on a host")), the same New menu, into that folder
+    if (r.kind === "dir" && !r.off && !r.pending && placeOf(r.place)?.pl.writable !== false) {
+      const acts = el("span", "ft-acts ft-dir-acts");
+      const plus = el("button", "ft-act ft-plus", "＋"); plus.type = "button"; plus.tabIndex = -1;
+      plus.title = `New notebook, Markdown file, LaTeX document, whiteboard${hooks.view3d ? ", whitespace" : ""}, file or folder in ${r.name}`; plus.setAttribute("aria-label", plus.title); plus.setAttribute("aria-haspopup", "menu");
+      plus.onclick = (e) => { e.stopPropagation(); focusRow(r.key); newMenu(r, plus); };
+      acts.append(plus);
+      name.after(acts);
+    }
+    // (a large folder: how many entries it has, beside its name)
+    if (r.kind === "dir" && r.count !== undefined && r.count >= BIG) {
+      const n = el("span", "ft-count", `(${r.count.toLocaleString("en")} items)`);
+      name.classList.add("has-count"); name.after(n);
+      d.title = `${r.name} · ${r.count.toLocaleString("en")} items`;
+    }
+    // (its menu, by ⋯ too (on hover or focus; always on a touch screen), as by a right-click (William, Dec 19: one menu,
+    //  both ways, on chats and on files))
+    if (r.kind === "file" || r.kind === "dir" || r.kind === "link" || r.kind === "place") {
+      // (its "⋯" drawn by CSS: the row's text stays its name)
+      const more = el("button", "ft-act ft-more"); more.type = "button"; more.tabIndex = -1;
+      more.title = `More for ${label}`; more.setAttribute("aria-label", more.title); more.setAttribute("aria-haspopup", "menu");
+      more.onclick = (e) => { e.stopPropagation(); if (!selected.has(r.key)) focusRow(r.key); const b = more.getBoundingClientRect(); menu(r, b.left, b.bottom + 2); };
+      let acts = d.querySelector<HTMLElement>(":scope > .ft-acts");
+      if (!acts) { acts = el("span", "ft-acts"); name.after(acts); }
+      acts.append(more);
+    }
+    if (r.kind === "place") { /* (its "+" and its line: above) */ }
+    else if (r.lock) {
+      // (a host's folder in Cloud: a lock (its own key), and its line)
+      const lk = el("span", "ft-lock", "🔒"); lk.title = r.lock; lk.setAttribute("aria-label", r.lock);
+      name.after(lk); d.title = r.lock;
+      d.append(el("div", `ft-status${r.off ? " off" : ""}`, r.status ?? ""));
+    } else if (r.pending) { d.title = `${r.name} · ${r.pendingWhat ?? "being made"}…`; if (r.pendingWhat) d.append(el("span", "ft-pending", `${r.pendingWhat}…`)); }
+    else if (r.kind === "file" && r.size !== undefined) d.title = `${r.name} · ${sizeText(r.size)}${r.target ? ` → ${r.target}` : ""}`;
+    else if (r.kind === "link" && r.target) d.title = `${r.name} → ${r.target}`;
+    return d;
+  }
+  const rowOf = (key: string | null | undefined) => { const i = indexOfKey(key); return i >= 0 ? rows[i] : null; };
+  /** A row's element, by its key, if it's drawn (in view). (Never a [data-key="…"] selector: a key has a NUL between
+   *  its place and path, which CSS.escape makes U+FFFD, so such a selector matches nothing: a drop onto a file found no
+   *  folder, Dec 19.) */
+  const elOf = (key: string | null | undefined): HTMLElement | null => { if (!root || !key) return null; const x = drawn.get(key); return x && !x.el.hidden && x.el.parentElement === root ? x.el : null; };
+  /** The folder a row means: a folder or place itself, a file's own folder. */
+  const dirOf = (r: Row) => {
+    const d = r.kind === "dir" || r.kind === "place" || r.kind === "slot" ? r.path : parentOf(r.path);
+    return d;
+  };
+
+  function toggle(r: Row, want?: boolean) {
+    if (r.kind !== "dir" && r.kind !== "place") return;
+    const on = want ?? !open.has(r.key);
+    if (on) { open.add(r.key); if (r.path && !lists.has(k(r.place, r.path)) || (r.path && lists.get(k(r.place, r.path)) && typeof lists.get(k(r.place, r.path)) === "object" && "error" in (lists.get(k(r.place, r.path)) as object))) void load(r.place, r.path); }
+    else open.delete(r.key);
+    saveOpen();
+    draw();
+  }
+  function openFile(r: Row, how: { preview?: boolean; pin?: boolean } = {}) {
+    if (r.kind !== "file" && r.kind !== "link") return;
+    const p = placeOf(r.place);
+    if (!p?.io.live()) return hooks.toast(`${labelOf(r.place)} is offline: its files open when it's back`, { ms: 4000 });
+    const a = addrOf(r);
+    const t = p.io.address?.(a.path);
+    if (t) noteRecent(t);
+    hooks.open(a, how);
+  }
+  const live = (place: string) => { const p = placeOf(place); if (p?.io.live()) return p.io; hooks.toast(`${labelOf(place)} is offline`, { ms: 4000 }); return null; };
+  /** A place's files to change: live, and one the person can change files in (else said, and null). */
+  const writable = (place: string) => { const io = live(place); if (!io) return null; if (placeOf(place)?.pl.writable === false || io.writable?.() === false) { hooks.toast(`${labelOf(place)} is read only here`, { ms: 4000 }); return null; } return io; };
+  /** The listing of a folder now, as far as this page has it (the pending new ones too): for a free name, without a round trip. */
+  const namesIn = (place: string, dir: string) => { const l = lists.get(k(place, dir)); const es = l && typeof l === "object" && "entries" in l ? l.entries : []; return new Set([...es.map((e) => e.name), ...[...pendingNew.values()].filter((p) => p.place === place && p.dir === dir).map((p) => p.entry.name)]); };
+  const freeIn = (place: string, dir: string, base: string, ext: string) => { const taken = namesIn(place, dir); for (let i = 1; i < 1000; i++) { const n = `${base}${i > 1 ? ` ${i}` : ""}${ext}`; if (!taken.has(n)) return n; } return `${base} ${Date.now()}${ext}`; };
+  /** A new notebook, Markdown file, file or folder, in the folder `r` means: its row at once, its name being typed
+   *  (offered: "Untitled.ipynb", the first free one). */
+  function startNew(r: Row, what: NewKind | "file" | "folder") {
+    if (!writable(r.place)) return;
+    const dir = dirOf(r);
+    if (!dir) return;
+    const dk = r.kind === "file" || r.kind === "link" || dir !== r.path ? k(r.place, dir) : r.key;
+    open.add(dk); saveOpen();
+    if (!lists.has(k(r.place, dir))) void load(r.place, dir);
+    const [base, ext] = NEW_NAME[what as NewKind];
+    // (a file of any kind: "untitled.txt" offered, all of it selected, so its name is typed whole, extension too)
+    editing = { kind: what === "folder" ? "folder" : "file", place: r.place, dir, initial: freeIn(r.place, dir, base, ext), whole: what === "file" };
+    draw();
+  }
+  /** "+": what to make (a menu under it), in the folder `r` means: the full New menu (William, Dec 19: "New whiteboard",
+   *  "Examples" and a LaTeX document were missing). Examples are the page's (copied into this browser). */
+  function newMenu(r: Row, at: HTMLElement) {
+    const b = at.getBoundingClientRect();
+    hooks.warm?.();
+    popMenu(b.left, b.bottom + 2, newItems(r), "ft-newmenu", () => focusRow(r.key));
+  }
+  /** The New section (NEW_SECTION), for the folder `r` means: what this page offers of it (Examples… where it has
+   *  them). The "+" menus, ⋯ and right-click all show this; in a place that's read only here, each item off. */
+  const newItems = (r: Row): Item[] => {
+    const run: Record<NewKey, (() => void) | null> = {
+      notebook: () => startNew(r, "notebook"), markdown: () => startNew(r, "markdown"), latex: () => startNew(r, "latex"),
+      whiteboard: () => startNew(r, "whiteboard"), whitespace: () => startNew(r, "whitespace"),
+      file: () => startNew(r, "file"), folder: () => startNew(r, "folder"),
+      upload: () => pickUpload(r), examples: hooks.examples ? () => hooks.examples!() : null,
+    };
+    const ro = placeOf(r.place)?.pl.writable === false;
+    return NEW_SECTION.flatMap((x): Item[] => (!x ? [null] : run[x.key] ? [[x.label, run[x.key]!, "", ro && x.key !== "examples", x.ext ?? "", x.title]] : []));
+  };
+  /** A place's own "+" (its row's, at the top): into the folder selected in that place, if one is (a file: its folder),
+   *  else the place's top. */
+  const plusTarget = (r: Row): Row => {
+    const f = rowOf(focusKey);
+    return f && f.place === r.place && f.kind !== "note" && f.kind !== "place" && !f.off ? f : r;
+  };
+  async function commitEdit(ed: Editing, name: string, was: string) {
+    if (badName(name)) { if (name) hooks.toast(`"${name}" can't be a file's name`, { ms: 3000 }); draw(); return; }
+    const io = writable(ed.place);
+    if (!io) return draw();
+    const to = joinPath(ed.dir, name), key = k(ed.place, to);
+    if (ed.kind !== "rename") {
+      // (made at once: its row shown now, as it will be; the file written, then opened; the folder listed again after.
+      //  A name taken: said, and the name is offered again to change)
+      if (namesIn(ed.place, ed.dir).has(name)) { hooks.toast(`${name} is already there: give it another name`, { ms: 3000 }); editing = { ...ed, initial: name }; return draw(); }
+      const bytes = ed.kind === "file" ? firstBytes(name) : null;
+      pendingNew.set(key, { place: ed.place, dir: ed.dir, entry: { name, kind: ed.kind === "folder" ? "dir" : "file", size: bytes?.length ?? 0 }, at: Date.now() });
+      focusKey = key; selected.clear(); selected.add(key);
+      draw();
+      // (opened as soon as it can be read: My files' at once, its first version saved meanwhile (William, Dec 19: a new
+      //  notebook took 5 s to show its cell); a host's once written there)
+      let opened = false;
+      const openIt = () => {
+        if (opened || !bytes) return;
+        opened = true;
+        openFile({ key, place: ed.place, path: to, kind: "file", depth: 0, name, off: false }, { pin: true });
+      };
+      try {
+        if (bytes) { const w = await io.write(to, bytes, { create: true, queued: openIt }); if (w.conflict) throw new Error("it's already there"); }
+        else await io.mkdir(to);
+        const pn = pendingNew.get(key); if (pn) pn.at = Date.now();
+        openIt();
+        void load(ed.place, ed.dir);
+      } catch (e) {
+        pendingNew.delete(key);
+        hooks.toast(`Not made: ${/exists|already/.test(errText(e)) ? `${name} is already there` : errText(e)}`, { ms: 5000 });
+        draw();
+        void load(ed.place, ed.dir);
+      }
+      return;
+    }
+    try {
+      if (await io.exists(to)) { hooks.toast(`${name} is already there`, { ms: 3000 }); return draw(); }
+      await hooks.moving?.({ place: ed.place, path: ed.path! });
+      await move(io, ed.path!, to, rows.find((r) => r.key === k(ed.place, ed.path!))?.kind ?? "file");
+      hooks.moved?.({ place: ed.place, path: ed.path! }, { place: ed.place, path: to });
+      focusKey = key;
+      selected.clear(); selected.add(focusKey);
+      await load(ed.place, ed.dir, name);
+      // (Undo: named back, if that name is still free)
+      const from = ed.path!, kind = rows.find((r) => r.key === key)?.kind ?? "file";
+      hooks.toast(`Renamed ${was} to ${name}`, { ms: 8000, undo: async () => {
+        try {
+          if (await io.exists(from)) throw new Error(`${was} is there again`);
+          await hooks.moving?.({ place: ed.place, path: to });
+          await move(io, to, from, kind);
+          hooks.moved?.({ place: ed.place, path: to }, { place: ed.place, path: from });
+          focusKey = k(ed.place, from); selected.clear(); selected.add(focusKey);
+          await load(ed.place, ed.dir, was);
+          hooks.toast(`Named ${was} again`, { ms: 2500 });
+        } catch (e) { hooks.toast(`Not undone: ${errText(e)}`, { ms: 5000 }); draw(); }
+      } });
+    } catch (e) { hooks.toast(`Not renamed: ${errText(e)}`, { ms: 5000 }); draw(); }
+  }
+  /** Within one place: its own rename, else a copy and the original to the Trash. */
+  async function move(io: PlaceIO, from: string, to: string, kind: string) {
+    if (io.rename) return io.rename(from, to);
+    await copyAll(io, from, kind, io, to);
+    await io.trash(from);
+  }
+  /** To the Trash, at once (William, Dec 19: "nothing at all appears to happen for several seconds"): the rows gone and
+   *  the toast with Undo shown now; the Trash's own work (a large folder's commit in Cloud) done after, and a failure
+   *  puts the rows back, said. Undo before it's done waits for it, then puts them back. */
+  /** deletes whose Trash work isn't done yet (a Trash shown waits for them) */
+  const trashing = new Set<Promise<unknown>>();
+  async function trashRows(rs: Row[]) {
+    rs = rs.filter((r) => r.kind === "file" || r.kind === "dir" || r.kind === "link");
+    if (!rs.length) return;
+    const ios = rs.map((r) => writable(r.place));
+    if (ios.some((io) => !io)) return;
+    const dirs = new Set(rs.map((r) => k(r.place, parentOf(r.path))));
+    const relistAll = () => { for (const d of dirs) { const [pl, pa] = d.split("\u0000"); void load(pl, pa); } };
+    for (const r of rs) movingAway.set(r.key, Date.now() + 15 * 60_000);
+    selected.clear();
+    draw();
+    const undos: (() => Promise<unknown>)[] = [];
+    const work = (async () => { for (let i = 0; i < rs.length; i++) undos.push(await ios[i]!.trash(rs[i].path)); })();
+    work.catch(() => {});
+    trashing.add(work); void work.finally(() => trashing.delete(work)).catch(() => {});
+    const where = `${labelOf(rs[0].place)}'s`;
+    let undone = false;
+    hooks.toast(`${rs.length === 1 ? rs[0].name : `${rs.length} items`} moved to ${where} Trash`, {
+      ms: 8000,
+      undo: async () => {
+        undone = true;
+        try { await work; } catch { return; }
+        try { for (const u of undos.reverse()) await u(); hooks.toast("Put back", { ms: 2000 }); }
+        catch (e) { hooks.toast(`Not put back: ${errText(e)}`, { ms: 5000 }); }
+        for (const r of rs) movingAway.delete(r.key);
+        draw(); relistAll();
+      },
+    });
+    try {
+      await work;
+      // (gone: kept out of view until its folder's listing hasn't it)
+      if (!undone) for (const r of rs) movingAway.set(r.key, Date.now() + 30_000);
+    } catch (e) {
+      for (const r of rs) movingAway.delete(r.key);
+      draw();
+      hooks.toast(`Not deleted: ${errText(e)}${undos.length ? ` (${undos.length} of ${rs.length} were)` : ""}`, { ms: 8000 });
+    } finally { relistAll(); }
+  }
+  function setClip(cut: boolean, rs: Row[]) {
+    rs = rs.filter((r) => r.kind === "file" || r.kind === "dir" || r.kind === "link");
+    if (!rs.length) return;
+    clip = { cut, items: rs.map((r) => ({ place: r.place, path: r.path, kind: r.kind, size: r.size ?? 0 })) };
+    hooks.toast(`${cut ? "Cut" : "Copied"} ${rs.length === 1 ? rs[0].name : `${rs.length} items`}: paste it into a folder (Ctrl+V)`, { ms: 2500 });
+    draw();
+  }
+  async function paste(target: Row) {
+    if (!clip) return hooks.toast("Nothing to paste: cut or copy a file first", { ms: 2500 });
+    const c = clip;
+    if (await transfer(c.items, target, c.cut) && c.cut) clip = null;
+  }
+  /** Files and folders into the folder `target` means: moved (`cut`: within a place, its own rename; across places, a
+   *  copy, then the original to its place's Trash once the copy is whole), or copied. The toast says what was done.
+   *  Whether it all went. */
+  async function transfer(items: Clip["items"], target: Row, cut: boolean): Promise<boolean> {
+    const dstIo = writable(target.place);
+    const dir = dirOf(target);
+    if (!dstIo || !dir) return false;
+    // (a move takes its files from where they are: each of those places changed too)
+    if (cut && items.some((it) => !writable(it.place))) return false;
+    let files = 0, folders = 0, bytes = 0, ok = true;
+    const from = new Set<string>();
+    const where = labelOf(target.place);
+    const tr = beginTransfer(`${cut ? "Moving" : "Copying"} ${items.length === 1 ? baseOf(items[0].path) : `${items.length} items`} to ${where}`);
+    // (shown at once: each where it goes, greyed ("moving…", "copying…"), a moved one gone from where it was; the
+    //  folder it goes into open. Put back if it fails)
+    const shown: { away?: string; at: string }[] = [];
+    {
+      const taken = namesIn(target.place, dir);
+      for (const it of items) {
+        if (it.place === target.place && (dir === it.path || dir.startsWith(it.path + "/") || (cut && parentOf(it.path) === dir))) continue;
+        let name = baseOf(it.path);
+        if (taken.has(name)) { const m = /^(.*?)(\.[^./]*)?$/.exec(name)!; for (let i = 1; i < 100 && taken.has(name); i++) name = `${m[1]} (copy${i > 1 ? ` ${i}` : ""})${m[2] ?? ""}`; }
+        taken.add(name);
+        const at = k(target.place, joinPath(dir, name));
+        pendingNew.set(at, { place: target.place, dir, entry: { name, kind: it.kind === "dir" ? "dir" : it.kind === "link" ? "link" : "file", size: it.size }, at: Date.now(), what: cut ? "moving" : "copying" });
+        const away = cut ? k(it.place, it.path) : undefined;
+        if (away) movingAway.set(away, Date.now() + 120_000);
+        shown.push({ away, at });
+      }
+      if (shown.length) { open.add(target.kind === "file" || target.kind === "link" || dir !== target.path ? k(target.place, dir) : target.key); draw(); }
+    }
+    // (done: kept hidden where it was until that folder's listing hasn't it (a moment), shown where it is until its
+    //  listing has it; failed: back as it was)
+    const unshow = (failed: boolean) => { for (const x of shown) { if (failed) { if (x.away) movingAway.delete(x.away); pendingNew.delete(x.at); } else { if (x.away) movingAway.set(x.away, Date.now() + 30_000); const pn = pendingNew.get(x.at); if (pn) { pn.what = undefined; pn.at = Date.now(); } } } draw(); };
+    try {
+      for (const it of items) {
+        const src = live(it.place);
+        if (!src) return false;
+        from.add(it.place);
+        if (it.place === target.place && (dir === it.path || dir.startsWith(it.path + "/"))) throw new Error(`${baseOf(it.path)} can't go into itself`);
+        if (cut && it.place === target.place && parentOf(it.path) === dir) continue;
+        const to = await freeName(dstIo, joinPath(dir, baseOf(it.path)));
+        // (named otherwise than shown (taken meanwhile): the one shown goes; the listing shows it as it is)
+        { const x = shown.find((y) => y.away === k(it.place, it.path) || (!y.away && pendingNew.get(y.at)?.entry.name === baseOf(it.path))); if (x && x.at !== k(target.place, to)) { pendingNew.delete(x.at); x.at = k(target.place, to); pendingNew.set(x.at, { place: target.place, dir, entry: { name: baseOf(to), kind: it.kind === "dir" ? "dir" : "file", size: it.size }, at: Date.now(), what: cut ? "moving" : "copying" }); draw(); } }
+        // (a move: what's open of it saved first, and its tabs follow it)
+        const was = { place: it.place, path: it.path }, now = { place: target.place, path: to };
+        if (cut) await hooks.moving?.(was);
+        if (it.place === target.place && cut) { await move(dstIo, it.path, to, it.kind); hooks.moved?.(was, now); it.kind === "dir" ? folders++ : (files++, bytes += it.size); }
+        else if (it.place === target.place && dstIo.copy) { const n = await dstIo.copy(it.path, to); if (it.kind === "dir") folders++; files += n.files ?? (it.kind === "dir" ? 0 : 1); bytes += n.bytes ?? it.size; }
+        else {
+          // (a folder: how many files first, then "copying 42 of 175 files" on its row and in the toast as it goes, and
+          //  "saving…" while its last batch is saved; never "(empty)" while it fills)
+          const at = k(target.place, to);
+          const total = it.kind === "dir" ? await countFiles(src, it.path).catch(() => 0) : 0;
+          const say = (t: string) => { const pn = pendingNew.get(at); if (pn) { pn.what = t; drawSoon(); } };
+          let saidAt = 0;
+          if (total) { say(`copying 0 of ${total.toLocaleString("en")} files`); filling.add(at); tr.total += total; transferMoved(); }
+          const base = { done: tr.done, bytes: tr.bytes };
+          const n = await copyAll(src, it.path, it.kind, dstIo, to, (c) => {
+            tr.done = base.done + c.files; tr.bytes = base.bytes + c.bytes; transferMoved();
+            if (!total) return;
+            if (c.files >= total) say(`saving ${total.toLocaleString("en")} files`);
+            else if (Date.now() - saidAt > 200) { saidAt = Date.now(); say(`copying ${c.files.toLocaleString("en")} of ${total.toLocaleString("en")} files`); }
+          }, () => tr.cancelled).finally(() => filling.delete(at));
+          files += n.files; bytes += n.bytes; if (it.kind === "dir") folders++;
+          if (cut) { await src.trash(it.path); hooks.moved?.(was, now); }
+        }
+        void load(it.place, parentOf(it.path));
+      }
+      const what = [files && `${files.toLocaleString("en")} file${files === 1 ? "" : "s"}`, folders && !files && `${folders} folder${folders === 1 ? "" : "s"}`].filter(Boolean).join(", ") || "nothing";
+      hooks.toast(`${cut ? "Moved" : "Copied"} ${what}${bytes ? `, ${sizeText(bytes)}` : ""}, ${[...from].map(labelOf).join(", ")} → ${labelOf(target.place)}`, { ms: 4000, near: true });
+      unshow(false);
+    } catch (e) {
+      ok = false; unshow(true);
+      // (cancelled: what's copied stays, and the toast says how far it got; an error, said plainly, where it's seen)
+      if (tr.cancelled && /cancelled/.test(errText(e))) hooks.toast(`Cancelled: ${tr.done.toLocaleString("en")} of ${tr.total.toLocaleString("en")} files ${cut ? "moved" : "copied"} (they stay)`, { ms: 6000, near: true });
+      else hooks.toast(`${cut ? "Not moved" : "Not copied"}: ${errText(e)}`, { ms: 8000 });
+    }
+    finally { endTransfer(tr); }
+    open.add(target.kind === "file" || target.kind === "link" || dir !== target.path ? k(target.place, dir) : target.key); saveOpen();
+    await load(target.place, dir);
+    return ok;
+  }
+  async function upload(r: Row, files: (File | { file: File; rel: string })[]) {
+    const io = writable(r.place);
+    const dir = dirOf(r);
+    if (!io || !dir || !files.length) return;
+    const max = io.maxBytes ?? WRITE_MAX;
+    let n = 0, bytes = 0;
+    const made = new Set<string>();
+    // (My files: in batches, a version per 500 files or 64 MB, not one per file)
+    const batch = io.batch?.(dir) ?? null;
+    const tr = beginTransfer(`Uploading to ${labelOf(r.place)}`);
+    tr.total = files.length;
+    try {
+      for (const x of files) {
+        const f = x instanceof File ? x : x.file, relp = x instanceof File ? f.name : x.rel;
+        if (f.size > max) { hooks.toast(`${f.name} is too large for now (${sizeText(f.size)}; files of up to ${sizeText(max)} can be uploaded here)`, { ms: 5000 }); continue; }
+        if (tr.cancelled) throw new Error("cancelled");
+        // (a dropped folder's files: in folders of the same names)
+        const parts = relp.split("/").filter((p) => p && !badName(p));
+        let at = dir;
+        for (const p of parts.slice(0, -1)) { at = joinPath(at, p); if (!made.has(at)) { made.add(at); if (!(await io.exists(at))) { if (batch) batch.mkdir(at); else await io.mkdir(at); } } }
+        const to = await freeName(io, joinPath(at, parts.at(-1) ?? f.name));
+        const data = new Uint8Array(await f.arrayBuffer());
+        if (batch) batch.write(to, data); else await io.write(to, data, { create: true });
+        n++; bytes += f.size; tr.done = n; tr.bytes = bytes; transferMoved();
+      }
+      if (batch) await batch.done();
+      hooks.toast(`Uploaded ${n} file${n === 1 ? "" : "s"}, ${sizeText(bytes)}, to ${labelOf(r.place)}${dir !== rootOf(r.place) && dir !== "/" ? ` (${baseOf(dir)})` : ""}`, { ms: 4000, near: true });
+    } catch (e) { if (tr.cancelled && /cancelled/.test(errText(e))) { if (batch) await batch.done().catch(() => {}); hooks.toast(`Cancelled: ${n} of ${files.length} files uploaded (they stay)`, { ms: 6000, near: true }); } else hooks.toast(`Not uploaded: ${errText(e)}`, { ms: 8000 }); }
+    finally { endTransfer(tr); }
+    open.add(r.kind === "file" || r.kind === "link" || dir !== r.path ? k(r.place, dir) : r.key); saveOpen();
+    await load(r.place, dir);
+  }
+  const picker = Object.assign(document.createElement("input"), { type: "file", multiple: true, hidden: true });
+  let pickFor: Row | null = null;
+  picker.onchange = () => { const fs = [...(picker.files ?? [])]; picker.value = ""; if (pickFor) void upload(pickFor, fs); };
+  function pickUpload(r: Row) { if (!writable(r.place)) return; pickFor = r; picker.click(); }
+  /** An address as shown and copied: the place's own (address.ts's addressOf); a place without one, its name and the
+   *  path, which no agent reads as an address. */
+  const shownAddress = (a: TreeAddr) => placeOf(a.place)?.io.address?.(a.path) ?? `${labelOf(a.place)}: ${a.path}`;
+  function copyAddress(r: Row) {
+    const t = placeOf(r.place)?.io.address?.(r.path || "/");
+    if (!t) return hooks.toast(`${labelOf(r.place)} has no address agents can use (its name can't be part of one)`, { ms: 4000 });
+    hooks.copyText(t);
+  }
+  /** A place's Trash (William, Dec 19: "there is no way to show the trash"): the Trash row at the bottom of its listing,
+   *  or its menu's Trash…. What was deleted, newest first: its name, the folder it was in (where the place says), when,
+   *  its size; each put back (where it was, or beside it if that's taken: the place's own restore) or shown, read only.
+   *  No Empty Trash yet: what's deleted is kept for the retention period. */
+  async function showTrash(r: Row) {
+    const p = placeOf(r.place);
+    if (!p?.io.live()) return hooks.toast(`${labelOf(r.place)} is offline: its Trash shows once it's back`, { ms: 3000 });
+    if (!p.io.trashList) return hooks.toast(`${labelOf(r.place)} has no Trash to show here`, { ms: 3000 });
+    document.querySelector(".ft-trash")?.remove();
+    const dlg = el("div", "host-dlg ft-trash");
+    dlg.dataset.folder = r.place;
+    const box = el("div", "host-box ft-trash-box");
+    const close = () => dlg.remove();
+    const list = el("div", "ft-trash-list", "Reading…"), view = el("div", "ft-trash-view"); view.hidden = true;
+    const row = el("div", "row"); const cb = el("button", "", "Close"); cb.type = "button"; cb.onclick = close; row.append(cb);
+    const kept = el("p", "muted ft-trash-kept", "Deleted files stay here, each put back where it was by Restore. There's no Empty Trash here yet.");
+    box.append(el("h2", "", `Trash · ${labelOf(r.place)}`), kept, list, view, row);
+    dlg.append(box); document.body.append(dlg);
+    dlg.onpointerdown = (e) => { if (e.target === dlg) close(); };
+    dlg.addEventListener("keydown", (e) => { if (e.key === "Escape") close(); });
+    // (a delete just made, still being done: waited for, so what was just deleted is listed)
+    if (trashing.size) await Promise.allSettled([...trashing]);
+    // (one put back: its folder listed again)
+    const after = (t: TrashItem) => { void load(r.place, t.from && t.from.startsWith("/") ? t.from : "/"); changedHere(r.place, "/"); };
+    try {
+      const items = await p.io.trashList();
+      list.replaceChildren();
+      const head = el("div", "ft-trash-item ft-trash-head");
+      head.append(el("span", "", "Name"), el("span", "", "Was in"), el("span", "", "Deleted"), el("span", "", "Size"), el("span", "", ""));
+      if (items.length) list.append(head);
+      for (const t of items.sort((a, b) => b.time - a.time).slice(0, 300)) {
+        const it = el("div", "cloud-row ft-trash-item");
+        it.dataset.path = t.path;
+        const when = el("span", "ft-trash-when", t.time ? ago(t.time) : ""); if (t.time) when.title = new Date(t.time).toLocaleString();
+        const size = el("span", "ft-trash-size", "…");
+        void t.size?.().then((x) => { size.textContent = x; });
+        const acts = el("span", "ft-trash-acts");
+        if (t.read) {
+          const ob = el("button", "", "Open"); ob.type = "button"; ob.title = "Show it as it was when deleted (read only)";
+          ob.onclick = () => void t.read!().then((bytes) => {
+            view.replaceChildren(el("div", "ft-trash-view-head", `${t.name} · as it was when deleted · read only`));
+            const body = el("div", "ft-trash-view-body"); view.append(body);
+            if (hooks.preview) hooks.preview(body, t.name, bytes); else body.append(el("pre", "code", new TextDecoder().decode(bytes.subarray(0, 200_000))));
+            view.hidden = false; view.scrollIntoView({ block: "nearest" });
+          }, (e) => hooks.toast(`Couldn't show it: ${errText(e)}`, { ms: 5000 }));
+          acts.append(ob);
+        }
+        const rb = el("button", "primary", t.restoreLabel ?? "Restore"); rb.type = "button";
+        rb.disabled = !t.restore; if (!t.restore) rb.title = "Not from this browser";
+        rb.onclick = () => { rb.disabled = true; void t.restore!().then((said) => { it.remove(); hooks.toast(said, { ms: 3000 }); after(t); if (!list.querySelector(".ft-trash-item:not(.ft-trash-head)")) list.textContent = "The Trash is empty."; }, (e) => { rb.disabled = false; hooks.toast(`Not put back: ${errText(e)}`, { ms: 5000 }); }); };
+        acts.prepend(rb);
+        const nm = el("span", "ft-trash-name", t.name); nm.title = t.path;
+        it.append(nm, el("span", "ft-trash-from", t.from), when, size, acts);
+        list.append(it);
+      }
+      if (!items.length) list.textContent = "The Trash is empty.";
+    } catch (e) { list.textContent = `Couldn't read the Trash: ${errText(e)}`; }
+  }
+
+  // ---- menus: the context menu, and "+"'s
+  /** a menu's item: its words, what it does, its keys, off, its extension (quiet text on its right), its tooltip */
+  type Item = [string, () => void, string?, boolean?, string?, string?] | null;
+  function popMenu(x: number, y: number, items: Item[], cls = "", onEscape?: () => void) {
+    document.querySelector(".ft-menu")?.remove();
+    const m = el("div", `ft-menu${cls ? " " + cls : ""}`);
+    m.setAttribute("role", "menu");
+    for (const it of items) {
+      if (!it) { if (m.lastElementChild && m.lastElementChild.tagName !== "HR") m.append(el("hr")); continue; }
+      const [t, f, keys = "", disabled = false, ext = "", title = ""] = it;
+      const b = el("button", "", ""); b.type = "button"; b.setAttribute("role", "menuitem"); b.append(el("span", "", t), ext ? el("span", "ft-ext", ext) : el("kbd", "", keys)); b.disabled = disabled; if (title) b.title = title; b.onclick = () => { m.remove(); f(); }; m.append(b);
+    }
+    document.body.append(m);
+    const w = m.offsetWidth, h = m.offsetHeight;
+    Object.assign(m.style, { left: `${Math.max(4, Math.min(x, innerWidth - w - 6))}px`, top: `${Math.max(4, Math.min(y, innerHeight - h - 6))}px` });
+    (m.querySelector("button:not(:disabled)") as HTMLButtonElement | null)?.focus();
+    m.addEventListener("keydown", (e) => {
+      const bs = [...m.querySelectorAll<HTMLButtonElement>("button:not(:disabled)")], i = bs.indexOf(document.activeElement as HTMLButtonElement);
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); bs[(i + (e.key === "ArrowDown" ? 1 : bs.length - 1)) % bs.length]?.focus(); }
+      else if (e.key === "Escape") { e.preventDefault(); m.remove(); onEscape?.(); }
+    });
+    setTimeout(() => addEventListener("pointerdown", function off(e) { if (!m.contains(e.target as Node)) { m.remove(); removeEventListener("pointerdown", off, true); } }, true), 0);
+    return m;
+  }
+  function menu(r: Row, x: number, y: number) {
+    const sel = selection(r);
+    const mod = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl+";
+    const isItem = r.kind === "file" || r.kind === "dir" || r.kind === "link";
+    const isFile = r.kind === "file" || r.kind === "link";
+    const p = placeOf(r.place);
+    // (a place the person can't change files in: what would change it, off)
+    const ro = p?.pl.writable === false;
+    // (the 3D view: a folder's (a place's top, any folder), and a notebook's, its cells laid out by what each reads)
+    const v3 = hooks.view3d && !r.off ? hooks.view3d : null;
+    const nb3d = v3 && isFile && /\.ipynb$/i.test(r.path), dir3d = v3 && (r.kind === "dir" || r.kind === "place") && !!r.path;
+    hooks.warm?.();
+    popMenu(x, y, [
+      ...(isFile ? [["Open", () => openFile(r, { pin: true }), "Enter"] as Item, ...(nb3d ? [["View in 3D", () => v3!(addrOf(r), "notebook"), "", false, "", "This notebook as a space in 3D: its cells laid out by what each one reads from another"] as Item] : []), null] : []),
+      ...(dir3d ? [["3D view", () => v3!(addrOf(r), "folder"), "", false, "", "This folder's files and notebooks as a space in 3D, to walk or fly through"] as Item, null] : []),
+      ...newItems(r),
+      null,
+      ...(isItem ? [["Cut", () => setClip(true, sel), `${mod}X`, ro] as Item, ["Copy", () => setClip(false, sel), `${mod}C`] as Item] : []),
+      ["Paste", () => void paste(r), `${mod}V`, !clip || ro],
+      null,
+      ["Copy address", () => copyAddress(r), "", !p?.io.address?.(r.path || "/")],
+      ...(isItem ? [["Rename", () => { editing = { kind: "rename", place: r.place, dir: parentOf(r.path), path: r.path }; draw(); }, "F2", ro] as Item, ["Delete", () => void trashRows(sel), "Delete", ro] as Item] : []),
+      ...(r.kind === "place" || r.kind === "dir" ? [["Refresh", () => void refreshFolder(r)] as Item] : []),
+      ...(r.kind === "place" ? [
+        null,
+        ...(p?.io.trashList ? [["Trash…", () => void showTrash(r)] as Item] : []),
+        [showHidden ? "Hide hidden files" : "Show hidden files", () => { showHidden = !showHidden; try { localStorage.setItem(HIDDEN, showHidden ? "1" : ""); } catch {} draw(); for (const key of [...lists.keys()]) { const [pl, pa] = key.split("\u0000"); if (pagedOf(key)) void load(pl, pa); } }] as Item,
+      ] : []),
+    ], "", () => focusRow(r.key));
+  }
+  /** A folder listed again. */
+  async function refreshFolder(r: Row) {
+    await load(r.place, r.path);
+  }
+  /** A file changed by this page (a restore, its Undo, an agent's edit through the page): its folder listed again, if
+   *  it's shown, and the editors showing it told, as for a place's own change */
+  function changedHere(place: string, p: string) {
+    for (const path of [p, parentOf(p)]) if (lists.has(k(place, path))) relist(place, path);
+    for (const f of fileWatchers) f(place, p);
+  }
+  /** What an action applies to: the selection if this row is in it, else this row. */
+  const selection = (r: Row) => (selected.has(r.key) && selected.size > 1 ? rows.filter((x) => selected.has(x.key)) : [r]);
+  function focusRow(key: string | null, extend = false, scroll = true) {
+    if (!root || !key) return;
+    focusKey = key;
+    if (!extend) { selected.clear(); selected.add(key); anchorKey = key; }
+    // (scrolled to it first: a row out of view isn't drawn)
+    if (scroll && !elOf(key)) scrollToIndex(indexOfKey(key));
+    for (const e of root.querySelectorAll<HTMLElement>(".ft-row")) { e.tabIndex = e.dataset.key === key ? 0 : -1; const s = selected.has(e.dataset.key!); e.classList.toggle("sel", s); if (e.getAttribute("role")) e.setAttribute("aria-selected", String(s)); }
+    const fe = elOf(key);
+    if (fe) { fe.focus({ preventScroll: true }); if (scroll) fe.scrollIntoView({ block: "nearest" }); }
+    else root.focus({ preventScroll: true });
+  }
+
+  // (a notice at the top of Files: the page's, shown here)
+  const noticeSlot = el("div", "ft-notice-slot");
+  function mount(container: HTMLElement) {
+    settledAt = Date.now() + 1500;
+    container.append(noticeSlot);
+    root = el("div", "ft");
+    root.setAttribute("role", "tree");
+    root.setAttribute("aria-label", "Files: your places");
+    container.append(root, stripSlot, picker);
+    // (scrolled or resized: the rows now in view drawn, once a frame)
+    {
+      let f = 0;
+      const onScroll = () => { if (!f) f = requestAnimationFrame(() => { f = 0; if (rows.length > FULL) paint(); }); };
+      scrollEl = null;
+      const sc = scroller();
+      sc.addEventListener("scroll", onScroll, { passive: true });
+      if (typeof ResizeObserver !== "undefined") new ResizeObserver(onScroll).observe(sc);
+    }
+    root.addEventListener("pointerdown", (e) => { if (e.button === 0) pressed = true; });
+    const released = () => { if (!pressed) return; pressed = false; drawSoon(); };
+    for (const t of ["pointerup", "pointercancel", "dragend", "drop", "blur"]) window.addEventListener(t, released, true);
+    root.addEventListener("click", (e) => {
+      const re = (e.target as Element).closest<HTMLElement>(".ft-row");
+      const r = rowOf(re?.dataset.key);
+      if (!r || r.kind === "note" || r.editing) return;
+      if (r.kind === "slot") { focusRow(r.key); return; }
+      if (r.kind === "trash") { focusRow(r.key); void showTrash(r); return; }
+      if (e.metaKey || e.ctrlKey) { selected.has(r.key) ? selected.delete(r.key) : selected.add(r.key); focusRow(r.key, true); return; }
+      if (e.shiftKey && anchorKey) {
+        const a = rows.findIndex((x) => x.key === anchorKey), b = rows.findIndex((x) => x.key === r.key);
+        selected.clear(); for (const x of rows.slice(Math.min(a, b), Math.max(a, b) + 1)) if (x.kind !== "note" && x.kind !== "slot") selected.add(x.key);
+        focusRow(r.key, true); return;
+      }
+      focusRow(r.key);
+      // (a file: a single click opens it in the preview tab; the click of a double click, nothing more: its dblclick
+      //  keeps it)
+      if (r.kind === "dir" || r.kind === "place") toggle(r); else if (e.detail < 2) openFile(r, { preview: true });
+    });
+    root.addEventListener("dblclick", (e) => {
+      const r = rowOf((e.target as Element).closest<HTMLElement>(".ft-row")?.dataset.key);
+      if (!r || r.editing || e.metaKey || e.ctrlKey || e.shiftKey || (r.kind !== "file" && r.kind !== "link")) return;
+      openFile(r, { pin: true });
+    });
+    root.addEventListener("contextmenu", (e) => {
+      const r = rowOf((e.target as Element).closest<HTMLElement>(".ft-row")?.dataset.key);
+      if (!r || r.kind === "note" || r.kind === "trash" || r.kind === "slot") return;
+      e.preventDefault();
+      if (!selected.has(r.key)) focusRow(r.key);
+      menu(r, e.clientX, e.clientY);
+    });
+    // (a long press on a touch screen: the same menu, where it was pressed; its click then not a click)
+    {
+      let timer = 0, x0 = 0, y0 = 0, fired = false;
+      root.addEventListener("pointerdown", (e) => {
+        if (e.pointerType !== "touch") return;
+        const r = rowOf((e.target as Element).closest<HTMLElement>(".ft-row")?.dataset.key);
+        if (!r || r.kind === "note" || r.kind === "trash" || r.kind === "slot") return;
+        fired = false; x0 = e.clientX; y0 = e.clientY; clearTimeout(timer);
+        timer = window.setTimeout(() => { fired = true; if (!selected.has(r.key)) focusRow(r.key); menu(r, x0, y0); }, 550);
+      });
+      const stop = () => clearTimeout(timer);
+      root.addEventListener("pointermove", (e) => { if (Math.hypot(e.clientX - x0, e.clientY - y0) > 10) stop(); });
+      root.addEventListener("pointerup", stop); root.addEventListener("pointercancel", stop);
+      root.addEventListener("click", (e) => { if (fired) { fired = false; e.preventDefault(); e.stopImmediatePropagation(); } }, true);
+    }
+    root.addEventListener("keydown", (e) => {
+      if ((e.target as Element).closest("input")) return;
+      const r = rowOf(focusKey) ?? rows[0];
+      if (!r) return;
+      const i = rows.indexOf(r);
+      const mod = e.ctrlKey || e.metaKey;
+      const go = (j: number) => { const dir = j > i ? 1 : -1; j = Math.max(0, Math.min(rows.length - 1, j)); let n = j; while (rows[n] && rows[n].kind === "note") n += dir; if (!rows[n]) for (n = j; rows[n] && rows[n].kind === "note"; ) n -= dir; if (rows[n] && n !== i) focusRow(rows[n].key, e.shiftKey); };
+      // (a page: as many rows as the scroller shows)
+      const pageRows = () => Math.max(1, Math.floor(scroller().clientHeight / rowH) - 1);
+      if (e.key === "ArrowDown") { e.preventDefault(); go(i + 1); }
+      else if (e.key === "ArrowUp") { e.preventDefault(); go(i - 1); }
+      else if (e.key === "PageDown") { e.preventDefault(); go(i + pageRows()); }
+      else if (e.key === "PageUp") { e.preventDefault(); go(i - pageRows()); }
+      else if (e.key === "Home" && !mod) { e.preventDefault(); go(0); }
+      else if (e.key === "End" && !mod) { e.preventDefault(); go(rows.length - 1); }
+      else if (e.key === "ArrowRight") { e.preventDefault(); if ((r.kind === "dir" || r.kind === "place") && !open.has(r.key)) toggle(r, true); else go(i + 1); }
+      else if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        if ((r.kind === "dir" || r.kind === "place") && open.has(r.key)) toggle(r, false);
+        else { for (let j = i - 1; j >= 0; j--) if (rows[j].depth < r.depth && rows[j].kind !== "note") { focusRow(rows[j].key); break; } }
+      }
+      else if (e.key === "Enter" && r.kind === "trash") { e.preventDefault(); void showTrash(r); }
+      else if (e.key === "Enter") { e.preventDefault(); if (r.kind === "dir" || r.kind === "place") toggle(r); else openFile(r, { pin: true }); }
+      else if (e.key === "F2" && r.kind !== "place" && r.kind !== "note" && r.kind !== "trash" && r.kind !== "slot") { e.preventDefault(); if (!writable(r.place)) return; editing = { kind: "rename", place: r.place, dir: parentOf(r.path), path: r.path }; draw(); }
+      else if (e.key === "Delete" || (e.key === "Backspace" && e.metaKey)) { e.preventDefault(); void trashRows(selection(r)); }
+      else if (mod && e.key.toLowerCase() === "c" && !e.shiftKey) { e.preventDefault(); setClip(false, selection(r)); }
+      else if (mod && e.key.toLowerCase() === "x") { e.preventDefault(); setClip(true, selection(r)); }
+      else if (mod && e.key.toLowerCase() === "v") { e.preventDefault(); void paste(r); }
+      else if ((e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) && r.kind !== "slot" && r.kind !== "note") { e.preventDefault(); if (!elOf(r.key)) scrollToIndex(i); const b = (elOf(r.key) ?? root!).getBoundingClientRect(); menu(r, b.left + 20, b.bottom); }
+    });
+    root.addEventListener("focusin", (e) => { const key = (e.target as HTMLElement).dataset?.key; if (key) focusKey = key; });
+    // ---- drag and drop: rows dragged onto a folder or a place are moved there (within a place, renamed; across
+    //      places, copied, then the originals trashed), or copied with Ctrl or Alt held; files and folders from the
+    //      desktop are uploaded there. The folder a drop goes into is highlighted, and the toast says what was done.
+    let dragging: Clip["items"] | null = null;
+    let litKey: string | null = null;
+    const clearDrop = () => { litKey = null; for (const x of root!.querySelectorAll(".dropto, .droparea")) x.classList.remove("dropto", "droparea"); root!.classList.remove("dropping"); };
+    /** The folder row a drop at `t` goes into: a folder or a place itself; a file's folder (its row, or its place's). */
+    // (its folder's row may be far above, not drawn: the drop goes there all the same, its drawn rows lit)
+    const dropRow = (t: EventTarget | null): { row: Row; el: HTMLElement | null } | null => {
+      const re = (t as Element | null)?.closest?.<HTMLElement>(".ft-row");
+      const r = rowOf(re?.dataset.key);
+      if (!r || !re || r.off || r.kind === "trash" || r.kind === "note" && !r.path) return null;
+      if (r.kind === "dir" || r.kind === "place") return { row: r, el: re };
+      const dir = r.kind === "note" || r.kind === "slot" ? r.path : parentOf(r.path);
+      const pr = rowOf(k(r.place, dir)) ?? rows.find((x) => x.kind === "place" && x.place === r.place && x.path === dir);
+      return pr && !pr.off ? { row: pr, el: elOf(pr.key) } : null;
+    };
+    /** The folder a drop goes into, highlighted as VS Code does: its row, and every row shown under it. (Cloud's top
+     *  takes a drop into My files: that folder is the one lit.) */
+    const paintLit = (key: string) => {
+      const ti = indexOfKey(key);
+      if (ti < 0) return;
+      const top = rows[ti];
+      root!.classList.add("dropping");
+      elOf(key)?.classList.add("dropto");
+      // (the rows under it: only those drawn are lit; one scrolled into view is lit as it's drawn)
+      let end = ti + 1; while (end < rows.length && rows[end].depth > top.depth) end++;
+      for (let j = Math.max(ti + 1, win.s); j < Math.min(end, win.e); j++) elOf(rows[j].key)?.classList.add("droparea");
+    };
+    relight = () => { if (litKey) paintLit(litKey); };
+    const lightDrop = (d: { row: Row; el: HTMLElement | null }) => {
+      const dir = dirOf(d.row);
+      const top = d.row.path === dir ? d.row : rows.find((x) => x.place === d.row.place && x.path === dir && (x.kind === "dir" || x.kind === "place")) ?? d.row;
+      if (litKey === top.key && (elOf(top.key)?.classList.contains("dropto") ?? root!.classList.contains("dropping"))) return;
+      clearDrop();
+      litKey = top.key;
+      paintLit(top.key);
+    };
+    /** Not a drop: a folder into itself, or a move into the folder it's in. */
+    const intoItself = (items: Clip["items"], r: Row, copy: boolean) => { const dir = dirOf(r); return items.some((it) => it.place === r.place && (dir === it.path || dir.startsWith(it.path + "/") || (!copy && parentOf(it.path) === dir))); };
+    root.addEventListener("dragstart", (e) => {
+      const re = (e.target as Element).closest?.<HTMLElement>(".ft-row");
+      const r = rowOf(re?.dataset.key);
+      if (!r || !e.dataTransfer || !(r.kind === "file" || r.kind === "dir" || r.kind === "link")) return;
+      if (!selected.has(r.key)) focusRow(r.key, false, false);
+      const sel = selection(r).filter((x) => x.kind === "file" || x.kind === "dir" || x.kind === "link");
+      dragging = sel.map((x) => ({ place: x.place, path: x.path, kind: x.kind, size: x.size ?? 0 }));
+      dragKeys.clear(); for (const x of sel) dragKeys.add(x.key);
+      e.dataTransfer.effectAllowed = "copyMove";
+      e.dataTransfer.setData(DND, JSON.stringify(dragging));
+      e.dataTransfer.setData("text/plain", dragging.map((x) => shownAddress({ place: x.place, path: x.path })).join("\n"));
+      for (const x of sel) elOf(x.key)?.classList.add("dragging");
+    });
+    root.addEventListener("dragend", () => { dragging = null; clearDrop(); for (const x of root!.querySelectorAll(".dragging")) x.classList.remove("dragging"); if (dragKeys.size) { dragKeys.clear(); paint(); } });
+    root.addEventListener("dragover", (e) => {
+      const dt = e.dataTransfer;
+      if (!dt) return;
+      const mine = !!dragging || dt.types.includes(DND), outside = !mine && dt.types.includes("Files");
+      if (!mine && !outside) return;
+      const d = dropRow(e.target);
+      if (!d || (mine && dragging && intoItself(dragging, d.row, e.ctrlKey || e.altKey))) { clearDrop(); if (mine || outside) dt.dropEffect = "none"; return; }
+      e.preventDefault();
+      dt.dropEffect = outside || e.ctrlKey || e.altKey ? "copy" : "move";
+      lightDrop(d);
+    });
+    // (dragging near the list's top or bottom edge, or past it, scrolls the list, as file managers do (William, Dec 19: a
+    //  file dragged up from far down the list couldn't reach Cloud at the top). Faster the closer to (or further past) the
+    //  edge; while a drag of ours or of desktop files is on. The scroller is the tree itself or its nearest scrolling
+    //  ancestor (#files-tree).)
+    if (!(window as any).__sbTreeAutoScroll) {
+      (window as any).__sbTreeAutoScroll = true;   // (once per page: it reads the current tree, so a new mount needs no other)
+      const EDGE = 48, MAX = 22;
+      let vy = 0, raf = 0, lastOver = 0;
+      const scroller = (): HTMLElement => { for (let el: HTMLElement | null = root!; el; el = el.parentElement) { const o = getComputedStyle(el).overflowY; if ((o === "auto" || o === "scroll") && el.scrollHeight > el.clientHeight) return el; } return root!; };
+      const step = () => {
+        raf = 0;
+        if (!vy || Date.now() - lastOver > 150) { vy = 0; return; }
+        scroller().scrollTop += vy;
+        raf = requestAnimationFrame(step);
+      };
+      const onOver = (e: DragEvent) => {
+        const dt = e.dataTransfer;
+        if (!dt || !root?.isConnected || !(dragging || dt.types.includes(DND) || dt.types.includes("Files"))) return;
+        const sc = scroller(), b = sc.getBoundingClientRect();
+        if (e.clientX < b.left - 60 || e.clientX > b.right + 60) { vy = 0; return; }
+        const up = b.top + EDGE - e.clientY, down = e.clientY - (b.bottom - EDGE);
+        vy = up > 0 ? -Math.min(MAX, Math.ceil(up / 4) + 2) : down > 0 ? Math.min(MAX, Math.ceil(down / 4) + 2) : 0;
+        lastOver = Date.now();
+        if (vy && !raf) raf = requestAnimationFrame(step);
+      };
+      document.addEventListener("dragover", onOver);
+      const stop = () => { vy = 0; if (raf) cancelAnimationFrame(raf); raf = 0; };
+      document.addEventListener("dragend", stop);
+      document.addEventListener("drop", stop);
+    }
+    root.addEventListener("dragenter", (e) => { const dt = e.dataTransfer; if (dt && (dragging || dt.types.includes(DND) || dt.types.includes("Files")) && dropRow(e.target)) e.preventDefault(); });
+    root.addEventListener("dragleave", (e) => { if (!root!.contains(e.relatedTarget as Node | null)) clearDrop(); });
+    root.addEventListener("drop", (e) => {
+      const dt = e.dataTransfer;
+      const d = dropRow(e.target);
+      clearDrop();
+      if (!dt || !d) return;
+      let items = dragging;
+      if (!items && dt.types.includes(DND)) { try { items = JSON.parse(dt.getData(DND)); } catch {} }
+      if (items && items.length) {
+        e.preventDefault();
+        dragging = null;
+        if (intoItself(items, d.row, e.ctrlKey || e.altKey)) return;
+        void transfer(items, d.row, !(e.ctrlKey || e.altKey));
+        return;
+      }
+      if (!dt.files.length) return;
+      e.preventDefault();
+      // (a folder from the desktop: its files, in folders of the same names; read while the drop's items are there)
+      const entries = [...dt.items].map((it) => (it.kind === "file" ? (it as DataTransferItem & { webkitGetAsEntry?(): FileSystemEntry | null }).webkitGetAsEntry?.() ?? null : null));
+      const plain = [...dt.files];
+      if (!entries.some((x) => x?.isDirectory)) { void upload(d.row, plain); return; }
+      void (async () => {
+        const out: { file: File; rel: string }[] = [];
+        const walk = async (en: FileSystemEntry, pre: string): Promise<void> => {
+          if (out.length > 2000) return;
+          if (en.isFile) { const f = await new Promise<File>((res, rej) => (en as FileSystemFileEntry).file(res, rej)); out.push({ file: f, rel: pre + en.name }); return; }
+          const rd = (en as FileSystemDirectoryEntry).createReader();
+          for (;;) { const batch = await new Promise<FileSystemEntry[]>((res, rej) => rd.readEntries(res, rej)); if (!batch.length) break; for (const c of batch) await walk(c, pre + en.name + "/"); }
+        };
+        for (const en of entries) if (en) await walk(en, "");
+        await upload(d.row, out);
+      })();
+    });
+    draw();
+  }
+  /** Something about the places changed (one registered or gone, one's state): redrawn; a place newly seen opens; a
+   *  place back online has its open folders listed again. */
+  const seenPlaces = new Set<string>(readJSON<string[]>(SEEN, []));
+  const wasLive = new Map<string, boolean>();
+  function refresh() {
+    for (const { place, io } of hooks.places()) {
+      // (a place starts open, the first time it's seen)
+      if (!seenPlaces.has(place)) { seenPlaces.add(place); open.add(k(place, "/")); saveOpen(); try { localStorage.setItem(SEEN, JSON.stringify([...seenPlaces].slice(-100))); } catch {} }
+      // (live now: its open folders listed, once each time it comes back)
+      const on = io.live(), before = wasLive.get(place);
+      wasLive.set(place, on);
+      if (!on) continue;
+      for (const key of open) {
+        if (!key.startsWith(place + "\u0000")) continue;
+        const l = lists.get(key), failed = !!l && typeof l === "object" && "error" in l;
+        if (!l || before === false || failed && before !== true) bgLoad(place, key.slice(place.length + 1));
+      }
+    }
+    drawSoon();
+  }
+
+  // ---- for the @ picker: files across places, best first
+  const indexOf = new Map<string, { at: number; items: { path: string; kind: string }[] }>();
+  async function placeItems(place: string, io: PlaceIO): Promise<{ path: string; kind: string }[]> {
+    const got = indexOf.get(place);
+    if (got && Date.now() - got.at < 60_000) return got.items;
+    if (!io.live()) return [];
+    const items: { path: string; kind: string }[] = [];
+    const queue: [string, number][] = [["/", 0]];
+    while (queue.length && items.length < 600) {
+      const [dir, depth] = queue.shift()!;
+      const l = await io.list(dir).catch(() => ({ entries: [] as Entry[] }));
+      for (const e of l.entries.slice(0, Math.max(0, 600 - items.length))) { if (e.name.startsWith(".")) continue; const p = joinPath(dir, e.name); items.push({ path: p, kind: e.kind }); if (e.kind === "dir" && depth < 4) queue.push([p, depth + 1]); }
+    }
+    indexOf.set(place, { at: Date.now(), items });
+    return items;
+  }
+  /** Files whose path has what's typed, in every live place (its listings, a few folders deep). */
+  async function search(q: string): Promise<{ addr: TreeAddr; kind: string }[]> {
+    const out: { addr: TreeAddr; kind: string }[] = [];
+    const ql = q.toLowerCase();
+    await Promise.all(hooks.places().map(({ place, io }) => placeItems(place, io).then((items) => { for (const x of items) if (!q || x.path.toLowerCase().includes(ql)) out.push({ addr: { place, path: x.path }, kind: x.kind }); }, () => {})));
+    return out;
+  }
+
+  return {
+    mount, refresh, placeOf, placeNames, search,
+    /** A notice at the top of Files (null: none) */
+    notice(n: HTMLElement | null) { noticeSlot.replaceChildren(...(n ? [n] : [])); },
+    /** Files and folders copied into a place's folder (made if it isn't there), by reading and writing: how many. */
+    async copyInto(place: string, dir: string, files: { rel: string; bytes: Uint8Array }[], progress?: (n: number) => void): Promise<{ files: number; bytes: number; failed: string[] }> {
+      const io = placeOf(place)?.io;
+      if (!io?.live()) throw new Error(`${labelOf(place)} is offline`);
+      const made = new Set<string>(), failed: string[] = [];
+      let n = 0, bytes = 0;
+      const mk = async (d: string) => { if (d === "/" || made.has(d)) return; await mk(parentOf(d)); made.add(d); if (!(await io.exists(d))) await io.mkdir(d); };
+      for (const f of files) {
+        try {
+          const to = joinPath(dir, f.rel.replace(/^\/+/, ""));
+          await mk(parentOf(to));
+          const w = await io.write(await freeName(io, to), f.bytes, { create: true });
+          if (w.conflict) throw new Error("already there");
+          n++; bytes += f.bytes.length; progress?.(n);
+        } catch (e) { failed.push(`${f.rel}: ${errText(e)}`); }
+      }
+      open.add(k(place, dir)); saveOpen();
+      void load(place, parentOf(dir)); void load(place, dir);
+      return { files: n, bytes, failed };
+    },
+    /** A file this page changed (an agent's edit or write through the page): its folder listed again, if it's shown,
+     *  and the editors showing it told */
+    changedHere,
+    /** told when a place says a file changed (an open editor shows it) */
+    onFileChanged(f: (place: string, path: string) => void) { fileWatchers.add(f); return () => fileWatchers.delete(f); },
+    /** the tree drawn again (the file shown beside the chat changed: its highlight) */
+    redraw: drawSoon,
+    focus() { (root?.querySelector<HTMLElement>(".ft-row[tabindex='0']") ?? root)?.focus(); },
+    /** The row last focused in the tree (a file, a folder or a place's top), if it's still shown: the current folder an
+     *  agent is told of is its folder */
+    focused(): { place: string; path: string; kind: "dir" | "file" | "place" } | null { const r = rowOf(focusKey); return r && (r.kind === "dir" || r.kind === "file" || r.kind === "place") ? { place: r.place, path: r.path, kind: r.kind } : null; },
+    /** the transfers running (Files' Activity lists them, with Cancel) */
+    transfers: () => [...transfers.values()].map(({ id, what, done, total, bytes, cancelled }) => ({ id, what, done, total, bytes, cancelled })),
+    cancelTransfer,
+    onTransfers(f: () => void) { transferWatchers.add(f); return () => transferWatchers.delete(f); },
+  };
+}
+export type Files = ReturnType<typeof createFiles>;

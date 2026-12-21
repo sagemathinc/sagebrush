@@ -106,6 +106,8 @@ export function browserLocation(ws: Workspace, label = "This browser"): FileLoca
     // (the workspace's own create: one name, one file, whoever asks at once (the other is refused, exists))
     // (an agent's new file: made as that agent (the operation log credits it); nothing is replaced, so no version)
     async create(path, bytes, by?: ChangeBy) { path = norm(path); const mine = bytes.slice(); return sized(await (by ? ws.asAgent(by.author) : ws).create(path, { content: asContent(path, mine) })); },
+    // (the person's own New, as the file browser's: provenance "person")
+    async createByPerson(path, bytes) { path = norm(path); const mine = bytes.slice(); return sized(await ws.createByPerson(path, { content: asContent(path, mine) })); },
     async rename(from, to) { return sized((await ws.rename(from, to))!); },
     async trash(path) { return sized(await ws.remove(path)); },
     async restore(path) { return sized(await ws.restore(path)); },
