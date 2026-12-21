@@ -248,10 +248,8 @@ export function cellsOfIpynb(name: string, ipynb: string): Cell[] | null {
   try { return (fromFile(name, ipynb) as Doc).cells; } catch { return null; }
 }
 
-/** Attachments belong to Markdown cells. A link can identify a cell across moved code, but the
- *  same filename in two cells may refer to completely different bytes. For a complete permutation
- *  use the original texts. Otherwise pair surviving occurrences in order so a renumbered caption
- *  cannot claim the next figure's identity. Leave insertions/deletions to the ordinary matcher. */
+/** Attachments belong to cells, even when several cells use the same filename. Match whole
+ *  moves first, then use unchanged neighbors to resolve caption edits without guessing. */
 function attachmentKeys(prev: Cell[], cells: Cell[]): Map<Cell, string> {
   const keys = new Map<Cell, string>();
   const names = new Set(prev.flatMap(c => Object.keys(c.attachments ?? {})));
@@ -268,17 +266,71 @@ function attachmentKeys(prev: Cell[], cells: Cell[]): Map<Cell, string> {
     }
     return byLinks;
   };
+  function ambiguous(): never {
+    throw new NotebookTextError("ambiguous attachment ownership: move complete cells or edit one caption at a time");
+  }
+  // Positions separated by an unchanged cell are distinct places for a caption edit.
+  const region = new Map<Cell, number>();
+  let boundary = 0;
+  cells.forEach((c, i) => {
+    region.set(c, boundary);
+    if (prev[i]) {
+      region.set(prev[i], boundary);
+      if (cellKey(c) === cellKey(prev[i])) boundary++;
+    }
+  });
   const current = groups(cells);
   for (const [signature, old] of groups(prev)) {
     const next = current.get(signature);
-    if (!next || old.length !== next.length) continue;
-    const before = old.map(cellKey).sort(), after = next.map(cellKey).sort();
-    if (before.every((text, i) => text === after[i])) continue;
-    old.forEach((c, i) => {
-      const id = `attachment:${signature}:${i}`;
-      keys.set(c, id);
+    if (!next) continue;
+    if (old.length === next.length && old.every((c, i) => cellKey(c) === cellKey(next[i]))) continue;
+    const unique = (list: Cell[]) => {
+      const byText = new Map<string, number>();
+      list.forEach((c, i) => {
+        const text = cellKey(c);
+        if (byText.has(text)) ambiguous();
+        byText.set(text, i);
+      });
+      return byText;
+    };
+    const before = unique(old), after = unique(next);
+    const pair = (i: number, j: number) => {
+      const id = `attachment:${signature}:${j}`;
+      keys.set(old[j], id);
       keys.set(next[i], id);
-    });
+    };
+    // Keep complete permutations, even across a heading. A chain of partial matches can
+    // instead be a renumbering (1, 2 -> 2, 3). Leave the whole chain for the position check.
+    const exact = new Map<number, number>();
+    for (const [text, i] of after) {
+      const j = before.get(text);
+      if (j !== undefined) exact.set(i, j);
+    }
+    if (old.length === next.length) {
+      for (const [text, start] of before) {
+        if (after.has(text)) continue;
+        let i = start;
+        while (exact.has(i)) {
+          const j = exact.get(i)!;
+          exact.delete(i);
+          i = j;
+        }
+      }
+    }
+    for (const [i, j] of exact) pair(i, j);
+    const left = old.map((_, j) => j).filter(j => !keys.has(old[j]));
+    const right = next.map((_, i) => i).filter(i => !keys.has(next[i]));
+    if (!left.length || !right.length) continue;
+    if (left.length !== right.length) ambiguous();
+    if (left.length > 1) {
+      const seen = new Set<number>();
+      for (const [k, j] of left.entries()) {
+        const place = region.get(old[j]);
+        if (place === undefined || place !== region.get(next[right[k]]) || seen.has(place)) ambiguous();
+        seen.add(place);
+      }
+    }
+    right.forEach((i, k) => pair(i, left[k]));
   }
   return keys;
 }
