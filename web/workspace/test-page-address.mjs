@@ -78,6 +78,10 @@ for (const a of ["browser:/n.md", `${CLOUD}:/My files/Shared/q.txt`, "lite:/etc/
   ok(r.path === "/b.md" && r.shown === "browser:/b.md", "an Address object is normalised as text is", r);
   throws(() => resolve({ place: "BAD", path: "x" }, [B]), /isn't a place name|absolute/, "…and checked as text is");
   ok(addressOf(B, "/Attachments/c/data:10") === null && addressOf(B, "/Attachments/c/data:3-4") === null && addressOf(B, "/a:b.txt") === "browser:/a:b.txt", "addressOf a name ending :N or :N-M is null (it would read as a line range); other colons are fine", addressOf(B, "/a:b.txt"));
+  // (a link naming a file whose name ends ":10" (%3A10): refused, never shown as an address meaning line 10 of another)
+  throws(() => resolve("sb://browser/data%3A10", [B]), /ends like a line reference/, "a link to a name ending \":10\" is refused: its address would read as line 10 of \"data\"");
+  r = resolve("sb://browser/data%3Ax", [B]);
+  ok(r.shown === "browser:/data:x" && r.path === "/data:x", "…another colon in a link's name is fine", r.shown);
   ok(addressOf(C1, "trash:abc") === null && addressOf(C1, "Trash/x") === null, "addressOf a path that isn't absolute (a Trash path) is null, never the volume's root");
 }
 

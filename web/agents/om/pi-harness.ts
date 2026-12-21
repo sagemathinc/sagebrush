@@ -222,7 +222,9 @@ export async function runAgentPi(spec: PiSpec, tools: Tools, prompt: string, o: 
   const t0 = performance.now();
   const steps: Step[] = [], errors: string[] = [], providers: string[] = [];
   let tokensIn = 0, tokensOut = 0, cost = 0, answer: string | null = null, stop: RunResult["stop"] = "cap", calls = 0, nudged = false, textCalls = 0;
-  const toolNames = new Set(o.specs.filter((t) => t.name !== "final").map((t) => t.name));
+  // (the tools a call written as text is run for: only those that change nothing (read, ls…); a write or an edit written
+  //  as text is the model's words (a JSON example the person asked for, say), shown as its answer, never run)
+  const toolNames = new Set(o.specs.filter((t) => t.name !== "final" && !t.changes).map((t) => t.name));
   const byId = new Map<string, Step>();
   // (the same call failing again and again (the same tool and arguments): after the third time, the run ends ("stuck",
   //  as our harness's guard ends it), rather than spending the rest of the step cap on it)
@@ -265,7 +267,7 @@ export async function runAgentPi(spec: PiSpec, tools: Tools, prompt: string, o: 
       // (a tool call written as text instead of made (gpt-oss: {"turn_meta": {...}} as its whole reply): never shown as
       //  the answer; the call is made for it (its result goes to the log), and the model is asked to go on, at most twice)
       const tc = !toolResults.length && !message.content.some((c) => c.type === "toolCall") ? textToolCall(textOf(message), toolNames) : null;
-      if (tc && textCalls < 2 && calls < o.maxSteps) {
+      if (tc && textCalls < 2 && calls < o.maxSteps && !o.signal.aborted) {
         textCalls++;
         answer = null;
         // (the text it streamed is taken back: it was a call, not words for the person)

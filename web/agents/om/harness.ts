@@ -25,7 +25,9 @@ export interface Tools {
   call(name: string, args: Record<string, unknown>, signal: AbortSignal): Promise<ToolOut>;
 }
 
-export type ToolSpec = { name: string; args: Record<string, object>; required: string[]; doc: string; shown?: string };
+/** A tool as the model is told it. `changes`: a call changes something (a file, what the person sees): never run from
+ *  a call the model wrote as text in its reply (a JSON example it was asked for is words, never a write). */
+export type ToolSpec = { name: string; args: Record<string, object>; required: string[]; doc: string; shown?: string; changes?: boolean };
 
 /** The schema each turn is decoded under: one object, {thought, tool, args}, the args those of the tool named. */
 export function stepSchema(specs: ToolSpec[]): object {

@@ -190,6 +190,9 @@ export const OM_ACTOR = "Open model";
 /** Open models' chats in this page: their agents, turns and settings. */
 export function openModels(d: OMDeps) {
   const of = (chat: string): OpenModel | null => { const m = d.thread(chat)?.openModel ?? null; if (m && normalizeSaved(m)) d.save(); return m; };
+  // (the revisions each chat's model read, kept across its turns in this page: a change is made only on one of them)
+  const seenBy = new Map<string, Set<string>>();
+  const seenOf = (k: string) => { let s = seenBy.get(k); if (!s) seenBy.set(k, (s = new Set())); return s; };
 
   function turn(prompt: string, emit: (d: Draft) => void, chat: string): LocalTurn {
     const ac = new AbortController();
@@ -254,7 +257,12 @@ export function openModels(d: OMDeps) {
       const identity = identityOf(m);
       // (the file tools, for a model that calls tools and a page that gives them; each call a row in the turn)
       // (changes outside this browser only as this chat's model's setting says now, read at each call: off by default)
-      const files = d.files && m.tools !== false ? { ...d.files, writeHosts: () => { const now = of(chat); return !!now && modelKey(now) === modelKey(m) && now.writeHosts === true; } } : null;
+      // (a file the agent opens goes to this turn's chat, whichever chat is shown when the call answers)
+      const files: FileToolsDeps | null = d.files && m.tools !== false ? {
+        ...d.files, seen: seenOf(`${chat}\u0000${modelKey(m)}`),
+        writeHosts: () => { const now = of(chat); return !!now && modelKey(now) === modelKey(m) && now.writeHosts === true; },
+        ...(d.files.open ? { open: (loc, e, shown) => d.files!.open!(loc, e, shown, chat) } : {}),
+      } : null;
       const tools = files ? fileTools(files) : { async call(name: string) { return { text: `no tool ${name}`, isError: true }; } };
       const rowOf = new WeakMap<Step, string>();
       let callNo = 0;
