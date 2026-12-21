@@ -1,0 +1,137 @@
+// A conversation's event log. The host is its only writer, and numbers every event (seq, from 1, never reused); a
+// client keeps its own copy and asks for "everything after N", and nothing is ever edited in place, so catching up
+// costs only what's new. On disk, per conversation (a folder named by its id):
+//   meta.json             what the conversation is: a versioned state file (state-file.ts, CHAT_META)
+//   live.jsonl            the events since the last closed chunk, one JSON object per line, appended
+//   chunks/<a>-<b>.jsonl  closed chunks of events a..b, never changed again (Cloud keeps them as they close)
+// An event is {seq, t, method, params}: "chat.message" (a message, the person's or an agent's), "chat.receipt" (what
+// became of a message: delivered into a running turn, or queued for the next one) or "turn.event" (a turn's event, as
+// the drivers emit them). The line format's version is meta's `log`; a log newer than this host reads is refused.
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { readState, writeState, type StateFormat } from "../state-file.ts";
+import { AGENT_KINDS, type AgentKind } from "../agents/programs.ts";
+
+export type LogEvent = { seq: number; t: number; method: string; params: Record<string, unknown> };
+export type ChatMeta = {
+  id: string; title: string; agent: AgentKind; created: number; updated: number;
+  /** the line format of live.jsonl and chunks/ */
+  log: number;
+  /** Claude Code's session for it (a UUID), and whether Claude Code has started it */
+  session: string; started: boolean;
+  /** Codex's thread for it, once Codex started one */
+  thread?: string;
+  /** the person's choices for it: a model, a thinking level */
+  model?: string; effort?: string;
+};
+
+export const LOG_FORMAT = 1;
+export const CHAT_ID_RE = /^[a-z2-7]{16}$/;
+const SESSION_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+const THREAD_RE = /^[0-9A-Za-z][0-9A-Za-z_-]{0,127}$/;
+const OPT_RE = /^[A-Za-z0-9._:\/-]{1,64}$/;
+// (a chunk closes at a turn's end, and every CHUNK_EVENTS events in a long turn)
+const CHUNK_EVENTS = 500;
+
+const isMeta = (m: any): m is ChatMeta => !!m && typeof m === "object"
+  && CHAT_ID_RE.test(m.id) && typeof m.title === "string" && m.title.length <= 200 && AGENT_KINDS.includes(m.agent)
+  && Number.isSafeInteger(m.created) && Number.isSafeInteger(m.updated) && Number.isSafeInteger(m.log) && m.log >= 1
+  && typeof m.session === "string" && SESSION_RE.test(m.session) && typeof m.started === "boolean"
+  && (m.thread === undefined || (typeof m.thread === "string" && THREAD_RE.test(m.thread)))
+  && (m.model === undefined || (typeof m.model === "string" && OPT_RE.test(m.model)))
+  && (m.effort === undefined || (typeof m.effort === "string" && OPT_RE.test(m.effort)));
+
+export const CHAT_META: StateFormat<ChatMeta | null> = {
+  name: "chat meta",
+  version: 1,
+  initial: () => null,
+  check(d) { if (!isMeta(d)) throw new Error("a conversation's meta"); return d; },
+};
+export const validOption = (s: string) => OPT_RE.test(s);
+
+const chunkName = /^(\d{12})-(\d{12})\.jsonl$/;
+const pad = (n: number) => String(n).padStart(12, "0");
+
+export class ConversationLog {
+  readonly dir: string;
+  meta: ChatMeta;
+  private live: LogEvent[] = [];
+  private chunks: { a: number; b: number; file: string }[] = [];
+  last = 0;
+  /** each new event, after it's on disk (the host sends it to every connected client) */
+  onEvent: ((e: LogEvent) => void) | null = null;
+  /** each chunk as it closes (Cloud keeps it) */
+  onChunk: ((file: string) => void) | null = null;
+
+  /** Open a conversation's log; with `meta`, make a new one. */
+  constructor(dir: string, meta?: ChatMeta) {
+    this.dir = dir;
+    mkdirSync(join(dir, "chunks"), { recursive: true, mode: 0o700 });
+    if (meta) { this.meta = meta; this.saveMeta(); }
+    else {
+      const m = readState(join(dir, "meta.json"), CHAT_META);
+      if (!m) throw new Error(`${dir}: no conversation here`);
+      if (m.log > LOG_FORMAT) throw new Error(`${dir}: its log was written by a newer host (format ${m.log}; this host reads up to ${LOG_FORMAT}): upgrade this host`);
+      this.meta = m;
+    }
+    for (const f of readdirSync(join(dir, "chunks"))) {
+      const m = chunkName.exec(f);
+      if (m) this.chunks.push({ a: Number(m[1]), b: Number(m[2]), file: join(dir, "chunks", f) });
+    }
+    this.chunks.sort((x, y) => x.a - y.a);
+    this.last = this.chunks.at(-1)?.b ?? 0;
+    const lf = join(dir, "live.jsonl");
+    if (existsSync(lf)) {
+      // (a line cut short by a crash is dropped, and everything before it stands)
+      for (const l of readFileSync(lf, "utf8").split("\n")) {
+        if (!l.trim()) continue;
+        let e: LogEvent;
+        try { e = JSON.parse(l); } catch { break; }
+        if (Number.isSafeInteger(e?.seq) && e.seq > this.last) { this.live.push(e); this.last = e.seq; }
+      }
+    }
+  }
+
+  saveMeta() { writeState(join(this.dir, "meta.json"), CHAT_META, this.meta); }
+
+  /** A new event: numbered, and on disk before anyone hears of it. */
+  append(method: string, params: Record<string, unknown>): LogEvent {
+    const e: LogEvent = { seq: this.last + 1, t: Date.now(), method, params: { ...params, conversation: this.meta.id } };
+    appendFileSync(join(this.dir, "live.jsonl"), JSON.stringify(e) + "\n", { mode: 0o600 });
+    this.live.push(e);
+    this.last = e.seq;
+    this.meta.updated = e.t;
+    try { this.onEvent?.(e); } catch {}
+    if (this.live.length >= CHUNK_EVENTS) this.close();
+    return e;
+  }
+
+  /** The live events become a closed chunk (at a turn's end, and every CHUNK_EVENTS events). */
+  close() {
+    if (!this.live.length) { this.saveMeta(); return; }
+    const a = this.live[0].seq, b = this.live.at(-1)!.seq;
+    const file = join(this.dir, "chunks", `${pad(a)}-${pad(b)}.jsonl`);
+    writeFileSync(file + ".part", this.live.map((e) => JSON.stringify(e)).join("\n") + "\n", { mode: 0o600 });
+    renameSync(file + ".part", file);
+    writeFileSync(join(this.dir, "live.jsonl"), "", { mode: 0o600 });
+    this.chunks.push({ a, b, file });
+    this.live = [];
+    this.saveMeta();
+    try { this.onChunk?.(file); } catch {}
+  }
+
+  /** Events after `n`, in order, at most `max`. */
+  after(n: number, max = 2000): LogEvent[] {
+    const out: LogEvent[] = [];
+    for (const c of this.chunks) {
+      if (c.b <= n) continue;
+      for (const l of readFileSync(c.file, "utf8").split("\n")) {
+        if (!l.trim()) continue;
+        const e: LogEvent = JSON.parse(l);
+        if (e.seq > n) { out.push(e); if (out.length >= max) return out; }
+      }
+    }
+    for (const e of this.live) if (e.seq > n) { out.push(e); if (out.length >= max) return out; }
+    return out;
+  }
+}
