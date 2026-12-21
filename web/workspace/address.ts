@@ -9,8 +9,9 @@
 //                            (the longest dir that prefixes the path wins)
 //   lite:~/x.py, lite:/etc   a machine, by its place name; "~/…" passed to that location as it is (its home is its own)
 //
-// A location says its place on itself (FileLocation.place); registerLocation refuses a second location with the same
-// place name and dir, so an address never means two places.
+// A location says its place on itself (FileLocation.place). Two locations claiming the same place name and dir are both
+// registered (both drawn in Files), and neither is reachable by address until one is renamed: resolve says so, and an
+// address never means two places.
 import { AddressError, CLOUD_PLACE, format, isHomePath, normPath, parse, placeOf, type Address } from "../../host/src/address";
 import { locations, type FileLocation } from "./locations";
 
