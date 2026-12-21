@@ -1,0 +1,84 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+
+// MATLAB's datetime, duration and calendarDuration, part 3 (design/matlab-datetime.md): text. Comparisons read the
+// default text formats (ISO yyyy-MM-dd) as well as the value's own; string, char and cellstr of the three classes;
+// split of a calendarDuration. Against MathWorks' documented outputs.
+
+const CLI = join(__dirname, "..", "src", "cli.js");
+
+function lines(code: string): string[] {
+  const dir = mkdtempSync(join(tmpdir(), "sb-dt3-"));
+  try {
+    writeFileSync(join(dir, "main.m"), code + "\n");
+    const r = spawnSync(process.execPath, [CLI, "--matlab", "main.m"], { cwd: dir, encoding: "utf8", timeout: 120000 });
+    assert.equal(r.status, 0, r.stderr);
+    return r.stdout.split("\n").map((l) => l.trim()).filter((l) => l !== "");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test("comparisons and isbetween read ISO date text as well as the value's own format", () => {
+  assert.deepEqual(lines([
+    "A = datetime([2014,05,01;2014,05,31]);",
+    "disp(A(A > '2014-05-10')), disp(A(A < '2014-05-10'))",
+    "A = datetime(2024,5,16:2:26); disp(isbetween(A,datetime(2024,01,01),\"2024-05-22\"))",
+    "t = datetime(2014,5,9); disp([t < '2014-05-10', t == \"2014-05-09 00:00:00\", t == '09-May-2014'])",
+  ].join("\n")), ["31-May-2014", "01-May-2014", "1   1   1   1   0   0", "1   1   1"]);
+});
+
+test("text in neither the value's format nor a default format is still refused, never guessed", () => {
+  assert.deepEqual(lines([
+    "try, datetime(2014,5,9) < '05/10/2014', catch e, disp(e.message), end",
+  ].join("\n")), ["Unable to read the text '05/10/2014' as a datetime in the format 'dd-MMM-uuuu'."]);
+});
+
+test("split of a calendarDuration array (the Split Calendar Duration Array example)", () => {
+  assert.deepEqual(lines([
+    "T = calmonths(15:17) + caldays(8) + hours(1.2345);",
+    "[m,d,t] = split(T,{'months','days','time'}); disp(m), disp(d), disp(t)",
+    "[y,m,d,t] = split(T,{'years','months','days','time'}); disp(y), disp(m), disp(t)",
+    "[w,d] = split(caldays(17),[\"weeks\" \"days\"]); disp([w d])",
+    "try, split(calmonths(1),{'months','years'}), catch e, disp(e.message), end",
+    "try, split(seconds(5),'hours'), catch e, disp(e.message), end",
+  ].join("\n")), [
+    "15    16    17", "8     8     8", "01:14:04   01:14:04   01:14:04",
+    "1     1     1", "3     4     5", "01:14:04   01:14:04   01:14:04",
+    "2     3",
+    "Specify the date and time units from largest to smallest, each once.",
+    "split of a duration array is not supported: split takes a calendarDuration array, or text.",
+  ]);
+});
+
+test("string, char and cellstr of datetimes, durations and calendar durations, in their format or one given", () => {
+  assert.deepEqual(lines([
+    "D = hours(23:25) + minutes(8) + seconds(1.2345);",
+    "disp(string(D)), disp(string(D,'hh:mm'))",
+    "C = cellstr(calmonths(15:17) + caldays(8) + hours(1.2345)); disp(C{2}), disp(class(C))",
+    "disp(char(datetime(2020,6,[1 2]))), disp(size(char(datetime(2020,6,[1 2]))))",
+    "c = cellstr(datetime(2020,6,1),'yyyy-MM-dd'); disp(c{1})",
+    "disp(string(datetime(2020,1,1),[],\"en_US\"))",
+    "c = cellstr([datetime(2020,6,1) NaT]); disp(c{2})",
+  ].join("\n")), [
+    "\"23.134 hr\"    \"24.134 hr\"    \"25.134 hr\"", "\"23:08\"    \"24:08\"    \"25:08\"",
+    "1y 4mo 8d 1h 14m 4.2s", "cell",
+    "01-Jun-2020", "02-Jun-2020", "2    11",
+    "2020-06-01", "01-Jan-2020", "NaT",
+  ]);
+});
+
+test("string of NaT or NaN and non-English locales are refused with a clear error", () => {
+  assert.deepEqual(lines([
+    "try, string([datetime(2020,6,1) NaT]), catch e, disp(e.message), end",
+    "try, string(datetime(2020,1,1),'dd MMM',\"fr_FR\"), catch e, disp(e.message), end",
+  ].join("\n")), [
+    "string of a datetime array with NaT or NaN values (<missing> strings) is not supported in Sagebrush yet; char and "
+    + "cellstr show them as text.",
+    "Locale 'fr_FR' is not supported in Sagebrush: only English locales ('en_US', 'system').",
+  ]);
+});
