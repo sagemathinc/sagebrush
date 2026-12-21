@@ -489,8 +489,8 @@
   /* (the separators lie over the column to their RIGHT, 2 px over the left one: the column to their left has its
      scrollbar at that edge (William, Dec 20: dragging the chat's scrollbar beside an open pane moved the divider)) */
   @media (min-width: 901px) {
-    body.ui-next .sep { width: 16px; margin: 0 -14px 0 -2px; }
-    body.ui-next .sep::after { left: 1px; }
+    body.ui-next :is(#sep-side, #sep-pane) { width: 16px; margin: 0 -14px 0 -2px; }
+    body.ui-next :is(#sep-side, #sep-pane)::after { left: 1px; }
   }
   /* (the account, at the sidebar's foot (William, Dec 19: "as ChatGPT, Claude and CoCalc have it"); its menu opens
      upward, inside the window) */
