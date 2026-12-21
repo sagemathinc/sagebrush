@@ -671,7 +671,7 @@ test("constructors name< ... > parse; those not implemented yet raise at run tim
   // (generators that bind a quantifier's witness: in place, between _ctx_push and _group_ctor_after, not a lambda)
   assert.match(py("H := sub< G | exists(w){ y : y in [1..3] | y eq 2 } select (1,2) else (2,3) >;"), /_m\._group_ctor_after\("sub", _m\._ctx_push\(G, \(1, 9\)\), \[/);
   assert.match(py("r := rec< F | a := 1, b := <2, 3> >;"), /_m\._rec\(F, \[\("a", 1\), \("b", _m\.MTuple\(\[2, 3\]\)\)\], \(1, 6\)\)/);
-  assert.match(py("F := recformat< a : Integers(), b >;"), /_m\._recformat\(\[\("a", _m\._first\(Integers\(\)\)\), \("b", None\)\], \(1, 6\)\)/);
+  assert.match(py("F := recformat< a : Integers(), b >;"), /_m\._recformat\(\[\("a", _m\._first\(_m\._call\(1, 29, Integers\)\)\), \("b", None\)\], \(1, 6\)\)/);
   // statements Magma rejects before running them: only the rejection is emitted
   assert.match(py("F := recformat< a, a >;"), /^_m\._compile_error\(1, 20, "Field 'a' is repeated"\)$/m);
   assert.doesNotMatch(py("F := recformat< a, a >;"), /_recformat/);

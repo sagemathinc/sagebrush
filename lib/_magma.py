@@ -10941,7 +10941,7 @@ def Sqrt(x):
 # here only Magma's signatures, words (checked against Magma 2.18) and
 # objects.
 
-# The intrinsics whose errors Magma points at the "(" of the failing call;
+# The intrinsics whose errors Magma always points at the "(" of the failing call;
 # the translator emits their calls as _call(line, col, f, args) (src/
 # magma.ts CALL_POS, kept equal to this by a test), and _CALLPOS holds the
 # calls being made, innermost last: an argument's call has returned before
@@ -10991,6 +10991,13 @@ def _call(*args, **kw):
             # (a coercion map's, its inverse's and an inclusion's application error is said at the call's "(", as
             # Magma's)
             e.pos = e.pos or pos
+        # Even outside _CALL_POS_NAMES, an intrinsic's own bad argument
+        # types point at its "(". Aliases like IntegerRing and Integers
+        # have separate guards around the same function (_guarded).
+        if e.pos is None and e.where and str(e).startswith("Bad argument types\nArgument types given:"):
+            intrinsic = globals().get(e.where[1:-1])
+            if getattr(intrinsic, "__wrapped__", intrinsic) is getattr(f, "__wrapped__", f):
+                e.pos = pos
         _call_frame(f, e, args, kw)
         raise
     except Exception as e:

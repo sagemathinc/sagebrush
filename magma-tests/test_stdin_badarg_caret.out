@@ -1,0 +1,31 @@
+
+>> Dimension("abc");
+            ^
+Runtime error in 'Dimension': Bad argument types
+Argument types given: MonStgElt
+
+
+>> x := 1; IsSquare( "a" );
+                   ^
+Runtime error in 'IsSquare': Bad argument types
+Argument types given: MonStgElt
+
+
+>> y := Order(["a"][1]);
+             ^
+Runtime error in 'Order': Bad argument types
+Argument types given: MonStgElt
+
+
+>> IsIsomorphic("a","b");
+               ^
+Runtime error in 'IsIsomorphic': Bad argument types
+Argument types given: MonStgElt, MonStgElt
+
+
+>> z := 2 + Dimension("q");
+                     ^
+Runtime error in 'Dimension': Bad argument types
+Argument types given: MonStgElt
+
+end

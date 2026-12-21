@@ -255,7 +255,7 @@ export const PY_BUILTINS = new Set(("ArithmeticError AssertionError AttributeErr
  * any name that ends in "_", so that no two Magma names meet (list is list_, list_ is list__); a Python name that
  * ends in "_" is a Magma name with one "_" more. */
 export const pyName = (s: string) => (PYKW.has(s) || PY_BUILTINS.has(s) || s.startsWith("_m") || /^__/.test(s) || s.endsWith("_") ? s + "_" : s);
-/** The intrinsics whose errors Magma points at the "(" of the failing call
+/** The intrinsics whose errors Magma always points at the "(" of the failing call
  * (lib/_magma.py's _CALL_POS_NAMES, which a test keeps equal): their calls
  * are emitted as _m._call(line, col, f, args), so that a repeated or
  * nested call is told apart (the position two arguments, not a tuple: a
@@ -738,12 +738,14 @@ class Parser {
     this.bindJournal = [];
   }
 
-  private boundVar(name: string): boolean {
+  private locateCall(name: string): boolean {
     for (let k = this.bindings.length - 1; k >= 0; k--) {
       const b = this.bindings[k].get(name);
       if (b) return b === "var";
     }
-    return false;
+    // An unbound capitalized name can be a guarded intrinsic (_magma.py).
+    // Even outside CALL_POS, its bad argument types point at the call.
+    return /^[A-Z]/.test(name);
   }
 
   statements(ends: string[]) {
@@ -2073,7 +2075,7 @@ class Parser {
     // _m._call tells the runtime which call it is, nested or repeated; in a
     // function body the read is a placeholder, resolved later)
     const located = head.t === "id" && (e === head.v || e === pyName(head.v) || /^\u0000[rs]\d+\u0000$/.test(e)) &&
-      (CALL_POS.has(head.v) || this.boundVar(pyName(head.v)));
+      (CALL_POS.has(head.v) || this.locateCall(pyName(head.v)));
     let chainAt = ""; // the first "[" of consecutive indexes
     let links = 0;
     while (true) {
