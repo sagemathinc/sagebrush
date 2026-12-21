@@ -5916,6 +5916,23 @@ class ComplexNumber(complex):
         """
         return 53
 
+    def n(self, prec=None, digits=None):
+        """Return this CC number at the requested precision.
+
+        EXAMPLES::
+
+            sage: CC(2, 3).n(10)
+            2.0 + 3.0*I
+        """
+        from _sage_real import ComplexField, _approx_prec, digits_to_prec
+        if prec is None and digits is not None:
+            prec = digits_to_prec(digits)
+        if prec is None:
+            return self
+        return ComplexField(_approx_prec(prec, 53))(self)
+
+    numerical_approx = N = n
+
     def norm(self):
         """The norm, real^2 + imag^2, as Sage's: three roundings to 53 bits (each square, then their sum), in RR,
         which reaches past the doubles' range, so the norm of a large or small CC number is not rounded to infinity
@@ -6746,25 +6763,40 @@ def numeric_roots(coeffs, ring, imaginary=()):
     # exact multiple root, or make distinct roots coincide.
     re = [R(c)._q() for c in coeffs]
     im = [R(c)._q() for c in imaginary]
-    if any(im):
+    return _collect_roots(_root_coordinates(re, im, ring), ring)
+
+
+def _root_coordinates(re, im, ring, quadratics=False):
+    """Isolate from exact rational coordinates, rounding only the output.
+    For a real factorization, return (real part, squared modulus, exponent)
+    once per nonreal conjugate pair instead of both complex coordinates.
+    """
+    from _sage_rpoly import _info
+    from _sage_lang import _rr_mp
+    from _sage_real import RealField
+    _, cplx, p = _info(ring)
+    # Sage 10.10's roots round first to a whole number of 64-bit
+    # words, even for linear factors (try 3*x - 1 at 63 bits). Certify
+    # at that precision, then round once to p before merging roots.
+    W = RealField(64 * ((p + 63) // 64))
+    if not any(im):
+        roots = _real_factors(re, W, cplx or quadratics, quadratics=quadratics)
+    else:
         from _sage_qqbar import _gaussian_parts
         common, a, b = _gaussian_parts(re, im)
-        roots = _real_factors(common.list(), ring)
-        if ring is CC:
-            roots += _real_factors((a * a + b * b).list(), ring, (a.list(), b.list()))
-    else:
-        # (no numerical zero test: Sage 10.10 rounds a tiny constant term of
-        # a monic binomial to zero, so x - 2^-130 has the root 0 there and
-        # x^2 - 2^-2200 a double zero; the exact roots are kept here, a
-        # known difference by the correctness rule)
-        roots = _real_factors(re, ring)
-    return _collect_roots(roots, ring)
+        roots = _real_factors(common.list(), W, cplx)
+        if cplx:
+            roots += _real_factors((a * a + b * b).list(), W, True, (a.list(), b.list()))
+    R = _rr_mp() if p == 53 else RealField(p)
+    return [(R(x), R(y), e) for x, y, e in roots]
 
 
 def _collect_roots(roots, ring):
     """Sort and merge in the target precision, before exporting to RR or CC."""
     from _sage_lang import _rr_from_mp
     from _sage_real import _cc_mp, _cc_from_mp, ComplexNumberMP
+    from _sage_rpoly import _info
+    double, cplx, p = _info(ring)
     roots.sort(key=lambda t: (bool(t[1]), t[0], t[1]))
     out = []
     last = None
@@ -6775,17 +6807,33 @@ def _collect_roots(roots, ring):
         last = (x, y)
         if ring is CC:
             v = _cc_from_mp(ComplexNumberMP(_cc_mp(), x, y), allow_wide=True)
+        elif double:
+            v = ring(float(x), float(y)) if cplx else ring(float(x))
+        elif cplx:
+            v = ComplexNumberMP(ring, x, y)
         else:
-            v = _rr_from_mp(x)
+            # The coordinates already have p bits, including for directed
+            # fields. Attach the requested parent without rounding again.
+            v = _rr_from_mp(x) if ring is _sa().RR else ring(x)
         out.append((v, e))
     return out
 
 
-def _real_factors(coeffs, ring, parts=None):
-    """Linear factors are exact. Isolate the rest numerically, once per factor."""
-    from _sage_lang import _rr_mp
+def _rational_root_part(q, R):
+    """Exact ties at the intermediate word precision round away from zero.
+    The subsequent conversion to the target precision uses ties to even.
+    """
+    from _sage_real import RealNumberMP, _round_q
+    n, d = q.numerator, q.denominator
+    # A reduced dyadic is halfway iff its odd significand has p+1 bits.
+    if n and (d & (d - 1)) == 0 and abs(n).bit_length() - (n & -n).bit_length() == R.prec():
+        return RealNumberMP(R, *_round_q(n, d, int(R.prec()), "RNDA"))
+    return R(q)
+
+
+def _real_factors(coeffs, R, cplx, parts=None, quadratics=False):
+    """Linear factors are exact. Isolate the rest once per factor."""
     from _sagebrush_lib import poly
-    R = _rr_mp()
     k = 0
     while k < len(coeffs) and not coeffs[k]:
         k += 1
@@ -6797,36 +6845,57 @@ def _real_factors(coeffs, ring, parts=None):
     _, f = poly.qclear(coeffs[k:])
     for g, e in ([(f, 1)] if len(f) == 2 else poly.factor(f)[1]):
         if len(g) == 2:
-            out.append((R(_F(-g[0], g[1])), R(0), e))
+            out.append((_rational_root_part(_F(-g[0], g[1]), R), R(0), e))
         else:
-            out.extend((x, y, e) for x, y in _factor_roots(g, ring, parts))
+            out.extend((x, y, e) for x, y in _factor_roots(g, R, cplx, parts, quadratics))
     return out
 
 
-def _root_part(q, scale, bits, shift):
+def _root_part(q, scale, bits, shift, R):
     """Round a decimal component only if its error interval rounds alike."""
-    from _sage_real import _round_q, _round_int, RealNumberMP
-    from _sage_lang import _rr_mp
+    from _sage_real import _round_q, RealNumberMP
     n, d = q.numerator, q.denominator
     # One decimal ulp, plus the fixed-point isolation and truncation
     # error (complex_roots uses coefficient bits + 40 guard bits).
     err = 10 * abs(n) + (d >> bits) + 1
-    # Sage 10.10's numerical roots round as 64-bit significands
-    # converted to 53 bits (try sqrt(1 + 3/2^52) as a polynomial root).
-    # Certify the intermediate rounding too. Exact rationals bypass it.
-    lo = _round_q(n * scale - err, d * scale, 64, shift=shift)
-    hi = _round_q(n * scale + err, d * scale, 64, shift=shift)
+    work = int(R.prec())
+    lo = _round_q(n * scale - err, d * scale, work, shift=shift)
+    hi = _round_q(n * scale + err, d * scale, work, shift=shift)
     if lo == hi:
-        return RealNumberMP(_rr_mp(), *_round_int(lo[0], lo[1], 53))
+        return RealNumberMP(R, *lo)
     return None
 
 
-def _factor_roots(g, ring, parts):
+def _quadratic_axis(parts, R):
+    """Prove a shared coordinate for a Gaussian quadratic. In monic
+    form (z - h)^2 - d, real d fixes either Re(h) or Im(h) exactly.
+    A decimal enclosure cannot settle a rounding tie on that axis.
+    """
+    a, b = parts
+    if max(len(a), len(b)) != 3:
+        return None, None
+    a = list(map(_F, a)) + [_F(0)] * (3 - len(a))
+    b = list(map(_F, b)) + [_F(0)] * (3 - len(b))
+    u, v = a[2], b[2]
+    norm = u*u + v*v
+
+    def monic(i):
+        return (a[i]*u + b[i]*v) / norm, (b[i]*u - a[i]*v) / norm
+
+    x, y = monic(1)
+    x, y = -x/2, -y/2
+    c, e = monic(0)
+    if 2*x*y != e:
+        return None, None
+    if x*x - y*y < c:
+        return _rational_root_part(x, R), None
+    return None, _rational_root_part(y, R)
+
+
+def _factor_roots(g, R, cplx, parts, quadratics):
     """Round the roots of one irreducible nonlinear factor, refining as needed."""
-    from _sage_lang import _rr_mp
     from _sage_qqbar import _rational_sqrt
     from _sagebrush_lib import nf
-    R = _rr_mp()
     shift = 0
     if not any(g[1:-1]) and not parts:
         # Balance a binomial before the solver chooses its starting
@@ -6835,35 +6904,52 @@ def _factor_roots(g, ring, parts):
         shift = (abs(g[0]).bit_length() - abs(g[-1]).bit_length()) // n
         q = _F(g[0] << max(0, -n * shift), g[-1] << max(0, n * shift))
         g = [q.numerator] + g[1:-1] + [q.denominator]
+    fixed_re, fixed_im = _quadratic_axis(parts, R) if parts and len(g) == 5 else (None, None)
     bits = max(abs(c).bit_length() for c in g)
-    digits = 25
+    digits = int(R.prec()) * 30103 // 100000 + 10
     while True:
         rs = [(_F(x), _F(y)) for x, y, _ in nf.complex_roots(g, digits)
-              if ring is CC or y == "0"]
+              if cplx or y == "0"]
         scale = 10**digits
         out = []
         for x, y in rs:
+            if quadratics and y < 0:
+                continue
             if parts:
                 take = _norm_member(parts, x, y, scale)
                 if take is None:
                     break
                 if not take:
                     continue
-            re = _root_part(x, scale, bits, shift)
-            im = _root_part(y, scale, bits, shift) if y else R(0)
+            re = fixed_re if fixed_re is not None else _root_part(x, scale, bits, shift, R)
+            im = fixed_im
+            if im is None:
+                im = _root_part(y, scale, bits, shift, R) if y else R(0)
             if y and len(g) == 3:
                 # A rational coordinate can be exactly on a midpoint.
                 c, b, a = g
-                re = R(_F(-b, 2 * a))
+                re = _rational_root_part(_F(-b, 2 * a), R)
                 s = _rational_sqrt(_F(4 * a * c - b * b, 4 * a * a))
                 if s is not None:
-                    im = R((s if y > 0 else -s) * _F(2)**shift)
+                    im = _rational_root_part((s if y > 0 else -s) * _F(2)**shift, R)
             elif re is None and y and not any(g[1::2]):
                 # Reflection across the imaginary axis preserves an even
                 # factor. A unique root near its reflection is on the axis.
                 tol = 40 * max(1, abs(y)) / _F(scale)
                 if abs(x) < tol and sum(abs(u) < 2 * tol and abs(v - y) < tol for u, v in rs) == 1:
                     re = R(0)
+            if quadratics and y:
+                # Bound |z|^2 before rounding either component.  Each
+                # coordinate is within delta of its decimal enclosure.
+                if len(g) == 3:
+                    im = R(_F(g[0], g[2]) * _F(2)**(2 * shift))
+                else:
+                    delta = 20 * max(1, abs(x), abs(y)) / _F(scale)
+                    norm = x*x + y*y
+                    err = 2 * delta * (abs(x) + abs(y) + delta)
+                    lo = R((norm - err) * _F(2)**(2 * shift))
+                    hi = R((norm + err) * _F(2)**(2 * shift))
+                    im = lo if lo == hi else None
             if re is None or im is None:
                 break
             out.append((re, im))

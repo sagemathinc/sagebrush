@@ -258,8 +258,8 @@ def _plain_repr(p):
 
 
 class FractionFieldElement:
-    """A quotient of polynomials in lowest terms, the denominator monic
-    (over a field; over ZZ the gcd, content included, is cancelled).
+    """A quotient of polynomials, reduced over exact rings. The denominator
+    is monic over a field. Over ZZ the gcd includes the content.
 
     EXAMPLES::
 
@@ -275,7 +275,11 @@ class FractionFieldElement:
     __slots__ = ("_num", "_den")
 
     def __init__(self, num, den, reduce=True):
+        if not _base_is_domain(num.parent().base_ring()):
+            raise TypeError("self must be an integral domain")
         if not den:
+            if type(num).__name__ == "Polynomial_ff":
+                raise ZeroDivisionError("fraction has denominator 0")
             raise ZeroDivisionError("fraction field element division by zero")
         if reduce and _over_zz(num.parent()):
             # as Sage over ZZ: the gcd (its content included, its leading
@@ -288,11 +292,17 @@ class FractionFieldElement:
             if den == -1:
                 num, den = -num, -den
         elif reduce:
-            g = num.gcd(den)
-            if g.degree() > 0:
-                num, den = num // g, den // g
+            # Approximate coefficients do not admit exact gcd cancellation.
+            # Still normalize the denominator over a field, including when
+            # a substitution converts a rational function from ZZ[x].
+            if type(num).__name__ not in ("PolynomialInexact", "Polynomial_padic"):
+                g = num.gcd(den)
+                if g.degree() > 0:
+                    num, den = num // g, den // g
+            elif not num:
+                den = num.parent()(1)
             lc = den.leading_coefficient()
-            if lc != 1:
+            if lc != 1 and num.parent().base_ring().is_field():
                 inv = 1 / _F(lc) if isinstance(lc, (int, _F)) or type(lc).__name__ in ("Integer", "Rational") else 1 / lc
                 num, den = num * inv, den * inv
         self._num, self._den = num, den
@@ -1079,7 +1089,7 @@ def _is_integral_domain(self, proof=None):
 def _base_is_domain(B, proof=None):
     """Whether the ring B is an integral domain (ZZ, QQ, fields, ...)."""
     sa = _sa()
-    if B is sa.ZZ or B is sa.QQ:
+    if B is sa.ZZ or B is sa.QQ or type(B).__name__ == "pAdicRingCappedRelative":
         return True
     f = getattr(B, "is_integral_domain", None) or getattr(B, "is_field", None)
     if f is None:
