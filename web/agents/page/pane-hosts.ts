@@ -3,14 +3,26 @@ import { spaceOffered } from "../../workspace/space-gate";
 import type { Artifact } from "../../workspace/agent-chat/events";
 import { diffHtml } from "../../workspace/agent-chat/view";
 import type { SpaceHost } from "../../workspace/space3d";
-import { mountNotebook, type NotebookUi } from "../notebook-artifact";
+import { mountNotebook, type NotebookExtras, type NotebookUi } from "../notebook-artifact";
+import { notebookChrome, type NotebookChrome } from "../notebook-chrome";
+import { locations } from "../../workspace/locations";
+import { placeAddress, placeHead } from "./place-views";
+import { uiNext } from "./ui-flag";
 import { $, esc, toast } from "./dom";
 import { mountFile, mountTexFrame } from "./files";
 import { hooks } from "./hooks";
 import { type Host, renderArtifacts, renderBar, shownHost } from "./pane";
 import { md, typeset } from "./render";
 import { agentName } from "./session";
-import { paneOf } from "./home";
+import { FILES, paneOf } from "./home";
+
+/** The next UI: a file of this browser's, its head as every place's file has it (its name, This browser and its folder,
+ *  how it is, Copy address: page/place-views.ts), in place of the path line. Null in the classic UI. */
+function browserHead(path: string) {
+  if (!uiNext()) return null;
+  const loc = locations().find((l) => l.id === "browser");
+  return placeHead({ name: path.split("/").pop() || path, place: loc?.label ?? "This browser", path, address: loc ? placeAddress(loc, path) : null });
+}
 import { agentCellsByPath, hosts, setHeadKey, workspace } from "./state";
 
 // (the LaTeX editor, in builds that have it: web/build.ts's define)
@@ -34,10 +46,19 @@ export function mountHost(threadId: string, a: Artifact, h: Host) {
     return;
   }
   if (a.kind === "notebook" && a.path && workspace) {
-    h.el.innerHTML = `<div class="file-path">${esc(a.path)} <span class="saved"></span> </div><div class="file-body"></div>`;
+    const bh = browserHead(a.path);
+    if (bh) { const body = Object.assign(document.createElement("div"), { className: "file-body" }); h.el.replaceChildren(bh.head, body); }
+    else h.el.innerHTML = `<div class="file-path">${esc(a.path)} <span class="saved"></span> </div><div class="file-body"></div>`;
     const saved = $(".saved", h.el);
+    // (the next UI: the notebook page's toolbar above it, its line saying where it runs and whether it's saved)
+    let chrome: NotebookChrome | null = null;
+    const path = a.path, ws = workspace;
+    const extras: NotebookExtras = bh ? {
+      reactive: true,
+      chrome: (o) => (chrome = notebookChrome({ ...o, path, where: "Runs in this browser", whereTitle: o.notice, savedIn: "This browser", address: placeAddress(locations().find((l) => l.id === "browser")!, path), workspace: async () => ws, toast, history: null })),
+    } : {};
     const ui: NotebookUi = {
-      saved: (t) => (saved.textContent = t),
+      saved: (t) => (chrome ? chrome.saved(t) : (saved.textContent = t)),
       // (kept with this host, shown when it is the host shown: a hidden notebook's warning waits for it)
       bar: (b) => {
         if (hosts.get(h.key) !== h) return;
@@ -53,7 +74,7 @@ export function mountHost(threadId: string, a: Artifact, h: Host) {
       notice: (text) => toast(text, 8000),
     };
     // (the handle at once: closing never waits for the mount, nor for any read it makes, ART-C2)
-    const nb = mountNotebook(workspace, a.path, $(".file-body", h.el), ui, agentCellsByPath.get(a.path) ?? Promise.resolve(null));
+    const nb = mountNotebook(workspace, a.path, $(".file-body", h.el), ui, agentCellsByPath.get(a.path) ?? Promise.resolve(null), extras);
     h.nb = nb;
     h.copy = nb.copyText;
     h.flush = nb.flush;
@@ -70,9 +91,8 @@ export function mountHost(threadId: string, a: Artifact, h: Host) {
   //  A board it can't find in the workspace says so. Copy: the board's JSON, read at open)
   if (a.kind === "board" && a.path && workspace && !a.turn_id) {
     const ws = workspace, path = a.path, name = path.split("/").pop()!;
-    const head = document.createElement("div"), body = document.createElement("div");
-    head.className = "file-path";
-    head.append(path);
+    const head = browserHead(path)?.head ?? document.createElement("div"), body = document.createElement("div");
+    if (!head.classList.contains("place-head")) { head.className = "file-path"; head.append(path); }
     body.className = "file-body";
     h.el.replaceChildren(head, body);
     void ws.stat(path).catch(() => undefined).then((e) => {
@@ -150,12 +170,12 @@ export function mountHost(threadId: string, a: Artifact, h: Host) {
   //  page in a frame, embedded (web/latex page.ts's embed): Run, the PDF, comments and its leave guard, as on the LaTeX
   //  page; mountTexFrame. Elsewhere (the CLI's page) the editor itself, in mountFile)
   if (a.path && workspace && __SB_LATEX__ && /\.tex$/i.test(a.path)) {
-    const head = document.createElement("div"), body = document.createElement("div");
-    head.className = "file-path";
-    head.append(a.path);
+    const head = browserHead(a.path)?.head ?? document.createElement("div"), body = document.createElement("div");
+    if (!head.classList.contains("place-head")) { head.className = "file-path"; head.append(a.path); }
     body.className = "file-body";
     h.el.replaceChildren(head, body);
-    const f = mountTexFrame(a.path, body);
+    // (in Home, at full width: the source and the PDF side by side, as on its own page)
+    const f = mountTexFrame(a.path, body, threadId === FILES.id);
     h.copy = f.text;
     h.flush = f.flush;
     h.release = f.release;
@@ -165,7 +185,9 @@ export function mountHost(threadId: string, a: Artifact, h: Host) {
     return;
   }
   if (a.path && workspace) {
-    h.el.innerHTML = `<div class="file-path">${esc(a.path)} <span class="saved"></span></div><div class="file-body"></div>`;
+    const bh = browserHead(a.path);
+    if (bh) { const body = Object.assign(document.createElement("div"), { className: "file-body" }); h.el.replaceChildren(bh.head, body); }
+    else h.el.innerHTML = `<div class="file-path">${esc(a.path)} <span class="saved"></span></div><div class="file-body"></div>`;
     const f = mountFile(a, $(".file-body", h.el), $(".saved", h.el));
     h.copy = f.text;
     h.flush = f.flush;

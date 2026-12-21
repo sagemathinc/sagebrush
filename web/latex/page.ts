@@ -129,6 +129,9 @@ type Host = {
   /** No Agent button or pairing, as the hosting notebook page has none (boot.ts latexBoot's opts.agent: a phone app's,
    * whose origin the pairing doesn't accept; the CLI's page) */
   noAgent?: boolean;
+  /** Embedded, with its File menu (a file of another place, a Cloud volume's or a machine's, in the Agents page's pane:
+   *  place-ws.ts): the menu `fileMenu` draws, under its button, as on this page */
+  embedMenu?: boolean;
   /** The site's address before its own paths: "" on the site, sagebrush.space's in the app (docs-link.ts siteHref) */
   site?: string;
   /** Embedded in the Agents page's pane (boot.ts, ?embed=1, a frame of this site's only): no Files, home, title, File
@@ -348,7 +351,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   let dispose = () => { life.abort(); };
   current = { dispose: () => dispose(), close: async () => dispose(), dirty: () => false, pending: () => false, settle: async () => true, hold: () => {} };
   mine = current;
-  if (!document.getElementById("sb-tex-style")) { const style = el("style"); style.id = "sb-tex-style"; style.textContent = PAGE_CSS + PRINT_CSS; document.head.appendChild(style); }
+  if (!document.getElementById("sb-tex-style")) { const style = el("style"); style.id = "sb-tex-style"; style.textContent = PAGE_CSS + PRINT_CSS + EMBEDDED_CSS; document.head.appendChild(style); }
   if (!document.getElementById("sb-katex")) {
     const link = document.createElement("link"); link.rel = "stylesheet"; link.href = new URL("katex/katex.min.css", location.href).href; document.head.appendChild(link);
   }
@@ -441,7 +444,9 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   //  (none in the desktop app: no Agent button there either)
   // (embedded: the pane has its tab, Close and the file's name, and the Agents page's pairing is the only one: none here,
   //  so the agent chunk isn't fetched at all; the page's left edge is the frame's, whatever the hosting page's files do)
-  if (host.embed) { for (const e of [back, home, title, fileBtn, agentBtn, shareBtn]) e.hidden = true; page.classList.add("tex-embedded"); page.style.left = "0"; }
+  if (host.embed) { for (const e of [back, home, title, ...(host.embedMenu ? [] : [fileBtn]), agentBtn, shareBtn]) e.hidden = true; page.classList.add("tex-embedded"); page.style.left = "0"; }
+  // (a place's file: its File menu has the place's own actions; the notebook page's Terminal, on this browser's files, not here)
+  if (host.embedMenu) page.classList.add("tex-place");
   if (host.app || host.desktop || host.embed || host.noAgent) agentBtn.hidden = true;
   else if ((globalThis as any)[Symbol.for("sagebrush.pairLink")] || new URLSearchParams(location.search).has("pair") || reloadNow) void pairAgent(host.ws).catch(agentFailed);
   else void host.ws.agentGrants().then((k) => { if (Object.keys(k ?? {}).length) void pairAgent(host.ws).catch(agentFailed); }, () => {});
@@ -1051,7 +1056,9 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   const setView = (v: View) => { page.dataset.view = v; for (const b of viewBtns) b.setAttribute("aria-pressed", String(b.dataset.view === v)); };
   // (embedded, the pane's own record for the file, and the document alone until the person chooses: William, Nov 18)
   const viewKey = host.embed ? "pane:" + host.fid : host.fid;
-  setView(keptViewOf(viewKey) ?? (host.embed ? "pdf" : matchMedia("(max-width: 700px)").matches ? "source" : "both"));
+  // (embedded at full width (the Agents page's Home asks with &view=both): both, as on its own page)
+  const askedView = new URLSearchParams(location.search).get("view");
+  setView(keptViewOf(viewKey) ?? (host.embed ? (askedView === "both" || askedView === "source" ? askedView : "pdf") : matchMedia("(max-width: 700px)").matches ? "source" : "both"));
   for (const b of viewBtns) b.onclick = () => { const v = b.dataset.view as View; setView(v); keepView(viewKey, v); };
   // (embedded: the pane asks before it closes, {t: "may-close", id}, and this page's leave guard answers, its edit
   //  written or the person asked, {t: "may-close", id, ok}; only from the frame's own parent, of this very origin)
@@ -1402,5 +1409,20 @@ export const PRINT_CSS = `
   html.tex-print .tex-preview h1.chapter, html.tex-print .tex-preview h1.part { break-before: page; }
   html.tex-print .tex-preview section.slide { break-before: page; break-inside: avoid; margin: 0 !important; border: 0 !important; box-shadow: none !important; }
   html.tex-print .tex-preview header.slide-title { display: block !important; }
+}
+`;
+
+// (in the Agents page's pane, a frame as wide as the pane: the source and the preview side by side, with the edge between
+//  them, down to 520 px, as the embeddable editor has them (component.ts), rather than one at a time below 700 px as on
+//  a phone; its home link and the notebook page's Terminal button never shown there)
+const EMBEDDED_CSS = `
+.tex-page.tex-embedded .tex-home { display: none !important; }
+.tex-page.tex-place .sb-termbtn { display: none !important; }
+@media (min-width: 521px) and (max-width: 700px) {
+  .tex-page.tex-embedded .tex-view [data-view="both"] { display: inline-block; }
+  .tex-page.tex-embedded[data-view="both"] .tex-main > .tex-left { display: block !important; flex: 1 1 50% !important; }
+  .tex-page.tex-embedded[data-view="both"] .tex-main > .tex-right { display: block !important; flex: 1 1 0 !important; }
+  .tex-page.tex-embedded[data-view="both"] .tex-main.sb-split > .tex-left { flex: 0 0 var(--tex-split, 50%) !important; }
+  .tex-page.tex-embedded[data-view="both"] .tex-main > .sb-edge { display: block !important; }
 }
 `;

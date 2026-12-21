@@ -1,0 +1,90 @@
+// The next UI's tabs of a place (Home's, or a chat's pane), as VS Code has them (the Agents prototype's page.ts
+// openAddress, dropPreview, pinTab and moveTab): a single click in the Files tree opens its file in the preview tab, its
+// title in italics, which the next single click replaces; a double click, an edit, a Run, or a double click on its tab
+// keeps it, a normal tab. Tabs are dragged into another order, kept with the place.
+import type { Artifact, Thread } from "../../workspace/agent-chat/events";
+import type { Released } from "./files";
+import { FILES, paneOf, saveHome } from "./home";
+import { hostKey, renderArtifacts } from "./pane";
+import { save, state } from "./session";
+import { hosts, openArtifact, setHeadKey, setOpenArtifact } from "./state";
+import { uiNext } from "./ui-flag";
+
+/** How a file is opened: a preview tab (the tree's single click), or kept (`pin`: a double click). */
+export type TabHow = { preview?: boolean; pin?: boolean };
+export type TabArt = Artifact & { preview?: boolean };
+const keep = (t: Thread) => (t === FILES ? saveHome() : save());
+
+/** `art` among `thread`'s tabs (already there: that one), shown if `thread` is the place shown. A preview (`how.preview`)
+ *  takes the preview tab's place, that tab let go; a preview or a pinned one goes beside the tab shown, else last. */
+export async function addTab(thread: Thread, art: Artifact, how: TabHow = {}) {
+  let a = thread.artifacts.find((x) => x.id === art.id) as TabArt | undefined;
+  if (!a) {
+    a = { ...art, ...(how.preview && uiNext() ? { preview: true } : {}) } as TabArt;
+    // (the tree's: beside the tab shown, or in the preview tab's place, that tab gone)
+    let at = how.preview || how.pin ? thread.artifacts.findIndex((x) => x.id === openArtifact) + 1 : 0;
+    const old = how.preview ? (thread.artifacts as TabArt[]).find((x) => x.preview) : undefined;
+    if (old) {
+      const i = thread.artifacts.indexOf(old);
+      if (await dropPreview(thread, old)) at = thread.artifacts.includes(old) ? i + 1 : i;
+    }
+    if (thread.artifacts.some((x) => x.id === art.id)) a = thread.artifacts.find((x) => x.id === art.id) as TabArt;
+    else if (at > 0 && at <= thread.artifacts.length) thread.artifacts.splice(at, 0, a);
+    else thread.artifacts.push(a);
+  } else if (a.preview && !how.preview) delete a.preview;
+  keep(thread);
+  if (paneOf() !== thread) return;
+  setOpenArtifact(a.id);
+  setHeadKey("");
+  renderArtifacts();
+  if (uiNext()) document.body.classList.remove("nav-open");
+}
+
+/** The preview tab, let go for the next one: its view saved and closed, the tab gone (an agent's artifact stays, as a
+ *  closed tab). False if it couldn't be saved: then it's kept, a normal tab. */
+async function dropPreview(thread: Thread, old: TabArt): Promise<boolean> {
+  const k = hostKey(thread.id, old.id), h = hosts.get(k);
+  if (h) {
+    const r: Released = h.release ? await h.release().catch((e) => ({ ok: false as const, why: String((e as Error)?.message ?? e) })) : { ok: true };
+    if (!r.ok) { delete old.preview; return false; }
+    if (hosts.get(k) === h) hosts.delete(k);
+    h.el.remove();
+  }
+  delete old.preview;
+  if (old.turn_id) { const c = new Set(Array.isArray(thread.closed) ? thread.closed : []); c.add(old.id); thread.closed = [...c]; return true; }
+  thread.artifacts = thread.artifacts.filter((x) => x !== old);
+  if (Array.isArray(thread.closed)) thread.closed = thread.closed.filter((x) => x !== old.id);
+  if (openArtifact === old.id) setOpenArtifact(null);
+  return true;
+}
+
+/** A preview tab kept (an edit, a Run, a double click on its tab, a double click in the tree): a normal tab. */
+export function pinTab(thread: Thread, id: string) {
+  const art = thread.artifacts.find((x) => x.id === id) as TabArt | undefined;
+  if (!art?.preview) return;
+  delete art.preview;
+  keep(thread);
+  setHeadKey("");
+  if (paneOf() === thread) renderArtifacts();
+}
+/** The thread a host's key names (Home's, or a chat's). */
+export const threadOfKey = (key: string): Thread | undefined => { const id = key.split("\u0000")[0]; return id === FILES.id ? FILES : state.threads.find((t) => t.id === id); };
+
+/** A preview's host kept once the person works in it: an edit (typing anywhere in it), a Run, a cell added. */
+export function pinOnUse(key: string, id: string, el: HTMLElement) {
+  const pin = () => { const t = threadOfKey(key); if (t) pinTab(t, id); };
+  el.addEventListener("input", pin, true);
+  el.addEventListener("click", (e) => { if ((e.target as Element | null)?.closest?.(".runb, [data-nb=runall], [data-nb=runstale], [data-nb=add]")) pin(); }, true);
+  el.addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) && (e.target as Element | null)?.closest?.(".sbnb")) pin(); }, true);
+}
+
+/** A tab dragged before (or after) another: the place's order, kept with it. */
+export function moveTab(t: Thread, from: string, to: string, after = false) {
+  const i = t.artifacts.findIndex((x) => x.id === from), j = t.artifacts.findIndex((x) => x.id === to);
+  if (i < 0 || j < 0) return;
+  const [x] = t.artifacts.splice(i, 1);
+  t.artifacts.splice(t.artifacts.findIndex((y) => y.id === to) + (after ? 1 : 0), 0, x);
+  keep(t);
+  setHeadKey("");
+  renderArtifacts();
+}

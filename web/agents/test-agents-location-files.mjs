@@ -8,6 +8,8 @@
 // And a writable location (a stand-in registered by the test in the page's own registry, as a paired machine will be):
 // an edit saved on the version it started from; a change made elsewhere while the person's text isn't saved shows the
 // pane's bar, nothing written over it; Keep mine writes theirs over; Reload theirs drops the person's by their choice.
+// (A text file, notes.txt: since N4 a Markdown file is edited in the block editor, as the prototype's; the doc's rules
+// are the same for both.)
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-location-files.mjs
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -116,8 +118,9 @@ try {
   // (a file opens beside the chat: a tab of the pane, its text the location's, read only)
   await press(row("README.txt"));
   await until(`!!document.querySelector('#artifacts .file-path') && /A mock Cloud volume/.test(document.querySelector('#artifacts').textContent)`, 10000);
-  const pane = await ev(`(() => { const p = document.querySelector('#artifacts'); const vis = (el) => el && !el.hidden && el.offsetParent !== null; return { path: p.querySelector('.file-path')?.textContent ?? "", saved: [...p.querySelectorAll('.saved')].map((s) => s.textContent), edit: [...p.querySelectorAll('.mode-toggle')].some(vis), tabs: [...p.querySelectorAll('[data-tab]')].map((t) => t.textContent) }; })()`);
-  ok("LF-open", /Cloud \(mock\): Research: \/README\.txt/.test(pane.path) && pane.tabs.some((t) => /README\.txt/.test(t)), "README.txt opened beside the chat, in a tab, named with its place", pane);
+  const pane = await ev(`(() => { const p = document.querySelector('#artifacts'); const vis = (el) => el && !el.hidden && el.offsetParent !== null; return { path: p.querySelector('.file-path')?.textContent ?? "", saved: [...p.querySelectorAll('.saved')].map((s) => s.textContent), edit: [...p.querySelectorAll('.mode-toggle')].some((b) => vis(b) && /Edit/.test(b.textContent)), tabs: [...p.querySelectorAll('[data-tab]')].map((t) => t.textContent) }; })()`);
+  // (its head (N4, the prototype's): its name, then its place and folder)
+  ok("LF-open", /README\.txt · Cloud \(mock\): Research · \//.test(pane.path) && pane.tabs.some((t) => /README\.txt/.test(t)), "README.txt opened beside the chat, in a tab, named with its place", pane);
   ok("LF-readonly", pane.saved.includes("Read only") && !pane.edit, "Cloud is read only for now: said so, no ✎ Edit", pane);
   // (the chat's record keeps the tab, not the file's text)
   await sleep(500);
@@ -136,7 +139,7 @@ try {
   await fresh(1600, { query: "&ui=next" });
   const register = (text) => ev(`(() => {
     const enc = new TextEncoder(), dec = new TextDecoder();
-    const files = new Map([["/notes.md", { t: ${JSON.stringify(text)}, v: 1 }]]);
+    const files = new Map([["/notes.txt", { t: ${JSON.stringify(text)}, v: 1 }]]);
     let gen = 1; const subs = new Set();
     const sha = async (t) => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", enc.encode(t))), (x) => x.toString(16).padStart(2, "0")).join("");
     const tell = () => { for (const f of [...subs]) f(); };
@@ -156,8 +159,8 @@ try {
     return true;
   })()`);
   await register("# Notes\n\nfirst");
-  await until(`!!${row("notes.md", "machine:test")}`, 10000);
-  await press(row("notes.md", "machine:test"));
+  await until(`!!${row("notes.txt", "machine:test")}`, 10000);
+  await press(row("notes.txt", "machine:test"));
   await until(`/first/.test(document.querySelector('#artifacts')?.textContent ?? "")`, 10000);
   const toggle = `[...document.querySelectorAll('#artifacts .mode-toggle')].find((b) => !b.hidden && b.offsetParent !== null)`;
   ok("LF-rw-edit-offered", await ev(`!!${toggle}`), "a writable location's file: ✎ Edit offered");
@@ -165,33 +168,33 @@ try {
   await until(`!!document.querySelector('#artifacts textarea.lf-edit')`, 5000);
   await ev(`(() => { const ta = document.querySelector('#artifacts textarea.lf-edit'); ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); return true; })()`);
   await send("Input.insertText", { text: " plus mine" });
-  await until(`window.__testLoc.files.get("/notes.md").t.endsWith("plus mine")`, 5000);
+  await until(`window.__testLoc.files.get("/notes.txt").t.endsWith("plus mine")`, 5000);
   ok("LF-rw-saved", await ev(`[...document.querySelectorAll('#artifacts .saved')].some((s) => s.textContent === "Saved")`), "an edit saved on the version it started from: Saved");
   // (theirs, while the person has typed and not yet saved: the bar; nothing written over theirs)
   await send("Input.insertText", { text: " again" });
-  await ev(`(window.__testLoc.theirs("/notes.md", "# Notes\\n\\ntheirs"), true)`);
+  await ev(`(window.__testLoc.theirs("/notes.txt", "# Notes\\n\\ntheirs"), true)`);
   await until(`/changed elsewhere/.test(document.querySelector('.pane-bar:not([hidden])')?.textContent ?? "")`, 5000);
   await sleep(1200); // (past the edit's debounce: still nothing written over theirs)
-  ok("LF-rw-conflict", (await ev(`window.__testLoc.files.get("/notes.md").t`)) === "# Notes\n\ntheirs", "a change elsewhere while the person's text isn't saved: the bar asks, nothing written over theirs", await ev(`window.__testLoc.files.get("/notes.md").t`));
+  ok("LF-rw-conflict", (await ev(`window.__testLoc.files.get("/notes.txt").t`)) === "# Notes\n\ntheirs", "a change elsewhere while the person's text isn't saved: the bar asks, nothing written over theirs", await ev(`window.__testLoc.files.get("/notes.txt").t`));
   // (Keep mine: the person's text written over theirs)
   await press(`[...document.querySelectorAll('.pane-bar button')].find((b) => /Keep mine/.test(b.textContent))`);
-  await until(`window.__testLoc.files.get("/notes.md").t.endsWith("plus mine again")`, 5000);
+  await until(`window.__testLoc.files.get("/notes.txt").t.endsWith("plus mine again")`, 5000);
   ok("LF-rw-keep-mine", await ev(`document.querySelector('.pane-bar').hidden`), "Keep mine: written over theirs, the bar gone");
   ok("LF-no-guard-when-saved", !(await ev(`(() => { const e = new Event("beforeunload", { cancelable: true }); dispatchEvent(e); return e.defaultPrevented; })()`)), "everything written: leaving the page isn't held (the leave guard is there only while text is unwritten)");
   // (again, now Reload theirs: the person's unsaved text dropped by their choice, the file's shown)
   await ev(`document.querySelector('#artifacts textarea.lf-edit').focus()`);
   await send("Input.insertText", { text: " dropped" });
-  await ev(`(window.__testLoc.theirs("/notes.md", "# Notes\\n\\nfinal theirs"), true)`);
+  await ev(`(window.__testLoc.theirs("/notes.txt", "# Notes\\n\\nfinal theirs"), true)`);
   await until(`/changed elsewhere/.test(document.querySelector('.pane-bar:not([hidden])')?.textContent ?? "")`, 5000);
   await press(`[...document.querySelectorAll('.pane-bar button')].find((b) => /Reload theirs/.test(b.textContent))`);
   await until(`document.querySelector('#artifacts textarea.lf-edit')?.value === "# Notes\\n\\nfinal theirs"`, 5000);
-  ok("LF-rw-reload-theirs", (await ev(`window.__testLoc.files.get("/notes.md").t`)) === "# Notes\n\nfinal theirs" && (await ev(`document.querySelector('.pane-bar').hidden`)), "Reload theirs: the file as it is now, the bar gone");
+  ok("LF-rw-reload-theirs", (await ev(`window.__testLoc.files.get("/notes.txt").t`)) === "# Notes\n\nfinal theirs" && (await ev(`document.querySelector('.pane-bar').hidden`)), "Reload theirs: the file as it is now, the bar gone");
   ok("LF-rw-no-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
   // (unsaved text kept across a reload of the page: a conflict left open, the page reloaded, the place back: the
   //  person's text put back and asked again, theirs untouched)
   await ev(`document.querySelector('#artifacts textarea.lf-edit').focus()`);
   await send("Input.insertText", { text: " kept over a reload" });
-  await ev(`(window.__testLoc.theirs("/notes.md", "# Notes\\n\\nthere now"), true)`);
+  await ev(`(window.__testLoc.theirs("/notes.txt", "# Notes\\n\\nthere now"), true)`);
   await until(`/changed elsewhere/.test(document.querySelector('.pane-bar:not([hidden])')?.textContent ?? "")`, 5000);
   const typed = await ev(`document.querySelector('#artifacts textarea.lf-edit').value`);
   ok("LF-kept-guard", await ev(`(() => { const e = new Event("beforeunload", { cancelable: true }); dispatchEvent(e); return e.defaultPrevented; })()`), "leaving the page with text not written: asked first (beforeunload)");
@@ -202,7 +205,7 @@ try {
   ok("LF-away-tab", true, "after the reload, before the place is back: the tab says so (never the workspace file)");
   await register("# Notes\n\nthere now");
   await until(`document.querySelector('#artifacts textarea.lf-edit')?.value === ${JSON.stringify(typed)}`, 10000);
-  ok("LF-kept-restored", (await ev(`/changed elsewhere/.test(document.querySelector('.pane-bar:not([hidden])')?.textContent ?? "")`)) && (await ev(`window.__testLoc.files.get("/notes.md").t`)) === "# Notes\n\nthere now", "the place back: the person's text put back and asked again, theirs untouched");
+  ok("LF-kept-restored", (await ev(`/changed elsewhere/.test(document.querySelector('.pane-bar:not([hidden])')?.textContent ?? "")`)) && (await ev(`window.__testLoc.files.get("/notes.txt").t`)) === "# Notes\n\nthere now", "the place back: the person's text put back and asked again, theirs untouched");
   // (the classic UI: the chat's location tab never opens the workspace file at the same path)
   await send("Page.navigate", { url: `${origin}/agents/?speed=20&ui=classic` });
   await sleep(500);
