@@ -5,6 +5,11 @@
 //     what became of it is logged as a receipt. Queued messages run together as the next turn when this one ends.
 //   - A turn's events are logged as "turn.event", with the agent that ran it; its end closes the log's chunk.
 //   - Interrupting ends the running turn and drops what was queued, each dropped message logged as such (a receipt).
+//   - Every message logged ends one of three ways, each with its receipt when it didn't simply start a turn: it ran
+//     (delivered into a turn, or "started" when queued messages begin theirs), or it was dropped (by an interrupt, by
+//     the host stopping or restarting while it waited, or because the log couldn't be written). A dropped message
+//     never ran, and sending it again (the same id) runs it: it isn't a duplicate.
+//   - Once a message is on disk, nothing after can lose it: a receipt that can't be written yet is written later.
 //   - Removing a conversation stops its agent and moves its folder aside (.removed/), never deleting it outright.
 import { randomBytes, randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, renameSync } from "node:fs";
@@ -49,6 +54,8 @@ export class Chats {
   private queued = new Map<string, { id: string; text: string }[]>();
   /** Why no message is taken now (the host is restarting for an upgrade: release/admin.ts), or null. */
   paused: string | null = null;
+  /** receipts that couldn't be written yet, written before the conversation's next event */
+  private owed = new Map<string, Record<string, unknown>[]>();
   /** the choices a running turn started with (a change applies from the next turn, never to one under way) */
   private turnOpts = new Map<string, { model?: string; effort?: string }>();
   readonly claude: ClaudeDriver;
@@ -76,18 +83,49 @@ export class Chats {
     }
   }
 
-  private open(l: ConversationLog) {
+  private open(l: ConversationLog, made = false) {
     l.onEvent = (e) => this.o.onEvent?.(e);
+    l.onCloseError = (e) => this.o.log?.(`[chats] ${l.meta.id}: the log's chunk didn't close (${e.message}): it closes later`);
     this.logs.set(l.meta.id, l);
-  }
-  private seenIds(l: ConversationLog): Set<string> {
-    let s = this.seen.get(l.meta.id);
-    if (!s) {
-      s = new Set();
-      for (const e of l.after(0, Number.MAX_SAFE_INTEGER)) if (e.method === "chat.message" && typeof e.params.id === "string") s.add(e.params.id);
-      this.seen.set(l.meta.id, s);
+    // (what the log says of its messages: those it holds, but for any dropped since; and those still waiting when the
+    //  host last stopped, which are dropped now, with their receipts)
+    const seen = new Set<string>(), waiting = new Set<string>();
+    if (!made) {
+      for (const e of l.after(0, Number.MAX_SAFE_INTEGER)) {
+        const id = e.params.id;
+        if (typeof id !== "string") continue;
+        if (e.method === "chat.message") seen.add(id);
+        else if (e.method === "chat.receipt") {
+          if (e.params.state === "queued") waiting.add(id);
+          else waiting.delete(id);
+          if (e.params.state === "dropped") seen.delete(id);
+        }
+      }
     }
-    return s;
+    this.seen.set(l.meta.id, seen);
+    for (const id of waiting) { seen.delete(id); this.receipt(l, { id, state: "dropped", reason: "restart" }); }
+  }
+  private seenIds(l: ConversationLog): Set<string> { return this.seen.get(l.meta.id)!; }
+  /** A receipt now, or, if it can't be written yet, before the conversation's next event. */
+  private receipt(l: ConversationLog, r: Record<string, unknown>) {
+    this.payOwed(l);
+    try { l.append("chat.receipt", r); }
+    catch (e) {
+      const o = this.owed.get(l.meta.id) ?? [];
+      o.push(r); this.owed.set(l.meta.id, o);
+      this.o.log?.(`[chats] ${l.meta.id}: a receipt wasn't written yet (${(e as Error).message}): it's written with the next event`);
+    }
+  }
+  private payOwed(l: ConversationLog) {
+    const o = this.owed.get(l.meta.id);
+    if (!o?.length) return;
+    while (o.length) { try { l.append("chat.receipt", o[0]); o.shift(); } catch { return; } }
+    this.owed.delete(l.meta.id);
+  }
+  /** Messages that won't run: forgotten as sent (so sending one again runs it), each with a "dropped" receipt. */
+  private drop(l: ConversationLog, msgs: { id: string }[], reason?: string) {
+    const seen = this.seen.get(l.meta.id);
+    for (const d of msgs) { seen?.delete(d.id); this.receipt(l, { id: d.id, state: "dropped", ...(reason ? { reason } : {}) }); }
   }
   private driver(agent: AgentKind) { return agent === "codex" ? this.codex : this.claude; }
   private optsOf(chat: string) {
@@ -104,7 +142,7 @@ export class Chats {
     do id = b32lower(randomBytes(10)).slice(0, 16); while (this.logs.has(id) || existsSync(join(this.o.dir, id)));
     const now = Date.now();
     const meta: ChatMeta = { id, title: title.slice(0, 200), agent, created: now, updated: now, log: LOG_FORMAT, session: randomUUID(), started: false };
-    this.open(new ConversationLog(join(this.o.dir, id), meta));
+    this.open(new ConversationLog(join(this.o.dir, id), meta), true);
     this.o.onList?.();
     return { ...meta };
   }
@@ -151,23 +189,32 @@ export class Chats {
     const seen = this.seenIds(l);
     if (seen.has(m.id)) return "duplicate";
     const text = m.text.slice(0, MAX_MESSAGE);
-    // (a message is only "seen" once it's on disk: one that couldn't be written can be sent again)
+    this.payOwed(l);
+    // (a message is only "seen" once it's on disk: one that couldn't be written can be sent again; once it is,
+    //  nothing below throws, so it runs, or waits, or is dropped with its receipt)
     l.append("chat.message", { id: m.id, author: "person", text, ...(m.steer ? { steer: true } : {}) });
     seen.add(m.id);
-    if (l.meta.asking !== undefined) { const next = { ...l.meta }; delete next.asking; l.saveMeta(next); this.o.onList?.(); }
+    // (the answer is on disk: the question is answered, even if the meta can't be written now; nothing here throws)
+    if (l.meta.asking !== undefined) { this.markAsking(l, undefined); this.o.onList?.(); }
     const t = this.running.get(chat);
     if (!t) {
       // (with no turn running, anything still waiting goes first, in the order it came)
       const q = this.queued.get(chat) ?? [];
       this.queued.delete(chat);
-      this.start(l, [...q.map((x) => x.text), text].join("\n\n"));
+      try { this.start(l, [...q, { id: m.id, text }], m.id); }
+      catch (e) {
+        // (it didn't run: dropped, so the same message can be sent again, and the caller hears why)
+        this.drop(l, [...q, m], "not_started");
+        this.o.onList?.();
+        throw e;
+      }
       return "started";
     }
-    if (m.steer && t.steer(text)) { l.append("chat.receipt", { id: m.id, state: "delivered", turn_id: t.id }); return "delivered"; }
+    if (m.steer && t.steer(text)) { this.receipt(l, { id: m.id, state: "delivered", turn_id: t.id }); return "delivered"; }
     const q = this.queued.get(chat) ?? [];
     q.push({ id: m.id, text });
     this.queued.set(chat, q);
-    l.append("chat.receipt", { id: m.id, state: "queued", ...(m.steer ? { reason: "no_steer" } : {}) });
+    this.receipt(l, { id: m.id, state: "queued", ...(m.steer ? { reason: "no_steer" } : {}) });
     this.o.onList?.();
     return "queued";
   }
@@ -181,14 +228,27 @@ export class Chats {
     const text = question.trim().slice(0, MAX_ASK);
     if (!text) throw new Error("a question can't be empty");
     const t = this.running.get(chat);
+    this.payOwed(l);
     l.append("chat.ask", { text, ...(t ? { turn_id: t.id } : {}) });
-    l.saveMeta({ ...l.meta, asking: text });
+    // (the question is on disk: the mark on the conversation follows it, on disk too when the meta can be written)
+    this.markAsking(l, text);
     this.o.onList?.();
     return "Asked. The person sees your question in this conversation and answers in their own time: don't wait for it; finish your turn now.";
   }
 
-  private start(l: ConversationLog, text: string) {
+  /** The conversation's "waiting for the person" mark: set (the question) or cleared (undefined). It holds in memory
+   *  at once; on disk now, or with the next meta written if it can't be now. */
+  private markAsking(l: ConversationLog, text: string | undefined) {
+    const next = { ...l.meta };
+    if (text === undefined) delete next.asking; else next.asking = text;
+    try { l.saveMeta(next); }
+    catch (e) { l.meta = next; this.o.log?.(`[chats] ${l.meta.id}: the conversation's meta wasn't written (${(e as Error).message}): it's written with the next one`); }
+  }
+
+  /** A turn for `msgs` (each queued one gets its "started" receipt; `own`, a message that started it, needs none). */
+  private start(l: ConversationLog, msgs: { id: string; text: string }[], own?: string) {
     const chat = l.meta.id, turnId = `t${Date.now().toString(36)}${randomBytes(3).toString("hex")}`, agent = l.meta.agent;
+    const text = msgs.map((x) => x.text).join("\n\n");
     const live = () => this.logs.get(chat) === l;
     // (an event that can't be written ends the turn: it must not go on where no one can see it)
     let lost: string | null = null, t: Turn | null = null;
@@ -207,6 +267,7 @@ export class Chats {
     let given = text;
     if (this.o.augment) { try { given = this.o.augment(l.meta, text); } catch (e) { this.o.log?.(`[chats] ${chat}: the message's additions failed (${(e as Error).message}); it's sent as it is`); } }
     t = this.driver(l.meta.agent).turn(chat, turnId, given, emit, account);
+    for (const x of msgs) if (x.id !== own) this.receipt(l, { id: x.id, state: "started", turn_id: turnId });
     const mine = t;
     this.running.set(chat, mine);
     this.o.onList?.();
@@ -219,10 +280,14 @@ export class Chats {
       try { l.close(); } catch (e) { this.o.log?.(`[chats] ${chat}: the log's chunk didn't close (${(e as Error).message})`); }
       const q = this.queued.get(chat);
       this.queued.delete(chat);
-      if (q?.length) {
-        try { this.start(l, q.map((x) => x.text).join("\n\n")); }
-        catch (e) { this.queued.set(chat, q); this.o.log?.(`[chats] ${chat}: the queued messages didn't start (${(e as Error).message})`); this.o.onList?.(); }
-      } else this.o.onList?.();
+      // (what waited runs next; but if this turn's events couldn't be written, the log isn't taking them, and what
+      //  waited doesn't run where no one could see it: it's dropped, with its receipts (written as soon as the log
+      //  takes them), and sending it again runs it)
+      if (q?.length && !lost) {
+        try { this.start(l, q); }
+        catch (e) { this.o.log?.(`[chats] ${chat}: the queued messages didn't start (${(e as Error).message})`); this.drop(l, q, "not_started"); }
+      } else if (q?.length) this.drop(l, q, "storage");
+      this.o.onList?.();
     }).catch((e) => this.o.log?.(`[chats] ${chat}: ${(e as Error).message}`));
   }
 
@@ -232,7 +297,7 @@ export class Chats {
     const dropped = this.queued.get(chat) ?? [];
     this.queued.delete(chat);
     const l = this.logs.get(chat);
-    for (const d of dropped) { try { l?.append("chat.receipt", { id: d.id, state: "dropped" }); } catch (e) { this.o.log?.(`[chats] ${chat}: a dropped message's receipt wasn't written (${(e as Error).message})`); } }
+    if (l) this.drop(l, dropped);
     const t = this.running.get(chat);
     if (!t) return false;
     t.interrupt();
@@ -249,7 +314,9 @@ export class Chats {
     renameSync(l.dir, join(aside, `${chat}-${Date.now()}`));
     this.logs.delete(chat);
     this.seen.delete(chat);
+    this.owed.delete(chat);
     l.onEvent = null;
+    this.queued.delete(chat);
     this.interrupt(chat);
     this.driver(l.meta.agent).drop(chat);
     try { this.o.onRemove?.(chat); } catch {}
@@ -264,6 +331,8 @@ export class Chats {
 
   /** Every agent process ends now (the host is stopping). */
   stopAll() {
+    // (what was waiting won't run: dropped, each with its receipt, so it can be sent again)
+    for (const [chat, q] of this.queued) { const l = this.logs.get(chat); if (l) this.drop(l, q, "stopped"); }
     this.queued.clear();
     this.claude.stopAll();
     this.codex.stopAll();
