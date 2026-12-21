@@ -12503,10 +12503,9 @@ def _ff_tower_generator(F, K, img, work):
     cost, _ = _ffsub.split_cost(K, int(K.degree()), [(d, 1)], False)
     if img is None or cost > work[0]:
         raise MagmaError("the tower generator is not supported yet (work)", "ext< ... >")
-    # X^2 + v for the primitive root v. For the trace-zero root s,
-    # X^3 - X + (s - 1) is irreducible by the Artin-Schreier criterion
-    # and has the required trace and norm.
-    coeffs = [img, K(0), K(1)] if d == 2 else [img - 1, K(-1), K(0), K(1)]
+    # Magma 2.18-5's defining polynomials: X^2 + v over the primitive
+    # root v, and X^3 + X + 2*s + 2 over the root s of y^2 + 1.
+    coeffs = [img, K(0), K(1)] if d == 2 else [2 * img + 2, K(1), K(0), K(1)]
     P = _sff.PolynomialRing_ff(K, "x")
     return -_sff._edf(P(coeffs), 1, int(K.order()))[0]._c[0]
 

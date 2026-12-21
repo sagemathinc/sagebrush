@@ -154,6 +154,7 @@ Norm(t, G); Trace(t, G); MinimalPolynomial(t, G);
 Norm(b, G); Trace(b, G); MinimalPolynomial(b, G);
 H<s> := ext<GF(3) | y^2+1>; E4<c> := ext<H | 3>; r := E4!s;
 Norm(r, H); Trace(r, H); MinimalPolynomial(r, H); Norm(c, H); Trace(c, H);
+MinimalPolynomial(c, H);
 `), `a^5
 w^2
 0
@@ -173,8 +174,9 @@ $.1^2 + v
 2*s
 0
 $.1 + 2*s
-2*s + 1
+s + 1
 0
+$.1^3 + $.1 + 2*s + 2
 `);
 });
 
