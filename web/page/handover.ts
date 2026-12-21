@@ -435,12 +435,18 @@ export function writerHandover(page: HandoverPage) {
     // (an agent's write: only while this notebook's TimeTravel is recording, its latest version the notebook as it is
     // now (every save is one under the journal), so the state before the change is kept; else refused, nothing written)
     if (w.author && !(await st.recordingHolds?.(rec).catch(() => false))) return end(req, w, { t: "failed", req, why: "TimeTravel isn't recording this notebook now (paused, or still catching up), so an agent's change to it couldn't be kept in its history" });
-    if (w.author && st.history?.fits && !st.history.fits(rec, { ...w.doc, mode: w.doc.mode ?? rec.mode }, { author: w.author, step: "after" })) return end(req, w, { t: "failed", req, why: "this change with its author is too large for TimeTravel to keep and sync as one version" });
+    if (w.author && st.history?.fitsCommit && !st.history.fitsCommit({ ...w.doc, mode: w.doc.mode ?? rec.mode }, rec, { author: w.author, step: "after" })) return end(req, w, { t: "failed", req, why: "this change with its author is too large for TimeTravel to keep and sync as one version" });
     if (!holds(st)) return end(req, w, { t: "lost", req });
     w.rec = rec; w.state = "ready"; w.readyAt = Date.now();
     post({ t: "ready", req });
     // (a commit that never comes: let go after READY_MS, nothing changed)
     setTimeout(() => { if (w.state === "ready") end(req, w, { t: "lost", req }); }, READY_MS + 100);
+  }
+  // (the record an agent's write was made over, shown again in place of the write: what the write named that the
+  // record doesn't have, gone)
+  function revert(w: Asked, next: any) {
+    const extra = Object.fromEntries(Object.keys(next).filter((k) => !(k in w.rec)).map((k) => [k, undefined]));
+    try { page.replaceDoc!({ ...extra, ...w.rec }); } catch {}
   }
   async function commit(req: string, w: Asked, st: any) {
     await pause("commit", req);
@@ -463,9 +469,16 @@ export function writerHandover(page: HandoverPage) {
     try {
       await page.quiesce();
     } catch (e) {
+      // (an agent's write not saved: its document taken off the page, the record's shown again, so no later save
+      // (the person's, a metadata-only one) stores it unattributed)
+      if (w.author) revert(w, next);
       return end(req, w, { t: "failed", req, why: `the change couldn't be saved there (${String((e as Error)?.message ?? e).slice(0, 200)})` });
     }
     const rec = await st.loadRecord().catch(() => null);
+    if (w.author && !mark?.time && (!rec || rec.rev === w.rec.rev)) {
+      revert(w, next);
+      return end(req, w, { t: "failed", req, why: "the change couldn't be saved there with its version kept in TimeTravel" });
+    }
     await pause("wrote", req);
     // (its version not kept with the author: said, the write stands)
     const late = w.author && !mark?.time ? { late: "TimeTravel didn't keep this change as a version of its own: it is kept with the notebook's next version" } : {};

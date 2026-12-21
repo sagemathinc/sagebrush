@@ -35,9 +35,9 @@ export const NO_VERSIONS = Object.freeze({ noVersions: true });
  * id and tag (web/workspace/test-agent-history.mjs checks it stays under PATCH_PAYLOAD_MAX). */
 export const AUTHORED_PAYLOAD_MAX = (256 << 10) - 1024;
 /** Whether an authored patch's payload is over AUTHORED_PAYLOAD_MAX. */
-export function authoredTooLarge(env) {
+export function authoredTooLarge(env, margin = 0) {
   const { time: _t, parents: _p, ...payload } = env;
-  return new TextEncoder().encode(JSON.stringify(payload)).length > AUTHORED_PAYLOAD_MAX;
+  return new TextEncoder().encode(JSON.stringify(payload)).length > AUTHORED_PAYLOAD_MAX - margin;
 }
 
 

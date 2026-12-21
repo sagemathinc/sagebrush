@@ -714,6 +714,16 @@ export class IdbPatchStore {
     if (why) throw new Error(`not done: ${why}`);
   }
   range() { return IDBKeyRange.bound([this.id, ""], [this.id, "\uffff"]); }
+  /** The latest version's id stored here (any tab's; the journal's own patches, which aren't versions, passed
+   * over), or null (S6: the state before an agent's change, not kept again when it is that version's). */
+  async latestVersionTime() {
+    if (!this.db) return null;
+    return new Promise((ok) => {
+      const r = this.db.transaction("history", "readonly").objectStore("history").openCursor(this.range(), "prev");
+      r.onsuccess = () => { const c = r.result; if (!c) return ok(null); if (c.value?.env?.meta?.journal) return c.continue(); ok(c.value?.time ?? null); };
+      r.onerror = () => ok(null);
+    });
+  }
   /** Whether the patch `time` is stored here (S6: a classic append's outcome, read back once `appending` settles: its
    * write is refused, by the fence or the workspace, without an answer). */
   async has(time) {

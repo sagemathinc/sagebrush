@@ -157,12 +157,13 @@ export function textHash(s) {
   return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
 }
 
-const keyOfRecords = (records) => textHash(records.map(canon).join("\n"));
+// (line endings as the page reads them: a version's key the same whether its text has CRLF or LF)
+const keyOfRecords = (records) => textHash(records.map(canon).join("\n").replace(/\\r\\n|\\r/g, "\\n"));
 // (the content key of the last version an agent's change kept for a notebook, in this browser, any tab: S6's
 // "before" not kept again when another tab's history hasn't merged that version yet)
 const KEPT = "sb-tt-kept:";
-const lastKept = (id) => { try { return localStorage.getItem(KEPT + id); } catch { return null; } };
-const setLastKept = (id, key) => { try { localStorage.setItem(KEPT + id, key); } catch {} };
+const lastKept = (id) => { try { const v = JSON.parse(localStorage.getItem(KEPT + id) ?? "null"); return v && typeof v.key === "string" && typeof v.time === "string" ? v : null; } catch { return null; } };
+const setLastKept = (id, v) => { try { localStorage.setItem(KEPT + id, JSON.stringify(v)); } catch {} };
 
 export class NotebookHistory extends PatchHistory {
   /** @param store a patchflow PatchStore, with clear() */
@@ -207,11 +208,13 @@ export class NotebookHistory extends PatchHistory {
     if (paused()) throw new Error(this.session ? "TimeTravel is paused for this notebook" : "its TimeTravel isn't open");
     await this.store.allowed?.();
     if (paused()) throw new Error("TimeTravel is paused for this notebook");
-    // (the state before a change, already kept: the last version an agent's change kept here (any tab's, which this
-    // history may not have merged yet), or one of the latest versions; told by content keys, before any merge, which
-    // costs on a large notebook)
+    // (the state before a change, not kept again only when it is the immediately preceding version: this history's
+    // head, or the version an agent's change kept last in this browser (any tab's, which this history may not have
+    // merged yet) while it is still the latest one stored. An older version with the same content is no reason: a
+    // change made again (A to B, back to A, to B again) is kept each time. Told by content keys, before any merge,
+    // which costs on a large notebook)
     const key = this.versionKey(doc);
-    if (meta?.step === "before" && (lastKept(this.store.id) === key || this.recentKeys().has(key))) return null;
+    if (meta?.step === "before" && (this.headKey() === key || (await this.lastKeptIsLatest(key)))) return null;
     const next = this.mergedWith(doc, this.docOfHead());
     if (next.isEqual(this.committed())) return null;
     // (a classic history isn't synced: no sealed patch's bound; the store's own bound for one version stays)
@@ -219,22 +222,38 @@ export class NotebookHistory extends PatchHistory {
     if (!env) throw new Error("its TimeTravel isn't open");
     await this.store.appending;
     if (this.refusedTime === env.time || !(await this.store.has?.(env.time))) throw new Error("TimeTravel didn't keep it (the version may be too large to keep, or your files are busy)");
-    setLastKept(this.store.id, key);
+    setLastKept(this.store.id, { key, time: env.time });
     return env.time;
+  }
+  // (the head's content key; null while there is none)
+  headKey() {
+    const c = this.committed();
+    if (!c || !this.head()) return null;
+    return keyOfRecords([...c.get({ type: "settings" }), ...c.get({ type: "cell" })]);
+  }
+  // (whether the version an agent's change kept last for this notebook in this browser has content `key` and is
+  // still the latest version stored, any tab's)
+  async lastKeptIsLatest(key) {
+    const k = lastKept(this.store.id);
+    if (!k || k.key !== key || typeof this.store.latestVersionTime !== "function") return false;
+    return (await this.store.latestVersionTime()) === k.time;
   }
   /** What a version of `doc` holds, as a short key: its versioned records, each as canonical JSON (S6). */
   versionKey(doc) { return keyOfRecords(recordsOf(doc)); }
-  /** The keys of the latest `n` versions' contents (each made once). */
-  recentKeys(n = 8) {
-    this.keyOf ??= new Map();
-    return new Set(this.editTimes().slice(-n).map((t) => {
-      let k = this.keyOf.get(t);
-      if (k === undefined) { const v = this.valueAt(t); k = keyOfRecords([...v.get({ type: "settings" }), ...v.get({ type: "cell" })]); this.keyOf.set(t, k); }
-      return k;
-    }));
-  }
+
   /** Whether `doc`'s version after `from`, with `meta`, fits a sealed patch (S6: checked before an agent's write, so
    * one too large to sync with its author is refused before anything is written; keep's own check stays). */
+  /** Whether the version a save of `doc` made from `base` would commit now, with `meta`, fits a sealed patch: the
+   * session's own preview of that commit, measured as the journal's save measures it, with room to spare for what
+   * differs at the save (its time); false while there is no session, or it is paused (S6: the holder of an agent's
+   * write checks it before anything is shown or saved). */
+  fitsCommit(doc, base, meta) {
+    if (!this.session || this.paused || this.tail) return false;
+    const next = this.mergedWith(doc, base);
+    if (next.isEqual(this.committed())) return true;
+    const preview = this.session.previewCommit(next, { meta });
+    try { return !authoredTooLarge(preview, 512); } finally { this.session.cancelPreview(preview); }
+  }
   fits(from, doc, meta) {
     const patch = this.codec.makePatch(toRecords(from ?? { cells: [] }), toRecords(doc));
     return !authoredTooLarge({ time: "", parents: [], wall: Date.now(), patch, userId: 0, version: this.version, meta });

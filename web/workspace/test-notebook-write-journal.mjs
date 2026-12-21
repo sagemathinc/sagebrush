@@ -161,6 +161,24 @@ try {
     await refusedBy(`(${HS}.recordingHolds = async () => false, true)`, `(delete ${HS}.recordingHolds, true)`, nbJson(["k = 3  # not recording"]), "c: the holder's TimeTravel not holding the notebook as it is: the agent's write refused");
     const wf = await refusedBy("true", "true", nbJson(["k = '" + "x".repeat(262144) + "'"]), "d: a change too large to sync with its author: the agent's write refused");
     check(/too large/.test(wf.msg ?? ""), "W12d: …said so", wf.msg);
+    // W12f: changes around what one synced version can hold with its author (a cell's text from 700 characters under
+    // that bound to the bound): each either written with its version kept, attributed, or refused and never stored,
+    // by the person's next save (a metadata-only one) either
+    {
+      const bad = [];
+      for (let n = 261120 - 700; n <= 261120; n += 50) {
+        const r1 = await read(A, p);
+        const big = "x".repeat(n);
+        const wb = await authored(A, p, nbJson(["y = 1", big]), r1.rev);
+        await B.ev(`(async () => { ${NB}.setMeta({ tag: "w12f-${n}" }); ${NB}.flush?.(); await ${NB}.saved?.(); return true; })()`);
+        await sleep(300);
+        const r2 = await read(A, p);
+        const stored = codesOf(r2).includes(big);
+        const last = await B.ev(`(() => { const h = ${H}, vs = h.versions(), v = vs[vs.length - 1]; return { meta: h.metaOf(v.time), has: h.docAt(v.time).cells.some((c) => (c.code ?? "").length === ${n}) }; })()`);
+        if (wb.ok ? !(stored && last.has && last.meta?.step === "after") : stored) bad.push({ n, ok: wb.ok, msg: wb.msg, stored, last: { step: last.meta?.step ?? null, has: last.has } });
+      }
+      check(!bad.length, "W12f: changes around the synced version's bound: each written with its attributed version, or refused and never stored later", bad);
+    }
     // W12e: the notebook page shows who made a version in its TimeTravel with ?ui=next given to it (the address read
     // before the page takes its query off), and not with ?ui=classic
     const C = await tab(`${base}?nb=${ref}&ui=next`);
