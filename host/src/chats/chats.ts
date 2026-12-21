@@ -14,7 +14,7 @@ import { CodexDriver, type CodexOptions } from "../agents/codex.ts";
 import type { AgentKind } from "../agents/programs.ts";
 import type { Account, Turn } from "../agents/turn.ts";
 import { b32lower } from "../relay/wire.ts";
-import { CHAT_ID_RE, ConversationLog, LOG_FORMAT, validOption, type ChatMeta, type LogEvent } from "./log.ts";
+import { CHAT_ID_RE, ConversationLog, LOG_FORMAT, MAX_ASK, validOption, type ChatMeta, type LogEvent } from "./log.ts";
 
 export type SendResult = "started" | "delivered" | "queued" | "duplicate";
 export const MAX_MESSAGE = 64_000;
@@ -130,6 +130,7 @@ export class Chats {
     seen.add(m.id);
     const text = m.text.slice(0, MAX_MESSAGE);
     l.append("chat.message", { id: m.id, author: "person", text, ...(m.steer ? { steer: true } : {}) });
+    if (l.meta.asking !== undefined) { delete l.meta.asking; l.saveMeta(); this.o.onList?.(); }
     const t = this.running.get(chat);
     if (!t) { this.start(l, text); return "started"; }
     if (m.steer && t.steer(text)) { l.append("chat.receipt", { id: m.id, state: "delivered", turn_id: t.id }); return "delivered"; }
@@ -139,6 +140,22 @@ export class Chats {
     l.append("chat.receipt", { id: m.id, state: "queued", ...(m.steer ? { reason: "no_steer" } : {}) });
     this.o.onList?.();
     return "queued";
+  }
+
+  /** The agent asks the person something (its ask_person tool). It never waits for the answer: the question goes in
+   *  the conversation (chat.ask), the conversation is marked as waiting for the person until their next message, and
+   *  the agent is told to finish its turn. */
+  ask(chat: string, question: string): string {
+    const l = this.logs.get(chat);
+    if (!l) throw new Error("no such conversation");
+    const text = question.trim().slice(0, MAX_ASK);
+    if (!text) throw new Error("a question can't be empty");
+    const t = this.running.get(chat);
+    l.append("chat.ask", { text, ...(t ? { turn_id: t.id } : {}) });
+    l.meta.asking = text;
+    l.saveMeta();
+    this.o.onList?.();
+    return "Asked. The person sees your question in this conversation and answers in their own time: don't wait for it; finish your turn now.";
   }
 
   private start(l: ConversationLog, text: string) {

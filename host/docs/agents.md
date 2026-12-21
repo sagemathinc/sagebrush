@@ -79,6 +79,16 @@ Anyone on the computer can see a process's argv (`ps`). So these go to Claude Co
 The files are only this user's: mode 0600, in a 0700 folder. Each is created fresh, never written through a link
 left in its place.
 
+Codex is told about the host's MCP server with `-c` overrides, which are on its argv, so they carry no secret:
+- the overrides name the server's program and list the variables it inherits **by name only**
+  (`mcp_servers.sagebrush.env_vars=["SB_HOST_URL","SB_HOST_TOKEN"]`);
+- the values are in Codex's own environment (the driver's `env` option), which other users can't read
+  (`/proc/<pid>/environ` is the process owner's only);
+- `test/test-tools.mjs` checks that no element of Codex's argv contains the token.
+
+Each conversation's token is its own (`src/tools/endpoint.ts`), so an agent holding one can only act as its own
+conversation.
+
 A file the agent wrote is shown beside the chat only if it really is inside the working folder: a link pointing out
 of the folder is not followed.
 
