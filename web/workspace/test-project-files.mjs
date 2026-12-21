@@ -497,7 +497,7 @@ try {
     r.gone = await until2(() => !box.querySelector('.floc[data-location="cloud:t"]') && rows().length === 0);
     r.unsubscribed = listening.size === 0;
     r.rowsAfter = [...box.querySelectorAll(".frow[data-sel]")].map((x) => x.dataset.path);
-    // (Codex round 1: an older listing answering late never replaces a newer one; a change to locked drawn at once,
+    // (an older listing answering late never replaces a newer one; a change to locked drawn at once,
     //  its entries hidden before the next listing answers; past the row limit, the rest counted, not drawn)
     {
       const held = [], tells = new Set();

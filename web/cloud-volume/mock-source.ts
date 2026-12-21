@@ -1,6 +1,6 @@
 // An in-memory Cloud source (source.ts's CloudSource) for the Files panel and its tests, until the real one lands
-// (plans/cloud-drive-interfaces.md §5). It keeps every generation of each volume, so `at` reads what was there then. Its
-// controls (not part of the interface) are the ones C1 needs (plans/cloud-drive-interfaces-review-gpu4.md): move HEAD
+// (the CloudSource interface, source.ts). It keeps every generation of each volume, so `at` reads what was there then. Its
+// controls (not part of the interface) are the ones the Files panel's fault tests need: move HEAD
 // (a commit), go offline, lock, damage or lose a file, run a credential out mid-read (renewed, or not), fill this
 // device's space, and show a transfer on an entry.
 import { CloudSourceError, type CloudEntry, type CloudSource, type CloudStatus, type CloudTrashEntry } from "./source.ts";

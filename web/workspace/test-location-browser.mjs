@@ -101,7 +101,7 @@ try {
     await loc.create("/v.txt", enc.encode("bbb"));
     const v2 = (await loc.versions(["/v.txt"]))[0].version;
     r.versions = { v1, v2 };
-    // (Codex final round: a document replaced between the adapter's read and its write is refused, the replacement
+    // (a document replaced between the adapter's read and its write is refused, the replacement
     //  kept; a save's digest is the stored document's, so the next save from it goes through)
     r.replaced = {};
     const theirsNb = { ...nb, cells: [{ ...nb.cells[0], source: "theirs" }] };

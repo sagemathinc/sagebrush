@@ -1,4 +1,4 @@
-// The Files section's locations (the design in plans/left-panel-sections.md, with Cloud's optional verbs):
+// The Files section's locations (the left panel's Files section, with Cloud's optional verbs):
 // each place files live (this browser, a machine, Cloud) is one FileLocation, registered here, and the file browser
 // (browser.ts) draws each registered one as a top-level node of its Files section. "This browser" is the first
 // (location-browser.ts); Cloud registers itself from web/cloud-volume/ behind CLOUD_VOLUMES; machines follow.
