@@ -47,7 +47,7 @@ _T_F_DISTRIBUTIONS = {"dt", "pt", "qt", "df", "pf", "qf"}
 # (array() and matrix() force data first, then their other formals in order, whatever order the call names them:
 # x <- 1; array(dim = {x <- 2; 2}, data = x) is 1 1)
 # (runif and rnorm force n, then the parameters, in their formals' order whatever the call's: R 4.5.3, #16132)
-FORMAL_ORDER = {"outer", "%o%", "array", "matrix", "runif", "rnorm"} | _T_F_DISTRIBUTIONS
+FORMAL_ORDER = {"warning", "outer", "%o%", "array", "matrix", "runif", "rnorm"} | _T_F_DISTRIBUTIONS
 # (help, ?, example, demo, help.start, help.search: soft refusals, helpstub.py; each reads its arguments unevaluated and
 # takes an empty one, help(, package = "stats") or help(mean, ), as R 4.5.3 does, and the session goes on. `??` is
 # not one: R has no function of that name, ??x is ? of ?x)
@@ -62,7 +62,8 @@ CALLBACK_DOTS = {"apply", "lapply", "sapply", "vapply", "eapply", "assign", "get
 LAZY_DOTS = {"outer", "rm", "with", "transform", "det", "aggregate", "plot"} | CALLBACK_DOTS
 # builtins that read every argument unevaluated, as LazyArg, under the formal it matched (library(pkg) names its
 # package by its symbol; packages.py)
-UNEVALUATED = {"library", "require", "suppressPackageStartupMessages", "curve", "data", "local", "delayedAssign",
+UNEVALUATED = {"library", "require", "suppressPackageStartupMessages", "suppressWarnings", "warnings",
+               "curve", "data", "local", "delayedAssign",
                # (colSums and the rest force x, then dims, then na.rm, as R's closures do: rowcol.py)
                "colSums", "colMeans", "rowSums", "rowMeans", "stopifnot"} | HELP_FORMS
 UNFORCED = object()
@@ -156,7 +157,7 @@ class Callback:
     """A builtin's suspended work, yielding calls to the evaluator's trampoline.  frame_call: for a builtin that is a
     closure in R (library, require), the call of the innermost frame what its yields evaluate run under: a stop() or
     a call-less warning in them names it; frame_names, its frames on an error's "Calls:" line (frame_call's own
-    function's name by default)."""
+    function's name by default, an empty tuple for hidden frames)."""
     __slots__ = ("steps", "preserve_visibility", "frame_call", "frame_names")
 
     def __init__(self, steps, preserve_visibility=False, frame_call=None, frame_names=None):
@@ -265,6 +266,8 @@ class Session:
         self.suppress_startup = 0       # (suppressPackageStartupMessages() running: packages.py)
         self.options = {"expressions": 5000, "digits": 7, "scipen": 0, "width": 80, "max.print": 99999, "OutDec": ".",
                         "show.signif.stars": True, "show.coef.Pvalues": True, "useFancyQuotes": True}
+        self.suppress_warnings = 0
+        self.last_warnings = []
         self.warnings = []      # (call or None, message), printed after the statement
         self.write_out = write_out
         self.write_err = write_err
@@ -289,12 +292,15 @@ class Session:
         if not SYNTAX_CALLS.isdisjoint(names):
             self.shadowed.update(SYNTAX_CALLS.intersection(names))
 
-    def warn(self, message, call=None):
-        if call is None and self.scopes:
+    def warn(self, message, call=None, *, caller=None):
+        """caller is warning()'s call. flag, or None for a builtin's own diagnostic."""
+        if self.suppress_warnings:
+            return
+        if caller is not False and call is None and self.scopes:
             from .withdata import warning_call
             call = warning_call(self)
-        if call is None:
-            call = self._context_call()
+        if caller is not False and call is None:
+            call = self._context_call(explicit=caller)
         # (R 4.5.3 keeps a warning's first 1000 bytes, then " [... truncated]"; a character cut there leaves its
         # bytes' places to as many characters of that suffix: 999 bytes of "é" end "é  [... truncated]")
         if len(message) > 250 and len(message.encode("utf-8")) > 1000:
@@ -975,8 +981,10 @@ class Session:
                     frames.append("Recall")
                 frames.append(getattr((getattr(frame.call, "shown", None) or frame.call).fn, "name", "<Anonymous>"))
             elif k[0] == "callback" and k[1].frame_call is not None:
-                frames.extend(_aliased(k[1].frame_call, k[1].frame_names
-                                       or (getattr(k[1].frame_call.fn, "name", "<Anonymous>"),)))
+                names = k[1].frame_names
+                if names is None:
+                    names = (getattr(k[1].frame_call.fn, "name", "<Anonymous>"),)
+                frames.extend(_aliased(k[1].frame_call, names))
         if frames:
             err.frames = frames + list(err.frames or ())
 
@@ -1045,13 +1053,13 @@ class Session:
             return c
         return self.frame.call if self.frame is not None else None
 
-    def _context_call(self):
+    def _context_call(self, explicit=False):
         """The call a builtin's call-less warning is under, as R names it (R 4.5.3, rill-tests/errfmt/test_5.R): the
         innermost function running, a promise's forcing included (f(as.integer("a")) is under f's call), a builtin
         that is a closure in R while its arguments run (mean(as.integer("a"))), or a closure-in-R builtin's frame
         call; None at top level.  A function or builtin a builtin called (lapply()'s FUN,
         do.call("as.integer", ...)) R names by that builtin's own call, which Rill doesn't keep: None there too."""
-        if self._bodies and self._bodies[-1] == len(self.stacks):
+        if not explicit and self._bodies and self._bodies[-1] == len(self.stacks):
             # (a closure-in-R builtin's body is running, with no evaluation inside it since: its warning is its own)
             return None
         for konts in reversed(self.stacks):
@@ -1060,6 +1068,11 @@ class Session:
                     # (the call as written: f(), (function() x)(), fs$f(), (h)(), mk()(); a call a builtin made
                     # for a callback has a function value, not an expression, and isn't named)
                     c = k[1].call
+                    if explicit and not isinstance(c.fn, (Sym, Lang)):
+                        # warning() in lapply's FUN names FUN(X[[i]], ...).
+                        if isinstance(c, ShownCall) and c.shown is not None:
+                            return c.shown
+                        raise NotSupported("warning() inside a callback without a recorded call")
                     return c if isinstance(c.fn, (Sym, Lang)) else None
                 if k[0] == "args" and isinstance(k[1].fn, Sym) and self._r_closure(k[1].fn.name):
                     # (an argument of a builtin that is a closure in R runs in that closure's context: R 4.5.3,
@@ -1227,7 +1240,7 @@ class Session:
             if len(args) > 1:
                 raise RError("multi-argument returns are not permitted", e)
             if self.frame is None:
-                raise RError("no function to return from, jumping to top level")
+                raise RError("no function to return from, jumping to top level", self._callback_call())
             konts.append(("return_value",))
             return "eval", _control_arg(e, 0) if args else NULL, None
         if name in CONTROL_ARITY and len(args) != CONTROL_ARITY[name]:
@@ -1737,7 +1750,7 @@ def _argument_order(name, sig, plan, count):
             order = [j for j in order if plan[j] is not None]
         if name in FORMAL_ORDER:
             fs = sig.formals
-            order.sort(key=lambda j: fs.index(plan[j]))
+            order.sort(key=lambda j: fs.index(plan[j] or "..."))
         if name == "list2env":
             # (R 4.5.3's list2env forces envir first, then hash, parent and size only for new.env() when envir is
             # NULL, then x: the evaluator forces envir, and the builtin the others, #16133, #16642)
