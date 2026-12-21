@@ -4,16 +4,19 @@
 // host's link, and the host's home folder is a node of the Files tree beside the chat. Its folders open in place; a
 // file opens beside the chat and is edited there, saved only over the version it came from; a change made on the host
 // while the person's text isn't saved shows the bar, nothing written over it; the host stopped shows it can't be
-// reached, and started again it's shown again by itself; the host's own folder is never shown. In the classic UI, or
-// without the preview, no host node.
+// reached, and started again it's shown again by itself; the host's own folder is never shown. A permission taken
+// away is said, never "deleted"; text typed while the host is away survives a reload of the page and is saved when it's
+// back; paired again on another port, an open tab follows the new link; a Trash item is restored from the tree. In
+// the classic UI, or without the preview, no host node (checked with the host still paired, then shown again).
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-host-files.mjs
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { devtoolsPort, startServe } from "../test-port.mjs";
 import { startHost } from "../../host/src/main.ts";
+import { Place } from "../../host/src/files/place.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -51,10 +54,13 @@ try {
   let n = 0;
   const waiting = new Map();
   let exceptions = [];
+  let leaveAsked = 0;
   cdp.onmessage = (e) => {
     const m = JSON.parse(e.data);
     if (m.id && waiting.has(m.id)) (waiting.get(m.id)(m.result ?? m.error), waiting.delete(m.id));
     else if (m.method === "Runtime.exceptionThrown") exceptions.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
+    // (the page's "leave this page?" on a reload: counted, and accepted)
+    else if (m.method === "Page.javascriptDialogOpening") { if (m.params.type === "beforeunload") leaveAsked++; cdp.send(JSON.stringify({ id: ++n, method: "Page.handleJavaScriptDialog", params: { accept: true } })); }
   };
   const send = (method, params = {}) => new Promise((r) => { const id = ++n; waiting.set(id, r); cdp.send(JSON.stringify({ id, method, params })); });
   const ev = async (expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 300)); return r.result?.value; };
@@ -139,6 +145,91 @@ try {
   H = startHost({ ...hostOpts, port: port2 });
   ok("HF-offline-saved", await savedOnHost("# Notes\n\nfirst plus mine again offline", 20000), "the host back: the text typed while it was away is saved to it", readFileSync(file, "utf8"));
 
+  const artText = `(document.querySelector('#artifacts textarea.lf-edit')?.value ?? "") + " " + (document.querySelector('#artifacts')?.textContent ?? "")`;
+  const savedWord = `document.querySelector('#artifacts .saved')?.textContent ?? ""`;
+  // ---- a permission taken away from the file's folder: said (not "deleted"); given back: the file now shown
+  await until(`/Saved/.test(${savedWord})`, 10000);
+  execFileSync("chmod", ["000", join(home, "proj")]);
+  const deniedSaid = await seen(`/permission denied/i.test(${savedWord})`, 10000);
+  const deniedWord = await ev(savedWord);
+  execFileSync("chmod", ["755", join(home, "proj")]);
+  ok("HF-denied", deniedSaid && !/deleted/.test(deniedWord), "a permission taken away from the file's folder: said, never \"deleted or moved\"", deniedWord);
+  writeFileSync(file, "# Notes\n\nDEF");
+  ok("HF-denied-back", await seen(`/DEF/.test(${artText}) && /Saved/.test(${savedWord})`, 10000), "…given back, and the file changed: its text now shown", await ev(savedWord));
+
+  // ---- typed while the host is away, then the page reloaded (the leave prompt accepted): the text kept, and saved
+  //      when the host is back
+  await until(`!!document.querySelector('#artifacts textarea.lf-edit') || !!${toggle}`, 5000);
+  if (await ev(`!document.querySelector('#artifacts textarea.lf-edit')`)) await press(toggle);
+  await until(`!!document.querySelector('#artifacts textarea.lf-edit')`, 5000);
+  const port3 = H.transport.loopbackPort;
+  H.stop();
+  await until(`/lab box can't be reached/.test(document.querySelector('#side-files-body')?.textContent ?? "")`, 10000);
+  await ev(`(() => { const ta = document.querySelector('#artifacts textarea.lf-edit'); ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); return true; })()`);
+  await send("Input.insertText", { text: " draft" });
+  await until(`/not connected/.test(${savedWord})`, 5000);
+  leaveAsked = 0;
+  await send("Page.reload");
+  await sleep(500);
+  await until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb')`);
+  await sleep(3000);
+  const keptAfter = await ev(`Object.keys(sessionStorage).filter((k) => k.startsWith("sb-location-unsaved:")).map((k) => sessionStorage.getItem(k)).join(" ")`);
+  ok("HF-reload-kept", leaveAsked > 0 && /DEF draft/.test(keptAfter), "typed while the host is away, the page reloaded: leaving was asked, and the text is still kept", { leaveAsked, keptAfter });
+  H = startHost({ ...hostOpts, port: port3 });
+  ok("HF-reload-saved", await savedOnHost("# Notes\n\nDEF draft", 30000), "…the host back: that text saved to it, on the version it started from", readFileSync(file, "utf8"));
+
+  // ---- the host started on another port and paired again from its fresh link: the open tab follows it (the file as
+  //      it is now, and saved through the new link)
+  await until(`/Saved/.test(${savedWord})`, 10000);
+  H.stop();
+  H = startHost({ ...hostOpts, port: 0 });
+  writeFileSync(file, "# Notes\n\nsecond");
+  const { query: q2 } = H.transport.pairing();
+  await send("Page.navigate", { url: `${origin}/agents/?speed=20#${q2}` });
+  await until(`!!document.querySelector('dialog[open] .sb-yes')`, 10000);
+  await press(`document.querySelector('dialog[open] .sb-yes')`);
+  await until(`JSON.parse(localStorage.getItem("sb-hosts-v1") ?? "[]").some((r) => r.port === ${H.transport.loopbackPort})`, 15000);
+  ok("HF-repair-tab", await seen(`/second/.test(${artText})`, 20000), "paired again on another port: the open tab shows the file as it is now", await ev(artText));
+  if (!(await ev(`!!${row("notes.md")}`))) { await until(`!!${row("proj/")}`, 15000); await press(row("proj/")); }
+  await until(`!!${row("notes.md")}`, 10000);
+  await press(row("notes.md"));
+  await until(`!!document.querySelector('#artifacts textarea.lf-edit') || !!${toggle}`, 5000);
+  if (await ev(`!document.querySelector('#artifacts textarea.lf-edit')`)) await press(toggle);
+  await until(`!!document.querySelector('#artifacts textarea.lf-edit')`, 5000);
+  await ev(`(() => { const ta = document.querySelector('#artifacts textarea.lf-edit'); ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); return true; })()`);
+  await send("Input.insertText", { text: " third" });
+  ok("HF-repair-save", await savedOnHost("# Notes\n\nsecond third", 10000), "…and an edit there is saved through the new link", { file: readFileSync(file, "utf8"), said: await ev(savedWord) });
+
+  // ---- the host's Trash: an item restored from the tree (its Restore button, or Enter on its row), beside a newer
+  //      file of the same name
+  const onHost = new Place({ home, dir: hostOpts.dir });
+  for (const n of ["old.txt", "old2.txt"]) { writeFileSync(join(home, "proj", n), "older"); await onHost.trash(join(home, "proj", n)); writeFileSync(join(home, "proj", n), "newer"); }
+  await until(`!!document.querySelector('#side-files-body .ltrash[data-location="${LOC}"]')`, 10000);
+  await press(`document.querySelector('#side-files-body .ltrash[data-location="${LOC}"]')`);
+  const trashRow = (n) => `[...document.querySelectorAll('#side-files-body .lrow[data-location="${LOC}"][data-trash]')].find((r) => r.querySelector('.n')?.textContent === ${JSON.stringify(n)})`;
+  await until(`!!${trashRow("old.txt")}?.querySelector('.lrestore') && !!${trashRow("old2.txt")}`, 10000);
+  await press(`${trashRow("old.txt")}.querySelector('.lrestore')`);
+  const restoredAs = async (n, want) => { const t = Date.now(); while (Date.now() - t < 10000) { try { if (readFileSync(join(home, "proj", n), "utf8") === want) return true; } catch {} await sleep(100); } return false; };
+  ok("HF-restore", await restoredAs("old (restored).txt", "older") && readFileSync(join(home, "proj", "old.txt"), "utf8") === "newer", "a Trash item's Restore: back beside the newer file of its name, as \"old (restored).txt\"");
+  await until(`!!${trashRow("old2.txt")}`, 5000);
+  await ev(`(() => { const r = ${trashRow("old2.txt")}; r.focus(); r.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); return true; })()`);
+  ok("HF-restore-key", await restoredAs("old2 (restored).txt", "older") && readFileSync(join(home, "proj", "old2.txt"), "utf8") === "newer", "…Enter on a Trash item's row restores it too");
+
+  // ---- the classic UI, and the next UI without the preview, with the host still paired: no host node; the preview
+  //      on again: the node again (so it's the switch that hides it, not a pairing gone)
+  exceptions = [];
+  await go(`${origin}/agents/?speed=20&ui=classic`);
+  await sleep(1500);
+  const stillPaired = `JSON.parse(localStorage.getItem("sb-hosts-v1") ?? "[]").some((r) => r.id === ${JSON.stringify(H.transport.keys.id)})`;
+  ok("HF-classic", (await ev(stillPaired)) && (await ev(`document.querySelectorAll('#side-files-body .lrow[data-location^="machine:"]').length`)) === 0, "the classic UI, with a host paired: no host node in its Files");
+  await ev(`(localStorage.setItem("sb-ui", "next"), localStorage.removeItem("sb-hosts-preview"), true)`);
+  await go(`${origin}/agents/?speed=20`);
+  await sleep(1500);
+  ok("HF-no-preview", (await ev(stillPaired)) && (await ev(`document.body.classList.contains('ui-next') && document.querySelectorAll('#side-files-body .lrow[data-location^="machine:"]').length === 0`)) === true, "the next UI without the hosts preview, with a host paired: no host node");
+  await ev(`(localStorage.setItem("sb-hosts-preview", "1"), true)`);
+  await go(`${origin}/agents/?speed=20`);
+  ok("HF-gate-control", await seen(`!!${row("proj/")}`, 15000), "…the preview on again: the host's node is back (the switch hid it)");
+
   // ---- forgotten: the host's node goes, and its connection isn't opened again
   await press(`document.getElementById("sb-hosts-btn")`);
   await until(`!!document.querySelector('.sb-hosts-list .sb-forget')`, 5000);
@@ -146,18 +237,6 @@ try {
   ok("HF-forgotten", await seen(`!document.querySelector('#side-files-body .lrow[data-location="${LOC}"]') && !/lab box/.test(document.querySelector('#side-files-body')?.textContent ?? "")`, 10000), "Forget: the host's node leaves the Files tree");
   await ev(`(document.querySelector("dialog[open]")?.close(), true)`);
   ok("HF-no-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
-
-  // ---- the classic UI: no host node (the record stays)
-  exceptions = [];
-  await go(`${origin}/agents/?speed=20&ui=classic`);
-  await sleep(1500);
-  ok("HF-classic", (await ev(`document.querySelectorAll('#side-files-body .lrow[data-location^="machine:"]').length`)) === 0, "the classic UI: no host node in its Files");
-  // ---- the next UI without the preview: none either
-  await ev(`(localStorage.setItem("sb-ui", "next"), localStorage.removeItem("sb-hosts-preview"), true)`);
-  await go(`${origin}/agents/?speed=20`);
-  await sleep(1500);
-  ok("HF-no-preview", (await ev(`document.body.classList.contains('ui-next') && document.querySelectorAll('#side-files-body .lrow[data-location^="machine:"]').length === 0`)) === true, "the next UI without the hosts preview: no host node");
-  ok("HF-no-errors-2", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
 
   console.log(`${checks - fails}/${checks} passed${fails ? "" : ", all passed"}`);
   code = fails ? 1 : 0;

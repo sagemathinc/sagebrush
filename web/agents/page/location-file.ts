@@ -106,17 +106,42 @@ function mount(threadId: string, a: Artifact, h: Host) {
     else { view.className = ""; const pre = document.createElement("pre"); pre.className = "code"; pre.textContent = t; view.replaceChildren(pre); }
   };
   const key = keptKey(loc.id, path);
-  const keep = () => { const st = doc.state(); writeKept(key, doc.unsaved() || st.kind === "conflict" || st.kind === "failed" ? { text: doc.text(), base: doc.baseSha() } : null); guardLeave(); };
+  // (text kept from before a reload of the page (or from this tab's location before it was replaced): kept as it is
+  //  until the file has been read, however long that takes (the place away, the page reloaded again meanwhile), then
+  //  put back and shown in the editor)
+  let pending = readKept(key), restoring = false;
+  const keep = () => { const st = doc.state(); writeKept(key, doc.unsaved() || st.kind === "conflict" || st.kind === "failed" ? { text: doc.text(), base: doc.baseSha() } : pending); guardLeave(); };
+  const putBack = () => {
+    if (!pending || restoring || doc.state().kind !== "clean") return;
+    restoring = true;
+    const before = pending;
+    void doc.restore(before.text, before.base).then(() => {
+      pending = null; restoring = false;
+      if (doc.text() === before.text && ta.value !== before.text) { ta.value = before.text; mode = "edit"; show(); }
+      keep();
+    });
+  };
   const doc = new LocationDoc(loc, path, {
     // (the file's text, shown: only ever when nothing of the person's is unsaved, so it never replaces their typing)
     text: (t) => { drawView(t); if (ta.value !== t) ta.value = t; },
-    state: () => { paint(); keep(); },
+    state: () => { paint(); putBack(); keep(); },
   });
-  const isUnsaved = () => !closing && (doc.unsaved() || doc.state().kind === "conflict" || doc.state().kind === "failed");
+  const isUnsaved = () => !closing && (pending !== null || doc.unsaved() || doc.state().kind === "conflict" || doc.state().kind === "failed");
   unsavedDocs.add(isUnsaved);
-  // (text kept from before a reload of the page: put back, and shown in the editor)
-  const before = readKept(key);
-  if (before) void doc.restore(before.text, before.base).then(() => { if (doc.text() === before.text && ta.value !== before.text) { ta.value = before.text; mode = "edit"; show(); } keep(); });
+  guardLeave();
+  // (this tab's place replaced (a host paired again: a new link, the same place) or gone: the tab opened afresh on what's
+  //  there now, the person's unsaved text kept for it as across a reload)
+  const offLoc = onLocations(() => {
+    if (closing || hosts.get(h.key) !== h || locations().find((l) => l.id === a.location) === loc) return;
+    offLoc();
+    clearTimeout(timer);
+    if (mode === "edit") doc.edit(ta.value);
+    keep();
+    unsavedDocs.delete(isUnsaved);
+    doc.dispose();
+    h.el.replaceChildren();
+    mount(threadId, a, h);
+  });
   const show = () => {
     toggle.textContent = mode === "edit" ? "View" : "✎ Edit";
     toggle.title = mode === "edit" ? "Back to reading it" : "Edit it here (saved as you type)";
@@ -159,7 +184,9 @@ function mount(threadId: string, a: Artifact, h: Host) {
     ta.readOnly = true;
     clearTimeout(timer);
     if (mode === "edit") doc.edit(ta.value);
-    const kept = await doc.close();
+    // (text kept from before a reload that couldn't be put back yet (the file not read since): never dropped by a
+    //  close; offered as a download, the tab kept)
+    const kept = pending && !restoring ? { text: pending.text, why: "the file couldn't be read to put it back" } : await doc.close();
     if (!kept) { writeKept(key, null); unsavedDocs.delete(isUnsaved); guardLeave(); }
     if (kept) {
       keptText = kept.text;
@@ -169,7 +196,7 @@ function mount(threadId: string, a: Artifact, h: Host) {
     }
     return { ok: true };
   };
-  h.dispose = async () => { clearTimeout(timer); unsavedDocs.delete(isUnsaved); guardLeave(); writeKept(key, null); doc.dispose(); };
+  h.dispose = async () => { offLoc(); clearTimeout(timer); unsavedDocs.delete(isUnsaved); guardLeave(); writeKept(key, null); doc.dispose(); };
   h.download = () => (keptText === null ? null : { name: path.split("/").pop()!.replace(/^(.*?)(\.[^.]*)?$/, "$1 (copy)$2"), text: keptText, type: "text/plain;charset=utf-8" });
 }
 

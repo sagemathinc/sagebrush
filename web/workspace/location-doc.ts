@@ -17,7 +17,7 @@
 // - Every write (the debounced save, Keep mine, Save as new) goes in one line, in order; the newest text is written.
 // - The location unreachable (a read or a write that fails, not a refusal) is "away"/"failed", never "gone": said,
 //   tried again on Try again and when the location tells of a change; "gone" is only a file that isn't there or isn't
-//   text.
+//   text. A refusal on a change's look (a permission taken away) is "away" too, said, and read again once it can be.
 // - Close: the newest text written first, then what still isn't written kept as a copy beside the file (name
 //   (copy).ext) where the location takes new files, all within bounded time; else handed back to the page (a
 //   download), the doc kept open so a Try again can keep it.
@@ -201,7 +201,14 @@ export class LocationDoc {
     if (this.st.kind === "away" || !this.base) { if (this.unsaved()) this.set({ kind: "conflict", why: "changed" }); else await this.read(this.base ? "auto" : "first"); return; }
     const before = this.done;
     let v;
-    try { v = (await this.loc.versions([this.path]))[0]; } catch { return; }
+    // (the location couldn't say: unreachable (offline), nothing changes here; refused (a permission): said, as a file
+    //  that can't be read now, unless the person's text is unsaved; read again at the next change, or Try again)
+    try { v = (await this.loc.versions([this.path]))[0]; }
+    catch (e) {
+      const code = (e as { code?: string })?.code;
+      if (this.alive && code && code !== "offline" && this.st.kind === "clean" && !this.unsaved()) this.set({ kind: "away", why: msg(e) });
+      return;
+    }
     if (!this.alive || !this.base) return;
     // (an answer from before one of our writes answered, or while one is on its way: looked at again)
     if (this.done !== before || this.writing) { if (this.writing) this.recheck = true; else void this.changedElsewhere(); return; }

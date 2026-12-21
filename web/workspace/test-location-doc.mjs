@@ -375,5 +375,26 @@ const until = async (f, ms = 2000) => { const t = Date.now(); while (Date.now() 
   ok(b.d.state().kind === "conflict" && b.d.text() === "my old typing" && L.now("/r.txt") === "theirs", "restore on another base: asked, theirs untouched, the kept text shown");
 }
 
+// a refusal when a change is looked at (a permission taken away): said (away), never "gone"; read again once it can be,
+// the file's text now shown
+{
+  const L = stand({ "/p.txt": "abc" });
+  const { d, shown } = open(L, "/p.txt");
+  await until(() => d.state().kind === "clean");
+  const realVersions = L.versions;
+  L.versions = async () => { throw Object.assign(new Error("permission denied"), { code: "denied" }); };
+  await L.theirs("/p.txt", "abc");
+  ok(await until(() => d.state().kind === "away") && /permission/.test(d.state().why ?? ""), "a refusal when a change is looked at: away, said (not gone)", d.state());
+  L.versions = realVersions;
+  await L.theirs("/p.txt", "DEF");
+  ok(await until(() => d.state().kind === "clean" && shown.at(-1) === "DEF"), "…and once it can be read: the text now shown, clean", { st: d.state(), shown: shown.at(-1) });
+  // (unreachable (offline): nothing changes here)
+  L.versions = async () => { throw Object.assign(new Error("not connected"), { code: "offline" }); };
+  await L.theirs("/p.txt", "DEF");
+  await sleep(30);
+  ok(d.state().kind === "clean", "unreachable when a change is looked at: nothing said, still clean", d.state());
+  d.dispose();
+}
+
 console.log(fails ? `${fails} of ${checks} FAILED` : `all ${checks} passed`);
 process.exit(fails ? 1 : 0);

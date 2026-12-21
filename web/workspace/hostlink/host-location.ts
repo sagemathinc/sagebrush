@@ -230,7 +230,9 @@ export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocati
         // (a Trash item, or a path this location can't name: nothing there to compare)
         if (pathOf(p) === null) { out.push({ path: p, missing: true }); continue; }
         try { out.push({ path: p, version: (await stat(p)).etag }); }
-        catch (e) { const why = (e as HostFileError).reason; if (why === "not_found" || why === "denied" || why === "not_a_folder") out.push({ path: p, missing: true }); else throw e; }
+        // (gone: no such file, or a file where a folder of its path was. A refusal (a permission, for now) isn't gone:
+        //  it's an error the person reads, and the file is read again once it can be)
+        catch (e) { const why = (e as HostFileError).reason; if (why === "not_found" || why === "not_a_folder") out.push({ path: p, missing: true }); else throw e; }
       }
       return out;
     },

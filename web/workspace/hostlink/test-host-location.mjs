@@ -8,6 +8,7 @@
 //   bun web/workspace/hostlink/test-host-location.mjs
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync, utimesSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
+import { execFileSync } from "node:child_process";
 import { join } from "node:path";
 import { startHost } from "../../../host/src/main.ts";
 import { newDevice, pairedClient } from "../../../host/test/client.mjs";
@@ -152,6 +153,12 @@ try {
   ok(ce?.code === "not_found" && ce?.reason === "not_found", "a refusal carries its word as .code (what location-doc looks at) and .reason", { code: ce?.code });
   ok(JSON.stringify((await L.list("/proj/")).map((e) => e.path).sort()) === JSON.stringify((await L.list("/proj")).map((e) => e.path).sort()), "a folder path with a trailing / is the folder");
   ok((await L.versions([HOST_TRASH_DIR + "/x/y", "/../etc"])).every((v) => v.missing === true), "versions() of a Trash item or a path it can't name: missing, not a throw");
+  // (a permission refused isn't a file gone: versions() throws it (denied), so the page says it and reads again later)
+  mkdirSync(join(home, "locked")); writeFileSync(join(home, "locked", "abc.txt"), "abc");
+  execFileSync("chmod", ["000", join(home, "locked")]);
+  let vd; try { vd = await L.versions(["/locked/abc.txt"]); } catch (e) { vd = e; }
+  execFileSync("chmod", ["755", join(home, "locked")]);
+  if (process.getuid?.() !== 0) ok(vd instanceof Error && vd.code === "denied", "versions() of a file whose folder can't be read: denied (an error), never missing", vd?.code ?? vd);
 
   // ---- a document over a host file: a file gone is gone (not away); a copy kept beside one already there
   const dGone = new LocationDoc(L, "/proj/nope.md", { text() {}, state() {} });
