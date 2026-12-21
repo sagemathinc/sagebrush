@@ -10,7 +10,25 @@ slice. The prototype at `landing-spec-2026-12-20` (host `ce8d52e`, page `10ff415
 slice is cut fresh from master, not rebased from the prototype. It is licensed like the rest of Sagebrush: Apache-2.0
 OR MIT.
 
-## Status: P1, transport
+## Status: P2b, the agent drivers, conversations, tools and the host itself
+
+The drivers (`src/agents/`) run each conversation on Claude Code or Codex ([docs/agents.md](docs/agents.md)); the
+conversations themselves, and their verbs, are in `src/chats/` and `src/verbs/chat.ts` ([docs/chats.md](docs/chats.md)).
+
+| file | what |
+|---|---|
+| `src/agents/programs.ts`, `pins.json` | which program runs (given, the host's copy, the PATH), and installing the pinned version (sha512, size) |
+| `src/agents/claude.ts` | Claude Code: stream-json, one process per conversation on its session, streaming, steering, artifacts |
+| `src/agents/codex.ts` | Codex: `app-server`, the conversation's thread, steering, rate limits |
+| `src/agents/turn.ts`, `tools.ts` | the turn events' shapes, and tool calls in words |
+| `src/chats/log.ts`, `chats.ts` | conversations: the numbered event log on disk, messages starting, steering or queueing turns ([docs/chats.md](docs/chats.md)) |
+| `src/verbs/chat.ts` | `chat.create`, `chat.list`, `chat.send`, `chat.events`, `chat.interrupt`, `chat.set`, `chat.remove`, and the `chat.event` / `chat.list` notifications |
+| `src/tools/` | the agents' tools over MCP: the table, the loopback endpoint (a conversation's own token), the MCP server the agents start, how each program is told, `ask_person` ([docs/tools.md](docs/tools.md)) |
+| `src/agents/accounts.ts` | which subscription a turn runs on: the pool (`src/pool.ts`), sticky per conversation, a limited one left for another |
+| `src/main.ts` | `sagebrush host` assembled: transport, verbs, conversations, tools; the pairing link (in the fragment) in its own terminal |
+| `test/stubs/` | stand-in programs (no model) for the suites |
+
+## P1, transport
 
 Nothing a person sees has changed yet: the page's side of the channel, and `sagebrush host` itself, come in later
 PRs. P1 adds how a client (a browser, the terminal client, the app) reaches a host and talks to it end to end
@@ -24,6 +42,7 @@ encrypted:
 | `src/link/keys.ts` | the host's keys (Ed25519 for the relay, X25519 for Noise), a versioned state file at 0600; the prototype's migrated |
 | `src/link/channel.mjs` | the channel on master's Noise core (`web/workspace/fleet/channel/noise-core.mjs`): IK, AES-GCM, text in pieces |
 | `src/link/conn.ts`, `relaylink.ts`, `loopback.ts` | a connection is its device key, by either way in: the relay's pipes, or loopback with the same Noise channel |
+| `src/link/pair-link.ts` | the pairing link for the host's own terminal or panel: the site's Agents page, the pairing in the URL's fragment (never its query) |
 | `src/sessions.ts` | the person's devices: the one-time pairing code, adding with a fingerprint confirmation, removal, the idle limit |
 | `src/verbs/device.ts` | `hello`, `device.add`, `device.remove`, `device.list` |
 | `src/transport.ts` | the glue: JSON-RPC on each connection, hello first, every call checked against the device list |

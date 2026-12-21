@@ -391,6 +391,29 @@
   dialog.arts-dlg .arts-list { display: flex; flex-direction: column; gap: 4px; max-height: 60vh; overflow-y: auto; }
   dialog.arts-dlg .arts-item { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: center; text-align: left; padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); cursor: pointer; font: inherit; color: inherit; }
   dialog.arts-dlg .arts-item.on { border-color: var(--accent2, #4a6b49); }
+  /* (a host's chats, page/host-chats.ts) */
+  dialog.sb-hostchats { width: min(1100px, 96vw); height: min(820px, 92vh); padding: 10px 14px; }
+  dialog.sb-hostchats[open] { display: flex; flex-direction: column; }
+  .sb-hostchats .hc-top { display: flex; align-items: center; gap: 10px; }
+  .sb-hostchats .hc-top h3 { margin: 0; flex: 1; }
+  .sb-hostchats .hc-down { color: var(--warn, #8a5a00); }
+  .sb-hostchats .hc-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 240px 1fr; gap: 12px; margin-top: 8px; }
+  .sb-hostchats .hc-side { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+  .sb-hostchats .hc-new { display: flex; gap: 6px; }
+  .sb-hostchats .hc-list { overflow-y: auto; display: flex; flex-direction: column; gap: 4px; }
+  .sb-hostchats .hc-item { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); font: inherit; color: inherit; cursor: pointer; }
+  .sb-hostchats .hc-item.on { border-color: var(--accent2, #4a6b49); }
+  .sb-hostchats .hc-main { display: flex; flex-direction: column; min-height: 0; gap: 6px; }
+  .sb-hostchats .hc-head, .sb-hostchats .hc-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .sb-hostchats .hc-grow { flex: 1; }
+  .sb-hostchats .hc-log { flex: 1; min-height: 0; overflow-y: auto; }
+  .sb-hostchats .hc-ask { border-left: 3px solid var(--warn, #c08a00); padding: 6px 10px; background: var(--card); border-radius: 6px; }
+  .sb-hostchats .hc-text { width: 100%; box-sizing: border-box; font: inherit; }
+  @media (max-width: 700px) { .sb-hostchats .hc-body { grid-template-columns: 1fr; grid-template-rows: auto 1fr; } .sb-hostchats .hc-list { max-height: 22vh; } }
+  dialog.sb-hostart { width: min(900px, 94vw); max-height: 88vh; padding: 10px 14px; }
+  .sb-hostart .hc-top { display: flex; align-items: center; gap: 10px; }
+  .sb-hostart .hc-top h3 { margin: 0; flex: 1; }
+  .sb-hostart .hc-code { overflow: auto; max-height: 72vh; }
   dialog.arts-dlg .arts-item .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   dialog.arts-dlg .arts-item small { color: var(--muted); }
   dialog.arts-dlg menu { display: flex; justify-content: flex-end; padding: 0; margin: 10px 0 0; }

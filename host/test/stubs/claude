@@ -1,0 +1,101 @@
+#!/usr/bin/env bun
+// A stand-in for Claude Code (no model), for the host's suites: --version, auth status/logout, and print mode with
+// stream-json both ways, as the driver (host/src/agents/claude.ts) uses it. Each run's argv, folder and a few of its
+// environment's names go to $STUB_LOG (one JSON line), so a suite can check how it was started. What a user line says
+// picks what happens:
+//   "slow …"    the reply comes after 1.5 s (a steer or an interrupt can land first); what follows "slow" then picks
+//               the rest ("slow fail …" fails after the wait)
+//   "fail …"    the result is an error
+//   "limit …"   a rate-limit event (rejected), then an error result
+//   "crash"     a line on stderr, then it exits 3 with no result
+//   "think …"   a thinking block before the text
+//   "tool P"    it writes the file P (relative to its folder) with a Write tool call and its result
+//   "toolfail P" a Write tool call to P whose result is an error (nothing written)
+//   otherwise   a reply quoting the text, streamed in two pieces, then the whole message
+// With CLAUDE_CONFIG_DIR set, each result is appended to the session's transcript where Claude Code keeps it
+// (projects/<the folder's name>/<session>.jsonl; a name over 200 characters cut, with a short hash after it), and
+// --resume needs that transcript to be there.
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+
+const argv = process.argv.slice(2);
+const out = (m) => process.stdout.write(JSON.stringify(m) + "\n");
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+if (argv[0] === "--version") { console.log("2.1.347 (Claude Code)"); process.exit(0); }
+if (argv[0] === "auth" && argv[1] === "status") {
+  console.log(JSON.stringify(process.env.STUB_SIGNED_IN === "0" ? { loggedIn: false } : { loggedIn: true, email: "person@example.com", subscriptionType: "max" }));
+  process.exit(0);
+}
+if (argv[0] === "auth" && argv[1] === "logout") process.exit(0);
+if (process.env.STUB_LOG) appendFileSync(process.env.STUB_LOG, JSON.stringify({ argv, cwd: process.cwd(), env: { CLAUDE_CONFIG_DIR: process.env.CLAUDE_CONFIG_DIR, DISABLE_AUTOUPDATER: process.env.DISABLE_AUTOUPDATER, PATH0: (process.env.PATH ?? "").split(":")[0] }, pid: process.pid, sbNames: Object.keys(process.env).filter((k) => /^(SB|SAGEBRUSH)_/.test(k)).sort() }) + "\n");
+const opt = (name) => { const i = argv.indexOf(name); return i >= 0 ? argv[i + 1] : undefined; };
+const model = opt("--model") ?? "stub-model";
+const session = opt("--session-id") ?? opt("--resume");
+let transcript = null;
+if (process.env.CLAUDE_CONFIG_DIR && session) {
+  let name = process.cwd().replace(/[^A-Za-z0-9]/g, "-");
+  if (name.length > 200) { let h = 5381; for (const c of process.cwd()) h = ((h * 33) ^ c.charCodeAt(0)) >>> 0; name = `${name.slice(0, 200)}-${h.toString(36)}`; }
+  transcript = join(process.env.CLAUDE_CONFIG_DIR, "projects", name, `${session}.jsonl`);
+  if (opt("--resume") && !existsSync(transcript)) { process.stderr.write(`No conversation found with session ID: ${session}\n`); process.exit(1); }
+  mkdirSync(dirname(transcript), { recursive: true });
+}
+out({ type: "system", subtype: "init", session_id: session, model });
+const result = (m) => { if (transcript) appendFileSync(transcript, JSON.stringify({ type: "result", is_error: m.is_error }) + "\n"); out(m); };
+
+let n = 0;
+const queue = [];
+let busy = false;
+async function handle(text) {
+  n++;
+  const id = `msg${process.pid}-${n}`;
+  if (text === "crash") { process.stderr.write("stub: something broke\n"); process.exit(3); }
+  if (text.startsWith("slow")) await sleep(1500);
+  const rest = text.replace(/^slow\s*/, "");
+  if (rest.startsWith("limit")) {
+    out({ type: "rate_limit_event", rate_limit_info: { status: "rejected", rateLimitType: "five_hour", resetsAt: 1800000000 } });
+    result({ type: "result", subtype: "error", is_error: true, result: "usage limit reached" });
+    return;
+  }
+  if (rest.startsWith("fail")) { result({ type: "result", subtype: "error", is_error: true, result: "stub failure" }); return; }
+  if (rest.startsWith("toolfail ")) {
+    const path = rest.slice(9).trim();
+    out({ type: "assistant", message: { id: `${id}t`, content: [{ type: "tool_use", id: `call${n}`, name: "Write", input: { file_path: path, content: "x" } }] } });
+    out({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: `call${n}`, is_error: true, content: "Error: EACCES: permission denied" }] } });
+  }
+  if (text.startsWith("tool ")) {
+    const path = text.slice(5).trim();
+    const abs = resolve(process.cwd(), path);
+    mkdirSync(dirname(abs), { recursive: true });
+    writeFileSync(abs, `written by the stub: ${path}\n`);
+    out({ type: "assistant", message: { id: `${id}t`, content: [{ type: "tool_use", id: `call${n}`, name: "Write", input: { file_path: path, content: "x" } }] } });
+    out({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: `call${n}`, content: `File created successfully at: ${path}` }] } });
+  }
+  // (what the session remembers: "remember <word>" keeps it in the transcript; "what fruit" answers from it)
+  if (rest.startsWith("remember ") && transcript) appendFileSync(transcript, JSON.stringify({ remember: rest.slice(9).trim() }) + "\n");
+  const known = () => { try { return readFileSync(transcript, "utf8").trim().split("\n").map((l) => JSON.parse(l)).filter((x) => x.remember).at(-1)?.remember; } catch { return undefined; } };
+  const reply = rest === "what fruit" ? `stub reply to: what fruit: ${(transcript && known()) ?? "unknown"}` : `stub reply to: ${text}`;
+  out({ type: "stream_event", event: { type: "message_start", message: { id } } });
+  out({ type: "stream_event", event: { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: reply.slice(0, 5) } } });
+  out({ type: "stream_event", event: { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: reply.slice(5) } } });
+  out({ type: "stream_event", event: { type: "message_stop" } });
+  const content = [...(text.startsWith("think") ? [{ type: "thinking", thinking: "stub thinking" }] : []), { type: "text", text: reply }];
+  out({ type: "assistant", message: { id, content } });
+  result({ type: "result", subtype: "success", is_error: false, result: reply, usage: { input_tokens: 11, output_tokens: 7, cache_read_input_tokens: 3, cache_creation_input_tokens: 2 } });
+}
+async function pump() {
+  if (busy) return;
+  busy = true;
+  while (queue.length) await handle(queue.shift());
+  busy = false;
+}
+let buf = "";
+for await (const chunk of process.stdin) {
+  buf += new TextDecoder().decode(chunk);
+  for (let i; (i = buf.indexOf("\n")) >= 0;) {
+    const line = buf.slice(0, i); buf = buf.slice(i + 1);
+    if (!line.trim()) continue;
+    let m; try { m = JSON.parse(line); } catch { continue; }
+    if (m.type === "user") { queue.push(String(m.message?.content ?? "")); void pump(); }
+  }
+}
+while (busy) await sleep(20);

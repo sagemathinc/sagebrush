@@ -960,7 +960,9 @@ rmSync(join(here, "dist", "shell", "preview-set.json"), { force: true });
 rmSync(join(here, "dist", "agents"), { recursive: true, force: true });
 if (hasSite) rmSync(join(siteDir, "public", "agents"), { recursive: true, force: true });
 {
-  const r = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "agents", "page.ts")], outdir: join(here, "dist", "agents"), naming: "agents.js", target: "browser", format: "esm", minify: true, define: { ...LATEX_DEFINE, ...SPACE_DEFINE } });
+  // (the relays the page may reach hosts through: the same exact origins the page's policy names, csp-policy.mts)
+  const { RELAY_ORIGINS } = await import("./csp-policy.mts");
+  const r = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "agents", "page.ts")], outdir: join(here, "dist", "agents"), naming: "agents.js", target: "browser", format: "esm", minify: true, define: { ...LATEX_DEFINE, ...SPACE_DEFINE, __SB_RELAYS__: JSON.stringify(RELAY_ORIGINS) } });
   if (!r.success) {
     for (const l of r.logs) console.error(l);
     process.exit(1);

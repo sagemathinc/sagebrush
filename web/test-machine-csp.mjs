@@ -7,7 +7,7 @@
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { MACHINE_WAYS, machinePagePolicy, pagePolicy } from "./csp-policy.mts";
+import { agentsPagePolicy, MACHINE_WAYS, machinePagePolicy, pagePolicy, relayOriginsFrom } from "./csp-policy.mts";
 import { headersFor } from "./csp.ts";
 
 let failures = 0;
@@ -36,5 +36,15 @@ try {
   for (const path of ["/", "/index.html", "/agents/*"]) ok(MACHINE_WAYS.every((w) => connect(csp(path)).split(" ").includes(w)), `MC-2: ${path} (a page that opens a machine) may connect to the machine ways in`, connect(csp(path)));
   for (const path of ["/board/*", "/about", "/about.html"]) ok(csp(path) !== "" && !csp(path).includes("wss:"), `MC-2: ${path} names no wss: source`, csp(path));
 } finally { rmSync(dir, { recursive: true, force: true }); }
+// (P1: the relays the Agents page reaches hosts through, exact origins from the build, no wildcard)
+{
+  const c = (p) => /connect-src ([^;]*)/.exec(p)?.[1] ?? "";
+  ok(JSON.stringify(relayOriginsFrom("wss://relay.example, wss://relay2.example:8443")) === '["wss://relay.example","wss://relay2.example:8443"]', "RL-1: the build's relay list: exact wss: origins");
+  const bad = (v) => { try { relayOriginsFrom(v); return false; } catch { return true; } };
+  ok(bad("wss://*.example") && bad("https://relay.example") && bad("ws://relay.example") && bad("wss://relay.example/path") && bad("relay.example"), "RL-2: a wildcard, a non-wss: scheme, a path or a bare name is refused");
+  const a = agentsPagePolicy([], ["wss://relay.example"]);
+  ok(c(a) === `${c(machinePagePolicy([], "'none'"))} wss://relay.example` && a.replace(/connect-src [^;]*/, "") === machinePagePolicy([], "'none'").replace(/connect-src [^;]*/, ""), "RL-3: /agents/*'s policy is the machine pages' plus exactly the relays' origins, everything else the same", a);
+  ok(agentsPagePolicy([], []) === machinePagePolicy([], "'none'"), "RL-4: with no relay named, nothing is added");
+}
 console.log(failures ? `${failures} FAILED` : "all passed");
 process.exit(failures ? 1 : 0);

@@ -20,6 +20,8 @@ import { uiNext } from "./page/ui-flag";
 // (?cloud=: the word as data (the license fence, scripts/check-no-server-imports.mjs))
 import { CLOUD_KIND } from "../cloud-volume/location";
 import "../workspace/pair-link";
+// (a host's pairing link: its fragment read and taken out of the address bar before anything else reads the URL)
+import "./page/hosts";
 import "../workspace/space-gate";
 import "../board/blocks";
 import "../markdown";

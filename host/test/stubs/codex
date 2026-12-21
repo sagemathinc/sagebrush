@@ -1,0 +1,138 @@
+#!/usr/bin/env bun
+// A stand-in for Codex (no model), for the host's suites: --version, login status/logout, debug models, and `app-server` (JSON-RPC
+// 2.0, one message per line), as the driver (host/src/agents/codex.ts) uses it. Each run's argv and each method it's
+// asked go to $STUB_LOG. A turn's text picks what happens:
+//   "slow …"   it completes after 1.5 s (a steer adds "steered: <text>" first; an interrupt ends it "interrupted")
+//   "fail …"   the turn fails, with an error
+//   "cmd …"    a command runs (started, then completed with its output) before the reply
+//   "ratelimited"  the subscription is full (100% of the 5-hour window) and the turn fails as Codex's rate limit
+//   "errnote"  an error notification, then the turn fails with no words of its own
+//   "remember <word>"  the thread keeps the word (in its rollout); "what fruit" answers "…: <the last word kept>",
+//              or "unknown" for a thread that doesn't have it (a resumed thread reads its rollout)
+//   otherwise  a reply quoting the text
+// STUB_RESUME_ERR: thread/resume fails with that message (-32603). STUB_STRICT_RESUME=1: resuming a thread with no
+// rollout under $CODEX_HOME fails, as Codex does. STUB_INIT_DELAY_MS: initialize is answered after that long. STUB_STEER_HOLD=1: steers are answered only after
+// the turn ends, refused, the last one first. STUB_INTERRUPT_REFUSE_MS: turn/interrupt is refused ("no active turn")
+// after that long, and the turn goes on.
+// Every turn reports token use and the rate limits (42% of the 5-hour window used), and writes the thread's rollout
+// under $CODEX_HOME/sessions.
+import { appendFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+
+const argv = process.argv.slice(2);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+if (argv[0] === "--version") { console.log("codex-cli 0.171.0"); process.exit(0); }
+if (argv[0] === "login" && argv[1] === "status") { console.error(process.env.STUB_SIGNED_IN === "0" ? "Not logged in" : "Logged in using ChatGPT"); process.exit(0); }
+if (argv[0] === "logout") process.exit(0);
+// (its model catalog, as `codex debug models` prints it: two listed models, one hidden, and one whose slug isn't a plain
+//  option, which the host must leave out)
+if (argv[0] === "debug" && argv[1] === "models") {
+  console.log(JSON.stringify({ models: [
+    { slug: "gpt-stub-mini", display_name: "Stub Mini", visibility: "list", priority: 2, supported_reasoning_levels: [{ effort: "low" }, { effort: "high" }] },
+    { slug: "gpt-stub", display_name: "Stub", visibility: "list", priority: 1, is_default: true, supported_reasoning_levels: [{ effort: "medium" }, { effort: "--x" }] },
+    { slug: "gpt-hidden", display_name: "Hidden", visibility: "hide", priority: 0 },
+    { slug: "--add-dir", display_name: "Bad", visibility: "list", priority: 0 },
+  ] }));
+  process.exit(0);
+}
+const log = (m) => { if (process.env.STUB_LOG) appendFileSync(process.env.STUB_LOG, JSON.stringify(m) + "\n"); };
+log({ argv, cwd: process.cwd(), env: { CODEX_HOME: process.env.CODEX_HOME, SB_CHAT: process.env.SB_CHAT }, pid: process.pid, sbNames: Object.keys(process.env).filter((k) => /^(SB|SAGEBRUSH)_/.test(k)).sort() });
+if (argv.at(-1) !== "app-server") { console.error("stub codex: only app-server"); process.exit(2); }
+
+const send = (m) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", ...m }) + "\n");
+const note = (method, params) => send({ method, params });
+let thread = null, turnN = 0;
+// (what the thread remembers: "remember <word>" adds a word, kept in the rollout; "what fruit" answers from it, so a
+//  thread resumed from its rollout remembers, and a new one doesn't)
+let history = [];
+const turns = new Map();
+function rolloutFile(id) {
+  const walk = (dir) => { let out = null; try { for (const e of readdirSync(dir, { withFileTypes: true })) { const f = join(dir, e.name); if (e.isDirectory()) out = walk(f) ?? out; else if (e.name.endsWith(`${id}.jsonl`)) out = f; } } catch {} return out; };
+  return process.env.CODEX_HOME ? walk(join(process.env.CODEX_HOME, "sessions")) : null;
+}
+function readHistory(id) {
+  const f = rolloutFile(id);
+  try { const h = f ? JSON.parse(readFileSync(f, "utf8").trim().split("\n").at(-1)).history : null; return Array.isArray(h) ? h : []; } catch { return []; }
+}
+function rollout() {
+  try {
+    const d = join(process.env.CODEX_HOME, "sessions", "2026", "12", "21");
+    mkdirSync(d, { recursive: true });
+    writeFileSync(join(d, `rollout-2026-12-21T00-00-00-${thread}.jsonl`), JSON.stringify({ thread, history }) + "\n");
+  } catch {}
+}
+const held = [];
+async function runTurn(id, text) {
+  const t = turns.get(id);
+  if (text.startsWith("cmd")) {
+    note("item/started", { turnId: id, item: { type: "commandExecution", id: `${id}-c`, command: "bash -lc 'echo hi'" } });
+    note("item/completed", { turnId: id, item: { type: "commandExecution", id: `${id}-c`, command: "bash -lc 'echo hi'", aggregatedOutput: "hi\n", exitCode: 0, status: "completed" } });
+  }
+  if (text.startsWith("slow")) await sleep(1500);
+  if (t.interrupted) return;
+  if (text === "ratelimited") {
+    note("account/rateLimits/updated", { rateLimits: { primary: { usedPercent: 100, resetsAt: 1800000000 } } });
+    note("error", { turnId: id, willRetry: false, error: { message: "Too many requests", codexErrorInfo: "rateLimitExceeded" } });
+    note("turn/completed", { turn: { id, status: "failed", error: { message: "Too many requests", codexErrorInfo: "rateLimitExceeded" } } });
+    t.done = true; return;
+  }
+  if (text === "errnote") {
+    note("error", { turnId: id, willRetry: false, error: { message: "upstream broke" } });
+    note("turn/completed", { turn: { id, status: "failed" } });
+    t.done = true; return;
+  }
+  for (const s of t.steers) note("item/completed", { turnId: id, item: { type: "agentMessage", id: `${id}-s${s.n}`, text: `steered: ${s.text}` } });
+  note("thread/tokenUsage/updated", { turnId: id, tokenUsage: { last: { inputTokens: 10, cachedInputTokens: 4, outputTokens: 3 } } });
+  note("account/rateLimits/updated", { rateLimits: { primary: { usedPercent: 42, resetsAt: 1800000000 }, secondary: { usedPercent: 7, resetsAt: 1800500000 } } });
+  if (text.startsWith("remember ")) history.push(text.slice(9).trim());
+  // (Codex writes the thread's rollout as it goes: it's there before the turn is said to be over)
+  rollout();
+  if (text.startsWith("fail")) { note("turn/completed", { turn: { id, status: "failed", error: { message: "stub failed" } } }); }
+  else {
+    note("item/completed", { turnId: id, item: { type: "agentMessage", id: `${id}-m`, text: text === "what fruit" ? `codex reply to: what fruit: ${history.at(-1) ?? "unknown"}` : `codex reply to: ${text}` } });
+    note("turn/completed", { turn: { id, status: "completed" } });
+  }
+  t.done = true;
+  // (steers held: refused now, the last one first)
+  for (const h of held.splice(0).reverse()) send({ id: h, error: { code: -32000, message: "no active turn" } });
+}
+let buf = "";
+for await (const chunk of process.stdin) {
+  buf += new TextDecoder().decode(chunk);
+  for (let i; (i = buf.indexOf("\n")) >= 0;) {
+    const line = buf.slice(0, i); buf = buf.slice(i + 1);
+    if (!line.trim()) continue;
+    let m; try { m = JSON.parse(line); } catch { continue; }
+    if (m.method) log({ method: m.method, params: m.params });
+    if (m.id === undefined) continue;
+    const p = m.params ?? {};
+    if (m.method === "initialize") { const ms = Number(process.env.STUB_INIT_DELAY_MS ?? 0); if (ms > 0) await sleep(ms); send({ id: m.id, result: { userAgent: "stub" } }); }
+    else if (m.method === "thread/start") { thread = `th${process.pid}x${Date.now()}`; send({ id: m.id, result: { thread: { id: thread } } }); }
+    else if (m.method === "thread/resume") {
+      if (process.env.STUB_NO_RESUME === "1") send({ id: m.id, error: { code: -32000, message: "no such thread" } });
+      else if (process.env.STUB_STRICT_RESUME === "1" && !rolloutFile(p.threadId)) send({ id: m.id, error: { code: -32600, message: `no rollout found for thread id ${p.threadId}` } });
+      else if (process.env.STUB_RESUME_ERR) send({ id: m.id, error: { code: -32603, message: process.env.STUB_RESUME_ERR } });
+      else { thread = p.threadId; history = readHistory(thread); send({ id: m.id, result: { thread: { id: thread } } }); }
+    } else if (m.method === "turn/start") {
+      const id = `tu${++turnN}`;
+      const text = String(p.input?.[0]?.text ?? "");
+      log({ turnStart: { text, model: p.model ?? null, effort: p.effort ?? null } });
+      turns.set(id, { steers: [], interrupted: false, done: false });
+      send({ id: m.id, result: { turn: { id } } });
+      void runTurn(id, text);
+    } else if (m.method === "turn/steer") {
+      const t = turns.get(p.expectedTurnId);
+      if (process.env.STUB_STEER_HOLD === "1" && t && !t.done) held.push(m.id);
+      else if (!t || t.done) send({ id: m.id, error: { code: -32000, message: "no active turn" } });
+      else { t.steers.push({ n: t.steers.length + 1, text: String(p.input?.[0]?.text ?? "") }); send({ id: m.id, result: {} }); }
+    } else if (m.method === "turn/interrupt" && process.env.STUB_INTERRUPT_REFUSE_MS) {
+      // (the interrupt refused late, the turn left running: as Codex does when the turn it names is already over)
+      const id = m.id;
+      setTimeout(() => send({ id, error: { code: -32000, message: "no active turn" } }), Number(process.env.STUB_INTERRUPT_REFUSE_MS));
+    } else if (m.method === "turn/interrupt") {
+      const t = turns.get(p.turnId);
+      if (t && !t.done) { t.interrupted = true; t.done = true; note("turn/completed", { turn: { id: p.turnId, status: "interrupted" } }); }
+      send({ id: m.id, result: {} });
+    } else send({ id: m.id, error: { code: -32601, message: `stub: no ${m.method}` } });
+  }
+}

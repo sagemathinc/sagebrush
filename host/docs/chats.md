@@ -1,0 +1,85 @@
+# Conversations on a host
+
+A conversation is a folder in the host's chats folder, named by its id (16 base32 characters). Its agent is Claude
+Code or Codex (see `agents.md`). The person's clients reach it through the chat verbs (`src/verbs/chat.ts`); the
+model is in `src/chats/`.
+
+## The log
+
+The host is the only writer of a conversation's log, and numbers every event: `seq`, from 1, never reused. A client
+keeps its own copy and asks for everything after the last seq it has. Nothing is edited in place, so catching up
+costs only what's new.
+
+**On disk:**
+- `meta.json`: what the conversation is. It is a versioned state file holding:
+  - its title and agent;
+  - Claude Code's session and whether it started;
+  - Codex's thread;
+  - the person's model and thinking level;
+  - the log's line format.
+- `live.jsonl`: the events since the last closed chunk, appended one per line. A line cut short by a crash is cut
+  off the file when the log is opened, and everything before it stands. An append that fails leaves no part of its
+  line behind. The next event's number follows the last whole line, so numbers are never reused.
+- `chunks/<a>-<b>.jsonl`: closed chunks, never changed again. A chunk closes at each turn's end, and every 500 events
+  in a long turn. Once a chunk is in place its events are closed, even if `live.jsonl` couldn't then be emptied:
+  opening the log skips the lines a chunk already holds and keeps every whole event after them. An event that fills
+  a chunk which can't close still stands (the caller goes on), and the chunk closes later.
+
+The list's order follows each conversation's last event, also after a restart.
+
+A log whose format is newer than this host reads is not opened, and this is said in the host's log. The other
+conversations open as usual.
+
+**Events:**
+- `chat.message`: a message, the person's or an agent's.
+- `chat.receipt`: what became of a message sent while a turn ran: `delivered` into it, `queued` for the next turn,
+  `started` (a queued message, when its turn begins), or `dropped`, with a `reason` when it wasn't an interrupt
+  (`stopped`, `restart`, `storage`, `not_started`). A dropped message never ran.
+- `turn.event`: a turn's event, as the drivers emit it, with its `turn_id` and the `agent` that ran it (`claude` or
+  `codex`), so a turn read back after the conversation switched agents keeps its own.
+
+Every event carries its conversation's id.
+
+## Messages and turns
+
+Each message has the client's own id, so sending it again is harmless (`duplicate`). A message counts as sent only
+once it's on disk: one that couldn't be written can be sent again. Once it is on disk, nothing after can lose it:
+it runs, or waits, or is dropped with its receipt, and a receipt that can't be written yet is written with the
+conversation's next event. A dropped message isn't a duplicate: sending it again (the same id) runs it. A message:
+- starts a turn, if none is running (`started`);
+- or, while one runs, is steered into it, if the client asked to steer and the agent takes it (`delivered`);
+- or else is queued (`queued`). Queued messages run together as the next turn when this one ends, before anything
+  sent later, even if the turn's chunk couldn't be closed (it stays in `live.jsonl` and closes later).
+
+If a turn's events can't be written (the disk is full, or the folder isn't writable), the turn ends rather than run
+on where no client can see it, and what was queued behind it is dropped (`storage`), so it can be sent again.
+
+**Interrupting** ends the running turn and drops what was queued. When the host stops, what was queued is dropped
+(`stopped`); a message still queued when the host last stopped (a crash) is dropped when it starts (`restart`).
+
+**The person's choices** (a model, a thinking level, the agent itself) take effect at the next turn, never in a turn
+already under way. A change is all or nothing: one bad choice refuses the whole change. The agent's process restarts
+on the same session or thread. Another agent can't be chosen while a turn runs.
+
+**Removing** a conversation moves its folder into `.removed/` first, then stops its agent. It is never deleted
+outright. If the move fails, the conversation stays as it was and removing can be tried again.
+
+## The verbs
+
+```
+chat.create {agent: "claude"|"codex", title?}               -> {conversation}
+chat.list {}                                                -> {chats: [meta + last, running, queued]}
+chat.send {conversation, id, text, steer?}                  -> {state: started|delivered|queued|duplicate}
+chat.events {conversation, after, max?}                     -> {events, last}
+chat.interrupt {conversation}                               -> {interrupted}
+chat.set {conversation, title?, model?, effort?, agent?}    -> {conversation}
+chat.remove {conversation}                                  -> {removed}
+```
+
+**Notifications to every paired client:**
+- `chat.event {event}`, for each new event;
+- `chat.list {chats}`, when the list changes.
+
+A client that was away asks `chat.events` from its last seq. A page holds at most `max` events and about 4 MiB of
+them, so it always fits the channel; the client asks again after the last event given until it reaches `last`. Only the person's own devices may call these verbs: the
+transport checks the device before any verb runs, and a peer host can't call them.
