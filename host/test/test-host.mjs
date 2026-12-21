@@ -3,7 +3,7 @@
 // and the subscription each turn runs on (agents/accounts.ts: the pool, sticky, a limited one left for another).
 //   bun host/test/test-host.mjs
 // ci: checks.1 order=57 runner=bun
-import { mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ACCOUNTS, accountChoice } from "../src/agents/accounts.ts";
 import { startHost } from "../src/main.ts";
@@ -13,6 +13,7 @@ import { newDevice, pairedClient } from "./client.mjs";
 import { check, spawnTracked, tempHome, until } from "./kit.mjs";
 
 const { ok, done } = check("host");
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const home = tempHome();
 const STUBS = new URL("./stubs/", import.meta.url).pathname;
 process.env.STUB_LOG = join(home, "stub.log");
@@ -73,6 +74,72 @@ process.env.STUB_LOG = join(home, "stub.log");
   H.chats.paused = null;
   H.stop();
   ok(await until(async () => { try { await fetch(`${H.endpoint.url}/tools/list`, { method: "POST" }); return false; } catch { return true; } }, 5000), "stop(): the tool endpoint is closed");
+}
+
+// ================= review round 1 (the assembled host): history across subscriptions, switching programs, reported
+// limits, account ids, programs below their minimum, the pool's file failing, a failed start
+{
+  const finished = (L) => L.after(0, 1e9).filter((e) => e.method === "turn.event" && e.params.event.type === "turn_finished");
+  const textsOf = (L) => L.after(0, 1e9).filter((e) => e.params.event?.type === "text_delta").map((e) => e.params.event.text);
+  const dir = join(home, "r1"), cfgA = join(home, "r1-cfgA"), cfgB = join(home, "r1-cfgB"), cx = join(home, "r1-codex");
+  mkdirSync(dir, { recursive: true });
+  writeState(join(dir, "accounts.json"), ACCOUNTS, { accounts: [{ id: "a", agent: "claude", configDir: cfgA }, { id: "b", agent: "claude", configDir: cfgB }, { id: "gpt", agent: "codex", configDir: cx }] });
+  // (Codex's only subscription starts limited)
+  writeFileSync(join(dir, "pool-codex.json"), JSON.stringify({ v: 1, data: { members: [{ id: "gpt", limited_until: Date.now() + 3_600_000, limited_by: "five_hour" }], samples: [] } }));
+  const H = startHost({ dir, name: "r1", work: join(home, "r1-work"), origins: [], site: "https://sagebrush.space", given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, log: () => {} });
+  const c = H.chats.create("claude", "subscriptions"), L = H.chats.get(c.id);
+  H.chats.send(c.id, { id: "m1", text: "hello" });
+  ok(await until(() => finished(L).length === 1), "(a turn on the first subscription)");
+  H.chats.send(c.id, { id: "m2", text: "limit me" });
+  ok(await until(() => finished(L).length === 2), "(a turn its subscription limits)");
+  const pool = JSON.parse(readFileSync(join(dir, "pool-claude.json"), "utf8")).data.members;
+  const lim = pool.find((m) => m.limited_until);
+  ok(lim?.five_hour?.resets_at === 1800000000 && lim.limited_by === "five_hour" && lim.limited_until > Date.now() + 6 * 86_400_000, "the limit Claude Code reported is kept: its own window and reset (held at most a week), not a guessed five hours", lim);
+  H.chats.send(c.id, { id: "m3", text: "continue" });
+  ok(await until(() => finished(L).length === 3), "(the next turn, on the other subscription)");
+  ok(finished(L).at(-1).params.event.outcome === "completed" && textsOf(L).includes("stub reply to: continue"), "on the other subscription the conversation resumes (its transcript kept and put back)", L.after(0, 1e9).filter((e) => e.params.event?.type === "turn_error").map((e) => e.params.event.message));
+  ok(existsSync(join(dir, "chats", c.id, "agent", "claude-transcript.jsonl")), "…the transcript kept in the conversation's own folder");
+  // (switched to the other program while its only subscription is limited: a turn starts there, never a stranded one)
+  H.chats.set(c.id, { agent: "codex" });
+  let r = null; try { r = H.chats.send(c.id, { id: "m4", text: "on codex now" }); } catch (e) { r = e.message; }
+  ok(r === "started" && await until(() => finished(L).length === 4), "switched to Codex, whose subscription is limited: the turn starts (and says why if it can't), never an error", r);
+  ok(textsOf(L).includes("codex reply to: on codex now"), "…and runs on Codex's subscription, never the Claude one it had");
+  // (that Codex turn: its rollout kept, and the usage Codex reported in its pool)
+  ok(existsSync(join(dir, "chats", c.id, "agent", "codex-rollout.jsonl")) && existsSync(join(dir, "chats", c.id, "agent", "codex-rollout.rel")), "a Codex turn: its rollout kept in the conversation's folder");
+  const cpool = existsSync(join(dir, "pool-codex.json")) ? JSON.parse(readFileSync(join(dir, "pool-codex.json"), "utf8")).data.members : [];
+  ok(cpool.find((m) => m.id === "gpt")?.five_hour?.utilization === 0.42, "…and the usage Codex reported is in its pool", cpool);
+  // (the pool's file can't be written: a limited turn still ends, and the queued message runs)
+  rmSync(join(dir, "pool-claude.json"), { force: true }); mkdirSync(join(dir, "pool-claude.json"));
+  const q = H.chats.create("claude", "pool unwritable"), Q = H.chats.get(q.id);
+  H.chats.send(q.id, { id: "q1", text: "slow limit again" });
+  await sleep(300);
+  ok(H.chats.send(q.id, { id: "q2", text: "queued after" }) === "queued", "(a message queued behind a limited turn)");
+  ok(await until(() => textsOf(Q).includes("stub reply to: queued after")), "the pool's file can't be written: the limited turn ends, and the queued message still runs");
+  H.stop();
+  // (account ids that aren't strings: the file is refused)
+  const bad = (accounts) => { const d = join(home, `r1bad-${Math.random().toString(36).slice(2)}`); mkdirSync(d); writeFileSync(join(d, "accounts.json"), JSON.stringify({ v: 1, data: { accounts } })); try { accountChoice(d); return null; } catch (x) { return x; } };
+  ok(bad([{ agent: "claude" }]) && bad([{ id: 23, agent: "claude" }]), "an account with no id, or a number for one: the file is refused");
+  // (only a program the host checked: one on the PATH below its minimum is never run; the turn says so)
+  const old = join(home, "r1-old");
+  mkdirSync(old, { recursive: true });
+  writeFileSync(join(old, "claude"), `#!/bin/sh\nif [ "$1" = "--version" ]; then echo "2.1.100 (Claude Code)"; exit 0; fi\nexec ${join(STUBS, "claude")} "$@"\n`, { mode: 0o755 });
+  const runsBefore = readFileSync(process.env.STUB_LOG, "utf8").split("\n").filter((l) => l.includes('"argv":["-p"')).length;
+  const H2 = startHost({ dir: join(home, "r1-old-state"), name: "old", work: join(home, "r1-work"), origins: [], site: "https://sagebrush.space", programs: { which: (n) => (n === "claude" ? join(old, "claude") : null), platform: "none-none" }, log: () => {} });
+  const o = H2.chats.create("claude", "old"), O = H2.chats.get(o.id);
+  H2.chats.send(o.id, { id: "o1", text: "hello" });
+  ok(await until(() => finished(O).length === 1), "(a turn with only an old Claude Code on the PATH)");
+  const err = O.after(0, 1e9).find((e) => e.params.event?.type === "turn_error")?.params.event.message ?? "";
+  const runsAfter = readFileSync(process.env.STUB_LOG, "utf8").split("\n").filter((l) => l.includes('"argv":["-p"')).length;
+  ok(/isn't installed|older than 2\.1\.300/.test(err) && runsAfter === runsBefore, "only an old Claude Code on the PATH: never run; the turn says so (and the pinned one is installed)", err);
+  H2.stop();
+  // (a start that fails after the tool endpoint is up: nothing is left listening, and the process can exit)
+  const sdir = join(home, "r1-fail");
+  mkdirSync(sdir, { recursive: true }); writeFileSync(join(sdir, "chats"), "a file where the chats folder goes");
+  const main = new URL("../src/main.ts", import.meta.url).pathname;
+  const p = spawnTracked(process.execPath, ["-e", `const { startHost } = await import(${JSON.stringify(main)}); try { startHost({ dir: ${JSON.stringify(sdir)}, name: "x", work: ${JSON.stringify(join(home, "r1-work"))}, origins: [], site: "https://sagebrush.space", log: () => {} }); console.log("started"); } catch (e) { console.log("failed:", e.code ?? e.message); }`], { stdio: ["ignore", "pipe", "pipe"] });
+  let pout = ""; p.stdout.on("data", (d) => { pout += d; });
+  ok(await until(() => p.exitCode !== null, 4000) && /failed/.test(pout), "a start that fails after the tool endpoint is up: it throws, and nothing is left running (the process exits)", [pout, p.exitCode]);
+  if (p.exitCode === null) p.kill("SIGKILL");
 }
 
 // ================= the command line

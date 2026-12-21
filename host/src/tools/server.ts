@@ -17,9 +17,23 @@ async function host(path: string, body: unknown): Promise<{ ok: true; json: any 
   } catch (e: any) { return { ok: false, text: `Couldn't reach the host: ${e?.message ?? e}` }; }
 }
 
+/** The MCP versions this server speaks, newest first: a client asking for another is answered with the newest (MCP's
+ *  negotiation: the client then decides whether it can go on). */
+export const MCP_VERSIONS = ["2025-06-18", "2025-03-26", "2024-11-05"];
+const validId = (id: unknown) => typeof id === "string" || (typeof id === "number" && Number.isFinite(id));
+
 async function handle(m: any) {
-  if (m?.id === undefined || m.id === null) return; // (notifications: nothing to answer)
-  if (m.method === "initialize") return out({ jsonrpc: "2.0", id: m.id, result: { protocolVersion: typeof m.params?.protocolVersion === "string" ? m.params.protocolVersion : "2025-06-18", capabilities: { tools: {} }, serverInfo: { name: SERVER_NAME, version: "1" } } });
+  // (JSON-RPC 2.0 only: a message that isn't one is refused, -32600, never answered as if it were)
+  if (!m || typeof m !== "object" || Array.isArray(m) || m.jsonrpc !== "2.0" || typeof m.method !== "string" || (m.id !== undefined && m.id !== null && !validId(m.id))
+      || (m.params !== undefined && (m.params === null || typeof m.params !== "object"))) {
+    const id = m && typeof m === "object" && validId(m.id) ? m.id : null;
+    return out({ jsonrpc: "2.0", id, error: { code: -32600, message: "invalid request" } });
+  }
+  if (m.id === undefined || m.id === null) return; // (notifications: nothing to answer)
+  if (m.method === "initialize") {
+    const asked = m.params?.protocolVersion;
+    return out({ jsonrpc: "2.0", id: m.id, result: { protocolVersion: MCP_VERSIONS.includes(asked) ? asked : MCP_VERSIONS[0], capabilities: { tools: {} }, serverInfo: { name: SERVER_NAME, version: "1" } } });
+  }
   if (m.method === "ping") return out({ jsonrpc: "2.0", id: m.id, result: {} });
   if (m.method === "tools/list") {
     const r = await host("/tools/list", {});

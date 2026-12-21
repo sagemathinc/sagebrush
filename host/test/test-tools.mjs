@@ -29,7 +29,7 @@ T.register({ name: "boom", description: "fails", inputSchema: { type: "object" }
 T.register({ name: "big", description: "a long result", inputSchema: { type: "object" }, handler: () => ({ text: "x".repeat(MAX_RESULT + 10) }) });
 throws(() => T.register({ name: "echo", description: "", inputSchema: {}, handler: () => "" }), /twice/, "a tool registered twice: refused");
 throws(() => T.register({ name: "Bad-Name", description: "", inputSchema: {}, handler: () => "" }), /tool name/, "a tool name outside [a-z0-9_]: refused");
-ok(JSON.stringify(T.list().map((t) => t.name)) === '["echo","boom","big"]' && T.list().every((t) => !("handler" in t)), "the list: names, descriptions and schemas only");
+ok(JSON.stringify(T.list().map((t) => t.name).slice(0, 3)) === '["echo","boom","big"]' && T.list().every((t) => !("handler" in t)), "the list: names, descriptions and schemas only");
 ok((await T.call("c1", "echo", { x: "1" })).text === "c1:1", "a call runs for the conversation it's given");
 const unk = await T.call("c1", "nope", {});
 ok(unk.isError && /no tool nope/.test(unk.text), "an unknown tool: an error the agent reads, not a throw", unk);
@@ -37,7 +37,20 @@ ok((await T.call("c1", "echo", [1])).isError && (await T.call("c1", "echo", "str
 const bm = await T.call("c1", "boom", {});
 ok(bm.isError && bm.text === "boom failed: disk on fire" && logged.some((l) => /line 2/.test(l)), "a handler's failure: one line to the agent, the whole of it in the log", bm);
 const bg = await T.call("c1", "big", {});
-ok(bg.text.length < MAX_RESULT + 100 && /\[cut/.test(bg.text), "a result past the cap: cut, and says so");
+ok(bg.text.length <= MAX_RESULT && /\[cut/.test(bg.text), "a result past the cap: cut to at most the cap, its note included, and says so", bg.text.length);
+// (review round 1: arguments checked against the tool's schema; anything thrown answered in one line)
+T.register({ name: "strict", description: "a schema", inputSchema: { type: "object", properties: { question: { type: "string" }, n: { type: "integer" } }, required: ["question"], additionalProperties: false }, handler: (c, a) => `ok:${a.question}` });
+T.register({ name: "odd", description: "throws an object with no string form", inputSchema: { type: "object" }, handler: () => { throw Object.create(null); } });
+T.register({ name: "edge", description: "exactly the cap, then one more", inputSchema: { type: "object", properties: { n: { type: "integer" } } }, handler: (c, a) => ({ text: "y".repeat(a.n) }) });
+ok((await T.call("c1", "echo", null)).isError && /must be an object/.test((await T.call("c1", "echo", null)).text), "arguments null: refused, as not an object");
+ok((await T.call("c1", "echo", undefined)).text === "c1:", "no arguments at all: an empty object");
+const st = await T.call("c1", "strict", { question: "continue?", tag: "demo" });
+ok(st.isError && /no argument tag/.test(st.text), "an argument the schema doesn't list (additionalProperties false): refused", st);
+ok((await T.call("c1", "strict", {})).isError && (await T.call("c1", "strict", { question: 5 })).isError && (await T.call("c1", "strict", { question: "q", n: 1.5 })).isError, "a required argument missing, or one of the wrong type: refused");
+ok((await T.call("c1", "strict", { question: "q", n: 2 })).text === "ok:q", "…and arguments that fit: the handler runs");
+const od = await T.call("c1", "odd", {});
+ok(od.isError && /^odd failed: /.test(od.text) && !/\n/.test(od.text), "a handler throwing something with no string form: still one line, never a throw", od);
+ok((await T.call("c1", "edge", { n: MAX_RESULT })).text.length === MAX_RESULT && (await T.call("c1", "edge", { n: MAX_RESULT + 1 })).text.length <= MAX_RESULT, "a result of exactly the cap: whole; one character more: cut within the cap");
 
 // ================= the endpoint
 const live = new Set(["chat-a", "chat-b"]);
@@ -48,7 +61,7 @@ const post = (path, body, token, headers = {}) => fetch(`${E.url}${path}`, { met
 const call = async (token, name, args) => { const r = await post("/tools/call", { name, arguments: args }, token); return r.ok ? r.json() : { status: r.status }; };
 ok((await call(ta, "echo", { x: "y" })).text === "chat-a:y" && (await call(tb, "echo", {})).text === "chat-b:", "a call is for the token's conversation");
 ok((await call(ta, "echo", { chat: "chat-b", conversation: "chat-b" })).text === "chat-a:", "…whatever the call's own arguments claim");
-ok((await (await post("/tools/list", {}, ta)).json()).tools.length === 3, "tools/list with a token: the tools");
+ok((await (await post("/tools/list", {}, ta)).json()).tools.length === T.names().length, "tools/list with a token: the tools");
 ok((await call(undefined, "echo", {})).status === 403 && (await call("A".repeat(43), "echo", {})).status === 403 && (await call(ta + "x", "echo", {})).status === 403, "no token, a token this host didn't give, a malformed one: 403");
 live.delete("chat-b");
 ok((await call(tb, "echo", {})).status === 403, "a conversation that's gone: its token is refused");
@@ -70,6 +83,7 @@ function mcp(env) {
     p,
     req: async (method, params) => { const id = ++n; p.stdin.write(JSON.stringify({ jsonrpc: "2.0", id, method, params }) + "\n"); await until(() => got.has(id), 10_000); return got.get(id); },
     raw: (line) => p.stdin.write(line + "\n"),
+    got: (id) => got.get(id),
     stop: () => { try { p.kill(); } catch {} },
   };
 }
@@ -78,7 +92,7 @@ function mcp(env) {
   const init = await S.req("initialize", { protocolVersion: "2025-06-18" });
   ok(init.result?.serverInfo?.name === "sagebrush" && init.result.capabilities?.tools, "initialize: the server and its tools capability", init);
   const tl = await S.req("tools/list", {});
-  ok(tl.result?.tools?.map((t) => t.name).join() === "echo,boom,big", "tools/list: the host's tools, relayed");
+  ok(tl.result?.tools?.map((t) => t.name).slice(0, 3).join() === "echo,boom,big", "tools/list: the host's tools, relayed");
   const r = await S.req("tools/call", { name: "echo", arguments: { x: "z" } });
   ok(r.result?.content?.[0]?.text === "chat-c:z" && !r.result.isError, "tools/call: relayed, for the token's conversation");
   const e = await S.req("tools/call", { name: "boom", arguments: {} });
@@ -86,6 +100,16 @@ function mcp(env) {
   ok((await S.req("ping", {})).result && (await S.req("resources/list", {})).error?.code === -32601, "ping answers; other methods: -32601");
   S.raw("{not json");
   ok((await S.req("ping", {})).result, "a line that isn't JSON doesn't stop it");
+  // (review round 1: MCP's version negotiation, and JSON-RPC requests checked)
+  const v = await S.req("initialize", { protocolVersion: "2099-01-01" });
+  ok(v.result?.protocolVersion === "2025-06-18", "initialize with a version it doesn't speak: answered with its newest (2025-06-18)", v.result);
+  ok((await S.req("initialize", { protocolVersion: "2025-03-26" })).result?.protocolVersion === "2025-03-26", "…one it speaks: that one");
+  S.raw(JSON.stringify({ id: 9005, method: "ping" }));
+  await until(() => S.got(9005), 5000);
+  ok(S.got(9005)?.error?.code === -32600, "a request without jsonrpc 2.0: -32600, not answered as a ping", S.got(9005));
+  S.raw(JSON.stringify({ jsonrpc: "2.0", id: 9006, method: "ping", params: 3 }));
+  await until(() => S.got(9006), 5000);
+  ok(S.got(9006)?.error?.code === -32600, "params that aren't an object or list: -32600");
   S.stop();
   const bad = mcp({ [ENV_URL]: "http://evil.example:80", [ENV_TOKEN]: tc });
   const br = await bad.req("tools/call", { name: "echo", arguments: {} });
