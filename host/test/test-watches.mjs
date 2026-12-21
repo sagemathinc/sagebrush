@@ -530,6 +530,32 @@ try {
     ws.stop();
   }
   {
+    // (review round 2: a full page of releases doesn't let the newest seen go; a page of only PRs in the issues list
+    //  isn't "more than a page"; a single reminder paused past its time still fires)
+    const rel = (n) => Array.from({ length: n }, (_, k) => ({ id: n - k, tag_name: `v${n - k}`, name: `r${n - k}` }));
+    gh({ api: { "repos/acme/rel/releases": rel(100) } });
+    const { ws, delivered } = harness("rel100");
+    ws.add("c1", { kind: "repo", repo: "acme/rel", events: ["release"] });
+    await firstReads(ws); await ws.pollNow();
+    gh({ api: { "repos/acme/rel/releases": rel(101) } });
+    for (let i = 0; i < 4; i++) { await ws.pollNow(); await settle(); }
+    const said = delivered.map((d) => d.text).join("\n");
+    ok((said.match(/a new release/g) ?? []).length === 1 && /"v101"/.test(said) && !/more than/.test(said), "100 releases, then one more, polled four times: the new one said once, never an older one", said.slice(-300));
+    ws.stop();
+    gh({ api: { "repos/acme/prs/issues": Array.from({ length: 100 }, (_, k) => ({ number: 200 - k, title: `pr${k}`, pull_request: {} })) } });
+    const h = harness("allprs");
+    h.ws.add("c1", { kind: "repo", repo: "acme/prs", events: ["issue"] });
+    await firstReads(h.ws);
+    for (let i = 0; i < 3; i++) { await h.ws.pollNow(); await settle(); }
+    ok(h.delivered.length === 0, "an issues list of 100 PRs, unchanged: no wake", h.delivered.map((d) => d.text));
+    h.ws.stop();
+    const r = harness("latereminder");
+    r.ws.add("c1", { kind: "time", in_minutes: 5, note: "n".repeat(130) + " the end" });
+    r.ws.setPaused(true); t += 7 * 60_000; r.ws.setPaused(false); r.ws.tick(); await settle();
+    ok(r.delivered.length === 1 && /a reminder: .*the end/.test(r.delivered[0].text) && !/expired/.test(r.delivered[0].text), "a single reminder without until_hours, paused past its time: it still fires, its note whole", r.delivered.map((d) => d.text));
+    r.ws.stop();
+  }
+  {
     // (a poll asked for while a timer's poll is still reading (a slow gh): it waits for that one, then reads itself,
     //  so what changed before it was asked is seen when it returns)
     process.env.GH_STUB_ANSWER_MS = "150";

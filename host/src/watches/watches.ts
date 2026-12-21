@@ -155,8 +155,8 @@ export function validateSpec(spec: unknown, now: number): { ok: true; kind: Watc
     if (Number.isNaN(at)) return { ok: false, why: "a time watch needs at (an ISO time), in_minutes, or every_minutes" };
     if (at > now + MAX_DAYS * DAY) return { ok: false, why: `at most ${MAX_DAYS} days ahead` };
     // (until_hours counts from now, as for every watch; without it, a repeating reminder lives a week from its first
-    //  time, and a single one until just after it)
-    return { ok: true, kind, until: life !== null ? now + life : every ? Math.max(at, now) + 7 * DAY : Math.max(at, now) + MIN, spec: { note, ...(every ? { every_minutes: every } : {}) }, seen: { next: Math.max(at, now) } };
+    //  time, and a single one until it has fired, however late (a pause, a host that was down))
+    return { ok: true, kind, until: life !== null ? now + life : every ? Math.max(at, now) + 7 * DAY : null, spec: { note, ...(every ? { every_minutes: every } : {}) }, seen: { next: Math.max(at, now) } };
   }
   if (typeof spec.path !== "string" || !spec.path || spec.path.length > 1024 || /[\p{Cc}\p{Zl}\p{Zp}`]/u.test(spec.path)) return { ok: false, why: "path is a file in this host's folders" };
   const fr = regexOf(spec.regex);
@@ -430,7 +430,13 @@ export function openWatches(o: WatchesOptions) {
     const based: Record<string, boolean> = (s.basedOn ??= {});
     const firstOf = (e: string) => { const f = !based[e]; based[e] = true; return f; };
     // (a full page with nothing already seen: there may be more past it, said rather than missed silently)
-    const beyond = (raw: unknown, items: any[], seen: (x: any) => boolean) => Array.isArray(raw) && raw.length >= PAGE && !items.some(seen);
+    //  (judged on the whole page as it came, PRs in the issues list and drafts included: a page of only those is not
+    //   a sign of anything missed)
+    const beyond = (raw: unknown, top: number | undefined, key: (x: any) => unknown) => {
+      if (!Array.isArray(raw) || raw.length < PAGE || top === undefined) return false;
+      return raw.every((x) => { const k = key(x); return typeof k === "number" && k > top; });
+    };
+    const topOf = (raw: unknown, key: (x: any) => unknown, was: number | undefined) => Math.max(was ?? 0, ...(Array.isArray(raw) ? raw : []).map(key).filter((k): k is number => typeof k === "number" && Number.isSafeInteger(k)));
     const labelled = (i: any) => !w.spec.label || (Array.isArray(i?.labels) ? i.labels : []).some((l: any) => (l?.name ?? l) === w.spec.label);
     if (ev.has("issue") && got.issues !== undefined) {
       const items = (Array.isArray(got.issues) ? got.issues : []).filter((i: any) => !i?.pull_request && intOk(i?.number));
@@ -439,9 +445,9 @@ export function openWatches(o: WatchesOptions) {
         const fresh = items.filter((i: any) => i.number > (s.issue ?? 0) && labelled(i) && testRe(w.spec.title_regex, String(i.title ?? ""))).reverse();
         for (const i of fresh.slice(0, 8)) fire(w, `${repo}: a new issue #${i.number} ${quote(i.title, 160)} by ${quote(i.user?.login ?? "?", 60)}: ${ghUrl(i.html_url) || `https://github.com/${repo}/issues/${i.number}`}`);
         if (fresh.length > 8) fire(w, `${repo}: and ${fresh.length - 8} more new issues: https://github.com/${repo}/issues`);
-        if (beyond(got.issues, items, (i: any) => i.number <= (s.issue ?? 0))) fire(w, `${repo}: more than ${PAGE} issues and PRs since the last look; older ones may not be said: https://github.com/${repo}/issues`);
+        if (beyond(got.issues, s.issueTop, (i: any) => i?.number)) fire(w, `${repo}: more than ${PAGE} issues and PRs since the last look; older ones may not be said: https://github.com/${repo}/issues`);
       }
-      s.issue = max;
+      s.issue = max; s.issueTop = topOf(got.issues, (i: any) => i?.number, s.issueTop);
     }
     if (ev.has("pr") && got.pulls !== undefined) {
       const items = (Array.isArray(got.pulls) ? got.pulls : []).filter((p: any) => intOk(p?.number));
@@ -450,9 +456,9 @@ export function openWatches(o: WatchesOptions) {
         const fresh = items.filter((p: any) => p.number > (s.pr ?? 0) && (!w.spec.base || p.base?.ref === w.spec.base) && labelled(p) && testRe(w.spec.title_regex, String(p.title ?? ""))).reverse();
         for (const p of fresh.slice(0, 8)) fire(w, `${repo}: a new PR #${p.number} ${quote(p.title, 160)} by ${quote(p.user?.login ?? "?", 60)} into ${quote(p.base?.ref ?? "?", 80)}: ${ghUrl(p.html_url) || `https://github.com/${repo}/pull/${p.number}`}`);
         if (fresh.length > 8) fire(w, `${repo}: and ${fresh.length - 8} more new PRs: https://github.com/${repo}/pulls`);
-        if (beyond(got.pulls, items, (p: any) => p.number <= (s.pr ?? 0))) fire(w, `${repo}: more than ${PAGE} PRs since the last look; older ones may not be said: https://github.com/${repo}/pulls`);
+        if (beyond(got.pulls, s.prTop, (p: any) => p?.number)) fire(w, `${repo}: more than ${PAGE} PRs since the last look; older ones may not be said: https://github.com/${repo}/pulls`);
       }
-      s.pr = max;
+      s.pr = max; s.prTop = topOf(got.pulls, (p: any) => p?.number, s.prTop);
     }
     if (ev.has("release") && got.releases !== undefined) {
       const items = (Array.isArray(got.releases) ? got.releases : []).filter((r: any) => intOk(r?.id) && !r.draft);
@@ -461,9 +467,11 @@ export function openWatches(o: WatchesOptions) {
         const fresh = items.filter((r: any) => !known.has(r.id));
         for (const r of fresh.slice(0, 5).reverse()) fire(w, `${repo}: a new release ${quote(r.tag_name, 80)} ${quote(r.name, 120)}: ${ghUrl(r.html_url) || `https://github.com/${repo}/releases`}`);
         if (fresh.length > 5) fire(w, `${repo}: and ${fresh.length - 5} more new releases: https://github.com/${repo}/releases`);
-        if (beyond(got.releases, items, (r: any) => known.has(r.id))) fire(w, `${repo}: more than ${PAGE} releases since the last look; older ones may not be said: https://github.com/${repo}/releases`);
+        if (beyond(got.releases, s.releaseTop, (r: any) => r?.id)) fire(w, `${repo}: more than ${PAGE} releases since the last look; older ones may not be said: https://github.com/${repo}/releases`);
       }
-      s.releases = [...new Set([...(s.releases ?? []), ...items.map((r: any) => r.id)])].slice(-100);
+      // (the releases seen: this page's first, then those from before, so the newest are never the ones let go)
+      s.releases = [...new Set([...items.map((r: any) => r.id), ...(s.releases ?? [])])].slice(0, 3 * PAGE);
+      s.releaseTop = topOf(got.releases, (r: any) => r?.id, s.releaseTop);
     }
     if (ev.has("push")) {
       const b = w.spec.branch ?? s.branch;
