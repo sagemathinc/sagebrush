@@ -324,6 +324,23 @@ ok(!leaked && swaps > 0, "a search racing swaps of its folder with a link to the
     hook = () => {}; closeSync(fdw);
     ok(wb.conflict === true && readFileSync(join(rd3, "c1b.txt"), "utf8") === "two" && noSb(rd3), `a save through an open descriptor at ${step}: a conflict, the save kept`, { wb, now: readFileSync(join(rd3, "c1b.txt"), "utf8") });
   }
+  // (c1c) after ours went in, a save to the version taken aside (an old descriptor) and another to the name (in place,
+  //       or as a new file): a conflict, and both saves kept, never ours left over either
+  for (const how of ["in place", "a new file"]) {
+    const f1c = join(rd3, "c1c.txt"), kept1c = join(rd3, "c1c (kept).txt");
+    rmSync(kept1c, { force: true }); writeFileSync(f1c, "old");
+    const e1c = R.stat(f1c).etag;
+    const fd1c = openSync(f1c, "r+");
+    hook = (step) => {
+      if (step !== "write:placed") return;
+      writeSync(fd1c, "save1", 3);
+      if (how === "in place") writeFileSync(f1c, "save2"); else { writeFileSync(join(rd3, "c1c.new"), "save2"); renameSync(join(rd3, "c1c.new"), f1c); }
+    };
+    const w1c = R.write(f1c, Buffer.from("ours"), { etag: e1c });
+    hook = () => {}; closeSync(fd1c);
+    ok(w1c.conflict === true && text(f1c) === "save2" && text(kept1c) === "oldsave1" && noSb(rd3), `a save to the version taken aside and another to the name (${how}) after ours went in: a conflict, both saves kept`, { w1c, now: text(f1c), kept: text(kept1c) });
+  }
+  rmSync(join(rd3, "c1c (kept).txt"), { force: true });
   // (etag) a change that moves only the change time (same size, modification time put back): another etag
   writeFileSync(join(rd3, "et.txt"), "one"); utimesSync(join(rd3, "et.txt"), c1t, c1t);
   const et1 = R.stat(join(rd3, "et.txt")).etag;
