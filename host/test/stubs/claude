@@ -15,7 +15,7 @@
 // With CLAUDE_CONFIG_DIR set, each result is appended to the session's transcript where Claude Code keeps it
 // (projects/<the folder's name>/<session>.jsonl; a name over 200 characters cut, with a short hash after it), and
 // --resume needs that transcript to be there.
-import { appendFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 
 const argv = process.argv.slice(2);
@@ -70,7 +70,10 @@ async function handle(text) {
     out({ type: "assistant", message: { id: `${id}t`, content: [{ type: "tool_use", id: `call${n}`, name: "Write", input: { file_path: path, content: "x" } }] } });
     out({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: `call${n}`, content: `File created successfully at: ${path}` }] } });
   }
-  const reply = `stub reply to: ${text}`;
+  // (what the session remembers: "remember <word>" keeps it in the transcript; "what fruit" answers from it)
+  if (rest.startsWith("remember ") && transcript) appendFileSync(transcript, JSON.stringify({ remember: rest.slice(9).trim() }) + "\n");
+  const known = () => { try { return readFileSync(transcript, "utf8").trim().split("\n").map((l) => JSON.parse(l)).filter((x) => x.remember).at(-1)?.remember; } catch { return undefined; } };
+  const reply = rest === "what fruit" ? `stub reply to: what fruit: ${(transcript && known()) ?? "unknown"}` : `stub reply to: ${text}`;
   out({ type: "stream_event", event: { type: "message_start", message: { id } } });
   out({ type: "stream_event", event: { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: reply.slice(0, 5) } } });
   out({ type: "stream_event", event: { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: reply.slice(5) } } });
