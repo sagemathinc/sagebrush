@@ -22,9 +22,9 @@
 // Kept in <host>/watches/watches.json (a versioned state file). Adding and ending are written before memory changes;
 // what a watch has seen is saved shortly after, and a failure to save it is logged (a restart may then see it again).
 import { createHash, randomBytes } from "node:crypto";
-import { closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readlinkSync, readSync, statSync } from "node:fs";
+import { closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readlinkSync, readSync, realpathSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { type Checker, quote, rollup } from "../checks/checks.ts";
+import { type Checker, INVISIBLE_SRC, quote, rollup } from "../checks/checks.ts";
 import { safeRegex } from "../safe-regex.ts";
 import { readState, type StateFormat, writeState } from "../state-file.ts";
 import type { WakeBudget } from "./budget.ts";
@@ -49,18 +49,22 @@ export type Watch = {
   last?: { at: number; what: string }; fired?: number[];
 };
 type Held = { line: string; key: string; at: number };
-type State = { watches: Watch[]; paused: boolean; held: Record<string, Held[]>; lost: Record<string, number> };
+/** sending: per conversation, how many of its held wakes are on their way as one message (saved before it goes, so
+ *  after a crash the same wakes go again as the same message, which the conversation takes once) */
+type State = { watches: Watch[]; paused: boolean; held: Record<string, Held[]>; lost: Record<string, number>; sending: Record<string, number> };
 const isObj = (x: unknown): x is Record<string, any> => !!x && typeof x === "object" && !Array.isArray(x);
 const isWatch = (w: any) => isObj(w) && /^w[0-9a-f]{8}$/.test(w.id) && typeof w.chat === "string" && (KINDS as readonly string[]).includes(w.kind) && Number.isFinite(w.created) && (w.until === null || Number.isFinite(w.until)) && (w.state === "armed" || w.state === "ended") && isObj(w.spec);
 const isHeld = (h: any) => isObj(h) && typeof h.line === "string" && typeof h.key === "string" && Number.isFinite(h.at);
 export const WATCHES_STATE: StateFormat<State> = {
-  name: "watches", version: 1, initial: () => ({ watches: [], paused: false, held: {}, lost: {} }),
+  name: "watches", version: 1, initial: () => ({ watches: [], paused: false, held: {}, lost: {}, sending: {} }),
   check: (d: any) => {
     if (!isObj(d) || !Array.isArray(d.watches) || !d.watches.every(isWatch)) throw new Error("watches aren't a list of watches");
     if (typeof d.paused !== "boolean") throw new Error("paused isn't true or false");
     if (!isObj(d.held) || !Object.values(d.held).every((l) => Array.isArray(l) && l.every(isHeld))) throw new Error("held isn't held wakes");
     if (!isObj(d.lost) || !Object.values(d.lost).every((n) => Number.isSafeInteger(n))) throw new Error("lost isn't counts");
-    return { watches: d.watches, paused: d.paused, held: d.held, lost: d.lost };
+    const sending = d.sending ?? {};
+    if (!isObj(sending) || !Object.values(sending).every((n) => Number.isSafeInteger(n) && (n as number) > 0)) throw new Error("sending isn't counts");
+    return { watches: d.watches, paused: d.paused, held: d.held, lost: d.lost, sending };
   },
 };
 
@@ -77,6 +81,8 @@ export type WatchesOptions = {
   hostPath: (p: string) => string | null;
   /** whether a real path is inside the agents' folder and not the host's own (checked on what was opened) */
   inside?: (real: string) => boolean;
+  /** where this process's open files are listed (tests: a folder that isn't there stands for a system without /proc) */
+  fdDir?: string;
   /** a wake into a conversation, as the host's message starting a turn. "busy": a turn runs (it's held, and sent
    *  when the conversation is free); false: no such conversation (its watches end); a throw: tried again later */
   deliver: (chat: string, id: string, text: string) => boolean | "busy";
@@ -102,7 +108,7 @@ const ghUrl = (u: unknown) => (typeof u === "string" && /^https:\/\/github\.com\
 function regexOf(s: unknown): { ok: true; re?: { test(x: string): boolean } } | { ok: false; why: string } {
   if (s === undefined || s === null || s === "") return { ok: true };
   if (typeof s !== "string" || s.length > 200) return { ok: false, why: "a regex is a string of at most 200 characters" };
-  if (/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(s)) return { ok: false, why: "a regex is one line, without control or invisible characters" };
+  if (/[\p{Cc}\p{Zl}\p{Zp}]/u.test(s) || new RegExp(`[${INVISIBLE_SRC}]`, "u").test(s)) return { ok: false, why: "a regex is one line, without control or invisible characters" };
   const r = safeRegex(s);
   return r.ok ? { ok: true, re: r.value } : { ok: false, why: `the regex ${quote(s, 60)} isn't supported: ${r.why} (JS syntax without backreferences or lookaround)` };
 }
@@ -235,17 +241,24 @@ export function openWatches(o: WatchesOptions) {
   }
   function hold(chat: string, lines: Held[]) {
     const all = [...(st.held[chat] ?? []), ...lines];
-    const over = Math.max(0, all.length - MAX_HELD);
-    st.held = { ...st.held, [chat]: all.slice(over) };
+    // (past MAX_HELD the oldest go, counted, but never ones on their way: their message must stay the same)
+    const keepFirst = st.sending[chat] ?? 0;
+    const over = Math.max(0, Math.min(all.length - MAX_HELD, all.length - keepFirst - 1));
+    st.held = { ...st.held, [chat]: [...all.slice(0, keepFirst), ...all.slice(keepFirst + over)] };
     if (over) st.lost = { ...st.lost, [chat]: (st.lost[chat] ?? 0) + over };
     saveSoon(); changed();
   }
   /** A conversation's held wakes sent as one message, if they can go now; whether they went. */
   function sendHeld(chat: string): boolean {
-    const lines = st.held[chat];
-    if (stopped || st.paused || batching.has(chat) || !lines?.length || (o.budget && !o.budget.room(chat))) return false;
+    const all = st.held[chat];
+    if (stopped || st.paused || batching.has(chat) || !all?.length || (o.budget && !o.budget.room(chat))) return false;
     const f = failing.get(chat);
     if (f && now() < f.until) return false;
+    // (the wakes that go: those already on their way when the host stopped, if any, alone (the same message again);
+    //  else all of them, saved as on their way before they go)
+    const pend = st.sending[chat];
+    const lines = pend ? all.slice(0, pend) : all;
+    if (!pend) { st.sending = { ...st.sending, [chat]: lines.length }; flush(); }
     const lost = st.lost[chat] ?? 0;
     // (the message's id comes from its wakes' keys: delivering the same held wakes twice is one message)
     const id = "wake-" + createHash("sha256").update(lines.map((l) => l.key).join(",")).digest("hex").slice(0, 20);
@@ -260,13 +273,16 @@ export function openWatches(o: WatchesOptions) {
       if (n === 1 || n % 10 === 0) log(`[watches] a wake for ${chat} couldn't be delivered (try ${n}): ${(e as Error).message}`);
       return false;
     }
-    if (r === "busy") return false;
+    const { [chat]: _s, ...sending } = st.sending;
+    if (r === "busy") { st = { ...st, sending }; saveSoon(); return false; }
+    // (delivered: those wakes out of the held ones, on disk at once, so a crash now doesn't bring them back)
+    const rest = (st.held[chat] ?? []).slice(lines.length);
     const { [chat]: _h, ...held } = st.held; const { [chat]: _l, ...lostRest } = st.lost;
-    st = { ...st, held, lost: lostRest };
+    st = { ...st, held: rest.length ? { ...held, [chat]: rest } : held, lost: lostRest, sending };
     failing.delete(chat);
     if (r === false) { for (const w of st.watches) if (w.chat === chat && w.state === "armed") end(w, "its conversation is gone"); }
     else o.budget?.record(chat);
-    saveSoon();
+    flush();
     return true;
   }
   /** Held wakes sent where they can go now (on resume, as a turn ends, as the budget's window rolls). */
@@ -436,11 +452,12 @@ export function openWatches(o: WatchesOptions) {
     release();
   }
   /** Whether an open file is, by what the kernel says it is, inside the agents' folder (and not the host's own). */
-  function openedInside(fd: number): boolean {
+  function openedInside(fd: number, abs: string): boolean {
     if (!o.inside) return true;
-    const link = `/proc/self/fd/${fd}`;
-    if (!existsSync("/proc/self/fd")) return true; // (no /proc: the path and inode checks stand alone)
-    try { return o.inside(readlinkSync(link)); } catch { return false; }
+    const fds = o.fdDir ?? "/proc/self/fd";
+    if (existsSync(fds)) { try { return o.inside(readlinkSync(`${fds}/${fd}`)); } catch { return false; } }
+    // (no /proc: the path resolved now must be inside, and be the very file that was opened (device and inode))
+    try { const real = realpathSync(abs); return o.inside(real) && sameFile(lstatSync(real), fstatSync(fd)); } catch { return false; }
   }
   function fileSeen(w: Watch) {
     const abs = o.hostPath(w.spec.path);
@@ -455,7 +472,7 @@ export function openWatches(o: WatchesOptions) {
       if (!before.isFile()) { checks.set(w.id, { at: now(), ok: false, error: "not a plain file in this host's folders" }); return; }
       fd = openSync(abs, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
       const fst = fstatSync(fd);
-      if (!fst.isFile() || !sameFile(before, fst) || o.hostPath(w.spec.path) !== abs || !sameFile(statSync(abs), fst) || !openedInside(fd)) { checks.set(w.id, { at: now(), ok: false, error: "not a plain file in this host's folders" }); return; }
+      if (!fst.isFile() || !sameFile(before, fst) || o.hostPath(w.spec.path) !== abs || !sameFile(statSync(abs), fst) || !openedInside(fd, abs)) { checks.set(w.id, { at: now(), ok: false, error: "not a plain file in this host's folders" }); return; }
       const size = fst.size, s = (w.seen ??= {});
       if (s.offset === undefined) { s.offset = size; saveSoon(); checks.set(w.id, { at: now(), ok: true }); return; }
       if (size < s.offset) s.offset = 0; // (rotated or cut: read it from the start)
@@ -529,8 +546,8 @@ export function openWatches(o: WatchesOptions) {
     forget(chat: string) {
       const b = batching.get(chat); if (b) { clearTimeout(b); batching.delete(chat); }
       failing.delete(chat);
-      const { [chat]: _h, ...held } = st.held; const { [chat]: _l, ...lost } = st.lost;
-      st = { ...st, held, lost };
+      const { [chat]: _h, ...held } = st.held; const { [chat]: _l, ...lost } = st.lost; const { [chat]: _s, ...sending } = st.sending;
+      st = { ...st, held, lost, sending };
       for (const w of st.watches) if (w.chat === chat && w.state === "armed") { w.state = "ended"; w.ended = "its conversation was removed"; }
       flush(); changed();
     },

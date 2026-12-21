@@ -250,12 +250,13 @@ export class Chats {
   /** A wake from this host (P7: a watch, a sensor or a schedule fired): logged as the host's message and starting a
    *  turn of its own, given to the agent as the host's (never as the person's words). "busy": a turn runs or messages
    *  wait, so nothing is written (the caller holds it and tries when the conversation is free); false: there's no
-   *  such conversation; true: it's in the conversation. A turn that then can't start is said to the person as a
+   *  such conversation (its folder is gone); true: it's in the conversation. A turn that then can't start is said to the person as a
    *  notice, and the wake counts as delivered (never written again). Throws if it can't be taken now. */
   wake(chat: string, m: { id: string; text: string }): boolean | "busy" {
     if (this.paused) throw new Error(this.paused);
     const l = this.logs.get(chat);
-    if (!l) return false;
+    // (a conversation whose folder is there but whose log wasn't opened at start isn't gone: the caller keeps the wake)
+    if (!l) { if (CHAT_ID_RE.test(chat) && existsSync(join(this.o.dir, chat))) throw new Error("its conversation's log isn't open (it couldn't be read at start)"); return false; }
     if (this.running.has(chat) || this.queued.get(chat)?.length) return "busy";
     const seen = this.seenIds(l);
     if (seen.has(m.id)) return true;

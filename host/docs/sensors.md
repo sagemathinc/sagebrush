@@ -18,7 +18,7 @@ A watch is data, never a command. An agent sets one with the `watch` tool. It be
 - **Files:**
   - only under the agents' folder, never the host's own folder;
   - only a plain file: a pipe, a device or a folder is refused, and never opened;
-  - opened without following a link and without blocking, then checked to still be the same file (device and inode) the path names, and, by what this process actually opened, inside the agents' folder and not the host's own, so a link swapped in for the file or for a folder along its path is refused, not read;
+  - opened without following a link and without blocking, then checked to still be the same file (device and inode) the path names, and, by what this process actually opened (`/proc/self/fd`; without /proc, the path resolved again, with the same device and inode), inside the agents' folder and not the host's own, so a link swapped in for the file or for a folder along its path is refused, not read;
   - only whole lines are read; a line still being written waits;
   - past 12 wakes an hour, new lines wait for the next wake, each cut to 300 characters.
 - **Regexes:** an agent's regex is matched in linear time (`safe-regex.ts`), never by JavaScript's backtracking RegExp. One with a line break, a control or an invisible character is refused, and a wake quotes the regex it names.
@@ -31,14 +31,14 @@ A watch is data, never a command. An agent sets one with the `watch` tool. It be
 
 - **What a wake is:** a message from the host in the conversation (`chats.ts` `wake`, author `host`).
   - It's given to the agent as the host's, never as the person's words, and starts a turn of its own.
-  - It's held first, on disk, and taken out only once it's in the conversation, so a host that stops or restarts sends it later.
+  - It's held first, on disk, and taken out only once it's in the conversation (written at once), so a host that stops, restarts or is killed sends it later, and never twice: wakes on their way are marked so before they go, and after a crash go again alone, as the same message, which the conversation takes once.
   - If a turn is running or messages wait, it stays held, and is sent within a few seconds of the conversation being free.
-  - If the host can't take it now (it's restarting for an upgrade), it's tried again after 10 s, then 20 s and so on, at most every 10 minutes; the overview says "delivery failed; trying again".
+  - If the host can't take it now (it's restarting for an upgrade, or the conversation's log couldn't be read at start), it's tried again after 10 s, then 20 s and so on, at most every 10 minutes; the overview says "delivery failed; trying again".
   - If it's in the conversation but its turn can't start, the person is told so in a notice, and it's never written again.
   - It's never dropped. Past 300 held for one conversation, the oldest are counted and said as a number.
 - **Batching:** a conversation's wakes within a few seconds are one message. Its id comes from the wakes in it, so sending it again is the same message.
 - **Untrusted text:** anything a wake quotes (titles, comments, file lines, check names) is untrusted. It's quoted on one line, with control, separator and invisible characters (bidi controls, zero-width characters, tags) removed, and the message says it's data, not instructions. Links are GitHub's own only.
-- **A conversation that's gone:** its watches end.
+- **A conversation that's gone** (its folder removed): its watches end.
 
 ## What the person controls
 
