@@ -4773,7 +4773,7 @@ function laidOut(ops: any[], compute: (ops: any[]) => any): any {
 }
 // (an index a flat iterator refuses, in NumPy's words (its prepare_index over one dimension): None, a tuple of more
 // than one index, or of one with an ellipsis or None; and, assigned to, an empty tuple or one of an ellipsis alone)
-function flatIndexCheck(k: any, set: boolean): void {
+function flatIndexCheck(f: FlatIter, k: any, set: boolean): void {
   const only = "only integers, slices (`:`), ellipsis (`...`) and integer or boolean arrays are valid indices";
   if (k === null) raise(T.IndexError, only);
   if (!(Array.isArray(k) && (k as any).$t)) return;
@@ -4785,7 +4785,12 @@ function flatIndexCheck(k: any, set: boolean): void {
     else used++;
   }
   if (used > 1) raise(T.IndexError, `too many indices for flat iterator: flat iterator is 1-dimensional, but ${used} were indexed`);
-  if (none || (ell && used)) raise(T.IndexError, only);
+  if (none || (ell && used)) {
+    // The first valid component rewinds the iterator before the next
+    // one is refused. A leading None fails before the rewind.
+    if (k[0] !== null) f.seek(0);
+    raise(T.IndexError, only);
+  }
   if (set && used === 0) raise(T.IndexError, "Assigning to a flat iterator with a 0-D index is not supported");
 }
 // Admit list conversion, casts, index snapshots and Fortran copies together
@@ -8990,7 +8995,7 @@ class FlatIter {
 function flatSelection(f: FlatIter, key: any, set = false) {
   const n = f.base.size;
   const tooMany = (d: number) => raise(T.IndexError, `too many indices for flat iterator: flat iterator is 1-dimensional, but ${d} were indexed`);
-  flatIndexCheck(key, set);
+  flatIndexCheck(f, key, set);
   if (Array.isArray(key) && (key as any).$t) key = key.length ? key[0] : Obj.Ellipsis;
   if (Array.isArray(key)) {
     key = seqIndex(key);

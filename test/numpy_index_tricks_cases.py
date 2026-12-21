@@ -30,6 +30,26 @@ def iterate():
     return first, list(it), list(it)
 
 
+def flat_overlap(attribute):
+    data = np.arange(5)
+    it = data.flat
+    next(it)
+    if attribute:
+        data.flat = data[::-1]
+    else:
+        it[:] = data[::-1]
+    return data, it.index, int(next(it))
+
+
+def flat_error(key):
+    it = b.T.flat
+    next(it)
+    try:
+        it[key] = 7
+    except IndexError as e:
+        return str(e), it.index
+
+
 def copy_block():
     data = b.copy()
     result = np.block(data)
@@ -265,6 +285,12 @@ cases = [
     "np.r_[0:1:np.array([])]",
     "np.c_[b.T,np.ones((3,2),order='F')].strides",
     "np.block([[b.T],[b.T[:,:1]]])",
+    "np.array(b.T, dtype=np.dtypes.Int32DType, ndmin=4).strides",
+    "(b.T > np.array([0, 1]).flat).strides",
+    "flat_overlap(True)",
+    "flat_overlap(False)",
+    "flat_error((0, ...))",
+    "flat_error((None, 0))",
 ]
 
 for expr in cases:
