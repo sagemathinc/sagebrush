@@ -1,7 +1,7 @@
 {
   "v": 1,
-  "reason": "Column-wise Hessenberg reduction delays modular arithmetic and skips zero entries in short columns. Integer characteristic polynomials reserve the modular and CRT workspace before reduction. The pinned toolchain built 9349065 bytes on the base and 9378678 bytes with these changes.",
+  "reason": "Column-wise Hessenberg reduction delays modular arithmetic and skips zero entries in short columns. Integer characteristic polynomials reserve the modular and CRT workspace before reduction. The pinned toolchain built 9349065 bytes on the base and 9378617 bytes with these changes.",
   "bytes": {
-    "engine/sagebrush-engine.wasm": 29613
+    "engine/sagebrush-engine.wasm": 29552
   }
 }

@@ -1293,7 +1293,10 @@ impl Mat {
         }
         // A^n v = sum c_i A^i v: the charpoly is x^n - sum c_i x^i
         poll.count(Family::ModArith, n as u64);
-        let mut c: Vec<u64> = (0..n).map(|i| m.neg(s.d[i * (n + 1) + n])).collect();
+        // (exactly n + 1 words: zmat's reservation counts each retained
+        // residue at n + 1, and a push past a collected n would double it)
+        let mut c: Vec<u64> = Vec::with_capacity(n + 1);
+        c.extend((0..n).map(|i| m.neg(s.d[i * (n + 1) + n])));
         c.push(1 % m.n);
         Some(c)
     }
@@ -1674,6 +1677,34 @@ mod tests {
                 check(&a);
             }
         }
+    }
+
+    #[test]
+    fn charpoly_failed_vector_is_not_retried() {
+        // After one failed cyclic-vector attempt, a residue costs exactly the
+        // Hessenberg route: a repeated attempt would add its mat-vec products
+        // and elimination to the tally.
+        let m = Modulus::new(crate::nmod::Primes::new().next().unwrap());
+        assert!(fold64(&m) < 4, "a wide prime takes the Krylov route");
+        let n = 24;
+        let mut a = Mat::identity(n, m);
+        for i in 1..n / 2 {
+            a.set(i, i - 1, 1);
+        }
+        let mut attempt = true;
+        let first = a.charpoly_prime(&mut attempt);
+        assert!(!attempt, "a scalar block makes the matrix noncyclic");
+        let units = |f: &dyn Fn() -> Vec<u64>| {
+            let before = crate::cost::tallied();
+            let c = f();
+            let after = crate::cost::tallied();
+            (c, (0..after.0.len()).map(|i| after.0[i] - before.0[i]).collect::<Vec<_>>())
+        };
+        let (again, w_again) = units(&|| a.charpoly_prime(&mut attempt.clone()));
+        let (hess, w_hess) = units(&|| a.charpoly_hessenberg());
+        assert_eq!(again, hess);
+        assert_eq!(first, hess);
+        assert_eq!(w_again, w_hess, "no second Krylov attempt");
     }
 
     #[test]
