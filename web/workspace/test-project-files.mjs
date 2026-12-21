@@ -627,7 +627,7 @@ try {
       const dt = new DataTransfer(); dt.items.add(new File(["x"], "dropped.txt"));
       const over = new DragEvent("dragover", { dataTransfer: dt, bubbles: true, cancelable: true });
       target.dispatchEvent(over);
-      r.dropOver = { prevented: over.defaultPrevented, marked: !!box.querySelector(".frow.drop") };
+      r.dropOver = { prevented: over.defaultPrevented, marked: !!box.querySelector(".drop"), effect: dt.dropEffect };
       target.dispatchEvent(new DragEvent("drop", { dataTransfer: dt, bubbles: true, cancelable: true }));
       r.dropSaid = await until2(() => [...box.querySelectorAll(".ftoast")].some((t) => t.textContent.includes("Pins doesn't take files from here yet")));
       r.dropUploaded = [...box.querySelectorAll(".ftoast")].some((t) => /Uploaded|Moved|upload/i.test(t.textContent) && !t.textContent.includes("doesn't take"));

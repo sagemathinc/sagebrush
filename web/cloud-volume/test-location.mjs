@@ -152,6 +152,15 @@ const make = () => mockCloud({ now, volumes: [{ vid: "v1", name: "Research", fil
   ok(first && JSON.stringify((await loc.versions([first.path]))[0]) === JSON.stringify({ path: first.path, missing: true }), "…and its version is missing, not the live file's");
   ok(dec.decode((await loc.read("/trash:/x.txt")).bytes) === "live", "the live file in the folder named trash: still reads as itself");
 }
+{
+  // (a live folder named exactly like a Trash entry's path ("trash:<when>"): the entry still never reads it)
+  const when = clock + 1000;
+  const m = mockCloud({ now, volumes: [{ vid: "v", name: "V", files: { [`/trash:${when}/x.txt`]: "live", "/x.txt": "gone" } }] });
+  const loc = await cloudLocation(m.source, { vid: "v", name: "V" });
+  clock = when; m.commit("v", { "/x.txt": null }, { trash: true });
+  const [t] = await loc.list(loc.trashDir);
+  ok(t.path === `trash:${when}/x.txt` && (await code(loc.read(t.path))) === "not_found", "a Trash entry whose path matches a live folder's name: still not read as the live file", t.path);
+}
 
 // ---- a status read answering late never undoes a newer one
 {
