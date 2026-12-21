@@ -144,7 +144,10 @@ export const LATEX_LAZY_CAPS = {
   //  71,755 / 24,480, + 64)
   // (71,996 / 24,544: Dec 16 2026, #16907 the Agents page's composer and steering in agent-chat: CI's 71,932 / 24,527 on
   //  train auto-1216-0909, + 64; was 71,819 / 24,544)
-  AGENT: { label: "the LaTeX agent pairing's chunk", raw: 71996, gzip: 24544 },
+  // (72,384 / 24,753: Dec 20 2026, #9987 Delegate: why it's missing, the remembered choice in the Allow dialog, titles cut
+  //  on whole characters (Intl.Segmenter where available) and the pinned Allow and Cancel; measured on a fresh build of the
+  //  head merged with master f3dc0f71 with bun 1.4.4: 72,320 / 24,689, + 64; was 71,996 / 24,544)
+  AGENT: { label: "the LaTeX agent pairing's chunk", raw: 72384, gzip: 24753 },
   // (the agent tools' work: web/latex/tools.ts, latex_check's report and latex_render's pictures, on an agent's first call)
   // (16,546 / 6,950: Nov 11 2026: latex_build's own code (build.ts, the
   //  engine driven from a snapshot, and the pages' fit) here, out of the eager group, its shared rules handed in by the
