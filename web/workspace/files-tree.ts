@@ -1096,7 +1096,7 @@ export function createFiles(hooks: TreeHooks) {
     const close = () => dlg.remove();
     const list = el("div", "ft-trash-list", "Reading…"), view = el("div", "ft-trash-view"); view.hidden = true;
     const row = el("div", "row"); const cb = el("button", "", "Close"); cb.type = "button"; cb.onclick = close; row.append(cb);
-    const kept = el("p", "muted ft-trash-kept", "Deleted files are kept here until the Trash is emptied (where the place empties it), then they may be removed for good. There's no Empty Trash here yet.");
+    const kept = el("p", "muted ft-trash-kept", "Deleted files stay here, each put back where it was by Restore. There's no Empty Trash here yet.");
     box.append(el("h2", "", `Trash · ${labelOf(r.place)}`), kept, list, view, row);
     dlg.append(box); document.body.append(dlg);
     dlg.onpointerdown = (e) => { if (e.target === dlg) close(); };

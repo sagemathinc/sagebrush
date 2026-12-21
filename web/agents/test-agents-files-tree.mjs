@@ -55,7 +55,8 @@ try {
 
   /** A fresh page: storage cleared (this browser's workspace too), then the page at `query`. */
   const fresh = async (query) => {
-    const url = `${origin}/agents/?speed=20${query}`;
+    // (&chat: the chat view, where the next UI opens on Home (N1); harmless where it doesn't)
+    const url = `${origin}/agents/?speed=20&chat${query}`;
     await send("Page.navigate", { url });
     await until(`location.origin === ${JSON.stringify(origin)} && document.readyState === 'complete'`);
     await ev(`(async () => { localStorage.clear(); for (const d of (await indexedDB.databases?.()) ?? []) await new Promise((r) => { const q = indexedDB.deleteDatabase(d.name); q.onsuccess = q.onerror = q.onblocked = () => r(); }); })()`);
