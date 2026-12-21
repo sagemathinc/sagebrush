@@ -427,16 +427,23 @@ test("lm() of a formula from elsewhere and duplicated()/unique() of a matrix are
   }
 });
 
-test("match.call() refuses a call a builtin other than do.call() made, never shows its values", () => {
-  // (R 4.5.3 shows its own code's expressions there: lapply's FUN(x = X[[i]]), Map's dots[[1L]][[1L]])
-  for (const src of ["f <- function(x) match.call(); lapply(1:2, f)[[1]]",
-                     "f <- function(x, y) match.call(); Map(f, 1, 2)[[1]]",
-                     "Reduce(function(a, b) match.call(), 1:3)",
-                     'g <- function(x) tryCatch(stop("a"), error = function(e) match.call()); g(1)']) {
+test("match.call() refuses the calls whose R form Rill doesn't make, never shows them wrong", () => {
+  // (R 4.5.3 shows its own code's expressions in a builtin's call: lapply's FUN(x = X[[i]]), Map's
+  // dots[[1L]][[1L]], do.call(quote = TRUE)'s base::quote(1); do.call()'s vectors as written, f(x = 1:3); and a
+  // named empty argument doesn't keep its formal, f(x = , 2) is f(x = 2))
+  for (const [src, what] of [
+    ["f <- function(x) match.call(); lapply(1:2, f)[[1]]", "a call a builtin made"],
+    ["f <- function(x, y) match.call(); Map(f, 1, 2)[[1]]", "a call a builtin made"],
+    ["Reduce(function(a, b) match.call(), 1:3)", "a call a builtin made"],
+    ['g <- function(x) tryCatch(stop("a"), error = function(e) match.call()); g(1)', "a call a builtin made"],
+    ['f <- function(x) match.call(); do.call("f", list(1), quote = TRUE)', "a call a builtin made"],
+    ['f <- function(x, y) match.call(); do.call("f", list(1:3, list(a = 1)))', "do.call\\(\\) with an argument other than a single plain value"],
+    ['f <- function(x) match.call(); do.call("f", list(c(a = 1)))', "do.call\\(\\) with an argument other than a single plain value"],
+    ["f <- function(x, y) match.call(); f(x = , 2)", "a call with an empty named argument"]] as const) {
     const r = rill(src, ROOT);
     assert.equal(r.status, 1, src);
     assert.equal(r.stdout, "", src);
-    assert.equal(r.stderr, "Error: Sagebrush's R doesn't support match.call() of a call made by a builtin other than do.call() yet\n", src);
+    assert.match(r.stderr, new RegExp(`^Error: Sagebrush's R doesn't support match\\.call\\(\\) of ${what} yet\\n$`), src);
   }
 });
 

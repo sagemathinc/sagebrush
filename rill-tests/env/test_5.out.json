@@ -70,7 +70,7 @@
    "id": "match-call-empty-arguments-and-do-call",
    "status": 0,
    "stderr": "",
-   "stdout": "f(y = 2)\ng(x = 1)\nh(x = 1, , 3)\n(function (x) \nmatch.call())(x = 1)\nk(x = 2)\n"
+   "stdout": "f(y = 2)\ng(x = 1)\nh(x = 1, , 3)\n(function (x) \nmatch.call())(x = 1)\nk(x = 2)\n[1] TRUE\n(function (x) \nmatch.call())(x = \"a\")\nk(x = a)\n"
   }
  ],
  "file": "rill-tests/env/test_5.R",

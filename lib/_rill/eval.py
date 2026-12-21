@@ -985,8 +985,20 @@ class Session:
         written = frame.call
         if not isinstance(written, ValuesCall) and any(isinstance(a, _Literal) for _, a in written.args):
             # (a builtin's call of the function: R shows its own code's expressions, lapply's FUN(x = X[[i]]),
-            # Map's dots[[1L]][[1L]], R 4.5.3; Rill makes no such call)
-            raise NotSupported("match.call() of a call made by a builtin other than do.call()")
+            # Map's dots[[1L]][[1L]], and do.call(quote = TRUE)'s base::quote(1), R 4.5.3; Rill makes no such call)
+            raise NotSupported("match.call() of a call a builtin made")
+        if isinstance(written, ValuesCall):
+            # (do.call()'s values are the call's own arguments, R 4.5.3: is.numeric(do.call("f", list(1))[[2]]) is
+            # TRUE; Rill shows a single plain value as R does, not yet a vector, a list or an attributed value)
+            for _, a in written.args:
+                if isinstance(a, _Literal) and not (isinstance(a.value, RVector) and len(a.value) == 1
+                                                    and not a.value.attrs):
+                    raise NotSupported("match.call() of do.call() with an argument other than a single plain value")
+            written = Lang(written.fn, [(tag, a.value if isinstance(a, _Literal) else a) for tag, a in written.args])
+        if any(tag is not None and a is MISSING for tag, a in written.args):
+            # (R 4.5.3: f <- function(x, y) match.call(); f(x = , 2) is f(x = 2): a named empty argument doesn't
+            # keep its formal, which Rill's matching doesn't follow yet)
+            raise NotSupported("match.call() of a call with an empty named argument")
         actuals = [(tag, a.expr if isinstance(a, _Promise) else a) for tag, a in written.args]
         if any(isinstance(a, Sym) and a.name == "..." for _, a in actuals) or frame.via_recall:
             raise NotSupported("match.call() of a call forwarding ...")
