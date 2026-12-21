@@ -15,7 +15,10 @@
 //   - the old single key (a page before this one; one still open in another tab may write it again) is read whenever
 //     it's there, merged in, backed up once inside the database, and removed once the merge is written; with keepLegacy
 //     (the Agents page while its classic UI is still offered, ?ui=classic, which reads only that key) it's merged in and
-//     left as it is, never backed up again and never removed, so going back to the classic page loses nothing;
+//     left as it is, never backed up again and never removed, so going back to the classic page loses nothing; its
+//     chats' fields are merged three ways against its copy as last merged (a rename there comes in), but a chat missing
+//     from it is never taken as deleted (the classic page saves last-writer-wins: a stale tab's save lacks newer chats),
+//     and it never takes an artifact away: deletions made on the classic page aren't carried over;
 //   - a tab that goes away with a write still waiting leaves it in a small localStorage journal of its own, merged in by
 //     the next page that loads;
 //   - a write that fails (storage full) is said by the page, and everything stays in memory, written at the next save.
@@ -355,7 +358,9 @@ export class ChatStore {
       // (the old key's copy: against the copy of it last merged, so the classic page's changes since win, and what it
       //  never changed doesn't undo this page's)
       const base = seen ?? (rev !== undefined && revs.get(t.id) === rev ? had : fields ? ({ ...fields, entries: [], artifacts: [] } as unknown as Thread) : undefined);
-      try { threads.set(t.id, had ? mergeThread(base, t, had) : t); } catch { return; }
+      // (the old key's copy never takes an artifact away: a stale classic tab's save lacks the ones made since)
+      const mine = seen && had ? { ...t, artifacts: mergeSeq(t.artifacts ?? [], had.artifacts ?? [], (a) => a.id) } : t;
+      try { threads.set(t.id, had ? mergeThread(base, mine, had) : t); } catch { return; }
       if (!this.born.has(t.id)) this.born.set(t.id, Math.max(born, d === undefined ? 0 : d + 1));
     };
     type Legacy = { threads?: unknown[]; current?: unknown };
@@ -367,10 +372,9 @@ export class ChatStore {
       if (raw !== null) this.extras.legacy = raw;
       if (v && Array.isArray(v.threads)) {
         legacy = v;
+        // (a chat missing from the old key is never taken as deleted: the classic page saves it last-writer-wins, so a
+        //  classic tab loaded before a chat was made writes it without that chat. Its deletions aren't carried over)
         const seen = this.seenThreads();
-        // (a chat the classic page had when last merged and has no more: it deleted it there)
-        const now2 = this.now();
-        if (seen) { const ids = new Set(v.threads.map((t) => (t as Thread | null)?.id)); for (const id of seen.keys()) if (!ids.has(id) && threads.has(id)) { this.dead.set(id, now2); threads.delete(id); this.present.add(id); } }
         for (const t of v.threads) take(t, 0, undefined, undefined, seen?.get((t as Thread | null)?.id ?? ""));
       }
       // (journals: tabs that went away with a write still waiting)
@@ -693,7 +697,10 @@ export class ChatStore {
         const base = seen?.get(t.id);
         // (against the copy last merged: the classic page's changes since win; else, as before, this tab's where they
         //  can't be ranked)
-        try { if (base && here) this.absorb(t.id, JSON.stringify(base), t); else this.absorb(t.id, undefined, t, true); } catch { continue; }
+        // (and never takes an artifact away, as at load)
+        const hereT = here ? s.threads.find((x) => x.id === t.id)! : null;
+        const t2 = hereT ? { ...t, artifacts: mergeSeq(t.artifacts ?? [], hereT.artifacts ?? [], (a) => a.id) } : t;
+        try { if (base && here) this.absorb(t.id, JSON.stringify(base), t2); else this.absorb(t.id, undefined, t2, true); } catch { continue; }
         changed.push(t.id);
       }
       this.extras.legacy = raw;

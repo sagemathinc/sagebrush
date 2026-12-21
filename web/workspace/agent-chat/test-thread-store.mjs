@@ -358,11 +358,31 @@ const storedThread = async (env, id) => { const r = await stored(env, id); retur
   const U = await tab(env2, { keepLegacy: true }); await U.store.flush();
   env2.local.setItem(LEGACY_KEY, JSON.stringify({ threads: [thread("p", [user("1", "a")], { title: "Renamed in classic" })], current: "p" }));
   const U2 = await tab(env2, { keepLegacy: true }); await U2.store.flush();
-  check(U2.state.threads.map((t) => t.id + ":" + t.title).join() === "p:Renamed in classic" && (await stored(env2, "q"))?.deleted !== undefined, "keepLegacy: a chat deleted and one renamed on the classic page since: both taken by the next UI", U2.state.threads.map((t) => t.id + ":" + t.title));
+  check(U2.state.threads.map((t) => t.id + ":" + t.title).join() === "p:Renamed in classic,q:Q" && (await stored(env2, "q"))?.deleted === undefined, "keepLegacy: a rename on the classic page since comes in; a chat missing from the old key is kept (never taken as deleted)", U2.state.threads.map((t) => t.id + ":" + t.title));
   // (a title the next UI changed, which the classic page didn't: kept)
   U2.x("p").title = "Next title"; U2.store.save(U2.state); await U2.store.flush();
   const U3 = await tab(env2, { keepLegacy: true });
   check(U3.x("p").title === "Next title", "…and a title only the next UI changed since isn't undone by the old key", U3.x("p").title);
+}
+{
+  // (keepLegacy, two classic tabs: tab A loaded before chat X was made in tab B; the next UI merges the old key while it
+  //  has X; then A saves its older copy, without X (the classic page saves last-writer-wins). X stays, in the store and
+  //  in the next UI; and an artifact the stale copy lacks isn't taken away)
+  const env = { backend: memoryBackend(), bus: bus(), local: kv() };
+  const art = (id) => ({ id, kind: "code", title: id, body: "", turn_id: "" });
+  const P = thread("p", [user("1", "hi")], { title: "P" });
+  const staleA = JSON.stringify({ threads: [P], current: "p" });
+  env.local.setItem(LEGACY_KEY, JSON.stringify({ threads: [{ ...P, artifacts: [art("k")] }, thread("X", [user("x", "made in tab B")], { title: "X" })], current: "X" }));
+  const N1 = await tab(env, { keepLegacy: true }); await N1.store.flush();
+  check(!!N1.x("X") && !!(await storedThread(env, "X")), "the next UI merges the old key while it has X");
+  env.local.setItem(LEGACY_KEY, staleA); // (classic tab A saves its older copy, without X or the artifact)
+  const N2 = await tab(env, { keepLegacy: true }); await N2.store.flush();
+  const sx = await stored(env, "X");
+  check(!!N2.x("X") && sx?.deleted === undefined && !!sx?.json, "after a stale classic save without X: X is still in the next UI and in the store", { here: N2.state.threads.map((t) => t.id), stored: sx });
+  check(N2.x("p").artifacts.map((a) => a.id).join() === "k", "…and the stale copy doesn't take the artifact away", N2.x("p").artifacts);
+  // (the same while the next UI is open: the classic tab's save heard through the storage event)
+  await N2.store.takeLegacy(staleA); await N2.store.flush();
+  check(!!N2.x("X") && (await stored(env, "X"))?.deleted === undefined && N2.x("p").artifacts.length === 1, "…and heard live (another tab's save): the same");
 }
 {
   // (a corrupt copy elsewhere (the old key, a journal) never stops the store opening)
