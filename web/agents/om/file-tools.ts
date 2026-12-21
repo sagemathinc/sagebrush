@@ -9,9 +9,10 @@
 //     then writeIfUnchanged on the sha it read: refused, with nothing written, if the file changed meanwhile);
 //   - edit needs expected_revision always, and old_string unique (or replace_all), then writeIfUnchanged likewise;
 //   - a location that isn't writable (Cloud, for now) is said so, never worked around;
-//   - outside this browser (a machine's or Cloud's place) nothing is changed unless the person allowed this chat's model
-//     to (its Model settings, off by default), and even then never a hidden file or folder (".bashrc", ".ssh/…"), nor
-//     anything outside the agents' folder where the location names one.
+//   - outside this browser (a machine's or Cloud's place) nothing is changed unless the place keeps history of agents'
+//     changes (caps.history: none does yet) and the person allowed this chat's model to (its Model settings, off by
+//     default), and even then never a hidden file or folder (".bashrc", ".ssh/…"), nor anything outside the agents'
+//     folder where the location names one.
 // A notebook (.ipynb) is read, edited and written as Markdown text (nb-text.ts: MyST, {code-cell} fences), never as
 // its JSON; cells left as they were keep their outputs. notebook_check checks its Markdown cells (nb-check.ts); its
 // code cells aren't run here.
@@ -119,6 +120,8 @@ export function fileTools(d: FileToolsDeps = {}): Tools {
     // (outside this browser: only with the person's leave, for this chat's model; never a hidden file or folder; only in
     //  the agents' folder where the location names one)
     if (r.loc.kind !== "browser") {
+      // (no agent write where the place keeps no history of it: a version before and after, credited to the agent)
+      if (r.loc.caps?.history !== true) throw new EditError(`${r.shown}: ${r.loc.label} doesn't keep history yet (a version of a file before and after each change, credited to you), so files there aren't changed by agents. Nothing was written.`);
       if (!d.writeHosts?.()) throw new EditError(`${r.shown}: you may change files only in this browser (${BROWSER_PLACE}:/…) unless the person allows more. Nothing was written. The person can let this model change files on ${r.loc.label} in its Model settings ("Let it change files outside this browser").`);
       if (r.path.split("/").some((x) => x.startsWith("."))) throw new EditError(`${r.shown}: hidden files and folders (a name starting with ".", such as .bashrc or .ssh) are never changed outside this browser. Nothing was written.`);
       const home = d.agentsFolder?.(r.loc) ?? null;

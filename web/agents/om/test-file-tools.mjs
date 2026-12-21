@@ -21,7 +21,7 @@ function stand(id, place, files = {}, o = {}) {
   const f = new Map(Object.entries(files).map(([p, t]) => [p, { bytes: enc.encode(t), v: 1 }]));
   let gen = 1;
   const L = {
-    id, label: id, kind: "machine", caps: {}, place, canWrite: true, state: "online", writes: 0, beforeWrite: null,
+    id, label: id, kind: "machine", caps: { history: true }, place, canWrite: true, state: "online", writes: 0, beforeWrite: null,
     writable() { return L.canWrite; }, status() { return L.state; }, onChange: () => () => {},
     async list(dir) { const pre = dir === "/" ? "/" : dir + "/"; const seen = new Map(); for (const [p, x] of f) if (p.startsWith(pre)) { const rest = p.slice(pre.length), i = rest.indexOf("/"); if (i < 0) seen.set(p, { path: p, kind: "file", size: x.bytes.length, mtime_ms: 0, version: String(x.v) }); else seen.set(pre + rest.slice(0, i), { path: pre + rest.slice(0, i), kind: "folder", size: 0, mtime_ms: 0, version: "d" }); } return [...seen.values()]; },
     async read(p) { const x = f.get(p); if (!x) throw Object.assign(new Error("missing"), { code: "missing" }); return { bytes: x.bytes.slice(), version: String(x.v), sha256: await sha(x.bytes) }; },
@@ -243,6 +243,12 @@ ok(r.isError, "a path that isn't text: an error result", r.text);
   ok(q.isError && /agents' folder/.test(q.text) && H.now("/home/u/elsewhere.txt") === null, "…and where the location names an agents' folder, nothing outside it", q.text);
   q = await TA.call("write", { path: "lab:/home/u/agents/a.txt", content: "x" });
   ok(!q.isError && H.now("/home/u/agents/a.txt") === "x", "…inside it, allowed", q.text);
+  // (a place that keeps no history of agents' changes: refused even when allowed, the first thing said)
+  const NH = stand("nohist", { name: "nh" }, { "/a.txt": "a\n" }, { caps: {} });
+  q = await fileTools({ locations: () => [NH], writeHosts: () => true }).call("write", { path: "nh:/b.txt", content: "b" });
+  ok(q.isError && /doesn't keep history yet/.test(q.text) && NH.now("/b.txt") === null, "a place that doesn't keep history (no caps.history): an agent's write refused even when the person allowed it", q.text);
+  q = await fileTools({ locations: () => [NH], writeHosts: () => false }).call("write", { path: "nh:/b.txt", content: "b" });
+  ok(q.isError && /doesn't keep history yet/.test(q.text), "…and said first when not allowed either (allowing it wouldn't help)", q.text);
   q = await fileTools({ locations: () => [B] }).call("write", { path: "browser:/mine.txt", content: "m" });
   ok(!q.isError && B.now("/mine.txt") === "m", "this browser's files need no allowance");
 }
