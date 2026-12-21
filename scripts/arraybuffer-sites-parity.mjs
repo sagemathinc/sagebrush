@@ -22,6 +22,11 @@ export const PARITY_REASONS = {
   circular: "the type-level walk's mapped type over a recursive type is circular to tsc 7 (TS2615); TypeScript 5.9's walk keeps a visited set and finished it",
   deferred: "the call returns a type parameter: TypeScript 5.9 takes its constraint (none: opaque, flagged); tsc 7 can't evaluate a conditional type on a generic",
 };
+export function parityReason(key, tsc7) {
+  if (tsc7 === "too-deep" && / :: new XMLHttpRequest \( \) #\d+$/.test(key))
+    return "tsc 7 hits its instantiation limit (TS2589) walking the recursive DOM types of XMLHttpRequest. TypeScript 5.9 tracks visited types and reaches responseXML.defaultView.Float16Array.prototype";
+  return PARITY_REASONS[tsc7];
+}
 // the calls the wrapper can't enclose without changing the program's typing (counted, never silent)
 export const SKIPS = ["super", "optional-chain link", "optional chain", "bind", "type predicate", "asserts", "never", "recursive, inferred return", "inferred field initializer"];
 
@@ -359,6 +364,13 @@ export async function checkParity(root = ROOT, opts = {}) {
   ]);
   timing.together = Date.now() - t0 - timing.census;
   const flagged = p1.located.filter((e) => e.site).map((e) => e.site);
+  // tsc 7 can report TS2589 only on the first use of a type in a checker. For example, which
+  // XMLHttpRequest constructors get a diagnostic changes with the scope. Reveal every store site
+  // of that lib member, so a missing diagnostic gets the same isolated pass 3 as a disagreement.
+  const stores = new Map(c.records.filter((r) => r.kind === "store" && r.target?.lib).map((r) => [r.key, r.target.lib]));
+  const deep = new Set(p1.located.filter((e) => e.code === "TS2589" && e.site).map((e) => stores.get(e.site.key)).filter(Boolean));
+  const reported = new Set(flagged);
+  for (const w of p1.wrappedSites) if (!reported.has(w) && deep.has(stores.get(w.key))) flagged.push(w);
   const same = reusesEarly(flagged.map(atOf), expected.map(atOf)) && flagged.every((w) => early.has(atOf(w)));
   let t = Date.now();
   const kinds = same ? early : flagged.length ? await revealKindsAsync(root, flagged, c) : new Map();
