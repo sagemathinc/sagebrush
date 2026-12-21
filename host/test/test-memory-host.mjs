@@ -24,7 +24,10 @@ try {
   const at = { url: `ws://127.0.0.1:${H.transport.loopbackPort}/sagebrush`, hostId: H.transport.keys.id, hostKey: H.transport.keys.noise.raw };
   const { client } = await pairedClient({ ...at, device: newDevice() }, { kind: "browser", code: p.code });
   ok(["memory_search", "memory_read", "memory_write", "memory_archive", "memory_brief"].every((n) => H.tools.names().includes(n)), "the agents' memory tools are on the host");
-  ok(H.tools.uses("memory_read").join() === "gh" && H.tools.uses("memory_write").join() === "messages" && ["memory_search", "memory_archive", "memory_brief"].every((n) => H.tools.uses(n).length === 0) && ["list_agents", "send_message"].every((n) => H.tools.uses(n).join() === "messages"), "each P6 tool says what it reaches: gh, messages (handoffs, other agents), or nothing beyond its notes");
+  ok(H.tools.uses("memory_read").join() === "gh" && H.tools.uses("memory_write").join() === "messages" && H.tools.uses("memory_archive").length === 0 && ["memory_search", "memory_brief"].every((n) => H.tools.uses(n).join() === "memory") && ["list_agents", "send_message"].every((n) => H.tools.uses(n).join() === "messages"), "each P6 tool says what it reaches: gh, messages (handoffs, other agents), memory (others' notes, the person's briefs), or nothing beyond its notes");
+  // (a strict allowlist offers only untagged tools and the groups the person turned on: memory_search isn't offered)
+  const strict = (allowed) => H.tools.names().filter((n) => { const u = H.tools.uses(n); return u !== undefined && u.every((g) => allowed.includes(g)); });
+  ok(!strict([]).includes("memory_search") && !strict(["chats", "gh", "messages"]).includes("memory_brief") && strict([]).includes("memory_archive"), "a strict model isn't offered memory_search or memory_brief (no memory group to allow yet)");
   const c1 = (await client.call("chat.create", { agent: "claude", title: "one" })).result.conversation.id;
   const c2 = (await client.call("chat.create", { agent: "claude", title: "two" })).result.conversation.id;
 

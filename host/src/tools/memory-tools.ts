@@ -1,6 +1,7 @@
 // What each tool reaches beyond its conversation is its `uses` (a strict allowlist leaves tagged ones out unless the
 // person allows that group): memory_read runs gh checks ("gh"); memory_write can hand off to another agent
-// ("messages"); the others reach only notes the conversation may see ([]).
+// ("messages"); memory_search and memory_brief bring other conversations' notes and the person's briefs into this one
+// ("memory": for an open model, that's sending them to its provider); memory_archive reaches nothing beyond its notes.
 // The memory tools every agent on this host has (P6; memory/store.ts). The conversation a call is from is the host's
 // to say (the tool endpoint's token), so an agent's note is stamped with its own conversation, never one it names.
 //   memory_search {query, kinds?}    notes that match, one line each
@@ -17,7 +18,7 @@ const err = (text: string) => ({ text, isError: true });
 export function registerMemoryTools(t: ToolTable, mem: Memory, checker?: Checker, handleOf: (chat: string) => string | undefined = () => undefined, scopesOf: (chat: string) => Set<string> = () => mem.scopesFor()) {
   t.register({
     name: "memory_search",
-    uses: [],
+    uses: ["memory"],
     description: "Search the person's memory (notes their agents keep: decisions, lessons, procedures, facts, tasks, briefs). Returns one line per note; read one in full with memory_read.",
     inputSchema: { type: "object", properties: { query: { type: "string", description: "words to look for" }, kinds: { type: "array", items: { type: "string", enum: [...KINDS] }, description: "only these kinds" } }, required: ["query"], additionalProperties: false },
     handler: (_chat, a) => {
@@ -81,7 +82,7 @@ export function registerMemoryTools(t: ToolTable, mem: Memory, checker?: Checker
   });
   t.register({
     name: "memory_brief",
-    uses: [],
+    uses: ["memory"],
     description: "Read a brief the person approved, by its name, exactly as they approved it.",
     inputSchema: { type: "object", properties: { name: { type: "string" } }, required: ["name"], additionalProperties: false },
     handler: (chat, a) => {
