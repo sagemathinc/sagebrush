@@ -15,6 +15,8 @@
 // keep that order.
 
 // (first: the pairing code leaves the address bar before anything else runs)
+// (first: whether the next UI is on, before anything draws; page/ui-flag.ts)
+import { uiNext } from "./page/ui-flag";
 import "../workspace/pair-link";
 import "../workspace/space-gate";
 import "../board/blocks";
@@ -69,6 +71,7 @@ import { copyText, fileLinks, md, renderAll, renderComposer, scrollToEnd, typese
 import { submit } from "./page/send";
 import { agentName, current, interrupt, isRunning, live, save, session, state, storeWaiting } from "./page/session";
 import { mountSideFiles, mountSideSplit, mountSideToggle, newFromFiles, toFiles } from "./page/side";
+import { mountSideAccount } from "./page/account";
 import { watchSidebarPress } from "./page/sidebar";
 import { LINUX_PROTO, STORE, draftOf, fullscreen, openArtifact, pairing, setChatHereSection, setConnectedHere, setConnectingTo, setDelegateTasks, setDelegateUi, setDictation, setDraftOf, setEditor, setFullscreen, setOpenArtifact, setPersonIn, setPlaceholderTo, setWaitingFor, setWorkspace, workspace } from "./page/state";
 
@@ -212,6 +215,7 @@ $("#new").onclick = async () => {
   document.body.classList.remove("nav-open");
 };
 mountSideToggle();
+if (uiNext()) mountSideAccount();
 // (C2, William Dec 14: no example prompts with real agents (they were for the scripted stand-in): only the question)
 if (LINUX_PROTO) { document.querySelector("#empty .tries")?.remove(); const sub = document.querySelector("#empty > div"); if (sub) sub.textContent = "Ask anything."; }
 for (const b of document.querySelectorAll<HTMLButtonElement>("[data-try]")) {
