@@ -454,6 +454,36 @@ const makeJournalStore = (Base, journalPatchStore, kindOf) => class JournalStore
       this.yielding = false;
     }
   }
+  /** One agent write on a private, freshly recovered writer, with the workspace lock held.
+   * Unlike an editor's autosave, a rejected request must never replay on the next load.
+   * Commit the complete record first using the journal's marked-record fallback. Its
+   * base proof lets recovery finish a save interrupted before the version or stamp. */
+  async saveHeadless(doc, base, meta) {
+    if (!this.writer || !this.ready || this.released) return this.T.NOT_WRITER;
+    const hash = await hashOf(this.kind, doc);
+    const h = this.history;
+    const next = h.mergedWith(doc, base);
+    const proof = this.fromProof({ from: h.heads() });
+    if (!proof.from || canonical(this.kind.versionedOf(this.withValue(doc, next))) !== canonical(this.kind.versionedOf(doc)))
+      return "the journal cannot keep this exact change on the current history";
+    const saved = await super.save(doc, { journal: { keep: true, hash, unjournaled: true, ...proof } });
+    if (!saved?.saved) return saved;
+    // The change is now durable. A failed append leaves the mark for catch-up,
+    // and a failed stamp leaves the version safely committed in TimeTravel.
+    try {
+      h.admit = env => authoredTooLarge(env) ? { refused: "too large for TimeTravel" } : null;
+      const env = h.commit(next, meta);
+      if (!env || env.notAdmitted) return saved;
+      const row = await this.patches.appended(env.time);
+      if (row.j === undefined) return saved;
+      saved.time = env.time;
+      if (this.synced) this.toldSaved();
+      await super.save({ ...doc, baseRev: saved.rev }, { journal: { j: row.j, hash, at: [env.time], proof: PROOF } });
+    } catch (e) {
+      console.warn("journal: saved record awaiting recovery", e);
+    } finally { h.admit = undefined; }
+    return saved;
+  }
   /** An agent's write (S6, web/page/handover.ts): the next save of exactly `doc` (its versioned value) commits its
    * version with `meta` ({author, step}); any other save first clears it.  Returns the mark: its `time` set once that
    * version is kept. */

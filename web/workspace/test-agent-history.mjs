@@ -22,7 +22,7 @@ import { devtoolsPort } from "../test-port.mjs";
 const here = new URL(".", import.meta.url).pathname;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const out = mkdtempSync(join(tmpdir(), "sb-agent-history-"));
-const built = await Bun.build({ entrypoints: [join(here, "test-agent-history.page.ts")], outdir: out, naming: "page.js", target: "browser", format: "esm" });
+const built = await Bun.build({ entrypoints: [join(here, "test-agent-history.page.ts")], outdir: out, naming: "page.js", target: "browser", format: "esm", define: { __SB_TEST_HOOKS__: "true" } });
 if (!built.success) { console.error(built.logs.join("\n")); process.exit(1); }
 writeFileSync(join(out, "index.html"), `<!doctype html><meta charset="utf-8"><title>agent history test</title>
 <script type="module">
@@ -451,6 +451,143 @@ try {
   check(tools.caps, "this browser's location keeps history (caps.history)");
   check(JSON.stringify(tools.emoji) === JSON.stringify([79, 80]), "an open model's label at the bound with a character outside the BMP: a valid author, the character left out whole: " + JSON.stringify(tools.emoji));
   check(tools.authorFor?.actor === "agent:qwen-qwen3-coder-free" && tools.authorFor?.label === "Qwen3 Coder (free)" && tools.authorFor?.person === "Ada", "an open model's author: its configured name, its id as the actor, control characters dropped: " + JSON.stringify(tools.authorFor));
+  // Abort the actual IndexedDB append with the classic history still shown. Neither
+  // this session nor a subscribed tab may use the aborted patch as a parent.
+  const classicRef = await A.ev(`(async () => {
+    window.classicPath = "/classic-abort.ipynb";
+    window.classicDoc = code => ({ cells: [{ id: "cell", code }] });
+    const { ref } = await w.create(classicPath, { content: classicDoc("old") });
+    window.classic = await new T.NotebookHistory(new T.IdbPatchStore(hdb, ref)).init();
+    T.installAgentHistory({ load: async () => T, db: async () => hdb, IdbPatchStore: T.IdbPatchStore,
+      shown: id => id === ref ? classic : null });
+    return ref;
+  })()`);
+  await B.ev(`(async () => {
+    window.other = await new T.NotebookHistory(new T.IdbPatchStore(hdb, ${JSON.stringify(classicRef)})).init();
+    return true;
+  })()`);
+  const classic = await A.ev(`(async () => {
+    const put = IDBObjectStore.prototype.put;
+    let aborted = false;
+    IDBObjectStore.prototype.put = function (row, ...args) {
+      const req = put.call(this, row, ...args);
+      if (this.name === "history" && row.nb === ${JSON.stringify(classicRef)} && row.env?.meta?.step === "before") {
+        aborted = true;
+        req.onsuccess = () => this.transaction.abort();
+      }
+      return req;
+    };
+    const write = async code => w.asAgent(author).write(classicPath, classicDoc(code), { base: (await w.read(classicPath)).rev })
+      .then(r => r.late || "saved", e => e.code);
+    let first;
+    try { first = await write("new"); } finally { IDBObjectStore.prototype.put = put; }
+    const shown = classic.versions().length;
+    const second = await write("third");
+    const times = classic.versions().map(v => v.time);
+    classic.close();
+    return { aborted, first, shown, second, times, texts: (await versionsOf(${JSON.stringify(classicRef)})).map(v => v.cells[0]) };
+  })()`);
+  check(classic.aborted && classic.first === "storage" && !classic.shown && classic.second === "saved" &&
+    JSON.stringify(classic.texts) === '["old","third"]', "aborted before append cannot parent the next edit: " + JSON.stringify(classic));
+  const remote = await B.ev(`(async () => {
+    for (let i = 0; i < 50 && other.versions().length < 2; i++) await new Promise(r => setTimeout(r, 20));
+    const texts = other.versions().map(v => other.docAt(v.time).cells[0]?.code);
+    const times = other.versions().map(v => v.time);
+    other.close();
+    return { texts, times };
+  })()`);
+  check(JSON.stringify(remote.times) === JSON.stringify(classic.times) && JSON.stringify(remote.texts) === '["old","third"]', "other tab only receives committed patches: " + JSON.stringify(remote));
+  // Unopened notebooks: exercise the actual headless store, including the first recovery.
+  await A.ev(`(async () => {
+    T.registerJournalWriter("notebooks");
+    T.registerJournalWriter("boards");
+    await w.activateJournal();
+    T.installAgentHistory({ load: async () => T, db: async () => hdb, IdbPatchStore: T.IdbPatchStore, IdbStore: T.IdbStore });
+    window.agent = w.asAgent(author);
+    window.record = ref => new T.IdbStore(w.main, ref).loadRecord();
+  })()`);
+  for (const input of ["native", "nbformat", "omitted"]) {
+    const raw = await A.ev(`(async () => {
+      const path = "/raw-${input}.ipynb";
+      const attachments = { "image.png": { "image/png": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgYPgPAAEDAQAIicLsAAAAAElFTkSuQmCC" } };
+      const doc = code => ({ mode: "python", cells: [
+        { id: "intro", type: "markdown", code }, { id: "raw", type: "raw", code: "See image.png", attachments },
+      ] });
+      const { ref } = await w.create(path, { content: doc("Intro") });
+      const before = await record(ref);
+      const content = ${input !== "nbformat"} ? doc("Heading") : { nbformat: 4, nbformat_minor: 5, metadata: {},
+        cells: doc("Heading").cells.map(({ type, code, ...c }) => ({ ...c, metadata: {}, cell_type: type, source: code })) };
+      if (${input === "omitted"}) delete content.cells[1].attachments;
+      const error = await agent.write(path, content, { base: before.rev }).then(() => "", e => e.message);
+      return { error, png: !!before.cells[1].attachments, unchanged: JSON.stringify(before) === JSON.stringify(await record(ref)),
+        versions: (await versionsOf(ref)).length };
+    })()`);
+    check(raw.png && /raw cell attachments/.test(raw.error) && raw.unchanged && !raw.versions,
+      `raw attachment refused before recovery (${input}): ${JSON.stringify(raw)}`);
+  }
+  // Stop just after the headless writer reads its base, before recovery can stamp it.
+  await A.ev(`(async () => {
+    const path = "/gone.ipynb", doc = code => ({ cells: [{ id: "c", code }] });
+    window.gone = (await w.create(path, { content: doc("original") })).ref;
+    const ready = new Promise(resolve => {
+      window.__sbTestHeadless = stage => stage === "load" && new Promise(go => {
+        window.resumeLoad = go;
+        resolve(true);
+      });
+    });
+    window.attempt = agent.write(path, doc("edited"), { base: (await record(gone)).rev }).then(() => "saved", e => e.code);
+    return Promise.race([ready, attempt]);
+  })()`);
+  await B.ev(`(async () => {
+    T.registerJournalWriter("notebooks");
+    T.registerJournalWriter("boards");
+    await w.remove("/gone.ipynb");
+    return w.emptyTrash();
+  })()`);
+  const removed = await A.ev(`(async () => {
+    const absent = !(await record(gone));
+    resumeLoad();
+    const result = await attempt;
+    delete window.__sbTestHeadless;
+    return { absent, result, restored: !!(await record(gone)), listed: (await w.list("/")).some(e => e.ref === gone) };
+  })()`);
+  check(removed.absent && removed.result === "missing" && !removed.restored && !removed.listed,
+    "permanent deletion while recovery is pending stays permanent: " + JSON.stringify(removed));
+  const aborted = await A.ev(`(async () => {
+    const path = "/abort.ipynb", content = { mode: "python", cells: [
+      { id: "c", code: "print(1)", n: "1", outputs: [{ output_type: "stream", name: "stdout", text: "1" }] },
+    ] };
+    const { ref } = await w.create(path, { content });
+    const open = async () => {
+      const store = await T.NB_JOURNAL_HOOK.store(w.main, ref);
+      try { await store.load(); return await store.loadRecord(); } finally { await store.release(); }
+    };
+    const before = await open();
+    let hit = false, failed = false;
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (row, ...args) {
+      const req = put.call(this, row, ...args);
+      if (this.name === "notebooks" && row.id === ref && row.cells[0].code === "print(2)") {
+        hit = true;
+        req.onsuccess = () => this.transaction.abort();
+      }
+      return req;
+    };
+    try {
+      await agent.write(path, { cells: [{ id: "c", code: "print(2)", outputs: [] }] }, { base: before.rev });
+    } catch { failed = true; } finally { IDBObjectStore.prototype.put = put; }
+    const unchanged = JSON.stringify(before) === JSON.stringify(await record(ref));
+    const after = await open();
+    const sameRecord = JSON.stringify(after) === JSON.stringify(before);
+    const retry = await agent.write(path, { cells: [{ id: "c", code: "print(3)", outputs: [] }] }, { base: after.rev });
+    const final = await open();
+    return { hit, failed, unchanged, sameRecord, before: before.cells, after: after.cells, late: retry.late,
+      final: final.cells[0], versions: (await versionsOf(ref)).map(v => v.cells[0]) };
+  })()`);
+  check(aborted.hit && aborted.failed && aborted.unchanged && aborted.sameRecord && aborted.before[0].outputs.length &&
+    JSON.stringify(aborted.before) === JSON.stringify(aborted.after), "aborted record write stays aborted after recovery: " + JSON.stringify(aborted));
+  check(!aborted.late && aborted.final.code === "print(3)" && !aborted.final.outputs.length &&
+    JSON.stringify(aborted.versions) === '["print(1)","print(3)"]', "retry has only the committed versions: " + JSON.stringify(aborted));
   A.close(); B.close();
 } catch (e) {
   fails.push("threw: " + (e?.stack ?? e));
