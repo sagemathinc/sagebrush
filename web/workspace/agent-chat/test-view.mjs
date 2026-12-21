@@ -5,8 +5,8 @@
 //   bun web/workspace/agent-chat/test-view.mjs
 const fakeEl = () => ({ className: "", innerHTML: "", querySelectorAll: () => [] });
 globalThis.document = { createElement: fakeEl };
-const { apply, newThread, errorLine } = await import("./events.ts");
-const { turnNode, userNode, toolHtml, artifactLabel } = await import("./view.ts");
+const { apply, newThread, errorLine, codeLine, TOOL_INPUT_MAX } = await import("./events.ts");
+const { turnNode, userNode, toolHtml, artifactLabel, liveWords, prepHtml } = await import("./view.ts");
 
 const results = [];
 const check = (ok, what, detail) => { results.push([!!ok, what]); if (!ok) console.log("FAIL", what, JSON.stringify(detail)?.slice(0, 500)); };
@@ -245,7 +245,7 @@ check(u.className === "user other", "a kept message with a hostile mode: class o
   e({ type: "thinking_delta", text: "Let me look at the files." });
   e({ type: "thinking_delta", text: " Then plot." });
   const html = turnNode(th, turn, hooks).innerHTML;
-  check(/<details class="thinking"><summary>Thinking<\/summary><div>Let me look at the files\. Then plot\.<\/div><\/details>/.test(html), "#1789: once text comes, the disclosure shows it", html);
+  check(/<details class="thinking" data-k="think:0"><summary>Thinking<\/summary><div>Let me look at the files\. Then plot\.<\/div><\/details>/.test(html), "#1789: once text comes, the disclosure shows it", html);
   const kept = newThread("t-th2", "T");
   apply(kept, { seq: 1, turn_id: "k2", type: "turn_started" }, 1000);
   const kt = kept.entries.find((x) => x.kind === "turn");
@@ -326,6 +326,56 @@ check(u.className === "user other", "a kept message with a hostile mode: class o
   check(a.turn_id === "w1" && tw.parts.some((p) => p.kind === "artifact" && p.id === "/b.board.json"), "an agent's artifact over one the person opened: now the agent's (its turn), with a card in the turn", { a, parts: tw.parts.map((p) => p.kind) });
   e2({ type: "artifact", id: "/c.md", kind: "markdown", title: "c.md", path: "/c.md", body: "# c" });
   check(th.artifacts.find((x) => x.id === "/c.md")?.turn_id === "w1", "an agent's artifact whose event names no turn is its turn's", th.artifacts.find((x) => x.id === "/c.md"));
+}
+
+// ---- the next UI's chat view (page landing S2): a tool's code, a model getting ready, the live line, speeds and cost;
+//      and without `next` (the classic page) nothing of it changes what was drawn before
+{
+  const next = { ...hooks, next: true };
+  const th = newThread("t-s2", "T");
+  let s3 = 0;
+  const e3 = (e) => apply(th, { seq: ++s3, turn_id: "s1", ...e }, 1000);
+  e3({ type: "turn_started" });
+  check(codeLine("\nimport re\nx = 1") === "import re" && codeLine("# a comment\n\n  y = 2") === "y = 2" && codeLine("# only") === "# only" && codeLine(undefined) === "" && codeLine("a".repeat(300)).length === 120, "a Python row's line: the first line of code that says something, capped");
+  e3({ type: "tool_call_started", call: "k1", tool: "run_python", name: "Ran Python", summary: "import re", input: "\nimport re\n" + HOSTILE });
+  e3({ type: "tool_call_finished", call: "k1", status: "ok", duration_ms: 5, body: "out" + HOSTILE });
+  e3({ type: "tool_call_started", call: "k2", tool: "run_python", name: "Ran Python", summary: "", input: 42 });
+  e3({ type: "tool_call_started", call: "k3", tool: "run_python", name: "Ran Python", summary: "big", input: "x".repeat(TOOL_INPUT_MAX + 50) });
+  const tp = th.entries.find((x) => x.kind === "turn");
+  check(tp.tools.k1.input === "\nimport re\n" + HOSTILE && tp.tools.k2.input === undefined && tp.tools.k3.input.length === TOOL_INPUT_MAX, "apply: a tool's input kept when it's a string, capped", { k2: tp.tools.k2.input, k3: tp.tools.k3.input?.length });
+  const h1 = toolHtml(tp.tools.k1, true);
+  check(/data-k="tool:k1"/.test(h1) && /<pre class="in">import re\n/.test(h1) && h1.indexOf('class="in"') < h1.indexOf('class="out"') && !/<img/i.test(h1), "an opened Python row: its code (leading blank lines dropped, escaped), then its output; keyed by its call", h1);
+  check(!/<code>/.test(toolHtml(tp.tools.k2, true)) && /<code><\/code>/.test(toolHtml(tp.tools.k2)), "an empty code chip: not drawn in the next UI; drawn as before without it");
+  // (a model getting ready: one card, replaced in place, never in Thinking; its ready time not counted as the turn's)
+  e3({ type: "model_prep", state: "download", text: "Downloading Qwen" + HOSTILE, done: 1.43e9, total: 2.39e9 });
+  e3({ type: "model_prep", state: "load", text: "Loading onto the GPU", frac: 0.57 });
+  const preps = tp.parts.filter((p) => p.kind === "prep");
+  check(preps.length === 1 && preps[0].state === "load" && preps[0].frac === 0.57 && !tp.parts.some((p) => p.kind === "thinking"), "model_prep: one card per turn, replaced in place, nothing in Thinking", tp.parts);
+  e3({ type: "model_prep", state: "bogus", text: "x" });
+  e3({ type: "model_prep", state: "load", text: "x", frac: 7 });
+  check(tp.parts.filter((p) => p.kind === "prep").length === 1 && tp.parts.find((p) => p.kind === "prep").frac === undefined, "model_prep: an unknown state is ignored, a fraction outside 0..1 dropped");
+  const ph = prepHtml({ kind: "prep", state: "download", text: "Downloading " + HOSTILE, done: 1.43e9, total: 2.39e9 });
+  check(/1\.43\u00a0GB of 2\.39\u00a0GB/.test(ph) && /<progress max="1" value="0\.5983">/.test(ph) && !/<img/i.test(ph), "a download card: its bytes and its bar, escaped", ph);
+  e3({ type: "model_prep", state: "ready", text: "Qwen ready (downloaded 2.39 GB, 14 s)", ms: 14000 });
+  check(tp.prep_ms === 14000 && /class="model-prep ready"/.test(turnNode(th, tp, next).innerHTML), "ready: one quiet line, and its time noted to leave out of the turn's");
+  // (the live line)
+  e3({ type: "turn_speed", phase: "streaming", tps: 6.1, tokens: 54 });
+  check(liveWords(tp) === " · 6.1 tok/s · 54 tokens" && /Working…\s·\s6\.1 tok\/s/.test(turnNode(th, tp, next).innerHTML), "the Working line: a streaming model's speed and tokens so far", liveWords(tp));
+  e3({ type: "turn_speed", phase: "generating", ms: 12000 });
+  check(liveWords(tp) === " · generating · 12 s", "…a model that answers all at once: generating and for how long", liveWords(tp));
+  e3({ type: "turn_speed", phase: "nonsense", ms: 1 });
+  check(tp.live.phase === "generating", "an unknown phase is ignored");
+  // (the turn's speeds and cost; its time without the model's preparation)
+  e3({ type: "turn_usage", usage: { input_tokens: 481, output_tokens: 88, prefill_tps: 210, decode_tps: 6.1, cost_usd: 0.0012 } });
+  e3({ type: "turn_finished", outcome: "completed" });
+  tp.started = 0; tp.finished = 23500;
+  check(tp.live === undefined, "the live figures go when the turn ends");
+  const done = turnNode(th, tp, next).innerHTML;
+  check(/input 481 at 210 tok\/s · output 88 at 6\.1 tok\/s/.test(done) && /\$0\.0012/.test(done) && /<summary>9\.5 s<\/summary>/.test(done), "the footer: both speeds, the cost, and the turn's own time (23.5 s less 14 s of preparation)", done);
+  const classic = turnNode(th, tp, hooks).innerHTML;
+  check(!/tok\/s/.test(classic) && !/\$0\.0012/.test(classic), "without the next UI: no speeds or cost in the footer, as before", classic);
+  e3({ type: "turn_usage", usage: { input_tokens: 1, output_tokens: 1, prefill_tps: -5, decode_tps: 1e9, cost_usd: Infinity } });
+  check(tp.usage.prefill_tps === undefined && tp.usage.decode_tps === undefined && tp.usage.cost_usd === undefined, "speeds and cost that aren't sane numbers are dropped", tp.usage);
 }
 
 const failed = results.filter(([ok]) => !ok);

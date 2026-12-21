@@ -2,6 +2,8 @@
 // The Agents page's smoke test, run for each UI: the next one (?ui=next, page/ui-flag.ts) and the classic one (the
 // default). Open the page; chat with the in-tab scripted agent, which opens a file in a tab beside the chat; start a
 // second chat; switch back to the first; reload, and nothing is lost. Each page-landing slice keeps this passing both ways.
+// S2 (the chat view): a tool row the person opened stays open as the chat is drawn again (the next UI; the classic page
+// draws it closed, as before), and math with a macro defined in the chat renders (the next UI; the classic page as before).
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-smoke.mjs
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -104,6 +106,12 @@ try {
     const a = await stored();
     const first = a?.threads.find((t) => t.id === a.current);
     ok(`SM-${ui}-file-tab`, !!first && first.turns >= 1 && first.artifacts >= 1 && (await ev(`document.querySelectorAll('#artifacts [data-tab]').length`)) >= 1, "a chat with the in-tab agent opens its file in a tab beside the chat", { first });
+    // (S2: the person opens the turn's first tool row)
+    const rows = await ev(`document.querySelectorAll('#log details.tool').length`);
+    ok(`SM-${ui}-tool-rows`, rows >= 1, "the turn has its tool rows", rows);
+    await ev(`(document.querySelector('#log details.tool:not([open]) summary')?.click(), true)`);
+    await sleep(100);
+    ok(`SM-${ui}-row-opened`, await ev(`!!document.querySelector('#log details.tool')?.open`), "the person opens a tool row");
     // (a second chat)
     await ev(`(document.getElementById('new').click(), true)`);
     await until(`!document.querySelector('#artifacts [data-tab]') || !document.body.classList.contains('has-artifact')`, 5000);
@@ -116,6 +124,10 @@ try {
     await sleep(500); // (the chats' save)
     const back = await stored();
     ok(`SM-${ui}-switch-back`, back.current === first.id && back.threads.find((t) => t.id === first.id).entries === first.entries, "back to the first chat: its messages and its file tab are there", back);
+    // (S2: the chat drawn again from scratch: the row the person opened is as they left it in the next UI; as before, its
+    //  default (closed), in the classic page)
+    const reopened = await ev(`!!document.querySelector('#log details.tool')?.open`);
+    ok(`SM-${ui}-row-kept`, reopened === (ui === "next"), ui === "next" ? "back in the chat, the tool row the person opened is still open" : "classic: the chat drawn again draws the row closed, as before", reopened);
     // (a reload: the chats, their replies and files, and the UI chosen, all kept; the next UI without its query, remembered)
     await send("Page.navigate", { url: `${origin}/agents/?speed=20` });
     await sleep(500);
@@ -124,6 +136,12 @@ try {
     const r = await stored();
     const same = JSON.stringify(r.threads.map((t) => [t.id, t.entries, t.turns, t.artifacts]).sort()) === JSON.stringify(back.threads.map((t) => [t.id, t.entries, t.turns, t.artifacts]).sort());
     ok(`SM-${ui}-reload`, same && (await ev(`document.querySelectorAll('#threads [data-thread]').length`)) === 2 && (await ev(`document.body.classList.contains('ui-next')`)) === (ui === "next"), "after a reload: both chats, their replies and files, and the UI chosen", { before: back, after: r });
+    // (S2: a macro defined in the chat, and a built-in one: rendered in the next UI; the classic page as before, unknown:
+    //  KaTeX draws an unknown command in its error colour)
+    await say("Notation: $\\newcommand{\\LL}{\\mathcal{L}}$ so $\\LL_p(E)$ over $\\QQ$.", `document.querySelector('#stop').hidden`);
+    await until(`document.querySelectorAll('#log .user .math .katex, #log .user .math .katex-error').length >= 2`, 15000).catch(() => {});
+    const m = await ev(`(() => { const u = [...document.querySelectorAll('#log .user')].pop(); return { math: u?.querySelectorAll('.math').length ?? 0, katex: u?.querySelectorAll('.math .katex').length ?? 0, errs: u?.querySelectorAll('.katex-error, .katex [style*="cc0000"], .katex [style*="204, 0, 0"]').length ?? 0, html: u?.innerHTML.slice(0, 300) }; })()`);
+    ok(`SM-${ui}-macros`, ui === "next" ? m.katex >= 2 && m.errs === 0 : m.errs > 0, ui === "next" ? "a macro defined in the chat, and \\QQ, render without errors" : "classic: as before, the macros are unknown to the chat's math", m);
     ok(`SM-${ui}-no-errors`, exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
   }
   console.log(`${checks - fails}/${checks} passed${fails ? "" : ", all passed"}`);
