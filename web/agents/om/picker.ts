@@ -12,7 +12,7 @@
 import { PERMISSIVE, type KeyInfo } from "./core-backends";
 import { leftWords, lineWarnings } from "./settings";
 import { rankModels, signalSources, type Ranked } from "./model-rank";
-import { catalogue, forgetKey, unbatch, keyFor, keyInfoCached, keyInfoWords, keyRemembered, keySlot, loopbackOverride, openRouterBase, setKey, shortName, type CatModel, type OpenModel, type Provider } from "./open-model";
+import { catalogue, endpointBase, forgetKey, unbatch, keyFor, keyInfoCached, keyInfoWords, keyRemembered, keySlot, loopbackOverride, openRouterBase, setKey, shortName, type CatModel, type OpenModel, type Provider } from "./open-model";
 
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, props: Record<string, unknown> = {}, ...kids: (Node | string | null)[]): HTMLElementTagNameMap[K] { const e = document.createElement(tag); Object.assign(e, props); e.append(...kids.filter((k): k is Node | string => k !== null)); return e; }
@@ -436,17 +436,28 @@ function drawEndpoint(pane: HTMLElement, now: OpenModel | null | undefined, setP
   const err = el("p", { className: "om-err" });
   const key = keyRow(was ? keySlot(was) : "", "Key (optional)", "that endpoint", true, toHost);
   const refresh = () => {
-    let ok = false;
-    try { ok = /^https?:$/.test(new URL(url.value.trim()).protocol); } catch {}
-    err.textContent = url.value.trim() && !ok ? "The URL is the endpoint's base, http:// or https://, ending in /v1 as a rule." : "";
-    if (!ok || !model.value.trim()) return setPick(null);
-    const base = url.value.trim().replace(/\/+$/, ""), id = model.value.trim().slice(0, 128);
+    const okBase = endpointBase(url.value);
+    err.textContent = url.value.trim() && !okBase ? "The URL is the endpoint's base: https://, or http:// only to this computer or a private address (ending in /v1 as a rule)." : "";
+    if (!okBase || !model.value.trim()) return setPick(null);
+    const base = okBase, id = model.value.trim().slice(0, 128);
     setPick(() => { const m: Picked = { provider: "endpoint", base, model: id, name: id.split("/").pop()!.slice(0, 60), ...(toHost && key.value() ? { _key: key.value() } : {}) }; key.keep(keySlot(m)); return m; }, `${id} at ${new URL(base).host}`);
   };
   // (its key's field shows the key kept for the URL typed)
   const slot0 = was ? keySlot(was) : "";
-  url.oninput = () => { refresh(); if (toHost) return; try { const s = keySlot({ provider: "endpoint", base: url.value.trim() }); if (s !== slot0) key.unsave(); const k = keyFor(s); if (k && !key.input.value && s !== slot0) key.input.value = k; } catch {} };
-  model.oninput = refresh; key.input.oninput = refresh;
+  // (a key filled in for a URL goes again as soon as the URL names another endpoint: a key is only ever used, and kept,
+  //  for the endpoint it was saved for; a URL that isn't a whole allowed base fills nothing)
+  let filledFor = "";
+  url.oninput = () => {
+    if (!toHost) {
+      const b = endpointBase(url.value), s = b ? keySlot({ provider: "endpoint", base: b }) : "";
+      if (s !== slot0) key.unsave();
+      if (filledFor && filledFor !== s) { key.input.value = ""; filledFor = ""; }
+      const k = s ? keyFor(s) : "";
+      if (k && !key.input.value && s !== slot0) { key.input.value = k; filledFor = s; }
+    }
+    refresh();
+  };
+  model.oninput = refresh; key.input.oninput = () => { filledFor = ""; refresh(); };
   pane.replaceChildren(el("p", { className: "om-note", textContent: "Any OpenAI-compatible server (Ollama, LM Studio, vLLM, llama.cpp)." }), el("div", { className: "om-row" }, url), el("div", { className: "om-row" }, model), key.row, err);
   det(toHost ? `${toHost} calls it, so ${toHost} must reach it.` : "It's called from this tab, so it must allow this page's origin (CORS).", key.note);
   refresh();

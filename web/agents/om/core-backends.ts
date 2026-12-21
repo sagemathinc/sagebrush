@@ -61,7 +61,7 @@ export const providerOf = (p: Privacy) => ({ data_collection: p.allowCollection 
 export type KeyInfo = { limit: number | null; remaining: number | null; usage: number | null; reset: string | null; expires: string | null; label?: string; at: number };
 export async function keyInfoOf(base: string, key: string, signal?: AbortSignal): Promise<KeyInfo | null> {
   if (!key) return null;
-  const r = await fetch(base.replace(/\/+$/, "") + "/key", { signal, credentials: "omit", referrerPolicy: "no-referrer", headers: { Authorization: `Bearer ${key}` } }).catch(() => null);
+  const r = await fetch(base.replace(/\/+$/, "") + "/key", { signal, credentials: "omit", referrerPolicy: "no-referrer", redirect: "error", headers: { Authorization: `Bearer ${key}` } }).catch(() => null);
   if (!r?.ok) return null;
   const d = (await r.json().catch(() => null))?.data;
   if (!d || typeof d !== "object") return null;

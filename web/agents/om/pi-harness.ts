@@ -84,7 +84,7 @@ export function webTap(done: (w: WebUse) => void): (ev: any) => void {
 function ourFetch(who: string, isOR: boolean, privacy: (() => Privacy) | undefined, said: (m: string) => void, tapOf?: (body: string | undefined) => ((ev: any) => void) | null): typeof fetch {
   return (async (url: RequestInfo | URL, init?: RequestInit) => {
     const t0 = performance.now();
-    let body = typeof init?.body === "string" ? init.body : undefined, tries = 0, attempts = 0, freeWaited = 0, freeTries = 0;
+    let body = typeof init?.body === "string" ? init.body : undefined, tries = 0, attempts = 0, freeWaited = 0, freeTries = 0, stripped = false;
     // (a ":free" model, rate-limited: retried briefly (Retry-After honoured, FREE_WAIT_MAX in all), then said plainly)
     const freeModel = (() => { try { const m = String(JSON.parse(body ?? "{}")?.model ?? ""); return /:free$/.test(m) ? m : null; } catch { return null; } })();
     // (the OpenAI SDK's own x-stainless-* headers dropped: an endpoint of the person's own (Ollama, LM Studio, a proxy)
@@ -94,7 +94,7 @@ function ourFetch(who: string, isOR: boolean, privacy: (() => Privacy) | undefin
     init = { ...init, headers };
     for (;;) {
       attempts++;
-      const r = await fetch(url, { ...init, ...(body !== undefined ? { body } : {}), credentials: "omit", referrerPolicy: "no-referrer" });
+      const r = await fetch(url, { ...init, ...(body !== undefined ? { body } : {}), credentials: "omit", referrerPolicy: "no-referrer", redirect: "error" });
       if (r.ok) {
         // (a request with web search: its stream also read here, for the searches and their pages)
         const tap = tapOf?.(body);
@@ -109,18 +109,32 @@ function ourFetch(who: string, isOR: boolean, privacy: (() => Privacy) | undefin
       if ((r.status === 402 || r.status === 403) && (src === "openrouter_key_limit" || (r.status === 402 && !src && /key limit|credit limit/i.test(msg)))) fail(new CreditError(CREDIT_LIMIT));
       if (r.status === 402 && (src === "openrouter_credits" || (!src && /insufficient credits|more credits/i.test(msg)))) fail(new CreditError(NO_CREDITS));
       const refused = r.status === 400 || r.status === 404 || r.status === 422;
-      if (refused && body && /reason/i.test(msg) && /"reasoning"/.test(body)) { const b = JSON.parse(body); delete b.reasoning; body = JSON.stringify(b); continue; }
+      // (an endpoint that refuses reasoning fields: asked once more without any of them, then its error stands)
+      if (refused && !stripped && body && /reason/i.test(msg) && /"reasoning/.test(body)) { stripped = true; body = withoutReasoning(body); continue; }
       if (freeModel && (r.status === 429 || /rate.?limit/i.test(msg))) {
         const ra = Number(r.headers.get("retry-after"));
         const wait = Number.isFinite(ra) && ra > 0 ? ra * 1000 : retryMs() * 2 ** freeTries;
         if (freeWaited + wait <= FREE_WAIT_MAX) { freeWaited += wait; freeTries++; await sleep(wait, init?.signal); continue; }
         fail(new FreeLimitError(FREE_LIMITED(who)));
       }
-      if ((r.status >= 500 || r.status === 429 || src === "openrouter_in_flight_budget" || /provider returned error|overloaded|timeout|rate/i.test(msg)) && tries++ < 4) { await sleep(retryMs() * 2 ** tries, init?.signal); continue; }
+      if ((r.status >= 500 || r.status === 429 || src === "openrouter_in_flight_budget" || /provider returned error|overloaded|timed? ?out|rate.?limit|too many requests/i.test(msg)) && tries++ < 4) { await sleep(retryMs() * 2 ** tries, init?.signal); continue; }
       if (r.status === 401) fail(new Error(`${isOR ? "OpenRouter" : "the endpoint"}: the key was refused (401)`));
       fail(new Error(providerFailure(who, r.status, j ?? { error: { message: msg } }, attempts, performance.now() - t0)));
     }
   }) as typeof fetch;
+}
+
+/** A request body without reasoning fields: the top-level `reasoning`, and each message's `reasoning`,
+ *  `reasoning_content` and `reasoning_details` (pi-ai writes a model's thinking back that way). */
+export function withoutReasoning(body: string): string {
+  try {
+    const b = JSON.parse(body);
+    if (b && typeof b === "object") {
+      delete b.reasoning;
+      if (Array.isArray(b.messages)) for (const m of b.messages) if (m && typeof m === "object") { delete m.reasoning; delete m.reasoning_content; delete m.reasoning_details; }
+    }
+    return JSON.stringify(b);
+  } catch { return body; }
 }
 
 /** An OpenAI-compatible model (OpenRouter, any endpoint) as pi-ai's Model, with what the model takes (Caps, as our
