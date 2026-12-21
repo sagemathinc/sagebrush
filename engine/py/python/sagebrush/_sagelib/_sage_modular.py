@@ -1038,7 +1038,7 @@ class DirichletGroup:
 
     def galois_orbits(self, reps_only=False):
         """Orbits under Galois conjugation (chi -> chi^a, a prime to the
-        order); the order of the orbits may differ from Sage's.
+        order). Quadratic cyclotomic values sort by real then imaginary part.
 
         EXAMPLES::
 
@@ -1056,6 +1056,16 @@ class DirichletGroup:
             for c in orbit:
                 seen.add(c._e)
             out.append(chi if reps_only else orbit)
+        if self._lam in (4, 6):
+            # In these imaginary quadratic fields the roots run, in
+            # lexicographic (Re, Im) order, from -1 to 1, conjugates
+            # adjacent with negative imaginary part first.
+            def key(c):
+                return tuple((abs(e - self._lam // 2), -e) for e in c._e)
+            if not reps_only:
+                for orbit in out:
+                    orbit.sort(key=key)
+            out.sort(key=key if reps_only else lambda orbit: key(orbit[0]))
         return out
 
 
