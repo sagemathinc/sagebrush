@@ -306,6 +306,20 @@
    "pr": 17481
   },
   {
+   "name": "sage_all.find_root",
+   "old": "(f, a, b, var=, xtol=, maxiter=)",
+   "new": "(f, a, b, xtol=, rtol=, maxiter=, full_output=)",
+   "reason": "Sage 10.10's own signature",
+   "pr": 20257
+  },
+  {
+   "name": "sage_all.numerical_integral",
+   "old": "(f, a, b, max_points=, params=, eps_abs=, eps_rel=, rule=, algorithm=)",
+   "new": "(func, a, b=, algorithm=, max_points=, params=, eps_abs=, eps_rel=, rule=)",
+   "reason": "Sage 10.10's own signature",
+   "pr": 20257
+  },
+  {
    "name": "numpy.empty_like",
    "old": "(a, dtype=, order=, subok=, shape=)",
    "new": "(prototype, dtype=, order=, subok=, shape=, *, device=)",
