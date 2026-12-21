@@ -184,6 +184,7 @@ export function startHost(o: HostOptions) {
       onEvent: (e) => transport?.notify("chat.event", { event: e }),
       onList: () => transport?.notify("chat.list", { chats: chats!.list() }),
       augment,
+      steerNote: (_meta, context) => { const v = validateContext(context); return v.ok ? contextNote(v.value) : ""; },
       onRemove: (chat) => { memory.forget(chat); standingSent.delete(chat); messages?.forget(chat); xchat?.forget(chat); },
       log,
     });

@@ -42,6 +42,8 @@ export type ChatsOptions = {
   /** what a turn's agent is given for the person's message (memory appended, P6); the log keeps the message as sent.
    *  A failure gives the agent the message as it is. */
   augment?: (meta: ChatMeta, text: string, context?: unknown) => string;
+  /** a steered message's context, as a note to append (P6; main.ts: the context note) */
+  steerNote?: (meta: ChatMeta, context: unknown) => string;
   /** a conversation was removed */
   onRemove?: (chat: string) => void;
   log?: (s: string) => void;
@@ -222,7 +224,9 @@ export class Chats {
       }
       return "started";
     }
-    if (steer && t.steer(text)) { this.receipt(l, { id: m.id, state: "delivered", turn_id: t.id }); return "delivered"; }
+    // (a steer carries its context too: the note, after its text; memory comes with the next turn)
+    const steered = steer && m.context !== undefined && this.o.steerNote ? text + this.o.steerNote(l.meta, m.context) : text;
+    if (steer && t.steer(steered)) { this.receipt(l, { id: m.id, state: "delivered", turn_id: t.id }); return "delivered"; }
     const q = this.queued.get(chat) ?? [];
     q.push(m);
     this.queued.set(chat, q);
