@@ -353,3 +353,29 @@ def unravel_views():
     return [tuple((type(x).__name__, x.tolist()) for x in np.unravel_index(i, (2, 3), order=order))
             for i, order in [(4, "C"), (v, "F"), ([4], "F")]]
 row(unravel_views)
+
+
+# A view of one transposed element shares flat writes. The same string array is a
+# sequence for an element store and broadcasts into the ellipsis view.
+def view_stores():
+    a = np.arange(6).reshape(2, 3).T
+    v = a[1, 0, ...]
+    a.flat[2] = 7
+    src = np.array(["9"])
+    try:
+        v[()] = src
+    except ValueError as e:
+        before = v.item()
+        v[...] = src
+        return type(e).__name__, before, a.tolist()
+    return "stored", a.tolist()
+row(view_stores)
+
+
+# The result's rank decides whether ordered dispatch returns a scalar or an array.
+def view_order():
+    a = np.arange(6).reshape(2, 3).T
+    v = a[2, 1, ...]
+    return (type(np.add(v, v, order="F")).__name__, np.add(a, v, order="C").strides,
+            (v - a).strides, (a >= v).strides, divmod(a, v)[0].strides)
+row(view_order)
