@@ -258,7 +258,7 @@ def test_one_chat_next_at_a_time():
     for t in srv2.threads:
         t.join(10)
     assert srv2.calls == 0 and not srv2.running
-    # LIMIT-BF6-1 (daybreak2): one id repeated while it is in flight is refused,
+    # LIMIT-BF6-1 (the hardening review): one id repeated while it is in flight is refused,
     # not a thread more under the same entry; the cap is counted on its own
     gate2 = threading.Event()
     srv3 = mcp_server.Server(io.StringIO())
@@ -357,7 +357,7 @@ def test_text_cap_in_bytes():
     chat.on_page("chat.message", msg(2, text=at_cap + "x"))
     (m, p), = [x for x in page.sent if x[0] == "chat.rejected"]
     assert p["reason"]["code"] == "too_long" and p["id"] == "m2"
-    # replies too (astra's CORR-BF6-1, daybreak2): bytes of UTF-8, not characters
+    # replies too (the correctness review's CORR-BF6-1, the hardening review): bytes of UTF-8, not characters
     chat.reply("/A.chat", at_cap)
     assert page.sent[-1] == ("chat.reply", {"conversation": "/A.chat", "id": "r1", "text": at_cap})
     n = len(page.sent)
@@ -436,7 +436,7 @@ def test_end_to_end():
         assert got["link"] and got["link"].endswith("pair=%s&port=%d" % (got["code"], got["port"])), got
         c = Client(got["port"])
         assert "result" in c.hello(got["code"])
-        # (once a page has paired, workspace_connect hands out no link and no code: grader's P8)
+        # (once a page has paired, workspace_connect hands out no link and no code: the test review's P8)
         again = rpc(20, "tools/call", {"name": "workspace_connect", "arguments": {}})["result"]["structuredContent"]["result"]
         assert again["paired"] is True and again["link"] is None and again["code"] is None, again
         c.send({"jsonrpc": "2.0", "method": "chat.message", "params": msg(text="hello agent")})

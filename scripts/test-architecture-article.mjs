@@ -45,7 +45,7 @@ bad(board(["https://github.com/sagemathinc/sagebrush-cloud-private/blob/" + A + 
 bad(board(["https://github.com/sagemathinc/sagebrush/blob/master/README.md"]), /not a permalink/, "a branch, not a commit");
 bad(board([url("src/x.ts")], { extra: " See https://github.com/sagemathinc/sagebrush-cloud-private/blob/main/x." }), /text: .*not a permalink/, "a GitHub link written in a note's text");
 ok(board([url("src/x.ts")], { extra: " See https://sagebrush.space/articles/." }), "a link elsewhere is prose");
-// (astra's CORR-ARCH-1 probes: a ref is always checked, whatever it starts with)
+// (the correctness review's CORR-ARCH-1 probes: a ref is always checked, whatever it starts with)
 bad(board(["https://example.com/unpinned"]), /note n0: https:\/\/example\.com\/unpinned is not a permalink/, "a ref to another site");
 bad(board(["javascript:alert(1)"]), /note n0: javascript:alert\(1\) is not a permalink/, "a javascript: ref");
 bad(board(["http://github.com/sagemathinc/sagebrush-cloud-private/blob/main/README.md"]), /note n0: http:\/\/github\.com\/sagemathinc\/sagebrush-cloud-private/, "an http: ref into the private repository");

@@ -1,0 +1,121 @@
+{
+ "cases": [
+  {
+   "id": "delayed-functions",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 99\n[1] 6\n[1] \"fn\"\n[1] \"inner\"\n"
+  },
+  {
+   "id": "delayed-non-function-passed-over",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n"
+  },
+  {
+   "id": "mget-modes",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  x   y \n\"1\" \"z\" \n  x   y \n\"0\" \"z\" \n"
+  },
+  {
+   "id": "mget-mode-length-error",
+   "status": 1,
+   "stderr": "Error in mget(c(\"x\", \"y\"), mode = c(\"numeric\", \"character\", \"list\")) : \n  wrong length for 'mode' argument\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "unused-arguments-not-run",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0\n[1] 0\n[1] 0\n[1] 0\n[1] 0\n[1] FALSE\n[1] 1\n"
+  },
+  {
+   "id": "ls-pattern",
+   "status": 0,
+   "stderr": "",
+   "stdout": "character(0)\n[1] \"x\" \"y\" \"z\"\n[1] \"x\"  \"xy\"\n[1] \"ax\" \"x\" \n[1] \"x\"\n"
+  },
+  {
+   "id": "ls-unsorted-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"b\" \"a\"\n[1] \"b\" \"z\" \"a\" \"c\"\n[1] \"z\" \"a\" \"b\"\n[1] \"y\" \"z\" \"a\" \"b\"\n"
+  },
+  {
+   "id": "topenv-package-name",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"pkg\"\n[1] \"pkg\"\n[1] \"R_GlobalEnv\"\n"
+  },
+  {
+   "id": "exists-na-name",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n[1] FALSE\n[1] FALSE\n"
+  },
+  {
+   "id": "get0-warning-context",
+   "status": 0,
+   "stderr": "Warning message:\nIn get0(\"x\", ifnotfound = as.integer(\"a\")) : NAs introduced by coercion\n",
+   "stdout": "[1] NA\n"
+  },
+  {
+   "id": "get0-error-context",
+   "status": 1,
+   "stderr": "Error in get0(\"x\", ifnotfound = stop(\"bad\")) : bad\nCalls: f -> get0\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "delayed-value-not-forced-in-with-data",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 10\n[1] 1\n"
+  },
+  {
+   "id": "delayed-function-forced-in-with-data",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 24\n[1] 24\n"
+  },
+  {
+   "id": "mget-modes-checked-per-name",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"invalid 'mode' argument 'call'\"\n[1] \"invalid 'mode' argument 'call'\"\n[1] \"invalid 'mode' argument 'bogus'\"\nnamed list()\n[1] 9\n[1] 6\n[1] 9\n[1] 9\nu + v\nz\nx x x x x x \n0 0 0 0 0 0 \n"
+  },
+  {
+   "id": "mget-mode-na-after-missing-name",
+   "status": 1,
+   "stderr": "Error: value for ‘x’ not found\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "list2env-break-and-warning",
+   "status": 1,
+   "stderr": "Warning message:\nIn list2env(list(x = as.integer(\"a\")), e) : NAs introduced by coercion\nWarning message:\nIn list2env(list(x = as.integer(\"a\")), new.env()) :\n  NAs introduced by coercion\nWarning message:\nIn new.env(hash = hash, parent = parent, size = size) :\n  NAs introduced by coercion\nError in list2env(break, new.env()) : \n  no loop for break/next, jumping to top level\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "list2env-next-in-loop",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] 3\n[1] 1\n[1] 3\n[1] 1\n"
+  },
+  {
+   "id": "list2env-forcing-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\ne h p s x \nh p s x \ne x \n[1] 1\nx p \nx p s \nh p x \n[1] 1\n[1] 1\n[1] 2\n[1] 1\n[1] 2\n"
+  },
+  {
+   "id": "ls-word-boundaries-unicode",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"é\"\n[1] \"é\"\n"
+  }
+ ],
+ "file": "rill-tests/env/test_4.R",
+ "format": "rill-out",
+ "v": 1
+}

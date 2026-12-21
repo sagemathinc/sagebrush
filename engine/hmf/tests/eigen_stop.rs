@@ -3,7 +3,7 @@
 //! must return the same eigenspace, never panic.  The modular data was
 //! computed with the cache's lock held (eigen.rs), so an interrupt there
 //! poisoned the lock and every later use of that cache panicked
-//! (astra2's report on plan-nocliffs-S r1).  One test in this binary: the
+//! (the correctness review's report on plan-nocliffs-S r1).  One test in this binary: the
 //! interrupt flag and the check counters are process-wide.
 
 use sagebrush_hmf::field::{Elt, Ideal};
@@ -46,7 +46,7 @@ fn stop_anywhere_in_an_orbit_eigenspace_then_the_same_cache_works() {
         }
     }
     // (every check armed must stop it: a sweep that silently skipped
-    // interruption points would otherwise still pass, astra2's note on #155)
+    // interruption points would otherwise still pass, the correctness review's note on #155)
     assert_eq!(interrupted, total, "{} of {} checks interrupted the eigenspace", interrupted, total);
     println!("STOP orbit_eigenspace: {} checks, {} interrupted, the same cache worked after each", total, interrupted);
 }

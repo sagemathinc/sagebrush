@@ -1,4 +1,4 @@
-# astra's python-metaclass-setattr 96b07400 probe (CORR-96B-1/2); its str
+# the correctness review's python-metaclass-setattr 96b07400 probe (CORR-96B-1/2); its str
 # subclass name case is the str-subclass-attribute-names branch's, left out
 log=[]
 def show(label,f):
