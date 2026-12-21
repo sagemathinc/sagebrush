@@ -98,7 +98,7 @@ export function openXchat(o: { dir: string; chats: Chats; handleOf?: (conversati
   function add(c: Cache, e: LogEvent) {
     const p = e.params as any;
     const push = (who: string, text: string) => { if (!text) return; const x = { seq: e.seq, t: e.t, who, text }; c.texts.push(x); c.chars += text.length; return x; };
-    if (e.method === "chat.message" && typeof p.text === "string") push(p.author === "agent" ? `@${String(p.from ?? "an agent").slice(0, 40)}` : "the person", p.text);
+    if (e.method === "chat.message" && typeof p.text === "string") push(p.author === "agent" ? `@${String(p.from ?? "an agent").slice(0, 40)}` : p.author === "host" ? "this host" : "the person", p.text);
     else if (e.method === "turn.event" && p.event && typeof p.event === "object") {
       const ev = p.event;
       // (a message's text: a revision starts it again; each delta of that revision is appended)

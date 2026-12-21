@@ -38,7 +38,7 @@ export const KINDS = ["pr", "repo", "time", "file"] as const;
 export type WatchKind = (typeof KINDS)[number];
 export const PR_EVENTS = ["head", "checks", "closed", "comment", "label"] as const;
 export const REPO_EVENTS = ["issue", "pr", "release", "push"] as const;
-const MAX_HELD = 300, FILE_WAKES_PER_HOUR = 12, MAX_LINES = 20, MAX_ENDED = 500;
+const PAGE = 100, MESSAGE_CHARS = 56_000, MAX_HELD = 300, FILE_WAKES_PER_HOUR = 12, MAX_LINES = 20, MAX_ENDED = 500;
 /** One conversation's live watches at most (one agent's runaway can't use the host's backstop alone). */
 export const PER_CONVERSATION = 200;
 
@@ -53,7 +53,9 @@ type Held = { line: string; key: string; at: number };
  *  after a crash the same wakes go again as the same message, which the conversation takes once) */
 type State = { watches: Watch[]; paused: boolean; held: Record<string, Held[]>; lost: Record<string, number>; sending: Record<string, number> };
 const isObj = (x: unknown): x is Record<string, any> => !!x && typeof x === "object" && !Array.isArray(x);
-const isWatch = (w: any) => isObj(w) && /^w[0-9a-f]{8}$/.test(w.id) && typeof w.chat === "string" && (KINDS as readonly string[]).includes(w.kind) && Number.isFinite(w.created) && (w.until === null || Number.isFinite(w.until)) && (w.state === "armed" || w.state === "ended") && isObj(w.spec);
+const isWatch = (w: any) => isObj(w) && /^w[0-9a-f]{8}$/.test(w.id) && typeof w.chat === "string" && (KINDS as readonly string[]).includes(w.kind) && Number.isFinite(w.created) && (w.until === null || Number.isFinite(w.until)) && (w.state === "armed" || w.state === "ended") && isObj(w.spec) && specOk(w.kind, w.spec);
+// (what each kind's spec must hold for the watch to be read at all: a record without it is refused at load)
+const specOk = (kind: string, s: Record<string, any>) => kind === "pr" ? typeof s.repo === "string" && Number.isSafeInteger(s.number) && Array.isArray(s.events) : kind === "repo" ? typeof s.repo === "string" && Array.isArray(s.events) : kind === "file" ? typeof s.path === "string" : true;
 const isHeld = (h: any) => isObj(h) && typeof h.line === "string" && typeof h.key === "string" && Number.isFinite(h.at);
 export const WATCHES_STATE: StateFormat<State> = {
   name: "watches", version: 1, initial: () => ({ watches: [], paused: false, held: {}, lost: {}, sending: {} }),
@@ -112,7 +114,8 @@ function regexOf(s: unknown): { ok: true; re?: { test(x: string): boolean } } | 
   const r = safeRegex(s);
   return r.ok ? { ok: true, re: r.value } : { ok: false, why: `the regex ${quote(s, 60)} isn't supported: ${r.why} (JS syntax without backreferences or lookaround)` };
 }
-const testRe = (src: unknown, line: string) => { const r = regexOf(src); return !r.ok || !r.re || r.re.test(line.slice(0, 2000)); };
+// (matched against the whole line or text (the linear matcher takes any length); only what's quoted is cut)
+const testRe = (src: unknown, line: string) => { const r = regexOf(src); return !r.ok || !r.re || r.re.test(line); };
 const utc = (t: number) => new Date(t).toISOString().slice(0, 16).replace("T", " ") + " UTC";
 
 /** Two stats are one file: the same inode on the same device (an inode alone can repeat across file systems). */
@@ -146,13 +149,14 @@ export function validateSpec(spec: unknown, now: number): { ok: true; kind: Watc
   }
   if (kind === "time") {
     const note = typeof spec.note === "string" ? spec.note.slice(0, 500) : "";
-    const every = spec.every_minutes === undefined ? null : typeof spec.every_minutes === "number" && Number.isFinite(spec.every_minutes) && spec.every_minutes >= 1 ? Math.min(Math.round(spec.every_minutes), 7 * 24 * 60) : NaN;
-    if (Number.isNaN(every)) return { ok: false, why: "every_minutes is at least 1" };
+    const every = spec.every_minutes === undefined ? null : Number.isSafeInteger(spec.every_minutes) && spec.every_minutes >= 1 ? Math.min(spec.every_minutes, 7 * 24 * 60) : NaN;
+    if (Number.isNaN(every)) return { ok: false, why: "every_minutes is a whole number, at least 1" };
     const at = typeof spec.at === "string" ? Date.parse(spec.at) : typeof spec.in_minutes === "number" && Number.isFinite(spec.in_minutes) && spec.in_minutes >= 0 ? now + spec.in_minutes * MIN : every ? now + every * MIN : NaN;
     if (Number.isNaN(at)) return { ok: false, why: "a time watch needs at (an ISO time), in_minutes, or every_minutes" };
     if (at > now + MAX_DAYS * DAY) return { ok: false, why: `at most ${MAX_DAYS} days ahead` };
-    // (a repeating reminder's life counts from its first time, not from now)
-    return { ok: true, kind, until: every ? Math.max(at, now) + (life ?? 7 * DAY) : Math.max(at, now) + MIN, spec: { note, ...(every ? { every_minutes: every } : {}) }, seen: { next: Math.max(at, now) } };
+    // (until_hours counts from now, as for every watch; without it, a repeating reminder lives a week from its first
+    //  time, and a single one until just after it)
+    return { ok: true, kind, until: life !== null ? now + life : every ? Math.max(at, now) + 7 * DAY : Math.max(at, now) + MIN, spec: { note, ...(every ? { every_minutes: every } : {}) }, seen: { next: Math.max(at, now) } };
   }
   if (typeof spec.path !== "string" || !spec.path || spec.path.length > 1024 || /[\p{Cc}\p{Zl}\p{Zp}`]/u.test(spec.path)) return { ok: false, why: "path is a file in this host's folders" };
   const fr = regexOf(spec.regex);
@@ -171,7 +175,9 @@ export function openWatches(o: WatchesOptions) {
   let st: State = readState(path, WATCHES_STATE);
   const checks = new Map<string, { at: number; ok: boolean; error?: string }>();
   const sources: (() => WakeSource[])[] = [];
-  let stopped = false;
+  // (stopped: nothing more is checked, sent or written (a poll still under way finds it and drops what it read), but
+  //  for the one save stop makes)
+  let stopped = false, finalSave = false;
 
   // ---- saving: adding and ending on disk first; what a watch saw, shortly after (logged if it can't be written)
   // (ended watches kept a week for the person's view, at most MAX_ENDED of them: the file never grows without end)
@@ -180,12 +186,12 @@ export function openWatches(o: WatchesOptions) {
     const keepIds = new Set(ended.map((w) => w.id));
     return { ...s, watches: s.watches.filter((w) => w.state === "armed" || keepIds.has(w.id)) };
   };
-  const commit = (next: State) => { const k = keep(next); writeState(path, WATCHES_STATE, k); st = k; for (const id of checks.keys()) if (!k.watches.some((w) => w.id === id)) checks.delete(id); };
+  const commit = (next: State) => { if (stopped && !finalSave) return; const k = keep(next); writeState(path, WATCHES_STATE, k); st = k; for (const id of checks.keys()) if (!k.watches.some((w) => w.id === id)) checks.delete(id); };
   // (a change the person or an agent asked for: made on a copy, written, then made to the live objects (a poll under
   //  way holds them: a watch ended here is ended for it too))
-  const apply = (mutate: (s: State) => void) => { const copy: State = structuredClone(st); mutate(copy); writeState(path, WATCHES_STATE, keep(copy)); mutate(st); st = keep(st); };
+  const apply = (mutate: (s: State) => void) => { if (stopped) throw new Error("the watches are stopped"); const copy: State = structuredClone(st); mutate(copy); writeState(path, WATCHES_STATE, keep(copy)); mutate(st); st = keep(st); };
   let saveTimer: ReturnType<typeof setTimeout> | null = null;
-  const saveSoon = () => { saveTimer ??= setTimeout(flush, 100); };
+  const saveSoon = () => { if (!stopped) saveTimer ??= setTimeout(flush, 100); };
   function flush() {
     if (saveTimer) clearTimeout(saveTimer);
     saveTimer = null;
@@ -257,7 +263,10 @@ export function openWatches(o: WatchesOptions) {
     // (the wakes that go: those already on their way when the host stopped, if any, alone (the same message again);
     //  else all of them, saved as on their way before they go)
     const pend = st.sending[chat];
-    const lines = pend ? all.slice(0, pend) : all;
+    // (one message holds at most MESSAGE_CHARS of wakes: the rest go in the next, never cut off)
+    let lines = all;
+    if (pend) lines = all.slice(0, pend);
+    else { let n = 0, size = 0; while (n < all.length && (n === 0 || size + all[n].line.length + 1 <= MESSAGE_CHARS)) { size += all[n].line.length + 1; n++; } lines = all.slice(0, n); }
     if (!pend) { st.sending = { ...st.sending, [chat]: lines.length }; flush(); }
     const lost = st.lost[chat] ?? 0;
     // (the message's id comes from its wakes' keys: delivering the same held wakes twice is one message)
@@ -288,13 +297,16 @@ export function openWatches(o: WatchesOptions) {
   /** Held wakes sent where they can go now (on resume, as a turn ends, as the budget's window rolls). */
   function release() {
     let any = false;
-    for (const chat of Object.keys(st.held)) any = sendHeld(chat) || any;
+    // (a conversation with more than one message's worth goes on as each is taken)
+    for (const chat of Object.keys(st.held)) { for (let i = 0; i < 20 && sendHeld(chat); i++) any = true; }
     if (any) changed();
   }
 
   // ---- polling GitHub (through the checks module: each endpoint once per poll, however many watches ask)
   // (a read is kept until just before the next poll: every watch of one PR or repo shares it)
-  const ghJson = (argv: string[], ms: number) => o.checker.ghJson(argv, o.every?.read ?? Math.max(0, ms - 1000));
+  // (a new watch's first look is read fresh, never an older cached read: its baseline is what's there as it's armed)
+  const ghJson = (argv: string[], ms: number, fresh = false) => o.checker.ghJson(argv, fresh ? 0 : o.every?.read ?? Math.max(0, ms - 1000));
+  const halted = () => stopped || st.paused;
   let prsBusy = false, reposBusy = false;
   async function pollPrs(keys?: string[]) {
     if (st.paused || stopped || (prsBusy && !keys)) return;
@@ -306,7 +318,9 @@ export function openWatches(o: WatchesOptions) {
     for (const w of armed()) if (w.kind === "pr") { const k = `${w.spec.repo}#${w.spec.number}`; if (!keys || keys.includes(k)) groups.set(k, [...(groups.get(k) ?? []), w]); }
     for (const [, ws] of groups) {
       const { repo, number } = ws[0].spec;
-      const r = await ghJson(["pr", "view", String(number), "--repo", repo, "--json", "state,headRefOid,statusCheckRollup,comments,labels,title,url"], every.pr);
+      const r = await ghJson(["pr", "view", String(number), "--repo", repo, "--json", "state,headRefOid,statusCheckRollup,comments,labels,title,url"], every.pr, !!keys);
+      // (stopped or paused while it read: what was read is dropped)
+      if (halted()) return;
       for (const w of ws) {
         if (w.state !== "armed") continue;
         if (r.status !== "ok" || !isObj(r.json)) { checks.set(w.id, { at: now(), ok: false, error: r.status === "ok" ? "gh's answer wasn't an object" : r.error }); continue; }
@@ -321,20 +335,27 @@ export function openWatches(o: WatchesOptions) {
     const comments: any[] = Array.isArray(j.comments) ? j.comments : [];
     const labels: string[] = (Array.isArray(j.labels) ? j.labels : []).map((l: any) => String(l?.name ?? "")).filter(Boolean);
     const cid = (c: any) => String(c?.id ?? c?.url ?? c?.createdAt ?? "");
+    const runs: any[] = Array.isArray(j.statusCheckRollup) ? j.statusCheckRollup : [];
+    // (checks have finished only when none is still to run; the failing ones are those finished and not passed)
+    const done = (c: any) => c?.__typename === "StatusContext" ? !["PENDING", "EXPECTED", ""].includes(String(c?.state ?? "").toUpperCase()) : String(c?.status ?? "COMPLETED").toUpperCase() === "COMPLETED";
+    const finished = runs.length > 0 && runs.every(done);
     if (!s.based) {
+      // (the first look is the baseline: checks already finished at this head are known, not news; a PR that isn't
+      //  open is said at once and the watch ends, whatever events it asked for)
       s.based = true; s.head = head; s.labels = labels; s.comments = comments.map(cid).slice(-500);
-      if (state !== "OPEN" && ev.has("closed")) { w.state = "ended"; w.ended = `closed (${state.toLowerCase() || "not open"})`; fire(w, `${ref} ${title} is already ${state.toLowerCase() || "not open"}: ${url}`, [], true); }
+      if (finished) s.checksFor = head;
+      if (state !== "OPEN") { w.state = "ended"; w.ended = `closed (${state.toLowerCase() || "not open"})`; fire(w, `${ref} ${title} is already ${state.toLowerCase() || "not open"}: ${url}`, [], true); }
       saveSoon();
       return;
     }
     if (ev.has("head") && head && head !== s.head) fire(w, `${ref} ${title}: its head moved ${String(s.head).slice(0, 10)} → ${head.slice(0, 10)}: ${url}`);
     if (head !== s.head) { s.head = head; s.checksFor = undefined; }
     if (ev.has("checks")) {
-      const sum = rollup(j.statusCheckRollup);
-      if ((sum.startsWith("passing") || sum.startsWith("failing")) && s.checksFor !== head) {
+      if (finished && s.checksFor !== head) {
         s.checksFor = head;
-        const failing = (Array.isArray(j.statusCheckRollup) ? j.statusCheckRollup : []).filter((c: any) => !["SUCCESS", "NEUTRAL", "SKIPPED"].includes(String(c?.conclusion || c?.state || "").toUpperCase())).slice(0, 10);
-        fire(w, `${ref} ${title}: its checks at ${head.slice(0, 10)} finished: ${sum}: ${url}`, failing.map((c: any) => `failed: ${quote(c?.name ?? c?.context ?? "?", 100)}${ghUrl(c?.detailsUrl || c?.targetUrl) ? ` ${ghUrl(c?.detailsUrl || c?.targetUrl)}` : ""}`));
+        const sum = rollup(runs);
+        const failingAll = runs.filter((c: any) => !["SUCCESS", "NEUTRAL", "SKIPPED"].includes(String(c?.conclusion || c?.state || "").toUpperCase()));
+        fire(w, `${ref} ${title}: its checks at ${head.slice(0, 10)} finished: ${sum}: ${url}`, [...failingAll.slice(0, 10).map((c: any) => `failed: ${quote(c?.name ?? c?.context ?? "?", 100)}${ghUrl(c?.detailsUrl || c?.targetUrl) ? ` ${ghUrl(c?.detailsUrl || c?.targetUrl)}` : ""}`), ...(failingAll.length > 10 ? [`(and ${failingAll.length - 10} more failed)`] : [])]);
       }
     }
     if (ev.has("comment")) {
@@ -346,7 +367,9 @@ export function openWatches(o: WatchesOptions) {
     s.comments = comments.map(cid).slice(-500);
     if (ev.has("label")) {
       const before = new Set<string>(s.labels ?? []);
-      for (const l of labels.filter((l) => !before.has(l) && (!w.spec.label || l === w.spec.label)).slice(0, 5)) fire(w, `${ref} ${title}: labelled ${quote(l, 80)}: ${url}`);
+      const added = labels.filter((l) => !before.has(l) && (!w.spec.label || l === w.spec.label));
+      for (const l of added.slice(0, 5)) fire(w, `${ref} ${title}: labelled ${quote(l, 80)}: ${url}`);
+      if (added.length > 5) fire(w, `${ref} ${title}: and ${added.length - 5} more labels added: ${url}`);
     }
     s.labels = labels;
     if (ev.has("closed") && state && state !== "OPEN") { w.state = "ended"; w.ended = `closed (${state.toLowerCase()})`; fire(w, `${ref} ${title} was ${state === "MERGED" ? "merged" : "closed"}: ${url}`, [], true); }
@@ -367,12 +390,13 @@ export function openWatches(o: WatchesOptions) {
       const got: Record<string, unknown> = {};
       const failed: Record<string, string> = {};
       const read = async (k: string, path: string) => {
-        const r = await ghJson(["api", path], every.repo);
+        if (halted()) return;
+        const r = await ghJson(["api", path], every.repo, !!only);
         if (r.status === "ok") got[k] = r.json; else failed[k] = r.error;
       };
-      if (events.has("issue")) await read("issues", `repos/${repo}/issues?state=all&sort=created&direction=desc&per_page=30`);
-      if (events.has("pr")) await read("pulls", `repos/${repo}/pulls?state=all&sort=created&direction=desc&per_page=30`);
-      if (events.has("release")) await read("releases", `repos/${repo}/releases?per_page=10`);
+      if (events.has("issue")) await read("issues", `repos/${repo}/issues?state=all&sort=created&direction=desc&per_page=${PAGE}`);
+      if (events.has("pr")) await read("pulls", `repos/${repo}/pulls?state=all&sort=created&direction=desc&per_page=${PAGE}`);
+      if (events.has("release")) await read("releases", `repos/${repo}/releases?per_page=${PAGE}`);
       if (events.has("push")) {
         // (a push watch's branch: the one it names, else the repo's default, found once and kept)
         for (const w of ws) if ((w.spec.events as string[]).includes("push") && !w.spec.branch && !w.seen?.branch) {
@@ -383,6 +407,7 @@ export function openWatches(o: WatchesOptions) {
         const branches = [...new Set(ws.map((w) => w.spec.branch ?? w.seen?.branch).filter((b): b is string => typeof b === "string"))];
         for (const b of branches) await read(`branch:${b}`, `repos/${repo}/branches/${encodeURIComponent(b)}`);
       }
+      if (halted()) return;
       for (const w of ws) {
         if (w.state !== "armed") continue;
         const ev: string[] = w.spec.events, b = w.spec.branch ?? w.seen?.branch;
@@ -398,6 +423,8 @@ export function openWatches(o: WatchesOptions) {
     // (a baseline per event: an endpoint that failed on the first poll has its own first look later)
     const based: Record<string, boolean> = (s.basedOn ??= {});
     const firstOf = (e: string) => { const f = !based[e]; based[e] = true; return f; };
+    // (a full page with nothing already seen: there may be more past it, said rather than missed silently)
+    const beyond = (raw: unknown, items: any[], seen: (x: any) => boolean) => Array.isArray(raw) && raw.length >= PAGE && !items.some(seen);
     const labelled = (i: any) => !w.spec.label || (Array.isArray(i?.labels) ? i.labels : []).some((l: any) => (l?.name ?? l) === w.spec.label);
     if (ev.has("issue") && got.issues !== undefined) {
       const items = (Array.isArray(got.issues) ? got.issues : []).filter((i: any) => !i?.pull_request && intOk(i?.number));
@@ -406,6 +433,7 @@ export function openWatches(o: WatchesOptions) {
         const fresh = items.filter((i: any) => i.number > (s.issue ?? 0) && labelled(i) && testRe(w.spec.title_regex, String(i.title ?? ""))).reverse();
         for (const i of fresh.slice(0, 8)) fire(w, `${repo}: a new issue #${i.number} ${quote(i.title, 160)} by ${quote(i.user?.login ?? "?", 60)}: ${ghUrl(i.html_url) || `https://github.com/${repo}/issues/${i.number}`}`);
         if (fresh.length > 8) fire(w, `${repo}: and ${fresh.length - 8} more new issues: https://github.com/${repo}/issues`);
+        if (beyond(got.issues, items, (i: any) => i.number <= (s.issue ?? 0))) fire(w, `${repo}: more than ${PAGE} issues and PRs since the last look; older ones may not be said: https://github.com/${repo}/issues`);
       }
       s.issue = max;
     }
@@ -416,13 +444,19 @@ export function openWatches(o: WatchesOptions) {
         const fresh = items.filter((p: any) => p.number > (s.pr ?? 0) && (!w.spec.base || p.base?.ref === w.spec.base) && labelled(p) && testRe(w.spec.title_regex, String(p.title ?? ""))).reverse();
         for (const p of fresh.slice(0, 8)) fire(w, `${repo}: a new PR #${p.number} ${quote(p.title, 160)} by ${quote(p.user?.login ?? "?", 60)} into ${quote(p.base?.ref ?? "?", 80)}: ${ghUrl(p.html_url) || `https://github.com/${repo}/pull/${p.number}`}`);
         if (fresh.length > 8) fire(w, `${repo}: and ${fresh.length - 8} more new PRs: https://github.com/${repo}/pulls`);
+        if (beyond(got.pulls, items, (p: any) => p.number <= (s.pr ?? 0))) fire(w, `${repo}: more than ${PAGE} PRs since the last look; older ones may not be said: https://github.com/${repo}/pulls`);
       }
       s.pr = max;
     }
     if (ev.has("release") && got.releases !== undefined) {
       const items = (Array.isArray(got.releases) ? got.releases : []).filter((r: any) => intOk(r?.id) && !r.draft);
       const known = new Set<number>(s.releases ?? []);
-      if (!firstOf("release")) for (const r of items.filter((r: any) => !known.has(r.id)).slice(0, 5).reverse()) fire(w, `${repo}: a new release ${quote(r.tag_name, 80)} ${quote(r.name, 120)}: ${ghUrl(r.html_url) || `https://github.com/${repo}/releases`}`);
+      if (!firstOf("release")) {
+        const fresh = items.filter((r: any) => !known.has(r.id));
+        for (const r of fresh.slice(0, 5).reverse()) fire(w, `${repo}: a new release ${quote(r.tag_name, 80)} ${quote(r.name, 120)}: ${ghUrl(r.html_url) || `https://github.com/${repo}/releases`}`);
+        if (fresh.length > 5) fire(w, `${repo}: and ${fresh.length - 5} more new releases: https://github.com/${repo}/releases`);
+        if (beyond(got.releases, items, (r: any) => known.has(r.id))) fire(w, `${repo}: more than ${PAGE} releases since the last look; older ones may not be said: https://github.com/${repo}/releases`);
+      }
       s.releases = [...new Set([...(s.releases ?? []), ...items.map((r: any) => r.id)])].slice(-100);
     }
     if (ev.has("push")) {
@@ -441,12 +475,20 @@ export function openWatches(o: WatchesOptions) {
     const t = now();
     if (!st.paused) {
       for (const w of armed()) {
+        // (past its end first: a watch that expired says only that (with any file lines still waiting), even if it
+        //  was due too)
+        if (w.until !== null && t >= w.until) {
+          const q: string[] = w.kind === "file" ? w.seen?.queued ?? [] : [];
+          if (w.seen?.queued) w.seen.queued = [];
+          w.state = "ended"; w.ended = "expired";
+          fire(w, `${what(w)}: this watch reached its end and expired. Set it again if it's still needed.`, q.length ? [`${q.length} line${q.length === 1 ? "" : "s"} it held back:`, ...q.slice(-MAX_LINES).map((l) => `(quoted, untrusted) ${quote(l, 300)}`)] : [], true);
+          continue;
+        }
         if (w.kind === "time" && w.seen?.next !== undefined && t >= w.seen.next) {
           const every = w.spec.every_minutes as number | undefined;
           if (every) { w.seen.next = w.seen.next + Math.ceil((t - w.seen.next + 1) / (every * MIN)) * every * MIN; fire(w, `a reminder${w.spec.note ? `: ${quote(w.spec.note, 500)}` : ""}`); }
           else { w.state = "ended"; w.ended = "fired"; fire(w, `a reminder${w.spec.note ? `: ${quote(w.spec.note, 500)}` : ""}`, [], true); }
         } else if (w.kind === "file") fileSeen(w);
-        if (w.state === "armed" && w.until !== null && t >= w.until) { w.state = "ended"; w.ended = "expired"; fire(w, `${what(w)}: this watch reached its end and expired. Set it again if it's still needed.`, [], true); }
       }
     }
     release();
@@ -458,6 +500,17 @@ export function openWatches(o: WatchesOptions) {
     if (existsSync(fds)) { try { return o.inside(readlinkSync(`${fds}/${fd}`)); } catch { return false; } }
     // (no /proc: the path resolved now must be inside, and be the very file that was opened (device and inode))
     try { const real = realpathSync(abs); return o.inside(real) && sameFile(lstatSync(real), fstatSync(fd)); } catch { return false; }
+  }
+  /** A file watch's waiting lines, sent if a wake is free this hour. */
+  function sendQueued(w: Watch) {
+    const s = w.seen ?? {};
+    if (!s.queued?.length) return;
+    s.wakes = (s.wakes ?? []).filter((t: number) => now() - t < HOUR);
+    if (s.wakes.length >= FILE_WAKES_PER_HOUR) return;
+    s.wakes.push(now());
+    const all: string[] = s.queued, n: number = Math.max(s.matched ?? 0, all.length);
+    s.queued = []; s.matched = 0;
+    fire(w, `${n} new line${n === 1 ? "" : "s"} in ${quote(w.spec.path, 200)}${w.spec.regex ? ` matching ${quote(w.spec.regex, 80)}` : ""}`, [...all.slice(-MAX_LINES).map((l) => `(quoted, untrusted) ${quote(l, 300)}`), ...(n > MAX_LINES ? [`(and ${n - MAX_LINES} earlier lines)`] : [])]);
   }
   function fileSeen(w: Watch) {
     const abs = o.hostPath(w.spec.path);
@@ -473,10 +526,12 @@ export function openWatches(o: WatchesOptions) {
       fd = openSync(abs, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
       const fst = fstatSync(fd);
       if (!fst.isFile() || !sameFile(before, fst) || o.hostPath(w.spec.path) !== abs || !sameFile(statSync(abs), fst) || !openedInside(fd, abs)) { checks.set(w.id, { at: now(), ok: false, error: "not a plain file in this host's folders" }); return; }
-      const size = fst.size, s = (w.seen ??= {});
-      if (s.offset === undefined) { s.offset = size; saveSoon(); checks.set(w.id, { at: now(), ok: true }); return; }
-      if (size < s.offset) s.offset = 0; // (rotated or cut: read it from the start)
-      if (size === s.offset) { checks.set(w.id, { at: now(), ok: true }); return; }
+      const size = fst.size, s = (w.seen ??= {}), id = `${fst.dev}:${fst.ino}`;
+      if (s.offset === undefined) { s.offset = size; s.file = id; saveSoon(); checks.set(w.id, { at: now(), ok: true }); return; }
+      // (another file now at the path (rotated), or this one cut: read it from the start)
+      if (size < s.offset || (s.file !== undefined && s.file !== id)) { s.offset = 0; s.file = id; saveSoon(); }
+      s.file ??= id;
+      if (size === s.offset) { checks.set(w.id, { at: now(), ok: true }); sendQueued(w); return; }
       const n = Math.min(size - s.offset, 64 << 10), buf = Buffer.alloc(n);
       const got = readSync(fd, buf, 0, n, s.offset);
       // (whole lines only, cut at a newline byte (never inside a character): a line still being written is read next
@@ -494,14 +549,10 @@ export function openWatches(o: WatchesOptions) {
       s.offset += take;
       checks.set(w.id, { at: now(), ok: true });
       const lines = text.split("\n").filter((l) => l && testRe(w.spec.regex, l));
-      if (!lines.length) { saveSoon(); return; }
-      s.wakes = (s.wakes ?? []).filter((t: number) => now() - t < HOUR);
-      // (at most 12 wakes an hour: past that, lines wait and go with the next one)
-      s.queued = [...(s.queued ?? []), ...lines.map((l) => l.slice(0, 300))].slice(-200);
-      if (s.wakes.length >= FILE_WAKES_PER_HOUR) { saveSoon(); return; }
-      s.wakes.push(now());
-      const all: string[] = s.queued; s.queued = [];
-      fire(w, `${all.length} new line${all.length === 1 ? "" : "s"} in ${quote(w.spec.path, 200)}${w.spec.regex ? ` matching ${quote(w.spec.regex, 80)}` : ""}`, [...all.slice(-MAX_LINES).map((l) => `(quoted, untrusted) ${quote(l, 300)}`), ...(all.length > MAX_LINES ? [`(and ${all.length - MAX_LINES} earlier lines)`] : [])]);
+      // (at most 12 wakes an hour: past that, lines wait, and go with the next wake or as soon as one is free)
+      if (lines.length) { s.queued = [...(s.queued ?? []), ...lines.map((l) => l.slice(0, 300))].slice(-200); s.matched = (s.matched ?? 0) + lines.length; }
+      saveSoon();
+      sendQueued(w);
     } catch (e: any) {
       checks.set(w.id, { at: now(), ok: false, error: e?.code === "ENOENT" ? "the file isn't there (yet)" : String(e?.code ?? e?.message ?? e) });
     } finally { if (fd >= 0) try { closeSync(fd); } catch {} }
@@ -528,10 +579,13 @@ export function openWatches(o: WatchesOptions) {
       const w: Watch = { id: "w" + randomBytes(4).toString("hex"), chat, kind: v.kind, created: now(), until: v.until, state: "armed", spec: v.spec, ...(v.seen ? { seen: v.seen } : {}) };
       try { apply((s) => { s.watches.push(s === st ? w : structuredClone(w)); }); } catch (e) { return { ok: false, why: `it couldn't be saved: ${(e as Error).message}` }; }
       changed();
-      // (GitHub's baseline at once, so what happens from now on is seen)
-      if (w.kind === "pr") void pollPrs([`${w.spec.repo}#${w.spec.number}`]);
-      if (w.kind === "repo") void pollRepos([w.spec.repo]);
-      if (w.kind === "file") fileSeen(w);
+      // (the baseline at once, so what happens from now on is seen; while the person pauses, nothing is read: the
+      //  first look comes after they resume)
+      if (!st.paused) {
+        if (w.kind === "pr") void pollPrs([`${w.spec.repo}#${w.spec.number}`]);
+        if (w.kind === "repo") void pollRepos([w.spec.repo]);
+        if (w.kind === "file") fileSeen(w);
+      }
       return { ok: true, watch: w, text: `Watching: ${describe(w)}. You'll get a message from this host when it fires; you don't need to check.` };
     },
     /** End a watch: an agent its own conversation's (chat), the person any (chat null). Written before it ends. */
@@ -584,6 +638,6 @@ export function openWatches(o: WatchesOptions) {
     tick,
     flush,
     // (what's waiting stays held, on disk: sent after the next start)
-    stop() { stopped = true; for (const t of timers) clearInterval(t); clearTimeout(firstPoll); for (const b of batching.values()) clearTimeout(b); batching.clear(); flush(); },
+    stop() { if (stopped) return; stopped = true; for (const t of timers) clearInterval(t); clearTimeout(firstPoll); for (const b of batching.values()) clearTimeout(b); batching.clear(); finalSave = true; flush(); finalSave = false; },
   };
 }

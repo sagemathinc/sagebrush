@@ -8,21 +8,25 @@ A watch is data, never a command. An agent sets one with the `watch` tool. It be
 
 | kind | what it watches | polled |
 |---|---|---|
-| `pr {repo, number, events?, comment_regex?, label?}` | `head` moved; `checks` all finished at the head (the failing ones named); `closed` (merged or closed, then it ends); `comment` (matching); `label` added | every 60 s |
+| `pr {repo, number, events?, comment_regex?, label?}` | `head` moved; `checks` all finished at the head, none still running (the failing ones named); `closed` (merged or closed, then it ends); `comment` (matching); `label` added | every 60 s |
 | `repo {repo, events, label?, title_regex?, base?, branch?}` | a new `issue`; a new `pr` (into base); a new `release` (never a draft); a `push` to a branch (default: the repo's default) | every 3 min |
-| `time {at? \| in_minutes? \| every_minutes?, note}` | a reminder, once or repeating (on its grid: a host that was down fires once, not once per missed slot) | every 5 s |
-| `file {path, regex?}` | new whole lines appended to a file in the agents' folder (at most 12 wakes an hour; more lines go with the next) | every 5 s |
+| `time {at? \| in_minutes? \| every_minutes?, note}` | a reminder, once or repeating every whole number of minutes (on its grid: a host that was down fires once, not once per missed slot) | every 5 s |
+| `file {path, regex?}` | new whole lines appended to a file in the agents' folder (`app.log` and `/app.log` are the same file, at its top; at most 12 wakes an hour; more lines wait, and go as soon as a wake is free) | every 5 s |
 
 - **GitHub goes through the shared checks module** (`checks/checks.ts`, `ghJson`). The host's own gh runs with a fixed argv the host built, behind the same sign-in check, time limit, output cap and concurrency as memory's checks. A read is kept until just before the next poll, so however many watches name one PR or repo, gh is asked once per poll.
-- **The first look is the baseline:** only what happens after a watch is set wakes anyone. A PR already closed says so at once, and the watch ends.
+- **The first look is the baseline:** only what happens after a watch is set wakes anyone. It's read fresh (never an older read another watch made), and checks already finished at the head are part of it. A PR that isn't open says so at once, and the watch ends, whatever events it asked for.
+- **Lists:** a repo's issues, PRs and releases are read 100 at a time; a page with nothing already seen says that more may have been missed. Past five at once, labels and releases are counted ("and 3 more"), as issues and PRs are past eight.
+- **Stopped or paused while reading:** what was read is dropped; nothing is said or written. A watch added while paused reads nothing until the person resumes.
 - **Files:**
   - only under the agents' folder, never the host's own folder;
   - only a plain file: a pipe, a device or a folder is refused, and never opened;
   - opened without following a link and without blocking, then checked to still be the same file (device and inode) the path names, and, by what this process actually opened (`/proc/self/fd`; without /proc, the path resolved again, with the same device and inode), inside the agents' folder and not the host's own, so a link swapped in for the file or for a folder along its path is refused, not read;
-  - only whole lines are read; a line still being written waits;
+  - only whole lines are read; a line still being written waits (a single line longer than one 64 KB read is taken as it is, so a file without newlines can't stall the watch);
+  - another file at the path (rotated: a different device or inode), or the file cut shorter, is read from its start;
+  - a regex is matched against the whole line; only what's quoted is cut;
   - past 12 wakes an hour, new lines wait for the next wake, each cut to 300 characters.
 - **Regexes:** an agent's regex is matched in linear time (`safe-regex.ts`), never by JavaScript's backtracking RegExp. One with a line break, a control or an invisible character is refused, and a wake quotes the regex it names.
-- **A watch's life:** 7 days by default, at most 30 (`until_hours`); a reminder's is counted from when it's due. Reaching its end wakes it once with "expired".
+- **A watch's life:** 7 days by default, at most 30; `until_hours` counts from when it's set. Without it, a repeating reminder lives 7 days from its first time, and a single one until it's fired. Reaching its end wakes it once with "expired", and only that, even if it was due too; a file watch's lines still waiting go with it.
 - **A failed read** is said on that watch only ("last checked … failed"); other watches of the same repo go on.
 - **Limits:** 200 live watches in a conversation; ended watches are kept a week for the person's view, at most 500.
 - **Not built:** a watch on a command (an agent runs commands with its own tools) or on another agent's turn.
@@ -36,7 +40,7 @@ A watch is data, never a command. An agent sets one with the `watch` tool. It be
   - If the host can't take it now (it's restarting for an upgrade, or the conversation's log couldn't be read at start), it's tried again after 10 s, then 20 s and so on, at most every 10 minutes; the overview says "delivery failed; trying again".
   - If it's in the conversation but its turn can't start, the person is told so in a notice, and it's never written again.
   - It's never dropped. Past 300 held for one conversation, the oldest are counted and said as a number.
-- **Batching:** a conversation's wakes within a few seconds are one message. Its id comes from the wakes in it, so sending it again is the same message.
+- **Batching:** a conversation's wakes within a few seconds are one message, of at most 56,000 characters: more go in the next message, never cut off. Its id comes from the wakes in it, so sending it again is the same message.
 - **Untrusted text:** anything a wake quotes (titles, comments, file lines, check names) is untrusted. It's quoted on one line, with control, separator and invisible characters (bidi controls, zero-width characters, tags) removed, and the message says it's data, not instructions. Links are GitHub's own only.
 - **A conversation that's gone** (its folder removed): its watches end.
 
@@ -47,6 +51,7 @@ A watch is data, never a command. An agent sets one with the `watch` tool. It be
   - 50 wakes a day plus 25 for each conversation with something live, or the person's own number, or +50 for 24 hours;
   - a conversation may use 3× its share while the host's budget has room;
   - past either limit, wakes are held, with the reason shown, and sent once there's room;
+  - every wake is counted, however big the budget (a conversation's wakes within a minute are kept as one count);
   - never dropped.
 - **Ending:** the person can end any watch (`sensor.end`). An agent can end only its own conversation's (`unwatch`).
 - **One overview** (`sensor.list`): everything that can wake the person's agents, from every source (watches, and sensors and schedules as they register), with its conversation, what it watches, its state, its last wake and when it was last checked.

@@ -89,7 +89,8 @@ const within = (root: string, p: string) => p === root || p.startsWith(root + se
  *  that leads out of the folder isn't followed, and nothing under the host's own folders (`hidden`: its state, its
  *  keys) is ever looked at, even when the working folder holds them (it's the home folder by default). */
 export function underWork(work: string, p: string, hidden: string[] = []): string | null {
-  const abs = resolve(work, "." + p);
+  // (a path is from the folder's top, with or without its leading "/": "app.log" is /app.log, never /.app.log)
+  const abs = resolve(work, "./" + p);
   if (abs !== work && !abs.startsWith(work + sep)) return null;
   if (hidden.some((h) => within(h, abs))) return null;
   // (the nearest part of it that exists must really be in the folder)
@@ -230,7 +231,7 @@ export function startHost(o: HostOptions) {
     if (o.release) {
       const r = o.release, ch = chats;
       if (r.updateUrl) updater = new Updater({ dir: o.dir, version: r.version, url: () => r.updateUrl, keys: r.keys, channel: r.channel, log, failed: () => readFailed(o.dir, log), onStatus: () => transport?.notify("host.status", admin?.status()) });
-      admin = startAdmin({ dir: o.dir, version: r.version, chats: ch, updater, service: r.service, exit: r.exit, log, onStatus: (s) => transport?.notify("host.status", s), beforeRestart: () => { transport?.stop(); ch.stopAll(); endpoint.stop(); } });
+      admin = startAdmin({ dir: o.dir, version: r.version, chats: ch, updater, service: r.service, exit: r.exit, log, onStatus: (s) => transport?.notify("host.status", s), beforeRestart: () => { transport?.stop(); try { watches?.stop(); } catch {} ch.stopAll(); endpoint.stop(); } });
       verbs.register({ name: "host.status", params: () => ({}), handler: () => admin!.status() });
       verbs.register({
         name: "host.upgrade",
