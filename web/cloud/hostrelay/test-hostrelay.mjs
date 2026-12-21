@@ -249,18 +249,22 @@ const tokB = (await newToken(cb, "host B")).body;
   const use = await db.prepare("SELECT pipes, bytes_up, bytes_down FROM relay_usage WHERE account_id = ?1").bind(A).first();
   ok(use && use.pipes >= 1 && use.bytes_up >= 26 && use.bytes_down >= 3, "the pipe is metered to the host's account, per day", use);
 
-  // (another account's browser session: admitted by its own session too (it's allowed); the host is A's, the bytes A's)
+  // (another account's session and another account's token: no pipe to this host, nor anything counted against it)
+  const before = await (await dispatch(mf, `${SITE}/__held?host=${id}`)).text();
   const cB = await connect(id, { cookie: cb });
-  const oB = await h.L.json();
-  ok(oB?.t === "open", "a signed-in browser of another allowed account: a pipe (whose host decides, by its pairing)");
-  cB.leg.close();
+  ok((await cB.leg.closedWith()) === 4403, "another account's browser session: refused, 4403 (a pipe only to your own host)");
+  const tB = await connect(id, { token: tokB.token });
+  ok((await tB.leg.closedWith()) === 4403, "another account's relay token: refused, 4403");
+  ok((await h.L.json(300)) === null, "…and the host is never told of either");
   // (a session from another site's page: not taken as the person's; a token is needed)
   const xs = await connect(id, { headers: { cookie: ca, origin: "https://evil.test" } });
   ok((await xs.leg.closedWith()) === 4403, "a session cookie on a cross-site socket isn't taken: 4403");
-  // (a terminal client by token; an account not allowed; nothing at all)
-  const ct = await connect(id, { token: tokB.token });
-  ok((await h.L.json())?.t === "open", "a client with a relay token: a pipe");
+  // (a terminal client by its own account's token)
+  const tokA2 = (await newToken(ca, "terminal")).body;
+  const ct = await connect(id, { token: tokA2.token });
+  ok((await h.L.json())?.t === "open", "a client with its own account's relay token: a pipe");
   ct.leg.close();
+  void before;
   const cnot = await connect(id, { cookie: cn });
   ok((await cnot.leg.closedWith()) === 4403, "a session of an account the relay isn't enabled for: 4403");
   const cnone = await connect(id, {});
@@ -279,10 +283,10 @@ const tokB = (await newToken(cb, "host B")).body;
   await sleep(50);
   ok(good.leg.closed === null && c2.leg.closed === null, "the host's own accept: the pipe is taken");
   const twice = await accept(s, id, o2.pipe);
-  ok((await twice.leg.closedWith()) === 4401, "a pipe already taken can't be accepted again");
+  ok(twice.status === 404 && !twice.leg, "a pipe already taken can't be accepted again (no socket for it: 404)");
   const s9 = newSigner(), h9 = await register(s9, tokA.token);
   const stolen = await accept(s9, h9.id, o2.pipe);
-  ok((await stolen.leg.closedWith()) === 4401, "another host can't take this host's pipe (its object knows no such pipe)");
+  ok(stolen.status === 404 && !stolen.leg, "another host can't take this host's pipe (its object knows no such pipe: 404)");
   const big = new Uint8Array(65_536);
   c2.leg.send(big);
   ok((await c2.leg.closedWith()) === 1009, "a frame over the most (65,535 bytes): 1009");
@@ -321,6 +325,98 @@ const tokB = (await newToken(cb, "host B")).body;
   c.leg.send("hi"); await a.leg.next();
   ok((await c.leg.closedWith(4000)) === 4408 && (await a.leg.closedWith()) !== null, "a pipe that passes nothing past pipeIdleMs: 4408, both sides");
   h.L.close();
+}
+
+// ---- an account removed from HOST_RELAY_ACCOUNTS: its live token and registration admit nothing after
+{
+  const s = newSigner();
+  const h = await register(s, tokA.token);
+  ok(h.okMsg?.t === "ok", "(registered while the account is allowed)");
+  const onlyB = { "x-test-accounts": B };
+  const again = await register(newSigner(), tokA.token, { headers: onlyB });
+  ok(again.okMsg === null && (await again.L.closedWith()) === 4403, "an account removed from the allowed list: its token's next registration is refused, 4403");
+  const c = await connect(h.id, { cookie: ca, headers: onlyB });
+  ok((await c.leg.closedWith()) === 4403, "…its session's next pipe too, 4403");
+  const t = await connect(h.id, { token: tokA.token, headers: onlyB });
+  ok((await t.leg.closedWith()) === 4403, "…and its token's next pipe, 4403");
+  ok((await h.L.closedWith()) === 4403, "…and its host's live registration ends at the next pipe asked for, 4403");
+  await dial(`/relay/v1/host?host=${idOf(newSigner().pub)}`, { "x-test-accounts": `${A}, ${B}` }); // (the list put back, for the objects used later)
+  h.L.close();
+}
+
+// ---- a token's form: only a string of 16 to 200 characters is looked up (rows that exist, so only the form refuses)
+{
+  const forms = [["a".repeat(15), "a token of 15 characters"], ["b".repeat(201), "a token of 201 characters"], [12345678901234567890, "a token that isn't a string"]];
+  for (const [tok, what] of forms) {
+    const hash = createHash("sha256").update(String(tok)).digest("hex");
+    await db.prepare("INSERT INTO relay_tokens (id, hash, account_id, label, created) VALUES (?1, ?2, ?3, 'form', 1)").bind("rt" + createHash("sha256").update(what).digest("base64url").slice(0, 16), hash, A).run();
+    const r = await register(newSigner(), tok);
+    ok(r.okMsg === null && (await r.L.closedWith()) === 4403, `${what}: refused, 4403 (its hash is in the table)`);
+  }
+}
+
+// ---- unauthenticated sockets can't keep a host off the relay
+{
+  const s = newSigner(), id = idOf(s.pub);
+  const lim = { "x-test-limits": JSON.stringify({ connectsPending: 4, hostsPending: 3, registerMs: 1500 }) };
+  const h = await register(s, tokA.token, { headers: lim });
+  const silent = [];
+  for (let i = 0; i < 4; i++) silent.push((await dial(`/relay/v1/connect?host=${id}`, lim)).leg);
+  ok((await dial(`/relay/v1/connect?host=${id}`, lim)).status === 429, "past the cap on clients not yet admitted: 429");
+  // (a host's control sockets: never refused; past hostsPending, the oldest unregistered one goes instead)
+  const junk = [];
+  for (let i = 0; i < 5; i++) { const d = await dial(`/relay/v1/host?host=${id}`, lim); junk.push(d.leg); ok(d.status === 101, `a host's control socket is never refused (${i + 1})`); }
+  const again = await register(s, tokA.token, { headers: lim });
+  ok(again.okMsg?.t === "ok", "with the pending slots full, the host still registers", again.okMsg);
+  ok((await h.L.closedWith()) === 4409, "(its older registration replaced)");
+  // (the slots are freed once their deadline passes: a client is admitted again, and the host accepts its pipe)
+  for (const l of silent) await l.closedWith(15000);
+  const c = await connect(id, { cookie: ca, headers: lim });
+  const o = await again.L.json(5000);
+  ok(o?.t === "open", "once the silent sockets' deadline passed, their slots are free: a pipe opens", o);
+  const a = await accept(s, id, o?.pipe ?? "x".repeat(22));
+  c.leg.send("through");
+  ok(await a.leg.next() === "through", "…and the host accepts it");
+  ok((await dial(`/relay/v1/accept?pipe=${"A".repeat(22)}&host=${id}`)).status === 404, "an accept socket only for a pipe the object is waiting on: 404 otherwise");
+  for (const l of junk) l?.close();
+  again.L.close();
+}
+
+// ---- held messages: empty frames count, and a pipe's held messages always go with it
+{
+  const s = newSigner(), id = idOf(s.pub);
+  const lim = { "x-test-limits": JSON.stringify({ heldFrames: 30, acceptMs: 300 }) };
+  const h = await register(s, tokA.token, { headers: lim });
+  const c = await connect(id, { cookie: ca, headers: lim }); await h.L.json();
+  for (let i = 0; i < 20; i++) c.leg.send("");
+  await new Promise((r) => setTimeout(r, 100));
+  ok(await (await dispatch(mf, `${SITE}/__held?host=${id}`)).text() === "20", "(20 empty messages held)");
+  c.leg.close();
+  await c.leg.closedWith();
+  await new Promise((r) => setTimeout(r, 200));
+  ok(await (await dispatch(mf, `${SITE}/__held?host=${id}`)).text() === "0", "a pipe closed by its client: no held message is left, empty ones included");
+  const c2 = await connect(id, { cookie: ca, headers: lim }); await h.L.json();
+  for (let i = 0; i < 20; i++) c2.leg.send("");
+  ok((await c2.leg.closedWith(3000)) === 4408, "(a pipe the host doesn't take in time: 4408, by the alarm)");
+  await new Promise((r) => setTimeout(r, 200));
+  ok(await (await dispatch(mf, `${SITE}/__held?host=${id}`)).text() === "0", "…and by that path too, no held message is left");
+  const c3 = await connect(id, { cookie: ca, headers: lim }); await h.L.json();
+  for (let i = 0; i < 31; i++) c3.leg.send("");
+  ok((await c3.leg.closedWith()) === 4413, "past heldFrames (empty messages count): 4413");
+  h.L.close();
+}
+
+// ---- a revoke ends the host's open pipes too
+{
+  const t = (await newToken(ca, "pipes")).body;
+  const s = newSigner(), id = idOf(s.pub);
+  const h = await register(s, t.token);
+  const c = await connect(id, { cookie: ca }); const o = await h.L.json();
+  const a = await accept(s, id, o.pipe);
+  c.leg.send("x"); await a.leg.next();
+  await new Promise((r) => setTimeout(r, 50));
+  ok((await post("/api/relay/v1/tokens/revoke", { id: t.id }, { cookie: ca })).status === 200, "(the token revoked)");
+  ok((await h.L.closedWith()) === 4403 && (await c.leg.closedWith()) === 4403 && (await a.leg.closedWith()) === 4403, "a revoke ends the host's registration and its open pipes, both sides, 4403");
 }
 
 // ---- an account's purge

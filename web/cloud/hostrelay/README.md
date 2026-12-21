@@ -18,15 +18,30 @@ self-hosted relay program (`host/src/relay/`, `bun host/src/relay/main.ts`), whi
 - **A host:** a relay token.
 - **A browser on the site:** its session (same origin, signed in).
 - **A terminal or app client:** a relay token.
+- **A pipe** only to a host registered by the client's own account; any other gets 4403, and the host isn't told.
 - **Allowed accounts:** `HOST_RELAY_ACCOUNTS`, either `*` or a comma-separated list.
-- **Revoking a token** ends the registration that used it last at once. Any other host that used it ends at its next
-  pipe.
+- **Revoking a token** (or removing its account from the list) ends the host registration it admitted, and every open
+  pipe to that host: at once for the registration that used the token last, and at the next pipe asked for, for any
+  other.
 
-**Limits:** the self-hosted relay's (`host/src/defaults.ts`), per host, plus per-IP rate limits on socket opens and on
-registrations.
+**Limits:**
+- **The self-hosted relay's** (`host/src/defaults.ts`), per host.
+- **Sockets counted by kind,** only while not closed:
+  - a client's socket not yet admitted has its own small cap (`connectsPending`, then 429);
+  - a host's control socket is never refused: past `hostsPending`, the oldest unregistered one is closed instead;
+  - an accept socket opens only for a pipe the object is waiting on.
 
-**Not measured:** a reader that stopped reading. A Worker's WebSocket has no `bufferedAmount`; the runtime bounds the
-object's memory, and the object is per host, so such a client can only stall that host's pipes.
+  So unauthenticated sockets can't keep a host off the relay.
+- **Held messages:** a pipe may hold `heldFrames` messages as well as `heldBytes` before its host accepts, and they're
+  always deleted with the pipe.
+- **Per IP:** rate limits on socket opens and on registrations.
+
+**Not bounded: a reader that stopped reading.** A Worker's WebSocket has no `bufferedAmount`, so the relay can't see
+how much waits to be sent to a socket whose peer stopped reading: what's sent to it isn't bounded by the relay (the
+peer is admitted, so it's the host's own account). Durable Objects may share an isolate and its memory, so that isn't
+only that host's object's concern. A per-pipe cap needs acknowledgements in the
+protocol, and the relay forwards opaque Noise messages, so it has none. Measuring this on Cloudflare, and a flow-control
+message in the channel if needed, are open items.
 
 ## Deploying to DEV (by the coordinator, in a turn with the Cloudflare connector)
 

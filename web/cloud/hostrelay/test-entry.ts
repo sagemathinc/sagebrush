@@ -1,6 +1,7 @@
 // The Worker that web/cloud/hostrelay/test-hostrelay.mjs runs in Miniflare: the share API (for /auth/dev's sessions),
 // and the hosted relay's routes, plus test-only hooks: x-test-preauth / x-test-reg "deny" (the per-IP limiters refuse),
-// x-test-limits (JSON: the object's limits for this test, merged in), x-test-unbound (the relay inert), /__held?host=
+// x-test-limits (JSON: the object's limits for this test, merged in), x-test-accounts (HOST_RELAY_ACCOUNTS changed, for
+// the Worker and the object), x-test-unbound (the relay inert), /__held?host=
 // (the held messages an object keeps) and /__purge?account= (the account's purge).
 import { handleShare, type ShareEnv } from "../share/server.ts";
 import { handleHostRelay, purgeHostRelay, type HostRelayServerEnv } from "./server.ts";
@@ -12,6 +13,9 @@ export class TestHostRelay extends HostRelay {
     if (new URL(req.url).pathname === "/__held") return new Response(String((await this.ctx.storage.list({ prefix: "h:" })).size));
     const l = req.headers.get("x-test-limits");
     if (l) this.L = { ...HOST_RELAY_LIMITS, ...JSON.parse(l) };
+    // (x-test-accounts: HOST_RELAY_ACCOUNTS as changed by a deploy, for this object from now on)
+    const acc = req.headers.get("x-test-accounts");
+    if (acc !== null) (this as unknown as { env: object }).env = { ...this.env, HOST_RELAY_ACCOUNTS: acc };
     return super.fetch(req);
   }
 }
@@ -27,11 +31,14 @@ export default {
       HOST_RELAY_REG: { limit: async () => ({ success: req.headers.get("x-test-reg") !== "deny" }) },
     };
     if (req.headers.get("x-test-unbound")) e = { ...e, HOST_RELAY: undefined };
-    // (the limits for this test reach the object as a header the Worker passes on: wrap the namespace's fetch)
+    const accounts = req.headers.get("x-test-accounts");
+    if (accounts !== null) e = { ...e, HOST_RELAY_ACCOUNTS: accounts };
+    // (the limits and accounts for this test reach the object as headers the Worker passes on: wrap the namespace's fetch)
     const limits = req.headers.get("x-test-limits");
-    if (limits && e.HOST_RELAY) {
+    const pass: Record<string, string> = { ...(limits ? { "x-test-limits": limits } : {}), ...(accounts !== null ? { "x-test-accounts": accounts } : {}) };
+    if (Object.keys(pass).length && e.HOST_RELAY) {
       const ns = e.HOST_RELAY;
-      e = { ...e, HOST_RELAY: { idFromName: (n: string) => ns.idFromName(n), get: (id: DurableObjectId) => { const stub = ns.get(id); return { fetch: (u: string, init?: RequestInit) => stub.fetch(u, { ...init, headers: { ...(init?.headers as Record<string, string>), "x-test-limits": limits } }) }; } } as unknown as DurableObjectNamespace };
+      e = { ...e, HOST_RELAY: { idFromName: (n: string) => ns.idFromName(n), get: (id: DurableObjectId) => { const stub = ns.get(id); return { fetch: (u: string, init?: RequestInit) => stub.fetch(u, { ...init, headers: { ...(init?.headers as Record<string, string>), ...pass } }) }; } } as unknown as DurableObjectNamespace };
     }
     const r = await handleHostRelay(req, e, ctx);
     if (r) return r;
