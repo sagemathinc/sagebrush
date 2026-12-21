@@ -145,7 +145,8 @@ export function startHost(o: HostOptions) {
   // (a Codex conversation's standing notes go with its next message whenever they change; Claude Code's are in its
   //  system prompt, which it reads at each turn)
   const standingSent = new Map<string, string>();
-  const augment = (meta: { id: string; agent: AgentKind }, text: string, context?: unknown) => {
+  // (text: the messages as sent, for memory to match; given: with each one's context note, what the agent gets)
+  const augment = (meta: { id: string; agent: AgentKind }, text: string, given: string) => {
     let pre = "";
     if (meta.agent === "codex") {
       const st = memory.standing(scopesOf(meta.id)), h = String(Bun.hash(st));
@@ -154,8 +155,7 @@ export function startHost(o: HostOptions) {
         pre = st ? `[The person's standing notes from memory, as they are now (quoted, theirs):]${st}\n\n---\n` : "[The person's standing notes from memory: none now; the ones given before no longer stand.]\n\n---\n";
       }
     }
-    const ctx = context === undefined ? undefined : validateContext(context);
-    return pre + text + (ctx?.ok ? contextNote(ctx.value) : "") + memory.forTurn(meta.id, text, scopesOf(meta.id), { handle: messages?.handleOf(meta.id) });
+    return pre + given + memory.forTurn(meta.id, text, scopesOf(meta.id), { handle: messages?.handleOf(meta.id) });
   };
   // (the tool endpoint first: the drivers give each conversation its address and token; anything that fails after it
   //  started stops it again, and whatever else had started)
@@ -190,7 +190,7 @@ export function startHost(o: HostOptions) {
       onEvent: (e) => transport?.notify("chat.event", { event: e }),
       onList: () => transport?.notify("chat.list", { chats: chats!.list() }),
       augment,
-      steerNote: (_meta, context) => { const v = validateContext(context); return v.ok ? contextNote(v.value) : ""; },
+      contextNote: (_meta, context) => { const v = validateContext(context); return v.ok ? contextNote(v.value) : ""; },
       onStarted: (meta, ok) => memory.startedTurn(meta.id, ok),
       onRemove: (chat) => { memory.forget(chat); standingSent.delete(chat); messages?.forget(chat); xchat?.forget(chat); watches?.forget(chat); },
       log,

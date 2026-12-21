@@ -2,10 +2,12 @@
 // the agent as a note after the message: data only, no instructions (a small model takes an instruction in a note for
 // something the person said). Nothing open and no folder: no note at all.
 //   context: { open?: [{ address, kind?, shown? }], folder? }   (at most 20 open; addresses one line, at most 512)
+import { INVISIBLE_SRC } from "./xchat.ts";
+
 export type Context = { open: { address: string; kind?: string; shown?: boolean }[]; folder?: string };
 // (an address: no control, format (bidi, zero-width), tag or separator characters, no brackets, so none can hide text
 //  or forge a [Sagebrush: …] note inside the note)
-const ADDR = /^[^\u0000-\u001f\u007f-\u009f\p{Cf}\u{E0000}-\u{E007F}\[\]]{1,512}$/u;
+const ADDR = new RegExp(`^[^\\n\\t${INVISIBLE_SRC}\\[\\]]{1,512}$`, "u");
 const SEP = /[\u2028\u2029]/;
 
 /** A message's context as the page sends it, validated (or why not). */

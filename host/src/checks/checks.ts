@@ -93,9 +93,11 @@ export const commandOf = (c: Check) => (c.kind === "file-exists" ? `file-exists 
 /** A check's cache key: what it runs (two checks that differ only in what they expect share a result). */
 export const checkKey = (c: Check) => commandOf(c);
 
-/** Characters that don't show (format, bidi, zero-width, tags, variation selectors) and controls but tab and
+/** Characters that don't show (format, bidi, zero-width, tags, every variation selector, the grapheme joiner, the
+ *  Hangul fillers, the braille blank) and controls but tab and
  *  newline: removed from untrusted text, so what an agent reads is what a person would see. One list, shared. */
-export const INVISIBLE = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\p{Cf}\u{E0000}-\u{E007F}\uFE00-\uFE0F]/gu;
+export const INVISIBLE_SRC = "\\u0000-\\u0008\\u000b-\\u001f\\u007f-\\u009f\\p{Cf}\\u{E0000}-\\u{E007F}\\uFE00-\\uFE0F\\u{E0100}-\\u{E01EF}\\u180B-\\u180F\\u034F\\u115F\\u1160\\u3164\\uFFA0\\u2800";
+export const INVISIBLE = new RegExp(`[${INVISIBLE_SRC}]`, "gu");
 /** Untrusted text as data: one line, nothing invisible, at most `n` characters, as a JSON string. */
 export const quote = (s: unknown, n = 160) => JSON.stringify(String(s ?? "").replace(/[\t\n\r\u0085\u2028\u2029]+/g, " ").replace(INVISIBLE, "").replace(/\s+/g, " ").trim().slice(0, n));
 
