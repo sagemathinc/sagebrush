@@ -25,7 +25,7 @@
 //! - nmod_poly_divrem: R + 16 (la + lb) + 32 ql + 128 N <= DIV_PEAK = 14 MiB;
 //! - nmod_poly_gcd: R + 8 (la + lb) + 128 N + 320 L + 4 KiB <= GCD_PEAK < 10 MiB
 //!   (L = max(la, lb); N = GCD_NTT_N, the padded transform length bound);
-//! - nmod_frobenius: R + 20 E + 24 E + 192 n + 4672 <= FROB_PEAK (E = n^2;
+//! - nmod_frobenius: R + 20 E + 24 E + 208 n + 4672 <= FROB_PEAK (E = n^2;
 //!   its reservation, the terms after 20 E, is held with the memory
 //!   ledger before the matrix is parsed).
 
@@ -212,14 +212,15 @@ pub const FROB_PEAK: usize = match frobenius_reservation(FROB_MAX_N) {
     None => panic!("overflow"),
 };
 /// Declared, not enforced at runtime (as for the other ops here): each of
-/// at most nmod_mat::attempt_cap(n) Krylov sequences spins at most n
-/// vectors, each a product A v and a reduction (2 n^2), and ends with a
-/// back substitution and the lift's polynomials (2 n^2).  A run whose
-/// levels all pass their checks the first time spins n vectors in all:
-/// about 2 n^3.
+/// at most nmod_mat::attempt_cap(n) level attempts samples at most 12
+/// vectors (GF(2); one from p = 4096) and spins one more, each spin at most
+/// n vectors of a product A v and a reduction (2 n^2), and ends with a back
+/// substitution and the lift's polynomials (2 n^2).  A run whose levels all
+/// pass their checks the first time spins n vectors in all over a large
+/// field: about 2 n^3.
 pub const FROB_WORK: u64 = {
     let n = FROB_MAX_N as u64;
-    (4 * n + 64) * (2 * n * n * n + 2 * n * n)
+    (4 * n + 64) * (13 * 2 * n * n * n + 2 * n * n)
 };
 
 const _: () = assert!(FROB_PEAK <= 76 * MIB);

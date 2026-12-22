@@ -1237,13 +1237,13 @@ impl Mat {
     /// form's polynomials), smallest first, each monic (constant term
     /// first) and of degree at least 1, each dividing the next: the last is
     /// the minimal polynomial.  Certified (see `nmod_mat/frobenius.rs`);
-    /// None when [`attempt_cap`] Krylov sequences gave no certified answer.
+    /// None when [`attempt_cap`] level attempts gave no certified answer.
     pub fn invariant_factors(&self) -> Option<Vec<Vec<u64>>> {
         frobenius::invariant_factors(self, attempt_cap(self.rows))
     }
 
-    /// As [`Mat::invariant_factors`], with at most `attempts` Krylov
-    /// sequences.
+    /// As [`Mat::invariant_factors`], with at most `attempts` level
+    /// attempts.
     pub fn invariant_factors_capped(&self, attempts: usize) -> Option<Vec<Vec<u64>>> {
         frobenius::invariant_factors(self, attempts)
     }
