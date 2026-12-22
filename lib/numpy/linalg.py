@@ -423,14 +423,11 @@ def qr(a, mode="reduced"):
 def _qr(a, mode="reduced"):
     a = _float(a)
 
-    def qr1(m):
-        m, k = _scaled(m)
-        q, r = _L.qr(m, mode == "complete")
-        return q, _ldexp(r, -k)
     def qr_empty(m, n, dt):
         k = min(m, n)
         return [((m, m) if mode == "complete" else (m, k), dt), ((m, n) if mode == "complete" else (k, n), dt)]
-    q, r = _stacked(qr1, a, empty=qr_empty)
+    # (scaled in the runtime, near the ends of the range only)
+    q, r = _stacked(lambda m: tuple(_L.qr(m, mode == "complete")), a, empty=qr_empty)
     return QRResult(q, r)
 
 
@@ -439,9 +436,9 @@ def _qr_raw(a, mode):
     triangle of h's first min(M, N) rows); "economic" (deprecated), h itself."""
     rt = _real_t(a)
     a = _float(a)
-    h, tau = _stacked(lambda m: tuple(_L.qr_raw(m)), a, empty=lambda m, n, dt: [((m, n), dt), ((min(m, n),), dt)])
     if mode == "r":
-        return _to(_np.triu(h[..., :min(a.shape[-2:]), :]), rt)
+        return _to(_stacked(lambda m: _L.qr_raw(m, True), a, empty=lambda m, n, dt: ((min(m, n), n), dt)), rt)
+    h, tau = _stacked(lambda m: tuple(_L.qr_raw(m)), a, empty=lambda m, n, dt: [((m, n), dt), ((min(m, n),), dt)])
     if mode == "raw":
         return _to(_np.swapaxes(h, -1, -2), rt), _to(tau, rt)
     return _to(h, rt)

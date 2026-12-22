@@ -90,11 +90,13 @@ pub unsafe extern "C" fn dgeqr(c: *mut f64, m: usize, n: usize, v: *mut f64, bet
         for i in 0..m {
             *vj.add(i) = 0.0;
         }
-        if norm == 0.0 {
+        // (a column already zero below the diagonal: H = I, as dlarfg's tau = 0)
+        if (j + 1..m).all(|i| *cj.add(i) == 0.0) {
             *beta.add(j) = 0.0;
             continue;
         }
-        let alpha = if *cj.add(j) > 0.0 { -norm } else { norm };
+        // (-sign(norm, x_j), a zero's sign included, as dlarfg)
+        let alpha = if (*cj.add(j)).is_sign_negative() { norm } else { -norm };
         // v = (x - alpha e_j) / (x_j - alpha) (entries at most 1: v.v does
         // not underflow or overflow at extreme scales), as in the TS
         // (from x / |x|: x_j - alpha itself overflows near 1e308)

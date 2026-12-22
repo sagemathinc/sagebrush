@@ -2,7 +2,7 @@
 // numerics-core r4.3) for the kernels the runtime hands to it: so far
 // np.linalg.cholesky of a real float64 matrix (CHOL-1), through nd_potrf,
 // and solve, det, slogdet and inv (LU with partial pivoting), through
-// nd_solve's gesv mode.
+// nd_solve's gesv mode, and the QR factorization (nd_qr).
 // The module is compiled the first time one of them is called, from wherever
 // the host keeps it (as the PNG module's, src/runtime/raster.ts):
 //   globalThis.__SAGEBRUSH_ND__      its bytes, as base64 (the CLI bundle)
@@ -32,6 +32,7 @@ interface Nd {
   nd_info(what: number): number;
   nd_potrf(desc: number): number;
   nd_solve(desc: number): number;
+  nd_qr?(desc: number): number;
   nd_gemm_part(desc: number, id: number): number;
   nd_pool_init(ctl: number, stacks: number, slot: number, participants: number): number;
   __stack_pointer: WebAssembly.Global;
@@ -345,6 +346,56 @@ export function ndLuFactors(A: Float64Array, n: number): { lu: Float64Array; per
     }
   }
   return { lu, perm, sign, singular: code === 2 };
+}
+
+/** Whether this session's module has nd_qr (one built before it, from a pin of another source, doesn't: the caller
+ *  then runs its own loops). Only when useNd(). */
+export function ndHasQr(): boolean {
+  return typeof ex!.nd_qr === "function";
+}
+
+/** The work of an nd_qr job on an A of m rows, in float64s (engine/nd/src/qr.rs qr_work_len). */
+export function ndQrWork(m: number): number {
+  return 2 * (m * 32 + 32 * 32) + 2 * 32 * 96 + ndScratch();
+}
+
+/** dst[d + i + j rows] = src[s + i cols + j]: the rows x cols matrix at `s`, row-major, written column-major at `d`
+ *  (or, rows and cols exchanged, the other way), in small squares (a straight loop misses the cache on every element
+ *  of a large matrix). */
+export function ndTranspose(src: Float64Array, s: number, rows: number, cols: number, dst: Float64Array, d: number): void {
+  const B = 16;
+  for (let i0 = 0; i0 < rows; i0 += B) {
+    const i1 = Math.min(rows, i0 + B);
+    for (let j0 = 0; j0 < cols; j0 += B) {
+      const j1 = Math.min(cols, j0 + B);
+      for (let i = i0; i < i1; i++) for (let j = j0; j < j1; j++) dst[d + i + j * rows] = src[s + i * cols + j];
+    }
+  }
+}
+
+/** One nd_qr job (engine/nd/src/qr.rs; LAPACK's dgeqrf, dorgqr and dormqr, their storage and signs) on the m x n A,
+ *  every matrix column-major without padding. `op`: "r" factors A (R on and above the diagonal, the reflectors'
+ *  vectors below it, tau); "q" then also forms Q's first nc columns in C (min(m, n) <= nc <= m); "qtc" then
+ *  overwrites the m x nc C by Q'C; "qc" overwrites C by Q C from an A and tau factored before. `load` writes the
+ *  operands at their places in the module's memory (float64 indices); the result is that memory and the places,
+ *  valid until the next call. null if A or C has an Inf or NaN (nothing computed: the caller's loops show how it
+ *  spreads). Only when useNd() and ndHasQr(). A RangeError if the module's memory can't hold the work. */
+export function ndQr(
+  op: "r" | "q" | "qtc" | "qc", m: number, n: number, nc: number,
+  load: (f64: Float64Array, a: number, tau: number, c: number) => void,
+): { f64: Float64Array; a: number; tau: number; c: number } | null {
+  // (the layout: the descriptor at the base, then the arena: A, tau, C, the work, the report, each 64-byte aligned)
+  live();
+  const up = (x: number) => Math.ceil(x / 64) * 64;
+  const k = Math.min(m, n), wl = ndQrWork(m), ld = Math.max(m, 1);
+  const desc = base, lo = desc + 64;
+  const a = lo, tau = up(a + 8 * m * n), c = up(tau + 8 * k), work = up(c + 8 * m * nc), report = up(work + 8 * wl), hi = report + 16;
+  reserve(hi);
+  const f64 = new Float64Array(mem!.buffer), u32 = new Uint32Array(mem!.buffer);
+  load(f64, a / 8, tau / 8, c / 8);
+  u32.set([a, tau, c, work, report, m, n, nc, ld, ld, wl, lo, hi, { r: 1, q: 3, qtc: 5, qc: 8 }[op]], desc / 4);
+  if (ex!.nd_qr!(desc) !== 1) throw new Error("the numerics module refused a QR layout");
+  return u32[report / 4] === 1 ? { f64, a: a / 8, tau: tau / 8, c: c / 8 } : null;
 }
 
 /** X = A \ B as MATLAB's mldivide, by nd_solve's MATLAB mode (engine/nd/src/solve.rs, numerics P2b-2): the

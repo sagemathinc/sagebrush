@@ -16,6 +16,7 @@ import { useNd, ndCholesky, ndLu, ndMatlabSolve, ndUpperInverse, ndMemoryMax, nd
 import { ndHasUpperInverse, ndUpperInverseCalls } from "./nd";
 import { pollInterrupt } from "./ops";
 import { ndLuFactors } from "./nd";
+import { ndHasQr, ndQr, ndQrWork, ndTranspose } from "./nd";
 
 const { T, raise, tuple } = Obj;
 const F64 = () => toDtype("float64");
@@ -404,9 +405,85 @@ function cholSolve1(R: Float64Array, n: number, x: Float64Array): void {
 
 // ------------------------------------------------------------------ QR (Householder)
 
+// The least m n min(m, n) from which a QR runs on engine/nd (src/runtime/nd.ts ndQr), where that runs: below
+// it, and for an Inf or NaN (which the module doesn't compute), the code below runs, as before. Per input, so a
+// given matrix always takes the same path.
+// For Q and R from 160 x 160 on: dgeqr is as fast up to about 96 x 96, and until 150 a session's first call would be
+// slower by the module's loading (as LU_ND_MIN's rule). Where the code below is the slower dgeqr2 (modes "r" and "raw",
+// lstsq), from 96 x 96 on.
+const QR_ND_MIN = 160 ** 3, QR_RAW_ND_MIN = 96 ** 3;
+const qrNd = (m: number, n: number, min = QR_RAW_ND_MIN) => m * n * Math.min(m, n) >= min && useNd() && ndHasQr();
+
+// The largest magnitude of x's first len elements; NaN with an Inf or NaN among them
+function largest(x: Float64Array, len: number): number {
+  let big = 0;
+  for (let i = 0; i < len; i++) {
+    const v = Math.abs(x[i]);
+    if (!(v < Infinity)) return NaN;
+    if (v > big) big = v;
+  }
+  return big;
+}
+
+// x *= 2^e, in two steps (each factor a normal power of two)
+function scalePow2(x: Float64Array, e: number): void {
+  const e1 = Math.trunc(e / 2), s1 = 2 ** e1, s2 = 2 ** (e - e1);
+  for (let i = 0; i < x.length; i++) x[i] = x[i] * s1 * s2;
+}
+
+// Q R of the m x n A (row-major), Q m x qc (qc = m when complete, else min(m, n)), in LAPACK's signs: R's diagonal is
+// -sign(alpha) times the column's norm, and a column already zero below the diagonal is left as it is (dlarfg's tau
+// = 0). On engine/nd where it is large enough; else dgeqr (WebAssembly or the loops of qrFactor, the same bits),
+// scaled by a power of two near the ends of the range, and only as far as that needs (small columns beside large
+// ones keep their digits). With an Inf or NaN, unblocked as dgeqr2 and dorg2r, so that they spread as in LAPACK.
 function qr(A: Float64Array, m: number, n: number, complete: boolean): [Float64Array, Float64Array, number] {
-  const w = wasmQR(A, m, n, complete);
-  if (w) return w;
+  const k = Math.min(m, n), qc = complete ? m : k;
+  if (qrNd(m, n, QR_ND_MIN)) {
+    const N = ndQr("q", m, n, qc, (f, a) => ndTranspose(A, 0, m, n, f, a));
+    if (N) {
+      const Q = new Float64Array(m * qc);
+      ndTranspose(N.f64, N.c, qc, m, Q, 0);
+      return [Q, upperOf(N.f64, N.a, m, n, qc), qc];
+    }
+  }
+  const big = largest(A, m * n);
+  if (big !== big) {
+    const [h, tau] = qrRaw(A, m, n);
+    const q = new Float64Array(m * qc), v = new Float64Array(m * n), Q = new Float64Array(m * qc);
+    ndTranspose(h, 0, m, n, v, 0);
+    for (let c = 0; c < qc; c++) q[c * m + c] = 1;
+    // (dorg2r: each reflector on the columns right of its own, then its own column, e_j - tau v)
+    for (let j = k - 1; j >= 0; j--) {
+      larfLeft(v, j * m + j, 1, m - j, tau[j], q, m, j, j + 1, qc);
+      q[j * m + j] = 1 - tau[j];
+      for (let i = j + 1; i < m; i++) q[j * m + i] = -tau[j] * v[j * m + i];
+    }
+    ndTranspose(q, 0, qc, m, Q, 0);
+    const R = new Float64Array(qc * n);
+    for (let i = 0; i < qc; i++) for (let c = i; c < n; c++) R[i * n + c] = h[i * n + c];
+    return [Q, R, qc];
+  }
+  const e = qrShift(big);
+  if (e) scalePow2((A = A.slice(0, m * n)), -e);
+  const r = wasmQR(A, m, n, complete) ?? qrLoops(A, m, n, complete);
+  if (e) scalePow2(r[1], e);
+  return r;
+}
+
+// The power of two a matrix of largest entry `big` is divided by before dgeqr (engine/nd's geqrf's rule)
+function qrShift(big: number): number {
+  const b = big > 0 ? ilogb(big) : 0;
+  return b > 1000 ? b - 1000 : b < -400 ? b : 0;
+}
+
+// R (rr x n, row-major) of the factored column-major m x n matrix at f[a]
+function upperOf(f: Float64Array, a: number, m: number, n: number, rr: number): Float64Array {
+  const R = new Float64Array(rr * n);
+  for (let j = 0; j < n; j++) for (let i = 0, t = Math.min(rr, j + 1); i < t; i++) R[i * n + j] = f[a + j * m + i];
+  return R;
+}
+
+function qrLoops(A: Float64Array, m: number, n: number, complete: boolean): [Float64Array, Float64Array, number] {
   const { cols, vs, betas, k } = qrFactor(A, m, n);
   const qc = complete ? m : k;
   const Qcols: Float64Array[] = [];
@@ -440,8 +517,30 @@ function qr(A: Float64Array, m: number, n: number, complete: boolean): [Float64A
 // (complete) or its first min(m, n) rows (reduced), as Q^T B with qr()'s Q. The same operations in
 // the same order as the WebAssembly kernel (dqtb).
 function qrQtb(A: Float64Array, m: number, n: number, B: Float64Array, nb: number, complete: boolean): [Float64Array, Float64Array] {
-  const w = wasmQRQtb(A, m, n, B, nb, complete);
-  if (w) return w;
+  if (qrNd(m, n, QR_ND_MIN)) {
+    const rr = complete ? m : Math.min(m, n);
+    const N = ndQr("qtc", m, n, nb, (f, a, _t, c) => (ndTranspose(A, 0, m, n, f, a), ndTranspose(B, 0, m, nb, f, c)));
+    if (N) {
+      const C = new Float64Array(rr * nb);
+      for (let j = 0; j < nb; j++) for (let i = 0; i < rr; i++) C[i * nb + j] = N.f64[N.c + j * m + i];
+      return [C, upperOf(N.f64, N.a, m, n, rr)];
+    }
+  }
+  const big = largest(A, m * n);
+  if (big !== big) {
+    // (an Inf or NaN: unblocked, as qr())
+    const [h, , C] = qrRaw(A, m, n, B, nb), rr = complete ? m : Math.min(m, n), R = new Float64Array(rr * n);
+    for (let i = 0; i < rr; i++) for (let c = i; c < n; c++) R[i * n + c] = h[i * n + c];
+    return [C.slice(0, rr * nb), R];
+  }
+  const e = qrShift(big);
+  if (e) scalePow2((A = A.slice(0, m * n)), -e);
+  const r = wasmQRQtb(A, m, n, B, nb, complete) ?? qtbLoops(A, m, n, B, nb, complete);
+  if (e) scalePow2(r[1], e);
+  return r;
+}
+
+function qtbLoops(A: Float64Array, m: number, n: number, B: Float64Array, nb: number, complete: boolean): [Float64Array, Float64Array] {
   const { cols, vs, betas, k } = qrFactor(A, m, n);
   const rr = complete ? m : k;
   const bcols: Float64Array[] = [];
@@ -490,12 +589,16 @@ function qrFactor(A: Float64Array, m: number, n: number): { cols: Float64Array[]
     const cj = cols[j];
     const norm = nrm2(cj, j, m - j, 1);
     const v = new Float64Array(m);
-    if (norm === 0) {
+    // (a column already zero below the diagonal: H = I, as dlarfg's tau = 0)
+    let zero = true;
+    for (let i = j + 1; zero && i < m; i++) zero = cj[i] === 0;
+    if (zero) {
       vs.push(v);
       betas.push(0);
       continue;
     }
-    const alpha = cj[j] > 0 ? -norm : norm;
+    // (-sign(norm, x_j), a zero's sign included)
+    const alpha = cj[j] < 0 || Object.is(cj[j], -0) ? norm : -norm;
     // v = (x - alpha e_j) / (x_j - alpha): entries at most 1 in size, so
     // v.v neither underflows (x ~ 1e-200) nor overflows (x ~ 1e200); the
     // reflection I - beta v v^T is unchanged by the scaling
@@ -643,6 +746,15 @@ function qrRaw(A: Float64Array, m: number, n: number, B: Float64Array | null = n
   const C = new Float64Array(m * nb);
   for (let i = 0; i < m; i++) for (let j = 0; j < nb; j++) C[i * nb + j] = b[j * m + i];
   return [R, tau, C];
+}
+
+// qrRaw's factorization on engine/nd (the factored A, row-major, and tau), or null where that doesn't run it
+function qrRawNd(A: Float64Array, m: number, n: number): [Float64Array, Float64Array] | null {
+  const N = qrNd(m, n) ? ndQr("r", m, n, 0, (f, a) => ndTranspose(A, 0, m, n, f, a)) : null;
+  if (!N) return null;
+  const R = new Float64Array(m * n);
+  ndTranspose(N.f64, N.a, n, m, R, 0);
+  return [R, N.f64.slice(N.tau, N.tau + Math.min(m, n))];
 }
 
 // ------------------------------------------------------------------ least squares (LAPACK dgelsd)
@@ -1205,8 +1317,12 @@ function gelsd(A: Float64Array, m: number, n: number, B0: Float64Array, k: numbe
   let W: Float64Array, M: number, N: number, lower = false, lq: Float64Array | null = null, lqTau: Float64Array | null = null;
   const mnthr = Math.floor(mn * 1.6);
   if (m >= n && m >= mnthr) {
-    // (dgeqrf, dormqr: R's upper triangle, n x n)
-    for (let j = 0; j < n; j++) {
+    // (dgeqrf, dormqr: R's upper triangle, n x n; on engine/nd where it is large enough, else unblocked)
+    const F = qrNd(m, n) ? ndQr("qtc", m, n, k, (f, pa, _t, pc) => (f.set(a, pa), f.set(b, pc))) : null;
+    if (F) {
+      a.set(F.f64.subarray(F.a, F.a + m * n));
+      b.set(F.f64.subarray(F.c, F.c + m * k));
+    } else for (let j = 0; j < n; j++) {
       pollInterrupt();
       const dj = j * m + j, t = larfg(a, dj, dj + 1, m - j - 1, 1);
       if (j < n - 1) larfLeft(a, dj, 1, m - j, t, a, m, j, j + 1, n);
@@ -1222,12 +1338,16 @@ function gelsd(A: Float64Array, m: number, n: number, B0: Float64Array, k: numbe
     // with the same arithmetic)
     const at = a;
     if (n >= mnthr) {
-      lqTau = new Float64Array(m);
-      for (let j = 0; j < m; j++) {
+      const tau = (lqTau = new Float64Array(m));
+      const F = qrNd(n, m) ? ndQr("r", n, m, 0, (f, pa) => f.set(at, pa)) : null;
+      if (F) {
+        at.set(F.f64.subarray(F.a, F.a + n * m));
+        tau.set(F.f64.subarray(F.tau, F.tau + m));
+      } else for (let j = 0; j < m; j++) {
         pollInterrupt();
         const dj = j * n + j;
-        lqTau[j] = larfg(at, dj, dj + 1, n - j - 1, 1);
-        if (j < m - 1) larfLeft(at, dj, 1, n - j, lqTau[j], at, n, j, j + 1, m);
+        tau[j] = larfg(at, dj, dj + 1, n - j - 1, 1);
+        if (j < m - 1) larfLeft(at, dj, 1, n - j, tau[j], at, n, j, j + 1, m);
       }
       lq = at;
       // (L = R^T, m x m, upper bidiagonalized)
@@ -1255,7 +1375,12 @@ function gelsd(A: Float64Array, m: number, n: number, B0: Float64Array, k: numbe
   // lower one; then the LQ's Q^T: its H(m-1), ..., H(0) (rows j..)
   if (!lower) for (let i = N - 2; i >= 0; i--) larfLeft(W, (i + 1) * M + i, M, N - i - 1, tp[i], z, n, i + 1, 0, k);
   else for (let i = N - 1; i >= 0; i--) larfLeft(W, i * M + i, 1, M - i, tq[i], z, n, i, 0, k);
-  if (lq && lqTau) for (let j = m - 1; j >= 0; j--) larfLeft(lq, j * n + j, 1, n - j, lqTau[j], z, n, j, 0, k);
+  if (lq && lqTau) {
+    const at = lq, tau = lqTau;
+    const F = qrNd(n, m) ? ndQr("qc", n, m, k, (f, pa, pt, pc) => (f.set(at, pa), f.set(tau, pt), f.set(z, pc))) : null;
+    if (F) z.set(F.f64.subarray(F.c, F.c + n * k));
+    else for (let j = m - 1; j >= 0; j--) larfLeft(at, j * n + j, 1, n - j, tau[j], z, n, j, 0, k);
+  }
   if (iascl && iascl === ibscl) lascl(z, anrm, bnrm);
   else {
     if (iascl) lascl(z, anrm, iascl === 1 ? SMLNUM : BIGNUM);
@@ -2566,7 +2691,7 @@ newBuiltinModule("_nplinalg", (m) => {
     // copies of both, and the outputs)
     const [r0, c0] = dims(a);
     const q0 = complete ? r0 : Math.min(r0, c0);
-    work(3 * r0 * c0 + 3 * r0 * q0 + 3 * q0 * c0, "qr");
+    work(3 * r0 * c0 + 3 * r0 * q0 + 3 * q0 * c0 + (qrNd(r0, c0, QR_ND_MIN) ? ndQrWork(r0) : 0), "qr");
     const [A, r, c] = mat(a);
     const [Q, R, qc] = qr(A, r, c, !!complete);
     return tuple([out(Q, [r, qc]), out(R, [complete ? r : Math.min(r, c), c])]);
@@ -2577,19 +2702,27 @@ newBuiltinModule("_nplinalg", (m) => {
     if (br !== r0) raise(T.ValueError, "qr_qtb: A and B must have the same number of rows");
     const rr = complete ? r0 : Math.min(r0, c0);
     // (mat's copies of A and B, R and C, WebAssembly's buffers and copies of both, and the outputs)
-    work(4 * r0 * c0 + 4 * r0 * bc + 3 * rr * (c0 + bc), "qr");
+    work(4 * r0 * c0 + 4 * r0 * bc + 3 * rr * (c0 + bc) + (qrNd(r0, c0, QR_ND_MIN) ? ndQrWork(r0) : 0), "qr");
     const [A, r, c] = mat(sa);
     const [B, , nb] = mat(sb);
     const [C, R] = qrQtb(A, r, c, B, nb, !!complete);
     return tuple([out(C, [rr, nb]), out(R, [rr, c])]);
   });
-  // LAPACK dgeqrf's output (numpy.linalg.qr's modes "raw", "r" and "economic"): (the factored A, m x n, tau)
-  fn("qr_raw", (a: NDArray) => {
+  // LAPACK dgeqrf's output (numpy.linalg.qr's modes "raw" and "economic"): (the factored A, m x n, tau); with
+  // `upper` (mode "r") R alone, min(m, n) x n, zero below the diagonal
+  fn("qr_raw", (a: NDArray, upper = false) => {
     const [r0, c0] = dims(a);
     // (mat's copies, the column-major work, the result and the outputs)
-    work(5 * r0 * c0 + 2 * Math.min(r0, c0), "qr");
+    work(5 * r0 * c0 + 2 * Math.min(r0, c0) + (qrNd(r0, c0) ? ndQrWork(r0) : 0), "qr");
     const [A, r, c] = mat(a);
-    const [R, tau] = qrRaw(A, r, c);
+    if (upper) {
+      const k = Math.min(r, c), N = qrNd(r, c) ? ndQr("r", r, c, 0, (f, p) => ndTranspose(A, 0, r, c, f, p)) : null;
+      if (N) return out(upperOf(N.f64, N.a, r, c, k), [k, c]);
+      const h = qrRaw(A, r, c)[0], R = new Float64Array(k * c);
+      for (let i = 0; i < k; i++) for (let j = i; j < c; j++) R[i * c + j] = h[i * c + j];
+      return out(R, [k, c]);
+    }
+    const [R, tau] = qrRawNd(A, r, c) ?? qrRaw(A, r, c);
     return tuple([out(R, [r, c]), out(tau, [Math.min(r, c)])]);
   });
   // numpy.linalg.lstsq (LAPACK dgelsd) of the m x n A and the m x k B: (x, the residual sums of squares, rank, s)
@@ -2599,7 +2732,9 @@ newBuiltinModule("_nplinalg", (m) => {
     // (mat's copies, A's column-major copy and the bidiagonalized one, B's (max(m, n) rows), the bidiagonal's
     // right vectors, the solution's copies and the outputs)
     const mn = Math.min(m, n), mx = Math.max(m, n);
-    work(5 * m * n + 3 * mn * mn + 3 * m * k + 4 * mx * k + 8 * (m + n) + k, "lstsq");
+    // (and, where a QR first runs on engine/nd, its copies of A and B, tau and the work)
+    const nd = mx >= Math.floor(mn * 1.6) && qrNd(mx, mn) ? mx * (mn + k) + mn + ndQrWork(mx) : 0;
+    work(5 * m * n + 3 * mn * mn + 3 * m * k + 4 * mx * k + 8 * (m + n) + k + nd, "lstsq");
     const [A] = mat(sa), [B] = mat(sb);
     const [x, resid, rank, s] = gelsd(A, m, n, B, k, rcond instanceof Obj.FloatBox ? rcond.v : Number(rcond));
     return tuple([out(x, [n, k]), out(resid, [k]), rank, out(s, [mn])]);
