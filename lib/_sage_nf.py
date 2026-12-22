@@ -873,6 +873,28 @@ class NumberField_absolute(_ParentMethods):
             ['-b^2', 'b^2']
             sage: NumberField(x^3 - 2, 'c').embeddings(L)
             []
+
+        The roots come from p-adic lifting and LLL when that certifies the
+        whole list, else from factoring over K. Each route, forced, and the
+        two agreeing (sagebrush only)::
+
+            sage: import _sage_nf as S  # sagebrush only
+            sage: A.<u> = NumberField(x^4 - 3*x^3 + 7*x - 11); B.<v> = NumberField((u^2 - u + 2).minpoly())
+            sage: fast = S._padic_roots(A._f, B._f); len(fast)  # sagebrush only
+            1
+            sage: exact = B['y']([B(c) for c in A._uf]).roots(multiplicities=False)  # sagebrush only
+            sage: [B._from_model([QQ(c) / d for c in C]) / A._d for C, d in fast] == exact  # sagebrush only
+            True
+            sage: S._padic_roots(NumberField(x^2 - 2, 'r')._f, NumberField(x^2 + 1, 'i')._f)  # sagebrush only
+            []
+            sage: S._padic_roots(NumberField(x^3 - 2, 's')._f, NumberField(x^3 - 3, 't')._f)  # sagebrush only
+            []
+            sage: S._padic_roots(NumberField(x - 3, 'w')._f, B._f)  # sagebrush only
+            Traceback (most recent call last):
+            ...
+            _sage_nf._NoFastPath
+            sage: [phi(NumberField(x - 3, 'w').gen()) for phi in NumberField(x - 3, 'w').embeddings(B)]
+            [3]
         """
         if not isinstance(K, NumberField_absolute):
             raise NotImplementedError("embeddings of a number field into %r are not available in sagebrush yet" % (K,))
