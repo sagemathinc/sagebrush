@@ -160,7 +160,7 @@ class Index(object):
     def _pd_scalar_positions(self, label):
         """The positions of one label looked up alone, as pandas' get_loc:
         True isn't a number index's 1, nor 1 a bool index's True."""
-        d = self.dtype
+        d = self._pd_column().dtype
         if d == "bool" if not isinstance(label, (bool, np.bool_)) else d in INTS or d in FLOATS:
             raise KeyError(label)
         return self._pd_positions(label)

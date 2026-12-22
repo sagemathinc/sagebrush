@@ -1493,12 +1493,13 @@ class DataFrame(object):
             d = _common_dtype(sel, i)
         return Series._pd_new(_column_of(_row_values(sel, i, d, python), d), self._pd_columns._pd_take(js), self._pd_index[i])
 
-    def _pd_select(self, rows, rscalar, cols, cscalar, rows_slice=False):
+    def _pd_select(self, rows, rscalar, cols, cscalar, rows_slice=False, mask=False):
         if rscalar and cscalar:
             return self._pd_cols[cols[0]].value(rows[0])
         if cscalar:
             s = self._pd_column_series(cols[0])
-            return s if rows == list(range(len(self))) else s._pd_take(rows)
+            # (every row by a slice or a mask: the frame's own column, which groupby then leaves out)
+            return s if (rows_slice or mask) and rows == list(range(len(self))) else s._pd_take(rows)
         if rscalar:
             return self._pd_row_series(rows[0], cols)
         out = DataFrame._pd_new([self._pd_cols[j].take(rows) for j in cols], self._pd_columns._pd_take(cols), self._pd_index._pd_take(rows))
@@ -2731,7 +2732,7 @@ class _FrameILoc(object):
         # (a column out of bounds says numpy's message only after a scalar row, as pandas: df.iloc[0, 5];
         # after a slice or a list it is pandas' own: df.iloc[:, 5])
         cols, cs = X.iloc_positions(ck, len(f._pd_cols), axis=1 if rs else 0)
-        out = f._pd_select(rows, rs, cols, cs, isinstance(rk, slice))
+        out = f._pd_select(rows, rs, cols, cs, isinstance(rk, slice), X.is_bool_key(rk))
         if isinstance(out, DataFrame) and rows and cols and isinstance(rk, slice) and isinstance(ck, slice) and f._pd_shared is False:
             # A possible live view makes Unicode layout uncertain. Keep the base's sharing truth value unchanged.
             f._pd_shared = None
@@ -2763,10 +2764,10 @@ class _FrameLoc(object):
         f = self._pd_obj
         rk, ck = _split(key)
         # (one cell, df.loc[row, column], is looked up as it is)
-        loc = not (isinstance(key, tuple) and X.is_scalar_key(rk) and X.is_scalar_key(ck))
+        loc = not (isinstance(key, tuple) and (isinstance(rk, bool) or isinstance(ck, bool)) and X.is_scalar_key(rk) and X.is_scalar_key(ck))
         rows, rs = X.loc_positions(f._pd_index, rk, loc)
         cols, cs = X.loc_positions(f._pd_columns, ck, loc)
-        out = f._pd_select(rows, rs, cols, cs, isinstance(rk, slice))
+        out = f._pd_select(rows, rs, cols, cs, isinstance(rk, slice), X.is_bool_key(rk))
         if isinstance(out, DataFrame) and rows and cols and isinstance(rk, slice) and isinstance(ck, slice) and f._pd_shared is False:
             # A possible live view makes Unicode layout uncertain. Keep the base's sharing truth value unchanged.
             f._pd_shared = None

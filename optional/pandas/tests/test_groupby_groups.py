@@ -41,6 +41,8 @@ case("listed.sum", lambda: d.groupby(["k"])["n"].sum())
 
 case("own.series", lambda: d.groupby(d["k"]).count())
 case("own.loc", lambda: d.groupby(d.loc[:, "k"]).count())
+case("own.loc-list", lambda: d.groupby(d.loc[[0, 1, 2, 3, 4], "k"]).count())
+case("own.loc-mask", lambda: d.groupby(d.loc[[True] * 5, "k"]).count())
 case("own.copy", lambda: d.groupby(d["k"].copy())["n"].sum())
 case("own.changed", lambda: d.groupby(d["n"] + 1).count())
 case("own.as_index", lambda: d.groupby(d["k"], as_index=False).count())

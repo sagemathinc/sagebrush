@@ -359,6 +359,20 @@ k
 a  1  1  1  1
 b  1  2  1  2
 c  0  1  0  1
+== own.loc-list
+
+   k  v  n  s  b
+k               
+a  1  1  1  1  1
+b  2  1  2  1  2
+c  1  0  1  0  1
+== own.loc-mask
+
+   v  n  s  b
+k            
+a  1  1  1  1
+b  1  2  1  2
+c  0  1  0  1
 == own.copy
 
 k
