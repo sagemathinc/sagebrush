@@ -1420,6 +1420,40 @@ def _quartic_to_E(f, x0, z0, s):
     return _F(-3 * H, 4 * a), _F(27 * R, 8 * s ** 3)
 
 
+def _four_descent_points(a, f, bound=8):
+    """4-descent above the 2-covering y^2 = f (f a quartic, highest
+    coefficient first, with invariants c4 and 2 c6 of the minimal model a):
+    {'quartic', 'proved_empty' (no everywhere locally soluble 4-covering,
+    proved: nothing assumed and the class groups certified), 'points'
+    (points of E found on the 4-coverings, each checked on E), 'assumes'}."""
+    import _sage_ec_four as f4
+    g = [int(c) for c in reversed(f)]
+    out = {"quartic": g, "proved_empty": False, "points": [], "assumes": None}
+    try:
+        d = f4.four_descent(g)
+    except (NotImplementedError, ValueError, ArithmeticError):
+        return out
+    out["assumes"] = d["assumes"]
+    if not d["coverings"]:
+        # every way of finding no covering rests on F(S,2) being complete,
+        # so on the class groups' certificates
+        out["proved_empty"] = bool(d.get("certified")) and not d["assumes"]
+        out["coverings"] = []
+        return out
+    out["coverings"] = d["coverings"]
+    for A, B in d["coverings"]:
+        for P in f4.search_points(A, B, bound):
+            try:
+                Q = f4.point_to_E(a, A, B, g, P)
+            except ArithmeticError:
+                continue
+            if on_curve(a, Q) and Q not in out["points"]:
+                out["points"].append(Q)
+        if out["points"]:
+            break
+    return out
+
+
 def two_descent(a, quartic_bound=60, point_bound=6.0, max_candidates=1e10, algorithm=None):
     """General 2-descent on a minimal model a without rational 2-torsion.
     Returns a dict with the 2-Selmer group size, rank bounds (from it and from
@@ -1479,6 +1513,7 @@ def two_descent(a, quartic_bound=60, point_bound=6.0, max_candidates=1e10, algor
             gens.append(P)
     for P, v in pts:
         add(v, P)
+    four = []
     for cl, f in sel.items():
         if f is None or cl in span:
             continue
@@ -1491,13 +1526,24 @@ def two_descent(a, quartic_bound=60, point_bound=6.0, max_candidates=1e10, algor
             v = _point_class(X, chars)
             if 0 not in v:
                 add(v, (x, y))
+            continue
+        # no small point on the quartic: 4-descent above it, and a search on
+        # its 4-coverings (minimised and reduced, so points of about a
+        # quarter of the height); every point is checked on E
+        r4 = _four_descent_points(a, f)
+        four.append(r4)
+        for P in r4["points"]:
+            X = 36 * P[0] + 3 * b2
+            v = _point_class(X, chars)
+            if 0 not in v and v not in span:
+                add(v, P)
     s = len(sel)
     closed = all(tuple(x * y for x, y in zip(u, v)) in sel for u in sel for v in sel)
     upper = (s - 1).bit_length() if closed else s.bit_length()  # log2 when a power of 2
     lower = len(span).bit_length() - 1
     out = dict(selmer=s, rank_bounds=(lower, upper), points=gens, closed=closed,
                undecided=undecided, quartics=len(qs), work=res["work"], cost=res["cost"],
-               algorithm="quartic")
+               algorithm="quartic", four=four)
     # (also when the quartic algorithm was asked for: its classes come from
     # floating point, and it returned Selmer order 2 for 9709b3, whose rank
     # is 2, with closed=True: the systematic review's EC-F9)

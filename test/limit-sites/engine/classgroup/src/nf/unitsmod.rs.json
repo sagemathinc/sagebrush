@@ -1,0 +1,30 @@
+{
+ "engine/classgroup/src/nf/unitsmod.rs ::  :: const BSGS_MAX: u64 = 1 << 44; #0": {
+  "class": "coverage",
+  "owner": "number fields"
+ },
+ "engine/classgroup/src/nf/unitsmod.rs :: agrees_with_local_power_classes :: let (o, _) = maximal_order(&f).unwrap(); #0": {
+  "class": "none",
+  "owner": "number fields"
+ },
+ "engine/classgroup/src/nf/unitsmod.rs :: check :: let (o, _) = maximal_order(&f).unwrap(); #0": {
+  "class": "none",
+  "owner": "number fields"
+ },
+ "engine/classgroup/src/nf/unitsmod.rs :: extended_gcd :: use crate::nf::order::maximal_order; #0": {
+  "class": "none",
+  "owner": "number fields"
+ },
+ "engine/classgroup/src/nf/unitsmod.rs :: tame_log :: let lu = l.to_u64().filter(|&v| v <= BSGS_MAX).ok_or_else(|| format!(\"units mod P^k: q - 1 has the prime factor {} (above the logarithm's bound)\", l))?; #0": {
+  "class": "coverage",
+  "owner": "number fields"
+ },
+ "engine/classgroup/src/nf/unitsmod.rs :: valuation_capped :: fn valuation_capped(&self, x: &[BigInt], cap: u32) -> u32 { #0": {
+  "class": "none",
+  "owner": "number fields"
+ },
+ "engine/classgroup/src/nf/unitsmod.rs :: valuation_capped :: while v < cap { #0": {
+  "class": "none",
+  "owner": "number fields"
+ }
+}
