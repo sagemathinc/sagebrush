@@ -616,7 +616,12 @@ def _rational_cmp(name):
         # __complex__: its reflected method never sees a converted operand, as both are compared in RDF
         # or CDF in Sage; an object that only reports float or complex as its __class__ takes the exact
         # comparison below, as on master, never a rounded rational)
-        if issubclass(t, float) and _real_kind(b) == "float":
+        # (an element of RR or RDF likewise: QQ(1/3) == RR(1/3); one of RR past the doubles by its own
+        # comparison)
+        if t is _RealBig:
+            return NotImplemented
+        if issubclass(t, float) and (_real_kind(b) == "float"
+                                     or t.__name__ in ("RealNumber", "_RealLiteral", "RealDoubleElement")):
             return cmp(_q_double(a), b if t is float else float.__float__(b))
         if issubclass(t, complex):
             return cmp(complex(_q_double(a)), b if t is complex else complex(complex.real.__get__(b), complex.imag.__get__(b)))

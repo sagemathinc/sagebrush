@@ -2333,6 +2333,10 @@ class RealNumberMP:
             return None
         if self._special:
             return _cmp_special(self._special, None)
+        if not isinstance(o, float):
+            # (an integer or a rational rounds to self's field first, as Sage's: RR(1/3) == 1/3)
+            c = _to_real(self._R, b if b.denominator > 1 else b.numerator)
+            return _cmp_dyadic(self._m, self._e, c._m, c._e, 1)
         return _cmp_dyadic(self._m, self._e, b.numerator, 0, b.denominator)
 
     def __eq__(self, o):

@@ -1,0 +1,13 @@
+Real Field with 53 bits of precision ['TFFTFT', 'TFFTFT', 'TFFTFT', 'TFFTFT', 'TFFTFT', 'TFFTFT', 'TFFTFT', 'TFFTFT', 'TFFTFT', 'TFFTFT', 'TFFTFT', 'TFFTFT', 'TFFTFT', 'TFFTFT', 'TFFTFT', 'TFFTFT', 'TFFTFT', 'TFFTFT', 'TFFTFT', 'TFFTFT', 'TFFTFT', 'TFFTFT']
+Real Field with 100 bits of precision ['TFFTFT', 'TFFTFT', 'TFFTFT', 'TFFTFT', 'TFFTFT', 'TFFTFT', 'TFFTFT', 'TFFTFT', 'TFFTFT', 'TFFTFT', 'TFFTFT', 'TFFTFT', 'TFFTFT', 'TFFTFT', 'TFFTFT', 'TFFTFT', 'TFFTFT', 'TFFTFT', 'TFFTFT', 'TFFTFT', 'TFFTFT', 'TFFTFT']
+Real Field with 20 bits of precision ['TFFTFT', 'TFFTFT', 'TFFTFT', 'TFFTFT', 'TFFTFT', 'TFFTFT', 'TFFTFT', 'TFFTFT', 'TFFTFT', 'TFFTFT', 'TFFTFT', 'TFFTFT', 'TFFTFT', 'TFFTFT', 'TFFTFT', 'TFFTFT', 'TFFTFT', 'TFFTFT', 'TFFTFT', 'TFFTFT', 'TFFTFT', 'TFFTFT']
+Real Field with 53 bits of precision and rounding RNDD ['TFFTFT', 'TFFTFT', 'TFFTFT', 'TFFTFT', 'TFFTFT', 'TFFTFT', 'TFFTFT', 'TFFTFT', 'TFFTFT', 'TFFTFT', 'TFFTFT', 'TFFTFT', 'TFFTFT', 'TFFTFT', 'TFFTFT', 'TFFTFT', 'TFFTFT', 'TFFTFT', 'TFFTFT', 'TFFTFT', 'TFFTFT', 'TFFTFT']
+Real Double Field ['TFFTFT', 'TFFTFT', 'TFFTFT', 'TFFTFT', 'TFFTFT', 'TFFTFT', 'TFFTFT', 'TFFTFT', 'TFFTFT', 'TFFTFT', 'TFFTFT', 'TFFTFT', 'TFFTFT', 'TFFTFT', 'TFFTFT', 'TFFTFT', 'TFFTFT', 'TFFTFT', 'TFFTFT', 'TFFTFT', 'TFFTFT', 'TFFTFT']
+<class 'float'> ['TFFTFT', 'TFFTFT', 'TFFTFT', 'TFFTFT', 'TFFTFT', 'TFFTFT', 'TFFTFT', 'TFFTFT', 'TFFTFT', 'TFFTFT', 'TFFTFT', 'TFFTFT', 'TFFTFT', 'TFFTFT', 'TFFTFT', 'TFFTFT', 'TFFTFT', 'TFFTFT', 'TFFTFT', 'TFFTFT']
+Complex Field with 53 bits of precision [(True, True, False), (True, True, False), (True, True, False), (True, True, False), (True, True, False), (True, True, False), (True, True, False), (True, True, False), (True, True, False)]
+Complex Field with 100 bits of precision [(True, True, False), (True, True, False), (True, True, False), (True, True, False), (True, True, False), (True, True, False), (True, True, False), (True, True, False), (True, True, False)]
+Complex Double Field [(True, True, False), (True, True, False), (True, True, False), (True, True, False), (True, True, False), (True, True, False), (True, True, False), (True, True, False), (True, True, False)]
+<class 'complex'> [(True, True, False), (True, True, False), (True, True, False), (True, True, False), (True, True, False), (True, True, False), (True, True, False), (True, True, False), (True, True, False)]
+[True, True, True, True] [True, True, True] [True, True]
+False True True True False True True True False
+[0.25, 1/3, 0.500000000000000, 0.60000000000000000000000000000, 2/3] 1/3 True True False True True

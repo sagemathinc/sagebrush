@@ -1,0 +1,17 @@
+# Generated from ../test_rational_real_compare.sage by Sage's preparser (run_cpython.py --regen).
+_sage_const_1 = Integer(1); _sage_const_3 = Integer(3); _sage_const_2 = Integer(2); _sage_const_10 = Integer(10); _sage_const_7 = Integer(7); _sage_const_5 = Integer(5); _sage_const_22 = Integer(22); _sage_const_60 = Integer(60); _sage_const_0 = Integer(0); _sage_const_400 = Integer(400); _sage_const_100 = Integer(100); _sage_const_20 = Integer(20); _sage_const_53 = Integer(53); _sage_const_9 = Integer(9); _sage_const_101 = Integer(101); _sage_const_21 = Integer(21); _sage_const_54 = Integer(54); _sage_const_0p34 = RealNumber('0.34'); _sage_const_0p33 = RealNumber('0.33'); _sage_const_4 = Integer(4); _sage_const_0p3 = RealNumber('0.3'); _sage_const_0p1 = RealNumber('0.1'); _sage_const_0p3333 = RealNumber('0.3333')# A rational compares with a real number in the real number's field, from either side, in every order.
+import operator as op
+A = [_sage_const_1 /_sage_const_3 , _sage_const_2 /_sage_const_3 , -_sage_const_1 /_sage_const_3 , _sage_const_1 /_sage_const_10 , _sage_const_7 /_sage_const_5 , _sage_const_22 /_sage_const_7 , (_sage_const_2 **_sage_const_60 +_sage_const_1 )/_sage_const_3 , _sage_const_3 /_sage_const_1 , _sage_const_0 /_sage_const_1 , _sage_const_1 /_sage_const_10 **_sage_const_400 , _sage_const_10 **_sage_const_400 /_sage_const_3 ]
+F = [RR, RealField(_sage_const_100 ), RealField(_sage_const_20 ), RealField(_sage_const_53 , rnd='RNDD'), RDF, float]
+for f in F:
+    out = []
+    for a in A[:-_sage_const_1 ] if f is float else A:
+        b = f(a)
+        for x, y in ((a, b), (b, a)):
+            out.append(''.join('TF'[int(not g(x, y))] for g in (op.eq, op.ne, op.lt, op.le, op.gt, op.ge)))
+    print(f, out)
+for f in (CC, ComplexField(_sage_const_100 ), CDF, complex):
+    print(f, [(a == f(a), f(a) == a, a != f(a)) for a in A[:_sage_const_9 ]])
+print([RealField(_sage_const_100 )(n) == n for n in (_sage_const_2 **_sage_const_60 +_sage_const_1 , _sage_const_2 **_sage_const_100 +_sage_const_1 , _sage_const_2 **_sage_const_101 +_sage_const_1 , _sage_const_3 )], [RealField(_sage_const_20 )(n) == n for n in (_sage_const_2 **_sage_const_21 +_sage_const_1 , _sage_const_2 **_sage_const_60 +_sage_const_1 , _sage_const_3 )], [RealField(_sage_const_20 )(n) <= n for n in (_sage_const_2 **_sage_const_21 +_sage_const_1 , _sage_const_2 **_sage_const_60 +_sage_const_1 )])
+print(_sage_const_1 /_sage_const_3  == RR(_sage_const_1 /_sage_const_3 ) + RR(_sage_const_2 )**-_sage_const_54 , _sage_const_1 /_sage_const_3  < RR(_sage_const_0p34 ), _sage_const_1 /_sage_const_3  > RR(_sage_const_0p33 ), RR(_sage_const_0p34 ) > _sage_const_1 /_sage_const_3 , _sage_const_1 /_sage_const_3  == RR('NaN'), _sage_const_1 /_sage_const_3  < RR(oo), _sage_const_1 /_sage_const_3  > RR(-oo), _sage_const_1 /_sage_const_3  < RDF(oo), RDF('NaN') == _sage_const_1 /_sage_const_3 )
+print(sorted([RR(_sage_const_1 /_sage_const_2 ), _sage_const_1 /_sage_const_3 , RDF(_sage_const_1 /_sage_const_4 ), _sage_const_2 /_sage_const_3 , RealField(_sage_const_100 )(_sage_const_3 /_sage_const_5 )]), max(_sage_const_1 /_sage_const_3 , RR(_sage_const_0p3 )), _sage_const_0p1  == _sage_const_1 /_sage_const_10 , _sage_const_1 /_sage_const_10  == _sage_const_0p1 , _sage_const_0p3333  == _sage_const_1 /_sage_const_3 , _sage_const_1 /_sage_const_3  in [RR(_sage_const_1 /_sage_const_3 )], RR(_sage_const_1 /_sage_const_3 ) in [_sage_const_1 /_sage_const_3 ])
