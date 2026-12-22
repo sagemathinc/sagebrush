@@ -146,3 +146,11 @@ test("SciPy: the more accurate value, and input SciPy 1.18.1 refuses", () => {
 test("ast.unparse of a sum of 500 names (CPython 3.14 raises RecursionError at its default limit)", () => {
   assert.equal(run("import ast\nprint(len(ast.unparse(ast.parse('+'.join(['a']*500)))))"), "1997"); // 500 + 499*3
 });
+
+test("NumPy: the nearer complex product and power", () => {
+  const out = run("import numpy as np\nprint(float((np.complex64(2)**np.complex64(3+4j)).imag))\na = np.array([0.1+0.1j])\nprint((a*a)[0].real)").split("\n");
+  const [ours, numpy, exact] = [2.885492801666259765625, 2.88549256324768066, 2.8854927255134473]; // exact: gp, 2^(3+4*I)
+  assert.equal(Number(out[0]), ours);
+  assert.ok(Math.abs(ours - exact) < Math.abs(numpy - exact));
+  assert.equal(out[1], "0.0"); // NumPy: -8.326672684688674e-19
+});

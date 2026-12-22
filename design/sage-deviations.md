@@ -390,6 +390,9 @@ Sagebrush gives the answer that can be proved, and Sage 10.10 gives an error, an
 | `matrix(2, 2, O(t^2)).list()`, `t` the generator of `QQ[['t']]` | `[0, 0, 0, 0]` | `[O(t^2), 0, 0, O(t^2)]` | `O(t^2)` is not an exact 0; Sage's own `identity_matrix(R, 2)*O(t^2)` keeps it |
 | `sigma(12, 1/2)` | `TypeError` | `sqrt(6) + 3*sqrt(3) + sqrt(2) + 3` | The sum of $\sqrt{d}$ over the divisors 1, 2, 3, 4, 6, 12 |
 | `CuspForms(1, 24).new_subspace().dimension()` | `NotImplementedError` | `2` | Level 1 has no lower level, so every cusp form is new, and $\dim S_{24} = 2$ |
+| `GF(9, 'b')['x']({2: '1/2'})` | `0` | `2*x^2` | In characteristic 3, $1/2 = 2$; Sage's own `GF(9, 'b')(1)/2` is `2` |
+| `N((1 + 1/10^40)^pi - 1)` | `0.000000000000000` | `3.14159265358979e-40` | $(1+e)^\pi - 1 = \pi e + O(e^2)$; Sage gives this too at 400 bits |
+| `N(log_gamma(1 - cos(10^-12)))` and `N(psi(1 - cos(10^-12)))` | `NaN + NaN*I` and `NaN` | `55.9551894124170` and `-2.00000000000000e24` | Sage gives these values at 1200 bits |
 
 In one case both answers are right. The Jordan form of `[[u, 1], [0, -u]]` with $u^2 = 2$, over a relative extension of
 $\mathbb{Q}(u)$, is diagonal; Sage lists the block of $-u$ first and Sagebrush that of $u$. The order of the blocks
