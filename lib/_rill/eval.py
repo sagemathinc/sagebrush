@@ -73,7 +73,8 @@ EMPTY_DOT = object()
 class _Frame:
     """A closure invocation. The lexical parent can outlive its invocation.  unformal: the formals rm() took out,
     which, bound again, are new bindings in R's order of the frame's names (envs.order)."""
-    __slots__ = ("parent", "bindings", "missing", "dots", "exits", "closure", "call", "via_recall", "unformal")
+    __slots__ = ("parent", "bindings", "missing", "dots", "exits", "closure", "call", "via_recall", "unformal",
+                 "actuals", "plan", "s3")
 
     def __init__(self, closure, call, via_recall):
         self.parent = closure.enclosing
@@ -85,6 +86,8 @@ class _Frame:
         self.call = call
         self.via_recall = via_recall
         self.unformal = None
+        # (its arguments as given and the formal each went to, and the _Method it was entered by: s3.py)
+        self.actuals, self.plan, self.s3 = (), (), None
 
 
 class EnvFrame:
@@ -120,6 +123,17 @@ class _Promise:
         self.env = env
         self.value = UNFORCED
         self.forcing = self.interrupted = False
+
+
+class _Method:
+    """A method to enter as UseMethod() or NextMethod() does (s3.py): the function, the call that names it, the
+    generic's arguments (promises), and what NextMethod() needs from it: the generic, the classes still to try, the
+    frames methods are looked for in and the object."""
+    __slots__ = ("target", "call", "actuals", "generic", "classes", "frames", "object")
+
+    def __init__(self, target, call, actuals, generic, classes, frames, obj):
+        self.target, self.call, self.actuals, self.generic = target, call, actuals, generic
+        self.classes, self.frames, self.object = classes, frames, obj
 
 
 class _ReturnJump(Exception):
@@ -439,6 +453,15 @@ class Session:
                 if v is not None:
                     return v
             raise NotSupported("dataset '%s'" % name)
+        if name in (".Generic", ".Class"):
+            # (what UseMethod() leaves in its method's frame, s3.py)
+            f = self.frame
+            while f is not None and getattr(f, "s3", None) is None:
+                f = getattr(f, "parent", None)
+            if f is not None:
+                if name == ".Class":
+                    raise NotSupported(".Class in a method")
+                return chr_([f.s3.generic])
         raise RError("object '%s' not found" % name + _later(name))
 
     def lookup(self, name):
@@ -507,6 +530,11 @@ class Session:
                             self.frame, expr = e.frame, e.expr
                         elif isinstance(e, Lang):
                             mode, expr, val = self._enter(e, konts, False)
+                        elif isinstance(e, _Method):
+                            if isinstance(e.target, RClosure):
+                                mode, expr, val = self._enter_closure(e.target, e.call, konts, method=e)
+                            else:
+                                mode, expr, val = self._enter_builtin(e.target.name, Lang(e.call.fn, e.actuals), konts)
                         elif e is MISSING:
                             # (an empty index, as in x[]: `[` reads it as all of x)
                             val, self.visible, mode = e, True, "return"
@@ -754,7 +782,8 @@ class Session:
         target = self.attached_function(name)
         if target is not None:
             return self._invoke(target, called, konts)
-        if name in ("missing", "on.exit", "Recall", "ifelse", "tryCatch", "match.arg", "match.call"):
+        if name in ("missing", "on.exit", "Recall", "ifelse", "tryCatch", "match.arg", "match.call", "UseMethod",
+                    "NextMethod"):
             return self._closure_special(name, call, konts)
         if syntax:
             # (no user function of this name: base's, the syntax _enter evaluates)
@@ -789,10 +818,13 @@ class Session:
             return self._enter_builtin(target.name, _named_call(target.name, call), konts)
         raise RError("attempt to apply non-function")
 
-    def _enter_closure(self, closure, call, konts, recall=None):
+    def _enter_closure(self, closure, call, konts, recall=None, method=None):
         from .args import match
         from .mem import reserve
-        actuals = self._expand_dots(call.args if recall is None else recall.args)
+        if method is not None:
+            actuals = method.actuals
+        else:
+            actuals = self._expand_dots(call.args if recall is None else recall.args)
         definition = closure.definition.args
         formals = definition[0][1].items
         with reserve(len(formals) + len(actuals), "list", extra_bytes=160 * (len(formals) + len(actuals))):
@@ -804,6 +836,7 @@ class Session:
                 raise
             actuals = [(tag, self._promise(arg)) for tag, arg in actuals]
             frame = _Frame(closure, call, recall is not None)
+            frame.actuals, frame.plan, frame.s3 = actuals, plan, method
             for name, default in formals:
                 if name == "...":
                     frame.dots = []
@@ -917,6 +950,14 @@ class Session:
             # (a closure in R: an error or call-less warning while its arguments are forced names its call)
             return self._resume(Callback(self._match_arg(call), frame_call=call, frame_names=("match.arg",)), None,
                                 konts)
+        if name == "UseMethod":
+            from .s3 import use_method
+            # (its value is returned from the generic: nothing after it runs)
+            konts.append(("return_value",))
+            return self._resume(Callback(use_method(self, call), preserve_visibility=True), None, konts)
+        if name == "NextMethod":
+            from .s3 import next_method
+            return self._resume(Callback(next_method(self, call), preserve_visibility=True), None, konts)
         if name == "match.call":
             return self._resume(Callback(self._match_call(call)), None, konts)
         if name == "on.exit":
