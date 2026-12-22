@@ -303,8 +303,6 @@ def install(root_fd, rel, tmp, computer, hooks=None):
 def _same_name(dir_fd, name):
     """The names in the folder `dir_fd` that are `name` in another Unicode form (NFC or not): to the sync they are one
     name, and with both here neither would sync."""
-    if name.isascii():
-        return []
     nfc = unicodedata.normalize("NFC", name)
     return [n for n in os.listdir(dir_fd) if n != name and unicodedata.normalize("NFC", n) == nfc]
 
@@ -342,28 +340,38 @@ def restore(root_fd, holding):
                 entries = [(e.name, e.is_dir(follow_symlinks=False), e.is_file(follow_symlinks=False)) for e in it]
         finally:
             os.close(fresh)
-        for name, is_dir, is_file in entries:
-            rel = "/".join(parts + [name])
+        files = [name for name, _, is_file in entries if is_file]
+        if files:
+            try:
+                dst = _restore_dir(root_fd, parts)
+            except OSError:
+                left.extend("/".join(parts + [name]) for name in files)     # (a file or link where a folder should be)
+            else:
+                try:
+                    put_back(hold_dir, dst, parts, files)
+                finally:
+                    os.close(dst)
+        for name, is_dir, _ in entries:
             if is_dir:
                 sub = own_dirs(hold_dir, [name])
                 try:
                     walk(sub, parts + [name])
                 finally:
                     os.close(sub)
-            elif is_file:
-                try:
-                    dst = _restore_dir(root_fd, parts)
-                except OSError:
-                    left.append(rel)                    # (a file or link where a folder should be)
-                    continue
-                try:
-                    if _same_name(dst, name):
-                        raise Occupied(rel)
-                    rename_noreplace(hold_dir, name, dst, name)
-                except Occupied:
-                    left.append(rel)
-                finally:
-                    os.close(dst)
+
+    def put_back(hold_dir, dst, parts, files):
+        # (the folder listed once, not for each file: a name taken in another Unicode form is found by its NFC)
+        here = {}
+        for n in os.listdir(dst):
+            here.setdefault(unicodedata.normalize("NFC", n), n)
+        for name in files:
+            if here.setdefault(unicodedata.normalize("NFC", name), name) != name:
+                left.append("/".join(parts + [name]))
+                continue
+            try:
+                rename_noreplace(hold_dir, name, dst, name)
+            except Occupied:
+                left.append("/".join(parts + [name]))
     walk(holding.fd, [])
     return left
 

@@ -242,24 +242,43 @@ class ScanResult:
         i = self._here(path.rpartition("/")[0])
         return path.count("/", 0, i) + 1 if i > 0 else 0
 
-    def known(self, side):
-        """`side` ({path: anything}: this computer's files, the workspace's, or the base's rows) without what the scan
+    def known(self, side, rows=False):
+        """`side` ({path: anything}: this computer's files, the workspace's, or with `rows` the base's) without what the scan
         skipped and everything under it (design/fs-sync.md §2.2: skipped here means unknown, never deleted). Each of the
-        three goes through this before it is given to `plan`. On a case-insensitive filesystem a skipped name is unknown in
-        any case (the base's row may have the one from before a rename), but for a name that is here as well: two files."""
+        three goes through this before it is given to `plan`. On a case-insensitive filesystem a row is also left out if it
+        has a skipped name in another case: it may be from before a rename. (Such a name in the workspace is a clash, which
+        `plan` lists.)"""
         skipped = {p.rstrip("/") for p, _ in self.skipped}
-        keys = {_name_key(p) for p in skipped} if self.case_insensitive else ()
-
-        def is_skipped(p):
-            return p in skipped or (bool(keys) and p not in self.files and p not in self.names and _name_key(p) in keys)
+        if not skipped:
+            return dict(side)
+        here = self._name_here(skipped) if rows and self.case_insensitive else lambda p: p
 
         def is_known(p):
-            while not is_skipped(p):
+            p = here(p)
+            while p not in skipped:
                 p = p.rpartition("/")[0]
                 if not p:
                     return True
             return False
-        return {p: v for p, v in side.items() if is_known(p)} if skipped else dict(side)
+        return {p: v for p, v in side.items() if is_known(p)}
+
+    def _name_here(self, skipped):
+        """A function from a path to the one here that is the same name without case, folder by folder: itself if it is here
+        so spelled (two such names are two files to this disk), else one that was skipped before another."""
+        ours, by_key, memo = set(self.files) | set(self.names), {}, {"": ""}
+        for p in ours:
+            folder, _, name = p.rpartition("/")
+            k = (folder, _name_key(name))
+            if k not in by_key or p in skipped:
+                by_key[k] = p
+
+        def here(p):
+            if p not in memo:
+                folder, _, name = p.rpartition("/")
+                up = here(folder)
+                memo[p] = p if p in ours else by_key.get((up, _name_key(name)), up + "/" + name if up else name)
+            return memo[p]
+        return here
 
 
 # ---------------------------------------------------------------------------- refusals before anything (§1)
@@ -341,8 +360,7 @@ class Ignore:
     def __init__(self, lines):
         self.rules = []
         for raw in lines:
-            # (as the paths it is matched against: an accent typed or copied decomposed matched nothing)
-            line = unicodedata.normalize("NFC", raw).rstrip("\n")         # (CRs are the reader's: only one just before an LF is dropped)
+            line = self._composed(raw).rstrip("\n")         # (CRs are the reader's: only one just before an LF is dropped)
             if not line.strip() or line.startswith("#"):
                 continue
             # (trailing spaces are dropped unless escaped)
@@ -360,6 +378,14 @@ class Ignore:
             anchored = "/" in line
             line = line.lstrip("/")
             self.rules.append((neg, dir_only, re.compile(self._regex(line, anchored))))
+
+    @staticmethod
+    def _composed(line):
+        """`line` in NFC, as the paths it is matched against: an accent typed or copied decomposed matched nothing. A class
+        with a character that NFC replaces stays as it is: it may end a range, which would then be another one."""
+        nfc = unicodedata.normalize
+        return "".join(t if i % 2 and any(nfc("NFC", c) != c for c in t) else nfc("NFC", t)
+                       for i, t in enumerate(re.split(r"(\[.[^\]]*\])", line)))
 
     @staticmethod
     def _class(body):

@@ -1120,15 +1120,20 @@ def test_known_without_case():
     side = {p: 1 for p in ("N.txt", "n.txt", "Docs/a", "docs", "Ma\u00dfe", "Masse", "Other/a", "x")}
     out = S.ScanResult(files={"Masse": one, "x": one}, names={"n.txt": False, "docs": True, "ma\u00dfe": False, "Other": True, "other": True},
                        skipped=[("n.txt", S.TOO_BIG), ("docs/", S.UNREADABLE), ("ma\u00dfe", S.TOO_BIG), ("other/", S.IGNORED)])
-    assert sorted(out.known(side)) == sorted(set(side) - {"n.txt", "docs"})
+    exact = sorted(set(side) - {"n.txt", "docs"})
+    assert sorted(out.known(side)) == sorted(out.known(side, rows=True)) == exact
     out.case_insensitive = True
-    assert sorted(out.known(side)) == ["Masse", "Other/a", "x"], out.known(side)
+    assert sorted(out.known(side)) == exact                 # (the workspace's: a clash, for `plan` to list)
+    assert sorted(out.known(side, rows=True)) == ["Masse", "Other/a", "x"], out.known(side, rows=True)
 
 
 def test_ignore_lines_in_either_form():
     # (an accent in .sagebrushignore as one character or as two: what it names is kept here either way)
     for line in ("\u00e9t/", "e\u0301t/", "/e\u0301*", "[e\u0301]t"):
         assert S.Ignore([line]).ignored("\u00e9t", True), ascii(line)
+    # (a range that ends in a character NFC replaces stays the range it is)
+    assert S.Ignore(["[\u0900-\u095f]*"]).ignored("\u0939\u093f.txt", False)
+    assert S.Ignore(["[\u0370-\u037e]*"]).ignored("\u0371.txt", False) and not S.Ignore(["[\uf900-\ufad9]*"]).ignored("\u9000.txt", False)
     ig = S.Ignore(["*.txt", "!e\u0301.txt"])
     assert ig.ignored("e.txt", False) and not ig.ignored("\u00e9.txt", False)
 

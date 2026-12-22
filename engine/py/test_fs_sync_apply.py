@@ -179,7 +179,8 @@ class Pair:
         local = {p: P.Local(f.sha256) for p, f in self.scan.files.items()}
         remote = {p: P.Remote(e.kind, e.fid, e.sha256, e.revision) for p, e in self.listing.items()}
         base = {p: P.Base(r.sha256, r.fid, r.snapshot, r.revision) for p, r in self.base.rows().items()}
-        return P.plan(*map(self.scan.known, (local, remote, base)), computer=COMPUTER, names=self.scan.names,
+        known = self.scan.known
+        return P.plan(known(local), known(remote), known(base, rows=True), computer=COMPUTER, names=self.scan.names,
                       case_insensitive=self.no_case)
 
     def sync(self, plan=None, hooks=None, now=NOW, free_space=lambda fd: (os.fstat(fd).st_dev, 2**40)):
@@ -2311,6 +2312,27 @@ def test_renamed_in_case_and_skipped_for_a_run():
         p.ws.put("f.txt", b"v2")
         p.sync(now=NOW + 200)
         assert in_sync(p) and p.read("f.txt") == b"v2" and os.listdir(p.local) == ["f.txt"] and list(p.base.rows()) == ["f.txt"]
+    finally:
+        p.close()
+
+
+def test_skipped_name_and_its_like_in_another_folder():
+    # (NTFS holds Ma\u00dfe and Masse as two folders) what is skipped in one says nothing about the other's files; and a
+    # workspace name that is a skipped one's here in another case is still listed as a clash
+    p = CasePair({"Ma\u00dfe/k": b"1", "Masse/k": b"2", "Masse/x": b"3"})
+    try:
+        p.sync()
+        os.symlink("k", p.path("Ma\u00dfe/x"))
+        os.unlink(p.path("Masse/x"))
+        p.ws.put("Masse/y", b"4")
+        p.sync(now=NOW + 100)
+        assert sorted(k[:3] for k in p.kinds()) == sorted([(P.DOWNLOAD, "Masse/y", A.DONE), (P.DELETE_THERE, "Masse/x", A.DONE)]), p.kinds()
+    finally:
+        p.close()
+    p = CasePair({}, {"docs/a": b"A"})
+    try:
+        os.symlink("nowhere", p.path("Docs"))
+        assert [s.kind for s in p.plan().steps] == [P.TYPE_CLASH], p.plan().steps
     finally:
         p.close()
 

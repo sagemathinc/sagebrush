@@ -408,6 +408,24 @@ def test_install():
         e.close()
 
 
+def test_restore_beside_the_name_in_another_form():
+    # a name taken here in another Unicode form stays held, also when the held one is plain ASCII (the Kelvin sign is K)
+    for held, there in (("K.txt", "\u212a.txt"), ("\u00e9", "e\u0301"), ("e\u0301", "\u00e9")):
+        e = Env({there: b"new"})
+        try:
+            tree(e.held, {held: b"old", "ok": b"ok"})
+            # (each folder is listed once, however many files go into it)
+            real, lists = os.listdir, []
+            os.listdir = lambda *a: (lists.append(a), real(*a))[1]
+            try:
+                left = M.restore(e.root, e.holding)
+            finally:
+                os.listdir = real
+            assert left == [held] and sorted(os.listdir(e.local)) == sorted([there, "ok"]) and len(lists) == 1, (left, lists)
+        finally:
+            e.close()
+
+
 def test_restore():
     e = Env({"a.txt": b"a", "sub/b.txt": b"b", "c.txt": b"c", "gone/d.txt": b"d"})
     try:
