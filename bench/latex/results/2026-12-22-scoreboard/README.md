@@ -27,7 +27,7 @@ The scoreboard on master `1f5622498c`. The table puts the Dec 19 baseline beside
 - **Preview:** master `1f5622498c`, the merge of #22042. The CLI was built from it with `pnpm run build:cli`, after `scripts/wasm-fetch.mjs`. No commit touched `web/latex`, `src/latex-cli.ts` or `bench/latex` after `f26691ccd1`, scored earlier the same night.
 - **Scorer:** `bench/latex/scoreboard.mjs` from this PR.
   - "today, old scorer" is `--old-headings --no-talk-dedupe`, which is the 2026-12-19 scorer's counting. Rescoring the earlier run with it reproduced that run's `scoreboard.json` exactly.
-  - "+ run-in headings" is `--no-talk-dedupe`.
+  - "+ run-in headings" is `--no-talk-dedupe` (headings counted at every level, `\\part` to `\\subparagraph`).
   - The last column is the default.
   - All three columns score the same run's saved outputs with `--rescore`, so they differ only by the scorer.
 - **Corpus:** `corpus-large.json` at that commit, with all 469 archives verified against their sha256 pins.
@@ -43,7 +43,7 @@ The scoreboard on master `1f5622498c`. The table puts the Dec 19 baseline beside
 
 **The scorer's changes:**
 - **Run-in headings:** 21 math papers pass that the old count failed, and none goes the other way.
-- **A talk's repeated lines once:** no document's pass changes. The talks' median text score rises from 0.715 to 0.79, and 11 talks, not 9, clear the text bar. The two that newly clear it still fail on images, mostly theme logos (the graphics cluster).
+- **A talk's repeated lines once:** no document's pass changes. The talks' median text score rises from 0.714 to 0.781, and 11 talks, not 9, clear the text bar. The two that newly clear it still fail on images, mostly theme logos (the graphics cluster).
 
 **Files**
 - `scoreboard.md`: every document's numbers.
