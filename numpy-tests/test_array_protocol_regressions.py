@@ -66,6 +66,41 @@ check("string layout", lambda: nonnumeric("U2"))
 check("object layout", lambda: nonnumeric(object))
 
 
+def object_cast(make, a, target, order):
+    b = make(a, dtype=target, order=order, copy=True)
+    return b.strides, b.ravel(order="K").tolist(), b.tolist(), b.flags.owndata
+
+
+# Cast both ways. A cast with order A keeps even a noncontiguous stride
+# permutation, whereas explicit C and F override the source layout.
+for src, dst in ((object, float), (object, int), (int, object), (float, object),
+                 (bool, object), (complex, object)):
+    c = np.array([[1, 2], [3, 4]], dtype=src)
+    f = np.array([[1, 2], [3, 0]], dtype=src, order="F")
+    x = np.array([[0, 1, 2, 3], [4, 5, 6, 7]], dtype=src)
+    for a in (c, f, c.T, x[:, ::2], x.T[::2], x.reshape(2, 2, 2).transpose(1, 2, 0)):
+        for name in ("asarray", "asanyarray"):
+            for order in ("K", "A", "C", "F", None):
+                check((name, a.dtype.name, dst.__name__, a.strides, order),
+                      lambda: object_cast(getattr(np, name), a, dst, order))
+
+
+def copy_protocol():
+    class Wrapper:
+        calls = 0
+
+        def __array__(self, dtype=None, copy=None):
+            self.calls += 1
+            return np.arange(4).reshape(2, 2).T
+
+    x = Wrapper()
+    b = np.copy(x)
+    return x.calls, b.strides, b.tolist()
+
+
+check("copy protocol", copy_protocol)
+
+
 def stat(f, dt):
     r = f(np.array(2j, dtype=dt))
     return r.dtype.name, r.item()

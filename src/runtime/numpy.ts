@@ -4639,8 +4639,8 @@ function copyOrder(a: NDArray, dt: DType, order: string): NDArray {
 const orderArg = (order: any): string => (order === null || order === undefined ? "K" : String(order).toUpperCase());
 // (conv of a, a fresh C-ordered copy or conversion of it, laid out as NumPy's NewLikeArray lays out a new array like a
 // for order (likePerm), B1429: conv run over a's axes permuted, outermost first, so that its C-ordered result is in
-// that order, and the result's axes put back; for string arrays, and arrays made from Python data)
-function likeOrder<R extends NDArray | StrArray>(a: NDArray | StrArray, order: string, conv: (v: any) => R): R {
+// that order, and the result's axes put back; for string and object conversions)
+function likeOrder<R extends NDArray | StrArray | ObjArray>(a: NDArray | StrArray | ObjArray, order: string, conv: (v: any) => R): R {
   const perm = a.size > 0 ? likePerm(a as NDArray, order) : null;
   if (perm === null) return conv(a);
   const C = perm.slice().reverse(), inv: number[] = new Array(a.ndim);
@@ -9616,8 +9616,8 @@ newBuiltinModule("_numpy", (m) => {
       else if (copyFlag === false) raise(T.ValueError, NO_COPY_ERROR);
     }
     if (r === undefined) {
-      if (obj instanceof ObjArray) r = dtype === null || objSpec(dtype) ? objCopy(obj, o) : objAstype(obj, dtype);
-      else if ((obj instanceof NDArray || obj instanceof StrArray) && dtype !== null && objSpec(dtype)) r = toObj(obj);
+      if (obj instanceof ObjArray) r = dtype === null || objSpec(dtype) ? objCopy(obj, o) : likeOrder(obj, o, (v) => objAstype(v, dtype));
+      else if ((obj instanceof NDArray || obj instanceof StrArray) && dtype !== null && objSpec(dtype)) r = likeOrder(obj, o, toObj);
       else if (obj instanceof StrArray) {
         const sd = dtype === null ? obj.dt : strSpec(dtype);
         r = sd ? strCopy(obj, sd.n ? sd : obj.dt, o) : likeOrder(obj, o, (v) => strAstype(v, dtype));
@@ -10132,7 +10132,12 @@ newBuiltinModule("_numpy", (m) => {
   fn("flat_assign", flatAssign);
   fn("is_flat", (a: any) => a instanceof NDArray && a.isFlat);
   // (np.copy: order K by default, NumPy's NewLikeArray layout, B1429; complex64's by complexLayout, #13679)
-  fn("copy", (a: any, order: any = "K") => (a instanceof StrArray ? likeOrder(a, orderArg(order), strCopy) : a instanceof ObjArray ? objCopy(a) : layoutCopy(asarray(a), asarray(a).dt, orderArg(order))));
+  fn("copy", (a: any, order: any = "K") => {
+    if (a instanceof StrArray) return likeOrder(a, orderArg(order), strCopy);
+    if (a instanceof ObjArray) return objCopy(a);
+    const arr = asarray(a);
+    return layoutCopy(arr, arr.dt, orderArg(order));
+  });
   // (einsum's sums of products, NumPy's order, for float and complex dtypes: einsumSop)
   fn("einsum_sop", (ops: any, spec: any, dt: any) => {
     const xs = O.toArray(ops).map((x: any) => asarray(x));
