@@ -685,6 +685,10 @@ class Polynomial_nf:
         if mod is not None:
             mod = self._coerce_strict(mod, "pow")
             b = b % mod
+        elif e > 1 and len(self._c) > 1:
+            from _sage_poly import _admit_terms
+            d = (len(self._c) - 1) * e
+            _admit_terms(d + 1, "A power of degree %d of a polynomial" % d)
         while e:
             if e & 1:
                 r = r * b

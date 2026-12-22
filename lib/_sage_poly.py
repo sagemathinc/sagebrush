@@ -1625,18 +1625,40 @@ class Polynomial:
             ....: except TypeError as e:
             ....:     print(e)
             no canonical coercion of this exponent to Rational Field
+
+        A result that cannot be one product of the engine is refused before any work::
+
+            sage: def refused(f):  # sagebrush only
+            ....:     try:
+            ....:         f()
+            ....:     except MemoryError as e:
+            ....:         return str(e).splitlines()[1].split(" needs")[0]
+            sage: refused(lambda: (t + 1)^(2^40)), refused(lambda: (t + 1)^(2^14))  # sagebrush only
+            ('A power of degree 1099511627776 of a polynomial', 'A power of degree 16384 of a polynomial')
+            sage: (t^1000000).degree(), (-2*t^3)^5
+            (1000000, -32*t^15)
+
+        The powers of 0, 1 and -1 are made for every exponent (Sage 10.10 raises an OverflowError)::
+
+            sage: R(0)^(10^30), R(1)^(10^30), R(-1)^(10^30 + 1)  # sagebrush only
+            (0, 1, -1)
         """
         n = self._exponent(n)
         if type(n) is tuple:
             return self._root_power(*n)
         if n < 0:
             raise ValueError("negative exponent")
+        if n > 1 and self._c:
+            if not any(self._c[:-1]):
+                return _monomial_power(self, n)
+            _admit_power(self, n)
         r, b = Polynomial(self._ring, [1]), self
         while n:
             if n & 1:
                 r = r * b
-            b = b * b
             n >>= 1
+            if n:
+                b = b * b
         return r
 
     @staticmethod
@@ -2803,6 +2825,65 @@ def _admit_terms(n, what):
     if n > _MAX_DENSE_COEFFS:
         import _memguard
         raise _memguard.memory_guard(what, n * 8, _MAX_DENSE_COEFFS * 8, "one polynomial", fixed=True)
+
+
+# The most bits of one engine product of polynomials over ZZ or QQ (its
+# number of coefficients times the width of each).
+_ENGINE_PRODUCT_BITS = 1 << 25
+
+
+def _monomial_power(f, n):
+    """(c x^d)^n for c != 0 and n > 1, made without a product of polynomials."""
+    d, c = (len(f._c) - 1) * n, f._c[-1]
+    _admit_terms(d + 1, "A power of degree %d of a polynomial" % d)
+    if c != 1 and c != -1:
+        m = max(abs(int(c.numerator)), int(c.denominator)) if isinstance(c, _F) else abs(int(c))
+        # (m^n has more than (bits(m) - 1) n bits: a lower bound; 2^30 bits is the longest int of a JavaScript engine)
+        bits = (m.bit_length() - 1) * n
+        if bits > 1 << 30:
+            import _memguard
+            raise _memguard.memory_guard("A coefficient of this power of a polynomial", bits // 8, 1 << 27, "one number", fixed=True)
+    return Polynomial(f._ring, [0] * d + [c ** n])
+
+
+def _admit_power(f, n):
+    """Refuse f^n, for n > 1 and f of at least two terms, before its first
+    product when the result cannot be one engine product: by its degree, or
+    by a lower bound of its size, so that no power the engine can make is
+    refused.  With P the primitive part of f, the primitive part of f^n is
+    P^n (Gauss), and its largest coefficient is at least M^n / (n deg f + 1),
+    M the largest absolute value of P on the unit circle, itself at least
+    |P(1)|, |P(-1)| and the 2-norm of P's coefficients (Parseval)."""
+    import math
+    d = (len(f._c) - 1) * n
+    what = "A power of degree %d of a polynomial" % d
+    _admit_terms(d + 1, what)
+    if f._ring._base is ZZ and \
+            (d + 1) * n * (max(abs(c) for c in f._c).bit_length() + len(f._c).bit_length()) <= _ENGINE_PRODUCT_BITS:
+        return  # (an upper bound of its size: the usual case)
+    pairs = [(int(c.numerator), int(c.denominator)) if isinstance(c, _F) else (int(c), 1) for c in f._c]
+    content, L = 0, 1
+    for p, q in pairs:
+        content = math.gcd(content, p)
+        if L % q:
+            L = L // math.gcd(L, q) * q
+    # the coefficients in units of 2^-s, cut towards 0, the largest of about 64 bits
+    s = 64 - max(p.bit_length() - q.bit_length() for p, q in pairs if p)
+    v = []
+    for p, q in pairs:
+        a = (abs(p) << s) // q if s >= 0 else (abs(p) >> -s) // q
+        v.append(-a if p < 0 else a)
+    # (at 1 and at -1 the cuts cost less than a unit for each coefficient)
+    value = max(0, max(abs(sum(v)), abs(sum(v[::2]) - sum(v[1::2]))) - len(v))
+
+    def lg(m):
+        k = max(m.bit_length() - 53, 0)
+        return k + math.log2(m >> k)
+
+    each = n * (lg(max(sum(a * a for a in v), value * value)) / 2 - s + lg(L) - lg(content) - 1e-9) - math.log2(d + 1)
+    if each > 0 and (d + 1) * each > _ENGINE_PRODUCT_BITS:
+        import _memguard
+        raise _memguard.memory_guard(what, int((d + 1) * each) // 8, _ENGINE_PRODUCT_BITS // 8, "one polynomial", fixed=True)
 
 
 def _admit_resultant(A, B):
