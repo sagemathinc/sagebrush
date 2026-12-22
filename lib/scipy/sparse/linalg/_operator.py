@@ -125,8 +125,6 @@ class LinearOperator:
         if not issparse(x):
             x = np.asarray(x)
         n = self.shape[1]
-        if x.ndim == 0:
-            raise ValueError("scalar expected as alpha")
         if x.ndim == 1 and x.size == n:
             return self.matvec(x)
         if x.ndim >= 2 and x.shape[-2] == n:
@@ -145,20 +143,38 @@ class LinearOperator:
     def __rmatmul__(self, other):
         if np.isscalar(other):
             raise ValueError("Scalar operands are not allowed, use '*' instead")
-        x = np.asarray(other)
-        if x.ndim <= 2:
-            return (self.T @ x.T).T
-        return (self.T @ x.swapaxes(-1, -2)).swapaxes(-1, -2)
+        return self.rdot(other)
 
     def __rmul__(self, other):
-        if np.isscalar(other):
-            return self.dot(other)
-        return self.__rmatmul__(other)
+        return self.rdot(other)
+
+    def rdot(self, x):
+        """x @ self, through the transpose."""
+        if isinstance(x, LinearOperator):
+            return _ProductLinearOperator(x, self)
+        if np.isscalar(x):
+            return _ScaledLinearOperator(self, x)
+        if not issparse(x):
+            x = np.asarray(x)
+        m = self.shape[0]
+        if x.shape == (m,):
+            return self.T.matvec(x)
+        if x.ndim < 2 or x.shape[-1] != m:
+            raise ValueError(f"Dimension mismatch: `x` must have shape `({m},)` or a shape ending in `(K, {m})` "
+                             f"for some integer `K`. Given shape: {x.shape}.")
+        if x.ndim == 2:
+            return self.T.matmat(x.T).T
+        return self.T.matmat(x.swapaxes(-1, -2)).swapaxes(-1, -2)
 
     def __add__(self, other):
         if not isinstance(other, LinearOperator):
             return NotImplemented
         return _SumLinearOperator(self, other)
+
+    def __truediv__(self, other):
+        if not np.isscalar(other):
+            raise ValueError("Can only divide a linear operator by a scalar.")
+        return _ScaledLinearOperator(self, 1.0 / other)
 
     def __neg__(self):
         return self * -1
@@ -218,8 +234,10 @@ class MatrixLinearOperator(LinearOperator):
         if issparse(self.A):
             if self.A.dtype.kind != "c":
                 return self.A.T @ x
-            return self.A._unary(np.conj).T @ x
-        return self.A.conj().T @ x
+            # Transpose first: a LIL or DOK transpose keeps its format, and its conjugate is CSR.
+            return self.A.T.conjugate() @ x
+        # (np.conj, unlike the method, makes a boolean matrix int8)
+        return np.conj(self.A.T) @ x
 
     def _rmatvec(self, x):
         return self._rmatmat(x)
@@ -266,6 +284,12 @@ class _TransposedLinearOperator(LinearOperator):
 
     def _rmatvec(self, x):
         return self.op.matvec(x.conj()).conj()
+
+    def _matmat(self, x):
+        return self.op.rmatmat(x.conj()).conj()
+
+    def _rmatmat(self, x):
+        return self.op.matmat(x.conj()).conj()
 
 
 class _ProductLinearOperator(LinearOperator):
