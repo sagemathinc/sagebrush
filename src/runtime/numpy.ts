@@ -9096,6 +9096,38 @@ function arrayFunctionDispatch(fn: any, relevant: string[], label: string): any 
 
 // ------------------------------------------------------------------ the Python module
 
+// np.searchsorted's index of x among the n values d[o + i * s], in sort order (a NaN after every other number, two
+// NaNs tied), by the probes of NumPy 2.5.1's numeric binsearch (binsearch.cpp): the range halved, then one last
+// comparison. On unsorted values or interior NaNs its index can differ from the bisect module's. n is below 2**31.
+function searchF64(d: ArrayLike<number>, o: number, s: number, n: number, x: number, left: boolean): number {
+  // (a NaN x: left before the first NaN met, right after everything; any other x: a NaN compares false, so stays after)
+  const nan = x !== x;
+  if (n === 0 || (nan && !left)) return n;
+  let pos = 0, len = n | 0;
+  if (nan) {
+    while (len > 1) {
+      const half = len >>> 1, y = d[o + (pos + half) * s];
+      if (y === y) pos += half;
+      len -= half;
+    }
+    const y = d[o + pos * s];
+    return y === y ? pos + 1 : pos;
+  }
+  if (left) {
+    while (len > 1) {
+      const half = len >>> 1;
+      if (d[o + (pos + half) * s] < x) pos += half;
+      len -= half;
+    }
+    return d[o + pos * s] < x ? pos + 1 : pos;
+  }
+  while (len > 1) {
+    const half = len >>> 1;
+    if (d[o + (pos + half) * s] <= x) pos += half;
+    len -= half;
+  }
+  return d[o + pos * s] <= x ? pos + 1 : pos;
+}
 newBuiltinModule("_numpy", (m) => {
   // (a lib/numpy function made to dispatch __array_function__ on its parameters named in relevant, a tuple of str;
   // label its name in NumPy's error, 'numpy.diff')
@@ -10034,7 +10066,7 @@ newBuiltinModule("_numpy", (m) => {
     return pyScalarOf(D.int64, [t], 0);
   });
   // searchsorted(a, v, side) of a 1-D real numeric array a and a real numeric array v (choice's cdf and its uniforms,
-  // say): bisect over a's values copied once, in sort order (a NaN follows every non-NaN, two NaNs tie).
+  // say): searchF64 over a's values copied once.
   // An int64 array of v's shape. None for any other operand, a 0-d v, or an a of 2**31 knots or more
   // (lib/numpy's a.tolist() refuses a broadcast view past a JS array's length with its MemoryError)
   fn("searchsorted_real", (a: any, v: any, left: any) => {
@@ -10053,25 +10085,9 @@ newBuiltinModule("_numpy", (m) => {
       ad[i] = src[ao + i * as];
       if ((i & 1023) === 1023) O.pollInterrupt();
     }
-    const less = (x: number, y: number) => x < y || (x === x && y !== y);
     const xd = vd.data, xo = vd.offset, lft = !!left;
     for (let k = 0, m = od.length; k < m; k++) {
-      const x = xd[xo + k];
-      let lo = 0, hi = n;
-      if (lft) {
-        while (lo < hi) {
-          const mid = (lo + hi) >>> 1;
-          if (less(ad[mid], x)) lo = mid + 1;
-          else hi = mid;
-        }
-      } else {
-        while (lo < hi) {
-          const mid = (lo + hi) >>> 1;
-          if (less(x, ad[mid])) hi = mid;
-          else lo = mid + 1;
-        }
-      }
-      od[k] = lo;
+      od[k] = searchF64(ad, 0, 1, n, xd[xo + k], lft);
       if ((k & 1023) === 1023) O.pollInterrupt();
     }
     return out;
@@ -10793,7 +10809,7 @@ newBuiltinModule("_numpy", (m) => {
   // interp1d's point-by-point linear path on 2-d data (lib/scipy's _evaluate_points for _call_linear): vs a list of at
   // most 16 Python floats, x the interpolator's, y its _y (n rows of at most 16 columns), ext whether it
   // extrapolates, else be its bounds_error and below and above its fill values.  Each point as the Python loop's:
-  // bisect_left over x, the interval clipped to the inner ones, its weights a and b and the row a * y[hi] + b * y[lo];
+  // np.searchsorted over x, the interval clipped to the inner ones, its weights a and b and the row a * y[hi] + b * y[lo];
   // then the fills, above before below.  The rows, a new C-order (k, ncols) float64 array; null wherever the loop
   // returns None (a zero-width interval, an overflowing subtraction, a NaN in any row, be not a bool or true with a
   // point out of range, a fill not exactly a float64 1-d ndarray of 1 or ncols values) or would not run (x or y not
@@ -10802,8 +10818,8 @@ newBuiltinModule("_numpy", (m) => {
     if (!(xp instanceof NDArray && Obj.typeOf(xp) === A && xp.dt === D.float64 && xp.shape.length === 1)) return null;
     if (!(yp instanceof NDArray && Obj.typeOf(yp) === A && yp.dt === D.float64 && yp.shape.length === 2)) return null;
     const n = xp.shape[0], ncols = yp.shape[1];
-    // (more knots than a double counts exactly, a broadcast view's: the Python path, whose lists refuse it)
-    if (n < 2 || n > Number.MAX_SAFE_INTEGER || yp.shape[0] !== n || ncols > 16) return null;
+    // (2**31 knots or more, a broadcast view's: the Python loop, searchF64 counting in int32)
+    if (n < 2 || n >= 2 ** 31 || yp.shape[0] !== n || ncols > 16) return null;
     if (!Array.isArray(vs) || Obj.typeOf(vs) !== T.list || vs.length === 0 || vs.length > 16) return null;
     const k = vs.length, pts = new Float64Array(k);
     for (let i = 0; i < k; i++) {
@@ -10820,13 +10836,7 @@ newBuiltinModule("_numpy", (m) => {
     const od = out.data as Float64Array;
     for (let i = 0; i < k; i++) {
       const v = pts[i];
-      // (bisect_left: a[mid] < v moves right, as the bisect module's)
-      let l = 0, h = n;
-      while (l < h) {
-        const m = l + Math.floor((h - l) / 2);
-        if (ad[ao + m * as] < v) l = m + 1;
-        else h = m;
-      }
+      const l = searchF64(ad, ao, as, n, v, true);
       const hi = Math.min(Math.max(l, 1), n - 1), lo = hi - 1;
       const xlo = ad[ao + lo * as], xhi = ad[ao + hi * as];
       const dx = xhi - xlo, d = v - xlo, e = xhi - v;

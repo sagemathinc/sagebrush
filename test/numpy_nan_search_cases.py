@@ -16,6 +16,12 @@ def show(label, f):
         print(label, "->", type(e).__name__, e)
 
 
+def obj(*xs):
+    a = np.empty(len(xs), dtype=object)
+    a[:] = xs
+    return a
+
+
 # the issue's four
 show("digitize nan, decreasing", lambda: np.digitize([nan], [2, 1, 0]))
 show("digitize nan edge", lambda: np.digitize([0.5, 1.5, nan], [0, 1, nan]))
@@ -89,6 +95,24 @@ show("searchsorted unsorted right", lambda: np.searchsorted([3, 1, 4, 1, 5, 9, 2
 show("searchsorted unsorted nan sorter", lambda: np.searchsorted([nan, 2, 0, 1, nan], [nan, 1, 0.5], sorter=[2, 0, 3, 1, 4]))
 show("searchsorted unsorted complex", lambda: np.searchsorted([complex(1, nan), 0j, complex(nan, 0), 1 + 1j], [complex(0, 1), complex(nan, nan), 1 + 1j]))
 show("searchsorted sorter out of range", lambda: np.searchsorted([0.0, 1.0], [0.5], sorter=[0, 2]))
+# the same search in the runtime (real arrays, no sorter), in lib/numpy (scalars, bools, complex, sorter=)
+for side in ("left", "right"):
+    show(f"searchsorted unsorted ints {side}", lambda: np.searchsorted(np.array([0, 4, 0, 2, 0]), [3, 1, 1, 0, 5], side=side))
+    show(f"searchsorted unsorted scalars {side}", lambda: np.array([np.searchsorted([0, 4, 0, 2, 0], x, side=side) for x in (3, 1, 0, 5)]))
+    show(f"searchsorted interior nans {side}", lambda: np.searchsorted([0, 1, nan, 1, nan, 2], [nan, inf, 1, 0.5, 2], side=side))
+    show(f"searchsorted interior nans, float32, reversed view {side}", lambda: np.searchsorted(np.array([2, nan, 1, nan, 1, 0], np.float32)[::-1], [[nan, 1], [2, 3]], side=side))
+    show(f"searchsorted unsorted bools {side}", lambda: np.searchsorted([True, False, True, False, False], [True, False], side=side))
+    show(f"searchsorted unsorted complex, mixed {side}", lambda: np.searchsorted([0, 4j, 0, complex(0, nan), 0], [3j, 1, nan], side=side))
+    show(f"searchsorted unsorted by sorter {side}", lambda: np.searchsorted([2, 1, 5, 4, 5, 2, 4, 3, 2], [2, 3, 6], side=side, sorter=[3, 4, 2, 0, 8, 6, 7, 5, 1]))
+show("digitize interior nan, decreasing", lambda: np.digitize([4, 0.5, nan], [3.5, nan, 2, 1, nan, 1], right=True))
+# a sorter index is checked where the search reads it: never wrapped, not refused where unread
+show("sorter negative", lambda: np.searchsorted([0.0, 1.0], [0.5], sorter=[0, -1]))
+show("sorter negative, objects", lambda: np.searchsorted(obj(0, 1), [0.5], sorter=[0, -1]))
+show("sorter out of range, unread", lambda: np.searchsorted([4, 5], [inf], sorter=[-3, 1]))
+show("sorter out of range, no values", lambda: np.searchsorted([3], [], sorter=[6]))
+show("sorter out of range, no values, not the pivot", lambda: np.searchsorted([3, 4], [], sorter=[2, 0]))
+show("sorter too short", lambda: np.searchsorted([0.0, 1.0], [0.5], sorter=[1]))
+show("sorter too long", lambda: np.searchsorted([0.0, 1.0], [0.5], sorter=[0, 1, 1]))
 # the bins' rank is checked before their dtype, as NumPy's _monotonicity
 show("digitize 2-D object bins", lambda: np.digitize([0.5], np.array([[0, 1]], dtype=object)))
 show("digitize scalar complex bins", lambda: np.digitize([0.5], 1j))
@@ -135,12 +159,6 @@ class GtLe:
 
     def __le__(self, other):
         return self.v <= (other.v if isinstance(other, GtLe) else other)
-
-
-def obj(*xs):
-    a = np.empty(len(xs), dtype=object)
-    a[:] = xs
-    return a
 
 
 for side in ("left", "right"):

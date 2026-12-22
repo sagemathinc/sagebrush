@@ -68,6 +68,28 @@ searchsorted unsorted right -> (dtype('int64'), [0, 2, 2, 2, 4, 7, 8, 8, 8])
 searchsorted unsorted nan sorter -> (dtype('int64'), [4, 1, 1])
 searchsorted unsorted complex -> (dtype('int64'), [2, 4, 2])
 searchsorted sorter out of range -> ValueError Sorter index out of range.
+searchsorted unsorted ints left -> (dtype('int64'), [5, 3, 3, 0, 5])
+searchsorted unsorted scalars left -> (dtype('int64'), [5, 3, 0, 5])
+searchsorted interior nans left -> (dtype('int64'), [4, 4, 1, 1, 4])
+searchsorted interior nans, float32, reversed view left -> (dtype('int64'), [[4, 1], [4, 4]])
+searchsorted unsorted bools left -> (dtype('int64'), [2, 0])
+searchsorted unsorted complex, mixed left -> (dtype('int64'), [3, 3, 5])
+searchsorted unsorted by sorter left -> (dtype('int64'), [0, 5, 9])
+searchsorted unsorted ints right -> (dtype('int64'), [5, 3, 3, 3, 5])
+searchsorted unsorted scalars right -> (dtype('int64'), [5, 3, 3, 5])
+searchsorted interior nans right -> (dtype('int64'), [6, 4, 4, 1, 4])
+searchsorted interior nans, float32, reversed view right -> (dtype('int64'), [[6, 4], [4, 4]])
+searchsorted unsorted bools right -> (dtype('int64'), [5, 2])
+searchsorted unsorted complex, mixed right -> (dtype('int64'), [3, 3, 5])
+searchsorted unsorted by sorter right -> (dtype('int64'), [5, 9, 9])
+digitize interior nan, decreasing -> (dtype('int64'), [2, 6, 2])
+sorter negative -> ValueError Sorter index out of range.
+sorter negative, objects -> ValueError Sorter index out of range.
+sorter out of range, unread -> (dtype('int64'), [2])
+sorter out of range, no values -> ValueError Sorter index out of range.
+sorter out of range, no values, not the pivot -> (dtype('int64'), [])
+sorter too short -> ValueError sorter.size must equal a.size
+sorter too long -> ValueError sorter.size must equal a.size
 digitize 2-D object bins -> ValueError object too deep for desired array
 digitize scalar complex bins -> ValueError object of too small depth for desired array
 digitize 2-D complex bins -> ValueError object too deep for desired array
