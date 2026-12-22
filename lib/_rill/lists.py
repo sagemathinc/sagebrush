@@ -188,7 +188,7 @@ def dollar_list(x, call):
     list matches partially, silently).  A model's list (classes with no $ method of their own: lm, summary.lm,
     qr) is read as a list."""
     cls = x.attrs.get("class") if x.attrs else None
-    if not (cls is not None and set(x.attrs) <= {"names", "class"} and set(cls.data) <= {"lm", "summary.lm", "qr"}):
+    if not (cls is not None and set(x.attrs) <= {"names", "class"} and set(cls.data) <= {"lm", "summary.lm", "qr", "eigen"}):
         _only_names(x, "$", simple_list=True)
     f = call.args[1][1]
     if isinstance(f, Sym):

@@ -165,7 +165,10 @@ def element(x, i, call, exact):
             raise NotSupported("[[ with several subscripts")
         raise RError("attempt to select more than one element in vectorIndex", call)
     if is_list:
-        _only_names(x, "[[", simple_list=True)
+        cls = x.attrs.get("class") if x.attrs else None
+        # (eigen()'s list has no [[ method of its own: its element comes out plain, R 4.5.3)
+        if not (cls is not None and set(x.attrs) == {"names", "class"} and list(cls.data) == ["eigen"]):
+            _only_names(x, "[[", simple_list=True)
     elif x.attrs and not set(x.attrs) <= {"names", "dim", "dimnames"}:
         # (a vector's summary, class summaryDefault and table, has no [[ method of its own: its element comes out
         # plain, R 4.5.3)
