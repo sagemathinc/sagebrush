@@ -1,0 +1,83 @@
+// ci: web-browser/board-unit.2 order=134 runner=bun
+// A library file whose bytes fail their SHA-256 (web/lib-lazy.ts fetchChecked) is asked for once more, past the browser's
+// cache, and the second answer is held to the same check: a good one is used; a wrong one is refused, saying the file
+// was tried twice, with nothing of it installed and no third request.  In the browser: web/test-ask-again-page.mjs.
+//   bun web/test-ask-again.mjs
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { libChunks } from "./lib-chunks.mts";
+import { tzdataChunks } from "./tzdata-chunks.mts";
+import { brokerFetcher } from "./broker-fetch.ts";
+
+let fails = 0;
+const ok = (c, what) => { if (!c) fails++; console.log((c ? "ok   " : "FAIL ") + what); };
+const built = libChunks({ "core.py": "C = 1\n", "net/__init__.py": "N = 1\n" }, { py: { build: "b", modules: {} } }, "b", { registry: { format: 1, modules: {}, packages: {} }, files: {} });
+const tz = tzdataChunks(join(dirname(fileURLToPath(import.meta.url)), ".."));
+const files = new Map([...built.chunks, ...tz.files]);
+const file = built.manifest.chunks[built.manifest.files["core.py"]].src.file;
+const flipped = (b) => { const out = new Uint8Array(b); out[out.length - 2] ^= 1; return out; };
+
+let n = 0;
+// A fresh worker: `answer(file, i)` gives its i-th request's bytes (undefined: the right ones), or throws; what it asked
+async function worker(answer) {
+  const g = globalThis, asked = [];
+  delete g.__SB_FILES__;
+  g.__SB_BASE__ = "http://site.test/";
+  g.__SB_LIB__ = { ...built.manifest, tzdata: tz.ref };
+  g.__SAGEBRUSH_FETCH_SYNC__ = (url, again) => {
+    const f = url.slice(g.__SB_BASE__.length);
+    asked.push([f, again]);
+    return answer(f, asked.filter(([x]) => x === f).length) ?? new Uint8Array(files.get(f));
+  };
+  await import("./lib-lazy.ts?again=" + ++n);
+  return { read: () => g.__PYJS_LIB__["core.py"], zone: g.__SAGEBRUSH_TZDATA__, asked };
+}
+const said = (f) => { try { f(); return null; } catch (e) { return e.message; } };
+const J = JSON.stringify;
+
+{
+  const w = await worker(() => undefined);
+  ok(w.read() === "C = 1\n" && J(w.asked) === J([[file, false]]), "a good first answer: one request");
+}
+{
+  const w = await worker((f, i) => (i === 1 ? flipped(files.get(f)) : undefined));
+  ok(w.read() === "C = 1\n" && J(w.asked) === J([[file, false], [file, true]]), "wrong bytes, then the right ones: used, after one more request, past the cache: " + J(w.asked));
+}
+{
+  let bad = true;
+  const w = await worker((f) => (bad ? flipped(files.get(f)) : undefined));
+  const e = said(w.read);
+  ok(/not the chunk this worker was built with \(tried twice\)/.test(e ?? "") && w.asked.length === 2, "wrong bytes twice: refused, saying it was tried twice, after two requests: " + e);
+  bad = false;
+  ok(w.read() === "C = 1\n" && w.asked.length === 3, "nothing of it was installed: the next use asks afresh, and has the file");
+}
+{
+  const w = await worker((f, i) => { if (i === 2) throw new Error("HTTP 503"); return flipped(files.get(f)); });
+  const e = said(w.read);
+  ok(/not the chunk this worker was built with; tried twice, and the second time failed: HTTP 503/.test(e ?? "") && w.asked.length === 2, "wrong bytes, then no answer: says both, after two requests: " + e);
+}
+{
+  const w = await worker((f, i) => (i === 1 ? flipped(files.get(f)) : undefined));
+  ok(w.zone("Asia/Tokyo")?.length > 0 && w.asked.length === 4 && w.asked.filter(([, a]) => a).length === 2, "the zone data's index and a pack: each asked for once more too");
+}
+{
+  const w = await worker((f) => (f.endsWith(".tzif") ? flipped(files.get(f)) : undefined));
+  const e = said(() => w.zone("Asia/Tokyo"));
+  ok(e === "the zone data's Asia/Tokyo is not the one this worker was built with (tried twice)" && w.asked.length === 3, "a pack wrong twice: refused: " + e);
+}
+{
+  const w = await worker((f) => flipped(files.get(f)));
+  globalThis.__SB_FILES__ = { [file]: "blob:x" };
+  globalThis.__SAGEBRUSH_FETCH_SYNC__ = () => (w.asked.push(1), flipped(files.get(file)));
+  const e = said(w.read);
+  ok(/not the chunk this worker was built with\)?$/.test(e ?? "") && w.asked.length === 1, "a downloaded file's own copy: no server to ask, one try: " + e);
+}
+{
+  // (the sandbox's relay: only the first piece of a file asked for again says so)
+  const ctrl = new Int32Array(new SharedArrayBuffer(16)), chunk = new Uint8Array(new SharedArrayBuffer(4)), posts = [];
+  const get = brokerFetcher(ctrl, chunk, (m) => { posts.push(m); ctrl[1] = 1; ctrl[2] = Math.min(4, 6 - m.offset); ctrl[3] = 6; Atomics.store(ctrl, 0, 1); }, 300);
+  get("a"); get("a", true);
+  ok(J(posts.map((p) => p.again ?? false)) === J([false, false, true, false]), "the sandbox's relay passes it on, once for the file: " + J(posts));
+}
+console.log(fails ? `${fails} FAILED` : "all passed");
+process.exit(fails ? 1 : 0);

@@ -145,14 +145,32 @@ const ITEM_NAMES: Record<string, string> = { python: "Python library", scientifi
 // the chunk, and nothing of the group is installed, so the next use tries again; a worker's synchronous request may
 // have a timeout, a page's may not).  A dropped connection, a 5xx or 429 is tried twice more first (web/fetch-retry.ts)
 export const SYNC_FETCH_MS = 60_000;
-function fetchSync(url: string): Uint8Array {
+function fetchSync(url: string, again = false): Uint8Array {
   // (in the runner, which has no network, the page fetches it: web/runner)
-  if (typeof g.__SAGEBRUSH_FETCH_SYNC__ === "function") return g.__SAGEBRUSH_FETCH_SYNC__(url);
-  return retrySync(() => fetchOnce(url));
+  if (typeof g.__SAGEBRUSH_FETCH_SYNC__ === "function") return g.__SAGEBRUSH_FETCH_SYNC__(url, again);
+  return again ? fetchOnce(url, true) : retrySync(() => fetchOnce(url));
 }
-function fetchOnce(url: string): Uint8Array {
+// The bytes at `url` if they have the SHA-256 `want`. Wrong ones may be a bad copy the browser's own cache keeps (these
+// files may be cached for a year), which every later try would get again: so the server is asked once more, past that
+// cache, and its answer is held to the same check; `wrong` is the error, saying the file was tried twice.  (A downloaded
+// file's own copy, files mode, has no server to ask.)
+function fetchChecked(url: string, want: string, wrong: string): Uint8Array {
+  let bytes = fetchSync(url);
+  if (sha256Hex(bytes) === want) return bytes;
+  if (g.__SB_FILES__) throw new Error(wrong);
+  try {
+    bytes = fetchSync(url, true);
+  } catch (e: any) {
+    throw Object.assign(new Error(`${wrong}; tried twice, and the second time failed: ${e?.message ?? e}`), typeof e?.status === "number" ? { status: e.status } : {});
+  }
+  if (sha256Hex(bytes) === want) return bytes;
+  throw new Error(`${wrong} (tried twice)`);
+}
+function fetchOnce(url: string, again = false): Uint8Array {
   const x = new XMLHttpRequest();
   x.open("GET", url, false);
+  // (past the browser's cache, which then keeps the new answer; the service worker does the same for it: web/sw.js)
+  if (again) x.setRequestHeader("Cache-Control", "no-cache");
   x.responseType = "arraybuffer";
   x.timeout = SYNC_FETCH_MS;
   try {
@@ -174,9 +192,7 @@ function loadSync(group: string) {
     try {
       const url = chunkUrl(ref.file);
       if (url === null) throw new Error("not in this file's engine");
-      const bytes = fetchSync(url);
-      if (sha256Hex(bytes) !== ref.sha256) throw new Error("not the chunk this worker was built with");
-      install(group, kind, bytes);
+      install(group, kind, fetchChecked(url, ref.sha256, "not the chunk this worker was built with"));
     } catch (e: any) {
       if (kind !== "src") continue;
       // (offline only when the browser says so: an online failure never says "offline")
@@ -271,8 +287,7 @@ const loadTzIndex = (): Record<string, string> => {
   if (tzIndex === null) {
     const url = chunkUrl(ref.file);
     if (url === null) throw new Error("the zone data is not in this file's engine");
-    const bytes = fetchSync(url);
-    if (sha256Hex(bytes) !== ref.sha256) throw new Error("the zone data's index is not the one this worker was built with");
+    const bytes = fetchChecked(url, ref.sha256, "the zone data's index is not the one this worker was built with");
     const index = JSON.parse(new TextDecoder().decode(bytes));
     if (index?.format !== "sagebrush-tzdata" || typeof index.zones !== "object") throw new Error("not a zone data index");
     tzIndex = index.zones as Record<string, string>;
@@ -290,8 +305,7 @@ g.__SAGEBRUSH_TZDATA__ = (zone: string): Uint8Array | null => {
   if (pack === undefined) {
     const url = chunkUrl(`lib/tzdata/${sha}.tzif`);
     if (url === null) throw new Error("the zone data is not in this file's engine");
-    const bytes = fetchSync(url);
-    if (sha256Hex(bytes) !== sha) throw new Error(`the zone data's ${zone} is not the one this worker was built with`);
+    const bytes = fetchChecked(url, sha, `the zone data's ${zone} is not the one this worker was built with`);
     const end = bytes.indexOf(10) + 1;
     pack = { zones: JSON.parse(new TextDecoder().decode(bytes.subarray(0, end))).zones, files: bytes.subarray(end) };
     tzPacks.set(sha, pack);

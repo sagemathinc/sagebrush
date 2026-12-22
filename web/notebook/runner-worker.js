@@ -88,6 +88,9 @@ export function parseTzIndex(bytes) {
   return set;
 }
 
+/** The least time between two requests past the browser's cache for one file (fetchFor). */
+export const ASK_AGAIN_MS = 10000;
+
 const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
 
 /** A package set's index (src/pkgset.ts), whose bytes already have the id the page pinned: the pkg/<sha256>.json
@@ -190,6 +193,8 @@ export class RunnerWorker {
     this.indexes = new Map();
     if (this.base && RUNNER_FETCH.tzIndex) this.indexes.set(new URL(RUNNER_FETCH.tzIndex.file, this.base).href, [RUNNER_FETCH.tzIndex.sha256, parseTzIndex]);
     this.zones = new Set();
+    // (the files asked of the server past the browser's cache, as their first answer had the wrong bytes: each file's last time)
+    this.asked = new Map();
     const ch = new MessageChannel();
     ch.port1.onmessage = (e) => {
       const d = e.data;
@@ -210,7 +215,7 @@ export class RunnerWorker {
         clearTimeout(this.watchdog);
         this.queue = [];
       }
-      if (typeof d.runnerFetch === "number") return void this.fetchFor(d.runnerFetch, d.url);
+      if (typeof d.runnerFetch === "number") return void this.fetchFor(d.runnerFetch, d.url, d.again === true);
       if (typeof d.runnerError === "string") return this.onerror?.({ message: d.runnerError });
       if (d.ready) this.interruptible = !!d.interruptible;
       this.onmessage?.({ data: d });
@@ -252,7 +257,30 @@ export class RunnerWorker {
     }, { once: true });
     document.body.appendChild(f);
   }
-  async fetchFor(id, url) {
+  /** The bytes at `raw`, a URL fetchFor allowed, in a buffer of their own; `reload`: past the browser's cache, one try. */
+  async askFor(raw, reload) {
+    // (bounded between pieces of data, as the plain worker's own fetches, and tried twice more for a 5xx or 429,
+    // unless the service worker answers it: retriedFetch, web/stall-fetch.js; a redirect is refused and never asked
+    // again)
+    const get = !reload && retriedFetch(raw, swControlled()) ? fetchMovingRetried : fetchMoving;
+    // (the service worker's own tries again end when this runner's fetches do, or when this fetch failed (its stall
+    // bound, say): nobody waits for its answer then.  It is told, as Chromium doesn't pass the abort on to it;
+    // web/sw.js pkgGiveUps)
+    const giveUp = () => { try { navigator.serviceWorker.controller?.postMessage({ pkgGiveUp: raw }); } catch {} };
+    if (get === fetchMoving) this.fetches.signal.addEventListener("abort", giveUp, { once: true });
+    let u;
+    try {
+      u = await get(raw, { redirect: "error", credentials: "omit", referrerPolicy: "no-referrer", signal: this.fetches.signal, ...(reload ? { cache: "reload" } : {}) });
+    } catch (e) {
+      if (get === fetchMoving) giveUp();
+      throw e;
+    } finally {
+      this.fetches.signal.removeEventListener("abort", giveUp);
+    }
+    // (its own buffer when the bytes fill it, as one piece does: no copy of a 13.6 MB chunk)
+    return u.byteOffset === 0 && u.byteLength === u.buffer.byteLength ? u.buffer : u.slice().buffer;
+  }
+  async fetchFor(id, url, again = false) {
     let bytes = null;
     try {
       // (only a request already in its canonical form, and exactly one of the allowed URLs, the checked zones or
@@ -260,30 +288,18 @@ export class RunnerWorker {
       const raw = String(url);
       const ix = this.indexes.get(raw);
       if (this.base && raw === new URL(raw).href && (this.allowed.has(raw) || ix || this.zones.has(raw) || this.mounted.has(raw))) {
-        // (bounded between pieces of data, as the plain worker's own fetches, and tried twice more for a 5xx or 429,
-        // unless the service worker answers it: retriedFetch, web/stall-fetch.js; a redirect is refused and never asked
-        // again)
-        const get = retriedFetch(raw, swControlled()) ? fetchMovingRetried : fetchMoving;
-        // (the service worker's own tries again end when this runner's fetches do, or when this fetch failed (its stall
-        // bound, say): nobody waits for its answer then.  It is told, as Chromium doesn't pass the abort on to it;
-        // web/sw.js pkgGiveUps)
-        const giveUp = () => { try { navigator.serviceWorker.controller?.postMessage({ pkgGiveUp: raw }); } catch {} };
-        if (get === fetchMoving) this.fetches.signal.addEventListener("abort", giveUp, { once: true });
-        let u;
-        try {
-          u = await get(raw, { redirect: "error", credentials: "omit", referrerPolicy: "no-referrer", signal: this.fetches.signal });
-        } catch (e) {
-          if (get === fetchMoving) giveUp();
-          throw e;
-        } finally {
-          this.fetches.signal.removeEventListener("abort", giveUp);
-        }
-        // (its own buffer when the bytes fill it, as one piece does: no copy of a 13.6 MB chunk)
-        bytes = u.byteOffset === 0 && u.byteLength === u.buffer.byteLength ? u.buffer : u.slice().buffer;
+        // (one request past the browser's cache for a file in ASK_AGAIN_MS, so the interpreter can't have this page ask the
+        // server over and over, and a cell run again later can still get a file the server has put right)
+        const askAgain = () => !(Date.now() - this.asked.get(raw) < ASK_AGAIN_MS) && !!this.asked.set(raw, Date.now());
+        // (`again`: the interpreter's word that the first answer had the wrong bytes)
+        bytes = await this.askFor(raw, again && askAgain());
+        // (an index is checked here, so asked for again here)
+        const good = async () => hex(await crypto.subtle.digest("SHA-256", bytes)) === ix[0];
+        if (ix && !(await good()) && askAgain()) bytes = await this.askFor(raw, true);
         if (bytes && ix) {
           // (an index: its bytes must have its SHA-256, then its grammar; the files it lists are admitted all at
           // once, before the index is answered, so the interpreter's next request, one of them, finds them)
-          const set = hex(await crypto.subtle.digest("SHA-256", bytes)) === ix[0] ? ix[1](new Uint8Array(bytes)) : null;
+          const set = (await good()) ? ix[1](new Uint8Array(bytes)) : null;
           if (set === null) bytes = null;
           else for (const f of set) this.zones.add(new URL(f, this.base).href);
         }

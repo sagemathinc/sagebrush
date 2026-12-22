@@ -236,10 +236,10 @@ const BROKERED = !!(globalThis as any).__SB_BROKERED__;
 let brokerSet: () => void = () => {};
 const brokered = new Promise<void>((r) => (brokerSet = r));
 let ctrl: Int32Array | null = null, chunk: Uint8Array | null = null;
-let viaBroker: ((url: string) => Uint8Array) | null = null;
-function fetchSync(url: string): Uint8Array {
+let viaBroker: ((url: string, again?: boolean) => Uint8Array) | null = null;
+function fetchSync(url: string, again = false): Uint8Array {
   if (!viaBroker) throw new Error("no broker");
-  return viaBroker(url);
+  return viaBroker(url, again);
 }
 function setBroker(b: { ctrl: SharedArrayBuffer; data: SharedArrayBuffer }) {
   ctrl = new Int32Array(b.ctrl);

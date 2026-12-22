@@ -187,7 +187,7 @@ buffer staying here, and the page's answer is written to it.
           if (have) return answer(d.brokerFetch, have, off);
           const id = ++next;
           waiting.set(id, off);
-          port.postMessage({ runnerFetch: id, url: d.brokerFetch });
+          port.postMessage({ runnerFetch: id, url: d.brokerFetch, ...(d.again === true ? { again: true } : {}) });
           return;
         }
         if (d && d.ready && d.interrupt) {
