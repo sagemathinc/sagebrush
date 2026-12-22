@@ -335,7 +335,10 @@ fn decompose(a: &Mat, max_attempts: usize, samples: usize, fill: &mut dyn FnMut(
             divide(&mut rem[..prev.len()], &c, &m, &mut r.poll);
             ok = prev.len() > d && rem[..d].iter().all(|&x| x == 0);
         }
-        for q in (0..t).filter(|_| ok) {
+        for q in 0..t {
+            if !ok {
+                break;
+            }
             let (s0, dq) = (r.levels[q].start, r.levels[q].deg());
             let hq = &mut rem[..dq];
             hq.copy_from_slice(&alpha[s0..s0 + dq]);
