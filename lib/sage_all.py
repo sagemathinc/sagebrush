@@ -4850,7 +4850,7 @@ def fibonacci(n):
         c = a * (2 * b - a)
         d = a * a + b * b
         return (d, c + d) if k & 1 else (c, d)
-    n = int(n)
+    n = _int_value(n)
     if n < 0:
         # F(-m) = (-1)^(m+1) F(m), by parity (a power of -1 with a negative
         # exponent is a float)

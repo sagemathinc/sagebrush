@@ -1220,6 +1220,17 @@ class QuotientRing_:
         except AttributeError:
             return False
 
+    def is_finite(self):
+        """Whether the quotient is finite: over a finite ring, or zero.
+
+        EXAMPLES::
+
+            sage: R.<x> = GF(5)[]; R.quotient(x^2 + 2).is_finite(), QQ['t'].quotient(QQ['t'].gen()^2 + 1).is_finite()
+            (True, False)
+        """
+        # (a constant modulus is a unit: others are refused)
+        return bool(self._R.base_ring().is_finite()) or self._f.degree() == 0
+
     def characteristic(self):
         """The characteristic.
 

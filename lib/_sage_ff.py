@@ -2346,6 +2346,7 @@ class FiniteField_ext(_ParentMethods):
     """
 
     _prefix = None  # (the prefix of a prefix field, GF made it; None for a named one)
+    _pari = False  # (made with impl='pari_ffelt' where that is not Sage's default)
 
     def __init__(self, p, n, name, modulus):
         self._p, self._n, self._name = p, n, name
@@ -2837,7 +2838,7 @@ class FiniteField_ext(_ParentMethods):
         """0, then the powers of the generator (Sage's order below 2^16
         elements, its givaro fields), or all polynomials in the order of
         to_integer (Sage's generic order, its fields of 2^16 elements or more,
-        and here a modulus that is not primitive).
+        and here a modulus that is not primitive or impl='pari_ffelt').
 
         EXAMPLES::
 
@@ -2846,9 +2847,10 @@ class FiniteField_ext(_ParentMethods):
             [0, 1, 2, 3]
         """
         yield self.zero()
-        if self._primitive is None and self._q < 2 ** 16:
+        powers = self._q < 2 ** 16 and not self._pari
+        if powers and self._primitive is None:
             self.multiplicative_generator()
-        if self._primitive and self._q < 2 ** 16:
+        if powers and self._primitive:
             g = self.gen()
             x = g
             for _ in range(self._q - 1):
@@ -3148,14 +3150,36 @@ class FiniteFieldElement:
         return r if r is NotImplemented else not r
 
     def _order(self, b, sign):
-        """to_integer() of self and of b in one field: Sage's order of a
-        field's elements (0, 1, 2, a, a + 1, ... in GF(9)). It is an order for
-        sorting, with no relation to the field operations."""
+        """The keys (_order_key) of self and of b in one field: the order that
+        sorts a field's elements in Sage, with no relation to the field
+        operations."""
         if isinstance(b, FiniteFieldElement) and b._parent is not self._parent:
             a, b = _ff_pair(self, b, sign)
-            return a.to_integer(), b.to_integer()
+            return a._order_key(), b._order_key()
         b = self._coerce(b, sign)
-        return None if b is None else (self.to_integer(), b.to_integer())
+        return None if b is None else (self._order_key(), b._order_key())
+
+    def _order_key(self):
+        """What orders the elements of one field in Sage 10.9: to_integer()
+        (0, 1, 2, a, a + 1, ... in GF(9)), except in its fields made with
+        PARI, the default in odd characteristic from 2^16 elements on. There
+        the degree comes first, then the coefficients from the constant one
+        up (0, 1, 2, a, 2*a, a + 1, ...); in characteristic 2 the 64-bit words
+        of to_integer(), their number first, then from the lowest up. Words,
+        and coefficients of a p < 2^64, are compared as signed integers."""
+        K = self._parent
+        if not (K._pari or (K._p > 2 and K._q >= 65536)):
+            return self.to_integer()
+        if K._p > 2:
+            c = _ptrim(list(self._c))
+        else:
+            v, c = int(self.to_integer()), []
+            while v:
+                c.append(v & 0xffffffffffffffff)
+                v >>= 64
+        if K._p == 2 or 1 << 63 < K._p < 1 << 64:
+            c = [w - (1 << 64) if w >> 63 else w for w in c]
+        return (len(c), c)
 
     def __lt__(self, b):
         r = self._order(b, "<")
@@ -3533,10 +3557,13 @@ def GF(order, name=None, modulus=None, names=None, impl=None, proof=None, **kwds
         mod_key = None
     if mod_key is not None:
         prefix = None  # (a field with a modulus of its own: no coercions)
-    key = ("GFext", p, n, name, mod_key, prefix)
+    # (a field of its own in Sage too, whose elements have another order)
+    pari = impl in ("pari_ffelt", "pari") and (p == 2 or q < 65536)
+    key = ("GFext", p, n, name, mod_key, prefix, pari)
     if key not in _RINGS:
         _RINGS[key] = FiniteField_ext(p, n, name, f)
         _RINGS[key]._prefix = prefix
+        _RINGS[key]._pari = pari
     return _RINGS[key]
 
 
@@ -3988,6 +4015,8 @@ def _ff_convert(x, K):
         if y is None:
             raise ValueError("%s is not in the image of (map internal to coercion system -- copy before use)\nRing morphism:\n  From: %r\n  To:   %r" % (x, K, A))
         return y
+    if A._pari != K._pari and (A._name, A._f) == (K._name, K._f):
+        return FiniteFieldElement(K, x._c)  # (one field, made twice)
     # (Sage's message for its givaro fields)
     raise TypeError("unable to coerce from a finite field other than the prime subfield")
 

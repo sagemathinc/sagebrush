@@ -49,6 +49,7 @@ def _group_point(x):
     try:
         return _pt(x)
     except (TypeError, ValueError):
+        hash(x)  # (a list is a TypeError, as in Sage)
         raise ValueError("%s is not part of the domain" % (x,)) from None
 
 
@@ -266,6 +267,8 @@ class PermutationGroupElement:
         try:
             k = operator.index(k)
         except TypeError:
+            if type(k).__module__ == "numpy" and type(k).__name__ in ("bool", "bool_"):
+                return self ** int(k)
             # (1/2 and 1.5 are never cut to integers; 2.0 is refused too, as in Sage)
             raise TypeError("a permutation's power %r is not an integer" % (k,)) from None
         base = self if k >= 0 else self.inverse()
@@ -1159,7 +1162,8 @@ class SymmetricGroup(_Named):
             if any(x != i for i, x in enumerate(n, 1)):
                 raise NotImplementedError("only the domain 1..n is supported")
             n = len(n)
-        return _named("symmetric", n, cls, "Symmetric group of order %d! as a permutation group" % int(n))
+        n = _named_degree(n)
+        return _named("symmetric", n, cls, "Symmetric group of order %d! as a permutation group" % n)
 
     def __init__(self, n):
         pass
@@ -1231,7 +1235,8 @@ class AlternatingGroup(_Named):
         (Alternating group of order 5!/2 as a permutation group, 60)
     """
     def __new__(cls, n):
-        return _named("alternating", n, cls, "Alternating group of order %d!/2 as a permutation group" % int(n))
+        n = _named_degree(n)
+        return _named("alternating", n, cls, "Alternating group of order %d!/2 as a permutation group" % n)
 
     def __init__(self, n):
         pass
@@ -1294,6 +1299,7 @@ class MathieuGroup(_Named):
         [7920, 95040, 443520, 10200960, 244823040]
     """
     def __new__(cls, n):
+        n = _named_degree(n)
         G = _named("mathieu", n, cls, "")
         G._text = "Mathieu group of degree %d and order %d as a permutation group" % (int(n), int(G.order()))
         G._simple = int(n) in (11, 12, 21, 22, 23, 24)

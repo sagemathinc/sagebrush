@@ -1,0 +1,24 @@
+1 [1/3, 1/3, 1/3, 1/3]
+2 [9, 9, 9, 9, 9]
+3 [11/3, 11/3, 11/3, 11/3, 14/3, 14/3]
+4 TypeError
+5 TypeError
+6 [[1, 2], [2, 1]]
+7 [(2, 2), (2, 2)]
+8 (6, 8, [[0, 1], [0, 2], [1, 2]], [[3], [2, 1], [1, 1, 1]], 4)
+9 ValueError
+10 ValueError
+11 ValueError
+12 TypeError
+13 TypeError
+14 TypeError
+15 ValueError
+16 ValueError
+17 ValueError
+18 TypeError
+19 TypeError
+20 [True, True]
+21 True
+22 True
+23 True
+24 a

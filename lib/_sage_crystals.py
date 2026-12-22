@@ -2333,9 +2333,18 @@ def KirillovReshetikhin(ct, r, s, model=None):
         ([[2], [4]], None, -Lambda[0] + Lambda[2])
     """
     ct = CartanType(ct)
+    try:
+        if any(v is None or isinstance(v, str) for v in (r, s)):
+            raise TypeError
+        # (3.0 is 3 here, as in Sage; 1/2 is refused, not cut to 0)
+        r, s = int(_sa()._int_value(r)), int(_sa()._int_value(s))
+    except (TypeError, ValueError):
+        raise TypeError("r and s must be integers, not %r and %r" % (r, s)) from None
+    if s < 0:
+        raise ValueError("s must be a non-negative integer, not %d" % s)
     if ct._letter == "A" and ct._affine and not ct._dual:
-        return KirillovReshetikhinTypeA(ct, int(r), int(s))
-    return KirillovReshetikhinGeneric(ct, int(r), int(s))
+        return KirillovReshetikhinTypeA(ct, r, s)
+    return KirillovReshetikhinGeneric(ct, r, s)
 
 
 

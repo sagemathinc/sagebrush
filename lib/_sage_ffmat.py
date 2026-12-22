@@ -1369,11 +1369,15 @@ class FFVector:
         return hash(tuple(self._e))
 
     def _first_difference(self, o, sign):
-        """The first entries of self and o that differ, or None: vectors of
-        one space are ordered by them, as in Sage."""
+        """The entries of self and o that decide their order, or None if they
+        are equal. The first that differ, except over GF(2): there the last,
+        as in Sage, whose vectors over GF(2) are bits with the last on top."""
         if not isinstance(o, FFVector) or len(self._e) != len(o._e) or self._base != o._base:
             raise TypeError("unsupported operand parent(s) for %s: %r and %r" % (sign, _sa().parent(self), _sa().parent(o)))
-        return next(((a, b) for a, b in zip(self, o) if a != b), None)
+        pairs = zip(self._e, o._e)
+        if self._base.order() == 2:
+            pairs = zip(reversed(self._e), reversed(o._e))
+        return next(((a, b) for a, b in pairs if a != b), None)
 
     def __lt__(self, o):
         d = self._first_difference(o, "<")

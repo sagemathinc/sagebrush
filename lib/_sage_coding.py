@@ -6,6 +6,7 @@ error-erasure decoding, channels, linear rank metric codes; linear feedback
 shift registers and Berlekamp-Massey; classical cryptosystems."""
 
 import itertools
+import operator as _operator
 import random as _random
 
 
@@ -630,11 +631,15 @@ class _Cartesian:
         return e
 
 
-def _count_range(number):
-    """(least, most) from a number or a pair."""
-    if isinstance(number, (list, tuple)):
-        return (int(number[0]), int(number[1]))
-    return (int(number), int(number))
+def _count_range(number, name):
+    """(least, most) from an integer or a pair of them; ValueError for
+    anything else (1.5 errors were 1)."""
+    ends = number if isinstance(number, (list, tuple)) else (number, number)
+    least, most = ends[0], ends[1]
+    try:
+        return (_operator.index(least), _operator.index(most))
+    except TypeError:
+        raise ValueError("%s must be an integer or a pair of integers, not %r" % (name, number)) from None
 
 
 class StaticErrorRateChannel(Channel):
@@ -647,7 +652,7 @@ class StaticErrorRateChannel(Channel):
     """
 
     def __init__(self, space, number_errors):
-        number_errors = _count_range(number_errors)
+        number_errors = _count_range(number_errors, "number_errors")
         if number_errors[1] > space.dimension():
             raise ValueError("There might be more errors than the dimension of the input space")
         Channel.__init__(self, space, space)
@@ -697,8 +702,8 @@ class ErrorErasureChannel(Channel):
     """
 
     def __init__(self, space, number_errors, number_erasures):
-        self._ne = _count_range(number_errors)
-        self._nr = _count_range(number_erasures)
+        self._ne = _count_range(number_errors, "number_errors")
+        self._nr = _count_range(number_erasures, "number_erasures")
         n = int(space.dimension())
         if self._ne[1] + self._nr[1] > n:
             raise ValueError("The total number of errors and erasures cannot exceed the dimension of the input space")
@@ -1446,6 +1451,10 @@ class HammingCode(AbstractLinearCode):
     def _build_parity_check(self):
         from _sage_ffmat import _admit_size
         F, r = self._base_field, self._order
+        from _sage_frac import QuotientRing_
+        if isinstance(F, QuotientRing_):
+            # (GF(5)[x]/(x^2 + 2) as a quotient ring; GF(25) has them, as in Sage)
+            raise TypeError("unable to enumerate points over %s" % (F,))
         if not r:
             raise ValueError("n (=-1) must be nonnegative")
         _admit_size(F, r, self._length, 2)  # columns and the transposed matrix
@@ -1477,6 +1486,14 @@ class HammingCode(AbstractLinearCode):
         if self._H is None:
             self._H = self._build_parity_check()
         return self._H
+
+    def __eq__(self, other):
+        # (known without the matrix, which a quotient ring has not)
+        if isinstance(other, HammingCode) and (self._base_field, self._order) == (other._base_field, other._order):
+            return True
+        return super().__eq__(other)
+
+    __hash__ = AbstractLinearCode.__hash__
 
     def minimum_distance(self, algorithm=None):
         """3.
@@ -2757,16 +2774,18 @@ def lfsr_sequence(key, fill, n):
         sage: lfsr_sequence(key, fill, 20)
         [1, 1, 0, 1, 0, 1, 1, 0, 0, 1, 0, 0, 0, 1, 1, 1, 1, 0, 1, 0]
     """
-    if int(n) <= 0:
+    # (2.7 and 5/2 terms are a TypeError, as in Sage; SR(3) is 3)
+    n = int(_sa().ZZ(n)) if _sa().parent(n) is _sa().SR else _operator.index(n)
+    if n <= 0:
         return []
     k = len(fill)
     s = list(fill)
-    while len(s) < int(n):
+    while len(s) < n:
         t = key[0] * s[-k]
         for j in range(1, k):
             t = t + key[j] * s[-k + j]
         s.append(t)
-    return s[:int(n)]
+    return s[:n]
 
 
 def lfsr_autocorrelation(L, p, k):
@@ -2778,8 +2797,10 @@ def lfsr_autocorrelation(L, p, k):
         sage: lfsr_autocorrelation(s, 15, 7), lfsr_autocorrelation(s, 15, 0)
         (4/15, 8/15)
     """
-    p, k = int(p), int(k)
-    if not len(L) or p <= 0:
+    if p is None or k is None:
+        raise TypeError("the period and the shift must be integers, not None")
+    p, k = int(_sa()._int_value(p)), int(_sa()._int_value(k))
+    if p <= 0:
         return _sa().Integer(0)
     from fractions import Fraction
     tot = sum(int(L[i]) * int(L[(i + k) % p]) for i in range(p))
