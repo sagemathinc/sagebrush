@@ -13,7 +13,7 @@
 //      shape (no answer), the grant withdrawn while it prepares (no commit); its answer late (one revision, ok from
 //      the record); two writes from one revision (one wins); a forged answer (no ok); the workspace not held meanwhile;
 //      the whole document compared (an output or metadata changed is a change: W5c, W9b, W9c); at most 64 under way (W11).
-//  W12-W13d (S6, S6c), an agent's write with its author: kept in TimeTravel before and after, attributed, by the tab
+//  W12-W13f (S6, S6c), an agent's write with its author: kept in TimeTravel before and after, attributed, by the tab
 //      holding the notebook or, with none, by the agent's own page (headless); refused, nothing written, where it can't be.
 // W13b-c step into the headless write through a test build's seam (web/workspace/api.ts __sbTestHeadless), so it runs
 // on a test build, in a folder of its own beside web/dist (which stays the build that ships), served here on its own
@@ -282,6 +282,27 @@ try {
     const w = await authored(A, p, nbJson(["t = 2  # agent"]), r.rev + 5);
     const r2 = await read(A, p);
     check(!w.ok && w.code === "conflict" && J(codesOf(r2)) === J(["t = 1"]), "W13d: an agent's write from a revision that isn't the record's, no tab holding it: a conflict, nothing written", { w, read: codesOf(r2) });
+  }
+  // W13e: a Python notebook with no cells (what a history holding nothing reads as, #21810): the agent's first cell is
+  // written, its TimeTravel keeping the empty notebook and the result; opened again unchanged, nothing more is kept
+  {
+    const p = "/w13e.ipynb";
+    await create(A, p, nbJson([]));
+    const ref = await refOf(A, p);
+    const r = await read(A, p);
+    const w = await authored(A, p, nbJson(["e = 1  # agent"]), r.rev);
+    const r2 = await read(A, p);
+    const vs = await versionsIn(ref), again = await versionsIn(ref), r3 = await read(A, p);
+    check(w.ok && !w.late && J(codesOf(r2)) === J(["e = 1  # agent"]) && vs.length === 2 && !vs[0].code && vs[1].code === "e = 1  # agent" && vs[1].step === "after" && vs[1].label === "Qwen Test" && J(again) === J(vs) && r3.rev === r2.rev,
+      "W13e: an agent's first cell in an empty Python notebook, no tab holding it: written, its TimeTravel keeping the empty notebook and the result", { w, read: codesOf(r2), vs, again, revs: [r2.rev, r3.rev] });
+  }
+  // W13f: the same notebook opened by a person first and left untouched: one version, and opening it again writes nothing
+  {
+    const p = "/w13f.ipynb";
+    await create(A, p, nbJson([]));
+    const ref = await refOf(A, p);
+    const one = await versionsIn(ref), r = await read(A, p), two = await versionsIn(ref), r2 = await read(A, p);
+    check(one.length === 1 && J(two) === J(one) && r2.rev === r.rev && r2.content?.cells?.length === 0, "W13f: an empty Python notebook opened twice: one version, nothing written the second time", { one, two, revs: [r.rev, r2.rev], cells: r2.content?.cells });
   }
   // W3: the agent's own page shows the notebook (it is its writer)
   {

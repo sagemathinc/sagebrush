@@ -841,7 +841,11 @@ const makeJournalStore = (Base, journalPatchStore, kindOf) => class JournalStore
     const big = neverFits(merged ? this.textOf(doc) : value);
     // (consistent: its own value, j and hash right, and unmarked, or marked too large with nothing to try (§4))
     const settled = (mark) => rec && own && rec.j === state.J && rec.hash === hash && (rec.unjournaled ?? false) === mark;
-    if (settled(false) || (big && settled("too-large"))) {
+    // (an open history holding nothing at all reads as an empty Python notebook, so such a record's hash is its head's
+    // though no version holds it: one is made below all the same, the state an agent's first write is made from
+    // (recordingHolds, #21810). Never on a synced history: its root is startSynced's, or on its way here)
+    const unheld = !this.synced && !!this.history.session && this.history.heads().length === 0;
+    if ((settled(false) && !unheld) || (big && settled("too-large"))) {
       if (state.intents.some((it) => it.j <= rec.j)) await prune(this.patches, rec.j);
       return { doc: rec, row: "consistent" };
     }
@@ -852,7 +856,7 @@ const makeJournalStore = (Base, journalPatchStore, kindOf) => class JournalStore
     // record's own when its value is kept as it was; else what the catch-up made, taken with it)
     let j = state.J, catchUp = null, legacy = null;
     let proof = own && rec?.proof === PROOF ? (Array.isArray(rec.at) ? { at: rec.at } : Array.isArray(rec.from) ? { from: rec.from } : {}) : {};
-    if (!big && (await this.headHash()) !== hash) {
+    if (!big && (unheld || (await this.headHash()) !== hash)) {
       // (what the value changed is merged in from the version it is, never the value over the head (William's
       // reverted edit); a value that is no version is set aside whole, in the record, and the head shown: nothing of
       // it recorded or sent until the person decides (the legacy rule))
