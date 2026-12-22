@@ -1969,6 +1969,8 @@ def _patch_prim(p, face_default, proxy=False):
     square no Axes draws"""
     from matplotlib.patches import Rectangle as _PRect
     vs = [(0, 0), (1, 0), (1, 1), (0, 1)] if proxy else p.get_verts()
+    if not getattr(p, "_closed", True) and hasattr(p, "_given_xy") and not proxy:
+        vs = list(p._xy)  # (an open Polygon's outline stops before the vertex that would close it, as matplotlib's)
     def css(c):
         # (a color under the patch's alpha: the alpha replaces its own (even one past 1), as matplotlib's: an RGBA
         # sequence (or a one-row array of one) its RGB, a (color, alpha) pair its color)
@@ -4119,6 +4121,8 @@ class Axes:
             ci = self._ci
             color = given = self._color(kw.get("color", kw.get("c", fc)))
             if kw.get("alpha") is not None:
+                from matplotlib.patches import _check_alpha
+                _check_alpha(kw["alpha"])
                 color = _opaque(color)
             ls = kw.get("linestyle", kw.get("ls", fl or rcParams["lines.linestyle"]))
             marker = kw.get("marker", fm)
@@ -4905,6 +4909,17 @@ class Axes:
             # (the norm's bounds as they are now, as matplotlib's get_clim reads its norm)
             art.get_clim = lambda: (nrm.vmin, nrm.vmax)
             art.get_cmap = lambda: _cmap_object(art.cmap)
+            art.norm = nrm
+
+            def recolor(vlo, vhi):
+                # (its faces, and the edges that are their colors, between other limits)
+                was = p.options["colors"]
+                new = dict(zip(kept, _mapped_css(nrm(vals), mapped_cm, None)))
+                p.options["colors"] = [new.get(i, v) for i, v in enumerate(was)]
+                if face_edges and isinstance(p.options.get("edgecolor"), list):
+                    p.options["edgecolor"] = list(p.options["colors"])
+            if vals.size and late is None:
+                art._recolor = recolor
         else:
             # (colors given: the colormap the default was when the points were made, a cmap given ignored, as
             # matplotlib's collection keeps it)
@@ -5359,6 +5374,12 @@ class Axes:
         from matplotlib.patches import FancyArrowPatch
         if isinstance(p, FancyArrowPatch):
             return p._added(self)
+        if p.axes is not None and p.axes is not self and any(q is getattr(p, "_prim", None) for q in p.axes._prims):
+            # (drawn by another Axes already: matplotlib's errors)
+            if p.axes.figure is not self.figure:
+                raise RuntimeError("Can not put single artist in more than one figure")
+            raise ValueError("Can not reset the Axes. You are probably trying to reuse an artist in more than one Axes "
+                             "which is not supported")
         p._prim = self._add(_patch_prim(p, p._face_default), request=False)
         p._prim._patch = p  # (Axes.patches' from the shapes drawn: none kept once cleared)
         p.axes = self
@@ -6411,6 +6432,14 @@ class Axes:
             art.norm = live
         art.get_clim = (lambda: (art.norm.vmin, art.norm.vmax)) if live is not None else (lambda: art._clim)
         art.get_cmap = lambda: _cmap_object(art.cmap)
+
+        def recolor(vlo, vhi):
+            # (its pixels again, between other limits)
+            q = Axes(self.figure, _Cell((0, 0, 1, 1))).imshow(
+                A, cmap=cmap, alpha=alpha, origin=origin, interpolation=interpolation,
+                **({"vmin": vlo, "vmax": vhi} if live is None else {"norm": live}))._prim
+            prim.href, prim._px = q.href, q._px
+        art._recolor = recolor
         # (the extent as given, its integers exact (2**54 + 1), as matplotlib's get_extent; the default one as floats)
         art.get_extent = lambda: list(given_extent) if given_extent is not None else [left, right, bottom, top]
         art.get_array = lambda: A
@@ -6689,6 +6718,9 @@ class Axes:
             apply_aspect(self)
 
     def set_position(self, pos, which="both"):
+        if which == "active":
+            # (matplotlib's apply_aspect puts the active position back from the original one before it is read or drawn)
+            return
         from matplotlib._axes_geometry import set_position
         set_position(self, pos)
 
@@ -7256,6 +7288,8 @@ class Axes:
         title_fontproperties={'size': ...} the title.  Returns the Legend
         (matplotlib.legend)."""
         handles, labels = kw.pop("handles", None), kw.pop("labels", None)
+        if args and (handles is not None or labels is not None):
+            raise TypeError("When passing handles and labels, they must both be passed positionally or both as keywords.")
         if len(args) == 1:
             labels = args[0]
         elif len(args) == 2:
@@ -7282,7 +7316,7 @@ class Axes:
             entries = [(p, str(s)) for (p, _), s in zip(self._legend_handles(), labels)]
             shown = [p for p, s in entries if not s.startswith("_")]
         else:
-            entries = [(p, str(s)) for p, s in self._legend_handles() if s is not None and not str(s).startswith("_")]
+            entries = [(p, str(s)) for p, s in self._legend_handles() if s and not str(s).startswith("_")]
             shown = [p for p, _ in entries]
         anchor, pad, title = kw.pop("bbox_to_anchor", None), kw.pop("borderaxespad", None), kw.pop("title", None)
         fontsize, prop = kw.pop("fontsize", None), kw.pop("prop", None)
@@ -7385,9 +7419,19 @@ class Axes:
         return tw
 
     def set_aspect(self, aspect, **kw):
-        """'auto', 'equal' or a number; adjustable= 'box' (the default) or 'datalim'."""
+        """'auto', 'equal' or a number; adjustable= 'box' (the default) or 'datalim'; anchor= as set_anchor."""
         from matplotlib._axes_geometry import set_aspect
         set_aspect(self, aspect, kw.get("adjustable"))
+        if kw.get("anchor") is not None:
+            self.set_anchor(kw["anchor"])
+
+    def set_anchor(self, anchor):
+        """Where the Axes goes in its room when its aspect makes it smaller: 'C', 'N', 'SW', ... or fractions (x, y)."""
+        from matplotlib._axes_geometry import set_anchor
+        set_anchor(self, anchor)
+
+    def get_anchor(self):
+        return self._opts.get("_anchor_given", "C")
 
     def get_aspect(self):
         return self._opts.get("aspect_ratio", "auto")
@@ -8235,7 +8279,7 @@ class Figure:
         self._size = (float(fs[0]), float(fs[1]))
         # (the figure's dpi is what savefig uses by default; on screen the
         # SVG has 100 units per inch)
-        self.dpi = float(dpi) if dpi is not None else float(rcParams.get("figure.dpi", 100.0))
+        self.dpi = self._original_dpi = float(dpi) if dpi is not None else float(rcParams.get("figure.dpi", 100.0))
         # (the facecolor as it is when the figure is made, as matplotlib's;
         # given, it also colors the figure's SVG)
         # (or set in rcParams to other than white: the theme's otherwise)
@@ -8642,14 +8686,16 @@ class Figure:
         # its parent as matplotlib's subplots are)
         geometry = self._subplotpars is not None or any(
             getattr(a, "_cbs", None) or getattr(a, "_spec", None) is not None for a in self.axes)
-        if geometry and not getattr(ax, "_cbs", None) and getattr(ax, "_cb_of", None) is None \
+        # (a box its aspect makes smaller, at set_anchor's place in its room)
+        anchored = "_anchor" in ax._opts and "aspect_ratio" in ax._opts and getattr(ax, "name", None) != "3d"
+        if geometry and not anchored and not getattr(ax, "_cbs", None) and getattr(ax, "_cb_of", None) is None \
                 and getattr(ax, "name", None) != "3d" and not getattr(ax, "_cb_extend", None):
             from matplotlib._axes_geometry import position, _uses_grid
             if _uses_grid(ax):
                 bb = position(ax, original=True)
                 p.options["exact"] = True
                 return p, (bb.x0, 1 - bb.y1, bb.x1 - bb.x0, bb.y1 - bb.y0)
-        if getattr(ax, "_cb_box", False) or getattr(ax, "_cb_extend", None):
+        if getattr(ax, "_cb_box", False) or getattr(ax, "_cb_extend", None) or anchored:
             # (an Axes a colorbar below or above took room from: its box as matplotlib's geometry leaves it, after its
             # aspect, at the colorbar's panchor)
             from matplotlib._axes_geometry import position
@@ -8914,7 +8960,7 @@ class Figure:
         if dpi is None:
             dpi = rcParams.get("savefig.dpi", "figure")
         if dpi == "figure":
-            dpi = self.dpi
+            dpi = self._original_dpi  # (the one it was made with, whatever set_dpi set since, as matplotlib's)
         dpi = float(dpi)
         # (the pixel marker ',' is one pixel of this PNG: 100 / dpi SVG units)
         old = _pixel_size(100.0 / dpi) if dpi > 0 and math.isfinite(dpi) else None
@@ -10361,6 +10407,17 @@ def _pie_text(t):
 
 
 
+def _widen_clim(m, lo, hi):
+    """A mappable's limits set to lo and hi by its colorbar, and it drawn with them, as matplotlib's (one value in the
+    colormap's middle, not at its low end)"""
+    norm = getattr(m, "norm", None)
+    if norm is not None and hasattr(norm, "vmin") and m.get_clim() == (norm.vmin, norm.vmax):
+        norm.vmin, norm.vmax = lo, hi
+    m._clim = (lo, hi)
+    if hasattr(m, "_recolor"):
+        m._recolor(lo, hi)
+
+
 class Colorbar:
     """A colorbar in its own axes (cax), ticks and a label on the right: a contour
     set's bands, or a continuous mappable's colormap from vmin to vmax (an image,
@@ -10393,8 +10450,10 @@ class Colorbar:
                     mappable.set_clim(lo, hi)
             lo, hi = float(lo), float(hi)
             if not hi > lo:
-                # (one value: on a log axis 10% either side of it, as matplotlib's nonsingular)
-                lo, hi = (lo * 0.9, hi * 1.1) if log else (lo - 0.5, hi + 0.5)
+                # (one value: 10% either side of it, as matplotlib's nonsingular, the mappable's limits too)
+                from _graphics import _mpl_nonsingular
+                lo, hi = _mpl_nonsingular(lo, hi, 0.1)
+                _widen_clim(mappable, lo, hi)
             # (256 rows of the colormap, the highest value at the top; across, 256 columns, the lowest at the left)
             cmap = mappable.get_cmap() if hasattr(mappable, "get_cmap") else getattr(mappable, "cmap", None)
             px = np.zeros((1, 256, 4) if across else (256, 1, 4), dtype=np.uint8)
@@ -10552,7 +10611,14 @@ def _colorbar(fig, mappable, cax, ax, **kw):
         # room taken from the axes' right side, as matplotlib does
         # (a twin's (twinx) room its host's: both shrink, as matplotlib's twinned Axes)
         from matplotlib._axes_geometry import colorbar_geometry, root
+        if ax is None and type(mappable).__name__ == "ScalarMappable":
+            raise ValueError("Unable to determine Axes to steal space for Colorbar. Either provide the *cax* argument to "
+                             "use as the Axes for the Colorbar, provide the *ax* argument to steal space from it, or add "
+                             "*mappable* to an Axes.")
         parent = root(ax if ax is not None else fig.gca())
+        # (on the figure its Axes is on, whichever was asked, as matplotlib's)
+        fig = parent.figure
+        current = fig.gca()
         # (get_position reports matplotlib's make_axes geometry: the
         # arguments kept, and the parent's box before any colorbar)
         g = colorbar_geometry(kw)
@@ -10605,6 +10671,9 @@ def _colorbar(fig, mappable, cax, ax, **kw):
             cax._opts["exact"] = cax._cb_exact = True
         parent._cbs = getattr(parent, "_cbs", []) + [g]
         cax._cb_of = (parent, len(parent._cbs) - 1)
+        if g["panchor"] is not False:
+            parent._opts.pop("_anchor", None)
+            parent._opts["_anchor_given"] = g["panchor"]
         if getattr(parent, "name", None) != "3d":
             # (a 2-D Axes drawn in the box matplotlib's geometry leaves it: _placed; a 3-D one keeps its own square,
             # its _draw_rect)

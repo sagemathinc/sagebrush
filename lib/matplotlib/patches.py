@@ -94,10 +94,15 @@ class Patch:
                  linewidth=None, lw=None, label=None, linestyle=None, ls=None, zorder=None, hatch=None, **kw):
         face = facecolor if facecolor is not None else fc
         edge = edgecolor if edgecolor is not None else ec
-        # (color sets both, as matplotlib's; a facecolor or edgecolor given overrides it)
+        # (color sets both, over a facecolor or edgecolor given, with matplotlib's warning; their short names fc and ec
+        # are set after it, and win)
         if color is not None:
-            face = color if face is None else face
-            edge = color if edge is None else edge
+            if facecolor is not None or edgecolor is not None:
+                import warnings
+                warnings.warn("Setting the 'color' property will override the edgecolor or facecolor properties.",
+                              UserWarning, stacklevel=3)
+            face = color if fc is None else fc
+            edge = color if ec is None else ec
         # (each color checked when given, as matplotlib's set_facecolor/set_edgecolor: an invalid one its ValueError)
         # (before the alpha is set, as matplotlib's __init__ sets the colors first: an RGBA past 1 refused even with one)
         _check_color(face)
@@ -282,11 +287,28 @@ class Rectangle(Patch):
         super().__init__(**kw)
         self._x, self._y = _f(xy[0]), _f(xy[1])
         self._width, self._height, self.angle = _f(width), _f(height), _f(angle)
+        self.rotation_point = rotation_point
+
+    @property
+    def rotation_point(self):
+        """The point the angle turns about: 'xy' (the corner), 'center' or a point (x, y)."""
+        return self._rotation_point
+
+    @rotation_point.setter
+    def rotation_point(self, value):
+        from numbers import Real
+        if not (isinstance(value, str) and value in ("xy", "center")
+                or isinstance(value, tuple) and len(value) == 2 and all(isinstance(v, Real) for v in value)):
+            raise ValueError("`rotation_point` must be one of {'xy', 'center', (number, number)}.")
+        self._rotation_point = value
 
     def get_verts(self):
         x, y, w, h = self._x, self._y, self._width, self._height
         c, s = math.cos(math.radians(self.angle)), math.sin(math.radians(self.angle))
-        return [(x + c * dx - s * dy, y + s * dx + c * dy) for dx, dy in ((0, 0), (w, 0), (w, h), (0, h))]
+        p = self._rotation_point
+        px, py = (0, 0) if p == "xy" else (w / 2, h / 2) if p == "center" else (p[0] - x, p[1] - y)
+        return [(x + px + c * (dx - px) - s * (dy - py), y + py + s * (dx - px) + c * (dy - py))
+                for dx, dy in ((0, 0), (w, 0), (w, h), (0, h))]
 
     def get_x(self):
         return self._x
@@ -374,20 +396,21 @@ class Polygon(Patch):
 
     def __init__(self, xy, *, closed=True, **kw):
         super().__init__(**kw)
-        pts = xy.tolist() if hasattr(xy, "tolist") else xy
-        self._xy = [(_f(p[0]), _f(p[1])) for p in pts]
         self._closed = bool(closed)
+        self.set_xy(xy)
 
     def get_verts(self):
-        return list(self._xy)
+        return list(self._given_xy)  # (as given, a last vertex that repeats the first too)
 
     def get_xy(self):
         import numpy as np
         return np.array(self._xy + self._xy[:1] if self._closed and self._xy else self._xy)
 
     def set_xy(self, xy):
-        pts = xy.tolist() if hasattr(xy, "tolist") else xy
-        self._xy = [(_f(p[0]), _f(p[1])) for p in pts]
+        # (a last vertex that repeats the first is left out: get_xy gives a closed one's back, as matplotlib's)
+        pts = [(_f(p[0]), _f(p[1])) for p in (xy.tolist() if hasattr(xy, "tolist") else xy)]
+        self._given_xy = pts
+        self._xy = pts[:-1] if len(pts) > (1 if self._closed else 2) and pts[0] == pts[-1] else pts
 
     def get_closed(self):
         return self._closed

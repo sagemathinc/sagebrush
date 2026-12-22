@@ -258,7 +258,8 @@ def position(ax, original=False):
         return pb
     box_aspect = float(ar) * (ysize / xsize)
     # (the last colorbar's panchor; panchor=False keeps the one before it, as matplotlib leaves the anchor alone)
-    anchor = next((g["panchor"] for g in reversed(cbs) if g["panchor"] is not False), (0.5, 0.5))
+    # (set_anchor's, until a colorbar made later moves it)
+    anchor = ax._opts.get("_anchor") or next((g["panchor"] for g in reversed(cbs) if g["panchor"] is not False), (0.5, 0.5))
     return _anchored(_shrunk_to_aspect(pb, box_aspect, fig_aspect), anchor, pb)
 
 
@@ -272,6 +273,9 @@ def colorbar_geometry(kw):
     location, orientation = kw.get("location"), kw.get("orientation")
     if location is None:
         location = {None: "right", "vertical": "right", "horizontal": "bottom"}[orientation]
+    if location not in _CB_LOCATIONS:
+        raise ValueError("%r is not a valid value for location. Supported values are 'left', 'right', 'top', 'bottom'"
+                         % (location,))
     anchor, panchor, pad = _CB_LOCATIONS[location]
     if orientation is not None and orientation != ("vertical" if location in ("left", "right") else "horizontal"):
         raise TypeError("location and orientation are mutually exclusive")
@@ -541,7 +545,8 @@ class FigureCanvas:
 
     def get_width_height(self, physical=False):
         w, h = self.figure._size
-        return (int(round(w * self.figure.dpi)), int(round(h * self.figure.dpi)))
+        # (a size just under a whole pixel that whole pixel, as matplotlib's: 2.3 inches at 100 dpi, 229.99999999999997)
+        return (int(w * self.figure.dpi + 1e-8), int(h * self.figure.dpi + 1e-8))
 
 
 def set_aspect(ax, aspect, adjustable=None):
@@ -558,6 +563,19 @@ def set_aspect(ax, aspect, adjustable=None):
     if not (a > 0 and math.isfinite(a)):
         raise ValueError("aspect must be finite and positive ")
     ax._opts["aspect_ratio"] = a
+
+
+# (matplotlib's Bbox.coefs)
+_ANCHORS = {"C": (0.5, 0.5), "SW": (0, 0), "S": (0.5, 0), "SE": (1.0, 0), "E": (1.0, 0.5), "NE": (1.0, 1.0),
+            "N": (0.5, 1.0), "NW": (0, 1.0), "W": (0, 0.5)}
+
+
+def set_anchor(ax, anchor):
+    """Axes.set_anchor: where the Axes box goes in its room when its aspect makes it smaller."""
+    if anchor not in _ANCHORS if isinstance(anchor, str) else len(anchor) != 2:
+        raise ValueError("argument must be among %s" % ", ".join(_ANCHORS))
+    ax._opts["_anchor"] = _ANCHORS[anchor] if isinstance(anchor, str) else (float(anchor[0]), float(anchor[1]))
+    ax._opts["_anchor_given"] = anchor
 
 
 def set_adjustable(ax, adjustable):

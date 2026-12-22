@@ -44,7 +44,7 @@ def figure_png(svg, width_in, height_in, dpi, background, text, strict=None):
     or with `strict` (default: _STRICT) raises NotImplementedError."""
     import _sbraster
     width_in, height_in, dpi = check_size(width_in, height_in, dpi)
-    w, h = int(width_in * dpi), int(height_in * dpi)
+    w, h = int(width_in * dpi + 1e-8), int(height_in * dpi + 1e-8)  # (1e-8: matplotlib's, a size just under a whole pixel)
     if w < 1 or h < 1 or w > MAX_AXIS or h > MAX_AXIS or w * h > MAX_PIXELS:
         raise ValueError("a PNG of %d x %d pixels: Sagebrush writes at most %d on a side and %d in all"
                          % (w, h, MAX_AXIS, MAX_PIXELS))
