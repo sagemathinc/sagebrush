@@ -509,7 +509,12 @@ export class IdbStore {
   /** @param db an IndexedDB database from openDb(); @param id the notebook's id; @param initial its document if it is new;
    * `opts.journal`: the journal's store (web/notebook/journal.js), whose every save carries the journal's {j, hash}
    * and is written only in the phase "journal" (plan-sync-slice2-client r4 §1a, r9 §3.1a's T2) */
-  constructor(db, id, initial = null, opts = {}) { this.db = db; this.id = admitId(id); this.initial = initial; this.journal = !!opts.journal; }
+  constructor(db, id, initial = null, opts = {}) {
+    this.db = db; this.id = admitId(id); this.initial = initial; this.journal = !!opts.journal;
+    /** (set by the page while its classic history loads: a committed save handed to it before its own edit, with the
+     *  base it was made from and its autosave id; page/session.ts) @type {((rec: any, base: any, autosaveId?: any) => void) | null} */
+    this.pendingHistorySave = null;
+  }
   /** The stored record (undefined if none), the store bound to the fence read with it. */
   async loadRecord() {
     // (the document and the fence it belongs with, read in one transaction: the workspace this store writes into)
