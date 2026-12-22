@@ -1582,6 +1582,13 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
           ["{article}", N, PT, E(["a", "\\protect\\astroncite{Ann}{2000}"], ["b", "\\protect\\citename{Bob, }2001"]), "(Ann, 2000; Bob, 2001) Ann (2000); Bob (2001) References A. B."],
           ["{revtex4-2}", N, PT, E(L, B), "[1, 2] Ann [1], Bob [2] References [1] A. [2] B."],
           ["{revtex4-2}", "\\usepackage[round]{natbib}", "\\citep{a,b}", E(["a", null], ["b", null]), "[1, 2] References [1] A. [2] B."],
+          ["{article}", N, PT, E(["a", "\\protect\\citeauthoryear{Bee and Dee}{Bee}{2003}{a}"], ["b", "\\protect\\citeauthoryear{Bee and Dee}{Bee}{2003}{b}"]), "(Bee, 2003a,b) Bee (2003a,b) References A. B."],
+          ["{article}", N, PT, E(["a", "\\protect\\citename{Ann (Ed.), }2000"], ["b", "\\protect\\astroncite{Bee}{2003}{a}"]), "(Ann (Ed.), 2000; Bee, 2003a) Ann (Ed.) (2000); Bee (2003a) References A. B."],
+          // (their options, not the document's: sorted and in ranges; revtex's rmp and aip)
+          ...["{revtex4-2}", "{revtex4-1}", "{acmart}"].map((c) => [c, N, "\\citep{c,a,b} \\cite{b,a} \\citet{c,a}", E(L, B, ["c", "Cat(2002)"]), "[1\u20133] [1, 2] Ann [1], Cat [3] References [1] A. [2] B. [3] C."]),
+          ["{achemso}", N, "\\citep{c,a,b} \\citep[see][p. 2]{b}", E(L, B, ["c", "Cat(2002)"]), "1\u20133 see 2 p. 2 References [1] A. [2] B. [3] C."],
+          ["[aps,rmp]{revtex4-2}", N, "\\citep{c,a,b} \\cite{b,a} \\citet{c,a}", E(L, B, ["c", "Cat(2002)"]), "(Ann, 2000; Bob, 2001; Cat, 2002) (Ann, 2000; Bob, 2001) Ann (2000); Cat (2002) References A. B. C."],
+          ["[aip,jcp]{revtex4-2}", N, "\\citep{c,a,b} \\citep[see][p. 2]{b} \\citet[see][p. 2]{b}", E(L, B, ["c", "Cat(2002)"]), "1\u20133 2 (p. 2) Bob see 2, p. 2 References [1] A. [2] B. [3] C."],
           ["[authoryear]{revtex4-2}", N, "\\citep{a,b}", E(L, B), "[1, 2] References [1] A. [2] B."],
           ["{acmart}", N, "\\citep{a,b}", E(["a", null], ["b", null]), "[1, 2] References [1] A. [2] B."],
           ["[natbib=false]{acmart}", N, "\\citep{a,b}", E(A, B), "(Ann, 2000; Bob, 2001) References A. B."],
