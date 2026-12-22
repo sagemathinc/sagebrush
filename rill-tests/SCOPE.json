@@ -91,6 +91,7 @@
   "rill-tests/mat/test_7.R",
   "rill-tests/mat/test_8.R",
   "rill-tests/mat/test_9.R",
+  "rill-tests/mat/test_10.R",
   "rill-tests/mat/test_11.R",
   "rill-tests/mat/test_21.R",
   "rill-tests/na/test_1.R",
