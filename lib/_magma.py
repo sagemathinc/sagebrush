@@ -1763,52 +1763,19 @@ def _tuple_product(items, pos=None, cat=False):
     return target, mixed
 
 
+def _matalg():
+    """Collections over a matrix algebra, loaded with the first one."""
+    import _magma_matalg
+    return _magma_matalg
+
+
 def _literal_parent(items, kind, pos):
     """Infer a matrix algebra before building the collection, independent
     of where the first matrix occurs. Keep the ordinary scalar fast path."""
     inf = _infer_from(items)
-    if inf is not _NOINF:
-        return inf
-    # A field element can precede the matrix that determines the universe.
-    c = next((x for x in items if isinstance(x, _MFFMat)), None)
-    if c is None:
-        c = next((x for x in items if isinstance(x, (_smat.Matrix, _MPerm))), None)
-    where = _UNIVERSE_FAIL[kind]
-    if isinstance(c, _MPerm) or (kind == "set" and isinstance(c, (_smat.Matrix, _MFFMat)) and not c.is_square()):
-        first = next((i for i, x in enumerate(items) if _int(x)), None)
-        if first is not None:
-            if kind == "seq":
-                raise MagmaError("No valid universe containing all elements", where, True, pos)
-            other = next(i for i, x in enumerate(items) if x is c)
-            raise MagmaError("Cannot coerce argument %d into the universe" % (max(first, other) + 1), where, True, pos)
-    if not isinstance(c, (_smat.Matrix, _MFFMat)):
-        return inf
-    if isinstance(c, _MFFMat):
-        # _ffm_items already checked and converted a sequence.
-        if kind != "seq":
-            for x in items:
-                if x is _UNDEF or _int(x) or (isinstance(x, (_MFFMat, _smat.Matrix)) and _ffm_like(c, x) is not None):
-                    continue
-                if c.is_square() and _is_ff(x) and _ffm_scalar(c.F, x) is not None:
-                    continue
-                raise MagmaError("No valid universe containing all elements", where, True, pos)
-        return Parent(c) if c.is_square() else inf
-    if c.is_square() and not isinstance(c, _MModMat):
-        U = Parent(c)
-        for x in items:
-            if x is _UNDEF or _int(x):
-                continue
-            if isinstance(x, _smat.Matrix) and x.is_square() and x.nrows() == c.nrows() and not isinstance(x, _MModMat):
-                if x.base_ring() is _sa.QQ:
-                    U = Parent(x)
-            elif isinstance(x, _Fraction):
-                U = _smat.MatrixSpace(_sa.QQ, c.nrows(), c.ncols())
-            else:
-                break
-        else:
-            return U
-    if any(_int(x) for x in items):
-        raise MagmaError("this mixture of integers and matrices is not supported yet", where, True, pos)
+    if inf is _NOINF and (any(isinstance(x, (_smat.Matrix, _MFFMat)) for x in items)
+                          or any(isinstance(x, _MPerm) for x in items) and any(_int(x) for x in items)):
+        return _matalg().literal_parent(items, kind, pos)
     return inf
 
 
@@ -1859,12 +1826,6 @@ def _seq(items, universe=None, pos=None):
     return t
 
 
-def _unfixed(s):
-    """Whether the collection s is empty with no universe yet: written []
-    or {}."""
-    return not isinstance(s, MRange) and not len(s) and getattr(s, "_wit", None) is None and _provenance(s) == "null"
-
-
 def _is_matrix_algebra(u):
     if not isinstance(u, (_smat.MatrixSpace_, _MFFMatSpace)):
         return False
@@ -1887,71 +1848,9 @@ def _matrix_algebra(c):
 
 
 def _common_algebra(a, b):
-    """The matrix algebra the collections a and b meet in, one of them over
-    one: the integers go into every algebra, the rationals into those over
-    the rationals, a prime field's elements and integer matrices into those
-    over it.  None where neither is over one, or Sagebrush knows no common
-    one (the operation's own errors then)."""
+    """The matrix algebra the collections a and b meet in, or None."""
     u, v = _matrix_algebra(a), _matrix_algebra(b)
-    if u is None and v is None:
-        return None
-    if u is None or v is None:
-        u, s = (u, b) if v is None else (v, a)
-        v = _collection_universe(s)
-        if v is None and not isinstance(s, MRange):
-            if not len(s):
-                return u if _unfixed(s) else None
-            x = s.items[0] if isinstance(s, MSet) else _first_defined(s)
-            if _is_ff(x) and all(y is _UNDEF or _is_ff(y) and y.parent() is x.parent() for y in (s.items if isinstance(s, MSet) else s)):
-                v = _ffwrap(x.parent())
-        if v is _ZZ:
-            return u
-        k = v if isinstance(v, _MFinField) else _sa.QQ if v is _QQ else None
-        j, n, _ = _matrix_space_data(u)
-    else:
-        j, n, _ = _matrix_space_data(u)
-        k, m, _ = _matrix_space_data(v)
-        if n != m:
-            return None
-    if k is None:
-        return None
-    if k is j or isinstance(k, _MFinField) and isinstance(j, _MFinField) and k.K is j.K or k is _sa.ZZ and (j is _sa.QQ or isinstance(j, _MFinField)):
-        return u
-    if j is _sa.ZZ and k is _sa.QQ:
-        return _smat.MatrixSpace(k, n, n)
-    if j is _sa.ZZ and isinstance(k, _MFinField):
-        return _MFFMatSpace(k, n, n)
-    return None
-
-
-def _into_algebra(s, U, kind=None):
-    """The elements of the collection s made matrices of U, for a result of
-    that kind."""
-    if isinstance(s, MRange):
-        _admit_matrix_lifts(s.size(), *_matrix_space_data(U)[1:])
-    out = _as_inferred(_members(s, kind) if isinstance(s, MSet) else list(s), U)
-    if isinstance(s, MSet) and s.kind == "multi" and len({_key(x) for x in out}) != len(s.items):
-        raise MagmaError("a multiset operation where different elements coincide in the universe is not supported yet")
-    return out
-
-
-def _put_in_algebra(s, U, kind=None):
-    """The set s over U: s itself where its matrices already are."""
-    base, n, _ = _matrix_space_data(U)
-    u = _fixed_universe(s)
-    if _is_matrix_algebra(u) and _matrix_space_data(u)[:2] == (base, n) and not any(_outside(x, base) for x in s.items):
-        return s
-    return _over_algebra(MSet(_into_algebra(s, U, kind), s.kind), U, s)
-
-
-def _over_algebra(t, U, *srcs):
-    """The collection t over U: declared if one of its sources is, else
-    inferred."""
-    if any(_is_matrix_algebra(getattr(s, "universe", None)) for s in srcs):
-        t.universe = U
-    else:
-        t._inf = U
-    return t
+    return None if u is None and v is None else _matalg().common_algebra(a, b, u, v)
 
 
 def _admit_matrix_lifts(count, rows, cols):
@@ -1960,22 +1859,13 @@ def _admit_matrix_lifts(count, rows, cols):
         raise _collect_refusal()
 
 
-def _outside(x, base):
-    """Whether x, going into matrices over base, isn't one already."""
-    return not (isinstance(x, _MFFMat) or isinstance(x, _smat.Matrix) and x.base_ring() is base)
-
-
 def _as_inferred(items, inf):
     """The items of a collection whose universe Magma infers as inf: in
     the rationals, its integers are rationals (CORR-765-1)."""
     if inf is _QQ:
         return [x if x is _UNDEF else _qelt(x) for x in items]
     if isinstance(inf, (_smat.MatrixSpace_, _MFFMatSpace)):
-        base, m, n = _matrix_space_data(inf)
-        made = sum(1 for x in items if x is not _UNDEF and _outside(x, base))
-        _admit_matrix_lifts(made, m, n)
-        if made:
-            return [x if x is _UNDEF else _matrix_coerce(inf, x) for x in items]
+        return _matalg().inferred(items, inf)
     return items
 
 
@@ -2029,16 +1919,7 @@ def _mset(items, universe=None, derived=False, pos=None):
     given = items
     items = _as_inferred(items, inf)
     if isinstance(inf, (_smat.MatrixSpace_, _MFFMatSpace)):
-        # Different elements that become one matrix: Magma 2.18-5 counts them
-        # all when a matrix of the algebra comes first, an integer and then
-        # its matrix once ({* 1, A^0 *} has one element), and longer
-        # mixtures in ways not modelled.
-        base = _matrix_space_data(inf)[0]
-        if _outside(given[0], base) and any(_int(x) or isinstance(inf, _MFFMatSpace) and isinstance(x, _smat.Matrix) for x in given):
-            if len({(_outside(x, base), isinstance(x, _Fraction), _key(x)) for x in given}) != len({_key(x) for x in items}):
-                if not (len(given) == 2 and _int(given[0]) and isinstance(inf, _smat.MatrixSpace_) and inf.base_ring() is _sa.ZZ):
-                    raise MagmaError("this mixture of integers and matrices in a multiset is not supported yet", "{* ... *}", True, pos)
-                items = items[1:]
+        items = _matalg().multiset_items(given, items, inf, pos)
     m = MSet(_set_universe(items), "multi", universe)
     if universe is None:
         m._inf = inf
@@ -5349,15 +5230,7 @@ def _eq(a, b, pos=None, op="eq"):
         # compare in the matrix algebra.
         U = _common_algebra(a, b)
         if U is not None:
-            # (the lengths first, as Magma has it: {J} eq {1, 4} is false,
-            # though 1 and 4 are both J modulo 3)
-            if (a.size() if isinstance(a, MRange) else len(a)) != (b.size() if isinstance(b, MRange) else len(b)):
-                return False
-            if ka == "seq":
-                return all(_cmpeq(x, y) for x, y in zip(_into_algebra(a, U), _into_algebra(b, U)))
-            if ka == "set":
-                return _put_in_algebra(a, U) == _put_in_algebra(b, U)
-            return MSet(_as_inferred(_members(a, "multi"), U), "multi") == MSet(_as_inferred(_members(b, "multi"), U), "multi")
+            return _matalg().equal(ka, a, b, U)
     if ka == "seq":
         if len(a) and len(b):
             d, e = _desc(a[0]), _desc(b[0])
@@ -5399,7 +5272,7 @@ def _order(a, b, op, pos):
             raise _incompatible(code, op, a, b, pos)
         if "NF" in (da[0], db[0]) and "Mat" not in (da[0], db[0]):
             raise MagmaError("No comparison algorithm exists for given objects", "'%s'" % op, True, pos)
-        c = _matrix_order(a, b)
+        c = _matalg().order(a, b) if isinstance(a, _smat.Matrix) or isinstance(b, _smat.Matrix) else None
         if c is not None:
             return c
         if da[0] == db[0] == "Mat" and (da[1], da[2]) != (db[1], db[2]):
@@ -5438,27 +5311,6 @@ def _order(a, b, op, pos):
     if ka == kb == "mset":
         raise MagmaError("ordering of multisets is not supported yet", "'%s'" % op, True, pos)
     raise _bad_types(op, (a, b), pos)
-
-
-def _matrix_order(a, b):
-    """a against b, matrices over the integers or the rationals (one may be
-    the scalar of a scalar matrix): by their entries, row by row, as Magma
-    2.18-5 orders them.  None for others."""
-    m = a if isinstance(a, _smat.Matrix) else b
-    if not isinstance(m, _smat.Matrix):
-        return None
-    sides = []
-    for x in (a, b):
-        if isinstance(x, _smat.Matrix):
-            if x.base_ring() is not _sa.ZZ and x.base_ring() is not _sa.QQ:
-                return None
-            sides.append([_m_num(v) for row in x._rows for v in row])
-        elif isinstance(x, (int, _Fraction)) and not isinstance(m, _MModMat):
-            sides.append([x if i == j else 0 for i in range(m.nrows()) for j in range(m.ncols())])
-        else:
-            return None
-    u, v = sides
-    return (u > v) - (u < v)
 
 
 def _struct_eq_quiet(a, b):
@@ -5597,28 +5449,12 @@ def _in(x, s, pos=None, op="in"):
         return x in s
     if type(s) is int or isinstance(s, (MTuple, MList)):
         raise _bad_types(op, (x, s), pos)  # (Magma has no membership in an integer, tuple or list)
-    if isinstance(s, (MSeq, MSet)) and (_int(x) or _is_ff(x)):
-        # Use the same scalar matrix as the collection constructor.
+    if isinstance(s, (MSeq, MSet)) and (_int(x) or _is_ff(x) or isinstance(x, (_smat.Matrix, _MFFMat))):
         U = _fixed_universe(s)
         if isinstance(U, (_smat.MatrixSpace_, _MFFMatSpace)):
-            base, m, n = _matrix_space_data(U)
-            if m == n and (_int(x) or isinstance(U, _MFFMatSpace) and _ffm_scalar(base, x) is not None):
-                x = _matrix_coerce(U, x)
-                return x in s if isinstance(s, MSet) else any(_cmpeq(x, y) for y in s)
-    if isinstance(s, (MSeq, MSet)) and isinstance(x, (_smat.Matrix, _MFFMat)):
-        U = _fixed_universe(s)
-        if _is_matrix_algebra(U) and isinstance(U, _MFFMatSpace) != isinstance(x, _MFFMat):
-            # (x goes into the collection's algebra: an integer matrix is
-            # reduced modulo p; one over GF(p) becomes the integers 0 .. p - 1,
-            # so 2 over GF(3) is in {2} and not in {-1}, as in Magma)
-            base, m, _ = _matrix_space_data(U)
-            if (x.nrows(), x.ncols()) == (m, m):
-                if isinstance(x, _MFFMat):
-                    y = _MMatrix(base, [[int(v) for v in row] for row in x.M._rows], m) if base is _sa.ZZ and x.F.n == 1 else None
-                else:
-                    y = _matrix_coerce(U, x) if x.base_ring() is _sa.ZZ and not isinstance(x, _MModMat) else None
-                if y is not None:
-                    return y in s if isinstance(s, MSet) else any(_cmpeq(y, z) for z in s)
+            r = _matalg().contains(x, s, U)
+            if r is not None:
+                return r
     if isinstance(s, (MSeq, MRange, MSet)) and isinstance(getattr(s, "universe", None), _MVectorSpace):
         # (over a declared vector space: x coerced into it first, as V!x,
         # then compared; one that doesn't go in is Magma's error)
@@ -5731,25 +5567,13 @@ def _set_operands(op, a, b, pos, message):
     """The sets of a set operation, checked (_set_pair) and put into one
     universe where Sagebrush knows it: matrices' algebra, so that 1 and the
     identity are one element, or finite fields' elements (_ff_sets)."""
-    U = None
     if isinstance(a, MSet) and isinstance(b, MSet) and (a.kind == "multi") == (b.kind == "multi"):
-        U = _common_algebra(a, b)
-        if U is None:
-            F, E = (_matrix_space_data(u)[0] if u is not None else None for u in map(_matrix_algebra, (a, b)))
-            if isinstance(F, _MFinField) and isinstance(E, _MFinField) and F.p != E.p:
-                raise MagmaError(message, "'%s'" % op, True, pos)
-    if U is not None and (op == "meet" and (_unfixed(a) or _unfixed(b)) or op == "diff" and _unfixed(a)):
-        U = None  # (a written empty set gives a result with no universe: _carry)
-    if U is None:
-        _set_pair(op, a, b, pos, message)
-        return _ff_sets(a, b, op, pos, message)
-    kind = _set_kind(a, b) if op == "join" else None
-    try:
-        return _put_in_algebra(a, U, kind), _put_in_algebra(b, U, kind)
-    except MagmaError as e:
-        if e.where is None:
-            e.where, e.pos = "'%s'" % op, pos
-        raise
+        if _matrix_algebra(a) is not None or _matrix_algebra(b) is not None:
+            r = _matalg().set_operands(op, a, b, pos, message)
+            if r is not None:
+                return r
+    _set_pair(op, a, b, pos, message)
+    return _ff_sets(a, b, op, pos, message)
 
 
 def _set_pair(op, a, b, pos, message):
@@ -6111,7 +5935,7 @@ def _set_result(t, op, a, b, pos, message, mode="any"):
     if U is not None:
         V = _matrix_algebra(b)
         if V is not None and _matrix_space_data(U) == _matrix_space_data(V):  # (_set_operands)
-            return _over_algebra(t, U, a, b)
+            return _matalg().over_algebra(t, U, a, b)
     r = _wit_set_result(t, op, a, b, pos, message, mode)
     if r is not None:
         return r
@@ -6228,7 +6052,7 @@ def _cat(a, b, pos=None, replacing=False):
     if isinstance(a, (MSeq, MRange)) and isinstance(b, (MSeq, MRange)):
         U = _common_algebra(a, b)
         if U is not None:
-            return _over_algebra(MSeq(_into_algebra(a, U) + _into_algebra(b, U)), U, a, b)
+            return _matalg().cat(a, b, U)
         left, right = _cat_product(a, pos), _cat_product(b, pos)
         if isinstance(left, _MPairUniverse) or isinstance(right, _MPairUniverse):
             if left is None or right is None:
