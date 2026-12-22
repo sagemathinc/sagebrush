@@ -37,6 +37,10 @@ export type Host = {
   release?: () => Promise<Released>;
   /** Closing without keeping anything. */
   dispose?: () => Promise<void>;
+  /** Its file is about to be renamed or moved: everything typed written first, and no write of it left on its way. */
+  settle?: () => Promise<void>;
+  /** Its file is at `path` of the place `place` now: let go, what isn't written yet handed to the view opened there. */
+  handOver?: (place: string, path: string) => Promise<void>;
   /** After a failed close: what it kept frozen, as a file to download. */
   download?: () => { name: string; text: string; type: string } | null;
   /** Its own bar (a warning, a refusal, with its actions): shown whenever it is the host shown, and only then (ART-C5). */

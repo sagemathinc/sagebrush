@@ -82,7 +82,7 @@ export async function goHome(push = true) {
 }
 /** A file of this browser's beside a chat, opened in Home (A9): at full width, among Home's tabs. Another place's file
  *  keeps full screen beside the chat (⤢), as the prototype's place files do; in Home, the Files tree opens it there. */
-export const toHomeable = (a: Artifact) => !!(a.path && workspace && !a.location && (a.kind === "notebook" || a.kind === "board" || a.kind === "markdown" || a.kind === "code"));
+export const toHomeable = (a: Artifact) => !!(a.path && workspace && (!a.location || a.location === "browser") && (a.kind === "notebook" || a.kind === "board" || a.kind === "markdown" || a.kind === "code"));
 export async function openInHome(a: Artifact) {
   // (Home's tab for it: a place's file by its own id (its place and path), this browser's by its path)
   const id = a.location ? a.id : a.path!;

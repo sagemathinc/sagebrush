@@ -17,7 +17,17 @@ const keep = (t: Thread) => (t === FILES ? saveHome() : save());
 
 /** `art` among `thread`'s tabs (already there: that one), shown if `thread` is the place shown. A preview (`how.preview`)
  *  takes the preview tab's place, that tab let go; a preview or a pinned one goes beside the tab shown, else last. */
-export async function addTab(thread: Thread, art: Artifact, how: TabHow = {}) {
+export function addTab(thread: Thread, art: Artifact, how: TabHow = {}): Promise<void> {
+  // (one at a time: the preview tab may take a moment to save and close; of single clicks meanwhile, the last one's file)
+  const n = how.preview ? (lastClick.get(thread) ?? 0) + 1 : 0;
+  if (n) lastClick.set(thread, n);
+  const p = adding.then(async () => { if (!n || lastClick.get(thread) === n) await addTabNow(thread, art, how); });
+  adding = p.catch(() => {});
+  return p;
+}
+const lastClick = new WeakMap<Thread, number>();
+let adding: Promise<void> = Promise.resolve();
+async function addTabNow(thread: Thread, art: Artifact, how: TabHow) {
   let a = thread.artifacts.find((x) => x.id === art.id) as TabArt | undefined;
   // (beside a chat, a tab closed keeps its artifact with the chat (#1792): its file opened again from Files is a tab as a
   //  new one is, a single click's the preview tab, never a kept tab with the next click's added beside it)

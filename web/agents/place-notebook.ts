@@ -7,7 +7,7 @@
 // overwrite either way. On Close: saved, or what couldn't be written kept as a copy beside it, or (neither) it stays,
 // downloadable. Its outputs are another place's: drawn isolated (the component's hostOutputs), never in this page's DOM.
 import type { FileLocation } from "../workspace/locations";
-import { LocationDoc } from "../workspace/location-doc";
+import { LocationDoc, type Sent } from "../workspace/location-doc";
 import { emptyNotebook } from "../workspace/files-tree";
 import { notebookChrome, notebookModule } from "./notebook-chrome";
 import { analyzer, reactiveHere } from "./nb-analyzer";
@@ -23,6 +23,8 @@ export type PlaceNotebook = {
   release(): Promise<Released>;
   /** Closed without saving: its kernel ended, nothing more written. */
   dispose(): Promise<void>;
+  /** Its place connected again (or gone: a stand-in that says so): its file read and written through that one. */
+  connect(loc: FileLocation): void;
   flush(): Promise<void>;
   /** The notebook as .ipynb text (Copy, Download a copy). */
   text(): string;
@@ -41,30 +43,46 @@ export function mountPlaceNotebook(o: {
   box: HTMLElement; loc: FileLocation; path: string; address: string | null;
   workspace?: () => Promise<unknown>; toast: (text: string, ms?: number) => void;
   state(): void; running?(on: boolean): void;
+  /** the person changed it (a cell typed, added, run), or what they changed is saved now: whether some of it isn't in the
+   *  file may have changed */
+  edited?(changed: boolean): void;
+  /** unsaved text of this notebook kept from before (its place connected again, the file renamed), put back */
+  kept?: { text: string; base: string | null; sent?: Sent | null } | null;
 }): PlaceNotebook {
   const name = o.path.split("/").pop() || o.path;
   const art = el("div", "nb-artifact"), nbRoot = el("div", "nb-root");
   art.append(nbRoot);
+  let loc = o.loc;
   let alive = true, closing = false, comp: any = null, kernel: any = null, mod: any = null, rev = 0, running = 0;
   // (the notebook as the file last had it, as far as this page knows (loaded, saved, or read from there), in the
   //  component's own .ipynb: a snapshot that differs from it has edits here not yet saved)
   let shownText = "";
+  // (…and the file's own text it stands for: closed or saved with nothing edited, the file isn't written at all)
+  let fileText = "";
+  // (a text of the file read before the component was there to show it)
+  let pending: string | null = null;
+  // (the file as it is now isn't a notebook: edits over the one shown are asked about, never written over it)
+  let unreadable = false;
+  // (edited since it was last shown or saved, as far as is known without writing the whole notebook out at each key)
+  let dirty = false;
+  const now = () => mod.toIpynb(comp.snapshot());
+  const typed = (): string | null => { if (!comp || !mod) return null; const t = now(); return t === shownText ? fileText : t; };
   // (the component's subscriber: a document from elsewhere, merged in by cell id (notebook.js applyRemote))
   let remote: ((d: unknown) => void) | null = null;
   // (Reload theirs asked: the next text read is shown as it is, the person's edits dropped by their choice)
   let reloading = false;
   let keptText: string | null = null;
   const chrome = notebookChrome({
-    art, nbRoot, path: o.path, where: "Runs in this browser", savedIn: o.loc.label,
-    whereTitle: `Its file is in ${o.loc.label}; its code runs here, in this browser, with its own files (Python's files), not ${o.loc.label}'s.`,
+    art, nbRoot, path: o.path, where: "Runs in this browser", savedIn: loc.label,
+    whereTitle: `Its file is in ${loc.label}; its code runs here, in this browser, with its own files (Python's files), not ${loc.label}'s.`,
     comp: () => comp, mod: () => mod, kernel: () => kernel, text: () => me.text(), flush: () => me.flush(),
-    address: o.address, history: `place:${o.loc.id}:${o.path}`, pyFiles: true, workspace: o.workspace, toast: o.toast,
+    address: o.address, history: `place:${loc.id}:${o.path}`, pyFiles: true, workspace: o.workspace, toast: o.toast,
     saveCopy: o.loc.writable() ? async (n, bytes) => {
       const dir = o.path.replace(/\/[^/]*$/, "");
       const m = /^(.*?)(\.[^.]*)?$/.exec(n)!;
       for (let i = 1; i <= 50; i++) {
         const p = `${dir}/${m[1]} (copy${i > 1 ? ` ${i}` : ""})${m[2] ?? ""}`;
-        try { await o.loc.create(p, bytes); return `${p} in ${o.loc.label}`; } catch (e) { if ((e as { code?: string }).code !== "exists") throw e; }
+        try { await loc.create(p, bytes); return `${p} in ${loc.label}`; } catch (e) { if ((e as { code?: string }).code !== "exists") throw e; }
       }
       throw new Error("no free name for a copy");
     } : undefined,
@@ -78,23 +96,26 @@ export function mountPlaceNotebook(o: {
   watch.observe(nbRoot, { subtree: true, attributes: true, attributeFilter: ["class"] });
 
   // (the file's first text, or why it can't be read; the doc keeps the place's version for every write after)
-  let first: { ok: (t: string) => void; no: (e: Error) => void } | null = null;
-  const firstText = new Promise<string>((ok, no) => { first = { ok, no }; });
-  const doc = new LocationDoc(o.loc, o.path, {
+  let first: ((t: string) => void) | null = null, waiting = false;
+  const firstText = new Promise<string>((ok) => { first = ok; });
+  const doc = new LocationDoc(loc, o.path, {
     text: (t) => {
-      if (first) { const f = first; first = null; f.ok(t); return; }
+      if (first) { const f = first; first = null; if (waiting) { waiting = false; chrome.unwarn(); } f(t); return; }
       theirs(t);
     },
     state: () => {
       const st = doc.state();
-      if (first && (st.kind === "gone" || st.kind === "away")) { const f = first; first = null; f.no(new Error(st.why)); }
+      // (not read yet: said, and opened when it can be (Try again, or the place back))
+      if (first && (st.kind === "gone" || st.kind === "away")) { waiting = true; chrome.saved(""); chrome.warn(`Couldn't open it: ${st.why}`); o.state(); return; }
       if (st.kind === "conflict") chrome.saved("Not saved");
       else if (st.kind === "saving") chrome.saved("Saving…");
       else if (st.kind === "failed") chrome.saved(`Not saved: ${st.why}`);
-      else if (st.kind === "clean") chrome.saved(o.loc.writable() ? `Saved in ${o.loc.label}` : "Read only");
+      else if (st.kind === "clean") chrome.saved(loc.writable() ? `Saved in ${loc.label}` : "Read only");
       o.state();
     },
+    typed,
   });
+  if (o.kept) { void doc.restore(o.kept.text, o.kept.base, o.kept.sent ?? null); const f = first! as (t: string) => void; first = null; f(doc.text()); }
 
   /** A document from the file's text, its cells marked as another place's (outputs drawn isolated). A cell the file gives
    *  no id (an agent that wrote the notebook whole) takes the id of the cell shown here with the same type and text, in
@@ -119,21 +140,30 @@ export function mountPlaceNotebook(o: {
   /** The file changed where it is, and nothing of the person's was unsaved in the doc: shown in place (an agent's edit
    *  refreshes live); after Reload theirs, shown as it is. */
   function theirs(text: string) {
-    if (!alive || !comp || !mod) return;
+    if (!alive) return;
+    if (!comp || !mod) { pending = text; return; }
+    // (the same file, read again: nothing to show)
+    if (!reloading && !unreadable && text === fileText && now() === shownText) return;
     let d: any;
     try { d = docOf(text); }
-    catch (e) { chrome.warn(`${name} was changed in ${o.loc.label}, and it can't be read as a notebook now (${String((e as Error)?.message ?? e).slice(0, 160)}).`); return; }
+    catch (e) { unreadable = true; fileText = text; reloading = false; chrome.warn(`${name} was changed in ${loc.label}, and it can't be read as a notebook now (${String((e as Error)?.message ?? e).slice(0, 160)}).`); return; }
     chrome.unwarn();
+    unreadable = false;
     if (reloading) { reloading = false; comp.applyRemote({ ...d, rev: ++rev }, false); }
     else remote?.({ ...d, rev: ++rev });
-    shownText = mod.toIpynb(comp.snapshot());
+    shownText = now();
+    fileText = text;
+    dirty = false;
+    chrome.mode();
     chrome.saved("Updated from the file");
+    o.edited?.(false);
   }
 
   const ready = (async () => {
     let text = await firstText;
     mod = await notebookModule();
     if (!alive) return;
+    if (pending !== null) { text = pending; pending = null; }
     // (an empty file (0 bytes, or only blanks: just made, or emptied): a new notebook, one empty code cell, written at
     //  once as valid .ipynb, so the file is a notebook from now on, here and for any other program)
     if (!text.trim() && doc.writable()) { text = emptyNotebook(); doc.edit(text); await doc.save(); }
@@ -161,31 +191,41 @@ export function mountPlaceNotebook(o: {
         const { baseRev: _b, rev: _r, ...rest } = sd ?? {};
         const out = mod.toIpynb(rest);
         if (!alive) return "not saved: this notebook was closed";
+        // (nothing edited since the file was shown: nothing to write)
+        const text = out === shownText ? fileText : out;
         // (written by the doc, on the version it started from; a change there meanwhile is the doc's conflict, asked
         //  on the pane's bar, never written over)
-        doc.edit(out);
+        doc.edit(text);
+        if (unreadable && doc.unsaved()) doc.dispute();
         await doc.save();
         const st = doc.state();
         if (st.kind === "conflict") return { policy: "ask", conflict: null };
         if (st.kind === "failed" || st.kind === "away" || st.kind === "gone") return `not saved: ${st.why}`;
         shownText = out;
+        fileText = text;
+        dirty = now() !== out; // (typed while it was written)
+        o.edited?.(false);
         return { saved: "saved", rev: ++rev };
       },
       subscribe: (f: (d: unknown) => void) => { remote = f; return () => { if (remote === f) remote = null; }; },
     };
     comp = mod.createNotebook(nbRoot, { kernel: k, assetBase: SITE.href, reactive: reactiveHere(), analyzer, remotePictures: "click", ...(doc.writable() ? {} : { readOnly: true }) });
+    if (!alive) { comp.destroy?.(); return; }
     await comp.attach(store);
-    if (!alive) { comp.detach?.(); return; }
-    shownText = mod.toIpynb(comp.snapshot());
+    if (!alive) return;
+    shownText = now();
+    fileText = text;
     chrome.wire();
-    chrome.saved(o.loc.writable() ? `Saved in ${o.loc.label}` : "Read only");
+    chrome.saved(loc.writable() ? `Saved in ${loc.label}` : "Read only");
     // ("Saving…" from the first keystroke; a flush that finds nothing changed saves nothing and says nothing: then it's
     //  back to what it said)
     let back = 0, changedSince = false;
-    comp.on("dirty", () => { if (closing) return; chrome.saved("Saving…"); changedSince = false; clearTimeout(back); back = window.setTimeout(() => { if (!changedSince && doc.state().kind === "clean") chrome.saved(`Saved in ${o.loc.label}`); }, 1500); });
-    comp.on("change", (dd: any, base: any) => { changedSince = true; chrome.record(dd, base); });
+    comp.on("dirty", () => { if (closing) return; dirty = true; o.edited?.(true); chrome.saved("Saving…"); changedSince = false; clearTimeout(back); back = window.setTimeout(() => { if (!alive || closing || changedSince || now() !== shownText) return; dirty = false; o.edited?.(false); if (doc.state().kind === "clean") chrome.saved(`Saved in ${loc.label}`); }, 1500); });
+    comp.on("change", (dd: any, base: any) => { changedSince = true; if (now() !== shownText) { dirty = true; o.edited?.(true); } chrome.record(dd, base); });
     chrome.startHistory();
     comp.on("saved", (t: unknown) => { if (typeof t === "string" && t.startsWith("not saved")) chrome.saved(`Not saved: ${t.replace(/^not saved:?\s*/, "")}`); });
+    // (the file changed while all this loaded)
+    if (pending !== null) { const t = pending; pending = null; theirs(t); }
   })();
   ready.catch((e) => { if (alive) { chrome.saved(""); chrome.warn(`Couldn't open it: ${String((e as Error)?.message ?? e)}`); } });
 
@@ -213,25 +253,31 @@ export function mountPlaceNotebook(o: {
         comp.setReadOnly?.(true);
       }
       // (the newest text written, or kept as a copy beside it; if neither, it stays, downloadable)
-      if (comp && mod) doc.edit(mod.toIpynb(comp.snapshot()));
+      const mine = typed();
+      if (mine !== null) doc.edit(mine);
+      if (unreadable && doc.unsaved()) doc.dispute();
       const kept = await doc.close();
       if (kept) {
         keptText = kept.text;
         closing = false;
-        comp?.setReadOnly?.(false);
+        if (doc.writable()) comp?.setReadOnly?.(false);
         return { ok: false, why: `Your last changes to ${o.path} couldn't be saved or kept as a copy (${kept.why}).` };
       }
       await dispose();
       return { ok: true };
     },
     dispose,
+    connect(l) {
+      loc = l;
+      void doc.connect(l).then(() => { if (alive && !closing) comp?.setReadOnly?.(!doc.writable()); });
+    },
     async flush() { if (alive && comp) { comp.flush(); await comp.saved(); } },
     text: () => (comp && mod ? mod.toIpynb(comp.snapshot()) : doc.text()),
     isRunning: () => running > 0,
     interrupt: () => comp?.interrupt(),
-    unsaved: () => alive && !closing && (doc.unsaved() || doc.state().kind === "conflict" || doc.state().kind === "failed" || (!!comp && !!mod && mod.toIpynb(comp.snapshot()) !== shownText)),
+    unsaved: () => alive && !closing && (doc.unsaved() || doc.state().kind === "conflict" || doc.state().kind === "failed" || dirty),
     // (Keep mine: the person's notebook written over the version there now; then saved as usual)
-    keepMine: async () => { await doc.keepMine(); if (doc.state().kind === "clean" && comp && mod) { shownText = doc.text(); comp.flush(); } },
+    keepMine: async () => { await doc.keepMine(); if (doc.state().kind === "clean" && comp && mod) { unreadable = false; chrome.unwarn(); const t = now(); if (t === doc.text()) { shownText = t; fileText = t; dirty = false; } o.edited?.(false); comp.flush(); } },
     // (Reload theirs: the file as it is now, the person's unsaved edits dropped by their choice)
     reloadTheirs: async () => { reloading = true; await doc.reloadTheirs(); if (doc.state().kind !== "clean") reloading = false; },
     download: () => (keptText === null ? null : { name: name.replace(/\.ipynb$/i, "") + " (copy).ipynb", text: keptText, type: "application/x-ipynb+json" }),

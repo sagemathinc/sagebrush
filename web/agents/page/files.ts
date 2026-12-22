@@ -11,7 +11,8 @@ import { toast } from "./dom";
 import { md, typeset } from "./render";
 import { hosts, openArtifact, workspace } from "./state";
 import { FILES, paneOf, saveHome } from "./home";
-import { hostKey, renderArtifacts } from "./pane";
+import { hostKey, renderArtifacts, type Host } from "./pane";
+import { placeArtifact } from "./location-file";
 import { save, state } from "./session";
 import { setHeadKey, setOpenArtifact } from "./state";
 import { hooks } from "./hooks";
@@ -273,7 +274,7 @@ export function mountFile(a: Artifact, box: HTMLElement, saved: HTMLElement): Fi
 // editor's leave guard answers, its edit written or the person asked ({t: "may-close", id, ok}); only from that frame,
 // of this very origin. The file is the editor's to write: nothing here writes it.
 const TEX_CLOSE_MS = 30_000;
-export function mountTexFrame(path: string, box: HTMLElement, wide = false): FileHost {
+export function mountTexFrame(path: string, box: HTMLElement, wide = false): FileHost & { settle: () => Promise<void> } {
   let alive = true;
   let frame: HTMLIFrameElement | null = null;
   let text = "";
@@ -320,6 +321,8 @@ export function mountTexFrame(path: string, box: HTMLElement, wide = false): Fil
   return {
     text: () => (frame?.contentDocument?.querySelector<HTMLTextAreaElement>(".tex-src")?.value ?? text),
     flush: async () => {},
+    // (renamed next: its last edit written first)
+    settle: async () => { if (!(await mayClose())) throw new Error(`${path.split("/").pop()}'s last edit isn't written yet`); },
     release: () => (releasing ??= mayClose().then(async (ok): Promise<Released> => {
       if (!ok) return { ok: false, why: `${path}: the LaTeX editor didn't confirm it could close (its last edit isn't written yet, you chose to stay, or it didn't answer within 30 seconds).` };
       await dispose();
@@ -375,6 +378,13 @@ export function mountFilesTree(container: HTMLElement, how: TreeOpen) {
   const ioOf = (loc: FileLocation) => { let io = ios.get(loc); if (!io) ios.set(loc, (io = placeIOOf(loc, loc.kind === "browser" ? { maxBytes: LIMITS.maxFileBytes } : {}))); return io; };
   const places = (): TreePlace[] => locations().map((loc) => ({ place: loc.id, label: loc.label, io: ioOf(loc), state: loc.status() === "online" ? "connected" : "offline", line: placeLine(loc), icon: placeIcon(loc), writable: loc.writable(), kind: loc.kind }));
   // (an artifact's file as the tree names it: a place's own, or this browser's)
+  // (a moved file's view: what it hasn't written goes to the one opened for it now; this browser's own Markdown and code
+  //  view keeps what a refused save left as a copy, as its close does)
+  const letGo = async (h: Host, a: Artifact, place: string, path: string) => {
+    if (h.handOver) return h.handOver(place, path);
+    if (!a.location && (a.kind === "markdown" || a.kind === "code") && h.release) { const r = await h.release(); if (!r.ok) treeToast(r.why, { ms: 8000 }); }
+    await h.dispose?.();
+  };
   const fileOf = (a: Artifact | null | undefined): TreeAddr | null => (a?.path ? { place: a.location ?? "browser", path: a.path } : null);
   tree = createFiles({
     places,
@@ -392,22 +402,23 @@ export function mountFilesTree(container: HTMLElement, how: TreeOpen) {
     moving: async (a) => {
       const under = (p: string | null) => p !== null && (p === a.path || p.startsWith(a.path === "/" ? "/" : a.path + "/"));
       const pathOfId = (id: string) => (id.startsWith(`loc:${a.place}:`) ? id.slice(`loc:${a.place}:`.length) : a.place === "browser" && id.startsWith("/") ? id : null);
-      await Promise.all([...hosts.entries()].filter(([key]) => under(pathOfId(key.slice(key.indexOf("\u0000") + 1)))).map(([, h]) => h.flush?.().catch(() => {})));
+      await Promise.all([...hosts.entries()].filter(([key]) => under(pathOfId(key.slice(key.indexOf("\u0000") + 1)))).map(([, h]) => (h.settle ? h.settle() : h.flush?.().catch(() => {}))));
     },
-    // (a file or folder moved or renamed: each tab of it, or of what's in it, follows it: its new path, title and view
-    //  (read again from where it is now); a move to another place is a copy there, its tab stays with the old file)
+    // (a file or folder moved or renamed, within a place or to another one: each tab of it, or of what's in it, follows it:
+    //  its new place, path, title and view (read again from where it is now), what wasn't written yet with it)
     moved: (from, to) => {
-      if (from.place !== to.place) return;
       const under = (p: string) => p === from.path || p.startsWith(from.path === "/" ? "/" : from.path + "/");
       for (const t of [FILES, ...state.threads]) {
         let changed = false;
         for (const art of t.artifacts) {
           if (!art.path || (art.location ?? "browser") !== from.place || !under(art.path)) continue;
           const now = to.path + art.path.slice(from.path.length), was = art.id;
-          const id = art.location ? `loc:${art.location}:${now}` : art.id === art.path ? now : art.id;
+          const there = from.place === to.place ? null : placeArtifact(to.place, now);
+          const id = there ? there.id : art.location ? `loc:${art.location}:${now}` : art.id === art.path ? now : art.id;
           if (t.artifacts.some((x) => x.id === id && x !== art)) continue;
           const k = hostKey(t.id, was), h = hosts.get(k);
-          if (h) { hosts.delete(k); h.el.remove(); void h.dispose?.(); }
+          if (h) { hosts.delete(k); h.el.remove(); void letGo(h, art, to.place, now); }
+          if (there) { delete art.location; Object.assign(art, there, { turn_id: art.turn_id }); }
           art.id = id; art.path = now; art.title = now.split("/").pop() || now;
           if (Array.isArray(t.closed)) t.closed = t.closed.map((x) => (x === was ? id : x));
           if (openArtifact === was && paneOf() === t) setOpenArtifact(id);

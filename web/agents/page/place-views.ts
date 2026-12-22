@@ -46,8 +46,9 @@ type FileHost = { text: () => string; flush: () => Promise<void>; release: () =>
 // within the document's folder (reads: it and what's under it, as \input and pictures need; writes: the document and
 // the files beside it, its results and comments). A change to the place's files is told to the frame.
 const TEX_CLOSE_MS = 30_000;
-export function mountPlaceTexFrame(box: HTMLElement, o: { loc: FileLocation; path: string; address: string }): FileHost {
+export function mountPlaceTexFrame(box: HTMLElement, o: { loc: FileLocation; path: string; address: string; edited?: () => void }): FileHost & { settle: () => Promise<void> } {
   let alive = true;
+  const writing = new Set<Promise<unknown>>();
   const loc = o.loc;
   const fid = [...crypto.getRandomValues(new Uint8Array(8))].map((x) => x.toString(16).padStart(2, "0")).join("");
   const folder = folderOf(o.path);
@@ -64,6 +65,8 @@ export function mountPlaceTexFrame(box: HTMLElement, o: { loc: FileLocation; pat
   //  in the frame's own buttons)
   frame.src = `/?tex=${fid}&place=1&latex=1&embed=1&view=both`;
   host.append(frame);
+  // (typed in the frame's page: said at once, before its own save)
+  frame.addEventListener("load", () => { try { frame.contentDocument?.addEventListener("input", (e) => { if ((e.target as Element | null)?.closest?.(".tex-src, .tex-main")) o.edited?.(); }, true); } catch {} });
   const reply = (id: unknown, r: { value?: unknown; error?: string; code?: string }) => frame.contentWindow?.postMessage({ t: "place-reply", fid, id, ...r }, location.origin);
   const missing = (e: unknown) => (e as { code?: string })?.code === "missing" || (e as { code?: string })?.code === "not_found" || /no such|not found|isn't there|missing/i.test(String((e as Error)?.message ?? e));
   /** the entry at `p` in its folder's listing (a folder or a file), or null */
@@ -92,11 +95,13 @@ export function mountPlaceTexFrame(box: HTMLElement, o: { loc: FileLocation; pat
       }
       let base = typeof d.etag === "string" ? d.etag : undefined;
       if (base === undefined) {
-        try { base = (await loc.read(d.path)).sha256; } catch (e) { if (!missing(e) && (await entryAt(d.path))) throw e; await loc.create(d.path, d.bytes); return { etag: (await loc.read(d.path)).sha256 }; }
+        try { base = (await loc.read(d.path)).sha256; } catch (e) { if (!missing(e) && (await entryAt(d.path))) throw e; if (!alive) throw new Error("this document was closed"); await loc.create(d.path, d.bytes); return { etag: (await loc.read(d.path)).sha256 }; }
       }
       const r = await loc.writeIfUnchanged(d.path, d.bytes, base);
       if ("ok" in r) return { etag: r.sha256 };
       if ("conflict" in r) return { conflict: true };
+      // (gone meanwhile: made again, but never by a page let go (its file renamed, or closed))
+      if (!alive) throw new Error("this document was closed");
       await loc.create(d.path, d.bytes);
       return { etag: (await loc.read(d.path)).sha256 };
     },
@@ -106,7 +111,11 @@ export function mountPlaceTexFrame(box: HTMLElement, o: { loc: FileLocation; pat
   const onMessage = (e: MessageEvent) => {
     const d = e.data;
     if (!alive || e.source !== frame.contentWindow || e.origin !== location.origin || d?.t !== "place" || d.fid !== fid || !Object.hasOwn(ops, d.op)) return;
-    ops[d.op](d).then((value) => reply(d.id, { value }), (err) => reply(d.id, { error: String((err as Error)?.message ?? err).slice(0, 300), ...((err as any)?.code ? { code: String((err as any).code) } : {}) }));
+    // (the document written: the person edited it)
+    if (d.op === "write" && d.path === o.path) o.edited?.();
+    const p = ops[d.op](d);
+    if (d.op === "write") { const w = p.catch(() => {}).finally(() => writing.delete(w)); writing.add(w); }
+    p.then((value) => reply(d.id, { value }), (err) => reply(d.id, { error: String((err as Error)?.message ?? err).slice(0, 300), ...((err as any)?.code ? { code: String((err as any).code) } : {}) }));
   };
   addEventListener("message", onMessage);
   // (the place says something changed, not which file: the document's folder told, so what the page read there is looked
@@ -129,6 +138,7 @@ export function mountPlaceTexFrame(box: HTMLElement, o: { loc: FileLocation; pat
   return {
     text: () => frame.contentDocument?.querySelector<HTMLTextAreaElement>(".tex-src")?.value ?? "",
     flush: async () => {},
+    settle: async () => { if (!(await mayClose())) throw new Error(`${o.path.split("/").pop()}'s last edit isn't written yet`); await Promise.all(writing); },
     release: () => (releasing ??= mayClose().then(async (ok): Promise<Released> => {
       if (!ok) return { ok: false, why: `${o.address}: the LaTeX editor didn't confirm it could close (its last edit isn't written yet, you chose to stay, or it didn't answer within 30 seconds).` };
       await dispose();
@@ -181,14 +191,15 @@ export function mountPlaceBoard(box: HTMLElement, o: { loc: FileLocation; path: 
 // What isn't text (a picture, a PDF, anything binary), or a file shown to read as it is: read from its place, shown,
 // read only, with Download; drawn again when the place says its bytes changed.
 export function mountShownFile(box: HTMLElement, o: { loc: FileLocation; path: string; head: ReturnType<typeof placeHead> }): FileHost {
-  let alive = true, bytes: Uint8Array | null = null;
+  let alive = true, bytes: Uint8Array | null = null, drawing = 0;
   const name = o.path.split("/").pop() || o.path;
   const ext = (/\.([A-Za-z0-9]+)$/.exec(name)?.[1] ?? "").toLowerCase();
   const same = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((x, i) => x === b[i]);
   const draw = async () => {
+    const n = ++drawing;
     let r: { bytes: Uint8Array };
-    try { r = await o.loc.read(o.path); } catch (e) { if (alive) { o.head.say(""); box.replaceChildren(el("p", "muted place-offline", `Couldn't read it: ${String((e as Error)?.message ?? e).slice(0, 200)}`)); } return; }
-    if (!alive || (bytes && same(bytes, r.bytes))) return;
+    try { r = await o.loc.read(o.path); } catch (e) { if (alive && n === drawing) { bytes = null; o.head.say(""); box.replaceChildren(el("p", "muted place-offline", `Couldn't read it: ${String((e as Error)?.message ?? e).slice(0, 200)}`)); } return; }
+    if (!alive || n !== drawing || (bytes && same(bytes, r.bytes))) return;
     bytes = r.bytes;
     const f: ShownFile = { path: o.path, name, bytes: r.bytes, mime: MIME[ext] ?? "application/octet-stream", size: r.bytes.length, mtime: 0 };
     const view = el("div", "place-view host-file");

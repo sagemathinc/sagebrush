@@ -115,6 +115,11 @@ try {
   for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
   await until(`!!${row("results.csv")}`, 10000);
   ok("LF-keyboard", true, "Enter on a folder opens it");
+  // (its listing drawn, the focus is still on the folder: Left closes it, from the keyboard alone; opened again after)
+  ok("LF-keyboard-focus", await ev(`document.activeElement === ${row("data")}`), "its files listed, the folder keeps the focus", await ev(`document.activeElement?.className`));
+  for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "ArrowLeft", code: "ArrowLeft", windowsVirtualKeyCode: 37 });
+  ok("LF-keyboard-left", await until(`!${row("results.csv")}`, 5000).catch(() => false), "Left then closes it");
+  if ((await ev(`${row("data/")}.getAttribute('aria-expanded')`)) === "false") { await press(row("data/")); await until(`!!${row("results.csv")}`, 10000); }
   // (a file opens beside the chat: a tab of the pane, its text the location's, read only)
   await press(row("README.txt"));
   await until(`!!document.querySelector('#artifacts .file-path') && /A mock Cloud volume/.test(document.querySelector('#artifacts').textContent)`, 10000);
@@ -140,20 +145,22 @@ try {
   const register = (text) => ev(`(() => {
     const enc = new TextEncoder(), dec = new TextDecoder();
     const files = new Map([["/notes.txt", { t: ${JSON.stringify(text)}, v: 1 }]]);
-    let gen = 1; const subs = new Set();
+    let gen = 1; const subs = new Set(), T = { files, subs, fail: false, creates: 0 };
+    const may = () => { if (T.fail) throw new Error("offline"); };
     const sha = async (t) => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", enc.encode(t))), (x) => x.toString(16).padStart(2, "0")).join("");
     const tell = () => { for (const f of [...subs]) f(); };
     const loc = {
       id: "machine:test", label: "Test machine", kind: "machine", caps: {},
       writable: () => true, status: () => "online", onChange: (cb) => (subs.add(cb), () => subs.delete(cb)),
       async list(dir) { return dir === "/" ? [...files].map(([p, f]) => ({ path: p, kind: "file", size: f.t.length, mtime_ms: 0, version: String(f.v) })) : []; },
-      async read(p) { const f = files.get(p); if (!f) throw new Error("no such file"); return { bytes: enc.encode(f.t), version: String(f.v), sha256: await sha(f.t) }; },
+      async read(p) { const f = files.get(p); if (!f) throw Object.assign(new Error("no such file"), { code: "missing" }); return { bytes: enc.encode(f.t), version: String(f.v), sha256: await sha(f.t) }; },
       async versions(ps) { return ps.map((p) => files.has(p) ? { path: p, version: String(files.get(p).v) } : { path: p, missing: true }); },
-      async writeIfUnchanged(p, bytes, base) { const f = files.get(p); if (!f) return { missing: true }; const now = await sha(f.t); if (now !== base) return { conflict: true, current: { version: String(f.v), sha256: now } }; f.t = dec.decode(bytes); f.v = ++gen; tell(); return { ok: true, version: String(f.v), sha256: await sha(f.t) }; },
-      async create(p, bytes) { if (files.has(p)) throw Object.assign(new Error("exists"), { code: "exists" }); files.set(p, { t: dec.decode(bytes), v: ++gen }); tell(); return { path: p, kind: "file", size: bytes.length, mtime_ms: 0, version: String(gen) }; },
+      async writeIfUnchanged(p, bytes, base) { may(); if (window.__hold) await window.__hold; const f = files.get(p); if (!f) return { missing: true }; const now = await sha(f.t); if (now !== base) return { conflict: true, current: { version: String(f.v), sha256: now } }; f.t = dec.decode(bytes); f.v = ++gen; tell(); return { ok: true, version: String(f.v), sha256: await sha(f.t) }; },
+      async create(p, bytes) { may(); T.creates++; if (files.has(p)) throw Object.assign(new Error("exists"), { code: "exists" }); files.set(p, { t: dec.decode(bytes), v: ++gen }); tell(); return { path: p, kind: "file", size: bytes.length, mtime_ms: 0, version: String(gen) }; },
       async rename() { throw new Error("no"); }, async trash() { throw new Error("no"); }, async mkdir() { throw new Error("no"); }, async unlink() {},
     };
-    window.__testLoc = { files, theirs: (p, t) => { const f = files.get(p); f.t = t; f.v = ++gen; tell(); } };
+    T.theirs = (p, t) => { const f = files.get(p); f.t = t; f.v = ++gen; tell(); };
+    window.__oldLoc = window.__testLoc; window.__testLoc = T;
     const R = globalThis[Symbol.for("sagebrush.file-locations.v1")];
     R.registered.set(loc.id, loc); for (const f of [...R.watchers]) f();
     return true;
@@ -206,6 +213,143 @@ try {
   await register("# Notes\n\nthere now");
   await until(`document.querySelector('#artifacts textarea.lf-edit')?.value === ${JSON.stringify(typed)}`, 10000);
   ok("LF-kept-restored", (await ev(`/changed elsewhere/.test(document.querySelector('.pane-bar:not([hidden])')?.textContent ?? "")`)) && (await ev(`window.__testLoc.files.get("/notes.txt").t`)) === "# Notes\n\nthere now", "the place back: the person's text put back and asked again, theirs untouched");
+
+  // ---- the location editor's review (#21523), on the page: each failed before its fix
+  const NOTES = `window.__testLoc.files.get("/notes.txt")`, TA = `document.querySelector('#artifacts textarea.lf-edit')`;
+  const bar = `(document.querySelector('.pane-bar:not([hidden])')?.textContent ?? "")`;
+  const barBtn = (re) => `[...document.querySelectorAll('.pane-bar:not([hidden]) button')].find((b) => ${re}.test(b.textContent))`;
+  const label = `(document.querySelector('#artifacts .pane-host:not([hidden]) .saved')?.textContent ?? "")`;
+  const watchers = `globalThis[Symbol.for("sagebrush.file-locations.v1")].watchers.size`;
+  // (as the person sees it: a closed pane keeps its last head in the page, hidden)
+  const closeX = `[...document.querySelectorAll('#artifacts [data-close="loc:machine:test:/notes.txt"]')].find((x) => x.offsetParent !== null)`;
+  const tap = (sel) => ev(`(${sel}?.click(), true)`); // (one that isn't there: the row's own check says so)
+  const unregister = () => ev(`(() => { const R = globalThis[Symbol.for("sagebrush.file-locations.v1")]; R.registered.delete("machine:test"); for (const f of [...R.watchers]) f(); return true; })()`);
+  const typeEnd = async (text) => { await ev(`(() => { const t = ${TA}; if (!t) return false; t.focus(); t.setSelectionRange(t.value.length, t.value.length); return true; })()`); await send("Input.insertText", { text }); };
+  const settle = async (expr, ms = 6000) => until(expr, ms).catch(() => false);
+  // (item 9: the place registered again under its id while the person's text waits: the tab is the new place's, the text
+  //  put back there and asked about; the old place never written again)
+  await register("# Notes\n\nthe new place");
+  await settle(`/changed elsewhere/.test(${bar}) && ${TA}?.value === ${JSON.stringify(typed)} && window.__oldLoc.subs.size === 0`);
+  ok("LF-replaced-unsaved", (await ev(`${TA}?.value`)) === typed && (await ev(`/changed elsewhere/.test(${bar})`)) && (await ev(`window.__oldLoc.subs.size`)) === 0, "the place replaced, text unsaved: the text carried to the new place and asked about; the old one let go", await ev(`({ ta: ${TA}?.value, bar: ${bar}, old: window.__oldLoc.subs.size })`));
+  await tap(barBtn("/Reload theirs/"));
+  await settle(`${TA}?.value === "# Notes\\n\\nthe new place"`);
+  await register("# Notes\n\nnewer still");
+  await settle(`${TA}?.value === "# Notes\\n\\nnewer still"`);
+  await typeEnd(" here");
+  await settle(`${NOTES}.t.endsWith("newer still here")`);
+  ok("LF-replaced", (await ev(`${NOTES}.t`)) === "# Notes\n\nnewer still here" && (await ev(`window.__oldLoc.files.get("/notes.txt").t`)) === "# Notes\n\nthe new place", "…replaced with nothing unsaved: its text shown, still editing, an edit written there and only there", await ev(`({ now: ${NOTES}.t, old: window.__oldLoc.files.get("/notes.txt").t, ta: ${TA}?.value })`));
+  // (the text put back while its save is still on its way: already in the editor, so what's typed goes on from it)
+  await ev(`(window.__hold = new Promise((r) => { window.__go = r; }), true)`);
+  await typeEnd(" then");
+  const held = await ev(`${TA}?.value ?? ""`);
+  await register("# Notes\n\nnewer still here");
+  await settle(`window.__oldLoc.subs.size === 0`);
+  await sleep(400);
+  if (!(await ev(`!!${TA}`))) { await tap(toggle); await sleep(100); }
+  const early = await ev(`${TA}?.value`);
+  await typeEnd(" more");
+  await ev(`(window.__go(), window.__hold = null, true)`);
+  await settle(`${NOTES}.t.endsWith("more")`);
+  ok("LF-restored-at-once", early === held && (await ev(`${NOTES}.t`)) === held + " more", "text put back while its save is on its way: in the editor at once, typing goes on from it", { held, early, file: await ev(`${NOTES}.t`) });
+  await settle(`${label} === "Saved"`);
+  // (item 16: typed and undone before it was saved)
+  await settle(`${label} === "Saved"`);
+  await typeEnd("z");
+  const wasSaving = await ev(label);
+  for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Backspace", code: "Backspace", windowsVirtualKeyCode: 8 });
+  await sleep(1000);
+  ok("LF-undone-saved", wasSaving === "Saving…" && (await ev(label)) === "Saved", "typed, then undone before it was saved: Saved again, never left at Saving…", { wasSaving, now: await ev(label) });
+  // (the place gone while text waits: said; Close refuses to drop it, and offers it as a download; the place back: put back)
+  await typeEnd(" waiting");
+  await ev(`(window.__testLoc.theirs("/notes.txt", "# Notes\\n\\nchanged there"), true)`);
+  await settle(`/changed elsewhere/.test(${bar})`);
+  const mineWaiting = await ev(`${TA}?.value ?? ""`);
+  await unregister();
+  await settle(`/isn't connected here now/.test(document.querySelector('#artifacts').textContent)`);
+  ok("LF-gone-place", await ev(`/aren't saved/.test(${bar}) && (() => { const e = new Event("beforeunload", { cancelable: true }); dispatchEvent(e); return e.defaultPrevented; })()`), "the place gone while text waits: said, and leaving the page asks first", await ev(bar));
+  await tap(closeX); await sleep(300);
+  ok("LF-gone-place-close", await ev(`!!${closeX} && !!${barBtn("/Download a copy/")}`), "…Close doesn't drop it: the tab stays, the text offered as a download", await ev(bar));
+  // (leaving the chat isn't held up: the text waits with its tab, there when the chat is shown again)
+  const chat = await ev(`JSON.parse(localStorage.getItem(${JSON.stringify(STORE)}) ?? "null")?.current ?? ""`);
+  await tap(`document.getElementById("new")`);
+  await settle(`!${TA} && !${closeX}`);
+  const kept = await ev(`Object.keys(sessionStorage).filter((k) => k.startsWith("sb-location-unsaved:")).map((k) => JSON.parse(sessionStorage.getItem(k)).text)`);
+  ok("LF-gone-place-leave", !(await ev(`!!${closeX}`)) && kept.includes(mineWaiting), "…leaving the chat isn't held up: its text kept for when it's shown again", { chat, kept, bar: await ev(bar) });
+  await ev(`(document.querySelector('[data-thread="${chat}"], [data-id="${chat}"]')?.click(), true)`);
+  await settle(`/isn't connected here now/.test(document.querySelector('#artifacts').textContent) || !!${closeX}`);
+  await register("# Notes\n\nchanged there");
+  await settle(`${TA}?.value === ${JSON.stringify(mineWaiting)}`);
+  ok("LF-gone-place-back", (await ev(`${TA}?.value`)) === mineWaiting && (await ev(`${NOTES}.t`)) === "# Notes\n\nchanged there", "…the place back: the text put back, theirs untouched", await ev(`({ ta: ${TA}?.value, now: ${NOTES}.t })`));
+  // (item 7: a close that can keep nothing, then more typing: the download is the newest text)
+  await ev(`(window.__testLoc.fail = true, window.__saved = null, URL.createObjectURL = (b) => (b.text().then((t) => { window.__saved = t; }), "blob:test"), true)`);
+  await tap(closeX);
+  await settle(`!!${barBtn("/Download a copy/")}`);
+  await typeEnd(" newest");
+  await tap(barBtn("/Download a copy/"));
+  await settle(`window.__saved !== null`);
+  ok("LF-download-newest", (await ev(`window.__saved`)) === mineWaiting + " newest", "a close that could keep nothing, then typing: the download has the newest text", await ev(`window.__saved`));
+  await ev(`(window.__testLoc.fail = false, true)`);
+  // (item 13: Close clicked twice: one copy)
+  await ev(`((x) => { x?.click(); x?.click(); return true; })(${closeX})`);
+  await settle(`!${closeX}`);
+  await sleep(300);
+  ok("LF-close-twice", (await ev(`window.__testLoc.creates`)) === 1 && (await ev(`window.__testLoc.files.get("/notes (copy).txt")?.t`)) === mineWaiting + " newest", "Close clicked twice in a conflict: one copy, with the newest text", await ev(`({ n: window.__testLoc.creates, files: [...window.__testLoc.files.keys()] })`));
+  // (Save as new double-clicked, the name taken again meanwhile: the question that comes up under the pointer isn't answered
+  //  by the second click; a click after a moment is)
+  await register("one");
+  await until(`!!${row("notes.txt", "machine:test")}`, 10000);
+  await tap(row("notes.txt", "machine:test"));
+  await settle(`!!${toggle}`);
+  await tap(toggle);
+  await settle(`!!${TA}`);
+  await typeEnd(" and mine");
+  await ev(`(window.__testLoc.files.delete("/notes.txt"), window.__testLoc.subs.forEach((f) => f()), true)`);
+  await settle(`!!${barBtn("/Save as new/")}`);
+  await ev(`(window.__testLoc.files.set("/notes.txt", { t: "taken", v: 900 }), true)`);
+  await tap(barBtn("/Save as new/"));
+  await settle(`!!${barBtn("/Reload theirs/")}`);
+  await tap(barBtn("/Reload theirs/"));
+  await sleep(200);
+  const twice = await ev(`${TA}?.value`);
+  await sleep(600);
+  await tap(barBtn("/Reload theirs/"));
+  await settle(`${TA}?.value === "taken"`);
+  ok("LF-double-click", twice === "one and mine" && (await ev(`${TA}?.value`)) === "taken", "a second click at once isn't an answer to the question that came up under it; one after a moment is", { twice, now: await ev(`${TA}?.value`), bar: await ev(bar) });
+  await tap(closeX);
+  await settle(`!${closeX}`);
+  // (item 8: a CRLF file opened, Edit, closed with nothing typed: not written)
+  const idle = await ev(watchers);
+  await register("# Notes\r\n\r\ntwo\r\n");
+  await until(`!!${row("notes.txt", "machine:test")}`, 10000);
+  await tap(row("notes.txt", "machine:test"));
+  await settle(`!!${toggle} && /two/.test(document.querySelector('#artifacts').textContent)`);
+  await tap(toggle);
+  await settle(`!!${TA}`);
+  await tap(closeX);
+  await settle(`!${closeX}`);
+  ok("LF-crlf-untouched", (await ev(`${NOTES}.v`)) === 1 && (await ev(`${NOTES}.t`)) === "# Notes\r\n\r\ntwo\r\n", "a CRLF file, Edit, closed with nothing typed: not written", await ev(`({ v: ${NOTES}.v, t: ${NOTES}.t })`));
+  ok("LF-no-leak", (await ev(watchers)) === idle, "its tab closed: not listening on the registry any more", { idle, now: await ev(watchers) });
+  // (item 14: a tab drawn while its place isn't connected (the page reloaded before the place is back), closed: gone, and
+  //  not listening either)
+  await tap(row("notes.txt", "machine:test"));
+  await settle(`!!${closeX}`);
+  await sleep(500);
+  await send("Page.navigate", { url: `${origin}/agents/?speed=20&chat` });
+  await sleep(500);
+  await until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb')`);
+  await settle(`/isn't connected here now/.test(document.querySelector('#artifacts').textContent)`, 10000);
+  const listening = await ev(watchers);
+  await tap(closeX);
+  await settle(`!${closeX}`);
+  ok("LF-no-leak-away", (await ev(watchers)) === listening - 1 && !(await ev(`!!${closeX}`)), "a tab whose place isn't connected, closed: gone, its listener with it", { listening, now: await ev(watchers) });
+  ok("LF-review-no-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
+  // (a tab of it again, for the classic UI's case)
+  await register("# Notes\n\nthere now");
+  await until(`!!${row("notes.txt", "machine:test")}`, 10000);
+  await tap(row("notes.txt", "machine:test"));
+  await settle(`!!${closeX}`);
+  await sleep(300);
+
   // (the classic UI: the chat's location tab never opens the workspace file at the same path)
   await send("Page.navigate", { url: `${origin}/agents/?speed=20&ui=classic` });
   await sleep(500);

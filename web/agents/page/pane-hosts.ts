@@ -10,6 +10,7 @@ import { mountPlaceTexFrame, placeAddress, placeHead } from "./place-views";
 import { uiNext } from "./ui-flag";
 import { $, esc, toast } from "./dom";
 import { mountFile, mountTexFrame } from "./files";
+import { pinTab, threadOfKey } from "./tabs";
 import { hooks } from "./hooks";
 import { type Host, renderArtifacts, renderBar, shownHost } from "./pane";
 import { md, typeset } from "./render";
@@ -33,6 +34,8 @@ declare const __SB_LATEX__: boolean | undefined;
 declare const __SB_SPACE__: boolean | undefined;
 
 // What an artifact's host holds: a notebook, a workspace file (Markdown, LaTeX, code), or the artifact's own text.
+/** Edited: a preview's tab is kept (page/tabs.ts). */
+const pinHost = (h: Host, a: Artifact) => { const t = threadOfKey(h.key); if (t) pinTab(t, a.id); };
 export function mountHost(threadId: string, a: Artifact, h: Host) {
   const before = document.activeElement as HTMLElement | null;
   const keepFocus = () => {
@@ -58,7 +61,11 @@ export function mountHost(threadId: string, a: Artifact, h: Host) {
       chrome: (o) => (chrome = notebookChrome({ ...o, path, where: "Runs in this browser", whereTitle: o.notice, savedIn: "This browser", address: placeAddress(locations().find((l) => l.id === "browser")!, path), workspace: async () => ws, toast, history: null })),
     } : {};
     const ui: NotebookUi = {
-      saved: (t) => (chrome ? chrome.saved(t) : (saved.textContent = t)),
+      saved: (t) => {
+        // (edited, however: typed, a cell added from a menu: a preview tab is kept)
+        if (/^Saving/.test(t)) pinHost(h, a);
+        chrome ? chrome.saved(t) : (saved.textContent = t);
+      },
       // (kept with this host, shown when it is the host shown: a hidden notebook's warning waits for it)
       bar: (b) => {
         if (hosts.get(h.key) !== h) return;
@@ -178,8 +185,9 @@ export function mountHost(threadId: string, a: Artifact, h: Host) {
     //  chat as in Home, the place mode's File menu, no Terminal button. The classic UI: the workspace's page, the source
     //  and the PDF side by side in Home, at full width)
     const loc = uiNext() ? locations().find((l) => l.id === "browser") : undefined;
-    const f = loc ? mountPlaceTexFrame(body, { loc, path: a.path, address: placeAddress(loc, a.path) ?? a.path }) : mountTexFrame(a.path, body, threadId === FILES.id);
+    const f = loc ? mountPlaceTexFrame(body, { loc, path: a.path, address: placeAddress(loc, a.path) ?? a.path, edited: () => pinHost(h, a) }) : mountTexFrame(a.path, body, threadId === FILES.id);
     h.copy = f.text;
+    h.settle = f.settle;
     h.flush = f.flush;
     h.release = f.release;
     h.dispose = f.dispose;

@@ -49,6 +49,8 @@ export type NotebookChrome = {
   /** a warning under the line, with its buttons; unwarn hides it */
   warn(text: string, actions?: { label: string; run: () => void }[]): void;
   unwarn(): void;
+  /** the language chooser says the notebook's language now (one changed from elsewhere) */
+  mode(): void;
   /** the connection's word beside where it runs ("" for none) */
   status(text: string): void;
   /** the kernel's own status ("loading…", "ready …", "error: …"), as WorkerKernel says it */
@@ -468,6 +470,7 @@ export function notebookChrome(o: {
     saved: (t) => { saved.textContent = t; },
     warn,
     unwarn: () => { warnEl.hidden = true; },
+    mode: () => showMode(o.comp()?.mode ?? "python"),
     status: (t) => { kstatus = t; showWhere(); if (!kpop.hidden) drawPop(); },
     kernelStatus,
     wire() {
