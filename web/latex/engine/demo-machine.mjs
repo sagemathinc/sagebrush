@@ -64,7 +64,7 @@ function guardRunaway(name, fn) {
   return function (t) {
     (this.argFrames ??= []).push({ modes, i: 0, long: false });
     try { return fn.call(this, t); }
-    catch (e) { if (!(e instanceof RunawayArg)) throw e; this.mark({ k: "err", code: "runaway", name, text: e.text }); }
+    catch (e) { if (!(e instanceof RunawayArg)) throw e; this.mark({ k: "err", code: "runaway", name: name.replace(/^sb@/, ""), text: e.text }); }
     finally { this.argFrames.pop(); }
   };
 }
@@ -651,15 +651,15 @@ export class Machine extends CoreMachine {
     const natAlts = (m) => { for (const nm of [...NAT_ALT, ...Object.keys(NAT_SET)]) m.setS("m:" + nm, m.getS("m:sb@" + nm), true); };
     // (natbib's \setcitestyle, \bibpunct and \citestyle: those in force, [name, 1 in the document, its arguments], kept with
     //  the group as LaTeX keeps them, and each citation and list marked with its own (ns; natbib.mjs natSet reads them). One given
-    //  again counts where it is last, so the list never outgrows the source)
+    //  again counts where it is last, so the list never outgrows the source; an argument past 1,000 characters is cut)
     for (const nm in NAT_SET) P.prim("sb@" + nm, function () {
-      const o = nm === "bibpunct" ? this.readOptRaw() : null, a = Array.from({ length: NAT_SET[nm] }, () => this.toks2str(this.readArgRaw()));
-      const op = JSON.stringify([nm, this.getS("sb:indoc") ? 1 : 0, o && this.toks2str(o), ...a]);
+      const o = nm === "bibpunct" ? this.readOptRaw() : null, a = Array.from({ length: NAT_SET[nm] }, () => this.toks2str(this.readArgShortRaw()).slice(0, 1000));
+      const op = JSON.stringify([nm, this.getS("sb:indoc") ? 1 : 0, o && this.toks2str(o).slice(0, 1000), ...a]);
       const ns = JSON.stringify([...JSON.parse(this.getS("sb:nst") || "[]").filter((x) => x !== op), op].slice(-64));
       this.setS("sb:nst", ns);
     });
     // (elsarticle's \biboptions: more of natbib's own options)
-    P.prim("sb@biboptions", function () { this.mark({ k: "natbib", opt: this.toks2str(this.readArgRaw()), more: true }); });
+    P.prim("sb@biboptions", function () { this.mark({ k: "natbib", opt: this.toks2str(this.readArgShortRaw()).slice(0, 1000), more: true }); });
     const usePkg = (core) => function (t) {
       const opt = this.readOptRaw(); const names = this.readArgString();
       if (names.split(",").some((x) => x.trim() === "natbib")) { this.mark({ k: "natbib", opt: opt ? this.toks2str(opt) : "" }); this.setS("sb:natbib", "1", true); natAlts(this); }

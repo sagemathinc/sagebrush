@@ -221,8 +221,8 @@ export const LATEX_LAZY_CAPS = {
   GEOMETRY: { label: "the LaTeX geometry chunk", raw: 4562, gzip: 2019 },
   // (natbib's citations: engine/natbib.mjs, the worker's, fetched when a document loads natbib (#22269, its numeric ones
   //  moved out of the main group). Dec 22 2026: 7,835 B / 3,486 B (Node v26's zlib,
-  //  level 9) measured + 64)
-  NATBIB: { label: "the LaTeX natbib chunk", raw: 7899, gzip: 3550 },
+  //  level 9) measured + 64; 9,616 B / 4,249 B with \setcitestyle, \bibpunct, \citestyle and \biboptions, + 64)
+  NATBIB: { label: "the LaTeX natbib chunk", raw: 9680, gzip: 4313 },
   // (PythonTeX's results pass: engine/pythontex.mjs, the worker's, fetched only when a document has a PythonTeX result to
   //  read back (a valid or stale one), never for one that only has PythonTeX items (Nov 10:
   //  its own row, not in an existing chunk; 5 KiB / 2.25 KiB, the smallest rounded cap above its first build's 4,540 / 2,008; 4,799 / 2,153 with the stale fade's code; 4,892 / 2,191 with display states made afresh on a cache hit)
@@ -250,7 +250,9 @@ export const LATEX_LAZY_CAPS = {
   //  (an @string's boundary spaces kept, and the stop after a .bib's last line), + 64)
   // (19,240 / 7,907: Dec 22 2026, natbib labels by style for a bibliography made from a .bib: 19,176 / 7,843 measured
   //  (bun 1.4.4, Node v26's zlib), + 64)
-  BIB: { label: "the LaTeX .bib chunk", raw: 19240, gzip: 7907 },
+  // (19,696 / 8,074: Dec 22 2026, numbered or not as natbib's \setcitestyle, \bibpunct and \citestyle say: 19,632 /
+  //  8,010 measured the same way, + 64)
+  BIB: { label: "the LaTeX .bib chunk", raw: 19696, gzip: 8074 },
   // (TeX Live's package and class names and LaTeX's documented command names, web/latex/tex-names.ts: the worker's,
   //  fetched when a document loads a package the preview doesn't list or uses a command it doesn't know; names only,
   //  with engine/classify.mjs. 96,791 / 36,027: Dec 7 2026, 96,727 / 35,963 measured, + 64)

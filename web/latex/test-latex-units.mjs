@@ -1672,6 +1672,20 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
       const e = new Engine(), D = [docOf("{article}", "\\usepackage{natbib}\\setcitestyle{square}"), docOf("{article}", "\\usepackage{natbib}\\setcitestyle{numbers}"), docOf("{article}", "\\usepackage{natbib}", "\\citep{a} \\setcitestyle{square}\\citep{a}"), docOf("{article}", "\\usepackage{natbib}", "\\citep{a} \\setcitestyle{curly}\\citep{a}"), docOf("{article}", "\\usepackage{natbib}", "\\citep{a} \\citep{a}")];
       const seq = D.map((x, i) => lineOf(e.update(x, i ? {} : { cold: true }))), cold = D.map((x) => lineOf(new Engine().update(x, { cold: true })));
       check("natbib-setcitestyle-after-an-edit", JSON.stringify(seq) === JSON.stringify(cold) && cold[3] === "(Ann,2000){Ann,2000}." && cold[4] === "(Ann,2000)(Ann,2000).", { seq, cold });
+      // (an item named as something JavaScript's objects have is no item; one not closed is said so, the text after it kept; a
+      //  long argument, or thousands of \biboptions, read in a moment)
+      const odd = lineOf(new Engine().update(docOf("{article}", "\\usepackage{natbib}\\setcitestyle{constructor,toString}\\setcitestyle{__proto__}", "\\citep{a,b}"), { cold: true }));
+      check("natbib-setcitestyle-unknown-items", odd === "(Ann,2000;Bobetal.,2001).", odd);
+      for (const cmd of ["\\setcitestyle{square", "\\bibpunct{(}{", "\\citestyle{agu", "\\biboptions{square"]) {
+        const got = new Engine().update(docOf(/^.bib/.test(cmd) && !/punct/.test(cmd) ? "{elsarticle}" : "{article}", "\\usepackage{natbib}", cmd + "\n\nParaTwo \\citep{a}.\n\nParaThree"), { cold: true }).chunks.join("\n").replace(/<[^>]+>/g, "");
+        check("natbib-setcitestyle-not-closed " + cmd, /not finished/.test(got) && !got.includes("sb@") && /ParaTwo (\(Ann, 2000\)|\[1\])\./.test(got) && /ParaThree/.test(got), got.slice(0, 200));
+      }
+      const t0 = performance.now(), long = [["{article}", "\\usepackage{natbib}\\setcitestyle{" + ",".repeat(1e5) + "}"], ["{article}", "\\usepackage{natbib}\\setcitestyle{citesep=" + "~".repeat(1e5) + "}"], ["{elsarticle}", Array.from({ length: 8000 }, (_, i) => "\\biboptions{x" + i + "}").join("")]].map(([c, p]) => lineOf(new Engine().update(docOf(c, p, "\\citep{a}"), { cold: true })));
+      check("natbib-setcitestyle-long-arguments", performance.now() - t0 < 2500 && long[0] === "(Ann,2000)." && /Ann,2000/.test(long[1]) && long[2] === "[1].", [Math.round(performance.now() - t0), long]);
+      // (an edit before a section: the citations after it change too)
+      const sdoc = (s) => "\\documentclass{article}\n\\usepackage{natbib}\n\\begin{document}\n\\section{Intro}\nText.\n\n" + s + " X.\n\n\\section{S}\nQQ \\citep{a}. QE\n\n" + SBIB + "\\end{document}\n", se = new Engine();
+      se.update(sdoc("\\setcitestyle{numbers}"), { cold: true }); const after = lineOf(se.update(sdoc("\\citestyle{agu}")));
+      check("natbib-setcitestyle-after-an-edit-before-a-section", after === "[Ann,2000].", after);
       // (without natbib these names are the document's own)
       const own = lineOf(new Engine().update(docOf("{article}", "\\newcommand\\setcitestyle[1]{own-#1}", "\\setcitestyle{square}"), { cold: true }));
       check("natbib-setcitestyle-a-documents-own", own === "own-square.", own);
@@ -1879,6 +1893,9 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
     const ays = [S(NAT + "\\bibpunct{(}{)}{;}{a}{,}{,}" + PN), S(NAT + "\\setcitestyle{round,citesep={;}}" + PN), S("\\usepackage[numbers]{natbib}" + PN), S(NAT + "\\verb|\\bibliographystyle{plain}|" + PN)];
     // (by number as the last of natbib's \\setcitestyle, \\bibpunct and \\citestyle that says so: the labels' authors kept, for \\citet)
     const lasts = [S(NAT + "\\setcitestyle{numbers,square}" + PN), S(NAT + "\\setcitestyle{numbers,open={[},close={]}}" + PN), S(NAT + "\\setcitestyle{super,open={},close={}}" + PN), S(NAT + "\\setcitestyle{square,numbers,citesep={,}}" + PN), S(NAT + "\\bibpunct{[}{]}{,}{n}{}{;}" + PN), S(NAT + "\\citestyle{nature}" + PN), S("\\usepackage[numbers]{natbib}\\setcitestyle{authoryear}" + PN), S(NAT + "\\setcitestyle{numbers}\\bibpunct{(}{)}{;}{a}{,}{,}" + PN), S(NAT + "\\citestyle{nosuch}" + PN), S(NAT + "\\setcitestyle{round, numbers}" + PN)];
+    // (elsarticle: \\biboptions{authoryear} always, a \\setcitestyle that says so)
+    const EH = "\\bibliographystyle{elsarticle-harv}", els = [S("\\documentclass{elsarticle}\\biboptions{round, authoryear}" + EH), S("\\documentclass{elsarticle}\\setcitestyle{authoryear,round}" + EH), S("\\documentclass{elsarticle}\\biboptions{authoryear}\\setcitestyle{numbers}" + EH), S("\\documentclass[authoryear]{elsarticle}\\biboptions{numbers}" + EH), S("\\documentclass{elsarticle}\\biboptions{round}" + EH)];
+    check("bib-author-year-elsarticle-told", JSON.stringify(els) === JSON.stringify(["title", "title", "title#", "title", null]), els);
     check("bib-author-year-by-number-as-natbib-is-told", JSON.stringify(lasts) === JSON.stringify(["key#", "key#", "key#", "key#", "key#", "key#", "key", "key", "key", "key"]), lasts);
     check("bib-author-year-not-where-cited-by-number", nums.every((x) => x === null) && JSON.stringify(ays) === JSON.stringify(["key", "key", "key#", "key"]), { nums, ays });
     // (bounded on text written to be slow: 100,000 options never closed)

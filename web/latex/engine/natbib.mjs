@@ -12,6 +12,7 @@ const STYLES = { __proto__: null, plainnat: SQ, abbrvnat: SQ, unsrtnat: SQ, plai
   dcu: { aysep: "; " }, cospar: { numbers: true, br: "//", sep: ", ", dot: true }, esa: { numbers: true, br: ["(Ref. ", ")"], sep: ", ", dot: true }, nature: { numbers: true, sup: true, supSep: ",", aysep: " ", yy: ", ", dot: true } };
 // (\citestyle's own, \bibliographystyle's too; and more that set natbib's usual punctuation)
 const CITESTYLES = { __proto__: null, ...STYLES, egu: {}, chicago: {}, nlinproc: {} };
+const BRACKETS = { __proto__: null, round: "()", square: "[]", curly: "{}", angle: "<>" };
 // (a separator before a space, never two: "; ", " and ")
 const spaced = (s) => (s + " ").replace(/\s+$/, " ");
 // (\citealt and \citealp: \citet and \citep without the brackets)
@@ -61,7 +62,7 @@ class Natbib {
     // (loaded twice, or by the class first: the first time counts; and not after a list, where LaTeX stops at it)
     if (more ? !this.natBase || this.bib.size : this.nat || this.bib.size) return;
     // (elsarticle's \biboptions: the class's options and these together)
-    opt = this.natGiven = more ? this.natGiven + "," + opt : opt;
+    opt = this.natGiven = more ? [...new Set((this.natGiven + "," + opt).split(","))].join(",").slice(0, 1000) : opt;
     // (these classes load it before the document does, with their own options)
     const set = /^(revtex4-[12]|acmart)$/.test(this.cls) && !/natbib\s*=\s*\{?false/.test(this.clsOpt), rev = /^revtex/.test(this.cls), co = (re) => rev && re.test("," + String(this.clsOpt).replace(/\s/g, "") + ",");
     // (revtex's journals: rmp's authors and years, its \cite \citep's; aip's raised numbers, a note after "¹ (p. 2)")
@@ -83,7 +84,7 @@ class Natbib {
   //  space is none); \bibpunct's six and \citestyle's change all, a \citestyle natbib doesn't know nothing)
   natSet(ns) {
     let n = this.natSets.get(ns); if (n) return n;
-    const ops = JSON.parse(ns).map((x) => JSON.parse(x)), base = ops.some((o) => !o[1]) ? this.natBare : this.natBase, text = (s) => this.noteHtml(s, true);
+    const ops = JSON.parse(ns).map((x) => JSON.parse(x)), base = ops.some((o) => !o[1]) ? this.natBare : this.natBase, text = (s) => this.labelHtml(s, true);
     n = { ...base };
     let [open, close] = (base.sup ? base.supBr : base.br) || ["", ""], sep = base.sup ? base.supSep : base.sep, { aysep, yy, note } = base, mode = base.sup ? "s" : base.numbers ? "n" : "a";
     for (const [cmd, , o, a, ...more] of ops) {
@@ -92,7 +93,7 @@ class Natbib {
         const S = CITESTYLES[a]; if (!S) continue;
         [open, close] = S.sup ? ["", ""] : S.br || "()"; sep = S.supSep || S.sep || ";"; aysep = S.aysep || ","; yy = S.yy || ","; note = ", "; mode = S.sup ? "s" : S.numbers ? "n" : "a"; n.dot = false;
       } else for (const x of a.split(/,(?![^{}]*\})/)) {
-        const br = { round: "()", square: "[]", curly: "{}", angle: "<>" }[x], v = /^(open|close|citesep|aysep|yysep|notesep)=([\s\S]*)$/.exec(x), t = v && text(v[2]);
+        const br = BRACKETS[x], v = /^(open|close|citesep|aysep|yysep|notesep)=([\s\S]*)$/.exec(x), t = v && text(v[2]);
         if (br) [open, close] = br;
         else if (x === "authoryear") mode = "a"; else if (x === "numbers") mode = "n"; else if (x === "super") mode = "s";
         else if (x === "comma") sep = ","; else if (x === "semicolon" || x === "colon") sep = ";";
