@@ -3,7 +3,9 @@
 
 export function errorLine(e: unknown): string {
   if (!(e instanceof Error)) return "a thrown " + typeof e;
-  const msg = e.message
+  // (cut first: the patterns below then have little to go over. Quoted text goes whole: a path with spaces is quoted)
+  const msg = e.message.slice(0, 1000)
+    .replace(/'[^']*'|"[^"]*"|`[^`]*`/g, "<name>")
     .replace(/\bSB(?:T\d|Owner|Admin)\S*(?:\s+[A-Za-z0-9_:.-]{20,})?/g, "<token>")
     .replace(/(?:[a-z]+:\/\/|[A-Za-z]:\\)?\S*[/\\]\S*/g, "<path>")
     .replace(/\bbucket \S+/g, "bucket <name>")

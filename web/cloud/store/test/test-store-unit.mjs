@@ -210,6 +210,8 @@ try {
     e.stack = "Error: x\n    at async R2Backend.put (file:///home/someone/store/script-0.mjs:1590:11)\n    at /home/someone/y.mjs:1:1";
     const l = errorLine(e);
     ok(/kept changing/.test(l) && /in R2Backend\.put\)/.test(l) && !/someone|v_abc|private-name|kkkk|_sb|script-0|\/home/.test(l), "a log line keeps the reason and the function, not a path, key, volume, bucket or token", l);
+    const t0 = performance.now(), sp = errorLine(new Error("ENOENT: no such file, open '/srv/My Secret Project/a b'")), huge = errorLine(new Error("a/".repeat(100_000) + " " + "b".repeat(100_000)));
+    ok(!/Secret|Project|srv/.test(sp) && /ENOENT/.test(sp) && huge.length < 400 && performance.now() - t0 < 500, "…nor a path with spaces; and a very long message costs nothing", [sp, huge.length]);
   }
   // ---------- reads: Range, list ----------
   await s3(env, rw, "PUT", `${V}/repo/data/dd/r`, { body: "0123456789" });
