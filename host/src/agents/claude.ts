@@ -391,13 +391,15 @@ export class ClaudeDriver {
     this.last.set(chat, slot);
     void slot.then(() => { if (this.last.get(chat) === slot) this.last.delete(chat); });
     if (before) { this.waiting.add(t); void before.then(begin, begin); } else begin();
+    const canSteer = () => { const p = me; return !(t.ended || !began || !p || p.owner !== t || p.dead); };
     return {
       id: turnId,
       get ended() { return t.ended; },
       get limited() { return t.limited; },
+      canSteer: () => canSteer(),
       steer(text: string) {
         const p = me;
-        if (t.ended || !began || !p || p.owner !== t || p.dead) return false;
+        if (!p || !canSteer()) return false;
         p.pending++;
         clearTimeout(p.idle);
         try { self.write(p, text); } catch { p.pending--; return false; }

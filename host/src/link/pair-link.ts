@@ -2,6 +2,7 @@
 // pairing's parameters (transport.ts pairing(): the one-time code, the host's id and Noise key, its ways in) in the
 // URL's FRAGMENT, never its query. A fragment isn't sent to any server, so the code can't reach a server's, a CDN's or
 // a proxy's logs, nor a Referer. The page (web/workspace/hostlink/pair-url.ts) refuses a link with them in the query.
+import { relayBase } from "../relay/address.ts";
 
 /** The link for `site` (https://sagebrush.space, or a self-hosted site's origin) and pairing()'s `query`. */
 export function pairingUrl(site: string, query: string): string {
@@ -10,12 +11,12 @@ export function pairingUrl(site: string, query: string): string {
   return `${u.origin}/agents/#${query}`;
 }
 
-/** A relay's origin as a pairing link names it: the WebSocket origin the host's relay link uses (an http: or https:
- *  spelling, which the link accepts, becomes ws: or wss:), so the page reads exactly what the host dials. */
+/** A relay as a pairing link names it: its base URL (relay/address.ts relayBase), the WebSocket URL the host's relay
+ *  link joins its paths onto, path and all (an http: or https: spelling, which the link accepts, becomes ws: or wss:).
+ *  So the page dials exactly what the host does: wss://dev.sagebrush.space/relay, not the site's bare origin, for the
+ *  hosted relay; the origin alone for a relay that answers at its root. */
 export function relayForLink(url: string): string {
-  const u = new URL(url.replace(/^http/, "ws"));
-  if (u.protocol !== "ws:" && u.protocol !== "wss:") throw new Error(`a relay is ws:, wss:, http: or https:, not ${u.protocol}`);
-  return u.origin;
+  return relayBase(url);
 }
 
 /** The pairing's parameters (the fragment of pairingUrl): the one-time code, the host's id and Noise key, its ways in. */

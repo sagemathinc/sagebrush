@@ -5,7 +5,7 @@
 // changed is forgotten and paired again), so a later link can't redirect a pairing.
 import { deviceKey, type DeviceKey } from "./device-key";
 import { b64u, connectHost, hello, type ConnectOptions, type HostAddress, type HostClient, type Reply } from "./host-client";
-import { allowedRelay, HOST_ID, NOISE_KEY, relayOrigin, type Pairing } from "./pair-url";
+import { allowedRelay, HOST_ID, NOISE_KEY, relayAddress, type Pairing } from "./pair-url";
 import { HOSTS_KEY, linkEpoch } from "./sign-out";
 
 export type HostRecord = { id: string; name: string; key: string; relay?: string; port?: number; paired: number };
@@ -13,7 +13,7 @@ const KEY = HOSTS_KEY;
 
 function valid(r: Partial<HostRecord>): r is HostRecord {
   return typeof r.id === "string" && HOST_ID.test(r.id) && typeof r.key === "string" && NOISE_KEY.test(r.key) && typeof r.name === "string" && r.name.length <= 80
-    && (r.relay === undefined || relayOrigin(r.relay) === r.relay) && (r.port === undefined || (Number.isInteger(r.port) && r.port > 0 && r.port < 65536))
+    && (r.relay === undefined || relayAddress(r.relay) === r.relay) && (r.port === undefined || (Number.isInteger(r.port) && r.port > 0 && r.port < 65536))
     && (r.relay !== undefined || r.port !== undefined) && typeof r.paired === "number";
 }
 

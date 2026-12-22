@@ -2,11 +2,15 @@
 // `open` makes a pipe only when the link is up and the pipe id is well formed (never before the relay's ok, never for a
 // missing, non-string or malformed id), and a well-formed one after ok does. Also the loopback listener's frames
 // (link/loopback.ts): a text frame reaches the channel as text, which refuses it (the channel is binary).
+// And a relay under a base path (the hosted relay, under /relay on its site): host/src/relay/address.ts, the pairing
+// link naming the base whole, and every socket the link opens under it.
 //   bun host/test/test-relaylink.mjs
 // ci: checks.1 order=62 runner=bun
 import { join } from "node:path";
 import { loadKeys } from "../src/link/keys.ts";
+import { pairingQuery, relayForLink } from "../src/link/pair-link.ts";
 import { relayLink } from "../src/link/relaylink.ts";
+import { relayBase, relayUrl } from "../src/relay/address.ts";
 import { idOf } from "../src/relay/wire.ts";
 import { startTransport } from "../src/transport.ts";
 import { VerbTable } from "../src/verbs.ts";
@@ -91,5 +95,62 @@ relay.stop(true);
   const c = await Promise.race([closed, sleep(5000).then(() => null)]);
   ok(c?.code === 4400 && /binary/.test(c.reason), "a text frame on loopback: the channel sees text and closes 4400 (the channel is binary)", c);
   await T.stop();
+}
+
+// ---- a relay under a base path (the hosted relay answers under /relay on its site): the base URL kept whole, in the
+// pairing link and in every socket the link opens, with the protocol's paths joined onto it
+{
+  ok(relayBase("https://Dev.Example:443/relay/") === "wss://dev.example/relay" && relayBase("ws://127.0.0.1:80") === "ws://127.0.0.1" && relayBase("wss://r.example:8443/a/b") === "wss://r.example:8443/a/b" && relayBase("http://localhost:41970/") === "ws://localhost:41970",
+    "a relay's base URL: ws or wss, lower case, no default port, its path kept without a trailing slash");
+  const refused = ["ftp://r.example/relay", "wss://u:p@r.example/relay", "wss://r.example/relay?x=1", "wss://r.example/relay#x", "wss://r.example/a%20b"].filter((u) => { try { relayBase(u); return true; } catch { return false; } });
+  ok(refused.length === 0, "a base URL with another scheme, credentials, a query, a fragment or an encoded path: refused", refused);
+  // (Codex #21808 r1: refused as written, never normalised; each of these the URL parser would quietly turn into another
+  //  base on the same origin, or accept with an empty query or fragment)
+  const R = "wss://r.example";
+  const tricky = {
+    "an encoded .. segment (%2e%2e)": `${R}/relay/%2e%2e`, "an encoded .. segment (%2E%2E)": `${R}/relay/%2E%2E`,
+    "a mixed .. segment (%2e.)": `${R}/relay/%2e.`, "a mixed .. segment (.%2E)": `${R}/relay/.%2E`,
+    "an encoded . segment (%2E) with a child": `${R}/relay/%2E/child`, "an encoded . segment (%2e) at the end": `${R}/relay/%2e`,
+    "an empty query (?)": `${R}/relay?`, "an empty fragment (#)": `${R}/relay#`, "an empty query after a slash": `${R}/relay/?`,
+    "an empty query on a bare origin": `${R}?`, "an empty fragment on a bare origin": `${R}#`,
+    "a plain .. segment": `${R}/relay/..`, "a plain . segment": `${R}/relay/.`, "a plain . segment with a child": `${R}/relay/./child`,
+    "a .. segment before the path": `${R}/a/../relay`, "an empty segment": `${R}//relay`, "a backslash": `${R}/relay\\v1`,
+    "a tab inside the path": `${R}/re\tlay`, "a leading space": ` ${R}/relay`, "no // after the scheme": "wss:r.example/relay",
+  };
+  const through = Object.entries(tricky).filter(([, u]) => { try { relayBase(u); return true; } catch { return false; } }).map(([w, u]) => `${w}: ${u} -> ${relayBase(u)}`);
+  ok(through.length === 0, `relayBase refuses, never normalises: ${Object.keys(tricky).join("; ")}`, through);
+  const linked = Object.entries(tricky).filter(([, u]) => { try { relayForLink(u); return true; } catch { return false; } }).map(([w]) => w);
+  ok(linked.length === 0, "…and so no pairing link names any of them", linked);
+  ok(relayBase(`${R}/a.b/c~d_e-f/...`) === `${R}/a.b/c~d_e-f/...` && relayBase(`${R}/relay//`) === `${R}/relay`, "plain segments with dots inside them are kept; trailing slashes only are dropped");
+  ok(relayUrl("wss://dev.example/relay", "/v1/connect?host=abc") === "wss://dev.example/relay/v1/connect?host=abc" && relayUrl("wss://dev.example/relay/", "/v1/host") === "wss://dev.example/relay/v1/host" && relayUrl("wss://r.example", "/v1/accept?pipe=P") === "wss://r.example/v1/accept?pipe=P",
+    "joining a route onto a base: the base's path kept (/relay + /v1/connect = /relay/v1/connect), and onto a bare origin");
+  ok(relayForLink("https://dev.example/relay") === "wss://dev.example/relay" && relayForLink("wss://r.example") === "wss://r.example", "a pairing link names the relay's base URL, path and all, not its bare origin");
+  const q = new URLSearchParams(pairingQuery({ code: "C".repeat(26), host: "a".repeat(26), key: "K".repeat(43), relay: "https://dev.example/relay/" }));
+  ok(q.get("relay") === "wss://dev.example/relay", "the pairing query's relay is the base URL the host dials", q.get("relay"));
+
+  const seen = [];
+  let ctl = null, reg = null;
+  const prefixed = Bun.serve({
+    port: 0, hostname: "127.0.0.1",
+    fetch(req, server) {
+      const u = new URL(req.url);
+      seen.push(u.pathname);
+      if (u.pathname === "/relay/v1/host" || u.pathname === "/relay/v1/accept") return server.upgrade(req, { data: { path: u.pathname, pipe: u.searchParams.get("pipe") } }) ? undefined : new Response("no", { status: 400 });
+      return new Response("not found", { status: 404 });
+    },
+    websocket: {
+      open(ws) { if (ws.data.path === "/relay/v1/accept") { accepts.push("prefixed:" + ws.data.pipe); return; } ctl = ws; ws.send(JSON.stringify({ t: "challenge", nonce: "n2" })); },
+      message(ws, m) { if (ws.data.path === "/relay/v1/host") { const j = JSON.parse(String(m)); if (j.t === "register") reg = j; } },
+      close() {},
+    },
+  });
+  const l2 = relayLink({ relay: `http://127.0.0.1:${prefixed.port}/relay`, keys, log: () => {}, accept: () => ({ message() {}, closed() {} }) });
+  ok(await until(() => reg), "a host given a relay under /relay registers at <base>/v1/host", seen);
+  ctl?.send(JSON.stringify({ t: "ok", id: keys.id }));
+  ok(await until(() => l2.up), "…and is up");
+  ctl?.send(JSON.stringify({ t: "open", pipe: PIPE }));
+  ok(await until(() => accepts.includes("prefixed:" + PIPE)) && seen.every((p) => p.startsWith("/relay/v1/")), "…and accepts a pipe at <base>/v1/accept: every socket under the base path", seen);
+  l2.stop();
+  prefixed.stop(true);
 }
 done();

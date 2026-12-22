@@ -1,1 +1,3 @@
-allowBuilds: {}
+allowBuilds:
+  # (pulled in by @earendil-works/pi-ai through @google/genai, which the host never bundles or runs: no build script)
+  protobufjs: false

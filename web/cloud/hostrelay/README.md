@@ -9,7 +9,10 @@ self-hosted relay program (`host/src/relay/`, `bun host/src/relay/main.ts`), whi
   eviction loses nothing.
 - `server.ts`: the routes, on the site's own origin. The relay URL a host uses is the site's origin plus `/relay`,
   for example `wss://dev.sagebrush.space/relay`, so a browser on the site needs no other origin in its CSP:
-  - `/relay/v1/{host,accept,connect}`: the sockets;
+  - `/relay/v1/{host,accept,connect}`: the sockets. The site doesn't route a bare `/v1/*`, so the relay's address is
+    always its **base URL**, origin and path (`host/src/relay/address.ts`): the host's pairing link names it whole
+    (`relay=wss://dev.sagebrush.space/relay`), and the host and the page both join `/v1/...` onto it.
+    `test-hostrelay-site.mjs` pairs through the site Worker's own routing with exactly the link's relay field;
   - `/api/relay/v1/tokens`: a person's relay tokens, made signed in on the site, and revoked there.
 - `tokens.ts`: token lookups, and who may use the relay.
 - Migration `0023_relay_tokens.sql`: tokens (stored as SHA-256 only) and metering per account and day.
@@ -44,6 +47,18 @@ only that host's object's concern. A per-pipe cap needs acknowledgements in the
 protocol, and the relay forwards opaque Noise messages, so it has none. Measuring this on Cloudflare, and a flow-control
 message in the channel if needed, are open items.
 
+## Known gap: the page sends no relay token
+
+The Agents page never sends a relay token: `hostLinkAuth.token` in `web/agents/page/hosts.ts` is declared, and the
+client sends `{"t":"connect","token"}` when it's set, but nothing sets it. So a browser is admitted only by its session,
+which `server.ts` accepts only when the socket's `Origin` is the relay's own origin. That's enough for a page on the
+same site as the relay (`dev.sagebrush.space`, its page and its relay). A page on another origin can't use a hosted
+relay: a self-hosted Sagebrush site, or a page served locally, gets 4403 ("not admitted: sign in") even with the relay's
+origin in its `SAGEBRUSH_RELAY_ORIGINS`. Closing it needs the page to get a client token for the relay's account (made
+on the relay's site, `POST /api/relay/v1/tokens`) and keep it, which is a sign-in design of its own.
+
+TODO (issue to be filed: "Agents page: a relay token for a hosted relay on another origin"): not implemented here.
+
 ## Deploying to DEV (by the coordinator, in a turn with the Cloudflare connector)
 
 Nothing here is bound until these are added. Until then every route answers 404.
@@ -60,8 +75,12 @@ Nothing here is bound until these are added. Until then every route answers 404.
    - Update `dev-output.expected.json` and the deploy fixtures to match.
 3. **No new secrets.** The relay uses the site's existing ones (`SESSION_KEY` for sessions).
 4. **Routes:** none new. `/relay/*` and `/api/relay/v1/*` are the site Worker's own paths on `dev.sagebrush.space`.
-5. **The Agents page:** add `wss://dev.sagebrush.space` to `SAGEBRUSH_RELAY_ORIGINS` for the DEV build. It's the
-   site's own origin, which the page's CSP allows as `'self'` already.
+5. **The Agents page:** nothing to set. The page allows the relay on its own origin on the hosts named by the build's
+   `SAGEBRUSH_RELAY_SELF_HOSTS` (`web/csp-policy.mts`), which is `dev.sagebrush.space` unless set. It's a list of hosts,
+   checked against the page's location when it runs, because one build serves DEV and is then promoted to production
+   unchanged: production's page doesn't use `wss://sagebrush.space/relay` until its host is added there. The CSP needs
+   nothing either: the page's own origin as `wss:` is `'self'` in `connect-src`. (`SAGEBRUSH_RELAY_ORIGINS` is for
+   relays on other origins, which a build names exactly; their links then need a relay token, below.)
 6. **Smoke test:**
    - make a token on the site (`POST /api/relay/v1/tokens`);
    - start a host with the relay URL `wss://dev.sagebrush.space/relay` and the token in `SB_RELAY_TOKEN`;

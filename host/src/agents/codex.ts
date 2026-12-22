@@ -383,6 +383,7 @@ export class CodexDriver {
     void slot.then(() => { if (this.last.get(chat) === slot) this.last.delete(chat); });
     if (before) { this.waiting.add(stopWaiting); void before.then(begin, begin); } else void begin();
     const self = this;
+    const canSteer = () => !(st.ended || !mine || mine.dead || mine.turn !== hooks || !codexTurn);
     return {
       id: turnId,
       get ended() { return st.ended; },
@@ -403,8 +404,9 @@ export class CodexDriver {
         }
         end("interrupted");
       },
+      canSteer: () => canSteer(),
       steer(t: string) {
-        if (st.ended || !mine || mine.dead || mine.turn !== hooks || !codexTurn) return false;
+        if (!mine || !canSteer()) return false;
         const n = ++steerN;
         steering++;
         void mine.req("turn/steer", { threadId: mine.thread, expectedTurnId: codexTurn, input: [{ type: "text", text: t }] }).then((r) => { steering--; if (r.error) followUps.push({ n, text: t }); settle(); });
