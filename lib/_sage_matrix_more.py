@@ -1,5 +1,7 @@
 """Matrix work loaded on first use rather than at Sage's start: the
-refusals of the generalized eigenproblem A v = lambda B v."""
+refusals of the generalized eigenproblem A v = lambda B v, exact LLL, and the
+solves over another ring or over ZZ itself."""
+from fractions import Fraction
 
 
 def refuse_generalized(m):
@@ -39,3 +41,263 @@ def refuse_generalized_numeric():
         Complex Double Field eigenmatrix_right(B) the generalized eigenvalue problem (other=B) over RDF and CDF is not available in sagebrush yet
     """
     raise NotImplementedError("the generalized eigenvalue problem (other=B) over RDF and CDF is not available in sagebrush yet")
+
+
+# ---- exact LLL: the parameters of A.LLL() beyond the engine's (delta, eta) =
+# (99/100, 51/100), the unimodular transformation, LLL_gram and is_LLL_reduced.
+# Integer arithmetic throughout (A. K. Lenstra, H. W. Lenstra and L. Lovasz,
+# Math. Ann. 261 (1982), in the integral form of B. M. M. de Weger, J. Number
+# Theory 26 (1987)): d[i] is the determinant of the first i vectors' Gram
+# matrix, and mu(k, j) = lam[k][j]/d[j + 1].
+
+_ALGORITHMS = ("fpLLL:wrapper", "fpLLL:heuristic", "fpLLL:fast", "fpLLL:proved", "NTL:LLL", "pari")
+_OPTIONS = ("fp", "prec", "early_red", "use_givens", "use_siegel")
+
+
+def _round_div(a, b):
+    """The integer nearest a/b, b > 0."""
+    return (2 * a + b) // (2 * b)
+
+
+def _gram(rows):
+    n = len(rows)
+    G = [[0] * n for _ in range(n)]
+    for i in range(n):
+        for j in range(i + 1):
+            G[i][j] = G[j][i] = sum(x * y for x, y in zip(rows[i], rows[j]))
+    return G
+
+
+def _gso(G):
+    """(d, lam) of the symmetric integer matrix G, or None when a leading
+    minor is not positive."""
+    n = len(G)
+    d, lam = [1], [[0] * n for _ in range(n)]
+    for k in range(n):
+        lk = lam[k]
+        for j in range(k + 1):
+            u, lj = G[k][j], lam[j]
+            for i in range(j):
+                u = (d[i + 1] * u - lk[i] * lj[i]) // d[i]
+            if j < k:
+                lk[j] = u
+            elif u <= 0:
+                return None
+            else:
+                d.append(u)
+    return d, lam
+
+
+def _reduced(d, lam, delta, eta):
+    """Whether |mu(k, j)| <= eta and Lovasz's condition for delta hold, exactly."""
+    en, ed = eta.numerator, eta.denominator
+    dn, dd = delta.numerator, delta.denominator
+    for k in range(1, len(lam)):
+        if any(ed * abs(lam[k][j]) > en * d[j + 1] for j in range(k)):
+            return False
+        if dd * (d[k + 1] * d[k - 1] + lam[k][k - 1] ** 2) < dn * d[k] ** 2:
+            return False
+    return True
+
+
+def _reduce(d, lam, vecs, delta, eta):
+    """Reduce the vectors vecs, in place, whose integral Gram-Schmidt data are
+    d and lam, until _reduced(d, lam, delta, eta)."""
+    n = len(vecs)
+    en, ed = eta.numerator, eta.denominator
+    dn, dd = delta.numerator, delta.denominator
+
+    def size(k, j):
+        if ed * abs(lam[k][j]) > en * d[j + 1]:
+            q = _round_div(lam[k][j], d[j + 1])
+            vecs[k] = [x - q * y for x, y in zip(vecs[k], vecs[j])]
+            lam[k][j] -= q * d[j + 1]
+            for i in range(j):
+                lam[k][i] -= q * lam[j][i]
+
+    k = 1
+    while k < n:
+        size(k, k - 1)
+        l = lam[k][k - 1]
+        if dd * (d[k + 1] * d[k - 1] + l * l) < dn * d[k] ** 2:
+            vecs[k - 1], vecs[k] = vecs[k], vecs[k - 1]
+            for j in range(k - 1):
+                lam[k - 1][j], lam[k][j] = lam[k][j], lam[k - 1][j]
+            old, new = d[k], (d[k - 1] * d[k + 1] + l * l) // d[k]
+            for i in range(k + 1, n):
+                a, b = lam[i][k - 1], lam[i][k]
+                # (the two coefficients of the later vector against the
+                # exchanged pair: Cohen, Algorithm 2.6.7's SWAPI)
+                lam[i][k] = (d[k + 1] * a - l * b) // old
+                lam[i][k - 1] = (b * new + l * lam[i][k]) // d[k + 1]
+            d[k] = new
+            k = max(k - 1, 1)
+        else:
+            for j in range(k - 2, -1, -1):
+                size(k, j)
+            k += 1
+
+
+def _parameters(delta, eta):
+    """(delta, eta) as exact fractions, checked; the defaults 0.99 and 0.501."""
+    d = Fraction(99, 100) if delta is None else Fraction(delta)
+    e = Fraction(501, 1000) if eta is None else Fraction(eta)
+    if d <= Fraction(1, 4):
+        raise TypeError("delta must be > 0.25")
+    if d > 1:
+        raise TypeError("delta must be <= 1")
+    if e < Fraction(1, 2):
+        raise TypeError("eta must be >= 0.5")
+    if e * e >= d:
+        raise TypeError("eta must be < sqrt(delta)")
+    return d, e
+
+
+def _transformation(rows, L):
+    """U, unimodular, with U rows = L, for L a basis of the row lattice of
+    rows, zero rows first.  With T rows = H the Hermite form (zero rows last),
+    T's last rows are a basis of the relations among the rows, and L's nonzero
+    rows are integral combinations of H's: the relations then those
+    combinations are a basis of Z^m, as T is."""
+    from _sagebrush_lib import nf
+    m, n = len(rows), len(rows[0]) if rows else 0
+    h = nf.hermite_form([list(r) + [int(i == j) for j in range(m)] for i, r in enumerate(rows)])
+    H, T = [r[:n] for r in h], [r[n:] for r in h]
+    k = sum(1 for r in H if any(r))
+    piv = [next(j for j in range(n) if r[j]) for r in H[:k]]
+    U = T[k:]
+    if len(U) > 1:
+        U = nf.lll(U)   # (short relations; independent, so no zero row)
+    for r in L[m - k:]:
+        r, c = list(r), [0] * m
+        for i, p in enumerate(piv):
+            q = r[p] // H[i][p]
+            if q:
+                r = [x - q * y for x, y in zip(r, H[i])]
+                c = [x + q * y for x, y in zip(c, T[i])]
+        if any(r):
+            raise ArithmeticError("the reduced basis is not in the lattice")
+        U.append(c)
+    return U
+
+
+def lll(M, delta=None, eta=None, algorithm=None, transformation=False, options=()):
+    """M.LLL(...): see Matrix.LLL."""
+    from _sage_matrix import Matrix, _sa
+    from _sagebrush_lib import nf
+    ZZ, QQ = _sa().ZZ, _sa().QQ
+    base = M._base
+    if base is not ZZ and base is not QQ:
+        raise AttributeError("a matrix over %s has no attribute 'LLL'" % (base,))
+    for k in options:
+        if k not in _OPTIONS:
+            raise TypeError("LLL() got an unexpected keyword argument '%s'" % k)
+    if algorithm is not None and algorithm not in _ALGORITHMS:
+        raise TypeError("algorithm %s not supported" % (algorithm,))
+    d, e = _parameters(delta, eta)
+    # (the lattice of den times the rows, divided again: scaling keeps both of
+    # LLL's conditions)
+    rows, den = _scaled_rows(M)
+    n = M.ncols()
+    L = nf.lll(rows) if rows and n else [list(r) for r in rows]
+    # (the engine's basis is (99/100, 51/100)-reduced: enough unless one of the
+    # caller's own parameters is sharper)
+    if d > Fraction(99, 100) or eta is not None and e < Fraction(51, 100):
+        z = next((i for i, r in enumerate(L) if any(r)), len(L))
+        B = L[z:]
+        g = _gso(_gram(B))
+        if not _reduced(g[0], g[1], d, e):
+            _reduce(g[0], g[1], B, d, e)
+            L = L[:z] + B
+    out = Matrix(base, L if den == 1 else [[QQ(x) / den for x in r] for r in L], n)
+    if not transformation:
+        return out
+    m = len(rows)
+    return out, Matrix(ZZ, _transformation(rows, L) if n else [[int(i == j) for j in range(m)] for i in range(m)], m)
+
+
+def _scaled_rows(M):
+    """The rows of M (over ZZ or QQ) times their common denominator, a
+    positive integer: the rows' Gram-Schmidt coefficients are unchanged."""
+    from _sage_matrix import _sa
+    if M._base is not _sa().ZZ and M._base is not _sa().QQ:
+        raise AttributeError("not available for a matrix over %s" % (M._base,))
+    from math import lcm
+    den = 1
+    for r in M._rows:
+        for x in r:
+            den = lcm(den, int(Fraction(x).denominator))
+    return [[int(Fraction(x) * den) for x in r] for r in M._rows], den
+
+
+def is_reduced(M, delta=None, eta=None):
+    """M.is_LLL_reduced(...): see Matrix.is_LLL_reduced."""
+    d, e = _parameters(delta, eta)
+    rows, _ = _scaled_rows(M)
+    # (the zero rows LLL puts first for dependent rows)
+    B = rows[next((i for i, r in enumerate(rows) if any(r)), len(rows)):]
+    g = _gso(_gram(B))
+    return g is not None and _reduced(g[0], g[1], d, e)
+
+
+def lll_gram(M):
+    """M.LLL_gram(): see Matrix.LLL_gram."""
+    from _sage_matrix import Matrix, _sa
+    if not M.is_square():
+        raise ArithmeticError("self must be a square matrix")
+    G, _ = _scaled_rows(M)
+    n = len(G)
+    if any(G[i][j] != G[j][i] for i in range(n) for j in range(i)):
+        raise ValueError("matrix is not symmetric")
+    g = _gso(G)
+    if g is None:
+        raise ValueError("the matrix is not positive definite")
+    U = [[int(i == j) for j in range(n)] for i in range(n)]
+    d, e = Fraction(99, 100), Fraction(1, 2)
+    if not _reduced(g[0], g[1], d, e):
+        _reduce(g[0], g[1], U, d, e)
+    return Matrix(_sa().ZZ, [list(c) for c in zip(*U)], n)
+
+
+# ---- solving
+
+def solve_over(M, B):
+    """M.solve_right(B) for M over ZZ or QQ and B over another ring R (GF(q),
+    Z/n, RDF, ...): over R, when M's ring coerces into it."""
+    from _sage_ffmat import FFMatrix
+    if isinstance(B, FFMatrix):
+        if B.nrows() != M.nrows():
+            raise ValueError("number of rows of self must equal number of rows of right-hand side")
+    elif len(B) != M.nrows():
+        raise ValueError("number of rows of self must equal degree of right-hand side")
+    R = B.base_ring()
+    if not R.has_coerce_map_from(M._base):
+        raise TypeError("no common canonical parent for objects with parents: '%r' and '%r'" % (M._base, R))
+    return FFMatrix(R, M._rows, M.ncols()).solve_right(B)
+
+
+def solve_integral(M, columns):
+    """For each column b, an x over ZZ with M x = b (M over ZZ); ValueError
+    when there is none.  With T M^t = H the Hermite form of the transpose,
+    M T^t = H^t: x = T^t y for a y with H^t y = b, which the pivots of H give
+    one entry at a time."""
+    from _sagebrush_lib import nf
+    a, m, n = M._integer_rows(), M.nrows(), M.ncols()
+    h = nf.hermite_form([[a[i][j] for i in range(m)] + [int(j == t) for t in range(n)] for j in range(n)]) if n else []
+    out = []
+    for b in columns:
+        b, x = [int(v) for v in b], [0] * n
+        for r in h:
+            p = next((j for j in range(m) if r[j]), None)
+            if p is None:
+                break
+            q, left = divmod(b[p], r[p])
+            if left:
+                break
+            if q:
+                b = [u - q * v for u, v in zip(b, r)]
+                x = [u + q * v for u, v in zip(x, r[m:])]
+        if any(b):
+            raise ValueError("matrix equation has no solutions")
+        out.append(x)
+    return out

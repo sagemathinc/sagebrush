@@ -8,7 +8,7 @@ Their values, errors and printing are the same whenever this loads."""
 import itertools
 
 import _sage_ff as _ff
-from _sage_ffmat import FFMatrix, FFVector, FFSubspace, identity_matrix, _sa, _vec_base
+from _sage_ffmat import FFMatrix, FFVector, FFSubspace, _Basis, _echelon, identity_matrix, _sa, _vec_base
 
 
 def _check_mutable(M):
@@ -36,6 +36,9 @@ class _UserSubspace(FFSubspace):
     def __init__(self, base, n, basis):
         self._base, self._n = base, n
         self._basis = [[base(x) for x in v] for v in basis]
+
+    def _echelon_rows(self):
+        return [r for r in _echelon(self._basis, self._base, self._n)[0] if any(r)] if self._basis else []
 
     def __repr__(self):
         s = "Vector space of degree %d and dimension %d over %r\nUser basis matrix:\n" % (self._n, len(self._basis), self._base)
@@ -1178,3 +1181,171 @@ class FFVectorMethods:
         if _vec_base(other) is not self._base:
             raise TypeError("unable to find a common ring for all elements")
         return FFVector(self._base, self._e + list(other))
+
+
+class FFVectorSpaceMethods:
+    """FFVectorSpace's and FFSubspace's methods loaded on first use (copied
+    onto FFVectorSpace by _sage_ffmat._load_more; not instantiated)."""
+
+    def intersection(self, other):
+        """The intersection with another subspace of the same ambient space.
+
+        EXAMPLES::
+
+            sage: V = VectorSpace(GF(5), 3); U = V.subspace([[1, 0, 0], [0, 1, 0]]); W = V.subspace([[1, 1, 1], [0, 0, 1]])
+            sage: U.intersection(W)
+            Vector space of degree 3 and dimension 1 over Finite Field of size 5
+            Basis matrix:
+            [1 1 0]
+        """
+        if not hasattr(other, "_same_ambient") or not self._same_ambient(other):
+            raise ArithmeticError("self and other must have the same ambient space.")
+        if other.dimension() == self._n:
+            return self
+        if self.dimension() == self._n:
+            return other
+        # (x U = y W exactly when (x, -y) is in the left kernel of U on top of
+        # W; the vectors x U are the intersection)
+        A, B = self._basis_rows(), other._basis_rows()
+        if not A or not B:
+            return FFSubspace(self._base, self._n, [])
+        ker = FFMatrix(self._base, A + B, self._n).left_kernel_matrix()
+        k = len(A)
+        X = FFMatrix(self._base, [r[:k] for r in ker._rows], k) * FFMatrix(self._base, A, self._n)
+        return FFSubspace(self._base, self._n, X._rows)
+
+    def is_subspace(self, other):
+        """Whether self is contained in other.
+
+        EXAMPLES::
+
+            sage: V = VectorSpace(GF(5), 2); U = V.subspace([[1, 2]]); U.is_subspace(V), V.is_subspace(U)
+            (True, False)
+        """
+        if not hasattr(other, "_same_ambient") or not self._same_ambient(other):
+            return False
+        if other.dimension() == self._n:
+            return True
+        if self.dimension() > other.dimension():
+            return False
+        B = other._basis_rows()
+        return len(_echelon(B + self._basis_rows(), self._base, self._n, want_rows=False)[1]) == len(B) if B else True
+
+    is_submodule = is_subspace
+
+    def subspace_with_basis(self, basis):
+        """The subspace with the given (independent) vectors as its basis.
+
+        EXAMPLES::
+
+            sage: S = VectorSpace(GF(5), 2).subspace_with_basis([[2, 2]]); S
+            Vector space of degree 2 and dimension 1 over Finite Field of size 5
+            User basis matrix:
+            [2 2]
+            sage: S.echelonized_basis_matrix(), S == VectorSpace(GF(5), 2).subspace([[1, 1]]), S.coordinates([1, 1])
+            ([1 1], True, [3])
+        """
+        S = self._user_space(basis)
+        if not S.is_subspace(self):
+            raise ArithmeticError("The given basis does not generate a submodule of self.")
+        return S
+
+    def span_of_basis(self, basis):
+        """The subspace of the ambient space with the given (independent) vectors as its basis."""
+        return self._user_space(basis)
+
+    def _user_space(self, basis):
+        S = _UserSubspace(self._base, self._n, self._generators(basis))
+        if len(S._echelon_rows()) != len(S._basis):
+            raise ValueError("the given basis vectors must be linearly independent")
+        return S
+
+    def echelonized_basis_matrix(self):
+        """The echelonized basis as the rows of a matrix."""
+        M = FFMatrix(self._base, self._echelon_rows(), self._n)
+        M.set_immutable()
+        return M
+
+    def echelonized_basis(self):
+        """The echelonized basis."""
+        out = [FFVector(self._base, r) for r in self._echelon_rows()]
+        for v in out:
+            v._space = self
+        return _Basis(out)
+
+    def coordinates(self, v, check=True):
+        """The coefficients of v in the basis.
+
+        EXAMPLES::
+
+            sage: U = VectorSpace(GF(5), 2).subspace([[1, 2]]); U.coordinates([3, 1]), U.coordinate_vector([3, 1])
+            ([3], (3))
+            sage: U.coordinates([0, 1])
+            Traceback (most recent call last):
+            ...
+            ArithmeticError: vector is not in free module
+        """
+        e = self.ambient_vector_space()(v)
+        try:
+            return list(FFMatrix(self._base, self._basis_rows(), self._n).solve_left(e))
+        except ValueError:
+            raise ArithmeticError("vector is not in free module") from None
+
+    def coordinate_vector(self, v, check=True):
+        """The coefficients of v in the basis, as a vector."""
+        return FFVector(self._base, self.coordinates(v))
+
+    def linear_combination_of_basis(self, v):
+        """The combination of the basis vectors with coefficients v.
+
+        EXAMPLES::
+
+            sage: VectorSpace(GF(5), 2).subspace([[1, 2]]).linear_combination_of_basis([3])
+            (3, 1)
+        """
+        cs = [self._base(c) for c in v]
+        if len(cs) != self.dimension():
+            raise ValueError("length of v must be at most the number of rows of self")
+        return self._combination(cs)
+
+    def gen(self, i=0):
+        """The i-th basis vector.
+
+        EXAMPLES::
+
+            sage: VectorSpace(GF(5), 2).subspace([[1, 2]]).gen(0)
+            (1, 2)
+        """
+        g = self.gens()
+        if not 0 <= i < len(g):
+            raise ValueError("Generator %s not defined." % (i,))
+        return g[i]
+
+    def ngens(self):
+        """The number of basis vectors."""
+        return self.dimension()
+
+    def rank(self):
+        """The dimension."""
+        return self.dimension()
+
+    def list(self):
+        """The elements, in iteration order."""
+        return [v for v in self]
+
+    def an_element(self):
+        """The first basis vector (the zero vector if there is none)."""
+        g = self.gens()
+        return g[0] if g else self.zero()
+
+    def is_full(self):
+        """Whether the subspace is the whole ambient space."""
+        return self.dimension() == self._n
+
+    def is_ambient(self):
+        """Whether this is the ambient space F^n itself, not a subspace."""
+        return not isinstance(self, FFSubspace)
+
+    def is_finite(self):
+        """Whether the space has finitely many elements."""
+        return self.dimension() == 0 or bool(self._base.characteristic())

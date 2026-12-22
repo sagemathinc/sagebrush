@@ -1374,7 +1374,15 @@ class FFVector:
     def __add__(self, o):
         if _vec_base(o) is None:
             return NotImplemented
-        return _vector_op(self, o, "+")
+        return self._kept(_vector_op(self, o, "+"), o)
+
+    def _kept(self, v, o=None):
+        """v, a combination of self (and of the vector o): in the subspace
+        they are both elements of, if they are."""
+        S = self._space
+        if S is not None and v._base is self._base and (o is None or S == getattr(o, "_space", None)):
+            v._space = S
+        return v
 
     def __radd__(self, o):
         if _vec_base(o) is None:
@@ -1382,12 +1390,12 @@ class FFVector:
         return _vector_op(o, self, "+")
 
     def __neg__(self):
-        return FFVector(self._base, [-a for a in self._e])
+        return self._kept(FFVector(self._base, [-a for a in self._e]))
 
     def __sub__(self, o):
         if _vec_base(o) is None:
             return NotImplemented
-        return _vector_op(self, o, "-")
+        return self._kept(_vector_op(self, o, "-"), o)
 
     def __rsub__(self, o):
         if _vec_base(o) is None:
@@ -1462,7 +1470,7 @@ class FFVector:
                 # (no coercion of QQ into GF(q), as Sage)
                 raise TypeError("unsupported operand parent(s) for *: '%s' and '%s'" % (self.parent(), _sa().parent(o)))
             return NotImplemented
-        return FFVector(self._base, [a * c for a in self._e])
+        return self._kept(FFVector(self._base, [a * c for a in self._e]))
 
     def __rmul__(self, o):
         """o * self for a scalar o of the base ring (an integer).
@@ -1488,7 +1496,7 @@ class FFVector:
                 # (no coercion of QQ into GF(q), as Sage)
                 raise TypeError("unsupported operand parent(s) for *: '%s' and '%s'" % (_sa().parent(o), self.parent()))
             return NotImplemented
-        return FFVector(self._base, [c * a for a in self._e])
+        return self._kept(FFVector(self._base, [c * a for a in self._e]))
 
     def __truediv__(self, o):
         """self / c, as Sage: self * (1/c), the inverse in c's own ring (an
@@ -2007,7 +2015,9 @@ class FFMatrix:
             j = _ff_index(_read_key(ij[1]), self._ncols)
             if isinstance(i, slice) or isinstance(j, slice):
                 rows = self._rows[i] if isinstance(i, slice) else [self._rows[i]]
-                return FFMatrix(self._base, [r[j] if isinstance(j, slice) else [r[j]] for r in rows])
+                # (the number of columns kept when no row is left)
+                nc = len(range(self._ncols)[j]) if isinstance(j, slice) else len(j) if isinstance(j, (list, tuple)) else 1
+                return FFMatrix(self._base, [r[j] if isinstance(j, slice) else [r[j]] for r in rows], nc)
             return self._rows[i][j]
         if isinstance(ij, slice):
             return FFMatrix(self._base, self._rows[ij], self._ncols)
@@ -2461,11 +2471,27 @@ class FFMatrix:
         """
         res = _echelon_packed(self, True) if _packed_words(self) is not None else None
         if res is not None:
-            return _packed(self._base, self._nr, self._ncols, res[0])
-        m, piv, d = _echelon(self._rows, self._base, self._ncols)
-        return FFMatrix(self._base, m, self._ncols)
+            E = _packed(self._base, self._nr, self._ncols, res[0])
+        else:
+            m, piv, d = _echelon(self._rows, self._base, self._ncols)
+            E = FFMatrix(self._base, m, self._ncols)
+        E.set_immutable()   # (as Sage's: a change needs a copy)
+        return E
 
     rref = echelon_form
+
+    def echelonize(self):
+        """Put self in reduced row echelon form, in place.
+
+        EXAMPLES::
+
+            sage: A = matrix(GF(7), [[2, 4], [1, 3]]); A.echelonize(); A
+            [1 0]
+            [0 1]
+        """
+        if self.is_immutable():
+            raise ValueError("matrix is immutable; please change a copy instead (i.e., use copy(M) to change a copy of M).")
+        self._rows = [list(r) for r in self.echelon_form()._rows]
 
     def pivots(self):
         """The pivot columns.
@@ -2789,8 +2815,19 @@ class FFMatrix:
         em, _, _ = _echelon(basis, base, c)
         return [r for r in em if any(r)]
 
-    def right_kernel(self):
-        """{x : self x = 0}, an echelonized subspace.
+    def _pivot_kernel(self):
+        """The basis of {x : self x = 0} that is the identity in the
+        non-pivot columns, as rows."""
+        m, piv, d = _echelon(self._rows, self._base, self._ncols)
+        at = {p: i for i, p in enumerate(piv)}
+        _admit_size(self._base, self._ncols - len(piv), self._ncols)
+        one, zero = self._base.one(), self._base.zero()
+        return [[-m[at[j]][f] if j in at else one if j == f else zero for j in range(self._ncols)]
+                for f in range(self._ncols) if f not in at]
+
+    def right_kernel(self, basis="echelon"):
+        """{x : self x = 0}, with its echelonized basis (basis="pivot": the
+        one of right_kernel_matrix).
 
         EXAMPLES::
 
@@ -2800,18 +2837,28 @@ class FFMatrix:
             [1 0 2]
             [0 1 4]
         """
+        from _sage_matrix import _kernel_format
+        if _kernel_format(basis, self._base) != "echelon":
+            from _sage_ffmat_more import _UserSubspace
+            return _UserSubspace(self._base, self._ncols, self._pivot_kernel())
         return FFSubspace(self._base, self._ncols, self._kernel_basis())
 
     def right_kernel_matrix(self, basis="echelon"):
-        """A matrix whose rows are an (echelon) basis of the right kernel.
+        """A matrix whose rows are a basis of the right kernel: the echelon
+        one, or with basis="pivot" the one that is the identity in the
+        columns without a pivot ("computed": the same here).
 
         EXAMPLES::
 
             sage: matrix(GF(7), [[1, 2, 3], [2, 4, 6]]).right_kernel_matrix()
             [1 0 2]
             [0 1 4]
+            sage: matrix(GF(7), [[1, 2, 3], [2, 4, 6]]).right_kernel_matrix(basis="pivot")
+            [5 1 0]
+            [4 0 1]
         """
-        B = self._kernel_basis()
+        from _sage_matrix import _kernel_format
+        B = self._kernel_basis() if _kernel_format(basis, self._base) == "echelon" else self._pivot_kernel()
         return FFMatrix(self._base, B, self._ncols)
 
     def left_kernel(self):
@@ -2828,14 +2875,18 @@ class FFMatrix:
 
     kernel = left_kernel
 
-    def image(self):
-        """The row space.
+    def image(self, base_ring=None):
+        """The row space (over base_ring, the entries converted into it).
 
         EXAMPLES::
 
             sage: matrix(GF(2), [[1, 1, 0], [0, 1, 1], [1, 0, 1]]).row_space().dimension()
             2
+            sage: matrix(GF(4), [[1, 1]]).row_space(base_ring=GF(2)).base_ring()
+            Finite Field of size 2
         """
+        if base_ring is not None and base_ring is not self._base:
+            return self.change_ring(base_ring).image()
         return FFSubspace(self._base, self._ncols, self._rows)
 
     row_space = image
@@ -3221,8 +3272,18 @@ class FFMatrix:
             [1 0]
             [0 1]
         """
-        if isinstance(other, FFVector):
-            other = FFMatrix(self._base, [other._e])
+        if _vec_base(other) is not None:
+            # (one row, over its own ring: GF(2)'s [1] on GF(4)'s (z2) is over
+            # GF(4), on GF(3)'s (1) an error; the entries were converted here)
+            S = _vec_base(other)
+            if len(other) != self._ncols:
+                raise TypeError("number of columns must be the same, not %d and %d" % (self._ncols, len(other)))
+            F = _vector_pushout(self._base, S) if _mod_ring(self._base) else self._base
+            if F is None:
+                raise TypeError("no common canonical parent for objects with parents: '%r' and '%r'" % (self._base, S))
+            if F is not self._base and not F == self._base:
+                return FFMatrix(F, self._rows, self._ncols).stack(FFMatrix(F, [list(other)], self._ncols))
+            other = FFMatrix(self._base, [list(other)], self._ncols)
         if other.ncols() != self._ncols:
             raise TypeError("number of columns must be the same, %d != %d" % (self._ncols, other.ncols()))
         if isinstance(other, FFMatrix):
@@ -3246,6 +3307,9 @@ class FFMatrix:
         """
         if _is_ff(R):
             _admit_size(R, len(self._rows), self._ncols)  # (before converting into R)
+        if not self._rows:
+            # (no row to read the number of columns from)
+            return _sa().matrix(R, 0, self._ncols)
         return _sa().matrix(R, [[R(x.lift()) if hasattr(x, "lift") and R in (_sa().ZZ, _sa().QQ) else R(x) for x in r] for r in self._rows])
 
     def lift(self):
@@ -3256,6 +3320,8 @@ class FFMatrix:
             sage: matrix(GF(7), [[1, 6]]).lift().base_ring()
             Integer Ring
         """
+        if not self._rows:
+            return _sa().matrix(_sa().ZZ, 0, self._ncols)
         return _sa().matrix(_sa().ZZ, [[int(x) for x in r] for r in self._rows])
 
 
@@ -3786,7 +3852,19 @@ def matrix(base, *args, **kwds):
         rows = args[0]
         if isinstance(rows, FFMatrix):
             return FFMatrix(base, rows._rows, rows.ncols())
-        rows = _admitted_rows(base, rows, loose=True)
+        # (a list of entries is one row, as Sage's, not a column of them: read
+        # by its first item, which an iterator keeps)
+        from _sage_matrix import _is_matrix_row
+        if type(rows) in (list, tuple, range):
+            flat = len(rows) > 0 and not any(_is_matrix_row(r) for r in rows)
+        elif isinstance(rows, (str, bytes)):
+            flat = False
+        else:
+            it = iter(rows)
+            first = list(itertools.islice(it, 1))
+            flat = bool(first) and not _is_matrix_row(first[0])
+            rows = itertools.chain(first, it)
+        rows = _admitted_rows(base, [rows] if flat else rows, loose=True)
         return FFMatrix(base, rows, len(rows[0]) if rows else 0)
     if len(args) == 2 and isinstance(args[1], (list, tuple)) and args[1] and isinstance(args[1][0], (list, tuple)):
         m = _dim(args[0])
@@ -3796,6 +3874,12 @@ def matrix(base, *args, **kwds):
         if len(rows) != m:
             raise ValueError("entries do not fill a matrix with %d rows" % m)
         return FFMatrix(base, rows, len(rows[0]))
+    if len(args) == 2 and type(args[1]) in (list, tuple, range) and len(args[1]):
+        # matrix(F, nrows, entries): the number of columns from the entries
+        m = _dim(args[0])
+        if not m or len(args[1]) % m:
+            raise ValueError("entries do not fill a matrix with %d rows" % m)
+        args = (m, len(args[1]) // m, args[1])
     m = _dim(args[0])
     n = _dim(args[1], "columns") if len(args) > 1 and not isinstance(args[1], (list, tuple, range)) else m
     m, n = _dimensions(m, n)
@@ -3854,6 +3938,13 @@ def random_matrix(base, nrows, ncols=None, **kwds):
 _SPACES = {}
 
 
+def _integral_index(x):
+    """A float as an index: an integral one (the rest was cut to an integer)."""
+    if x != x or x in (float("inf"), float("-inf")) or x != int(x):
+        raise TypeError("cannot convert non-integral float to integer")
+    return int(x)
+
+
 class FFVectorSpace:
     """The vector space F^n.
 
@@ -3898,6 +3989,80 @@ class FFVectorSpace:
         if len(v) != self._n:
             raise TypeError("entries must be a list of length %d" % self._n)
         return v
+
+    def _basis_rows(self):
+        """The basis as lists of field elements."""
+        _admit_size(self._base, self._n, self._n)
+        one, zero = self._base.one(), self._base.zero()
+        return [[one if i == j else zero for j in range(self._n)] for i in range(self._n)]
+
+    def _echelon_rows(self):
+        """The echelonized basis as lists of field elements."""
+        return self._basis_rows()
+
+    def _generators(self, gens):
+        """gens as lists of field elements: each a vector of this ambient
+        space, a list of its entries, or 0; else Sage's TypeError (a
+        generator of another length was cut or read past its end)."""
+        bad = "each element of basis must be in the ambient vector space"
+        if isinstance(gens, FFVectorSpace):
+            gens = gens._basis_rows()
+        elif hasattr(gens, "nrows"):
+            gens = gens.rows()
+        elif not hasattr(gens, "__iter__") or isinstance(gens, (str, bytes)):
+            raise TypeError(bad)
+
+        def rows():
+            for g in gens:
+                if isinstance(g, (int, _ff.FiniteFieldElement, _ff.IntegerMod)) and g == 0:
+                    yield [0] * self._n
+                elif isinstance(g, (str, bytes)) or not hasattr(g, "__iter__") or getattr(g, "_sb_ring_element", False):
+                    raise TypeError(bad)
+                else:
+                    yield g
+        out = []
+        for g in _admitted_rows(self._base, rows(), structural=False):
+            if len(g) != self._n:
+                raise TypeError(bad)
+            try:
+                out.append([self._base(x) for x in g])
+            except (TypeError, ValueError):
+                raise TypeError(bad) from None
+        return out
+
+    def __getattr__(self, name):
+        if name in _MORE_SPACE and _load_more():
+            return getattr(self, name)
+        raise AttributeError("'%s' object has no attribute '%s'" % (type(self).__name__, name))
+
+    def __dir__(self):
+        return sorted(set(object.__dir__(self)) | _MORE_SPACE)
+
+    def __add__(self, other):
+        if not isinstance(other, FFVectorSpace):
+            return NotImplemented
+        if not self._same_ambient(other):
+            raise ArithmeticError("self and other must have the same ambient space")
+        return FFSubspace(self._base, self._n, self._basis_rows() + other._basis_rows())
+
+    def __and__(self, other):
+        return self.intersection(other) if isinstance(other, FFVectorSpace) else NotImplemented
+
+    # (by inclusion)
+    def __le__(self, other):
+        return self.is_subspace(other) if isinstance(other, FFVectorSpace) else NotImplemented
+
+    def __ge__(self, other):
+        return other.is_subspace(self) if isinstance(other, FFVectorSpace) else NotImplemented
+
+    def __lt__(self, other):
+        return self != other and self.is_subspace(other) if isinstance(other, FFVectorSpace) else NotImplemented
+
+    def __gt__(self, other):
+        return self != other and other.is_subspace(self) if isinstance(other, FFVectorSpace) else NotImplemented
+
+    def _same_ambient(self, other):
+        return other._base is self._base and other._n == self._n
 
     def dimension(self):
         """n.
@@ -3950,6 +4115,27 @@ class FFVectorSpace:
         one, zero = self._base.one(), self._base.zero()
         return _Basis([FFVector(self._base, [one if i == j else zero for j in range(self._n)]) for i in range(self._n)])
 
+    def gens(self):
+        """The standard basis, as a tuple."""
+        return tuple(self.basis())
+
+    def basis_matrix(self):
+        """The basis as the rows of a matrix.
+
+        EXAMPLES::
+
+            sage: VectorSpace(GF(3), 2).basis_matrix()
+            [1 0]
+            [0 1]
+        """
+        M = FFMatrix(self._base, self._basis_rows(), self._n)
+        M.set_immutable()
+        return M
+
+    def ambient_vector_space(self):
+        """F^n."""
+        return self
+
     def zero(self):
         """The zero vector.
 
@@ -3960,6 +4146,8 @@ class FFVectorSpace:
         """
         _admit_vector(self._base, self._n)
         return FFVector(self._base, [0] * self._n)
+
+    zero_vector = zero
 
     def subspace(self, gens):
         """The subspace spanned by gens (echelonized basis).
@@ -3973,7 +4161,7 @@ class FFVectorSpace:
             [1 0 0 0 0 1 1 0]
             [0 1 0 0 0 1 1 0]
         """
-        return FFSubspace(self._base, self._n, _admitted_rows(self._base, gens, loose=True, structural=False))
+        return FFSubspace(self._base, self._n, self._generators(gens))
 
     span = subspace
 
@@ -3989,6 +4177,8 @@ class FFVectorSpace:
         return FFVector(self._base, [self._base.random_element() for _ in range(self._n)])
 
     def __contains__(self, v):
+        if isinstance(v, int) and not isinstance(v, bool):
+            return v == 0   # (the integer 0 is the zero vector)
         # (a vector of this degree whose ring coerces into the field, as Sage's: a GF(2) vector is in
         # GF(4)^n and a ZZ vector in GF(5)^n, a QQ or GF(3) one is not; audit B1407)
         if isinstance(v, FFVector):
@@ -4051,8 +4241,59 @@ class FFVectorSpace:
                 t //= q
             yield FFVector(self._base, c)
 
+    def __len__(self):
+        return int(self.cardinality())
+
+    def __getitem__(self, n):
+        """The n-th element in iteration order, or a list for a slice.
+
+        EXAMPLES::
+
+            sage: V = VectorSpace(GF(5), 2); V[7], V[-1], V[0:3]
+            ((2, 1), (4, 4), [(0, 0), (1, 0), (2, 0)])
+            sage: U = V.subspace([[1, 2]]); U[3], U[float(1.5)]
+            Traceback (most recent call last):
+            ...
+            TypeError: cannot convert non-integral float to integer
+        """
+        card = int(self.cardinality())
+        if isinstance(n, slice):
+            # only the elements asked for (a range is lazy): K[0:2] of a large
+            # space doesn't enumerate the whole space
+            return [self[i] for i in range(card)[n]]
+        n = int(_sa().ZZ(n)) if not isinstance(n, float) else _integral_index(n)
+        if n < 0:
+            n += card
+        if not 0 <= n < card:
+            raise ValueError("the rank must be in the range from 0 to %d" % (card - 1))
+        q = int(self._base.order())
+        cs = []
+        while n:
+            cs.append(n % q)
+            n //= q
+        if isinstance(self._base, _ff.IntegerModRing_):
+            cs = [self._base(c) for c in cs]   # (listed as 0, 1, ..., without making the list)
+        elif cs:
+            els = _field_elements(self._base)
+            cs = [els[c] for c in cs]
+        return self._combination(cs)
+
+    def _combination(self, cs):
+        """The combination of the basis with coefficients cs (trailing zeros left out)."""
+        _admit_vector(self._base, self._n)
+        return FFVector(self._base, cs + [self._base.zero()] * (self._n - len(cs)))
+
     def __eq__(self, o):
-        return isinstance(o, FFVectorSpace) and not isinstance(o, FFSubspace) and o._base is self._base and o._n == self._n
+        # (a subspace of full dimension is the ambient space)
+        if not isinstance(o, FFVectorSpace):
+            return NotImplemented
+        if not self._same_ambient(o) or self.dimension() != o.dimension():
+            return False
+        return self.dimension() == self._n or self._echelon_rows() == o._echelon_rows()
+
+    def __ne__(self, o):
+        r = self.__eq__(o)
+        return r if r is NotImplemented else not r
 
     def __hash__(self):
         return hash((repr(self._base), self._n))
@@ -4128,6 +4369,70 @@ class FFSubspace(FFVectorSpace):
             return s + "[]"
         return s + repr(FFMatrix(self._base, self._basis, self._n))
 
+    def __call__(self, x=0):
+        """The element of this subspace with the entries x, a TypeError when
+        that vector isn't in it.
+
+        EXAMPLES::
+
+            sage: U = VectorSpace(GF(3), 2).subspace([[1, 1]]); U([2, 2]).parent() == U
+            True
+            sage: U([1, 0])
+            Traceback (most recent call last):
+            ...
+            TypeError: element [1, 0] is not in free module
+        """
+        v = FFVectorSpace.__call__(self, x)
+        if any(v) and not self._holds(v._e):
+            raise TypeError("element %s is not in free module" % (x if isinstance(x, (list, tuple)) else v,))
+        v._space = self
+        return v
+
+    def zero(self):
+        """The zero vector."""
+        return self(0)
+
+    zero_vector = zero
+
+    def _basis_rows(self):
+        return [list(r) for r in self._basis]
+
+    def _echelon_rows(self):
+        return self._basis
+
+    def _holds(self, e):
+        """Whether the vector of field elements e is in the subspace."""
+        rows = self._basis + [list(e)]
+        return len(_echelon(rows, self._base, self._n, want_rows=False)[1]) == len(self._basis)
+
+    def subspace(self, gens):
+        """The subspace spanned by gens, vectors of this one.
+
+        EXAMPLES::
+
+            sage: U = VectorSpace(GF(3), 2).subspace([[1, 1]]); U.subspace([[2, 2]]) == U
+            True
+            sage: U.subspace([[0, 1]])
+            Traceback (most recent call last):
+            ...
+            ArithmeticError: argument gens (= [[0, 1]]) does not generate a submodule of self
+        """
+        rows = self._generators(gens)
+        S = FFSubspace(self._base, self._n, rows)
+        if not S.is_subspace(self):
+            raise ArithmeticError("argument gens (= %s) does not generate a submodule of self" % (gens if isinstance(gens, (list, tuple)) else rows,))
+        return S
+
+    def random_element(self):
+        """A random vector of the subspace.
+
+        EXAMPLES::
+
+            sage: U = VectorSpace(GF(5), 3).subspace([[1, 2, 3]]); U.random_element() in U
+            True
+        """
+        return self._combination([self._base.random_element() for _ in self._basis])
+
     def dimension(self):
         """The dimension.
 
@@ -4158,7 +4463,21 @@ class FFSubspace(FFVectorSpace):
             sage: V = VectorSpace(GF(2), 3); V.subspace([V([1, 1, 0])]).basis()
             [(1, 1, 0)]
         """
-        return _Basis([FFVector(self._base, r) for r in self._basis])
+        return _Basis(self.gens())
+
+    def gens(self):
+        """The basis, as a tuple of immutable vectors of this subspace.
+
+        EXAMPLES::
+
+            sage: U = VectorSpace(GF(2), 3).subspace([[1, 1, 0]]); U.gens()[0].parent() == U
+            True
+        """
+        vs = tuple(FFVector(self._base, r) for r in self._basis)
+        for v in vs:
+            v._space = self
+            v.set_immutable()
+        return vs
 
     def basis_matrix(self):
         """The basis as the rows of a matrix.
@@ -4168,7 +4487,9 @@ class FFSubspace(FFVectorSpace):
             sage: V = VectorSpace(GF(2), 3); V.subspace([V([1, 1, 0])]).basis_matrix()
             [1 1 0]
         """
-        return FFMatrix(self._base, self._basis, self._n)
+        M = FFMatrix(self._base, self._basis, self._n)
+        M.set_immutable()
+        return M
 
     def ambient_vector_space(self):
         """F^n.
@@ -4181,10 +4502,11 @@ class FFSubspace(FFVectorSpace):
         return VectorSpace(self._base, self._n)
 
     def __contains__(self, v):
-        if not isinstance(v, (FFVector, list, tuple)) or len(v) != self._n:
+        # (0, or a vector of the ambient space, as FFVectorSpace has it: a list
+        # or tuple is not a vector, as Sage's)
+        if not FFVectorSpace.__contains__(self, v):
             return False
-        rows = self._basis + [[self._base(x) for x in v]]
-        return len(_echelon(rows, self._base, self._n, want_rows=False)[1]) == len(self._basis)
+        return isinstance(v, int) or self._holds([self._base(x) for x in v])
 
     def __iter__(self):
         els = _field_elements(self._base)
@@ -4203,9 +4525,6 @@ class FFSubspace(FFVectorSpace):
             w._space = self
             yield w
 
-    def __len__(self):
-        return int(self._base.order()) ** len(self._basis)
-
     def __getitem__(self, n):
         """The n-th element in iteration order, or a list for a slice, as Sage's.
 
@@ -4221,24 +4540,13 @@ class FFSubspace(FFVectorSpace):
             sage: K[5]
             Traceback (most recent call last):
             ...
-            ValueError: the value must be in the range from 0 to 1
+            ValueError: the rank must be in the range from 0 to 1
         """
-        if isinstance(n, slice):
-            # only the elements asked for (a range is lazy): K[0:2] of a large
-            # space doesn't enumerate the whole space
-            return [self[i] for i in range(len(self))[n]]
-        card = len(self)
-        n = int(n)
-        if n < 0:
-            n += card
-        if not 0 <= n < card:
-            raise ValueError("the value must be in the range from 0 to %d" % (card - 1))
-        els = _field_elements(self._base)
-        q = len(els)
+        return FFVectorSpace.__getitem__(self, n)
+
+    def _combination(self, cs):
         v = [self._base.zero()] * self._n
-        for r in self._basis:
-            c = els[n % q]
-            n //= q
+        for c, r in zip(cs, self._basis):
             if c:
                 v = [a + c * b for a, b in zip(v, r)]
         w = FFVector(self._base, v)
@@ -4255,11 +4563,12 @@ class FFSubspace(FFVectorSpace):
         """
         return _sa().Integer(int(self._base.order()) ** len(self._basis))
 
-    def __eq__(self, o):
-        return isinstance(o, FFSubspace) and o._base is self._base and o._n == self._n and o._basis == self._basis
+    __eq__ = FFVectorSpace.__eq__
 
     def __hash__(self):
-        return hash((repr(self._base), self._n, tuple(tuple(r) for r in self._basis)))
+        if len(self._basis) == self._n:
+            return FFVectorSpace.__hash__(self)   # (equal to the ambient space)
+        return hash((repr(self._base), self._n, tuple(tuple(r) for r in self._echelon_rows())))
 
 
 def VectorSpace(base, n):
@@ -4308,14 +4617,19 @@ _MORE_MATRIX = frozenset([
     "_row_index", "_col_index", "_with", "_checked_indices", "_numeric_route", "_split_eigenvalues", "_eigenvectors",
     "_eigenspaces", "_jordan_chains", "_invariant_factors", "_square_for",
 ])
+_MORE_SPACE = frozenset([
+    "intersection", "is_subspace", "is_submodule", "subspace_with_basis", "span_of_basis", "echelonized_basis",
+    "echelonized_basis_matrix", "coordinates", "coordinate_vector", "linear_combination_of_basis", "gen", "ngens",
+    "rank", "list", "an_element", "is_full", "is_ambient", "is_finite", "_user_space",
+])
 _MORE_VECTOR = frozenset([
     "inner_product", "pairwise_product", "outer_product", "monic", "normalized", "lift", "lift_centered", "concatenate",
 ])
 
 
 def _load_more():
-    """Copy lib/_sage_ffmat_more.py's methods onto FFMatrix and FFVector
-    (once); True when they are there.
+    """Copy lib/_sage_ffmat_more.py's methods onto FFMatrix, FFVector and
+    FFVectorSpace (once); True when they are there.
 
     EXAMPLES::
 
@@ -4325,7 +4639,8 @@ def _load_more():
     """
     if "LU" not in FFMatrix.__dict__:
         import _sage_ffmat_more as m
-        for cls, more, names in ((FFMatrix, m.FFMatrixMethods, _MORE_MATRIX), (FFVector, m.FFVectorMethods, _MORE_VECTOR)):
+        for cls, more, names in ((FFMatrix, m.FFMatrixMethods, _MORE_MATRIX), (FFVector, m.FFVectorMethods, _MORE_VECTOR),
+                                 (FFVectorSpace, m.FFVectorSpaceMethods, _MORE_SPACE)):
             got = {k for k in vars(more) if not k.startswith("__")}
             if got != names:
                 raise AssertionError("_sage_ffmat_more and _MORE_* disagree: %s" % sorted(got ^ names))
