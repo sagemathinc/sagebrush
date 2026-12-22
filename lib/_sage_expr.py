@@ -1978,7 +1978,6 @@ class Expression:
             last = _var_name(a)
             before = r
             r = _diff_steps(r, last, 1)
-
         return r
 
     derivative = differentiate = diff
@@ -2969,7 +2968,22 @@ def _limit_of(f, v, a, d):
         import _sage_expr_more
         s = _sage_expr_more._zero_powers(f, v, a, d)._s
     if a in ("n0/1;", "c+", "c-"):
-        s, a, d = _limit_in_power(s, v, a, d)
+        changed = _limit_in_power(s, v, a, d)
+        if changed != (s, a, d):
+            try:
+                l = _limit_at(changed[0], v, changed[1], changed[2])
+                if v not in l._names():
+                    return l
+            except (ValueError, NotImplementedError):
+                pass
+            # (not found with v^g as the variable: the answer, or the refusal,
+            # is the one for f itself, never one that shows the other limit)
+    return _limit_at(s, v, a, d)
+
+
+def _limit_at(s, v, a, d):
+    """The engine's limit of the expression string s, by way of 1/v where
+    exponentials meet negative powers at 0."""
     if a == "n0/1;" and "{n-" in s and "P{ce}{" in s:
         import _sage_expr_more
         return _sage_expr_more._limit_essential(s, v, d)

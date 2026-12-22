@@ -1255,10 +1255,9 @@ def _limit_essential(s, v, d):
     def side(sign):
         return _one("limit", Expression(s).subs({x: sign / x})._s, v, "c+", "")
     try:
-        if d:
-            return side(1 if d == "+" else -1)
-        l, r = side(-1), side(1)
-        if repr(l) == repr(r):
+        l = side(-1 if d == "-" else 1)
+        # (a result that still holds v is about 1/v: f's own limit instead)
+        if v not in l._names() and (d or repr(side(-1)) == repr(l)):
             return l
     except (ValueError, NotImplementedError):
         pass

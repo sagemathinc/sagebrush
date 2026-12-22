@@ -1,0 +1,63 @@
+x order 0 | [0, 1/x, 1/x, a, 0, 1]
+x order 0 elsewhere | [2, a, 0, 0]
+order 1 | [0, x, 1/x]
+at oo | [1/x, 0, 1/x + 1, 1/x - 1/x^2 + 1/x^3, x + 1/x - 1/x^2 - 1, 1/x + 1/2/x^2 + 1, -1/x + 1/x^2 + 1]
+at -oo | 1/x
+two variables | [True, True, True]
+two variables, low order | (0, x + y)
+order 3/2 | ERR NotImplementedError | Wrong arguments passed to taylor. See taylor? for more details.
+order 3.5 | ERR NotImplementedError | Wrong arguments passed to taylor. See taylor? for more details.
+order y | ERR NotImplementedError | Wrong arguments passed to taylor. See taylor? for more details.
+order 2.0 | 1/2*x^2 + x + 1
+series | [0, 1*x^(-3) + 1*x + Order(x^2), 1*x^(-2) + 1*x^(-1) + 1 + 1*x + Order(x^2)]
+diff of numbers | (1, 0, 5, 5/2, 0, 1.50000000000000, 0)
+abs, x real | (x/abs(x), 1, 0, -2)
+a^x, a == 0 | 0
+others, a == 0 | (2, 1, y + 4)
+a^x, a == 2 | (+Infinity, 0, +Infinity)
+0^x | (0, 0, 0)
+limit 0 at 0, None | 0
+limit 1 at 0, + | 0
+limit 2 at 0, + | 0
+limit 3 at 0, + | +Infinity
+limit 4 at 0, - | 0
+limit 5 at 0, - | 0
+limit 6 at 0, + | 1
+limit 7 at 0, - | -1
+limit 8 at 0, None | 1/2
+limit 9 at 0, None | 1
+limit 10 at 0, - | -Infinity
+limit 11 at 0, None | +Infinity
+limit 12 at 0, None | Infinity
+limit 13 at 0, None | 1
+limit 14 at 0, - | 1/2
+limit 15 at 0, - | 0
+limit 0 at -oo | 0
+limit 1 at -oo | -Infinity
+limit 2 at -oo | +Infinity
+limit 3 at -oo | 0
+limit 4 at -oo | 1/2
+x rational, x == 1/2 | [x == (1/2)]
+x rational, x == sqrt(2) | []
+x rational, x == 2 | [x == 2]
+x rational, x == 2^(1/3) | []
+x rational, x == sqrt(3) + sqrt(2) | []
+x rational, x == pi | []
+x rational, x == pi + 1 | []
+x rational, x == 1/pi | []
+x rational, x == 1/2 | [x == (1/2)]
+x rational, x == (pi + 1)/(pi + 2) | []
+x rational, x == I | []
+x noninteger, x == 3 | []
+x irrational, x == 3 | []
+x imaginary, x == 3 | []
+explicit_solutions | ([], [x == 0], [x == -1, x == 1])
+hold | (integrate(x, x), integrate(x, x, 0, 1), integrate(sin(x), x), 1/2*x^2)
+log_gamma | [2.56335248539200e-16, -5.12670497078400e-16, -3.75507922621724e-16, 1.50203169048690e-15, -0.0000577133422204713, -0.0000422752087721535, 0.284682870472919, 361.435540467778, 2.20258509288811e11, 6.89775527898214e302, 0.860047015376481 - 6.28318530717959*I, 0.000000000000000, 0.000000000000000]
+RR log_gamma | -0.0000577133422204713
+trivial zeros | (0, 0, 0, 1/120, 1/6*pi^2)
+a string | ERR TypeError | cannot coerce arguments: no canonical coercion from <class 'str'> to Symbolic Ring
+a string | ERR TypeError | cannot coerce arguments: no canonical coercion from <class 'str'> to Symbolic Ring
+a string | ERR TypeError | cannot coerce arguments: no canonical coercion from <class 'str'> to Symbolic Ring
+a string | ERR TypeError | cannot coerce arguments: no canonical coercion from <class 'str'> to Symbolic Ring
+not found | [True, True, True, True, True, True, True, True, True]
