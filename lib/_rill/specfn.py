@@ -237,7 +237,10 @@ def zapsmall(sess, call, args):
         if _arg(args, name) is not None:
             raise NotSupported("zapsmall() with %s" % name)
     abs_call = Lang(sym("abs"), [(None, Lang(sym("["), [(None, sym("x")), (None, Lang(sym("!"), [(None, sym("ina"))]))]))])
-    if x is NULL or isinstance(x, RList) or (isinstance(x, RVector) and x.type == "character"):
+    if x is NULL or (isinstance(x, (RList, RVector)) and not x.data and not x.attrs):
+        # (R 4.5.3: nothing to round, zapsmall(NULL) is NULL)
+        return x
+    if isinstance(x, RList) or (isinstance(x, RVector) and x.type == "character"):
         err = RError(NONNUM, abs_call)
         err.frames = ["zapsmall", "mFUN"]
         raise err

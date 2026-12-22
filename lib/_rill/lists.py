@@ -13,13 +13,20 @@ import math
 
 from . import mem
 from .eval import NotSupported, RError
-from .values import MISSING, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym
+from .values import MISSING, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym, has_class
 
 RANK = {"logical": 0, "integer": 1, "double": 2, "complex": 3, "character": 4}
 
 
 def names_of(v):
     return v.attrs.get("names") if isinstance(v, (RVector, RList)) and v.attrs else None
+
+
+def plain(v):
+    """Whether unlist() and sapply() take v by its elements and names alone: it has no other attribute, or is a Date
+    or a time difference, whose class they drop (R 4.5.3: sapply(list(as.Date(0:3)), mean) is 1.5)."""
+    return not v.attrs or set(v.attrs) <= {"names"} or (
+        set(v.attrs) <= {"names", "class", "units"} and (has_class(v, "Date") or has_class(v, "difftime")))
 
 
 def _only_names(v, what, simple_list=False):
@@ -299,9 +306,9 @@ def _leaves(x):
             continue
         if not isinstance(v, RVector):
             raise NotSupported("unlist() of this kind of value")
-        if v.attrs and set(v.attrs) != {"names"}:
+        if not plain(v):
             raise NotSupported("unlist() of a vector with attributes other than names")
-        if v.attrs:
+        if names_of(v) is not None:
             any_name = True
         leaves.append((None, v))
         k = len(v.data)

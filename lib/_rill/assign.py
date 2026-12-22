@@ -8,14 +8,16 @@ copy on modify), and a refusal leaves the variable as it was.  What R does, obse
   past the end grow x with NA (and "" names when x has names); a name not in x's names adds an element under
   that name; the value is recycled, with R's warning when the positions aren't a multiple of its length; the
   result's type is the higher of x's and the value's.
-- `x[[i]] <- value`: one position or name, one value.
+- `x[[i]] <- value`: one position or name, one value; of NULL (`x$name <- value` too) it makes a list, whatever
+  the value's length: x <- NULL; x[[2]] <- 1 is list(NULL, 1).  `x[i] <- value` of NULL makes a vector of an atomic
+  value, a list of a list.
+- a list takes any value by `[[<-` and `$<-`, a vector's elements one by one by `[<-`; NULL removes the elements;
+  positions past the end grow it with NULL.
 - `names(x) <- value`: as character, padded with NA; NULL removes them.
 - x's other attributes stay (a matrix's dim and dimnames, a factor's levels, a class): all of them when x keeps its
   length, all but dim and dimnames when it grows.  A Date, a factor and a time difference take the value as their
   own `[<-` methods do (_class_value): a value not among a factor's levels is NA, with R's warning; a value one of
   them would convert in a way not yet fitted is refused, never stored as plain numbers or codes.
-
-Lists have their own module (lists.py): their branches go on top of these.
 
 Memory (design section 8.5): each reserves its whole peak first, in one reservation: the result (sized by an
 upper bound read from the subscript, before anything is built), its names, the positions, the value coerced, and
@@ -28,9 +30,12 @@ import math
 from . import mem
 from .access import _positions, names_or_1d
 from .eval import NotSupported, RError
-from .values import MISSING, NULL, Lang, REnv, RList, RVector, Sym, has_class, sym
+from .lists import _only_names
+from .values import MISSING, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym, has_class, sym
 
-ORDER = ("logical", "integer", "double", "complex", "character")
+ORDER = ("logical", "integer", "double", "complex", "character", "list")
+# (a vector of one element, as a list holds a vector's elements: the vector, its data and the number)
+ELEMENT_BYTES = 256
 
 
 def _higher(a, b):
@@ -38,7 +43,9 @@ def _higher(a, b):
 
 
 def _coerce(v, to):
-    """v's elements as type `to` (base.coerce's rules)."""
+    """v's elements as type `to` (base.coerce's rules); a list's are the values themselves."""
+    if to == "list":
+        return [RVector(v.type, [e]) for e in v.data]
     from .base import coerce
     return coerce(v, to)
 
@@ -148,7 +155,7 @@ def _assign_empty(x, i, v, call):
     else nothing may be selected (an NA position counts), and x takes the higher type."""
     if x is NULL:
         return NULL
-    if not isinstance(x, RVector):
+    if not isinstance(x, (RVector, RList)):
         raise NotSupported("replacing in this kind of value")
     vt = v.type if isinstance(v, RVector) else None
     if vt is not None and has_class(x, "factor"):
@@ -174,8 +181,8 @@ def _assign_empty(x, i, v, call):
         if rtype == x.type and not grow:
             return x
         data = list(x.data) if rtype == x.type else _coerce(x, rtype)
-        data.extend(itertools.repeat(None, grow))
-        out = RVector(rtype, data)
+        data.extend(itertools.repeat(NULL if rtype == "list" else None, grow))
+        out = RList(data) if rtype == "list" else RVector(rtype, data)
         # (a one-way array's dimnames become its names when it grows, as in _assign)
         nm = names_or_1d(x) if grow else _names(x)
         out.attrs = _kept_attrs(x, None if nm is None else RVector("character", list(nm.data) + [""] * grow), grow > 0)
@@ -221,6 +228,8 @@ def subassign(sess, call, args, double=False):
             raise err
         # (`[<-.Date` with a zero-length value leaves x as it is, R: x[1] <- numeric(0), x[1] <- list())
         return args[0][1]
+    if not double and (isinstance(args[0][1], RList) or (args[0][1] is NULL and isinstance(raw, RList))):
+        return _list_assign(sess, call, args[0][1], i, raw)
     if raw is NULL or (isinstance(raw, RVector) and not raw.data):
         x = args[0][1]
         return _in_method(x, double, call, lambda c: _assign_empty(x, i, raw, c))
@@ -260,13 +269,15 @@ def _assign(sess, call, x, i, value, double=False):
     # (x's names, or a one-way array's dimnames, which become its names when it grows, R 4.5.3)
     own, nm = _names(x), names_or_1d(x)
     bound = _size_bound(i, n)
-    # (the whole peak: the result, the positions, the value coerced, a name subscript's index, the names)
+    # (the whole peak: the result, the positions, the value coerced, a name subscript's index, the names; a vector's
+    # elements in a list are each a vector of one)
     extra = [(max(li, n), "integer"), (m, rtype)]
+    boxes = m * ELEMENT_BYTES if rtype == "list" and value.type != "list" else 0
     if by_name:
         extra.append((n + li, "integer"))
     if nm is not None or by_name:
         extra.append((bound, "character"))
-    with mem.reserve(bound, rtype, *extra):
+    with mem.reserve(bound, rtype, *extra, extra_bytes=boxes):
         pos, added = _assign_positions(i, x, call)
         if any(p is None for p in pos):
             if m > 1:
@@ -285,11 +296,11 @@ def _assign(sess, call, x, i, value, double=False):
             # (a logical subscript longer than x grows it to the subscript's length, R 4.5.3)
             size = max(size, len(i.data))
         data = list(x.data) if x.type == rtype else _coerce(x, rtype)
-        data.extend(itertools.repeat(None, size - n))
+        data.extend(itertools.repeat(NULL if rtype == "list" else None, size - n))
         vals = value.data if value.type == rtype else _coerce(value, rtype)
         for k, p in enumerate(pos):
             data[p] = vals[k % m]
-        out = RVector(rtype, data)
+        out = RList(data) if rtype == "list" else RVector(rtype, data)
         names = None
         # (a one-way array replaced in by name with `[<-` is a vector named by its dimnames, as when it grows, R 4.5.3:
         # d["v"] <- 9L of a Date made from a table is no longer an array; d[["v"]] <- 9L still is)
@@ -308,6 +319,89 @@ def _raise(err):
     raise err
 
 
+def _list_assign(sess, call, x, i, value):
+    """x[i] <- value for a list x, or for NULL when value is a list: x takes value's elements, a vector's as vectors
+    of one; NULL removes the elements selected (R 4.5.3)."""
+    if x is NULL:
+        if not value.data:
+            return NULL
+        x = RList([])
+    _only_names(x, "[<-")
+    if value is NULL:
+        return _without(x, i, call)
+    if not isinstance(value, (RVector, RList)):
+        raise NotSupported("replacing with this kind of value")
+    return _assign(sess, call, x, i, value) if value.data else _assign_empty(x, i, value, call)
+
+
+def _without(x, i, call):
+    """The list x[i] <- NULL leaves: x grown with NULLs to the highest position selected (or to a longer logical
+    subscript's length), then without the positions selected (R 4.5.3: x <- list(1, 2); x[4] <- NULL is
+    list(1, 2, NULL)); a name x doesn't have selects nothing."""
+    n, nm = len(x.data), _names(x)
+    li = len(i.data) if isinstance(i, RVector) else n
+    bound = _size_bound(i, n)
+    with mem.reserve(bound, "list", (max(li, n), "integer"), (max(li, n), "integer"), (n + li, "integer"),
+                     *([(bound, "character")] if nm is not None else [])):
+        pos, added = _assign_positions(i, x, call)
+        drop = {p for p in pos if p is not None and p not in added}
+        size = max(n, max(drop, default=-1) + 1)
+        if isinstance(i, RVector) and i.type == "logical":
+            size = max(size, len(i.data))
+        kept = [k for k in range(size) if k not in drop]
+        data = [x.data[k] if k < n else NULL for k in kept]
+        if nm is None:
+            return RList(data)
+        return RList(data, {"names": RVector("character", [nm.data[k] if k < n else "" for k in kept])})
+
+
+def _one_position(kind, k, n, call):
+    """The position from 1 that x[[k]] <- value writes in an x of n elements, k an integer read from a subscript of
+    type kind, with R's errors.  A negative index must leave exactly one element, so only of two: x[[-1]] is the
+    second; of one element or none, R's "less than one"; of more, or past the end, "more than one" (R 4.5.3)."""
+    where = "OneIndex <real>" if kind == "double" else "integerOneIndex"
+    if k == 0 or (k < 0 and n <= 1):
+        raise RError("attempt to select less than one element in " + where, call)
+    if k < 0 and (n > 2 or -k > 2):
+        raise RError("attempt to select more than one element in " + where, call)
+    return 3 + k if k < 0 else k
+
+
+def _list_assign2(sess, call, x, i, value):
+    """x[[i]] <- value for a list x or NULL, of which it makes a list (R 4.5.3): value, of any length, is the element;
+    NULL removes it."""
+    if x is NULL:
+        if value is NULL:
+            # (whatever the subscript: x <- NULL; x[[0]] <- NULL is NULL)
+            return NULL
+        x = RList([])
+    _only_names(x, "[[<-")
+    if not (value is NULL or isinstance(value, (RVector, RList, RClosure, RBuiltin, Lang, Sym))):
+        raise NotSupported("a list of this kind of value")
+    if isinstance(i, RList) or (isinstance(i, RVector) and i.type == "complex" and len(i.data) == 1):
+        raise RError("invalid subscript type '%s'" % i.type, call)
+    if i is NULL or (isinstance(i, RVector) and not i.data):
+        raise RError("attempt to select less than one element in OneIndex", call)
+    if not isinstance(i, RVector) or len(i.data) != 1:
+        raise NotSupported("[[<- with this subscript")
+    n = len(x.data)
+    if i.type != "character":
+        e = i.data[0]
+        if i.type == "double" and (e is None or e != e or e == math.inf):
+            if value is NULL:
+                return x
+            raise NotSupported("[[<- with an NA subscript")
+        # (an NA and -Inf are the lowest integer, so R's errors for a negative subscript)
+        k = -2 ** 31 if e is None or e == -math.inf else int(e)
+        i = RVector("integer", [_one_position(i.type, k, n, call)])
+    if value is not NULL:
+        return _assign(sess, call, x, i, RList([value]), double=True)
+    if i.type == "integer" and i.data[0] > n:
+        # (x[[5]] <- NULL leaves a shorter list as it is, where x[5] <- NULL grows it)
+        return x
+    return _without(x, i, call)
+
+
 def subassign2(sess, call, args):
     """`[[<-`(x, i, value): one element."""
     if len(args) != 3:
@@ -315,8 +409,10 @@ def subassign2(sess, call, args):
     if isinstance(args[0][1], REnv):
         from .envs import env_subassign2
         return env_subassign2(sess, args[0][1], args[1][1], args[2][1], call)
-    x = _target(args[0][1], call)
     i, value = args[1][1], args[2][1]
+    if args[0][1] is NULL or isinstance(args[0][1], RList):
+        return _list_assign2(sess, call, args[0][1], i, value)
+    x = _target(args[0][1], call)
     if value is NULL or (isinstance(value, RVector) and not value.data):
         # (a factor's under its method's call and frames, R 4.5.3: "Error in x[[...]] <- m")
         return _in_method(x, True, call, lambda c: _raise(RError("replacement has length zero", c)))
@@ -336,18 +432,8 @@ def subassign2(sess, call, args):
         e = i.data[0]
         if e is None or (isinstance(e, float) and (e != e or math.isinf(e))):
             raise NotSupported("[[<- with an NA subscript")
-        where = "OneIndex <real>" if i.type == "double" else "integerOneIndex"
-        k, n = int(e), len(x.data)
-        if k < 0:
-            # (a negative index must leave exactly one element, so only of two: x[[-1]] is the second; of one
-            # element or none, R's "less than one"; of more, or past the end, "more than one", R 4.5.3)
-            if n <= 1:
-                raise RError("attempt to select less than one element in " + where, call)
-            if n > 2 or -k > 2:
-                raise RError("attempt to select more than one element in " + where, call)
-            i = RVector("integer", [3 + k])
-        elif k < 1:
-            raise RError("attempt to select less than one element in " + where, call)
+        if e < 1:
+            i = RVector("integer", [_one_position(i.type, int(e), len(x.data), call)])
     elif i.type != "character":
         raise NotSupported("[[<- with a %s subscript" % i.type)
     return subassign(sess, call, [args[0], (None, i), ("value", value)], double=True)

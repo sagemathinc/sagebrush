@@ -494,6 +494,8 @@ def arith(sess, call, args):
     if any(_is_dim_table(v) for _, v in args):
         return _table_arith(sess, call, args)
     if len(args) == 1:
+        if args[0][1] is NULL:
+            raise RError("invalid argument to unary operator", call)
         return unary(sess, call, op, _vec(args[0][1]))
     x, y = _vec(args[0][1]), _vec(args[1][1])
     _check_attrs(x, y)
@@ -599,6 +601,9 @@ def absolute(sess, call, args):
         raise RError("non-numeric argument to mathematical function", call)
     if _factor_kind(x):
         raise RError("‘abs’ not meaningful for factors", Lang(sym("Math.factor"), call.args))
+    if x.attrs and has_class(x, "Date"):
+        from .dates import math_error
+        raise math_error("abs", call, x)
     kind = "integer" if x.type in ("logical", "integer") else "double"
     with mem.reserve(len(x.data), kind):
         if x.type == "complex":
@@ -618,7 +623,7 @@ _COMPARE = {"==": lambda a, b: a == b, "!=": lambda a, b: a != b, "<": lambda a,
 
 def compare(sess, call, args, op=None):
     """A comparison; op is the operator when call names a method (Ops.Date's `<.default`(d, m))."""
-    if any(has_class(v, "Date") for _, v in args):
+    if any(v.attrs and (has_class(v, "Date") or has_class(v, "difftime")) for _, v in args if isinstance(v, RVector)):
         from .dates import comparison
         return comparison(sess, call, args)
     op = op or call.fn.name
@@ -668,9 +673,14 @@ def _logical_data(v):
 def logic(sess, call, args):
     op = call.fn.name
     if op == "!":
+        if args[0][1] is NULL:
+            raise RError("invalid argument type", call)
         x = _vec(args[0][1])
         _check_attrs(x)
         if x.type not in ("logical", "integer", "double", "complex"):
+            if not x.data:
+                # (R 4.5.3: !character(0) is logical(0), with no names or dim)
+                return RVector("logical", [])
             raise RError("invalid argument type", call)
         with mem.reserve(len(x.data), "logical", (len(x.data), "logical")):
             return RVector("logical", [None if e is None else not e for e in _logical_data(x)],
@@ -887,7 +897,8 @@ def _c_names(tag, v):
     """The names c() gives v's elements under argument name `tag` (R 4.5.3: rill-tests/access/): its own names,
     prefixed "tag." where it has a tag (an empty one by position, tag2); a tag alone on one element; tag1, tag2, ...
     on several."""
-    inner = v.attrs.get("names").data if v.attrs else None
+    inner = lists.names_of(v)
+    inner = None if inner is None else inner.data
     k = len(v.data)
     if inner is not None:
         if tag is None:

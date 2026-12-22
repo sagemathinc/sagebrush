@@ -32,6 +32,9 @@ What R prints, observed:
   included, trims nothing.  R's mean is a function that dispatches to
   mean.default, which its errors and warnings name (Calls: mean ->
   mean.default).
+- Dates and time differences: a Date or difftime first (time_class) goes to
+  dates.summary, and mean keeps its class and units; after another value it
+  counts as its numbers.
 - Factors: sum, prod, min, max and range dispatch on their first argument,
   so a factor there is Summary.factor's error (an ordered factor's sum or
   prod Summary.ordered's), its call the arguments' values with the factor as
@@ -325,10 +328,28 @@ def factor_summary(sess, call, args, name, skip=("na.rm",)):
     return summary(sess, call, args, name, vals)
 
 
+def time_class(args):
+    """The class R's Summary group dispatches on, of the first value among args (na.rm isn't one, NULL is), where it is
+    "Date" or "difftime"; else None."""
+    for name, v in args:
+        if name != "na.rm":
+            if not isinstance(v, RVector) or not v.attrs or "class" not in v.attrs:
+                return None
+            return next((c for c in v.attrs["class"].data if c in ("Date", "difftime")), None)
+    return None
+
+
 def sum_(sess, call, args):
     """Each argument summed on its own (exactly for integers, in extended precision for doubles), then the
     arguments' sums added in a double, or as integers while every running total fits (R 4.5.3:
     sum(0.1, 0.2, 0.3) is not 0.6, sum(1L, 2147483647L, -5L) is a double)."""
+    if time_class(args):
+        from .dates import summary
+        return summary(sess, call, args, "sum")
+    return _sum(sess, call, args)
+
+
+def _sum(sess, call, args):
     factor_summaries(sess, call, args, "sum")
     na_rm = _na_rm(args, call)
     vs = _values(args, "sum")
@@ -459,6 +480,9 @@ def _fold(part, total, own_first):
 def prod(sess, call, args):
     """Each argument's product on its own, in extended precision, then the arguments' products multiplied in a
     double (R 4.5.3: prod(1e200, 1e200, 1e-200) is Inf)."""
+    if time_class(args):
+        from .dates import summary
+        return summary(sess, call, args, "prod")
     factor_summaries(sess, call, args, "prod")
     na_rm = _na_rm(args, call)
     vs = _values(args, "prod")
@@ -570,13 +594,17 @@ def _better(cur, new, which, key):
 
 
 def min_(sess, call, args):
-    from .dates import extreme, first_is_date
-    return extreme(sess, call, args, "min") if first_is_date(args) else _extreme(sess, call, args, "min")
+    if time_class(args):
+        from .dates import summary
+        return summary(sess, call, args, "min")
+    return _extreme(sess, call, args, "min")
 
 
 def max_(sess, call, args):
-    from .dates import extreme, first_is_date
-    return extreme(sess, call, args, "max") if first_is_date(args) else _extreme(sess, call, args, "max")
+    if time_class(args):
+        from .dates import summary
+        return summary(sess, call, args, "max")
+    return _extreme(sess, call, args, "max")
 
 
 # ---------------------------------------------------------------- mean
@@ -603,6 +631,12 @@ def mean(sess, call, args):
             na_rm = isinstance(v, RVector) and v.type == "logical" and len(v.data) == 1 and v.data[0] is True
         else:
             raise NotSupported("mean() with other arguments")
+    if time_class([(None, x)]):
+        # (mean.Date and mean.difftime: the mean of the numbers, with the class and units, R 4.5.3)
+        from .dates import bare, restore
+        if x.type == "complex" or not (isinstance(trim, float) or (isinstance(trim, RVector) and not trim.attrs)):
+            raise NotSupported("mean() of dates or time differences like these")
+        return restore(mean(sess, call, [("x", bare(x)) if name == "x" else (name, v) for name, v in args]), x)
     from .factors import is_factor
     # (a factor is not numeric only while its codes are integers: arithmetic between a factor and an ordered one
     # leaves doubles, whose mean R takes, R 4.5.3; and the trim is read only after this check, so mean(factor("a"),

@@ -583,6 +583,10 @@ def _coercion(to):
             return RVector("character", text_of(v))
         if to == "character" and has_class(v, "difftime"):
             raise NotSupported("as.character() of a difftime value")
+        if to == "double" and len(args) > 1 and has_class(v, "difftime"):
+            from .dates import difftime_numbers
+            with mem.reserve(len(v.data), to):
+                return difftime_numbers(call, v, args[1:])
         from .factors import is_factor, labels_of
         if is_factor(v):
             # (a factor's labels to character and logical, its codes to numbers: R 4.5.3)

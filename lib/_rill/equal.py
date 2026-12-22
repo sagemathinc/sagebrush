@@ -219,7 +219,10 @@ def all_equal(sess, call, args):
     nt = 0 if target is NULL else len(target.data)
     nc = 0 if current is NULL else len(current.data)
     msgs = []
-    if mt != mc:
+    if mt != mc and target is NULL:
+        # (all.equal.NULL, R 4.5.3: no modes or lengths)
+        msgs.append("target is NULL, current is %s" % mc)
+    elif mt != mc:
         if _names(target) is not None or _names(current) is not None:
             raise NotSupported("all.equal() of values of different modes with names")
         msgs.append("Modes: %s, %s" % (mt, mc))
