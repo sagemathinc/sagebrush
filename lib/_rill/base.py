@@ -934,6 +934,25 @@ def _frame_print_args(call, args):
     return kept
 
 
+def _list_class(v, name):
+    return isinstance(v, RList) and v.attrs and "class" in v.attrs and name in v.attrs["class"].data
+
+
+def _unjustified(v):
+    """Whether print(v, right = TRUE) is print(v): a value without strings to justify (R 4.5.3)."""
+    if v is NULL or isinstance(v, (RClosure, RBuiltin, REnv, Lang, Sym)):
+        return True
+    if isinstance(v, RList):
+        return any(_list_class(v, c) for c in ("lm", "summary.lm", "warnings"))
+    if not isinstance(v, RVector) or factors.is_factor(v):
+        return False
+    if _is_table_class(v):
+        # (counts and proportions are justified right already; summary("a") is a table of strings under its names)
+        return v.type != "character" or "dim" not in v.attrs
+    return v.type != "character" and (set(v.attrs or ()) <= {"names", "dim", "dimnames", "origin"}
+                                      or any(has_class(v, c) for c in ("AsIs", "difftime")))
+
+
 def print_(sess, call, args):
     # (a loaded package's print method for x's class takes the call's arguments: print.tbl_df's width; dispatch.py)
     if sess.s3_methods:
@@ -1000,8 +1019,8 @@ def print_(sess, call, args):
     for name, _ in args:
         if name in ("print.gap", "na.print") and not table:
             raise NotSupported("print(%s =) of this kind of value" % name)
-    if quote and not date and (table or isinstance(v, (RVector, RList)) and v.attrs and "class" in v.attrs) \
-            and not frames.is_df(v):
+    summary_lm = _list_class(v, "summary.lm")
+    if quote and (table and v.data or factors.is_factor(v) or summary_lm):
         # (R quotes a factor's labels and levels, and a table's and a summary's numbers)
         raise NotSupported("print(quote = TRUE) of this kind of value")
     if quote is False and not date and not table and not frames.is_df(v) and (not isinstance(v, RVector) or v.type == "character" or v.attrs) and not (
@@ -1011,14 +1030,17 @@ def print_(sess, call, args):
             and set(v.attrs) <= {"dim", "dimnames", "names"}
             and isinstance(v.attrs.get("names"), RVector) and not v.attrs["names"].data):
         raise NotSupported("print(quote = FALSE) of this kind of value")
-    if right and not frames.is_df(v) and not (v is NULL or isinstance(v, RVector) and (
-            # (only strings are justified; those with a class, more than two extents or other attributes aren't fitted)
-            v.type != "character" and set(v.attrs or ()) <= {"names", "dim", "dimnames"}
-            or set(v.attrs or ()) <= {"names"} or "dim" in v.attrs and len(v.attrs["dim"].data) == 2
-            and set(v.attrs) <= {"dim", "dimnames"})):
+    if right and not frames.is_df(v) and not _unjustified(v) and not (
+            factors.is_factor(v) and "dim" not in v.attrs) and not (
+            # (strings with a class, more than two extents or other attributes aren't fitted; a list's are justified
+            # element by element)
+            isinstance(v, (RVector, RList)) and (set(v.attrs or ()) <= {"names"} or isinstance(v, RVector)
+            and "dim" in v.attrs and len(v.attrs["dim"].data) == 2 and set(v.attrs) <= {"dim", "dimnames"})):
         raise NotSupported("print(right = TRUE) of this kind of value")
-    if right is False and table:
-        raise NotSupported("print(right = FALSE) of a table")
+    if right is False and (summary_lm or table and v.type != "character" and "dim" in v.attrs
+                           and len(v.attrs["dim"].data) > 1):
+        # (their heads are justified left, a one-way table's not)
+        raise NotSupported("print(right = FALSE) of this kind of value")
     print_value(sess, v, digits, width, max_print, gap, quote=quote, right=right)
     sess.visible = False
     return v
@@ -1133,7 +1155,7 @@ def print_value(sess, v, digits=None, width=None, max_print=None, gap=1, quote=N
         dates.print_value(v, sess.write_out, opts, quote is not False)
         return
     if factors.is_factor(v):
-        _print_factor(sess, v, opts)
+        _print_factor(sess, v, opts, bool(right))
         return
     if isinstance(v, RVector) and v.attrs and "class" in v.attrs and "summaryDefault" in v.attrs["class"].data:
         from .stats import print_summary_default
@@ -1171,7 +1193,7 @@ def print_value(sess, v, digits=None, width=None, max_print=None, gap=1, quote=N
         print_summary_lm(sess, v, digits)
         return
     if isinstance(v, RList):
-        _print_list(sess, v, opts)
+        _print_list(sess, v, opts, bool(right))
         return
     if (isinstance(v, RVector) and v.attrs and "dim" in v.attrs and "names" in v.attrs
             and set(v.attrs) <= {"dim", "dimnames", "names"}):
@@ -1287,7 +1309,7 @@ def _print_with_attributes(sess, v, digits):
             print_value(sess, a, digits)
 
 
-def _print_factor(sess, v, opts):
+def _print_factor(sess, v, opts, right=False):
     # (print(f, width = 40) sets the levels line's width alone: the labels keep options("width"), R 4.5.3)
     ordered = "ordered" in v.attrs["class"].data
     line = fmt.levels_line(factors.levels_of(v), ordered, opts.width)
@@ -1314,15 +1336,15 @@ def _print_factor(sess, v, opts):
     # (the labels as strings, laid out as a character vector of them would be: its own reservation)
     with _print_reservation(RVector("character", ["<NA>" if s is None else s for s in labels],
                                     {"names": names} if names is not None else None)):
-        fmt.print_factor(labels, line, ordered, names.data if names is not None else None, sess.write_out, opts)
+        fmt.print_factor(labels, line, ordered, names.data if names is not None else None, sess.write_out, opts, right)
 
 
-def _print_list(sess, v, opts):
+def _print_list(sess, v, opts, right=False):
     """print() of a list, as R 4.5.3 prints one (rill-tests/list/): each element under its tag ($name, $`name`,
     $<NA>, or [[k]] where it has none), the tags of nested lists prefixed by their parents', each element followed
     by a blank line; an empty list is list() (named list() with names).  Every element is checked, and the peak
     reserved, before anything is written: one leaf is laid out at a time, so the peak is the largest leaf's layout
-    with the longest tag (§8.5).  The walks keep their own stacks (nesting is as deep as the evaluator allows)."""
+    with the longest tag (§8.5).  right justifies its strings (fmt.print_value).  The walks keep their own stacks (nesting is as deep as the evaluator allows)."""
     write = sess.write_out
     strings = extra = tag_chars = 0
     stack = [(v, 0)]  # (list, the characters of its tag prefix)
@@ -1347,7 +1369,7 @@ def _print_list(sess, v, opts):
         return
     # (a tag is built, then written with its newline: twice its characters)
     with mem.reserve(0, "character", (strings, "character"), extra_bytes=extra + 2 * (tag_chars + 1)):
-        _write_list(v, write, opts)
+        _write_list(v, write, opts, right)
 
 
 def _printable_list_leaf(v):
@@ -1381,7 +1403,7 @@ def _list_tag(nm, i):
     return "$" + fmt.deparse_symbol(nm)
 
 
-def _write_list(v, write, opts):
+def _write_list(v, write, opts, right=False):
     frames = [(v, "", 0)]
     while frames:
         x, prefix, i = frames.pop()
@@ -1400,7 +1422,7 @@ def _write_list(v, write, opts):
         if isinstance(e, RList):
             write("named list()\n" if e.attrs else "list()\n")
         else:
-            fmt.print_value(e, write, opts)
+            fmt.print_value(e, write, opts, right=right)
         write("\n")
 
 

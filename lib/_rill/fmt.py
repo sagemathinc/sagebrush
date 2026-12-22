@@ -299,11 +299,11 @@ def print_value(v, write, opts=DEFAULT, quote=True, right=False):
     return True
 
 
-def print_factor(labels, line, ordered, names, write, opts=DEFAULT):
+def print_factor(labels, line, ordered, names, write, opts=DEFAULT, right=False):
     """print() of a factor (R 4.5.3, rill-tests/fac/): its labels unquoted, NA as <NA>, laid out as a character
-    vector (left-justified, or under its names), then line, its levels_line; an empty factor is factor() (ordered()
-    for an ordered one).  Labels and levels are escaped as print() escapes a string, without quotes: a newline is
-    \\n."""
+    vector (left-justified, right-justified with right, or under its names), then line, its levels_line; an empty
+    factor is factor() (ordered() for an ordered one).  Labels and levels are escaped as print() escapes a string,
+    without quotes: a newline is \\n."""
     if not labels:
         write("ordered()\n" if ordered else "factor()\n")
     else:
@@ -317,7 +317,7 @@ def print_factor(labels, line, ordered, names, write, opts=DEFAULT):
             per = max(1, (opts.width - labw) // (w + 1))
             for i in range(0, n, per):
                 lab = ("[%d]" % (i + 1)).rjust(labw)
-                write(lab + "".join(" " + _pad(s, w, True) for s in strs[i:i + per]) + "\n")
+                write(lab + "".join(" " + _pad(s, w, not right) for s in strs[i:i + per]) + "\n")
     write(line + "\n")
 
 

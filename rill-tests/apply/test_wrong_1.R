@@ -99,3 +99,15 @@ options(width = 40); print(head(iris, 2), quote = TRUE); print(iris[0, 1:2], quo
 d <- data.frame(n = c("a", "bbb"), x = c(1.23456, 22))
 print(d, qu = TRUE); print(d, q = NA); print(d, dig = 3); print(d, 3); print(d, digits = 3, quo = TRUE, right = FALSE)
 f <- function(...) print(...); f(d, dig = 3); invisible(lapply(list(d), print, qu = TRUE)); print(c(1.23456, 2), dig = 3)
+#-- print-right-changes-nothing
+print(table(c("a", "b", "b")), right = TRUE); print(table(a = c("aa", "bbbbb"), b = c("ccccccc", "d")), right = TRUE)
+print(prop.table(table(c("a", "b"), c("x", "y"))), right = TRUE); print(summary(c(1, 2, 3)), right = TRUE); print(summary("a"), right = TRUE)
+print(quote(a + b), right = TRUE); print(globalenv(), right = TRUE); print(NULL, right = TRUE); print(list(a = 1, b = 2), right = TRUE)
+print(I(1:3), right = TRUE); print(as.Date("2020-01-03") - as.Date("2020-01-01"), right = TRUE); print(julian(as.Date("2020-01-01")), right = TRUE)
+print(table(c("a long name", "b")), right = FALSE); print(table(character(0)), quote = TRUE)
+#-- print-right-quote-lm
+print(lm(mpg ~ wt, mtcars), quote = TRUE); print(lm(mpg ~ wt, mtcars), right = TRUE); print(summary(lm(mpg ~ wt, mtcars)), right = TRUE)
+#-- print-right-list-strings
+print(list("a", c("a", "bbb"), list(z = c("q", "longer"), m = matrix(c("a", "bb"), 2)), c(a = "x", bb = NA), 1:3), right = TRUE)
+#-- print-right-factor
+print(factor(1:3), right = TRUE); print(factor(c("a", "bbb", NA)), right = TRUE); print(setNames(factor(c("a", "bbb")), c("x", "yyyyy")), right = TRUE)

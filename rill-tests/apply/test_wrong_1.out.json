@@ -221,6 +221,30 @@
    "status": 0,
    "stderr": "",
    "stdout": "    n        x\n1   a  1.23456\n2 bbb 22.00000\n    n        x\n1   a  1.23456\n2 bbb 22.00000\n    n        x\n1   a  1.23456\n2 bbb 22.00000\n    n        x\n1   a  1.23456\n2 bbb 22.00000\n  n   x    \n1 a    1.23\n2 bbb 22.00\n    n        x\n1   a  1.23456\n2 bbb 22.00000\n    n        x\n1   a  1.23456\n2 bbb 22.00000\n[1] 1.23 2.00\n"
+  },
+  {
+   "id": "print-right-changes-nothing",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\na b \n1 2 \n       b\na       ccccccc d\n  aa          1 0\n  bbbbb       0 1\n   \n      x   y\n  a 0.5 0.0\n  b 0.0 0.5\n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n    1.0     1.5     2.0     2.0     2.5     3.0 \n   Length     Class      Mode \n        1 character character \na + b\n<environment: R_GlobalEnv>\nNULL\n$a\n[1] 1\n\n$b\n[1] 2\n\n[1] 1 2 3\nTime difference of 2 days\n[1] 18262\nattr(,\"origin\")\n[1] \"1970-01-01\"\n\na long name           b \n          1           1 \n< table of extent 0 >\n"
+  },
+  {
+   "id": "print-right-quote-lm",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\nCall:\nlm(formula = mpg ~ wt, data = mtcars)\n\nCoefficients:\n(Intercept)           wt  \n     37.285       -5.344  \n\n\nCall:\nlm(formula = mpg ~ wt, data = mtcars)\n\nCoefficients:\n(Intercept)           wt  \n     37.285       -5.344  \n\n\nCall:\nlm(formula = mpg ~ wt, data = mtcars)\n\nResiduals:\n    Min      1Q  Median      3Q     Max \n-4.5432 -2.3647 -0.1252  1.4096  6.8727 \n\nCoefficients:\n            Estimate Std. Error t value Pr(>|t|)    \n(Intercept)  37.2851     1.8776  19.858  < 2e-16 ***\nwt           -5.3445     0.5591  -9.559 1.29e-10 ***\n---\nSignif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1\n\nResidual standard error: 3.046 on 30 degrees of freedom\nMultiple R-squared:  0.7528,\tAdjusted R-squared:  0.7446 \nF-statistic: 91.38 on 1 and 30 DF,  p-value: 1.294e-10\n\n"
+  },
+  {
+   "id": "print-right-list-strings",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] \"a\"\n\n[[2]]\n[1]   \"a\" \"bbb\"\n\n[[3]]\n[[3]]$z\n[1]      \"q\" \"longer\"\n\n[[3]]$m\n     [,1]\n[1,]  \"a\"\n[2,] \"bb\"\n\n\n[[4]]\n  a  bb \n\"x\"  NA \n\n[[5]]\n[1] 1 2 3\n\n"
+  },
+  {
+   "id": "print-right-factor",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 3\nLevels: 1 2 3\n[1]    a  bbb <NA>\nLevels: a bbb\n    x yyyyy \n    a   bbb \nLevels: a bbb\n"
   }
  ],
  "file": "rill-tests/apply/test_wrong_1.R",
