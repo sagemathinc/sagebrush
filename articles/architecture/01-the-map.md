@@ -131,7 +131,7 @@ The engine records what a result depends on. The interface checks those dependen
 
 For modular symbols, a characteristic polynomial is rebuilt by CRT from computations modulo primes below $2^{31}$. A prime counts only if its space has exactly the dimension the formulas predict. The number of primes comes from a proven bound on the coefficients: Deligne's $|a| \le 2\sqrt q$ for cusp forms ($1 + q$ for Eisenstein series), sharpened with the exact sum of squares of the eigenvalues (24–25% fewer primes).
 
-For class groups and regulators, the engine records `certified` and `assumes`. A successful certificate with only GRH recorded is proven by default (see `lib/_erh.py`). MCP reports `proven (ERH)`. In Sage mode, `proof=False` also accepts a heuristic stopping estimate or probable primes in the maximal order. Use `proof=True, unconditional=True` for the independent proof without RH.
+For class groups and regulators, the engine records `certified` and `assumes`. A successful certificate with only GRH recorded is proven by default (see `lib/_erh.py`). MCP reports `proven (ERH)`. Miller's test proves large discriminant factors under GRH. In Sage mode, `proof=False` also accepts a heuristic stopping estimate or factors left unproven by work or memory limits. Use `proof=True, unconditional=True` for the independent class group certificate with the same maximal order checks.
 
 Source: [`README.md`](https://github.com/sagemathinc/sagebrush/blob/2fc4941b3993f9a09cb4a44ab6fccd5b55d5927d/README.md#how-proven-is-earned)
 

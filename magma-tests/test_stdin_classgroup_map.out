@@ -1,0 +1,101 @@
+Mapping from: GrpAb: g to Set of ideals of Maximal Equation Order with defining 
+polynomial x^3 + x^2 + 3*x - 6 over its ground order
+GrpAb Map
+Mapping from: GrpAb: g to Set of ideals of O
+Mapping from: GrpAb: G3 to Set of ideals of Maximal Order of Quadratic Field 
+with defining polynomial $.1^2 + 23 over the Rational Field
+Mapping from: Abelian Group isomorphic to Z/3
+Defined on 1 generator
+Relations:
+    3*$.1 = 0 to Set of ideals of Maximal Order of Quadratic Field with defining
+polynomial $.1^2 + 23 over the Rational Field
+Mapping from: GrpAb: U to RngOrd: O
+Mapping from: GrpAb: U2 to Maximal Order of K
+Mapping from: GrpAb: U2 to RngQuad: O2
+Mapping from: Abelian Group isomorphic to Z/2 + Z
+Defined on 2 generators
+Relations:
+    2*$.1 = 0 to Maximal Equation Order with defining polynomial x^3 + x^2 + 3*x
+    - 6 over its ground order
+1000000000000000000000000000000 Mapping from: GrpAb: g to Set of ideals of O
+1000000000000000000000000000000 Mapping from: GrpAb: U to RngOrd: O
+1000000000000000000000000000000 Mapping from: GrpAb: U2 to RngQuad: O2
+1000000000000000000000000000000 Mapping from: Abelian Group isomorphic to Z/3
+Defined on 1 generator
+Relations:
+    3*$.1 = 0 to Set of ideals of Maximal Order of Quadratic Field with defining
+polynomial $.1^2 + 23 over the Rational Field
+10000000000000000000000000000000000000000 Mapping from: GrpAb: g to Set of 
+ideals of O
+10000000000000000000000000000000000000000 Mapping from: GrpAb: U to RngOrd: O
+10000000000000000000000000000000000000000 Mapping from: GrpAb: U2 to RngQuad: O2
+10000000000000000000000000000000000000000 Mapping from: Abelian Group isomorphic
+to Z/3
+Defined on 1 generator
+Relations:
+    3*$.1 = 0 to Set of ideals of Maximal Order of Quadratic Field with defining
+polynomial $.1^2 + 23 over the Rational Field
+1000000000000000000000000000000000000000000000000000000000000 Mapping from: 
+GrpAb: g to Set of ideals of O
+1000000000000000000000000000000000000000000000000000000000000 Mapping from: 
+GrpAb: U to RngOrd: O
+1000000000000000000000000000000000000000000000000000000000000 Mapping from: 
+GrpAb: U2 to RngQuad: O2
+1000000000000000000000000000000000000000000000000000000000000 Mapping from: 
+Abelian Group isomorphic to Z/3
+Defined on 1 generator
+Relations:
+    3*$.1 = 0 to Set of ideals of Maximal Order of Quadratic Field with defining
+polynomial $.1^2 + 23 over the Rational Field
+1000000000000000000000000000000000000000000000000000000000000000000 Mapping 
+from: GrpAb: g to Set of ideals of O
+1000000000000000000000000000000000000000000000000000000000000000000 Mapping 
+from: GrpAb: U to RngOrd: O
+1000000000000000000000000000000000000000000000000000000000000000000 Mapping 
+from: GrpAb: U2 to RngQuad: O2
+1000000000000000000000000000000000000000000000000000000000000000000 Mapping 
+from: Abelian Group isomorphic to Z/3
+Defined on 1 generator
+Relations:
+    3*$.1 = 0 to Set of ideals of Maximal Order of Quadratic Field with defining
+polynomial $.1^2 + 23 over the Rational Field
+10000000000000000000000000000000000000000000000000000000000000000000000000000 
+Mapping from: GrpAb: g to Set of ideals of O
+10000000000000000000000000000000000000000000000000000000000000000000000000000 
+Mapping from: GrpAb: U to RngOrd: O
+10000000000000000000000000000000000000000000000000000000000000000000000000000 
+Mapping from: GrpAb: U2 to RngQuad: O2
+10000000000000000000000000000000000000000000000000000000000000000000000000000 
+Mapping from: Abelian Group isomorphic to Z/3
+Defined on 1 generator
+Relations:
+    3*$.1 = 0 to Set of ideals of Maximal Order of Quadratic Field with defining
+polynomial $.1^2 + 23 over the Rational Field
+Mapping from: GrpAb: g2 to Set of ideals of Maximal Order of Equation Order with
+defining polynomial x^3 - 54 over its ground order
+Mapping from: GrpAb: U5 to Maximal Order of Equation Order with defining 
+polynomial x^3 - 54 over its ground order
+100000000000000000000 Mapping from: GrpAb: g2 to Set of ideals of Maximal Order 
+of Equation Order with defining polynomial x^3 - 54 over its ground order
+100000000000000000000 Mapping from: GrpAb: U5 to Maximal Order of Equation Order
+with defining polynomial x^3 - 54 over its ground order
+10000000000000000000000000000000000000000 Mapping from: GrpAb: g2 to Set of 
+ideals of Maximal Order of Equation Order with defining polynomial x^3 - 54 over its ground order
+10000000000000000000000000000000000000000 Mapping from: GrpAb: U5 to Maximal 
+Order of Equation Order with defining polynomial x^3 - 54 over its ground order
+1000000000000000000000000000000000000000000000000000000000000 Mapping from: 
+GrpAb: g2 to Set of ideals of Maximal Order of Equation Order with defining 
+polynomial x^3 - 54 over its ground order
+1000000000000000000000000000000000000000000000000000000000000 Mapping from: 
+GrpAb: U5 to Maximal Order of Equation Order with defining polynomial x^3 - 54 over its ground order
+10000000000000000000000000000000000000000000000000000000000000000000000 Mapping 
+from: GrpAb: g2 to Set of ideals of Maximal Order of Equation Order with 
+defining polynomial x^3 - 54 over its ground order
+10000000000000000000000000000000000000000000000000000000000000000000000 Mapping 
+from: GrpAb: U5 to Maximal Order of Equation Order with defining polynomial x^3 - 54 over its ground order
+10000000000000000000000000000000000000000000000000000000000000000000000000000 
+Mapping from: GrpAb: g2 to Set of ideals of Maximal Order of Equation Order with
+defining polynomial x^3 - 54 over its ground order
+10000000000000000000000000000000000000000000000000000000000000000000000000000 
+Mapping from: GrpAb: U5 to Maximal Order of Equation Order with defining 
+polynomial x^3 - 54 over its ground order

@@ -74,6 +74,10 @@ fn sage_rows() {
         (13, 1, 3, vec![-4, 1]),
         (25, -1, 2, vec![1, 0, 1]),
         (37, -1, 3, vec![-3, 2, 1]),
+        (25, -1, 5, vec![0, 0, 1]),
+        (37, 1, 37, vec![1, -1, -1, 1]),
+        (49, 1, 7, vec![0, 0, 0, 0, -1, 1]),
+        (65, -1, 5, vec![1, 1, -2, -2, 1, 1]),
     ] {
         let want: Vec<_> = poly.into_iter().map(|x: i64| x.rem_euclid(67108859) as u64).collect();
         assert_eq!(linalg::charpoly(mat(n, s, q), 67108859), want, "{n} {s} {q}");
@@ -157,5 +161,54 @@ fn refused_admission() {
         farey_hecke(37, -1, 2, &mut Refuse).map(|_| ()).err(),
     ] {
         assert!(matches!(e, Some(sagebrush_modsym::farey::Error::Refused(_))), "{e:?}");
+    }
+}
+
+#[test]
+fn printed_basis() {
+    // Sage 10.10: ModularSymbols(n, 2, sign).manin_basis().
+    for (n, sign, expected) in [
+        (1, 0, vec![]),
+        (11, 0, vec![1, 9, 10]),
+        (25, -1, vec![26, 28]),
+        (37, 1, vec![1, 30, 33]),
+        (65, -1, vec![71, 74, 78, 79, 81]),
+        (91, 1, vec![1, 92, 98, 99, 100, 101, 105, 108, 109, 111]),
+        (169, 1, vec![1, 121, 139, 140, 149, 152, 154, 160, 165, 170, 176, 177, 178, 179, 180]),
+    ] {
+        let f = farey_coordinates(n, sign, &mut Free).unwrap();
+        assert_eq!(f.sage_basis(sign, &mut Free).unwrap(), expected, "{n} {sign}");
+    }
+}
+
+#[test]
+fn integer_charpoly() {
+    use sagebrush_arith::{nmod::Modulus, zmat::{charpoly, ZMat}};
+    use sagebrush_bigint::BigInt;
+    use sagebrush_modsym::{general::Character, general_exact};
+
+    // Sage 10.10, ModularSymbols(N, 2, 1).hecke_matrix(2).charpoly().list().
+    let rows: Vec<_> = include_str!("fixtures/farey_charpoly.txt")
+        .lines()
+        .map(|r| {
+            let (n, c) = r.split_once(' ').unwrap();
+            (n.parse::<u64>().unwrap(), Some(c))
+        })
+        .collect();
+    assert_eq!(rows.len(), 30);
+    let more = [166, 187, 210, 225, 256, 299, 310, 343, 385, 432, 527, 609, 625, 729, 819, 997, 1001, 1155, 1297, 1500];
+    for (n, fixture) in rows.into_iter().chain(more.map(|n| (n, None))) {
+        let rows = farey_hecke(n, 1, 2, &mut Free).unwrap();
+        let a = ZMat::from_rows(rows.into_iter().map(|r| r.into_iter().map(BigInt::from).collect()).collect());
+        let got = charpoly(&a);
+        let exact = general_exact::exact_charpoly(n, 2, &Character::trivial(n), 1, 2).unwrap();
+        let want: Vec<_> = exact.coeffs.into_iter().map(|mut c| c.remove(0)).collect();
+        assert_eq!(got, want, "N={n}");
+        if let Some(c) = fixture {
+            assert_eq!(got.iter().map(ToString::to_string).collect::<Vec<_>>().join(","), c, "N={n}");
+        } else {
+            let b = a.reduce(&Modulus::new(67108859));
+            assert_eq!(b.charpoly(), b.charpoly_hessenberg(), "N={n}");
+        }
     }
 }

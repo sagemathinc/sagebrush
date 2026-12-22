@@ -215,7 +215,7 @@ for (const files of [["src/compile.ts"], ["web/notebook/x.ts"], ["engine/poly/sr
     // engine suites are left to the merge_group run, like every other suite)
     const checks = [off.node, off.web, off.size_inputs].includes("true");
     // (and node-tests, with the former engine-node: every pull request, light or not; William, Dec 2 2026; and the
-    // census job, in seconds with no build, the same way: @sagebrush, Dec 3 2026)
+    // census job, in seconds with no build, the same way: the coordinator, Dec 3 2026)
     // (and, since batch merging, Dec 7 2026, with no merge_group run behind it: the examples and web-browser jobs the
     // pull request selects without light, and engine-cpython on its own paths; never engine-clippy; and web-runner,
     // web-export and web-lookalike the same way, the only jobs of their suites, #6039)

@@ -1,9 +1,4 @@
 {
- "src/runtime/types.ts :: descrReceiver :: if (formatSpecText(spec, \"__format__\") !== \"\") raise(T.TypeError, `unsupported format string passed to ${typeName(self)}.__format__`); #0": {
-  "class": "none",
-  "owner": "python",
-  "reason": "not a cap: object.__format__ accepts only an empty format spec and raises TypeError for any other, as CPython's object___format___impl"
- },
  "src/runtime/types.ts :: flush :: if (size > MAX_STR) raise(T.MemoryError); #0": {
   "class": "2",
   "owner": "pyjs containers/runtime memory",
@@ -61,6 +56,11 @@
   },
   "owner": "python",
   "reason": "2**53 - 1, JavaScript's limit on a typed array's length (ECMAScript ToIndex), checked before allocating: past it a MemoryError, a physical limit of the host (an engine may stop lower, its RangeError then a MemoryError too); not a cap of ours"
+ },
+ "src/runtime/types.ts :: tpName :: if (formatSpecText(spec, \"__format__\") !== \"\") raise(T.TypeError, `unsupported format string passed to ${typeName(self)}.__format__`); #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "not a cap: object.__format__ accepts only an empty format spec and raises TypeError for any other, as CPython's object___format___impl"
  },
  "src/runtime/types.ts :: typeModule :: NotADirectoryError: [112, 0, 16, 0, \"G\"], NotImplementedError: [72, 0, 16, 0, \"G\"], OSError: [112, 0, 16, 0, \"G\"], #0": {
   "class": "none",

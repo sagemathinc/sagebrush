@@ -66,7 +66,7 @@ check(u.className === "user other", "a kept message with a hostile mode: class o
   check(tag({ receipt: "delivered", settled: true }) === "Delivered to the running turn" && tag({ receipt: "queued", settled: true }).startsWith("Queued"), "settled never hides a receipt that says what became of it");
 }
 
-// ---- an agent's ids are keys, never a prototype's (daybreak3's E932-1): "__proto__" and "constructor" as a tool's call
+// ---- an agent's ids are keys, never a prototype's (the hardening review's E932-1): "__proto__" and "constructor" as a tool's call
 // and a prompt's id, in a turn made here and in one kept from before (an ordinary object, as JSON.parse makes it)
 {
   const p = newThread("p", "P");
@@ -104,7 +104,7 @@ check(u.className === "user other", "a kept message with a hostile mode: class o
   check(Object.getPrototypeOf(bt.tools) === Object.prototype && Object.getPrototypeOf(bt.attention) === Object.prototype && Object.hasOwn(bt.tools, "__proto__") && Object.hasOwn(bt.attention, "__proto__"),
     "a turn kept across a reload, its events going on: __proto__ is an own entry, the records' prototypes unchanged", { tools: Object.keys(bt.tools), att: Object.keys(bt.attention) });
 }
-// (grader's P6, P7 on #932 r2: in a kept turn, inherited names are never entries: a prompt "constructor" becomes a part
+// (the test review's P6, P7 on #932 r2: in a kept turn, inherited names are never entries: a prompt "constructor" becomes a part
 //  and is drawn; tool_output for calls "constructor" and "toString" that never started adds nothing and writes nowhere)
 {
   const k = newThread("k6", "K");
@@ -120,7 +120,7 @@ check(u.className === "user other", "a kept message with a hostile mode: class o
   check(kt.parts.some((x) => x.kind === "attention" && x.id === "constructor") && /data-attention="constructor"/.test(kh), "a kept turn: a prompt with id constructor becomes a part and is drawn", kt.parts);
   check(Object.keys(kt.tools).length === 0 && Object.output === undefined && Function.prototype.output === undefined && Object.prototype.output === undefined, "a kept turn: tool_output for calls constructor and toString that never started adds nothing, and writes onto no prototype", Object.keys(kt.tools));
 }
-// ---- usage and durations: finite, not negative, numbers (daybreak3's E932-2), as applied and again where drawn
+// ---- usage and durations: finite, not negative, numbers (the hardening review's E932-2), as applied and again where drawn
 {
   const q = newThread("q", "Q");
   let n = 0;
@@ -142,7 +142,7 @@ check(u.className === "user other", "a kept message with a hostile mode: class o
   check(/12 tokens/.test(draw({ output_tokens: 12 }, 1500)) && /1\.5 s/.test(draw({ output_tokens: 12 }, 1500)), "…and good ones shown", draw({ output_tokens: 12 }, 1500).slice(-200));
 }
 
-// ---- grader's rows on #932: a hostile name with no spaces, the 32-character bound, negative and non-finite numbers
+// ---- the test review's rows on #932: a hostile name with no spaces, the 32-character bound, negative and non-finite numbers
 // from the wire (JSON's 1e400 is Infinity), and a tool finished "running"
 {
   const g = newThread("g", "G");

@@ -34,6 +34,7 @@ interface Tok {
   line: number;
   col: number;
   sp: boolean; // whitespace (or a continuation) right before it
+  update?: boolean; // Octave read-modify-write target (analysis only)
   args?: string[]; // a command's words (format long)
   cont?: boolean; // (the end of input) the input ended in a continuation, `...`
 }
@@ -52,7 +53,15 @@ const OPS = ["==", "~=", "!=", "<=", ">=", "&&", "||", ".*", "./", ".\\", ".^", 
 // (save f -ascii); for any other name `x -1` is an expression.
 const DASH_COMMANDS = new Set(["save", "load", "format", "warning", "pkg", "close", "clear", "clearvars", "hold", "print", "graphics_toolkit", "addpath"]);
 
-export function lex(src: string): Tok[] {
+// The runtime spelling of a page-order identifier. The renamer checks
+// this same spelling against names taken anywhere in the notebook.
+export const octaveName = (name: string) => name.replace(/ʹ(\d+)$/, "__sb$1__");
+
+const OCTAVE_UPDATES = ["++", "--", "+=", "-=", "*=", "/=", "\\=", "^=", ".*=", "./=", ".\\=", ".^=", "&=", "|="];
+const OCTAVE_OPS = [...OCTAVE_UPDATES, ...OPS];
+
+export function lex(src: string, octave = false): Tok[] {
+  const ops = octave ? OCTAVE_OPS : OPS;
   const out: Tok[] = [];
   const n = src.length;
   let i = 0, line = 1, lineStart = 0;
@@ -73,7 +82,7 @@ export function lex(src: string): Tok[] {
     if (!p) return false;
     if (p.t === "num" || p.t === "str" || p.t === "dqstr" || p.t === "id") return true;
     if (p.t === "kw") return p.v === "end";
-    if (p.t === "op") return p.v === ")" || p.v === "]" || p.v === "}" || p.v === "'" || p.v === ".'";
+    if (p.t === "op") return p.v === ")" || p.v === "]" || p.v === "}" || (octave && (p.v === "++" || p.v === "--")) || p.v === "'" || p.v === ".'";
     return false;
   };
   const top = () => stack[stack.length - 1];
@@ -148,6 +157,11 @@ export function lex(src: string): Tok[] {
       let j = i + 1, s = "";
       while (true) {
         if (j >= n || src[j] === "\n") throw new MatlabSyntaxError("unterminated string", L, C);
+        if (octave && src[j] === "\\" && j + 1 < n) {
+          if (src[j + 1] === "\n") { line++; lineStart = j + 2; }
+          s += src[j++] + src[j++];
+          continue;
+        }
         if (src[j] === '"') {
           if (src[j + 1] === '"') { s += '"'; j += 2; continue; }
           break;
@@ -192,7 +206,7 @@ export function lex(src: string): Tok[] {
       i = j;
       continue;
     }
-    if (/[A-Za-z]/.test(c)) {
+    if (/[A-Za-z]/.test(c) || (octave && c === "_")) {
       let j = i;
       while (j < n && /[A-Za-z0-9_]/.test(src[j])) j++;
       // (a reactive notebook's page-order scoping names a later definition of x xʹ2, U+02B9 and digits, a suffix no
@@ -202,7 +216,7 @@ export function lex(src: string): Tok[] {
         while (j < n && /[0-9]/.test(src[j])) j++;
       }
       const w = src.slice(i, j);
-      if (KEYWORDS.has(w)) {
+      if (KEYWORDS.has(w) || (octave && (w === "do" || w === "until"))) {
         if (w === "end" && argBlock && stmtStart) argBlock = false;
         push("kw", OCTAVE_ENDS.has(w) ? "end" : w, L, C);
         i = j;
@@ -220,22 +234,27 @@ export function lex(src: string): Tok[] {
         while (src[k] === " " || src[k] === "\t") k++;
         const d = src[k] ?? "";
         // (`x abc`, `x 1` and `x 'abc'` cannot be expressions)
-        const isCmd = /[A-Za-z0-9']/.test(d) || (d === "-" && /[A-Za-z]/.test(src[k + 1] ?? "") && DASH_COMMANDS.has(w));
+        const isCmd = /[A-Za-z0-9']/.test(d) || (octave && d === '"') || (d === "-" && /[A-Za-z]/.test(src[k + 1] ?? "") && DASH_COMMANDS.has(w));
         if (isCmd) {
           const args: string[] = [];
           let a = k;
           let depth = 0; // (unquoted brackets open in the words)
-          while (a < n && src[a] !== "\n" && src[a] !== ";" && src[a] !== "," && src[a] !== "%") {
+          while (a < n && src[a] !== "\n" && src[a] !== ";" && src[a] !== "," && src[a] !== "%" && !(octave && src[a] === "#")) {
             if (src[a] === " " || src[a] === "\t" || src[a] === "\r") { a++; continue; }
             let word = "";
-            while (a < n && !/[\s;,%]/.test(src[a])) {
+            while (a < n && !/[\s;,%]/.test(src[a]) && !(octave && src[a] === "#")) {
               if ("([{".includes(src[a])) depth++;
               else if (")]}".includes(src[a]) && depth > 0) depth--;
-              if (src[a] === "'") {
-                a++;
+              if (src[a] === "'" || (octave && src[a] === '"')) {
+                const quote = src[a++];
                 while (a < n && src[a] !== "\n") {
-                  if (src[a] === "'") {
-                    if (src[a + 1] === "'") { word += "'"; a += 2; continue; }
+                  if (quote === '"' && src[a] === "\\" && a + 1 < n) {
+                    if (src[a + 1] === "\n") { line++; lineStart = a + 2; }
+                    word += src[a++] + src[a++];
+                    continue;
+                  }
+                  if (src[a] === quote) {
+                    if (src[a + 1] === quote) { word += quote; a += 2; continue; }
                     break;
                   }
                   word += src[a++];
@@ -258,7 +277,7 @@ export function lex(src: string): Tok[] {
       i = j;
       continue;
     }
-    let op = OPS.find((o) => src.startsWith(o, i));
+    let op = ops.find((o) => src.startsWith(o, i));
     if (!op) throw new MatlabSyntaxError(`invalid character '${c}'`, L, C);
     if (op === "!=") op = "~=";
     else if (op === "!") op = "~";
@@ -288,7 +307,7 @@ const CHAIN_FLAT = 32;
 type Expr =
   | { k: "num"; v: string }
   | { k: "str"; v: string; dq: boolean }
-  | { k: "id"; name: string; line: number; col: number }
+  | { k: "id"; name: string; line: number; col: number; token?: Tok }
   // (outer: the enclosing indexes, innermost first, each with the argument end is in: an
   // end inside a function call's arguments is the enclosing indexed variable's, as in MATLAB)
   | { k: "end"; frame: Frame; pos: number; outer: { frame: Frame; pos: number }[] }
@@ -356,7 +375,7 @@ class Parser {
   functions: FuncDef[] = [];
   private sawFunction = false;
 
-  constructor(private toks: Tok[]) {}
+  constructor(private toks: Tok[], private octaveUpdates?: Set<string>) {}
 
   peek(k = 0) { return this.toks[Math.min(this.i + k, this.toks.length - 1)]; }
   at(v: string, k = 0) { const t = this.peek(k); return (t.t === "op" || t.t === "kw") && t.v === v; }
@@ -385,7 +404,12 @@ class Parser {
       const t = this.peek();
       if (t.t === "eof") return stmts;
       if (this.at("function")) { this.sawFunction = true; this.functions.push(this.funcDef(ended)); continue; }
+      const start = this.i;
       stmts.push(...this.statementAndSep());
+      // A function's own updates stay in its workspace.
+      if (this.octaveUpdates) for (let j = start; j < this.i; j++) {
+        if (this.toks[j].update) this.octaveUpdates.add(this.toks[j].v);
+      }
     }
   }
 
@@ -468,6 +492,13 @@ class Parser {
       switch (t.v) {
         case "if": return { ...pos, ...this.ifStmt() };
         case "for": case "parfor": return { ...pos, ...this.forStmt() };
+        case "do": {
+          // Analysis only. Visit the body and the terminating condition.
+          this.next();
+          const body = this.block(["until"]);
+          this.expect("until");
+          return { ...pos, k: "while", cond: this.expr(), body };
+        }
         case "while": {
           this.next();
           const cond = this.expr();
@@ -515,7 +546,7 @@ class Parser {
       }
       this.i = save;
     }
-    const e = this.expr();
+    const e = this.expr(false);
     if (this.at("=")) {
       this.next();
       const lv = this.lvalue(e);
@@ -555,7 +586,7 @@ class Parser {
     return out;
   }
 
-  lvalue(e: Expr): LValue {
+  lvalue(e: Expr, update = false): LValue {
     const path: Expr[] = [];
     let cur = e;
     while (cur.k === "index" || cur.k === "field" || cur.k === "dynfield") {
@@ -563,6 +594,9 @@ class Parser {
       cur = cur.e;
     }
     if (cur.k !== "id") this.fail("invalid assignment target");
+    // Octave updates read the entire expression, but only write its base.
+    // Leave updates in anonymous functions to Octave to diagnose.
+    if (update && !this.anonymous && cur.token) cur.token.update = true;
     return { name: cur.name, path, line: cur.line, col: cur.col };
   }
 
@@ -895,7 +929,25 @@ class Parser {
   }
 
   // -------- expressions
-  expr(): Expr { return this.deeper(() => this.oror()); }
+  private anonymous = false;
+
+  expr(nestedAssignment = true): Expr {
+    return this.deeper<Expr>(() => {
+      const l = this.oror();
+      if (!this.octaveUpdates) return l;
+      const t = this.peek();
+      if (t.t !== "op") return l;
+      // Inside an expression Octave also permits plain assignment.
+      // Conservatively count its target as a read as well as a write.
+      const assign = nestedAssignment && t.v === "=";
+      if (!assign && !(t.v.endsWith("=") && OCTAVE_UPDATES.includes(t.v))) return l;
+      // Right associative, including x += y += n. Only the reads go
+      // through the MATLAB emitter. Octave executes the original code.
+      this.next();
+      this.lvalue(l, true);
+      return { k: "bin", op: assign ? "+" : t.v.slice(0, -1), l, r: this.expr() };
+    });
+  }
 
   oror(): Expr {
     let l = this.andand();
@@ -1027,6 +1079,7 @@ class Parser {
   }
 
   postfixExpr(): Expr {
+    const prefix = this.octaveUpdates && (this.eat("++") || this.eat("--"));
     let e = this.primary();
     // (indexes and fields after an operand are a loop, each one a level of the result, charged to the nesting budget)
     let n = 0;
@@ -1052,7 +1105,18 @@ class Parser {
         this.mat.pop();
         this.expect(")");
         e = { k: "dynfield", e, name };
-      } else return e;
+      } else {
+        // In [a ++b] the space starts the next element. Outside
+        // literals a space before a postfix operator is insignificant.
+        const postfix = this.octaveUpdates && !(this.inMatrix() && this.peek().sp) && (this.eat("++") || this.eat("--"));
+        if (postfix) {
+          this.charge();
+          this.lvalue(e, true);
+          continue; // The result may itself be indexed: x++(i).
+        }
+        if (prefix) this.lvalue(e, true);
+        return e;
+      }
     }
     } finally {
       this.release(n);
@@ -1070,7 +1134,7 @@ class Parser {
           while (this.peek().t === "nl") this.next();
           frame.cur = args.length;
           if (this.at(":") && this.colonEnds(1)) { this.next(); args.push({ k: "colon" }); }
-          else if (close === ")" && this.peek().t === "id" && this.at("=", 1)) {
+          else if (!this.octaveUpdates && close === ")" && this.peek().t === "id" && this.at("=", 1)) {
             // name=value (R2021a): the same as "name", value
             args.push({ k: "str", v: this.next().v, dq: true });
             this.next();
@@ -1094,7 +1158,7 @@ class Parser {
     if (t.t === "num") { this.next(); return { k: "num", v: t.v }; }
     if (t.t === "str") { this.next(); return { k: "str", v: t.v, dq: false }; }
     if (t.t === "dqstr") { this.next(); return { k: "str", v: t.v, dq: true }; }
-    if (t.t === "id") { this.next(); return { k: "id", name: t.v, line: t.line, col: t.col }; }
+    if (t.t === "id") { this.next(); return { k: "id", name: t.v, line: t.line, col: t.col, token: t }; }
     if (t.t === "kw" && t.v === "end" && this.frames.length) {
       this.next();
       const frame = this.frames[this.frames.length - 1];
@@ -1132,10 +1196,13 @@ class Parser {
         this.mat.push(false);
         const saved = this.frames;
         this.frames = [];
+        const outer = this.anonymous;
+        this.anonymous = true;
         try {
           const body = this.expr();
           return { k: "anon", params, body };
         } finally {
+          this.anonymous = outer;
           this.frames = saved;
           this.mat.pop();
         }
@@ -1180,6 +1247,13 @@ class Parser {
   }
 }
 
+// Annotate the renamer's original tokens with the same parsed targets
+// as analysis. Plain lexing (including runtime spelling changes) stays cheap.
+export function markOctaveUpdates(tokens: Tok[]) {
+  if (tokens.some(t => t.t === "op" && (t.v === "=" || OCTAVE_UPDATES.includes(t.v))))
+    new Parser(tokens, new Set()).program();
+}
+
 const desc = (t: Tok) => (t.t === "eof" ? "end of input" : t.t === "nl" ? "end of line" : t.t === "str" ? `'${t.v}'` : `'${t.v}'`);
 
 // ------------------------------------------------------------------ names
@@ -1206,16 +1280,25 @@ interface Scope {
   nfns?: Map<string, string>; // the nested functions this code can call, by name: their Python names
 }
 
-/** The imports written directly in a function body or a script's statement list:
- * literal `import ns.name` and `import ns.*` statements apply to that whole body.
- * Imports inside control-flow statements are not collected here. */
+/** The imports written in a function body or a script's statement list, in its control-flow blocks too (if, for,
+ * while, switch, try and catch): literal `import ns.name` and `import ns.*` statements apply to that whole body, as
+ * MATLAB scopes them (Codex narrow on #18631: a called script's import inside try was lost). */
 function importsOf(stmts: Stmt[], fnNames: Set<string>): string[] | undefined {
   if (fnNames.has("import")) return undefined;
   const out: string[] = [];
-  for (const s of stmts) {
-    const words = importWords(s);
-    if (words) for (const w of words) if (!out.includes(w)) out.push(w);
-  }
+  const walk = (list: Stmt[]) => {
+    for (const s of list) {
+      const words = importWords(s);
+      if (words) for (const w of words) if (!out.includes(w)) out.push(w);
+      switch (s.k) {
+        case "for": case "while": walk(s.body); break;
+        case "if": for (const [, b] of s.clauses) walk(b); if (s.els) walk(s.els); break;
+        case "switch": for (const [, b] of s.cases) walk(b); if (s.otherwise) walk(s.otherwise); break;
+        case "try": walk(s.body); walk(s.handler); break;
+      }
+    }
+  };
+  walk(stmts);
   return out.length ? out : undefined;
 }
 
@@ -1318,6 +1401,19 @@ class Emitter {
   // (the file this code is in, for mfilename: a Python expression, the program's own file at run time by default, a
   // path file's absolute path, or "" for code in no file)
   mfile = "_m._program_file()";
+  // (the private folder this code's lookups see first after its own functions and imports, as MATLAB's function
+  // precedence puts private functions before the current folder and the path: a Python expression, the program's own
+  // folder's at run time (_m._prog_pv), a path file's folder's, or null where there is none when the code is
+  // translated, which keeps every other program's lookups as they were, with no argument more to pass)
+  pv: string | null = null;
+  // (the path of a file in a private folder, a Python string literal: its functions' frames quote its own lines)
+  privFile: string | null = null;
+  // (the program's own file, whose top-level imports are the workspace's at run time (_m._base_imports))
+  ownTop = false;
+  // (a top-level lookup's top argument: True, or 2 in a script file the program calls, which is top-level code (a
+  // script it names may run) whose imports are its own, its statements' import list, never the workspace's, the
+  // caller's (_m.fn: top is True), Codex narrow and TESTS review on #18631, #18654)
+  topLit = "True";
   // (the class whose methods are being emitted: their property reads and assignments pass its access checks)
   classCtx: string | null = null;
   // (while a chain on a top-level variable clear may have removed is emitted twice: as the variable's, or the name's)
@@ -1478,7 +1574,9 @@ class Emitter {
         this.stmts(f.body, scope);
       });
       this.emit("except BaseException as _e:");
-      this.indent(() => this.emit(`raise _m.trace(_e, ${JSON.stringify(f.name)}, _L)`));
+      // (a private file's function: its frame quotes that file's lines, not those of a path function of the name)
+      const fr = this.privFile ? `_m.pframe(${JSON.stringify(f.name)}, ${this.privFile})` : JSON.stringify(f.name);
+      this.indent(() => this.emit(`raise _m.trace(_e, ${fr}, _L)`));
       this.emit(`return ${this.retExpr(f)}`);
     });
     this.emit(`${py} = _m.Function(${py}, ${JSON.stringify(f.name)}, ${f.params.length}, ${f.outs.length}, ${varargin ? "True" : "False"}, ${varargout ? "True" : "False"})`);
@@ -1891,6 +1989,26 @@ class Emitter {
     return scope.globals.has(name) ? `_m.global_get(${JSON.stringify(name)})` : pyName(name);
   }
 
+  /** the private-folder argument of a lookup at run time (_m.fn, _m.handle), "" for code in no file */
+  pvArg(): string {
+    return this.pv ? `, pv=${this.pv}` : "";
+  }
+
+  /** beside a private folder, the code's import list for a lookup at run time (_m.capf, _m.handle), which comes before
+   * the private folder's functions; "" elsewhere, where the lookup is as it was */
+  impArg(scope: Scope): string {
+    return this.pv && scope.imports ? `, imports=(${scope.imports.map((i) => JSON.stringify(i)).join(", ")},)` : "";
+  }
+
+  /** a captured name's or a handle's lookup (_m.capf, _m.handle) beside a private folder: the code's import list, or at the top level the
+   * workspace's (import statements there are run, _m._base_imports), which come before the private folder's functions */
+  capImp(scope: Scope): string {
+    if (!this.pv) return "";
+    // (top=True only in the program's own file, whose import statements run into the workspace's list: a script
+    // file it calls has its own imports, its statements' import list, never the caller's, Codex narrow on #18631)
+    return scope.imports ? this.impArg(scope) : scope.fn || !this.ownTop ? "" : ", top=True";
+  }
+
   /** a name that is not a known variable: the value it names when the code runs */
   lookup(name: string, scope: Scope): string {
     const nf = scope.nfns?.get(name);
@@ -1899,16 +2017,16 @@ class Emitter {
     const imp = scope.imports ? `, ${scope.fn ? "False" : "True"}, (${scope.imports.map((i) => JSON.stringify(i)).join(", ")},)` : "";
     // (mfilename: the file this code is in, known here, never the caller's)
     // (in a function, top=False: a script mfilename.m on the path is refused there, as any script named in a function)
-    const found = name === "mfilename" ? `_m.mfilename_in(${this.mfile}${scope.fn ? ", top=False" : ""})` : null;
+    const found = name === "mfilename" ? `_m.mfilename_in(${this.mfile}${scope.fn ? ", top=False" : ""}${this.pvArg()})` : null;
     // (in a class's methods, resolution knows the class: a private method dispatches there, and only there)
     if (scope.fn && this.classCtx && !found) {
       const imps = scope.imports ? `(${scope.imports.map((i) => JSON.stringify(i)).join(", ")},)` : "None";
-      return `_m.fn(${JSON.stringify(name)}, False, ${imps}, ${JSON.stringify(this.classCtx)})`;
+      return `_m.fn(${JSON.stringify(name)}, False, ${imps}, ${JSON.stringify(this.classCtx)}${this.pvArg()})`;
     }
-    if (scope.fn) return found ?? `_m.fn(${JSON.stringify(name)}${imp})`;
+    if (scope.fn) return found ?? `_m.fn(${JSON.stringify(name)}${imp}${this.pvArg()})`;
     const py = pyName(name);
     // (True: named at the top level, where a script found on the path can run)
-    return `(${py} if ${inWorkspace(py)} else ${found ?? `_m.fn(${JSON.stringify(name)}${imp || ", True"})`})`;
+    return `(${py} if ${inWorkspace(py)} else ${found ?? `_m.fn(${JSON.stringify(name)}${imp || `, ${this.topLit}`}${this.pvArg()})`})`;
   }
 
   // -------- expressions
@@ -1944,19 +2062,19 @@ class Emitter {
       case "num": return numLit(e.v);
       case "str": return e.dq ? `_m.Str(${JSON.stringify(e.v)})` : `_m.Char(${JSON.stringify(e.v)})`;
       case "id": {
-        if (scope.caps?.has(e.name)) return `_m.val(_m.capf(${pyName(e.name)}, ${JSON.stringify(e.name)}))`;
+        if (scope.caps?.has(e.name)) return `_m.val(_m.capf(${pyName(e.name)}, ${JSON.stringify(e.name)}${this.pvArg()}${this.capImp(scope)}))`;
         if (this.isVar(e.name, scope)) {
           // (at the top level, a variable that clear removed: the function of that name
           // again, as MATLAB's, so upper = 7; clear; upper('abc') works)
           if (this.mayClear && !scope.fn && !scope.anon && !scope.globals.has(e.name) && !this.isFn(e.name, scope)) {
             const py = pyName(e.name);
-            return `(${py} if ${inWorkspace(py)} else _m.val(_m.fn(${JSON.stringify(e.name)}, True)))`;
+            return `(${py} if ${inWorkspace(py)} else _m.val(_m.fn(${JSON.stringify(e.name)}, ${this.topLit}${this.pvArg()})))`;
           }
           return this.varRead(e.name, scope);
         }
         if (e.name === "nargin" && scope.fn) return "_m.nargs(_a)";
         if (e.name === "nargout" && scope.fn) return "_m.nargs(_nargout)";
-        if (WORKSPACE_FNS.has(e.name) && !this.isFn(e.name, scope)) return `_m.ws_call(${JSON.stringify(e.name)}, ${scope.fn ? "locals()" : "globals()"}, [], 1${wsDecl(e.name, scope)})`;
+        if (WORKSPACE_FNS.has(e.name) && !this.isFn(e.name, scope)) return `_m.ws_call(${JSON.stringify(e.name)}, ${scope.fn ? "locals()" : "globals()"}, [], 1${wsDecl(e.name, scope)}${this.pvArg()})`;
         return `_m.val(${this.lookup(e.name, scope)})`;
       }
       case "end": {
@@ -2021,7 +2139,9 @@ class Emitter {
       case "handle": {
         if (this.isFn(e.name, scope)) return `_m.Handle(${this.lookup(e.name, scope)}, ${JSON.stringify(e.name)})`;
         // (a handle made in a class's methods resolves with the class's access)
-        return this.classCtx ? `_m.handle(${JSON.stringify(e.name)}, ${JSON.stringify(this.classCtx)})` : `_m.handle(${JSON.stringify(e.name)})`;
+        // (beside a private folder, with the code's imports, which come before the private folder's functions)
+        const himp = this.capImp(scope);
+        return this.classCtx ? `_m.handle(${JSON.stringify(e.name)}, ${JSON.stringify(this.classCtx)}${this.pvArg()}${himp})` : `_m.handle(${JSON.stringify(e.name)}${this.pvArg()}${himp})`;
       }
     }
   }
@@ -2032,13 +2152,13 @@ class Emitter {
     if (e.k === "id" && !this.isVar(e.name, scope) && !(scope.caps?.has(e.name)) && !(scope.fn && (e.name === "nargin" || e.name === "nargout"))) return this.lookup(e.name, scope);
     // (a name an anonymous function captured, before a dot: its value, or the function it names, uncalled, which
     // field() calls unless it is a class, Name.x a static member, never an object made)
-    if (e.k === "id" && scope.caps?.has(e.name)) return `_m.capf(${pyName(e.name)}, ${JSON.stringify(e.name)})`;
+    if (e.k === "id" && scope.caps?.has(e.name)) return `_m.capf(${pyName(e.name)}, ${JSON.stringify(e.name)}${this.pvArg()}${this.capImp(scope)})`;
     // (at the top level, a variable that clear may have removed: the function or namespace of that name again)
     if (e.k === "id" && this.clearable(e.name, scope)) {
       const py = pyName(e.name);
       if (this.clearRoot === "var") return py;
-      if (this.clearRoot === "fn") return `_m.fn(${JSON.stringify(e.name)}, True)`;
-      return `(${py} if ${inWorkspace(py)} else _m.fn(${JSON.stringify(e.name)}, True))`;
+      if (this.clearRoot === "fn") return `_m.fn(${JSON.stringify(e.name)}, ${this.topLit}${this.pvArg()})`;
+      return `(${py} if ${inWorkspace(py)} else _m.fn(${JSON.stringify(e.name)}, ${this.topLit}${this.pvArg()}))`;
     }
     // (a chain on a name that is not a variable, a.b.c: each step dot-indexes the one before, so a namespace's
     // namespace, a.b, is indexed, not called)
@@ -2071,7 +2191,7 @@ class Emitter {
         if (a.k === "un" && a.op === "-") { neg = true; a = a.e; }
         if (a.k === "num" && /^\d+$/.test(a.v)) {
           e.frame.code = "_m.UNDEF";
-          return `_m.declit(${JSON.stringify((neg ? "-" : "") + a.v)}, ${JSON.stringify(f.name)})`;
+          return `_m.declit(${JSON.stringify((neg ? "-" : "") + a.v)}, ${JSON.stringify(f.name)}${this.pvArg()})`;
         }
       }
       // a function call (or a workspace variable, at the top level)
@@ -2121,12 +2241,12 @@ class Emitter {
             const each = cands.map((n) => `((${pyName(n)} := _m.Undef(${JSON.stringify(n)})) if ${JSON.stringify(n)} in ${cs} else None)`);
             return `(${cs} := ${sel}, ${each.length ? each.join(", ") + ", " : ""}_m.NOVAL)[-1]`;
           })();
-          const own = `_m.ws_call(${JSON.stringify(f.name)}, locals(), ${this.argList(e.args, scope)}, ${nargout})`;
-          return `(${own} if _m.ws_own(${JSON.stringify(f.name)}) is not None else ${lowered})`;
+          const own = `_m.ws_call(${JSON.stringify(f.name)}, locals(), ${this.argList(e.args, scope)}, ${nargout}${this.pvArg()})`;
+          return `(${own} if _m.ws_own(${JSON.stringify(f.name)}${this.pvArg()}) is not None else ${lowered})`;
         }
         const ns = scope.fn ? "locals()" : "globals()";
         e.frame.code = "_m.UNDEF";
-        return `_m.ws_call(${JSON.stringify(f.name)}, ${ns}, ${this.argList(e.args, scope)}, ${nargout}${wsDecl(f.name, scope)})`;
+        return `_m.ws_call(${JSON.stringify(f.name)}, ${ns}, ${this.argList(e.args, scope)}, ${nargout}${wsDecl(f.name, scope)}${this.pvArg()})`;
       }
       base = this.lookup(f.name, scope);
       e.frame.fn = true;
@@ -2138,7 +2258,7 @@ class Emitter {
         return `_m.paren_r(${this.argList(e.args, scope)}, ${base}, ${nargout})`;
       }
     } else if (f.k === "id" && scope.caps?.has(f.name)) {
-      base = `_m.capf(${pyName(f.name)}, ${JSON.stringify(f.name)})`;
+      base = `_m.capf(${pyName(f.name)}, ${JSON.stringify(f.name)}${this.pvArg()}${this.capImp(scope)})`;
       e.frame.fn = true;
       // (as a named function's call above: its arguments first)
       e.frame.code = base;
@@ -2333,8 +2453,14 @@ export function unparse(e: Expr, prec = 0): string {
  * cells, and an error is reported (MATLAB's message on stderr) without ending
  * the session; `_matlab.cell_failed()` then says the cell failed.
  */
-export function matlabToPython(src: string, filename = "<matlab>", opts: { cell?: boolean; file?: boolean } = {}): string {
-  const p = new Parser(lex(src));
+export function matlabToPython(src: string, filename = "<matlab>", opts: { cell?: boolean; file?: boolean; octaveUpdates?: Set<string>; privateFolder?: boolean } = {}): string {
+  const tokens = lex(src, !!opts.octaveUpdates);
+  // Leading underscores are legal in Octave. Use the same analysis
+  // escape as Python keywords to keep them distinct from emitter locals.
+  if (opts.octaveUpdates) for (const t of tokens) {
+    if (t.t === "id" && t.v.startsWith("_")) t.v = "_k_" + t.v;
+  }
+  const p = new Parser(tokens, opts.octaveUpdates);
   let stmts = p.program();
   // (`file`: a file run as the program, as `matlab -batch name` and `run name.m` run it.  A function file, one with
   // functions and no statement outside them, runs its first function with no arguments; without this the file only
@@ -2347,6 +2473,11 @@ export function matlabToPython(src: string, filename = "<matlab>", opts: { cell?
   checkTreeDepth(stmts, p.functions);
   const em = new Emitter(p.functions, filename, !!opts.cell);
   if (opts.cell) em.mfile = '""';
+  // (privateFolder: the program's file has a private folder beside it, which the host checked)
+  else if (opts.privateFolder) {
+    em.pv = "_m._prog_pv[0]";
+    em.ownTop = true;
+  }
   return checkPython(em.program(stmts, src));
 }
 
@@ -2450,6 +2581,15 @@ export function checkTreeDepth(stmts: Stmt[], functions: FuncDef[]): void {
   }
 }
 
+/** the private folder the code of the file at path sees (a Python string literal), or null for no file: the private
+ * folder beside it, or its own folder for a file in a private folder (whose files call one another) */
+function privateOf(path: string): string | null {
+  const m = /^(.*)([\\/])[^\\/]+$/.exec(path);
+  if (!m || !m[1]) return null;
+  const dir = m[1];
+  return JSON.stringify(/(^|[\\/])private$/.test(dir) ? dir : dir + m[2] + "private");
+}
+
 /** A function file (found on the path) as Python defining its functions. */
 export function matlabFunctionFileToPython(src: string): string {
   const p = new Parser(lex(src));
@@ -2464,9 +2604,10 @@ export function matlabFunctionFileToPython(src: string): string {
 /**
  * A file found on the search path (lib/_matlab_files.py) as Python: a function file's functions, after a first line
  * `#function`, or a script's statements, to run in the caller's workspace, after a first line `#script` and the Python
- * names of its local functions.  `name` is the script's name for its frame in an error's report.
+ * names of its local functions.  `name` is the script's name for its frame in an error's report.  `priv`: the file has a
+ * private folder (beside it, or its own folder is one), which the host checked when it read the file.
  */
-export function matlabPathFileToPython(src: string, name: string, path = ""): string {
+export function matlabPathFileToPython(src: string, name: string, path = "", priv = false): string {
   const p = new Parser(lex(src));
   if (p.atClassdef()) {
     // (a classdef file, after a first line #class: lib/_matlab_classdef.py defines the class from it)
@@ -2475,6 +2616,7 @@ export function matlabPathFileToPython(src: string, name: string, path = ""): st
     const em = new Emitter(cd.locals, name);
     // (mfilename('class') there: the class's name)
     em.mfile = `${JSON.stringify(path)}, ${JSON.stringify(cd.name)}`;
+    if (priv) em.pv = privateOf(path);
     // (its methods' access context: the class's name as it is registered, package-qualified: +a/+b/Name.m and
     // +a/+b/@Name/Name.m are class a.b.Name, as for an @-folder's method files below)
     const pk = /((?:[\\/]\+[^\\/]+)*)(?:[\\/]@[^\\/]+)?[\\/][^\\/]+$/.exec(path);
@@ -2487,6 +2629,8 @@ export function matlabPathFileToPython(src: string, name: string, path = ""): st
   if (!stmts.length && p.functions.length) {
     const em = new Emitter(p.functions, "");
     em.mfile = JSON.stringify(path);
+    if (priv) em.pv = privateOf(path);
+    if (/[\\/]private[\\/][^\\/]+$/.test(path)) em.privFile = JSON.stringify(path);
     // (a method file of a class's @-folder: its own name is the method, which a call or a handle in it reaches by
     // dispatch, not directly: @myop there names whatever myop is for its arguments; and it is a method of the
     // class, with the class's access: +a/+b/@Name is class a.b.Name)
@@ -2500,6 +2644,8 @@ export function matlabPathFileToPython(src: string, name: string, path = ""): st
   }
   const em = new Emitter(p.functions, name);
   em.mfile = JSON.stringify(path);
+  if (priv) em.pv = privateOf(path);
+  em.topLit = "2";
   return ["#script", ...p.functions.map((f) => pyName(f.name))].join(" ") + "\n" + checkPython(em.scriptFile(stmts, src, name));
 }
 
@@ -2568,11 +2714,11 @@ export function matlabHostOps(): Record<string, (...args: any[]) => any> {
         return `import sys\nsys.stderr.write(${JSON.stringify(matlabSyntaxMessage(e, s, f))})\n`;
       }
     },
-    matlab_path_file(src: unknown, file: unknown, path?: unknown) {
+    matlab_path_file(src: unknown, file: unknown, path?: unknown, priv?: unknown) {
       const s = String(src), f = String(file);
       const name = f.replace(/\\/g, "/").split("/").pop()!.replace(/\.m$/, "");
       try {
-        return matlabPathFileToPython(s, name, path === undefined ? "" : String(path));
+        return matlabPathFileToPython(s, name, path === undefined ? "" : String(path), priv !== undefined && String(priv) === "1");
       } catch (e) {
         if (!(e instanceof MatlabSyntaxError)) throw e;
         return `#function\nimport _matlab as _m\nraise _m.MatlabError(${JSON.stringify(matlabSyntaxMessage(e, s, f).trimEnd())}, "MATLAB:syntax")\n`;

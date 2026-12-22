@@ -168,7 +168,7 @@ def _mount_point(path):
     return path
 
 
-# ---- run-level lines (board's texts, word for word)
+# ---- run-level lines (the copy review's texts, word for word)
 
 def _held_back(local):
     return "Not applied: deleting or replacing files in %s." % local

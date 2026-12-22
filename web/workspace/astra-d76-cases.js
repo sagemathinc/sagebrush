@@ -7,7 +7,7 @@ export async function run(){const out=[],w=await W.Workspace.open({name:'astrad7
  await commit({mode:'python',cells:[{id:'huge',code:'x'.repeat(8000)}]},false);
  await commit({mode:'sage',cells:[{id:'new',code:'new'},{id:'temp',code:'temporary'}]});
  await commit({mode:'sage',cells:[{id:'new',code:'new!'}]});
- /* (the one change, @sagebrush's decision on be486fe2: a version stored by itself is listed once the rebuild holds it,
+ /* (the one change, the coordinator's decision on be486fe2: a version stored by itself is listed once the rebuild holds it,
     never wrong before; so the live checks wait for the rebuild, and before it each is withheld or right) */
  const early=good.every(([t,d])=>{let x;try{x=n.docAt(t)}catch{return !n.versions().some(v=>v.time===t)}return JSON.stringify(cells(x))===JSON.stringify(cells(d))&&x.mode===d.mode});
  for(let i=0;i<100&&n.rebuilding;i++)await n.rebuilding;

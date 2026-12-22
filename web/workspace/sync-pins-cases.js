@@ -392,7 +392,7 @@ async function overwrites(w, path) {
   // (the OPFS witness, flushed in the background at most every 10 s, held off from now, flushed once, and any flush
   // its timer already began waited for (the lock taken once: a flush reads holding it): a flush is no part of a
   // save's cost, but on a slower machine one still running when a save began had its reads counted as the save's
-  // (astra's 35))
+  // (the correctness review's 35))
   w.flushOpfs = async () => {};
   await W.Workspace.prototype.flushOpfs.call(w);
   await w.locked(async () => {}, undefined, { internal: true });
@@ -634,7 +634,7 @@ async function pruneStep() {
   const n1 = (await all(w.ws, "versions")).length;
   open();
   W.PINS.cleanAfter = null;
-  // (past the bytes: a few in the save (daybreak2's LIMIT-E5C-2), the rest by the cleanup it begins after)
+  // (past the bytes: a few in the save (the hardening review's LIMIT-E5C-2), the rest by the cleanup it begins after)
   await w.pinsCleaning;
   const vs = await all(w.ws, "versions"), sum = vs.reduce((t, v) => t + v.size, 0);
   check(n0 + 1 - n1 <= W.BYTES_STEP && sum <= 1000 && (await get(w.ws, "meta", "versionBytes")) === sum && (await get(w.ws, "meta", "versions:over")) === undefined, `past the bytes: at most ${W.BYTES_STEP} dropped in the save, the rest by the cleanup after it, the total exact: ` + J({ inSave: n0 + 1 - n1, sum, n: vs.length }));
@@ -688,7 +688,7 @@ async function reload(w, nm) {
 }
 
 async function ordering() {
-  // (astra's CORR-E5C-1 and 2, and the schedules around them: a held identity's successor goes after every op
+  // (the correctness review's CORR-E5C-1 and 2, and the schedules around them: a held identity's successor goes after every op
   // before it, of it and of its folders, with the state and place they left; one in Trash isn't brought back;
   // each with a reload in the middle; the local tree and the reduced one the same)
   try {
@@ -717,7 +717,7 @@ async function ordering() {
       // restored (then it goes) or emptied (nothing the server had is lost); accepted: the same, path for path)
       const same = how === "accepted" ? t.same : J(t.remote) === J([]) && J(t.local) === J([[`/Trash/h.bin`, f.fid, null]]);
       check(same && !recs.some(([op, p]) => op === "write" && p.startsWith("/Trash")), `removed and scanned before it was ${how}: no write brings it back, the trees the same${how === "missing" ? " (but for the file the server never had, in Trash here only)" : ""}: ` + J({ recs, ...t }));
-      // (its successor kept, durably: across a reload and a cleanup (astra's ruling on the refused case))
+      // (its successor kept, durably: across a reload and a cleanup (the correctness review's ruling on the refused case))
       ({ w, ob } = await reload(w, nm));
       await W.cleanPins(w);
       const pend = (await get(w.ws, "pending", f.fid))?.byNs?.[NS_A], listed = ((await get(w.ws, "meta", `sync:${NS_A}:successors`)) ?? []).includes(f.fid);
@@ -775,7 +775,7 @@ async function ordering() {
 }
 
 async function slicedCleanup() {
-  // (daybreak2's LIMIT-E5C-1: more than 32,000 tiny pins of collapsed writes, and some of a newer epoch: each slice
+  // (the hardening review's LIMIT-E5C-1: more than 32,000 tiny pins of collapsed writes, and some of a newer epoch: each slice
   // of the cleanup within its requests and under 50 ms, nothing of the newer epoch taken, all drained by the one
   // cleanup, no reload or save.  Three samples, each in a fresh workspace, the time bound checked on their median, as
   // the big move's is (sync-view-cases.js): a slice that blocks the main thread does so in every sample, while one
@@ -820,7 +820,7 @@ async function slicedCleanupSample() {
 }
 
 async function longtaskControl() {
-  // (daybreak2's H1 on #219: the in-save measure still catches a real long task inside a save, and the gate
+  // (the hardening review's H1 on #219: the in-save measure still catches a real long task inside a save, and the gate
   // rejects it.  Synthetic tasks and spans first, then a live one: a 60 ms busy-wait after t0, inside a measured
   // save, seen by the same PerformanceObserver, must give an in-save longest >= 50 that the gate rejects)
   const A = W.saveLongest([{ startTime: 932, duration: 71 }], [[1000, 1007]]);
@@ -852,7 +852,7 @@ async function longtaskControl() {
 }
 
 async function versionScale() {
-  // (daybreak2's LIMIT-E5C-2: one file with 1,000, 10,000 and 50,000 versions kept for sync: a save reads a
+  // (the hardening review's LIMIT-E5C-2: one file with 1,000, 10,000 and 50,000 versions kept for sync: a save reads a
   // bounded few of them, whatever the number, its time and longest task flat, its memory too)
   const out = [];
   let open;
@@ -912,7 +912,7 @@ async function versionScale() {
 }
 
 async function bulkDrop() {
-  // (astra's CORR-E5C-3: dropVersions("/") with 1,000 versions kept for sync, then droppable ones after them: it
+  // (the correctness review's CORR-E5C-3: dropVersions("/") with 1,000 versions kept for sync, then droppable ones after them: it
   // ends, each transaction within its requests, the pinned kept, the others gone, the total exact)
   const w = await fresh();
   await on(w);
@@ -1009,7 +1009,7 @@ async function timedSlices(f) {
 }
 
 async function dueDrain() {
-  // (daybreak2's LIMIT-563-1: a due file with 1,000, 10,000 and 50,000 versions not kept for sync, drained by the
+  // (the hardening review's LIMIT-563-1: a due file with 1,000, 10,000 and 50,000 versions not kept for sync, drained by the
   // cleanup: every slice within its requests and records, its time flat; the file back to its count)
   const out = [];
   for (const n of [1000, 10000, 50000]) {
@@ -1041,7 +1041,7 @@ async function dueDrain() {
 }
 
 async function upgradeOpen() {
-  // (daybreak2's LIMIT-563-2: the upgrade to v5 over 1,000, 10,000 and 50,000 versions kept before: schema only
+  // (the hardening review's LIMIT-563-2: the upgrade to v5 over 1,000, 10,000 and 50,000 versions kept before: schema only
   // (indexes, and the backfill's marker), its time bounded; nothing written to the versions)
   const out = [];
   for (const n of [1000, 10000, 50000]) {
@@ -1148,7 +1148,7 @@ async function backfill() {
 }
 
 async function backfillLive() {
-  // (daybreak2's round 4: versions saved faster than a page a slice while the backfill runs: it ends all the same
+  // (the hardening review's round 4: versions saved faster than a page a slice while the backfill runs: it ends all the same
   // (its end fixed when it began), and the purge and the version cleanup queued behind it then run, every slice
   // within its bounds)
   const w = await fresh();
@@ -1199,7 +1199,7 @@ async function idleInvariant(w, max = W.LIMITS.maxVersions) {
 }
 
 async function deleteDuringBackfill() {
-  // (astra's CORR-FB0-1: a deletion the person asks for while the backfill hasn't reached every version: complete all
+  // (the correctness review's CORR-FB0-1: a deletion the person asks for while the backfill hasn't reached every version: complete all
   // the same (the backfill finished first, a bounded page at a time), done only when every matching version is gone;
   // dropVersions("/"), with a reload part way through the backfill; emptyTrash, deleting a file for good)
   const out = {};
@@ -1238,7 +1238,7 @@ async function deleteDuringBackfill() {
 }
 
 async function lateRelease() {
-  // (astra's CORR-FB0-2: versions kept for sync released behind the cleanup's cursor for their file, and after its due
+  // (the correctness review's CORR-FB0-2: versions kept for sync released behind the cleanup's cursor for their file, and after its due
   // mark has gone: each release marks the file due from its oldest, so the cleanup ends with the file within its
   // count; the release of a version of a file deleted for good deletes it)
   const out = {};
@@ -1305,7 +1305,7 @@ async function lateRelease() {
 
 async function backfillRewind() {
   // (a file already due, its cleanup's cursor past every prunable version of it; the backfill then makes older ones
-  // prunable: it rewinds that cursor, so the cleanup ends with the file within its count (astra's round 3))
+  // prunable: it rewinds that cursor, so the cleanup ends with the file within its count (the correctness review's round 3))
   const w = await fresh({ maxVersions: 2 });
   const f = await w.create("/rw.bin", { content: "r" });
   await legacyVersions(w, f.fid, 10, 1);
@@ -1330,7 +1330,7 @@ async function backfillGone() {
 }
 
 async function deleteLatency() {
-  // (daybreak2's round 4: a deletion right after the upgrade to v5, before the backfill has reached any of 50,000
+  // (the hardening review's round 4: a deletion right after the upgrade to v5, before the backfill has reached any of 50,000
   // versions kept before: emptying Trash waits for it, saying how far it is (onBackfill), and ends with every
   // version of the file gone; its time reported)
   const w = await fresh();
@@ -1362,7 +1362,7 @@ async function deleteLatency() {
 }
 
 async function deleteRaces() {
-  // (@sagebrush's round 5: a deletion racing the backfill's pages, and a reload part way through a deletion: no
+  // (the coordinator's round 5: a deletion racing the backfill's pages, and a reload part way through a deletion: no
   // version of the file left, no prunable record without its version, the backfill never making a deleted one
   // prunable; and a file's drop keeping its newest, by the order kept, before the backfill has reached it)
   const out = {};
@@ -1414,7 +1414,7 @@ async function deleteRaces() {
 }
 
 async function rangeEdges() {
-  // (astra's round 2: drops at exact page multiples and one either side, to a fence or a file's newest kept that is
+  // (the correctness review's round 2: drops at exact page multiples and one either side, to a fence or a file's newest kept that is
   // exactly the last id: no exception, the exact survivors)
   const out = [];
   // (at the page (W.DROP_PAGE), one either side, and two pages)

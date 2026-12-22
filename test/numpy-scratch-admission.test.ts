@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-// LIMIT-PR55-3 (daybreak2): an operation's outputs and scratch are admitted
+// LIMIT-PR55-3 (the hardening review): an operation's outputs and scratch are admitted
 // together at its start (admitWork), before any is allocated. A spy counts
 // the typed buffers the runtime allocates (each typed-array class replaced,
 // in this process, before the runtime loads, by a subclass that adds up the
@@ -57,6 +57,12 @@ test("each widening operation is refused one byte under the typed buffers it all
       "S6 = rng.standard_normal((60, 60)); L.cholesky(S6 @ S6.T + 60 * np.eye(60))",
       "SPDI = 2 * np.eye(1024, dtype=np.int64)",
       "SPDT = (2.0 * np.eye(900))[::-1, ::-1].T",
+      // (assignments through a noncontiguous array's .flat, its copy's positions written back: a review of #10092)
+      "FLATA = np.arange(6.0).reshape(2, 3).T; FLAT = FLATA.flat",
+      // (values of another dtype, cast first: a value of the array's dtype is read in place, allocating nothing)
+      "FIX = np.zeros(1000, dtype=np.int64); FV = np.ones(1, dtype=np.int64); FV3 = np.arange(3); FVL = [1.0]; FVLI = [1, 2]",
+      "FI32 = np.array([0, 2, 4], dtype=np.int32)",
+      "FSL = slice(None, None, 2); FMASK = np.array([True, False] * 3); FTUP = (np.array([0, 5]),)",
       // (einsum's sums of products and batched matmul in NumPy's layout: the output their only typed buffer, admitted
       // before it is made; Codex review of #9311)
       "E16 = np.ones(16); E2 = rng.standard_normal((40, 30)).T[:, ::-1]; E32 = rng.standard_normal(500).astype(np.float32)",
@@ -102,7 +108,7 @@ test("each widening operation is refused one byte under the typed buffers it all
     ["cholesky", () => call("L", "cholesky", [g("SPD")])],
     // (an int64 matrix, converted, and a reversed transposed view, copied contiguous; large enough that n^2
     // dominates the module's scratch, and the int64 one larger than any before, so that engine/nd's memory grows,
-    // which is counted too, below: astra ND657-ADMIT-1, at astra's n = 1024)
+    // which is counted too, below: the correctness review ND657-ADMIT-1, at the correctness review's n = 1024)
     ["cholesky int64", () => call("L", "cholesky", [g("SPDI")])],
     ["cholesky of a view", () => call("L", "cholesky", [g("SPDT")])],
     ["upper_inverse", () => call("L", "upper_inverse", [g("UT")])],
@@ -115,6 +121,14 @@ test("each widening operation is refused one byte under the typed buffers it all
     ["svd tall", () => call("L", "svd", [g("TALL"), false, true])],
     ["svd tall full", () => call("L", "svd", [g("TALL"), true, true])],
     ["svd wide full", () => call("L", "svd", [g("WIDE"), true, true])],
+    ["flat fancy assignment", () => Obj.callObj(Obj.getattr(g("FLAT"), "__setitem__"), [g("FIX"), g("FV")])],
+    ["flat slice assignment", () => Obj.callObj(Obj.getattr(g("FLAT"), "__setitem__"), [g("FSL"), g("FV3")])],
+    ["flat mask assignment", () => Obj.callObj(Obj.getattr(g("FLAT"), "__setitem__"), [g("FMASK"), g("FV3")])],
+    ["flat tuple-index assignment", () => Obj.callObj(Obj.getattr(g("FLAT"), "__setitem__"), [g("FTUP"), g("FV")])],
+    // (a list value: its conversion admitted with the rest, before it is made)
+    ["flat assignment of a list", () => Obj.callObj(Obj.getattr(g("FLAT"), "__setitem__"), [g("FIX"), g("FVL")])],
+    ["flat assignment of an int list", () => Obj.callObj(Obj.getattr(g("FLAT"), "__setitem__"), [g("FSL"), g("FVLI")])],
+    ["flat assignment, an int32 index", () => Obj.callObj(Obj.getattr(g("FLAT"), "__setitem__"), [g("FI32"), g("FV")])],
     ["interp, the output and slopes", () => call("N", "interp_f64", [g("IX"), g("IX"), g("IF"), null, null])],
     ["interp complex, the output and slopes", () => call("N", "interp_c128", [g("IX"), g("IX"), g("IC"), null, null, null, null])],
   ];
@@ -132,7 +146,7 @@ test("each widening operation is refused one byte under the typed buffers it all
         const n = { cholesky: 40, "cholesky int64": 1024, "cholesky of a view": 900 }[name]!, grew = nd.ndMemoryBytes() - w0;
         assert.ok(name !== "cholesky int64" || grew > 0, `${name}: the module's memory grew`);
         assert.ok(A + grew <= 8 * (5 * n * n + nd.ndScratch()), `${name}: ${A} typed + ${grew} grown > admitted ${8 * (5 * n * n + nd.ndScratch())}`);
-        // (the admitted figure exactly, the scratch included: refused one byte under it, run at it; grader N11)
+        // (the admitted figure exactly, the scratch included: refused one byte under it, run at it; the test review N11)
         if (n >= 48) {
           const exact = 8 * (5 * n * n + nd.ndScratch());
           np.ARRAY_LIMITS.bytes = exact - 1;
@@ -149,6 +163,9 @@ test("each widening operation is refused one byte under the typed buffers it all
         assert.ok(A + grew <= 8 * 5 * 70 * 70, `${name}: ${A} typed + ${grew} grown > admitted ${8 * 5 * 70 * 70}`);
       }
       assert.ok(A > 0, `${name}: allocates something`);
+      // (a .flat assignment writes through its positions: no position or value array the index's length, at most the
+      // 8,000 bytes the earlier runtime's copy took for 1,000 positions)
+      if (name === "flat fancy assignment") assert.ok(A <= 8000, `${name}: ${A} bytes allocated, over 8000`);
       np.ARRAY_LIMITS.bytes = A - 1;
       counter.bytes = 0;
       let refused: any = null;
@@ -168,7 +185,7 @@ test("each widening operation is refused one byte under the typed buffers it all
   }
 });
 
-// LIMIT-PR56-2 (daybreak2): the tables the FFT keeps between transforms count
+// LIMIT-PR56-2 (the hardening review): the tables the FFT keeps between transforms count
 // against the cap with each transform's own need. Twenty distinct Bluestein
 // lengths under a 1.5 MB cap: their chirps and twiddles together (about 1.4
 // MB) and a transform's need (up to about 0.6 MB) would not fit, so the

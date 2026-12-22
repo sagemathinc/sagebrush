@@ -58,7 +58,7 @@ test("MATLAB offers nothing after a dot or inside a character vector or string, 
   // (a closed literal, or a transpose, is not a literal: the name after it completes)
   assert.deepEqual((await s.complete("disp('a'); ze"))[0], ["zeros"]);
   assert.deepEqual((await s.complete("x = y' * ze"))[0], ["zeros"]);
-  // (a transpose after a closing bracket, and a doubled quote inside a literal, which stays in it: grader A9b, A10)
+  // (a transpose after a closing bracket, and a doubled quote inside a literal, which stays in it: the test review A9b, A10)
   assert.deepEqual((await s.complete("x = [1 2]' * ze"))[0], ["zeros"]);
   assert.deepEqual(await s.complete("disp('it''s ze"), [[], "ze"]);
   assert.deepEqual(await s.complete(""), [[], ""]);

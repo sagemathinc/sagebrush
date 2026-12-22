@@ -1,7 +1,7 @@
 // An agent's runs of code in the person's page (chat plan PR 4a; design packet r3, 0a86af1a, CLEAR in every lane):
 // workspace.run_notebook and workspace.run_file, and run_stop. A chunk of its own, /sagebrush-agent-run.js, fetched at
 // an agent's first run; the pairing chunk (agent-ui.ts, agent-pair.ts) keeps only the run holder, its line with Stop
-// and this loader (daybreak2's placement).
+// and this loader (the hardening review's placement).
 //
 // A run, in order (each step the packet's section):
 //   - "May run code" (the grant's run), the path readable under the grant, never Trash or /Proposals, and in
@@ -15,7 +15,7 @@
 //   - bounds kept while output is made (§7), the result at most 256 KiB as JSON;
 //   - outputs saved only into the run's own worktree notebook, if it is still that notebook (§9, SAVE-IDENTITY-2);
 //   - every end closes admission first, synchronously; the run stays busy until what was admitted settles (§2).
-// The numbers are daybreak2's binding ruling (reviews/chat-pr4-r3-size-limits.md); the words board's (C1-C5).
+// The numbers are the hardening review's binding ruling (reviews/chat-pr4-r3-size-limits.md); the words board's (C1-C5).
 // workspace.latex_build (PR 4b; packet §8, implementation notes r1-r2 and their rulings): the same held run; the .tex
 // built by the LaTeX engine from the snapshot (web/latex/build.ts), its SageTeX items run in the run's sandbox only if
 // it has any, then built again with their results and the code's admitted writes; the report and up to 4 pages.
@@ -30,7 +30,7 @@ const fmtSize = (n: number) => (n < 1024 ? `${n} B` : n < 2 ** 20 ? `${(n / 1024
 
 export const PROPOSALS = "/Proposals";
 const KiB = 1024, MiB = 1024 * KiB;
-/** daybreak2's binding numbers (chat-pr4-r3-size-limits.md). */
+/** the hardening review's binding numbers (chat-pr4-r3-size-limits.md). */
 export const RUN_LIMITS = Object.freeze({
   files: 2000, bytes: 64 * MiB, pathBytes: 2 * MiB,
   cells: 1000, source: 1 * MiB,
@@ -45,15 +45,15 @@ export const RUN_LIMITS = Object.freeze({
   savedOutputs: 8 * MiB,
   /** the code's changes waiting to be kept, their bytes together: past this, a change is refused, not queued */
   queued: 64 * MiB,
-  /** and their number, each charged its path and this much besides its bytes (astra's RUN-BOUND-3 r2: an empty write
+  /** and their number, each charged its path and this much besides its bytes (the correctness review's RUN-BOUND-3 r2: an empty write
    *  or a delete is never free) */
   queuedOps: 4096, opBytes: 256,
   /** latex_build (PR 4b): pages at most this many pixels on a side, drawn no smaller than this scale; at most 4; the
-   *  first PNG estimated at this many base64 bytes per output pixel (daybreak2's Q3 ruling, f376e681) */
+   *  first PNG estimated at this many base64 bytes per output pixel (the hardening review's Q3 ruling, f376e681) */
   pagePx: 1600, pageMinScale: 0.5, pageBpp: 0.15, pages: 4,
   /** the SageTeX session's printing kept (the editor's RESULTS_MAX) */
   latexOut: 32 * MiB,
-  /** the code's admitted writes kept for the second build (daybreak3's N3 overlay; daybreak2's ruling): their latest
+  /** the code's admitted writes kept for the second build (the hardening review's N3 overlay; the hardening review's ruling): their latest
    *  bytes together (past it, "changed, too large"), and their distinct paths, by count and by UTF-8 bytes (pathBytes,
    *  as the snapshot's; past either, the build fails) */
   overlayBytes: 64 * MiB, overlayPaths: 4096,
@@ -111,7 +111,7 @@ export type RunHost = {
   sandbox: "ok" | "none";
   /** a notebook's write trees as the person allowed them (perms.writeTrees); [] for anything without a record */
   docTrees(ref: string): string[];
-  /** a change to any notebook's write trees (perms.onChange): the run's ceiling narrows at once (astra's RUN-POLICY-2 r2) */
+  /** a change to any notebook's write trees (perms.onChange): the run's ceiling narrows at once (the correctness review's RUN-POLICY-2 r2) */
   docChange?(cb: () => void): () => void;
   /** latex_build's code (PR 4b): the LaTeX page module, its tools and Run's code, only in a build with the LaTeX editor */
   latex?: { load(): Promise<LatexMods> };
@@ -188,7 +188,7 @@ export type RunCtx = {
 // ---------------------------------------------------------------- pure helpers (unit-tested: test-run-verbs.mjs)
 
 const enc = new TextEncoder();
-/** A string's size as it goes in a JSON text, its quotes left out (escapes counted, daybreak2's rule). */
+/** A string's size as it goes in a JSON text, its quotes left out (escapes counted, the hardening review's rule). */
 export const jsonBytes = (s: string) => enc.encode(JSON.stringify(s)).length - 2;
 /** The canonical path form (as fsCanon and normPath take it): absolute, no "", ".", ".." segment, no control
  * character, no trailing "/" except "/" itself. */
@@ -251,7 +251,7 @@ function fit(s: string, n: number): string {
   return s.slice(0, lo);
 }
 /** The refused paths (§7, board's C3), kept as they come: readable names up to 64 and 16 KiB of path bytes, then only
- * counted ("and N more"); unreadable ones only counted. Never more than the names it says (astra's RUN-BOUND-3). */
+ * counted ("and N more"); unreadable ones only counted. Never more than the names it says (the correctness review's RUN-BOUND-3). */
 export class Refused {
   private names: string[] = []; private bytes = 0; private more = 0; private outside = 0;
   constructor(private readable: (p: string) => boolean) {}
@@ -279,15 +279,15 @@ export async function inputHash(items: { view: string; kind: string; sha256: str
   return sha(enc.encode(lines));
 }
 /** A notebook's cells fitted within the result as it is serialized (the refused paths' escaping and the omission note
- *  included): past it, the latest cells' outputs go first, never an entry (grader's R11, astra's r5).  Removes them
+ *  included): past it, the latest cells' outputs go first, never an entry (the test review's R11, the correctness review's r5).  Removes them
  *  from `cells` in place; returns how many went. */
 export function fitCells(base: Record<string, unknown>, cells: any[]): number {
   let cut = 0, over = enc.encode(JSON.stringify({ ...base, cells, truncated: { omitted: ["x".repeat(64)], reason: RUN_TEXT.truncated } })).length - RUN_LIMITS.result;
   for (let i = cells.length - 1; i >= 0 && over > 0; i--) if ("out" in cells[i]) { over -= enc.encode(JSON.stringify({ out: cells[i].out, images: cells[i].images })).length - 2; delete cells[i].out; delete cells[i].images; cut++; }
   return cut;
 }
-/** latex_build's record of the code's kept changes, for its second build (daybreak3's N3; astra's conditions;
- *  daybreak2's overlay ruling): by view path, the latest bytes (the page's own copy, kept as it is: no further copy), a
+/** latex_build's record of the code's kept changes, for its second build (the hardening review's N3; the correctness review's conditions;
+ *  the hardening review's overlay ruling): by view path, the latest bytes (the page's own copy, kept as it is: no further copy), a
  *  removal as null. The bytes together at most RUN_LIMITS.overlayBytes (a replacement's old bytes subtracted first; past
  *  it, "over": authoritative, never the snapshot's bytes again); distinct paths at most overlayPaths and pathBytes of
  *  UTF-8 (past either, `full`: the build fails once what was admitted drains). */
@@ -311,14 +311,14 @@ export class Overlay {
 /** The overlay's verdict once the code's writes have drained: a full overlay (past its paths' count or bytes) can't
  *  stand for what the code changed, so the build fails rather than show stale bytes. */
 export function overlayVerdict(o: Overlay) { if (o.full) refuse(RUN_TEXT.overlayFull); }
-/** latex_build's room for its next page's PNG (daybreak2's Q3: R exact): the result's bytes as serialized with the
+/** latex_build's room for its next page's PNG (the hardening review's Q3: R exact): the result's bytes as serialized with the
  *  pages kept and that page's own fields, every asked page counted in overflow and in truncated besides, subtracted
  *  from the 256 KiB. A PNG of exactly this many base64 bytes makes the worst-case result exactly RUN_LIMITS.result. */
 export function pageRoom(head: Record<string, unknown>, want: number[], kept: { n: number; w: number; h: number; png: string }[], omitted: string[] = []) {
   const worst = { overflow: want, truncated: { omitted: [...omitted, ...want.map((n) => `page ${n}`), "x".repeat(64)], reason: RUN_TEXT.truncated } };
   return RUN_LIMITS.result - enc.encode(JSON.stringify({ ...head, ...worst, pages: [...kept, { n: 99999, w: 99999, h: 99999, png: "" }] })).length;
 }
-/** latex_build's report fitted within the result before any page (astra's and daybreak3's review: the report is part of
+/** latex_build's report fitted within the result before any page (the correctness review's and the hardening review's review: the report is part of
  *  the 256 KiB too): with the pages' worst-case fields and one page's own (none drawn), past the budget its lists are
  *  cut from their end, problems first, then images, frames and code items, each cut said ("report.problems 12–500");
  *  a report that still doesn't fit is left out whole ("report"). Returns the head to send and what was left out. */
@@ -344,7 +344,7 @@ export function fitReport(head: Record<string, unknown>, want: number[]) {
   omitted.splice(0, omitted.length, "report");
   return { head: { ...head, report: null }, omitted };
 }
-/** latex_build's result as sent, at most 256 KiB as JSON: binding (daybreak2's review), checked exactly after each
+/** latex_build's result as sent, at most 256 KiB as JSON: binding (the hardening review's review), checked exactly after each
  *  fallback. Were it ever over, its pages go, then its report, each said in truncated; still over, only a small fixed
  *  record is sent (its end, its input hash, why), which is checked too. */
 export function shaped(out: Record<string, unknown>): Record<string, unknown> {
@@ -390,7 +390,7 @@ export async function run(method: "workspace.run_notebook" | "workspace.run_file
   if (pre?.loading?.stopped) { if (holder.current === pre) { holder.current = null; holder.hide(); } return { ok: false, ended: pre.loading.cause ?? "stopped", ms: 0 }; }
   const release = () => { if (pre && holder.current === pre) { holder.current = null; holder.hide(); } };
   // (until the run is held, each lookup it waits on is raced with its deadline and Stop: one that hangs ends with them
-  //  (daybreak3's RUN-DEADLINE-HANDOFF-1))
+  //  (the hardening review's RUN-DEADLINE-HANDOFF-1))
   let cut!: (c: "stopped" | "timeout") => void;
   const cutP = new Promise<"stopped" | "timeout">((r) => (cut = r));
   const t = setTimeout(() => cut("timeout"), Math.max(0, (pre?.deadlineAt ?? performance.now() + (params.timeout_s ?? RUN_LIMITS.timeoutDefault) * 1000) - performance.now()));
@@ -456,11 +456,11 @@ async function runNow(method: "workspace.run_notebook" | "workspace.run_file" | 
   const t0 = performance.now();
   let phase: Phase = "open", cause: "done" | "error" | "stopped" | "timeout" | "revoked" = "done", reason = "";
   let kernel: any = null, worker: any = null, gen = 0;
-  // (latex_build's engine: ended with the run, at any stage (daybreak3's Q4: its worker terminated exactly once))
+  // (latex_build's engine: ended with the run, at any stage (the hardening review's Q4: its worker terminated exactly once))
   let stopBuild: (() => void) | null = null;
   const pending = new Set<Promise<unknown>>();
   let chain: Promise<unknown> = Promise.resolve();
-  // (the refused, kept as they come: bounded (astra's RUN-BOUND-3); in the view's paths, as said)
+  // (the refused, kept as they come: bounded (the correctness review's RUN-BOUND-3); in the view's paths, as said)
   const refused = new Refused((v) => { const p = view.toReal(v); return p !== null && inGrant(p, g.folders); });
   const refuseAt = (realOrView: string, isView = false) => refused.add(isView ? realOrView : view.toView(realOrView) ?? realOrView);
   // (what's kept now, for the tests' holds: the retained bytes of what waits and what will be saved)
@@ -468,7 +468,7 @@ async function runNow(method: "workspace.run_notebook" | "workspace.run_file" | 
   let ended!: () => void;
   const endedP = new Promise<void>((r) => (ended = r));
   // (`stopped`: an end asked (Stop, run_stop, the deadline, the grant, the page hidden), at any stage until the run
-  //  settles, its own save and delivery included: astra's RUN-SAVE-STOP-1)
+  //  settles, its own save and delivery included: the correctness review's RUN-SAVE-STOP-1)
   let stopped = false;
   const end = (c: typeof cause, why = "") => {
     if (stopped) return;
@@ -485,7 +485,7 @@ async function runNow(method: "workspace.run_notebook" | "workspace.run_file" | 
   const me = { owner: g.id, view: viewPath, stop: () => end("stopped"), retained: () => ({ queuedBytes, queuedOps, pending: pending.size, savedBytes: savedKept }) };
   holder.current = me;
   holder.show(ctx.agent, viewPath, me.stop);
-  // (the deadline counts from the call's start, the chunk's load and the checks above included (daybreak3's P1): the
+  // (the deadline counts from the call's start, the chunk's load and the checks above included (the hardening review's P1): the
   //  pairing's record carries it)
   const timeoutS = params.timeout_s ?? RUN_LIMITS.timeoutDefault;
   const deadline = setTimeout(() => end("timeout"), Math.max(0, (deadlineAt ?? performance.now() + timeoutS * 1000) - performance.now()));
@@ -494,13 +494,13 @@ async function runNow(method: "workspace.run_notebook" | "workspace.run_file" | 
   const docTrees = () => (root ? [root] : method === "workspace.run_notebook" && target!.ref ? host.docTrees(target!.ref) : []);
   // (the ceiling only narrows: each time the trees are asked (the grant's change, the notebook's permissions' change,
   //  each admission), what's allowed now is met with it and kept, so a narrowing can't be undone by a widening later
-  //  in the same run (astra's RUN-POLICY-2))
+  //  in the same run (the correctness review's RUN-POLICY-2))
   let ceiling = meetTrees(docTrees(), grantTrees(g));
   const treesNow = () => (ceiling = meetTrees(ceiling, meetTrees(docTrees(), grantTrees(ctx.grantNow()))));
   const viewTrees = (t: string[]) => t.map((x) => view.toView(x)).filter((x): x is string => x !== null);
   let epoch = 1, sent = viewTrees(ceiling);
   // (the trees asked, every time: the ceiling narrows, and what the interpreter is to be given follows it under a new
-  //  epoch, even before the interpreter exists, so its start is given the latest (astra's RUN-POLICY-2 r3))
+  //  epoch, even before the interpreter exists, so its start is given the latest (the correctness review's RUN-POLICY-2 r3))
   const latest = () => {
     const next = viewTrees(treesNow());
     if (next.length === sent.length && next.every((t, i) => t === sent[i])) return;
@@ -543,7 +543,7 @@ async function runNow(method: "workspace.run_notebook" | "workspace.run_file" | 
     await host.hold?.("listed");
     let read = 0;
     // (a read admitted holding the lock: the grant still this run's, the path readable, and in a worktree its branch
-    //  root still the one it started with (astra's RUN-READ-BOUND-4))
+    //  root still the one it started with (the correctness review's RUN-READ-BOUND-4))
     const admitRead = (c: any) => {
       if (phase !== "open" || !ctx.live() || !readable(c.path)) throw new RunError("fenced", "the run ended");
       if (root && c.branch?.root?.fid !== rootFid) throw new RunError("changed", RUN_TEXT.changed(viewPath));
@@ -612,7 +612,7 @@ async function runNow(method: "workspace.run_notebook" | "workspace.run_file" | 
     // (latex_build: each change kept (past final admission, completed), by view path, for the second build: its latest
     //  bytes (the page's own copy, the runner's message's: kept as they are, no third copy), a removal as null; past the
     //  bytes' bound "over", never the snapshot's bytes again; past the paths' count or their bytes, the build fails once
-    //  what was admitted has drained (daybreak3's N3, astra's overlay conditions, daybreak2's overlay ruling))
+    //  what was admitted has drained (the hardening review's N3, the correctness review's overlay conditions, the hardening review's overlay ruling))
     const overlay = new Overlay();
     const record = (p: string, data: Uint8Array | null) => { const v = latex ? view.toView(p) : null; if (v !== null) overlay.record(v, data); };
     // (whether the change at `p` (real) from `w` may be kept now: this run open, its interpreter, the trees now)
@@ -646,7 +646,7 @@ async function runNow(method: "workspace.run_notebook" | "workspace.run_file" | 
 
     // ---- the interpreter: the sandboxed runner only (§6), given the snapshot and the policy
     const viewDir = (() => { const d = viewPath.slice(0, viewPath.lastIndexOf("/")); return d || "/"; })();
-    // (started only when there is code to run: latex_build without SageTeX items never constructs one (astra's Q2));
+    // (started only when there is code to run: latex_build without SageTeX items never constructs one (the correctness review's Q2));
     //  false: the run ended meanwhile, nothing executed, settled by the caller)
     const startKernel = async (): Promise<boolean> => {
       kernel = new host.WorkerKernel({
@@ -657,9 +657,9 @@ async function runNow(method: "workspace.run_notebook" | "workspace.run_file" | 
           w.postMessage({ fsWrite: { epoch, state: stateOf(sent), trees: sent } });
           w.postMessage({ startDir: viewDir });
           // (handed over, not copied twice: the runner may hold the message until its frame is ready, so the array sent is
-          //  its own; the run keeps no copy (daybreak2's one retained body copy))
-          // (latex_build keeps its snapshot for the second build, which may newly need an unchanged file (astra's and
-          //  daybreak3's review): the runner is given a copy, the run keeps the one it read)
+          //  its own; the run keeps no copy (the hardening review's one retained body copy))
+          // (latex_build keeps its snapshot for the second build, which may newly need an unchanged file (the correctness review's and
+          //  the hardening review's review): the runner is given a copy, the run keeps the one it read)
           const given = files.splice(0);
           w.postMessage({ files: given }, latex ? [] : [...new Set(given.map(([, u]) => u.buffer))]);
         },
@@ -691,7 +691,7 @@ async function runNow(method: "workspace.run_notebook" | "workspace.run_file" | 
         endedP.then(() => false),
       ]);
       if (!started && phase === "open") { end("error"); await drain(); refuse(RUN_TEXT.didntStart); }
-      // (ended while the sandbox started: settled now, nothing executed, no interpreter started again (astra's
+      // (ended while the sandbox started: settled now, nothing executed, no interpreter started again (the correctness review's
       //  RUN-START-STOP-2))
       if (phase !== "open") return false;
       await host.hold?.("started");
@@ -705,7 +705,7 @@ async function runNow(method: "workspace.run_notebook" | "workspace.run_file" | 
       const build = L.tools.latexBuild(document.body, { text: code, docPath: viewPath, files: snap }, L.page.buildDeps);
       stopBuild = () => build.end();
       // (each wait raced with the run's end: after Stop, the deadline or the grant nothing more is asked of the engine,
-      //  the code or the drawing, and nothing is delivered (astra's overlay conditions))
+      //  the code or the drawing, and nothing is delivered (the correctness review's overlay conditions))
       const step = <T,>(p: Promise<T>) => Promise.race([p, endedP.then(() => null)]);
       try {
         await host.hold?.("engine");
@@ -721,7 +721,7 @@ async function runNow(method: "workspace.run_notebook" | "workspace.run_file" | 
           const ran: any = await step(L.run.runIn(kernel, L.run.driver(todo, viewDir), RUN_LIMITS.latexOut));
           if (stopped || !ran) return await settle(hash);
           // (what the code changed came before its end (one channel, in order): kept while the run is open, then
-          //  admission closes; the second build sees what was kept (RUN-DRAIN-1, daybreak3's N3))
+          //  admission closes; the second build sees what was kept (RUN-DRAIN-1, the hardening review's N3))
           await drain();
           if (phase === "open") { phase = "closing"; try { kernel.close("\n"); } catch {} }
           await drain();
@@ -774,7 +774,7 @@ async function runNow(method: "workspace.run_notebook" | "workspace.run_file" | 
         Object.assign(head, fitted.head);
         if (last.ok) {
           // (the pages asked, once each, in order; the room for the next PNG: the exact result as serialized with the pages
-          //  kept, that page's own fields, and every asked page in overflow and truncated besides (daybreak2's Q3: R
+          //  kept, that page's own fields, and every asked page in overflow and truncated besides (the hardening review's Q3: R
           //  exact; bounded() below stays the binding check))
           const room = (kept: typeof pages) => pageRoom(head, want, kept, fitted.omitted);
           const bp: any = await step(L.tools.buildPages(tgt, want, { maxPx: RUN_LIMITS.pagePx, minScale: RUN_LIMITS.pageMinScale, bpp: RUN_LIMITS.pageBpp, room, alive: () => !stopped }));
@@ -802,7 +802,7 @@ async function runNow(method: "workspace.run_notebook" | "workspace.run_file" | 
     if (!(await startKernel())) return await settle(hash);
 
     // ---- run it, keeping what it says within the bounds (§7)
-    // (outputs kept for a save only where there will be one: a worktree notebook (astra's RUN-BOUND-3))
+    // (outputs kept for a save only where there will be one: a worktree notebook (the correctness review's RUN-BOUND-3))
     const saving = !!doc && !!root;
     const exec = (src: string, mode: string, cell?: string) => new Promise<{ status: "ok" | "error" | "stopped"; out: Kept; err: Kept; images: { count: number; bytes: number }; saved: any[] }>((resolve) => {
       const stream = () => new Kept(RUN_LIMITS.streamHead, RUN_LIMITS.streamTail);
@@ -838,7 +838,7 @@ async function runNow(method: "workspace.run_notebook" | "workspace.run_file" | 
         },
         display(b: any) {
           for (const [k, v] of Object.entries(b ?? {})) if (k.startsWith("image/") && typeof v === "string") { images.count++; images.bytes += v.length; }
-          // (charged as it comes (daybreak2's SIZE-OUTPUT-6, astra's RUN-BOUND-3))
+          // (charged as it comes (the hardening review's SIZE-OUTPUT-6, the correctness review's RUN-BOUND-3))
           const text = b?.["text/plain"];
           if (doc && typeof text === "string") out.add(text + "\n");
           if (saving) {
@@ -925,7 +925,7 @@ async function runNow(method: "workspace.run_notebook" | "workspace.run_file" | 
     if ((cause as string) === "stopped" || (cause as string) === "timeout") return base;
     if (doc) {
       // (every cell keeps its entry: past the budget, as the result is serialized (the refused paths' escaping
-      //  included), the latest cells' outputs go first, never an entry (grader's R11, astra's r5))
+      //  included), the latest cells' outputs go first, never an entry (the test review's R11, the correctness review's r5))
       const cells = cellsOut.map(({ c: _c, ...x }) => x);
       resultCut += fitCells({ ...base, saved }, cells);
       const out = bounded({ ...base, saved }, [["cells", cells]]);

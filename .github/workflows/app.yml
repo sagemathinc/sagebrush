@@ -158,7 +158,7 @@ jobs:
     # (not in the merge queue: up to 12 groups each wanted a macos-latest build against the account's few macOS slots,
     #  and the queue waited on them. The desktop builds run on pull requests that change the app, on every push to master
     #  that does, and nightly; a master failure is fixed forward. The native engine's addon builds are elsewhere and
-    #  unaffected. @sagebrush's ruling, Dec 2 2026)
+    #  unaffected. The coordinator's ruling, Dec 2 2026)
     if: ${{ !cancelled() && github.repository == 'sagemathinc/sagebrush' && github.event_name != 'merge_group' && needs.page.result == 'success' }}
     needs: page
     strategy:
@@ -220,7 +220,9 @@ jobs:
       # still moving, so it has no bound of its own; the job's 40 minutes remain.
       # timeout runs under sudo so that it signals apt-get itself: run outside
       # sudo, it killed only sudo, and the apt-get left behind kept the lists
-      # lock, so the next tries failed at once)
+      # lock, so the next tries failed at once.
+      # A failed or stalled try puts back the runner's own mirror list before the next one: on Dec 19 kernel.org's
+      # mirror answered the probe but served 39 kB/s, and all three tries on it stalled, on three app runs in a row)
       - name: Linux libraries (WebKitGTK)
         if: runner.os == 'Linux'
         run: |
@@ -228,7 +230,8 @@ jobs:
           for try in 1 2 3; do
             if sudo timeout -k 10 90 apt-get -o Acquire::Retries=3 update; then break; fi
             if [ "$try" = 3 ]; then echo "::error::apt-get update failed or stalled 3 times"; exit 1; fi
-            echo "::warning::apt-get update try $try failed or stalled; trying again"
+            echo "::warning::apt-get update try $try failed or stalled; trying again on the runner's own apt mirrors"
+            scripts/ci-apt-mirror.sh --restore
             sleep 5
           done
           pkgs="libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf xvfb"

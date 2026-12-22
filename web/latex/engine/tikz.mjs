@@ -22,7 +22,7 @@ export { TIKZ_LIMITS, TikzError, isTikzError, utf8Len, designWidth };
 // (a style text's mark: appended to a key's own action, not replacing it; \x01 is in no picture's text, the lexer's input)
 const BUILTIN = "\x01builtin,";
 const PT_PER_CM = 72.27 / 2.54;
-const UNITS = { pt: 1, cm: PT_PER_CM, mm: PT_PER_CM / 10, in: 72.27, bp: 72.27 / 72, pc: 12, sp: 1 / 65536, ex: 4.3, em: 10 };
+const UNITS = { pt: 1, cm: PT_PER_CM, mm: PT_PER_CM / 10, in: 72.27, bp: 72.27 / 72, pc: 12, sp: 1 / 65536, ex: 4.30554, em: 10.00002 };
 const WIDTHS = { "ultra thin": 0.1, "very thin": 0.2, thin: 0.4, semithick: 0.6, thick: 0.8, "very thick": 1.2, "ultra thick": 1.6 };
 // (xcolor's base colours, as its own definitions: names a document uses without \definecolor)
 const BASE = {
@@ -182,30 +182,78 @@ export function splitOptions(text) {
 const unbrace = (v) => { v = v.trim(); return v.startsWith("{") && v.endsWith("}") && skipGroup(v, 0) === v.length - 1 ? v.slice(1, -1).trim() : v; };
 
 /** A colour expression (xcolor's: name, name!pct, name!pct!name, ...) as "rgb(r,g,b)", or null. */
+// (a colour from xcolor's models, as CSS rgb() kept unrounded (a mix of it rounds once, at the end, as xcolor's), or null:
+//  rgb, gray and cmyk in 0..1, RGB in 0..255, HTML six hex digits; cmyk as xcolor converts it, 1 - min(1, c + k))
+function defineColor(model, spec) {
+  const n = String(spec).split(",").map((x) => (/^\s*(\d+\.?\d*|\.\d+)\s*$/.test(x) ? +x : NaN)), ok = (k, max) => n.length === k && n.every((x) => x >= 0 && x <= max);
+  const rgb = (v) => "rgb(" + v.map((x) => +x.toFixed(4)).join(",") + ")";
+  if (model === "rgb" && ok(3, 1)) return rgb(n.map((x) => x * 255));
+  if (model === "RGB" && ok(3, 255)) return rgb(n);
+  if (model === "gray" && ok(1, 1)) return "gray(" + +n[0].toFixed(6) + ")";
+  // (cmyk kept as cmyk: a tint of it mixes in its own model, white there 0,0,0,0, as xcolor's; converted when painted)
+  if (model === "cmyk" && ok(4, 1)) return "cmyk(" + n.map((x) => +x.toFixed(6)).join(",") + ")";
+  if (model === "HTML" && /^\s*[0-9A-Fa-f]{6}\s*$/.test(spec)) return "#" + spec.trim();
+  return null;
+}
 export function colorRgb(spec, docColors = {}) {
   const parts = String(spec).trim().split("!").map((x) => x.trim());
+  // (each colour with its model, xcolor's: its grays in gray, cyan, magenta and yellow in cmyk, the rest rgb)
   const base = (name) => {
-    if (Object.hasOwn(BASE, name)) return BASE[name];
+    // (a document's or picture's own definition first: \definecolor{red}... replaces xcolor's red, as in TeX)
     if (Object.hasOwn(docColors, name)) return parseCss(docColors[name]);
+    if (Object.hasOwn(BASE, name)) return Object.hasOwn(BASE_MODEL, name) ? BASE_MODEL[name] : { m: "rgb", v: BASE[name] };
     return null;
   };
   let c = base(parts[0]);
   if (!c) return null;
+  // (a mix is in the first colour's model, the other converted to it, but a gray first takes the other's model; 100%
+  //  keeps the first as it is, 0% takes the other as it is, as xcolor's)
   for (let k = 1; k < parts.length; k += 2) {
     const pct = Number(parts[k]);
     if (!(pct >= 0 && pct <= 100) || !/^\d+(\.\d+)?$/.test(parts[k])) return null;
-    const other = k + 1 < parts.length ? base(parts[k + 1]) : BASE.white;
+    const other = k + 1 < parts.length ? base(parts[k + 1]) : BASE_MODEL.white;
     if (!other) return null;
-    c = c.map((x, q) => (x * pct) / 100 + other[q] * (1 - pct / 100));
+    if (pct === 100) continue;
+    if (pct === 0) { c = other; continue; }
+    const m = c.m === "gray" ? other.m : c.m, a = toModel(c, m), b = toModel(other, m);
+    c = { m, v: a.map((x, q) => (x * pct) / 100 + b[q] * (1 - pct / 100)) };
   }
-  return "rgb(" + c.map((x) => Math.round(Math.max(0, Math.min(1, x)) * 255)).join(",") + ")";
+  return "rgb(" + toModel(c, "rgb").map((x) => Math.round(Math.max(0, Math.min(1, x)) * 255)).join(",") + ")";
 }
 // (a document colour as the renderer keeps it, "rgb(r,g,b)" or "#rrggbb", as [0..1] components)
+// (a path that is one rectangle on the axes, as its region [x0, y0, x1, y1], or null: moves, then straight lines only,
+//  through exactly 4 distinct corners, each side along one axis, back to its start (by Z or a last line to it))
+function axisRect(d) {
+  const sub = d.replace(/^(M[^MLCZ]+)+(?=M)/, "");
+  if (!/^M[^MLCZ]+(L[^MLCZ]+)+Z?$/.test(sub)) return null;
+  const p = [...sub.matchAll(/(-?[\d.]+),(-?[\d.]+)/g)].map((m) => [+m[1], +m[2]]).filter((q, k, a) => k === 0 || q[0] !== a[k - 1][0] || q[1] !== a[k - 1][1]);
+  if (p.length === 5 && p[4][0] === p[0][0] && p[4][1] === p[0][1]) p.pop();
+  if (p.length !== 4 || new Set(p.map((q) => q.join())).size !== 4) return null;
+  if (!p.every((q, k) => { const o = p[(k + 1) % 4]; return (q[0] === o[0]) !== (q[1] === o[1]); })) return null;
+  const xs = p.map((q) => q[0]), ys = p.map((q) => q[1]);
+  return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+}
+// (xcolor's models of its own named colours, and its conversions: gray g is rgb (g,g,g) and cmyk (0,0,0,1-g); cmyk to
+//  rgb 1 - min(1, c + k); rgb to cmyk with full undercolour removal, k = min(1 - r, 1 - g, 1 - b); rgb to gray
+//  0.3r + 0.59g + 0.11b)
+const BASE_MODEL = { white: { m: "gray", v: [1] }, black: { m: "gray", v: [0] }, gray: { m: "gray", v: [0.5] }, darkgray: { m: "gray", v: [0.25] }, lightgray: { m: "gray", v: [0.75] },
+  cyan: { m: "cmyk", v: [1, 0, 0, 0] }, magenta: { m: "cmyk", v: [0, 1, 0, 0] }, yellow: { m: "cmyk", v: [0, 0, 1, 0] } };
+function toModel(c, m) {
+  if (c.m === m) return c.v;
+  const rgb = c.m === "gray" ? [c.v[0], c.v[0], c.v[0]] : c.m === "cmyk" ? c.v.slice(0, 3).map((x) => 1 - Math.min(1, x + c.v[3])) : c.v;
+  if (m === "rgb") return rgb;
+  if (m === "gray") return [0.3 * rgb[0] + 0.59 * rgb[1] + 0.11 * rgb[2]];
+  if (c.m === "gray") return [0, 0, 0, 1 - c.v[0]];
+  const k = Math.min(...rgb.map((x) => 1 - x));
+  return [...rgb.map((x) => 1 - x - k), k];
+}
 function parseCss(css) {
-  let m = /^rgb\((\d+),(\d+),(\d+)\)$/.exec(css);
-  if (m) return [m[1], m[2], m[3]].map((x) => +x / 255);
+  const cm = /^(cmyk|gray)\(([\d.,]+)\)$/.exec(css);
+  if (cm) return { m: cm[1], v: cm[2].split(",").map(Number) };
+  let m = /^rgb\((\d+(?:\.\d+)?),(\d+(?:\.\d+)?),(\d+(?:\.\d+)?)\)$/.exec(css);
+  if (m) return { m: "rgb", v: [m[1], m[2], m[3]].map((x) => +x / 255) };
   m = /^#([0-9a-fA-F]{6})$/.exec(css);
-  if (m) return [0, 2, 4].map((k) => parseInt(m[1].slice(k, k + 2), 16) / 255);
+  if (m) return { m: "rgb", v: [0, 2, 4].map((k) => parseInt(m[1].slice(k, k + 2), 16) / 255) };
   return null;
 }
 
@@ -237,11 +285,17 @@ const rot = (deg) => { const r = (deg * Math.PI) / 180, c = Math.cos(r), s = Mat
 
 // ------------------------------------------------------------------ the picture
 class Picture {
+  // the picture's colours: the document's, then its own \definecolor, local to the picture and to each scope, as TeX's
+  // groups keep them (copied when first read, inside the picture's own error handling)
+  get colors() { return (this._colors ??= Object.assign(Object.create(null), this.R?.colors || {})); }
+  set colors(v) { this._colors = v; }
   constructor(R, opts) {
     this.R = R; this.opts = opts || {};
+
     this.styles = new Map();          // name -> option text (.style)
     this.named = new Map();           // coordinate name -> canvas point
     this.paths = [];                  // drawn paths: {d: [[cmd, pts...]], st}
+    this.clips = [];                  // clipping paths: {id, d, parent, rect}
     this.items = 0; this.expansions = 0; this.lexed = 0; this.optionText = 0;
     // (a test's window on the work: opts.trace.peak, the most text read or about to be made at any point, in bytes)
     this.trace = opts?.trace || null;
@@ -267,7 +321,9 @@ class Picture {
   base() {
     // (bb: the bounding box's frame, shared by everything drawn in this scope: frozen once a path is used as the
     //  bounding box; a scope has its own, starting as its parent's was)
-    return { bb: { frozen: false }, m: ID.slice(), x: [PT_PER_CM, 0], y: [0, PT_PER_CM], draw: null, fill: null, color: "rgb(0,0,0)", lw: 0.4, dash: null,
+    // (cf: the clip frame, a pgf scope's: a clip lasts until its {scope} or the picture ends, a \foreach pass's TeX group
+    //  doesn't end it)
+    return { bb: { frozen: false }, cf: { clip: null }, m: ID.slice(), x: [PT_PER_CM, 0], y: [0, PT_PER_CM], draw: null, fill: null, color: "rgb(0,0,0)", lw: 0.4, dash: null,
       op: 1, dop: null, fop: null, arrows: { start: null, end: null }, defaultTip: "to", rounded: 0, cap: null, join: null, step: [PT_PER_CM, PT_PER_CM], doDraw: false, doFill: false,
       // (a node's: its separations in pt, shape, placement, text's font and colour; ndist: node distance, [vertical, horizontal])
       isx: INNER_SEP, isy: INNER_SEP, osep: null, minw: 0, minh: 0, shape: "rectangle", anchor: null, placeShift: null, placeOf: null,
@@ -292,12 +348,19 @@ class Picture {
       // (a key's .style replaces what it does; .append style adds to it: for use as bounding box, an append to the key
       //  itself (no .style of the document's before) is marked, so the key's own action still runs (BUILTIN))
       const app = m[2] === "append style";
-      this.styles.set(name, app && this.styles.has(name) ? this.styles.get(name) + "," + val : app && name === "use as bounding box" ? BUILTIN + val : val);
+      this.styles.set(name, app && this.styles.has(name) ? this.styles.get(name) + "," + val : app && (name === "use as bounding box" || name === "clip") ? BUILTIN + val : val);
       return;
     }
     // (use as bounding box: the key itself, and a style appended to it as well (\tikzset{use as bounding box/.append
     //  style={draw}}), as TikZ runs both)
     // (a .style of the document's replaces the key: then only that style runs, below (Codex round 2 on #18032))
+    // (clip: the path clips what follows it in its scope (\clip, \path[clip]), the path's own as use as bounding box, and
+    //  as it, a document's .style of clip replaces it, an .append style runs after it)
+    if (val === null && key === "clip" && !(this.styles.has(key) && !this.styles.get(key).startsWith(BUILTIN))) {
+      st.clipPath = true;
+      if (this.styles.has(key)) this.options(this.styles.get(key).slice(BUILTIN.length), st, depth + 1);
+      return;
+    }
     if (val === null && key === "use as bounding box" && !(this.styles.has(key) && !this.styles.get(key).startsWith(BUILTIN))) {
       st.useAsBox = true;
       if (this.styles.has(key)) this.options(this.styles.get(key).slice(BUILTIN.length), st, depth + 1);
@@ -313,7 +376,10 @@ class Picture {
       if (key === "rounded corners") { st.rounded = 4; return; }
       if (key === "sharp corners") { st.rounded = 0; return; }
       if (key === "help lines") { st.draw = colorRgb("gray!50"); st.lw = 0.2; st.doDraw = true; return; }
-      if (key === "every picture" || key === "baseline") return;
+      if (key === "every picture") return;
+
+      // (baseline with no value: the picture's y = 0 on the text's baseline)
+      if (key === "baseline") { st.baseline = "0pt"; return; }
       if (key === "transform shape") { st.tshape = true; return; }
       // (SPEC.md §1.2–1.3: keep plot options in order and local to this option state. Prepend to shared history.)
       if (key === "smooth" || key === "sharp plot" || key === "smooth cycle") { st.plotKeys = { key, val, prev: st.plotKeys }; return; }
@@ -322,7 +388,7 @@ class Picture {
       if (Object.hasOwn(POSITIONS, key)) { st.pos = POSITIONS[key]; return; }
       const a = arrowSpec(key);
       if (a) { st.arrows = this.arrows(a); return; }
-      const c = colorRgb(key, this.R.colors);
+      const c = colorRgb(key, this.colors);
       if (c) { st.color = c; return; }
       fail("an option the preview doesn't draw: " + key);
     }
@@ -346,7 +412,7 @@ class Picture {
       case "minimum size": st.minw = st.minh = Math.max(0, dim(1)); return;
       case "shape": if (!SHAPES.has(val)) fail("a node shape the preview doesn't draw: " + val); st.shape = val; return;
       case "font": Object.assign(st, fontOf(val)); return;
-      case "text": { const c = colorRgb(val, this.R.colors); if (!c) fail("a colour the preview doesn't know: " + val); st.text = c; return; }
+      case "text": { const c = colorRgb(val, this.colors); if (!c) fail("a colour the preview doesn't know: " + val); st.text = c; return; }
       case "align": if (!/^(?:flush )?(left|right|center)$/.test(val)) fail("a node alignment the preview doesn't know: " + val); st.align = val.replace("flush ", ""); return;
       case "pos": st.pos = num(); return;
       case "name": st.name = nodeName(val); return;
@@ -354,9 +420,9 @@ class Picture {
       case "label": st.labels = [...st.labels, val]; return;
       case "text width": case "text height": case "text depth": case "pin": case "label distance":
         fail("a node's " + key + " isn't drawn by the preview yet");
-      case "color": { const c = colorRgb(val, this.R.colors); if (!c) fail("a colour the preview doesn't know: " + val); st.color = c; return; }
-      case "draw": { if (val === "none") { st.doDraw = false; return; } const c = colorRgb(val, this.R.colors); if (!c) fail("a colour the preview doesn't know: " + val); st.draw = c; st.doDraw = true; return; }
-      case "fill": { if (val === "none") { st.doFill = false; return; } const c = colorRgb(val, this.R.colors); if (!c) fail("a colour the preview doesn't know: " + val); st.fill = c; st.doFill = true; return; }
+      case "color": { const c = colorRgb(val, this.colors); if (!c) fail("a colour the preview doesn't know: " + val); st.color = c; return; }
+      case "draw": { if (val === "none") { st.doDraw = false; return; } const c = colorRgb(val, this.colors); if (!c) fail("a colour the preview doesn't know: " + val); st.draw = c; st.doDraw = true; return; }
+      case "fill": { if (val === "none") { st.doFill = false; return; } const c = colorRgb(val, this.colors); if (!c) fail("a colour the preview doesn't know: " + val); st.fill = c; st.doFill = true; return; }
       case "line width": st.lw = Math.max(0, Math.min(100, dim(1))); return;
       case "opacity": st.op = clamp01(num()); return;
       case "draw opacity": st.dop = clamp01(num()); return;
@@ -387,6 +453,9 @@ class Picture {
       case "y": st.y = /^\(/.test(val) ? this.pointOf(val.slice(1, -1), st, { rel: true }) : [0, dim(PT_PER_CM)]; return;
       case "step": { if (/^\(/.test(val)) { const p = this.pointOf(val.slice(1, -1), st, { rel: true }); st.step = [Math.abs(p[0]), Math.abs(p[1])]; } else { const v = Math.abs(dim(PT_PER_CM)); st.step = [v, v]; } return; }
       case ">": { const t = val.replace(/^\{|\}$/g, "").replace(/\[.*$/, ""); if (!Object.hasOwn(TIPS, t)) fail("an arrow tip the preview doesn't draw: " + t); st.defaultName = t; return; }
+      // (the picture's baseline: a y as a dimension, or a point's y, read when the picture ends (svg), so the current
+      //  bounding box and every node are known)
+      case "baseline": st.baseline = val; return;
       case "arrows": { const a = arrowSpec(val); if (!a) fail("arrows the preview can't read: " + val); st.arrows = this.arrows(a); return; }
       default:
         fail("an option the preview doesn't draw: " + key);
@@ -457,9 +526,11 @@ class Picture {
       const name = tk.v;
       i++;
       if (name === "draw" || name === "fill" || name === "filldraw" || name === "path" || name === "clip" || name === "shade" || name === "shadedraw" || name === "pattern") {
-        if (name === "clip" || name === "shade" || name === "shadedraw" || name === "pattern") fail("\\" + name + " isn't drawn by the preview yet");
+        if (name === "shade" || name === "shadedraw" || name === "pattern") fail("\\" + name + " isn't drawn by the preview yet");
         const end = toEnd(toks, i, hi);
-        this.path(name, toks.slice(i, end), st);
+        // (\clip is \path[clip], the key's style and all)
+        if (name === "clip") this.path("path", [{ t: "o", v: "clip" }, ...toks.slice(i, end)], st);
+        else this.path(name, toks.slice(i, end), st);
         i = end + 1;
       } else if (name === "useasboundingbox") {
         // (\path[use as bounding box]: its path joins the box, not drawn, and the box is fixed from then on in this scope)
@@ -476,6 +547,14 @@ class Picture {
         if (j < end) fail("a \\node followed by more than its text isn't drawn by the preview yet");
         this.node(spec, st, { at: spec.at ?? "0,0" });
         i = end + 1;
+      } else if (name === "definecolor") {
+        // (\definecolor{name}{model}{spec}, xcolor's: rgb, RGB, gray, HTML or cmyk; anything else is named, not guessed)
+        const a = toks.slice(i, i + 3);
+        if (a.length < 3 || a.some((t) => t.t !== "g")) fail("a \\definecolor the preview can't read");
+        const nm = a[0].v.trim(), c = defineColor(a[1].v.trim(), a[2].v);
+        if (!nm || nm.includes("!") || !c) fail("a \\definecolor the preview doesn't draw: {" + nm + "}{" + a[1].v.trim() + "}");
+        this.colors[nm] = c;
+        i += 3;
       } else if (name === "matrix" || name === "pic" || name === "graph") {
         fail("\\" + name + " isn't drawn by the preview yet");
       } else if (name === "foreach") {
@@ -485,8 +564,8 @@ class Picture {
         if (env !== "scope") fail(env ? "the " + env + " environment inside a picture isn't drawn by the preview yet" : "\\begin without its name");
         if (sdepth >= TIKZ_LIMITS.SCOPE_DEPTH) fail("scopes inside scopes more than " + TIKZ_LIMITS.SCOPE_DEPTH + " deep");
         // (the scope's styles and transform stay in it: the style table as it was, back after it)
-        const saved = new Map(this.styles);
-        let j = i + 1, inner = { ...st, arrows: { ...st.arrows }, bb: { frozen: !!st.bb?.frozen } };
+        const saved = new Map(this.styles), savedColors = { ...this.colors };
+        let j = i + 1, inner = { ...st, arrows: { ...st.arrows }, bb: { frozen: !!st.bb?.frozen }, cf: { clip: st.cf?.clip } };
         if (toks[j]?.t === "o") { inner = this.options(toks[j].v, inner); j++; }
         // (the matching \end{scope})
         let d = 1, k = j;
@@ -495,7 +574,7 @@ class Picture {
           if (toks[k].t === "cs" && toks[k].v === "end" && toks[k + 1]?.t === "g" && toks[k + 1].v.trim() === "scope" && --d === 0) break;
         }
         if (k >= hi) fail("a scope without its \\end{scope}");
-        try { this.run(toks, inner, depth, j, k, sdepth + 1); } finally { this.styles = saved; }
+        try { this.run(toks, inner, depth, j, k, sdepth + 1); } finally { this.styles = saved; this.colors = savedColors; }
         i = k + 2;
       } else if (name === "tikzset") {
         if (toks[i]?.t !== "g") fail("\\tikzset without its {...}");
@@ -569,7 +648,9 @@ class Picture {
         text = out; size = next;
       }
       // (each pass its own group, as in TeX: a box fixed inside it is fixed only there)
-      this.run(this.lex(text), { ...st, bb: { frozen: !!st.bb?.frozen } }, depth + 1, 0, undefined, sdepth);
+      // (\definecolor in it is the pass's too; a clip isn't: it holds until its scope ends, as pgf's)
+      const savedColors = Object.assign(Object.create(null), this.colors);
+      try { this.run(this.lex(text), { ...st, bb: { frozen: !!st.bb?.frozen } }, depth + 1, 0, undefined, sdepth); } finally { this.colors = savedColors; }
     }
     return next;
   }
@@ -577,7 +658,7 @@ class Picture {
   // ---- a path: its options, then its operations
   path(cmd, toks, st0) {
     // (use as bounding box is the path's own: its options' (or \useasboundingbox's), never a scope's or the picture's)
-    let st = { ...st0, arrows: { ...st0.arrows }, useAsBox: false };
+    let st = { ...st0, arrows: { ...st0.arrows }, useAsBox: false, clipPath: false };
     st.doDraw = cmd === "draw" || cmd === "filldraw";
     st.doFill = cmd === "fill" || cmd === "filldraw";
     let i = 0;
@@ -721,7 +802,8 @@ class Picture {
         i += 9; const q = coordAt(i); if (!q) fail("rectangle without its corner");
         const a = cur, b = q[0];
         if (!a) fail("rectangle with nothing before it");
-        move(a); line([b[0], a[1]]); line(b); line([a[0], b[1]]); segs.push(["Z"]);
+        // (as pgf draws it: up the first side, so a rectangle and a circle in one path leave a hole, nonzero)
+        move(a); line([a[0], b[1]]); line(b); line([b[0], a[1]]); segs.push(["Z"]);
         cur = b; settle(b, q[2]); i = q[1]; continue;
       }
       if (isWord(toks, i, "circle") || isWord(toks, i, "ellipse")) {
@@ -849,10 +931,15 @@ class Picture {
       fail("a path the preview can't read at " + JSON.stringify(srcOf(toks.slice(i, i + 4))));
     }
     const cut = segs.length ? this.clipEdges(segs, vnode, st.m) : segs;
+    // (a clipping path is drawn or not, never filled: TikZ stops on fill with clip, "Extra options not allowed")
+    if (st.clipPath && st.doFill) fail("a clipping path that is also filled (TikZ allows draw only)");
     // (every path's extent counts toward the picture's box, painted or not (\path reserves its space, as in TeX))
     if (segs.length) this.emit(cut, st);
+    else if (st.clipPath) this.addClip("", st);
     // (the path's nodes after it, on top of it, as TikZ draws them)
     for (const pn of pending) this.node(pn.spec, st, { path: pn });
+    // (a clipping path fixes the box once it and its nodes are in it, until its TeX group ends, as TeX's does)
+    if (st.clipPath && st.bb) st.bb.frozen = true;
     // (a path used as the bounding box fixes the box once it and its nodes are in it, a path with no segment too)
     if (st.useAsBox && st.bb) {
       // (fixed while still empty: TeX reserves nothing (a 0 x 0 box at the origin) and paints what follows outside it)
@@ -945,7 +1032,7 @@ class Picture {
     const tw = Math.max(0, ...lines.map((l) => l.w));
     const th = lines.length ? lines[0].h + (lines.length - 1) * skip : 0, td = lines.length ? lines[lines.length - 1].d : 0;
     const isx = st.isx * sc, isy = st.isy * sc, minw = st.minw * sc, minh = st.minh * sc;
-    const nd = { shape: coord ? "coordinate" : st.shape, c: null, os: coord ? 0 : (st.osep ?? st.lw / 2) * sc, base: -(th - td) / 2, ex: 4.3 * f * sc, edges: [] };
+    const nd = { shape: coord ? "coordinate" : st.shape, c: null, os: coord ? 0 : (st.osep ?? st.lw / 2) * sc, base: -(th - td) / 2, ex: 4.30554 * sc, edges: [] };
     if (nd.shape === "rectangle") { nd.hw = Math.max(tw / 2 + isx, minw / 2); nd.hh = Math.max((th + td) / 2 + isy, minh / 2); }
     else if (nd.shape === "circle") nd.r = Math.max(Math.hypot(tw / 2 + isx, (th + td) / 2 + isy), Math.max(minw, minh) / 2);
     else if (nd.shape === "ellipse") { nd.rx = Math.max((tw / 2 + isx) * Math.SQRT2, minw / 2); nd.ry = Math.max(((th + td) / 2 + isy) * Math.SQRT2, minh / 2); }
@@ -990,7 +1077,7 @@ class Picture {
         segs = ellipseArc(nd.c, rx, ry, 0, 360).map((sg, k) => (k === 0 ? ["M", sg[0]] : ["C", sg[0], sg[1], sg[2]])).concat([["Z"]]);
       }
       this.count(segs.length);
-      this.emit(segs, { ...st, m: ID });
+      this.emit(segs, { ...st, m: ID, clipPath: false });
     } else if (!st.bb?.frozen) this.addBox(borderBox(nd));
     // its text: each line's left and baseline, in the canvas
     const top = cy + (th + td) / 2, left = cx - tw / 2;
@@ -999,6 +1086,11 @@ class Picture {
       l.x = left + (st.align === "left" ? 0 : st.align === "right" ? tw - l.w : (tw - l.w) / 2); l.base = y; y -= skip;
       checkPt([l.x, l.base]); checkPt([l.x + l.w, l.base + l.h]);
     }
+    // (its text is HTML over the SVG, not clipped by it: drawn only when it lies inside every clip, all rectangles on the
+    //  axes; text a clip would cut is named)
+    const clip = st.cf?.clip;
+    if (clip && lines.length && !(clip.rect && left >= clip.rect[0] - 0.01 && top - (th + td) >= clip.rect[1] - 0.01 && left + tw <= clip.rect[2] + 0.01 && top <= clip.rect[3] + 0.01))
+      fail("a node's text across a clip isn't drawn by the preview yet");
     this.nodeList.push({ nd, name, lines, color: st.text ?? st.color, size: f * sc });
     // its labels: label=[options]where:text, a node of its own at this node's border, its anchor facing this one
     for (const lab of st.labels) {
@@ -1048,7 +1140,18 @@ class Picture {
     }
     // (a fixed box takes nothing more; the path is painted only if drawn or filled)
     if (!st.bb?.frozen) this.addBox(bx);
-    if (st.doDraw || st.doFill) this.paths.push({ d, st });
+    if (st.doDraw || st.doFill) this.paths.push({ d, st, clip: st.cf?.clip });
+    if (st.clipPath) this.addClip(d, st);
+  }
+  // a clipping path: what follows it in its pgf scope is painted inside it and inside the clips before it (an SVG clipPath,
+  // clipped by the outer one). rect: the clip's region when it and every clip around it are rectangles on the axes (an
+  // empty path clips everything: an empty region), what a node's text, HTML over the SVG, is checked against
+  addClip(d, st) {
+    if (!st.cf) return;
+    const parent = st.cf.clip, r = d ? axisRect(d) : [0, 0, -1, -1];
+    const rect = r && (!parent || parent.rect) ? (parent ? [Math.max(r[0], parent.rect[0]), Math.max(r[1], parent.rect[1]), Math.min(r[2], parent.rect[2]), Math.min(r[3], parent.rect[3])] : r) : null;
+    st.cf.clip = { id: "tk" + ++this.R.idn, d, parent, rect };
+    this.clips.push(st.cf.clip);
   }
   // an arrow spec's tips, kept by name until the path is drawn (the default tip, >=, is the path's last one, Codex on
   //  #18630): its {start, end}, each a name or ""
@@ -1070,7 +1173,33 @@ class Picture {
     return this.markers.get(key);
   }
 
-  svg() {
+  // the picture's baseline, a y in TeX's coordinates, pt: a dimension (a bare number is pt), or a point's y: the current
+  // bounding box's centre or a compass anchor of it, a node's anchor or any coordinate, after an xshift/yshift as TikZ's
+  // ([yshift=-1ex]current bounding box.center)). TikZ reads it in the canvas, outside the picture's own transform and
+  // x/y vectors (scale, rotate, shift, x=, y=), so the point is read in a fresh state
+  baselineY(spec) {
+    const st = this.base();
+    const t = unbrace(spec);
+    if (!t.startsWith("(")) return evalMath(t).v;
+    if (!t.endsWith(")")) fail("a baseline the preview can't read: " + t);
+    let inner = t.slice(1, -1).trim(), d = [0, 0];
+    const o = /^\[([^\]]*)\]\s*/.exec(inner);
+    if (o) {
+      for (const kv of splitOptions(o[1])) {
+        const m = /^\s*([xy])shift\s*=\s*(.+?)\s*$/s.exec(kv);
+        if (!m) fail("a baseline option the preview doesn't draw: " + kv.trim());
+        d[m[1] === "x" ? 0 : 1] += evalMath(unbrace(m[2])).v;
+      }
+      inner = inner.slice(o[0].length);
+    }
+    const dy = d[1], cb = /^current bounding box(?:\.(.+))?$/.exec(inner);
+    if (!cb) return this.pointOf(inner, st)[1] + dy;
+    const [, y0, , y1] = this.box, a = (cb[1] ?? "center").trim();
+    const y = ["north", "north east", "north west"].includes(a) ? y1 : ["south", "south east", "south west"].includes(a) ? y0 : ["center", "east", "west"].includes(a) ? (y0 + y1) / 2 : null;
+    if (y === null) fail("an anchor of the current bounding box the preview doesn't draw: " + a);
+    return y + dy;
+  }
+  svg(st) {
     if (!this.box && !this.reservedEmpty) return null;
     if (!this.box) this.box = [0, 0, 0, 0];
     // (each path's own pad, half its line width and its tips, already in the box as it was drawn: the box again, padded)
@@ -1082,7 +1211,7 @@ class Picture {
       const st = p.st;
       const stroke = st.doDraw ? st.draw ?? st.color : "none", fill = st.doFill ? st.fill ?? st.color : "none";
       const d = p.d.replace(/(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/g, (_, a, b) => X(+a) + "," + Y(+b));
-      let a = '<path d="' + d + '" fill="' + fill + '" stroke="' + stroke + '"';
+      let a = '<path d="' + d + '" fill="' + fill + '" stroke="' + stroke + '"' + (p.clip ? ' clip-path="url(#' + p.clip.id + ')"' : "");
       if (st.doDraw) {
         a += ' stroke-width="' + fmtNum(st.lw) + '"';
         if (st.dash) a += ' stroke-dasharray="' + st.dash.map((v) => fmtNum(v === "lw" ? Math.max(st.lw, 0.01) : v)).join(" ") + '"';
@@ -1097,6 +1226,8 @@ class Picture {
       if (fop < 1 && st.doFill) a += ' fill-opacity="' + fmtNum(fop) + '"';
       body += a + "/>";
     }
+    // (each clip, inside the one before it in its scope: an SVG clipPath, its own clip-path the outer one)
+    for (const c of this.clips) defs += '<clipPath id="' + c.id + '"' + (c.parent ? ' clip-path="url(#' + c.parent.id + ')"' : "") + '><path d="' + c.d.replace(/(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/g, (_, a, b) => X(+a) + "," + Y(+b)) + '"/></clipPath>';
     for (const [key, id] of this.markers) {
       const [tip, color, lw] = key.split("|");
       defs += markerSvg(id, tip, color, +lw);
@@ -1119,7 +1250,10 @@ class Picture {
     }
     // (its own inline styles, no stylesheet: the picture's box as TeX's, on the baseline; strokes past it shown. data-box:
     //  that box in TeX's coordinates, pt, x0 y0 x1 y1, for the tests and a later on-page correction)
-    const head = '<span class="tikz" data-box="' + [x0, y0, x1, y1].map(fmtNum).join(" ") + '" style="display:inline-block;position:relative;vertical-align:baseline;width:' + fmtNum(W) + "pt;height:" + fmtNum(H) + 'pt"><svg width="' + fmtNum(W) + 'pt" height="' + fmtNum(H) + 'pt" viewBox="0 0 ' + fmtNum(W) + " " + fmtNum(H) + '" style="display:block;overflow:visible">' +
+    // (with a baseline option, its y on the text's baseline: the picture's bottom that far below it, as TeX's box)
+    // (the span's bottom is y1 - H, below y0 when the picture is under 1pt tall)
+    const base = st?.baseline == null ? null : checkPt([0, this.baselineY(st.baseline)])[1];
+    const head = '<span class="tikz" data-box="' + [x0, y0, x1, y1].map(fmtNum).join(" ") + '" style="display:inline-block;position:relative;vertical-align:' + (base === null ? "baseline" : fmtNum(y1 - H - base || 0) + "pt") + ';width:' + fmtNum(W) + "pt;height:" + fmtNum(H) + 'pt"><svg width="' + fmtNum(W) + 'pt" height="' + fmtNum(H) + 'pt" viewBox="0 0 ' + fmtNum(W) + " " + fmtNum(H) + '" style="display:block;overflow:visible">' +
       "";
     // (the picture's size, UTF-8 bytes, from its parts before they are joined)
     const size = utf8Len(head) + (defs ? 13 + utf8Len(defs) : 0) + utf8Len(body) + 6 + utf8Len(texts) + 7;
@@ -1447,7 +1581,7 @@ export function renderTikz(src, opts, R) {
     let i = 0;
     if (toks[0]?.t === "o") { st = P.options(toks[0].v, st); i = 1; }
     P.run(toks, st, 0, i);
-    html = P.svg();
+    html = P.svg(st);
   } catch (e) {
     // (anything else, a RangeError of a string or the stack among them: this picture's placeholder, not the document's end)
     if (isTikzError(e)) throw e;

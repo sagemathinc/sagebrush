@@ -1,6 +1,6 @@
 // The deterministic verifier for vm-content-runs.mjs's frozen reports (#18's VM evidence).  It judges a report from
 // what it recorded, against an expectation chosen on the command line, never one read from the report itself
-// (daybreak3's TEST-PRIVATE18-VERIFY-1..3, astra3's pre-check):
+// (the hardening review's TEST-PRIVATE18-VERIFY-1..3, the correctness review's pre-check):
 //   node web/cloud/lti/vm-content-verify.mjs mix:success r1.json mix:failing r2.json barrier:30min r3.json recovery:4020000 r4.json
 // Exit 0 only if at least one report was given and every one passes; each failure is listed.
 import { readFileSync } from "node:fs";
@@ -15,7 +15,7 @@ const ms = (t) => (typeof t === "string" ? Date.parse(t) : NaN);
 export const TIMESTAMP_TOLERANCE_S = 2;
 
 /**
- * The measured workload loop (astra3's TEST-PRIVATE18-VERIFY-4): `body.started`/`body.finished` are the wall times
+ * The measured workload loop (the correctness review's TEST-PRIVATE18-VERIFY-4): `body.started`/`body.finished` are the wall times
  * taken immediately around the loop, `body.duration_s` its monotonic elapsed time. The duration must be finite,
  * non-negative, within TIMESTAMP_TOLERANCE_S of the loop's own timestamps, inside the run's outer timestamps (setup
  * before, teardown after), and in [min_s, max_s]: setup never counts toward the workload.
@@ -91,7 +91,7 @@ const PROFILES = {
 /**
  * The barrier (D4 r3), for a profile chosen outside the report: the body's minutes and invocation exactly the
  * profile's; the measured loop (its duration within TIMESTAMP_TOLERANCE_S of its own timestamps) at least the
- * profile's real time and at most its tail beyond (daybreak3's TEST-PRIVATE18-VERIFY-2-R2); every attempt
+ * profile's real time and at most its tail beyond (the hardening review's TEST-PRIVATE18-VERIFY-2-R2); every attempt
  * inspected; done or postponed only; attempt exactly 1 or 2; each second attempt paired with its postponed first by
  * the same due time; for a done attempt: finite non-negative timings, due → sent ≤ 135.1 s and due → end ≤ 197.2 s
  * plus its own alarms' firing delays, decision → end ≤ 125.2 s, protected ≤ 64.2 s, exactly one timed transaction

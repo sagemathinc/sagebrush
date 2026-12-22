@@ -59,7 +59,7 @@ export function setSaveGate(f) { saveGate = f; }
  * whether it is quarantined or being reset, written by the workspace (design/workspace-durability.md A.3).  A
  * notebook's or its history's write reads it in the write's own transaction, and is refused when it says the
  * workspace is quarantined, or names another workspace than the one the store first found: a store opened
- * before a reset (or in a tab whose page knows nothing of it) can't write into the next workspace (astra's
+ * before a reset (or in a tab whose page knows nothing of it) can't write into the next workspace (the correctness review's
  * CORR-2A4-2).  Every list of notebooks passes it over. */
 export const FENCE = "__sagebrush-workspace__";
 /** A notebook write's scope: with history's stores when this database has them (web/history/tokens.ts; in layer 1 only
@@ -93,7 +93,7 @@ const admitId = (id) => {
   if (why) throw new TypeError(`stores: ${why}: ${JSON.stringify(String(id).slice(0, 40))}`);
   return id;
 };
-// (the rules, the same for every write (astra's CORR-2A4-2 on 0eefec71): a store is bound to the fence it found
+// (the rules, the same for every write (the correctness review's CORR-2A4-2 on 0eefec71): a store is bound to the fence it found
 // when it loaded, read in the same transaction as the document; a write is allowed only if the fence now is that
 // same workspace and generation, in phase "ok"; a fence that appeared since a store found none, or went since it
 // found one, refuses it.  A fence is never deleted.  Which records the workspace owns is decided by
@@ -121,7 +121,7 @@ const fenceOf = (f) => (f && typeof f.workspace === "string" ? { workspace: f.wo
 // each write.  The write goes only if meta positively says so: the same identity as the fence, nothing
 // quarantined, being reset or purged, and this database not marked blocked (its fence couldn't be written, or a
 // fence of another generation was found there).  Anything else, an error or a denial included, refuses: a store
-// in another copy of this module, another tab, or a page with nothing wired, the same (astra's CORR-2A4-2 and
+// in another copy of this module, another tab, or a page with nothing wired, the same (the correctness review's CORR-2A4-2 and
 // CORR-56C-1 on 56c60932))
 const PRIMARY = "sagebrush-workspace";
 const primaries = new Map();
@@ -158,7 +158,7 @@ const UNREADABLE = "this browser's record of the workspace couldn't be read: rel
 // (an owned write holds the workspace's lock, shared, from its reading of meta until its own transaction has
 // ended: what decides a quarantine, a reset or the fence's publication holds it exclusively (web/workspace/api.ts
 // locked), so none of them falls between the confirming and the write, whether or not its fence could then be
-// written (astra's CORR-2A4-2 on 51106cb6).  `lockHeld`: a caller inside the workspace that holds it already, so
+// written (the correctness review's CORR-2A4-2 on 51106cb6).  `lockHeld`: a caller inside the workspace that holds it already, so
 // as not to wait on itself.  Without Web Locks there is no workspace to order against: as before)
 // A save, a clear or a drop waits for it at most LOCK_WAIT.ms, then is refused, said (BUSY), as the pages give up
 // waiting for it (another tab holding it for good never freezes the editors); a history append waits in its
@@ -174,7 +174,7 @@ export const JOURNAL_TX_HOOK = { beforeTx: undefined };
 // The contract (design/workspace-durability.md A.3b): the appends waiting hold at most HISTORY_BACKLOG.bytes of
 // charge (8 MiB) in at most .entries of them, unconditionally, one entry alone included: an entry larger than
 // that (its JSON text past about 4M characters, more than any board, which is at most 5 MiB) is never kept in
-// TimeTravel, said; its document is saved all the same, a separate write this never touches (daybreak2's
+// TimeTravel, said; its document is saved all the same, a separate write this never touches (the hardening review's
 // LIMIT-C05-1)
 export const HISTORY_BACKLOG = { entries: 1000, bytes: 8 * 2 ** 20 };
 // (bytes charged for each append beside its JSON text: the queue's closure, its promise, the counters)
@@ -186,15 +186,15 @@ export const ENTRY_OVERHEAD = 256;
 // (patchflow's envelopes have `file: undefined`), and non-enumerable ones, which JSON passes over.  Read through
 // property descriptors alone, so no getter or hook ever runs: a getter or a setter, or a function among an
 // object's own values (a toJSON, enumerable or not), or a hole in an array, is refused; the copy is what is
-// measured and written, never the caller's object (astra's CORR-C05-2).  Walked without recursion, each object
+// measured and written, never the caller's object (the correctness review's CORR-C05-2).  Walked without recursion, each object
 // once: met again on the path being walked, a cycle, refused; met again after its walk (shared, in a DAG), its
 // copy and size reused, so the walk is linear in the distinct objects and a DAG is refused before any of it is
-// written once its text would pass `max` (daybreak2's LIMIT-7865-1, astra's CORR-786-1))
+// written once its text would pass `max` (the hardening review's LIMIT-7865-1, the correctness review's CORR-786-1))
 // (one walk's answer: { ok, size, snap }, or why not: too large (it stopped as soon as the text passed `max`, the
-// rest unread, so refusing costs no more than `max`: daybreak2's LIMIT-896-1), or not plain JSON data)
+// rest unread, so refusing costs no more than `max`: the hardening review's LIMIT-896-1), or not plain JSON data)
 const TOO_LARGE = { ok: false, reason: "too-large" }, SHAPE = { ok: false, reason: "shape" };
 // (a string as JSON text, written here rather than by JSON.stringify, so that the text and its measured length come
-// from this one code, and nothing of the page's can run while it is written (astra's CORR-C05-2): ", \\ and the
+// from this one code, and nothing of the page's can run while it is written (the correctness review's CORR-C05-2): ", \\ and the
 // control characters below 0x20 escaped (\\b \\t \\n \\f \\r, else \\u00xx), a lone surrogate as \\udxxx, as
 // well-formed JSON.stringify does; everything else as it is)
 function jsonString(s) {
@@ -218,7 +218,7 @@ const jsonNumber = (n) => String(n);
 // (an inert copy (inertJson's: null-prototype objects, plain arrays, strings, finite numbers, booleans, null) as
 // JSON text, without recursion, by jsonString and jsonNumber: the same text inertJson measured.  A frame per open
 // array or object, walked by index, and the pieces folded into one string every CHUNK of them, so that what it
-// holds beside the text is a few frames and a short list, not an entry per element (daybreak2, on d761fdec))
+// holds beside the text is a few frames and a short list, not an entry per element (the hardening review, on d761fdec))
 function writeJson(v) {
   const CHUNK = 4096;
   let done = "", parts = [];
@@ -262,7 +262,7 @@ function inertWalk(v, max) {
   // (a frame: the object, read a property at a time through its descriptors, never a getter or a direct read:
   // an array by its own "length" descriptor and its indices, an object by its own names; its copy, and its
   // text's length so far, an array's commas and brackets counted from the start, so that one too long is refused
-  // before any of it is read: daybreak2's LIMIT-896-1, astra's on 89685b0c)
+  // before any of it is read: the hardening review's LIMIT-896-1, the correctness review's on 89685b0c)
   const open = (x) => {
     if (Array.isArray(x)) {
       if (Object.getPrototypeOf(x) !== Array.prototype || Object.getOwnPropertyDescriptor(x, "toJSON")) return SHAPE;
@@ -352,7 +352,7 @@ export const HISTORY_STOPPED = "TimeTravel stopped recording in this tab: reload
 const BUSY = "your files are busy (another tab is changing them): not saved yet, tried again with your next change";
 const BUSY_DELETE = "your files are busy (another tab is changing them)";
 // (a deadline: LOCK_WAIT from when it is made, its signal aborted then unless the lock was had first; made when a
-// save, clear or drop is asked for, so the time it spends queued counts too: daybreak2's LIMIT-9D7-1)
+// save, clear or drop is asked for, so the time it spends queued counts too: the hardening review's LIMIT-9D7-1)
 function deadlineOf() {
   const d = { ctl: new AbortController(), granted: false, timer: null };
   d.timer = setTimeout(() => { if (!d.granted) d.ctl.abort(); }, LOCK_WAIT.ms);
@@ -479,6 +479,20 @@ export function idb(db, store, mode, f) {
 // A detached journal's recovery and save already hold the workspace lock. Neither the history
 // transaction nor the record write may queue behind an exclusive request waiting for that lock.
 const lockedUpdates = new WeakSet();
+/** `f()` with `stores` (IdbStore and IdbPatchStore instances: a JournalStore and its `patches`, say) writing as if their
+ * caller holds the workspace's lock, for a caller that does hold it (the workspace's own verbs, inside lockedFor): their
+ * saves, T1s and appends then never ask for it again, which would wait on that caller (a deadlock, or BUSY after
+ * LOCK_WAIT).  Await every write's outcome inside `f`: one that runs on after `f` ends asks for the lock as usual.
+ * The stores are let go when `f` settles, whatever it does; one already held by an enclosing heldFor stays held. */
+export async function heldFor(stores, f) {
+  const added = [];
+  for (const s of stores) if (s && !lockedUpdates.has(s)) { lockedUpdates.add(s); added.push(s); }
+  try {
+    return await f();
+  } finally {
+    for (const s of added) lockedUpdates.delete(s);
+  }
+}
 
 const tabId = Math.random().toString(36).slice(2);
 let channel = null;
@@ -685,14 +699,16 @@ export class IdbPatchStore {
     this.stopSaid = true;
     for (const f of refusedSubs) try { f(HISTORY_STOPPED); } catch {}
   }
-  /** A journal store's append's outcome, once its transaction has completed: {j} or {refused}. */
+  /** An append's outcome, once its transaction has ended: a journal store's {j} or {refused}, any other's {kept: true}
+   * or {refused} (the fence, the workspace's word or the database said no, after the append was queued).  Asked for
+   * right after the append returned true: an append refused at once (false), or one whose outcome was already had,
+   * is {refused}. */
   appended(time) {
     const t = this.t1s.get(time);
     return t ? t.p : Promise.resolve({ refused: "that version wasn't kept" });
   }
   // (the promise of an append's outcome, made when it is asked for, settled when its transaction ends)
   expect(time) {
-    if (!this.journal) return null;
     let settle;
     const p = new Promise((ok) => { settle = ok; });
     const t = { p, settle: (v) => { if (this.t1s.get(time) === t) this.t1s.delete(time); settle(v); } };
@@ -700,7 +716,7 @@ export class IdbPatchStore {
     return t;
   }
   // (one queue, in the order they were asked for, for append, clear and drop: none overtakes another, and each
-  // tells the other tabs at its turn, so they hear them in that order too: astra's CORR-511-1)
+  // tells the other tabs at its turn, so they hear them in that order too: the correctness review's CORR-511-1)
   queue(f) {
     const p = (this.appending ?? Promise.resolve()).then(f);
     this.appending = p.catch(() => {});
@@ -734,7 +750,7 @@ export class IdbPatchStore {
     // (kept while it waits as its JSON text alone, made now: what is charged is what is held, however the caller
     // changes the envelope later, and whatever its shape; parsed only at its turn.  Plain JSON data only: one
     // that isn't (a buffer, a Map, a class's object) would be kept as something else, or cost more than its
-    // text: refused.  daybreak2's LIMIT-9D7-2 and LIMIT-5B7-1)
+    // text: refused.  the hardening review's LIMIT-9D7-2 and LIMIT-5B7-1)
     // (its text's length known first, without writing it: no larger than what the backlog can still take; said,
     // as too large for TimeTravel at all, or as the files being busy)
     const alone = Math.floor((HISTORY_BACKLOG.bytes - ENTRY_OVERHEAD) / 2);
@@ -752,7 +768,7 @@ export class IdbPatchStore {
     }
     // (the copy written, which no hook can change; its text as long as measured, or not kept)
     // (the copy written by this module's own writer, not JSON.stringify, so that no hook can run, whatever was put
-    // on a prototype while it was read, and the text is what was measured (astra's CORR-C05-2); the prototypes'
+    // on a prototype while it was read, and the text is what was measured (the correctness review's CORR-C05-2); the prototypes'
     // check before the walk stays as a defence)
     const text = writeJson(inert.snap);
     if (text.length !== inert.size) return false;
@@ -769,7 +785,7 @@ export class IdbPatchStore {
       backlog.bytes += size;
     }
     // (a journal store's: its outcome expected only once it is admitted, so every refusal before is said by the
-    // return alone, and nothing waits on an outcome that never comes (daybreak3's LIMIT-208-DAYBREAK3-1)); its T1
+    // return alone, and nothing waits on an outcome that never comes (the hardening review's LIMIT-208, item 1)); its T1
     // in journalTx, with the save's intent ({srev, value}, journal.js: set by the store for the one append a save makes)
     if (this.journal) {
       const t1 = this.expect(time);
@@ -783,30 +799,37 @@ export class IdbPatchStore {
       return true;
     }
     // (in order, each after the workspace's word on it, for an owned record, the word and the write in one hold
-    // of the workspace's lock)
+    // of the workspace's lock (held already by a caller inside heldFor); its outcome settled when its transaction
+    // ends: {kept: true} once the row is written, else {refused}, never left waiting)
+    const t = this.expect(time);
     this.queue(async () => {
       const env = JSON.parse(text);
       getHistoryChannel()?.postMessage({ from: tabId, id: this.id, env });
       if (this.owned && this.fence === undefined) this.bindFence((await idb(this.db, "history", "readonly", (st) => st.get([FENCE, ""])).catch(() => undefined))?.fence);
-      await underLock(!this.owned, async () => {
-      if (this.owned && (await primaryRefusal(this.db, this.fence))) return;
+      await underLock(!this.owned || lockedUpdates.has(this), async () => {
+      const why = this.owned ? await primaryRefusal(this.db, this.fence) : null;
+      if (why) { t.settle({ refused: why }); return; }
       await new Promise((ok) => {
         const tx = this.db.transaction("history", "readwrite"), st = tx.objectStore("history"), f = st.get([FENCE, ""]);
+        let out = null;
         f.onsuccess = () => {
           if (this.fence === undefined) this.bindFence(f.result?.fence);
-          if (this.owned && fenceRefusal(f.result?.fence, this.fence, this.phase)) return this.stopped(f.result?.fence);
+          const refused = this.owned ? fenceRefusal(f.result?.fence, this.fence, this.phase) : null;
+          if (refused) { out = { refused }; return this.stopped(f.result?.fence); }
           st.put({ nb: this.id, time: env.time, env });
+          out = { kept: true };
         };
-        tx.oncomplete = () => ok(undefined);
-        tx.onerror = () => { console.warn("history:", tx.error); ok(undefined); };
+        tx.oncomplete = () => { t.settle(out ?? { refused: "that version wasn't kept" }); ok(undefined); };
+        tx.onabort = () => { t.settle({ refused: `not kept: ${tx.error?.message ?? "the write was stopped"}` }); ok(undefined); };
+        tx.onerror = () => { console.warn("history:", tx.error); };
       });
       });
-    }).catch((e) => console.warn("history:", e)).finally(() => { if (this.owned) { backlog.entries--; backlog.bytes -= size; } });
+    }).catch((e) => { t.settle({ refused: `not kept: ${e?.message ?? e}` }); console.warn("history:", e); }).finally(() => { if (this.owned) { backlog.entries--; backlog.bytes -= size; } });
     return true;
   }
   /** A journal store's write (T1: an append's, or a pending value's, web/notebook/journal.js): `fn(st)` in a history
    * transaction of its own, after the workspace's word, the two in one hold of the workspace's lock, and only if the
-   * fence, read in that same transaction, is this store's in the phase "journal" (daybreak3's CORR-208-DAYBREAK3-2).
+   * fence, read in that same transaction, is this store's in the phase "journal" (the hardening review's CORR-208, item 2).
    * Resolves `fn`'s outcome once the transaction has committed ({j}), or {refused}/{conflict} with nothing written. */
   async journalTx(fn) {
     if (this.owned && this.fence === undefined) this.bindFence((await idb(this.db, "history", "readonly", (st) => st.get([FENCE, ""])).catch(() => undefined))?.fence);
@@ -865,11 +888,11 @@ export class IdbPatchStore {
   }
   // (in the queue, in the order asked for; its deadline from when it was asked: refused once it passes, even
   // while still queued behind appends waiting for the lock, and its turn then does nothing, so it can never
-  // delete afterwards: daybreak2's LIMIT-9D7-1)
+  // delete afterwards: the hardening review's LIMIT-9D7-1)
   deleteQueued(opts, tell, dropping = false) {
-    // (a journal store's history is cleared or dropped only by the notebook's writer here (daybreak3): a read-only tab's
+    // (a journal store's history is cleared or dropped only by the notebook's writer here (the hardening review): a read-only tab's
     // never, whatever its page does)
-    // (asked when it is asked for, and again at its turn in the queue: it may have changed meanwhile (daybreak3's P2))
+    // (asked when it is asked for, and again at its turn in the queue: it may have changed meanwhile (the hardening review's P2))
     const notWriter = () => this.journal && (this.mutateOK ?? this.writerOK)?.() === false;
     const NOT = "not done: this notebook is open for editing in another tab of this browser";
     if (notWriter()) return Promise.reject(new Error(NOT));
@@ -919,7 +942,7 @@ export class IdbPatchStore {
         });
       };
       tx.oncomplete = () => ok(refused);
-      // (stopped: nothing of it done, said (daybreak3's CORR-208-DAYBREAK3-3))
+      // (stopped: nothing of it done, said (the hardening review's CORR-208, item 3))
       tx.onabort = () => ok(refused ?? `the deletion was stopped (${tx.error?.message ?? "aborted"})`);
       tx.onerror = () => {};
     });

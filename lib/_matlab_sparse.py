@@ -42,7 +42,7 @@ A_SAFE = 1 << 31
 E = min(E_TIME, A_SAFE // 32)
 assert A_SAFE >= 32 * E
 
-# (the first-use fix, plan r3 section 2; @sagebrush's ruling of Oct 29: an authorized admission exemption for
+# (the first-use fix, plan r3 section 2; the coordinator's ruling of Oct 29: an authorized admission exemption for
 # unmanaged allocations, NOT a safety guarantee) full() and the not-big dense solve whose whole peak need, counted as
 # their admitted routes count it plus each fill's chunk transients, is at most SMALL_NEED bytes run the same chunked
 # code with no capacity record, Ledger or _matlab_lu import (master never checked them either).  Larger needs, and
@@ -1423,7 +1423,7 @@ def legacy_band_route(n, kl, ku):
     return (2 * kl + ku + 1) * n <= MAX_FULL and n * (kl + 1) * (kl + ku + 1) <= MAX_BAND_WORK
 
 
-# MASTER'S LU, kept verbatim as an interim (@sagebrush's ruling (d) on M1b,
+# MASTER'S LU, kept verbatim as an interim (the coordinator's ruling (d) on M1b,
 # Oct 26 2026): where the capacity record does not cover the js-heap and
 # js-arraybuffer domains (the browser worker today), memory can't be
 # admitted, so the LU path keeps master's fixed caps and behaviour (no

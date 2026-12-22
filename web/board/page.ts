@@ -281,7 +281,7 @@ if (ws) {
   // signed in: nothing at all otherwise)
   if (!NO_SYNC) SyncOwner.of(ws).start();
   // (the switch for notebooks' contents (workspace/doc-sync-switch.ts): the account connection is whichever tab holds
-  // it, this one's too, so this page's carries notebooks once the notebook page turned the switch on (astra's DEVSW-1);
+  // it, this one's too, so this page's carries notebooks once the notebook page turned the switch on (the correctness review's DEVSW-1);
   // behind the same gate, evaluated here on every load (DEV's or PROD's origin, or a self-hosted site whose own server
   // states this origin).  Boards' own contents never: DocSync carries only notebooks)
   if (!NO_SYNC) void docSyncHere(ws).catch((e) => console.warn("sync: notebooks on this page's connection:", e));
@@ -611,7 +611,7 @@ let editingNow: EditingState = { allowed: false, hidden: true };
 const editingSubs = new Set<(s: EditingState) => void>();
 const setEditing = (s: EditingState) => { editingNow = s; for (const f of editingSubs) f(s); };
 // (the copies of unsaved changes kept for download: a bar, each with Download and Discard; one object URL
-// live at a time, any earlier one revoked, daybreak2's check 3)
+// live at a time, any earlier one revoked, the hardening review's check 3)
 let liveUrl: string | null = null;
 function showKept(copies: readonly Kept[]) {
   let bar = document.getElementById("sbb-unsaved");
@@ -804,7 +804,7 @@ function boardRenameSoon(id: string, title: unknown) {
         if (!e || e.kind !== "board" || e.ref !== id) return;
         // (only if this board's file holds the edited title: one saved into a conflict's copy instead, or written over
         // by another since, renames nothing: CI on #531, test-workspace-pages' CORR-0FC-1 sequence.  Its revision is
-        // the rename's too, checked holding the lock: anything written after this read stops it, astra's BOARD-RENAME-1)
+        // the rename's too, checked holding the lock: anything written after this read stops it, the correctness review's BOARD-RENAME-1)
         const now = await w.read(from).catch(() => null);
         if (!now || safeTitle((now.content as BoardDoc | undefined)?.title) !== base) return;
         const folder = parentOf(from), taken = new Set((await w.list(folder)).map((x) => x.path));
@@ -828,7 +828,7 @@ function wsSave(id: string, d: BoardDoc, bridge?: string) {
   if (wsBlocked) { wsRefused = wsBlocked; throw wsBlocked; }
   const w = ws!, refused = wsRefused;
   // (the workspace quarantined, being reset, or reset or upgraded elsewhere: nothing kept, not even the pending
-  // copy in localStorage, and said: astra's CORR-2A4-2 on 0eefec71)
+  // copy in localStorage, and said: the correctness review's CORR-2A4-2 on 0eefec71)
   if (w.quarantined || w.closed) {
     wsRefused = new Error(w.closed ? "the workspace was reset or upgraded in another tab: reload this page" : "this browser's copy of your workspace was lost, is missing changes, or is being reset: nothing can be changed until that is settled");
     throw wsRefused;
@@ -1163,7 +1163,7 @@ function openEntry(e: Entry, how: "here" | "tab") {
 // Leaving this board for another page, whichever way (an open, an upload, the file browser): what
 // is being written ended and kept, at the moment of leaving (so what was typed while an upload was
 // read is kept too), the saves made, and, one refused, this board stays open, saying why: never left
-// behind unsaved (astra's CORR-4B3-2, CORR-BCD-1)
+// behind unsaved (the correctness review's CORR-4B3-2, CORR-BCD-1)
 async function leaveFor(url: string, what: string): Promise<boolean> {
   // (not while a departure is under way: it owns the board until it goes or gives up, CORR-BF8-1)
   if (departing) { alert(`"${what}" isn't opened: this board is already going elsewhere (${departing}). Wait for it to finish.`); return false; }
@@ -1181,14 +1181,14 @@ async function go(url: string, what: string): Promise<boolean> {
 /** Leaving for somewhere `work` makes first (a new board, a copy, a notebook; this board to Trash):
  * what is being written kept first; nothing written while it is made (the board frozen); then left
  * through the same boundary.  Made but not left (a save refused), or not made: the board as it was.
- * (astra's CORR-134-1: a check before the work is not a boundary at the leaving) */
+ * (the correctness review's CORR-134-1: a check before the work is not a boundary at the leaving) */
 // (the workspace's lock waited for at most this long by a departure: another tab may hold it for
-// good; the work's lock request is then withdrawn, so it never runs, now or later: daybreak2's
+// good; the work's lock request is then withdrawn, so it never runs, now or later: the hardening review's
 // LIMIT-59D-1)
 const DEPART_MS = 10_000;
 // (the one departure under way: claimed before anything is awaited, released only by the one that
 // claimed it; another asked for meanwhile is refused, saying so, so no departure's end can release
-// the board while another still waits to change it: astra's CORR-BF8-1)
+// the board while another still waits to change it: the correctness review's CORR-BF8-1)
 let departing: string | null = null;
 async function departFor(what: string, work: (signal: AbortSignal) => Promise<string | undefined>) {
   if (departing) throw new Error(`this board is already going elsewhere (${departing}): wait for it to finish`);
@@ -1270,7 +1270,7 @@ async function uploadToWorkspace(w: Workspace, files: File[], mode: string, fold
   const said = [r.made.length ? n(r.made.length, "document") + " made" : "", r.kept.length ? n(r.kept.length, "file") + " added" : ""].filter(Boolean).join(", ") || "Nothing added";
   const refused = r.refused.length ? `; not added: ${r.refused.join("; ")}` : "";
   // (a document opened, or a file offered, only for an upload of that one file; what was said carried
-  // to the page it opens; a board brought in waits for the person to run its code: astra's CORR-4B3-1)
+  // to the page it opens; a board brought in waits for the person to run its code: the correctness review's CORR-4B3-1)
   const single = files.length === 1;
   if (single && r.made.length === 1 && !r.kept.length) {
     const e = r.made[0];
@@ -1456,7 +1456,7 @@ const host: BoardHost = {
     // say, web/board-host-protocol.md "Unsent answers")
     save(d) {
       // (in a frame: to the host, if it granted editing; else kept nowhere.  Taken now, at the action, its pictures'
-      // bytes prepared after: astra's CORR-FRAMEEDIT-1)
+      // bytes prepared after: the correctness review's CORR-FRAMEEDIT-1)
       if (fromParent) { editCh?.save(d); return; }
       // (a board on this computer: the file is its only copy, written by whoever writes it; nothing kept here)
       if (fromLocal) return;
@@ -1867,7 +1867,7 @@ if (ws && !inPane) {
       // (a file's preview: the PDF preview's lazy chunk, at the site's root as the export's is)
       assetUrl: (f) => new URL("/" + f, location.href).href,
       // (and this board's own saves settled first, as settled() waits for them before the page goes elsewhere:
-      // what is being written kept, every save made, a refused save said, never a second writer (astra's E1-A5))
+      // what is being written kept, every save made, a refused save said, never a second writer (the correctness review's E1-A5))
       saveOpen: async () => {
         for (let i = 0; ; i++) {
           await mounted.keepWriting();
