@@ -1,0 +1,55 @@
+{
+ "cases": [
+  {
+   "id": "lengths-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3 1 0 2\n a  b \n 2 26 \n[1] 2 1\na   \n1 1 \ninteger(0)\ninteger(0)\n[1] \"integer\"\n"
+  },
+  {
+   "id": "lengths-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 1 1 1\nx y \n1 1 \n[1] 1 1 1\n     [,1] [,2]\n[1,]    1    1\n[2,]    1    1\na b \n3 3 \n[1] 2 3\n"
+  },
+  {
+   "id": "lengths-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3 2\na b c \n5 2 3 \n[1] 10\n"
+  },
+  {
+   "id": "lengths-4",
+   "status": 1,
+   "stderr": "Error in lengths(list(1:2), use.names = NA) : invalid 'use.names' value\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "lengths-5",
+   "status": 1,
+   "stderr": "Error in lengths(mean) : 'x' must be a list or atomic vector\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "lengths-6",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  c\nr 1\n     [,1]\n[1,]    1\nNULL\n"
+  },
+  {
+   "id": "lengths-7",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] 1 1\n[1] 2\n"
+  },
+  {
+   "id": "lengths-8",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 1\na b \n2 1 \n"
+  }
+ ],
+ "file": "rill-tests/vec/test_21.R",
+ "format": "rill-out",
+ "v": 1
+}

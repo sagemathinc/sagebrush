@@ -1881,6 +1881,10 @@
   "preflight:gzcon": {
    "decision": "refused",
    "why": "unsupported connection, refused before arguments run"
+  },
+  "builtin:lengths": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
   }
  }
 }
