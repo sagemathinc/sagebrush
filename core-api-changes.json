@@ -318,6 +318,20 @@
    "new": "(func, a, b=, algorithm=, max_points=, params=, eps_abs=, eps_rel=, rule=)",
    "reason": "Sage 10.10's own signature",
    "pr": 20257
+  },
+  {
+   "name": "numpy.ufunc.accumulate",
+   "old": "(self, a, axis=, dtype=, out=)",
+   "new": "(self, a, axis=, dtype=, *args=, **kw=)",
+   "reason": "NumPy 2.5.1 accepts Ellipsis and output tuples only by keyword. Capture the positional tail before binding out to distinguish these calls. Valid positional and keyword arguments still bind as before.",
+   "pr": 20760
+  },
+  {
+   "name": "numpy.ufunc.reduce",
+   "old": "(self, a, axis=, dtype=, out=, keepdims=, initial=, where=)",
+   "new": "(self, a, axis=, dtype=, *args=, **kw=)",
+   "reason": "NumPy 2.5.1 accepts Ellipsis and output tuples only by keyword. Capture the positional tail before binding out, keepdims, initial and where. Valid positional and keyword arguments still bind as before.",
+   "pr": 20760
   }
  ]
 }

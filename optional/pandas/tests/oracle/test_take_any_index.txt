@@ -57,13 +57,33 @@ Empty DataFrame
 Columns: [a, b, c]
 Index: []
 == take-scalar
-'raises TypeError'
+!! TypeError: Argument 'values' has incorrect type (expected numpy.ndarray, got str)
 == take-scalar-bool
-'raises TypeError'
+!! TypeError: Argument 'values' has incorrect type (expected numpy.ndarray, got str)
 == take-scalar-np-int
-'raises TypeError'
+!! TypeError: Argument 'values' has incorrect type (expected numpy.ndarray, got str)
+== take-scalar-zero-d
+!! TypeError: Argument 'values' has incorrect type (expected numpy.ndarray, got str)
+== take-scalar-bounds
+!! IndexError: indices are out-of-bounds
+== take-scalar-missing
+!! TypeError: Argument 'values' has incorrect type (expected numpy.ndarray, got float)
+== take-scalar-object
+!! AssertionError: <class 'str'>
+== take-scalar-datetime
+!! TypeError: Argument 'values' has incorrect type (expected numpy.ndarray, got numpy.datetime64)
+== take-scalar-interval
+!! TypeError: Index(...) must be called with a collection of some kind, 2.0 was passed
 == take-frame-scalar
-'raises TypeError'
+!! TypeError: len() of unsized object
+== take-frame-scalar-rows
+!! AssertionError: <class 'numpy.int64'>
+== take-frame-scalar-strings
+!! TypeError: Argument 'values' has incorrect type (expected numpy.ndarray, got str)
+== take-frame-scalar-columns
+!! TypeError: Argument 'values' has incorrect type (expected numpy.ndarray, got str)
+== take-frame-scalar-bounds
+!! IndexError: indices are out-of-bounds
 == take-none
 !! TypeError: int() argument must be a string, a bytes-like object or a real number, not 'NoneType'
 == take-nan

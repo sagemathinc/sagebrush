@@ -1371,9 +1371,9 @@ class DataFrame(object):
         if kwargs:
             raise _unsupported("DataFrame.take(**kwargs)")
         if axis in (0, "index", "rows"):
-            return self._pd_take_rows(take_positions(indices, len(self)))
+            return self._pd_take_rows(take_positions(indices, self._pd_index))
         if axis in (1, "columns"):
-            return self._pd_take_cols(take_positions(indices, len(self._pd_cols)))
+            return self._pd_take_cols(take_positions(indices, self._pd_columns))
         raise ValueError("No axis named %s for object type DataFrame" % (axis,))
 
     # --- selection ---------------------------------------------------------
