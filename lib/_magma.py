@@ -3556,7 +3556,7 @@ def _map_set_image(mapping, source_set):
         if converted is None or converted is _NOCOERCE:
             raise MagmaError("the image of a set under a map to this codomain is not supported yet", "map application")
         converted_images.append(converted)
-    image_set = _set(converted_images, derived=True)
+    image_set = (_iset if source_set.kind == "indexed" else _set)(converted_images, derived=True)
     image_set.universe = universe
     return image_set
 
@@ -3598,6 +3598,9 @@ def _map_result(x, space, where):
     # Membership alone can leave a scalar in place of a matrix or a field element in place of an order element.
     _check_map_codomain(space, where)
     x = _map_argument(x, space, "codomain", where)
+    if isinstance(space, MSet) and _is_perm_group(space.universe):
+        # (1 in a set over a permutation group is that group's identity)
+        return _coerce(space.universe, x)
     return _coerce(space, x) if hasattr(space, "_magma_coerce") else x
 
 
@@ -3639,7 +3642,12 @@ class MMap:
             return _map_set_image(self, x)
         if isinstance(x, MSeq) and _is_perm_group(self.dom) and _coerce_struct(x, self.dom) is _NOCOERCE:
             # (a sequence of elements, not one element's images: their images, in the codomain)
-            return MSeq([y if y is _UNDEF else self(y) for y in x], _image_universe(self.cod, not len(x)))
+            if any(y is _UNDEF for y in x):
+                raise MagmaError("Undefined sequence element", "map application", True, _CALLPOS[-1][0] if _CALLPOS else None)
+            images = [self(y) for y in x]
+            _check_map_codomain(self.cod, "map application")
+            universe = _image_universe(self.cod, not images)
+            return _seq(images, universe) if images else MSeq((), universe)
         if self.graph is not None:
             # A structure incompatible with a graph key is a miss, not a domain error.
             equal = _cmpeq if structure else _eq

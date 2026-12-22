@@ -439,6 +439,7 @@ def _generators(G, gens, where, pos):
         if is_group(g):
             ok = g.n == G.n and contains_all(G, g)
             if ok:
+                _admit_points((len(out) + len(_used(g)) + 1) * G.n)
                 out.extend(_used(g))
         else:
             ok = one(g)

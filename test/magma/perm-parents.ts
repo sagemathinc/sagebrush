@@ -586,3 +586,89 @@ Order = 5
 18
 `);
 });
+
+test("permutation groups: the images of sequences and sets under a map lie in its codomain (2974)", () => {
+  same(String.raw`
+S := Sym(4); f := map< S -> {S!1} | x :-> 1 >;
+1 in f([S.1]);
+f([S.1]); Universe(f([S.1]));
+f(S.1); Parent(f(S.1));
+f({S.1});
+g := map< S -> S | x :-> 1 >;
+g(S.1); Parent(g(S.1));
+g([S.1,S.2]); g({S.1}); g({@ S.1 @});
+g([S.1])[1] eq S!1;
+Parent(g([S.1])[1]);
+h := map< S -> Alt(4) | x :-> x^2 >;
+h([S.1,S.2]);
+Universe(h([S.2]));
+k := map< S -> Integers() | x :-> Order(x) >;
+k([S.1,S.2]); Universe(k([S.1]));
+r := map< S -> Rationals() | x :-> 1 >;
+Universe(r([S.1])); Type(r([S.1])[1]); Type(r(S.1));
+Z := Integers();
+i := map< Z -> Z | x :-> x^2 >;
+i({@ 3, -1, 2, 1 @});
+i({3, 1, 2});
+Type(i({@ 1 @}));
+`, String.raw`
+true
+[
+    Id(S)
+]
+Symmetric group S acting on a set of cardinality 4
+Order = 24 = 2^3 * 3
+    (1, 2, 3, 4)
+    (1, 2)
+Id(S)
+Symmetric group S acting on a set of cardinality 4
+Order = 24 = 2^3 * 3
+    (1, 2, 3, 4)
+    (1, 2)
+{
+    Id(S)
+}
+Id(S)
+Symmetric group S acting on a set of cardinality 4
+Order = 24 = 2^3 * 3
+    (1, 2, 3, 4)
+    (1, 2)
+[
+    Id(S),
+    Id(S)
+]
+{
+    Id(S)
+}
+{@
+    Id(S)
+@}
+true
+Symmetric group S acting on a set of cardinality 4
+Order = 24 = 2^3 * 3
+    (1, 2, 3, 4)
+    (1, 2)
+[
+    (1, 3)(2, 4),
+    Id($)
+]
+Permutation group acting on a set of cardinality 4
+Order = 12 = 2^2 * 3
+    (1, 2)(3, 4)
+    (1, 2, 3)
+[ 4, 2 ]
+Integer Ring
+Rational Field
+FldRatElt
+FldRatElt
+{@ 9, 1, 4 @}
+{ 1, 4, 9 }
+SetIndx
+`);
+});
+
+test("permutation groups: generators given as groups count against the collection limit", () => {
+  const program = "G := Sym(1000);\nfor k in [1..9] do G := PermutationGroup<1000 | G, G>; end for;\n";
+  const r = spawnSync(process.execPath, [CLI, "--magma"], { input: program, encoding: "utf8", timeout: WALL(120000) });
+  assert.match(r.stdout + r.stderr, /A collection of more than 1000000 elements/);
+});
