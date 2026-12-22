@@ -17,6 +17,7 @@
   "rill-tests/fuzz/test_1.R",
   "rill-tests/mem/test_16963.R",
   "rill-tests/apply/test_16661.R",
+  "rill-tests/apply/test_22276.R",
   "rill-tests/args/test_1.R",
   "rill-tests/arith/test_2.R",
   "rill-tests/arith/test_3.R",

@@ -11,6 +11,8 @@ from .values import GLOBAL_ENV, MISSING, NULL, Lang, RBuiltin, RClosure, REnv, R
 # (the call lapply, sapply and vapply make of FUN, which names it in an error's header and on the "Calls:" line,
 # R 4.5.3: "Error in FUN(X[[i]], ...) : x", "Calls: lapply -> FUN")
 FUN_CALL = Lang(sym("FUN"), [(None, Lang(sym("[["), [(None, sym("X")), (None, sym("i"))])), (None, sym("..."))])
+# (the call Map makes of mapply, which names it in an error's header, R 4.5.3)
+MAP_CALL = Lang(sym("mapply"), [("FUN", sym("f")), (None, sym("...")), ("SIMPLIFY", lgl([False]))])
 # (the frames each of these closures of R's adds on the "Calls:" line, outermost first, R 4.5.3: "sapply -> lapply
 # -> FUN", "vapply -> FUN", "Map -> mapply -> <Anonymous>", "do.call -> f")
 FRAMES = {"lapply": ("lapply",), "sapply": ("sapply", "lapply"), "vapply": ("vapply",), "Map": ("Map", "mapply"),
@@ -356,27 +358,71 @@ def _tagged(v, keep_na=False):
             for i, val in enumerate(v.data)]
 
 
+def _passed_on(rest, call):
+    """What Map's ... passes on to its mapply(FUN = f, ..., SIMPLIFY = FALSE): the arguments that match mapply's own
+    formals, MoreArgs and USE.NAMES, by their whole names (they come after mapply's ...), and the rest, its data.
+    FUN, SIMPLIFY or a second MoreArgs is mapply's own matching error (R 4.5.3)."""
+    formals = ("FUN", "MoreArgs", "SIMPLIFY", "USE.NAMES")
+    tags = ["FUN", "SIMPLIFY", *(tag for tag, _ in rest)]
+    for formal in formals:
+        if tags.count(formal) > 1:
+            err = RError('formal argument "%s" matched by multiple actual arguments' % formal, MAP_CALL)
+            err.frames = [*_aliased(call, ["Map"])]
+            raise err
+    return _args(rest, formals)
+
+
+def _use_names(sess, vals, call, map_only, vectors, callback):
+    """mapply's `if (USE.NAMES && length(dots)) {`, which the calls of the function come before (R 4.5.3:
+    USE.NAMES = NA is "Error in if (USE.NAMES && length(dots)) { : missing value where TRUE/FALSE needed",
+    USE.NAMES = "yes" is "Error in USE.NAMES && length(dots) : invalid 'x' type in 'x && y'")."""
+    if "USE.NAMES" not in vals:
+        return bool(vectors)
+    written, frames = callback.frame_call, ["Map", "mapply"] if map_only else ["mapply"]
+    callback.frame_call = MAP_CALL if map_only else written
+    value = yield from _force(vals["USE.NAMES"], call)
+    callback.frame_call = written
+    test = Lang(sym("&&"), [(None, sym("USE.NAMES")), (None, Lang(sym("length"), [(None, sym("dots"))]))])
+    try:
+        use = sess._flag(value, "x", "&&", test)
+        if use is None and vectors:
+            raise RError("missing value where TRUE/FALSE needed",
+                         Lang(sym("if"), [(None, test), (None, Lang(sym("{"), [(None, NULL)]))]))
+    except RError as err:
+        err.frames = [*_aliased(call, frames)]
+        raise
+    return bool(use and vectors)
+
+
 def _multi(sess, call, args, map_only, callback=None):
     vals, rest = _args(args, ("f",) if map_only else ("FUN", "MoreArgs", "SIMPLIFY", "USE.NAMES"))
     name = "Map" if map_only else "mapply"
     formal = "f" if map_only else "FUN"
     target = yield from _target(sess, vals[formal], call, formal, _written(call, formal) if map_only else MISSING)
+    if map_only:
+        passed, rest = _passed_on(rest, call)
+        vals.update(passed)
     vectors = []
     written = callback.frame_call if map_only and callback is not None else None
     if written is not None:
         # (Map's arguments are forced by its mapply(FUN = f, ..., SIMPLIFY = FALSE), R 4.5.3: Map(sum, stop("x")) is
         # "Error in mapply(FUN = f, ..., SIMPLIFY = FALSE) : x")
-        callback.frame_call = Lang(sym("mapply"), [("FUN", sym("f")), (None, sym("...")), ("SIMPLIFY", lgl([False]))])
+        callback.frame_call = MAP_CALL
     for tag, v in rest:
         vectors.append((tag, _data((yield from _force(v, call)), name)))
+    sizes = [len(v) for _, v in vectors]
+    more = yield from _force(vals.get("MoreArgs", NULL), call)
+    if more is NULL:
+        more = RList([])
     if written is not None:
         callback.frame_call = written
-    sizes = [len(v) for _, v in vectors]
-    more = _data((yield from _force(vals.get("MoreArgs", NULL), call)), name)
     if not isinstance(more, RList):
-        raise RError("argument 'MoreArgs' of 'mapply' is not a list or pairlist", call)
+        err = RError("argument 'MoreArgs' of 'mapply' is not a list or pairlist", MAP_CALL if map_only else call)
+        if map_only:
+            err.frames = [*_aliased(call, ["Map", "mapply"])]
+        raise err
     if not sizes or not min(sizes):
-        use_names = map_only or "USE.NAMES" not in vals or _condition((yield from _force(vals["USE.NAMES"], call)), call)
+        use_names = yield from _use_names(sess, vals, call, map_only, vectors, callback)
         named = False
         if use_names and vectors:
             # (an empty result is named as R 4.5.3 names it: after a character first argument without names, named
@@ -393,18 +439,18 @@ def _multi(sess, call, args, map_only, callback=None):
         return RList([], _names(chr_([]))) if named else RList([])
     n = max(sizes)
     if any(n % k for k in sizes):
-        sess.warn("longer argument not a multiple of length of shorter", call)
+        sess.warn("longer argument not a multiple of length of shorter", MAP_CALL if map_only else call)
     first = vectors[0][1]
     names = None
     with mem.reserve(n, "list"):
         extra = _tagged(more, (yield from _na_tag_target(sess, target, sess.frame, "mapply()")) if _has_na_name(more) else False)
         data = []
         if map_only and isinstance(target, RBuiltin) and target.name == "warning":
-            callback.frame_call = Lang(sym("mapply"), [("FUN", sym("f")), (None, sym("...")), ("SIMPLIFY", lgl([False]))])
+            callback.frame_call = MAP_CALL
         for i in range(n):
             arguments = [(tag, _element(v, i % k)) for (tag, v), k in zip(vectors, sizes)]
             data.append((yield _invoke(target, arguments, extra)))
-        use_names = map_only or "USE.NAMES" not in vals or _condition((yield from _force(vals["USE.NAMES"], call)), call)
+        use_names = yield from _use_names(sess, vals, call, map_only, vectors, callback)
         if use_names:
             names = names_of(first)
             if names is None and isinstance(first, RVector) and first.type == "character":
