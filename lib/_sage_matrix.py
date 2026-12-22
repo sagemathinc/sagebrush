@@ -65,13 +65,29 @@ def _is_rational(x):
     return (isinstance(x, _F) or type(x).__name__ == "Rational") and not isinstance(x, bool)
 
 
+def _entry_value(v):
+    """A value of a matrix's entry function as an entry: taken as it is
+    returned, so a callback that returns one mutable object keeps each
+    value.  An element with a parent, a float, complex, rational, string or
+    None stays itself (the ring is then the one the list of the same values
+    gives: lambda i, j: QQ(i + j) is over QQ, 1.0/(i + j + 1) over RR; they
+    were made exact integers or rationals); an int is an int, anything else
+    its exact value as before."""
+    if isinstance(v, int):
+        return int(v)
+    if v is None or isinstance(v, (str, float, complex, _F)) or type(v).__name__ in ("Rational", "Expression") or callable(getattr(v, "parent", None)):
+        return v
+    return _norm(v)
+
+
 def _vector_kind(data):
     """0, 1 or 2 when data, a matrix constructor's data, is a vector over
     ZZ, QQ or SR or a sequence holding such vectors (the largest), else 0:
     the ring of a matrix of such rows is at least theirs, though their
     entries be integers (matrix([vector(QQ, [1, 0])]) was over ZZ)."""
     sa = _sa()
-    rank = lambda v: {id(sa.QQ): 1, id(sa.SR): 2}.get(id(v._ring), 0) if isinstance(v, Vector) and not isinstance(v, SeriesVector) else 0
+    # (a vector with no entries sets none: matrix([vector(QQ, [])]) is over ZZ, as Sage)
+    rank = lambda v: {id(sa.QQ): 1, id(sa.SR): 2}.get(id(v._ring), 0) if isinstance(v, Vector) and not isinstance(v, SeriesVector) and list.__len__(v) else 0
     if isinstance(data, Vector):
         return rank(data)
     if isinstance(data, (list, tuple)):
@@ -1264,7 +1280,13 @@ class Matrix:
             # an unconvertible one is Sage's TypeError; it was kept as a
             # string entry.  None is 0, as in Sage)
             rows = [[_exact_entry(base, x) for x in r] for r in rows]
-        self._rows = [[_norm(x) for x in r] for r in rows]
+        if base is _sa().SR:
+            # (an inexact number is SR's inexact number, as Sage: matrix(SR,
+            # [[1.0/3]]) is 0.333333333333333, not the exact binary fraction)
+            inexact = lambda x: type(x) in (float, complex) or _inexact_parent(x) is not None
+            self._rows = [[_sa().SR(x) if inexact(x) else _norm(x) for x in r] for r in rows]
+        else:
+            self._rows = [[_norm(x) for x in r] for r in rows]
         if base is _sa().QQ or base is _sa().ZZ:
             # (entries in QQ: SR(2) is 2 there, as Sage converts it; kept
             # as SR it reached sagebrush.linalg, whose Fraction() refused it)
@@ -4126,6 +4148,9 @@ def vector(*args):
         ...
         TypeError: unable to find a common ring for all elements
     """
+    if args and isinstance(args[-1], dict):
+        # (a dict of positions, on every route: its keys were read as the entries)
+        raise NotImplementedError("vector of a dict is not available in sagebrush yet")
     import _sage_ffmat
     if len(args) == 2 and _sage_ffmat._is_ff(args[0]):
         return _sage_ffmat.vector(args[0], args[1])
@@ -4136,9 +4161,6 @@ def vector(*args):
     ring = None
     if len(args) == 2:
         ring, args = args[0], args[1:]
-    if args and isinstance(args[0], dict):
-        # (a dict of positions: its keys were read as the entries)
-        raise NotImplementedError("vector of a dict is not available in sagebrush yet")
     if ring is None and args and isinstance(args[0], Vector) and not isinstance(args[0], SeriesVector):
         # (a vector's own ring, QQ or SR, though its entries be integers:
         # vector(vector(QQ, [1, 0])) was over ZZ)
@@ -4398,8 +4420,25 @@ class SeriesModule:
         return v
 
 
-def _inferred_field(rows):
-    """Resolve the common parent when entries include a modular or inexact scalar."""
+def _row_rings(data):
+    """The rings of the vectors among a matrix constructor's data (data
+    itself, or its rows), each with entries: they meet with the entries'
+    parents (a row over SR beside one over a number field: the rows' rings
+    meet, not only their entries)."""
+    import _sage_ffmat
+    def ring(v):
+        if isinstance(v, _sage_ffmat.FFVector):
+            return v._base if len(v) else None
+        if isinstance(v, Vector) and not isinstance(v, SeriesVector) and list.__len__(v):
+            return v._ring
+        return None
+    rs = [ring(data)] if isinstance(data, (Vector, _sage_ffmat.FFVector)) else [ring(r) for r in data] if isinstance(data, (list, tuple)) else []
+    return [r for r in rs if r is not None]
+
+
+def _inferred_field(rows, extra=()):
+    """Resolve the common parent when entries include a modular or inexact
+    scalar; extra: rings of the rows that meet it too (_row_rings)."""
     import _sage_ff
     import _sage_ffmat
     from itertools import chain
@@ -4410,12 +4449,27 @@ def _inferred_field(rows):
                for x in chain.from_iterable(rows)):
         return None
 
-    base = _sa().ZZ
+    sa = _sa()
+
+    def meet(B, R):
+        # (SR meets a number field with an embedding in SR, one without none,
+        # as Sage's matrix of such rows: TypeError)
+        kinds = {_sage_ffmat._ring_class(B), _sage_ffmat._ring_class(R)}
+        if kinds == {"SR", "nf"}:
+            K = R if B is sa.SR else B
+            return sa.SR if getattr(K, "_emb", None) else None
+        return _sage_ffmat._vector_pushout(B, R)
+
+    base = sa.ZZ
+    for R in extra:
+        base = meet(base, R)
+        if base is None:
+            raise TypeError("unable to find a common ring for all elements")
     for x in chain.from_iterable(rows):
         parent = _sage_ffmat._scalar_parent(x)
         if parent is None:
             raise TypeError("unable to find a common ring for all elements")
-        base = _sage_ffmat._vector_pushout(base, parent)
+        base = meet(base, parent)
         if base is None:
             raise TypeError("unable to find a common ring for all elements")
     return base
@@ -4437,7 +4491,14 @@ def _inferred_rows(base, rows):
     # the prime field before embedding in its extension.
     import _sage_ff
     if base is _sa().SR:
-        return [[base(x) for x in row] for row in rows]
+        def sr(x):
+            # (an algebraic number SR does not take: kept as the entry, as
+            # a matrix over SR of such rows always was)
+            try:
+                return base(x)
+            except (TypeError, NotImplementedError):
+                return x
+        return [[sr(x) for x in row] for row in rows]
     if isinstance(base, _sage_ff.FiniteField_ext):
         return [[base._prime_field(x) if isinstance(x, _sage_ff.IntegerMod) else x
                  for x in row] for row in rows]
@@ -4662,6 +4723,9 @@ def _kwd_dims(args, nr, nc):
     if len(rest) > 1:
         raise TypeError("too many arguments in matrix constructor")
     nr, nc = [None if d is None else _dim(d) for d in (nr, nc)]
+    if rest and any(k.__name__ == "GenericGraph" for k in type(rest[0]).__mro__):
+        # (a graph's adjacency matrix, whose dimensions must be the given ones)
+        return head + tuple(d for d in (nr, nc) if d is not None) + rest
     if not rest or not _is_matrix_row(rest[0]) or _is_sr_scalar(rest[0]) or isinstance(rest[0], dict):
         if isinstance(rest[0] if rest else None, dict) or nr is None and nc is None:
             raise NotImplementedError("matrix(..., nrows=, ncols=) with these entries is not available in sagebrush yet")
@@ -4694,8 +4758,11 @@ def _kwd_dims(args, nr, nc):
 
 def _int_dims(args):
     """args with each integral Rational among the first three (a ring and
-    two dimensions) as an int; a scalar entry there keeps its value."""
-    return tuple(int(a) if k < 3 and type(a).__name__ == "Rational" and a.denominator == 1 else a for k, a in enumerate(args))
+    two dimensions) as an int; a scalar entry there keeps its value (the
+    third of matrix(2, 2, QQ(2)) is its entry, in QQ, no dimension)."""
+    ring = 1 if args and not (isinstance(args[0], int) or type(args[0]).__name__ == "Rational") else 0
+    last = ring + 2 if len(args) - ring >= 3 else 3
+    return tuple(int(a) if k < last and type(a).__name__ == "Rational" and a.denominator == 1 else a for k, a in enumerate(args))
 
 
 def _dict_index(v):
@@ -4821,7 +4888,6 @@ def matrix(*args, **kwds):
     # dimensions that are integral rationals, as Sage takes them, before any
     # dispatch (matrix(QQ, 4/2, 4/2, 1) failed once 4/2 was a Rational;
     # over Qp the column count became the scalar entry)
-    args = _int_dims(args)
     if set(kwds) - {"sparse"}:
         # (nrows=, ncols= and immutable= as Sage takes them; any other
         # keyword is refused: each was ignored, matrix(v, nrows=2) a row)
@@ -4835,6 +4901,8 @@ def matrix(*args, **kwds):
         if immutable:
             M.set_immutable()
         return M
+    # (after the keywords: matrix(QQ(2), nrows=2) has the entry QQ(2), no dimension)
+    args = _int_dims(args)
     if args and isinstance(args[-1], dict) and 1 <= len(args) <= 4:
         # matrix(D), matrix(R, D), matrix([R,] n, D), matrix([R,] r, c, D):
         # the entries of a dict of positions (its keys were read as a list
@@ -4966,7 +5034,7 @@ def matrix(*args, **kwds):
                             raise TypeError("no conversion of this rational to integer")
                         x = _norm(q)
                     else:
-                        x = _norm(v)
+                        x = _entry_value(v)
                     row.append(x)
                 rows.append(row)
         else:
@@ -5007,7 +5075,7 @@ def matrix(*args, **kwds):
         import _sage_padic
         return _sage_padic.padic_matrix(pb, rows)
     if base is None:
-        base = _inferred_field(rows)
+        base = _inferred_field(rows, _row_rings(args[-1]) if args else ())
         if _sage_ffmat._is_ff(base):
             return _sage_ffmat.FFMatrix(base, _inferred_rows(base, rows), ncols)
         if base is sa.SR:

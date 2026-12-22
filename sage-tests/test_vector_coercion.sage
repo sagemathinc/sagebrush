@@ -119,3 +119,65 @@ try:
     print(vector({0: QQ(1), 2: 1}) == vector(QQ, [1, 0, 1]))
 except NotImplementedError:
     print(True)
+# entries from a function: the ring the same values give as a list
+def entry_fn(f, R=None):
+    L = [[f(i, j) for j in range(2)] for i in range(2)]
+    A = matrix(2, 2, f) if R is None else matrix(R, 2, 2, f)
+    B = matrix(L) if R is None else matrix(R, L)
+    return A.base_ring(), str(A).replace("\n", " ; "), A == B and A.base_ring() == B.base_ring()
+for fn, R, f in [
+        ('QQ(i + j)', None, lambda i, j: QQ(i + j)),
+        ('1/(i + j + 1)', None, lambda i, j: 1/(i + j + 1)),
+        ('1.0/(i + j + 1)', None, lambda i, j: 1.0/(i + j + 1)),
+        ('RDF(i)/3', None, lambda i, j: RDF(i)/3),
+        ('CC(i, j)', None, lambda i, j: CC(i, j)),
+        ('float(i)/3', None, lambda i, j: float(i)/3),
+        ('complex(i, j)', None, lambda i, j: complex(i, j)),
+        ('GF(5)(i + j)', None, lambda i, j: GF(5)(i + j)),
+        ('Zmod(6)(i + 5*j)', None, lambda i, j: Zmod(6)(i + 5*j)),
+        ('a*i + j', None, lambda i, j: a*i + j),
+        ('AA(2).sqrt()*i', None, lambda i, j: AA(2).sqrt()*i),
+        ('QQbar(-1).sqrt()*i', None, lambda i, j: QQbar(-1).sqrt()*i),
+        ('X*i + j', None, lambda i, j: X*i + j),
+        ('i if j else QQ(1)/2', None, lambda i, j: i if j else QQ(1)/2),
+        ('i if j else RR(1.5)', None, lambda i, j: i if j else RR(1.5)),
+        ("1.0/(i + j + 1)", SR, lambda i, j: 1.0/(i + j + 1)), ("QQ(i + j)", ZZ, lambda i, j: QQ(i + j))]:
+    show("entries " + fn + " over " + str(R), lambda: entry_fn(f, R))
+show("entries None", lambda: matrix(2, 2, lambda i, j: None))
+show("entries str", lambda: matrix(2, 2, lambda i, j: "a"))
+show("0 rows", lambda: matrix(0, 2, lambda i, j: QQ(1)).dimensions())
+show("0 columns", lambda: matrix(2, 0, lambda i, j: QQ(1)).dimensions())
+show("QQ, 0 rows", lambda: matrix(QQ, 0, 2, lambda i, j: 1.5).dimensions())
+show("by keywords, QQ(i + j)", lambda: matrix(lambda i, j: QQ(i + j), nrows=2, ncols=2))
+show("by keywords, 1.0/(i + j + 1)", lambda: matrix(lambda i, j: 1.0/(i + j + 1), nrows=2, ncols=2)[1, 1])
+show("matrix(SR, [[1.0/3, X]])", lambda: matrix(SR, [[1.0/3, X]]))
+show("matrix(SR, [[CC(1, 2)]])", lambda: matrix(SR, [[CC(1, 2)]]))
+# a scalar entry in QQ, and integral dimensions in QQ
+show("matrix(QQ(2), nrows=2)", lambda: matrix(QQ(2), nrows=2))
+show("matrix(2, 2, QQ(2))", lambda: matrix(2, 2, QQ(2)))
+show("matrix(ZZ, 2, 2, QQ(2))", lambda: matrix(ZZ, 2, 2, QQ(2)))
+show("matrix(QQ, 4/2, 4/2, 1)", lambda: matrix(QQ, 4/2, 4/2, 1))
+show("matrix(4/2, 4/2)", lambda: matrix(4/2, 4/2))
+show("matrix(4/2, [1, 2, 3, 4])", lambda: matrix(4/2, [1, 2, 3, 4]))
+# a graph by keywords
+show("graph, nrows=2", lambda: matrix(Graph([(0, 1)]), nrows=2))
+show("graph, ncols=2", lambda: matrix(Graph([(0, 1)]), ncols=2))
+show("graph, nrows=3", lambda: matrix(Graph([(0, 1)]), nrows=3))
+# a vector of a dict over a ring: Sage's vector, or a refusal, never its keys
+for R in [GF(5), QQ, K]:
+    try:
+        print(vector(R, {0: 1, 2: 3}) == vector(R, [1, 0, 3]))
+    except NotImplementedError:
+        print(True)
+# vectors with no entries set no ring; the rows' own rings meet
+e, es = vector(QQ, []), vector(SR, [])
+for r, rn in [([e], "[e]"), ([e, e], "[e, e]"), (e, "e"), ([es], "[es]"), (es, "es"), ([es, es], "[es, es]"), ([vector(GF(5), [])], "[GF(5) empty]")]:
+    show("matrix(%s)" % rn, lambda: str(matrix(r).parent()))
+show("empty beside a row", lambda: matrix([e, vector(QQ, [1])]))
+L.<b> = QuadraticField(2)
+vs, vs1 = vector(SR, [X, 1]), vector(SR, [1, 2])
+rows = {"vs": vs, "vs1": vs1, "K": vector(K, [a, 1]), "L": vector(L, [b, 1]), "GF5": vector(GF(5), [1, 2]),
+        "QQbar": vector(QQbar, [QQbar(2).sqrt(), 1]), "AA": vector(AA, [AA(2).sqrt(), 1]), "QQ": vector(QQ, [1/2, 1]), "ZZ": vector(ZZ, [1, 1])}
+for p, q in [("vs", "K"), ("K", "vs"), ("vs1", "K"), ("K", "vs1"), ("vs", "L"), ("L", "vs"), ("vs1", "L"), ("vs", "GF5"), ("GF5", "vs"),
+             ("vs1", "GF5"), ("vs", "QQbar"), ("QQbar", "vs1"), ("vs", "AA"), ("AA", "vs1"), ("QQ", "K"), ("QQ", "GF5"), ("ZZ", "GF5")]:
+    show("matrix([%s, %s])" % (p, q), lambda: str(matrix([rows[p], rows[q]]).parent()))
