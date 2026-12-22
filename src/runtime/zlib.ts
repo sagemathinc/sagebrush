@@ -5,7 +5,7 @@
 
 import { T, PyBytes, raise, objectType, tuple, typeName, typeOf, withExport } from "./object";
 import { newBuiltinModule, importModule } from "./modules";
-import { ARRAY_LIMITS } from "./numpy";
+import { admitWork, ARRAY_LIMITS } from "./numpy";
 import * as Ty from "./types";
 import { sig, builtin, callObj, getattr, unexpectedKeyword } from "./object";
 import * as O from "./ops";
@@ -842,6 +842,25 @@ newBuiltinModule("zlib", (m) => {
     m[name] = f;
   };
   fn("decompress", (data: any, wbits: any = 15, _bufsize: any = 16384) => new PyBytes(decompress(bytesOf(data), Number(wbits))));
+  // MAT v5 compares entire miCOMPRESSED elements, including the deflate stream.
+  // Keep this separate from compress() and its streaming stored-block contract.
+  fn("_deflate", (data: any) => {
+    const bytes = bytesOf(data);
+    // The default 32 KiB window, hash tables, pending block and Huffman
+    // workspace, plus output chunks and their joined copy (compressBound).
+    const n = bytes.length;
+    const bound = n + Math.floor(n / 4096) + Math.floor(n / 16384) + Math.floor(n / 33554432) + 13;
+    admitWork(512 * 1024 + 2 * bound, "zlib compression");
+    // Node and the single-file CLI initialize pako here. The browser resolves
+    // this require to a shim that reads the same deflater from a checked chunk.
+    let compressed: Uint8Array;
+    try {
+      compressed = require("pako/lib/deflate").deflate(bytes);
+    } catch (e: any) {
+      raise(ZlibError, String(e?.message ?? e));
+    }
+    return new PyBytes(compressed);
+  });
   m.compress = builtin(
     (data: any, level: any = -1, wbits: any = 15) =>
       // (bytes with the defaults: the stored stream here; any other argument, a bytes subclass too (its own __buffer__,

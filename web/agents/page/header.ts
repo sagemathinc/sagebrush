@@ -1,0 +1,92 @@
+// The Agents page (web/agents/page.ts): the header's agent status, and its popover.
+import { stopLabel } from "../../workspace/agent-chat/composer";
+import { ATTACH_COPY } from "../attach";
+import { RUNNER, connBar, inert, otherTabLive } from "./connection";
+import { $, esc } from "./dom";
+import { hooks } from "./hooks";
+import { chooseLinuxAgent } from "./linux";
+import { agentName, current, live } from "./session";
+import { LINUX_PROTO, connectingTo, linuxClaude, linuxOf, pairing, placeholderTo, waitingFor } from "./state";
+
+/** The header's agent line from text only (an agent's and a computer's names are text, never markup). */
+function whoText(who: HTMLElement, dot: string, name: string, small: string) {
+  const d = document.createElement("span");
+  d.className = `conn ${dot}`;
+  const s = document.createElement("small");
+  s.textContent = small;
+  who.replaceChildren(d, ...(name ? [document.createTextNode(name + " ")] : []), s);
+}
+
+/** Where the chats are kept, for the status's popover. */
+function keptWhere() {
+  return "Chats are kept in this browser only.";
+}
+
+export function renderHeader() {
+  const who = $("#who");
+  // (the prototype: the header's status is where this chat's agent is chosen; the other ways to connect are in its
+  //  chooser, so the page's own Connect, "Use your own Claude" and the composer's not-connected row aren't shown (B4))
+  if (LINUX_PROTO) {
+    $("#howto").hidden = true; $("#connect").hidden = true; $("#send-hint").hidden = true;
+    linuxClaude?.showChat(current().id);
+  }
+  if (live() && pairing?.link) {
+    whoText(who, "on", agentName(), `on ${pairing.computer}`);
+  } else if (live()) {
+    who.innerHTML = `<span class="conn on"></span>${esc(agentName())} <small>on your computer</small>`;
+  } else if (connectingTo !== null) {
+    whoText(who, "wait", "", waitingFor ? RUNNER.waiting(connectingTo) : RUNNER.connecting(connectingTo));
+  } else if (pairing && pairing.state === "paired") {
+    whoText(who, "wait", agentName(), "waiting: allow it in the dialog");
+  } else if (otherTabLive) {
+    whoText(who, "", "Claude", "in another tab");
+  } else if (inert(current())) {
+    who.innerHTML = `<span class="conn"></span>Claude <small>not connected</small>`;
+  } else if (LINUX_PROTO && linuxOf(current().id)) {
+    whoText(who, "on", linuxOf(current().id)!.short === "Codex" ? "Codex" : "Claude", "in your browser");
+  } else if (LINUX_PROTO) {
+    whoText(who, "", "Choose an agent", "");
+  } else {
+    who.innerHTML = `<span class="conn demo"></span>Claude <small>scripted demo</small>`;
+  }
+  for (const el of document.querySelectorAll<HTMLElement>("#editor [data-placeholder]")) el.dataset.placeholder = `Message ${agentName()}…`;
+  placeholderTo?.(`Message ${agentName()}…`);
+  $("#attach-hint").textContent = ATTACH_COPY.help + (live() && pairing?.hello?.features?.includes("workspace.image") ? " " + ATTACH_COPY.sees(agentName()) : "");
+  $("#attach-add").title = $("#attach-hint").textContent!;
+  $("#connect").textContent = live() ? "Connected" : "Connect Claude";
+  $("#stop").textContent = stopLabel(agentName());
+  $("#connect").toggleAttribute("disabled", live());
+  $("#who-info").innerHTML = live()
+    ? `Connected to ${esc(agentName())} on your computer (your own login). Its files are in this browser's workspace; chats are kept in this browser.`
+    : connBar?.kind === "restoring"
+    ? "Reconnecting to Claude on your computer…"
+    : pairing && pairing.state === "paired" && connectingTo === null
+    ? `${esc(agentName())} is waiting for you to allow it in the dialog. ${keptWhere()}`
+    : inert(current())
+    ? `Claude isn't connected to this page. ${keptWhere()}`
+    : `Preview: the chat is driven by a <b>scripted</b> stand-in for Claude until you connect your own ("Use your own Claude"). ${keptWhere()}`;
+  for (const f of hooks.headerRender) f(current());
+}
+
+// (the status's popover, in place of the banner the page had (#1808: a banner in this mode only pushed everything down
+//  on switching from Files): the status opens it, and a click elsewhere, Escape or the status again closes it)
+export function mountWhoPopover() {
+  const who = $("#who"), info = $("#who-info");
+  // (under the status, as far left as it fits: kept inside the top bar, so a phone's narrow window never scrolls sideways;
+  //  placed again on a resize while it is open)
+  const place = () => {
+    const room = who.parentElement!.clientWidth;
+    info.style.left = `${Math.max(8, Math.min(who.offsetLeft, room - info.offsetWidth - 8))}px`;
+  };
+  const show = (on: boolean) => {
+    info.hidden = !on;
+    who.setAttribute("aria-expanded", String(on));
+    if (on) place();
+  };
+  // (the prototype: the status is the chat's agent chooser, the one place an agent is chosen or connected (B4))
+  who.addEventListener("click", () => { if (LINUX_PROTO) { show(false); void chooseLinuxAgent(); return; } show(info.hidden); });
+  addEventListener("resize", () => { if (!info.hidden) place(); });
+  addEventListener("pointerdown", (e) => { if (!info.hidden && !who.contains(e.target as Node) && !info.contains(e.target as Node)) show(false); }, true);
+  // (first, and taken: Escape that closes it doesn't also stop a running turn or leave full screen)
+  addEventListener("keydown", (e) => { if (e.key === "Escape" && !info.hidden) { e.preventDefault(); show(false); who.focus(); } }, true);
+}
