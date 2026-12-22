@@ -240,3 +240,6 @@ print(par("usr"))
 boxplot(list(c(1, 2, 3, 4, Inf, -Inf), c(1:4, Inf)))
 #-- boxplot-formula-by-name
 print(boxplot(formula = mpg ~ cyl, data = mtcars)$n)
+#-- boxplot-repeated-infinite-outlier
+boxplot(c(1, Inf, Inf))
+boxplot(c(1:4, Inf, Inf, -Inf))

@@ -2781,7 +2781,8 @@ def boxplot(sess, call, args):
         # (an infinite outlier isn't drawn, and R says so, group by group)
         from .parse import parse
         for k in range(m):
-            inf = [v for v, g in zip(outs, grp) if g == k + 1 and not math.isfinite(v)]
+            # (each infinity named once, R 4.5.3)
+            inf = list(dict.fromkeys(v for v, g in zip(outs, grp) if g == k + 1 and not math.isfinite(v)))
             if inf:
                 sess.warn("Outlier%s (%s) in boxplot %d %s not drawn" % (
                     "s" if len(inf) > 1 else "", ", ".join("Inf" if v > 0 else "-Inf" for v in inf), k + 1,
