@@ -2967,7 +2967,7 @@ class FFMatrix:
             B = _ech_bin(base, self.nrows(), n + k) if k else None
             out_of = lambda m: B._ech_out_cost(base, m, k)
             p = B._ech_bin_route(base, self.nrows(), n + k, True, B._ech_out_cost(base, n, k), out_of) if B else None
-            if p == 2 and b._base is base:
+            if p == 2 and n and b._base is base:
                 result = B._gf2_transform(self, b"gf2_solve", k, n, k, b)
                 if result is not None:
                     return result
@@ -3007,7 +3007,7 @@ class FFMatrix:
         n = self._ncols
         B = _ech_bin(self._base, self.nrows(), n + 1)
         p = B._ech_bin_route(self._base, self.nrows(), n + 1, True, B._ech_out_cost(self._base, 1, n), lambda m: B._ech_out_cost(self._base, 1, m)) if B else None
-        if p == 2:
+        if p == 2 and n:
             import array
             rhs = _packed(self._base, self.nrows(), 1, array.array("Q", map(int, b)))
             result = B._gf2_transform(self, b"gf2_solve", 1, n, 1, rhs)

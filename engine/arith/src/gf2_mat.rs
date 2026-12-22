@@ -7,7 +7,7 @@
 use crate::cost::Family;
 use crate::nmod_mat::Poll;
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Mat {
     rows: usize,
     cols: usize,
@@ -100,7 +100,9 @@ impl Mat {
         self.data
     }
 
-    pub fn unpack(&self) -> Vec<u64> {
+    /// One word per entry. The packed words are freed on return, so a
+    /// caller never holds them beside both the entries and its reply.
+    pub fn unpack(self) -> Vec<u64> {
         let mut poll = Poll::new();
         let mut out = Vec::with_capacity(self.rows.checked_mul(self.cols).expect("unpacked size"));
         for (i, &word) in self.data.iter().enumerate() {

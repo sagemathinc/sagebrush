@@ -258,6 +258,24 @@ fn the_echelon_allocates_within_its_reservation_and_at_least_its_largest_phase()
         let compact = frame("gf2_echelon", c as u64, r, 3, &data, flags);
         assert_eq!(call_bin(&compact), call_bin(&req(2, r, c, &plain, flags)));
     }
+    // Returning rows over GF(2): the packed matrix is freed before the reply,
+    // so both forms of the request stay within the same reservation.
+    for (r, c) in [(1usize, 4096usize), (4096, 1), (100_000, 1), (500, 300), (700, 700)] {
+        let stride = c.div_ceil(64);
+        let bits: Vec<u64> = (0..r * c).map(|_| rng(&mut s) & 1).collect();
+        let mut packed = vec![0u64; r * stride];
+        for (i, &b) in bits.iter().enumerate() {
+            packed[i / c * stride + i % c / 64] |= b << (i % c % 64);
+        }
+        let bound = echelon_reservation(r, c, true).unwrap() as usize;
+        for flags in [2, 3] {
+            let (g, _, plain) = measured(&req(2, r, c, &bits, flags));
+            assert!(g <= bound, "nmod_echelon {r}x{c} p=2: growth {g} > reservation {bound}");
+            let (g, _, compact) = measured(&frame("gf2_echelon", c as u64, r, stride, &packed, flags));
+            assert!(g <= bound, "gf2_echelon {r}x{c}: growth {g} > reservation {bound}");
+            assert_eq!(plain, compact);
+        }
+    }
     sagebrush_web::sb_set_memory_total((1u64 << 34) as f64, 0, 0);
 }
 

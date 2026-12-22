@@ -87,4 +87,15 @@ for r, c in [(0, 0), (0, 65), (65, 0)]:
     z = matrix(F, r, c)
     assert z.rank() == 0 and z.pivots() == () and z.rref().dimensions() == (r, c)
     assert z.right_kernel().dimension() == c and z.left_kernel().dimension() == r
+# No columns: only the zero right-hand side has a solution, the empty one.
+none = ("ValueError", "matrix equation has no solutions")
+for r in (1, 3, 65):
+    z = matrix(F, r, 0)
+    assert list(z.solve_right(vector(F, [0] * r))) == []
+    assert z.solve_right(matrix(F, r, 2)).dimensions() == (0, 2)
+    assert list(z.transpose().solve_left(vector(F, [0] * r))) == []
+    assert z.transpose().solve_left(matrix(F, 2, r)).dimensions() == (2, 0)
+    assert outcome(lambda: z.solve_right(vector(F, [1] + [0] * (r - 1)))) == none
+    assert outcome(lambda: z.solve_right(matrix(F, r, 2, [1] + [0] * (2 * r - 1)))) == none
+    assert outcome(lambda: z.transpose().solve_left(vector(F, [1] + [0] * (r - 1)))) == none
 print("ok 40 shapes, 120 states")

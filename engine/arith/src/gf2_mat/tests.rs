@@ -81,7 +81,7 @@ fn freivalds() {
 }
 
 fn transpose(a: &Mat) -> Mat {
-    let v = a.unpack();
+    let v = a.clone().unpack();
     Mat::pack(a.cols, a.rows, |i| v[i % a.rows * a.cols + i / a.rows])
 }
 
@@ -157,7 +157,7 @@ fn echelon_grid() {
                         pack(m, n, &v)
                     }
                 };
-                let mut reference = nmod_mat::Mat { rows: m, cols: n, m: Modulus::new(2), d: a.unpack() };
+                let mut reference = nmod_mat::Mat { rows: m, cols: n, m: Modulus::new(2), d: a.clone().unpack() };
                 let mut forward = duplicate(&a);
                 let allowance = if trial < 4 { 0 } else { ALLOWANCE };
                 let mut ordinary = nmod_mat::Mat { rows: m, cols: n, m: Modulus::new(2), d: reference.d.clone() };

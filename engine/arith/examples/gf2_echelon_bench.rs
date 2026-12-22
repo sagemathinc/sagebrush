@@ -53,7 +53,7 @@ fn main() {
                 k
             });
             let old = median(|| {
-                let mut b = nmod_mat::Mat { rows: n, cols: n, m: Modulus::new(2), d: a.unpack() };
+                let mut b = nmod_mat::Mat { rows: n, cols: n, m: Modulus::new(2), d: a.clone().unpack() };
                 let k = b.echelon(false, true).0.len();
                 assert_eq!(k, r);
                 k
