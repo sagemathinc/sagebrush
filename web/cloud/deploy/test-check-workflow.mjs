@@ -651,7 +651,8 @@ test("PROD's list of deploys: removed, able to fail the deploy, before the recor
   const MARK = '          echo recorded > "$RUNNER_TEMP/step"\n', GUARD = `          if [ "$STEP" = recorded ]; then echo "the deploy is recorded: nothing to note"; exit 0; fi\n`, GET = '          STEP=$(cat "$RUNNER_TEMP/step" 2>/dev/null || echo setup)\n';
   for (const to of ["", MARK.replace("recorded", "record"), "          # " + MARK.trim() + "\n", MARK + "          echo later\n"]) refusesProd(pOnce(MARK, to), /doesn't end by marking the deploy recorded/);
   const OK_REC = '          node web/cloud/deploy/record.mjs success "$COMMIT" "$RUNNER_TEMP/payload.json" "deployed to PROD by run ${{ github.run_id }}"\n';
-  for (const to of [OK_REC + "          exit 0\n", MARK + OK_REC, OK_REC.trimEnd() + " || true\n", "          set +e\n" + OK_REC]) refusesProd(pOnce(OK_REC, to), /doesn't run exactly the reviewed lines/);
+  for (const to of [OK_REC + "          exit 0\n", MARK + OK_REC, OK_REC.trimEnd() + " || true\n", "          set +e\n" + OK_REC]) refusesProd(pOnce(OK_REC, to), /isn't exactly the reviewed lines/);
+  for (const more of ["        if: false\n", "        continue-on-error: true\n", "        shell: bash {0}\n"]) refusesProd(pOnce("      - name: record the deploy\n", "      - name: record the deploy\n" + more), /isn't exactly the reviewed lines/);
   refusesProd(pOnce("      - name: record the deploy\n", '      - name: another\n        if: failure()\n        run: node web/cloud/deploy/record.mjs failure "$COMMIT" x y\n      - name: record the deploy\n'), /not exactly one step records a failure/);
   for (const to of ["", "          # " + GUARD.trim() + "\n", GUARD.replace("exit 0", "true"), "          echo first\n" + GUARD]) refusesProd(pOnce(GUARD, to), /doesn't start by stopping when the deploy is recorded/);
   refusesProd(pOnce(GET, "          node web/cloud/deploy/issue.mjs x y\n" + GET), /doesn't start by stopping when the deploy is recorded/);

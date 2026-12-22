@@ -79,7 +79,7 @@ ok(plain(" a\u00a0\u00a0b\u200b ") === "a b", "plain: one space, nothing hidden"
 ok(privateNames("\ufeff- Zyx\r\n* \"Acme Institute\",\n\n'Q Lab';\nAcme Inc.\nC++\n---\n\u200b\n-Wyx\n").join("|") === "Zyx|Acme Institute|Q Lab|Acme Inc|C++|Wyx", "a private list's bullets, quotes and end punctuation aren't the names'");
 
 ok(privateNames('1. Zyx\n+ Zyx\n**Zyx**\n- [ ] Zyx\n"Zyx" ,\n2) O\'Acme\n3M\n> _Zyx_\n').join("|") === "Zyx|Zyx|Zyx|Zyx|Zyx|O'Acme|3M|Zyx", "a private list's numbers, check boxes and emphasis aren't the names'");
-for (const l of ["Zyx (customer)", "Zyx, Wyx", '"Zyx" "Wyx"', "name = Zyx", "Zyx # x", "Zyx - x", "Zyx: x", "| Zyx | x |", "# Zyx", "# a comment", "Zyx #old", "Zyx //old", "Zyx -old", "Zyx \u2014 old", "#Zyx", "//Zyx", "Zyx\tcustomer", "Zyx / Wyx", "Zyx:customer", "Zyx \u2192 x", "Zyx \u2022 Wyx", "Zyx\u3001Wyx"]) {
+for (const l of ["Zyx (customer)", "Zyx, Wyx", '"Zyx" "Wyx"', "name = Zyx", "Zyx # x", "Zyx - x", "Zyx: x", "| Zyx | x |", "# Zyx", "# a comment", "Zyx #old", "Zyx //old", "Zyx -old", "Zyx \u2014 old", "#Zyx", "//Zyx", "Zyx// old", "Zyx#old", "Zyx\tcustomer", "Zyx / Wyx", "Zyx:customer", "Zyx \u2192 x", "Zyx \u2022 Wyx", "Zyx\u3001Wyx"]) {
   let m = ""; try { privateNames("A\n" + l); } catch (e) { m = e.message; }
   ok(/line 2 isn't one name/.test(m) && !/Zyx/.test(m), `a private list's line that isn't one name is an error, its text not said: ${JSON.stringify(l)}: ${m}`);
 }
@@ -118,7 +118,7 @@ for (const text of ["The solver exploits sparsity.", "LaTeX verbatim blocks keep
 }
 
 // a line all in bold ends the author's section, whatever is in it; bold inside a line doesn't
-for (const l of ["**Testing plot_data**", "__Testing__", "**Testing `a*b`**:", "__Testing plot_data__", "**Checked:**", "***Testing***", "**Testing `f(**kw)`**", "**Testing**.", "___Testing___"]) ok(forUsers(`## For users\nFaster plots\nCharts open sooner.\n\n${l}\nRun plot_data twice.`)?.summary === "Charts open sooner.", "a bold line ends the section: " + l);
+for (const l of ["**Testing plot_data**", "__Testing__", "**Testing `a*b`**:", "__Testing plot_data__", "**Checked:**", "***Testing***", "**Testing `f(**kw)`**", "**Testing**.", "___Testing___", "**_Testing_**", "**Testing *plots***", "_**Testing**_", "__Testing *plots* now__"]) ok(forUsers(`## For users\nFaster plots\nCharts open sooner.\n\n${l}\nRun plot_data twice.`)?.summary === "Charts open sooner.", "a bold line ends the section: " + l);
 for (const l of ["**Charts** open **sooner**.", "**Charts** and **maps**"]) ok(forUsers(`## For users\nFaster plots\nIt is quick.\n${l}`)?.summary.includes("**Charts**"), "bold words don't: " + l);
 
 // an empty summary is the fallback's alone
@@ -261,6 +261,22 @@ ok(exact.join() === "101", "a cap the proof fits within: the answer");
     writeFileSync(join(dir, "unread.json"), JSON.stringify([{ ...pr, number: 32 }]));
     const again = (f) => spawnSync(process.execPath, [gen, "--input", join(dir, f), "--no-private"], { encoding: "utf8", env: { ...process.env, PATH: dir + ":" + process.env.PATH } });
     const late = again("late.json"), unread = again("unread.json");
+    // (labels that aren't read right, and a label set between the model's two tries: no text is given to it)
+    {
+      const gh = readFileSync(join(dir, "gh")), codex = readFileSync(join(dir, "codex")), one = join(dir, "one.json"), says = (labels) => writeFileSync(join(dir, "gh"), `#!/bin/sh\necho '{"labels":${labels}}'\n`);
+      writeFileSync(one, JSON.stringify([{ ...pr, number: 34 }]));
+      for (const labels of ["[null]", "[{}]", '[{"name":7}]', '"x"', "null"]) {
+        rmSync(join(dir, "codex.argv"), { force: true }); says(labels);
+        const r = again("one.json");
+        ok(r.status === 1 && r.stdout === "" && !existsSync(join(dir, "codex.argv")), "labels that can't be read: the model isn't run: " + labels);
+      }
+      says("[]");
+      const runs = join(dir, "runs");
+      writeFileSync(join(dir, "codex"), `#!/bin/sh\ncat > /dev/null\necho run >> "${runs}"\nprintf '%s\\n' '#!/bin/sh' "echo '{\\"labels\\":[{\\"name\\":\\"no-change-note\\"}]}'" > "${join(dir, "gh")}"\nexit 1\n`);
+      const r = again("one.json");
+      ok(r.status === 0 && r.stdout === "" && readFileSync(runs, "utf8") === "run\n" && /#34: labelled no-change-note now/.test(r.stderr), "labelled between the model's tries: no second one: " + r.status + r.stderr.slice(-200) + readFileSync(runs, "utf8"));
+      writeFileSync(join(dir, "gh"), gh); writeFileSync(join(dir, "codex"), codex);
+    }
     for (const f of ["late1", "unread"]) {
       writeFileSync(join(dir, "late1.json"), JSON.stringify([{ ...pr, number: 31 }]));
       rmSync(join(dir, "codex.argv"), { force: true });
@@ -293,7 +309,7 @@ ok(exact.join() === "101", "a cap the proof fits within: the answer");
       ok(prep(row(9, { number: 3 }), null).file === old(9), "prepare: a generated line's own pull request, whatever else it carries");
       const more = prep(row(8) + row(5, { headline: "Newer" }) + row(6, { headline: "Internal change", summary: "", tags: ["internal"], audience: "internal", source: "fallback" }), old(5) + old(6) + old(7, A) + old(42));
       ok(more.status === 0 && more.file === old(5, { headline: "Newer" }) + old(6) + old(8), "prepare: added to the file; a newer note wins, a fallback takes none away, old ones are gated and looked up again: " + more.stderr + more.file);
-      for (const [rows, have, names, re, what] of [[row(1), old(2), "\n", /no names/, "a list without names"], [row(1), old(2), "M\ufffdx\n", /UTF-8/, "a list that isn't UTF-8"], [row(1), old(2) + "<<<<<<< x\n", "Zyx\n", /line 2 of the notes file/, "a merge's marker in the file"], [row(1), "\ufeff" + old(2), "Zyx\n", /line 1 of the notes file/, "a byte order mark"], [row(1), old(2) + "\n", "Zyx\n", /line 2 of the notes file/, "a blank line in the file"], [row(1), old(2).replace("{", '{"number":3,'), "Zyx\n", /line 1 of the notes file/, "a field twice"], [row(1), old(2) + old(2), "Zyx\n", /line 2 of the notes file/, "two notes for one"], [row(1), old(2).replace("{", '{"pr":3,'), "Zyx\n", /line 1 of the notes file/, "a pull request beside the number"], [row(1), old(2).trim(), "Zyx\n", /line 1 of the notes file/, "a file cut short"], [row(1), Buffer.concat([Buffer.from(old(2)), Buffer.from([0xff, 10])]), "Zyx\n", /encod|utf-8/i, "a file that isn't UTF-8"], [row(41), null, "Zyx\n", /no usable note/, "no note, and no file"]]) {
+      for (const [rows, have, names, re, what] of [[row(1), old(2), "\n", /no names/, "a list without names"], [row(1), old(2), "M\ufffdx\n", /UTF-8/, "a list that isn't UTF-8"], [row(1), old(2) + "<<<<<<< x\n", "Zyx\n", /line 2 of the notes file/, "a merge's marker in the file"], [row(1), "\ufeff" + old(2), "Zyx\n", /line 1 of the notes file/, "a byte order mark"], [row(1), old(2) + "\n", "Zyx\n", /line 2 of the notes file/, "a blank line in the file"], [row(1), old(2).replace("{", '{"number":3,'), "Zyx\n", /line 1 of the notes file/, "a field twice"], [row(1), old(2) + old(2), "Zyx\n", /line 2 of the notes file/, "two notes for one"], [row(1), old(2).replace(/"summary":"[^"]*",/, ""), "Zyx\n", /line 1 of the notes file/, "a note without its summary"], ["", old(2, { headline: "A headline with a full stop." }), "Zyx\n", /line 1 of the notes file: .*full stop/, "a note that breaks a rule"], [row(1), old(2).replace("{", '{"pr":3,'), "Zyx\n", /line 1 of the notes file/, "a pull request beside the number"], [row(1), old(2).trim(), "Zyx\n", /line 1 of the notes file/, "a file cut short"], [row(1), Buffer.concat([Buffer.from(old(2)), Buffer.from([0xff, 10])]), "Zyx\n", /encod|utf-8/i, "a file that isn't UTF-8"], [row(41), null, "Zyx\n", /no usable note/, "no note, and no file"]]) {
         const r = prep(rows, have, names);
         ok(r.status === 1 && (have === null ? r.raw === null : r.raw.equals(Buffer.from(have))) && re.test(r.stderr), `prepare: ${what} is an error, the file as it was: ` + r.stderr.slice(-200));
       }
