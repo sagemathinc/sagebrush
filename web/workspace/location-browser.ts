@@ -52,6 +52,7 @@ export function browserLocation(ws: Workspace, label = "This browser"): FileLoca
     label,
     kind: "browser",
     caps: { restore: true },
+    trashDir: TRASH,
     // (a workspace in quarantine takes no writes)
     writable: () => !ws.quarantined,
     status: () => "online",
