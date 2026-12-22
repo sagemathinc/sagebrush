@@ -189,6 +189,11 @@
   "owner": "modular symbols",
   "reason": "A typed unavailable operation selects the existing presentation."
  },
+ "lib/_sage_modular.py :: _Dokchitser.__init__ :: raise NotImplementedError(\"dokchitser(prec=%d): more than 4096 bits are not available in sagebrush yet\" % self._prec) #0": {
+  "class": "coverage",
+  "owner": "elliptic curves",
+  "reason": "the evaluator works to at most 4096 bits (engine/ap/src/lfun.rs clamps the precision); more is refused, not computed to fewer bits"
+ },
  "lib/_sage_modular.py :: _QSpace._check_trivial :: raise NotImplementedError(_NONTRIVIAL) #0": {
   "class": "coverage",
   "owner": "modular forms (Sage mode)",
