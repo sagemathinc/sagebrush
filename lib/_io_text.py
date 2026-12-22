@@ -1909,7 +1909,7 @@ class TextIOWrapper(TextIOBase):  # (Sagebrush: io's TextIOBase)
                 result += self._get_decoded_chars(size - len(result))
             return result
 
-    def readlines(self, hint=None, /):
+    def readlines(self, hint=None):
         # (Sagebrush: C's iterates the stream, so telling the position is off after a stop at hint, on again at the end)
         self._telling = False
         lines = TextIOBase.readlines(self, hint)

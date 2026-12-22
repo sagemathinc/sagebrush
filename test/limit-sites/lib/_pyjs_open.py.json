@@ -1,4 +1,9 @@
 {
+ "lib/_pyjs_open.py :: BinaryFile.truncate :: raise io.UnsupportedOperation(\"truncate\") #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython's own errors: truncate() of a file open for reading only, and a codecs.StreamReader without a decode method"
+ },
  "lib/_pyjs_open.py :: TextFile.seek :: raise io.UnsupportedOperation(\"can't do nonzero cur-relative seeks\") #0": {
   "class": "none",
   "owner": "python",
@@ -8,5 +13,10 @@
   "class": "none",
   "owner": "python",
   "reason": "TextIOWrapper.seek's own errors for a nonzero cur- or end-relative seek: behaviour as CPython's, not a Sagebrush limit"
+ },
+ "lib/_pyjs_open.py :: TextFile.truncate :: raise io.UnsupportedOperation(\"truncate\") #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython's own errors: truncate() of a file open for reading only, and a codecs.StreamReader without a decode method"
  }
 }

@@ -1,0 +1,7 @@
+{
+ "lib/_codecs_stream.py :: StreamReader.decode :: raise NotImplementedError #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython's own errors: truncate() of a file open for reading only, and a codecs.StreamReader without a decode method"
+ }
+}

@@ -158,7 +158,7 @@ def tree(d):
         for f in fs:
             fd=os.open(os.path.join(b,f),os.O_RDONLY); o[os.path.relpath(os.path.join(b,f),d)]=os.read(fd,1<<20); os.close(fd)
     return sorted((k,v if len(v)<80 else (len(v),hash_(v))) for k,v in o.items())
-def hash_(v): 
+def hash_(v):
     h=0
     for x in v[::7]: h=(h*31+x)%1000003
     return h

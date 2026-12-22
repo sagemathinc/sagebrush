@@ -812,15 +812,15 @@
   "owner": "Magma compatibility",
   "reason": "shares the existing ff.work budget across the finite field coordinates of a product collection"
  },
- "lib/_magma.py :: _like :: budget = [_ffsub.WORK] if isinstance(u, _MPairUniverse) else None #0": {
-  "class": "none",
-  "owner": "Magma compatibility",
-  "reason": "shares the existing ff.work budget across the finite field coordinates of a product collection"
- },
  "lib/_magma.py :: _into_universe :: paid = _ff_collection_budget(universe, items, _UNIVERSE_FAIL[kind]) #0": {
   "class": "none",
   "owner": "Magma compatibility",
   "reason": "shares the existing ff.work reservation across a collection of coefficients"
+ },
+ "lib/_magma.py :: _like :: budget = [_ffsub.WORK] if isinstance(u, _MPairUniverse) else None #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "shares the existing ff.work budget across the finite field coordinates of a product collection"
  },
  "lib/_magma.py :: _like :: host's recursion limit, whatever bounds the caller has (HARD-934-1).\"\"\" #0": {
   "class": "1+2",

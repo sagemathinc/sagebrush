@@ -4,6 +4,11 @@
   "owner": "MATLAB front end",
   "reason": "funm's MaxTerms/TolBlk options and logm's square-root count: the Schur-Parlett Taylor series' and inverse scaling and squaring's iteration counts (MATLAB's documented defaults); they refuse nothing (exitflag 1, a warning)"
  },
+ "lib/_matlab_matfun.py :: _jet_agree :: def _jet_agree(lam, deriv, maxterms): #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "refuses nothing: funm's MaxTerms (MATLAB's documented option) also bounds the scalar series that checks a Taylor block's derivatives at its eigenvalues against the callback's; a series not done within it can only make the result flagged (exitflag 1), never accepted"
+ },
  "lib/_matlab_matfun.py :: _jet_agree :: for j in range(k, k + maxterms): #0": {
   "class": "none",
   "owner": "MATLAB front end",
@@ -98,10 +103,5 @@
   "class": "none",
   "owner": "MATLAB front end",
   "reason": "funm's MaxTerms/TolBlk options and logm's square-root count: the Schur-Parlett Taylor series' and inverse scaling and squaring's iteration counts (MATLAB's documented defaults); they refuse nothing (exitflag 1, a warning)"
- },
- "lib/_matlab_matfun.py :: _jet_agree :: def _jet_agree(lam, deriv, maxterms): #0": {
-  "class": "none",
-  "owner": "MATLAB front end",
-  "reason": "refuses nothing: funm's MaxTerms (MATLAB's documented option) also bounds the scalar series that checks a Taylor block's derivatives at its eigenvalues against the callback's; a series not done within it can only make the result flagged (exitflag 1), never accepted"
  }
 }
