@@ -6770,7 +6770,7 @@ function matmul(x: any, y: any, laid = true, mode: "matmul" | "dot" | "none" = "
     return squeezeMatmul(out, a, b, ct);
   }
   // (int32 and uint32 where a sum may pass 2**53, which a double no longer holds: in 32-bit arithmetic, wrapped as C's)
-  if ((ct === D.int32 || ct === D.uint32) && largest(A) * largest(B) * m > Number.MAX_SAFE_INTEGER) {
+  if ((ct === D.int32 || ct === D.uint32) && largest(A) * largest(B) * m >= 2 ** 53) {
     const row = new Int32Array(p);
     loop2(batch, Ab, A.offset, Bb, B.offset, (pa, pb, bk) => {
       const o = ob(bk);
@@ -9945,7 +9945,7 @@ newBuiltinModule("_numpy", (m) => {
     return toNum(v);
   };
   M("__float__", (a: NDArray) => (isO(a) ? Obj.callObj(T.float, [objOneElem(a)]) : O.mkfloat(realOf(a, "float"))));
-  M("__int__", (a: NDArray) => (isO(a) ? Obj.callObj(T.int, [objOneElem(a)]) : Math.trunc(realOf(a, "int"))));
+  M("__int__", (a: NDArray) => (isO(a) ? Obj.callObj(T.int, [objOneElem(a)]) : a.dt.isInt ? intOf(realOf(a, "int")) : Obj.callObj(T.int, [O.mkfloat(realOf(a, "int"))])));
   M("__complex__", (a: NDArray) => {
     const v = scalarOf(a);
     return v instanceof PyComplex ? v : new PyComplex(toNum(v), 0);

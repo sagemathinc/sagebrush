@@ -7354,7 +7354,13 @@ def intersect1d(a, b, assume_unique=False):
     dt = result_type(a, b)
     # Intersection compares the values after promotion, as in concatenate.
     a, b = a.astype(dt, copy=False), b.astype(dt, copy=False)
-    return unique(array(sorted(set(a.tolist()) & set(b.tolist())), dtype=dt))
+    if dt.kind == "O":
+        return unique(array(sorted(set(a.tolist()) & set(b.tolist())), dtype=dt))
+    if not assume_unique:
+        a, b = unique(a), unique(b)
+    # (NumPy's: the values next to an equal one in the sorted pair)
+    both = sort(concatenate((a, b)))
+    return both[:-1][both[1:] == both[:-1]]
 
 
 def union1d(a, b):
@@ -8110,7 +8116,7 @@ def matmul(*args, out=_NoValue, **kw):
     if len(args) not in (2, 3):
         raise TypeError("matmul() takes from 2 to 3 positional arguments but %d %s given"
                         % (len(args), "was" if len(args) == 1 else "were"))
-    subok = kw.pop("subok", _omitted)
+    subok, axes = kw.pop("subok", _omitted), kw.pop("axes", _omitted)
     if kw:
         raise TypeError("matmul() got an unexpected keyword argument '%s'" % next(iter(kw)))
     if len(args) == 3:
@@ -8139,12 +8145,42 @@ def matmul(*args, out=_NoValue, **kw):
                 options = {"out": tuple(outs)} if outs else {}
                 if subok is not _omitted:
                     options["subok"] = subok
+                if axes is not _omitted:
+                    options["axes"] = axes
                 return _dispatch(matmul, "__call__", (x, y), options, found)
     subok = True if subok is _omitted else _check_subok(subok)
     a, b = (x, y) if type(x) is ndarray and type(y) is ndarray else (asarray(x), asarray(y))
+    if axes is not _omitted:
+        return _matmul_axes(a, b, axes, out)
     if out is not Ellipsis and _ufunc_out(out) is not None:
         return _matmul_into(a, b, out)
     return _ufunc_result(matmul, args[:2], _np.matmul(a, b), subok, out is not Ellipsis)
+
+
+def _matmul_axes(a, b, axes, out):
+    """matmul(axes=): each operand's core axes, and the result's, where axes says they are"""
+    if type(axes) is not list:
+        raise TypeError("axes should be a list.")
+    core = [_builtins.min(a.ndim, 2), _builtins.min(b.ndim, 2)]
+    core.append(_builtins.max(core[0] + core[1] - 2, 0))
+    if len(axes) != 3:
+        raise ValueError("axes should be a list with an entry for all 3 inputs and outputs; entries for outputs can only "
+                         "be omitted if none of them has core axes.")
+    axes = [x if type(x) is tuple else (_operator.index(x),) for x in axes]
+    for i in range(3):
+        if len(axes[i]) != core[i]:
+            raise exceptions.AxisError("matmul: operand %d has %d core dimensions, but %d dimensions are specified by axes "
+                                       "tuple." % (i, core[i], len(axes[i])))
+    n = _builtins.max(a.ndim - core[0], b.ndim - core[1]) + core[2]
+    axes = [tuple(_normalize_axis_index(x, nd) for x in ax) for ax, nd in zip(axes, (a.ndim, b.ndim, n))]
+    last = [tuple(range(-c, 0)) for c in core]
+    a, b = moveaxis(a, axes[0], last[0]), moveaxis(b, axes[1], last[1])
+    if out is not Ellipsis and _ufunc_out(out) is not None:
+        target = out[0] if isinstance(out, tuple) else out
+        _matmul_into(a, b, moveaxis(target, axes[2], last[2]))
+        return target
+    r = asarray(_np.matmul(a, b))
+    return moveaxis(r, last[2], axes[2]) if r.ndim else r[()]
 
 
 _MATMUL_SIG = "signature (n?,k),(k,m?)->(n?,m?)"
