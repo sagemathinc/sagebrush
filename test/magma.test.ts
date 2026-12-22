@@ -48,7 +48,7 @@ test("syntax errors: a file runs up to the first one, a session drops the line a
   assert.match(session, /_m\._add\(x, 1, \(3, 3\)\)/);
   assert.match(session, /_m\._add\(x, 2, \(5, 3\)\)/);
   // the rest of the line with the error is dropped: its `x;` never runs
-  assert.equal(session.match(/_m\._show_values\(x\)/g), null);
+  assert.equal(session.match(/_m\._show_values\(x, _mhistory\)/g), null);
   // an incomplete statement at the end of the input
   assert.match(magmaToPython("x := 1;\ny := (1 +\n", "<stdin>", { recover: "session" }), /_m\._syntax_error\(0, \d+, "unexpected end of input"\)\n$/);
 });
@@ -270,16 +270,12 @@ test("Magma syntax Sagebrush doesn't have is named, not called bad syntax (cover
   const { join } = require("node:path");
   const cli = join(__dirname, "..", "src", "cli.js");
   const cases: [string, string][] = [
-    ["x := 5; x; $1;", "$1 (the values printed last)"],
-    ["P<[X]> := PolynomialRing(Rationals(), 2);", "P<[...]> (generator names in a sequence)"],
-    ["for x, y in [1, 2] do x; end for;", "for x, y in S (several loop variables)"],
     ["M := {* 1^^4, 2^^5 *};", "a^^n (a multiplicity in a multiset)"],
     ["x := 255; x: Hex;", "x: Hex (a printing level)"],
     ["y := x where x is 10;", "where x is ... (a definition after an expression)"],
     ["x := eval \"1+1\";", "eval"],
     ["try x := 1; catch e x := 2; end try;", "try ... catch"],
     ["f := function(x, ...) return x; end function;", "... (a function with a variable number of arguments)"],
-    ["z := case< 1 | 1: 2, default: 3 >;", "case< ... >"],
     ["y := Integers()!!3;", "!! (a coercion that may change the structure)"],
     ["load galpols;", "load (Magma's library files)"],
     ["for i in [1..3], j in [i+1..4] do i; end for;", "for i in S, j in T (several loops in one for)"],
@@ -3024,9 +3020,9 @@ test("a call is located by the binding in scope at it: an optional parameter is,
   // a named function's call is emitted exactly as before #105, whatever a
   // parameter or a local of another function is called
   const call = (s: string) => magmaToPython(s).split("\n").filter((l) => /\b(g|fib)\(1?0?\)/.test(l) && !l.includes("_m._source("));
-  assert.deepEqual(call("procedure p(g) end procedure;\nfunction g(n) return n; end function;\ng(1);\n"), ["    _m._show_values(g(1))"]);
-  assert.deepEqual(call("procedure p() g := 1; end procedure;\nfunction g(n) return n; end function;\ng(1);\n"), ["    _m._show_values(g(1))"]);
-  assert.deepEqual(call("function fib(n) return n le 1 select n else fib(n - 1) + fib(n - 2); end function;\nfib(10);\n"), ["    _m._show_values(fib(10))"]);
+  assert.deepEqual(call("procedure p(g) end procedure;\nfunction g(n) return n; end function;\ng(1);\n"), ["    _m._show_values(g(1), _mhistory)"]);
+  assert.deepEqual(call("procedure p() g := 1; end procedure;\nfunction g(n) return n; end function;\ng(1);\n"), ["    _m._show_values(g(1), _mhistory)"]);
+  assert.deepEqual(call("function fib(n) return n le 1 select n else fib(n - 1) + fib(n - 2); end function;\nfib(10);\n"), ["    _m._show_values(fib(10), _mhistory)"]);
   assert.doesNotMatch(magmaToPython("function fib(n) return n le 1 select n else fib(n - 1) + fib(n - 2); end function;\nfib(10);\n"), /_m\._call\(/);
   // a variable assigned a named function's name later is a variable again
   assert.match(magmaToPython("function g(n) return n; end function;\ng := ChangeRing;\ng(1, 2);\n"), /_m\._call(_bare)?\(3, 2, g, 1, 2\)/);

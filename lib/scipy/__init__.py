@@ -1,5 +1,5 @@
 """A small part of SciPy for Sagebrush in the browser: scipy.io's MATLAB
-files, Matrix Market arrays and WAV audio, scipy.integrate (odeint, solve_ivp, quad,
+files, Matrix Market arrays and WAV audio, scipy.constants (CODATA, units), scipy.integrate (odeint, solve_ivp, quad,
 simpson, ...), scipy.interpolate (interp1d, CubicSpline, PchipInterpolator,
 PPoly), scipy.linalg (eig, solve, lu, qr, expm, ...), scipy.optimize
 (minimize, minimize_scalar, brentq and the other bracketing root finders),
@@ -13,7 +13,7 @@ except ImportError:  # (this file under CPython, loaded by path: the plain Attri
     def _missing(msg, name, mod):
         return AttributeError(msg)
 
-_SUBMODULES = ("integrate", "interpolate", "io", "linalg", "optimize", "signal", "spatial", "special", "stats")
+_SUBMODULES = ("constants", "integrate", "interpolate", "io", "linalg", "optimize", "signal", "spatial", "special", "stats")
 
 
 def __getattr__(name):
