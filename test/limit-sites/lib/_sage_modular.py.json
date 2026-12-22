@@ -89,6 +89,10 @@
   "owner": "elliptic curves/modular arithmetic",
   "row": "inv-29"
  },
+ "lib/_sage_modular.py :: EllipticCurve_rational_field.gens :: except (NotImplementedError, ArithmeticError, ValueError): #0": {
+  "class": "none",
+  "owner": "elliptic curves/descent"
+ },
  "lib/_sage_modular.py :: EllipticCurve_rational_field.gens :: except NotImplementedError as e: #0": {
   "class": "3",
   "owner": "elliptic curves/modular arithmetic",

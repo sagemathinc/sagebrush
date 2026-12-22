@@ -25,10 +25,12 @@ EllipticCurve
 Eltseq
 Exclude
 Format
+FourDescent
 Gamma0
 HeckeOperator
 HeckePolynomial
 HermiteForm
+HyperellipticCurve
 Image
 Include
 Insert
