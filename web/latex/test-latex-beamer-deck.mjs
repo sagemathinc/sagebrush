@@ -188,6 +188,11 @@ const html = (r) => r.chunks.join("");
   check(gap("[onlytextwidth]", "\\column{.2\\textwidth}A\\column<2->{.2\\textwidth}B\\column[t]{.2\\textwidth}C") === "20 20+20 20+20", "three columns: an equal share between each", gap("[onlytextwidth]", "\\column{.2\\textwidth}A\\column<2->{.2\\textwidth}B\\column[t]{.2\\textwidth}C"));
   const nest = row("[onlytextwidth]", "\\begin{column}{.5\\textwidth}\\begin{columns}" + two + "\\end{columns}\\end{column}\\begin{column}{.4\\textwidth}Z\\end{column}");
   check((nest.match(/margin-left/g) ?? []).length === 1, "a row inside a column: its own width, not the outer one's", at(nest));
+  // (both rows with a width: inner 30 + 10 + 30 of .7, then the outer's next column by the outer's own gap, 100 - 50 - 40)
+  for (const [o, c] of [["\\begin{column}{.5\\textwidth}", "\\end{column}\\begin{column}{.4\\textwidth}Z\\end{column}"], ["\\column{.5\\textwidth}", "\\column{.4\\textwidth}Z"]]) {
+    const body = o + "\\begin{columns}[totalwidth=.7\\textwidth]" + two + "\\end{columns}" + c;
+    check(gap("[onlytextwidth]", body) === "50 30 10+30 10+40" && gap("", body) === "50 30 10+30 40", "a row in a row: each its own gap, the outer's kept after it", [gap("[onlytextwidth]", body), gap("", body)]);
+  }
   const cent = html(deck("", "\\begin{frame}{F}\\centering\\begin{columns}[onlytextwidth]" + two + "\\end{columns}\\end{frame}"));
   check(cent.includes('class="bcols" style="text-align:left"') && cent.includes('<div class="p">Alpha'), "an outer \\centering: not the columns'", at(cent));
   check(row("[T]").includes('class="bcols"><div') && !row("[T]").includes("margin-left"), "no width given: the row as it was", at(row("[T]")));
