@@ -113,7 +113,8 @@ class CompositeGenericTransform:
         fig = ax.figure
         w, h = fig.get_size_inches()
         w, h = w * fig.dpi, h * fig.dpi
-        (x0, x1), (y0, y1) = ax.get_xlim(), ax.get_ylim()
+        # (not a read of the limits, as matplotlib's: an autoscale pending stays pending)
+        (x0, x1), (y0, y1) = ax._shown("x"), ax._shown("y")
         drawn = ax.__dict__.get("_drawn_box")
         if drawn is not None:
             # (while the figure is drawn: the box Sagebrush drew the Axes in (SVG units, 100 an inch, y down), so a

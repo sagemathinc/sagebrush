@@ -3662,6 +3662,18 @@ class Axes:
                         ax._opts[a + "min"], ax._opts[a + "max"] = lo, hi
             # (the request used up, by every Axes sharing the axis, as matplotlib's _unstale_viewLim)
             self._mark_read_axis(a)
+            if len(group) > 1 and self._autoscale_on(a) and self._has_data(a):
+                self._peers_read(a)
+
+    def _peers_read(self, a):
+        """new limits given to the Axes sharing the a axis: each one's autoscale pending on its other axis is used up,
+        as matplotlib's set_xlim on each of them reads its viewLim"""
+        o = "y" if a == "x" else "x"
+        peers = [g for g in self._group(a) if g is not self and g._pending(o)]
+        if peers:
+            self._shown(a)  # (the shared view computed by this Axes first, with its margins)
+        for g in peers:
+            g._limits_set_read(o)
 
     def _has_data(self, a):
         """whether any artist of the Axes sharing the a axis has a finite value on it"""
@@ -3796,19 +3808,26 @@ class Axes:
         if self._opts.get("_" + o + "stale") and self._opts.get("_" + o + "fixed") and self._autoscale_on(o):
             # (that read's autoscale_view goes by this Axes' own flag: a peer's limits set with emit=False don't stop
             # it, and its set_xbound gives the peers the new limits)
-            from matplotlib._axes_geometry import _autoscale_now
-            for g in self._group(o):
-                g._opts.pop("_" + o + "stale", None)
-            _autoscale_now(self, o)
-            # (a peer that doesn't autoscale the axis holds those limits as its own, as matplotlib's _set_lim sets
-            # them on it: later data doesn't move them)
-            lim = self._xlim() if o == "x" else self._ylim()
-            for g in self._group(o):
-                if g is not self and not g._autoscale_on(o):
-                    g._opts[o + "min"], g._opts[o + "max"] = lim
-                    g._opts.pop("_" + o + "view", None)
-                    g._opts.pop(o + "invert", None)
+            self._autoscale_axis(o)
         self._xlim() if o == "x" else self._ylim()
+
+    def _autoscale_axis(self, a):
+        """the a axis autoscaled now by this Axes, for every Axes sharing it, as matplotlib's autoscale_view"""
+        from matplotlib._axes_geometry import _autoscale_now
+        for g in self._group(a):
+            g._opts.pop("_" + a + "stale", None)
+            g.__dict__["_mfrom_" + a] = self
+        self._group(a)[0].__dict__.pop("_shared_view_" + a, None)  # (computed again, with this Axes' margins and tight)
+        _autoscale_now(self, a)
+        # (a peer that doesn't autoscale the axis holds those limits as its own, as matplotlib's _set_lim sets
+        # them on it: later data doesn't move them)
+        lim = self._xlim() if a == "x" else self._ylim()
+        for g in self._group(a):
+            if g is not self and not g._autoscale_on(a):
+                g._opts[a + "min"], g._opts[a + "max"] = lim
+                g._opts.pop("_" + a + "view", None)
+                g._opts.pop(a + "invert", None)
+        self._peers_read(a)
 
     def _joined_view(self, a, v, own, was_log):
         """the view other showed, as the joiner takes it (matplotlib's sharex: set_xlim(other's limits, emit=False)):
@@ -4004,14 +4023,20 @@ class Axes:
             raise TypeError("Got both 'color' and 'c', which are aliases of one another")
         groups, none_x = _plot_groups(args)
         self._check_plot_groups(groups, none_x, kw)
-        # (scalex/scaley False: that axis not autoscaled for these lines, a view held kept, as matplotlib's; one
-        # with data already autoscales with these too, as matplotlib's pending autoscaling does, done lazily)
+        # (scalex/scaley False: that axis not asked to autoscale for these lines, so its view stays, held here before
+        # they are added; one still to autoscale from data not read yet takes these in too, as matplotlib's stale view)
         scalex, scaley = kw.pop("scalex", True), kw.pop("scaley", True)
         for a, scale in (("x", scalex), ("y", scaley)):
-            if not scale and not self._opts.get("_" + a + "fixed") and self._opts.get(a + "min") is None \
-                    and self._opts.get(a + "max") is None and self._opts.get("_" + a + "view") is None \
-                    and not self._has_data(a):
-                lo, hi = self._xlim() if a == "x" else self._ylim()
+            if scale:
+                continue
+            if self._pending(a):
+                if self._opts.get("_" + a + "view_auto"):
+                    # (autoscale() asked of an axis without data, not read yet)
+                    for g in self._group(a):
+                        g._drop_unheld_view(a)
+            elif not self._opts.get("_" + a + "fixed") and self._opts.get(a + "min") is None \
+                    and self._opts.get(a + "max") is None and self._opts.get("_" + a + "view") is None:
+                lo, hi = self._shown(a)
                 # (held on the Axes sharing the axis too, but not over a view one of them holds of its own, as one
                 # set_xlim(emit=False) gives it: matplotlib's views are each Axes')
                 for g in self._group(a):
@@ -5378,10 +5403,13 @@ class Axes:
             pend["y"] = []
 
     def autoscale_view(self, tight=None, scalex=True, scaley=True):
-        """As matplotlib's: the view autoscaled to the data limits on the axes scalex and scaley name (here when the
-        figure is drawn); limits set stay; tight= changes nothing here, as matplotlib's autoscaled view keeps its
-        margins."""
+        """As matplotlib's: the view autoscaled now to the data limits, with the margins, on the axes scalex and scaley
+        name that autoscale and have data (a view set_xticks widened or scalex=False kept is forgotten); limits set
+        stay.  tight= changes nothing here."""
         self._flush_datalim(scalex, scaley)
+        for a, scale in (("x", scalex), ("y", scaley)):
+            if scale and self._autoscale_on(a) and self._has_data(a):
+                self._autoscale_axis(a)
         stale = self.__dict__.get("_stale_view", set())
         if scalex:
             stale.discard("x")
@@ -6708,6 +6736,12 @@ class Axes:
             # viewLim before the limits set answer the requests)
             self._xlim() if a == "x" else self._ylim()
         self._mark_read_axis(a, group=emit)
+        # (the autoscale pending on the other axis used up too, of each Axes the limits are set on)
+        o = "y" if a == "x" else "x"
+        if self._pending(o):
+            self._limits_set_read(o)
+        if emit:
+            self._peers_read(a)
         # (a nonpositive limit of a log axis: matplotlib's warning for each, and that limit ignored, the view's kept;
         # then the identical-limits warning, if the limits are now equal)
         if self._opts.get(a + "scale") == "log" and self._opts.get("log_autoscale") != "domain" \
@@ -6858,6 +6892,11 @@ class Axes:
             if not self._opts.get("_" + a + "fixed"):
                 from matplotlib._axes_geometry import _autoscale_now
                 _autoscale_now(self, a)
+
+    def _shown(self, a):
+        """the a axis's limits without a read: an autoscale pending on either axis stays pending"""
+        r = self._panel().ranges(500, 400)
+        return (r[0], r[1]) if a == "x" else (r[2], r[3])
 
     def _xlim(self):
         # (any limit read takes the pending autoscale of both axes, as matplotlib's _unstale_viewLim)
