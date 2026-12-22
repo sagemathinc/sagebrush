@@ -369,12 +369,23 @@ async function terminal(vm, cmd, env) {
 // ---- an agent made ready: installed (the pinned release, at first use) and signed in, once per frame
 const ready = new Map();
 // (the agent whose sign-in is in the terminal now, and how to show it again: one sign-in at a time, so a second agent's
-//  never replaces the first's terminal; the second waits, still checking whether it got signed in meanwhile)
+//  never replaces the first's terminal; the second waits, still checking whether it got signed in meanwhile. A sign-in
+//  no turn waits for any more (Stop, or its turns ended) is given up: the terminal back to a shell, the claim released,
+//  and the next turn for that agent starts it again)
 let signing = null;
-function ensureAgent(id) {
+const waiting = new Map(); // agent -> the turns waiting for it
+let napping = new Set();
+const nap = () => new Promise((r) => { const f = () => { clearTimeout(tm); napping.delete(f); r(); }; const tm = setTimeout(f, 2000); napping.add(f); });
+const wakeSignIns = () => { for (const f of [...napping]) f(); };
+const GAVE_UP = new Error("no turn waits for this sign-in");
+function ensureAgent(id, t) {
+  let w = waiting.get(id);
+  if (!w) waiting.set(id, (w = new Set()));
+  if (t && !t.ended) { w.add(t); void t.done.then(() => { w.delete(t); wakeSignIns(); }); }
   // (a turn waiting on this agent's sign-in, again (Stop, then a retry): the sign-in is shown again)
   if (ready.has(id)) { if (signing?.id === id) signing.ask(); return ready.get(id); }
   const agent = AGENTS[id];
+  const run = {};
   const p = (async () => {
     const vm = await bootLinux();
     status(agent.installing, 0.2, `installing ${agent.product}`);
@@ -386,11 +397,22 @@ function ensureAgent(id) {
     // (its own sign-in in the terminal, here on the Linux origin: the turn waits for it)
     const ask = () => { show(true); status(`${agent.product} ${ver} is running (Linux in ${T.boot} s). ${agent.signIn}`, null, `${agent.product}: sign in`); xt.focus(); };
     while (!(await signedIn())) {
-      if (!signing) { signing = { id, ask }; await terminal(vm, agent.terminal, agent.env); ask(); }
-      await new Promise((r) => setTimeout(r, 2000));
+      if (!w.size) {
+        if (ready.get(id) === p) ready.delete(id);
+        if (signing?.run === run) {
+          await terminal(vm, "exec bash -l", {});
+          signing = null;
+          status(`${agent.product}: sign-in stopped (no turn waits for it); the next message to ${agent.product} shows it again.`, null, `${agent.product}: not signed in`);
+          show(false);
+          wakeSignIns();
+        }
+        throw GAVE_UP;
+      }
+      if (!signing) { signing = { id, ask, run }; await terminal(vm, agent.terminal, agent.env); ask(); }
+      await nap();
     }
     // (the terminal back to a shell before another agent's sign-in may take it)
-    if (signing?.id === id) { await terminal(vm, "exec bash -l", {}); signing = null; }
+    if (signing?.run === run) { await terminal(vm, "exec bash -l", {}); signing = null; wakeSignIns(); }
     if (!signing) {
       status(`${agent.product} ${ver} is signed in and running (Linux in ${T.boot} s, ${agent.product} ready at ${T[id]} s). Chat in the Agents page; ${agent.firstAnswer}.`, null, `${agent.product} ${ver} · signed in`);
       show(false);
@@ -398,7 +420,7 @@ function ensureAgent(id) {
     if (id === "codex") await codexCatalog(vm);
     return vm;
   })();
-  p.catch((e) => { ready.delete(id); if (signing?.id === id) signing = null; failed(e); });
+  p.catch((e) => { if (ready.get(id) === p) ready.delete(id); if (signing?.run === run) { signing = null; wakeSignIns(); } if (e !== GAVE_UP) failed(e); });
   ready.set(id, p);
   return p;
 }
@@ -408,8 +430,8 @@ function ensureAgent(id) {
 function chatOf(id) { try { return (okChat(id) && JSON.parse(localStorage.getItem(`lf-chat-${id}`) ?? "{}")) || {}; } catch { return {}; } }
 function putChat(id, c) { try { if (okChat(id)) localStorage.setItem(`lf-chat-${id}`, JSON.stringify(c)); } catch {} }
 /** The chat's agent forgets: a new session (Claude) or thread (Codex) at its next turn; its processes here end. */
-// (each chat's clears so far: a process that was starting when its chat was cleared is never kept, as it may resume the
-//  session the clear dropped)
+// (each chat's clears so far: a turn sent before the latest one keeps its own process, which the chat never gets back,
+//  so the next turn starts a new session or thread)
 const clears = new Map();
 function clearChat(id) {
   clears.set(id, (clears.get(id) ?? 0) + 1);
@@ -421,7 +443,8 @@ function dropProcs(id) {
   // (one in a turn ends when its turn does: release finds the chat no longer has it)
   if (me) { procs.delete(id); if (!me.owner) killClaude(me); }
   const cx = codexProcs.get(id);
-  if (cx) { codexProcs.delete(id); if (cx.turn) cx.stale = true; else { cx.dead = true; try { cx.p.kill("SIGKILL"); } catch {} } }
+  // (one in a turn, or starting for one, ends when that turn does)
+  if (cx) { codexProcs.delete(id); if (cx.turn || cx.starting) cx.stale = true; else { cx.dead = true; try { cx.p.kill("SIGKILL"); } catch {} } }
 }
 
 // (the Claude models offered, each by its exact ID: what the menu says is what runs. Anything else given is read as the
@@ -490,7 +513,9 @@ function newTurn(id, code, chat, agent) {
   const emit = (draft) => post({ event: { turn: id, draft } });
   const t = {
     // (lost: the steers the agent didn't take, each said lost once the turn has ended)
-    id, agent, emit, calls: new Map(), ended: false, done, lost: 0,
+    // (cleared: the chat's clears when the turn was sent; a clear since then means its process and session or thread
+    //  serve this turn only, never the chat's next one)
+    id, agent, emit, calls: new Map(), ended: false, done, lost: 0, cleared: clears.get(chat) ?? 0,
     end(outcome, message) {
       if (t.ended) return;
       t.ended = true;
@@ -583,7 +608,9 @@ async function startClaude(vm, t, id, model, effort) {
   let said = false;
   for (;;) {
     if (t.ended) return null;
-    let me = procs.get(id);
+    // (the chat cleared since t was sent: t gets a process of its own, on a session that isn't kept)
+    const cleared = (clears.get(id) ?? 0) !== t.cleared;
+    let me = cleared ? null : procs.get(id);
     if (me && me.key !== key && !me.owner) { procs.delete(id); killClaude(me); me = null; }
     if (me && !me.owner) { me.used = Date.now(); me.owner = t; return me; }
     if (me) throw new Error("this chat's Claude Code is in another turn");
@@ -593,20 +620,23 @@ async function startClaude(vm, t, id, model, effort) {
       await new Promise((r) => { slotWaiters.push(r); void t.done.then(r); });
       continue;
     }
-    const c = chatOf(id), cleared = clears.get(id) ?? 0;
-    if (!c.claudeSession) { c.claudeSession = crypto.randomUUID(); putChat(id, c); }
+    const c = cleared ? {} : chatOf(id);
+    if (!c.claudeSession) { c.claudeSession = crypto.randomUUID(); if (!cleared) putChat(id, c); }
     const session = c.claudeStarted ? ["--resume", c.claudeSession] : ["--session-id", c.claudeSession];
     const args = ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--dangerously-skip-permissions", "--mcp-config", mcpConfig(id), "--append-system-prompt", systemNote(), "--model", model, ...(effort ? ["--effort", effort] : []), ...session];
     let p;
     starting++;
     try { p = await vm.spawn(CLAUDE, args, { pty: false, env: CLAUDE_ENV }); } finally { starting--; wake(); }
-    me = { p, owner: null, pending: 0, idle: 0, key, chat: id, session: c.claudeSession, used: Date.now(), model: null };
-    // (the chat was cleared while it started: it may resume the dropped session, so it ends, and a fresh one starts)
-    if ((clears.get(id) ?? 0) !== cleared) { killClaude(me); continue; }
+    me = { p, owner: null, pending: 0, idle: 0, key, chat: id, session: c.claudeSession, used: Date.now(), model: null, broken: false };
     live.add(me);
-    procs.set(id, me);
     readLines(p.stdout, (x) => claudeLine(me, x), () => { live.delete(me); if (procs.get(id) === me) procs.delete(id); me.owner?.end("error", "Claude Code stopped."); wake(); });
     void p.stderr?.cancel?.().catch?.(() => {});
+    if ((clears.get(id) ?? 0) === t.cleared) { procs.set(id, me); continue; }
+    // (the chat was cleared since t was sent, perhaps while this started: it serves t only (release ends it, as the chat
+    //  doesn't have it), and the chat's next turn starts a new session)
+    if (t.ended) { killClaude(me); return null; }
+    me.owner = t;
+    return me;
   }
 }
 function claudeLine(me, m) {
@@ -658,7 +688,7 @@ function claudeTurn({ id: tid, chat: id, model: wanted, effort: asked, prompt })
   let mine = null;
   (async () => {
     if (!ready.has("claude")) t.emit({ type: "thinking_delta", text: "Starting Claude Code in this tab…" });
-    const vm = await ensureAgent("claude");
+    const vm = await ensureAgent("claude", t);
     if (t.ended) return;
     mine = await ensureClaude(vm, t, id, model, effort);
     if (!mine) return;
@@ -675,11 +705,12 @@ function claudeTurn({ id: tid, chat: id, model: wanted, effort: asked, prompt })
     interrupt() { const me = mine; if (me && me.owner === t) { if (procs.get(id) === me) procs.delete(id); me.owner = null; clearTimeout(me.idle); killClaude(me); } t.end("interrupted"); },
     steer(text) {
       const me = mine;
-      if (t.ended || !me || me.owner !== t || procs.get(id) !== me) return false;
+      if (t.ended || !me || me.owner !== t || me.broken) return false;
       me.pending++;
       clearTimeout(me.idle);
       writeLine(me, text).catch(() => {
         // (not delivered: said lost, and the turn no longer waits for its answer; the process isn't kept)
+        me.broken = true;
         if (procs.get(id) === me) procs.delete(id);
         if (t.ended || me.owner !== t) { post({ steerLost: { turn: tid } }); return; }
         t.lost++;
@@ -696,11 +727,14 @@ function claudeTurn({ id: tid, chat: id, model: wanted, effort: asked, prompt })
 // and no sandbox: the guest is the sandbox, as for Claude Code's --dangerously-skip-permissions.
 const CODEX_THREAD_RE = /^[0-9A-Za-z][0-9A-Za-z_-]{0,127}$/;
 const codexProcs = new Map();
-async function ensureCodex(vm, id) {
-  const have = codexProcs.get(id);
-  if (have && !have.dead) { await have.ready; return have; }
+// (model, effort: the thread's own, as Codex keeps them: from thread/start or thread/resume, then each turn's overrides)
+async function ensureCodex(vm, id, t) {
+  // (the chat cleared since t was sent: t gets a process of its own, on a thread that isn't kept, ended with t)
+  const cleared = () => (clears.get(id) ?? 0) !== t.cleared;
+  const have = cleared() ? null : codexProcs.get(id);
+  if (have && !have.dead) { try { await have.ready; } catch {} if (!have.dead && !have.stale && !cleared()) return have; }
   const p = await vm.spawn("bash", ["-c", 'cd ~ && exec "$0" "$@" app-server', CODEX, ...CODEX_OVERRIDES()], { pty: false, env: { ...CODEX_ENV, SB_CHAT: id } });
-  const me = { p, dead: false, next: 0, wait: new Map(), turn: null, thread: null, errTail: "", writing: Promise.resolve() };
+  const me = { p, dead: false, next: 0, wait: new Map(), turn: null, thread: null, model: null, effort: null, errTail: "", writing: Promise.resolve(), starting: true, stale: false };
   const send = (msg) => (me.writing = me.writing.then(async () => { const w = p.stdin.getWriter(); try { await w.write(new TextEncoder().encode(JSON.stringify(msg) + "\n")); } finally { w.releaseLock(); } }));
   me.req = (method, params) => new Promise((resolve) => { const rid = ++me.next; me.wait.set(rid, resolve); send({ jsonrpc: "2.0", id: rid, method, params }).catch((e) => { me.wait.delete(rid); resolve({ error: { message: String(e?.message ?? e) } }); }); });
   me.note = (method, params) => send({ jsonrpc: "2.0", method, ...(params ? { params } : {}) });
@@ -716,12 +750,13 @@ async function ensureCodex(vm, id) {
     me.turn?.end("error", me.errTail.trim().split("\n").slice(-3).join("\n") || "Codex stopped.");
   });
   (async () => { const rd = p.stderr.getReader(), dec = new TextDecoder(); for (;;) { const { value, done } = await rd.read().catch(() => ({ done: true })); if (done) break; me.errTail = (me.errTail + dec.decode(value, { stream: true })).slice(-4000); } })();
-  codexProcs.set(id, me);
+  if (cleared()) me.stale = true;
+  else codexProcs.set(id, me);
   me.ready = (async () => {
     const init = await me.req("initialize", { clientInfo: { name: "sagebrush", version: "0" } });
     if (init.error) throw new Error(init.error.message);
     await me.note("initialized");
-    const c = chatOf(id);
+    const c = me.stale || cleared() ? {} : chatOf(id);
     const opts = { cwd: GUEST_HOME, approvalPolicy: "never", sandbox: "danger-full-access" };
     let r = CODEX_THREAD_RE.test(c.codexThread ?? "") ? await me.req("thread/resume", { threadId: c.codexThread, ...opts, excludeTurns: true }) : null;
     if (!r || r.error) r = await me.req("thread/start", opts);
@@ -729,20 +764,21 @@ async function ensureCodex(vm, id) {
     const thread = r.result?.thread?.id;
     if (!CODEX_THREAD_RE.test(thread ?? "")) throw new Error("Codex didn't start a thread");
     me.thread = thread;
-    if (codexProcs.get(id) === me) { const k = chatOf(id); k.codexThread = thread; putChat(id, k); }
+    if (okArg(r.result?.model)) me.model = r.result.model;
+    if (okArg(r.result?.reasoningEffort)) me.effort = r.result.reasoningEffort;
+    if (codexProcs.get(id) === me && !cleared()) { const k = chatOf(id); k.codexThread = thread; putChat(id, k); }
   })();
   try { await me.ready; }
   catch (e) { if (codexProcs.get(id) === me) codexProcs.delete(id); me.dead = true; try { p.kill("SIGKILL"); } catch {} throw e; }
+  finally { me.starting = false; }
+  // (cleared while it started: it serves t only)
+  if (cleared()) { if (codexProcs.get(id) === me) codexProcs.delete(id); me.stale = true; }
   return me;
 }
 const defaultEffort = (model) => codexModels.find((x) => (model ? x.slug === model : x.isDefault))?.defaultEffort ?? null;
 function codexTurn({ id: tid, chat: id, model, effort: wanted, prompt }) {
   const t = newTurn(tid, "codex", id, "codex");
-  const dslug = codexModels.find((x) => x.isDefault)?.slug;
-  const offered = codexModels.find((x) => x.slug === (model || dslug))?.efforts;
-  const effort = okArg(wanted) && (!offered || offered.includes(wanted)) ? wanted : null;
-  const im = model || dslug, ie = effort || defaultEffort(model);
-  if (im || ie) t.emit({ type: "turn_info", ...(im ? { model: im } : {}), ...(ie ? { effort: ie } : {}) });
+  let effort = null;
   let mine = null, turnId = null, lastError = null;
   let early = [], steering = 0, ended = null;
   const followUps = [];
@@ -809,16 +845,27 @@ function codexTurn({ id: tid, chat: id, model, effort: wanted, prompt }) {
     if (r.error) { t.lost += carried; return finish("failed", r.error.message); }
     turnId = r.result?.turn?.id ?? null;
     if (!turnId) { t.lost += carried; return finish("failed", "Codex didn't start a turn"); }
+    // (Codex keeps a turn's overrides for the thread's next turns)
+    if (okArg(model)) mine.model = model;
+    if (effort) mine.effort = effort;
     t.steerable(true);
     const held = early; early = [];
     for (const m of held) { const pr = m.params ?? {}; const of = pr.turnId ?? pr.turn?.id; if (!of || of === turnId) hooks.onNote(m); }
   }
   (async () => {
     if (!ready.has("codex")) t.emit({ type: "thinking_delta", text: "Starting Codex in this tab…" });
-    const vm = await ensureAgent("codex");
+    const vm = await ensureAgent("codex", t);
     if (t.ended) return;
-    mine = await ensureCodex(vm, id);
-    if (t.ended) return;
+    mine = await ensureCodex(vm, id, t);
+    if (t.ended) { if (mine.stale && !mine.turn) { mine.dead = true; try { mine.p.kill("SIGKILL"); } catch {} } return; }
+    // (what the turn runs with: the overrides given, else the thread's own (kept from its earlier turns), else the
+    //  catalog's defaults; a thinking level the model doesn't offer isn't sent)
+    const im = model || mine.model || codexModels.find((x) => x.isDefault)?.slug || null;
+    const offered = codexModels.find((x) => x.slug === im)?.efforts;
+    effort = okArg(wanted) && (!offered || offered.includes(wanted)) ? wanted : null;
+    const kept = mine.effort && (!offered || offered.includes(mine.effort)) ? mine.effort : null;
+    const ie = effort || kept || defaultEffort(im);
+    if (im || ie) t.emit({ type: "turn_info", ...(im ? { model: im } : {}), ...(ie ? { effort: ie } : {}) });
     mine.turn = hooks;
     await start(prompt);
   })().catch((e) => t.end("error", `Couldn't reach Codex: ${e?.message ?? e}`));
@@ -828,6 +875,7 @@ function codexTurn({ id: tid, chat: id, model, effort: wanted, prompt }) {
       if (me && turnId) me.req("turn/interrupt", { threadId: me.thread, turnId }).then((r) => { if (r.error) { try { me.p.kill("SIGKILL"); } catch {} } });
       else if (me) { try { me.p.kill("SIGKILL"); } catch {} }
       if (me?.turn === hooks) me.turn = null;
+      if (me?.stale && !me.turn) { me.dead = true; try { me.p.kill("SIGKILL"); } catch {} }
       t.lost += followUps.splice(0).length;
       t.end("interrupted");
     },

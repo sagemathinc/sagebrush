@@ -19,7 +19,10 @@
 //   - Clear while a resumed process is still starting: the next message goes to a fresh session;
 //   - a steer the agent doesn't take (Claude Code's stdin, Codex's turn/steer) is said lost, never quietly dropped;
 //   - at most two Claude Code processes at once: a third chat's turn waits for one to end;
-//   - two agents signing in at once: one sign-in in the terminal at a time, none stranded; a retry shows it again;
+//   - two agents signing in at once: one sign-in in the terminal at a time, none stranded; a retry shows it again; a
+//     sign-in no turn waits for any more (Stop) is given up, so the other agent's takes the terminal, in either order;
+//   - Clear while a turn's process starts, that turn finishing there: the next message is a new session or thread;
+//   - a Codex turn with no model or thinking level reports the thread's own (Codex keeps a turn's overrides);
 //   - the app origin can't see the guest's storage (a credential canary written in the frame).
 //   CHROME=/usr/bin/chromium bun web/cloud/linux/test-linux-frame.mjs
 import { createHmac, randomBytes } from "node:crypto";
@@ -41,7 +44,14 @@ const enc = new TextEncoder(), dec = new TextDecoder();
 const commands = new Map();
 // (got: each line a Claude Code process read, by its index in spawns; live: Claude Code processes not killed; ptys: the
 //  terminal's shells; claude, codex: each chat's latest process, to finish a turn from the test)
-const F = globalThis.__fake = { commands, spawns: [], prompts: [], got: [], kills: 0, live: 0, ptys: [], claude: {}, codex: {}, codexPrompts: [] };
+//  codexTurns: each turn/start Codex got (its thread, text and overrides); threads: each Codex thread's model and effort,
+//  which a turn's overrides change for its next turns, as Codex keeps them)
+const F = globalThis.__fake = { commands, spawns: [], prompts: [], got: [], kills: 0, live: 0, ptys: [], claude: {}, codex: {}, codexPrompts: [], codexTurns: [], threads: {}, threadNo: 0 };
+// (Codex's model catalog, as codex debug models prints it: alpha the default)
+const CATALOG = { models: [
+  { slug: "alpha", display_name: "Alpha", visibility: "list", priority: 1, is_default: true, default_reasoning_level: "medium", supported_reasoning_levels: [{ effort: "low" }, { effort: "medium" }, { effort: "high" }] },
+  { slug: "beta", display_name: "Beta", visibility: "list", priority: 2, default_reasoning_level: "low", supported_reasoning_levels: [{ effort: "low" }, { effort: "medium" }, { effort: "high" }] },
+] };
 export async function checkSupport() { return { ok: true, problems: [] }; }
 export class MemoryFs { writeFile() {} }
 function stream() { let c; const s = new ReadableStream({ start(x) { c = x; } }); return { s, c }; }
@@ -94,16 +104,24 @@ function fakeCodex(chat) {
   const out = stream();
   const send = (o) => { try { out.c.enqueue(enc.encode(JSON.stringify(o) + "\n")); } catch {} };
   let buf = "", n = 0, cur = null;
-  const me = F.codex[chat] = { end(status, message) { send({ jsonrpc: "2.0", method: "turn/completed", params: { threadId: "th-" + chat, turn: { id: cur, status, error: message ? { message } : null } } }); } };
+  let thread = null;
+  const me = F.codex[chat] = { end(status, message) { send({ jsonrpc: "2.0", method: "turn/completed", params: { threadId: thread, turn: { id: cur, status, error: message ? { message } : null } } }); } };
   function onMsg(m) {
     if (m.id === undefined || !m.method) return;
     const reply = (result) => send({ jsonrpc: "2.0", id: m.id, result });
     if (m.method === "initialize") reply({});
-    else if (m.method === "thread/start" || m.method === "thread/resume") reply({ thread: { id: "th-" + chat } });
+    else if (m.method === "thread/start" || (m.method === "thread/resume" && F.threads[m.params.threadId])) {
+      thread = m.method === "thread/start" ? "th-" + chat + "-" + (++F.threadNo) : m.params.threadId;
+      const th = (F.threads[thread] ??= { model: "alpha", effort: "medium" });
+      reply({ thread: { id: thread }, model: th.model, reasoningEffort: th.effort });
+    } else if (m.method === "thread/resume") send({ jsonrpc: "2.0", id: m.id, error: { code: -32600, message: "no such thread" } });
     else if (m.method === "turn/start") {
-      const text = m.params.input[0].text;
+      const text = m.params.input[0].text, th = F.threads[m.params.threadId];
+      if (m.params.model) th.model = m.params.model;
+      if (m.params.effort) th.effort = m.params.effort;
+      F.codexTurns.push({ thread: m.params.threadId, text, model: m.params.model ?? null, effort: m.params.effort ?? null });
       cur = "turn-" + (++n); F.codexPrompts.push(text); reply({ turn: { id: cur } });
-      if (text !== "wait") { send({ jsonrpc: "2.0", method: "item/completed", params: { threadId: "th-" + chat, turnId: cur, item: { type: "agentMessage", id: "i" + n, text: "codex: " + text } } }); me.end("completed"); }
+      if (text !== "wait") { send({ jsonrpc: "2.0", method: "item/completed", params: { threadId: thread, turnId: cur, item: { type: "agentMessage", id: "i" + n, text: "codex: " + text } } }); me.end("completed"); }
     } else if (m.method === "turn/steer") {
       if (globalThis.__codexSteer === "reject") send({ jsonrpc: "2.0", id: m.id, error: { code: -32600, message: "no active turn to steer" } });
       else reply({ turnId: cur });
@@ -124,6 +142,7 @@ export async function createKernel(opts) {
       if (/claude --version|\.local\/bin\/claude --version/.test(s)) return { exitCode: 0, stdout: "2.1.354 (Claude Code)\n", stderr: "" };
       if (s.includes(".claude/.credentials.json")) return signedIn("claude");
       if (s.includes(".codex/auth.json")) return signedIn("codex");
+      if (s.includes("codex debug models")) return { exitCode: 0, stdout: JSON.stringify(CATALOG), stderr: "" };
       return { exitCode: 0, stdout: "", stderr: "" };
     },
     async spawn(cmd, args, o) {
@@ -131,7 +150,7 @@ export async function createKernel(opts) {
       const idx = F.spawns.length - 1;
       // (a Claude Code start the test holds back until it says)
       if (cmd.endsWith("/.local/bin/claude")) { if (globalThis.__holdSpawn) await globalThis.__holdSpawn; return fakeClaude(args, idx); }
-      if (o?.pty === false && cmd === "bash" && String(args[1]).includes("app-server")) return fakeCodex(o.env.SB_CHAT);
+      if (o?.pty === false && cmd === "bash" && String(args[1]).includes("app-server")) { if (globalThis.__holdSpawn) await globalThis.__holdSpawn; return fakeCodex(o.env.SB_CHAT); }
       const rec = { cmd: String(args[1] ?? ""), killed: false };
       F.ptys.push(rec);
       return { output: new ReadableStream(), write() {}, resize() {}, kill() { rec.killed = true; } };
@@ -407,6 +426,21 @@ try {
   const got53 = JSON.parse(await evalIn(F, "JSON.stringify((() => { const g = __fake.got.findLast((x) => x.text === 'after clear'); return g ? __fake.spawns[g.p].args : null; })())"));
   ok(!!got53 && !got53.includes("--resume") && got53[got53.indexOf("--session-id") + 1] !== s51, "  ...it went to a fresh session, never to the process resuming the cleared one", got53?.slice(-2));
 
+  // ---- Clear while a turn's Claude Code is starting, that turn then finishing in it: the next message is a new session
+  await evalIn(F, "globalThis.__holdSpawn = new Promise((r) => (globalThis.__release = r)); true");
+  const n55 = await evalIn(F, "__fake.spawns.length");
+  await turn(55, "k2", "", "before clear");
+  await until(() => evalIn(F, `__fake.spawns.length > ${n55}`));
+  await ev(`__h.port.postMessage({ clear: { chat: "k2" } })`);
+  await sleep(100);
+  await evalIn(F, "globalThis.__holdSpawn = null; globalThis.__release(); true");
+  ok(await until(() => finished(55, "completed")), "Clear while a turn's Claude Code starts: that turn still completes");
+  await turn(56, "k2", "", "after the clear");
+  ok(await until(() => finished(56, "completed")), "  ...then the next message: completed");
+  const sessionOf = (text) => evalIn(F, `JSON.stringify((() => { const g = __fake.got.findLast((x) => x.text === ${JSON.stringify(text)}); if (!g) return null; const a = __fake.spawns[g.p].args; const k = a.includes("--session-id") ? "--session-id" : "--resume"; return { p: g.p, flag: k, id: a[a.indexOf(k) + 1] }; })())`).then(JSON.parse);
+  const s55 = await sessionOf("before clear"), s56 = await sessionOf("after the clear");
+  ok(!!s55 && !!s56 && s56.p !== s55.p && s56.flag === "--session-id" && s56.id !== s55.id, "  ...it went to a new session (--session-id), not the one the cleared turn ran in", { s55, s56 });
+
   // ---- a steer Claude Code's stdin doesn't take: said lost; the turn ends with its prompt's result
   await turn(54, "s1", "", "wait");
   await until(() => steerOn(54));
@@ -469,6 +503,56 @@ try {
   await sleep(300);
   await evalIn(G, "__fake.codex.a2.end('failed', 'boom'); true");
   ok(await until(() => finished(73), 3000) && await until(() => ev("__h.log.some((m) => m.steerLost?.turn === 73)"), 1000), "a steer Codex refused, then the turn failed: said lost, not quietly dropped");
+
+  // ---- Codex keeps a turn's model and thinking level for the thread's next turns: a turn with neither reports the thread's
+  const codexTurn = (id, chat, model, effort, prompt) => ev(`__h.port.postMessage({ turn: ${JSON.stringify({ id, chat, agent: "codex", model, effort, prompt })} })`);
+  const infoOf = (i) => ev(`JSON.stringify(__h.log.filter((m) => m.event?.turn === ${i} && m.event.draft.type === 'turn_info').map((m) => m.event.draft))`).then(JSON.parse);
+  await codexTurn(74, "m1", "beta", "high", "hello");
+  ok(await until(() => finished(74, "completed"), 5000), "a Codex turn with model beta, thinking level high: completed");
+  await codexTurn(75, "m1", "", "", "again");
+  ok(await until(() => finished(75, "completed"), 5000), "  ...then one with neither, on the same thread: completed");
+  const i74 = await infoOf(74), i75 = await infoOf(75);
+  const sent75 = JSON.parse(await evalIn(G, "JSON.stringify(__fake.codexTurns.findLast((x) => x.text === 'again') ?? null)"));
+  ok(i74.length === 1 && i74[0].model === "beta" && i74[0].effort === "high" && sent75?.model === null && sent75?.effort === null && i75.length === 1 && i75[0].model === "beta" && i75[0].effort === "high",
+    "  ...no overrides sent, and it reports what the thread keeps (beta, high), not the catalog's default (alpha, medium)", { i74, i75, sent75 });
+
+  // ---- Clear while a turn's Codex is starting, that turn then finishing there: the next message is on a new thread
+  await evalIn(G, "globalThis.__holdSpawn = new Promise((r) => (globalThis.__release = r)); true");
+  const nx = await evalIn(G, "__fake.spawns.length");
+  await codexTurn(76, "x2", "", "", "before clear");
+  await until(() => evalIn(G, `__fake.spawns.length > ${nx}`));
+  await ev(`__h.port.postMessage({ clear: { chat: "x2" } })`);
+  await sleep(100);
+  await evalIn(G, "globalThis.__holdSpawn = null; globalThis.__release(); true");
+  ok(await until(() => finished(76, "completed"), 5000), "Clear while a turn's Codex starts: that turn still completes");
+  await codexTurn(77, "x2", "", "", "after the clear");
+  ok(await until(() => finished(77, "completed"), 5000), "  ...then the next message: completed");
+  const threads = JSON.parse(await evalIn(G, "JSON.stringify(['before clear', 'after the clear'].map((t) => __fake.codexTurns.findLast((x) => x.text === t)?.thread ?? null))"));
+  ok(!!threads[0] && !!threads[1] && threads[0] !== threads[1], "  ...on a new thread, not the one the cleared turn ran on", threads);
+
+  // ---- a sign-in no turn waits for any more is given up: Stop the first agent's, then the other's takes the terminal
+  for (const [first, second] of [["claude", "codex"], ["codex", "claude"]]) {
+    contexts.clear();
+    await send("Page.navigate", { url: APP + "/agents/" });
+    await until(() => ev("__h.hello.length > 0"));
+    const X = await frameOf("/linux/frame");
+    await ev("__h.connect()");
+    ok(await until(() => ev("__h.log.some((m) => m.ready)")), `a fresh Agents page, neither agent signed in (${first} first)`);
+    await evalIn(X, "globalThis.__signedOut = ['claude', 'codex']; true");
+    const ptysOf = (agent) => evalIn(X, `JSON.stringify((globalThis.__fake?.ptys ?? []).filter((p) => p.cmd.startsWith(${JSON.stringify(agent === "claude" ? "claude;" : "codex login")})))`).then(JSON.parse);
+    await turn(80, "o1", "", "hello", first);
+    ok(await until(async () => (await ptysOf(first)).length === 1, 10000), `  ...a ${first} turn: its sign-in in the terminal`);
+    await ev(`__h.port.postMessage({ interrupt: { turn: 80 } })`);
+    await until(() => finished(80, "interrupted"));
+    await turn(81, "o2", "", "hello", second);
+    ok(await until(async () => (await ptysOf(second)).length === 1, 5000) && (await ptysOf(first))[0]?.killed === true, `  ...Stop it, then a ${second} turn: ${second}'s sign-in takes the terminal, ${first}'s given up`, { first: await ptysOf(first), second: await ptysOf(second) });
+    await evalIn(X, `globalThis.__signedOut = [${JSON.stringify(first)}]; true`);
+    ok(await until(() => finished(81, "completed"), 10000), `  ...${second} signed in: its turn runs`);
+    await turn(82, "o1", "", "hello again", first);
+    ok(await until(async () => (await ptysOf(first)).length === 2, 5000), `  ...a retry in the stopped ${first} chat: its sign-in in the terminal again`);
+    await evalIn(X, "globalThis.__signedOut = []; true");
+    ok(await until(() => finished(82, "completed"), 10000), `  ...${first} signed in: the retry runs`);
+  }
   code = failures ? 1 : 0;
 } catch (e) {
   console.log("FAIL " + (e?.stack ?? e));
