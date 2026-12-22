@@ -1,0 +1,186 @@
+t^2+3 res x+5 | 0 | Finite Field of size 7
+t^2+3 res 3 | 2 | Finite Field of size 7
+t^2+3 res 0 | 0 | Finite Field of size 7
+t^2+3 res x+a | a | Finite Field in a of size 7^2
+t^2+3 res y | TypeError: no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Integer Ring' and 'Univariate Polynomial Ring in y over Finite Field of size 7'
+7t^2+t+3 res x+5 | 2 | Finite Field of size 7
+7t^2+t+3 res 3 | 3 | Finite Field of size 7
+7t^2+t+3 res 0 | 0 | Finite Field of size 7
+7t^2+t+3 res x+a | a + 4 | Finite Field in a of size 7^2
+7t^2+t+3 res y | TypeError: no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Integer Ring' and 'Univariate Polynomial Ring in y over Finite Field of size 7'
+0 res x+5 | 0 | Finite Field of size 7
+0 res 3 | 0 | Finite Field of size 7
+0 res 0 | 0 | Finite Field of size 7
+0 res x+a | 0 | Finite Field in a of size 7^2
+0 res y | TypeError: no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Integer Ring' and 'Univariate Polynomial Ring in y over Finite Field of size 7'
+q^2+3 res x+5 | TypeError: no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Rational Field' and 'Univariate Polynomial Ring in x over Finite Field of size 7'
+q^2+3 res 3 | TypeError: no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Rational Field' and 'Univariate Polynomial Ring in x over Finite Field of size 7'
+q^2+3 res 0 | TypeError: no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Rational Field' and 'Univariate Polynomial Ring in x over Finite Field of size 7'
+q^2+3 res x+a | TypeError: no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Rational Field' and 'Univariate Polynomial Ring in x over Finite Field in a of size 7^2'
+q^2+3 res y | TypeError: no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Rational Field' and 'Univariate Polynomial Ring in y over Finite Field of size 7'
+q^2/7+3 res x+5 | TypeError: no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Rational Field' and 'Univariate Polynomial Ring in x over Finite Field of size 7'
+q^2/7+3 res 3 | TypeError: no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Rational Field' and 'Univariate Polynomial Ring in x over Finite Field of size 7'
+q^2/7+3 res 0 | TypeError: no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Rational Field' and 'Univariate Polynomial Ring in x over Finite Field of size 7'
+q^2/7+3 res x+a | TypeError: no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Rational Field' and 'Univariate Polynomial Ring in x over Finite Field in a of size 7^2'
+q^2/7+3 res y | TypeError: no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Rational Field' and 'Univariate Polynomial Ring in y over Finite Field of size 7'
+GF(7^2) quo_rem t^2+3 | (x^3 + (a + 4)*x, (4*a + 3)*x + a + 1) | Univariate Polynomial Ring in x over Finite Field in a of size 7^2
+GF(7^2) mod t^2+3 | (4*a + 3)*x + a + 1 | Univariate Polynomial Ring in x over Finite Field in a of size 7^2
+GF(7^2) quo_rem t^2+t+1 | (x^3 + 6*x^2 + a*x + 6*a + 1, 2*a) | Univariate Polynomial Ring in x over Finite Field in a of size 7^2
+GF(7^2) mod t^2+t+1 | 2*a | Univariate Polynomial Ring in x over Finite Field in a of size 7^2
+GF(7^2) quo_rem 1 | (x^5 + a*x^3 + x + a + 1, 0) | Univariate Polynomial Ring in x over Finite Field in a of size 7^2
+GF(7^2) mod 1 | 0 | Univariate Polynomial Ring in x over Finite Field in a of size 7^2
+GF(7^2) quo_rem q+1 | TypeError: no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Finite Field in a of size 7^2' and 'Univariate Polynomial Ring in x over Rational Field'
+GF(7^2) mod q+1 | TypeError: no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Finite Field in a of size 7^2' and 'Univariate Polynomial Ring in x over Rational Field'
+GF(7^2) quo_rem y+1 | TypeError: no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Finite Field in a of size 7^2' and 'Univariate Polynomial Ring in y over Integer Ring'
+GF(7^2) mod y+1 | TypeError: no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Finite Field in a of size 7^2' and 'Univariate Polynomial Ring in y over Integer Ring'
+GF(7^2) inverse_mod | 5*x^2 + 6*x + a + 6 | Univariate Polynomial Ring in x over Finite Field in a of size 7^2
+GF(2^3) quo_rem t^2+3 | (x^3 + (a + 1)*x, a*x + a + 1) | Univariate Polynomial Ring in x over Finite Field in a of size 2^3
+GF(2^3) mod t^2+3 | a*x + a + 1 | Univariate Polynomial Ring in x over Finite Field in a of size 2^3
+GF(2^3) quo_rem t^2+t+1 | (x^3 + x^2 + a*x + a + 1, 0) | Univariate Polynomial Ring in x over Finite Field in a of size 2^3
+GF(2^3) mod t^2+t+1 | 0 | Univariate Polynomial Ring in x over Finite Field in a of size 2^3
+GF(2^3) quo_rem 1 | (x^5 + a*x^3 + x + a + 1, 0) | Univariate Polynomial Ring in x over Finite Field in a of size 2^3
+GF(2^3) mod 1 | 0 | Univariate Polynomial Ring in x over Finite Field in a of size 2^3
+GF(2^3) quo_rem q+1 | TypeError: no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Finite Field in a of size 2^3' and 'Univariate Polynomial Ring in x over Rational Field'
+GF(2^3) mod q+1 | TypeError: no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Finite Field in a of size 2^3' and 'Univariate Polynomial Ring in x over Rational Field'
+GF(2^3) quo_rem y+1 | TypeError: no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Finite Field in a of size 2^3' and 'Univariate Polynomial Ring in y over Integer Ring'
+GF(2^3) mod y+1 | TypeError: no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Finite Field in a of size 2^3' and 'Univariate Polynomial Ring in y over Integer Ring'
+GF(3^5) quo_rem t^2+3 | (x^3 + a*x, x + a + 1) | Univariate Polynomial Ring in x over Finite Field in a of size 3^5
+GF(3^5) mod t^2+3 | x + a + 1 | Univariate Polynomial Ring in x over Finite Field in a of size 3^5
+GF(3^5) quo_rem t^2+t+1 | (x^3 + 2*x^2 + a*x + 2*a + 1, 2*a) | Univariate Polynomial Ring in x over Finite Field in a of size 3^5
+GF(3^5) mod t^2+t+1 | 2*a | Univariate Polynomial Ring in x over Finite Field in a of size 3^5
+GF(3^5) quo_rem 1 | (x^5 + a*x^3 + x + a + 1, 0) | Univariate Polynomial Ring in x over Finite Field in a of size 3^5
+GF(3^5) mod 1 | 0 | Univariate Polynomial Ring in x over Finite Field in a of size 3^5
+GF(3^5) quo_rem q+1 | TypeError: no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Finite Field in a of size 3^5' and 'Univariate Polynomial Ring in x over Rational Field'
+GF(3^5) mod q+1 | TypeError: no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Finite Field in a of size 3^5' and 'Univariate Polynomial Ring in x over Rational Field'
+GF(3^5) quo_rem y+1 | TypeError: no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Finite Field in a of size 3^5' and 'Univariate Polynomial Ring in y over Integer Ring'
+GF(3^5) mod y+1 | TypeError: no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Finite Field in a of size 3^5' and 'Univariate Polynomial Ring in y over Integer Ring'
+GF(3^5) inverse_mod | (2*a^3 + a^2 + 1)*x^2 + (a^4 + 2*a^3 + 2*a^2 + a + 2)*x + 2*a^3 + 2*a + 2 | Univariate Polynomial Ring in x over Finite Field in a of size 3^5
+GF(2^73) quo_rem t^2+3 | (x^3 + (a + 1)*x, a*x + a + 1) | Univariate Polynomial Ring in x over Finite Field in a of size 2^73
+GF(2^73) mod t^2+3 | a*x + a + 1 | Univariate Polynomial Ring in x over Finite Field in a of size 2^73
+GF(2^73) quo_rem t^2+t+1 | (x^3 + x^2 + a*x + a + 1, 0) | Univariate Polynomial Ring in x over Finite Field in a of size 2^73
+GF(2^73) mod t^2+t+1 | 0 | Univariate Polynomial Ring in x over Finite Field in a of size 2^73
+GF(2^73) quo_rem 1 | (x^5 + a*x^3 + x + a + 1, 0) | Univariate Polynomial Ring in x over Finite Field in a of size 2^73
+GF(2^73) mod 1 | 0 | Univariate Polynomial Ring in x over Finite Field in a of size 2^73
+GF(2^73) quo_rem q+1 | TypeError: no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Finite Field in a of size 2^73' and 'Univariate Polynomial Ring in x over Rational Field'
+GF(2^73) mod q+1 | TypeError: no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Finite Field in a of size 2^73' and 'Univariate Polynomial Ring in x over Rational Field'
+GF(2^73) quo_rem y+1 | TypeError: no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Finite Field in a of size 2^73' and 'Univariate Polynomial Ring in y over Integer Ring'
+GF(2^73) mod y+1 | TypeError: no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Finite Field in a of size 2^73' and 'Univariate Polynomial Ring in y over Integer Ring'
+GF(2305843009213693951^2) quo_rem t^2+3 | (x^3 + (a + 2305843009213693948)*x, (2305843009213693948*a + 10)*x + a + 1) | Univariate Polynomial Ring in x over Finite Field in a of size 2305843009213693951^2
+GF(2305843009213693951^2) mod t^2+3 | (2305843009213693948*a + 10)*x + a + 1 | Univariate Polynomial Ring in x over Finite Field in a of size 2305843009213693951^2
+GF(2305843009213693951^2) quo_rem t^2+t+1 | (x^3 + 2305843009213693950*x^2 + a*x + 2305843009213693950*a + 1, 2*a) | Univariate Polynomial Ring in x over Finite Field in a of size 2305843009213693951^2
+GF(2305843009213693951^2) mod t^2+t+1 | 2*a | Univariate Polynomial Ring in x over Finite Field in a of size 2305843009213693951^2
+GF(2305843009213693951^2) quo_rem 1 | (x^5 + a*x^3 + x + a + 1, 0) | Univariate Polynomial Ring in x over Finite Field in a of size 2305843009213693951^2
+GF(2305843009213693951^2) mod 1 | 0 | Univariate Polynomial Ring in x over Finite Field in a of size 2305843009213693951^2
+GF(2305843009213693951^2) quo_rem q+1 | TypeError: no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Finite Field in a of size 2305843009213693951^2' and 'Univariate Polynomial Ring in x over Rational Field'
+GF(2305843009213693951^2) mod q+1 | TypeError: no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Finite Field in a of size 2305843009213693951^2' and 'Univariate Polynomial Ring in x over Rational Field'
+GF(2305843009213693951^2) quo_rem y+1 | TypeError: no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Finite Field in a of size 2305843009213693951^2' and 'Univariate Polynomial Ring in y over Integer Ring'
+GF(2305843009213693951^2) mod y+1 | TypeError: no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Finite Field in a of size 2305843009213693951^2' and 'Univariate Polynomial Ring in y over Integer Ring'
+GF(2305843009213693951^2) inverse_mod | (263082759440488571*a + 46426369313027395)*x^2 + (1485643818016876640*a + 804723734759141513)*x + 649969170382383529*a + 928527386260547900 | Univariate Polynomial Ring in x over Finite Field in a of size 2305843009213693951^2
+4 0 9*x^4 - 15*x^3 + 13*x^2 + 2*x - 4 | 2 | 0 | Ring of integers modulo 4
+4 1 0 | x^3 + 3*x^2 + 2*x + 2 | ValueError: The Sylvester matrix is not defined for zero polynomials
+4 2 -3*x^4 + 6*x^3 - 7*x^2 - 20*x - 5 | 0 | ValueError: The Sylvester matrix is not defined for zero polynomials
+4 3 4 | x^3 + 2*x^2 + x + 2 | ValueError: The Sylvester matrix is not defined for zero polynomials
+4 4 -7 | x + 3 | 1 | Ring of integers modulo 4
+4 5 14*x^2 - 8*x | x^5 + x^4 + 3*x^3 + 3*x^2 + 3 | 0 | Ring of integers modulo 4
+4 6 6*x^2 + 3*x - 19 | 2*x + 1 | 0 | Ring of integers modulo 4
+4 7 1 | 3*x^2 + 2*x + 2 | 1 | Ring of integers modulo 4
+4 8 -x^4 + 2*x^3 - x^2 - 16*x + 1 | 2*x^3 + 2*x^2 + 3*x + 1 | 1 | Ring of integers modulo 4
+4 9 -19*x^3 - 4*x^2 - 17*x - 9 | 3*x^3 + 3*x + 1 | 0 | Ring of integers modulo 4
+4 10 -18*x^3 + 8*x^2 - 20*x + 17 | 3*x^5 + 3*x^4 + 2*x^2 + 3*x + 1 | 3 | Ring of integers modulo 4
+4 11 13*x^3 + 2*x^2 + 12*x + 2 | x^2 + 2*x + 2 | 0 | Ring of integers modulo 4
+6 0 -7*x^5 - 15*x^4 + 13*x^3 - 18*x^2 - 2*x + 3 | 4*x^2 + 4*x | 0 | Ring of integers modulo 6
+6 1 0 | 2*x^5 + 3*x^4 + 3*x^2 + 2*x + 5 | ValueError: The Sylvester matrix is not defined for zero polynomials
+6 2 20*x - 15 | 0 | ValueError: The Sylvester matrix is not defined for zero polynomials
+6 3 6 | 2 | ValueError: The Sylvester matrix is not defined for zero polynomials
+6 4 2*x^4 + 18*x^3 - 5*x^2 - 18*x + 5 | 2*x^2 + 3*x | 4 | Ring of integers modulo 6
+6 5 20*x - 17 | 0 | ValueError: The Sylvester matrix is not defined for zero polynomials
+6 6 16*x^2 - 12*x - 7 | 1 | 1 | Ring of integers modulo 6
+6 7 -10 | 5*x^2 + x + 1 | 4 | Ring of integers modulo 6
+6 8 19*x^2 + 9*x - 11 | 4*x + 3 | 1 | Ring of integers modulo 6
+6 9 -2*x^3 - 3*x^2 + 10*x | 4*x^3 + 5*x^2 + 2*x + 5 | 2 | Ring of integers modulo 6
+6 10 -9*x^4 + x^3 + 11*x^2 + 20*x - 9 | 5 | 1 | Ring of integers modulo 6
+6 11 12*x^2 + 15*x + 12 | 4*x^2 + 2*x + 3 | 3 | Ring of integers modulo 6
+8 0 -3*x^4 + 23*x^3 + 3*x^2 - x - 18 | 3*x^3 + 5*x^2 + 3*x + 3 | 0 | Ring of integers modulo 8
+8 1 0 | x^3 + 5*x^2 + 2*x + 7 | ValueError: The Sylvester matrix is not defined for zero polynomials
+8 2 12*x^2 - 2*x + 9 | 0 | ValueError: The Sylvester matrix is not defined for zero polynomials
+8 3 8 | 3*x^4 + 5*x^3 + 4*x^2 + 5*x + 1 | ValueError: The Sylvester matrix is not defined for zero polynomials
+8 4 -10*x^3 + 6*x^2 - 15*x - 2 | 7*x^4 + 2*x^3 + 3*x^2 + 4*x + 4 | 0 | Ring of integers modulo 8
+8 5 -8*x^4 - 19*x^3 - 3*x^2 + 20*x + 15 | 3*x + 2 | 7 | Ring of integers modulo 8
+8 6 -18*x^4 + 20*x^3 - 9*x^2 - 6*x - 9 | 5*x^3 + 4*x + 6 | 7 | Ring of integers modulo 8
+8 7 0 | 7 | ValueError: The Sylvester matrix is not defined for zero polynomials
+8 8 4*x^4 + 2*x^3 + 9*x^2 + 6*x - 18 | 7*x^5 + 7*x^4 + 2*x^3 + 2*x^2 + 2*x + 5 | 3 | Ring of integers modulo 8
+8 9 5*x^2 + 2*x - 20 | x^2 + 3*x + 1 | 3 | Ring of integers modulo 8
+8 10 -x^4 + 19*x^3 + 15*x^2 - 18*x + 3 | 7 | 1 | Ring of integers modulo 8
+8 11 2*x^4 - 2*x^3 + 17*x^2 + x + 12 | 4 | 0 | Ring of integers modulo 8
+9 0 -10*x^4 - 2*x^3 + 9*x^2 + 3*x + 14 | 6*x^4 + 3*x^3 + 2*x^2 + 7*x + 1 | 2 | Ring of integers modulo 9
+9 1 0 | 8*x^2 + 2 | ValueError: The Sylvester matrix is not defined for zero polynomials
+9 2 20*x | 0 | ValueError: The Sylvester matrix is not defined for zero polynomials
+9 3 9 | 1 | ValueError: The Sylvester matrix is not defined for zero polynomials
+9 4 -4*x^2 + 11*x - 1 | 6*x^3 + x^2 + 8*x + 4 | 8 | Ring of integers modulo 9
+9 5 -19*x^2 + 10*x - 11 | 7 | 4 | Ring of integers modulo 9
+9 6 -12*x^4 - 18*x^3 - 2*x^2 - 5*x + 8 | x^3 + 7*x + 2 | 1 | Ring of integers modulo 9
+9 7 -18*x^2 + 10*x - 5 | 4*x + 7 | 0 | Ring of integers modulo 9
+9 8 -2*x - 2 | 6*x^3 + x^2 + 2*x + 1 | 3 | Ring of integers modulo 9
+9 9 -2*x^4 - x^3 - 12*x^2 - 19*x - 13 | 8*x^4 + 7*x^3 + 7*x^2 + x + 3 | 5 | Ring of integers modulo 9
+9 10 17*x^4 + 3*x^3 + 2*x^2 + 9*x - 19 | 2*x + 4 | 3 | Ring of integers modulo 9
+9 11 -14*x^2 + 9*x + 15 | 6*x^5 + 2*x^4 + 4*x^3 + 2*x + 6 | 6 | Ring of integers modulo 9
+15 0 5*x^4 + 25*x^3 + 4*x^2 + 10*x + 20 | 2*x^5 + 3*x^4 + 14*x^3 + 6*x^2 + 11*x | 0 | Ring of integers modulo 15
+15 1 0 | x^2 + 4*x + 11 | ValueError: The Sylvester matrix is not defined for zero polynomials
+15 2 10*x - 10 | 0 | ValueError: The Sylvester matrix is not defined for zero polynomials
+15 3 15 | 11 | ValueError: The Sylvester matrix is not defined for zero polynomials
+15 4 11*x^5 + 5*x^4 - 16*x^3 + 7*x^2 + x - 19 | 1 | 1 | Ring of integers modulo 15
+15 5 -6 | 12*x^4 + 5*x^3 + 6*x^2 + 4*x + 8 | 6 | Ring of integers modulo 15
+15 6 6*x^5 - 9*x^4 + 19*x^3 - 9*x^2 - 11*x + 8 | 9*x + 6 | 9 | Ring of integers modulo 15
+15 7 15*x - 18 | 0 | ValueError: The Sylvester matrix is not defined for zero polynomials
+15 8 16*x^3 - 17*x^2 - 3*x - 16 | 12*x^4 + 2*x^3 + 6*x^2 + 9*x + 2 | 2 | Ring of integers modulo 15
+15 9 7 | 11 | 1 | Ring of integers modulo 15
+15 10 -17*x^5 + 3*x^4 + 2*x^3 + 11*x^2 + 11*x + 18 | 5*x + 1 | 13 | Ring of integers modulo 15
+15 11 20*x + 16 | 8*x^5 + 4*x^4 + 14*x^3 + 10*x^2 + x + 1 | 7 | Ring of integers modulo 15
+100 0 100*x^3 - 5*x^2 + 15*x - 16 | 63*x^2 + 51*x + 79 | 69 | Ring of integers modulo 100
+100 1 0 | 94*x^3 + 3*x^2 + 74*x + 67 | ValueError: The Sylvester matrix is not defined for zero polynomials
+100 2 -15*x^5 - 18*x^4 + 16*x^3 - 15*x^2 + x - 19 | 0 | ValueError: The Sylvester matrix is not defined for zero polynomials
+100 3 100 | 61*x^2 + 60*x + 99 | ValueError: The Sylvester matrix is not defined for zero polynomials
+100 4 -6*x^4 + 7*x^3 - 11*x^2 - 17*x + 4 | 19*x^5 + 21*x^4 + 14*x^3 + 71*x^2 + 80*x + 14 | 66 | Ring of integers modulo 100
+100 5 x^5 - 2*x^4 - 5*x^3 + 2*x^2 + 4*x + 19 | 81*x^4 + 63*x^3 + 60*x^2 + x + 48 | 65 | Ring of integers modulo 100
+100 6 13*x^5 + 3*x^4 + 7*x^3 + 20*x^2 - 2*x + 2 | 76 | 76 | Ring of integers modulo 100
+100 7 -14*x^4 - 16*x^3 + 5*x^2 - 9*x - 7 | 47 | 81 | Ring of integers modulo 100
+100 8 -8*x - 8 | 29 | 29 | Ring of integers modulo 100
+100 9 10*x^3 + 7*x^2 - 20*x + 2 | 70*x^2 + 83*x + 94 | 0 | Ring of integers modulo 100
+100 10 -11*x^3 - 8*x^2 - 14*x + 9 | 37*x^5 + 59*x^4 + 48*x^3 + 4*x^2 + 31*x + 45 | 52 | Ring of integers modulo 100
+100 11 -2*x^4 - 10*x^3 - 3*x^2 - 13*x - 4 | 65*x^5 + 27*x^4 + 6*x^3 + 81*x^2 + 45*x + 23 | 87 | Ring of integers modulo 100
+2 0 2*x^3 - 19*x^2 - 17*x | x^5 + x^3 + x^2 + 1 | 0 | Ring of integers modulo 2
+2 1 0 | 0 | 0 | Ring of integers modulo 2
+2 2 5*x^5 + 19*x^4 - 15*x^3 - 6*x^2 + 16*x - 19 | 0 | 0 | Ring of integers modulo 2
+2 3 2 | 0 | 0 | Ring of integers modulo 2
+2 4 18*x - 18 | 1 | 0 | Ring of integers modulo 2
+2 5 8 | x^2 + 1 | 0 | Ring of integers modulo 2
+2 6 11*x^4 - 5*x^3 - 16*x^2 - 14*x + 2 | 1 | 1 | Ring of integers modulo 2
+2 7 -5 | x^5 + x^2 + x + 1 | 1 | Ring of integers modulo 2
+2 8 -17*x^3 + 20*x^2 - x + 8 | 1 | 1 | Ring of integers modulo 2
+2 9 20*x + 12 | x^3 + x + 1 | 0 | Ring of integers modulo 2
+2 10 14*x^2 - 15*x - 14 | x | 0 | Ring of integers modulo 2
+2 11 2*x^5 + 14*x^4 + 8*x^3 - 19*x^2 + 19*x - 7 | x^3 + x^2 + x + 1 | 1 | Ring of integers modulo 2
+7 0 15*x^5 - 6*x^4 + 15*x^3 - x^2 - 20*x - 12 | 2 | 4 | Ring of integers modulo 7
+7 1 0 | 4*x^3 + 4*x^2 + x + 3 | 0 | Ring of integers modulo 7
+7 2 10 | 0 | 0 | Ring of integers modulo 7
+7 3 7 | 4*x^3 + 2*x^2 + x + 3 | 0 | Ring of integers modulo 7
+7 4 3*x - 2 | 5 | 5 | Ring of integers modulo 7
+7 5 -20*x^3 + 15*x^2 + 4*x | 2*x + 4 | 5 | Ring of integers modulo 7
+7 6 -17*x^4 - 19*x^3 - 11*x^2 + 8*x - 19 | 5*x^5 + 6*x^4 + 2*x^3 + 6*x^2 + 3*x + 3 | 1 | Ring of integers modulo 7
+7 7 -10*x^2 - x - 16 | 4*x + 6 | 3 | Ring of integers modulo 7
+7 8 15*x^5 + 14*x^4 - 16*x^3 - 18*x^2 - 2*x | 2 | 4 | Ring of integers modulo 7
+7 9 -17 | 3 | 1 | Ring of integers modulo 7
+7 10 -6*x^2 - 19*x + 19 | 6*x^2 + 4*x | 5 | Ring of integers modulo 7
+7 11 17*x^2 - 10*x - 20 | 6*x^4 + x^3 + 2*x^2 + 4*x + 1 | 4 | Ring of integers modulo 7
+10007 0 7*x^4 + 10015*x^3 - 11*x^2 + 20*x - 10 | 8400*x^3 + 1531*x^2 + 3682*x + 5486 | 2000 | Ring of integers modulo 10007
+10007 1 0 | 7497*x^3 + 6347*x^2 + 7823*x + 2468 | 0 | Ring of integers modulo 10007
+10007 2 10*x + 14 | 0 | 0 | Ring of integers modulo 10007
+10007 3 10007 | 1439*x^4 + 6409*x^3 + 2350*x^2 + 3133*x + 889 | 0 | Ring of integers modulo 10007
+10007 4 -8*x^3 - 3*x^2 - 8*x - 7 | 6763*x^2 + 7568*x + 3670 | 4532 | Ring of integers modulo 10007
+10007 5 2*x + 3 | 8135*x + 6862 | 9333 | Ring of integers modulo 10007
+10007 6 -11*x^4 - 11*x^3 + 2*x^2 + 5*x + 11 | 9985*x + 4198 | 8942 | Ring of integers modulo 10007
+10007 7 -14 | 2932*x + 1999 | 9993 | Ring of integers modulo 10007
+10007 8 14*x^5 + 10*x^4 + 10*x^3 - 8*x - 2 | 1321*x^4 + 202*x^3 + 9312*x^2 + 6066*x + 1934 | 6180 | Ring of integers modulo 10007
+10007 9 12 | 2912*x^4 + 964*x^3 + 4200*x^2 + 1332*x + 6847 | 722 | Ring of integers modulo 10007
+10007 10 -x^2 + 19*x - 19 | 2126*x^4 + 1471*x^3 + 2361*x^2 + 5649*x + 144 | 3597 | Ring of integers modulo 10007
+10007 11 14*x^5 - 17*x^4 + 15*x^3 + 17*x^2 + 8*x + 5 | 7524*x + 4579 | 6528 | Ring of integers modulo 10007

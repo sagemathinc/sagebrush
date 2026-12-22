@@ -4915,6 +4915,13 @@ class Polynomial_ff:
             if not hasattr(b, "variable_name") or b.variable_name() != R._name:
                 return None
             return R(b)
+        import _sage_poly
+        if _sage_poly._is_polynomial(b):
+            # (never R._base(b): an extension field converts a polynomial to
+            # its value at the generator, a constant, which made f % g zero)
+            if b.base_ring() is _sage_poly.ZZ and b.parent().variable_name() == R._name:
+                return R(b)
+            return None
         try:
             return Polynomial_ff(R, [R._base(b)])
         except (TypeError, ValueError, ZeroDivisionError):
@@ -5156,8 +5163,17 @@ class Polynomial_ff:
 
             sage: R.<x> = GF(7)[]; (x^3 + 1).quo_rem(x + 2)
             (x^2 + 5*x + 4, 0)
+
+        A divisor over ZZ is reduced into this ring::
+
+            sage: K.<a> = GF(49); S.<x> = K[]; f = x^3 + a*x + 1; g = ZZ['x'].gen()^2 + 3
+            sage: f.quo_rem(g), f % g, f.inverse_mod(g)
+            ((x, (a + 4)*x + 1), (a + 4)*x + 1, (6*a + 4)*x + 4*a + 2)
         """
-        b = self._coerce(b)
+        d = self._coerce(b)
+        if d is None:
+            raise TypeError("no common canonical parent for objects with parents: '%r' and '%s'" % (self._ring, _parent_name(b)))
+        b = d
         la, lb = _flen(self), _flen(b)
         if not lb:
             raise ZeroDivisionError("division by zero polynomial")
