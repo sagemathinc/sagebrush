@@ -59,6 +59,11 @@
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: normAxis's 'max'; a single axis read as an index, a bool refused (#1944)"
  },
+ "src/runtime/numpy.ts :: axisInt :: if (typeof b === \"bigint\" && (b < -(2n ** 63n) || b >= 2n ** 63n)) raise(T.OverflowError, \"Python int too large to convert to C long\"); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: a reduction's axis read as NumPy's C reads it, a C long (past which CPython's conversion raises OverflowError) then a C int; NumPy's semantics, not a Sagebrush limit"
+ },
  "src/runtime/numpy.ts :: better :: const better = (xr: number, xi: number, yr: number, yi: number) => (isMax ? cgt(yr, yi, xr, xi) : cgt(xr, xi, yr, yi)); #0": {
   "class": "none",
   "owner": "NumPy shim",
