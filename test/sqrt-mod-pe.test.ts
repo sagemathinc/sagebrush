@@ -1,0 +1,43 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+
+// Z/nZ square roots modulo prime powers, p = 2 included (issue #2858): Mod(9, 3^7).is_square() was False and
+// Mod(4, 2^25).sqrt() raised NotImplementedError. Every line is Sage 10.10's output for test/sqrt_mod_pe_cases.sage,
+// which also checks each listed root set against trying all residues and squares random roots back.
+const TEST = __dirname + "/../../test/";
+test("square roots modulo p^e (p = 2 included) and their composites match Sage", () => {
+  const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", TEST + "sqrt_mod_pe_cases.sage"], { encoding: "utf8", timeout: 300000 });
+  assert.deepEqual(out.trim().split("\n"), [
+    "Mod(9, 2187): True sq=True all=[3, 726, 732, 1455, 1461, 2184]",
+    "Mod(4, 33554432): True sq=True",
+    "Mod(4, 15): True sq=True all=[2, 7, 8, 13]",
+    "Mod(17, 1073741824): True sq=True",
+    "Mod(0, 1099511627776): True sq=True",
+    "Mod(18, 2187): False",
+    "Mod(63, 19683): True sq=True all=[525, 6036, 7086, 12597, 13647, 19158]",
+    "Mod(63, 6561): True sq=True all=[525, 1662, 2712, 3849, 4899, 6036]",
+    "Mod(1, 8): True sq=True all=[1, 3, 5, 7]",
+    "Mod(68, 1048576): True sq=True all=[111150, 150994, 373294, 413138, 635438, 675282, 897582, 937426]",
+    "Mod(25, 128000): True sq=True all=40 [5, 2555, 10245]..[117755, 125445, 127995]",
+    "Mod(567, 78594219): False",
+    "Mod(2, 16807): True sq=True all=[4567, 12240]",
+    "Mod(7, 19683): True sq=True all=[8573, 11110]",
+    "Mod(50, 15625): False",
+    "Mod(12, 1024): False",
+    "Mod(16, 1024): True sq=True all=16 [4, 124, 132]..[892, 900, 1020]",
+    "Mod(3, 1024): False",
+    "Mod(5, 1024): False",
+    "Mod(4352, 2097152): True sq=True all=64 [28304, 37232, 93840]..[2003312, 2059920, 2068848]",
+    "Mod(0, 2187): True sq=True all=27 [0, 81, 162]..[1944, 2025, 2106]",
+    "Mod(18, 21609): True sq=True all=[705, 6498, 7908, 13701, 15111, 20904]",
+    "Mod(63, 98415): False",
+    "Mod(63, 39366): True sq=True all=[525, 12597, 13647, 25719, 26769, 38841]",
+    "Mod(9, 18446744073709551618): True sq=True",
+    "Mod(4, 1000000000000000000000000000000): True sq=True",
+    "Mod(1, 1606938044258990275541962092341162602522202993782792835301376): True sq=True",
+    "Mod(1267650600228229401496703205376, 3213876088517980551083924184682325205044405987565585670602752): True sq=True",
+    "exhaustive n < 160: 0 mismatches",
+    "random squares: 0 failures",
+  ]);
+});

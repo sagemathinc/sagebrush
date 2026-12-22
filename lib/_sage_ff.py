@@ -1715,57 +1715,80 @@ def _sqrt_mod_prime(a, p):
     return sorted({r, p - r})
 
 
+def _sqrt_unit_mod_pk(u, p, f):
+    """The square roots of the unit u modulo p^f (f >= 1), as residues
+    modulo p^f; [] when u is not a square there."""
+    pf = p ** f
+    u %= pf
+    if p == 2:
+        if f == 1:
+            return [1]
+        if f == 2:
+            return [1, 3] if u % 4 == 1 else []
+        if u % 8 != 1:
+            return []
+        # 2-adic lifting: r^2 = u mod 2^i, then fix bit i-1 for 2^(i+1)
+        r = 1
+        for i in range(3, f):
+            if (r * r - u) % (1 << (i + 1)):
+                r += 1 << (i - 1)
+        h = pf >> 1
+        return sorted({r % pf, -r % pf, (r + h) % pf, (h - r) % pf})
+    rs = _sqrt_mod_prime(u, p)
+    if not rs:
+        return []
+    r, k = rs[0], 1
+    while k < f:  # Newton: precision p^k -> p^(2k)
+        k = min(2 * k, f)
+        pk = p ** k
+        r = (r - (r * r - u) * pow(2 * r, -1, pk)) % pk
+    return sorted({r, pf - r})
+
+
+def _sqrt_mod_pe_classes(a, p, e):
+    """The square roots of a modulo p^e as (residues, m): the roots are
+    exactly the x = c mod m, c in residues, with m | p^e."""
+    pe = p ** e
+    a %= pe
+    if a == 0:
+        m = p ** ((e + 1) // 2)
+        return [0], m
+    v = 0
+    while a % p == 0:
+        a //= p
+        v += 1
+    if v % 2:
+        return [], pe
+    k = v // 2
+    ys = _sqrt_unit_mod_pk(a, p, e - v)
+    # x = p^k y with y^2 = a mod p^(e-2k): x is determined modulo p^(e-k)
+    return sorted(p ** k * y for y in ys), p ** (e - k)
+
+
+_SQRT_ALL_MAX = 1 << 22
+
+
 def _sqrt_mod_all(a, n, first=False):
-    """All square roots of a modulo n (sorted), via the prime powers and CRT."""
+    """All square roots of a modulo n (sorted; first=True: the least one
+    only, without listing the others), via the prime powers and CRT."""
     a %= n
     if n == 1:
         return [0]
-    if n < 2000:
-        rs = [x for x in range(n) if x * x % n == a]
-        return rs[:1] if first else rs
-    parts = []
+    classes, M = [0], 1
     for p, e in _factor_int(n):
-        pe = p ** e
-        if pe < 2000 or p == 2:
-            rs = [x for x in range(pe) if x * x % pe == a % pe] if pe < 10 ** 6 else None
-            if rs is None:
-                raise NotImplementedError("square roots modulo large powers of 2")
-        else:
-            rs = _sqrt_mod_prime(a, p)
-            for k in range(1, e):
-                pk1 = p ** (k + 1)
-                new = set()
-                for r in rs:
-                    if (r * r - a) % pk1 == 0:
-                        new.add(r)
-                        continue
-                    if r % p == 0:
-                        # a divisible by p: lift by brute force over the digit
-                        for t in range(p):
-                            s_ = r + t * p ** k
-                            if (s_ * s_ - a) % pk1 == 0:
-                                new.add(s_ % pk1)
-                        continue
-                    inv = pow(2 * r, -1, p)
-                    t = (-(r * r - a) // p ** k * inv) % p
-                    new.add((r + t * p ** k) % pk1)
-                    new.add((pk1 - (r + t * p ** k) % pk1) % pk1)
-                rs = sorted(x for x in new if (x * x - a) % pk1 == 0)
+        rs, m = _sqrt_mod_pe_classes(a, p, e)
         if not rs:
             return []
-        parts.append((rs, pe))
-    out = [0]
-    M = 1
-    for rs, pe in parts:
-        new = []
-        for x in out:
-            for r in rs:
-                t = (r - x) * pow(M, -1, pe) % pe
-                new.append(x + M * t)
-        out = new
-        M *= pe
-    out = sorted(x % n for x in out)
-    return out[:1] if first else out
+        inv = pow(M, -1, m)
+        classes = [x + M * ((r - x) * inv % m) for x in classes for r in rs]
+        M *= m
+    classes.sort()
+    if first:
+        return classes[:1]
+    count = len(classes) * (n // M)
+    if count > _SQRT_ALL_MAX:
+        raise NotImplementedError("listing the %d square roots of %s modulo %d is not supported yet (at most %d)" % (count, a, n, _SQRT_ALL_MAX))
+    return sorted(c + M * t for t in range(n // M) for c in classes)
 
 
 def primitive_root(n, check=True):
