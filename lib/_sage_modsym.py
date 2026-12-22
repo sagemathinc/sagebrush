@@ -1772,15 +1772,14 @@ class _SymbolElement:
 
 
 class _BoundarySpace:
-    """Boundary generators are discovered when the cusp kernel is computed."""
+    """The boundary symbols (cusps) of a space. Its rank is that of the
+    whole boundary, whether or not the cusps were computed yet."""
 
     def __init__(self, M):
         self._M = M
-        self._computed = False
 
     def __eq__(self, other):
-        # The sign and the cusps discovered so far affect the rank,
-        # but neither is part of the boundary space comparison.
+        # The sign affects the rank, but is not part of the comparison.
         return (isinstance(other, _BoundarySpace) and self.group() == other.group()
                 and self.weight() == other.weight() and self.base_ring() == other.base_ring())
 
@@ -1793,7 +1792,7 @@ class _BoundarySpace:
     _recent = {}
 
     def _discover(self):
-        self._computed = True
+        # (now only keeps the parent alive: the rank does not depend on it)
         M = self._M
         recent = self._recent
         if not M._use_cache or M in recent:
@@ -1826,10 +1825,12 @@ class _BoundarySpace:
         return self._M.base_ring()
 
     def dimension(self):
-        if not self._computed or not self._M.dimension():
+        # Sage 10.10 reports only the cusps met so far, so a fresh space
+        # has rank 0 there. Here the rank is always that of the full space:
+        # the image of the boundary map has dimension dim M - dim S, and in
+        # weight two the plus part also has the degree relation.
+        if not self._M.dimension():
             return 0
-        # The quotient by the cusp kernel, plus the degree relation
-        # in weight two in the plus part.
         cusp = (1 if self.sign() else 2) * self.group().dimension_cusp_forms(self.weight())
         return self._M.dimension() - cusp + int(self.weight() == 2 and self.sign() != -1)
 
@@ -2083,6 +2084,10 @@ def _gamma1_hecke(M, p):
     return [[int(c.c[0])] for c in product]
 
 
+_QEXP_SCOPE = ("q_expansion_basis is available for the cuspidal submodule, "
+               "its p-new parts for primes p and its simple factors")
+
+
 class _ModularSymbolsSubspace:
     """A Hecke-stable subspace of a space of modular symbols (the cuspidal
     or Eisenstein one), with its echelon basis, as Sage's.
@@ -2224,23 +2229,25 @@ class _ModularSymbolsSubspace:
         prec = 8 if prec is None else _prec_arg(prec)
         if prec == 0:
             raise ValueError("prec (=0) must be >= 1")
-        if self._kind != "cuspidal":
+        if self._kind != "cuspidal" and not self._orbit:
             raise NotImplementedError("q_expansion_basis outside the full cuspidal submodule")
-        # The zero module at sign zero fails before truncation in Sage
-        # 10.10. A specified sign gives an empty basis instead.
+        # The zero module has the empty basis at every sign. (Sage 10.10
+        # raises TypeError at sign zero: design/sage-deviations.md.)
         if not self.dimension():
-            if self.sign() == 0:
-                raise TypeError("other must be a free module")
             return _Basis()
         if prec == 1:
             return _Basis()
+        if self._orbit:
+            return _Basis(_series(r, prec) for r in self._orbit_rows(prec)[:prec-1])
+        if self._partial:
+            raise NotImplementedError(_QEXP_SCOPE)
         if self._A._chi is None:
             if self._A._gamma1:
                 rows = self._gamma1_rows(prec)
             else:
                 rows = _qbasis(self.level(), self.weight(), "cusp", prec, new_at=self._new_at)
             if len(rows) * (2 if self.sign() == 0 else 1) != self.dimension():
-                raise ArithmeticError("unexpected dimension of the cuspidal q-expansion basis")
+                raise NotImplementedError(_QEXP_SCOPE)
             # Sage truncates the list to prec - 1, retaining any zero
             # series caused by gaps in the pivot exponents.
             return _Basis(_series(r, prec) for r in rows[:prec-1])
@@ -2336,7 +2343,11 @@ class _ModularSymbolsSubspace:
         if self is self.ambient():
             return self.hecke_matrix(n).transpose()
         if not self.dimension():
-            raise TypeError("empty submodule has no embedded dual")
+            # The zero module's dual is zero. (Sage 10.10 raises TypeError on
+            # a fresh space: design/sage-deviations.md.)
+            if int(n) <= 0:
+                raise IndexError("n must be positive.")
+            return _qq_matrix([])
         # Only a proper nonzero submodule needs a complementary space.
         # Finding it tests cuspidality, even when the action below can
         # be obtained directly by transposing the restricted matrix.

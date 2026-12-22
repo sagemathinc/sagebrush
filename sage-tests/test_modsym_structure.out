@@ -1,12 +1,12 @@
-bounded -> (0, 1, 0)
-discovery -> (0, 2, 2)
+bounded -> (2, 1, 2)
+discovery -> (2, 2, 2)
 tied blocks -> (2, 2)
-cached boundary -> (0, 2, 4, 4)
+cached boundary -> (4, 2, 4, 4)
 same parent -> (True, True)
-independent -> (0, 0, 0, 4)
+independent -> (4, 4, 4, 4)
 temporary -> (True, 4)
-descent -> (0, 1, 2)
-subspace discovery -> (0, False, 4)
+descent -> (2, 1, 2)
+subspace discovery -> (4, False, 4)
 signed parts -> [(-1, -1, -1, -1, -1, 0), (1, 1, 1, 1, 1, 0)]
 signed meets -> [(-1, -1, 0, -1, -1), (1, 1, 0, 1, 1)]
 signed star -> [(-1, 0, -1, 0), (1, 0, 1, 0)]
@@ -44,7 +44,7 @@ new at 3 -> 2
 overlap -> (6, 2, 5)
 new dual -> RuntimeError
 partial Eisenstein block -> AssertionError
-zero dual -> TypeError
+zero dual -> []
 zero -> Modular Symbols space of dimension 0 for Gamma_0(1) of weight 2 with sign 0 over Rational Field
 noncuspidal -> ArithmeticError
 empty cusp -> TypeError
@@ -146,7 +146,7 @@ bound -> [7]
 boundary -> Space of Boundary Modular Symbols for Congruence Subgroup Gamma0(36) of weight 2 over Rational Field
 boundary sign -> -1
 plus degree -> (3, 4)
-before and after -> (0, False, 3)
+before and after -> (3, False, 3)
 generators -> Manin Symbol List of weight 4 for Gamma0(5)
 all -> [[Y^2,(0,1)], [Y^2,(1,0)], [Y^2,(1,1)], [Y^2,(1,2)], [Y^2,(1,3)], [Y^2,(1,4)], [X*Y,(0,1)], [X*Y,(1,0)], [X*Y,(1,1)], [X*Y,(1,2)], [X*Y,(1,3)], [X*Y,(1,4)], [X^2,(0,1)], [X^2,(1,0)], [X^2,(1,1)], [X^2,(1,2)], [X^2,(1,3)], [X^2,(1,4)]]
 points -> [(0, 0, 1), (0, 1, 0), (0, 1, 1), (0, 1, 2), (0, 1, 3), (0, 1, 4), (1, 0, 1)]
@@ -190,26 +190,26 @@ boundary equality -> [(True, True, False, False), (True, True, False, False), (F
 one basis -> (-2, (True, True, False, False))
 both bases -> (-2, (True, True, False, False))
 distinct lines -> (False, False, True, True)
-old dual -> (0, 1, 4, 4)
-rank cuspidal -> (0, 4)
-rank Eisenstein -> (0, 4)
-rank new -> (0, 0)
-rank old -> (0, 0)
-rank decomposition -> (0, 4)
-rank simple factors -> (0, 4)
-rank Hecke -> (0, 0)
-rank dual -> (0, 0)
-rank star -> (0, 0)
-rank old Hecke -> (0, 0)
-rank proper old dual -> (0, 4)
-rank proper new dual -> (0, 6)
-rank full old dual -> (0, 0)
-rank empty old dual -> (0, 0, 'TypeError')
-rank empty old factors -> (0, 2)
-rank unresolved dual -> (0, 4, 'RuntimeError')
-rank intersection dual -> (0, 4, 'RuntimeError')
-uncached factors -> (False, 0, 7, 4, 4)
-uncached split -> (False, 0, 4)
+old dual -> (4, 1, 4, 4)
+rank cuspidal -> (4, 4)
+rank Eisenstein -> (4, 4)
+rank new -> (4, 4)
+rank old -> (4, 4)
+rank decomposition -> (4, 4)
+rank simple factors -> (4, 4)
+rank Hecke -> (4, 4)
+rank dual -> (4, 4)
+rank star -> (4, 4)
+rank old Hecke -> (4, 4)
+rank proper old dual -> (4, 4)
+rank proper new dual -> (6, 6)
+rank full old dual -> (4, 4)
+rank empty old dual -> (2, 2)
+rank empty old factors -> (2, 2)
+rank unresolved dual -> (4, 4, 'RuntimeError')
+rank intersection dual -> (4, 4, 'RuntimeError')
+uncached factors -> (False, 4, 7, 4, 4)
+uncached split -> (False, 4, 4)
 character field -> True
 incompatible QQ -> TypeError
 quadratic QQ -> True

@@ -227,6 +227,14 @@
   "class": "coverage",
   "owner": "modular forms and elliptic curves"
  },
+ "lib/_sage_modsym.py :: _ModularSymbolsSubspace.q_expansion_basis :: raise NotImplementedError(_QEXP_SCOPE) #0": {
+  "class": "coverage",
+  "owner": "modular forms and elliptic curves"
+ },
+ "lib/_sage_modsym.py :: _ModularSymbolsSubspace.q_expansion_basis :: raise NotImplementedError(_QEXP_SCOPE) #1": {
+  "class": "coverage",
+  "owner": "modular forms and elliptic curves"
+ },
  "lib/_sage_modsym.py :: _intersect :: b1max = [_maxbits(r) for r in B1] #0": {
   "class": "none",
   "owner": "modular symbols/runtime memory",

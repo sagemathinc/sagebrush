@@ -12,6 +12,8 @@ def show(label, f):
 
 # Discovery is local to the normalized parent, including lower levels
 # visited while factoring. An explicit bound can skip the cusp test.
+# In Sage 10.10 the rank counts only discovered cusps. Sagebrush always
+# reports the full rank (test_modsym_structure.deviations.md).
 A = ModularSymbols(11)
 B = A.boundary_space()
 show("bounded", lambda: (B.rank(), len(A.decomposition(bound=1)), B.rank()))
@@ -167,6 +169,7 @@ show("distinct lines", lambda: compare_spaces(*C.decomposition()))
 
 # A dual action on a proper nonzero subspace needs a complement.
 # Use a fresh parent per query so an earlier discovery cannot mask a miss.
+# (Sagebrush's rank is the full rank before and after each query.)
 M = ModularSymbols(33)
 show("old dual", lambda: (M.boundary_space().rank(), M.old_submodule().dual_hecke_matrix(2).trace(),
                           M.boundary_space().rank(), ModularSymbols(33).boundary_space().rank()))

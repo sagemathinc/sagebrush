@@ -30,3 +30,5 @@ new 44 2 [4, 11] -> (4, 2, False, 2)
 new 12 4 [12] -> (6, 2, False, 2)
 new 66 2 [33, 2] -> (6, 6, True, 6)
 prime p q-expansions -> [q + q^2 - q^3 - q^4 - 2*q^5 - q^6 + 4*q^7 + O(q^8)]
+fresh boundary rank -> [(2, 2), (4, 4), (12, 12)]
+zero cuspidal -> [([], (0, 0), 0), ([], (0, 0), 0)]

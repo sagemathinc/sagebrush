@@ -44,3 +44,13 @@ for N, k, ps in [(10, 4, [10]), (66, 2, [6, 11]), (44, 2, [4, 11]), (12, 4, [12]
     show("new %d %d %s" % (N, k, ps), lambda: (restricted().dimension(), restricted().new_submodule().dimension(),
                                                restricted().is_new(), ModularSymbols(N, k).cuspidal_submodule().new_submodule().dimension()))
 show("prime p q-expansions", lambda: list(ModularSymbols(33).cuspidal_submodule().new_submodule(3).q_expansion_basis(8)))
+
+# Deviation: the boundary rank of a fresh space is its true rank. Check:
+# weight 2 and sign 0, one boundary symbol per cusp of Gamma0(N).
+show("fresh boundary rank", lambda: [(ModularSymbols(N, use_cache=False).boundary_space().rank(), Gamma0(N).ncusps())
+                                     for N in (11, 33, 36)])
+# Deviation: a zero cuspidal space has the empty q-expansion basis and the
+# 0 x 0 dual Hecke matrix. Check: S_2(Gamma0(10)) and S_4(Gamma0(4)) are 0.
+show("zero cuspidal", lambda: [(list(ModularSymbols(N, k, use_cache=False).cuspidal_submodule().q_expansion_basis(8)),
+                                ModularSymbols(N, k, use_cache=False).cuspidal_submodule().dual_hecke_matrix(2).dimensions(),
+                                CuspForms(N, k).dimension()) for N, k in ((10, 2), (4, 4))])
