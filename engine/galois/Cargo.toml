@@ -10,6 +10,7 @@ sagebrush-bigint = { path = "../bigint" }
 sagebrush-group = { path = "../group" }
 sagebrush-poly = { path = "../poly" }
 sagebrush-interrupt = { path = "../interrupt" }
+sagebrush-ledger = { path = "../ledger" }
 num-integer = "0.1"
 num-traits = "0.2"
 

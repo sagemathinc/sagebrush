@@ -52,15 +52,21 @@ impl Zq {
         if d == 1 {
             return vec![self.red(&a[0] * &b[0])];
         }
-        let mut c = vec![BigInt::zero(); 2 * d - 1];
-        for (i, x) in a.iter().enumerate() {
-            if x.is_zero() {
-                continue;
+        // (large degree and precision: one product of packed big integers)
+        let mut c = if d >= 6 && self.pk.bits() >= 256 {
+            crate::kron::mul_raw(a, b, self.pk.bits())
+        } else {
+            let mut c = vec![BigInt::zero(); 2 * d - 1];
+            for (i, x) in a.iter().enumerate() {
+                if x.is_zero() {
+                    continue;
+                }
+                for (j, y) in b.iter().enumerate() {
+                    c[i + j] += x * y;
+                }
             }
-            for (j, y) in b.iter().enumerate() {
-                c[i + j] += x * y;
-            }
-        }
+            c
+        };
         for i in (d..2 * d - 1).rev() {
             let q = std::mem::take(&mut c[i]);
             if q.is_zero() {

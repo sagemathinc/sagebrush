@@ -1,0 +1,16 @@
+# Orbit structures for the certificates of Galois groups of degree 17 (engine/galois/src/prove.rs),
+# found by examples/write_structures.rs.  Per line, k:mi ; S_0 (points 1..n): the orbit of the
+# set S_0 under the maximal subgroup number mi (from 0, engine/group/tables/maximal-17.txt) of nTk
+# is the smallest orbit of sets of at most n/2 points that nTk does not preserve.
+2:0 ; 1 2 4
+3:0 ; 1 2
+4:0 ; 1 2 5 6
+5:0 ; 1 3 4 5 8 9 10 12
+6:0 ; 1 2
+7:0 ; 1 2 3 4 5 7
+7:1 ; 3 4 6 7
+8:0 ; 1 3 4 5 6 7
+8:1 ; 1 2 4 6 8 9 10 11
+9:0 ; 2 4 6 7 9
+9:1 ; 1 4 6 7 9
+10:1 ; 1 3 4 5 8 9 10 12

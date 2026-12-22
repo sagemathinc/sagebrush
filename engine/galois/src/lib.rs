@@ -43,9 +43,15 @@
 //! Magma's GaloisGroup before GaloisProof.  Proof::Always proves every step
 //! or returns an error.
 
+pub mod cert;
+pub mod check;
 pub mod fq;
+mod kron;
+mod prove;
 pub mod tables;
 pub mod zq;
+
+pub use prove::find_structure_seed;
 
 use fq::{El, Fq};
 use num_integer::Integer;
@@ -66,6 +72,11 @@ pub struct GaloisGroup {
     pub proven: bool,
     /// what was done, step by step
     pub log: Vec<String>,
+    /// the certificate that proves the result (cert.rs), when one was built:
+    /// with `Proof::Always`, and with `Proof::WhenCheap` when a step of the
+    /// descent was not proven otherwise; it has been accepted by the
+    /// independent checker (check.rs)
+    pub certificate: Option<cert::Certificate>,
 }
 
 impl GaloisGroup {
@@ -864,6 +875,11 @@ impl Roots {
     /// automorphism of Z_q (t -> phi(t), the root of M near t^p) for the
     /// others: r_pi(i) = phi(r_i).
     fn lifted(&self, k: u32) -> (Zq, Vec<Elt>) {
+        self.lifted_with(k, self.tsch.as_ref())
+    }
+
+    /// The same with the Tschirnhausen transformation `tsch` (None: the roots themselves).
+    fn lifted_with(&self, k: u32, tsch: Option<&Vec<BigInt>>) -> (Zq, Vec<Elt>) {
         let zq = Zq::new(&self.fq, k);
         let n = self.r0.len();
         let d = self.fq.degree();
@@ -899,7 +915,7 @@ impl Roots {
                 continue;
             }
             let mut r = zq.lift_root(&self.fq, &self.f, &self.r0[i]);
-            if let Some(t) = &self.tsch {
+            if let Some(t) = tsch {
                 r = zq.eval(t, &r);
             }
             let mut j = i;
@@ -1118,7 +1134,7 @@ pub fn galois_group_with(f: &[BigInt], proof: Proof) -> Result<GaloisGroup, Stri
     }
     let mut log = vec![];
     let groups = transitive_groups(n);
-    let result = |t: &TGroup, proven: bool, log: Vec<String>| GaloisGroup { degree: n, number: t.k, order: t.order, name: t.name.clone(), proven, log };
+    let result = |t: &TGroup, proven: bool, log: Vec<String>| GaloisGroup { degree: n, number: t.k, order: t.order, name: t.name.clone(), proven, log, certificate: None };
     if n == 1 {
         return Ok(result(&groups[0], true, log));
     }
@@ -1133,6 +1149,8 @@ pub fn galois_group_with(f: &[BigInt], proof: Proof) -> Result<GaloisGroup, Stri
     // 1. Frobenius cycle types
     let mut frob: Vec<(u64, Vec<(Vec<u64>, u32)>)> = vec![];
     let mut types: HashSet<Vec<usize>> = HashSet::new();
+    // (prime, cycle type), for certificates
+    let mut frob_types: Vec<(u64, Vec<usize>)> = vec![];
     let t_primes = clock();
     for p in primes_from(2) {
         if frob.len() >= 120 {
@@ -1144,6 +1162,7 @@ pub fn galois_group_with(f: &[BigInt], proof: Proof) -> Result<GaloisGroup, Stri
         let fac = sagebrush_poly::factor_mod(&g, p);
         let mut t: Vec<usize> = fac.iter().map(|(h, _)| h.len() - 1).collect();
         t.sort_unstable_by(|a, b| b.cmp(a));
+        frob_types.push((p, t.clone()));
         types.insert(t);
         frob.push((p, fac));
     }
@@ -1162,7 +1181,15 @@ pub fn galois_group_with(f: &[BigInt], proof: Proof) -> Result<GaloisGroup, Stri
         return Err("internal error: no transitive group fits the Frobenius cycle types".into());
     }
     if candidates.len() == 1 {
-        return Ok(result(&groups[candidates[0]], true, log));
+        let mut r = result(&groups[candidates[0]], true, log);
+        if proof == Proof::Always {
+            // the elimination, re-derived by the checker
+            let c = prove::unique(n, candidates[0] + 1, even, &frob_types)?;
+            check::check(&f, &c).map_err(|e| format!("proof=True: the certificate was refused: {}", e))?;
+            r.log.push(format!("certificate checked: {}", c.summary()));
+            r.certificate = Some(c);
+        }
+        return Ok(r);
     }
     let cand: HashSet<usize> = candidates.iter().copied().collect();
 
@@ -1211,7 +1238,12 @@ pub fn galois_group_with(f: &[BigInt], proof: Proof) -> Result<GaloisGroup, Stri
     let mut c = Perm::identity(n); // G = conjf(H_cur, c)
     let mut proven = true;
     let mut rng_state: u64 = 0x1234_5678;
+    // for the certificate: the steps, and the maximal subgroups of the
+    // current group rejected by their invariants
+    let mut steps_rec: Vec<prove::StepRecord> = vec![];
+    let mut rejected: Vec<prove::Rejected> = vec![];
     'descent: loop {
+        rejected.clear();
         let h = &groups[cur];
         trace(|| format!("at {} ({:.3}s)", h.label(), clock()));
         let gg = Group::new(n, h.gens.iter().map(|x| conjf(x, &c)).collect())?;
@@ -1273,7 +1305,9 @@ pub fn galois_group_with(f: &[BigInt], proof: Proof) -> Result<GaloisGroup, Stri
                 let ints: Vec<usize> = (0..vals.len()).filter(|&i| zq.small_integer(&vals[i], bound.ceil() as u64 + 1).is_some()).collect();
                 trace(|| format!("  index {}, {} fixed cosets, {} integral {:?}, precision p^{}", index_big, fixed.len(), ints.len(), ints.iter().map(|&i| zq.small_integer(&vals[i], 4096).unwrap().to_string()).collect::<Vec<_>>(), k));
                 if ints.is_empty() {
-                    break; // Gal(f) is in no conjugate of K
+                    // Gal(f) is in no conjugate of K
+                    rejected.push(prove::Rejected { mi, inv: inv.clone(), tsch: roots.tsch.clone() });
+                    break;
                 }
                 // the values at all cosets, when there are few: an integral value
                 // must differ from all of them (a simple root of the resolvent)
@@ -1284,7 +1318,7 @@ pub fn galois_group_with(f: &[BigInt], proof: Proof) -> Result<GaloisGroup, Stri
                 let pows_low: Vec<Vec<Elt>> = pows.iter().map(|v| v.iter().map(&low).collect()).collect();
                 let t_o = clock();
                 let others: Vec<Elt> = match &all {
-                    Some(t) if index <= PROOF_INDEX || proof == Proof::Always => evaluate_all(&zl, &pows_low, &inv, t),
+                    Some(t) if index <= PROOF_INDEX => evaluate_all(&zl, &pows_low, &inv, t),
                     _ => vals.iter().map(&low).collect(),
                 };
                 trace(|| format!("  values at {} cosets to p^{} at {:.3}s", others.len(), kl, clock()));
@@ -1323,13 +1357,12 @@ pub fn galois_group_with(f: &[BigInt], proof: Proof) -> Result<GaloisGroup, Stri
                 let mut step_proven = false;
                 // the proof works at precision index * bound bits in a ring of degree D
                 let dd = roots.fq.degree() as f64;
-                // (proofs need the values at all cosets, compared above)
-                let all_compared = all.is_some() && (index <= PROOF_INDEX || proof == Proof::Always);
+                // (proofs need the values at all cosets, compared above; with
+                // Proof::Always, and when this is not cheap, the certificate
+                // proves the step instead)
+                let all_compared = all.is_some() && index <= PROOF_INDEX;
                 let cheap = index as f64 * (bound + 1.0) * dd.powf(1.5) < PROOF_BITS;
-                if proof == Proof::Always && !all_compared {
-                    return Err(format!("proof=True: the step {} -> {} has index {}, too large to compare the values at all cosets; use proof=None for the unproven answer", h.label(), kt.label(), index_big));
-                }
-                if all_compared && (proof == Proof::Always || (proof == Proof::WhenCheap && cheap)) {
+                if all_compared && proof == Proof::WhenCheap && cheap {
                     // The resolvent R has integral coefficients and roots of
                     // absolute value at most B, so if theta = value is not a
                     // root, 0 < |R(theta)| <= (B + |theta|)^index, while p^k1
@@ -1346,10 +1379,8 @@ pub fn galois_group_with(f: &[BigInt], proof: Proof) -> Result<GaloisGroup, Stri
                     prof(6, t_p);
                     trace(|| format!("  proof at precision p^{}: {} in {:.2}s", k1, step_proven, clock() - t_proof));
                 }
-                if proof == Proof::Always && !step_proven {
-                    return Err(format!("proof=True: the step {} -> {} (index {}) could not be proven", h.label(), kt.label(), index_big));
-                }
                 proven &= step_proven;
+                steps_rec.push(prove::StepRecord { cur, mi, inv: inv.clone(), tsch: roots.tsch.clone(), value: value.clone(), index: index_big });
                 log.push(format!(
                     "{} -> {} (index {}, {} of {} Frobenius-fixed cosets integral, invariant of degree {} with {} terms, value {}){}",
                     h.label(),
@@ -1372,7 +1403,30 @@ pub fn galois_group_with(f: &[BigInt], proof: Proof) -> Result<GaloisGroup, Stri
         log.push(format!("{}: in no maximal transitive subgroup", h.label()));
         break;
     }
-    Ok(result(&groups[cur], proven, log))
+    let mut r = result(&groups[cur], proven, log);
+    if proof == Proof::Always || (proof == Proof::WhenCheap && !proven) {
+        // the certificate, and the independent checker's verdict on it
+        let t_cert = clock();
+        let inp = prove::ChainInput { g: &g, disc: &disc, even, frob: &frob_types, steps: &steps_rec, fin: cur, rejected: &rejected };
+        let built = prove::chain(&inp, &roots);
+        trace(|| format!("certificate built in {:.3}s", clock() - t_cert));
+        let t_check = clock();
+        let checked = built.and_then(|c| check::check(&f, &c).map(|_| c).map_err(|e| format!("the certificate was refused: {}", e)));
+        trace(|| format!("certificate checked in {:.3}s", clock() - t_check));
+        match checked {
+            Ok(c) => {
+                r.proven = true;
+                r.log.push(format!("certificate checked: {}", c.summary()));
+                r.certificate = Some(c);
+            }
+            Err(e) if proof == Proof::Always => return Err(format!("proof=True: {}", e)),
+            Err(e) => {
+                r.proven = false;
+                r.log.push(format!("not proven: {}", e));
+            }
+        }
+    }
+    Ok(r)
 }
 
 #[cfg(test)]

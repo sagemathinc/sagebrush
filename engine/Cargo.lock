@@ -817,6 +817,7 @@ dependencies = [
  "sagebrush-bigint",
  "sagebrush-group",
  "sagebrush-interrupt",
+ "sagebrush-ledger",
  "sagebrush-poly",
 ]
 
