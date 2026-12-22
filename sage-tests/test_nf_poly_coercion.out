@@ -1,0 +1,220 @@
+a + x | x + a | Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+x + a | x + a | Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+a - x | -x + a | Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+x - a | x - a | Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+a * x | a*x | Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+x * a | a*x | Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+a / x | a/x | Fraction Field of Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+x / a | 1/2*a*x | Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+a == x | False False True
+a + x^2+1/2 | x^2 + a + 1/2 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+x^2+1/2 + a | x^2 + a + 1/2 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+a - x^2+1/2 | -x^2 + a - 1/2 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+x^2+1/2 - a | x^2 - a + 1/2 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+a * x^2+1/2 | a*x^2 + 1/2*a | Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+x^2+1/2 * a | a*x^2 + 1/2*a | Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+a / x^2+1/2 | a/(x^2 + 1/2) | Fraction Field of Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+x^2+1/2 / a | 1/2*a*x^2 + 1/4*a | Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+a == x^2+1/2 | False False True
+a + t | t + a | Univariate Polynomial Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+t + a | t + a | Univariate Polynomial Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+a - t | -t + a | Univariate Polynomial Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+t - a | t - a | Univariate Polynomial Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+a * t | a*t | Univariate Polynomial Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+t * a | a*t | Univariate Polynomial Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+a / t | a/t | Fraction Field of Univariate Polynomial Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+t / a | 1/2*a*t | Univariate Polynomial Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+a == t | False False True
+a + 3*t^2+2 | 3*t^2 + a + 2 | Univariate Polynomial Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+3*t^2+2 + a | 3*t^2 + a + 2 | Univariate Polynomial Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+a - 3*t^2+2 | -3*t^2 + a - 2 | Univariate Polynomial Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+3*t^2+2 - a | 3*t^2 - a + 2 | Univariate Polynomial Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+a * 3*t^2+2 | 3*a*t^2 + 2*a | Univariate Polynomial Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+3*t^2+2 * a | 3*a*t^2 + 2*a | Univariate Polynomial Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+a / 3*t^2+2 | 1/3*a/(t^2 + 2/3) | Fraction Field of Univariate Polynomial Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+3*t^2+2 / a | 3/2*a*t^2 + a | Univariate Polynomial Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+a == 3*t^2+2 | False False True
+a + R(3) | a + 3 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+R(3) + a | a + 3 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+a - R(3) | a - 3 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+R(3) - a | -a + 3 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+a * R(3) | 3*a | Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+R(3) * a | 3*a | Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+a / R(3) | 1/3*a | Fraction Field of Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+R(3) / a | 3/2*a | Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+a == R(3) | False False True
+a + Z(0) | a | Univariate Polynomial Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+Z(0) + a | a | Univariate Polynomial Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+a - Z(0) | a | Univariate Polynomial Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+Z(0) - a | -a | Univariate Polynomial Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+a * Z(0) | 0 | Univariate Polynomial Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+Z(0) * a | 0 | Univariate Polynomial Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+a / Z(0) | ERR ZeroDivisionError
+Z(0) / a | 0 | Univariate Polynomial Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+a == Z(0) | False False True
+a sum | x^2 + x + a | Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+a horner | a*t^2 + a*t + a | Univariate Polynomial Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+a at | 1 | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+a square | x^2 + 2*a*x + 2 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+a vectors | [a, 2*a] [a, 2*a]
+a matrix | [a, 2*a, 3*a, 4*a]
+a + list | ERR TypeError
+a + tuple | ERR TypeError
+a + str | ERR TypeError
+a - list | ERR TypeError
+a - tuple | ERR TypeError
+a - str | ERR TypeError
+a * list | ERR TypeError
+a * tuple | ERR TypeError
+a * str | ERR TypeError
+a / list | ERR TypeError
+a / tuple | ERR TypeError
+a / str | ERR TypeError
+b + x | x + b + 1 | Univariate Polynomial Ring in x over Number Field in b with defining polynomial x^3 - 2
+x + b | x + b + 1 | Univariate Polynomial Ring in x over Number Field in b with defining polynomial x^3 - 2
+b - x | -x + b + 1 | Univariate Polynomial Ring in x over Number Field in b with defining polynomial x^3 - 2
+x - b | x - b - 1 | Univariate Polynomial Ring in x over Number Field in b with defining polynomial x^3 - 2
+b * x | (b + 1)*x | Univariate Polynomial Ring in x over Number Field in b with defining polynomial x^3 - 2
+x * b | (b + 1)*x | Univariate Polynomial Ring in x over Number Field in b with defining polynomial x^3 - 2
+b / x | (b + 1)/x | Fraction Field of Univariate Polynomial Ring in x over Number Field in b with defining polynomial x^3 - 2
+x / b | (1/3*b^2 - 1/3*b + 1/3)*x | Univariate Polynomial Ring in x over Number Field in b with defining polynomial x^3 - 2
+b == x | False False True
+b + x^2+1/2 | x^2 + b + 3/2 | Univariate Polynomial Ring in x over Number Field in b with defining polynomial x^3 - 2
+x^2+1/2 + b | x^2 + b + 3/2 | Univariate Polynomial Ring in x over Number Field in b with defining polynomial x^3 - 2
+b - x^2+1/2 | -x^2 + b + 1/2 | Univariate Polynomial Ring in x over Number Field in b with defining polynomial x^3 - 2
+x^2+1/2 - b | x^2 - b - 1/2 | Univariate Polynomial Ring in x over Number Field in b with defining polynomial x^3 - 2
+b * x^2+1/2 | (b + 1)*x^2 + 1/2*b + 1/2 | Univariate Polynomial Ring in x over Number Field in b with defining polynomial x^3 - 2
+x^2+1/2 * b | (b + 1)*x^2 + 1/2*b + 1/2 | Univariate Polynomial Ring in x over Number Field in b with defining polynomial x^3 - 2
+b / x^2+1/2 | (b + 1)/(x^2 + 1/2) | Fraction Field of Univariate Polynomial Ring in x over Number Field in b with defining polynomial x^3 - 2
+x^2+1/2 / b | (1/3*b^2 - 1/3*b + 1/3)*x^2 + 1/6*b^2 - 1/6*b + 1/6 | Univariate Polynomial Ring in x over Number Field in b with defining polynomial x^3 - 2
+b == x^2+1/2 | False False True
+b + t | t + b + 1 | Univariate Polynomial Ring in t over Number Field in b with defining polynomial x^3 - 2
+t + b | t + b + 1 | Univariate Polynomial Ring in t over Number Field in b with defining polynomial x^3 - 2
+b - t | -t + b + 1 | Univariate Polynomial Ring in t over Number Field in b with defining polynomial x^3 - 2
+t - b | t - b - 1 | Univariate Polynomial Ring in t over Number Field in b with defining polynomial x^3 - 2
+b * t | (b + 1)*t | Univariate Polynomial Ring in t over Number Field in b with defining polynomial x^3 - 2
+t * b | (b + 1)*t | Univariate Polynomial Ring in t over Number Field in b with defining polynomial x^3 - 2
+b / t | (b + 1)/t | Fraction Field of Univariate Polynomial Ring in t over Number Field in b with defining polynomial x^3 - 2
+t / b | (1/3*b^2 - 1/3*b + 1/3)*t | Univariate Polynomial Ring in t over Number Field in b with defining polynomial x^3 - 2
+b == t | False False True
+b + 3*t^2+2 | 3*t^2 + b + 3 | Univariate Polynomial Ring in t over Number Field in b with defining polynomial x^3 - 2
+3*t^2+2 + b | 3*t^2 + b + 3 | Univariate Polynomial Ring in t over Number Field in b with defining polynomial x^3 - 2
+b - 3*t^2+2 | -3*t^2 + b - 1 | Univariate Polynomial Ring in t over Number Field in b with defining polynomial x^3 - 2
+3*t^2+2 - b | 3*t^2 - b + 1 | Univariate Polynomial Ring in t over Number Field in b with defining polynomial x^3 - 2
+b * 3*t^2+2 | (3*b + 3)*t^2 + 2*b + 2 | Univariate Polynomial Ring in t over Number Field in b with defining polynomial x^3 - 2
+3*t^2+2 * b | (3*b + 3)*t^2 + 2*b + 2 | Univariate Polynomial Ring in t over Number Field in b with defining polynomial x^3 - 2
+b / 3*t^2+2 | (1/3*b + 1/3)/(t^2 + 2/3) | Fraction Field of Univariate Polynomial Ring in t over Number Field in b with defining polynomial x^3 - 2
+3*t^2+2 / b | (b^2 - b + 1)*t^2 + 2/3*b^2 - 2/3*b + 2/3 | Univariate Polynomial Ring in t over Number Field in b with defining polynomial x^3 - 2
+b == 3*t^2+2 | False False True
+b + R(3) | b + 4 | Univariate Polynomial Ring in x over Number Field in b with defining polynomial x^3 - 2
+R(3) + b | b + 4 | Univariate Polynomial Ring in x over Number Field in b with defining polynomial x^3 - 2
+b - R(3) | b - 2 | Univariate Polynomial Ring in x over Number Field in b with defining polynomial x^3 - 2
+R(3) - b | -b + 2 | Univariate Polynomial Ring in x over Number Field in b with defining polynomial x^3 - 2
+b * R(3) | 3*b + 3 | Univariate Polynomial Ring in x over Number Field in b with defining polynomial x^3 - 2
+R(3) * b | 3*b + 3 | Univariate Polynomial Ring in x over Number Field in b with defining polynomial x^3 - 2
+b / R(3) | 1/3*b + 1/3 | Fraction Field of Univariate Polynomial Ring in x over Number Field in b with defining polynomial x^3 - 2
+R(3) / b | b^2 - b + 1 | Univariate Polynomial Ring in x over Number Field in b with defining polynomial x^3 - 2
+b == R(3) | False False True
+b + Z(0) | b + 1 | Univariate Polynomial Ring in t over Number Field in b with defining polynomial x^3 - 2
+Z(0) + b | b + 1 | Univariate Polynomial Ring in t over Number Field in b with defining polynomial x^3 - 2
+b - Z(0) | b + 1 | Univariate Polynomial Ring in t over Number Field in b with defining polynomial x^3 - 2
+Z(0) - b | -b - 1 | Univariate Polynomial Ring in t over Number Field in b with defining polynomial x^3 - 2
+b * Z(0) | 0 | Univariate Polynomial Ring in t over Number Field in b with defining polynomial x^3 - 2
+Z(0) * b | 0 | Univariate Polynomial Ring in t over Number Field in b with defining polynomial x^3 - 2
+b / Z(0) | ERR ZeroDivisionError
+Z(0) / b | 0 | Univariate Polynomial Ring in t over Number Field in b with defining polynomial x^3 - 2
+b == Z(0) | False False True
+b sum | x^2 + x + b + 1 | Univariate Polynomial Ring in x over Number Field in b with defining polynomial x^3 - 2
+b horner | (b + 1)*t^2 + (b + 1)*t + b + 1 | Univariate Polynomial Ring in t over Number Field in b with defining polynomial x^3 - 2
+b at | 1 | Number Field in b with defining polynomial x^3 - 2
+b square | x^2 + (2*b + 2)*x + b^2 + 2*b + 1 | Univariate Polynomial Ring in x over Number Field in b with defining polynomial x^3 - 2
+b vectors | [b + 1, 2*b + 2] [b + 1, 2*b + 2]
+b matrix | [b + 1, 2*b + 2, 3*b + 3, 4*b + 4]
+b + list | ERR TypeError
+b + tuple | ERR TypeError
+b + str | ERR TypeError
+b - list | ERR TypeError
+b - tuple | ERR TypeError
+b - str | ERR TypeError
+b * list | ERR TypeError
+b * tuple | ERR TypeError
+b * str | ERR TypeError
+b / list | ERR TypeError
+b / tuple | ERR TypeError
+b / str | ERR TypeError
+c + x | x + zeta5 | Univariate Polynomial Ring in x over Cyclotomic Field of order 5 and degree 4
+x + c | x + zeta5 | Univariate Polynomial Ring in x over Cyclotomic Field of order 5 and degree 4
+c - x | -x + zeta5 | Univariate Polynomial Ring in x over Cyclotomic Field of order 5 and degree 4
+x - c | x - zeta5 | Univariate Polynomial Ring in x over Cyclotomic Field of order 5 and degree 4
+c * x | zeta5*x | Univariate Polynomial Ring in x over Cyclotomic Field of order 5 and degree 4
+x * c | zeta5*x | Univariate Polynomial Ring in x over Cyclotomic Field of order 5 and degree 4
+c / x | zeta5/x | Fraction Field of Univariate Polynomial Ring in x over Cyclotomic Field of order 5 and degree 4
+x / c | (-zeta5^3 - zeta5^2 - zeta5 - 1)*x | Univariate Polynomial Ring in x over Cyclotomic Field of order 5 and degree 4
+c == x | False False True
+c + x^2+1/2 | x^2 + zeta5 + 1/2 | Univariate Polynomial Ring in x over Cyclotomic Field of order 5 and degree 4
+x^2+1/2 + c | x^2 + zeta5 + 1/2 | Univariate Polynomial Ring in x over Cyclotomic Field of order 5 and degree 4
+c - x^2+1/2 | -x^2 + zeta5 - 1/2 | Univariate Polynomial Ring in x over Cyclotomic Field of order 5 and degree 4
+x^2+1/2 - c | x^2 - zeta5 + 1/2 | Univariate Polynomial Ring in x over Cyclotomic Field of order 5 and degree 4
+c * x^2+1/2 | zeta5*x^2 + 1/2*zeta5 | Univariate Polynomial Ring in x over Cyclotomic Field of order 5 and degree 4
+x^2+1/2 * c | zeta5*x^2 + 1/2*zeta5 | Univariate Polynomial Ring in x over Cyclotomic Field of order 5 and degree 4
+c / x^2+1/2 | zeta5/(x^2 + 1/2) | Fraction Field of Univariate Polynomial Ring in x over Cyclotomic Field of order 5 and degree 4
+x^2+1/2 / c | (-zeta5^3 - zeta5^2 - zeta5 - 1)*x^2 - 1/2*zeta5^3 - 1/2*zeta5^2 - 1/2*zeta5 - 1/2 | Univariate Polynomial Ring in x over Cyclotomic Field of order 5 and degree 4
+c == x^2+1/2 | False False True
+c + t | t + zeta5 | Univariate Polynomial Ring in t over Cyclotomic Field of order 5 and degree 4
+t + c | t + zeta5 | Univariate Polynomial Ring in t over Cyclotomic Field of order 5 and degree 4
+c - t | -t + zeta5 | Univariate Polynomial Ring in t over Cyclotomic Field of order 5 and degree 4
+t - c | t - zeta5 | Univariate Polynomial Ring in t over Cyclotomic Field of order 5 and degree 4
+c * t | zeta5*t | Univariate Polynomial Ring in t over Cyclotomic Field of order 5 and degree 4
+t * c | zeta5*t | Univariate Polynomial Ring in t over Cyclotomic Field of order 5 and degree 4
+c / t | zeta5/t | Fraction Field of Univariate Polynomial Ring in t over Cyclotomic Field of order 5 and degree 4
+t / c | (-zeta5^3 - zeta5^2 - zeta5 - 1)*t | Univariate Polynomial Ring in t over Cyclotomic Field of order 5 and degree 4
+c == t | False False True
+c + 3*t^2+2 | 3*t^2 + zeta5 + 2 | Univariate Polynomial Ring in t over Cyclotomic Field of order 5 and degree 4
+3*t^2+2 + c | 3*t^2 + zeta5 + 2 | Univariate Polynomial Ring in t over Cyclotomic Field of order 5 and degree 4
+c - 3*t^2+2 | -3*t^2 + zeta5 - 2 | Univariate Polynomial Ring in t over Cyclotomic Field of order 5 and degree 4
+3*t^2+2 - c | 3*t^2 - zeta5 + 2 | Univariate Polynomial Ring in t over Cyclotomic Field of order 5 and degree 4
+c * 3*t^2+2 | 3*zeta5*t^2 + 2*zeta5 | Univariate Polynomial Ring in t over Cyclotomic Field of order 5 and degree 4
+3*t^2+2 * c | 3*zeta5*t^2 + 2*zeta5 | Univariate Polynomial Ring in t over Cyclotomic Field of order 5 and degree 4
+c / 3*t^2+2 | 1/3*zeta5/(t^2 + 2/3) | Fraction Field of Univariate Polynomial Ring in t over Cyclotomic Field of order 5 and degree 4
+3*t^2+2 / c | (-3*zeta5^3 - 3*zeta5^2 - 3*zeta5 - 3)*t^2 - 2*zeta5^3 - 2*zeta5^2 - 2*zeta5 - 2 | Univariate Polynomial Ring in t over Cyclotomic Field of order 5 and degree 4
+c == 3*t^2+2 | False False True
+c + R(3) | zeta5 + 3 | Univariate Polynomial Ring in x over Cyclotomic Field of order 5 and degree 4
+R(3) + c | zeta5 + 3 | Univariate Polynomial Ring in x over Cyclotomic Field of order 5 and degree 4
+c - R(3) | zeta5 - 3 | Univariate Polynomial Ring in x over Cyclotomic Field of order 5 and degree 4
+R(3) - c | -zeta5 + 3 | Univariate Polynomial Ring in x over Cyclotomic Field of order 5 and degree 4
+c * R(3) | 3*zeta5 | Univariate Polynomial Ring in x over Cyclotomic Field of order 5 and degree 4
+R(3) * c | 3*zeta5 | Univariate Polynomial Ring in x over Cyclotomic Field of order 5 and degree 4
+c / R(3) | 1/3*zeta5 | Fraction Field of Univariate Polynomial Ring in x over Cyclotomic Field of order 5 and degree 4
+R(3) / c | -3*zeta5^3 - 3*zeta5^2 - 3*zeta5 - 3 | Univariate Polynomial Ring in x over Cyclotomic Field of order 5 and degree 4
+c == R(3) | False False True
+c + Z(0) | zeta5 | Univariate Polynomial Ring in t over Cyclotomic Field of order 5 and degree 4
+Z(0) + c | zeta5 | Univariate Polynomial Ring in t over Cyclotomic Field of order 5 and degree 4
+c - Z(0) | zeta5 | Univariate Polynomial Ring in t over Cyclotomic Field of order 5 and degree 4
+Z(0) - c | -zeta5 | Univariate Polynomial Ring in t over Cyclotomic Field of order 5 and degree 4
+c * Z(0) | 0 | Univariate Polynomial Ring in t over Cyclotomic Field of order 5 and degree 4
+Z(0) * c | 0 | Univariate Polynomial Ring in t over Cyclotomic Field of order 5 and degree 4
+c / Z(0) | ERR ZeroDivisionError
+Z(0) / c | 0 | Univariate Polynomial Ring in t over Cyclotomic Field of order 5 and degree 4
+c == Z(0) | False False True
+c sum | x^2 + x + zeta5 | Univariate Polynomial Ring in x over Cyclotomic Field of order 5 and degree 4
+c horner | zeta5*t^2 + zeta5*t + zeta5 | Univariate Polynomial Ring in t over Cyclotomic Field of order 5 and degree 4
+c at | 1 | Cyclotomic Field of order 5 and degree 4
+c square | x^2 + 2*zeta5*x + zeta5^2 | Univariate Polynomial Ring in x over Cyclotomic Field of order 5 and degree 4
+c vectors | [zeta5, 2*zeta5] [zeta5, 2*zeta5]
+c matrix | [zeta5, 2*zeta5, 3*zeta5, 4*zeta5]
+c + list | ERR TypeError
+c + tuple | ERR TypeError
+c + str | ERR TypeError
+c - list | ERR TypeError
+c - tuple | ERR TypeError
+c - str | ERR TypeError
+c * list | ERR TypeError
+c * tuple | ERR TypeError
+c * str | ERR TypeError
+c / list | ERR TypeError
+c / tuple | ERR TypeError
+c / str | ERR TypeError
+(x-a)(x+a) | x^2 - 2 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+roots | 2*a | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+K(f) converts | a + 2 | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+K(list) converts | 2*a + 1 | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
