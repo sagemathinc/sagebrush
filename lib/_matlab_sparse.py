@@ -874,6 +874,11 @@ def _matrix_op(name, a, b, cls, keep):
         return binop("ldivide", a, b)
     if name == "mldivide" and type(a) is Sparse:
         return _finish(mldivide(a, b), cls)
+    if name == "mrdivide" and type(b) is Sparse and b.m == b.n and b.n > MAX_DENSE_SOLVE:
+        # (a / b is (b.' \\ a.').', by the sparse factorizations of \\: b is too large to be made full)
+        if _m._dims(a)[1] != b.n:
+            raise _err("Matrix dimensions must agree.", "MATLAB:dimagree")
+        return _finish(_m.transpose(mldivide(_m.transpose(b), _m.transpose(a))), cls)
     if name == "mpower" and _is_scalar(b) and not _is_scalar(a):
         p = _m._scalar(b)
         if p == _math.floor(p) and p >= 0:

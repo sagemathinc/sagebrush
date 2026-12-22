@@ -102,6 +102,11 @@
   },
   "owner": "D0 browser interim (ruling d2): master's full and band caps and route (until every production browser's capacity covers js-heap and js-arraybuffer)"
  },
+ "lib/_matlab_sparse.py :: _matrix_op :: if name == \"mrdivide\" and type(b) is Sparse and b.m == b.n and b.n > MAX_DENSE_SOLVE: #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "chooses the sparse factorizations for a sparse right division too large to be made full: refuses no work"
+ },
  "lib/_matlab_sparse.py :: _small_triangular :: \"\"\"A \\\\ b for a triangular (or diagonal) sparse A of order at most MAX_DENSE_SOLVE, by substitution: O(nnz) #0": {
   "class": "none",
   "owner": "matlab",
