@@ -1,0 +1,37 @@
+# /linux/frame: what an in-browser agent can reach
+
+Claude Code and Codex run in a Linux guest inside `/linux/frame`, on the Linux origin. The Agents page on the app origin
+frames it (launch gate O1: no unkernel guest on the app origin). The guest runs its agent without permission prompts,
+so the limits below are the whole of what it can do outside its own Linux.
+
+## What the guest can reach
+
+- **The person's files:** only through Sagebrush's tools. The page answers them under a grant
+  (`web/workspace/agent-frame-host.ts`), and checks every call in the frame and in the page:
+  - the tool must be in the grant;
+  - the call must be for a chat whose turn this page sent on the current port;
+  - the actor must be that chat's agent.
+  - Reads cover the page's Files places.
+  - Writes and edits are allowed in this browser's storage only, where history is kept, credited to the agent, and on a
+    revision it has read.
+  - Run verbs (run_notebook, run_file, latex_build) are allowed on this browser's files, during the turn.
+- **No other access:** no shell on the person's computer, no keys, no page storage. The app origin and the Linux origin
+  share no storage.
+- **The network:** only through the relay. The relay connects only to an allow list of hosts, on port 443, with no IP
+  literals or private addresses.
+
+## What does not bound it
+
+- **The relay's host list is not an exfiltration boundary.**
+  - Account hosts (the model providers' APIs, GitHub, npm, PyPI) accept uploads under whatever credential the request
+    carries, including one an attacker supplies.
+  - Hosts served from a shared CDN can be reached by fronting.
+  - Inspecting TLS to tell these apart is out of scope by design.
+- **The bound is the grant's read reach.** An in-browser agent can send anything it can read to anyone, if text it reads
+  tells it to (prompt injection, for example in a file or a web page it reads).
+
+## Open decision
+
+The default read scope for real users is the owner's call:
+- every Files place, including the person's paired hosts, as now; or
+- this browser's files by default, with hosts and other Cloud places behind a per-chat switch, as for open models.
