@@ -248,8 +248,11 @@ class _LocalAt:
     """The local classes of F at the primes above p, modulo Q_p*: a
     coordinate map to bit masks, with the image of Q_p* divided out."""
 
-    def __init__(self, h, p):
+    def __init__(self, h, p, factors=None):
         self.h, self.p = h, p
+        # the flex algebra as a product of fields Q[x]/(f_i): the classes
+        # are computed in each factor (elements reduced mod f_i)
+        self.factors = factors or [list(h)]
         rat = [-1, p]
         if p == 2:
             rat.append(5)
@@ -266,8 +269,15 @@ class _LocalAt:
 
     def _call(self, elems):
         from _sagebrush_lib._engine import call
-        return call("nf_local_classes", f=[str(int(c)) for c in self.h], p=self.p, m=2,
-                    elems=[_elem_arg([_F(c) for c in x]) for x in elems])
+        out = {"primes": [], "coords": [[] for _ in elems], "vals": [[] for _ in elems]}
+        for f in self.factors:
+            d = call("nf_local_classes", f=[str(int(c)) for c in f], p=self.p, m=2,
+                     elems=[_elem_arg(_polmod([_F(c) for c in x], f)) for x in elems])
+            out["primes"] += d["primes"]
+            for i in range(len(elems)):
+                out["coords"][i] += d["coords"][i]
+                out["vals"][i] += d["vals"][i]
+        return out
 
     def _mask(self, per):
         m, s = 0, 0
@@ -453,29 +463,52 @@ def four_descent(g, verbose=False):
     alg = _Algebra(h)
     disc = _disc_quartic(g)
     S = sorted(set([2] + _factor_small(a) + _factor_small(disc)))
-    try:
-        d = call("bnf_relations", f=[str(x) for x in h], extra=S)
-    except (ValueError, RuntimeError) as err:
-        raise NotImplementedError("4-descent: the class group of the flex field: %s" % err)
-    if d.get("degree", 4) != 4:
-        raise NotImplementedError("4-descent: a reducible flex algebra")
-    fb = [tuple(q) for q in d["fb"]]
-    rels = d["rels"]
-    gam = [[_F(int(x), int(den)) for x in num] for num, den in d["elems"]]
-    gens = [[_F(-1), _F(0), _F(0), _F(0)]] + gam
-    inS = [q[0] in S for q in fb]
-    nonS = [j for j in range(len(fb)) if not inS[j]]
-    col = {j: i for i, j in enumerate(nonS)}
-    rows = [0]
-    for rel in rels:
-        m = 0
-        for j, ex in rel:
-            if j in col and ex & 1:
-                m ^= 1 << col[j]
-        rows.append(m)
+    fac = call("factor", f=[str(x) for x in h])["factors"]
+    if any(m > 1 for _, m in fac):
+        raise ValueError("4-descent: the quartic is not squarefree")
+    facs = [[int(c) for c in f] for f, _ in fac]
+    if any(len(f) == 2 for f in facs):
+        raise ValueError("4-descent: the quartic has a rational root")
+    idem = _idempotents(alg, facs)
+    gens, rows_blocks, fb_all, assumes_all, certified, dim_F, cyc = [], [], [], [], True, 0, []
+    for f, eps in zip(facs, idem):
+        try:
+            d = call("bnf_relations", f=[str(x) for x in f], extra=S)
+        except (ValueError, RuntimeError) as err:
+            raise NotImplementedError("4-descent: the class group of the flex field: %s" % err)
+        fb = [tuple(q) for q in d["fb"]]
+        n_f = len(f) - 1
+        def lift(y, eps=eps):
+            # y in Q[x]/(f) -> F with the other components 1
+            yy = [_F(c) for c in y] + [_F(0)] * (4 - len(y))
+            one = [_F(1), _F(0), _F(0), _F(0)]
+            return [u + w - z for u, w, z in zip(alg.mul(yy, eps), one, eps)]
+        gam = [[_F(int(x), int(den)) for x in num] for num, den in d["elems"]]
+        inS = [q[0] in S for q in fb]
+        nonS = [j for j in range(len(fb)) if not inS[j]]
+        col = {j: i for i, j in enumerate(nonS)}
+        block = [0]
+        for rel in d["rels"]:
+            m = 0
+            for j, ex in rel:
+                if j in col and ex & 1:
+                    m ^= 1 << col[j]
+            block.append(m)
+        dim_F += (d["r1"] + d["r2"] - 1) + 1 + len(fb) - len(_span(block))
+        gens += [lift([_F(-1)] + [_F(0)] * (n_f - 1))] + [lift(y) for y in gam]
+        rows_blocks.append((block, len(nonS)))
+        fb_all += fb
+        assumes_all += d.get("assumes", ["GRH"])
+        certified = certified and bool(d.get("certified", False))
+        cyc.append(d["cyc"])
+    # valuations off S, block-diagonal over the factors
+    rows, shift = [], 0
+    for block, width in rows_blocks:
+        rows += [m << shift for m in block]
+        shift += width
     ker = _nullspace(rows)
-    rank_off = len(_span(rows))
-    dim_F = (d["r1"] + d["r2"] - 1) + 1 + len(fb) - rank_off
+    gam = gens
+    fb = fb_all
     # quadratic characters at degree-1 primes outside the factor base: a
     # basis of F(S,2) among the kernel vectors
     fbp = {q[0] for q in fb}
@@ -527,7 +560,7 @@ def four_descent(g, verbose=False):
     nrows = [_combine(norms, c) for c in chosen]
     nker = _nullspace(nrows)
     e0 = _solve_affine(nrows, qvec(a))
-    assumes = unproven(d.get("assumes", ["GRH"]))
+    assumes = unproven(sorted(set(assumes_all)) or ["GRH"])
     if e0 is None:
         return {"coverings": [], "xi": [], "dim": None, "assumes": assumes, "S": S, "reason": "no element of norm a"}
     # local conditions, as affine conditions on the coefficient vector over chosen
@@ -538,7 +571,7 @@ def four_descent(g, verbose=False):
         return {"coverings": [], "xi": [], "dim": None, "assumes": assumes, "S": S, "reason": "C(R) is empty"}
     places.append(("oo", [rmod(_combine(gsig, c)) for c in chosen], rco, lambda m: rmod(m)))
     for p in S:
-        loc = _LocalAt(h, p)
+        loc = _LocalAt(h, p, facs)
         gm, _ = loc.classes(gens)
         img = _local_image(alg, a, g, p, loc)
         co = _coset(img)
@@ -620,7 +653,7 @@ def four_descent(g, verbose=False):
     for A, B in covs:
         _check_pencil(A, B, g)
     return {"coverings": covs, "xi": xis, "dim": len(sub_mod), "raw": raw, "automorphisms": len(autos), "assumes": assumes, "S": S,
-            "class_group": d["cyc"], "certified": bool(d.get("certified", False))}
+            "class_group": cyc, "certified": certified}
 
 
 def _element_of_chosen(e, chosen, gens, alg):
@@ -1270,3 +1303,43 @@ def minimise_at_2(A, B, g, rounds=60):
         if not improved:
             return A, B
     return A, B
+
+
+
+def _polmod(x, f):
+    """x (coefficients over 1, t, ..., constant first) mod the monic f."""
+    x = list(x)
+    n = len(f) - 1
+    for k in range(len(x) - 1, n - 1, -1):
+        c = x[k]
+        if c:
+            for i in range(n):
+                x[k - n + i] -= c * f[i]
+        x[k] = 0
+    return x[:n]
+
+
+def _idempotents(alg, facs):
+    """The idempotents of F = Q[x]/(h) for its factors f_i (e_i = 1 mod
+    f_i, 0 mod the others), as elements of F."""
+    if len(facs) == 1:
+        return [[_F(1), _F(0), _F(0), _F(0)]]
+    f1, f2 = facs
+    # u f1 + v f2 = 1 with deg u, v < 2: a 4 x 4 linear system
+    def polmul(a, b):
+        r = [_F(0)] * (len(a) + len(b) - 1)
+        for i, x in enumerate(a):
+            for j, y in enumerate(b):
+                r[i + j] += x * y
+        return r
+    cols = []
+    for basis in ([1, 0], [0, 1]):
+        cols.append((polmul([_F(c) for c in basis], [_F(c) for c in f1]) + [_F(0)] * 4)[:4])
+    for basis in ([1, 0], [0, 1]):
+        cols.append((polmul([_F(c) for c in basis], [_F(c) for c in f2]) + [_F(0)] * 4)[:4])
+    M = [[cols[j][i] for j in range(4)] for i in range(4)]
+    sol = [sum(r[k] * t for k, t in enumerate([_F(1), _F(0), _F(0), _F(0)])) for r in _inverse(M)]
+    u, v = sol[:2], sol[2:]
+    e1 = (polmul(v, [_F(c) for c in f2]) + [_F(0)] * 4)[:4]     # 1 mod f1, 0 mod f2
+    e2 = [_F(int(i == 0)) - c for i, c in enumerate(e1)]
+    return [e1, e2]
