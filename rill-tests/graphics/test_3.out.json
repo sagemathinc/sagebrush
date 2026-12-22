@@ -443,6 +443,60 @@
    "status": 0,
    "stderr": "Warning message:\nIn bplt(at[i], wid = width[i], stats = z$stats[, i], out = z$out[z$group ==  :\n  Outlier (Inf) in boxplot 1 is not drawn\n",
    "stdout": ""
+  },
+  {
+   "id": "boxplot-formula-by-name-subset",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 2\n$n\n[1] 1 2\n\n$names\n[1] \"a\" \"b\"\n\n$stats\n     [,1] [,2]\n[1,]    5    4\n[2,]    5    4\n[3,]    5    5\n[4,]    5    6\n[5,]    5    6\n\n[1] 1 2\n[1] 1 1\n[1] 0.42 2.58 4.96 6.04\n"
+  },
+  {
+   "id": "boxplot-formula-by-name-subset-column",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 3\n"
+  },
+  {
+   "id": "boxplot-formula-by-name-no-data",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2\n"
+  },
+  {
+   "id": "boxplot-formula-by-name-second",
+   "status": 1,
+   "stderr": "Error in boxplot.default(data = d, formula = y ~ g) : \n  argument \"x\" is missing, with no default\nCalls: boxplot -> boxplot.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "boxplot-formula-by-name-not-one",
+   "status": 1,
+   "stderr": "Error in boxplot.default(formula = 1:3) : \n  argument \"x\" is missing, with no default\nCalls: boxplot -> boxplot.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "boxplot-formula-data-shortened-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2\n[1] \"a\" \"b\"\n     [,1] [,2]\n[1,]    5    4\n[2,]    5    4\n[3,]    5    5\n[4,]    5    6\n[5,]    5    6\n[1] 2 2\n[1] \"a\" \"b\"\n     [,1] [,2]\n[1,]    3    4\n[2,]    3    4\n[3,]    4    5\n[4,]    5    6\n[5,]    5    6\n[1] 1 2\n[1] \"a\" \"b\"\n     [,1] [,2]\n[1,]    5    4\n[2,]    5    4\n[3,]    5    5\n[4,]    5    6\n[5,]    5    6\n[1] 1 2\n[1] \"a\" \"b\"\n     [,1] [,2]\n[1,]    5    4\n[2,]    5    4\n[3,]    5    5\n[4,]    5    6\n[5,]    5    6\n[1] 0.42 2.58 3.92 6.08\n"
+  },
+  {
+   "id": "boxplot-formula-arguments-in-other-orders",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2\n[1] 1 2\n[1] 1 2\n"
+  },
+  {
+   "id": "boxplot-formula-do-call",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 1\n[1] 1 2\n[1] 1 2\n"
+  },
+  {
+   "id": "boxplot-formula-mtcars-subset",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  2  7 14\n[1]  2  7 14\n"
   }
  ],
  "file": "rill-tests/graphics/test_3.R",
