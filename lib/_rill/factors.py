@@ -150,7 +150,9 @@ def factor(sess, call, args, force_ordered=False):
             if any(l is None for l in levels):
                 raise NotSupported("factor() with NA among the levels")
         ex = _arg(args, "exclude")
-        if ex is not MISSING and not (isinstance(ex, RVector) and ex.type == "logical" and (len(ex.data) == 1 and list(ex.data) == [None])):
+        explicit_exclude = ex is not MISSING and not (isinstance(ex, RVector) and ex.type == "logical" and (
+            len(ex.data) == 1 and list(ex.data) == [None]))
+        if explicit_exclude:
             excluded = _strings(ex, "factor(exclude =)")
             if lv is MISSING and None not in excluded and any(s is None for s in values):
                 # (R: an exclude without NA makes NA a level of its own, sorted last, which Rill doesn't model yet;
@@ -158,11 +160,40 @@ def factor(sess, call, args, force_ordered=False):
                 raise NotSupported("factor() whose exclude = keeps NA as a level")
             drop = set(s for s in excluded if s is not None)
             levels = [l for l in levels if l not in drop]
-        if len(set(levels)) != len(levels):
-            raise NotSupported("factor() with duplicated levels")
-        where = {l: k + 1 for k, l in enumerate(levels)}
+        # (a value takes its level's first place; a level given again matches nothing, R 4.5.3:
+        # factor(1:3, levels = c(1, 2, 2), labels = c("a", "b", "c")) has levels "a" "b" "c" and codes 1 2 NA)
+        where = {}
+        for k, l in enumerate(levels):
+            where.setdefault(l, k + 1)
         codes = [None if s is None else where.get(s) for s in values]
         lab = _arg(args, "labels")
+        duplicated = len(where) != len(levels)
+        if duplicated and explicit_exclude:
+            # (R excludes by value, exclude = FALSE dropping a level 0, which moves the places; refused)
+            raise NotSupported("factor() with duplicated levels and exclude =")
+        if lab is MISSING and duplicated:
+            # (without labels, R's own error from levels<-, at the first level given again, R 4.5.3:
+            # factor(1:3, levels = c(1, 2, 2)) is "factor level [3] is duplicated")
+            first = next(k for k, l in enumerate(levels) if where[l] != k + 1)
+            e = RError("factor level [%d] is duplicated" % (first + 1),
+                       Lang(sym("levels<-"), [(None, sym("*tmp*")),
+                                              ("value", Lang(sym("as.character"), [(None, sym("levels"))]))]))
+            e.frames = ("ordered", "factor") if force_ordered else ("factor",)
+            raise e
+        if duplicated:
+            # (R matches integer and logical values with numeric or logical levels by value, and doubles, strings
+            # and mixed kinds by their text, R 4.5.3: factor(1L, levels = c(1 + 1e-15, 1 + 1e-15, 1), labels =
+            # c("a", "b", "c")) is "c", factor(0.1 + 0.2, levels = c(0.3, 0.3), labels = "x") is "x1", and
+            # factor(100000, levels = c(100000L, 100000L), labels = "x") is NA ("1e+05" against "100000"))
+            if was_factor or not isinstance(lv, RVector) or lv.attrs:
+                raise NotSupported("factor() with duplicated levels of this kind")
+            if x.type in ("integer", "logical") and lv.type in ("integer", "double", "logical"):
+                if any(v is None or v != v for v in lv.data):
+                    raise NotSupported("factor() with duplicated levels and NaN among them")
+                at = {}
+                for k, v in enumerate(lv.data):
+                    at.setdefault(float(v), k + 1)
+                codes = [None if v is None else at.get(float(v)) for v in x.data]
         if lab is not MISSING:
             labels = _strings(lab, "factor(labels =)")
             k = len(levels)
@@ -403,13 +434,23 @@ def cut(sess, call, args):
             levels = None
         else:
             levels = _strings(lab, "cut(labels =)")
-            if len(levels) != k or len(set(levels)) != k or any(l is None for l in levels):
+            if len(levels) != k or any(l is None for l in levels):
                 raise NotSupported("cut() with these labels")
         codes = []
         for e in xs:
             codes.append(None if e is None else _interval(e, breaks, right, lowest))
         if levels is None:
             return RVector("integer", codes)
+        merged = list(dict.fromkeys(levels))
+        if len(merged) != len(levels) and lab.type != "character":
+            # (R reads repeated non-string labels otherwise: cut(1:2, 0:2, labels = c(TRUE, TRUE)) is an error)
+            raise NotSupported("cut() with repeated labels that aren't strings")
+        if len(merged) != len(levels):
+            # (a label given twice merges its intervals into one level, at the first's place, R 4.5.3:
+            # cut(1:3, breaks = 0:3, labels = c("a", "b", "a")) has levels "a" "b" and codes 1 2 1)
+            at = {l: i + 1 for i, l in enumerate(merged)}
+            codes = [None if c is None else at[levels[c - 1]] for c in codes]
+            levels = merged
         return make(codes, levels, ordered)
 
 
