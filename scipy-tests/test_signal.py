@@ -324,6 +324,21 @@ for name, v in (("128", np.complex128(3)), ("64", np.complex64(3 + 2j)), ("2.5",
     show("complex-wlen-fp-" + name, lambda: find_peaks(y, prominence=0, wlen=v))
     show("complex-wlen-widths-" + name, lambda: peak_widths(y, [2], wlen=v))
 
+# rel_height is a C double: a NumPy complex number is cast with a
+# ComplexWarning, a 0-d array is its item's float() (a string's number, no
+# complex one)
+for name, v in (("128", np.complex128(0.5)), ("64", np.complex64(0.5 + 3j)), ("0d-128", np.array(0.5 + 0j)),
+                ("0d-64", np.array(0.5 + 1j, np.complex64)), ("1d-128", np.array([0.5 + 0j])), ("python", 0.5 + 0j),
+                ("0d-str", np.array("0.5")), ("0d-str-spaces", np.array(" 5e-1 ")), ("0d-not-number", np.array("x")),
+                ("0d-bytes", np.array(b"0.5")), ("0d-object-str", np.array("0.5", object)),
+                ("0d-object", np.array(Fraction(1, 2), object)), ("0d-none", np.array(None)),
+                ("1d-str", np.array(["0.5"])), ("str", "0.5"), ("np-str", np.str_("0.5")), ("bytes", b"0.5"),
+                ("none", None), ("true", np.True_), ("0d-object-128", held(np.complex128(0.5 + 1j))),
+                ("0d-object-64", held(np.complex64(0.5))), ("0d-object-complex", held(0.5 + 1j))):
+    show("rel-" + name, lambda: peak_widths(y, [2], rel_height=v))
+    show("rel-fp-" + name, lambda: find_peaks(y, width=0, rel_height=v))
+    show("rel-data-two-" + name, lambda: peak_widths(y, [2], rel_height=v, prominence_data=(1, 2)))
+
 # The warning's class, as SciPy names it
 with warnings.catch_warnings(record=True) as ws:
     warnings.simplefilter("always")

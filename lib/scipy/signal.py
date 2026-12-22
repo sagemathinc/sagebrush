@@ -155,7 +155,8 @@ def _real(value):
                        stacklevel=4)
         value = value.real
     if isinstance(value, (str, bytes)) or not (hasattr(value, "__float__") or hasattr(value, "__index__")):
-        raise TypeError("must be real number, not %s" % type(value).__name__)
+        module = "numpy." if isinstance(value, np.generic) else ""
+        raise TypeError("must be real number, not %s%s" % (module, type(value).__name__))
     return float(value)
 
 
@@ -329,9 +330,9 @@ def _peak_prominences(x, peaks, wlen):
 
 
 def _peak_widths(x, peaks, rel_height, *prominence_data):
-    rel_height = _real(rel_height)
     if len(prominence_data) != 3:
         raise TypeError("_peak_widths() takes exactly 6 positional arguments (%d given)" % (3 + len(prominence_data)))
+    rel_height = _real(rel_height)
     prominences = _buffer(prominence_data[0], "prominences", np.float64, "float64_t")
     left_bases = _buffer(prominence_data[1], "left_bases", np.intp, "intp_t")
     right_bases = _buffer(prominence_data[2], "right_bases", np.intp, "intp_t")
