@@ -94,6 +94,7 @@
     "differs": [
       "Only dense Jacobians are supported. A non-None jac_sparsity raises NotImplementedError.",
       "Rounding in matrix products and LU solves can change adaptive steps and evaluation counts.",
+      "For one equation with jac given, a derivative with an extra dimension (such as [-y]) is accepted, as by Radau; SciPy's BDF raises ValueError.",
       "The solver copies y0; in SciPy an array of floats is itself the solver's y, so changing one changes the other. A complex y can't be assigned to a solver started with a real y0 (TypeError)."
     ],
     "status": "partial",

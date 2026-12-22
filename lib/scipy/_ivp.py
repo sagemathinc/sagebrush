@@ -153,8 +153,14 @@ def _complex_reciprocal(z):
 def solve_lu(lu, b):
     finite(b)
     rows, piv = lu
-    x = b.tolist()
     n = len(rows)
+    if b.shape[0] != n:
+        raise ValueError("Shapes of lu %s and b %s are incompatible" % ((n, n), b.shape))
+    if b.ndim > 1:
+        # (a right-hand side with an extra dimension, from a derivative with one: its columns, as LAPACK's)
+        cols = b.reshape(n, -1)
+        return np.array([solve_lu(lu, cols[:, j]) for j in range(cols.shape[1])], dtype=b.dtype).T.reshape(b.shape)
+    x = b.tolist()
     for i, p in enumerate(piv):
         x[i], x[p] = x[p], x[i]
     for i in range(n):
@@ -407,6 +413,9 @@ def solve_bdf_system(fun, t_new, y_predict, c, psi, LU, scale, tol):
             break
 
         dy = solve_lu(LU, c * f - psi - d)
+        if dy.ndim > 1 and dy.size == 1:
+            # (a one-value state's derivative with an extra dimension: SciPy's BDF fails here, its other solvers don't)
+            dy = dy.reshape(y.shape)
         dy_norm = norm(dy / scale)
 
         if dy_norm_old is None:
