@@ -621,7 +621,11 @@ export class IdbStore {
     if (out.refused) return `not saved: ${out.refused}`;
     if (out.marked) return { marked: true };
     if (out.conflict) return { conflict: out.conflict };
-    getChannel()?.postMessage({ from: tabId, id: this.id, doc: out.rec });
+    // A ready peer can keep this committed revision before its own edit
+    // when the saving page is still loading its classic history.
+    const pending = !!(this.pendingHistorySave && opts.base && !jw);
+    if (pending) try { this.pendingHistorySave(out.rec, opts.base); } catch (e) { console.warn("history:", e); }
+    getChannel()?.postMessage({ from: tabId, id: this.id, doc: out.rec, pending: pending ? opts.base : undefined });
     // (and to this tab's other stores of the notebook: a write through the workspace (an agent paired with this page,
     // workspace.write) reaches the notebook shown here as another tab's would; never the store that saved it)
     // (each on its own: one that throws is said and the rest still told; the save, already committed, still succeeds)
@@ -630,7 +634,7 @@ export class IdbStore {
   }
   subscribe(f) {
     if (!getChannel()) return () => {};
-    const g = (m) => { if (m.id === this.id) f(m.doc); };
+    const g = (m) => { if (m.id === this.id) f(m.doc, m.pending); };
     g.store = this;
     channelSubs.add(g);
     return () => channelSubs.delete(g);
