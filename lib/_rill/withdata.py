@@ -34,7 +34,7 @@ per element of data, are reserved (as strings) for as long as expr runs.
 """
 
 from . import mem
-from .eval import LazyArg, NotSupported, RError, _LoopJump
+from .eval import Forcing, LazyArg, NotSupported, RError, _LoopJump, pending_calls
 from .values import NULL, Lang, RList, RVector, sym
 
 # (R 4.5.3's primitives among Rill's builtins and evaluator forms, recorded from the oracle with is.primitive():
@@ -43,7 +43,7 @@ PRIMITIVES = frozenset("""! != $ %% %*% %/% & * + - / : < <= == > >= Im Re [ [<-
 as.complex as.double as.integer as.logical as.numeric as.raw attr c class crossprod cummax cummin cumprod cumsum dim
 dimnames invisible is.character is.complex is.double is.finite is.infinite is.integer is.list is.logical is.na is.nan
 is.null is.numeric length list max min names names<- prod range rep seq_along seq_len sum tcrossprod |
-( { && || <- = <<- quote ~ $<- sqrt exp expm1 log log10 log2 log1p floor ceiling trunc round signif""".split())
+( { && || <- = <<- quote ~ $<- sqrt exp expm1 log log10 log2 log1p floor ceiling trunc round signif if""".split())
 
 FRAMES = ("with", "with.default", "eval", "eval")
 EVAL_CALL = Lang(sym("eval"), [(None, Lang(sym("substitute"), [(None, sym("expr"))])), (None, sym("data")),
@@ -62,6 +62,9 @@ def _closure_frames(calls):
     from .base import METHODS
     out = []
     for c in calls:
+        if isinstance(c, Forcing):
+            out.append(c.call.fn.name)
+            continue
         name = getattr(c.fn, "name", None)
         if name in PRIMITIVES:
             continue
@@ -73,14 +76,17 @@ def _closure_frames(calls):
 
 def _pending(sess, base):
     """The calls whose arguments are being evaluated, from the evaluations begun at stack depth base on."""
-    return [k[1] for konts in sess.stacks[base:] for k in konts if k[0] == "args"]
+    return [c for konts in sess.stacks[base:] for c in pending_calls(konts)]
 
 
 def warning_call(sess):
     """The call R names for a warning raised inside with() without a call of its own: the innermost closure whose
-    argument is being evaluated, else eval's."""
+    argument is being evaluated, else eval's; None where a builtin forces its own formal, whose warnings are named
+    as outside with() (Session._context_call)."""
     from .base import METHODS
     for c in reversed(_pending(sess, sess.scopes[-1][1])):
+        if isinstance(c, Forcing):
+            return None
         name = getattr(c.fn, "name", None)
         if name in PRIMITIVES:
             continue
