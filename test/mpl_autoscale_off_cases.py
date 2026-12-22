@@ -106,7 +106,7 @@ for label, first in (("plot", lambda ax: None), ("bar", lambda ax: ax.bar([7, 8]
     print("as without the plot,", label, views[0] == views[1])
 
 # rcParams' axes.autolimit_mode 'round_numbers': an autoscaled view rounded out to the automatic ticks, not with ticks
-# set (a view rounded before they were stays, until autoscaled again).
+# set (a view rounded before they were stays, until autoscaled again), nor when autoscaled with tight=True.
 for label, f in (
         ("plot", lambda ax: None),
         ("ticks set", lambda ax: ax.set_xticks([0, 1, 2, 3])),
@@ -116,5 +116,14 @@ for label, f in (
         ("no ticks, read", lambda ax: (ax.get_xlim(), ax.set_xticks([]))[1]),
         ("log, ticks set", lambda ax: (
             ax.set_xscale("log"), ax.plot([3, 50], [1, 2]), ax.set_xticks([10]), ax.autoscale_view())[3]),
-        ("bar's labels", lambda ax: ax.bar([1, 2], [3, 4], tick_label=["a", "b"]) and None)):
+        ("bar's labels", lambda ax: ax.bar([1, 2], [3, 4], tick_label=["a", "b"]) and None),
+        ("axis('tight')", lambda ax: (ax.autoscale_view(), ax.axis("tight"))[1]),
+        ("axis('image')", lambda ax: ax.axis("image")),
+        ("axis('auto')", lambda ax: ax.axis("auto")),
+        ("axis('tight'), then autoscale() and data", lambda ax: (
+            ax.axis("tight"), ax.autoscale(), ax.plot([1, 2], [1, 7.3]))[1]),
+        ("axis('tight'), then 'auto'", lambda ax: (ax.axis("tight"), ax.axis("auto"))[1]),
+        ("autoscale_view(tight=True)", lambda ax: ax.autoscale_view(tight=True)),
+        ("autoscale_view(tight=True), then False", lambda ax: (
+            ax.autoscale_view(tight=True), ax.autoscale_view(tight=False))[1])):
     limits("round_numbers, " + label, f, "round_numbers")

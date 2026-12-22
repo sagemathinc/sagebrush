@@ -5407,8 +5407,11 @@ class Axes:
     def autoscale_view(self, tight=None, scalex=True, scaley=True):
         """As matplotlib's: the view autoscaled now to the data limits, with the margins, on the axes scalex and scaley
         name that autoscale and have data (a view set_xticks widened or scalex=False kept is forgotten); limits set
-        stay.  tight= changes nothing here."""
+        stay.  tight=True: no rounding out to the ticks under rcParams' axes.autolimit_mode 'round_numbers', from now
+        on; False: rounded; None: as it was."""
         self._flush_datalim(scalex, scaley)
+        if tight is not None:
+            self._opts["_tight"] = bool(tight)
         for a, scale in (("x", scalex), ("y", scaley)):
             if scale and self._autoscale_on(a) and self._has_data(a):
                 self._autoscale_axis(a)
@@ -7394,6 +7397,8 @@ class Axes:
                 from matplotlib._axes_geometry import set_aspect
                 self.autoscale(True)
                 set_aspect(self, "auto")
+                # (autoscaled now, rounded out to the ticks under 'round_numbers' unless 'tight' or 'image')
+                self.autoscale_view(tight=arg in ("tight", "image"))
                 if arg == "equal":
                     set_aspect(self, "equal", "datalim")
                 elif arg in ("scaled", "image", "tight"):
