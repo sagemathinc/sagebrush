@@ -146,7 +146,7 @@ class GObj(_m.HandleObj):
     def reset_props(self):
         """every property at its default: the class's, or the nearest one set on an ancestor (DefaultLineLineWidth)"""
         d = self.defaults()
-        for k, v in (("HandleVisibility", "on"), ("Tag", ""), ("Visible", "on")):
+        for k, v in (("HandleVisibility", "on"), ("Tag", ""), ("Visible", "on"), ("CreateFcn", ""), ("DeleteFcn", "")):
             d.setdefault(k, _m.Char(v))
         d.setdefault("UserData", np.zeros((0, 0)))
         self.props.clear()
@@ -290,8 +290,16 @@ class GObj(_m.HandleObj):
 
 def _invalidate(o):
     """o and everything under it deleted: deleting (or closing) an object deletes its children"""
+    if not o.valid:
+        return
+    if not getattr(o, "leaving", False):
+        # (its DeleteFcn first, with the object still there)
+        o.leaving = True
+        _callback(o, "DeleteFcn")
+        if not o.valid:
+            return
     o.valid = False
-    for c in o.children:
+    for c in list(o.children):
         _invalidate(c)
     if isinstance(o, Figure):
         # (the layout's title, and sgtitle's)
@@ -303,12 +311,29 @@ def _invalidate(o):
     for name in ("title", "subtitle", "xlabel", "ylabel", "zlabel"):
         t = getattr(o, name, None)
         if isinstance(t, GObj):
-            t.valid = False
+            _invalidate(t)
     # (its legend and colorbar too: closing a figure deletes them with their axes, Codex train review on #12733)
     for name in ("legend", "colorbar"):
         t = getattr(o, name, None)
         if isinstance(t, GObj) and t is not o:
             _invalidate(t)
+
+
+def _callback(o, name):
+    """the function handle, or {function handle, more arguments}, in o's property name called with o and an empty event;
+    its error is a warning, as MATLAB reports a callback's"""
+    fn = o.props.get(name)
+    more = []
+    if type(fn) is _m.Cell and fn.a:
+        fn, more = fn.a[0], list(fn.a[1:])
+    if fn is None or _m._istext(fn) and not _m._text(fn).strip():
+        return
+    if not _m._iscallable(fn):
+        raise _m._err("%s: a callback given as text is not supported: use a function handle." % name)
+    try:
+        _m._call(fn, [o, np.zeros((0, 0))] + more, 0)
+    except _m.MatlabError as e:
+        _m.warning_("Error while evaluating %s %s.\n%s" % (type(o).__name__, name, e))
 
 
 def _converted(o, k, value):
@@ -395,7 +420,7 @@ class Figure(GObj):
         return {"Number": 1.0, "Name": _m.Char(""), "Visible": _m.Char("on"), "Color": _rgb_value((1, 1, 1)),
                 "Position": np.array([[100.0], [100.0], [560.0], [420.0]]), "CurrentAxes": None, "NumberTitle": _m.Char("on"),
                 "Units": _m.Char("pixels"), "Tag": _m.Char(""), "UserData": np.zeros((0, 0)), "IntegerHandle": _m.Char("on"),
-                "CloseRequestFcn": _m.Char("closereq")}
+                "CloseRequestFcn": _m.Char("closereq"), "InnerPosition": None}
 
     def get_prop(self, k):
         if k == "CurrentAxes":
@@ -403,6 +428,9 @@ class Figure(GObj):
             return a if a is not None else np.zeros((0, 0))
         if k == "Number" and _m._text(self.props["IntegerHandle"]) == "off":
             return np.zeros((0, 0))
+        if k in ("Position", "InnerPosition"):
+            # (kept in pixels; read in the figure's Units)
+            return _colvec(_screen_units(_vec(self.props["Position"]), _m._text(self.props["Units"]).lower(), False))
         return self.props[k]
 
     def set_prop(self, k, value):
@@ -413,6 +441,14 @@ class Figure(GObj):
                 raise _m._err("CurrentAxes must be an axes of the figure.")
             self.current_axes = value
             return
+        if k in ("Position", "InnerPosition"):
+            v = _vec(value)
+            if len(v) != 4 or not all(math.isfinite(t) for t in v) or v[2] <= 0 or v[3] <= 0:
+                raise _m._err("Position must be [left bottom width height], finite, with a positive width and height.")
+            self.props["Position"] = _colvec(_screen_units(v, _m._text(self.props["Units"]).lower(), True))
+            return
+        if k == "Units":
+            value = _units_word(value)
         self.props[k] = value
 
     def reset_props(self):
@@ -559,9 +595,18 @@ class Axes(GObj):
             return self.auto_clim()
         if k in ("XTick", "YTick", "ZTick") and _m._text(self.props[k + "Mode"]) == "auto":
             l = _vec(self.get_prop(k[0] + "Lim"))
+            at = self.bar_ticks(k[0])
+            if at:
+                return _colvec(at)
+            if _m._text(self.props[k[0] + "Scale"]) == "log":
+                at = _decades(l[0], l[1])
+                if at:
+                    return _colvec([10.0 ** p for p in at])
             return _colvec(_tick_values(l[0], l[1], 3 if k == "ZTick" and self.is3d() else 5))
         if k in ("XTickLabel", "YTickLabel", "ZTickLabel") and _m._text(self.props[k + "Mode"]) == "auto":
             t = _vec(self.get_prop(k[0] + "Tick"))
+            if _m._text(self.props[k[0] + "Scale"]) == "log" and t and all(v > 0 and v == 10.0 ** round(math.log10(v)) for v in t):
+                return _m.Cell([_m.Char("10^{%d}" % round(math.log10(v))) for v in t], (len(t), 1))
             return _m.Cell([_m.Char(_m._text(_m.num2str_(v))) for v in t], (len(t), 1))
         if k == "ColorOrderIndex":
             return float(self.color_index % max(1, _m._dims(self.props["ColorOrder"])[0]) + 1)
@@ -628,10 +673,7 @@ class Axes(GObj):
             self.manual_pos = _normalized(v, _m._text(self.props["Units"]).lower(), self.figure())
             return
         if k == "Units":
-            t = _m._text(value).lower()
-            if t not in _UNITS:
-                raise _m._err("Units must be 'normalized', 'pixels', 'inches', 'centimeters', 'points' or 'characters'.")
-            self.props[k] = _m.Char(t)
+            self.props[k] = _units_word(value)
             return
         if k == "LineStyleOrder":
             # (validated before it is installed: a rejected order, an empty one included, leaves the previous one,
@@ -728,6 +770,7 @@ class Axes(GObj):
     def reset(self):
         """cla reset: every object gone, and every property but Position and Units at its default"""
         self.clear_children(True)
+        self.__dict__.pop("zoom_base", None)
         if self.colorbar is not None:
             self.colorbar.delete()
         units = self.props["Units"]
@@ -736,6 +779,14 @@ class Axes(GObj):
         for t in (self.title, self.xlabel, self.ylabel, self.zlabel, self.subtitle):
             t.reset_props()
         self.title.props["FontWeight"] = _m.Char("bold")
+
+    def bar_ticks(self, axis):
+        """a bar chart of a few bars has a tick at each bar, on the axis they stand on; None otherwise"""
+        bars = [c for c in self.children if type(c) is Bar and c.valid]
+        if not bars or axis != ("Y" if _m._text(bars[0].props["Horizontal"]) == "on" else "X"):
+            return None
+        at = sorted(set(t for c in bars for t in _vec(c.props["XData"])))
+        return at if 0 < len(at) <= 12 else None
 
     def tight_method(self, axis):
         return _m._text(self.props.get(axis.upper() + "LimitMethod", _m.Char("tickaligned"))) == "tight"
@@ -791,6 +842,24 @@ class Axes(GObj):
 
 
 _UNITS = {"normalized": None, "pixels": 1.0, "inches": 96.0, "centimeters": 96 / 2.54, "points": 96 / 72, "characters": 7.0}
+
+
+def _units_word(value):
+    t = _m._text(value).lower() if _m._istext(value) else ""
+    if t not in _UNITS:
+        raise _m._err("Units must be 'normalized', 'pixels', 'inches', 'centimeters', 'points' or 'characters'.")
+    return _m.Char(t)
+
+
+def _screen_units(v, units, to_pixels):
+    """a figure's position from units to pixels, or from pixels to units, on groot's ScreenSize"""
+    if len(v) != 4 or units == "pixels":
+        return list(v)
+    w, h = _vec(_root.props["ScreenSize"])[2:4]
+    a, b = (w, h) if units == "normalized" else (_UNITS[units], 15.0 if units == "characters" else _UNITS[units])
+    if to_pixels:
+        return [v[0] * a + 1, v[1] * b + 1, v[2] * a, v[3] * b]
+    return [(v[0] - 1) / a, (v[1] - 1) / b, v[2] / a, v[3] / b]
 
 
 def _fig_size(f):
@@ -1093,7 +1162,8 @@ class Bar(GObj):
     def defaults(self):
         return {"XData": np.zeros((0, 1)), "YData": np.zeros((0, 1)), "BarWidth": 0.8, "FaceColor": _rgb_value(COLOR_ORDER[0]),
                 "EdgeColor": _rgb_value((0, 0, 0)), "Horizontal": _m.Char("off"), "DisplayName": _m.Char(""),
-                "BaseValue": 0.0, "FaceAlpha": 1.0, "GroupIndex": 1.0, "GroupCount": 1.0, "XEndPoints": None, "YEndPoints": None}
+                "BaseValue": 0.0, "FaceAlpha": 1.0, "GroupIndex": 1.0, "GroupCount": 1.0, "XEndPoints": None, "YEndPoints": None,
+                "Labels": _m.Cell([], (0, 0)), "Interpreter": _m.Char("tex")}
 
     def get_prop(self, k):
         if k in ("XEndPoints", "YEndPoints"):
@@ -1175,7 +1245,7 @@ class Contour(GObj):
     def defaults(self):
         return {"XData": np.zeros((0, 0)), "YData": np.zeros((0, 0)), "ZData": np.zeros((0, 0)), "LevelList": np.zeros((0, 1)),
                 "Fill": _m.Char("off"), "LineColor": _m.Char("flat"), "LineWidth": 0.5, "LineStyle": _m.Char("-"),
-                "ShowText": _m.Char("off"), "DisplayName": _m.Char(""), "ContourMatrix": None}
+                "ShowText": _m.Char("off"), "TextList": np.zeros((0, 0)), "DisplayName": _m.Char(""), "ContourMatrix": None}
 
     def get_prop(self, k):
         if k == "ContourMatrix" and type(self) is Contour:
@@ -1312,11 +1382,19 @@ class Colorbar(GObj):
     TYPE = "colorbar"
 
     def defaults(self):
-        return {"Location": _m.Char("eastoutside"), "Label": None, "Limits": np.array([[0.0], [1.0]]), "Direction": _m.Char("normal")}
+        return {"Location": _m.Char("eastoutside"), "Label": None, "Limits": np.array([[0.0], [1.0]]), "Direction": _m.Char("normal"),
+                "Ticks": np.zeros((0, 0)), "TicksMode": _m.Char("auto"), "TickLabels": _m.Cell([], (0, 1)), "TickLabelsMode": _m.Char("auto"),
+                "TickLabelInterpreter": _m.Char("tex")}
 
     def get_prop(self, k):
         if k == "Limits" and isinstance(self.parent, Axes):
             return self.parent.get_prop("CLim")
+        if k == "Ticks" and _m._text(self.props["TicksMode"]) == "auto":
+            l = _vec(self.get_prop("Limits"))
+            return _colvec(_tick_values(l[0], l[1]))
+        if k == "TickLabels" and _m._text(self.props["TickLabelsMode"]) == "auto":
+            t = _vec(self.get_prop("Ticks"))
+            return _m.Cell([_m.Char(_m._text(_m.num2str_(v))) for v in t], (len(t), 1))
         if k == "Label":
             if self.props[k] is None:
                 self.props[k] = Text(None)
@@ -1336,6 +1414,9 @@ class Colorbar(GObj):
         if k == "Label" and not isinstance(value, Text):
             self.get_prop("Label").props["String"] = value
             return
+        if k in ("Ticks", "TickLabels"):
+            self.props[k + "Mode"] = _m.Char("manual")
+            value = _m.cp(value)
         self.props[k] = value
 
     def delete(self):
@@ -1371,7 +1452,9 @@ class ConstantLine(GObj):
 
     def defaults(self):
         return {"Value": 0.0, "InterceptAxis": _m.Char("x"), "Color": _rgb_value((0.15, 0.15, 0.15)), "LineStyle": _m.Char("-"),
-                "LineWidth": 0.5, "Label": _m.Char(""), "DisplayName": _m.Char("")}
+                "LineWidth": 0.5, "Label": _m.Char(""), "DisplayName": _m.Char(""), "LabelOrientation": _m.Char("aligned"),
+                "LabelHorizontalAlignment": _m.Char("right"), "LabelVerticalAlignment": _m.Char("top"),
+                "Interpreter": _m.Char("tex"), "FontSize": 10.0}
 
 
 # ------------------------------------------------------------------ the state: figures, the current figure and axes
@@ -1752,6 +1835,8 @@ def figure_(nargout, args):
     f = _figure(num)
     for i in range(0, len(args) - 1, 2):
         f.mset(_m._text(args[i]), args[i + 1])
+    if any(_m._text(args[i]).lower() == "createfcn" for i in range(0, len(args) - 1, 2)):
+        _callback(f, "CreateFcn")
     f.dirty = True
     return f
 
@@ -2644,7 +2729,8 @@ def _contour(args, filled, nargout=1):
     if filled:
         c.props["LineColor"] = _rgb_value((0, 0, 0))
     _apply(c, props)
-    return [c.get_prop("ContourMatrix"), c] if nargout >= 2 else c
+    # (C = contour(...): the contour matrix; the object is the second output)
+    return [c.get_prop("ContourMatrix"), c] if nargout >= 2 else c.get_prop("ContourMatrix") if nargout == 1 else c
 
 
 _FUNCS["contour"] = lambda nargout, args: _contour(args, False, nargout)
@@ -2825,11 +2911,39 @@ def _levels(Z, levels, filled=False):
 
 @_fn("clabel")
 def clabel_(nargout, args):
+    """clabel(C, h), clabel(C, h, v): the contour's lines labelled, all or those at the levels v; clabel(C): a + and an
+    upright label on each line of C in the current axes, returned as lines and texts"""
+    args = list(args)
+    ax = args.pop(0) if args and isinstance(args[0], Axes) else gca()
+    if not args:
+        raise _m._err("Not enough input arguments.")
     h = next((a for a in args if isinstance(a, Contour)), None)
+    rest = [a for a in args[1:] if a is not h]
+    levels = _vec(rest.pop(0)) if rest and not _m._istext(rest[0]) else None
+    if rest and _m._istext(rest[0]) and _m._text(rest[0]).lower() == "manual":
+        raise _m._err("clabel: 'manual' (choosing the places with the mouse) is not supported.")
+    props = {_m._text(rest[i]): rest[i + 1] for i in range(0, len(rest) - 1, 2)}
     if h is not None:
+        h.check_valid()
         h.props["ShowText"] = _m.Char("on")
+        h.props["TextList"] = _colvec(levels) if levels is not None else np.zeros((0, 0))
         h.touch()
-    return _harr([]) if nargout else None
+        return _harr([]) if nargout else None
+    C = _m._mat(args[0])
+    if C.ndim != 2 or C.shape[0] != 2:
+        raise _m._err("clabel: C must be a contour matrix (2 rows).")
+    out = []
+    k = 0
+    while k < C.shape[1]:
+        v, n = float(C[0, k]), int(C[1, k])
+        if n > 0 and (levels is None or any(abs(v - t) <= 1e-9 * max(1.0, abs(t)) for t in levels)):
+            x, y = float(C[0, k + 1 + n // 2 if n > 1 else k + 1]), float(C[1, k + 1 + n // 2 if n > 1 else k + 1])
+            out.append(Line(ax, XData=_colvec([x]), YData=_colvec([y]), LineStyle=_m.Char("none"), Marker=_m.Char("+"), Color=_rgb_value((0, 0, 0)), HandleVisibility=_m.Char("off")))
+            t = Text(ax, String=_m.Char(_m._text(_m.num2str_(v))), Position=np.array([[x], [y], [0.0]]))
+            _apply(t, props)
+            out.append(t)
+        k += max(n, 0) + 1
+    return _harr(out) if nargout else None
 
 
 def _surface(args, mesh):
@@ -3695,7 +3809,23 @@ def _ticks(prop):
         ax, args = _axes_arg(args)
         if not args:
             return ax.get_prop(prop)
-        ax.mset(prop, args[0])
+        v = args[0]
+        word = _m._text(v).lower() if _m._istext(v) and _m._dims(v)[0] <= 1 else ""
+        if word == "mode":
+            return ax.props[prop + "Mode"]
+        if word in ("auto", "manual"):
+            if word == "manual":
+                ax.props[prop] = ax.get_prop(prop)
+            ax.props[prop + "Mode"] = _m.Char(word)
+            ax.touch()
+            return None
+        if prop.endswith("Label"):
+            # (xticklabels: the ticks stay where they are from then on; those past the labels given have none)
+            t = prop[:5]
+            at = ax.get_prop(t)
+            ax.props[t], ax.props[t + "Mode"] = at, _m.Char("manual")
+        ax.mset(prop, v)
+        return None
     return g
 
 
@@ -3741,12 +3871,22 @@ def text_(nargout, args):
 def _constline(axis):
     def g(nargout, args):
         ax, args = _axes_arg(args)
-        pos, props = _split_props(args, 1)
-        spec = _m._text(pos[1]) if len(pos) > 1 and _m._istext(pos[1]) else None
-        label = _m._text(pos[2]) if len(pos) > 2 and _m._istext(pos[2]) else ""
+        # (a value, then a LineSpec, a label after it, and name-value pairs: what is left after a label is even)
+        pos, rest = args[:1], args[1:]
+        spec = None
+        names = [""]
+        if len(rest) == 1 or rest and _islinespec(rest[0]):
+            spec = _m._text(rest.pop(0))
+            if len(rest) % 2:
+                # (one label for every line, or one each)
+                names = _label_list(rest.pop(0))
+        if len(rest) % 2:
+            raise _m._err("%sline: properties are given as pairs of a name and a value." % axis)
+        props = {_m._text(rest[i]): rest[i + 1] for i in range(0, len(rest), 2)}
         color, ls, _ = _linespec(spec) if spec else (None, None, None)
         out = []
-        for v in _vec(pos[0]):
+        for i, v in enumerate(_vec(pos[0])):
+            label = names[i] if i < len(names) and len(names) > 1 else names[0] if len(names) == 1 else ""
             c = ConstantLine(ax, Value=v, InterceptAxis=_m.Char(axis), Color=_rgb_value(color or (0.15, 0.15, 0.15)),
                              LineStyle=_m.Char(ls or "-"), Label=_m.Char(label))
             _apply(c, props)
@@ -3886,8 +4026,52 @@ def shg_(nargout, args):
     flush()
 
 
-for _k in ("rotate3d", "zoom", "pan"):
+for _k in ("rotate3d", "pan"):
     _FUNCS[_k] = lambda nargout, args: None
+
+
+@_fn("zoom")
+def zoom_(nargout, args):
+    """zoom(factor): the current axes' limits, factor times closer about their middle; zoom reset: these limits are the
+    ones zoom out goes back to; zoom on and off (a mode of the figure's window) change nothing here"""
+    args = list(args)
+    axes = None
+    if args and isinstance(args[0], Figure):
+        axes = [a for a in args.pop(0).children if isinstance(a, Axes)]
+    elif args and (isinstance(args[0], Axes) or type(args[0]) is _m.HandleArr):
+        axes, args = _axes_list(args)
+    if nargout:
+        raise _m._err("zoom: the zoom object is not supported; use zoom(factor), zoom out or zoom reset.")
+    if not args:
+        return None
+    word = _m._text(args[0]).lower() if _m._istext(args[0]) else None
+    if word in ("on", "off", "xon", "yon"):
+        return None
+    if word not in (None, "out", "reset"):
+        raise _m._err("zoom: unknown option '%s'." % word)
+    factor = _f(args[0]) if word is None else 1.0
+    if not (factor > 0 and math.isfinite(factor)):
+        raise _m._err("zoom: the factor must be a positive number.")
+    for ax in axes if axes is not None else [gca()]:
+        now = {k: (ax.props[k], ax.props[k + "Mode"], ax.get_prop(k)) for k in ("XLim", "YLim")}
+        if word == "reset":
+            ax.zoom_base = now
+            continue
+        base = ax.__dict__.setdefault("zoom_base", now)
+        for k in ("XLim", "YLim"):
+            if word == "out":
+                ax.props[k], ax.props[k + "Mode"] = base[k][0], base[k][1]
+                continue
+            lo, hi = _vec(now[k][2])
+            log = _m._text(ax.props[k[0] + "Scale"]) == "log" and lo > 0
+            if log:
+                lo, hi = math.log10(lo), math.log10(hi)
+            mid, half = (lo + hi) / 2, (hi - lo) / 2 / factor
+            v = [mid - half, mid + half]
+            if v[0] < v[1]:
+                ax.mset(k, _colvec([10.0 ** t for t in v] if log else v))
+        ax.touch()
+    return None
 
 # (linkaxes's links: each [axes, dim], the axes whose limit in dim ("x", "y" or "z") is shared)
 _links = []
@@ -4037,6 +4221,8 @@ def axes_(nargout, args):
         if name.lower() == "outerposition":
             ax.manual_pos = _vec(v)
         ax.mset(name, v)
+        if name.lower() == "createfcn":
+            _callback(ax, "CreateFcn")
     return ax
 
 
@@ -4508,7 +4694,7 @@ def _draw_axes(ax, mx, mfig):
             if _m._text(c.props["InterceptAxis"]) == "x":
                 mx.axvline(_f(c.props["Value"]), color=col, linestyle=ls)
             else:
-                mx.axhline(_f(c.props["Value"]), color=col, linestyle=ls)
+                mx.axhline(_fy(_f(c.props["Value"])), color=col, linestyle=ls)
     _set_title(ax, mx)
     if _text_value(ax.xlabel.props["String"]):
         mx.set_xlabel(_tex(ax.xlabel, _text_value(ax.xlabel.props["String"])))
@@ -4532,27 +4718,16 @@ def _draw_axes(ax, mx, mfig):
             mx.set_yticks([-t for t in ts], [_m._text(_m.num2str_(float(t))) for t in ts])
     elif _m._text(ax.props["YLimMode"]) != "auto" or ax.data_range("y") is not None:
         mx.set_ylim(yl[0], yl[1])
-    # (a bar chart of a few bars: a tick at each bar, as MATLAB's bar sets)
-    bars = [c for c in ax.children if type(c) is Bar and c.valid]
-    if bars and _m._text(ax.props["XTickMode"]) != "manual" and _m._text(ax.props["YTickMode"]) != "manual":
-        at = sorted(set(t for c in bars for t in _vec(c.props["XData"])))
-        if 0 < len(at) <= 12:
-            if _m._text(bars[0].props["Horizontal"]) == "on":
-                mx.set_yticks([_fy(t) for t in at], [_m._text(_m.num2str_(t)) for t in at])
-            else:
-                mx.set_xticks(at, [_m._text(_m.num2str_(t)) for t in at])
-    if _m._text(ax.props["XTickMode"]) == "manual":
-        ticks = _vec(ax.props["XTick"])
-        labs = None
-        if _m._text(ax.props["XTickLabelMode"]) == "manual":
-            labs = _ticklabels(ax.props["XTickLabel"])
-        mx.set_xticks(ticks, [_tex(ax, l, "TickLabelInterpreter") for l in labs] if labs is not None else None)
-    elif _m._text(ax.props["XTickLabelMode"]) == "manual":
-        mx.set_xticklabels([_tex(ax, l, "TickLabelInterpreter") for l in _ticklabels(ax.props["XTickLabel"])])
-    if _m._text(ax.props["YTickMode"]) == "manual":
-        yt = _vec(ax.props["YTick"])
-        labs = _ticklabels(ax.props["YTickLabel"]) if _m._text(ax.props["YTickLabelMode"]) == "manual" else ([_m._text(_m.num2str_(t)) for t in yt] if _FLIP else None)
-        mx.set_yticks([_fy(t) for t in yt], [_tex(ax, l, "TickLabelInterpreter") for l in labs] if labs is not None else None)
+    for k, put in (("X", mx.set_xticks), ("Y", mx.set_yticks)):
+        # (ticks set, at a chart's bars, or where the labels given go; the others are the renderer's own)
+        named = _m._text(ax.props[k + "TickLabelMode"]) == "manual"
+        if _m._text(ax.props[k + "TickMode"]) != "manual" and not named and not ax.bar_ticks(k):
+            continue
+        at = _vec(ax.get_prop(k + "Tick"))
+        labs = _ticklabels(ax.get_prop(k + "TickLabel"))
+        labs = (labs + [""] * len(at))[:len(at)]
+        put([_fy(t) for t in at] if k == "Y" else at, [_tex(ax, l, "TickLabelInterpreter") for l in labs])
+    _draw_line_labels(ax, mx, xl, yl)
     if _m._text(ax.props["XGrid"]) == "on" or _m._text(ax.props["YGrid"]) == "on":
         mx.grid(True)
     if _m._text(ax.props["DataAspectRatioMode"]) == "manual":
@@ -4570,6 +4745,39 @@ def _draw_axes(ax, mx, mfig):
         _draw_colorbar(ax.colorbar, cmap, clim, mx, mfig)
 
 
+def _draw_line_labels(ax, mx, xl, yl):
+    """the labels of xline and yline's lines, beside them, at the end their alignments say"""
+    def at(l, log, f):
+        # (the point a fraction f along the limits)
+        if log and l[0] > 0:
+            return 10.0 ** (math.log10(l[0]) + f * (math.log10(l[1]) - math.log10(l[0])))
+        return l[0] + f * (l[1] - l[0])
+    xlog, ylog = (_m._text(ax.props[k + "Scale"]) == "log" for k in "XY")
+    dl = [-yl[1], -yl[0]] if _FLIP else yl
+    for c in ax.children:
+        if not isinstance(c, ConstantLine) or not c.valid or _m._text(c.props["Visible"]) == "off":
+            continue
+        t = _text_value(c.props["Label"])
+        if not t:
+            continue
+        h, v = _m._text(c.props["LabelHorizontalAlignment"]).lower(), _m._text(c.props["LabelVerticalAlignment"]).lower()
+        p = _f(c.props["Value"])
+        kw = {"fontsize": _f(c.props["FontSize"]), "color": _INK}
+        if _m._text(c.props["InterceptAxis"]) == "x":
+            f = 0.0 if xl[1] == xl[0] else (math.log10(p / xl[0]) / math.log10(xl[1] / xl[0]) if xlog and p > 0 and xl[0] > 0 else (p - xl[0]) / (xl[1] - xl[0]))
+            x = at(xl, xlog, f + {"right": 0.01, "left": -0.01}.get(h, 0.0))
+            y = at(dl, ylog and not _FLIP, {"top": 0.98, "bottom": 0.02}.get(v, 0.5))
+            kw.update(ha={"right": "left", "left": "right"}.get(h, "center"), va={"top": "top", "bottom": "bottom"}.get(v, "center"),
+                      rotation=0 if _m._text(c.props["LabelOrientation"]).lower() == "horizontal" else 90)
+        else:
+            q = _fy(p)
+            f = 0.0 if dl[1] == dl[0] else (math.log10(q / dl[0]) / math.log10(dl[1] / dl[0]) if ylog and q > 0 and dl[0] > 0 else (q - dl[0]) / (dl[1] - dl[0]))
+            x = at(xl, xlog, {"right": 0.99, "left": 0.01}.get(h, 0.5))
+            y = at(dl, ylog and not _FLIP, f + {"top": 0.01, "bottom": -0.01}.get(v, 0.0))
+            kw.update(ha={"right": "right", "left": "left"}.get(h, "center"), va={"top": "bottom", "bottom": "top"}.get(v, "center"))
+        mx.text(x, y, _tex(c, t), **kw)
+
+
 def _draw_legend(lg, mx):
     t = lg.props["Title"]
     title = _tex(t, _text_value(t.props["String"])) if t is not None else ""
@@ -4584,6 +4792,12 @@ def _draw_colorbar(cb, cmap, clim, mx, mfig):
         bar.set_label(_tex(t, _text_value(t.props["String"])))
     if _m._text(cb.props["Direction"]) == "reverse":
         bar.ax.invert_yaxis()
+    if _m._text(cb.props["TicksMode"]) == "manual" or _m._text(cb.props["TickLabelsMode"]) == "manual":
+        at = _vec(cb.get_prop("Ticks"))
+        labs = _ticklabels(cb.get_prop("TickLabels"))
+        labs = (labs + [""] * len(at))[:len(at)]
+        inside = [(t, l) for t, l in zip(at, labs) if clim[0] <= t <= clim[1]]
+        bar.set_ticks([t for t, _ in inside], [_tex(cb, l, "TickLabelInterpreter") for _, l in inside])
 
 
 class _ColorbarBands:
@@ -4660,11 +4874,12 @@ def _draw_contour_lines(c, mx, cmap, clim):
     fixed = _rgbof(lc)
     ls = _m._text(c.props["LineStyle"])
     show = _m._text(c.props["ShowText"]) == "on"
+    only = _vec(c.props["TextList"])
     lo, hi = (clim[0], clim[1]) if len(clim) == 2 and clim[1] > clim[0] else (0.0, 1.0)
     for L, xs, ys in c.lines():
         col = _hex(fixed) if fixed is not None else cmap._color((L - lo) / (hi - lo) if hi > lo else 0.5)
         mx.plot(xs, [_fy(y) for y in ys], color=col, linestyle=ls if ls != "none" else "-", linewidth=_lw(c.props["LineWidth"]))
-        if show and len(xs) > 1:
+        if show and len(xs) > 1 and (not only or any(abs(L - t) <= 1e-9 * max(1.0, abs(t)) for t in only)):
             k = len(xs) // 2
             mx.text(xs[k], _fy(ys[k]), _m._text(_m.num2str_(float(L))), fontsize=8, color="#000000", ha="center")
 
@@ -4862,7 +5077,16 @@ def _draw_bar(c, mx, label):
         kw["label"] = label
     heights = [t - b for b, t in zip(bottoms, tops)]
     width = widths[0] if widths else 0.8
-    if _m._text(c.props["Horizontal"]) == "on":
+    names = _ticklabels(c.props["Labels"]) if _m._numel(c.props["Labels"]) else []
+    flat = _m._text(c.props["Horizontal"]) == "on"
+    gap = 0.015 * (max(tops + bottoms) - min(tops + bottoms)) if names and tops else 0.0
+    for x, b, t, name in zip(offs, bottoms, tops, names):
+        # (just past each bar's end)
+        up = t >= b
+        t += gap if up else -gap
+        mx.text(t if flat else x, x if flat else t, _mtex.literal(name) if _m._text(c.props["Interpreter"]) == "none" else name, fontsize=10, color=_INK,
+                ha=("left" if up else "right") if flat else "center", va="center" if flat else "bottom" if up else "top")
+    if flat:
         mx.barh(offs, heights, height=width, left=bottoms, **kw)
     else:
         mx.bar(offs, heights, width=width, bottom=bottoms, edgecolor="#000000", linewidth=_BAR_EDGE, **kw)
@@ -4946,6 +5170,15 @@ class _Proj:
                 T[2][0] * u[0] + T[2][1] * u[1] + T[2][2] * u[2])
 
 
+def _decades(lo, hi):
+    """the powers of 10 in [lo, hi], at most ten, evenly thinned; none for limits that aren't positive"""
+    if not (0 < lo < hi) or math.isinf(hi):
+        return []
+    a, b = math.ceil(math.log10(lo) - 1e-9), math.floor(math.log10(hi) + 1e-9)
+    step = max(1, -(-(b - a + 1) // 10))
+    return list(range(a, b + 1, step))
+
+
 def _tick_values(lo, hi, ticint=5):
     """round tick values in [lo, hi], with the axes' tick step (_nice_limits)"""
     if not hi > lo:
@@ -4957,7 +5190,7 @@ def _tick_values(lo, hi, ticint=5):
     k = math.ceil(lo / step - 1e-9)
     out = []
     while k * step <= hi + step * 1e-9:
-        out.append(round(k * step, 12) + 0.0)
+        out.append(float("%.12g" % (k * step)) + 0.0)
         k += 1
     return out
 

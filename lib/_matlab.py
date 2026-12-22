@@ -1504,9 +1504,29 @@ def _cmp(a, b, f, name):
         return _box(_broadcast(f, A, B))
 
 
+def _handle_eq(a, b):
+    """whether each element of two values, one a handle object or an array of them, is the same object: a scalar against
+    every element; None when neither is one"""
+    h = [isinstance(v, HandleObj) or type(v) is HandleArr for v in (a, b)]
+    if not any(h):
+        return None
+    if not all(h):
+        raise _err("Operator '==' is not supported for operands of type '%s' and '%s'." % (class_(a), class_(b)), "MATLAB:UndefinedFunction")
+    A, B = _handles(a), _handles(b)
+    da, db = _dims(a), _dims(b)
+    if len(A) != 1 and len(B) != 1 and da != db:
+        raise _err("Arrays have incompatible sizes for this operation.", "MATLAB:sizeDimensionsMustMatch")
+    n = max(len(A), len(B)) if A and B else 0
+    same = [A[i if len(A) > 1 else 0] is B[i if len(B) > 1 else 0] for i in range(n)]
+    return _box(np.array(same, dtype=bool).reshape(_stored(db if len(A) == 1 else da)))
+
+
 def eq(a, b):
     if type(a) is float and type(b) is float:
         return a == b
+    same = _handle_eq(a, b)
+    if same is not None:
+        return same
     if isinstance(a, ValueObj) or isinstance(b, ValueObj):
         return _vo_op('eq', a, b)
     if type(a) is Sparse or type(b) is Sparse:
@@ -1517,6 +1537,9 @@ def eq(a, b):
 def ne(a, b):
     if type(a) is float and type(b) is float:
         return a != b
+    same = _handle_eq(a, b)
+    if same is not None:
+        return not_(same)
     if isinstance(a, ValueObj) or isinstance(b, ValueObj):
         return _vo_op('ne', a, b)
     if type(a) is Sparse or type(b) is Sparse:
