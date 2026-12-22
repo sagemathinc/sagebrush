@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { analyzeCell } from "../src/dataflow";
 import { renameRedefinitions } from "../src/rename";
@@ -37,5 +38,21 @@ test("page-order renaming on a line that starts with U+FEFF renames the names th
   assert.equal(renamed(s + "x = x + 1"), s + "x_3 = x_2 + 1");
   assert.equal(renamed(s + "x = 1; del x"), s + "x_3 = 1; del x_3");
   assert.equal(renamed(s + "print(x)"), s + "print(x_2)");
+  // (the cell's own first character)
+  assert.equal(renamed("\ufeffx = x + 1"), "\ufeffx_3 = x_2 + 1");
+  assert.equal(renamed("\ufeffx = 5; y = x"), "\ufeffx_3 = 5; y = x_3");
+  assert.equal(renamed("\ufeffprint(x)"), "\ufeffprint(x_2)");
   assert.equal(renamed("y = f'''\n\ufeff{x}'''; x = x"), "y = f'''\n\ufeff{x_2}'''; x_3 = x_2");
+});
+
+// (a real byte order mark, at the start of a file or of bytes, is still taken off, once)
+test("a byte order mark at the start of a script, a module and a bytes source is no part of the program", () => {
+  const dir = mkdtempSync(join(tmpdir(), "feff-"));
+  try {
+    writeFileSync(join(dir, "mod.py"), "\ufeffM = f'\ufeffm'\n");
+    writeFileSync(join(dir, "main.py"), "\ufefff'\ufeffa'; import mod; print(ascii(mod.M), ascii(eval(b'\\xef\\xbb\\xbf1 + 1')), ascii(f'\ufeffz'))\n");
+    assert.equal(execFileSync(process.execPath, [CLI, join(dir, "main.py")], { encoding: "utf8", cwd: dir }), "'\\ufeffm' 2 '\\ufeffz'\n");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

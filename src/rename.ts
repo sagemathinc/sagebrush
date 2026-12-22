@@ -1488,6 +1488,11 @@ function maskMagics(source: string, name: string | null): string | null {
 }
 
 export function renameInCell(source: string, name: string, to: string, opts: { mode?: Mode; from?: "all" | "definition"; before?: string; rebound?: boolean; octave?: boolean; types?: Set<string> } = {}): string | null {
+  // (the lexer takes a U+FEFF off the start of a source: its columns on the first line are of the text after it, #17782)
+  if (source.charCodeAt(0) === 0xfeff && opts.mode !== "matlab" && opts.mode !== "magma") {
+    const r = renameInCell(source.slice(1), name, to, opts);
+    return r === null ? null : "\ufeff" + r;
+  }
   // (MATLAB in its own tokens: src/rename-matlab.ts; Magma is not renamed yet)
   if (opts.mode === "matlab") return renameMatlabCell(source, name, to, opts);
   if (isTranslated(opts.mode)) return null;
