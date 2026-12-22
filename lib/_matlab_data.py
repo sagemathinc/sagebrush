@@ -1011,7 +1011,8 @@ def _moving(A, kb, kf, stat, w, omit, ends):
                         ss = ss + float(kf - cf) * dv
                 den = np.where((w == 0) & (count > 1), count - 1, count)
                 with np.errstate(invalid="ignore", divide="ignore"):
-                    res = np.where((count == 1) | same, 0.0, ss / den)
+                    # (one value, or equal ones: 0 when they are finite, NaN for infinite ones)
+                    res = np.where(same, 0.0, ss / den)
                     res = np.where(count == 0, _math.nan, res)
                 if stat == "std":
                     res = np.sqrt(res)

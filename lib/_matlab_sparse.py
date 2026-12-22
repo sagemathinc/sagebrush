@@ -2069,15 +2069,20 @@ def _normest_b(nargout, S, tol=None):
 
 
 def _condest_b(nargout, A, *args):
-    """the 1-norm condition number, estimated: norm(A, 1) times Hager's estimate
-    of norm(inv(A), 1), which takes a few solves with A and A' (never inv(A);
-    a large sparse A by its sparse LU factorization)"""
+    """condest(A), condest(A, t), [c, v] = condest(...): the 1-norm condition number, estimated from below: norm(A, 1)
+    times norm1est's estimate of norm(inv(A), 1), which takes a few solves with A and A' (never inv(A); a large sparse
+    A by its sparse LU factorization), exactly for n up to 4 or t; norm(A*v, 1) is norm(A, 1)*norm(v, 1)/c"""
     d = _m._dims(A)
     if len(d) != 2 or d[0] != d[1]:
         raise _err("Matrix must be square.")
+    if len(args) > 1:
+        raise _err("Too many input arguments.", "MATLAB:TooManyInputs")
+    t = _m._scalar(args[0]) if args else 2.0
+    if not (t >= 1 and t == _math.floor(t)):
+        raise _err("condest: t must be a positive integer.")
     n = d[0]
     if n == 0:
-        return 0.0
+        return [0.0, np.zeros((0, 0))] if nargout > 1 else 0.0
     At = _m.ctranspose(A)
     if type(A) is Sparse:
         norm1 = float(np.max(_group_sum(_cols(A), np.abs(_fvals(A)), A.n))) if A.pr.size else 0.0
@@ -2098,26 +2103,81 @@ def _condest_b(nargout, A, *args):
     warn = _m.warning_
     _m.warning_ = lambda *a, **k: None  # (the solves' own warnings: the estimate says it)
     try:
-        x = np.full(n, 1.0 / n)
-        est = 0.0
-        for k in range(5):
-            y = solve(A, x)
-            new = float(np.sum(np.abs(y)))
-            if not np.isfinite(new):
-                return _math.inf
-            if k > 0 and new <= est:
-                break
-            est = new
-            xi = np.where(np.real(y) < 0, -1.0, 1.0)
-            z = np.abs(solve(At, xi))
-            j = int(np.argmax(z))
-            if k > 0 and z[j] <= float(np.real(np.dot(z, x))):
-                break
-            x = np.zeros(n)
-            x[j] = 1.0
+        est, w = _norm1est(lambda X: np.stack([solve(A, X[:, j]) for j in range(X.shape[1])], axis=1),
+                           lambda X: np.stack([solve(At, X[:, j]) for j in range(X.shape[1])], axis=1), n, int(min(t, n)))
     finally:
         _m.warning_ = warn
-    return norm1 * est
+    if nargout <= 1:
+        return norm1 * est
+    if not np.isfinite(est) or norm1 == 0:
+        # (singular: the direction of the smallest singular value)
+        if n > MAX_DENSE_SOLVE:
+            raise _err("condest: the null vector of a singular matrix of order %d is not supported." % n)
+        w = np.conj(np.linalg.svd(_m._mat(full(A) if type(A) is Sparse else A))[2][-1])
+    return [norm1 * est, _m._unmat((w / np.sum(np.abs(w))).reshape((-1, 1)))]
+
+
+def _norm1est(apply, apply_t, n, t):
+    """(a lower bound of norm(B, 1), B x of a unit vector x that reaches it), from products B X and B' X alone: the block
+    1-norm estimator with t columns (Higham and Tisseur, SIAM J. Matrix Anal. Appl. 21, 2000, Algorithm 2.4); exact for
+    n up to 4 or t.  inf when a product isn't finite"""
+    def best(Y):
+        s = np.sum(np.abs(Y), axis=0)
+        j = int(np.argmax(np.where(np.isnan(s), _math.inf, s)))
+        return float(s[j]), j
+    if n <= max(4, t):
+        Y = apply(np.eye(n))
+        e, j = best(Y)
+        return (e, Y[:, j]) if np.isfinite(e) else (_math.inf, None)
+    import random as _random
+    rng = _random.Random(1)  # (its own numbers: the same estimate each time, and the program's rand left alone)
+    signs = lambda: np.array([1.0 if rng.random() < 0.5 else -1.0 for _ in range(n)])
+
+    def distinct(S, old):
+        # (columns parallel to another, or to one of the last step's, tell nothing new)
+        if np.iscomplexobj(S):
+            return S
+        for j in range(S.shape[1]):
+            for _ in range(10):
+                other = S[:, :j] if old is None else np.concatenate([S[:, :j], old], axis=1)
+                if not (other.size and np.any(np.abs(other.T @ S[:, j]) == n)):
+                    break
+                S[:, j] = signs()
+        return S
+    X = np.ones((n, t))
+    if t > 1:
+        X = distinct(X, None)
+    X = X / n
+    est, w, at, seen, old, where = 0.0, None, -1, set(), None, None
+    for k in range(6):
+        Y = apply(X)
+        e, j = best(Y)
+        if not np.isfinite(e):
+            return _math.inf, None
+        if k > 0 and e <= est:
+            break
+        est, w = e, Y[:, j]
+        at = -1 if where is None else where[j]
+        if k == 5:
+            break
+        a = np.abs(Y)
+        S = np.where(a == 0, 1.0, Y / np.where(a == 0, 1.0, a))
+        if old is not None and not np.iscomplexobj(S) and np.all(np.max(np.abs(old.T @ S), axis=0) == n):
+            break
+        if t > 1:
+            S = distinct(S, old)
+        old = S
+        h = np.max(np.abs(apply_t(S)), axis=1)
+        if at >= 0 and np.max(h) == h[at]:
+            break
+        order = [int(i) for i in np.argsort(-h, kind="stable")]
+        if all(i in seen for i in order[:t]):
+            break
+        where = [i for i in order if i not in seen][:t]
+        seen.update(where)
+        X = np.zeros((n, len(where)))
+        X[np.array(where), np.arange(len(where))] = 1.0
+    return est, w
 
 
 # ------------------------------------------------------------------ the sparse functions

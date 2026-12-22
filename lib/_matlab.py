@@ -9029,8 +9029,19 @@ def expm_(x):
     with the diagonal and first superdiagonal of each square recomputed exactly (lib/_matlab_matfun._expm_tri)"""
     M = _mat(x)
     n = M.shape[0]
+    if M.ndim != 2 or M.shape[1] != n:
+        raise _err("Input must be a square matrix.", "MATLAB:expm:inputMustBeSquare")
+    if class_(x) == "single":
+        # (computed in double, rounded to the input's class)
+        return _finish(np.ascontiguousarray(_mat(expm_(_unmat(M.astype(np.complex128 if M.dtype.kind == "c" else np.float64)))).T), "single")
+    if n and not np.all(np.isfinite(M)):
+        # (a diagonal matrix' exponential is its elements'; an Inf or NaN elsewhere makes the series NaN)
+        d = np.diag(M)
+        if np.all((M == 0) | np.eye(n, dtype=bool)):
+            return _unmat(np.diag(np.exp(d)))
+        return _unmat(np.full((n, n), _math.nan))
     import _matlab_matfun as mn
-    if n and M.shape[1] == n and np.all(np.isfinite(M)):
+    if n:
         p = mn._tri_perm(M)
         if p is not None:
             if np.array_equal(p, np.arange(n)):
