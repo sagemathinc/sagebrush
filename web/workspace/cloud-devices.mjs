@@ -58,7 +58,9 @@ export async function open(P, url, ready = "window.ready === true", ms = WAIT_MS
  * hold a `__Host-` cookie on plain http, and two devices must not share one, so each device gets its own origin; its
  * tabs share its session, as on a real device. Resolves to { origin, rewrite(fn), close() }.
  */
-export async function deviceOrigin({ target, cookie, pages = {} }) {
+/** `files`: a directory (a built site, web/dist) whose files are served too, for a GET of a path that is one of them
+ *  (a folder's index.html for a path ending in "/"); everything else goes to the Worker as before. */
+export async function deviceOrigin({ target, cookie, pages = {}, files = null }) {
   // (a fault hook: rewrite(fn) answers an upstream (path, status) with fn's status instead, e.g. a volume's 404 as 410)
   let rewrite = null;
   const { createServer, request } = await import("node:http");
@@ -69,9 +71,24 @@ export async function deviceOrigin({ target, cookie, pages = {} }) {
     delete h["proxy-connection"];
     return h;
   };
+  const { existsSync, statSync, readFileSync } = await import("node:fs");
+  const { join: pjoin, normalize, extname } = await import("node:path");
+  const TYPES = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".json": "application/json", ".wasm": "application/wasm", ".svg": "image/svg+xml", ".png": "image/png", ".woff2": "font/woff2", ".md": "text/markdown", ".webmanifest": "application/manifest+json" };
+  const fileOf = (pathname) => {
+    if (!files) return null;
+    let rel;
+    try { rel = decodeURIComponent(pathname); } catch { return null; }
+    if (rel.endsWith("/")) rel += "index.html";
+    const at = normalize(pjoin(files, rel));
+    if (!at.startsWith(normalize(files) + "/") || !existsSync(at) || !statSync(at).isFile()) return null;
+    return at;
+  };
   const server = createServer((req, res) => {
-    const page = pages[new URL(req.url, "http://x").pathname];
+    const pathname = new URL(req.url, "http://x").pathname;
+    const page = pages[pathname];
     if (page) return res.writeHead(200, { "content-type": page.type, "cache-control": "no-store" }).end(page.body);
+    const file = req.method === "GET" || req.method === "HEAD" ? fileOf(pathname) : null;
+    if (file) return res.writeHead(200, { "content-type": TYPES[extname(file)] ?? "application/octet-stream", "cache-control": "no-store" }).end(req.method === "HEAD" ? undefined : readFileSync(file));
     const up = request({ host: t.hostname, port: t.port, method: req.method, path: req.url, headers: headersFor(req) }, (r) => {
       const h = { ...r.headers };
       delete h["set-cookie"]; // (the device's session is the proxy's, never the page's)

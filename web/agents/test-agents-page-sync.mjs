@@ -39,16 +39,24 @@ try {
     const body = signedIn ? JSON.stringify({ account_id: ACCOUNT, email: "page-sync@example.com", name: "Page Sync" }) : JSON.stringify({ error: "sign in" });
     void P.send("Fetch.fulfillRequest", { requestId: m.params.requestId, responseCode: signedIn ? 200 : 401, responseHeaders: [{ name: "content-type", value: "application/json" }], body: Buffer.from(body).toString("base64") });
   });
+  // (the page's own exceptions, from each load on: the page torn down by fresh's clearing isn't this page's)
+  let since = 0;
+  const errors = [];
   const load = async (query) => {
+    errors.push(...P.errors.slice(since));
     const n = P.loads;
     await P.send("Page.navigate", { url: `${origin}/agents/?speed=20&chat${query}` });
     for (const t = Date.now(); P.loads === n && Date.now() - t < 15000; ) await new Promise((r) => setTimeout(r, 50));
     await P.until(`document.readyState === "complete" && !!window.__pageSync?.owner && window.__pageSync.owner.stats.reconciles > 0 && !window.__pageSync.owner.reconciling`, 20000);
+    since = P.errors.length;
   };
   const fresh = async (query) => {
+    errors.push(...P.errors.slice(since));
+    since = Infinity;
     await P.send("Page.navigate", { url: `${origin}/agents/?speed=20&chat${query}` });
     await P.until(`document.readyState === "complete"`);
     await P.ev(`(async () => { localStorage.clear(); for (const d of (await indexedDB.databases?.()) ?? []) await new Promise((r) => { const q = indexedDB.deleteDatabase(d.name); q.onsuccess = q.onerror = q.onblocked = () => r(); }); })()`);
+    since = Infinity;
     await load(query);
   };
   // (sync on in this browser for the account: the workspace's lease, as turning sync on writes it)
@@ -66,8 +74,9 @@ try {
     const s1 = await P.ev(`({ client: !!__pageSync.owner.client, own: __pageSync.owner.own.state })`);
     ok(`PS-${ui}-client`, s1.client, `${ui} UI: sync on here for the account signed in: the page's owner runs the sync client (the outbox's sender)`, s1);
   }
-  const errors = P.errors.filter((e) => !/WebSocket|api\/sync|Failed to fetch|NetworkError/.test(String(e)));
-  ok("PS-no-errors", errors.length === 0, "no page exceptions", errors.slice(0, 3));
+  errors.push(...P.errors.slice(since));
+  const real = errors.filter((e) => !/WebSocket|api\/sync|Failed to fetch|NetworkError/.test(String(e)));
+  ok("PS-no-errors", real.length === 0, "no page exceptions", real.slice(0, 3));
   code = fails ? 1 : 0;
 } catch (e) {
   console.error(e);
