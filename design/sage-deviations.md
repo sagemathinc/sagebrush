@@ -399,6 +399,19 @@ the sum over `M | N` with `p` not dividing `N/M` of `sigma_0(N/M) dim S_k^new(M)
 
 Pinned by `engine/py/test_modular_forms.py`.
 
+## Modular symbols: boundary rank and zero cuspidal spaces
+
+The owner's rule is to be better than Sage where the right value can be proved. These two differences follow it. Each test row prints its own check (`sage-tests/test_modsym_certified.deviations.md`).
+
+| Input | Sage 10.10 | Sagebrush | Proof |
+|---|---|---|---|
+| `ModularSymbols(33).boundary_space().rank()` in a fresh space | `0` | `4` | Weight 2, sign 0: one boundary symbol per cusp, and Gamma0(33) has 4 cusps. Sage 10.10 counts only the cusps that an earlier cuspidal computation found, and also reports 4 after one. |
+| `ModularSymbols(1).boundary_space().rank()` (weight 2, sign 0 or 1) | `0` | `1` | Gamma0(1) has one cusp, and in weight 2 its boundary symbol is fixed by the star involution. The modular symbols are zero, but the boundary space is not. |
+| `ModularSymbols(10).cuspidal_submodule().q_expansion_basis(8)` | TypeError | `[]` | S_2(Gamma0(10)) = 0, so its basis is empty. Sage 10.10 already returns `[]` at signs 1 and -1. |
+| `ModularSymbols(10).cuspidal_submodule().dual_hecke_matrix(2)` | TypeError | the 0 x 0 matrix | The dual of the zero module is zero. |
+
+Ruling: December 22, 2026 ("Be better than sage if you can be"). Pinned by `sage-tests/test_modsym_certified`, `test_modsym_structure` and `test_modsym_characters`, with their `.deviations.md` files.
+
 ## The help text and LaTeX of `latex_examples`
 
 `sage.misc.latex.latex_examples` has four objects, `diagram()`, `graph()`, `pstricks()` and `knot()`. Each object's

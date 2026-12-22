@@ -236,7 +236,8 @@ test("Farey coordinates translate once and only an unavailable operation falls b
     "modsym._farey_sage = stop",
     "for failure in [NotImplementedError, MemoryError, KeyboardInterrupt, RuntimeError, ValueError]:",
     "    try:",
-    "        print(ModularSymbols(11, 2, 1, sagemath_basis=True).basis())",
+    // (an independent space each time: a repeated call shares the first one)
+    "        print(ModularSymbols(11, 2, 1, sagemath_basis=True, use_cache=False).basis())",
     "    except BaseException as exc:",
     "        print(type(exc).__name__)",
   ].join("\n");

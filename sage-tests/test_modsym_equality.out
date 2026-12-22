@@ -4,4 +4,14 @@ True [(False, False, True, True, 2), (False, False, True, True, 2), (False, Fals
 (False, False, True, True, 2)
 True [(True, True, False, False, 1), (True, True, False, False, 1), (True, True, False, False, 1)]
 (True, True, False, False, 1)
+False (True, True, False, False, 1) (True, True, False, False, 1)
+False (False, False, True, True, 2) (False, False, True, True, 2)
+False (True, True, False, False, 1) True
+(True, True, False, False, 1)
+(True, True, False, False, 1)
+[(True, True, False, False, 1), (True, True, False, False, 1), (True, True, False, False, 1)]
+(False, False, True, True, 2)
+(False, False, True, True, 2)
+Modular Symbols space of dimension 2 and level 5, weight 3, character [i], sign 0, over Cyclotomic Field of order 4 and degree 2
+TypeError
 NotImplementedError

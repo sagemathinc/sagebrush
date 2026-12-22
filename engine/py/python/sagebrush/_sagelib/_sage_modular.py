@@ -320,7 +320,12 @@ def _check_base_ring(base_ring, chi):
     base ring rather than compute over QQ and ignore it."""
     if base_ring is None:
         return
-    if repr(base_ring) != "Rational Field" and base_ring != _character_ring(chi):
+    from sage_all import QQ
+    m = _field_order(chi)
+    if base_ring is QQ and m > 2:
+        value = next(v for v in chi._values_repr(m) if v not in ("1", "-1"))
+        raise TypeError("Unable to coerce %s to a rational" % value)
+    if base_ring != _character_ring(chi):
         raise NotImplementedError("base_ring %r is not supported (the spaces are over %s)" % (base_ring, _character_ring(chi)))
 
 
@@ -758,6 +763,9 @@ _MORE_MODSYM = frozenset([
     "_exact", "hecke_matrix", "basis", "manin_symbols_basis", "sturm_bound", "_split", "_cuspidal_basis",
     "cuspidal_submodule", "eisenstein_submodule", "cuspidal_subspace", "eisenstein_subspace",
     "is_cuspidal", "is_eisenstein", "new_submodule", "old_submodule",
+    "new_subspace", "old_subspace", "ambient", "ambient_module", "is_new",
+    "star_involution", "dual_hecke_matrix", "q_expansion_cuspforms", "manin_symbols", "modular_symbol",
+    "boundary_space", "intersection", "decomposition", "simple_factors", "is_simple",
 ])
 
 
@@ -1407,6 +1415,8 @@ class ModularSymbols:
     Dimensions, characteristic polynomials, decompositions and q-expansions
     agree. Pass sagemath_basis=True for Sage's basis. Other weights,
     nontrivial characters and the elimination fallback retain their bases.
+    Repeated calls share the parent and its boundary space. Pass
+    use_cache=False to construct an independent space.
 
     EXAMPLES::
 
@@ -1420,8 +1430,12 @@ class ModularSymbols:
         Modular Symbols space of dimension 4 and level 13, weight 2, character [zeta6], sign 0, over Cyclotomic Field of order 6 and degree 2
     """
 
-    def __init__(self, group=1, weight=2, sign=0, base_ring=None, *, sagemath_basis=False):
+    _parents = {}
+
+    def __new__(cls, group=1, weight=2, sign=0, base_ring=None, *, sagemath_basis=False, use_cache=True):
         from sage_all import ZZ
+        from weakref import ref
+        self = object.__new__(cls)
         self._gamma1 = group if isinstance(group, _Gamma1) else None
         self._N, self._chi = (group.level(), None) if self._gamma1 else _group_and_char(group)
         self._k = int(ZZ(weight))  # (as Sage: 4.0 is 4, 4.5 is refused)
@@ -1436,6 +1450,43 @@ class ModularSymbols:
         self._sagemath_basis = bool(sagemath_basis)
         self._dim = None
         self._polys = {}
+        self._use_cache = use_cache
+        if not use_cache:
+            return self
+        # Validate and normalize before looking up a parent. Keep the two
+        # coordinate systems separate and let unused tables be collected.
+        key = (cls, self._key())
+        cached = cls._parents.get(key)
+        if cached is not None:
+            parent = cached()
+            if parent is not None:
+                return parent
+
+        def discard(r):
+            if cls._parents.get(key) is r:
+                del cls._parents[key]
+        cls._parents[key] = ref(self, discard)
+        return self
+
+    def __reduce__(self):
+        # Rebuild from the constructor arguments: __new__ without them
+        # would return (and overwrite) the cached level one space.
+        group = self._gamma1 or (self._N if self._chi is None else self._chi)
+        return _modsym_rebuild, (group, self._k, self._sign, self._sagemath_basis, self._use_cache)
+
+    def __copy__(self):
+        # A cached space is unique; an uncached copy is independent.
+        return self if self._use_cache else _modsym_rebuild(*self.__reduce__()[1])
+
+    def __deepcopy__(self, memo):
+        return self.__copy__()
+
+    def __add__(self, other):
+        if isinstance(other, ModularSymbols):
+            if other != self:
+                raise ArithmeticError("sum only defined for submodules of a common ambient space")
+            return self
+        return NotImplemented
 
     def level(self):
         """The level.
@@ -1491,6 +1542,8 @@ class ModularSymbols:
             Rational Field
             sage: ModularSymbols(1).base_ring()(1), ModularSymbols(1).base_ring() is QQ
             (1, True)
+            sage: ModularSymbols(DirichletGroup(5).gen(), 3, sign=1).base_ring()(1)
+            1
         """
         return _character_ring(self._chi)
 
@@ -1569,7 +1622,7 @@ class ModularSymbols:
         return self._polys[q]
 
     def hecke_polynomial(self, n, var="x"):
-        """The characteristic polynomial of T_n (U_n if n | N), n prime:
+        """The characteristic polynomial of T_n (U_n at primes dividing N):
         exact and proven.
 
         EXAMPLES::
@@ -1582,6 +1635,8 @@ class ModularSymbols:
         n = self.hecke_operator(n)._n  # (Sage's: through T_n, so an index that isn't an integer is refused)
         from sage_all import is_prime
         if not is_prime(n):
+            if self._chi is None:
+                return self.hecke_matrix(n).charpoly(var)
             raise NotImplementedError("hecke_polynomial is available for primes n")
         m = self._m()
         c = self._hecke(n)
@@ -1655,7 +1710,8 @@ class ModularSymbols:
 
     def __eq__(self, other):
         if not isinstance(other, ModularSymbols):
-            return NotImplemented  # allow comparison by the subspace
+            # A subspace can represent the whole ambient space.
+            return NotImplemented
         return other._key() == self._key()
 
     def __ne__(self, other):
@@ -1679,6 +1735,11 @@ class ModularSymbols:
         vals = _char_part(self._chi)
         return "Modular Symbols space of dimension %d and level %d, weight %d, character [%s], sign %d, over %s" % (
             self.dimension(), self._N, self._k, ", ".join(vals), self._sign, self.base_ring())
+
+
+def _modsym_rebuild(group, weight, sign, sagemath_basis, use_cache):
+    """Copies and pickles of ModularSymbols (its __reduce__)."""
+    return ModularSymbols(group, weight, sign, sagemath_basis=sagemath_basis, use_cache=use_cache)
 
 
 class _Printed(str):

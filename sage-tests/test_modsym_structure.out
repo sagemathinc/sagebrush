@@ -1,0 +1,215 @@
+bounded -> (2, 1, 2)
+discovery -> (2, 2, 2)
+tied blocks -> (2, 2)
+cached boundary -> (4, 2, 4, 4)
+same parent -> (True, True)
+independent -> (4, 4, 4, 4)
+temporary -> (True, 4)
+descent -> (2, 1, 2)
+subspace discovery -> (4, False, 4)
+signed parts -> [(-1, -1, -1, -1, -1, 0), (1, 1, 1, 1, 1, 0)]
+signed meets -> [(-1, -1, 0, -1, -1), (1, 1, 0, 1, 1)]
+signed star -> [(-1, 0, -1, 0), (1, 0, 1, 0)]
+sums -> [(0, 1), (0, 2), (0, 1), (0, 2)]
+signed ambient -> (-1, 1)
+partial dual T6 -> [0, 0, 1]
+partial dual T2 -> [ 1 -1]
+[ 0 -3]
+partial dual T6 -> [0, 0, 0, 0, 1]
+partial dual T2 -> [-2 -1  0  1]
+[-1 -2  0 -1]
+[ 0  1  1  0]
+[ 1 -1  0  1]
+Eisenstein dual -> [0, 1]
+mixed dual -> RuntimeError
+unresolved dual -> RuntimeError
+ambient T -> Hecke operator T_2 on Modular Symbols space of dimension 2 for Gamma_0(37) of weight 2 with sign -1 over Rational Field
+ambient -> Modular Symbols space of dimension 6 for Gamma_0(33) of weight 2 with sign 1 over Rational Field
+T1 -> x^6 - 6*x^5 + 15*x^4 - 20*x^3 + 15*x^2 - 6*x + 1
+T4 -> u^6 - 24*u^5 + 210*u^4 - 780*u^3 + 945*u^2 + 588*u - 1372
+T6 -> (x - 9) * (x + 1) * (x - 3)^2 * (x^2 - 2*x + 12)
+T0 -> IndexError
+new at a nondivisor -> ValueError
+old at zero -> ZeroDivisionError
+negative divisor -> ArithmeticError
+prime level shortcut -> Modular Symbols space of dimension 3 for Gamma_0(11) of weight 2 with sign 0 over Rational Field
+prime cusp test -> True
+test at nondivisor -> ValueError
+all Eisenstein -> Modular Symbols space of dimension 1 for Gamma_0(13) of weight 2 with sign 0 over Rational Field
+level one -> Modular Symbols space of dimension 3 for Gamma_0(1) of weight 12 with sign 0 over Rational Field
+old -> Modular Symbols subspace of dimension 5 of Modular Symbols space of dimension 6 for Gamma_0(33) of weight 2 with sign 1 over Rational Field
+old at 3 -> x^4 - 3*x^3 + 2*x^2 - 9*x + 9
+old at 11 -> 2
+new at 3 -> 2
+overlap -> (6, 2, 5)
+new dual -> RuntimeError
+partial Eisenstein block -> AssertionError
+zero dual -> []
+zero -> Modular Symbols space of dimension 0 for Gamma_0(1) of weight 2 with sign 0 over Rational Field
+noncuspidal -> ArithmeticError
+empty cusp -> TypeError
+1 12 0
+newness -> (True, True, True)
+old T2 -> 1
+old cusp -> 0
+star -> x^3 - x^2 - x + 1
+star cusp -> x^2 - 1
+dual -> x^2 - 504*x + 63504
+simple -> (False, False, True)
+blocks -> [(1, 'x - 2049'), (2, 'x^2 + 48*x + 576')]
+factors -> [(1, -1, 1, x + 24), (1, 1, 1, x + 24)]
+5 4 0
+newness -> (False, True, True)
+old T2 -> x^2 - 18*x + 81
+old cusp -> 0
+star -> x^4 - 2*x^3 + 2*x - 1
+star cusp -> x^2 - 1
+dual -> x^2 - 4*x + 4
+simple -> (False, False, True)
+blocks -> [(2, 'x^2 + 8*x + 16'), (2, 'x^2 - 18*x + 81')]
+factors -> [(5, -1, 1, x + 4), (5, 1, 1, x + 4)]
+8 6 -1
+newness -> (False, False, True)
+old T2 -> x^2
+old cusp -> 2
+star -> x^3 + 3*x^2 + 3*x + 1
+star cusp -> x^3 + 3*x^2 + 3*x + 1
+dual -> x^3 + 4*x^2 - 336*x - 2880
+simple -> (False, False, True)
+blocks -> [(1, 'x'), (2, 'x^2')]
+factors -> [(8, -1, 1, x), (4, -1, 1, x)]
+11 2 -1
+newness -> (True, True, True)
+old T2 -> 1
+old cusp -> 0
+star -> x + 1
+star cusp -> x + 1
+dual -> x + 1
+simple -> (True, True, True)
+blocks -> [(1, 'x + 2')]
+factors -> [(11, -1, 1, x + 2)]
+22 2 0
+newness -> (False, False, True)
+old T2 -> x^7 - 3*x^5 - 6*x^4 + 4*x^3 + 8*x^2 + 4*x - 8
+old cusp -> 4
+star -> x^7 - 3*x^6 + x^5 + 5*x^4 - 5*x^3 - x^2 + 3*x - 1
+star cusp -> x^4 - 2*x^2 + 1
+dual -> x^4 + 4*x^3 + 6*x^2 + 4*x + 1
+simple -> (False, False, True)
+blocks -> [(3, 'x^3 - 4*x^2 + 5*x - 2'), (4, 'x^4 + 4*x^3 + 8*x^2 + 8*x + 4')]
+factors -> [(11, -1, 1, x + 2), (11, 1, 1, x + 2)]
+27 2 0
+newness -> (False, True, True)
+old T2 -> x^5 - 3*x^4 - 18*x^3 + 54*x^2 + 81*x - 243
+old cusp -> 0
+star -> x^7 - x^6 - 3*x^5 + 3*x^4 + 3*x^3 - 3*x^2 - x + 1
+star cusp -> x^2 - 1
+dual -> x^2
+simple -> (False, False, False)
+blocks -> [(2, 'x^2'), (2, 'x^2 + 6*x + 9'), (3, 'x^3 - 9*x^2 + 27*x - 27')]
+factors -> [(27, -1, 1, x), (27, 1, 1, x)]
+33 2 1
+newness -> (False, False, True)
+old T2 -> x^5 - 5*x^4 - 5*x^3 + 45*x^2 - 108
+old cusp -> 2
+star -> x^6 - 6*x^5 + 15*x^4 - 20*x^3 + 15*x^2 - 6*x + 1
+star cusp -> x^3 - 3*x^2 + 3*x - 1
+dual -> x^3 + 2*x^2 + 4*x + 3
+simple -> (False, False, True)
+blocks -> [(1, 'x - 1'), (2, 'x^2 + 4*x + 4'), (3, 'x^3 - 9*x^2 + 27*x - 27')]
+factors -> [(33, 1, 1, x - 1), (11, 1, 1, x + 2)]
+37 2 0
+newness -> (True, True, True)
+old T2 -> 1
+old cusp -> 0
+star -> x^5 - x^4 - 2*x^3 + 2*x^2 + x - 1
+star cusp -> x^4 - 2*x^2 + 1
+dual -> x^4 + 4*x^3 - 2*x^2 - 12*x + 9
+simple -> (False, False, True)
+blocks -> [(1, 'x - 3'), (2, 'x^2'), (2, 'x^2 + 4*x + 4')]
+factors -> [(37, -1, 1, x + 2), (37, -1, 1, x), (37, 1, 1, x + 2), (37, 1, 1, x)]
+49 2 1
+newness -> (False, True, True)
+old T2 -> x^2 - 6*x + 9
+old cusp -> 0
+star -> x^5 - 5*x^4 + 10*x^3 - 10*x^2 + 5*x - 1
+star cusp -> x - 1
+dual -> x
+simple -> (False, True, False)
+blocks -> [(1, 'x - 1'), (2, 'x^2 + 3*x + 3'), (2, 'x^2 - 6*x + 9')]
+factors -> [(49, 1, 1, x - 1)]
+decomposition -> [
+Modular Symbols subspace of dimension 1 of Modular Symbols space of dimension 3 for Gamma_0(11) of weight 2 with sign 0 over Rational Field,
+Modular Symbols subspace of dimension 2 of Modular Symbols space of dimension 3 for Gamma_0(11) of weight 2 with sign 0 over Rational Field
+]
+bound -> [7]
+boundary -> Space of Boundary Modular Symbols for Congruence Subgroup Gamma0(36) of weight 2 over Rational Field
+boundary sign -> -1
+plus degree -> (3, 4)
+before and after -> (3, False, 3)
+generators -> Manin Symbol List of weight 4 for Gamma0(5)
+all -> [[Y^2,(0,1)], [Y^2,(1,0)], [Y^2,(1,1)], [Y^2,(1,2)], [Y^2,(1,3)], [Y^2,(1,4)], [X*Y,(0,1)], [X*Y,(1,0)], [X*Y,(1,1)], [X*Y,(1,2)], [X*Y,(1,3)], [X*Y,(1,4)], [X^2,(0,1)], [X^2,(1,0)], [X^2,(1,1)], [X^2,(1,2)], [X^2,(1,3)], [X^2,(1,4)]]
+points -> [(0, 0, 1), (0, 1, 0), (0, 1, 1), (0, 1, 2), (0, 1, 3), (0, 1, 4), (1, 0, 1)]
+lookup -> 3
+odd -> [Y,(0,1)]
+path -> 10*[X^2,(0,1)] + 9/8*[X^2,(1,2)] + 11/8*[X^2,(1,3)] - 5/2*[X^2,(1,4)]
+exponent -> ValueError
+two arguments -> TypeError
+star image -> 10*[X^2,(0,1)] + 1/8*[X^2,(1,2)] + 19/8*[X^2,(1,3)] - 5/2*[X^2,(1,4)]
+star matrix -> Hecke module morphism Star involution on Modular Symbols space of dimension 4 for Gamma_0(5) of weight 4 with sign 0 over Rational Field defined by the matrix
+[   1    0    0    0]
+[   0    0    1    0]
+[   0    1    0    0]
+[   0  1/2 -1/2    1]
+Domain: Modular Symbols space of dimension 4 for Gamma_0(5) of weight ...
+Codomain: Modular Symbols space of dimension 4 for Gamma_0(5) of weight ...
+signed star -> [-1  0]
+[ 0 -1]
+unchecked -> -(1,0)
+oriented -> (-(1,0), [1, 0, 0])
+transpose -> [ 3  0  0]
+[ 0 -2  0]
+[-1  0 -2]
+star on cusp -> Hecke module morphism defined by the matrix
+[-1  1]
+[ 0  1]
+Domain: Modular Symbols subspace of dimension 2 of Modular Symbols space ...
+Codomain: Modular Symbols subspace of dimension 2 of Modular Symbols space ...
+entry -> q - 1/2*q^2 - q^3 - q^4 + q^5 + 1/2*q^6 + O(q^7)
+dual basis -> [-1/2  5/2  5/2    0]
+[-1/4 -5/4 -3/4 -1/2]
+[-1/4 -1/4 -3/4  1/2]
+[ 1/4  5/4 -5/4 -3/2]
+trace -> 4*q - 4*q^2 - 4*q^3 + O(q^5)
+full star image -> (True, True, False, False)
+full sum -> (True, True, False, False)
+proper subspace -> (False, False, True, True)
+selected signs -> [(False, False, True, True), (False, False, True, True)]
+uncached -> (False, True, True, True, True, True)
+boundary equality -> [(True, True, False, False), (True, True, False, False), (False, False, True, True), (False, False, True, True)]
+one basis -> (-2, (True, True, False, False))
+both bases -> (-2, (True, True, False, False))
+distinct lines -> (False, False, True, True)
+old dual -> (4, 1, 4, 4)
+rank cuspidal -> (4, 4)
+rank Eisenstein -> (4, 4)
+rank new -> (4, 4)
+rank old -> (4, 4)
+rank decomposition -> (4, 4)
+rank simple factors -> (4, 4)
+rank Hecke -> (4, 4)
+rank dual -> (4, 4)
+rank star -> (4, 4)
+rank old Hecke -> (4, 4)
+rank proper old dual -> (4, 4)
+rank proper new dual -> (6, 6)
+rank full old dual -> (4, 4)
+rank empty old dual -> (2, 2)
+rank empty old factors -> (2, 2)
+rank unresolved dual -> (4, 4, 'RuntimeError')
+rank intersection dual -> (4, 4, 'RuntimeError')
+uncached factors -> (False, 4, 7, 4, 4)
+uncached split -> (False, 4, 4)
+character field -> True
+incompatible QQ -> TypeError
+quadratic QQ -> True
