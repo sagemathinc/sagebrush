@@ -1371,6 +1371,8 @@ class NumberFieldElement:
         rel = _sys.modules.get("_sage_nf_relative")
         if rel is not None and isinstance(other, rel.QuotientElement) and isinstance(other.parent(), rel.NumberField_relative):
             return NotImplemented  # compare in the extension
+        if type(other).__name__ in ("AlgebraicNumber", "AlgebraicReal"):
+            return NotImplemented  # (compared in QQbar, through the field's embedding; without one, unequal)
         # elements of equal fields compare by coordinates; a nonconstant
         # polynomial is not implicitly a field element. Explicit K(x^2)
         # conversion is allowed, but equality must preserve matching hashes.

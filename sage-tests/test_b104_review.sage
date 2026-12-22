@@ -56,3 +56,7 @@ row(12, lambda: (exp(RIF(1/3)), exp(RIF(0,1)), RIF(-3).exp(), exp(RIF(0)), RIF(e
 row(13, lambda: (QQbar(I) == CC(0,1), CC(0,1) == QQbar(I), QQbar(I) == ComplexField(100)(0,1), QQbar(I) == CDF(0,1),
                  QQbar(1/2+I/4) == CC(1/2,1/4), QQbar(I) != CC(0,2), hash(CC(1,2)) == hash(CDF(1,2))))
 row(14, lambda: (AA(5/2).round(), round(AA(5/2), 0), round(AA(2).sqrt(), 2)))
+a, b = QuadraticField(2,"a",embedding=-1.4).gen(), QuadraticField(2,"a",embedding=None).gen()
+row(15, lambda: (a == QQbar(a), QQbar(a) == a, a != QQbar(a), a == AA(2).sqrt(), a == -AA(2).sqrt(), b == QQbar(2).sqrt(), QQbar(2).sqrt() == b,
+                 a.parent()(3) == QQbar(3), QQbar(QuadraticField(8,"a").gen()/3+1)))
+row(15, lambda: (QQbar(CyclotomicField(7).gen()^3), QQbar(CyclotomicField(12).gen()+1/2).minpoly(), QQbar(QQ[sqrt(2)+sqrt(3)].gen()^2)))

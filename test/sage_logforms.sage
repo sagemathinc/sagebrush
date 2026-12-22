@@ -179,21 +179,19 @@ for field in [complex, CC, CDF]:
     equal_keys(log(-1)/(I*pi), field(1))
     equal_keys(log(2)/log(4), field(0.5))
     assert not bool(log(2)/log(8) == field(float(1/3)))
-    # Sage 10.10 compares these equal. The nonreal QQbar certificate
-    # hashes by minimal polynomial, so it cannot share the complex key.
+    # Equal in Sage 10.10 too. A Gaussian rational of QQbar hashes as the
+    # equal complex number, so the certificate shares the complex key.
     t = field(0, 3)
-    assert hash(I*u) != hash(t)
-    assert not bool(I*u == t) and not bool(t == I*u)
+    equal_keys(I*u, t)
     for a, b, c in permutations((I*u, QQbar(3*I), t)):
-        assert len({a, b, c}) == 2
+        assert len({a, b, c}) == 1
 # Ordinary algebraic comparisons bypass log certificates in both orders.
-# Sage 10.10 also gives True for the imaginary CDF pair. The rounded
-# third retains the existing CDF coercion (False in Sage 10.10).
-for a, b in [(QQbar(3*I), CDF(0, 3)), (QQbar(1/3), CDF(float(1/3)))]:
-    assert a == b and b == a and not (a != b or b != a)
-for field in [complex, CC]:
-    assert not bool(QQbar(1/3) == field(float(1/3)))
-    assert not bool(QQbar(3*I) == field(0, 3)) and not bool(field(0, 3) == QQbar(3*I))
+# As Sage 10.10: the imaginary pairs are equal, a rounded third isn't 1/3.
+for field in [complex, CC, CDF]:
+    a, b = QQbar(3*I), field(0, 3)
+    assert a == b and b == a and not (a != b or b != a) and hash(a) == hash(b)
+    a, b = QQbar(1/3), field(float(1/3))
+    assert not (a == b or b == a) and a != b and b != a
 for t in [3, int(3), Integer(3), Rational(3), QQ(3), Fraction(int(3)), AA(3), QQbar(3)]:
     triple(u, v, t)
 for t in [float(4), float(3.5), 3.5, float(3)+float(2)^(-51)]:
