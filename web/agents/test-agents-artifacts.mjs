@@ -1700,6 +1700,22 @@ try {
   //  result in the PDF; TF3 Close asks the frame's leave guard first: a held write holds the close, and once written it
   //  closes, the edit in the file; TF4 closed, the frame and the editor's workers are gone)
   if (want("texframe") && TEXFRAME && HOOKS) {
+    // (TF0: another chat chosen while the frame's editor still reads its file (the read held): the pane closes at once,
+    //  not after the 30 s an editor that can't hear the question yet would leave it waiting)
+    await freshPage();
+    {
+      const { identifier } = await send("Page.addScriptToEvaluateOnNewDocument", { source: `if (window !== top) window.__sbTexMountRead = () => new Promise(() => {});` });
+      await call("workspace.create", { path: "/notes/opening.tex", content: { text: "\\documentclass{article}\n\\begin{document}\nHi.\n\\end{document}\n" } });
+      await artifactTurn("/notes/opening.tex");
+      const page = `document.querySelector('${PANE} iframe.tex-frame')?.contentDocument?.querySelector('.tex-page')`;
+      await until(`!!${page}?.querySelector('.tex-main')`, 60000);
+      await sleep(500);
+      const reading = await ev(`${page}.dataset.view === undefined`);
+      await ev(`document.querySelector('#new').click()`);
+      const left = await until(`!!document.querySelector('[data-try]')?.offsetParent`, 10000).catch(() => false);
+      ok(reading && left, "TF0: a new chat while a .tex's editor still opens in the pane: shown at once, the pane closed", { reading, left });
+      await send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
+    }
     await freshPage();
     const T = "/notes/framed.tex";
     const FR = `document.querySelector('${PANE} iframe.tex-frame')`;

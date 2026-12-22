@@ -285,8 +285,9 @@ export function mountTexFrame(path: string, box: HTMLElement): FileHost {
   void workspace!.read(path).then((r) => { if (typeof r.content === "string") text = r.content; else if (r.content instanceof Uint8Array) text = new TextDecoder().decode(r.content); }, () => {});
   const mayClose = (): Promise<boolean> => new Promise((done) => {
     const w = frame?.contentWindow;
-    // (no editor in the frame yet: nothing typed there to keep)
-    if (!w || !frame?.contentDocument?.querySelector(".tex-page .tex-main")) return done(true);
+    // (no editor in the frame yet: nothing typed there to keep. Its parts are there before it has read the file; it can
+    //  be typed in, and hears this question, from when its view is set (data-view), in one step with both)
+    if (!w || !frame?.contentDocument?.querySelector(".tex-page[data-view] .tex-main")) return done(true);
     const id = crypto.randomUUID();
     const t = setTimeout(() => { removeEventListener("message", on); done(false); }, TEX_CLOSE_MS);
     const on = (e: MessageEvent) => {
