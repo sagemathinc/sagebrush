@@ -7281,7 +7281,7 @@ class Axes:
             raise NotImplementedError("twinx of a 3-D or colorbar Axes is not supported by sagebrush's matplotlib")
         tw = Axes(self.figure, _Cell(self._rect))
         # (drawn in the host's plot area, the adjustable of both 'datalim', as matplotlib's)
-        for a in ("_grid", "_bounds"):
+        for a in ("_grid", "_bounds", "_spec"):
             if getattr(self, a, None) is not None:
                 setattr(tw, a, getattr(self, a))
         if self._opts.get("exact"):
@@ -8159,6 +8159,13 @@ class Figure:
         self._suptitle = None
         self._grid = (1, 1)
         self.legends = []  # (the figure's legends, legend(): drawn in this order, over its Axes)
+        self.number, self._label = None, ""  # (pyplot's number of it, and its label)
+
+    def get_label(self):
+        return self._label
+
+    def set_label(self, s):
+        self._label = "" if s is None else str(s)
 
     def __repr__(self):
         return "<Figure size %dx%d with %d Axes>" % (self._size[0] * 100, self._size[1] * 100, len(self.axes))
@@ -8171,14 +8178,7 @@ class Figure:
         ax._bounds = (l, b, w, h)
         ax._opts["exact"] = True
         self.axes.append(ax)
-        if cls is not Axes:
-            _options3d(ax, kw)
-        # (sharex=/sharey=: the new Axes joins that one's axis, as add_subplot's)
-        if kw.get("sharex") is not None:
-            ax.sharex(kw["sharex"])
-        if kw.get("sharey") is not None:
-            ax.sharey(kw["sharey"])
-        return ax
+        return _axes_options(ax, kw)
 
     def add_gridspec(self, nrows=1, ncols=1, **kw):
         from matplotlib.gridspec import GridSpec
@@ -8187,44 +8187,103 @@ class Figure:
     def colorbar(self, mappable=None, cax=None, ax=None, **kw):
         return _colorbar(self, mappable, cax, ax, **kw)
 
-    def add_subplot(self, nrows=1, ncols=1, index=1, **kw):
-        # (projection='3d': mpl_toolkits.mplot3d's Axes3D, a new one each time, as matplotlib's add_subplot; from
-        # plt.subplot (_reuse) the one already there when it is a 3-D one)
-        reuse = kw.pop("_reuse", False)
-        given = kw.get("projection") is not None or bool(kw.get("polar"))
+    def add_subplot(self, *args, **kw):
+        """An Axes on a grid of the figure: add_subplot(nrows, ncols, index) (index a pair (first, last) to span),
+        add_subplot(235) or add_subplot(gs[i, j]); the keywords are its projection and Axes properties.  A new one
+        each time, as matplotlib's (plt.subplot gives back the one there, _reuse)."""
+        reuse, given = kw.pop("_reuse", False), dict(kw)
+        if len(args) == 1 and isinstance(args[0], Axes):
+            if args[0].figure is not self:
+                raise ValueError("The Axes must have been created in the present figure")
+            if args[0] not in self.axes:
+                self.axes.append(args[0])
+            return args[0]
         cls = _projection_class(kw, "add_subplot")
-        ax = self._add_subplot(nrows, ncols, index, cls if given else None, reuse)
-        # (sharex=/sharey=: the new Axes joins that one's axis)
-        if kw.get("sharex") is not None:
-            ax.sharex(kw["sharex"])
-        if kw.get("sharey") is not None:
-            ax.sharey(kw["sharey"])
-        if cls is not Axes:
-            if kw.get("sharez") is not None:
-                ax.sharez(kw["sharez"])
-            _options3d(ax, kw)
-        return ax
-
-    def _add_subplot(self, nrows, ncols, index, cls=None, reuse=False):
-        # (cls None: no projection asked for, so the Axes already at that place, of either kind, as before)
-        given, cls = cls, cls or Axes
-        if hasattr(nrows, "get_position"):  # a SubplotSpec (gs[i, j])
-            ax = cls(self, _Cell(nrows.get_position(self)))
-            ax._opts["exact"] = True
-            self.axes.append(ax)
-            return ax
-        if isinstance(nrows, int) and nrows > 100 and ncols == 1 and index == 1:
-            nrows, ncols, index = nrows // 100, (nrows // 10) % 10, nrows % 10
-        r, c = (index - 1) // ncols, (index - 1) % ncols
-        rect = (c / ncols, r / nrows, 1 / ncols, 1 / nrows)
-        for a in self.axes:
-            if a._rect == rect and (given is None or (type(a) is given and (given is Axes or reuse))):
+        place = self._subplot_place(args or (1, 1, 1))
+        for a in self.axes if reuse else ():
+            if getattr(a, "_subplot_at", None) == place and not any(g.get("use_gridspec", True) for g in getattr(a, "_cbs", ())) \
+                    and (not given or _same_options(a._made_with, (cls, kw))):
                 return a
-        # (a 3-D Axes is added beside the one there, as matplotlib's: nothing is removed)
-        ax = cls(self, _Cell(rect))
-        ax._grid = (nrows, ncols)
+        if isinstance(place, tuple):
+            nrows, ncols, k = place
+            ax = cls(self, _Cell((k % ncols / ncols, k // ncols / nrows, 1 / ncols, 1 / nrows)))
+            ax._grid = (nrows, ncols)
+        else:
+            b = place.get_position(self)
+            ax = cls(self, _Cell((b.x0, 1 - b.y1, b.width, b.height)))
+            ax._spec, ax._opts["exact"] = place, True
+        ax._subplot_at, ax._made_with = place, (cls, dict(kw))
         self.axes.append(ax)
-        return ax
+        return _axes_options(ax, kw)
+
+    def _subplot_place(self, args):
+        """where add_subplot's positional arguments put an Axes: (nrows, ncols, index from 0) of an even grid, or a
+        SubplotSpec for one given, a span, or a cell of a GridSpec of that shape the figure's Axes are on already"""
+        from matplotlib.gridspec import GridSpec, SubplotSpec, _count, top_grid
+        import operator
+        if len(args) == 1:
+            if isinstance(args[0], SubplotSpec):
+                return args[0]
+            try:
+                nrows, ncols, index = (int(d) for d in str(operator.index(args[0])))
+            except (TypeError, ValueError):
+                raise ValueError("Single argument to subplot must be a three-digit integer, not %r" % (args[0],)) from None
+        elif len(args) == 3:
+            nrows, ncols, index = args
+        else:
+            raise TypeError("subplot() takes 1 or 3 positional arguments but %d were given" % len(args))
+        nrows, ncols = _count(nrows, "rows"), _count(ncols, "columns")
+        grid = next((g for g in map(top_grid, self.axes) if g is not None and g.get_geometry() == (nrows, ncols)), None)
+        if isinstance(index, tuple) and len(index) == 2:
+            i, j = index
+            if not all(hasattr(v, "__index__") for v in index):
+                raise ValueError("Subplot specifier tuple must contain integers, not %s" % (index,))
+        else:
+            if not hasattr(index, "__index__") or not 1 <= index <= nrows * ncols:
+                raise ValueError("num must be an integer with 1 <= num <= %d, not %r" % (nrows * ncols, index))
+            i = j = int(index)
+        if i == j and grid is None and 1 <= i <= nrows * ncols:
+            return nrows, ncols, int(i) - 1
+        return (grid or GridSpec(nrows, ncols, figure=self))[i - 1:j]
+
+    def subplots(self, nrows=1, ncols=1, *, sharex=False, sharey=False, squeeze=True, width_ratios=None,
+                 height_ratios=None, subplot_kw=None, gridspec_kw=None):
+        """A grid of new Axes on this figure, as matplotlib's Figure.subplots: one Axes, or an array of them."""
+        spec = dict(gridspec_kw or {})
+        for k, v in (("height_ratios", height_ratios), ("width_ratios", width_ratios)):
+            if v is not None:
+                if k in spec:
+                    raise ValueError("'%s' must not be defined both as parameter and as key in 'gridspec_kw'" % k)
+                spec[k] = v
+        gs = self.add_gridspec(nrows, ncols, **spec) if spec else None
+        return self._subplots(gs, nrows, ncols, sharex, sharey, squeeze, subplot_kw)
+
+    def _subplots(self, gs, nrows, ncols, sharex, sharey, squeeze, subplot_kw):
+        from matplotlib.gridspec import _count
+        sharex, sharey = _share_mode(sharex, "sharex"), _share_mode(sharey, "sharey")
+        nrows, ncols = _count(nrows, "rows"), _count(ncols, "columns")
+        # (subplot_kw: each Axes a 3-D one for projection='3d', with that Axes' other options)
+        proj = dict(subplot_kw or {})
+        rows = [[self.add_subplot(*((nrows, ncols, r * ncols + c + 1) if gs is None else (gs[r, c],)), **proj)
+                 for c in builtin_range(ncols)] for r in builtin_range(nrows)]
+        # (shared as matplotlib's: each Axes joins the first of its row, column
+        # or grid; and the tick labels a shared axis repeats are left to the
+        # bottom row and the first column, its label_outer)
+        lead = {"all": lambda r, c: rows[0][0], "row": lambda r, c: rows[r][0], "col": lambda r, c: rows[0][c]}
+        for r in builtin_range(nrows):
+            for c in builtin_range(ncols):
+                ax = rows[r][c]
+                if sharex != "none" and lead[sharex](r, c) is not ax:
+                    ax.sharex(lead[sharex](r, c))
+                if sharey != "none" and lead[sharey](r, c) is not ax:
+                    ax.sharey(lead[sharey](r, c))
+                if sharex in ("all", "col") and r < nrows - 1:
+                    ax._opts["xtick_labels"] = False
+                if sharey in ("all", "row") and c > 0:
+                    ax._opts["ytick_labels"] = False
+        if squeeze and nrows == 1 and ncols == 1:
+            return rows[0][0]
+        return _AxesArray(rows, bool(squeeze and (nrows == 1 or ncols == 1)))
 
     def gca(self):
         # (the Axes plt.axes(ax) selected stays current until another is
@@ -8311,6 +8370,9 @@ class Figure:
                         ax._opts.pop("exact", None)
                 if _uses_grid(ax) and not getattr(ax, "_cbs", None) and getattr(ax, "_cb_of", None) is None:
                     position(ax, original=True)
+            if any(getattr(ax, "_spec", None) is not None for ax in self.axes):
+                from matplotlib.gridspec import move_axes
+                move_axes(self)
         except BaseException:
             self._subplotpars = old
             for ax, rect, b, exact, cell in kept:
@@ -8479,7 +8541,8 @@ class Figure:
         # (a 3-D Axes places itself, its square box from these parameters too: its _draw_rect)
         # (a figure with a colorbar placed by matplotlib's geometry: its other grid Axes placed by it too, aligned with
         # its parent as matplotlib's subplots are)
-        geometry = self._subplotpars is not None or any(getattr(a, "_cbs", None) for a in self.axes)
+        geometry = self._subplotpars is not None or any(
+            getattr(a, "_cbs", None) or getattr(a, "_spec", None) is not None for a in self.axes)
         if geometry and not getattr(ax, "_cbs", None) and getattr(ax, "_cb_of", None) is None \
                 and getattr(ax, "name", None) != "3d" and not getattr(ax, "_cb_extend", None):
             from matplotlib._axes_geometry import position, _uses_grid
@@ -9413,11 +9476,60 @@ _figs = []
 _cur = [None]
 
 
-def figure(num=None, figsize=None, dpi=None, facecolor=None, **kw):
-    f = Figure(figsize, dpi, facecolor, **({"edgecolor": kw["edgecolor"]} if kw.get("edgecolor") is not None else {}))
+def figure(num=None, figsize=None, dpi=None, facecolor=None, *, clear=False, **kw):
+    """A new figure, or the one num names (its number, its label or itself) made current again, as matplotlib's."""
+    import warnings
+    given = any(v is not None for v in (figsize, dpi, facecolor, *kw.values()))
+    f = num if isinstance(num, Figure) else _figure_named(num)
+    if f is None:
+        label = num if isinstance(num, str) else ""
+        if label == "all":
+            warnings.warn("close('all') closes all existing figures.", UserWarning, stacklevel=2)
+        n = max(get_fignums(), default=0) + 1 if num is None or label or num == "" else int(num)
+        f = _figure_named(n) or Figure(figsize, dpi, facecolor, **({"edgecolor": kw["edgecolor"]} if kw.get("edgecolor") is not None else {}))
+        f.number = n
+        if label:
+            f.set_label(label)
+    elif given and f in _figs:
+        warnings.warn("Ignoring specified arguments in this call because figure with num: %s already exists"
+                      % (f.number if isinstance(num, Figure) else num), UserWarning, stacklevel=2)
+    elif given:
+        raise ValueError("You cannot pass figure properties when calling figure() with an existing Figure instance")
+    elif f not in _figs:
+        f.number = max(get_fignums(), default=0) + 1
+    # (the current one last, as matplotlib keeps them: the one before it is current once it is closed)
+    if f in _figs:
+        _figs.remove(f)
     _figs.append(f)
     _cur[0] = f
+    if clear:
+        f.clear()
     return f
+
+
+def _figure_named(num):
+    """the open figure of this number or label, or None"""
+    if num is None:
+        return None
+    if isinstance(num, str):
+        return next((f for f in _figs if f.get_label() == num), None)
+    n = int(num)
+    return next((f for f in _figs if f.number == n), None)
+
+
+def get_fignums():
+    """The open figures' numbers, sorted."""
+    return sorted(f.number for f in _figs)
+
+
+def get_figlabels():
+    """The open figures' labels, by number."""
+    return [f.get_label() for f in sorted(_figs, key=lambda f: f.number)]
+
+
+def fignum_exists(num):
+    """Whether a figure of this number (or label) is open."""
+    return num in get_fignums() if isinstance(num, int) else num in get_figlabels()
 
 
 def gcf():
@@ -9440,40 +9552,51 @@ def _share_mode(v, name):
     return v
 
 
-def subplots(nrows=1, ncols=1, figsize=None, sharex=False, sharey=False, squeeze=True, dpi=None, facecolor=None, **kw):
-    sharex, sharey = _share_mode(sharex, "sharex"), _share_mode(sharey, "sharey")
-    fig = figure(figsize=figsize, dpi=dpi, facecolor=facecolor,
-                 **({"edgecolor": kw.pop("edgecolor")} if kw.get("edgecolor") is not None else {}))
-    # (subplot_kw: each Axes a 3-D one for projection='3d', with that Axes' other options)
-    proj = dict(kw.get("subplot_kw") or {})
-    rows = [[fig.add_subplot(nrows, ncols, r * ncols + c + 1, **proj) for c in builtin_range(ncols)] for r in builtin_range(nrows)]
-    # (shared as matplotlib's: each Axes joins the first of its row, column
-    # or grid; and the tick labels a shared axis repeats are left to the
-    # bottom row and the first column, its label_outer)
-    lead = {"all": lambda r, c: rows[0][0], "row": lambda r, c: rows[r][0], "col": lambda r, c: rows[0][c]}
-    for r in builtin_range(nrows):
-        for c in builtin_range(ncols):
-            ax = rows[r][c]
-            if sharex != "none" and lead[sharex](r, c) is not ax:
-                ax.sharex(lead[sharex](r, c))
-            if sharey != "none" and lead[sharey](r, c) is not ax:
-                ax.sharey(lead[sharey](r, c))
-            if sharex in ("all", "col") and r < nrows - 1:
-                ax._opts["xtick_labels"] = False
-            if sharey in ("all", "row") and c > 0:
-                ax._opts["ytick_labels"] = False
-    if squeeze and nrows == 1 and ncols == 1:
-        return fig, rows[0][0]
-    if squeeze and (nrows == 1 or ncols == 1):
-        return fig, _AxesArray(rows if nrows > 1 else rows, True)
-    return fig, _AxesArray(rows, False)
+def subplots(nrows=1, ncols=1, figsize=None, sharex=False, sharey=False, squeeze=True, dpi=None, facecolor=None, *,
+             width_ratios=None, height_ratios=None, subplot_kw=None, gridspec_kw=None, num=None, clear=False, **kw):
+    if num is not None and not clear:
+        if isinstance(num, Figure):
+            raise ValueError("num %r cannot be a FigureBase instance. plt.subplots() is for creating new figures. "
+                             "To add to an existing figure, use fig.subplots() instead." % (num,))
+        if fignum_exists(num):
+            raise ValueError("Figure %r already exists. Use plt.figure(%r) to get it or plt.close(%r) to close it. "
+                             "Alternatively, pass 'clear=True' to subplots()." % (num, num, num))
+    fig = figure(num, figsize=figsize, dpi=dpi, facecolor=facecolor, clear=clear, **kw)
+    return fig, fig.subplots(nrows, ncols, sharex=sharex, sharey=sharey, squeeze=squeeze, width_ratios=width_ratios,
+                             height_ratios=height_ratios, subplot_kw=subplot_kw, gridspec_kw=gridspec_kw)
 
 
-def subplot(nrows=1, ncols=1, index=1, **kw):
+def subplot(*args, **kw):
     # (the Axes there, a new one or one already there, the current Axes, as matplotlib's)
     fig = gcf()
-    ax = fig.add_subplot(nrows, ncols, index, _reuse=True, **kw)
+    ax = fig.add_subplot(*args, _reuse=True, **kw)
     fig._ca = (ax, len(fig.axes))
+    return ax
+
+
+def _same_options(a, b):
+    try:
+        return bool(a == b)
+    except ValueError:  # (arrays among them)
+        return False
+
+
+def _axes_options(ax, kw):
+    """What add_subplot and add_axes do with the keywords besides projection=: sharex= and sharey= join that Axes'
+    axis, the others are Axes properties (xlim=, title=, facecolor=, ...), as matplotlib's."""
+    kw = dict(kw)
+    for a in ("sharex", "sharey") + (("sharez",) if getattr(ax, "name", None) == "3d" else ()):
+        other = kw.pop(a, None)
+        if other is not None:
+            getattr(ax, a)(other)
+    if getattr(ax, "name", None) == "3d":
+        _options3d(ax, kw)
+        return ax
+    kw.pop("label", None)
+    for a in ("frameon", "frame_on", "box_aspect", "axisbelow", "zorder", "visible", "alpha", "position"):
+        if a in kw and not hasattr(ax, "set_" + a) and kw.pop(a) not in (None, True):
+            raise NotImplementedError("%s= of an Axes is not supported by sagebrush's matplotlib" % a)
+    ax.set(**kw)
     return ax
 
 
@@ -9522,9 +9645,7 @@ def axes(arg=None, **kw):
     cls = _projection_class(kw, "plt.axes")
     if isinstance(arg, Axes):
         fig = arg.figure
-        if fig not in _figs:
-            _figs.append(fig)
-        _cur[0] = fig
+        figure(fig)
         if arg not in fig.axes:
             fig.axes.append(arg)
         fig._ca = (arg, len(fig.axes))
@@ -9550,13 +9671,17 @@ def sca(ax):
     fig = ax.figure
     if ax not in fig.axes:
         raise ValueError("Axes has not been added yet")
-    if fig not in _figs:
-        _figs.append(fig)
-    _cur[0] = fig
+    figure(fig)
     fig._ca = (ax, len(fig.axes))
 
 
 def close(fig=None):
+    if fig is not None and not isinstance(fig, (Figure, int, str)):
+        raise TypeError("'fig' must be an instance of matplotlib.figure.Figure, int, str or None, not a %s" % type(fig).__name__)
+    if fig is not None and not isinstance(fig, Figure) and fig != "all":
+        fig = _figure_named(fig)
+        if fig is None:
+            return
     if fig is None or fig == "all":
         if fig == "all":
             _figs.clear()

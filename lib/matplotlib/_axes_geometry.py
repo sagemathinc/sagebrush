@@ -44,6 +44,8 @@ def grid_bbox(nrows, ncols, row, col, pars=None):
 def _uses_grid(ax, bounds=True):
     """whether an Axes is placed by its grid (the subplot parameters); bounds=False: whether it was before
     set_position gave it a box (its grid cell kept)"""
+    if getattr(ax, "_spec", None) is not None:  # (on a GridSpec's grid)
+        return not bounds or getattr(ax, "_bounds", None) is None
     if not bounds and getattr(ax, "_bounds", None) is not None:
         kept = getattr(ax, "_grid_cell", None)
         return getattr(ax, "_grid", None) is not None and kept is not None and not kept[1]
@@ -57,6 +59,8 @@ def _cell(ax, bounds=True):
     outside a grid)."""
     if bounds and getattr(ax, "_bounds", None) is not None:
         return Bbox.from_bounds(*ax._bounds)
+    if getattr(ax, "_spec", None) is not None:
+        return ax._spec.get_position(ax.figure)
     rect = getattr(ax, "_cb_rect", None) or ax._rect
     grid = _uses_grid(ax, bounds)
     if not bounds and getattr(ax, "_bounds", None) is not None:
@@ -684,7 +688,7 @@ def set_position(ax, pos):
         l, b, w, h = (float(v) for v in pos)
     ax = root(ax)
     # (a grid subplot's cell kept, so subplots_adjust can put it back there, as matplotlib's does)
-    if getattr(ax, "_grid", None) is not None and getattr(ax, "_grid_cell", None) is None:
+    if (getattr(ax, "_grid", None) or getattr(ax, "_spec", None)) is not None and getattr(ax, "_grid_cell", None) is None:
         ax._grid_cell = (ax._rect, ax._opts.get("exact"))
     ax._rect = (l, 1 - b - h, w, h)
     ax._bounds = (l, b, w, h)
