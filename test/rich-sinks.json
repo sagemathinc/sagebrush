@@ -905,6 +905,16 @@
   "web/fallback/octave-checks.mjs :: result :: const doc = new DOMParser().parseFromString(html, \"text/html\"); #0": {
    "kind": "none",
    "owner": "host"
+  },
+  "web/cloud/linux/src/frame-client.js :: bootLinux :: xt = new Terminal({ cursorBlink: true, fontSize: 13, fontFamily: \"monospace\", scrollback: 5000, theme: { background: \"#0e1116\" }, linkHandler }); #0": {
+   "kind": "rich",
+   "owner": "terminal",
+   "readers": []
+  },
+  "web/cloud/linux/src/frame-client.js :: bootLinux :: try { const { WebLinksAddon } = await import(WEB_LINKS); xt.loadAddon(new WebLinksAddon((e, uri) => linkHandler.activate(e, uri))); } catch {} #0": {
+   "kind": "rich",
+   "owner": "terminal",
+   "readers": []
   }
  }
 }
