@@ -35,3 +35,7 @@ so the limits below are the whole of what it can do outside its own Linux.
 The owner decided on Dec 21 2026: "My files by default". An in-browser agent's file tools read only this browser's
 files by default. The person's paired computers and other Cloud places are readable only when they turn on "Also read
 my computers and Cloud" for that chat. That choice is kept per chat.
+
+Planned, not in this change: a per-agent read grant. In the agent's settings, the person can say "This agent may also
+read: my computers / Cloud / specific folders". The grant is shown in the composer, and each widening is recorded here.
+The owner asked on Dec 21 2026 for "an explicit mechanism to expand read permissions for a specific agent".
