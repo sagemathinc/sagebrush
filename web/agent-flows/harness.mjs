@@ -308,7 +308,7 @@ export const PANE_CELLS = `(() => {
         for (const f of c.querySelectorAll(".out figure.plot")) if (f.querySelector("svg") && !f.sbBundle && ![...f.querySelectorAll("*")].some((e) => e.sbBundle)) out.push({ output_type: "display_data", data: { "image/svg+xml": "1" } });
         for (const p of c.querySelectorAll("pre.txt")) {
           for (const e of p.querySelectorAll("span.e")) out.push({ output_type: "error", ename: "", evalue: e.textContent.slice(0, 200) });
-          const t = [...p.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join("");
+          const t = [...p.childNodes].filter((n) => n.nodeType === 3 || !n.classList.contains("e")).map((n) => n.textContent).join("");
           if (t) out.push({ output_type: "stream", text: t });
         }
         return out;

@@ -20,7 +20,7 @@
 //   one is cancelled; forms can't submit (no allow-forms, form-action 'none').  A host action for links is separately
 //   reviewed later; until then a link here goes nowhere, not even within the frame.
 import { LIMITS, decode, encode } from "./protocol.js";
-import { sharedMacros } from "../math-macros.js";
+import { newMacros, sharedMacros, unnumbered } from "../math-macros.js";
 import { safeHtml } from "../safe-html.ts";
 import { safeSvg } from "../safe-svg.js";
 
@@ -65,6 +65,7 @@ function math(tex, macros) {
   try {
     if (typeof self.katex?.render !== "function") throw new Error("no KaTeX here");
     self.katex.render(tex, el, { ...sharedMacros(tex, macros), ...MATH_OPTIONS });
+    unnumbered(el);
     return el;
   } catch {
     return Object.assign(document.createElement("pre"), { textContent: tex });
@@ -119,7 +120,7 @@ async function render(m) {
   area = m.area;
   committed = false;
   try {
-    const macros = {};
+    const macros = newMacros();
     root.replaceChildren(...m.outputs.map((o) => {
       const s = document.createElement("section");
       s.className = "out";

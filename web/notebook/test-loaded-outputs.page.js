@@ -19,13 +19,20 @@ const LATEX = [
   { tex: "\\(\\frac{1}{2}\\)", want: [["\\frac{1}{2}", false]], text: "" },
   { tex: "\\[\\frac{1}{2}\\]", want: [["\\frac{1}{2}", true]], text: "" },
   { tex: "$\\alpha$ and $\\beta$", want: [["\\alpha", false], ["\\beta", false]], text: " and " },
-  { tex: "\\begin{align}a&=b\\end{align}", want: [["\\begin{align*}a&=b\\end{align*}", true]], text: "" },
-  { tex: "\\begin {align}a&=b\\end {align}", want: [["\\begin{align*}a&=b\\end{align*}", true]], text: "" },
-  { tex: "\\begin{multline}\\label{m}a+b+c\\\\=d+e\\end{multline}", want: [["\\begin{gather*}a+b+c\\\\=d+e\\end{gather*}", true]], text: "" },
+  { tex: "\\begin{align}a&=b\\end{align}", want: [["\\begin{align}a&=b\\end{align}", true]], text: "" },
+  { tex: "\\begin {align}a&=b\\end {align}", want: [["\\begin {align}a&=b\\end {align}", true]], text: "" },
+  { tex: "\\begin{multline}\\label{m}a+b+c\\\\=d+e\\end{multline}", want: [["\\begin{gather*}\\label{m}a+b+c\\\\=d+e\\end{gather*}", true]], text: "" },
   { tex: "\\begin{eqnarray}a&=&b\\end{eqnarray}", want: [["\\begin{darray}{rcl}a&=&b\\end{darray}", true]], text: "" },
   // (what an equation defines, the later ones of the same display know)
   { tex: "$\\renewcommand{\\Re}{\\mathbb{R}}$ then $\\Re$", want: [["\\renewcommand{\\Re}{\\mathbb{R}}", false], ["\\Re", false]], text: " then ", shows: "R" },
   { tex: "$\\newcommand{\\foo}{q}\\foo$ $\\newcommand{\\foo}{r}\\foo$", want: [["\\newcommand{\\foo}{q}\\foo", false], ["\\newcommand{\\foo}{r}\\foo", false]], text: " ", shows: "r" },
+  // (a label isn't shown, unless it is the source's own or only quoted; a name from a macro; a comment before the brace)
+  { tex: "\\begin{equation}\\label{eq:a_{1}}x\\end{equation}", want: [["\\begin{equation}\\label{eq:a_{1}}x\\end{equation}", true]], text: "", shows: "x" },
+  { tex: "$\\verb|\\label{a}|$", want: [["\\verb|\\label{a}|", false]], text: "", shows: "\\label{a}" },
+  { tex: "$\\def\\label#1{L#1}\\label{q}$", want: [["\\def\\label#1{L#1}\\label{q}", false]], text: "", shows: "Lq" },
+  { tex: "$$\\newcommand{\\env}[1]{\\begin{#1}}\\env{align}a&=b\\end{align}$$", want: [["\\newcommand{\\env}[1]{\\begin{#1}}\\env{align}a&=b\\end{align}", true]], text: "" },
+  { tex: "$$\\begin%\n{align}a\\end{align}$$", want: [["\\begin%\n{align}a\\end{align}", true]], text: "" },
+  { tex: "$\\color{red}x\\left($ $\\left(y\\right)$", want: [["\\color{red}x\\left(", false], ["\\left(y\\right)", false]], text: " ", error: 1, plain: true },
   // (and the next display doesn't)
   { tex: "$\\Re$", want: [["\\Re", false]], text: "", shows: "ℜ" },
   { tex: "x^2", want: [], text: "x^2" },
@@ -181,8 +188,9 @@ window.run = async () => {
   r.latex = LATEX.map((l, i) => {
     const el = out(latexAt + i).querySelector(".latex-out"), math = [...(el?.querySelectorAll(".math[data-tex]") ?? [])];
     return { tex: l.tex, want: [l.want, l.text], got: el && [math.map((m) => [m.dataset.tex, m.classList.contains("display")]), [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.data).join("")],
-      shows: !l.shows || (math.at(-1)?.querySelector(".katex-html")?.textContent ?? "") === l.shows,
-      typeset: math.every((m) => m.querySelector(".katex") && !m.querySelector(".katex-error")), saved: nb.snapshot().cells[latexAt + i].outputs, savedWant: cells[latexAt + i].outputs };
+      shows: !l.shows || (math.at(-1)?.querySelector(".katex-html")?.textContent ?? "").replace(/\u200b/g, "") === l.shows,
+      plain: !l.plain || !/color/.test(math.at(-1).innerHTML), numbered: !!el?.querySelector(".eqn-num, .mml-eqn-num"),
+      typeset: math.every((m) => m.querySelector(".katex, .katex-error")) && math.filter((m) => m.querySelector(".katex-error")).length === (l.error ?? 0), saved: nb.snapshot().cells[latexAt + i].outputs, savedWant: cells[latexAt + i].outputs };
   });
   // (written to after it was loaded, with nothing shown of it yet: a return, then a newline to come)
   nb.output.text(out(hostAt + 1), "30%", false);

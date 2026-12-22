@@ -80,14 +80,13 @@ for (const [src, want] of [
   ["cost \\$5 and $x$", ["cost $5 and ", ["x", false]]], ["$x$ costs 5$", [["x", false], " costs 5$"]], ["$x\\$y$", [["x\\$y", false]]],
   ["\\$x\\$", ["$x$"]], ["$a\nb$", [["a\nb", false]]], ["$ x $", [[" x ", false]]], ["$$a$$ $$b$$", [["a", true], " ", ["b", true]]],
   ["$\\text{$a$}$", [["\\text{$a$}", false]]], ["$$$$ x", [["", true], " x"]],
-  ["\\begin{equation}a=b\\end{equation}", [["\\begin{equation*}a=b\\end{equation*}", true]]],
-  ["\\begin{align}a&=b\\\\c&=d\\end{align} so", [["\\begin{align*}a&=b\\\\c&=d\\end{align*}", true], " so"]],
-  // (spaces before the brace; no number, no label shown; environments KaTeX hasn't)
-  ["\\begin {align}a&=b\\end {align}", [["\\begin{align*}a&=b\\end{align*}", true]]], ["\\begin{align}a\\end\n\t{align} b", [["\\begin{align*}a\\end{align*}", true], " b"]],
-  ["\\begin {matrix}a\\end {matrix}", [["\\begin {matrix}a\\end {matrix}", true]]], ["\\begin  x{a} $y$", ["\\begin  x{a} ", ["y", false]]], ["\\begins {a}x\\end{a}", ["\\begins {a}x\\end{a}"]],
-  ["\\begin{equation}\\label{eq:x}x=1\\end{equation}", [["\\begin{equation*}x=1\\end{equation*}", true]]], ["$$\\label {a}x\\labelsep\\\\label{b}$$", [["x\\labelsep\\\\label{b}", true]]],
-  ["\\begin{eqnarray}a&=&b\\end{eqnarray}", [["\\begin{darray}{rcl}a&=&b\\end{darray}", true]]], ["\\begin{multline}a\\\\b\\end{multline}", [["\\begin{gather*}a\\\\b\\end{gather*}", true]]],
-  ["$$\\begin{alignat}{2}a&=b\\end{alignat}$$", [["\\begin{alignat*}{2}a&=b\\end{alignat*}", true]]],
+  ["\\begin{equation}a=b\\end{equation}", [["\\begin{equation}a=b\\end{equation}", true]]],
+  ["\\begin{align}a&=b\\\\c&=d\\end{align} so", [["\\begin{align}a&=b\\\\c&=d\\end{align}", true], " so"]],
+  // (spaces before the brace; an environment KaTeX hasn't, alone; anything else as written, \verb and comments too)
+  ["\\begin {align}a&=b\\end {align}", [["\\begin {align}a&=b\\end {align}", true]]], ["\\begin{align}a\\end\n\t{align} b", [["\\begin{align}a\\end\n\t{align}", true], " b"]],
+  ["\\begin  x{a} $y$", ["\\begin  x{a} ", ["y", false]]], ["\\begins {a}x\\end{a}", ["\\begins {a}x\\end{a}"]],
+  ["\\begin{eqnarray}a&=&b\\end{eqnarray}", [["\\begin{darray}{rcl}a&=&b\\end{darray}", true]]], ["$$ \\begin {multline*}a\\\\b\\end{multline*}\n$$", [[" \\begin{gather*}a\\\\b\\end{gather*}\n", true]]],
+  ["$\\verb|\\begin{multline}|$", [["\\verb|\\begin{multline}|", false]]], ["$\\verb|\\label{a}|$", [["\\verb|\\label{a}|", false]]], ["\\begin{multline}a\\end{multline*}", ["\\begin{multline}a\\end{multline*}"]],
   ["$\\begin{matrix}a\\\\b\\end{matrix}$", [["\\begin{matrix}a\\\\b\\end{matrix}", false]]],
 ]) {
   const got = latexParts(src).map((p) => (typeof p === "string" ? p : [p.tex, p.display]));

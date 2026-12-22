@@ -14,14 +14,10 @@ const DOLLAR = 36, SLASH = 92, LEFT = 123, RIGHT = 125, STAR = 42;
 const blank = (c) => c === 32 || c === 9 || c === 10 || c === 13;
 const letter = (c) => (c >= 65 && c <= 90) || (c >= 97 && c <= 122);
 
-// What JupyterLab's MathJax takes and KaTeX doesn't, or draws otherwise: no equation is numbered by itself (KaTeX numbers
-// align, equation, gather and alignat, not their starred forms), a \label isn't shown, eqnarray is three columns, and
-// multline, which KaTeX hasn't, its lines centred.
-const AS = { align: "align*", equation: "equation*", gather: "gather*", alignat: "alignat*", eqnarray: "darray", "eqnarray*": "darray", multline: "gather*", "multline*": "gather*" };
-const katexTex = (tex) => (!/\\(?:begin|label)/.test(tex) ? tex : tex.replace(/\\(?:(begin|end)\s*\{([a-z]+\*?)\}|label\s*\{[^{}]*\}|[^])/g, (all, which, name) => {
-  if (!which) return all.startsWith("\\label") && all.length > 2 ? "" : all;
-  return Object.hasOwn(AS, name) ? `\\${which}{${AS[name]}}${which === "begin" && AS[name] === "darray" ? "{rcl}" : ""}` : all;
-}));
+// The two environments KaTeX hasn't, as the nearest it has: eqnarray is three columns, multline's lines are centred. Only
+// where one is all of an equation, so nothing inside it is touched.
+const katexTex = (tex) => tex.replace(/^(\s*)\\begin\s*\{(eqnarray|multline)(\*?)\}([^]*)\\end\s*\{\2\3\}(\s*)$/, (_, a, name, star, body, b) =>
+  (name === "eqnarray" ? `${a}\\begin{darray}{rcl}${body}\\end{darray}${b}` : `${a}\\begin{gather*}${body}\\end{gather*}${b}`));
 
 /** The parts in order: a string (text), or {tex, raw, display} (an equation, `raw` as written, `tex` as KaTeX is given it). `src` is a string (or,
  * in the tests, one whose reads are counted). */

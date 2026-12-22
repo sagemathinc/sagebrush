@@ -84,7 +84,7 @@ try {
     check(s.kept && J(s.saved) === J(s.wantSaved), `stream ${i}: saved as written`, s);
   }
   for (const l of r.latex) {
-    check(J(l.got) === J(l.want) && l.typeset && l.shows, `text/latex ${l.tex}: its equations typeset, its text around them`, l);
+    check(J(l.got) === J(l.want) && l.typeset && l.shows && l.plain && !l.numbered, `text/latex ${l.tex}: its equations typeset, its text around them`, l);
     check(J(l.saved) === J(l.savedWant), `text/latex ${l.tex}: saved as it came`, l.saved);
   }
   check(r.liveLatex.typed && J(r.liveLatex.saved) === J([{ output_type: "display_data", data: { "text/latex": "$x^2$" }, metadata: {} }]), "a live LaTeX-only display is typeset, and saved with the types it came with", r.liveLatex);
