@@ -209,3 +209,15 @@ test("a legend keeps no colors of the surfaces it leaves out (a '_' label, or pa
   const out = run("import io, re\nimport matplotlib.pyplot as plt, numpy as np\nfrom matplotlib.colors import ListedColormap, Normalize\nx, y = np.meshgrid([0., 1.], [0., 1.])\nax = plt.figure().add_subplot(projection='3d')\ns = ax.plot_surface(x, y, x + y, color='red', shade=False, label='_hidden')\nax.legend()\ns.set_facecolor('blue')\nprint(s.get_facecolor().tolist())\nax = plt.figure().add_subplot(projection='3d')\na = ax.plot_surface(x, y, x + y, color='red', shade=False)\nb = ax.plot_surface(x, y, x - y, color='red', shade=False)\nax.legend(['first'])\nb.set_facecolor('blue')\nprint(b.get_facecolor().tolist())\nclass Flip(Normalize):\n    n = 0\n    def __call__(self, value, clip=None):\n        Flip.n += 1\n        return np.zeros(np.shape(value)) if Flip.n % 2 else np.ones(np.shape(value))\nax = plt.figure().add_subplot(projection='3d')\ns = ax.plot_surface(x, y, x + y, cmap=ListedColormap(['red', 'blue']), norm=Flip())\nfor _ in range(2):\n    buf = io.StringIO(); ax.figure.savefig(buf, format='svg')\n    print(re.findall(r'fill=\"(#[0-9a-f]{6})\"', buf.getvalue())[-1], s.get_facecolor().tolist(), s.get_facecolor().tolist())");
   assert.equal(out, "[[0.0, 0.0, 1.0, 1.0]]\n[[0.0, 0.0, 1.0, 1.0]]\n#ff0000 [[1.0, 0.0, 0.0, 1.0]] [[1.0, 0.0, 0.0, 1.0]]\n#ff0000 [[1.0, 0.0, 0.0, 1.0]] [[1.0, 0.0, 0.0, 1.0]]\n");
 });
+
+test("a 3-D Axes' axison is False, as matplotlib 3.11's (its Axes3D turns the 2-D axes off when made); a 2-D Axes' follows set_axis_off", () => {
+  assert.equal(run([
+    "import matplotlib.pyplot as plt",
+    "fig = plt.figure(); ax = fig.add_subplot(projection='3d'); out = [ax.axison]",
+    "ax.set_axis_off(); out.append(ax.axison); ax.set_axis_on(); out.append(ax.axison); ax.axis('off'); out.append(ax.axison)",
+    "ax.axis('on'); out.append(ax.axison); ax.cla(); out.append(ax.axison)",
+    "a2 = plt.axes(projection='3d'); a2.set_axis_off(); out.append(a2.axison)",
+    "f, b = plt.subplots(); out.append(b.axison); b.set_axis_off(); out.append(b.axison)",
+    "print(out)",
+  ].join("\n")), "[False, False, False, False, False, False, False, True, False]\n");
+});

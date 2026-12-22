@@ -12,8 +12,8 @@
 // imports, data it reads) are there, as in `sagebrush notebook`.
 //
 // What --write writes, per code cell: its outputs as the notebook keeps them (board-run.ts collect: streams joined,
-// displays, under the same caps), its run time (metadata.sagebrush.ms) and its execution count (the order cells
-// finished in); a cell not run gets no outputs and no count.  Everything else in the file is written back as it was
+// displays, under the same caps), its run time (metadata.sagebrush.ms) and its position among code cells, even
+// for a cell not run (no outputs).  Everything else in the file is written back as it was
 // read.  The file is replaced whole (src/fs-write.ts), and only if it is still as it was read: a file changed while
 // the cells ran is left alone, and said.
 //
@@ -197,13 +197,12 @@ async function notebookRunInner(argv: string[], life: { held: boolean }): Promis
     let now: Buffer | null = null;
     try { now = readFileSync(at(file)); } catch {}
     if (!now || !now.equals(bytes)) { say(`${file} changed while its cells ran: not written`); return 1; }
-    const order = [...run.finished];
     for (const { key, index } of cells) {
       const c = nb.cells[index], r = run.reports.get(key)!;
       c.id = key;
       const ran = r.status === "ok" || r.status === "failed" || r.status === "timeout";
       c.outputs = ran ? run.outputs.get(key) ?? [] : [];
-      c.execution_count = ran && order.includes(key) ? order.indexOf(key) + 1 : null;
+      c.execution_count = r.n;
       const md = c.metadata && typeof c.metadata === "object" && !Array.isArray(c.metadata) ? c.metadata : {};
       const sb = md.sagebrush && typeof md.sagebrush === "object" && !Array.isArray(md.sagebrush) ? { ...md.sagebrush } : {};
       if (ran && r.ms !== undefined) sb.ms = r.ms;
@@ -243,20 +242,18 @@ async function notebookRunInner(argv: string[], life: { held: boolean }): Promis
 }
 
 /** A notebook's code cells run as the reactive notebook runs them, in `dir`: each cell's report and outputs (as the
- * notebook keeps them), and the order cells finished in. */
+ * notebook keeps them). */
 export async function runNotebook(cells: { key: string; code: string }[], o: { mode: Mode; seed: string; timeout: number; dir: string; confine?: string[] }) {
   const reports = new Map<string, CellReport>(cells.map(({ key }, i) => [key, { n: i + 1, id: key, status: "not run" as Status, stdout: "", stderr: "", outputs: [] }]));
   const label = (k: string) => { const r = reports.get(k); return r ? `cell ${r.n}` : "a cell"; };
   const outputs = new Map<string, any[]>(), kept = { run: 0 };
-  const finished = new Set<string>();
-  if (!cells.length) return { reports, outputs, finished, dead: null as string | null, workerErr: [] as string[] };
+  if (!cells.length) return { reports, outputs, dead: null as string | null, workerErr: [] as string[] };
   const interp = await startInterpreter({ mode: o.mode, label, dir: o.dir, ...(o.confine ? { confine: o.confine } : {}) });
   try {
     const r = await runCells(interp, cells, {
       mode: o.mode, seedOf: (k) => hex(`${o.seed}:${k}`), timeoutMs: o.timeout * 1000, label, noun: "cell",
       onMessage: (k, m) => { let l = outputs.get(k); if (!l) outputs.set(k, (l = [])); collect(l, m, kept); },
     });
-    for (const k of r.reactive.times.keys()) finished.add(k);
     const dead = interp.dead();
     const late = r.reactive.graph.closure([...r.timedOut]);
     for (const { key } of cells) {
@@ -278,7 +275,7 @@ export async function runNotebook(cells: { key: string; code: string }[], o: { m
         outputs.set(key, []);
       }
     }
-    return { reports, outputs, finished, dead, workerErr: interp.err };
+    return { reports, outputs, dead, workerErr: interp.err };
   } finally {
     await interp.close();
   }

@@ -492,7 +492,7 @@ pub(crate) fn cyclotomics<'b>(
     if fault(fault::MISSING_INDEX) {
         ds.pop();
     }
-    // the index set (astra's (a)): strictly increasing, members, sum phi = total
+    // the index set (the correctness review's (a)): strictly increasing, members, sum phi = total
     {
         let _s = enter("binomial S2 enumeration");
         let mut sum = 0u64;
@@ -708,7 +708,7 @@ fn pow_cmp(b: &Budget, c: &BigInt, l: u64, n: &BigInt) -> FResult<Option<bool>> 
 }
 
 /// The residue prefilter before the bisection (rank-3 PR 5 perf ruling,
-/// daybreak2 option (ii)).  Tier 1: the prime factors of 2^48 - 1 and 2^64 -
+/// the hardening review option (ii)).  Tier 1: the prime factors of 2^48 - 1 and 2^64 -
 /// 1 (one pass of additions over the limbs: 2^48 = 1 on 48-bit chunks, 2^64 =
 /// 1 on limbs; a power of 2 plus a small number is not stuck at one residue
 /// for both), then of 2^64 + 1 (a second pass, only if needed); tier 2:

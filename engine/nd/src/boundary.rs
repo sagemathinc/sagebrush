@@ -347,7 +347,7 @@ mod tests {
         refused("MATLAB mode with gesv's work", 9, gl);
         // (the arena, the descriptor, the frame)
         refused("report past the arena", 11, g[11] - 8);
-        // (grader T3: each region alone just outside the arena, past its end, everything else as good; the place
+        // (the test review T3: each region alone just outside the arena, past its end, everything else as good; the place
         // 8-aligned so that only the arena refuses it (#621 G-T3), and the control: the same place with the arena
         // extended over it is accepted)
         for (i, what) in [(1usize, "B"), (2, "ipiv"), (3, "work")] {
@@ -479,7 +479,7 @@ mod tests {
         accepted("control words just after the stacks", Pool { ctl: POOL.stacks + 4 * SLOT, ..POOL });
         // (overflow: slot * participants past u64; the largest stacks ending exactly at the memory's end, and 16 bytes more)
         refused("slot * participants overflowing", Pool { slot: (u64::MAX / 2) & !15, ..POOL });
-        // (grader B7: 2^62 x 4 is 2^64, which a wrapping product would make 0, an empty and so acceptable region)
+        // (the test review B7: 2^62 x 4 is 2^64, which a wrapping product would make 0, an empty and so acceptable region)
         refused("slot * participants wrapping to 0", Pool { slot: 1 << 62, ..POOL });
         let last = (L.mem - POOL.stacks) / 4 / 16 * 16;
         let top = Pool { stacks: L.mem - 4 * last, slot: last, ..POOL };
@@ -546,7 +546,7 @@ mod tests {
 
     #[test]
     fn slices_longer_than_isize_are_refused() {
-        // (astra's probe: an A of exactly 2^31 bytes, m = 1, k = 2^28, n = 0, inside a 4 GiB memory)
+        // (the correctness review's probe: an A of exactly 2^31 bytes, m = 1, k = 2^28, n = 0, inside a 4 GiB memory)
         let mut d = good();
         d[0] = 1 << 31;
         d[3] = 1;
@@ -596,7 +596,7 @@ mod tests {
         let small = Facts { mem: LO + (4 << 20), ..L };
         assert!(check(DESC, &good(), &small).is_some());
         assert!(check(DESC, &{ let mut d = good(); d[10] = (small.mem + 8) as u32; d }, &small).is_none(), "an arena past memory");
-        // (grader T3: C, then the scratch, starting just below the arena, where the stacks are)
+        // (the test review T3: C, then the scratch, starting just below the arena, where the stacks are)
         refused("C starting just below the arena", 9, (LO + 256 + 8) as u32);
         let s = scratch_len() as u32 * 8;
         let lo = LO as u32;

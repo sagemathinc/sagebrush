@@ -1,0 +1,314 @@
+// ci: web-sync.11 order=60 runner=bun
+// The Linux origin, with a stand-in bucket and an independently signed pass.
+import { readFileSync } from "node:fs";
+import { createHmac, randomBytes } from "node:crypto";
+import worker from "./src/dev.ts";
+import { ASSETS, keyOf } from "./src/assets.ts";
+
+let failures = 0, count = 0;
+const ok = (c, msg, detail) => { count++; console.log((c ? "ok   " : "FAIL ") + msg + (detail !== undefined && !c ? "  " + JSON.stringify(detail).slice(0, 300) : "")); if (!c) failures++; };
+
+const SITE = "https://linux-dev.sagebrush.space";
+
+// (a stand-in for the private bucket: every listed asset, with bytes of its listed size; what was asked for is recorded)
+const asked = [];
+const bytesOf = (size) => { const b = new Uint8Array(size); for (let i = 0; i < size; i++) b[i] = i % 251; return b; };
+function bucket(over = {}) {
+  const store = new Map(Object.entries(ASSETS).map(([p, a]) => [keyOf(p), a.size > 1 << 20 ? null : bytesOf(a.size)]));
+  return {
+    async head(key) { asked.push(["head", key]); if (key in over) return over[key]; const a = Object.entries(ASSETS).find(([p]) => keyOf(p) === key); return a ? { size: a[1].size, httpEtag: `"e-${key}"` } : null; },
+    async get(key, opts) {
+      asked.push(["get", key, opts?.range ?? null]);
+      const a = Object.entries(ASSETS).find(([p]) => keyOf(p) === key);
+      if (!a) return null;
+      const all = store.get(key) ?? bytesOf(Math.min(a[1].size, 4096));
+      const { offset = 0, length = all.length - offset } = opts?.range ?? {};
+      return { size: a[1].size, httpEtag: `"e-${key}"`, body: new Response(all.slice(offset, offset + length)).body };
+    },
+  };
+}
+const NOW = 1795000000, KEY = randomBytes(32), RELAY_KEY = randomBytes(32);
+const clock = Date.now;
+Date.now = () => NOW * 1000;
+const env = (over = {}) => ({ LINUX_ASSET_HMAC: KEY.toString("base64"), LINUX_ASSETS: bucket(), ...over });
+const bindings = env();
+const sign = (key, text) => createHmac("sha256", key).update(text).digest("base64url");
+function signed(context, account = "disk_0-A", expires = NOW + 600) {
+  return `${account}.${expires}.${sign(KEY, `${context}|${account}|${expires}`)}`;
+}
+const pass = signed("linux-pass-v1"), value = signed("linux-asset-v1");
+const cookie = "__Host-sb_linux=" + value;
+const headers = {
+  "cross-origin-opener-policy": "same-origin", "cross-origin-embedder-policy": "require-corp",
+  "cross-origin-resource-policy": "same-origin", "x-content-type-options": "nosniff",
+  "referrer-policy": "no-referrer", "x-robots-tag": "noindex, nofollow",
+};
+async function request(path, init = {}, e = bindings) {
+  const r = await worker.fetch(new Request(SITE + path, init), e);
+  const page = path === "/linux/" && r.status === 200;
+  ok(Object.entries(headers).every(([k, v]) => r.headers.get(k) === v) &&
+    (page || (!r.headers.has("x-frame-options") && !r.headers.has("content-security-policy"))) &&
+    (init.method !== "HEAD" || !r.body), `${init.method ?? "GET"} ${path} (${r.status}): isolation and page-only headers`);
+  return r;
+}
+const run = (path, init = {}, e) => request(path, { ...init, headers: { cookie, ...init.headers } }, e);
+const post = (p, opts = {}, e) => request("/linux/session", { method: "POST",
+  headers: { origin: SITE, "content-type": "application/json" }, body: JSON.stringify({ pass: p }), ...opts }, e);
+const relay = `disk_0-A.${NOW + 600}.${sign(RELAY_KEY, "disk_0-A." + (NOW + 600))}`;
+const json = JSON.stringify({ pass });
+let r = await request("/linux/session");
+ok(r.status === 405 && !r.headers.has("set-cookie"), "GET never creates a session");
+for (const origin of [SITE + ".evil.tld", "https://dev.sagebrush.space", "null", ""]) {
+  r = await post(pass, { headers: { origin, "content-type": "application/json" } });
+  ok(r.status === 403 && !r.headers.has("set-cookie"), "wrong origin: 403");
+}
+for (const [label, p, opts] of [
+  ["bad signature", pass.replace("disk", "dusk")], ["expired", signed("linux-pass-v1", "a", NOW)],
+  ["too far ahead", signed("linux-pass-v1", "a", NOW + 601)], ["another version", signed("linux-pass-v2")],
+  ["reserved account", signed("linux-pass-v1", "proto")], ["invalid account", signed("linux-pass-v1", "a+b")],
+  ["long account", signed("linux-pass-v1", "a".repeat(65))], ["fractional expiry", signed("linux-pass-v1", "a", NOW + 1.5)],
+  ["relay token", relay], ["cookie", value], ["invalid JSON", pass, { body: "{" }], ["wrong type", [pass]],
+  ["wrong media type", pass, { headers: { origin: SITE, "content-type": "text/plain" } }],
+  ["oversized", pass, { body: json.padEnd(1025) }],
+  ["streamed oversized", pass, { body: new ReadableStream({ start(c) {
+    c.enqueue(new TextEncoder().encode(json)); c.enqueue(new TextEncoder().encode(" ".repeat(1025 - json.length))); c.close();
+  } }), duplex: "half" }],
+]) {
+  r = await post(p, opts);
+  ok(r.status >= 400 && r.status < 500 && !r.headers.has("set-cookie"), `${label}: refused without a cookie`);
+}
+r = await post(pass, {}, { ...bindings, LINUX_ASSET_HMAC: undefined });
+ok(r.status === 503 && !r.headers.has("set-cookie"), "no asset key: closed");
+r = await post(pass, { body: json.padEnd(1024) });
+ok(r.status === 204 && !r.body && r.headers.get("cache-control") === "no-store" &&
+  r.headers.get("set-cookie") === cookie + "; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=600", "1024 bytes: exact cookie value, scope and attributes");
+ok(value !== relay && value !== pass, "cookie is neither a relay token nor a pass");
+r = await post(signed("linux-pass-v1", "b".repeat(64), NOW + 1));
+ok(r.status === 204 && r.headers.get("set-cookie").endsWith("Max-Age=1"), "a pass with one second left: no extension");
+
+const X = "/linux/assets/xterm-6.0.0/xterm.mjs", XS = ASSETS["xterm-6.0.0/xterm.mjs"].size;
+// A sibling can set Domain=.sagebrush.space. Only the name/value arrive in Cookie.
+const tossed = `sb_linux=${value}; Domain=.sagebrush.space; Path=/; Secure`.split(";")[0];
+asked.length = 0;
+for (const [label, field] of [
+  ["missing", ""], ["plain name", "sb_linux=" + value], ["sibling domain", tossed],
+  ["expired", "__Host-sb_linux=" + signed("linux-asset-v1", "a", NOW - 1)],
+  ["pass", "__Host-sb_linux=" + pass], ["relay", "__Host-sb_linux=" + relay],
+  ["duplicate", cookie + "; " + cookie], ["empty then valid", "__Host-sb_linux=; " + cookie],
+  ["bare duplicate", "__Host-sb_linux; " + cookie], ["valid then bad", cookie + "; __Host-sb_linux=x"], ["bad signature", cookie.replace("disk", "dusk")],
+]) {
+  r = await request(X, { headers: field ? { cookie: field } : {} });
+  ok(r.status === 401, `asset cookie: ${label} refused`);
+}
+ok((await request(X, { method: "HEAD" })).status === 401 && asked.length === 0, "no bucket reads for refusals, including HEAD");
+ok((await request(X, { headers: { cookie: tossed + "; " + cookie } })).status === 200, "a plain cookie cannot shadow the host cookie");
+ok((await request("/linux", { method: "POST" })).status === 405, "POST only on session");
+r = await request("/linux");
+ok(r.status === 308 && r.headers.get("location") === "/linux/", "canonical slash");
+for (const p of ["/", "/linux/frame", "/linuxx/", "/api/relay/token", "/linux/x", "/linux/assets/", "/linux/assets/nope.mjs", "/linux/assets/xterm-6.0.0/../LICENSE", "/linux/assets/xterm-6.0.0--xterm.mjs", "/linux/assets/__proto__"]) {
+  ok((await request(p)).status === 404, `${p}: 404`);
+}
+
+// ---- the page script's module is fresh: exactly ./src/linux-client.js, as gen-linux-client.mjs writes it
+const { render } = await import("./gen-linux-client.mjs");
+ok(readFileSync(new URL("./src/linux-client.gen.ts", import.meta.url), "utf8") === render(readFileSync(new URL("./src/linux-client.js", import.meta.url), "utf8")), "src/linux-client.gen.ts is fresh (node web/cloud/linux/gen-linux-client.mjs)");
+
+// ---- the page and its policy
+r = await request("/linux/");
+const html = r ? await r.text() : "";
+const csp = r?.headers.get("content-security-policy") ?? "";
+ok(csp === "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self' https://dev.sagebrush.space wss://relay-dev.sagebrush.cloud; img-src 'self' data:; style-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'", "exact page CSP");
+ok(r.status === 200 && r.headers.get("x-frame-options") === "DENY" && r.headers.get("cache-control") === "no-store", "public page, never cached or framed");
+ok(!/<style| style=|\/linux\/assets\//i.test(html) && html.includes('href="/linux/app.css"'), "external stylesheet, no early asset load");
+r = await request("/linux/app.css");
+ok(r.status === 200 && r.headers.get("content-type") === "text/css; charset=utf-8" && (await r.text()).includes("#term"), "public page styles");
+const scripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/g)];
+ok(scripts.length === 1 && /src="\/linux\/app\.js"/.test(scripts[0][1]) && scripts[0][2].trim() === "", "one script, /linux/app.js, from this origin: nothing inline", scripts.map((s) => s[0]));
+ok(!/\son[a-z]+=/i.test(html), "no inline event handlers");
+ok(!/apt-get/.test(html) && /git clone …/.test(html) && /pip install …/.test(html), "the directions: git clone or pip install, and no apt-get step (commands install themselves, #1668)");
+ok(/kept in this browser, on this computer, between visits/.test(html) && /<button id="erase">Erase my Linux disk<\/button>/.test(html) && !/fresh machine/.test(html), "the directions: files are kept in this browser; an erase button");
+r = await request("/linux/", { method: "HEAD" });
+ok(r?.status === 200 && (await r.text()) === "" && r.headers.get("content-security-policy") === csp, "HEAD /linux/: the same headers, no body");
+
+// ---- its script
+r = await request("/linux/app.js");
+const js = r ? await r.text() : "";
+ok(r?.status === 200 && r.headers.get("content-type") === "text/javascript; charset=utf-8" && js === readFileSync(new URL("./src/linux-client.js", import.meta.url), "utf8"), "/linux/app.js: ./src/linux-client.js, exactly, as JavaScript");
+const used = [...js.matchAll(/A \+ "([^"]+)"/g)].map((m) => m[1]);
+ok(used.length === 4 && used.every((p) => Object.hasOwn(ASSETS, p)), "the script asks only for listed assets (the SDK, xterm, the Debian image)", used);
+ok(!/console\.log|textContent = [^;]*token\b|window\.opener|postMessage|addEventListener\(["']message/.test(js), "no token display, opener or message channel");
+{
+  // (#1669: claude and codex say plainly they aren't here yet, installed as root before the console is connected)
+  const notices = /const NOTICES = (`[^`]*`);/.exec(js), script = notices ? (0, eval)(notices[1]) : "";
+  ok(/^for t in claude codex; do printf '#!\/bin\/sh\\n/.test(script) && script.includes("> /usr/local/bin/$t && chmod 755 /usr/local/bin/$t") && script.includes("is not available in this tab yet") && script.includes("exit 127\\n"), "claude and codex: a notice in /usr/local/bin (before the image's installers on PATH), exit 127", script);
+  const at = js.indexOf('vm.exec("sh", ["-c", NOTICES], { user: "root" })');
+  ok(at > 0 && at < js.indexOf("vm.output.getReader()"), "installed as root, before the console reaches the terminal");
+}
+{
+  // (the persistent disk: the SDK's data disk, one tab at a time, saved often and on hide, and an erase before a start only)
+  ok(/disks: \[\{ kind: "data", template: "bundled", mode: mine \? "persistent" : "snapshot" \}\]/.test(js), "the disk: the SDK's bundled data disk, persistent in the tab that holds it, a copy in memory in any other");
+  ok(/navigator\.locks\.request\(DISK_LOCK, \{ ifAvailable: true \}/.test(js) && /held \?\?= new Promise/.test(js) && js.indexOf("const mine = await holdDisk()") < js.indexOf("uk.createKernel("), "one tab at a time: a Web Lock, asked for once (locks aren't reentrant), before the kernel opens the disk");
+  ok(/setInterval\(save, 15000\)/.test(js) && /visibilityState === "hidden"\) save\(\)/.test(js) && /addEventListener\("pagehide", save\)/.test(js) && /vm\.sync\(/.test(js), "saved every 15 s, and when the tab is hidden or closed");
+  const erase = js.slice(js.indexOf('$("erase")'));
+  ok(/if \(started\) return say\(/.test(erase) && /\n  if \(!confirm\("[^"]+"\)\) return;\n/.test(erase) && erase.indexOf("if (!confirm(") < erase.indexOf("resetDataDisk") && erase.indexOf("holdDisk()") < erase.indexOf("resetDataDisk"), "erase: only before Linux starts, after a confirm, and only by the tab that holds the disk");
+  ok(/DataDiskFormatError/.test(js) && /Erase my Linux disk/.test(js), "a disk from another version: says so, and how to start again (nothing is erased by itself)");
+}
+
+// ---- Start and Erase never overlap (the real script in a stand-in page: a lock the test grants, an SDK whose kernel start
+//      and disk reset take time and record when they run)
+{
+  const vmod = await import("node:vm");
+  function page(status = 204) {
+    const auth = [], timers = [];
+    const handlers = {}, els = {}, events = [];
+    let grant;
+    const el = (id) => (els[id] ??= { id, disabled: false, textContent: "", style: {}, addEventListener: (n, f) => (handlers[`${id}:${n}`] = f), getBoundingClientRect: () => ({ width: 800, height: 400 }), append() {}, remove() {} });
+    const tick = (ms = 20) => new Promise((r) => setTimeout(r, ms));
+    const machine = { sync: async () => true, exec: async () => ({}), output: { getReader: () => ({ read: async () => ({ done: true }) }) }, write() {}, resize() {}, exited: new Promise(() => {}) };
+    const uk = {
+      checkSupport: async () => ({ ok: true, problems: [] }),
+      createKernel: async () => { events.push("create-start"); await tick(); events.push("create-end"); return machine; },
+      resetDataDisk: async () => { events.push("reset-start"); await tick(); events.push("reset-end"); },
+    };
+    let keys = null, selected = false;
+    class Terminal { cols = 80; rows = 24; open() {} resize() {} onData() {} onResize() {} focus() {} write() {} attachCustomKeyEventHandler(f) { keys = f; } hasSelection() { return selected; } }
+    const ctx = vmod.createContext({
+      URL, console, setTimeout() {},
+      WebSocket: class {
+        constructor(url) {
+          queueMicrotask(() => url.endsWith("?t=a.1.b") ? this.onmessage({ data: [3] }) : this.onerror());
+        }
+        close() {}
+      },
+      location: { href: SITE + "/linux/" },
+      document: { getElementById: el, createElement: () => el("probe"), head: { append(css) { auth.push(css.href); css.onload(); } }, body: { append() {} }, visibilityState: "visible" },
+      navigator: { locks: { request: (n, o, f) => { grant = () => f({ name: n }); return new Promise(() => {}); } }, storage: { persist: async () => true } },
+      fetch: async (url, init) => {
+        if (url === "/linux/session") {
+          auth.push(init.method === "POST" && init.headers["content-type"] === "application/json" && init.body === JSON.stringify({ pass }) ? "session" : "unexpected");
+          return { ok: status === 204, status };
+        }
+        auth.push(url === "https://dev.sagebrush.space/api/relay/token" && init.method === "POST" && init.credentials === "include" ? "token" : "unexpected");
+        return { ok: true, status: 200, json: async () => ({ pass, token: "a.1.b", expires: 1, relay: "wss://relay-dev.sagebrush.cloud/" }) };
+      },
+      performance: { now: () => 0 }, setInterval(f, ms) { if (ms === 300000) timers.push(f); }, addEventListener() {}, confirm: () => true,
+      __sdk: async () => { auth.push("sdk"); return uk; }, __xterm: async () => { auth.push("terminal"); return { Terminal }; },
+    });
+    // (the script's two dynamic imports, of the SDK and xterm, stood in for)
+    vmod.runInContext(js.replaceAll("import(SDK)", "__sdk()").replaceAll("import(XTERM)", "__xterm()"), ctx);
+    const click = (id) => handlers[`${id}:click`]();
+    const overlap = () => { let inReset = false, inCreate = false; for (const e of events) { if (e === "reset-start") { if (inCreate) return true; inReset = true; } if (e === "reset-end") inReset = false; if (e === "create-start") { if (inReset) return true; inCreate = true; } if (e === "create-end") inCreate = false; } return false; };
+    return { auth, timers, click, events, el, grant: () => grant?.(), tick, overlap, started: () => vmod.runInContext("started", ctx), keys: () => keys, select: (b) => { selected = b; } };
+  }
+  const probe = page();
+  await probe.click("check-relay");
+  const check = JSON.parse(probe.el("check").textContent);
+  ok(probe.auth.join() === "token,session" && check.relay === "accepted" && check.forgedSignature === "refused", "Check the relay uses the dev token");
+  const denied = page(401);
+  await denied.click("start");
+  ok(denied.auth.join() === "token,session" && !denied.timers.length, "no asset before a successful session");
+  // Erase, then Start while Erase waits for the lock
+  let p = page();
+  const e1 = p.click("erase"), s1 = p.click("start");
+  await p.tick(5);
+  ok(p.el("start").disabled && p.el("erase").disabled, "while Erase waits for the lock: both buttons disabled");
+  p.grant(); await Promise.all([e1, s1]); await p.tick(60);
+  ok(p.auth.join() === "token,session,sdk", "Erase authenticates before importing the SDK");
+  ok(!p.overlap() && p.events.join() === "reset-start,reset-end" && !p.started(), "Erase, then Start during it: the reset runs alone; that Start never begins", p.events);
+  ok(!p.el("start").disabled && !p.el("erase").disabled, "  ...and both buttons come back after it");
+  const s2 = p.click("start"); await p.tick(5); await s2; await p.tick(60);
+  ok(p.events.join() === "reset-start,reset-end,create-start,create-end" && p.started() && p.el("start").disabled, "  ...a Start after it runs (the lock already held: asked for once)", p.events);
+  // Start, then Erase while Start waits for the lock
+  p = page();
+  const s3 = p.click("start"); await p.tick(5);
+  const e3 = p.click("erase"); await p.tick(5);
+  p.grant(); await Promise.all([s3, e3]); await p.tick(60);
+  ok(!p.overlap() && p.events.join() === "create-start,create-end" && p.started(), "Start, then Erase during it: the kernel starts alone; that Erase never touches the disk", p.events);
+  await p.click("erase");
+  ok(!p.events.includes("reset-start") && /Reload this page first/.test(p.el("status").textContent), "  ...and Erase while Linux runs says to reload first, touching nothing");
+  ok(p.auth.join() === "token,session,sdk,/linux/assets/xterm-6.0.0/xterm.css,terminal", "Start gets a credentialed token and session before SDK, styles or xterm");
+  await p.timers[0]?.();
+  ok(p.timers.length === 1 && p.auth.slice(-2).join() === "token,session" && p.events.length === 2, "one five-minute refresh repeats only the token and session");
+  // the terminal's copy and paste keys, as CoCalc's (connected-terminal.ts initKeyHandler): true, xterm takes the key
+  // (^C to Linux); false, the browser's copy or paste
+  const k = p.keys(), key = (key, o = {}) => k({ type: "keydown", key, ctrlKey: false, metaKey: false, ...o });
+  ok(typeof k === "function", "the terminal has a key handler", typeof k);
+  if (typeof k === "function") {
+    p.select(false);
+    ok(key("c", { ctrlKey: true }) === true && key("c", { metaKey: true }) === true, "  Ctrl+C (Cmd+C) with nothing selected: xterm's, ^C to Linux");
+    p.select(true);
+    ok(key("c", { ctrlKey: true }) === false && key("C", { ctrlKey: true }) === false && key("c", { metaKey: true }) === false, "  ...with text selected: the browser's copy, no interrupt");
+    ok(key("c") === true && k({ type: "keyup", key: "c", ctrlKey: true }) === true, "  ...a plain c, and a key's keyup, are xterm's as always");
+    p.select(false);
+    ok(key("v", { ctrlKey: true }) === false && key("v", { metaKey: true }) === false, "  Ctrl+V (Cmd+V): the browser's paste, never a ^V");
+    ok(key("V", { ctrlKey: true }) === false && key("V", { metaKey: true }) === false, "  ...with Caps Lock on (the key \"V\"): the browser's paste too");
+    ok(key("d", { ctrlKey: true }) === true && key("z", { ctrlKey: true }) === true, "  other Ctrl keys (Ctrl+D, Ctrl+Z): xterm's, to Linux");
+  }
+}
+
+// ---- the assets: the allow list, the bucket's keys, Range
+ok(Object.keys(ASSETS).length === 11 && Object.entries(ASSETS).every(([p, a]) => /^[a-z0-9._-]+(\/[a-z0-9._-]+)*$/i.test(p) && /^[0-9a-f]{64}$/.test(a.sha256) && a.size > 0), "11 listed assets (the agent layer the 11th), each a plain path with a size and a sha256");
+ok(Object.keys(ASSETS).filter((p) => p.startsWith("unkernel-")).every((p) => p.startsWith("unkernel-0.2.0-261123-8f039c5/")) && Object.hasOwn(ASSETS, "unkernel-0.2.0-261123-8f039c5/_chunks/core.mjs") && Object.hasOwn(ASSETS, "unkernel-0.2.0-261123-8f039c5/unkernel.wasm"), "the SDK's own relative imports (./_chunks/core.mjs, ./unkernel.wasm) are listed beside it, one pinned version");
+ok(["LICENSE", "LICENSE-MIT"].every((f) => Object.hasOwn(ASSETS, `unkernel-0.2.0-261123-8f039c5/${f}`)) && Object.hasOwn(ASSETS, "xterm-6.0.0/LICENSE"), "the licenses go with them (the kernel's GPL-2.0, the SDK's and xterm's MIT)");
+ok(keyOf("unkernel-0.2.0-261123-8f039c5/_chunks/core.mjs") === "unkernel-0.2.0-261123-8f039c5--_chunks--core.mjs", "the bucket's key: the path, \"/\" as \"--\"");
+ok(!Object.keys(ASSETS).some((p) => /virgl|alpine|node\.mjs|cli\.mjs|\.tgz$/.test(p)), "no GPU renderer (virgl), Alpine image, Node or CLI entry, nor the package itself is served");
+{
+  const client = readFileSync(new URL("./src/linux-client.js", import.meta.url), "utf8");
+  ok(/gpu: false,/.test(client) && /gl: false,/.test(client), "the kernel gets no virtio-gpu device and no GL renderer (the page loads no virgl code)");
+  ok(/memoryMiB: 2048,/.test(client), "a 2 GiB guest (unkernel#14, snapshot past 1 GiB, is fixed in this version)");
+}
+asked.length = 0;
+r = await run(X);
+let body = r ? new Uint8Array(await r.arrayBuffer()) : new Uint8Array();
+ok(r?.status === 200 && body.length === XS && r.headers.get("content-length") === String(XS) && r.headers.get("content-type") === "text/javascript; charset=utf-8" && r.headers.get("accept-ranges") === "bytes", "a whole asset: 200, its size and type, ranges accepted");
+ok(r?.headers.get("cache-control") === "private, max-age=31536000, immutable" && r?.headers.get("cross-origin-resource-policy") === "same-origin" && r?.headers.get("etag") === `"e-xterm-6.0.0--xterm.mjs"`, "cached privately and for good (its name is its version), same-origin only, with the bucket's etag");
+ok(asked.some(([op, k]) => op === "get" && k === "xterm-6.0.0--xterm.mjs"), "read from the bucket by its key", asked);
+for (const [h, s, e] of [["bytes=0-9", 0, 9], ["bytes=100-", 100, XS - 1], ["bytes=-5", XS - 5, XS - 1], [`bytes=10-${XS + 50}`, 10, XS - 1]]) {
+  r = await run(X, { headers: { range: h } });
+  body = r ? new Uint8Array(await r.arrayBuffer()) : new Uint8Array();
+  ok(r?.status === 206 && r.headers.get("content-range") === `bytes ${s}-${e}/${XS}` && body.length === e - s + 1 && body[0] === s % 251, `${h}: 206, bytes ${s}-${e}`, { status: r?.status, cr: r?.headers.get("content-range"), n: body.length });
+}
+for (const h of [`bytes=${XS}-`, "bytes=9-3", "bytes=0-1,4-5", "bytes=-0", "bytes=-", "items=0-1", "bytes=a-b"]) {
+  r = await run(X, { headers: { range: h } });
+  ok(r?.status === 416 && r.headers.get("content-range") === `bytes */${XS}`, `${h}: 416`, r?.status);
+}
+r = await run(X, { method: "HEAD", headers: { range: "bytes=0-99" } });
+ok(r?.status === 206 && (await r.text()) === "" && r.headers.get("content-length") === "100", "HEAD with a range: 206, its length, no body");
+const D = "debian-13.7-08e8344aae97.erofs";
+asked.length = 0;
+r = await run("/linux/assets/" + D, { headers: { range: "bytes=4096-8191" } });
+ok(r?.status === 206 && r.headers.get("content-range") === `bytes 4096-8191/${ASSETS[D].size}` && asked.some(([op, k, rg]) => op === "get" && k === D && rg?.offset === 4096 && rg?.length === 4096), "the Debian image, one block of it: the bucket reads only that range");
+{
+  // (the agent layer: exactly the reproducible build's file, read lazily one 256 KiB block at a time, only under
+  //  /linux/assets/; the superseded build is not listed)
+  const L = "agent-layer-c25881de02135642.ext4";
+  const expected = JSON.parse(readFileSync(new URL("../site/agent-layer/expected.json", import.meta.url), "utf8"));
+  ok(ASSETS[L] && expected.image === L && ASSETS[L].sha256 === expected.sha256 && ASSETS[L].size === expected.size && ASSETS[L].size === 268435456 && ASSETS[L].type === "application/octet-stream", "the agent layer is listed as the build's expected.json says: its name, sha256 and size", { listed: ASSETS[L], expected });
+  asked.length = 0;
+  r = await run("/linux/assets/" + L, { headers: { range: "bytes=262144-524287" } });
+  ok(r?.status === 206 && r.headers.get("content-range") === `bytes 262144-524287/268435456` && r.headers.get("content-type") === "application/octet-stream" && asked.some(([op, k, rg]) => op === "get" && k === keyOf(L) && rg?.offset === 262144 && rg?.length === 262144), "the agent layer, its second 256 KiB block: 206, and the bucket reads only that range");
+  for (const p of ["/linux/" + L, "/linux/assets/agent-layer-c6619ca5fedf4953.ext4", "/linux/assets/" + L + ".sha256"]) {
+    r = await run(p);
+    ok(r?.status === 404, `${p}: 404 (only the listed name, under /linux/assets/)`, r?.status);
+  }
+}
+r = await run(X, {}, env({ LINUX_ASSETS: bucket({ "xterm-6.0.0--xterm.mjs": { size: XS + 1, httpEtag: "x" } }) }));
+ok(r?.status === 502, "an object of another size than listed: 502, never served");
+r = await run(X, {}, env({ LINUX_ASSETS: bucket({ "xterm-6.0.0--xterm.mjs": null }) }));
+ok(r?.status === 502, "a listed object missing from the bucket: 502");
+
+const changed = bucket();
+const read = changed.get;
+changed.get = async (...args) => ({ ...await read(...args), size: XS + 1 });
+for (const headers of [{}, { range: "bytes=1-3" }]) {
+  r = await run(X, { headers }, { ...bindings, LINUX_ASSETS: changed });
+  ok(r.status === 502, "object size changed between HEAD and GET: never served");
+}
+const config = readFileSync(new URL("./cloudflare.config.ts", import.meta.url), "utf8");
+ok(config.includes('if (mode !== "dev") throw') && config.includes('name: "sagebrush-linux-dev"') && config.includes('domains: ["linux-dev.sagebrush.space"]'), "DEV only on the Linux domain");
+ok(config.includes('LINUX_ASSETS: bindings.r2({ name: "sagebrush-linux-dev" })') && config.includes("LINUX_ASSET_HMAC: bindings.secret()") &&
+  (config.match(/bindings\./g) ?? []).length === 2 && !/RELAY_HMAC|\bassets:/.test(config), "only R2 and the asset key, no site assets or relay key");
+
+Date.now = clock;
+console.log(failures ? `${failures} of ${count} FAILED` : `all ${count} passed`);
+process.exit(failures ? 1 : 0);

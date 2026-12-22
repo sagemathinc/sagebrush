@@ -19,7 +19,10 @@ const run = (code: string) => execFileSync(process.execPath, [join(__dirname, ".
 const FACADES = ["matplotlib", "mpl_toolkits", "numpy", "plotly", "scipy", "seaborn", "sympy"];
 // (a facade module whose own __getattr__ answers every name it lacks, as before the hook: seaborn's NotImplementedError
 // naming what it has; its classes have the hook)
-const OWN_MISS = ["seaborn"];
+// scipy.constants.codata and scipy.constants.constants: SciPy's deprecated namespaces, whose own __getattr__ answers
+// a miss with SciPy's message ("`scipy.constants.codata` has no attribute `x`; furthermore, ... deprecated"),
+// pinned against SciPy 1.18.1 in test/scipy_constants_cases.py
+const OWN_MISS = ["seaborn", "scipy.constants.codata", "scipy.constants.constants"];
 const OTHER: Record<string, string[]> = {
   // (CPython's standard library, written or kept for Sagebrush: not a library it stands in for)
   stdlib: ["abc", "annotationlib", "ast", "base64", "bisect", "bz2", "calendar", "codecs", "collections", "colorsys", "compression", "contextlib", "copy", "copyreg", "csv", "ctypes",
@@ -32,7 +35,7 @@ const OTHER: Record<string, string[]> = {
   // (the live-data clients, which refuse by design, and data)
   data: ["fredapi", "yfinance", "tzdata"],
   // (PyPI packages vendored as their authors wrote them)
-  vendored: ["mpmath", "sortedcontainers", "tabulate"],
+  vendored: ["mpmath", "networkx", "sortedcontainers", "tabulate"],
 };
 
 // the library's roots: lib/ and each package's Python files

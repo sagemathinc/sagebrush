@@ -1,5 +1,5 @@
 // `sagebrush notebook --pair`: this computer's side of "Your computer (paired)", the sagebrush.space page's
-// third runner (design: /scratch/sagebrush-reviews/remote-compute/local-kernel-plan-r3.1, plan-r2 + delta-r3 +
+// third runner (design: a review evidence folder, plan-r2 + delta-r3 +
 // delta-r3.1).  Phase 2: the pairing alone; no kernel yet (a request after the hello is refused, "not-yet").
 //
 // The contract is the agent pairing's (design/workspace-agent-protocol.md §2), at its own path:

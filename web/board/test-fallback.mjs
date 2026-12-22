@@ -93,7 +93,10 @@ try {
   check(await ev('!document.querySelector("[data-sbb=runpaused]").hidden && !calls.some(x => x[0] === "webr")'), "unapproved per-item GNU R waits too");
   await ev('click("runpaused")');
   await until('B.outputs().then(o => o.some(x => x.id === "p" && x.output.trim() === "42") && o.some(x => x.id === "r" && x.output.trim() === "webr print(TRUE)"))');
+  // (the language label and the highlighting are drawn after the outputs settle, a frame or more later: wait for them)
+  await until('document.querySelector(".board-lang")?.textContent === "R (GNU R)"');
   check(await ev('document.querySelector(".board-lang")?.textContent === "R (GNU R)"'), "Python and per-item GNU R run side by side");
+  await until(`[...document.querySelectorAll(".board-code-src .hk")].some(e => e.textContent === "TRUE")`);
   check(await ev(`[...document.querySelectorAll(".board-code-src .hk")].some(e => e.textContent === "TRUE")`), "GNU R highlights TRUE as an R keyword");
   await ev('B.edit(d => { d.nodes[1].code = "print(FALSE)"; })');
   await ev("B.outputs()");
@@ -120,8 +123,12 @@ try {
   await replay.until('document.querySelector("[data-code=b] .board-code-out")?.textContent.trim() === "webr print(y * 7)"');
   await replay.ev('window.holdNext = true; click("runpaused")');
   await replay.until('!!window.finish');
-  check(await replay.ev('openedFrames === 2 && document.querySelector("[data-code=b] .board-code-out")?.textContent.trim() === "webr print(y * 7)"'),
-    "the reader keeps its previous result while the new runtime starts");
+  // (polled while the replay is still held: the second frame's count and the reader's repaint after the remount can land a
+  //  frame later on a busy runner; a reader that lost its result while held never satisfies it and fails the row)
+  const keeps = 'openedFrames === 2 && document.querySelector("[data-code=b] .board-code-out")?.textContent.trim() === "webr print(y * 7)"';
+  const kept = await replay.until(keeps, 5000).then(() => true, () => false);
+  check(kept, "the reader keeps its previous result while the new runtime starts: " +
+    JSON.stringify(await replay.ev('[openedFrames, document.querySelector("[data-code=b] .board-code-out")?.textContent.trim()]')));
   await replay.ev("finish()");
   check(await replay.ev('B.outputs().then(o => !o[0].output)'), "a silent replay replaces the previous output");
   await replay.until('calls.includes("close")');

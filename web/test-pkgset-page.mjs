@@ -1,6 +1,6 @@
 // ci: web-browser/notebook order=190
 // The notebook page's package set is a barrier before its first run
-// (web/index.html notebookPkgset, web/notebook/worker-kernel.js; astra's
+// (web/index.html notebookPkgset, web/notebook/worker-kernel.js; the correctness review's
 // CORR-PR68-3), in headless Chromium against web/dist (web/serve.py) behind a
 // proxy that serves optional/hello's sets and holds pkgset/latest.json until
 // told:
@@ -126,9 +126,9 @@ async function chromium() {
         await ev(`(() => { const c = ${cell(k)}; const ta = c.querySelector('textarea'); ta.value = ${JSON.stringify(code)}; ta.dispatchEvent(new Event('input', {bubbles: true})); c.querySelector('[data-a=run]').click(); })()`);
         return k;
       },
-      ran: (k) => ev(`/\\[\\d+\\]/.test(${cell(k)}?.querySelector('.n')?.textContent ?? '')`),
+      ran: (k) => ev(`${cell(k)}?.querySelector('.time')?.textContent.endsWith(' ms')`),
       out: async (k) => String(await ev(`${cell(k)}?.querySelector('.out')?.textContent ?? ''`)),
-      done: (k, ms = 120000) => until(`/\\[\\d+\\]/.test(${cell(k)}?.querySelector('.n')?.textContent ?? '')`, ms),
+      done: (k, ms = 120000) => until(`${cell(k)}?.querySelector('.time')?.textContent.endsWith(' ms')`, ms),
     };
   }
   const close = async () => {

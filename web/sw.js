@@ -28,7 +28,7 @@ const CACHE = "sagebrush-" + VERSION;
 // (web/stall-fetch.js's bound, given by the build: a client's chunk fetch is given up after this long without data)
 const STALL_LIMIT_MS = __STALL_LIMIT_MS__;
 // A kept copy's read is given up after half that without data, so the copy's request falls through to the network
-// well before its client gives up: a cache-hit body that never settled held a Sage run for good (the grader's
+// well before its client gives up: a cache-hit body that never settled held a Sage run for good (the test review's
 // plain-worker investigation; VM1, Nov 3: the reservation taken, the read never answered, nobody waiting)
 const READ_STALL_MS = STALL_LIMIT_MS / 2;
 
@@ -59,14 +59,18 @@ self.addEventListener("install", (ev) => {
 
 const scope = new URL(self.registration.scope);
 const shellPaths = new Set([...SHELL, ...LAZY].map((p) => new URL(p, scope).pathname));
-const wanted = new Map(Object.entries(DIGESTS).map(([p, d]) => [new URL(p, scope).pathname, d]));
+// (an entry without headers, every file but a page, is served with the default ones: its type by its extension, as
+// web/build.ts's MIME (the build asserts TYPES is that table), and cross-origin isolated, as web/_headers' /*)
+const TYPES = {"tzif":"application/octet-stream","bin":"application/octet-stream","html":"text/html; charset=utf-8","js":"text/javascript","json":"application/json","wasm":"application/wasm","css":"text/css","woff2":"font/woff2","png":"image/png","svg":"image/svg+xml","webmanifest":"application/manifest+json"};
+const headersOf = (p, d) => d.headers ?? { "Content-Type": TYPES[p.split(".").pop()], "Cross-Origin-Opener-Policy": "same-origin", "Cross-Origin-Embedder-Policy": "require-corp" };
+const wanted = new Map(Object.entries(DIGESTS).map(([p, d]) => [new URL(p, scope).pathname, { ...d, headers: headersOf(p, d) }]));
 const MiB = 1 << 20;
 // (timers are N * timeScale; the test build's hook alone may change it, or the estimate it reads)
 let timeScale = 1, estimateFn = () => navigator.storage?.estimate?.();
 const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
 
 // the budget: one semaphore for every buffered body, serving ahead of background work, at most 64 waiting; a fetch job
-// runs at most 8 files at once, each holding at most one waiting place (reviewed policy, daybreak2/daybreak3)
+// runs at most 8 files at once, each holding at most one waiting place (reviewed policy, the hardening review/the hardening review)
 const MAX_BODY_WAITERS = 64, MAX_JOB_FILES = 8;
 let budgetUsed = 0, budgetPeak = 0;
 const waiters = [];
@@ -301,7 +305,7 @@ async function fetchAndKeep(req, key, p, ev) {
 // interpreter pinned in the last 10 minutes.  The worker checks every byte
 // against its set's pins again (src/pkgset.ts), so the cache is only a cache.
 //
-// The ledger and the cache are kept consistent (daybreak3's LIMIT-PR68-3):
+// The ledger and the cache are kept consistent (the hardening review's LIMIT-PR68-3):
 // every change to either runs in one queue, in this order, so a physical
 // entry always has a ledger row and the caps hold for the physical cache at
 // every moment, even if this worker is stopped in between:
@@ -565,10 +569,11 @@ function offlineSerial(f) {
 // files checked in this worker's lifetime (in memory, never stored, §4)
 const offlineVerified = new Set();
 
-// the catalog, its caps checked again here (§3)
+// the catalog, its caps checked again here (§3; web/offline-inventory.mts OFFLINE_CAPS: 600 files, 72 MiB stored, 16 MiB an entry;
+// the 64 MiB above is the separate buffering budget, unchanged)
 const lazyKey = new Map(LAZY.map((p) => [new URL(p, scope).pathname, new URL(p, scope).href]));
 const lazyPaths = [...lazyKey.keys()];
-const catalogOk = lazyPaths.length <= 600 && lazyPaths.every((p) => wanted.get(p)?.size <= 16 * MiB) && lazyPaths.reduce((t, p) => t + wanted.get(p).size, 0) <= 64 * MiB;
+const catalogOk = lazyPaths.length <= 600 && lazyPaths.every((p) => wanted.get(p)?.size <= 16 * MiB) && lazyPaths.reduce((t, p) => t + wanted.get(p).size, 0) <= 72 * MiB;
 
 // the probe (§16): a cached same-origin body read with this script's own buffer, once, before any ingestion
 let probed;
@@ -610,7 +615,7 @@ async function offlineKeep(p, job) {
   if (!(await byob())) throw new Failed("unsupported");
   for (let attempt = 0; ; attempt++) {
     if ((await free()) < w.size) throw new Failed("quota");
-    // (astra: the remove-exclusion checked again before every put)
+    // (the correctness review: the remove-exclusion checked again before every put)
     if (job && (await job.excluded(p))) throw new Failed("removed");
     const ctl = new AbortController(), stop = () => ctl.abort();
     let read = 0, stall = setTimeout(stop, 60000 * timeScale), why = null;
@@ -761,7 +766,7 @@ async function carryOver() {
   const cur = await caches.open(CACHE);
   for (const name of await offlineSources()) {
     const cache = await caches.open(name), keys = new Map();
-    // (enumeration bounded, astra; an entry not of this build's LAZY is useless to it, and deleted)
+    // (enumeration bounded, the correctness review; an entry not of this build's LAZY is useless to it, and deleted)
     for (const k of (await cache.keys()).slice(0, 1200)) {
       keysLooked++;
       const p = new URL(k.url).pathname;
@@ -888,7 +893,7 @@ const handlers = {
       return { done: true, removed: list };
     });
   },
-  // (astra B8-S4: every unpinned optional package entry, through the package cache's own queue and states)
+  // (the correctness review B8-S4: every unpinned optional package entry, through the package cache's own queue and states)
   pkgClear: () => pkgSerial(async () => {
     const cache = await caches.open(PKG_CACHE), now = Date.now();
     await pkgReconcile(cache);

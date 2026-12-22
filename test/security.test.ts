@@ -10,7 +10,7 @@ import { R } from "../src/runtime/index";
 import { siteGet, objectType, T, setHardened, isHardened } from "../src/runtime/object";
 
 // Python must never reach JavaScript (design/security.md, rule 6).  The
-// escapes sagebrush-daybreak found at 983418b, and the shapes around them.
+// escapes the hardening review found at 983418b, and the shapes around them.
 const run = (src: string, cwd?: string) => execFileSync(process.execPath, [__dirname + "/../src/cli.js", "-c", src], { encoding: "utf8", cwd, stdio: ["ignore", "pipe", "pipe"] });
 
 // SEC-983-1: an attribute read site primed by an own attribute answered the
@@ -89,7 +89,7 @@ print(out)
 
 // The runtime's own slots ($cls, $m, ...) are not Python attributes: a
 // deliberate difference from CPython, where any string is a valid name.
-// sagebrush-daybreak SEC-61C-1 (61c9cfe): __pyjs_host__ dispatched through the
+// the hardening review SEC-61C-1 (61c9cfe): __pyjs_host__ dispatched through the
 // host object's prototype, so a Python-chosen op like "constructor" called a
 // JavaScript method and returned a raw JS value.  Only an own function operation.
 test("SEC-61C-1: __pyjs_host__ answers only an own host operation", () => {
@@ -102,7 +102,7 @@ print("int", builtins.__pyjs_host__(1))
   assert.equal(run(src), "constructor None\ntoString None\n__defineGetter__ None\nvalueOf None\nhasOwnProperty None\nint None\n");
 });
 
-// sagebrush-daybreak SEC-61C-2: a subclass of a JS-backed builtin exposed the
+// the hardening review SEC-61C-2: a subclass of a JS-backed builtin exposed the
 // runtime's implementation fields (bytes' Uint8Array, a reversed iterator's raw
 // closure) as Python attributes.  Those names are the runtime's, like $ slots.
 test("SEC-61C-2: a JS-backed builtin subclass never exposes its implementation fields", () => {
@@ -134,7 +134,7 @@ print(out)
   assert.equal(run(src), "[(True, 5, ['user'])]\n");
 });
 
-// sagebrush-daybreak SEC-BBB-1/2 (bbb4432): built-in descriptors and methods
+// the hardening review SEC-BBB-1/2 (bbb4432): built-in descriptors and methods
 // had no owner, so one fetched through vars(cls) could be applied to any
 // receiver.  Each now records its type and checks the receiver on every path.
 test("SEC-BBB-1/2: built-in descriptors and methods apply only to their own type's instances", () => {
@@ -162,7 +162,7 @@ print(out)
   assert.equal(run(src), "['TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', b'abc', ([1, 2, 1, 2], 3, 'X')]\n");
 });
 
-// sagebrush-daybreak SEC-15B-1..3 (15bfb45): built-in methods still reached
+// the hardening review SEC-15B-1..3 (15bfb45): built-in methods still reached
 // Python unchecked by other ways: a bound method's __func__, keyword calls
 // (generated and custom keyword adapters, self= included), class lookup on a
 // type with instances of its own (ModuleType.__repr__), a str subclass's
@@ -211,7 +211,7 @@ print(out)
   assert.equal(run("print(int.bit_length(1), bool.bit_length(1), bool.bit_length(True))"), "1 1 1\n");
 });
 
-// sagebrush-daybreak CORR-65E-1 and HARD-65E-2 (65e998a): coroutine shared
+// the hardening review CORR-65E-1 and HARD-65E-2 (65e998a): coroutine shared
 // the generator's methods (owned by generator, so now refused for a
 // coroutine through its class), and some builtin __new__ (int's, str's and
 // float's by keyword, BaseException's, tuple's, frozenset's) made an instance
@@ -269,7 +269,7 @@ print(out)
   assert.equal(run(src), "[7, 7, 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', (16, 'hi', 'ValueError')]\n");
 });
 
-// sagebrush-daybreak SEC-2C5-1 (2c5ccc1): __pyjs_run__ passed any Python
+// the hardening review SEC-2C5-1 (2c5ccc1): __pyjs_run__ passed any Python
 // object as the compiled code's globals, so a Python function as ns let it
 // read `constructor` through Function.prototype.  Only a module or a dict.
 test("SEC-2C5-1: __pyjs_run__ runs only in a module or dict namespace", () => {
@@ -303,7 +303,7 @@ print([_numpy.printopt(k) for k in ("constructor", "__proto__", "toString", "has
   assert.equal(run(src), "[None, None, None, None] 8\n");
 });
 
-// sagebrush-daybreak's re-review of dd9b8cb (SEC-DD9-1..3): lookup tables
+// the hardening review's re-review of dd9b8cb (SEC-DD9-1..3): lookup tables
 // matched inherited names ("constructor"), __getstate__ walked raw properties,
 // and __dict__ writes, assignment and deletion reached a layout's own storage.
 test("SEC-DD9-1: a lookup table finds only its own entries (array typecodes, memoryview formats, dtypes)", () => {
@@ -395,7 +395,7 @@ print(out)
   assert.equal(run(src), "['AttributeError', 'AttributeError', 'AttributeError', 'TypeError', 'L', 'default', False, 'AttributeError', 'AttributeError', 'AttributeError', 'TypeError', 'P', 'default', False]\n");
 });
 
-// sagebrush-daybreak at 18f5216: globals() wrote `$cls` and `$m` onto the
+// the hardening review at 18f5216: globals() wrote `$cls` and `$m` onto the
 // module object, so a module could pass for a list subclass and mislead the
 // attribute cache.  No namespace takes a `$` name; and the cache primes only
 // for an object with its class's own layout.
@@ -466,7 +466,7 @@ print(out)
   );
 });
 
-// sagebrush-daybreak's full SEC-18F-1 chain (report on 18f5216), as written:
+// the hardening review's full SEC-18F-1 chain (report on 18f5216), as written:
 // it printed 42 (JavaScript's Function); CPython raises AttributeError.
 test("SEC-18F-1: the forged-layout cache chain never reaches JavaScript", () => {
   const src = `
@@ -517,11 +517,11 @@ except AttributeError:
   assert.equal(run(src), "TypeError\nAttributeError\n");
 });
 
-// sagebrush-daybreak SEC-5DE-1 (5deaa70): a custom sys.meta_path loader plus
+// the hardening review SEC-5DE-1 (5deaa70): a custom sys.meta_path loader plus
 // sys.modules parents wrote a child module's name onto its parent with a raw
 // property store, so `$ctor`/`$cls` could be forged on a class or object.
 // A module name is never a runtime slot, and the child is bound with setattr.
-// sagebrush-daybreak's SEC-5DE-1 chain as written, plus the backstop: even
+// the hardening review's SEC-5DE-1 chain as written, plus the backstop: even
 // if some write path forged $cls on a differently laid-out object, a cached
 // attribute read checks the value is the object's own, so no JavaScript
 // property inherited through a forged layout is ever returned.

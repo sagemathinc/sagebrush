@@ -342,10 +342,17 @@ def _transform(a, n, axis, norm, out, inverse=False, real=False, conjugate=False
         r = _np.empty(x.shape[:-1] + (N // 2 + 1,), _np.complex128)
         flags = _npfft.rfft_rows(x, x.size // N, N, r, s, single, under)
     elif real:
+        # (NumPy's result admitted first, as its own dtype and shape: a length past the limit is NumPy's MemoryError,
+        # naming that output, before the input is converted or any buffer is filled; then the N-point result buffer,
+        # before the half spectrum it is computed from)
+        if out is None:
+            shape = list(a.shape[:-1])
+            shape.insert(axis, N)
+            _array_core._admit_array(tuple(shape), dtype)
+        r = _np.empty(a.shape[:-1] + (N,), _np.float64)
         # (the spectrum's first N // 2 + 1 bins, as NumPy's loop reads them: zeros past the input's end)
         k = N // 2 + 1
         x = _resize(_np.asarray(a, _np.complex128), k, -1).copy()
-        r = _np.empty(x.shape[:-1] + (N,), _np.float64)
         flags = _npfft.irfft_rows(x, x.size // k, N, r, s, single, under)
     else:
         # (the kernel transforms its contiguous rows in place)

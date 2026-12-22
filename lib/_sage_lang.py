@@ -208,6 +208,11 @@ class RealNumber(float):
         sage: with localcontext(rounding=ROUND_DOWN, capitals=0): print(format(RR(2.675), '.2f'), format(RR('1e-25'), '.1'))
         2.67 1e-25
 
+    Zeta can return a finite result beyond the double range::
+
+        sage: zeta(RR(-261.5))
+        -6.87233763418254e310
+
     Where sagebrush has no MP value, an error, never a double's infinity or
     zero (Sage has values for these)::
 
@@ -223,10 +228,6 @@ class RealNumber(float):
         Traceback (most recent call last):
         ...
         NotImplementedError: the value of erfc(30) in RR (the doubles give 0.0): erfc at more than 53 bits is not available in sagebrush yet
-        sage: zeta(RR(-261.5))  # sagebrush only
-        Traceback (most recent call last):
-        ...
-        NotImplementedError: zeta(-261.500000000000): the value in RR, past the double range, is not available in sagebrush yet
         sage: sin(RR(10)^(10^6))  # sagebrush only
         Traceback (most recent call last):
         ...
@@ -863,6 +864,29 @@ class RealNumber(float):
         from _sage_poly import _norm
         return _norm(Fraction(float(self)))
 
+    def simplest_rational(self):
+        """Return the simplest rational that rounds to this real number.
+
+        EXAMPLES::
+
+            sage: RR(0).simplest_rational().parent()
+            Rational Field
+            sage: RR(1/3).simplest_rational(), RR(0.1).simplest_rational()
+            (1/3, 1/10)
+        """
+        from _sage_real import _simplest_real
+        return _simplest_real(self)
+
+    def zeta(self):
+        """Riemann zeta at this real number.
+
+        EXAMPLES::
+
+            sage: (2.0).zeta()
+            1.64493406684823
+        """
+        return _rr_from_mp(_rr_operand(self).zeta())
+
     def prec(self):
         """53.
 
@@ -976,7 +1000,7 @@ def _literal_identity(x, o, unit):
     lit = getattr(x, "_lit", None)
     amb = getattr(x, "_lit_ambiguous", None)
     # (the stored value, int.__int__: no comparison or conversion hook of an
-    # int subclass is called, astra's CORR-29F-1)
+    # int subclass is called, the correctness review's CORR-29F-1)
     if (lit is None and amb is None) or not isinstance(o, int) or int.__int__(o) != unit:
         return None
     import sage_all
@@ -1063,6 +1087,10 @@ class _RealBig(RealNumber):
         # (type(B)(1): an element of RR made from x, never an _RealBig
         # without its value; _rr_from_mp makes these with float.__new__)
         return _RealField()(x)
+
+    @property
+    def _mpf_(self):
+        return self._mp._mpf_
 
     def __repr__(self):
         return repr(self._mp)
@@ -1494,7 +1522,7 @@ def _rr_edge(name, x, a, r):
             return RealNumber(r)
         elif r == 0:
             # (o's zero tested on its stored value: an int subclass's __eq__
-            # is not called, as in Sage, astra's follow-up to CORR-29F-1)
+            # is not called, as in Sage, the correctness review's follow-up to CORR-29F-1)
             if (name in ("__mul__", "__rmul__") and (xf == 0 or _stored_zero(o))) or \
                     (name == "__truediv__" and (xf == 0 or of in (_INF, -_INF))) or \
                     (name == "__rtruediv__" and (_stored_zero(o) or xf in (_INF, -_INF))) or \
@@ -1576,7 +1604,8 @@ def _rr_literal_edge(lit, f):
     return b
 
 
-class _RealField:
+from _parents import ParentMethods as _ParentMethods  # Sage's generic parent methods (defaults)
+class _RealField(_ParentMethods):
     """RR, the real field with 53 bits of precision (Python floats).
 
     EXAMPLES::
@@ -1598,7 +1627,7 @@ class _RealField:
             Univariate Polynomial Ring in t over Real Field with 53 bits of precision
         """
         import _sage_poly
-        return _sage_poly.PolynomialRing(self, names)
+        return _sage_poly._bracket_ring(self, names)
 
     def __new__(cls):
         if cls._instance is None:
@@ -1628,6 +1657,11 @@ class _RealField:
         try:
             f = float(x)
         except OverflowError:
+            f = None
+        if f is not None and getattr(getattr(x, "_R", None), "_rnd", "RNDN") != "RNDN":
+            # (float() of a number of a field with directed rounding rounds in that
+            # mode, as Sage's mpfr_get_d; RR rounds to nearest: RR of 0.1 rounded down
+            # at 100 bits is 0.1, not the double below it, and 1e400 stays 1e400)
             f = None
         if f is not None:
             # (strictly above 2^-1022: (2^53 - 1)/2^1075 is an RR number

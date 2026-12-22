@@ -45,6 +45,24 @@
     "scripts/node-test-shards.mjs",
     "test/node-test-paths.json"
    ]
+  },
+  {
+   "why": "#18511 (Codex HOLD): the scoped census parity check reads a pull request's changed files, but sits in a shard other than 1, so an ordinary fast PR changing a census file never ran it",
+   "paths": [
+    "^(?:src|web|pyparse)/.*\\.(?:[cm]?[jt]sx?)$",
+    "^test/arraybuffer-sites\\.json$",
+    "^scripts/arraybuffer-sites-(?:parity|check)\\.mjs$",
+    "^test/arraybuffer-sites-parity-scoped\\.test\\.ts$"
+   ],
+   "tests": [
+    "dist/test/arraybuffer-sites-parity-scoped.test.js"
+   ],
+   "examples": [
+    "web/shims/fs.ts",
+    "src/compile.ts",
+    "test/arraybuffer-sites.json",
+    "scripts/arraybuffer-sites-parity.mjs"
+   ]
   }
  ]
 }

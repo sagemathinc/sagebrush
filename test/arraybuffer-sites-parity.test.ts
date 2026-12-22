@@ -41,10 +41,15 @@ test("tsc 7 agrees with every kind on this tree, except the reviewed sites it ca
   assert.deepEqual(r.disagree, [], "a disagreement between TypeScript 5.9's walk and tsc 7");
   assert.deepEqual(r.unplaced.map((e: any) => e.line), [], "an error the wrapping caused away from any site");
   const table = G.readTable(ROOT);
-  const want = Object.entries(table.parity ?? {}).map(([k, v]: [string, any]) => `${k} ${v.kind59} ${v.tsc7}`).sort();
-  const got = r.unresolved.map((u: any) => `${u.key} ${u.kind59} ${u.tsc7}`).sort();
+  // (an entry marked "scope":"alone" is a site tsc 7 can't finish only when its file is checked on its own, by the
+  // scoped check (test/arraybuffer-sites-parity-scoped.test.ts); the whole tree is a different program, so it is ignored
+  // here, flagged or not)
+  const alone = new Set(Object.entries(table.parity ?? {}).filter(([, v]: [string, any]) => v.scope === "alone").map(([k]) => k));
+  // (a file on the too-slow list is left unwrapped, so its entries are not expected: WALK_TOO_SLOW)
+  const want = Object.entries(table.parity ?? {}).filter(([k]) => !alone.has(k) && !Object.hasOwn(P.WALK_TOO_SLOW, k.split(" :: ")[0])).map(([k, v]: [string, any]) => `${k} ${v.kind59} ${v.tsc7}`).sort();
+  const got = r.unresolved.filter((u: any) => !alone.has(u.key)).map((u: any) => `${u.key} ${u.kind59} ${u.tsc7}`).sort();
   assert.deepEqual(got, want, "the sites tsc 7 can't finish are exactly the reviewed parity entries");
-  for (const [k, v] of Object.entries(table.parity ?? {}) as [string, any][]) assert.ok(P.PARITY_REASONS[v.tsc7] && v.reason === P.PARITY_REASONS[v.tsc7], k);
+  for (const [k, v] of Object.entries(table.parity ?? {}) as [string, any][]) assert.ok(P.PARITY_REASONS[v.tsc7] && v.reason === P.parityReason(k, v.tsc7), k);
   // the skips are counted, never silent
   assert.ok(r.p1.wrapped > 20000);
   for (const k of Object.keys(r.p1.skipped)) assert.ok(P.SKIPS.includes(k), k);
@@ -105,7 +110,7 @@ test("train-16: a tsc 7 run that was killed, crashed, cut short or printed what 
     }
     assert.throws(() => P.runTsc(join(dir, "no-such-tsc"), dir), /\(a spawn error\): status null, signal null, spawnSync .* ENOENT/);
     // a full buffer, through the seam's small one: spawnSync's ENOBUFS, with status 1 if the child had
-    // exited by then (astra2's reproduction) or killed (status null, SIGTERM) if not, a race; either is
+    // exited by then (the correctness review's reproduction) or killed (status null, SIGTERM) if not, a race; either is
     // refused.  The same output under a large enough buffer is the control
     const big = join(dir, "big");
     writeFileSync(big, `#!/bin/bash\n${say([probe, `  ${"x".repeat(4096)}`])}\nexit 1\n`, { mode: 0o755 });
@@ -163,6 +168,33 @@ test("checkParity reuses the early pass 2 when pass 1 flags exactly the table's 
     const listed = await P.checkParity(dir);
     assert.equal(listed.p1.located.filter((e: any) => e.site).length, 0, "pass 1 still flags no site");
     assert.equal(listed.early, false, "the table lists a site pass 1 didn't flag: pass 2 runs again");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a WeakSet's element type: tsc 7 walks it as TypeScript 5.9's walk does (the nightly's new WeakSet<NDArray>())", () => {
+  const dir = mkdtempSync(join(tmpdir(), "ab-parity-weakset-"));
+  try {
+    const opts = JSON.parse(readFileSync(join(ROOT, "tsconfig.json"), "utf8")).compilerOptions;
+    writeFileSync(join(dir, "tsconfig.json"), JSON.stringify({ compilerOptions: opts, include: ["src/**/*.ts", "web/**/*.ts"] }));
+    symlinkSync(join(ROOT, "node_modules"), join(dir, "node_modules"));
+    // (each `new`'s kind to 5.9: an element with an any or unknown member is opaque, one holding a store a store; a
+    // WeakMap's are its key's and value's, as before)
+    const cases: [string, string, string][] = [
+      ["wsOpaque", "new WeakSet<Opaque>()", "opaque"], ["wsClean", "new WeakSet<Plain>()", "clean"], ["wsStore", "new WeakSet<Holder>()", "store"],
+      ["wmOpaque", "new WeakMap<Plain, Opaque>()", "opaque"], ["wmClean", "new WeakMap<Plain, Plain>()", "clean"],
+    ];
+    let src = "export class Opaque { data: any = null; }\nexport class Plain { n = 1; }\nexport class Holder { b = new Uint8Array(1); }\n";
+    for (const [n, e] of cases) src += `export const ${n} = ${e};\n`;
+    for (const [p, t] of Object.entries({ "web/worker.ts": "export {};\n", "src/runtime/c.ts": src })) {
+      mkdirSync(dirname(join(dir, p)), { recursive: true });
+      writeFileSync(join(dir, p), t);
+    }
+    const kinds = new Map(S.census(dir).spans.filter((x: any) => x.file === "src/runtime/c.ts").map((x: any) => [src.slice(x.start, x.end), x.kind]));
+    for (const [n, e, k] of cases) assert.equal(kinds.get(e), k, `5.9's kind of ${n}`);
+    const r = P.parity(dir);
+    assert.equal(r.mismatch.length, 0, r.errors.join("\n"));
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

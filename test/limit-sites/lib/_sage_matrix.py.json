@@ -1,4 +1,9 @@
 {
+ "lib/_sage_matrix.py :: ComplexField_.__call__ :: NotImplementedError: CC of a number beyond the range of doubles is not available in sagebrush yet #0": {
+  "class": "none",
+  "owner": "Sage-mode complex numbers (CC's double range)",
+  "reason": "CC's documentation of its refusal of a RealField(p) or ComplexField(p) part past the double range or subnormal as a double (Sagebrush only, where Sage gives the value): an example, not a limit"
+ },
  "lib/_sage_matrix.py :: ComplexNumber :: NotImplementedError: -1.72184794563858e361*I in CC, past the double range, is not available in sagebrush yet (CC holds doubles) #0": {
   "class": "coverage",
   "owner": "Sage kernel",
@@ -193,10 +198,15 @@
   "owner": "Sage kernel",
   "reason": "a doctest's expected output (Sage's refusal), not code"
  },
- "lib/_sage_matrix.py :: Matrix.hermite_form :: raise NotImplementedError(\"hermite_form(transformation=True) is implemented over QQ only in sagebrush yet\") #0": {
+ "lib/_sage_matrix.py :: Matrix.jordan_form :: raise NotImplementedError(\"jordan_form with a base ring other than ZZ or QQ, or given eigenvalues, is not implemented in sagebrush\") #0": {
+  "class": "coverage",
+  "owner": "linear algebra",
+  "reason": "jordan_form over a base ring other than ZZ or QQ, or with given eigenvalues: unsupported options, not a cap"
+ },
+ "lib/_sage_matrix.py :: Matrix.right_kernel_matrix :: raise NotImplementedError(\"right_kernel_matrix over %s is not available in sagebrush yet\" % (self._base,)) #0": {
   "class": "coverage",
   "owner": "Sage kernel",
-  "reason": "hermite_form(transformation=True) over ZZ: the integer Hermite form's transformation is not computed yet (an unsupported option, not a cap)"
+  "reason": "a method's refusal outside what this release covers (another base ring, or an option not implemented), not a cap"
  },
  "lib/_sage_matrix.py :: Vector.__mul__ :: raise TypeError(\"unsupported operand parent(s) for *: '%s' and '%s'\" % (self.parent(), other.parent())) #0": {
   "class": "none",
@@ -212,6 +222,36 @@
   "class": "none",
   "owner": "sage kernel",
   "reason": "a TypeError for a number and a matrix or vector that do not meet (a non-square matrix, a vector), Sage's coercion message; refuses nothing for size"
+ },
+ "lib/_sage_matrix.py :: _HnfPairsAdmit.__init__ :: self.limit = _capacity.heap_figure() // 4 #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "linear algebra",
+  "reason": "the memory guard of the tall integer Hermite transformation: a running total of its entries' bytes, updated at every pairwise step, against a quarter of the heap (_capacity.heap_figure), the typed SagebrushMemoryError past it"
+ },
+ "lib/_sage_matrix.py :: _HnfPairsAdmit.check :: if self.need > self.limit: #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "linear algebra",
+  "reason": "the memory guard of the tall integer Hermite transformation: a running total of its entries' bytes, updated at every pairwise step, against a quarter of the heap (_capacity.heap_figure), the typed SagebrushMemoryError past it"
+ },
+ "lib/_sage_matrix.py :: _HnfPairsAdmit.check :: raise _memguard.memory_guard(\"The Hermite form's transformation of a %d x %d integer matrix (its entries' growth)\" % self.shape, self.need, self.limit, \"one matrix\") #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "linear algebra",
+  "reason": "the memory guard of the tall integer Hermite transformation: a running total of its entries' bytes, updated at every pairwise step, against a quarter of the heap (_capacity.heap_figure), the typed SagebrushMemoryError past it"
  },
  "lib/_sage_matrix.py :: _allocation_allowance :: from _sage_ffmat import _heap_limit, _HEAP_SHARE #0": {
   "class": "2",

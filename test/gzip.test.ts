@@ -43,6 +43,9 @@ cases = [("gzip.compress", 31, blob, gzip.compress(blob)), ("gzip.compress level
 c = zlib.compressobj(6, zlib.DEFLATED, 31)
 s = c.compress(blob[:1000]) + c.flush(zlib.Z_SYNC_FLUSH) + c.compress(blob[1000:]) + c.flush(zlib.Z_FULL_FLUSH) + c.flush()
 cases.append(("compressobj flushes", 31, blob, s))
+for wbits in (15, -15):
+    c = zlib.compressobj(6, zlib.DEFLATED, wbits, zdict=blob[-300:])
+    cases.append(("compressobj zdict %d" % wbits, wbits, blob, c.compress(blob) + c.flush()))
 b = io.BytesIO()
 with gzip.GzipFile(fileobj=b, mode="wb", filename="x.json") as f:
     f.write(blob[:5000])
@@ -52,13 +55,17 @@ for name, wbits, data, stream in cases:
     print(name, wbits, data.hex(), stream.hex(), sep="|")
 `;
   const lines = execFileSync(process.execPath, [CLI, "-c", make], { encoding: "utf8", maxBuffer: 1 << 28 }).trim().split("\n");
-  assert.equal(lines.length, 8);
+  assert.equal(lines.length, 10);
   const check = String.raw`
 import gzip, sys, zlib
 for line in sys.stdin.read().split("\n"):
     name, wbits, data, stream = line.split("|")
     data, stream, wbits = bytes.fromhex(data), bytes.fromhex(stream), int(wbits)
-    got = gzip.decompress(stream) if wbits == 31 else zlib.decompress(stream, wbits)
+    if "zdict" in name:
+        d = zlib.decompressobj(wbits, zdict=data[-300:])
+        got = d.decompress(stream) + d.flush()
+    else:
+        got = gzip.decompress(stream) if wbits == 31 else zlib.decompress(stream, wbits)
     print(name, got == data)
 `;
   const out = execFileSync("python3", ["-I", "-c", check], { input: lines.join("\n"), encoding: "utf8", maxBuffer: 1 << 28 });

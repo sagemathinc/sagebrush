@@ -128,7 +128,7 @@ async function resume(w: Workspace, opening = false): Promise<void> {
     await locks.request(LOCK, { ifAvailable: true }, async (lock: unknown) => {
       if (!lock) return;
       // (old copies first, whatever the migration's state: their marks are durable, and "done" covers only the
-      // passes over the index (astra's CORR-6B7-1: a tab closed between an adopt's move and its old copy's
+      // passes over the index (the correctness review's CORR-6B7-1: a tab closed between an adopt's move and its old copy's
       // deletion leaves a mark that nothing else would ever come back to))
       // (not while a large move is being applied (D11 r8 N4): the next start cleans them)
       if (!(await rewriting(w.ws))) await cleanStale(w);
@@ -146,7 +146,7 @@ async function resume(w: Workspace, opening = false): Promise<void> {
  * their marks, a page of MIGRATE.files at a time, each read in its reservation taken before the lock; at most
  * MIGRATE.stalePages pages a run.  Each run goes on from where the last left off (a durable cursor in meta, CURSOR: the
  * last mark looked at), wrapping round at the end, so marks that keep failing (a copy that can't be kept: its
- * folder full) can't keep any after them from being reached (astra's CORR-AC1-1); each mark once a run.  A mark
+ * folder full) can't keep any after them from being reached (the correctness review's CORR-AC1-1); each mark once a run.  A mark
  * still there after its attempt is counted, with why (Workspace.noteStaleFailure); a lap that has looked at every
  * mark (over as many starts as it takes: Lap) says how many have been left STALE_NOTICE times or more
  * (Workspace.staleStuck, the notice: notice.ts). */
@@ -159,11 +159,11 @@ function whyOf(e: unknown): { why: StaleWhy; folder?: string } {
   }
   return { why: "storage" };
 }
-/** A lap of the cleanup over every mark, which may span starts (daybreak2: with more marks than a start looks at,
+/** A lap of the cleanup over every mark, which may span starts (the hardening review: with more marks than a start looks at,
  * no one start sees them all): where it began (`origin`, the first mark it looked at), whether it has gone round
  * the end since, and what it has found so far (bounded as staleStuck is).  Kept in meta, written with the cursor in
  * one transaction, so that a reload between marks can't move the cursor past a mark the lap hasn't counted
- * (daybreak2); said as staleStuck only when the lap is whole. */
+ * (the hardening review); said as staleStuck only when the lap is whole. */
 type Lap = { origin: string | null; wrapped: boolean; count: number; reasons: Partial<Record<StaleWhy, number>>; paths: StaleStuck["paths"] };
 const LAP = "staleLap";
 const newLap = (): Lap => ({ origin: null, wrapped: false, count: 0, reasons: {}, paths: [] });
@@ -171,7 +171,7 @@ async function cleanStale(w: Workspace) {
   const meta = <T>(f: (st: IDBObjectStore) => Promise<T>, mode: IDBTransactionMode = "readonly") => inTx(w.ws, "meta", mode, (tx) => f(tx.objectStore("meta")));
   // (the cursor and the lap together: one past a mark only with what it found.  One refused leaves both as they
   // were, and the lap is then not saved on its own (the end's save, skipped), so the mark, tried again, isn't counted
-  // twice (daybreak2))
+  // twice (the hardening review))
   let unsaved = false;
   const setCursor = (c: string) => meta(async (st) => { st.put(c, CURSOR); st.put(lap, LAP); }, "readwrite").catch((e) => { unsaved = true; throw e; });
   let cursor = ((await meta((st) => req(st.get(CURSOR)))) as string | undefined) ?? "";
@@ -296,7 +296,7 @@ async function batch(w: Workspace, p: { start: number; at: string; work: boolean
   const t0 = performance.now();
   let moved = 0, bytes = 0;
   // (old copies are cleanStale's alone, bounded and fair, at each start: none here, so marks that can't go are
-  // never counted as this pass's work, nor hold it at its start (daybreak2's LIMIT-1F3-1))
+  // never counted as this pass's work, nor hold it at its start (the hardening review's LIMIT-1F3-1))
   // (a cursor over the index from the checkpoint: at most MIGRATE.files entries held, never a list of all)
   const next: Entry[] = await inTx(w.ws, "entries", "readonly", (tx) => req(tx.objectStore("entries").getAll(IDBKeyRange.lowerBound(p.at, true), MIGRATE.files)));
   if (!next.length) return "end";

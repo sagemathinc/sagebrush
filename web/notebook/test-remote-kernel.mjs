@@ -329,7 +329,7 @@ const lastRun = (fake) => fake.runs.get([...fake.runs.keys()].pop());
   const s8 = await run(kernel, "broken");
   check(s8.terminal?.[0] === "done" && text(s8) === "1\n2\n3\n", "a stream broken twice: resumed after the last event seen, every output exactly once");
 
-  // (astra's carry) duplicates and a gap, checked by the client itself, not the fake
+  // (the correctness review's carry) duplicates and a gap, checked by the client itself, not the fake
   fake.kernel = async () => ({ events: [{ type: "stream", name: "stdout", text: "a\n" }, { type: "stream", name: "stdout", text: "b\n" }], outcome: { status: "ok", ms: 1 } });
   fake.raw("GET", /\/events$/, () => new Response(streamOf([
     'data: {"seq":1,"type":"start"}\n\n', 'data: {"seq":1,"type":"start"}\n\n',

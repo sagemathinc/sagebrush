@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // The web and script test suites, found by their own headers rather than
 // listed in the workflows.  Each test file (web/**/test-*.mjs,
-// scripts/test-*.mjs) says near its top where CI runs it, one line per run:
+// scripts/test-*.mjs, host/**/test-*.mjs) says near its top where CI runs it, one line per run:
 //
 //   // ci: web-runner order=120 runner=bun chrome
 //   // ci: web-browser/board-a order=30 env=NO_EDIT=1 -- examples/primes.board.json
@@ -28,7 +28,7 @@ import { readFileSync, readdirSync, realpathSync } from "node:fs";
 import { constants } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { read as readQuarantine } from "./quarantine.mjs";
+import { inForce, read as readQuarantine } from "./quarantine.mjs";
 
 const HEAD_LINES = 40;
 const TARGET = /^[a-z0-9][a-z0-9-]*(\/[a-z0-9][a-z0-9-]*)?(\.[0-9]+)?$/;
@@ -46,6 +46,7 @@ export function suites() {
       "web/**/test-*.mjs",
       "web/test-*.mjs",
       "scripts/test-*.mjs",
+      "host/**/test-*.mjs",
     ],
     { encoding: "utf8" },
   );
@@ -250,7 +251,7 @@ function runEnv(r) {
 // suites start; the ones running finish and are printed, and the first
 // failure's code is the run's.  A SIGTERM or SIGINT closes the queue first,
 // then goes to the suites running; they finish (and are printed), and the
-// run's code is the signal's (143, 130), whatever theirs (astra's
+// run's code is the signal's (143, 130), whatever theirs (the correctness review's
 // RUNNER-SIGNAL-1: a suite that cleaned up and exited 0 let the next start).
 // A solo suite (its header's "solo": one that asserts the main thread's
 // blocking or a wall-clock bound, which suites beside it would skew: #801's
@@ -426,9 +427,10 @@ function report(r, status, signal, error, timedOut, s) {
 // test turns them red, William, Dec 13 2026); every other run (the nightly long tier, a dispatch, a run here) runs it,
 // as does SB_QUARANTINE=off.  {keep, skipped: [{run, entry}]}
 export const GATE_EVENTS = new Set(["pull_request", "merge_group", "push"]);
-export function quarantined(runs, list, env = process.env) {
+export function quarantined(runs, list, env = process.env, today = undefined) {
   if (!GATE_EVENTS.has(env.GITHUB_EVENT_NAME) || env.SB_QUARANTINE === "off") return { keep: runs, skipped: [] };
-  const web = new Map(list.filter((e) => e.suite === "web").map((e) => [e.name, e]));
+  // (an expired entry is inert: its suite is back in the gate)
+  const web = new Map(inForce(list, today).filter((e) => e.suite === "web").map((e) => [e.name, e]));
   const keep = [], skipped = [];
   for (const r of runs) (web.has(r.file) ? skipped.push({ run: r, entry: web.get(r.file) }) : keep.push(r));
   return { keep, skipped };
@@ -440,9 +442,10 @@ export function quarantined(runs, list, env = process.env) {
 // web/test-plotly.mjs's (#14396) took master's web-runner at 77487e93: 43 suites started, 42 ended.  Outside CI (no
 // GITHUB_ACTIONS) it runs as any suite does, so a run here shows its real result.  The runs, report-only ones last
 // with their entry as .quarantine.
-export function reportOnly(runs, list, env = process.env) {
+export function reportOnly(runs, list, env = process.env, today = undefined) {
   if (env.GITHUB_ACTIONS !== "true") return runs;
-  const web = new Map(list.filter((e) => e.suite === "web").map((e) => [e.name, e]));
+  // (an expired entry is inert: its suite runs as any suite, its failure the job's)
+  const web = new Map(inForce(list, today).filter((e) => e.suite === "web").map((e) => [e.name, e]));
   return [...runs.filter((r) => !web.has(r.file)), ...runs.filter((r) => web.has(r.file)).map((r) => ({ ...r, quarantine: web.get(r.file) }))];
 }
 

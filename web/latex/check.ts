@@ -31,11 +31,14 @@ export function lineOf(text: string, at: number): number | null {
 }
 
 import { staleWhy, BLOCKED } from "./engine/sagetex.mjs";
+import { SOURCE_MESSAGES, SOURCE_ERRORS } from "./diags";
 
 const MESSAGES: Record<string, (name: string) => string> = {
   command: (n) => `\\${n} is not supported by the preview (it shows as a grey \\${n} chip)`,
   environment: (n) => `the ${n} environment is not supported by the preview (its content is shown in a plain box)`,
   "not-rendered": (n) => `${n} is not drawn by the preview (a placeholder is shown instead)`,
+  // (packages and misspelt commands: the source's own marks too, diags.ts)
+  ...SOURCE_MESSAGES,
   // (Codex W01: results whose run imported a file of the .tex's folder since changed or gone: not used)
   stale: (n) => `the SageTeX results beside the .tex aren't used: ${staleWhy(n)}; \`sagebrush latex run\` runs the code again`,
   math: (n) => `KaTeX can't typeset this math: ${n}`,
@@ -46,12 +49,20 @@ const MESSAGES: Record<string, (name: string) => string> = {
   runaway: (n) => `\\${n}: the paragraph ended before its argument was complete (a missing "}"?)`,
   redefined: (n) => `\\newcommand: \\${n} is already defined (LaTeX would stop here; use \\renewcommand)`,
   toolarge: (n) => `${n}: the preview and Present show a placeholder instead (make it smaller, or split it)`,
+  "image-embed": (n) => `Image omitted from the self-contained HTML: ${n}`,
   toolong: (n) => `${n}: past the preview's 16 MiB, so the preview stops there (sagebrush latex render shows all of it)`,
   // (Magma, a Sagebrush extension: a name the document defines itself turns ours off; each of ours used, said once)
   own: (n) => (n === "magma" ? "This document defines its own \\magma, so Sagebrush's \\magma{} is off here." : `This document defines its own ${n} environment, so Sagebrush's ${n} is off here.`),
   sbonly: (n) => (n === "magma" ? "Sagebrush only: real LaTeX reports \\magma as an undefined control sequence (no package defines it)." : `Sagebrush only: real LaTeX reports environment ${n} as undefined (no package defines it).`),
 };
-const ERRORS = new Set(["math", "runaway", "redefined", "image", "expansion", "input"]);
+const ERRORS = new Set(["math", "runaway", "redefined", "image", "expansion", "input", ...SOURCE_ERRORS]);
+
+/** The line of the first \usepackage or \RequirePackage that names package `name`, in a list or alone. */
+function pkgLine(text: string, name: string): number | null {
+  for (const m of text.matchAll(/\\(?:usepackage|RequirePackage)\s*(?:\[[^\]]*\])?\s*\{([^}]*)\}/g))
+    if (m[1].split(",").some((x) => x.trim().replace(/^(\.\/)+/, "") === name)) return lineOf(text, m.index ?? 0);
+  return null;
+}
 
 /** The first line naming an image (a missing one has no position of its own). */
 function lineFind(text: string, name: string): number | null {
@@ -81,6 +92,12 @@ export function checkResult(file: string, text: string, r: EngineCheck, images: 
     const m = MESSAGES[p.kind];
     // (an \input or \include not read: where it was looked for, the renderer's reason)
     const f = inFile(p);
+    // (a \documentclass whose class is neither TeX Live's nor a file found beside the .tex: a warning, as the list of
+    //  TeX Live's classes may miss one installed (#5850))
+    if (p.kind === "class") { problems.push({ severity: "warning", kind: "class", name: p.name, line: lineOf(text, p.at), message: `\\documentclass{${p.name}}: ${p.name}.cls ${(p as any).why || "not found"}, and ${p.name} is not a TeX Live class the preview knows: pdfLaTeX stops with "File \`${p.name}.cls' not found" unless it is installed`, ...(f ?? {}) }); continue; }
+    // (a package beside the .tex that took the expansion past a bound: the document shown without it, as before such
+    //  packages were read)
+    if (p.kind === "localpkg") { problems.push({ severity: "warning", kind: "localpkg", name: p.name, line: pkgLine(text, p.name), message: `\\usepackage{${p.name}}: the preview couldn't follow ${p.name}.sty (${/^E-/.test((p as any).why || "") ? "expansion stopped: " + (p as any).why : (p as any).why || "expansion stopped"}), so it shows the document without it` }); continue; }
     if (p.kind === "input") { problems.push({ severity: "error", kind: "input", name: p.name, line: lineFind(text, p.name) ?? lineOf(text, p.at), message: `\\input{${p.name}}: ${(p as any).why || "not found"}`, ...(f ?? {}) }); continue; }
     problems.push({ severity: ERRORS.has(p.kind) ? "error" : "warning", kind: p.kind, name: p.name, line: lineOf(text, p.at), message: m ? m(p.name) : `${p.kind}: ${p.name}`, ...(f ?? {}) });
   }

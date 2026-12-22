@@ -5,9 +5,9 @@
 
 import { T, PyBytes, raise, objectType, tuple, typeName, typeOf, withExport } from "./object";
 import { newBuiltinModule, importModule } from "./modules";
-import { ARRAY_LIMITS } from "./numpy";
+import { admitWork, ARRAY_LIMITS } from "./numpy";
 import * as Ty from "./types";
-import { sig, builtin, callObj, getattr } from "./object";
+import { sig, builtin, callObj, getattr, unexpectedKeyword } from "./object";
 import * as O from "./ops";
 
 let ZlibError: any;
@@ -145,7 +145,7 @@ export class Inflater {
 
   /** Between calls (its output copied out): keep only the window, and give
    *  back a buffer grown for a large call, so a paused stream holds at most
-   *  the window and its unread input (astra's ZLIB687-WINDOW-1). */
+   *  the window and its unread input (the correctness review's ZLIB687-WINDOW-1). */
   compact(): void {
     const keep = Math.min(this.bp, WSIZE);
     if (this.buf.length <= Math.max(2 * WSIZE, 1024) && this.bp <= WSIZE) return;
@@ -466,7 +466,7 @@ export class Inflater {
 function inflateRaw(src: Uint8Array, pos: number, limit = Infinity): [Uint8Array, number] {
   const f = new Inflater();
   f.feed(src.subarray(pos), true);
-  // (zlib.decompress and gzip with no limit of their own: the array limit, as decompressobj's calls (astra's ZLIB687-CAP-1))
+  // (zlib.decompress and gzip with no limit of their own: the array limit, as decompressobj's calls (the correctness review's ZLIB687-CAP-1))
   const cap = Math.min(limit, ARRAY_LIMITS.bytes);
   const out = f.run(Infinity, cap, () =>
     raise(ZlibError, cap < limit ? `Error -5 while decompressing data: output exceeds Sagebrush's limit of ${cap} bytes` : `Error -5 while decompressing data: more than ${limit} bytes`),
@@ -708,7 +708,7 @@ function headerLength(d: PyDecompress, h: Uint8Array): number {
   if (h.length < 4) return 0;
   if (h[2] !== 8) raise(ZlibError, "Error -3 while decompressing data: unknown compression method");
   const flg = h[3];
-  // (as zlib: reserved flags refused, and the header's CRC-16 checked when FHCRC says it is there; daybreak3's ZLIB687-GZIPHDR-1)
+  // (as zlib: reserved flags refused, and the header's CRC-16 checked when FHCRC says it is there; the hardening review's ZLIB687-GZIPHDR-1)
   if (flg & 0xe0) raise(ZlibError, "Error -3 while decompressing data: unknown header flags set");
   if (h.length < 10) return 0;
   let p = 10;
@@ -842,11 +842,31 @@ newBuiltinModule("zlib", (m) => {
     m[name] = f;
   };
   fn("decompress", (data: any, wbits: any = 15, _bufsize: any = 16384) => new PyBytes(decompress(bytesOf(data), Number(wbits))));
+  // MAT v5 compares entire miCOMPRESSED elements, including the deflate stream.
+  // Keep this separate from compress() and its streaming stored-block contract.
+  fn("_deflate", (data: any) => {
+    const bytes = bytesOf(data);
+    // The default 32 KiB window, hash tables, pending block and Huffman
+    // workspace, plus output chunks and their joined copy (compressBound).
+    const n = bytes.length;
+    const bound = n + Math.floor(n / 4096) + Math.floor(n / 16384) + Math.floor(n / 33554432) + 13;
+    admitWork(512 * 1024 + 2 * bound, "zlib compression");
+    // Node and the single-file CLI initialize pako here. The browser resolves
+    // this require to a shim that reads the same deflater from a checked chunk.
+    let compressed: Uint8Array;
+    try {
+      compressed = require("pako/lib/deflate").deflate(bytes);
+    } catch (e: any) {
+      raise(ZlibError, String(e?.message ?? e));
+    }
+    return new PyBytes(compressed);
+  });
   m.compress = builtin(
     (data: any, level: any = -1, wbits: any = 15) =>
-      // (bytes with the defaults: the stored stream here; any other argument through _zlib_stream's checks (a str
-      // refused, a non-contiguous buffer BufferError), which make the same stream)
-      level === -1 && wbits === 15 && data instanceof PyBytes ? new PyBytes(compress(bytesOf(data))) : stream("compress", [data, level, wbits]),
+      // (bytes with the defaults: the stored stream here; any other argument, a bytes subclass too (its own __buffer__,
+      // PEP 688), through _zlib_stream's checks (a str refused, a non-contiguous buffer BufferError), which make the
+      // same stream)
+      level === -1 && wbits === 15 && typeOf(data) === T.bytes ? new PyBytes(compress(bytesOf(data))) : stream("compress", [data, level, wbits]),
     "compress",
     sig(["data", "level", "wbits"], { posonly: 1 }),
   );
@@ -982,7 +1002,7 @@ newBuiltinModule("binascii", (m) => {
   fn("b2a_base64", (data: any) => b2a(data));
   m.b2a_base64.$kw = (pos: any[], names: string[], values: any[]) => {
     if (pos.length !== 1) raise(T.TypeError, `b2a_base64() takes exactly one positional argument (${pos.length} given)`);
-    for (const n of names) if (n !== "newline") raise(T.TypeError, `b2a_base64() got an unexpected keyword argument '${n}'`);
+    for (const n of names) if (n !== "newline") unexpectedKeyword("b2a_base64", n, ["newline"]);
     return b2a(pos[0], names.includes("newline") ? values[names.indexOf("newline")] : true);
   };
   fn("a2b_base64", (data: any) => new PyBytes(b64decode(bytesOf(data))));

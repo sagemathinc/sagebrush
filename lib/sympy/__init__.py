@@ -11,6 +11,7 @@ is not part of it, and raises NotImplementedError when called.
 """
 
 import _sage_expr as _E
+from abc import ABCMeta as _ABCMeta
 
 _COVERED = ("symbols (sympy.abc and symbols()), Rational, N, evalf (n), sqrt, pi, sympify of a string, "
             "numeric comparisons, arithmetic, diff, subs, expand, solve of a polynomial with rational roots, "
@@ -1197,6 +1198,15 @@ class Integer(int):
     def _repr_latex_(self):
         return "$\\displaystyle %d$" % self
 
+    @property
+    def p(self):
+        # (its numerator and denominator as Python ints, as SymPy's Integer, a Rational there)
+        return int(self)
+
+    @property
+    def q(self):
+        return 1
+
     def subs(self, *args):
         # (a number is replaced too, as SymPy's: Matrix([2, X]).subs(2, 5) has 5)
         return _wrap(_subs_all(_E.SR(int(self)), args))
@@ -1395,8 +1405,8 @@ def _engine_number(e):
 
 
 def _wrap(e):
-    """A SymPy value for engine expression e: an int or Float when it is a
-    number, an Expr otherwise."""
+    """A SymPy value for engine expression e: an Integer, Rational or Float
+    when it is a number, an Expr otherwise."""
     if e.is_numeric():
         k = _engine_number(e)
         if isinstance(k, int):
@@ -1404,7 +1414,7 @@ def _wrap(e):
         if isinstance(k, float):
             return Integer(0) if k == 0 else Float(k)
         if k is not None:
-            return Expr(e)  # (a rational, never complex)
+            return _rational(e)  # (a rational, never complex: a Rational, as SymPy's, with p and q)
         try:
             v = e.pyobject()
         except TypeError:
@@ -1420,6 +1430,9 @@ def _wrap(e):
             return Integer(0) if float(v) == 0 else Float(float(v))
         if _has_complex(e):
             raise _complex_refused(e)
+        if v is not None and _frac(e) is not None:
+            # (an exact rational number is a Rational, as SymPy's: Integer(1) / 3 has p and q)
+            return _rational(e)
     elif _has_complex(e):
         raise _complex_refused(e)
     return Expr(e)
@@ -1754,56 +1767,6 @@ def _has_complex(e):
     if e.operator() is None:
         return False
     return any(_has_complex(o) for o in e.operands())
-
-
-def Rational(p, q=None):
-    """The exact rational number p/q, as SymPy's Rational: p and q may be
-    integers, floats (taken exactly, so Rational(0.1) is
-    3602879701896397/36028797018963968) or strings ("1/3", "0.1"); q=None
-    (the default) is the one-argument form.  An integer value is an Integer,
-    as in SymPy."""
-    from fractions import Fraction
-
-    if q is None:
-        q = 1
-
-    def exact(v, what):
-        if isinstance(v, (_Float53, _EvalFloat)):
-            return v._exact
-        if isinstance(v, Expr):
-            f = _frac(v._e)
-            if f is not None:
-                return f
-        elif isinstance(v, (bool, int, float, str, Fraction)):
-            try:
-                if isinstance(v, str):
-                    # (as SymPy: its spaces dropped, so "1 / - 2" is -1/2, and "a/b" is a/b with a and b each a
-                    # signed decimal, so "3/-4" is -3/4 and "0.1/0.2" is 1/2, which Fraction's own "a/b" form,
-                    # integers only, refuses; one / only.  str's own methods, whatever a subclass overrides)
-                    s = str.replace(v, " ", "")
-                    if not str.__contains__(s, "/"):
-                        # (v itself when it had no spaces: Fraction takes a subclass's exact as_integer_ratio, as SymPy)
-                        return Fraction(v if str.__eq__(s, v) else s)
-                    a, b = str.split(s, "/")
-                    return Fraction(a) / Fraction(b)
-                return Fraction(v)
-            except (ValueError, ZeroDivisionError):
-                pass
-        else:
-            n = _number(v)
-            if n is not None:
-                return Fraction(n)
-        raise TypeError("Rational: invalid %s %r" % (what, v))
-
-    if isinstance(p, float) and p != p or isinstance(q, float) and q != q:
-        raise NotImplementedError("Rational of nan is not part of Sagebrush's sympy, which covers %s" % _COVERED)
-    num, den = exact(p, "numerator"), exact(q, "denominator")
-    if den == 0:
-        # (SymPy's zoo, or nan for 0/0: neither is part of this subset)
-        raise NotImplementedError("Rational(%s, 0) (SymPy's %s) is not part of Sagebrush's sympy, which covers %s"
-                                  % (p, "nan" if num == 0 else "zoo", _COVERED))
-    r = num / den
-    return Integer(int(r)) if r.denominator == 1 else _wrap(_sr(r))
 
 
 def _symbol_names(names):
@@ -2308,6 +2271,106 @@ class Symbol(Expr):
                                       "surrogate, is not part of Sagebrush's sympy, which covers %s" % (name, _COVERED))
         Expr.__init__(self, _E.Expression(_E._sym_s(name)))
         self.name = name
+
+
+class Rational(Expr, metaclass=_ABCMeta):
+    """The exact rational number p/q, as SymPy's Rational: p and q may be
+    integers, floats (taken exactly, so Rational(0.1) is
+    3602879701896397/36028797018963968) or strings ("1/3", "0.1"); q=None
+    (the default) is the one-argument form.  An integer value is an Integer,
+    as in SymPy, and an Integer is an instance of Rational.  p and q (and
+    numerator and denominator) are the reduced numerator and the positive
+    denominator, Python ints."""
+
+    __slots__ = ()
+
+    def __new__(cls, p, q=None):
+        from fractions import Fraction
+
+        if q is None:
+            q = 1
+
+        def exact(v, what):
+            if isinstance(v, (_Float53, _EvalFloat)):
+                return v._exact
+            if isinstance(v, Expr):
+                f = _frac(v._e)
+                if f is not None:
+                    return f
+            elif isinstance(v, (bool, int, float, str, Fraction)):
+                try:
+                    if isinstance(v, str):
+                        # (as SymPy: its spaces dropped, so "1 / - 2" is -1/2, and "a/b" is a/b with a and b each a
+                        # signed decimal, so "3/-4" is -3/4 and "0.1/0.2" is 1/2, which Fraction's own "a/b" form,
+                        # integers only, refuses; one / only.  str's own methods, whatever a subclass overrides)
+                        s = str.replace(v, " ", "")
+                        if not str.__contains__(s, "/"):
+                            # (v itself when it had no spaces: Fraction takes a subclass's exact
+                            # as_integer_ratio, as SymPy)
+                            return Fraction(v if str.__eq__(s, v) else s)
+                        a, b = str.split(s, "/")
+                        return Fraction(a) / Fraction(b)
+                    return Fraction(v)
+                except (ValueError, ZeroDivisionError):
+                    pass
+            else:
+                n = _number(v)
+                if n is not None:
+                    return Fraction(n)
+            raise TypeError("Rational: invalid %s %r" % (what, v))
+
+        if isinstance(p, float) and p != p or isinstance(q, float) and q != q:
+            raise NotImplementedError("Rational of nan is not part of Sagebrush's sympy, which covers %s" % _COVERED)
+        num, den = exact(p, "numerator"), exact(q, "denominator")
+        if den == 0:
+            # (SymPy's zoo, or nan for 0/0: neither is part of this subset)
+            raise NotImplementedError("Rational(%s, 0) (SymPy's %s) is not part of Sagebrush's sympy, which covers %s"
+                                      % (p, "nan" if num == 0 else "zoo", _COVERED))
+        r = num / den
+        # (a subclass's instance for a subclass, an Integer for an integer value, as SymPy's)
+        return Integer(int(r)) if r.denominator == 1 else _rational(_sr(r), cls)
+
+    def __init__(self, *args, **kwds):
+        pass  # (made by __new__ or _rational)
+
+    @property
+    def p(self):
+        return int(_frac(self._e).numerator)
+
+    @property
+    def q(self):
+        return int(_frac(self._e).denominator)
+
+    numerator = p
+    denominator = q
+
+    # (copied and pickled as SymPy's: rebuilt by __new__ from __getnewargs__, its p and q unless a subclass says
+    # otherwise, and then given __getstate__'s state, a subclass's __dict__ or its own __getstate__'s; pickle
+    # protocols 0 and 1, which would rebuild it without __new__, are refused, as there)
+
+    def __getnewargs__(self):
+        return (self.p, self.q)
+
+    def __getstate__(self):
+        return getattr(self, "__dict__", None) or None
+
+    def __reduce_ex__(self, protocol):
+        if protocol < 2:
+            raise NotImplementedError("Rational is pickled with protocol 2 or later, as SymPy's")
+        return object.__reduce_ex__(self, protocol)
+
+
+# (an Integer is a Rational too, as SymPy's Integer is a subclass of its Rational; Integer here is an int, so it
+# is registered: an ABC, so a subclass can also derive from abc.ABC, as with SymPy's)
+Rational.register(Integer)
+
+
+def _rational(e, cls=None):
+    """A Rational (or an instance of subclass cls) for engine rational
+    number e (not an integer)."""
+    r = object.__new__(cls or Rational)
+    r._e = e
+    return r
 
 
 # ---------------------------------------------------------------------------

@@ -58,7 +58,6 @@
 import { purgeRemotes, remoteDeletes } from "../remote/server.ts";
 import { FREE_STORAGE_BYTES, grantTotals, handleGrantsAdmin } from "./grants.ts";
 import { CLASS_RETENTION_S, handleClassesAdmin } from "./classes.ts";
-import { purgeMirror, mirrorGone } from "../mirror/server.ts";
 import { authorizeUrl, exchangeCode, refreshSession, revokeSession, sidOf, verifyAccessToken, type WorkosConfig, type WorkosUser } from "../../share/identity/workos.ts";
 import { seal, sealKeys, unseal } from "../../share/identity/seal.ts";
 import { periods } from "./periods.ts";
@@ -86,7 +85,7 @@ export interface R2 {
 export interface ShareEnv {
   SHARE_DB?: D1;
   SHARE_BUCKET?: R2;
-  /** "on" once migration 0016 (budget_claims) is applied here: a holder (the log mirror) may then write its claim on the
+  /** "on" once migration 0016 (budget_claims) is applied here: a holder (none at present) may then write its claim on the
    *  storage budget (claimsWritable).  Counting claims doesn't depend on it: wherever the table exists, they count */
   BUDGET_CLAIMS?: string;
   /** signs the sign-in state cookie */
@@ -157,7 +156,7 @@ const DELETION_RECORD_DAYS = 30, ADMIN_RECORD_DAYS = 365, DELETION_RECORDS_MAX =
  * share's attempt gets 410 for DELETION_RECORD_DAYS, or until the account has deleted this many newer
  * shares; after either, it makes a new share with a new id (the deleted link stays dead).  So the table
  * holds at most MAX_COLLECTIONS + RETIRED_RECEIPTS_MAX rows per account, however fast shares are made
- * and deleted (daybreak3's S1).
+ * and deleted (the hardening review's S1).
  */
 const RETIRED_RECEIPTS_MAX = 1000;
 /** the deleted shares' receipts past their days, removed per scheduled run: pages of 500, until none is left or this many */
@@ -1242,7 +1241,7 @@ export const SHARING_USED = `(SELECT COALESCE(SUM(size), 0) FROM holdings WHERE 
  * Whether other holders' claims on the budget can exist here: whether the database has budget_claims (migration
  * 0016).  One way: asked of the database until it says yes, never again after (a table is never dropped).  So a
  * database without 0016 is never read for claims, and once it has the table every check counts every claim in it,
- * whatever the bindings say: turning BUDGET_CLAIMS off (which only lets a holder such as the log mirror write) can
+ * whatever the bindings say: turning BUDGET_CLAIMS off (which only lets a holder write) can
  * never leave a claim uncounted.
  */
 let claimsTable = false;
@@ -1307,7 +1306,7 @@ async function breakdown(env: ShareEnv, id: string): Promise<{ usage: number; us
       }
     }
   }
-  // (other holders' claims on the budget, budget_claims: the log mirror's; named only when there are any)
+  // (other holders' claims on the budget, budget_claims; named only when there are any)
   const claims = (await budgetClaims(env)) ? ((await db.prepare("SELECT COALESCE(SUM(bytes), 0) AS n FROM budget_claims WHERE account_id = ?1").bind(id).first<{ n: number }>())?.n ?? 0) : 0;
   if (claims > 0) parts.claims = claims;
   return { usage: parts.sharing_files + parts.sharing_versions + parts.sync_files + parts.sync_documents + (parts.sync_claim ?? 0) + claims, usage_breakdown: parts, ...(retention ? { sync_retention: retention } : {}) };
@@ -1790,9 +1789,6 @@ async function purgeAccount(env: ShareEnv, account: string, rid: string, admin: 
   // (the account's remotes, web/remote: their enrolled keys, before the purge advances, so a failure here leaves it
   // running, retried when its lease ends; skipped where 0009 isn't applied yet)
   await purgeRemotes(env, account);
-  // (the account's log mirror, web/cloud/mirror: its keys and index now, its objects by its own alarm; a failure here
-  // leaves the purge running, retried when its lease ends)
-  await purgeMirror(env, account);
   const counts = await db.prepare(`SELECT (SELECT COUNT(*) FROM collections WHERE owner = ?1) AS c, (SELECT COALESCE(SUM(size), 0) FROM holdings WHERE account_id = ?1) + (SELECT COALESCE(SUM(manifest_bytes), 0) FROM versions WHERE owner = ?1) AS b`).bind(account).first<{ c: number; b: number }>();
   await db.batch([
     db.prepare("INSERT OR IGNORE INTO r2_deletes (key, prefix, account_id, purge, created) VALUES (?1, 1, ?2, ?3, ?4)").bind(await prefixOf(account), account, rid, t),
@@ -1846,8 +1842,6 @@ export async function drain(env: ShareEnv, budget = 50): Promise<void> {
       const left = await bucket.list({ prefix: r.key, limit: 1 });
       const uploading = r.account_id ? await db.prepare("SELECT 1 AS x FROM reservations WHERE account_id = ?1 AND expires > ?2 LIMIT 1").bind(r.account_id, now()).first() : null;
       if (left.objects.length || uploading) continue; // (again next time)
-      // (the log mirror's objects gone too, before its claim goes in the batch below)
-      if (!(await mirrorGone(env, r.account_id!))) continue;
       // done: every purge of this account (they coalesce) is.  An account deleted
       // by the admin purge (it has a tombstone, whichever purge got here first) is gone;
       // one that only deleted its shared data can share again.  (Which one is

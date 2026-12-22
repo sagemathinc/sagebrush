@@ -8,7 +8,7 @@ import { bytesHash, putBlob, idb, docIdProblem } from "./stores.js";
 import { bundleHashes } from "./bundle-blobs.mjs";
 
 export const BUNDLE = "sagebrush-notebook-history";
-/** What a bundle may hold, checked before anything of it is kept (daybreak2's LIMIT-4B3-1): its
+/** What a bundle may hold, checked before anything of it is kept (the hardening review's LIMIT-4B3-1): its
  * JSON unpacked, as it is unpacked (a small gzip can unpack to anything); its history's
  * envelopes; its files, how many, each, and all of them, decoded. */
 export const BUNDLE_LIMITS = { unpacked: 256 * 2 ** 20, history: 200_000, blobs: 10_000, blobBytes: 200 * 2 ** 20, blobsBytes: 256 * 2 ** 20 };

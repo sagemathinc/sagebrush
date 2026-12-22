@@ -74,7 +74,7 @@ test("the compiler's back-edge check is in the census: valid now, and a mutation
       rmSync(t, { recursive: true, force: true });
     }
   };
-  // the emitted check emptied (astra's isolated mutation, PR #168 review): no longer valid
+  // the emitted check emptied (the correctness review's isolated mutation, PR #168 review): no longer valid
   const emptied = mutated(emit.replace(/^const INTR_CHECK = "[^"]*";/m, 'const INTR_CHECK = "";'));
   assert.equal(emptied.valid, false);
   assert.notDeepEqual(emptied, census.fingerprints.backedges);

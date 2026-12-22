@@ -1,4 +1,6 @@
-"""Modular symbols for Gamma_0(N), weight 2, sign +1 (sagebrush.modsym)."""
+"""Modular symbols for Gamma_0(N), weight 2, sign +1 or a specified sign (sagebrush.modsym)."""
+
+from ._farey import _integer, _level
 
 from ._engine import call
 
@@ -53,3 +55,35 @@ def rational_newforms(n, bound=1000, threads=0, details=False):
         r["forms"] = [[tuple(t) for t in f] for f in r["forms"]]
         return r
     return [[tuple(t) for t in f] for f in r]
+
+
+def _farey_inverse(n, sign, kept, budget):
+    return call("_farey_inverse", n=n, sign=sign, kept=kept, budget=budget)
+
+
+def _farey_sage(n, sign):
+    f = call("_farey_sage", n=n, sign=sign)
+    f["points"] = [tuple(t) for t in f["points"]]
+    return f
+
+
+def farey_space(n, sign):
+    """Weight-two dimension, boundary pairs (gens) and counts t, s, r."""
+    return call("farey_space", n=_level(n), sign=_integer(sign))
+
+
+def farey_coordinates(n, sign):
+    """Basis indices and paths in P1List order. For each path (a,b,m),
+    add m*x to column j for every (j,x) in terms[a:b]."""
+    f = call("farey_coordinates", n=_level(n), sign=_integer(sign))
+    for key in ("paths", "terms"):
+        f[key] = [tuple(t) for t in f[key]]
+    return f
+
+
+def farey_hecke(n, sign, p):
+    """Exact T_p or U_p, with rows in farey_coordinates basis order.
+
+    Deliberately refuse non-integral p. Sage's hecke_matrix may truncate it.
+    """
+    return call("farey_hecke", n=_level(n), sign=_integer(sign), p=_integer(p))
