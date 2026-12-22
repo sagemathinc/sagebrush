@@ -419,7 +419,7 @@ def _dtclass(dt):
 def _contig(a):
     """a C-contiguous array with a's values (a copy: Sagebrush's numpy's
     ascontiguousarray can return a view whose reshape(-1) is a copy)"""
-    return np.array(a)
+    return np.array(a, order="C")
 
 
 def _canon(a):
@@ -1040,7 +1040,9 @@ def _rcond_estimate(A):
     as LAPACK's dgecon uses it), from the LU factors: ||A^-1||_1 is the
     1-norm of U^-1 L^-1, the row permutation aside; 0 if A is singular"""
     n = A.shape[0]
-    anorm = float(np.max(np.sum(np.abs(A), axis=0)))
+    # Overflow here selects the scaled norm below and needs no warning.
+    with np.errstate(over="ignore"):
+        anorm = float(np.max(np.sum(np.abs(A), axis=0)))
     if anorm == 0:
         return 0.0
     ex = 0
@@ -1048,7 +1050,8 @@ def _rcond_estimate(A):
         # (a column sum past realmax from finite entries: ||A||_1 as anorm * 2^ex, the entries scaled by a
         # power of two, exactly, so the sum doesn't overflow)
         ex = _math.frexp(float(np.max(np.abs(A))))[1]
-        anorm = float(np.max(np.sum(np.abs(A) * _math.ldexp(1.0, -ex), axis=0)))
+        with np.errstate(over="ignore"):
+            anorm = float(np.max(np.sum(np.abs(A) * _math.ldexp(1.0, -ex), axis=0)))
     e = _lu_engine(A, np.float64 if A.dtype.kind == "f" else None, divide=True, stop=True)
     if e is not None:
         # (the engine's factors and triangular solves, each as _lu_factors and _tri_solve compute them: the same
@@ -3879,7 +3882,7 @@ def _set_numeric(cur, pos, v):
         else:
             va = _contig(va.real)
     flat_v = va.reshape(-1)
-    out = np.array(out)  # (a fresh contiguous array: its reshape(-1) is a view)
+    out = np.array(out, order="C")  # (a fresh contiguous array: its reshape(-1) is a view)
     k = out.dtype.kind
     if k in "iu":
         if flat_v.dtype.kind not in "iu":
@@ -13077,12 +13080,14 @@ def trapz_n(*args):
             # (the halved sum of the pair sums, trapz(Y), times X: a scalar X gives X*trapz(Y) on
             # MathWorks' trapz page, finite where X times a pair sum would overflow, and nonzero
             # where X / 2 would underflow)
-            q = np.sum(A[1:] + A[:-1], axis=0) / 2
+            with np.errstate(over="ignore", invalid="ignore"):
+                q = np.sum(A[1:] + A[:-1], axis=0) / 2
             if x is not None:
                 q = _scalar(x) * q
         else:
             dx = np.diff(_farr(x).reshape(-1)).reshape((-1, 1))
-            q = np.sum(dx * (A[1:] + A[:-1]) / 2, axis=0)
+            with np.errstate(over="ignore", invalid="ignore"):
+                q = np.sum(dx * (A[1:] + A[:-1]) / 2, axis=0)
     else:
         q = np.zeros(A.shape[1])
     q = q.reshape((1, -1)) if dim == 1 else q.reshape((-1, 1))
