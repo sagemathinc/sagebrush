@@ -91,6 +91,27 @@ try {
   check(re?.fewer?.reloaded === true, "a revert to the version with x only: a new store's load holds only x", re?.fewer);
   check(re?.lag?.saved === true && re?.lag?.kept === true, "a lagging editor's save of another cell keeps the journal's newer raw attachment", re?.lag);
   check(re?.lag?.reloaded === true, "a lagging editor's save: a new store's load holds the heading and the newer attachment", re?.lag);
+  // (the clipboard and Shift+M, #21932 #21933)
+  const cb = await ev("window.runClipboard()", 120000);
+  check(cb?.copyTwice?.saved === true && cb.copyTwice.kept === true && cb.copyTwice.ids === 3, "copy a raw cell and paste it twice: three raw cells, each with its own id, each keeping the PNG (autosaved)", cb?.copyTwice);
+  check(cb?.copyTwice?.reloaded === true, "copy and paste twice: a reload keeps all three PNGs", cb?.copyTwice);
+  check(cb?.cutPaste?.saved === true && cb.cutPaste.kept === true && cb.cutPaste.reloaded === true, "cut a Markdown cell and paste it elsewhere: its attachment kept, autosaved and reloaded", cb?.cutPaste);
+  check(cb?.undoCut?.saved === true && cb.undoCut.kept === true, "cut, then Z: the restored cell keeps its attachment", cb?.undoCut);
+  check(cb?.merge?.saved === true && cb.merge.kept === true && cb.merge.rawText === true, "Shift+M on two raw cells whose attachments share a name: both kept, the lower renamed image-2.png, the raw text kept exactly", cb?.merge);
+  check(cb?.merge?.reloaded === true, "Shift+M: a reload keeps both attachments", cb?.merge);
+  check(cb?.mdMerge?.saved === true && cb.mdMerge.text === true, "Shift+M on two Markdown cells with clashing names: only the lower cell's image references renamed (an escaped one too); code spans, a fenced block and prose untouched", cb?.mdMerge);
+  check(cb?.mdMerge?.attachments === true, "Shift+M on Markdown cells: all four attachments kept, the lower two renamed", cb?.mdMerge);
+  check(cb?.mdMerge?.shown === true, "Shift+M on Markdown cells: each image shown is the right attachment", cb?.mdMerge);
+  check(cb?.mdMerge?.reloaded === true, "Shift+M on Markdown cells: a reload keeps the text and the attachments", cb?.mdMerge);
+  check(cb?.mdPlaces?.text === true, "Shift+M, the same image in two list items and two table cells, and a table's code cell beside an image: each reference renamed in its own place, the code cell untouched", cb?.mdPlaces);
+  check(cb?.mdPlaces?.attachments === true && cb.mdPlaces.reloaded === true, "Shift+M, list items and table cells: both attachments kept, saved and reloaded", cb?.mdPlaces);
+  check(cb?.mdPlaces?.shown === true, "Shift+M, list items and table cells: each image shown is the right attachment", cb?.mdPlaces);
+  for (const [k, what] of [["mdOverRaw", "a Markdown cell over a raw cell"], ["rawOverMd", "a raw cell over a Markdown cell"]]) {
+    check(cb?.[k]?.refused === true, `Shift+M, ${what} whose attachments share a name: refused, with a message`, cb?.[k]);
+    check(cb?.[k]?.kept === true && cb[k].reloaded === true, `Shift+M refused, ${what}: both cells as they were, saved and reloaded`, cb?.[k]);
+  }
+  check(cb?.mixedOk?.text === true && cb.mixedOk.attachments === true && cb.mixedOk.reloaded === true, "Shift+M, a Markdown cell over a raw cell with no clashing names: merged, the raw text kept exactly, both attachments kept and reloaded", cb?.mixedOk);
+  check(cb?.stepBack?.found === true && cb.stepBack.saved === true && cb.stepBack.kept === true && cb.stepBack.reloaded === true, "a TimeTravel step back over the merge: both cells, each with its own image, saved and reloaded", cb?.stepBack);
   check(errors.length === 0, "no page errors", errors);
 } catch (e) {
   check(false, "the run threw: " + String(e?.stack ?? e).slice(0, 600));
