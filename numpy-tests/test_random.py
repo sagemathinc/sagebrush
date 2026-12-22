@@ -182,3 +182,14 @@ for f in (R(0).random_sample, G(0).random, G(0).standard_normal, R(0).standard_e
     except NotImplementedError:
         shape = (0, 2**53 + 1)
     print(shape)
+
+# choice without replacement: the tail shuffle past population // 50, or // 20 unshuffled; float32 probabilities
+for n, k in ((10001, 200), (10001, 201), (10001, 500), (10001, 501), (20000, 401), (20000, 1000), (20000, 1001)):
+    for shuffle in (True, False):
+        g = np.random.default_rng(0)
+        c = g.choice(n, k, replace=False, shuffle=shuffle)
+        print(n, k, shuffle, c[:3], len(set(c.tolist())) == k, g.random())
+for r in (np.random.RandomState(0), np.random.default_rng(0)):
+    print(r.choice(3, p=np.array([.33333334] * 3, dtype=np.float32)), r.random(), r.choice(4, 3, replace=False, p=[.1, .2, .3, .4]), r.random())
+# a population no array could hold
+print(np.random.RandomState(0).choice(2**32 + 1), np.random.default_rng(0).choice(2**32 + 1, 3))

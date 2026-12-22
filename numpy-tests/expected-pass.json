@@ -86,6 +86,7 @@
   "test_random_audit_b1833.py",
   "test_random_gamma.py",
   "test_random_mtrand.py",
+  "test_random_parameters.py",
   "test_random_size.py",
   "test_random_small_fills.py",
   "test_ravel_order.py",

@@ -973,44 +973,45 @@ newBuiltinModule("_nprandom", (m) => {
   // Generator.choice(replace=False): Floyd's algorithm (or a tail shuffle for
   // large populations), then a shuffle, as numpy/random/_generator.pyx
   fn("choice_noreplace", (g: Gen, popSize: any, size: any, shuffle: any) => {
-    const N = Number(popSize), k = Number(size);
+    const N = Number(popSize), k = Number(size), cutoff = shuffle ? 50 : 20;
+    if (N > Number.MAX_SAFE_INTEGER) raise(T.NotImplementedError, "choice(replace=False) from a population past 2**53 is not supported yet");
     const lem = (i: number) => lemireBounded(g, i);
-    let idx: number[];
-    if (N > 10000 && k > Math.floor(N / 50)) {
-      const arr = Array.from({ length: N }, (_, i) => i);
-      for (let i = N - 1; i >= Math.max(N - k, 1); i--) {
-        const j = lem(i);
-        [arr[i], arr[j]] = [arr[j], arr[i]];
+    const out = empty([k], toDtype("int64"));
+    let idx = out.data;
+    // (random_shuffle_int: i from the last element down to first)
+    const shuffleInts = (a: any, first: number) => {
+      for (let i = a.length - 1; i >= first; i--) {
+        const j = lem(i), t = a[i];
+        a[i] = a[j];
+        a[j] = t;
+        if ((i & 0xffff) === 0) O.pollInterrupt();
       }
-      idx = arr.slice(N - k);
+    };
+    if (N > 10000 && k > Math.floor(N / cutoff)) {
+      admitArray([N], toDtype("int64"));
+      const arr = new Float64Array(N);
+      for (let i = 0; i < N; i++) arr[i] = i;
+      shuffleInts(arr, Math.max(N - k, 1));
+      idx.set(arr.subarray(N - k));
     } else {
-      let setSize = Math.floor(1.2 * k);
-      const mask = mask32(setSize);
-      setSize = 1 + mask;
-      const hash = new Array(setSize).fill(-1);
-      idx = new Array(k);
+      const mask = mask32(Math.floor(1.2 * k));
+      admitWork(8 * (mask + 1), "choice");
+      const hash = new Float64Array(mask + 1).fill(-1);
       for (let j = N - k; j < N; j++) {
         const val = lem(j);
-        let loc = val & mask;
-        while (hash[loc] !== -1 && hash[loc] !== val) loc = (loc + 1) & mask;
-        if (hash[loc] === -1) {
-          hash[loc] = val;
-          idx[j - N + k] = val;
-        } else {
-          loc = j & mask;
-          while (hash[loc] !== -1) loc = (loc + 1) & mask;
-          hash[loc] = j;
-          idx[j - N + k] = j;
+        let loc = (val & mask) >>> 0;
+        while (hash[loc] !== -1 && hash[loc] !== val) loc = ((loc + 1) & mask) >>> 0;
+        const taken = hash[loc] === val, v = taken ? j : val;
+        if (taken) {
+          loc = (j & mask) >>> 0;
+          while (hash[loc] !== -1) loc = ((loc + 1) & mask) >>> 0;
         }
+        hash[loc] = v;
+        idx[j - N + k] = v;
       }
-      if (shuffle) {
-        for (let i = k - 1; i >= 1; i--) {
-          const j = lem(i);
-          [idx[i], idx[j]] = [idx[j], idx[i]];
-        }
-      }
+      if (shuffle) shuffleInts(idx, 1);
     }
-    return idx;
+    return out;
   });
   fn("zig_normal", (g: Gen, size: any) => fill(size, "float64", () => zigNormal(g), g, 6));
   fn("zig_exponential", (g: Gen, size: any) => fill(size, "float64", () => zigExponential(g), g, 7));

@@ -285,15 +285,94 @@ def _gamma(g, size, shape, *scale):
     return ps[1] * z if size is None else _r.affine(z, ps[1], None)
 
 
-def _check_p(p, n):
-    p = _np.asarray(p, float)
-    if p.ndim != 1 or len(p) != n:
-        raise ValueError("'a' and 'p' must have same size")
-    if _np.any(p < 0) or not _np.all(_np.isfinite(p)):
-        raise ValueError("probabilities are not non-negative")
-    if abs(float(p.sum()) - 1.0) > _math.sqrt(_np.finfo(_np.float64).eps):
-        raise ValueError("probabilities do not sum to 1")
+def _population(a, given, size, axis, words):
+    """The length of choice's population a, an array made of the argument given."""
+    empty = lambda: size is not None and _np.prod(size) == 0  # noqa: E731
+    if a.ndim == 0:
+        try:
+            n = _operator.index(a.item())
+        except TypeError:
+            raise ValueError(words[0] % type(given) if "%" in words[0] else words[0]) from None
+        if n <= 0 and not empty():
+            raise ValueError(words[1])
+        return n
+    if axis is None and a.ndim != 1:
+        raise ValueError("a must be 1-dimensional")
+    n = a.shape[axis or 0]
+    if n == 0 and not empty():
+        raise ValueError(words[2])
+    return n
+
+
+def _probabilities(p, n, words):
+    """choice's p, checked: a float32 or float16 p's sum within the root of its own precision, as NumPy's."""
+    d = len(p)
+    atol = _math.sqrt(_np.finfo(_np.float64).eps)
+    if isinstance(p, _np.ndarray) and p.dtype.kind == "f":
+        atol = max(atol, _math.sqrt(float(_np.finfo(p.dtype).eps)))
+    p = _doubles(p)
+    if p.ndim != 1:
+        raise ValueError(words[0])
+    if p.size != n:
+        raise ValueError(words[1])
+    total = c = 0.0
+    for i, x in enumerate(p.tolist()):  # (Kahan's sum)
+        if i == 0:
+            total = x
+            continue
+        y = x - c
+        t = total + y
+        c = t - total - y
+        total = t
+    if total != total:
+        raise ValueError(words[2])
+    if _np.any(p < 0):
+        raise ValueError(words[3])
+    if abs(total - 1.0) > atol:
+        raise ValueError(words[4])
     return p
+
+
+def _found(uniform, p, shape, k):
+    """The indices of a choice without replacement by p: uniforms for those still missing, through the cdf of p with
+    those already found zeroed, keeping each new index's first occurrence, until there are k."""
+    if _np.count_nonzero(p > 0) < k:
+        raise ValueError("Fewer non-zero entries in p than size")
+    n_uniq = 0
+    p = p.copy()
+    found = _np.zeros(k, dtype=_np.int64)
+    while n_uniq < k:
+        x = uniform((k - n_uniq,))
+        if n_uniq > 0:
+            p[found[0:n_uniq]] = 0
+        cdf = _np.cumsum(p)
+        cdf /= cdf[-1]
+        new = _np.searchsorted(cdf, x, side="right")
+        _, unique_indices = _np.unique(new, return_index=True)
+        unique_indices.sort()
+        new = new.take(unique_indices)
+        found[n_uniq:n_uniq + new.size] = new
+        n_uniq += new.size
+    return found.reshape(shape)
+
+
+def _by_p(uniform, p, shape):
+    cdf = _np.cumsum(p)
+    cdf /= cdf[-1]
+    return _np.asarray(_np.searchsorted(cdf, uniform(shape), side="right"), dtype=_np.int64)
+
+
+def _chosen(a, idx, size, axis):
+    """a's elements at the indices drawn: a scalar for a None size, an array otherwise, a 0-d one too."""
+    if size is None:
+        idx = idx.item(0) if isinstance(idx, _np.ndarray) else int(idx)
+    if a.ndim == 0:
+        return idx
+    if size is not None and idx.ndim == 0 and a.ndim == 1:
+        res = _np.empty((), dtype=a.dtype)
+        res[()] = a[int(idx)]
+        return res
+    return a[idx] if a.ndim == 1 else a.take(idx, axis=axis)
 
 
 class RandomState:
@@ -455,58 +534,31 @@ class RandomState:
         return arr[idx]
 
     def choice(self, a, size=None, replace=True, p=None):
-        pop = _np.arange(a) if isinstance(a, int) else _np.asarray(a)
-        n = len(pop)
-        shape = size
         # (draws with replacement from a 1-D real or string array: the indices randint draws, the same stream, gathered
-        # at once; the size read once, choice_take never declining such an array)
-        if replace and p is None and shape is not None and n > 0 and not isinstance(a, int) and type(pop) is _np.ndarray \
-                and pop.ndim == 1 and pop.dtype.kind in "biufU":
-            r = _r.choice_take(self._g, pop, _size(shape), False)
-            if r is not None:
-                return r
+        # at once)
+        pop = _np.asarray(a)
+        if replace and p is None and size is not None:
+            if type(pop) is _np.ndarray and pop.ndim == 1 and pop.dtype.kind in "biufU" and len(pop):
+                size = _size(size)
+                r = _r.choice_take(self._g, pop, size, False)
+                if r is not None:
+                    return r
+        n = _population(pop, a, size, None, ("a must be 1-dimensional or an integer",
+                                           "a must be greater than 0 unless no samples are taken",
+                                           "'a' cannot be empty unless no samples are taken"))
+        if p is not None:
+            p = _probabilities(p, n, ("'p' must be 1-dimensional", "'a' and 'p' must have same size",
+                                      "probabilities contain NaN", "probabilities are not non-negative",
+                                      "probabilities do not sum to 1"))
+        shape = _choice_shape(size, None if replace else "Negative dimensions are not allowed")
+        k = _math.prod(shape)
         if replace:
-            if p is not None:
-                p = _check_p(p, n)
-                cdf = _np.cumsum(p)
-                cdf /= cdf[-1]
-                u = self.random_sample(shape)
-                idx = _np.searchsorted(cdf, u, side="right")
-            else:
-                idx = self.randint(0, n, size=shape)
+            idx = self.randint(0, n, None if size is None else shape) if p is None else _by_p(self.random_sample, p, shape)
         else:
-            k = 1 if shape is None else int(_np.prod(_np.asarray(shape)))
             if k > n:
                 raise ValueError("Cannot take a larger sample than population when 'replace=False'")
-            if p is not None:
-                # (NumPy's legacy draw: rand() for the indices still missing, through the cdf of p with those
-                # already found zeroed, keeping each new index's first occurrence, until there are k)
-                p = _check_p(p, n)
-                if _np.count_nonzero(p > 0) < k:
-                    raise ValueError("Fewer non-zero entries in p than size")
-                n_uniq = 0
-                p = p.copy()
-                found = _np.zeros(k, dtype=_np.int64)
-                while n_uniq < k:
-                    x = self.rand(k - n_uniq)
-                    if n_uniq > 0:
-                        p[found[0:n_uniq]] = 0
-                    cdf = _np.cumsum(p)
-                    cdf /= cdf[-1]
-                    new = _np.searchsorted(cdf, x, side="right")
-                    _, unique_indices = _np.unique(new, return_index=True)
-                    unique_indices.sort()
-                    new = new.take(unique_indices)
-                    found[n_uniq:n_uniq + new.size] = new
-                    n_uniq += new.size
-                idx = found
-            else:
-                idx = self.permutation(n)[:k]
-            if shape is not None:
-                idx = idx.reshape(shape)
-            else:
-                idx = idx[0]
-        return pop[idx] if not isinstance(a, int) or isinstance(idx, _np.ndarray) else idx
+            idx = self.permutation(n)[:k].reshape(shape) if p is None else _found(self.random_sample, p, shape, k)
+        return _chosen(pop, idx, size, 0)
 
     def bytes(self, length):
         # (as NumPy's: (length - 1) / 4 + 1 whole uint32 draws, the division C's, toward zero, so a length of 0 or
@@ -515,6 +567,14 @@ class RandomState:
         n = _bytes_words(length)
         words = self.randint(0, 4294967296, size=n, dtype=_np.uint32).tolist()
         return b"".join(int(w).to_bytes(4, "little") for w in words)[:length]
+
+
+def _choice_shape(size, message):
+    # (without replacement, NumPy checks the count's sign, in words of its own, before it makes an array)
+    shape = () if size is None else _size(size)
+    if any(d < 0 for d in shape):
+        raise ValueError(message if message and _math.prod(shape) < 0 else "negative dimensions are not allowed")
+    return shape
 
 
 def _bytes_length(length):
@@ -1409,58 +1469,30 @@ class Generator:
             r = _r.choice_take(self._g, pop, [size], True)
             if r is not None:
                 return r
-        # (the size read once, through __index__, as integers reads it; one it refuses read as before, by asarray,
-        # so its error comes where it came)
-        shp = None
-        if size is not None:
-            try:
-                shp = _size(size)
-            except (TypeError, ValueError, OverflowError):
-                shp = None
-        drawn = size is None or (_math.prod(shp) != 0 if shp is not None else int(_np.prod(_np.asarray(size))) != 0)
-        # (a 0-d a is an integer population size, as NumPy's)
-        whole = pop.ndim == 0
-        if whole:
-            try:
-                n = _operator.index(pop.item())
-            except TypeError:
-                raise ValueError("a must be a sequence or an integer, not %s" % type(a)) from None
-            if n <= 0 and drawn:
-                raise ValueError("a must be a positive integer unless no samples are taken")
-        else:
-            n = pop.shape[axis]
-            if n == 0 and drawn:
-                raise ValueError("a cannot be empty unless no samples are taken")
+        n = _population(pop, a, size, axis, (
+            "a must be a sequence or an integer, not %s", "a must be a positive integer unless no samples are taken",
+            "a cannot be empty unless no samples are taken"))
+        if p is not None:
+            p = _probabilities(p, n, ("p must be 1-dimensional", "a and p must have same size",
+                                      "Probabilities contain NaN", "Probabilities are not non-negative",
+                                      "Probabilities do not sum to 1. See Notes section of docstring for more information."))
+        shape = _choice_shape(size, None)
         # (draws with replacement from a 1-D real or string array: the indices integers draws, the same stream,
-        # gathered at once; the size read once, choice_take never declining such an array)
-        if replace and p is None and shp is not None and n > 0 and not whole and type(pop) is _np.ndarray \
-                and pop.ndim == 1 and pop.dtype.kind in "biufU":
-            r = _r.choice_take(self._g, pop, shp, True)
+        # gathered at once)
+        if replace and p is None and size is not None and n > 0 and type(pop) is _np.ndarray and pop.ndim == 1 \
+                and pop.dtype.kind in "biufU":
+            r = _r.choice_take(self._g, pop, shape, True)
             if r is not None:
                 return r
+        k = _math.prod(shape)
         if replace:
-            if p is not None:
-                p = _check_p(p, n)
-                cdf = _np.cumsum(p)
-                cdf /= cdf[-1]
-                idx = _np.searchsorted(cdf, self.random(size), side="right")
-            else:
-                idx = self.integers(0, n, size=size)
+            idx = self.integers(0, n, None if size is None else shape) if p is None else _by_p(self.random, p, shape)
         else:
-            k = 1 if size is None else int(_np.prod(_np.asarray(size)))
             if k > n:
                 raise ValueError("Cannot take a larger sample than population when replace is False")
-            if p is not None:
-                raise NotImplementedError("choice(replace=False, p=...)")
-            idx = _np.array(_r.choice_noreplace(self._g, n, k, shuffle), dtype=_np.int64)
-            idx = idx.reshape(size) if size is not None else idx[0]
-        if whole:
-            # (the draws are the population's elements, never made as an array; one draw
-            # is a Python int, as NumPy's)
-            return int(idx) if size is None else _np.asarray(idx, _np.int64)
-        if axis % pop.ndim == 0:
-            return pop[idx]
-        return pop.take(idx, axis=axis % pop.ndim)
+            idx = _r.choice_noreplace(self._g, n, k, bool(shuffle)).reshape(shape) if p is None \
+                else _found(self.random, p, shape, k)
+        return _chosen(pop, idx, size, axis)
 
     def bytes(self, length):
         # (as NumPy's: (length - 1) / 4 + 1 whole uint32 draws, the division C's, toward zero, so a length of 0 or
