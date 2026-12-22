@@ -60,6 +60,9 @@ EMPTY_ARGS = {"[", "outer", "%o%", "list", "library", "require", "array", "setNa
 # (sample and sample.int force their arguments in R's order, which depends on the population: rng.py)
 CALLBACK_DOTS = {"apply", "lapply", "sapply", "vapply", "eapply", "assign", "get", "get0", "exists", "ls", "sample", "sample.int"}
 LAZY_DOTS = {"outer", "rm", "with", "transform", "subset", "det", "aggregate", "plot"} | CALLBACK_DOTS
+# builtins (closures in R) with formals R forces only where the body reads them, or never: those reach the builtin
+# unevaluated too (eigen(Inf, symmetric = absent) is the matrix's error; eigen's EISPACK is never read)
+LAZY_FORMALS = {"eigen": {"symmetric", "only.values", "EISPACK"}}
 # builtins that read every argument unevaluated, as LazyArg, under the formal it matched (library(pkg) names its
 # package by its symbol; packages.py)
 UNEVALUATED = {"attach", "detach", "library", "require", "suppressPackageStartupMessages", "suppressWarnings", "warnings",
@@ -222,6 +225,25 @@ class Callback:
     def catching(expr):
         """expr evaluated with an R error in it caught: its value, or a Caught (try())."""
         return _Catching(expr)
+
+
+class Forcing:
+    """A builtin's call while the builtin forces one of its own unevaluated formals (LAZY_FORMALS): inside with(), a
+    frame among the calls whose arguments are being evaluated (withdata.py), at its place in their order."""
+    __slots__ = ("call",)
+
+    def __init__(self, call):
+        self.call = call
+
+
+def pending_calls(konts):
+    """The calls of konts whose arguments are being evaluated, outermost first, a Forcing for a builtin's own."""
+    return [k[1] if k[0] == "args" else Forcing(k[1].frame_call) for k in konts if k[0] == "args" or _is_forcing(k)]
+
+
+def _is_forcing(k):
+    return (k[0] == "callback" and k[1].frame_call is not None
+            and getattr(k[1].frame_call.fn, "name", None) in LAZY_FORMALS)
 
 
 class LazyArg:
@@ -683,7 +705,7 @@ class Session:
                         raise
                 except RError as err:
                     if self.scopes:
-                        err.pending = tuple(k[1] for k in konts if k[0] == "args") + (getattr(err, "pending", None) or ())
+                        err.pending = tuple(pending_calls(konts)) + (getattr(err, "pending", None) or ())
                     if not err.contextualized:
                         self._call_context(err, konts)
                     stop, handler = 0, None
@@ -1154,6 +1176,9 @@ class Session:
                 if frame.via_recall:
                     frames.append("Recall")
                 frames.append(getattr((getattr(frame.call, "shown", None) or frame.call).fn, "name", "<Anonymous>"))
+            elif self.scopes and _is_forcing(k):
+                # (with() places it among the pending calls: pending_calls)
+                continue
             elif k[0] == "callback" and k[1].frame_call is not None:
                 names = k[1].frame_names
                 if names == () and getattr(k[1].frame_call.fn, "name", None) == "withCallingHandlers":
@@ -1951,6 +1976,8 @@ def _argument_order(name, sig, plan, count):
     if plan is not None:
         if name in LAZY_DOTS:
             order = [j for j in order if plan[j] is not None]
+        if name in LAZY_FORMALS:
+            order = [j for j in order if plan[j] not in LAZY_FORMALS[name]]
         if name in FORMAL_ORDER:
             fs = sig.formals
             # warning checks a lone argument for a condition before forcing its
