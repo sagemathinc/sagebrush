@@ -301,3 +301,21 @@ for kw in ({"lw": 1, "linewidth": 2}, {"linewidth": 1, "lw": 2}, {"lw": 1, "line
            {"ls": ":", "linestyle": "--"}, {"linestyles": ":", "ls": "--"}, {"dashes": ":", "ls": "--"},
            {"aa": True, "antialiased": False}, {"antialiaseds": True, "aa": False}):
     widths(", ".join("%s=%r" % i for i in kw.items()), [1, 2, 3], **{**({} if "ec" in kw else {"ec": "k"}), **kw})
+
+# 5. edge names one per point, the faces given as colors: the row of a point left out (a position, size or width not
+# finite) transparent, an alpha its alpha; not for 3 or 4 points, one edge, RGB edges or a marker of lines
+for n in (1, 2, 3, 5):
+    c = ["r", "b", "g", "k", "m"][:n]
+    x = [np.nan] + list(range(1, n))
+    drawn("position, %d points" % n, x, {"c": c, "edgecolors": c})
+    drawn("position, %d points, alpha" % n, x, {"c": c, "edgecolors": c, "alpha": 0.5})
+    s = plt.scatter(range(n), range(n), c="g", ec=np.array(c), s=[np.nan] + [9.0] * (n - 1))
+    print("size, %d points" % n, rows(s.get_edgecolors()))
+    s = plt.scatter(range(n), range(n), c=c, ec=c, linewidths=[np.nan] + [2.0] * (n - 1))
+    print("width, %d points" % n, rows(s.get_edgecolors()))
+    drawn("color=, %d points" % n, x, {"color": c})
+drawn("an alpha each", [np.nan, 1], {"c": ["r", "b"], "edgecolors": ["r", "b"], "alpha": [0.2, 0.4]})
+drawn("one edge", [np.nan, 1], {"c": ["r", "b"], "edgecolors": "r"})
+drawn("RGB edges", [np.nan, 1], {"c": ["r", "b"], "edgecolors": [(1, 0, 0), (0, 0, 1)]})
+drawn("no faces", [np.nan, 1], {"facecolors": "none", "edgecolors": ["r", "b"]})
+drawn("marker x", [np.nan, 1], {"c": ["r", "b"], "marker": "x"})

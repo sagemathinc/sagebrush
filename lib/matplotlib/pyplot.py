@@ -3129,12 +3129,14 @@ def _scatter_getters(art, xy, s, values, mapped, spec, alpha, edgecolors, marker
             dropped |= np.array([not math.isfinite(v) for v in lw], dtype=bool)
         if masked_out is not None and len(masked_out) == len(vals0) and not plotnonfinite:
             dropped |= np.array(masked_out, dtype=bool)  # (the points a two-point pair's mask leaves out)
-    # (edge names one per point on mapped faces: matplotlib's _combine_masks masks those of the points left out, and
-    # unmasks them again for 3 or 4 points, as if one RGB(A) color)
+    # (edge names one per point: matplotlib's _combine_masks masks those of the points left out, and unmasks them again
+    # for 3 or 4 points, as if one RGB(A) color; faces given as colors mask none)
     out_edges = None
-    if mapped is not None and edge_now is not None and len(vals0) == len(xy) and _scatter_named_edges(
-            edgecolors, len(xy)):
-        out_edges = _scatter_edges_out(xy, sz, vals0, lw, plotnonfinite)
+    if edge_now is not None and _scatter_named_edges(edgecolors, len(xy)):
+        if mapped is None:
+            out_edges = _scatter_edges_out(xy, flat_s, None, lw, True)
+        elif len(vals0) == len(xy):
+            out_edges = _scatter_edges_out(xy, sz, vals0, lw, plotnonfinite)
 
     def face():
         if mapped is not None:
@@ -3170,7 +3172,7 @@ def _scatter_getters(art, xy, s, values, mapped, spec, alpha, edgecolors, marker
         if out_edges is not None and len(rows) == len(out_edges):
             # (the edges of points left out: rows of transparent black, which an alpha paints)
             rows[out_edges, :3] = 0.0
-            if alpha_now("mapped") is None:
+            if alpha_now("mapped" if mapped is not None else "given") is None:
                 rows[out_edges, 3] = 0.0
         return rows
 
