@@ -81,7 +81,7 @@ try {
 
   // (D6: the limit in all holds when many chats' drafts wait to be written together: the page's 300 ms draft timer held
   //  (the test's, never fired), so all ten are written only when the page is left; the composer's chat keeps its own,
-  //  astra4's SEC case)
+  //  the correctness review's SEC case)
   await P.ev(`(() => { const st = window.setTimeout; window.setTimeout = (f, ms, ...a) => (ms === 300 ? 0 : st(f, ms, ...a)); return true; })()`);
   const big = "x".repeat(60000);
   for (let i = 0; i < 10; i++) {
@@ -100,7 +100,7 @@ try {
   ok((await P.composer()).endsWith("#9"), "D6: and that chat has its draft after the reload");
 
   // (D7: the browser's storage refuses the drafts' record: a draft still comes back on a switch to another chat and
-  //  back, as this page keeps it (astra2's TESTS case))
+  //  back, as this page keeps it (the correctness review's TESTS case))
   await P.ev(`(document.querySelector('#new').click(), true)`);
   const n7 = await P.ev(`document.querySelectorAll('#threads .thread').length`);
   await P.ev(`(() => { const old = Storage.prototype.setItem; window.__restoreStorage = () => (Storage.prototype.setItem = old); Storage.prototype.setItem = function (k, v) { if (k === 'sagebrush-agents-drafts-v1') throw new DOMException('fixture quota', 'QuotaExceededError'); return old.call(this, k, v); }; return true; })()`);
@@ -119,7 +119,7 @@ try {
   ok(d7.includes("UNSENT_QUOTA_DRAFT") && d7.includes("after the refusal"), "D7: once storage takes writes again, the refused draft is written with the next one", d7.map((t) => t.slice(0, 30)));
 
   // (D8: a new chat's draft written before the chats' own save: the chat is added to the stored record as the one shown,
-  //  not with the record's older choice (the page came back to the other chat after Files, astra2's D3 note). The
+  //  not with the record's older choice (the page came back to the other chat after Files, the correctness review's D3 note). The
   //  page's 300 ms timers are held, the test's, and only the draft's is run)
   // (cleared from another page of the site: the Agents page stores its chats as it is left)
   await P.send("Page.navigate", { url: `${site}/agents/connect/` });
@@ -192,7 +192,7 @@ try {
   await P.send("Input.insertText", { text: "w" });
   await P.until(`document.querySelector('#artifacts .pane-host:not([hidden]) .saved')?.textContent === 'Saved'`, 10000).catch(() => {});
   ok((await said()) === "Saved", "S1: and once a save goes through, Saved", await said());
-  // (S3: a notebook save that completes while its pane closes: Closing… stays, never Saved over it (astra2's TESTS
+  // (S3: a notebook save that completes while its pane closes: Closing… stays, never Saved over it (the correctness review's TESTS
   //  case: the save held in IndexedDB until the close has begun))
   await P.ev(`(() => { window.__closeSaid=[];const el=document.querySelector('#artifacts .pane-host:not([hidden]) .saved');new MutationObserver(()=>__closeSaid.push(el.textContent)).observe(el,{childList:true,characterData:true,subtree:true}); const r=indexedDB.open('sagebrush');r.onsuccess=()=>{const db=r.result,t=db.transaction('notebooks','readwrite'),st=t.objectStore('notebooks'),end=Date.now()+1000;window.__holding=true;const spin=()=>{if(Date.now()<end)st.get('__hold__').onsuccess=spin;};spin();t.oncomplete=()=>db.close();};return true;})()`);
   await P.until(`window.__holding===true`);

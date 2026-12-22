@@ -1,0 +1,229 @@
+// The DEV drive on the notebook page, loaded only for ?cloud=. (?cloud=mock: the mock Cloud in the Files section.)
+import type { Workspace } from "./api.ts";
+import { mockCore } from "./cloud-core-mock.ts";
+import { wasmCore } from "./cloud-core-wasm.ts";
+import type { Core } from "./cloud-core.ts";
+import { cloudParam, mountCloud, PASSPHRASE_COPY, type MountHost } from "./cloud-mount.ts";
+import { CloudClient, CloudError } from "./cloud-client.ts";
+// (the chunk's own CloudError and CloudClient, for its tests: volumeGone compares by class)
+export { CloudError, CloudClient };
+import type { SyncState, VolumeSync } from "./cloud-volume.ts";
+import { workspaceFiles } from "./cloud-volume-ws.ts";
+import { bootMockCloud } from "../cloud-volume/mock-demo.ts";
+
+export const CORE: Core = wasmCore;
+/** the stand-in core (tests only now) stores files unencrypted: the dialog would say so if it were the one in use */
+const UNENCRYPTED = (CORE as unknown) === mockCore;
+
+const askPassphrase: MountHost["askPassphrase"] = ({ creating, again }) =>
+  new Promise((resolve) => {
+    const dialog = document.createElement("dialog");
+    dialog.className = "pick";
+    const form = document.createElement("form");
+    form.method = "dialog";
+    const title = document.createElement("b");
+    title.textContent = creating ? "Create a cloud drive" : "Open your cloud drive";
+    dialog.setAttribute("aria-label", title.textContent);
+    const copy = document.createElement("p");
+    copy.textContent = PASSPHRASE_COPY;
+    const warning = document.createElement("p");
+    warning.textContent = "DEV preview: files in /Cloud sync without encryption. Use test files and a test passphrase only.";
+    form.append(title, copy);
+    if (UNENCRYPTED) form.append(warning);
+    if (again) {
+      const problem = document.createElement("p");
+      problem.textContent = again;
+      form.append(problem);
+    }
+    const label = document.createElement("label");
+    label.textContent = "Passphrase";
+    const input = document.createElement("input");
+    input.type = "password";
+    input.autocomplete = "off";
+    label.append(input);
+    const ok = document.createElement("button");
+    ok.textContent = "OK";
+    ok.value = "ok";
+    const cancel = document.createElement("button");
+    cancel.textContent = "Cancel";
+    form.append(label, ok, cancel);
+    dialog.append(form);
+    dialog.onclose = () => {
+      dialog.remove();
+      resolve(dialog.returnValue === "ok" ? input.value : null);
+    };
+    document.body.append(dialog);
+    dialog.showModal();
+  });
+
+function statusLine() {
+  const line = document.createElement("div");
+  line.role = "status";
+  line.style.cssText = "position:fixed;right:8px;bottom:8px;z-index:100;max-width:95vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:4px 8px;background:var(--cell);color:var(--fg);font-size:13px";
+  document.body.append(line);
+  return line;
+}
+
+/** up to three names, then how many more: "a.bin, b.bin, c.bin and 2 more" */
+function named(paths: string[]): string {
+  const shown = paths.slice(0, 3).join(", ");
+  return paths.length > 3 ? `${shown} and ${paths.length - 3} more` : shown;
+}
+
+function words(s: SyncState): string {
+  switch (s.state) {
+    case "pulling": return "Cloud: checking…";
+    case "pushing": return `Cloud: uploading ${s.staged} of ${s.total}`;
+    case "idle":
+      return `Cloud: in sync (generation ${s.generation})` + (s.conflicts.length ? ` — ${s.conflicts.length} conflict copies` : "") +
+        (s.too_large?.length ? ` — not synced, over 64 MiB, kept here: ${named(s.too_large)}` : "");
+    case "error": return navigator.onLine === false ? "Cloud: offline" : `Cloud: couldn't sync: ${s.message}`;
+    case "volume-missing": return "Cloud: this volume no longer exists on the server; every file in its folder is kept here";
+    case "needs-compaction": return "Cloud: the volume needs compacting before more changes can be sent; your files are kept here";
+  }
+}
+
+/** This browser's name in conflict copies and snapshots: made once and kept, so two browsers on one drive differ. */
+export function deviceName(store: Pick<Storage, "getItem" | "setItem"> = localStorage): string {
+  const key = "sagebrush-cloud-device";
+  let name = store.getItem(key);
+  if (!name || !/^browser-[0-9a-f]{6}$/.test(name)) {
+    name = "browser-" + Array.from(crypto.getRandomValues(new Uint8Array(3)), (b) => b.toString(16).padStart(2, "0")).join("");
+    store.setItem(key, name);
+  }
+  return name;
+}
+
+/** How often the drive looks for others' changes while the page is open (DEV: no push notice from the server yet). */
+export const PULL_MS = 2000;
+
+/** The folder a volume is mounted on: its own, under /Cloud, named by its whole id (two volumes never share one). */
+export function cloudFolder(vid: string): string {
+  return "/Cloud/" + vid;
+}
+
+/** A folder made again at the same path gets a fresh base too. */
+export async function cloudFiles(ws: Workspace, vid: string) {
+  const dir = await ws.mkdir(cloudFolder(vid));
+  return workspaceFiles(ws, dir);
+}
+
+/** The page's mount host: each volume on its own folder, and a first sync of a folder that holds files asks first
+ *  (files the drive already has, or that are too large, aren't sent, so the question says "may"). */
+export function cloudHost(ws: Workspace, o: { device: string; onState?: (s: SyncState) => void; ask?: (q: string) => boolean }): MountHost {
+  const ask = o.ask ?? ((q: string) => confirm(q));
+  return {
+    core: CORE, device: o.device, askPassphrase, ...(o.onState ? { onState: o.onState } : {}),
+    async confirmFirstSync({ vid, files }) {
+      return ask(`${cloudFolder(vid)} already holds ${files} file${files === 1 ? "" : "s"}; any this drive doesn't have may be uploaded to it. Continue?`);
+    },
+    files: (vid) => cloudFiles(ws, vid),
+    setVolumeInUrl(vid) {
+      const url = new URL(location.href);
+      url.searchParams.set("cloud", vid);
+      history.replaceState(history.state, "", url);
+    },
+  };
+}
+
+type Mounted = { vid: string; sync: VolumeSync };
+
+/** What the person is asked when a mounted volume is gone from the server (deleted elsewhere, or swept): everything in
+ *  its folder is still here; how many files would go up to a new drive, and that notebooks and boards stay only in this
+ *  browser (a drive doesn't sync them yet). */
+export function recreateQuestion(vid: string, n: { files: number; documents: number } = { files: 0, documents: 0 }): string {
+  const files = `${n.files} file${n.files === 1 ? "" : "s"}`;
+  const docs = n.documents === 1 ? " Its 1 notebook or board stays only in this browser: a cloud drive doesn't sync those yet."
+    : n.documents > 1 ? ` Its ${n.documents} notebooks and boards stay only in this browser: a cloud drive doesn't sync those yet.` : "";
+  return `The cloud drive ${vid} no longer exists on the server. Everything in ${cloudFolder(vid)} is still here, in this browser. ` +
+    `Make a new cloud drive and upload its ${files} to it?${docs} You'll choose a passphrase for it. If you don't, nothing here changes and nothing is synced.`;
+}
+
+/** Whether a volume is gone from the server: its own config, asked for directly, answers 404 or 410. Anything else (the
+ *  token route refusing access, any other failure, a network error) isn't taken as gone. */
+export async function volumeGone(client: CloudClient, vid: string): Promise<boolean> {
+  try { await client.read(vid, "config"); return false; }
+  catch (e) { return e instanceof CloudError && !e.fromToken && (e.status === 404 || e.status === 410) && e.code !== "gone"; }
+}
+
+/** A volume gone from the server, made again from this device's copy (recreate and
+ *  push again, never "empty, so delete local"), only on the person's word: a new volume (its own passphrase), and the
+ *  gone volume's folder renamed to the new one's before its first sync, so every file in it goes up to it (a new
+ *  volume's first sync starts from its own folder: no base, nothing pulled over it). Null, and nothing changed, if the
+ *  person says no or cancels the passphrase. (The folder is renamed only once the new volume exists and opens; if the
+ *  rename fails, the error goes on and the files stay where they were: the new, empty volume is the server's orphan
+ *  sweep's.) */
+export async function recreateVolume(ws: Workspace, gone: string, host: MountHost, o: { ask: (q: string) => boolean; mount?: typeof mountCloud }): Promise<Mounted | null> {
+  // (the folder as it is when the person is asked: only that folder is renamed and synced. One moved aside and
+  //  replaced meanwhile is refused (the workspace's own identity check, holding its lock), never uploaded in its place)
+  const folder = await ws.stat(cloudFolder(gone));
+  if (!folder || folder.kind !== "folder") return null;
+  const inside = (await ws.list(folder.path, { recursive: true })).filter((e) => !e.trashed);
+  const n = { files: inside.filter((e) => e.kind === "file").length, documents: inside.filter((e) => e.kind === "notebook" || e.kind === "board").length };
+  if (!o.ask(recreateQuestion(gone, n))) return null;
+  let made: string | null = null;
+  const mounted = await (o.mount ?? mountCloud)("new", {
+    ...host,
+    // (the address changes only once the new drive is mounted, never for one that couldn't be)
+    setVolumeInUrl: (vid) => { made = vid; },
+    files: async (vid) => {
+      const moved = await ws.rename(cloudFolder(gone), cloudFolder(vid), { expect: { kind: folder.kind, ref: folder.ref, fid: folder.fid, created: folder.created } });
+      // (synced as the folder just renamed, by its identity: not whatever is at that path a moment later)
+      return workspaceFiles(ws, moved);
+    },
+  });
+  if (mounted && made) host.setVolumeInUrl?.(made);
+  return mounted;
+}
+
+export async function bootCloud(ws: Workspace, o: { search: string; device?: string; mount?: HTMLElement; ask?: (q: string) => boolean; mountWith?: typeof mountCloud; gone?: (vid: string) => Promise<boolean> }) {
+  // (`?cloud=mock`: the mock Cloud's volumes as nodes of the Files section (C1); no workspace folder, no passphrase,
+  //  nothing synced)
+  if (new URLSearchParams(o.search).get("cloud") === "mock") { await bootMockCloud(); return null; }
+  const param = cloudParam(o.search);
+  if (param === null) return null;
+  let line = o.mount;
+  const onState = (s: SyncState) => { (line ??= statusLine()).textContent = words(s); };
+  try {
+    await ws.mkdir("/Cloud"); // keeps an existing folder, refuses a file of that name
+    const ask = o.ask ?? ((q: string) => confirm(q));
+    const mount = o.mountWith ?? mountCloud;
+    const client = new CloudClient("");
+    const host: MountHost = { ...cloudHost(ws, { device: o.device ?? deviceName(), onState, ask }), client };
+    const gone = o.gone ?? ((vid: string) => volumeGone(client, vid));
+    const mounted = await mount(param, host);
+    let current: Mounted | null = mounted;
+    // (a sync that says the volume is missing: checked first with the volume's own config; only when that too says it's
+    //  gone (404 or 410) is its sync stopped and the person asked, once, whether to make a new one from what's here.
+    //  Anything else (a failure elsewhere, a network error) leaves the sync as it was, and the next one tries again)
+    const follow = (m: Mounted) => {
+      let asked = false, checking = false;
+      m.sync.onState((s) => {
+        if (s.state !== "volume-missing" || asked || checking) return;
+        checking = true;
+        setTimeout(async () => {
+          try {
+            if (!(await gone(m.vid))) return;
+            asked = true;
+            m.sync.stop();
+            if (current === m) current = null;
+            const again = await recreateVolume(ws, m.vid, host, { ask, mount });
+            if (again) { current = again; follow(again); }
+          } catch (e) {
+            onState({ state: "error", message: e instanceof Error ? e.message : String(e) });
+          } finally { checking = false; }
+        }, 0);
+      });
+    };
+    if (mounted) {
+      follow(mounted);
+      // (others' changes, every PULL_MS while the page is visible; syncs never overlap)
+      setInterval(() => { if (current && document.visibilityState === "visible") void current.sync.sync(); }, PULL_MS);
+    }
+    return mounted;
+  } catch (e) {
+    // Opening the drive can fail before VolumeSync starts reporting its state.
+    onState({ state: "error", message: e instanceof Error ? e.message : String(e) });
+    throw e;
+  }
+}
