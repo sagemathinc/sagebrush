@@ -29,17 +29,12 @@
   "owner": "Sage-mode matrices (numerical linear algebra)",
   "reason": "an algorithm switch, not a refusal: a RealField(p) determinant the core finds numerically singular is Sage's own O(n^4) arithmetic to 24 x 24, the exact determinant of the entries rounded once past it (never the core's tolerance 0)"
  },
- "lib/_sage_ffmat.py :: FFMatrix.image :: NotImplementedError: the row space over Ring of integers modulo 6, which is not a field, is not available in sagebrush yet #0": {
+ "lib/_sage_ffmat.py :: FFMatrix.image :: NotImplementedError: this row space over Ring of integers modulo 6, which is not a field, is not available in sagebrush yet #0": {
   "class": "coverage",
   "owner": "Sage kernel",
   "reason": "a case Sagebrush does not compute yet, refused with an error or passed on to another method; not a cap"
  },
- "lib/_sage_ffmat.py :: FFMatrix.image :: raise NotImplementedError(missing) #0": {
-  "class": "coverage",
-  "owner": "Sage kernel",
-  "reason": "a case Sagebrush does not compute yet, refused with an error or passed on to another method; not a cap"
- },
- "lib/_sage_ffmat.py :: FFMatrix.image :: raise NotImplementedError(missing) from None #0": {
+ "lib/_sage_ffmat.py :: FFMatrix.image :: raise NotImplementedError(\"this row space over %r, which is not a field, is not available in sagebrush yet\" #0": {
   "class": "coverage",
   "owner": "Sage kernel",
   "reason": "a case Sagebrush does not compute yet, refused with an error or passed on to another method; not a cap"

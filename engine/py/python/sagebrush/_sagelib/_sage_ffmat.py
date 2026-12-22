@@ -2752,19 +2752,16 @@ class FFMatrix:
             sage: matrix(GF(5), [[2]]).row_space(base_ring=Zmod(6))  # sagebrush only
             Traceback (most recent call last):
             ...
-            NotImplementedError: the row space over Ring of integers modulo 6, which is not a field, is not available in sagebrush yet
+            NotImplementedError: this row space over Ring of integers modulo 6, which is not a field, is not available in sagebrush yet
         """
-        R = self._base if base_ring is None else base_ring
-        missing = "the row space over %r, which is not a field, is not available in sagebrush yet" % (R,)
-        if R is not self._base:
-            if _mod_ring(R) and not _field(R):
-                raise NotImplementedError(missing)
-            return self.change_ring(R).image()
+        if base_ring is not None and base_ring is not self._base:
+            return self.change_ring(base_ring).image()
         try:
             return FFSubspace(self._base, self._ncols, self._rows)
         except ZeroDivisionError:
             # (a pivot that isn't a unit: a submodule that needs no basis)
-            raise NotImplementedError(missing) from None
+            raise NotImplementedError("this row space over %r, which is not a field, is not available in sagebrush yet"
+                                      % (self._base,)) from None
 
     row_space = image
 

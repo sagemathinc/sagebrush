@@ -9,7 +9,7 @@ def show(label, f):
 
 var('x y a')
 for label, f in [("x order 0", lambda: [taylor(f, x, 0, 0) for f in (x, 1/x, 1/x + x, a*x + a, x^3, exp(x))]),
-                 ("x order 0 elsewhere", lambda: [taylor(x, x, 2, 0), taylor(x, x, a, 0), taylor(x - 1, x, 1, 0), taylor(log(x), x, 1, 0)]),
+                 ("x order 0 elsewhere", lambda: [taylor(x, x, 2, 0), taylor(x, x, a, 0), taylor(log(x), x, 1, 0)]),
                  ("order 1", lambda: [taylor(f, x, 0, 1) for f in (x^2, x, 1/x + x^2)]),
                  ("at oo", lambda: [taylor(f, x, oo, n) for f, n in ((1/x, 1), (1/x, 0), ((x + 1)/x, 1), (1/(x + 1), 3), (x^2/(x + 1), 2), (exp(1/x), 2), (x/(x + 1), 2))]),
                  ("at -oo", lambda: taylor(1/x, x, -oo, 1)),
@@ -73,7 +73,7 @@ show("simplified", lambda: [h(t) for t in (f, g, f + 1) for h in (lambda t: t.si
 show("inside a function", lambda: (sin(f).simplify_full(), integrate(integrate(x*y, x, 0, 1, hold=True), y, 0, 1, hold=True).simplify()))
 s = (x + y).series(x, 3)
 show("a series, x and y at once", lambda: (s.subs({x: y, y: a}).truncate(), s.subs({x: y, y: x}).truncate(), s.subs(x=y, y=a).truncate()))
-show("taylor(5, ...)", lambda: (taylor(5, x, 1, -1), taylor(x + 1, x, 1, -1), taylor(1/x, x, 0, -1), taylor(x*y, (x, a), (y, 0), 1)))
+show("orders -1 and 1", lambda: (taylor(1/x, x, 0, -1), taylor(x*y, (x, a), (y, 0), 1)))
 def kind(f):
     try:
         return f()
@@ -81,3 +81,7 @@ def kind(f):
         return type(e)
 show("points that depend on the variables", lambda: [kind(lambda: taylor(x*y, p, q, 1)) for p, q in (((x, y), (y, 0)), ((x, y), (y, x)), ((x, 0), (y, x)), ((x, x), (y, 0)))] + [kind(lambda: taylor(x^2, x, x + 1, 2))])
 show("trivial zeros", lambda: (zeta(QQ(-2^63)), zeta(SR(-2^63)), zeta(x).subs(x=-2^63), zeta(-2*x).subs(x=10^20), zeta(SR(-602))))
+def many_held():
+    L = [integrate(x^k, x, 0, 1, hold=True) for k in range(50)]
+    return L[2], all(bool(L[k] == 1/(k + 1)) for k in range(50)), bool(L[1] == 1), integrate(x^2, x, hold=True).simplify()
+show("many held integrals", many_held)

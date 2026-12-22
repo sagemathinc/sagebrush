@@ -8486,7 +8486,8 @@ def integrate(f, *args, **kw):
     f, v, a, b = _int_args(f, args)
     if hold:
         # (the call itself, as the engine writes an integral it can't do)
-        _HELD.append(1)
+        global _HELD
+        _HELD = True
         parts = [f._s, _sym_s(v)] + ([] if a is None else [_expr(a)._s, _expr(b)._s])
         return Expression("F9:integrate%d%s" % (len(parts), "".join("{%s}" % p for p in parts)))
     if a is None:
@@ -8505,7 +8506,7 @@ def integrate(f, *args, **kw):
 integral = integrate
 
 
-_HELD = []   # (not empty once integrate(hold=True) has made an integral)
+_HELD = False   # (True once integrate(hold=True) has made an integral)
 
 
 def _release(e, quiet=False):

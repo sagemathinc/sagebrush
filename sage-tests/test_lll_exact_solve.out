@@ -235,3 +235,11 @@ hermite_form over QQ can be changed | ([3], False)
 the others cannot | ([True, True], True, True)
 parameters | [[ 0 10] / [10  1], [ 0 10] / [10  1], [ 0 10] / [10  1], [ 0 10] / [10  1], [10  1] / [ 0 10], [10  1] / [ 0 10], False]
 no columns | ((0, 0), (2500, 0), ([], []))
+eta = 3/5 | [True, True, True, True, True, True, True, True, True, True]
+delta = 256/257 | [True, True, True, True, True, [16, 1, 0, 0, 0, 16], [16, 1, 0, 0, 0, 16], [16, 1, 0, 0, 0, 16]]
+a basis just above eta = 3/5 | [True, True, True]
+eta = sqrt(3)/3 | [False, False, True, True, True]
+a transformation, delta = 3/4 | ([ 5  0] / [-2  8], [ 1  0] / [-1  1])
+eta too small | ERR TypeError | eta must be >= 0.5
+delta too large | ERR TypeError | delta must be <= 1
+a variable as delta | ERR TypeError | unable to simplify to float approximation

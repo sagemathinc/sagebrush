@@ -1,4 +1,14 @@
 {
+ "lib/_sage_matrix_more.py :: _parameter :: except (TypeError, ValueError, NotImplementedError): #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "an LLL parameter that is neither rational nor algebraic (pi/4) can't be compared exactly, so it is refused; not a cap"
+ },
+ "lib/_sage_matrix_more.py :: _parameter :: raise NotImplementedError(\"LLL's parameter %s is not a rational or algebraic number, so it can't be \" #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "an LLL parameter that is neither rational nor algebraic (pi/4) can't be compared exactly, so it is refused; not a cap"
+ },
  "lib/_sage_matrix_more.py :: refuse_generalized :: raise NotImplementedError(\"generalized eigenvector decomposition is implemented for RDF and CDF, but not for %s\" % (m.base_ring(),)) #0": {
   "class": "coverage",
   "owner": "Sage kernel",

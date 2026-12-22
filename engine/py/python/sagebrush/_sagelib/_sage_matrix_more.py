@@ -196,18 +196,44 @@ def _reduce(d, lam, vecs, delta, eta):
 
 
 def _parameter(x):
-    """The real number x as a fraction: exactly, or its double's value for a
-    number that isn't rational (sqrt(3)/2)."""
+    """The real number x exactly: a fraction, or an irrational element of AA
+    (sqrt(3)/2).  A number that is neither (pi/4) is refused: its double could
+    be on the other side of a bound."""
+    if hasattr(x, "pyobject"):
+        try:
+            x = x.pyobject()   # (the number a symbolic constant holds)
+        except TypeError:
+            pass
+    if not hasattr(x, "pyobject") and callable(getattr(x, "imag", None)) and x.imag() == 0:
+        x = x.real()
     if hasattr(x, "exact_rational"):
         x = x.exact_rational()   # (RealField(p)'s; a ValueError for NaN)
     try:
         return Fraction(x)
     except TypeError:
-        return Fraction(float(x))
+        pass
+    from _sage_matrix import _sa
+    try:
+        y = _sa().AA(x)
+    except (TypeError, ValueError, NotImplementedError):
+        float(x)   # (its own error for what isn't a real number)
+        raise NotImplementedError("LLL's parameter %s is not a rational or algebraic number, so it can't be "
+                                  "compared exactly: give a rational number near it" % (x,)) from None
+    return Fraction(y._rational_()) if y._is_rational() else y
+
+
+def _bracket(x, k):
+    """Rational numbers a <= x <= b: x itself, or 2^-k apart around an
+    irrational x."""
+    if isinstance(x, Fraction):
+        return x, x
+    n = int((x * 2 ** k).floor())
+    return Fraction(n, 2 ** k), Fraction(n + 1, 2 ** k)
 
 
 def _parameters(delta, eta):
-    """(delta, eta) as exact fractions, checked; the defaults 0.99 and 0.501."""
+    """(delta, eta) exactly (see _parameter), checked; the defaults 0.99 and
+    0.501."""
     d = Fraction(99, 100) if delta is None else _parameter(delta)
     e = Fraction(501, 1000) if eta is None else _parameter(eta)
     if d <= Fraction(1, 4):
@@ -263,6 +289,8 @@ def lll(M, delta=None, eta=None, algorithm=None, transformation=False, options=(
     if algorithm is not None and algorithm not in _ALGORITHMS:
         raise TypeError("algorithm %s not supported" % (algorithm,))
     d, e = _parameters(delta, eta)
+    # (rational ones at least as strict as irrational ones: still <= 1, >= 1/2)
+    d, e = _bracket(d, 64)[1], _bracket(e, 64)[0]
     # (the lattice of den times the rows, divided again: scaling keeps both of
     # LLL's conditions)
     rows, den = _scaled_rows(M)
@@ -311,7 +339,18 @@ def is_reduced(M, delta=None, eta=None):
     # (the zero rows LLL puts first for dependent rows)
     B = rows[next((i for i, r in enumerate(rows) if any(r)), len(rows)):]
     g = _gso(_gram(B))
-    return g is not None and _reduced(g[0], g[1], d, e)
+    if g is None:
+        return False
+    k = 64
+    while True:
+        # (irrational bounds: between the two brackets until both agree, which
+        # they do, since a rational number is never equal to such a bound)
+        (d0, d1), (e0, e1) = _bracket(d, k), _bracket(e, k)
+        if _reduced(g[0], g[1], d1, e0):
+            return True
+        if (d0, e1) == (d1, e0) or not _reduced(g[0], g[1], d0, e1):
+            return False
+        k *= 2
 
 
 def lll_gram(M):

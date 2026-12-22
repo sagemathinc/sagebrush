@@ -105,3 +105,16 @@ show("the others cannot", lambda: ([t.is_immutable() for t in matrix(ZZ, [[2]]).
 A = matrix(ZZ, [[10, 1], [0, 10]])
 show("parameters", lambda: [A.LLL(delta=d) for d in (RealField(100)(999/1000), RR(0.999), AA(999/1000), SR(999/1000), sqrt(3)/2)] + [A.LLL(eta=RealField(100)(51/100)), A.is_LLL_reduced(delta=RealField(100)(999/1000))])
 show("no columns", lambda: (matrix(ZZ, 2500, 0).LLL(transformation=True)[1].dimensions(), matrix(ZZ, 0, 2500).solve_right(matrix(ZZ, 0, 0), extend=False).dimensions(), matrix(ZZ, 3, 0).LLL(transformation=True)))
+# eta and delta as symbolic or algebraic numbers are compared exactly: a double of 3/5 is below it, one of 256/257 above
+half = [3/5, SR(3/5), AA(3/5), QQbar(3/5), RealField(100)(3/5)]
+near = [256/257, SR(256/257), AA(256/257), QQbar(256/257), RealField(200)(256/257)]
+show("eta = 3/5", lambda: [matrix(ZZ, [[5, 0], [3, 8]]).is_LLL_reduced(eta=e) for e in half] + [matrix(QQ, [[1/2, 0], [3/10, 4/5]]).is_LLL_reduced(eta=e) for e in half])
+show("delta = 256/257", lambda: [matrix(ZZ, [[16, 1, 0], [0, 0, 16]]).is_LLL_reduced(delta=d) for d in near] + [matrix(ZZ, [[16, 1, 0], [0, 0, 16]]).LLL(delta=d).list() for d in near[:3]])
+B = matrix(ZZ, [[10^20, 0], [6*10^19 + 1, 10^20]])
+show("a basis just above eta = 3/5", lambda: [B.LLL(eta=e).is_LLL_reduced(eta=3/5) for e in half[:3]])
+C = matrix(ZZ, [[10^30, 0], [isqrt(10^60//3) + 1, 10^30]])
+show("eta = sqrt(3)/3", lambda: [C.is_LLL_reduced(eta=e) for e in (sqrt(3)/3, AA(sqrt(3)/3), 3/5)] + [C.LLL(eta=e).is_LLL_reduced(eta=e) for e in (sqrt(3)/3, AA(sqrt(3)/3))])
+show("a transformation, delta = 3/4", lambda: matrix(ZZ, [[5, 0], [3, 8]]).LLL(delta=SR(3/4), transformation=True))
+show("eta too small", lambda: A.LLL(eta=SR(499/1000)))
+show("delta too large", lambda: A.is_LLL_reduced(delta=AA(sqrt(2))))
+show("a variable as delta", lambda: A.LLL(delta=SR.var('t')))
