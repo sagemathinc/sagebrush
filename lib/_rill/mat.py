@@ -122,6 +122,9 @@ def matrix(sess, call, args):
     """matrix(data, nrow, ncol, byrow, dimnames): data recycled in column order (row order with byrow)."""
     a = dict(args)
     data = a.get("data", RVector("logical", [None]))
+    if isinstance(data, RVector) and data.attrs and "class" in data.attrs:
+        from .dates import numbers
+        data = numbers(data)
     _atomic(data, "matrix()")
     vals = data.data
     n = len(vals)
@@ -341,6 +344,9 @@ def bind(sess, call, args, cols):
         if isinstance(v, RList):
             raise NotSupported("cbind/rbind of lists")
         if v is not NULL:
+            if isinstance(v, RVector) and v.attrs and "class" in v.attrs:
+                from .dates import numbers
+                v = numbers(v)
             _atomic(v, "cbind/rbind")
         if tag is None:
             e = call.args[i][1]
@@ -1371,6 +1377,10 @@ def outer(sess, call, args):
     star = isinstance(fun, RVector) and fun.type == "character" and (len(fun.data) == 1 and list(fun.data) == ["*"])
     if star and extra:
         raise RError('using ... with FUN = "*" is an error', call)
+    if star and any(isinstance(v, RVector) and v.attrs and "class" in v.attrs for v in (x, y)):
+        # (as.vector() of each: a Date's or time difference's numbers, a plain matrix, R 4.5.3)
+        from .dates import numbers
+        x, y = numbers(x), numbers(y)
     for v in (x, y):
         if v is not NULL and not isinstance(v, RVector):
             raise NotSupported("outer() of this kind of value")

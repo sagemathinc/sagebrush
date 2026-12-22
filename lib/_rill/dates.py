@@ -42,6 +42,44 @@ def _duration(x, units="days"):
     return _attrs(x, "difftime", units=chr_([units]))
 
 
+def is_time(x):
+    """A Date or a time difference with no other class."""
+    return isinstance(x, RVector) and bool(x.attrs) and "class" in x.attrs and \
+        list(x.attrs["class"].data) in (["Date"], ["difftime"])
+
+
+def is_time_column(col):
+    """A Date or time difference a data frame takes as a column."""
+    return is_time(col) and col.type in NUMERIC and set(col.attrs) <= {"class", "units", "names"}
+
+
+def cells(col, opts):
+    """A time difference column's cells, as format() writes it (1.5 days, 3.0 days, R 4.5.3)."""
+    unit = " " + col.attrs["units"].data[0]
+    return [s + unit for s in fmt.format_elements(RVector(col.type, col.data), False, opts)]
+
+
+def print_summary(sess, x, digits):
+    """summary() of a time difference: its unit, then the numbers as a numeric summary's (R 4.5.3)."""
+    from .stats import print_summary_default
+    sess.write_out("Time differences in %s\n" % x.attrs["units"].data[0])
+    print_summary_default(sess, _unclassed(x), digits)
+
+
+def numbers(x):
+    """x, or a Date's or time difference's numbers with its names, dim and dimnames, as unclass() leaves them: what
+    matrix(), cbind(), outer(), as.vector() and factor() read (R 4.5.3)."""
+    return _unclassed(x) if is_time(x) else x
+
+
+def elements(x):
+    """as.list() of a Date or time difference: each element of its class and unit, the names on the list (R 4.5.3)."""
+    kept = {k: v for k, v in x.attrs.items() if k in ("class", "units")}
+    names = one_extent_names(x)
+    with mem.reserve(len(x.data), "list", (len(x.data), "list")):
+        return RList([RVector(x.type, [e], dict(kept)) for e in x.data], {"names": names} if names is not None else None)
+
+
 def bare(x):
     if not (has_class(x, "Date") or has_class(x, "difftime")):
         return x
@@ -308,7 +346,8 @@ def as_date(sess, call, args):
         return _character_dates(sess, x, patterns, try_formats, vecops._flag(optional, "optional", call))
     if x.type == "logical" and all(e is None for e in x.data):
         with mem.reserve(len(x.data), "double"):
-            return _date(dbl(list(x.data), x.attrs))
+            # (without names, R 4.5.3: as.Date(c(d = NA)) prints NA alone)
+            return _date(dbl(list(x.data)))
     if x.type in NUMERIC and pattern is not None and origin is None and not any(name == "format" for name, _ in call.args):
         origin, pattern = pattern, None
     if x.type not in NUMERIC or pattern is not None or tries is not None or optional is not None:
@@ -605,9 +644,148 @@ def _framed(err, *frames):
     return err
 
 
+def _bare(message):
+    """An R error raised in the code of one of R's methods, given by its message alone: Rill doesn't write R's call."""
+    err = RError(message)
+    err.bare = True
+    return err
+
+
+def _plain(sess, run, op, x, y=None):
+    """An operator's value on plain operands inside one of R's methods.  R names its own code's call in the errors and
+    warnings raised there; Rill gives the message alone ("Error: ..."), so they lose their call here."""
+    inner = Lang(sym(op), [(None, sym("e1")), (None, sym("e2"))][:1 if y is None else 2])
+    before = len(sess.warnings)
+    try:
+        return run(sess, inner, [(None, v) for v in (x, y) if v is not None])
+    except RError as err:
+        err.call, err.frames, err.bare = None, None, True
+        raise
+    finally:
+        sess.warnings[before:] = [(None if c is inner else c, m) for c, m in sess.warnings[before:]]
+
+
+def _unit(x):
+    """A time difference's unit; a value with more classes or attributes than its own is refused."""
+    if list(x.attrs["class"].data) != ["difftime"] or x.type not in NUMERIC or \
+            not set(x.attrs) <= {"class", "units", "names", "dim", "dimnames"}:
+        raise NotSupported("a time difference of this kind")
+    return x.attrs["units"].data[0]
+
+
+def _scaled(x, unit):
+    """A time difference as plain numbers in unit, its names, dim and dimnames kept (R 4.5.3: times the ratio of the
+    units' seconds)."""
+    k = UNIT_SECONDS[_unit(x)] / UNIT_SECONDS[unit]
+    if k == 1:
+        return _unclassed(x)
+    with mem.reserve(len(x.data), "double"):
+        return dbl([None if e is None else e * k for e in x.data], _unclassed(x).attrs)
+
+
+def _days_of(x):
+    """A time difference as + and - of a Date take it: whole days, rounded half to even, without attributes (R 4.5.3:
+    as.Date(0) + 12 hours is 1970-01-01, + 36 hours 1970-01-03, + 2.5 days 1970-01-03)."""
+    unit = _unit(x)
+    per = 86400 / UNIT_SECONDS[unit]
+    with mem.reserve(len(x.data), "double", (len(x.data), "double")):
+        days = [e if e is None or not math.isfinite(e) else e * 7 if unit == "weeks" else e / per for e in x.data]
+        return dbl([e if e is None or not math.isfinite(e) else math.copysign(float(round(e)), e) for e in days])
+
+
+def _timed(out, units_):
+    """out as a time difference; units_ is the attribute, kept as it is (c(k = d, 4)'s has a name)."""
+    if out.type not in NUMERIC:
+        raise NotSupported("a time difference of %s numbers" % out.type)
+    return RVector(out.type, out.data, {**(out.attrs or {}), "class": chr_(["difftime"]), "units": units_})
+
+
+def _other(v):
+    """The operand beside a time difference as plain numbers (NULL as none).  A string, a list, a function or a name is
+    R's error; a class with operators of its own is refused."""
+    if v is NULL:
+        return RVector("logical", [])
+    attrs = getattr(v, "attrs", None) or {}
+    if "class" in attrs and not (isinstance(v, RVector) and list(attrs["class"].data) in (["AsIs"], ["table"])):
+        raise NotSupported("an operator on a time difference and a value of this class")
+    if not isinstance(v, RVector) or v.type == "character":
+        raise _bare("non-numeric argument to binary operator")
+    if v.type == "complex":
+        raise NotSupported("arithmetic on a time difference and a complex number")
+    return RVector(v.type, v.data, {k: a for k, a in attrs.items() if k != "class"} or None)
+
+
+def _incompatible(sess, call, x, y, run):
+    """An operator on a Date and a time difference where R 4.5.3 finds two methods that differ: its warning, then the
+    operator on the plain numbers, no unit converted, with the class of the first operand as long as the result
+    (as.Date(0:2) * d is a Date for d of length 3, d1 - as.Date(c(0, 10)) one too; none for an empty result)."""
+    op = call.fn.name
+
+    def method(v):
+        own = op in ("+", "-") if _is_date(v) else op in ("*", "/")
+        return (op if own else "Ops") + (".Date" if _is_date(v) else ".difftime")
+    if any("dim" in v.attrs for v in (x, y)) or any(v.type not in NUMERIC for v in (x, y)):
+        raise NotSupported("this operator on a Date and a time difference")
+    for v in (x, y):
+        if not _is_date(v):
+            _unit(v)
+    sess.warn('Incompatible methods ("%s", "%s") for "%s"' % (method(x), method(y), op))
+    out = run(sess, call, [(None, _unclassed(x)), (None, _unclassed(y))])
+    kept = next((v for v in (x, y) if len(v.data) == len(out.data)), None)
+    if out.type == "logical" or not out.data or kept is None:
+        return out
+    return _date(out) if _is_date(kept) else _timed(out, kept.attrs["units"])
+
+
+def duration_arithmetic(sess, call, args):
+    """Arithmetic with a time difference and no Date (R 4.5.3): + and - with a plain number keep the unit, with another
+    time difference too, or give seconds when the units differ; * and / by a number keep it; anything else is R's
+    error."""
+    from .base import arith
+    op = call.fn.name
+    x, y = args[0][1], args[1][1] if len(args) == 2 else None
+    timed = [v for v in (x, y) if has_class(v, "difftime")]
+    for v in timed:
+        _unit(v)
+    if y is None:
+        return _timed(_plain(sess, arith, op, _unclassed(x)), x.attrs["units"])
+    if len(timed) == 2:
+        if op == "*":
+            raise _bare('both arguments of * cannot be "difftime" objects')
+        x_, y_ = x, y
+    else:
+        try:
+            x_, y_ = (v if v is timed[0] else _other(v) for v in (x, y))
+        except RError:
+            if op in ("+", "-", "*") or op == "/" and timed[0] is x:
+                raise
+    if op == "/" and has_class(y, "difftime"):
+        raise _bare('second argument of / cannot be a "difftime" object')
+    if op not in ("+", "-", "*", "/"):
+        raise _bare("'%s' not defined for \"difftime\" objects" % op)
+    if op == "*":
+        # (the number first, whichever way it is written: the names, and which of an NA and a NaN is kept, R 4.5.3)
+        x_, y_ = (x_, y_) if has_class(y, "difftime") else (y_, x_)
+    units_ = timed[0].attrs["units"]
+    if len(timed) == 2 and _unit(x) != _unit(y):
+        x_, y_, units_ = _scaled(x, "secs"), _scaled(y, "secs"), chr_(["secs"])
+    x_, y_ = _unclassed(x_), _unclassed(y_)
+    with mem.reserve(len(x_.data) + len(y_.data), "double"):
+        return _timed(_recycled_names(_plain(sess, arith, op, x_, y_), x_, y_), units_)
+
+
 def arithmetic(sess, call, args):
     from .base import arith
     op = call.fn.name
+    if len(args) == 2 and any(has_class(v, "difftime") for _, v in args):
+        x, y = args[0][1], args[1][1]
+        if not (op == "+" or op == "-" and _is_date(x)):
+            return _incompatible(sess, call, x, y, arith)
+        x, y = (_days_of(v) if has_class(v, "difftime") else v for v in (x, y))
+        date = x if _is_date(x) else y
+        if _named_array(date) or date.type not in NUMERIC:
+            raise NotSupported("Date arithmetic on this kind of Date")
+        return _date(_recycled_names(_plain(sess, arith, op, _unclassed(x), _unclassed(y)), x, y))
     name = op + ".Date"
     x = args[0][1]
     if op not in ("+", "-"):
@@ -619,8 +797,6 @@ def arithmetic(sess, call, args):
             return x
         raise _method(call, name, 'unary %s is not defined for "Date" objects' % op)
     y = args[1][1]
-    if has_class(x, "difftime") or has_class(y, "difftime"):
-        raise NotSupported("arithmetic mixing Date and difftime values")
     if op == "+" and _is_date(x) and _is_date(y):
         raise _method(call, name, 'binary %s is not defined for "Date" objects' % op)
     if op == "-" and not _is_date(x):
@@ -668,12 +844,13 @@ def comparison(sess, call, args):
     from .base import compare
     vals = [v for _, v in args]
     durations = [v for v in vals if has_class(v, "difftime")]
+    if len(durations) == 1 and any(_is_date(v) for v in vals):
+        return _incompatible(sess, call, *vals, compare)
     if durations and not all(
             list(v.attrs["units"].data) == list(durations[0].attrs["units"].data) if has_class(v, "difftime") else
             v is NULL or isinstance(v, RVector) and v.type in ("logical", *NUMERIC) and not (v.attrs and "class" in v.attrs)
             for v in vals):
-        # (a time difference is compared by its number with a plain one or one in the same unit)
-        raise NotSupported("comparison of a time difference with a value of another unit or kind")
+        return _duration_comparison(sess, call.fn.name, vals)
     for i, v in enumerate(vals):
         if isinstance(v, RVector) and v.type == "character":
             vals[i] = as_date(sess, call, [("x", v)])
@@ -689,6 +866,33 @@ def comparison(sess, call, args):
         raise _framed(err, "Ops.difftime" if durations else "Ops.Date", "NextMethod")
 
 
+def _duration_comparison(sess, op, vals):
+    """A time difference compared with one in another unit, both in seconds, or with a string or a table, by its
+    number (R 4.5.3: 2 days == "2" is TRUE)."""
+    from .base import compare
+    if all(has_class(v, "difftime") for v in vals):
+        x, y = (_scaled(v, "secs") for v in vals)
+    else:
+        x, y = vals
+        for v in vals:
+            if has_class(v, "difftime"):
+                _unit(v)
+            elif not isinstance(v, RVector) or v.attrs and "class" in v.attrs and \
+                    list(v.attrs["class"].data) not in (["AsIs"], ["table"]):
+                raise NotSupported("comparison of a time difference with this kind of value")
+        x, y = (RVector(v.type, v.data, {k: a for k, a in (v.attrs or {}).items() if k not in ("class", "units")}
+                        or None) for v in vals)
+    with mem.reserve(len(x.data) + len(y.data), "double"):
+        return _plain(sess, compare, op, x, y)
+
+
+def logic_error(call, x, y=None):
+    """R's error for !, & and | of a time difference."""
+    if any(isinstance(v, RVector) and v.attrs and "class" in v.attrs and not has_class(v, "difftime") for v in (x, y)):
+        return NotSupported("a logical operator on a time difference and a value of this class")
+    return _bare(("unary '%s'" if y is None else "'%s'") % call.fn.name + ' not defined for "difftime" objects')
+
+
 def difftime(sess, call, args):
     from .base import arith
     x, y = _arg(args, "time1"), _arg(args, "time2")
@@ -696,14 +900,26 @@ def difftime(sess, call, args):
     if not _is_date(x) or not _is_date(y) or tz is not None and strings._string1(tz, "difftime(tz =)", call) not in ("", "UTC"):
         raise NotSupported("difftime() outside UTC Date operands")
     u = _arg(args, "units")
-    unit = "auto" if u is None else strings._string1(u, "difftime(units =)", call)
+    choices = ("auto", *UNIT_SECONDS)
+    if u is None or u is NULL or isinstance(u, RVector) and u.type == "character" and tuple(u.data) == choices \
+            and not u.attrs:
+        unit = "auto"
+    elif not isinstance(u, RVector) or u.type != "character":
+        raise _bare("'arg' must be NULL or a character vector")
+    elif len(u.data) != 1:
+        raise _bare("'arg' must be of length 1")
+    else:
+        unit = u.data[0]
+        matches = [name for name in choices if unit and name.startswith(unit)]
+        if unit in choices:
+            matches = [unit]
+        if len(matches) != 1:
+            raise _bare("'arg' should be one of %s" % ", ".join("\u201c%s\u201d" % name for name in choices))
+        unit = matches[0]
     out = _seconds_between(sess, x, y, call, "difftime")
-    least = min((abs(e) for e in out.data if not vecops._is_na(e)), default=0)
-    matches = [name for name in ("auto", *UNIT_SECONDS) if name.startswith(unit)] if unit else []
-    if len(matches) != 1:
-        raise NotSupported("difftime() with these units")
-    unit = matches[0]
     if unit == "auto":
+        # (by the smallest difference that is finite; seconds when none is, R 4.5.3)
+        least = min((abs(e) for e in out.data if not vecops._is_na(e) and math.isfinite(e)), default=0)
         unit = next(name for name in ("days", "hours", "mins", "secs") if least >= UNIT_SECONDS[name] or name == "secs")
     return _in_unit(out, unit)
 
@@ -737,11 +953,105 @@ def _in_unit(secs, unit):
         return _duration(dbl(data, secs.attrs), unit)
 
 
+def _no_method(generic, x):
+    """R's error for a value units() and its replacement have no method for, which lists the implicit class."""
+    attrs = getattr(x, "attrs", None) or {}
+    if "class" in attrs:
+        cls = list(attrs["class"].data)
+    elif isinstance(x, RVector):
+        dim = attrs.get("dim")
+        cls = [] if dim is None else ["matrix", "array"] if len(dim.data) == 2 else ["array"]
+        cls += [x.type] + (["numeric"] if x.type in NUMERIC else [])
+    elif x is NULL:
+        cls = ["NULL"]
+    elif isinstance(x, RList) and not attrs.get("dim"):
+        cls = ["list"]
+    else:
+        raise NotSupported("%s() of this kind of value" % generic)
+    text = '"%s"' % cls[0] if len(cls) == 1 else "\"c(%s)\"" % ", ".join("'%s'" % c for c in cls)
+    return _bare("no applicable method for '%s' applied to an object of class %s" % (generic, text))
+
+
 def units(sess, call, args):
     x = _arg(args, "x")
     if not has_class(x, "difftime"):
-        raise NotSupported("units() of a non-difftime value")
+        raise _no_method("units", x)
     return x.attrs["units"]
+
+
+def _checked_unit(value):
+    """The unit a value given as units names, or R's error for one that is not a single string."""
+    if value is not NULL and (not isinstance(value, RVector) or value.attrs and "class" in value.attrs):
+        raise NotSupported("units of this kind")
+    n = 0 if value is NULL else len(value.data)
+    if n != 1:
+        raise _bare("the condition has length > 1" if n else "argument is of length zero")
+    if value.data[0] is None:
+        raise _bare("missing value where TRUE/FALSE needed")
+    return value.data[0]
+
+
+def units_assign(sess, call, args):
+    """units(x) <- value: the numbers converted, unless it is x's unit already (R 4.5.3)."""
+    x, value = args[0][1], args[-1][1]
+    if len(args) != 2:
+        raise NotSupported("units<- with these arguments")
+    if not has_class(x, "difftime"):
+        raise _no_method("units<-", x)
+    old, unit = _unit(x), _checked_unit(value)
+    if unit == old:
+        return x
+    if unit not in UNIT_SECONDS:
+        raise _bare("invalid units specified")
+    return _timed(_scaled(x, unit), value)
+
+
+def as_difftime(sess, call, args):
+    """as.difftime() of numbers in the units given: doubles, with their names and no dim (R 4.5.3)."""
+    x, u = _arg(args, "tim"), _arg(args, "units")
+
+    def error(message):
+        err = RError(message, call)
+        err.frames = ["as.difftime"]
+        return err
+    if has_class(x, "difftime"):
+        # (as it is, whatever the units, R 4.5.3)
+        return x
+    attrs = getattr(x, "attrs", None) or {}
+    cls = list(attrs["class"].data) if "class" in attrs else []
+    if isinstance(x, RVector) and x.type == "character":
+        raise NotSupported("as.difftime() of a string")
+    if not isinstance(x, RVector) or x.type not in NUMERIC or has_class(x, "factor") or _is_date(x):
+        # (as.difftime()'s own error, under the call as written)
+        raise error("'tim' is not character or numeric")
+    if cls not in ([], ["AsIs"], ["table"]):
+        raise NotSupported("as.difftime() of a value of this class")
+    unit = "auto" if u is None else _checked_unit(u)
+    if unit == "auto":
+        raise error("need explicit units for numeric conversion")
+    if unit not in UNIT_SECONDS:
+        raise error("invalid units specified")
+    with mem.reserve(len(x.data), "double"):
+        names = one_extent_names(x)
+        return _timed(dbl([None if e is None else float(e) for e in x.data], {"names": names} if names is not None
+                          else None), chr_(["days"]) if u is None else u)
+
+
+def format_duration(sess, call, args):
+    """format() of a time difference: its numbers as format() writes them, then the unit; names kept, a dim not
+    (R 4.5.3: format(c(1.5, 10) * d) is "1.5 days" "10.0 days")."""
+    x = _arg(args, "x")
+    unit = _unit(x)
+    before = len(sess.warnings)
+    try:
+        out = strings._format(sess, call, [(name, bare(v) if name == "x" else v) for name, v in args])
+    except RError as err:
+        err.call, err.frames, err.bare = None, None, True
+        raise
+    finally:
+        sess.warnings[before:] = [(None if c is call else c, m) for c, m in sess.warnings[before:]]
+    with mem.reserve(len(out.data), "character", extra_bytes=len(out.data) * (len(unit) + 1)):
+        return RVector("character", [e + " " + unit for e in out.data], out.attrs)
 
 
 def julian(sess, call, args):
@@ -787,7 +1097,54 @@ def combine_dates(sess, call, args):
             # use.names = 1)) is 0 1, R 4.5.3; refused rather than read as base c()'s control)
             raise NotSupported("c() of Dates with use.names =")
         return _date(combine(sess, call, list(_date_operands(sess, call, args, lambda _: True))))
+    if has_class(args[0][1], "difftime"):
+        return combine_durations(sess, call, args)
     return combine(sess, call, [(name, bare(v)) for name, v in args])
+
+
+def sequence(sess, call, args):
+    """seq() of time differences without by: that of their numbers (R 4.5.3: seq(0, max(d)) is 0 1 2 3)."""
+    if any(name == "by" for name, _ in args):
+        raise NotSupported("seq() of time differences with by =")
+    return seqrep.seq(sess, call, [(name, numbers(v)) for name, v in args])
+
+
+def combine_durations(sess, call, args):
+    """c() with a time difference among its values: by the first value (R 4.5.3).  A time difference first gives one, in
+    its unit or, when the units differ, in seconds, plain numbers being taken as they are (c(1 hour, 2 days, 5) is
+    3600, 172800 and 5 secs); any other first value gives the numbers."""
+    from .base import C_CONTROLS, combine
+    if not has_class(args[0][1], "difftime"):
+        return combine(sess, call, [(name, bare(v)) for name, v in args])
+    if any(name in C_CONTROLS for name, _ in args):
+        raise NotSupported("c() of time differences with recursive = or use.names =")
+    args = [(name, v) for name, v in args if v is not NULL]
+    for _, v in args:
+        attrs = getattr(v, "attrs", None) or {}
+        if isinstance(v, RVector) and v.type == "character":
+            raise NotSupported("c() of a time difference and a string")
+        if isinstance(v, RVector) and "class" in attrs and not (has_class(v, "factor") or _is_date(v)) and \
+                list(attrs["class"].data) not in (["AsIs"], ["table"], ["difftime"]):
+            raise NotSupported("c() of a time difference and a value of this class")
+        if not isinstance(v, RVector) or v.type not in NUMERIC or has_class(v, "factor") or _is_date(v):
+            raise _bare("'tim' is not character or numeric")
+    timed = [v for _, v in args if has_class(v, "difftime")]
+    unit = _unit(timed[0])
+    if any(_unit(v) != unit for v in timed):
+        units_ = chr_(["secs"])
+        unit = "secs"
+    else:
+        # (the units are combined as the values are, names and all, and the first taken: units(c(k = d, 4)) is named
+        # k, R 4.5.3)
+        units_ = combine(sess, call, [(name, v.attrs["units"] if has_class(v, "difftime") else chr_([unit]))
+                                      for name, v in args])
+        names = fmt.names_of(units_)
+        units_ = chr_([unit], {"names": chr_([names.data[0]])} if names is not None else None)
+    with mem.reserve(sum(len(v.data) for _, v in args), "double"):
+        out = combine(sess, call, [(name, _without_attrs(_scaled(v, unit)) if has_class(v, "difftime") else
+                                    _without_attrs(v)) for name, v in args])
+        return _timed(out if out.type == "double" else dbl([None if e is None else float(e) for e in out.data],
+                                                            out.attrs), units_)
 
 
 def extreme(sess, call, args, which):
@@ -832,14 +1189,10 @@ def summary(sess, call, args, which):
     if date and which in ("max", "min"):
         return extreme(sess, call, args, which)
     if date or which not in ("sum", "max", "min", "range"):
-        raise _summary_error("Summary.Date" if date else "Summary.difftime",
-                             ("%s not defined for \"Date\" objects" if date else
-                              "'%s' not defined for \"difftime\" objects") % which, args)
+        raise math_error(which, call, data[0][1])
     if not all(has_class(v, "difftime") for _, v in data):
         # (a plain number, and NULL, too: max(d, 40) for a time difference d)
-        err = RError("comparison of these types is not implemented", _parsed("units == units[1L]"))
-        err.frames = ["Summary.difftime"]
-        raise err
+        raise _bare("comparison of these types is not implemented")
     na_rm = next((v for name, v in args if name == "na.rm"), RVector("logical", [False]))
     from .summary import _extreme, _sum, truth
     if truth(na_rm) is None or which == "range" and na_rm.type != "logical":
@@ -856,44 +1209,19 @@ def summary(sess, call, args, which):
             out = _sum(sess, call, vals)
         else:
             drop = truth(na_rm)
+            before = len(sess.warnings)
             nothing = all(drop and vecops._is_na(e) for _, v in vals[:-1] for e in v.data)
-            # (the warning for no values names them as numbers: max(numeric(0), na.rm = FALSE))
-            out = _extreme(sess, _values_call(which, vals) if nothing else call, vals, which)
+            out = _extreme(sess, call, vals, which)
+            if nothing:
+                # (R's warning for no values names a call of its own code: only the message here)
+                sess.warnings[before:] = [(None if c is call else c, m) for c, m in sess.warnings[before:]]
         return _duration(out, unit.data[0])
 
 
-def _parsed(text):
-    from .parse import parse
-    return parse(text)[0]
-
-
-def _values_call(name, args):
-    """name(...) with the arguments' values as R writes them in an error's or warning's call, a Date and a time
-    difference as their numbers: Summary.Date(c(1, 8, 15), na.rm = FALSE)."""
-    from .sumfactor import CALL_CODE_BYTES, _header_value, _shown
-
-    def shown(v):
-        if not (_is_date(v) or has_class(v, "difftime")):
-            return v
-        return RVector(v.type, v.data, {"names": v.attrs["names"]} if "names" in v.attrs else None)
-    longest = max(len(v.data) if isinstance(v, RVector) else 1 for _, v in args)
-    with mem.reserve(0, "list", extra_bytes=len(args) * _shown(longest) * CALL_CODE_BYTES):
-        head = [(n, _header_value(shown(v))) for n, v in args if n != "na.rm"]
-        na_rm = next((_header_value(v) for n, v in args if n == "na.rm"), RVector("logical", [False]))
-        return Lang(sym(name), head + [("na.rm", na_rm)])
-
-
-def _summary_error(method, message, args):
-    err = RError(message, _values_call(method, args))
-    err.frames = [method]
-    return err
-
-
 def math_error(name, call, x):
-    """R's Math.Date or Math.difftime error for a function it doesn't take, its call the argument as written."""
-    date = _is_date(x)
-    return _method(call, "Math.Date" if date else "Math.difftime",
-                   ("%s not defined for \"Date\" objects" if date else "'%s' not defined for \"difftime\" objects") % name)
+    """R's error for a function Math.Date or Math.difftime doesn't take."""
+    return _bare(("%s not defined for \"Date\" objects" if _is_date(x) else
+                  "'%s' not defined for \"difftime\" objects") % name)
 
 
 def _numbers(x, unit):
@@ -917,20 +1245,11 @@ def difftime_numbers(call, x, extra):
     units_ = given[0]
     if units_ is not NULL and not (isinstance(units_, RVector) and not (units_.attrs and "class" in units_.attrs)):
         raise NotSupported("as.numeric() of a time difference with this units =")
-    n = 0 if units_ is NULL else len(units_.data)
-    e = units_.data[0] if n else None
-    if n != 1 or e is None:
-        message = "argument is of length zero" if n == 0 else "the condition has length > 1" if n > 1 else \
-            "missing value where TRUE/FALSE needed"
-        err = RError(message, _parsed('if (units != "auto") units(x) <- units'))
-        err.frames = [call.fn.name, "as.double.difftime"]
-        raise err
+    e = _checked_unit(units_)
     if e == "auto":
         return RVector(x.type, x.data)
     if e not in UNIT_SECONDS:
-        err = RError("invalid units specified", _parsed("`units<-.difftime`(`*tmp*`, value = units)"))
-        err.frames = [call.fn.name, "as.double.difftime", "units<-", "units<-.difftime"]
-        raise err
+        raise _bare("invalid units specified")
     return _numbers(x, e)
 
 
@@ -953,6 +1272,14 @@ def seq(sess, call, args):
 
     def error(message):
         return _method(call, "seq.Date", message, "seq", "seq.Date")
+
+    if has_class(by, "difftime"):
+        # (a step in days, not rounded: 36 hours is 1.5, R 4.5.3)
+        by = RVector("double", _scaled(by, "days").data)
+        if len(by.data) != 1:
+            raise error("'by' must be of length 1")
+        if vecops._is_na(by.data[0]):
+            raise error("'by' is NA")
 
     for x, name in ((a, "from"), (b, "to")):
         if x is not None:
@@ -1005,6 +1332,7 @@ def seq(sess, call, args):
         # seq.Date's implicit step uses whole endpoints truncated toward zero.
         a = dbl([float(int(a.data[0]))]) if a is not None else None
         b = dbl([float(int(b.data[0]))]) if b is not None else None
+    stepped = by is not None and ends == 1
     if by is None and ends == 1:
         by = dbl([1.])
     if by is not None and n is None:
@@ -1019,7 +1347,12 @@ def seq(sess, call, args):
     if n is None:
         by = dbl([1. if b.data[0] >= a.data[0] else -1.])
         return _date(seqrep._seq_by(bare(a), bare(b), by, call))
-    return _date(seqrep._seq_length(bare(a), bare(b), by, length, n, call))
+    out = seqrep._seq_length(bare(a), bare(b), by, length, n, call)
+    if stepped and out.type == "double" and all(math.isfinite(e) and e == int(e) and abs(e) <= 2147483647 for e in out.data):
+        # (whole days from one end by a whole step are integers, R 4.5.3: typeof(seq(as.Date(0), by = 2, length.out = 3)))
+        with mem.reserve(len(out.data), "integer"):
+            out = RVector("integer", [int(e) for e in out.data], out.attrs)
+    return _date(out)
 
 
 def _calendar_seq(a, b, months, n, unit="month"):
@@ -1082,4 +1415,5 @@ def clock(sess, call, args):
 
 ENTRIES = {"as.Date": as_date, "format.Date": format_date, "strftime": format_date,
            "weekdays": calendar_name, "months": calendar_name, "julian": julian, "difftime": difftime, "units": units,
+           "units<-": units_assign, "as.difftime": as_difftime,
            "Sys.Date": clock, "Sys.time": clock}

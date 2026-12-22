@@ -1226,6 +1226,10 @@
    "decision": "internal",
    "why": "computes Date and difftime values in the pinned locale and UTC"
   },
+  "builtin:as.difftime": {
+   "decision": "internal",
+   "why": "computes Date and difftime values in the pinned locale and UTC"
+  },
   "builtin:difftime": {
    "decision": "internal",
    "why": "computes Date and difftime values in the pinned locale and UTC"
@@ -1247,6 +1251,10 @@
    "why": "computes Date and difftime values in the pinned locale and UTC"
   },
   "builtin:units": {
+   "decision": "internal",
+   "why": "computes Date and difftime values in the pinned locale and UTC"
+  },
+  "builtin:units<-": {
    "decision": "internal",
    "why": "computes Date and difftime values in the pinned locale and UTC"
   },

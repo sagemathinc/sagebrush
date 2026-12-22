@@ -13,7 +13,7 @@ import re
 
 from . import fmt, mem
 from .eval import NotSupported, RError
-from .values import MISSING, NULL, REnv, RList, RVector, Sym
+from .values import MISSING, NULL, REnv, RList, RVector, Sym, has_class
 
 
 def is_df(v):
@@ -176,7 +176,7 @@ def data_frame(sess, call, args):
                 # (kept as they are, integer or character, and shared, R 4.5.3)
                 first_names = rn
             continue
-        if not _column_ok(v):
+        if not _column_ok(v) and not _is_time_column(v):
             raise NotSupported("data.frame() of this kind of value")
         own = v.attrs.get("names") if v.attrs else None
         if first_names is None and own is not None and None not in own.data and len(set(own.data)) == len(own.data):
@@ -192,7 +192,9 @@ def data_frame(sess, call, args):
     # (with no arguments but row.names, the rows are the row names: data.frame(row.names = c("a", "b")) is a frame of
     # 2 rows and no columns, R 4.5.3)
     n = max(lengths) if lengths else len(row_names.data) if isinstance(row_names, RVector) else 0
-    if any(L != n and (L == 0 or n % L) for L in lengths):
+    # (a time difference isn't recycled, R 4.5.3)
+    if any(L != n and (L == 0 or n % L) for L in lengths) or any(has_class(c, "difftime") and len(c.data) != n
+                                                                 for c in cols):
         seen = []
         for L in lengths:
             if L not in seen:
@@ -214,7 +216,7 @@ def data_frame(sess, call, args):
                 continue
             data = c.data if len(c.data) == n else [c.data[i % len(c.data)] for i in range(n)]
             # (a frame's Date column stays Dates, with its names, R 4.5.3)
-            v = RVector(c.type, list(data), _date_attrs(c, n) if _is_date_column(c) else None)
+            v = RVector(c.type, list(data), _date_attrs(c, n, from_frame) if _is_time_column(c) else None)
             # (stringsAsFactors makes factors of the character vectors given here, not of a frame's columns)
             if as_factors and c.type == "character" and not from_frame:
                 v = f.factor(sess, call, [("x", v)])
@@ -251,10 +253,18 @@ def _is_date_column(col):
     return bool(col.attrs) and "class" in col.attrs and list(col.attrs["class"].data) == ["Date"]
 
 
-def _date_attrs(col, n):
-    """A Date column's class and names (recycled to n rows) for its copy."""
-    attrs = {"class": col.attrs["class"]}
-    nm = col.attrs.get("names")
+def _is_time_column(col):
+    """A Date or a time difference (dates.is_time_column)."""
+    if not (isinstance(col, RVector) and col.attrs and "class" in col.attrs):
+        return False
+    from .dates import is_time_column
+    return is_time_column(col)
+
+
+def _date_attrs(col, n, named=True):
+    """A Date's or time difference's class, unit and names (recycled to n rows) for its copy."""
+    attrs = {k: a for k, a in col.attrs.items() if k in ("class", "units")}
+    nm = col.attrs.get("names") if named else None
     if nm is not None:
         attrs["names"] = RVector("character", [nm.data[i % len(nm.data)] for i in range(n)])
     return attrs
@@ -273,6 +283,9 @@ def _cells(col, opts):
         # (a Date column, from model.frame(), as its dates, <NA> where missing, R 4.5.3)
         from . import dates
         return ["<NA>" if s is None else s for s in dates.as_character(col).data]
+    if _is_time_column(col):
+        from .dates import cells
+        return cells(col, opts)
     return fmt.format_elements(col, False, opts)
 
 
@@ -363,7 +376,7 @@ def print_need(df):
                 chars += x
                 cw = max(cw, x)
         else:
-            cw = {"logical": 5, "complex": 50}.get(col.type, 24)
+            cw = {"logical": 5, "complex": 50}.get(col.type, 30 if col.attrs else 24)
             chars += cw * n
         line += 1 + max(w, cw)
     laid_out = (n + 1) * (k * rw + line)
@@ -430,7 +443,7 @@ def dollar_assign(sess, call, args):
         raise NotSupported("$<- on this kind of value")
     old = x.attrs["names"].data
     at = old.index(name) if name in old else None
-    if value is not NULL and _column_ok(value):
+    if value is not NULL and (_column_ok(value) or _is_time_column(value)):
         n, k = nrow_of(x), len(value.data)
         # (k rows fit n when k divides n; no rows fit only no rows, and rows never fit none, R 4.5.3)
         if k != n and (k == 0 or n == 0 or n % k):
@@ -456,7 +469,7 @@ def _set_column(x, at, name, value, what):
                 return x
             kept = list(old[:at]) + list(old[at + 1:])
             return RList(x.data[:at] + x.data[at + 1:], dict(x.attrs, names=RVector("character", kept)))
-    if not _column_ok(value):
+    if not _column_ok(value) and not _is_time_column(value):
         raise NotSupported("%s with this kind of value" % what)
     n, k = nrow_of(x), len(value.data)
     if k != n and (k == 0 or n == 0 or n % k):
@@ -653,9 +666,9 @@ def _take(col, rows, every=False):
     data = col.data.take(rows) if hasattr(col.data, "take") else [col.data[r] for r in rows]
     if factor:
         return f.make(data, list(f.levels_of(col)), "ordered" in col.attrs["class"].data)
-    if _is_date_column(col):
+    if _is_time_column(col):
         # (a Date column's rows stay Dates, with their names, R 4.5.3)
-        attrs = {"class": col.attrs["class"]}
+        attrs = {k: a for k, a in col.attrs.items() if k in ("class", "units")}
         nm = col.attrs.get("names")
         if nm is not None:
             attrs["names"] = RVector("character", [nm.data[r] for r in rows])
@@ -859,7 +872,8 @@ def _head_tail(sess, call, args, tail):
     n = _head_n(args, call)
     if is_df(x):
         total = nrow_of(x)
-    elif isinstance(x, RVector) and (not x.attrs or set(x.attrs) == {"names"} or _factors().is_factor(x)):
+    elif isinstance(x, RVector) and (not x.attrs or set(x.attrs) == {"names"} or _factors().is_factor(x) or
+                                     _is_time_column(x)):
         total = len(x.data)
     else:
         raise NotSupported("head()/tail() of this kind of value")

@@ -245,6 +245,8 @@ class RError(Exception):
         self.call = call
         # (the R functions on the stack when it was raised, outermost first: R's "Calls:" line)
         self.frames = None
+        # (True: shown with no call inside a function too, where R names a call in its own code: dates.py)
+        self.bare = False
         self.contextualized = False
         # (options(scipen) when the evaluator first saw it: R writes "Error in <call> :" before on.exit runs)
         self.scipen = None
@@ -1143,7 +1145,7 @@ class Session:
         err.scipen = self.options["scipen"]
         if err.message == NESTED_TOO_DEEPLY:
             return
-        if err.call is None and self.frame is not None:
+        if err.call is None and self.frame is not None and not err.bare:
             err.call = self.frame.call
         frames = []
         for k in konts:

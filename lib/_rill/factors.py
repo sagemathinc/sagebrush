@@ -14,7 +14,7 @@ import math
 
 from . import collate, mem
 from .eval import NotSupported, RError
-from .values import MISSING, NULL, Lang, RVector, sym
+from .values import MISSING, NULL, Lang, RVector, has_class, sym
 
 
 def is_factor(v):
@@ -109,6 +109,9 @@ def factor(sess, call, args, force_ordered=False):
     if not isinstance(x, RVector) or x.type == "complex":
         raise NotSupported("factor() of this kind of value")
     was_factor = is_factor(x)
+    if x.attrs and has_class(x, "difftime"):
+        from .dates import numbers
+        x = numbers(x)
     if x.attrs and not was_factor and set(x.attrs) != {"names"}:
         raise NotSupported("factor() of a vector with attributes other than names")
     n = len(x.data)
@@ -274,6 +277,9 @@ def as_vector(sess, call, args):
         return NULL if to == "any" else RVector(to, [])
     if not isinstance(x, RVector):
         raise NotSupported("as.vector() of this kind of value")
+    if x.attrs and "class" in x.attrs and not is_factor(x):
+        from .dates import numbers
+        x = numbers(x)
     n = len(x.data)
     if is_factor(x) and to in ("any", "character"):
         with mem.reserve(n, "character"):

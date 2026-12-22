@@ -923,7 +923,8 @@ def format_(sess, call, args):
         from .dates import format_date
         return format_date(sess, call, args)
     if has_class(_arg(args, "x"), "difftime"):
-        raise NotSupported("format() of a difftime value")
+        from .dates import format_duration
+        return format_duration(sess, call, args)
     if not _FORMAT_CALL:
         from .parse import parse
         _FORMAT_CALL.append(parse("prettyNum(.Internal(format(x, trim, digits, nsmall, width, 3L, na.encode)))")[0])
