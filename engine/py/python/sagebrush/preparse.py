@@ -288,8 +288,9 @@ def _definition(stmt):
 def _expression(code):
     code = _ellipsis(code)
     # R.0 -> R.gen(0), QQ['x'].0, C.0.ideal() (a digit after a dot is not a
-    # number literal); before the numbers, which would read .0 as a float
-    code = re.sub(r"(\b[A-Za-z_]\w*|[)\]])\.(\d+)\b(?![ \t]*[(\w])", r"\1.gen(\2)", code)
+    # number literal), whatever follows: M.0 in M, R.0(3); before the numbers,
+    # which would read .0 as a float
+    code = re.sub(r"(\b[^\W\d]\w*|[)\]])\.(\d+)\b", r"\1.gen(\2)", code)
     code = _numbers(code)
     code = _powers(code)
     return code
