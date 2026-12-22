@@ -1,0 +1,112 @@
+FldRatElt
+FldRatElt
+{ 1.00000000000000000000000000000, 1.50000000000000000000000000000 }
+Real field of precision 30
+{ 1.00000000000000000000000000000 }
+Real field of precision 30
+{ 1 }
+Rational Field
+FldRatElt
+{ 1 }
+Rational Field
+{ 1/2, 1 }
+Rational Field
+FldRatElt
+FldRatElt
+{@ 1, 2, 1/2 @}
+Rational Field
+FldRatElt
+{* 1, 2 *}
+Rational Field
+Real field of precision 30
+0
+{ 1, 2 }
+Finite field of size 3
+{ 2 }
+Finite field of size 3
+{ 1 }
+Finite field of size 3
+{ 1 }
+Finite field of size 3
+{ 1 }
+Residue class ring of integers modulo 6
+{
+    2
+}
+Univariate Polynomial Ring in x over Rational Field
+RngUPolElt
+Univariate Polynomial Ring in x over Rational Field
+1
+true
+3
+true
+2
+{@ 2 @}
+Rational Field
+Rational Field
+Real field of precision 30
+{ 1.50000000000000000000000000000 }
+{ 1.500000000, 1.250000000 }
+Real field of precision 10
+{ 1, 2, 3 }
+Rational Field
+FldRatElt
+FldRatElt
+Rational Field
+Rational Field
+Rational Field
+false
+true
+true
+{* 1, 2^^2, 3 *}
+{* 1 *}
+{* 1 *}
+false
+false
+true
+{* 1 *}
+{* 1/2, 1 *}
+{* a, b *}
+{* 2 *}
+Rational Field
+false
+true
+[ 1, 1/2 ]
+FldRatElt
+[ 1.00000000000000000000000000000, 1.50000000000000000000000000000 ]
+[ 1.00000000000000000000000000000, 1.50000000000000000000000000000 ]
+[ 1.000000000, 2.000000000, 1.500000000 ]
+[ 1.00000000000000000000000000000, 2.00000000000000000000000000000, 
+1.50000000000000000000000000000 ]
+[ 1.50000000000000000000000000000, 1.00000000000000000000000000000, 
+2.00000000000000000000000000000 ]
+[ 1.50000000000000000000000000000 ]
+[ 1.00000000000000000000000000000, 2.00000000000000000000000000000, 
+3.00000000000000000000000000000, 1.50000000000000000000000000000 ]
+[ 1 ]
+[ 1.500000000, 1.250000000 ]
+Rational Field
+FldRatElt
+[ 1, 1/2 ]
+[ 1.00000000000000000000000000000, 1.50000000000000000000000000000 ]
+false
+true
+false
+8
+{@ 8, 4 @}
+{ 4, 6 }
+4
+false
+[ false, true ]
+true
+1
+[ 2, 1 ]
+{ 2 }
+3
+[
+    [ 2 ],
+    undef,
+    [ 1 ]
+]
+[ 2 ]
+[ 1 ]

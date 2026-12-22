@@ -18,6 +18,7 @@ export function isLazyLib(p) {
 // §6.3) holds its start's files; sprig-more and sprig-plot join as their first files land.
 export const LAZY_FAMILIES = {
   "magma-more": ["_magma_coeffpoly.py"],
+  "magma-universe": ["_magma_universe.py"],
   "rill-more": ["_rill/datasets.py", "_rill/graphics.py", "_rill/kernels.py", "_rill/packed.py"],
   "rill-dplyr": ["_rill/dplyr/", "_rill/tibble.py"],
   "rill-data": ["_rill/data/"],

@@ -1,0 +1,12 @@
+{
+ "lib/_magma_universe.py :: _nested :: if made > _m._COLLECT_MAX: #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "Magma compatibility",
+  "reason": "Inner sequences converted into the collection's common universe: the collection bound, before each is made"
+ }
+}
