@@ -709,6 +709,98 @@ try {
       [lifecycle.live, lifecycle.reopened, remote].every(texts => JSON.stringify(texts) === JSON.stringify(expected)),
       "page switch " + scenario + " keeps each autosave in order " + JSON.stringify({ lifecycle, remote }));
   }
+  // One tab's history import lags behind its editor. The other opens
+  // the saved result and commits another edit before the import resolves.
+  const editor = `async () => {
+    const kernel = new T.WorkerKernel({ createWorker: () => ({ terminate() {}, postMessage() {} }) });
+    kernel.start();
+    const nb = T.createNotebook(document.body.appendChild(document.createElement("div")), { kernel, reactive: false });
+    const page = { nb, journalPage: T, kernels: new Map(), ttEl: { hidden: true }, historyDbReady: Promise.resolve(hdb),
+      IdbPatchStore: T.IdbPatchStore, loadHistory: async () => T };
+    const session = T.pageSession(page);
+    nb.on("change", (doc, base) => {
+      if (page.nbHistory) page.nbHistory.record(doc, base);
+      else page.historyQueue.push({ doc, base });
+    });
+    const show = async id => {
+      await nb.attach(new T.IdbStore(w.main, id));
+      page.current = { id };
+      return session.startHistory(id);
+    };
+    const type = async code => {
+      const ta = nb.cells()[0].ta;
+      ta.value = code;
+      ta.dispatchEvent(new Event("input", { bubbles: true }));
+      await nb.saved();
+    };
+    return { page, show, type, close() { nb.destroy(); page.nbHistory?.close(); } };
+  }`;
+  for (const delayDb of [false, true]) for (const kind of ["editor", "authored", "resume"]) {
+    const path = "/delayed-" + delayDb + "-" + kind + ".ipynb";
+    const ref = await A.ev(`(async () => {
+      const make = async path => (await w.create(path, { content: { mode: "python", cells: [{ id: "c", code: "print()" }] } })).ref;
+      const ref = await make("${path}"), away = await make("/away-delayed-${delayDb}-${kind}.ipynb");
+      const seed = await (${editor})();
+      await seed.show(ref);
+      await seed.page.nbHistory.store.appending;
+      seed.close();
+      let started;
+      const loading = new Promise(resolve => { started = resolve; });
+      const delay = new Promise(resolve => { window.releaseHistory = resolve; });
+      window.slow = await (${editor})();
+      if (${delayDb}) slow.page.historyDbReady = { then(done) { started(); delay.then(() => done(hdb)); } };
+      else slow.page.loadHistory = async () => { started(); await delay; return T; };
+      window.firstOpen = slow.show(ref);
+      await loading;
+      await slow.type("print(3)");
+      window.awayOpen = slow.show(away);
+      while (slow.page.current.id !== away) await new Promise(r => setTimeout(r, 5));
+      return ref;
+    })()`);
+    await B.ev(`(async () => {
+      const ref = ${JSON.stringify(ref)};
+      window.fast = await (${editor})();
+      await fast.show(ref);
+      const h = fast.page.nbHistory;
+      await h.store.appending;
+      if (${kind === "authored"}) {
+        T.installAgentHistory({ load: async () => T, db: async () => hdb, IdbPatchStore: T.IdbPatchStore,
+          shown: id => id === ref ? h : null });
+        await w.asAgent(author).write("${path}", { cells: [{ id: "c", code: "print(4)" }] }, { base: (await w.read("${path}")).rev });
+      } else await fast.type("print(4)");
+      await h.store.appending;
+      return true;
+    })()`);
+    const after = await A.ev(`(async () => {
+      let resumed;
+      if (${kind === "resume"}) {
+        resumed = slow.show(${JSON.stringify(ref)});
+        while (slow.page.current.id !== ${JSON.stringify(ref)}) await new Promise(r => setTimeout(r, 5));
+        await slow.type("print(5)");
+        await slow.type("print(3)");
+      }
+      releaseHistory();
+      await Promise.all([firstOpen, awayOpen, resumed]);
+      const ref = ${JSON.stringify(ref)};
+      await navigator.locks.request("sagebrush-workspace", () => {});
+      if (!resumed) await slow.show(ref);
+      const h = slow.page.nbHistory;
+      await h.store.appending;
+      const live = h.versions().map(v => h.docAt(v.time).cells[0].code);
+      slow.close();
+      return { live, stored: (await versionsOf(ref)).map(v => v.cells[0]), saved: (await w.read("${path}")).content.cells[0].code };
+    })()`);
+    const seen = await B.ev(`(() => {
+      const h = fast.page.nbHistory;
+      const texts = h.versions().map(v => h.docAt(v.time).cells[0].code);
+      fast.close();
+      return texts;
+    })()`);
+    const expected = ["print()", "print(3)", "print(4)"];
+    if (kind === "resume") expected.push("print(5)", "print(3)");
+    check(after.saved === expected.at(-1) && [after.live, after.stored, seen].every(v => JSON.stringify(v) === JSON.stringify(expected)),
+      "delayed " + (delayDb ? "database" : "module") + " respects another tab's save (" + kind + ") " + JSON.stringify({ after, seen }));
+  }
   // Unopened notebooks: exercise the actual headless store, including the first recovery.
   await A.ev(`(async () => {
     T.registerJournalWriter("notebooks");
