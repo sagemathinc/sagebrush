@@ -927,49 +927,6 @@ def _print_control_order(args):
                 yield name, value
 
 
-def _frame_print_args(call, args):
-    """print(<a data frame>)'s arguments that count.  print.data.frame has digits, quote, right, row.names and max after
-    its `...`, so only their full names reach them: print(d, dig = 3), print(d, 3) and print(d, qu = TRUE) print as
-    print(d) does (R 4.5.3).  What `...` passes on is still checked, print(d, dig = 0) is "invalid printing digits 0":
-    a value that isn't valid digits is refused, and so are two such arguments that print.default reads by position."""
-    kept, named, unnamed = [], [], 0
-    for (name, v), (tag, _) in zip(args, call.args):
-        if name not in ("digits", "quote") or tag == name:
-            kept.append((name, v))
-            continue
-        if tag:
-            named.append(tag)
-        else:
-            unnamed += 1
-        if name == "digits" or not tag:
-            d, warning = _digits_integer(v)
-            if v is not NULL and (warning or d is None or not 1 <= d <= 22):
-                raise NotSupported("print() of a data frame with this argument")
-    if unnamed > 1 or unnamed and any("digits".startswith(t) for t in named):
-        # (print.default takes the second by position: R's error is "invalid 'na.print' specification")
-        raise NotSupported("print() of a data frame with these arguments")
-    return kept
-
-
-def _list_class(v, name):
-    return isinstance(v, RList) and v.attrs and "class" in v.attrs and name in v.attrs["class"].data
-
-
-def _unjustified(v):
-    """Whether print(v, right = TRUE) is print(v): a value without strings to justify (R 4.5.3)."""
-    if v is NULL or isinstance(v, (RClosure, RBuiltin, REnv, Lang, Sym)):
-        return True
-    if isinstance(v, RList):
-        return any(_list_class(v, c) for c in ("lm", "summary.lm", "warnings"))
-    if not isinstance(v, RVector) or factors.is_factor(v):
-        return False
-    if _is_table_class(v):
-        # (counts and proportions are justified right already; summary("a") is a table of strings under its names)
-        return v.type != "character" or "dim" not in v.attrs
-    return v.type != "character" and (set(v.attrs or ()) <= {"names", "dim", "dimnames", "origin"}
-                                      or any(has_class(v, c) for c in ("AsIs", "difftime")))
-
-
 def print_(sess, call, args):
     # (a loaded package's print method for x's class takes the call's arguments: print.tbl_df's width; dispatch.py)
     if sess.s3_methods:
@@ -983,7 +940,8 @@ def print_(sess, call, args):
     v, digits, width, max_print, quote, right, gap = NULL, None, None, None, None, None, 1
     method = Lang(sym("print.default"), call.args)
     if any(name == "x" and frames.is_df(a) for name, a in args):
-        args = _frame_print_args(call, args)
+        from .tables import frame_print_args
+        args = frame_print_args(call, args)
     # (a Date prints by print.Date: digits and a TRUE or FALSE quote, nothing else yet)
     date = any(name == "x" and has_class(a, "Date") for name, a in args)
     factor = any(name == "x" and factors.is_factor(a) for name, a in args)
@@ -1006,11 +964,8 @@ def print_(sess, call, args):
                 raise _print_error("invalid printing digits %d" % (-2147483648 if d is None else d), method)
             digits = d
         elif name == "width" and factor:
-            # (print.factor's own: the levels line's, any number, print(f, width = 1); R's errors for others come
-            # after the labels)
-            if not (isinstance(a, RVector) and a.type in ("double", "integer", "logical") and len(a.data) == 1
-                    and not a.attrs and a.data[0] is not None and a.data[0] == a.data[0]):
-                raise NotSupported("print() of a factor with this width")
+            from .tables import check_factor_width
+            check_factor_width(a)
             width = a.data[0]
         elif name == "width" and a is not NULL:
             width, warning = _digits_integer(a)
@@ -1044,27 +999,9 @@ def print_(sess, call, args):
     for name, _ in args:
         if name in ("print.gap", "na.print") and not table:
             raise NotSupported("print(%s =) of this kind of value" % name)
-    summary_lm = _list_class(v, "summary.lm")
-    if quote and (table and v.data or factor and (v.data or factors.levels_of(v)) or summary_lm):
-        # (R quotes a factor's labels and levels, and a table's and a summary's numbers)
-        raise NotSupported("print(quote = TRUE) of this kind of value")
-    if quote is False and not date and not table and not frames.is_df(v) and (not isinstance(v, RVector) or v.type == "character" or v.attrs) and not (
-            # (a non-character matrix whose element names are empty prints the same either way: R 4.5.3,
-            # <0 x 0 matrix>, then attr(,"names") and character(0))
-            isinstance(v, RVector) and v.type != "character" and v.attrs and "dim" in v.attrs
-            and set(v.attrs) <= {"dim", "dimnames", "names"}
-            and isinstance(v.attrs.get("names"), RVector) and not v.attrs["names"].data):
-        raise NotSupported("print(quote = FALSE) of this kind of value")
-    if right and not frames.is_df(v) and not _unjustified(v) and not (
-            factors.is_factor(v) and "dim" not in v.attrs) and not (
-            # (strings with a class, more than two extents or other attributes aren't fitted; a list's are justified
-            # element by element)
-            isinstance(v, (RVector, RList)) and (set(v.attrs or ()) <= {"names"} or isinstance(v, RVector)
-            and ("dim" in v.attrs and len(v.attrs["dim"].data) <= 2 and set(v.attrs) <= {"dim", "dimnames"}
-                 or has_class(v, "AsIs") and len(v.attrs["class"].data) == 1 and set(v.attrs) <= {"names", "class"}))):
-        raise NotSupported("print(right = TRUE) of this kind of value")
-    if right is False and summary_lm:
-        raise NotSupported("print(right = FALSE) of this kind of value")
+    if quote is not None or right is not None:
+        from .tables import check_print_args
+        check_print_args(v, quote, right, date, table)
     print_value(sess, v, digits, width, max_print, gap, quote=quote, right=right)
     sess.visible = False
     return v

@@ -2,11 +2,11 @@
 
 import math
 
-from . import mem
+from . import fmt, mem
 from .args import Closure, match
 from .eval import Callback, NotSupported, RError, _Promise, _aliased, _condition
 from .lists import RANK, _element, names_of
-from .values import GLOBAL_ENV, MISSING, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym, chr_, has_class, lgl, sym
+from .values import GLOBAL_ENV, MISSING, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, ShownCall, Sym, chr_, has_class, lgl, sym
 
 # (the call lapply, sapply and vapply make of FUN, which names it in an error's header and on the "Calls:" line,
 # R 4.5.3: "Error in FUN(X[[i]], ...) : x", "Calls: lapply -> FUN")
@@ -406,12 +406,55 @@ def _has_jump(v):
     return False
 
 
+def vector_expr(value, nm=None):
+    """The expression a vector named nm deparses as (R 4.5.3), its first line right however long it is, or None."""
+    vals = value.data
+    if value.type == "integer" and len(vals) > 1 and nm is None and None not in vals and \
+            (all(b == a + 1 for a, b in zip(vals, vals[1:])) or all(b == a - 1 for a, b in zip(vals, vals[1:]))):
+        # (consecutive integers, up or down: R deparses 7:8 and 2:1, always in digits, 100000:100001)
+        return ShownCall(sym(":"), [(None, RVector("integer", [vals[0]])), (None, RVector("integer", [vals[-1]]))],
+                         "%d:%d" % (vals[0], vals[-1]))
+    if len(vals) == 1 and nm is None:
+        return RVector(value.type, vals)
+    if value.type not in ("character", "logical", "integer", "double", "complex"):
+        return None
+    # (several elements break as a vector's, also after the last one; a named one, c(y = "z"), as a call's; integers
+    # not consecutive as c(1L, 3L), R 4.5.3.  An NA among other values is plain NA, its type theirs: c("z", NA),
+    # c(5L, NA); all NA keep theirs, c(NA_integer_, NA_integer_))
+    some = any(e is not None for e in vals)
+    # (an element is a character and a separator at least, so the first line never reaches past fmt.DEPARSE_CUTOFF of them)
+    return (fmt.VectorCall if len(vals) > 1 else Lang)(
+        sym("c"), [(None if nm is None else nm.data[k], RVector("logical" if some and e is None else value.type, [e]))
+                   for k, e in enumerate(vals[:fmt.DEPARSE_CUTOFF])])
+
+
+def written_name(e):
+    """The name data.frame() makes, before check.names, for an argument written as e: the first line of its deparse.
+    A vector do.call() passed is written as itself, do.call(data.frame, list(1:2, c(3, 5))) has the columns X1.2 and
+    c.3..5. (R 4.5.3, rill-tests/apply/test_2.R)."""
+    if e is None:
+        raise NotSupported("data.frame() called by this function")
+    if not isinstance(e, RVector):
+        if fmt.warning_call(e) is None:
+            raise NotSupported("data.frame() of an unnamed argument with attributes in do.call()")
+        return fmt.deparse_call_line(e)
+    nm = e.attrs.get("names") if e.attrs else None
+    if e.attrs and (nm is None or len(e.attrs) > 1):
+        # (R writes structure(...), of a factor's codes and levels)
+        raise NotSupported("data.frame() of an unnamed argument with attributes in do.call()")
+    if nm is not None and (not e.data or e.type == "integer" or not all(n and fmt.syntactic(n) for n in nm.data)):
+        # (named consecutive integers are structure(1:2, names = ...), and a name may be quoted, c("a b" = 1))
+        raise NotSupported("data.frame() of an unnamed argument with these names in do.call()")
+    if not e.data:
+        return "%s(0)" % ("numeric" if e.type == "double" else e.type)
+    return fmt.deparse_call_line(vector_expr(e, nm))
+
+
 def _quoted(v):
     """base::quote(v), as do.call(quote = TRUE) writes an argument: a vector as it deparses."""
-    from . import fmt
     whole = v
     if isinstance(v, RVector) and v.data and (not v.attrs or set(v.attrs) == {"names"}):
-        whole = fmt.vector_expr(v, (v.attrs or {}).get("names")) or v
+        whole = vector_expr(v, (v.attrs or {}).get("names")) or v
     return Lang(Lang(sym("::"), [(None, sym("base")), (None, sym("quote"))]), [(None, whole)])
 
 

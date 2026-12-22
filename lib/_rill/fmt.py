@@ -10,7 +10,7 @@ lists, matrices and the rest.
 
 import math
 
-from .values import MISSING, NULL, Formals, Lang, Missing, Placeholder, RClosure, ShownCall, Sym, RVector, cplx_na, cplx_parts, sym
+from .values import MISSING, NULL, Formals, Lang, Missing, Placeholder, RClosure, ShownCall, Sym, RVector, cplx_na, cplx_parts
 
 
 class Options:
@@ -476,28 +476,6 @@ class VectorCall(Lang):
     """A vector shown as the call c(...) that makes it, deparsed as R deparses the vector itself: its line may also
     break after its last element, before its ")" (R 4.5.3: a warning's `value = c("aaaaaaaaaa", "bbbbbbbbbb" :`)."""
     __slots__ = ()
-
-
-def vector_expr(value, nm=None):
-    """The expression a vector named nm deparses as (R 4.5.3), its first line right however long it is, or None."""
-    vals = value.data
-    if value.type == "integer" and len(vals) > 1 and nm is None and None not in vals and \
-            (all(b == a + 1 for a, b in zip(vals, vals[1:])) or all(b == a - 1 for a, b in zip(vals, vals[1:]))):
-        # (consecutive integers, up or down: R deparses 7:8 and 2:1, always in digits, 100000:100001)
-        return ShownCall(sym(":"), [(None, RVector("integer", [vals[0]])), (None, RVector("integer", [vals[-1]]))],
-                         "%d:%d" % (vals[0], vals[-1]))
-    if len(vals) == 1 and nm is None:
-        return RVector(value.type, vals)
-    if value.type not in ("character", "logical", "integer", "double", "complex"):
-        return None
-    # (several elements break as a vector's, also after the last one; a named one, c(y = "z"), as a call's; integers
-    # not consecutive as c(1L, 3L), R 4.5.3.  An NA among other values is plain NA, its type theirs: c("z", NA),
-    # c(5L, NA); all NA keep theirs, c(NA_integer_, NA_integer_))
-    some = any(e is not None for e in vals)
-    # (an element is a character and a separator at least, so the first line never reaches past DEPARSE_CUTOFF of them)
-    return (VectorCall if len(vals) > 1 else Lang)(
-        sym("c"), [(None if nm is None else nm.data[k], RVector("logical" if some and e is None else value.type, [e]))
-                   for k, e in enumerate(vals[:DEPARSE_CUTOFF])])
 
 
 NEWLINE = object()  # (a line break deparse always makes: inside braces)

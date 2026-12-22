@@ -12,9 +12,10 @@ Each builtin is called as f(session, call, args), args being (formal or name, va
 
 import math
 
-from . import factors, fmt, mem
+from . import factors, fmt, frames, mem
+from .base import _digits_integer, _is_table_class
 from .eval import NotSupported, RError, argument_expr
-from .values import MISSING, NULL, Lang, RList, RVector, Sym, sym
+from .values import MISSING, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym, has_class, sym
 
 USE_NA = ("no", "ifany", "always")
 # (prop.table's live bytes per group total while it sums, beyond the result's doubles: its list slot, an extended
@@ -433,3 +434,84 @@ def print_table(sess, v, opts, max_print=None, gap=1, left=False):
                     omitted.append("%d %s%s" % (count, label, "s" if count != 1 else ""))
             if omitted:
                 write(" [ reached 'max' / getOption(\"max.print\") -- omitted %s ]\n" % " and ".join(omitted))
+
+
+# print()'s quote, right and width, checked here so that Rill's start doesn't carry them: base.print_ asks only when
+# one of them is given.
+
+
+def frame_print_args(call, args):
+    """print(<a data frame>)'s arguments that count.  print.data.frame has digits, quote, right, row.names and max after
+    its `...`, so only their full names reach them: print(d, dig = 3), print(d, 3) and print(d, qu = TRUE) print as
+    print(d) does (R 4.5.3).  What `...` passes on is still checked, print(d, dig = 0) is "invalid printing digits 0":
+    a value that isn't valid digits is refused, and so are two such arguments that print.default reads by position."""
+    kept, named, unnamed = [], [], 0
+    for (name, v), (tag, _) in zip(args, call.args):
+        if name not in ("digits", "quote") or tag == name:
+            kept.append((name, v))
+            continue
+        if tag:
+            named.append(tag)
+        else:
+            unnamed += 1
+        if name == "digits" or not tag:
+            d, warning = _digits_integer(v)
+            if v is not NULL and (warning or d is None or not 1 <= d <= 22):
+                raise NotSupported("print() of a data frame with this argument")
+    if unnamed > 1 or unnamed and any("digits".startswith(t) for t in named):
+        # (print.default takes the second by position: R's error is "invalid 'na.print' specification")
+        raise NotSupported("print() of a data frame with these arguments")
+    return kept
+
+
+def _list_class(v, name):
+    return isinstance(v, RList) and v.attrs and "class" in v.attrs and name in v.attrs["class"].data
+
+
+def _unjustified(v):
+    """Whether print(v, right = TRUE) is print(v): a value without strings to justify (R 4.5.3)."""
+    if v is NULL or isinstance(v, (RClosure, RBuiltin, REnv, Lang, Sym)):
+        return True
+    if isinstance(v, RList):
+        return any(_list_class(v, c) for c in ("lm", "summary.lm", "warnings"))
+    if not isinstance(v, RVector) or factors.is_factor(v):
+        return False
+    if _is_table_class(v):
+        # (counts and proportions are justified right already; summary("a") is a table of strings under its names)
+        return v.type != "character" or "dim" not in v.attrs
+    return v.type != "character" and (set(v.attrs or ()) <= {"names", "dim", "dimnames", "origin"}
+                                      or any(has_class(v, c) for c in ("AsIs", "difftime")))
+
+
+def check_factor_width(a):
+    # (print.factor's own: the levels line's, any number, print(f, width = 1); R's errors for others come
+    # after the labels)
+    if not (isinstance(a, RVector) and a.type in ("double", "integer", "logical") and len(a.data) == 1
+            and not a.attrs and a.data[0] is not None and a.data[0] == a.data[0]):
+        raise NotSupported("print() of a factor with this width")
+
+
+def check_print_args(v, quote, right, date, table):
+    """Refuse the values Rill doesn't print with this quote or right yet (None where it isn't given)."""
+    factor = factors.is_factor(v)
+    summary_lm = _list_class(v, "summary.lm")
+    if quote and (table and v.data or factor and (v.data or factors.levels_of(v)) or summary_lm):
+        # (R quotes a factor's labels and levels, and a table's and a summary's numbers)
+        raise NotSupported("print(quote = TRUE) of this kind of value")
+    if quote is False and not date and not table and not frames.is_df(v) and (not isinstance(v, RVector) or v.type == "character" or v.attrs) and not (
+            # (a non-character matrix whose element names are empty prints the same either way: R 4.5.3,
+            # <0 x 0 matrix>, then attr(,"names") and character(0))
+            isinstance(v, RVector) and v.type != "character" and v.attrs and "dim" in v.attrs
+            and set(v.attrs) <= {"dim", "dimnames", "names"}
+            and isinstance(v.attrs.get("names"), RVector) and not v.attrs["names"].data):
+        raise NotSupported("print(quote = FALSE) of this kind of value")
+    if right and not frames.is_df(v) and not _unjustified(v) and not (
+            factors.is_factor(v) and "dim" not in v.attrs) and not (
+            # (strings with a class, more than two extents or other attributes aren't fitted; a list's are justified
+            # element by element)
+            isinstance(v, (RVector, RList)) and (set(v.attrs or ()) <= {"names"} or isinstance(v, RVector)
+            and ("dim" in v.attrs and len(v.attrs["dim"].data) <= 2 and set(v.attrs) <= {"dim", "dimnames"}
+                 or has_class(v, "AsIs") and len(v.attrs["class"].data) == 1 and set(v.attrs) <= {"names", "class"}))):
+        raise NotSupported("print(right = TRUE) of this kind of value")
+    if right is False and summary_lm:
+        raise NotSupported("print(right = FALSE) of this kind of value")
