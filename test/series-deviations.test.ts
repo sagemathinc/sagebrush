@@ -34,3 +34,10 @@ for A, B in ((K, RR), (K, CC), (K, AA), (AA, RR), (QQbar, CC), (QQ['a'].fraction
 print("done")
 `), ["done"]);
 });
+
+test("a power series and an element of Frac(QQ['u']) meet in the Laurent series ring, as in Sage 10.10", () => {
+  assert.deepEqual(sage(`
+u = PowerSeriesRing(QQ, 'u').gen(); p = QQ['u'].gen()
+for r in (u + 1/(1 + p) + O(u^3), 1/(1 + p) + u + O(u^3), u + 1/p): print(r, '|', r.parent())
+`), ["1 + u^2 + O(u^3)", "1 + u^2 + O(u^3)", "u^-1 + u"].map((r) => r + " | Laurent Series Ring in u over Rational Field"));
+});
