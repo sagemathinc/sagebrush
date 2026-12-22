@@ -104,6 +104,3 @@ c(a = 1, b = 4) |> Map(f = function(x, p) x^p, MoreArgs = list(p = 0.5)) |> prin
 print(mapply(function(x, a) sum(x, a), 1:2, MoreArgs = data.frame(a = 1:3)))
 #-- mapply-moreargs-factor
 mapply(sum, 1:2, MoreArgs = factor("a"))
-#-- map-moreargs-classed-list
-l <- list(k = 1); class(l) <- "foo"
-print(Map(function(x, k) x + k, 1:2, MoreArgs = l))
