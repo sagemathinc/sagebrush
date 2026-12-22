@@ -27,21 +27,33 @@ _pyjs_help.py
 _special.py
 _viewer3d.py
 "
-pairs=""
+pairs=()
 for src in lib/sage*.py lib/_sage*.py; do
   case $src in lib/_sage_lazy_fixture.py) continue ;; esac  # (a test's module: not in the package)
-  pairs="$pairs $src:$DEST/_sagelib/${src#lib/}"
+  pairs+=("$src:$DEST/_sagelib/${src#lib/}")
 done
-for f in $SHARED; do pairs="$pairs lib/$f:$DEST/_sagelib/$f"; done
-for f in _farey.py nf.py poly.py linalg.py preparse.py records.py progress.py _estimates.py; do pairs="$pairs lib/sagebrush/$f:$DEST/$f"; done
+for f in $SHARED; do pairs+=("lib/$f:$DEST/_sagelib/$f"); done
+for f in _farey.py nf.py poly.py linalg.py preparse.py records.py progress.py _estimates.py; do pairs+=("lib/sagebrush/$f:$DEST/$f"); done
 # (and Sage mode's packages, packages/<name>/py/*.py, which lib/ no longer
 # has: scripts/packages.mjs; the CPython package keeps them as before)
-for f in packages/cremona-small/py/*.py; do pairs="$pairs $f:$DEST/_sagelib/${f##*/}"; done
+for f in packages/cremona-small/py/*.py; do pairs+=("$f:$DEST/_sagelib/${f##*/}"); done
 # (and the workspace verbs' schema, for sagebrush-mcp's workspace tools:
 # web/workspace/schema.json, written by web/workspace/verbs.ts)
-[ -f web/workspace/schema.json ] && pairs="$pairs web/workspace/schema.json:$DEST/workspace_schema.json"
+[ -f web/workspace/schema.json ] && pairs+=("web/workspace/schema.json:$DEST/workspace_schema.json")
 bad=0
-for pair in $pairs; do
+# (a copy whose source is gone, deleted or renamed: reported by --check, else removed.  _sbraster.py is the
+# package's own file, not a copy)
+for dst in "$DEST"/_sagelib/*.py; do
+  [ -e "$dst" ] || continue
+  [ "${dst##*/}" = _sbraster.py ] && continue
+  for pair in "${pairs[@]}"; do [ "${pair#*:}" = "$dst" ] && continue 2; done
+  if [ "$1" = "--check" ]; then
+    echo "no source: $dst (run scripts/sync-python-package.sh)"; bad=1
+  else
+    echo "removed, its source is gone: $dst"; rm "$dst"
+  fi
+done
+for pair in "${pairs[@]}"; do
   src=${pair%%:*}; dst=${pair#*:}
   if [ "$1" = "--check" ]; then
     cmp -s "$src" "$dst" || { echo "out of date: $dst (run scripts/sync-python-package.sh)"; bad=1; }
