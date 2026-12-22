@@ -143,3 +143,36 @@ The first version, with a series for each $n$, was 3.5–8× slower than this.
 3. Fewer terms with complex $t$ for large $|\operatorname{Im} s|$.
 4. `analytic_rank` on the balls.
 5. Zeros to height 60, with Turing's method.
+
+### Performance round 2 (fixed-width balls)
+
+`engine/ap/src/fball.rs` is a ball with an `i128` midpoint (120 significant bits) and an `f64` radius.
+- The midpoints are exact up to truncation, and the truncation is added to the radius.
+- The radii are rounded to nearest, then moved up by `next_up`.
+- Tests: random operations against 1000-bit BigInt balls, magnitude bounds, and conversions.
+
+`part_sum_fast` runs the whole inner loop on these balls whenever 120 bits cover the target, the $M$ terms' rounding and the cancellation (otherwise the BigInt path stays).
+- **One table** of $\log n$, $n^{s}$ and $n^{-s}$ per $s$ is shared by both halves ($n^{2-s} = n^2 n^{-s}$) and both splitting points.
+- **Reciprocals** replace divisions in the stepping.
+- **Real $s$** drops the imaginary enclosures, since the true values are real.
+- **Check once per curve:** later calls pass the root number and skip the second splitting point (`l_values_checked(..., false)`; `_sage_ec.lseries_values` does this after a curve's first evaluation).
+
+**Native timings, 53-bit target.** "Unchecked" reuses the table, like a repeated PARI call:
+
+| curve | $L(1)$ checked / unchecked | $L^{(0..3)}(1)$ | $L(1+5i)$ | PARI `lfun(E,1)` |
+|---|---|---|---|---|
+| 11a1 | 11.7 / 2.3 ms | 13.0 / 5.8 ms | 28.0 / 4.9 ms | 2.1 ms |
+| 37a1 | 6.6 / 2.5 ms | 15.2 / 7.3 ms | 14.9 / 5.8 ms | 2.2 ms |
+| 389a1 | 11.8 / 4.0 ms | 28.4 / 12.0 ms | 28.0 / 9.6 ms | 1.1 ms |
+| 5077a1 | 29.4 / 8.7 ms | 72.2 / 29.0 ms | 69.0 / 19.2 ms | 2.0 ms |
+
+Unchecked, this is 1.1–14× PARI. At 128 bits the BigInt path is still used: 25–290 ms.
+
+**On the user path (wasm),** after a curve's first evaluation:
+- $L(1.5)$: 11–39 ms;
+- $L''(1)$: 18–70 ms.
+
+**Next:**
+1. A three-limb fixed-width ball for 128-bit targets.
+2. The power table's per-prime exponentials (the first call's cost).
+3. Fewer stepping terms, with a larger Cauchy radius.
