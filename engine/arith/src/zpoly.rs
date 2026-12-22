@@ -695,11 +695,45 @@ fn primitive_sign(a: ZPoly) -> ZPoly {
     }
 }
 
+// A unit degree drop makes the next Ducos row a linear combination
+// of g, r and x*r. Amortize the divisions across the whole row on
+// wasm. With l=lc(g), b=lc(r), the three multipliers are
+//    (b^2, l*r[k-1] - b*g[k], -l*b) / (s*l).
+// Truncate each toward zero on a grid of spacing 2^-h. Each input
+// coefficient has magnitude < 2^(h-3), so the error in the sum is
+// < 3/8. The exact sum is integral: rounding recovers it, even for
+// cancellations and negative values. All operations are on integers.
+fn next_linear(g: &[BigInt], r: &[BigInt], s: &BigInt, h: u64) -> ZPoly {
+    let k = r.len() - 1;
+    let (l, b) = (&g[k + 1], &r[k]);
+    let den = l * s;
+    let u = ((b * b) << h) / &den;
+    let v = ((l * &r[k - 1] - b * &g[k]) << h) / den;
+    let w = (b << h) / s;
+    let half = BigInt::one() << (h - 1);
+    let mut t = Vec::with_capacity(k);
+    for j in 0..k {
+        if j % 256 == 0 {
+            sagebrush_interrupt::check();
+        }
+        let mut x = &u * &g[j] + &v * &r[j];
+        if j > 0 {
+            x -= &w * &r[j - 1];
+        }
+        t.push((x + &half) >> h);
+    }
+    trim(t)
+}
+
 /// Ducos' subresultant PRS, in increasing determinant index. Both
 /// arguments must be trimmed and nonzero. Keep the indices for QQ:
 /// the exponent used to undo denominator clearing depends on the
 /// index, which need not equal the degree.
-pub fn subresultants(mut a: ZPoly, mut g: ZPoly) -> Vec<(usize, ZPoly)> {
+pub fn subresultants(a: ZPoly, g: ZPoly) -> Vec<(usize, ZPoly)> {
+    subresultants_impl(a, g, cfg!(target_arch = "wasm32"))
+}
+
+fn subresultants_impl(mut a: ZPoly, mut g: ZPoly, linear: bool) -> Vec<(usize, ZPoly)> {
     use sagebrush_bigint::div_exact;
     if a.len() < g.len() {
         std::mem::swap(&mut a, &mut g);
@@ -763,6 +797,20 @@ pub fn subresultants(mut a: ZPoly, mut g: ZPoly) -> Vec<(usize, ZPoly)> {
         }
         let row = &out.last().unwrap().1;
         let c = &row[k];
+
+        // Amortize setup only on wide rows with comparable operand
+        // sizes. Keep short products short when a pivot is small.
+        if linear && d == 1 && k >= 8 {
+            let pivot = b.bits().min(l.bits()).min(s.bits());
+            let bits = max_bits(&g).max(max_bits(&r));
+            if pivot >= 256 && bits <= 2 * pivot {
+                let t = next_linear(&g, &r, &s, bits + 3);
+                s = c.clone();
+                g = r;
+                r = t;
+                continue;
+            }
+        }
 
         // H_i = c*x^i mod r. Start at H_k=c*x^k-C and accumulate
         // T=sum_{i<n} g_i H_i. Ducos' exact divisions give T/l
@@ -999,7 +1047,7 @@ mod tests {
     #[test]
     fn subresultants_commute_with_reduction() {
         let mut seed = 41717;
-        for (m, n, bits) in [(7, 7, 8), (11, 8, 4), (23, 18, 127), (30, 2, 16)] {
+        for (m, n, bits) in [(7, 7, 8), (11, 8, 4), (23, 18, 127), (30, 2, 16), (32, 32, 64)] {
             for _ in 0..12 {
                 let mut a = rand_poly(m + 1, bits, &mut seed);
                 let mut b = rand_poly(n + 1, bits, &mut seed);
@@ -1009,6 +1057,7 @@ mod tests {
                     }
                 }
                 let rows = subresultants(a.clone(), b.clone());
+                assert_eq!(subresultants_impl(a.clone(), b.clone(), true), rows);
                 let r = rows.first().filter(|(j, _)| *j == 0).map(|(_, v)| v[0].clone()).unwrap_or_default();
                 assert_eq!(r, resultant(&a, &b));
                 for p in [2, 3, 1000003, 9223372036854775783] {

@@ -60,6 +60,34 @@ def check(R, f, g, rows):
         assert h.degree() == g.degree()
 
 
+# Sage 10.10, dense benchmark inputs. Fold every signed numerator
+# and denominator in row order, including the large middle rows.
+def pinned(base, n):
+    from operator import xor
+    R = PolynomialRing(base, "x")
+    state = 123456789
+    mask = 2**64 - 1
+
+    def coeff():
+        nonlocal state
+        state = xor(state, (state << 13) & mask)
+        state = xor(state, state >> 7)
+        state = xor(state, (state << 17) & mask)
+        return state - 2**63 if base is ZZ else QQ(state % 2**31) / 6
+
+    a, b = [R([coeff() for i in range(n + 1)]) for _ in range(2)]
+    rows = a.subresultants(b)
+    h = 0
+    for r in rows:
+        for c in r.list():
+            num, den = (int(c), 1) if base is ZZ else (int(c.numerator()), int(c.denominator()))
+            h = (h * 65537 + num * 257 + den) % 1000000007
+    return len(rows), h
+
+
+assert pinned(ZZ, 64) == (64, 529681702)
+assert pinned(QQ, 64) == (64, 101287834)
+
 random_source = rng.Random(20261222)
 cases = [
     ([1, 0, 1], [0, 1]),
