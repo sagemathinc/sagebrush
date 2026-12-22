@@ -141,6 +141,9 @@ try {
     }
   };
   await refusesOthers("");
+  // (and the notebook shown in the page, whose own run would be the page's: a build without GNU Octave, as CI's)
+  check(await evaluate(`(async () => { const e = await window.__ws.stat("/rv/octave.ipynb"); await sagebrush.open(e.ref); return sagebrush.notebook.mode; })()`) === "octave", "(the GNU Octave notebook shown in the page)");
+  await refusesOthers("");
   // ---- a worktree: this grant's branch, seen as "/" (W1)
   const gb = `${url}${gbName}`;
   r = await evaluate(`(async () => {

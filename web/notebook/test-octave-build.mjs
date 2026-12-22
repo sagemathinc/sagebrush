@@ -1,7 +1,7 @@
 // ci: web-browser/notebook order=250
 // GNU Octave in the built notebook page, at every way in: the language menu (with ?fallback-runtimes), a notebook saved
 // in that language, a reload, a new notebook. In a build without the runtime (CI's), the menu doesn't offer it, and a
-// saved notebook keeps its language and says "GNU Octave isn't available in this build", loading nothing. In a build with
+// saved notebook keeps its language and says "GNU Octave isn't available in this build", loading nothing, and no way to run it touches its saved outputs. In a build with
 // it (scripts/vendor-octave.mjs), the menu offers it, and with one of its files missing the cell names the file.
 // Either way, a Python notebook opened next still runs; a Python file opened from a notebook in another language is a
 // Python notebook; a board made from one says it is in Python; and the Console, which has only Sagebrush's interpreter,
@@ -23,6 +23,10 @@ console.log(`(a build ${built ? "with" : "without"} GNU Octave)`);
 const J = JSON.stringify;
 const UNAVAILABLE = "GNU Octave isn't available in this build";
 const expected = built ? `MATLAB (GNU Octave) couldn't start: its runtime file ${file} couldn't be downloaded` : UNAVAILABLE + ".";
+const REFUSED = UNAVAILABLE + ", so nothing was run. Saved outputs are unchanged.";
+// (the bar that says it, and whether a person sees it: shown, inside the window, nothing over it)
+const BAR = `(() => { const e = document.querySelector("#octave-refused"), b = e.getBoundingClientRect(), over = document.elementFromPoint(b.left + 20, b.top + b.height / 2);
+  return { text: e.hidden ? null : e.textContent, seen: !e.hidden && b.height > 0 && b.top >= 0 && b.bottom <= innerHeight && over === e, scrolled: scrollY }; })()`;
 const br = await browser();
 const check = (ok, name, detail) => { assert.ok(ok, name + (detail === undefined ? "" : " " + J(detail))); console.log("ok   " + name); };
 try {
@@ -58,9 +62,65 @@ try {
     const m = await menu();
     check(m.value === "octave" && m.text === "MATLAB (GNU Octave)", how + ": its language is kept", m);
     check(built ? m.info && !m.missing : m.missing && !m.info && m.title === UNAVAILABLE && /not available/.test(m.label), how + ": the menu and About say whether it can run", m);
-    const r = await run();
-    check(r.out.startsWith(expected) && r.state === "failed" && (built || r.out === expected), how + ": running a cell says why it can't", r);
+    if (built) {
+      const r = await run();
+      check(r.out.startsWith(expected) && r.state === "failed", how + ": running a cell says why it can't", r);
+    } else {
+      await run();
+      check((await t.ev(BAR)).text === REFUSED, how + ": running a cell says why it can't, in the page's bar", await t.ev(BAR));
+    }
     if (!built) check((await requests()).length === 0, how + ": nothing is loaded for it", await requests());
+  }
+
+  // 3b. a build without Octave: whatever asks for a run, the saved outputs stay, byte for byte, and the person sees why;
+  // an agent gets an error (the kernel said it only in place of each cell's outputs, which were then saved)
+  if (!built) for (const flags of ["", "&reactive=0"]) {
+    await t.send("Page.enable");
+    const tools = await t.send("Page.addScriptToEvaluateOnNewDocument", { source: "Object.defineProperty(navigator, 'modelContext', { configurable: true, value: { registerTool(x) { (window.__tools ??= {})[x.name] = x; } } });" });
+    const path = `/kept${flags ? "-plain" : ""}.ipynb`;
+    const kept = await t.ev(`sagebrush.workspace.create(${J(path)}, { mode: "octave", content: { mode: "octave", cells: Array.from({ length: 40 }, (_, i) => ({ id: "k" + i, code: i ? "x" + i + " = x" + (i - 1) + " + 1" : "x0 = 1", n: i + 1, outputs: [{ output_type: "stream", name: "stdout", text: "SAVED-" + i + "\\n" }] })) } }).then((e) => e.ref)`);
+    await open("?nb=" + encodeURIComponent(kept) + flags);
+    await t.until(`sagebrush.notebook.store.id === ${J(kept)} && document.querySelector("#cells").textContent.includes("SAVED-39")`);
+    const kind = flags ? "a plain notebook" : "a reactive notebook";
+    check(await t.ev("!!sagebrush.notebook.reactiveOn") === !flags, `(${kind})`);
+    const saved = () => t.ev(`(async () => { const nb = sagebrush.notebook; nb.flush(); await nb.saved(); const r = await sagebrush.workspace.read(${J(path)}); return JSON.stringify([r.rev, r.content]); })()`);
+    const shown = () => t.ev('sagebrush.notebook.cells().map((c) => c.out.textContent).join("|")');
+    const last = 'sagebrush.notebook.cells().at(-1)';
+    const key = (o) => async () => {
+      // (not the last cell: Shift+Enter there also adds a new one)
+      await t.ev(`(sagebrush.notebook.cells().at(-2).ta.focus(), 1)`);
+      for (const type of ["keyDown", "keyUp"]) await t.send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, ...o });
+    };
+    const click = (sel) => () => t.ev(`(${sel}.click(), 1)`);
+    const before = await saved(), outs = await shown();
+    for (const [how, go] of [
+      ["Run", click(last + '.el.querySelector(".runb")')], ["Shift+Enter", key({ modifiers: 8 })], ["Ctrl+Enter", key({ modifiers: 2 })],
+      ["Run all", click('document.querySelector("#runall")')],
+      ["Run stale", () => t.ev('sagebrush.notebook.runCells(["k0", "k39"], { budget: Infinity }).then(() => 1)')],
+      ["Restart, then Run all", async () => { await click('document.querySelector("#restart")')(); await t.until("sagebrush.kernel?.ready !== false", 60000); await click('document.querySelector("#runall")')(); }],
+    ]) {
+      await t.ev(`(document.querySelector("#octave-refused").hidden = true, ${last}.el.scrollIntoView({ block: "end" }), 1)`);
+      await go();
+      await new Promise((r) => setTimeout(r, 1200)); // (past the save that follows a change)
+      const bar = await t.ev(BAR), now = await saved(), o = await shown();
+      check(bar.text === REFUSED && bar.seen && bar.scrolled > 500, `${kind}, ${how}: the page says why nothing ran, in view far down the notebook`, bar);
+      check(now === before && o === outs, `${kind}, ${how}: the saved notebook and its outputs are unchanged`, { now: now.slice(0, 600), o: o.slice(0, 200) });
+    }
+    const tool = (name, args) => t.ev(`window.__tools[${J(name)}].execute(${J(args)}).then((r) => ({ error: !!r.isError, text: r.content.map((c) => c.text).join("") }))`, 60000);
+    for (const [name, args] of [["run_python", { code: "disp(1)" }], ["verify_notebook", {}]]) {
+      const r = await tool(name, args), now = await saved();
+      check(r.error && r.text.includes(REFUSED) && now === before, `${kind}, an agent's ${name}: an error naming GNU Octave, the notebook unchanged`, r);
+    }
+    // (an edit that takes away what the other cells use: made, said to have run nothing, and no cell rerun by itself)
+    const r = await tool("edit_notebook", { remove: ["k0"] });
+    check(r.error && r.text.startsWith("The edits were made") && r.text.includes(REFUSED), `${kind}, an agent's edit_notebook: made, and an error says nothing ran`, r);
+    await t.ev('(sagebrush.notebook.cells()[0].el.querySelector("[data-a=del]").click(), 1)');
+    await new Promise((r) => setTimeout(r, 2500));
+    const left = JSON.parse(await saved())[1].cells;
+    check(left.length >= 38 && left.every((c) => c.outputs?.[0]?.text === `SAVED-${c.id.slice(1)}\n`), `${kind}, cells removed: the others keep their outputs`, left.slice(0, 3));
+    await t.ev('(document.querySelector("#runall").click(), sagebrush.notebook.setMode("matlab"), 1)');
+    check((await t.ev(BAR)).text === null, `${kind}, another language chosen: the bar goes`);
+    await t.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: tools.identifier });
   }
 
   // 4. a new notebook made from there, and a Python one beside it

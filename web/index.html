@@ -135,7 +135,7 @@
   #landing .start button { font-size: 15px; padding: 8px 16px; }
   #landing footer { padding: 18px 0 0; }
   /* (a notebook another tab is editing: read-only here, and why: web/notebook/journal.js's writer lock) */
-  #writerbar { margin-top: 6px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 6px; font-size: 13px; color: var(--fg); background: var(--cell); position: sticky; top: var(--bar-h, 0px); z-index: 8; }
+  #writerbar, #octave-refused { margin-top: 6px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 6px; font-size: 13px; color: var(--fg); background: var(--cell); position: sticky; top: var(--bar-h, 0px); z-index: 8; }
   #nbname { field-sizing: content; font: 600 16px system-ui, sans-serif; color: var(--fg); background: transparent; border: 1px solid transparent; border-radius: 6px; padding: 3px 6px; min-width: 8em; max-width: 100%; }
   #nbname:hover, #nbname:focus { border-color: var(--line); background: var(--cell); }
   /* (one line, in the room the name leaves, never wrapping: it is emptied by every keystroke and set again by every
@@ -477,7 +477,7 @@
   /* (the LaTeX or code page over this one has its own toolbar: this notebook's, at the foot of a phone's screen, was
      left showing over it) */
   html.overpage .bar[aria-label="Notebook"] { display: none !important; }
-  html.phone #writerbar, html.phone #timetravel .tthead { top: 0; }
+  html.phone #writerbar, html.phone #octave-refused, html.phone #timetravel .tthead { top: 0; }
   html.phone .bar button, html.phone .bar select { padding: 8px 10px; }
   /* (over the early-alpha notice, whose z-index is 2147483000; its script's name isn't written here,
      as scripts/build-cli.mjs takes the notice out of the CLI's page by that name) */
@@ -617,6 +617,7 @@ the Agents pane's frame of the LaTeX editor, /?tex=&embed=1, which is the editor
 </section>
 <main>
   <div id="writerbar" role="status" hidden></div>
+  <div id="octave-refused" role="alert" hidden></div>
   <!-- one row: what you do most on the left (one of Run all / Stop shows, by
        whether cells are running); settings and menus on the right -->
   <div class="bar" role="toolbar" aria-label="Notebook">
@@ -979,6 +980,9 @@ const OCTAVE_HERE = __SB_OCTAVE__ && !ENTRY && !tauri();
 if (!OCTAVE_HERE) MODE_TITLE.octave = OCTAVE_UNAVAILABLE;
 // (a new notebook never starts in a language that can't run here)
 const newMode = (m) => m === "octave" && !OCTAVE_HERE ? FALLBACK_MODES.octave.base : m;
+// Why this page runs nothing of a notebook in `m`, or "". Said before any cell is touched (the kernel would say it only
+// in place of the cell's saved outputs), in a bar that stays in view, and to an agent as its error.
+const octaveRefusal = (m) => m === "octave" && !OCTAVE_HERE ? `${OCTAVE_UNAVAILABLE}, so nothing was run. Saved outputs are unchanged.` : "";
 // (nor does a file opened from the notebook shown; a .py is a notebook in Python, whatever the language shown, and in
 //  CPython only where that runs: not in the desktop app or the CoCalc entry)
 const fileMode = (name) => /\.py$/i.test(name) ? pyMode(nb.mode, !ENTRY && !tauri()) : newMode(nb.mode);
@@ -997,6 +1001,7 @@ if (FALLBACK_ON) offerFallbacks();
 // (offered while the flag is on, and in a notebook that uses one (it can be switched away from); with the flag off,
 //  gone again from any other notebook's menu)
 function showMode(m) {
+  if (!octaveRefusal(m)) $("#octave-refused").hidden = true;
   if (isFallbackMode(m) || FALLBACK_ON) offerFallbacks(m);
   else for (const o of [...modeEl.options]) if (isFallbackMode(o.value)) o.remove();
   $("#octave-info").hidden = m !== "octave" || !OCTAVE_HERE;
@@ -2119,7 +2124,13 @@ const readImageFile = async (path) => {
   const r = ws ? await ws.read(path).catch(() => null) : null;
   return r?.content instanceof Uint8Array ? r.content : null;
 };
-const nb = createNotebook($("#cells"), { kernel: null, staleOnLoad: true, analyzer, reactive: REACTIVE, cocalcBlobs: ENTRY?.hub ?? null, onExplicitRun: () => { if (current.id) kernels.get(current.id)?.rotateIfWidened?.(); }, remoteGate: (k, page) => remoteMod?.gateFor(k, page), mystBook: () => bookAcc.mystBook(), images: notebookImages() });
+const nb = createNotebook($("#cells"), { kernel: null, staleOnLoad: true, analyzer, reactive: REACTIVE, cocalcBlobs: ENTRY?.hub ?? null, onExplicitRun: () => { if (current.id) kernels.get(current.id)?.rotateIfWidened?.(); }, remoteGate: (k, page) => remoteMod?.gateFor(k, page), mystBook: () => bookAcc.mystBook(), images: notebookImages(),
+  refuseRun: () => {
+    const why = octaveRefusal(nb.mode), bar = $("#octave-refused");
+    if (why && bar.textContent !== why) bar.textContent = why;
+    bar.hidden = !why;
+    return !!why;
+  } });
 // (every interpreter the page gives the notebook, routed: a fallback language's cells go to its runtime, the rest to
 //  Sagebrush, as before: fallback-kernel.js routeFallback)
 {
@@ -5425,6 +5436,8 @@ $("#docinsert").onclick = () => {
 
 // ------------------------------------------------------------ WebMCP
 // Tools for AI agents in the browser (https://developer.chrome.com/docs/ai/webmcp).
+// (a tool's run in a language this page doesn't run: an error naming it)
+const refusedRun = (done = "") => ({ isError: true, content: [{ type: "text", text: done + octaveRefusal(nb.mode) }] });
 const result = async (box) => ({ content: [{ type: "text", text: nb.outputText(box) || "(no output)" }, ...(await nb.pictures(box))] });
 // Run reports refer to cells by stable id. Supply their current prompt numbers alongside those ids.
 function promptNumbers() {
@@ -5477,6 +5490,7 @@ const tools = [
           note = `"${was}" is ${from} and has code, so its language isn't changed: this ran in a new ${to} notebook, "${docName()}", open now ("${was}" is saved as it was).`;
         } else setMode(want);
       }
+      if (octaveRefusal(nb.mode)) return refusedRun();
       const last = cells().at(-1);
       const cell = last && last.type === "code" && last.ta.value.trim() === "" ? last : nb.addCell("");
       nb.setInput(cell, code, ENTRY_WRITES && "WebMCP");
@@ -5520,7 +5534,9 @@ const tools = [
       },
     },
     async execute({ set, insert, remove, budget_ms }) {
-      const r = await nb.applyEdits({ set, insert, remove }, { budget: budget_ms, agent: ENTRY_WRITES && "WebMCP" });
+      const no = octaveRefusal(nb.mode);
+      const r = await nb.applyEdits({ set, insert, remove }, { run: !no, budget: budget_ms, agent: ENTRY_WRITES && "WebMCP" });
+      if (no) return refusedRun(`The edits were made (new cells: ${r.ids.join(", ") || "none"}). `);
       return { content: [{ type: "text", text: JSON.stringify({ ...r, ...promptNumbers() }) }] };
     },
   },
@@ -5537,6 +5553,7 @@ const tools = [
     description: "Recompute the whole notebook from scratch in a fresh interpreter and report the cells whose output differs from what was shown before. Use it before telling a person the notebook is done: a difference means an output depended on hidden state (a mutation from another cell, the order things were run in, unseeded randomness, the clock).",
     inputSchema: { type: "object", properties: {} },
     async execute() {
+      if (octaveRefusal(nb.mode)) return refusedRun();
       const r = await nb.verify();
       return { content: [{ type: "text", text: JSON.stringify({ same: r.same.length, changed: r.changed, report: r.report, ...promptNumbers() }) }] };
     },
@@ -6231,6 +6248,8 @@ function agentPageRun(ref, path, gone) {
       if (r?.entry?.kind === "notebook" && r.entry.ref === ref && runInputs(r.content) !== runInputs(nb.snapshot())) { nb.applyRemote({ ...r.content, rev: r.rev }); await new Promise((go) => setTimeout(go, 0)); }
       if (!here()) return null;
       const s = nb.snapshot();
+      // (a language this page doesn't run: "fallback", whose run refuses it as the agent's error, no cell touched)
+      if (octaveRefusal(s.mode)) return "fallback";
       return { mode: typeof s.mode === "string" ? s.mode : "python", cells: s.cells.map((c) => ({ id: String(c.id), type: c.type ?? "code", code: String(c.code ?? "") })) };
     },
     current: here,
