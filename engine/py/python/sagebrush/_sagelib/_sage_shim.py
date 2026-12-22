@@ -34,6 +34,15 @@ _PREFER_SUBMODULE = {"sage"} | {"sage." + p for p in (
 _EXPLICIT = {"sage.manifolds.operators": ["grad", "div", "curl", "laplacian"]}
 
 
+# Names of an interactive session that few modules have, as in Sage: any other
+# `from sage.x import *` leaves the user's own i, reset and restore alone.
+_HOMES = {
+    "i": ("sage.all", "sage.all_cmdline"),
+    "reset": ("sage.all", "sage.all_cmdline", "sage.misc.all", "sage.misc.reset"),
+    "restore": ("sage.all", "sage.all_cmdline", "sage.misc.all", "sage.misc.reset"),
+}
+
+
 def _source_of(name):
     """The Sage-layer module whose attribute `name` a sage.* module gives, as
     the name index records it (the session's names, then the names only Sage's
@@ -93,7 +102,8 @@ class _SageModule(types.ModuleType):
             # the Sage layer, so the whole layer is imported then, not before
             # (the root package has no name sage, as Sage's: its star import
             # leaves it out)
-            self.__all__ = [n for n in _star_names() if n != "sage" or self.__name__ != "sage"]
+            self.__all__ = [n for n in _star_names() if (n != "sage" or self.__name__ != "sage")
+                            and self.__name__ in _HOMES.get(n, (self.__name__,))]
             return self.__all__
         if name.startswith("__"):
             raise AttributeError(name)
@@ -108,7 +118,7 @@ class _SageModule(types.ModuleType):
         if (name.islower() and name != "all" and self.__name__ in _PREFER_SUBMODULE
                 and _child_exists(self.__name__, name)):
             return self._submodule(name)
-        if not name.startswith("_"):
+        if not name.startswith("_") and self.__name__ in _HOMES.get(name, (self.__name__,)):
             src = _source_of(name)
             if src is not None:
                 return getattr(sys.modules.get(src) or __import__(src), name)
