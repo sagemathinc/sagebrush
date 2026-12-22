@@ -82,6 +82,11 @@ for a in [Mod(3, 14), Mod(3, 21), Mod(3, 7), Mod(3, 5), GF(5)(3), GF(7)(3), Mod(
 msg(lambda: Gamma0(2.5))
 msg(lambda: DirichletGroup(2.5))
 msg(lambda: chi(1.0))
+# any other constant is a level by its exact integer value: a number field
+# or p-adic element, a constant polynomial
+print(Gamma0(QuadraticField(5)(11)).level(), DirichletGroup(QuadraticField(5)(11)).modulus(), Gamma0(Zp(5)(11)).level(), Gamma0(ZZ['x'](11)).level(), DirichletGroup(QQ['x'](8)).modulus())
+for f in [lambda: Gamma0(QuadraticField(5).gen()), lambda: Gamma0(QuadraticField(5)(1/2)), lambda: Gamma0(ZZ['x'].gen()), lambda: DirichletGroup(QuadraticField(5)(-3))]:
+    show(f)
 # integral reals of any precision are integers; a residue exponent mod M is
 # its lift when the character's exponents are mod a divisor of M
 R100 = RealField(100)

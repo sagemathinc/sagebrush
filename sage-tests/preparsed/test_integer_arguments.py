@@ -83,6 +83,11 @@ for a in [Mod(_sage_const_3 , _sage_const_14 ), Mod(_sage_const_3 , _sage_const_
 msg(lambda: Gamma0(_sage_const_2p5 ))
 msg(lambda: DirichletGroup(_sage_const_2p5 ))
 msg(lambda: chi(_sage_const_1p0 ))
+# any other constant is a level by its exact integer value: a number field
+# or p-adic element, a constant polynomial
+print(Gamma0(QuadraticField(_sage_const_5 )(_sage_const_11 )).level(), DirichletGroup(QuadraticField(_sage_const_5 )(_sage_const_11 )).modulus(), Gamma0(Zp(_sage_const_5 )(_sage_const_11 )).level(), Gamma0(ZZ['x'](_sage_const_11 )).level(), DirichletGroup(QQ['x'](_sage_const_8 )).modulus())
+for f in [lambda: Gamma0(QuadraticField(_sage_const_5 ).gen()), lambda: Gamma0(QuadraticField(_sage_const_5 )(_sage_const_1 /_sage_const_2 )), lambda: Gamma0(ZZ['x'].gen()), lambda: DirichletGroup(QuadraticField(_sage_const_5 )(-_sage_const_3 ))]:
+    show(f)
 # integral reals of any precision are integers; a residue exponent mod M is
 # its lift when the character's exponents are mod a divisor of M
 R100 = RealField(_sage_const_100 )

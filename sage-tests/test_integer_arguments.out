@@ -75,6 +75,11 @@ zeta6
 TypeError Attempt to coerce non-integral RealNumber to Integer
 TypeError Attempt to coerce non-integral RealNumber to Integer
 TypeError list indices must be integers or slices, not sage.rings.real_mpfr.RealNumber
+11 11 11 11 8
+TypeError
+TypeError
+TypeError
+ValueError
 5 5 I5 5
 TypeError Attempt to coerce non-integral RealNumber to Integer
 TypeError list indices must be integers or slices, not sage.rings.real_mpfr.RealNumber
