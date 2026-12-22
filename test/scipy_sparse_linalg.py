@@ -7,7 +7,7 @@ from scipy.linalg import eig, eigh
 from scipy.sparse.linalg import eigs, eigsh, LinearOperator, aslinearoperator, svds
 from scipy.sparse.linalg import cg, gmres, bicgstab, minres, spsolve, inv, norm, expm_multiply
 
-# Compare the local ordering used for tied Ritz scores with NumPy's
+# The "ties" row compares the local ordering of tied Ritz scores with NumPy's
 # default argsort on the reference platform.
 try:
     from scipy.sparse.linalg._eigen import _ritz_order
@@ -94,6 +94,8 @@ class FirstDerivative(LinearOperator):
         return y
 
 
+# The tutorial sorts with the default argsort, whose order of ties NumPy doesn't define (it depends on the
+# processor). The conjugate pairs tie here, so this copy asks for a stable sort.
 def derivative():
     N = 21
     D = np.diag(0.5*np.ones(N-1), k=1) - np.diag(0.5*np.ones(N-1), k=-1)
@@ -102,10 +104,10 @@ def derivative():
     evals_all, evecs_all = eig(D)
     evals_large, evecs_large = eigs(Dop, 4, which='LI', rng=314)
     evals_all_imag = evals_all.imag
-    isort_imag = _ritz_order(np.abs(evals_all_imag))
+    isort_imag = np.argsort(np.abs(evals_all_imag), stable=True)
     evals_all_imag = evals_all_imag[isort_imag]
     evals_large_imag = evals_large.imag
-    isort_imag = _ritz_order(np.abs(evals_large_imag))
+    isort_imag = np.argsort(np.abs(evals_large_imag), stable=True)
     evals_large_imag = evals_large_imag[isort_imag]
     print("290", repr(evals_all_imag[-4:]))
     print("292", repr(evals_large_imag))
