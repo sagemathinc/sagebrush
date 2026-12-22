@@ -1175,7 +1175,98 @@ def _tidy(A, B, g):
             break
         for p in odd:
             A, B = minimise_at(A, B, g, p)
+    T1, T2, gco = covering_map(A, B)
+    # (A, B) are the matrices x^T A x, half CFS's second-derivative
+    # matrices, so det(2A X + 2B) = 16 lambda g: level 0 at 2 is lambda = 1/16
+    if _vq(gco[4] / g[4], 2) > -4:
+        A, B = minimise_at_2(A, B, g)
     A, B = reduce_model(A, B)
     A, B = _primitive(A, B)
     _check_pencil(A, B, g)
+    return A, B
+
+
+def _form_entries(A, B):
+    """The coefficients of the two quadratic forms (diagonal and doubled
+    off-diagonal matrix entries)."""
+    out = [M[i][i] for M in (A, B) for i in range(4)]
+    out += [2 * M[i][j] for M in (A, B) for i in range(4) for j in range(i + 1, 4)]
+    return out
+
+
+def _two_primitive(A, B):
+    vals = [_vq(c, 2) for c in _form_entries(A, B) if c]
+    s = _F(2) ** (-min(vals))
+    return [[c * s for c in r] for r in A], [[c * s for c in r] for r in B]
+
+
+def minimise_at_2(A, B, g, rounds=60):
+    """A search at 2 (CFS 4.4 needs generalised models; this tries every
+    transformation of Womack's lemma over F_2 instead): planes
+    [1/2, diag(2,1,1,1)], points [1, diag(1/2,1,1,1)] and lines
+    (the flip-flop [1/2, diag(2,2,1,1)], also followed by a plane or a
+    point), each after moving the subspace into place; a change is kept
+    when the forms stay 2-integral and the level at 2 drops."""
+    import itertools
+    A, B = _two_primitive(A, B)
+    pts = [list(v) for v in itertools.product(range(2), repeat=4) if any(v)]
+    I4 = [[_F(int(i == j)) for j in range(4)] for i in range(4)]
+    def moves():
+        for x in pts:                      # point to e1, then scale x1 by 1/2
+            N = _unimodular_with_columns([x], 2)
+            yield [(N, [_F(1, 2), 1, 1, 1], 1)]
+        for l in pts:                      # plane {l = 0} to {x_t = 0}, then x_t * 2
+            t = next(i for i in range(4) if l[i])
+            L = [r[:] for r in I4]
+            L[t] = [_F(c) for c in l]
+            yield [(_inverse(L), [_F(2) if i == t else _F(1) for i in range(4)], 2)]
+        for u, v in itertools.combinations(pts, 2):
+            w = [(a + b) % 2 for a, b in zip(u, v)]
+            if not any(w):
+                continue
+            try:
+                N = _unimodular_with_columns([u, v], 2)
+            except ArithmeticError:
+                continue
+            yield [(N, [_F(2), _F(2), 1, 1], 2)]
+    def lvl(A, B):
+        return _level(A, B, g, 2)
+    def integral(A, B):
+        return all(_vq(c, 2) >= 0 for c in _form_entries(A, B) if c)
+    cur = lvl(A, B)
+    for _ in range(rounds):
+        improved = False
+        for mv in moves():
+            A2, B2 = A, B
+            for N, D, sc in mv:
+                A2, B2 = _apply(A2, B2, N, [_F(d) for d in D], scale=sc)
+            if not integral(A2, B2):
+                continue
+            A2, B2 = _two_primitive(A2, B2)
+            if lvl(A2, B2) < cur:
+                A, B, cur = A2, B2, lvl(A2, B2)
+                improved = True
+                break
+        if not improved:
+            # one flip-flop, then a level-lowering move
+            for mv in moves():
+                if mv[0][2] != 2 or mv[0][1][1] != 2:
+                    continue
+                A1, B1 = _apply(A, B, mv[0][0], [_F(d) for d in mv[0][1]], scale=2)
+                if not integral(A1, B1):
+                    continue
+                for mv2 in moves():
+                    A2, B2 = A1, B1
+                    for N, D, sc in mv2:
+                        A2, B2 = _apply(A2, B2, N, [_F(d) for d in D], scale=sc)
+                    if integral(A2, B2):
+                        A2, B2 = _two_primitive(A2, B2)
+                        if lvl(A2, B2) < cur:
+                            A, B, cur = A2, B2, lvl(A2, B2)
+                            improved = True
+                            break
+                if improved:
+                    break
+        if not improved:
+            return A, B
     return A, B
