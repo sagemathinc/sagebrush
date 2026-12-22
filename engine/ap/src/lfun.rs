@@ -742,7 +742,7 @@ mod tests {
         let g = gamma_jet(&cb(5.0, 0.0), 2, wp).unwrap();
         assert!((g.gamma[0].re.to_f64_approx() - 24.0).abs() < 1e-13);
         let g = gamma_jet(&cb(1.0, 0.0), 2, wp).unwrap();
-        assert!((g.gamma[1].re.to_f64_approx() + 0.577_215_664_901_532_9).abs() < 1e-15);
+        assert!((g.gamma[1].re.to_f64_approx() + std::f64::consts::EULER_GAMMA).abs() < 1e-15);
         // Gamma(s + 1) = s Gamma(s) at a complex s, as jets
         let s = cb(0.3, 7.0);
         let a = gamma_jet(&s, 4, wp).unwrap();
@@ -763,14 +763,14 @@ mod tests {
         // Gamma(e) = 1/e - gamma + ...: regular part at 0 starts at -gamma
         let g = gamma_jet(&cb(0.0, 0.0), 2, wp).unwrap();
         assert_eq!(g.pole, Some(0));
-        assert!((g.gamma[0].re.to_f64_approx() + 0.577_215_664_901_532_9).abs() < 1e-15);
+        assert!((g.gamma[0].re.to_f64_approx() + std::f64::consts::EULER_GAMMA).abs() < 1e-15);
         // 1/Gamma(e) = e + gamma e^2 + ...
         assert!(g.rgamma[0].overlaps(&CBall::zero()));
         assert!((g.rgamma[1].re.to_f64_approx() - 1.0).abs() < 1e-15);
         // Gamma(-1 + e) = -1/e + (gamma - 1) + ...
         let g = gamma_jet(&cb(-1.0, 0.0), 2, wp).unwrap();
         assert_eq!(g.pole, Some(1));
-        assert!((g.gamma[0].re.to_f64_approx() - (0.577_215_664_901_532_9 - 1.0)).abs() < 1e-15);
+        assert!((g.gamma[0].re.to_f64_approx() - (std::f64::consts::EULER_GAMMA - 1.0)).abs() < 1e-15);
     }
 
     #[test]
@@ -853,11 +853,11 @@ mod tests {
         let t1 = Ball::one();
         let t2 = Ball::exact(BigInt::from(9), -3);
         let l11 = l_jet(&c11, 11, 1, &one_, 2, &t1, wp).unwrap().unwrap();
-        assert!((l11[0].re.to_f64_approx() - 0.253_841_860_855_910_684_3).abs() < 1e-15, "{}", l11[0]);
+        assert!((l11[0].re.to_f64_approx() - 0.253_841_860_855_910_7).abs() < 1e-15, "{}", l11[0]);
         assert!(l11[0].re.rad_f64_approx() < 1e-25, "{}", l11[0]);
         let l37 = l_jet(&c37, 37, -1, &one_, 2, &t1, wp).unwrap().unwrap();
         assert!(l37[0].overlaps(&CBall::zero()));
-        assert!((l37[1].re.to_f64_approx() - 0.305_999_773_834_052_301_8).abs() < 1e-15, "{}", l37[1]);
+        assert!((l37[1].re.to_f64_approx() - 0.305_999_773_834_052_3).abs() < 1e-15, "{}", l37[1]);
         // the two-t check at a complex point, and the wrong root number fails it
         let s = cb(0.75, 6.0);
         let a = lambda_jet(&c37, 37, -1, &s, 2, &t1, wp).unwrap().unwrap();
