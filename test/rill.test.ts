@@ -1050,6 +1050,249 @@ print(json.dumps(out))
   }
 });
 
+// setNames() (lib/_rill/setnames.py): what it refuses rather than answer differently from R 4.5.3
+test("setNames() refuses arrays and the names names<- refuses", () => {
+  for (const [src, what] of [
+    ["setNames(matrix(1:4, 2), letters[1:4])", "setNames\\(\\) of an array or a matrix"],
+    ["setNames(1:2, mean)", "names<- with this kind of value"],
+  ]) {
+    const r = rill(src, ROOT);
+    assert.equal(r.status, 1, src);
+    assert.equal(r.stdout, "", src);
+    assert.match(r.stderr, new RegExp(`^Error: Sagebrush's R doesn't support ${what} yet\n$`), src);
+  }
+});
+
+// setNames(): the names built stay within their reservation, object's elements shared (on the host's CPython, whose
+// tracemalloc counts every allocation)
+test("§8.5: setNames() stays within its reservation (measured)", () => {
+  const src = `
+import json, sys, tracemalloc
+sys.path.insert(0, "lib")
+from _rill import mem
+from _rill.eval import Session
+from _rill.parse import parse
+s = Session(lambda t: None, lambda t: None)
+for c in ['v <- as.numeric(1:200000)', 'nm <- paste0("n", 1:200000)', 'k <- 1:200000',
+          # (setnames.py imported before measuring: its code isn't sized by the names)
+          'invisible(setNames(1, "a"))']:
+    s.evaluate(parse(c)[0])
+reserved = [0]
+before = [None]
+real_enter = mem.Reservation.__enter__
+def spy(self):
+    if before[0] is None:
+        before[0] = tracemalloc.get_traced_memory()[0]
+    r = real_enter(self)
+    reserved[0] = max(reserved[0], mem.open_bytes())
+    return r
+mem.Reservation.__enter__ = spy
+out = {}
+for code in ['x <- setNames(v, nm)', 'x <- setNames(v, k)', 'x <- setNames(, k)']:
+    reserved[0] = 0
+    before[0] = None
+    tracemalloc.start()
+    s.evaluate(parse(code)[0])
+    peak = tracemalloc.get_traced_memory()[1]
+    tracemalloc.stop()
+    out[code] = [peak, reserved[0], before[0]]
+print(json.dumps(out))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  for (const [code, [peak, reserved, before]] of Object.entries<any>(JSON.parse(r.stdout.trim().split("\n").pop()!))) {
+    assert.ok(peak > 1000000, `${code}: the measure saw the result (${peak})`);
+    assert.ok(peak <= reserved, `${code}: allocated ${peak} bytes, reserved ${reserved}`);
+    assert.ok(before !== null && before < 200000, `${code}: ${before} bytes held before the first reservation`);
+  }
+});
+
+// subset() (lib/_rill/subset.py): what it refuses rather than answer differently from R 4.5.3
+test("subset() refuses other kinds of x, extra arguments, a mismatched condition and errors inside", () => {
+  for (const [src, what] of [
+    ["subset(matrix(1:4, 2), TRUE)", "subset\\(\\) of this kind of value"],
+    ["subset(list(1, 2), TRUE)", "subset\\(\\) of this kind of value"],
+    ["subset(1:3, c(TRUE, FALSE))", "subset\\(\\) with a condition of another length than x"],
+    ["subset(1:3, TRUE, select = 1)", "subset\\(\\) with further arguments"],
+    ["d <- data.frame(a = 1:3, b = 4:6); subset(d, se = b, s = {print(9); a > 1})", "subset\\(\\) with a partial name matching several arguments"],
+    ["d <- data.frame(a = 1:3, b = 4:6); subset(d, sub = a > 1, s = b)", "subset\\(\\) with a partial name matching several arguments"],
+    ["subset(data.frame(a = 1), TRUE, 1, FALSE, 9)", "subset\\(\\) with further arguments"],
+    ["subset(data.frame(a = 1), stop(\"no\"))", "an error inside subset\\(\\)'s arguments"],
+    ["subset(data.frame(a = 1), select = nope)", "an error inside subset\\(\\)'s arguments"],
+    ["f <- function(d) subset(d, a > 0); f(data.frame(a = 1))", "subset\\(\\) called inside a user closure"],
+    ["invisible(lapply(list(data.frame(mpg = 0), data.frame(mpg = 30)), subset, mpg > 25))",
+     "subset\\(\\) called by lapply\\(\\) or another function's callback"],
+  ]) {
+    const r = rill(src, ROOT);
+    assert.equal(r.status, 1, src);
+    assert.equal(r.stdout, "", src);
+    assert.match(r.stderr, new RegExp(`^Error: Sagebrush's R doesn't support ${what} yet\n$`), src);
+  }
+});
+
+// (#20014's review) 200 subset() calls nested in one another's conditions: R's answer where the runtime's stack
+// allows it, else a refusal, never a host exception (a RecursionError on the host's CPython, _rill.run_cases)
+test("subset() nested 200 deep answers as R or is refused", () => {
+  const src = "TRUE" + " |> subset(TRUE, subset = _)".repeat(200);
+  const r = rill(src, ROOT);
+  if (r.status === 0) assert.equal(r.stdout, "[1] TRUE\n");
+  else assert.equal(r.stderr, "Error: Sagebrush's R doesn't support subset() nested this deeply yet\n");
+  const host = spawnSync("python3", ["-I", "-c", `import sys, json; sys.path.insert(0, "lib"); import _rill
+r = _rill.run_cases([["a", ${JSON.stringify(src)}]])[0]; print(json.dumps(r["stdout"] + r["stderr"]))`],
+    { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(host.status, 0, host.stderr);
+  assert.ok(["[1] TRUE\n", "Error: Sagebrush's R doesn't support subset() nested this deeply yet\n"].includes(
+    JSON.parse(host.stdout.trim().split("\n").pop()!)), host.stdout);
+});
+
+// (#20014's review) a deep condition, a chain of 550 &, is scanned for return, break and next without recursion
+test("subset() takes a deep condition", () => {
+  const cond = Array(550).fill("1:2 > 0").join(" & ");
+  assert.equal(rill(`subset(1:2, ${cond})`, ROOT).stdout, "[1] 1 2\n");
+});
+
+// subset(): the rows' mask and the result stay within their reservations, for a frame's rows and columns and for a
+// vector (on the host's CPython, whose tracemalloc counts every allocation)
+test("§8.5: subset() stays within its reservation (measured)", () => {
+  const src = `
+import json, sys, tracemalloc
+sys.path.insert(0, "lib")
+from _rill import mem
+from _rill.eval import Session
+from _rill.parse import parse
+s = Session(lambda t: None, lambda t: None)
+for c in ['d <- data.frame(a = 1:100000, b = as.character(1:100000), c = as.numeric(1:100000))',
+          'v <- as.numeric(1:200000)', 'm <- v > 5', 't <- rep(TRUE, 200000)', 'dw <- data.frame(a = 1L)',
+          'dw <- dw[rep(1L, 30000)]',
+          # (subset.py and with()'s module imported before measuring: their code isn't sized by the rows)
+          'invisible(subset(data.frame(a = 1), TRUE))']:
+    s.evaluate(parse(c)[0])
+reserved = [0]
+before = [None]
+real_enter = mem.Reservation.__enter__
+def spy(self):
+    if before[0] is None:
+        before[0] = tracemalloc.get_traced_memory()[0]
+    r = real_enter(self)
+    reserved[0] = max(reserved[0], mem.open_bytes())
+    return r
+mem.Reservation.__enter__ = spy
+out = {}
+for code in ['x <- subset(d, a > 5)', 'x <- subset(d, a > 5, select = c(b, c))', 'x <- subset(d, select = -a)',
+             'x <- subset(v, m)', 'x <- subset(d, c(TRUE, FALSE))', 'x <- subset(t, t)', 'x <- subset(t, t == TRUE)',
+             'x <- subset(dw, select = a)']:
+    reserved[0] = 0
+    before[0] = None
+    tracemalloc.start()
+    s.evaluate(parse(code)[0])
+    peak = tracemalloc.get_traced_memory()[1]
+    tracemalloc.stop()
+    out[code] = [peak, reserved[0], before[0]]
+print(json.dumps(out))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  for (const [code, [peak, reserved, before]] of Object.entries<any>(JSON.parse(r.stdout.trim().split("\n").pop()!))) {
+    assert.ok(peak > 1000000, `${code}: the measure saw the result (${peak})`);
+    assert.ok(peak <= reserved, `${code}: allocated ${peak} bytes, reserved ${reserved}`);
+    // (nothing sized by the rows is built before the first reservation is taken)
+    assert.ok(before !== null && before < 200000, `${code}: ${before} bytes held before the first reservation`);
+  }
+});
+
+// gl(): its codes and its levels' text stay within its reservation, for a long result, for many levels and with
+// given labels (on the host's CPython, whose tracemalloc counts every allocation)
+test("§8.5: gl() stays within its reservation (measured)", () => {
+  const src = `
+import json, sys, tracemalloc
+sys.path.insert(0, "lib")
+from _rill import mem
+from _rill.eval import Session
+from _rill.parse import parse
+s = Session(lambda t: None, lambda t: None)
+s.evaluate(parse('lab <- seq(0.5, by = 1, length.out = 100000L)')[0])
+s.evaluate(parse('lab2 <- seq(1000000.5, by = 1, length.out = 80000L)')[0])
+reserved = [0]
+before = [None]
+real_enter = mem.Reservation.__enter__
+def spy(self):
+    if before[0] is None:
+        before[0] = tracemalloc.get_traced_memory()[0]
+    r = real_enter(self)
+    reserved[0] = max(reserved[0], mem.open_bytes())
+    return r
+mem.Reservation.__enter__ = spy
+out = {}
+for code in ['x <- gl(3L, 100000L)', 'x <- gl(200000L, 1L)', 'x <- gl(100000L, 2L, labels = lab)',
+             'x <- gl(5000L, 100L)', 'x <- gl(80000L, 0L, labels = lab2)', 'x <- gl(100000L, 0L)']:
+    reserved[0] = 0
+    before[0] = None
+    tracemalloc.start()
+    s.evaluate(parse(code)[0])
+    peak = tracemalloc.get_traced_memory()[1]
+    tracemalloc.stop()
+    out[code] = [peak, reserved[0], before[0]]
+print(json.dumps(out))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  for (const [code, [peak, reserved, before]] of Object.entries<any>(JSON.parse(r.stdout.trim().split("\n").pop()!))) {
+    assert.ok(peak > 1000000, `${code}: the measure saw the result (${peak})`);
+    assert.ok(peak <= reserved, `${code}: allocated ${peak} bytes, reserved ${reserved}`);
+    // (nothing sized by the arguments is built before the first reservation is taken)
+    assert.ok(before !== null && before < 100000, `${code}: ${before} bytes held before the first reservation`);
+  }
+});
+
+// (#19531's review) R 4.5.3 builds gl()'s whole pattern before cutting it to length, so a pattern too long to
+// build is R's error ("invalid 'times' value" for gl(2, 1e20, 3)): Rill refuses it, never an answer or a host error
+test("gl() refuses counts and patterns too long for R to build", () => {
+  for (const [src, what] of [
+    ["gl(2, 1e20, 3)", "gl\\(\\) with a pattern this long"],
+    ["gl(2, 1e308)", "gl\\(\\) with a pattern this long"],
+    ["gl(1e20, 1, 3)", "gl\\(\\) with a pattern this long"],
+    ["gl(2, 1, 1e308)", "gl\\(\\) with a length this large"],
+  ]) {
+    const r = rill(src, ROOT);
+    assert.equal(r.status, 1, src);
+    assert.equal(r.stdout, "", src);
+    assert.match(r.stderr, new RegExp(`^Error: Sagebrush's R doesn't support ${what} yet\n$`), src);
+  }
+  // (a pattern R builds is cut to length as before: gl(2, 3e9, 3) is 1 1 1 in R 4.5.3)
+  assert.equal(rill("gl(2, 3e9, 3)", ROOT).stdout, "[1] 1 1 1\nLevels: 1 2\n");
+});
+
+// gl()'s levels are reserved before they are made, the default ones too: a large n is refused at once, whatever
+// k and length are, without building anything first
+test("§8.5: gl() of a huge n is refused before its levels are built (measured)", () => {
+  const src = `
+import json, sys, time, tracemalloc
+sys.path.insert(0, "lib")
+from _rill.eval import Session
+from _rill.parse import parse
+s = Session(lambda t: None, lambda t: None)
+out = {}
+for code in ['gl(1e9, 1)', 'gl(1e9, 0)', 'gl(1e9, 1, 2)']:
+    tracemalloc.start()
+    t = time.time()
+    try:
+        s.evaluate(parse(code)[0])
+        err = None
+    except Exception as e:
+        err = type(e).__name__
+    out[code] = [err, tracemalloc.get_traced_memory()[1], time.time() - t]
+    tracemalloc.stop()
+print(json.dumps(out))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  for (const [code, [err, peak, secs]] of Object.entries<any>(JSON.parse(r.stdout.trim().split("\n").pop()!))) {
+    assert.equal(err, "SagebrushMemoryError", code);
+    assert.ok(peak < 50e6, `${code}: allocated ${peak} bytes before the refusal`);
+    assert.ok(secs < 5, `${code}: refused after ${secs} s`);
+  }
+});
+
 // (#4087's review) what as.vector(x, mode) refuses rather than answer differently from R 4.5.3: a factor's mode
 // that isn't one value (its S3 method's own condition errors), and a number to character under a scipen Rill's
 // character coercion doesn't read ("100000000" for 1e8 at scipen = 99)

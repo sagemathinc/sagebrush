@@ -582,8 +582,11 @@ def max_(sess, call, args):
 # ---------------------------------------------------------------- mean
 
 def _method_call(call):
-    from .values import Lang, sym
-    return Lang(sym("mean.default"), call.args)
+    """mean.default's call, with the arguments as mean's call was written (R 4.5.3: f <- function(...) mean(...);
+    f("a") warns in mean.default(...))"""
+    from .values import Lang, ShownCall, sym
+    shown = call.shown if isinstance(call, ShownCall) and call.shown is not None else call
+    return Lang(sym("mean.default"), shown.args)
 
 
 def mean(sess, call, args):
