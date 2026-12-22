@@ -433,7 +433,18 @@ def check_deviations():
             return type(e).__name__
     half5 = QQ(5) / 2
     z = CuspForms(23).gen(0) - CuspForms(23).gen(0)
+    E4, M22 = ModularForms(1, 4).gen(0), ModularForms(22, 4)
+    late = CuspForms(22, 4).basis()[-1]
+    x = M22(E4) + M22(late)
     for sage, call, want in [
+        # A form of a higher level that only starts like one of the space;
+        # Sage compares to the smaller space's bound.
+        ("0", lambda: CuspForms(2, 2)(CuspForms(44, 2).basis()[-1]), "ValueError"),
+        ("0", lambda: CuspForms(1, 4)(late), "ValueError"),
+        ("1 + 240*q + 2160*q^2 + 6720*q^3 + 17520*q^4 + 30240*q^5 + O(q^6)", lambda: ModularForms(1, 4)(x), "ValueError"),
+        ("0", lambda: CuspForms(2, 4)(CuspForms(1, 24).gen(1)), "ValueError"),
+        # A newform of a lower level is one of the space's forms too.
+        ("TypeError", lambda: CuspForms(22)(f), "q - 2*q^2 - q^3 + 2*q^4 + q^5 + O(q^6)"),
         # A fractional index names no coefficient and no operator; Sage
         # truncates it here, and refuses it in f[5/2] and T(5/2).
         ("[-2]", lambda: f.coefficients(QQ(7) / 3), "TypeError"),

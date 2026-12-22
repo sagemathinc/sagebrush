@@ -3098,21 +3098,41 @@ class _QSpace:
             True
             sage: f = Newforms(37, 2, names='a')[1]; S(f), f in S, M.gen(2) in S
             (q + q^3 - 2*q^4 + O(q^6), True, False)
+            sage: g = CuspForms(11, 2).0; CuspForms(22, 2)(g), g in CuspForms(22, 2)
+            (q - 2*q^2 - q^3 + 2*q^4 + q^5 + O(q^6), False)
         """
-        if isinstance(x, (ModularFormElement, Newform)):
-            if (x.level(), x.weight()) != (self.level(), self.weight()):
-                raise TypeError("%s is not a form of level %d and weight %d" % (x, self.level(), self.weight()))
         if isinstance(x, Newform):
             if x._o.dimension() > 1 or x._o._chi is not None:
                 raise TypeError("%s does not have rational coefficients and trivial character" % x)
-            return ModularFormElement(self, self._coords_of(x._rational_coeffs))
+            return self._from_form(x, x._rational_coeffs)
         if isinstance(x, ModularFormElement):
-            return ModularFormElement(self, self._coords_of(x._coeffs))
+            return self._from_form(x, x._coeffs)
         if not isinstance(x, (list, tuple)) and x == 0:
             return ModularFormElement(self, [0] * self.dimension())
         raise TypeError("cannot make an element of %s from %r (linear_combination_of_basis takes coordinates)" % (self, x))
 
+    def _from_form(self, x, coeffs):
+        """The form x of any level as an element of this space.  Forms of
+        weight k on Gamma0(M) and Gamma0(N) are equal when they agree to the
+        Sturm bound of Gamma0(lcm(M, N)), a level both
+        have; nonzero forms of two weights are never equal."""
+        if x.weight() != self.weight():
+            if isinstance(x, ModularFormElement) and not x:
+                return ModularFormElement(self, [0] * self.dimension())
+            raise ValueError("the form is not in %s" % self)
+        f = ModularFormElement(self, self._coords_of(coeffs))
+        L = _lcm(x.level(), self.level())
+        if L != self.level():
+            prec = _sturm_bound(L, self.weight()) + 2
+            if f._coeffs(prec) != [_Fr(c) for c in coeffs(prec)]:
+                raise ValueError("the form is not in %s" % self)
+        return f
+
     def __contains__(self, x):
+        # (as Sage: a form of another level is not in the space, though the
+        # space may hold an equal one, CuspForms(22)(CuspForms(11).0))
+        if isinstance(x, (ModularFormElement, Newform)) and (x.level(), x.weight()) != (self.level(), self.weight()):
+            return False
         try:
             self(x)
         except (TypeError, ValueError):

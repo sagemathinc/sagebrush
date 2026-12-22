@@ -13,3 +13,13 @@ f + 0.0 | ERR TypeError
 0.0 == z | False
 None | ERR TypeError
 f == None | (False, False, False, False)
+q - 2*q^2 - q^3 + 2*q^4 + q^5 + O(q^6) True False False False
+True True True
+True q - 2*q^2 - q^3 + 2*q^4 + q^5 + O(q^6) 1 + 12/5*q + 36/5*q^2 + 48/5*q^3 + 84/5*q^4 + 72/5*q^5 + O(q^6)
+1 + 240*q + 2160*q^2 + 6720*q^3 + 17520*q^4 + 30240*q^5 + O(q^6) True
+level 23 | ERR ValueError
+weight 4 | ERR ValueError
+not old | ERR ValueError
+not new | ERR ValueError
+not Eisenstein | ERR ValueError
+0 0
