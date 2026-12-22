@@ -4316,26 +4316,28 @@ def _root_real(v):
     # (an endpoint, xtol or rtol as SciPy's C layer reads a double: anything float() takes except text and Python
     # complex numbers, a NumPy complex scalar by its real part; the rest (None, a list, an array of more than one
     # element, an int too large for a double) is its RuntimeError)
-    if isinstance(v, np.complexfloating):
-        return _root_complex_real(v)
-    if v is None or isinstance(v, (str, bytes, list, tuple, dict, complex)) or (
+    text_or_list = str, bytes, bytearray, memoryview, list, tuple, dict
+    if v is None or isinstance(v, text_or_list) or type(v) is complex or (
             isinstance(v, np.ndarray) and (v.ndim or v.dtype.kind == "c")):
         raise RuntimeError("Unable to parse arguments")
     try:
-        return float(v)
-    except (TypeError, ValueError, OverflowError):
+        return _root_complex_real(v) if isinstance(v, np.complexfloating) else float(v)
+    except Exception:  # (whatever __float__ raises, or a ComplexWarning made an error)
         raise RuntimeError("Unable to parse arguments") from None
 
 
 def _root_flag(v):
-    # (full_output and disp as SciPy's C layer reads an int: a Python int or bool, or an object with __index__; not
-    # None, a float or NumPy's bool)
+    # (maxiter, full_output and disp as SciPy's C layer reads a 32-bit int: a Python int or bool, or an object with
+    # __index__; not None, a float or NumPy's bool)
     if isinstance(v, np.bool_):
         raise RuntimeError("Unable to parse arguments")
     try:
-        return _operator_index(v)
-    except TypeError:
+        v = _operator_index(v)
+    except Exception:  # (whatever __index__ raises)
         raise RuntimeError("Unable to parse arguments") from None
+    if not -2147483648 <= v <= 2147483647:
+        raise RuntimeError("Unable to parse arguments")
+    return v
 
 
 def _sgn(v):
@@ -4367,20 +4369,19 @@ def _root_value(v):
 
 
 def _root_setup(f, a, b, args, xtol, rtol, maxiter, full_output, disp):
+    maxiter = _operator_index(maxiter)
     if _root_too_small(xtol, 0, True):
         raise ValueError(f"xtol too small ({xtol:g} <= 0)")
     if _root_too_small(rtol, _ROOT_RTOL, False):
         raise ValueError(f"rtol too small ({rtol:g} < {_ROOT_RTOL:g})")
-    maxiter = _operator_index(maxiter)
-    if maxiter < 0:
-        raise ValueError("maxiter must be >= 0")
-    if maxiter > 2147483647:
-        raise RuntimeError("Unable to parse arguments")
     if not isinstance(args, tuple):
         args = (args,)
     a, b = _root_real(a), _root_real(b)
     xtol, rtol = _root_real(xtol), _root_real(rtol)
-    _root_flag(full_output), _root_flag(disp)
+    _root_flag(maxiter), _root_flag(full_output)
+    disp = _root_flag(disp)
+    if maxiter < 0:
+        raise ValueError("maxiter must be >= 0")
     counter = [0]
 
     def g(x):
@@ -4389,7 +4390,7 @@ def _root_setup(f, a, b, args, xtol, rtol, maxiter, full_output, disp):
         if np.isnan(v):
             raise ValueError("The function value at x=%s is NaN; solver cannot continue." % x)
         return _root_value(v)
-    return g, a, b, xtol, rtol, maxiter, counter
+    return g, a, b, xtol, rtol, maxiter, counter, disp
 
 
 def _root_finish(x, iterations, counter, flag, method, full_output, disp):
@@ -4520,7 +4521,7 @@ def brentq(f, a, b, args=(), xtol=2e-12, rtol=_ROOT_RTOL, maxiter=100, full_outp
     """A root of f in [a, b], where f(a) and f(b) differ in sign: Brent's
     method (secant and inverse quadratic interpolation, safeguarded by
     bisection).  The root is within xtol + rtol*|root| of a sign change of f."""
-    g, a, b, xtol, rtol, maxiter, n = _root_setup(f, a, b, args, xtol, rtol, maxiter, full_output, disp)
+    g, a, b, xtol, rtol, maxiter, n, disp = _root_setup(f, a, b, args, xtol, rtol, maxiter, full_output, disp)
     x, it, flag = _brent_zero(g, a, b, xtol, rtol, maxiter, False)
     return _root_finish(x, it, n, flag, "brentq", full_output, disp)
 
@@ -4529,7 +4530,7 @@ def brenth(f, a, b, args=(), xtol=2e-12, rtol=_ROOT_RTOL, maxiter=100, full_outp
     """A root of f in [a, b], where f(a) and f(b) differ in sign: Brent's
     method with hyperbolic extrapolation in place of inverse quadratic
     interpolation."""
-    g, a, b, xtol, rtol, maxiter, n = _root_setup(f, a, b, args, xtol, rtol, maxiter, full_output, disp)
+    g, a, b, xtol, rtol, maxiter, n, disp = _root_setup(f, a, b, args, xtol, rtol, maxiter, full_output, disp)
     x, it, flag = _brent_zero(g, a, b, xtol, rtol, maxiter, True)
     return _root_finish(x, it, n, flag, "brenth", full_output, disp)
 
@@ -4537,7 +4538,7 @@ def brenth(f, a, b, args=(), xtol=2e-12, rtol=_ROOT_RTOL, maxiter=100, full_outp
 def bisect(f, a, b, args=(), xtol=2e-12, rtol=_ROOT_RTOL, maxiter=100, full_output=False, disp=True):
     """A root of f in [a, b], where f(a) and f(b) differ in sign, by
     bisection."""
-    g, a, b, xtol, rtol, maxiter, n = _root_setup(f, a, b, args, xtol, rtol, maxiter, full_output, disp)
+    g, a, b, xtol, rtol, maxiter, n, disp = _root_setup(f, a, b, args, xtol, rtol, maxiter, full_output, disp)
     x, it, flag = _bisect(g, a, b, xtol, rtol, maxiter)
     return _root_finish(x, it, n, flag, "bisect", full_output, disp)
 
@@ -4545,7 +4546,7 @@ def bisect(f, a, b, args=(), xtol=2e-12, rtol=_ROOT_RTOL, maxiter=100, full_outp
 def ridder(f, a, b, args=(), xtol=2e-12, rtol=_ROOT_RTOL, maxiter=100, full_output=False, disp=True):
     """A root of f in [a, b], where f(a) and f(b) differ in sign: Ridders'
     method."""
-    g, a, b, xtol, rtol, maxiter, n = _root_setup(f, a, b, args, xtol, rtol, maxiter, full_output, disp)
+    g, a, b, xtol, rtol, maxiter, n, disp = _root_setup(f, a, b, args, xtol, rtol, maxiter, full_output, disp)
     x, it, flag = _ridder(g, a, b, xtol, rtol, maxiter)
     return _root_finish(x, it, n, flag, "ridder", full_output, disp)
 
