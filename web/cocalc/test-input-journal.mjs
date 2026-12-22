@@ -227,6 +227,11 @@ await row("#16225 run error lines come from the error's own locations, never fro
     [stderr("bad data (line 99)\n"), []],
     // (Codex: IPython's header as IPython prints it, indented)
     [raised("  Cell In[9], line 2\n    b =\n       ^\nSyntaxError: invalid syntax\n", "invalid syntax"), [2]],
+    // (#15968: a Python or Sage cell's lines count from its first line that isn't blank; another file's are its own,
+    //  and the CPython fallback counts the cell's)
+    [raised("  Cell In[9], line 1\n    1 +\n       ^\nSyntaxError: invalid syntax\n", "invalid syntax"), [3], "python", "\n  \n1 +"],
+    [raised('Traceback (most recent call last):\n  File "<cell>", line 2, in <module>\n  File "/x.py", line 7, in f\nValueError\n', ""), [4, 7], "sage", "\n\nx = 1\nf()"],
+    [raised('Traceback (most recent call last):\n  File "<cell>", line 3, in <module>\nValueError\n', ""), [3], "cpython", "\n\nf()"],
     // (Codex: prose on stderr, in a location's words)
     [stderr("Error in data.csv (line 99)\n"), []],
     [stderr("Cell B7, line 99 contains a typo\n"), []],

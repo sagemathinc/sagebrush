@@ -64,6 +64,7 @@
 import { initParser, R, libDir, packageModuleNames, optionalModuleNames, optionalPackageHint, type CompileOptions } from "./compile";
 import { typeName } from "./runtime/object";
 import { needsMore, completeIn, ipythonSyntax, ipythonCleanup } from "./interactive";
+import { leadingLines } from "./leading-lines";
 import { MAGIC_PRE, MAGIC_POST, GET_IPYTHON, magicTransform, QUITTERS, matlabQuit, outputHistory, cellMagicBodyStart } from "./magic-syntax";
 import { magmaToPython, MagmaSyntaxError, MagmaSession } from "./magma";
 import { magmaSessionRan } from "./magma-session";
@@ -765,10 +766,16 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
         // scoping`: taken out of the text and run as the first statements, on
         // the first statement's line, so the cell's line numbers are as written)
         const { code, inits } = takeInitLines(m.code);
+        // (a cell as IPython cleans it, leading blank lines dropped and whitespace-only lines made empty; the prompt's
+        // input as given.  The initialization lines' places, the magics' marks and a cell magic's body line are read
+        // from the same text)
+        const cellSrc = m.repl ? code : ipythonCleanup(code);
+        const dropped = m.repl ? 0 : leadingLines(code);
         const initialize = (t: any) => {
           // (each before the first statement after the lines that came before
           // it, or, in a line split for it, from its column on)
-          for (const [n, w, before, col] of [...inits].reverse()) {
+          for (const [n, w, at, col] of [...inits].reverse()) {
+            const before = Math.max(0, at - dropped);
             let i = t.body.findIndex((st: any) => (col === undefined ? st.lineno > before : st.lineno > before || (st.lineno === before && st.col_offset >= col)));
             if (i < 0) i = t.body.length;
             const ln = t.body[i]?.lineno ?? before + 1, pos = { lineno: ln, col_offset: 0, end_lineno: ln, end_col_offset: 0 };
@@ -789,16 +796,13 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
           }
         };
         // (the code of %time and %timeit in the cell's tree first, so the rest applies to it too)
-        const magics = magicTransform(!!m.sage, code);
+        const magics = magicTransform(!!m.sage, cellSrc);
         const transform = (t: any) => { magics(t); if (inits.length) initialize(t); if (mangle) mangleLocals(t, mangle, { sage: !!m.sage }); if (scopedNames.length) restoreDefNames(t, scoped); };
         run(MAGIC_PRE, host, "exec", "<autoreload>");
         if (m.repl && !quitters) quitters = run(QUITTERS, host, "exec", "<site>");
         // (a reactive notebook's cell: _, __ and ___ are the values shown by the nearest cells above it that showed
         // one, `above` the keys of the cells above, nearest first; and what this cell shows is kept by its key)
         if (mangle) run(`try: __import__('builtins').__pyjs_record_output__.begin(${JSON.stringify(aboveOf(m))})\nexcept Exception: pass\n`, host, "exec", "<outputs>");
-        // (a cell as IPython cleans it, whitespace-only lines made empty; the prompt's input as given; a cell magic's
-        // body line read from the same text)
-        const cellSrc = m.repl ? code : ipythonCleanup(code);
         ok = run(ipythonSyntax(cellSrc, !!m.sage) + "\n", main, m.repl ? "single" : "cell", m.repl ? "<stdin>" : "<cell>", { sage: !!m.sage, transform, cellMagicBody: cellMagicBodyStart(cellSrc) ?? undefined }, m.repl ? null : cellCount(m), !m.repl && Array.isArray(m.above));
         if (mangle) shown = ranShown(mangle);
       }
