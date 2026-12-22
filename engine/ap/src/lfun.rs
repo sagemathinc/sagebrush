@@ -372,9 +372,15 @@ pub fn terms_needed(n: u64, s0_re: f64, t: f64, wp: u64) -> u64 {
 
 /// Lambda(s0 + e) as a jet of length k+1, for the curve with coefficients
 /// an = [_, a_1, ..., a_M], conductor n and root number eps, splitting at
-/// t (an exact positive ball).  Err(M) if more a_n are needed.
+/// t (an exact positive ball; s0 exact too: None otherwise).  Err(M) if
+/// more a_n are needed.
 pub fn lambda_jet(an: &[i64], n: u64, eps: i32, s0: &CBall, k: usize, t: &Ball, wp: u64) -> Result<Option<Jet>, u64> {
     let len = k + 1;
+    // (t and s0 must be exact: the series cancel from about e^x, which
+    // would blow an input radius up by as much)
+    if !t.is_exact() || !t.is_positive() || !s0.re.is_exact() || !s0.im.is_exact() {
+        return Ok(None);
+    }
     let tf = t.to_f64_approx();
     let m = terms_needed(n, s0.re.to_f64_approx(), tf, wp);
     if (an.len() as u64) <= m {
@@ -565,7 +571,7 @@ mod tests {
         let c37 = anlist([0, 0, 1, -1, 0], 800, &[(37, -1)]);
         let one_ = cb(1.0, 0.0);
         let t1 = Ball::one();
-        let t2 = Ball::from_i64(11).div_i64(10, wp);
+        let t2 = Ball::exact(BigInt::from(9), -3);
         let l11 = l_jet(&c11, 11, 1, &one_, 2, &t1, wp).unwrap().unwrap();
         assert!((l11[0].re.to_f64_approx() - 0.253_841_860_855_910_684_3).abs() < 1e-15, "{}", l11[0]);
         assert!(l11[0].re.rad_f64_approx() < 1e-25, "{}", l11[0]);
@@ -578,6 +584,7 @@ mod tests {
         let b = lambda_jet(&c37, 37, -1, &s, 2, &t2, wp).unwrap().unwrap();
         for j in 0..3 {
             assert!(a[j].overlaps(&b[j]), "{}: {} {}", j, a[j], b[j]);
+            assert!(a[j].re.rad_f64_approx() < 1e-30 && b[j].re.rad_f64_approx() < 1e-30, "{}: {} {}", j, a[j], b[j]);
         }
         let a = lambda_jet(&c37, 37, 1, &s, 0, &t1, wp).unwrap().unwrap();
         let b = lambda_jet(&c37, 37, 1, &s, 0, &t2, wp).unwrap().unwrap();
