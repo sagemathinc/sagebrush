@@ -322,7 +322,7 @@ def _form_indices(X, *, newform=False):
     for i, n in enumerate(it):
         if i >= count:
             ms._reserve(ch, 1, 1)
-        n = int(n) if newform else int(ZZ(n))
+        n = int(ZZ(n))
         if newform and n <= 0:
             raise IndexError("n must be a positive integer")
         indices.append(n)

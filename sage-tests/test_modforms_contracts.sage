@@ -1,6 +1,8 @@
 # Modular forms contracts as Sage 10.10's: default q-expansion precision, the coefficient selector, rational
 # coefficients, Hecke polynomials over the space's base ring (sparse coefficients, the variable in equality), equal
 # spaces made apart, dimensions at every weight, and levels and weights validated.
+# Not here: rows where Sagebrush differs from Sage 10.10 on purpose (Sage's answers beside ours in
+# engine/py/test_modular_forms.py, check_deviations): coefficients at 7/3, 1/2 and [2.5].
 def show(label, fn):
     try:
         r = fn(); print(label, '|', repr(r))
@@ -12,10 +14,10 @@ M = ModularSymbols(DirichletGroup(5).gen(), 3, sign=1)
 rows = [
     ("f.q_expansion(None)", lambda: f.q_expansion(None)), ("f.q_expansion(prec=None).prec()", lambda: f.q_expansion(prec=None).prec()), ("f.q_expansion(0)", lambda: f.q_expansion(0)),
     ("f.coefficients(QQ(2))", lambda: f.coefficients(QQ(2))), ("f.coefficients(2)", lambda: f.coefficients(2)), ("f.coefficients(QQ(5))", lambda: f.coefficients(QQ(5))),
-    ("f.coefficients(int(3))", lambda: f.coefficients(int(3))), ("f.coefficients(QQ(7)/3)", lambda: f.coefficients(QQ(7)/3)), ("f.coefficients(QQ(10))", lambda: f.coefficients(QQ(10))),
+    ("f.coefficients(int(3))", lambda: f.coefficients(int(3))), ("f.coefficients(QQ(10))", lambda: f.coefficients(QQ(10))),
     ("f.coefficients(ZZ(0))", lambda: f.coefficients(ZZ(0))), ("f.coefficients(-1)", lambda: f.coefficients(-1)), ("f.coefficients(True)", lambda: f.coefficients(True)),
     ("f.coefficients([1,3])", lambda: f.coefficients([1, 3])), ("f.coefficients((2,3))", lambda: f.coefficients((2, 3))), ("f.coefficients(range(1,4))", lambda: f.coefficients(range(1, 4))),
-    ("f.coefficients([2.5])", lambda: f.coefficients([2.5])), ("f.coefficients(QQ(1)/2)", lambda: f.coefficients(QQ(1)/2)), ("f.coefficients(QQ(-1))", lambda: f.coefficients(QQ(-1))),
+    ("f.coefficients(QQ(-1))", lambda: f.coefficients(QQ(-1))),
     ("f.coefficients([0])", lambda: f.coefficients([0])), ("f.coefficients(None)", lambda: f.coefficients(None)),
     ("parent(f[2])", lambda: parent(f[2])), ("parent(f[0])", lambda: parent(f[0])), ("parent(f.coefficients(3)[0])", lambda: parent(f.coefficients(3)[0])),
     ("parent(f.coefficients([2])[0])", lambda: parent(f.coefficients([2])[0])), ("f[0]", lambda: f[0]), ("f[QQ(2)]", lambda: f[QQ(2)]), ("f[2.0]", lambda: f[2.0]), ("f[QQ(5)/2]", lambda: f[QQ(5)/2]),

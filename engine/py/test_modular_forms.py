@@ -266,6 +266,34 @@ def check_eta():
     raises(TypeError, lambda: eta_poly_relations([h, h], 2))
 
 
+def check_deviations():
+    """Where Sage 10.10's answer is wrong or missing and the right one is
+    known: Sage's (as text), and ours."""
+    from sagebrush.sage import ModularSymbols, Newforms, QQ, RR
+    f, C, M = Newforms(11, names="a")[0], CuspForms(11), ModularSymbols(11, 2, -1)
+
+    def ours(call):
+        try:
+            return str(call())
+        except Exception as e:
+            return type(e).__name__
+    half5 = QQ(5) / 2
+    for sage, call, want in [
+        # A fractional index names no coefficient and no operator; Sage
+        # truncates it here, and refuses it in f[5/2] and T(5/2).
+        ("[-2]", lambda: f.coefficients(QQ(7) / 3), "TypeError"),
+        ("[-2]", lambda: f.coefficients([RR(2.5)]), "TypeError"),
+        ("IndexError", lambda: f.coefficients(QQ(1) / 2), "TypeError"),
+        ("-2", lambda: f.coefficient(half5), "TypeError"),
+        ("[-2]", lambda: C.hecke_matrix(half5), "TypeError"),
+        ("[-2]", lambda: M.hecke_matrix(half5), "TypeError"),
+        ("[-2]", lambda: M.hecke_matrix(RR(2.5)), "TypeError"),
+        # A fractional level is a TypeError, as Sage's own Gamma0(23/2).
+        ("NotImplementedError", lambda: ModularSymbols(QQ(23) / 2), "TypeError"),
+    ]:
+        assert ours(call) == want, (sage, want, ours(call))
+
+
 def main():
     check_eta()
     check_eigenfields()
@@ -273,6 +301,7 @@ def main():
     check_indices()
     check_slices()
     check_coefficient_requests()
+    check_deviations()
     checked = 0
     for r in DATA["spaces"]:
         N, k, prec = r["N"], r["k"], r["prec"]

@@ -1579,7 +1579,7 @@ def _intersect(B1, B2, n):
 # ---- the Sage-mode surface loaded on first use (lib/_sage_modular.py's
 # Gamma0 and ModularSymbols resolve these names here; Cusp is built here)
 
-from _sage_modular import (Gamma0, ModularSymbols, _factor, _gamma0_index, _divisors, _phi,
+from _sage_modular import (Gamma0, ModularSymbols, _factor, _gamma0_index, _divisors, _hecke_index, _phi,
                            _positive_level)
 
 class _Cusp:
@@ -2249,9 +2249,7 @@ class _ModularSymbolsSubspace:
             [-24   0]
             [  0 -24]
         """
-        n = int(n)
-        if n <= 0:
-            raise IndexError("n must be positive.")
+        n = _hecke_index(n)
         if self._A._gamma1:
             self._gamma0_cusps()
             if self._cusp_dimension() > 1:
@@ -2793,9 +2791,7 @@ class ModularSymbolsMethods:
             ...
             ValueError: matrix is immutable; please change a copy instead (i.e., use copy(M) to change a copy of M).
         """
-        n = int(n)
-        if n <= 0:
-            raise IndexError("n must be positive.")
+        n = _hecke_index(n)
         M = _qq_matrix(self._exact().hecke_matrix(n))
         M.set_immutable()
         return M

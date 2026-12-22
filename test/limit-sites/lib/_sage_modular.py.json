@@ -254,6 +254,11 @@
   "class": "coverage",
   "owner": "modular forms and elliptic curves"
  },
+ "lib/_sage_modular.py :: _group_and_char :: raise NotImplementedError(\"computation of requested space not defined or implemented\") #0": {
+  "class": "coverage",
+  "owner": "modular forms (Sage mode)",
+  "reason": "None is no group; the exception is Sage 10.10's"
+ },
  "lib/_sage_modular.py :: _new_cusp_rows :: bound = (prec - 1) * (r_max + r_max // 4 + 8) + 1 #0": {
   "class": "none",
   "owner": "modular forms (Sage mode)",

@@ -320,6 +320,8 @@ def _check_base_ring(base_ring, chi):
     base ring rather than compute over QQ and ignore it."""
     if base_ring is None:
         return
+    if isinstance(base_ring, (int, str)):
+        raise TypeError("base_ring (=%s) must be a commutative ring" % base_ring)
     from sage_all import QQ
     m = _field_order(chi)
     if base_ring is QQ and m > 2:
@@ -1390,6 +1392,8 @@ def _positive_level(N):
 
 
 def _group_and_char(group):
+    if group is None:  # (ZZ(None) is 0)
+        raise NotImplementedError("computation of requested space not defined or implemented")
     if isinstance(group, _Gamma1):
         raise NotImplementedError("Gamma1 modular forms outside modular symbols")
     if isinstance(group, DirichletCharacter):
@@ -1441,7 +1445,7 @@ class ModularSymbols:
         self._k = int(ZZ(weight))  # (as Sage: 4.0 is 4, 4.5 is refused)
         if self._k < 2:
             raise ValueError("the weight must be at least 2")
-        self._sign = int(sign)
+        self._sign = int(ZZ(sign))  # (1/2 was truncated to 0)
         if self._sign not in (-1, 0, 1):
             raise ValueError("sign must be -1, 0, or 1")
         if self._chi is not None and self._chi.order() == 1:
@@ -1749,6 +1753,18 @@ class _HeckeAlgebra:
             Modular Symbols space of dimension 3 for Gamma_0(11) of weight 2 with sign 0 over Rational Field
         """
         return self._M
+
+
+def _hecke_index(n):
+    """n >= 1 for a Hecke matrix: any integer value (2, QQ(2), 2.0), not one
+    truncated (Sage 10.10's hecke_matrix(5/2) is T_2)."""
+    from sage_all import ZZ
+    if n is None:
+        raise TypeError("n must be an integer")
+    n = int(ZZ(n))
+    if n < 1:
+        raise IndexError("n must be positive.")
+    return n
 
 
 class HeckeOperator:
@@ -2748,9 +2764,10 @@ class _QSpace:
             sage: CuspForms(23, 2).gen(1)
             q^2 - 2*q^3 - q^4 + 2*q^5 + O(q^6)
         """
+        from sage_all import ZZ
         b = self.basis()
-        i = int(i)
-        if not 0 <= i < len(b):
+        i = int(ZZ(i))  # (from the end if negative, as Sage's)
+        if not -len(b) <= i < len(b):
             raise ValueError("generator %d not defined" % i)
         return b[i]
 
@@ -2825,6 +2842,17 @@ class _QSpace:
             Traceback (most recent call last):
             ...
             ValueError: matrix is immutable; please change a copy instead (i.e., use copy(M) to change a copy of M).
+
+        A fractional index is refused (Sage 10.10 truncates it: T_2 here)::
+
+            sage: CuspForms(11, 2).hecke_matrix(QQ(5)/2)  # sagebrush only
+            Traceback (most recent call last):
+            ...
+            TypeError: no conversion of this rational to integer
+            sage: CuspForms(11, 2).hecke_matrix(0)
+            Traceback (most recent call last):
+            ...
+            IndexError: n must be positive.
         """
         M = self._hecke_matrix(n)
         M.set_immutable()
@@ -2832,9 +2860,7 @@ class _QSpace:
 
     def _hecke_matrix(self, n):
         from sage_all import ZZ, QQ, matrix
-        n = int(ZZ(n))
-        if n < 1:
-            raise ValueError("n must be positive")
+        n = _hecke_index(n)
         A = self._amb()
         s = self.sturm_bound() + 2
         parts = self._parts()
@@ -2870,7 +2896,13 @@ class _QSpace:
 
             sage: CuspForms(11, 2).hecke_operator(2)
             Hecke operator T_2 on Cuspidal subspace of dimension 1 of Modular Forms space of dimension 2 for Congruence Subgroup Gamma0(11) of weight 2 over Rational Field
+            sage: CuspForms(11, 2).T(QQ(5)/2)
+            Traceback (most recent call last):
+            ...
+            TypeError: n must be an int
         """
+        if not isinstance(n, int):  # (as ModularSymbols.hecke_operator)
+            raise TypeError("n must be an int")
         return _SpaceHeckeOperator(self, int(n))
 
     T = hecke_operator
@@ -2883,7 +2915,7 @@ class _QSpace:
             sage: CuspForms(23, 2).hecke_polynomial(2), ModularForms(37, 2).hecke_polynomial(2)
             (x^2 + x - 1, x^3 - x^2 - 6*x)
         """
-        return self.hecke_matrix(n).charpoly(var)
+        return self.hecke_operator(n).charpoly(var)
 
     def group(self):
         """The congruence subgroup of the forms.
@@ -6118,20 +6150,27 @@ class Newform:
 
     def coefficients(self, X):
         """[a_1, ..., a_X] for an integer X; for any other X, the
-        coefficients a_n for n in X (a rational number is one index, taken
-        to an integer as int() does).
+        coefficients a_n for n in X (a rational number is one index).
 
         EXAMPLES::
 
             sage: f = Newforms(11, names='a')[0]
             sage: f.coefficients(10)
             [1, -2, -1, 2, 1, 2, -2, 0, -2, -2]
-            sage: f.coefficients([1, 3]), f.coefficients(QQ(2)), f.coefficients(QQ(7)/3)
-            ([1, -1], [-2], [-2])
-            sage: f.coefficients(QQ(1)/2)
+            sage: f.coefficients([1, 3]), f.coefficients(QQ(2))
+            ([1, -1], [-2])
+            sage: f.coefficients(QQ(-1))
             Traceback (most recent call last):
             ...
             IndexError: n must be a positive integer
+
+        A fractional index is refused, as f[7/3] is (Sage 10.10 truncates it
+        here: a_2)::
+
+            sage: f.coefficients(QQ(7)/3)  # sagebrush only
+            Traceback (most recent call last):
+            ...
+            TypeError: no conversion of this rational to integer
         """
         import _sage_modforms as forms
         return forms._newform_coefficients(self, X)
