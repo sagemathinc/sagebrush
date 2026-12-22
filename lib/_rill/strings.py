@@ -1155,6 +1155,9 @@ def formatC(sess, call, args):
     from .factors import is_factor
     if is_factor(x):
         raise NotSupported("formatC() of a factor")
+    if x.attrs and "levels" in x.attrs:
+        # (an unclassed factor's levels stay on the result, R 4.5.3)
+        raise NotSupported("formatC() of a value with levels")
     if x.type not in ("integer", "double", "character"):
         raise RError("unsupported type ", call)
     # (the flag first, then nothing more for empty input: R 4.5.3, formatC(numeric(), flag = c("a", "b")) is

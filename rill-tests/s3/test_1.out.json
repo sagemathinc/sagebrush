@@ -1,0 +1,133 @@
+{
+ "cases": [
+  {
+   "id": "usemethod-basic",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 9\n[1] 18\n[1] \"default\"\n[1] 9\n"
+  },
+  {
+   "id": "usemethod-implicit-class",
+   "status": 1,
+   "stderr": "Error in UseMethod(\"g\") : \n  no applicable method for 'g' applied to an object of class \"logical\"\nCalls: g\nExecution halted\n",
+   "stdout": "[1] \"int\"\n[1] \"num\"\n[1] \"mat\"\n[1] \"chr\"\n[1] \"null\"\n[1] \"list\"\n[1] \"df\"\n[1] \"fac\"\n[1] \"fun\"\n"
+  },
+  {
+   "id": "usemethod-no-method",
+   "status": 1,
+   "stderr": "Error in UseMethod(\"g\") : \n  no applicable method for 'g' applied to an object of class \"c('matrix', 'array', 'double', 'numeric')\"\nCalls: g\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "usemethod-replaces-the-generic",
+   "status": 0,
+   "stderr": "",
+   "stdout": "TRUE FALSE \n[1] 1\nonce\n[1] 4\npre\nin\nexit\npre\nin\nexit\n[1] 3\n"
+  },
+  {
+   "id": "usemethod-object",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\"\n[1] \"d\"\n[1] \"d\"\n[1] \"a\"\n[1] \"d\"\n[1] 2\n[1] \"d\"\n[1] \"d4\"\n[1] \"a\" \"b\"\n"
+  },
+  {
+   "id": "usemethod-lookup-from-the-caller",
+   "status": 1,
+   "stderr": "Error in UseMethod(\"gg\") : \n  no applicable method for 'gg' applied to an object of class \"a\"\nCalls: G\nExecution halted\n",
+   "stdout": "[1] \"caller\"\n"
+  },
+  {
+   "id": "usemethod-top-level",
+   "status": 1,
+   "stderr": "Error in UseMethod(\"e1\") : 'UseMethod' used in an inappropriate fashion\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "method-error-names-the-method",
+   "status": 1,
+   "stderr": "Error in e1.a(structure(1, class = \"a\")) : boo\nCalls: e1 -> e1.a\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "nextmethod-chain",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a\nb\ndef a b p \nb\ndef b p \n[1] 7\nk p k l a \na\ndef j k l a p \n"
+  },
+  {
+   "id": "nextmethod-arguments",
+   "status": 1,
+   "stderr": "Error in n4.default(structure(1, class = \"p\"), 7, 3, b = 5) : \n  unused argument (b)\nCalls: n4 -> n4.p -> NextMethod\nExecution halted\n",
+   "stdout": "9 extra \n9  extra \n100 2 \n2 2 \n1 5 TRUE \n1 5 TRUE \n"
+  },
+  {
+   "id": "nextmethod-none",
+   "status": 1,
+   "stderr": "Error in NextMethod() : no method to invoke\nCalls: n2 -> n2.a -> NextMethod\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "nextmethod-builtin",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Q: [1] 3\nattr(,\"class\")\n[1] \"q\"\nQ: [1] 2\nattr(,\"class\")\n[1] \"q\"\n"
+  },
+  {
+   "id": "print-method",
+   "status": 0,
+   "stderr": "",
+   "stdout": "<foo 2 1 >\n<foo 2 1 >\n<foo 5 2 >\n<foo 2 1 >\n<foo 2 1 >\n<foo 2 1 >\n<foo 2 1 >\n<foo 2 1 >\n<foo 2 1 >\n<foo 2 1 >\n$a\n<foo 2 1 >\n\n$b\n[1] 2\n\n[[1]]\n<foo 2 1 >\n\n"
+  },
+  {
+   "id": "print-ignores-format-methods",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2\nattr(,\"class\")\n[1] \"foo\"\n[[1]]\n[1] 1 2\nattr(,\"class\")\n[1] \"foo\"\n\n"
+  },
+  {
+   "id": "extract-methods",
+   "status": 0,
+   "stderr": "",
+   "stdout": "sub FALSE 2 \n[1] 2\nsub TRUE 2 \n[1] \"all\"\n[1] 1\n[1] \"dbl\"\n[1] \"abc\"\n[1] \"h\"\n"
+  },
+  {
+   "id": "replacement-methods",
+   "status": 0,
+   "stderr": "",
+   "stdout": "set a 3 \nsub<- 2 9 \nnm\n[1] 1 2\n"
+  },
+  {
+   "id": "ops-methods",
+   "status": 0,
+   "stderr": "",
+   "stdout": "plus 2 FALSE foo numeric \n[1] 1\nplus 2 FALSE numeric foo \n[1] 1\nplus 2 FALSE foo foo \n[1] 1\n* 2 \n[1] 8\n< 2 \n[1] FALSE\n== 2 \n[1] TRUE\n[1] \"neg\"\n"
+  },
+  {
+   "id": "math-summary-groups",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Math sqrt \n[1] 2\nMath round \n[1] 4\nMath abs \n[1] 4\nMath cumsum \n[1] 4\nSummary max \n[1] 7\nSummary range \n[1] 7\nSummary sum \n[1] 7\n"
+  },
+  {
+   "id": "other-generics",
+   "status": 0,
+   "stderr": "",
+   "stdout": "n = 2 \nn = 2 \n[1] 2\n[1] 10\n[1] \"m\"\n[1] \"p\" \"q\"\n[1] 2\n[1] 1 1 2\n[1] \"u\"\n[1] \"t\"\n"
+  },
+  {
+   "id": "nargs-of-forwarded-and-empty",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0\n[1] 2\n[1] 2\n[1] 2\n[1] 3\n[1] 1\n"
+  },
+  {
+   "id": "user-default-methods",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"D\"\n[1] 99\n[1] \"sub\"\nDEF\nDEF\n[1] 1 2\n"
+  }
+ ],
+ "file": "rill-tests/s3/test_1.R",
+ "format": "rill-out",
+ "v": 1
+}
