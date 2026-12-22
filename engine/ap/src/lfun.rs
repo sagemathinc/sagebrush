@@ -911,7 +911,8 @@ pub fn l_values_checked(an: &[i64], n: u64, eps: Option<i32>, s0: &CBall, k: usi
     let prec = prec.clamp(16, 4096);
     let t1 = Ball::one();
     let t2 = Ball::exact(BigInt::from(9), -3);
-    let mut wp = prec + 16;
+    // (the k-th coefficient loses about 3k bits: k! and Cauchy's 2^k)
+    let mut wp = prec + 16 + 3 * k as u64;
     for _rung in 0..3 {
         let (p1, q1) = lambda_parts(an, n, s0, k, &t1, wp).map_err(LfunError::NeedTerms)?.ok_or(LfunError::Unsupported)?;
         let (p2, q2) = if check {
