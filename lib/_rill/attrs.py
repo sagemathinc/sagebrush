@@ -24,8 +24,8 @@ mistake an attribute.  Rill has no S3 dispatch for a user's own methods yet, so 
 
 from . import mem
 from .eval import NotSupported, RError
-from .values import (INTERNAL_ATTRS, INTERNAL_CLASSES, MISSING, NULL, R_METHOD_CLASSES, Lang, RBuiltin, RClosure,
-                     REnv, RList, RVector, Sym, sym, user_marked)
+from .marks import INTERNAL_ATTRS, INTERNAL_CLASSES, R_METHOD_CLASSES
+from .values import MISSING, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym, sym, user_marked
 
 # the builtins a user-marked value may reach: each checked against R 4.5.3 on one (rill-tests/attr/)
 USER_OK = frozenset((

@@ -13,7 +13,7 @@ import math
 
 from . import mem
 from .eval import NotSupported, RError
-from .values import MISSING, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym
+from .values import MISSING, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym, user_marked
 
 RANK = {"logical": 0, "integer": 1, "double": 2, "complex": 3, "character": 4}
 
@@ -34,7 +34,6 @@ def _only_names(v, what, simple_list=False):
         if simple_list:
             # (a list with attributes or a class of the user's own, plan80 family 4: its $ and [[ are a plain list's
             # too, R 4.5.3; a method of the user's for its class is refused before this, eval._user_attrs_checked)
-            from .values import user_marked
             if user_marked(v):
                 return
         raise NotSupported("%s of a list with attributes other than names" % what)

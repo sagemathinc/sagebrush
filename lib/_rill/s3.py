@@ -28,13 +28,15 @@ What R does, observed with the corpus oracle as a black box:
 - on an error's "Calls:" line the generic comes before the method (mean -> mean.foo), but for the operators and the
   Math, Summary and complex functions (UNFRAMED); an autoprint's or a list element's is <Anonymous> -> print.foo.
 - f[i] <- v calls "[<-.foo"(`*tmp*`, i, value = v), and area(x) <- v the user's own "area<-"(`*tmp*`, value = v),
-  the value evaluated first and an index when the function asks for it (Session._repl_enter).
+  the value evaluated first and an index when the function asks for it (replace.py).
 
-The evaluator enters a method through _Method (eval.py), which carries what NextMethod() needs in the frame.
+The evaluator enters a method through _Method (methcall.py), which carries what NextMethod() needs in the frame.
 """
 
 from .args import Closure, match
-from .eval import EMPTY_DOT, NotSupported, RError, _Frame, _Literal, _Method, _Promise, call_args, values_call
+from .eval import (EMPTY_DOT, Callback, NotSupported, RError, _alias_frames, _as_method, _DefaultCall, _Frame, _Literal,
+                   _Promise)
+from .methcall import _Method, _Unmatched, call_args, values_call
 from .values import (MISSING, Lang, RBuiltin, RClosure, RVector, Sym, chr_, int_, lgl, sym, user_marked,
                      written_args)
 
@@ -161,7 +163,7 @@ def position(name, e):
     return 0
 
 
-def unmatched(name, e, err):
+def unmatched_at(name, e, err):
     """Call e's arguments aren't builtin name's own to match (err): the place of the one whose class may have a
     method that takes them; or None, when the generic itself doesn't."""
     if isinstance(err, RError) and name not in GENERICS and name not in OPEN:
@@ -435,7 +437,7 @@ def next_method(sess, call):
     """NextMethod(generic = NULL, object = NULL, ...): a generator, for Callback."""
     frame = sess.frame
     m = getattr(frame, "s3", None)
-    if m is None:
+    if m is None or m.generic is None:
         raise NotSupported("NextMethod() in a function that UseMethod() didn't call")
     actuals = [(t, a if a is MISSING or f is None else _Promise(sym(f), frame))
                for (t, a), f in zip(frame.actuals, frame.plan)]
@@ -466,3 +468,72 @@ def next_method(sess, call):
     f, name, rest = found
     shown = [(t, a) for t, a in call_args(frame.call) if t is None or t not in [x for x, _ in added]] + added
     return (yield _Method(f, values_call(name, shown), actuals, m.generic, rest, m.frame))
+
+
+def enter(sess, name, call, konts):
+    """A call of UseMethod() or NextMethod(): (mode, expr, val) for the evaluator's loop."""
+    if name == "UseMethod":
+        # (its value is returned from the generic: nothing after it runs)
+        konts.append(("return_value",))
+        return sess._resume(Callback(use_method(sess, call), preserve_visibility=True), None, konts)
+    return sess._resume(Callback(next_method(sess, call), preserve_visibility=True, frame_call=call,
+                                 frame_names=("NextMethod",)), None, konts)
+
+
+def method_variable(frame, name):
+    """.Generic or .Class, which UseMethod() leaves in its method's frame, from frame outwards; None outside one."""
+    while frame is not None and (getattr(frame, "s3", None) is None or frame.s3.generic is None):
+        frame = getattr(frame, "parent", None)
+    if frame is None:
+        return None
+    if name == ".Generic":
+        return chr_([frame.s3.generic])
+    if not frame.s3.classes:
+        raise NotSupported(".Class in a default method")
+    return chr_(list(frame.s3.classes))
+
+
+def first_method(sess, e, f, at, x):
+    """lazy_method for call e of builtin f, when it isn't already a method's default."""
+    if type(e) is _DefaultCall or type(f) is _Unmatched:
+        return None
+    return lazy_method(sess, e.fn.name, e, at, x)
+
+
+def method_or(sess, k, x):
+    """The method for x, the argument of k's call a generic dispatches on; or k's error, the builtin's own."""
+    _, name, e, err, at = k
+    method = lazy_method(sess, name, e, at, x)
+    if method is None:
+        if isinstance(err, RError):
+            _as_method(e, err)
+            _alias_frames(e, err)
+        raise err
+    return method
+
+
+_BUILTIN_NAMES = {}
+
+
+def _builtin_name(sess, f):
+    """The name a replacement function (names<-) is registered under: a replacement call applies it as <-."""
+    if not _BUILTIN_NAMES:
+        _BUILTIN_NAMES.update((id(g), n) for n, g in sess.builtins.items())
+    return _BUILTIN_NAMES.get(id(f))
+
+
+def checked(sess, f, name, args, e):
+    """A value with attributes or a class of the user's own (values.user_marked) goes to the user's method when R would
+    call one (builtin_method: returned as a Callback that enters it); else it reaches only the builtins R 4.5.3 was
+    checked to treat as Rill does (attrs.USER_OK).  Else the arguments, with those the builtin ignores taken off
+    (attrs.stripped_args: x[i] and c(x) see only names, dim and dimnames)."""
+    from .attrs import USER_OK, stripped_args
+    if name in ("<-", "=", "<<-") and not isinstance(f, RBuiltin):
+        name = _builtin_name(sess, f) or name
+    if type(e) is not _DefaultCall:
+        method = builtin_method(sess, name, e, args)
+        if method is not None:
+            return Callback(once(method), preserve_visibility=True)
+    if name not in USER_OK:
+        raise NotSupported("%s() of a value with attributes or a class of its own" % name)
+    return stripped_args(name, args)
