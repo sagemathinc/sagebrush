@@ -1721,10 +1721,29 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
       const w = typeof want === "string" ? want.split(" ") : want, bad = w.map((x, k) => [x, (typeof g === "string" ? g.split(" ") : g)[k]]).filter(([x, y]) => x !== y);
       check("bib-author-year-labels-" + st, got.length === 73 && w.length === 73 && bad.length === 0, bad.slice(0, 3));
     }
-    const S = (...t) => { const s = B.bblStyle(t); return s ? (s.sort ? s.tie : "cited") + (s.amp ? "&" : "") : null; };
+    const S = (...t) => { const s = B.bblStyle(t); return s ? (s.style.sort ? s.style.tie : "cited") + (s.style.amp ? "&" : "") + (s.numbers ? "#" : "") : null; };
     const styles = [S("\\usepackage[round]{natbib}\n\\bibliographystyle{plainnat}"), S("\\usepackage{amsmath, natbib}", "\\bibliographystyle{unsrtnat}"), S("\\bibliographystyle{plainnat}"), S("%\\usepackage{natbib}\n\\bibliographystyle{plainnat}"),
       S("\\usepackage{natbib}\\bibliographystyle{plain}"), S("\\usepackage{natbib}\\bibliographystyle{mystyle}"), S("\\documentclass[twocolumn]{aastex631}"), S("\\documentclass[authoryear]{elsarticle}\\bibliographystyle{elsarticle-harv}"), S("\\documentclass{elsarticle}\\bibliographystyle{elsarticle-harv}"), S("\\documentclass{aa}\\usepackage{natbib}\\bibliographystyle{aa}")];
     check("bib-author-year-only-where-natbib-reads-it", JSON.stringify(styles) === JSON.stringify(["key", "cited", null, null, null, null, "cite&", "title", null, "cite&"]), styles);
+    // (cited by number some way the preview doesn't follow: the numbered list, never authors where LaTeX has numbers)
+    const PN = "\\bibliographystyle{plainnat}", NAT = "\\usepackage{natbib}";
+    const nums = [S(NAT + "\\setcitestyle{numbers,square}" + PN), S(NAT + "\\bibpunct{[}{]}{,}{n}{}{;}" + PN), S(NAT + "\\citestyle{nature}" + PN), S("\\PassOptionsToPackage{numbers, compress}{natbib}" + NAT + PN), S("\\documentclass[numbers]{article}" + NAT + PN),
+      S("\\usepackage[numbers]{natbib}" + NAT + PN), S("\\documentclass{elsarticle}" + NAT + "\\bibliographystyle{elsarticle-harv}"), S("\\documentclass{revtex4-2}" + NAT + PN), S("\\documentclass{acmart}" + NAT + PN), S("\\documentclass{aastex62}" + PN), S("\\documentclass[authoryear,nonatbib]{elsarticle}" + PN), S("\\documentclass{myc}" + PN, "\\ProvidesClass{myc}\\RequirePackage{natbib}")];
+    const ays = [S(NAT + "\\bibpunct{(}{)}{;}{a}{,}{,}" + PN), S(NAT + "\\setcitestyle{round}" + PN), S("\\usepackage[numbers]{natbib}" + PN), S(NAT + "\\verb|\\bibliographystyle{plain}|" + PN)];
+    check("bib-author-year-not-where-cited-by-number", nums.every((x) => x === null) && JSON.stringify(ays) === JSON.stringify(["key", "key", "key#", "key"]), { nums, ays });
+    // (bounded on text written to be slow: 100,000 options never closed)
+    const t0 = performance.now(); for (const x of ["\\documentclass[", "\\usepackage[", "\\bibliographystyle{ ", "\\verb|"]) B.bblStyle([x.repeat(1e5)]);
+    const slow = performance.now() - t0; check("bib-style-scan-bounded", slow < 8000, Math.round(slow));
+    // (three letters of an organization, its braces closed, as bibtex writes unsrtnat's; elsarticle-harv's the citation
+    //  key's; chicago's whole; and letters: none for chicago where the authors differ, none across plainnat's {Smith})
+    const ORG = (st, o) => labels(B.bibToBbl(["@manual{a1, title={A}, organization={" + o + "}, year=2020}"], { all: true, keys: [] }, labelStyle(st)))[0].slice(3);
+    const orgs = ["{World Health Organization}", "{\\\"E}cole Normale", "The {\\\"E}{\\\"a}{\\\"o}u", "A{B}{C D}E", "The {IEEE} Group", "{The} Org"].map((o) => ORG("unsrtnat", o));
+    check("bib-author-year-organization", JSON.stringify(orgs) === JSON.stringify(["{Wor}(2020)", "{\\\"E}co(2020)", "{\\\"E}{\\\"a}{\\\"o}(2020)", "A{B}{C}(2020)", "{IEE}(2020)", "{The}(2020)"]) && ORG("elsarticle-harv", "{World}") === "a1(2020)" && ORG("chicago", "{World Health}") === "{World Health}(2020)", orgs);
+    const LT = "@misc{k1, author={Al Kim and Bo Lee and C Dow}, title={A}, year=2002}\n@misc{k2, author={Al Kim and Bo Fox and C Gee}, title={B}, year=2002}\n@misc{s1, author={Al Smith}, title={A}, year=2020}\n@misc{s2, author={Al {Smith}}, title={A}, year=2020}\n@misc{s3, author={Zed Smith}, title={A}, year=2020}\n";
+    const lt = (st) => labels(B.bibToBbl([LT], { all: true, keys: [] }, labelStyle(st))).filter((x) => /natexlab/.test(x)).map((x) => x.split(" ")[0]).join(",");
+    check("bib-author-year-letters-as-bibtex", lt("plainnat") === "k2,k1" && !/k/.test(lt("chicago")), [lt("plainnat"), lt("chicago")]);
+    const numbered = B.bblFor(["\\usepackage[numbers]{natbib}\\cite{s1,s3}" + PN + "\\bibliography{x}"], () => "@misc{s1, author={Al Smith}, title={A}, year=2020}\n@misc{s3, author={Zed Smith}, title={A}, year=2020}\n").bbl;
+    check("bib-numbers-no-letters-in-the-entries", (numbered.match(/natexlab\{[ab]\}/g) || []).length === 2 && /2020\.\n/.test(numbered), numbered);
   }
   // (the cited ones only, each with the key as cited (BibTeX's keys match whatever their case); one not in the .bib left out)
   const some = B.bibToBbl([FIX], B.citedKeys(["\\cite{Knuth84} \\nocite{tr} % \\cite{thesis}\n\\citep[p.~2]{nosuch, lamport94}"]));
@@ -1827,6 +1846,10 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
     const go = (main) => { const known = new Map([["/ex/paper.bbl", { absent: true }], ["/ex/nb.bib", { text: NB }]]), ei = engineInputs("/ex/paper.tex", known, false, main, B.bblFor); return new Engine().update(main, { cold: true, inputs: { files: ei.files, resolve: ei.resolve, jobname: ei.jobname, version: 1 } }).chunks.join("\n").replace(/<li\b[^>]*>/g, " # ").replace(/<[^>]+>/g, "").replace(/&nbsp;|\u00a0/g, " ").replace(/&amp;/g, "&").replace(/\s+/g, " "); };
     const pn = go(doc("plainnat")), pl = go(doc("plain")), no = go(doc("plainnat", ""));
     check("bib-author-year-cited", pn.includes("A: (Baker et al., 2003); Lee and Kim (1999); (Young, 2005a,b); Young (2005b, p. 5); Baker, Dunn, and Fox.") && /# Ann Baker[^#]*# Al Lee[^#]*# Zed Young\. Two\. J, 2005a\.[^#]*# Zed Young\. Three\. J, 2005b\./.test(pn), pn.slice(0, 700));
+    // (no bracket or separator option: \\bibliographystyle's, as pdflatex: plainnat's "[ ]" and ",", agu's "[ ]", aa's no comma)
+    const bare = ["plainnat", "agu", "aa", "apalike"].map((st) => /A: (.*?) # /.exec(go(doc(st, "\\usepackage{natbib}")).replace(/ ?References/, ""))?.[1].slice(0, 62));
+    const opt = go(doc("plainnat", "\\usepackage[semicolon]{natbib}")).includes("A: (Baker et al., 2003)");
+    check("natbib-brackets-by-style", opt && JSON.stringify(bare) === JSON.stringify(["[Baker et al., 2003]; Lee and Kim [1999]; [Young, 2005a,b]; You", "[Baker et al., 2003]; Lee and Kim [1999]; [Young, 2005a,b]; You", "(Baker et al. 2003); Lee & Kim (1999); (Young 2005a,b); Young (", "(Baker et al., 2003); Lee and Kim (1999); (Young, 2005b,a); You"].map((x) => x.slice(0, 62))), bare);
     check("bib-author-year-not-for-plain-or-without-natbib", !/2005a/.test(pl) && /\[1\]/.test(pl) && !/2005a/.test(no) && /\[1\]/.test(no), { pl: pl.slice(0, 300), no: no.slice(0, 300) });
   }
   const live = (eng, main, version = 1, cold = false) => renderInputs((cited) => engineInputs("/ex/paper.tex", KNOWN, false, main, B.bblFor, cited),

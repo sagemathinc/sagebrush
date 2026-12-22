@@ -136,23 +136,36 @@ export function bibNames(texts: string[]): string[] {
   return out;
 }
 
-/** The author-year labels a document's \\bibliographystyle writes, where natbib reads them: natbib loaded by \\usepackage
- * or \\RequirePackage, or by the classes that cite authors and years with it themselves (aastex, whose own style is
- * aasjournal, and elsarticle's [authoryear]). Any other style's list is numbered, plain's. */
-export function bblStyle(texts: string[]): LabelStyle | undefined {
-  let name: string | undefined, nat = false, aas = false;
-  for (const t of texts.map(uncomment)) {
-    name ??= /\\bibliographystyle\s*\{\s*([^{}\s]*)\s*\}/.exec(t)?.[1];
-    for (const m of t.matchAll(/\\(?:usepackage|RequirePackage)\s*(?:\[[^\]]*\]\s*)?\{([^{}]*)\}/g)) nat ||= m[1].split(",").some((x) => x.trim() === "natbib");
-    const cls = /\\documentclass\s*(?:\[([^\]]*)\]\s*)?\{\s*(aastex\w*|elsarticle)\s*\}/.exec(t);
-    if (cls && (cls[2] !== "elsarticle" || /\bauthoryear\b/.test(cls[1] ?? ""))) { nat = true; aas ||= cls[2] !== "elsarticle"; }
+/** The author-year labels a document's \bibliographystyle writes, where natbib reads them: natbib loaded by \usepackage
+ * or \RequirePackage, or by the classes that cite authors and years with it themselves (aastex631 and 701, whose own style
+ * is aasjournal, and elsarticle's [authoryear]). `numbers`: natbib's own option asks for numbers. Any other style's list is
+ * numbered, plain's; so is one cited by number in a way the preview doesn't follow (\setcitestyle{numbers}, \bibpunct's
+ * "n", \citestyle, \PassOptionsToPackage, a class's option or a numeric class), whose labels would be shown as authors. */
+export function bblStyle(texts: string[]): { style: LabelStyle; numbers: boolean } | undefined {
+  let name: string | undefined, nat = false, aas = false, numbers = false;
+  const num = (o: string) => o.split(",").some((x) => /^\s*(?:numbers|super)\s*$/.test(x));
+  // (each pattern's gaps bounded: this runs on whatever text is there)
+  for (const t of texts.map((x) => uncomment(x).replace(/\\verb\*?([^A-Za-z\s*])[^\n]{0,300}?\1/g, ""))) {
+    name ??= /\\bibliographystyle\s{0,20}\{\s{0,20}([^{}\s]{0,200})\s{0,20}\}/.exec(t)?.[1];
+    // (a class of the document's own: its natbib isn't one the preview marks)
+    if (!/\\ProvidesClass\b/.test(t)) for (const m of t.matchAll(/\\(?:usepackage|RequirePackage)\s{0,20}(?:\[([^\[\]]{0,1000})\]\s{0,20})?\{([^{}]{0,2000})\}/g)) if (m[2].split(",").some((x) => x.trim() === "natbib")) {
+      if (numbers && !num(m[1] ?? "")) return undefined;
+      nat = true; numbers ||= num(m[1] ?? "");
+    }
+    for (const m of t.matchAll(/\\(?:setcitestyle\s{0,20}\{([^{}]{0,1000})\}|PassOptionsToPackage\s{0,20}\{([^{}]{0,1000})\}\s{0,20}\{\s{0,20}natbib\s{0,20}\})/g)) if (num(m[1] ?? m[2])) return undefined;
+    if (/\\citestyle\s{0,20}\{/.test(t) || /\\bibpunct\s{0,20}(?:\[[^\[\]]{0,100}\]\s{0,20})?(?:\{[^{}]{0,20}\}\s{0,20}){3}\{\s?[ns]\s?\}/.test(t)) return undefined;
+    const cls = /\\documentclass\s{0,20}(?:\[([^\[\]]{0,2000})\]\s{0,20})?\{\s{0,20}([\w-]{1,100})\s{0,20}\}/.exec(t), co = cls?.[1] ?? "", c = cls?.[2] ?? "";
+    if (num(co) || /^(?:acmart|achemso)$/.test(c) || (/^revtex4/.test(c) && !/\brmp\b/.test(co)) || (c === "elsarticle" && (!/\bauthoryear\b/.test(co) || /\bnonatbib\b/.test(co)))) return undefined;
+    if (/^aastex(?:631|701)$/.test(c)) nat = aas = true;
+    if (c === "elsarticle") nat = true;
   }
-  return nat ? labelStyle(name?.replace(/\.bst$/, "") ?? (aas ? "aasjournal" : "")) : undefined;
+  const style = nat ? labelStyle(name?.replace(/\.bst$/, "") ?? (aas ? "aasjournal" : "")) : undefined;
+  return style && { style, numbers };
 }
 
 /** The thebibliography for `bibs` (the .bib texts, in \bibliography's order) and the keys cited: the entries BibTeX
  * puts in the reference list, in the order it reads them, written by the plain style (bib-plain.ts). */
-export function bibToBbl(bibs: string[], cited: Cited, style?: LabelStyle): string {
+export function bibToBbl(bibs: string[], cited: Cited, style?: LabelStyle, numbers = false): string {
   const bib = newBib();
   for (const b of bibs) parseBib(b, bib);
   const asCited = new Map<string, string>();
@@ -181,7 +194,7 @@ export function bibToBbl(bibs: string[], cited: Cited, style?: LabelStyle): stri
   const parents = [...refs].filter(([, ref]) => ref.count >= 2);
   parents.sort(([, a], [, b]) => a.firstChild - b.firstChild);
   for (const [p] of parents) entries.push(bib.entries.get(p)!);
-  return plainBbl(entries, bib.entries, (lk) => asCited.get(lk) ?? bib.entries.get(lk)!.key, style);
+  return plainBbl(entries, bib.entries, (lk) => asCited.get(lk) ?? bib.entries.get(lk)!.key, style, numbers);
 }
 
 /** The .bbl for a document's texts (its own and its included files'), the .bib files its \bibliography names read by
@@ -195,5 +208,6 @@ export function bblFor(texts: string[], read: (name: string) => string | { text:
   //  a text alone is what a worker from before #5734 reads, still open when this chunk is fetched after a deploy)
   const bibs = bibNames(texts).map(read).filter((k) => k !== undefined).map((k) => typeof k === "string" ? k : k.crlfEnd ? k.text.replace(/\n$/, "\r\n") : k.text);
   const c = cited ?? citedKeys(texts);
-  return bibs.length ? { bbl: bibToBbl(bibs, c, bblStyle(texts)), cited: c } : null;
+  const ay = bblStyle(texts);
+  return bibs.length ? { bbl: bibToBbl(bibs, c, ay?.style, ay?.numbers), cited: c } : null;
 }

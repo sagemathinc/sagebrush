@@ -579,6 +579,8 @@ export const fitsBoxes = (used, add) => used + add <= BOX_MAX;
 const CREF = { section: ["section", "sections"], subsection: ["section", "sections"], subsubsection: ["section", "sections"], chapter: ["chapter", "chapters"],
   equation: ["eq.", "eqs."], figure: ["fig.", "figs."], table: ["table", "tables"], item: ["item", "items"], footnote: ["footnote", "footnotes"] };
 const CREF_CAP = { "eq.": "Equation", "eqs.": "Equations", "fig.": "Figure", "figs.": "Figures" };
+// (natbib's punctuation by \bibliographystyle, as pdflatex sets it with a bare \usepackage{natbib}; the rest "(Ann, 2000; Bob, 2001)")
+const NAT_SQ = { br: "[]", sep: ", " }, NAT_STYLES = { __proto__: null, plainnat: NAT_SQ, abbrvnat: NAT_SQ, unsrtnat: NAT_SQ, agu: { br: "[]" }, aa: { aysep: " " } };
 const GOBBLE = { index: [0, 1], glossary: [0, 1], addcontentsline: [0, 3], markboth: [0, 2], markright: [0, 1], pagestyle: [0, 1], thispagestyle: [0, 1],
   pagenumbering: [0, 1], hypersetup: [0, 1], lstset: [0, 1], bibliographystyle: [0, 1], addtolength: [0, 2], settowidth: [0, 2],
   settoheight: [0, 2], settodepth: [0, 2], newlength: [0, 1], hyphenation: [0, 1], graphicspath: [0, 1], DeclareGraphicsExtensions: [0, 1],
@@ -903,7 +905,7 @@ class Renderer {
         // (and, for its author-year citations: super (numbers, superscript: not author-year), square, curly or angle
         //  brackets instead of round, comma instead of colon (";") between citations, longnamesfirst (a key's first
         //  citation with every author))
-        case "natbib": { const o = String(n.opt || "").split(",").map((x) => x.trim()); this.nat = { numbers: o.includes("numbers") || o.includes("super"), sort: o.includes("sort") || o.includes("sort&compress"), compress: o.includes("compress") || o.includes("sort&compress"), sup: o.includes("super"), supBr: o.includes("square") ? "[]" : o.includes("round") ? "()" : o.includes("curly") ? "{}" : o.includes("angle") ? "<>" : "", supSep: o.includes("colon") || !(o.includes("comma") || o.includes("numbers")) ? ";" : ",", br: o.includes("square") ? "[]" : o.includes("round") ? "()" : o.includes("curly") ? "{}" : o.includes("angle") ? "<>" : o.includes("numbers") ? "[]" : "()", sep: o.includes("colon") || o.includes("semicolon") ? "; " : o.includes("comma") || o.includes("numbers") ? ", " : "; ", lnf: o.includes("longnamesfirst") }; break; }
+        case "natbib": { const o = String(n.opt || "").split(",").map((x) => x.trim()); this.nat = { numbers: o.includes("numbers") || o.includes("super"), sort: o.includes("sort") || o.includes("sort&compress"), compress: o.includes("compress") || o.includes("sort&compress"), sup: o.includes("super"), supBr: o.includes("square") ? "[]" : o.includes("round") ? "()" : o.includes("curly") ? "{}" : o.includes("angle") ? "<>" : "", supSep: o.includes("colon") || !(o.includes("comma") || o.includes("numbers")) ? ";" : ",", br: o.includes("square") ? "[]" : o.includes("round") ? "()" : o.includes("curly") ? "{}" : o.includes("angle") ? "<>" : o.includes("numbers") ? "[]" : "()", sep: o.includes("colon") || o.includes("semicolon") ? "; " : o.includes("comma") || o.includes("numbers") ? ", " : "; ", lnf: o.includes("longnamesfirst"), punct: /round|square|curly|angle|colon|comma/.test(n.opt || "") }; break; }
         // (a package the preview neither draws nor ignores: a "package" problem at its \usepackage, preamble or not,
         //  made exact by check (packages.ts classify): not found, or not supported yet)
         //  (a harmless one: "quietpackage", never said, so that check knows a command may be its)
@@ -962,6 +964,8 @@ class Renderer {
     }
     if (LENGTHS.has(name)) return this.lengthAssign(nodes, i);
     if (NOOP.has(name)) return i;
+    // (natbib without a bracket or separator option takes \bibliographystyle's, "[Ann, 2000, Bob, 2001]" for plainnat's)
+    if (name === "bibliographystyle" && this.nat && !this.nat.punct && !this.nat.numbers) Object.assign(this.nat, NAT_STYLES[this.str(this.arg(nodes, i)[0]).trim()]);
     if (Object.hasOwn(GOBBLE, name)) { let j = i; const [no, nm] = GOBBLE[name]; [, j] = this.star(nodes, j); for (let k = 0; k < no; k++) [, j] = this.opt(nodes, j); for (let k = 0; k < nm; k++) [, j] = this.arg(nodes, j); return j; }
     if (Object.hasOwn(this.macros, "\\" + name)) { flow.html(this.math(this.mathStr([n]), false), st); return i; }
     this.unk(name, flow, st);
@@ -1810,7 +1814,7 @@ class Renderer {
   //  note; the starred forms the long author list; a missing key "?")
   ayCite(r, plain) {
     const cmd = r.cmd === "cite" ? (r.opt != null || r.pre != null ? "citep" : "citet") : r.cmd;
-    const sep = /^aastex/.test(this.cls || "") ? " " : ", ", [bo, bc] = [...this.nat.br].map((c) => (plain ? c : esc(c))), cs = this.nat.sep, pre = this.preNote(r, plain), note = r.opt ? ", " + this.noteHtml(r.opt, plain) : "";
+    const sep = /^aastex/.test(this.cls || "") ? " " : this.nat.aysep ?? ", ", [bo, bc] = [...this.nat.br].map((c) => (plain ? c : esc(c))), cs = this.nat.sep, pre = this.preNote(r, plain), note = r.opt ? ", " + this.noteHtml(r.opt, plain) : "";
     const txt = (h) => (plain ? htmlPlain(h) : h);
     const link = (b, h) => (plain ? txt(h) : '<a href="#' + b.id + '">' + h + "</a>");
     const found = r.key.split(",").map((k) => k.trim()).filter(Boolean).map((k) => ({ k, b: this.bib.get(k) }));
