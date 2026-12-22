@@ -6,6 +6,7 @@
 # NumPy hands to OpenBLAS, whose kernels (fused multiply-adds, chosen per CPU)
 # round differently from Sagebrush's in the last bit, and from each other on
 # different machines; so its results are compared within a tolerance (check()).
+import math
 import warnings
 from functools import partial
 import numpy as np
@@ -113,6 +114,21 @@ for n in range(1, 7):
 
         print("nm", n, bounded)
         nm_result(minimize(objective, start, method="Nelder-Mead", bounds=bounds, options=opts))
+
+# Clipping to an equal lower bound must preserve -0.0, even on trial steps.
+trials = []
+
+
+def signed_angle(x):
+    trials.append(x[0].item())
+    return math.atan2(x[0], -1.)
+
+
+with warnings.catch_warnings(record=True) as w:
+    warnings.simplefilter("always")
+    r = minimize(signed_angle, [-0.], method="Nelder-Mead", bounds=[(0., 1.)])
+    print("nm signed zero", trials[0], r.x.dtype, r.success, [(c.category.__name__, str(c.message)) for c in w])
+    nm_result(r)
 
 # Stop during a shrink with all values tied. Only one of the two
 # shrunken vertices is evaluated and the iteration is incomplete.

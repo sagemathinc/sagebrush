@@ -6522,6 +6522,63 @@ function bitonicArgsort(vals: Float64Array, idx: number[]) {
   }
 }
 
+// unique without indices or an inverse sorts values, not keys paired with
+// indices. NumPy 2.5.1 (X86_V3) uses four doubles or eight floats per vector.
+// Model its two-, four- and eight-vector networks here: within one vector
+// argsort already gives the same order. Larger networks and rows with NaNs
+// take the existing fallback. Only the sign of a tied zero can differ.
+function uniqueFloatSort(a: NDArray): NDArray | null {
+  if (!(a instanceof NDArray) || a.ndim !== 1 || a.dt.kind !== "f") return null;
+  const n = a.size, width = 32 / a.dt.itemsize;
+  if (n <= width || n > 8 * width) return null;
+  const size = 2 ** Math.ceil(Math.log2(n));
+  admitWork(8 * size + a.dt.itemsize * n, "unique");
+  const v = new Array<number>(size).fill(Infinity);
+  for (let i = 0; i < n; i++) {
+    v[i] = a.data[a.offset + i * a.strides[0]];
+    if (Number.isNaN(v[i])) return null;
+  }
+  // Across vectors both min and max take the second lane on equality.
+  // In a merge the second vector's groups of lanes are read backwards.
+  function pair(lo: number, hi: number, mask = 0) {
+    for (let k = 0; k < width; k++) {
+      const j = k ^ mask;
+      if (k < j) [v[hi + k], v[hi + j]] = [v[hi + j], v[hi + k]];
+      const x = v[lo + k], y = v[hi + k];
+      v[lo + k] = x < y ? x : y;
+      v[hi + k] = x > y ? x : y;
+    }
+  }
+  // Sort each column before merging adjacent groups within each vector.
+  const rows = size / width;
+  function column(i: number, j: number) { pair(i * width, j * width); }
+  for (const gap of [2, 4, 1]) {
+    if (gap < rows) for (let i = 0; i < rows; i++) if (!(i & gap)) column(i, i + gap);
+  }
+  if (rows === 8) {
+    column(2, 4); column(3, 5); column(1, 4); column(3, 6);
+  }
+  for (let i = 1; i + 1 < rows; i += 2) column(i, i + 1);
+  for (let half = 1; half < width; half *= 2) {
+    const mask = 2 * half - 1;
+    for (let step = size / 2; step >= width; step /= 2) {
+      for (let i = 0; i < size; i += width) {
+        const j = i ^ (2 * step - width);
+        if (i < j) pair(i, j, mask);
+      }
+    }
+    for (let step = half; step; step >>= 1) {
+      for (let i = 0; i < size; i++) {
+        const j = i ^ (step === half ? mask : step);
+        if (i < j && v[i] > v[j]) [v[i], v[j]] = [v[j], v[i]];
+      }
+    }
+  }
+  const out = empty([n], a.dt);
+  for (let i = 0; i < n; i++) out.data[i] = v[i];
+  return out;
+}
+
 function sortAxis(a: NDArray, axis: number, arg: boolean, stable = false): NDArray {
   // (every path's outputs and scratch, at most: two copies of a (contiguous,
   // and the result moved back), the output (int64 for argsort), and per
@@ -9027,6 +9084,7 @@ newBuiltinModule("_numpy", (m) => {
     for (const w of weak) r = r ? weakType(r, w) : scalarDtype(w);
     return r ?? D.float64;
   });
+  fn("unique_float_sort", (a: NDArray) => uniqueFloatSort(a));
   // sorted distinct values of a real array (np.unique without extras)
   fn("unique1d", (x: any) => {
     if (x instanceof ObjArray) return objUnique(x);
