@@ -17,7 +17,7 @@ fn main() {
     };
     fn t(mut f: impl FnMut()) -> f64 {
         f();
-        let mut best = f64::MAX;
+        let mut best = f64::INFINITY;
         let t0 = Instant::now();
         while t0.elapsed().as_secs_f64() < 0.25 {
             let t = Instant::now();
