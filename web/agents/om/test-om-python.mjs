@@ -274,7 +274,8 @@ const sig = () => new AbortController().signal;
   const base = `http://127.0.0.1:${srv.address().port}/v1`;
   setKey(base, KEY, false);
   const L = browserLoc({ "/Agents/A spiral please 7f3a9c/secret.txt": `my key is ${KEY}\n`, "/paper.tex": "\\documentclass{article}\n" });
-  const t = { id: "7f3a9c", title: "A spiral, please", entries: [{ kind: "user", id: "m1", text: "A spiral, please", mode: "sent", time: 1 }], artifacts: [{ id: "loc:browser:/paper.tex", kind: "code", title: "paper.tex", path: "/paper.tex", body: "", turn_id: "" }], applied_seq: 0,
+  // (its folder named at an earlier turn, with a file in it)
+  const t = { id: "7f3a9c", title: "A spiral, please", omFolder: "/Agents/A spiral please 7f3a9c", entries: [{ kind: "user", id: "m1", text: "A spiral, please", mode: "sent", time: 1 }], artifacts: [{ id: "loc:browser:/paper.tex", kind: "code", title: "paper.tex", path: "/paper.tex", body: "", turn_id: "" }], applied_seq: 0,
     openModel: { provider: "endpoint", base, model: "stand/in-1b", name: "Stand-in 1B", tools: true } };
   const om = openModels({ thread: (id) => (id === t.id ? t : undefined), save() {}, files: { locations: () => [L], person: () => "Pat" }, context: () => [{ address: "browser:/paper.tex", shown: true }] });
   const evs = [];
@@ -332,7 +333,8 @@ const turnOf = async (script, { L = browserLoc(), id = "t1", more = {}, deps = {
     else { const [name, args] = Object.entries(x)[0]; res.write(line({ role: "assistant", content: null, tool_calls: [{ index: 0, id: `c${n}`, type: "function", function: { name, arguments: JSON.stringify(args) } }] }) + line({}, "tool_calls")); }
     res.end("data: [DONE]\n\n"); }); });
   await new Promise((r) => srv.listen(0, "127.0.0.1", r));
-  const t = { id, title: "Plot", entries: [{ kind: "user", id: "m1", text: "Plot", mode: "sent", time: 1 }], artifacts: [], applied_seq: 0, openModel: { provider: "endpoint", base: `http://127.0.0.1:${srv.address().port}/v1`, model: "stand/in-1b", name: "Stand-in 1B", tools: true, ...more } };
+  // (its folder named at an earlier turn: it may have files)
+  const t = { id, title: "Plot", omFolder: `/Agents/Plot ${id}`, entries: [{ kind: "user", id: "m1", text: "Plot", mode: "sent", time: 1 }], artifacts: [], applied_seq: 0, openModel: { provider: "endpoint", base: `http://127.0.0.1:${srv.address().port}/v1`, model: "stand/in-1b", name: "Stand-in 1B", tools: true, ...more } };
   let seq = 0;
   await openModels({ thread: (x) => (x === id ? t : undefined), save() {}, files: { locations: () => [L], person: () => "Pat" }, ...deps }).turn("go", (d) => apply(t, { seq: ++seq, turn_id: "u1", ...d }), id).done;
   srv.close();

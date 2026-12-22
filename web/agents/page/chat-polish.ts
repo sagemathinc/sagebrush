@@ -6,6 +6,7 @@ import type { Thread, Turn, UserEntry } from "../../workspace/agent-chat/events"
 import { cloneDialog, clonePreamble, openFilesOf, type CloneOpts } from "../chat-clone";
 import { clearDialog } from "../chat-clear";
 import { mountCopyCode } from "../copy-code";
+import { leftWords, tabsOfClone } from "../om/folder";
 import type { OMThread } from "../om/label";
 import { toast } from "./dom";
 import { chooseOpenModel, hasOpenModel } from "./open-models";
@@ -83,7 +84,7 @@ export async function clearContext(t: Thread) {
     //  given goes; an agent in browser forgets its session)
     if (pageAgent?.has(t.id)) delete (t as OMThread).openModel?.preamble;
     else linuxClaude?.clear?.(t.id);
-    addMarker(t, "context-cleared", `Context cleared · ${new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`, session.queues.get(t.id));
+    addMarker(t, "context-cleared", `Context cleared · ${new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}${pageAgent?.has(t.id) ? leftWords(t) : ""}`, session.queues.get(t.id));
   };
   // (stopped first: cleared as its turn ends, before a message waiting in the queue is answered)
   if (!got.stop) clear();
@@ -135,6 +136,7 @@ function makeClone(t: Thread, o: CloneOpts): { id: string } {
   state.current = was;
   nt.title = o.title;
   nt.artifacts = files;
+  tabsOfClone(nt, t, files);
   const pre = o.summary ? clonePreamble(t, o.summary) : "";
   const m = (t as OMThread).openModel;
   if (m) { const { preamble: _p, ...rest } = m; nt.openModel = { ...rest, ...(pre ? { preamble: pre } : {}) }; }

@@ -1,4 +1,5 @@
 // The Agents page (web/agents/page.ts): the sidebar's Files, the handle between its sections, and its toggle.
+import { fileOpened } from "./hooks";
 import type { Entry } from "../../workspace/api";
 import { FILES_TAB } from "../../workspace/mode-switch";
 import { icon as panelIcon } from "../../workspace/files-toggle";
@@ -120,6 +121,7 @@ export async function openFromSide(e: Entry, how: "here" | "tab") {
     if (thread !== FILES) save();
   }
   if (thread === FILES) saveHome();
+  fileOpened(thread, e.path);
   setOpenArtifact(e.path);
   renderArtifacts();
   if (uiNext()) document.body.classList.remove("nav-open");

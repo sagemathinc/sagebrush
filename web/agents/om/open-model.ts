@@ -31,6 +31,7 @@ import type { ToolOut, ToolSpec, Tools } from "./harness";
 import { authorOf, type Author } from "../../workspace/author";
 import { BROWSER_PLACE, resolve as resolveAddress } from "../../workspace/address";
 import type { AgentMessage } from "@earendil-works/pi-agent-core";
+import { filesMade, folderFor, folderOf, leftOut, nameFolder } from "./folder";
 import { batchOnly, labelOf, normalizeSaved, whereOf, type OMThread, type OpenModel } from "./label";
 export { isBatch, isFree, labelOf, normalizeSaved, unbatch, whereOf, type OMThread, type OpenModel, type OMSession, type Provider } from "./label";
 import { sinceClear, type Draft, type Thread, type Turn, type UserEntry } from "../../workspace/agent-chat/events";
@@ -207,23 +208,12 @@ export const TURN_META: ToolSpec = { name: "turn_meta", args: { subject: { type:
 export const OM_TOOLS: ToolSpec[] = [...FILE_TOOLS, ...PY_TOOLS, TURN_META];
 export const OM_TOOLS_LEAN: ToolSpec[] = [...FILE_TOOLS_LEAN, ...PY_TOOLS_LEAN];
 
-/** What a chat's working folder is named by, as the model is told the name: the first message sent since the context was
- *  last cleared, its first line (a new chat's title), never the title itself, which may be a note's, or the name of the
- *  chat it was cloned from. Nothing sent since (Retry of a message from before the clear): no name, so "chat". */
-const sentName = (t: { entries?: Thread["entries"] }): string => {
-  const es = t.entries ?? [], cut = es.findLastIndex((e) => e.kind === "user" && e.marker === "context-cleared");
-  const first = es.slice(cut + 1).find((e) => e.kind === "user" && e.mode !== "note" && e.mode !== "queued" && !e.marker);
-  return first?.kind === "user" ? first.text.split("\n")[0].slice(0, 48) : "";
-};
-/** A chat's working folder in this browser (a path): /Agents/<its name, then its id>, named once and kept: no other
- *  chat's, whatever its name. */
-export const folderFor = (t: { id: string; entries?: Thread["entries"] }) => `/Agents/${(sentName(t) || "chat").replace(/[^\w .()-]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 40).trim().replace(/^\.+/, "") || "chat"} ${t.id.replace(/[^\w-]/g, "") || "0000"}`;
-
 /** The history's budget on this browser's GPU (characters, about 3 a token): the context less a step's reply and a
  *  margin. fitMsgs counts the system prompt in it (with the tools' list, which jsonStepStreamFn adds to it, and which it
  *  never cuts): the history gets what the tools leave. */
 export const localBudget = (ctxTokens: number, maxTokens: number) => Math.max(1000, (ctxTokens - maxTokens - 300) * 3);
 
+export { filesMade, folderFor };
 /** Keys by their providers' formats (OpenRouter's, Anthropic's, OpenAI's, GitHub's). */
 const KEYLIKE = /sk-or-v1-[A-Za-z0-9_-]{16,}|sk-ant-[A-Za-z0-9_-]{20,}|sk-(?:proj-)?[A-Za-z0-9_-]{32,}|gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}/g;
 /** The keys this browser keeps (of any length: a short one for an endpoint on this computer as its exact text, as an
@@ -242,26 +232,6 @@ export function tidyReply(t: string, address: (a: string) => boolean = isAddress
     .replace(new RegExp(`(^|\\n)(\`{3,}|~{3,})[\\w-]*[ \\t]*\\n[ \\t]*open\\(\\s*${A}\\s*\\)[ \\t;]*\\n\\2[ \\t]*(?=\\n|$)`, "g"), (m, lead, _f, ...rest) => said(m, rest, lead))
     .replace(new RegExp(`\`open\\(\\s*${A}\\s*\\)\``, "g"), (m, ...rest) => said(m, rest));
 }
-/** The files this chat's agents created or changed (since its last "Context cleared"), from their tool rows: a write or
- *  an edit that succeeded, and what run_python saved, an error after it or not (as its row keeps it; a row from before
- *  it did, from its output). Never from what another tool's answer says. For a model taking over the chat. */
-export function filesMade(t: Thread): string[] {
-  let es = t.entries;
-  const cut = es.map((e) => e.kind === "user" && e.marker === "context-cleared").lastIndexOf(true);
-  if (cut >= 0) es = es.slice(cut + 1);
-  const out = new Set<string>();
-  for (const e of es) {
-    if (e.kind !== "turn") continue;
-    for (const c of Object.values(e.tools ?? {})) {
-      if ((c.tool === "write" || c.tool === "edit") && c.status === "ok" && c.summary) out.add(c.summary);
-      if (c.tool !== "run_python") continue;
-      if (c.saved) for (const a of c.saved) out.add(a);
-      else for (const m of String(c.output ?? "").matchAll(/^\[saved: (.+)\]$/gm)) for (const a of m[1].split(", ")) out.add(a.trim());
-    }
-  }
-  return [...out].slice(-40);
-}
-
 /** A tool call's row in the turn: its words ("Read", "Edited") and what it was about (the address). */
 const TOOL_WORDS: Record<string, string> = { volumes: "Listed places", ls: "Listed", read: "Read", write: "Wrote", edit: "Edited", open: "Opened", notebook_check: "Checked", run_python: "Ran Python", search: "Searched functions", turn_meta: "Set the turn's subject" };
 /** A Python call's first line of code, for its row (the whole code goes with the row, shown when it's opened). */
@@ -312,9 +282,11 @@ export function historyOf(t: Thread): Msg[] {
   const es = sinceClear(t.entries);
   // (the message now being answered, and any after it, aren't history: everything up to the last finished turn is)
   const lastTurn = es.map((e) => e.kind === "turn" && !!e.outcome).lastIndexOf(true);
+  // (nor when it's sent again (Retry), its first turn failed and finished; nor a message still queued, not sent yet)
+  const now = es.findLast((e): e is Turn => e.kind === "turn" && !e.outcome)?.answers;
   const out: Msg[] = [];
   for (const e of es.slice(0, lastTurn + 1)) {
-    if (e.kind === "user") { if (e.mode !== "note" && !e.marker && e.text.trim()) out.push({ role: "user", content: e.text }); continue; }
+    if (e.kind === "user") { if (e.mode !== "note" && e.mode !== "queued" && !e.marker && e.id !== now && e.text.trim()) out.push({ role: "user", content: e.text }); continue; }
     // (a completed turn's answer only: a failed or interrupted one, and our own "_I stopped …_" notes, aren't history)
     if (e.outcome !== "completed") continue;
     const text = textOf(e).split("\n\n").filter((x) => !/^_.*_$/s.test(x.trim())).join("\n\n").trim();
@@ -391,7 +363,8 @@ export function openModels(d: OMDeps) {
       // (a model with the tools: the files open beside the chat as the person sent this, a note after their words (the
       //  current request: never cut to fit a context))
       const withTools = !!d.files && m.tools !== false;
-      const asked = withTools && opened ? `${prompt}\n\n${contextNote(opened)}` : prompt;
+      // (never one in a folder from before the last clear, taken with a message queued before it)
+      const asked = withTools && opened ? `${prompt}\n\n${contextNote(opened.filter((o) => !leftOut(t, o.address)))}` : prompt;
       let text = asked;
       if (!own) {
         // (a model taking over: what the chat said so far, and the files its agents actually made (from their tools'
@@ -403,9 +376,15 @@ export function openModels(d: OMDeps) {
       }
       // (a clone's summary of the chat it came from (chat-clone.ts): with its first message, once)
       if (m.preamble) { text = `${m.preamble}\n\n---\n\n${NEW_MESSAGE}\n${asked}`; delete m.preamble; d.save(); }
-      // (its working folder in this browser: named once, at its first turn with the tools, and kept with the chat)
-      if (withTools && !t.omFolder) { t.omFolder = folderFor(t); d.save(); }
-      const folder = t.omFolder ?? folderFor(t), folderAddr = `${BROWSER_PLACE}:${folder}/`;
+      // (its working folder in this browser: named at its first turn with the tools, and at the first one after a clear,
+      //  and kept with the chat; never the name of a folder there is)
+      if (withTools && !folderOf(t)) {
+        const loc = (d.files?.locations ?? allLocations)().find((l) => l.kind === "browser" && l.place?.name === BROWSER_PLACE);
+        const there = new Set((await loc?.list("/Agents").catch(() => []) ?? []).map((e) => e.path.toLowerCase()));
+        nameFolder(t, (p) => there.has(p.toLowerCase()));
+        d.save();
+      }
+      const folder = folderOf(t) ?? folderFor(t), folderAddr = `${BROWSER_PLACE}:${folder}/`;
       let spec: PiSpec;
       // (this browser's model: its step under the engine's lock, reloaded and tried again once if the GPU drops it; its
       //  history fitted to its context: tool results but the last two cut to a line, the rest shortened past the

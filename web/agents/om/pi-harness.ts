@@ -359,7 +359,8 @@ export async function runAgentPi(spec: PiSpec, tools: Tools, prompt: string, o: 
       }
     }
   });
-  try { await agent.prompt(prompt); } catch (e) { errors.push(errText(e)); stop = o.signal.aborted ? "aborted" : "error"; }
+  // (stopped before it began, while its folder was looked at or its model loaded: nothing sent)
+  if (!o.signal.aborted) try { await agent.prompt(prompt); } catch (e) { errors.push(errText(e)); stop = o.signal.aborted ? "aborted" : "error"; }
   finally { o.signal.removeEventListener("abort", onAbort); }
   if (o.signal.aborted || repeatStopped) stop = "aborted";
   else if (stuck && stop === "cap") { stop = "stuck"; errors.push("stopped after the same failing call three times"); }

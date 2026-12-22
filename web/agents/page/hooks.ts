@@ -31,6 +31,10 @@ export const hooks = {
   composerExtras: [] as ((composer: HTMLElement) => void)[],
   /** A chat's ⋯ menu's items. */
   sideMenuItems: [] as SideMenuItem[],
+  /** After the person opened a file beside a chat (its tab, its card in the log, the Files tree), with the artifact's id. */
+  fileOpened: [] as ((thread: Thread, id: string) => void)[],
   /** The pane's hosts for kinds of artifact. */
   paneHosts: [] as PaneHost[],
 };
+/** The person opened a file beside a chat. */
+export const fileOpened = (thread: Thread, id: string) => { for (const f of hooks.fileOpened) f(thread, id); };

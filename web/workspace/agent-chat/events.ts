@@ -199,6 +199,15 @@ export interface Thread {
   reader?: import("./reader-model").ReaderState;
 }
 
+/** A line put in a chat's log ("Context cleared"): above the messages still `waiting` in the queue, which are answered
+ *  after it; never above a turn. */
+export function putMarker(entries: (UserEntry | Turn)[], marker: NonNullable<UserEntry["marker"]>, text: string, waiting: readonly UserEntry[] = []) {
+  const ids = new Set(waiting.map((e) => e.id));
+  let at = entries.length;
+  for (let i = at - 1; i >= 0; i--) { const e = entries[i]; if (e.kind === "turn" || !(ids.has(e.id) || e.mode === "note")) break; if (ids.has(e.id)) at = i; }
+  entries.splice(at, 0, { kind: "user", id: crypto.randomUUID(), text, mode: "note", time: Date.now(), marker });
+}
+
 /** What came since the last "Context cleared" line, in order (everything, without one). A message queued before the line
  *  and answered after it (Stop and clear) stands above the line, its turn below: it came since too, and is put with the
  *  (last) turn that answered it. */

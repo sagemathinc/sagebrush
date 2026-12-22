@@ -43,6 +43,8 @@ const ok = (id, cond, msg, detail) => {
   const u = (id, text, mode = "sent") => ({ kind: "user", id, text, mode, time: 1 });
   const t = { id: "t", title: "NOTE-ONLY", artifacts: [], applied_seq: 0, entries: [u("n", "NOTE-ONLY", "note"), u("a", "PUBLIC"), { kind: "turn", turn_id: "T", parts: [{ kind: "message", id: "m", revision: 1, text: "ANSWER" }], tools: {}, attention: {} }, u("q", "UNSENT", "queued")] };
   const pre = clonePreamble(t, 3);
+  const since = clonePreamble({ ...t, entries: [...t.entries.slice(0, 3), { ...u("c", "Context cleared", "note"), marker: "context-cleared" }, u("b", "SINCE")] }, 3);
+  ok("CL-summary-cleared", /SINCE/.test(since) && !/PUBLIC|ANSWER/.test(since), "…nor anything from before the last \"Context cleared\" line", since);
   ok("CL-summary", /PUBLIC/.test(pre) && /ANSWER/.test(pre) && !/NOTE-ONLY|UNSENT/.test(pre), "a clone's summary: no note, no title made of one, no message still queued", pre);
 }
 
@@ -397,11 +399,19 @@ try {
   const st = await chats();
   const omt = st.threads.find((t) => t.id === "omchat");
   ok("CLR-slash", (await markers()).length === 2 && omt.entries.filter((e) => e.marker === "context-cleared").length === 2 && !omt.entries.some((e) => e.kind === "user" && e.text === "/clear"), "/clear, confirmed: a second line; nothing sent", omt.entries.map((e) => e.marker ?? e.kind));
+  // (Clone… of it: nothing said since the clear, so no summary to start with)
+  const cloneDlg = async () => {
+    await click("#threads .thread-more");
+    await until(`!!document.querySelector('.tmenu')`, 3000);
+    await click(`([...document.querySelectorAll('.tmenu button')].find((b) => b.textContent === 'Clone…'))`);
+    await until(`!!document.querySelector('.cl-dlg')`, 3000);
+  };
+  await cloneDlg();
+  const none = await ev(`({ off: document.querySelector('.cl-dlg .cl-summary').disabled, why: document.querySelector('.cl-dlg .cl-summary').closest('label').title })`);
+  ok("CL-cleared", none.off && /since its context was cleared/.test(none.why), "a cleared chat's clone: no summary of what was said before the clear", none);
   // (Clone… with a summary: the model and its settings, not its transcript; the summary for its first message)
-  await click("#threads .thread-more");
-  await until(`!!document.querySelector('.tmenu')`, 3000);
-  await click(`([...document.querySelectorAll('.tmenu button')].find((b) => b.textContent === 'Clone…'))`);
-  await until(`!!document.querySelector('.cl-dlg')`, 3000);
+  await fresh({ threads: kept });
+  await cloneDlg();
   const od = await ev(`({ agent: [...document.querySelectorAll('.cl-dlg dd')][1]?.textContent, summary: document.querySelector('.cl-dlg .cl-summary').disabled })`);
   await click(".cl-dlg .cl-summary");
   await click(".cl-dlg .cl-go");
@@ -430,11 +440,11 @@ try {
   await say("/clear");
   await until(`!!document.querySelector('.cl-dlg')`, 3000);
   await click(".cl-dlg .cl-clear-go");
-  // (its working folder is still its own, by the name it got at its first turn: Clear keeps the folder)
-  const next = (await heard("QUEUED-NEXT")).replace(/browser:\/Agents\/[^/]*\//g, "");
+  // (the whole request: its working folder is a new one too, not named by what was said before)
+  const next = await heard("QUEUED-NEXT");
   await until(`document.querySelector('#stop').hidden`, 10000).catch(() => {});
   const line = (await chats()).threads[0].entries.map((e) => e.marker ?? e.text ?? e.outcome);
-  ok("CLR-queue", !!next && !/SLOW-ONE|2\+2|It is 4/.test(next) && line.slice(-4).join() === "interrupted,context-cleared,QUEUED-NEXT,completed", "Stop and clear with a message queued: cleared first, then the message, with nothing of before", { line, next: next.slice(-400) });
+  ok("CLR-queue", !!next && !/SLOW-ONE|2\+2|What is 2|It is 4/.test(next) && line.slice(-4).join() === "interrupted,context-cleared,QUEUED-NEXT,completed", "Stop and clear with a message queued: cleared first, then the message, with nothing of before", { line, next: next.slice(-400) });
   // (two messages queued, and Stop and clear in the first one's turn: the second is above the line, its answer below it.
   //  Another model, which has only the chat's words, is given that exchange, and nothing else of before)
   await fresh({ threads: chatKept({ entries: kept.threads[0].entries.slice(0, 2) }) });

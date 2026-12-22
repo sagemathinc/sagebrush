@@ -8,6 +8,7 @@
 // the first time a chat needs them; the page's bundle carries only the chat's model's name (om/label.ts).
 import type { Draft } from "../../workspace/agent-chat/events";
 import type { LocalTurn } from "../../workspace/agent-chat/session";
+import { leftOut, openedAgain } from "../om/folder";
 import { labelOf, normalizeSaved, type OMThread, type OpenModel } from "../om/label";
 import { $, toast } from "./dom";
 import { hooks } from "./hooks";
@@ -42,7 +43,8 @@ const fileDeps = {
 /** Whether a chat is answered by an open model in this browser (the next UI only): its composer takes any file. */
 export const hasOpenModel = (chat: string) => uiNext() && !!modelOf(chat);
 /** The files open beside a chat (its tabs of files: this browser's, or another location's; not one whose tab the person
- *  closed, unless it's shown again), by address, the one shown marked when the chat is the one shown: its open model's
+ *  closed, unless it's shown again; nor one of a working folder from before the last "Context cleared" line, until the
+ *  person opens it again), by address, the one shown marked when the chat is the one shown: its open model's
  *  context note (om/context-note.ts). */
 function openFiles(chat: string): { address: string; shown?: boolean }[] {
   const t = thread(chat);
@@ -53,10 +55,12 @@ function openFiles(chat: string): { address: string; shown?: boolean }[] {
     if (!a.path || (closed.has(a.id) && !(shownHere && openArtifact === a.id))) continue;
     const loc = locs.find((l) => l.id === (a.location ?? "browser"));
     const address = loc ? addressOf(loc, a.path) : null;
-    if (address) out.push({ address, ...(shownHere && openArtifact === a.id ? { shown: true } : {}) });
+    if (address && !leftOut(t, address)) out.push({ address, ...(shownHere && openArtifact === a.id ? { shown: true } : {}) });
   }
   return out;
 }
+/** The person opened a file beside a chat (its tab, its card, the Files tree). */
+hooks.fileOpened.push((t, id) => { if (openedAgain(t as OMThread, t.artifacts.find((a) => a.id === id)?.path)) save(); });
 let chunk: Promise<{ c: Chunk; om: ReturnType<Chunk["openModels"]> }> | null = null;
 /** The chunk, fetched once (a failed fetch tried again next time). */
 function load() {

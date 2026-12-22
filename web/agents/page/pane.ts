@@ -9,6 +9,7 @@ import { $, esc, toast } from "./dom";
 import type { Released } from "./files";
 import { mountHost } from "./pane-hosts";
 import { FILES, fileMode, leaveFiles, openInHome, paneOf, placeRender, saveHome, toHomeable } from "./home";
+import { fileOpened } from "./hooks";
 import { uiNext } from "./ui-flag";
 import { current, save } from "./session";
 import { sidebarPressed } from "./sidebar";
@@ -274,7 +275,7 @@ export function artifactBrowser() {
       Object.assign(document.createElement("span"), { className: "t", textContent: x.title }),
       Object.assign(document.createElement("small"), { textContent: [artifactLabel(x).replace(/&[a-z]+;|&#\d+;/g, ""), closed.has(x.id) ? "closed" : x.id === openArtifact ? "shown" : ""].filter(Boolean).join(" · ") }),
     );
-    b.onclick = () => { dlg.close(); if (current().id !== t.id) return; setOpenArtifact(x.id); renderArtifacts(); };
+    b.onclick = () => { dlg.close(); if (current().id !== t.id) return; setOpenArtifact(x.id); fileOpened(t, x.id); renderArtifacts(); };
     list.append(b);
   }
   if (!t.artifacts.length) list.append(Object.assign(document.createElement("p"), { textContent: "Nothing yet: what the agent makes, and the files it opens, show here." }));
@@ -347,7 +348,7 @@ export function renderArtifacts() {
       (!uiNext() ? full : fileMode ? "" : toHomeable(a) ? `<button class="icon" id="to-home" title="Open in Home, on its own at full width">⇱</button>` : full) +
       `<button class="icon" id="close" title="Close">✕</button>`;
     for (const t of head.querySelectorAll<HTMLButtonElement>("[data-tab]")) {
-      t.onclick = () => ((setOpenArtifact(t.dataset.tab!)), renderArtifacts());
+      t.onclick = () => (setOpenArtifact(t.dataset.tab!), fileOpened(thread, t.dataset.tab!), renderArtifacts());
       // (a middle click closes it, as a browser's tab; its mousedown doesn't start the page's autoscroll)
       t.onmousedown = (e) => { if (e.button === 1) e.preventDefault(); };
       t.onauxclick = (e) => { if (e.button === 1) { e.preventDefault(); void closeTab(thread.id, t.dataset.tab!); } };

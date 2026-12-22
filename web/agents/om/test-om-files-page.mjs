@@ -45,6 +45,7 @@ const SCRIPTS = {
   OPENNB: [{ open: { path: "browser:/spiral.ipynb" } }],
   OPENLATE: [{ open: { path: "browser:/other.md" } }],
   SPIRAL: [{ run_python: { code: SPIRAL } }, { read: { path: "@FOLDER@spiral.png" } }],
+  KEEPIT: [{ write: { path: "@FOLDER@kept.txt", content: "kept\n" } }, { open: { path: "@FOLDER@kept.txt" } }],
   NBFAIL: [{ write: { path: "browser:/bad.ipynb", content: "```{code-cell} python\n1/0\n```\n" } }, { notebook_check: { path: "browser:/bad.ipynb" } }],
 };
 const asked = [];
@@ -338,6 +339,22 @@ try {
   await until(`/done chat after 0 tool calls/.test(document.getElementById('log').innerText) && document.querySelector('#stop').hidden`);
   const retried = asked.slice(before), told = /Your working folder is [^\n]*?\/:/.exec(retried[0]?.system ?? "")?.[0] ?? "";
   ok("F-retry-note", retried.length === 1 && /List four colors/.test(retried[0].text) && /^Your working folder is browser:\/Agents\/chat [\w-]+\/:$/.test(told) && !/Garden/.test(JSON.stringify(retried)), "Retry after Clear context: the message again, the folder with a neutral name, nothing of the note", { told, text: retried[0]?.text });
+
+  // ---- Clear context with a file of the working folder open: the line says where it stays, the next request has nothing
+  //      of it (its folder's name, its tab), and the file is there; its tab clicked, the model is told of it
+  await say("KEEPIT", `/done KEEPIT after 2/.test(document.getElementById('log').innerText) && document.querySelector('#stop').hidden`);
+  const oldDir = /browser:(\/Agents\/[^\n]*?)\/:/.exec(asked.at(-1).system)[1];
+  await say("/clear", `!!document.querySelector('.cl-dlg .cl-clear-go')`);
+  await click(".cl-dlg .cl-clear-go");
+  await until(`/its files stay in/.test(document.getElementById('log').innerText)`);
+  const said = await ev(`[...document.querySelectorAll('#log .marker')].at(-1).innerText`), keptTab = (await tabs()).find((x) => /kept\.txt$/.test(x));
+  const n0 = asked.length;
+  await say("Start over", `/done chat/.test([...document.querySelectorAll('#log .turn')].at(-1)?.innerText ?? '') && document.querySelector('#stop').hidden`);
+  const after = asked.slice(n0);
+  ok("F-clear-folder", said.includes(`its files stay in My files ▸ ${oldDir.slice(1).replace("/", " ▸ ")}`) && !!keptTab && after.length === 1 && !JSON.stringify(after).includes(oldDir) && !/kept\.txt/.test(JSON.stringify(after)) && /browser:\/Agents\/Start over /.test(after[0].system) && (await fileText(`${oldDir}/kept.txt`)) === "kept\n", "Clear context: a new working folder, the old one's file left where the line says, its open tab not said", { said, keptTab, after });
+  await click(`[data-tab=${JSON.stringify(keptTab ?? "")}]`);
+  await say("Look at it", `/Look at it/.test(document.getElementById('log').innerText) && document.querySelector('#stop').hidden`);
+  ok("F-clear-reopened", new RegExp(`shown [^\\n]*: browser:${oldDir.replace(/[.()]/g, "\\$&")}/kept\\.txt`).test(asked.at(-1).text), "…its tab clicked since: said, by its address", asked.at(-1).text);
 
   // ---- the classic UI: images only, as before
   await open("&ui=classic", null);

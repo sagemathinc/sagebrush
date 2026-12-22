@@ -10,7 +10,7 @@ import { renderConn } from "./connection";
 import { $, toast } from "./dom";
 import { showDraft } from "./drafts";
 import { renderHeader } from "./header";
-import { hooks } from "./hooks";
+import { fileOpened, hooks } from "./hooks";
 import { renderArtifacts } from "./pane";
 import { answer } from "./send";
 import { agentName, current, isRunning, queues, session } from "./session";
@@ -154,7 +154,7 @@ function userNode(e: UserEntry): HTMLElement {
 function turnNode(thread: Thread, turn: Turn): HTMLElement {
   const node = viewTurnNode(thread, turn, {
     answer: (att, approve, turnId, instance) => answer(thread, att, approve, turnId, instance),
-    openArtifact: (id) => { setOpenArtifact(id); renderArtifacts(); },
+    openArtifact: (id) => { setOpenArtifact(id); fileOpened(thread, id); renderArtifacts(); },
     md,
     ...(uiNext() ? { next: true, retryable: (t: Turn) => retryableOf(thread, t), retry: (t: Turn, other: boolean) => void retryTurn(thread, t, other) } : {}),
   });

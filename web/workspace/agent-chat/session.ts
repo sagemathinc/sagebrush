@@ -242,7 +242,9 @@ export class ChatSession {
     } else if (mode === "queued") {
       this.queues.set(thread.id, [...(this.queues.get(thread.id) ?? []), entry]);
     } else if (mode === "sent" && busy) {
-      // Sending while a turn runs interrupts it, as in Claude Code; this goes first once it has stopped.
+      // Sending while a turn runs interrupts it, as in Claude Code; this goes first once it has stopped (queued until
+      // then: not said to any turn before its own).
+      entry.mode = "queued";
       this.queues.set(thread.id, [entry, ...(this.queues.get(thread.id) ?? [])]);
       this.interrupt(thread);
     } else if (mode === "sent") {
@@ -257,14 +259,16 @@ export class ChatSession {
 
   /** A message is the agent's to run (sent to it, or in its log): kept until its turn begins. A steer still without its
    *  receipt went before it: should the agent have queued it (its turn ended first), the agent runs it first, though its
-   *  receipt comes after this message went; so its place is kept here. */
-  private goes(thread: Thread, message: string, has: boolean) {
+   *  receipt comes after this message went; so its place is kept here. A steer has only those written before it ahead;
+   *  `after`: steers the agent's log has after this message, so not ahead of it. */
+  private goes(thread: Thread, message: string, has: boolean, after?: ReadonlySet<string>) {
     const run = this.resumable(), q = (this.went.get(thread.id) ?? []).filter((x) => x.run === run);
     const add = (x: { id: string; has: boolean; steer?: true }) => { if (!q.some((y) => y.id === x.id) && !thread.entries.some((e) => e.kind === "turn" && e.answers === x.id)) q.push({ ...x, run }); };
     const kept = q.find((x) => x.id === message);
     if (kept) { kept.has ||= has; delete kept.steer; }
     else {
-      for (const e of thread.entries) if (e.kind === "user" && e.mode === "steer" && e.id !== message && (!e.receipt || e.receipt === "steering")) add({ id: e.id, has: false, steer: true });
+      const at = thread.entries.findIndex((e) => e.kind === "user" && e.id === message && e.mode === "steer");
+      for (const e of at < 0 ? thread.entries : thread.entries.slice(0, at)) if (e.kind === "user" && e.mode === "steer" && e.id !== message && !after?.has(e.id) && (!e.receipt || e.receipt === "steering")) add({ id: e.id, has: false, steer: true });
       add({ id: message, has });
     }
     this.went.set(thread.id, q);
@@ -512,7 +516,7 @@ export class ChatSession {
     const running = "running" in p ? (p as { running?: unknown }).running : [];
     if (!Array.isArray(running) || running.length > 1 || !running.every((r) => typeof r === "string")) return;
     if (thread.agent_instance !== p.instance) this.newRun(thread, p.instance);
-    for (const e of p.events as Entry[]) {
+    for (const [i, e] of (p.events as Entry[]).entries()) {
       if (e.seq <= (thread.agent_seq ?? 0)) continue;
       if (e.method === "turn.event") this.agentEvent(thread, { ...e.params, seq: e.seq }, true);
       else if (e.method === "chat.receipt") this.onReceipt({ ...e.params, seq: e.seq }, true);
@@ -524,7 +528,8 @@ export class ChatSession {
         if (e.method === "chat.message" && !thread.entries.some((x) => x.kind === "user" && x.id === m.id)) {
           thread.entries.push({ kind: "user", id: m.id, text: m.text, mode: (e.params as { steer?: unknown }).steer === true ? "steer" : "sent", time: Date.now() });
         }
-        if (e.method === "chat.message" && (e.params as { steer?: unknown }).steer !== true) this.goes(thread, m.id, true);
+        if (e.method === "chat.message" && (e.params as { steer?: unknown }).steer !== true)
+          this.goes(thread, m.id, true, new Set((p.events as Entry[]).slice(i + 1).filter((x) => x.method === "chat.message" && x.params.steer === true).map((x) => x.params.id as string)));
       }
     }
     const last = p.last as number;

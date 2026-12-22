@@ -4,6 +4,7 @@
 // started from; a change made elsewhere meanwhile shown, never written over (the pane's bar: Reload theirs, Keep mine,
 // Save as new); what couldn't be written on Close kept as a copy beside it, or offered as a download, never dropped.
 // A read-only location (Cloud for now) shows the file without ✎ Edit.
+import { fileOpened } from "./hooks";
 import type { Artifact } from "../../workspace/agent-chat/events";
 import type { LocationEntry, FileLocation } from "../../workspace/locations";
 import { locations, onLocations } from "../../workspace/locations";
@@ -50,6 +51,7 @@ export function openLocationFile(loc: FileLocation, e: LocationEntry, threadId?:
       thread.artifacts.push(kind === "notebook" ? { id: e.path, kind: "notebook", title, path: e.path, body: "notebook", turn_id: "" } : { id: e.path, kind: "board", title, path: e.path, body: "board", turn_id: "" });
       keep();
     }
+    if (threadId === undefined) fileOpened(thread, e.path);
     if (shown) { setOpenArtifact(e.path); renderArtifacts(); }
     return;
   }
@@ -61,6 +63,8 @@ export function openLocationFile(loc: FileLocation, e: LocationEntry, threadId?:
     thread.artifacts.push(TEXT_KINDS.has(ext) ? { id, kind: "markdown", title, path: e.path, location: loc.id, body: "", turn_id: "" } : { id, kind: "code", title, path: e.path, location: loc.id, body: "", turn_id: "", lang: ext });
     keep();
   }
+  // (an agent's open isn't the person's)
+  if (threadId === undefined) fileOpened(thread, id);
   if (!shown) return;
   setOpenArtifact(id);
   renderArtifacts();
