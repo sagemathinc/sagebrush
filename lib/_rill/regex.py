@@ -1,0 +1,926 @@
+"""R's regular expressions, both dialects (the default one and perl = TRUE), as R 4.5.3 reads them (black box:
+rill-tests/str/test_regex*.R). A first-use module, for textfns.py.
+
+A pattern is parsed here into a tree, never passed through: what the parser doesn't know is refused (NotSupported),
+what R calls invalid is R's own warning and error. The tree is then written as a pattern for Sagebrush's re, whose
+engine backtracks, takes the first way that matches, and can't be interrupted. So a pattern runs there only if
+
+- its work is bounded for the texts at hand (_Cost, BUDGET), and
+- in the default dialect, which takes the longest match, the first way is always as long as the longest: decided
+  on the pattern's automaton (_always_longest), not guessed.
+
+Everything else is refused until Rill has a matcher of its own (design note, part 4).
+"""
+
+from .eval import NotSupported, RError
+
+TOP = 0x10FFFF
+BUDGET = 10 ** 8        # steps of the backtracking engine, at worst, for one call
+MAX_NODES = 400         # positions of the automaton
+MAX_STATES = 1500       # states looked at to decide the longest match
+MAX_ALPHABET = 256      # different characters that aren't ASCII, in the texts of a pattern with classes
+REPEAT_MAX = 255        # the default dialect's own limit in {m,n}
+
+_CLASS = {"alpha": ((65, 90), (97, 122)), "digit": ((48, 57),), "alnum": ((48, 57), (65, 90), (97, 122)),
+          "upper": ((65, 90),), "lower": ((97, 122),), "space": ((9, 13), (32, 32)), "blank": ((9, 9), (32, 32)),
+          "punct": ((33, 47), (58, 64), (91, 96), (123, 126)), "cntrl": ((0, 31), (127, 127)),
+          "print": ((32, 126),), "graph": ((33, 126),), "xdigit": ((48, 57), (65, 70), (97, 102)),
+          "word": ((48, 57), (65, 90), (95, 95), (97, 122))}
+_ESCAPES = {"d": ("digit", False), "D": ("digit", True), "w": ("word", False), "W": ("word", True),
+            "s": ("space", False), "S": ("space", True)}
+_CONTROL = {"n": 10, "t": 9, "r": 13, "f": 12, "a": 7, "e": 27}
+
+# (blocks where R's classes and Python's str methods agree on every character, checked against R 4.5.3: Latin-1 and
+# Latin Extended-A letters, Greek and Cyrillic letters, kana and the common CJK ideographs)
+_WORDS = frozenset(("word", "inside", "opens", "closes"))
+_LETTERS = ((0xC0, 0xD6), (0xD8, 0xF6), (0xF8, 0x17F), (0x391, 0x3A1), (0x3A3, 0x3CE), (0x400, 0x481),
+            (0x3041, 0x3096), (0x30A1, 0x30FA), (0x4E00, 0x9FA5))
+
+
+# ---------------------------------------------------------------- sets of characters: sorted, disjoint intervals
+
+def _union(ivs):
+    out = []
+    for lo, hi in sorted(ivs):
+        if out and lo <= out[-1][1] + 1:
+            if hi > out[-1][1]:
+                out[-1] = (out[-1][0], hi)
+        else:
+            out.append((lo, hi))
+    return tuple(out)
+
+
+def _negate(ivs):
+    out, at = [], 0
+    for lo, hi in ivs:
+        if lo > at:
+            out.append((at, lo - 1))
+        at = hi + 1
+    if at <= TOP:
+        out.append((at, TOP))
+    return tuple(out)
+
+
+def _meets(a, b):
+    i = j = 0
+    while i < len(a) and j < len(b):
+        if a[i][1] < b[j][0]:
+            i += 1
+        elif b[j][1] < a[i][0]:
+            j += 1
+        else:
+            return True
+    return False
+
+
+def _has(ivs, c):
+    return any(lo <= c <= hi for lo, hi in ivs)
+
+
+def _fold(ivs):
+    """ivs with the other case of its ASCII letters."""
+    more = []
+    for lo, hi in ivs:
+        for a, b, d in ((65, 90, 32), (97, 122, -32)):
+            x, y = max(lo, a), min(hi, b)
+            if x <= y:
+                more.append((x + d, y + d))
+    return _union(list(ivs) + more)
+
+
+def _source(ivs):
+    """ivs as a bracket expression of Python's re."""
+    if len(ivs) == 1 and ivs[0][0] == ivs[0][1]:
+        return _char(ivs[0][0])
+    if ivs == ((0, TOP),):
+        return "[\\s\\S]"
+    if not ivs:
+        return "(?!)"
+    inverse = _negate(ivs)
+    neg = len(inverse) < len(ivs) or ivs[-1][1] == TOP and inverse
+    return "[%s%s]" % ("^" if neg else "", "".join(
+        _char(lo) if lo == hi else _char(lo) + ("" if hi == lo + 1 else "-") + _char(hi)
+        for lo, hi in (inverse if neg else ivs)))
+
+
+def _char(c):
+    s = chr(c)
+    if s.isalnum() and c < 128:
+        return s
+    return "\\x%02x" % c if c < 256 else "\\u%04x" % c if c < 0x10000 else "\\U%08x" % c
+
+
+# ---------------------------------------------------------------- the parser
+
+class _Invalid(Exception):
+    """R calls the pattern invalid: its reason (default dialect), or its message and the rest of the pattern."""
+
+
+class _Parser:
+    """Pattern text to a tree of tuples: ("set", intervals), ("cat", nodes), ("alt", nodes),
+    ("rep", node, least, most or None, lazy), ("group", node, number or None), ("at", kind),
+    ("look", ahead, negated, node)."""
+
+    def __init__(self, p, perl, fold, extra, what):
+        self.p, self.perl, self.fold, self.extra, self.what = p, perl, fold, extra, what
+        self.i = self.groups = self.depth = 0
+        self.classes = False
+
+    def refuse(self, why):
+        raise NotSupported("%s with %s in a regular expression" % (self.what, why))
+
+    def bad(self, reason, message=None, rest=""):
+        if self.perl:
+            if message is None:
+                self.refuse("this syntax")
+            raise _Invalid(message, rest)
+        raise _Invalid(reason)
+
+    def parse(self):
+        p = self.p
+        if p.startswith("(?i)"):
+            self.fold, self.i = True, 4
+        node = self.alternation()
+        if self.i < len(p):
+            # (perl's only: an unmatched ")" is itself in the default dialect)
+            self.bad(None, "unmatched closing parenthesis", p[self.i + 1:])
+        return node
+
+    def alternation(self):
+        self.depth += 1
+        if self.depth > 50:
+            self.refuse("groups nested this deep")
+        branches = [self.branch()]
+        while self.p[self.i:self.i + 1] == "|":
+            self.i += 1
+            branches.append(self.branch())
+        self.depth -= 1
+        return branches[0] if len(branches) == 1 else ("alt", branches)
+
+    def branch(self):
+        p, nodes = self.p, []
+        while self.i < len(p):
+            c = p[self.i]
+            if c == "|" or c == ")" and (self.depth > 1 or self.perl):
+                break
+            nodes.append(self.repeats(self.atom(first=not nodes)))
+        return nodes[0] if len(nodes) == 1 else ("cat", nodes)
+
+    def one(self, c):
+        ivs = ((c, c),)
+        return ("set", _fold(ivs) if self.fold else ivs)
+
+    def cls(self, name, negated=False):
+        ivs = _CLASS[name]
+        if not self.perl:
+            self.classes = True
+            if name not in ("digit", "xdigit"):
+                ivs = _union(ivs + tuple((c, c) for c in self.extra if _member(c, name, self)))
+        if self.fold and name in ("upper", "lower"):
+            ivs = _fold(ivs)
+        return _negate(ivs) if negated else ivs
+
+    def atom(self, first):
+        p, c = self.p, self.p[self.i]
+        self.i += 1
+        if c in "*+?":
+            # (one with nothing before it: itself in the default dialect, an error in perl's)
+            if self.perl:
+                self.bad(None, "quantifier does not follow a repeatable item", p[self.i:])
+            if not first:
+                self.refuse("this repeat")
+            return self.one(ord(c))
+        if c == ".":
+            return ("set", _negate(((10, 10),)) if self.perl else ((0, TOP),))
+        if c == "^":
+            return ("at", "start")
+        if c == "$":
+            return ("at", "end")
+        if c == "[":
+            return ("set", self.bracket())
+        if c == "(":
+            return self.group()
+        if c == "\\":
+            return self.escape()
+        if c == "{" and not self.perl:
+            self.refuse("a \"{\" that repeats nothing")
+        return self.one(ord(c))
+
+    def group(self):
+        p, number, look = self.p, None, None
+        if p.startswith("*", self.i) and self.perl:
+            self.refuse("(*")
+        if p.startswith("?", self.i):
+            rest = p[self.i + 1:self.i + 4]
+            if rest.startswith(":"):
+                self.i += 2
+            elif self.perl and rest[:1] in ("=", "!"):
+                look, self.i = (True, rest[0] == "!"), self.i + 2
+            elif self.perl and rest[:2] in ("<=", "<!"):
+                look, self.i = (False, rest[1] == "!"), self.i + 3
+            elif not self.perl and rest[:1] in ("=", "!", "<", "P", ">"):
+                self.bad("Invalid regexp")
+            else:
+                self.refuse("(?%s" % rest[:1])
+        else:
+            self.groups += 1
+            number = self.groups
+        node = self.alternation()
+        if not p.startswith(")", self.i):
+            self.bad("Missing ')'", "missing closing parenthesis")
+        self.i += 1
+        if look:
+            if _width(node) is None or _numbered(node):
+                self.refuse("a lookaround of this kind")
+            return ("look", look[0], look[1], node)
+        return ("group", node, number)
+
+    def escape(self):
+        p = self.p
+        if self.i >= len(p):
+            self.bad("Trailing backslash", "\\ at end of pattern")
+        c = p[self.i]
+        self.i += 1
+        if c in _ESCAPES:
+            return ("set", self.cls(*_ESCAPES[c]))
+        if c == "b" or c == "B":
+            return ("at", "word" if c == "b" else "inside")
+        if c in "<>" and not self.perl:
+            return ("at", "opens" if c == "<" else "closes")
+        if c in _CONTROL:
+            return self.one(_CONTROL[c])
+        if c.isalnum():
+            if not self.perl and "1" <= c <= "9" and int(c) > self.groups:
+                self.bad("Invalid back reference")
+            self.refuse("\\" + c)
+        return self.one(ord(c))
+
+    def repeats(self, node):
+        p, seen = self.p, False
+        while self.i < len(p) and (p[self.i] in "*+?" or p[self.i] == "{"):
+            c, lazy = p[self.i], False
+            if c == "{":
+                got = self.bounds()
+                if got is None:
+                    return node  # (perl's literal "{")
+                lo, hi = got
+            else:
+                self.i += 1
+                lo, hi = {"*": (0, None), "+": (1, None), "?": (0, 1)}[c]
+            if seen:
+                self.bad("Invalid use of repetition operators", "quantifier does not follow a repeatable item",
+                         p[self.i:])
+            if node[0] in ("at", "look"):
+                self.refuse("a repeated assertion")
+            if hi == 0:
+                self.refuse("{0}")
+            if p.startswith("?", self.i):
+                lazy, self.i = True, self.i + 1
+            elif self.perl and p.startswith("+", self.i):
+                self.refuse("a possessive repeat")
+            node, seen = ("rep", node, lo, hi, lazy), True
+        return node
+
+    def bounds(self):
+        """{m}, {m,} or {m,n} at i, as (m, n or None)."""
+        p, j = self.p, self.i + 1
+        k = p.find("}", j)
+        body = p[j:k] if k >= 0 else p[j:]
+        lo, comma, hi = body.partition(",")
+        number = lambda s: s.isascii() and s.isdigit() and len(s) < 6
+        if k < 0 or not number(lo) or hi and not number(hi):
+            if self.perl:
+                if lo.strip(" ") == "" or " " in body or lo.isdigit():
+                    self.refuse("{%s" % body[:8])
+                return None
+            if k < 0 and all(c.isascii() and c.isdigit() or c == "," for c in body) and body.count(",") <= 1 and number(lo):
+                self.bad("Missing '}'")
+            self.refuse("this {}")
+        lo, hi = int(lo), int(hi) if hi else None if comma else int(lo)
+        if hi is not None and hi < lo:
+            self.bad("Invalid contents of {}", "numbers out of order in {} quantifier", p[k:])
+        if max(lo, hi or 0) > REPEAT_MAX:
+            if self.perl:
+                self.refuse("a repeat of more than %d" % REPEAT_MAX)
+            self.bad("Invalid contents of {}")
+        self.i = k + 1
+        return lo, hi
+
+    def bracket(self):
+        p, i, ivs = self.p, self.i, []
+        unclosed = lambda: self.bad("Missing ']'", "missing terminating ] for character class")
+        negated = p.startswith("^", i)
+        i += negated
+        start, after_class = i, False
+        while True:
+            if i >= len(p):
+                unclosed()
+            c = p[i]
+            if c == "]" and i > start:
+                break
+            if c == "[" and p[i + 1:i + 2] in (":", ".", "="):
+                k = p.find(p[i + 1] + "]", i + 2)
+                if k < 0:
+                    self.refuse("this bracket expression")
+                name = p[i + 2:k]
+                if p[i + 1] != ":":
+                    self.refuse("a collating element")
+                if name == "word" or name not in _CLASS:
+                    if self.perl:
+                        self.refuse("[:%s:]" % name[:12])
+                    self.bad("Unknown character class name")
+                ivs.extend(self.cls(name))
+                i, after_class = k + 2, True
+                if p.startswith("-", i) and not p.startswith("-]", i):
+                    self.bad("Invalid character range")
+                continue
+            lo, i, whole = self.member(p, i)
+            if whole is not None:
+                ivs.extend(whole)
+                if p.startswith("-", i) and not p.startswith("-]", i):
+                    self.refuse("this range")
+                continue
+            hi = lo
+            if p.startswith("-", i) and i + 1 < len(p) and p[i + 1] != "]":
+                if p[i + 1] == "[" and p[i + 2:i + 3] in (":", ".", "="):
+                    self.refuse("this range")
+                hi, i, whole = self.member(p, i + 1)
+                if whole is not None:
+                    self.refuse("this range")
+                if hi < lo:
+                    if self.perl:
+                        self.refuse("this range")
+                    self.bad("Invalid character range")
+                if p.startswith("-", i) and not p.startswith("-]", i):
+                    if self.perl:
+                        self.refuse("this range")
+                    self.bad("Invalid character range")
+            ivs.append((lo, hi))
+        self.i = i + 1
+        ivs = _union(ivs)
+        if self.fold:
+            ivs = _fold(ivs)
+        return _negate(ivs) if negated else ivs
+
+    def member(self, p, i):
+        """One character of a bracket expression: (its code, the next place, None), or a class: (None, next, set)."""
+        c = p[i]
+        if c != "\\":
+            return ord(c), i + 1, None
+        if not self.perl:
+            return 92, i + 1, None  # (a backslash is itself here: "[\\d]" is "\\" or "d")
+        if i + 1 >= len(p):
+            self.bad(None, "missing terminating ] for character class")
+        c = p[i + 1]
+        if c in _ESCAPES:
+            return None, i + 2, self.cls(*_ESCAPES[c])
+        if c in _CONTROL:
+            return _CONTROL[c], i + 2, None
+        if c.isalnum():
+            self.refuse("[\\" + c)
+        return ord(c), i + 2, None
+
+
+def _member(c, name, parser):
+    """Whether character c, not ASCII, is in class `name` of the default dialect: known for ordinary letters."""
+    if c not in (0xAA, 0xB5) and any(lo <= c <= hi for lo, hi in _LETTERS):
+        s = chr(c)
+        return (name in ("alpha", "alnum", "word", "print", "graph") or name == "upper" and s.isupper()
+                or name == "lower" and s.islower())
+    if 0x2010 <= c <= 0x2027 or c in (0xA1, 0xA7, 0xAB, 0xB6, 0xB7, 0xBB, 0xBF, 0x20AC):
+        return name in ("punct", "print", "graph")
+    parser.refuse("a character class, on text with U+%04X," % c)
+
+
+def _width(node):
+    """How many characters node matches, None if that varies."""
+    kind = node[0]
+    if kind == "set":
+        return 1
+    if kind in ("at", "look"):
+        return 0
+    if kind == "group":
+        return _width(node[1])
+    if kind == "rep":
+        w = _width(node[1])
+        return None if w is None or node[2] != node[3] else w * node[2]
+    widths = [_width(n) for n in node[1]]
+    if None in widths:
+        return None
+    if kind == "cat":
+        return sum(widths)
+    return widths[0] if len(set(widths)) == 1 else None
+
+
+def _walk(node):
+    yield node
+    if node[0] in ("cat", "alt"):
+        for n in node[1]:
+            yield from _walk(n)
+    elif node[0] in ("rep", "group"):
+        yield from _walk(node[1])
+    elif node[0] == "look":
+        yield from _walk(node[3])
+
+
+def _longer_first(node):
+    """node with the branches of each alternation in order of falling length, where every length is fixed."""
+    kind = node[0]
+    if kind == "cat":
+        return kind, [_longer_first(n) for n in node[1]]
+    if kind in ("rep", "group"):
+        return (kind, _longer_first(node[1])) + node[2:]
+    if kind == "alt" and None not in map(_width, node[1]):
+        return kind, sorted(map(_longer_first, node[1]), key=_width, reverse=True)
+    return node
+
+
+def _empty(node):
+    """Whether node can match nothing (an assertion does)."""
+    kind = node[0]
+    if kind in ("at", "look"):
+        return True
+    if kind == "group":
+        return _empty(node[1])
+    if kind == "rep":
+        return node[2] == 0 or _empty(node[1])
+    return kind != "set" and (any if kind == "alt" else all)(map(_empty, node[1]))
+
+
+def _odd_empty(tree):
+    """Whether the default dialect chooses between ways to match nothing that depend on assertions: there R's answers
+    are its engine's own (R 4.5.3: "\\>|[^ ]|$" isn't found in ""), so such a pattern is refused."""
+    for n in _walk(tree):
+        if n[0] == "alt":
+            nothing = [b for b in n[1] if _empty(b)]
+            ats = [m[1] for b in nothing for m in _walk(b) if m[0] == "at"]
+            if ats and (len(nothing) > 1 or not _WORDS.isdisjoint(ats)):
+                return True
+    return False
+
+
+def _plain_lazy(tree, lazy):
+    """Whether the default dialect surely takes as little as it can in `lazy`, the one part of tree that varies: a
+    character under *? or +?, in no group, with no group to capture after it. (R 4.5.3 often finds a longer match
+    otherwise: "(.*?)." takes two characters where "." is there twice.)"""
+    if lazy[2] > 1 or lazy[3] is not None or lazy[1][0] != "set":
+        return False
+    parts = tree[1] if tree[0] == "cat" else [tree]
+    at = [i for i, n in enumerate(parts) if n is lazy]
+    return bool(at) and not any(_numbered(n) for n in parts[at[0]:])
+
+
+def _numbered(node):
+    return any(n[0] == "group" and n[2] for n in _walk(node))
+
+
+# ---------------------------------------------------------------- the bound on the work
+
+class _Costly(Exception):
+    pass
+
+
+class _Cost:
+    """What backtracking can cost, per place a search starts at: `factor` ways times the product of the lengths of
+    `loops` (each the set of a loop over single characters, or None for any other loop).  A loop whose next
+    character can't also be what follows it has one way out, so it costs its length once, not once per way."""
+
+    def __init__(self, tree):
+        self.factor, self.loops, self.ways = 1, [], False
+        self.visit(tree, (), True)
+
+    def first(self, node):
+        """(the characters node can start with, whether it can match nothing); assertions count as nothing."""
+        kind = node[0]
+        if kind == "set":
+            return node[1], False
+        if kind in ("at", "look"):
+            return (), True
+        if kind == "group":
+            return self.first(node[1])
+        if kind == "rep":
+            f, empty = self.first(node[1])
+            return f, empty or node[2] == 0
+        if kind == "alt":
+            fs = [self.first(n) for n in node[1]]
+            return _union(sum((f for f, _ in fs), ())), any(e for _, e in fs)
+        out = ()
+        for n in node[1]:
+            f, empty = self.first(n)
+            out = _union(out + f)
+            if not empty:
+                return out, False
+        return out, True
+
+    def visit(self, node, after, final):
+        """Add node's cost; after: what can follow it; final: nothing that could fail follows it.  True if there is
+        only ever one way through node."""
+        kind = node[0]
+        if kind in ("set", "at", "look"):
+            return True
+        if kind == "group":
+            return self.visit(node[1], after, final)
+        if kind == "cat":
+            single = True
+            follow = [(after, final)]
+            for n in reversed(node[1][1:]):
+                f, empty = self.first(n)
+                a, last = follow[-1]
+                follow.append((_union(f + a) if empty else f, last and n[0] == "rep" and n[2] == 0))
+            for n, (a, last) in zip(node[1], reversed(follow)):
+                single &= self.visit(n, a, last)
+            return single
+        if kind == "alt":
+            seen, single = (), True
+            for n in node[1]:
+                f, empty = self.first(n)
+                f = _union(f + after) if empty else f
+                single &= not _meets(seen, f) and not (empty and n is not node[1][-1] and not f)
+                seen = _union(seen + f)
+                single &= self.visit(n, after, final)
+            if not single:
+                self.factor *= len(node[1])
+                self.ways = True
+            return single
+        _, body, lo, hi, lazy = node
+        f, empty = self.first(body)
+        plain = body
+        while plain[0] == "group":
+            plain = plain[1]
+        single = not _meets(f, after)
+        if hi == 1 or hi == lo:
+            inner = self.visit(body, _union(after + f) if hi != 1 else after, final and hi == 1)
+            if not inner and hi != 1:
+                raise _Costly()
+            if hi == 1 and lo == 0 and (empty or not single):
+                self.factor, self.ways, single = self.factor * 2, True, False
+            else:
+                single = True
+            return single and inner
+        if plain[0] != "set":
+            # (a loop over more than one character: only with one way through each turn, and never an empty turn)
+            before = len(self.loops)
+            if empty or not self.visit(body, _union(after + f), False) or _width(body) is None and not single:
+                raise _Costly()
+            del self.loops[before:]
+        if single and final and not lazy:
+            return True  # (it takes all it can and the search is over)
+        self.loops.append((plain[1] if plain[0] == "set" else None, hi, single))
+        self.ways |= not single
+        return single
+
+    def bound(self, texts, anchored):
+        """The steps for these texts, at worst."""
+        import re
+        lengths = [len(s) for s in texts if s]
+        fixed = [h for _, h, _ in self.loops if h is not None and h < 1000]
+        free = [(ivs, single) for ivs, h, single in self.loops if h is None or h >= 1000]
+        factor = self.factor
+        for h in fixed:
+            factor *= h
+        # (loops with one way out run one after the other: together one length, not a product)
+        many = [ivs for ivs, single in free if not single]
+        one = [ivs for ivs, single in free if single]
+
+        def total(runs):
+            t = 0
+            for n, longest in runs:
+                w = factor
+                for k in longest:
+                    w *= max(1, min(n, k))
+                t += w * (1 if anchored else n + 1)
+            return t
+        k = len(many) + (1 if one else 0)
+        rough = total((n, [n] * k) for n in lengths)
+        if rough <= BUDGET or not k:
+            return rough
+        # (the longest run of each loop's own characters, instead of the whole text)
+        finders = [None if None in ivs else re.compile(_source(_union(sum(ivs, ()))) + "+")
+                   for ivs in [[m] for m in many] + ([one] if one else [])]
+
+        def longest(rx, s):
+            return len(s) if rx is None else max((m.end() - m.start() for m in rx.finditer(s)), default=0)
+        return total((len(s), [longest(rx, s) for rx in finders]) for s in texts if s)
+
+
+# ---------------------------------------------------------------- first match against longest match
+
+class _Automaton:
+    """The tree as an automaton of numbered nodes, for _always_longest."""
+
+    def __init__(self, tree):
+        self.nodes = []  # ("set", intervals, next) | ("split", nexts in order) | ("at", kind, next) | ("match",)
+        self.start = self.build(tree, self.add(("match",)))
+
+    def add(self, node):
+        if len(self.nodes) >= MAX_NODES:
+            raise _Costly()
+        self.nodes.append(node)
+        return len(self.nodes) - 1
+
+    def build(self, t, then):
+        kind = t[0]
+        if kind == "set":
+            return self.add(("set", t[1], then))
+        if kind == "at":
+            return self.add(("at", t[1], then))
+        if kind == "group":
+            return self.build(t[1], then)
+        if kind == "cat":
+            for n in reversed(t[1]):
+                then = self.build(n, then)
+            return then
+        if kind == "alt":
+            return self.add(("split", [self.build(n, then) for n in t[1]]))
+        _, body, lo, hi, lazy = t
+        if hi is None:
+            loop = self.add(("split", None))
+            inner = self.build(body, loop)
+            self.nodes[loop] = ("split", [then, inner] if lazy else [inner, then])
+            then = loop
+        else:
+            out = then
+            for _ in range(hi - lo):
+                inner = self.build(body, then)
+                then = self.add(("split", [out, inner] if lazy else [inner, out]))
+        for _ in range(lo):
+            then = self.build(body, then)
+        return then
+
+
+def _always_longest(tree, limit=MAX_STATES):
+    """Whether the first match, in the order a backtracking engine tries, always ends where the longest one does.
+
+    Both are followed at once, over every text: the threads in order of priority, cut after one that has matched
+    (what the first match can still be), and all of them (what the longest can be).  They part exactly where the
+    full set has matched and the ordered one hasn't."""
+    a = _Automaton(tree)
+    words = any(n[0] == "at" and n[1] in _WORDS for n in a.nodes)
+    cuts = {0, TOP + 1}
+    for ivs in [n[1] for n in a.nodes if n[0] == "set"] + ([_CLASS["word"]] if words else []):
+        for lo, hi in ivs:
+            cuts.update((lo, hi + 1))
+    # (one character for each way the sets divide them all)
+    letters, seen = [], set()
+    sets = list({n[1] for n in a.nodes if n[0] == "set"})
+    for c in sorted(cuts)[:-1]:
+        key = tuple(_has(ivs, c) for ivs in sets) + ((_has(_CLASS["word"], c),) if words else ())
+        if key not in seen:
+            seen.add(key)
+            letters.append(c)
+    if len(letters) > 64:
+        return False
+
+    def holds(kind, prev, nxt):
+        # (prev: None at the start of the text, "" at a restart, where ^ doesn't hold)
+        if kind == "start":
+            return prev is None
+        if kind == "end":
+            return nxt is None
+        edge = prev is None or prev == "" or nxt is None
+        w1 = isinstance(prev, int) and _has(_CLASS["word"], prev)
+        w2 = nxt is not None and _has(_CLASS["word"], nxt)
+        return {"word": edge or w1 != w2, "inside": not edge and w1 == w2, "opens": w2 and not w1,
+                "closes": w1 and not w2}[kind]
+
+    def close(kernel, prev, nxt, cut):
+        """The set nodes reached from kernel, in order, and whether a match is; cut: nothing after the match."""
+        out, done, matched = [], set(), False
+        stack = list(reversed(kernel))
+        while stack:
+            k = stack.pop()
+            if k in done:
+                continue
+            done.add(k)
+            n = a.nodes[k]
+            if n[0] == "set":
+                out.append(k)
+            elif n[0] == "split":
+                stack.extend(reversed(n[1]))
+            elif n[0] == "at":
+                if holds(n[1], prev, nxt):
+                    stack.append(n[2])
+            else:
+                matched = True
+                if cut:
+                    break
+        return out, matched
+
+    todo = [((a.start,), (a.start,), None), ((a.start,), (a.start,), "")]
+    known = set(todo)
+    while todo:
+        first, every, prev = todo.pop()
+        for c in letters + [None]:
+            r, r_match = close(first, prev, c, True)
+            f, f_match = close(every, prev, c, False)
+            if f_match and not r_match:
+                return False
+            if c is None:
+                continue
+            step = lambda ks: tuple(dict.fromkeys(a.nodes[k][2] for k in ks if _has(a.nodes[k][1], c)))
+            nf = tuple(sorted(step(f)))
+            if not nf:
+                continue
+            state = (step(r), nf, (65 if _has(_CLASS["word"], c) else 32) if words else 0)
+            if state not in known:
+                if len(known) >= limit:
+                    return False
+                known.add(state)
+                todo.append(state)
+    return True
+
+
+# ---------------------------------------------------------------- the pattern for Sagebrush's re
+
+def _emit(node, perl, begin):
+    """node for Python's re; begin: whether ^ holds at the start of the text searched."""
+    kind = node[0]
+    if kind == "set":
+        return _source(node[1])
+    if kind == "cat":
+        return "".join(_emit(n, perl, begin) if n[0] != "alt" else "(?:%s)" % _emit(n, perl, begin) for n in node[1])
+    if kind == "alt":
+        return "|".join(_emit(n, perl, begin) for n in node[1])
+    if kind == "group":
+        return ("(%s)" if node[2] else "(?:%s)") % _emit(node[1], perl, begin)
+    if kind == "rep":
+        _, body, lo, hi, lazy = node
+        s = _emit(body, perl, begin)
+        if body[0] not in ("set", "group"):
+            s = "(?:%s)" % s
+        q = {(0, None): "*", (1, None): "+", (0, 1): "?"}.get((lo, hi))
+        return s + (q or ("{%d}" % lo if lo == hi else "{%d,%s}" % (lo, "" if hi is None else hi))) + "?" * lazy
+    if kind == "look":
+        return "(?%s%s%s)" % ("" if node[1] else "<", "!" if node[2] else "=", _emit(node[3], perl, begin))
+    at = node[1]
+    if at == "start":
+        return "\\A" if begin else "(?!)"
+    if at == "end":
+        return "(?=\\n?\\Z)" if perl else "\\Z"
+    w = "[0-9A-Za-z_]"
+    if at == "opens":
+        return "(?<!%s)(?=%s)" % (w, w)
+    if at == "closes":
+        return "(?<=%s)(?!%s)" % (w, w)
+    if perl:
+        edge = "(?:(?<!%s)(?=%s)|(?<=%s)(?!%s))" % (w, w, w, w)
+        return edge if at == "word" else "(?:(?<!%s)(?!%s)|(?<=%s)(?=%s))" % (w, w, w, w)
+    # (the default dialect: \b always holds at both ends of the text, \B never)
+    if at == "word":
+        return "(?:\\A|\\Z|(?<!%s)(?=%s)|(?<=%s)(?!%s))" % (w, w, w, w)
+    return "(?:(?<=%s)(?=%s)|(?<=[^0-9A-Za-z_])(?=[^0-9A-Za-z_]))" % (w, w)
+
+
+class Regex:
+    """A pattern ready to run on the texts it was made for."""
+
+    def __init__(self, tree, groups, perl):
+        import re
+        self.tree, self.groups, self.perl = tree, groups, perl
+        ats = {n[1] for n in _walk(tree) if n[0] == "at"}
+        self.first = re.compile(_emit(tree, perl, True))
+        # (R's default dialect goes on after a match with the rest of the text alone: ^ doesn't hold there, and the
+        # character before is forgotten)
+        self.cut = not perl and bool(ats & _WORDS)
+        # (whether a search of the rest of the text differs from one of the text from there on)
+        self.fresh = self.cut or bool(ats & _WORDS) or "start" in ats or any(n[0] == "look" for n in _walk(tree))
+        self.rest = re.compile(_emit(tree, perl, False)) if "start" in ats or self.cut else self.first
+
+    def search(self, s):
+        return self.first.search(s)
+
+    def matches(self, s, every):
+        """sub()'s match or gsub()'s matches in s, as (start, end, match)."""
+        m, base, n = self.first.search(s), 0, len(s)
+        while m is not None:
+            b, e = base + m.start(), base + m.end()
+            yield b, e, m
+            if not every or e == n and (b < e or not n) or b == n:
+                return
+            # (after an empty match one character is passed over)
+            at = e if b < e else e + 1
+            if at > n:
+                return
+            m, base = self.again(s, at)
+            # (no empty match right after one that wasn't)
+            if m is not None and b < e and m.start() == m.end() and base + m.start() == at:
+                if at == n:
+                    return
+                m, base = self.again(s, at + 1)
+
+    def pieces(self, s):
+        """strsplit()'s pieces of s, as (start, end): each search is of the rest of the text, as a text of its own."""
+        at, n = 0, len(s)
+        while at < n:
+            if self.fresh and at:
+                m, base = self.first.search(s[at:]), at
+            else:
+                m, base = self.first.search(s, at), 0
+            if m is None:
+                yield at, n
+                return
+            b, e = base + m.start(), base + m.end()
+            if e == at:
+                yield at, at + 1  # (an empty match here cuts one character)
+                at += 1
+            else:
+                yield at, b
+                at = e
+
+    def again(self, s, at):
+        if self.cut:
+            return self.rest.search(s[at:]), at
+        return (self.first if self.perl else self.rest).search(s, at), 0
+
+
+def _ambiguous(tree):
+    """Whether what a group holds could depend on the order ways are tried in, beyond each repeat taking all it can."""
+    c = _Cost(tree)
+    if not c.ways:
+        return False
+    for n in _walk(tree):
+        if n[0] == "alt" or n[0] == "rep" and n[1][0] != "set":
+            return True
+    return False
+
+
+_ready = {}
+
+
+def prepare(p, fn, perl=False, fold=False, groups=False, extra=()):
+    """Pattern p's (tree, parser), refused where no text could make it run; extra: the characters of the texts that
+    aren't ASCII, for the default dialect's classes."""
+    key = (p, fn, perl, fold, groups, extra)
+    got = _ready.get(key)
+    if got is not None:
+        return got
+    what = fn + "()"
+    if "\0" in p or len(p) > 2000:
+        raise NotSupported("%s with this pattern" % what)
+    parser = _Parser(p, perl, fold, extra, what)
+    tree = parser.parse()
+    hard = "%s with a regular expression that could take too long, or match in more than one way" % what
+    try:
+        if not perl and _odd_empty(tree):
+            raise NotSupported("%s with this choice between assertions" % what)
+        if not perl and fn not in ("grepl", "grep"):  # (those ask only whether there is a match, not which)
+            varies = [n for n in _walk(tree) if n[0] == "alt" or n[0] == "rep" and n[2] != n[3]]
+            if any(n[0] == "rep" and n[4] for n in varies):
+                if len(varies) > 1 or not _plain_lazy(tree, varies[0]):
+                    raise NotSupported(hard)
+            elif varies and not _always_longest(tree):
+                # (the longer branch first, where their lengths are fixed: Mr|Mrs as Mrs|Mr)
+                tree = _longer_first(tree)
+                if not _always_longest(tree):
+                    raise NotSupported(hard)
+            if groups and parser.groups and _ambiguous(tree):
+                raise NotSupported(hard)
+        _Cost(tree)
+    except _Costly:
+        raise NotSupported(hard) from None
+    if len(_ready) >= 64:
+        _ready.clear()
+    _ready[key] = tree, parser
+    return tree, parser
+
+
+def check(p, fn, perl, fold, groups):
+    """Refuse p before the call's arguments run, if no text could make it run."""
+    try:
+        prepare(p, fn, perl, fold, groups)
+    except _Invalid:
+        pass  # (R's own error, when the call runs)
+
+
+def compile(sess, call, p, texts, fn, perl=False, fold=False, groups=False):
+    """Pattern p for texts (a list, None for NA), or R's warning and error, or a refusal.  groups: whether what the
+    pattern's groups match is asked for."""
+    what = fn + "()"
+    ascii_only = p.isascii() and all(s is None or s.isascii() for s in texts)
+    try:
+        tree, parser = prepare(p, fn, perl, fold, groups)
+        if not ascii_only:
+            if parser.fold:
+                raise NotSupported("%s ignoring case in text that isn't ASCII" % what)
+            if not perl and any(n[0] == "at" and n[1] in _WORDS for n in _walk(tree)):
+                raise NotSupported("%s with a word boundary in text that isn't ASCII" % what)
+            if parser.classes:
+                odd = set()
+                for s in texts:
+                    if s is not None and not s.isascii():
+                        odd.update(c for c in s if c > "\x7f")
+                        if len(odd) > MAX_ALPHABET:
+                            raise NotSupported("%s with a character class, on text in this many characters" % what)
+                tree, parser = prepare(p, fn, perl, fold, groups, tuple(sorted(map(ord, odd))))
+    except _Invalid as err:
+        shown = "invalid regular expression '%s'" % p
+        if perl:
+            sess.warn("PCRE pattern compilation error\n\t'%s'\n\tat '%s'" % err.args, call)
+            raise RError(shown, call) from None
+        sess.warn("TRE pattern compilation error '%s'" % err.args, call)
+        raise RError("%s, reason '%s'" % (shown, err.args[0]), call) from None
+    anchored = tree == ("at", "start") or tree[0] == "cat" and tree[1][:1] == [("at", "start")]
+    rx = Regex(tree, parser.groups, perl)
+    if _Cost(tree).bound(texts, anchored) > BUDGET or rx.fresh and sum(len(s) ** 2 for s in texts if s) > 4 * 10 ** 9:
+        raise NotSupported("%s with this regular expression on text this long" % what)
+    return rx
