@@ -31,25 +31,32 @@ Everything runs as one program, `sagebrush-server`, with its data in one directo
 On Ubuntu 24.04 or Debian 12, `install-site.sh` does sections 1 to 6, and section 11 when you run it again with a newer download. It is in the download itself. Replace `EXAMPLE` and `nN` as in section 1:
 
 ```sh
-cd /tmp
-curl -fLO https://EXAMPLE/sagebrush-server-nN-linux-x64.tar.zst
-curl -fLO https://EXAMPLE/sagebrush-server-nN-linux-x64.tar.zst.sha256
-sha256sum -c sagebrush-server-nN-linux-x64.tar.zst.sha256
-sudo apt-get install -y zstd
-tar --zstd -xf sagebrush-server-nN-linux-x64.tar.zst --strip-components=1 sagebrush-server-nN-linux-x64/install-site.sh
+d=$(mktemp -d) && cd "$d" &&
+curl -fLO https://EXAMPLE/sagebrush-server-nN-linux-x64.tar.zst &&
+curl -fLO https://EXAMPLE/sagebrush-server-nN-linux-x64.tar.zst.sha256 &&
+sha256sum -c sagebrush-server-nN-linux-x64.tar.zst.sha256 &&
+sudo apt-get install -y zstd &&
+tar --zstd -xf sagebrush-server-nN-linux-x64.tar.zst --strip-components=1 sagebrush-server-nN-linux-x64/install-site.sh &&
 sudo bash install-site.sh --download sagebrush-server-nN-linux-x64.tar.zst \
   --site math.example.edu --files math-files.example.net --admin-email you@example.edu
 ```
 
+Copy it whole. It works in a new folder only you can write to, and the `&&` at the end of each line stops it at the first step that fails. You can delete the folder afterwards.
+
 It prints the admin's one-time password (once), and what to do next: sign in, and copy the backup key off the machine.
 
-- **It checks first.** If a hostname isn't in DNS, a port is taken or the download isn't what its `.sha256` says, it stops with nothing changed.
-- **Accounts:** only an admin makes them, unless you add `--signup`.
+- **It checks first.** A hostname that isn't in DNS, a port that's taken, a download that isn't what its `.sha256` says, a certificate for another name, a Caddyfile it would break: it stops before it changes the site. It may have installed missing packages by then (zstd, curl, openssl, python3, caddy), and says which.
+- **If a first install stops half way,** put right what it names, then run the same command again. It goes on where it stopped.
+- **Accounts:** only an admin makes them.
 - **The relay (section 14)** is on for the admin's account only. `--relay-for a@example.edu,b@example.edu` names others, `--relay-for everyone` opens it to every account, and `--no-relay` turns it off.
 - **Your own certificate:** `--cert FILE --key FILE`, valid for both names. Otherwise Caddy gets one from Let's Encrypt, which needs both names in public DNS and ports 80 and 443 open to the internet.
 - **Agent hosts installed from your site:** `--agent-host DIR`, a folder with an agent host release. Your site then serves it at `/agent-host/`, and the script prints the commands for connecting a host.
-- **If Caddy already runs here,** the script adds one `import` line to its Caddyfile and leaves the rest as it is.
-- **To upgrade,** run the newer download's script with only `--download`. It keeps the release before it for tabs still open (`--previous`). Older ones stay in `/opt/sagebrush/releases` until you delete them.
+- **If Caddy already runs here,** the script adds one `import` line to its Caddyfile and leaves the rest as it is. If you set the site up by hand and both its names are in the Caddyfile (section 6), the script leaves Caddy alone.
+- **To upgrade:**
+  - Take a backup first (section 12). A new release may change the databases when it starts, and only a backup takes that back.
+  - Run the same commands with the newer release's number, leaving out `--site`, `--files` and `--admin-email`.
+  - If the new release doesn't start, or the site doesn't answer with it, the script puts the one before back.
+  - It keeps the release before it for tabs still open (`--previous`). Older ones stay in `/opt/sagebrush/releases` until you delete them.
 
 The sections below are the same steps by hand, and explain each one.
 
@@ -58,21 +65,22 @@ The sections below are the same steps by hand, and explain each one.
 Replace `EXAMPLE` with the release's download location and `nN` with its release number.
 
 ```sh
-cd /tmp
-curl -fLO https://EXAMPLE/sagebrush-server-nN-linux-x64.tar.zst
-curl -fLO https://EXAMPLE/sagebrush-server-nN-linux-x64.tar.zst.sha256
+d=$(mktemp -d) && cd "$d" &&
+curl -fLO https://EXAMPLE/sagebrush-server-nN-linux-x64.tar.zst &&
+curl -fLO https://EXAMPLE/sagebrush-server-nN-linux-x64.tar.zst.sha256 &&
 sha256sum -c sagebrush-server-nN-linux-x64.tar.zst.sha256
 ```
 
-The last command must print `OK`. If it doesn't, stop.
+It downloads into a new folder only you can write to: in a shared one such as `/tmp`, another user of the machine could put files of their own in place first. The last command must print `OK`. If it doesn't, stop. Stay in this folder for the next step.
 
 ## 2. Unpack
 
 ```sh
-sudo apt-get install -y zstd
-sudo mkdir -p /opt/sagebrush/releases
-sudo tar --zstd -xf sagebrush-server-nN-linux-x64.tar.zst -C /opt/sagebrush/releases
-sudo ln -sfn /opt/sagebrush/releases/sagebrush-server-nN-linux-x64 /opt/sagebrush/current
+sha256sum -c sagebrush-server-nN-linux-x64.tar.zst.sha256 &&
+sudo apt-get install -y zstd &&
+sudo install -d -m 0755 /opt/sagebrush /opt/sagebrush/releases &&
+sudo tar --zstd --no-same-owner -xf sagebrush-server-nN-linux-x64.tar.zst -C /opt/sagebrush/releases &&
+sudo ln -sfn /opt/sagebrush/releases/sagebrush-server-nN-linux-x64 /opt/sagebrush/current &&
 /opt/sagebrush/current/bin/sagebrush-server --version
 ```
 
@@ -222,15 +230,17 @@ Run it after any change, and after every upgrade.
 
 ## 11. Upgrading
 
-1. Download and check the new release as in step 1, and unpack it beside the old one:
+1. Take a backup (section 12). The new release may change the databases when it starts, and only a backup takes that back.
+2. Download and check the new release as in section 1, in a new folder. Then unpack it beside the old one:
 
    ```sh
-   sudo tar --zstd -xf sagebrush-server-nM-linux-x64.tar.zst -C /opt/sagebrush/releases
+   sha256sum -c sagebrush-server-nM-linux-x64.tar.zst.sha256 &&
+   sudo tar --zstd --no-same-owner -xf sagebrush-server-nM-linux-x64.tar.zst -C /opt/sagebrush/releases
    ```
 
-2. Run `check` with the new binary. Any `FAIL` line is a real problem: fix it before going on. (`INFO` lines are information, such as the migrations `serve` will apply.)
-3. Point `current` at the new release.
-4. Add `--previous /opt/sagebrush/releases/sagebrush-server-nN-linux-x64` to the `ExecStart` line, then:
+3. Run `check` with the new binary. Any `FAIL` line is a real problem: fix it before going on. (`INFO` lines are information, such as the migrations `serve` will apply.)
+4. Point `current` at the new release.
+5. Add `--previous /opt/sagebrush/releases/sagebrush-server-nN-linux-x64` to the `ExecStart` line, then:
 
    ```sh
    sudo systemctl daemon-reload

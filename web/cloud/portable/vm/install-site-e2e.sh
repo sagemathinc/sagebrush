@@ -1,59 +1,122 @@
 #!/bin/bash
 # install-site.sh on a new Ubuntu 24.04 or Debian 12 machine: what it refuses (and that nothing was changed), a first
-# install, the same again, an upgrade, and a certificate of one's own.  Run as a sudoer, on a throwaway VM only:
+# install cut short and gone on with, the same again, an upgrade by the newer download's own script, upgrades that fail
+# (the site goes on as it was), a site set up by hand, and a certificate of one's own.  Run as a sudoer, on a throwaway
+# VM only:
 #   ./install-site-e2e.sh OLD.tar.zst NEW.tar.zst     two downloads (each with its .sha256 beside it), OLD's number lower
 # Names in /etc/hosts and Caddy's own CA stand in for public DNS and Let's Encrypt, which this doesn't test.
 # A manual test, as e2e.sh is.  Prints ok/FAIL lines, and exits 1 if any failed.
 set -uo pipefail
-OLD=$(realpath "$1") NEW=$(realpath "$2") W=$(mktemp -d); trap 'rm -rf "$W"' EXIT
+OLD=$(realpath "$1") NEW=$(realpath "$2") W=$(mktemp -d); trap 'sudo rm -rf "$W"' EXIT
 [ ! -e /opt/sagebrush ] && [ ! -e /var/lib/sagebrush ] || { echo "this machine has a site already: use a new VM" >&2; exit 2; }
 name() { basename "$1" .tar.zst; }
-command -v zstd > /dev/null || sudo apt-get install -y -q zstd > /dev/null
-tar --zstd -xf "$OLD" -C "$W" --strip-components=1 "$(name "$OLD")/install-site.sh" || exit 2
-I="$W/install-site.sh" n=0 bad=0
+command -v zstd > /dev/null || { sudo apt-get update -q; sudo apt-get install -y -q zstd; } > /dev/null 2>&1
+# (each download is installed by its own script, as RUNBOOK.md says; the newer one's is marked, to see that it ran)
+own() { local o="$W/own-$(name "$1")"; [ -e "$o" ] || tar --zstd -xOf "$1" "$(name "$1")/install-site.sh" > "$o"; echo "$o"; }
+own "$OLD" > /dev/null; own "$NEW" > /dev/null; sed -i '2i echo "the newer script"' "$(own "$NEW")"
+n=0 bad=0
 ok() { n=$((n+1)); if [ "$1" = 0 ]; then echo "ok   $2"; else bad=$((bad+1)); echo "FAIL $2"; tail -n 12 "$W/out" | grep -vi password; fi; }
-run() { sudo bash "$I" "$@" > "$W/out" 2>&1; }
-untouched() { [ ! -e /opt/sagebrush ] && [ ! -e /var/lib/sagebrush ] && [ ! -e /etc/systemd/system/sagebrush.service ] && ! id sagebrush > /dev/null 2>&1; }
+# (for each file the script of its own number; a file elsewhere, or none, the older one's)
+run() { local s; s=$(own "$OLD"); [[ "$*" != *"$(name "$NEW")"* ]] || s=$(own "$NEW"); sudo bash "$s" "$@" > "$W/out" 2>&1; }
+untouched() { [ ! -e /opt/sagebrush ] && [ ! -e /var/lib/sagebrush ] && [ ! -e /etc/systemd/system/sagebrush.service ] && ! id sagebrush > /dev/null 2>&1 && ! compgen -G '/opt/.sagebrush*' > /dev/null && ! sudo grep -qs sagebrush /etc/caddy/Caddyfile; }
 refuses() { local why=$1 re=$2; shift 2; ! run "$@" && grep -qE "$re" "$W/out" && untouched; ok $? "refused, nothing changed: $why"; }
-answers() { [ "$(curl -s -o /dev/null -w '%{http_code}' -k --max-time 10 --resolve "$1:443:127.0.0.1" "https://$1$2")" = "$3" ]; }
+status() { curl -s -o /dev/null -w '%{http_code}' -k --max-time 10 --resolve "$1:443:127.0.0.1" "https://$1$2"; }
+answers() { [ "$(status "$1" "$2")" = "$3" ]; }
+# a changed copy of a download, with a .sha256 that's right: DOWNLOAD FOLDER COMMAND (run in the release's folder)
+changed() { local x; x=$(mktemp -d -p "$W"); mkdir -p "$2"; tar --zstd -xf "$1" -C "$x"; (cd "$x/$(name "$1")" && eval "$3"); tar -I 'zstd -1 -T0' -C "$x" -cf "$2/$(basename "$1")" "$(name "$1")"; (cd "$2" && sha256sum "$(basename "$1")" > "$(basename "$1").sha256"); rm -rf "$x"; echo "$2/$(basename "$1")"; }
+cert() { openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -keyout "$W/$1.key" -out "$W/$1.crt" -days 2 -subj /CN=sage.test -addext "subjectAltName=$2" 2> /dev/null; }
 A=(--site sage.test --files files.test --admin-email admin@example.org)
+S=/opt/sagebrush D=/var/lib/sagebrush/site UNIT=/etc/systemd/system/sagebrush.service
 
-! bash "$I" --download "$OLD" "${A[@]}" > "$W/out" 2>&1 && grep -q "with sudo" "$W/out" && untouched; ok $? "refused, nothing changed: not root"
-refuses "names not in DNS" "isn't in DNS yet" --download "$OLD" "${A[@]}"
-echo "127.0.0.1 sage.test files.test" | sudo tee -a /etc/hosts > /dev/null
+! bash "$(own "$OLD")" --download "$OLD" "${A[@]}" > "$W/out" 2>&1 && grep -q "with sudo" "$W/out" && untouched; ok $? "refused, nothing changed: not root"
+refuses "names not in DNS" "isn't in DNS" --download "$OLD" "${A[@]}"
+echo "127.0.0.1 sage.test files.test other.test" | sudo tee -a /etc/hosts > /dev/null
 refuses "no --files" "a new site needs" --download "$OLD" --site sage.test
 refuses "an address, not a name" "isn't a hostname" --download "$OLD" --site https://sage.test --files files.test --admin-email a@example.org
 refuses "one name for both" "two different names" --download "$OLD" --site sage.test --files sage.test --admin-email a@example.org
 refuses "an option it doesn't have" "not understood" --download "$OLD" --bogus
 refuses "a certificate without its key" "go together" --download "$OLD" "${A[@]}" --cert /etc/hostname
 refuses "a folder that's no host release" "isn't an agent host release" --download "$OLD" "${A[@]}" --agent-host /etc
+mkdir "$W/h"; touch "$W/h/install.sh" "$W/h/manifest.json" "$W/h/manifest.sig"
+refuses "a host release without its executables" "no sagebrush-host-\* executable" --download "$OLD" "${A[@]}" --agent-host "$W/h"
 refuses "not a download" "isn't sagebrush-server-nN" --download /etc/passwd "${A[@]}"
 mkdir "$W/d"; cp "$OLD" "$OLD.sha256" "$W/d/"; echo x >> "$W/d/$(basename "$OLD")"
 refuses "a download that isn't what its .sha256 says" "isn't what its .sha256 says" --download "$W/d/$(basename "$OLD")" "${A[@]}"
 rm -r "$W/d"
-sudo timeout 60 python3 -m http.server 80 > /dev/null 2>&1 & sleep 1
-refuses "port 80 taken" "must be free for Caddy" --download "$OLD" "${A[@]}"
-sudo kill "$(sudo ss -Hltnp 'sport = :80' | sed -n 's/.*pid=\([0-9]*\).*/\1/p' | head -1)"; sleep 1
+for p in 80 443 8787 8788; do
+  sudo timeout 60 python3 -m http.server $p > /dev/null 2>&1 & sleep 1
+  refuses "port $p taken" "must be free for .*:$p" --download "$OLD" "${A[@]}"
+  sudo kill "$(sudo ss -Hltnp "sport = :$p" | sed -n 's/.*pid=\([0-9]*\).*/\1/p' | head -1)"; sleep 1
+done
+refuses "a relay account that's no address" "doesn't accept --relay-for.*The site wasn't changed; installed on this machine:.* caddy" --download "$OLD" "${A[@]}" --relay-for nobody
+refuses "an admin email that's no address" "doesn't accept these names or this email" --download "$OLD" --site sage.test --files files.test --admin-email nobody
+no=$(changed "$OLD" "$W/nosignup" 'mv bin/sagebrush-server bin/real; printf "#!/bin/bash\n[ \$1 != signup ] || exit 2\nexec \"\${0%%/*}/real\" \"\$@\"\n" > bin/sagebrush-server; chmod 755 bin/sagebrush-server')
+refuses "--signup with a release that can't" "signup isn't in this release yet" --download "$no" "${A[@]}" --signup
+rm -r "$W/nosignup"
+echo "not a certificate" > "$W/empty"; cert own DNS:sage.test,DNS:files.test; cert one DNS:sage.test; cert second DNS:sage.test,DNS:files.test
+refuses "a file that's no certificate" "isn't a certificate" --download "$OLD" "${A[@]}" --cert "$W/empty" --key "$W/own.key"
+refuses "another certificate's key" "isn't the key of" --download "$OLD" "${A[@]}" --cert "$W/own.crt" --key "$W/second.key"
+refuses "a certificate for one of the names" "isn't for files.test" --download "$OLD" "${A[@]}" --cert "$W/one.crt" --key "$W/one.key"
 
-S=/opt/sagebrush D=/var/lib/sagebrush/site
-run --download "$OLD" "${A[@]}" --local-ca; ok $? "a first install"
+# a first install that stops half way (init can't make its database: a file is in the way), with a closed umask
+sudo useradd --system --home /var/lib/sagebrush --shell /usr/sbin/nologin sagebrush
+sudo install -d -o sagebrush -g sagebrush -m 0700 /var/lib/sagebrush $D; sudo -u sagebrush touch $D/data
+! run --download "$OLD" "${A[@]}" --local-ca && sudo test -e $D/config.json && [ ! -e $UNIT ]; ok $? "a first install that stops half way"
+sudo rm $D/data
+! run --download "$OLD" && grep -q "run the same command again" "$W/out"; ok $? "…with only --download: refused, says what to run"
+! run --download "$OLD" --site other.test --files files.test --admin-email admin@example.org && grep -q "is for --site sage.test --files files.test" "$W/out"; ok $? "…for another name: refused, says which"
+sudo sh -c 'umask 077; exec bash "$@"' - "$(own "$OLD")" --download "$OLD" "${A[@]}" --local-ca > "$W/out" 2>&1; ok $? "the same command again, under umask 077: a first install"
 grep -qi "one-time password" "$W/out" && grep -q "Copy the backup key" "$W/out"; ok $? "…prints the admin's one-time password, and to copy the backup key"
 answers sage.test / 200 && [ "$(readlink -f $S/current)" = "$S/releases/$(name "$OLD")" ]; ok $? "…the site answers over HTTPS"
 [ "$(sudo stat -c '%U %a' /var/lib/sagebrush)" = "sagebrush 700" ] && systemctl is-enabled -q sagebrush && systemctl is-enabled -q caddy; ok $? "…its data only its own user's, and both services start with the machine"
-sudo grep -q admin@example.org $D/config.json; ok $? "…the relay for the admin's account only"
+[ "$(stat -c '%U %a' $S $S/releases $S/releases/* | sort -u)" = "root 755" ] && [ ! -e $S/first-install ] && ! compgen -G '/opt/.sagebrush*' > /dev/null; ok $? "…the release root's, for all to read, and nothing left over"
+sudo grep -q admin@example.org $D/config.json && answers sage.test /relay/v1/host 426; ok $? "…the relay on, for the admin's account only"
 ! run --download "$OLD" "${A[@]}" && grep -q "a site here already" "$W/out"; ok $? "the first install's options again: refused, says what to leave out"
 B=$(sudo sha256sum $D/config.json)
-run --download "$OLD" && answers sage.test / 200 && [ "$B" = "$(sudo sha256sum $D/config.json)" ] && ! grep -q -- --previous /etc/systemd/system/sagebrush.service; ok $? "the same download again: the site as it was"
-sudo tee -a /etc/caddy/Caddyfile > /dev/null <<< $'\nother.test {\n\ttls internal\n\trespond "another site"\n}'
-run --download "$NEW"; ok $? "a newer download"
-answers sage.test / 200 && [ "$(readlink -f $S/current)" = "$S/releases/$(name "$NEW")" ] && grep -q -- "--previous $S/releases/$(name "$OLD")\$" /etc/systemd/system/sagebrush.service; ok $? "…the site runs it, and keeps the release before for open tabs"
+run --download "$OLD" && answers sage.test / 200 && [ "$B" = "$(sudo sha256sum $D/config.json)" ] && ! grep -q -- --previous $UNIT; ok $? "the same download again: the site as it was"
+
+# upgrades that are refused, or fail: the site goes on as it was
+sudo tee -a /etc/caddy/Caddyfile > /dev/null <<< $'\nother.test {\n\ttls internal\n\trespond "another site"\n}'; sudo systemctl reload caddy
+state() { sudo sh -c "sha256sum $UNIT /etc/caddy/*; readlink $S/current; ls $S/releases; sha256sum $D/config.json"; }
+as_was() { [ "$1" = "$(state)" ] && answers sage.test / 200 && [ "$(curl -sk --resolve other.test:443:127.0.0.1 https://other.test/)" = "another site" ]; }
+keeps() { local why=$1 re=$2 was; shift 2; was=$(state); ! run "$@" && grep -qE "$re" "$W/out" && as_was "$was"; ok $? "the site goes on as it was: $why"; }
+o=$(changed "$OLD" "$W/other" 'echo changed >> RUNBOOK.md')
+keeps "other contents under a number it has" "other files under the same number" --download "$o"; rm -r "$W/other"
+b=$(changed "$NEW" "$W/broken" 'echo changed >> RUNBOOK.md')
+keeps "a release its own check refuses" "check found a problem" --download "$b"; rm -r "$W/broken"
+b=$(changed "$NEW" "$W/dead" 'mv bin/sagebrush-server bin/real; printf "#!/bin/bash\n[ \$1 != serve ] || exit 1\n[ \$1 != check ] || exit 0\nexec \"\${0%%/*}/real\" \"\$@\"\n" > bin/sagebrush-server; chmod 755 bin/sagebrush-server')
+was=$(state); ! run --download "$b" && grep -q "runs $(name "$OLD") again" "$W/out"; r=$?; sudo rm -r "$S/releases/$(name "$NEW")"; [ $r = 0 ] && as_was "$was"; ok $? "the site goes on as it was: a release that doesn't start"; rm -r "$W/dead"
+keeps "a certificate that's none" "isn't a certificate" --download "$NEW" --cert "$W/empty" --key "$W/empty"
+sudo cp /etc/hosts "$W/hosts"; sudo sed -i 's/ files.test//' /etc/hosts; sleep 5   # (systemd-resolved reads it again after a moment)
+keeps "the files' name gone from DNS" "files.test isn't in DNS" --download "$NEW"; sudo cp "$W/hosts" /etc/hosts; sleep 5
+sudo tee -a /etc/caddy/Caddyfile > /dev/null <<< $'\nfiles.test {\n\ttls internal\n}'
+keeps "one of its names in the Caddyfile too" "in it already" --download "$NEW"
+sudo python3 -c 'p="/etc/caddy/Caddyfile"; s=open(p).read(); open(p,"w").write(s.replace("\nfiles.test {\n\ttls internal\n}\n",""))'
+sudo cp -a $D/config.json "$W/config"; sudo python3 -c 'import json,sys; p=sys.argv[1]; c=json.load(open(p)); c["public_url"]="https://sage.test {\n}\nevil.test"; open(p,"w").write(json.dumps(c))' $D/config.json
+! run --download "$OLD" && ! sudo grep -rq evil /etc/caddy; ok $? "a name in the site's config that isn't one: never in Caddy's files"
+sudo python3 -c 'import json,sys; c=json.load(open(sys.argv[1])); open(sys.argv[2],"w").write(json.dumps(c))' "$W/config" $D/config.json
+for _ in 1 2 3 4 5 6 7; do sudo systemctl restart sagebrush; done 2> /dev/null
+
+B=$(sudo sha256sum $D/config.json)
+run --download "$NEW" && grep -q "the newer script" "$W/out"; ok $? "a newer download, by its own script (the config on one line, the service restarted too often just before)"
+answers sage.test / 200 && [ "$(readlink -f $S/current)" = "$S/releases/$(name "$NEW")" ] && grep -q -- "--previous $S/releases/$(name "$OLD")\$" $UNIT; ok $? "…the site runs it, and keeps the release before for open tabs"
 [ "$B" = "$(sudo sha256sum $D/config.json)" ] && sudo grep -q "tls internal" /etc/caddy/sagebrush.caddy; ok $? "…its settings and certificate as they were"
 [ "$(curl -sk --resolve other.test:443:127.0.0.1 https://other.test/)" = "another site" ] && [ "$(grep -c "^import .*sagebrush.caddy" /etc/caddy/Caddyfile)" = 1 ]; ok $? "…another site of this Caddy still answers"
-run --download "$NEW" && grep -q -- "--previous $S/releases/$(name "$OLD")\$" /etc/systemd/system/sagebrush.service; ok $? "the newer one again: the release before is still kept"
-openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -keyout "$W/k.pem" -out "$W/c.pem" -days 2 -subj /CN=sage.test -addext "subjectAltName=DNS:sage.test,DNS:files.test" 2> /dev/null
-run --download "$NEW" --cert "$W/c.pem" --key "$W/k.pem" && grep -q "doesn't accept your certificate" "$W/out"; ok $? "a certificate of one's own that this machine doesn't trust: installed, and said"
-curl -sf --cacert "$W/c.pem" --resolve sage.test:443:127.0.0.1 -o /dev/null https://sage.test/; ok $? "…and served"
-sudo cp "$W/c.pem" /usr/local/share/ca-certificates/own.crt && sudo update-ca-certificates > /dev/null 2>&1; run --download "$NEW" && ! grep -q "doesn't accept" "$W/out"; ok $? "…kept on the next run, with nothing said once this machine trusts it"
+run --download "$NEW" && grep -q -- "--previous $S/releases/$(name "$OLD")\$" $UNIT; ok $? "the newer one again: the release before is still kept"
+
+# as RUNBOOK.md, section 6 has it: both names in the Caddyfile itself
+sudo cp -a /etc/caddy "$W/caddy"; sudo sed -i '/^import .*sagebrush.caddy/d' /etc/caddy/Caddyfile; sudo rm /etc/caddy/sagebrush.caddy
+printf '\nsage.test {\n\ttls internal\n\treverse_proxy 127.0.0.1:8787\n}\n\nfiles.test {\n\ttls internal\n\treverse_proxy 127.0.0.1:8788\n}\n' | sudo tee -a /etc/caddy/Caddyfile > /dev/null; sudo systemctl reload caddy
+C=$(sha256sum /etc/caddy/Caddyfile); run --download "$NEW" && [ "$C" = "$(sha256sum /etc/caddy/Caddyfile)" ] && [ ! -e /etc/caddy/sagebrush.caddy ] && answers sage.test / 200; ok $? "a site set up by hand: upgraded, its Caddyfile left as it is"
+keeps "a certificate for a site whose Caddyfile is its owner's" "your own /etc/caddy/Caddyfile" --download "$NEW" --cert "$W/own.crt" --key "$W/own.key"
+sudo cp -a "$W/caddy/." /etc/caddy/; sudo systemctl reload caddy
+
+run --download "$NEW" --cert "$W/own.crt" --key "$W/own.key" && grep -q "doesn't accept your certificate" "$W/out"; ok $? "a certificate of one's own that this machine doesn't trust: installed, and said"
+curl -sf --cacert "$W/own.crt" --resolve sage.test:443:127.0.0.1 -o /dev/null https://sage.test/; ok $? "…and served"
+sudo cp "$W/own.crt" /usr/local/share/ca-certificates/own.crt && sudo update-ca-certificates > /dev/null 2>&1; run --download "$NEW" && ! grep -q "doesn't accept" "$W/out"; ok $? "…kept on the next run, with nothing said once this machine trusts it"
 [ "$(sudo stat -c '%U:%G %a' /etc/caddy/sagebrush.key)" = "root:caddy 640" ]; ok $? "…its key only root's and Caddy's to read"
-run --download "$NEW" --no-relay && answers sage.test /relay/ 404; ok $? "--no-relay: the relay is off"
+answers sage.test /relay/v1/host 426 && run --download "$NEW" --no-relay && answers sage.test /relay/v1/host 404; ok $? "--no-relay: the relay was on, and is off"
+echo "a host" > "$W/h/sagebrush-host-linux-x64"; echo "its installer" > "$W/h/install.sh"
+hosted() { [ "$(curl -sk --resolve sage.test:443:127.0.0.1 https://sage.test/agent-host/install.sh)" = "its installer" ]; }
+run --download "$NEW" --agent-host "$W/h" && hosted && run --download "$NEW" && hosted && answers sage.test / 200; ok $? "--agent-host: the site serves the host release, on the next run too"
 echo "install-site-e2e: $((n-bad)) of $n passed"; [ "$bad" = 0 ]
