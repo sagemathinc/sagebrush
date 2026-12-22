@@ -214,14 +214,26 @@ installGeometry(geometryCode);
     ["\\headsep in a later \\geometry: the earlier's", "article", "", "\\usepackage[headsep=1cm]{geometry}\\geometry{top=2\\headsep}", 614.295, 794.96999, 430.00462, 642.66713, 19.8752, -15.36451],
     ["after pass, the class's \\textwidth", "article", "", "\\usepackage[pass,textwidth=10cm]{geometry}\\geometry{pass=false,left=.2\\textwidth}", 614.295, 794.96999, 284.52756, 556.47656, -3.27104, 23.12738],
     ["after reset, the class's \\paperwidth", "article", "", "\\usepackage[a4paper]{geometry}\\geometry{reset,textwidth=.5\\paperwidth}", 614.295, 794.96999, 307.14749, 556.47656, 81.30376, 23.12738],
+    ["two columns, a4 landscape at 10pt: twice the size's width at most", "article", "twocolumn,landscape,a4paper", "", 845.04684, 597.50787, 690.0, null, 5.0, null],
+    ["two columns, legal landscape at 12pt", "article", "twocolumn,landscape,legalpaper,12pt", "", 1011.78, 614.295, 780.0, null, 43.0, null],
+    ["\\geometry{pass} after the package: the class's \\textwidth again", "article", "", "\\usepackage{geometry}\\geometry{pass}\\geometry{pass=false,textwidth=1.2\\textwidth}", 614.295, 794.96999, 413.99895, null, 27.87804, null],
+    ["a negative factor", "article", "", "\\usepackage[left=-.1\\paperwidth,right=2cm]{geometry}", 614.295, 794.96999, 618.82274, null, -133.70323, null],
+    ["2\\hsize in two columns", "article", "twocolumn", "\\usepackage[textwidth=2\\hsize]{geometry}", 614.295, 794.96999, 459.0, null, 5.3775, null],
+    ["5\\columnsep", "article", "twocolumn", "\\usepackage[left=5\\columnsep,right=2cm]{geometry}", 614.295, 794.96999, 507.3895, null, -22.26999, null],
+    ["spaces before a length", "article", "", "\\usepackage[margin={   2cm}]{geometry}", 614.295, 794.96999, 500.484, null, -15.36449, null],
+    ["0.8\\paperwidth in a class not known here", "IEEEtran", "", "\\usepackage[textwidth=0.8\\paperwidth]{geometry}", 614.295, 794.96999, 491.43787, null, -10.84143, null],
     // (paper=a4: TeX's "Package keyval Error: a4 undefined", and the paper as it was)
     ["paper=a4 after a5paper: still a5", "article", "", "\\usepackage[a5paper,paper=a4,margin=2cm]{geometry}", 421.10078, 597.50787, 307.28978, 483.69687, -15.36449, -15.36449],
     ["a4paper=false still names the paper", "article", "", "\\usepackage[a4paper=false,margin=2cm]{geometry}", 597.50787, 845.04684, 483.69687, 731.23584, -15.36449, -15.36449],
   ];
   for (const [what, cls, opt, pre, pw, ph, tw, th, osm, top] of rows) {
     const p = page(pre, cls, opt);
-    check(`${what} (TeX: \\textwidth ${tw}pt, \\oddsidemargin ${osm}pt)`, tex(p, { pw, ph, tw, left: IN + osm, top: IN + top, th }), p);
+    check(`${what} (TeX: \\textwidth ${tw}pt, \\oddsidemargin ${osm}pt)`, tex(p, { pw, ph, tw, left: IN + osm, top: top == null ? null : IN + top, th }), p);
   }
+  check("a class not known here: a factor of its \\textwidth isn't article's", near(page("\\usepackage[textwidth=1.2\\textwidth]{geometry}", "IEEEtran").textwidth, page("\\usepackage{geometry}", "IEEEtran").textwidth), null);
+  check("KOMA's two columns aren't article's", near(page("", "scrartcl", "10pt,twocolumn,a4paper").textwidth, 345), null);
+  { const t = Date.now(), p = page("\\usepackage[left={" + " ".repeat(20000) + "1cm},right=" + "9".repeat(20000) + "x]{geometry}"); check("a length after 20,000 spaces, and 20,000 digits: read once, not again and again", near(p.margins[0], 10) && Date.now() - t < 3000, [p, Date.now() - t]); }
+  check("a factor past TeX's largest length is none", near(page("\\usepackage[textwidth=" + "9".repeat(400) + "\\paperwidth]{geometry}").textwidth, 430.00462, 0.01), null);
   check("class options geometry has with a value, given without one: the class's page, no error", near(page("\\usepackage[pass]{geometry}", "article", "margin,papersize").textwidth, 345), null);
   // (a document's own \geometry, without the package, its own: TeX shows "Type: Euclidean")
   const own = new Engine().update("\\documentclass{article}\\newcommand{\\geometry}[1]{Type: #1}\\begin{document}\\geometry{Euclidean}\\end{document}");
@@ -236,6 +248,7 @@ installGeometry(geometryCode);
   const rep = previewResult(r, "");
   check("the worker's reply has the page", rep.page && near(rep.page.paper[0], 210) && near(rep.page.textwidth, A4[0] - 2 * 30 * MM, 0.01), rep.page);
   check("an ordinary document's page: its width the class's own (the preview's usual width)", (() => { const p = page(""); return p.textwidth === p.base; })(), null);
+  check("an ordinary two-column page: its width the class's own too (one column drawn, not wider)", ["twocolumn", "twocolumn,a4paper", "twocolumn,11pt"].every((o) => { const p = page("", "article", o); return p.textwidth === p.base; }) && (() => { const p = page("", "amsart", "twocolumn"); return p.textwidth === p.base; })(), null);
   check("pageOf: an unknown class is the article's", near(pageOf("someclass", "11pt", null).textwidth, 360), null);
 }
 

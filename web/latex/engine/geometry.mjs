@@ -13,12 +13,13 @@ const QUAD = { 10: 10, 11: 10.95, 12: 11.74988 }, XH = { 10: 4.30554, 11: 4.7145
 // (and a register's, a factor of it or its own: 0.8\paperwidth, -\headsep; the factor to TeX's 1/65536; reg: the
 //  registers' values in pt; one not among them is none)
 function len(s, pt, reg) {
-  const r = /^\s*([+-]?)\s*(\d+\.?\d*|\.\d+)?\s*\\([a-z]+)\s*$/i.exec(s ?? "");
-  if (r) return typeof reg[r[3]] === "number" ? (r[1] === "-" ? -1 : 1) * Math.round((r[2] ?? 1) * 65536) / 65536 * reg[r[3]] : null;
-  const m = /^\s*([+-]?)\s*(\d+\.?\d*|\.\d+)\s*([a-z]{2})\s*$/i.exec(s ?? "");
-  if (!m) return null;
-  const u = m[3].toLowerCase(), f = u === "em" ? QUAD[pt] ?? pt : u === "ex" ? XH[pt] ?? pt * 0.43 : UNIT[u];
-  return f == null ? null : (m[1] === "-" ? -1 : 1) * +m[2] * f;
+  // (each run of spaces or digits read one way only, so a long one costs its length; past TeX's largest length, none)
+  const m = /^([+-]?)\s*(?:(\d+(?:\.\d*)?|\.\d+)\s*)?(?:\\([a-z]+)|([a-z]{2}))$/i.exec((s ?? "").trim());
+  if (!m || (!m[3] && !m[2])) return null;
+  const sg = m[1] === "-" ? -1 : 1, fit = (x) => (Math.abs(x) < 16384 ? sg * x : null);
+  if (m[3]) return Object.hasOwn(reg, m[3]) ? fit(Math.round((m[2] ?? 1) * 65536) / 65536 * reg[m[3]]) : null;
+  const u = m[4].toLowerCase(), f = u === "em" ? QUAD[pt] ?? pt : u === "ex" ? XH[pt] ?? pt * 0.43 : UNIT[u];
+  return f == null ? null : fit(+m[2] * f);
 }
 // (key=value options; a braced value's braces dropped: hmargin={2cm,3cm})
 function keyvals(s) {
@@ -33,7 +34,7 @@ const two = (v) => { const p = String(v ?? "").split(",").map((x) => x.trim()); 
 const ratio = (v) => { const m = /^\s*([\d.]+)\s*:\s*([\d.]+)\s*$/.exec(v ?? ""); return m && +m[1] + +m[2] > 0 ? +m[1] / (+m[1] + +m[2]) : null; };
 
 /** Called once by render.mjs installGeometry: the page geometry's options give, from the class's (c: geom, the options'
- * strings in order; co, the class's options; pt; hf, [headheight, headsep, footskip, marginparsep]; land and side2, the
+ * strings in order; co, the class's options; known, whether its layout is; pt; hf, [headheight, headsep, footskip, marginparsep]; land and side2, the
  * class's; pw, ph, tw, left, th, top, the class's page; mp(), its marginal note width), in pt:
  * { pw, ph, tw, left, th, top }, or null for pass */
 export function install() {
@@ -125,10 +126,13 @@ export function install() {
     };
     // (the registers an option can be a factor of: the class's, whatever comes before it in the same options, then what
     //  each \usepackage or \geometry sets for the next; reset, the class's again. The columns' width (\columnwidth,
-    //  \linewidth, \hsize) stays the class's)
+    //  \linewidth, \hsize) stays the class's). A class whose layout isn't known here: the paper's alone, and the text's
+    //  once geometry has set it)
     const regs = (p, s) => {
       const cw = c.co.includes("twocolumn") ? (c.tw - 10) / 2 : c.tw, k = c.pt - 10;
-      return { paperwidth: p.pw, paperheight: p.ph, textwidth: p.tw, textheight: p.th, oddsidemargin: p.left - IN, topmargin: p.top - IN - s.hh - s.hsep, headheight: s.hh, headsep: s.hsep, footskip: s.fskip, marginparwidth: s.mpw ?? c.mp(), marginparsep: s.mpsep, columnwidth: cw, linewidth: cw, hsize: cw, columnsep: 10,
+      const own = { paperwidth: p.pw, paperheight: p.ph };
+      if (!c.known) return p === c ? own : { ...own, textwidth: p.tw, textheight: p.th };
+      return { ...own, textwidth: p.tw, textheight: p.th, oddsidemargin: p.left - IN, topmargin: p.top - IN - s.hh - s.hsep, headheight: s.hh, headsep: s.hsep, footskip: s.fskip, marginparwidth: s.mpw ?? c.mp(), marginparsep: s.mpsep, columnwidth: cw, linewidth: cw, hsize: cw, columnsep: 10,
         // (the AMS classes', known by their head, 12pt at 10pt and a point more a size)
         baselineskip: c.hf[0] === 8 ? 12 + k : [12, 13.6, 14.5][k] ?? 12 };
     };
@@ -138,7 +142,7 @@ export function install() {
     for (const o of c.geom) {
       for (const [key, v] of keyvals(o)) { if (key !== "reset") step(s, key, v); else if (on(v)) { s = { ...base }; reg = reg0; } }
       page = s.pass ? null : layout(s);
-      if (page) reg = regs(page, s);
+      reg = page ? regs(page, s) : reg0;
     }
     return page;
   };

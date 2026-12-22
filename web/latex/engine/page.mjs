@@ -23,8 +23,8 @@ export function pageOf(cls, clsOpt, geom, geometry = null) {
     // (the AMS classes know a4paper and letterpaper only: another leaves their page Letter)
     else if ((m = /^(a4|a5|b5|letter|legal|executive)paper$/.exec(o)) && (!ams || /^(a4|letter)$/.test(m[1]))) paper = m[1];
     else if (o === "landscape") land = true;
-    // (over onecolumn, whichever comes first)
-    else if (o === "twocolumn") two = true;
+    // (over onecolumn, whichever comes first; not KOMA's classes or llncs, whose two columns are their own)
+    else if (o === "twocolumn") two = !/^(scr|llncs)/.test(cls);
     else if (o === "twoside") side2 = true; else if (o === "oneside") side2 = false;
   }
   const base = ams ? 360 : ({ 10: 345, 11: 360, 12: 390 }[pt] ?? 345);
@@ -34,10 +34,10 @@ export function pageOf(cls, clsOpt, geom, geometry = null) {
   let [pw, ph] = PAPER[paper].map((x) => x * MM);
   if (land) [pw, ph] = [ph, pw];
   // ---- the class's own layout: article, report and book (and a class not known here, as article): the width the
-  //  size's, no wider than the paper less 2in (in two columns, all of that); the height whole lines less 3.5in, and the
-  //  first line's; the odd page's margin half the rest (one-sided) or 2/5 of it (two-sided), less 1in; head and foot shared above and below; each
-  //  to whole points, as TeX's values are. AMS: 360pt wide, centred, in two columns too.
-  const cw = (w) => ams ? 360 : Math.min(two ? w : base, Math.trunc(w - 2 * IN));
+  //  size's, no wider than the paper less 2in (in two columns, twice the size's); the height whole lines less 3.5in, and the
+  //  first line's; the odd page's margin half the rest (one-sided) or 2/5 of it (two-sided), less 1in; head and foot
+  //  shared above and below; each to whole points, as TeX's values are. AMS: 360pt wide, centred, in two columns too.
+  const cw = (w) => ams ? 360 : Math.min(two ? 2 * base : base, Math.trunc(w - 2 * IN));
   const mpw = (w, tw, s2) => ams ? 90 : Math.min(144, Math.trunc((s2 ? 0.6 : 0.5) * (w - tw) - hf[3] - (s2 ? 0.4 : 0.8) * IN));
   // (the class's marginal note width, set on its own paper: geometry's includemp counts it)
   const cpw = pw, cs2 = side2;
@@ -50,8 +50,8 @@ export function pageOf(cls, clsOpt, geom, geometry = null) {
     top = IN + Math.trunc((ph - 2 * IN - th - hf[0] - hf[1] - hf[2]) / 2) + hf[0] + hf[1];
   }
   // (geometry's options: its chunk's (engine/geometry.mjs), installed by render.mjs; until it is, the class's page)
-  const g = geom && geometry ? geometry({ geom, co, pt, hf, land, side2, pw, ph, tw, left, th, top, mp: () => mpw(cpw, cw(cpw), cs2) }) : null;
+  const g = geom && geometry ? geometry({ geom, co, pt, hf, land, side2, known: ams || /^(article|report|book)$/.test(cls), pw, ph, tw, left, th, top, mp: () => mpw(cpw, cw(cpw), cs2) }) : null;
   if (g) ({ pw, ph, tw, left, th, top } = g);
   const mm = (x) => Math.round((x / MM) * 100) / 100;
-  return { paper: [mm(pw), mm(ph)], margins: [mm(left), mm(pw - left - tw), mm(top), mm(ph - top - th)], textwidth: Math.round(tw * 1000) / 1000, ptsize: pt, base };
+  return { paper: [mm(pw), mm(ph)], margins: [mm(left), mm(pw - left - tw), mm(top), mm(ph - top - th)], textwidth: Math.round(tw * 1000) / 1000, ptsize: pt, base: two ? cw(cpw) : base };
 }

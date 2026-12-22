@@ -217,9 +217,9 @@ export const LATEX_LAZY_CAPS = {
   // (geometry's options read into the document's page: engine/geometry.mjs, the worker's, fetched when a document loads
   //  geometry (#19956, moved out of the main group). 4,562 / 2,019: Dec 20 2026,
   //  4,498 raw (bun 1.4.5 build) / 1,955 gzip (Node v26 zlib, level 9) measured + 64)
-  //  5,298 / 2,320: Dec 22 2026, lengths that are a factor of a register (0.8\paperwidth), the marginal notes on both
-  //  sides in two columns (5,234 raw (bun 1.4.5 build) / 2,256 gzip (Node v26 zlib, level 9) measured + 64)
-  GEOMETRY: { label: "the LaTeX geometry chunk", raw: 5298, gzip: 2320 },
+  //  5,366 / 2,386: Dec 22 2026, lengths that are a factor of a register (0.8\paperwidth), the marginal notes on both
+  //  sides in two columns (5,302 raw (bun 1.4.5 build) / 2,322 gzip (Node v26 zlib, level 9) measured + 64)
+  GEOMETRY: { label: "the LaTeX geometry chunk", raw: 5366, gzip: 2386 },
   // (PythonTeX's results pass: engine/pythontex.mjs, the worker's, fetched only when a document has a PythonTeX result to
   //  read back (a valid or stale one), never for one that only has PythonTeX items (Nov 10:
   //  its own row, not in an existing chunk; 5 KiB / 2.25 KiB, the smallest rounded cap above its first build's 4,540 / 2,008; 4,799 / 2,153 with the stale fade's code; 4,892 / 2,191 with display states made afresh on a cache hit)
