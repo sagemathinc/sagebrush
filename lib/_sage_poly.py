@@ -2657,11 +2657,20 @@ class PolyFactorization(list):
 
     # (the unit too: factor(12.0) and factor(2.5) have the same factors, none)
     def __eq__(self, other):
-        return list.__eq__(self, other) and (
-            not isinstance(other, PolyFactorization) or (self._unit, self._cv) == (other._unit, other._cv))
+        r = list.__eq__(self, other)
+        if r is not True:
+            return r  # (False, or NotImplemented for what is no list)
+        if isinstance(other, PolyFactorization):
+            return bool(self._unit == other._unit and self._cv == other._cv)
+        if self:
+            return True
+        # (no factors: the unit is all there is, and a plain list has none)
+        unit = getattr(other, "unit", None)
+        return unit is not None and bool(self._unit == (unit() if callable(unit) else unit))
 
     def __ne__(self, other):
-        return not self == other
+        r = self.__eq__(other)
+        return r if r is NotImplemented else not r
 
     __hash__ = None
 

@@ -3295,8 +3295,14 @@ def euler_phi(n):
         sage: euler_phi(36), [euler_phi(n) for n in range(1, 13)]
         (12, [1, 1, 2, 2, 4, 2, 6, 4, 6, 4, 10, 4])
     """
-    if _inexact_number(n) and ((hasattr(n, "parent") and not _real_kind(n)) or not n <= 0):
-        # (PARI's eulerphi refuses a real number, 12.0 too, as Sage; a Python complex has no order: a TypeError)
+    if _inexact_number(n):
+        # (as Sage: 0 up to 0, 1 up to 2, and then PARI's eulerphi, which refuses a real number, 12.0 too; a Python
+        # complex has no order: a TypeError)
+        if not hasattr(n, "parent") or _real_kind(n):
+            if n <= 2:
+                return Integer(0 if n <= 0 else 1)
+            if hasattr(n, "parent") and (n != n or n - n != 0):
+                raise ValueError("cannot convert NaN or infinity to Pari float")
         from _sage_numfun import PariError
         raise PariError("incorrect type in eulerphi (t_REAL)")
     n = int(n)
@@ -3356,7 +3362,7 @@ def is_squarefree(n):
     """
     if _inexact_number(n):
         # (a unit of its field is squarefree, 12.0 too)
-        return n != 0 and not factor(n)
+        return bool(n != 0) and not factor(n)
     n = abs(int(n))
     if n == 0:
         return False

@@ -46,6 +46,11 @@ for label, x in [("12.0", 12.0), ("RDF(12)", RDF(12)), ("CC(12)", CC(12)), ("flo
 S.<t> = QQ[]
 show("==", lambda: (factor(12.0) == factor(12.0), factor(12.0) == factor(2.5), factor(12.0) != factor(2.5)))
 show("== polynomials", lambda: (factor(2*t) == factor(3*t), factor(2*t) == factor(2*t)))
+# ... and an object that is no factorization isn't equal to one
+for label, F in [("12.0", factor(12.0)), ("t^2 - 1", factor(t^2 - 1)), ("2*t", factor(2*t)), ("squarefree", (t^2 - t).squarefree_decomposition())]:
+    show("== others " + label, lambda: [F == y for y in (5, None, 'a', (1, 2), 12.0, t)] + [y == F for y in (5, None, 'a', (1, 2), 12.0, t)] + [F != y for y in (5, None, 'a')])
+    show("in " + label, lambda: (F in [1, None, 'a'], F in [None, F], [1, 2].count(F)))
+show("== empty lists", lambda: (factor(12.0) == [], [] == factor(12.0), factor(12.0) == factor(1), factor(1.0) == factor(1), factor(12.0) != []))
 
 # an integer or a symbolic constant is as before, and a conversion gives the integer
 show("integers", lambda: (factor(12), factor(ZZ(12.0)), factor(Integer(float(12))), factor(QQ(12.0)), factor(SR(12)), factor(SR(12.0))))
@@ -58,6 +63,10 @@ for label, x in [e for e in elements + python if e[0] in ("12.0", "7.0", "-6.0",
     for name in names:
         f = globals()[name]
         show(name + " " + label, lambda: f(x))
+for label, x in [("1.0", 1.0), ("0.5", 0.5), ("2.0", 2.0), ("RDF(1)", RDF(1)), ("RealField(100)(2)", R100(2)), ("float 1", float(1)), ("-3.5", -3.5), ("RR(nan)", RR(nan)), ("float nan", nan), ("RR(-oo)", RR(-oo))]:
+    show("euler_phi " + label, lambda: euler_phi(x))
+import numpy
+show("is_squarefree numpy", lambda: (is_squarefree(numpy.float64(0)), is_squarefree(numpy.float64(12))))
 for name in ["prime_divisors", "divisors", "moebius", "is_squarefree", "euler_phi", "sigma"]:
     f = globals()[name]
     show(name + " 0.0", lambda: f(0.0))

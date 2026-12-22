@@ -148,6 +148,15 @@ limit 0.0 | TypeError
 method proof 0.0 | TypeError
 == | (True, False, True)
 == polynomials | (False, True)
+== others 12.0 | [False, False, False, False, False, False, False, False, False, False, False, False, True, True, True]
+in 12.0 | (False, True, 0)
+== others t^2 - 1 | [False, False, False, False, False, False, False, False, False, False, False, False, True, True, True]
+in t^2 - 1 | (False, True, 0)
+== others 2*t | [False, False, False, False, False, False, False, False, False, False, False, False, True, True, True]
+in 2*t | (False, True, 0)
+== others squarefree | [False, False, False, False, False, False, False, False, False, False, False, False, True, True, True]
+in squarefree | (False, True, 0)
+== empty lists | (False, False, False, True, True)
 integers | (2^2 * 3, 2^2 * 3, 2^2 * 3, 2^2 * 3, 12, 12.0000000000000)
 is_prime 12.0 | False
 prime_divisors 12.0 | []
@@ -259,6 +268,17 @@ euler_phi complex 12 | TypeError
 moebius complex 12 | 1
 is_squarefree complex 12 | True
 radical complex 12 | 1
+euler_phi 1.0 | 1
+euler_phi 0.5 | 1
+euler_phi 2.0 | 1
+euler_phi RDF(1) | 1
+euler_phi RealField(100)(2) | 1
+euler_phi float 1 | 1
+euler_phi -3.5 | 0
+euler_phi RR(nan) | ValueError
+euler_phi float nan | PariError
+euler_phi RR(-oo) | 0
+is_squarefree numpy | (False, True)
 prime_divisors 0.0 | ArithmeticError: factorization of 0.000000000000000 is not defined
 divisors 0.0 | ArithmeticError: factorization of 0.000000000000000 is not defined
 moebius 0.0 | ArithmeticError: factorization of 0.000000000000000 is not defined
