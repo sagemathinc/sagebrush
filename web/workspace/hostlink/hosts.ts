@@ -5,6 +5,7 @@
 // changed is forgotten and paired again), so a later link can't redirect a pairing.
 import { deviceKey, type DeviceKey } from "./device-key";
 import { b64u, connectHost, hello, type ConnectOptions, type HostAddress, type HostClient, type Reply } from "./host-client";
+import { blockedHere, loopbackState, onThisDevice, whyNot, type Failure, type LoopbackState } from "./loopback";
 import { allowedRelay, HOST_ID, NOISE_KEY, relayAddress, type Pairing } from "./pair-url";
 
 export type HostRecord = { id: string; name: string; key: string; relay?: string; port?: number; paired: number };
@@ -45,7 +46,21 @@ export type PairOptions = Omit<ConnectOptions, "device"> & {
   device?: DeviceKey; relays: readonly string[]; storage?: Storage; name?: string; now?: () => number;
   /** (tests: a stand-in for connectHost) */
   connect?: typeof connectHost;
+  /** (tests: a stand-in for loopbackState) */
+  loopback?: () => Promise<LoopbackState>;
+  /** (pairing) called just before the code is sent. `signal` stops a pairing only until then: from then on the host may
+   *  have paired this browser, so the pairing goes on to its end */
+  onCode?: () => void;
 };
+
+/** Connect to `a`; once more when the person allowed this device meanwhile but the socket was already lost (loopback.ts).
+ *  Nothing was sent on a socket that never opened, the pairing code included. */
+async function dial(a: HostAddress, o: ConnectOptions & Pick<PairOptions, "connect" | "loopback">): ReturnType<typeof connectHost> {
+  const connect = o.connect ?? connectHost, state = o.loopback ?? loopbackState;
+  const asks = onThisDevice(a.way) && (await state()) === "prompt";
+  const c = await connect(a, o);
+  return asks && "failed" in c && c.failed.unopened && (await state()) === "granted" && !o.signal?.aborted ? connect(a, o) : c;
+}
 
 /** Whether this browser can keep one more host record (a full localStorage is found before the host is asked). */
 function roomFor(storage: Storage): boolean {
@@ -68,11 +83,12 @@ export async function pairFromLink(p: Pairing, o: PairOptions): Promise<PairResu
   if (!roomFor(storage)) return { ok: false, message: "This browser's storage for this site is full, so it couldn't remember the host. Free some space (or clear this site's data), then pair again." };
   let device: DeviceKey;
   try { device = o.device ?? (await deviceKey()); } catch (e) { return { ok: false, message: (e as Error).message }; }
-  const connect = o.connect ?? connectHost;
-  let last = "the host couldn't be reached";
+  const fails: Failure[] = [];
   for (const a of addressesOf(p)) {
-    const c = await connect(a, { ...o, device });
-    if ("failed" in c) { last = c.failed.reason || `closed (${c.failed.code})`; continue; }
+    const c = o.signal?.aborted ? null : await dial(a, { ...o, device });
+    if (!c || o.signal?.aborted) { if (c && "client" in c) c.client.close(1000, "stopped"); return { ok: false, message: "Pairing was cancelled." }; }
+    if ("failed" in c) { fails.push({ way: a.way, ...c.failed }); continue; }
+    o.onCode?.();
     const r = await hello(c.client, { code: p.code, name: o.name });
     const res = r.result as { host?: { id: string; name: string }; device?: { fingerprint: string }; paired?: string } | undefined;
     if (!res?.host || res.host.id !== p.host) { c.client.close(1000, "refused"); return { ok: false, message: r.error?.message ?? (r.closed || r.timeout ? "the host closed the connection while pairing" : "the host refused the pairing"), reply: r }; }
@@ -95,31 +111,32 @@ export async function pairFromLink(p: Pairing, o: PairOptions): Promise<PairResu
     c.client.close(1000, "paired");
     return { ok: true, record, fingerprint: res.device?.fingerprint ?? "" };
   }
-  return { ok: false, message: `The host couldn't be reached: ${last}.` };
+  return { ok: false, message: await whyNot(fails, o.loopback) };
 }
 
-/** Connect to a remembered host and say hello (this browser's device key, no code): the client, or why not. */
-export async function openHost(r: HostRecord, o: Omit<PairOptions, "storage" | "name">): Promise<{ client: HostClient; hello: Reply } | { failed: string }> {
+/** Connect to a remembered host and say hello (this browser's device key, no code): the client, or why not (`blocked`:
+ *  the browser says it blocks this device, the host's only way in). */
+export async function openHost(r: HostRecord, o: Omit<PairOptions, "storage" | "name">): Promise<{ client: HostClient; hello: Reply } | { failed: string; blocked?: boolean }> {
   let device: DeviceKey;
   try { device = o.device ?? (await deviceKey()); } catch (e) { return { failed: (e as Error).message }; }
-  const connect = o.connect ?? connectHost;
   let last = "the host couldn't be reached";
+  const fails: Failure[] = [];
   for (const a of addressesOf(r)) {
     if ("relay" in a.way && !allowedRelay(a.way.relay, o.relays)) continue;
-    const c = await connect(a, { ...o, device });
-    if ("failed" in c) { last = c.failed.reason || `closed (${c.failed.code})`; continue; }
+    const c = await dial(a, { ...o, device });
+    if ("failed" in c) { last = c.failed.reason || `closed (${c.failed.code})`; fails.push({ way: a.way, ...c.failed }); continue; }
     const h = await hello(c.client);
     if (h.error) { c.client.close(1000, "refused"); return { failed: h.error.message }; }
     // (no answer to hello (the connection closed, or timed out): this way didn't work; the next is tried)
-    if (h.result === undefined) { c.client.close(1000, "no hello"); last = h.closed ? (h.closed.reason || `closed (${h.closed.code})`) : "the host didn't answer"; continue; }
+    if (h.result === undefined) { c.client.close(1000, "no hello"); last = h.closed ? (h.closed.reason || `closed (${h.closed.code})`) : "the host didn't answer"; fails.push({ way: a.way, code: h.closed?.code ?? 4408, reason: last }); continue; }
     return { client: c.client, hello: h };
   }
-  return { failed: last };
+  return { failed: last, blocked: await blockedHere(fails, o.loopback) };
 }
 
 /** Forget a host: this browser asks the host to drop its device key (when it can reach it), then forgets the record. */
-export async function forgetHost(r: HostRecord, o: Omit<PairOptions, "name">): Promise<{ removedAtHost: boolean }> {
-  let removedAtHost = false;
+export async function forgetHost(r: HostRecord, o: Omit<PairOptions, "name">): Promise<{ removedAtHost: boolean; blocked: boolean }> {
+  let removedAtHost = false, blocked = false;
   try {
     const device = o.device ?? (await deviceKey());
     const h = await openHost(r, { ...o, device });
@@ -127,8 +144,8 @@ export async function forgetHost(r: HostRecord, o: Omit<PairOptions, "name">): P
       const rr = await h.client.call("device.remove", { key: b64u(device.publicRaw) });
       removedAtHost = (rr.result as { removed?: boolean } | undefined)?.removed === true || rr.closed?.code === 4403;
       h.client.close();
-    }
+    } else blocked = h.blocked === true;
   } catch {}
   forgetHostRecord(r.id, o.storage ?? localStorage);
-  return { removedAtHost };
+  return { removedAtHost, blocked };
 }

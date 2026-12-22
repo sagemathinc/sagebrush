@@ -7,6 +7,7 @@
 //   this module runs, before anything else can read or report the URL.
 // - Pairing is never automatic: the person confirms, told plainly that a pairing link comes only from the host's own
 //   terminal or panel, never from a message.
+import { askNote } from "../../workspace/hostlink/loopback";
 import { forgetHost, hostRecords, pairFromLink, type HostRecord } from "../../workspace/hostlink/hosts";
 import { allowedRelay, ownRelay, pageRelays, readPairing, scrubbed, siteServesRelay, type Pairing } from "../../workspace/hostlink/pair-url";
 import { esc, toast } from "./dom";
@@ -61,7 +62,7 @@ function hostsList(d: HTMLDialogElement) {
       b.disabled = true; b.textContent = "Forgetting…";
       const r = await forgetHost(h, { relays: await relaysFor(h.relay), token: hostLinkAuth.token });
       hostsList(d);
-      toast(r.removedAtHost ? `Forgot ${h.name}: it no longer accepts this browser.` : `Forgot ${h.name} here. It couldn't be reached, so remove this browser on the host too.`, 4000);
+      toast(r.removedAtHost ? `Forgot ${h.name}: it no longer accepts this browser.` : `Forgot ${h.name} here. ${r.blocked ? "Your browser is blocking this site from reaching apps on this device" : "It couldn't be reached"}, so remove this browser on the host too.`, 4000);
     };
   }
 }
@@ -75,29 +76,35 @@ export function openHostsDialog() {
   d.showModal();
 }
 
-function askToPair(p: Pairing) {
+function askToPair(link: Pairing) {
   const d = dialog();
-  const via = p.relay ? `through the relay ${p.relay}` : `on this computer (port ${p.port})`;
+  // (until the code is sent, Cancel and Escape stop the pairing. After that the host may have paired this browser, so
+  //  the dialog stays to say how it ended: a second Escape closes it all the same in Chrome, and it is shown again)
+  const stop = new AbortController();
+  let sent = false;
+  // (stopped at the press itself: Chrome holds the dialog's close event back while the tab is hidden)
+  d.addEventListener("cancel", (e) => { if (sent) e.preventDefault(); else stop.abort(); });
+  d.addEventListener("close", () => { if (sent) { document.body.append(d); d.showModal(); } else stop.abort(); });
+  const note = askNote(link);
+  const via = link.relay ? `through the relay ${link.relay}` : `on this computer (port ${link.port})`;
   d.innerHTML = `<h3>Pair this browser with a host?</h3>
     <p>The link names a host reached ${esc(via)}.</p>
-    <p class="sb-hosts-warn"><b>${esc(WARNING)}</b></p>
+    <p class="sb-hosts-warn"><b>${esc(WARNING)}</b></p>${note && `
+    <p class="sb-hosts-ask">${esc(note)}</p>`}
     <p class="muted small">Once paired, the host knows this browser by a key that stays in this browser and can't be copied out of it.</p>
     <p class="sb-hosts-msg" role="status"></p>
     <div class="row"><button type="button" class="sb-no">Cancel</button> <button type="button" class="sb-yes primary">Pair</button></div>`;
   const msg = d.querySelector(".sb-hosts-msg") as HTMLElement;
   const no = d.querySelector(".sb-no") as HTMLButtonElement;
-  no.onclick = () => d.close();
+  no.onclick = () => { stop.abort(); d.close(); };
   const yes = d.querySelector(".sb-yes") as HTMLButtonElement;
-  // (while pairing, the dialog can't be dismissed: once the host has the code the pairing is under way, and Cancel
-  //  would only hide it)
-  let busy = false;
-  d.addEventListener("cancel", (e) => { if (busy) e.preventDefault(); });
   yes.onclick = async () => {
-    busy = true; yes.disabled = true; no.disabled = true; yes.textContent = "Pairing…"; msg.textContent = "";
+    yes.disabled = true; yes.textContent = "Pairing…"; msg.textContent = "";
     let r: Awaited<ReturnType<typeof pairFromLink>>;
-    try { r = await pairFromLink(p, { relays: await relaysFor(p.relay), token: hostLinkAuth.token, name: browserName() }); }
+    try { r = await pairFromLink(link, { relays: await relaysFor(link.relay), token: hostLinkAuth.token, name: browserName(), signal: stop.signal, onCode: () => { sent = true; no.disabled = true; } }); }
     catch (e) { r = { ok: false, message: String((e as Error)?.message ?? e).slice(0, 300) }; }
-    finally { busy = false; no.disabled = false; }
+    finally { sent = false; no.disabled = false; }
+    if (stop.signal.aborted) return;
     if (r.ok === false) { msg.textContent = r.message; yes.disabled = false; yes.textContent = "Try again"; return; }
     d.close();
     toast(`Paired with ${r.record.name}. The host's log shows this browser as ${r.fingerprint}.`, 5000);
