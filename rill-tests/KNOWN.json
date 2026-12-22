@@ -382,58 +382,8 @@
   },
   "rill-tests/vec/test_7.R#range-na-rm-coerced": {
    "class": "not-implemented",
-   "reason": "range()'s na.rm other than TRUE or FALSE (its if (na.rm) and min()'s readings): refused, as track/r refuses it (B)",
-   "sha256": "738685ffd895e6af9e6df6e7ad3cec3ec7a6fbe16f7ecfe086bbbf79d867d42f"
-  },
-  "rill-tests/vec/test_7.R#range-na-rm-error-string": {
-   "class": "not-implemented",
-   "reason": "range()'s na.rm other than TRUE or FALSE (its if (na.rm) and min()'s readings): refused, as track/r refuses it (B)",
-   "sha256": "738685ffd895e6af9e6df6e7ad3cec3ec7a6fbe16f7ecfe086bbbf79d867d42f"
-  },
-  "rill-tests/vec/test_7.R#range-na-rm-error-na": {
-   "class": "not-implemented",
-   "reason": "range()'s na.rm other than TRUE or FALSE (its if (na.rm) and min()'s readings): refused, as track/r refuses it (B)",
-   "sha256": "738685ffd895e6af9e6df6e7ad3cec3ec7a6fbe16f7ecfe086bbbf79d867d42f"
-  },
-  "rill-tests/vec/test_7.R#range-na-rm-error-nan": {
-   "class": "not-implemented",
-   "reason": "range()'s na.rm other than TRUE or FALSE (its if (na.rm) and min()'s readings): refused, as track/r refuses it (B)",
-   "sha256": "738685ffd895e6af9e6df6e7ad3cec3ec7a6fbe16f7ecfe086bbbf79d867d42f"
-  },
-  "rill-tests/vec/test_7.R#range-na-rm-error-na-real": {
-   "class": "not-implemented",
-   "reason": "range()'s na.rm other than TRUE or FALSE (its if (na.rm) and min()'s readings): refused, as track/r refuses it (B)",
-   "sha256": "738685ffd895e6af9e6df6e7ad3cec3ec7a6fbe16f7ecfe086bbbf79d867d42f"
-  },
-  "rill-tests/vec/test_7.R#range-na-rm-error-na-integer": {
-   "class": "not-implemented",
-   "reason": "range()'s na.rm other than TRUE or FALSE (its if (na.rm) and min()'s readings): refused, as track/r refuses it (B)",
-   "sha256": "738685ffd895e6af9e6df6e7ad3cec3ec7a6fbe16f7ecfe086bbbf79d867d42f"
-  },
-  "rill-tests/vec/test_7.R#range-na-rm-error-na-string": {
-   "class": "not-implemented",
-   "reason": "range()'s na.rm other than TRUE or FALSE (its if (na.rm) and min()'s readings): refused, as track/r refuses it (B)",
-   "sha256": "738685ffd895e6af9e6df6e7ad3cec3ec7a6fbe16f7ecfe086bbbf79d867d42f"
-  },
-  "rill-tests/vec/test_7.R#range-na-rm-error-two": {
-   "class": "not-implemented",
-   "reason": "range()'s na.rm other than TRUE or FALSE (its if (na.rm) and min()'s readings): refused, as track/r refuses it (B)",
-   "sha256": "738685ffd895e6af9e6df6e7ad3cec3ec7a6fbe16f7ecfe086bbbf79d867d42f"
-  },
-  "rill-tests/vec/test_7.R#range-na-rm-error-empty": {
-   "class": "not-implemented",
-   "reason": "range()'s na.rm other than TRUE or FALSE (its if (na.rm) and min()'s readings): refused, as track/r refuses it (B)",
-   "sha256": "738685ffd895e6af9e6df6e7ad3cec3ec7a6fbe16f7ecfe086bbbf79d867d42f"
-  },
-  "rill-tests/vec/test_7.R#range-na-rm-error-null": {
-   "class": "not-implemented",
-   "reason": "range()'s na.rm other than TRUE or FALSE (its if (na.rm) and min()'s readings): refused, as track/r refuses it (B)",
-   "sha256": "738685ffd895e6af9e6df6e7ad3cec3ec7a6fbe16f7ecfe086bbbf79d867d42f"
-  },
-  "rill-tests/vec/test_7.R#range-na-rm-error-list": {
-   "class": "not-implemented",
-   "reason": "range()'s na.rm other than TRUE or FALSE (its if (na.rm) and min()'s readings): refused, as track/r refuses it (B)",
-   "sha256": "738685ffd895e6af9e6df6e7ad3cec3ec7a6fbe16f7ecfe086bbbf79d867d42f"
+   "reason": "range()'s na.rm other than TRUE or FALSE (its if (na.rm) and min()'s readings): numbers now as R (#3149); refused from na.rm with finite = TRUE, and for strings and logicals (min()'s reading) (B)",
+   "sha256": "29fec5b2842d020670e125be4e330e6e9a0f5779e0451ad5ff2f02c855500e9f"
   },
   "rill-tests/vec/test_7.R#range-na-rm-error-chr": {
    "class": "not-implemented",
@@ -446,11 +396,6 @@
    "sha256": "738685ffd895e6af9e6df6e7ad3cec3ec7a6fbe16f7ecfe086bbbf79d867d42f"
   },
   "rill-tests/vec/test_7.R#range-na-rm-error-lgl": {
-   "class": "not-implemented",
-   "reason": "range()'s na.rm other than TRUE or FALSE (its if (na.rm) and min()'s readings): refused, as track/r refuses it (B)",
-   "sha256": "738685ffd895e6af9e6df6e7ad3cec3ec7a6fbe16f7ecfe086bbbf79d867d42f"
-  },
-  "rill-tests/vec/test_7.R#outer-range-na-rm": {
    "class": "not-implemented",
    "reason": "range()'s na.rm other than TRUE or FALSE (its if (na.rm) and min()'s readings): refused, as track/r refuses it (B)",
    "sha256": "738685ffd895e6af9e6df6e7ad3cec3ec7a6fbe16f7ecfe086bbbf79d867d42f"
@@ -610,11 +555,6 @@
    "reason": "outer() of a matrix, whose result is an array of three or more dimensions, which Rill doesn't hold or print yet (A3)",
    "sha256": "43ce9c9339278a673052c72ea808a0afc094dd0ea4e8eeb807c9c3d89104fe90"
   },
-  "rill-tests/parse/test_1.R#bracket-missing": {
-   "class": "not-implemented",
-   "reason": "lists and matrices (A1.6)",
-   "sha256": "1a2bf535b348d5a7c988f573267fbb54afb26ed66642ebb578860263ce3816cd"
-  },
   "rill-tests/parse/test_1.R#ns-double-colon": {
    "class": "not-implemented",
    "reason": "Namespace resolution for qualified calls (A2).",
@@ -765,6 +705,36 @@
    "reason": "A1.6: zero-digit fg scientific carries explicitly refused; context-dependent oracle output, Audit #3376",
    "sha256": "2d2c271208de677cc333886d940b7b9260fb1680d26da4d7e12c88b200c83a3e"
   },
+  "rill-tests/print/test_17230.R#fmtc-17230-d-of-nonfinite": {
+   "class": "internal-call",
+   "reason": "R's header shows an expression of formatC()'s own code; Rill names the user's call (clean room), the message the same",
+   "sha256": "7199f31f98926041210bd49edf9d25433a81079154e4971f8151e279bf0962ae"
+  },
+  "rill-tests/print/test_17230.R#fmtc-17230-negative-width-zero": {
+   "class": "r-inexact",
+   "reason": "a deliberate deviation: R pads a left-justified number with zeros on the right, which changes its value; C's printf says \"-\" overrides \"0\", so Rill pads with spaces (design/rill.md §14)",
+   "sha256": "702d150281ff58c8c2e15b01a841676370401b6234e906abc46e1f3ba43f6a14"
+  },
+  "rill-tests/print/test_18312.R#negative-text-width-infinite": {
+   "class": "internal-call",
+   "reason": "R's header shows an expression of formatC()'s own code; Rill names the user's call (clean room), the message the same",
+   "sha256": "3e7b2201d6be574d69401ad05bba287acff3fcddb3e4c23ff8eddc7ad1cfa03f"
+  },
+  "rill-tests/print/test_18312.R#negative-text-width-missing": {
+   "class": "internal-call",
+   "reason": "R's header shows an expression of formatC()'s own code; Rill names the user's call (clean room), the message the same",
+   "sha256": "1a136326fd4a57890af66e48cdf87241938c368d2f1ad7becb97d05032cf7133"
+  },
+  "rill-tests/print/test_18312.R#negative-text-width-outside-integer-range": {
+   "class": "internal-call",
+   "reason": "R's header shows an expression of formatC()'s own code; Rill names the user's call (clean room), the message the same",
+   "sha256": "9625d7f5b1569a1da975c26fb87eceac1ba0c25072f9f5a322a812de2110f2e8"
+  },
+  "rill-tests/print/test_22297.R#fmtc-22297-negative-width-zero-flag": {
+   "class": "r-inexact",
+   "reason": "a deliberate deviation: R pads a left-justified number with zeros on the right, which changes its value; C's printf says \"-\" overrides \"0\", so Rill pads with spaces (design/rill.md §14)",
+   "sha256": "bc6d357d7c9b456478729c4668d001116c347efff60d8c27c6617eaa4bdd6c4b"
+  },
   "rill-tests/print/test_4.R#pval-out-dec": {
    "class": "not-implemented",
    "reason": "options(OutDec =) other than \".\" is refused until printing honours it (A1.6)",
@@ -790,6 +760,11 @@
    "reason": "options(OutDec =) other than \".\" is refused until printing honours it (A1.6)",
    "sha256": "01085e615f9b82314b301979751740defcf606237a2d48536a0d65826a71563d"
   },
+  "rill-tests/print/test_6.R#formatc-left-zero": {
+   "class": "r-inexact",
+   "reason": "a deliberate deviation: R pads a left-justified number with zeros on the right, which changes its value; C's printf says \"-\" overrides \"0\", so Rill pads with spaces (design/rill.md §14)",
+   "sha256": "65953b35b977a95539c5251335c86b32fc189c1dd56318a26bc06f00c340a8cb"
+  },
   "rill-tests/props/test_1.R#public-round-trip": {
    "class": "not-implemented",
    "reason": "Public parse/deparse are not implemented yet (A1.6).",
@@ -814,6 +789,16 @@
    "class": "not-implemented",
    "reason": "strsplit isn't implemented yet (A3: strings, the next strings PR)",
    "sha256": "33f8ecf75c06d455302ed8a03936d52cf46b95ee8349dee605278c3e4e3e5353"
+  },
+  "rill-tests/str/test_14.R#formatC-string-width-compared-as-string": {
+   "class": "internal-call",
+   "reason": "R's header shows an expression of formatC()'s own code; Rill names the user's call (clean room), the message the same",
+   "sha256": "38056b85bb3dcfb49cbfa3512ed7f7a1817dd9a033c0c08504ce473a320b720d"
+  },
+  "rill-tests/str/test_14.R#formatC-string-width-leading-space": {
+   "class": "internal-call",
+   "reason": "R's header shows an expression of formatC()'s own code; Rill names the user's call (clean room), the message the same",
+   "sha256": "eb671d04a38934ac1c328f834063b08d8a3449b95e2ebe0bbd288fbd3fbe3100"
   },
   "rill-tests/str/test_3.R#sprintf-s-precision-mid-character": {
    "class": "not-implemented",
@@ -870,6 +855,21 @@
    "reason": "rank(ties.method = \"random\") breaks ties with R's random numbers, which Rill doesn't have yet (A1.6)",
    "sha256": "c78aa537b9874406847229348423e16191de68b42fbab319b154b96fa3ad58b6"
   },
+  "rill-tests/mat/test_21.R#eigen-nonsymmetric-refused": {
+   "class": "not-implemented",
+   "reason": "eigen() of a nonsymmetric matrix: LAPACK's DGEEV ordering and vector signs not reproduced yet (B)",
+   "sha256": "c7de728d85f08c8a42fd6677f4b5e72287f213402c4e044c5d30e64eb1161a66"
+  },
+  "rill-tests/mat/test_21.R#eigen-range-refused": {
+   "class": "not-implemented",
+   "reason": "eigen() of a matrix with a nonzero entry outside [1e-120, 1e75], which LAPACK rescales with its own rounding (B)",
+   "sha256": "c8e2721a94a57bd93bff080d43272a8db8554d5e7aafd509cbbfbbf26910cf2b"
+  },
+  "rill-tests/mat/test_21.R#eigen-larger-refused": {
+   "class": "not-implemented",
+   "reason": "eigen() past size 2: LAPACK's values (in their last digits) and vector signs come of algorithms Rill doesn't reproduce yet (B)",
+   "sha256": "887d2a31a18d21119a5b091c2a3223d9c84e340b4725a6f6404eb177e1394838"
+  },
   "rill-tests/dates/test_1.R#subassign-date-bad-string-refused": {
    "class": "not-implemented",
    "reason": "a string that isn't a date assigned into a Date: R 4.5.3's as.Date error under `[<-.Date`'s calls (not fitted); refused (B)",
@@ -899,6 +899,26 @@
    "class": "not-implemented",
    "reason": "`[<-`(f, i, v) with the value unnamed: R 4.5.3's `[<-.factor` errors (\"value\" missing) under the method's call (not fitted); refused (B)",
    "sha256": "2c91f937b62419bef327dadef67368a8a962ab79b63faeebe24a8fff9618ad61"
+  },
+  "rill-tests/fac/test_16984.R#fac-16984-duplicated-levels-error": {
+   "class": "internal-call",
+   "reason": "R's header shows an expression of factor()'s own code; Rill names the user's call (clean room), the message the same",
+   "sha256": "4854fb64a8fda32e99c7e1f1513eb8b38ef6ec50bc65bfc289a47de1829d921f"
+  },
+  "rill-tests/fac/test_16984.R#fac-16984-duplicated-levels-error-in-function": {
+   "class": "internal-call",
+   "reason": "R's header shows an expression of factor()'s own code; Rill names the user's call (clean room), the message the same",
+   "sha256": "8be3cdc8406cb915c55123d4e8de0cee30ae5b4b65e97d5d850fbedc57f3c33c"
+  },
+  "rill-tests/fac/test_16984.R#fac-16984-duplicated-levels-error-later": {
+   "class": "internal-call",
+   "reason": "R's header shows an expression of factor()'s own code; Rill names the user's call (clean room), the message the same",
+   "sha256": "86d8988af6466acb11c0ef9c012407650bd075b4775e586c96f970c34e9f23cf"
+  },
+  "rill-tests/fac/test_16984.R#fac-16984-duplicated-levels-error-ordered": {
+   "class": "internal-call",
+   "reason": "R's header shows an expression of factor()'s own code; Rill names the user's call (clean room), the message the same",
+   "sha256": "bfaa6c28cb0f99ec145a2173652f4eeafe6483be4f28bbf04ec1010d08ae9e14"
   },
   "rill-tests/arr/test_1.R#subassign-matrix-coordinates-refused": {
    "class": "not-implemented",
@@ -934,6 +954,11 @@
    "class": "not-implemented",
    "reason": "a user's `function` forcing its formals, R's pairlist (length 2): Rill has no pairlist value and refuses (#16812) (A1.1's evaluator)",
    "sha256": "ec76ab21f75a4dbfb61c86b91b3e68e3b962993c8e7204690a12d760714cd491"
+  },
+  "rill-tests/vec/test_12.R#range-frame-recursive-null": {
+   "class": "not-implemented",
+   "reason": "range() of a data frame with recursive = is refused; R 4.5.3's error is Summary.data.frame's, whose frames Rill doesn't write yet (A2-5)",
+   "sha256": "0d33b89a40c3e4422ea7085b2d85c3d006534ad4bd1e2eaff5b161f6cdc0355a"
   },
   "rill-tests/files/test_4.R#cat-file-argument-fails": {
    "class": "file-safety",

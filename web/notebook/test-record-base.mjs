@@ -13,8 +13,10 @@
 //   6. No base: refused (thrown), nothing recorded.
 //   7. Equal positions: the cells in one order on every device (position, then id).
 //   9. A Markdown cell's attachment changed, and nothing else: a new version with it (Codex B06); unchanged: none.
+//  10. Every notebook mode reads back from its records as itself (#18342: CPython and GNU R read back as Python).
 //   bun web/notebook/test-record-base.mjs
 import { MemoryPatchStore } from "patchflow";
+import { LINK_MODES } from "./nbformat.js";
 import { NO_VERSIONS, NotebookHistory, exactRecords3, fromRecords, toRecords } from "./history.js";
 
 const J = JSON.stringify;
@@ -282,6 +284,15 @@ async function lagging() {
   d2.a.record(md(owt), md(two));
   await tick();
   check(b2 > 0 && d2.store.patches.length === b2, "9. the same attachments in another key order: nothing recorded");
+}
+
+{
+  // 10. (the records' kernel name, one per mode: a fallback runtime's mode was kept as Python's)
+  for (const mode of LINK_MODES) {
+    const doc = nb([["a", "41"]], mode);
+    const back = fromRecords(toRecords(doc));
+    check(back.mode === mode && J(back.cells) === J(doc.cells), `10. a ${mode} notebook reads back from its records as itself (${J(back)})`);
+  }
 }
 
 console.log(fails.length ? `FAIL: ${fails.length} of ${checks} checks\n  ` + fails.join("\n  ") : `ok: ${checks} checks`);

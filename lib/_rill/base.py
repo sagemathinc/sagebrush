@@ -13,7 +13,7 @@ import math
 
 from . import collate, factors, fmt, frames, lists, mem
 from .packages import preflight_library, search
-from .factors import as_vector, cut, droplevels, factor, is_factor_, is_ordered, levels, nlevels, ordered
+from .factors import as_vector, cut, droplevels, is_factor_, is_ordered, levels, nlevels
 from .gl import gl
 from .frames import data_frame, dim_, dimnames_, dollar_assign, head, ncol, nrow, tail
 from .lists import double_bracket, is_list, list_, unlist_
@@ -23,7 +23,7 @@ from .access import (option_refused, as_character, as_complex, as_double, as_int
                      names_, options, refuse_raw)
 from .args import DOTS, Closure, Primitive
 from .assign import names_assign, subassign, subassign2
-from .strings import (LETTERS, MONTH_ABB, MONTH_NAME, endsWith, formatC, format_, letters, nchar, paste, paste0,
+from .strings import (LETTERS, MONTH_ABB, MONTH_NAME, endsWith, format_, letters, nchar, paste, paste0,
                       pretty_num, sprintf, startsWith, substr, substring, tolower, toupper, trimws)
 from .seqrep import rep, rep_len, rev, seq, seq_along, seq_len
 from .summary import max_, mean, min_, prod, sum_
@@ -1128,6 +1128,10 @@ def print_value(sess, v, digits=None, width=None, max_print=None, gap=1, quote=T
         from .lm import print_lm
         print_lm(sess, v, digits)
         return
+    if isinstance(v, RList) and v.attrs and "class" in v.attrs and list(v.attrs["class"].data) == ["eigen"]:
+        from .mat import print_eigen
+        print_eigen(sess, v, digits)
+        return
     if isinstance(v, RList) and v.attrs and "class" in v.attrs and "summary.lm" in v.attrs["class"].data:
         from .lm import print_summary_lm
         print_summary_lm(sess, v, digits)
@@ -1702,6 +1706,8 @@ def _lazy(module, name):
             from .readcsv import ENTRIES
         elif module == "withdata":
             from .withdata import ENTRIES
+        elif module == "lengths":
+            from .lengths import ENTRIES
         elif module == "setnames":
             from .setnames import ENTRIES
         elif module == "subset":
@@ -1726,6 +1732,8 @@ def _lazy(module, name):
             from .warnings import ENTRIES
         elif module == "specfn":
             from .specfn import ENTRIES
+        elif module == "binfn":
+            from .binfn import ENTRIES
         elif module == "library":
             from .library import ENTRIES
         elif module == "sysenv":
@@ -1734,12 +1742,18 @@ def _lazy(module, name):
             from .conns import ENTRIES
         elif module == "paths":
             from .paths import ENTRIES
+        elif module == "searchpath":
+            from .searchpath import ENTRIES
         elif module == "envs":
             from .envs import ENTRIES
         elif module == "helpstub":
             from .helpstub import ENTRIES
         elif module == "datasets":
             from .datasets import ENTRIES
+        elif module == "mkfactor":
+            from .mkfactor import ENTRIES
+        elif module == "formatc":
+            from .formatc import ENTRIES
         elif module == "rng":
             from .rng import ENTRIES
         else:
@@ -1748,6 +1762,9 @@ def _lazy(module, name):
     return run
 
 
+factor_ = _lazy("mkfactor", "factor")
+ordered_ = _lazy("mkfactor", "ordered")
+formatc_ = _lazy("formatc", "formatC")
 warning_ = _lazy("warnings", "warning")
 warnings_ = _lazy("warnings", "warnings")
 suppress_warnings_ = _lazy("warnings", "suppressWarnings")
@@ -1786,6 +1803,8 @@ aggregate_ = _lazy("aggregate", "aggregate")
 # (first-hour fh-053: withdata.py, loaded at the first call)
 with_ = _lazy("withdata", "with")
 transform_ = _lazy("withdata", "transform")
+# (lengths(): lengths.py, loaded at the first call)
+lengths_ = _lazy("lengths", "lengths")
 # (messages.py, loaded at the first call: message)
 message_ = _lazy("messages", "message")
 # (tries.py, loaded at the first call: try)
@@ -1824,6 +1843,7 @@ solve_ = _lazy("mat", "solve")
 det_ = _lazy("mat", "det")
 chol_ = _lazy("mat", "chol")
 chol2inv_ = _lazy("mat", "chol2inv")
+eigen_ = _lazy("mat", "eigen")
 diag_ = _lazy("mat", "diag")
 outer_ = _lazy("mat", "outer")
 as_date_ = _lazy("dates", "as.Date")
@@ -2056,10 +2076,10 @@ FORMALS = {
     "which.max": Closure("x", required=("x",)),
     "which.min": Closure("x", required=("x",)),
     "range": Closure(DOTS, "na.rm", "finite"),
-    "cumsum": Primitive("x"),
-    "cumprod": Primitive("x"),
-    "cummax": Primitive("x"),
-    "cummin": Primitive("x"),
+    "cumsum": Primitive("x", any_name=True),
+    "cumprod": Primitive("x", any_name=True),
+    "cummax": Primitive("x", any_name=True),
+    "cummin": Primitive("x", any_name=True),
     "diff": Closure("x", "lag", "differences", DOTS, required=("x",)),
     "unique": Closure("x", "incomparables", "fromLast", "nmax", DOTS, required=("x",)),
     "duplicated": Closure("x", "incomparables", "fromLast", "nmax", DOTS, required=("x",)),
@@ -2140,6 +2160,7 @@ FORMALS = {
     "det": Closure("x", DOTS, required=("x",)),
     "chol": Closure("x", DOTS, required=("x",)),
     "chol2inv": Closure("x", "size", "LINPACK", required=("x",)),
+    "eigen": Closure("x", "symmetric", "only.values", "EISPACK", required=("x",)),
     "diag": Closure("x", "nrow", "ncol", "names"),
     "outer": Closure("X", "Y", "FUN", DOTS, required=("X", "Y")),
     # (merge.data.frame's formals: merge() of anything else is refused)
@@ -2149,6 +2170,7 @@ FORMALS = {
     "read.csv": Closure("file", "header", "sep", "quote", "dec", "fill", "comment.char", DOTS),
     "with": Closure("data", DOTS, required=("data",)),
     "transform": Closure("_data", DOTS, required=("_data",)),
+    "lengths": Closure("x", "use.names", required=("x",)),
     "setNames": Closure("object", "nm", required=("nm",)),
     "subset": Closure("x", DOTS, required=("x",)),
     "median": Closure("x", "na.rm", DOTS, required=("x",)),
@@ -2352,6 +2374,14 @@ BUILTINS["library"] = library_
 BUILTINS["data"] = data_
 BUILTINS["require"] = require_
 BUILTINS["search"] = search
+# (attach() and detach() of a data frame, list or environment: searchpath.py; their arguments read unevaluated, as
+# attach's name is what = as written and detach(d) names d)
+attach_ = _lazy("searchpath", "attach")
+detach_ = _lazy("searchpath", "detach")
+BUILTINS["attach"] = attach_
+BUILTINS["detach"] = detach_
+FORMALS["attach"] = Closure("what", "pos", "name", "warn.conflicts")
+FORMALS["detach"] = Closure("name", "pos", "unload", "character.only", "force")
 BUILTINS["suppressPackageStartupMessages"] = suppress_startup_
 FORMALS["library"] = Closure("package", "help", "pos", "lib.loc", "character.only", "logical.return", "warn.conflicts",
                              "quietly", "verbose", "mask.ok", "exclude", "include.only", "attach.required")
@@ -2381,12 +2411,14 @@ BUILTINS["solve"] = solve_
 BUILTINS["det"] = det_
 BUILTINS["chol"] = chol_
 BUILTINS["chol2inv"] = chol2inv_
+BUILTINS["eigen"] = eigen_
 BUILTINS["diag"] = diag_
 BUILTINS["outer"] = outer_
 BUILTINS["merge"] = merge_
 BUILTINS["read.csv"] = read_csv_
 BUILTINS["with"] = with_
 BUILTINS["transform"] = transform_
+BUILTINS["lengths"] = lengths_
 BUILTINS["message"] = message_
 BUILTINS["try"] = try_
 BUILTINS["setNames"] = set_names_
@@ -2488,8 +2520,8 @@ BUILTINS["df"] = df_
 BUILTINS["pf"] = pf_
 BUILTINS["qf"] = qf_
 # A3: factors (factors.py)
-BUILTINS["factor"] = factor
-BUILTINS["ordered"] = ordered
+BUILTINS["factor"] = factor_
+BUILTINS["ordered"] = ordered_
 BUILTINS["levels"] = levels
 BUILTINS["nlevels"] = nlevels
 BUILTINS["is.factor"] = is_factor_
@@ -2551,7 +2583,7 @@ BUILTINS["endsWith"] = endsWith
 BUILTINS["sprintf"] = sprintf
 BUILTINS["prettyNum"] = pretty_num
 BUILTINS["format"] = format_
-BUILTINS["formatC"] = formatC
+BUILTINS["formatC"] = formatc_
 BUILTINS["format.pval"] = format_pval_
 BUILTINS["printCoefmat"] = print_coefmat_
 # A3 calendar values (dates.py, rill-more)
@@ -2696,6 +2728,37 @@ FORMALS["factorial"] = Closure("x", required=("x",))
 FORMALS["choose"] = Closure("n", "k", required=("n", "k"))
 FORMALS["zapsmall"] = Closure("x", "digits", "mFUN", "min.d", required=("x",))
 BUILTINS["is.function"] = is_function
+# (plan80 family 2: pmin, pmax, tabulate, findInterval, .bincode, nextn and the bitw functions, binfn.py)
+pmin_ = _lazy("binfn", "pmin")
+pmax_ = _lazy("binfn", "pmax")
+tabulate_ = _lazy("binfn", "tabulate")
+findInterval_ = _lazy("binfn", "findInterval")
+bincode_ = _lazy("binfn", ".bincode")
+nextn_ = _lazy("binfn", "nextn")
+bitwNot_ = _lazy("binfn", "bitwNot")
+bitwAnd_ = _lazy("binfn", "bitwAnd")
+bitwOr_ = _lazy("binfn", "bitwOr")
+bitwXor_ = _lazy("binfn", "bitwXor")
+BUILTINS["pmin"] = pmin_
+BUILTINS["pmax"] = pmax_
+BUILTINS["tabulate"] = tabulate_
+BUILTINS["findInterval"] = findInterval_
+BUILTINS[".bincode"] = bincode_
+BUILTINS["nextn"] = nextn_
+BUILTINS["bitwNot"] = bitwNot_
+BUILTINS["bitwAnd"] = bitwAnd_
+BUILTINS["bitwOr"] = bitwOr_
+BUILTINS["bitwXor"] = bitwXor_
+FORMALS["pmin"] = Closure(DOTS, "na.rm")
+FORMALS["pmax"] = Closure(DOTS, "na.rm")
+FORMALS["tabulate"] = Closure("bin", "nbins", required=("bin",))
+FORMALS["findInterval"] = Closure("x", "vec", "rightmost.closed", "all.inside", "left.open", "checkSorted", "checkNA",
+                                  required=("x", "vec"))
+FORMALS[".bincode"] = Closure("x", "breaks", "right", "include.lowest", required=("x", "breaks"))
+FORMALS["nextn"] = Closure("n", "factors", required=("n",))
+FORMALS["bitwNot"] = Closure("a", required=("a",))
+for _f in ("bitwAnd", "bitwOr", "bitwXor"):
+    FORMALS[_f] = Closure("a", "b", required=("a", "b"))
 FORMALS["sqrt"] = Primitive("x")
 FORMALS["apply"] = Closure("X", "MARGIN", "FUN", DOTS, "simplify", required=("X", "MARGIN", "FUN"))
 FORMALS["lapply"] = Closure("X", "FUN", DOTS, required=("X", "FUN"))

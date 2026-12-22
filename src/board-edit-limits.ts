@@ -7,12 +7,12 @@
 // same source, a value that isn't an integer, one out of its range, or a
 // cross-field check failing (BODY_MAX <= EDIT_MAX <= FILE_MAX;
 // SAVE_QUIET_MS <= SAVE_MAX_DELAY_MS; MEMORY_MAX >= 8 x EDIT_MAX;
-// MERGE_WORK >= 8 x EDIT_MAX, so that a submission's per-byte phases fit (daybreak3, Oct 24: with MERGE_WORK's
+// MERGE_WORK >= 8 x EDIT_MAX, so that a submission's per-byte phases fit (the hardening review, Oct 24: with MERGE_WORK's
 // default 2.5e8 and MERGE_MS's 10 s; MERGE_WORK's range [8 x 64 KiB, 8 x 128 MiB], so that both its
 // range and EDIT_MAX's stay reachable); MEMORY_MAX >= 36 x BODY_MAX, so that a body of BODY_MAX bytes is never too
 // large for the ledger as such, addendum 2; QUEUE_BYTES <= MEMORY_MAX / 2; MAX_CLIENTS x PENDING_MAX <=
 // MEMORY_MAX / 4, so that the event backlogs, charged on the ledger as they are written, can never take more
-// than a quarter of it, daybreak3 SSE-LEDGER-2).
+// than a quarter of it, the hardening review SSE-LEDGER-2).
 // MEMORY_MAX's default is 1 GiB (addendum 2: 512 MiB in r7's table).
 
 const KiB = 1024, MiB = 1024 * KiB, GiB = 1024 * MiB;

@@ -646,7 +646,7 @@ names, and nothing outside it. Nothing runs because of it.
   - **A single transaction past the bound** (a paste of more than 1 MiB,
     or a change to more than 1,000 records) is never sent: the frame undoes
     it at once and says it is too large to save here.
-- **The frame's unsaved state** (daybreak2's LIMIT-9B5-1) is bounded in
+- **The frame's unsaved state** (the hardening review's LIMIT-9B5-1) is bounded in
   total, not only per message. The bound covers the edit in flight, the
   transactions made since and not yet sent, and every copy kept for the user
   to download (a refused edit's, and what `keepUnsaved` keeps), each change
@@ -771,10 +771,10 @@ written) calls `editState.preview(message, now?)` at admission and
 - `preview` runs the very same steps as `apply`: the message's checks, the
   rate, the work budget, the merge, the board's checks, the walk. The rate
   and the work it checks are a copy of `apply`'s budgets as they are now, so
-  its answer, `"busy"` included, is `apply`'s at that clock (astra's
+  its answer, `"busy"` included, is `apply`'s at that clock (the correctness review's
   CORR-722-1). It changes nothing of the board's: not the records, nor
   `apply`'s budgets, nor the ids answered, nor `lastWalk`.
-- **Previews are metered too** (daybreak2's LIMIT-74B-1), by a meter of their
+- **Previews are metered too** (the hardening review's LIMIT-74B-1), by a meter of their
   own, charged by previews alone: twice `apply`'s budgets (40 at once, then 4
   a second; 64 MiB of work, then 6.4 MiB a second), so one preview per edit,
   and its retries, never meet it.
@@ -838,7 +838,7 @@ written) calls `editState.preview(message, now?)` at admission and
   - that a shared meter bounds two boards' previews together.
 
   packages/sagebrush-board/test-contract.mjs and test-contract-722.mjs are
-  astra's probes on 74b4e93f and 7222199c (typed refusals, picture shapes,
+  the correctness review's probes on 74b4e93f and 7222199c (typed refusals, picture shapes,
   the prediction after `apply`-only, preview-only and work-exhausting
   histories). test.mjs runs them against the source and the built
   /submission.
@@ -863,7 +863,7 @@ itself** has them sent apart, on the channel, and its board names them only:
 - **In a host that grants it, editState is made with
   `editState(text, { pictures: "by-reference", pictureAllowed })`.** Where an
   edit changes the board's `images`, editState checks it before any source
-  is looked at (astra's CORR-74B-2). Anything else is refused,
+  is looked at (the correctness review's CORR-74B-2). Anything else is refused,
   `reason: "invalid"`, at preview and at apply alike, with nothing kept:
   - `images` is a plain map (or none);
   - each picture the edit adds or changes is named `i` and exactly 32
@@ -933,7 +933,7 @@ A picture that fails one of these is refused with `"invalid"`.
 | in flight, per channel | 4 `imagePut` unanswered and 8 MiB of their bytes; 2 `imageGet` | the frame waits; a host refuses a fifth with `"busy"` |
 | rate, per channel | a bucket of 16 MiB of picture bytes, refilled at 2 MiB a second (apart from the edits' work budget) | `"busy"`, `retryAfter` the time until there is room |
 
-**Authorization** (astra's CORR-74B-3). A picture's name is a hash: an
+**Authorization** (the correctness review's CORR-74B-3). A picture's name is a hash: an
 identifier anyone can compute from bytes they have, or learn from another
 board. It is never a permission. So the host keeps, for each channel, **the
 pictures this channel may name and read**:
@@ -1063,7 +1063,7 @@ function openChannel(me) {
   A `reason` is shown with `message`; the frame doesn't act on it otherwise
   yet.
 - The frame's unsaved-state bound (Bounds) is built with it. Its acceptance
-  tests (daybreak2's LIMIT-9B5-1) are in test-edit-channel.mjs and, with the
+  tests (the hardening review's LIMIT-9B5-1) are in test-edit-channel.mjs and, with the
   heap measured, test-frame-edit.mjs:
   - **A host that never answers.** The user changes the same near-limit
     field over and over, each change a large `was` and value. Then:
