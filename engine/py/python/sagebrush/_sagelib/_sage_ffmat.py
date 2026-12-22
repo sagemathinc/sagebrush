@@ -4209,6 +4209,10 @@ class FFSubspace(FFVectorSpace):
             out.append(v)
         return out
 
+    def _pivots(self):
+        """The column of the first nonzero entry of each basis vector."""
+        return [next((j for j, x in enumerate(r) if x), 0) for r in self._basis]
+
     def _spans(self, vs):
         """Whether the vectors vs (entries in the field, a basis of their
         span) all lie here. Over an inexact field the basis is rounded, so a
@@ -4221,7 +4225,7 @@ class FFSubspace(FFVectorSpace):
             # (the basis is echelonized, except a user's: a vector of the
             # space is the combination with its own entries at the pivots.
             # Only a vector that isn't needs the elimination)
-            piv = [next((j for j, x in enumerate(r) if x), 0) for r in self._basis]
+            piv = self._pivots()
             vs = [[x for x in v] for v in vs]
             vs = [v for v, w in zip(vs, self._combinations([[v[j] for j in piv] for v in vs])) if v != w]
         return not vs or len(_echelon(self._basis + [list(v) for v in vs], F, self._n, want_rows=False)[1]) == k
@@ -4275,6 +4279,14 @@ class FFSubspace(FFVectorSpace):
     def __contains__(self, v):
         if not isinstance(v, (FFVector, list, tuple)) or len(v) != self._n:
             return False
+        if getattr(self._base, "_numeric", False):
+            # (the basis is rounded, so a rank would refuse the space's own
+            # vectors: as in Sage, those are members, and another vector is
+            # when it equals the combination its entries at the pivots give)
+            if isinstance(v, FFVector) and v._space is self:
+                return True
+            v = [self._base(x) for x in v]
+            return self._combinations([[v[j] for j in self._pivots()]])[0] == v
         rows = self._basis + [[self._base(x) for x in v]]
         return len(_echelon(rows, self._base, self._n, want_rows=False)[1]) == len(self._basis)
 
