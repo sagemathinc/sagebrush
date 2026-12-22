@@ -2586,21 +2586,25 @@ const fileKey = (p: string, follow = false): string | null => {
     return null;
   }
 };
-const fileGone = (key: string | null) => {
+const fileGone = (key: string | null, p: string, links: number) => {
+  if (key === null) return;
+  // (with another hard link the file is still there: only a writer that opened it as p has no name for it now)
+  const at = links > 1 ? require("path").resolve(cwd(), p) : null;
+  for (const w of writers.get(key) ?? []) if (at === null || w[0] === at) w[0] = null;
   // (no longer looked for: a new file may be given the same inode)
-  if (key !== null) {
-    for (const w of writers.get(key) ?? []) w[0] = null;
-    writers.delete(key);
-  }
+  if (at === null) writers.delete(key);
+};
+const linksOf = (p: string): number => {
+  try { return require("fs").lstatSync(p).nlink ?? 1; } catch { return 1; }
 };
 const moveFile = (a: string, b: string) => {
   const fs = require("fs");
   if (writers.size === 0) return fs.renameSync(a, b);
-  const from = fileKey(a), over = fileKey(b);
+  const from = fileKey(a), over = fileKey(b), links = linksOf(b);
   fs.renameSync(a, b);
   // (two links of one file: rename does nothing)
   if (from !== null && from === over) return;
-  fileGone(over);
+  fileGone(over, b, links);
   const path = require("path"), A = path.resolve(cwd(), a), B = path.resolve(cwd(), b);
   for (const [key, ws] of writers) for (const w of ws) {
     if (key === from) w[0] = B;
@@ -2608,9 +2612,9 @@ const moveFile = (a: string, b: string) => {
   }
 };
 const removeFile = (p: string) => {
-  const key = writers.size === 0 ? null : fileKey(p);
+  const key = writers.size === 0 ? null : fileKey(p), links = key === null ? 1 : linksOf(p);
   require("fs").unlinkSync(p);
-  fileGone(key);
+  fileGone(key, p, links);
 };
 
 newBuiltinModule("_fs", (m) => {

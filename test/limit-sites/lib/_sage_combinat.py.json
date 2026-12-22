@@ -4,12 +4,107 @@
   "owner": "partitions (HRR)",
   "reason": "the HRR route's range in n (100 to 5e10; its balls keep a radius within 2^20 bits of the midpoint): the Sage layer decides from n alone and sends other n to the Euler-product route; the engine's check only types a request outside it"
  },
+ "lib/_sage_combinat.py :: Partitions.__init__ :: self._max = self._n if max_part is None else _nonneg(max_part, \"max_part\") #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "the max_part keyword of Partitions and its stored value: a parameter name, it refuses nothing"
+ },
+ "lib/_sage_combinat.py :: Partitions.__init__ :: self._part_bounds = max_part is not None or min_part != 1 #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "The user-specified bounds define which partitions belong to the parent."
+ },
+ "lib/_sage_combinat.py :: Partitions.__repr__ :: conds.append(\"whose parts are at most %d\" % self._max) #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "the max_part keyword of Partitions and its stored value: a parameter name, it refuses nothing"
+ },
+ "lib/_sage_combinat.py :: Partitions.__repr__ :: if self._max != self._n: #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "the max_part keyword of Partitions and its stored value: a parameter name, it refuses nothing"
+ },
+ "lib/_sage_combinat.py :: Partitions.first :: (self._n > 0 and self._min > min(self._n, self._max)) #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "The user-specified bounds define which partitions belong to the parent."
+ },
+ "lib/_sage_combinat.py :: Poset :: sage: P.cardinality(), sorted(P.minimal_elements()), P.maximal_elements() #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "Maximal elements are an order-theoretic property of the poset."
+ },
+ "lib/_sage_combinat.py :: Poset.__init__ :: raise NotImplementedError(\"Poset with a relation function is not supported\") #0": {
+  "class": "coverage",
+  "owner": "sage",
+  "reason": "Constructing a poset from a relation function is not implemented."
+ },
+ "lib/_sage_combinat.py :: Poset.maximal_elements :: def maximal_elements(self): #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "Maximal elements are an order-theoretic property of the poset."
+ },
+ "lib/_sage_combinat.py :: Subsets.__init__ :: raise NotImplementedError(\"Subsets(..., submultiset=True) is not implemented in sagebrush yet\") #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "Subsets(..., submultiset=True) is not implemented yet: an unsupported feature, not a cap"
+ },
+ "lib/_sage_combinat.py :: _admit_depth :: if need > limit: #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "Sage kernel",
+  "reason": "an enumeration stack whose depth follows the integer n is admitted every 1024 levels against a quarter of the memory figure"
+ },
+ "lib/_sage_combinat.py :: _admit_depth :: limit = _capacity.heap_figure() // 4 #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "Sage kernel",
+  "reason": "an enumeration stack whose depth follows the integer n is admitted every 1024 levels against a quarter of the memory figure"
+ },
+ "lib/_sage_combinat.py :: _admit_depth :: raise _memguard.memory_guard(what, need, limit, \"one enumeration\") #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "Sage kernel",
+  "reason": "an enumeration stack whose depth follows the integer n is admitted every 1024 levels against a quarter of the memory figure"
+ },
+ "lib/_sage_combinat.py :: number_of_partitions :: if _ENGINE_HRR_MIN <= n <= _ENGINE_HRR_MAX: #0": {
+  "class": "none",
+  "owner": "partitions (HRR)",
+  "reason": "the HRR route's range in n (100 to 5e10; its balls keep a radius within 2^20 bits of the midpoint): the Sage layer decides from n alone and sends other n to the Euler-product route; the engine's check only types a request outside it"
+ },
  "lib/_sage_combinat.py ::  :: _SERIES_N_MAX = 1 << 17 #0": {
   "class": "none",
   "owner": "sage",
   "reason": "the engine series ops' fixed limits mirrored (SERIES_MAX_REQUEST, SERIES_N_MAX, B_MAX) to choose the route from the input before a request is built: past them the exact loop answers, the same value; nothing that refuses a computation"
  },
  "lib/_sage_combinat.py ::  :: _SERIES_REQUEST_MAX = 1 << 24 #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "the engine series ops' fixed limits mirrored (SERIES_MAX_REQUEST, SERIES_N_MAX, B_MAX) to choose the route from the input before a request is built: past them the exact loop answers, the same value; nothing that refuses a computation"
+ },
+ "lib/_sage_combinat.py :: _counts_engine :: fixed limits (checked from bounds before it is built) or an op refuses #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "the engine series ops' fixed limits mirrored (SERIES_MAX_REQUEST, SERIES_N_MAX, B_MAX) to choose the route from the input before a request is built: past them the exact loop answers, the same value; nothing that refuses a computation"
+ },
+ "lib/_sage_combinat.py :: _counts_engine :: if k + 1 > _SERIES_N_MAX: #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "the engine series ops' fixed limits mirrored (SERIES_MAX_REQUEST, SERIES_N_MAX, B_MAX) to choose the route from the input before a request is built: past them the exact loop answers, the same value; nothing that refuses a computation"
+ },
+ "lib/_sage_combinat.py :: _counts_engine :: room = _SERIES_REQUEST_MAX - _SERIES_REQUEST_SLACK #0": {
   "class": "none",
   "owner": "sage",
   "reason": "the engine series ops' fixed limits mirrored (SERIES_MAX_REQUEST, SERIES_N_MAX, B_MAX) to choose the route from the input before a request is built: past them the exact loop answers, the same value; nothing that refuses a computation"
@@ -124,16 +219,6 @@
   "owner": "Sage kernel",
   "reason": "The user-specified bounds define which integer lists belong to the family."
  },
- "lib/_sage_combinat.py :: Partitions.__init__ :: self._max = self._n if max_part is None else _nonneg(max_part, \"max_part\") #0": {
-  "class": "none",
-  "owner": "Sage kernel",
-  "reason": "the max_part keyword of Partitions and its stored value: a parameter name, it refuses nothing"
- },
- "lib/_sage_combinat.py :: Partitions.__init__ :: self._part_bounds = max_part is not None or min_part != 1 #0": {
-  "class": "none",
-  "owner": "sage",
-  "reason": "The user-specified bounds define which partitions belong to the parent."
- },
  "lib/_sage_combinat.py :: Partitions.__init__ :: self._slope = min(0, self._bounds.get(\"max_slope\", 0)) #0": {
   "class": "none",
   "owner": "Sage kernel",
@@ -143,11 +228,6 @@
   "class": "none",
   "owner": "Sage kernel",
   "reason": "The user-specified bounds define which integer lists belong to the family."
- },
- "lib/_sage_combinat.py :: Partitions.__repr__ :: conds.append(\"whose parts are at most %d\" % self._max) #0": {
-  "class": "none",
-  "owner": "Sage kernel",
-  "reason": "the max_part keyword of Partitions and its stored value: a parameter name, it refuses nothing"
  },
  "lib/_sage_combinat.py :: Partitions.__repr__ :: elif \"max_length\" in self._bounds: #0": {
   "class": "none",
@@ -159,11 +239,6 @@
   "owner": "Sage kernel",
   "reason": "The user-specified bounds define which integer lists belong to the family."
  },
- "lib/_sage_combinat.py :: Partitions.__repr__ :: if self._max != self._n: #0": {
-  "class": "none",
-  "owner": "Sage kernel",
-  "reason": "the max_part keyword of Partitions and its stored value: a parameter name, it refuses nothing"
- },
  "lib/_sage_combinat.py :: Partitions._accepts :: and all(self._min <= v <= self._max for v in parts) #0": {
   "class": "none",
   "owner": "Sage kernel",
@@ -173,76 +248,6 @@
   "class": "none",
   "owner": "Sage kernel",
   "reason": "The user-specified bounds define which integer lists belong to the family."
- },
- "lib/_sage_combinat.py :: Partitions.first :: (self._n > 0 and self._min > min(self._n, self._max)) #0": {
-  "class": "none",
-  "owner": "sage",
-  "reason": "The user-specified bounds define which partitions belong to the parent."
- },
- "lib/_sage_combinat.py :: Poset :: sage: P.cardinality(), sorted(P.minimal_elements()), P.maximal_elements() #0": {
-  "class": "none",
-  "owner": "sage",
-  "reason": "Maximal elements are an order-theoretic property of the poset."
- },
- "lib/_sage_combinat.py :: Poset.__init__ :: raise NotImplementedError(\"Poset with a relation function is not supported\") #0": {
-  "class": "coverage",
-  "owner": "sage",
-  "reason": "Constructing a poset from a relation function is not implemented."
- },
- "lib/_sage_combinat.py :: Poset.maximal_elements :: def maximal_elements(self): #0": {
-  "class": "none",
-  "owner": "sage",
-  "reason": "Maximal elements are an order-theoretic property of the poset."
- },
- "lib/_sage_combinat.py :: Subsets.__init__ :: raise NotImplementedError(\"Subsets(..., submultiset=True) is not implemented in sagebrush yet\") #0": {
-  "class": "coverage",
-  "owner": "Sage kernel",
-  "reason": "Subsets(..., submultiset=True) is not implemented yet: an unsupported feature, not a cap"
- },
- "lib/_sage_combinat.py :: _admit_depth :: if need > limit: #0": {
-  "class": "2",
-  "disposition": {
-   "2": {
-    "route": "memguard"
-   }
-  },
-  "owner": "Sage kernel",
-  "reason": "an enumeration stack whose depth follows the integer n is admitted every 1024 levels against a quarter of the memory figure"
- },
- "lib/_sage_combinat.py :: _admit_depth :: limit = _capacity.heap_figure() // 4 #0": {
-  "class": "2",
-  "disposition": {
-   "2": {
-    "route": "memguard"
-   }
-  },
-  "owner": "Sage kernel",
-  "reason": "an enumeration stack whose depth follows the integer n is admitted every 1024 levels against a quarter of the memory figure"
- },
- "lib/_sage_combinat.py :: _admit_depth :: raise _memguard.memory_guard(what, need, limit, \"one enumeration\") #0": {
-  "class": "2",
-  "disposition": {
-   "2": {
-    "route": "memguard"
-   }
-  },
-  "owner": "Sage kernel",
-  "reason": "an enumeration stack whose depth follows the integer n is admitted every 1024 levels against a quarter of the memory figure"
- },
- "lib/_sage_combinat.py :: _counts_engine :: fixed limits (checked from bounds before it is built) or an op refuses #0": {
-  "class": "none",
-  "owner": "sage",
-  "reason": "the engine series ops' fixed limits mirrored (SERIES_MAX_REQUEST, SERIES_N_MAX, B_MAX) to choose the route from the input before a request is built: past them the exact loop answers, the same value; nothing that refuses a computation"
- },
- "lib/_sage_combinat.py :: _counts_engine :: if k + 1 > _SERIES_N_MAX: #0": {
-  "class": "none",
-  "owner": "sage",
-  "reason": "the engine series ops' fixed limits mirrored (SERIES_MAX_REQUEST, SERIES_N_MAX, B_MAX) to choose the route from the input before a request is built: past them the exact loop answers, the same value; nothing that refuses a computation"
- },
- "lib/_sage_combinat.py :: _counts_engine :: room = _SERIES_REQUEST_MAX - _SERIES_REQUEST_SLACK #0": {
-  "class": "none",
-  "owner": "sage",
-  "reason": "the engine series ops' fixed limits mirrored (SERIES_MAX_REQUEST, SERIES_N_MAX, B_MAX) to choose the route from the input before a request is built: past them the exact loop answers, the same value; nothing that refuses a computation"
  },
  "lib/_sage_combinat.py :: _frozenset_order :: if not hasattr(sys, \"_sagebrush_heap_limit\"): #0": {
   "class": "none",
@@ -303,10 +308,5 @@
   },
   "owner": "Sage kernel",
   "reason": "Admit the size of the exact cardinality against a quarter of the heap before shifting."
- },
- "lib/_sage_combinat.py :: number_of_partitions :: if _ENGINE_HRR_MIN <= n <= _ENGINE_HRR_MAX: #0": {
-  "class": "none",
-  "owner": "partitions (HRR)",
-  "reason": "the HRR route's range in n (100 to 5e10; its balls keep a radius within 2^20 bits of the midpoint): the Sage layer decides from n alone and sends other n to the Euler-product route; the engine's check only types a request outside it"
  }
 }
