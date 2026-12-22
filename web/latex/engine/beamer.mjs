@@ -14,9 +14,9 @@ function slideStyle(opt) {
   //  (William's L1, Nov 10; style.ts, page.ts))
   return "aspect-ratio:" + w + "/" + h + ";--sfs:" + (size * 0.3528 / w * 100).toFixed(3) + ";--spx:" + (25.4 / 100 / w * 100).toFixed(4);
 }
-let esc, OV_STEPS_MAX;
+let esc, OV_STEPS_MAX, colWidth;
 export function install(proto, CMDS, deps) {
-  ({ esc, OV_STEPS_MAX } = deps);
+  ({ esc, OV_STEPS_MAX, colWidth } = deps);
   Object.assign(proto, {
     // a beamer frame as a slide: \begin{frame}<spec>[options]<spec>{title}{subtitle}, or \frametitle / \framesubtitle
     // at its top level. Its overlays are all shown (every step at once). The slide's size is the class's aspectratio
@@ -157,6 +157,21 @@ export function install(proto, CMDS, deps) {
       const attrs = ' class="ov" data-ov="' + esc(spec) + '" data-ovm="' + mode + '"';
       if (a.some((x) => x.t === "e" || this.csName(x) === "par" || x.t === "V")) { const b = flow.open("div", attrs); this.walk(a, ctx, flow); flow.close(b); }
       else flow.html("<span" + attrs + ">" + this.inline(a, this.innerCtx(ctx)) + "</span>", ctx.st);
+    },
+    // a row of columns, \begin{columns}<spec>[options] (or the options first): [its options, their last index, the row's
+    // attributes, what ends it]. With a width (totalwidth=, or onlytextwidth: the text's; the last given), the free width
+    // goes between the columns, by the spaces of a justified line, and the end is a blank as wide as the row leaves of
+    // the text's (the row itself is as wide as the text: a column's .5\textwidth is half of that)
+    columnsRow(kids, ctx) {
+      let [j, spec, act] = this.ovSpec(kids, -1), o;
+      [o, j] = this.opt(kids, j);
+      if (o && !spec) [j, spec, act] = this.ovSpec(kids, j);
+      let w = null;
+      for (const [k, v] of optList(o ? this.str(o) : "")) if (k === "onlytextwidth") w = "100%"; else if (k === "totalwidth" && v) w = colWidth(v);
+      const mode = act === "only" || act === "invisible" ? act : "uncover", ov = spec && act !== "alert" && act !== "structure";
+      if (ov && mode === "only") ctx.only = spec;
+      return [o, j, ' class="bcols' + (w ? " spread" : "") + (ov ? ' ov" data-ov="' + esc(spec) + '" data-ovm="' + mode : "") + '"',
+        w && '<span class="colpad" style="width:calc(100% - ' + w + ')"></span>'];
     },
     // an overlay command's argument (after its <spec>): shown, as every step is; \invisible's takes its room, unseen
     overlayArg(nodes, i, ctx, flow, mode) {

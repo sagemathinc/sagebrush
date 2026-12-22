@@ -98,7 +98,7 @@ const OV_STEPS_MAX = 100;   // (a frame's steps, at most)
 // the CLI and the tests at once. Until then they render as an unknown environment or command would
 const BEAMER_CMDS = new Set(["only", "uncover", "visible", "invisible", "pause", "onslide", "alt"]);
 let beamer = false;
-export function installBeamer(m) { m.install(Renderer.prototype, CMDS, { esc, OV_STEPS_MAX }); beamer = true; }
+export function installBeamer(m) { m.install(Renderer.prototype, CMDS, { esc, OV_STEPS_MAX, colWidth }); beamer = true; }
 // TikZ's drawing is engine/figures.mjs (tikz.mjs), installed by the host (installFigures) as beamer's is: until then a
 // tikzpicture is a placeholder and the render says it needs the figures (needFigures), and the host renders it again
 let figures = false;
@@ -1141,14 +1141,14 @@ class Renderer {
       }
       // (beamer: columns side by side, each a minipage of its width)
       //  [t] aligns their first lines' baselines, [T] their tops, [b] their last lines' baselines, [c] their middles (the
-      //  last of these given wins; none: the class's [t], else [c]); the other options (onlytextwidth, totalwidth=) read
-      //  and left; an overlay spec before them read (every step shown). Each column a column environment or beamer's short
+      //  last of these given wins; none: the class's [t], else [c]); an overlay spec and the row's width (onlytextwidth,
+      //  totalwidth=) are beamer.mjs's, columnsRow. Each column a column environment or beamer's short
       //  form, \column<overlay>[pos]{width} to the next \column or the end, a group of its own (its \bfseries and
       //  \color not the next one's); a column's [pos] its own alignment, its overlay its content's (its room kept)
       case "columns": {
-        const [o, j0] = this.opt(n.kids, this.spec(n.kids, -1));
+        const [o, j0, attrs = ' class="bcols"', end] = this.columnsRow ? this.columnsRow(n.kids, c2) : this.opt(n.kids, this.spec(n.kids, -1));
         const al = colAlign(o ? this.str(o) : "") || (/(^|,)\s*t\s*(,|$)/.test(this.clsOpt || "") ? "t" : "c");
-        const b = flow.open("div", ' class="bcols"');
+        const b = flow.open("div", attrs);
         c2.colAl = al;
         const kids = n.kids.slice(j0 + 1), at = [];
         for (let k = 0; k < kids.length; k++) if (this.csName(kids[k]) === "column") at.push(k);
@@ -1160,6 +1160,7 @@ class Renderer {
             this.column(kids.slice(j2 + 1, q + 1 < at.length ? at[q + 1] : kids.length), po, w, spec, act, Object.assign({}, c2, { st: Object.assign({}, c2.st) }), flow);
           });
         }
+        if (end) { flow.par(); b.items = [b.items.join(" ") + end]; }
         flow.close(b); return;
       }
       case "lrbox": { const [a, j] = this.arg(n.kids, -1); this.saveBox(a, () => this.inline(n.kids.slice(j + 1), c2)); return; }

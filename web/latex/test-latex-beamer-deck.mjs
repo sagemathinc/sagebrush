@@ -123,7 +123,7 @@ const html = (r) => r.chunks.join("");
 // ---- the review's cases (round 1): the class's [t]; options' order; t (baselines) and T (tops); a column's own [pos]
 {
   const sec = (h) => h.slice(h.indexOf("<section"), h.indexOf("</section>"));
-  const rowAl = (cls, o, body = "\\column{.4\\textwidth}A\\column{.4\\textwidth}B") => (/class="bcols"><div class="minipage col-([tTbc])"/.exec(html(new Engine({}).update("\\documentclass" + cls + "{beamer}\n\\begin{document}\n\\begin{frame}{F}\\begin{columns}" + o + body + "\\end{columns}\\end{frame}\n\\end{document}\n", {}))) ?? [])[1];
+  const rowAl = (cls, o, body = "\\column{.4\\textwidth}A\\column{.4\\textwidth}B") => (/class="bcols[^>]*><div class="minipage col-([tTbc])"/.exec(html(new Engine({}).update("\\documentclass" + cls + "{beamer}\n\\begin{document}\n\\begin{frame}{F}\\begin{columns}" + o + body + "\\end{columns}\\end{frame}\n\\end{document}\n", {}))) ?? [])[1];
   check(rowAl("[t]", "") === "t", "the class's [t]: an optionless columns' first baselines aligned", rowAl("[t]", ""));
   check(rowAl("", "[t]") === "t" && rowAl("", "[T]") === "T" && rowAl("", "[b]") === "b" && rowAl("", "[c]") === "c", "[t] first baselines, [T] tops, [b] last baselines, [c] middles", [rowAl("", "[t]"), rowAl("", "[T]"), rowAl("", "[b]")]);
   check(rowAl("", "[b,t]") === "t" && rowAl("", "[t,b]") === "b" && rowAl("", "[t,c]") === "c", "the last alignment option wins", [rowAl("", "[b,t]"), rowAl("", "[t,b]"), rowAl("", "[t,c]")]);
@@ -164,6 +164,25 @@ const html = (r) => r.chunks.join("");
   check(!/data-ov/.test(al.slice(al.indexOf("bcols"))) && /class="minipage col-c ov" data-ov="2-" data-ovm="only"/.test(on), "alert@2: shown on every step; only@2-: the column and its room on step 2 on", [al.slice(al.indexOf("bcols"), al.indexOf("bcols") + 200), on.slice(on.indexOf("bcols"), on.indexOf("bcols") + 200)]);
   const m = html(deck("", "\\begin{frame}{F}\\begin{columns}[b]\\column{.4\\textwidth}Alpha\\\\Again\\column[t]{.4\\textwidth}Beta\\end{columns}\\end{frame}"));
   check(/class="minipage col-b"[^>]*>.*Again.*class="minipage col-t"/.test(m), "a [t] column in a [b] row: its own class, one line of inline blocks", m.slice(m.indexOf("bcols"), m.indexOf("bcols") + 300));
+}
+
+// ---- a row's overlay and its width (pdfLaTeX's pages: <2-> hides the row on step 1, its room kept; only@2 takes no room)
+{
+  const two = "\\column{.3\\textwidth}Alpha\\column{.3\\textwidth}Beta";
+  const row = (o, body = two, after = "") => html(deck("", "\\begin{frame}{F}\\begin{columns}" + o + body + "\\end{columns}" + after + "\\end{frame}"));
+  const at = (h) => h.slice(h.indexOf('class="bcols'), h.indexOf('class="bcols') + 420);
+  for (const [o, ov] of [["<2->[T]", 'data-ov="2-" data-ovm="uncover"'], ["[T]<2->", 'data-ov="2-" data-ovm="uncover"'], ["<only@2>[T]", 'data-ov="2" data-ovm="only"']]) {
+    const h = row(o);
+    check(h.includes('data-steps="2"') && h.includes('class="bcols ov" ' + ov + '><div class="minipage col-T"') && !h.includes("&gt;"), "columns" + o + ": the row's own step", at(h));
+  }
+  const plus = row("<+->[T]", two, "\\uncover<+->{After}");
+  check(plus.includes('class="bcols ov" data-ov="1-"') && plus.includes('data-ov="2-" data-ovm="uncover">After'), "columns<+->: one step, the next + the next", plus.slice(plus.indexOf("bcols")));
+  check(!row("<alert@2>").includes('class="bcols ov"'), "columns<alert@2>: the row on every step", at(row("<alert@2>")));
+  // (the free width between the columns; a column's share still the frame's, not the row's)
+  const wide = (o) => (/^class="bcols spread"><div class="minipage col-[cT]" style="width:30\.00%">.*?<\/div><\/div> <div class="minipage col-[cT]" style="width:30\.00%">.*?<\/div><\/div><span class="colpad" style="width:calc\(100% - ([^)]+)\)"><\/span><\/div>/.exec(at(row(o))) ?? [])[1];
+  check(wide("[totalwidth=5cm]") === "142.26pt" && wide("[T,totalwidth=.8\\textwidth]") === "80.00%", "totalwidth: the row's width, a length or a share", [at(row("[totalwidth=5cm]")), at(row("[T,totalwidth=.8\\textwidth]"))]);
+  check(wide("[onlytextwidth]") === "100%" && wide("[onlytextwidth,totalwidth=5cm]") === "142.26pt" && wide("[totalwidth=5cm,onlytextwidth]") === "100%", "onlytextwidth: the text's width; the last of the two wins", at(row("[onlytextwidth]")));
+  check(row("[T]").includes('class="bcols"><div') && !row("[T]").includes("colpad"), "no width given: the row as it was", at(row("[T]")));
 }
 
 // ---- a \cite in the title's math, the bibliography on a later frame: its number in each frame's footer (#3607)
