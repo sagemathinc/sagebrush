@@ -2750,6 +2750,9 @@ TABLE_BUILTINS = frozenset((
     "is.null", "is.numeric", "is.ordered", "is.vector", "length", "levels", "list", "logical", "match", "max",
     "mean", "min", "names", "ncol", "nlevels", "nrow", "numeric", "order", "outer", "paste", "paste0", "pbinom",
     "pexp", "pf", "pnorm", "ppois", "print", "printCoefmat", "prod", "pt", "punif", "qbinom", "qf", "qpois", "qt",
+    # (pretty.py: a table counts by its values, pretty(table(c("a", "b", "a"))) as pretty(c(2, 1)), and by its
+    # length in nclass.Sturges)
+    "pretty", ".pretty", "nclass.Sturges",
     "rep_len", "seq", "seq_along", "seq_len", "startsWith", "substr", "substring", "sum", "table", "terms",
     "tolower", "toupper", "trimws", "typeof", "unique", "unlist", "which", "which.max", "which.min", "%in%", "$",
     # (the mathematical functions: a table's counts, its dim, dimnames and class kept, mathfn.py)

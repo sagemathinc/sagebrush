@@ -24,17 +24,28 @@ eps.correct and both the default and the graphics engine's settings.
 - pretty()'s result is integer when l, u and the step are whole numbers within the integer range and no value was
   set to 0 (typeof(pretty(c(1e6, 5e6), n = 3, min.n = 1)) is "integer", pretty(c(1, 10), n = 4, min.n = 1) double);
   pretty_vector() gives that vector, for hist()'s breaks.
-- Only the finite values of x count; with none, pretty() is numeric(0), before its arguments are checked.  They are
-  checked in the order n, min.n, shrink.sml, high.u.bias, u5.bias, f.min, eps.correct, each by its first element.
+- Only the finite values of x count; with none, pretty() is numeric(0), before any other argument is even evaluated
+  (they arrive as promises, eval.CALLBACK_DOTS; `...` is never evaluated).  Otherwise all are evaluated, in the
+  order of the formals, and then checked in the order n, min.n, shrink.sml, high.u.bias, u5.bias, f.min,
+  eps.correct, each by its first element.
+- eps.correct counts twice: as an integer in the computation (0.5 is 0: nothing is moved out), but whether a value
+  near 0 is set to 0 goes by its own value (0.5 is not 0, so none is: pretty(c(1e-16, 2e-16), f.min = 1e308,
+  eps.correct = 0.5) ends at 2e-16, and pretty(1:3, f.min = 1e308, eps.correct = 0.5) is integer).
 
-Refused: a range ending at -0 with eps.correct (the sign of R's zero there isn't modelled), ranges so narrow for their size that lo/unit passes 2^43 (R's counting there depends on rounding Rill
-doesn't reproduce), magnitudes past 1e250 or cells below 1e-250 (where R corrects the cell with f.min and warns).
+- A cell c below f.min times the smallest normal double is raised to it, with R's warning "R_pretty(): very small
+  range 'cell'=0.4, increased to 2.22507" (pretty(1:3, f.min = 1e308) is c(0, 2, 4)).
+- .pretty() of no finite values is an invisible NULL, before any other argument is evaluated.
+
+Refused: a range ending at -0 with eps.correct (the sign of R's zero there isn't modelled), ranges so narrow for
+their size that lo/unit passes 2^43 (R's counting there depends on rounding Rill doesn't reproduce), magnitudes past
+1e250 or cells below 1e-250 even after f.min's correction, a complex x with a nonzero imaginary part, high.u.bias or
+u5.bias of more than one value, and pretty()'s eps.correct of more than one value (an error in R).
 """
 
 import math
 
 from . import mem
-from .eval import NotSupported, RError
+from .eval import Callback, NotSupported, RError, _Promise
 from .values import NULL, RList, RVector
 
 EPS = 2.220446049250313e-16
@@ -70,8 +81,9 @@ def _moved(lo, hi):
     return (lo - abs(lo) * EPS if lo != 0 else -XMIN, hi + abs(hi) * EPS if hi != 0 else XMIN)
 
 
-def pretty_core(lo, hi, n, min_n, shrink_sml, high_u_bias, u5_bias, eps_correct, f_min):
-    """(ns, nu, unit, l, u): .pretty()'s counts and unit (bounds = FALSE) and its ends (bounds = TRUE)."""
+def pretty_core(lo, hi, n, min_n, shrink_sml, high_u_bias, u5_bias, eps_correct, f_min, warn=None):
+    """(ns, nu, unit, l, u): .pretty()'s counts and unit (bounds = FALSE) and its ends (bounds = TRUE); warn(message)
+    gives R's warning where f.min corrects the cell (without it, the graphics' callers, none is given)."""
     h, f = high_u_bias, u5_bias
     if max(abs(lo), abs(hi)) > MAX_MAGNITUDE:
         raise NotSupported("pretty() of values past 1e250")
@@ -89,7 +101,14 @@ def pretty_core(lo, hi, n, min_n, shrink_sml, high_u_bias, u5_bias, eps_correct,
         c = cell * shrink_sml / max(1, min_n)
     else:
         c = d / max(1, n)
-    if c < max(1e-250, f_min * XMIN) or not math.isfinite(c):
+    if not math.isfinite(c):
+        raise NotSupported("pretty() of a range this small")
+    if c < f_min * XMIN:
+        # (R corrects the cell and warns: pretty(1:3, f.min = 1e308) is c(0, 2, 4))
+        if warn is not None:
+            warn("R_pretty(): very small range 'cell'=%g, increased to %g" % (c, f_min * XMIN))
+        c = f_min * XMIN
+    if c < 1e-250:
         raise NotSupported("pretty() of a range this small")
     unit = _unit(c, h, f)
     lo_, hi_ = _moved(lo, hi) if eps_correct and (eps_correct >= 2 or not small) else (lo, hi)
@@ -182,7 +201,8 @@ def _vector(l, u, count, eps_correct):
     # (the whole peak reserved before anything is built: the values as doubles, and an integer result's copy
     # beside them)
     whole = _whole(l, u, count, eps_correct)
-    with mem.reserve(count + 1, "double", *([(count + 1, "integer")] if whole else [])):
+    # (R's message names the result: an integer result's size, the doubles beside it a temporary)
+    with mem.reserve(count + 1, "integer", (count + 1, "double")) if whole else mem.reserve(count + 1, "double"):
         vals, built_whole = _sequence(l, u, count, eps_correct)
         assert built_whole == whole
         if not whole:
@@ -193,14 +213,23 @@ def _vector(l, u, count, eps_correct):
 # ---------------------------------------------------------------- the R functions
 
 def _finite_range(sess, x):
-    """(min, max) of x's finite values, or None; one pass, in constant space."""
+    """(min, max) of x's finite values, or None; one pass, in constant space.  A complex x counts by its real
+    parts when every imaginary part is 0 (pretty(c(1+0i, 3+0i)) is pretty(c(1, 3))); one that isn't, where R
+    discards it with a warning and keeps a value whose imaginary part alone is not finite, is refused."""
     if x is NULL:
         return None
-    if not isinstance(x, RVector) or x.type not in ("logical", "integer", "double"):
+    if not isinstance(x, RVector) or x.type not in ("logical", "integer", "double", "complex"):
         raise NotSupported("pretty() of this kind of value")
+    cplx = x.type == "complex"
     lo = hi = None
     for v in x.data:
-        if v is None or not math.isfinite(v):
+        if v is None:
+            continue
+        if cplx:
+            if not v.imag == 0:
+                raise NotSupported("pretty() of a complex value with an imaginary part")
+            v = v.real
+        if not math.isfinite(v):
             continue
         v = float(v)
         if lo is None or v < lo:
@@ -216,7 +245,8 @@ def _first(v, what, single=False):
     if not isinstance(v, RVector) or v.type not in ("logical", "integer", "double"):
         raise NotSupported("pretty(%s =) other than a number" % what)
     if single and len(v.data) > 1:
-        # (R reads such a vector's other elements as later arguments: refused)
+        # (high.u.bias's and u5.bias's other elements R reads as later arguments: .pretty(1:3, u5.bias = c(1.5,
+        # 100)) is "invalid 'f.min' argument"; refused)
         raise NotSupported("pretty(%s =) of more than one value" % what)
     return v.data[0]
 
@@ -236,15 +266,16 @@ def _count(sess, call, v, what, single=False):
     return _integer(sess, call, _first(v, what, single))
 
 
-def _args(sess, call, a):
-    """The checked arguments, as pretty.default() and .pretty() check them."""
+def _args(sess, call, a, dot=False):
+    """The checked arguments, as pretty.default() and .pretty() (dot) check them."""
     invalid = lambda name: RError("invalid '%s' argument" % name, call)
     raw_n = a.get("n")
     n = 5 if raw_n is None else _count(sess, call, raw_n, "n")
     if n is None or n < 0:
         raise invalid("n")
     if "min.n" in a:
-        min_n = _count(sess, call, a["min.n"], "min.n", True)
+        # (by its first element, as n: .pretty(1:3, min.n = c(1L, 2L)) is .pretty(1:3, min.n = 1L))
+        min_n = _count(sess, call, a["min.n"], "min.n")
     else:
         # (min.n = n %/% 3, of n as given: n = 2.7 has min.n 0)
         first = 5 if raw_n is None else _first(raw_n, "n")
@@ -266,43 +297,110 @@ def _args(sess, call, a):
         reals[name] = float(x)
     ec = 0
     if "eps.correct" in a:
-        ec = _count(sess, call, a["eps.correct"], "eps.correct", True)
+        ec = _count(sess, call, a["eps.correct"], "eps.correct")
         if ec not in (0, 1, 2):
             raise RError("'eps.correct' must be 0, 1, or 2", call)
+        if not dot and len(a["eps.correct"].data) > 1:
+            # (.pretty() reads its first element; in pretty.default(), checked first as there, more than one is an
+            # error of R's own `!eps.correct && n`: refused)
+            raise NotSupported("pretty(eps.correct =) of more than one value")
     return n, min_n, reals["shrink.sml"], reals["high.u.bias"], reals["u5.bias"], ec, reals["f.min"]
+
+
+# (the order R evaluates them in: f.min before eps.correct)
+_FORMALS = ("n", "min.n", "shrink.sml", "high.u.bias", "u5.bias", "f.min", "eps.correct")
+
+
+def _forced(args, names):
+    """Steps: the arguments (promises, eval.CALLBACK_DOTS) named in `names`, each evaluated in that order; the
+    others (`...`) never are."""
+    a = {}
+    for name, v in args:
+        if name in names and name not in a:
+            a[name] = v
+    out = {}
+    for name in names:
+        if name in a:
+            v = a[name]
+            out[name] = (yield v) if isinstance(v, _Promise) else v
+    return out
+
+
+def _snaps(a):
+    """Whether pretty() sets a value near 0 to 0: R's own `!eps.correct`, of eps.correct's first element as given,
+    not as the integer the computation reads (0.5 is not 0, so nothing is set to 0)."""
+    v = a.get("eps.correct")
+    if v is None:
+        return True
+    first = _first(v, "eps.correct")
+    return first is not None and first == 0
 
 
 def pretty(sess, call, args):
     """pretty(x, n = 5, min.n = n %/% 3, shrink.sml = 0.75, high.u.bias = 1.5, u5.bias = .5 + 1.5*high.u.bias,
     eps.correct = 0, f.min = 2^-20, ...): about n + 1 equally spaced round values covering x's finite range."""
-    a = dict(args)
+    return Callback(_as_method_steps(sess, call, _pretty_steps(sess, call, args)))
+
+
+def _as_method_steps(sess, call, steps):
+    """Steps naming the method R dispatches to, as the evaluator does for a builtin that returns at once (they run
+    after it has returned): pretty.default in an error's header and "Calls:" line and in its own warnings."""
+    from .eval import _alias_frames, _as_method, _method_call, _method_of
+    before = len(sess.warnings)
+    try:
+        return (yield from steps)
+    except RError as err:
+        _as_method(call, err)
+        _alias_frames(call, err)
+        raise
+    finally:
+        method = _method_of(call)
+        if method is not None:
+            sess.warnings[before:] = [(_method_call(call, method) if c is call else c, m)
+                                      for c, m in sess.warnings[before:]]
+
+
+def _pretty_steps(sess, call, args):
+    x = yield from _forced(args, ("x",))
+    x = x.get("x")
     from .values import has_class
-    if has_class(a.get("x"), "Date"):
+    if has_class(x, "Date"):
         # (R 4.5.3 dispatches to pretty.Date, calendar breaks as Dates: pretty(as.Date(c("2021-01-01",
         # "2024-01-01")), n = 3) is the four years' first days; refused until that is fitted, not answered in days)
         raise NotSupported("pretty() of a Date")
-    r = _finite_range(sess, a.get("x"))
+    r = _finite_range(sess, x)
     if r is None:
         return RVector("double", [])
+    a = yield from _forced(args, _FORMALS)
     n, min_n, s, h, f, ec, fm = _args(sess, call, a)
-    ns, nu, unit, l, u = pretty_core(r[0], r[1], n, min_n, s, h, f, ec, fm)
-    return _vector(l, u, int(nu - ns), ec)
+    ns, nu, unit, l, u = pretty_core(r[0], r[1], n, min_n, s, h, f, ec, fm, lambda m: sess.warn(m, call))
+    # (the setting to 0 goes by eps.correct as given, the moving out by its integer: see the module's notes)
+    return _vector(l, u, int(nu - ns), 0 if _snaps(a) else 1)
 
 
 def dot_pretty(sess, call, args):
     """.pretty(x, n = 5L, min.n = n %/% 3, shrink.sml = 0.75, high.u.bias = 1.5, u5.bias = .5 + 1.5*high.u.bias,
     eps.correct = 0L, f.min = 2^-20, bounds = TRUE): list(l, u, n), or with bounds FALSE list(ns, nu, n, unit)."""
-    a = dict(args)
-    r = _finite_range(sess, a.get("x"))
+    return Callback(_dot_pretty_steps(sess, call, args), preserve_visibility=True)
+
+
+def _dot_pretty_steps(sess, call, args):
+    x = yield from _forced(args, ("x",))
+    r = _finite_range(sess, x.get("x"))
     if r is None:
-        raise NotSupported(".pretty() of no finite values")
-    n, min_n, s, h, f, ec, fm = _args(sess, call, a)
+        # (an invisible NULL, before any other argument is evaluated: .pretty(numeric(0), n = stop()) too)
+        sess.visible = False
+        return NULL
+    a = yield from _forced(args, _FORMALS + ("bounds",))
+    sess.visible = True
+    n, min_n, s, h, f, ec, fm = _args(sess, call, a, dot=True)
     bounds = a.get("bounds")
     if bounds is not None:
-        # (as.logical of its first element: 1 and "TRUE" are TRUE, 0 is FALSE; NA is the error)
-        b = bounds.data[0] if isinstance(bounds, RVector) and bounds.data else None
-        if not isinstance(bounds, RVector) or not bounds.data or bounds.type not in ("logical", "integer", "double",
-                                                                                     "character"):
+        # (as.logical of its first element: 1 and "TRUE" are TRUE, 0 is FALSE; NA, none and a list are the error)
+        if bounds is NULL or isinstance(bounds, RList) or (isinstance(bounds, RVector) and not bounds.data):
+            raise RError("'bounds' must be TRUE or FALSE", call)
+        b = bounds.data[0] if isinstance(bounds, RVector) else None
+        if not isinstance(bounds, RVector) or bounds.type not in ("logical", "integer", "double", "character"):
             raise NotSupported(".pretty(bounds =) of this kind of value")
         if bounds.type == "character":
             b = {"TRUE": True, "true": True, "T": True, "True": True,
@@ -316,7 +414,7 @@ def dot_pretty(sess, call, args):
         bounds = b
     else:
         bounds = True
-    ns, nu, unit, l, u = pretty_core(r[0], r[1], n, min_n, s, h, f, ec, fm)
+    ns, nu, unit, l, u = pretty_core(r[0], r[1], n, min_n, s, h, f, ec, fm, lambda m: sess.warn(m, call))
     with mem.reserve(2 if bounds else 3, "double", (1, "integer")):
         return _dot_pretty_list(bounds, ns, nu, unit, l, u)
 

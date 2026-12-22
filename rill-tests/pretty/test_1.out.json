@@ -329,6 +329,96 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] \"integer\"\n[1] \"double\"\n[1] \"integer\"\n"
+  },
+  {
+   "id": "dot-pretty-vector-counts",
+   "status": 0,
+   "stderr": "",
+   "stdout": "List of 3\n $ l: num 1\n $ u: num 3\n $ n: int 4\nList of 3\n $ l: num 1\n $ u: num 3\n $ n: int 4\nList of 4\n $ ns  : num 0\n $ nu  : num 5\n $ n   : int 5\n $ unit: num 0.2\n[1] 1.0 1.5 2.0 2.5 3.0\n[1] 0.6 0.8 1.0 1.2 1.4\n[1] 1\n"
+  },
+  {
+   "id": "dot-pretty-vector-min-n-checked",
+   "status": 1,
+   "stderr": "Error in pretty.default(c(1, 1), min.n = c(9L, 2L)) : \n  invalid 'min.n' argument\nCalls: pretty -> pretty.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "dot-pretty-bounds-empty",
+   "status": 1,
+   "stderr": "Error in .pretty(1:3, bounds = logical(0)) : \n  'bounds' must be TRUE or FALSE\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "dot-pretty-bounds-null",
+   "status": 1,
+   "stderr": "Error in .pretty(1:3, bounds = NULL) : 'bounds' must be TRUE or FALSE\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "dot-pretty-bounds-list",
+   "status": 1,
+   "stderr": "Error in .pretty(1:3, bounds = list(TRUE)) : \n  'bounds' must be TRUE or FALSE\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "dot-pretty-no-finite-values",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\nNULL\nNULL\nNULL\nNULL\nend\n"
+  },
+  {
+   "id": "pretty-complex",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1.0 1.5 2.0 2.5 3.0\n[1] 1 2 3 4 5 6 7\nList of 3\n $ l: num 1\n $ u: num 3\n $ n: int 4\n[1] \"integer\"\nnumeric(0)\n"
+  },
+  {
+   "id": "pretty-table",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1.0 1.2 1.4 1.6 1.8 2.0\nList of 3\n $ l: num 1\n $ u: num 2\n $ n: int 5\n[1] 2\n[1] 1.0 1.5 2.0 2.5 3.0\n"
+  },
+  {
+   "id": "pretty-f-min-correction",
+   "status": 0,
+   "stderr": "Warning message:\nIn pretty.default(1:3, f.min = 1e+308) :\n  R_pretty(): very small range 'cell'=0.4, increased to 2.22507\n",
+   "stdout": "[1] 0 2 4\n"
+  },
+  {
+   "id": "pretty-f-min-correction-forms",
+   "status": 0,
+   "stderr": "Warning message:\nIn .pretty(1:3, f.min = 1e+308, bounds = FALSE) :\n  R_pretty(): very small range 'cell'=0.4, increased to 2.22507\nWarning message:\nIn pretty.default(c(0, 1e-06), f.min = 1e+303) :\n  R_pretty(): very small range 'cell'=2e-07, increased to 2.22507e-05\nWarning message:\nIn pretty.default(c(1, 2), f.min = 1e+307, eps.correct = 2) :\n  R_pretty(): very small range 'cell'=0.2, increased to 0.222507\nWarning message:\nIn pretty.default(c(1, 2), f.min = 2.2e+307) :\n  R_pretty(): very small range 'cell'=0.2, increased to 0.489516\n",
+   "stdout": "List of 4\n $ ns  : num 0\n $ nu  : num 2\n $ n   : int 2\n $ unit: num 2\n[1] 0e+00 2e-05\n[1] 1.0 1.2 1.4 1.6 1.8 2.0\n[1] 1.0 1.5 2.0\n[1] 1.0 1.1 1.2 1.3 1.4 1.5\n"
+  },
+  {
+   "id": "dot-pretty-no-finite-values-lazy",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\n[1] TRUE\nNULL\nnumeric(0)\n"
+  },
+  {
+   "id": "pretty-arguments-evaluation-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x\nn\nm\ns\nh\nu\nf\ne\nb\nList of 3\n $ l: num 1\n $ u: num 3\n $ n: int 4\nn\nf\ne\n[1] 1.0 1.5 2.0 2.5 3.0\nn\nm\nf\n[1] \"invalid 'n' argument\"\n"
+  },
+  {
+   "id": "pretty-f-min-correction-eps-correct-fraction",
+   "status": 0,
+   "stderr": "Warning message:\nIn pretty.default(c(1e-16, 2e-16), f.min = 1e+308, eps.correct = 0.5) :\n  R_pretty(): very small range 'cell'=2e-17, increased to 2.22507\n",
+   "stdout": "[1] -2e+00  2e-16\n"
+  },
+  {
+   "id": "pretty-f-min-correction-eps-correct-fraction-type",
+   "status": 0,
+   "stderr": "Warning message:\nIn pretty.default(1:3, f.min = 1e+308, eps.correct = 0.5) :\n  R_pretty(): very small range 'cell'=0.4, increased to 2.22507\n",
+   "stdout": "[1] \"integer\"\n"
+  },
+  {
+   "id": "pretty-eps-correct-fraction-no-zeroing",
+   "status": 0,
+   "stderr": "Warning message:\nIn pretty.default(c(-3e-16, 5e-16), f.min = 1e+308, eps.correct = 0.5) :\n  R_pretty(): very small range 'cell'=1.6e-16, increased to 2.22507\n",
+   "stdout": "[1] \"integer\"\n[1]  0  2  4  6  8 10\n[1] -2e+00  5e-16\n"
   }
  ],
  "file": "rill-tests/pretty/test_1.R",
